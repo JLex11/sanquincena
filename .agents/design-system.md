@@ -81,15 +81,16 @@ El margen horizontal de toda pantalla y sheet es `spacing.pageMargin`. El conten
 
 ### 2.3 Radios
 
-| Token           | Valor | Uso                                 |
-| --------------- | ----- | ----------------------------------- |
-| `radii.sm`      | 6     | Badges                              |
-| `radii.default` / `radii.xl` | 10 / 20 | Reservados; no usar en UI nueva |
-| `radii.md`      | 12    | Inputs y contenedores de campo      |
-| `radii.lg`      | 16    | Tarjetas, menús, sheets             |
-| `radii.full`    | 9999  | Botones, píldoras, switch, avatares |
+| Token                        | Valor   | Uso                                 |
+| ---------------------------- | ------- | ----------------------------------- |
+| `radii.sm`                   | 6       | Badges                              |
+| `radii.default` / `radii.xl` | 10 / 20 | Reservados; no usar en UI nueva     |
+| `radii.md`                   | 12      | Inputs y contenedores de campo      |
+| `radii.lg`                   | 16      | Tarjetas, sheets                    |
+| `radii.2xl`                  | 24      | Menú flotante de alta rápida        |
+| `radii.full`                 | 9999    | Botones, píldoras, switch, avatares |
 
-No se inventan radios intermedios. Un contenedor nuevo se mapea a `md`, `lg` o `full`.
+No se inventan radios intermedios. Un contenedor nuevo se mapea a `md`, `lg`, `2xl` o `full`.
 
 ### 2.4 Escala tipográfica
 
@@ -219,6 +220,7 @@ Header flotante de las pantallas raíz de tab. `FloatingHeader` recibe `title`, 
 - `FloatingPill` usa liquid glass cuando está disponible y un fallback translúcido con borde y sombra.
 - `FloatingIconButton` requiere `accessibilityLabel`; `AvatarBadge` muestra iniciales o el ícono de usuario.
 - El título se limita a una línea; el header no reemplaza al header nativo de un detalle.
+- `QuickAddFab` es la entrada de alta de las pantallas raíz: FAB primario de 56 y menú flotante de acciones. Las pantallas que lo usan suman `QUICK_ADD_CONTENT_INSET` al `paddingBottom` de su scroll.
 
 ### Accesibilidad compartida
 
@@ -231,7 +233,7 @@ Header flotante de las pantallas raíz de tab. `FloatingHeader` recibe `title`, 
 
 ### 5.1 Navegación
 
-Cuatro tabs nativos: Resumen, Línea temporal, Deudas y Movimientos. Cada tab tiene su propio stack; el stack raíz contiene Perfil y el sheet de respaldo. Los headers nativos se ocultan en las pantallas raíz y se muestran en los detalles. Los sheets usan `presentation: 'modal'`, detents `[0.9, 1]`, detent inicial completo y grabber nativo. El back de Android queda en manos del stack nativo; no se intercepta.
+Cuatro tabs nativos: Resumen, Línea temporal, Deudas y Movimientos. Cada tab tiene su propio stack; el stack raíz contiene Perfil, el sheet de respaldo y los formularios de alta rápida (movimiento, deuda, por cobrar y transferencia), para que el `QuickAddFab` los abra desde cualquier tab. Los headers nativos se ocultan en las pantallas raíz y se muestran en los detalles. Los sheets usan `presentation: 'modal'`, detents `[0.9, 1]`, detent inicial completo y grabber nativo. El back de Android queda en manos del stack nativo; no se intercepta.
 
 ### 5.2 Pantalla raíz de tab
 

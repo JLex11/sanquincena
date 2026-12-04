@@ -8,6 +8,7 @@ Aplicación nativa de proyección financiera personal para Android e iOS, constr
 - **Línea temporal**: ingresos y gastos proyectados, marcado de ocurrencias pagadas y excepciones puntuales.
 - **Deudas y por cobrar**: cuotas, abonos extra, simulación de pagos y seguimiento de cuentas por cobrar.
 - **Movimientos y bolsillos**: reglas recurrentes, bolsillo operativo y remunerado con tasa EA, y transferencias entre bolsillos.
+- **Alta rápida**: botón flotante en las pestañas principales para crear un gasto o ingreso, una deuda, una cuenta por cobrar o una transferencia.
 - **Perfil**: nombre visible local, tema (claro, oscuro o sistema) y horizonte predeterminado.
 - **Respaldo JSON**: exportación e importación del estado y las preferencias.
 
@@ -25,17 +26,17 @@ Aplicación nativa de proyección financiera personal para Android e iOS, constr
 
 Requiere Bun. `bun install` instala las dependencias y ejecuta `nitro-ui prepare`.
 
-| Comando             | Descripción                       |
-| ------------------- | --------------------------------- |
-| `bun run start`     | inicia el entorno de desarrollo   |
-| `bun run ios`       | compila y ejecuta en iOS          |
-| `bun run android`   | compila y ejecuta en Android      |
-| `bun run typecheck` | verifica los tipos con TypeScript |
-| `bun test`          | ejecuta las pruebas               |
-| `bun run format` | formatea el código con Biome |
-| `bun run format:check` | comprueba el formato sin escribir |
-| `bun run lint` | analiza el código con Biome |
-| `bun run check` | formato, lint y correcciones seguras |
+| Comando                | Descripción                          |
+| ---------------------- | ------------------------------------ |
+| `bun run start`        | inicia el entorno de desarrollo      |
+| `bun run ios`          | compila y ejecuta en iOS             |
+| `bun run android`      | compila y ejecuta en Android         |
+| `bun run typecheck`    | verifica los tipos con TypeScript    |
+| `bun test`             | ejecuta las pruebas                  |
+| `bun run format`       | formatea el código con Biome         |
+| `bun run format:check` | comprueba el formato sin escribir    |
+| `bun run lint`         | analiza el código con Biome          |
+| `bun run check`        | formato, lint y correcciones seguras |
 
 ## Firma de Android
 
