@@ -6,10 +6,12 @@ import debtsIcon from './debts.svg'
 import moonIcon from './moon.svg'
 import movementsIcon from './movements.svg'
 import plusIcon from './plus.svg'
+import receivableIcon from './receivable.svg'
 import resumenIcon from './resumen.svg'
 import sunIcon from './sun.svg'
 import systemIcon from './system.svg'
 import timelineIcon from './timeline.svg'
+import transferIcon from './transfer.svg'
 import userIcon from './user.svg'
 
 export const icons = {
@@ -26,6 +28,8 @@ export const icons = {
   system: systemIcon,
   user: userIcon,
   arrow: arrowIcon,
+  receivable: receivableIcon,
+  transfer: transferIcon,
 } as const
 
 export type IconName = keyof typeof icons

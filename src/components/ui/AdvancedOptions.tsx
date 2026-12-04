@@ -1,0 +1,101 @@
+import { Image, Text, View } from 'nitro-ui-renderer'
+import { type ReactNode, useEffect, useState } from 'react'
+import { icons } from '../../assets/icons'
+import { useTheme } from '../../theme/tokens'
+import { useAccessibility } from './useAccessibility'
+import { usePressFeedback } from './usePressFeedback'
+
+export interface AdvancedOptionsProps {
+  children: ReactNode
+  title?: string
+  summary?: string
+  defaultOpen?: boolean
+  /** Opens the section when a hidden field needs attention, such as a validation error. */
+  openWhen?: boolean
+}
+
+/** Collapsible section for optional fields that should not compete with the essentials. */
+export function AdvancedOptions({
+  children,
+  title = 'Opciones avanzadas',
+  summary,
+  defaultOpen = false,
+  openWhen = false,
+}: AdvancedOptionsProps) {
+  const { colors, radii, spacing, typography } = useTheme()
+  const [open, setOpen] = useState(defaultOpen)
+  const expanded = openWhen || open
+
+  useEffect(() => {
+    if (openWhen) setOpen(true)
+  }, [openWhen])
+
+  const { viewRef, gestureRecognizers } = usePressFeedback({
+    onPress: () => setOpen((prev) => !prev),
+    pressedScale: 0.99,
+  })
+  useAccessibility(
+    viewRef,
+    `${title}${summary ? `, ${summary}` : ''}${expanded ? ', expandido' : ', contraído'}`,
+    'button',
+    true,
+    expanded,
+    () => setOpen((prev) => !prev),
+  )
+
+  return (
+    <View layout={{ gap: spacing.md }}>
+      <View
+        ref={viewRef}
+        gestureRecognizers={gestureRecognizers}
+        isUserInteractionEnabled
+        layout={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: spacing.md,
+          minHeight: 40,
+          paddingHorizontal: spacing.sm,
+          paddingVertical: spacing.xs,
+        }}
+        style={{
+          background: colors.surfaceContainerLow,
+          cornerRadius: radii.md,
+        }}
+      >
+        <View layout={{ flex: 1, gap: 1 }}>
+          <Text
+            color={colors.onSurface}
+            fontSize={typography.labelMd.fontSize}
+            lineHeight={typography.labelMd.lineHeight}
+            fontWeight={typography.labelMd.fontWeight}
+            numberOfLines={1}
+          >
+            {title}
+          </Text>
+          {summary ? (
+            <Text
+              color={colors.onSurfaceVariant}
+              fontSize={typography.labelSm.fontSize}
+              lineHeight={typography.labelSm.lineHeight}
+              numberOfLines={1}
+            >
+              {summary}
+            </Text>
+          ) : null}
+        </View>
+        <Image
+          image={icons.arrow}
+          resizeMode="contain"
+          layout={{ width: 14, height: 14 }}
+          style={{
+            tintColor: colors.onSurfaceVariant,
+            rotate: expanded ? -90 : 90,
+          }}
+        />
+      </View>
+
+      {expanded ? <View layout={{ gap: spacing.md }}>{children}</View> : null}
+    </View>
+  )
+}

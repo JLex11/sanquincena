@@ -1,3 +1,4 @@
+export { AdvancedOptions, type AdvancedOptionsProps } from './AdvancedOptions'
 export { Badge, type BadgeProps, type BadgeSize, type BadgeTone } from './Badge'
 export {
   Button,
@@ -11,6 +12,13 @@ export {
   EmptyStateCard,
   type EmptyStateCardProps,
 } from './EmptyStateCard'
+export {
+  type FieldQuickAction,
+  QuickActionMenu,
+  type QuickActionMenuProps,
+  QuickActionTrigger,
+  type QuickActionTriggerProps,
+} from './FieldQuickSelect'
 export {
   AvatarBadge,
   type AvatarBadgeProps,
@@ -35,16 +43,21 @@ export {
   sanitizeDecimalInput,
 } from './formSanitizers'
 export {
+  AppKeyboardInsetProvider,
+  useAppKeyboardInset,
+} from './KeyboardInsetContext'
+export {
+  QUICK_ADD_CONTENT_INSET,
+  QUICK_ADD_FAB_SIZE,
+  QuickAddFab,
+} from './QuickAddFab'
+export {
   SegmentedControl,
   type SegmentedControlProps,
   type SegmentedOption,
 } from './SegmentedControl'
+export { SelectField, type SelectFieldProps, type SelectOption } from './SelectField'
 export { SheetFormLayout, type SheetFormLayoutProps } from './SheetFormLayout'
 export { SheetHeader, type SheetHeaderProps } from './SheetHeader'
-export {
-  type FieldQuickAction,
-  QuickActionsRow,
-  TextField,
-  type TextFieldProps,
-} from './TextField'
+export { TextField, type TextFieldProps } from './TextField'
 export { ToggleSwitch, type ToggleSwitchProps } from './ToggleSwitch'

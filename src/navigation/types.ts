@@ -14,6 +14,11 @@ export type RootStackParamList = {
   MainTabs: undefined
   PerfilConfig: undefined
   RespaldoJsonSheet: undefined
+  // Add forms live on the root stack so any tab can open them.
+  MovimientoFormSheet: { ruleId?: string }
+  DeudaFormSheet: { debtId?: string }
+  PorCobrarFormSheet: { receivableId?: string }
+  TransferirBolsillosSheet: undefined
 }
 
 export type RootTabParamList = {
@@ -40,13 +45,9 @@ export type DebtsStackParamList = {
   DeudasHome: undefined
   DeudaDetalle: { debtId: string }
   SimularAbonoSheet: { debtId: string }
-  DeudaFormSheet: { debtId?: string }
-  PorCobrarFormSheet: { receivableId?: string }
 }
 
 export type MovementsStackParamList = {
   MovimientosHome: undefined
-  MovimientoFormSheet: { ruleId?: string }
-  TransferirBolsillosSheet: undefined
   ConfigurarBolsilloSheet: undefined
 }

@@ -1,0 +1,350 @@
+import { useNavigation } from 'nitro-ui-navigation'
+import {
+  Image,
+  type ImageProps,
+  TapGestureRecognizer,
+  Text,
+  useSafeAreaInsets,
+  View,
+  type ViewRef,
+} from 'nitro-ui-renderer'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { icons } from '../../assets/icons'
+import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
+import {
+  hairlineBorderLayout,
+  hairlineBorderStyle,
+  safeBoxShadow,
+  useTheme,
+} from '../../theme/tokens'
+import { Button } from './Button'
+import { getFloatingBottomContentOffset } from './FloatingHeader'
+import { useAccessibility } from './useAccessibility'
+import { usePressFeedback } from './usePressFeedback'
+
+export const QUICK_ADD_FAB_SIZE = 56
+export const QUICK_ADD_CONTENT_INSET = QUICK_ADD_FAB_SIZE + 12
+
+interface QuickAddAction {
+  label: string
+  icon: ImageProps['image']
+  onPress: () => void
+}
+
+interface QuickAddRowProps {
+  label: string
+  icon: ImageProps['image']
+  index: number
+  onPress: () => void
+}
+
+const ROW_ENTRANCE_STAGGER = 0.018
+
+function QuickAddRow({ label, icon, index, onPress }: QuickAddRowProps) {
+  const { colors, motion, radii, spacing, typography } = useTheme()
+  const { viewRef: rowRef, gestureRecognizers } = usePressFeedback({
+    onPress,
+    pressedScale: 0.985,
+  })
+  useAccessibility(rowRef, label, 'button', true, false, onPress)
+
+  useLayoutEffect(() => {
+    const view = rowRef.current
+    if (!view) return
+    view.opacity = 0
+    view.setTranslation(0, 6, 0)
+    view
+      .animate(motion.surfaceEnter, motion.curve, () => {
+        view.opacity = 1
+        view.setTranslation(0, 0, 0)
+      })
+      .startAnimation(index * ROW_ENTRANCE_STAGGER)
+  }, [index, motion.curve, motion.surfaceEnter, rowRef])
+
+  return (
+    <View
+      ref={rowRef}
+      gestureRecognizers={gestureRecognizers}
+      isUserInteractionEnabled
+      layout={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: spacing.md,
+        paddingHorizontal: spacing.sm,
+        paddingVertical: 10,
+      }}
+      style={{ cornerRadius: radii.md }}
+    >
+      <View
+        layout={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}
+        style={{ background: colors.surfaceContainer, cornerRadius: radii.full }}
+      >
+        <Image
+          image={icon}
+          resizeMode="contain"
+          layout={{ width: 18, height: 18 }}
+          style={{ tintColor: colors.onSurface }}
+        />
+      </View>
+      <Text
+        color={colors.onSurface}
+        fontSize={typography.titleMd.fontSize}
+        lineHeight={typography.titleMd.lineHeight}
+        fontWeight={typography.titleMd.fontWeight}
+        numberOfLines={1}
+      >
+        {label}
+      </Text>
+    </View>
+  )
+}
+
+/** Floating quick-add entry point shared by the main tabs. */
+export function QuickAddFab() {
+  const { colors, isDark, motion, radii, spacing } = useTheme()
+  const insets = useSafeAreaInsets()
+  const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
+  const [open, setOpen] = useState(false)
+  const [mounted, setMounted] = useState(false)
+  const menuRef = useRef<ViewRef | null>(null)
+  const scrimRef = useRef<ViewRef | null>(null)
+  const iconRef = useRef<ViewRef | null>(null)
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const [backdropTap] = useState(() => new TapGestureRecognizer())
+  const backdropRecognizers = useMemo(() => [backdropTap], [backdropTap])
+
+  useEffect(() => {
+    backdropTap.onTap = () => setOpen(false)
+  }, [backdropTap])
+
+  useEffect(() => {
+    return () => {
+      backdropTap.dispose()
+    }
+  }, [backdropTap])
+
+  useEffect(() => {
+    const unsubscribe = navigation.addListener('blur', () => setOpen(false))
+    return unsubscribe
+  }, [navigation])
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current)
+    }
+  }, [])
+
+  useLayoutEffect(() => {
+    if (!mounted || !open) return
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current)
+      closeTimerRef.current = null
+    }
+    const view = menuRef.current
+    const scrim = scrimRef.current
+    if (view) {
+      view.setScale(0.88, 0.88, 1)
+      view.setTranslation(18, 34, 0)
+      view.opacity = 0
+      view
+        .animateSpring(motion.surfaceEnter, 0.82, () => {
+          view.setScale(1, 1, 1)
+          view.setTranslation(0, 0, 0)
+          view.opacity = 1
+        })
+        .startAnimation()
+    }
+    if (scrim) {
+      scrim.opacity = 0
+      scrim
+        .animate(motion.surfaceEnter, motion.curve, () => {
+          scrim.opacity = 1
+        })
+        .startAnimation()
+    }
+  }, [mounted, open, motion.curve, motion.surfaceEnter])
+
+  useLayoutEffect(() => {
+    if (!mounted || open) return
+    const view = menuRef.current
+    const scrim = scrimRef.current
+    if (view) {
+      view
+        .animate(motion.surfaceExit, motion.curve, () => {
+          view.setScale(0.94, 0.94, 1)
+          view.setTranslation(12, 24, 0)
+          view.opacity = 0
+        })
+        .startAnimation()
+    }
+    if (scrim) {
+      scrim
+        .animate(motion.surfaceExit, motion.curve, () => {
+          scrim.opacity = 0
+        })
+        .startAnimation()
+    }
+    closeTimerRef.current = setTimeout(
+      () => {
+        closeTimerRef.current = null
+        setMounted(false)
+      },
+      motion.surfaceExit * 1000 + 30,
+    )
+  }, [mounted, open, motion.curve, motion.surfaceExit])
+
+  useLayoutEffect(() => {
+    const view = iconRef.current
+    if (!view) return
+    const target = open ? 45 : 0
+    if (view.rotation === target) return
+    view
+      .animate(open ? motion.surfaceEnter : motion.surfaceExit, motion.curve, () => {
+        view.setRotation(target)
+      })
+      .startAnimation()
+  }, [open, motion.curve, motion.surfaceEnter, motion.surfaceExit])
+
+  const toggleMenu = () => {
+    if (open) {
+      setOpen(false)
+      return
+    }
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current)
+      closeTimerRef.current = null
+    }
+    setMounted(true)
+    setOpen(true)
+  }
+
+  const actions = useMemo<ReadonlyArray<QuickAddAction>>(
+    () => [
+      {
+        label: 'Gasto o ingreso',
+        icon: icons.movements,
+        onPress: () => navigation.navigate('MovimientoFormSheet', {}),
+      },
+      {
+        label: 'Nueva deuda',
+        icon: icons.debts,
+        onPress: () => navigation.navigate('DeudaFormSheet', {}),
+      },
+      {
+        label: 'Cuenta por cobrar',
+        icon: icons.receivable,
+        onPress: () => navigation.navigate('PorCobrarFormSheet', {}),
+      },
+      {
+        label: 'Transferir entre bolsillos',
+        icon: icons.transfer,
+        onPress: () => navigation.navigate('TransferirBolsillosSheet'),
+      },
+    ],
+    [navigation],
+  )
+
+  const handleAction = (action: QuickAddAction) => {
+    setOpen(false)
+    action.onPress()
+  }
+
+  const fabBottom = getFloatingBottomContentOffset(insets.bottom)
+  const shadow = safeBoxShadow([
+    {
+      offsetX: 0,
+      offsetY: 3,
+      blurRadius: 12,
+      color: isDark ? '#00000050' : '#00000014',
+    },
+  ])
+
+  return (
+    <>
+      {mounted ? (
+        <View
+          ref={scrimRef}
+          gestureRecognizers={backdropRecognizers}
+          isUserInteractionEnabled
+          layout={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
+          style={{
+            background: isDark ? '#00000040' : '#00000018',
+          }}
+        />
+      ) : null}
+
+      {mounted ? (
+        <View
+          ref={menuRef}
+          isUserInteractionEnabled
+          layout={{
+            position: 'absolute',
+            right: spacing.pageMargin - spacing.sm,
+            bottom: fabBottom - spacing.sm,
+            width: 268,
+            padding: spacing.sm,
+            gap: 2,
+            ...hairlineBorderLayout(1),
+          }}
+          style={{
+            background: colors.surface,
+            cornerRadius: radii['2xl'],
+            ...hairlineBorderStyle(colors, colors.outlineVariant),
+          }}
+        >
+          {actions.map((action, index) => (
+            <QuickAddRow
+              key={action.label}
+              label={action.label}
+              icon={action.icon}
+              index={index}
+              onPress={() => handleAction(action)}
+            />
+          ))}
+
+          {/* The FAB lives in this corner; the spacer keeps the rows clear of it. */}
+          <View layout={{ height: QUICK_ADD_FAB_SIZE, marginTop: spacing.xs }} />
+        </View>
+      ) : null}
+
+      <View
+        layout={{
+          position: 'absolute',
+          right: spacing.pageMargin,
+          bottom: fabBottom,
+        }}
+        style={{ translateZ: 12 }}
+      >
+        <Button
+          accessibilityLabel={
+            open ? 'Cerrar menú de acciones' : 'Agregar movimiento, deuda o cuenta por cobrar'
+          }
+          variant={open ? 'subtle' : 'primary'}
+          layout={{ width: QUICK_ADD_FAB_SIZE, height: QUICK_ADD_FAB_SIZE }}
+          style={
+            open
+              ? {
+                  background: colors.surfaceContainer,
+                  borderColor: colors.surfaceContainer,
+                }
+              : shadow
+                ? { boxShadow: shadow }
+                : undefined
+          }
+          leftIcon={
+            <View ref={iconRef} layout={{ width: 22, height: 22 }}>
+              <Image
+                image={icons.plus}
+                resizeMode="contain"
+                layout={{ width: 22, height: 22 }}
+                style={{ tintColor: open ? colors.onSurface : colors.onPrimary }}
+              />
+            </View>
+          }
+          onPress={toggleMenu}
+        />
+      </View>
+    </>
+  )
+}

@@ -10,14 +10,14 @@ import {
 } from '../../components/ui'
 import { formatCOP } from '../../domain/format'
 import type { PocketId } from '../../domain/types'
-import type { MovementsStackParamList, StackNavigationProp } from '../../navigation/types'
+import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
 import { useFinancialStore } from '../../state/FinancialStore'
 import { useTheme } from '../../theme/tokens'
 
 export function TransferirBolsillosSheet({
   navigation,
 }: {
-  navigation: StackNavigationProp<MovementsStackParamList, 'TransferirBolsillosSheet'>
+  navigation: StackNavigationProp<RootStackParamList, 'TransferirBolsillosSheet'>
 }) {
   const { state, transferBetweenPockets } = useFinancialStore()
   const { colors, fonts, spacing, typography } = useTheme()

@@ -2,7 +2,7 @@ import { BackupFiles } from 'app-backupfiles'
 import { Appearance, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import { useLayoutEffect, useState } from 'react'
 import { describeBackupFileError } from './components/backupError'
-import { Button, Card } from './components/ui'
+import { AppKeyboardInsetProvider, Button, Card } from './components/ui'
 import { formatSpanishDate } from './domain/format'
 import { RootNavigator } from './navigation/RootNavigator'
 import { FinancialStoreProvider, useFinancialStore } from './state/FinancialStore'
@@ -142,8 +142,10 @@ function AppContent() {
 export function App() {
   return (
     <FinancialStoreProvider>
-      <ApplyTheme />
-      <AppContent />
+      <AppKeyboardInsetProvider>
+        <ApplyTheme />
+        <AppContent />
+      </AppKeyboardInsetProvider>
     </FinancialStoreProvider>
   )
 }

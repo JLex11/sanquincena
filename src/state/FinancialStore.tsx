@@ -20,6 +20,7 @@ import { daysInTwelveMonthHorizon, todayISODate } from '../domain/format'
 import { updateOccurrenceException } from '../domain/occurrenceException'
 import { setOccurrencePaid } from '../domain/occurrencePayment'
 import { projectCashFlow } from '../domain/projection'
+import { includeAllInProjection } from '../domain/projectionInclusion'
 import { setReceivableCollected } from '../domain/receivable'
 import { reconcileRealBalanceToday } from '../domain/reconciliation'
 import type {
@@ -66,12 +67,14 @@ function generateEntityId(prefix: string): string {
   return `${prefix}-${ts}-${rand}`
 }
 
-export type UpsertRuleInput = Omit<MovementRule, 'id'> & { id?: string }
-export type UpsertDebtInput = Omit<Debt, 'id' | 'extraPayments'> & {
+export type UpsertRuleInput = Omit<MovementRule, 'id' | 'active'> & { id?: string }
+export type UpsertDebtInput = Omit<Debt, 'id' | 'extraPayments' | 'active'> & {
   id?: string
   extraPayments?: ExtraPaymentRecord[]
 }
-export type UpsertReceivableInput = Omit<Receivable, 'id'> & { id?: string }
+export type UpsertReceivableInput = Omit<Receivable, 'id' | 'includedInProjection'> & {
+  id?: string
+}
 
 export interface TransferInput {
   from: PocketId
@@ -136,7 +139,6 @@ export interface FinancialStoreContextValue {
 
   upsertReceivable: (input: UpsertReceivableInput) => Receivable
   deleteReceivable: (receivableId: string) => void
-  toggleReceivableIncluded: (receivableId: string, included?: boolean) => void
   markReceivableCollected: (
     receivableId: string,
     collected?: boolean,
@@ -145,7 +147,6 @@ export interface FinancialStoreContextValue {
 
   upsertRule: (input: UpsertRuleInput) => MovementRule
   deleteRule: (ruleId: string) => void
-  toggleRuleActive: (ruleId: string, active?: boolean) => void
   transferBetweenPockets: (input: TransferInput) => {
     ok: boolean
     error?: string
@@ -188,8 +189,9 @@ export function FinancialStoreProvider({
   const [state, setState] = useState<FinancialState>(() => {
     const loaded = loadFinancialState(getStore(), todayISO)
     const accrued = accruePastPocketYield(loaded, todayISO)
-    if (accrued !== loaded) saveFinancialState(getStore(), accrued)
-    return accrued
+    const included = includeAllInProjection(accrued)
+    if (included !== loaded) saveFinancialState(getStore(), included)
+    return included
   })
   const [preferences, setPreferences] = useState<AppPreferences>(() => loadPreferences(getStore()))
   const [profileName, setProfileNameState] = useState<string>(() => loadProfileName(getStore()))
@@ -296,7 +298,7 @@ export function FinancialStoreProvider({
   }, [])
 
   const loadSampleData = useCallback(() => {
-    const sample = createSampleFinancialState(todayISO)
+    const sample = includeAllInProjection(createSampleFinancialState(todayISO))
     commitState(() => sample)
     setSimulationState({ ...DEFAULT_SIMULATION })
   }, [commitState, todayISO])
@@ -324,7 +326,8 @@ export function FinancialStoreProvider({
       } catch {
         return { ok: false, error: 'El rendimiento del respaldo supera el límite numérico seguro.' }
       }
-      commitState(() => accrued, true)
+      const included = includeAllInProjection(accrued)
+      commitState(() => included, true)
       setNumericError(undefined)
       if (parsed.preferences) {
         commitPreferences(() => parsed.preferences!)
@@ -442,7 +445,7 @@ export function FinancialStoreProvider({
           cutoffDay: Math.min(Math.max(Math.trunc(input.cutoffDay), 1), 31),
           paymentDay: Math.min(Math.max(Math.trunc(input.paymentDay), 1), 31),
           extraPayments: input.extraPayments ?? existing?.extraPayments ?? [],
-          active: input.active,
+          active: true,
           scheduleStartDateISO: existing
             ? (existing.scheduleStartDateISO ?? prev.anchorDateISO)
             : todayISO,
@@ -596,7 +599,7 @@ export function FinancialStoreProvider({
           title: input.title,
           amount: Math.max(0, Math.round(input.amount)),
           expectedDateISO: input.expectedDateISO,
-          includedInProjection: input.includedInProjection,
+          includedInProjection: true,
           collected: input.collected,
           ...(existing?.collectionCredit !== undefined
             ? { collectionCredit: existing.collectionCredit }
@@ -628,23 +631,6 @@ export function FinancialStoreProvider({
     [commitState],
   )
 
-  const toggleReceivableIncluded = useCallback(
-    (receivableId: string, included?: boolean) => {
-      commitState((prev) => ({
-        ...prev,
-        receivables: prev.receivables.map((rec) =>
-          rec.id === receivableId
-            ? {
-                ...rec,
-                includedInProjection: included !== undefined ? included : !rec.includedInProjection,
-              }
-            : rec,
-        ),
-      }))
-    },
-    [commitState],
-  )
-
   const markReceivableCollected = useCallback(
     (receivableId: string, collected = true, addToOperating = true) => {
       commitState((prev) => setReceivableCollected(prev, receivableId, collected, addToOperating))
@@ -666,7 +652,7 @@ export function FinancialStoreProvider({
           startDateISO: input.startDateISO,
           pocketId: input.pocketId,
           category: input.category,
-          active: input.active,
+          active: true,
         }
         if (input.endDateISO !== undefined) {
           savedRule.endDateISO = input.endDateISO
@@ -730,18 +716,6 @@ export function FinancialStoreProvider({
           paidOccurrenceSnapshots: nextSnapshots,
         }
       })
-    },
-    [commitState],
-  )
-
-  const toggleRuleActive = useCallback(
-    (ruleId: string, active?: boolean) => {
-      commitState((prev) => ({
-        ...prev,
-        rules: prev.rules.map((r) =>
-          r.id === ruleId ? { ...r, active: active !== undefined ? active : !r.active } : r,
-        ),
-      }))
     },
     [commitState],
   )
@@ -943,12 +917,10 @@ export function FinancialStoreProvider({
 
       upsertReceivable,
       deleteReceivable,
-      toggleReceivableIncluded,
       markReceivableCollected,
 
       upsertRule,
       deleteRule,
-      toggleRuleActive,
       transferBetweenPockets,
       confirmPocketTransfer,
       updateRemuneratedRateEA,
@@ -988,11 +960,9 @@ export function FinancialStoreProvider({
       undoDebtInstallment,
       upsertReceivable,
       deleteReceivable,
-      toggleReceivableIncluded,
       markReceivableCollected,
       upsertRule,
       deleteRule,
-      toggleRuleActive,
       transferBetweenPockets,
       confirmPocketTransfer,
       updateRemuneratedRateEA,

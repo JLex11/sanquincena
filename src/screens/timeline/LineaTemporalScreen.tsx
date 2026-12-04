@@ -19,6 +19,8 @@ import {
   FloatingHeader,
   getFloatingBottomContentOffset,
   getFloatingHeaderContentOffset,
+  QUICK_ADD_CONTENT_INSET,
+  QuickAddFab,
 } from '../../components/ui'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
@@ -938,11 +940,13 @@ export function LineaTemporalScreen({ navigation: propNavigation }: LineaTempora
           estimatedItemSize={80}
           contentPadding={{
             top: contentTopOffset,
-            bottom: getFloatingBottomContentOffset(insets.bottom),
+            bottom: getFloatingBottomContentOffset(insets.bottom) + QUICK_ADD_CONTENT_INSET,
           }}
           layout={{ flex: 1 }}
         />
       )}
+
+      <QuickAddFab />
 
       <FloatingHeader
         title="Línea temporal"

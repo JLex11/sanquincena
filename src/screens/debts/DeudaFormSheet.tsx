@@ -2,6 +2,7 @@ import { Text, useKeyboardInset, View } from 'nitro-ui-renderer'
 import { useCallback, useMemo, useState } from 'react'
 import { MoneyInput } from '../../components/MoneyInput'
 import {
+  AdvancedOptions,
   Badge,
   Button,
   Card,
@@ -10,13 +11,12 @@ import {
   sanitizeDayInput,
   sanitizeDecimalInput,
   TextField,
-  ToggleSwitch,
 } from '../../components/ui'
 import { generateDebtSchedule } from '../../domain/amortization'
 import { formatCOP } from '../../domain/format'
 import type { Debt, DebtKind } from '../../domain/types'
 import type {
-  DebtsStackParamList,
+  RootStackParamList,
   ScreenRouteProp,
   StackNavigationProp,
 } from '../../navigation/types'
@@ -24,8 +24,8 @@ import { useFinancialStore } from '../../state/FinancialStore'
 import { useTheme } from '../../theme/tokens'
 
 export interface DeudaFormSheetProps {
-  navigation: StackNavigationProp<DebtsStackParamList, 'DeudaFormSheet'>
-  route: ScreenRouteProp<DebtsStackParamList, 'DeudaFormSheet'>
+  navigation: StackNavigationProp<RootStackParamList, 'DeudaFormSheet'>
+  route: ScreenRouteProp<RootStackParamList, 'DeudaFormSheet'>
 }
 
 interface FormErrors {
@@ -61,7 +61,6 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
   const [paymentDayText, setPaymentDayText] = useState<string>(() =>
     existing ? String(existing.paymentDay) : '28',
   )
-  const [active, setActive] = useState<boolean>(() => existing?.active ?? true)
   const [errors, setErrors] = useState<FormErrors>({})
   const [confirmDelete, setConfirmDelete] = useState(false)
 
@@ -161,7 +160,6 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
       annualRateEA: parsedRate / 100,
       cutoffDay,
       paymentDay,
-      active,
     })
     navigation.goBack()
   }
@@ -265,40 +263,6 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
         error={errors.annualRate}
       />
 
-      <View layout={{ flexDirection: 'row', gap: spacing.md }}>
-        <TextField
-          label="Día de corte (1–31)"
-          value={cutoffDayText}
-          placeholder="15"
-          accessibilityLabel="Día de corte"
-          onBeforeTextChange={handleBeforeDayChange}
-          onChangeText={(nextText) => {
-            setCutoffDayText(nextText)
-            if (errors.cutoffDay) {
-              setErrors((prev) => ({ ...prev, cutoffDay: undefined }))
-            }
-          }}
-          error={errors.cutoffDay}
-          layout={{ flex: 1 }}
-        />
-
-        <TextField
-          label="Día de pago (1–31)"
-          value={paymentDayText}
-          placeholder="28"
-          accessibilityLabel="Día de pago"
-          onBeforeTextChange={handleBeforeDayChange}
-          onChangeText={(nextText) => {
-            setPaymentDayText(nextText)
-            if (errors.paymentDay) {
-              setErrors((prev) => ({ ...prev, paymentDay: undefined }))
-            }
-          }}
-          error={errors.paymentDay}
-          layout={{ flex: 1 }}
-        />
-      </View>
-
       {schedulePreview && firstMonthRow ? (
         <Card
           variant={schedulePreview.negativeAmortization ? 'warning' : 'low'}
@@ -358,15 +322,45 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
         </Card>
       ) : null}
 
-      {existing ? (
-        <Card variant="surface" padding={spacing.md}>
-          <ToggleSwitch
-            label="Deuda activa en la proyección"
-            value={active}
-            onValueChange={setActive}
+      <AdvancedOptions
+        defaultOpen={Boolean(existing && (existing.cutoffDay !== 15 || existing.paymentDay !== 28))}
+        summary={`Corte día ${cutoffDayText || '15'} · Pago día ${paymentDayText || '28'}`}
+        openWhen={Boolean(errors.cutoffDay || errors.paymentDay)}
+      >
+        <View layout={{ flexDirection: 'row', gap: spacing.md }}>
+          <TextField
+            label="Día de corte"
+            value={cutoffDayText}
+            placeholder="15"
+            accessibilityLabel="Día de corte, entre 1 y 31"
+            onBeforeTextChange={handleBeforeDayChange}
+            onChangeText={(nextText) => {
+              setCutoffDayText(nextText)
+              if (errors.cutoffDay) {
+                setErrors((prev) => ({ ...prev, cutoffDay: undefined }))
+              }
+            }}
+            error={errors.cutoffDay}
+            layout={{ flex: 1 }}
           />
-        </Card>
-      ) : null}
+
+          <TextField
+            label="Día de pago"
+            value={paymentDayText}
+            placeholder="28"
+            accessibilityLabel="Día de pago, entre 1 y 31"
+            onBeforeTextChange={handleBeforeDayChange}
+            onChangeText={(nextText) => {
+              setPaymentDayText(nextText)
+              if (errors.paymentDay) {
+                setErrors((prev) => ({ ...prev, paymentDay: undefined }))
+              }
+            }}
+            error={errors.paymentDay}
+            layout={{ flex: 1 }}
+          />
+        </View>
+      </AdvancedOptions>
 
       {existing ? (
         <View layout={{ gap: spacing.xs }}>

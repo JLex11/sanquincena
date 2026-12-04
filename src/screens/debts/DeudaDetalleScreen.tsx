@@ -1,4 +1,4 @@
-import { SharedElement } from 'nitro-ui-navigation'
+import { SharedElement, useNavigation } from 'nitro-ui-navigation'
 import { ScrollView, ScrollViewContent, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import { useLayoutEffect, useMemo, useState } from 'react'
 import {
@@ -13,6 +13,7 @@ import { generateDebtSchedule } from '../../domain/amortization'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import type {
   DebtsStackParamList,
+  RootStackParamList,
   ScreenRouteProp,
   StackNavigationProp,
 } from '../../navigation/types'
@@ -44,6 +45,7 @@ export function DeudaDetalleScreen({ navigation, route }: DeudaDetalleScreenProp
   const { state, deleteDebt, payDebtInstallment, undoDebtInstallment } = useFinancialStore()
   const { colors, spacing, radii, typography, fonts } = useTheme()
   const insets = useSafeAreaInsets()
+  const rootNavigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const [showAllRows, setShowAllRows] = useState(false)
   const [confirmation, setConfirmation] = useState<'pay' | 'undo' | 'delete' | null>(null)
   const [operationMessage, setOperationMessage] = useState<string | null>(null)
@@ -157,7 +159,6 @@ export function DeudaDetalleScreen({ navigation, route }: DeudaDetalleScreenProp
                     label={debt.kind === 'credit_card' ? 'Tarjeta' : 'Préstamo'}
                     tone="neutral"
                   />
-                  {!debt.active ? <Badge label="Pausada" tone="warning" /> : null}
                 </View>
 
                 <Text
@@ -304,7 +305,7 @@ export function DeudaDetalleScreen({ navigation, route }: DeudaDetalleScreenProp
           >
             Pago de cuota
           </Text>
-          {nextInstallment && debt.active ? (
+          {nextInstallment ? (
             <>
               <Text
                 color={colors.onSurface}
@@ -417,7 +418,7 @@ export function DeudaDetalleScreen({ navigation, route }: DeudaDetalleScreenProp
               title="Editar"
               variant="secondary"
               layout={{ flex: 1 }}
-              onPress={() => navigation.navigate('DeudaFormSheet', { debtId: debt.id })}
+              onPress={() => rootNavigation.navigate('DeudaFormSheet', { debtId: debt.id })}
             />
             <Button
               title="Eliminar"

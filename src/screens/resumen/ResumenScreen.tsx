@@ -28,6 +28,8 @@ import {
   FloatingHeader,
   getFloatingBottomContentOffset,
   getFloatingHeaderContentOffset,
+  QUICK_ADD_CONTENT_INSET,
+  QuickAddFab,
   SegmentedControl,
   type SegmentedOption,
 } from '../../components/ui'
@@ -366,7 +368,7 @@ export function ResumenScreen() {
           layout={{
             paddingHorizontal: spacing.pageMargin,
             paddingTop: getFloatingHeaderContentOffset(insets.top),
-            paddingBottom: getFloatingBottomContentOffset(insets.bottom),
+            paddingBottom: getFloatingBottomContentOffset(insets.bottom) + QUICK_ADD_CONTENT_INSET,
             gap: spacing.lg,
           }}
         >
@@ -843,6 +845,8 @@ export function ResumenScreen() {
           </Card>
         </ScrollViewContent>
       </ScrollView>
+
+      <QuickAddFab />
 
       <FloatingHeader title="Resumen" subtitle={horizonDays === 90 ? '90 días' : '12 meses'} />
     </View>

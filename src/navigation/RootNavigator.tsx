@@ -116,16 +116,6 @@ function DebtsStack() {
         component={SimularAbonoSheet}
         options={{ ...sheetOptions, presentation: 'modal' }}
       />
-      <Debts.Screen
-        name="DeudaFormSheet"
-        component={DeudaFormSheet}
-        options={{ ...sheetOptions, presentation: 'modal' }}
-      />
-      <Debts.Screen
-        name="PorCobrarFormSheet"
-        component={PorCobrarFormSheet}
-        options={{ ...sheetOptions, presentation: 'modal' }}
-      />
     </Debts.Navigator>
   )
 }
@@ -134,16 +124,6 @@ function MovementsStack() {
   return (
     <Movements.Navigator screenOptions={stackOptions}>
       <Movements.Screen name="MovimientosHome" component={MovimientosYBolsillosScreen} />
-      <Movements.Screen
-        name="MovimientoFormSheet"
-        component={MovimientoFormSheet}
-        options={{ ...sheetOptions, presentation: 'modal' }}
-      />
-      <Movements.Screen
-        name="TransferirBolsillosSheet"
-        component={TransferirBolsillosSheet}
-        options={{ ...sheetOptions, presentation: 'modal' }}
-      />
       <Movements.Screen
         name="ConfigurarBolsilloSheet"
         component={ConfigurarBolsilloSheet}
@@ -211,6 +191,26 @@ export function RootNavigator() {
         <Root.Screen
           name="RespaldoJsonSheet"
           component={RespaldoJsonSheet}
+          options={{ ...sheetOptions, presentation: 'modal' }}
+        />
+        <Root.Screen
+          name="MovimientoFormSheet"
+          component={MovimientoFormSheet}
+          options={{ ...sheetOptions, presentation: 'modal' }}
+        />
+        <Root.Screen
+          name="DeudaFormSheet"
+          component={DeudaFormSheet}
+          options={{ ...sheetOptions, presentation: 'modal' }}
+        />
+        <Root.Screen
+          name="PorCobrarFormSheet"
+          component={PorCobrarFormSheet}
+          options={{ ...sheetOptions, presentation: 'modal' }}
+        />
+        <Root.Screen
+          name="TransferirBolsillosSheet"
+          component={TransferirBolsillosSheet}
           options={{ ...sheetOptions, presentation: 'modal' }}
         />
       </Root.Navigator>

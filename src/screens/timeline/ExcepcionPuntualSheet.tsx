@@ -3,6 +3,7 @@ import { Text, View } from 'nitro-ui-renderer'
 import { useCallback, useMemo, useState } from 'react'
 import { MoneyInput } from '../../components/MoneyInput'
 import {
+  AdvancedOptions,
   Button,
   Card,
   EmptyStateCard,
@@ -310,31 +311,39 @@ export function ExcepcionPuntualSheet({
         error={skipped ? undefined : amountError}
       />
 
-      <TextField
-        label="Fecha de esta ocurrencia (AAAA-MM-DD)"
-        value={dateText}
-        placeholder="2026-03-15"
-        dimmed={skipped}
-        onBeforeTextChange={handleDateBeforeChange}
-        onChangeText={(nextText) => {
-          setDateText(nextText)
-          if (dateError) setDateError(undefined)
-        }}
-        quickActions={skipped ? undefined : dateQuickActions}
-        error={dateError}
-      />
+      <AdvancedOptions
+        defaultOpen={Boolean(
+          existingException?.overrideDateISO || existingException?.overrideTitle,
+        )}
+        openWhen={Boolean(dateError || titleError)}
+      >
+        <TextField
+          label="Fecha de esta ocurrencia"
+          value={dateText}
+          placeholder="AAAA-MM-DD"
+          accessibilityLabel="Fecha de esta ocurrencia, AAAA-MM-DD"
+          dimmed={skipped}
+          onBeforeTextChange={handleDateBeforeChange}
+          onChangeText={(nextText) => {
+            setDateText(nextText)
+            if (dateError) setDateError(undefined)
+          }}
+          quickActions={skipped ? undefined : dateQuickActions}
+          error={dateError}
+        />
 
-      <TextField
-        label="Nombre para esta ocurrencia"
-        value={titleText}
-        placeholder={rule.title}
-        dimmed={skipped}
-        onChangeText={(nextText) => {
-          setTitleText(nextText)
-          if (titleError) setTitleError(undefined)
-        }}
-        error={skipped ? undefined : titleError}
-      />
+        <TextField
+          label="Nombre para esta ocurrencia"
+          value={titleText}
+          placeholder={rule.title}
+          dimmed={skipped}
+          onChangeText={(nextText) => {
+            setTitleText(nextText)
+            if (titleError) setTitleError(undefined)
+          }}
+          error={skipped ? undefined : titleError}
+        />
+      </AdvancedOptions>
     </SheetFormLayout>
   )
 }

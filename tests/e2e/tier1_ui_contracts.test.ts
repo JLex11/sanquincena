@@ -435,14 +435,16 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     expect(code).toMatch(/Intereses ahorrados|interestSaved/)
   })
 
-  test('F15-T1-05: PorCobrarFormSheet.tsx & DeudasYPorCobrarScreen.tsx manage receivables and includedInProjection switch', () => {
+  test('F15-T1-05: PorCobrarFormSheet.tsx & DeudasYPorCobrarScreen.tsx always include receivables in the projection', () => {
     const listCode = readProjectFile('src/screens/debts/DeudasYPorCobrarScreen.tsx')
     const formCode = readProjectFile('src/screens/debts/PorCobrarFormSheet.tsx')
-    readProjectFile('src/screens/debts/DeudaFormSheet.tsx')
-    expect(listCode).toContain('includedInProjection')
-    expect(listCode).toContain('ToggleSwitch')
+    const inclusionCode = readProjectFile('src/domain/projectionInclusion.ts')
+    expect(listCode).not.toContain('includedInProjection')
+    expect(listCode).not.toContain('ToggleSwitch')
+    expect(formCode).not.toContain('includedInProjection')
     expect(formCode).toContain('MoneyInput')
     expect(formCode).toContain('expectedDateISO')
+    expect(inclusionCode).toContain('includedInProjection: true')
   })
 
   // ---------------------------------------------------------------------------

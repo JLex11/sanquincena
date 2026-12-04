@@ -18,12 +18,12 @@ import {
   Card,
   EmptyStateCard,
   FloatingHeader,
-  FloatingIconButton,
   getFloatingBottomContentOffset,
   getFloatingHeaderContentOffset,
+  QUICK_ADD_CONTENT_INSET,
+  QuickAddFab,
   SegmentedControl,
   type SegmentedOption,
-  ToggleSwitch,
 } from '../../components/ui'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import type { MovementRule } from '../../domain/types'
@@ -83,10 +83,9 @@ interface RuleRowProps {
   rule: MovementRule
   isLast: boolean
   onEdit: (ruleId: string) => void
-  onToggleActive: (ruleId: string, nextActive: boolean) => void
 }
 
-function RuleRow({ rule, isLast, onEdit, onToggleActive }: RuleRowProps) {
+function RuleRow({ rule, isLast, onEdit }: RuleRowProps) {
   const { colors, fonts, motion, spacing, typography } = useTheme()
   const rowRef = useRef<ViewRef | null>(null)
   const onEditRef = useRef(onEdit)
@@ -137,7 +136,6 @@ function RuleRow({ rule, isLast, onEdit, onToggleActive }: RuleRowProps) {
           paddingVertical: spacing.md,
           gap: spacing.md,
         }}
-        style={{ opacity: rule.active ? 1 : 0.55 }}
       >
         <View
           ref={rowRef}
@@ -169,7 +167,6 @@ function RuleRow({ rule, isLast, onEdit, onToggleActive }: RuleRowProps) {
               >
                 {rule.title}
               </Text>
-              {!rule.active ? <Badge label="Pausado" tone="neutral" size="sm" /> : null}
             </View>
 
             <Text
@@ -193,12 +190,6 @@ function RuleRow({ rule, isLast, onEdit, onToggleActive }: RuleRowProps) {
             {signedAmount}
           </Text>
         </View>
-
-        <ToggleSwitch
-          accessibilityLabel={`Incluir ${rule.title} en la proyección`}
-          value={rule.active}
-          onValueChange={(next) => onToggleActive(rule.id, next)}
-        />
       </View>
 
       {!isLast ? (
@@ -219,8 +210,7 @@ export function MovimientosYBolsillosScreen({
   const rootNavigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const navigation = propNavigation ?? hookNavigation
 
-  const { state, horizonDays, projection, toggleRuleActive, confirmPocketTransfer } =
-    useFinancialStore()
+  const { state, horizonDays, projection, confirmPocketTransfer } = useFinancialStore()
   const { colors, fonts, motion, spacing, typography } = useTheme()
   const insets = useSafeAreaInsets()
 
@@ -286,7 +276,7 @@ export function MovimientosYBolsillosScreen({
           layout={{
             paddingHorizontal: spacing.pageMargin,
             paddingTop: getFloatingHeaderContentOffset(insets.top),
-            paddingBottom: getFloatingBottomContentOffset(insets.bottom),
+            paddingBottom: getFloatingBottomContentOffset(insets.bottom) + QUICK_ADD_CONTENT_INSET,
             gap: spacing.xl,
           }}
         >
@@ -332,7 +322,7 @@ export function MovimientosYBolsillosScreen({
                     style={{ tintColor: colors.primary }}
                   />
                 }
-                onPress={() => navigation.navigate('TransferirBolsillosSheet')}
+                onPress={() => rootNavigation.navigate('TransferirBolsillosSheet')}
               />
             </View>
 
@@ -600,7 +590,7 @@ export function MovimientosYBolsillosScreen({
                     style={{ tintColor: colors.onPrimary }}
                   />
                 }
-                onPress={() => navigation.navigate('MovimientoFormSheet', {})}
+                onPress={() => rootNavigation.navigate('MovimientoFormSheet', {})}
               />
             </View>
 
@@ -626,7 +616,7 @@ export function MovimientosYBolsillosScreen({
                 }
                 primaryAction={{
                   label: 'Nuevo movimiento',
-                  onPress: () => navigation.navigate('MovimientoFormSheet', {}),
+                  onPress: () => rootNavigation.navigate('MovimientoFormSheet', {}),
                 }}
                 secondaryAction={{
                   label: 'Cargar datos de ejemplo',
@@ -652,8 +642,7 @@ export function MovimientosYBolsillosScreen({
                     key={rule.id}
                     rule={rule}
                     isLast={index === filteredRules.length - 1}
-                    onEdit={(ruleId) => navigation.navigate('MovimientoFormSheet', { ruleId })}
-                    onToggleActive={(ruleId, nextActive) => toggleRuleActive(ruleId, nextActive)}
+                    onEdit={(ruleId) => rootNavigation.navigate('MovimientoFormSheet', { ruleId })}
                   />
                 ))}
               </Card>
@@ -662,17 +651,9 @@ export function MovimientosYBolsillosScreen({
         </ScrollViewContent>
       </ScrollView>
 
-      <FloatingHeader
-        title="Movimientos"
-        subtitle="Bolsillos y reglas"
-        rightContent={
-          <FloatingIconButton
-            icon={icons.plus}
-            accessibilityLabel="Nuevo movimiento"
-            onPress={() => navigation.navigate('MovimientoFormSheet', {})}
-          />
-        }
-      />
+      <QuickAddFab />
+
+      <FloatingHeader title="Movimientos" subtitle="Bolsillos y reglas" />
     </View>
   )
 }

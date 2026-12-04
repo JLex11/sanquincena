@@ -1,23 +1,12 @@
 import {
-  AnimationCurve,
-  TapGestureRecognizer,
   Text,
   TextInput,
   type TextInputChange,
   type TextInputEdit,
   type TextInputRef,
   View,
-  type ViewRef,
 } from 'nitro-ui-renderer'
-import {
-  type Ref,
-  useCallback,
-  useEffect,
-  useImperativeHandle,
-  useMemo,
-  useRef,
-  useState,
-} from 'react'
+import { type Ref, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { applyCopTextEdit, parseCopDigits } from '../domain/format'
 import {
   hairlineBorderLayout,
@@ -25,8 +14,9 @@ import {
   type LayoutProps,
   useTheme,
 } from '../theme/tokens'
-import { type FieldQuickAction, QuickActionsRow } from './ui/TextField'
+import { type FieldQuickAction, QuickActionMenu, QuickActionTrigger } from './ui/FieldQuickSelect'
 import { useAccessibility } from './ui/useAccessibility'
+import { usePressFeedback } from './ui/usePressFeedback'
 
 export interface MoneyInputHandle {
   setAmount: (amount: number) => void
@@ -79,13 +69,14 @@ export function MoneyInput({
   ref,
   layout,
 }: MoneyInputProps) {
-  const { colors, motion, radii, spacing, typography, fonts } = useTheme()
+  const { colors, radii, spacing, typography, fonts } = useTheme()
   const nativeRef = useRef<TextInputRef | null>(null)
   useAccessibility(nativeRef, label, 'text', true, false, () => {})
 
   const [initialDefaultValue] = useState(() =>
     formatAmountForInput(value, maxDigits, initialEmptyIfZero),
   )
+  const [quickActionsOpen, setQuickActionsOpen] = useState(false)
   const lastSyncedTextRef = useRef<string>(initialDefaultValue)
   const latestValueRef = useRef<number>(Number.isFinite(value) ? Math.max(0, Math.round(value)) : 0)
   const pendingValuesRef = useRef<number[]>([])
@@ -102,6 +93,7 @@ export function MoneyInput({
       return
     }
     lastSyncedTextRef.current = change.text
+    setQuickActionsOpen(false)
     const parsed = parseCopDigits(change.text)
     if (parsed !== latestValueRef.current) {
       latestValueRef.current = parsed
@@ -158,43 +150,21 @@ export function MoneyInput({
     [maxDigits, initialEmptyIfZero],
   )
 
-  const clearButtonRef = useRef<ViewRef | null>(null)
-  const [clearTap] = useState(() => new TapGestureRecognizer())
-  const clearRecognizers = useMemo(() => [clearTap], [clearTap])
-
   const clearInput = useCallback(() => {
-    const view = clearButtonRef.current
-    if (view) {
-      view
-        .animate(motion.stateChange * 0.45, AnimationCurve.EaseOut, () => {
-          view.setScale(0.9, 0.9, 1)
-        })
-        .startAnimation()
-      view
-        .animateSpring(motion.stateChange, 0.85, () => {
-          view.setScale(1, 1, 1)
-        })
-        .startAnimation(motion.stateChange * 0.4)
-    }
     const nextText = initialEmptyIfZero ? '' : '0'
     lastSyncedTextRef.current = nextText
     latestValueRef.current = 0
     pendingValuesRef.current = [0]
     nativeRef.current?.setText(nextText)
     onChangeValueRef.current(0)
-  }, [initialEmptyIfZero, motion.stateChange])
-
-  useEffect(() => {
-    clearTap.onTap = clearInput
-  }, [clearTap, clearInput])
-
-  useEffect(() => {
-    return () => {
-      clearTap.dispose()
-    }
-  }, [clearTap])
+  }, [initialEmptyIfZero])
 
   const showClear = !hideClear && !dimmed && Number.isFinite(value) && value > 0
+  const { viewRef: clearButtonRef, gestureRecognizers: clearRecognizers } = usePressFeedback({
+    enabled: showClear,
+    onPress: clearInput,
+    pressedScale: 0.9,
+  })
   useAccessibility(
     clearButtonRef,
     label ? `Limpiar ${label}` : 'Limpiar monto',
@@ -259,6 +229,15 @@ export function MoneyInput({
           }}
         />
 
+        {quickActions && quickActions.length > 0 ? (
+          <QuickActionTrigger
+            actions={quickActions}
+            open={quickActionsOpen}
+            onToggle={() => setQuickActionsOpen((prev) => !prev)}
+            accessibilityLabel={`${label ?? 'Monto'}: abrir opciones rápidas`}
+          />
+        ) : null}
+
         {showClear ? (
           <View
             ref={clearButtonRef}
@@ -297,7 +276,15 @@ export function MoneyInput({
         </Text>
       </View>
 
-      {quickActions && quickActions.length > 0 ? <QuickActionsRow actions={quickActions} /> : null}
+      {quickActions && quickActions.length > 0 && quickActionsOpen ? (
+        <QuickActionMenu
+          actions={quickActions}
+          onSelect={(action) => {
+            action.onPress()
+            setQuickActionsOpen(false)
+          }}
+        />
+      ) : null}
 
       {error ? (
         <Text

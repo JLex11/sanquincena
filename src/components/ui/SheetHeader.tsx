@@ -1,5 +1,5 @@
-import { Image, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
-import type { ReactNode } from 'react'
+import { Image, Text, useSafeAreaInsets, View, type ViewRef } from 'nitro-ui-renderer'
+import type { ReactNode, Ref } from 'react'
 import { icons } from '../../assets/icons'
 import { type LayoutProps, useTheme } from '../../theme/tokens'
 import { Button } from './Button'
@@ -13,6 +13,7 @@ export interface SheetHeaderProps {
   respectSafeAreaTop?: boolean
   rightAction?: ReactNode
   layout?: LayoutProps
+  ref?: Ref<ViewRef | null>
 }
 
 export function SheetHeader({
@@ -24,6 +25,7 @@ export function SheetHeader({
   respectSafeAreaTop = true,
   rightAction,
   layout,
+  ref,
 }: SheetHeaderProps) {
   const { colors, radii, spacing, typography } = useTheme()
   const insets = useSafeAreaInsets()
@@ -31,6 +33,7 @@ export function SheetHeader({
 
   return (
     <View
+      ref={ref}
       layout={{
         paddingTop: respectSafeAreaTop ? topInset + spacing.md : spacing.xs,
         paddingBottom: spacing.md,

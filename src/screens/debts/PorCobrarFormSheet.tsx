@@ -9,11 +9,10 @@ import {
   isValidISODateInput,
   SheetFormLayout,
   TextField,
-  ToggleSwitch,
 } from '../../components/ui'
 import { addDaysISO } from '../../domain/format'
 import type {
-  DebtsStackParamList,
+  RootStackParamList,
   ScreenRouteProp,
   StackNavigationProp,
 } from '../../navigation/types'
@@ -21,13 +20,12 @@ import { useFinancialStore } from '../../state/FinancialStore'
 import { useTheme } from '../../theme/tokens'
 
 export interface PorCobrarFormSheetProps {
-  navigation: StackNavigationProp<DebtsStackParamList, 'PorCobrarFormSheet'>
-  route: ScreenRouteProp<DebtsStackParamList, 'PorCobrarFormSheet'>
+  navigation: StackNavigationProp<RootStackParamList, 'PorCobrarFormSheet'>
+  route: ScreenRouteProp<RootStackParamList, 'PorCobrarFormSheet'>
 }
 
 interface FormErrors {
   debtor?: string
-  title?: string
   amount?: string
   expectedDateISO?: string
 }
@@ -48,9 +46,6 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
   const [amount, setAmount] = useState<number>(() => existing?.amount ?? 0)
   const [expectedDateISO, setExpectedDateISO] = useState<string>(
     () => existing?.expectedDateISO ?? addDaysISO(todayISO, 15),
-  )
-  const [includedInProjection, setIncludedInProjection] = useState<boolean>(
-    () => existing?.includedInProjection ?? true,
   )
   const [errors, setErrors] = useState<FormErrors>({})
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -101,9 +96,6 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
     if (trimmedDebtor.length === 0) {
       nextErrors.debtor = 'Ingresa el nombre de quien te debe.'
     }
-    if (trimmedTitle.length === 0) {
-      nextErrors.title = 'Ingresa un concepto para identificar el cobro.'
-    }
     if (!Number.isFinite(amount) || amount <= 0) {
       nextErrors.amount = 'El monto por cobrar debe ser mayor a $0.'
     }
@@ -119,10 +111,9 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
     upsertReceivable({
       ...(existing ? { id: existing.id } : {}),
       debtor: trimmedDebtor,
-      title: trimmedTitle,
+      title: trimmedTitle || `Préstamo a ${trimmedDebtor}`,
       amount,
       expectedDateISO: trimmedDate,
-      includedInProjection,
       collected: existing?.collected ?? false,
     })
     navigation.goBack()
@@ -151,7 +142,7 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
       }
     >
       <TextField
-        label="Deudor o tercero"
+        label="Deudor"
         value={debtor}
         placeholder="Ej. Carlos Pérez"
         onChangeText={(nextText) => {
@@ -166,19 +157,13 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
       <TextField
         label="Concepto"
         value={title}
-        placeholder="Ej. Préstamo viaje o cuota compartida"
-        accessibilityLabel="Concepto del cobro"
-        onChangeText={(nextText) => {
-          setTitle(nextText)
-          if (errors.title) {
-            setErrors((prev) => ({ ...prev, title: undefined }))
-          }
-        }}
-        error={errors.title}
+        placeholder="Opcional: préstamo, cuota compartida…"
+        accessibilityLabel="Concepto del cobro, opcional"
+        onChangeText={setTitle}
       />
 
       <MoneyInput
-        label="Monto por cobrar"
+        label="Monto"
         value={amount}
         onChangeValue={(value) => {
           setAmount(value)
@@ -190,9 +175,9 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
       />
 
       <TextField
-        label="Fecha estimada de cobro (AAAA-MM-DD)"
+        label="Fecha de cobro"
         value={expectedDateISO}
-        placeholder="2026-04-15"
+        placeholder="AAAA-MM-DD"
         accessibilityLabel="Fecha estimada de cobro, AAAA-MM-DD"
         onBeforeTextChange={handleBeforeDateChange}
         onChangeText={(nextText) => {
@@ -204,24 +189,6 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
         quickActions={dateQuickActions}
         error={errors.expectedDateISO}
       />
-
-      <Card variant="low" padding={spacing.md} layout={{ gap: spacing.xs }}>
-        <ToggleSwitch
-          label="Incluir en proyección de flujo de caja"
-          value={includedInProjection}
-          disabled={existing?.collected === true}
-          onValueChange={setIncludedInProjection}
-        />
-        {existing?.collected ? (
-          <Text
-            color={colors.onSurfaceVariant}
-            fontSize={typography.bodySm.fontSize}
-            lineHeight={typography.bodySm.lineHeight}
-          >
-            Ya fue marcado como cobrado; no se suma dos veces a la proyección futura.
-          </Text>
-        ) : null}
-      </Card>
 
       {existing ? (
         <View layout={{ gap: spacing.sm }}>

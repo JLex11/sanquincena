@@ -1,31 +1,32 @@
-import { AnimationCurve, TapGestureRecognizer, Text, View, type ViewRef } from 'nitro-ui-renderer'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Text, View } from 'nitro-ui-renderer'
+import { useCallback, useMemo, useState } from 'react'
 import { MoneyInput } from '../../components/MoneyInput'
 import {
+  AdvancedOptions,
   Button,
   Card,
   type FieldQuickAction,
   formatIsoDateBeforeChange,
   isValidISODateInput,
   SegmentedControl,
+  SelectField,
+  type SelectOption,
   SheetFormLayout,
   sanitizeDayInput,
   TextField,
-  ToggleSwitch,
 } from '../../components/ui'
-import { useAccessibility } from '../../components/ui/useAccessibility'
 import type { MovementFrequency, MovementKind, PocketId } from '../../domain/types'
 import type {
-  MovementsStackParamList,
+  RootStackParamList,
   ScreenRouteProp,
   StackNavigationProp,
 } from '../../navigation/types'
 import { useFinancialStore } from '../../state/FinancialStore'
-import { hairlineBorderLayout, hairlineBorderStyle, useTheme } from '../../theme/tokens'
+import { useTheme } from '../../theme/tokens'
 
 export interface MovimientoFormSheetProps {
-  navigation: StackNavigationProp<MovementsStackParamList, 'MovimientoFormSheet'>
-  route: ScreenRouteProp<MovementsStackParamList, 'MovimientoFormSheet'>
+  navigation: StackNavigationProp<RootStackParamList, 'MovimientoFormSheet'>
+  route: ScreenRouteProp<RootStackParamList, 'MovimientoFormSheet'>
 }
 
 interface FormErrors {
@@ -36,105 +37,12 @@ interface FormErrors {
   end?: string
 }
 
-const FREQUENCY_OPTIONS: ReadonlyArray<{
-  value: MovementFrequency
-  label: string
-  detail: string
-}> = [
+const FREQUENCY_OPTIONS: ReadonlyArray<SelectOption<MovementFrequency>> = [
   { value: 'once', label: 'Único', detail: 'Una sola vez' },
   { value: 'monthly', label: 'Mensual', detail: 'Cada mes' },
   { value: 'semiannual', label: 'Semestral', detail: 'Cada 6 meses' },
   { value: 'monthly_buffer', label: 'Colchón mensual', detail: 'Gasto variable' },
 ]
-
-interface FrequencyOptionCardProps {
-  label: string
-  detail: string
-  selected: boolean
-  onPress: () => void
-}
-
-function FrequencyOptionCard({ label, detail, selected, onPress }: FrequencyOptionCardProps) {
-  const { colors, motion, radii, spacing, typography } = useTheme()
-  const cardRef = useRef<ViewRef | null>(null)
-  const onPressRef = useRef(onPress)
-  onPressRef.current = onPress
-
-  useAccessibility(
-    cardRef,
-    `${label}, ${detail}${selected ? ', seleccionado' : ''}`,
-    'button',
-    true,
-    selected,
-    () => onPressRef.current(),
-  )
-
-  const [tapGesture] = useState(() => new TapGestureRecognizer())
-  const gestureRecognizers = useMemo(() => [tapGesture], [tapGesture])
-
-  useEffect(() => {
-    tapGesture.onTap = () => {
-      const view = cardRef.current
-      if (view) {
-        view
-          .animate(motion.stateChange * 0.45, AnimationCurve.EaseOut, () => {
-            view.setScale(0.97, 0.97, 1)
-          })
-          .startAnimation()
-        view
-          .animateSpring(motion.stateChange, 0.85, () => {
-            view.setScale(1, 1, 1)
-          })
-          .startAnimation(motion.stateChange * 0.4)
-      }
-      onPressRef.current()
-    }
-  }, [tapGesture, motion.stateChange])
-
-  useEffect(() => {
-    return () => {
-      tapGesture.dispose()
-    }
-  }, [tapGesture])
-
-  return (
-    <View
-      ref={cardRef}
-      gestureRecognizers={gestureRecognizers}
-      isUserInteractionEnabled
-      layout={{
-        flex: 1,
-        paddingHorizontal: spacing.md,
-        paddingVertical: spacing.sm,
-        gap: 2,
-        ...hairlineBorderLayout(1),
-      }}
-      style={{
-        background: selected ? colors.primaryContainer : colors.surface,
-        cornerRadius: radii.md,
-        ...hairlineBorderStyle(colors, selected ? colors.primary : colors.outlineVariant),
-      }}
-    >
-      <Text
-        color={selected ? colors.primary : colors.onSurface}
-        fontSize={typography.labelMd.fontSize}
-        lineHeight={typography.labelMd.lineHeight}
-        fontWeight={selected ? 'bold' : typography.labelMd.fontWeight}
-        numberOfLines={1}
-      >
-        {label}
-      </Text>
-      <Text
-        color={colors.onSurfaceVariant}
-        fontSize={typography.labelSm.fontSize}
-        lineHeight={typography.labelSm.lineHeight}
-        numberOfLines={1}
-      >
-        {detail}
-      </Text>
-    </View>
-  )
-}
 
 export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetProps) {
   const { state, todayISO, upsertRule, deleteRule } = useFinancialStore()
@@ -144,7 +52,7 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
   const [title, setTitle] = useState(existing?.title ?? '')
   const [amount, setAmount] = useState(existing?.amount ?? 0)
   const [kind, setKind] = useState<MovementKind>(existing?.kind ?? 'expense')
-  const [frequency, setFrequency] = useState<MovementFrequency>(existing?.frequency ?? 'monthly')
+  const [frequency, setFrequency] = useState<MovementFrequency>(existing?.frequency ?? 'once')
   const [pocketId, setPocketId] = useState<PocketId>(existing?.pocketId ?? 'operating')
   const [start, setStart] = useState(existing?.startDateISO ?? todayISO)
   const [end, setEnd] = useState(existing?.endDateISO ?? '')
@@ -153,7 +61,6 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
   )
   const [dayEditedManually, setDayEditedManually] = useState(Boolean(existing))
   const [category, setCategory] = useState(existing?.category ?? '')
-  const [active, setActive] = useState(existing?.active ?? true)
   const [errors, setErrors] = useState<FormErrors>({})
   const [confirmDelete, setConfirmDelete] = useState(false)
 
@@ -238,6 +145,18 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
     [day],
   )
 
+  const startDay = Number(start.slice(8, 10))
+  const dayDiffers = frequency !== 'once' && Number(day) !== startDay
+  const advancedCount = [
+    frequency !== 'once' && end !== '',
+    pocketId !== 'operating',
+    category.trim() !== '',
+    dayDiffers,
+  ].filter(Boolean).length
+  const advancedSummary =
+    advancedCount > 0 ? `${advancedCount} ajustada${advancedCount === 1 ? '' : 's'}` : undefined
+  const advancedOpenWhen = Boolean(errors.day || errors.end)
+
   const save = () => {
     const nextErrors: FormErrors = {}
     const trimmedTitle = title.trim()
@@ -250,7 +169,11 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
     if (!isValidISODateInput(start)) {
       nextErrors.start = 'Ingresa una fecha inicial válida (AAAA-MM-DD).'
     }
-    if (end !== '' && (!isValidISODateInput(end) || (isValidISODateInput(start) && end < start))) {
+    if (
+      frequency !== 'once' &&
+      end !== '' &&
+      (!isValidISODateInput(end) || (isValidISODateInput(start) && end < start))
+    ) {
       nextErrors.end = 'Usa AAAA-MM-DD y asegúrate de que sea posterior a la inicial.'
     }
     const dayNumber = Number(day)
@@ -278,7 +201,7 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
       frequency,
       pocketId,
       startDateISO: start,
-      ...(end ? { endDateISO: end } : {}),
+      ...(frequency !== 'once' && end ? { endDateISO: end } : {}),
       ...(frequency !== 'once' ? { dayOfMonth: dayNumber } : {}),
       ...(frequency === 'semiannual'
         ? {
@@ -286,7 +209,6 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
           }
         : {}),
       category: category.trim(),
-      active,
     })
     navigation.goBack()
   }
@@ -304,7 +226,7 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
             onPress={() => navigation.goBack()}
           />
           <Button
-            title={existing ? 'Guardar cambios' : 'Guardar movimiento'}
+            title={existing ? 'Guardar cambios' : 'Guardar'}
             variant="primary"
             layout={{ flex: 1 }}
             onPress={save}
@@ -315,7 +237,7 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
       <TextField
         label="Nombre"
         value={title}
-        placeholder="Ej. Salario o arriendo"
+        placeholder="Ej. Arriendo o salario"
         onChangeText={(nextText) => {
           setTitle(nextText)
           if (errors.title) setErrors((prev) => ({ ...prev, title: undefined }))
@@ -343,119 +265,92 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
         error={errors.amount}
       />
 
-      <View layout={{ gap: spacing.xs }}>
-        <Text
-          color={colors.onSurface}
-          fontSize={typography.labelMd.fontSize}
-          lineHeight={typography.labelMd.lineHeight}
-          fontWeight={typography.labelMd.fontWeight}
-        >
-          Frecuencia
-        </Text>
-        <View layout={{ gap: spacing.xs }}>
-          <View layout={{ flexDirection: 'row', gap: spacing.xs }}>
-            {FREQUENCY_OPTIONS.slice(0, 2).map((opt) => (
-              <FrequencyOptionCard
-                key={opt.value}
-                label={opt.label}
-                detail={opt.detail}
-                selected={frequency === opt.value}
-                onPress={() => setFrequency(opt.value)}
-              />
-            ))}
-          </View>
-          <View layout={{ flexDirection: 'row', gap: spacing.xs }}>
-            {FREQUENCY_OPTIONS.slice(2, 4).map((opt) => (
-              <FrequencyOptionCard
-                key={opt.value}
-                label={opt.label}
-                detail={opt.detail}
-                selected={frequency === opt.value}
-                onPress={() => setFrequency(opt.value)}
-              />
-            ))}
-          </View>
-        </View>
-        {frequency === 'semiannual' ? (
-          <Text
-            color={colors.onSurfaceVariant}
-            fontSize={typography.bodySm.fontSize}
-            lineHeight={typography.bodySm.lineHeight}
-          >
-            Se repite en el mes inicial y seis meses después.
-          </Text>
-        ) : null}
-      </View>
+      <SelectField<MovementFrequency>
+        label="Frecuencia"
+        options={FREQUENCY_OPTIONS}
+        value={frequency}
+        onChange={setFrequency}
+        hint={
+          frequency === 'semiannual'
+            ? 'Se repite en el mes inicial y seis meses después.'
+            : undefined
+        }
+      />
 
       <TextField
-        label="Fecha inicial (AAAA-MM-DD)"
+        label="Fecha inicial"
         value={start}
-        placeholder="2026-03-15"
+        placeholder="AAAA-MM-DD"
+        accessibilityLabel="Fecha inicial, AAAA-MM-DD"
         onBeforeTextChange={handleBeforeDateChange}
         onChangeText={handleStartChange}
         quickActions={startQuickActions}
         error={errors.start}
       />
 
-      {frequency !== 'once' ? (
-        <View layout={{ gap: spacing.md }}>
-          <TextField
-            label="Día del mes (1–31)"
-            value={day}
-            placeholder="15"
-            onBeforeTextChange={handleBeforeDayChange}
-            onChangeText={(nextText) => {
-              setDay(nextText)
-              setDayEditedManually(true)
-              if (errors.day) setErrors((prev) => ({ ...prev, day: undefined }))
-            }}
-            quickActions={dayQuickActions}
-            error={errors.day}
-          />
-          <TextField
-            label="Fecha final opcional (AAAA-MM-DD)"
-            value={end}
-            placeholder="Sin fecha límite"
-            onBeforeTextChange={handleBeforeDateChange}
-            onChangeText={(nextText) => {
-              setEnd(nextText)
-              if (errors.end) setErrors((prev) => ({ ...prev, end: undefined }))
-            }}
-            error={errors.end}
+      <AdvancedOptions
+        defaultOpen={Boolean(existing && advancedCount > 0)}
+        summary={advancedSummary}
+        openWhen={advancedOpenWhen}
+      >
+        {frequency !== 'once' ? (
+          <>
+            <TextField
+              label="Día del mes"
+              value={day}
+              placeholder="15"
+              accessibilityLabel="Día del mes, entre 1 y 31"
+              onBeforeTextChange={handleBeforeDayChange}
+              onChangeText={(nextText) => {
+                setDay(nextText)
+                setDayEditedManually(true)
+                if (errors.day) setErrors((prev) => ({ ...prev, day: undefined }))
+              }}
+              quickActions={dayQuickActions}
+              error={errors.day}
+            />
+            <TextField
+              label="Fecha final"
+              value={end}
+              placeholder="Sin fecha límite"
+              accessibilityLabel="Fecha final opcional, AAAA-MM-DD"
+              onBeforeTextChange={handleBeforeDateChange}
+              onChangeText={(nextText) => {
+                setEnd(nextText)
+                if (errors.end) setErrors((prev) => ({ ...prev, end: undefined }))
+              }}
+              error={errors.end}
+            />
+          </>
+        ) : null}
+
+        <View layout={{ gap: spacing.xs }}>
+          <Text
+            color={colors.onSurface}
+            fontSize={typography.labelMd.fontSize}
+            lineHeight={typography.labelMd.lineHeight}
+            fontWeight={typography.labelMd.fontWeight}
+          >
+            Bolsillo
+          </Text>
+          <SegmentedControl<PocketId>
+            options={[
+              { value: 'operating', label: 'Operativa' },
+              { value: 'remunerated', label: 'Remunerado' },
+            ]}
+            value={pocketId}
+            onChange={setPocketId}
+            fullWidth
           />
         </View>
-      ) : null}
 
-      <View layout={{ gap: spacing.xs }}>
-        <Text
-          color={colors.onSurface}
-          fontSize={typography.labelMd.fontSize}
-          lineHeight={typography.labelMd.lineHeight}
-          fontWeight={typography.labelMd.fontWeight}
-        >
-          Bolsillo
-        </Text>
-        <SegmentedControl<PocketId>
-          options={[
-            { value: 'operating', label: 'Operativa' },
-            { value: 'remunerated', label: 'Remunerado' },
-          ]}
-          value={pocketId}
-          onChange={setPocketId}
-          fullWidth
+        <TextField
+          label="Categoría"
+          value={category}
+          placeholder="Ej. Hogar, Nómina, Servicios"
+          onChangeText={setCategory}
         />
-      </View>
-
-      <TextField
-        label="Categoría opcional"
-        value={category}
-        placeholder="Ej. Hogar, Nómina, Servicios"
-        onChangeText={setCategory}
-      />
-
-      <Card variant="surface" padding={spacing.md}>
-        <ToggleSwitch label="Incluir en la proyección" value={active} onValueChange={setActive} />
-      </Card>
+      </AdvancedOptions>
 
       {existing ? (
         <View layout={{ gap: spacing.xs }}>

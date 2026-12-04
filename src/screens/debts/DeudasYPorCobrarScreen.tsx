@@ -1,4 +1,4 @@
-import { SharedElement } from 'nitro-ui-navigation'
+import { SharedElement, useNavigation } from 'nitro-ui-navigation'
 import {
   AnimationCurve,
   Image,
@@ -18,17 +18,18 @@ import {
   Card,
   EmptyStateCard,
   FloatingHeader,
-  FloatingIconButton,
   getFloatingBottomContentOffset,
   getFloatingHeaderContentOffset,
+  QUICK_ADD_CONTENT_INSET,
+  QuickAddFab,
   SegmentedControl,
-  ToggleSwitch,
 } from '../../components/ui'
 import { generateDebtSchedule } from '../../domain/amortization'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import type { Debt, Receivable } from '../../domain/types'
 import type {
   DebtsStackParamList,
+  RootStackParamList,
   ScreenRouteProp,
   StackNavigationProp,
 } from '../../navigation/types'
@@ -156,7 +157,6 @@ function DebtCardItem({ debt, todayISO, onOpenDetail, onOpenSimulator }: DebtCar
                 >
                   {debt.name}
                 </Text>
-                {!debt.active ? <Badge label="Pausada" tone="warning" /> : null}
               </View>
 
               <Text
@@ -322,15 +322,9 @@ interface ReceivableRowItemProps {
   receivable: Receivable
   todayISO: string
   onEdit: (receivableId: string) => void
-  onToggleIncluded: (receivableId: string, next: boolean) => void
 }
 
-function ReceivableRowItem({
-  receivable,
-  todayISO,
-  onEdit,
-  onToggleIncluded,
-}: ReceivableRowItemProps) {
+function ReceivableRowItem({ receivable, todayISO, onEdit }: ReceivableRowItemProps) {
   const { colors, spacing, typography, fonts } = useTheme()
   const onEditRef = useRef(onEdit)
   const recIdRef = useRef(receivable.id)
@@ -433,25 +427,20 @@ function ReceivableRowItem({
         >
           {formatCOP(receivable.amount)}
         </Text>
-        <ToggleSwitch
-          accessibilityLabel={`Incluir ${receivable.title} en la proyección`}
-          value={receivable.includedInProjection}
-          disabled={receivable.collected}
-          onValueChange={(next) => onToggleIncluded(receivable.id, next)}
-        />
       </View>
     </View>
   )
 }
 
 export function DeudasYPorCobrarScreen({ navigation }: DeudasYPorCobrarScreenProps) {
-  const { state, todayISO, toggleReceivableIncluded } = useFinancialStore()
-  const { colors, spacing, typography } = useTheme()
+  const { state, todayISO } = useFinancialStore()
+  const { colors, spacing } = useTheme()
   const insets = useSafeAreaInsets()
+  const rootNavigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const [segment, setSegment] = useState<SegmentTab>('debts')
 
   const totalDebtBalance = useMemo(
-    () => state.debts.reduce((acc, debt) => acc + (debt.active ? Math.max(0, debt.balance) : 0), 0),
+    () => state.debts.reduce((acc, debt) => acc + Math.max(0, debt.balance), 0),
     [state.debts],
   )
 
@@ -478,14 +467,6 @@ export function DeudasYPorCobrarScreen({ navigation }: DeudasYPorCobrarScreenPro
     [totalDebtBalance, totalPendingReceivables],
   )
 
-  const handleOpenAdd = () => {
-    if (segment === 'debts') {
-      navigation.navigate('DeudaFormSheet', {})
-    } else {
-      navigation.navigate('PorCobrarFormSheet', {})
-    }
-  }
-
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.background }}>
       <ScrollView
@@ -497,7 +478,7 @@ export function DeudasYPorCobrarScreen({ navigation }: DeudasYPorCobrarScreenPro
           layout={{
             paddingHorizontal: spacing.pageMargin,
             paddingTop: getFloatingHeaderContentOffset(insets.top),
-            paddingBottom: getFloatingBottomContentOffset(insets.bottom),
+            paddingBottom: getFloatingBottomContentOffset(insets.bottom) + QUICK_ADD_CONTENT_INSET,
             gap: spacing.md,
           }}
         >
@@ -522,7 +503,7 @@ export function DeudasYPorCobrarScreen({ navigation }: DeudasYPorCobrarScreenPro
                 }
                 primaryAction={{
                   label: 'Agregar deuda',
-                  onPress: () => navigation.navigate('DeudaFormSheet', {}),
+                  onPress: () => rootNavigation.navigate('DeudaFormSheet', {}),
                 }}
               />
             ) : (
@@ -542,88 +523,61 @@ export function DeudasYPorCobrarScreen({ navigation }: DeudasYPorCobrarScreenPro
                   title="Agregar otra deuda"
                   variant="secondary"
                   fullWidth
-                  onPress={() => navigation.navigate('DeudaFormSheet', {})}
+                  onPress={() => rootNavigation.navigate('DeudaFormSheet', {})}
                 />
               </>
             )
+          ) : state.receivables.length === 0 ? (
+            <EmptyStateCard
+              title="Sin cuentas por cobrar"
+              description="Registra préstamos a terceros o cobros pendientes con fecha estimada."
+              icon={
+                <Image
+                  image={icons.plus}
+                  layout={{ width: 20, height: 20 }}
+                  style={{ tintColor: colors.primary }}
+                />
+              }
+              primaryAction={{
+                label: 'Agregar por cobrar',
+                onPress: () => rootNavigation.navigate('PorCobrarFormSheet', {}),
+              }}
+            />
           ) : (
             <>
-              <Text
-                color={colors.onSurfaceVariant}
-                fontSize={typography.bodySm.fontSize}
-                lineHeight={typography.bodySm.lineHeight}
-                fontWeight={typography.bodySm.fontWeight}
-              >
-                Activa el interruptor para incluir o excluir cada recaudo en tu proyección de flujo
-                de caja.
-              </Text>
-
-              {state.receivables.length === 0 ? (
-                <EmptyStateCard
-                  title="Sin cuentas por cobrar"
-                  description="Registra préstamos a terceros o cobros pendientes con fecha estimada y decide con un toque si entran en la proyección."
-                  icon={
-                    <Image
-                      image={icons.plus}
-                      layout={{ width: 20, height: 20 }}
-                      style={{ tintColor: colors.primary }}
+              <Card variant="surface" padding={0}>
+                {state.receivables.map((rec, index) => (
+                  <View key={rec.id}>
+                    {index > 0 ? (
+                      <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+                    ) : null}
+                    <ReceivableRowItem
+                      receivable={rec}
+                      todayISO={todayISO}
+                      onEdit={(receivableId) =>
+                        rootNavigation.navigate('PorCobrarFormSheet', {
+                          receivableId,
+                        })
+                      }
                     />
-                  }
-                  primaryAction={{
-                    label: 'Agregar por cobrar',
-                    onPress: () => navigation.navigate('PorCobrarFormSheet', {}),
-                  }}
-                />
-              ) : (
-                <>
-                  <Card variant="surface" padding={0}>
-                    {state.receivables.map((rec, index) => (
-                      <View key={rec.id}>
-                        {index > 0 ? (
-                          <View
-                            layout={{ height: 1 }}
-                            style={{ background: colors.outlineVariant }}
-                          />
-                        ) : null}
-                        <ReceivableRowItem
-                          receivable={rec}
-                          todayISO={todayISO}
-                          onEdit={(receivableId) =>
-                            navigation.navigate('PorCobrarFormSheet', {
-                              receivableId,
-                            })
-                          }
-                          onToggleIncluded={(receivableId, next) =>
-                            toggleReceivableIncluded(receivableId, next)
-                          }
-                        />
-                      </View>
-                    ))}
-                  </Card>
+                  </View>
+                ))}
+              </Card>
 
-                  <Button
-                    title="Agregar cuenta por cobrar"
-                    variant="secondary"
-                    fullWidth
-                    onPress={() => navigation.navigate('PorCobrarFormSheet', {})}
-                  />
-                </>
-              )}
+              <Button
+                title="Agregar cuenta por cobrar"
+                variant="secondary"
+                fullWidth
+                onPress={() => rootNavigation.navigate('PorCobrarFormSheet', {})}
+              />
             </>
           )}
         </ScrollViewContent>
       </ScrollView>
 
-      <FloatingHeader
-        title="Deudas y por cobrar"
-        rightContent={
-          <FloatingIconButton
-            icon={icons.plus}
-            accessibilityLabel={segment === 'debts' ? 'Agregar deuda' : 'Agregar cuenta por cobrar'}
-            onPress={handleOpenAdd}
-          />
-        }
-      />
+      <QuickAddFab />
+
+      <FloatingHeader title="Deudas y por cobrar" />
     </View>
   )
 }
