@@ -14,11 +14,11 @@ if (!hasReleaseSigning && listOf(releaseStorePath, releaseStorePassword, release
 }
 
 android {
-  namespace = "com.example.sanquincena"
+  namespace = "com.sanquincena"
   compileSdk = 36
   ndkVersion = "29.0.14206865"
   defaultConfig {
-    applicationId = "com.example.sanquincena"
+    applicationId = "com.sanquincena"
     minSdk = 26
     targetSdk = 36
     versionCode = 1

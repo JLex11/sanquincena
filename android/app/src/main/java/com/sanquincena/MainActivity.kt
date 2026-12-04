@@ -1,4 +1,4 @@
-package com.example.sanquincena
+package com.sanquincena
 
 import com.margelo.nitroui.runtime.NitroActivity
 
