@@ -1,0 +1,48 @@
+# Parches de dependencias
+
+Fecha de revisión: 2026-12-04. Versión instalada: NitroUI 0.3.0.
+
+## Estado
+
+- `nitro-ui-renderer` y `nitro-ui-navigation` tienen **0.3.0 como última versión publicada**.
+- El `main` upstream (2026-12-04) **no incluye** los arreglos de estos parches.
+- Hay ramas sin fusionar que podrían sustituir parte del trabajo:
+  - `feat/gesture-location`: reemplazaría `locationInAttachedView`.
+  - `feat/a11y-actions`, `feat/a11y-role`, `feat/a11y-label`: sustituirían el módulo local
+    `AccessibilityControl` y el parche de `NativeContainerView`.
+
+**Conclusión: ambos parches siguen siendo necesarios y no hay upgrade que permita eliminarlos.**
+
+## Qué cubre cada parche
+
+### `nitro-ui-renderer@0.3.0.patch`
+
+| Área | Motivo |
+| --- | --- |
+| `AccessibilityActivationHost` | `Modules/AccessibilityControl` lo usa; sin él iOS no compila y VoiceOver no activa controles. |
+| Caret de texto (iOS y Android) | Los sanitizers de montos/fechas transforman el texto; sin el mapeo el caret salta al editar en medio. |
+| `locationInAttachedView` + codegen | `ProjectionChart` lo usa para el scrub por arrastre. |
+| Colores de texto del input | Sin ello, el texto es negro sobre fondo oscuro en modo noche. |
+| `invalidateLayout` del controller | Fuerza medida al readjuntar la Activity (cambio de tema, tabs). Defensivo; validar en dispositivo antes de retirarlo. |
+
+### `nitro-ui-navigation@0.3.0.patch`
+
+| Área | Motivo |
+| --- | --- |
+| Tab bar iOS solo-icono | Deriva el label de accesibilidad y oculta títulos largos. |
+| Predictive back con shared elements | Permite el preview de atrás en Detalle y restaura `transitionAlpha` al interrumpir. |
+| Tab bar Android compacta | Barra de 52 dp con velo de 28 dp; acoplada a `FloatingHeader.tsx` y a la paleta. |
+
+## Reglas de mantenimiento
+
+1. **No actualizar el SDK sin revalidar los parches.** `patchedDependencies` fija la versión
+   exacta (`@0.3.0`). Al saltar a 0.3.1/0.4.0 la clave deja de coincidir y el parche **no se
+   aplica, sin error visible**: se perderían accesibilidad, caret, modo oscuro, scrub y el
+   estilo de tabs.
+2. Tras un upgrade, comparar cada hunk con la nueva versión y ejecutar build Android, build iOS
+   y pruebas manuales de: edición de montos, modo oscuro, scrub del gráfico, predictive back
+   desde Detalle, cambio de tema con la app abierta y tab bar.
+3. La altura 52 dp y el velo 28 dp están duplicados en el parche de navegación y en
+   `src/components/ui/FloatingHeader.tsx`. Si cambia el diseño, actualizar ambos.
+4. El hunk `.bun-tag-...` del parche de navegación es un artefacto vacío de `bun patch`; no
+   tiene efecto. Se puede regenerar el parche sin él, pero no es necesario.
