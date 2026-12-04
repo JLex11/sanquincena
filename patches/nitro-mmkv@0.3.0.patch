@@ -1,0 +1,16 @@
+diff --git a/cpp/HybridMMKV.cpp b/cpp/HybridMMKV.cpp
+--- a/cpp/HybridMMKV.cpp
++++ b/cpp/HybridMMKV.cpp
+@@ -23,7 +23,12 @@
+       identifier.push_back(hex[byte & 0x0f]);
+     }
+ 
++#if defined(__ANDROID__)
++    // The quick-add overlay runs in its own process and shares this store.
++    auto* store = MMKVStore::mmkvWithID(identifier, MMKV_MULTI_PROCESS);
++#else
+     auto* store = MMKVStore::mmkvWithID(identifier);
++#endif
+     if (store == nullptr) {
+       throw std::runtime_error("Could not open MMKV.");
+     }

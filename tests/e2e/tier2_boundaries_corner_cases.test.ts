@@ -1382,7 +1382,7 @@ describe('Tier 2 — F11: Persistence & Initial State Boundaries', () => {
     const { savePrefs, loadPrefs } = resolveRepositoryAdapter()
     const store = createMemoryStore()
     for (const mode of ['light', 'dark', 'auto'] as const) {
-      savePrefs(store, { themeMode: mode, defaultHorizonDays: 90 })
+      savePrefs(store, { themeMode: mode, defaultHorizonDays: 90, quickAddOverlayEnabled: false })
       const reloaded = loadPrefs(store)
       expect(reloaded.themeMode).toBe(mode)
       expect(reloaded.defaultHorizonDays).toBe(90)

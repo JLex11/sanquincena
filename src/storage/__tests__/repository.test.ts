@@ -95,9 +95,30 @@ describe('storage/kv & repository', () => {
     const store = createMemoryStore()
     expect(loadPreferences(store)).toEqual(DEFAULT_PREFERENCES)
 
-    const prefs: AppPreferences = { themeMode: 'dark', defaultHorizonDays: 90 }
+    const prefs: AppPreferences = {
+      themeMode: 'dark',
+      defaultHorizonDays: 90,
+      quickAddOverlayEnabled: false,
+    }
     savePreferences(store, prefs)
     expect(loadPreferences(store)).toEqual(prefs)
+
+    savePreferences(store, {
+      themeMode: 'auto',
+      defaultHorizonDays: 365,
+      quickAddOverlayEnabled: true,
+    })
+    expect(loadPreferences(store).quickAddOverlayEnabled).toBe(true)
+
+    store.set(
+      PREFERENCES_KEY,
+      JSON.stringify({
+        themeMode: 'dark',
+        defaultHorizonDays: 90,
+        quickAddOverlayEnabled: 'yes',
+      }),
+    )
+    expect(loadPreferences(store).quickAddOverlayEnabled).toBe(false)
 
     store.set(PREFERENCES_KEY, JSON.stringify({ themeMode: 'neon', defaultHorizonDays: 180 }))
     expect(loadPreferences(store)).toEqual(DEFAULT_PREFERENCES)
@@ -109,7 +130,11 @@ describe('storage/kv & repository', () => {
   test('resetRepository clears all KV keys and returns fresh empty state', () => {
     const store = createMemoryStore()
     saveFinancialState(store, createSampleFinancialState('2026-03-15'))
-    savePreferences(store, { themeMode: 'dark', defaultHorizonDays: 90 })
+    savePreferences(store, {
+      themeMode: 'dark',
+      defaultHorizonDays: 90,
+      quickAddOverlayEnabled: false,
+    })
     saveProfileName(store, 'Alex')
 
     const reset = resetRepository(store, '2026-03-15')

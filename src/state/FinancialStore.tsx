@@ -108,10 +108,13 @@ export interface FinancialStoreContextValue {
   setThemeMode: (mode: ThemeMode) => void
   setProfileName: (name: string) => void
   setHorizonDays: (days: 90 | 365) => void
+  setQuickAddOverlayEnabled: (enabled: boolean) => void
   loadSampleData: () => void
   exportBackup: () => string
   importBackup: (rawJson: string) => { ok: true } | { ok: false; error: string }
   resetAllData: () => void
+  /** Re-reads MMKV after another process (the quick-add overlay) wrote to it. */
+  reloadFromStorage: () => void
 
   reconcileBalanceToday: (input: ReconcileBalanceInput) => void
   updatePocketBalances: (input: { operatingBalance?: number; remuneratedBalance?: number }) => void
@@ -231,6 +234,27 @@ export function FinancialStoreProvider({
     [todayISO],
   )
 
+  const reloadFromStorage = useCallback(() => {
+    try {
+      const store = storeRef.current!
+      const loaded = loadFinancialState(store, todayISO)
+      const accrued = accruePastPocketYield(loaded, todayISO)
+      const included = includeAllInProjection(accrued)
+      if (included !== loaded) saveFinancialState(store, included)
+      stateRef.current = included
+      setState(included)
+      const nextPreferences = loadPreferences(store)
+      prefsRef.current = nextPreferences
+      setPreferences(nextPreferences)
+      setProfileNameState(loadProfileName(store))
+      setRecoveryRawJson(store.getString(RECOVERY_STATE_KEY))
+      setNumericError(undefined)
+    } catch (error) {
+      if (error instanceof RangeError) setNumericError(error.message)
+      else throw error
+    }
+  }, [todayISO])
+
   useEffect(() => {
     try {
       if (stateRef.current.cashAccruedThroughISO !== todayISO) {
@@ -257,6 +281,13 @@ export function FinancialStoreProvider({
       return next
     },
     [],
+  )
+
+  const setQuickAddOverlayEnabled = useCallback(
+    (enabled: boolean) => {
+      commitPreferences((prev) => ({ ...prev, quickAddOverlayEnabled: enabled }))
+    },
+    [commitPreferences],
   )
 
   const setSimulation = useCallback(
@@ -896,10 +927,12 @@ export function FinancialStoreProvider({
       setThemeMode,
       setProfileName,
       setHorizonDays,
+      setQuickAddOverlayEnabled,
       loadSampleData,
       exportBackup,
       importBackup,
       resetAllData,
+      reloadFromStorage,
 
       reconcileBalanceToday,
       updatePocketBalances,
@@ -943,10 +976,12 @@ export function FinancialStoreProvider({
       setThemeMode,
       setHorizonDays,
       setProfileName,
+      setQuickAddOverlayEnabled,
       loadSampleData,
       exportBackup,
       importBackup,
       resetAllData,
+      reloadFromStorage,
       reconcileBalanceToday,
       updatePocketBalances,
       setLiquidityFloor,

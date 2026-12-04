@@ -1,8 +1,11 @@
-diff --git a/node_modules/nitro-ui-navigation/.bun-tag-4fb2986f29d7b395 b/.bun-tag-4fb2986f29d7b395
+diff --git a/.bun-tag-4fb2986f29d7b395 b/.bun-tag-4fb2986f29d7b395
 new file mode 100644
-index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+index 0000000..e69de29
+diff --git a/.bun-tag-93e1144127dfb225 b/.bun-tag-93e1144127dfb225
+new file mode 100644
+index 0000000..e69de29
 diff --git a/Sources/NitroUINavigation/HybridNavigationTabs.swift b/Sources/NitroUINavigation/HybridNavigationTabs.swift
-index 261bc62209f17ba4ab25d13182aa0fde731b2ac1..4384a82b3a681ccc2a6258087fdd1bae0fbe65c6 100644
+index 261bc62..4384a82 100644
 --- a/Sources/NitroUINavigation/HybridNavigationTabs.swift
 +++ b/Sources/NitroUINavigation/HybridNavigationTabs.swift
 @@ -82,6 +82,15 @@ final class HybridNavigationTabs: HybridNavigationTabsSpec {
@@ -21,8 +24,23 @@ index 261bc62209f17ba4ab25d13182aa0fde731b2ac1..4384a82b3a681ccc2a6258087fdd1bae
      tabBarController.setViewControllers(controllers, animated: false)
      updateSelection()
    }
+diff --git a/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationScreen.kt b/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationScreen.kt
+index 2a0023b..3c7fff1 100644
+--- a/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationScreen.kt
++++ b/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationScreen.kt
+@@ -102,6 +102,10 @@ class HybridNavigationScreen private constructor(private val controller: HybridV
+   override fun onActivityDetached() = Unit
+ 
+   private fun updateBackgroundColor(context: Context) {
++    if (OverlayNavigationMode.transparentBackground) {
++      nativeState.setBackgroundColor(ViewState.argbToColor(0))
++      return
++    }
+     val argb = MaterialColors.getColor(context, android.R.attr.colorBackground, "NavigationScreen")
+     nativeState.setBackgroundColor(ViewState.argbToColor(argb))
+   }
 diff --git a/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationStack.kt b/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationStack.kt
-index 55b13fcb840b4628175df882ef69dc7fa9d548c5..843914d64e26337ab8c068e898b841c83491a6ea 100644
+index 55b13fc..843914d 100644
 --- a/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationStack.kt
 +++ b/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationStack.kt
 @@ -1,5 +1,6 @@
@@ -79,7 +97,7 @@ index 55b13fcb840b4628175df882ef69dc7fa9d548c5..843914d64e26337ab8c068e898b841c8
      val transform = ChangeTransform()
      transition.addTransition(bounds)
 diff --git a/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationTabs.kt b/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationTabs.kt
-index 800bdfacee8b0420eda6e148b4ebd39a4ac08869..6bc9b772a5b371de6e654c0866cb88959986e71c 100644
+index 800bdfa..6bc9b77 100644
 --- a/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationTabs.kt
 +++ b/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationTabs.kt
 @@ -1,24 +1,33 @@
@@ -244,3 +262,19 @@ index 800bdfacee8b0420eda6e148b4ebd39a4ac08869..6bc9b772a5b371de6e654c0866cb8895
      }
    }
  }
+diff --git a/android/src/main/java/com/margelo/nitro/navigation/OverlayNavigationMode.kt b/android/src/main/java/com/margelo/nitro/navigation/OverlayNavigationMode.kt
+new file mode 100644
+index 0000000..3f11024
+--- /dev/null
++++ b/android/src/main/java/com/margelo/nitro/navigation/OverlayNavigationMode.kt
+@@ -0,0 +1,10 @@
++package com.margelo.nitro.navigation
++
++/**
++ * Lets a host Activity in a dedicated process keep navigation screens transparent.
++ * Only quick-add overlays set this; normal app screens keep their page color.
++ */
++object OverlayNavigationMode {
++  @Volatile
++  var transparentBackground: Boolean = false
++}

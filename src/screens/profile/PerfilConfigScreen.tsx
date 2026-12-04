@@ -1,3 +1,5 @@
+import { QuickAddOverlay } from 'app-quickaddoverlay'
+import { Platform } from 'nitro-ui-core'
 import { useNavigation } from 'nitro-ui-navigation'
 import {
   AnimationCurve,
@@ -19,6 +21,7 @@ import {
   SegmentedControl,
   type SegmentedOption,
   TextField,
+  ToggleSwitch,
 } from '../../components/ui'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import type { ThemeMode } from '../../domain/types'
@@ -161,10 +164,62 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
     setThemeMode,
     setHorizonDays,
     setProfileName,
+    setQuickAddOverlayEnabled,
   } = useFinancialStore()
   const { colors, spacing, typography } = useTheme()
   const insets = useSafeAreaInsets()
   const keyboardInset = useKeyboardInset()
+
+  const quickAddOverlay = useMemo(() => new QuickAddOverlay(), [])
+  const [overlayPermission, setOverlayPermission] = useState(() =>
+    quickAddOverlay.canDrawOverlays(),
+  )
+  const [pendingOverlayEnable, setPendingOverlayEnable] = useState(false)
+
+  useEffect(() => {
+    const unsubscribe = navigation.addListener('focus', () => {
+      setOverlayPermission(quickAddOverlay.canDrawOverlays())
+    })
+    return unsubscribe
+  }, [navigation, quickAddOverlay])
+
+  useEffect(() => {
+    if (!pendingOverlayEnable) return
+    const timer = setInterval(() => {
+      if (!quickAddOverlay.canDrawOverlays()) return
+      setOverlayPermission(true)
+      setPendingOverlayEnable(false)
+      setQuickAddOverlayEnabled(true)
+      if (!quickAddOverlay.hasNotificationPermission()) {
+        quickAddOverlay.requestNotificationPermission()
+      }
+      quickAddOverlay.startOverlay(true)
+    }, 500)
+    return () => clearInterval(timer)
+  }, [pendingOverlayEnable, quickAddOverlay, setQuickAddOverlayEnabled])
+
+  const handleOverlayToggle = (next: boolean) => {
+    if (!next) {
+      setPendingOverlayEnable(false)
+      setQuickAddOverlayEnabled(false)
+      quickAddOverlay.stopOverlay()
+      return
+    }
+    const granted = quickAddOverlay.canDrawOverlays()
+    setOverlayPermission(granted)
+    if (!granted) {
+      setPendingOverlayEnable(true)
+      quickAddOverlay.openOverlaySettings()
+      return
+    }
+    setQuickAddOverlayEnabled(true)
+    if (!quickAddOverlay.hasNotificationPermission()) {
+      quickAddOverlay.requestNotificationPermission()
+    }
+    quickAddOverlay.startOverlay(true)
+  }
+
+  const overlayEnabled = preferences.quickAddOverlayEnabled && overlayPermission
 
   const statusSummary = state.initialized
     ? `${state.rules.length} regla${state.rules.length === 1 ? '' : 's'} · ${state.debts.length} deuda${state.debts.length === 1 ? '' : 's'}`
@@ -273,6 +328,82 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
               />
             </View>
           </View>
+
+          {/* Quick-add overlay (Android only) */}
+          {Platform.OS === 'android' ? (
+            <View layout={{ gap: spacing.md }}>
+              <Text
+                color={colors.onSurface}
+                fontSize={typography.headlineMd.fontSize}
+                lineHeight={typography.headlineMd.lineHeight}
+                fontWeight={typography.headlineMd.fontWeight}
+                numberOfLines={1}
+              >
+                Acceso rápido
+              </Text>
+
+              <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.md }}>
+                <View
+                  layout={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: spacing.md,
+                  }}
+                >
+                  <View layout={{ flex: 1, gap: 2 }}>
+                    <Text
+                      color={colors.onSurface}
+                      fontSize={typography.titleMd.fontSize}
+                      lineHeight={typography.titleMd.lineHeight}
+                      fontWeight={typography.titleMd.fontWeight}
+                      numberOfLines={1}
+                    >
+                      Botón flotante
+                    </Text>
+                    <Text
+                      color={colors.onSurfaceVariant}
+                      fontSize={typography.bodySm.fontSize}
+                      lineHeight={typography.bodySm.lineHeight}
+                      fontWeight={typography.bodySm.fontWeight}
+                      numberOfLines={3}
+                    >
+                      {overlayEnabled
+                        ? 'Activo. Se oculta cuando SanQuincena está abierta.'
+                        : pendingOverlayEnable
+                          ? 'Concede el permiso y vuelve a la app para activarlo.'
+                          : 'Registra movimientos desde cualquier app con una burbuja flotante.'}
+                    </Text>
+                  </View>
+                  <ToggleSwitch
+                    value={overlayEnabled}
+                    onValueChange={handleOverlayToggle}
+                    accessibilityLabel="Botón flotante sobre otras apps"
+                  />
+                </View>
+
+                {!overlayPermission ? (
+                  <Button
+                    title="Conceder permiso para mostrarse sobre otras apps"
+                    variant="secondary"
+                    fullWidth
+                    onPress={() => {
+                      setPendingOverlayEnable(true)
+                      quickAddOverlay.openOverlaySettings()
+                    }}
+                  />
+                ) : null}
+
+                <Text
+                  color={colors.onSurfaceVariant}
+                  fontSize={typography.bodySm.fontSize}
+                  lineHeight={typography.bodySm.lineHeight}
+                >
+                  Requiere una notificación permanente mientras la burbuja esté activa.
+                </Text>
+              </Card>
+            </View>
+          ) : null}
 
           {/* Backup & data */}
           <View layout={{ gap: spacing.md }}>

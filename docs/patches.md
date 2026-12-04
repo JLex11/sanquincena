@@ -4,14 +4,14 @@ Fecha de revisión: 2026-12-04. Versión instalada: NitroUI 0.3.0.
 
 ## Estado
 
-- `nitro-ui-renderer` y `nitro-ui-navigation` tienen **0.3.0 como última versión publicada**.
+- `nitro-ui-renderer`, `nitro-ui-navigation` y `nitro-mmkv` tienen **0.3.0 como última versión publicada**.
 - El `main` upstream (2026-12-04) **no incluye** los arreglos de estos parches.
 - Hay ramas sin fusionar que podrían sustituir parte del trabajo:
   - `feat/gesture-location`: reemplazaría `locationInAttachedView`.
   - `feat/a11y-actions`, `feat/a11y-role`, `feat/a11y-label`: sustituirían el módulo local
     `AccessibilityControl` y el parche de `NativeContainerView`.
 
-**Conclusión: ambos parches siguen siendo necesarios y no hay upgrade que permita eliminarlos.**
+**Conclusión: los tres parches siguen siendo necesarios y no hay upgrade que permita eliminarlos.**
 
 ## Qué cubre cada parche
 
@@ -32,6 +32,13 @@ Fecha de revisión: 2026-12-04. Versión instalada: NitroUI 0.3.0.
 | Tab bar iOS solo-icono | Deriva el label de accesibilidad y oculta títulos largos. |
 | Predictive back con shared elements | Permite el preview de atrás en Detalle y restaura `transitionAlpha` al interrumpir. |
 | Tab bar Android compacta | Barra de 52 dp con velo de 28 dp; acoplada a `FloatingHeader.tsx` y a la paleta. |
+| Fondo transparente del overlay | `OverlayNavigationMode` deja que la Activity translúcida de alta rápida muestre la app de fondo. Solo se activa en el proceso `:quickadd`. |
+
+### `nitro-mmkv@0.3.0.patch`
+
+| Área | Motivo |
+| --- | --- |
+| `MMKV_MULTI_PROCESS` en Android | El proceso `:quickadd` y el proceso principal comparten el estado financiero. Sin el modo multiproceso, las escrituras del overlay pueden quedar invisibles o pisarse. Solo se aplica en Android; iOS sigue en modo de un proceso. |
 
 ## Reglas de mantenimiento
 
@@ -46,3 +53,6 @@ Fecha de revisión: 2026-12-04. Versión instalada: NitroUI 0.3.0.
    `src/components/ui/FloatingHeader.tsx`. Si cambia el diseño, actualizar ambos.
 4. El hunk `.bun-tag-...` del parche de navegación es un artefacto vacío de `bun patch`; no
    tiene efecto. Se puede regenerar el parche sin él, pero no es necesario.
+5. El parche de `nitro-mmkv` es obligatorio mientras exista la burbuja flotante. Al actualizar
+   MMKV, conserva `MMKV_MULTI_PROCESS` en Android y valida que el overlay y la app principal
+   sigan viendo los mismos datos.

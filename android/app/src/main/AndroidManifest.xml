@@ -1,5 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
   <uses-permission android:name="android.permission.INTERNET" />
+  <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
   <application android:label="@string/app_name" android:theme="@style/NitroUITheme">
     <activity android:name=".MainActivity" android:enableOnBackInvokedCallback="true" android:exported="true" android:launchMode="singleTask">
       <intent-filter>
@@ -7,5 +11,27 @@
         <category android:name="android.intent.category.LAUNCHER" />
       </intent-filter>
     </activity>
+
+    <service
+      android:name="com.margelo.nitro.app.quickaddoverlay.QuickAddOverlayService"
+      android:exported="false"
+      android:foregroundServiceType="specialUse"
+      android:process=":quickadd">
+      <property
+        android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+        android:value="Floating quick-add shortcut that draws over other apps." />
+    </service>
+
+    <activity
+      android:name="com.margelo.nitro.app.quickaddoverlay.QuickAddActivity"
+      android:enableOnBackInvokedCallback="true"
+      android:excludeFromRecents="true"
+      android:exported="false"
+      android:launchMode="singleTop"
+      android:noHistory="true"
+      android:process=":quickadd"
+      android:taskAffinity="com.sanquincena.quickadd"
+      android:theme="@style/QuickAddOverlayTheme"
+      android:windowSoftInputMode="adjustResize" />
   </application>
 </manifest>

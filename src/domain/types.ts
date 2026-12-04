@@ -141,6 +141,8 @@ export type ThemeMode = 'light' | 'dark' | 'auto'
 export interface AppPreferences {
   themeMode: ThemeMode
   defaultHorizonDays: 90 | 365
+  /** Android-only. Keeps the quick-add bubble above other apps. */
+  quickAddOverlayEnabled: boolean
 }
 
 export interface DailyProjectionPoint {

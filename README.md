@@ -9,6 +9,7 @@ Aplicación nativa de proyección financiera personal para Android e iOS, constr
 - **Deudas y por cobrar**: cuotas, abonos extra, simulación de pagos y seguimiento de cuentas por cobrar.
 - **Movimientos y bolsillos**: reglas recurrentes, bolsillo operativo y remunerado con tasa EA, y transferencias entre bolsillos.
 - **Alta rápida**: botón flotante en las pestañas principales para crear un gasto o ingreso, una deuda, una cuenta por cobrar o una transferencia.
+- **Burbuja flotante (Android)**: con el permiso "Mostrar sobre otras apps", una burbuja arrastrable abre el mismo menú de alta rápida y sus hojas sobre cualquier app, sin abrir SanQuincena por completo. Se activa en Perfil y requiere una notificación permanente.
 - **Perfil**: nombre visible local, tema (claro, oscuro o sistema) y horizonte predeterminado.
 - **Respaldo JSON**: exportación e importación del estado y las preferencias.
 
@@ -19,8 +20,9 @@ Aplicación nativa de proyección financiera personal para Android e iOS, constr
 - `src/storage`: persistencia local con MMKV y repositorio.
 - `src/components`: componentes reutilizables de interfaz.
 - `src/navigation`: pestañas, pantallas y hojas modales.
-- `Modules/`: módulos nativos locales (respaldo de archivos y control de accesibilidad).
-- `android/` e `ios/`: proyectos nativos.
+- `src/quickadd`: app mínima del overlay Android (menú anclado y sus cuatro hojas).
+- `Modules/`: módulos nativos locales (respaldo de archivos, control de accesibilidad y burbuja flotante).
+- `android/` e `ios/`: proyectos nativos. La burbuja flotante vive en el proceso `com.sanquincena:quickadd`.
 
 ## Scripts
 

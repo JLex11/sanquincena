@@ -12,6 +12,7 @@ export const RECOVERY_STATE_KEY = 'sanquincena:financial_state_recovery'
 export const DEFAULT_PREFERENCES: AppPreferences = {
   themeMode: 'auto',
   defaultHorizonDays: 365,
+  quickAddOverlayEnabled: false,
 }
 
 function isValidThemeMode(value: unknown): value is ThemeMode {
@@ -31,10 +32,15 @@ function normalizePreferences(raw: unknown): AppPreferences {
   const defaultHorizonDays = isValidHorizonDays(obj.defaultHorizonDays)
     ? obj.defaultHorizonDays
     : DEFAULT_PREFERENCES.defaultHorizonDays
+  const quickAddOverlayEnabled =
+    typeof obj.quickAddOverlayEnabled === 'boolean'
+      ? obj.quickAddOverlayEnabled
+      : DEFAULT_PREFERENCES.quickAddOverlayEnabled
 
   return {
     themeMode,
     defaultHorizonDays,
+    quickAddOverlayEnabled,
   }
 }
 

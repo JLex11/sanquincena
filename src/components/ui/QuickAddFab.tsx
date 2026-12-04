@@ -25,9 +25,22 @@ import { usePressFeedback } from './usePressFeedback'
 export const QUICK_ADD_FAB_SIZE = 56
 export const QUICK_ADD_CONTENT_INSET = QUICK_ADD_FAB_SIZE + 12
 
-interface QuickAddAction {
+export type QuickAddActionId = 'movement' | 'debt' | 'receivable' | 'transfer'
+
+export interface QuickAddActionDefinition {
+  id: QuickAddActionId
   label: string
   icon: ImageProps['image']
+}
+
+export const QUICK_ADD_ACTIONS: ReadonlyArray<QuickAddActionDefinition> = [
+  { id: 'movement', label: 'Gasto o ingreso', icon: icons.movements },
+  { id: 'debt', label: 'Nueva deuda', icon: icons.debts },
+  { id: 'receivable', label: 'Cuenta por cobrar', icon: icons.receivable },
+  { id: 'transfer', label: 'Transferir entre bolsillos', icon: icons.transfer },
+]
+
+interface QuickAddAction extends QuickAddActionDefinition {
   onPress: () => void
 }
 
@@ -40,7 +53,7 @@ interface QuickAddRowProps {
 
 const ROW_ENTRANCE_STAGGER = 0.018
 
-function QuickAddRow({ label, icon, index, onPress }: QuickAddRowProps) {
+export function QuickAddRow({ label, icon, index, onPress }: QuickAddRowProps) {
   const { colors, motion, radii, spacing, typography } = useTheme()
   const { viewRef: rowRef, gestureRecognizers } = usePressFeedback({
     onPress,
@@ -220,28 +233,26 @@ export function QuickAddFab() {
   }
 
   const actions = useMemo<ReadonlyArray<QuickAddAction>>(
-    () => [
-      {
-        label: 'Gasto o ingreso',
-        icon: icons.movements,
-        onPress: () => navigation.navigate('MovimientoFormSheet', {}),
-      },
-      {
-        label: 'Nueva deuda',
-        icon: icons.debts,
-        onPress: () => navigation.navigate('DeudaFormSheet', {}),
-      },
-      {
-        label: 'Cuenta por cobrar',
-        icon: icons.receivable,
-        onPress: () => navigation.navigate('PorCobrarFormSheet', {}),
-      },
-      {
-        label: 'Transferir entre bolsillos',
-        icon: icons.transfer,
-        onPress: () => navigation.navigate('TransferirBolsillosSheet'),
-      },
-    ],
+    () =>
+      QUICK_ADD_ACTIONS.map((action) => {
+        const onPress = () => {
+          switch (action.id) {
+            case 'movement':
+              navigation.navigate('MovimientoFormSheet', {})
+              break
+            case 'debt':
+              navigation.navigate('DeudaFormSheet', {})
+              break
+            case 'receivable':
+              navigation.navigate('PorCobrarFormSheet', {})
+              break
+            case 'transfer':
+              navigation.navigate('TransferirBolsillosSheet')
+              break
+          }
+        }
+        return { ...action, onPress }
+      }),
     [navigation],
   )
 

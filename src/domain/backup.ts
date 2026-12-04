@@ -912,6 +912,9 @@ function validatePreferences(
   }
   const themeMode = hasOwn(raw, 'themeMode') ? raw.themeMode : undefined
   const defaultHorizonDays = hasOwn(raw, 'defaultHorizonDays') ? raw.defaultHorizonDays : undefined
+  const quickAddOverlayEnabled = hasOwn(raw, 'quickAddOverlayEnabled')
+    ? raw.quickAddOverlayEnabled
+    : false
 
   if (typeof themeMode !== 'string' || !VALID_THEME_MODES.has(themeMode)) {
     return { ok: false, error: 'El modo de tema en preferencias es inválido.' }
@@ -919,12 +922,16 @@ function validatePreferences(
   if (defaultHorizonDays !== 90 && defaultHorizonDays !== 365) {
     return { ok: false, error: 'El horizonte predeterminado en preferencias es inválido.' }
   }
+  if (typeof quickAddOverlayEnabled !== 'boolean') {
+    return { ok: false, error: 'La preferencia del botón flotante es inválida.' }
+  }
 
   return {
     ok: true,
     value: {
       themeMode: themeMode as ThemeMode,
       defaultHorizonDays,
+      quickAddOverlayEnabled,
     },
   }
 }

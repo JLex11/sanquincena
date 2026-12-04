@@ -16,6 +16,19 @@ Bundled images (SVG or bitmap) become native resources during the build. After a
 
 When NitroUI seems to be missing a feature, prop, or API, start with [nitro-ui-missing-api](.agents/skills/nitro-ui-missing-api/SKILL.md). For app-specific native functionality, use [nitro-ui-native-code](.agents/skills/nitro-ui-native-code/SKILL.md) to create or extend an app-local module or native view. The CLI scaffolds modules with `bun run nitro-ui module FeatureName`.
 
+## Quick-add overlay (Android)
+
+The floating bubble, its anchored menu and the add-form sheets run in a dedicated `:quickadd` process. NitroUI 0.3.0 supports one Activity per process, so this Activity must never be moved into the main process. The service and Activity live together in `Modules/QuickAddOverlay/`.
+
+- `QuickAddOverlayService` owns the native bubble, drag/snap, notification, theme and foreground/background state.
+- `QuickAddActivity` hosts the tiny NitroUI app in `src/quickadd/QuickAddOverlayApp.tsx`. It is translucent and its root is transparent.
+- The menu is anchored to the bubble and reuses `QUICK_ADD_ACTIONS`/`QuickAddRow` from `QuickAddFab`. The close button must land exactly where the bubble was.
+- MMKV runs in multi-process mode (`patches/nitro-mmkv@0.3.0.patch`). The main app reloads its store on resume through `reloadFromStorage` and the native resume bridge. Do not remove the multi-process patch while this feature exists.
+- `patches/nitro-ui-navigation@0.3.0.patch` adds `OverlayNavigationMode` so only the overlay process paints navigation screens transparent. Do not upgrade NitroUI without revalidating it.
+- Permission/onboarding lives in Perfil, not in the overlay. The setting is Android-only and defaults off.
+- In debug, the overlay process can show the NitroUI “Dev Servers” picker if it was opened without the `NitroUIDevServerURL` launch extra. Choose “This computer”; release builds use the bundled `main.js`.
+- Changing the module spec requires `bun run nitro-ui prepare` and a native rebuild. Do not stop the bubble service or emulator from scripts unless the user asks.
+
 ## Argent (Android device control)
 
 Argent is installed globally (`argent` CLI + MCP server + skills) and is the preferred way to inspect and drive this app on a device or emulator. Do not add it as a project dependency.

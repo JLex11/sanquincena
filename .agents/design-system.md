@@ -301,6 +301,14 @@ No existe un spinner genérico en el sistema. El patrón es deshabilitar la acci
 
 Estado local en el sheet, validación al escribir y al guardar, error junto al campo, footer con Cancelar/Guardar. Los valores se guardan solo al confirmar; `MoneyInput` para montos y `TextField` para texto/fechas. Las listas de opciones cortas usan `SegmentedControl` o chips; las opciones excluyentes largas no se meten en un segmented.
 
+### 5.10 Burbuja flotante (Android)
+
+- La burbuja mide 56 dp y usa `primary` con `onPrimary`. Al abrir el menú se oculta y el botón de cierre ocupa su lugar exacto: círculo neutro `surfaceContainer` con `onSurface`.
+- El menú se ancla a la burbuja (arriba/abajo y a izquierda/derecha), usa `radii['2xl']` (24), las mismas filas de `QUICK_ADD_ACTIONS` y **no lleva sombra**; el borde `outlineVariant` lo separa.
+- El scrim es `#00000018` en claro y `#00000040` en oscuro. La pantalla base de un formulario conserva el mismo scrim detrás del sheet.
+- La burbuja solo vive fuera de SanQuincena; dentro de la app el acceso rápido es el FAB de las 4 tabs.
+- El permiso “Mostrar sobre otras apps” y la notificación permanente se activan desde Perfil; el overlay no muestra onboarding propio.
+
 ## 6. Reglas para agentes
 
 ### 6.1 Separación layout / style

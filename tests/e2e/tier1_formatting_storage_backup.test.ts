@@ -123,7 +123,11 @@ describe('Tier 1 — COP Formatting, Calendar Math, Storage & Backup (F2, F11, F
 
     const store = createTestStore()
     const state = createSampleFinancialState(FIXED_TODAY_ISO)
-    const prefs: AppPreferences = { themeMode: 'dark', defaultHorizonDays: 90 }
+    const prefs: AppPreferences = {
+      themeMode: 'dark',
+      defaultHorizonDays: 90,
+      quickAddOverlayEnabled: false,
+    }
 
     const repo = require('../../src/storage/repository') as Record<string, unknown>
     const saveStateFn = repo.saveFinancialState as
@@ -257,7 +261,11 @@ describe('Tier 1 — COP Formatting, Calendar Math, Storage & Backup (F2, F11, F
         }),
       ],
     }
-    const prefs: AppPreferences = { themeMode: 'dark', defaultHorizonDays: 90 }
+    const prefs: AppPreferences = {
+      themeMode: 'dark',
+      defaultHorizonDays: 90,
+      quickAddOverlayEnabled: false,
+    }
 
     const json = exportBackupJson(state, prefs)
     const imported = importBackupJson(json)
@@ -310,7 +318,10 @@ describe('Tier 1 — COP Formatting, Calendar Math, Storage & Backup (F2, F11, F
   test('F12-T1-05: full reset clears SyncKeyValueStore and restores empty guided FinancialState', () => {
     const store = createTestStore()
     store.set('sanquincena.state', exportBackupJson(createSampleFinancialState(FIXED_TODAY_ISO)))
-    store.set('sanquincena.prefs', JSON.stringify({ themeMode: 'dark', defaultHorizonDays: 90 }))
+    store.set(
+      'sanquincena.prefs',
+      JSON.stringify({ themeMode: 'dark', defaultHorizonDays: 90, quickAddOverlayEnabled: false }),
+    )
 
     store.clearAll()
     const resetState = createEmptyFinancialState(FIXED_TODAY_ISO)

@@ -155,7 +155,7 @@ describe('backup', () => {
 
   test('exportBackupJson and importBackupJson round-trip state and preferences cleanly', () => {
     const sample = createSampleFinancialState('2026-03-15')
-    const prefs: AppPreferences = { themeMode: 'dark', defaultHorizonDays: 90 }
+    const prefs: AppPreferences = { themeMode: 'dark', defaultHorizonDays: 90, quickAddOverlayEnabled: false }
     const raw = exportBackupJson(sample, prefs)
     const res = importBackupJson(raw)
 

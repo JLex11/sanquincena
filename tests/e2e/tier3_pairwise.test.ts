@@ -460,7 +460,11 @@ describe('Tier 3 — Cross-Feature Pairwise Combinations (T3-01 .. T3-20)', () =
         expectedDateISO: '2026-04-05',
       }),
     )
-    const prefs: AppPreferences = { themeMode: 'dark', defaultHorizonDays: 90 }
+    const prefs: AppPreferences = {
+      themeMode: 'dark',
+      defaultHorizonDays: 90,
+      quickAddOverlayEnabled: false,
+    }
 
     const baseProjection = projectCashFlow(state, { startDateISO: '2026-01-01', horizonDays: 365 })
     const backupStr = exportBackupJson(state, prefs)
@@ -636,7 +640,7 @@ describe('Tier 3 — Cross-Feature Pairwise Combinations (T3-01 .. T3-20)', () =
       }),
     )
     saveState(kv, state)
-    savePrefs(kv, { themeMode: 'dark', defaultHorizonDays: 365 })
+    savePrefs(kv, { themeMode: 'dark', defaultHorizonDays: 365, quickAddOverlayEnabled: false })
 
     const snapshot = dumpMemoryStore(kv)
     const validRaw = JSON.parse(exportBackupJson(state)) as Record<string, unknown>
@@ -673,7 +677,7 @@ describe('Tier 3 — Cross-Feature Pairwise Combinations (T3-01 .. T3-20)', () =
   test('T3-10 (F11 x F3): Theme and horizon preference persistence survives sample dataset overwrite', () => {
     const { saveState, loadState, savePrefs, loadPrefs } = resolveRepositoryAdapter()
     const kv = createMemoryStore()
-    savePrefs(kv, { themeMode: 'dark', defaultHorizonDays: 90 })
+    savePrefs(kv, { themeMode: 'dark', defaultHorizonDays: 90, quickAddOverlayEnabled: false })
 
     const sample1 = createSampleFinancialState('2026-01-01')
     sample1.rules.push(
@@ -694,7 +698,11 @@ describe('Tier 3 — Cross-Feature Pairwise Combinations (T3-01 .. T3-20)', () =
     const reloadedPrefs = loadPrefs(kv)
     expect(reloadedState.initialized).toBe(true)
     expect(reloadedState.rules.some((r) => r.title === 'Mi Regla Custom')).toBe(false)
-    expect(reloadedPrefs).toEqual({ themeMode: 'dark', defaultHorizonDays: 90 })
+    expect(reloadedPrefs).toEqual({
+      themeMode: 'dark',
+      defaultHorizonDays: 90,
+      quickAddOverlayEnabled: false,
+    })
 
     const proj = projectCashFlow(reloadedState, {
       startDateISO: '2026-01-01',

@@ -612,7 +612,11 @@ describe('Tier 4 — Real-World 12-Month Colombian User Scenarios (Scenarios 1..
         expectedDateISO: '2026-03-15',
       }),
     ]
-    const prefsA: AppPreferences = { themeMode: 'dark', defaultHorizonDays: 365 }
+    const prefsA: AppPreferences = {
+      themeMode: 'dark',
+      defaultHorizonDays: 365,
+      quickAddOverlayEnabled: false,
+    }
 
     const kvA = createMemoryStore()
     saveState(kvA, stateA)

@@ -34,6 +34,10 @@ src/index.tsx
                   └─ src/theme/tokens.ts  ←  paleta, spacing, tipografía
 ```
 
+En Android, `src/index.tsx` elige entre `App` y `src/quickadd/QuickAddOverlayApp.tsx` según el
+proceso. La burbuja flotante y su Activity viven en el proceso `:quickadd`; no las muevas al
+proceso principal (NitroUI 0.3.0 solo permite una Activity por proceso).
+
 Regla de oro: **no empieces con `find .`**. Busca la tarea en la tabla de la sección 3, abre los
 archivos en el orden indicado y solo después explora vecinos.
 
@@ -43,8 +47,9 @@ archivos en el orden indicado y solo después explora vecinos.
 
 | Ruta | Rol | Entra aquí si… |
 | --- | --- | --- |
-| `src/index.tsx` | Registro del componente raíz. | Necesitas ver cómo arranca la app. |
-| `src/App.tsx` | `FinancialStoreProvider`, `AppKeyboardInsetProvider`, tema, estado global de error/fecha y respaldo de recuperación. | Tocas el arranque, el tema global o la pantalla de error. |
+| `src/index.tsx` | Registro del root nativo; elige `App` o `QuickAddOverlayApp` y fija el fondo transparente del overlay. | Necesitas ver cómo arranca la app o cambia el root. |
+| `src/quickadd/QuickAddOverlayApp.tsx` | App mínima del proceso `:quickadd`: menú anclado, las 4 hojas y el cierre de la Activity. | Tocas la burbuja, el menú flotante o sus formularios. |
+| `src/App.tsx` | `FinancialStoreProvider`, `AppKeyboardInsetProvider`, tema, estado global de error/fecha, respaldo de recuperación, sincronización del overlay y recarga al reanudar. | Tocas el arranque, el tema global, la recarga del store o la pantalla de error. |
 | `src/state/FinancialStore.tsx` | Única fuente de estado: carga, normalización, rendimiento, proyección, acciones y persistencia. | Cualquier acción que cambie datos o necesites una acción nueva. |
 | `src/storage/kv.ts` | Adaptador síncrono MMKV/memoria. | Pruebas o inicialización de almacenamiento. |
 | `src/storage/repository.ts` | Claves, lectura/escritura y recuperación. | Cambias el formato persistido o agregas una preferencia. |
@@ -84,6 +89,7 @@ sin prueba, créala ahí antes de tocar `projection.ts` o `amortization.ts`.
 | `src/components/backupError.ts` | Traduce errores de archivos a mensajes en español. |
 | `src/components/ui/index.ts` | Barrel de primitivas; **toda pantalla importa desde aquí**. |
 | `src/components/ui/*` | `Card`, `Button`, `Badge`, `SegmentedControl`, `ToggleSwitch`, `TextField`, `SelectField`, `AdvancedOptions`, `SheetHeader`, `SheetFormLayout`, `FloatingHeader` y hooks compartidos. |
+| `src/components/ui/QuickAddFab.tsx` | FAB de las 4 tabs, menú flotante, `QUICK_ADD_ACTIONS` y `QuickAddRow` compartidos con el overlay. |
 | `src/components/ui/FieldQuickSelect.tsx` | Acciones rápidas junto a un campo (menú compacto). |
 | `src/components/ui/KeyboardInsetContext.tsx` | Inset global del teclado medido contra la raíz. |
 | `src/components/ui/usePressFeedback.ts` | Feedback de presión compartido (escala 0.96 y spring). |
@@ -95,6 +101,7 @@ sin prueba, créala ahí antes de tocar `projection.ts` o `amortization.ts`.
 | --- | --- |
 | `src/navigation/types.ts` | `RootStackParamList`, `RootTabParamList` y un param list por pila. |
 | `src/navigation/RootNavigator.tsx` | Tabs, pilas, sheets, opciones de modal y shared elements. |
+| `src/quickadd/QuickAddOverlayApp.tsx` | Stack del overlay: `QuickAddOverlayHome` + los 4 formularios como modales. |
 
 ### 2.5 Pantallas (`src/screens/<feature>`)
 
@@ -112,6 +119,9 @@ sin prueba, créala ahí antes de tocar `projection.ts` o `amortization.ts`.
 | --- | --- |
 | `Modules/AccessibilityControl/` | Módulo Nitro para activar controles con lector de pantalla. |
 | `Modules/BackupFiles/` | Módulo Nitro para elegir/guardar archivos JSON. |
+| `Modules/QuickAddOverlay/` | Módulo Nitro + servicio + Activity translúcida de la burbuja (proceso `:quickadd`). |
+| `patches/nitro-ui-navigation@0.3.0.patch` | Incluye `OverlayNavigationMode` para el fondo transparente del overlay. |
+| `patches/nitro-mmkv@0.3.0.patch` | MMKV multiproceso para compartir estado entre la app y `:quickadd`. |
 | `android/`, `ios/` | Proyectos nativos permanentes; identidad `com.sanquincena`. |
 | `.nitro/` | Metadatos y enlaces generados; **no editar**. |
 | `tests/e2e/helpers.ts` | Helpers AST, estados de prueba y claves permitidas de `layout`/`style`. |
@@ -135,6 +145,7 @@ sin prueba, créala ahí antes de tocar `projection.ts` o `amortization.ts`.
 | Icono nuevo o cambiado | `src/assets/icons/index.ts` + SVG → rebuild nativo | Un reload de JS no actualiza recursos nativos: usa `bun run android` o `bun run ios`. |
 | Respaldo, importación o reset | `storage/repository.ts` → `domain/backup.ts` → `screens/movements/RespaldoJsonSheet.tsx` → `App.tsx` | Conserva `SCHEMA_VERSION`; valida fechas futuras y guarda la recuperación antes de sobrescribir. |
 | Perfil, tema u horizonte | `theme/tokens.ts` → `screens/profile/PerfilConfigScreen.tsx` → `App.tsx` → `components/ui/FloatingHeader.tsx` | `Appearance.setColorScheme` aplica el tema; el horizonte vive en preferencias. |
+| Burbuja flotante / overlay | `src/quickadd/QuickAddOverlayApp.tsx` → `Modules/QuickAddOverlay/` → `src/App.tsx` (`QuickAddOverlaySync`) → `docs/patches.md` | Proceso `:quickadd`; una Activity por proceso; MMKV multiproceso; el menú se ancla a la burbuja; el service se inicia desde `MainActivity.onResume`. |
 | Módulo nativo o build | `Modules/<Nombre>/` → `android/` o `ios/` → skill `nitro-ui-native-code` | `bun run nitro-ui prepare` después de cambiar specs; no editar `.nitro`. |
 | Dependencias o parches | `docs/patches.md` → `package.json` → `patches/*` | Un upgrade puede saltarse los parches en silencio; revalida antes de subir 0.3.0. |
 | Agregar/ajustar pruebas | `tests/e2e/helpers.ts` → tier correspondiente → `__tests__` del módulo | Los tiers 1–4 son contratos: cambiar una firma o archivo puede exigir actualizarlos. |
@@ -161,6 +172,20 @@ NavigationContainer
 
 Los formularios de alta rápida viven en la **pila raíz** a propósito: el `QuickAddFab` los abre
 desde cualquier pestaña. No los muevas a la pila de una tab.
+
+El overlay Android tiene su propio árbol en el proceso `:quickadd`:
+
+```text
+NavigationContainer
+└─ RootStack
+   ├─ QuickAddOverlayHome   ← menú anclado a la burbuja
+   ├─ MovimientoFormSheet
+   ├─ DeudaFormSheet
+   ├─ PorCobrarFormSheet
+   └─ TransferirBolsillosSheet
+```
+
+Las cuatro hojas son las mismas que usa la app; solo cambia el navigator que las presenta.
 
 ### 4.2 Rutas
 
@@ -276,7 +301,8 @@ Acción de pantalla
 | Ocurrencias | `toggleOccurrencePaid`, `setOccurrenceException`, `removeOccurrenceException` | `occurrencePayment.ts`, `occurrenceException.ts` |
 | Bolsillos | `reconcileBalanceToday`, `updatePocketBalances`, `transferBetweenPockets`, `confirmPocketTransfer`, `updateRemuneratedRateEA` | `reconciliation.ts`, `rates.ts` |
 | Simulación | `setSimulation`, `resetSimulation` | `projection.ts` |
-| Preferencias | `setThemeMode`, `setProfileName`, `setHorizonDays` | `types.ts`, `repository.ts` |
+| Preferencias | `setThemeMode`, `setProfileName`, `setHorizonDays`, `setQuickAddOverlayEnabled` | `types.ts`, `repository.ts` |
+| Overlay / sincronización | `reloadFromStorage` | `repository.ts`, MMKV multiproceso |
 | Respaldo | `exportBackup`, `importBackup`, `resetAllData`, `loadSampleData` | `backup.ts` |
 | Derivados | `projection`, `fullYearProjection`, `simulatedProjection`, `todayISO`, `numericError` | `projection.ts` |
 
@@ -304,6 +330,8 @@ Acción de pantalla
 10. **No editar `.nitro/`.** Ejecuta `bun run nitro-ui prepare`.
 11. **Parches intactos.** No actualices NitroUI sin leer `docs/patches.md`.
 12. **Pruebas y formato antes de entregar.** `bun run typecheck`, `bun test` y Biome.
+13. **Una Activity por proceso.** La burbuja y `QuickAddActivity` viven en `:quickadd`; no las muevas al proceso principal. El estado compartido exige MMKV multiproceso y `reloadFromStorage` al reanudar.
+14. **La burbuja se oculta dentro de SanQuincena.** El FAB in-app es el acceso rápido ahí; la burbuja aparece solo fuera de la app.
 
 ## 9. Trampas conocidas (retrabajo ya pagado)
 
@@ -324,6 +352,10 @@ Acción de pantalla
 | Renombrar/mover un archivo rompe pruebas | Los contratos AST leen rutas y nombres concretos | Actualizar el contrato en el mismo cambio, a conciencia | `tier1_ui_contracts` |
 | El instalador de Argent configuró el proyecto en vez de global | `--yes` fuerza scope local | La config global vive en `~/.config/opencode/opencode.json` y `~/.codex/config.toml`; el proyecto solo lleva instrucciones en `AGENTS.md` | Sesión “Argent global…” |
 | El design system describe Tailwind/Radix | Era una salida web antigua | La fuente es `design-system.md` actual + `tokens.ts`; no reintroduzcas patrones web | Sesión “Actualizar design system” |
+| La burbuja no aparece al abrir la app | El service se intenta iniciar desde JS antes de que la Activity tenga foco; Android lo deniega como background FGS | Iniciar desde `MainActivity.onResume` y usar `startOverlay` solo para el flag/ajuste | Sesión “Burbuja flotante” |
+| El overlay muestra “Dev Servers” en debug | `QuickAddActivity` no recibió `NitroUIDevServerURL` | Elegir “This computer” o lanzar con el extra del CLI; release usa el bundle | Sesión “Burbuja flotante” |
+| El menú queda unos dp desplazado de la burbuja | Mezclar coordenadas de pantalla con insets del root | El root es edge-to-edge: usar `anchor.x/y` y `frame.height` sin restar `insets` | Sesión “Burbuja flotante” |
+| La app principal muestra datos viejos tras el overlay | El overlay escribe en MMKV desde otro proceso | `reloadFromStorage` en resume + MMKV multiproceso | Sesión “Burbuja flotante” |
 
 ## 10. Reparto seguro entre agentes en paralelo
 
@@ -419,6 +451,7 @@ fuente de verdad del código: úsalo solo para entender el porqué de una decisi
 | Pill del sheet bajo la status bar | Grabber nativo fuera; píldora propia y esquinas visibles. |
 | Argent global para Codex/OpenCode | Config global, dispositivo y límites de las skills RN. |
 | Borde e icono de perfil | `FloatingPill surface={false}` y avatar a 44 para llenar el botón. |
+| Burbuja flotante Android | Proceso `:quickadd`, Activity translúcida, menú anclado, MMKV multiproceso, arranque desde `onResume` y recarga del store. |
 
 ## 15. Mantenimiento de este documento
 

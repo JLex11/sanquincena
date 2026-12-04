@@ -1,0 +1,22 @@
+{
+  "environment": "bare",
+  "cxxNamespace": [
+    "app",
+    "quickaddoverlay"
+  ],
+  "apple": {
+    "moduleName": "QuickAddOverlay"
+  },
+  "android": {
+    "namespace": [
+      "app",
+      "quickaddoverlay"
+    ],
+    "cxxLibName": "QuickAddOverlay"
+  },
+  "ignorePaths": [
+    "**/node_modules",
+    "**/.build",
+    "**/.swiftpm"
+  ]
+}

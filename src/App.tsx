@@ -1,6 +1,8 @@
 import { BackupFiles } from 'app-backupfiles'
+import { QuickAddOverlay } from 'app-quickaddoverlay'
+import { Platform } from 'nitro-ui-core'
 import { Appearance, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
-import { useLayoutEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { describeBackupFileError } from './components/backupError'
 import { AppKeyboardInsetProvider, Button, Card } from './components/ui'
 import { formatSpanishDate } from './domain/format'
@@ -8,12 +10,49 @@ import { RootNavigator } from './navigation/RootNavigator'
 import { FinancialStoreProvider, useFinancialStore } from './state/FinancialStore'
 import { useTheme } from './theme/tokens'
 
-function ApplyTheme() {
+export function ApplyTheme() {
   const { preferences } = useFinancialStore()
 
   useLayoutEffect(() => {
     Appearance.setColorScheme(preferences.themeMode)
   }, [preferences.themeMode])
+
+  return null
+}
+
+function QuickAddDataSync() {
+  const { reloadFromStorage } = useFinancialStore()
+  const { colors, isDark } = useTheme()
+  const overlay = useMemo(() => new QuickAddOverlay(), [])
+
+  useEffect(() => {
+    overlay.setOnMainAppResumed(() => reloadFromStorage())
+    return () => overlay.clearOnMainAppResumed()
+  }, [overlay, reloadFromStorage])
+
+  useEffect(() => {
+    overlay.setBubbleTheme(isDark, colors.primary, colors.onPrimary)
+  }, [colors.onPrimary, colors.primary, isDark, overlay])
+
+  return null
+}
+
+function QuickAddOverlaySync() {
+  const { preferences, setQuickAddOverlayEnabled } = useFinancialStore()
+  const overlay = useMemo(() => new QuickAddOverlay(), [])
+
+  useEffect(() => {
+    if (Platform.OS !== 'android') return
+    if (!preferences.quickAddOverlayEnabled) {
+      overlay.stopOverlay()
+      return
+    }
+    if (!overlay.canDrawOverlays()) {
+      // The user revoked the system permission; keep the setting honest.
+      overlay.stopOverlay()
+      setQuickAddOverlayEnabled(false)
+    }
+  }, [preferences.quickAddOverlayEnabled, overlay, setQuickAddOverlayEnabled])
 
   return null
 }
@@ -144,6 +183,8 @@ export function App() {
     <FinancialStoreProvider>
       <AppKeyboardInsetProvider>
         <ApplyTheme />
+        <QuickAddDataSync />
+        <QuickAddOverlaySync />
         <AppContent />
       </AppKeyboardInsetProvider>
     </FinancialStoreProvider>
