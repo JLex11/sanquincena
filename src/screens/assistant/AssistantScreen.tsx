@@ -12,11 +12,13 @@ import {
 } from 'nitro-ui-renderer'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { useAppKeyboardInset } from '../../components/ui'
+import type { QuerySpec } from '../../domain/chat/query/types'
 import { type ChatIntent, EXECUTION_SCORE_THRESHOLD } from '../../domain/chat/types'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
 import { useFinancialStore } from '../../state/FinancialStore'
 import { useTheme } from '../../theme/tokens'
 import { AlternativeChip } from './components/AlternativeChip'
+import { AnswerCard } from './components/answer'
 import { ChatComposer } from './components/ChatComposer'
 import { ChatHeader } from './components/ChatHeader'
 import { ClarifyCard } from './components/ClarifyCard'
@@ -45,12 +47,6 @@ function liveNoteCopy(intent: ChatIntent): { title: string; body: string } | nul
       body: 'Usa Deudas → Por cobrar para registrarla.',
     }
   }
-  if (intent.startsWith('query_')) {
-    return {
-      title: 'Todavía no puedo consultar',
-      body: 'Pronto podré responder eso. Por ahora registro gastos e ingresos.',
-    }
-  }
   if (intent === 'transfer_pockets') {
     return {
       title: 'Todavía no puedo transferir',
@@ -60,12 +56,23 @@ function liveNoteCopy(intent: ChatIntent): { title: string; body: string } | nul
   return null
 }
 
-function TurnRow({ turn, onUndo }: { turn: AssistantTurn; onUndo: (turnId: string) => void }) {
+function TurnRow({
+  turn,
+  onUndo,
+  onSuggestion,
+}: {
+  turn: AssistantTurn
+  onUndo: (turnId: string) => void
+  onSuggestion: (patch: Partial<QuerySpec>) => void
+}) {
   const { spacing } = useTheme()
 
   return (
     <View layout={{ paddingBottom: spacing.lg }}>
       {turn.kind === 'user' ? <UserBubble text={turn.text} /> : null}
+      {turn.kind === 'answer' ? (
+        <AnswerCard answer={turn.answer} onSuggestion={onSuggestion} />
+      ) : null}
       {turn.kind === 'receipt' ? (
         <ReceiptCard
           receipt={turn.receipt}
@@ -102,6 +109,7 @@ export function AssistantScreen() {
     missing,
     hasUsefulParse,
     commit,
+    respond,
     undo,
     clear,
     inputRef,
@@ -109,9 +117,14 @@ export function AssistantScreen() {
   } = useChatSession()
 
   const showIntro = turns.length === 0 && input.trim() === ''
-  const liveNote = topCandidate ? null : liveNoteCopy(interpretation?.parsed.intent ?? 'unknown')
+  const liveNote =
+    topCandidate || interpretation?.answer
+      ? null
+      : liveNoteCopy(interpretation?.parsed.intent ?? 'unknown')
   const showLive =
-    hasUsefulParse && interpretation !== null && (topCandidate !== undefined || liveNote !== null)
+    hasUsefulParse &&
+    interpretation !== null &&
+    (topCandidate !== undefined || interpretation.answer !== undefined || liveNote !== null)
   const executableAlternatives = alternatives.filter(
     (candidate) => candidate.score >= EXECUTION_SCORE_THRESHOLD && candidate.missing.length === 0,
   )
@@ -147,9 +160,9 @@ export function AssistantScreen() {
 
   const renderers = useMemo<ListRenderers<AssistantListTypes>>(
     () => ({
-      turn: ({ item }) => <TurnRow turn={item.data} onUndo={undo} />,
+      turn: ({ item }) => <TurnRow turn={item.data} onUndo={undo} onSuggestion={respond} />,
     }),
-    [undo],
+    [respond, undo],
   )
 
   const openForm = useCallback(() => {
@@ -224,6 +237,11 @@ export function AssistantScreen() {
                 todayISO={todayISO}
                 canCommit={canCommit}
                 onCommit={() => commit(topCandidate)}
+                onCommitOnly={
+                  topCandidate.intent === 'create_movement'
+                    ? () => commit({ ...topCandidate, registrationMode: 'register' })
+                    : undefined
+                }
                 onIncompletePress={focusInput}
                 onEdit={
                   topCandidate.intent === 'create_movement' && canCommit ? openForm : undefined
@@ -236,6 +254,12 @@ export function AssistantScreen() {
 
         {showLive && !topCandidate && interpretation?.parsed.intent === 'create_movement' ? (
           <ClarifyCard missing={[]} onOpenForm={openForm} />
+        ) : null}
+
+        {showLive && !topCandidate && interpretation?.answer ? (
+          <EnteringView>
+            <AnswerCard answer={interpretation.answer} onSuggestion={respond} />
+          </EnteringView>
         ) : null}
 
         {showLive && liveNote ? (

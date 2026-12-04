@@ -28,6 +28,7 @@ import { includeAllInProjection } from '../domain/projectionInclusion'
 import { setReceivableCollected } from '../domain/receivable'
 import { reconcileRealBalanceToday } from '../domain/reconciliation'
 import { deleteRuleFromState } from '../domain/ruleLifecycle'
+import { buildRuleOccurrenceEvent } from '../domain/ruleOccurrence'
 import type {
   AppPreferences,
   Debt,
@@ -125,6 +126,8 @@ export interface FinancialStoreContextValue {
   setLiquidityFloor: (floor: number) => void
 
   toggleOccurrencePaid: (occurrenceKey: string, paid?: boolean, affectBalance?: boolean) => void
+  /** Pays a rule occurrence by id and date without relying on the forward projection. */
+  payRuleOccurrence: (ruleId: string, dateISO: string) => { ok: boolean; error?: string }
   setOccurrenceException: (
     exception: OccurrenceException,
   ) => { ok: true } | { ok: false; error: string }
@@ -428,6 +431,27 @@ export function FinancialStoreProvider({
           : undefined
         return setOccurrencePaid(prev, occurrenceKey, nextPaid, event, affectBalance, todayISO)
       })
+    },
+    [commitState, todayISO],
+  )
+
+  const payRuleOccurrence = useCallback(
+    (ruleId: string, dateISO: string): { ok: boolean; error?: string } => {
+      let failure: string | undefined
+      commitState((prev) => {
+        const rule = prev.rules.find((item) => item.id === ruleId)
+        if (!rule) {
+          failure = 'No se encontró el movimiento que se quería pagar.'
+          return prev
+        }
+        const event = buildRuleOccurrenceEvent(rule, dateISO)
+        if (!event) {
+          failure = 'La fecha no corresponde a una ocurrencia del movimiento.'
+          return prev
+        }
+        return setOccurrencePaid(prev, `${ruleId}:${dateISO}`, true, event, true, todayISO)
+      })
+      return failure ? { ok: false, error: failure } : { ok: true }
     },
     [commitState, todayISO],
   )
@@ -833,6 +857,7 @@ export function FinancialStoreProvider({
       setLiquidityFloor,
 
       toggleOccurrencePaid,
+      payRuleOccurrence,
       setOccurrenceException,
       removeOccurrenceException,
 
@@ -880,6 +905,7 @@ export function FinancialStoreProvider({
       updatePocketBalances,
       setLiquidityFloor,
       toggleOccurrencePaid,
+      payRuleOccurrence,
       setOccurrenceException,
       removeOccurrenceException,
       upsertDebt,

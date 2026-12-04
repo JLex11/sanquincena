@@ -1,0 +1,765 @@
+import { describe, expect, test } from 'bun:test'
+import { createEmptyFinancialState, createSampleFinancialState } from '../../../backup'
+import { appendLedgerEntry } from '../../../ledger'
+import { projectCashFlow } from '../../../projection'
+import type { FinancialState, MovementRule, ProjectionResult } from '../../../types'
+import { buildAnswer } from '../engine'
+import type { QueryPeriod, QuerySpec } from '../types'
+
+const TODAY = '2026-12-04'
+const DECEMBER = { startISO: '2026-12-01', endISO: TODAY, label: 'Diciembre' }
+
+function emptyState(anchorDateISO = TODAY): FinancialState {
+  const state = createEmptyFinancialState(anchorDateISO)
+  state.initialized = true
+  return state
+}
+
+function decemberPeriod(): QueryPeriod {
+  return { id: 'this_month', ...DECEMBER, direction: 'current' }
+}
+
+function period(
+  id: QueryPeriod['id'],
+  startISO: string,
+  endISO: string,
+  label: string,
+  direction: QueryPeriod['direction'] = 'current',
+): QueryPeriod {
+  return { id, startISO, endISO, label, direction }
+}
+
+function addExpense(
+  state: FinancialState,
+  amount: number,
+  dateISO = '2026-12-02',
+  category = 'Comida',
+  title = 'Gasto',
+): FinancialState {
+  return appendLedgerEntry(state, {
+    kind: 'rule_payment',
+    effectiveDateISO: dateISO,
+    recordedDateISO: dateISO,
+    amount: -amount,
+    operatingDelta: -amount,
+    title,
+    category,
+  })
+}
+
+function addIncome(
+  state: FinancialState,
+  amount: number,
+  dateISO = '2026-12-01',
+  category = 'Ingresos',
+  title = 'Ingreso',
+): FinancialState {
+  return appendLedgerEntry(state, {
+    kind: 'rule_payment',
+    effectiveDateISO: dateISO,
+    recordedDateISO: dateISO,
+    amount,
+    operatingDelta: amount,
+    title,
+    category,
+  })
+}
+
+function addReversal(
+  state: FinancialState,
+  amount: number,
+  dateISO = '2026-12-03',
+  kind:
+    | 'rule_payment_reversal'
+    | 'debt_payment_reversal'
+    | 'receivable_collection_reversal' = 'rule_payment_reversal',
+): FinancialState {
+  return appendLedgerEntry(state, {
+    kind,
+    effectiveDateISO: dateISO,
+    recordedDateISO: dateISO,
+    amount,
+    operatingDelta: amount,
+    cashAffected: true,
+    title: 'Reverso',
+    category: 'Comida',
+  })
+}
+
+function projectionFor(
+  state: FinancialState,
+  startDateISO = TODAY,
+  horizonDays = 60,
+): ProjectionResult {
+  return projectCashFlow(state, { startDateISO, horizonDays })
+}
+
+function rule(overrides: Partial<MovementRule> & Pick<MovementRule, 'id' | 'title'>): MovementRule {
+  return {
+    kind: 'expense',
+    amount: 80_000,
+    frequency: 'monthly',
+    startDateISO: '2026-12-01',
+    dayOfMonth: 2,
+    pocketId: 'operating',
+    category: 'Vivienda',
+    active: true,
+    ...overrides,
+  }
+}
+
+function movementsSpec(overrides: Partial<QuerySpec> = {}): QuerySpec {
+  return {
+    kind: 'movements',
+    movementKind: 'expense',
+    period: decemberPeriod(),
+    ...overrides,
+  }
+}
+
+describe('buildAnswer · movements', () => {
+  test('sums paid expenses for the period', () => {
+    let state = emptyState()
+    state = addExpense(state, 120_000, '2026-12-02', 'Comida', 'Almuerzo')
+    state = addExpense(state, 80_000, '2026-12-03', 'Transporte', 'Bus')
+    state = addIncome(state, 500_000, '2026-12-01')
+    const answer = buildAnswer(movementsSpec(), state, TODAY, projectionFor(state))
+
+    expect(answer.kind).toBe('metric')
+    if (answer.kind !== 'metric') return
+    expect(answer.title).toBe('Gastos')
+    expect(answer.overline).toBe('Diciembre · Pagado')
+    expect(answer.amount).toBe(200_000)
+    expect(answer.caption).toBe('2 movimientos pagados')
+    expect(answer.scope).toBe('paid')
+    expect(answer.filter).toMatchObject({
+      kind: 'expense',
+      scope: 'paid',
+      source: 'ledger',
+      period: { startISO: '2026-12-01', endISO: TODAY },
+    })
+    expect(answer.secondary).toBeUndefined()
+  })
+
+  test('sums paid income without adding expenses', () => {
+    let state = emptyState()
+    state = addExpense(state, 120_000)
+    state = addIncome(state, 500_000)
+    const answer = buildAnswer(
+      movementsSpec({ movementKind: 'income' }),
+      state,
+      TODAY,
+      projectionFor(state),
+    )
+
+    expect(answer.kind).toBe('metric')
+    if (answer.kind !== 'metric') return
+    expect(answer.title).toBe('Ingresos')
+    expect(answer.overline).toBe('Diciembre · Pagado')
+    expect(answer.amount).toBe(500_000)
+    expect(answer.caption).toBe('1 movimiento pagado')
+  })
+
+  test('reports a net total when movementKind is omitted', () => {
+    let state = emptyState()
+    state = addExpense(state, 120_000)
+    state = addExpense(state, 80_000, '2026-12-03')
+    state = addIncome(state, 500_000)
+    const answer = buildAnswer(
+      movementsSpec({ movementKind: undefined }),
+      state,
+      TODAY,
+      projectionFor(state),
+    )
+
+    expect(answer.kind).toBe('metric')
+    if (answer.kind !== 'metric') return
+    expect(answer.title).toBe('Movimientos')
+    expect(answer.amount).toBe(300_000)
+    expect(answer.caption).toBe('3 movimientos pagados')
+  })
+
+  test('filters movements by category', () => {
+    let state = emptyState()
+    state = addExpense(state, 120_000, '2026-12-02', 'Comida')
+    state = addExpense(state, 80_000, '2026-12-03', 'Transporte')
+    const answer = buildAnswer(
+      movementsSpec({ category: 'comida' }),
+      state,
+      TODAY,
+      projectionFor(state),
+    )
+
+    expect(answer.kind).toBe('metric')
+    if (answer.kind !== 'metric') return
+    expect(answer.amount).toBe(120_000)
+    expect(answer.filter.category).toBe('comida')
+  })
+
+  test('shows registered pending expenses as a separate secondary figure', () => {
+    let state = emptyState()
+    state = addExpense(state, 100_000, '2026-12-02', 'Comida', 'Mercado')
+    state.rules = [rule({ id: 'rent', title: 'Arriendo', amount: 80_000, category: 'Vivienda' })]
+    const answer = buildAnswer(movementsSpec(), state, TODAY, projectionFor(state))
+
+    expect(answer.kind).toBe('metric')
+    if (answer.kind !== 'metric') return
+    expect(answer.amount).toBe(100_000)
+    expect(answer.secondary).toEqual({
+      label: 'Registrado sin pagar',
+      amount: 80_000,
+      caption: '1 movimiento',
+    })
+    expect(answer.footnote).toBeUndefined()
+  })
+
+  test('never sums paid and registered in scope all', () => {
+    let state = emptyState()
+    state = addExpense(state, 100_000, '2026-12-02', 'Comida', 'Mercado')
+    state.rules = [rule({ id: 'rent', title: 'Arriendo', amount: 50_000, dayOfMonth: 3 })]
+    const answer = buildAnswer(movementsSpec({ scope: 'all' }), state, TODAY, projectionFor(state))
+
+    expect(answer.kind).toBe('metric')
+    if (answer.kind !== 'metric') return
+    expect(answer.amount).toBe(100_000)
+    expect(answer.secondary).toEqual({
+      label: 'Registrado',
+      amount: 50_000,
+      caption: '1 movimiento',
+    })
+    expect(answer.overline).toBe('Diciembre · Pagado + registrado')
+    expect(answer.filter.scope).toBe('all')
+    expect(answer.amount + (answer.secondary?.amount ?? 0)).toBe(150_000)
+  })
+
+  test('a reversal reduces its bucket and never inflates the opposite one', () => {
+    let state = emptyState()
+    state = addIncome(state, 200_000, '2026-12-01')
+    state = addExpense(state, 100_000, '2026-12-02', 'Comida', 'Mercado')
+    state = addReversal(state, 100_000, '2026-12-03')
+    const expenses = buildAnswer(movementsSpec(), state, TODAY, projectionFor(state))
+    const income = buildAnswer(
+      movementsSpec({ movementKind: 'income' }),
+      state,
+      TODAY,
+      projectionFor(state),
+    )
+    const net = buildAnswer(
+      movementsSpec({ movementKind: undefined }),
+      state,
+      TODAY,
+      projectionFor(state),
+    )
+
+    expect(expenses.kind).toBe('metric')
+    expect(income.kind).toBe('metric')
+    expect(net.kind).toBe('metric')
+    if (expenses.kind !== 'metric' || income.kind !== 'metric' || net.kind !== 'metric') return
+    expect(expenses.amount).toBe(0)
+    expect(income.amount).toBe(200_000)
+    expect(net.amount).toBe(200_000)
+  })
+
+  test('mentions transfers and yields left out of the ledger', () => {
+    let state = emptyState()
+    state = addExpense(state, 120_000, '2026-12-02')
+    state = appendLedgerEntry(state, {
+      kind: 'pocket_transfer',
+      effectiveDateISO: '2026-12-03',
+      recordedDateISO: '2026-12-03',
+      amount: 500_000,
+      operatingDelta: -500_000,
+      remuneratedDelta: 500_000,
+      title: 'Ahorro',
+      category: 'Transferencias',
+    })
+    state = appendLedgerEntry(state, {
+      kind: 'yield_accrual',
+      effectiveDateISO: '2026-12-04',
+      recordedDateISO: '2026-12-04',
+      amount: 5_000,
+      operatingDelta: 0,
+      remuneratedDelta: 5_000,
+      title: 'Rendimiento',
+      category: 'Rendimientos',
+    })
+    const answer = buildAnswer(movementsSpec(), state, TODAY, projectionFor(state))
+
+    expect(answer.kind).toBe('metric')
+    if (answer.kind !== 'metric') return
+    expect(answer.amount).toBe(120_000)
+    expect(answer.footnote).toBe('No incluye transferencias ni rendimientos')
+  })
+
+  test('clamps all_time to the state anchor date', () => {
+    let state = emptyState('2026-12-01')
+    state = addExpense(state, 500_000, '2026-11-15', 'Comida', 'Viejo')
+    state = addExpense(state, 100_000, '2026-12-02', 'Comida', 'Reciente')
+    const answer = buildAnswer(
+      movementsSpec({ period: period('all_time', '2026-01-01', TODAY, 'Todo', 'past') }),
+      state,
+      TODAY,
+      projectionFor(state),
+    )
+
+    expect(answer.kind).toBe('metric')
+    if (answer.kind !== 'metric') return
+    expect(answer.amount).toBe(100_000)
+    expect(answer.filter.period).toEqual({ startISO: '2026-12-01', endISO: TODAY })
+  })
+
+  test('clarifies an empty paid period with useful suggestions', () => {
+    const state = emptyState()
+    const answer = buildAnswer(movementsSpec(), state, TODAY, projectionFor(state))
+
+    expect(answer.kind).toBe('clarify')
+    if (answer.kind !== 'clarify') return
+    expect(answer.title).toBe('Sin movimientos')
+    expect(answer.body).toBe('No hay gastos pagados en Diciembre.')
+    expect(answer.suggestions[0]).toEqual({ label: 'Incluir pendientes', patch: { scope: 'all' } })
+    const lastMonth = answer.suggestions[1]?.patch.period
+    expect(lastMonth).toMatchObject({
+      id: 'last_month',
+      startISO: '2026-11-01',
+      endISO: '2026-11-30',
+      direction: 'past',
+    })
+  })
+
+  test('distinguishes an empty registered period', () => {
+    const state = emptyState()
+    const answer = buildAnswer(
+      movementsSpec({ scope: 'registered' }),
+      state,
+      TODAY,
+      projectionFor(state),
+    )
+
+    expect(answer.kind).toBe('clarify')
+    if (answer.kind !== 'clarify') return
+    expect(answer.body).toBe('No hay movimientos registrados en Diciembre.')
+  })
+})
+
+describe('buildAnswer · breakdown', () => {
+  test('groups categories, keeps the top five and folds the rest into Otros', () => {
+    let state = emptyState()
+    const groups = [
+      ['Comida', 100_000],
+      ['Transporte', 90_000],
+      ['Vivienda', 80_000],
+      ['Servicios', 70_000],
+      ['Salud', 60_000],
+      ['Ocio', 50_000],
+    ] as const
+    for (const [category, amount] of groups) {
+      state = addExpense(state, amount, '2026-12-02', category, category)
+    }
+    const answer = buildAnswer(
+      { kind: 'breakdown', movementKind: 'expense', period: decemberPeriod() },
+      state,
+      TODAY,
+      projectionFor(state),
+    )
+
+    expect(answer.kind).toBe('breakdown')
+    if (answer.kind !== 'breakdown') return
+    expect(answer.title).toBe('En qué gasté')
+    expect(answer.scope).toBe('paid')
+    expect(answer.total).toBe(450_000)
+    expect(answer.rows).toHaveLength(6)
+    expect(answer.rows.slice(0, 5).map((row) => row.label)).toEqual([
+      'Comida',
+      'Transporte',
+      'Vivienda',
+      'Servicios',
+      'Salud',
+    ])
+    expect(answer.rows[5]).toMatchObject({ label: 'Otros', amount: 50_000 })
+    const shareSum = answer.rows.reduce((sum, row) => sum + row.share, 0)
+    expect(shareSum).toBeCloseTo(1, 10)
+    expect(answer.rows[0]?.filter.category).toBe('Comida')
+    expect(answer.rows[5]?.filter.category).toBeUndefined()
+  })
+
+  test('breaks down registered income from the projection', () => {
+    const state = emptyState()
+    state.rules = [
+      rule({
+        id: 'salary',
+        title: 'Salario',
+        kind: 'income',
+        amount: 200_000,
+        category: 'Ingresos',
+        dayOfMonth: 2,
+      }),
+    ]
+    const answer = buildAnswer(
+      {
+        kind: 'breakdown',
+        movementKind: 'income',
+        scope: 'registered',
+        period: decemberPeriod(),
+      },
+      state,
+      TODAY,
+      projectionFor(state),
+    )
+
+    expect(answer.kind).toBe('breakdown')
+    if (answer.kind !== 'breakdown') return
+    expect(answer.title).toBe('En qué ingresé')
+    expect(answer.scope).toBe('registered')
+    expect(answer.total).toBe(200_000)
+    expect(answer.rows).toHaveLength(1)
+    expect(answer.rows[0]).toMatchObject({ label: 'Ingresos', amount: 200_000, share: 1 })
+  })
+
+  test('clarifies when there is nothing to group', () => {
+    const state = emptyState()
+    const answer = buildAnswer(
+      { kind: 'breakdown', movementKind: 'expense', period: decemberPeriod() },
+      state,
+      TODAY,
+      projectionFor(state),
+    )
+
+    expect(answer.kind).toBe('clarify')
+    if (answer.kind !== 'clarify') return
+    expect(answer.title).toBe('Sin desglose')
+    expect(answer.body).toBe('No hay gastos pagados en Diciembre.')
+  })
+})
+
+describe('buildAnswer · balance, debts and receivables', () => {
+  test('returns the real balance split by pocket', () => {
+    const state = createSampleFinancialState(TODAY)
+    const answer = buildAnswer({ kind: 'balance' }, state, TODAY, projectionFor(state))
+
+    expect(answer.kind).toBe('metric')
+    if (answer.kind !== 'metric') return
+    expect(answer.title).toBe('Saldo real')
+    expect(answer.overline).toBe('Hoy')
+    expect(answer.amount).toBe(6_050_000)
+    expect(answer.caption).toBe('Operativa $1.850.000 · Remunerada $4.200.000')
+    expect(answer.filter).toEqual({})
+  })
+
+  test('guards a non-finite balance instead of leaking NaN', () => {
+    const state = emptyState()
+    state.pockets.operatingBalance = Number.NaN
+    state.pockets.remuneratedBalance = Number.POSITIVE_INFINITY
+    const answer = buildAnswer({ kind: 'balance' }, state, TODAY, projectionFor(state))
+
+    expect(answer.kind).toBe('metric')
+    if (answer.kind !== 'metric') return
+    expect(answer.amount).toBe(0)
+    expect(answer.caption).toBe('Operativa $0 · Remunerada $0')
+  })
+
+  test('lists active debts with the next projected payment', () => {
+    const state = createSampleFinancialState(TODAY)
+    const answer = buildAnswer({ kind: 'debts' }, state, TODAY, projectionFor(state))
+
+    expect(answer.kind).toBe('debts')
+    if (answer.kind !== 'debts') return
+    expect(answer.title).toBe('Deudas')
+    expect(answer.total).toBe(2_400_000)
+    expect(answer.rows).toHaveLength(1)
+    expect(answer.rows[0]).toMatchObject({
+      debtId: 'sample-debt-1',
+      name: 'Tarjeta de crédito',
+      balance: 2_400_000,
+      monthlyPayment: 450_000,
+    })
+    expect(answer.nextPayment).toEqual({
+      dateISO: '2026-12-05',
+      amount: 450_000,
+      debtName: 'Tarjeta de crédito',
+    })
+    expect(answer.caption).toBe('1 deuda activa')
+  })
+
+  test('clarifies when there are no active debts', () => {
+    const state = emptyState()
+    const answer = buildAnswer({ kind: 'debts' }, state, TODAY, projectionFor(state))
+
+    expect(answer.kind).toBe('clarify')
+    if (answer.kind !== 'clarify') return
+    expect(answer.title).toBe('Sin deudas')
+  })
+
+  test('lists pending receivables', () => {
+    const state = createSampleFinancialState(TODAY)
+    const answer = buildAnswer({ kind: 'receivables' }, state, TODAY, projectionFor(state))
+
+    expect(answer.kind).toBe('receivables')
+    if (answer.kind !== 'receivables') return
+    expect(answer.title).toBe('Por cobrar')
+    expect(answer.total).toBe(350_000)
+    expect(answer.rows[0]).toMatchObject({
+      receivableId: 'sample-rec-1',
+      debtor: 'Contacto de ejemplo',
+      title: 'Reembolso compartido',
+      amount: 350_000,
+      expectedDateISO: '2026-12-19',
+    })
+    expect(answer.caption).toBe('1 cobro pendiente')
+  })
+
+  test('clarifies when there are no pending receivables', () => {
+    const state = emptyState()
+    const answer = buildAnswer({ kind: 'receivables' }, state, TODAY, projectionFor(state))
+
+    expect(answer.kind).toBe('clarify')
+    if (answer.kind !== 'clarify') return
+    expect(answer.title).toBe('Sin cobros pendientes')
+  })
+})
+
+describe('buildAnswer · upcoming', () => {
+  test('lists the next 30 days of expenses sorted by date', () => {
+    const state = createSampleFinancialState(TODAY)
+    const answer = buildAnswer({ kind: 'upcoming' }, state, TODAY, projectionFor(state))
+
+    expect(answer.kind).toBe('events')
+    if (answer.kind !== 'events') return
+    expect(answer.title).toBe('Próximos pagos')
+    expect(answer.scope).toBe('registered')
+    expect(answer.events.length).toBeGreaterThan(0)
+    expect(answer.events.every((event) => event.recordStatus === 'pending')).toBe(true)
+    expect(answer.events.every((event) => event.source === 'rule' || event.source === 'debt')).toBe(
+      true,
+    )
+    expect(answer.events.map((event) => event.dateISO)).toEqual(
+      [...answer.events.map((event) => event.dateISO)].sort(),
+    )
+    expect(answer.total).toBe(3_850_000)
+    expect(answer.hasMore).toBe(false)
+    expect(answer.filter).toMatchObject({
+      scope: 'registered',
+      kind: 'expense',
+      period: { startISO: TODAY, endISO: '2027-01-02' },
+    })
+  })
+
+  test('lists upcoming income without receivables or yields', () => {
+    const state = createSampleFinancialState(TODAY)
+    const answer = buildAnswer(
+      { kind: 'upcoming', movementKind: 'income' },
+      state,
+      TODAY,
+      projectionFor(state),
+    )
+
+    expect(answer.kind).toBe('events')
+    if (answer.kind !== 'events') return
+    expect(answer.title).toBe('Próximos ingresos')
+    expect(answer.events.every((event) => event.kind === 'income')).toBe(true)
+    expect(answer.events.every((event) => event.source === 'rule')).toBe(true)
+    expect(answer.total).toBe(6_900_000)
+  })
+
+  test('caps the visible events and flags hasMore', () => {
+    const state = emptyState()
+    state.pockets.operatingBalance = 5_000_000
+    for (let day = 5; day <= 16; day += 1) {
+      state.rules.push(
+        rule({
+          id: `once-${day}`,
+          title: `Gasto ${day}`,
+          amount: 10_000,
+          frequency: 'once',
+          startDateISO: `2026-12-${String(day).padStart(2, '0')}`,
+          dayOfMonth: undefined,
+        }),
+      )
+    }
+    const answer = buildAnswer({ kind: 'upcoming' }, state, TODAY, projectionFor(state, TODAY, 40))
+
+    expect(answer.kind).toBe('events')
+    if (answer.kind !== 'events') return
+    expect(answer.events).toHaveLength(10)
+    expect(answer.hasMore).toBe(true)
+    expect(answer.total).toBe(120_000)
+  })
+
+  test('clarifies when no scheduled events fall in the horizon', () => {
+    const state = emptyState()
+    const answer = buildAnswer(
+      { kind: 'upcoming', horizonDays: 3 },
+      state,
+      TODAY,
+      projectionFor(state, TODAY, 10),
+    )
+
+    expect(answer.kind).toBe('clarify')
+    if (answer.kind !== 'clarify') return
+    expect(answer.title).toBe('Sin pagos próximos')
+    expect(answer.body).toBe('No hay pagos programados en los próximos 3 días.')
+  })
+})
+
+describe('buildAnswer · projection', () => {
+  test('uses the current month end and reports the lowest projected point', () => {
+    const state = createSampleFinancialState(TODAY)
+    const projection = projectionFor(state)
+    const expectedPoints = projection.points.filter(
+      (point) => point.dateISO >= TODAY && point.dateISO <= '2026-12-31',
+    )
+    const expectedLast = expectedPoints[expectedPoints.length - 1]!
+    const expectedLowest = expectedPoints.reduce((best, point) =>
+      point.total < best.total ? point : best,
+    )
+
+    const answer = buildAnswer({ kind: 'projection' }, state, TODAY, projection)
+
+    expect(answer.kind).toBe('projection')
+    if (answer.kind !== 'projection') return
+    expect(answer.title).toBe('Cómo voy')
+    expect(answer.endDateISO).toBe('2026-12-31')
+    expect(answer.endBalance).toBe(expectedLast.total)
+    expect(answer.lowest).toEqual({ dateISO: expectedLowest.dateISO, total: expectedLowest.total })
+    expect(answer.points.length).toBeLessThanOrEqual(30)
+    expect(answer.points[0]?.dateISO).toBe(TODAY)
+    expect(answer.points[answer.points.length - 1]?.dateISO).toBe('2026-12-31')
+    expect(answer.breaches).toBe(0)
+    expect(answer.caption).toBe('Proyección hasta el 31 Dic')
+  })
+
+  test('samples long horizons and counts floor breaches in range', () => {
+    const state = emptyState()
+    state.pockets.operatingBalance = 10_000_000
+    state.liquidityFloor = 20_000_000
+    const projection = projectionFor(state, TODAY, 90)
+    const answer = buildAnswer({ kind: 'projection', horizonDays: 90 }, state, TODAY, projection)
+
+    expect(answer.kind).toBe('projection')
+    if (answer.kind !== 'projection') return
+    expect(answer.endDateISO).toBe('2027-03-03')
+    expect(answer.endBalance).toBe(10_000_000)
+    expect(answer.lowest.total).toBe(10_000_000)
+    expect(answer.breaches).toBe(90)
+    expect(answer.points).toHaveLength(30)
+    expect(answer.points[0]?.dateISO).toBe(TODAY)
+    expect(answer.points[answer.points.length - 1]?.dateISO).toBe('2027-03-03')
+  })
+
+  test('uses natural Spanish in empty past-period bodies', () => {
+    const state = emptyState()
+    const answer = buildAnswer(
+      {
+        kind: 'movements',
+        period: period('last_month', '2026-11-01', '2026-11-30', 'Mes pasado', 'past'),
+        movementKind: 'expense',
+      },
+      state,
+      TODAY,
+      projectionFor(state),
+    )
+    expect(answer.kind).toBe('clarify')
+    if (answer.kind === 'clarify') {
+      expect(answer.body).toBe('No hay gastos pagados el mes pasado.')
+    }
+  })
+
+  test('does not count a payment reversed in the same range', () => {
+    let state = addExpense(emptyState(), 10_000)
+    const paymentId = state.ledger?.at(-1)?.id
+    state = appendLedgerEntry(state, {
+      kind: 'rule_payment_reversal',
+      effectiveDateISO: '2026-12-03',
+      recordedDateISO: '2026-12-03',
+      amount: 10_000,
+      operatingDelta: 10_000,
+      title: 'Gasto',
+      category: 'Comida',
+      ...(paymentId ? { reversesId: paymentId } : {}),
+    })
+    const answer = buildAnswer(
+      { kind: 'movements', period: decemberPeriod(), movementKind: 'expense' },
+      state,
+      TODAY,
+      projectionFor(state),
+    )
+    expect(answer.kind).toBe('clarify')
+  })
+
+  test('filters movements and breakdown by pocket', () => {
+    let state = addExpense(emptyState(), 10_000, '2026-12-02', 'Comida', 'Almuerzo')
+    state = appendLedgerEntry(state, {
+      kind: 'rule_payment',
+      effectiveDateISO: '2026-12-03',
+      recordedDateISO: '2026-12-03',
+      amount: -20_000,
+      remuneratedDelta: -20_000,
+      title: 'Café',
+      category: 'Comida',
+    })
+    const projection = projectionFor(state)
+
+    const operating = buildAnswer(
+      {
+        kind: 'movements',
+        period: decemberPeriod(),
+        movementKind: 'expense',
+        pocketId: 'operating',
+      },
+      state,
+      TODAY,
+      projection,
+    )
+    expect(operating.kind).toBe('metric')
+    if (operating.kind === 'metric') expect(operating.amount).toBe(10_000)
+
+    const remunerated = buildAnswer(
+      {
+        kind: 'movements',
+        period: decemberPeriod(),
+        movementKind: 'expense',
+        pocketId: 'remunerated',
+      },
+      state,
+      TODAY,
+      projection,
+    )
+    expect(remunerated.kind).toBe('metric')
+    if (remunerated.kind === 'metric') expect(remunerated.amount).toBe(20_000)
+
+    const breakdown = buildAnswer(
+      {
+        kind: 'breakdown',
+        period: decemberPeriod(),
+        movementKind: 'expense',
+        pocketId: 'remunerated',
+      },
+      state,
+      TODAY,
+      projection,
+    )
+    expect(breakdown.kind).toBe('breakdown')
+    if (breakdown.kind === 'breakdown') {
+      expect(breakdown.total).toBe(20_000)
+      expect(breakdown.rows[0]?.amount).toBe(20_000)
+    }
+  })
+
+  test('clarifies when the period has no projected points', () => {
+    const state = emptyState()
+    const projection = projectionFor(state)
+    const answer = buildAnswer(
+      {
+        kind: 'projection',
+        period: period('last_month', '2026-11-01', '2026-11-30', 'Noviembre', 'past'),
+      },
+      state,
+      TODAY,
+      projection,
+    )
+
+    expect(answer.kind).toBe('clarify')
+    if (answer.kind !== 'clarify') return
+    expect(answer.title).toBe('Sin proyección')
+    expect(answer.body).toBe('No hay puntos de proyección hasta el 30 Nov.')
+  })
+})

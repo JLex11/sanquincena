@@ -11,7 +11,7 @@
 > (UI y tokens), [docs/patches.md](../docs/patches.md) (parches de NitroUI),
 > [README.md](../README.md) (producto).
 >
-> Revisión: 2026-12-04 · NitroUI 0.3.0 · 466 pruebas en 34 archivos.
+> Revisión: 2026-12-04 · NitroUI 0.3.0 · 648 pruebas en 42 archivos.
 
 ## 1. En 30 segundos
 
@@ -51,7 +51,7 @@ archivos en el orden indicado y solo después explora vecinos.
 | `src/quickadd/QuickAddOverlayApp.tsx` | App mínima del proceso `:quickadd`: menú anclado, las 4 hojas y el cierre de la Activity. | Tocas la burbuja, el menú flotante o sus formularios. |
 | `src/App.tsx` | `FinancialStoreProvider`, `AppKeyboardInsetProvider`, tema, estado global de error/fecha, respaldo de recuperación, sincronización del overlay y recarga al reanudar. | Tocas el arranque, el tema global, la recarga del store o la pantalla de error. |
 | `src/state/FinancialStore.tsx` | Única fuente de estado: carga, normalización, rendimiento, proyección, acciones y persistencia. | Cualquier acción que cambie datos o necesites una acción nueva. |
-| `src/state/chatActions.ts` | Ejecuta y deshace candidatas del asistente usando `upsertRule`, `deleteRule` y `toggleOccurrencePaid`. | Tocas el registro o el deshacer del chat. |
+| `src/state/chatActions.ts` | Ejecuta y deshace candidatas del asistente; incluye «Registrar y pagar» atómico y undo compuesto. | Tocas el registro, el pago o el deshacer del chat. |
 | `src/storage/kv.ts` | Adaptador síncrono MMKV/memoria. | Pruebas o inicialización de almacenamiento. |
 | `src/storage/repository.ts` | Claves, lectura/escritura y recuperación. | Cambias el formato persistido o agregas una preferencia. |
 | `src/theme/tokens.ts` | Paletas clara/oscura, spacing, radios, tipografía, motion, fuentes y helpers. | Cualquier decisión visual. |
@@ -78,6 +78,8 @@ archivos en el orden indicado y solo después explora vecinos.
 | `format.ts` | COP, fechas ISO/españolas, días entre fechas y matemática de calendario. |
 | `backup.ts` | Estado vacío/de ejemplo, exportar e importar con validación estricta; acepta v1 y lo migra a v2 con backfill del ledger. |
 | `chat/` | Motor del asistente en lenguaje natural: normalización, segmentación de palabras pegadas, montos, fechas, léxico, intención, parseo, resolución contra reglas y borradores. Punto de entrada: `interpret.ts`. Sin React ni storage. |
+| `chat/query/` | Consultas: contratos `QuerySpec`/`ChatAnswer`, períodos, parser de consulta, ledger pagado/registrado y motor de respuestas. Entrada: `parseQuery.ts` y `engine.ts`. |
+| `ruleOccurrence.ts` | Construye el evento de una ocurrencia sin proyección; lo usa `payRuleOccurrence` para fechas pasadas. |
 
 El motor de chat se prueba en `src/domain/chat/__tests__/` (montos, fechas, léxico, intención,
 parse, segmentación, resolución, adversarial y fuzz). Cualquier frase nueva que falle debe
@@ -122,7 +124,7 @@ regla sin prueba, créala ahí antes de tocar `projection.ts`, `amortization.ts`
 | `debts/` | `DeudasYPorCobrarScreen` (deudas + por cobrar), `DeudaDetalleScreen` (tabla de cuotas), `DeudaFormSheet`, `PorCobrarFormSheet`, `SimularAbonoSheet`. |
 | `movements/` | `MovimientosYBolsillosScreen` (bolsillos + reglas), `MovimientoFormSheet`, `TransferirBolsillosSheet`, `ConfigurarBolsilloSheet`, `RespaldoJsonSheet`, `FormParts.tsx` (helpers locales). |
 | `profile/` | `PerfilConfigScreen` (nombre, tema, horizonte, respaldo, reset). |
-| `assistant/` | `AssistantScreen` (chat modal), `useChatSession`, composer, tarjetas de sugerencia/recibo/nota, segmentación de texto pegado y entrada desde el FAB. | Cualquier cambio del asistente conversacional o del composer. |
+| `assistant/` | `AssistantScreen` (chat modal), `useChatSession`, composer, tarjetas de sugerencia/recibo/nota y tarjetas de respuesta (`components/answer/`) para métricas, desglose, eventos, proyección, deudas, cobros y aclaraciones. | Cualquier cambio del asistente conversacional, consultas o composer. |
 
 ### 2.6 Nativos y pruebas
 
@@ -144,7 +146,7 @@ regla sin prueba, créala ahí antes de tocar `projection.ts`, `amortization.ts`
 | Si la tarea es… | Abre en este orden | No olvides |
 | --- | --- | --- |
 | Alta/edición de un movimiento | `screens/movements/MovimientoFormSheet.tsx` → `state/FinancialStore.tsx` (`upsertRule`) → `domain/types.ts` (`MovementRule`) → `domain/projection.ts` | Frecuencia por defecto `once`; opciones avanzadas colapsadas; la proyección siempre incluye el movimiento. |
-| Asistente en lenguaje natural | `screens/assistant/AssistantScreen.tsx` → `useChatSession.ts` → `domain/chat/interpret.ts` → `parse.ts` → `resolve.ts` → `state/chatActions.ts` | V1 solo registra gastos/ingresos y marca ocurrencias; consultas, transferencias y deudas muestran una nota. Texto → candidatas con valores precargados; nunca muta dinero sin confirmación. Agrega frases al corpus de `parse.test.ts` / `adversarial.test.ts`.
+| Asistente en lenguaje natural | `screens/assistant/AssistantScreen.tsx` → `useChatSession.ts` → `domain/chat/interpret.ts` → `parse.ts` → `query/parseQuery.ts` → `query/engine.ts` | Registra gastos/ingresos, marca ocurrencias y responde consultas. Pasado → ledger pagado; compromiso → proyección registrada; nunca suma ambas fuentes. «Registrar y pagar» mueve caja solo al confirmar. Agrega frases al corpus de `parse.test.ts`, `adversarial.test.ts` y `query/__tests__/`.
 | Cambiar la proyección o el rendimiento | `domain/projection.ts` → `domain/rates.ts` → `domain/types.ts` → `src/domain/__tests__/projection.test.ts` | No metas React ni storage en `domain`; conserva el orden de eventos y el redondeo COP. |
 | Cuotas, abonos o deuda | `domain/amortization.ts` → `domain/debtPayment.ts` → `screens/debts/*` → `state/FinancialStore.tsx` | `SimularAbonoSheet` solo simula; el registro real es `recordExtraDebtPayment`. Valida reversión bloqueada. |
 | Cuentas por cobrar | `domain/receivable.ts` → `screens/debts/PorCobrarFormSheet.tsx` → `DeudasYPorCobrarScreen.tsx` | `collectionCredit` existe para no duplicar el crédito al reconciliar. |
@@ -351,6 +353,8 @@ Acción de pantalla
 15. **El ledger es append-only.** Cada acción que mueve caja agrega un asiento; no borres ni edites asientos. Los reversos son asientos nuevos con `reversesId`.
 16. **Borrar un plan no borra hechos.** `deleteRuleFromState` conserva `paidOccurrenceKeys`, ajustes, snapshots y ledger; la proyección muestra los pagos huérfanos con `signedAmount: 0`.
 17. **Caja y economía son distintas.** `operatingDelta`/`remuneratedDelta` reflejan el saldo; `amount` refleja el hecho económico (una deuda pagada sin debitar caja tiene `amount` negativo y deltas 0).
+18. **Pagado y registrado no se suman.** Las consultas usan un solo `scope` para la cifra principal; `all` devuelve pagado y registrado separados, nunca una suma única.
+19. **El pasado se consulta por fecha efectiva.** Ledger por `effectiveDateISO`; proyección por `scheduledDateISO`. No uses `dateISO` para rangos: se recorta al inicio.
 
 ## 9. Trampas conocidas (retrabajo ya pagado)
 
@@ -369,6 +373,8 @@ Acción de pantalla
 | Borrar una regla hacía desaparecer sus pagos pero dejaba el saldo ajustado | `deleteRule` borraba snapshots y ajustes sin revertir caja | `deleteRuleFromState` conserva el historial; los pagos huérfanos se proyectan con `signedAmount: 0` | Fase 1.5 |
 | Transferencia inmediata sin rastro | Se mutaban los saldos sin crear `PocketTransfer` | `createPocketTransfer` registra la transferencia completada y un asiento de ledger | Fase 1.5 |
 | Consultas históricas con fechas programadas | No se guardaba la fecha real de pago/cobro | `paidAtISO` en snapshots, `collectedAtISO` en cobros y `LedgerEntry.effectiveDateISO` | Fase 1.5 |
+| `ListDataSource has been released` tras Fast Refresh | La limpieza de la lista se ejecuta al recargar la pantalla; el estado viejo conserva el dataSource liberado | Reiniciar la app; no ocurre en arranque limpio. No es un bug del flujo de consulta | Fase 2.1 |
+| Una consulta muestra `$0` con “2 movimientos pagados” | Se contaban pago y reverso como dos movimientos | El motor cuenta solo pagos activos; un pago revertido en el mismo rango no se cuenta | Fase 2.1 |
 | Alias del store duplicados | Se mantenían dos nombres para la misma acción | Usar los nombres canónicos de la sección 7 | Sesión “Limpieza de API…” |
 | Un upgrade “desactiva” accesibilidad, caret o tabs | `patchedDependencies` fija `@0.3.0`; al subir versión el parche no coincide y se omite sin error | Leer y revalidar `docs/patches.md` antes de actualizar | Sesión “Auditar parches…” |
 | Renombrar/mover un archivo rompe pruebas | Los contratos AST leen rutas y nombres concretos | Actualizar el contrato en el mismo cambio, a conciencia | `tier1_ui_contracts` |

@@ -1,3 +1,4 @@
+import type { QuerySpec } from '../../domain/chat/query/types'
 import type { ChatIntent, ChatSlot, ParseResult } from '../../domain/chat/types'
 
 const MIN_INPUT_WITHOUT_ENTITIES = 8
@@ -13,8 +14,21 @@ export function hasUsefulParse(parsed: ParseResult, input: string): boolean {
     entities.categories.length > 0 ||
     entities.kind !== undefined
 
-  if (hasEntity) return true
+  if (parsed.query !== undefined || hasEntity) return true
   return input.trim().length >= MIN_INPUT_WITHOUT_ENTITIES
+}
+
+/** Turn label for a chip that patches the previous query. */
+export function queryPatchLabel(patch: Partial<QuerySpec>): string {
+  if (patch.scope === 'all') return 'Incluye pendientes'
+  if (patch.scope === 'paid') return 'Solo lo pagado'
+  if (patch.scope === 'registered') return 'Solo lo registrado'
+  if (patch.period) return patch.period.label
+  if (patch.horizonDays !== undefined) return `Próximos ${patch.horizonDays} días`
+  if (patch.category) return `Solo ${patch.category.toLocaleLowerCase('es')}`
+  if (patch.movementKind === 'income') return 'Solo ingresos'
+  if (patch.movementKind === 'expense') return 'Solo gastos'
+  return 'Ajustar consulta'
 }
 
 export function missingSlotCopy(slot: ChatSlot): { title: string; body: string } {
@@ -75,8 +89,8 @@ export function unavailableIntentCopy(intent: ChatIntent | undefined): {
   }
   if (intent?.startsWith('query_')) {
     return {
-      title: 'Todavía no puedo consultar',
-      body: 'Las consultas y gráficas llegan en la próxima versión. Por ahora puedo registrar gastos e ingresos.',
+      title: 'No pude preparar esa consulta',
+      body: 'Prueba con «cuánto gasté este mes», «cuánto debo» o «qué pagos vienen».',
     }
   }
   if (intent === 'transfer_pockets') {

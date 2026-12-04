@@ -13,7 +13,12 @@ export interface ReceiptCardProps {
 
 export function ReceiptCard({ receipt, label, undone, onUndo }: ReceiptCardProps) {
   const { colors, radii, typography } = useTheme()
-  const title = receipt.undo.kind === 'delete_rule' ? 'Registrado' : 'Pagado'
+  const title =
+    receipt.undo.kind === 'register_and_pay'
+      ? 'Registrado y pagado'
+      : receipt.undo.kind === 'delete_rule'
+        ? 'Registrado'
+        : 'Pagado'
 
   return (
     <Card

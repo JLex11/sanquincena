@@ -12,6 +12,8 @@ export interface SuggestionCardProps {
   compact: boolean
   todayISO: string
   onCommit: () => void
+  /** Optional secondary action for past-tense drafts: register without paying. */
+  onCommitOnly?: () => void
   onEdit?: () => void
   canCommit?: boolean
   onIncompletePress?: () => void
@@ -172,6 +174,7 @@ export function SuggestionCard({
   compact,
   todayISO,
   onCommit,
+  onCommitOnly,
   onEdit,
   canCommit = true,
   onIncompletePress,
@@ -179,8 +182,10 @@ export function SuggestionCard({
 }: SuggestionCardProps) {
   const { colors, fonts, radii, spacing, typography } = useTheme()
   const onCardPress = canCommit ? onCommit : onIncompletePress
+  const registerAndPay =
+    candidate.intent === 'create_movement' && candidate.registrationMode === 'register_and_pay'
   const accessibilityLabel = canCommit
-    ? `Registrar ${candidate.label}`
+    ? `${registerAndPay ? 'Registrar y pagar' : 'Registrar'} ${candidate.label}`
     : onIncompletePress
       ? 'Completar registro'
       : undefined
@@ -217,9 +222,21 @@ export function SuggestionCard({
         )
     : 'Sin fecha'
   const kindAssumed = !isPaid && draft.provenance.kind === 'default'
-  const baseMicroLabel = isPaid ? 'Pagar' : draft.kind === 'expense' ? 'Gasto' : 'Ingreso'
-  const microSuffix = isPaid ? 'de tu regla' : kindAssumed ? 'asumido' : 'sugerido'
-  const microLabel = `${baseMicroLabel} ${microSuffix}`
+  const baseMicroLabel = isPaid
+    ? 'Pagar'
+    : registerAndPay
+      ? 'Registrar y pagar'
+      : draft.kind === 'expense'
+        ? 'Gasto'
+        : 'Ingreso'
+  const microSuffix = isPaid
+    ? 'de tu regla'
+    : registerAndPay
+      ? ''
+      : kindAssumed
+        ? 'asumido'
+        : 'sugerido'
+  const microLabel = registerAndPay ? baseMicroLabel : `${baseMicroLabel} ${microSuffix}`
   const microColor = kindAssumed ? colors.onSurfaceVariant : colors.onSurface
   const dotColor = kindAssumed ? colors.onSurfaceVariant : colors.primary
   const metaParts = getMetaParts(draft, isPaid, dateLabel, dateKnown)
@@ -258,6 +275,7 @@ export function SuggestionCard({
   )
 
   const showFormAction = !canCommit && onOpenForm !== undefined
+  const showRegisterOnly = canCommit && registerAndPay && onCommitOnly !== undefined
   const showEditAction = onEdit !== undefined && !compact
 
   return (
@@ -366,7 +384,7 @@ export function SuggestionCard({
         </View>
       </View>
 
-      {showFormAction || showEditAction ? (
+      {showFormAction || showRegisterOnly || showEditAction ? (
         <View
           layout={{
             flexDirection: 'row',
@@ -375,6 +393,16 @@ export function SuggestionCard({
             marginTop: spacing.xs,
           }}
         >
+          {showRegisterOnly ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              title="Solo registrar"
+              accessibilityLabel={`Solo registrar ${candidate.label} sin pagar`}
+              onPress={onCommitOnly}
+              layout={{ alignSelf: 'flex-start' }}
+            />
+          ) : null}
           {showFormAction ? (
             <Button
               variant="ghost"

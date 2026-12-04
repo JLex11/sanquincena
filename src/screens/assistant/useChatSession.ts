@@ -2,18 +2,32 @@ import type { TextInputRef } from 'nitro-ui-renderer'
 import type { RefObject } from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { type Interpretation, interpretChatMessage } from '../../domain/chat/interpret'
+import { buildAnswer } from '../../domain/chat/query/engine'
+import type { ChatAnswer, QuerySpec } from '../../domain/chat/query/types'
 import type { ChatCandidate, ChatSlot } from '../../domain/chat/types'
 import { EXECUTION_SCORE_THRESHOLD } from '../../domain/chat/types'
 import type { ChatReceipt } from '../../state/chatActions'
 import { useChatActions } from '../../state/chatActions'
 import { useFinancialStore } from '../../state/FinancialStore'
-import { hasUsefulParse, missingSlotCopy, unavailableIntentCopy } from './chatSessionCopy'
+import {
+  hasUsefulParse,
+  missingSlotCopy,
+  queryPatchLabel,
+  unavailableIntentCopy,
+} from './chatSessionCopy'
 
 export { hasUsefulParse, missingSlotCopy } from './chatSessionCopy'
 
 export type AssistantTurn =
   | { id: string; kind: 'user'; text: string }
   | { id: string; kind: 'receipt'; receipt: ChatReceipt; label: string; undone: boolean }
+  | {
+      id: string
+      kind: 'answer'
+      answer: ChatAnswer
+      query: QuerySpec
+      queryText: string
+    }
   | {
       id: string
       kind: 'note'
@@ -33,6 +47,7 @@ export interface ChatSession {
   missing: ChatSlot[]
   hasUsefulParse: boolean
   commit: (candidate?: ChatCandidate) => void
+  respond: (patch?: Partial<QuerySpec>) => void
   undo: (turnId: string) => void
   clear: () => void
   inputRef: RefObject<TextInputRef | null>
@@ -43,7 +58,7 @@ const PARSE_DEBOUNCE_MS = 80
 const MAX_TURNS = 30
 
 export function useChatSession(): ChatSession {
-  const { state, todayISO } = useFinancialStore()
+  const { state, todayISO, fullYearProjection } = useFinancialStore()
   const { execute, undo: undoReceipt } = useChatActions()
 
   const [input, setInput] = useState('')
@@ -52,6 +67,17 @@ export function useChatSession(): ChatSession {
 
   const inputRef = useRef<TextInputRef | null>(null)
   const turnCounter = useRef(0)
+  const lastQueryRef = useRef<QuerySpec | null>(null)
+
+  const interpretNow = useCallback(
+    (text: string) =>
+      interpretChatMessage(text, {
+        state,
+        todayISO,
+        projection: fullYearProjection,
+      }),
+    [fullYearProjection, state, todayISO],
+  )
 
   useEffect(() => {
     if (input.trim() === '') {
@@ -60,11 +86,11 @@ export function useChatSession(): ChatSession {
     }
 
     const timer = setTimeout(() => {
-      setInterpretation(interpretChatMessage(input, { state, todayISO }))
+      setInterpretation(interpretNow(input))
     }, PARSE_DEBOUNCE_MS)
 
     return () => clearTimeout(timer)
-  }, [input, state, todayISO])
+  }, [input, interpretNow])
 
   const topCandidate: ChatCandidate | undefined = interpretation?.candidates[0]
   const alternatives = interpretation?.candidates.slice(1) ?? []
@@ -87,17 +113,44 @@ export function useChatSession(): ChatSession {
     [],
   )
 
+  const appendAnswerPair = useCallback(
+    (text: string, answer: ChatAnswer, query: QuerySpec) => {
+      lastQueryRef.current = query
+      appendPair(text, (id) => ({
+        id,
+        kind: 'answer',
+        answer,
+        query,
+        queryText: text,
+      }))
+    },
+    [appendPair],
+  )
+
   const focusInput = useCallback(() => {
     inputRef.current?.focus()
   }, [])
 
   const commit = useCallback(
     (candidate?: ChatCandidate) => {
-      const chosen = candidate ?? topCandidate
       const text = input.trim()
+      if (text === '' && !candidate) return
+
+      const current = candidate ? null : interpretNow(text)
+      const parsed = current?.parsed ?? interpretation?.parsed
+      const chosen = candidate ?? current?.candidates[0] ?? topCandidate
 
       if (!chosen) {
-        const copy = unavailableIntentCopy(interpretation?.parsed.intent)
+        if (current?.answer && current.parsed.query) {
+          appendAnswerPair(text, current.answer, current.parsed.query)
+          setInput('')
+          setInterpretation(null)
+          focusInput()
+          return
+        }
+
+        const copy = unavailableIntentCopy(parsed?.intent)
+        lastQueryRef.current = null
         appendPair(text, (id) => ({
           id,
           kind: 'note',
@@ -133,6 +186,7 @@ export function useChatSession(): ChatSession {
       const receipt = result.receipt
 
       if (result.ok && receipt) {
+        lastQueryRef.current = null
         appendPair(text, (id) => ({
           id,
           kind: 'receipt',
@@ -146,6 +200,7 @@ export function useChatSession(): ChatSession {
         return
       }
 
+      lastQueryRef.current = null
       appendPair(text, (id) => ({
         id,
         kind: 'note',
@@ -155,7 +210,37 @@ export function useChatSession(): ChatSession {
       }))
       setInput('')
     },
-    [appendPair, execute, focusInput, input, interpretation, topCandidate],
+    [
+      appendAnswerPair,
+      appendPair,
+      execute,
+      focusInput,
+      input,
+      interpretation,
+      interpretNow,
+      topCandidate,
+    ],
+  )
+
+  const respond = useCallback(
+    (patch?: Partial<QuerySpec>) => {
+      const source = lastQueryRef.current ?? interpretation?.query
+      if (!source) return
+
+      const query = patch ? { ...source, ...patch } : source
+      const answer = buildAnswer(query, state, todayISO, fullYearProjection)
+      const label = patch
+        ? lastQueryRef.current
+          ? queryPatchLabel(patch)
+          : `${input.trim() || 'Consulta'} · ${queryPatchLabel(patch)}`
+        : input.trim() || 'Consulta'
+
+      appendAnswerPair(label, answer, query)
+      setInput('')
+      setInterpretation(null)
+      focusInput()
+    },
+    [appendAnswerPair, focusInput, fullYearProjection, input, interpretation, state, todayISO],
   )
 
   const undo = useCallback(
@@ -177,6 +262,7 @@ export function useChatSession(): ChatSession {
     setTurns([])
     setInput('')
     setInterpretation(null)
+    lastQueryRef.current = null
     inputRef.current?.blur()
   }, [])
 
@@ -191,6 +277,7 @@ export function useChatSession(): ChatSession {
     missing,
     hasUsefulParse: usefulParse,
     commit,
+    respond,
     undo,
     clear,
     inputRef,

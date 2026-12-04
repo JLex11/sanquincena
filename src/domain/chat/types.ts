@@ -1,4 +1,5 @@
 import type { MovementFrequency, MovementKind, PocketId } from '../types'
+import type { QuerySpec } from './query/types'
 
 /** Slots a movement draft can fill. Used for provenance and missing-slot UI. */
 export type ChatSlot =
@@ -114,6 +115,11 @@ export interface DraftCandidate {
   missing: ChatSlot[]
   /** Non-blocking advice, e.g. "Ya existe un movimiento igual". */
   warning?: string
+  /**
+   * Past-tense drafts can register and pay in one atomic action. Future or
+   * neutral drafts default to 'register'.
+   */
+  registrationMode?: 'register' | 'register_and_pay'
 }
 
 export interface MarkPaidCandidate {
@@ -143,4 +149,9 @@ export interface ParseResult {
   confidence: number
   candidates: DraftCandidate[]
   missing: ChatSlot[]
+  /**
+   * Query interpretation. Present only for query intents; the UI ignores it
+   * for registration and mark-paid turns.
+   */
+  query?: QuerySpec
 }

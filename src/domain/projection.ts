@@ -92,7 +92,7 @@ function addQueuedEvent(
   }
 }
 
-function isRuleOccurrence(rule: MovementRule, dateISO: string): boolean {
+export function isRuleOccurrence(rule: MovementRule, dateISO: string): boolean {
   if (dateISO < rule.startDateISO || (rule.endDateISO && dateISO > rule.endDateISO)) {
     return false
   }

@@ -44,6 +44,16 @@ const INTERROGATIVE_MARKERS = [
   'como gaste',
   'como se gasto',
   'en que gaste',
+  'desglose',
+  'desglosame',
+  'por categoria',
+  'por categorias',
+  'como termino',
+  'termino el mes',
+  'como termina el mes',
+  'pagos vienen',
+  'que tengo que pagar',
+  'cuanto tengo que pagar',
   'saldo',
   'proyeccion',
   'proyectado',
@@ -61,6 +71,10 @@ const PROJECTION_MARKERS = [
   'grafica',
   'a fin de mes',
   'fin de mes',
+  'como termino',
+  'termino el mes',
+  'como termina',
+  'termina el mes',
 ] as const
 const DEBT_MARKERS = ['cuanto debo', 'deuda', 'deudas', 'tarjeta', 'cuota'] as const
 const RECEIVABLE_MARKERS = [
@@ -70,7 +84,15 @@ const RECEIVABLE_MARKERS = [
   'quien tiene',
   'por cobrar',
 ] as const
-const UPCOMING_MARKERS = ['que pagos', 'proximos pagos', 'proximo pago', 'que viene'] as const
+const UPCOMING_MARKERS = [
+  'que pagos',
+  'proximos pagos',
+  'proximo pago',
+  'que viene',
+  'que vienen',
+  'pagos vienen',
+  'que se viene',
+] as const
 
 // A bare noun is a query, not a half-filled movement. "gastos" asks for the
 // list; "gasto" (singular) can still become a partial expense draft.
@@ -144,6 +166,41 @@ const DEBT_CREATE_MARKERS = [
 
 const RECEIVABLE_CREATE_MARKERS = ['prestar', 'preste', 'presto', 'fiar', 'fie', 'fio'] as const
 
+// "tengo que pagar el arriendo" describes a movement, not a query. Only an
+// explicit interrogative ("cuánto tengo que pagar") is a query.
+const PAYMENT_COMMITMENT_MARKERS = [
+  'debo pagar',
+  'tengo que pagar',
+  'deberia pagar',
+  'deberia de pagar',
+  'hay que pagar',
+] as const
+
+const PAYMENT_QUERY_MARKERS = [
+  'cuanto',
+  'cuanta',
+  'cuantos',
+  'cuantas',
+  'como',
+  'que pagos',
+  'que viene',
+  'que vienen',
+  'pagos vienen',
+  'que tengo que pagar',
+  'cuanto tengo que pagar',
+  'cuanta tengo que pagar',
+] as const
+
+const PAYMENT_PENDING_MARKERS = [
+  'tengo que pagar',
+  'que tengo que pagar',
+  'cuanto tengo que pagar',
+  'cuanta tengo que pagar',
+  'por pagar',
+  'pendiente',
+  'pendientes',
+] as const
+
 const TRANSFER_MARKERS = [
   'pase',
   'transferi',
@@ -162,7 +219,9 @@ const TRANSFER_MARKERS = [
 ] as const
 
 function firstQueryIntent(text: string): IntentDecision | null {
-  if (hasAnyPhrase(text, BALANCE_MARKERS)) {
+  // "cuánto tengo que pagar" contains "cuánto tengo" but asks about payments,
+  // so the balance marker must not swallow it.
+  if (hasAnyPhrase(text, BALANCE_MARKERS) && !hasAnyPhrase(text, PAYMENT_PENDING_MARKERS)) {
     return { intent: 'query_balance', confidence: 0.85, reason: 'query_balance' }
   }
   if (hasAnyPhrase(text, RECEIVABLE_MARKERS)) {
@@ -177,11 +236,20 @@ function firstQueryIntent(text: string): IntentDecision | null {
   if (hasAnyPhrase(text, PROJECTION_MARKERS)) {
     return { intent: 'query_projection', confidence: 0.8, reason: 'query_projection' }
   }
+  if (hasAnyPhrase(text, PAYMENT_PENDING_MARKERS)) {
+    return { intent: 'query_movements', confidence: 0.8, reason: 'query_movements' }
+  }
   return null
 }
 
 function isInterrogative(text: string): boolean {
   return hasAnyPhrase(text, INTERROGATIVE_MARKERS)
+}
+
+function isBarePaymentCommitment(text: string): boolean {
+  return (
+    hasAnyPhrase(text, PAYMENT_COMMITMENT_MARKERS) && !hasAnyPhrase(text, PAYMENT_QUERY_MARKERS)
+  )
 }
 
 /**
@@ -204,7 +272,7 @@ export function classifyIntent(text: string, entities: ParsedEntities): IntentDe
     }
   }
 
-  if (isInterrogative(text)) {
+  if (!isBarePaymentCommitment(text) && isInterrogative(text)) {
     const query = firstQueryIntent(text)
     if (query) return query
     return { intent: 'query_movements', confidence: 0.75, reason: 'query_movements' }

@@ -14,6 +14,7 @@ import {
   isStopword,
 } from './lexicon'
 import { normalizeText, tokenizeNormalized } from './normalize'
+import { parseQuerySpec } from './query/parseQuery'
 import { segmentGluedText } from './segment'
 import type {
   AmountEntity,
@@ -67,6 +68,14 @@ const AMOUNT_SCORE_BONUS = 0.05
 const CATEGORY_SCORE_BONUS = 0.03
 const EXPLICIT_DATE_SCORE_BONUS = 0.02
 const MISSING_TITLE_SCORE_PENALTY = 0.1
+
+// Past-tense recording can register and pay in one action. Future or neutral
+// phrasing only registers the plan, so the user confirms the cash movement.
+const PAST_TENSE_REGISTRATION_RE = /\b(gaste|pague|compre|recibi|ingrese|cobre)\b/
+
+function registrationModeFor(text: string): 'register' | 'register_and_pay' {
+  return PAST_TENSE_REGISTRATION_RE.test(text) ? 'register_and_pay' : 'register'
+}
 
 function overlaps(span: TextSpan, spans: readonly TextSpan[]): boolean {
   return spans.some((other) => span.start < other.end && other.start < span.end)
@@ -304,6 +313,9 @@ export function parseChatMessage(input: string, options: ParseOptions): ParseRes
 
   const decision = classifyIntent(text, entities)
   if (decision.intent !== 'create_movement') {
+    const query = decision.intent.startsWith('query_')
+      ? (parseQuerySpec(text, entities, todayISO) ?? undefined)
+      : undefined
     return {
       normalized: text,
       entities,
@@ -311,6 +323,7 @@ export function parseChatMessage(input: string, options: ParseOptions): ParseRes
       confidence: decision.confidence,
       candidates: [],
       missing: [],
+      ...(query !== undefined ? { query } : {}),
     }
   }
 
@@ -322,6 +335,7 @@ export function parseChatMessage(input: string, options: ParseOptions): ParseRes
   const pocketId = pocket?.pocketId ?? 'operating'
   const pocketSource: SlotSource = pocket !== undefined ? 'explicit' : 'default'
   const category = categories[0]?.category
+  const registrationMode = registrationModeFor(text)
 
   const candidates: DraftCandidate[] = []
   const seen = new Set<string>()
@@ -385,6 +399,7 @@ export function parseChatMessage(input: string, options: ParseOptions): ParseRes
           label: buildDraftLabel(draft, todayISO),
           score: clampScore(score),
           missing: validateDraft(draft),
+          registrationMode,
           ...(title === undefined ? { warning: 'Ponle un nombre para encontrarlo después.' } : {}),
         })
 

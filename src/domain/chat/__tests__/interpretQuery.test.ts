@@ -1,0 +1,245 @@
+import { describe, expect, test } from 'bun:test'
+import { createEmptyFinancialState } from '../../backup'
+import { daysInTwelveMonthHorizon } from '../../format'
+import { appendLedgerEntry } from '../../ledger'
+import { projectCashFlow } from '../../projection'
+import { interpretChatMessage } from '../interpret'
+
+const TODAY = '2026-12-04'
+
+function stateWithLedger() {
+  let state = createEmptyFinancialState(TODAY)
+  state.initialized = true
+  state.pockets.operatingBalance = 1_000_000
+  state.pockets.remuneratedBalance = 500_000
+  state.ledger = []
+  state = appendLedgerEntry(state, {
+    kind: 'rule_payment',
+    effectiveDateISO: '2026-12-02',
+    recordedDateISO: '2026-12-02',
+    amount: -45_000,
+    operatingDelta: -45_000,
+    title: 'Almuerzo',
+    category: 'Comida',
+  })
+  state = appendLedgerEntry(state, {
+    kind: 'rule_payment',
+    effectiveDateISO: '2026-12-01',
+    recordedDateISO: '2026-12-01',
+    amount: 2_300_000,
+    operatingDelta: 2_300_000,
+    title: 'Salario',
+    category: 'Ingresos',
+  })
+  state = appendLedgerEntry(state, {
+    kind: 'rule_payment',
+    effectiveDateISO: '2026-12-03',
+    recordedDateISO: '2026-12-03',
+    amount: -120_000,
+    remuneratedDelta: -120_000,
+    title: 'Café',
+    category: 'Comida',
+  })
+  return state
+}
+
+function projectionFor(state: ReturnType<typeof stateWithLedger>) {
+  return projectCashFlow(state, {
+    startDateISO: TODAY,
+    horizonDays: daysInTwelveMonthHorizon(TODAY),
+  })
+}
+
+function interpret(text: string, state = stateWithLedger()) {
+  return interpretChatMessage(text, {
+    state,
+    todayISO: TODAY,
+    projection: projectionFor(state),
+  })
+}
+
+describe('interpretChatMessage queries', () => {
+  test('answers a paid expense query from the ledger', () => {
+    const result = interpret('cuanto gaste este mes')
+    expect(result.parsed.intent).toBe('query_movements')
+    expect(result.query?.scope).toBe('paid')
+    expect(result.answer?.kind).toBe('metric')
+    if (result.answer?.kind === 'metric') {
+      expect(result.answer.amount).toBe(165_000)
+      expect(result.answer.scope).toBe('paid')
+    }
+  })
+
+  test('answers income and net movement queries', () => {
+    const income = interpret('cuanto ingrese este mes')
+    expect(income.answer?.kind).toBe('metric')
+    if (income.answer?.kind === 'metric') expect(income.answer.amount).toBe(2_300_000)
+
+    const net = interpret('cuanto movi este mes')
+    expect(net.answer?.kind).toBe('metric')
+    if (net.answer?.kind === 'metric') expect(net.answer.amount).toBe(2_135_000)
+  })
+
+  test('answers balance, debts and receivables', () => {
+    const state = stateWithLedger()
+    state.debts.push({
+      id: 'd1',
+      name: 'Tarjeta',
+      kind: 'credit_card',
+      balance: 2_400_000,
+      monthlyPayment: 450_000,
+      annualRateEA: 0.28,
+      cutoffDay: 20,
+      paymentDay: 5,
+      extraPayments: [],
+      active: true,
+    })
+    state.receivables.push({
+      id: 'r1',
+      debtor: 'Laura',
+      title: 'Almuerzo',
+      amount: 350_000,
+      expectedDateISO: '2026-12-20',
+      includedInProjection: true,
+      collected: false,
+    })
+
+    const balance = interpret('cuanto tengo', state)
+    expect(balance.answer?.kind).toBe('metric')
+    if (balance.answer?.kind === 'metric') expect(balance.answer.amount).toBe(1_500_000)
+
+    const debts = interpret('cuanto debo', state)
+    expect(debts.answer?.kind).toBe('debts')
+    if (debts.answer?.kind === 'debts') expect(debts.answer.total).toBe(2_400_000)
+
+    const receivables = interpret('me deben', state)
+    expect(receivables.answer?.kind).toBe('receivables')
+    if (receivables.answer?.kind === 'receivables') expect(receivables.answer.total).toBe(350_000)
+  })
+
+  test('answers breakdown by category and filters by pocket', () => {
+    const breakdown = interpret('en que gaste este mes')
+    expect(breakdown.answer?.kind).toBe('breakdown')
+    if (breakdown.answer?.kind === 'breakdown') {
+      expect(breakdown.answer.total).toBe(165_000)
+      expect(breakdown.answer.rows.some((row) => row.label === 'Comida')).toBe(true)
+    }
+
+    const pocket = interpret('cuanto gaste en la remunerada')
+    expect(pocket.query?.pocketId).toBe('remunerated')
+    expect(pocket.answer?.kind).toBe('metric')
+    if (pocket.answer?.kind === 'metric') expect(pocket.answer.amount).toBe(120_000)
+  })
+
+  test('answers upcoming payments and projections', () => {
+    const state = stateWithLedger()
+    state.rules.push({
+      id: 'rent',
+      title: 'Arriendo',
+      kind: 'expense',
+      amount: 1_550_000,
+      frequency: 'monthly',
+      startDateISO: '2026-12-05',
+      dayOfMonth: 5,
+      pocketId: 'operating',
+      category: 'Vivienda',
+      active: true,
+    })
+
+    const upcoming = interpret('que pagos vienen', state)
+    expect(upcoming.answer?.kind).toBe('events')
+    if (upcoming.answer?.kind === 'events') {
+      expect(upcoming.answer.events[0]?.title).toBe('Arriendo')
+      expect(upcoming.answer.scope).toBe('registered')
+    }
+
+    const projection = interpret('como voy', state)
+    expect(projection.answer?.kind).toBe('projection')
+    if (projection.answer?.kind === 'projection') {
+      expect(projection.answer.points.length).toBeGreaterThan(0)
+      expect(projection.answer.endDateISO >= TODAY).toBe(true)
+    }
+  })
+
+  test('answers what I have to pay this month with the full month', () => {
+    const state = stateWithLedger()
+    state.rules.push({
+      id: 'internet',
+      title: 'Internet',
+      kind: 'expense',
+      amount: 380_000,
+      frequency: 'once',
+      startDateISO: '2026-12-12',
+      pocketId: 'operating',
+      category: 'Servicios',
+      active: true,
+    })
+
+    const result = interpret('cuanto tengo que pagar este mes', state)
+    expect(result.query?.kind).toBe('upcoming')
+    expect(result.answer?.kind).toBe('events')
+    if (result.answer?.kind === 'events') {
+      expect(result.answer.events.some((event) => event.title === 'Internet')).toBe(true)
+      expect(result.answer.filter.period?.endISO).toBe('2026-12-31')
+    }
+  })
+
+  test('shows pending registered money apart from the paid metric', () => {
+    const state = stateWithLedger()
+    state.rules.push({
+      id: 'pending',
+      title: 'Internet',
+      kind: 'expense',
+      amount: 380_000,
+      frequency: 'once',
+      startDateISO: '2026-12-03',
+      pocketId: 'operating',
+      category: 'Servicios',
+      active: true,
+    })
+
+    const result = interpret('cuanto gaste este mes', state)
+    expect(result.answer?.kind).toBe('metric')
+    if (result.answer?.kind === 'metric') {
+      expect(result.answer.amount).toBe(165_000)
+      expect(result.answer.secondary?.amount).toBe(380_000)
+      expect(result.answer.secondary?.label).toBe('Registrado sin pagar')
+    }
+  })
+
+  test('keeps past-tense registration as a candidate with register-and-pay mode', () => {
+    const result = interpret('gaste 50 mil en almuerzo')
+    expect(result.parsed.intent).toBe('create_movement')
+    expect(result.answer).toBeUndefined()
+    const candidate = result.candidates[0]
+    expect(candidate?.intent).toBe('create_movement')
+    if (candidate?.intent === 'create_movement') {
+      expect(candidate.registrationMode).toBe('register_and_pay')
+    }
+  })
+
+  test('does not turn a payment commitment into a debt or movement query', () => {
+    const result = interpret('tengo que pagar el arriendo')
+    expect(result.parsed.intent).not.toBe('query_debts')
+    expect(result.parsed.intent).not.toBe('query_movements')
+  })
+
+  test('uses yesterday for a past query', () => {
+    const state = stateWithLedger()
+    const yesterday = appendLedgerEntry(state, {
+      kind: 'rule_payment',
+      effectiveDateISO: '2026-12-03',
+      recordedDateISO: '2026-12-03',
+      amount: -20_000,
+      operatingDelta: -20_000,
+      title: 'Taxi',
+      category: 'Transporte',
+    })
+    const result = interpret('cuanto gaste ayer', yesterday)
+    expect(result.query?.period?.id).toBe('yesterday')
+    expect(result.answer?.kind).toBe('metric')
+    if (result.answer?.kind === 'metric') {
+      expect(result.answer.amount).toBe(140_000)
+    }
+  })
+})
