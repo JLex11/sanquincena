@@ -1,0 +1,246 @@
+diff --git a/node_modules/nitro-ui-navigation/.bun-tag-4fb2986f29d7b395 b/.bun-tag-4fb2986f29d7b395
+new file mode 100644
+index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+diff --git a/Sources/NitroUINavigation/HybridNavigationTabs.swift b/Sources/NitroUINavigation/HybridNavigationTabs.swift
+index 261bc62209f17ba4ab25d13182aa0fde731b2ac1..4384a82b3a681ccc2a6258087fdd1bae0fbe65c6 100644
+--- a/Sources/NitroUINavigation/HybridNavigationTabs.swift
++++ b/Sources/NitroUINavigation/HybridNavigationTabs.swift
+@@ -82,6 +82,15 @@ final class HybridNavigationTabs: HybridNavigationTabsSpec {
+ 
+   private func updateControllers() {
+     let controllers = screens.map { $0.viewController.viewController }
++    for controller in controllers {
++      if let label = controller.tabBarItem.accessibilityLabel ?? controller.title, !label.isEmpty {
++        controller.tabBarItem.accessibilityLabel = label
++      }
++      controller.tabBarItem.title = ""
++      if #unavailable(iOS 26) {
++        controller.tabBarItem.imageInsets = UIEdgeInsets(top: 6, left: 0, bottom: -6, right: 0)
++      }
++    }
+     tabBarController.setViewControllers(controllers, animated: false)
+     updateSelection()
+   }
+diff --git a/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationStack.kt b/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationStack.kt
+index 55b13fcb840b4628175df882ef69dc7fa9d548c5..843914d64e26337ab8c068e898b841c83491a6ea 100644
+--- a/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationStack.kt
++++ b/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationStack.kt
+@@ -1,5 +1,6 @@
+ package com.margelo.nitro.navigation
+ 
++import android.os.Build
+ import android.view.View
+ import android.widget.ImageView
+ import androidx.activity.BackEventCompat
+@@ -14,6 +15,9 @@ import androidx.lifecycle.LifecycleEventObserver
+ import androidx.transition.ChangeBounds
+ import androidx.transition.ChangeImageTransform
+ import androidx.transition.ChangeTransform
++import androidx.transition.Transition
++import androidx.transition.TransitionListenerAdapter
++import androidx.transition.TransitionManager
+ import androidx.transition.TransitionSet
+ import com.margelo.nitro.core.Callback
+ import com.margelo.nitro.core.callOnUI
+@@ -138,8 +142,8 @@ private constructor(
+     backEvent: BackEventCompat,
+   ): PredictiveBackPreview? {
+     if (incoming == null || displayedScreen !== outgoing || !content.isAttachedToWindow) return null
+-    // A custom back handler can veto the pop, and so can React in a split. Shared elements still use the fragment transition.
+-    if (!popsOnBack || outgoing.onAndroidBackPress != null || outgoing.sharedElementId != null) return null
++    // A custom back handler can veto the pop, and so can React in a split.
++    if (!popsOnBack || outgoing.onAndroidBackPress != null) return null
+     val swipeEdge = when (backEvent.swipeEdge) {
+       BackEventCompat.EDGE_LEFT -> AndroidBackSwipeEdge.LEFT
+       BackEventCompat.EDGE_RIGHT -> AndroidBackSwipeEdge.RIGHT
+@@ -152,6 +156,8 @@ private constructor(
+     if (!outgoingView.isLaidOut || outgoingView.visibility != View.VISIBLE) return null
+     if (outgoingView.animation?.hasEnded() == false) return null
+     if (incomingView.visibility != View.GONE) return null
++    // Complete a shared-element entry before revealing its source screen.
++    if (outgoing.sharedElementId != null) TransitionManager.endTransitions(content)
+     return PredictiveBackPreview(content, outgoingView, incomingView, backEvent, swipeEdge, transition)
+   }
+ 
+@@ -537,6 +543,15 @@ private constructor(
+     val destinationName = destination.transitionName ?: return null
+     transaction.addSharedElement(source, destinationName)
+     val transition = TransitionSet()
++    if (Build.VERSION.SDK_INT >= 29) {
++      val sourceAlpha = source.transitionAlpha
++      transition.addListener(object : TransitionListenerAdapter() {
++        override fun onTransitionEnd(transition: Transition) {
++          source.transitionAlpha = sourceAlpha
++          transition.removeListener(this)
++        }
++      })
++    }
+     val bounds = ChangeBounds()
+     val transform = ChangeTransform()
+     transition.addTransition(bounds)
+diff --git a/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationTabs.kt b/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationTabs.kt
+index 800bdfacee8b0420eda6e148b4ebd39a4ac08869..6bc9b772a5b371de6e654c0866cb88959986e71c 100644
+--- a/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationTabs.kt
++++ b/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationTabs.kt
+@@ -1,24 +1,33 @@
+ package com.margelo.nitro.navigation
+ 
+ import android.content.Context
++import android.content.res.ColorStateList
++import android.content.res.Configuration
++import android.graphics.drawable.GradientDrawable
++import android.os.Build
+ import android.view.ContextThemeWrapper
++import android.view.Gravity
+ import android.view.Menu
+ import android.view.View
+ import android.view.ViewGroup
++import android.widget.FrameLayout
+ import android.widget.LinearLayout
+ import androidx.fragment.app.FragmentActivity
+ import androidx.fragment.app.FragmentContainerView
+ import androidx.lifecycle.Lifecycle
+ import androidx.lifecycle.LifecycleEventObserver
+ import com.google.android.material.bottomnavigation.BottomNavigationView
++import com.google.android.material.navigation.NavigationBarView
+ import com.margelo.nitro.core.Callback
+ import com.margelo.nitro.core.callOnUI
+ import com.margelo.nitro.renderer.*
+ 
+ class HybridNavigationTabs
+ private constructor(
+-  private val container: LinearLayout,
++  private val container: FrameLayout,
+   private val content: FragmentContainerView,
++  private val barContainer: LinearLayout,
++  private val topGradient: View,
+   private var bar: BottomNavigationView,
+   override val nativeState: ViewState,
+ ) : HybridNavigationTabsSpec(), NativeView, ViewOperations by nativeState, ActivityAttachment {
+@@ -95,9 +104,11 @@ private constructor(
+ 
+   // Switching dark mode recreates the Activity but keeps these tabs, so the bar is built again from the new theme.
+   override fun onActivityAttached(activity: FragmentActivity) {
+-    val replacement = makeBar(AndroidHost.context)
+-    container.removeView(bar)
+-    container.addView(replacement, bar.layoutParams)
++    val context = AndroidHost.context
++    topGradient.background = makeTopGradient(context)
++    val replacement = makeBar(context)
++    barContainer.removeView(bar)
++    barContainer.addView(replacement, bar.layoutParams)
+     bar = replacement
+     listenToBar()
+     updateMenu()
+@@ -187,6 +198,9 @@ private constructor(
+       val title = screen.title ?: ""
+       val item = menu.findItem(index) ?: menu.add(Menu.NONE, index, index, title)
+       if (item.title != title) item.title = title
++      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && item.contentDescription != title) {
++        item.contentDescription = title
++      }
+       if (item.icon !== screen.tabBarIconDrawable) item.icon = screen.tabBarIconDrawable
+       updateBadge(index, screen.tabBarBadge)
+     }
+@@ -234,23 +248,95 @@ private constructor(
+   companion object : HybridNavigationTabsSpec.Companion {
+     override fun constructor(): HybridNavigationTabs {
+       val context = AndroidHost.context
+-      val root = LinearLayout(context)
+-      root.orientation = LinearLayout.VERTICAL
++      val root = FrameLayout(context)
+       val content = FragmentContainerView(context)
+       content.id = View.generateViewId()
+-      val contentLayout = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
++      val contentLayout =
++        FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+       root.addView(content, contentLayout)
++
++      val barContainer = LinearLayout(context)
++      barContainer.orientation = LinearLayout.VERTICAL
++      val topGradient = View(context).apply {
++        isClickable = false
++        isFocusable = false
++        background = makeTopGradient(context)
++      }
++      barContainer.addView(
++        topGradient,
++        LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(context, 28)),
++      )
++
+       val bar = makeBar(context)
+       val barLayout =
+         LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+-      root.addView(bar, barLayout)
++      barContainer.addView(bar, barLayout)
++
++      val barContainerLayout =
++        FrameLayout.LayoutParams(
++          ViewGroup.LayoutParams.MATCH_PARENT,
++          ViewGroup.LayoutParams.WRAP_CONTENT,
++          Gravity.BOTTOM,
++        )
++      root.addView(barContainer, barContainerLayout)
++
+       val state = ViewState(root)
+-      return HybridNavigationTabs(root, content, bar, state)
++      return HybridNavigationTabs(root, content, barContainer, topGradient, bar, state)
++    }
++
++    private fun isDarkMode(context: Context): Boolean {
++      val nightFlags = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
++      return nightFlags == Configuration.UI_MODE_NIGHT_YES
++    }
++
++    private fun navBackgroundColor(dark: Boolean): Int {
++      return if (dark) 0xFF212121.toInt() else 0xFFF9F9F9.toInt()
++    }
++
++    private fun makeTopGradient(context: Context): GradientDrawable {
++      val base = navBackgroundColor(isDarkMode(context)) and 0x00FFFFFF
++      val mid = base or (0xCC shl 24)
++      val solid = base or (0xFF shl 24)
++      return GradientDrawable(
++        GradientDrawable.Orientation.TOP_BOTTOM,
++        intArrayOf(base, mid, solid),
++      )
++    }
++
++    private fun dp(context: Context, value: Int): Int {
++      return (value * context.resources.displayMetrics.density).toInt()
+     }
+ 
+     private fun makeBar(context: Context): BottomNavigationView {
++      val dark = isDarkMode(context)
++      val navColor = navBackgroundColor(dark)
++      val activeColor = if (dark) 0xFFECECEC.toInt() else 0xFF0D0D0D.toInt()
++      val inactiveColor = if (dark) 0xFF9A9A9A.toInt() else 0xFF6E6E6E.toInt()
++      val indicatorColor = if (dark) 0xFF333333.toInt() else 0xFFEAEAEA.toInt()
++      val rippleColor = if (dark) 0x1FFFFFFF else 0x14000000
++
+       val theme = com.google.android.material.R.style.Theme_Material3_DayNight_NoActionBar
+-      return BottomNavigationView(ContextThemeWrapper(context, theme))
++      val themedContext = ContextThemeWrapper(context, theme)
++      return BottomNavigationView(themedContext).apply {
++        labelVisibilityMode = NavigationBarView.LABEL_VISIBILITY_UNLABELED
++        isItemHorizontalTranslationEnabled = false
++        itemIconSize = dp(themedContext, 22)
++        itemPaddingTop = dp(themedContext, 8)
++        itemPaddingBottom = dp(themedContext, 8)
++        val compactHeight = dp(themedContext, 52)
++        minimumHeight = compactHeight
++        (getChildAt(0) as? View)?.minimumHeight = compactHeight
++        elevation = 0f
++        setBackgroundColor(navColor)
++        itemIconTintList = ColorStateList(
++          arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
++          intArrayOf(activeColor, inactiveColor),
++        )
++        itemActiveIndicatorWidth = dp(themedContext, 52)
++        itemActiveIndicatorHeight = dp(themedContext, 34)
++        itemActiveIndicatorColor = ColorStateList.valueOf(indicatorColor)
++        itemRippleColor = ColorStateList.valueOf(rippleColor)
++      }
+     }
+   }
+ }

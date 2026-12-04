@@ -1,0 +1,369 @@
+import { describe, expect, test } from 'bun:test';
+import { createEmptyFinancialState } from '../backup';
+import { projectCashFlow } from '../projection';
+import { setReceivableCollected } from '../receivable';
+import type { FinancialState } from '../types';
+
+function makeBaseState(startDateISO = '2026-01-01'): FinancialState {
+  const state = createEmptyFinancialState(startDateISO);
+  state.initialized = true;
+  return state;
+}
+
+describe('projectCashFlow', () => {
+  test('preserves scheduled dates for overdue events while applying them on the projection date', () => {
+    const state = makeBaseState('2026-01-01');
+    state.pockets.operatingBalance = 2000;
+    state.rules = [{ id: 'rent', title: 'Arriendo', kind: 'expense', amount: 100,
+      frequency: 'once', startDateISO: '2026-02-10', pocketId: 'operating', category: 'Hogar', active: true }];
+    state.exceptions['rent:2026-02-10'] = { key: 'rent:2026-02-10', ruleId: 'rent', originalDateISO: '2026-02-10', overrideDateISO: '2026-02-20' };
+    state.debts = [{ id: 'loan', name: 'Préstamo', kind: 'loan', balance: 1000, monthlyPayment: 200,
+      annualRateEA: 0, cutoffDay: 1, paymentDay: 15, scheduleStartDateISO: '2026-02-01', extraPayments: [], active: true }];
+    state.receivables = [{ id: 'r', debtor: 'A', title: 'Cobro', amount: 300,
+      expectedDateISO: '2026-02-17', includedInProjection: true, collected: false }];
+    state.transfers = [{ id: 't', from: 'operating', to: 'remunerated', amount: 50, dateISO: '2026-02-18' }];
+
+    const result = projectCashFlow(state, { startDateISO: '2026-03-01', horizonDays: 1 });
+    const rule = result.timelineEvents.find((event) => event.source === 'rule')!;
+    expect(rule.originalDateISO).toBe('2026-02-10');
+    expect(rule.scheduledDateISO).toBe('2026-02-20');
+    expect(rule.dateISO).toBe('2026-03-01');
+    for (const [source, scheduled] of [['debt', '2026-02-15'], ['receivable', '2026-02-17'], ['transfer', '2026-02-18']] as const) {
+      const event = result.timelineEvents.find((item) => item.source === source)!;
+      expect(event.scheduledDateISO).toBe(scheduled);
+      expect(event.dateISO).toBe('2026-03-01');
+    }
+    expect(result.projectedEndTotal).toBe(2000);
+    expect(result.timelineEvents.map((event) => event.source)).toEqual(['debt', 'receivable', 'transfer', 'rule']);
+    expect(rule.balanceAfter).toBe(2000);
+
+    state.exceptions['rent:2026-02-10']!.overrideDateISO = '2026-02-15';
+    const tied = projectCashFlow(state, { startDateISO: '2026-03-01', horizonDays: 1 });
+    expect(tied.timelineEvents.map((event) => event.source)).toEqual(['rule', 'debt', 'receivable', 'transfer']);
+    expect(tied.timelineEvents[0]!.scheduledDateISO).toBe('2026-02-15');
+    expect(tied.timelineEvents[0]!.balanceAfter).toBe(1900);
+    expect(tied.timelineEvents[1]!.balanceAfter).toBe(1700);
+  });
+  test('includes overdue receivables once and keeps their event and balance consistent when collected', () => {
+    const state = makeBaseState('2026-01-01');
+    state.pockets.operatingBalance = 500;
+    state.receivables = [
+      { id: 'included', debtor: 'Ana', title: 'Incluido', amount: 100,
+        expectedDateISO: '2026-01-10', includedInProjection: true, collected: false },
+      { id: 'excluded', debtor: 'Luis', title: 'Excluido', amount: 200,
+        expectedDateISO: '2026-01-11', includedInProjection: false, collected: false },
+    ];
+    const options = { startDateISO: '2026-02-01', horizonDays: 2 };
+    const before = projectCashFlow(state, options);
+    expect(before.timelineEvents).toHaveLength(1);
+    expect(before.timelineEvents[0]).toMatchObject({
+      receivableId: 'included', scheduledDateISO: '2026-01-10', dateISO: '2026-02-01',
+      amount: 100, balanceAfter: 600,
+    });
+    expect(before.points.map((point) => point.total)).toEqual([600, 600]);
+    expect(state.pockets.operatingBalance).toBe(500);
+
+    const collected = setReceivableCollected(state, 'included', true, true);
+    const after = projectCashFlow(collected, options);
+    expect(collected.pockets.operatingBalance).toBe(600);
+    expect(after.timelineEvents).toEqual([]);
+    expect(after.points.map((point) => point.total)).toEqual([600, 600]);
+
+    const reversed = setReceivableCollected(collected, 'included', false, true);
+    expect(projectCashFlow(reversed, options).projectedEndTotal).toBe(600);
+    expect(reversed.pockets.operatingBalance).toBe(500);
+
+    const alreadyIncluded = { ...state, pockets: { ...state.pockets, operatingBalance: 600 } };
+    const confirmed = setReceivableCollected(alreadyIncluded, 'included', true, false);
+    expect(confirmed.pockets.operatingBalance).toBe(600);
+    expect(projectCashFlow(confirmed, options).projectedEndTotal).toBe(600);
+    expect(setReceivableCollected(confirmed, 'included', false, true).pockets.operatingBalance).toBe(600);
+  });
+  test('includes occurrences moved from distant months and keeps payment identity independent', () => {
+    const state = makeBaseState('2026-01-01');
+    state.rules = [{
+      id: 'rent', title: 'Arriendo', kind: 'expense', amount: 100,
+      frequency: 'monthly', startDateISO: '2026-01-01', dayOfMonth: 15,
+      pocketId: 'operating', category: 'Hogar', active: true,
+    }];
+    state.exceptions['rent:2026-01-15'] = {
+      key: 'rent:2026-01-15', ruleId: 'rent', originalDateISO: '2026-01-15',
+      overrideDateISO: '2026-06-15',
+    };
+    state.paidOccurrenceKeys['rent:2026-06-15'] = true;
+    for (const month of ['02', '03', '04', '05']) state.paidOccurrenceKeys[`rent:2026-${month}-15`] = true;
+
+    const result = projectCashFlow(state, { startDateISO: '2026-06-01', horizonDays: 30 });
+    const events = result.timelineEvents.filter((event) => event.ruleId === 'rent' && ['2026-01-15', '2026-06-15'].includes(event.originalDateISO));
+    expect(events).toHaveLength(2);
+    expect(events.find((event) => event.originalDateISO === '2026-01-15')?.paid).toBe(false);
+    expect(events.find((event) => event.originalDateISO === '2026-06-15')?.paid).toBe(true);
+    expect(result.projectedEndTotal).toBe(-100);
+  });
+  test('generates daily points with daily compound yield only on positive remunerated pocket', () => {
+    const state = makeBaseState('2026-01-01');
+    state.pockets = {
+      operatingBalance: 2_000_000,
+      remuneratedBalance: 3_000_000,
+      remuneratedRateEA: 0.11,
+    };
+
+    const res = projectCashFlow(state, { startDateISO: '2026-01-01', horizonDays: 365 });
+    expect(res.points).toHaveLength(365);
+    expect(res.projectedTotalInterestEarned).toBe(330_000);
+    expect(res.projectedEndTotal).toBe(5_330_000);
+
+    for (const pt of res.points) {
+      expect(pt.operatingBalance + pt.remuneratedBalance).toBe(pt.total);
+    }
+  });
+
+  test('shows daily yield as nonzero visible changes without adding it twice', () => {
+    const state = makeBaseState('2026-01-01');
+    state.pockets = { operatingBalance: 200, remuneratedBalance: 1_000, remuneratedRateEA: 0.1 };
+    const result = projectCashFlow(state, { startDateISO: '2026-01-01', horizonDays: 365 });
+    const yields = result.timelineEvents.filter((event) => event.source === 'yield');
+
+    expect(yields.length).toBeGreaterThan(0);
+    expect(yields.every((event) => event.amount > 0 && event.kind === 'income' && event.pocketId === 'remunerated')).toBe(true);
+    expect(yields.reduce((sum, event) => sum + event.amount, 0)).toBe(100);
+    expect(result.projectedEndTotal).toBe(1_300);
+    expect(yields[yields.length - 1]?.balanceAfter).toBe(1_300);
+    for (const event of yields) {
+      expect(event.balanceAfter).toBe(result.points.find((point) => point.dateISO === event.dateISO)!.total);
+    }
+
+    state.pockets.remuneratedRateEA = 0;
+    expect(projectCashFlow(state, { startDateISO: '2026-01-01', horizonDays: 365 }).timelineEvents).toEqual([]);
+  });
+
+  test('shows yield after same-day cash flows and reflects their resulting balance', () => {
+    const state = makeBaseState('2026-01-01');
+    state.pockets = { operatingBalance: 100, remuneratedBalance: 1_000_000, remuneratedRateEA: 0.1 };
+    state.rules = [{ id: 'deposit', title: 'Ingreso', kind: 'income', amount: 1_000,
+      frequency: 'once', startDateISO: '2026-01-01', pocketId: 'remunerated', category: '', active: true }];
+    const result = projectCashFlow(state, { startDateISO: '2026-01-01', horizonDays: 1 });
+    expect(result.timelineEvents.map((event) => event.source)).toEqual(['rule', 'yield']);
+    const [deposit, interest] = result.timelineEvents;
+    expect(interest!.balanceAfter - deposit!.balanceAfter).toBe(interest!.amount);
+    expect(interest!.balanceAfter).toBe(result.points[0]!.total);
+  });
+
+  test('reports unsafe future totals rather than returning rounded or infinite amounts', () => {
+    const state = makeBaseState('2026-01-01');
+    state.pockets = { operatingBalance: 0, remuneratedBalance: Number.MAX_SAFE_INTEGER, remuneratedRateEA: 0.1 };
+    const result = projectCashFlow(state, { startDateISO: '2026-01-01', horizonDays: 365 });
+    expect(result.error).toBeDefined();
+    expect(result.points).toEqual([]);
+    expect(result.timelineEvents).toEqual([]);
+
+    state.pockets = { operatingBalance: Number.MAX_SAFE_INTEGER, remuneratedBalance: 0, remuneratedRateEA: 0 };
+    state.rules = [{ id: 'income', title: 'Ingreso', kind: 'income', amount: 1,
+      frequency: 'once', startDateISO: '2026-01-01', pocketId: 'operating', category: '', active: true }];
+    expect(projectCashFlow(state, { startDateISO: '2026-01-01', horizonDays: 1 }).error).toBeDefined();
+
+    state.rules = [];
+    state.pockets.operatingBalance = 0;
+    state.debts = [{ id: 'large', name: 'Préstamo', kind: 'loan', balance: Number.MAX_SAFE_INTEGER,
+      monthlyPayment: 1, annualRateEA: 1_000_000_000, cutoffDay: 1, paymentDay: 1, extraPayments: [], active: true }];
+    expect(projectCashFlow(state, { startDateISO: '2026-01-01', horizonDays: 1 }).error).toBeDefined();
+  });
+
+  test('expands once, monthly, semiannual, and monthly_buffer rules with leap clamping', () => {
+    const state = makeBaseState('2028-01-01');
+    state.rules = [
+      {
+        id: 'sal',
+        title: 'Salario',
+        kind: 'income',
+        amount: 1_000_000,
+        frequency: 'monthly',
+        startDateISO: '2028-01-01',
+        dayOfMonth: 31,
+        pocketId: 'operating',
+        category: 'Ingresos',
+        active: true,
+      },
+      {
+        id: 'prima',
+        title: 'Prima',
+        kind: 'income',
+        amount: 500_000,
+        frequency: 'semiannual',
+        startDateISO: '2028-01-01',
+        dayOfMonth: 15,
+        semiannualMonths: [6, 12],
+        pocketId: 'operating',
+        category: 'Prima',
+        active: true,
+      },
+      {
+        id: 'buf',
+        title: 'Colchón',
+        kind: 'expense',
+        amount: 200_000,
+        frequency: 'monthly_buffer',
+        startDateISO: '2028-01-01',
+        dayOfMonth: 20,
+        pocketId: 'operating',
+        category: 'Variables',
+        active: true,
+      },
+      {
+        id: 'once',
+        title: 'Único',
+        kind: 'expense',
+        amount: 300_000,
+        frequency: 'once',
+        startDateISO: '2028-03-10',
+        pocketId: 'operating',
+        category: 'Otros',
+        active: true,
+      },
+    ];
+
+    const res = projectCashFlow(state, { startDateISO: '2028-01-01', horizonDays: 366 });
+    const salDates = res.timelineEvents.filter((e) => e.ruleId === 'sal').map((e) => e.dateISO);
+    expect(salDates).toContain('2028-02-29');
+    expect(salDates).toHaveLength(12);
+
+    const primaDates = res.timelineEvents.filter((e) => e.ruleId === 'prima').map((e) => e.dateISO);
+    expect(primaDates).toEqual(['2028-06-15', '2028-12-15']);
+
+    expect(res.projectedEndTotal).toBe(12_000_000 + 1_000_000 - 2_400_000 - 300_000);
+  });
+
+  test('handles single-occurrence exceptions (skip, override amount/date across month boundary) and paid keys', () => {
+    const state = makeBaseState('2026-04-01');
+    state.pockets.operatingBalance = 5_000_000;
+    state.rules = [
+      {
+        id: 'rent',
+        title: 'Arriendo',
+        kind: 'expense',
+        amount: 1_000_000,
+        frequency: 'monthly',
+        startDateISO: '2026-01-01',
+        dayOfMonth: 25,
+        pocketId: 'operating',
+        category: 'Vivienda',
+        active: true,
+      },
+    ];
+    state.exceptions['rent:2026-04-25'] = {
+      key: 'rent:2026-04-25',
+      ruleId: 'rent',
+      originalDateISO: '2026-04-25',
+      overrideDateISO: '2026-05-02',
+      overrideAmount: 1_200_000,
+    };
+    state.exceptions['rent:2026-05-25'] = {
+      key: 'rent:2026-05-25',
+      ruleId: 'rent',
+      originalDateISO: '2026-05-25',
+      skipped: true,
+    };
+    state.paidOccurrenceKeys['rent:2026-06-25'] = true;
+
+    const res = projectCashFlow(state, { startDateISO: '2026-04-01', horizonDays: 95 });
+    const apr25 = res.points.find((p) => p.dateISO === '2026-04-25')!;
+    const may02 = res.points.find((p) => p.dateISO === '2026-05-02')!;
+    const may25 = res.points.find((p) => p.dateISO === '2026-05-25')!;
+    const jun25 = res.points.find((p) => p.dateISO === '2026-06-25')!;
+
+    expect(apr25.total).toBe(5_000_000);
+    expect(may02.total).toBe(3_800_000);
+    expect(may25.total).toBe(3_800_000);
+    expect(jun25.total).toBe(3_800_000);
+  });
+
+  test('detects floor breaches and isolates What-if simulation from state', () => {
+    const state = makeBaseState('2026-01-01');
+    state.pockets.operatingBalance = 1_500_000;
+    state.liquidityFloor = 1_000_000;
+    state.rules = [
+      {
+        id: 'exp',
+        title: 'Pago',
+        kind: 'expense',
+        amount: 800_000,
+        frequency: 'once',
+        startDateISO: '2026-01-10',
+        pocketId: 'operating',
+        category: 'General',
+        active: true,
+      },
+    ];
+
+    const base = projectCashFlow(state, { startDateISO: '2026-01-01', horizonDays: 30 });
+    expect(base.floorBreaches.length).toBeGreaterThan(0);
+    expect(base.floorBreaches[0]!.dateISO).toBe('2026-01-10');
+    expect(base.lowestPoint?.total).toBe(700_000);
+
+    const sim = projectCashFlow(state, {
+      startDateISO: '2026-01-01',
+      horizonDays: 30,
+      simulation: {
+        enabled: true,
+        extraMonthlyIncome: 0,
+        extraMonthlyExpense: 0,
+        oneTimeDeltaToday: 500_000,
+        extraDebtMonthlyPayment: 0,
+      },
+    });
+    expect(sim.floorBreaches).toEqual([]);
+    expect(state.pockets.operatingBalance).toBe(1_500_000);
+  });
+
+  test('respects receivable inclusion/collection flags and stops debt installments at $0', () => {
+    const state = makeBaseState('2026-01-01');
+    state.pockets.operatingBalance = 2_000_000;
+    state.debts = [
+      {
+        id: 'd1',
+        name: 'Préstamo',
+        kind: 'loan',
+        balance: 900_000,
+        monthlyPayment: 500_000,
+        annualRateEA: 0,
+        cutoffDay: 1,
+        paymentDay: 10,
+        extraPayments: [],
+        active: true,
+      },
+    ];
+    state.receivables = [
+      {
+        id: 'rec-inc',
+        debtor: 'Ana',
+        title: 'Incluido',
+        amount: 400_000,
+        expectedDateISO: '2026-01-20',
+        includedInProjection: true,
+        collected: false,
+      },
+      {
+        id: 'rec-exc',
+        debtor: 'Luis',
+        title: 'Excluido',
+        amount: 1_000_000,
+        expectedDateISO: '2026-01-21',
+        includedInProjection: false,
+        collected: false,
+      },
+      {
+        id: 'rec-col',
+        debtor: 'Sofía',
+        title: 'Cobrado',
+        amount: 1_000_000,
+        expectedDateISO: '2026-01-22',
+        includedInProjection: true,
+        collected: true,
+      },
+    ];
+
+    const res = projectCashFlow(state, { startDateISO: '2026-01-01', horizonDays: 120 });
+    expect(res.timelineEvents.filter((e) => e.debtId === 'd1')).toHaveLength(2);
+    expect(res.projectedEndTotal).toBe(2_000_000 - 900_000 + 400_000);
+  });
+});

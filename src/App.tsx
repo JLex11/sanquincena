@@ -1,58 +1,98 @@
-import { useMemo } from 'react'
-import { Linking, Platform } from 'nitro-ui-core'
-import { isLiquidGlassSupported, LiquidGlassView } from 'nitro-ui-glass'
-import { createBottomTabNavigator, NavigationContainer } from 'nitro-ui-navigation'
-import { Image, TapGestureRecognizer, Text, useColorScheme, View } from 'nitro-ui-renderer'
-import exploreIcon from './assets/icons/explore.svg'
-import homeIcon from './assets/icons/home.svg'
-import logo from './assets/logo.svg'
+import { useLayoutEffect, useState } from 'react';
+import { BackupFiles } from 'app-backupfiles';
+import { Appearance, Text, View, useSafeAreaInsets } from 'nitro-ui-renderer';
+import { Button, Card } from './components/ui';
+import { describeBackupFileError } from './components/backupError';
+import { formatSpanishDate } from './domain/format';
+import { RootNavigator } from './navigation/RootNavigator';
+import { FinancialStoreProvider, useFinancialStore } from './state/FinancialStore';
+import { useTheme } from './theme/tokens';
 
-const Tab = createBottomTabNavigator()
-// Android and iOS before 26 have no glass, so buttons get a plain background there.
-const buttonBackground = isLiquidGlassSupported ? undefined : 'rgba(120, 120, 128, 0.16)'
+function ApplyTheme() {
+  const { preferences } = useFinancialStore();
 
-function HomeScreen() {
-  const colorScheme = useColorScheme()
-  return (
-    <View layout={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-      <Image image={logo} layout={{ width: 176, height: 80, marginBottom: 16 }} />
-      <Text fontSize={28} color={colorScheme === 'dark' ? 'white' : 'black'}>NitroUI</Text>
-      <Text color={0x666666ff} layout={{ marginTop: 8 }}>Edit src/App.tsx to get started.</Text>
-    </View>
-  )
+  useLayoutEffect(() => {
+    Appearance.setColorScheme(preferences.themeMode);
+  }, [preferences.themeMode]);
+
+  return null;
 }
 
-function ExploreScreen() {
-  const colorScheme = useColorScheme()
-  const openDocs = useMemo(() => {
-    const gesture = new TapGestureRecognizer()
-    gesture.onTap = () => {
-      Linking.openURL('https://nitro-ui.com').catch(console.error)
+function AppContent() {
+  const { futureStateDateISO, numericError, projectionError, exportBackup, importBackup, resetAllData } = useFinancialStore();
+  const { colors, spacing, typography } = useTheme();
+  const insets = useSafeAreaInsets();
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [pendingImport, setPendingImport] = useState<string | undefined>();
+  const calculationError = numericError ?? projectionError;
+
+  if (!futureStateDateISO && !calculationError) return <RootNavigator />;
+
+  const saveBackup = async () => {
+    setBusy(true);
+    try {
+      const saved = await new BackupFiles().exportJson(exportBackup());
+      setMessage(saved ? 'Respaldo guardado.' : 'Guardado cancelado.');
+    } catch (error) {
+      setMessage(describeBackupFileError(error, 'write'));
+    } finally {
+      setBusy(false);
     }
-    return [gesture]
-  }, [])
-  return (
-    <View layout={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-      <Text color={0x666666ff}>Add screens in src/App.tsx.</Text>
-      <LiquidGlassView
-        interactive
-        style={{ cornerRadius: 22, background: buttonBackground }}
-        layout={{ marginTop: 16, paddingVertical: 12, paddingHorizontal: 20 }}
-        gestureRecognizers={openDocs}
-      >
-        <Text color={colorScheme === 'dark' ? 'white' : 'black'}>Read the docs</Text>
-      </LiquidGlassView>
-    </View>
-  )
+  };
+  const chooseBackup = async () => {
+    setBusy(true);
+    try {
+      const raw = await new BackupFiles().importJson();
+      if (raw) {
+        setPendingImport(raw);
+        setConfirmReset(false);
+        setMessage('Archivo seleccionado. Confirma para reemplazar los datos actuales.');
+      } else setMessage('Selección cancelada.');
+    } catch (error) {
+      setMessage(describeBackupFileError(error, 'read'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return <View layout={{ flex: 1, justifyContent: 'center', paddingHorizontal: spacing.pageMargin, paddingTop: insets.top, paddingBottom: insets.bottom }} style={{ background: colors.background }}>
+    <Card variant="warning" padding={spacing.lg} layout={{ gap: spacing.md }}>
+      <Text color={colors.onSurface} fontSize={typography.titleLg.fontSize}>{calculationError ? 'No se puede calcular el saldo' : 'Revisa la fecha del dispositivo'}</Text>
+      <Text color={colors.onSurface} fontSize={typography.bodyMd.fontSize} lineHeight={typography.bodyMd.lineHeight}>
+        {calculationError
+          ? `${calculationError} Tus datos anteriores se conservan. Guarda un respaldo antes de reiniciar; después podrás restaurar una copia válida.`
+          : `Los datos guardados llegan hasta ${formatSpanishDate(futureStateDateISO!, 'medium')}. Corrige la fecha y hora del dispositivo para continuar sin alterar los saldos. Puedes guardar un respaldo mientras tanto.`}
+      </Text>
+      <Button title="Guardar respaldo JSON" variant="secondary" fullWidth disabled={busy} onPress={saveBackup} />
+      {calculationError ? <Button title={pendingImport ? 'Confirmar restauración' : 'Seleccionar respaldo'} variant="secondary" fullWidth disabled={busy} onPress={() => {
+        if (!pendingImport) { void chooseBackup(); return; }
+        const result = importBackup(pendingImport);
+        setPendingImport(undefined);
+        setMessage(result.ok ? 'Respaldo restaurado.' : result.error);
+      }} /> : null}
+      {calculationError ? <Button
+        title={confirmReset ? 'Confirmar reinicio total' : 'Reiniciar datos'}
+        variant="destructive"
+        fullWidth
+        disabled={busy}
+        onPress={() => {
+          if (!confirmReset) { setConfirmReset(true); setPendingImport(undefined); return; }
+          resetAllData();
+          setConfirmReset(false);
+        }}
+      /> : null}
+      {message ? <Text color={colors.onSurface} fontSize={typography.bodySm.fontSize}>{message}</Text> : null}
+    </Card>
+  </View>;
 }
 
 export function App() {
   return (
-    <NavigationContainer>
-      <Tab.Navigator>
-        <Tab.Screen name="Home" component={HomeScreen} options={{ tabBarIcon: Platform.select({ ios: { sfSymbol: 'house' }, android: homeIcon }) }} />
-        <Tab.Screen name="Explore" component={ExploreScreen} options={{ tabBarIcon: Platform.select({ ios: { sfSymbol: 'safari' }, android: exploreIcon }) }} />
-      </Tab.Navigator>
-    </NavigationContainer>
-  )
+    <FinancialStoreProvider>
+      <ApplyTheme />
+      <AppContent />
+    </FinancialStoreProvider>
+  );
 }

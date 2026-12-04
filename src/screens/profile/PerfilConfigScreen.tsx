@@ -1,0 +1,365 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigation } from 'nitro-ui-navigation';
+import {
+  AnimationCurve,
+  ScrollView,
+  ScrollViewContent,
+  TapGestureRecognizer,
+  Text,
+  View,
+  useKeyboardInset,
+  useSafeAreaInsets,
+  type ViewRef,
+} from 'nitro-ui-renderer';
+import {
+  AvatarBadge,
+  Badge,
+  Button,
+  Card,
+  SegmentedControl,
+  TextField,
+  type SegmentedOption,
+} from '../../components/ui';
+import { useAccessibility } from '../../components/ui/useAccessibility';
+import type { ThemeMode } from '../../domain/types';
+import type { RootStackParamList, StackNavigationProp } from '../../navigation/types';
+import { useFinancialStore } from '../../state/FinancialStore';
+import { useTheme } from '../../theme/tokens';
+
+export interface PerfilConfigScreenProps {
+  navigation?: StackNavigationProp<RootStackParamList, 'PerfilConfig'>;
+}
+
+const THEME_OPTIONS: ReadonlyArray<SegmentedOption<ThemeMode>> = [
+  { value: 'light', label: 'Claro' },
+  { value: 'dark', label: 'Oscuro' },
+  { value: 'auto', label: 'Sistema' },
+];
+
+const HORIZON_OPTIONS: ReadonlyArray<SegmentedOption<'90' | '365'>> = [
+  { value: '90', label: '90 días' },
+  { value: '365', label: '12 meses' },
+];
+
+interface SettingsActionRowProps {
+  title: string;
+  subtitle: string;
+  destructive?: boolean;
+  isLast?: boolean;
+  onPress: () => void;
+}
+
+function SettingsActionRow({
+  title,
+  subtitle,
+  destructive = false,
+  isLast = false,
+  onPress,
+}: SettingsActionRowProps) {
+  const { colors, motion, spacing, typography } = useTheme();
+  const rowRef = useRef<ViewRef | null>(null);
+  const onPressRef = useRef(onPress);
+  onPressRef.current = onPress;
+
+  useAccessibility(
+    rowRef,
+    `${title}. ${subtitle}`,
+    'button',
+    true,
+    false,
+    () => onPressRef.current(),
+  );
+
+  const [tapGesture] = useState(() => new TapGestureRecognizer());
+  const gestureRecognizers = useMemo(() => [tapGesture], [tapGesture]);
+
+  useEffect(() => {
+    tapGesture.onTap = () => {
+      const view = rowRef.current;
+      if (view) {
+        view
+          .animate(motion.stateChange * 0.5, AnimationCurve.EaseOut, () => {
+            view.setScale(0.985, 0.985, 1);
+          })
+          .startAnimation();
+        view
+          .animateSpring(motion.stateChange, 0.85, () => {
+            view.setScale(1, 1, 1);
+          })
+          .startAnimation(motion.stateChange * 0.45);
+      }
+      onPressRef.current();
+    };
+  }, [tapGesture, motion.stateChange]);
+
+  useEffect(() => {
+    return () => {
+      tapGesture.dispose();
+    };
+  }, [tapGesture]);
+
+  return (
+    <View>
+      <View
+        ref={rowRef}
+        gestureRecognizers={gestureRecognizers}
+        isUserInteractionEnabled
+        layout={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          paddingHorizontal: spacing.lg,
+          paddingVertical: spacing.md,
+          gap: spacing.md,
+        }}
+      >
+        <View layout={{ flex: 1, gap: 2 }}>
+          <Text
+            color={destructive ? colors.error : colors.onSurface}
+            fontSize={typography.titleMd.fontSize}
+            lineHeight={typography.titleMd.lineHeight}
+            fontWeight={typography.titleMd.fontWeight}
+            numberOfLines={1}
+          >
+            {title}
+          </Text>
+          <Text
+            color={colors.onSurfaceVariant}
+            fontSize={typography.bodySm.fontSize}
+            lineHeight={typography.bodySm.lineHeight}
+            fontWeight={typography.bodySm.fontWeight}
+            numberOfLines={2}
+          >
+            {subtitle}
+          </Text>
+        </View>
+
+        <Text
+          color={destructive ? colors.error : colors.onSurfaceVariant}
+          fontSize={typography.labelLg.fontSize}
+          lineHeight={typography.labelLg.lineHeight}
+          fontWeight={typography.labelLg.fontWeight}
+        >
+          ›
+        </Text>
+      </View>
+
+      {!isLast ? (
+        <View
+          layout={{ height: 1, marginHorizontal: spacing.lg }}
+          style={{ background: colors.outlineVariant }}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+export function PerfilConfigScreen({
+  navigation: propNavigation,
+}: PerfilConfigScreenProps) {
+  const hookNavigation =
+    useNavigation<StackNavigationProp<RootStackParamList, 'PerfilConfig'>>();
+  const navigation = propNavigation ?? hookNavigation;
+
+  const {
+    state,
+    preferences,
+    profileName,
+    recoveryRawJson,
+    setThemeMode,
+    setDefaultHorizonDays,
+    setProfileName,
+  } = useFinancialStore();
+  const { colors, spacing, typography } = useTheme();
+  const insets = useSafeAreaInsets();
+  const keyboardInset = useKeyboardInset();
+
+  const statusSummary = state.initialized
+    ? `${state.rules.length} regla${state.rules.length === 1 ? '' : 's'} · ${state.debts.length} deuda${state.debts.length === 1 ? '' : 's'}`
+    : 'Inicio guiado sin datos personales';
+
+  return (
+    <View layout={{ flex: 1 }} style={{ background: colors.background }}>
+      <ScrollView layout={{ flex: 1 }} showsVerticalScrollIndicator={false}>
+        <ScrollViewContent
+          layout={{
+            paddingHorizontal: spacing.pageMargin,
+            paddingTop: spacing.lg,
+            paddingBottom: Math.max(insets.bottom, 20) + keyboardInset + spacing.xl,
+            gap: spacing.section,
+          }}
+        >
+          {/* Profile identity & optional local display name */}
+          <View layout={{ gap: spacing.md }}>
+            <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.lg }}>
+              <View
+                layout={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: spacing.md,
+                }}
+              >
+                <AvatarBadge name={profileName} size={52} />
+                <View layout={{ flex: 1, gap: 2 }}>
+                  <Text
+                    color={colors.onSurface}
+                    fontSize={typography.headlineMd.fontSize}
+                    lineHeight={typography.headlineMd.lineHeight}
+                    fontWeight={typography.headlineMd.fontWeight}
+                    numberOfLines={1}
+                  >
+                    {profileName || 'Tu perfil'}
+                  </Text>
+                  <Text
+                    color={colors.onSurfaceVariant}
+                    fontSize={typography.bodySm.fontSize}
+                    lineHeight={typography.bodySm.lineHeight}
+                    numberOfLines={1}
+                  >
+                    {statusSummary}
+                  </Text>
+                </View>
+              </View>
+
+              <View
+                layout={{ height: 1 }}
+                style={{ background: colors.outlineVariant }}
+              />
+
+              <TextField
+                label="Nombre visible (opcional)"
+                value={profileName}
+                placeholder="Ej. Tu nombre o iniciales"
+                accessibilityLabel="Nombre visible opcional"
+                syncFromProp={profileName === ''}
+                onChangeText={setProfileName}
+                hint="Se usa solo para personalizar el avatar local en este dispositivo."
+              />
+            </Card>
+          </View>
+
+          {/* Preferences */}
+          <View layout={{ gap: spacing.md }}>
+            <Text
+              color={colors.onSurface}
+              fontSize={typography.headlineMd.fontSize}
+              lineHeight={typography.headlineMd.lineHeight}
+              fontWeight={typography.headlineMd.fontWeight}
+              numberOfLines={1}
+            >
+              Preferencias
+            </Text>
+
+            <View layout={{ gap: spacing.sm }}>
+              <Text
+                color={colors.onSurfaceVariant}
+                fontSize={typography.labelMd.fontSize}
+                lineHeight={typography.labelMd.lineHeight}
+                fontWeight={typography.labelMd.fontWeight}
+              >
+                Modo de color
+              </Text>
+              <SegmentedControl<ThemeMode>
+                options={THEME_OPTIONS}
+                value={preferences.themeMode}
+                onChange={setThemeMode}
+                fullWidth
+              />
+            </View>
+
+            <View layout={{ gap: spacing.sm }}>
+              <Text
+                color={colors.onSurfaceVariant}
+                fontSize={typography.labelMd.fontSize}
+                lineHeight={typography.labelMd.lineHeight}
+                fontWeight={typography.labelMd.fontWeight}
+              >
+                Horizonte predeterminado
+              </Text>
+              <SegmentedControl<'90' | '365'>
+                options={HORIZON_OPTIONS}
+                value={preferences.defaultHorizonDays === 90 ? '90' : '365'}
+                onChange={(val) => setDefaultHorizonDays(val === '90' ? 90 : 365)}
+                fullWidth
+              />
+            </View>
+          </View>
+
+          {/* Backup & data */}
+          <View layout={{ gap: spacing.md }}>
+            <View
+              layout={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: spacing.md,
+              }}
+            >
+              <Text
+                color={colors.onSurface}
+                fontSize={typography.headlineMd.fontSize}
+                lineHeight={typography.headlineMd.lineHeight}
+                fontWeight={typography.headlineMd.fontWeight}
+                numberOfLines={1}
+              >
+                Respaldo y datos
+              </Text>
+              <Badge label="Guardado automático" tone="primary" size="sm" />
+            </View>
+
+            {recoveryRawJson !== undefined ? (
+              <Card variant="warning" padding={spacing.md} layout={{ gap: spacing.sm }}>
+                <Text
+                  color={colors.onSurface}
+                  fontSize={typography.bodyMd.fontSize}
+                  lineHeight={typography.bodyMd.lineHeight}
+                >
+                  Se conservó una copia original que la aplicación no pudo leer. Guárdala antes de reiniciar o restaurar.
+                </Text>
+                <Button
+                  title="Recuperar copia original"
+                  variant="secondary"
+                  fullWidth
+                  onPress={() => navigation.navigate('RespaldoJsonSheet')}
+                />
+              </Card>
+            ) : null}
+
+            <Card variant="surface" padding={0}>
+              <SettingsActionRow
+                title="Exportar respaldo en JSON"
+                subtitle="Genera una copia completa de tu estado y preferencias"
+                onPress={() => navigation.navigate('RespaldoJsonSheet')}
+              />
+              <SettingsActionRow
+                title="Importar respaldo JSON"
+                subtitle="Restaura desde una copia JSON validada"
+                onPress={() => navigation.navigate('RespaldoJsonSheet')}
+              />
+              <SettingsActionRow
+                title="Cargar datos de ejemplo"
+                subtitle="Explora un escenario genérico de flujo a 12 meses"
+                onPress={() => navigation.navigate('RespaldoJsonSheet')}
+              />
+              <SettingsActionRow
+                title="Reiniciar todos los datos"
+                subtitle="Borra el almacenamiento local y vuelve al inicio guiado"
+                destructive
+                isLast
+                onPress={() => navigation.navigate('RespaldoJsonSheet')}
+              />
+            </Card>
+
+            <Text
+              color={colors.onSurfaceVariant}
+              fontSize={typography.bodySm.fontSize}
+              lineHeight={typography.bodySm.lineHeight}
+            >
+              Toda tu información financiera se almacena de forma síncrona y privada en este dispositivo.
+            </Text>
+          </View>
+        </ScrollViewContent>
+      </ScrollView>
+    </View>
+  );
+}

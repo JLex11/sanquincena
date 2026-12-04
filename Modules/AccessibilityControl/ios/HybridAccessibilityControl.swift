@@ -1,0 +1,35 @@
+internal import NitroModules
+internal import NitroUIRenderer
+internal import UIKit
+
+final class HybridAccessibilityControl: HybridAccessibilityControlSpec {
+  func configure(view: any HybridViewSpec, label: String, role: String, enabled: Bool, checked: Bool, onActivate: any Callback<(), Void>) throws {
+    let nativeView = view.view
+    nativeView.accessibilityLabel = label
+    if role == "text" { return }
+    nativeView.isAccessibilityElement = true
+    nativeView.accessibilityValue = role == "switch" ? (checked ? "Activado" : "Desactivado") : nil
+    nativeView.accessibilityTraits = enabled ? .button : [.button, .notEnabled]
+    if let host = nativeView as? any AccessibilityActivationHost {
+      host.accessibilityActivationHandler = {
+        guard enabled else { return false }
+        do { try onActivate.callSync(); return true } catch { return false }
+      }
+    }
+  }
+
+  func clear(view: any HybridViewSpec) throws {
+    let nativeView = view.view
+    if nativeView is UITextField || nativeView is UITextView {
+      nativeView.accessibilityLabel = nil
+      return
+    }
+    if let host = nativeView as? any AccessibilityActivationHost {
+      host.accessibilityActivationHandler = nil
+    }
+    nativeView.isAccessibilityElement = false
+    nativeView.accessibilityLabel = nil
+    nativeView.accessibilityValue = nil
+    nativeView.accessibilityTraits = []
+  }
+}

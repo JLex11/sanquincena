@@ -1,0 +1,407 @@
+diff --git a/Sources/NitroUIRenderer/Components/NativeContainerView.swift b/Sources/NitroUIRenderer/Components/NativeContainerView.swift
+index 61ea3c786a46c30fcac7496cf5656a7b0ab6505c..5f8c27c08d3528926ff27c112be52b7266160ba8 100644
+--- a/Sources/NitroUIRenderer/Components/NativeContainerView.swift
++++ b/Sources/NitroUIRenderer/Components/NativeContainerView.swift
+@@ -1,7 +1,16 @@
+ internal import NitroModules
+ internal import UIKit
+ 
+-final class NativeContainerView: UIView, ShadowContentHost {
++public protocol AccessibilityActivationHost: AnyObject {
++  var accessibilityActivationHandler: (() -> Bool)? { get set }
++}
++
++final class NativeContainerView: UIView, ShadowContentHost, AccessibilityActivationHost {
++  var accessibilityActivationHandler: (() -> Bool)?
++
++  override func accessibilityActivate() -> Bool {
++    accessibilityActivationHandler?() ?? super.accessibilityActivate()
++  }
+   private var shadowContent: UIView?
+   private var shadows: [NativeBoxShadow] = []
+   private var shadowGeometry: BoxShadowGeometry?
+diff --git a/Sources/NitroUIRenderer/Components/TextInput/HybridTextInput.swift b/Sources/NitroUIRenderer/Components/TextInput/HybridTextInput.swift
+index edebe69e2cb526c9875b52378b84704e6a03b10b..30afa7c1e11e99d0d51375e1cf98af9eeea5cbc4 100644
+--- a/Sources/NitroUIRenderer/Components/TextInput/HybridTextInput.swift
++++ b/Sources/NitroUIRenderer/Components/TextInput/HybridTextInput.swift
+@@ -120,14 +120,28 @@ final class HybridTextInput<InputView: UIView & NativeTextInput>: HybridTextInpu
+     if acceptedText == proposedText { return true }
+     if acceptedText == currentText { return false }
+ 
+-    let lengthChange = acceptedText.utf16.count - proposedText.utf16.count
+     let editEnd = range.location + replacement.utf16.count
+-    let caretOffset = max(0, editEnd + lengthChange)
++    let caretOffset = mapCaret(proposed: proposedText, accepted: acceptedText, offset: editEnd)
+     replaceText(text: acceptedText, caretOffset: caretOffset)
+     didChange()
+     return false
+   }
+ 
++  private func mapCaret(proposed: String, accepted: String, offset: Int) -> Int {
++    let source = Array(proposed.utf16)
++    let target = Array(accepted.utf16)
++    let limit = min(source.count, target.count)
++    var prefix = 0
++    while prefix < limit && source[prefix] == target[prefix] { prefix += 1 }
++    var suffix = 0
++    while suffix < limit - prefix && source[source.count - suffix - 1] == target[target.count - suffix - 1] { suffix += 1 }
++    let position = max(0, min(offset, source.count))
++    if position <= prefix { return position }
++    if suffix > 0 && position == source.count - suffix { return prefix }
++    if position >= source.count - suffix { return target.count - (source.count - position) }
++    return prefix + min(position - prefix, target.count - prefix - suffix)
++  }
++
+   private func finishCompositionIfNeeded(previousText: String) {
+     if view.markedTextRange != nil {
+       if compositionStartText == nil {
+diff --git a/Sources/NitroUIRenderer/Gestures/HybridPanGestureRecognizer.swift b/Sources/NitroUIRenderer/Gestures/HybridPanGestureRecognizer.swift
+index 7567282bbf03850211f07537d65cbe02e24c97d8..e8045d2ec705f56c768e60975faf4292f94489e5 100644
+--- a/Sources/NitroUIRenderer/Gestures/HybridPanGestureRecognizer.swift
++++ b/Sources/NitroUIRenderer/Gestures/HybridPanGestureRecognizer.swift
+@@ -53,6 +53,10 @@ final class HybridPanGestureRecognizer : HybridPanGestureRecognizerSpec, HybridG
+     return Point(translation)
+   }
+ 
++  func locationInAttachedView() throws -> Point {
++    return Point(gestureRecognizer.location(in: gestureRecognizer.view))
++  }
++
+   func velocity(inParent: any HybridViewSpec) throws -> Point {
+     let velocity = gestureRecognizer.velocity(in: inParent.view)
+     return Point(velocity)
+diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridPanGestureRecognizer.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridPanGestureRecognizer.kt
+index 740cc70ac72acfc878dde915553bd6d3da00301b..778bd853245e6809dc236bb96c802f39192e0eb3 100644
+--- a/android/src/main/java/com/margelo/nitro/renderer/HybridPanGestureRecognizer.kt
++++ b/android/src/main/java/com/margelo/nitro/renderer/HybridPanGestureRecognizer.kt
+@@ -27,6 +27,8 @@ class HybridPanGestureRecognizer : HybridPanGestureRecognizerSpec(), AndroidGest
+   private var dy = 0.0
+   private var vx = 0.0
+   private var vy = 0.0
++  private var localX = 0.0
++  private var localY = 0.0
+ 
+   private fun emit(next: GestureRecognizerState, view: HybridViewSpec) {
+     state = next
+@@ -35,6 +37,8 @@ class HybridPanGestureRecognizer : HybridPanGestureRecognizerSpec(), AndroidGest
+ 
+   override fun translation(inParent: HybridViewSpec) = mapVector(inParent, dx, dy)
+ 
++  override fun locationInAttachedView() = Point(localX, localY)
++
+   override fun velocity(inParent: HybridViewSpec) = mapVector(inParent, vx, vy)
+ 
+   private fun mapVector(parent: HybridViewSpec, x: Double, y: Double): Point {
+@@ -58,6 +62,9 @@ class HybridPanGestureRecognizer : HybridPanGestureRecognizerSpec(), AndroidGest
+       return
+     }
+     numberOfTouches = event.pointerCount.toDouble()
++    val density = host.view.resources.displayMetrics.density.toDouble()
++    localX = event.x / density
++    localY = event.y / density
+     when (event.actionMasked) {
+       MotionEvent.ACTION_DOWN -> {
+         tracker?.recycle()
+diff --git a/android/src/main/java/com/margelo/nitro/renderer/NativeTextInputView.kt b/android/src/main/java/com/margelo/nitro/renderer/NativeTextInputView.kt
+--- a/android/src/main/java/com/margelo/nitro/renderer/NativeTextInputView.kt
++++ b/android/src/main/java/com/margelo/nitro/renderer/NativeTextInputView.kt
+@@ -1,6 +1,7 @@
+ package com.margelo.nitro.renderer
+ 
+ import android.content.Context
++import android.content.res.Configuration
+ import android.text.Editable
+ import android.text.Selection
+ import android.text.SpannableStringBuilder
+@@ -8,6 +9,7 @@
+ import android.view.inputmethod.BaseInputConnection
+ import android.view.inputmethod.EditorInfo
+ import android.view.inputmethod.InputConnection
++import android.view.KeyEvent
+ import android.widget.EditText
+ import android.widget.TextView
+ 
+@@ -17,8 +19,10 @@
+   var applyingText = false
+   private var mutationDepth = 0
+   private var compositionStart: String? = null
++  private var pendingCaret: Int? = null
+ 
+   init {
++    updateThemeColors()
+     val factory =
+       object : Editable.Factory() {
+         override fun newEditable(source: CharSequence): Editable =
+@@ -36,6 +40,21 @@
+     )
+   }
+ 
++  override fun onConfigurationChanged(newConfig: Configuration) {
++    super.onConfigurationChanged(newConfig)
++    updateThemeColors()
++  }
++
++  private fun updateThemeColors() {
++    val attributes = context.obtainStyledAttributes(intArrayOf(android.R.attr.textColorPrimary, android.R.attr.textColorHint))
++    try {
++      attributes.getColorStateList(0)?.let { setTextColor(it) }
++      attributes.getColorStateList(1)?.let { setHintTextColor(it) }
++    } finally {
++      attributes.recycle()
++    }
++  }
++
+   val markedRange: TextRange?
+     get() {
+       val editable = text ?: return null
+@@ -81,6 +100,24 @@
+     changed()
+   }
+ 
++  internal fun preserveTransformedCaret(caret: Int) {
++    pendingCaret = caret
++  }
++
++  internal fun applyTransformedCaret() {
++    val caret = pendingCaret ?: return
++    pendingCaret = null
++    setSelection(caret.coerceIn(0, text?.length ?: 0))
++  }
++
++  override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
++    return try {
++      super.onKeyDown(keyCode, event)
++    } finally {
++      applyTransformedCaret()
++    }
++  }
++
+   internal fun acceptedText(current: String, proposed: String): String {
+     if (applyingText || compositionStart != null || markedRange != null) return proposed
+     return decideEdit?.invoke(current, proposed) ?: proposed
+@@ -128,13 +165,28 @@
+     try {
+       if (accepted == proposed) return super.replace(start, end, source, sourceStart, sourceEnd)
+       super.replace(0, length, accepted, 0, accepted.length)
+-      val lengthChange = accepted.length - proposed.length
+       val editEnd = start + sourceEnd - sourceStart
+-      val caret = (editEnd + lengthChange).coerceIn(0, accepted.length)
++      val caret = mapCaret(proposed, accepted, editEnd)
+       Selection.setSelection(this, caret)
++      editor.preserveTransformedCaret(caret)
+       return this
+     } finally {
+       editor.endMutation()
+     }
+   }
+ }
++
++private fun mapCaret(proposed: String, accepted: String, offset: Int): Int {
++  var prefix = 0
++  val limit = minOf(proposed.length, accepted.length)
++  while (prefix < limit && proposed[prefix] == accepted[prefix]) prefix++
++  var suffix = 0
++  while (suffix < limit - prefix && proposed[proposed.length - suffix - 1] == accepted[accepted.length - suffix - 1]) suffix++
++  val position = offset.coerceIn(0, proposed.length)
++  return when {
++    position <= prefix -> position
++    suffix > 0 && position == proposed.length - suffix -> prefix
++    position >= proposed.length - suffix -> accepted.length - (proposed.length - position)
++    else -> prefix + minOf(position - prefix, accepted.length - prefix - suffix)
++  }.coerceIn(0, accepted.length)
++}
+diff --git a/android/src/main/java/com/margelo/nitro/renderer/TextInputConnection.kt b/android/src/main/java/com/margelo/nitro/renderer/TextInputConnection.kt
+index 6970ad139745fe5cddb1ff1b2ef0561688d12e23..cc867e69b3d46d2eb190a4fbffd9134d11520e27 100644
+--- a/android/src/main/java/com/margelo/nitro/renderer/TextInputConnection.kt
++++ b/android/src/main/java/com/margelo/nitro/renderer/TextInputConnection.kt
+@@ -15,6 +15,7 @@ internal class TextInputConnection(
+     try {
+       return action()
+     } finally {
++      editor.applyTransformedCaret()
+       editor.endMutation()
+     }
+   }
+diff --git a/nitrogen/generated/android/c++/JHybridPanGestureRecognizerSpec.cpp b/nitrogen/generated/android/c++/JHybridPanGestureRecognizerSpec.cpp
+index 5abae57b55cfc9b19cb70456ab7584d3e1d0aa42..2200bca0ee7ab8ff724a2a2a6df4a27ffeb075ae 100644
+--- a/nitrogen/generated/android/c++/JHybridPanGestureRecognizerSpec.cpp
++++ b/nitrogen/generated/android/c++/JHybridPanGestureRecognizerSpec.cpp
+@@ -36,6 +36,7 @@ namespace margelo::nitro::renderer {
+       clazz.registerHybridProperty("gestureRecognizerShouldBegin", &JHybridPanGestureRecognizerSpec::getGestureRecognizerShouldBegin, &JHybridPanGestureRecognizerSpec::setGestureRecognizerShouldBegin);
+       clazz.registerHybridProperty("onPan", &JHybridPanGestureRecognizerSpec::getOnPan, &JHybridPanGestureRecognizerSpec::setOnPan);
+       clazz.registerHybridMethod("translation", &JHybridPanGestureRecognizerSpec::translation);
++      clazz.registerHybridMethod("locationInAttachedView", &JHybridPanGestureRecognizerSpec::locationInAttachedView);
+       clazz.registerHybridMethod("velocity", &JHybridPanGestureRecognizerSpec::velocity);
+       clazz.registerHybridConstructor(&JHybridPanGestureRecognizerSpec::constructor);
+     });
+@@ -119,6 +120,11 @@ namespace margelo::nitro::renderer {
+     auto __result = __method(_javaPart, CxxPart::getClass(), inParent);
+     return __result;
+   }
++  jni::local_ref<JPoint> JHybridPanGestureRecognizerSpec::locationInAttachedView() {
++    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JPoint>()>("locationInAttachedView");
++    auto __result = __method(_javaPart, CxxPart::getClass());
++    return __result;
++  }
+   jni::local_ref<JPoint> JHybridPanGestureRecognizerSpec::velocity(const jni::local_ref<JHybridViewSpecJavaPart>& inParent) {
+     static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JPoint>(jni::alias_ref<JHybridViewSpecJavaPart> /* inParent */)>("velocity");
+     auto __result = __method(_javaPart, CxxPart::getClass(), inParent);
+diff --git a/nitrogen/generated/android/c++/include/NitroUIRenderer/private/JHybridPanGestureRecognizerSpec.hpp b/nitrogen/generated/android/c++/include/NitroUIRenderer/private/JHybridPanGestureRecognizerSpec.hpp
+index d2f5a8f8bba9963e48c3f05f63f9ec353d25b014..eeee569c435aa9f37192dd2d8a6222e27691c441 100644
+--- a/nitrogen/generated/android/c++/include/NitroUIRenderer/private/JHybridPanGestureRecognizerSpec.hpp
++++ b/nitrogen/generated/android/c++/include/NitroUIRenderer/private/JHybridPanGestureRecognizerSpec.hpp
+@@ -85,6 +85,7 @@ namespace margelo::nitro::renderer {
+   public:
+     // Methods
+     jni::local_ref<JPoint> translation(const jni::local_ref<JHybridViewSpecJavaPart>& inParent);
++    jni::local_ref<JPoint> locationInAttachedView();
+     jni::local_ref<JPoint> velocity(const jni::local_ref<JHybridViewSpecJavaPart>& inParent);
+ 
+   public:
+diff --git a/nitrogen/generated/android/kotlin/com/margelo/nitro/renderer/HybridPanGestureRecognizerSpec.kt b/nitrogen/generated/android/kotlin/com/margelo/nitro/renderer/HybridPanGestureRecognizerSpec.kt
+index 81d3d38323829e0ecbd1bb8a6e446a85b3c1694d..5cc50fbefc82673a31ca00a36198f6147550095f 100644
+--- a/nitrogen/generated/android/kotlin/com/margelo/nitro/renderer/HybridPanGestureRecognizerSpec.kt
++++ b/nitrogen/generated/android/kotlin/com/margelo/nitro/renderer/HybridPanGestureRecognizerSpec.kt
+@@ -57,6 +57,10 @@ abstract class HybridPanGestureRecognizerSpec: HybridGestureRecognizerSpec() {
+   @Keep
+   abstract fun translation(inParent: HybridViewSpec): Point
+ 
++  @DoNotStrip
++  @Keep
++  abstract fun locationInAttachedView(): Point
++
+   @DoNotStrip
+   @Keep
+   abstract fun velocity(inParent: HybridViewSpec): Point
+diff --git a/nitrogen/generated/apple/c++/HybridPanGestureRecognizerSpecSwift.cpp b/nitrogen/generated/apple/c++/HybridPanGestureRecognizerSpecSwift.cpp
+index fe82df9949a1ad3e1ca3482654463ebfbfd52bce..f34e6669a20ea1d0987cddcc47d7cc737eb36639 100644
+--- a/nitrogen/generated/apple/c++/HybridPanGestureRecognizerSpecSwift.cpp
++++ b/nitrogen/generated/apple/c++/HybridPanGestureRecognizerSpecSwift.cpp
+@@ -62,6 +62,16 @@ namespace margelo::nitro::renderer {
+     return std::move(__result.value());
+   }
+ 
++  ::NitroUIRenderer::Point HybridPanGestureRecognizerSpecSwift::locationInAttachedView() {
++    auto __result = receiveSwiftResult<::NitroUIRenderer::Point>([&](const void* __onResult) {
++      return _swiftPart.locationInAttachedView(__onResult);
++    });
++    if (__result.hasError()) [[unlikely]] {
++      std::rethrow_exception(__result.error());
++    }
++    return std::move(__result.value());
++  }
++
+   ::NitroUIRenderer::Point HybridPanGestureRecognizerSpecSwift::velocity(const ::NitroUIRenderer::HybridViewSpec_cxx& inParent) {
+     auto __result = receiveSwiftResult<::NitroUIRenderer::Point>([&](const void* __onResult) {
+       return _swiftPart.velocity(inParent, __onResult);
+@@ -89,6 +99,7 @@ namespace margelo::nitro::renderer {
+       clazz.registerHybridProperty("gestureRecognizerShouldBegin", &HybridPanGestureRecognizerSpecSwift::getGestureRecognizerShouldBegin, &HybridPanGestureRecognizerSpecSwift::setGestureRecognizerShouldBegin);
+       clazz.registerHybridProperty("onPan", &HybridPanGestureRecognizerSpecSwift::getOnPan, &HybridPanGestureRecognizerSpecSwift::setOnPan);
+       clazz.registerHybridMethod("translation", &HybridPanGestureRecognizerSpecSwift::translation);
++      clazz.registerHybridMethod("locationInAttachedView", &HybridPanGestureRecognizerSpecSwift::locationInAttachedView);
+       clazz.registerHybridMethod("velocity", &HybridPanGestureRecognizerSpecSwift::velocity);
+       clazz.registerHybridConstructor(&HybridPanGestureRecognizerSpecSwift::constructor);
+     });
+diff --git a/nitrogen/generated/apple/c++/include/NitroUIRenderer/private/HybridPanGestureRecognizerSpecSwift.hpp b/nitrogen/generated/apple/c++/include/NitroUIRenderer/private/HybridPanGestureRecognizerSpecSwift.hpp
+index f7c2f84d201b8302c9a53f09dfef95fbd894e8ed..5f37a3250f933ecf416ae093150ae02efa2e9a30 100644
+--- a/nitrogen/generated/apple/c++/include/NitroUIRenderer/private/HybridPanGestureRecognizerSpecSwift.hpp
++++ b/nitrogen/generated/apple/c++/include/NitroUIRenderer/private/HybridPanGestureRecognizerSpecSwift.hpp
+@@ -66,6 +66,7 @@ namespace margelo::nitro::renderer {
+     void setOnPan(const swift::Optional<Callback<void(const ::NitroUIRenderer::HybridPanGestureRecognizerSpec_cxx&, const ::NitroUIRenderer::HybridViewSpec_cxx&)>>& onPan);
+     // Methods
+     ::NitroUIRenderer::Point translation(const ::NitroUIRenderer::HybridViewSpec_cxx& inParent);
++    ::NitroUIRenderer::Point locationInAttachedView();
+     ::NitroUIRenderer::Point velocity(const ::NitroUIRenderer::HybridViewSpec_cxx& inParent);
+     // Constructor
+     static ::NitroUIRenderer::HybridPanGestureRecognizerSpec_cxx constructor();
+diff --git a/nitrogen/generated/apple/swift/HybridPanGestureRecognizerSpec.swift b/nitrogen/generated/apple/swift/HybridPanGestureRecognizerSpec.swift
+index 541ab1360ce86f325c4e8822bf1152f21386749d..17c52fee5c8430a40fa0b0d63b15f3cc2639f780 100644
+--- a/nitrogen/generated/apple/swift/HybridPanGestureRecognizerSpec.swift
++++ b/nitrogen/generated/apple/swift/HybridPanGestureRecognizerSpec.swift
+@@ -20,6 +20,7 @@ public protocol HybridPanGestureRecognizerSpec_protocol: HybridPanGestureRecogni
+ 
+   // Methods
+   func translation(inParent: (any HybridViewSpec)) throws -> Point
++  func locationInAttachedView() throws -> Point
+   func velocity(inParent: (any HybridViewSpec)) throws -> Point
+ 
+   // Static Properties
+diff --git a/nitrogen/generated/apple/swift/HybridPanGestureRecognizerSpec_cxx.swift b/nitrogen/generated/apple/swift/HybridPanGestureRecognizerSpec_cxx.swift
+index a1ba4f36f0166f455ae3ac38e05aa18f03f985bc..426e96c8cdf02b096181f2a010fd422d31071143 100644
+--- a/nitrogen/generated/apple/swift/HybridPanGestureRecognizerSpec_cxx.swift
++++ b/nitrogen/generated/apple/swift/HybridPanGestureRecognizerSpec_cxx.swift
+@@ -184,6 +184,18 @@ public final class HybridPanGestureRecognizerSpec_cxx: HybridGestureRecognizerSp
+     }
+   }
+ 
++  public final func locationInAttachedView(__onResult: UnsafeRawPointer) -> bridge.Result_void {
++    do {
++      let value = try __implementation.locationInAttachedView()
++      withUnsafePointer(to: value) { pointer in
++        margelo.nitro.SwiftResultConsumer.consume(__onResult, UnsafeRawPointer(pointer))
++      }
++      return bridge.Result_void.withValue()
++    } catch {
++      return bridge.Result_void.withError(error.toCpp())
++    }
++  }
++
+   public final func velocity(inParent: HybridViewSpec_cxx, __onResult: UnsafeRawPointer) -> bridge.Result_void {
+     do {
+       let value = try __implementation.velocity(inParent: inParent.getHybridViewSpec())
+diff --git a/src/specs/Gestures/PanGestureRecognizer.nitro.ts b/src/specs/Gestures/PanGestureRecognizer.nitro.ts
+index b1ae24be66a86ed9ede6a051f64e6bfc7f59293a..5935058f09c2b85f9664bd009afb469016496093 100644
+--- a/src/specs/Gestures/PanGestureRecognizer.nitro.ts
++++ b/src/specs/Gestures/PanGestureRecognizer.nitro.ts
+@@ -28,6 +28,9 @@ export declare class PanGestureRecognizer extends GestureRecognizer {
+      */
+     translation(inParent: View): Point;
+ 
++    /** Current touch position in the coordinate system of the attached view. */
++    locationInAttachedView(): Point;
++
+     /**
+      * Interprets the velocity of the pan gesture in the coordinate system of the specified view.
+      */
+diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridViewController.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridViewController.kt
+--- a/android/src/main/java/com/margelo/nitro/renderer/HybridViewController.kt
++++ b/android/src/main/java/com/margelo/nitro/renderer/HybridViewController.kt
+@@ -80,6 +80,19 @@
+   override fun onActivityAttached(activity: androidx.fragment.app.FragmentActivity) {
+     val configuration = activity.resources.configuration
+     nativeView.dispatchConfigurationChanged(configuration)
++    // Requests made while detached may not reach the new parent. Mark their ancestor paths for measurement.
++    fun invalidateLayout(view: android.view.View): Boolean {
++      if (view.visibility == android.view.View.GONE) return false
++      var pending = view.isLayoutRequested
++      if (view is ViewGroup) {
++        for (index in 0 until view.childCount) {
++          if (invalidateLayout(view.getChildAt(index))) pending = true
++        }
++      }
++      if (pending) view.forceLayout()
++      return pending
++    }
++    invalidateLayout(nativeView)
+   }
+ 
+   override fun onActivityDetached() {
+diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridTextInput.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridTextInput.kt
+--- a/android/src/main/java/com/margelo/nitro/renderer/HybridTextInput.kt
++++ b/android/src/main/java/com/margelo/nitro/renderer/HybridTextInput.kt
+@@ -1,6 +1,5 @@
+ package com.margelo.nitro.renderer
+ 
+-import android.graphics.Color
+ import android.text.InputType
+ import android.view.Gravity
+ import android.view.inputmethod.InputMethodManager
+@@ -162,8 +161,6 @@
+   companion object : HybridTextInputSpec.Companion {
+     fun create(multiline: Boolean): HybridTextInput {
+       val editor = NativeTextInputView(AndroidHost.context)
+-      editor.setTextColor(Color.BLACK)
+-      editor.setHintTextColor(Color.GRAY)
+       editor.textSize = 17f
+       editor.includeFontPadding = false
+       editor.minWidth = 0

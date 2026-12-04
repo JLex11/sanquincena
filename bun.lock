@@ -5,11 +5,15 @@
     "": {
       "name": "sanquincena",
       "dependencies": {
+        "app-accessibilitycontrol": "workspace:*",
+        "app-backupfiles": "workspace:*",
+        "nitro-mmkv": "0.3.0",
         "nitro-ui-cli": "0.3.0",
         "nitro-ui-core": "0.3.0",
         "nitro-ui-glass": "0.3.0",
         "nitro-ui-navigation": "0.3.0",
         "nitro-ui-renderer": "0.3.0",
+        "nitro-ui-tgfx": "0.4.0",
         "react": "19.3.0",
       },
       "devDependencies": {
@@ -17,6 +21,25 @@
         "typescript": "7.0.2",
       },
     },
+    "Modules/AccessibilityControl": {
+      "name": "app-accessibilitycontrol",
+      "version": "0.0.0",
+      "dependencies": {
+        "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
+        "nitro-ui-renderer": "0.3.0",
+      },
+    },
+    "Modules/BackupFiles": {
+      "name": "app-backupfiles",
+      "version": "0.0.0",
+      "dependencies": {
+        "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
+      },
+    },
+  },
+  "patchedDependencies": {
+    "nitro-ui-renderer@0.3.0": "patches/nitro-ui-renderer@0.3.0.patch",
+    "nitro-ui-navigation@0.3.0": "patches/nitro-ui-navigation@0.3.0.patch",
   },
   "packages": {
     "@isaacs/nonrecursive-glob-match": ["@isaacs/nonrecursive-glob-match@1.1.0", "", {}, "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw=="],
@@ -175,6 +198,10 @@
 
     "ansi-styles": ["ansi-styles@6.2.3", "", {}, "sha512-4Dj6M28JB+oAH8kFkTLUo+a2jwOFkuqb3yucU0CANcRRUbxS0cP0nZYCGjcc3BNXwRIsUVmDGgzawme7zvJHvg=="],
 
+    "app-accessibilitycontrol": ["app-accessibilitycontrol@workspace:Modules/AccessibilityControl"],
+
+    "app-backupfiles": ["app-backupfiles@workspace:Modules/BackupFiles"],
+
     "balanced-match": ["balanced-match@4.0.4", "", {}, "sha512-BLrgEcRTwX2o6gGxGOCNyMvGSp35YofuYzw9h1IMTRmKqttAZZVU67bdb9Pr2vUHA8+j3i2tJfjO6C6+4myGTA=="],
 
     "brace-expansion": ["brace-expansion@5.1.2", "", { "dependencies": { "balanced-match": "^4.0.2" } }, "sha512-ELhY3JEerIBbhgW+rh0/8glkZAaMqn1x3BAvp3yTULSEGozMK/5PT6WTdBgsdvJqwwmv7MAQNOydfYbvK1Vgfw=="],
@@ -279,6 +306,8 @@
 
     "nitro-hermes-windows64": ["nitro-hermes-windows64@0.0.0-g26fbb82fad39d9d06901adb1d6d630dacc84c877.b3bb940fc2ef06cd7", "", { "os": "win32", "cpu": "x64" }, "sha512-cUx2bJ+AeRmqxtcVounaWB2mx6WTte0+s9DaoNQtUb4soJJtZfhG1XWv2j9Ke/eh4uN7ad+cSe4WO9hRa7RtsA=="],
 
+    "nitro-mmkv": ["nitro-mmkv@0.3.0", "", { "dependencies": { "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8" } }, "sha512-irhefaTPNNerQJv8Ktm0SphDcaw28Mig29rNqc1KQBsPSLB2YGt6nq8sIyk2HnGqj+7IZfM+3cy+mzHlJi1u6g=="],
+
     "nitro-networking": ["nitro-networking@0.3.0", "", { "dependencies": { "event-target-shim": "5.0.1", "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8", "web-streams-polyfill": "4.2.0" } }, "sha512-sdSaHV0ey6v80WbwilxNxSdt5YtLErzzInOTjvyA0c5SXU2JJ7aG5oqTiYkz1xoDNZhxYpfYwW1RoH1jSxmVyQ=="],
 
     "nitro-ui-bundler": ["nitro-ui-bundler@0.3.0", "", { "dependencies": { "@vitejs/plugin-react": "6.3.0", "launch-editor": "^2.14.1", "nitro-hermes": "0.3.0", "nitro-networking": "0.3.0", "nitro-ui-core": "0.3.0", "nitro-ui-dev": "0.3.0", "nitro-ui-renderer": "0.3.0", "nitro-ui-runtime": "0.3.0", "oxc-transform-react": "0.156.0", "oxc-walker": "^1.1.1", "react-refresh": "^0.19.0", "rolldown": "1.3.4", "shiki": "^4.4.3", "vite": "8.4.0" } }, "sha512-8gi7sUu2tE4OlgR5IkCETgT30840wEKJ1qnNQV6w+POc3TDrKtGQQADhUNShnObu4gqtxOsISceTQoKVdBCo5w=="],
@@ -302,6 +331,8 @@
     "nitro-ui-renderer": ["nitro-ui-renderer@0.3.0", "", { "dependencies": { "@types/react-reconciler": "0.34.1", "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8", "nitro-ui-layout": "0.3.0", "nitro-ui-runtime": "0.3.0", "react": "19.3.0", "react-reconciler": "0.34.0" } }, "sha512-12FmDUAehxJqRpDS/GedThOEi7bPbEHWjJ6Lt/BpFXnBPid69xrjPyf04W1c1FohUvnYdCoKHaNsvdF3Comvjg=="],
 
     "nitro-ui-runtime": ["nitro-ui-runtime@0.3.0", "", { "dependencies": { "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8", "nitro-networking": "0.3.0", "nitro-ui-core": "0.3.0" } }, "sha512-+Sz0dsM21m+blTlVXQ9ccrFWt8S67CLLhcgXs6DXPlsLR+I+eFSukKx4UpmCXRKUctrfMdDXbRsOhwkaFROPvA=="],
+
+    "nitro-ui-tgfx": ["nitro-ui-tgfx@0.4.0", "", { "dependencies": { "@types/react-reconciler": "0.33.0", "react-reconciler": "0.33.0" }, "peerDependencies": { "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8", "nitro-ui-renderer": "^0.2.0", "react": "^19.2.0" } }, "sha512-hg0/l0EN6R8X+oCtqnYcoRGn20qc3XXPAp089bHUSkwoeDH9uw0RnudnjMKACs/+dMnKKFHK9GPikVfS58WbKw=="],
 
     "nitrogen": ["nitrogen@1.0.0-alpha.nightly.137.gd4793c40b8b8", "", { "dependencies": { "chalk": "^5.3.0", "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8", "ts-morph": "^28.0.0", "yargs": "^18.1.0", "zod": "^4.4.3" }, "bin": { "nitrogen": "bin/nitrogen.js" } }, "sha512-U+/MugSAIfM55gzXCFyND9vb2c4FCOWROr/TlYEHE3Bt+55lXmxEFsmK/ohdGL3n7jiDrrWcR2gf7uf55C9eHw=="],
 
@@ -401,6 +432,12 @@
 
     "cliui/string-width": ["string-width@7.2.0", "", { "dependencies": { "emoji-regex": "^10.3.0", "get-east-asian-width": "^1.0.0", "strip-ansi": "^7.1.0" } }, "sha512-tsaTIkKW9b4N+AEj+SVA+WhJzV7/zMhcSu78mLKWSk7cXMOSHsBKFWUs0fWwq8QyK3MgJBQRX6Gbi4kYbdvGkQ=="],
 
+    "nitro-ui-tgfx/@types/react-reconciler": ["@types/react-reconciler@0.33.0", "", { "peerDependencies": { "@types/react": "*" } }, "sha512-HZOXsKT0tGI9LlUw2LuedXsVeB88wFa536vVL0M6vE8zN63nI+sSr1ByxmPToP5K5bukaVscyeCJcF9guVNJ1g=="],
+
+    "nitro-ui-tgfx/react-reconciler": ["react-reconciler@0.33.0", "", { "dependencies": { "scheduler": "^0.27.0" }, "peerDependencies": { "react": "^19.2.0" } }, "sha512-KetWRytFv1epdpJc3J4G75I4WrplZE5jOL7Yq0p34+OVOKF4Se7WrdIdVC45XsSSmUTlht2FM/fM1FZb1mfQeA=="],
+
     "wrap-ansi/string-width": ["string-width@7.2.0", "", { "dependencies": { "emoji-regex": "^10.3.0", "get-east-asian-width": "^1.0.0", "strip-ansi": "^7.1.0" } }, "sha512-tsaTIkKW9b4N+AEj+SVA+WhJzV7/zMhcSu78mLKWSk7cXMOSHsBKFWUs0fWwq8QyK3MgJBQRX6Gbi4kYbdvGkQ=="],
+
+    "nitro-ui-tgfx/react-reconciler/scheduler": ["scheduler@0.27.0", "", {}, "sha512-eNv+WrVbKu1f3vbYJT/xtiF5syA5HPIMtf9IgY/nKg0sWqzAUEvqY/xm7OcZc/qafLx/iO9FgOmeSAp4v5ti/Q=="],
   }
 }

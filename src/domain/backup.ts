@@ -1,0 +1,981 @@
+import { addDaysISO, daysBetweenISO, todayISODate } from './format';
+import {
+  SCHEMA_VERSION,
+  type AppPreferences,
+  type Debt,
+  type DebtKind,
+  type ExtraPaymentRecord,
+  type FinancialState,
+  type ImportBackupResult,
+  type MovementFrequency,
+  type MovementKind,
+  type MovementRule,
+  type OccurrenceException,
+  type PocketId,
+  type PocketTransfer,
+  type Receivable,
+  type ThemeMode,
+} from './types';
+
+const VALID_POCKETS: ReadonlySet<string> = new Set<PocketId>([
+  'operating',
+  'remunerated',
+]);
+const VALID_KINDS: ReadonlySet<string> = new Set<MovementKind>([
+  'income',
+  'expense',
+]);
+const VALID_FREQUENCIES: ReadonlySet<string> = new Set<MovementFrequency>([
+  'once',
+  'monthly',
+  'semiannual',
+  'monthly_buffer',
+]);
+const VALID_DEBT_KINDS: ReadonlySet<string> = new Set<DebtKind>([
+  'credit_card',
+  'loan',
+]);
+const VALID_THEME_MODES: ReadonlySet<string> = new Set<ThemeMode>([
+  'light',
+  'dark',
+  'auto',
+]);
+const FORBIDDEN_RECORD_KEYS: ReadonlySet<string> = new Set([
+  '__proto__',
+  'constructor',
+  'prototype',
+]);
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+function hasOwn(obj: Record<string, unknown>, key: string): boolean {
+  return Object.prototype.hasOwnProperty.call(obj, key);
+}
+
+function isValidISODate(value: unknown): value is string {
+  if (typeof value !== 'string' || !ISO_DATE_RE.test(value)) {
+    return false;
+  }
+  try {
+    daysBetweenISO(value, value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= Number.MAX_SAFE_INTEGER;
+}
+
+function amountsAgree(actual: number, expected: number, ...operands: number[]): boolean {
+  if (actual === expected) return true;
+  if ([actual, expected, ...operands].every(Number.isInteger)) return false;
+  const scale = Math.max(1, Math.abs(actual), Math.abs(expected), ...operands.map(Math.abs));
+  const tolerance = Math.min(0.01, Math.max(1e-9, Number.EPSILON * scale * 4));
+  return Math.abs(actual - expected) <= tolerance;
+}
+
+function isIntInRange(value: unknown, min: number, max: number): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= min &&
+    value <= max
+  );
+}
+
+export function createEmptyFinancialState(
+  todayISO: string = todayISODate(),
+): FinancialState {
+  daysBetweenISO(todayISO, todayISO);
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    initialized: false,
+    anchorDateISO: todayISO,
+    pockets: {
+      operatingBalance: 0,
+      remuneratedBalance: 0,
+      remuneratedRateEA: 0,
+    },
+    liquidityFloor: 0,
+    rules: [],
+    exceptions: {},
+    paidOccurrenceKeys: {},
+    transfers: [],
+    debts: [],
+    receivables: [],
+  };
+}
+
+export function createSampleFinancialState(
+  todayISO: string = todayISODate(),
+): FinancialState {
+  daysBetweenISO(todayISO, todayISO);
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    initialized: true,
+    anchorDateISO: todayISO,
+    pockets: {
+      operatingBalance: 1_850_000,
+      remuneratedBalance: 4_200_000,
+      remuneratedRateEA: 0.11,
+    },
+    liquidityFloor: 1_200_000,
+    rules: [
+      {
+        id: 'sample-sal-1',
+        title: 'Salario quincena 1',
+        kind: 'income',
+        amount: 2_300_000,
+        frequency: 'monthly',
+        startDateISO: todayISO,
+        dayOfMonth: 15,
+        pocketId: 'operating',
+        category: 'Ingresos',
+        active: true,
+      },
+      {
+        id: 'sample-sal-2',
+        title: 'Salario quincena 2',
+        kind: 'income',
+        amount: 2_300_000,
+        frequency: 'monthly',
+        startDateISO: todayISO,
+        dayOfMonth: 30,
+        pocketId: 'operating',
+        category: 'Ingresos',
+        active: true,
+      },
+      {
+        id: 'sample-prima',
+        title: 'Prima legal de servicios',
+        kind: 'income',
+        amount: 2_300_000,
+        frequency: 'semiannual',
+        startDateISO: todayISO,
+        dayOfMonth: 15,
+        semiannualMonths: [6, 12],
+        pocketId: 'operating',
+        category: 'Prima',
+        active: true,
+      },
+      {
+        id: 'sample-arriendo',
+        title: 'Arriendo vivienda',
+        kind: 'expense',
+        amount: 1_550_000,
+        frequency: 'monthly',
+        startDateISO: todayISO,
+        dayOfMonth: 5,
+        pocketId: 'operating',
+        category: 'Vivienda',
+        active: true,
+      },
+      {
+        id: 'sample-servicios',
+        title: 'Servicios e internet',
+        kind: 'expense',
+        amount: 380_000,
+        frequency: 'monthly',
+        startDateISO: todayISO,
+        dayOfMonth: 12,
+        pocketId: 'operating',
+        category: 'Servicios',
+        active: true,
+      },
+      {
+        id: 'sample-colchon',
+        title: 'Colchón de gastos variables',
+        kind: 'expense',
+        amount: 850_000,
+        frequency: 'monthly_buffer',
+        startDateISO: todayISO,
+        dayOfMonth: 20,
+        pocketId: 'operating',
+        category: 'Variables',
+        active: true,
+      },
+      {
+        id: 'sample-once',
+        title: 'SOAT y mantenimiento',
+        kind: 'expense',
+        amount: 620_000,
+        frequency: 'once',
+        startDateISO: addDaysISO(todayISO, 25),
+        pocketId: 'operating',
+        category: 'Transporte',
+        active: true,
+      },
+    ],
+    exceptions: {},
+    paidOccurrenceKeys: {},
+    transfers: [
+      {
+        id: 'sample-tr-1',
+        from: 'operating',
+        to: 'remunerated',
+        amount: 500_000,
+        dateISO: addDaysISO(todayISO, 10),
+        note: 'Ahorro automático',
+      },
+    ],
+    debts: [
+      {
+        id: 'sample-debt-1',
+        name: 'Tarjeta de crédito',
+        kind: 'credit_card',
+        balance: 2_400_000,
+        monthlyPayment: 450_000,
+        annualRateEA: 0.28,
+        cutoffDay: 20,
+        paymentDay: 5,
+        extraPayments: [],
+        active: true,
+      },
+    ],
+    receivables: [
+      {
+        id: 'sample-rec-1',
+        debtor: 'Contacto de ejemplo',
+        title: 'Reembolso compartido',
+        amount: 350_000,
+        expectedDateISO: addDaysISO(todayISO, 15),
+        includedInProjection: true,
+        collected: false,
+      },
+    ],
+  };
+}
+
+export function exportBackupJson(
+  state: FinancialState,
+  preferences?: AppPreferences,
+): string {
+  const payload: {
+    schemaVersion: typeof SCHEMA_VERSION;
+    exportedAt: string;
+    state: FinancialState;
+    preferences?: AppPreferences;
+  } = {
+    schemaVersion: SCHEMA_VERSION,
+    exportedAt: new Date().toISOString(),
+    state,
+  };
+  if (preferences !== undefined) {
+    payload.preferences = preferences;
+  }
+  return JSON.stringify(payload, null, 2);
+}
+
+function validateRule(
+  raw: unknown,
+  index: number,
+): { ok: true; value: MovementRule } | { ok: false; error: string } {
+  if (!isPlainObject(raw)) {
+    return { ok: false, error: `Regla #${index + 1} inválida.` };
+  }
+  const id = hasOwn(raw, 'id') ? raw.id : undefined;
+  const title = hasOwn(raw, 'title') ? raw.title : undefined;
+  const kind = hasOwn(raw, 'kind') ? raw.kind : undefined;
+  const amount = hasOwn(raw, 'amount') ? raw.amount : undefined;
+  const frequency = hasOwn(raw, 'frequency') ? raw.frequency : undefined;
+  const startDateISO = hasOwn(raw, 'startDateISO') ? raw.startDateISO : undefined;
+  const endDateISO = hasOwn(raw, 'endDateISO') ? raw.endDateISO : undefined;
+  const dayOfMonth = hasOwn(raw, 'dayOfMonth') ? raw.dayOfMonth : undefined;
+  const semiannualMonths = hasOwn(raw, 'semiannualMonths')
+    ? raw.semiannualMonths
+    : undefined;
+  const pocketId = hasOwn(raw, 'pocketId') ? raw.pocketId : undefined;
+  const category = hasOwn(raw, 'category') ? raw.category : undefined;
+  const active = hasOwn(raw, 'active') ? raw.active : undefined;
+
+
+  if (typeof id !== 'string' || id.trim() === '') {
+    return { ok: false, error: `La regla #${index + 1} no tiene identificador válido.` };
+  }
+  if (typeof title !== 'string' || title.trim() === '') {
+    return { ok: false, error: `La regla "${id}" requiere un título válido.` };
+  }
+  if (typeof kind !== 'string' || !VALID_KINDS.has(kind)) {
+    return { ok: false, error: `Tipo de movimiento inválido en regla "${id}".` };
+  }
+  if (!isFiniteNumber(amount) || amount < 0) {
+    return { ok: false, error: `El monto de la regla "${id}" debe ser un número no negativo.` };
+  }
+  if (typeof frequency !== 'string' || !VALID_FREQUENCIES.has(frequency)) {
+    return { ok: false, error: `Frecuencia inválida en regla "${id}".` };
+  }
+  if (!isValidISODate(startDateISO)) {
+    return { ok: false, error: `Fecha de inicio inválida en regla "${id}".` };
+  }
+  if (endDateISO !== undefined && !isValidISODate(endDateISO)) {
+    return { ok: false, error: `Fecha de fin inválida en regla "${id}".` };
+  }
+  if (dayOfMonth !== undefined && !isIntInRange(dayOfMonth, 1, 31)) {
+    return { ok: false, error: `Día del mes inválido en regla "${id}".` };
+  }
+  let validSemiannual: [number, number] | undefined;
+  if (semiannualMonths !== undefined) {
+    if (
+      !Array.isArray(semiannualMonths) ||
+      semiannualMonths.length !== 2 ||
+      !isIntInRange(semiannualMonths[0], 1, 12) ||
+      !isIntInRange(semiannualMonths[1], 1, 12)
+    ) {
+      return { ok: false, error: `Meses semestrales inválidos en regla "${id}".` };
+    }
+    validSemiannual = [semiannualMonths[0], semiannualMonths[1]];
+  }
+  if (typeof pocketId !== 'string' || !VALID_POCKETS.has(pocketId)) {
+    return { ok: false, error: `Bolsillo inválido en regla "${id}".` };
+  }
+  if (typeof category !== 'string') {
+    return { ok: false, error: `Categoría inválida en regla "${id}".` };
+  }
+  if (typeof active !== 'boolean') {
+    return { ok: false, error: `Estado activo inválido en regla "${id}".` };
+  }
+
+  const rule: MovementRule = {
+    id,
+    title,
+    kind: kind as MovementKind,
+    amount,
+    frequency: frequency as MovementFrequency,
+    startDateISO,
+    pocketId: pocketId as PocketId,
+    category,
+    active,
+  };
+  if (endDateISO !== undefined) rule.endDateISO = endDateISO;
+  if (dayOfMonth !== undefined) rule.dayOfMonth = dayOfMonth;
+  if (validSemiannual !== undefined) rule.semiannualMonths = validSemiannual;
+
+  return { ok: true, value: rule };
+}
+
+function validateExtraPayment(
+  raw: unknown,
+  debtId: string,
+  index: number,
+): { ok: true; value: ExtraPaymentRecord } | { ok: false; error: string } {
+  if (!isPlainObject(raw)) {
+    return { ok: false, error: `Abono extra #${index + 1} inválido en deuda "${debtId}".` };
+  }
+  const id = hasOwn(raw, 'id') ? raw.id : undefined;
+  const dateISO = hasOwn(raw, 'dateISO') ? raw.dateISO : undefined;
+  const amount = hasOwn(raw, 'amount') ? raw.amount : undefined;
+  const deductFromOperating = hasOwn(raw, 'deductFromOperating')
+    ? raw.deductFromOperating
+    : undefined;
+
+  if (typeof id !== 'string' || id.trim() === '') {
+    return { ok: false, error: `Abono extra sin identificador en deuda "${debtId}".` };
+  }
+  if (!isValidISODate(dateISO)) {
+    return { ok: false, error: `Fecha inválida en abono extra "${id}".` };
+  }
+  if (!isFiniteNumber(amount) || amount < 0) {
+    return { ok: false, error: `Monto inválido en abono extra "${id}".` };
+  }
+  if (
+    deductFromOperating !== undefined &&
+    typeof deductFromOperating !== 'boolean'
+  ) {
+    return { ok: false, error: `Campo deductFromOperating inválido en abono "${id}".` };
+  }
+
+  const rec: ExtraPaymentRecord = { id, dateISO, amount };
+  if (deductFromOperating !== undefined) {
+    rec.deductFromOperating = deductFromOperating;
+  }
+  return { ok: true, value: rec };
+}
+
+function validateDebt(
+  raw: unknown,
+  index: number,
+): { ok: true; value: Debt } | { ok: false; error: string } {
+  if (!isPlainObject(raw)) {
+    return { ok: false, error: `Deuda #${index + 1} inválida.` };
+  }
+  const id = hasOwn(raw, 'id') ? raw.id : undefined;
+  const name = hasOwn(raw, 'name') ? raw.name : undefined;
+  const kind = hasOwn(raw, 'kind') ? raw.kind : undefined;
+  const balance = hasOwn(raw, 'balance') ? raw.balance : undefined;
+  const monthlyPayment = hasOwn(raw, 'monthlyPayment') ? raw.monthlyPayment : undefined;
+  const annualRateEA = hasOwn(raw, 'annualRateEA') ? raw.annualRateEA : undefined;
+  const cutoffDay = hasOwn(raw, 'cutoffDay') ? raw.cutoffDay : undefined;
+  const paymentDay = hasOwn(raw, 'paymentDay') ? raw.paymentDay : undefined;
+  const extraPaymentsRaw = hasOwn(raw, 'extraPayments') ? raw.extraPayments : undefined;
+  const active = hasOwn(raw, 'active') ? raw.active : undefined;
+  const scheduleStartDateISO = hasOwn(raw, 'scheduleStartDateISO') ? raw.scheduleStartDateISO : undefined;
+  const paymentsRaw = hasOwn(raw, 'payments') ? raw.payments : undefined;
+
+  if (typeof id !== 'string' || id.trim() === '') {
+    return { ok: false, error: `La deuda #${index + 1} requiere identificador.` };
+  }
+  if (typeof name !== 'string' || name.trim() === '') {
+    return { ok: false, error: `La deuda "${id}" requiere un nombre válido.` };
+  }
+  if (typeof kind !== 'string' || !VALID_DEBT_KINDS.has(kind)) {
+    return { ok: false, error: `Tipo de deuda inválido en "${id}".` };
+  }
+  if (!isFiniteNumber(balance) || balance < 0) {
+    return { ok: false, error: `Saldo inválido en deuda "${id}".` };
+  }
+  if (!isFiniteNumber(monthlyPayment) || monthlyPayment < 0) {
+    return { ok: false, error: `Cuota mensual inválida en deuda "${id}".` };
+  }
+  if (!isFiniteNumber(annualRateEA) || annualRateEA < 0) {
+    return { ok: false, error: `Tasa E.A. inválida en deuda "${id}".` };
+  }
+  if (!isIntInRange(cutoffDay, 1, 31) || !isIntInRange(paymentDay, 1, 31)) {
+    return { ok: false, error: `Días de corte o pago inválidos en deuda "${id}".` };
+  }
+  if (!Array.isArray(extraPaymentsRaw)) {
+    return { ok: false, error: `Lista de abonos extra inválida en deuda "${id}".` };
+  }
+  if (typeof active !== 'boolean') {
+    return { ok: false, error: `Estado activo inválido en deuda "${id}".` };
+  }
+  if (scheduleStartDateISO !== undefined && !isValidISODate(scheduleStartDateISO)) {
+    return { ok: false, error: `Fecha inicial inválida en deuda "${id}".` };
+  }
+  if (paymentsRaw !== undefined && !Array.isArray(paymentsRaw)) {
+    return { ok: false, error: `Historial de pagos inválido en deuda "${id}".` };
+  }
+  const payments: NonNullable<Debt['payments']> = [];
+  const paymentIds = new Set<string>();
+  for (const item of paymentsRaw ?? []) {
+    if (!isPlainObject(item) || typeof item.id !== 'string' || item.id.trim() === '' || !isValidISODate(item.paidDateISO) || !isValidISODate(item.dueDateISO) || !isFiniteNumber(item.payment) || item.payment < 0 || !isFiniteNumber(item.interest) || item.interest < 0 || !isFiniteNumber(item.principal) || !isFiniteNumber(item.startingBalance) || item.startingBalance < 0 || !isFiniteNumber(item.endingBalance) || item.endingBalance < 0 || typeof item.cashDebited !== 'boolean' || (item.reversed !== undefined && typeof item.reversed !== 'boolean') || (item.reversalBlocked !== undefined && typeof item.reversalBlocked !== 'boolean')) {
+      return { ok: false, error: `Pago inválido en deuda "${id}".` };
+    }
+    if (paymentIds.has(item.id)) {
+      return { ok: false, error: `Identificador de pago duplicado en deuda "${id}".` };
+    }
+    if (!amountsAgree(item.principal, item.payment - item.interest, item.payment, item.interest) ||
+        !amountsAgree(item.endingBalance, item.startingBalance - item.principal, item.startingBalance, item.principal)) {
+      return { ok: false, error: `Los importes del pago en deuda "${id}" no coinciden.` };
+    }
+    paymentIds.add(item.id);
+    payments.push({ id: item.id, paidDateISO: item.paidDateISO, dueDateISO: item.dueDateISO, payment: item.payment, interest: item.interest, principal: item.principal, startingBalance: item.startingBalance, endingBalance: item.endingBalance, cashDebited: item.cashDebited, ...(item.reversed !== undefined ? { reversed: item.reversed } : {}), ...(item.reversalBlocked !== undefined ? { reversalBlocked: item.reversalBlocked } : {}) });
+  }
+
+  const extraPayments: ExtraPaymentRecord[] = [];
+  for (let i = 0; i < extraPaymentsRaw.length; i++) {
+    const ep = validateExtraPayment(extraPaymentsRaw[i], id, i);
+    if (!ep.ok) return ep;
+    extraPayments.push(ep.value);
+  }
+
+  return {
+    ok: true,
+    value: {
+      id,
+      name,
+      kind: kind as DebtKind,
+      balance,
+      monthlyPayment,
+      annualRateEA,
+      cutoffDay,
+      paymentDay,
+      extraPayments,
+      active,
+      ...(scheduleStartDateISO !== undefined ? { scheduleStartDateISO } : {}),
+      ...(paymentsRaw !== undefined ? { payments } : {}),
+    },
+  };
+}
+
+function validateReceivable(
+  raw: unknown,
+  index: number,
+): { ok: true; value: Receivable } | { ok: false; error: string } {
+  if (!isPlainObject(raw)) {
+    return { ok: false, error: `Cuenta por cobrar #${index + 1} inválida.` };
+  }
+  const id = hasOwn(raw, 'id') ? raw.id : undefined;
+  const debtor = hasOwn(raw, 'debtor') ? raw.debtor : undefined;
+  const title = hasOwn(raw, 'title') ? raw.title : undefined;
+  const amount = hasOwn(raw, 'amount') ? raw.amount : undefined;
+  const expectedDateISO = hasOwn(raw, 'expectedDateISO')
+    ? raw.expectedDateISO
+    : undefined;
+  const includedInProjection = hasOwn(raw, 'includedInProjection')
+    ? raw.includedInProjection
+    : undefined;
+  const collected = hasOwn(raw, 'collected') ? raw.collected : undefined;
+  const collectionCredit = hasOwn(raw, 'collectionCredit') ? raw.collectionCredit : undefined;
+
+  if (typeof id !== 'string' || id.trim() === '') {
+    return { ok: false, error: `Cuenta por cobrar #${index + 1} sin identificador.` };
+  }
+  if (typeof debtor !== 'string') {
+    return { ok: false, error: `Nombre del deudor inválido en "${id}".` };
+  }
+  if (typeof title !== 'string' || title.trim() === '') {
+    return { ok: false, error: `Concepto inválido en cuenta por cobrar "${id}".` };
+  }
+  if (!isFiniteNumber(amount) || amount < 0) {
+    return { ok: false, error: `Monto inválido en cuenta por cobrar "${id}".` };
+  }
+  if (!isValidISODate(expectedDateISO)) {
+    return { ok: false, error: `Fecha esperada inválida en cuenta por cobrar "${id}".` };
+  }
+  if (typeof includedInProjection !== 'boolean' || typeof collected !== 'boolean') {
+    return { ok: false, error: `Banderas inválidas en cuenta por cobrar "${id}".` };
+  }
+  if (collectionCredit !== undefined && (!isFiniteNumber(collectionCredit) || collectionCredit < 0)) {
+    return { ok: false, error: `Abono de cobro inválido en cuenta por cobrar "${id}".` };
+  }
+
+  return {
+    ok: true,
+    value: {
+      id,
+      debtor,
+      title,
+      amount,
+      expectedDateISO,
+      includedInProjection,
+      collected,
+      ...(collectionCredit !== undefined ? { collectionCredit } : {}),
+    },
+  };
+}
+
+function validateTransfer(
+  raw: unknown,
+  index: number,
+): { ok: true; value: PocketTransfer } | { ok: false; error: string } {
+  if (!isPlainObject(raw)) {
+    return { ok: false, error: `Transferencia #${index + 1} inválida.` };
+  }
+  const id = hasOwn(raw, 'id') ? raw.id : undefined;
+  const from = hasOwn(raw, 'from') ? raw.from : undefined;
+  const to = hasOwn(raw, 'to') ? raw.to : undefined;
+  const amount = hasOwn(raw, 'amount') ? raw.amount : undefined;
+  const dateISO = hasOwn(raw, 'dateISO') ? raw.dateISO : undefined;
+  const note = hasOwn(raw, 'note') ? raw.note : undefined;
+  const completedAtISO = hasOwn(raw, 'completedAtISO') ? raw.completedAtISO : undefined;
+
+  if (typeof id !== 'string' || id.trim() === '') {
+    return { ok: false, error: `Transferencia #${index + 1} sin identificador.` };
+  }
+  if (
+    typeof from !== 'string' ||
+    !VALID_POCKETS.has(from) ||
+    typeof to !== 'string' ||
+    !VALID_POCKETS.has(to)
+  ) {
+    return { ok: false, error: `Bolsillos inválidos en transferencia "${id}".` };
+  }
+  if (!isFiniteNumber(amount) || amount < 0) {
+    return { ok: false, error: `Monto inválido en transferencia "${id}".` };
+  }
+  if (!isValidISODate(dateISO)) {
+    return { ok: false, error: `Fecha inválida en transferencia "${id}".` };
+  }
+  if (note !== undefined && typeof note !== 'string') {
+    return { ok: false, error: `Nota inválida en transferencia "${id}".` };
+  }
+  if (completedAtISO !== undefined && !isValidISODate(completedAtISO)) {
+    return { ok: false, error: `Fecha de ejecución inválida en transferencia "${id}".` };
+  }
+
+  const tr: PocketTransfer = {
+    id,
+    from: from as PocketId,
+    to: to as PocketId,
+    amount,
+    dateISO,
+  };
+  if (note !== undefined) tr.note = note;
+  if (completedAtISO !== undefined) tr.completedAtISO = completedAtISO;
+  return { ok: true, value: tr };
+}
+
+function validateFinancialStateObject(
+  raw: Record<string, unknown>,
+): { ok: true; value: FinancialState } | { ok: false; error: string } {
+  const schemaVersion = hasOwn(raw, 'schemaVersion') ? raw.schemaVersion : undefined;
+  if (schemaVersion !== SCHEMA_VERSION) {
+    return {
+      ok: false,
+      error: `Versión de esquema no soportada (${String(schemaVersion)}). Se esperaba ${SCHEMA_VERSION}.`,
+    };
+  }
+
+  const initialized = hasOwn(raw, 'initialized') ? raw.initialized : undefined;
+  const anchorDateISO = hasOwn(raw, 'anchorDateISO') ? raw.anchorDateISO : undefined;
+  const pendingSinceISO = hasOwn(raw, 'pendingSinceISO') ? raw.pendingSinceISO : undefined;
+  const lastReconciledAt = hasOwn(raw, 'lastReconciledAt')
+    ? raw.lastReconciledAt
+    : undefined;
+  const cashAccruedThroughISO = hasOwn(raw, 'cashAccruedThroughISO') ? raw.cashAccruedThroughISO : undefined;
+  const pocketsRaw = hasOwn(raw, 'pockets') ? raw.pockets : undefined;
+  const liquidityFloor = hasOwn(raw, 'liquidityFloor')
+    ? raw.liquidityFloor
+    : undefined;
+  const rulesRaw = hasOwn(raw, 'rules') ? raw.rules : undefined;
+  const exceptionsRaw = hasOwn(raw, 'exceptions') ? raw.exceptions : undefined;
+  const paidRaw = hasOwn(raw, 'paidOccurrenceKeys')
+    ? raw.paidOccurrenceKeys
+    : undefined;
+  const adjustmentsRaw = hasOwn(raw, 'paidOccurrenceAdjustments')
+    ? raw.paidOccurrenceAdjustments
+    : undefined;
+  const snapshotsRaw = hasOwn(raw, 'paidOccurrenceSnapshots')
+    ? raw.paidOccurrenceSnapshots
+    : undefined;
+  const transfersRaw = hasOwn(raw, 'transfers') ? raw.transfers : undefined;
+  const debtsRaw = hasOwn(raw, 'debts') ? raw.debts : undefined;
+  const receivablesRaw = hasOwn(raw, 'receivables') ? raw.receivables : undefined;
+
+  if (typeof initialized !== 'boolean') {
+    return { ok: false, error: 'El campo "initialized" debe ser booleano.' };
+  }
+  if (!isValidISODate(anchorDateISO)) {
+    return { ok: false, error: 'La fecha base "anchorDateISO" no es una fecha ISO válida.' };
+  }
+  if (pendingSinceISO !== undefined && !isValidISODate(pendingSinceISO)) {
+    return { ok: false, error: 'La fecha inicial de pendientes no es válida.' };
+  }
+  if (lastReconciledAt !== undefined && typeof lastReconciledAt !== 'string') {
+    return { ok: false, error: 'El campo "lastReconciledAt" debe ser texto.' };
+  }
+  if (cashAccruedThroughISO !== undefined && !isValidISODate(cashAccruedThroughISO)) {
+    return { ok: false, error: 'La fecha de acumulación del bolsillo no es válida.' };
+  }
+  if (!isPlainObject(pocketsRaw)) {
+    return { ok: false, error: 'Falta la sección obligatoria de bolsillos ("pockets").' };
+  }
+
+  const operatingBalance = hasOwn(pocketsRaw, 'operatingBalance')
+    ? pocketsRaw.operatingBalance
+    : undefined;
+  const remuneratedBalance = hasOwn(pocketsRaw, 'remuneratedBalance')
+    ? pocketsRaw.remuneratedBalance
+    : undefined;
+  const remuneratedRateEA = hasOwn(pocketsRaw, 'remuneratedRateEA')
+    ? pocketsRaw.remuneratedRateEA
+    : undefined;
+
+  if (
+    !isFiniteNumber(operatingBalance) ||
+    !isFiniteNumber(remuneratedBalance) ||
+    !isFiniteNumber(remuneratedRateEA) ||
+    remuneratedRateEA < 0
+  ) {
+    return {
+      ok: false,
+      error: 'Los saldos o la tasa E.A. de los bolsillos contienen valores inválidos.',
+    };
+  }
+
+  if (!isFiniteNumber(liquidityFloor) || liquidityFloor < 0) {
+    return { ok: false, error: 'El piso mínimo de liquidez debe ser un número no negativo.' };
+  }
+
+  if (!Array.isArray(rulesRaw)) {
+    return { ok: false, error: 'Falta la lista de reglas de movimientos.' };
+  }
+  const rules: MovementRule[] = [];
+  const ruleIds = new Set<string>();
+  for (let i = 0; i < rulesRaw.length; i++) {
+    const r = validateRule(rulesRaw[i], i);
+    if (!r.ok) return r;
+    if (ruleIds.has(r.value.id)) return { ok: false, error: `Identificador de movimiento duplicado: "${r.value.id}".` };
+    ruleIds.add(r.value.id);
+    rules.push(r.value);
+  }
+
+  if (!isPlainObject(exceptionsRaw)) {
+    return { ok: false, error: 'El mapa de excepciones puntuales es inválido.' };
+  }
+  const exceptions: Record<string, OccurrenceException> = {};
+  for (const key of Object.keys(exceptionsRaw)) {
+    if (FORBIDDEN_RECORD_KEYS.has(key)) continue;
+    const item = exceptionsRaw[key];
+    if (!isPlainObject(item)) {
+      return { ok: false, error: `Excepción "${key}" inválida.` };
+    }
+    const excKey = hasOwn(item, 'key') ? item.key : undefined;
+    const ruleId = hasOwn(item, 'ruleId') ? item.ruleId : undefined;
+    const originalDateISO = hasOwn(item, 'originalDateISO')
+      ? item.originalDateISO
+      : undefined;
+    const skipped = hasOwn(item, 'skipped') ? item.skipped : undefined;
+    const overrideAmount = hasOwn(item, 'overrideAmount')
+      ? item.overrideAmount
+      : undefined;
+    const overrideDateISO = hasOwn(item, 'overrideDateISO')
+      ? item.overrideDateISO
+      : undefined;
+    const overrideTitle = hasOwn(item, 'overrideTitle')
+      ? item.overrideTitle
+      : undefined;
+
+    if (
+      typeof excKey !== 'string' ||
+      typeof ruleId !== 'string' ||
+      !isValidISODate(originalDateISO)
+    ) {
+      return { ok: false, error: `Datos obligatorios inválidos en excepción "${key}".` };
+    }
+    if (key !== excKey || key !== `${ruleId}:${originalDateISO}`) {
+      return { ok: false, error: `La identidad de la excepción "${key}" no coincide con su regla y fecha original.` };
+    }
+    if (skipped !== undefined && typeof skipped !== 'boolean') {
+      return { ok: false, error: `Valor "skipped" inválido en excepción "${key}".` };
+    }
+    if (
+      overrideAmount !== undefined &&
+      (!isFiniteNumber(overrideAmount) || overrideAmount < 0)
+    ) {
+      return { ok: false, error: `Monto sobrescrito inválido en excepción "${key}".` };
+    }
+    if (overrideDateISO !== undefined && !isValidISODate(overrideDateISO)) {
+      return { ok: false, error: `Fecha sobrescrita inválida en excepción "${key}".` };
+    }
+    if (overrideTitle !== undefined && typeof overrideTitle !== 'string') {
+      return { ok: false, error: `Título sobrescrito inválido en excepción "${key}".` };
+    }
+
+    const cleanExc: OccurrenceException = {
+      key: excKey,
+      ruleId,
+      originalDateISO,
+    };
+    if (skipped !== undefined) cleanExc.skipped = skipped;
+    if (overrideAmount !== undefined) cleanExc.overrideAmount = overrideAmount;
+    if (overrideDateISO !== undefined) cleanExc.overrideDateISO = overrideDateISO;
+    if (overrideTitle !== undefined) cleanExc.overrideTitle = overrideTitle;
+    exceptions[key] = cleanExc;
+  }
+
+  if (!isPlainObject(paidRaw)) {
+    return { ok: false, error: 'El registro de ocurrencias pagadas es inválido.' };
+  }
+  const paidOccurrenceKeys: Record<string, boolean> = {};
+  for (const key of Object.keys(paidRaw)) {
+    if (FORBIDDEN_RECORD_KEYS.has(key)) continue;
+    const val = paidRaw[key];
+    if (typeof val !== 'boolean') {
+      return { ok: false, error: `Estado de pago inválido para "${key}".` };
+    }
+    paidOccurrenceKeys[key] = val;
+  }
+
+  const paidOccurrenceAdjustments: NonNullable<FinancialState['paidOccurrenceAdjustments']> = {};
+  if (adjustmentsRaw !== undefined) {
+    if (!isPlainObject(adjustmentsRaw)) return { ok: false, error: 'El registro de ajustes de pagos es inválido.' };
+    for (const [key, value] of Object.entries(adjustmentsRaw)) {
+      if (FORBIDDEN_RECORD_KEYS.has(key)) continue;
+      if (!isPlainObject(value) || typeof value.pocketId !== 'string' || !VALID_POCKETS.has(value.pocketId) || !isFiniteNumber(value.amount)) {
+        return { ok: false, error: `Ajuste de pago inválido para "${key}".` };
+      }
+      paidOccurrenceAdjustments[key] = { pocketId: value.pocketId as PocketId, amount: value.amount };
+    }
+  }
+
+  const paidOccurrenceSnapshots: NonNullable<FinancialState['paidOccurrenceSnapshots']> = {};
+  if (snapshotsRaw !== undefined) {
+    if (!isPlainObject(snapshotsRaw)) return { ok: false, error: 'El historial de pagos es inválido.' };
+    for (const [key, value] of Object.entries(snapshotsRaw)) {
+      if (FORBIDDEN_RECORD_KEYS.has(key)) continue;
+      if (!isPlainObject(value) || paidOccurrenceKeys[key] !== true ||
+          typeof value.title !== 'string' || typeof value.category !== 'string' ||
+          (value.kind !== 'income' && value.kind !== 'expense') ||
+          !isFiniteNumber(value.amount) ||
+          (value.kind === 'income' && value.amount < 0) ||
+          (value.kind === 'expense' && value.amount > 0) ||
+          typeof value.pocketId !== 'string' || !VALID_POCKETS.has(value.pocketId) ||
+          !isValidISODate(value.scheduledDateISO)) {
+        return { ok: false, error: `Historial de pago inválido para "${key}".` };
+      }
+      paidOccurrenceSnapshots[key] = {
+        title: value.title, category: value.category, kind: value.kind,
+        amount: value.amount, pocketId: value.pocketId as PocketId,
+        scheduledDateISO: value.scheduledDateISO,
+      };
+    }
+  }
+
+  if (!Array.isArray(transfersRaw)) {
+    return { ok: false, error: 'La lista de transferencias entre bolsillos es inválida.' };
+  }
+  const transfers: PocketTransfer[] = [];
+  const transferIds = new Set<string>();
+  for (let i = 0; i < transfersRaw.length; i++) {
+    const tr = validateTransfer(transfersRaw[i], i);
+    if (!tr.ok) return tr;
+    if (transferIds.has(tr.value.id)) return { ok: false, error: `Identificador de transferencia duplicado: "${tr.value.id}".` };
+    transferIds.add(tr.value.id);
+    transfers.push(tr.value);
+  }
+
+  if (!Array.isArray(debtsRaw)) {
+    return { ok: false, error: 'La lista de deudas es inválida.' };
+  }
+  const debts: Debt[] = [];
+  const debtIds = new Set<string>();
+  for (let i = 0; i < debtsRaw.length; i++) {
+    const d = validateDebt(debtsRaw[i], i);
+    if (!d.ok) return d;
+    if (debtIds.has(d.value.id)) return { ok: false, error: `Identificador de deuda duplicado: "${d.value.id}".` };
+    debtIds.add(d.value.id);
+    debts.push(d.value);
+  }
+
+  if (!Array.isArray(receivablesRaw)) {
+    return { ok: false, error: 'La lista de cuentas por cobrar ("Me deben") es inválida.' };
+  }
+  const receivables: Receivable[] = [];
+  const receivableIds = new Set<string>();
+  for (let i = 0; i < receivablesRaw.length; i++) {
+    const rec = validateReceivable(receivablesRaw[i], i);
+    if (!rec.ok) return rec;
+    if (receivableIds.has(rec.value.id)) return { ok: false, error: `Identificador de cuenta por cobrar duplicado: "${rec.value.id}".` };
+    receivableIds.add(rec.value.id);
+    receivables.push(rec.value);
+  }
+
+  const state: FinancialState = {
+    schemaVersion: SCHEMA_VERSION,
+    initialized,
+    anchorDateISO,
+    ...(pendingSinceISO !== undefined ? { pendingSinceISO } : {}),
+    pockets: {
+      operatingBalance,
+      remuneratedBalance,
+      remuneratedRateEA,
+    },
+    liquidityFloor,
+    rules,
+    exceptions,
+    paidOccurrenceKeys,
+    ...(adjustmentsRaw !== undefined ? { paidOccurrenceAdjustments } : {}),
+    ...(snapshotsRaw !== undefined ? { paidOccurrenceSnapshots } : {}),
+    transfers,
+    debts,
+    receivables,
+  };
+  if (lastReconciledAt !== undefined) {
+    state.lastReconciledAt = lastReconciledAt;
+  }
+  if (cashAccruedThroughISO !== undefined) state.cashAccruedThroughISO = cashAccruedThroughISO;
+
+  return { ok: true, value: state };
+}
+
+function validatePreferences(
+  raw: unknown,
+): { ok: true; value: AppPreferences } | { ok: false; error: string } {
+  if (!isPlainObject(raw)) {
+    return { ok: false, error: 'Las preferencias del respaldo son inválidas.' };
+  }
+  const themeMode = hasOwn(raw, 'themeMode') ? raw.themeMode : undefined;
+  const defaultHorizonDays = hasOwn(raw, 'defaultHorizonDays')
+    ? raw.defaultHorizonDays
+    : undefined;
+
+  if (typeof themeMode !== 'string' || !VALID_THEME_MODES.has(themeMode)) {
+    return { ok: false, error: 'El modo de tema en preferencias es inválido.' };
+  }
+  if (defaultHorizonDays !== 90 && defaultHorizonDays !== 365) {
+    return { ok: false, error: 'El horizonte predeterminado en preferencias es inválido.' };
+  }
+
+  return {
+    ok: true,
+    value: {
+      themeMode: themeMode as ThemeMode,
+      defaultHorizonDays,
+    },
+  };
+}
+
+export function importBackupJson(rawJson: string): ImportBackupResult {
+  if (typeof rawJson !== 'string' || rawJson.trim() === '') {
+    return {
+      ok: false,
+      error: 'El archivo de respaldo está vacío o no contiene texto JSON válido.',
+    };
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch {
+    return {
+      ok: false,
+      error: 'El respaldo no tiene formato JSON válido. Verifica el contenido e inténtalo de nuevo.',
+    };
+  }
+
+  if (!isPlainObject(parsed)) {
+    return {
+      ok: false,
+      error: 'El respaldo debe ser un objeto JSON válido.',
+    };
+  }
+
+  const hasWrappedState = hasOwn(parsed, 'state');
+  let rawStateObj: unknown;
+  let rawPrefs: unknown;
+
+  if (hasWrappedState) {
+    const outerVersion = hasOwn(parsed, 'schemaVersion')
+      ? parsed.schemaVersion
+      : undefined;
+    if (outerVersion !== SCHEMA_VERSION) {
+      return {
+        ok: false,
+        error: `Versión de respaldo incompatible (${String(outerVersion)}). Se esperaba la versión ${SCHEMA_VERSION}.`,
+      };
+    }
+    rawStateObj = parsed.state;
+    rawPrefs = hasOwn(parsed, 'preferences') ? parsed.preferences : undefined;
+  } else {
+    rawStateObj = parsed;
+  }
+
+  if (!isPlainObject(rawStateObj)) {
+    return {
+      ok: false,
+      error: 'El respaldo no contiene un estado financiero válido.',
+    };
+  }
+
+  const validatedState = validateFinancialStateObject(rawStateObj);
+  if (!validatedState.ok) {
+    return validatedState;
+  }
+
+  if (rawPrefs !== undefined) {
+    const validatedPrefs = validatePreferences(rawPrefs);
+    if (!validatedPrefs.ok) {
+      return validatedPrefs;
+    }
+    return {
+      ok: true,
+      state: validatedState.value,
+      preferences: validatedPrefs.value,
+    };
+  }
+
+  return {
+    ok: true,
+    state: validatedState.value,
+  };
+}

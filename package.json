@@ -1,27 +1,36 @@
 {
-  "name": "sanquincena",
-  "private": true,
-  "type": "module",
+  "dependencies": {
+    "nitro-mmkv": "0.3.0",
+    "nitro-ui-cli": "0.3.0",
+    "nitro-ui-core": "0.3.0",
+    "nitro-ui-glass": "0.3.0",
+    "nitro-ui-navigation": "0.3.0",
+    "nitro-ui-renderer": "0.3.0",
+    "nitro-ui-tgfx": "0.4.0",
+    "react": "19.3.0",
+    "app-backupfiles": "workspace:*",
+    "app-accessibilitycontrol": "workspace:*"
+  },
   "workspaces": [
     "Modules/*"
   ],
+  "name": "sanquincena",
+  "private": true,
+  "type": "module",
   "scripts": {
     "postinstall": "nitro-ui prepare",
     "start": "nitro-ui start",
     "ios": "nitro-ui ios",
     "android": "nitro-ui android",
-    "typecheck": "tsc --noEmit"
-  },
-  "dependencies": {
-    "nitro-ui-core": "0.3.0",
-    "nitro-ui-renderer": "0.3.0",
-    "nitro-ui-navigation": "0.3.0",
-    "nitro-ui-glass": "0.3.0",
-    "nitro-ui-cli": "0.3.0",
-    "react": "19.3.0"
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
   },
   "devDependencies": {
     "@types/react": "19.3.0",
     "typescript": "7.0.2"
+  },
+  "patchedDependencies": {
+    "nitro-ui-renderer@0.3.0": "patches/nitro-ui-renderer@0.3.0.patch",
+    "nitro-ui-navigation@0.3.0": "patches/nitro-ui-navigation@0.3.0.patch"
   }
 }

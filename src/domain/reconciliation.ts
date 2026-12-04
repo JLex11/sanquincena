@@ -1,0 +1,84 @@
+import { daysBetweenISO } from './format';
+import type { FinancialState, ReconcileBalanceInput } from './types';
+
+function normalizeCopInt(value: number): number {
+  const rounded = Math.round(value);
+  return Object.is(rounded, -0) || rounded === 0 ? 0 : rounded;
+}
+
+export function reconcileRealBalanceToday(
+  state: FinancialState,
+  adjustment: ReconcileBalanceInput,
+  todayISO: string,
+): FinancialState {
+  daysBetweenISO(todayISO, todayISO);
+  if (state.anchorDateISO > todayISO || (state.cashAccruedThroughISO !== undefined && state.cashAccruedThroughISO > todayISO)) {
+    throw new RangeError('La fecha del dispositivo es anterior a la fecha del saldo guardado.');
+  }
+
+  if (
+    adjustment.operatingBalance !== undefined &&
+    !Number.isFinite(adjustment.operatingBalance)
+  ) {
+    throw new RangeError('El saldo de cuenta operativa debe ser un número finito.');
+  }
+  if (
+    adjustment.remuneratedBalance !== undefined &&
+    !Number.isFinite(adjustment.remuneratedBalance)
+  ) {
+    throw new RangeError('El saldo del bolsillo remunerado debe ser un número finito.');
+  }
+  if (
+    adjustment.totalOperatingAdjustment !== undefined &&
+    !Number.isFinite(adjustment.totalOperatingAdjustment)
+  ) {
+    throw new RangeError('El saldo total real debe ser un número finito.');
+  }
+
+  const remuneratedBalance =
+    adjustment.remuneratedBalance !== undefined
+      ? normalizeCopInt(adjustment.remuneratedBalance)
+      : state.pockets.remuneratedBalance;
+
+  let operatingBalance = state.pockets.operatingBalance;
+  if (adjustment.operatingBalance !== undefined) {
+    operatingBalance = normalizeCopInt(adjustment.operatingBalance);
+  } else if (adjustment.totalOperatingAdjustment !== undefined) {
+    operatingBalance =
+      normalizeCopInt(adjustment.totalOperatingAdjustment) - remuneratedBalance;
+  }
+
+  return {
+    ...state,
+    initialized: true,
+    anchorDateISO: todayISO,
+    pendingSinceISO: state.pendingSinceISO ?? state.anchorDateISO,
+    cashAccruedThroughISO: todayISO,
+    lastReconciledAt: new Date().toISOString(),
+    paidOccurrenceAdjustments: Object.fromEntries(
+      Object.entries(state.paidOccurrenceAdjustments ?? {}).filter(([, entry]) =>
+        entry.pocketId === 'operating'
+          ? adjustment.operatingBalance === undefined && adjustment.totalOperatingAdjustment === undefined
+          : adjustment.remuneratedBalance === undefined,
+      ),
+    ),
+    receivables: state.receivables.map((receivable) =>
+      receivable.collectionCredit === undefined ||
+      (adjustment.operatingBalance === undefined && adjustment.totalOperatingAdjustment === undefined)
+        ? receivable
+        : { ...receivable, collectionCredit: 0 },
+    ),
+    debts: state.debts.map((debt) => ({
+      ...debt,
+      scheduleStartDateISO: debt.scheduleStartDateISO ?? state.anchorDateISO,
+      ...(debt.payments && (adjustment.operatingBalance !== undefined || adjustment.totalOperatingAdjustment !== undefined)
+        ? { payments: debt.payments.map((payment) => ({ ...payment, cashDebited: false })) }
+        : {}),
+    })),
+    pockets: {
+      ...state.pockets,
+      operatingBalance,
+      remuneratedBalance,
+    },
+  };
+}

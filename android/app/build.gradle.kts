@@ -4,6 +4,15 @@ plugins {
   id("com.margelo.nitroui")
 }
 
+val releaseStorePath = System.getenv("SANQUINCENA_KEYSTORE_PATH")
+val releaseStorePassword = System.getenv("SANQUINCENA_KEYSTORE_PASSWORD")
+val releaseKeyAlias = System.getenv("SANQUINCENA_KEY_ALIAS")
+val releaseKeyPassword = System.getenv("SANQUINCENA_KEY_PASSWORD")
+val hasReleaseSigning = listOf(releaseStorePath, releaseStorePassword, releaseKeyAlias, releaseKeyPassword).all { !it.isNullOrBlank() }
+if (!hasReleaseSigning && listOf(releaseStorePath, releaseStorePassword, releaseKeyAlias, releaseKeyPassword).any { !it.isNullOrBlank() }) {
+  throw GradleException("Para firmar release configura las cuatro variables SANQUINCENA_KEYSTORE_PATH, SANQUINCENA_KEYSTORE_PASSWORD, SANQUINCENA_KEY_ALIAS y SANQUINCENA_KEY_PASSWORD.")
+}
+
 android {
   namespace = "com.example.sanquincena"
   compileSdk = 36
@@ -22,6 +31,14 @@ android {
       keyAlias = "androiddebugkey"
       keyPassword = "android"
     }
+    if (hasReleaseSigning) {
+      create("production") {
+        storeFile = file(releaseStorePath!!)
+        storePassword = releaseStorePassword
+        keyAlias = releaseKeyAlias
+        keyPassword = releaseKeyPassword
+      }
+    }
   }
   buildTypes {
     getByName("debug") {
@@ -31,9 +48,7 @@ android {
       isMinifyEnabled = true
       isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-      // Caution! In production, you need to generate your own keystore file.
-      // See https://developer.android.com/studio/publish/app-signing.
-      signingConfig = signingConfigs.getByName("debug")
+      signingConfig = if (hasReleaseSigning) signingConfigs.getByName("production") else null
     }
   }
 }

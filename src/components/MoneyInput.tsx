@@ -1,0 +1,346 @@
+import {
+  type Ref,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import {
+  AnimationCurve,
+  TapGestureRecognizer,
+  Text,
+  TextInput,
+  type TextInputChange,
+  type TextInputEdit,
+  type TextInputRef,
+  View,
+  type ViewRef,
+} from 'nitro-ui-renderer';
+import { applyCopTextEdit, parseCopDigits } from '../domain/format';
+import {
+  type FieldQuickAction,
+  QuickActionsRow,
+} from './ui/TextField';
+import { useAccessibility } from './ui/useAccessibility';
+import {
+  type LayoutProps,
+  hairlineBorderLayout,
+  hairlineBorderStyle,
+  useTheme,
+} from '../theme/tokens';
+
+export interface MoneyInputHandle {
+  setAmount: (amount: number) => void;
+  focus: () => boolean;
+  blur: () => boolean;
+  readonly nativeInput: TextInputRef | null;
+}
+
+export interface MoneyInputProps {
+  value: number;
+  onChangeValue: (amount: number) => void;
+  label?: string;
+  hint?: string;
+  error?: string;
+  placeholder?: string;
+  maxDigits?: number;
+  initialEmptyIfZero?: boolean;
+  autoFocus?: boolean;
+  hideClear?: boolean;
+  dimmed?: boolean;
+  quickActions?: ReadonlyArray<FieldQuickAction>;
+  ref?: Ref<MoneyInputHandle>;
+  layout?: LayoutProps;
+}
+
+function formatAmountForInput(
+  amount: number,
+  maxDigits: number,
+  initialEmptyIfZero: boolean,
+): string {
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return initialEmptyIfZero ? '' : '0';
+  }
+  return applyCopTextEdit('', String(Math.round(amount)), maxDigits);
+}
+
+export function MoneyInput({
+  value,
+  onChangeValue,
+  label,
+  hint,
+  error,
+  placeholder = '0',
+  maxDigits = 12,
+  initialEmptyIfZero = true,
+  autoFocus = false,
+  hideClear = false,
+  dimmed = false,
+  quickActions,
+  ref,
+  layout,
+}: MoneyInputProps) {
+  const { colors, motion, radii, spacing, typography, fonts } = useTheme();
+  const nativeRef = useRef<TextInputRef | null>(null);
+  useAccessibility(nativeRef, label, 'text', true, false, () => {});
+
+  const [initialDefaultValue] = useState(() =>
+    formatAmountForInput(value, maxDigits, initialEmptyIfZero),
+  );
+  const lastSyncedTextRef = useRef<string>(initialDefaultValue);
+  const latestValueRef = useRef<number>(
+    Number.isFinite(value) ? Math.max(0, Math.round(value)) : 0,
+  );
+  const pendingValuesRef = useRef<number[]>([]);
+  const onChangeValueRef = useRef(onChangeValue);
+  onChangeValueRef.current = onChangeValue;
+
+  const handleBeforeTextChange = useCallback(
+    (edit: TextInputEdit) =>
+      applyCopTextEdit(edit.text, edit.proposedText, maxDigits),
+    [maxDigits],
+  );
+
+  const handleTextChanged = useCallback((change: TextInputChange) => {
+    if (change.markedTextRange !== undefined) {
+      return;
+    }
+    lastSyncedTextRef.current = change.text;
+    const parsed = parseCopDigits(change.text);
+    if (parsed !== latestValueRef.current) {
+      latestValueRef.current = parsed;
+      pendingValuesRef.current.push(parsed);
+      onChangeValueRef.current(parsed);
+    }
+  }, []);
+
+  useEffect(() => {
+    const normalized = Number.isFinite(value)
+      ? Math.max(0, Math.round(value))
+      : 0;
+    // React can commit a prior keystroke after native input has already advanced.
+    // Ignore those echoes; only a genuinely external value may replace the field.
+    if (normalized !== latestValueRef.current && pendingValuesRef.current.includes(normalized)) {
+      return;
+    }
+    pendingValuesRef.current = [];
+    latestValueRef.current = normalized;
+    const currentDigits = parseCopDigits(lastSyncedTextRef.current);
+    if (normalized === currentDigits) {
+      return;
+    }
+    const nextText = formatAmountForInput(
+      normalized,
+      maxDigits,
+      initialEmptyIfZero,
+    );
+    lastSyncedTextRef.current = nextText;
+    nativeRef.current?.setText(nextText);
+  }, [value, maxDigits, initialEmptyIfZero]);
+
+  useEffect(() => {
+    if (autoFocus) {
+      nativeRef.current?.focus();
+    }
+  }, [autoFocus]);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      setAmount(amount: number) {
+        const normalized = Number.isFinite(amount)
+          ? Math.max(0, Math.round(amount))
+          : 0;
+        const nextText = formatAmountForInput(
+          normalized,
+          maxDigits,
+          initialEmptyIfZero,
+        );
+        lastSyncedTextRef.current = nextText;
+        latestValueRef.current = normalized;
+        pendingValuesRef.current = [];
+        nativeRef.current?.setText(nextText);
+      },
+      focus() {
+        return nativeRef.current?.focus() ?? false;
+      },
+      blur() {
+        return nativeRef.current?.blur() ?? false;
+      },
+      get nativeInput() {
+        return nativeRef.current;
+      },
+    }),
+    [maxDigits, initialEmptyIfZero],
+  );
+
+  const clearButtonRef = useRef<ViewRef | null>(null);
+  const [clearTap] = useState(() => new TapGestureRecognizer());
+  const clearRecognizers = useMemo(() => [clearTap], [clearTap]);
+
+  const clearInput = useCallback(() => {
+    const view = clearButtonRef.current;
+    if (view) {
+      view
+        .animate(motion.stateChange * 0.45, AnimationCurve.EaseOut, () => {
+          view.setScale(0.9, 0.9, 1);
+        })
+        .startAnimation();
+      view
+        .animateSpring(motion.stateChange, 0.85, () => {
+          view.setScale(1, 1, 1);
+        })
+        .startAnimation(motion.stateChange * 0.4);
+    }
+    const nextText = initialEmptyIfZero ? '' : '0';
+    lastSyncedTextRef.current = nextText;
+    latestValueRef.current = 0;
+    pendingValuesRef.current = [0];
+    nativeRef.current?.setText(nextText);
+    onChangeValueRef.current(0);
+  }, [initialEmptyIfZero, motion.stateChange]);
+
+  useEffect(() => {
+    clearTap.onTap = clearInput;
+  }, [clearTap, clearInput]);
+
+  useEffect(() => {
+    return () => {
+      clearTap.dispose();
+    };
+  }, [clearTap]);
+
+  const showClear = !hideClear && !dimmed && Number.isFinite(value) && value > 0;
+  useAccessibility(
+    clearButtonRef,
+    label ? `Limpiar ${label}` : 'Limpiar monto',
+    'button',
+    showClear,
+    false,
+    clearInput,
+  );
+
+  return (
+    <View
+      layout={{
+        gap: spacing.xs,
+        ...layout,
+      }}
+      style={{ opacity: dimmed ? 0.55 : 1 }}
+    >
+      {label ? (
+        <Text
+          color={colors.onSurface}
+          fontSize={typography.labelMd.fontSize}
+          lineHeight={typography.labelMd.lineHeight}
+          fontWeight={typography.labelMd.fontWeight}
+        >
+          {label}
+        </Text>
+      ) : null}
+
+      <View
+        layout={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          minHeight: 48,
+          paddingHorizontal: spacing.md,
+          gap: spacing.xs,
+          ...hairlineBorderLayout(1),
+        }}
+        style={{
+          background: colors.surfaceContainerLow,
+          cornerRadius: radii.md,
+          ...hairlineBorderStyle(
+            colors,
+            error ? colors.error : colors.outlineVariant,
+          ),
+        }}
+      >
+        <Text
+          color={colors.onSurfaceVariant}
+          font={fonts.tabularBold}
+          fontSize={typography.titleLg.fontSize}
+          lineHeight={typography.titleLg.lineHeight}
+        >
+          $
+        </Text>
+
+        <TextInput
+          ref={nativeRef}
+          defaultValue={initialDefaultValue}
+          placeholder={placeholder}
+          onBeforeTextChange={handleBeforeTextChange}
+          onTextChanged={handleTextChanged}
+          layout={{
+            flex: 1,
+            height: 44,
+          }}
+        />
+
+        {showClear ? (
+          <View
+            ref={clearButtonRef}
+            gestureRecognizers={clearRecognizers}
+            isUserInteractionEnabled
+            layout={{
+              width: 24,
+              height: 24,
+              alignItems: 'center',
+              justifyContent: 'center',
+              marginRight: spacing.xs,
+            }}
+            style={{
+              background: colors.surfaceContainerHigh,
+              cornerRadius: radii.full,
+            }}
+          >
+            <Text
+              color={colors.onSurfaceVariant}
+              fontSize={typography.labelSm.fontSize}
+              lineHeight={typography.labelSm.lineHeight}
+              fontWeight="bold"
+            >
+              ×
+            </Text>
+          </View>
+        ) : null}
+
+        <Text
+          color={colors.onSurfaceVariant}
+          fontSize={typography.labelSm.fontSize}
+          lineHeight={typography.labelSm.lineHeight}
+          fontWeight={typography.labelSm.fontWeight}
+        >
+          COP
+        </Text>
+      </View>
+
+      {quickActions && quickActions.length > 0 ? (
+        <QuickActionsRow actions={quickActions} />
+      ) : null}
+
+      {error ? (
+        <Text
+          color={colors.error}
+          fontSize={typography.bodySm.fontSize}
+          lineHeight={typography.bodySm.lineHeight}
+          fontWeight={typography.bodySm.fontWeight}
+        >
+          {error}
+        </Text>
+      ) : hint ? (
+        <Text
+          color={colors.onSurfaceVariant}
+          fontSize={typography.bodySm.fontSize}
+          lineHeight={typography.bodySm.lineHeight}
+          fontWeight={typography.bodySm.fontWeight}
+        >
+          {hint}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
