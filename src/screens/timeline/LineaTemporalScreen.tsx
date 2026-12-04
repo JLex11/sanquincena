@@ -1,4 +1,4 @@
-import { SharedElement, useNavigation } from 'nitro-ui-navigation'
+import { SharedElement, useNavigation, useRoute } from 'nitro-ui-navigation'
 import {
   AnimationCurve,
   createListDataSource,
@@ -17,6 +17,7 @@ import {
   Badge,
   EmptyStateCard,
   FloatingHeader,
+  FloatingPill,
   getFloatingBottomContentOffset,
   getFloatingHeaderContentOffset,
   QUICK_ADD_CONTENT_INSET,
@@ -39,16 +40,19 @@ import {
   safeBoxShadow,
   useTheme,
 } from '../../theme/tokens'
+import {
+  matchesTimelineFilter,
+  type TimelineFilterCriteria,
+  type TimelineFilterValue,
+} from './timelineFilter'
 
 export interface LineaTemporalScreenProps {
   navigation?: StackNavigationProp<TimelineStackParamList, 'LineaTemporalHome'>
   route?: ScreenRouteProp<TimelineStackParamList, 'LineaTemporalHome'>
 }
 
-type TimelineFilter = 'all' | 'income' | 'expense' | 'pending'
-
 interface FilterOption {
-  id: TimelineFilter
+  id: TimelineFilterValue
   label: string
 }
 
@@ -120,6 +124,30 @@ function getSourceLabel(event: TimelineEvent): string {
     default:
       return event.category
   }
+}
+
+const MONTH_KEY_RE = /^\d{4}-(0[1-9]|1[0-2])$/
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+
+function formatMonthKeyLabel(monthKey: string): string {
+  if (!MONTH_KEY_RE.test(monthKey)) return monthKey
+  try {
+    return formatSpanishDate(`${monthKey}-01`, 'monthYear')
+  } catch {
+    return monthKey
+  }
+}
+
+function formatDateRangeLabel(range: { startISO: string; endISO: string }): string {
+  const formatDay = (dateISO: string): string => {
+    if (!ISO_DATE_RE.test(dateISO)) return dateISO
+    try {
+      return formatSpanishDate(dateISO, 'short')
+    } catch {
+      return dateISO
+    }
+  }
+  return `${formatDay(range.startISO)} – ${formatDay(range.endISO)}`
 }
 
 interface FilterChipProps {
@@ -600,10 +628,15 @@ const TimelineEventRow = memo(function TimelineEventRow({
   )
 })
 
-export function LineaTemporalScreen({ navigation: propNavigation }: LineaTemporalScreenProps) {
+export function LineaTemporalScreen({
+  navigation: propNavigation,
+  route: propRoute,
+}: LineaTemporalScreenProps) {
   const hookNavigation =
     useNavigation<StackNavigationProp<TimelineStackParamList, 'LineaTemporalHome'>>()
+  const hookRoute = useRoute<ScreenRouteProp<TimelineStackParamList, 'LineaTemporalHome'>>()
   const navigation = propNavigation ?? hookNavigation
+  const route = propRoute ?? hookRoute
 
   const insets = useSafeAreaInsets()
   const { scheme, colors, spacing, typography } = useTheme()
@@ -616,8 +649,69 @@ export function LineaTemporalScreen({ navigation: propNavigation }: LineaTempora
     loadSampleData,
   } = useFinancialStore()
 
-  const [filter, setFilter] = useState<TimelineFilter>('all')
+  const initialLinkId = route.params?.linkId
+  const initialFilter = route.params?.initialFilter
+  const initialRecordStatus = route.params?.initialRecordStatus
+  const initialMonthKey = route.params?.initialMonthKey
+  const initialCategory = route.params?.initialCategory
+  const initialRangeStart = route.params?.initialRange?.startISO
+  const initialRangeEnd = route.params?.initialRange?.endISO
+
+  const [filter, setFilter] = useState<TimelineFilterValue>(() => initialFilter ?? 'all')
+  const [filterFromRoute, setFilterFromRoute] = useState(Boolean(initialFilter))
+  const [recordStatus, setRecordStatus] = useState<'paid' | 'pending' | undefined>(
+    () => initialRecordStatus,
+  )
+  const [monthKey, setMonthKey] = useState<string | undefined>(() => initialMonthKey)
+  const [category, setCategory] = useState<string | undefined>(() => initialCategory)
+  const [range, setRange] = useState<{ startISO: string; endISO: string } | undefined>(() =>
+    initialRangeStart && initialRangeEnd
+      ? { startISO: initialRangeStart, endISO: initialRangeEnd }
+      : undefined,
+  )
   const [paymentError, setPaymentError] = useState<string | null>(null)
+
+  useEffect(() => {
+    setFilter(initialFilter ?? 'all')
+    setFilterFromRoute(initialFilter !== undefined)
+  }, [initialFilter, initialLinkId])
+
+  useEffect(() => {
+    setRecordStatus(initialRecordStatus)
+  }, [initialRecordStatus, initialLinkId])
+
+  useEffect(() => {
+    setMonthKey(initialMonthKey)
+  }, [initialMonthKey, initialLinkId])
+
+  useEffect(() => {
+    setCategory(initialCategory)
+  }, [initialCategory, initialLinkId])
+
+  useEffect(() => {
+    if (initialRangeStart && initialRangeEnd) {
+      setRange({ startISO: initialRangeStart, endISO: initialRangeEnd })
+    } else {
+      setRange(undefined)
+    }
+  }, [initialRangeStart, initialRangeEnd, initialLinkId])
+
+  const filterCriteria = useMemo<TimelineFilterCriteria>(
+    () => ({ filter, recordStatus, monthKey, category, range }),
+    [filter, recordStatus, monthKey, category, range],
+  )
+
+  const activeFilterParts = useMemo(() => {
+    const parts: string[] = []
+    if (recordStatus === 'paid') parts.push('Pagado')
+    if (recordStatus === 'pending') parts.push('Pendiente')
+    if (monthKey) parts.push(formatMonthKeyLabel(monthKey))
+    if (category?.trim()) parts.push(category.trim())
+    if (range) parts.push(formatDateRangeLabel(range))
+    return parts
+  }, [recordStatus, monthKey, category, range])
+
+  const activeFilterSummary = activeFilterParts.join(' · ')
 
   const handleTogglePaid = useCallback(
     (item: EventRowItemData) => {
@@ -641,8 +735,29 @@ export function LineaTemporalScreen({ navigation: propNavigation }: LineaTempora
     [navigation],
   )
 
+  const handleSelectFilter = useCallback((nextFilter: TimelineFilterValue) => {
+    setFilter(nextFilter)
+    setFilterFromRoute(false)
+  }, [])
+
+  const handleClearCriteria = useCallback(() => {
+    setRecordStatus(undefined)
+    setMonthKey(undefined)
+    setCategory(undefined)
+    setRange(undefined)
+    if (filterFromRoute) {
+      setFilter('all')
+      setFilterFromRoute(false)
+    }
+  }, [filterFromRoute])
+
   const handleResetFilter = useCallback(() => {
     setFilter('all')
+    setFilterFromRoute(false)
+    setRecordStatus(undefined)
+    setMonthKey(undefined)
+    setCategory(undefined)
+    setRange(undefined)
   }, [])
 
   const allEvents = fullYearProjection.timelineEvents
@@ -658,21 +773,19 @@ export function LineaTemporalScreen({ navigation: propNavigation }: LineaTempora
         firstDebtDates.set(ev.debtId, ev.originalDateISO)
       }
     }
-    const filtered = allEvents.filter((ev) => {
-      if (filter === 'income') return ev.kind === 'income'
-      if (filter === 'expense') return ev.kind === 'expense'
-      if (filter === 'pending') return ev.source !== 'yield' && !ev.paid && !ev.skipped
-      return true
-    })
+    const filtered = allEvents.filter((ev) => matchesTimelineFilter(ev, filterCriteria))
 
     if (filtered.length === 0) {
       const selectedOption = FILTER_OPTIONS.find((opt) => opt.id === filter)?.label ?? 'Filtro'
+      const emptyFilterLabel = activeFilterSummary
+        ? `${selectedOption} · ${activeFilterSummary}`
+        : selectedOption
       return [
         {
           key: 'empty-filter',
           type: 'emptyFilter' as const,
           data: {
-            filterLabel: selectedOption,
+            filterLabel: emptyFilterLabel,
             scheme,
           },
         },
@@ -802,7 +915,7 @@ export function LineaTemporalScreen({ navigation: propNavigation }: LineaTempora
     }
 
     return items
-  }, [allEvents, filter, scheme])
+  }, [allEvents, filter, filterCriteria, activeFilterSummary, scheme])
 
   const [dataSource] = useState(() =>
     createListDataSource<TimelineListTypes>({
@@ -896,7 +1009,8 @@ export function LineaTemporalScreen({ navigation: propNavigation }: LineaTempora
     [emptyFilterNode, handleOpenDetail, handleTogglePaid],
   )
 
-  const contentTopOffset = getFloatingHeaderContentOffset(insets.top, true)
+  const contentTopOffset =
+    getFloatingHeaderContentOffset(insets.top, true) + (activeFilterSummary ? 42 : 0)
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.background }}>
@@ -965,10 +1079,49 @@ export function LineaTemporalScreen({ navigation: propNavigation }: LineaTempora
                   key={opt.id}
                   label={opt.label}
                   selected={filter === opt.id}
-                  onSelect={() => setFilter(opt.id)}
+                  onSelect={() => handleSelectFilter(opt.id)}
                 />
               ))}
             </View>
+            {activeFilterSummary ? (
+              <View layout={{ flexDirection: 'row' }}>
+                <FloatingPill
+                  onPress={handleClearCriteria}
+                  accessibilityLabel={`Filtros activos: ${activeFilterSummary}. Limpiar filtros`}
+                  layout={{ height: 38, maxWidth: '100%' }}
+                >
+                  <View
+                    layout={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      paddingHorizontal: spacing.md,
+                      gap: spacing.sm,
+                      maxWidth: '100%',
+                    }}
+                  >
+                    <Text
+                      color={colors.onSurfaceVariant}
+                      fontSize={typography.labelMd.fontSize}
+                      lineHeight={typography.labelMd.lineHeight}
+                      fontWeight={typography.labelMd.fontWeight}
+                      numberOfLines={1}
+                      layout={{ flexShrink: 1 }}
+                    >
+                      {activeFilterSummary}
+                    </Text>
+                    <Text
+                      color={colors.primary}
+                      fontSize={typography.labelMd.fontSize}
+                      lineHeight={typography.labelMd.lineHeight}
+                      fontWeight="semibold"
+                      numberOfLines={1}
+                    >
+                      Limpiar
+                    </Text>
+                  </View>
+                </FloatingPill>
+              </View>
+            ) : null}
             {paymentError ? (
               <Text color={colors.error} fontSize={typography.bodySm.fontSize}>
                 {paymentError}

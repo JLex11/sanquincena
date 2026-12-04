@@ -29,6 +29,7 @@ export interface QueryPeriod {
 export type QueryKind =
   | 'movements'
   | 'breakdown'
+  | 'trend'
   | 'balance'
   | 'projection'
   | 'upcoming'
@@ -103,6 +104,29 @@ export interface AnswerClarifySuggestion {
   patch: Partial<QuerySpec>
 }
 
+export interface AnswerTrendMonth {
+  /** YYYY-MM. */
+  monthISO: string
+  label: string
+  income: number
+  expense: number
+}
+
+export interface AnswerBreakdownRow {
+  label: string
+  amount: number
+  share: number
+  filter: AnswerFilter
+}
+
+export interface AnswerBreakdownSet {
+  scope: 'paid' | 'registered'
+  total: number
+  rows: AnswerBreakdownRow[]
+  caption: string
+  footnote?: string
+}
+
 export type ChatAnswer =
   | {
       kind: 'metric'
@@ -120,9 +144,20 @@ export type ChatAnswer =
       title: string
       total: number
       scope: QueryScope
-      rows: Array<{ label: string; amount: number; share: number; filter: AnswerFilter }>
+      rows: AnswerBreakdownRow[]
       caption: string
       footnote?: string
+      /** Present when scope is 'all': paid and registered shown separately. */
+      secondary?: AnswerBreakdownSet
+    }
+  | {
+      kind: 'trend'
+      title: string
+      scope: 'paid' | 'registered'
+      months: AnswerTrendMonth[]
+      caption: string
+      footnote?: string
+      filter: AnswerFilter
     }
   | {
       kind: 'events'

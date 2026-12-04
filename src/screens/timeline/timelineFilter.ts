@@ -1,0 +1,73 @@
+import type { TimelineEvent } from '../../domain/types'
+
+export type TimelineFilterValue = 'all' | 'income' | 'expense' | 'pending'
+
+export interface TimelineFilterCriteria {
+  filter: TimelineFilterValue
+  recordStatus?: 'paid' | 'pending'
+  monthKey?: string
+  category?: string
+  range?: { startISO: string; endISO: string }
+}
+
+function normalizeCategory(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase()
+}
+
+function matchesKindFilter(event: TimelineEvent, filter: TimelineFilterValue): boolean {
+  switch (filter) {
+    case 'income':
+      return event.kind === 'income'
+    case 'expense':
+      return event.kind === 'expense'
+    case 'pending':
+      return event.source !== 'yield' && !event.paid && !event.skipped
+    default:
+      return true
+  }
+}
+
+/**
+ * Pure predicate shared by the timeline screen and the assistant deep links.
+ * Criteria combine with AND: type, month, category and inclusive date range.
+ */
+export function matchesTimelineFilter(
+  event: TimelineEvent,
+  criteria: TimelineFilterCriteria,
+): boolean {
+  if (!matchesKindFilter(event, criteria.filter)) {
+    return false
+  }
+
+  if (criteria.recordStatus === 'paid' && !event.paid) {
+    return false
+  }
+  if (
+    criteria.recordStatus === 'pending' &&
+    (event.paid || event.skipped || event.source === 'yield')
+  ) {
+    return false
+  }
+
+  if (criteria.monthKey && event.dateISO.slice(0, 7) !== criteria.monthKey) {
+    return false
+  }
+
+  const category = criteria.category?.trim()
+  if (category && normalizeCategory(event.category) !== normalizeCategory(category)) {
+    return false
+  }
+
+  if (criteria.range) {
+    const { startISO, endISO } = criteria.range
+    if (event.dateISO < startISO || event.dateISO > endISO) {
+      return false
+    }
+  }
+
+  return true
+}

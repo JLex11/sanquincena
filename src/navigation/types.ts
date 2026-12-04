@@ -38,8 +38,18 @@ export type ResumenStackParamList = {
   WhatIfSheet: undefined
 }
 
+export type TimelineFilterParams = {
+  /** Changes on every assistant link so identical filters reapply. */
+  linkId?: string
+  initialFilter?: 'all' | 'income' | 'expense' | 'pending'
+  initialRecordStatus?: 'paid' | 'pending'
+  initialMonthKey?: string
+  initialCategory?: string
+  initialRange?: { startISO: string; endISO: string }
+}
+
 export type TimelineStackParamList = {
-  LineaTemporalHome: undefined
+  LineaTemporalHome: TimelineFilterParams | undefined
   MovimientoDetalle: { occurrenceKey: string }
   ExcepcionPuntualSheet: { ruleId: string; originalDateISO: string }
 }

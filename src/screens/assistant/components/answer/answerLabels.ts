@@ -1,4 +1,9 @@
-import type { AnswerEvent, AnswerFilter, QueryScope } from '../../../../domain/chat/query/types'
+import type {
+  AnswerEvent,
+  AnswerFilter,
+  AnswerTrendMonth,
+  QueryScope,
+} from '../../../../domain/chat/query/types'
 import { formatCOP, formatSpanishDate } from '../../../../domain/format'
 
 /** Rows shown before the "Ver todos" control expands the list inline. */
@@ -72,4 +77,71 @@ export function eventFilter(event: AnswerEvent, base: AnswerFilter): AnswerFilte
     source: event.source,
     scope: event.recordStatus === 'paid' ? 'paid' : 'registered',
   }
+}
+
+/** Series the chart can show; 'both' groups expense and income side by side. */
+export type TrendChartMode = 'both' | 'expense' | 'income'
+
+function trendAmount(value: number): number {
+  return Number.isFinite(value) && value > 0 ? value : 0
+}
+
+/** Short axis label for a month, falling back to the ISO month when unlabeled. */
+export function trendMonthLabel(month: Pick<AnswerTrendMonth, 'monthISO' | 'label'>): string {
+  const label = (month.label ?? '').trim()
+  if (label !== '') return label
+  if (/^\d{4}-\d{2}$/.test(month.monthISO)) {
+    const formatted = formatSpanishDate(`${month.monthISO}-01`, 'short')
+    return formatted.split(' ')[1] ?? formatted
+  }
+  return '—'
+}
+
+/** Spend and income totals for the whole series, ignoring invalid values. */
+export function trendTotals(months: ReadonlyArray<AnswerTrendMonth>): {
+  expense: number
+  income: number
+} {
+  let expense = 0
+  let income = 0
+  for (const month of months) {
+    expense += trendAmount(month.expense)
+    income += trendAmount(month.income)
+  }
+  return { expense, income }
+}
+
+/** Tallest visible bar for the mode, floored at 1 so ratios stay finite. */
+export function trendBarScale(
+  months: ReadonlyArray<AnswerTrendMonth>,
+  mode: TrendChartMode = 'both',
+): number {
+  let max = 0
+  for (const month of months) {
+    if (mode !== 'income') max = Math.max(max, trendAmount(month.expense))
+    if (mode !== 'expense') max = Math.max(max, trendAmount(month.income))
+  }
+  return max > 0 ? max : 1
+}
+
+/** Normalized bar height in 0–1; zero, negative and invalid values map to 0. */
+export function trendBarRatio(value: number, maxValue: number): number {
+  if (!Number.isFinite(value) || value <= 0) return 0
+  if (!Number.isFinite(maxValue) || maxValue <= 0) return 0
+  return Math.min(1, value / maxValue)
+}
+
+/** Screen-reader label for one month column, including both amounts. */
+export function trendMonthAccessibleLabel(
+  month: AnswerTrendMonth,
+  mode: TrendChartMode = 'both',
+): string {
+  const parts = [trendMonthLabel(month)]
+  if (mode !== 'income') {
+    parts.push(`Gasto ${formatCOP(trendAmount(month.expense))}`)
+  }
+  if (mode !== 'expense') {
+    parts.push(`Ingreso ${formatCOP(trendAmount(month.income))}`)
+  }
+  return parts.join('. ')
 }

@@ -63,6 +63,17 @@ const PROJECTION_MARKERS = [
   'como me va',
 ] as const
 
+// A trend is a monthly series. Keep projection-only phrases ("cómo voy",
+// a bare "gráfica") out of this list so they still resolve as projections.
+const TREND_MARKERS = [
+  'tendencia',
+  'por mes',
+  'mensual',
+  'evolucion',
+  'grafica de gastos',
+  'grafica de ingresos',
+] as const
+
 const PENDING_PAYMENT_MARKERS = [
   'tengo que pagar',
   'que tengo que pagar',
@@ -171,6 +182,12 @@ const QUERY_SIGNALS = [
   'proyeccion',
   'proyectado',
   'grafica',
+  'tendencia',
+  'por mes',
+  'mensual',
+  'evolucion',
+  'grafica de gastos',
+  'grafica de ingresos',
   'resumen',
   'total',
   'me deben',
@@ -293,6 +310,7 @@ function isBarePaymentCommitment(text: string): boolean {
 }
 
 function detectKind(text: string): QueryKind {
+  if (hasAnyPhrase(text, TREND_MARKERS)) return 'trend'
   if (hasAnyPhrase(text, BREAKDOWN_MARKERS)) return 'breakdown'
   if (hasAnyPhrase(text, RECEIVABLE_MARKERS)) return 'receivables'
   if (hasAnyPhrase(text, DEBT_MARKERS)) return 'debts'
@@ -429,7 +447,7 @@ function resolvePeriod(
 
 function detectGrouping(text: string, kind: QueryKind): QuerySpec['grouping'] {
   if (kind === 'breakdown') return 'category'
-  if (hasAnyPhrase(text, ['por mes', 'tendencia', 'mensual'])) return 'month'
+  if (kind === 'trend' || hasAnyPhrase(text, TREND_MARKERS)) return 'month'
   return 'none'
 }
 

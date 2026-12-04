@@ -645,6 +645,35 @@ describe('buildAnswer · projection', () => {
     expect(answer.points[answer.points.length - 1]?.dateISO).toBe('2027-03-03')
   })
 
+  test('paid breakdown exposes registered rows as a secondary tab', () => {
+    let state = addExpense(emptyState(), 10_000, '2026-12-02', 'Comida', 'Almuerzo')
+    state.rules.push({
+      id: 'pending',
+      title: 'Internet',
+      kind: 'expense',
+      amount: 380_000,
+      frequency: 'once',
+      startDateISO: '2026-12-03',
+      pocketId: 'operating',
+      category: 'Servicios',
+      active: true,
+    })
+    const answer = buildAnswer(
+      { kind: 'breakdown', period: decemberPeriod(), movementKind: 'expense' },
+      state,
+      TODAY,
+      projectionFor(state),
+    )
+    expect(answer.kind).toBe('breakdown')
+    if (answer.kind === 'breakdown') {
+      expect(answer.total).toBe(10_000)
+      expect(answer.rows[0]?.label).toBe('Comida')
+      expect(answer.secondary?.scope).toBe('registered')
+      expect(answer.secondary?.total).toBe(380_000)
+      expect(answer.secondary?.rows[0]?.label).toBe('Servicios')
+    }
+  })
+
   test('uses natural Spanish in empty past-period bodies', () => {
     const state = emptyState()
     const answer = buildAnswer(
@@ -761,5 +790,266 @@ describe('buildAnswer · projection', () => {
     if (answer.kind !== 'clarify') return
     expect(answer.title).toBe('Sin proyección')
     expect(answer.body).toBe('No hay puntos de proyección hasta el 30 Nov.')
+  })
+})
+
+describe('buildAnswer · trend', () => {
+  test('defaults to six months with short labels and zero months', () => {
+    let state = emptyState()
+    state = addExpense(state, 120_000, '2026-12-02', 'Comida', 'Mercado')
+    state = addIncome(state, 500_000, '2026-11-10', 'Ingresos', 'Salario')
+    const answer = buildAnswer(
+      { kind: 'trend', movementKind: 'expense' },
+      state,
+      TODAY,
+      projectionFor(state),
+    )
+
+    expect(answer.kind).toBe('trend')
+    if (answer.kind !== 'trend') return
+    expect(answer.title).toBe('Tendencia')
+    expect(answer.scope).toBe('paid')
+    expect(answer.caption).toBe('Últimos 6 meses · Pagado')
+    expect(answer.months.map((month) => month.monthISO)).toEqual([
+      '2026-07',
+      '2026-08',
+      '2026-09',
+      '2026-10',
+      '2026-11',
+      '2026-12',
+    ])
+    expect(answer.months.map((month) => month.label)).toEqual([
+      'Jul',
+      'Ago',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dic',
+    ])
+    expect(answer.months[0]).toMatchObject({ income: 0, expense: 0 })
+    expect(answer.months[4]).toMatchObject({ income: 500_000, expense: 0 })
+    expect(answer.months[5]).toMatchObject({ income: 0, expense: 120_000 })
+    expect(answer.filter).toMatchObject({
+      kind: 'expense',
+      scope: 'paid',
+      source: 'ledger',
+      period: { startISO: '2026-07-01', endISO: TODAY },
+    })
+  })
+
+  test('returns zero months instead of clarifying for an empty ledger', () => {
+    const state = emptyState()
+    const answer = buildAnswer({ kind: 'trend' }, state, TODAY, projectionFor(state))
+
+    expect(answer.kind).toBe('trend')
+    if (answer.kind !== 'trend') return
+    expect(answer.months).toHaveLength(6)
+    expect(answer.months.every((month) => month.income === 0 && month.expense === 0)).toBe(true)
+  })
+
+  test('uses an explicit period and includes every month in it', () => {
+    let state = emptyState()
+    state = addExpense(state, 90_000, '2026-03-15', 'Comida', 'Mercado')
+    const answer = buildAnswer(
+      {
+        kind: 'trend',
+        period: period('this_year', '2026-01-01', TODAY, 'Este año', 'current'),
+      },
+      state,
+      TODAY,
+      projectionFor(state),
+    )
+
+    expect(answer.kind).toBe('trend')
+    if (answer.kind !== 'trend') return
+    expect(answer.caption).toBe('Este año · Pagado')
+    expect(answer.months).toHaveLength(12)
+    expect(answer.months[0]).toMatchObject({ monthISO: '2026-01', label: 'Ene' })
+    expect(answer.months[11]).toMatchObject({ monthISO: '2026-12', label: 'Dic' })
+    expect(answer.months[2]).toMatchObject({ income: 0, expense: 90_000 })
+  })
+
+  test('keeps income and expense as positive magnitudes', () => {
+    let state = emptyState()
+    state = addIncome(state, 700_000, '2026-12-01', 'Ingresos', 'Salario')
+    state = addExpense(state, 250_000, '2026-12-02', 'Comida', 'Mercado')
+    const answer = buildAnswer({ kind: 'trend' }, state, TODAY, projectionFor(state))
+
+    expect(answer.kind).toBe('trend')
+    if (answer.kind !== 'trend') return
+    expect(answer.months[5]).toMatchObject({ income: 700_000, expense: 250_000 })
+  })
+
+  test('applies reversals to the bucket they undo', () => {
+    let state = emptyState()
+    state = addIncome(state, 200_000, '2026-12-01', 'Ingresos', 'Salario')
+    state = addExpense(state, 100_000, '2026-12-02', 'Comida', 'Mercado')
+    state = addReversal(state, 100_000, '2026-12-03')
+    const answer = buildAnswer({ kind: 'trend' }, state, TODAY, projectionFor(state))
+
+    expect(answer.kind).toBe('trend')
+    if (answer.kind !== 'trend') return
+    expect(answer.months[5]).toMatchObject({ income: 200_000, expense: 0 })
+  })
+
+  test('uses the registered projection when scope is registered', () => {
+    const state = emptyState()
+    state.rules = [
+      rule({
+        id: 'rent',
+        title: 'Arriendo',
+        amount: 80_000,
+        dayOfMonth: 2,
+        startDateISO: '2026-12-01',
+      }),
+    ]
+    const answer = buildAnswer(
+      { kind: 'trend', scope: 'registered' },
+      state,
+      TODAY,
+      projectionFor(state),
+    )
+
+    expect(answer.kind).toBe('trend')
+    if (answer.kind !== 'trend') return
+    expect(answer.scope).toBe('registered')
+    expect(answer.caption).toBe('Últimos 6 meses · Registrado')
+    expect(answer.months[5]).toMatchObject({ income: 0, expense: 80_000 })
+    expect(answer.months[4]).toMatchObject({ income: 0, expense: 0 })
+  })
+
+  test('scope all keeps the paid series and notes registered is excluded', () => {
+    let state = emptyState()
+    state = addExpense(state, 50_000, '2026-12-02', 'Comida', 'Mercado')
+    state.rules = [
+      rule({
+        id: 'rent',
+        title: 'Arriendo',
+        amount: 80_000,
+        dayOfMonth: 3,
+        startDateISO: '2026-12-01',
+      }),
+    ]
+    const answer = buildAnswer({ kind: 'trend', scope: 'all' }, state, TODAY, projectionFor(state))
+
+    expect(answer.kind).toBe('trend')
+    if (answer.kind !== 'trend') return
+    expect(answer.scope).toBe('paid')
+    expect(answer.months[5]).toMatchObject({ income: 0, expense: 50_000 })
+    expect(answer.footnote).toBe('Solo pagado; el registrado no está incluido.')
+    expect(answer.filter.scope).toBe('paid')
+  })
+
+  test('guards an empty range and non-finite amounts', () => {
+    const invalid = buildAnswer(
+      {
+        kind: 'trend',
+        period: period('custom', '2026-12-31', '2026-12-01', 'Rango inválido', 'past'),
+      },
+      emptyState(),
+      TODAY,
+      projectionFor(emptyState()),
+    )
+    expect(invalid.kind).toBe('clarify')
+
+    const state = addExpense(emptyState(), 100_000, '2026-12-02', 'Comida', 'Mercado')
+    const entry = state.ledger?.[0]
+    if (entry) entry.amount = Number.NaN
+    const answer = buildAnswer({ kind: 'trend' }, state, TODAY, projectionFor(state))
+    expect(answer.kind).toBe('trend')
+    if (answer.kind !== 'trend') return
+    expect(Number.isFinite(answer.months[5]?.expense)).toBe(true)
+    expect(answer.months[5]?.expense).toBe(0)
+  })
+})
+
+describe('buildAnswer · breakdown all', () => {
+  test('returns paid rows and registered rows separately without summing them', () => {
+    let state = emptyState()
+    state = addExpense(state, 100_000, '2026-12-02', 'Comida', 'Mercado')
+    state.rules = [
+      rule({
+        id: 'rent',
+        title: 'Arriendo',
+        amount: 50_000,
+        dayOfMonth: 3,
+        startDateISO: '2026-12-01',
+        category: 'Vivienda',
+      }),
+    ]
+    const answer = buildAnswer(
+      {
+        kind: 'breakdown',
+        movementKind: 'expense',
+        scope: 'all',
+        period: decemberPeriod(),
+      },
+      state,
+      TODAY,
+      projectionFor(state),
+    )
+
+    expect(answer.kind).toBe('breakdown')
+    if (answer.kind !== 'breakdown') return
+    expect(answer.scope).toBe('all')
+    expect(answer.total).toBe(100_000)
+    expect(answer.rows).toHaveLength(1)
+    expect(answer.rows[0]).toMatchObject({ label: 'Comida', amount: 100_000, share: 1 })
+    expect(answer.caption).toBe('1 categoría · Diciembre')
+    expect(answer.secondary).toBeDefined()
+    expect(answer.secondary?.scope).toBe('registered')
+    expect(answer.secondary?.total).toBe(50_000)
+    expect(answer.secondary?.rows).toHaveLength(1)
+    expect(answer.secondary?.rows[0]).toMatchObject({
+      label: 'Vivienda',
+      amount: 50_000,
+      share: 1,
+    })
+    expect(answer.secondary?.caption).toBe('1 categoría · Diciembre')
+    expect(answer.footnote).toBe('Pagado y registrado se muestran por separado.')
+    expect(answer.total).not.toBe(150_000)
+  })
+
+  test('clarifies only when both sources are empty', () => {
+    const empty = buildAnswer(
+      {
+        kind: 'breakdown',
+        movementKind: 'expense',
+        scope: 'all',
+        period: decemberPeriod(),
+      },
+      emptyState(),
+      TODAY,
+      projectionFor(emptyState()),
+    )
+    expect(empty.kind).toBe('clarify')
+
+    const state = emptyState()
+    state.rules = [
+      rule({
+        id: 'rent',
+        title: 'Arriendo',
+        amount: 50_000,
+        dayOfMonth: 3,
+        startDateISO: '2026-12-01',
+        category: 'Vivienda',
+      }),
+    ]
+    const onlyRegistered = buildAnswer(
+      {
+        kind: 'breakdown',
+        movementKind: 'expense',
+        scope: 'all',
+        period: decemberPeriod(),
+      },
+      state,
+      TODAY,
+      projectionFor(state),
+    )
+    expect(onlyRegistered.kind).toBe('breakdown')
+    if (onlyRegistered.kind !== 'breakdown') return
+    expect(onlyRegistered.total).toBe(0)
+    expect(onlyRegistered.rows).toHaveLength(0)
+    expect(onlyRegistered.secondary?.total).toBe(50_000)
   })
 })

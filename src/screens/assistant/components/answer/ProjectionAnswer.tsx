@@ -6,6 +6,7 @@ import { useAccessibility } from '../../../../components/ui/useAccessibility'
 import type { ChatAnswer } from '../../../../domain/chat/query/types'
 import { formatCOP, formatSpanishDate } from '../../../../domain/format'
 import { useTheme } from '../../../../theme/tokens'
+import { ProjectionSparkline } from './ProjectionSparkline'
 
 type ProjectionAnswerData = Extract<ChatAnswer, { kind: 'projection' }>
 
@@ -62,6 +63,8 @@ export function ProjectionAnswer({ answer }: ProjectionAnswerProps) {
           {endBalanceLabel}
         </Text>
       </View>
+
+      <ProjectionSparkline points={answer.points} />
 
       <View
         layout={{

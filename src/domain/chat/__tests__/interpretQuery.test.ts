@@ -224,6 +224,19 @@ describe('interpretChatMessage queries', () => {
     expect(result.parsed.intent).not.toBe('query_movements')
   })
 
+  test('answers a monthly trend query', () => {
+    const result = interpret('tendencia de gastos')
+    expect(result.parsed.intent).toBe('query_movements')
+    expect(result.query?.kind).toBe('trend')
+    expect(result.answer?.kind).toBe('trend')
+    if (result.answer?.kind === 'trend') {
+      expect(result.answer.months).toHaveLength(6)
+      expect(result.answer.months[5]?.monthISO).toBe('2026-12')
+      expect(result.answer.months[5]?.expense).toBe(165_000)
+      expect(result.answer.months[0]?.expense).toBe(0)
+    }
+  })
+
   test('uses yesterday for a past query', () => {
     const state = stateWithLedger()
     const yesterday = appendLedgerEntry(state, {

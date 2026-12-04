@@ -6,6 +6,7 @@ import { EventsAnswer } from './EventsAnswer'
 import { MetricAnswer } from './MetricAnswer'
 import { ProjectionAnswer } from './ProjectionAnswer'
 import { ReceivablesAnswer } from './ReceivablesAnswer'
+import { TrendAnswer } from './TrendAnswer'
 import type { AnswerHandlers } from './types'
 
 export interface AnswerCardProps extends AnswerHandlers {
@@ -21,6 +22,8 @@ export function AnswerCard({ answer, onSuggestion, onOpenFilter }: AnswerCardPro
       )
     case 'breakdown':
       return <BreakdownAnswer answer={answer} onOpenFilter={onOpenFilter} />
+    case 'trend':
+      return <TrendAnswer answer={answer} />
     case 'events':
       return <EventsAnswer answer={answer} onOpenFilter={onOpenFilter} />
     case 'projection':

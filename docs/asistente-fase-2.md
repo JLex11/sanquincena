@@ -11,6 +11,9 @@
 > **Cambio de semántica:** las preguntas en pasado responden por defecto con **hechos pagados**
 > (ledger). Las preguntas de compromiso responden con **planes registrados** (proyección). Cuando el
 > período tiene ambas cosas, la tarjeta muestra la segunda cifra aparte; nunca se suman en silencio.
+>
+> **Fase 2.2 implementada:** tendencia mensual, pestañas pagado/registrado en el desglose,
+> minigráfica nativa de proyección y deep link con filtros a Línea temporal.
 
 ## 1. Objetivo
 

@@ -11,7 +11,7 @@
 > (UI y tokens), [docs/patches.md](../docs/patches.md) (parches de NitroUI),
 > [README.md](../README.md) (producto).
 >
-> Revisión: 2026-12-04 · NitroUI 0.3.0 · 648 pruebas en 42 archivos.
+> Revisión: 2026-12-04 · NitroUI 0.3.0 · 701 pruebas en 46 archivos.
 
 ## 1. En 30 segundos
 
@@ -78,7 +78,7 @@ archivos en el orden indicado y solo después explora vecinos.
 | `format.ts` | COP, fechas ISO/españolas, días entre fechas y matemática de calendario. |
 | `backup.ts` | Estado vacío/de ejemplo, exportar e importar con validación estricta; acepta v1 y lo migra a v2 con backfill del ledger. |
 | `chat/` | Motor del asistente en lenguaje natural: normalización, segmentación de palabras pegadas, montos, fechas, léxico, intención, parseo, resolución contra reglas y borradores. Punto de entrada: `interpret.ts`. Sin React ni storage. |
-| `chat/query/` | Consultas: contratos `QuerySpec`/`ChatAnswer`, períodos, parser de consulta, ledger pagado/registrado y motor de respuestas. Entrada: `parseQuery.ts` y `engine.ts`. |
+| `chat/query/` | Consultas: contratos `QuerySpec`/`ChatAnswer`, períodos, parser de consulta, ledger pagado/registrado y motor de respuestas (incluye tendencia mensual y desglose pagado/registrado). Entrada: `parseQuery.ts` y `engine.ts`. |
 | `ruleOccurrence.ts` | Construye el evento de una ocurrencia sin proyección; lo usa `payRuleOccurrence` para fechas pasadas. |
 
 El motor de chat se prueba en `src/domain/chat/__tests__/` (montos, fechas, léxico, intención,
@@ -120,11 +120,11 @@ regla sin prueba, créala ahí antes de tocar `projection.ts`, `amortization.ts`
 | Feature | Archivos y foco |
 | --- | --- |
 | `resumen/` | `ResumenScreen` (dashboard), `AjustarSaldoSheet` (reconciliar), `EditarPisoSheet` (piso), `WhatIfSheet` (simulación), `scenarios.ts` (presets). |
-| `timeline/` | `LineaTemporalScreen` (lista por mes/filtros), `MovimientoDetalleScreen` (detalle + pago), `ExcepcionPuntualSheet` (override/skip). |
+| `timeline/` | `LineaTemporalScreen` (lista por mes/filtros + filtros iniciales del asistente), `timelineFilter.ts` (predicado puro), `MovimientoDetalleScreen` (detalle + pago), `ExcepcionPuntualSheet` (override/skip). |
 | `debts/` | `DeudasYPorCobrarScreen` (deudas + por cobrar), `DeudaDetalleScreen` (tabla de cuotas), `DeudaFormSheet`, `PorCobrarFormSheet`, `SimularAbonoSheet`. |
 | `movements/` | `MovimientosYBolsillosScreen` (bolsillos + reglas), `MovimientoFormSheet`, `TransferirBolsillosSheet`, `ConfigurarBolsilloSheet`, `RespaldoJsonSheet`, `FormParts.tsx` (helpers locales). |
 | `profile/` | `PerfilConfigScreen` (nombre, tema, horizonte, respaldo, reset). |
-| `assistant/` | `AssistantScreen` (chat modal), `useChatSession`, composer, tarjetas de sugerencia/recibo/nota y tarjetas de respuesta (`components/answer/`) para métricas, desglose, eventos, proyección, deudas, cobros y aclaraciones. | Cualquier cambio del asistente conversacional, consultas o composer. |
+| `assistant/` | `AssistantScreen` (chat modal), `useChatSession`, composer, tarjetas de sugerencia/recibo/nota y tarjetas de respuesta (`components/answer/`) para métricas, desglose, tendencia, eventos, proyección con minigráfica, deudas, cobros y aclaraciones. Incluye `assistantFilterLink.ts` para el deep link. | Cualquier cambio del asistente conversacional, consultas, gráficas o composer. |
 
 ### 2.6 Nativos y pruebas
 
@@ -218,7 +218,7 @@ Las cuatro hojas son las mismas que usa la app; solo cambia el navigator que las
 | Resumen | `AjustarSaldoSheet` | `screens/resumen/AjustarSaldoSheet.tsx` | — | `ResumenScreen` (ajustar saldo real). |
 | Resumen | `EditarPisoSheet` | `screens/resumen/EditarPisoSheet.tsx` | — | `ResumenScreen` (piso/alerta). |
 | Resumen | `WhatIfSheet` | `screens/resumen/WhatIfSheet.tsx` | — | `ResumenScreen` (simular). |
-| Timeline | `LineaTemporalHome` | `screens/timeline/LineaTemporalScreen.tsx` | — | Tab Línea temporal. |
+| Timeline | `LineaTemporalHome` | `screens/timeline/LineaTemporalScreen.tsx` | `TimelineFilterParams` opcional | Tab Línea temporal; el asistente pasa filtros iniciales. |
 | Timeline | `MovimientoDetalle` | `screens/timeline/MovimientoDetalleScreen.tsx` | `{ occurrenceKey: string }` | `LineaTemporalScreen`; usa shared element. |
 | Timeline | `ExcepcionPuntualSheet` | `screens/timeline/ExcepcionPuntualSheet.tsx` | `{ ruleId: string; originalDateISO: string }` | `MovimientoDetalleScreen`. |
 | Deudas | `DeudasHome` | `screens/debts/DeudasYPorCobrarScreen.tsx` | — | Tab Deudas. |
@@ -355,6 +355,8 @@ Acción de pantalla
 17. **Caja y economía son distintas.** `operatingDelta`/`remuneratedDelta` reflejan el saldo; `amount` refleja el hecho económico (una deuda pagada sin debitar caja tiene `amount` negativo y deltas 0).
 18. **Pagado y registrado no se suman.** Las consultas usan un solo `scope` para la cifra principal; `all` devuelve pagado y registrado separados, nunca una suma única.
 19. **El pasado se consulta por fecha efectiva.** Ledger por `effectiveDateISO`; proyección por `scheduledDateISO`. No uses `dateISO` para rangos: se recorta al inicio.
+20. **El detalle del asistente cierra el modal y cambia de tab.** `navigate('MainTabs', …)` no funciona con el modal abierto en NitroUI: primero `goBack()` y luego el payload anidado en el siguiente tick. Cada link lleva `linkId` para reaplicar filtros idénticos.
+21. **Sin Canvas dentro de listas.** `ProjectionSparkline` usa barras nativas; el único `<Canvas>` de la app sigue siendo `ProjectionChart`. No metas TGFX en filas de `List`.
 
 ## 9. Trampas conocidas (retrabajo ya pagado)
 
@@ -374,6 +376,8 @@ Acción de pantalla
 | Transferencia inmediata sin rastro | Se mutaban los saldos sin crear `PocketTransfer` | `createPocketTransfer` registra la transferencia completada y un asiento de ledger | Fase 1.5 |
 | Consultas históricas con fechas programadas | No se guardaba la fecha real de pago/cobro | `paidAtISO` en snapshots, `collectedAtISO` en cobros y `LedgerEntry.effectiveDateISO` | Fase 1.5 |
 | `ListDataSource has been released` tras Fast Refresh | La limpieza de la lista se ejecuta al recargar la pantalla; el estado viejo conserva el dataSource liberado | Reiniciar la app; no ocurre en arranque limpio. No es un bug del flujo de consulta | Fase 2.1 |
+| “Ver detalle” no hace nada desde el asistente | NitroUI ignora `navigate('MainTabs', …)` mientras el modal está abierto | `goBack()` y, tras `DEEP_LINK_DELAY_MS`, navegar al payload anidado | Fase 2.2 |
+| El deep link no reaplica el mismo filtro tras “Limpiar” | Los params no cambian y los efectos no se disparan | `linkId` único en cada link; los efectos lo incluyen como dependencia | Fase 2.2 |
 | Una consulta muestra `$0` con “2 movimientos pagados” | Se contaban pago y reverso como dos movimientos | El motor cuenta solo pagos activos; un pago revertido en el mismo rango no se cuenta | Fase 2.1 |
 | Alias del store duplicados | Se mantenían dos nombres para la misma acción | Usar los nombres canónicos de la sección 7 | Sesión “Limpieza de API…” |
 | Un upgrade “desactiva” accesibilidad, caret o tabs | `patchedDependencies` fija `@0.3.0`; al subir versión el parche no coincide y se omite sin error | Leer y revalidar `docs/patches.md` antes de actualizar | Sesión “Auditar parches…” |

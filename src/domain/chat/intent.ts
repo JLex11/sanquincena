@@ -61,6 +61,10 @@ const INTERROGATIVE_MARKERS = [
   'resumen',
   'quien me debe',
   'cuando',
+  'tendencia',
+  'por mes',
+  'mensual',
+  'evolucion',
 ] as const
 
 const BALANCE_MARKERS = ['cuanto tengo', 'cuanto hay', 'cuanta plata tengo', 'saldo'] as const

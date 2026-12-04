@@ -3,6 +3,7 @@ import type { FinancialState, ProjectionResult } from '../../types'
 import { buildQueryLedger } from './ledger'
 import { parseQueryPeriod } from './period'
 import type {
+  AnswerBreakdownRow,
   AnswerClarifySuggestion,
   AnswerEvent,
   AnswerFilter,
@@ -29,10 +30,27 @@ const MONTH_NAMES_ES = [
   'Diciembre',
 ] as const
 
+const SHORT_MONTH_NAMES_ES = [
+  'Ene',
+  'Feb',
+  'Mar',
+  'Abr',
+  'May',
+  'Jun',
+  'Jul',
+  'Ago',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dic',
+] as const
+
 const MAX_BREAKDOWN_ROWS = 5
 const MAX_UPCOMING_EVENTS = 10
 const MAX_PROJECTION_POINTS = 30
+const MAX_TREND_MONTHS = 120
 const DEFAULT_UPCOMING_DAYS = 30
+const DEFAULT_TREND_MONTHS = 6
 
 type MovementBucket = 'income' | 'expense'
 
@@ -63,6 +81,58 @@ function endOfMonth(dateISO: string): string {
   const year = Number(dateISO.slice(0, 4))
   const month = Number(dateISO.slice(5, 7))
   return `${year}-${pad2(month)}-${pad2(daysInMonth(year, month))}`
+}
+
+function monthIndexFromISO(dateISO: string): number | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateISO)) return null
+  const year = Number(dateISO.slice(0, 4))
+  const month = Number(dateISO.slice(5, 7))
+  if (!Number.isInteger(year) || !Number.isInteger(month)) return null
+  if (year < 1 || year > 9999 || month < 1 || month > 12) return null
+  return year * 12 + (month - 1)
+}
+
+function monthISOFromIndex(index: number): string {
+  const year = Math.floor(index / 12)
+  const month = (index % 12) + 1
+  return `${String(year).padStart(4, '0')}-${pad2(month)}`
+}
+
+function shortMonthLabel(monthISO: string): string {
+  const month = Number(monthISO.slice(5, 7))
+  return SHORT_MONTH_NAMES_ES[month - 1] ?? 'Mes'
+}
+
+function trendDefaultPeriod(todayISO: string): QueryPeriod {
+  const index = monthIndexFromISO(todayISO)
+  const startISO =
+    index === null
+      ? startOfMonth(todayISO)
+      : `${monthISOFromIndex(index - (DEFAULT_TREND_MONTHS - 1))}-01`
+  return {
+    id: 'custom',
+    startISO,
+    endISO: todayISO,
+    label: `Últimos ${DEFAULT_TREND_MONTHS} meses`,
+    direction: 'current',
+  }
+}
+
+/** Every calendar month touched by the range, including zero months. */
+function trendMonthList(period: QueryPeriod): Array<{ monthISO: string; label: string }> | null {
+  if (period.startISO > period.endISO) return null
+  const startIndex = monthIndexFromISO(period.startISO)
+  const endIndex = monthIndexFromISO(period.endISO)
+  if (startIndex === null || endIndex === null || endIndex < startIndex) return null
+  const span = endIndex - startIndex + 1
+  if (span > MAX_TREND_MONTHS) return null
+
+  const months: Array<{ monthISO: string; label: string }> = []
+  for (let index = startIndex; index <= endIndex; index += 1) {
+    const monthISO = monthISOFromIndex(index)
+    months.push({ monthISO, label: shortMonthLabel(monthISO) })
+  }
+  return months
 }
 
 function monthToDatePeriod(todayISO: string): QueryPeriod {
@@ -448,25 +518,20 @@ function breakdownClarify(
   }
 }
 
-function buildBreakdown(spec: QuerySpec, state: FinancialState, todayISO: string): ChatAnswer {
-  const period = resolvePeriod(spec, state, todayISO)
-  const scope = spec.scope ?? 'paid'
-  if (scope === 'all') {
-    return {
-      kind: 'clarify',
-      title: 'Desglose por separado',
-      body: 'El desglose por categoría se calcula sobre una sola fuente. Elige pagados o registrados.',
-      suggestions: [
-        { label: 'Ver pagados', patch: { scope: 'paid' } },
-        { label: 'Ver registrados', patch: { scope: 'registered' } },
-      ],
-    }
-  }
-  const movementKind: MovementBucket = spec.movementKind === 'income' ? 'income' : 'expense'
-  const ledger = buildQueryLedger(state, period.startISO, period.endISO, scope, todayISO)
+interface GroupedBreakdown {
+  rows: Array<{ label: string; amount: number }>
+  total: number
+  categoryCount: number
+}
 
+/** Single grouping pass shared by paid, registered and split breakdowns. */
+function groupLedgerByCategory(
+  entries: readonly QueryLedgerEntry[],
+  spec: QuerySpec,
+  movementKind: MovementBucket,
+): GroupedBreakdown | null {
   const grouped = new Map<string, number>()
-  for (const entry of ledger.entries) {
+  for (const entry of entries) {
     if (bucketOf(entry) !== movementKind) continue
     if (!matchesCategory(entry, spec.category)) continue
     if (!matchesPocket(entry, spec.pocketId)) continue
@@ -476,37 +541,146 @@ function buildBreakdown(spec: QuerySpec, state: FinancialState, todayISO: string
     grouped.set(category, previous + (entry.isReversal ? -magnitude : magnitude))
   }
 
-  const entries = [...grouped.entries()]
+  const categories = [...grouped.entries()]
     .map(([label, amount]) => ({ label, amount: finiteOrZero(amount) }))
     .filter((row) => row.amount > 0)
     .sort((a, b) => b.amount - a.amount || a.label.localeCompare(b.label, 'es'))
 
-  if (entries.length === 0) {
-    return breakdownClarify(scope, movementKind, period, todayISO)
-  }
+  if (categories.length === 0) return null
 
-  const top = entries.slice(0, MAX_BREAKDOWN_ROWS)
-  const rest = entries.slice(MAX_BREAKDOWN_ROWS)
+  const top = categories.slice(0, MAX_BREAKDOWN_ROWS)
+  const rest = categories.slice(MAX_BREAKDOWN_ROWS)
   const rows = top.map((row) => ({ ...row }))
   if (rest.length > 0) {
-    rows.push({
-      label: 'Otros',
-      amount: safeSum(rest.map((row) => row.amount)),
-    })
+    rows.push({ label: 'Otros', amount: safeSum(rest.map((row) => row.amount)) })
   }
+  return {
+    rows,
+    total: safeSum(rows.map((row) => row.amount)),
+    categoryCount: categories.length,
+  }
+}
 
-  const total = safeSum(rows.map((row) => row.amount))
-  const filterBase = baseFilter(spec, period, scope, movementKind)
-  const answerRows = rows.map((row) => {
-    const share = total > 0 ? Math.min(1, Math.max(0, row.amount / total)) : 0
+function breakdownRows(grouped: GroupedBreakdown, filterBase: AnswerFilter): AnswerBreakdownRow[] {
+  return grouped.rows.map((row) => {
+    const share = grouped.total > 0 ? Math.min(1, Math.max(0, row.amount / grouped.total)) : 0
     const filter: AnswerFilter = { ...filterBase }
     if (row.label !== 'Otros') filter.category = row.label
     return { label: row.label, amount: row.amount, share, filter }
   })
+}
 
+function breakdownCaption(grouped: GroupedBreakdown, period: QueryPeriod): string {
+  return `${plural(grouped.categoryCount, 'categoría', 'categorías')} · ${period.label}`
+}
+
+function buildBreakdown(spec: QuerySpec, state: FinancialState, todayISO: string): ChatAnswer {
+  const period = resolvePeriod(spec, state, todayISO)
+  const scope = spec.scope ?? 'paid'
+  const movementKind: MovementBucket = spec.movementKind === 'income' ? 'income' : 'expense'
   const title = movementKind === 'income' ? 'En qué ingresé' : 'En qué gasté'
-  const categoryCount = entries.length
-  const caption = `${plural(categoryCount, 'categoría', 'categorías')} · ${period.label}`
+
+  if (scope === 'all') {
+    const paidLedger = buildQueryLedger(state, period.startISO, period.endISO, 'paid', todayISO)
+    const registeredLedger = buildQueryLedger(
+      state,
+      period.startISO,
+      period.endISO,
+      'registered',
+      todayISO,
+    )
+    const paidGrouped = groupLedgerByCategory(paidLedger.entries, spec, movementKind)
+    const registeredGrouped = groupLedgerByCategory(registeredLedger.entries, spec, movementKind)
+
+    if (paidGrouped === null && registeredGrouped === null) {
+      return breakdownClarify(scope, movementKind, period, todayISO)
+    }
+
+    const paidRowsGrouped = paidGrouped ?? { rows: [], total: 0, categoryCount: 0 }
+    const registeredRowsGrouped = registeredGrouped ?? {
+      rows: [],
+      total: 0,
+      categoryCount: 0,
+    }
+    const notes = ['Pagado y registrado se muestran por separado.']
+    const omissionNote = omissionsFootnote(
+      mergeOmissions(paidLedger.omissions, registeredLedger.omissions),
+    )
+    if (omissionNote) notes.push(omissionNote)
+
+    return {
+      kind: 'breakdown',
+      title,
+      total: paidRowsGrouped.total,
+      scope: 'all',
+      rows: breakdownRows(paidRowsGrouped, baseFilter(spec, period, 'paid', movementKind)),
+      caption: breakdownCaption(paidRowsGrouped, period),
+      secondary: {
+        scope: 'registered',
+        total: registeredRowsGrouped.total,
+        rows: breakdownRows(
+          registeredRowsGrouped,
+          baseFilter(spec, period, 'registered', movementKind),
+        ),
+        caption: breakdownCaption(registeredRowsGrouped, period),
+      },
+      footnote: notes.join(' · '),
+    }
+  }
+
+  if (scope === 'paid') {
+    const paidLedger = buildQueryLedger(state, period.startISO, period.endISO, 'paid', todayISO)
+    const paidGrouped = groupLedgerByCategory(paidLedger.entries, spec, movementKind)
+    const registeredLedger = buildQueryLedger(
+      state,
+      period.startISO,
+      period.endISO,
+      'registered',
+      todayISO,
+    )
+    const registeredGrouped = groupLedgerByCategory(registeredLedger.entries, spec, movementKind)
+
+    if (paidGrouped === null && registeredGrouped === null) {
+      return breakdownClarify(scope, movementKind, period, todayISO)
+    }
+
+    const paidSafe = paidGrouped ?? { rows: [], total: 0, categoryCount: 0 }
+    const notes: string[] = []
+    const omissionNote = omissionsFootnote(
+      mergeOmissions(paidLedger.omissions, registeredLedger.omissions),
+    )
+    if (omissionNote) notes.push(omissionNote)
+
+    const answer: ChatAnswer = {
+      kind: 'breakdown',
+      title,
+      total: paidSafe.total,
+      scope: 'paid',
+      rows: breakdownRows(paidSafe, baseFilter(spec, period, 'paid', movementKind)),
+      caption: breakdownCaption(paidSafe, period),
+    }
+    if (registeredGrouped !== null) {
+      answer.secondary = {
+        scope: 'registered',
+        total: registeredGrouped.total,
+        rows: breakdownRows(
+          registeredGrouped,
+          baseFilter(spec, period, 'registered', movementKind),
+        ),
+        caption: breakdownCaption(registeredGrouped, period),
+      }
+      notes.push('Pagado y registrado se muestran por separado.')
+    }
+    if (notes.length > 0) answer.footnote = notes.join(' · ')
+    return answer
+  }
+
+  const ledger = buildQueryLedger(state, period.startISO, period.endISO, scope, todayISO)
+  const grouped = groupLedgerByCategory(ledger.entries, spec, movementKind)
+  if (grouped === null) {
+    return breakdownClarify(scope, movementKind, period, todayISO)
+  }
+
   const notes: string[] = []
   const omissionNote = omissionsFootnote(ledger.omissions)
   if (omissionNote) notes.push(omissionNote)
@@ -514,10 +688,10 @@ function buildBreakdown(spec: QuerySpec, state: FinancialState, todayISO: string
   const answer: ChatAnswer = {
     kind: 'breakdown',
     title,
-    total,
+    total: grouped.total,
     scope,
-    rows: answerRows,
-    caption,
+    rows: breakdownRows(grouped, baseFilter(spec, period, scope, movementKind)),
+    caption: breakdownCaption(grouped, period),
   }
   if (notes.length > 0) answer.footnote = notes.join(' · ')
   return answer
@@ -762,6 +936,69 @@ function buildProjection(
   }
 }
 
+function trendClarify(): ChatAnswer {
+  return {
+    kind: 'clarify',
+    title: 'Sin tendencia',
+    body: 'No hay un rango válido para calcular la tendencia.',
+    suggestions: [],
+  }
+}
+
+function buildTrend(spec: QuerySpec, state: FinancialState, todayISO: string): ChatAnswer {
+  const period =
+    spec.period !== undefined ? resolvePeriod(spec, state, todayISO) : trendDefaultPeriod(todayISO)
+  if (period.startISO > period.endISO) return trendClarify()
+  const monthSlots = trendMonthList(period)
+  if (monthSlots === null) return trendClarify()
+
+  // 'all' means "both sources" for other cards; a trend is a single series.
+  // Keep paid as the displayed series and say registered is left out.
+  const dataScope: 'paid' | 'registered' = spec.scope === 'registered' ? 'registered' : 'paid'
+  const ledger = buildQueryLedger(state, period.startISO, period.endISO, dataScope, todayISO)
+
+  const buckets = new Map<string, { income: number; expense: number }>()
+  for (const slot of monthSlots) {
+    buckets.set(slot.monthISO, { income: 0, expense: 0 })
+  }
+  for (const entry of ledger.entries) {
+    if (!matchesCategory(entry, spec.category)) continue
+    if (!matchesPocket(entry, spec.pocketId)) continue
+    const bucket = buckets.get(entry.dateISO.slice(0, 7))
+    if (bucket === undefined) continue
+    const bucketKind = bucketOf(entry)
+    const magnitude = entryMagnitude(entry)
+    bucket[bucketKind] += entry.isReversal ? -magnitude : magnitude
+  }
+
+  const months = monthSlots.map((slot) => {
+    const bucket = buckets.get(slot.monthISO)
+    return {
+      monthISO: slot.monthISO,
+      label: slot.label,
+      income: finiteOrZero(bucket?.income),
+      expense: finiteOrZero(bucket?.expense),
+    }
+  })
+
+  const notes: string[] = []
+  if (spec.scope === 'all') notes.push('Solo pagado; el registrado no está incluido.')
+  const omissionNote = omissionsFootnote(ledger.omissions)
+  if (omissionNote) notes.push(omissionNote)
+
+  const scopeLabel = dataScope === 'registered' ? 'Registrado' : 'Pagado'
+  const answer: ChatAnswer = {
+    kind: 'trend',
+    title: 'Tendencia',
+    scope: dataScope,
+    months,
+    caption: `${period.label} · ${scopeLabel}`,
+    filter: baseFilter(spec, period, dataScope, spec.movementKind),
+  }
+  if (notes.length > 0) answer.footnote = notes.join(' · ')
+  return answer
+}
+
 /** Builds a frozen answer from a query contract. Pure and deterministic. */
 export function buildAnswer(
   spec: QuerySpec,
@@ -770,6 +1007,7 @@ export function buildAnswer(
   projection: ProjectionResult,
 ): ChatAnswer {
   if (spec.kind === 'movements') return buildMovements(spec, state, todayISO)
+  if (spec.kind === 'trend') return buildTrend(spec, state, todayISO)
   if (spec.kind === 'breakdown') return buildBreakdown(spec, state, todayISO)
   if (spec.kind === 'balance') return buildBalance(state)
   if (spec.kind === 'debts') return buildDebts(state, todayISO, projection)

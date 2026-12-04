@@ -336,3 +336,48 @@ describe('parseQuerySpec: registration mode', () => {
     expect(registrationModes('50 mil')).toEqual(['register', 'register'])
   })
 })
+
+describe('parseQuerySpec: trend', () => {
+  test('reads tendencia as a monthly trend', () => {
+    const result = spec('tendencia')
+    expect(result.kind).toBe('trend')
+    expect(result.grouping).toBe('month')
+  })
+
+  test('reads tendencia de gastos as an expense trend', () => {
+    const result = spec('tendencia de gastos')
+    expect(result.kind).toBe('trend')
+    expect(result.grouping).toBe('month')
+    expect(result.movementKind).toBe('expense')
+  })
+
+  test('reads por mes and mensual as trends', () => {
+    expect(spec('gastos por mes').kind).toBe('trend')
+    expect(spec('resumen mensual de gastos').kind).toBe('trend')
+  })
+
+  test('reads evolución as a trend and keeps income', () => {
+    const result = spec('evolución de ingresos')
+    expect(result.kind).toBe('trend')
+    expect(result.grouping).toBe('month')
+    expect(result.movementKind).toBe('income')
+  })
+
+  test('reads gráfica de gastos and gráfica de ingresos as trends', () => {
+    expect(spec('gráfica de gastos').kind).toBe('trend')
+    expect(spec('gráfica de ingresos').kind).toBe('trend')
+    expect(spec('gráfica de ingresos').movementKind).toBe('income')
+  })
+
+  test('keeps the requested period', () => {
+    const result = spec('tendencia de gastos este año')
+    expect(result.kind).toBe('trend')
+    expect(result.period?.id).toBe('this_year')
+  })
+
+  test('does not hijack projection questions or a bare gráfica', () => {
+    expect(spec('cómo voy a fin de mes').kind).toBe('projection')
+    expect(spec('cómo termino el mes').kind).toBe('projection')
+    expect(spec('gráfica').kind).not.toBe('trend')
+  })
+})

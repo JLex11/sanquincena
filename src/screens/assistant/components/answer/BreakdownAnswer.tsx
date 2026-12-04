@@ -1,9 +1,9 @@
 import { Text, View, type ViewRef } from 'nitro-ui-renderer'
-import { memo, useRef } from 'react'
-import { Card } from '../../../../components/ui'
+import { memo, useRef, useState } from 'react'
+import { Card, SegmentedControl } from '../../../../components/ui'
 import { useAccessibility } from '../../../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../../../components/ui/usePressFeedback'
-import type { ChatAnswer } from '../../../../domain/chat/query/types'
+import type { ChatAnswer, QueryScope } from '../../../../domain/chat/query/types'
 import { formatCOP } from '../../../../domain/format'
 import { useTheme } from '../../../../theme/tokens'
 import { shareBarWidth, sharePercent } from './answerLabels'
@@ -12,6 +12,12 @@ import type { AnswerFilterHandler, AnswerHandlers } from './types'
 
 type BreakdownAnswerData = Extract<ChatAnswer, { kind: 'breakdown' }>
 type BreakdownRowData = BreakdownAnswerData['rows'][number]
+type BreakdownScopeTab = 'paid' | 'registered'
+
+const SCOPE_TABS = [
+  { value: 'paid', label: 'Pagado' },
+  { value: 'registered', label: 'Registrado' },
+] as const
 
 export interface BreakdownAnswerProps extends AnswerHandlers {
   answer: BreakdownAnswerData
@@ -101,7 +107,20 @@ const BreakdownRow = memo(function BreakdownRow({ row, onOpenFilter }: Breakdown
 export function BreakdownAnswer({ answer, onOpenFilter }: BreakdownAnswerProps) {
   const { colors, fonts, spacing, typography } = useTheme()
   const totalRef = useRef<ViewRef | null>(null)
-  const totalLabel = formatCOP(answer.total)
+  const [scopeTab, setScopeTab] = useState<BreakdownScopeTab>('paid')
+
+  const secondary = answer.secondary
+  const activeSet = secondary && scopeTab === 'registered' ? secondary : undefined
+  const activeTotal = activeSet ? activeSet.total : answer.total
+  const activeRows = activeSet ? activeSet.rows : answer.rows
+  const activeCaption = activeSet ? activeSet.caption : answer.caption
+  const activeFootnote = activeSet ? (activeSet.footnote ?? answer.footnote) : answer.footnote
+  const activeScope: QueryScope = secondary
+    ? scopeTab === 'registered'
+      ? secondary.scope
+      : 'paid'
+    : answer.scope
+  const totalLabel = formatCOP(activeTotal)
 
   useAccessibility(totalRef, `Total ${totalLabel}`, 'text', true, false, () => {})
 
@@ -125,11 +144,15 @@ export function BreakdownAnswer({ answer, onOpenFilter }: BreakdownAnswerProps) 
             fontWeight={typography.bodySm.fontWeight}
             numberOfLines={2}
           >
-            {answer.caption}
+            {activeCaption}
           </Text>
         </View>
-        <ScopeBadge scope={answer.scope} />
+        <ScopeBadge scope={activeScope} />
       </View>
+
+      {secondary ? (
+        <SegmentedControl options={SCOPE_TABS} value={scopeTab} onChange={setScopeTab} fullWidth />
+      ) : null}
 
       <View ref={totalRef} layout={{ gap: spacing.xs }}>
         <Text
@@ -142,7 +165,7 @@ export function BreakdownAnswer({ answer, onOpenFilter }: BreakdownAnswerProps) 
           Total
         </Text>
         <Text
-          color={answer.total < 0 ? colors.error : colors.onSurface}
+          color={activeTotal < 0 ? colors.error : colors.onSurface}
           font={fonts.tabularBold}
           fontSize={typography.headlineLg.fontSize}
           lineHeight={typography.headlineLg.lineHeight}
@@ -152,9 +175,9 @@ export function BreakdownAnswer({ answer, onOpenFilter }: BreakdownAnswerProps) 
         </Text>
       </View>
 
-      {answer.rows.length > 0 ? (
+      {activeRows.length > 0 ? (
         <View layout={{ gap: 0 }}>
-          {answer.rows.map((row, index) => (
+          {activeRows.map((row, index) => (
             <View
               key={`${row.label}-${row.amount}-${row.filter.period?.startISO ?? ''}-${row.filter.period?.endISO ?? ''}`}
               layout={{ gap: 0 }}
@@ -166,7 +189,7 @@ export function BreakdownAnswer({ answer, onOpenFilter }: BreakdownAnswerProps) 
         </View>
       ) : null}
 
-      {answer.footnote ? (
+      {activeFootnote ? (
         <Text
           color={colors.onSurfaceVariant}
           fontSize={typography.bodySm.fontSize}
@@ -174,7 +197,7 @@ export function BreakdownAnswer({ answer, onOpenFilter }: BreakdownAnswerProps) 
           fontWeight={typography.bodySm.fontWeight}
           numberOfLines={3}
         >
-          {answer.footnote}
+          {activeFootnote}
         </Text>
       ) : null}
     </Card>

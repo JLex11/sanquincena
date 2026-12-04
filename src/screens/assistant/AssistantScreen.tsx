@@ -12,11 +12,12 @@ import {
 } from 'nitro-ui-renderer'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { useAppKeyboardInset } from '../../components/ui'
-import type { QuerySpec } from '../../domain/chat/query/types'
+import type { AnswerFilter, QuerySpec } from '../../domain/chat/query/types'
 import { type ChatIntent, EXECUTION_SCORE_THRESHOLD } from '../../domain/chat/types'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
 import { useFinancialStore } from '../../state/FinancialStore'
 import { useTheme } from '../../theme/tokens'
+import { answerFilterToTimelineParams } from './assistantFilterLink'
 import { AlternativeChip } from './components/AlternativeChip'
 import { AnswerCard } from './components/answer'
 import { ChatComposer } from './components/ChatComposer'
@@ -33,6 +34,8 @@ import { type AssistantTurn, useChatSession } from './useChatSession'
 
 type AssistantNavigation = StackNavigationProp<RootStackParamList, 'Asistente'>
 type AssistantListTypes = { turn: AssistantTurn }
+
+const DEEP_LINK_DELAY_MS = 120
 
 function liveNoteCopy(intent: ChatIntent): { title: string; body: string } | null {
   if (intent === 'create_debt') {
@@ -60,10 +63,12 @@ function TurnRow({
   turn,
   onUndo,
   onSuggestion,
+  onOpenFilter,
 }: {
   turn: AssistantTurn
   onUndo: (turnId: string) => void
   onSuggestion: (patch: Partial<QuerySpec>) => void
+  onOpenFilter: (filter: AnswerFilter) => void
 }) {
   const { spacing } = useTheme()
 
@@ -71,7 +76,7 @@ function TurnRow({
     <View layout={{ paddingBottom: spacing.lg }}>
       {turn.kind === 'user' ? <UserBubble text={turn.text} /> : null}
       {turn.kind === 'answer' ? (
-        <AnswerCard answer={turn.answer} onSuggestion={onSuggestion} />
+        <AnswerCard answer={turn.answer} onSuggestion={onSuggestion} onOpenFilter={onOpenFilter} />
       ) : null}
       {turn.kind === 'receipt' ? (
         <ReceiptCard
@@ -158,11 +163,38 @@ export function AssistantScreen() {
     }
   }, [dataSource])
 
+  const openFilter = useCallback(
+    (filter: AnswerFilter) => {
+      // NitroUI ignores nested navigation while the assistant modal is shown:
+      // close it first, then switch tabs with the nested payload.
+      navigation.goBack()
+      setTimeout(() => {
+        const navigateNested = navigation.navigate as unknown as (
+          name: string,
+          params: unknown,
+        ) => void
+        navigateNested('MainTabs', {
+          screen: 'TimelineTab',
+          params: {
+            screen: 'LineaTemporalHome',
+            params: {
+              ...answerFilterToTimelineParams(filter),
+              linkId: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+            },
+          },
+        })
+      }, DEEP_LINK_DELAY_MS)
+    },
+    [navigation],
+  )
+
   const renderers = useMemo<ListRenderers<AssistantListTypes>>(
     () => ({
-      turn: ({ item }) => <TurnRow turn={item.data} onUndo={undo} onSuggestion={respond} />,
+      turn: ({ item }) => (
+        <TurnRow turn={item.data} onUndo={undo} onSuggestion={respond} onOpenFilter={openFilter} />
+      ),
     }),
-    [respond, undo],
+    [openFilter, respond, undo],
   )
 
   const openForm = useCallback(() => {
