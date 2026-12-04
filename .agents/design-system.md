@@ -1,322 +1,348 @@
-Este es el **Design System completo** estructurado como especificación maestra (listo para guardar como `DESIGN_SYSTEM.md` o referenciar desde `AGENTS.md`). Conserva todas las reglas, modos de visualización y ejemplos de la guía oficial de OpenAI, e integra la arquitectura, el catálogo real de componentes y las convenciones técnicas de **`@openai/apps-sdk-ui`**.
+# Sistema de diseño — SanQuincena
+
+App nativa de finanzas personales construida con NitroUI para iOS y Android. Interfaz en español, modo claro/oscuro automático o manual, y montos en COP.
+
+## 1. Principios
+
+**Canvas limpio.** El fondo es `background`; las superficies existen para agrupar información, no para decorar. Sin texturas, ilustraciones de relleno ni contenedores innecesarios.
+
+**Una jerarquía por pantalla.** Un solo número protagonista (saldo o total), secciones con `headlineMd`, filas con `titleMd` y metadatos con `bodySm`. Si todo resalta, nada resalta.
+
+**Divulgación progresiva.** La pantalla muestra el resumen y la acción principal; el detalle vive en una pantalla del stack o en un sheet modal. Los formularios largos no se incrustan en la pantalla raíz.
+
+**Superficies con propósito.** `surface` para contenido principal, `surfaceContainerLow` para paneles internos y campos, `surfaceContainer` para pistas y píldoras inactivas. `warning` y `error` solo cuando el estado es realmente de advertencia o error.
+
+**Accesibilidad WCAG AA.** Todo control tiene etiqueta en español, rol y estado; los pares de color definidos abajo cumplen contraste AA. Las acciones miden al menos 44×44; los compactos existentes (segmento, cierre de sheet) no se reducen más. El color nunca es la única señal: se acompaña de texto, signo o ícono.
+
+**Consistencia antes que novedad.** Se reutilizan tokens y primitivas antes de crear variantes. Una pantalla nueva no introduce colores, radios, sombras ni duraciones propias.
+
+## 2. Tokens
+
+Todos los valores viven en `src/theme/tokens.ts` y se consumen con `useTheme()`. No se duplican hex, tamaños ni duraciones en pantallas. `isDark` se usa solo para valores que dependen del esquema fuera de la paleta: sombras, glass, overlays y el fallback translúcido del header.
+
+### 2.1 Color
+
+| Token                    | Uso                                       | Claro       | Oscuro      |
+| ------------------------ | ----------------------------------------- | ----------- | ----------- |
+| `primary`                | CTA, ingresos, capital, acentos activos   | `#006950`   | `#19C37D`   |
+| `onPrimary`              | Texto/ícono sobre `primary`               | `#FFFFFF`   | `#052E1E`   |
+| `primaryContainer`       | Fondo de badges, avatares y énfasis tonal | `#E6F4EE`   | `#1E3A2F`   |
+| `onPrimaryContainer`     | Texto sobre `primaryContainer`            | `#00382A`   | `#A7F3D0`   |
+| `secondary`              | Acento secundario                         | `#3C6657`   | `#B4B4B4`   |
+| `onSecondary`            | Texto sobre `secondary`                   | `#FFFFFF`   | `#171717`   |
+| `secondaryContainer`     | Fondo secundario tonal                    | `#BEEDD9`   | `#2F2F2F`   |
+| `onSecondaryContainer`   | Texto sobre `secondaryContainer`          | `#09372A`   | `#ECECEC`   |
+| `tertiary`               | Deuda, intereses, serie alterna           | `#9A3F35`   | `#F87171`   |
+| `onTertiary`             | Texto sobre `tertiary`                    | `#FFFFFF`   | `#450A0A`   |
+| `tertiaryContainer`      | Fondo de íconos de deuda                  | `#FFDAD5`   | `#3B1D1D`   |
+| `onTertiaryContainer`    | Texto sobre `tertiaryContainer`           | `#5F140F`   | `#FECACA`   |
+| `error`                  | Saldo negativo, error, acción destructiva | `#BA1A1A`   | `#F87171`   |
+| `onError`                | Texto sobre `error`                       | `#FFFFFF`   | `#450A0A`   |
+| `errorContainer`         | Fondo de error/bloqueo                    | `#FFDAD6`   | `#3B1D1D`   |
+| `onErrorContainer`       | Texto sobre `errorContainer`              | `#93000A`   | `#FECACA`   |
+| `background`             | Fondo de pantalla y de sheet              | `#F9F9F9`   | `#212121`   |
+| `onBackground`           | Texto sobre `background`                  | `#0D0D0D`   | `#ECECEC`   |
+| `surface`                | Tarjetas, menús, píldoras                 | `#FFFFFF`   | `#2A2A2A`   |
+| `surfaceContainerLowest` | Superficie más baja                       | `#FFFFFF`   | `#171717`   |
+| `surfaceContainerLow`    | Campos de texto y paneles internos        | `#F4F4F4`   | `#262626`   |
+| `surfaceContainer`       | Controles inactivos, track segmentado     | `#ECECEC`   | `#2F2F2F`   |
+| `surfaceContainerHigh`   | Pista de switch apagado, énfasis          | `#E3E3E3`   | `#383838`   |
+| `onSurface`              | Texto e íconos principales                | `#0D0D0D`   | `#ECECEC`   |
+| `onSurfaceVariant`       | Metadatos, labels, texto de apoyo         | `#5D5D5D`   | `#B4B4B4`   |
+| `outline`                | Líneas de gráfico y bordes de énfasis     | `#8E8E8E`   | `#8E8E8E`   |
+| `outlineVariant`         | Bordes de 1 px y divisores                | `#E5E5E5`   | `#363636`   |
+| `warning`                | Piso de liquidez, advertencia             | `#F59E0B`   | `#F59E0B`   |
+| `warningContainer`       | Fondo de tarjeta de advertencia           | `#FEF3C7`   | `#3B2E14`   |
+| `onWarningContainer`     | Texto sobre `warningContainer`            | `#92400E`   | `#FDE68A`   |
+| `accent`                 | Acento alterno de datos                   | `#10A37F`   | `#10A37F`   |
+| `scrim`                  | Velo de menús y overlays                  | `#00000066` | `#00000066` |
 
----
+Reglas:
 
-# Design System: Estética Nativa ChatGPT App
+- Orden de superficie: `background` → `surface` → `surfaceContainerLow` → `surfaceContainer` → `surfaceContainerHigh`. No se salta a `surfaceContainerHigh` para texto o contenido.
+- `primary` es acción y dato positivo; `tertiary` es deuda/interés; `error` es negativo, inválido o destructivo. No se intercambian.
+- `warningContainer` y `errorContainer` son fondos completos: el texto encima usa el par `onWarningContainer` / `onErrorContainer` o, para texto principal, `onSurface`; nunca un color de otra familia.
+- `outlineVariant` es el borde por defecto; `outline` no se usa para divisores.
+- Prohibido usar un color de texto sobre un fondo sin token de contraste pareado.
 
-## 1. Filosofía y Principios Rectores
+### 2.2 Espaciado
 
-La interfaz debe sentirse como una extensión natural y silenciosa del flujo de la app: **canvas limpio, jerarquía visual obvia, divulgación progresiva y cero ruido decorativo**.
+| Token                | Valor | Uso                                  |
+| -------------------- | ----- | ------------------------------------ |
+| `spacing.xs`         | 4     | Separación label–valor, gaps mínimos |
+| `spacing.sm`         | 8     | Gap entre metadatos y acciones       |
+| `spacing.md`         | 12    | Padding de filas, campos y paneles   |
+| `spacing.lg`         | 16    | Padding por defecto de tarjeta       |
+| `spacing.xl`         | 24    | Separación entre secciones, vacíos   |
+| `spacing.section`    | 24    | Bloques de configuración             |
+| `spacing.pageMargin` | 16    | Margen horizontal de pantalla        |
 
-1. **Conversacional y no intrusiva:** La UI extiende lo que el usuario puede hacer sin romper el flujo principal. Usa tarjetas, carruseles o vistas de pantalla completa **solo cuando la interacción visual mejora el flujo de trabajo**.
-2. **Predecible y acotada:** Cada superficie responde a un propósito concreto, desde confirmaciones rápidas hasta flujos inmersivos.
-3. **Sistema primero, marca en acentos:** La plataforma define la neutralidad (fondos, superficies, tipografía, divisores); la marca aparece solo en acentos, badges, íconos o botones primarios dentro de la vista.
-4. **Accesibilidad nativa:** Todo componente debe ser operable por teclado/lector de pantalla, respetar contraste mínimo **WCAG AA** y soportar escalado de texto sin romper el layout.
+El margen horizontal de toda pantalla y sheet es `spacing.pageMargin`. El contenido de tarjeta no va de borde a borde: se usa `spacing.lg` salvo listas que deliberadamente usan `padding={0}` y filas con padding interno.
 
-### Recursos Oficiales de Referencia
+### 2.3 Radios
 
-* **Librería oficial (Web / React 18–19 + Tailwind 4):** `@openai/apps-sdk-ui` (primitivas accesibles sobre Radix, tokens CSS, utilidades de modo oscuro y layouts responsivos).
-* **Documentación interactiva:** `[https://openai.github.io/apps-sdk-ui/](https://openai.github.io/apps-sdk-ui/)`.
-* **Figma Component Library:** `[https://www.figma.com/community/file/1625636989296445101](https://www.figma.com/community/file/1625636989296445101)`.
+| Token           | Valor | Uso                                 |
+| --------------- | ----- | ----------------------------------- |
+| `radii.sm`      | 6     | Badges                              |
+| `radii.default` / `radii.xl` | 10 / 20 | Reservados; no usar en UI nueva |
+| `radii.md`      | 12    | Inputs y contenedores de campo      |
+| `radii.lg`      | 16    | Tarjetas, menús, sheets             |
+| `radii.full`    | 9999  | Botones, píldoras, switch, avatares |
 
----
+No se inventan radios intermedios. Un contenedor nuevo se mapea a `md`, `lg` o `full`.
 
-## 2. Fundamentos Visuales y Design Tokens
+### 2.4 Escala tipográfica
 
-Si trabajas en web con React + Tailwind 4, importa los tokens directamente de `@openai/apps-sdk-ui/css`. Si construyes un sistema propio o multiplataforma, implementa estos tokens semánticos equivalentes a la estética de ChatGPT App:
+| Token             | Tamaño / línea | Peso     | Uso                                  |
+| ----------------- | -------------- | -------- | ------------------------------------ |
+| `displayLg`       | 36 / 42        | bold     | Saldo héroe; máximo uno por pantalla |
+| `displayLgMobile` | 30 / 36        | bold     | Monto principal en detalle           |
+| `headlineLg`      | 22 / 28        | semibold | Título de vista excepcional          |
+| `headlineMd`      | 18 / 24        | semibold | Título de sección y de sheet         |
+| `titleLg`         | 16 / 22        | semibold | Título de tarjeta o estado vacío     |
+| `titleMd`         | 14 / 20        | semibold | Filas y títulos densos               |
+| `bodyMd`          | 14 / 20        | regular  | Texto principal                      |
+| `bodySm`          | 12 / 16        | regular  | Metadatos, hints y errores           |
+| `labelLg`         | 14 / 20        | medium   | Botones md/lg                        |
+| `labelMd`         | 12 / 16        | medium   | Labels de campo, botón sm, segmentos |
+| `labelSm`         | 11 / 14        | medium   | Badges, captions y píldoras          |
+| `monoMd`          | 13 / 18        | medium   | Referencia para cifras tabulares     |
 
-### 2.1 Color y Superficies
+Cada `Text` declara siempre `fontSize`, `lineHeight` y `fontWeight` (o `font` para cifras). No se usan tamaños sueltos, mayúsculas sostenidas ni negritas fuera de títulos y énfasis.
 
-El sistema usa una paleta neutra de alto contraste en modo claro y oscuro.
+### 2.5 Movimiento
 
-| Token Semántico | Uso Estricto | Modo Claro (Ref.) | Modo Oscuro (Ref.) |
-| --- | --- | --- | --- |
-| `--surface-canvas` | Fondo principal de la app / conversación | `#FFFFFF` | `#212121` |
-| `--surface-card` | Fondo de tarjetas inline, modales y sheets | `#FFFFFF` / `#F9F9F9` | `#2F2F2F` |
-| `--surface-subtle` | Fondos secundarios, pills inactivos, hover | `#F4F4F4` | `#383838` |
-| `--border-default` | Bordes de tarjetas, inputs y divisores | `rgba(0,0,0,0.08)` | `rgba(255,255,255,0.10)` |
-| `--text-primary` | Títulos, cuerpo principal e íconos activos | `#0D0D0D` | `#ECECEC` |
-| `--text-secondary` | Metadatos, subtítulos, labels y texto de apoyo | `#5D5D5D` | `#B4B4B4` |
-| `--text-tertiary` | Placeholders, timestamps y estados deshabilitados | `#8F8F8F` | `#8E8E8E` |
-| `--accent-brand` | **Solo** botones primarios (CTA), badges y acentos de marca | Color de tu marca | Color de tu marca (ajustado a WCAG AA) |
+| Token                 | Valor   | Uso                                   |
+| --------------------- | ------- | ------------------------------------- |
+| `motion.stateChange`  | 0.12 s  | Cambio de estado y respuesta al toque |
+| `motion.surfaceEnter` | 0.24 s  | Entrada de superficie                 |
+| `motion.surfaceExit`  | 0.16 s  | Salida de superficie                  |
+| `motion.curve`        | EaseOut | Curva base                            |
 
-**Reglas de color para agentes:**
+Patrones existentes: presión de botón a escala `0.96`, tarjeta a `0.985`, chip/píldora a `0.95`, con retorno por `animateSpring`; el thumb del switch viaja 20 px con spring de 0.22 s; el menú de avatar entra desde escala `0.94` y −6 px con spring. Las animaciones son imperativas (`view.animate` / `view.animateSpring`) y usan los tokens; no se agregan animaciones decorativas ni bucles.
 
-* **Usar** colores del sistema para texto, íconos y elementos espaciales como divisores.
-* **Usar** color de marca en botones primarios dentro de los modos de visualización, acentos y badges.
-* **NO cambiar** el color del texto base ni el estilo de los componentes centrales del sistema.
-* **NO aplicar** colores de fondo a áreas de texto (ej. bloques de texto sobre fondos de color sólido).
-* **NO usar** gradientes personalizados ni patrones que rompan el aspecto minimalista.
+### 2.6 Bordes y elevación
 
----
+- Borde estándar: `hairlineBorderLayout(1)` en `layout` + `hairlineBorderStyle(colors, colors.outlineVariant)` en `style`. Ambos helpers van juntos.
+- Sombra: siempre con `safeBoxShadow([...])`; en plataformas sin soporte devuelve `undefined`.
+- Sombras existentes: tarjeta elevada `0/2/8` al 7–25 %; píldora flotante `0/3/12`; menú `0/8/24`; segmento activo `0/1/3`.
+- No hay sombra en texto, campos, filas ni tarjetas planas. La elevación indica que algo flota sobre el contenido.
 
-### 2.2 Tipografía
+## 3. Tipografía y cifras
 
-Se hereda siempre la pila tipográfica nativa de la plataforma para garantizar legibilidad y accesibilidad inmediata:
+La app usa la fuente nativa del sistema en todo el texto: no se declara `fontFamily` y `Text` hereda la tipografía de iOS/Android. Esto garantiza legibilidad, métricas correctas y compatibilidad con las preferencias del sistema.
 
-* **iOS / macOS:** `SF Pro` (`-apple-system, BlinkMacSystemFont`)
-* **Android:** Sans-serif nativa (`Roboto`)
-* **Web fallback:** `system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`
+**Excepción justificada: NotoSansMono.** Los dígitos de NotoSansMono son tabulares: todos ocupan el mismo ancho, por lo que las columnas de importes no bailan al cambiar de valor. Se usa únicamente a través de `fonts.tabularRegular` y `fonts.tabularBold` del tema.
 
-| Escala | Tamaño / Line-Height | Peso | Uso |
-| --- | --- | --- | --- |
-| `heading-md` | `18px–20px` / `1.3` | `600` (Semibold) | Títulos de vista fullscreen o encabezados de sección |
-| `heading-sm` | `15px–16px` / `1.35` | `600` (Semibold) | Títulos de tarjetas (documentos, listas con padre) |
-| `body` | `14px–15px` / `1.45` | `400` (Regular) | Cuerpo principal y descripciones |
-| `body-small` | `13px` / `1.4` | `400` / `500` | Metadatos de tarjetas, badges, acciones secundarias |
-| `caption` | `12px` / `1.35` | `400` / `500` | Notas al pie, etiquetas de invocación, estados |
+- Sí: saldos, totales, proyecciones, cuotas, abonos, deltas, montos de filas y cualquier columna que se compare verticalmente. El prefijo `$` de `MoneyInput` también lo usa.
+- Sí: `Badge` con `tabular` cuando el badge contiene un monto.
+- No: títulos, prosa, labels, fechas, porcentajes, botones, navegación ni badges de estado sin monto.
+- No: importar los `.ttf` fuera de `tokens.ts` ni pasar `font` a `TextInput`; el input nativo conserva la fuente del sistema.
+- Los montos se formatean con `formatCOP` (o `formatCOP(..., { signed, compact })`); nunca se concatenan símbolos ni separadores a mano.
 
-**Reglas de tipografía para agentes:**
+## 4. Componentes
 
-* **NO usar fuentes personalizadas**, ni siquiera en modo *fullscreen*. Usar variables de fuente del sistema siempre que sea posible.
-* Limitar al máximo la variación de tamaños: priorizar `body` y `body-small`.
-* Usar estilos como **negrita**, *cursiva* o resaltados únicamente dentro de áreas de contenido, nunca para alterar la UI estructural.
+Importar desde `src/components/ui` (o `src/components/MoneyInput`). Si existe una primitiva para el caso, se usa; no se crea una copia local con otro estilo.
 
----
+### Card
 
-### 2.3 Espaciado, Layout y Radios
+Superficie base con borde de 1 px, radio 16 y padding 16 por defecto. Variantes: `surface` (contenido), `low` (panel interno), `container` (más contraste), `warning` y `error` (estados semánticos). Props: `padding`, `elevated`, `onPress`, `layout`, `style`.
 
-Mantiene el contenido escaneable y predecible usando una grilla base de `4px`.
+- `padding={0}` para listas con filas separadas por divisores.
+- `onPress` solo para navegación secundaria; una acción principal o destructiva va en `Button`.
+- No anidar más de dos niveles de tarjeta; para el nivel interno usar `low` o `container`.
 
-* **Padding interno de tarjetas:** `16px` (`p-4`), manteniendo respiración y evitando contenido apretado o texto de borde a borde (*edge-to-edge*).
-* **Gap entre elementos internos:** `8px` (`gap-2`) para metadatos relacionados; `12px` (`gap-3`) entre bloques de contenido y pie de acciones.
-* **Gap entre tarjetas de carrusel:** `12px` (`gap-3`).
-* **Radios de borde (Corner Rounds):**
-* Tarjetas inline y contenedores principales: `16px` (`rounded-2xl`).
-* Imágenes internas / thumbnails: `12px` (`rounded-xl`).
-* Botones y pills: `9999px` (`rounded-full`) o `10px–12px` según densidad del control.
-* Badges: `6px–8px` (`rounded-md`) o pill completo.
+### Button
 
+Acción táctil con radio full, altura mínima 44 (`lg` 48) y presión animada. Variantes: `primary`, `secondary`, `subtle`, `tonal`, `destructive`, `ghost`, `icon`. Tamaños: `sm`, `md`, `lg`. Props: `title`, `accessibilityLabel`, `disabled`, `leftIcon`, `rightIcon`, `fullWidth`, `layout`, `style`.
 
-* **Jerarquía obligatoria:** Orden claro de **Título (Headline) → Texto de apoyo / Metadatos → CTA**.
+- `primary`: una sola CTA principal por bloque; `secondary`: acción neutral (Cancelar, Transferir, filtros).
+- `subtle`: énfasis bajo sobre fondo claro; `tonal`: estado activo/seleccionado; `ghost`: acción terciaria sin fondo.
+- `destructive`: texto rojo y fondo neutro, siempre con confirmación si es irreversible; `icon`: 44×44, requiere `accessibilityLabel` e ícono.
+- Deshabilitado aplica opacidad 0.45. No se inventan estados de carga dentro del botón.
 
----
+### Badge
 
-### 2.4 Iconografía e Imágenes
+Etiqueta corta de una línea, radio 6, sin interacción. Tonos: `neutral`, `primary`, `warning`, `error`; tamaños `sm` y `md`; `tabular` para montos.
 
-* **Estilo de íconos:** Monocromáticos y de contorno (*outlined*), coherentes con el sistema (trazo uniforme de `1.5px–2px`).
-* **Sin duplicación de marca:** No incrustar el logo de la app dentro del cuerpo de la respuesta o tarjeta si el encabezado de invocación ya muestra el ícono y nombre de la app.
-* **Imágenes y proporciones:** Toda imagen debe respetar relaciones de aspecto estrictas (`16:9`, `4:3`, `1:1`) con `object-cover` para evitar distorsiones, y llevar siempre atributo `alt` descriptivo.
+- Solo estado, categoría o metadato: nunca sustituye un botón ni envuelve más de una línea. El tono debe coincidir con el significado (`warning` para advertencias, `error` para vencido/negativo).
 
----
+### SegmentedControl
 
-## 3. Modos de Visualización (Display Modes)
+Selector exclusivo de 2–4 opciones. Genérico sobre el valor string; props `options`, `value`, `onChange`, `fullWidth`. Track en `surfaceContainer`, radio full, segmento activo en `surface` con sombra y texto semibold.
 
-Los agentes deben elegir exactamente **un modo de visualización** según la complejidad de la tarea. Toda interacción nace primero en modo **Inline**.
+- Opciones cortas (1–2 palabras) y paralelas gramaticalmente. `fullWidth` cuando deben repartir el ancho; si no, se alinea al inicio.
+- Cada opción anuncia su estado seleccionado; no se agrega un check manual.
 
-### 3.1 Modo Inline (Contenedor en el flujo)
+### ToggleSwitch
 
-Aparece directamente en el flujo de la conversación (siempre antes de la respuesta textual generada por el modelo).
+Interruptor inmediato con track 48×28, thumb de 20 y fila mínima de 44. Props: `value`, `onValueChange`, `disabled`, `label`, `accessibilityLabel`, `layout`.
 
-**Estructura obligatoria del flujo:**
+- Se usa para activar/desactivar algo que surte efecto al instante (incluir en proyección, pausar una regla); si el cambio requiere “Guardar”, es un campo del formulario.
+- La etiqueta debe nombrar el efecto completo: “Incluir arriendo en la proyección”, no solo “Activo”.
 
-1. **Icon & tool call:** Etiqueta superior con el ícono y nombre de la app/herramienta.
-2. **Inline display:** Superficie ligera embebida encima de la respuesta textual.
-3. **Follow-up:** Respuesta corta generada después del widget sugiriendo ediciones, siguientes pasos o acciones relacionadas. **Nunca repetir** lo que ya muestra la tarjeta.
+### TextField
 
----
+Campo de texto con label, contenedor de 48 (multilínea 160), radio 12 y fondo `surfaceContainerLow`. Props: `label`, `value`, `onChangeText`, `onBeforeTextChange`, `placeholder`, `error`, `hint`, `suffix`, `multiline`, `minHeight`, `accessibilityLabel`, `quickActions`, `dimmed`, `layout`.
 
-#### A. Inline Card (Tarjeta Inline)
+- `onBeforeTextChange` aplica sanitización mientras se escribe; no se valida solo al guardar. El error reemplaza al hint, va en `bodySm` y color `error`; el hint explica formato o consecuencia.
+- Los chips de `quickActions` son atajos opcionales, no la única forma de entrar un valor. Para dinero se usa `MoneyInput`, nunca `TextField`.
 
-Widget ligero de un solo propósito embebido directamente en el flujo.
+### MoneyInput
 
-* **Cuándo usar:**
-* Una sola acción o decisión (ej. **confirmar una reserva**).
-* Pequeña cantidad de datos estructurados (ej. **un mapa, resumen de pedido o estado rápido**).
-* Un widget o herramienta autocontenida (ej. **un reproductor de audio o una tarjeta de puntuación / score card**).
+Campo especializado en COP: prefijo `$`, sufijo `COP`, solo dígitos, formateo con separadores y botón de limpiar. Props: `value`, `onChangeValue`, `label`, `hint`, `error`, `placeholder`, `maxDigits` (12), `initialEmptyIfZero`, `autoFocus`, `hideClear`, `quickActions`, `dimmed`, `ref`.
 
+- El valor es un entero de pesos; no se manejan centavos. El formateo y el saneamiento viven en `domain/format`; no se duplican en pantallas.
+- No se le pasa `font`, `keyboardType` ni estilos internos al `TextInput`.
 
-* **Anatomía del layout:**
-* **Title:** Incluirlo si la tarjeta está basada en un documento o agrupa ítems con un elemento padre (ej. **canciones dentro de una playlist**).
-* **Expand:** Botón para abrir modo *fullscreen* si contiene medios ricos o interactividad compleja (ej. **un mapa o un diagrama interactivo**).
-* **Show more:** Control para revelar ítems adicionales si se muestran varios resultados en lista.
-* **Edit controls:** Soporte de edición directa inline sin saturar la conversación.
-* **Primary actions:** Ubicadas al pie de la tarjeta. **Máximo 2 acciones** (1 CTA primario + 1 CTA secundario opcional) que disparen un turno conversacional o una llamada a herramienta.
+### EmptyStateCard
 
+Tarjeta centrada para colecciones vacías y onboarding. Props: `title`, `description`, `primaryAction`, `secondaryAction`, `icon`, `layout`. Ícono de 20–22 dentro de un círculo de 48 en `primaryContainer`.
 
-* **Patrones de interacción:**
-* **Persistencia de estado:** Las ediciones directas realizadas en la tarjeta se conservan.
-* **Edición directa básica:** Texto editable inline cuando tenga sentido para ajustes rápidos sin obligar a escribir un prompt.
-* **Layout dinámico:** La altura se ajusta automáticamente al contenido, con tope en la altura del área visible móvil.
+- Una acción primaria y, como máximo, una secundaria; ambas de ancho completo y apiladas. El texto explica qué falta y qué hacer, sin culpar al usuario.
+- No se usa para errores: para eso existe `Card` con variante `warning` o `error`.
 
+### SheetHeader y SheetFormLayout
 
-* **Reglas estrictas (Rules of thumb):**
-* Máximo **2 acciones primarias** por tarjeta (1 CTA primario + 1 secundario opcional).
-* **Cero navegación profunda o múltiples vistas** dentro de una tarjeta (sin pestañas/tabs ni *drill-ins* anidados; dividir en tarjetas o acciones separadas).
-* **Cero scroll anidado:** La tarjeta debe autoajustarse a su contenido sin barras de desplazamiento internas.
-* **Sin inputs duplicados:** No replicar el compositor ni controles nativos del sistema anfitrión dentro de una tarjeta.
+`SheetFormLayout` es el contenedor obligatorio de todo sheet modal: header, scroll con insets de teclado y footer fijo. Props: `title`, `subtitle`, `onClose`, `footer`, `compactWhenKeyboardOpen`, `bottomInset`, `keyboardInset`. `SheetHeader` admite `closeLabel`, `rightAction` y `showGrabber`.
 
+- `footer` con acciones en fila y `layout={{ flex: 1 }}` para repartir; secundaria a la izquierda, primaria a la derecha.
+- El sheet nativo ya muestra grabber (`sheetGrabberVisible`); no se activa `showGrabber` salvo que se necesite uno dentro del contenido.
+- El botón de cierre por defecto mide 38×38 dentro del header; es la excepción compacta permitida.
+- No se construyen sheets con `View` + `ScrollView` propios.
 
+### FloatingHeader, FloatingPill, FloatingIconButton y AvatarBadge
 
----
+Header flotante de las pantallas raíz de tab. `FloatingHeader` recibe `title`, `subtitle`, `rightContent`, `secondaryRow` y `showAvatarMenu`. Incluye el degradado atmosférico superior, la píldora de título, las acciones a la derecha y el menú de perfil/tema.
 
-#### B. Inline Carousel (Carrusel Inline)
+- Alturas: barra 44, gap superior 6, fila secundaria 40 con gap 8. No se modifican a mano.
+- `FloatingPill` usa liquid glass cuando está disponible y un fallback translúcido con borde y sombra.
+- `FloatingIconButton` requiere `accessibilityLabel`; `AvatarBadge` muestra iniciales o el ícono de usuario.
+- El título se limita a una línea; el header no reemplaza al header nativo de un detalle.
 
-Conjunto de tarjetas lado a lado para escanear y elegir rápidamente entre opciones similares.
+### Accesibilidad compartida
 
-* **Cuándo usar:**
-* Presentar una lista pequeña de elementos similares (ej. **restaurantes, playlists, eventos**).
-* Elementos que tienen más contenido visual y metadatos de los que caben en filas simples.
+`Button`, `SegmentedControl` y `ToggleSwitch` ya configuran rol, etiqueta y estado con `useAccessibility`. Cualquier `View` presionable nuevo debe llamar a `useAccessibility(viewRef, label, role, enabled, checked, onActivate)` y limpiar el recognizer al desmontar.
 
+- Roles disponibles: `button`, `switch`, `text`. Las etiquetas van en español, sin la palabra “botón” y con el contexto: “Limpiar monto”, “Abrir configuración del bolsillo”.
+- Los íconos decorativos no reciben etiqueta; el control que los contiene sí.
 
-* **Anatomía de cada tarjeta del carrusel:**
-* **Image:** Siempre incluir una imagen o visual con proporción fija.
-* **Title:** Título claro que explique el ítem.
-* **Metadata:** Solo la información más relevante en el contexto de la respuesta (**máximo 2–3 líneas de texto**).
-* **Badge:** Contexto de apoyo cuando aporte valor (ej. estado, categoría, calificación).
-* **Actions:** Un único CTA claro por ítem cuando sea posible (ej. **"Book"** o **"Play"**).
+## 5. Patrones de pantalla
 
+### 5.1 Navegación
 
-* **Reglas estrictas:**
-* Mantener entre **3 y 8 ítems por carrusel** para buena legibilidad.
-* Jerarquía visual idéntica en todas las tarjetas del carrusel.
-* Máximo **1 CTA opcional** por tarjeta.
+Cuatro tabs nativos: Resumen, Línea temporal, Deudas y Movimientos. Cada tab tiene su propio stack; el stack raíz contiene Perfil y el sheet de respaldo. Los headers nativos se ocultan en las pantallas raíz y se muestran en los detalles. Los sheets usan `presentation: 'modal'`, detents `[0.9, 1]`, detent inicial completo y grabber nativo. El back de Android queda en manos del stack nativo; no se intercepta.
 
+### 5.2 Pantalla raíz de tab
 
-
----
-
-### 3.2 Fullscreen (Pantalla Completa)
-
-Experiencia inmersiva que se expande desde una tarjeta inline para flujos multipaso o exploración profunda, manteniendo el compositor flotante superpuesto.
-
-* **Cuándo usar:**
-* Tareas ricas que no caben en una tarjeta (ej. **un mapa interactivo con pines, un lienzo de edición rico o un diagrama interactivo**).
-* Exploración de contenido detallado (ej. **listados inmobiliarios, menús completos**).
-
-
-* **Anatomía del layout:**
-* **System close:** Botón nativo del sistema para cerrar la vista/sheet.
-* **Fullscreen view:** Área principal de contenido interactivo.
-* **Composer:** Compositor nativo superpuesto para seguir "hablando con la app" en contexto.
-
-
-* **Patrones de interacción:**
-* **Chat sheet:** Mantiene el contexto conversacional accesible junto a la vista fullscreen.
-* **Thinking:** El input del compositor muestra efecto *shimmer* mientras la respuesta hace streaming.
-* **Response:** Al terminar, aparece un snippet efímero y truncado encima del compositor; tocarlo abre el *chat sheet*.
-
-
-* **Reglas estrictas:**
-* Diseñar la UX asumiendo que el compositor del sistema siempre está presente abajo (dejar margen inferior seguro y soportar comandos conversacionales que disparen acciones en la vista).
-* Usar fullscreen solo cuando el espacio extra mejore realmente la tarea; si se embeben editores o paneles administrativos existentes, cumplir con la política **CSP** (ver Sección 6).
-
-
-
----
-
-### 3.3 Picture-in-Picture (PiP)
-
-Ventana flotante persistente optimizada para sesiones en vivo o continuas que corren en paralelo a la conversación.
-
-* **Cuándo usar:**
-* Actividades paralelas a la conversación (ej. **un juego, colaboración en vivo, quiz o sesión de aprendizaje**).
-* Escenarios donde el widget reacciona a lo que el usuario escribe en el chat (ej. **continuar una ronda de juego o refrescar datos en vivo**).
-
-
-* **Ciclo de vida e interacción:**
-* **Activated:** Al hacer scroll, la ventana PiP queda fija en la parte superior del área visible.
-* **Pinned:** Permanece fija hasta que el usuario la descarta o la sesión termina.
-* **Session ends:** Al finalizar, regresa a posición inline y se desplaza con el historial.
-
-
-* **Reglas estrictas:**
-* El estado del PiP debe actualizarse en respuesta a las interacciones del compositor.
-* **Cerrar automáticamente** el PiP al terminar la sesión.
-* No sobrecargar el PiP con controles complejos ni contenido estático (eso pertenece a inline o fullscreen).
-
-
-
----
-
-## 4. Catálogo Oficial de Componentes (`@openai/apps-sdk-ui`)
-
-Para mantener consistencia con el sistema oficial de OpenAI, los agentes deben mapear cada necesidad de UI a estos componentes base (construidos sobre Radix para accesibilidad):
-
-| Categoría | Componentes Disponibles |
-| --- | --- |
-| **Acciones y Navegación** | `Button`, `ButtonLink`, `TextLink`, `Menu`, `SegmentedControl` |
-| **Entrada y Formularios** | `Input`, `Textarea`, `Checkbox`, `RadioGroup`, `Switch`, `Select`, `SelectControl`, `Slider`, `TagInput` |
-| **Feedback y Estados** | `Alert`, `Badge`, `Indicator` (dots y progreso circular), `EmptyMessage`, `Tooltip`, `CopyTooltip` |
-| **Superficies y Overlays** | `Modal`, `Popover` |
-| **Contenido y Medios** | `Avatar`, `AvatarGroup`, `Icon`, `Image`, `Markdown`, `CodeBlock` |
-| **Movimiento y Layout** | `Animate`, `AnimateLayout`, `AnimateLayoutGroup`, `TransitionGroup` |
-| **Infraestructura** | `AppsSDKUIProvider` (contexto compartido de links/tema) |
-
-### Configuración Base (React 18/19 + Tailwind 4)
-
-```css
-/* main.css - debe importarse antes de renderizar componentes */
-@import "tailwindcss";
-@import "@openai/apps-sdk-ui/css";
-@source "../node_modules/@openai/apps-sdk-ui";
-
-```
-
-### Estructura de Referencia de una Inline Card
+Estructura canónica:
 
 ```tsx
-// Ejemplo basado en la estructura oficial de ReservationCard
-<div className="w-full max-w-sm rounded-2xl border border-default surface shadow-lg p-4 flex flex-col gap-3">
-  {/* 1. Header / Title + Badge opcional */}
-  <div className="flex items-start justify-between gap-2">
-    <h3 className="text-[15px] font-semibold text-primary">Reserva confirmada</h3>
-    <Badge color="success">Confirmado</Badge>
-  </div>
-
-  {/* 2. Metadatos estructurados (sin scroll interno) */}
-  <div className="flex flex-col gap-1.5 text-[13px] text-secondary">
-    <div className="flex items-center gap-2">
-      <Calendar className="size-4 shrink-0" />
-      <span>Jueves, 19:30 · 2 personas</span>
-    </div>
-  </div>
-
-  {/* 3. Pie de acciones: máximo 2 CTAs (1 primario + 1 secundario) */}
-  <div className="flex items-center gap-2 pt-1">
-    <Button color="primary" className="flex-1">Confirmar</Button>
-    <Button variant="outline" className="flex-1">Modificar</Button>
-  </div>
-</div>
-
+return (
+  <View layout={{ flex: 1 }} style={{ background: colors.background }}>
+    <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never">
+      <ScrollViewContent
+        layout={{
+          paddingHorizontal: spacing.pageMargin,
+          paddingTop: getFloatingHeaderContentOffset(insets.top),
+          paddingBottom: getFloatingBottomContentOffset(insets.bottom),
+          gap: spacing.lg,
+        }}
+      >
+        {/* secciones */}
+      </ScrollViewContent>
+    </ScrollView>
+    <FloatingHeader title="Resumen" subtitle="90 días" />
+  </View>
+);
 ```
 
----
+- El header va al final del árbol; sus elementos se posicionan en absoluto para quedar sobre el scroll.
+- Nunca se agrega un título de página dentro del scroll: el título vive en la píldora flotante.
+- `getFloatingHeaderContentOffset` y `getFloatingBottomContentOffset` son obligatorios; no se usan números mágicos para el safe area.
 
-## 5. Convenciones y Checklist para Agentes de Código (`AGENTS.md`)
+### 5.3 Pantallas de detalle
 
-Copia esta sección en las instrucciones de tus agentes para estandarizar cómo diseñan y validan cada pantalla o widget:
+Se abren dentro del stack de su tab, con header nativo visible y `SharedElement` que conecta la tarjeta de origen con el detalle. El contenido usa el mismo fondo, márgenes y tarjetas; no llevan `FloatingHeader`. Las acciones de pago, abono o eliminación se agrupan al final, con confirmación en dos pasos para lo irreversible.
 
-### Árbol de Decisión de Superficie
+### 5.4 Sheets modales
 
-1. ¿El usuario necesita solo texto? → **No renderizar widget.**
-2. ¿Es 1 acción, resumen estructurado o widget autocontenido? → **Inline Card.**
-3. ¿Son de 3 a 8 opciones comparables con imagen? → **Inline Carousel.**
-4. ¿Es un editor, mapa interactivo o listado detallado? → **Inline Card con botón Expand → Fullscreen.**
-5. ¿Es una actividad en vivo paralela al chat (juego, quiz, seguimiento)? → **Picture-in-Picture (PiP).**
+Todo formulario o flujo de decisión vive en un sheet con `SheetFormLayout`. Contenido en una columna, gaps de 16, footer fijo. El sheet no anida otro sheet; para elegir entre flujos se vuelve a la pantalla anterior. Si el teclado está abierto, el layout compacta gaps y padding automáticamente.
 
-### Convenciones de Archivos (Referencia `apps-sdk-ui`)
+### 5.5 Listas y scroll
 
-* Componente: `ComponentName.tsx`
-* Estilos (si usa CSS Modules): `ComponentName.module.css`
-* Tests: `ComponentName.test.tsx`
-* Hooks reutilizables: `hooks/` (ej. `useAutoGrowTextarea`, `useBreakpoints`)
-* Tokens y tema global: `styles/`
+- Listas largas y reciclables: `List` + `createListDataSource` + `isContentEqualByType`, con `estimatedItemSize` y `contentPadding` calculado desde los offsets flotantes.
+- Listas cortas y contenido heterogéneo: `ScrollView` + `ScrollViewContent`.
+- Nunca se anida un `ScrollView` dentro de otro ni se pone una lista virtualizada dentro de un scroll.
+- Filas de lista: padding horizontal 16, vertical 12, separador de 1 px `outlineVariant` con margen horizontal 16.
 
-### Guardrails de Validación (Bloqueantes antes de entregar UI)
+### 5.6 Estados vacíos
 
-* [ ] **Colores:** ¿Fondos y textos usan tokens neutros del sistema? ¿El color de marca está limitado a CTAs primarios, acentos y badges?
-* [ ] **Tipografía:** ¿Se usa exclusivamente la fuente del sistema sin fuentes externas?
-* [ ] **Acciones:** ¿Cada Inline Card tiene máximo 2 CTAs y cada ítem de Carousel máximo 1 CTA?
-* [ ] **Navegación y Scroll:** ¿La tarjeta evita tabs, sub-vistas profundas y scroll interno anidado?
-* [ ] **Duplicación:** ¿Se evitó incluir el logo repetido dentro de la tarjeta y no se replicó el input/compositor del sistema?
-* [ ] **Accesibilidad:** ¿Contraste WCAG AA, `alt` en todas las imágenes y layout estable al escalar el texto?
+- Colección vacía: `EmptyStateCard` con título en positivo, descripción accionable e ícono.
+- Filtro sin resultados: `Card variant="low"` con texto centrado y, si aplica, acción “Ver todos”.
+- Onboarding: `EmptyStateCard` con “Cargar datos de ejemplo” entre las acciones; el orden depende de cuál sea la acción principal de la pantalla.
+- Con una alerta de recuperación activa, el estado vacío de onboarding se oculta aunque los datos no estén inicializados.
 
----
+### 5.7 Loading y busy
 
-## 6. Seguridad y Content Security Policy (CSP)
+No existe un spinner genérico en el sistema. El patrón es deshabilitar la acción (`disabled={busy}`), mantener el layout estable y mostrar el resultado en una `Card` baja o en un `Text` de estado. Las operaciones asíncronas deben evitar doble envío con una bandera `busy` y restaurarla en `finally`. No se bloquea la pantalla con overlays.
 
-Si renderizas vistas embebidas o iframes (especialmente en modo *fullscreen* o widgets externos):
+### 5.8 Errores y confirmaciones
 
-* Configura una **Content Security Policy (CSP)** explícita cubriendo los dominios exactos para peticiones de red (`connect-src`), recursos cargados (`img-src`, `script-src`, `style-src`) y frames embebidos (`frame-src`).
-* Mantén cada *allowlist* lo más estrecha posible para la funcionalidad del componente; evita comodines amplios (`*`) que introduzcan riesgos de seguridad.
+- Error de campo: mensaje inline bajo el campo, color `error`, sin mover el layout.
+- Error de pantalla o simulación: `Card variant="warning"` con explicación y acción de recuperación (“Quitar escenario”, “Editar piso”).
+- Error global de cálculo/fecha: tarjeta de advertencia centrada, opciones de respaldo y ninguna acción que altere datos sin confirmación.
+- Confirmación destructiva: primera pulsación cambia el botón a “Confirmar …”; la segunda ejecuta. Siempre hay “Cancelar” y el texto explica la consecuencia.
+- Los mensajes de éxito usan `primary` o `onSurface`; no se agregan colores de celebración ni animaciones.
+
+### 5.9 Formularios
+
+Estado local en el sheet, validación al escribir y al guardar, error junto al campo, footer con Cancelar/Guardar. Los valores se guardan solo al confirmar; `MoneyInput` para montos y `TextField` para texto/fechas. Las listas de opciones cortas usan `SegmentedControl` o chips; las opciones excluyentes largas no se meten en un segmented.
+
+## 6. Reglas para agentes
+
+### 6.1 Separación layout / style
+
+NitroUI separa geometría y pintura. `layout` acepta solo estas claves:
+
+`position`, `top`, `right`, `bottom`, `left`, `flex`, `flexDirection`, `flexWrap`, `gap`, `rowGap`, `columnGap`, `flexShrink`, `flexGrow`, `justifyContent`, `alignItems`, `alignSelf`, `width`, `height`, `aspectRatio`, `minWidth`, `maxWidth`, `minHeight`, `maxHeight`, `margin`, `marginHorizontal`, `marginVertical`, `marginTop`, `marginBottom`, `marginLeft`, `marginRight`, `padding`, `paddingTop`, `paddingBottom`, `paddingLeft`, `paddingRight`, `paddingHorizontal`, `paddingVertical`, `overflow`, `borderWidth`.
+
+`style` acepta solo estas claves:
+
+`opacity`, `borderColor`, `cornerRadius`, `maskedCorners`, `cornerCurve`, `translateX`, `translateY`, `translateZ`, `scale`, `scaleX`, `scaleY`, `scaleZ`, `rotate`, `background`, `boxShadow`, `filter`, `tintColor`.
+
+Errores frecuentes: `backgroundColor` no existe (es `background`), `borderRadius` no existe (es `cornerRadius`), `borderWidth` va en `layout` y `borderColor` en `style`. No se pasan props de texto a `View` ni estilos de layout a `style`.
+
+### 6.2 Imports y APIs
+
+- Renderer y componentes: `nitro-ui-renderer`. Navegación: `nitro-ui-navigation`. Plataforma: `nitro-ui-core`. Glass: `nitro-ui-glass`. Gráficos: `nitro-ui-tgfx`.
+- Prohibidos: `react-native`, `react-native-*`, `expo`, `expo-*`, `react-dom`, Tailwind, CSS Modules, `StyleSheet`, `className` y cualquier API del DOM.
+- Prohibidos `localStorage`, `sessionStorage`, `document.*` y `window.addEventListener/location`.
+- Estado persistente: `FinancialStore` y `src/storage/kv`; no se accede a MMKV desde una pantalla.
+- Animación: métodos imperativos del `View`; no se usa `Animated`, `requestAnimationFrame` ni temporizadores para animar.
+
+### 6.3 Prohibiciones visuales
+
+- Sin gradientes nuevos. El único degradado existente es el velo atmosférico de `FloatingHeader`; no se replica en tarjetas, botones ni fondos.
+- Sin fuentes personalizadas salvo NotoSansMono para cifras tabulares, según la sección 3.
+- Sin colores, sombras, radios ni duraciones hardcodeadas. Las excepciones de glass y las sombras viven en las primitivas.
+- Sin emojis como íconos: se usa el set de `src/assets/icons` con `tintColor`.
+- Sin tarjetas dentro de tarjetas dentro de tarjetas; sin bordes decorativos dobles; sin fondos de color para bloques de texto.
+- Sin texto sobre `primary` que no sea `onPrimary`; sobre `warningContainer`, `onWarningContainer` u `onSurface`; sobre `errorContainer`, `onErrorContainer` u `onSurface`.
+
+### 6.4 Checklist previo a entregar UI
+
+- [ ] Solo se usan tokens de `useTheme`; no hay hex, tamaños ni sombras sueltas.
+- [ ] `layout` y `style` contienen únicamente las claves permitidas.
+- [ ] La pantalla funciona en claro y oscuro; los pares de contraste son los del tema.
+- [ ] Las acciones miden al menos 44×44 (los compactos existentes no se reducen) y tienen etiqueta/rol/estado.
+- [ ] Se usan `getFloatingHeaderContentOffset` / `getFloatingBottomContentOffset`, safe area y keyboard inset.
+- [ ] Existen estados vacío, busy, error y confirmación cuando el flujo lo requiere.
+- [ ] Los montos usan `formatCOP`, `MoneyInput` y fuente tabular; no se pasó `font` a un `TextInput`.
+- [ ] Los textos largos tienen `numberOfLines` o `flexShrink` y no se recortan en español.
+- [ ] No se agregaron dependencias, imports prohibidos ni APIs del DOM.
+- [ ] `bun test` y `bun run typecheck` pasan.
+
+## 7. Referencias externas
+
+`@openai/apps-sdk-ui` se consulta solo como inspiración visual de tono, densidad y jerarquía. Es una librería web (React + Tailwind + Radix) y **no se instala, no se importa y no se usa** en esta app. Sus tokens CSS, componentes, modos de visualización y utilidades de layout no aplican a NitroUI; la fuente de verdad es `src/theme/tokens.ts`, `src/components/ui` y los contratos de `tests/e2e/tier1_ui_contracts.test.ts`. Si una guía externa los contradice, prevalece el código del proyecto.
