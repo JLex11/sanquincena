@@ -204,7 +204,7 @@ Tarjeta centrada para colecciones vacías y onboarding. Props: `title`, `descrip
 
 ### SheetHeader y SheetFormLayout
 
-`SheetFormLayout` es el contenedor obligatorio de todo sheet modal: header, scroll con insets de teclado y footer fijo. Props: `title`, `subtitle`, `onClose`, `footer`, `compactWhenKeyboardOpen`, `bottomInset`, `keyboardInset`. `SheetHeader` admite `closeLabel`, `rightAction` y `showGrabber`.
+`SheetFormLayout` es el contenedor obligatorio de todo sheet modal: header, scroll con insets de teclado y footer inline por defecto. Props: `title`, `subtitle`, `onClose`, `footer`, `footerPlacement` (`'inline'` por defecto), `fitToContent`, `compactWhenKeyboardOpen`, `bottomInset`, `keyboardInset`. `SheetHeader` admite `closeLabel`, `rightAction` y `showGrabber`.
 
 - `footer` con acciones en fila y `layout={{ flex: 1 }}` para repartir; secundaria a la izquierda, primaria a la derecha.
 - El sheet nativo ya muestra grabber (`sheetGrabberVisible`); no se activa `showGrabber` salvo que se necesite uno dentro del contenido.
@@ -267,7 +267,7 @@ Se abren dentro del stack de su tab, con header nativo visible y `SharedElement`
 
 ### 5.4 Sheets modales
 
-Todo formulario o flujo de decisión vive en un sheet con `SheetFormLayout`. Contenido en una columna, gaps de 16, footer fijo. El sheet no anida otro sheet; para elegir entre flujos se vuelve a la pantalla anterior. Si el teclado está abierto, el layout compacta gaps y padding automáticamente.
+Todo formulario o flujo de decisión vive en un sheet con `SheetFormLayout`. Contenido en una columna, gaps de 16 y footer **inline al final del contenido** (`footerPlacement: 'inline'`, el valor por defecto); `'fixed'` queda solo para casos que lo necesiten. El sheet se abre ajustado al contenido, puede arrastrarse a altura completa y sube a pantalla completa cuando aparece el teclado; al cerrarlo vuelve al último detent de contenido. El sheet no anida otro sheet; para elegir entre flujos se vuelve a la pantalla anterior. Si el teclado está abierto, el layout compacta gaps y padding automáticamente.
 
 ### 5.5 Listas y scroll
 

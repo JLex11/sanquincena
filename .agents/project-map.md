@@ -1,0 +1,434 @@
+# Mapa del proyecto y glosario — SanQuincena
+
+> Índice de navegación para agentes. Léelo antes de explorar el repositorio: evita búsquedas
+> largas, imports con profundidad equivocada y decisiones que ya se probaron y se descartaron.
+>
+> **Fuente de verdad:** el código y las pruebas. Este documento solo indexa; si algo no coincide,
+> gana el código. Actualízalo cuando muevas o renombres archivos, rutas, acciones del store o
+> primitivas.
+>
+> **Documentos hermanos:** [AGENTS.md](../AGENTS.md) (reglas), [design-system.md](design-system.md)
+> (UI y tokens), [docs/patches.md](../docs/patches.md) (parches de NitroUI),
+> [README.md](../README.md) (producto).
+>
+> Revisión: 2026-12-04 · NitroUI 0.3.0 · 282 pruebas en 19 archivos.
+
+## 1. En 30 segundos
+
+SanQuincena es una app **nativa** de finanzas personales en COP para Android e iOS. Usa
+**NitroUI 0.3.0 + Bun**, no React Native ni Expo. Todo se guarda localmente con MMKV; no hay
+backend. La app tiene cuatro pestañas (Resumen, Línea temporal, Deudas, Movimientos), detalles
+con *shared elements* y formularios en *bottom sheets*.
+
+```text
+src/index.tsx
+  └─ src/App.tsx                       providers, tema y recuperación global
+      └─ src/navigation/RootNavigator.tsx
+          ├─ 4 tabs → pilas propias
+          └─ pila raíz → Perfil, respaldo y formularios de alta rápida
+              └─ src/screens/**  ←  UI de cada flujo
+                  ├─ src/components/ui/**  ←  primitivas compartidas
+                  ├─ src/state/FinancialStore.tsx  ←  estado y acciones
+                  │   └─ src/domain/**  ←  reglas puras
+                  │       └─ src/storage/**  ←  MMKV / repositorio
+                  └─ src/theme/tokens.ts  ←  paleta, spacing, tipografía
+```
+
+Regla de oro: **no empieces con `find .`**. Busca la tarea en la tabla de la sección 3, abre los
+archivos en el orden indicado y solo después explora vecinos.
+
+## 2. Inventario anotado
+
+### 2.1 Raíz y capas
+
+| Ruta | Rol | Entra aquí si… |
+| --- | --- | --- |
+| `src/index.tsx` | Registro del componente raíz. | Necesitas ver cómo arranca la app. |
+| `src/App.tsx` | `FinancialStoreProvider`, `AppKeyboardInsetProvider`, tema, estado global de error/fecha y respaldo de recuperación. | Tocas el arranque, el tema global o la pantalla de error. |
+| `src/state/FinancialStore.tsx` | Única fuente de estado: carga, normalización, rendimiento, proyección, acciones y persistencia. | Cualquier acción que cambie datos o necesites una acción nueva. |
+| `src/storage/kv.ts` | Adaptador síncrono MMKV/memoria. | Pruebas o inicialización de almacenamiento. |
+| `src/storage/repository.ts` | Claves, lectura/escritura y recuperación. | Cambias el formato persistido o agregas una preferencia. |
+| `src/theme/tokens.ts` | Paletas clara/oscura, spacing, radios, tipografía, motion, fuentes y helpers. | Cualquier decisión visual. |
+| `src/types/bun-test.d.ts` | Tipos de `bun:test`. | Rara vez; no es código de producto. |
+
+### 2.2 Dominio puro (`src/domain`) — sin React, UI, storage ni estado
+
+| Archivo | Responsabilidad |
+| --- | --- |
+| `types.ts` | Contrato de datos, `SCHEMA_VERSION`, tipos de proyección y deuda. |
+| `projection.ts` | Motor de proyección: puntos diarios, eventos, rendimiento, piso y simulación. |
+| `amortization.ts` | Tabla de deuda, cuota, interés/capital y simulación de abonos extra. |
+| `debtPayment.ts` | Registrar/revertir cuotas y bloquear reversiones inválidas. |
+| `receivable.ts` | Marcar/desmarcar cobros. |
+| `occurrencePayment.ts` | Marcar ocurrencias pagadas y ajustar saldos. |
+| `occurrenceException.ts` | Crear/quitar excepciones por ocurrencia. |
+| `projectionInclusion.ts` | Normaliza `active`/`includedInProjection` a `true` (invariante). |
+| `reconciliation.ts` | Reconciliar saldo real de hoy y fijar el ancla. |
+| `advanceDate.ts` | Avanzar fechas y devengar rendimiento pasado. |
+| `rates.ts` | Conversión de tasa E.A. a diaria/mensual. |
+| `format.ts` | COP, fechas ISO/españolas, días entre fechas y matemática de calendario. |
+| `backup.ts` | Estado vacío/de ejemplo, exportar e importar con validación estricta. |
+
+La lógica crítica está cubierta en `src/domain/__tests__/`: `projection.test.ts`,
+`amortization.test.ts`, `paymentTransitions.test.ts` (deudas y ocurrencias),
+`reconciliation.test.ts`, `rates.test.ts`, `format.test.ts` y `backup.test.ts`. Si agregas una regla
+sin prueba, créala ahí antes de tocar `projection.ts` o `amortization.ts`.
+
+### 2.3 Componentes
+
+| Ruta | Rol |
+| --- | --- |
+| `src/components/MoneyInput.tsx` | Entrada de montos COP con caret y sanitización. |
+| `src/components/ProjectionChart.tsx` | Gráfico TGFX + scrub nativo; usa `chartScrub.ts`. |
+| `src/components/chartScrub.ts` | Índice del scrub, probado en `tests/chartScrub.test.ts`. |
+| `src/components/backupError.ts` | Traduce errores de archivos a mensajes en español. |
+| `src/components/ui/index.ts` | Barrel de primitivas; **toda pantalla importa desde aquí**. |
+| `src/components/ui/*` | `Card`, `Button`, `Badge`, `SegmentedControl`, `ToggleSwitch`, `TextField`, `SelectField`, `AdvancedOptions`, `SheetHeader`, `SheetFormLayout`, `FloatingHeader` y hooks compartidos. |
+| `src/components/ui/FieldQuickSelect.tsx` | Acciones rápidas junto a un campo (menú compacto). |
+| `src/components/ui/KeyboardInsetContext.tsx` | Inset global del teclado medido contra la raíz. |
+| `src/components/ui/usePressFeedback.ts` | Feedback de presión compartido (escala 0.96 y spring). |
+| `src/components/ui/useAccessibility.ts` | Rol, etiqueta y activación para VoiceOver/TalkBack. |
+
+### 2.4 Navegación
+
+| Archivo | Rol |
+| --- | --- |
+| `src/navigation/types.ts` | `RootStackParamList`, `RootTabParamList` y un param list por pila. |
+| `src/navigation/RootNavigator.tsx` | Tabs, pilas, sheets, opciones de modal y shared elements. |
+
+### 2.5 Pantallas (`src/screens/<feature>`)
+
+| Feature | Archivos y foco |
+| --- | --- |
+| `resumen/` | `ResumenScreen` (dashboard), `AjustarSaldoSheet` (reconciliar), `EditarPisoSheet` (piso), `WhatIfSheet` (simulación), `scenarios.ts` (presets). |
+| `timeline/` | `LineaTemporalScreen` (lista por mes/filtros), `MovimientoDetalleScreen` (detalle + pago), `ExcepcionPuntualSheet` (override/skip). |
+| `debts/` | `DeudasYPorCobrarScreen` (deudas + por cobrar), `DeudaDetalleScreen` (tabla de cuotas), `DeudaFormSheet`, `PorCobrarFormSheet`, `SimularAbonoSheet`. |
+| `movements/` | `MovimientosYBolsillosScreen` (bolsillos + reglas), `MovimientoFormSheet`, `TransferirBolsillosSheet`, `ConfigurarBolsilloSheet`, `RespaldoJsonSheet`, `FormParts.tsx` (helpers locales). |
+| `profile/` | `PerfilConfigScreen` (nombre, tema, horizonte, respaldo, reset). |
+
+### 2.6 Nativos y pruebas
+
+| Ruta | Rol |
+| --- | --- |
+| `Modules/AccessibilityControl/` | Módulo Nitro para activar controles con lector de pantalla. |
+| `Modules/BackupFiles/` | Módulo Nitro para elegir/guardar archivos JSON. |
+| `android/`, `ios/` | Proyectos nativos permanentes; identidad `com.sanquincena`. |
+| `.nitro/` | Metadatos y enlaces generados; **no editar**. |
+| `tests/e2e/helpers.ts` | Helpers AST, estados de prueba y claves permitidas de `layout`/`style`. |
+| `tests/e2e/tier*.test.ts` | Contratos estáticos, dominio, límites, pairwise y escenarios. |
+| `src/**/__tests__/*.test.ts` | Pruebas unitarias junto al código. |
+
+## 3. Rutas por tarea
+
+| Si la tarea es… | Abre en este orden | No olvides |
+| --- | --- | --- |
+| Alta/edición de un movimiento | `screens/movements/MovimientoFormSheet.tsx` → `state/FinancialStore.tsx` (`upsertRule`) → `domain/types.ts` (`MovementRule`) → `domain/projection.ts` | Frecuencia por defecto `once`; opciones avanzadas colapsadas; la proyección siempre incluye el movimiento. |
+| Cambiar la proyección o el rendimiento | `domain/projection.ts` → `domain/rates.ts` → `domain/types.ts` → `src/domain/__tests__/projection.test.ts` | No metas React ni storage en `domain`; conserva el orden de eventos y el redondeo COP. |
+| Cuotas, abonos o deuda | `domain/amortization.ts` → `domain/debtPayment.ts` → `screens/debts/*` → `state/FinancialStore.tsx` | `SimularAbonoSheet` solo simula; el registro real es `recordExtraDebtPayment`. Valida reversión bloqueada. |
+| Cuentas por cobrar | `domain/receivable.ts` → `screens/debts/PorCobrarFormSheet.tsx` → `DeudasYPorCobrarScreen.tsx` | `collectionCredit` existe para no duplicar el crédito al reconciliar. |
+| Bolsillos y tasa E.A. | `domain/rates.ts` → `domain/advanceDate.ts` → `domain/reconciliation.ts` → `screens/movements/*` | Operativo y remunerado son los únicos `PocketId`; transferencia y rendimiento son eventos distintos. |
+| Resumen, piso o what-if | `screens/resumen/ResumenScreen.tsx` → `WhatIfSheet.tsx` → `scenarios.ts` → `domain/projection.ts` | `simulation` es solo UI; no persiste. El piso se guarda en `state.liquidityFloor`. |
+| Línea temporal / ocurrencias | `screens/timeline/LineaTemporalScreen.tsx` → `MovimientoDetalleScreen.tsx` → `ExcepcionPuntualSheet.tsx` → `domain/occurrence*.ts` | Una ocurrencia pagada no se puede convertir en excepción; hay snapshot para deshacer. |
+| Nueva pantalla, ruta o sheet | `navigation/types.ts` → `navigation/RootNavigator.tsx` → pantalla similar → `components/ui/SheetFormLayout.tsx` | Actualiza el param list y el contrato `F17-T1-04` si agregas/quitas un modal. |
+| Nueva primitiva o cambio visual | `components/ui/index.ts` → primitiva existente → `theme/tokens.ts` → `.agents/design-system.md` | Usa tokens, separa `layout`/`style` y aplica `usePressFeedback` + `useAccessibility`. |
+| Formulario o sheet | `SheetFormLayout` → `SheetHeader` → `TextField`/`MoneyInput`/`SelectField` → pantalla | Footer inline por defecto; el sheet se ajusta al contenido y sube a altura completa con el teclado. |
+| Icono nuevo o cambiado | `src/assets/icons/index.ts` + SVG → rebuild nativo | Un reload de JS no actualiza recursos nativos: usa `bun run android` o `bun run ios`. |
+| Respaldo, importación o reset | `storage/repository.ts` → `domain/backup.ts` → `screens/movements/RespaldoJsonSheet.tsx` → `App.tsx` | Conserva `SCHEMA_VERSION`; valida fechas futuras y guarda la recuperación antes de sobrescribir. |
+| Perfil, tema u horizonte | `theme/tokens.ts` → `screens/profile/PerfilConfigScreen.tsx` → `App.tsx` → `components/ui/FloatingHeader.tsx` | `Appearance.setColorScheme` aplica el tema; el horizonte vive en preferencias. |
+| Módulo nativo o build | `Modules/<Nombre>/` → `android/` o `ios/` → skill `nitro-ui-native-code` | `bun run nitro-ui prepare` después de cambiar specs; no editar `.nitro`. |
+| Dependencias o parches | `docs/patches.md` → `package.json` → `patches/*` | Un upgrade puede saltarse los parches en silencio; revalida antes de subir 0.3.0. |
+| Agregar/ajustar pruebas | `tests/e2e/helpers.ts` → tier correspondiente → `__tests__` del módulo | Los tiers 1–4 son contratos: cambiar una firma o archivo puede exigir actualizarlos. |
+
+## 4. Mapa de navegación
+
+### 4.1 Árbol
+
+```text
+NavigationContainer
+└─ RootStack
+   ├─ MainTabs
+   │  ├─ ResumenTab    → ResumenStack
+   │  ├─ TimelineTab   → TimelineStack
+   │  ├─ DebtsTab      → DebtsStack
+   │  └─ MovementsTab  → MovementsStack
+   ├─ PerfilConfig
+   ├─ RespaldoJsonSheet
+   ├─ MovimientoFormSheet
+   ├─ DeudaFormSheet
+   ├─ PorCobrarFormSheet
+   └─ TransferirBolsillosSheet
+```
+
+Los formularios de alta rápida viven en la **pila raíz** a propósito: el `QuickAddFab` los abre
+desde cualquier pestaña. No los muevas a la pila de una tab.
+
+### 4.2 Rutas
+
+| Pila | Ruta | Archivo | Params | Se abre desde |
+| --- | --- | --- | --- | --- |
+| Raíz | `MainTabs` | `RootNavigator.tsx` | — | Arranque. |
+| Raíz | `PerfilConfig` | `screens/profile/PerfilConfigScreen.tsx` | — | Menú de perfil del `FloatingHeader`. |
+| Raíz | `RespaldoJsonSheet` | `screens/movements/RespaldoJsonSheet.tsx` | — | Perfil y acciones de Movimientos. |
+| Raíz | `MovimientoFormSheet` | `screens/movements/MovimientoFormSheet.tsx` | `{ ruleId?: string }` | `QuickAddFab`, Movimientos. |
+| Raíz | `DeudaFormSheet` | `screens/debts/DeudaFormSheet.tsx` | `{ debtId?: string }` | `QuickAddFab`, Deudas, detalle. |
+| Raíz | `PorCobrarFormSheet` | `screens/debts/PorCobrarFormSheet.tsx` | `{ receivableId?: string }` | `QuickAddFab`, Deudas. |
+| Raíz | `TransferirBolsillosSheet` | `screens/movements/TransferirBolsillosSheet.tsx` | — | `QuickAddFab`, Movimientos. |
+| Resumen | `ResumenHome` | `screens/resumen/ResumenScreen.tsx` | — | Tab Resumen. |
+| Resumen | `AjustarSaldoSheet` | `screens/resumen/AjustarSaldoSheet.tsx` | — | `ResumenScreen` (ajustar saldo real). |
+| Resumen | `EditarPisoSheet` | `screens/resumen/EditarPisoSheet.tsx` | — | `ResumenScreen` (piso/alerta). |
+| Resumen | `WhatIfSheet` | `screens/resumen/WhatIfSheet.tsx` | — | `ResumenScreen` (simular). |
+| Timeline | `LineaTemporalHome` | `screens/timeline/LineaTemporalScreen.tsx` | — | Tab Línea temporal. |
+| Timeline | `MovimientoDetalle` | `screens/timeline/MovimientoDetalleScreen.tsx` | `{ occurrenceKey: string }` | `LineaTemporalScreen`; usa shared element. |
+| Timeline | `ExcepcionPuntualSheet` | `screens/timeline/ExcepcionPuntualSheet.tsx` | `{ ruleId: string; originalDateISO: string }` | `MovimientoDetalleScreen`. |
+| Deudas | `DeudasHome` | `screens/debts/DeudasYPorCobrarScreen.tsx` | — | Tab Deudas. |
+| Deudas | `DeudaDetalle` | `screens/debts/DeudaDetalleScreen.tsx` | `{ debtId: string }` | `DeudasYPorCobrarScreen`; usa shared element. |
+| Deudas | `SimularAbonoSheet` | `screens/debts/SimularAbonoSheet.tsx` | `{ debtId: string }` | Lista y detalle de deuda. |
+| Movimientos | `MovimientosHome` | `screens/movements/MovimientosYBolsillosScreen.tsx` | — | Tab Movimientos. |
+| Movimientos | `ConfigurarBolsilloSheet` | `screens/movements/ConfigurarBolsilloSheet.tsx` | — | `MovimientosYBolsillosScreen`. |
+
+### 4.3 Convenciones de navegación
+
+- `sheetOptions`: `presentation: 'modal'`, `sheetAllowedDetents: [0.9, 1]`, detent inicial completo,
+  `sheetGrabberVisible: false` (la píldora la dibuja `SheetHeader`).
+- El back de Android no se intercepta: `stackOptions` deja `onAndroidBackPress: undefined`.
+- Los detalles usan `sharedElementId` (`event-<key>`, `debt-<id>`) para la transición.
+- Para editar, los formularios reciben el id; sin id crean. No agregues un parámetro `mode`.
+
+## 5. Glosario de dominio
+
+| Término | Qué significa | Dónde vive |
+| --- | --- | --- |
+| **Quincena** | Periodo de pago quincenal; nombre de la app. No hay un modelo de “quincena”: las fechas son ISO y las reglas definen su frecuencia. | `domain/types.ts` |
+| **Movimiento / regla** | Plantilla de ingreso o gasto (`MovementRule`) con monto, frecuencia y bolsillo. | `MovementRule` |
+| **Ocurrencia** | Instancia concreta de una regla en una fecha; su clave es `ruleId:YYYY-MM-DD`. | `TimelineEvent.key`, `paidOccurrenceKeys` |
+| **Excepción** | Override o `skipped` para una ocurrencia concreta; no cambia la regla. | `domain/occurrenceException.ts` |
+| **Frecuencia** | `once` (única), `monthly`, `semiannual` o `monthly_buffer` (colchón mensual de gastos variables). | `MovementFrequency` |
+| **Colchón** | Gasto mensual presupuestado para variables; no es un bolsillo. | `monthly_buffer` |
+| **Bolsillo operativo** | Cuenta de liquidez del día a día (`operating`). | `PocketId` |
+| **Bolsillo remunerado** | Cuenta que devenga tasa E.A. (`remunerated`). | `PocketId` |
+| **Tasa E.A.** | Tasa efectiva anual; se convierte a diaria/mensual con `eaToDailyRate`/`eaToMonthlyRate`. | `domain/rates.ts` |
+| **Transferencia** | Movimiento entre bolsillos; puede quedar pendiente hasta `confirmPocketTransfer`. | `PocketTransfer`, `transfers` |
+| **Saldo real de hoy** | Saldo reconciliado por el usuario; reinicia el ancla temporal. | `reconcileRealBalanceToday` |
+| **Ancla / `anchorDateISO`** | Fecha desde la que se proyecta y se devenga rendimiento. | `FinancialState` |
+| **Reconciliación** | Ajuste manual de saldos; actualiza `anchorDateISO` y `cashAccruedThroughISO`. | `domain/reconciliation.ts` |
+| **Rendimiento devengado** | Interés diario compuesto del bolsillo remunerado desde la última fecha contabilizada. | `accruePastPocketYield` |
+| **Piso de liquidez** | Saldo mínimo deseado; si la proyección cae por debajo, hay brecha. | `liquidityFloor`, `FloorBreachAlert` |
+| **Proyección** | Serie diaria de saldos y eventos para un horizonte. | `projectCashFlow` |
+| **Punto diario** | Saldo operativo, remunerado y total de un día. | `DailyProjectionPoint` |
+| **Evento de timeline** | Ingreso/gasto/transferencia/deuda/cobro/rendimiento en una fecha, con saldo posterior. | `TimelineEvent` |
+| **Fuente de evento** | `rule`, `debt`, `receivable`, `transfer`, `yield`. | `TimelineEventSource` |
+| **Horizonte** | 90 días o 365 días; se guarda en preferencias y se calcula también a 12 meses. | `horizonDays` |
+| **Simulación / what-if** | Parche temporal (`SimulationPatch`) que no se persiste. | `DEFAULT_SIMULATION`, `WhatIfSheet` |
+| **Deuda** | Obligación con saldo, cuota, corte, día de pago y tasa E.A. (`credit_card` o `loan`). | `Debt` |
+| **Cuota** | Pago mensual calculado por la tabla de amortización. | `generateDebtSchedule` |
+| **Abono extra** | Pago adicional que reduce capital y adelanta el plazo. | `SimularAbonoSheet` |
+| **Amortización negativa** | La cuota no cubre los intereses y el saldo crece. | `negativeAmortization` |
+| **Por cobrar** | Dinero que te deben; puede estar cobrado o pendiente. | `Receivable` |
+| **Crédito de cobro** | Monto ya acreditado por la app para no duplicarlo al reconciliar. | `collectionCredit` |
+| **Respaldo** | JSON exportado con estado y preferencias; se valida al importar. | `domain/backup.ts` |
+| **Recuperación** | Copia del documento ilegible guardada antes de reemplazarlo. | `RECOVERY_STATE_KEY` |
+
+## 6. Glosario técnico
+
+| Término | Qué significa |
+| --- | --- |
+| **NitroUI** | Framework nativo de esta app. No es React Native: no hay Metro, Babel ni APIs DOM. |
+| **`nitro-ui-renderer`** | `View`, `Text`, `Image`, `ScrollView`, `List`, `Canvas`, `useSafeAreaInsets`, `useKeyboardInset`, `Appearance`. |
+| **`nitro-ui-navigation`** | `NavigationContainer`, stacks, tabs, `useNavigation`, opciones de sheet. |
+| **`nitro-ui-core`** | `Platform.select` y utilidades de plataforma. |
+| **`nitro-ui-tgfx`** | Canvas y gráficos usados por `ProjectionChart`. |
+| **`layout` vs `style`** | `layout` = geometría (flex, padding, width); `style` = pintura (background, cornerRadius, boxShadow). Las claves están listadas en `design-system.md` y validadas por los contratos. |
+| **Sheet / detent** | Bottom sheet modal; el detent es la fracción de altura permitida (`[0.9, 1]` o ajustada al contenido). |
+| **Grabber / píldora** | Indicador de arrastre. El nativo está desactivado; la app dibuja el suyo en `SheetHeader`. |
+| **FAB** | Botón flotante de alta rápida (`QuickAddFab`, 56 dp) presente en las cuatro tabs. |
+| **Floating header / pill** | Encabezado flotante con título, subtítulo y acciones; usa offsets de safe area. |
+| **MMKV** | Almacenamiento local síncrono; se accede solo a través de `storage/kv.ts` y el repositorio. |
+| **Módulo Nitro** | Módulo nativo local en `Modules/` con spec TypeScript y código Swift/Kotlin. |
+| **SVG nativo** | Los SVG se convierten en recursos nativos al compilar; no se actualizan con un reload de JS. |
+| **Biome** | Formatter/linter único. 2 espacios, comillas simples, sin punto y coma, ancho 100. |
+| **Argent** | CLI + MCP + skills para controlar el dispositivo Android; no es dependencia del proyecto. |
+| **Shared element** | Transición entre tarjeta y detalle; se configura en `RootNavigator`. |
+| **Contrato AST** | Prueba que lee el código fuente y exige archivos, claves o patrones concretos. |
+| **Patch** | Corrección local a `nitro-ui-renderer`/`nitro-ui-navigation` aplicada con `patchedDependencies`. |
+
+## 7. Estado, datos y acciones
+
+```text
+Arranque
+  loadFinancialState (repository → MMKV)
+    → accruePastPocketYield (domain/advanceDate)
+    → includeAllInProjection (domain/projectionInclusion)
+    → si normalizó, guarda
+
+Acción de pantalla
+  store.action(...)
+    → commitState: valida fecha futura, devenga rendimiento
+    → función pura de domain
+    → saveFinancialState (JSON a MMKV)
+    → actualiza refs + estado React
+```
+
+| Grupo | Acciones del store | Dominio relacionado |
+| --- | --- | --- |
+| Reglas | `upsertRule`, `deleteRule` | `projection.ts`, `types.ts` |
+| Deudas | `upsertDebt`, `deleteDebt`, `recordExtraDebtPayment`, `payDebtInstallment`, `undoDebtInstallment` | `amortization.ts`, `debtPayment.ts` |
+| Por cobrar | `upsertReceivable`, `deleteReceivable`, `markReceivableCollected` | `receivable.ts` |
+| Ocurrencias | `toggleOccurrencePaid`, `setOccurrenceException`, `removeOccurrenceException` | `occurrencePayment.ts`, `occurrenceException.ts` |
+| Bolsillos | `reconcileBalanceToday`, `updatePocketBalances`, `transferBetweenPockets`, `confirmPocketTransfer`, `updateRemuneratedRateEA` | `reconciliation.ts`, `rates.ts` |
+| Simulación | `setSimulation`, `resetSimulation` | `projection.ts` |
+| Preferencias | `setThemeMode`, `setProfileName`, `setHorizonDays` | `types.ts`, `repository.ts` |
+| Respaldo | `exportBackup`, `importBackup`, `resetAllData`, `loadSampleData` | `backup.ts` |
+| Derivados | `projection`, `fullYearProjection`, `simulatedProjection`, `todayISO`, `numericError` | `projection.ts` |
+
+**Nombres canónicos:** los alias duplicados se eliminaron. Usa `upsertDebt`, `upsertReceivable`,
+`upsertRule`, `exportBackup`, `importBackup`, `reconcileBalanceToday`, `setHorizonDays` y
+`updateRemuneratedRateEA`. No reintroduzcas alias.
+
+**Claves de almacenamiento:** `sanquincena:financial_state`, `sanquincena:preferences`,
+`sanquincena:profile_name`, `sanquincena:financial_state_recovery`. El documento principal guarda
+`FinancialState` completo; el respaldo puede venir envuelto en `{ schemaVersion, state, preferences }`.
+
+## 8. Invariantes que no se cambian sin pedido explícito
+
+1. **Todo se incluye en la proyección.** Reglas, deudas y por cobrar se fuerzan a `true` al cargar;
+   los formularios ya no tienen toggles. No los vuelvas a agregar.
+2. **`src/domain` es puro.** Sin React, NitroUI, MMKV, storage, estado ni `fetch`.
+3. **Las pantallas no tocan MMKV.** Si necesitas persistir, agrega una acción al store.
+4. **Los formularios usan `SheetFormLayout`.** No reimplementes detents, teclado ni footer.
+5. **El sheet dibuja su propia píldora.** No actives el grabber nativo.
+6. **Tokens y primitivas.** Sin hex, tamaños, sombras ni duraciones hardcodeadas; sin
+   `react-native`, `expo`, DOM, Tailwind ni `StyleSheet`.
+7. **Montos:** `formatCOP` para mostrar, `MoneyInput` para editar, fuente tabular para cifras.
+8. **Iconos:** siempre desde `src/assets/icons`; un icono nuevo exige rebuild nativo.
+9. **Formularios de alta rápida en la pila raíz.** El FAB depende de eso.
+10. **No editar `.nitro/`.** Ejecuta `bun run nitro-ui prepare`.
+11. **Parches intactos.** No actualices NitroUI sin leer `docs/patches.md`.
+12. **Pruebas y formato antes de entregar.** `bun run typecheck`, `bun test` y Biome.
+
+## 9. Trampas conocidas (retrabajo ya pagado)
+
+| Síntoma | Causa real | Qué hacer | Evidencia |
+| --- | --- | --- | --- |
+| Dos iconos nuevos se ven en JS pero en la app aparecen en blanco | El APK instalado no contiene los recursos SVG nuevos | `bun run android` (o `bun run ios`) y volver a instalar; verificar el APK | Sesión “Botón flotante…” |
+| `TS2307: Cannot find module '../assets/icons'` desde `src/components/ui` | Profundidad de import equivocada | Desde `components/ui` sube dos niveles: `../../assets/...` | Sesión “Botón flotante…” |
+| El teclado tapa los inputs del sheet | `useKeyboardInset` local mide el solapamiento y vale 0 si el sheet está por encima del teclado | Usar `AppKeyboardInsetProvider` y `Math.max(local, global)` en `SheetFormLayout` | Sesión “Simplificar formularios…” |
+| Al cerrar el teclado el sheet se queda a altura completa | Se remide el contenido con el sheet aún expandido | Guardar el último detent de contenido y restaurarlo antes de medir | Sesión “Simplificar formularios…” |
+| La píldora no llega bajo la status bar y desaparecen las esquinas redondeadas | El grabber nativo reserva 48 dp y el contenido tapa el redondeo | `sheetGrabberVisible: false`, píldora propia y clip del sheet | Sesión “Pill del sheet…” |
+| Queda una sombra “fantasma” al cerrar el menú | La sombra se anima/desmonta por separado | El menú no lleva sombra; el FAB conserva la suya | Sesión “Botón flotante…” |
+| El menú/FAB se desalinean al iterar | Números mágicos de posición | Usar `QUICK_ADD_FAB_SIZE`, `QUICK_ADD_CONTENT_INSET` y `getFloatingBottomContentOffset` | Sesión “Botón flotante…” |
+| Warning `Binding row type "monthHeader"...` | Aviso de desarrollo del renderer, una vez por tipo; mide el primer bind | No es un bug de la app; no optimizar a ciegas | Sesión “Warnings de List…” |
+| Una prueba falla por timeout de 5 s | `F1-T2-05` lanza `bun run typecheck` como subproceso y compite por CPU | Reejecutar `bun test`; no cambies código por ese timeout | Sesión “Limpieza de API…” |
+| `DynamicIslandEventCoordinator ERROR` en logcat | Ruido de MIUI/HyperOS | Ignorar; filtrar por `com.sanquincena` | Sesiones de dispositivo |
+| Alias del store duplicados | Se mantenían dos nombres para la misma acción | Usar los nombres canónicos de la sección 7 | Sesión “Limpieza de API…” |
+| Un upgrade “desactiva” accesibilidad, caret o tabs | `patchedDependencies` fija `@0.3.0`; al subir versión el parche no coincide y se omite sin error | Leer y revalidar `docs/patches.md` antes de actualizar | Sesión “Auditar parches…” |
+| Renombrar/mover un archivo rompe pruebas | Los contratos AST leen rutas y nombres concretos | Actualizar el contrato en el mismo cambio, a conciencia | `tier1_ui_contracts` |
+| El instalador de Argent configuró el proyecto en vez de global | `--yes` fuerza scope local | La config global vive en `~/.config/opencode/opencode.json` y `~/.codex/config.toml`; el proyecto solo lleva instrucciones en `AGENTS.md` | Sesión “Argent global…” |
+| El design system describe Tailwind/Radix | Era una salida web antigua | La fuente es `design-system.md` actual + `tokens.ts`; no reintroduzcas patrones web | Sesión “Actualizar design system” |
+
+## 10. Reparto seguro entre agentes en paralelo
+
+| Grupo | Archivos | Puede correr junto a… |
+| --- | --- | --- |
+| Dominio | `src/domain/**`, `src/domain/__tests__/**`, `src/storage/**`, `src/storage/__tests__/**` | UI y nativo, si no cambia firmas que consumen las pantallas. |
+| Primitivas UI | `src/components/ui/**`, `src/theme/tokens.ts` | Dominio y nativo; avisa antes de cambiar props. |
+| Pantalla por feature | `src/screens/resumen/**`, `timeline/**`, `debts/**`, `movements/**`, `profile/**` | Otra feature distinta y dominio. |
+| Navegación | `src/navigation/**` + puntos de entrada | Nadie más que agregue rutas o formularios. |
+| Nativo | `android/**`, `ios/**`, `Modules/**` | TS, salvo cambios de API de módulo. |
+| Documentación | `.agents/**`, `docs/**`, `README.md` | Casi todo. |
+
+**Cuellos de botella que se serializan:** `src/state/FinancialStore.tsx`,
+`src/theme/tokens.ts`, `src/navigation/types.ts`, `src/navigation/RootNavigator.tsx`,
+`src/components/ui/index.ts`, `package.json` y `tests/e2e/helpers.ts`. Asigna **un dueño por
+archivo caliente**; los demás esperan o trabajan en otra capa. Antes de integrar, ejecuta
+`bun run typecheck` y `bun test` una sola vez en el árbol combinado.
+
+## 11. Verificación por tipo de cambio
+
+| Cambio | Comandos mínimos |
+| --- | --- |
+| Cualquiera | `bun run typecheck` · `bun test` · `bunx biome check <archivos>` |
+| Solo formato | `bun run format:check` o `bun run check` |
+| UI o navegación | Lo anterior + build/instalación + captura en claro/oscuro + probar teclado y back |
+| Iconos o recursos | `bun run android` o `bun run ios` (no basta reload) |
+| Módulo Nitro | `bun run nitro-ui prepare` + build Android/iOS |
+| Antes de trabajar | `bun run nitro-ui upgrade --json` (debe decir `current` o mostrar migraciones) |
+| Antes de actualizar SDK | Leer `docs/patches.md` y revalidar cada hunk |
+
+Device Android: `bun run android --device HUQ8TK8DKZJBAQTW`. Paquete `com.sanquincena`. Para
+inspeccionar: Argent `list-devices`, `describe`, `screenshot`, `launch-app`; logs con
+`adb logcat`. No detengas el tool-server, el emulador ni un dev server del usuario.
+
+## 12. Mapa de pruebas
+
+| Archivo | Qué cubre | Tócalo si… |
+| --- | --- | --- |
+| `tests/e2e/tier1_ui_contracts.test.ts` | Dependencias, imports prohibidos, claves `layout`/`style`, primitivas, navegación, pantallas. | Cambias arquitectura, rutas, archivos o primitivas. |
+| `tier1_domain_cashflow.test.ts` | Proyección, bolsillos, reglas, reconciliación, piso y what-if. | Tocas `projection.ts`, `rates.ts`, `reconciliation.ts`. |
+| `tier1_domain_debts_receivables.test.ts` | Amortización, abonos extra y por cobrar. | Tocas `amortization.ts`, `debtPayment.ts`, `receivable.ts`. |
+| `tier1_formatting_storage_backup.test.ts` | COP, fechas, storage y respaldo. | Tocas `format.ts`, `repository.ts`, `backup.ts`. |
+| `tier2_boundaries_corner_cases.test.ts` | Límites numéricos, fechas, diseño y casos borde. | Cambias validaciones o fórmulas. |
+| `tier3_pairwise.test.ts` | Combinaciones entre features. | Cambias varias capas a la vez. |
+| `tier4_scenarios.test.ts` | Escenarios reales a 12 meses. | Cambias comportamiento de producto. |
+| `tests/chartScrub.test.ts` | Índice del scrub del gráfico. | Tocas `ProjectionChart` o `chartScrub`. |
+| `src/**/__tests__/*.test.ts` | Unidad por módulo. | Cambias ese módulo. |
+
+Los helpers de `tests/e2e/helpers.ts` exponen `makeEmptyState`, `makeRule`, `makeDebt`,
+`makeReceivable`, `createTestStore`, `expectValidProjection`, `listTsFiles`, `scanImports` y
+`extractJsxObjectLiteralProps`. Reúsalos; no dupliques estados de prueba.
+
+## 13. Recetas de búsqueda
+
+```bash
+# Dónde se abre una ruta
+rg -n "navigate\('WhatIfSheet'" src
+
+# Definición y llamadas de una acción del store
+rg -n "upsertRule" src
+
+# Funciones puras de dominio
+rg -n "^export function" src/domain
+
+# Uso de una primitiva
+rg -n "<SheetFormLayout|from '../components/ui'|from '../../components/ui'" src
+
+# Textos en español de una pantalla
+rg -n "titulo|Título|Guardar|Cancelar" src/screens/<feature>
+
+# Recursos nativos y módulos
+rg -n "app-backupfiles|app-accessibilitycontrol" src
+```
+
+Historial de conversaciones de OpenCode (si necesitas contexto de decisiones): base SQLite en
+`~/.local/share/opencode/opencode.db`, tablas `session_v2`, `session_message` y
+`session_part`; filtra por `directory = '/home/alexander/Proyectos/SanQuincena'`. No es una
+fuente de verdad del código: úsalo solo para entender el porqué de una decisión.
+
+## 14. Sesiones revisadas (2026-12-04)
+
+| Sesión | Lección que quedó en este mapa |
+| --- | --- |
+| Estado actual del proyecto | Capas, hotspots y reparto paralelo por archivos disjuntos. |
+| Cambiar identidad nativa | `com.sanquincena` en Gradle, `MainActivity.kt` y bundle ID de iOS. |
+| Auditar parches de dependencias | Los parches siguen siendo necesarios; un upgrade los omite en silencio. |
+| Limpieza de API, iconos y README | Nombres canónicos del store e iconos huérfanos. |
+| Actualizar design system | La guía es nativa; los tokens reales mandan. |
+| Botón flotante para agregar gastos | Formularios en pila raíz, geometría del FAB, rebuild por SVG, sombra y accesibilidad. |
+| Feedback sutil al pulsar botones | `usePressFeedback` compartido; no repetir lógica por control. |
+| Simplificar formularios y acciones rápidas | Detents por contenido, teclado global, footer inline y opciones avanzadas. |
+| Warnings de List en monthHeader | Es un aviso de desarrollo, no un bug. |
+| Pill del sheet bajo la status bar | Grabber nativo fuera; píldora propia y esquinas visibles. |
+| Argent global para Codex/OpenCode | Config global, dispositivo y límites de las skills RN. |
+| Borde e icono de perfil | `FloatingPill surface={false}` y avatar a 44 para llenar el botón. |
+
+## 15. Mantenimiento de este documento
+
+Actualiza `project-map.md` en el mismo cambio cuando:
+
+- agregues, muevas o renombres una ruta, pantalla, primitiva o módulo;
+- agregues o elimines una acción del store o una clave de almacenamiento;
+- descubras una trampa nueva (síntoma → causa → solución);
+- cambies la estrategia de pruebas, el build o el flujo de agentes.
+
+Mantén el mapa como **índice**: los detalles de UI van en `design-system.md`, los de parches en
+`docs/patches.md` y las reglas de convivencia en `AGENTS.md`. Si este documento y el código
+difieren, corrige el documento en el mismo PR.
