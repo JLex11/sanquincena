@@ -2,7 +2,6 @@ import { Platform } from 'nitro-ui-core'
 import { isLiquidGlassSupported, LiquidGlassView } from 'nitro-ui-glass'
 import { useNavigation } from 'nitro-ui-navigation'
 import {
-  AnimationCurve,
   Image,
   type ImageProps,
   TapGestureRecognizer,
@@ -24,6 +23,7 @@ import {
   useTheme,
 } from '../../theme/tokens'
 import { useAccessibility } from './useAccessibility'
+import { usePressFeedback } from './usePressFeedback'
 
 export const FLOATING_HEADER_BAR_HEIGHT = 44
 export const FLOATING_HEADER_TOP_GAP = 6
@@ -53,54 +53,32 @@ export interface FloatingPillProps {
   onPress?: () => void
   accessibilityLabel?: string
   layout?: LayoutProps
+  /** Draws the translucent pill surface (background or glass). Defaults to true. */
+  surface?: boolean
+  /** Draws the elevation shadow. Defaults to true. */
+  shadow?: boolean
 }
 
-export function FloatingPill({ children, onPress, accessibilityLabel, layout }: FloatingPillProps) {
-  const { colors, isDark, motion, radii, scheme } = useTheme()
-  const viewRef = useRef<ViewRef | null>(null)
-  const onPressRef = useRef(onPress)
-  onPressRef.current = onPress
-
+export function FloatingPill({
+  children,
+  onPress,
+  accessibilityLabel,
+  layout,
+  surface = true,
+  shadow = true,
+}: FloatingPillProps) {
+  const { isDark, radii, scheme } = useTheme()
+  const { viewRef, gestureRecognizers } = usePressFeedback({
+    enabled: Boolean(onPress),
+    onPress: () => onPress?.(),
+    pressedScale: 0.95,
+  })
   useAccessibility(viewRef, accessibilityLabel, 'button', Boolean(onPress), false, () =>
-    onPressRef.current?.(),
+    onPress?.(),
   )
-
-  const [tapGesture] = useState(() => new TapGestureRecognizer())
-  const gestureRecognizers = useMemo(
-    () => (onPress ? [tapGesture] : undefined),
-    [onPress, tapGesture],
-  )
-
-  useEffect(() => {
-    tapGesture.isEnabled = Boolean(onPress)
-    tapGesture.onTap = () => {
-      const cb = onPressRef.current
-      if (!cb) return
-      const view = viewRef.current
-      if (view) {
-        view
-          .animate(motion.stateChange * 0.45, AnimationCurve.EaseOut, () => {
-            view.setScale(0.95, 0.95, 1)
-          })
-          .startAnimation()
-        view
-          .animateSpring(motion.stateChange, 0.82, () => {
-            view.setScale(1, 1, 1)
-          })
-          .startAnimation(motion.stateChange * 0.4)
-      }
-      cb()
-    }
-  }, [onPress, tapGesture, motion.stateChange])
-
-  useEffect(() => {
-    return () => {
-      tapGesture.dispose()
-    }
-  }, [tapGesture])
 
   const fallbackBackground = isDark ? '#2A2A2AE8' : '#FFFFFFEB'
-  const shadow = safeBoxShadow([
+  const pillShadow = safeBoxShadow([
     {
       offsetX: 0,
       offsetY: 3,
@@ -109,7 +87,7 @@ export function FloatingPill({ children, onPress, accessibilityLabel, layout }: 
     },
   ])
 
-  if (isLiquidGlassSupported) {
+  if (surface && isLiquidGlassSupported) {
     return (
       <View
         ref={viewRef}
@@ -151,14 +129,12 @@ export function FloatingPill({ children, onPress, accessibilityLabel, layout }: 
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
-        ...hairlineBorderLayout(1),
         ...layout,
       }}
       style={{
-        background: fallbackBackground,
+        background: surface ? fallbackBackground : undefined,
         cornerRadius: radii.full,
-        ...hairlineBorderStyle(colors, colors.outlineVariant),
-        ...(shadow ? { boxShadow: shadow } : {}),
+        ...(shadow && pillShadow ? { boxShadow: pillShadow } : {}),
       }}
     >
       {children}
@@ -299,47 +275,19 @@ function DropdownMenuRow({
   accessibilityLabel,
   onPress,
 }: DropdownMenuRowProps) {
-  const { colors, motion, radii, spacing, typography } = useTheme()
-  const rowRef = useRef<ViewRef | null>(null)
-  const onPressRef = useRef(onPress)
-  onPressRef.current = onPress
-
+  const { colors, radii, spacing, typography } = useTheme()
+  const { viewRef: rowRef, gestureRecognizers } = usePressFeedback({
+    onPress,
+    pressedScale: 0.985,
+  })
   useAccessibility(
     rowRef,
     `${accessibilityLabel}${selected ? ', seleccionado' : ''}`,
     'button',
     true,
     selected,
-    () => onPressRef.current(),
+    onPress,
   )
-
-  const [tapGesture] = useState(() => new TapGestureRecognizer())
-  const gestureRecognizers = useMemo(() => [tapGesture], [tapGesture])
-
-  useEffect(() => {
-    tapGesture.onTap = () => {
-      const view = rowRef.current
-      if (view) {
-        view
-          .animate(motion.stateChange * 0.45, AnimationCurve.EaseOut, () => {
-            view.setScale(0.97, 0.97, 1)
-          })
-          .startAnimation()
-        view
-          .animateSpring(motion.stateChange, 0.85, () => {
-            view.setScale(1, 1, 1)
-          })
-          .startAnimation(motion.stateChange * 0.4)
-      }
-      onPressRef.current()
-    }
-  }, [tapGesture, motion.stateChange])
-
-  useEffect(() => {
-    return () => {
-      tapGesture.dispose()
-    }
-  }, [tapGesture])
 
   return (
     <View
@@ -402,42 +350,12 @@ interface ProfileMenuHeaderRowProps {
 }
 
 function ProfileMenuHeaderRow({ profileName, onPress }: ProfileMenuHeaderRowProps) {
-  const { colors, motion, radii, spacing, typography } = useTheme()
-  const rowRef = useRef<ViewRef | null>(null)
-  const onPressRef = useRef(onPress)
-  onPressRef.current = onPress
-
-  useAccessibility(rowRef, 'Ver perfil y configuración', 'button', true, false, () =>
-    onPressRef.current(),
-  )
-
-  const [tapGesture] = useState(() => new TapGestureRecognizer())
-  const gestureRecognizers = useMemo(() => [tapGesture], [tapGesture])
-
-  useEffect(() => {
-    tapGesture.onTap = () => {
-      const view = rowRef.current
-      if (view) {
-        view
-          .animate(motion.stateChange * 0.45, AnimationCurve.EaseOut, () => {
-            view.setScale(0.97, 0.97, 1)
-          })
-          .startAnimation()
-        view
-          .animateSpring(motion.stateChange, 0.85, () => {
-            view.setScale(1, 1, 1)
-          })
-          .startAnimation(motion.stateChange * 0.4)
-      }
-      onPressRef.current()
-    }
-  }, [tapGesture, motion.stateChange])
-
-  useEffect(() => {
-    return () => {
-      tapGesture.dispose()
-    }
-  }, [tapGesture])
+  const { colors, radii, spacing, typography } = useTheme()
+  const { viewRef: rowRef, gestureRecognizers } = usePressFeedback({
+    onPress,
+    pressedScale: 0.985,
+  })
+  useAccessibility(rowRef, 'Ver perfil y configuración', 'button', true, false, onPress)
 
   return (
     <View
@@ -656,17 +574,9 @@ export function FloatingHeader({
               onPress={() => setMenuOpen((prev) => !prev)}
               accessibilityLabel="Menú de perfil y modos de color"
               layout={{ width: FLOATING_HEADER_BAR_HEIGHT }}
+              surface={false}
             >
-              <View
-                layout={{
-                  width: FLOATING_HEADER_BAR_HEIGHT,
-                  height: FLOATING_HEADER_BAR_HEIGHT,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <AvatarBadge name={profileName} size={30} />
-              </View>
+              <AvatarBadge name={profileName} size={FLOATING_HEADER_BAR_HEIGHT} />
             </FloatingPill>
           ) : null}
         </View>

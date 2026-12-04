@@ -1,5 +1,5 @@
-import { AnimationCurve, TapGestureRecognizer, View, type ViewRef } from 'nitro-ui-renderer'
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { View } from 'nitro-ui-renderer'
+import type { ReactNode } from 'react'
 import {
   hairlineBorderLayout,
   hairlineBorderStyle,
@@ -8,6 +8,7 @@ import {
   useTheme,
   type ViewStyleProps,
 } from '../../theme/tokens'
+import { usePressFeedback } from './usePressFeedback'
 
 export type CardVariant = 'surface' | 'low' | 'container' | 'warning' | 'error'
 
@@ -30,44 +31,12 @@ export function Card({
   layout,
   style,
 }: CardProps) {
-  const { colors, radii, spacing, motion, isDark } = useTheme()
-  const viewRef = useRef<ViewRef | null>(null)
-  const onPressRef = useRef(onPress)
-  onPressRef.current = onPress
-
-  const [tapGesture] = useState(() => new TapGestureRecognizer())
-  const gestureRecognizers = useMemo(
-    () => (onPress ? [tapGesture] : undefined),
-    [onPress, tapGesture],
-  )
-
-  useEffect(() => {
-    tapGesture.isEnabled = Boolean(onPress)
-    tapGesture.onTap = () => {
-      const cb = onPressRef.current
-      if (!cb) return
-      const view = viewRef.current
-      if (view) {
-        view
-          .animate(motion.stateChange * 0.5, AnimationCurve.EaseOut, () => {
-            view.setScale(0.985, 0.985, 1)
-          })
-          .startAnimation()
-        view
-          .animateSpring(motion.stateChange, 0.85, () => {
-            view.setScale(1, 1, 1)
-          })
-          .startAnimation(motion.stateChange * 0.45)
-      }
-      cb()
-    }
-  }, [onPress, tapGesture, motion.stateChange])
-
-  useEffect(() => {
-    return () => {
-      tapGesture.dispose()
-    }
-  }, [tapGesture])
+  const { colors, radii, spacing, isDark } = useTheme()
+  const { viewRef, gestureRecognizers } = usePressFeedback({
+    enabled: Boolean(onPress),
+    onPress: () => onPress?.(),
+    pressedScale: 0.985,
+  })
 
   let background = colors.surface
   let borderColor = colors.outlineVariant

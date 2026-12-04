@@ -1,5 +1,5 @@
-import { AnimationCurve, TapGestureRecognizer, Text, View, type ViewRef } from 'nitro-ui-renderer'
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { Text, View } from 'nitro-ui-renderer'
+import { type ReactNode, useRef } from 'react'
 import {
   hairlineBorderLayout,
   hairlineBorderStyle,
@@ -8,6 +8,7 @@ import {
   type ViewStyleProps,
 } from '../../theme/tokens'
 import { useAccessibility } from './useAccessibility'
+import { usePressFeedback } from './usePressFeedback'
 
 export type ButtonVariant =
   | 'primary'
@@ -47,45 +48,19 @@ export function Button({
   layout,
   style,
 }: ButtonProps) {
-  const { colors, radii, spacing, typography, motion } = useTheme()
-  const viewRef = useRef<ViewRef | null>(null)
+  const { colors, radii, spacing, typography } = useTheme()
   const onPressRef = useRef(onPress)
   const disabledRef = useRef(disabled)
   onPressRef.current = onPress
   disabledRef.current = disabled
+  const { viewRef, gestureRecognizers } = usePressFeedback({
+    enabled: !disabled,
+    onPress: () => onPressRef.current(),
+    pressedScale: 0.96,
+  })
   useAccessibility(viewRef, accessibilityLabel ?? title, 'button', !disabled, false, () => {
     if (!disabledRef.current) onPressRef.current()
   })
-
-  const [tapGesture] = useState(() => new TapGestureRecognizer())
-  const gestureRecognizers = useMemo(() => [tapGesture], [tapGesture])
-
-  useEffect(() => {
-    tapGesture.isEnabled = !disabled
-    tapGesture.onTap = () => {
-      if (disabledRef.current) return
-      const view = viewRef.current
-      if (view) {
-        view
-          .animate(motion.stateChange * 0.5, AnimationCurve.EaseOut, () => {
-            view.setScale(0.96, 0.96, 1)
-          })
-          .startAnimation()
-        view
-          .animateSpring(motion.stateChange, 0.78, () => {
-            view.setScale(1, 1, 1)
-          })
-          .startAnimation(motion.stateChange * 0.45)
-      }
-      onPressRef.current()
-    }
-  }, [disabled, tapGesture, motion.stateChange])
-
-  useEffect(() => {
-    return () => {
-      tapGesture.dispose()
-    }
-  }, [tapGesture])
 
   let background: string | undefined = colors.primary
   let textColor = colors.onPrimary

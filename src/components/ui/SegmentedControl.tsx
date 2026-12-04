@@ -1,5 +1,5 @@
-import { AnimationCurve, TapGestureRecognizer, Text, View, type ViewRef } from 'nitro-ui-renderer'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Text, View } from 'nitro-ui-renderer'
+import { useRef } from 'react'
 import {
   hairlineBorderLayout,
   hairlineBorderStyle,
@@ -9,6 +9,7 @@ import {
   type ViewStyleProps,
 } from '../../theme/tokens'
 import { useAccessibility } from './useAccessibility'
+import { usePressFeedback } from './usePressFeedback'
 
 export interface SegmentedOption<T extends string> {
   readonly value: T
@@ -37,12 +38,15 @@ function SegmentItem<T extends string>({
   fullWidth,
   onSelect,
 }: SegmentItemProps<T>) {
-  const { colors, isDark, radii, spacing, typography, motion } = useTheme()
-  const itemRef = useRef<ViewRef | null>(null)
+  const { colors, isDark, radii, spacing, typography } = useTheme()
   const onSelectRef = useRef(onSelect)
   const valueRef = useRef(option.value)
   onSelectRef.current = onSelect
   valueRef.current = option.value
+  const { viewRef: itemRef, gestureRecognizers } = usePressFeedback({
+    onPress: () => onSelectRef.current(valueRef.current),
+    pressedScale: 0.97,
+  })
   useAccessibility(
     itemRef,
     `${option.label}${selected ? ', seleccionado' : ''}`,
@@ -51,34 +55,6 @@ function SegmentItem<T extends string>({
     false,
     () => onSelectRef.current(valueRef.current),
   )
-
-  const [tapGesture] = useState(() => new TapGestureRecognizer())
-  const gestureRecognizers = useMemo(() => [tapGesture], [tapGesture])
-
-  useEffect(() => {
-    tapGesture.onTap = () => {
-      const view = itemRef.current
-      if (view) {
-        view
-          .animate(motion.stateChange, AnimationCurve.EaseOut, () => {
-            view.setScale(0.97, 0.97, 1)
-          })
-          .startAnimation()
-        view
-          .animateSpring(motion.stateChange, 0.85, () => {
-            view.setScale(1, 1, 1)
-          })
-          .startAnimation(motion.stateChange * 0.45)
-      }
-      onSelectRef.current(valueRef.current)
-    }
-  }, [tapGesture, motion.stateChange])
-
-  useEffect(() => {
-    return () => {
-      tapGesture.dispose()
-    }
-  }, [tapGesture])
 
   const activeShadow = selected
     ? safeBoxShadow([
