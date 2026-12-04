@@ -1,109 +1,88 @@
-import { useCallback, useLayoutEffect, useState } from 'react';
-import {
-  ScrollView,
-  ScrollViewContent,
-  Text,
-  View,
-  useSafeAreaInsets,
-} from 'nitro-ui-renderer';
-import {
-  SharedElement,
-  useNavigation,
-  useRoute,
-} from 'nitro-ui-navigation';
+import { SharedElement, useNavigation, useRoute } from 'nitro-ui-navigation'
+import { ScrollView, ScrollViewContent, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
+import { useCallback, useLayoutEffect, useState } from 'react'
 import {
   Badge,
   Button,
   Card,
   EmptyStateCard,
   getFloatingBottomContentOffset,
-} from '../../components/ui';
-import { formatCOP, formatSpanishDate } from '../../domain/format';
+} from '../../components/ui'
+import { formatCOP, formatSpanishDate } from '../../domain/format'
 import type {
   MovementFrequency,
   OccurrenceException,
   PocketId,
   TimelineEvent,
-} from '../../domain/types';
+} from '../../domain/types'
 import type {
   ScreenRouteProp,
   StackNavigationProp,
   TimelineStackParamList,
-} from '../../navigation/types';
-import { useFinancialStore } from '../../state/FinancialStore';
-import {
-  hairlineBorderLayout,
-  hairlineBorderStyle,
-  useTheme,
-} from '../../theme/tokens';
+} from '../../navigation/types'
+import { useFinancialStore } from '../../state/FinancialStore'
+import { hairlineBorderLayout, hairlineBorderStyle, useTheme } from '../../theme/tokens'
 
 export interface MovimientoDetalleScreenProps {
-  navigation?: StackNavigationProp<TimelineStackParamList, 'MovimientoDetalle'>;
-  route?: ScreenRouteProp<TimelineStackParamList, 'MovimientoDetalle'>;
+  navigation?: StackNavigationProp<TimelineStackParamList, 'MovimientoDetalle'>
+  route?: ScreenRouteProp<TimelineStackParamList, 'MovimientoDetalle'>
 }
 
 function getPocketLabel(pocketId: PocketId): string {
-  return pocketId === 'remunerated'
-    ? 'Bolsillo remunerado'
-    : 'Cuenta operativa';
+  return pocketId === 'remunerated' ? 'Bolsillo remunerado' : 'Cuenta operativa'
 }
 
 function getFrequencyLabel(frequency: MovementFrequency): string {
   switch (frequency) {
     case 'once':
-      return 'Único';
+      return 'Único'
     case 'monthly':
-      return 'Mensual';
+      return 'Mensual'
     case 'semiannual':
-      return 'Semestral';
+      return 'Semestral'
     case 'monthly_buffer':
-      return 'Colchón mensual';
+      return 'Colchón mensual'
   }
 }
 
 function getKindBadge(event: TimelineEvent): {
-  label: string;
-  tone: 'primary' | 'warning' | 'neutral';
+  label: string
+  tone: 'primary' | 'warning' | 'neutral'
 } {
   if (event.kind === 'income') {
-    return { label: 'Ingreso', tone: 'primary' };
+    return { label: 'Ingreso', tone: 'primary' }
   }
   if (event.kind === 'transfer') {
-    return { label: 'Transferencia', tone: 'neutral' };
+    return { label: 'Transferencia', tone: 'neutral' }
   }
-  return { label: 'Gasto', tone: 'neutral' };
+  return { label: 'Gasto', tone: 'neutral' }
 }
 
 function getSourceBadgeLabel(event: TimelineEvent): string {
   switch (event.source) {
     case 'yield':
-      return 'Rendimiento estimado';
+      return 'Rendimiento estimado'
     case 'debt':
-      return 'Cuota deuda';
+      return 'Cuota deuda'
     case 'receivable':
-      return 'Por cobrar';
+      return 'Por cobrar'
     case 'transfer':
-      return 'Entre bolsillos';
+      return 'Entre bolsillos'
     case 'rule':
     default:
-      return event.category;
+      return event.category
   }
 }
 
 interface DetailRowProps {
-  label: string;
-  value: string;
-  tabular?: boolean;
-  isLast?: boolean;
+  label: string
+  value: string
+  tabular?: boolean
+  isLast?: boolean
 }
 
-function DetailRow({
-  label,
-  value,
-  tabular = false,
-  isLast = false,
-}: DetailRowProps) {
-  const { colors, spacing, typography, fonts } = useTheme();
+function DetailRow({ label, value, tabular = false, isLast = false }: DetailRowProps) {
+  const { colors, spacing, typography, fonts } = useTheme()
 
   return (
     <View>
@@ -149,13 +128,10 @@ function DetailRow({
         )}
       </View>
       {!isLast ? (
-        <View
-          layout={{ height: 1 }}
-          style={{ background: colors.outlineVariant }}
-        />
+        <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
       ) : null}
     </View>
-  );
+  )
 }
 
 export function MovimientoDetalleScreen({
@@ -163,70 +139,61 @@ export function MovimientoDetalleScreen({
   route: propRoute,
 }: MovimientoDetalleScreenProps) {
   const hookNavigation =
-    useNavigation<
-      StackNavigationProp<TimelineStackParamList, 'MovimientoDetalle'>
-    >();
-  const hookRoute =
-    useRoute<ScreenRouteProp<TimelineStackParamList, 'MovimientoDetalle'>>();
-  const navigation = propNavigation ?? hookNavigation;
-  const route = propRoute ?? hookRoute;
+    useNavigation<StackNavigationProp<TimelineStackParamList, 'MovimientoDetalle'>>()
+  const hookRoute = useRoute<ScreenRouteProp<TimelineStackParamList, 'MovimientoDetalle'>>()
+  const navigation = propNavigation ?? hookNavigation
+  const route = propRoute ?? hookRoute
 
-  const { occurrenceKey } = route.params;
-  const insets = useSafeAreaInsets();
-  const { colors, radii, spacing, typography, fonts } = useTheme();
-  const [operationError, setOperationError] = useState<string | undefined>();
+  const { occurrenceKey } = route.params
+  const insets = useSafeAreaInsets()
+  const { colors, radii, spacing, typography, fonts } = useTheme()
+  const [operationError, setOperationError] = useState<string | undefined>()
   const {
     state,
     fullYearProjection,
     projection,
     toggleOccurrencePaid,
     setOccurrenceException,
-    clearOccurrenceException,
+    removeOccurrenceException,
     markReceivableCollected,
-  } = useFinancialStore();
+  } = useFinancialStore()
 
   const event =
     fullYearProjection.timelineEvents.find((e) => e.key === occurrenceKey) ??
-    projection.timelineEvents.find((e) => e.key === occurrenceKey);
+    projection.timelineEvents.find((e) => e.key === occurrenceKey)
 
-  const rule = event?.ruleId
-    ? state.rules.find((r) => r.id === event.ruleId)
-    : undefined;
-  const exceptionKey = event?.ruleId
-    ? `${event.ruleId}:${event.originalDateISO}`
-    : undefined;
-  const existingException = exceptionKey
-    ? state.exceptions[exceptionKey]
-    : undefined;
+  const rule = event?.ruleId ? state.rules.find((r) => r.id === event.ruleId) : undefined
+  const exceptionKey = event?.ruleId ? `${event.ruleId}:${event.originalDateISO}` : undefined
+  const existingException = exceptionKey ? state.exceptions[exceptionKey] : undefined
   const receivable = event?.receivableId
     ? state.receivables.find((r) => r.id === event.receivableId)
-    : undefined;
+    : undefined
 
   useLayoutEffect(() => {
     navigation.setOptions({
       sharedElementId: `event-${occurrenceKey}`,
       title: event ? event.title : 'Detalle del movimiento',
-    });
-  }, [navigation, occurrenceKey, event]);
+    })
+  }, [navigation, occurrenceKey, event])
 
   const handleTogglePaid = useCallback(() => {
     if (!event || event.source !== 'rule' || !event.ruleId || (event.skipped && !event.paid)) {
-      return;
+      return
     }
-    const origKey = `${event.ruleId}:${event.originalDateISO}`;
-    toggleOccurrencePaid(origKey, !event.paid);
-  }, [event, toggleOccurrencePaid]);
+    const origKey = `${event.ruleId}:${event.originalDateISO}`
+    toggleOccurrencePaid(origKey, !event.paid)
+  }, [event, toggleOccurrencePaid])
 
   const handleToggleSkipped = useCallback(() => {
     if (!event || event.source !== 'rule' || !event.ruleId || !exceptionKey || event.paid) {
-      return;
+      return
     }
     if (event.skipped) {
       const hasOtherOverrides =
         existingException !== undefined &&
         (existingException.overrideAmount !== undefined ||
           existingException.overrideDateISO !== undefined ||
-          existingException.overrideTitle !== undefined);
+          existingException.overrideTitle !== undefined)
       if (hasOtherOverrides && existingException) {
         const nextException: OccurrenceException = {
           key: existingException.key,
@@ -241,14 +208,14 @@ export function MovimientoDetalleScreen({
           ...(existingException.overrideTitle !== undefined
             ? { overrideTitle: existingException.overrideTitle }
             : {}),
-        };
-        const result = setOccurrenceException(nextException);
-        setOperationError(result.ok ? undefined : result.error);
+        }
+        const result = setOccurrenceException(nextException)
+        setOperationError(result.ok ? undefined : result.error)
       } else {
-        const result = clearOccurrenceException(exceptionKey);
-        setOperationError(result.ok ? undefined : result.error);
+        const result = removeOccurrenceException(exceptionKey)
+        setOperationError(result.ok ? undefined : result.error)
       }
-      return;
+      return
     }
 
     const nextException: OccurrenceException = {
@@ -265,38 +232,35 @@ export function MovimientoDetalleScreen({
       ...(existingException?.overrideTitle !== undefined
         ? { overrideTitle: existingException.overrideTitle }
         : {}),
-    };
-    const result = setOccurrenceException(nextException);
-    setOperationError(result.ok ? undefined : result.error);
-  }, [
-    event,
-    exceptionKey,
-    existingException,
-    setOccurrenceException,
-    clearOccurrenceException,
-  ]);
+    }
+    const result = setOccurrenceException(nextException)
+    setOperationError(result.ok ? undefined : result.error)
+  }, [event, exceptionKey, existingException, setOccurrenceException, removeOccurrenceException])
 
   const handleEditOccurrence = useCallback(() => {
     if (!event || event.source !== 'rule' || !event.ruleId || event.paid) {
-      return;
+      return
     }
     navigation.navigate('ExcepcionPuntualSheet', {
       ruleId: event.ruleId,
       originalDateISO: event.originalDateISO,
-    });
-  }, [event, navigation]);
+    })
+  }, [event, navigation])
 
   const handleRestoreRule = useCallback(() => {
-    if (!exceptionKey || event?.paid) return;
-    const result = clearOccurrenceException(exceptionKey);
-    setOperationError(result.ok ? undefined : result.error);
-  }, [event?.paid, exceptionKey, clearOccurrenceException]);
+    if (!exceptionKey || event?.paid) return
+    const result = removeOccurrenceException(exceptionKey)
+    setOperationError(result.ok ? undefined : result.error)
+  }, [event?.paid, exceptionKey, removeOccurrenceException])
 
-  const handleMarkReceivableCollected = useCallback((addToOperating: boolean) => {
-    if (!event?.receivableId) return;
-    markReceivableCollected(event.receivableId, true, addToOperating);
-    navigation.goBack();
-  }, [event?.receivableId, markReceivableCollected, navigation]);
+  const handleMarkReceivableCollected = useCallback(
+    (addToOperating: boolean) => {
+      if (!event?.receivableId) return
+      markReceivableCollected(event.receivableId, true, addToOperating)
+      navigation.goBack()
+    },
+    [event?.receivableId, markReceivableCollected, navigation],
+  )
 
   if (!event) {
     return (
@@ -322,65 +286,67 @@ export function MovimientoDetalleScreen({
           />
         </ScrollViewContent>
       </ScrollView>
-    );
+    )
   }
 
-  const kindBadge = getKindBadge(event);
-  const formattedAmount =
-    event.historicalAmountUnknown
-      ? 'Monto anterior no disponible'
-      : event.kind === 'transfer'
+  const kindBadge = getKindBadge(event)
+  const formattedAmount = event.historicalAmountUnknown
+    ? 'Monto anterior no disponible'
+    : event.kind === 'transfer'
       ? formatCOP(event.amount)
-      : formatCOP(event.amount, { signed: true });
+      : formatCOP(event.amount, { signed: true })
   const amountColor =
     event.skipped || event.paid
       ? colors.onSurfaceVariant
       : event.kind === 'income'
         ? colors.primary
-        : colors.onSurface;
+        : colors.onSurface
 
   const pocketValue =
     event.source === 'transfer' && event.toPocketId
       ? `${getPocketLabel(event.pocketId)} → ${getPocketLabel(event.toPocketId)}`
-      : getPocketLabel(event.pocketId);
+      : getPocketLabel(event.pocketId)
 
-  const isDeferred = event.scheduledDateISO !== event.dateISO;
-  const hasOverriddenDate = event.scheduledDateISO !== event.originalDateISO;
+  const isDeferred = event.scheduledDateISO !== event.dateISO
+  const hasOverriddenDate = event.scheduledDateISO !== event.originalDateISO
   const baseRuleSignedAmount = rule
     ? rule.kind === 'income'
       ? rule.amount
       : -rule.amount
-    : undefined;
+    : undefined
   const hasOverriddenAmount =
     rule !== undefined &&
     !event.historicalAmountUnknown &&
     baseRuleSignedAmount !== undefined &&
-    (event.skipped || Math.round(event.amount) !== Math.round(baseRuleSignedAmount));
+    (event.skipped || Math.round(event.amount) !== Math.round(baseRuleSignedAmount))
 
   const detailRows: DetailRowProps[] = [
-    { label: event.historicalDetailsUnknown ? 'Categoría de regla actual' : 'Categoría', value: event.category },
+    {
+      label: event.historicalDetailsUnknown ? 'Categoría de regla actual' : 'Categoría',
+      value: event.category,
+    },
     { label: 'Bolsillo', value: pocketValue },
-  ];
+  ]
 
   if (rule) {
     detailRows.push({
       label: event.paid ? 'Frecuencia de la regla actual' : 'Frecuencia',
       value: getFrequencyLabel(rule.frequency),
-    });
+    })
   }
 
   if (hasOverriddenDate) {
     detailRows.push({
       label: 'Fecha original',
       value: formatSpanishDate(event.originalDateISO, 'medium'),
-    });
+    })
   }
 
   if (isDeferred) {
     detailRows.push({
       label: 'Impacto en proyección',
       value: formatSpanishDate(event.dateISO, 'medium'),
-    });
+    })
   }
 
   if (hasOverriddenAmount && baseRuleSignedAmount !== undefined) {
@@ -388,7 +354,7 @@ export function MovimientoDetalleScreen({
       label: 'Monto base de la regla',
       value: formatCOP(baseRuleSignedAmount, { signed: true }),
       tabular: true,
-    });
+    })
   }
 
   if (event.source === 'debt') {
@@ -403,14 +369,14 @@ export function MovimientoDetalleScreen({
         value: formatCOP(event.interestAmount ?? 0),
         tabular: true,
       },
-    );
+    )
   }
 
   if (event.source === 'receivable' && receivable) {
     detailRows.push({
       label: 'Deudor',
       value: receivable.debtor,
-    });
+    })
   }
 
   return (
@@ -435,10 +401,7 @@ export function MovimientoDetalleScreen({
               ...hairlineBorderLayout(1),
             }}
             style={{
-              background:
-                event.paid || event.skipped
-                  ? colors.surfaceContainerLow
-                  : colors.surface,
+              background: event.paid || event.skipped ? colors.surfaceContainerLow : colors.surface,
               cornerRadius: radii.lg,
               ...hairlineBorderStyle(colors),
             }}
@@ -453,15 +416,16 @@ export function MovimientoDetalleScreen({
               <Badge label={kindBadge.label} tone={kindBadge.tone} />
               <Badge label={getSourceBadgeLabel(event)} tone="neutral" />
               {event.skipped ? (
-                <Badge label={event.paid ? 'Omitido · Pagado' : 'Omitido'} tone={event.paid ? 'warning' : 'neutral'} />
+                <Badge
+                  label={event.paid ? 'Omitido · Pagado' : 'Omitido'}
+                  tone={event.paid ? 'warning' : 'neutral'}
+                />
               ) : event.paid ? (
                 <Badge label="Pagado" tone="primary" />
               ) : event.source === 'rule' ? (
                 <Badge label="Pendiente" tone="neutral" />
               ) : null}
-              {event.isException ? (
-                <Badge label="Excepción" tone="warning" />
-              ) : null}
+              {event.isException ? <Badge label="Excepción" tone="warning" /> : null}
             </View>
 
             <View layout={{ gap: spacing.xs }}>
@@ -476,8 +440,16 @@ export function MovimientoDetalleScreen({
               <Text
                 color={amountColor}
                 font={event.historicalAmountUnknown ? undefined : fonts.tabularBold}
-                fontSize={event.historicalAmountUnknown ? typography.titleMd.fontSize : typography.displayLgMobile.fontSize}
-                lineHeight={event.historicalAmountUnknown ? typography.titleMd.lineHeight : typography.displayLgMobile.lineHeight}
+                fontSize={
+                  event.historicalAmountUnknown
+                    ? typography.titleMd.fontSize
+                    : typography.displayLgMobile.fontSize
+                }
+                lineHeight={
+                  event.historicalAmountUnknown
+                    ? typography.titleMd.lineHeight
+                    : typography.displayLgMobile.lineHeight
+                }
               >
                 {formattedAmount}
               </Text>
@@ -545,29 +517,45 @@ export function MovimientoDetalleScreen({
                 Acciones sobre esta ocurrencia
               </Text>
               {operationError ? (
-                <Text color={colors.error} fontSize={typography.bodySm.fontSize} lineHeight={typography.bodySm.lineHeight}>
+                <Text
+                  color={colors.error}
+                  fontSize={typography.bodySm.fontSize}
+                  lineHeight={typography.bodySm.lineHeight}
+                >
                   {operationError}
                 </Text>
               ) : null}
               {event.historicalDetailsUnknown ? (
-                <Text color={colors.onSurfaceVariant} fontSize={typography.bodySm.fontSize} lineHeight={typography.bodySm.lineHeight}>
-                  Este pago antiguo no conserva todos sus detalles; la descripción y categoría pueden corresponder a la regla actual.
+                <Text
+                  color={colors.onSurfaceVariant}
+                  fontSize={typography.bodySm.fontSize}
+                  lineHeight={typography.bodySm.lineHeight}
+                >
+                  Este pago antiguo no conserva todos sus detalles; la descripción y categoría
+                  pueden corresponder a la regla actual.
                 </Text>
               ) : null}
               {!event.paid ? (
-                <Text color={colors.onSurfaceVariant} fontSize={typography.bodySm.fontSize} lineHeight={typography.bodySm.lineHeight}>
-                  Marcar como pagado aplica el movimiento al bolsillo hoy. Si ya está reflejado en el saldo conciliado, elige «Ya incluido en mi saldo».
+                <Text
+                  color={colors.onSurfaceVariant}
+                  fontSize={typography.bodySm.fontSize}
+                  lineHeight={typography.bodySm.lineHeight}
+                >
+                  Marcar como pagado aplica el movimiento al bolsillo hoy. Si ya está reflejado en
+                  el saldo conciliado, elige «Ya incluido en mi saldo».
                 </Text>
               ) : (
-                <Text color={colors.onSurfaceVariant} fontSize={typography.bodySm.fontSize} lineHeight={typography.bodySm.lineHeight}>
+                <Text
+                  color={colors.onSurfaceVariant}
+                  fontSize={typography.bodySm.fontSize}
+                  lineHeight={typography.bodySm.lineHeight}
+                >
                   Para editar u omitir esta ocurrencia, primero márcala como pendiente.
                 </Text>
               )}
 
               <Button
-                title={
-                  event.paid ? 'Marcar como pendiente' : 'Marcar como pagado'
-                }
+                title={event.paid ? 'Marcar como pendiente' : 'Marcar como pagado'}
                 variant="primary"
                 fullWidth
                 disabled={event.skipped && !event.paid}
@@ -578,7 +566,9 @@ export function MovimientoDetalleScreen({
                   title="Ya incluido en mi saldo"
                   variant="secondary"
                   fullWidth
-                  onPress={() => toggleOccurrencePaid(`${event.ruleId}:${event.originalDateISO}`, true, false)}
+                  onPress={() =>
+                    toggleOccurrencePaid(`${event.ruleId}:${event.originalDateISO}`, true, false)
+                  }
                 />
               ) : null}
 
@@ -620,7 +610,8 @@ export function MovimientoDetalleScreen({
                 lineHeight={typography.bodyMd.lineHeight}
                 fontWeight={typography.bodyMd.fontWeight}
               >
-                Al marcar este préstamo como cobrado, se sumará a tu cuenta operativa hoy. Si ya está reflejado en el saldo conciliado, elige «Ya incluido en mi saldo».
+                Al marcar este préstamo como cobrado, se sumará a tu cuenta operativa hoy. Si ya
+                está reflejado en el saldo conciliado, elige «Ya incluido en mi saldo».
               </Text>
               <Button
                 title="Marcar como cobrado"
@@ -646,7 +637,9 @@ export function MovimientoDetalleScreen({
               lineHeight={typography.bodyMd.lineHeight}
               fontWeight={typography.bodyMd.fontWeight}
             >
-              Rendimiento diario estimado del bolsillo remunerado, calculado con la tasa E.A. y capitalización compuesta. El valor real depende de las condiciones de tu entidad financiera.
+              Rendimiento diario estimado del bolsillo remunerado, calculado con la tasa E.A. y
+              capitalización compuesta. El valor real depende de las condiciones de tu entidad
+              financiera.
             </Text>
           </Card>
         ) : null}
@@ -659,7 +652,9 @@ export function MovimientoDetalleScreen({
               lineHeight={typography.bodyMd.lineHeight}
               fontWeight={typography.bodyMd.fontWeight}
             >
-              Esta cuota proviene del plan de amortización de tu deuda. El reparto entre capital e intereses se calcula con la tasa E.A. y las cuotas se detienen automáticamente al llegar a $0.
+              Esta cuota proviene del plan de amortización de tu deuda. El reparto entre capital e
+              intereses se calcula con la tasa E.A. y las cuotas se detienen automáticamente al
+              llegar a $0.
             </Text>
           </Card>
         ) : null}
@@ -672,11 +667,12 @@ export function MovimientoDetalleScreen({
               lineHeight={typography.bodyMd.lineHeight}
               fontWeight={typography.bodyMd.fontWeight}
             >
-              Transferencia interna entre tu cuenta operativa y tu bolsillo remunerado. Mueve liquidez entre bolsillos sin alterar tu saldo neto total.
+              Transferencia interna entre tu cuenta operativa y tu bolsillo remunerado. Mueve
+              liquidez entre bolsillos sin alterar tu saldo neto total.
             </Text>
           </Card>
         ) : null}
       </ScrollViewContent>
     </ScrollView>
-  );
+  )
 }

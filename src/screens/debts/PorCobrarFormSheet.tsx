@@ -1,131 +1,119 @@
-import { useCallback, useMemo, useState } from 'react';
-import { Text, View } from 'nitro-ui-renderer';
-import { MoneyInput } from '../../components/MoneyInput';
+import { Text, View } from 'nitro-ui-renderer'
+import { useCallback, useMemo, useState } from 'react'
+import { MoneyInput } from '../../components/MoneyInput'
 import {
   Button,
   Card,
   type FieldQuickAction,
+  formatIsoDateBeforeChange,
+  isValidISODateInput,
   SheetFormLayout,
   TextField,
   ToggleSwitch,
-  formatIsoDateBeforeChange,
-  isValidISODateInput,
-} from '../../components/ui';
-import { addDaysISO } from '../../domain/format';
+} from '../../components/ui'
+import { addDaysISO } from '../../domain/format'
 import type {
   DebtsStackParamList,
   ScreenRouteProp,
   StackNavigationProp,
-} from '../../navigation/types';
-import { useFinancialStore } from '../../state/FinancialStore';
-import { useTheme } from '../../theme/tokens';
+} from '../../navigation/types'
+import { useFinancialStore } from '../../state/FinancialStore'
+import { useTheme } from '../../theme/tokens'
 
 export interface PorCobrarFormSheetProps {
-  navigation: StackNavigationProp<DebtsStackParamList, 'PorCobrarFormSheet'>;
-  route: ScreenRouteProp<DebtsStackParamList, 'PorCobrarFormSheet'>;
+  navigation: StackNavigationProp<DebtsStackParamList, 'PorCobrarFormSheet'>
+  route: ScreenRouteProp<DebtsStackParamList, 'PorCobrarFormSheet'>
 }
 
 interface FormErrors {
-  debtor?: string;
-  title?: string;
-  amount?: string;
-  expectedDateISO?: string;
+  debtor?: string
+  title?: string
+  amount?: string
+  expectedDateISO?: string
 }
 
-export function PorCobrarFormSheet({
-  navigation,
-  route,
-}: PorCobrarFormSheetProps) {
-  const receivableId = route.params?.receivableId;
-  const {
-    state,
-    todayISO,
-    upsertReceivable,
-    deleteReceivable,
-    markReceivableCollected,
-  } = useFinancialStore();
-  const { colors, spacing, typography } = useTheme();
+export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProps) {
+  const receivableId = route.params?.receivableId
+  const { state, todayISO, upsertReceivable, deleteReceivable, markReceivableCollected } =
+    useFinancialStore()
+  const { colors, spacing, typography } = useTheme()
 
   const existing = useMemo(
-    () =>
-      receivableId
-        ? state.receivables.find((r) => r.id === receivableId)
-        : undefined,
+    () => (receivableId ? state.receivables.find((r) => r.id === receivableId) : undefined),
     [state.receivables, receivableId],
-  );
+  )
 
-  const [debtor, setDebtor] = useState<string>(() => existing?.debtor ?? '');
-  const [title, setTitle] = useState<string>(() => existing?.title ?? '');
-  const [amount, setAmount] = useState<number>(() => existing?.amount ?? 0);
+  const [debtor, setDebtor] = useState<string>(() => existing?.debtor ?? '')
+  const [title, setTitle] = useState<string>(() => existing?.title ?? '')
+  const [amount, setAmount] = useState<number>(() => existing?.amount ?? 0)
   const [expectedDateISO, setExpectedDateISO] = useState<string>(
     () => existing?.expectedDateISO ?? addDaysISO(todayISO, 15),
-  );
+  )
   const [includedInProjection, setIncludedInProjection] = useState<boolean>(
     () => existing?.includedInProjection ?? true,
-  );
-  const [errors, setErrors] = useState<FormErrors>({});
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  )
+  const [errors, setErrors] = useState<FormErrors>({})
+  const [confirmDelete, setConfirmDelete] = useState(false)
 
   const handleBeforeDateChange = useCallback(
     (edit: { text: string; proposedText: string }) =>
       formatIsoDateBeforeChange(edit.text, edit.proposedText),
     [],
-  );
+  )
 
   const dateQuickActions: ReadonlyArray<FieldQuickAction> = useMemo(() => {
-    const plus15 = addDaysISO(todayISO, 15);
-    const plus30 = addDaysISO(todayISO, 30);
+    const plus15 = addDaysISO(todayISO, 15)
+    const plus30 = addDaysISO(todayISO, 30)
     return [
       {
         label: 'Hoy',
         active: expectedDateISO === todayISO,
         onPress: () => {
-          setExpectedDateISO(todayISO);
-          setErrors((prev) => ({ ...prev, expectedDateISO: undefined }));
+          setExpectedDateISO(todayISO)
+          setErrors((prev) => ({ ...prev, expectedDateISO: undefined }))
         },
       },
       {
         label: '+15 días',
         active: expectedDateISO === plus15,
         onPress: () => {
-          setExpectedDateISO(plus15);
-          setErrors((prev) => ({ ...prev, expectedDateISO: undefined }));
+          setExpectedDateISO(plus15)
+          setErrors((prev) => ({ ...prev, expectedDateISO: undefined }))
         },
       },
       {
         label: '+30 días',
         active: expectedDateISO === plus30,
         onPress: () => {
-          setExpectedDateISO(plus30);
-          setErrors((prev) => ({ ...prev, expectedDateISO: undefined }));
+          setExpectedDateISO(plus30)
+          setErrors((prev) => ({ ...prev, expectedDateISO: undefined }))
         },
       },
-    ];
-  }, [expectedDateISO, todayISO]);
+    ]
+  }, [expectedDateISO, todayISO])
 
   const handleSave = () => {
-    const nextErrors: FormErrors = {};
-    const trimmedDebtor = debtor.trim();
-    const trimmedTitle = title.trim();
-    const trimmedDate = expectedDateISO.trim();
+    const nextErrors: FormErrors = {}
+    const trimmedDebtor = debtor.trim()
+    const trimmedTitle = title.trim()
+    const trimmedDate = expectedDateISO.trim()
 
     if (trimmedDebtor.length === 0) {
-      nextErrors.debtor = 'Ingresa el nombre de quien te debe.';
+      nextErrors.debtor = 'Ingresa el nombre de quien te debe.'
     }
     if (trimmedTitle.length === 0) {
-      nextErrors.title = 'Ingresa un concepto para identificar el cobro.';
+      nextErrors.title = 'Ingresa un concepto para identificar el cobro.'
     }
     if (!Number.isFinite(amount) || amount <= 0) {
-      nextErrors.amount = 'El monto por cobrar debe ser mayor a $0.';
+      nextErrors.amount = 'El monto por cobrar debe ser mayor a $0.'
     }
     if (!isValidISODateInput(trimmedDate)) {
-      nextErrors.expectedDateISO =
-        'Ingresa una fecha válida en formato AAAA-MM-DD.';
+      nextErrors.expectedDateISO = 'Ingresa una fecha válida en formato AAAA-MM-DD.'
     }
 
     if (Object.keys(nextErrors).length > 0) {
-      setErrors(nextErrors);
-      return;
+      setErrors(nextErrors)
+      return
     }
 
     upsertReceivable({
@@ -136,9 +124,9 @@ export function PorCobrarFormSheet({
       expectedDateISO: trimmedDate,
       includedInProjection,
       collected: existing?.collected ?? false,
-    });
-    navigation.goBack();
-  };
+    })
+    navigation.goBack()
+  }
 
   return (
     <SheetFormLayout
@@ -167,9 +155,9 @@ export function PorCobrarFormSheet({
         value={debtor}
         placeholder="Ej. Carlos Pérez"
         onChangeText={(nextText) => {
-          setDebtor(nextText);
+          setDebtor(nextText)
           if (errors.debtor) {
-            setErrors((prev) => ({ ...prev, debtor: undefined }));
+            setErrors((prev) => ({ ...prev, debtor: undefined }))
           }
         }}
         error={errors.debtor}
@@ -181,9 +169,9 @@ export function PorCobrarFormSheet({
         placeholder="Ej. Préstamo viaje o cuota compartida"
         accessibilityLabel="Concepto del cobro"
         onChangeText={(nextText) => {
-          setTitle(nextText);
+          setTitle(nextText)
           if (errors.title) {
-            setErrors((prev) => ({ ...prev, title: undefined }));
+            setErrors((prev) => ({ ...prev, title: undefined }))
           }
         }}
         error={errors.title}
@@ -193,9 +181,9 @@ export function PorCobrarFormSheet({
         label="Monto por cobrar"
         value={amount}
         onChangeValue={(value) => {
-          setAmount(value);
+          setAmount(value)
           if (errors.amount) {
-            setErrors((prev) => ({ ...prev, amount: undefined }));
+            setErrors((prev) => ({ ...prev, amount: undefined }))
           }
         }}
         error={errors.amount}
@@ -208,9 +196,9 @@ export function PorCobrarFormSheet({
         accessibilityLabel="Fecha estimada de cobro, AAAA-MM-DD"
         onBeforeTextChange={handleBeforeDateChange}
         onChangeText={(nextText) => {
-          setExpectedDateISO(nextText);
+          setExpectedDateISO(nextText)
           if (errors.expectedDateISO) {
-            setErrors((prev) => ({ ...prev, expectedDateISO: undefined }));
+            setErrors((prev) => ({ ...prev, expectedDateISO: undefined }))
           }
         }}
         quickActions={dateQuickActions}
@@ -238,20 +226,12 @@ export function PorCobrarFormSheet({
       {existing ? (
         <View layout={{ gap: spacing.sm }}>
           <Button
-            title={
-              existing.collected
-                ? 'Marcar como pendiente de cobro'
-                : 'Marcar como cobrado'
-            }
+            title={existing.collected ? 'Marcar como pendiente de cobro' : 'Marcar como cobrado'}
             variant="tonal"
             fullWidth
             onPress={() => {
-              markReceivableCollected(
-                existing.id,
-                !existing.collected,
-                true,
-              );
-              navigation.goBack();
+              markReceivableCollected(existing.id, !existing.collected, true)
+              navigation.goBack()
             }}
           />
 
@@ -269,8 +249,8 @@ export function PorCobrarFormSheet({
                 variant="secondary"
                 fullWidth
                 onPress={() => {
-                  markReceivableCollected(existing.id, true, false);
-                  navigation.goBack();
+                  markReceivableCollected(existing.id, true, false)
+                  navigation.goBack()
                 }}
               />
             </View>
@@ -299,8 +279,8 @@ export function PorCobrarFormSheet({
                   size="sm"
                   layout={{ flex: 1 }}
                   onPress={() => {
-                    deleteReceivable(existing.id);
-                    navigation.goBack();
+                    deleteReceivable(existing.id)
+                    navigation.goBack()
                   }}
                 />
               </View>
@@ -316,5 +296,5 @@ export function PorCobrarFormSheet({
         </View>
       ) : null}
     </SheetFormLayout>
-  );
+  )
 }

@@ -1,79 +1,64 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  AnimationCurve,
-  TapGestureRecognizer,
-  Text,
-  View,
-  type ViewRef,
-} from 'nitro-ui-renderer';
-import { MoneyInput } from '../../components/MoneyInput';
+import { AnimationCurve, TapGestureRecognizer, Text, View, type ViewRef } from 'nitro-ui-renderer'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { MoneyInput } from '../../components/MoneyInput'
 import {
   Button,
   Card,
   type FieldQuickAction,
-  SegmentedControl,
-  SheetFormLayout,
-  TextField,
-  ToggleSwitch,
   formatIsoDateBeforeChange,
   isValidISODateInput,
+  SegmentedControl,
+  SheetFormLayout,
   sanitizeDayInput,
-} from '../../components/ui';
-import { useAccessibility } from '../../components/ui/useAccessibility';
-import type { MovementFrequency, MovementKind, PocketId } from '../../domain/types';
+  TextField,
+  ToggleSwitch,
+} from '../../components/ui'
+import { useAccessibility } from '../../components/ui/useAccessibility'
+import type { MovementFrequency, MovementKind, PocketId } from '../../domain/types'
 import type {
   MovementsStackParamList,
   ScreenRouteProp,
   StackNavigationProp,
-} from '../../navigation/types';
-import { useFinancialStore } from '../../state/FinancialStore';
-import {
-  hairlineBorderLayout,
-  hairlineBorderStyle,
-  useTheme,
-} from '../../theme/tokens';
+} from '../../navigation/types'
+import { useFinancialStore } from '../../state/FinancialStore'
+import { hairlineBorderLayout, hairlineBorderStyle, useTheme } from '../../theme/tokens'
 
 export interface MovimientoFormSheetProps {
-  navigation: StackNavigationProp<MovementsStackParamList, 'MovimientoFormSheet'>;
-  route: ScreenRouteProp<MovementsStackParamList, 'MovimientoFormSheet'>;
+  navigation: StackNavigationProp<MovementsStackParamList, 'MovimientoFormSheet'>
+  route: ScreenRouteProp<MovementsStackParamList, 'MovimientoFormSheet'>
 }
 
 interface FormErrors {
-  title?: string;
-  amount?: string;
-  start?: string;
-  day?: string;
-  end?: string;
+  title?: string
+  amount?: string
+  start?: string
+  day?: string
+  end?: string
 }
 
 const FREQUENCY_OPTIONS: ReadonlyArray<{
-  value: MovementFrequency;
-  label: string;
-  detail: string;
+  value: MovementFrequency
+  label: string
+  detail: string
 }> = [
   { value: 'once', label: 'Único', detail: 'Una sola vez' },
   { value: 'monthly', label: 'Mensual', detail: 'Cada mes' },
   { value: 'semiannual', label: 'Semestral', detail: 'Cada 6 meses' },
   { value: 'monthly_buffer', label: 'Colchón mensual', detail: 'Gasto variable' },
-];
+]
 
 interface FrequencyOptionCardProps {
-  label: string;
-  detail: string;
-  selected: boolean;
-  onPress: () => void;
+  label: string
+  detail: string
+  selected: boolean
+  onPress: () => void
 }
 
-function FrequencyOptionCard({
-  label,
-  detail,
-  selected,
-  onPress,
-}: FrequencyOptionCardProps) {
-  const { colors, motion, radii, spacing, typography } = useTheme();
-  const cardRef = useRef<ViewRef | null>(null);
-  const onPressRef = useRef(onPress);
-  onPressRef.current = onPress;
+function FrequencyOptionCard({ label, detail, selected, onPress }: FrequencyOptionCardProps) {
+  const { colors, motion, radii, spacing, typography } = useTheme()
+  const cardRef = useRef<ViewRef | null>(null)
+  const onPressRef = useRef(onPress)
+  onPressRef.current = onPress
 
   useAccessibility(
     cardRef,
@@ -82,35 +67,35 @@ function FrequencyOptionCard({
     true,
     selected,
     () => onPressRef.current(),
-  );
+  )
 
-  const [tapGesture] = useState(() => new TapGestureRecognizer());
-  const gestureRecognizers = useMemo(() => [tapGesture], [tapGesture]);
+  const [tapGesture] = useState(() => new TapGestureRecognizer())
+  const gestureRecognizers = useMemo(() => [tapGesture], [tapGesture])
 
   useEffect(() => {
     tapGesture.onTap = () => {
-      const view = cardRef.current;
+      const view = cardRef.current
       if (view) {
         view
           .animate(motion.stateChange * 0.45, AnimationCurve.EaseOut, () => {
-            view.setScale(0.97, 0.97, 1);
+            view.setScale(0.97, 0.97, 1)
           })
-          .startAnimation();
+          .startAnimation()
         view
           .animateSpring(motion.stateChange, 0.85, () => {
-            view.setScale(1, 1, 1);
+            view.setScale(1, 1, 1)
           })
-          .startAnimation(motion.stateChange * 0.4);
+          .startAnimation(motion.stateChange * 0.4)
       }
-      onPressRef.current();
-    };
-  }, [tapGesture, motion.stateChange]);
+      onPressRef.current()
+    }
+  }, [tapGesture, motion.stateChange])
 
   useEffect(() => {
     return () => {
-      tapGesture.dispose();
-    };
-  }, [tapGesture]);
+      tapGesture.dispose()
+    }
+  }, [tapGesture])
 
   return (
     <View
@@ -127,10 +112,7 @@ function FrequencyOptionCard({
       style={{
         background: selected ? colors.primaryContainer : colors.surface,
         cornerRadius: radii.md,
-        ...hairlineBorderStyle(
-          colors,
-          selected ? colors.primary : colors.outlineVariant,
-        ),
+        ...hairlineBorderStyle(colors, selected ? colors.primary : colors.outlineVariant),
       }}
     >
       <Text
@@ -151,69 +133,59 @@ function FrequencyOptionCard({
         {detail}
       </Text>
     </View>
-  );
+  )
 }
 
-export function MovimientoFormSheet({
-  navigation,
-  route,
-}: MovimientoFormSheetProps) {
-  const { state, todayISO, upsertRule, deleteRule } = useFinancialStore();
-  const { colors, spacing, typography } = useTheme();
-  const existing = state.rules.find((item) => item.id === route.params?.ruleId);
+export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetProps) {
+  const { state, todayISO, upsertRule, deleteRule } = useFinancialStore()
+  const { colors, spacing, typography } = useTheme()
+  const existing = state.rules.find((item) => item.id === route.params?.ruleId)
 
-  const [title, setTitle] = useState(existing?.title ?? '');
-  const [amount, setAmount] = useState(existing?.amount ?? 0);
-  const [kind, setKind] = useState<MovementKind>(existing?.kind ?? 'expense');
-  const [frequency, setFrequency] = useState<MovementFrequency>(
-    existing?.frequency ?? 'monthly',
-  );
-  const [pocketId, setPocketId] = useState<PocketId>(
-    existing?.pocketId ?? 'operating',
-  );
-  const [start, setStart] = useState(existing?.startDateISO ?? todayISO);
-  const [end, setEnd] = useState(existing?.endDateISO ?? '');
+  const [title, setTitle] = useState(existing?.title ?? '')
+  const [amount, setAmount] = useState(existing?.amount ?? 0)
+  const [kind, setKind] = useState<MovementKind>(existing?.kind ?? 'expense')
+  const [frequency, setFrequency] = useState<MovementFrequency>(existing?.frequency ?? 'monthly')
+  const [pocketId, setPocketId] = useState<PocketId>(existing?.pocketId ?? 'operating')
+  const [start, setStart] = useState(existing?.startDateISO ?? todayISO)
+  const [end, setEnd] = useState(existing?.endDateISO ?? '')
   const [day, setDay] = useState(
-    String(
-      existing?.dayOfMonth ??
-        Number((existing?.startDateISO ?? todayISO).slice(8, 10)),
-    ),
-  );
-  const [dayEditedManually, setDayEditedManually] = useState(Boolean(existing));
-  const [category, setCategory] = useState(existing?.category ?? '');
-  const [active, setActive] = useState(existing?.active ?? true);
-  const [errors, setErrors] = useState<FormErrors>({});
-  const [confirmDelete, setConfirmDelete] = useState(false);
+    String(existing?.dayOfMonth ?? Number((existing?.startDateISO ?? todayISO).slice(8, 10))),
+  )
+  const [dayEditedManually, setDayEditedManually] = useState(Boolean(existing))
+  const [category, setCategory] = useState(existing?.category ?? '')
+  const [active, setActive] = useState(existing?.active ?? true)
+  const [errors, setErrors] = useState<FormErrors>({})
+  const [confirmDelete, setConfirmDelete] = useState(false)
 
   const handleBeforeDateChange = useCallback(
     (edit: { text: string; proposedText: string }) =>
       formatIsoDateBeforeChange(edit.text, edit.proposedText),
     [],
-  );
+  )
 
   const handleBeforeDayChange = useCallback(
     (edit: { proposedText: string }) => sanitizeDayInput(edit.proposedText),
     [],
-  );
+  )
 
   const handleStartChange = useCallback(
     (nextStart: string) => {
-      setStart(nextStart);
-      if (errors.start) setErrors((prev) => ({ ...prev, start: undefined }));
+      setStart(nextStart)
+      if (errors.start) setErrors((prev) => ({ ...prev, start: undefined }))
       if (!dayEditedManually && isValidISODateInput(nextStart)) {
-        const parsedDay = Number(nextStart.slice(8, 10));
+        const parsedDay = Number(nextStart.slice(8, 10))
         if (parsedDay >= 1 && parsedDay <= 31) {
-          setDay(String(parsedDay));
+          setDay(String(parsedDay))
         }
       }
     },
     [dayEditedManually, errors.start],
-  );
+  )
 
   const startQuickActions: ReadonlyArray<FieldQuickAction> = useMemo(() => {
-    const yearMonth = todayISO.slice(0, 7);
-    const day1 = `${yearMonth}-01`;
-    const day15 = `${yearMonth}-15`;
+    const yearMonth = todayISO.slice(0, 7)
+    const day1 = `${yearMonth}-01`
+    const day15 = `${yearMonth}-15`
     return [
       {
         label: 'Hoy',
@@ -230,8 +202,8 @@ export function MovimientoFormSheet({
         active: start === day15,
         onPress: () => handleStartChange(day15),
       },
-    ];
-  }, [handleStartChange, start, todayISO]);
+    ]
+  }, [handleStartChange, start, todayISO])
 
   const dayQuickActions: ReadonlyArray<FieldQuickAction> = useMemo(
     () => [
@@ -239,67 +211,64 @@ export function MovimientoFormSheet({
         label: '1',
         active: day === '1',
         onPress: () => {
-          setDay('1');
-          setDayEditedManually(true);
-          setErrors((prev) => ({ ...prev, day: undefined }));
+          setDay('1')
+          setDayEditedManually(true)
+          setErrors((prev) => ({ ...prev, day: undefined }))
         },
       },
       {
         label: '15',
         active: day === '15',
         onPress: () => {
-          setDay('15');
-          setDayEditedManually(true);
-          setErrors((prev) => ({ ...prev, day: undefined }));
+          setDay('15')
+          setDayEditedManually(true)
+          setErrors((prev) => ({ ...prev, day: undefined }))
         },
       },
       {
         label: '30',
         active: day === '30',
         onPress: () => {
-          setDay('30');
-          setDayEditedManually(true);
-          setErrors((prev) => ({ ...prev, day: undefined }));
+          setDay('30')
+          setDayEditedManually(true)
+          setErrors((prev) => ({ ...prev, day: undefined }))
         },
       },
     ],
     [day],
-  );
+  )
 
   const save = () => {
-    const nextErrors: FormErrors = {};
-    const trimmedTitle = title.trim();
+    const nextErrors: FormErrors = {}
+    const trimmedTitle = title.trim()
     if (trimmedTitle.length === 0) {
-      nextErrors.title = 'Ingresa un nombre para el movimiento.';
+      nextErrors.title = 'Ingresa un nombre para el movimiento.'
     }
     if (!Number.isFinite(amount) || amount <= 0) {
-      nextErrors.amount = 'El monto debe ser mayor a $0.';
+      nextErrors.amount = 'El monto debe ser mayor a $0.'
     }
     if (!isValidISODateInput(start)) {
-      nextErrors.start = 'Ingresa una fecha inicial válida (AAAA-MM-DD).';
+      nextErrors.start = 'Ingresa una fecha inicial válida (AAAA-MM-DD).'
     }
     if (end !== '' && (!isValidISODateInput(end) || (isValidISODateInput(start) && end < start))) {
-      nextErrors.end = 'Usa AAAA-MM-DD y asegúrate de que sea posterior a la inicial.';
+      nextErrors.end = 'Usa AAAA-MM-DD y asegúrate de que sea posterior a la inicial.'
     }
-    const dayNumber = Number(day);
-    if (
-      frequency !== 'once' &&
-      (!Number.isInteger(dayNumber) || dayNumber < 1 || dayNumber > 31)
-    ) {
-      nextErrors.day = 'El día del mes debe estar entre 1 y 31.';
+    const dayNumber = Number(day)
+    if (frequency !== 'once' && (!Number.isInteger(dayNumber) || dayNumber < 1 || dayNumber > 31)) {
+      nextErrors.day = 'El día del mes debe estar entre 1 y 31.'
     }
 
     if (Object.keys(nextErrors).length > 0) {
-      setErrors(nextErrors);
-      return;
+      setErrors(nextErrors)
+      return
     }
 
-    const originalMonth = Number(start.slice(5, 7));
+    const originalMonth = Number(start.slice(5, 7))
     const preserveMonths =
       existing?.frequency === 'semiannual' &&
       existing.startDateISO.slice(5, 7) === start.slice(5, 7)
         ? existing.semiannualMonths
-        : undefined;
+        : undefined
 
     upsertRule({
       ...(existing ? { id: existing.id } : {}),
@@ -313,15 +282,14 @@ export function MovimientoFormSheet({
       ...(frequency !== 'once' ? { dayOfMonth: dayNumber } : {}),
       ...(frequency === 'semiannual'
         ? {
-            semiannualMonths:
-              preserveMonths ?? [originalMonth, ((originalMonth + 5) % 12) + 1],
+            semiannualMonths: preserveMonths ?? [originalMonth, ((originalMonth + 5) % 12) + 1],
           }
         : {}),
       category: category.trim(),
       active,
-    });
-    navigation.goBack();
-  };
+    })
+    navigation.goBack()
+  }
 
   return (
     <SheetFormLayout
@@ -349,8 +317,8 @@ export function MovimientoFormSheet({
         value={title}
         placeholder="Ej. Salario o arriendo"
         onChangeText={(nextText) => {
-          setTitle(nextText);
-          if (errors.title) setErrors((prev) => ({ ...prev, title: undefined }));
+          setTitle(nextText)
+          if (errors.title) setErrors((prev) => ({ ...prev, title: undefined }))
         }}
         error={errors.title}
       />
@@ -369,8 +337,8 @@ export function MovimientoFormSheet({
         label="Monto"
         value={amount}
         onChangeValue={(value) => {
-          setAmount(value);
-          if (errors.amount) setErrors((prev) => ({ ...prev, amount: undefined }));
+          setAmount(value)
+          if (errors.amount) setErrors((prev) => ({ ...prev, amount: undefined }))
         }}
         error={errors.amount}
       />
@@ -437,9 +405,9 @@ export function MovimientoFormSheet({
             placeholder="15"
             onBeforeTextChange={handleBeforeDayChange}
             onChangeText={(nextText) => {
-              setDay(nextText);
-              setDayEditedManually(true);
-              if (errors.day) setErrors((prev) => ({ ...prev, day: undefined }));
+              setDay(nextText)
+              setDayEditedManually(true)
+              if (errors.day) setErrors((prev) => ({ ...prev, day: undefined }))
             }}
             quickActions={dayQuickActions}
             error={errors.day}
@@ -450,8 +418,8 @@ export function MovimientoFormSheet({
             placeholder="Sin fecha límite"
             onBeforeTextChange={handleBeforeDateChange}
             onChangeText={(nextText) => {
-              setEnd(nextText);
-              if (errors.end) setErrors((prev) => ({ ...prev, end: undefined }));
+              setEnd(nextText)
+              if (errors.end) setErrors((prev) => ({ ...prev, end: undefined }))
             }}
             error={errors.end}
           />
@@ -486,11 +454,7 @@ export function MovimientoFormSheet({
       />
 
       <Card variant="surface" padding={spacing.md}>
-        <ToggleSwitch
-          label="Incluir en la proyección"
-          value={active}
-          onValueChange={setActive}
-        />
+        <ToggleSwitch label="Incluir en la proyección" value={active} onValueChange={setActive} />
       </Card>
 
       {existing ? (
@@ -518,8 +482,8 @@ export function MovimientoFormSheet({
                   size="sm"
                   layout={{ flex: 1 }}
                   onPress={() => {
-                    deleteRule(existing.id);
-                    navigation.goBack();
+                    deleteRule(existing.id)
+                    navigation.goBack()
                   }}
                 />
               </View>
@@ -535,5 +499,5 @@ export function MovimientoFormSheet({
         </View>
       ) : null}
     </SheetFormLayout>
-  );
+  )
 }

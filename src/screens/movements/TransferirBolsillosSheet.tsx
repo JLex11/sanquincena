@@ -1,106 +1,103 @@
-import { useMemo, useState } from 'react';
-import { Text, View } from 'nitro-ui-renderer';
-import { MoneyInput } from '../../components/MoneyInput';
+import { Text, View } from 'nitro-ui-renderer'
+import { useMemo, useState } from 'react'
+import { MoneyInput } from '../../components/MoneyInput'
 import {
   Button,
   Card,
   type FieldQuickAction,
   SegmentedControl,
   SheetFormLayout,
-} from '../../components/ui';
-import { formatCOP } from '../../domain/format';
-import type { PocketId } from '../../domain/types';
-import type { MovementsStackParamList, StackNavigationProp } from '../../navigation/types';
-import { useFinancialStore } from '../../state/FinancialStore';
-import { useTheme } from '../../theme/tokens';
+} from '../../components/ui'
+import { formatCOP } from '../../domain/format'
+import type { PocketId } from '../../domain/types'
+import type { MovementsStackParamList, StackNavigationProp } from '../../navigation/types'
+import { useFinancialStore } from '../../state/FinancialStore'
+import { useTheme } from '../../theme/tokens'
 
 export function TransferirBolsillosSheet({
   navigation,
 }: {
-  navigation: StackNavigationProp<MovementsStackParamList, 'TransferirBolsillosSheet'>;
+  navigation: StackNavigationProp<MovementsStackParamList, 'TransferirBolsillosSheet'>
 }) {
-  const { state, transferBetweenPockets } = useFinancialStore();
-  const { colors, fonts, spacing, typography } = useTheme();
+  const { state, transferBetweenPockets } = useFinancialStore()
+  const { colors, fonts, spacing, typography } = useTheme()
 
   const [from, setFrom] = useState<PocketId>(() =>
     state.pockets.operatingBalance <= 0 && state.pockets.remuneratedBalance > 0
       ? 'remunerated'
       : 'operating',
-  );
-  const [amount, setAmount] = useState(0);
-  const [error, setError] = useState('');
+  )
+  const [amount, setAmount] = useState(0)
+  const [error, setError] = useState('')
 
   const sourceBalance =
-    from === 'operating'
-      ? state.pockets.operatingBalance
-      : state.pockets.remuneratedBalance;
+    from === 'operating' ? state.pockets.operatingBalance : state.pockets.remuneratedBalance
 
   const quickActions: ReadonlyArray<FieldQuickAction> = useMemo(() => {
-    if (sourceBalance <= 0) return [];
-    const p25 = Math.round(sourceBalance * 0.25);
-    const p50 = Math.round(sourceBalance * 0.5);
-    const p100 = Math.round(sourceBalance);
+    if (sourceBalance <= 0) return []
+    const p25 = Math.round(sourceBalance * 0.25)
+    const p50 = Math.round(sourceBalance * 0.5)
+    const p100 = Math.round(sourceBalance)
     return [
       {
         label: '25%',
         active: amount === p25,
         onPress: () => {
-          setAmount(p25);
-          setError('');
+          setAmount(p25)
+          setError('')
         },
       },
       {
         label: '50%',
         active: amount === p50,
         onPress: () => {
-          setAmount(p50);
-          setError('');
+          setAmount(p50)
+          setError('')
         },
       },
       {
         label: 'Todo',
         active: amount === p100,
         onPress: () => {
-          setAmount(p100);
-          setError('');
+          setAmount(p100)
+          setError('')
         },
       },
-    ];
-  }, [amount, sourceBalance]);
+    ]
+  }, [amount, sourceBalance])
 
   const nextOperating =
     from === 'operating'
       ? state.pockets.operatingBalance - amount
-      : state.pockets.operatingBalance + amount;
+      : state.pockets.operatingBalance + amount
   const nextRemunerated =
     from === 'remunerated'
       ? state.pockets.remuneratedBalance - amount
-      : state.pockets.remuneratedBalance + amount;
+      : state.pockets.remuneratedBalance + amount
 
-  const isExceeding = amount > sourceBalance;
-  const canTransfer =
-    Number.isFinite(amount) && amount > 0 && !isExceeding && sourceBalance > 0;
+  const isExceeding = amount > sourceBalance
+  const canTransfer = Number.isFinite(amount) && amount > 0 && !isExceeding && sourceBalance > 0
 
   const save = () => {
     if (!Number.isFinite(amount) || amount <= 0) {
-      setError('Ingresa un monto mayor a $0.');
-      return;
+      setError('Ingresa un monto mayor a $0.')
+      return
     }
     if (amount > sourceBalance) {
-      setError('El monto supera el saldo disponible en el bolsillo de origen.');
-      return;
+      setError('El monto supera el saldo disponible en el bolsillo de origen.')
+      return
     }
     const result = transferBetweenPockets({
       from,
       to: from === 'operating' ? 'remunerated' : 'operating',
       amount,
-    });
+    })
     if (!result.ok) {
-      setError(result.error ?? 'No se pudo realizar la transferencia.');
-      return;
+      setError(result.error ?? 'No se pudo realizar la transferencia.')
+      return
     }
-    navigation.goBack();
-  };
+    navigation.goBack()
+  }
 
   return (
     <SheetFormLayout
@@ -141,8 +138,8 @@ export function TransferirBolsillosSheet({
           ]}
           value={from}
           onChange={(nextFrom) => {
-            setFrom(nextFrom);
-            setError('');
+            setFrom(nextFrom)
+            setError('')
           }}
           fullWidth
         />
@@ -159,15 +156,12 @@ export function TransferirBolsillosSheet({
         label="Monto a transferir"
         value={amount}
         onChangeValue={(nextAmount) => {
-          setAmount(nextAmount);
-          if (error) setError('');
+          setAmount(nextAmount)
+          if (error) setError('')
         }}
         quickActions={quickActions}
         error={
-          error ||
-          (isExceeding
-            ? `Supera el disponible (${formatCOP(sourceBalance)}).`
-            : undefined)
+          error || (isExceeding ? `Supera el disponible (${formatCOP(sourceBalance)}).` : undefined)
         }
       />
 
@@ -230,5 +224,5 @@ export function TransferirBolsillosSheet({
         </View>
       </Card>
     </SheetFormLayout>
-  );
+  )
 }

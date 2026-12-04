@@ -1,18 +1,18 @@
-import { type ReactNode } from 'react';
-import { Image, Text, View, useSafeAreaInsets } from 'nitro-ui-renderer';
-import { icons } from '../../assets/icons';
-import { type LayoutProps, useTheme } from '../../theme/tokens';
-import { Button } from './Button';
+import { Image, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
+import type { ReactNode } from 'react'
+import { icons } from '../../assets/icons'
+import { type LayoutProps, useTheme } from '../../theme/tokens'
+import { Button } from './Button'
 
 export interface SheetHeaderProps {
-  title: string;
-  subtitle?: string;
-  onClose?: () => void;
-  closeLabel?: string;
-  showGrabber?: boolean;
-  respectSafeAreaTop?: boolean;
-  rightAction?: ReactNode;
-  layout?: LayoutProps;
+  title: string
+  subtitle?: string
+  onClose?: () => void
+  closeLabel?: string
+  showGrabber?: boolean
+  respectSafeAreaTop?: boolean
+  rightAction?: ReactNode
+  layout?: LayoutProps
 }
 
 export function SheetHeader({
@@ -25,9 +25,9 @@ export function SheetHeader({
   rightAction,
   layout,
 }: SheetHeaderProps) {
-  const { colors, radii, spacing, typography } = useTheme();
-  const insets = useSafeAreaInsets();
-  const topInset = respectSafeAreaTop ? insets.top : 0;
+  const { colors, radii, spacing, typography } = useTheme()
+  const insets = useSafeAreaInsets()
+  const topInset = respectSafeAreaTop ? insets.top : 0
 
   return (
     <View
@@ -118,5 +118,5 @@ export function SheetHeader({
         }}
       />
     </View>
-  );
+  )
 }

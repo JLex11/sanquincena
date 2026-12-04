@@ -1,4 +1,4 @@
-import type { FinancialState } from './types';
+import type { FinancialState } from './types'
 
 export function setReceivableCollected(
   state: FinancialState,
@@ -6,11 +6,9 @@ export function setReceivableCollected(
   collected: boolean,
   addToOperating: boolean,
 ): FinancialState {
-  const target = state.receivables.find((receivable) => receivable.id === receivableId);
-  if (!target || target.collected === collected) return state;
-  const delta = collected
-    ? (addToOperating ? target.amount : 0)
-    : -(target.collectionCredit ?? 0);
+  const target = state.receivables.find((receivable) => receivable.id === receivableId)
+  if (!target || target.collected === collected) return state
+  const delta = collected ? (addToOperating ? target.amount : 0) : -(target.collectionCredit ?? 0)
   return {
     ...state,
     initialized: true,
@@ -20,5 +18,5 @@ export function setReceivableCollected(
         ? { ...receivable, collected, collectionCredit: collected ? delta : 0 }
         : receivable,
     ),
-  };
+  }
 }

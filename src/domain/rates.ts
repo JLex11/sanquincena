@@ -4,9 +4,9 @@
  */
 export function eaToDailyRate(rateEA: number): number {
   if (!Number.isFinite(rateEA) || rateEA <= 0) {
-    return 0;
+    return 0
   }
-  return (1 + rateEA) ** (1 / 365) - 1;
+  return (1 + rateEA) ** (1 / 365) - 1
 }
 
 /**
@@ -15,7 +15,7 @@ export function eaToDailyRate(rateEA: number): number {
  */
 export function eaToMonthlyRate(rateEA: number): number {
   if (!Number.isFinite(rateEA) || rateEA <= 0) {
-    return 0;
+    return 0
   }
-  return (1 + rateEA) ** (1 / 12) - 1;
+  return (1 + rateEA) ** (1 / 12) - 1
 }

@@ -1,52 +1,52 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigation } from 'nitro-ui-navigation';
+import { useNavigation } from 'nitro-ui-navigation'
 import {
   AnimationCurve,
   ScrollView,
   ScrollViewContent,
   TapGestureRecognizer,
   Text,
-  View,
   useKeyboardInset,
   useSafeAreaInsets,
+  View,
   type ViewRef,
-} from 'nitro-ui-renderer';
+} from 'nitro-ui-renderer'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   AvatarBadge,
   Badge,
   Button,
   Card,
   SegmentedControl,
-  TextField,
   type SegmentedOption,
-} from '../../components/ui';
-import { useAccessibility } from '../../components/ui/useAccessibility';
-import type { ThemeMode } from '../../domain/types';
-import type { RootStackParamList, StackNavigationProp } from '../../navigation/types';
-import { useFinancialStore } from '../../state/FinancialStore';
-import { useTheme } from '../../theme/tokens';
+  TextField,
+} from '../../components/ui'
+import { useAccessibility } from '../../components/ui/useAccessibility'
+import type { ThemeMode } from '../../domain/types'
+import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
+import { useFinancialStore } from '../../state/FinancialStore'
+import { useTheme } from '../../theme/tokens'
 
 export interface PerfilConfigScreenProps {
-  navigation?: StackNavigationProp<RootStackParamList, 'PerfilConfig'>;
+  navigation?: StackNavigationProp<RootStackParamList, 'PerfilConfig'>
 }
 
 const THEME_OPTIONS: ReadonlyArray<SegmentedOption<ThemeMode>> = [
   { value: 'light', label: 'Claro' },
   { value: 'dark', label: 'Oscuro' },
   { value: 'auto', label: 'Sistema' },
-];
+]
 
 const HORIZON_OPTIONS: ReadonlyArray<SegmentedOption<'90' | '365'>> = [
   { value: '90', label: '90 días' },
   { value: '365', label: '12 meses' },
-];
+]
 
 interface SettingsActionRowProps {
-  title: string;
-  subtitle: string;
-  destructive?: boolean;
-  isLast?: boolean;
-  onPress: () => void;
+  title: string
+  subtitle: string
+  destructive?: boolean
+  isLast?: boolean
+  onPress: () => void
 }
 
 function SettingsActionRow({
@@ -56,47 +56,42 @@ function SettingsActionRow({
   isLast = false,
   onPress,
 }: SettingsActionRowProps) {
-  const { colors, motion, spacing, typography } = useTheme();
-  const rowRef = useRef<ViewRef | null>(null);
-  const onPressRef = useRef(onPress);
-  onPressRef.current = onPress;
+  const { colors, motion, spacing, typography } = useTheme()
+  const rowRef = useRef<ViewRef | null>(null)
+  const onPressRef = useRef(onPress)
+  onPressRef.current = onPress
 
-  useAccessibility(
-    rowRef,
-    `${title}. ${subtitle}`,
-    'button',
-    true,
-    false,
-    () => onPressRef.current(),
-  );
+  useAccessibility(rowRef, `${title}. ${subtitle}`, 'button', true, false, () =>
+    onPressRef.current(),
+  )
 
-  const [tapGesture] = useState(() => new TapGestureRecognizer());
-  const gestureRecognizers = useMemo(() => [tapGesture], [tapGesture]);
+  const [tapGesture] = useState(() => new TapGestureRecognizer())
+  const gestureRecognizers = useMemo(() => [tapGesture], [tapGesture])
 
   useEffect(() => {
     tapGesture.onTap = () => {
-      const view = rowRef.current;
+      const view = rowRef.current
       if (view) {
         view
           .animate(motion.stateChange * 0.5, AnimationCurve.EaseOut, () => {
-            view.setScale(0.985, 0.985, 1);
+            view.setScale(0.985, 0.985, 1)
           })
-          .startAnimation();
+          .startAnimation()
         view
           .animateSpring(motion.stateChange, 0.85, () => {
-            view.setScale(1, 1, 1);
+            view.setScale(1, 1, 1)
           })
-          .startAnimation(motion.stateChange * 0.45);
+          .startAnimation(motion.stateChange * 0.45)
       }
-      onPressRef.current();
-    };
-  }, [tapGesture, motion.stateChange]);
+      onPressRef.current()
+    }
+  }, [tapGesture, motion.stateChange])
 
   useEffect(() => {
     return () => {
-      tapGesture.dispose();
-    };
-  }, [tapGesture]);
+      tapGesture.dispose()
+    }
+  }, [tapGesture])
 
   return (
     <View>
@@ -151,15 +146,12 @@ function SettingsActionRow({
         />
       ) : null}
     </View>
-  );
+  )
 }
 
-export function PerfilConfigScreen({
-  navigation: propNavigation,
-}: PerfilConfigScreenProps) {
-  const hookNavigation =
-    useNavigation<StackNavigationProp<RootStackParamList, 'PerfilConfig'>>();
-  const navigation = propNavigation ?? hookNavigation;
+export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigScreenProps) {
+  const hookNavigation = useNavigation<StackNavigationProp<RootStackParamList, 'PerfilConfig'>>()
+  const navigation = propNavigation ?? hookNavigation
 
   const {
     state,
@@ -167,16 +159,16 @@ export function PerfilConfigScreen({
     profileName,
     recoveryRawJson,
     setThemeMode,
-    setDefaultHorizonDays,
+    setHorizonDays,
     setProfileName,
-  } = useFinancialStore();
-  const { colors, spacing, typography } = useTheme();
-  const insets = useSafeAreaInsets();
-  const keyboardInset = useKeyboardInset();
+  } = useFinancialStore()
+  const { colors, spacing, typography } = useTheme()
+  const insets = useSafeAreaInsets()
+  const keyboardInset = useKeyboardInset()
 
   const statusSummary = state.initialized
     ? `${state.rules.length} regla${state.rules.length === 1 ? '' : 's'} · ${state.debts.length} deuda${state.debts.length === 1 ? '' : 's'}`
-    : 'Inicio guiado sin datos personales';
+    : 'Inicio guiado sin datos personales'
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.background }}>
@@ -221,10 +213,7 @@ export function PerfilConfigScreen({
                 </View>
               </View>
 
-              <View
-                layout={{ height: 1 }}
-                style={{ background: colors.outlineVariant }}
-              />
+              <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
 
               <TextField
                 label="Nombre visible (opcional)"
@@ -279,7 +268,7 @@ export function PerfilConfigScreen({
               <SegmentedControl<'90' | '365'>
                 options={HORIZON_OPTIONS}
                 value={preferences.defaultHorizonDays === 90 ? '90' : '365'}
-                onChange={(val) => setDefaultHorizonDays(val === '90' ? 90 : 365)}
+                onChange={(val) => setHorizonDays(val === '90' ? 90 : 365)}
                 fullWidth
               />
             </View>
@@ -314,7 +303,8 @@ export function PerfilConfigScreen({
                   fontSize={typography.bodyMd.fontSize}
                   lineHeight={typography.bodyMd.lineHeight}
                 >
-                  Se conservó una copia original que la aplicación no pudo leer. Guárdala antes de reiniciar o restaurar.
+                  Se conservó una copia original que la aplicación no pudo leer. Guárdala antes de
+                  reiniciar o restaurar.
                 </Text>
                 <Button
                   title="Recuperar copia original"
@@ -355,11 +345,12 @@ export function PerfilConfigScreen({
               fontSize={typography.bodySm.fontSize}
               lineHeight={typography.bodySm.lineHeight}
             >
-              Toda tu información financiera se almacena de forma síncrona y privada en este dispositivo.
+              Toda tu información financiera se almacena de forma síncrona y privada en este
+              dispositivo.
             </Text>
           </View>
         </ScrollViewContent>
       </ScrollView>
     </View>
-  );
+  )
 }

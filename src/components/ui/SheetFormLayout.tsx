@@ -1,27 +1,27 @@
-import { type ReactNode } from 'react';
 import {
   ScrollView,
   ScrollViewContent,
-  View,
   useKeyboardInset,
   useSafeAreaInsets,
-} from 'nitro-ui-renderer';
-import { useTheme } from '../../theme/tokens';
-import { SheetHeader } from './SheetHeader';
+  View,
+} from 'nitro-ui-renderer'
+import type { ReactNode } from 'react'
+import { useTheme } from '../../theme/tokens'
+import { SheetHeader } from './SheetHeader'
 
 export interface SheetFormLayoutProps {
-  title: string;
-  subtitle?: string;
-  onClose: () => void;
-  closeLabel?: string;
-  showGrabber?: boolean;
-  respectSafeAreaTop?: boolean;
-  rightAction?: ReactNode;
-  footer?: ReactNode;
-  compactWhenKeyboardOpen?: boolean;
-  bottomInset?: number;
-  keyboardInset?: number;
-  children: ReactNode;
+  title: string
+  subtitle?: string
+  onClose: () => void
+  closeLabel?: string
+  showGrabber?: boolean
+  respectSafeAreaTop?: boolean
+  rightAction?: ReactNode
+  footer?: ReactNode
+  compactWhenKeyboardOpen?: boolean
+  bottomInset?: number
+  keyboardInset?: number
+  children: ReactNode
 }
 
 export function SheetFormLayout({
@@ -38,12 +38,12 @@ export function SheetFormLayout({
   keyboardInset: propKeyboardInset,
   children,
 }: SheetFormLayoutProps) {
-  const { colors, spacing } = useTheme();
-  const safeAreaInsets = useSafeAreaInsets();
-  const measuredKeyboardInset = useKeyboardInset();
-  const bottomInset = propBottomInset ?? safeAreaInsets.bottom;
-  const keyboardInset = propKeyboardInset ?? measuredKeyboardInset;
-  const keyboardOpen = compactWhenKeyboardOpen && keyboardInset > 0;
+  const { colors, spacing } = useTheme()
+  const safeAreaInsets = useSafeAreaInsets()
+  const measuredKeyboardInset = useKeyboardInset()
+  const bottomInset = propBottomInset ?? safeAreaInsets.bottom
+  const keyboardInset = propKeyboardInset ?? measuredKeyboardInset
+  const keyboardOpen = compactWhenKeyboardOpen && keyboardInset > 0
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.background }}>
@@ -79,10 +79,7 @@ export function SheetFormLayout({
 
       {footer ? (
         <View style={{ background: colors.background }}>
-          <View
-            layout={{ height: 1 }}
-            style={{ background: colors.outlineVariant }}
-          />
+          <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
           <View
             layout={{
               paddingHorizontal: spacing.pageMargin,
@@ -98,5 +95,5 @@ export function SheetFormLayout({
         </View>
       ) : null}
     </View>
-  );
+  )
 }

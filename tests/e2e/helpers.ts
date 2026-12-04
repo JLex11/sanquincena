@@ -1,8 +1,8 @@
-import { expect } from 'bun:test';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import path from 'node:path';
-import { LanguageVariant, SyntaxKind } from 'typescript/unstable/ast';
-import { computeLineStarts, createScanner } from 'typescript/unstable/ast/scanner';
+import { expect } from 'bun:test'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import path from 'node:path'
+import { LanguageVariant, SyntaxKind } from 'typescript/unstable/ast'
+import { computeLineStarts, createScanner } from 'typescript/unstable/ast/scanner'
 import type {
   DailyProjectionPoint,
   Debt,
@@ -12,12 +12,12 @@ import type {
   ProjectionResult,
   Receivable,
   SimulationPatch,
-} from '../../src/domain/types';
-import type { SyncKeyValueStore } from '../../src/storage/kv';
+} from '../../src/domain/types'
+import type { SyncKeyValueStore } from '../../src/storage/kv'
 
-export const PROJECT_ROOT = path.resolve(import.meta.dir, '../..');
-export const FIXED_TODAY_ISO = '2026-03-15';
-export const LEAP_FEB_START_ISO = '2028-02-01';
+export const PROJECT_ROOT = path.resolve(import.meta.dir, '../..')
+export const FIXED_TODAY_ISO = '2026-03-15'
+export const LEAP_FEB_START_ISO = '2028-02-01'
 
 // Exact 39 keys from node_modules/nitro-ui-renderer/src/types/LayoutStyleProps.ts
 export const LAYOUT_ALLOWED_KEYS: ReadonlySet<string> = new Set([
@@ -60,7 +60,7 @@ export const LAYOUT_ALLOWED_KEYS: ReadonlySet<string> = new Set([
   'paddingVertical',
   'overflow',
   'borderWidth',
-]);
+])
 
 // Exact 17 keys from View.ts / StylePropSetters.ts + ImageStyleProps
 export const STYLE_ALLOWED_KEYS: ReadonlySet<string> = new Set([
@@ -81,7 +81,7 @@ export const STYLE_ALLOWED_KEYS: ReadonlySet<string> = new Set([
   'boxShadow',
   'filter',
   'tintColor',
-]);
+])
 
 export const BANNED_PACKAGES: ReadonlyArray<string | RegExp> = [
   'react-native',
@@ -95,15 +95,17 @@ export const BANNED_PACKAGES: ReadonlyArray<string | RegExp> = [
   /^react-dom\//,
   'expo',
   /^expo-/,
-];
+]
 
 export function makeEmptyState(todayISO: string = FIXED_TODAY_ISO): FinancialState {
-  const { createEmptyFinancialState } = require('../../src/domain/backup') as typeof import('../../src/domain/backup');
-  return createEmptyFinancialState(todayISO);
+  const { createEmptyFinancialState } =
+    require('../../src/domain/backup') as typeof import('../../src/domain/backup')
+  return createEmptyFinancialState(todayISO)
 }
 
 export function makeRule(
-  overrides: Partial<MovementRule> & Pick<MovementRule, 'id' | 'title' | 'kind' | 'amount' | 'frequency'>,
+  overrides: Partial<MovementRule> &
+    Pick<MovementRule, 'id' | 'title' | 'kind' | 'amount' | 'frequency'>,
 ): MovementRule {
   return {
     startDateISO: FIXED_TODAY_ISO,
@@ -112,11 +114,12 @@ export function makeRule(
     category: 'General',
     active: true,
     ...overrides,
-  };
+  }
 }
 
 export function makeDebt(
-  overrides: Partial<Debt> & Pick<Debt, 'id' | 'name' | 'balance' | 'monthlyPayment' | 'annualRateEA'>,
+  overrides: Partial<Debt> &
+    Pick<Debt, 'id' | 'name' | 'balance' | 'monthlyPayment' | 'annualRateEA'>,
 ): Debt {
   return {
     kind: 'loan',
@@ -125,25 +128,27 @@ export function makeDebt(
     extraPayments: [],
     active: true,
     ...overrides,
-  };
+  }
 }
 
 export function makeReceivable(
-  overrides: Partial<Receivable> & Pick<Receivable, 'id' | 'debtor' | 'title' | 'amount' | 'expectedDateISO'>,
+  overrides: Partial<Receivable> &
+    Pick<Receivable, 'id' | 'debtor' | 'title' | 'amount' | 'expectedDateISO'>,
 ): Receivable {
   return {
     includedInProjection: true,
     collected: false,
     ...overrides,
-  };
+  }
 }
 
 export function makeTransfer(
-  overrides: Partial<PocketTransfer> & Pick<PocketTransfer, 'id' | 'from' | 'to' | 'amount' | 'dateISO'>,
+  overrides: Partial<PocketTransfer> &
+    Pick<PocketTransfer, 'id' | 'from' | 'to' | 'amount' | 'dateISO'>,
 ): PocketTransfer {
   return {
     ...overrides,
-  };
+  }
 }
 
 export function makeSimulation(overrides: Partial<SimulationPatch> = {}): SimulationPatch {
@@ -154,214 +159,220 @@ export function makeSimulation(overrides: Partial<SimulationPatch> = {}): Simula
     oneTimeDeltaToday: 0,
     extraDebtMonthlyPayment: 0,
     ...overrides,
-  };
+  }
 }
 
 export function createTestStore(initial?: Record<string, string>): SyncKeyValueStore {
-  const { createMemoryStore } = require('../../src/storage/kv') as typeof import('../../src/storage/kv');
-  const store = createMemoryStore();
+  const { createMemoryStore } =
+    require('../../src/storage/kv') as typeof import('../../src/storage/kv')
+  const store = createMemoryStore()
   if (initial) {
     for (const [key, value] of Object.entries(initial)) {
-      store.set(key, value);
+      store.set(key, value)
     }
   }
-  return store;
+  return store
 }
 
 export function expectClose(actual: number, expected: number, tolerance: number = 1): void {
-  expect(Number.isFinite(actual)).toBe(true);
-  expect(Math.abs(actual - expected)).toBeLessThanOrEqual(tolerance);
+  expect(Number.isFinite(actual)).toBe(true)
+  expect(Math.abs(actual - expected)).toBeLessThanOrEqual(tolerance)
 }
 
 export function expectPointAtDate(result: ProjectionResult, dateISO: string): DailyProjectionPoint {
-  const found = result.points.find((p) => p.dateISO === dateISO);
-  expect(found).toBeDefined();
-  return found as DailyProjectionPoint;
+  const found = result.points.find((p) => p.dateISO === dateISO)
+  expect(found).toBeDefined()
+  return found as DailyProjectionPoint
 }
 
 function nextISODateUTC(dateISO: string): string {
-  const [y, m, d] = dateISO.split('-').map(Number);
-  const dt = new Date(Date.UTC(y, m - 1, d + 1));
-  const yy = dt.getUTCFullYear();
-  const mm = String(dt.getUTCMonth() + 1).padStart(2, '0');
-  const dd = String(dt.getUTCDate()).padStart(2, '0');
-  return `${yy}-${mm}-${dd}`;
+  const [y, m, d] = dateISO.split('-').map(Number)
+  const dt = new Date(Date.UTC(y, m - 1, d + 1))
+  const yy = dt.getUTCFullYear()
+  const mm = String(dt.getUTCMonth() + 1).padStart(2, '0')
+  const dd = String(dt.getUTCDate()).padStart(2, '0')
+  return `${yy}-${mm}-${dd}`
 }
 
 export function expectValidProjection(result: ProjectionResult, expectedMinDays: number): void {
-  expect(Array.isArray(result.points)).toBe(true);
-  expect(result.points.length).toBeGreaterThanOrEqual(expectedMinDays);
-  expect(Number.isFinite(result.projectedEndTotal)).toBe(true);
-  expect(Number.isFinite(result.projectedTotalInterestEarned)).toBe(true);
+  expect(Array.isArray(result.points)).toBe(true)
+  expect(result.points.length).toBeGreaterThanOrEqual(expectedMinDays)
+  expect(Number.isFinite(result.projectedEndTotal)).toBe(true)
+  expect(Number.isFinite(result.projectedTotalInterestEarned)).toBe(true)
 
   for (let i = 0; i < result.points.length; i++) {
-    const pt = result.points[i] as DailyProjectionPoint & Record<string, unknown>;
-    expect(pt.dateISO).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    expect(Number.isFinite(pt.total)).toBe(true);
-    expect(typeof pt.belowFloor).toBe('boolean');
+    const pt = result.points[i] as DailyProjectionPoint & Record<string, unknown>
+    expect(pt.dateISO).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(Number.isFinite(pt.total)).toBe(true)
+    expect(typeof pt.belowFloor).toBe('boolean')
 
     const op =
       typeof pt.operatingBalance === 'number'
         ? pt.operatingBalance
         : typeof pt.operating === 'number'
           ? pt.operating
-          : undefined;
+          : undefined
     const rem =
       typeof pt.remuneratedBalance === 'number'
         ? pt.remuneratedBalance
         : typeof pt.remunerated === 'number'
           ? pt.remunerated
-          : undefined;
+          : undefined
 
     if (op !== undefined && rem !== undefined) {
-      expect(Number.isFinite(op)).toBe(true);
-      expect(Number.isFinite(rem)).toBe(true);
-      expect(Math.abs(op + rem - pt.total)).toBeLessThanOrEqual(1);
+      expect(Number.isFinite(op)).toBe(true)
+      expect(Number.isFinite(rem)).toBe(true)
+      expect(Math.abs(op + rem - pt.total)).toBeLessThanOrEqual(1)
     }
 
     if (i > 0) {
-      const prev = result.points[i - 1]!;
-      expect(pt.dateISO).toBe(nextISODateUTC(prev.dateISO));
+      const prev = result.points[i - 1]!
+      expect(pt.dateISO).toBe(nextISODateUTC(prev.dateISO))
     }
   }
 
   if (result.points.length > 0) {
-    expect(result.lowestPoint).not.toBeNull();
-    expect(result.projectedEndTotal).toBe(result.points[result.points.length - 1]!.total);
+    expect(result.lowestPoint).not.toBeNull()
+    expect(result.projectedEndTotal).toBe(result.points[result.points.length - 1]!.total)
   }
 }
 
 export function listTsFiles(relDir: string, options: { includeTests?: boolean } = {}): string[] {
-  const absDir = path.resolve(PROJECT_ROOT, relDir);
+  const absDir = path.resolve(PROJECT_ROOT, relDir)
   if (!existsSync(absDir)) {
-    return [];
+    return []
   }
-  const results: string[] = [];
+  const results: string[] = []
   const walk = (dir: string) => {
-    const entries = readdirSync(dir);
-    entries.sort();
+    const entries = readdirSync(dir)
+    entries.sort()
     for (const entry of entries) {
       if (entry === 'node_modules' || entry === '.git' || entry === '.nitro') {
-        continue;
+        continue
       }
       if (!options.includeTests && entry === '__tests__') {
-        continue;
+        continue
       }
-      const full = path.join(dir, entry);
-      const st = statSync(full);
+      const full = path.join(dir, entry)
+      const st = statSync(full)
       if (st.isDirectory()) {
-        walk(full);
+        walk(full)
       } else if (entry.endsWith('.ts') || entry.endsWith('.tsx')) {
-        if (!options.includeTests && (entry.endsWith('.test.ts') || entry.endsWith('.test.tsx') || entry.endsWith('.spec.ts'))) {
-          continue;
+        if (
+          !options.includeTests &&
+          (entry.endsWith('.test.ts') || entry.endsWith('.test.tsx') || entry.endsWith('.spec.ts'))
+        ) {
+          continue
         }
-        results.push(full);
+        results.push(full)
       }
     }
-  };
-  walk(absDir);
-  return results;
+  }
+  walk(absDir)
+  return results
 }
 
 export function readProjectFile(relPath: string): string {
-  const absPath = path.isAbsolute(relPath) ? relPath : path.resolve(PROJECT_ROOT, relPath);
+  const absPath = path.isAbsolute(relPath) ? relPath : path.resolve(PROJECT_ROOT, relPath)
   if (!existsSync(absPath)) {
-    throw new Error(`Required project file missing: ${relPath} (${absPath})`);
+    throw new Error(`Required project file missing: ${relPath} (${absPath})`)
   }
-  return readFileSync(absPath, 'utf8');
+  return readFileSync(absPath, 'utf8')
 }
 
 export function scanImports(filePath: string): { kind: string; path: string }[] {
-  const absPath = path.isAbsolute(filePath) ? filePath : path.resolve(PROJECT_ROOT, filePath);
-  const code = readProjectFile(absPath);
-  const loader = absPath.endsWith('.tsx') ? 'tsx' : 'ts';
-  const transpiler = new Bun.Transpiler({ loader });
-  return transpiler.scanImports(code).map((imp) => ({ kind: imp.kind, path: imp.path }));
+  const absPath = path.isAbsolute(filePath) ? filePath : path.resolve(PROJECT_ROOT, filePath)
+  const code = readProjectFile(absPath)
+  const loader = absPath.endsWith('.tsx') ? 'tsx' : 'ts'
+  const transpiler = new Bun.Transpiler({ loader })
+  return transpiler.scanImports(code).map((imp) => ({ kind: imp.kind, path: imp.path }))
 }
 
 function posToLine(lineStarts: number[], pos: number): number {
-  let lo = 0;
-  let hi = lineStarts.length - 1;
+  let lo = 0
+  let hi = lineStarts.length - 1
   while (lo <= hi) {
-    const mid = (lo + hi) >> 1;
+    const mid = (lo + hi) >> 1
     if (lineStarts[mid]! <= pos) {
-      lo = mid + 1;
+      lo = mid + 1
     } else {
-      hi = mid - 1;
+      hi = mid - 1
     }
   }
-  return lo;
+  return lo
 }
 
-export function tokenizeTs(code: string): Array<{ kind: number; text: string; pos: number; line: number }> {
-  const lineStarts = computeLineStarts(code);
-  const scanner = createScanner(true, LanguageVariant.JSX, code);
-  const tokens: Array<{ kind: number; text: string; pos: number; line: number }> = [];
-  const templateBraceStack: number[] = [];
+export function tokenizeTs(
+  code: string,
+): Array<{ kind: number; text: string; pos: number; line: number }> {
+  const lineStarts = computeLineStarts(code)
+  const scanner = createScanner(true, LanguageVariant.JSX, code)
+  const tokens: Array<{ kind: number; text: string; pos: number; line: number }> = []
+  const templateBraceStack: number[] = []
 
   while (true) {
-    let kind = scanner.scan();
+    let kind = scanner.scan()
     if (kind === SyntaxKind.EndOfFile) {
-      break;
+      break
     }
     if (kind === SyntaxKind.TemplateHead) {
-      templateBraceStack.push(1);
+      templateBraceStack.push(1)
     } else if (kind === SyntaxKind.OpenBraceToken && templateBraceStack.length > 0) {
-      templateBraceStack[templateBraceStack.length - 1]!++;
+      templateBraceStack[templateBraceStack.length - 1]!++
     } else if (kind === SyntaxKind.CloseBraceToken && templateBraceStack.length > 0) {
-      templateBraceStack[templateBraceStack.length - 1]!--;
+      templateBraceStack[templateBraceStack.length - 1]!--
       if (templateBraceStack[templateBraceStack.length - 1] === 0) {
-        kind = scanner.reScanTemplateToken(false);
+        kind = scanner.reScanTemplateToken(false)
         if (kind === SyntaxKind.TemplateTail) {
-          templateBraceStack.pop();
+          templateBraceStack.pop()
         } else if (kind === SyntaxKind.TemplateMiddle) {
-          templateBraceStack[templateBraceStack.length - 1] = 1;
+          templateBraceStack[templateBraceStack.length - 1] = 1
         }
       }
     }
 
-    const pos = scanner.getTokenStart();
+    const pos = scanner.getTokenStart()
     tokens.push({
       kind,
       text: scanner.getTokenText(),
       pos,
       line: posToLine(lineStarts, pos),
-    });
+    })
   }
-  return tokens;
+  return tokens
 }
 
 export function stripComments(source: string): string {
-  const tokens = tokenizeTs(source);
-  const chunks: string[] = [];
-  let cursor = 0;
+  const tokens = tokenizeTs(source)
+  const chunks: string[] = []
+  let cursor = 0
   for (const tok of tokens) {
     if (tok.pos > cursor) {
-      chunks.push(source.slice(cursor, tok.pos).replace(/[^\n\r]/g, ' '));
+      chunks.push(source.slice(cursor, tok.pos).replace(/[^\n\r]/g, ' '))
     }
-    chunks.push(tok.text);
-    cursor = tok.pos + tok.text.length;
+    chunks.push(tok.text)
+    cursor = tok.pos + tok.text.length
   }
   if (cursor < source.length) {
-    chunks.push(source.slice(cursor).replace(/[^\n\r]/g, ' '));
+    chunks.push(source.slice(cursor).replace(/[^\n\r]/g, ' '))
   }
-  return chunks.join('');
+  return chunks.join('')
 }
 
 export function extractJsxObjectLiteralProps(
   filePath: string,
   propName: 'layout' | 'style',
 ): Array<{ line: number; keys: string[]; raw: string }> {
-  const absPath = path.isAbsolute(filePath) ? filePath : path.resolve(PROJECT_ROOT, filePath);
-  const code = readProjectFile(absPath);
-  const tokens = tokenizeTs(code);
-  const results: Array<{ line: number; keys: string[]; raw: string }> = [];
+  const absPath = path.isAbsolute(filePath) ? filePath : path.resolve(PROJECT_ROOT, filePath)
+  const code = readProjectFile(absPath)
+  const tokens = tokenizeTs(code)
+  const results: Array<{ line: number; keys: string[]; raw: string }> = []
 
   for (let i = 0; i + 3 < tokens.length; i++) {
-    const tProp = tokens[i]!;
-    const tEq = tokens[i + 1]!;
-    const tOuterBrace = tokens[i + 2]!;
-    const tInnerBrace = tokens[i + 3]!;
+    const tProp = tokens[i]!
+    const tEq = tokens[i + 1]!
+    const tOuterBrace = tokens[i + 2]!
+    const tInnerBrace = tokens[i + 3]!
 
     if (
       tProp.text === propName &&
@@ -370,75 +381,75 @@ export function extractJsxObjectLiteralProps(
       tInnerBrace.kind === SyntaxKind.OpenBraceToken
     ) {
       // Ensure propName isn't preceded by `.` (e.g. foo.layout = ...)
-      const prev = i > 0 ? tokens[i - 1] : undefined;
+      const prev = i > 0 ? tokens[i - 1] : undefined
       if (prev && prev.kind === SyntaxKind.DotToken) {
-        continue;
+        continue
       }
 
-      const keys: string[] = [];
-      let braceDepth = 1;
-      let parenDepth = 0;
-      let bracketDepth = 0;
-      let expectingKey = true;
-      let endPos = tInnerBrace.pos;
-      let j = i + 4;
+      const keys: string[] = []
+      let braceDepth = 1
+      let parenDepth = 0
+      let bracketDepth = 0
+      let expectingKey = true
+      let endPos = tInnerBrace.pos
+      let j = i + 4
 
       while (j < tokens.length && braceDepth > 0) {
-        const tok = tokens[j]!;
-        endPos = tok.pos + tok.text.length;
+        const tok = tokens[j]!
+        endPos = tok.pos + tok.text.length
 
         if (tok.kind === SyntaxKind.OpenBraceToken) {
-          braceDepth++;
-          expectingKey = false;
+          braceDepth++
+          expectingKey = false
         } else if (tok.kind === SyntaxKind.CloseBraceToken) {
-          braceDepth--;
+          braceDepth--
           if (braceDepth === 0) {
-            break;
+            break
           }
         } else if (tok.kind === SyntaxKind.OpenParenToken) {
-          parenDepth++;
+          parenDepth++
         } else if (tok.kind === SyntaxKind.CloseParenToken) {
-          parenDepth = Math.max(0, parenDepth - 1);
+          parenDepth = Math.max(0, parenDepth - 1)
         } else if (tok.kind === SyntaxKind.OpenBracketToken) {
-          bracketDepth++;
+          bracketDepth++
         } else if (tok.kind === SyntaxKind.CloseBracketToken) {
-          bracketDepth = Math.max(0, bracketDepth - 1);
+          bracketDepth = Math.max(0, bracketDepth - 1)
         } else if (braceDepth === 1 && parenDepth === 0 && bracketDepth === 0) {
           if (tok.kind === SyntaxKind.CommaToken) {
-            expectingKey = true;
+            expectingKey = true
           } else if (expectingKey) {
             if (tok.kind === SyntaxKind.DotDotDotToken) {
-              expectingKey = false;
+              expectingKey = false
             } else {
-              const next = tokens[j + 1];
+              const next = tokens[j + 1]
               if (
                 next &&
                 (next.kind === SyntaxKind.ColonToken ||
                   next.kind === SyntaxKind.CommaToken ||
                   next.kind === SyntaxKind.CloseBraceToken)
               ) {
-                const rawKey = tok.text;
+                const rawKey = tok.text
                 const cleanKey =
                   (rawKey.startsWith("'") && rawKey.endsWith("'")) ||
                   (rawKey.startsWith('"') && rawKey.endsWith('"'))
                     ? rawKey.slice(1, -1)
-                    : rawKey;
-                keys.push(cleanKey);
-                expectingKey = false;
+                    : rawKey
+                keys.push(cleanKey)
+                expectingKey = false
               }
             }
           }
         }
-        j++;
+        j++
       }
 
       results.push({
         line: tProp.line,
         keys,
         raw: code.slice(tInnerBrace.pos, endPos),
-      });
+      })
     }
   }
 
-  return results;
+  return results
 }

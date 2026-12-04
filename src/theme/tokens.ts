@@ -4,51 +4,51 @@ import {
   type BoxShadow,
   type ColorValue,
   type FontAsset,
-  type ViewProps,
   useColorScheme,
-} from 'nitro-ui-renderer';
-import tabularBoldFont from '../assets/fonts/NotoSansMono-Bold.ttf';
-import tabularRegularFont from '../assets/fonts/NotoSansMono-Regular.ttf';
+  type ViewProps,
+} from 'nitro-ui-renderer'
+import tabularBoldFont from '../assets/fonts/NotoSansMono-Bold.ttf'
+import tabularRegularFont from '../assets/fonts/NotoSansMono-Regular.ttf'
 
-export type LayoutProps = NonNullable<ViewProps['layout']>;
-export type ViewStyleProps = NonNullable<ViewProps['style']>;
+export type LayoutProps = NonNullable<ViewProps['layout']>
+export type ViewStyleProps = NonNullable<ViewProps['style']>
 
-export type ThemeMode = 'light' | 'dark' | 'auto';
-export type ResolvedColorScheme = 'light' | 'dark';
+export type ThemeMode = 'light' | 'dark' | 'auto'
+export type ResolvedColorScheme = 'light' | 'dark'
 
 export interface ThemePalette {
-  readonly primary: string;
-  readonly onPrimary: string;
-  readonly primaryContainer: string;
-  readonly onPrimaryContainer: string;
-  readonly secondary: string;
-  readonly onSecondary: string;
-  readonly secondaryContainer: string;
-  readonly onSecondaryContainer: string;
-  readonly tertiary: string;
-  readonly onTertiary: string;
-  readonly tertiaryContainer: string;
-  readonly onTertiaryContainer: string;
-  readonly error: string;
-  readonly onError: string;
-  readonly errorContainer: string;
-  readonly onErrorContainer: string;
-  readonly background: string;
-  readonly onBackground: string;
-  readonly surface: string;
-  readonly surfaceContainerLowest: string;
-  readonly surfaceContainerLow: string;
-  readonly surfaceContainer: string;
-  readonly surfaceContainerHigh: string;
-  readonly onSurface: string;
-  readonly onSurfaceVariant: string;
-  readonly outline: string;
-  readonly outlineVariant: string;
-  readonly accent: string;
-  readonly warning: string;
-  readonly warningContainer: string;
-  readonly onWarningContainer: string;
-  readonly scrim: string;
+  readonly primary: string
+  readonly onPrimary: string
+  readonly primaryContainer: string
+  readonly onPrimaryContainer: string
+  readonly secondary: string
+  readonly onSecondary: string
+  readonly secondaryContainer: string
+  readonly onSecondaryContainer: string
+  readonly tertiary: string
+  readonly onTertiary: string
+  readonly tertiaryContainer: string
+  readonly onTertiaryContainer: string
+  readonly error: string
+  readonly onError: string
+  readonly errorContainer: string
+  readonly onErrorContainer: string
+  readonly background: string
+  readonly onBackground: string
+  readonly surface: string
+  readonly surfaceContainerLowest: string
+  readonly surfaceContainerLow: string
+  readonly surfaceContainer: string
+  readonly surfaceContainerHigh: string
+  readonly onSurface: string
+  readonly onSurfaceVariant: string
+  readonly outline: string
+  readonly outlineVariant: string
+  readonly accent: string
+  readonly warning: string
+  readonly warningContainer: string
+  readonly onWarningContainer: string
+  readonly scrim: string
 }
 
 export const lightPalette: ThemePalette = {
@@ -84,7 +84,7 @@ export const lightPalette: ThemePalette = {
   warningContainer: '#FEF3C7',
   onWarningContainer: '#92400E',
   scrim: '#00000066',
-};
+}
 
 export const darkPalette: ThemePalette = {
   primary: '#19C37D',
@@ -119,7 +119,7 @@ export const darkPalette: ThemePalette = {
   warningContainer: '#3B2E14',
   onWarningContainer: '#FDE68A',
   scrim: '#00000066',
-};
+}
 
 export const spacing = {
   xs: 4,
@@ -129,7 +129,7 @@ export const spacing = {
   xl: 24,
   section: 24,
   pageMargin: 16,
-} as const;
+} as const
 
 export const radii = {
   sm: 6,
@@ -138,12 +138,12 @@ export const radii = {
   lg: 16,
   xl: 20,
   full: 9999,
-} as const;
+} as const
 
 export interface TypographyScale {
-  readonly fontSize: number;
-  readonly lineHeight: number;
-  readonly fontWeight: 'regular' | 'medium' | 'semibold' | 'bold';
+  readonly fontSize: number
+  readonly lineHeight: number
+  readonly fontWeight: 'regular' | 'medium' | 'semibold' | 'bold'
 }
 
 export const typography = {
@@ -159,32 +159,32 @@ export const typography = {
   labelMd: { fontSize: 12, lineHeight: 16, fontWeight: 'medium' },
   labelSm: { fontSize: 11, lineHeight: 14, fontWeight: 'medium' },
   monoMd: { fontSize: 13, lineHeight: 18, fontWeight: 'medium' },
-} as const satisfies Record<string, TypographyScale>;
+} as const satisfies Record<string, TypographyScale>
 
 export const motion = {
   stateChange: 0.12,
   surfaceEnter: 0.24,
   surfaceExit: 0.16,
   curve: AnimationCurve.EaseOut,
-} as const;
+} as const
 
 export const fonts: {
-  readonly tabularRegular: FontAsset;
-  readonly tabularBold: FontAsset;
+  readonly tabularRegular: FontAsset
+  readonly tabularBold: FontAsset
 } = {
   tabularRegular: tabularRegularFont,
   tabularBold: tabularBoldFont,
-};
+}
 
 export interface ThemeTokens {
-  readonly scheme: ResolvedColorScheme;
-  readonly isDark: boolean;
-  readonly colors: ThemePalette;
-  readonly spacing: typeof spacing;
-  readonly radii: typeof radii;
-  readonly typography: typeof typography;
-  readonly motion: typeof motion;
-  readonly fonts: typeof fonts;
+  readonly scheme: ResolvedColorScheme
+  readonly isDark: boolean
+  readonly colors: ThemePalette
+  readonly spacing: typeof spacing
+  readonly radii: typeof radii
+  readonly typography: typeof typography
+  readonly motion: typeof motion
+  readonly fonts: typeof fonts
 }
 
 const LIGHT_THEME: ThemeTokens = {
@@ -196,7 +196,7 @@ const LIGHT_THEME: ThemeTokens = {
   typography,
   motion,
   fonts,
-};
+}
 
 const DARK_THEME: ThemeTokens = {
   scheme: 'dark',
@@ -207,30 +207,28 @@ const DARK_THEME: ThemeTokens = {
   typography,
   motion,
   fonts,
-};
+}
 
 export function getThemeTokens(scheme: ResolvedColorScheme): ThemeTokens {
-  return scheme === 'dark' ? DARK_THEME : LIGHT_THEME;
+  return scheme === 'dark' ? DARK_THEME : LIGHT_THEME
 }
 
 export function useTheme(): ThemeTokens {
-  const scheme = useColorScheme();
-  return getThemeTokens(scheme);
+  const scheme = useColorScheme()
+  return getThemeTokens(scheme)
 }
 
-export function safeBoxShadow(
-  shadows: readonly BoxShadow[],
-): readonly BoxShadow[] | undefined {
-  return Application.supportsShadows ? shadows : undefined;
+export function safeBoxShadow(shadows: readonly BoxShadow[]): readonly BoxShadow[] | undefined {
+  return Application.supportsShadows ? shadows : undefined
 }
 
 export function hairlineBorderLayout(width = 1): Pick<LayoutProps, 'borderWidth'> {
-  return { borderWidth: width };
+  return { borderWidth: width }
 }
 
 export function hairlineBorderStyle(
   colors: ThemePalette,
   color: ColorValue = colors.outlineVariant,
 ): Pick<ViewStyleProps, 'borderColor'> {
-  return { borderColor: color };
+  return { borderColor: color }
 }

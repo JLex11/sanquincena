@@ -1,4 +1,5 @@
 ---
+
 name: nitro-ui-upgrade
 description: Check and apply NitroUI native project migrations after an SDK upgrade in this app.
 ---

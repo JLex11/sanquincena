@@ -1,16 +1,16 @@
-import alertIcon from './alert.svg';
-import arrowIcon from './arrow.svg';
-import checkIcon from './check.svg';
-import closeIcon from './close.svg';
-import debtsIcon from './debts.svg';
-import moonIcon from './moon.svg';
-import movementsIcon from './movements.svg';
-import plusIcon from './plus.svg';
-import resumenIcon from './resumen.svg';
-import sunIcon from './sun.svg';
-import systemIcon from './system.svg';
-import timelineIcon from './timeline.svg';
-import userIcon from './user.svg';
+import alertIcon from './alert.svg'
+import arrowIcon from './arrow.svg'
+import checkIcon from './check.svg'
+import closeIcon from './close.svg'
+import debtsIcon from './debts.svg'
+import moonIcon from './moon.svg'
+import movementsIcon from './movements.svg'
+import plusIcon from './plus.svg'
+import resumenIcon from './resumen.svg'
+import sunIcon from './sun.svg'
+import systemIcon from './system.svg'
+import timelineIcon from './timeline.svg'
+import userIcon from './user.svg'
 
 export const icons = {
   resumen: resumenIcon,
@@ -26,6 +26,6 @@ export const icons = {
   system: systemIcon,
   user: userIcon,
   arrow: arrowIcon,
-} as const;
+} as const
 
-export type IconName = keyof typeof icons;
+export type IconName = keyof typeof icons

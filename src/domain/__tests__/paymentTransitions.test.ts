@@ -1,215 +1,435 @@
-import { describe, expect, test } from 'bun:test';
-import { createEmptyFinancialState, exportBackupJson, importBackupJson } from '../backup';
-import { setOccurrencePaid } from '../occurrencePayment';
-import { updateOccurrenceException } from '../occurrenceException';
-import { projectCashFlow } from '../projection';
-import { reconcileRealBalanceToday } from '../reconciliation';
-import { setReceivableCollected } from '../receivable';
-import { daysInTwelveMonthHorizon } from '../format';
-import { accruePastPocketYield, futureFinancialDate } from '../advanceDate';
-import { blockPreviousDebtPaymentReversals, recordDebtInstallment, reverseDebtInstallment } from '../debtPayment';
+import { describe, expect, test } from 'bun:test'
+import { accruePastPocketYield, futureFinancialDate } from '../advanceDate'
+import { createEmptyFinancialState, exportBackupJson, importBackupJson } from '../backup'
+import {
+  blockPreviousDebtPaymentReversals,
+  recordDebtInstallment,
+  reverseDebtInstallment,
+} from '../debtPayment'
+import { daysInTwelveMonthHorizon } from '../format'
+import { updateOccurrenceException } from '../occurrenceException'
+import { setOccurrencePaid } from '../occurrencePayment'
+import { projectCashFlow } from '../projection'
+import { setReceivableCollected } from '../receivable'
+import { reconcileRealBalanceToday } from '../reconciliation'
 
 describe('payment transitions', () => {
   test('blocks editing a paid occurrence and keeps historical paid skips recoverable', () => {
-    const state = createEmptyFinancialState('2026-01-01');
-    state.pockets.operatingBalance = 1000;
-    state.rules.push({ id: 'rent', title: 'Arriendo', kind: 'expense', amount: 200, frequency: 'monthly', startDateISO: '2026-01-01', dayOfMonth: 15, pocketId: 'operating', category: 'Hogar', active: true });
-    const key = 'rent:2026-01-15';
-    const exception = { key, ruleId: 'rent', originalDateISO: '2026-01-15', overrideDateISO: '2026-02-04', overrideAmount: 250 };
-    const changed = updateOccurrenceException(state, key, exception);
-    expect(changed.ok).toBe(true);
-    if (!changed.ok) return;
-    const moved = projectCashFlow(changed.state, { startDateISO: '2026-01-01', horizonDays: 60 }).timelineEvents.find((item) => item.key === key)!;
-    const paid = setOccurrencePaid(changed.state, key, true, moved);
-    expect(paid.pockets.operatingBalance).toBe(750);
-    expect(updateOccurrenceException(paid, key, { ...exception, skipped: true }).ok).toBe(false);
-    expect(updateOccurrenceException(paid, key).ok).toBe(false);
-    expect(paid.exceptions[key]).toEqual(exception);
+    const state = createEmptyFinancialState('2026-01-01')
+    state.pockets.operatingBalance = 1000
+    state.rules.push({
+      id: 'rent',
+      title: 'Arriendo',
+      kind: 'expense',
+      amount: 200,
+      frequency: 'monthly',
+      startDateISO: '2026-01-01',
+      dayOfMonth: 15,
+      pocketId: 'operating',
+      category: 'Hogar',
+      active: true,
+    })
+    const key = 'rent:2026-01-15'
+    const exception = {
+      key,
+      ruleId: 'rent',
+      originalDateISO: '2026-01-15',
+      overrideDateISO: '2026-02-04',
+      overrideAmount: 250,
+    }
+    const changed = updateOccurrenceException(state, key, exception)
+    expect(changed.ok).toBe(true)
+    if (!changed.ok) return
+    const moved = projectCashFlow(changed.state, {
+      startDateISO: '2026-01-01',
+      horizonDays: 60,
+    }).timelineEvents.find((item) => item.key === key)!
+    const paid = setOccurrencePaid(changed.state, key, true, moved)
+    expect(paid.pockets.operatingBalance).toBe(750)
+    expect(updateOccurrenceException(paid, key, { ...exception, skipped: true }).ok).toBe(false)
+    expect(updateOccurrenceException(paid, key).ok).toBe(false)
+    expect(paid.exceptions[key]).toEqual(exception)
 
-    const historical = { ...paid, exceptions: { [key]: { ...exception, skipped: true } } };
-    const result = projectCashFlow(historical, { startDateISO: '2026-03-01', horizonDays: 1 });
-    const item = result.timelineEvents.find((event) => event.key === key);
-    expect(item?.paid).toBe(true);
-    expect(item?.skipped).toBe(true);
-    const unpaid = setOccurrencePaid(historical, key, false);
-    expect(unpaid.pockets.operatingBalance).toBe(1000);
-    expect(updateOccurrenceException(unpaid, key).ok).toBe(true);
-  });
+    const historical = { ...paid, exceptions: { [key]: { ...exception, skipped: true } } }
+    const result = projectCashFlow(historical, { startDateISO: '2026-03-01', horizonDays: 1 })
+    const item = result.timelineEvents.find((event) => event.key === key)
+    expect(item?.paid).toBe(true)
+    expect(item?.skipped).toBe(true)
+    const unpaid = setOccurrencePaid(historical, key, false)
+    expect(unpaid.pockets.operatingBalance).toBe(1000)
+    expect(updateOccurrenceException(unpaid, key).ok).toBe(true)
+  })
 
   test('keeps paid occurrences reversible when a rule changes schedule or becomes inactive', () => {
-    const state = createEmptyFinancialState('2026-01-01');
-    state.pockets.operatingBalance = 1000;
-    state.rules.push({ id: 'rent', title: 'Arriendo', kind: 'expense', amount: 200, frequency: 'monthly', startDateISO: '2026-01-01', dayOfMonth: 15, pocketId: 'operating', category: 'Hogar', active: true });
-    const key = 'rent:2026-01-15';
-    const original = projectCashFlow(state, { startDateISO: '2026-01-01', horizonDays: 31 }).timelineEvents.find((item) => item.key === key)!;
-    const paid = setOccurrencePaid(state, key, true, original);
-    const edited = { ...paid, rules: [{ ...paid.rules[0]!, amount: 300, dayOfMonth: 20, pocketId: 'remunerated' as const }] };
-    for (const active of [true, false]) {
-      const current = { ...edited, rules: [{ ...edited.rules[0]!, active }] };
-      const events = projectCashFlow(current, { startDateISO: '2026-03-01', horizonDays: 1 }).timelineEvents;
-      const historical = events.find((event) => event.key === key);
-      expect(historical?.paid).toBe(true);
-      expect(historical?.amount).toBe(-200);
-      expect(historical?.pocketId).toBe('operating');
-      const restored = setOccurrencePaid(current, key, false);
-      expect(restored.pockets.operatingBalance).toBe(1000);
-      expect(restored.pockets.remuneratedBalance).toBe(0);
+    const state = createEmptyFinancialState('2026-01-01')
+    state.pockets.operatingBalance = 1000
+    state.rules.push({
+      id: 'rent',
+      title: 'Arriendo',
+      kind: 'expense',
+      amount: 200,
+      frequency: 'monthly',
+      startDateISO: '2026-01-01',
+      dayOfMonth: 15,
+      pocketId: 'operating',
+      category: 'Hogar',
+      active: true,
+    })
+    const key = 'rent:2026-01-15'
+    const original = projectCashFlow(state, {
+      startDateISO: '2026-01-01',
+      horizonDays: 31,
+    }).timelineEvents.find((item) => item.key === key)!
+    const paid = setOccurrencePaid(state, key, true, original)
+    const edited = {
+      ...paid,
+      rules: [{ ...paid.rules[0]!, amount: 300, dayOfMonth: 20, pocketId: 'remunerated' as const }],
     }
-  });
+    for (const active of [true, false]) {
+      const current = { ...edited, rules: [{ ...edited.rules[0]!, active }] }
+      const events = projectCashFlow(current, {
+        startDateISO: '2026-03-01',
+        horizonDays: 1,
+      }).timelineEvents
+      const historical = events.find((event) => event.key === key)
+      expect(historical?.paid).toBe(true)
+      expect(historical?.amount).toBe(-200)
+      expect(historical?.pocketId).toBe('operating')
+      const restored = setOccurrencePaid(current, key, false)
+      expect(restored.pockets.operatingBalance).toBe(1000)
+      expect(restored.pockets.remuneratedBalance).toBe(0)
+    }
+  })
 
   test('preserves payment details across reconciliation, rule edits and backup round-trip', () => {
-    const state = createEmptyFinancialState('2026-01-01');
-    state.pockets.operatingBalance = 1000;
-    state.rules.push({ id: 'rent', title: 'Arriendo', kind: 'expense', amount: 200, frequency: 'monthly', startDateISO: '2026-01-01', dayOfMonth: 15, pocketId: 'operating', category: 'Hogar', active: true });
-    const key = 'rent:2026-01-15';
-    const exception = { key, ruleId: 'rent', originalDateISO: '2026-01-15', overrideDateISO: '2026-02-04' };
-    const changed = updateOccurrenceException(state, key, exception);
-    if (!changed.ok) throw new Error(changed.error);
-    const event = projectCashFlow(changed.state, { startDateISO: '2026-01-01', horizonDays: 60 }).timelineEvents.find((item) => item.key === key)!;
-    const paid = setOccurrencePaid(changed.state, key, true, event, false);
-    const reconciled = reconcileRealBalanceToday(paid, { operatingBalance: 1000 }, '2026-01-01');
-    const edited = { ...reconciled, rules: [{ ...reconciled.rules[0]!, title: 'Nuevo', category: 'Otra', amount: 300, dayOfMonth: 20, pocketId: 'remunerated' as const, active: false }] };
-    const imported = importBackupJson(exportBackupJson(edited));
-    expect(imported.ok).toBe(true);
-    if (!imported.ok) return;
-    const projected = projectCashFlow(imported.state, { startDateISO: '2026-01-01', horizonDays: 60 });
-    const historical = projected.timelineEvents.find((item) => item.key === key)!;
-    expect(historical.title).toBe('Arriendo');
-    expect(historical.category).toBe('Hogar');
-    expect(historical.amount).toBe(-200);
-    expect(historical.pocketId).toBe('operating');
-    expect(historical.dateISO).toBe('2026-02-04');
-    expect(historical.historicalAmountUnknown).toBeUndefined();
-    const unpaid = setOccurrencePaid(imported.state, key, false);
-    expect(unpaid.pockets.operatingBalance).toBe(1000);
-    expect(unpaid.paidOccurrenceSnapshots?.[key]).toBeUndefined();
+    const state = createEmptyFinancialState('2026-01-01')
+    state.pockets.operatingBalance = 1000
+    state.rules.push({
+      id: 'rent',
+      title: 'Arriendo',
+      kind: 'expense',
+      amount: 200,
+      frequency: 'monthly',
+      startDateISO: '2026-01-01',
+      dayOfMonth: 15,
+      pocketId: 'operating',
+      category: 'Hogar',
+      active: true,
+    })
+    const key = 'rent:2026-01-15'
+    const exception = {
+      key,
+      ruleId: 'rent',
+      originalDateISO: '2026-01-15',
+      overrideDateISO: '2026-02-04',
+    }
+    const changed = updateOccurrenceException(state, key, exception)
+    if (!changed.ok) throw new Error(changed.error)
+    const event = projectCashFlow(changed.state, {
+      startDateISO: '2026-01-01',
+      horizonDays: 60,
+    }).timelineEvents.find((item) => item.key === key)!
+    const paid = setOccurrencePaid(changed.state, key, true, event, false)
+    const reconciled = reconcileRealBalanceToday(paid, { operatingBalance: 1000 }, '2026-01-01')
+    const edited = {
+      ...reconciled,
+      rules: [
+        {
+          ...reconciled.rules[0]!,
+          title: 'Nuevo',
+          category: 'Otra',
+          amount: 300,
+          dayOfMonth: 20,
+          pocketId: 'remunerated' as const,
+          active: false,
+        },
+      ],
+    }
+    const imported = importBackupJson(exportBackupJson(edited))
+    expect(imported.ok).toBe(true)
+    if (!imported.ok) return
+    const projected = projectCashFlow(imported.state, {
+      startDateISO: '2026-01-01',
+      horizonDays: 60,
+    })
+    const historical = projected.timelineEvents.find((item) => item.key === key)!
+    expect(historical.title).toBe('Arriendo')
+    expect(historical.category).toBe('Hogar')
+    expect(historical.amount).toBe(-200)
+    expect(historical.pocketId).toBe('operating')
+    expect(historical.dateISO).toBe('2026-02-04')
+    expect(historical.historicalAmountUnknown).toBeUndefined()
+    const unpaid = setOccurrencePaid(imported.state, key, false)
+    expect(unpaid.pockets.operatingBalance).toBe(1000)
+    expect(unpaid.paidOccurrenceSnapshots?.[key]).toBeUndefined()
 
-    const legacy = { ...edited, paidOccurrenceSnapshots: undefined };
-    const unknown = projectCashFlow(legacy, { startDateISO: '2026-01-01', horizonDays: 60 }).timelineEvents.find((item) => item.key === key)!;
-    expect(unknown.historicalAmountUnknown).toBe(true);
-    expect(unknown.amount).toBe(0);
-    const bad = JSON.parse(exportBackupJson(edited));
-    bad.state.paidOccurrenceSnapshots[key].amount = '200';
-    expect(importBackupJson(JSON.stringify(bad)).ok).toBe(false);
-  });
+    const legacy = { ...edited, paidOccurrenceSnapshots: undefined }
+    const unknown = projectCashFlow(legacy, {
+      startDateISO: '2026-01-01',
+      horizonDays: 60,
+    }).timelineEvents.find((item) => item.key === key)!
+    expect(unknown.historicalAmountUnknown).toBe(true)
+    expect(unknown.amount).toBe(0)
+    const bad = JSON.parse(exportBackupJson(edited))
+    bad.state.paidOccurrenceSnapshots[key].amount = '200'
+    expect(importBackupJson(JSON.stringify(bad)).ok).toBe(false)
+  })
   test('moves a payment to today and reverses the exact recorded amount', () => {
-    const state = createEmptyFinancialState('2026-01-01');
-    state.pockets.operatingBalance = 1000;
-    state.rules.push({ id: 'rent', title: 'Arriendo', kind: 'expense', amount: 200, frequency: 'monthly', startDateISO: '2026-01-01', dayOfMonth: 15, pocketId: 'operating', category: 'Hogar', active: true });
-    const opts = { startDateISO: '2026-01-01', horizonDays: 30 };
-    const event = projectCashFlow(state, opts).timelineEvents[0]!;
-    const alreadyIncluded = setOccurrencePaid(state, event.key, true, event, false);
-    expect(alreadyIncluded.pockets.operatingBalance).toBe(1000);
-    expect(setOccurrencePaid(alreadyIncluded, event.key, false).pockets.operatingBalance).toBe(1000);
-    const paid = setOccurrencePaid(state, event.key, true, event);
-    expect(paid.pockets.operatingBalance).toBe(800);
-    expect(projectCashFlow(paid, opts).projectedEndTotal).toBe(projectCashFlow(state, opts).projectedEndTotal);
-    const restored = importBackupJson(exportBackupJson(paid));
-    expect(restored.ok).toBe(true);
-    if (!restored.ok) return;
-    const reversed = setOccurrencePaid(restored.state, event.key, false);
-    expect(reversed.pockets.operatingBalance).toBe(1000);
-    const reconciled = reconcileRealBalanceToday(paid, { operatingBalance: 500 }, '2026-01-01');
-    expect(setOccurrencePaid(reconciled, event.key, false).pockets.operatingBalance).toBe(500);
-  });
+    const state = createEmptyFinancialState('2026-01-01')
+    state.pockets.operatingBalance = 1000
+    state.rules.push({
+      id: 'rent',
+      title: 'Arriendo',
+      kind: 'expense',
+      amount: 200,
+      frequency: 'monthly',
+      startDateISO: '2026-01-01',
+      dayOfMonth: 15,
+      pocketId: 'operating',
+      category: 'Hogar',
+      active: true,
+    })
+    const opts = { startDateISO: '2026-01-01', horizonDays: 30 }
+    const event = projectCashFlow(state, opts).timelineEvents[0]!
+    const alreadyIncluded = setOccurrencePaid(state, event.key, true, event, false)
+    expect(alreadyIncluded.pockets.operatingBalance).toBe(1000)
+    expect(setOccurrencePaid(alreadyIncluded, event.key, false).pockets.operatingBalance).toBe(1000)
+    const paid = setOccurrencePaid(state, event.key, true, event)
+    expect(paid.pockets.operatingBalance).toBe(800)
+    expect(projectCashFlow(paid, opts).projectedEndTotal).toBe(
+      projectCashFlow(state, opts).projectedEndTotal,
+    )
+    const restored = importBackupJson(exportBackupJson(paid))
+    expect(restored.ok).toBe(true)
+    if (!restored.ok) return
+    const reversed = setOccurrencePaid(restored.state, event.key, false)
+    expect(reversed.pockets.operatingBalance).toBe(1000)
+    const reconciled = reconcileRealBalanceToday(paid, { operatingBalance: 500 }, '2026-01-01')
+    expect(setOccurrencePaid(reconciled, event.key, false).pockets.operatingBalance).toBe(500)
+  })
 
   test('reverses only the amount credited for a receivable, never a historical guess', () => {
-    const state = createEmptyFinancialState('2026-01-01');
-    state.receivables.push({ id: 'r', debtor: 'A', title: 'Préstamo', amount: 100, expectedDateISO: '2026-01-10', includedInProjection: true, collected: false });
-    const collected = setReceivableCollected(state, 'r', true, true);
-    expect(collected.pockets.operatingBalance).toBe(100);
-    const edited = { ...collected, receivables: [{ ...collected.receivables[0]!, amount: 200 }] };
-    expect(setReceivableCollected(edited, 'r', false, true).pockets.operatingBalance).toBe(0);
-    const reconciled = reconcileRealBalanceToday(collected, { operatingBalance: 500 }, '2026-01-01');
-    expect(setReceivableCollected(reconciled, 'r', false, true).pockets.operatingBalance).toBe(500);
-    const historical = { ...collected, receivables: [{ ...state.receivables[0]!, collected: true }] };
-    expect(setReceivableCollected(historical, 'r', false, true).pockets.operatingBalance).toBe(100);
-    expect(setReceivableCollected(setReceivableCollected(state, 'r', true, false), 'r', false, true).pockets.operatingBalance).toBe(0);
-  });
+    const state = createEmptyFinancialState('2026-01-01')
+    state.receivables.push({
+      id: 'r',
+      debtor: 'A',
+      title: 'Préstamo',
+      amount: 100,
+      expectedDateISO: '2026-01-10',
+      includedInProjection: true,
+      collected: false,
+    })
+    const collected = setReceivableCollected(state, 'r', true, true)
+    expect(collected.pockets.operatingBalance).toBe(100)
+    const edited = { ...collected, receivables: [{ ...collected.receivables[0]!, amount: 200 }] }
+    expect(setReceivableCollected(edited, 'r', false, true).pockets.operatingBalance).toBe(0)
+    const reconciled = reconcileRealBalanceToday(collected, { operatingBalance: 500 }, '2026-01-01')
+    expect(setReceivableCollected(reconciled, 'r', false, true).pockets.operatingBalance).toBe(500)
+    const historical = {
+      ...collected,
+      receivables: [{ ...state.receivables[0]!, collected: true }],
+    }
+    expect(setReceivableCollected(historical, 'r', false, true).pockets.operatingBalance).toBe(100)
+    expect(
+      setReceivableCollected(setReceivableCollected(state, 'r', true, false), 'r', false, true)
+        .pockets.operatingBalance,
+    ).toBe(0)
+  })
 
   test('12-month horizon includes leap day when it occurs within the period', () => {
-    expect(daysInTwelveMonthHorizon('2027-03-01')).toBe(366);
-    expect(daysInTwelveMonthHorizon('2028-03-01')).toBe(365);
-  });
+    expect(daysInTwelveMonthHorizon('2027-03-01')).toBe(366)
+    expect(daysInTwelveMonthHorizon('2028-03-01')).toBe(365)
+  })
 
   test('rolls confirmed yield forward once without treating scheduled events as paid', () => {
-    const state = createEmptyFinancialState('2026-01-01');
-    state.pockets.remuneratedBalance = 1_000_000;
-    state.pockets.remuneratedRateEA = 0.1;
-    state.transfers.push({ id: 't', from: 'operating', to: 'remunerated', amount: 100, dateISO: '2026-01-03' });
-    const advanced = accruePastPocketYield(state, '2026-01-11');
-    expect(advanced.pockets.remuneratedBalance).toBeCloseTo(1_000_000 * 1.1 ** (10 / 365), 5);
-    expect(accruePastPocketYield(advanced, '2026-01-11')).toBe(advanced);
-    const timeline = projectCashFlow(advanced, { startDateISO: '2026-01-11', horizonDays: 1 }).timelineEvents;
-    expect(timeline[0]?.originalDateISO).toBe('2026-01-03');
-    expect(advanced.transfers[0]?.completedAtISO).toBeUndefined();
-  });
+    const state = createEmptyFinancialState('2026-01-01')
+    state.pockets.remuneratedBalance = 1_000_000
+    state.pockets.remuneratedRateEA = 0.1
+    state.transfers.push({
+      id: 't',
+      from: 'operating',
+      to: 'remunerated',
+      amount: 100,
+      dateISO: '2026-01-03',
+    })
+    const advanced = accruePastPocketYield(state, '2026-01-11')
+    expect(advanced.pockets.remuneratedBalance).toBeCloseTo(1_000_000 * 1.1 ** (10 / 365), 5)
+    expect(accruePastPocketYield(advanced, '2026-01-11')).toBe(advanced)
+    const timeline = projectCashFlow(advanced, {
+      startDateISO: '2026-01-11',
+      horizonDays: 1,
+    }).timelineEvents
+    expect(timeline[0]?.originalDateISO).toBe('2026-01-03')
+    expect(advanced.transfers[0]?.completedAtISO).toBeUndefined()
+  })
 
   test('debt installments remain overdue until explicitly confirmed in chronological order', () => {
-    const state = createEmptyFinancialState('2026-01-01');
-    state.pockets.operatingBalance = 1000;
-    state.debts.push({ id: 'd', name: 'Crédito', kind: 'loan', balance: 900, monthlyPayment: 300, annualRateEA: 0, cutoffDay: 1, paymentDay: 10, extraPayments: [], active: true });
-    const projected = projectCashFlow(state, { startDateISO: '2026-03-01', horizonDays: 15 });
-    expect(projected.timelineEvents.map((item) => item.originalDateISO)).toEqual(['2026-01-10', '2026-02-10', '2026-03-10']);
-    expect(state.debts[0]?.balance).toBe(900);
-    expect(recordDebtInstallment(state, 'd', '2026-03-01', 'p1', '2026-02-10').ok).toBe(false);
-    const alreadyIncluded = recordDebtInstallment(state, 'd', '2026-03-01', 'included', '2026-01-10', false);
-    expect(alreadyIncluded.ok && alreadyIncluded.state.pockets.operatingBalance).toBe(1000);
+    const state = createEmptyFinancialState('2026-01-01')
+    state.pockets.operatingBalance = 1000
+    state.debts.push({
+      id: 'd',
+      name: 'Crédito',
+      kind: 'loan',
+      balance: 900,
+      monthlyPayment: 300,
+      annualRateEA: 0,
+      cutoffDay: 1,
+      paymentDay: 10,
+      extraPayments: [],
+      active: true,
+    })
+    const projected = projectCashFlow(state, { startDateISO: '2026-03-01', horizonDays: 15 })
+    expect(projected.timelineEvents.map((item) => item.originalDateISO)).toEqual([
+      '2026-01-10',
+      '2026-02-10',
+      '2026-03-10',
+    ])
+    expect(state.debts[0]?.balance).toBe(900)
+    expect(recordDebtInstallment(state, 'd', '2026-03-01', 'p1', '2026-02-10').ok).toBe(false)
+    const alreadyIncluded = recordDebtInstallment(
+      state,
+      'd',
+      '2026-03-01',
+      'included',
+      '2026-01-10',
+      false,
+    )
+    expect(alreadyIncluded.ok && alreadyIncluded.state.pockets.operatingBalance).toBe(1000)
     if (alreadyIncluded.ok) {
-      const undone = reverseDebtInstallment(alreadyIncluded.state, 'd');
-      expect(undone.ok && undone.state.pockets.operatingBalance).toBe(1000);
+      const undone = reverseDebtInstallment(alreadyIncluded.state, 'd')
+      expect(undone.ok && undone.state.pockets.operatingBalance).toBe(1000)
     }
-    const paid = recordDebtInstallment(state, 'd', '2026-03-01', 'p1', '2026-01-10');
-    expect(paid.ok).toBe(true);
-    if (!paid.ok) return;
-    expect(paid.state.debts[0]?.balance).toBe(600);
-    expect(paid.state.pockets.operatingBalance).toBe(700);
-    const restored = importBackupJson(exportBackupJson(paid.state));
-    expect(restored.ok).toBe(true);
-    if (!restored.ok) return;
-    const undo = reverseDebtInstallment(restored.state, 'd');
-    expect(undo.ok).toBe(true);
+    const paid = recordDebtInstallment(state, 'd', '2026-03-01', 'p1', '2026-01-10')
+    expect(paid.ok).toBe(true)
+    if (!paid.ok) return
+    expect(paid.state.debts[0]?.balance).toBe(600)
+    expect(paid.state.pockets.operatingBalance).toBe(700)
+    const restored = importBackupJson(exportBackupJson(paid.state))
+    expect(restored.ok).toBe(true)
+    if (!restored.ok) return
+    const undo = reverseDebtInstallment(restored.state, 'd')
+    expect(undo.ok).toBe(true)
     if (undo.ok) {
-      expect(undo.state.debts[0]?.balance).toBe(900);
-      expect(undo.state.pockets.operatingBalance).toBe(1000);
-      expect(undo.state.debts[0]?.payments?.[0]?.reversed).toBe(true);
+      expect(undo.state.debts[0]?.balance).toBe(900)
+      expect(undo.state.pockets.operatingBalance).toBe(1000)
+      expect(undo.state.debts[0]?.payments?.[0]?.reversed).toBe(true)
     }
-    const reconciled = reconcileRealBalanceToday(paid.state, { operatingBalance: 400 }, '2026-03-01');
-    const afterReconcile = reverseDebtInstallment(reconciled, 'd');
-    expect(afterReconcile.ok && afterReconcile.state.pockets.operatingBalance).toBe(400);
-    const changed = { ...paid.state, debts: [{ ...paid.state.debts[0]!, payments: blockPreviousDebtPaymentReversals(paid.state.debts[0]!) }] };
-    const blocked = reverseDebtInstallment(changed, 'd');
-    expect(blocked.ok).toBe(false);
-    const restoredBlocked = importBackupJson(exportBackupJson(changed));
-    expect(restoredBlocked.ok && reverseDebtInstallment(restoredBlocked.state, 'd').ok).toBe(false);
-  });
+    const reconciled = reconcileRealBalanceToday(
+      paid.state,
+      { operatingBalance: 400 },
+      '2026-03-01',
+    )
+    const afterReconcile = reverseDebtInstallment(reconciled, 'd')
+    expect(afterReconcile.ok && afterReconcile.state.pockets.operatingBalance).toBe(400)
+    const changed = {
+      ...paid.state,
+      debts: [
+        {
+          ...paid.state.debts[0]!,
+          payments: blockPreviousDebtPaymentReversals(paid.state.debts[0]!),
+        },
+      ],
+    }
+    const blocked = reverseDebtInstallment(changed, 'd')
+    expect(blocked.ok).toBe(false)
+    const restoredBlocked = importBackupJson(exportBackupJson(changed))
+    expect(restoredBlocked.ok && reverseDebtInstallment(restoredBlocked.state, 'd').ok).toBe(false)
+  })
 
   test('detects future balance dates without changing the preserved state', () => {
-    const state = createEmptyFinancialState('2026-03-01');
-    state.cashAccruedThroughISO = '2026-03-03';
-    expect(futureFinancialDate(state, '2026-03-02')).toBe('2026-03-03');
-    expect(futureFinancialDate(state, '2026-03-03')).toBeUndefined();
-    expect(accruePastPocketYield(state, '2026-03-02')).toBe(state);
-    expect(() => reconcileRealBalanceToday(state, { operatingBalance: 100 }, '2026-03-02')).toThrow();
-  });
+    const state = createEmptyFinancialState('2026-03-01')
+    state.cashAccruedThroughISO = '2026-03-03'
+    expect(futureFinancialDate(state, '2026-03-02')).toBe('2026-03-03')
+    expect(futureFinancialDate(state, '2026-03-03')).toBeUndefined()
+    expect(accruePastPocketYield(state, '2026-03-02')).toBe(state)
+    expect(() =>
+      reconcileRealBalanceToday(state, { operatingBalance: 100 }, '2026-03-02'),
+    ).toThrow()
+  })
 
   test('allocates simulated extra debt payments within each actual calendar month', () => {
-    const state = createEmptyFinancialState('2026-01-01');
+    const state = createEmptyFinancialState('2026-01-01')
     state.debts.push(
-      { id: 'later', name: 'Tasa alta', kind: 'loan', balance: 1000, monthlyPayment: 100, annualRateEA: 0.1, cutoffDay: 1, paymentDay: 10, extraPayments: [], active: true, scheduleStartDateISO: '2026-03-01' },
-      { id: 'early', name: 'Tasa baja', kind: 'loan', balance: 1000, monthlyPayment: 100, annualRateEA: 0, cutoffDay: 1, paymentDay: 10, extraPayments: [], active: true, scheduleStartDateISO: '2026-01-01' },
-    );
-    const projection = projectCashFlow(state, { startDateISO: '2026-01-01', horizonDays: 90, simulation: { enabled: true, extraMonthlyIncome: 0, extraMonthlyExpense: 0, oneTimeDeltaToday: 0, extraDebtMonthlyPayment: 100 } });
-    expect(projection.timelineEvents.find((event) => event.debtId === 'early' && event.originalDateISO === '2026-01-10')?.amount).toBe(-200);
-  });
+      {
+        id: 'later',
+        name: 'Tasa alta',
+        kind: 'loan',
+        balance: 1000,
+        monthlyPayment: 100,
+        annualRateEA: 0.1,
+        cutoffDay: 1,
+        paymentDay: 10,
+        extraPayments: [],
+        active: true,
+        scheduleStartDateISO: '2026-03-01',
+      },
+      {
+        id: 'early',
+        name: 'Tasa baja',
+        kind: 'loan',
+        balance: 1000,
+        monthlyPayment: 100,
+        annualRateEA: 0,
+        cutoffDay: 1,
+        paymentDay: 10,
+        extraPayments: [],
+        active: true,
+        scheduleStartDateISO: '2026-01-01',
+      },
+    )
+    const projection = projectCashFlow(state, {
+      startDateISO: '2026-01-01',
+      horizonDays: 90,
+      simulation: {
+        enabled: true,
+        extraMonthlyIncome: 0,
+        extraMonthlyExpense: 0,
+        oneTimeDeltaToday: 0,
+        extraDebtMonthlyPayment: 100,
+      },
+    })
+    expect(
+      projection.timelineEvents.find(
+        (event) => event.debtId === 'early' && event.originalDateISO === '2026-01-10',
+      )?.amount,
+    ).toBe(-200)
+  })
 
   test('reconciling cash preserves older unconfirmed movements and debt installments', () => {
-    const state = createEmptyFinancialState('2026-01-01');
-    state.rules.push({ id: 'r', title: 'Pago', kind: 'expense', amount: 10, frequency: 'once', startDateISO: '2026-01-10', pocketId: 'operating', category: 'Otros', active: true });
-    state.debts.push({ id: 'd', name: 'Crédito', kind: 'loan', balance: 100, monthlyPayment: 50, annualRateEA: 0, cutoffDay: 1, paymentDay: 15, extraPayments: [], active: true });
-    const reconciled = reconcileRealBalanceToday(state, { operatingBalance: 500 }, '2026-03-01');
-    const events = projectCashFlow(reconciled, { startDateISO: '2026-03-01', horizonDays: 1 }).timelineEvents;
-    expect(events.some((event) => event.ruleId === 'r' && event.originalDateISO === '2026-01-10')).toBe(true);
-    expect(events.some((event) => event.debtId === 'd' && event.originalDateISO === '2026-01-15')).toBe(true);
-  });
-});
+    const state = createEmptyFinancialState('2026-01-01')
+    state.rules.push({
+      id: 'r',
+      title: 'Pago',
+      kind: 'expense',
+      amount: 10,
+      frequency: 'once',
+      startDateISO: '2026-01-10',
+      pocketId: 'operating',
+      category: 'Otros',
+      active: true,
+    })
+    state.debts.push({
+      id: 'd',
+      name: 'Crédito',
+      kind: 'loan',
+      balance: 100,
+      monthlyPayment: 50,
+      annualRateEA: 0,
+      cutoffDay: 1,
+      paymentDay: 15,
+      extraPayments: [],
+      active: true,
+    })
+    const reconciled = reconcileRealBalanceToday(state, { operatingBalance: 500 }, '2026-03-01')
+    const events = projectCashFlow(reconciled, {
+      startDateISO: '2026-03-01',
+      horizonDays: 1,
+    }).timelineEvents
+    expect(
+      events.some((event) => event.ruleId === 'r' && event.originalDateISO === '2026-01-10'),
+    ).toBe(true)
+    expect(
+      events.some((event) => event.debtId === 'd' && event.originalDateISO === '2026-01-15'),
+    ).toBe(true)
+  })
+})

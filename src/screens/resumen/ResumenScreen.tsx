@@ -1,60 +1,62 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { useNavigation } from 'nitro-ui-navigation';
+import { useNavigation } from 'nitro-ui-navigation'
 import {
   Image,
+  processColor,
   ScrollView,
   ScrollViewContent,
   Text,
-  View,
-  processColor,
-  type ViewDefinitionMap,
   useSafeAreaInsets,
-} from 'nitro-ui-renderer';
-import { icons } from '../../assets/icons';
+  View,
+  type ViewDefinitionMap,
+} from 'nitro-ui-renderer'
 import {
-  type ChartScrubReadout,
-  ProjectionChart,
-} from '../../components/ProjectionChart';
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
+import { icons } from '../../assets/icons'
+import { type ChartScrubReadout, ProjectionChart } from '../../components/ProjectionChart'
 import {
   Badge,
   Button,
   Card,
   EmptyStateCard,
   FloatingHeader,
-  SegmentedControl,
   getFloatingBottomContentOffset,
   getFloatingHeaderContentOffset,
+  SegmentedControl,
   type SegmentedOption,
-} from '../../components/ui';
-import { generateDebtSchedule } from '../../domain/amortization';
-import { formatCOP, formatSpanishDate } from '../../domain/format';
-import type {
-  ResumenStackParamList,
-  StackNavigationProp,
-} from '../../navigation/types';
-import { useFinancialStore } from '../../state/FinancialStore';
-import { useTheme } from '../../theme/tokens';
+} from '../../components/ui'
+import { generateDebtSchedule } from '../../domain/amortization'
+import { formatCOP, formatSpanishDate } from '../../domain/format'
+import type { ResumenStackParamList, StackNavigationProp } from '../../navigation/types'
+import { useFinancialStore } from '../../state/FinancialStore'
+import { useTheme } from '../../theme/tokens'
 
-type HorizonOption = '90' | '365';
+type HorizonOption = '90' | '365'
 
 const HORIZON_OPTIONS: ReadonlyArray<SegmentedOption<HorizonOption>> = [
   { value: '90', label: 'Corto plazo' },
   { value: '365', label: '12 meses' },
-];
+]
 
 interface HeroBalanceCardProps {
-  todayISO: string;
-  totalToday: number;
-  horizonDays: 90 | 365;
-  projectedEndTotal: number;
-  baseProjectedEndTotal: number;
-  simulationEnabled: boolean;
-  scrub: ChartScrubReadout | null;
-  dateRef: RefObject<ViewDefinitionMap['Text']['view'] | null>;
-  totalRef: RefObject<ViewDefinitionMap['Text']['view'] | null>;
-  simulationRef: RefObject<ViewDefinitionMap['Text']['view'] | null>;
-  onPressReconcile: () => void;
-  onPressResetScrub: () => void;
+  todayISO: string
+  totalToday: number
+  horizonDays: 90 | 365
+  projectedEndTotal: number
+  baseProjectedEndTotal: number
+  simulationEnabled: boolean
+  scrub: ChartScrubReadout | null
+  dateRef: RefObject<ViewDefinitionMap['Text']['view'] | null>
+  totalRef: RefObject<ViewDefinitionMap['Text']['view'] | null>
+  simulationRef: RefObject<ViewDefinitionMap['Text']['view'] | null>
+  onPressReconcile: () => void
+  onPressResetScrub: () => void
 }
 
 function HeroBalanceCard({
@@ -71,19 +73,19 @@ function HeroBalanceCard({
   onPressReconcile,
   onPressResetScrub,
 }: HeroBalanceCardProps) {
-  const { colors, fonts, spacing, typography } = useTheme();
+  const { colors, fonts, spacing, typography } = useTheme()
 
   const displayedTotal = scrub
     ? simulationEnabled && scrub.simulatedTotal !== undefined
       ? scrub.simulatedTotal
       : scrub.total
-    : totalToday;
+    : totalToday
 
   const dateLabel = scrub
     ? `${formatSpanishDate(scrub.dateISO, 'medium')}${simulationEnabled ? ' · Simulación' : ''}`
-    : `Saldo real hoy · ${formatSpanishDate(todayISO, 'medium')}`;
+    : `Saldo real hoy · ${formatSpanishDate(todayISO, 'medium')}`
 
-  const simEndDelta = projectedEndTotal - baseProjectedEndTotal;
+  const simEndDelta = projectedEndTotal - baseProjectedEndTotal
 
   return (
     <View layout={{ paddingVertical: spacing.xs, gap: spacing.md }}>
@@ -169,12 +171,7 @@ function HeroBalanceCard({
             onPress={onPressReconcile}
           />
           {scrub !== null ? (
-            <Button
-              title="Hoy"
-              variant="ghost"
-              size="sm"
-              onPress={onPressResetScrub}
-            />
+            <Button title="Hoy" variant="ghost" size="sm" onPress={onPressResetScrub} />
           ) : null}
         </View>
 
@@ -188,7 +185,7 @@ function HeroBalanceCard({
         ) : null}
       </View>
     </View>
-  );
+  )
 }
 
 export function ResumenScreen() {
@@ -203,112 +200,128 @@ export function ResumenScreen() {
     setHorizonDays,
     resetSimulation,
     loadSampleData,
-  } = useFinancialStore();
+  } = useFinancialStore()
 
-  const { colors, fonts, radii, spacing, typography } = useTheme();
-  const insets = useSafeAreaInsets();
-  const navigation =
-    useNavigation<StackNavigationProp<ResumenStackParamList, 'ResumenHome'>>();
+  const { colors, fonts, radii, spacing, typography } = useTheme()
+  const insets = useSafeAreaInsets()
+  const navigation = useNavigation<StackNavigationProp<ResumenStackParamList, 'ResumenHome'>>()
 
-  const [scrub, setScrub] = useState<ChartScrubReadout | null>(null);
-  const scrubRef = useRef<ChartScrubReadout | null>(null);
-  const [scrubResetToken, setScrubResetToken] = useState<number>(0);
-  const dateRef = useRef<ViewDefinitionMap['Text']['view'] | null>(null);
-  const totalRef = useRef<ViewDefinitionMap['Text']['view'] | null>(null);
-  const simulationRef = useRef<ViewDefinitionMap['Text']['view'] | null>(null);
-  const chartDateRef = useRef<ViewDefinitionMap['Text']['view'] | null>(null);
+  const [scrub, setScrub] = useState<ChartScrubReadout | null>(null)
+  const scrubRef = useRef<ChartScrubReadout | null>(null)
+  const [scrubResetToken, setScrubResetToken] = useState<number>(0)
+  const dateRef = useRef<ViewDefinitionMap['Text']['view'] | null>(null)
+  const totalRef = useRef<ViewDefinitionMap['Text']['view'] | null>(null)
+  const simulationRef = useRef<ViewDefinitionMap['Text']['view'] | null>(null)
+  const chartDateRef = useRef<ViewDefinitionMap['Text']['view'] | null>(null)
 
-  const updateScrubLabels = useCallback((readout: ChartScrubReadout | null) => {
-    const showSimulation = simulation.enabled && Boolean(simulatedProjection && !simulatedProjection.error);
-    const total = readout
-      ? showSimulation && readout.simulatedTotal !== undefined ? readout.simulatedTotal : readout.total
-      : state.pockets.operatingBalance + state.pockets.remuneratedBalance;
-    if (dateRef.current) {
-      dateRef.current.text = readout
-        ? `${formatSpanishDate(readout.dateISO, 'medium')}${showSimulation ? ' · Simulación' : ''}`
-        : `Saldo real hoy · ${formatSpanishDate(todayISO, 'medium')}`;
-    }
-    if (totalRef.current) {
-      totalRef.current.text = formatCOP(total);
-      totalRef.current.color = processColor(total < 0 ? colors.error : colors.onSurface);
-    }
-    if (chartDateRef.current) {
-      chartDateRef.current.text = readout
-        ? formatSpanishDate(readout.dateISO, 'medium')
-        : 'Desliza o toca la curva';
-    }
-    if (simulationRef.current && readout?.simulatedTotal !== undefined) {
-      simulationRef.current.text = `Base: ${formatCOP(readout.total)} · Simulado: ${formatCOP(readout.simulatedTotal)}`;
-    }
-  }, [colors.error, colors.onSurface, simulation.enabled, simulatedProjection, state.pockets.operatingBalance, state.pockets.remuneratedBalance, todayISO]);
+  const updateScrubLabels = useCallback(
+    (readout: ChartScrubReadout | null) => {
+      const showSimulation =
+        simulation.enabled && Boolean(simulatedProjection && !simulatedProjection.error)
+      const total = readout
+        ? showSimulation && readout.simulatedTotal !== undefined
+          ? readout.simulatedTotal
+          : readout.total
+        : state.pockets.operatingBalance + state.pockets.remuneratedBalance
+      if (dateRef.current) {
+        dateRef.current.text = readout
+          ? `${formatSpanishDate(readout.dateISO, 'medium')}${showSimulation ? ' · Simulación' : ''}`
+          : `Saldo real hoy · ${formatSpanishDate(todayISO, 'medium')}`
+      }
+      if (totalRef.current) {
+        totalRef.current.text = formatCOP(total)
+        totalRef.current.color = processColor(total < 0 ? colors.error : colors.onSurface)
+      }
+      if (chartDateRef.current) {
+        chartDateRef.current.text = readout
+          ? formatSpanishDate(readout.dateISO, 'medium')
+          : 'Desliza o toca la curva'
+      }
+      if (simulationRef.current && readout?.simulatedTotal !== undefined) {
+        simulationRef.current.text = `Base: ${formatCOP(readout.total)} · Simulado: ${formatCOP(readout.simulatedTotal)}`
+      }
+    },
+    [
+      colors.error,
+      colors.onSurface,
+      simulation.enabled,
+      simulatedProjection,
+      state.pockets.operatingBalance,
+      state.pockets.remuneratedBalance,
+      todayISO,
+    ],
+  )
 
-  const handleScrubChange = useCallback((readout: ChartScrubReadout | null) => {
-    const wasScrubbing = scrubRef.current !== null;
-    scrubRef.current = readout;
-    updateScrubLabels(readout);
-    if (wasScrubbing !== (readout !== null)) setScrub(readout);
-  }, [updateScrubLabels]);
+  const handleScrubChange = useCallback(
+    (readout: ChartScrubReadout | null) => {
+      const wasScrubbing = scrubRef.current !== null
+      scrubRef.current = readout
+      updateScrubLabels(readout)
+      if (wasScrubbing !== (readout !== null)) setScrub(readout)
+    },
+    [updateScrubLabels],
+  )
 
   // A React commit may contain an older readout than a gesture delivered while rendering.
   useLayoutEffect(() => {
-    updateScrubLabels(scrubRef.current);
-  });
+    updateScrubLabels(scrubRef.current)
+  })
 
   const handleResetScrub = useCallback(() => {
-    scrubRef.current = null;
-    setScrub(null);
-    setScrubResetToken((prev) => prev + 1);
-  }, []);
+    scrubRef.current = null
+    setScrub(null)
+    setScrubResetToken((prev) => prev + 1)
+  }, [])
 
   const handleHorizonChange = useCallback(
     (next: HorizonOption) => {
-      scrubRef.current = null;
-      setScrub(null);
-      setHorizonDays(next === '90' ? 90 : 365);
+      scrubRef.current = null
+      setScrub(null)
+      setHorizonDays(next === '90' ? 90 : 365)
     },
     [setHorizonDays],
-  );
+  )
 
   useEffect(() => {
-    scrubRef.current = null;
-    setScrub(null);
-  }, [projection, simulatedProjection]);
+    scrubRef.current = null
+    setScrub(null)
+  }, [projection, simulatedProjection])
 
-  const totalToday =
-    state.pockets.operatingBalance + state.pockets.remuneratedBalance;
+  const totalToday = state.pockets.operatingBalance + state.pockets.remuneratedBalance
 
-  const usableSimulation = simulatedProjection && !simulatedProjection.error ? simulatedProjection : null;
-  const activeProjection = usableSimulation ?? projection;
-  const breaches = activeProjection.floorBreaches;
-  const firstBreach = breaches[0] ?? null;
+  const usableSimulation =
+    simulatedProjection && !simulatedProjection.error ? simulatedProjection : null
+  const activeProjection = usableSimulation ?? projection
+  const breaches = activeProjection.floorBreaches
+  const firstBreach = breaches[0] ?? null
 
   const worstBreach = useMemo(() => {
-    if (breaches.length === 0) return null;
-    let worst = breaches[0]!;
+    if (breaches.length === 0) return null
+    let worst = breaches[0]!
     for (let i = 1; i < breaches.length; i++) {
       if (breaches[i]!.projectedTotal < worst.projectedTotal) {
-        worst = breaches[i]!;
+        worst = breaches[i]!
       }
     }
-    return worst;
-  }, [breaches]);
+    return worst
+  }, [breaches])
 
   const debtSummary = useMemo(() => {
-    const activeDebts = state.debts.filter((d) => d.active && d.balance > 0);
-    let totalBalance = 0;
-    let maxMonths: number | null = 0;
-    let hasNegativeAmortization = false;
+    const activeDebts = state.debts.filter((d) => d.active && d.balance > 0)
+    let totalBalance = 0
+    let maxMonths: number | null = 0
+    let hasNegativeAmortization = false
 
     for (const debt of activeDebts) {
-      totalBalance += debt.balance;
-      const sched = generateDebtSchedule(debt, debt.scheduleStartDateISO ?? state.anchorDateISO);
+      totalBalance += debt.balance
+      const sched = generateDebtSchedule(debt, debt.scheduleStartDateISO ?? state.anchorDateISO)
       if (sched.negativeAmortization) {
-        hasNegativeAmortization = true;
+        hasNegativeAmortization = true
       }
       if (sched.payoffMonths === null) {
-        maxMonths = null;
+        maxMonths = null
       } else if (maxMonths !== null && sched.payoffMonths > maxMonths) {
-        maxMonths = sched.payoffMonths;
+        maxMonths = sched.payoffMonths
       }
     }
 
@@ -317,38 +330,33 @@ export function ResumenScreen() {
       totalBalance,
       maxMonths,
       hasNegativeAmortization,
-    };
-  }, [state.debts, state.anchorDateISO]);
+    }
+  }, [state.debts, state.anchorDateISO])
 
   const whatIfSummaryParts = useMemo(() => {
-    const parts: string[] = [];
+    const parts: string[] = []
     if (simulation.extraMonthlyIncome > 0) {
-      parts.push(`${formatCOP(simulation.extraMonthlyIncome, { compact: true })} más disponible/mes`);
+      parts.push(
+        `${formatCOP(simulation.extraMonthlyIncome, { compact: true })} más disponible/mes`,
+      )
     }
     if (simulation.extraMonthlyExpense > 0) {
-      parts.push(`${formatCOP(simulation.extraMonthlyExpense, { compact: true })} gasto extra/mes`);
+      parts.push(`${formatCOP(simulation.extraMonthlyExpense, { compact: true })} gasto extra/mes`)
     }
     if (simulation.oneTimeDeltaToday !== 0) {
-      parts.push(
-        `${formatCOP(simulation.oneTimeDeltaToday, { signed: true, compact: true })} hoy`,
-      );
+      parts.push(`${formatCOP(simulation.oneTimeDeltaToday, { signed: true, compact: true })} hoy`)
     }
     if (simulation.extraDebtMonthlyPayment > 0) {
-      parts.push(
-        `+${formatCOP(simulation.extraDebtMonthlyPayment, { compact: true })} abono deuda`,
-      );
+      parts.push(`+${formatCOP(simulation.extraDebtMonthlyPayment, { compact: true })} abono deuda`)
     }
     if (simulation.remuneratedRateOverrideEA !== undefined) {
-      parts.push(`${(simulation.remuneratedRateOverrideEA * 100).toFixed(1)}% E.A.`);
+      parts.push(`${(simulation.remuneratedRateOverrideEA * 100).toFixed(1)}% E.A.`)
     }
-    return parts;
-  }, [simulation]);
+    return parts
+  }, [simulation])
 
   return (
-    <View
-      layout={{ flex: 1 }}
-      style={{ background: colors.background }}
-    >
+    <View layout={{ flex: 1 }} style={{ background: colors.background }}>
       <ScrollView
         layout={{ flex: 1 }}
         contentInsetAdjustmentBehavior="never"
@@ -364,7 +372,11 @@ export function ResumenScreen() {
         >
           {simulatedProjection?.error ? (
             <Card variant="warning" padding={spacing.md} layout={{ gap: spacing.sm }}>
-              <Text color={colors.onSurface} fontSize={typography.bodyMd.fontSize} lineHeight={typography.bodyMd.lineHeight}>
+              <Text
+                color={colors.onSurface}
+                fontSize={typography.bodyMd.fontSize}
+                lineHeight={typography.bodyMd.lineHeight}
+              >
                 {`No se puede calcular la simulación: ${simulatedProjection.error} Se muestra la proyección base.`}
               </Text>
               <Button title="Quitar escenario" variant="secondary" onPress={resetSimulation} />
@@ -372,8 +384,13 @@ export function ResumenScreen() {
           ) : null}
           {recoveryRawJson !== undefined ? (
             <Card variant="warning" padding={spacing.md}>
-              <Text color={colors.onSurface} fontSize={typography.bodyMd.fontSize} lineHeight={typography.bodyMd.lineHeight}>
-                No se pudieron leer los datos guardados. Se conservó una copia original; guárdala desde Perfil y configuración → Respaldo y datos antes de reiniciar o restaurar.
+              <Text
+                color={colors.onSurface}
+                fontSize={typography.bodyMd.fontSize}
+                lineHeight={typography.bodyMd.lineHeight}
+              >
+                No se pudieron leer los datos guardados. Se conservó una copia original; guárdala
+                desde Perfil y configuración → Respaldo y datos antes de reiniciar o restaurar.
               </Text>
             </Card>
           ) : null}
@@ -464,9 +481,7 @@ export function ResumenScreen() {
                 numberOfLines={1}
                 textAlign="end"
               >
-                {scrub
-                  ? formatSpanishDate(scrub.dateISO, 'medium')
-                  : 'Desliza o toca la curva'}
+                {scrub ? formatSpanishDate(scrub.dateISO, 'medium') : 'Desliza o toca la curva'}
               </Text>
             </View>
 
@@ -539,10 +554,7 @@ export function ResumenScreen() {
 
             {simulation.enabled ? (
               <>
-                <View
-                  layout={{ height: 1 }}
-                  style={{ background: colors.outlineVariant }}
-                />
+                <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
                 <View layout={{ gap: spacing.sm }}>
                   <View
                     layout={{
@@ -609,7 +621,9 @@ export function ResumenScreen() {
                   gap: spacing.sm,
                 }}
               >
-                <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flex: 1 }}>
+                <View
+                  layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flex: 1 }}
+                >
                   <Image
                     image={icons.alert}
                     layout={{ width: 18, height: 18 }}
@@ -642,7 +656,11 @@ export function ResumenScreen() {
               >
                 {`Primer cruce el ${formatSpanishDate(firstBreach.dateISO, 'medium')}. Punto más bajo: ${formatCOP(worstBreach.projectedTotal)} el ${formatSpanishDate(worstBreach.dateISO, 'medium')} (déficit de ${formatCOP(worstBreach.deficit)} frente al piso de ${formatCOP(state.liquidityFloor)}).`}
               </Text>
-              <Button title="Explorar escenarios" variant="secondary" onPress={() => navigation.navigate('WhatIfSheet')} />
+              <Button
+                title="Explorar escenarios"
+                variant="secondary"
+                onPress={() => navigation.navigate('WhatIfSheet')}
+              />
             </Card>
           ) : state.liquidityFloor > 0 ? (
             <Card variant="surface" padding={spacing.lg}>
@@ -796,9 +814,7 @@ export function ResumenScreen() {
                 </Text>
                 <Text
                   color={
-                    debtSummary.hasNegativeAmortization
-                      ? colors.error
-                      : colors.onSurfaceVariant
+                    debtSummary.hasNegativeAmortization ? colors.error : colors.onSurfaceVariant
                   }
                   fontSize={typography.bodySm.fontSize}
                   lineHeight={typography.bodySm.lineHeight}
@@ -828,10 +844,7 @@ export function ResumenScreen() {
         </ScrollViewContent>
       </ScrollView>
 
-      <FloatingHeader
-        title="Resumen"
-        subtitle={horizonDays === 90 ? '90 días' : '12 meses'}
-      />
+      <FloatingHeader title="Resumen" subtitle={horizonDays === 90 ? '90 días' : '12 meses'} />
     </View>
-  );
+  )
 }

@@ -1,22 +1,12 @@
 import {
-  memo,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from 'react';
-import {
   GestureRecognizerState,
+  Text as NativeText,
   PanGestureRecognizer,
   TapGestureRecognizer,
-  Text as NativeText,
+  useRootContext,
   View,
   type ViewRef,
-  useRootContext,
-} from 'nitro-ui-renderer';
+} from 'nitro-ui-renderer'
 import {
   Canvas,
   DashPathEffect,
@@ -25,36 +15,46 @@ import {
   Path,
   Rect,
   Text as TgfxText,
-} from 'nitro-ui-tgfx';
-import { formatCOP, formatSpanishDate } from '../domain/format';
-import type { DailyProjectionPoint } from '../domain/types';
-import { useTheme } from '../theme/tokens';
-import { useAccessibility } from './ui/useAccessibility';
-import { chartScrubIndex } from './chartScrub';
+} from 'nitro-ui-tgfx'
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react'
+import { formatCOP, formatSpanishDate } from '../domain/format'
+import type { DailyProjectionPoint } from '../domain/types'
+import { useTheme } from '../theme/tokens'
+import { chartScrubIndex } from './chartScrub'
+import { useAccessibility } from './ui/useAccessibility'
 
 export interface ChartScrubReadout {
-  readonly index: number;
-  readonly dateISO: string;
-  readonly total: number;
-  readonly simulatedTotal?: number;
+  readonly index: number
+  readonly dateISO: string
+  readonly total: number
+  readonly simulatedTotal?: number
 }
 
 export interface ProjectionChartProps {
-  points: readonly DailyProjectionPoint[];
-  simulatedPoints?: readonly DailyProjectionPoint[] | null;
-  liquidityFloor: number;
-  horizonDays: 90 | 365;
-  onScrubChange?: (readout: ChartScrubReadout | null) => void;
-  scrubResetToken?: number;
-  width?: number;
-  height?: number;
+  points: readonly DailyProjectionPoint[]
+  simulatedPoints?: readonly DailyProjectionPoint[] | null
+  liquidityFloor: number
+  horizonDays: 90 | 365
+  onScrubChange?: (readout: ChartScrubReadout | null) => void
+  scrubResetToken?: number
+  width?: number
+  height?: number
 }
 
-const DEFAULT_HEIGHT = 196;
-const PAD_TOP = 18;
-const PAD_BOTTOM = 16;
-const PAD_X = 6;
-const STRIP_COUNT = 16;
+const DEFAULT_HEIGHT = 196
+const PAD_TOP = 18
+const PAD_BOTTOM = 16
+const PAD_X = 6
+const STRIP_COUNT = 16
 
 function AccessibleChartStrip({
   recognizers,
@@ -62,16 +62,16 @@ function AccessibleChartStrip({
   simulatedPoint,
   onSelect,
 }: {
-  recognizers: TapGestureRecognizer[];
-  point: DailyProjectionPoint | undefined;
-  simulatedPoint: DailyProjectionPoint | undefined;
-  onSelect: () => void;
+  recognizers: TapGestureRecognizer[]
+  point: DailyProjectionPoint | undefined
+  simulatedPoint: DailyProjectionPoint | undefined
+  onSelect: () => void
 }) {
-  const viewRef = useRef<ViewRef | null>(null);
+  const viewRef = useRef<ViewRef | null>(null)
   const label = point
     ? `${formatSpanishDate(point.dateISO, 'medium')}, saldo proyectado ${formatCOP(point.total)}${simulatedPoint ? `, simulado ${formatCOP(simulatedPoint.total)}` : ''}`
-    : undefined;
-  useAccessibility(viewRef, label, 'button', Boolean(point), false, onSelect);
+    : undefined
+  useAccessibility(viewRef, label, 'button', Boolean(point), false, onSelect)
   return (
     <View
       ref={viewRef}
@@ -79,58 +79,56 @@ function AccessibleChartStrip({
       isUserInteractionEnabled
       layout={{ flex: 1, height: '100%' }}
     />
-  );
+  )
 }
 
 function clampNumber(val: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, val));
+  return Math.min(max, Math.max(min, val))
 }
 
-function buildPolylinePath(
-  pts: readonly { x: number; y: number }[],
-): string {
-  if (pts.length === 0) return '';
-  const first = pts[0]!;
-  const commands: string[] = [`M ${first.x.toFixed(1)} ${first.y.toFixed(1)}`];
-  let lastX = first.x.toFixed(1);
-  let lastY = first.y.toFixed(1);
+function buildPolylinePath(pts: readonly { x: number; y: number }[]): string {
+  if (pts.length === 0) return ''
+  const first = pts[0]!
+  const commands: string[] = [`M ${first.x.toFixed(1)} ${first.y.toFixed(1)}`]
+  let lastX = first.x.toFixed(1)
+  let lastY = first.y.toFixed(1)
 
   for (let i = 1; i < pts.length; i++) {
-    const pt = pts[i]!;
-    const fx = pt.x.toFixed(1);
-    const fy = pt.y.toFixed(1);
+    const pt = pts[i]!
+    const fx = pt.x.toFixed(1)
+    const fy = pt.y.toFixed(1)
     if (fx !== lastX || fy !== lastY || i === pts.length - 1) {
-      commands.push(`L ${fx} ${fy}`);
-      lastX = fx;
-      lastY = fy;
+      commands.push(`L ${fx} ${fy}`)
+      lastX = fx
+      lastY = fy
     }
   }
-  return commands.join(' ');
+  return commands.join(' ')
 }
 
 function useContainerHostWidth(): number {
-  const controller = useRootContext();
+  const controller = useRootContext()
   const store = useMemo(() => {
-    const view = controller.view;
-    const initialWidth = view.getFrame().width;
-    let snapshot = Number.isFinite(initialWidth) && initialWidth > 0 ? initialWidth : 0;
+    const view = controller.view
+    const initialWidth = view.getFrame().width
+    let snapshot = Number.isFinite(initialWidth) && initialWidth > 0 ? initialWidth : 0
     return {
       getSnapshot: () => snapshot,
       subscribe: (onChange: () => void) => {
         const sub = controller.addOnSizeChangedListener((size) => {
-          const next = Number.isFinite(size.width) && size.width > 0 ? size.width : 0;
-          if (next === snapshot) return;
-          snapshot = next;
-          onChange();
-        });
+          const next = Number.isFinite(size.width) && size.width > 0 ? size.width : 0
+          if (next === snapshot) return
+          snapshot = next
+          onChange()
+        })
         return () => {
-          sub.remove();
-        };
+          sub.remove()
+        }
       },
-    };
-  }, [controller]);
+    }
+  }, [controller])
 
-  return useSyncExternalStore(store.subscribe, store.getSnapshot);
+  return useSyncExternalStore(store.subscribe, store.getSnapshot)
 }
 
 export const ProjectionChart = memo(function ProjectionChart({
@@ -143,138 +141,131 @@ export const ProjectionChart = memo(function ProjectionChart({
   width: propWidth,
   height = DEFAULT_HEIGHT,
 }: ProjectionChartProps) {
-  const { colors, spacing, typography } = useTheme();
-  const hostWidth = useContainerHostWidth();
-  const containerRef = useRef<ViewRef | null>(null);
-  const [measuredWidth, setMeasuredWidth] = useState<number>(0);
-  const measuredHostWidthRef = useRef<number>(0);
+  const { colors, spacing, typography } = useTheme()
+  const hostWidth = useContainerHostWidth()
+  const containerRef = useRef<ViewRef | null>(null)
+  const [measuredWidth, setMeasuredWidth] = useState<number>(0)
+  const measuredHostWidthRef = useRef<number>(0)
 
   useLayoutEffect(() => {
-    const frameWidth = containerRef.current?.getFrame().width ?? 0;
-    const previousHostWidth = measuredHostWidthRef.current;
-    measuredHostWidthRef.current = hostWidth;
+    const frameWidth = containerRef.current?.getFrame().width ?? 0
+    const previousHostWidth = measuredHostWidthRef.current
+    measuredHostWidthRef.current = hostWidth
     if (previousHostWidth > 0 && hostWidth > 0 && previousHostWidth !== hostWidth) {
       // Resumen's full-width card has fixed horizontal padding; View exposes no layout-change listener.
-      setMeasuredWidth((prev) => prev > 0 ? Math.max(1, prev + hostWidth - previousHostWidth) : 0);
-      return;
+      setMeasuredWidth((prev) => (prev > 0 ? Math.max(1, prev + hostWidth - previousHostWidth) : 0))
+      return
     }
     if (Number.isFinite(frameWidth) && frameWidth > 0) {
-      setMeasuredWidth((prev) =>
-        Math.abs(prev - frameWidth) > 0.5 ? frameWidth : prev,
-      );
+      setMeasuredWidth((prev) => (Math.abs(prev - frameWidth) > 0.5 ? frameWidth : prev))
     }
-  }, [hostWidth]);
+  }, [hostWidth])
 
   const fallbackWidth = Math.max(
     1,
     (hostWidth > 0 ? hostWidth : 360) - (spacing.pageMargin * 2 + spacing.lg * 2 + 2),
-  );
+  )
   const rawChartWidth =
     propWidth !== undefined && Number.isFinite(propWidth) && propWidth > 0
       ? propWidth
       : measuredWidth > 0
         ? measuredWidth
-        : fallbackWidth;
-  const chartWidth = rawChartWidth <= 0 ? 1 : Math.max(1, Math.round(rawChartWidth));
-  const chartHeight = height <= 0 ? DEFAULT_HEIGHT : Math.max(120, Math.round(height));
+        : fallbackWidth
+  const chartWidth = rawChartWidth <= 0 ? 1 : Math.max(1, Math.round(rawChartWidth))
+  const chartHeight = height <= 0 ? DEFAULT_HEIGHT : Math.max(120, Math.round(height))
 
-  const plotW = Math.max(1, chartWidth - PAD_X * 2);
-  const plotH = Math.max(1, chartHeight - PAD_TOP - PAD_BOTTOM);
+  const plotW = Math.max(1, chartWidth - PAD_X * 2)
+  const plotH = Math.max(1, chartHeight - PAD_TOP - PAD_BOTTOM)
 
   const geometry = useMemo(() => {
-    const values: number[] = [];
+    const values: number[] = []
     for (const pt of points) {
-      if (Number.isFinite(pt.total)) values.push(pt.total);
+      if (Number.isFinite(pt.total)) values.push(pt.total)
     }
     if (simulatedPoints) {
       for (const pt of simulatedPoints) {
-        if (Number.isFinite(pt.total)) values.push(pt.total);
+        if (Number.isFinite(pt.total)) values.push(pt.total)
       }
     }
     if (Number.isFinite(liquidityFloor) && liquidityFloor > 0) {
-      values.push(liquidityFloor);
+      values.push(liquidityFloor)
     }
 
-    let minVal: number;
-    let maxVal: number;
+    let minVal: number
+    let maxVal: number
     if (values.length === 0) {
-      minVal = -100_000;
-      maxVal = 100_000;
+      minVal = -100_000
+      maxVal = 100_000
     } else {
-      const rawMin = Math.min(...values);
-      const rawMax = Math.max(...values);
+      const rawMin = Math.min(...values)
+      const rawMax = Math.max(...values)
       if (rawMax === rawMin) {
-        const pad = Math.max(100_000, Math.abs(rawMax) * 0.1);
-        minVal = rawMin - pad;
-        maxVal = rawMax + pad;
+        const pad = Math.max(100_000, Math.abs(rawMax) * 0.1)
+        minVal = rawMin - pad
+        maxVal = rawMax + pad
       } else {
-        const rawSpan = rawMax - rawMin;
-        minVal = rawMin - rawSpan * 0.12;
-        maxVal = rawMax + rawSpan * 0.12;
+        const rawSpan = rawMax - rawMin
+        minVal = rawMin - rawSpan * 0.12
+        maxVal = rawMax + rawSpan * 0.12
       }
     }
 
-    const span = Math.max(1, maxVal - minVal);
-    const count = points.length;
+    const span = Math.max(1, maxVal - minVal)
+    const count = points.length
 
     const xAt = (idx: number): number => {
-      if (count <= 1) return PAD_X + plotW / 2;
-      return PAD_X + (idx / Math.max(1, count - 1)) * plotW;
-    };
+      if (count <= 1) return PAD_X + plotW / 2
+      return PAD_X + (idx / Math.max(1, count - 1)) * plotW
+    }
 
     const yAt = (val: number): number => {
-      const normalized = (val - minVal) / span;
-      return PAD_TOP + plotH - normalized * plotH;
-    };
+      const normalized = (val - minVal) / span
+      return PAD_TOP + plotH - normalized * plotH
+    }
 
     const realCoords = points.map((pt, i) => ({
       x: xAt(i),
       y: yAt(pt.total),
-    }));
+    }))
 
     const realLinePath =
       realCoords.length === 0
         ? `M ${PAD_X.toFixed(1)} ${(PAD_TOP + plotH / 2).toFixed(1)} L ${(PAD_X + plotW).toFixed(1)} ${(PAD_TOP + plotH / 2).toFixed(1)}`
         : realCoords.length === 1
           ? `M ${PAD_X.toFixed(1)} ${realCoords[0]!.y.toFixed(1)} L ${(PAD_X + plotW).toFixed(1)} ${realCoords[0]!.y.toFixed(1)}`
-          : buildPolylinePath(realCoords);
+          : buildPolylinePath(realCoords)
 
     const areaBaselineY = clampNumber(
       minVal < 0 && maxVal > 0 ? yAt(0) : PAD_TOP + plotH,
       PAD_TOP,
       PAD_TOP + plotH,
-    );
+    )
     const realAreaPath =
       realCoords.length >= 2
         ? `${realLinePath} L ${realCoords[realCoords.length - 1]!.x.toFixed(1)} ${areaBaselineY.toFixed(1)} L ${realCoords[0]!.x.toFixed(1)} ${areaBaselineY.toFixed(1)} Z`
-        : '';
+        : ''
 
-    let simCoords: { x: number; y: number }[] = [];
-    let simLinePath = '';
+    let simCoords: { x: number; y: number }[] = []
+    let simLinePath = ''
     if (simulatedPoints && simulatedPoints.length > 0) {
-      const simCount = simulatedPoints.length;
+      const simCount = simulatedPoints.length
       simCoords = simulatedPoints.map((pt, i) => ({
-        x:
-          simCount <= 1
-            ? PAD_X + plotW / 2
-            : PAD_X + (i / Math.max(1, simCount - 1)) * plotW,
+        x: simCount <= 1 ? PAD_X + plotW / 2 : PAD_X + (i / Math.max(1, simCount - 1)) * plotW,
         y: yAt(pt.total),
-      }));
+      }))
       simLinePath =
         simCoords.length === 1
           ? `M ${PAD_X.toFixed(1)} ${simCoords[0]!.y.toFixed(1)} L ${(PAD_X + plotW).toFixed(1)} ${simCoords[0]!.y.toFixed(1)}`
-          : buildPolylinePath(simCoords);
+          : buildPolylinePath(simCoords)
     }
 
-    const showZeroLine = minVal < 0 && maxVal > 0;
-    const zeroY = showZeroLine ? yAt(0) : 0;
+    const showZeroLine = minVal < 0 && maxVal > 0
+    const zeroY = showZeroLine ? yAt(0) : 0
 
-    const showFloorLine = Number.isFinite(liquidityFloor) && liquidityFloor > 0;
-    const floorY = showFloorLine
-      ? clampNumber(yAt(liquidityFloor), PAD_TOP, PAD_TOP + plotH)
-      : 0;
+    const showFloorLine = Number.isFinite(liquidityFloor) && liquidityFloor > 0
+    const floorY = showFloorLine ? clampNumber(yAt(liquidityFloor), PAD_TOP, PAD_TOP + plotH) : 0
 
-    const gridYs = [0.25, 0.5, 0.75].map((ratio) => PAD_TOP + plotH * ratio);
+    const gridYs = [0.25, 0.5, 0.75].map((ratio) => PAD_TOP + plotH * ratio)
 
     return {
       minVal,
@@ -289,85 +280,82 @@ export const ProjectionChart = memo(function ProjectionChart({
       showFloorLine,
       floorY,
       gridYs,
-    };
-  }, [points, simulatedPoints, liquidityFloor, plotW, plotH]);
+    }
+  }, [points, simulatedPoints, liquidityFloor, plotW, plotH])
 
-  const scrubGuideRef = useRef<ViewRef | null>(null);
-  const scrubDotRef = useRef<ViewRef | null>(null);
-  const simDotRef = useRef<ViewRef | null>(null);
+  const scrubGuideRef = useRef<ViewRef | null>(null)
+  const scrubDotRef = useRef<ViewRef | null>(null)
+  const simDotRef = useRef<ViewRef | null>(null)
 
   useLayoutEffect(() => {
-    scrubGuideRef.current?.setHidden(true);
-    scrubDotRef.current?.setHidden(true);
-    simDotRef.current?.setHidden(true);
-  }, []);
+    scrubGuideRef.current?.setHidden(true)
+    scrubDotRef.current?.setHidden(true)
+    simDotRef.current?.setHidden(true)
+  }, [])
 
-  const pointsRef = useRef(points);
-  const simPointsRef = useRef(simulatedPoints);
-  const geometryRef = useRef(geometry);
-  const plotWRef = useRef(plotW);
-  const onScrubChangeRef = useRef(onScrubChange);
-  pointsRef.current = points;
-  simPointsRef.current = simulatedPoints;
-  geometryRef.current = geometry;
-  plotWRef.current = plotW;
-  onScrubChangeRef.current = onScrubChange;
+  const pointsRef = useRef(points)
+  const simPointsRef = useRef(simulatedPoints)
+  const geometryRef = useRef(geometry)
+  const plotWRef = useRef(plotW)
+  const onScrubChangeRef = useRef(onScrubChange)
+  pointsRef.current = points
+  simPointsRef.current = simulatedPoints
+  geometryRef.current = geometry
+  plotWRef.current = plotW
+  onScrubChangeRef.current = onScrubChange
 
-  const activeIdxRef = useRef<number | null>(null);
+  const activeIdxRef = useRef<number | null>(null)
 
-  const applyScrubIndex = useCallback(
-    (nextIndex: number | null) => {
-      const pts = pointsRef.current;
-      if (nextIndex === null || pts.length === 0) {
-        if (activeIdxRef.current !== null) {
-          activeIdxRef.current = null;
-          scrubGuideRef.current?.setHidden(true);
-          scrubDotRef.current?.setHidden(true);
-          simDotRef.current?.setHidden(true);
-          onScrubChangeRef.current?.(null);
-        }
-        return;
+  const applyScrubIndex = useCallback((nextIndex: number | null) => {
+    const pts = pointsRef.current
+    if (nextIndex === null || pts.length === 0) {
+      if (activeIdxRef.current !== null) {
+        activeIdxRef.current = null
+        scrubGuideRef.current?.setHidden(true)
+        scrubDotRef.current?.setHidden(true)
+        simDotRef.current?.setHidden(true)
+        onScrubChangeRef.current?.(null)
       }
+      return
+    }
 
-      const clamped = clampNumber(Math.round(nextIndex), 0, pts.length - 1);
-      const coord = geometryRef.current.realCoords[clamped];
-      const pt = pts[clamped];
-      if (!coord || !pt) return;
+    const clamped = clampNumber(Math.round(nextIndex), 0, pts.length - 1)
+    const coord = geometryRef.current.realCoords[clamped]
+    const pt = pts[clamped]
+    if (!coord || !pt) return
 
-      activeIdxRef.current = clamped;
-      scrubGuideRef.current?.setTranslation(coord.x, 0, 0);
-      scrubDotRef.current?.setTranslation(coord.x - 6.5, coord.y - 6.5, 0);
-      scrubGuideRef.current?.setHidden(false);
-      scrubDotRef.current?.setHidden(false);
+    activeIdxRef.current = clamped
+    scrubGuideRef.current?.setTranslation(coord.x, 0, 0)
+    scrubDotRef.current?.setTranslation(coord.x - 6.5, coord.y - 6.5, 0)
+    scrubGuideRef.current?.setHidden(false)
+    scrubDotRef.current?.setHidden(false)
 
-      const simPts = simPointsRef.current;
-      const simCoord = geometryRef.current.simCoords[clamped];
-      const simPt = simPts?.[clamped];
-      if (simCoord && simPt) {
-        simDotRef.current?.setTranslation(simCoord.x - 5.5, simCoord.y - 5.5, 0);
-        simDotRef.current?.setHidden(false);
-      } else {
-        simDotRef.current?.setHidden(true);
-      }
+    const simPts = simPointsRef.current
+    const simCoord = geometryRef.current.simCoords[clamped]
+    const simPt = simPts?.[clamped]
+    if (simCoord && simPt) {
+      simDotRef.current?.setTranslation(simCoord.x - 5.5, simCoord.y - 5.5, 0)
+      simDotRef.current?.setHidden(false)
+    } else {
+      simDotRef.current?.setHidden(true)
+    }
 
-      onScrubChangeRef.current?.({
-        index: clamped,
-        dateISO: pt.dateISO,
-        total: pt.total,
-        simulatedTotal: simPt?.total,
-      });
-    },
-    [],
-  );
+    onScrubChangeRef.current?.({
+      index: clamped,
+      dateISO: pt.dateISO,
+      total: pt.total,
+      simulatedTotal: simPt?.total,
+    })
+  }, [])
 
   useEffect(() => {
-    const hadActiveScrub = activeIdxRef.current !== null;
-    activeIdxRef.current = null;
-    scrubGuideRef.current?.setHidden(true);
-    scrubDotRef.current?.setHidden(true);
-    simDotRef.current?.setHidden(true);
+    const hadActiveScrub = activeIdxRef.current !== null
+    activeIdxRef.current = null
+    scrubGuideRef.current?.setHidden(true)
+    scrubDotRef.current?.setHidden(true)
+    simDotRef.current?.setHidden(true)
     if (hadActiveScrub) {
-      onScrubChangeRef.current?.(null);
+      onScrubChangeRef.current?.(null)
     }
   }, [
     points,
@@ -378,37 +366,42 @@ export const ProjectionChart = memo(function ProjectionChart({
     colors,
     chartWidth,
     chartHeight,
-  ]);
+  ])
 
-  const [panGesture] = useState(() => new PanGestureRecognizer());
-  const panRecognizers = useMemo(() => [panGesture], [panGesture]);
+  const [panGesture] = useState(() => new PanGestureRecognizer())
+  const panRecognizers = useMemo(() => [panGesture], [panGesture])
 
   const [stripRecognizers] = useState(() =>
     Array.from({ length: STRIP_COUNT }, () => new TapGestureRecognizer()),
-  );
-  const stripGestureLists = useMemo(
-    () => stripRecognizers.map((rec) => [rec]),
-    [stripRecognizers],
-  );
+  )
+  const stripGestureLists = useMemo(() => stripRecognizers.map((rec) => [rec]), [stripRecognizers])
 
   useEffect(() => {
-    panGesture.minimumNumberOfTouches = 1;
-    panGesture.maximumNumberOfTouches = 1;
+    panGesture.minimumNumberOfTouches = 1
+    panGesture.maximumNumberOfTouches = 1
     panGesture.gestureRecognizerShouldBegin = (recognizer, view) => {
-      const t = recognizer.translation(view);
-      const vel = recognizer.velocity(view);
-      return Math.abs(t.x) >= Math.abs(t.y) || Math.abs(vel.x) > Math.abs(vel.y);
-    };
+      const t = recognizer.translation(view)
+      const vel = recognizer.velocity(view)
+      return Math.abs(t.x) >= Math.abs(t.y) || Math.abs(vel.x) > Math.abs(vel.y)
+    }
     panGesture.onPan = (recognizer) => {
-      const pts = pointsRef.current;
-      if (pts.length === 0) return;
+      const pts = pointsRef.current
+      if (pts.length === 0) return
 
-      if (recognizer.state === GestureRecognizerState.Began || recognizer.state === GestureRecognizerState.Changed) {
-        const nextIdx = chartScrubIndex(recognizer.locationInAttachedView().x, PAD_X, plotWRef.current, pts.length);
+      if (
+        recognizer.state === GestureRecognizerState.Began ||
+        recognizer.state === GestureRecognizerState.Changed
+      ) {
+        const nextIdx = chartScrubIndex(
+          recognizer.locationInAttachedView().x,
+          PAD_X,
+          plotWRef.current,
+          pts.length,
+        )
         if (nextIdx !== activeIdxRef.current) {
-          applyScrubIndex(nextIdx);
+          applyScrubIndex(nextIdx)
         }
-        return;
+        return
       }
 
       if (
@@ -416,56 +409,54 @@ export const ProjectionChart = memo(function ProjectionChart({
         recognizer.state === GestureRecognizerState.Cancelled ||
         recognizer.state === GestureRecognizerState.Failed
       ) {
-        applyScrubIndex(null);
+        applyScrubIndex(null)
       }
-    };
+    }
 
     stripRecognizers.forEach((tapRec, stripIndex) => {
       tapRec.onTap = () => {
-        const pts = pointsRef.current;
-        if (pts.length === 0) return;
+        const pts = pointsRef.current
+        if (pts.length === 0) return
         const targetIdx =
-          pts.length === 1
-            ? 0
-            : Math.round(((stripIndex + 0.5) / STRIP_COUNT) * (pts.length - 1));
+          pts.length === 1 ? 0 : Math.round(((stripIndex + 0.5) / STRIP_COUNT) * (pts.length - 1))
         if (
           activeIdxRef.current !== null &&
           Math.abs(activeIdxRef.current - targetIdx) <=
             Math.max(1, Math.floor(pts.length / (STRIP_COUNT * 2)))
         ) {
-          applyScrubIndex(null);
-          return;
+          applyScrubIndex(null)
+          return
         }
-        applyScrubIndex(targetIdx);
-      };
-    });
-  }, [panGesture, stripRecognizers, applyScrubIndex]);
+        applyScrubIndex(targetIdx)
+      }
+    })
+  }, [panGesture, stripRecognizers, applyScrubIndex])
 
   useEffect(() => {
     return () => {
-      panGesture.dispose();
+      panGesture.dispose()
       for (const tapRec of stripRecognizers) {
-        tapRec.dispose();
+        tapRec.dispose()
       }
-    };
-  }, [panGesture, stripRecognizers]);
+    }
+  }, [panGesture, stripRecognizers])
 
   const xAxisLabels = useMemo(() => {
-    if (points.length === 0) return [];
-    const targetCount = horizonDays === 90 ? 4 : 5;
+    if (points.length === 0) return []
+    const targetCount = horizonDays === 90 ? 4 : 5
     if (points.length <= targetCount) {
-      return points.map((p) => formatSpanishDate(p.dateISO, 'short'));
+      return points.map((p) => formatSpanishDate(p.dateISO, 'short'))
     }
-    const labels: string[] = [];
+    const labels: string[] = []
     for (let i = 0; i < targetCount; i++) {
-      const idx = Math.round((i / (targetCount - 1)) * (points.length - 1));
-      const pt = points[idx];
+      const idx = Math.round((i / (targetCount - 1)) * (points.length - 1))
+      const pt = points[idx]
       if (pt) {
-        labels.push(formatSpanishDate(pt.dateISO, 'short'));
+        labels.push(formatSpanishDate(pt.dateISO, 'short'))
       }
     }
-    return labels;
-  }, [points, horizonDays]);
+    return labels
+  }, [points, horizonDays])
 
   return (
     <View layout={{ gap: spacing.xs }}>
@@ -479,18 +470,9 @@ export const ProjectionChart = memo(function ProjectionChart({
           position: 'relative',
         }}
       >
-        <Canvas
-          composite="texture"
-          layout={{ width: chartWidth, height: chartHeight }}
-        >
+        <Canvas composite="texture" layout={{ width: chartWidth, height: chartHeight }}>
           <Group picture>
-            <Rect
-              x={0}
-              y={0}
-              width={chartWidth}
-              height={chartHeight}
-              color={colors.surface}
-            />
+            <Rect x={0} y={0} width={chartWidth} height={chartHeight} color={colors.surface} />
             {geometry.gridYs.map((gy, idx) => (
               <Path
                 key={`grid-${idx}`}
@@ -576,7 +558,6 @@ export const ProjectionChart = memo(function ProjectionChart({
             strokeJoin="round"
             color={colors.primary}
           />
-
         </Canvas>
 
         <View
@@ -621,9 +602,8 @@ export const ProjectionChart = memo(function ProjectionChart({
           }}
         >
           {stripGestureLists.map((recognizers, idx) => {
-            const pointIndex = points.length <= 1
-              ? 0
-              : Math.round(((idx + 0.5) / STRIP_COUNT) * (points.length - 1));
+            const pointIndex =
+              points.length <= 1 ? 0 : Math.round(((idx + 0.5) / STRIP_COUNT) * (points.length - 1))
             return (
               <AccessibleChartStrip
                 key={`strip-${idx}`}
@@ -632,7 +612,7 @@ export const ProjectionChart = memo(function ProjectionChart({
                 simulatedPoint={simulatedPoints?.[pointIndex]}
                 onSelect={() => applyScrubIndex(pointIndex)}
               />
-            );
+            )
           })}
         </View>
       </View>
@@ -660,5 +640,5 @@ export const ProjectionChart = memo(function ProjectionChart({
         </View>
       ) : null}
     </View>
-  );
-});
+  )
+})

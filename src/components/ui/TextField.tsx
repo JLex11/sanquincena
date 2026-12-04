@@ -1,4 +1,3 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AnimationCurve,
   TapGestureRecognizer,
@@ -9,32 +8,33 @@ import {
   type TextInputRef,
   View,
   type ViewRef,
-} from 'nitro-ui-renderer';
+} from 'nitro-ui-renderer'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  type LayoutProps,
   hairlineBorderLayout,
   hairlineBorderStyle,
+  type LayoutProps,
   useTheme,
-} from '../../theme/tokens';
-import { useAccessibility } from './useAccessibility';
+} from '../../theme/tokens'
+import { useAccessibility } from './useAccessibility'
 
 export interface FieldQuickAction {
-  readonly label: string;
-  readonly active?: boolean;
-  readonly onPress: () => void;
+  readonly label: string
+  readonly active?: boolean
+  readonly onPress: () => void
 }
 
 interface QuickChipProps {
-  label: string;
-  active?: boolean;
-  onPress: () => void;
+  label: string
+  active?: boolean
+  onPress: () => void
 }
 
 function QuickChip({ label, active = false, onPress }: QuickChipProps) {
-  const { colors, motion, radii, spacing, typography } = useTheme();
-  const chipRef = useRef<ViewRef | null>(null);
-  const onPressRef = useRef(onPress);
-  onPressRef.current = onPress;
+  const { colors, motion, radii, spacing, typography } = useTheme()
+  const chipRef = useRef<ViewRef | null>(null)
+  const onPressRef = useRef(onPress)
+  onPressRef.current = onPress
 
   useAccessibility(
     chipRef,
@@ -43,35 +43,35 @@ function QuickChip({ label, active = false, onPress }: QuickChipProps) {
     true,
     active,
     () => onPressRef.current(),
-  );
+  )
 
-  const [tapGesture] = useState(() => new TapGestureRecognizer());
-  const gestureRecognizers = useMemo(() => [tapGesture], [tapGesture]);
+  const [tapGesture] = useState(() => new TapGestureRecognizer())
+  const gestureRecognizers = useMemo(() => [tapGesture], [tapGesture])
 
   useEffect(() => {
     tapGesture.onTap = () => {
-      const view = chipRef.current;
+      const view = chipRef.current
       if (view) {
         view
           .animate(motion.stateChange * 0.45, AnimationCurve.EaseOut, () => {
-            view.setScale(0.95, 0.95, 1);
+            view.setScale(0.95, 0.95, 1)
           })
-          .startAnimation();
+          .startAnimation()
         view
           .animateSpring(motion.stateChange, 0.85, () => {
-            view.setScale(1, 1, 1);
+            view.setScale(1, 1, 1)
           })
-          .startAnimation(motion.stateChange * 0.4);
+          .startAnimation(motion.stateChange * 0.4)
       }
-      onPressRef.current();
-    };
-  }, [tapGesture, motion.stateChange]);
+      onPressRef.current()
+    }
+  }, [tapGesture, motion.stateChange])
 
   useEffect(() => {
     return () => {
-      tapGesture.dispose();
-    };
-  }, [tapGesture]);
+      tapGesture.dispose()
+    }
+  }, [tapGesture])
 
   return (
     <View
@@ -89,10 +89,7 @@ function QuickChip({ label, active = false, onPress }: QuickChipProps) {
       style={{
         background: active ? colors.primaryContainer : colors.surface,
         cornerRadius: radii.full,
-        ...hairlineBorderStyle(
-          colors,
-          active ? colors.primary : colors.outlineVariant,
-        ),
+        ...hairlineBorderStyle(colors, active ? colors.primary : colors.outlineVariant),
       }}
     >
       <Text
@@ -105,16 +102,12 @@ function QuickChip({ label, active = false, onPress }: QuickChipProps) {
         {label}
       </Text>
     </View>
-  );
+  )
 }
 
-export function QuickActionsRow({
-  actions,
-}: {
-  actions: ReadonlyArray<FieldQuickAction>;
-}) {
-  const { spacing } = useTheme();
-  if (actions.length === 0) return null;
+export function QuickActionsRow({ actions }: { actions: ReadonlyArray<FieldQuickAction> }) {
+  const { spacing } = useTheme()
+  if (actions.length === 0) return null
   return (
     <View
       layout={{
@@ -133,25 +126,25 @@ export function QuickActionsRow({
         />
       ))}
     </View>
-  );
+  )
 }
 
 export interface TextFieldProps {
-  label?: string;
-  value: string;
-  onChangeText: (text: string) => void;
-  onBeforeTextChange?: (edit: TextInputEdit) => string;
-  placeholder?: string;
-  error?: string;
-  hint?: string;
-  suffix?: string;
-  multiline?: boolean;
-  minHeight?: number;
-  accessibilityLabel?: string;
-  syncFromProp?: boolean;
-  dimmed?: boolean;
-  quickActions?: ReadonlyArray<FieldQuickAction>;
-  layout?: LayoutProps;
+  label?: string
+  value: string
+  onChangeText: (text: string) => void
+  onBeforeTextChange?: (edit: TextInputEdit) => string
+  placeholder?: string
+  error?: string
+  hint?: string
+  suffix?: string
+  multiline?: boolean
+  minHeight?: number
+  accessibilityLabel?: string
+  syncFromProp?: boolean
+  dimmed?: boolean
+  quickActions?: ReadonlyArray<FieldQuickAction>
+  layout?: LayoutProps
 }
 
 export function TextField({
@@ -171,43 +164,33 @@ export function TextField({
   quickActions,
   layout,
 }: TextFieldProps) {
-  const { colors, radii, spacing, typography } = useTheme();
-  const inputRef = useRef<TextInputRef | null>(null);
-  const [initialDefaultValue] = useState(() => value);
-  const lastSyncedRef = useRef<string>(initialDefaultValue);
-  const onChangeTextRef = useRef(onChangeText);
-  onChangeTextRef.current = onChangeText;
+  const { colors, radii, spacing, typography } = useTheme()
+  const inputRef = useRef<TextInputRef | null>(null)
+  const [initialDefaultValue] = useState(() => value)
+  const lastSyncedRef = useRef<string>(initialDefaultValue)
+  const onChangeTextRef = useRef(onChangeText)
+  onChangeTextRef.current = onChangeText
 
-  useAccessibility(
-    inputRef,
-    accessibilityLabel ?? label,
-    'text',
-    true,
-    false,
-    () => {},
-  );
+  useAccessibility(inputRef, accessibilityLabel ?? label, 'text', true, false, () => {})
 
   useEffect(() => {
-    if (!syncFromProp) return;
+    if (!syncFromProp) return
     if (value !== lastSyncedRef.current) {
-      lastSyncedRef.current = value;
-      inputRef.current?.setText(value);
+      lastSyncedRef.current = value
+      inputRef.current?.setText(value)
     }
-  }, [value, syncFromProp]);
+  }, [value, syncFromProp])
 
   const handleTextChanged = useCallback((change: TextInputChange) => {
-    if (change.markedTextRange !== undefined) return;
-    lastSyncedRef.current = change.text;
-    onChangeTextRef.current(change.text);
-  }, []);
+    if (change.markedTextRange !== undefined) return
+    lastSyncedRef.current = change.text
+    onChangeTextRef.current(change.text)
+  }, [])
 
-  const resolvedHeight = minHeight ?? (multiline ? 160 : 48);
+  const resolvedHeight = minHeight ?? (multiline ? 160 : 48)
 
   return (
-    <View
-      layout={{ gap: spacing.xs, ...layout }}
-      style={{ opacity: dimmed ? 0.55 : 1 }}
-    >
+    <View layout={{ gap: spacing.xs, ...layout }} style={{ opacity: dimmed ? 0.55 : 1 }}>
       {label ? (
         <Text
           color={colors.onSurface}
@@ -232,10 +215,7 @@ export function TextField({
         style={{
           background: colors.surfaceContainerLow,
           cornerRadius: radii.md,
-          ...hairlineBorderStyle(
-            colors,
-            error ? colors.error : colors.outlineVariant,
-          ),
+          ...hairlineBorderStyle(colors, error ? colors.error : colors.outlineVariant),
         }}
       >
         <TextInput
@@ -262,9 +242,7 @@ export function TextField({
         ) : null}
       </View>
 
-      {quickActions && quickActions.length > 0 ? (
-        <QuickActionsRow actions={quickActions} />
-      ) : null}
+      {quickActions && quickActions.length > 0 ? <QuickActionsRow actions={quickActions} /> : null}
 
       {error ? (
         <Text
@@ -286,5 +264,5 @@ export function TextField({
         </Text>
       ) : null}
     </View>
-  );
+  )
 }

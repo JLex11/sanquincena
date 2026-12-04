@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
-import { Text, View, useKeyboardInset } from 'nitro-ui-renderer';
-import { MoneyInput } from '../../components/MoneyInput';
+import { Text, useKeyboardInset, View } from 'nitro-ui-renderer'
+import { useMemo, useState } from 'react'
+import { MoneyInput } from '../../components/MoneyInput'
 import {
   Button,
   Card,
@@ -9,99 +9,91 @@ import {
   SheetFormLayout,
   SheetHeader,
   ToggleSwitch,
-} from '../../components/ui';
+} from '../../components/ui'
 import {
   generateDebtSchedule,
   hasOverdueDebtInstallment,
   simulateExtraDebtPayment,
-} from '../../domain/amortization';
-import { formatCOP, formatSpanishDate } from '../../domain/format';
+} from '../../domain/amortization'
+import { formatCOP, formatSpanishDate } from '../../domain/format'
 import type {
   DebtsStackParamList,
   ScreenRouteProp,
   StackNavigationProp,
-} from '../../navigation/types';
-import { useFinancialStore } from '../../state/FinancialStore';
-import { useTheme } from '../../theme/tokens';
+} from '../../navigation/types'
+import { useFinancialStore } from '../../state/FinancialStore'
+import { useTheme } from '../../theme/tokens'
 
 export interface SimularAbonoSheetProps {
-  navigation: StackNavigationProp<DebtsStackParamList, 'SimularAbonoSheet'>;
-  route: ScreenRouteProp<DebtsStackParamList, 'SimularAbonoSheet'>;
+  navigation: StackNavigationProp<DebtsStackParamList, 'SimularAbonoSheet'>
+  route: ScreenRouteProp<DebtsStackParamList, 'SimularAbonoSheet'>
 }
 
-export function SimularAbonoSheet({
-  navigation,
-  route,
-}: SimularAbonoSheetProps) {
-  const { debtId } = route.params;
-  const { state, todayISO, recordExtraDebtPayment } = useFinancialStore();
-  const { colors, spacing, typography, fonts } = useTheme();
-  const keyboardInset = useKeyboardInset();
+export function SimularAbonoSheet({ navigation, route }: SimularAbonoSheetProps) {
+  const { debtId } = route.params
+  const { state, todayISO, recordExtraDebtPayment } = useFinancialStore()
+  const { colors, spacing, typography, fonts } = useTheme()
+  const keyboardInset = useKeyboardInset()
 
-  const debt = useMemo(
-    () => state.debts.find((d) => d.id === debtId),
-    [state.debts, debtId],
-  );
+  const debt = useMemo(() => state.debts.find((d) => d.id === debtId), [state.debts, debtId])
 
-  const [extraAmount, setExtraAmount] = useState<number>(0);
-  const [deductFromOperating, setDeductFromOperating] = useState<boolean>(true);
-  const [errorMessage, setErrorMessage] = useState<string | undefined>(
-    undefined,
-  );
+  const [extraAmount, setExtraAmount] = useState<number>(0)
+  const [deductFromOperating, setDeductFromOperating] = useState<boolean>(true)
+  const [errorMessage, setErrorMessage] = useState<string | undefined>(undefined)
 
   const cappedExtra = useMemo(() => {
-    if (!debt || debt.balance <= 0 || extraAmount <= 0) return 0;
-    return Math.min(extraAmount, debt.balance);
-  }, [debt, extraAmount]);
+    if (!debt || debt.balance <= 0 || extraAmount <= 0) return 0
+    return Math.min(extraAmount, debt.balance)
+  }, [debt, extraAmount])
 
   const overdueDate = useMemo(() => {
-    if (!debt || debt.balance <= 0) return undefined;
-    const startDate = debt.scheduleStartDateISO ?? state.anchorDateISO;
-    if (!hasOverdueDebtInstallment(debt, startDate, todayISO)) return undefined;
-    return generateDebtSchedule(debt, startDate, 1).rows[0]?.dateISO;
-  }, [debt, state.anchorDateISO, todayISO]);
+    if (!debt || debt.balance <= 0) return undefined
+    const startDate = debt.scheduleStartDateISO ?? state.anchorDateISO
+    if (!hasOverdueDebtInstallment(debt, startDate, todayISO)) return undefined
+    return generateDebtSchedule(debt, startDate, 1).rows[0]?.dateISO
+  }, [debt, state.anchorDateISO, todayISO])
 
   const simulation = useMemo(() => {
-    if (!debt || overdueDate) return null;
+    if (!debt || overdueDate) return null
     return simulateExtraDebtPayment(
       debt,
       cappedExtra,
       debt.scheduleStartDateISO ?? state.anchorDateISO,
-    );
-  }, [debt, cappedExtra, overdueDate, state.anchorDateISO]);
+    )
+  }, [debt, cappedExtra, overdueDate, state.anchorDateISO])
 
   const presetActions: ReadonlyArray<FieldQuickAction> = useMemo(() => {
-    if (!debt || debt.balance <= 0) return [];
-    const q25 = Math.round(debt.balance * 0.25);
-    const q50 = Math.round(debt.balance * 0.5);
-    const full = Math.round(debt.balance);
+    if (!debt || debt.balance <= 0) return []
+    const q25 = Math.round(debt.balance * 0.25)
+    const q50 = Math.round(debt.balance * 0.5)
+    const full = Math.round(debt.balance)
     return [
       {
         label: '25%',
         active: extraAmount === q25,
         onPress: () => {
-          setExtraAmount(q25);
-          setErrorMessage(undefined);
+          setExtraAmount(q25)
+          setErrorMessage(undefined)
         },
       },
       {
         label: '50%',
         active: extraAmount === q50,
         onPress: () => {
-          setExtraAmount(q50);
-          setErrorMessage(undefined);
+          setExtraAmount(q50)
+          setErrorMessage(undefined)
         },
       },
       {
         label: 'Liquidar todo',
         active: extraAmount === full,
         onPress: () => {
-          setExtraAmount(full);
-          setErrorMessage(undefined);
+          setExtraAmount(full)
+          setErrorMessage(undefined)
         },
       },
-    ];
-  }, [debt, extraAmount]);
+    ]
+  }, [debt, extraAmount])
 
   if (!debt || overdueDate || !simulation) {
     return (
@@ -119,11 +111,7 @@ export function SimularAbonoSheet({
           }}
         >
           <EmptyStateCard
-            title={
-              overdueDate
-                ? 'Hay cuotas vencidas pendientes'
-                : 'Deuda no encontrada'
-            }
+            title={overdueDate ? 'Hay cuotas vencidas pendientes' : 'Deuda no encontrada'}
             description={
               overdueDate
                 ? `Registra primero la cuota vencida el ${formatSpanishDate(overdueDate, 'medium')} en el detalle de la deuda. Así el abono no se aplicará retroactivamente.`
@@ -136,32 +124,29 @@ export function SimularAbonoSheet({
           />
         </View>
       </View>
-    );
+    )
   }
 
-  const isCapped = extraAmount > debt.balance && debt.balance > 0;
-  const isSettled = debt.balance <= 0;
-  const remainingAfterExtra = Math.max(
-    0,
-    debt.balance - simulation.cappedExtraAmount,
-  );
-  const compact = keyboardInset > 0;
+  const isCapped = extraAmount > debt.balance && debt.balance > 0
+  const isSettled = debt.balance <= 0
+  const remainingAfterExtra = Math.max(0, debt.balance - simulation.cappedExtraAmount)
+  const compact = keyboardInset > 0
 
   const handleRegister = () => {
     if (isSettled || cappedExtra <= 0) {
-      setErrorMessage('Ingresa un monto mayor a $0 para registrar el abono.');
-      return;
+      setErrorMessage('Ingresa un monto mayor a $0 para registrar el abono.')
+      return
     }
     const record = recordExtraDebtPayment(debt.id, cappedExtra, {
       dateISO: todayISO,
       deductFromOperating,
-    });
+    })
     if (!record) {
-      setErrorMessage('No se pudo registrar el abono en esta deuda.');
-      return;
+      setErrorMessage('No se pudo registrar el abono en esta deuda.')
+      return
     }
-    navigation.goBack();
-  };
+    navigation.goBack()
+  }
 
   return (
     <SheetFormLayout
@@ -190,8 +175,8 @@ export function SimularAbonoSheet({
         label="Abono extraordinario a capital"
         value={extraAmount}
         onChangeValue={(amount) => {
-          setExtraAmount(amount);
-          if (errorMessage) setErrorMessage(undefined);
+          setExtraAmount(amount)
+          if (errorMessage) setErrorMessage(undefined)
         }}
         quickActions={presetActions}
         error={errorMessage}
@@ -236,8 +221,7 @@ export function SimularAbonoSheet({
                 fontWeight={typography.labelSm.fontWeight}
               >
                 {simulation.monthsSaved === null
-                  ? simulation.baselineMonths === null &&
-                    simulation.simulatedMonths !== null
+                  ? simulation.baselineMonths === null && simulation.simulatedMonths !== null
                     ? `Con el abono: ${simulation.simulatedMonths} meses. Sin abono no se liquida en ${simulation.horizonMonths} meses.`
                     : `No se puede calcular el ahorro total: al menos un escenario no se liquida en ${simulation.horizonMonths} meses.`
                   : `De ${simulation.baselineMonths} a ${simulation.simulatedMonths} meses`}
@@ -294,5 +278,5 @@ export function SimularAbonoSheet({
         </Text>
       </Card>
     </SheetFormLayout>
-  );
+  )
 }

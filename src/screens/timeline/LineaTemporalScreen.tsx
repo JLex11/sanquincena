@@ -1,64 +1,53 @@
-import {
-  memo,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { SharedElement, useNavigation } from 'nitro-ui-navigation'
 import {
   AnimationCurve,
+  createListDataSource,
   Image,
   List,
   type ListRenderers,
   TapGestureRecognizer,
   Text,
+  useSafeAreaInsets,
   View,
   type ViewRef,
-  createListDataSource,
-  useSafeAreaInsets,
-} from 'nitro-ui-renderer';
-import {
-  SharedElement,
-  useNavigation,
-} from 'nitro-ui-navigation';
-import { icons } from '../../assets/icons';
+} from 'nitro-ui-renderer'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { icons } from '../../assets/icons'
 import {
   Badge,
   EmptyStateCard,
   FloatingHeader,
   getFloatingBottomContentOffset,
   getFloatingHeaderContentOffset,
-} from '../../components/ui';
-import { useAccessibility } from '../../components/ui/useAccessibility';
-import { formatCOP, formatSpanishDate } from '../../domain/format';
-import type { TimelineEvent } from '../../domain/types';
+} from '../../components/ui'
+import { useAccessibility } from '../../components/ui/useAccessibility'
+import { formatCOP, formatSpanishDate } from '../../domain/format'
+import type { TimelineEvent } from '../../domain/types'
 import type {
   ScreenRouteProp,
   StackNavigationProp,
   TimelineStackParamList,
-} from '../../navigation/types';
-import { useFinancialStore } from '../../state/FinancialStore';
+} from '../../navigation/types'
+import { useFinancialStore } from '../../state/FinancialStore'
 import {
-  type ResolvedColorScheme,
   getThemeTokens,
   hairlineBorderLayout,
   hairlineBorderStyle,
+  type ResolvedColorScheme,
   safeBoxShadow,
   useTheme,
-} from '../../theme/tokens';
+} from '../../theme/tokens'
 
 export interface LineaTemporalScreenProps {
-  navigation?: StackNavigationProp<TimelineStackParamList, 'LineaTemporalHome'>;
-  route?: ScreenRouteProp<TimelineStackParamList, 'LineaTemporalHome'>;
+  navigation?: StackNavigationProp<TimelineStackParamList, 'LineaTemporalHome'>
+  route?: ScreenRouteProp<TimelineStackParamList, 'LineaTemporalHome'>
 }
 
-type TimelineFilter = 'all' | 'income' | 'expense' | 'pending';
+type TimelineFilter = 'all' | 'income' | 'expense' | 'pending'
 
 interface FilterOption {
-  id: TimelineFilter;
-  label: string;
+  id: TimelineFilter
+  label: string
 }
 
 const FILTER_OPTIONS: readonly FilterOption[] = [
@@ -66,115 +55,120 @@ const FILTER_OPTIONS: readonly FilterOption[] = [
   { id: 'income', label: 'Ingresos' },
   { id: 'expense', label: 'Gastos' },
   { id: 'pending', label: 'Pendientes' },
-];
+]
 
 interface MonthHeaderItemData {
-  monthKey: string;
-  monthLabel: string;
-  eventCountLabel: string;
-  formattedNet: string;
-  netTone: 'positive' | 'negative' | 'neutral';
-  scheme: ResolvedColorScheme;
+  monthKey: string
+  monthLabel: string
+  eventCountLabel: string
+  formattedNet: string
+  netTone: 'positive' | 'negative' | 'neutral'
+  scheme: ResolvedColorScheme
 }
 
 interface EventRowItemData {
-  eventKey: string;
-  ruleId?: string;
-  debtId?: string;
-  originalDateISO: string;
-  dateISO: string;
-  dateShort: string;
-  source: TimelineEvent['source'];
-  kind: TimelineEvent['kind'];
-  title: string;
-  subtitle: string;
-  dateAndSubtitle: string;
-  formattedAmount: string;
-  historicalAmountUnknown: boolean;
-  amountTone: 'income' | 'expense' | 'transfer';
-  formattedBalanceAfter: string;
-  paid: boolean;
-  skipped: boolean;
-  isException: boolean;
-  canTogglePaid: boolean;
-  toggleA11yLabel?: string;
-  detailA11yLabel: string;
-  badgeText?: string;
-  badgeTone?: 'primary' | 'warning' | 'neutral';
-  scheme: ResolvedColorScheme;
+  eventKey: string
+  ruleId?: string
+  debtId?: string
+  originalDateISO: string
+  dateISO: string
+  dateShort: string
+  source: TimelineEvent['source']
+  kind: TimelineEvent['kind']
+  title: string
+  subtitle: string
+  dateAndSubtitle: string
+  formattedAmount: string
+  historicalAmountUnknown: boolean
+  amountTone: 'income' | 'expense' | 'transfer'
+  formattedBalanceAfter: string
+  paid: boolean
+  skipped: boolean
+  isException: boolean
+  canTogglePaid: boolean
+  toggleA11yLabel?: string
+  detailA11yLabel: string
+  badgeText?: string
+  badgeTone?: 'primary' | 'warning' | 'neutral'
+  scheme: ResolvedColorScheme
 }
 
 interface EmptyFilterItemData {
-  filterLabel: string;
-  scheme: ResolvedColorScheme;
+  filterLabel: string
+  scheme: ResolvedColorScheme
 }
 
 type TimelineListTypes = {
-  monthHeader: MonthHeaderItemData;
-  eventRow: EventRowItemData;
-  emptyFilter: EmptyFilterItemData;
-};
+  monthHeader: MonthHeaderItemData
+  eventRow: EventRowItemData
+  emptyFilter: EmptyFilterItemData
+}
 
 function getSourceLabel(event: TimelineEvent): string {
   switch (event.source) {
     case 'yield':
-      return 'Rendimiento estimado';
+      return 'Rendimiento estimado'
     case 'debt':
-      return 'Cuota deuda';
+      return 'Cuota deuda'
     case 'receivable':
-      return 'Por cobrar';
+      return 'Por cobrar'
     case 'transfer':
-      return event.toPocketId === 'remunerated'
-        ? 'A bolsillo remunerado'
-        : 'A cuenta operativa';
+      return event.toPocketId === 'remunerated' ? 'A bolsillo remunerado' : 'A cuenta operativa'
     case 'rule':
     default:
-      return event.category;
+      return event.category
   }
 }
 
 interface FilterChipProps {
-  label: string;
-  selected: boolean;
-  onSelect: () => void;
+  label: string
+  selected: boolean
+  onSelect: () => void
 }
 
 function FilterChip({ label, selected, onSelect }: FilterChipProps) {
-  const { colors, isDark, radii, spacing, typography, motion } = useTheme();
-  const viewRef = useRef<ViewRef | null>(null);
-  const onSelectRef = useRef(onSelect);
-  onSelectRef.current = onSelect;
-  useAccessibility(viewRef, `${label}${selected ? ', seleccionado' : ''}`, 'button', true, false, () => onSelectRef.current());
+  const { colors, isDark, radii, spacing, typography, motion } = useTheme()
+  const viewRef = useRef<ViewRef | null>(null)
+  const onSelectRef = useRef(onSelect)
+  onSelectRef.current = onSelect
+  useAccessibility(
+    viewRef,
+    `${label}${selected ? ', seleccionado' : ''}`,
+    'button',
+    true,
+    false,
+    () => onSelectRef.current(),
+  )
 
-  const [tapGesture] = useState(() => new TapGestureRecognizer());
-  const gestureRecognizers = useMemo(() => [tapGesture], [tapGesture]);
+  const [tapGesture] = useState(() => new TapGestureRecognizer())
+  const gestureRecognizers = useMemo(() => [tapGesture], [tapGesture])
 
   useEffect(() => {
     tapGesture.onTap = () => {
-      const view = viewRef.current;
+      const view = viewRef.current
       if (view) {
         view
           .animate(motion.stateChange * 0.5, AnimationCurve.EaseOut, () => {
-            view.setScale(0.95, 0.95, 1);
+            view.setScale(0.95, 0.95, 1)
           })
-          .startAnimation();
+          .startAnimation()
         view
           .animateSpring(motion.stateChange, 0.82, () => {
-            view.setScale(1, 1, 1);
+            view.setScale(1, 1, 1)
           })
-          .startAnimation(motion.stateChange * 0.45);
+          .startAnimation(motion.stateChange * 0.45)
       }
-      onSelectRef.current();
-    };
-  }, [tapGesture, motion.stateChange]);
+      onSelectRef.current()
+    }
+  }, [tapGesture, motion.stateChange])
 
   useEffect(() => {
     return () => {
-      tapGesture.dispose();
-    };
-  }, [tapGesture]);
+      tapGesture.dispose()
+    }
+  }, [tapGesture])
 
-  const unselectedBg = isDark ? '#2A2A2AE8' : '#FFFFFFEB';
+  const unselectedBg = isDark ? '#2A2A2AE8' : '#FFFFFFEB'
   const shadow = safeBoxShadow([
     {
       offsetX: 0,
@@ -182,7 +176,7 @@ function FilterChip({ label, selected, onSelect }: FilterChipProps) {
       blurRadius: 8,
       color: isDark ? '#00000040' : '#00000010',
     },
-  ]);
+  ])
 
   return (
     <View
@@ -200,9 +194,7 @@ function FilterChip({ label, selected, onSelect }: FilterChipProps) {
       style={{
         background: selected ? colors.primary : unselectedBg,
         cornerRadius: radii.full,
-        ...(selected
-          ? {}
-          : hairlineBorderStyle(colors, colors.outlineVariant)),
+        ...(selected ? {} : hairlineBorderStyle(colors, colors.outlineVariant)),
         ...(shadow ? { boxShadow: shadow } : {}),
       }}
     >
@@ -216,22 +208,22 @@ function FilterChip({ label, selected, onSelect }: FilterChipProps) {
         {label}
       </Text>
     </View>
-  );
+  )
 }
 
 interface MonthHeaderRowProps {
-  data: MonthHeaderItemData;
+  data: MonthHeaderItemData
 }
 
 const MonthHeaderRow = memo(function MonthHeaderRow({ data }: MonthHeaderRowProps) {
-  const { colors, spacing, typography, fonts } = getThemeTokens(data.scheme);
+  const { colors, spacing, typography, fonts } = getThemeTokens(data.scheme)
 
   const netColor =
     data.netTone === 'positive'
       ? colors.primary
       : data.netTone === 'negative'
         ? colors.error
-        : colors.onSurfaceVariant;
+        : colors.onSurfaceVariant
 
   return (
     <View
@@ -276,13 +268,13 @@ const MonthHeaderRow = memo(function MonthHeaderRow({ data }: MonthHeaderRowProp
         {data.formattedNet}
       </Text>
     </View>
-  );
-});
+  )
+})
 
 interface TimelineEventRowProps {
-  data: EventRowItemData;
-  onTogglePaid: (item: EventRowItemData) => void;
-  onOpenDetail: (occurrenceKey: string) => void;
+  data: EventRowItemData
+  onTogglePaid: (item: EventRowItemData) => void
+  onOpenDetail: (occurrenceKey: string) => void
 }
 
 const TimelineEventRow = memo(function TimelineEventRow({
@@ -290,96 +282,89 @@ const TimelineEventRow = memo(function TimelineEventRow({
   onTogglePaid,
   onOpenDetail,
 }: TimelineEventRowProps) {
-  const { colors, radii, spacing, typography, fonts, motion } = getThemeTokens(data.scheme);
-  const cardRef = useRef<ViewRef | null>(null);
-  const checkCircleRef = useRef<ViewRef | null>(null);
-  const toggleRef = useRef<ViewRef | null>(null);
-  const detailRef = useRef<ViewRef | null>(null);
+  const { colors, radii, spacing, typography, fonts, motion } = getThemeTokens(data.scheme)
+  const cardRef = useRef<ViewRef | null>(null)
+  const checkCircleRef = useRef<ViewRef | null>(null)
+  const toggleRef = useRef<ViewRef | null>(null)
+  const detailRef = useRef<ViewRef | null>(null)
 
-  const dataRef = useRef(data);
-  const onTogglePaidRef = useRef(onTogglePaid);
-  const onOpenDetailRef = useRef(onOpenDetail);
-  const motionRef = useRef(motion);
-  dataRef.current = data;
-  onTogglePaidRef.current = onTogglePaid;
-  onOpenDetailRef.current = onOpenDetail;
-  motionRef.current = motion;
+  const dataRef = useRef(data)
+  const onTogglePaidRef = useRef(onTogglePaid)
+  const onOpenDetailRef = useRef(onOpenDetail)
+  const motionRef = useRef(motion)
+  dataRef.current = data
+  onTogglePaidRef.current = onTogglePaid
+  onOpenDetailRef.current = onOpenDetail
+  motionRef.current = motion
 
-  useAccessibility(
-    toggleRef,
-    data.toggleA11yLabel,
-    'button',
-    true,
-    false,
-    () => onTogglePaidRef.current(dataRef.current),
-  );
-  useAccessibility(
-    detailRef,
-    data.detailA11yLabel,
-    'button',
-    true,
-    false,
-    () => onOpenDetailRef.current(dataRef.current.eventKey),
-  );
+  useAccessibility(toggleRef, data.toggleA11yLabel, 'button', true, false, () =>
+    onTogglePaidRef.current(dataRef.current),
+  )
+  useAccessibility(detailRef, data.detailA11yLabel, 'button', true, false, () =>
+    onOpenDetailRef.current(dataRef.current.eventKey),
+  )
 
-  const prevIdentityRef = useRef<{ key: string; paid: boolean; skipped: boolean; dimmed: boolean } | null>(
-    null,
-  );
-  const animatedScaleRef = useRef(false);
+  const prevIdentityRef = useRef<{
+    key: string
+    paid: boolean
+    skipped: boolean
+    dimmed: boolean
+  } | null>(null)
+  const animatedScaleRef = useRef(false)
 
   const [toggleTap] = useState(() => {
-    const recognizer = new TapGestureRecognizer();
-    recognizer.isEnabled = data.canTogglePaid;
+    const recognizer = new TapGestureRecognizer()
+    recognizer.isEnabled = data.canTogglePaid
     recognizer.onTap = () => {
-      const current = dataRef.current;
-      if (!current.canTogglePaid) return;
-      const circle = checkCircleRef.current;
-      const m = motionRef.current;
+      const current = dataRef.current
+      if (!current.canTogglePaid) return
+      const circle = checkCircleRef.current
+      const m = motionRef.current
       if (circle) {
-        animatedScaleRef.current = true;
+        animatedScaleRef.current = true
         circle
           .animate(m.stateChange * 0.5, AnimationCurve.EaseOut, () => {
-            circle.setScale(0.84, 0.84, 1);
+            circle.setScale(0.84, 0.84, 1)
           })
-          .startAnimation();
+          .startAnimation()
         circle
           .animateSpring(m.stateChange, 0.78, () => {
-            circle.setScale(1, 1, 1);
+            circle.setScale(1, 1, 1)
           })
-          .startAnimation(m.stateChange * 0.45);
+          .startAnimation(m.stateChange * 0.45)
       }
-      onTogglePaidRef.current(current);
-    };
-    return recognizer;
-  });
+      onTogglePaidRef.current(current)
+    }
+    return recognizer
+  })
 
   const [rowTap] = useState(() => {
-    const recognizer = new TapGestureRecognizer();
+    const recognizer = new TapGestureRecognizer()
     recognizer.onTap = () => {
-      onOpenDetailRef.current(dataRef.current.eventKey);
-    };
-    return recognizer;
-  });
+      onOpenDetailRef.current(dataRef.current.eventKey)
+    }
+    return recognizer
+  })
 
-  const toggleRecognizers = useMemo(() => [toggleTap], [toggleTap]);
-  const rowRecognizers = useMemo(() => [rowTap], [rowTap]);
+  const toggleRecognizers = useMemo(() => [toggleTap], [toggleTap])
+  const rowRecognizers = useMemo(() => [rowTap], [rowTap])
 
   useEffect(() => {
     return () => {
-      toggleTap.dispose();
-      rowTap.dispose();
-    };
-  }, [toggleTap, rowTap]);
+      toggleTap.dispose()
+      rowTap.dispose()
+    }
+  }, [toggleTap, rowTap])
 
-  const dimmed = data.paid || data.skipped;
-  const targetOpacity = dimmed ? 0.62 : 1;
+  const dimmed = data.paid || data.skipped
+  const targetOpacity = dimmed ? 0.62 : 1
 
   useLayoutEffect(() => {
     if (toggleTap.isEnabled !== data.canTogglePaid) {
-      toggleTap.isEnabled = data.canTogglePaid;
+      toggleTap.isEnabled = data.canTogglePaid
     }
-    const card = cardRef.current;
-    const prev = prevIdentityRef.current;
+    const card = cardRef.current
+    const prev = prevIdentityRef.current
     if (card && prev !== null) {
       if (
         prev.key === data.eventKey &&
@@ -387,16 +372,16 @@ const TimelineEventRow = memo(function TimelineEventRow({
       ) {
         card
           .animate(motion.stateChange, motion.curve, () => {
-            card.opacity = targetOpacity;
+            card.opacity = targetOpacity
           })
-          .startAnimation();
+          .startAnimation()
       } else {
         if (prev.dimmed !== dimmed) {
-          card.opacity = targetOpacity;
+          card.opacity = targetOpacity
         }
         if (animatedScaleRef.current) {
-          checkCircleRef.current?.setScale(1, 1, 1);
-          animatedScaleRef.current = false;
+          checkCircleRef.current?.setScale(1, 1, 1)
+          animatedScaleRef.current = false
         }
       }
     }
@@ -405,8 +390,18 @@ const TimelineEventRow = memo(function TimelineEventRow({
       paid: data.paid,
       skipped: data.skipped,
       dimmed,
-    };
-  }, [toggleTap, data.canTogglePaid, data.eventKey, data.paid, data.skipped, dimmed, targetOpacity, motion.stateChange, motion.curve]);
+    }
+  }, [
+    toggleTap,
+    data.canTogglePaid,
+    data.eventKey,
+    data.paid,
+    data.skipped,
+    dimmed,
+    targetOpacity,
+    motion.stateChange,
+    motion.curve,
+  ])
 
   const amountColor = dimmed
     ? colors.onSurfaceVariant
@@ -414,28 +409,24 @@ const TimelineEventRow = memo(function TimelineEventRow({
       ? colors.primary
       : data.amountTone === 'expense'
         ? colors.onSurface
-        : colors.onSurfaceVariant;
+        : colors.onSurfaceVariant
 
   const nonRuleIcon =
-    data.source === 'debt'
-      ? icons.debts
-      : data.source === 'transfer'
-        ? icons.arrow
-        : icons.plus;
+    data.source === 'debt' ? icons.debts : data.source === 'transfer' ? icons.arrow : icons.plus
 
   const nonRuleTint =
     data.source === 'debt'
       ? colors.tertiary
       : data.source === 'receivable' || data.source === 'yield'
         ? colors.primary
-        : colors.onSurfaceVariant;
+        : colors.onSurfaceVariant
 
   const nonRuleBg =
     data.source === 'debt'
       ? colors.tertiaryContainer
       : data.source === 'receivable' || data.source === 'yield'
         ? colors.primaryContainer
-        : colors.surfaceContainer;
+        : colors.surfaceContainer
 
   return (
     <View
@@ -484,9 +475,7 @@ const TimelineEventRow = memo(function TimelineEventRow({
                 style={{
                   background: data.paid ? colors.primary : colors.surface,
                   cornerRadius: radii.full,
-                  ...(data.paid
-                    ? {}
-                    : hairlineBorderStyle(colors, colors.outline)),
+                  ...(data.paid ? {} : hairlineBorderStyle(colors, colors.outline)),
                 }}
               >
                 {data.paid ? (
@@ -525,9 +514,7 @@ const TimelineEventRow = memo(function TimelineEventRow({
                   resizeMode="contain"
                   layout={{ width: 15, height: 15 }}
                   style={{
-                    tintColor: data.skipped
-                      ? colors.onSurfaceVariant
-                      : nonRuleTint,
+                    tintColor: data.skipped ? colors.onSurfaceVariant : nonRuleTint,
                   }}
                 />
               </View>
@@ -579,8 +566,16 @@ const TimelineEventRow = memo(function TimelineEventRow({
               <Text
                 color={amountColor}
                 font={data.historicalAmountUnknown ? undefined : fonts.tabularBold}
-                fontSize={data.historicalAmountUnknown ? typography.bodySm.fontSize : typography.titleMd.fontSize}
-                lineHeight={data.historicalAmountUnknown ? typography.bodySm.lineHeight : typography.titleMd.lineHeight}
+                fontSize={
+                  data.historicalAmountUnknown
+                    ? typography.bodySm.fontSize
+                    : typography.titleMd.fontSize
+                }
+                lineHeight={
+                  data.historicalAmountUnknown
+                    ? typography.bodySm.lineHeight
+                    : typography.titleMd.lineHeight
+                }
                 textAlign="end"
                 numberOfLines={data.historicalAmountUnknown ? 2 : 1}
               >
@@ -600,20 +595,16 @@ const TimelineEventRow = memo(function TimelineEventRow({
         </View>
       </SharedElement>
     </View>
-  );
-});
+  )
+})
 
-export function LineaTemporalScreen({
-  navigation: propNavigation,
-}: LineaTemporalScreenProps) {
+export function LineaTemporalScreen({ navigation: propNavigation }: LineaTemporalScreenProps) {
   const hookNavigation =
-    useNavigation<
-      StackNavigationProp<TimelineStackParamList, 'LineaTemporalHome'>
-    >();
-  const navigation = propNavigation ?? hookNavigation;
+    useNavigation<StackNavigationProp<TimelineStackParamList, 'LineaTemporalHome'>>()
+  const navigation = propNavigation ?? hookNavigation
 
-  const insets = useSafeAreaInsets();
-  const { scheme, colors, spacing, typography } = useTheme();
+  const insets = useSafeAreaInsets()
+  const { scheme, colors, spacing, typography } = useTheme()
   const {
     state,
     recoveryRawJson,
@@ -621,60 +612,59 @@ export function LineaTemporalScreen({
     toggleOccurrencePaid,
     payDebtInstallment,
     loadSampleData,
-  } = useFinancialStore();
+  } = useFinancialStore()
 
-  const [filter, setFilter] = useState<TimelineFilter>('all');
-  const [paymentError, setPaymentError] = useState<string | null>(null);
+  const [filter, setFilter] = useState<TimelineFilter>('all')
+  const [paymentError, setPaymentError] = useState<string | null>(null)
 
   const handleTogglePaid = useCallback(
     (item: EventRowItemData) => {
-      if (!item.canTogglePaid) return;
+      if (!item.canTogglePaid) return
       if (item.source === 'debt' && item.debtId) {
-        const result = payDebtInstallment(item.debtId, item.originalDateISO);
-        setPaymentError(result.ok ? null : (result.error ?? 'No se pudo registrar la cuota.'));
-        return;
+        const result = payDebtInstallment(item.debtId, item.originalDateISO)
+        setPaymentError(result.ok ? null : (result.error ?? 'No se pudo registrar la cuota.'))
+        return
       }
-      if (!item.ruleId) return;
-      const origKey = `${item.ruleId}:${item.originalDateISO}`;
-      toggleOccurrencePaid(origKey, !item.paid);
+      if (!item.ruleId) return
+      const origKey = `${item.ruleId}:${item.originalDateISO}`
+      toggleOccurrencePaid(origKey, !item.paid)
     },
     [toggleOccurrencePaid, payDebtInstallment],
-  );
+  )
 
   const handleOpenDetail = useCallback(
     (occurrenceKey: string) => {
-      navigation.navigate('MovimientoDetalle', { occurrenceKey });
+      navigation.navigate('MovimientoDetalle', { occurrenceKey })
     },
     [navigation],
-  );
+  )
 
   const handleResetFilter = useCallback(() => {
-    setFilter('all');
-  }, []);
+    setFilter('all')
+  }, [])
 
-  const allEvents = fullYearProjection.timelineEvents;
+  const allEvents = fullYearProjection.timelineEvents
 
   const listItems = useMemo(() => {
     if (allEvents.length === 0) {
-      return [];
+      return []
     }
 
-    const firstDebtDates = new Map<string, string>();
+    const firstDebtDates = new Map<string, string>()
     for (const ev of allEvents) {
       if (ev.source === 'debt' && ev.debtId && !firstDebtDates.has(ev.debtId)) {
-        firstDebtDates.set(ev.debtId, ev.originalDateISO);
+        firstDebtDates.set(ev.debtId, ev.originalDateISO)
       }
     }
     const filtered = allEvents.filter((ev) => {
-      if (filter === 'income') return ev.kind === 'income';
-      if (filter === 'expense') return ev.kind === 'expense';
-      if (filter === 'pending') return ev.source !== 'yield' && !ev.paid && !ev.skipped;
-      return true;
-    });
+      if (filter === 'income') return ev.kind === 'income'
+      if (filter === 'expense') return ev.kind === 'expense'
+      if (filter === 'pending') return ev.source !== 'yield' && !ev.paid && !ev.skipped
+      return true
+    })
 
     if (filtered.length === 0) {
-      const selectedOption =
-        FILTER_OPTIONS.find((opt) => opt.id === filter)?.label ?? 'Filtro';
+      const selectedOption = FILTER_OPTIONS.find((opt) => opt.id === filter)?.label ?? 'Filtro'
       return [
         {
           key: 'empty-filter',
@@ -684,46 +674,42 @@ export function LineaTemporalScreen({
             scheme,
           },
         },
-      ];
+      ]
     }
 
-    const monthBuckets: Array<{ monthKey: string; events: TimelineEvent[] }> =
-      [];
-    const bucketIndexByMonth = new Map<string, number>();
+    const monthBuckets: Array<{ monthKey: string; events: TimelineEvent[] }> = []
+    const bucketIndexByMonth = new Map<string, number>()
 
     for (const ev of filtered) {
-      const monthKey = ev.dateISO.slice(0, 7);
-      const existingIdx = bucketIndexByMonth.get(monthKey);
+      const monthKey = ev.dateISO.slice(0, 7)
+      const existingIdx = bucketIndexByMonth.get(monthKey)
       if (existingIdx !== undefined) {
-        monthBuckets[existingIdx]!.events.push(ev);
+        monthBuckets[existingIdx]!.events.push(ev)
       } else {
-        bucketIndexByMonth.set(monthKey, monthBuckets.length);
-        monthBuckets.push({ monthKey, events: [ev] });
+        bucketIndexByMonth.set(monthKey, monthBuckets.length)
+        monthBuckets.push({ monthKey, events: [ev] })
       }
     }
 
     const items: Array<
       | { key: string; type: 'monthHeader'; data: MonthHeaderItemData }
       | { key: string; type: 'eventRow'; data: EventRowItemData }
-    > = [];
+    > = []
 
     for (const bucket of monthBuckets) {
-      let netAmount = 0;
-      let hasUnknownAmount = false;
+      let netAmount = 0
+      let hasUnknownAmount = false
       for (const ev of bucket.events) {
         if (ev.kind !== 'transfer' && (!ev.skipped || ev.paid)) {
-          if (ev.historicalAmountUnknown) hasUnknownAmount = true;
-          else netAmount += ev.amount;
+          if (ev.historicalAmountUnknown) hasUnknownAmount = true
+          else netAmount += ev.amount
         }
       }
 
-      const monthLabelRaw = formatSpanishDate(
-        `${bucket.monthKey}-01`,
-        'monthYear',
-      );
+      const monthLabelRaw = formatSpanishDate(`${bucket.monthKey}-01`, 'monthYear')
       const eventCountLabel = `${bucket.events.length} ${
         bucket.events.length === 1 ? 'movimiento' : 'movimientos'
-      }`;
+      }`
 
       items.push({
         key: `month:${bucket.monthKey}`,
@@ -732,42 +718,51 @@ export function LineaTemporalScreen({
           monthKey: bucket.monthKey,
           monthLabel: monthLabelRaw,
           eventCountLabel,
-          formattedNet: hasUnknownAmount ? 'Total no disponible' : formatCOP(netAmount, { signed: netAmount !== 0 }),
-          netTone:
-            hasUnknownAmount ? 'neutral' : netAmount > 0 ? 'positive' : netAmount < 0 ? 'negative' : 'neutral',
+          formattedNet: hasUnknownAmount
+            ? 'Total no disponible'
+            : formatCOP(netAmount, { signed: netAmount !== 0 }),
+          netTone: hasUnknownAmount
+            ? 'neutral'
+            : netAmount > 0
+              ? 'positive'
+              : netAmount < 0
+                ? 'negative'
+                : 'neutral',
           scheme,
         },
-      });
+      })
 
       for (const ev of bucket.events) {
-        const isTransfer = ev.kind === 'transfer';
-        const isDeferred = ev.scheduledDateISO !== ev.dateISO;
+        const isTransfer = ev.kind === 'transfer'
+        const isDeferred = ev.scheduledDateISO !== ev.dateISO
         const formattedAmount = ev.historicalAmountUnknown
           ? 'Monto anterior\nno disponible'
           : isTransfer
-          ? formatCOP(ev.amount)
-          : formatCOP(ev.amount, { signed: true });
+            ? formatCOP(ev.amount)
+            : formatCOP(ev.amount, { signed: true })
 
-        let badgeText: string | undefined;
-        let badgeTone: 'primary' | 'warning' | 'neutral' | undefined;
+        let badgeText: string | undefined
+        let badgeTone: 'primary' | 'warning' | 'neutral' | undefined
         if (ev.skipped) {
-          badgeText = ev.paid ? 'Omitido · Pagado' : 'Omitido';
-          badgeTone = ev.paid ? 'warning' : 'neutral';
+          badgeText = ev.paid ? 'Omitido · Pagado' : 'Omitido'
+          badgeTone = ev.paid ? 'warning' : 'neutral'
         } else if (ev.paid) {
-          badgeText = ev.historicalDetailsUnknown ? 'Pagado · Datos parciales' : 'Pagado';
-          badgeTone = ev.historicalDetailsUnknown ? 'warning' : 'primary';
+          badgeText = ev.historicalDetailsUnknown ? 'Pagado · Datos parciales' : 'Pagado'
+          badgeTone = ev.historicalDetailsUnknown ? 'warning' : 'primary'
         } else if (ev.isException) {
-          badgeText = 'Excepción';
-          badgeTone = 'warning';
+          badgeText = 'Excepción'
+          badgeTone = 'warning'
         }
 
-        const dateShort = formatSpanishDate(ev.scheduledDateISO, 'short');
-        const subtitle = `${isDeferred ? (ev.paid ? 'Previsto · ' : 'Vencido · ') : ''}${getSourceLabel(ev)}`;
-        const dateAndSubtitle = `${dateShort} · ${subtitle}`;
-        const formattedBalanceAfter = `${isDeferred ? 'Saldo proyectado hoy' : 'Saldo'} ${formatCOP(ev.balanceAfter)}`;
+        const dateShort = formatSpanishDate(ev.scheduledDateISO, 'short')
+        const subtitle = `${isDeferred ? (ev.paid ? 'Previsto · ' : 'Vencido · ') : ''}${getSourceLabel(ev)}`
+        const dateAndSubtitle = `${dateShort} · ${subtitle}`
+        const formattedBalanceAfter = `${isDeferred ? 'Saldo proyectado hoy' : 'Saldo'} ${formatCOP(ev.balanceAfter)}`
         const canTogglePaid =
           (ev.source === 'rule' && (!ev.skipped || ev.paid)) ||
-          (ev.source === 'debt' && !!ev.debtId && firstDebtDates.get(ev.debtId) === ev.originalDateISO);
+          (ev.source === 'debt' &&
+            !!ev.debtId &&
+            firstDebtDates.get(ev.debtId) === ev.originalDateISO)
 
         items.push({
           key: `event:${ev.key}`,
@@ -800,19 +795,19 @@ export function LineaTemporalScreen({
             badgeTone,
             scheme,
           },
-        });
+        })
       }
     }
 
-    return items;
-  }, [allEvents, filter, scheme]);
+    return items
+  }, [allEvents, filter, scheme])
 
   const [dataSource] = useState(() =>
     createListDataSource<TimelineListTypes>({
       isContentEqualByType: {
         monthHeader: (oldItem, newItem) => {
-          const a = oldItem.data;
-          const b = newItem.data;
+          const a = oldItem.data
+          const b = newItem.data
           return (
             a.monthKey === b.monthKey &&
             a.monthLabel === b.monthLabel &&
@@ -820,11 +815,11 @@ export function LineaTemporalScreen({
             a.formattedNet === b.formattedNet &&
             a.netTone === b.netTone &&
             a.scheme === b.scheme
-          );
+          )
         },
         eventRow: (oldItem, newItem) => {
-          const a = oldItem.data;
-          const b = newItem.data;
+          const a = oldItem.data
+          const b = newItem.data
           return (
             a.eventKey === b.eventKey &&
             a.ruleId === b.ruleId &&
@@ -844,24 +839,24 @@ export function LineaTemporalScreen({
             a.badgeText === b.badgeText &&
             a.badgeTone === b.badgeTone &&
             a.scheme === b.scheme
-          );
+          )
         },
         emptyFilter: (oldItem, newItem) =>
           oldItem.data.filterLabel === newItem.data.filterLabel &&
           oldItem.data.scheme === newItem.data.scheme,
       },
     }),
-  );
+  )
 
   useLayoutEffect(() => {
-    dataSource.replaceData(listItems, false);
-  }, [dataSource, listItems]);
+    dataSource.replaceData(listItems, false)
+  }, [dataSource, listItems])
 
   useEffect(() => {
     return () => {
-      dataSource.release();
-    };
-  }, [dataSource]);
+      dataSource.release()
+    }
+  }, [dataSource])
 
   const emptyFilterNode = useMemo(
     () => (filterLabel: string) => (
@@ -882,7 +877,7 @@ export function LineaTemporalScreen({
       </View>
     ),
     [handleResetFilter, spacing.pageMargin, spacing.xl],
-  );
+  )
 
   const renderers = useMemo<ListRenderers<TimelineListTypes>>(
     () => ({
@@ -897,15 +892,12 @@ export function LineaTemporalScreen({
       emptyFilter: ({ item }) => emptyFilterNode(item.data.filterLabel),
     }),
     [emptyFilterNode, handleOpenDetail, handleTogglePaid],
-  );
+  )
 
-  const contentTopOffset = getFloatingHeaderContentOffset(insets.top, true);
+  const contentTopOffset = getFloatingHeaderContentOffset(insets.top, true)
 
   return (
-    <View
-      layout={{ flex: 1 }}
-      style={{ background: colors.background }}
-    >
+    <View layout={{ flex: 1 }} style={{ background: colors.background }}>
       {allEvents.length === 0 ? (
         <View
           layout={{
@@ -916,9 +908,11 @@ export function LineaTemporalScreen({
         >
           <EmptyStateCard
             title="Sin movimientos proyectados"
-            description={state.initialized || recoveryRawJson !== undefined
-              ? 'Agrega ingresos, gastos o deudas para ver tu cronograma de caja a 12 meses.'
-              : 'Agrega ingresos, gastos o deudas para ver tu cronograma de caja a 12 meses, o carga datos de ejemplo.'}
+            description={
+              state.initialized || recoveryRawJson !== undefined
+                ? 'Agrega ingresos, gastos o deudas para ver tu cronograma de caja a 12 meses.'
+                : 'Agrega ingresos, gastos o deudas para ver tu cronograma de caja a 12 meses, o carga datos de ejemplo.'
+            }
             icon={
               <Image
                 image={icons.timeline}
@@ -927,10 +921,14 @@ export function LineaTemporalScreen({
                 style={{ tintColor: colors.primary }}
               />
             }
-            primaryAction={!state.initialized && recoveryRawJson === undefined ? {
-              label: 'Cargar datos de ejemplo',
-              onPress: loadSampleData,
-            } : undefined}
+            primaryAction={
+              !state.initialized && recoveryRawJson === undefined
+                ? {
+                    label: 'Cargar datos de ejemplo',
+                    onPress: loadSampleData,
+                  }
+                : undefined
+            }
           />
         </View>
       ) : (
@@ -976,5 +974,5 @@ export function LineaTemporalScreen({
         }
       />
     </View>
-  );
+  )
 }

@@ -1,52 +1,52 @@
-export type { StackNavigationProp, TabNavigationProp } from 'nitro-ui-navigation';
+export type { StackNavigationProp, TabNavigationProp } from 'nitro-ui-navigation'
 
 export type ScreenRouteProp<
   ParamList extends Record<string, object | undefined>,
   RouteName extends keyof ParamList & string,
 > = {
-  readonly key: string;
-  readonly name: RouteName;
+  readonly key: string
+  readonly name: RouteName
 } & (undefined extends ParamList[RouteName]
   ? { readonly params?: ParamList[RouteName] }
-  : { readonly params: ParamList[RouteName] });
+  : { readonly params: ParamList[RouteName] })
 
 export type RootStackParamList = {
-  MainTabs: undefined;
-  PerfilConfig: undefined;
-  RespaldoJsonSheet: undefined;
-};
+  MainTabs: undefined
+  PerfilConfig: undefined
+  RespaldoJsonSheet: undefined
+}
 
 export type RootTabParamList = {
-  ResumenTab: undefined;
-  TimelineTab: undefined;
-  DebtsTab: undefined;
-  MovementsTab: undefined;
-};
+  ResumenTab: undefined
+  TimelineTab: undefined
+  DebtsTab: undefined
+  MovementsTab: undefined
+}
 
 export type ResumenStackParamList = {
-  ResumenHome: undefined;
-  AjustarSaldoSheet: undefined;
-  EditarPisoSheet: undefined;
-  WhatIfSheet: undefined;
-};
+  ResumenHome: undefined
+  AjustarSaldoSheet: undefined
+  EditarPisoSheet: undefined
+  WhatIfSheet: undefined
+}
 
 export type TimelineStackParamList = {
-  LineaTemporalHome: undefined;
-  MovimientoDetalle: { occurrenceKey: string };
-  ExcepcionPuntualSheet: { ruleId: string; originalDateISO: string };
-};
+  LineaTemporalHome: undefined
+  MovimientoDetalle: { occurrenceKey: string }
+  ExcepcionPuntualSheet: { ruleId: string; originalDateISO: string }
+}
 
 export type DebtsStackParamList = {
-  DeudasHome: undefined;
-  DeudaDetalle: { debtId: string };
-  SimularAbonoSheet: { debtId: string };
-  DeudaFormSheet: { debtId?: string };
-  PorCobrarFormSheet: { receivableId?: string };
-};
+  DeudasHome: undefined
+  DeudaDetalle: { debtId: string }
+  SimularAbonoSheet: { debtId: string }
+  DeudaFormSheet: { debtId?: string }
+  PorCobrarFormSheet: { receivableId?: string }
+}
 
 export type MovementsStackParamList = {
-  MovimientosHome: undefined;
-  MovimientoFormSheet: { ruleId?: string };
-  TransferirBolsillosSheet: undefined;
-  ConfigurarBolsilloSheet: undefined;
-};
+  MovimientosHome: undefined
+  MovimientoFormSheet: { ruleId?: string }
+  TransferirBolsillosSheet: undefined
+  ConfigurarBolsilloSheet: undefined
+}

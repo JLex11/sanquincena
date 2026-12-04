@@ -1,89 +1,77 @@
-import { useMemo, useState } from 'react';
-import { useNavigation } from 'nitro-ui-navigation';
-import {
-  Text,
-  View,
-  useKeyboardInset,
-  useSafeAreaInsets,
-} from 'nitro-ui-renderer';
-import { MoneyInput } from '../../components/MoneyInput';
+import { useNavigation } from 'nitro-ui-navigation'
+import { Text, useKeyboardInset, useSafeAreaInsets, View } from 'nitro-ui-renderer'
+import { useMemo, useState } from 'react'
+import { MoneyInput } from '../../components/MoneyInput'
 import {
   Button,
   Card,
   SegmentedControl,
   type SegmentedOption,
   SheetFormLayout,
-} from '../../components/ui';
-import { formatCOP, formatSpanishDate } from '../../domain/format';
-import type {
-  ResumenStackParamList,
-  StackNavigationProp,
-} from '../../navigation/types';
-import { useFinancialStore } from '../../state/FinancialStore';
-import { useTheme } from '../../theme/tokens';
+} from '../../components/ui'
+import { formatCOP, formatSpanishDate } from '../../domain/format'
+import type { ResumenStackParamList, StackNavigationProp } from '../../navigation/types'
+import { useFinancialStore } from '../../state/FinancialStore'
+import { useTheme } from '../../theme/tokens'
 
-type ReconcileMode = 'total' | 'pockets';
+type ReconcileMode = 'total' | 'pockets'
 
 const MODE_OPTIONS: ReadonlyArray<SegmentedOption<ReconcileMode>> = [
   { value: 'total', label: 'Saldo total' },
   { value: 'pockets', label: 'Por bolsillo' },
-];
+]
 
 export function AjustarSaldoSheet() {
-  const { state, todayISO, adjustRealBalanceToday } = useFinancialStore();
-  const { colors, fonts, spacing, typography } = useTheme();
-  const insets = useSafeAreaInsets();
-  const keyboardInset = useKeyboardInset();
+  const { state, todayISO, reconcileBalanceToday } = useFinancialStore()
+  const { colors, fonts, spacing, typography } = useTheme()
+  const insets = useSafeAreaInsets()
+  const keyboardInset = useKeyboardInset()
   const navigation =
-    useNavigation<StackNavigationProp<ResumenStackParamList, 'AjustarSaldoSheet'>>();
+    useNavigation<StackNavigationProp<ResumenStackParamList, 'AjustarSaldoSheet'>>()
 
-  const currentTotal =
-    state.pockets.operatingBalance + state.pockets.remuneratedBalance;
+  const currentTotal = state.pockets.operatingBalance + state.pockets.remuneratedBalance
 
-  const [mode, setMode] = useState<ReconcileMode>('total');
+  const [mode, setMode] = useState<ReconcileMode>('total')
   const [totalAmount, setTotalAmount] = useState<number>(() =>
     Math.max(0, Math.round(currentTotal)),
-  );
+  )
   const [operatingAmount, setOperatingAmount] = useState<number>(() =>
     Math.max(0, Math.round(state.pockets.operatingBalance)),
-  );
+  )
   const [remuneratedAmount, setRemuneratedAmount] = useState<number>(() =>
     Math.max(0, Math.round(state.pockets.remuneratedBalance)),
-  );
+  )
 
   const handleModeChange = (nextMode: ReconcileMode) => {
-    if (nextMode === mode) return;
+    if (nextMode === mode) return
     if (nextMode === 'pockets') {
-      const nextRemunerated = Math.max(
-        0,
-        Math.round(state.pockets.remuneratedBalance),
-      );
-      setRemuneratedAmount(nextRemunerated);
-      setOperatingAmount(Math.max(0, totalAmount - nextRemunerated));
+      const nextRemunerated = Math.max(0, Math.round(state.pockets.remuneratedBalance))
+      setRemuneratedAmount(nextRemunerated)
+      setOperatingAmount(Math.max(0, totalAmount - nextRemunerated))
     } else {
-      setTotalAmount(Math.max(0, operatingAmount + remuneratedAmount));
+      setTotalAmount(Math.max(0, operatingAmount + remuneratedAmount))
     }
-    setMode(nextMode);
-  };
+    setMode(nextMode)
+  }
 
   const preview = useMemo(() => {
     if (mode === 'total') {
-      const nextRemunerated = state.pockets.remuneratedBalance;
-      const nextOperating = totalAmount - nextRemunerated;
+      const nextRemunerated = state.pockets.remuneratedBalance
+      const nextOperating = totalAmount - nextRemunerated
       return {
         nextOperating,
         nextRemunerated,
         nextTotal: totalAmount,
         delta: totalAmount - currentTotal,
-      };
+      }
     }
-    const nextTotal = operatingAmount + remuneratedAmount;
+    const nextTotal = operatingAmount + remuneratedAmount
     return {
       nextOperating: operatingAmount,
       nextRemunerated: remuneratedAmount,
       nextTotal,
       delta: nextTotal - currentTotal,
-    };
+    }
   }, [
     mode,
     totalAmount,
@@ -91,23 +79,23 @@ export function AjustarSaldoSheet() {
     remuneratedAmount,
     state.pockets.remuneratedBalance,
     currentTotal,
-  ]);
+  ])
 
   const handleSave = () => {
     if (mode === 'total') {
-      adjustRealBalanceToday({
+      reconcileBalanceToday({
         totalOperatingAdjustment: totalAmount,
-      });
+      })
     } else {
-      adjustRealBalanceToday({
+      reconcileBalanceToday({
         operatingBalance: operatingAmount,
         remuneratedBalance: remuneratedAmount,
-      });
+      })
     }
-    navigation.goBack();
-  };
+    navigation.goBack()
+  }
 
-  const keyboardOpen = keyboardInset > 0;
+  const keyboardOpen = keyboardInset > 0
 
   return (
     <SheetFormLayout
@@ -172,7 +160,9 @@ export function AjustarSaldoSheet() {
             fontSize={typography.bodySm.fontSize}
             lineHeight={typography.bodySm.lineHeight}
           >
-            Este saldo total es menor que tu bolsillo remunerado; tu cuenta operativa quedará en sobregiro ({formatCOP(preview.nextOperating)}). Si retiraste de tu bolsillo remunerado, usa "Por bolsillo".
+            Este saldo total es menor que tu bolsillo remunerado; tu cuenta operativa quedará en
+            sobregiro ({formatCOP(preview.nextOperating)}). Si retiraste de tu bolsillo remunerado,
+            usa "Por bolsillo".
           </Text>
         </Card>
       ) : null}
@@ -267,5 +257,5 @@ export function AjustarSaldoSheet() {
         </View>
       </Card>
     </SheetFormLayout>
-  );
+  )
 }

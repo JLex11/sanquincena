@@ -1,38 +1,38 @@
-import { useCallback, useMemo, useState } from 'react';
-import { Text, View } from 'nitro-ui-renderer';
+import { Text, View } from 'nitro-ui-renderer'
+import { useCallback, useMemo, useState } from 'react'
 import {
   Button,
   Card,
   type FieldQuickAction,
   SheetFormLayout,
-  TextField,
   sanitizeDecimalInput,
-} from '../../components/ui';
-import { formatCOP } from '../../domain/format';
-import type { MovementsStackParamList, StackNavigationProp } from '../../navigation/types';
-import { useFinancialStore } from '../../state/FinancialStore';
-import { useTheme } from '../../theme/tokens';
+  TextField,
+} from '../../components/ui'
+import { formatCOP } from '../../domain/format'
+import type { MovementsStackParamList, StackNavigationProp } from '../../navigation/types'
+import { useFinancialStore } from '../../state/FinancialStore'
+import { useTheme } from '../../theme/tokens'
 
-const RATE_PRESETS = ['0', '8', '10', '12'] as const;
+const RATE_PRESETS = ['0', '8', '10', '12'] as const
 
 export function ConfigurarBolsilloSheet({
   navigation,
 }: {
-  navigation: StackNavigationProp<MovementsStackParamList, 'ConfigurarBolsilloSheet'>;
+  navigation: StackNavigationProp<MovementsStackParamList, 'ConfigurarBolsilloSheet'>
 }) {
-  const { state, updateRemuneratedRateEA } = useFinancialStore();
-  const { colors, fonts, spacing, typography } = useTheme();
+  const { state, updateRemuneratedRateEA } = useFinancialStore()
+  const { colors, fonts, spacing, typography } = useTheme()
 
   const [rate, setRate] = useState(
     String(Number((state.pockets.remuneratedRateEA * 100).toFixed(4))),
-  );
-  const [error, setError] = useState('');
+  )
+  const [error, setError] = useState('')
 
   const handleBeforeRateChange = useCallback(
     (edit: { text: string; proposedText: string }) =>
       sanitizeDecimalInput(edit.text, edit.proposedText, 2, 7),
     [],
-  );
+  )
 
   const quickActions: ReadonlyArray<FieldQuickAction> = useMemo(
     () =>
@@ -40,29 +40,29 @@ export function ConfigurarBolsilloSheet({
         label: `${preset}%`,
         active: rate === preset,
         onPress: () => {
-          setRate(preset);
-          setError('');
+          setRate(preset)
+          setError('')
         },
       })),
     [rate],
-  );
+  )
 
   const parsedRate = useMemo(() => {
-    const normalized = rate.trim().replace(',', '.');
-    if (normalized === '' || !/^\d+(?:\.\d+)?$/.test(normalized)) return null;
-    const value = Number(normalized);
-    if (!Number.isFinite(value) || value < 0 || value > 1000) return null;
-    return value;
-  }, [rate]);
+    const normalized = rate.trim().replace(',', '.')
+    if (normalized === '' || !/^\d+(?:\.\d+)?$/.test(normalized)) return null
+    const value = Number(normalized)
+    if (!Number.isFinite(value) || value < 0 || value > 1000) return null
+    return value
+  }, [rate])
 
   const estimatedAnnualYield = useMemo(() => {
-    if (parsedRate === null || state.pockets.remuneratedBalance <= 0) return 0;
-    return Math.round(state.pockets.remuneratedBalance * (parsedRate / 100));
-  }, [parsedRate, state.pockets.remuneratedBalance]);
+    if (parsedRate === null || state.pockets.remuneratedBalance <= 0) return 0
+    return Math.round(state.pockets.remuneratedBalance * (parsedRate / 100))
+  }, [parsedRate, state.pockets.remuneratedBalance])
 
   const save = () => {
-    const normalized = rate.trim().replace(',', '.');
-    const value = Number(normalized);
+    const normalized = rate.trim().replace(',', '.')
+    const value = Number(normalized)
     if (
       normalized === '' ||
       !/^\d+(?:\.\d+)?$/.test(normalized) ||
@@ -70,12 +70,12 @@ export function ConfigurarBolsilloSheet({
       value < 0 ||
       value > 1000
     ) {
-      setError('Ingresa una tasa válida entre 0 y 1000 %.');
-      return;
+      setError('Ingresa una tasa válida entre 0 y 1000 %.')
+      return
     }
-    updateRemuneratedRateEA(value / 100);
-    navigation.goBack();
-  };
+    updateRemuneratedRateEA(value / 100)
+    navigation.goBack()
+  }
 
   return (
     <SheetFormLayout
@@ -90,12 +90,7 @@ export function ConfigurarBolsilloSheet({
             layout={{ flex: 1 }}
             onPress={() => navigation.goBack()}
           />
-          <Button
-            title="Guardar tasa"
-            variant="primary"
-            layout={{ flex: 1 }}
-            onPress={save}
-          />
+          <Button title="Guardar tasa" variant="primary" layout={{ flex: 1 }} onPress={save} />
         </View>
       }
     >
@@ -107,8 +102,8 @@ export function ConfigurarBolsilloSheet({
         accessibilityLabel="Tasa efectiva anual en porcentaje"
         onBeforeTextChange={handleBeforeRateChange}
         onChangeText={(nextText) => {
-          setRate(nextText);
-          if (error) setError('');
+          setRate(nextText)
+          if (error) setError('')
         }}
         quickActions={quickActions}
         error={error}
@@ -166,5 +161,5 @@ export function ConfigurarBolsilloSheet({
         </View>
       </Card>
     </SheetFormLayout>
-  );
+  )
 }

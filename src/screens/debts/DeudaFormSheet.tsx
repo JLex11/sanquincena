@@ -1,103 +1,94 @@
-import { useCallback, useMemo, useState } from 'react';
-import { Text, View, useKeyboardInset } from 'nitro-ui-renderer';
-import { MoneyInput } from '../../components/MoneyInput';
+import { Text, useKeyboardInset, View } from 'nitro-ui-renderer'
+import { useCallback, useMemo, useState } from 'react'
+import { MoneyInput } from '../../components/MoneyInput'
 import {
   Badge,
   Button,
   Card,
   SegmentedControl,
   SheetFormLayout,
-  TextField,
-  ToggleSwitch,
   sanitizeDayInput,
   sanitizeDecimalInput,
-} from '../../components/ui';
-import { generateDebtSchedule } from '../../domain/amortization';
-import { formatCOP } from '../../domain/format';
-import type { Debt, DebtKind } from '../../domain/types';
+  TextField,
+  ToggleSwitch,
+} from '../../components/ui'
+import { generateDebtSchedule } from '../../domain/amortization'
+import { formatCOP } from '../../domain/format'
+import type { Debt, DebtKind } from '../../domain/types'
 import type {
   DebtsStackParamList,
   ScreenRouteProp,
   StackNavigationProp,
-} from '../../navigation/types';
-import { useFinancialStore } from '../../state/FinancialStore';
-import { useTheme } from '../../theme/tokens';
+} from '../../navigation/types'
+import { useFinancialStore } from '../../state/FinancialStore'
+import { useTheme } from '../../theme/tokens'
 
 export interface DeudaFormSheetProps {
-  navigation: StackNavigationProp<DebtsStackParamList, 'DeudaFormSheet'>;
-  route: ScreenRouteProp<DebtsStackParamList, 'DeudaFormSheet'>;
+  navigation: StackNavigationProp<DebtsStackParamList, 'DeudaFormSheet'>
+  route: ScreenRouteProp<DebtsStackParamList, 'DeudaFormSheet'>
 }
 
 interface FormErrors {
-  name?: string;
-  balance?: string;
-  monthlyPayment?: string;
-  annualRate?: string;
-  cutoffDay?: string;
-  paymentDay?: string;
+  name?: string
+  balance?: string
+  monthlyPayment?: string
+  annualRate?: string
+  cutoffDay?: string
+  paymentDay?: string
 }
 
 export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
-  const debtId = route.params?.debtId;
-  const { state, todayISO, upsertDebt, deleteDebt } = useFinancialStore();
-  const { colors, fonts, spacing, typography } = useTheme();
-  const keyboardInset = useKeyboardInset();
+  const debtId = route.params?.debtId
+  const { state, todayISO, upsertDebt, deleteDebt } = useFinancialStore()
+  const { colors, fonts, spacing, typography } = useTheme()
+  const keyboardInset = useKeyboardInset()
 
   const existing = useMemo(
     () => (debtId ? state.debts.find((d) => d.id === debtId) : undefined),
     [state.debts, debtId],
-  );
+  )
 
-  const [name, setName] = useState<string>(() => existing?.name ?? '');
-  const [kind, setKind] = useState<DebtKind>(
-    () => existing?.kind ?? 'credit_card',
-  );
-  const [balance, setBalance] = useState<number>(() => existing?.balance ?? 0);
-  const [monthlyPayment, setMonthlyPayment] = useState<number>(
-    () => existing?.monthlyPayment ?? 0,
-  );
+  const [name, setName] = useState<string>(() => existing?.name ?? '')
+  const [kind, setKind] = useState<DebtKind>(() => existing?.kind ?? 'credit_card')
+  const [balance, setBalance] = useState<number>(() => existing?.balance ?? 0)
+  const [monthlyPayment, setMonthlyPayment] = useState<number>(() => existing?.monthlyPayment ?? 0)
   const [annualRateText, setAnnualRateText] = useState<string>(() =>
-    existing
-      ? Number((existing.annualRateEA * 100).toFixed(2)).toString()
-      : '',
-  );
+    existing ? Number((existing.annualRateEA * 100).toFixed(2)).toString() : '',
+  )
   const [cutoffDayText, setCutoffDayText] = useState<string>(() =>
     existing ? String(existing.cutoffDay) : '15',
-  );
+  )
   const [paymentDayText, setPaymentDayText] = useState<string>(() =>
     existing ? String(existing.paymentDay) : '28',
-  );
-  const [active, setActive] = useState<boolean>(() => existing?.active ?? true);
-  const [errors, setErrors] = useState<FormErrors>({});
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  )
+  const [active, setActive] = useState<boolean>(() => existing?.active ?? true)
+  const [errors, setErrors] = useState<FormErrors>({})
+  const [confirmDelete, setConfirmDelete] = useState(false)
 
   const handleBeforeRateChange = useCallback(
     (edit: { text: string; proposedText: string }) =>
       sanitizeDecimalInput(edit.text, edit.proposedText),
     [],
-  );
+  )
 
   const handleBeforeDayChange = useCallback(
     (edit: { proposedText: string }) => sanitizeDayInput(edit.proposedText),
     [],
-  );
+  )
 
   const parsedRateValue = useMemo(() => {
-    const val = Number.parseFloat(annualRateText.replace(',', '.'));
-    return annualRateText.trim() !== '' &&
-      Number.isFinite(val) &&
-      val >= 0 &&
-      val <= 1000
+    const val = Number.parseFloat(annualRateText.replace(',', '.'))
+    return annualRateText.trim() !== '' && Number.isFinite(val) && val >= 0 && val <= 1000
       ? val
-      : null;
-  }, [annualRateText]);
+      : null
+  }, [annualRateText])
 
   const schedulePreview = useMemo(() => {
     if (balance <= 0 || monthlyPayment <= 0 || parsedRateValue === null) {
-      return null;
+      return null
     }
-    const cutoff = Number.parseInt(cutoffDayText, 10);
-    const payment = Number.parseInt(paymentDayText, 10);
+    const cutoff = Number.parseInt(cutoffDayText, 10)
+    const payment = Number.parseInt(paymentDayText, 10)
     const draft: Debt = {
       id: existing?.id ?? 'preview',
       name: name.trim() || 'Deuda',
@@ -109,8 +100,8 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
       paymentDay: Number.isInteger(payment) && payment >= 1 && payment <= 31 ? payment : 28,
       active: true,
       extraPayments: existing?.extraPayments ?? [],
-    };
-    return generateDebtSchedule(draft, todayISO, 240);
+    }
+    return generateDebtSchedule(draft, todayISO, 240)
   }, [
     balance,
     monthlyPayment,
@@ -121,44 +112,44 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
     name,
     kind,
     todayISO,
-  ]);
+  ])
 
   const handleSave = () => {
-    const nextErrors: FormErrors = {};
-    const trimmedName = name.trim();
+    const nextErrors: FormErrors = {}
+    const trimmedName = name.trim()
     if (trimmedName.length === 0) {
-      nextErrors.name = 'Ingresa un nombre para identificar esta deuda.';
+      nextErrors.name = 'Ingresa un nombre para identificar esta deuda.'
     }
     if (!Number.isFinite(balance) || balance < 0) {
-      nextErrors.balance = 'El saldo no puede ser negativo.';
+      nextErrors.balance = 'El saldo no puede ser negativo.'
     }
     if (!Number.isFinite(monthlyPayment) || monthlyPayment <= 0) {
-      nextErrors.monthlyPayment = 'La cuota mensual debe ser mayor a $0.';
+      nextErrors.monthlyPayment = 'La cuota mensual debe ser mayor a $0.'
     }
 
-    const parsedRate = Number.parseFloat(annualRateText.replace(',', '.'));
+    const parsedRate = Number.parseFloat(annualRateText.replace(',', '.'))
     if (
       annualRateText.trim() === '' ||
       !Number.isFinite(parsedRate) ||
       parsedRate < 0 ||
       parsedRate > 1000
     ) {
-      nextErrors.annualRate = 'Ingresa una tasa E.A. válida (0% o mayor).';
+      nextErrors.annualRate = 'Ingresa una tasa E.A. válida (0% o mayor).'
     }
 
-    const cutoffDay = Number.parseInt(cutoffDayText, 10);
+    const cutoffDay = Number.parseInt(cutoffDayText, 10)
     if (!Number.isInteger(cutoffDay) || cutoffDay < 1 || cutoffDay > 31) {
-      nextErrors.cutoffDay = 'Día entre 1 y 31.';
+      nextErrors.cutoffDay = 'Día entre 1 y 31.'
     }
 
-    const paymentDay = Number.parseInt(paymentDayText, 10);
+    const paymentDay = Number.parseInt(paymentDayText, 10)
     if (!Number.isInteger(paymentDay) || paymentDay < 1 || paymentDay > 31) {
-      nextErrors.paymentDay = 'Día entre 1 y 31.';
+      nextErrors.paymentDay = 'Día entre 1 y 31.'
     }
 
     if (Object.keys(nextErrors).length > 0) {
-      setErrors(nextErrors);
-      return;
+      setErrors(nextErrors)
+      return
     }
 
     upsertDebt({
@@ -171,12 +162,12 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
       cutoffDay,
       paymentDay,
       active,
-    });
-    navigation.goBack();
-  };
+    })
+    navigation.goBack()
+  }
 
-  const firstMonthRow = schedulePreview?.rows[0];
-  const compact = keyboardInset > 0;
+  const firstMonthRow = schedulePreview?.rows[0]
+  const compact = keyboardInset > 0
 
   return (
     <SheetFormLayout
@@ -205,9 +196,9 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
         value={name}
         placeholder="Ej. Tarjeta Nu o Crédito libre"
         onChangeText={(nextText) => {
-          setName(nextText);
+          setName(nextText)
           if (errors.name) {
-            setErrors((prev) => ({ ...prev, name: undefined }));
+            setErrors((prev) => ({ ...prev, name: undefined }))
           }
         }}
         error={errors.name}
@@ -238,9 +229,9 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
         value={balance}
         initialEmptyIfZero={!existing}
         onChangeValue={(value) => {
-          setBalance(value);
+          setBalance(value)
           if (errors.balance) {
-            setErrors((prev) => ({ ...prev, balance: undefined }));
+            setErrors((prev) => ({ ...prev, balance: undefined }))
           }
         }}
         error={errors.balance}
@@ -250,9 +241,9 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
         label="Cuota mensual"
         value={monthlyPayment}
         onChangeValue={(value) => {
-          setMonthlyPayment(value);
+          setMonthlyPayment(value)
           if (errors.monthlyPayment) {
-            setErrors((prev) => ({ ...prev, monthlyPayment: undefined }));
+            setErrors((prev) => ({ ...prev, monthlyPayment: undefined }))
           }
         }}
         error={errors.monthlyPayment}
@@ -266,9 +257,9 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
         accessibilityLabel="Tasa efectiva anual en porcentaje"
         onBeforeTextChange={handleBeforeRateChange}
         onChangeText={(nextText) => {
-          setAnnualRateText(nextText);
+          setAnnualRateText(nextText)
           if (errors.annualRate) {
-            setErrors((prev) => ({ ...prev, annualRate: undefined }));
+            setErrors((prev) => ({ ...prev, annualRate: undefined }))
           }
         }}
         error={errors.annualRate}
@@ -282,9 +273,9 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
           accessibilityLabel="Día de corte"
           onBeforeTextChange={handleBeforeDayChange}
           onChangeText={(nextText) => {
-            setCutoffDayText(nextText);
+            setCutoffDayText(nextText)
             if (errors.cutoffDay) {
-              setErrors((prev) => ({ ...prev, cutoffDay: undefined }));
+              setErrors((prev) => ({ ...prev, cutoffDay: undefined }))
             }
           }}
           error={errors.cutoffDay}
@@ -298,9 +289,9 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
           accessibilityLabel="Día de pago"
           onBeforeTextChange={handleBeforeDayChange}
           onChangeText={(nextText) => {
-            setPaymentDayText(nextText);
+            setPaymentDayText(nextText)
             if (errors.paymentDay) {
-              setErrors((prev) => ({ ...prev, paymentDay: undefined }));
+              setErrors((prev) => ({ ...prev, paymentDay: undefined }))
             }
           }}
           error={errors.paymentDay}
@@ -386,7 +377,8 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
                 fontSize={typography.bodySm.fontSize}
                 lineHeight={typography.bodySm.lineHeight}
               >
-                ¿Eliminar "{existing.name}"? Esta acción borrará su cronograma e historial de abonos.
+                ¿Eliminar "{existing.name}"? Esta acción borrará su cronograma e historial de
+                abonos.
               </Text>
               <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
                 <Button
@@ -402,8 +394,8 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
                   size="sm"
                   layout={{ flex: 1 }}
                   onPress={() => {
-                    deleteDebt(existing.id);
-                    navigation.goBack();
+                    deleteDebt(existing.id)
+                    navigation.goBack()
                   }}
                 />
               </View>
@@ -419,5 +411,5 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
         </View>
       ) : null}
     </SheetFormLayout>
-  );
+  )
 }

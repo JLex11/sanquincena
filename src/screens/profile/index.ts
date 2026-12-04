@@ -1,1 +1,1 @@
-export { PerfilConfigScreen, type PerfilConfigScreenProps } from './PerfilConfigScreen';
+export { PerfilConfigScreen, type PerfilConfigScreenProps } from './PerfilConfigScreen'

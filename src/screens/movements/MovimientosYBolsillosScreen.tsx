@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigation } from 'nitro-ui-navigation';
+import { useNavigation } from 'nitro-ui-navigation'
 import {
   AnimationCurve,
   Image,
@@ -7,11 +6,12 @@ import {
   ScrollViewContent,
   TapGestureRecognizer,
   Text,
+  useSafeAreaInsets,
   View,
   type ViewRef,
-  useSafeAreaInsets,
-} from 'nitro-ui-renderer';
-import { icons } from '../../assets/icons';
+} from 'nitro-ui-renderer'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { icons } from '../../assets/icons'
 import {
   Badge,
   Button,
@@ -19,34 +19,33 @@ import {
   EmptyStateCard,
   FloatingHeader,
   FloatingIconButton,
-  SegmentedControl,
   getFloatingBottomContentOffset,
   getFloatingHeaderContentOffset,
+  SegmentedControl,
   type SegmentedOption,
   ToggleSwitch,
-} from '../../components/ui';
-import { useAccessibility } from '../../components/ui/useAccessibility';
-import { formatCOP, formatSpanishDate } from '../../domain/format';
-import type { MovementRule } from '../../domain/types';
+} from '../../components/ui'
+import { formatCOP, formatSpanishDate } from '../../domain/format'
+import type { MovementRule } from '../../domain/types'
 import type {
   MovementsStackParamList,
   RootStackParamList,
   StackNavigationProp,
-} from '../../navigation/types';
-import { useFinancialStore } from '../../state/FinancialStore';
-import { useTheme } from '../../theme/tokens';
+} from '../../navigation/types'
+import { useFinancialStore } from '../../state/FinancialStore'
+import { useTheme } from '../../theme/tokens'
 
 export interface MovimientosYBolsillosScreenProps {
-  navigation?: StackNavigationProp<MovementsStackParamList, 'MovimientosHome'>;
+  navigation?: StackNavigationProp<MovementsStackParamList, 'MovimientosHome'>
 }
 
-type RuleFilter = 'all' | 'income' | 'expense';
+type RuleFilter = 'all' | 'income' | 'expense'
 
 const FILTER_OPTIONS: ReadonlyArray<SegmentedOption<RuleFilter>> = [
   { value: 'all', label: 'Todos' },
   { value: 'income', label: 'Ingresos' },
   { value: 'expense', label: 'Gastos' },
-];
+]
 
 const SHORT_MONTHS = [
   'Ene',
@@ -61,74 +60,72 @@ const SHORT_MONTHS = [
   'Oct',
   'Nov',
   'Dic',
-] as const;
+] as const
 
 function formatRuleSchedule(rule: MovementRule): string {
   switch (rule.frequency) {
     case 'once':
-      return `Único · ${formatSpanishDate(rule.startDateISO, 'short')}`;
+      return `Único · ${formatSpanishDate(rule.startDateISO, 'short')}`
     case 'monthly':
-      return `Mensual · Día ${rule.dayOfMonth ?? 1}`;
+      return `Mensual · Día ${rule.dayOfMonth ?? 1}`
     case 'semiannual': {
-      const [m1, m2] = rule.semiannualMonths ?? [6, 12];
-      const name1 = SHORT_MONTHS[m1 - 1] ?? 'Jun';
-      const name2 = SHORT_MONTHS[m2 - 1] ?? 'Dic';
-      return `Semestral · ${name1} y ${name2}`;
+      const [m1, m2] = rule.semiannualMonths ?? [6, 12]
+      const name1 = SHORT_MONTHS[m1 - 1] ?? 'Jun'
+      const name2 = SHORT_MONTHS[m2 - 1] ?? 'Dic'
+      return `Semestral · ${name1} y ${name2}`
     }
     case 'monthly_buffer':
-      return `Colchón mensual · Día ${rule.dayOfMonth ?? 20}`;
+      return `Colchón mensual · Día ${rule.dayOfMonth ?? 20}`
   }
 }
 
 interface RuleRowProps {
-  rule: MovementRule;
-  isLast: boolean;
-  onEdit: (ruleId: string) => void;
-  onToggleActive: (ruleId: string, nextActive: boolean) => void;
+  rule: MovementRule
+  isLast: boolean
+  onEdit: (ruleId: string) => void
+  onToggleActive: (ruleId: string, nextActive: boolean) => void
 }
 
 function RuleRow({ rule, isLast, onEdit, onToggleActive }: RuleRowProps) {
-  const { colors, fonts, motion, spacing, typography } = useTheme();
-  const rowRef = useRef<ViewRef | null>(null);
-  const onEditRef = useRef(onEdit);
-  const ruleIdRef = useRef(rule.id);
-  onEditRef.current = onEdit;
-  ruleIdRef.current = rule.id;
+  const { colors, fonts, motion, spacing, typography } = useTheme()
+  const rowRef = useRef<ViewRef | null>(null)
+  const onEditRef = useRef(onEdit)
+  const ruleIdRef = useRef(rule.id)
+  onEditRef.current = onEdit
+  ruleIdRef.current = rule.id
 
-  const [tapGesture] = useState(() => new TapGestureRecognizer());
-  const gestureRecognizers = useMemo(() => [tapGesture], [tapGesture]);
+  const [tapGesture] = useState(() => new TapGestureRecognizer())
+  const gestureRecognizers = useMemo(() => [tapGesture], [tapGesture])
 
   useEffect(() => {
     tapGesture.onTap = () => {
-      const view = rowRef.current;
+      const view = rowRef.current
       if (view) {
         view
           .animate(motion.stateChange * 0.5, AnimationCurve.EaseOut, () => {
-            view.setScale(0.985, 0.985, 1);
+            view.setScale(0.985, 0.985, 1)
           })
-          .startAnimation();
+          .startAnimation()
         view
           .animateSpring(motion.stateChange, 0.85, () => {
-            view.setScale(1, 1, 1);
+            view.setScale(1, 1, 1)
           })
-          .startAnimation(motion.stateChange * 0.45);
+          .startAnimation(motion.stateChange * 0.45)
       }
-      onEditRef.current(ruleIdRef.current);
-    };
-  }, [tapGesture, motion.stateChange]);
+      onEditRef.current(ruleIdRef.current)
+    }
+  }, [tapGesture, motion.stateChange])
 
   useEffect(() => {
     return () => {
-      tapGesture.dispose();
-    };
-  }, [tapGesture]);
+      tapGesture.dispose()
+    }
+  }, [tapGesture])
 
-  const signedAmount = formatCOP(
-    rule.kind === 'income' ? rule.amount : -rule.amount,
-    { signed: true },
-  );
-  const pocketLabel =
-    rule.pocketId === 'remunerated' ? 'Remunerado' : 'Operativa';
+  const signedAmount = formatCOP(rule.kind === 'income' ? rule.amount : -rule.amount, {
+    signed: true,
+  })
+  const pocketLabel = rule.pocketId === 'remunerated' ? 'Remunerado' : 'Operativa'
 
   return (
     <View>
@@ -172,9 +169,7 @@ function RuleRow({ rule, isLast, onEdit, onToggleActive }: RuleRowProps) {
               >
                 {rule.title}
               </Text>
-              {!rule.active ? (
-                <Badge label="Pausado" tone="neutral" size="sm" />
-              ) : null}
+              {!rule.active ? <Badge label="Pausado" tone="neutral" size="sm" /> : null}
             </View>
 
             <Text
@@ -213,86 +208,72 @@ function RuleRow({ rule, isLast, onEdit, onToggleActive }: RuleRowProps) {
         />
       ) : null}
     </View>
-  );
+  )
 }
 
 export function MovimientosYBolsillosScreen({
   navigation: propNavigation,
 }: MovimientosYBolsillosScreenProps) {
   const hookNavigation =
-    useNavigation<
-      StackNavigationProp<MovementsStackParamList, 'MovimientosHome'>
-    >();
-  const rootNavigation = useNavigation<StackNavigationProp<RootStackParamList>>();
-  const navigation = propNavigation ?? hookNavigation;
+    useNavigation<StackNavigationProp<MovementsStackParamList, 'MovimientosHome'>>()
+  const rootNavigation = useNavigation<StackNavigationProp<RootStackParamList>>()
+  const navigation = propNavigation ?? hookNavigation
 
-  const {
-    state,
-    horizonDays,
-    projection,
-    toggleRuleActive,
-    confirmPocketTransfer,
-  } = useFinancialStore();
-  const { colors, fonts, motion, spacing, typography } =
-    useTheme();
-  const insets = useSafeAreaInsets();
+  const { state, horizonDays, projection, toggleRuleActive, confirmPocketTransfer } =
+    useFinancialStore()
+  const { colors, fonts, motion, spacing, typography } = useTheme()
+  const insets = useSafeAreaInsets()
 
-  const [ruleFilter, setRuleFilter] = useState<RuleFilter>('all');
-  const [confirmTransferId, setConfirmTransferId] = useState<string | null>(null);
-  const [transferError, setTransferError] = useState('');
-  const pendingTransfers = state.transfers.filter((transfer) => !transfer.completedAtISO);
-  const completedTransfers = state.transfers.filter((transfer) => transfer.completedAtISO);
+  const [ruleFilter, setRuleFilter] = useState<RuleFilter>('all')
+  const [confirmTransferId, setConfirmTransferId] = useState<string | null>(null)
+  const [transferError, setTransferError] = useState('')
+  const pendingTransfers = state.transfers.filter((transfer) => !transfer.completedAtISO)
+  const completedTransfers = state.transfers.filter((transfer) => transfer.completedAtISO)
 
-  const remuneratedCardRef = useRef<ViewRef | null>(null);
+  const remuneratedCardRef = useRef<ViewRef | null>(null)
   const openConfigSheetRef = useRef(() => {
-    navigation.navigate('ConfigurarBolsilloSheet');
-  });
+    navigation.navigate('ConfigurarBolsilloSheet')
+  })
   openConfigSheetRef.current = () => {
-    navigation.navigate('ConfigurarBolsilloSheet');
-  };
+    navigation.navigate('ConfigurarBolsilloSheet')
+  }
 
-  const [remuneratedTap] = useState(() => new TapGestureRecognizer());
-  const remuneratedTapRecognizers = useMemo(
-    () => [remuneratedTap],
-    [remuneratedTap],
-  );
+  const [remuneratedTap] = useState(() => new TapGestureRecognizer())
+  const remuneratedTapRecognizers = useMemo(() => [remuneratedTap], [remuneratedTap])
 
   useEffect(() => {
     remuneratedTap.onTap = () => {
-      const view = remuneratedCardRef.current;
+      const view = remuneratedCardRef.current
       if (view) {
         view
           .animate(motion.stateChange * 0.5, AnimationCurve.EaseOut, () => {
-            view.setScale(0.985, 0.985, 1);
+            view.setScale(0.985, 0.985, 1)
           })
-          .startAnimation();
+          .startAnimation()
         view
           .animateSpring(motion.stateChange, 0.85, () => {
-            view.setScale(1, 1, 1);
+            view.setScale(1, 1, 1)
           })
-          .startAnimation(motion.stateChange * 0.45);
+          .startAnimation(motion.stateChange * 0.45)
       }
-      openConfigSheetRef.current();
-    };
-  }, [remuneratedTap, motion.stateChange]);
+      openConfigSheetRef.current()
+    }
+  }, [remuneratedTap, motion.stateChange])
 
   useEffect(() => {
     return () => {
-      remuneratedTap.dispose();
-    };
-  }, [remuneratedTap]);
+      remuneratedTap.dispose()
+    }
+  }, [remuneratedTap])
 
   const filteredRules = useMemo(() => {
-    if (ruleFilter === 'all') return state.rules;
-    return state.rules.filter((rule) => rule.kind === ruleFilter);
-  }, [state.rules, ruleFilter]);
+    if (ruleFilter === 'all') return state.rules
+    return state.rules.filter((rule) => rule.kind === ruleFilter)
+  }, [state.rules, ruleFilter])
 
-  const ratePercentLabel = Number(
-    (state.pockets.remuneratedRateEA * 100).toFixed(2),
-  ).toString();
+  const ratePercentLabel = Number((state.pockets.remuneratedRateEA * 100).toFixed(2)).toString()
 
-  const totalLiquidity =
-    state.pockets.operatingBalance + state.pockets.remuneratedBalance;
+  const totalLiquidity = state.pockets.operatingBalance + state.pockets.remuneratedBalance
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.background }}>
@@ -385,11 +366,7 @@ export function MovimientosYBolsillosScreen({
                 </View>
 
                 <Text
-                  color={
-                    state.pockets.operatingBalance < 0
-                      ? colors.error
-                      : colors.onSurface
-                  }
+                  color={state.pockets.operatingBalance < 0 ? colors.error : colors.onSurface}
                   font={fonts.tabularBold}
                   fontSize={typography.titleLg.fontSize}
                   lineHeight={typography.titleLg.lineHeight}
@@ -487,77 +464,106 @@ export function MovimientosYBolsillosScreen({
                   </Text>
                   {pendingTransfers.map((tr) => {
                     const directionLabel =
-                      tr.from === 'operating'
-                        ? 'Operativa → Remunerado'
-                        : 'Remunerado → Operativa';
+                      tr.from === 'operating' ? 'Operativa → Remunerado' : 'Remunerado → Operativa'
                     return (
                       <View key={tr.id} layout={{ gap: spacing.xs }}>
-                      <View
-                        layout={{
-                          flexDirection: 'row',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: spacing.sm,
-                        }}
-                      >
-                        <View layout={{ flex: 1, gap: 1 }}>
+                        <View
+                          layout={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: spacing.sm,
+                          }}
+                        >
+                          <View layout={{ flex: 1, gap: 1 }}>
+                            <Text
+                              color={colors.onSurface}
+                              fontSize={typography.bodySm.fontSize}
+                              lineHeight={typography.bodySm.lineHeight}
+                              fontWeight={typography.bodySm.fontWeight}
+                              numberOfLines={1}
+                            >
+                              {directionLabel}
+                            </Text>
+                            <Text
+                              color={colors.onSurfaceVariant}
+                              fontSize={typography.labelSm.fontSize}
+                              lineHeight={typography.labelSm.lineHeight}
+                              fontWeight={typography.labelSm.fontWeight}
+                              numberOfLines={1}
+                            >
+                              {tr.note
+                                ? `${formatSpanishDate(tr.dateISO, 'medium')} · ${tr.note}`
+                                : formatSpanishDate(tr.dateISO, 'medium')}
+                            </Text>
+                          </View>
                           <Text
-                            color={colors.onSurface}
+                            color={colors.primary}
+                            font={fonts.tabularBold}
                             fontSize={typography.bodySm.fontSize}
                             lineHeight={typography.bodySm.lineHeight}
-                            fontWeight={typography.bodySm.fontWeight}
                             numberOfLines={1}
                           >
-                            {directionLabel}
-                          </Text>
-                          <Text
-                            color={colors.onSurfaceVariant}
-                            fontSize={typography.labelSm.fontSize}
-                            lineHeight={typography.labelSm.lineHeight}
-                            fontWeight={typography.labelSm.fontWeight}
-                            numberOfLines={1}
-                          >
-                            {tr.note
-                              ? `${formatSpanishDate(tr.dateISO, 'medium')} · ${tr.note}`
-                              : formatSpanishDate(tr.dateISO, 'medium')}
+                            {formatCOP(tr.amount)}
                           </Text>
                         </View>
-                        <Text
-                          color={colors.primary}
-                          font={fonts.tabularBold}
-                          fontSize={typography.bodySm.fontSize}
-                          lineHeight={typography.bodySm.lineHeight}
-                          numberOfLines={1}
-                        >
-                          {formatCOP(tr.amount)}
-                        </Text>
+                        <Button
+                          title={
+                            confirmTransferId === tr.id
+                              ? 'Confirmar transferencia ahora'
+                              : 'Registrar transferencia'
+                          }
+                          variant={confirmTransferId === tr.id ? 'primary' : 'secondary'}
+                          size="sm"
+                          fullWidth
+                          onPress={() => {
+                            setTransferError('')
+                            if (confirmTransferId !== tr.id) {
+                              setConfirmTransferId(tr.id)
+                              return
+                            }
+                            const result = confirmPocketTransfer(tr.id)
+                            setConfirmTransferId(null)
+                            if (!result.ok)
+                              setTransferError(
+                                result.error ?? 'No se pudo registrar la transferencia.',
+                              )
+                          }}
+                        />
+                        {confirmTransferId === tr.id ? (
+                          <Text
+                            color={colors.onSurfaceVariant}
+                            fontSize={typography.bodySm.fontSize}
+                          >
+                            Se moverá el dinero entre los bolsillos con fecha de hoy.
+                          </Text>
+                        ) : null}
                       </View>
-                      <Button
-                        title={confirmTransferId === tr.id ? 'Confirmar transferencia ahora' : 'Registrar transferencia'}
-                        variant={confirmTransferId === tr.id ? 'primary' : 'secondary'}
-                        size="sm"
-                        fullWidth
-                        onPress={() => {
-                          setTransferError('');
-                          if (confirmTransferId !== tr.id) { setConfirmTransferId(tr.id); return; }
-                          const result = confirmPocketTransfer(tr.id);
-                          setConfirmTransferId(null);
-                          if (!result.ok) setTransferError(result.error ?? 'No se pudo registrar la transferencia.');
-                        }}
-                      />
-                      {confirmTransferId === tr.id ? <Text color={colors.onSurfaceVariant} fontSize={typography.bodySm.fontSize}>Se moverá el dinero entre los bolsillos con fecha de hoy.</Text> : null}
-                      </View>
-                    );
+                    )
                   })}
-                  {transferError ? <Text color={colors.error} fontSize={typography.bodySm.fontSize}>{transferError}</Text> : null}
+                  {transferError ? (
+                    <Text color={colors.error} fontSize={typography.bodySm.fontSize}>
+                      {transferError}
+                    </Text>
+                  ) : null}
                 </View>
               </Card>
             ) : null}
             {completedTransfers.length > 0 ? (
               <Card variant="low" padding={spacing.md}>
                 <View layout={{ gap: spacing.sm }}>
-                  <Text color={colors.onSurface} fontSize={typography.labelMd.fontSize} fontWeight={typography.labelMd.fontWeight}>{`Transferencias realizadas (${completedTransfers.length})`}</Text>
-                  {completedTransfers.map((tr) => <Text key={tr.id} color={colors.onSurfaceVariant} fontSize={typography.bodySm.fontSize}>{`${formatSpanishDate(tr.completedAtISO!, 'medium')} · ${tr.from === 'operating' ? 'Operativa → Remunerado' : 'Remunerado → Operativa'} · ${formatCOP(tr.amount)}`}</Text>)}
+                  <Text
+                    color={colors.onSurface}
+                    fontSize={typography.labelMd.fontSize}
+                    fontWeight={typography.labelMd.fontWeight}
+                  >{`Transferencias realizadas (${completedTransfers.length})`}</Text>
+                  {completedTransfers.map((tr) => (
+                    <Text
+                      key={tr.id}
+                      color={colors.onSurfaceVariant}
+                      fontSize={typography.bodySm.fontSize}
+                    >{`${formatSpanishDate(tr.completedAtISO!, 'medium')} · ${tr.from === 'operating' ? 'Operativa → Remunerado' : 'Remunerado → Operativa'} · ${formatCOP(tr.amount)}`}</Text>
+                  ))}
                 </View>
               </Card>
             ) : null}
@@ -646,12 +652,8 @@ export function MovimientosYBolsillosScreen({
                     key={rule.id}
                     rule={rule}
                     isLast={index === filteredRules.length - 1}
-                    onEdit={(ruleId) =>
-                      navigation.navigate('MovimientoFormSheet', { ruleId })
-                    }
-                    onToggleActive={(ruleId, nextActive) =>
-                      toggleRuleActive(ruleId, nextActive)
-                    }
+                    onEdit={(ruleId) => navigation.navigate('MovimientoFormSheet', { ruleId })}
+                    onToggleActive={(ruleId, nextActive) => toggleRuleActive(ruleId, nextActive)}
                   />
                 ))}
               </Card>
@@ -672,5 +674,5 @@ export function MovimientosYBolsillosScreen({
         }
       />
     </View>
-  );
+  )
 }

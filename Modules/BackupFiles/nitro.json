@@ -1,22 +1,12 @@
 {
   "environment": "bare",
-  "cxxNamespace": [
-    "app",
-    "backupfiles"
-  ],
+  "cxxNamespace": ["app", "backupfiles"],
   "apple": {
     "moduleName": "BackupFiles"
   },
   "android": {
-    "namespace": [
-      "app",
-      "backupfiles"
-    ],
+    "namespace": ["app", "backupfiles"],
     "cxxLibName": "BackupFiles"
   },
-  "ignorePaths": [
-    "**/node_modules",
-    "**/.build",
-    "**/.swiftpm"
-  ]
+  "ignorePaths": ["**/node_modules", "**/.build", "**/.swiftpm"]
 }

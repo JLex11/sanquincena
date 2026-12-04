@@ -1,22 +1,12 @@
 {
   "environment": "bare",
-  "cxxNamespace": [
-    "app",
-    "accessibilitycontrol"
-  ],
+  "cxxNamespace": ["app", "accessibilitycontrol"],
   "apple": {
     "moduleName": "AccessibilityControl"
   },
   "android": {
-    "namespace": [
-      "app",
-      "accessibilitycontrol"
-    ],
+    "namespace": ["app", "accessibilitycontrol"],
     "cxxLibName": "AccessibilityControl"
   },
-  "ignorePaths": [
-    "**/node_modules",
-    "**/.build",
-    "**/.swiftpm"
-  ]
+  "ignorePaths": ["**/node_modules", "**/.build", "**/.swiftpm"]
 }

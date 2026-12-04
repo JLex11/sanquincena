@@ -1,35 +1,32 @@
-import { useCallback, useMemo, useState } from 'react';
-import { Text, View } from 'nitro-ui-renderer';
-import { useNavigation, useRoute } from 'nitro-ui-navigation';
-import { MoneyInput } from '../../components/MoneyInput';
+import { useNavigation, useRoute } from 'nitro-ui-navigation'
+import { Text, View } from 'nitro-ui-renderer'
+import { useCallback, useMemo, useState } from 'react'
+import { MoneyInput } from '../../components/MoneyInput'
 import {
   Button,
   Card,
   EmptyStateCard,
   type FieldQuickAction,
+  formatIsoDateBeforeChange,
+  isValidISODateInput,
   SheetFormLayout,
   SheetHeader,
   TextField,
   ToggleSwitch,
-  formatIsoDateBeforeChange,
-  isValidISODateInput,
-} from '../../components/ui';
-import { addDaysISO, formatSpanishDate } from '../../domain/format';
-import type { OccurrenceException } from '../../domain/types';
+} from '../../components/ui'
+import { addDaysISO, formatSpanishDate } from '../../domain/format'
+import type { OccurrenceException } from '../../domain/types'
 import type {
   ScreenRouteProp,
   StackNavigationProp,
   TimelineStackParamList,
-} from '../../navigation/types';
-import { useFinancialStore } from '../../state/FinancialStore';
-import { useTheme } from '../../theme/tokens';
+} from '../../navigation/types'
+import { useFinancialStore } from '../../state/FinancialStore'
+import { useTheme } from '../../theme/tokens'
 
 export interface ExcepcionPuntualSheetProps {
-  navigation?: StackNavigationProp<
-    TimelineStackParamList,
-    'ExcepcionPuntualSheet'
-  >;
-  route?: ScreenRouteProp<TimelineStackParamList, 'ExcepcionPuntualSheet'>;
+  navigation?: StackNavigationProp<TimelineStackParamList, 'ExcepcionPuntualSheet'>
+  route?: ScreenRouteProp<TimelineStackParamList, 'ExcepcionPuntualSheet'>
 }
 
 export function ExcepcionPuntualSheet({
@@ -37,125 +34,119 @@ export function ExcepcionPuntualSheet({
   route: propRoute,
 }: ExcepcionPuntualSheetProps) {
   const hookNavigation =
-    useNavigation<
-      StackNavigationProp<TimelineStackParamList, 'ExcepcionPuntualSheet'>
-    >();
-  const hookRoute =
-    useRoute<ScreenRouteProp<TimelineStackParamList, 'ExcepcionPuntualSheet'>>();
-  const navigation = propNavigation ?? hookNavigation;
-  const route = propRoute ?? hookRoute;
+    useNavigation<StackNavigationProp<TimelineStackParamList, 'ExcepcionPuntualSheet'>>()
+  const hookRoute = useRoute<ScreenRouteProp<TimelineStackParamList, 'ExcepcionPuntualSheet'>>()
+  const navigation = propNavigation ?? hookNavigation
+  const route = propRoute ?? hookRoute
 
-  const { ruleId, originalDateISO } = route.params;
-  const exceptionKey = `${ruleId}:${originalDateISO}`;
+  const { ruleId, originalDateISO } = route.params
+  const exceptionKey = `${ruleId}:${originalDateISO}`
 
-  const { colors, spacing, typography } = useTheme();
-  const { state, todayISO, setOccurrenceException, clearOccurrenceException } =
-    useFinancialStore();
+  const { colors, spacing, typography } = useTheme()
+  const { state, todayISO, setOccurrenceException, removeOccurrenceException } = useFinancialStore()
 
-  const rule = state.rules.find((r) => r.id === ruleId);
-  const existingException = state.exceptions[exceptionKey];
-  const isPaid = state.paidOccurrenceKeys[exceptionKey] === true;
+  const rule = state.rules.find((r) => r.id === ruleId)
+  const existingException = state.exceptions[exceptionKey]
+  const isPaid = state.paidOccurrenceKeys[exceptionKey] === true
 
   const [titleText, setTitleText] = useState<string>(
     () => existingException?.overrideTitle ?? rule?.title ?? '',
-  );
+  )
   const [amount, setAmount] = useState<number>(
     () => existingException?.overrideAmount ?? rule?.amount ?? 0,
-  );
+  )
   const [dateText, setDateText] = useState<string>(
     () => existingException?.overrideDateISO ?? originalDateISO,
-  );
-  const [skipped, setSkipped] = useState<boolean>(
-    () => Boolean(existingException?.skipped),
-  );
+  )
+  const [skipped, setSkipped] = useState<boolean>(() => Boolean(existingException?.skipped))
 
-  const [titleError, setTitleError] = useState<string | undefined>();
-  const [amountError, setAmountError] = useState<string | undefined>();
-  const [dateError, setDateError] = useState<string | undefined>();
-  const [operationError, setOperationError] = useState<string | undefined>();
+  const [titleError, setTitleError] = useState<string | undefined>()
+  const [amountError, setAmountError] = useState<string | undefined>()
+  const [dateError, setDateError] = useState<string | undefined>()
+  const [operationError, setOperationError] = useState<string | undefined>()
 
   const handleClose = useCallback(() => {
-    navigation.goBack();
-  }, [navigation]);
+    navigation.goBack()
+  }, [navigation])
 
   const handleDateBeforeChange = useCallback(
     (edit: { text: string; proposedText: string }) =>
       formatIsoDateBeforeChange(edit.text, edit.proposedText),
     [],
-  );
+  )
 
   const handleAmountChanged = useCallback((nextAmount: number) => {
-    setAmount(nextAmount);
-    setAmountError(undefined);
-  }, []);
+    setAmount(nextAmount)
+    setAmountError(undefined)
+  }, [])
 
   const dateQuickActions: ReadonlyArray<FieldQuickAction> = useMemo(() => {
-    const plus7 = addDaysISO(originalDateISO, 7);
+    const plus7 = addDaysISO(originalDateISO, 7)
     const items: FieldQuickAction[] = [
       {
         label: 'Original',
         active: dateText === originalDateISO,
         onPress: () => {
-          setDateText(originalDateISO);
-          setDateError(undefined);
+          setDateText(originalDateISO)
+          setDateError(undefined)
         },
       },
-    ];
+    ]
     if (todayISO !== originalDateISO) {
       items.push({
         label: 'Hoy',
         active: dateText === todayISO,
         onPress: () => {
-          setDateText(todayISO);
-          setDateError(undefined);
+          setDateText(todayISO)
+          setDateError(undefined)
         },
-      });
+      })
     }
     items.push({
       label: '+7 días',
       active: dateText === plus7,
       onPress: () => {
-        setDateText(plus7);
-        setDateError(undefined);
+        setDateText(plus7)
+        setDateError(undefined)
       },
-    });
-    return items;
-  }, [dateText, originalDateISO, todayISO]);
+    })
+    return items
+  }, [dateText, originalDateISO, todayISO])
 
   const handleSave = useCallback(() => {
-    if (!rule || isPaid) return;
+    if (!rule || isPaid) return
 
-    const trimmedTitle = titleText.trim();
-    const trimmedDate = dateText.trim();
+    const trimmedTitle = titleText.trim()
+    const trimmedDate = dateText.trim()
 
     if (!skipped && trimmedTitle.length === 0) {
-      setTitleError('Ingresa una descripción para esta ocurrencia.');
-      return;
+      setTitleError('Ingresa una descripción para esta ocurrencia.')
+      return
     }
 
     if (!isValidISODateInput(trimmedDate)) {
-      setDateError('Usa una fecha válida en formato AAAA-MM-DD.');
-      return;
+      setDateError('Usa una fecha válida en formato AAAA-MM-DD.')
+      return
     }
 
     if (!skipped && (!Number.isFinite(amount) || amount <= 0)) {
-      setAmountError('Ingresa un monto mayor a $0.');
-      return;
+      setAmountError('Ingresa un monto mayor a $0.')
+      return
     }
 
-    const roundedAmount = Math.round(amount);
-    const sameTitle = trimmedTitle.length === 0 || trimmedTitle === rule.title;
-    const sameAmount = roundedAmount === Math.round(rule.amount);
-    const sameDate = trimmedDate === originalDateISO;
+    const roundedAmount = Math.round(amount)
+    const sameTitle = trimmedTitle.length === 0 || trimmedTitle === rule.title
+    const sameAmount = roundedAmount === Math.round(rule.amount)
+    const sameDate = trimmedDate === originalDateISO
 
     if (!skipped && sameTitle && sameAmount && sameDate) {
-      const result = clearOccurrenceException(exceptionKey);
+      const result = removeOccurrenceException(exceptionKey)
       if (!result.ok) {
-        setOperationError(result.error);
-        return;
+        setOperationError(result.error)
+        return
       }
-      navigation.goBack();
-      return;
+      navigation.goBack()
+      return
     }
 
     const nextException: OccurrenceException = {
@@ -163,21 +154,17 @@ export function ExcepcionPuntualSheet({
       ruleId: rule.id,
       originalDateISO,
       ...(skipped ? { skipped: true } : {}),
-      ...(!sameAmount && roundedAmount > 0
-        ? { overrideAmount: roundedAmount }
-        : {}),
+      ...(!sameAmount && roundedAmount > 0 ? { overrideAmount: roundedAmount } : {}),
       ...(!sameDate ? { overrideDateISO: trimmedDate } : {}),
-      ...(!sameTitle && trimmedTitle.length > 0
-        ? { overrideTitle: trimmedTitle }
-        : {}),
-    };
-
-    const result = setOccurrenceException(nextException);
-    if (!result.ok) {
-      setOperationError(result.error);
-      return;
+      ...(!sameTitle && trimmedTitle.length > 0 ? { overrideTitle: trimmedTitle } : {}),
     }
-    navigation.goBack();
+
+    const result = setOccurrenceException(nextException)
+    if (!result.ok) {
+      setOperationError(result.error)
+      return
+    }
+    navigation.goBack()
   }, [
     rule,
     titleText,
@@ -186,33 +173,26 @@ export function ExcepcionPuntualSheet({
     amount,
     originalDateISO,
     exceptionKey,
-    clearOccurrenceException,
+    removeOccurrenceException,
     setOccurrenceException,
     navigation,
     isPaid,
-  ]);
+  ])
 
   const handleRestoreRule = useCallback(() => {
-    if (isPaid) return;
-    const result = clearOccurrenceException(exceptionKey);
+    if (isPaid) return
+    const result = removeOccurrenceException(exceptionKey)
     if (!result.ok) {
-      setOperationError(result.error);
-      return;
+      setOperationError(result.error)
+      return
     }
-    navigation.goBack();
-  }, [clearOccurrenceException, exceptionKey, isPaid, navigation]);
+    navigation.goBack()
+  }, [removeOccurrenceException, exceptionKey, isPaid, navigation])
 
   if (!rule) {
     return (
-      <View
-        layout={{ flex: 1 }}
-        style={{ background: colors.background }}
-      >
-        <SheetHeader
-          title="Excepción puntual"
-          onClose={handleClose}
-          respectSafeAreaTop={false}
-        />
+      <View layout={{ flex: 1 }} style={{ background: colors.background }}>
+        <SheetHeader title="Excepción puntual" onClose={handleClose} respectSafeAreaTop={false} />
         <View
           layout={{
             flex: 1,
@@ -227,7 +207,7 @@ export function ExcepcionPuntualSheet({
           />
         </View>
       </View>
-    );
+    )
   }
 
   return (
@@ -298,10 +278,10 @@ export function ExcepcionPuntualSheet({
         <ToggleSwitch
           value={skipped}
           onValueChange={(nextSkipped) => {
-            setSkipped(nextSkipped);
+            setSkipped(nextSkipped)
             if (nextSkipped) {
-              setTitleError(undefined);
-              setAmountError(undefined);
+              setTitleError(undefined)
+              setAmountError(undefined)
             }
           }}
           label="Omitir esta vez"
@@ -315,7 +295,8 @@ export function ExcepcionPuntualSheet({
             fontSize={typography.bodySm.fontSize}
             lineHeight={typography.bodySm.lineHeight}
           >
-            Ocurrencia marcada como omitida: no sumará ni restará dinero en tu proyección. Puedes desactivar "Omitir esta vez" para editar monto o fecha.
+            Ocurrencia marcada como omitida: no sumará ni restará dinero en tu proyección. Puedes
+            desactivar "Omitir esta vez" para editar monto o fecha.
           </Text>
         </Card>
       ) : null}
@@ -325,11 +306,7 @@ export function ExcepcionPuntualSheet({
         onChangeValue={handleAmountChanged}
         label="Monto para esta ocurrencia"
         dimmed={skipped}
-        hint={
-          skipped
-            ? 'Inactivo mientras la ocurrencia esté omitida.'
-            : undefined
-        }
+        hint={skipped ? 'Inactivo mientras la ocurrencia esté omitida.' : undefined}
         error={skipped ? undefined : amountError}
       />
 
@@ -340,8 +317,8 @@ export function ExcepcionPuntualSheet({
         dimmed={skipped}
         onBeforeTextChange={handleDateBeforeChange}
         onChangeText={(nextText) => {
-          setDateText(nextText);
-          if (dateError) setDateError(undefined);
+          setDateText(nextText)
+          if (dateError) setDateError(undefined)
         }}
         quickActions={skipped ? undefined : dateQuickActions}
         error={dateError}
@@ -353,11 +330,11 @@ export function ExcepcionPuntualSheet({
         placeholder={rule.title}
         dimmed={skipped}
         onChangeText={(nextText) => {
-          setTitleText(nextText);
-          if (titleError) setTitleError(undefined);
+          setTitleText(nextText)
+          if (titleError) setTitleError(undefined)
         }}
         error={skipped ? undefined : titleError}
       />
     </SheetFormLayout>
-  );
+  )
 }

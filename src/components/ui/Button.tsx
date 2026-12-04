@@ -1,19 +1,13 @@
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { AnimationCurve, TapGestureRecognizer, Text, View, type ViewRef } from 'nitro-ui-renderer'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  AnimationCurve,
-  TapGestureRecognizer,
-  Text,
-  View,
-  type ViewRef,
-} from 'nitro-ui-renderer';
-import {
-  type LayoutProps,
-  type ViewStyleProps,
   hairlineBorderLayout,
   hairlineBorderStyle,
+  type LayoutProps,
   useTheme,
-} from '../../theme/tokens';
-import { useAccessibility } from './useAccessibility';
+  type ViewStyleProps,
+} from '../../theme/tokens'
+import { useAccessibility } from './useAccessibility'
 
 export type ButtonVariant =
   | 'primary'
@@ -22,22 +16,22 @@ export type ButtonVariant =
   | 'tonal'
   | 'destructive'
   | 'ghost'
-  | 'icon';
+  | 'icon'
 
-export type ButtonSize = 'sm' | 'md' | 'lg';
+export type ButtonSize = 'sm' | 'md' | 'lg'
 
 export interface ButtonProps {
-  title?: string;
-  accessibilityLabel?: string;
-  onPress: () => void;
-  variant?: ButtonVariant;
-  size?: ButtonSize;
-  disabled?: boolean;
-  leftIcon?: ReactNode;
-  rightIcon?: ReactNode;
-  fullWidth?: boolean;
-  layout?: LayoutProps;
-  style?: ViewStyleProps;
+  title?: string
+  accessibilityLabel?: string
+  onPress: () => void
+  variant?: ButtonVariant
+  size?: ButtonSize
+  disabled?: boolean
+  leftIcon?: ReactNode
+  rightIcon?: ReactNode
+  fullWidth?: boolean
+  layout?: LayoutProps
+  style?: ViewStyleProps
 }
 
 export function Button({
@@ -53,88 +47,88 @@ export function Button({
   layout,
   style,
 }: ButtonProps) {
-  const { colors, radii, spacing, typography, motion } = useTheme();
-  const viewRef = useRef<ViewRef | null>(null);
-  const onPressRef = useRef(onPress);
-  const disabledRef = useRef(disabled);
-  onPressRef.current = onPress;
-  disabledRef.current = disabled;
+  const { colors, radii, spacing, typography, motion } = useTheme()
+  const viewRef = useRef<ViewRef | null>(null)
+  const onPressRef = useRef(onPress)
+  const disabledRef = useRef(disabled)
+  onPressRef.current = onPress
+  disabledRef.current = disabled
   useAccessibility(viewRef, accessibilityLabel ?? title, 'button', !disabled, false, () => {
-    if (!disabledRef.current) onPressRef.current();
-  });
+    if (!disabledRef.current) onPressRef.current()
+  })
 
-  const [tapGesture] = useState(() => new TapGestureRecognizer());
-  const gestureRecognizers = useMemo(() => [tapGesture], [tapGesture]);
+  const [tapGesture] = useState(() => new TapGestureRecognizer())
+  const gestureRecognizers = useMemo(() => [tapGesture], [tapGesture])
 
   useEffect(() => {
-    tapGesture.isEnabled = !disabled;
+    tapGesture.isEnabled = !disabled
     tapGesture.onTap = () => {
-      if (disabledRef.current) return;
-      const view = viewRef.current;
+      if (disabledRef.current) return
+      const view = viewRef.current
       if (view) {
         view
           .animate(motion.stateChange * 0.5, AnimationCurve.EaseOut, () => {
-            view.setScale(0.96, 0.96, 1);
+            view.setScale(0.96, 0.96, 1)
           })
-          .startAnimation();
+          .startAnimation()
         view
           .animateSpring(motion.stateChange, 0.78, () => {
-            view.setScale(1, 1, 1);
+            view.setScale(1, 1, 1)
           })
-          .startAnimation(motion.stateChange * 0.45);
+          .startAnimation(motion.stateChange * 0.45)
       }
-      onPressRef.current();
-    };
-  }, [disabled, tapGesture, motion.stateChange]);
+      onPressRef.current()
+    }
+  }, [disabled, tapGesture, motion.stateChange])
 
   useEffect(() => {
     return () => {
-      tapGesture.dispose();
-    };
-  }, [tapGesture]);
+      tapGesture.dispose()
+    }
+  }, [tapGesture])
 
-  let background: string | undefined = colors.primary;
-  let textColor = colors.onPrimary;
-  let borderWidth = 0;
-  let borderColor: string | undefined;
+  let background: string | undefined = colors.primary
+  let textColor = colors.onPrimary
+  let borderWidth = 0
+  let borderColor: string | undefined
 
   switch (variant) {
     case 'primary':
-      background = colors.primary;
-      textColor = colors.onPrimary;
-      break;
+      background = colors.primary
+      textColor = colors.onPrimary
+      break
     case 'secondary':
-      background = colors.surface;
-      textColor = colors.onSurface;
-      borderWidth = 1;
-      borderColor = colors.outlineVariant;
-      break;
+      background = colors.surface
+      textColor = colors.onSurface
+      borderWidth = 1
+      borderColor = colors.outlineVariant
+      break
     case 'subtle':
-      background = colors.surfaceContainer;
-      textColor = colors.onSurface;
-      borderWidth = 1;
-      borderColor = colors.outlineVariant;
-      break;
+      background = colors.surfaceContainer
+      textColor = colors.onSurface
+      borderWidth = 1
+      borderColor = colors.outlineVariant
+      break
     case 'tonal':
-      background = colors.primaryContainer;
-      textColor = colors.onPrimaryContainer;
-      break;
+      background = colors.primaryContainer
+      textColor = colors.onPrimaryContainer
+      break
     case 'destructive':
-      background = colors.surfaceContainer;
-      textColor = colors.error;
-      borderWidth = 1;
-      borderColor = colors.outlineVariant;
-      break;
+      background = colors.surfaceContainer
+      textColor = colors.error
+      borderWidth = 1
+      borderColor = colors.outlineVariant
+      break
     case 'ghost':
-      background = undefined;
-      textColor = colors.primary;
-      break;
+      background = undefined
+      textColor = colors.primary
+      break
     case 'icon':
-      background = colors.surfaceContainer;
-      textColor = colors.onSurface;
-      borderWidth = 1;
-      borderColor = colors.outlineVariant;
-      break;
+      background = colors.surfaceContainer
+      textColor = colors.onSurface
+      borderWidth = 1
+      borderColor = colors.outlineVariant
+      break
   }
 
   const sizeLayout: LayoutProps =
@@ -161,9 +155,9 @@ export function Button({
               minHeight: 44,
               paddingHorizontal: spacing.lg,
               paddingVertical: 10,
-            };
+            }
 
-  const textScale = size === 'sm' ? typography.labelMd : typography.labelLg;
+  const textScale = size === 'sm' ? typography.labelMd : typography.labelLg
 
   return (
     <View
@@ -184,9 +178,7 @@ export function Button({
         cornerRadius: radii.full,
         opacity: disabled ? 0.45 : 1,
         ...(background !== undefined ? { background } : {}),
-        ...(borderColor !== undefined
-          ? hairlineBorderStyle(colors, borderColor)
-          : {}),
+        ...(borderColor !== undefined ? hairlineBorderStyle(colors, borderColor) : {}),
         ...style,
       }}
     >
@@ -204,5 +196,5 @@ export function Button({
       ) : null}
       {rightIcon}
     </View>
-  );
+  )
 }

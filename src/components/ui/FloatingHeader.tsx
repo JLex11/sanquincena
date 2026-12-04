@@ -1,127 +1,105 @@
-import {
-  type ReactNode,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
-import { Platform } from 'nitro-ui-core';
-import { isLiquidGlassSupported, LiquidGlassView } from 'nitro-ui-glass';
-import { useNavigation } from 'nitro-ui-navigation';
+import { Platform } from 'nitro-ui-core'
+import { isLiquidGlassSupported, LiquidGlassView } from 'nitro-ui-glass'
+import { useNavigation } from 'nitro-ui-navigation'
 import {
   AnimationCurve,
   Image,
   type ImageProps,
   TapGestureRecognizer,
   Text,
+  useSafeAreaInsets,
   View,
   type ViewRef,
-  useSafeAreaInsets,
-} from 'nitro-ui-renderer';
-import { icons } from '../../assets/icons';
-import type { ThemeMode } from '../../domain/types';
-import type { RootStackParamList, StackNavigationProp } from '../../navigation/types';
-import { useFinancialStore } from '../../state/FinancialStore';
+} from 'nitro-ui-renderer'
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { icons } from '../../assets/icons'
+import type { ThemeMode } from '../../domain/types'
+import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
+import { useFinancialStore } from '../../state/FinancialStore'
 import {
-  type LayoutProps,
   hairlineBorderLayout,
   hairlineBorderStyle,
+  type LayoutProps,
   safeBoxShadow,
   useTheme,
-} from '../../theme/tokens';
-import { useAccessibility } from './useAccessibility';
+} from '../../theme/tokens'
+import { useAccessibility } from './useAccessibility'
 
-export const FLOATING_HEADER_BAR_HEIGHT = 44;
-export const FLOATING_HEADER_TOP_GAP = 6;
-export const FLOATING_HEADER_SECONDARY_HEIGHT = 40;
-export const FLOATING_HEADER_SECONDARY_GAP = 8;
-export const COMPACT_TAB_BAR_HEIGHT = 52;
-export const COMPACT_TAB_BAR_FADE_HEIGHT = 28;
+export const FLOATING_HEADER_BAR_HEIGHT = 44
+export const FLOATING_HEADER_TOP_GAP = 6
+export const FLOATING_HEADER_SECONDARY_HEIGHT = 40
+export const FLOATING_HEADER_SECONDARY_GAP = 8
+export const COMPACT_TAB_BAR_HEIGHT = 52
+export const COMPACT_TAB_BAR_FADE_HEIGHT = 28
 
-export function getFloatingHeaderContentOffset(
-  insetTop: number,
-  hasSecondaryRow = false,
-): number {
+export function getFloatingHeaderContentOffset(insetTop: number, hasSecondaryRow = false): number {
   return (
     insetTop +
     FLOATING_HEADER_TOP_GAP +
     FLOATING_HEADER_BAR_HEIGHT +
-    (hasSecondaryRow
-      ? FLOATING_HEADER_SECONDARY_GAP + FLOATING_HEADER_SECONDARY_HEIGHT
-      : 0) +
+    (hasSecondaryRow ? FLOATING_HEADER_SECONDARY_GAP + FLOATING_HEADER_SECONDARY_HEIGHT : 0) +
     14
-  );
+  )
 }
 
 export function getFloatingBottomContentOffset(insetBottom: number): number {
   return Platform.OS === 'android'
     ? insetBottom + COMPACT_TAB_BAR_HEIGHT + COMPACT_TAB_BAR_FADE_HEIGHT + 12
-    : Math.max(insetBottom, 16) + 24;
+    : Math.max(insetBottom, 16) + 24
 }
 
 export interface FloatingPillProps {
-  children: ReactNode;
-  onPress?: () => void;
-  accessibilityLabel?: string;
-  layout?: LayoutProps;
+  children: ReactNode
+  onPress?: () => void
+  accessibilityLabel?: string
+  layout?: LayoutProps
 }
 
-export function FloatingPill({
-  children,
-  onPress,
-  accessibilityLabel,
-  layout,
-}: FloatingPillProps) {
-  const { colors, isDark, motion, radii, scheme } = useTheme();
-  const viewRef = useRef<ViewRef | null>(null);
-  const onPressRef = useRef(onPress);
-  onPressRef.current = onPress;
+export function FloatingPill({ children, onPress, accessibilityLabel, layout }: FloatingPillProps) {
+  const { colors, isDark, motion, radii, scheme } = useTheme()
+  const viewRef = useRef<ViewRef | null>(null)
+  const onPressRef = useRef(onPress)
+  onPressRef.current = onPress
 
-  useAccessibility(
-    viewRef,
-    accessibilityLabel,
-    'button',
-    Boolean(onPress),
-    false,
-    () => onPressRef.current?.(),
-  );
+  useAccessibility(viewRef, accessibilityLabel, 'button', Boolean(onPress), false, () =>
+    onPressRef.current?.(),
+  )
 
-  const [tapGesture] = useState(() => new TapGestureRecognizer());
+  const [tapGesture] = useState(() => new TapGestureRecognizer())
   const gestureRecognizers = useMemo(
     () => (onPress ? [tapGesture] : undefined),
     [onPress, tapGesture],
-  );
+  )
 
   useEffect(() => {
-    tapGesture.isEnabled = Boolean(onPress);
+    tapGesture.isEnabled = Boolean(onPress)
     tapGesture.onTap = () => {
-      const cb = onPressRef.current;
-      if (!cb) return;
-      const view = viewRef.current;
+      const cb = onPressRef.current
+      if (!cb) return
+      const view = viewRef.current
       if (view) {
         view
           .animate(motion.stateChange * 0.45, AnimationCurve.EaseOut, () => {
-            view.setScale(0.95, 0.95, 1);
+            view.setScale(0.95, 0.95, 1)
           })
-          .startAnimation();
+          .startAnimation()
         view
           .animateSpring(motion.stateChange, 0.82, () => {
-            view.setScale(1, 1, 1);
+            view.setScale(1, 1, 1)
           })
-          .startAnimation(motion.stateChange * 0.4);
+          .startAnimation(motion.stateChange * 0.4)
       }
-      cb();
-    };
-  }, [onPress, tapGesture, motion.stateChange]);
+      cb()
+    }
+  }, [onPress, tapGesture, motion.stateChange])
 
   useEffect(() => {
     return () => {
-      tapGesture.dispose();
-    };
-  }, [tapGesture]);
+      tapGesture.dispose()
+    }
+  }, [tapGesture])
 
-  const fallbackBackground = isDark ? '#2A2A2AE8' : '#FFFFFFEB';
+  const fallbackBackground = isDark ? '#2A2A2AE8' : '#FFFFFFEB'
   const shadow = safeBoxShadow([
     {
       offsetX: 0,
@@ -129,7 +107,7 @@ export function FloatingPill({
       blurRadius: 12,
       color: isDark ? '#00000050' : '#00000014',
     },
-  ]);
+  ])
 
   if (isLiquidGlassSupported) {
     return (
@@ -160,7 +138,7 @@ export function FloatingPill({
           {children}
         </LiquidGlassView>
       </View>
-    );
+    )
   }
 
   return (
@@ -185,14 +163,14 @@ export function FloatingPill({
     >
       {children}
     </View>
-  );
+  )
 }
 
 export interface FloatingIconButtonProps {
-  icon: ImageProps['image'];
-  accessibilityLabel: string;
-  onPress: () => void;
-  tintColor?: string;
+  icon: ImageProps['image']
+  accessibilityLabel: string
+  onPress: () => void
+  tintColor?: string
 }
 
 export function FloatingIconButton({
@@ -201,7 +179,7 @@ export function FloatingIconButton({
   onPress,
   tintColor,
 }: FloatingIconButtonProps) {
-  const { colors } = useTheme();
+  const { colors } = useTheme()
   return (
     <FloatingPill
       onPress={onPress}
@@ -224,34 +202,42 @@ export function FloatingIconButton({
         />
       </View>
     </FloatingPill>
-  );
+  )
 }
 
 export function getAvatarInitials(name: string): string {
   const parts = name
     .trim()
     .split(/\s+/)
-    .filter((part) => part.length > 0);
-  if (parts.length === 0) return '';
+    .filter((part) => part.length > 0)
+  if (parts.length === 0) return ''
   if (parts.length === 1) {
-    return parts[0]!.slice(0, 1).toUpperCase();
+    return parts[0]!.slice(0, 1).toUpperCase()
   }
-  return `${parts[0]![0] ?? ''}${parts[1]![0] ?? ''}`.toUpperCase();
+  return `${parts[0]![0] ?? ''}${parts[1]![0] ?? ''}`.toUpperCase()
 }
 
 export interface AvatarBadgeProps {
-  name: string;
-  size?: number;
+  name: string
+  size?: number
 }
 
 export function AvatarBadge({ name, size = 30 }: AvatarBadgeProps) {
-  const { colors, radii, typography } = useTheme();
-  const initials = getAvatarInitials(name);
-  const iconSize = Math.round(size * 0.56);
+  const { colors, radii, typography } = useTheme()
+  const initials = getAvatarInitials(name)
+  const iconSize = Math.round(size * 0.56)
   const fontSize =
-    size >= 48 ? typography.headlineMd.fontSize : size >= 34 ? typography.labelLg.fontSize : typography.labelMd.fontSize;
+    size >= 48
+      ? typography.headlineMd.fontSize
+      : size >= 34
+        ? typography.labelLg.fontSize
+        : typography.labelMd.fontSize
   const lineHeight =
-    size >= 48 ? typography.headlineMd.lineHeight : size >= 34 ? typography.labelLg.lineHeight : typography.labelMd.lineHeight;
+    size >= 48
+      ? typography.headlineMd.lineHeight
+      : size >= 34
+        ? typography.labelLg.lineHeight
+        : typography.labelMd.lineHeight
 
   return (
     <View
@@ -285,25 +271,25 @@ export function AvatarBadge({ name, size = 30 }: AvatarBadgeProps) {
         />
       )}
     </View>
-  );
+  )
 }
 
 const THEME_MENU_OPTIONS: ReadonlyArray<{
-  mode: ThemeMode;
-  label: string;
-  icon: ImageProps['image'];
+  mode: ThemeMode
+  label: string
+  icon: ImageProps['image']
 }> = [
   { mode: 'light', label: 'Claro', icon: icons.sun },
   { mode: 'dark', label: 'Oscuro', icon: icons.moon },
   { mode: 'auto', label: 'Sistema', icon: icons.system },
-];
+]
 
 interface DropdownMenuRowProps {
-  label: string;
-  icon: ImageProps['image'];
-  selected?: boolean;
-  accessibilityLabel: string;
-  onPress: () => void;
+  label: string
+  icon: ImageProps['image']
+  selected?: boolean
+  accessibilityLabel: string
+  onPress: () => void
 }
 
 function DropdownMenuRow({
@@ -313,10 +299,10 @@ function DropdownMenuRow({
   accessibilityLabel,
   onPress,
 }: DropdownMenuRowProps) {
-  const { colors, motion, radii, spacing, typography } = useTheme();
-  const rowRef = useRef<ViewRef | null>(null);
-  const onPressRef = useRef(onPress);
-  onPressRef.current = onPress;
+  const { colors, motion, radii, spacing, typography } = useTheme()
+  const rowRef = useRef<ViewRef | null>(null)
+  const onPressRef = useRef(onPress)
+  onPressRef.current = onPress
 
   useAccessibility(
     rowRef,
@@ -325,35 +311,35 @@ function DropdownMenuRow({
     true,
     selected,
     () => onPressRef.current(),
-  );
+  )
 
-  const [tapGesture] = useState(() => new TapGestureRecognizer());
-  const gestureRecognizers = useMemo(() => [tapGesture], [tapGesture]);
+  const [tapGesture] = useState(() => new TapGestureRecognizer())
+  const gestureRecognizers = useMemo(() => [tapGesture], [tapGesture])
 
   useEffect(() => {
     tapGesture.onTap = () => {
-      const view = rowRef.current;
+      const view = rowRef.current
       if (view) {
         view
           .animate(motion.stateChange * 0.45, AnimationCurve.EaseOut, () => {
-            view.setScale(0.97, 0.97, 1);
+            view.setScale(0.97, 0.97, 1)
           })
-          .startAnimation();
+          .startAnimation()
         view
           .animateSpring(motion.stateChange, 0.85, () => {
-            view.setScale(1, 1, 1);
+            view.setScale(1, 1, 1)
           })
-          .startAnimation(motion.stateChange * 0.4);
+          .startAnimation(motion.stateChange * 0.4)
       }
-      onPressRef.current();
-    };
-  }, [tapGesture, motion.stateChange]);
+      onPressRef.current()
+    }
+  }, [tapGesture, motion.stateChange])
 
   useEffect(() => {
     return () => {
-      tapGesture.dispose();
-    };
-  }, [tapGesture]);
+      tapGesture.dispose()
+    }
+  }, [tapGesture])
 
   return (
     <View
@@ -407,56 +393,51 @@ function DropdownMenuRow({
         />
       ) : null}
     </View>
-  );
+  )
 }
 
 interface ProfileMenuHeaderRowProps {
-  profileName: string;
-  onPress: () => void;
+  profileName: string
+  onPress: () => void
 }
 
 function ProfileMenuHeaderRow({ profileName, onPress }: ProfileMenuHeaderRowProps) {
-  const { colors, motion, radii, spacing, typography } = useTheme();
-  const rowRef = useRef<ViewRef | null>(null);
-  const onPressRef = useRef(onPress);
-  onPressRef.current = onPress;
+  const { colors, motion, radii, spacing, typography } = useTheme()
+  const rowRef = useRef<ViewRef | null>(null)
+  const onPressRef = useRef(onPress)
+  onPressRef.current = onPress
 
-  useAccessibility(
-    rowRef,
-    'Ver perfil y configuración',
-    'button',
-    true,
-    false,
-    () => onPressRef.current(),
-  );
+  useAccessibility(rowRef, 'Ver perfil y configuración', 'button', true, false, () =>
+    onPressRef.current(),
+  )
 
-  const [tapGesture] = useState(() => new TapGestureRecognizer());
-  const gestureRecognizers = useMemo(() => [tapGesture], [tapGesture]);
+  const [tapGesture] = useState(() => new TapGestureRecognizer())
+  const gestureRecognizers = useMemo(() => [tapGesture], [tapGesture])
 
   useEffect(() => {
     tapGesture.onTap = () => {
-      const view = rowRef.current;
+      const view = rowRef.current
       if (view) {
         view
           .animate(motion.stateChange * 0.45, AnimationCurve.EaseOut, () => {
-            view.setScale(0.97, 0.97, 1);
+            view.setScale(0.97, 0.97, 1)
           })
-          .startAnimation();
+          .startAnimation()
         view
           .animateSpring(motion.stateChange, 0.85, () => {
-            view.setScale(1, 1, 1);
+            view.setScale(1, 1, 1)
           })
-          .startAnimation(motion.stateChange * 0.4);
+          .startAnimation(motion.stateChange * 0.4)
       }
-      onPressRef.current();
-    };
-  }, [tapGesture, motion.stateChange]);
+      onPressRef.current()
+    }
+  }, [tapGesture, motion.stateChange])
 
   useEffect(() => {
     return () => {
-      tapGesture.dispose();
-    };
-  }, [tapGesture]);
+      tapGesture.dispose()
+    }
+  }, [tapGesture])
 
   return (
     <View
@@ -501,15 +482,15 @@ function ProfileMenuHeaderRow({ profileName, onPress }: ProfileMenuHeaderRowProp
         ›
       </Text>
     </View>
-  );
+  )
 }
 
 export interface FloatingHeaderProps {
-  title: string;
-  subtitle?: string;
-  rightContent?: ReactNode;
-  secondaryRow?: ReactNode;
-  showAvatarMenu?: boolean;
+  title: string
+  subtitle?: string
+  rightContent?: ReactNode
+  secondaryRow?: ReactNode
+  showAvatarMenu?: boolean
 }
 
 export function FloatingHeader({
@@ -519,59 +500,57 @@ export function FloatingHeader({
   secondaryRow,
   showAvatarMenu = true,
 }: FloatingHeaderProps) {
-  const { colors, isDark, motion, radii, spacing, typography } = useTheme();
-  const { profileName, preferences, setThemeMode } = useFinancialStore();
-  const navigation = useNavigation<StackNavigationProp<RootStackParamList>>();
-  const insets = useSafeAreaInsets();
-  const topY = insets.top + FLOATING_HEADER_TOP_GAP;
-  const hasSecondary = Boolean(secondaryRow);
+  const { colors, isDark, motion, radii, spacing, typography } = useTheme()
+  const { profileName, preferences, setThemeMode } = useFinancialStore()
+  const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
+  const insets = useSafeAreaInsets()
+  const topY = insets.top + FLOATING_HEADER_TOP_GAP
+  const hasSecondary = Boolean(secondaryRow)
   const fadeHeight =
     topY +
     FLOATING_HEADER_BAR_HEIGHT +
-    (hasSecondary
-      ? FLOATING_HEADER_SECONDARY_GAP + FLOATING_HEADER_SECONDARY_HEIGHT
-      : 0) +
-    24;
+    (hasSecondary ? FLOATING_HEADER_SECONDARY_GAP + FLOATING_HEADER_SECONDARY_HEIGHT : 0) +
+    24
 
-  const [menuOpen, setMenuOpen] = useState(false);
-  const menuRef = useRef<ViewRef | null>(null);
-  const [backdropTap] = useState(() => new TapGestureRecognizer());
-  const backdropRecognizers = useMemo(() => [backdropTap], [backdropTap]);
+  const [menuOpen, setMenuOpen] = useState(false)
+  const menuRef = useRef<ViewRef | null>(null)
+  const [backdropTap] = useState(() => new TapGestureRecognizer())
+  const backdropRecognizers = useMemo(() => [backdropTap], [backdropTap])
 
   useEffect(() => {
     backdropTap.onTap = () => {
-      setMenuOpen(false);
-    };
-  }, [backdropTap]);
+      setMenuOpen(false)
+    }
+  }, [backdropTap])
 
   useEffect(() => {
     return () => {
-      backdropTap.dispose();
-    };
-  }, [backdropTap]);
+      backdropTap.dispose()
+    }
+  }, [backdropTap])
 
   useEffect(() => {
     const unsubscribe = navigation.addListener('blur', () => {
-      setMenuOpen(false);
-    });
-    return unsubscribe;
-  }, [navigation]);
+      setMenuOpen(false)
+    })
+    return unsubscribe
+  }, [navigation])
 
   useLayoutEffect(() => {
-    if (!menuOpen) return;
-    const view = menuRef.current;
-    if (!view) return;
-    view.setScale(0.94, 0.94, 1);
-    view.setTranslation(0, -6, 12);
-    view.opacity = 0;
+    if (!menuOpen) return
+    const view = menuRef.current
+    if (!view) return
+    view.setScale(0.94, 0.94, 1)
+    view.setTranslation(0, -6, 12)
+    view.opacity = 0
     view
       .animateSpring(motion.stateChange, 0.86, () => {
-        view.setScale(1, 1, 1);
-        view.setTranslation(0, 0, 12);
-        view.opacity = 1;
+        view.setScale(1, 1, 1)
+        view.setTranslation(0, 0, 12)
+        view.opacity = 1
       })
-      .startAnimation();
-  }, [menuOpen, motion.stateChange]);
+      .startAnimation()
+  }, [menuOpen, motion.stateChange])
 
   const menuShadow = safeBoxShadow([
     {
@@ -580,19 +559,19 @@ export function FloatingHeader({
       blurRadius: 24,
       color: isDark ? '#00000070' : '#0000001F',
     },
-  ]);
+  ])
 
   const handleOpenProfile = () => {
-    setMenuOpen(false);
-    navigation.navigate('PerfilConfig');
-  };
+    setMenuOpen(false)
+    navigation.navigate('PerfilConfig')
+  }
 
   const handleSelectTheme = (mode: ThemeMode) => {
-    setMenuOpen(false);
-    setThemeMode(mode);
-  };
+    setMenuOpen(false)
+    setThemeMode(mode)
+  }
 
-  const hasRightActions = Boolean(rightContent) || showAvatarMenu;
+  const hasRightActions = Boolean(rightContent) || showAvatarMenu
 
   return (
     <>
@@ -609,11 +588,7 @@ export function FloatingHeader({
         style={{
           background: {
             type: 'linear-gradient',
-            colors: [
-              `${colors.background}FA`,
-              `${colors.background}D8`,
-              `${colors.background}00`,
-            ],
+            colors: [`${colors.background}FA`, `${colors.background}D8`, `${colors.background}00`],
             locations: [0, 0.56, 1],
             start: { x: 0.5, y: 0 },
             end: { x: 0.5, y: 1 },
@@ -702,10 +677,7 @@ export function FloatingHeader({
         <View
           layout={{
             position: 'absolute',
-            top:
-              topY +
-              FLOATING_HEADER_BAR_HEIGHT +
-              FLOATING_HEADER_SECONDARY_GAP,
+            top: topY + FLOATING_HEADER_BAR_HEIGHT + FLOATING_HEADER_SECONDARY_GAP,
             left: spacing.pageMargin,
             right: spacing.pageMargin,
           }}
@@ -753,10 +725,7 @@ export function FloatingHeader({
               ...(menuShadow ? { boxShadow: menuShadow } : {}),
             }}
           >
-            <ProfileMenuHeaderRow
-              profileName={profileName}
-              onPress={handleOpenProfile}
-            />
+            <ProfileMenuHeaderRow profileName={profileName} onPress={handleOpenProfile} />
 
             <View
               layout={{ height: 1, marginHorizontal: spacing.sm }}
@@ -788,5 +757,5 @@ export function FloatingHeader({
         </>
       ) : null}
     </>
-  );
+  )
 }

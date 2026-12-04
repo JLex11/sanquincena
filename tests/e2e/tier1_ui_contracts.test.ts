@@ -1,29 +1,29 @@
-import { describe, expect, mock, test } from 'bun:test';
-import { existsSync, readdirSync } from 'node:fs';
-import path from 'node:path';
+import { describe, expect, mock, test } from 'bun:test'
+import { existsSync, readdirSync } from 'node:fs'
+import path from 'node:path'
 import {
   BANNED_PACKAGES,
-  LAYOUT_ALLOWED_KEYS,
-  PROJECT_ROOT,
-  STYLE_ALLOWED_KEYS,
   extractJsxObjectLiteralProps,
+  LAYOUT_ALLOWED_KEYS,
   listTsFiles,
+  PROJECT_ROOT,
   readProjectFile,
+  STYLE_ALLOWED_KEYS,
   scanImports,
   tokenizeTs,
-} from './helpers';
+} from './helpers'
 
 function getUiSourceFiles(): string[] {
   const files = [
     ...listTsFiles('src/components'),
     ...listTsFiles('src/screens'),
     ...listTsFiles('src/navigation'),
-  ];
-  const appPath = path.resolve(PROJECT_ROOT, 'src/App.tsx');
+  ]
+  const appPath = path.resolve(PROJECT_ROOT, 'src/App.tsx')
   if (existsSync(appPath)) {
-    files.push(appPath);
+    files.push(appPath)
   }
-  return files;
+  return files
 }
 
 describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () => {
@@ -32,12 +32,12 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
   // ---------------------------------------------------------------------------
   test('F1-T1-01: package.json includes required NitroUI/MMKV/TGFX deps & test script with zero RN/Expo/DOM', () => {
     const pkg = JSON.parse(readProjectFile('package.json')) as {
-      scripts?: Record<string, string>;
-      dependencies?: Record<string, string>;
-      devDependencies?: Record<string, string>;
-    };
+      scripts?: Record<string, string>
+      dependencies?: Record<string, string>
+      devDependencies?: Record<string, string>
+    }
 
-    const allDeps = { ...pkg.dependencies, ...pkg.devDependencies };
+    const allDeps = { ...pkg.dependencies, ...pkg.devDependencies }
     for (const reqDep of [
       'nitro-ui-core',
       'nitro-ui-renderer',
@@ -46,113 +46,119 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
       'nitro-mmkv',
       'react',
     ]) {
-      expect(allDeps[reqDep]).toBeDefined();
+      expect(allDeps[reqDep]).toBeDefined()
     }
-    expect(pkg.scripts?.test).toContain('bun test');
+    expect(pkg.scripts?.test).toContain('bun test')
 
     for (const depName of Object.keys(allDeps)) {
       const isBanned = BANNED_PACKAGES.some((pattern) =>
         typeof pattern === 'string' ? depName === pattern : pattern.test(depName),
-      );
-      expect(isBanned).toBe(false);
+      )
+      expect(isBanned).toBe(false)
     }
-  });
+  })
 
   test('F1-T1-02: zero banned RN/Expo/Web DOM imports or DOM globals across all src/**/*.{ts,tsx}', () => {
-    const srcFiles = listTsFiles('src');
-    expect(srcFiles.length).toBeGreaterThan(0);
+    const srcFiles = listTsFiles('src')
+    expect(srcFiles.length).toBeGreaterThan(0)
 
     for (const filePath of srcFiles) {
-      const imports = scanImports(filePath);
+      const imports = scanImports(filePath)
       for (const imp of imports) {
         const isBanned = BANNED_PACKAGES.some((pattern) =>
           typeof pattern === 'string' ? imp.path === pattern : pattern.test(imp.path),
-        );
+        )
         expect({ file: filePath, bannedImport: imp.path, isBanned }).toEqual({
           file: filePath,
           bannedImport: imp.path,
           isBanned: false,
-        });
+        })
       }
 
-      const code = readProjectFile(filePath);
-      const tokens = tokenizeTs(code);
+      const code = readProjectFile(filePath)
+      const tokens = tokenizeTs(code)
       for (let i = 0; i < tokens.length; i++) {
-        const t = tokens[i]!;
+        const t = tokens[i]!
         expect({ file: filePath, token: t.text }).not.toEqual({
           file: filePath,
           token: 'localStorage',
-        });
+        })
         expect({ file: filePath, token: t.text }).not.toEqual({
           file: filePath,
           token: 'sessionStorage',
-        });
+        })
         if (t.text === 'document' && tokens[i + 1]?.text === '.') {
-          throw new Error(`Forbidden Web DOM access "document." in ${filePath}:${t.line}`);
+          throw new Error(`Forbidden Web DOM access "document." in ${filePath}:${t.line}`)
         }
         if (
           t.text === 'window' &&
           tokens[i + 1]?.text === '.' &&
           (tokens[i + 2]?.text === 'addEventListener' || tokens[i + 2]?.text === 'location')
         ) {
-          throw new Error(`Forbidden Web DOM access "window.${tokens[i + 2]?.text}" in ${filePath}:${t.line}`);
+          throw new Error(
+            `Forbidden Web DOM access "window.${tokens[i + 2]?.text}" in ${filePath}:${t.line}`,
+          )
         }
       }
     }
-  });
+  })
 
   test('F1-T1-03: strict layout={{ ... }} prop keys across all UI, navigation, and screen files', () => {
-    const uiFiles = getUiSourceFiles();
-    expect(uiFiles.length).toBeGreaterThan(0);
+    const uiFiles = getUiSourceFiles()
+    expect(uiFiles.length).toBeGreaterThan(0)
 
-    let totalLayoutBlocks = 0;
-    const violations: string[] = [];
+    let totalLayoutBlocks = 0
+    const violations: string[] = []
 
     for (const filePath of uiFiles) {
-      const props = extractJsxObjectLiteralProps(filePath, 'layout');
-      totalLayoutBlocks += props.length;
+      const props = extractJsxObjectLiteralProps(filePath, 'layout')
+      totalLayoutBlocks += props.length
       for (const prop of props) {
         for (const key of prop.keys) {
           if (!LAYOUT_ALLOWED_KEYS.has(key)) {
-            violations.push(`${path.relative(PROJECT_ROOT, filePath)}:${prop.line} invalid layout key "${key}"`);
+            violations.push(
+              `${path.relative(PROJECT_ROOT, filePath)}:${prop.line} invalid layout key "${key}"`,
+            )
           }
         }
       }
     }
 
-    expect(totalLayoutBlocks).toBeGreaterThan(0);
-    expect(violations).toEqual([]);
-  });
+    expect(totalLayoutBlocks).toBeGreaterThan(0)
+    expect(violations).toEqual([])
+  })
 
   test('F1-T1-04: strict style={{ ... }} prop keys across all UI, navigation, and screen files', () => {
-    const uiFiles = getUiSourceFiles();
-    expect(uiFiles.length).toBeGreaterThan(0);
+    const uiFiles = getUiSourceFiles()
+    expect(uiFiles.length).toBeGreaterThan(0)
 
-    let totalStyleBlocks = 0;
-    const violations: string[] = [];
+    let totalStyleBlocks = 0
+    const violations: string[] = []
 
     for (const filePath of uiFiles) {
-      const props = extractJsxObjectLiteralProps(filePath, 'style');
-      totalStyleBlocks += props.length;
+      const props = extractJsxObjectLiteralProps(filePath, 'style')
+      totalStyleBlocks += props.length
       for (const prop of props) {
         for (const key of prop.keys) {
           if (!STYLE_ALLOWED_KEYS.has(key)) {
-            violations.push(`${path.relative(PROJECT_ROOT, filePath)}:${prop.line} invalid style key "${key}"`);
+            violations.push(
+              `${path.relative(PROJECT_ROOT, filePath)}:${prop.line} invalid style key "${key}"`,
+            )
           }
         }
       }
     }
 
-    expect(totalStyleBlocks).toBeGreaterThan(0);
-    expect(violations).toEqual([]);
-  });
+    expect(totalStyleBlocks).toBeGreaterThan(0)
+    expect(violations).toEqual([])
+  })
 
   test('F1-T1-05: src/domain/*.ts pure TS layer has zero React, NitroUI, MMKV, storage, or state imports', () => {
-    const domainFiles = listTsFiles('src/domain');
-    expect(domainFiles.length).toBeGreaterThanOrEqual(6);
+    const domainFiles = listTsFiles('src/domain')
+    expect(domainFiles.length).toBeGreaterThanOrEqual(6)
 
     for (const filePath of domainFiles) {
-      const imports = scanImports(filePath);
+      const imports = scanImports(filePath)
       for (const imp of imports) {
         const forbidden =
           imp.path === 'react' ||
@@ -161,34 +167,34 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
           imp.path.includes('/storage') ||
           imp.path.includes('/state') ||
           imp.path.includes('/components') ||
-          imp.path.includes('/screens');
+          imp.path.includes('/screens')
         if (forbidden) {
-          throw new Error(`Domain purity violation in ${filePath}: forbidden import "${imp.path}"`);
+          throw new Error(`Domain purity violation in ${filePath}: forbidden import "${imp.path}"`)
         }
       }
     }
-  });
+  })
 
   // ---------------------------------------------------------------------------
   // F2 (UI Contract): MoneyInput.tsx
   // ---------------------------------------------------------------------------
   test('F2-T1-05: MoneyInput.tsx uses TextInput with onBeforeTextChange delegating to applyCopTextEdit', () => {
-    const code = readProjectFile('src/components/MoneyInput.tsx');
-    const imports = scanImports('src/components/MoneyInput.tsx').map((i) => i.path);
-    expect(imports).toContain('nitro-ui-renderer');
-    expect(code).toContain('TextInput');
-    expect(code).toContain('onBeforeTextChange');
-    expect(code).toContain('applyCopTextEdit');
-    expect(code).toContain('parseCopDigits');
-    expect(code).not.toMatch(/<TextInput[^>]*\bkeyboardType\b/);
-    expect(code).not.toMatch(/<TextInput[^>]*\bfont\s*=/);
-  });
+    const code = readProjectFile('src/components/MoneyInput.tsx')
+    const imports = scanImports('src/components/MoneyInput.tsx').map((i) => i.path)
+    expect(imports).toContain('nitro-ui-renderer')
+    expect(code).toContain('TextInput')
+    expect(code).toContain('onBeforeTextChange')
+    expect(code).toContain('applyCopTextEdit')
+    expect(code).toContain('parseCopDigits')
+    expect(code).not.toMatch(/<TextInput[^>]*\bkeyboardType\b/)
+    expect(code).not.toMatch(/<TextInput[^>]*\bfont\s*=/)
+  })
 
   // ---------------------------------------------------------------------------
   // F3: Flujo Light/Dark Design System & Animated UI Primitives
   // ---------------------------------------------------------------------------
   test('F3-T1-01: src/theme/tokens.ts defines complete light and dark Flujo palettes', () => {
-    const code = readProjectFile('src/theme/tokens.ts');
+    const code = readProjectFile('src/theme/tokens.ts')
     const requiredTokens = [
       'background',
       'surface',
@@ -202,22 +208,22 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
       'error',
       'outline',
       'outlineVariant',
-    ];
+    ]
     for (const token of requiredTokens) {
-      expect(code).toContain(token);
+      expect(code).toContain(token)
     }
-    expect(code).toMatch(/lightPalette|lightColors|light\b/);
-    expect(code).toMatch(/darkPalette|darkColors|dark\b/);
-  });
+    expect(code).toMatch(/lightPalette|lightColors|light\b/)
+    expect(code).toMatch(/darkPalette|darkColors|dark\b/)
+  })
 
   test('F3-T1-02: src/theme/tokens.ts defines Flujo hex colors for light, dark, and warning', () => {
-    const code = readProjectFile('src/theme/tokens.ts').toUpperCase();
-    expect(code).toContain('#006950');
-    expect(code).toContain('#F9F9F9');
-    expect(code).toContain('#19C37D');
-    expect(code).toContain('#212121');
-    expect(code).toContain('#F59E0B');
-  });
+    const code = readProjectFile('src/theme/tokens.ts').toUpperCase()
+    expect(code).toContain('#006950')
+    expect(code).toContain('#F9F9F9')
+    expect(code).toContain('#19C37D')
+    expect(code).toContain('#212121')
+    expect(code).toContain('#F59E0B')
+  })
 
   test('F3-T1-03: src/components/ui/ provides required reusable primitives with layout/style separation', () => {
     const requiredPrimitives = [
@@ -228,297 +234,299 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
       'ToggleSwitch.tsx',
       'SheetHeader.tsx',
       'EmptyStateCard.tsx',
-    ];
-    const uiDir = path.resolve(PROJECT_ROOT, 'src/components/ui');
-    expect(existsSync(uiDir)).toBe(true);
+    ]
+    const uiDir = path.resolve(PROJECT_ROOT, 'src/components/ui')
+    expect(existsSync(uiDir)).toBe(true)
 
-    const files = readdirSync(uiDir);
+    const files = readdirSync(uiDir)
     for (const prim of requiredPrimitives) {
-      const found = files.some((f) => f === prim) || readProjectFile('src/components/ui/index.ts').includes(prim.replace('.tsx', ''));
-      expect(found).toBe(true);
+      const found =
+        files.some((f) => f === prim) ||
+        readProjectFile('src/components/ui/index.ts').includes(prim.replace('.tsx', ''))
+      expect(found).toBe(true)
     }
-  });
+  })
 
   test('F3-T1-04: UI components/screens use imperative view.animate / view.animateSpring', () => {
-    const uiFiles = [...listTsFiles('src/components'), ...listTsFiles('src/screens')];
-    expect(uiFiles.length).toBeGreaterThan(0);
+    const uiFiles = [...listTsFiles('src/components'), ...listTsFiles('src/screens')]
+    expect(uiFiles.length).toBeGreaterThan(0)
 
     const hasAnimation = uiFiles.some((f) => {
-      const code = readProjectFile(f);
-      return /\.animate(?:Spring)?\s*\(/.test(code);
-    });
-    expect(hasAnimation).toBe(true);
-  });
+      const code = readProjectFile(f)
+      return /\.animate(?:Spring)?\s*\(/.test(code)
+    })
+    expect(hasAnimation).toBe(true)
+  })
 
   test('F3-T1-05: bundled tabular/mono font assets exist in src/assets/fonts/ and are referenced by theme', () => {
-    const fontsDir = path.resolve(PROJECT_ROOT, 'src/assets/fonts');
-    expect(existsSync(fontsDir)).toBe(true);
-    const fontFiles = readdirSync(fontsDir).filter((f) => f.endsWith('.ttf') || f.endsWith('.otf'));
-    expect(fontFiles.length).toBeGreaterThanOrEqual(1);
+    const fontsDir = path.resolve(PROJECT_ROOT, 'src/assets/fonts')
+    expect(existsSync(fontsDir)).toBe(true)
+    const fontFiles = readdirSync(fontsDir).filter((f) => f.endsWith('.ttf') || f.endsWith('.otf'))
+    expect(fontFiles.length).toBeGreaterThanOrEqual(1)
 
-    const tokensCode = readProjectFile('src/theme/tokens.ts');
-    expect(fontFiles.some((f) => tokensCode.includes(f))).toBe(true);
-  });
+    const tokensCode = readProjectFile('src/theme/tokens.ts')
+    expect(fontFiles.some((f) => tokensCode.includes(f))).toBe(true)
+  })
 
   // ---------------------------------------------------------------------------
   // F11 (Native Wrapper Contract): nitro-mmkv SyncKeyValueStore
   // ---------------------------------------------------------------------------
   test('F11-T1-05: src/storage/kv.ts wraps nitro-mmkv lazily inside createMMKVStore without top-level MMKV instantiation', () => {
-    const kvCode = readProjectFile('src/storage/kv.ts');
-    expect(kvCode).toContain('createMemoryStore');
-    expect(kvCode).toContain('createMMKVStore');
-    expect(kvCode).toContain('nitro-mmkv');
-    expect(kvCode).not.toMatch(/^(?:export\s+)?(?:const|let|var)\s+\w+\s*=\s*new\s+MMKV\s*\(/m);
+    const kvCode = readProjectFile('src/storage/kv.ts')
+    expect(kvCode).toContain('createMemoryStore')
+    expect(kvCode).toContain('createMMKVStore')
+    expect(kvCode).toContain('nitro-mmkv')
+    expect(kvCode).not.toMatch(/^(?:export\s+)?(?:const|let|var)\s+\w+\s*=\s*new\s+MMKV\s*\(/m)
 
-    const backing = new Map<string, string>();
+    const backing = new Map<string, string>()
     const mockMMKVInstance = {
       set: (k: string, v: string) => backing.set(k, v),
       getString: (k: string) => backing.get(k),
       remove: (k: string) => {
-        backing.delete(k);
-        return true;
+        backing.delete(k)
+        return true
       },
       clearAll: () => backing.clear(),
-    };
-    const MockMMKV = mock(() => mockMMKVInstance);
-    mock.module('nitro-mmkv', () => ({ MMKV: MockMMKV }));
+    }
+    const MockMMKV = mock(() => mockMMKVInstance)
+    mock.module('nitro-mmkv', () => ({ MMKV: MockMMKV }))
 
-    const kvMod = require('../../src/storage/kv') as typeof import('../../src/storage/kv');
-    const store = kvMod.createMMKVStore('sanquincena.test');
-    store.set('k1', 'v1');
-    expect(store.getString('k1')).toBe('v1');
-    store.remove('k1');
-    expect(store.getString('k1')).toBeUndefined();
-    store.set('k2', 'v2');
-    store.clearAll();
-    expect(store.getString('k2')).toBeUndefined();
-  });
+    const kvMod = require('../../src/storage/kv') as typeof import('../../src/storage/kv')
+    const store = kvMod.createMMKVStore('sanquincena.test')
+    store.set('k1', 'v1')
+    expect(store.getString('k1')).toBe('v1')
+    store.remove('k1')
+    expect(store.getString('k1')).toBeUndefined()
+    store.set('k2', 'v2')
+    store.clearAll()
+    expect(store.getString('k2')).toBeUndefined()
+  })
 
   // ---------------------------------------------------------------------------
   // F13: Resumen Tab & nitro-ui-tgfx Interactive Scrubbing Chart
   // ---------------------------------------------------------------------------
   test('F13-T1-01: ProjectionChart combines a TGFX canvas with native scrub indicators', () => {
-    const code = readProjectFile('src/components/ProjectionChart.tsx');
-    const imports = scanImports('src/components/ProjectionChart.tsx').map((i) => i.path);
-    expect(imports).toContain('nitro-ui-tgfx');
-    expect(code).toContain('Canvas');
-    expect(code).toMatch(/<Canvas[^>]*composite\s*=\s*['"]texture['"]/);
-    expect(code).toContain('Path');
-    expect(code).toContain('DashPathEffect');
-    expect(code).toContain('scrubGuideRef.current?.setTranslation(');
-    expect(code).toContain('scrubDotRef.current?.setTranslation(');
-    expect(code).toContain('simDotRef.current?.setTranslation(');
-  });
+    const code = readProjectFile('src/components/ProjectionChart.tsx')
+    const imports = scanImports('src/components/ProjectionChart.tsx').map((i) => i.path)
+    expect(imports).toContain('nitro-ui-tgfx')
+    expect(code).toContain('Canvas')
+    expect(code).toMatch(/<Canvas[^>]*composite\s*=\s*['"]texture['"]/)
+    expect(code).toContain('Path')
+    expect(code).toContain('DashPathEffect')
+    expect(code).toContain('scrubGuideRef.current?.setTranslation(')
+    expect(code).toContain('scrubDotRef.current?.setTranslation(')
+    expect(code).toContain('simDotRef.current?.setTranslation(')
+  })
 
   test('F13-T1-02: ProjectionChart.tsx wraps Canvas in View gestureRecognizers with PanGestureRecognizer & TapGestureRecognizer', () => {
-    const code = readProjectFile('src/components/ProjectionChart.tsx');
-    expect(code).not.toMatch(/<Canvas[^>]*\bgestureRecognizers\b/);
-    expect(code).toMatch(/<View[^>]*\bgestureRecognizers\b/);
-    expect(code).toContain('PanGestureRecognizer');
-    expect(code).toContain('TapGestureRecognizer');
-  });
+    const code = readProjectFile('src/components/ProjectionChart.tsx')
+    expect(code).not.toMatch(/<Canvas[^>]*\bgestureRecognizers\b/)
+    expect(code).toMatch(/<View[^>]*\bgestureRecognizers\b/)
+    expect(code).toContain('PanGestureRecognizer')
+    expect(code).toContain('TapGestureRecognizer')
+  })
 
   test('F13-T1-03: ResumenScreen.tsx connects balances, "Ajustar saldo real hoy", horizon switch & What-if sheets', () => {
-    const code = readProjectFile('src/screens/resumen/ResumenScreen.tsx');
-    expect(code).toContain('useFinancialStore');
-    expect(code).toContain('ProjectionChart');
-    expect(code).toContain('Ajustar saldo real hoy');
-    expect(code).toContain('AjustarSaldoSheet');
-    expect(code).toContain('WhatIfSheet');
-    expect(code).toMatch(/Corto plazo|90/);
-    expect(code).toMatch(/12 meses|365/);
-  });
+    const code = readProjectFile('src/screens/resumen/ResumenScreen.tsx')
+    expect(code).toContain('useFinancialStore')
+    expect(code).toContain('ProjectionChart')
+    expect(code).toContain('Ajustar saldo real hoy')
+    expect(code).toContain('AjustarSaldoSheet')
+    expect(code).toContain('WhatIfSheet')
+    expect(code).toMatch(/Corto plazo|90/)
+    expect(code).toMatch(/12 meses|365/)
+  })
 
   test('F13-T1-04: ResumenScreen.tsx renders guided empty-state onboarding with "Cargar datos de ejemplo"', () => {
-    const code = readProjectFile('src/screens/resumen/ResumenScreen.tsx');
-    expect(code).toContain('initialized');
-    expect(code).toContain('Cargar datos de ejemplo');
-  });
+    const code = readProjectFile('src/screens/resumen/ResumenScreen.tsx')
+    expect(code).toContain('initialized')
+    expect(code).toContain('Cargar datos de ejemplo')
+  })
 
   test('F13-T1-05: ResumenScreen.tsx displays floor breach alert and routes to EditarPisoSheet', () => {
-    const code = readProjectFile('src/screens/resumen/ResumenScreen.tsx');
-    expect(code).toContain('floorBreaches');
-    expect(code).toContain('EditarPisoSheet');
-    expect(code).toMatch(/Editar piso|piso/i);
-    readProjectFile('src/screens/resumen/EditarPisoSheet.tsx');
-  });
+    const code = readProjectFile('src/screens/resumen/ResumenScreen.tsx')
+    expect(code).toContain('floorBreaches')
+    expect(code).toContain('EditarPisoSheet')
+    expect(code).toMatch(/Editar piso|piso/i)
+    readProjectFile('src/screens/resumen/EditarPisoSheet.tsx')
+  })
 
   // ---------------------------------------------------------------------------
   // F14: Línea Temporal Tab (List, Filters, Paid Toggle, Exceptions, SharedElement)
   // ---------------------------------------------------------------------------
   test('F14-T1-01: LineaTemporalScreen.tsx uses recycled List + createListDataSource with isContentEqualByType', () => {
-    const code = readProjectFile('src/screens/timeline/LineaTemporalScreen.tsx');
-    const imports = scanImports('src/screens/timeline/LineaTemporalScreen.tsx').map((i) => i.path);
-    expect(imports).toContain('nitro-ui-renderer');
-    expect(code).toContain('List');
-    expect(code).toContain('createListDataSource');
-    expect(code).toContain('isContentEqualByType');
-  });
+    const code = readProjectFile('src/screens/timeline/LineaTemporalScreen.tsx')
+    const imports = scanImports('src/screens/timeline/LineaTemporalScreen.tsx').map((i) => i.path)
+    expect(imports).toContain('nitro-ui-renderer')
+    expect(code).toContain('List')
+    expect(code).toContain('createListDataSource')
+    expect(code).toContain('isContentEqualByType')
+  })
 
   test('F14-T1-02: LineaTemporalScreen.tsx groups events by month and shows running balance', () => {
-    const code = readProjectFile('src/screens/timeline/LineaTemporalScreen.tsx');
-    expect(code).toMatch(/month|mes/i);
-    expect(code).toMatch(/balanceAfter|runningBalance|Saldo/i);
-    expect(code).toContain('timelineEvents');
-  });
+    const code = readProjectFile('src/screens/timeline/LineaTemporalScreen.tsx')
+    expect(code).toMatch(/month|mes/i)
+    expect(code).toMatch(/balanceAfter|runningBalance|Saldo/i)
+    expect(code).toContain('timelineEvents')
+  })
 
   test('F14-T1-03: LineaTemporalScreen.tsx exposes quick filters Todos, Ingresos, Gastos, Pendientes', () => {
-    const code = readProjectFile('src/screens/timeline/LineaTemporalScreen.tsx');
-    expect(code).toContain('Todos');
-    expect(code).toContain('Ingresos');
-    expect(code).toContain('Gastos');
-    expect(code).toContain('Pendientes');
-  });
+    const code = readProjectFile('src/screens/timeline/LineaTemporalScreen.tsx')
+    expect(code).toContain('Todos')
+    expect(code).toContain('Ingresos')
+    expect(code).toContain('Gastos')
+    expect(code).toContain('Pendientes')
+  })
 
   test('F14-T1-04: LineaTemporalScreen.tsx implements 1-tap Paid toggle and dimmed styling for paid/skipped rows', () => {
-    const code = readProjectFile('src/screens/timeline/LineaTemporalScreen.tsx');
-    expect(code).toMatch(/paid/i);
-    expect(code).toMatch(/togglePaid|paidOccurrenceKeys/i);
-    expect(code).toMatch(/opacity|surfaceContainerLow/);
-  });
+    const code = readProjectFile('src/screens/timeline/LineaTemporalScreen.tsx')
+    expect(code).toMatch(/paid/i)
+    expect(code).toMatch(/togglePaid|paidOccurrenceKeys/i)
+    expect(code).toMatch(/opacity|surfaceContainerLow/)
+  })
 
   test('F14-T1-05: Timeline flow connects SharedElement -> MovimientoDetalleScreen -> ExcepcionPuntualSheet', () => {
-    const listCode = readProjectFile('src/screens/timeline/LineaTemporalScreen.tsx');
-    const detailCode = readProjectFile('src/screens/timeline/MovimientoDetalleScreen.tsx');
-    const exceptionCode = readProjectFile('src/screens/timeline/ExcepcionPuntualSheet.tsx');
+    const listCode = readProjectFile('src/screens/timeline/LineaTemporalScreen.tsx')
+    const detailCode = readProjectFile('src/screens/timeline/MovimientoDetalleScreen.tsx')
+    const exceptionCode = readProjectFile('src/screens/timeline/ExcepcionPuntualSheet.tsx')
 
-    expect(listCode).toContain('SharedElement');
-    expect(listCode).toContain('MovimientoDetalle');
-    expect(detailCode).toContain('SharedElement');
-    expect(detailCode).toContain('ExcepcionPuntualSheet');
-    expect(exceptionCode).toMatch(/Omitir|skipped/);
-  });
+    expect(listCode).toContain('SharedElement')
+    expect(listCode).toContain('MovimientoDetalle')
+    expect(detailCode).toContain('SharedElement')
+    expect(detailCode).toContain('ExcepcionPuntualSheet')
+    expect(exceptionCode).toMatch(/Omitir|skipped/)
+  })
 
   // ---------------------------------------------------------------------------
   // F15: Deudas y Por Cobrar Tab
   // ---------------------------------------------------------------------------
   test('F15-T1-01: DeudasYPorCobrarScreen.tsx renders segmented switcher for Deudas and Me deben with totals', () => {
-    const code = readProjectFile('src/screens/debts/DeudasYPorCobrarScreen.tsx');
-    expect(code).toContain('Deudas');
-    expect(code).toContain('Me deben');
-    expect(code).toContain('SegmentedControl');
-  });
+    const code = readProjectFile('src/screens/debts/DeudasYPorCobrarScreen.tsx')
+    expect(code).toContain('Deudas')
+    expect(code).toContain('Me deben')
+    expect(code).toContain('SegmentedControl')
+  })
 
   test('F15-T1-02: DeudasYPorCobrarScreen.tsx renders E.A., cutoff/payment days, $0 stop, and Capital vs Interés bar', () => {
-    const code = readProjectFile('src/screens/debts/DeudasYPorCobrarScreen.tsx');
-    expect(code).toContain('E.A.');
-    expect(code).toMatch(/cutoffDay|Corte/);
-    expect(code).toMatch(/paymentDay|Pago/);
-    expect(code).toContain('$0');
-    expect(code).toContain('generateDebtSchedule');
-  });
+    const code = readProjectFile('src/screens/debts/DeudasYPorCobrarScreen.tsx')
+    expect(code).toContain('E.A.')
+    expect(code).toMatch(/cutoffDay|Corte/)
+    expect(code).toMatch(/paymentDay|Pago/)
+    expect(code).toContain('$0')
+    expect(code).toContain('generateDebtSchedule')
+  })
 
   test('F15-T1-03: Debt detail flow connects SharedElement -> DeudaDetalleScreen with schedule & extraPayments', () => {
-    const listCode = readProjectFile('src/screens/debts/DeudasYPorCobrarScreen.tsx');
-    const detailCode = readProjectFile('src/screens/debts/DeudaDetalleScreen.tsx');
-    expect(listCode).toContain('SharedElement');
-    expect(listCode).toContain('DeudaDetalle');
-    expect(detailCode).toContain('SharedElement');
-    expect(detailCode).toContain('generateDebtSchedule');
-    expect(detailCode).toContain('extraPayments');
-  });
+    const listCode = readProjectFile('src/screens/debts/DeudasYPorCobrarScreen.tsx')
+    const detailCode = readProjectFile('src/screens/debts/DeudaDetalleScreen.tsx')
+    expect(listCode).toContain('SharedElement')
+    expect(listCode).toContain('DeudaDetalle')
+    expect(detailCode).toContain('SharedElement')
+    expect(detailCode).toContain('generateDebtSchedule')
+    expect(detailCode).toContain('extraPayments')
+  })
 
   test('F15-T1-04: SimularAbonoSheet.tsx uses MoneyInput and simulateExtraDebtPayment with Registrar abono', () => {
-    const code = readProjectFile('src/screens/debts/SimularAbonoSheet.tsx');
-    expect(code).toContain('MoneyInput');
-    expect(code).toContain('simulateExtraDebtPayment');
-    expect(code).toContain('Registrar abono');
-    expect(code).toMatch(/Tiempo ahorrado|monthsSaved/);
-    expect(code).toMatch(/Intereses ahorrados|interestSaved/);
-  });
+    const code = readProjectFile('src/screens/debts/SimularAbonoSheet.tsx')
+    expect(code).toContain('MoneyInput')
+    expect(code).toContain('simulateExtraDebtPayment')
+    expect(code).toContain('Registrar abono')
+    expect(code).toMatch(/Tiempo ahorrado|monthsSaved/)
+    expect(code).toMatch(/Intereses ahorrados|interestSaved/)
+  })
 
   test('F15-T1-05: PorCobrarFormSheet.tsx & DeudasYPorCobrarScreen.tsx manage receivables and includedInProjection switch', () => {
-    const listCode = readProjectFile('src/screens/debts/DeudasYPorCobrarScreen.tsx');
-    const formCode = readProjectFile('src/screens/debts/PorCobrarFormSheet.tsx');
-    readProjectFile('src/screens/debts/DeudaFormSheet.tsx');
-    expect(listCode).toContain('includedInProjection');
-    expect(listCode).toContain('ToggleSwitch');
-    expect(formCode).toContain('MoneyInput');
-    expect(formCode).toContain('expectedDateISO');
-  });
+    const listCode = readProjectFile('src/screens/debts/DeudasYPorCobrarScreen.tsx')
+    const formCode = readProjectFile('src/screens/debts/PorCobrarFormSheet.tsx')
+    readProjectFile('src/screens/debts/DeudaFormSheet.tsx')
+    expect(listCode).toContain('includedInProjection')
+    expect(listCode).toContain('ToggleSwitch')
+    expect(formCode).toContain('MoneyInput')
+    expect(formCode).toContain('expectedDateISO')
+  })
 
   // ---------------------------------------------------------------------------
   // F16: Movimientos y Bolsillos Tab
   // ---------------------------------------------------------------------------
   test('F16-T1-01: MovimientosYBolsillosScreen.tsx renders Cuenta operativa, Bolsillo remunerado & Transferir CTA', () => {
-    const code = readProjectFile('src/screens/movements/MovimientosYBolsillosScreen.tsx');
-    expect(code).toContain('Cuenta operativa');
-    expect(code).toContain('Bolsillo remunerado');
-    expect(code).toContain('Transferir');
-    expect(code).toContain('TransferirBolsillosSheet');
-    expect(code).toContain('ConfigurarBolsilloSheet');
-  });
+    const code = readProjectFile('src/screens/movements/MovimientosYBolsillosScreen.tsx')
+    expect(code).toContain('Cuenta operativa')
+    expect(code).toContain('Bolsillo remunerado')
+    expect(code).toContain('Transferir')
+    expect(code).toContain('TransferirBolsillosSheet')
+    expect(code).toContain('ConfigurarBolsilloSheet')
+  })
 
   test('F16-T1-02: MovimientoFormSheet.tsx supports once, monthly, semiannual, and monthly_buffer frequencies', () => {
-    const code = readProjectFile('src/screens/movements/MovimientoFormSheet.tsx');
-    expect(code).toContain('once');
-    expect(code).toContain('monthly');
-    expect(code).toContain('semiannual');
-    expect(code).toContain('monthly_buffer');
-    expect(code).toContain('MoneyInput');
-    expect(code).toContain('pocketId');
-  });
+    const code = readProjectFile('src/screens/movements/MovimientoFormSheet.tsx')
+    expect(code).toContain('once')
+    expect(code).toContain('monthly')
+    expect(code).toContain('semiannual')
+    expect(code).toContain('monthly_buffer')
+    expect(code).toContain('MoneyInput')
+    expect(code).toContain('pocketId')
+  })
 
   test('F16-T1-03: TransferirBolsillosSheet.tsx supports bidirectional operating <-> remunerated transfers', () => {
-    const code = readProjectFile('src/screens/movements/TransferirBolsillosSheet.tsx');
-    expect(code).toContain('operating');
-    expect(code).toContain('remunerated');
-    expect(code).toContain('MoneyInput');
-  });
+    const code = readProjectFile('src/screens/movements/TransferirBolsillosSheet.tsx')
+    expect(code).toContain('operating')
+    expect(code).toContain('remunerated')
+    expect(code).toContain('MoneyInput')
+  })
 
   test('F16-T1-04: ConfigurarBolsilloSheet.tsx configures remuneratedRateEA via FinancialStore', () => {
-    const code = readProjectFile('src/screens/movements/ConfigurarBolsilloSheet.tsx');
-    expect(code).toContain('remuneratedRateEA');
-    expect(code).toContain('useFinancialStore');
-  });
+    const code = readProjectFile('src/screens/movements/ConfigurarBolsilloSheet.tsx')
+    expect(code).toContain('remuneratedRateEA')
+    expect(code).toContain('useFinancialStore')
+  })
 
   test('F16-T1-05: RespaldoJsonSheet.tsx connects exportBackupJson, importBackupJson, sample load & full reset', () => {
-    const code = readProjectFile('src/screens/movements/RespaldoJsonSheet.tsx');
-    expect(code).toContain('exportBackupJson');
-    expect(code).toContain('importBackupJson');
-    expect(code).toMatch(/Reiniciar|reset/i);
-    expect(code).toMatch(/ejemplo|sample/i);
-  });
+    const code = readProjectFile('src/screens/movements/RespaldoJsonSheet.tsx')
+    expect(code).toContain('exportBackupJson')
+    expect(code).toContain('importBackupJson')
+    expect(code).toMatch(/Reiniciar|reset/i)
+    expect(code).toMatch(/ejemplo|sample/i)
+  })
 
   // ---------------------------------------------------------------------------
   // F17: 4-Tab Native Navigation, Stacks, Predictive Back, Safe Area & Keyboard
   // ---------------------------------------------------------------------------
   test('F17-T1-01: RootNavigator.tsx renders 4 native tabs inside NavigationContainer', () => {
-    const code = readProjectFile('src/navigation/RootNavigator.tsx');
-    const imports = scanImports('src/navigation/RootNavigator.tsx').map((i) => i.path);
-    expect(imports).toContain('nitro-ui-navigation');
-    expect(code).toContain('createBottomTabNavigator');
-    expect(code).toContain('NavigationContainer');
-    expect(code).toContain('ResumenTab');
-    expect(code).toContain('TimelineTab');
-    expect(code).toContain('DebtsTab');
-    expect(code).toContain('MovementsTab');
-  });
+    const code = readProjectFile('src/navigation/RootNavigator.tsx')
+    const imports = scanImports('src/navigation/RootNavigator.tsx').map((i) => i.path)
+    expect(imports).toContain('nitro-ui-navigation')
+    expect(code).toContain('createBottomTabNavigator')
+    expect(code).toContain('NavigationContainer')
+    expect(code).toContain('ResumenTab')
+    expect(code).toContain('TimelineTab')
+    expect(code).toContain('DebtsTab')
+    expect(code).toContain('MovementsTab')
+  })
 
   test('F17-T1-02: RootNavigator.tsx creates 4 createStackNavigator stacks matching types.ts param lists', () => {
-    const navCode = readProjectFile('src/navigation/RootNavigator.tsx');
-    const typesCode = readProjectFile('src/navigation/types.ts');
+    const navCode = readProjectFile('src/navigation/RootNavigator.tsx')
+    const typesCode = readProjectFile('src/navigation/types.ts')
 
-    const stackCalls = navCode.match(/createStackNavigator\s*[<(]/g) ?? [];
-    expect(stackCalls.length).toBeGreaterThanOrEqual(4);
+    const stackCalls = navCode.match(/createStackNavigator\s*[<(]/g) ?? []
+    expect(stackCalls.length).toBeGreaterThanOrEqual(4)
 
-    expect(typesCode).toContain('RootTabParamList');
-    expect(typesCode).toContain('ResumenStackParamList');
-    expect(typesCode).toContain('TimelineStackParamList');
-    expect(typesCode).toContain('DebtsStackParamList');
-    expect(typesCode).toContain('MovementsStackParamList');
-  });
+    expect(typesCode).toContain('RootTabParamList')
+    expect(typesCode).toContain('ResumenStackParamList')
+    expect(typesCode).toContain('TimelineStackParamList')
+    expect(typesCode).toContain('DebtsStackParamList')
+    expect(typesCode).toContain('MovementsStackParamList')
+  })
 
   test('F17-T1-03: RootNavigator.tsx enables Android predictive back (androidBackTransition & onAndroidBackPress)', () => {
-    const code = readProjectFile('src/navigation/RootNavigator.tsx');
-    expect(code).toContain('androidBackTransition');
-    expect(code).toContain('onAndroidBackPress');
-  });
+    const code = readProjectFile('src/navigation/RootNavigator.tsx')
+    expect(code).toContain('androidBackTransition')
+    expect(code).toContain('onAndroidBackPress')
+  })
 
   test('F17-T1-04: RootNavigator.tsx configures native modal sheets (presentation: modal) for all sheets', () => {
-    const code = readProjectFile('src/navigation/RootNavigator.tsx');
-    const modalCount = (code.match(/presentation\s*:\s*['"]modal['"]/g) ?? []).length;
-    expect(modalCount).toBeGreaterThanOrEqual(10);
+    const code = readProjectFile('src/navigation/RootNavigator.tsx')
+    const modalCount = (code.match(/presentation\s*:\s*['"]modal['"]/g) ?? []).length
+    expect(modalCount).toBeGreaterThanOrEqual(10)
 
     for (const sheetRoute of [
       'AjustarSaldoSheet',
@@ -533,17 +541,19 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
       'ConfigurarBolsilloSheet',
       'RespaldoJsonSheet',
     ]) {
-      expect(code).toContain(sheetRoute);
+      expect(code).toContain(sheetRoute)
     }
-  });
+  })
 
   test('F17-T1-05: Screens & sheets integrate useSafeAreaInsets() and useKeyboardInset()', () => {
-    const screenFiles = listTsFiles('src/screens');
-    expect(screenFiles.length).toBeGreaterThan(0);
+    const screenFiles = listTsFiles('src/screens')
+    expect(screenFiles.length).toBeGreaterThan(0)
 
-    const safeAreaFiles = screenFiles.filter((f) => readProjectFile(f).includes('useSafeAreaInsets'));
-    const keyboardFiles = screenFiles.filter((f) => readProjectFile(f).includes('useKeyboardInset'));
-    expect(safeAreaFiles.length).toBeGreaterThanOrEqual(4);
-    expect(keyboardFiles.length).toBeGreaterThanOrEqual(4);
-  });
-});
+    const safeAreaFiles = screenFiles.filter((f) =>
+      readProjectFile(f).includes('useSafeAreaInsets'),
+    )
+    const keyboardFiles = screenFiles.filter((f) => readProjectFile(f).includes('useKeyboardInset'))
+    expect(safeAreaFiles.length).toBeGreaterThanOrEqual(4)
+    expect(keyboardFiles.length).toBeGreaterThanOrEqual(4)
+  })
+})

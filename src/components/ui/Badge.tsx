@@ -1,20 +1,16 @@
-import { Text, View } from 'nitro-ui-renderer';
-import {
-  type LayoutProps,
-  type ViewStyleProps,
-  useTheme,
-} from '../../theme/tokens';
+import { Text, View } from 'nitro-ui-renderer'
+import { type LayoutProps, useTheme, type ViewStyleProps } from '../../theme/tokens'
 
-export type BadgeTone = 'neutral' | 'primary' | 'warning' | 'error';
-export type BadgeSize = 'sm' | 'md';
+export type BadgeTone = 'neutral' | 'primary' | 'warning' | 'error'
+export type BadgeSize = 'sm' | 'md'
 
 export interface BadgeProps {
-  label: string;
-  tone?: BadgeTone;
-  size?: BadgeSize;
-  tabular?: boolean;
-  layout?: LayoutProps;
-  style?: ViewStyleProps;
+  label: string
+  tone?: BadgeTone
+  size?: BadgeSize
+  tabular?: boolean
+  layout?: LayoutProps
+  style?: ViewStyleProps
 }
 
 export function Badge({
@@ -25,32 +21,32 @@ export function Badge({
   layout,
   style,
 }: BadgeProps) {
-  const { colors, radii, spacing, typography, fonts } = useTheme();
+  const { colors, radii, spacing, typography, fonts } = useTheme()
 
-  let background = colors.surfaceContainer;
-  let textColor = colors.onSurfaceVariant;
+  let background = colors.surfaceContainer
+  let textColor = colors.onSurfaceVariant
 
   switch (tone) {
     case 'primary':
-      background = colors.primaryContainer;
-      textColor = colors.onPrimaryContainer;
-      break;
+      background = colors.primaryContainer
+      textColor = colors.onPrimaryContainer
+      break
     case 'warning':
-      background = colors.warningContainer;
-      textColor = colors.onWarningContainer;
-      break;
+      background = colors.warningContainer
+      textColor = colors.onWarningContainer
+      break
     case 'error':
-      background = colors.errorContainer;
-      textColor = colors.onErrorContainer;
-      break;
+      background = colors.errorContainer
+      textColor = colors.onErrorContainer
+      break
     case 'neutral':
     default:
-      background = colors.surfaceContainer;
-      textColor = colors.onSurfaceVariant;
-      break;
+      background = colors.surfaceContainer
+      textColor = colors.onSurfaceVariant
+      break
   }
 
-  const textScale = size === 'sm' ? typography.labelSm : typography.labelMd;
+  const textScale = size === 'sm' ? typography.labelSm : typography.labelMd
 
   return (
     <View
@@ -88,5 +84,5 @@ export function Badge({
         </Text>
       )}
     </View>
-  );
+  )
 }

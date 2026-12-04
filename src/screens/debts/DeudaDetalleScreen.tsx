@@ -1,77 +1,69 @@
-import { useLayoutEffect, useMemo, useState } from 'react';
+import { SharedElement } from 'nitro-ui-navigation'
+import { ScrollView, ScrollViewContent, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
+import { useLayoutEffect, useMemo, useState } from 'react'
 import {
-  ScrollView,
-  ScrollViewContent,
-  Text,
-  View,
-  useSafeAreaInsets,
-} from 'nitro-ui-renderer';
-import { SharedElement } from 'nitro-ui-navigation';
-import { Badge, Button, Card, EmptyStateCard, ToggleSwitch, getFloatingBottomContentOffset } from '../../components/ui';
-import { generateDebtSchedule } from '../../domain/amortization';
-import { formatCOP, formatSpanishDate } from '../../domain/format';
+  Badge,
+  Button,
+  Card,
+  EmptyStateCard,
+  getFloatingBottomContentOffset,
+  ToggleSwitch,
+} from '../../components/ui'
+import { generateDebtSchedule } from '../../domain/amortization'
+import { formatCOP, formatSpanishDate } from '../../domain/format'
 import type {
   DebtsStackParamList,
   ScreenRouteProp,
   StackNavigationProp,
-} from '../../navigation/types';
-import { useFinancialStore } from '../../state/FinancialStore';
-import {
-  hairlineBorderLayout,
-  hairlineBorderStyle,
-  useTheme,
-} from '../../theme/tokens';
+} from '../../navigation/types'
+import { useFinancialStore } from '../../state/FinancialStore'
+import { hairlineBorderLayout, hairlineBorderStyle, useTheme } from '../../theme/tokens'
 
 export interface DeudaDetalleScreenProps {
-  navigation: StackNavigationProp<DebtsStackParamList, 'DeudaDetalle'>;
-  route: ScreenRouteProp<DebtsStackParamList, 'DeudaDetalle'>;
+  navigation: StackNavigationProp<DebtsStackParamList, 'DeudaDetalle'>
+  route: ScreenRouteProp<DebtsStackParamList, 'DeudaDetalle'>
 }
 
-const INITIAL_SCHEDULE_LIMIT = 60;
+const INITIAL_SCHEDULE_LIMIT = 60
 
 function formatRateEA(rateEA: number): string {
-  const pct = Number.isFinite(rateEA) ? Math.max(0, rateEA * 100) : 0;
-  return Number(pct.toFixed(2)).toString();
+  const pct = Number.isFinite(rateEA) ? Math.max(0, rateEA * 100) : 0
+  return Number(pct.toFixed(2)).toString()
 }
 
 function safeFormatSpanishDate(dateISO: string): string {
   try {
-    return formatSpanishDate(dateISO, 'medium');
+    return formatSpanishDate(dateISO, 'medium')
   } catch {
-    return dateISO;
+    return dateISO
   }
 }
 
-export function DeudaDetalleScreen({
-  navigation,
-  route,
-}: DeudaDetalleScreenProps) {
-  const { debtId } = route.params;
-  const { state, deleteDebt, payDebtInstallment, undoDebtInstallment } = useFinancialStore();
-  const { colors, spacing, radii, typography, fonts } = useTheme();
-  const insets = useSafeAreaInsets();
-  const [showAllRows, setShowAllRows] = useState(false);
-  const [confirmation, setConfirmation] = useState<'pay' | 'undo' | 'delete' | null>(null);
-  const [operationMessage, setOperationMessage] = useState<string | null>(null);
-  const [operationError, setOperationError] = useState<string | null>(null);
-  const [alreadyIncluded, setAlreadyIncluded] = useState(false);
+export function DeudaDetalleScreen({ navigation, route }: DeudaDetalleScreenProps) {
+  const { debtId } = route.params
+  const { state, deleteDebt, payDebtInstallment, undoDebtInstallment } = useFinancialStore()
+  const { colors, spacing, radii, typography, fonts } = useTheme()
+  const insets = useSafeAreaInsets()
+  const [showAllRows, setShowAllRows] = useState(false)
+  const [confirmation, setConfirmation] = useState<'pay' | 'undo' | 'delete' | null>(null)
+  const [operationMessage, setOperationMessage] = useState<string | null>(null)
+  const [operationError, setOperationError] = useState<string | null>(null)
+  const [alreadyIncluded, setAlreadyIncluded] = useState(false)
 
-  const debt = useMemo(
-    () => state.debts.find((d) => d.id === debtId),
-    [state.debts, debtId],
-  );
+  const debt = useMemo(() => state.debts.find((d) => d.id === debtId), [state.debts, debtId])
 
   useLayoutEffect(() => {
     navigation.setOptions({
       sharedElementId: `debt-${debtId}`,
       title: debt ? debt.name : 'Detalle de deuda',
-    });
-  }, [navigation, debtId, debt]);
+    })
+  }, [navigation, debtId, debt])
 
   const schedule = useMemo(
-    () => (debt ? generateDebtSchedule(debt, debt.scheduleStartDateISO ?? state.anchorDateISO) : null),
+    () =>
+      debt ? generateDebtSchedule(debt, debt.scheduleStartDateISO ?? state.anchorDateISO) : null,
     [debt, state.anchorDateISO],
-  );
+  )
 
   if (!debt || !schedule) {
     return (
@@ -92,32 +84,31 @@ export function DeudaDetalleScreen({
           }}
         />
       </View>
-    );
+    )
   }
 
-  const isSettled = debt.balance <= 0;
-  const isNegAmort = !isSettled && schedule.negativeAmortization;
-  const visibleRows = showAllRows
-    ? schedule.rows
-    : schedule.rows.slice(0, INITIAL_SCHEDULE_LIMIT);
-  const reversedExtraPayments = [...debt.extraPayments].reverse();
-  const nextInstallment = schedule.rows[0];
-  const lastPayment = debt.payments?.findLast((payment) => !payment.reversed);
+  const isSettled = debt.balance <= 0
+  const isNegAmort = !isSettled && schedule.negativeAmortization
+  const visibleRows = showAllRows ? schedule.rows : schedule.rows.slice(0, INITIAL_SCHEDULE_LIMIT)
+  const reversedExtraPayments = [...debt.extraPayments].reverse()
+  const nextInstallment = schedule.rows[0]
+  const lastPayment = debt.payments?.findLast((payment) => !payment.reversed)
 
   const executePayment = (action: 'pay' | 'undo') => {
-    const result = action === 'pay'
-      ? payDebtInstallment(debt.id, nextInstallment?.dateISO, !alreadyIncluded)
-      : undoDebtInstallment(debt.id);
-    setConfirmation(null);
+    const result =
+      action === 'pay'
+        ? payDebtInstallment(debt.id, nextInstallment?.dateISO, !alreadyIncluded)
+        : undoDebtInstallment(debt.id)
+    setConfirmation(null)
     if (!result.ok) {
-      setOperationMessage(null);
-      setOperationError(result.error ?? 'No fue posible completar la operación.');
-      return;
+      setOperationMessage(null)
+      setOperationError(result.error ?? 'No fue posible completar la operación.')
+      return
     }
-    setOperationError(null);
-    setOperationMessage(action === 'pay' ? 'Cuota registrada.' : 'Pago de cuota deshecho.');
-    if (action === 'pay') setAlreadyIncluded(false);
-  };
+    setOperationError(null)
+    setOperationMessage(action === 'pay' ? 'Cuota registrada.' : 'Pago de cuota deshecho.')
+    if (action === 'pay') setAlreadyIncluded(false)
+  }
 
   return (
     <ScrollView
@@ -166,9 +157,7 @@ export function DeudaDetalleScreen({
                     label={debt.kind === 'credit_card' ? 'Tarjeta' : 'Préstamo'}
                     tone="neutral"
                   />
-                  {!debt.active ? (
-                    <Badge label="Pausada" tone="warning" />
-                  ) : null}
+                  {!debt.active ? <Badge label="Pausada" tone="warning" /> : null}
                 </View>
 
                 <Text
@@ -201,10 +190,7 @@ export function DeudaDetalleScreen({
               </Text>
             </View>
 
-            <View
-              layout={{ height: 1 }}
-              style={{ background: colors.outlineVariant }}
-            />
+            <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
 
             <View
               layout={{
@@ -301,7 +287,8 @@ export function DeudaDetalleScreen({
                   lineHeight={typography.bodySm.lineHeight}
                   fontWeight={typography.bodySm.fontWeight}
                 >
-                  Advertencia: la cuota actual no cubre los intereses mensuales generados por la tasa E.A., por lo que el capital no disminuye.
+                  Advertencia: la cuota actual no cubre los intereses mensuales generados por la
+                  tasa E.A., por lo que el capital no disminuye.
                 </Text>
               </View>
             ) : null}
@@ -309,15 +296,28 @@ export function DeudaDetalleScreen({
         </SharedElement>
 
         <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.sm }}>
-          <Text color={colors.onSurface} fontSize={typography.titleLg.fontSize} lineHeight={typography.titleLg.lineHeight} fontWeight={typography.titleLg.fontWeight}>
+          <Text
+            color={colors.onSurface}
+            fontSize={typography.titleLg.fontSize}
+            lineHeight={typography.titleLg.lineHeight}
+            fontWeight={typography.titleLg.fontWeight}
+          >
             Pago de cuota
           </Text>
           {nextInstallment && debt.active ? (
             <>
-              <Text color={colors.onSurface} fontSize={typography.bodyMd.fontSize} lineHeight={typography.bodyMd.lineHeight}>
+              <Text
+                color={colors.onSurface}
+                fontSize={typography.bodyMd.fontSize}
+                lineHeight={typography.bodyMd.lineHeight}
+              >
                 {`Próxima cuota: ${formatCOP(nextInstallment.payment)} · ${safeFormatSpanishDate(nextInstallment.dateISO)}`}
               </Text>
-              <Text color={colors.onSurfaceVariant} fontSize={typography.bodySm.fontSize} lineHeight={typography.bodySm.lineHeight}>
+              <Text
+                color={colors.onSurfaceVariant}
+                fontSize={typography.bodySm.fontSize}
+                lineHeight={typography.bodySm.lineHeight}
+              >
                 {alreadyIncluded
                   ? 'Se actualizará la deuda sin descontar de nuevo la cuenta operativa.'
                   : 'Al registrar el pago se descontará el importe de la cuenta operativa y se actualizará el saldo de la deuda.'}
@@ -325,33 +325,58 @@ export function DeudaDetalleScreen({
               <ToggleSwitch
                 label="El pago ya está incluido en mi saldo real"
                 value={alreadyIncluded}
-                onValueChange={(value) => { setAlreadyIncluded(value); setConfirmation(null); }}
+                onValueChange={(value) => {
+                  setAlreadyIncluded(value)
+                  setConfirmation(null)
+                }}
               />
               <Button
-                title={confirmation === 'pay' ? 'Confirmar pago de cuota' : 'Registrar pago de cuota'}
+                title={
+                  confirmation === 'pay' ? 'Confirmar pago de cuota' : 'Registrar pago de cuota'
+                }
                 variant="primary"
                 fullWidth
-                onPress={() => confirmation === 'pay' ? executePayment('pay') : (setOperationError(null), setOperationMessage(null), setConfirmation('pay'))}
+                onPress={() =>
+                  confirmation === 'pay'
+                    ? executePayment('pay')
+                    : (setOperationError(null), setOperationMessage(null), setConfirmation('pay'))
+                }
               />
             </>
           ) : (
-            <Text color={colors.onSurfaceVariant} fontSize={typography.bodySm.fontSize} lineHeight={typography.bodySm.lineHeight}>
+            <Text
+              color={colors.onSurfaceVariant}
+              fontSize={typography.bodySm.fontSize}
+              lineHeight={typography.bodySm.lineHeight}
+            >
               {isSettled ? 'No hay cuotas pendientes.' : 'Activa la deuda para registrar cuotas.'}
             </Text>
           )}
           {lastPayment ? (
             <>
-              <Text color={colors.onSurfaceVariant} fontSize={typography.bodySm.fontSize} lineHeight={typography.bodySm.lineHeight}>
+              <Text
+                color={colors.onSurfaceVariant}
+                fontSize={typography.bodySm.fontSize}
+                lineHeight={typography.bodySm.lineHeight}
+              >
                 {`Última cuota registrada: ${formatCOP(lastPayment.payment)} · vencimiento ${safeFormatSpanishDate(lastPayment.dueDateISO)}. Puedes deshacerla si el saldo no cambió después.`}
               </Text>
               <Button
                 title={confirmation === 'undo' ? 'Confirmar deshacer pago' : 'Deshacer último pago'}
                 variant="secondary"
                 fullWidth
-                onPress={() => confirmation === 'undo' ? executePayment('undo') : (setOperationError(null), setOperationMessage(null), setConfirmation('undo'))}
+                onPress={() =>
+                  confirmation === 'undo'
+                    ? executePayment('undo')
+                    : (setOperationError(null), setOperationMessage(null), setConfirmation('undo'))
+                }
               />
               {confirmation === 'undo' ? (
-                <Text color={colors.onSurfaceVariant} fontSize={typography.bodySm.fontSize} lineHeight={typography.bodySm.lineHeight}>
+                <Text
+                  color={colors.onSurfaceVariant}
+                  fontSize={typography.bodySm.fontSize}
+                  lineHeight={typography.bodySm.lineHeight}
+                >
                   {lastPayment.cashDebited
                     ? 'Se restaurará el saldo anterior y el importe descontado a la cuenta operativa.'
                     : 'Se restaurará el saldo anterior de la deuda. El saldo conciliado de la cuenta operativa no cambiará.'}
@@ -359,9 +384,24 @@ export function DeudaDetalleScreen({
               ) : null}
             </>
           ) : null}
-          {confirmation === 'pay' || confirmation === 'undo' ? <Button title="Cancelar" variant="ghost" fullWidth onPress={() => setConfirmation(null)} /> : null}
-          {operationError ? <Text color={colors.error} fontSize={typography.bodySm.fontSize}>{operationError}</Text> : null}
-          {operationMessage ? <Text color={colors.primary} fontSize={typography.bodySm.fontSize}>{operationMessage}</Text> : null}
+          {confirmation === 'pay' || confirmation === 'undo' ? (
+            <Button
+              title="Cancelar"
+              variant="ghost"
+              fullWidth
+              onPress={() => setConfirmation(null)}
+            />
+          ) : null}
+          {operationError ? (
+            <Text color={colors.error} fontSize={typography.bodySm.fontSize}>
+              {operationError}
+            </Text>
+          ) : null}
+          {operationMessage ? (
+            <Text color={colors.primary} fontSize={typography.bodySm.fontSize}>
+              {operationMessage}
+            </Text>
+          ) : null}
         </Card>
 
         <View layout={{ gap: spacing.sm }}>
@@ -370,28 +410,46 @@ export function DeudaDetalleScreen({
             variant="primary"
             fullWidth
             disabled={isSettled}
-            onPress={() =>
-              navigation.navigate('SimularAbonoSheet', { debtId: debt.id })
-            }
+            onPress={() => navigation.navigate('SimularAbonoSheet', { debtId: debt.id })}
           />
           <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
             <Button
               title="Editar"
               variant="secondary"
               layout={{ flex: 1 }}
-              onPress={() =>
-                navigation.navigate('DeudaFormSheet', { debtId: debt.id })
-              }
+              onPress={() => navigation.navigate('DeudaFormSheet', { debtId: debt.id })}
             />
-            <Button title="Eliminar" variant="destructive" layout={{ flex: 1 }} onPress={() => setConfirmation('delete')} />
+            <Button
+              title="Eliminar"
+              variant="destructive"
+              layout={{ flex: 1 }}
+              onPress={() => setConfirmation('delete')}
+            />
           </View>
           {confirmation === 'delete' ? (
             <>
-              <Text color={colors.error} fontSize={typography.bodySm.fontSize} lineHeight={typography.bodySm.lineHeight}>
+              <Text
+                color={colors.error}
+                fontSize={typography.bodySm.fontSize}
+                lineHeight={typography.bodySm.lineHeight}
+              >
                 Se eliminarán la deuda y su historial. Esta acción no se puede deshacer.
               </Text>
-              <Button title="Confirmar eliminación" variant="destructive" fullWidth onPress={() => { deleteDebt(debt.id); navigation.goBack(); }} />
-              <Button title="Cancelar" variant="ghost" fullWidth onPress={() => setConfirmation(null)} />
+              <Button
+                title="Confirmar eliminación"
+                variant="destructive"
+                fullWidth
+                onPress={() => {
+                  deleteDebt(debt.id)
+                  navigation.goBack()
+                }}
+              />
+              <Button
+                title="Cancelar"
+                variant="ghost"
+                fullWidth
+                onPress={() => setConfirmation(null)}
+              />
             </>
           ) : null}
         </View>
@@ -422,10 +480,7 @@ export function DeudaDetalleScreen({
               {reversedExtraPayments.map((ep, idx) => (
                 <View key={ep.id}>
                   {idx > 0 ? (
-                    <View
-                      layout={{ height: 1 }}
-                      style={{ background: colors.outlineVariant }}
-                    />
+                    <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
                   ) : null}
                   <View
                     layout={{
@@ -499,10 +554,7 @@ export function DeudaDetalleScreen({
                 {visibleRows.map((row, idx) => (
                   <View key={String(row.monthIndex)}>
                     {idx > 0 ? (
-                      <View
-                        layout={{ height: 1 }}
-                        style={{ background: colors.outlineVariant }}
-                      />
+                      <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
                     ) : null}
                     <View
                       layout={{
@@ -528,11 +580,7 @@ export function DeudaDetalleScreen({
                           {`Cuota #${row.monthIndex} · ${safeFormatSpanishDate(row.dateISO)}`}
                         </Text>
                         <Text
-                          color={
-                            row.endingBalance === 0
-                              ? colors.primary
-                              : colors.onSurface
-                          }
+                          color={row.endingBalance === 0 ? colors.primary : colors.onSurface}
                           font={fonts.tabularBold}
                           fontSize={typography.labelMd.fontSize}
                           lineHeight={typography.labelMd.lineHeight}
@@ -558,11 +606,7 @@ export function DeudaDetalleScreen({
                           {`Capital: ${formatCOP(row.principal)}`}
                         </Text>
                         <Text
-                          color={
-                            row.principal <= 0
-                              ? colors.error
-                              : colors.onSurfaceVariant
-                          }
+                          color={row.principal <= 0 ? colors.error : colors.onSurfaceVariant}
                           font={fonts.tabularRegular}
                           fontSize={typography.labelSm.fontSize}
                           lineHeight={typography.labelSm.lineHeight}
@@ -596,5 +640,5 @@ export function DeudaDetalleScreen({
         </View>
       </ScrollViewContent>
     </ScrollView>
-  );
+  )
 }

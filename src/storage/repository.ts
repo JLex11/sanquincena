@@ -1,58 +1,56 @@
-import { createEmptyFinancialState, importBackupJson } from '../domain/backup';
-import { accruePastPocketYield } from '../domain/advanceDate';
-import { todayISODate } from '../domain/format';
-import type { AppPreferences, FinancialState, ThemeMode } from '../domain/types';
-import type { SyncKeyValueStore } from './kv';
+import { accruePastPocketYield } from '../domain/advanceDate'
+import { createEmptyFinancialState, importBackupJson } from '../domain/backup'
+import { todayISODate } from '../domain/format'
+import type { AppPreferences, FinancialState, ThemeMode } from '../domain/types'
+import type { SyncKeyValueStore } from './kv'
 
-export const FINANCIAL_STATE_KEY = 'sanquincena:financial_state';
-export const PREFERENCES_KEY = 'sanquincena:preferences';
-export const PROFILE_NAME_KEY = 'sanquincena:profile_name';
-export const RECOVERY_STATE_KEY = 'sanquincena:financial_state_recovery';
+export const FINANCIAL_STATE_KEY = 'sanquincena:financial_state'
+export const PREFERENCES_KEY = 'sanquincena:preferences'
+export const PROFILE_NAME_KEY = 'sanquincena:profile_name'
+export const RECOVERY_STATE_KEY = 'sanquincena:financial_state_recovery'
 
 export const DEFAULT_PREFERENCES: AppPreferences = {
   themeMode: 'auto',
   defaultHorizonDays: 365,
-};
+}
 
 function isValidThemeMode(value: unknown): value is ThemeMode {
-  return value === 'light' || value === 'dark' || value === 'auto';
+  return value === 'light' || value === 'dark' || value === 'auto'
 }
 
 function isValidHorizonDays(value: unknown): value is 90 | 365 {
-  return value === 90 || value === 365;
+  return value === 90 || value === 365
 }
 
 function normalizePreferences(raw: unknown): AppPreferences {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
-    return { ...DEFAULT_PREFERENCES };
+    return { ...DEFAULT_PREFERENCES }
   }
-  const obj = raw as Record<string, unknown>;
-  const themeMode = isValidThemeMode(obj.themeMode)
-    ? obj.themeMode
-    : DEFAULT_PREFERENCES.themeMode;
+  const obj = raw as Record<string, unknown>
+  const themeMode = isValidThemeMode(obj.themeMode) ? obj.themeMode : DEFAULT_PREFERENCES.themeMode
   const defaultHorizonDays = isValidHorizonDays(obj.defaultHorizonDays)
     ? obj.defaultHorizonDays
-    : DEFAULT_PREFERENCES.defaultHorizonDays;
+    : DEFAULT_PREFERENCES.defaultHorizonDays
 
   return {
     themeMode,
     defaultHorizonDays,
-  };
+  }
 }
 
 export function loadFinancialState(
   store: SyncKeyValueStore,
   fallbackTodayISO: string = todayISODate(),
 ): FinancialState {
-  const raw = store.getString(FINANCIAL_STATE_KEY);
+  const raw = store.getString(FINANCIAL_STATE_KEY)
   if (raw === undefined || raw.trim() === '') {
-    return createEmptyFinancialState(fallbackTodayISO);
+    return createEmptyFinancialState(fallbackTodayISO)
   }
-  const parsed = importBackupJson(raw);
+  const parsed = importBackupJson(raw)
   if (parsed.ok) {
     try {
-      accruePastPocketYield(parsed.state, fallbackTodayISO);
-      return parsed.state;
+      accruePastPocketYield(parsed.state, fallbackTodayISO)
+      return parsed.state
     } catch {
       // Keep the original document available for recovery rather than save
       // an overflowed balance or abort app startup.
@@ -60,67 +58,61 @@ export function loadFinancialState(
   }
   // Preserve unreadable data before a later write can replace the main key.
   if (store.getString(RECOVERY_STATE_KEY) === undefined) {
-    store.set(RECOVERY_STATE_KEY, raw);
+    store.set(RECOVERY_STATE_KEY, raw)
   }
-  return createEmptyFinancialState(fallbackTodayISO);
+  return createEmptyFinancialState(fallbackTodayISO)
 }
 
-export function saveFinancialState(
-  store: SyncKeyValueStore,
-  state: FinancialState,
-): void {
+export function saveFinancialState(store: SyncKeyValueStore, state: FinancialState): void {
   const raw = JSON.stringify(state, (_key, value: unknown) => {
-    if (typeof value === 'number' && (!Number.isFinite(value) || Math.abs(value) > Number.MAX_SAFE_INTEGER)) {
-      throw new RangeError('El estado contiene un valor numérico fuera del rango seguro.');
+    if (
+      typeof value === 'number' &&
+      (!Number.isFinite(value) || Math.abs(value) > Number.MAX_SAFE_INTEGER)
+    ) {
+      throw new RangeError('El estado contiene un valor numérico fuera del rango seguro.')
     }
-    return value;
-  });
-  store.set(FINANCIAL_STATE_KEY, raw);
+    return value
+  })
+  store.set(FINANCIAL_STATE_KEY, raw)
 }
 
 export function loadPreferences(store: SyncKeyValueStore): AppPreferences {
-  const raw = store.getString(PREFERENCES_KEY);
+  const raw = store.getString(PREFERENCES_KEY)
   if (raw === undefined || raw.trim() === '') {
-    return { ...DEFAULT_PREFERENCES };
+    return { ...DEFAULT_PREFERENCES }
   }
   try {
-    const parsed: unknown = JSON.parse(raw);
-    return normalizePreferences(parsed);
+    const parsed: unknown = JSON.parse(raw)
+    return normalizePreferences(parsed)
   } catch {
-    return { ...DEFAULT_PREFERENCES };
+    return { ...DEFAULT_PREFERENCES }
   }
 }
 
-export function savePreferences(
-  store: SyncKeyValueStore,
-  prefs: AppPreferences,
-): void {
-  const normalized = normalizePreferences(prefs);
-  store.set(PREFERENCES_KEY, JSON.stringify(normalized));
+export function savePreferences(store: SyncKeyValueStore, prefs: AppPreferences): void {
+  const normalized = normalizePreferences(prefs)
+  store.set(PREFERENCES_KEY, JSON.stringify(normalized))
 }
 
 export function loadProfileName(store: SyncKeyValueStore): string {
-  const raw = store.getString(PROFILE_NAME_KEY);
-  return typeof raw === 'string' ? raw.trim().slice(0, 48) : '';
+  const raw = store.getString(PROFILE_NAME_KEY)
+  return typeof raw === 'string' ? raw.trim().slice(0, 48) : ''
 }
 
-export function saveProfileName(
-  store: SyncKeyValueStore,
-  name: string,
-): string {
-  const normalized = name.trim().slice(0, 48);
+export function saveProfileName(store: SyncKeyValueStore, name: string): string {
+  const normalized = name.trim().slice(0, 48)
   if (normalized === '') {
-    store.remove(PROFILE_NAME_KEY);
+    store.remove(PROFILE_NAME_KEY)
   } else {
-    store.set(PROFILE_NAME_KEY, normalized);
+    store.set(PROFILE_NAME_KEY, normalized)
   }
-  return normalized;
+  return normalized
 }
 
 export function resetRepository(
   store: SyncKeyValueStore,
   todayISO: string = todayISODate(),
 ): FinancialState {
-  store.clearAll();
-  return createEmptyFinancialState(todayISO);
+  store.clearAll()
+  return createEmptyFinancialState(todayISO)
 }

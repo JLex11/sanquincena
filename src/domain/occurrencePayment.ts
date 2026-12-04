@@ -1,4 +1,4 @@
-import type { FinancialState, TimelineEvent } from './types';
+import type { FinancialState, TimelineEvent } from './types'
 
 /** Changes the cash balance only for payments recorded since reconciliation. */
 export function setOccurrencePaid(
@@ -8,20 +8,20 @@ export function setOccurrencePaid(
   event?: TimelineEvent,
   affectBalance = true,
 ): FinancialState {
-  const wasPaid = state.paidOccurrenceKeys[key] === true;
-  if (paid === wasPaid) return state;
-  if (paid && (!event || event.source !== 'rule' || event.skipped)) return state;
+  const wasPaid = state.paidOccurrenceKeys[key] === true
+  if (paid === wasPaid) return state
+  if (paid && (!event || event.source !== 'rule' || event.skipped)) return state
 
-  const paidOccurrenceKeys = { ...state.paidOccurrenceKeys };
-  const paidOccurrenceAdjustments = { ...state.paidOccurrenceAdjustments };
-  const paidOccurrenceSnapshots = { ...state.paidOccurrenceSnapshots };
-  let adjustment = 0;
-  let pocketId: 'operating' | 'remunerated' = 'operating';
+  const paidOccurrenceKeys = { ...state.paidOccurrenceKeys }
+  const paidOccurrenceAdjustments = { ...state.paidOccurrenceAdjustments }
+  const paidOccurrenceSnapshots = { ...state.paidOccurrenceSnapshots }
+  let adjustment = 0
+  let pocketId: 'operating' | 'remunerated' = 'operating'
   if (paid && event) {
-    paidOccurrenceKeys[key] = true;
-    adjustment = affectBalance ? event.amount : 0;
-    pocketId = event.pocketId;
-    paidOccurrenceAdjustments[key] = { pocketId, amount: adjustment };
+    paidOccurrenceKeys[key] = true
+    adjustment = affectBalance ? event.amount : 0
+    pocketId = event.pocketId
+    paidOccurrenceAdjustments[key] = { pocketId, amount: adjustment }
     paidOccurrenceSnapshots[key] = {
       title: event.title,
       category: event.category,
@@ -29,16 +29,16 @@ export function setOccurrencePaid(
       amount: event.amount,
       pocketId: event.pocketId,
       scheduledDateISO: event.scheduledDateISO,
-    };
-  } else {
-    delete paidOccurrenceKeys[key];
-    const recorded = paidOccurrenceAdjustments[key];
-    if (recorded) {
-      adjustment = -recorded.amount;
-      pocketId = recorded.pocketId;
     }
-    delete paidOccurrenceAdjustments[key];
-    delete paidOccurrenceSnapshots[key];
+  } else {
+    delete paidOccurrenceKeys[key]
+    const recorded = paidOccurrenceAdjustments[key]
+    if (recorded) {
+      adjustment = -recorded.amount
+      pocketId = recorded.pocketId
+    }
+    delete paidOccurrenceAdjustments[key]
+    delete paidOccurrenceSnapshots[key]
   }
   return {
     ...state,
@@ -51,5 +51,5 @@ export function setOccurrencePaid(
         ? { operatingBalance: state.pockets.operatingBalance + adjustment }
         : { remuneratedBalance: state.pockets.remuneratedBalance + adjustment }),
     },
-  };
+  }
 }

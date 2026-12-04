@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { SharedElement } from 'nitro-ui-navigation'
 import {
   AnimationCurve,
   Image,
@@ -6,12 +6,12 @@ import {
   ScrollViewContent,
   TapGestureRecognizer,
   Text,
+  useSafeAreaInsets,
   View,
   type ViewRef,
-  useSafeAreaInsets,
-} from 'nitro-ui-renderer';
-import { SharedElement } from 'nitro-ui-navigation';
-import { icons } from '../../assets/icons';
+} from 'nitro-ui-renderer'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { icons } from '../../assets/icons'
 import {
   Badge,
   Button,
@@ -19,118 +19,106 @@ import {
   EmptyStateCard,
   FloatingHeader,
   FloatingIconButton,
-  SegmentedControl,
-  ToggleSwitch,
   getFloatingBottomContentOffset,
   getFloatingHeaderContentOffset,
-} from '../../components/ui';
-import { generateDebtSchedule } from '../../domain/amortization';
-import { formatCOP, formatSpanishDate } from '../../domain/format';
-import type { Debt, Receivable } from '../../domain/types';
+  SegmentedControl,
+  ToggleSwitch,
+} from '../../components/ui'
+import { generateDebtSchedule } from '../../domain/amortization'
+import { formatCOP, formatSpanishDate } from '../../domain/format'
+import type { Debt, Receivable } from '../../domain/types'
 import type {
   DebtsStackParamList,
   ScreenRouteProp,
   StackNavigationProp,
-} from '../../navigation/types';
-import { useFinancialStore } from '../../state/FinancialStore';
-import { useTheme } from '../../theme/tokens';
+} from '../../navigation/types'
+import { useFinancialStore } from '../../state/FinancialStore'
+import { useTheme } from '../../theme/tokens'
 
 export interface DeudasYPorCobrarScreenProps {
-  navigation: StackNavigationProp<DebtsStackParamList, 'DeudasHome'>;
-  route: ScreenRouteProp<DebtsStackParamList, 'DeudasHome'>;
+  navigation: StackNavigationProp<DebtsStackParamList, 'DeudasHome'>
+  route: ScreenRouteProp<DebtsStackParamList, 'DeudasHome'>
 }
 
-type SegmentTab = 'debts' | 'receivables';
+type SegmentTab = 'debts' | 'receivables'
 
 function formatRateEA(rateEA: number): string {
-  const pct = Number.isFinite(rateEA) ? Math.max(0, rateEA * 100) : 0;
-  return Number(pct.toFixed(2)).toString();
+  const pct = Number.isFinite(rateEA) ? Math.max(0, rateEA * 100) : 0
+  return Number(pct.toFixed(2)).toString()
 }
 
 function safeFormatSpanishDate(dateISO: string): string {
   try {
-    return formatSpanishDate(dateISO, 'medium');
+    return formatSpanishDate(dateISO, 'medium')
   } catch {
-    return dateISO;
+    return dateISO
   }
 }
 
 interface DebtCardItemProps {
-  debt: Debt;
-  todayISO: string;
-  onOpenDetail: (debtId: string) => void;
-  onOpenSimulator: (debtId: string) => void;
+  debt: Debt
+  todayISO: string
+  onOpenDetail: (debtId: string) => void
+  onOpenSimulator: (debtId: string) => void
 }
 
-function DebtCardItem({
-  debt,
-  todayISO,
-  onOpenDetail,
-  onOpenSimulator,
-}: DebtCardItemProps) {
-  const { colors, spacing, radii, typography, motion, fonts } = useTheme();
-  const detailViewRef = useRef<ViewRef | null>(null);
-  const onOpenDetailRef = useRef(onOpenDetail);
-  const debtIdRef = useRef(debt.id);
-  onOpenDetailRef.current = onOpenDetail;
-  debtIdRef.current = debt.id;
+function DebtCardItem({ debt, todayISO, onOpenDetail, onOpenSimulator }: DebtCardItemProps) {
+  const { colors, spacing, radii, typography, motion, fonts } = useTheme()
+  const detailViewRef = useRef<ViewRef | null>(null)
+  const onOpenDetailRef = useRef(onOpenDetail)
+  const debtIdRef = useRef(debt.id)
+  onOpenDetailRef.current = onOpenDetail
+  debtIdRef.current = debt.id
 
-  const [tapGesture] = useState(() => new TapGestureRecognizer());
-  const gestureRecognizers = useMemo(() => [tapGesture], [tapGesture]);
+  const [tapGesture] = useState(() => new TapGestureRecognizer())
+  const gestureRecognizers = useMemo(() => [tapGesture], [tapGesture])
 
   useEffect(() => {
     tapGesture.onTap = () => {
-      const view = detailViewRef.current;
+      const view = detailViewRef.current
       if (view) {
         view
           .animate(motion.stateChange * 0.5, AnimationCurve.EaseOut, () => {
-            view.setScale(0.985, 0.985, 1);
+            view.setScale(0.985, 0.985, 1)
           })
-          .startAnimation();
+          .startAnimation()
         view
           .animateSpring(motion.stateChange, 0.85, () => {
-            view.setScale(1, 1, 1);
+            view.setScale(1, 1, 1)
           })
-          .startAnimation(motion.stateChange * 0.45);
+          .startAnimation(motion.stateChange * 0.45)
       }
-      onOpenDetailRef.current(debtIdRef.current);
-    };
-  }, [tapGesture, motion.stateChange]);
+      onOpenDetailRef.current(debtIdRef.current)
+    }
+  }, [tapGesture, motion.stateChange])
 
   useEffect(() => {
     return () => {
-      tapGesture.dispose();
-    };
-  }, [tapGesture]);
+      tapGesture.dispose()
+    }
+  }, [tapGesture])
 
-  const schedule = useMemo(
-    () => generateDebtSchedule(debt, todayISO),
-    [debt, todayISO],
-  );
+  const schedule = useMemo(() => generateDebtSchedule(debt, todayISO), [debt, todayISO])
 
-  const isSettled = debt.balance <= 0;
-  const firstRow = schedule.rows[0];
-  const isNegAmort = !isSettled && schedule.negativeAmortization;
+  const isSettled = debt.balance <= 0
+  const firstRow = schedule.rows[0]
+  const isNegAmort = !isSettled && schedule.negativeAmortization
 
-  const capitalPart = isSettled
-    ? 0
-    : isNegAmort
-      ? 0
-      : Math.max(0, firstRow?.principal ?? 0);
-  const interestPart = isSettled ? 0 : Math.max(0, firstRow?.interest ?? 0);
-  const totalSplit = Math.max(1, capitalPart + interestPart);
+  const capitalPart = isSettled ? 0 : isNegAmort ? 0 : Math.max(0, firstRow?.principal ?? 0)
+  const interestPart = isSettled ? 0 : Math.max(0, firstRow?.interest ?? 0)
+  const totalSplit = Math.max(1, capitalPart + interestPart)
   const capitalWeight = isSettled
     ? 1000
     : isNegAmort
       ? 0
-      : Math.round((capitalPart / totalSplit) * 1000);
-  const interestWeight = Math.max(0, 1000 - capitalWeight);
+      : Math.round((capitalPart / totalSplit) * 1000)
+  const interestWeight = Math.max(0, 1000 - capitalWeight)
 
   const remainingLabel = isSettled
     ? 'Saldada · $0'
     : isNegAmort || schedule.payoffMonths === null
       ? 'Cuota no cubre intereses'
-      : `${schedule.payoffMonths} ${schedule.payoffMonths === 1 ? 'cuota restante' : 'cuotas restantes'}`;
+      : `${schedule.payoffMonths} ${schedule.payoffMonths === 1 ? 'cuota restante' : 'cuotas restantes'}`
 
   return (
     <SharedElement id={`debt-${debt.id}`}>
@@ -168,9 +156,7 @@ function DebtCardItem({
                 >
                   {debt.name}
                 </Text>
-                {!debt.active ? (
-                  <Badge label="Pausada" tone="warning" />
-                ) : null}
+                {!debt.active ? <Badge label="Pausada" tone="warning" /> : null}
               </View>
 
               <Text
@@ -300,10 +286,7 @@ function DebtCardItem({
           ) : null}
         </View>
 
-        <View
-          layout={{ height: 1 }}
-          style={{ background: colors.outlineVariant }}
-        />
+        <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
 
         <View
           layout={{
@@ -332,14 +315,14 @@ function DebtCardItem({
         </View>
       </Card>
     </SharedElement>
-  );
+  )
 }
 
 interface ReceivableRowItemProps {
-  receivable: Receivable;
-  todayISO: string;
-  onEdit: (receivableId: string) => void;
-  onToggleIncluded: (receivableId: string, next: boolean) => void;
+  receivable: Receivable
+  todayISO: string
+  onEdit: (receivableId: string) => void
+  onToggleIncluded: (receivableId: string, next: boolean) => void
 }
 
 function ReceivableRowItem({
@@ -348,29 +331,28 @@ function ReceivableRowItem({
   onEdit,
   onToggleIncluded,
 }: ReceivableRowItemProps) {
-  const { colors, spacing, typography, fonts } = useTheme();
-  const onEditRef = useRef(onEdit);
-  const recIdRef = useRef(receivable.id);
-  onEditRef.current = onEdit;
-  recIdRef.current = receivable.id;
+  const { colors, spacing, typography, fonts } = useTheme()
+  const onEditRef = useRef(onEdit)
+  const recIdRef = useRef(receivable.id)
+  onEditRef.current = onEdit
+  recIdRef.current = receivable.id
 
-  const [tapGesture] = useState(() => new TapGestureRecognizer());
-  const gestureRecognizers = useMemo(() => [tapGesture], [tapGesture]);
+  const [tapGesture] = useState(() => new TapGestureRecognizer())
+  const gestureRecognizers = useMemo(() => [tapGesture], [tapGesture])
 
   useEffect(() => {
     tapGesture.onTap = () => {
-      onEditRef.current(recIdRef.current);
-    };
-  }, [tapGesture]);
+      onEditRef.current(recIdRef.current)
+    }
+  }, [tapGesture])
 
   useEffect(() => {
     return () => {
-      tapGesture.dispose();
-    };
-  }, [tapGesture]);
+      tapGesture.dispose()
+    }
+  }, [tapGesture])
 
-  const isOverdue =
-    !receivable.collected && receivable.expectedDateISO < todayISO;
+  const isOverdue = !receivable.collected && receivable.expectedDateISO < todayISO
 
   return (
     <View
@@ -459,25 +441,19 @@ function ReceivableRowItem({
         />
       </View>
     </View>
-  );
+  )
 }
 
-export function DeudasYPorCobrarScreen({
-  navigation,
-}: DeudasYPorCobrarScreenProps) {
-  const { state, todayISO, toggleReceivableIncluded } = useFinancialStore();
-  const { colors, spacing, typography } = useTheme();
-  const insets = useSafeAreaInsets();
-  const [segment, setSegment] = useState<SegmentTab>('debts');
+export function DeudasYPorCobrarScreen({ navigation }: DeudasYPorCobrarScreenProps) {
+  const { state, todayISO, toggleReceivableIncluded } = useFinancialStore()
+  const { colors, spacing, typography } = useTheme()
+  const insets = useSafeAreaInsets()
+  const [segment, setSegment] = useState<SegmentTab>('debts')
 
   const totalDebtBalance = useMemo(
-    () =>
-      state.debts.reduce(
-        (acc, debt) => acc + (debt.active ? Math.max(0, debt.balance) : 0),
-        0,
-      ),
+    () => state.debts.reduce((acc, debt) => acc + (debt.active ? Math.max(0, debt.balance) : 0), 0),
     [state.debts],
-  );
+  )
 
   const totalPendingReceivables = useMemo(
     () =>
@@ -486,7 +462,7 @@ export function DeudasYPorCobrarScreen({
         0,
       ),
     [state.receivables],
-  );
+  )
 
   const segmentOptions = useMemo(
     () => [
@@ -500,21 +476,18 @@ export function DeudasYPorCobrarScreen({
       },
     ],
     [totalDebtBalance, totalPendingReceivables],
-  );
+  )
 
   const handleOpenAdd = () => {
     if (segment === 'debts') {
-      navigation.navigate('DeudaFormSheet', {});
+      navigation.navigate('DeudaFormSheet', {})
     } else {
-      navigation.navigate('PorCobrarFormSheet', {});
+      navigation.navigate('PorCobrarFormSheet', {})
     }
-  };
+  }
 
   return (
-    <View
-      layout={{ flex: 1 }}
-      style={{ background: colors.background }}
-    >
+    <View layout={{ flex: 1 }} style={{ background: colors.background }}>
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentInsetAdjustmentBehavior="never"
@@ -559,9 +532,7 @@ export function DeudasYPorCobrarScreen({
                     key={debt.id}
                     debt={debt}
                     todayISO={debt.scheduleStartDateISO ?? state.anchorDateISO}
-                    onOpenDetail={(debtId) =>
-                      navigation.navigate('DeudaDetalle', { debtId })
-                    }
+                    onOpenDetail={(debtId) => navigation.navigate('DeudaDetalle', { debtId })}
                     onOpenSimulator={(debtId) =>
                       navigation.navigate('SimularAbonoSheet', { debtId })
                     }
@@ -583,7 +554,8 @@ export function DeudasYPorCobrarScreen({
                 lineHeight={typography.bodySm.lineHeight}
                 fontWeight={typography.bodySm.fontWeight}
               >
-                Activa el interruptor para incluir o excluir cada recaudo en tu proyección de flujo de caja.
+                Activa el interruptor para incluir o excluir cada recaudo en tu proyección de flujo
+                de caja.
               </Text>
 
               {state.receivables.length === 0 ? (
@@ -599,8 +571,7 @@ export function DeudasYPorCobrarScreen({
                   }
                   primaryAction={{
                     label: 'Agregar por cobrar',
-                    onPress: () =>
-                      navigation.navigate('PorCobrarFormSheet', {}),
+                    onPress: () => navigation.navigate('PorCobrarFormSheet', {}),
                   }}
                 />
               ) : (
@@ -634,9 +605,7 @@ export function DeudasYPorCobrarScreen({
                     title="Agregar cuenta por cobrar"
                     variant="secondary"
                     fullWidth
-                    onPress={() =>
-                      navigation.navigate('PorCobrarFormSheet', {})
-                    }
+                    onPress={() => navigation.navigate('PorCobrarFormSheet', {})}
                   />
                 </>
               )}
@@ -656,5 +625,5 @@ export function DeudasYPorCobrarScreen({
         }
       />
     </View>
-  );
+  )
 }

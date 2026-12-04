@@ -1,21 +1,21 @@
-import { type ReactNode } from 'react';
-import { Text, View } from 'nitro-ui-renderer';
-import { type LayoutProps, useTheme } from '../../theme/tokens';
-import { Button } from './Button';
-import { Card } from './Card';
+import { Text, View } from 'nitro-ui-renderer'
+import type { ReactNode } from 'react'
+import { type LayoutProps, useTheme } from '../../theme/tokens'
+import { Button } from './Button'
+import { Card } from './Card'
 
 export interface EmptyStateAction {
-  label: string;
-  onPress: () => void;
+  label: string
+  onPress: () => void
 }
 
 export interface EmptyStateCardProps {
-  title: string;
-  description: string;
-  primaryAction?: EmptyStateAction;
-  secondaryAction?: EmptyStateAction;
-  icon?: ReactNode;
-  layout?: LayoutProps;
+  title: string
+  description: string
+  primaryAction?: EmptyStateAction
+  secondaryAction?: EmptyStateAction
+  icon?: ReactNode
+  layout?: LayoutProps
 }
 
 export function EmptyStateCard({
@@ -26,7 +26,7 @@ export function EmptyStateCard({
   icon,
   layout,
 }: EmptyStateCardProps) {
-  const { colors, radii, spacing, typography } = useTheme();
+  const { colors, radii, spacing, typography } = useTheme()
 
   return (
     <Card variant="surface" padding={spacing.xl} layout={layout}>
@@ -102,5 +102,5 @@ export function EmptyStateCard({
         ) : null}
       </View>
     </Card>
-  );
+  )
 }
