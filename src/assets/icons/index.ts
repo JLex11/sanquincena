@@ -1,5 +1,6 @@
 import alertIcon from './alert.svg'
 import arrowIcon from './arrow.svg'
+import arrowUpIcon from './arrow-up.svg'
 import checkIcon from './check.svg'
 import closeIcon from './close.svg'
 import debtsIcon from './debts.svg'
@@ -8,6 +9,7 @@ import movementsIcon from './movements.svg'
 import plusIcon from './plus.svg'
 import receivableIcon from './receivable.svg'
 import resumenIcon from './resumen.svg'
+import sparkleIcon from './sparkle.svg'
 import sunIcon from './sun.svg'
 import systemIcon from './system.svg'
 import timelineIcon from './timeline.svg'
@@ -28,6 +30,8 @@ export const icons = {
   system: systemIcon,
   user: userIcon,
   arrow: arrowIcon,
+  arrowUp: arrowUpIcon,
+  sparkle: sparkleIcon,
   receivable: receivableIcon,
   transfer: transferIcon,
 } as const

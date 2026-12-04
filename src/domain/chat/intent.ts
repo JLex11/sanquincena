@@ -1,0 +1,243 @@
+import { hasAnyPhrase } from './lexicon'
+import { normalizeText, tokenizeNormalized } from './normalize'
+import type { ChatIntent, ParsedEntities } from './types'
+
+export type IntentReason =
+  | 'bare_query'
+  | 'debt'
+  | 'receivable'
+  | 'query_balance'
+  | 'query_projection'
+  | 'query_debts'
+  | 'query_receivables'
+  | 'query_upcoming'
+  | 'query_movements'
+  | 'transfer'
+  | 'explicit_kind_and_amount'
+  | 'kind_without_amount'
+  | 'amount_without_kind'
+  | 'content_only'
+  | 'empty'
+
+export interface IntentDecision {
+  intent: ChatIntent
+  /** 0..1, confidence about the intent itself (not about the slots). */
+  confidence: number
+  reason: IntentReason
+}
+
+// Interrogative phrases turn a sentence into a query even if it also contains
+// a kind and an amount ("cuanto gaste este mes").
+const INTERROGATIVE_MARKERS = [
+  'cuanto',
+  'cuantos',
+  'cuanta',
+  'cuantas',
+  'como voy',
+  'que pagos',
+  'que viene',
+  'que vienen',
+  'debo',
+  'me deben',
+  'me debes',
+  'quien tiene',
+  'como gaste',
+  'como se gasto',
+  'en que gaste',
+  'saldo',
+  'proyeccion',
+  'proyectado',
+  'grafica',
+  'resumen',
+  'quien me debe',
+  'cuando',
+] as const
+
+const BALANCE_MARKERS = ['cuanto tengo', 'cuanto hay', 'cuanta plata tengo', 'saldo'] as const
+const PROJECTION_MARKERS = [
+  'como voy',
+  'proyeccion',
+  'proyectado',
+  'grafica',
+  'a fin de mes',
+  'fin de mes',
+] as const
+const DEBT_MARKERS = ['cuanto debo', 'deuda', 'deudas', 'tarjeta', 'cuota'] as const
+const RECEIVABLE_MARKERS = [
+  'me deben',
+  'me debes',
+  'quien me debe',
+  'quien tiene',
+  'por cobrar',
+] as const
+const UPCOMING_MARKERS = ['que pagos', 'proximos pagos', 'proximo pago', 'que viene'] as const
+
+// A bare noun is a query, not a half-filled movement. "gastos" asks for the
+// list; "gasto" (singular) can still become a partial expense draft.
+const BARE_IGNORE = new Set([
+  'mi',
+  'mis',
+  'el',
+  'la',
+  'los',
+  'las',
+  'de',
+  'del',
+  'en',
+  'por',
+  'para',
+  'un',
+  'una',
+  'unos',
+  'unas',
+  'este',
+  'esta',
+  'estos',
+  'estas',
+  'todos',
+  'todas',
+  'me',
+  'mis',
+])
+
+const BARE_QUERIES: Record<string, ChatIntent> = {
+  gastos: 'query_movements',
+  ingresos: 'query_movements',
+  movimientos: 'query_movements',
+  movimiento: 'query_movements',
+  deuda: 'query_debts',
+  deudas: 'query_debts',
+  prestamo: 'query_debts',
+  prestamos: 'query_debts',
+  credito: 'query_debts',
+  creditos: 'query_debts',
+  tarjeta: 'query_debts',
+  tarjetas: 'query_debts',
+  saldo: 'query_balance',
+  proyeccion: 'query_projection',
+  grafica: 'query_projection',
+  resumen: 'query_projection',
+  pagos: 'query_upcoming',
+  deben: 'query_receivables',
+  debes: 'query_receivables',
+  'quien debe': 'query_receivables',
+  'quien tiene': 'query_receivables',
+  cobrar: 'query_receivables',
+}
+
+function bareQueryIntent(text: string): ChatIntent | null {
+  const bare = tokenizeNormalized(normalizeText(text).text)
+    .map((token) => token.text)
+    .filter((word) => !BARE_IGNORE.has(word))
+    .join(' ')
+  return BARE_QUERIES[bare] ?? null
+}
+
+const DEBT_CREATE_MARKERS = [
+  'deuda',
+  'deudas',
+  'prestamo',
+  'prestamos',
+  'credito',
+  'creditos',
+] as const
+
+const RECEIVABLE_CREATE_MARKERS = ['prestar', 'preste', 'presto', 'fiar', 'fie', 'fio'] as const
+
+const TRANSFER_MARKERS = [
+  'pase',
+  'transferi',
+  'transfiere',
+  'transferir',
+  'transfiero',
+  'transferencia',
+  'pasar',
+  'movi',
+  'a la remunerada',
+  'a la operativa',
+  'ahorro',
+  'ahorros',
+  'ahorrar',
+  'ahorre',
+] as const
+
+function firstQueryIntent(text: string): IntentDecision | null {
+  if (hasAnyPhrase(text, BALANCE_MARKERS)) {
+    return { intent: 'query_balance', confidence: 0.85, reason: 'query_balance' }
+  }
+  if (hasAnyPhrase(text, RECEIVABLE_MARKERS)) {
+    return { intent: 'query_receivables', confidence: 0.85, reason: 'query_receivables' }
+  }
+  if (hasAnyPhrase(text, DEBT_MARKERS)) {
+    return { intent: 'query_debts', confidence: 0.8, reason: 'query_debts' }
+  }
+  if (hasAnyPhrase(text, UPCOMING_MARKERS)) {
+    return { intent: 'query_upcoming', confidence: 0.8, reason: 'query_upcoming' }
+  }
+  if (hasAnyPhrase(text, PROJECTION_MARKERS)) {
+    return { intent: 'query_projection', confidence: 0.8, reason: 'query_projection' }
+  }
+  return null
+}
+
+function isInterrogative(text: string): boolean {
+  return hasAnyPhrase(text, INTERROGATIVE_MARKERS)
+}
+
+/**
+ * Classifies the sentence from already-extracted entities. It is intentionally
+ * deterministic and conservative: when in doubt it prefers creating a draft
+ * the user can confirm, and never starts a money mutation on its own.
+ */
+export function classifyIntent(text: string, entities: ParsedEntities): IntentDecision {
+  if (text.trim() === '') {
+    return { intent: 'unknown', confidence: 0, reason: 'empty' }
+  }
+
+  const hasAmount = entities.amounts.length > 0
+  const hasKind = entities.kind !== undefined
+
+  if (!hasAmount) {
+    const bareQuery = bareQueryIntent(text)
+    if (bareQuery) {
+      return { intent: bareQuery, confidence: 0.75, reason: 'bare_query' }
+    }
+  }
+
+  if (isInterrogative(text)) {
+    const query = firstQueryIntent(text)
+    if (query) return query
+    return { intent: 'query_movements', confidence: 0.75, reason: 'query_movements' }
+  }
+
+  if (hasAmount && hasAnyPhrase(text, TRANSFER_MARKERS)) {
+    return { intent: 'transfer_pockets', confidence: 0.7, reason: 'transfer' }
+  }
+
+  if (hasAmount && !hasKind && hasAnyPhrase(text, DEBT_CREATE_MARKERS)) {
+    return { intent: 'create_debt', confidence: 0.7, reason: 'debt' }
+  }
+
+  if (hasAmount && !hasKind && hasAnyPhrase(text, RECEIVABLE_CREATE_MARKERS)) {
+    return { intent: 'create_receivable', confidence: 0.7, reason: 'receivable' }
+  }
+
+  if (hasKind && hasAmount) {
+    return {
+      intent: 'create_movement',
+      confidence: 0.9,
+      reason: 'explicit_kind_and_amount',
+    }
+  }
+  if (hasKind) {
+    return { intent: 'create_movement', confidence: 0.55, reason: 'kind_without_amount' }
+  }
+  if (hasAmount) {
+    return { intent: 'create_movement', confidence: 0.6, reason: 'amount_without_kind' }
+  }
+  if (entities.contentTokens.length > 0 || entities.categories.length > 0) {
+    return { intent: 'create_movement', confidence: 0.45, reason: 'content_only' }
+  }
+
+  return { intent: 'unknown', confidence: 0, reason: 'empty' }
+}

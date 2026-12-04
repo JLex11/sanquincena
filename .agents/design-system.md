@@ -103,6 +103,7 @@ No se inventan radios intermedios. Un contenedor nuevo se mapea a `md`, `lg`, `2
 | `titleLg`         | 16 / 22        | semibold | Título de tarjeta o estado vacío     |
 | `titleMd`         | 14 / 20        | semibold | Filas y títulos densos               |
 | `bodyMd`          | 14 / 20        | regular  | Texto principal                      |
+| `bodyLg`          | 16 / 24        | regular  | Mensajes de chat y lectura continua  |
 | `bodySm`          | 12 / 16        | regular  | Metadatos, hints y errores           |
 | `labelLg`         | 14 / 20        | medium   | Botones md/lg                        |
 | `labelMd`         | 12 / 16        | medium   | Labels de campo, botón sm, segmentos |

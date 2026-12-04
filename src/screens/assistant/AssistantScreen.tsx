@@ -1,0 +1,271 @@
+import { useNavigation } from 'nitro-ui-navigation'
+import {
+  createListDataSource,
+  List,
+  type ListItem,
+  type ListRenderers,
+  ScrollView,
+  ScrollViewContent,
+  useKeyboardInset,
+  useSafeAreaInsets,
+  View,
+} from 'nitro-ui-renderer'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { useAppKeyboardInset } from '../../components/ui'
+import { type ChatIntent, EXECUTION_SCORE_THRESHOLD } from '../../domain/chat/types'
+import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
+import { useFinancialStore } from '../../state/FinancialStore'
+import { useTheme } from '../../theme/tokens'
+import { AlternativeChip } from './components/AlternativeChip'
+import { ChatComposer } from './components/ChatComposer'
+import { ChatHeader } from './components/ChatHeader'
+import { ClarifyCard } from './components/ClarifyCard'
+import { candidateIdentity } from './components/chatLayout'
+import { EnteringView } from './components/EnteringView'
+import { IntroCard } from './components/IntroCard'
+import { NoteCard } from './components/NoteCard'
+import { ReceiptCard } from './components/ReceiptCard'
+import { SuggestionCard } from './components/SuggestionCard'
+import { UserBubble } from './components/UserBubble'
+import { type AssistantTurn, useChatSession } from './useChatSession'
+
+type AssistantNavigation = StackNavigationProp<RootStackParamList, 'Asistente'>
+type AssistantListTypes = { turn: AssistantTurn }
+
+function liveNoteCopy(intent: ChatIntent): { title: string; body: string } | null {
+  if (intent === 'create_debt') {
+    return {
+      title: 'Todavía no puedo crear deudas',
+      body: 'Usa la pestaña Deudas para registrarla.',
+    }
+  }
+  if (intent === 'create_receivable') {
+    return {
+      title: 'Todavía no puedo crear cuentas por cobrar',
+      body: 'Usa Deudas → Por cobrar para registrarla.',
+    }
+  }
+  if (intent.startsWith('query_')) {
+    return {
+      title: 'Todavía no puedo consultar',
+      body: 'Pronto podré responder eso. Por ahora registro gastos e ingresos.',
+    }
+  }
+  if (intent === 'transfer_pockets') {
+    return {
+      title: 'Todavía no puedo transferir',
+      body: 'Puedes mover dinero entre bolsillos desde la pestaña Movimientos.',
+    }
+  }
+  return null
+}
+
+function TurnRow({ turn, onUndo }: { turn: AssistantTurn; onUndo: (turnId: string) => void }) {
+  const { spacing } = useTheme()
+
+  return (
+    <View layout={{ paddingBottom: spacing.lg }}>
+      {turn.kind === 'user' ? <UserBubble text={turn.text} /> : null}
+      {turn.kind === 'receipt' ? (
+        <ReceiptCard
+          receipt={turn.receipt}
+          label={turn.label}
+          undone={turn.undone}
+          onUndo={() => onUndo(turn.id)}
+        />
+      ) : null}
+      {turn.kind === 'note' ? (
+        <NoteCard tone={turn.tone} title={turn.title} body={turn.body} />
+      ) : null}
+    </View>
+  )
+}
+
+export function AssistantScreen() {
+  const navigation = useNavigation<AssistantNavigation>()
+  const { colors, spacing } = useTheme()
+  const insets = useSafeAreaInsets()
+  const measuredKeyboard = useKeyboardInset()
+  const appKeyboard = useAppKeyboardInset()
+  const keyboardInset = Math.max(measuredKeyboard, appKeyboard)
+  const keyboardOpen = keyboardInset > 0
+  const { todayISO } = useFinancialStore()
+
+  const {
+    turns,
+    input,
+    setInput,
+    interpretation,
+    topCandidate,
+    alternatives,
+    canCommit,
+    missing,
+    hasUsefulParse,
+    commit,
+    undo,
+    clear,
+    inputRef,
+    focusInput,
+  } = useChatSession()
+
+  const showIntro = turns.length === 0 && input.trim() === ''
+  const liveNote = topCandidate ? null : liveNoteCopy(interpretation?.parsed.intent ?? 'unknown')
+  const showLive =
+    hasUsefulParse && interpretation !== null && (topCandidate !== undefined || liveNote !== null)
+  const executableAlternatives = alternatives.filter(
+    (candidate) => candidate.score >= EXECUTION_SCORE_THRESHOLD && candidate.missing.length === 0,
+  )
+  const alternativesKey = executableAlternatives.map(candidateIdentity).join('|')
+  const latestTurn = turns[turns.length - 1]
+
+  const [dataSource] = useState(() =>
+    createListDataSource<AssistantListTypes>({
+      isContentEqualByType: {
+        turn: (oldItem, newItem) => oldItem.data === newItem.data,
+      },
+    }),
+  )
+  const listItems = useMemo<ListItem<AssistantListTypes>[]>(
+    () =>
+      turns.map((turn) => ({
+        key: turn.id,
+        type: 'turn',
+        data: turn,
+      })),
+    [turns],
+  )
+
+  useLayoutEffect(() => {
+    dataSource.replaceData(listItems, true)
+  }, [dataSource, listItems])
+
+  useEffect(() => {
+    return () => {
+      dataSource.release()
+    }
+  }, [dataSource])
+
+  const renderers = useMemo<ListRenderers<AssistantListTypes>>(
+    () => ({
+      turn: ({ item }) => <TurnRow turn={item.data} onUndo={undo} />,
+    }),
+    [undo],
+  )
+
+  const openForm = useCallback(() => {
+    const draft = topCandidate?.intent === 'create_movement' ? topCandidate.draft : undefined
+    navigation.navigate('MovimientoFormSheet', draft ? { draft } : {})
+  }, [navigation, topCandidate])
+
+  const handlePick = useCallback(
+    (prompt: string) => {
+      setInput(prompt)
+      focusInput()
+    },
+    [focusInput, setInput],
+  )
+
+  const sendDisabled = input.trim().length === 0 || (topCandidate !== undefined && !canCommit)
+  const bottomPadding =
+    keyboardInset > 0 ? keyboardInset + spacing.sm : Math.max(insets.bottom, spacing.md)
+
+  return (
+    <View layout={{ flex: 1 }} style={{ background: colors.background }}>
+      <ChatHeader
+        onClose={() => navigation.goBack()}
+        onNew={clear}
+        canReset={turns.length > 0 || input.trim() !== ''}
+      />
+
+      <View layout={{ flex: 1 }}>
+        {showIntro ? (
+          <ScrollView
+            layout={{ flex: 1 }}
+            showsVerticalScrollIndicator={false}
+            contentInsetAdjustmentBehavior="never"
+          >
+            <ScrollViewContent
+              layout={{
+                paddingHorizontal: spacing.pageMargin,
+                paddingBottom: spacing.lg,
+              }}
+            >
+              <IntroCard onPick={handlePick} />
+            </ScrollViewContent>
+          </ScrollView>
+        ) : (
+          <List
+            dataSource={dataSource}
+            renderers={renderers}
+            estimatedItemSize={96}
+            anchorItem={latestTurn ? { type: 'turn', key: latestTurn.id, alignment: 1 } : undefined}
+            contentPadding={{ top: spacing.lg, bottom: spacing.sm }}
+            showsVerticalScrollIndicator={false}
+            layout={{ flex: 1 }}
+          />
+        )}
+      </View>
+
+      <View
+        layout={{
+          paddingHorizontal: spacing.pageMargin,
+          paddingTop: spacing.sm,
+          paddingBottom: bottomPadding,
+          gap: spacing.sm,
+        }}
+        style={{ background: colors.background }}
+      >
+        {showLive && topCandidate ? (
+          <EnteringView>
+            <View layout={{ gap: spacing.xs }}>
+              <SuggestionCard
+                candidate={topCandidate}
+                compact={keyboardOpen}
+                todayISO={todayISO}
+                canCommit={canCommit}
+                onCommit={() => commit(topCandidate)}
+                onIncompletePress={focusInput}
+                onEdit={
+                  topCandidate.intent === 'create_movement' && canCommit ? openForm : undefined
+                }
+                onOpenForm={missing.length > 0 ? openForm : undefined}
+              />
+            </View>
+          </EnteringView>
+        ) : null}
+
+        {showLive && !topCandidate && interpretation?.parsed.intent === 'create_movement' ? (
+          <ClarifyCard missing={[]} onOpenForm={openForm} />
+        ) : null}
+
+        {showLive && liveNote ? (
+          <NoteCard tone="neutral" title={liveNote.title} body={liveNote.body} />
+        ) : null}
+
+        {showLive && executableAlternatives.length > 0 ? (
+          <EnteringView key={alternativesKey}>
+            <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+              {executableAlternatives.map((candidate) => (
+                <AlternativeChip
+                  key={candidateIdentity(candidate)}
+                  candidate={candidate}
+                  onPress={() => commit(candidate)}
+                />
+              ))}
+            </View>
+          </EnteringView>
+        ) : null}
+
+        <ChatComposer
+          value={input}
+          onChangeText={setInput}
+          onSend={() => commit()}
+          onOpenForm={openForm}
+          onClear={clear}
+          sendDisabled={sendDisabled}
+          inputRef={inputRef}
+        />
+      </View>
+    </View>
+  )
+}

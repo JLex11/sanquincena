@@ -6,6 +6,7 @@ import {
   NavigationContainer,
 } from 'nitro-ui-navigation'
 import { icons } from '../assets/icons'
+import { AssistantScreen } from '../screens/assistant'
 import {
   DeudaDetalleScreen,
   DeudaFormSheet,
@@ -192,6 +193,16 @@ export function RootNavigator() {
           name="RespaldoJsonSheet"
           component={RespaldoJsonSheet}
           options={{ ...sheetOptions, presentation: 'modal' }}
+        />
+        <Root.Screen
+          name="Asistente"
+          component={AssistantScreen}
+          options={{
+            ...sheetOptions,
+            presentation: 'modal',
+            sheetAllowedDetents: [1],
+            sheetGrabberVisible: false,
+          }}
         />
         <Root.Screen
           name="MovimientoFormSheet"

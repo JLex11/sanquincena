@@ -155,6 +155,7 @@ export const typography = {
   titleLg: { fontSize: 16, lineHeight: 22, fontWeight: 'semibold' },
   titleMd: { fontSize: 14, lineHeight: 20, fontWeight: 'semibold' },
   bodyMd: { fontSize: 14, lineHeight: 20, fontWeight: 'regular' },
+  bodyLg: { fontSize: 16, lineHeight: 24, fontWeight: 'regular' },
   bodySm: { fontSize: 12, lineHeight: 16, fontWeight: 'regular' },
   labelLg: { fontSize: 14, lineHeight: 20, fontWeight: 'medium' },
   labelMd: { fontSize: 12, lineHeight: 16, fontWeight: 'medium' },

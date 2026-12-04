@@ -15,6 +15,7 @@ import {
   sanitizeDayInput,
   TextField,
 } from '../../components/ui'
+import type { MovementDraft } from '../../domain/chat/types'
 import type { MovementFrequency, MovementKind, PocketId } from '../../domain/types'
 import type {
   RootStackParamList,
@@ -48,19 +49,23 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
   const { state, todayISO, upsertRule, deleteRule } = useFinancialStore()
   const { colors, spacing, typography } = useTheme()
   const existing = state.rules.find((item) => item.id === route.params?.ruleId)
+  const draft: MovementDraft | undefined = route.params?.draft
+  const initial = existing ?? draft
 
-  const [title, setTitle] = useState(existing?.title ?? '')
-  const [amount, setAmount] = useState(existing?.amount ?? 0)
-  const [kind, setKind] = useState<MovementKind>(existing?.kind ?? 'expense')
-  const [frequency, setFrequency] = useState<MovementFrequency>(existing?.frequency ?? 'once')
-  const [pocketId, setPocketId] = useState<PocketId>(existing?.pocketId ?? 'operating')
-  const [start, setStart] = useState(existing?.startDateISO ?? todayISO)
+  const [title, setTitle] = useState(initial?.title ?? '')
+  const [amount, setAmount] = useState(initial?.amount ?? 0)
+  const [kind, setKind] = useState<MovementKind>(initial?.kind ?? 'expense')
+  const [frequency, setFrequency] = useState<MovementFrequency>(initial?.frequency ?? 'once')
+  const [pocketId, setPocketId] = useState<PocketId>(initial?.pocketId ?? 'operating')
+  const [start, setStart] = useState(initial?.startDateISO ?? todayISO)
   const [end, setEnd] = useState(existing?.endDateISO ?? '')
   const [day, setDay] = useState(
-    String(existing?.dayOfMonth ?? Number((existing?.startDateISO ?? todayISO).slice(8, 10))),
+    String(initial?.dayOfMonth ?? Number((initial?.startDateISO ?? todayISO).slice(8, 10))),
   )
-  const [dayEditedManually, setDayEditedManually] = useState(Boolean(existing))
-  const [category, setCategory] = useState(existing?.category ?? '')
+  const [dayEditedManually, setDayEditedManually] = useState(
+    Boolean(existing) || draft?.dayOfMonth !== undefined,
+  )
+  const [category, setCategory] = useState(initial?.category ?? '')
   const [errors, setErrors] = useState<FormErrors>({})
   const [confirmDelete, setConfirmDelete] = useState(false)
 

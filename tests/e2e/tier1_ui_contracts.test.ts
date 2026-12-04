@@ -542,6 +542,7 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
       'TransferirBolsillosSheet',
       'ConfigurarBolsilloSheet',
       'RespaldoJsonSheet',
+      'Asistente',
     ]) {
       expect(code).toContain(sheetRoute)
     }

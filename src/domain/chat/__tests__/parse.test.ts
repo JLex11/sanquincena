@@ -1,0 +1,269 @@
+import { describe, expect, test } from 'bun:test'
+import { parseChatMessage } from '../parse'
+import type { ParseResult } from '../types'
+
+const TODAY = '2026-12-04'
+
+function parse(input: string): ParseResult {
+  return parseChatMessage(input, { todayISO: TODAY })
+}
+
+describe('parseChatMessage', () => {
+  test('creates an expense draft with amount, category and defaults', () => {
+    const result = parse('gaste 45 mil en almuerzo')
+
+    expect(result.intent).toBe('create_movement')
+    expect(result.candidates).toHaveLength(1)
+
+    const candidate = result.candidates[0]!
+    const draft = candidate.draft
+    expect(draft.kind).toBe('expense')
+    expect(draft.amount).toBe(45_000)
+    expect(draft.title).toBe('Almuerzo')
+    expect(draft.category).toBe('Comida')
+    expect(draft.frequency).toBe('once')
+    expect(draft.startDateISO).toBe(TODAY)
+    expect(draft.pocketId).toBe('operating')
+    expect(candidate.label).toBe('Gasto $45.000 · Almuerzo · hoy')
+    expect(candidate.missing).toEqual([])
+  })
+
+  test('detects income from the kind marker and the salary category', () => {
+    const result = parse('me llego el salario, 3 millones')
+
+    expect(result.entities.kind?.kind).toBe('income')
+    expect(result.candidates).toHaveLength(1)
+
+    const draft = result.candidates[0]!.draft
+    expect(draft.kind).toBe('income')
+    expect(draft.amount).toBe(3_000_000)
+    expect(draft.category).toBe('Ingresos')
+    expect(draft.title).toBe('Salario')
+    expect(draft.provenance.kind).toBe('explicit')
+  })
+
+  test('builds a monthly draft from a frequency marker', () => {
+    const result = parse('todos los meses 120 mil de internet')
+    const candidate = result.candidates[0]!
+
+    expect(candidate.draft.frequency).toBe('monthly')
+    expect(candidate.draft.amount).toBe(120_000)
+    expect(candidate.draft.category).toBe('Servicios')
+    expect(candidate.draft.title).toBe('Internet')
+    expect(candidate.draft.dayOfMonth).toBe(4)
+    expect(candidate.label.endsWith('mensual')).toBe(true)
+  })
+
+  test('keeps a short category as both title and category', () => {
+    const draft = parse('metro 3200').candidates[0]!.draft
+
+    expect(draft.amount).toBe(3200)
+    expect(draft.title).toBe('Metro')
+    expect(draft.category).toBe('Transporte')
+  })
+
+  test('offers both scales for an ambiguous bare amount', () => {
+    const result = parse('50')
+
+    expect(result.candidates).toHaveLength(2)
+    expect(result.candidates[0]!.draft.amount).toBe(50_000)
+    expect(result.candidates[1]!.draft.amount).toBe(50)
+    expect(result.candidates.every((candidate) => candidate.draft.ambiguousAmount)).toBe(true)
+  })
+
+  test('reports the missing amount without dropping the draft', () => {
+    const result = parse('pague el arriendo')
+
+    expect(result.candidates).toHaveLength(1)
+    const candidate = result.candidates[0]!
+    expect(candidate.draft.amount).toBeUndefined()
+    expect(candidate.draft.title).toBe('Arriendo')
+    expect(candidate.draft.category).toBe('Vivienda')
+    expect(candidate.missing).toContain('amount')
+    expect(result.missing).toContain('amount')
+  })
+
+  test('turns an unsupported biweekly mention into once and monthly', () => {
+    const result = parse('cada quincena 120 mil de internet')
+    const frequencies = result.candidates.map((candidate) => candidate.draft.frequency)
+
+    expect(frequencies).toContain('once')
+    expect(frequencies).toContain('monthly')
+    expect(result.candidates.map((candidate) => String(candidate.draft.frequency))).not.toContain(
+      'biweekly',
+    )
+    expect(result.candidates[0]?.draft.title).toBe('Internet')
+    expect(result.candidates[0]?.draft.category).toBe('Servicios')
+  })
+
+  test('does not create candidates for a query', () => {
+    const result = parse('cuanto gaste este mes')
+
+    expect(result.intent).toBe('query_movements')
+    expect(result.candidates).toEqual([])
+    expect(result.missing).toEqual([])
+  })
+
+  test('detects a transfer and its destination pocket', () => {
+    const result = parse('pase 200 mil a la remunerada')
+
+    expect(result.intent).toBe('transfer_pockets')
+    expect(result.entities.pockets[0]?.pocketId).toBe('remunerated')
+    expect(result.candidates).toEqual([])
+  })
+
+  test('does not read the day inside an amount as the date', () => {
+    const draft = parse('gaste 45 mil el sabado').candidates[0]!.draft
+
+    expect(draft.amount).toBe(45_000)
+    expect(draft.startDateISO).toBe('2026-12-05')
+  })
+
+  test('removes the recording verbs and noise words from the title', () => {
+    const draft = parse('registra un gasto de 45 mil en almuerzo').candidates[0]!.draft
+
+    expect(draft.title).toBe('Almuerzo')
+    expect(draft.amount).toBe(45_000)
+  })
+
+  test('drops the day of a written date from the amounts', () => {
+    const result = parse('30 de noviembre 45 mil en regalos')
+    const draft = result.candidates[0]!.draft
+
+    expect(draft.startDateISO).toBe('2026-11-30')
+    expect(draft.amount).toBe(45_000)
+    expect(draft.title).not.toBe('30')
+    expect(draft.title).toBe('Regalos')
+  })
+
+  test('offers expense and income alternatives until the verb is explicit', () => {
+    const ambiguousKind = parse('45 mil')
+    expect(ambiguousKind.candidates.map((candidate) => candidate.draft.kind)).toEqual([
+      'expense',
+      'income',
+    ])
+    expect(ambiguousKind.candidates.map((candidate) => candidate.draft.amount)).toEqual([
+      45_000, 45_000,
+    ])
+
+    const explicitExpense = parse('gaste 45 mil')
+    expect(explicitExpense.candidates).toHaveLength(1)
+    expect(explicitExpense.candidates[0]?.draft.kind).toBe('expense')
+
+    const explicitIncome = parse('me llego el salario 3 millones')
+    expect(explicitIncome.candidates).toHaveLength(1)
+    expect(explicitIncome.candidates[0]?.draft.kind).toBe('income')
+  })
+
+  test('uses the category as a kind signal', () => {
+    const expense = parse('mercado 80 mil')
+    expect(expense.candidates.map((candidate) => candidate.draft.kind)).toEqual(['expense'])
+
+    const income = parse('prima 2 millones')
+    expect(income.candidates.map((candidate) => candidate.draft.kind)).toEqual(['income'])
+  })
+
+  test('an ambiguous scale resolves before offering the opposite kind', () => {
+    const result = parse('50')
+    expect(result.candidates).toHaveLength(2)
+    expect(result.candidates.map((candidate) => candidate.draft.kind)).toEqual([
+      'expense',
+      'expense',
+    ])
+    expect(result.candidates.map((candidate) => candidate.draft.amount)).toEqual([50_000, 50])
+  })
+
+  test('repairs glued words and amounts before parsing', () => {
+    const gluedExpense = parse('gaste45milenalmuerzo')
+    expect(gluedExpense.candidates[0]?.draft).toMatchObject({
+      kind: 'expense',
+      amount: 45_000,
+      title: 'Almuerzo',
+      category: 'Comida',
+    })
+
+    const gluedRent = parse('pagueelarriendo')
+    expect(gluedRent.candidates[0]?.draft).toMatchObject({
+      title: 'Arriendo',
+      category: 'Vivienda',
+    })
+
+    const gluedFrequency = parse('todoslosmeses120mildeinternet')
+    expect(gluedFrequency.candidates[0]?.draft).toMatchObject({
+      amount: 120_000,
+      title: 'Internet',
+      category: 'Servicios',
+      frequency: 'monthly',
+    })
+
+    const gluedIncome = parse('mellegosalario3millones')
+    expect(gluedIncome.candidates[0]?.draft).toMatchObject({
+      kind: 'income',
+      amount: 3_000_000,
+      title: 'Salario',
+    })
+  })
+
+  test('tolerates common verb typos', () => {
+    const typoExpense = parse('gase 45 mil en almuerzo')
+    expect(typoExpense.candidates[0]?.draft).toMatchObject({
+      kind: 'expense',
+      amount: 45_000,
+      title: 'Almuerzo',
+    })
+
+    const typoRent = parse('paguue el arriendo')
+    expect(typoRent.candidates[0]?.draft).toMatchObject({
+      kind: 'expense',
+      title: 'Arriendo',
+    })
+
+    const typoIncome = parse('recivi 3 millones')
+    expect(typoIncome.candidates[0]?.draft).toMatchObject({
+      kind: 'income',
+      amount: 3_000_000,
+    })
+  })
+
+  test('does not turn a category word into a verb', () => {
+    const result = parse('casa 45 mil')
+    expect(result.candidates[0]?.draft.kind).toBe('expense')
+    expect(result.candidates[0]?.draft.category).toBe('Vivienda')
+  })
+
+  test('recovers long category typos while keeping the typed title', () => {
+    const result = parse('almuerso 45 mil')
+    expect(result.candidates[0]?.draft).toMatchObject({
+      amount: 45_000,
+      title: 'Almuerso',
+      category: 'Comida',
+    })
+  })
+
+  test('does not invent a category for an unknown place', () => {
+    const result = parse('playa 45 mil')
+    expect(result.candidates[0]?.draft.category).toBeUndefined()
+    expect(result.candidates[0]?.draft.title).toBe('Playa')
+  })
+
+  test('offers the other explicit amounts as alternatives instead of summing them', () => {
+    const result = parse('gaste 45 mil y 20 mil')
+    expect(result.candidates.map((candidate) => candidate.draft.amount)).toEqual([45_000, 20_000])
+  })
+
+  test('returns unknown for empty input', () => {
+    const result = parse('')
+
+    expect(result.intent).toBe('unknown')
+    expect(result.confidence).toBe(0)
+    expect(result.candidates).toEqual([])
+  })
+
+  test('keeps internal stopwords in a multi-word title', () => {
+    const draft = parse('mercado del barrio 80 mil').candidates[0]!.draft
+
+    expect(draft.title).toBe('Mercado del barrio')
+    expect(draft.category).toBe('Comida')
+    expect(draft.amount).toBe(80_000)
+  })
+})

@@ -1,0 +1,225 @@
+import { describe, expect, test } from 'bun:test'
+import { createEmptyFinancialState } from '../../backup'
+import type { FinancialState, MovementRule } from '../../types'
+import { findNearestOccurrence, resolveCandidates } from '../resolve'
+import type { DraftCandidate, MovementDraft } from '../types'
+
+function makeState(todayISO = '2026-12-04'): FinancialState {
+  const state = createEmptyFinancialState(todayISO)
+  state.initialized = true
+  return state
+}
+
+function rule(overrides: Partial<MovementRule> = {}): MovementRule {
+  return {
+    id: 'rent',
+    title: 'Arriendo',
+    kind: 'expense',
+    amount: 1_200_000,
+    frequency: 'monthly',
+    startDateISO: '2026-01-01',
+    dayOfMonth: 1,
+    pocketId: 'operating',
+    category: 'Vivienda',
+    active: true,
+    ...overrides,
+  }
+}
+
+function draft(overrides: Partial<MovementDraft> = {}): MovementDraft {
+  return {
+    kind: 'expense',
+    frequency: 'once',
+    pocketId: 'operating',
+    startDateISO: '2026-12-04',
+    provenance: {},
+    ambiguousAmount: false,
+    ...overrides,
+  }
+}
+
+function candidate(overrides: Partial<DraftCandidate> & { draft: MovementDraft }): DraftCandidate {
+  return {
+    id: 'c1',
+    intent: 'create_movement',
+    label: 'candidata',
+    score: 0.8,
+    missing: [],
+    ...overrides,
+  }
+}
+
+describe('resolveCandidates', () => {
+  test('promotes mark as paid when the text matches an existing rule', () => {
+    const state = makeState()
+    state.rules = [rule()]
+    const result = resolveCandidates([candidate({ draft: draft({ title: 'arriendo' }) })], {
+      state,
+      todayISO: '2026-12-04',
+    })
+
+    const paid = result.find((item) => item.intent === 'mark_paid')
+    expect(paid).toBeDefined()
+    expect(
+      paid?.intent === 'mark_paid' && {
+        ruleId: paid.ruleId,
+        date: paid.occurrenceDateISO,
+        key: paid.occurrenceKey,
+      },
+    ).toEqual({
+      ruleId: 'rent',
+      date: '2026-12-01',
+      key: 'rent:2026-12-01',
+    })
+    expect(paid?.label).toContain('Marcar pagado')
+    expect(result[0]?.intent).toBe('mark_paid')
+  })
+
+  test('prefers a recent past occurrence over a close future one', () => {
+    const state = makeState('2026-01-31')
+    const rent = rule({ startDateISO: '2026-01-01' })
+    expect(findNearestOccurrence(rent, state, '2026-01-31')).toEqual({
+      key: 'rent:2026-01-01',
+      dateISO: '2026-01-01',
+    })
+  })
+
+  test('uses the next occurrence once the current one is paid', () => {
+    const state = makeState('2026-12-25')
+    state.rules = [rule()]
+    state.paidOccurrenceKeys['rent:2026-12-01'] = true
+    expect(findNearestOccurrence(state.rules[0]!, state, '2026-12-25')).toEqual({
+      key: 'rent:2027-01-01',
+      dateISO: '2027-01-01',
+    })
+  })
+
+  test('does not promote a rule of another kind or an unrelated title', () => {
+    const state = makeState()
+    state.rules = [rule()]
+    const income = resolveCandidates(
+      [candidate({ draft: draft({ title: 'arriendo', kind: 'income' }) })],
+      { state, todayISO: '2026-12-04' },
+    )
+    expect(income.some((item) => item.intent === 'mark_paid')).toBe(false)
+
+    const unrelated = resolveCandidates([candidate({ draft: draft({ title: 'netflix' }) })], {
+      state,
+      todayISO: '2026-12-04',
+    })
+    expect(unrelated.some((item) => item.intent === 'mark_paid')).toBe(false)
+  })
+
+  test('infers the category from an existing rule with the same title', () => {
+    const state = makeState()
+    state.rules = [
+      rule({ id: 'cafe', title: 'Cafe', amount: 5000, frequency: 'once', category: 'Comida' }),
+    ]
+    const result = resolveCandidates([candidate({ draft: draft({ title: 'Cafe' }) })], {
+      state,
+      todayISO: '2026-12-04',
+    })
+    const created = result.find((item) => item.intent === 'create_movement')
+    expect(created?.draft.category).toBe('Comida')
+  })
+
+  test('warns about an exact duplicate and lowers its score', () => {
+    const state = makeState()
+    state.rules = [
+      rule({
+        id: 'cafe',
+        title: 'Cafe',
+        amount: 5000,
+        frequency: 'once',
+        startDateISO: '2026-12-04',
+        category: 'Comida',
+      }),
+    ]
+    const result = resolveCandidates(
+      [candidate({ draft: draft({ title: 'Cafe', amount: 5000, category: 'Comida' }) })],
+      { state, todayISO: '2026-12-04' },
+    )
+    const created = result.find((item) => item.intent === 'create_movement')
+    expect(created?.warning).toContain('Ya existe')
+    expect(created?.score).toBeCloseTo(0.65)
+  })
+
+  test('resolves a semiannual occurrence inside the future window', () => {
+    const state = makeState('2026-06-25')
+    const semiannual = rule({
+      id: 'insurance',
+      title: 'Seguro',
+      frequency: 'semiannual',
+      startDateISO: '2026-01-01',
+      dayOfMonth: 1,
+      semiannualMonths: [1, 7],
+    })
+    state.rules = [semiannual]
+    expect(findNearestOccurrence(semiannual, state, '2026-06-25')).toEqual({
+      key: 'insurance:2026-07-01',
+      dateISO: '2026-07-01',
+    })
+  })
+
+  test('does not promote a rule when the explicit amount differs', () => {
+    const state = makeState()
+    state.rules = [
+      rule({
+        id: 'internet',
+        title: 'Servicios e internet',
+        amount: 380_000,
+        frequency: 'monthly',
+        startDateISO: '2026-01-12',
+        dayOfMonth: 12,
+        category: 'Servicios',
+      }),
+    ]
+    const result = resolveCandidates(
+      [candidate({ draft: draft({ title: 'Internet', amount: 120_000, category: 'Servicios' }) })],
+      { state, todayISO: '2026-12-04' },
+    )
+    expect(result.some((item) => item.intent === 'mark_paid')).toBe(false)
+  })
+
+  test('promotes a matching rule without an explicit amount', () => {
+    const state = makeState()
+    state.rules = [
+      rule({
+        id: 'internet',
+        title: 'Servicios e internet',
+        amount: 380_000,
+        frequency: 'monthly',
+        startDateISO: '2026-01-12',
+        dayOfMonth: 12,
+        category: 'Servicios',
+      }),
+    ]
+    const result = resolveCandidates([candidate({ draft: draft({ title: 'internet' }) })], {
+      state,
+      todayISO: '2026-12-04',
+    })
+    expect(result.filter((item) => item.intent === 'mark_paid')).toHaveLength(1)
+  })
+
+  test('deduplicates promoted candidates that point to the same occurrence', () => {
+    const state = makeState()
+    state.rules = [rule()]
+    const result = resolveCandidates(
+      [
+        candidate({ id: 'a', draft: draft({ title: 'arriendo', frequency: 'once' }) }),
+        candidate({ id: 'b', draft: draft({ title: 'arriendo', frequency: 'monthly' }) }),
+      ],
+      { state, todayISO: '2026-12-04' },
+    )
+    expect(result.filter((item) => item.intent === 'mark_paid')).toHaveLength(1)
+  })
+
+  test('returns only create candidates when nothing matches', () => {
+    const result = resolveCandidates([candidate({ draft: draft({ title: 'Almuerzo' }) })], {
+      state: makeState(),
+      todayISO: '2026-12-04',
+    })
+    expect(result).toHaveLength(1)
+    expect(result[0]?.intent).toBe('create_movement')
+  })
+})

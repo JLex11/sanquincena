@@ -40,7 +40,10 @@ export const QUICK_ADD_ACTIONS: ReadonlyArray<QuickAddActionDefinition> = [
   { id: 'transfer', label: 'Transferir entre bolsillos', icon: icons.transfer },
 ]
 
-interface QuickAddAction extends QuickAddActionDefinition {
+interface QuickAddAction {
+  id: string
+  label: string
+  icon: ImageProps['image']
   onPress: () => void
 }
 
@@ -232,29 +235,34 @@ export function QuickAddFab() {
     setOpen(true)
   }
 
-  const actions = useMemo<ReadonlyArray<QuickAddAction>>(
-    () =>
-      QUICK_ADD_ACTIONS.map((action) => {
-        const onPress = () => {
-          switch (action.id) {
-            case 'movement':
-              navigation.navigate('MovimientoFormSheet', {})
-              break
-            case 'debt':
-              navigation.navigate('DeudaFormSheet', {})
-              break
-            case 'receivable':
-              navigation.navigate('PorCobrarFormSheet', {})
-              break
-            case 'transfer':
-              navigation.navigate('TransferirBolsillosSheet')
-              break
-          }
+  const actions = useMemo<ReadonlyArray<QuickAddAction>>(() => {
+    const assistant: QuickAddAction = {
+      id: 'assistant',
+      label: 'Asistente',
+      icon: icons.sparkle,
+      onPress: () => navigation.navigate('Asistente'),
+    }
+    const quickActions = QUICK_ADD_ACTIONS.map((action) => {
+      const onPress = () => {
+        switch (action.id) {
+          case 'movement':
+            navigation.navigate('MovimientoFormSheet', {})
+            break
+          case 'debt':
+            navigation.navigate('DeudaFormSheet', {})
+            break
+          case 'receivable':
+            navigation.navigate('PorCobrarFormSheet', {})
+            break
+          case 'transfer':
+            navigation.navigate('TransferirBolsillosSheet')
+            break
         }
-        return { ...action, onPress }
-      }),
-    [navigation],
-  )
+      }
+      return { ...action, onPress }
+    })
+    return [assistant, ...quickActions]
+  }, [navigation])
 
   const handleAction = (action: QuickAddAction) => {
     setOpen(false)
@@ -328,9 +336,7 @@ export function QuickAddFab() {
         style={{ translateZ: 12 }}
       >
         <Button
-          accessibilityLabel={
-            open ? 'Cerrar menú de acciones' : 'Agregar movimiento, deuda o cuenta por cobrar'
-          }
+          accessibilityLabel={open ? 'Cerrar menú de acciones' : 'Abrir acciones rápidas'}
           variant={open ? 'subtle' : 'primary'}
           layout={{ width: QUICK_ADD_FAB_SIZE, height: QUICK_ADD_FAB_SIZE }}
           style={

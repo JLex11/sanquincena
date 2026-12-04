@@ -11,7 +11,7 @@
 > (UI y tokens), [docs/patches.md](../docs/patches.md) (parches de NitroUI),
 > [README.md](../README.md) (producto).
 >
-> Revisión: 2026-12-04 · NitroUI 0.3.0 · 282 pruebas en 19 archivos.
+> Revisión: 2026-12-04 · NitroUI 0.3.0 · 455 pruebas en 33 archivos.
 
 ## 1. En 30 segundos
 
@@ -51,6 +51,7 @@ archivos en el orden indicado y solo después explora vecinos.
 | `src/quickadd/QuickAddOverlayApp.tsx` | App mínima del proceso `:quickadd`: menú anclado, las 4 hojas y el cierre de la Activity. | Tocas la burbuja, el menú flotante o sus formularios. |
 | `src/App.tsx` | `FinancialStoreProvider`, `AppKeyboardInsetProvider`, tema, estado global de error/fecha, respaldo de recuperación, sincronización del overlay y recarga al reanudar. | Tocas el arranque, el tema global, la recarga del store o la pantalla de error. |
 | `src/state/FinancialStore.tsx` | Única fuente de estado: carga, normalización, rendimiento, proyección, acciones y persistencia. | Cualquier acción que cambie datos o necesites una acción nueva. |
+| `src/state/chatActions.ts` | Ejecuta y deshace candidatas del asistente usando `upsertRule`, `deleteRule` y `toggleOccurrencePaid`. | Tocas el registro o el deshacer del chat. |
 | `src/storage/kv.ts` | Adaptador síncrono MMKV/memoria. | Pruebas o inicialización de almacenamiento. |
 | `src/storage/repository.ts` | Claves, lectura/escritura y recuperación. | Cambias el formato persistido o agregas una preferencia. |
 | `src/theme/tokens.ts` | Paletas clara/oscura, spacing, radios, tipografía, motion, fuentes y helpers. | Cualquier decisión visual. |
@@ -73,6 +74,11 @@ archivos en el orden indicado y solo después explora vecinos.
 | `rates.ts` | Conversión de tasa E.A. a diaria/mensual. |
 | `format.ts` | COP, fechas ISO/españolas, días entre fechas y matemática de calendario. |
 | `backup.ts` | Estado vacío/de ejemplo, exportar e importar con validación estricta. |
+| `chat/` | Motor del asistente en lenguaje natural: normalización, segmentación de palabras pegadas, montos, fechas, léxico, intención, parseo, resolución contra reglas y borradores. Punto de entrada: `interpret.ts`. Sin React ni storage. |
+
+El motor de chat se prueba en `src/domain/chat/__tests__/` (montos, fechas, léxico, intención,
+parse, segmentación, resolución, adversarial y fuzz). Cualquier frase nueva que falle debe
+convertirse en un caso de `parse.test.ts` o `adversarial.test.ts` antes de tocar el parser.
 
 La lógica crítica está cubierta en `src/domain/__tests__/`: `projection.test.ts`,
 `amortization.test.ts`, `paymentTransitions.test.ts` (deudas y ocurrencias),
@@ -112,6 +118,7 @@ sin prueba, créala ahí antes de tocar `projection.ts` o `amortization.ts`.
 | `debts/` | `DeudasYPorCobrarScreen` (deudas + por cobrar), `DeudaDetalleScreen` (tabla de cuotas), `DeudaFormSheet`, `PorCobrarFormSheet`, `SimularAbonoSheet`. |
 | `movements/` | `MovimientosYBolsillosScreen` (bolsillos + reglas), `MovimientoFormSheet`, `TransferirBolsillosSheet`, `ConfigurarBolsilloSheet`, `RespaldoJsonSheet`, `FormParts.tsx` (helpers locales). |
 | `profile/` | `PerfilConfigScreen` (nombre, tema, horizonte, respaldo, reset). |
+| `assistant/` | `AssistantScreen` (chat modal), `useChatSession`, composer, tarjetas de sugerencia/recibo/nota, segmentación de texto pegado y entrada desde el FAB. | Cualquier cambio del asistente conversacional o del composer. |
 
 ### 2.6 Nativos y pruebas
 
@@ -133,6 +140,7 @@ sin prueba, créala ahí antes de tocar `projection.ts` o `amortization.ts`.
 | Si la tarea es… | Abre en este orden | No olvides |
 | --- | --- | --- |
 | Alta/edición de un movimiento | `screens/movements/MovimientoFormSheet.tsx` → `state/FinancialStore.tsx` (`upsertRule`) → `domain/types.ts` (`MovementRule`) → `domain/projection.ts` | Frecuencia por defecto `once`; opciones avanzadas colapsadas; la proyección siempre incluye el movimiento. |
+| Asistente en lenguaje natural | `screens/assistant/AssistantScreen.tsx` → `useChatSession.ts` → `domain/chat/interpret.ts` → `parse.ts` → `resolve.ts` → `state/chatActions.ts` | V1 solo registra gastos/ingresos y marca ocurrencias; consultas, transferencias y deudas muestran una nota. Texto → candidatas con valores precargados; nunca muta dinero sin confirmación. Agrega frases al corpus de `parse.test.ts` / `adversarial.test.ts`.
 | Cambiar la proyección o el rendimiento | `domain/projection.ts` → `domain/rates.ts` → `domain/types.ts` → `src/domain/__tests__/projection.test.ts` | No metas React ni storage en `domain`; conserva el orden de eventos y el redondeo COP. |
 | Cuotas, abonos o deuda | `domain/amortization.ts` → `domain/debtPayment.ts` → `screens/debts/*` → `state/FinancialStore.tsx` | `SimularAbonoSheet` solo simula; el registro real es `recordExtraDebtPayment`. Valida reversión bloqueada. |
 | Cuentas por cobrar | `domain/receivable.ts` → `screens/debts/PorCobrarFormSheet.tsx` → `DeudasYPorCobrarScreen.tsx` | `collectionCredit` existe para no duplicar el crédito al reconciliar. |
@@ -164,6 +172,7 @@ NavigationContainer
    │  └─ MovementsTab  → MovementsStack
    ├─ PerfilConfig
    ├─ RespaldoJsonSheet
+   ├─ Asistente
    ├─ MovimientoFormSheet
    ├─ DeudaFormSheet
    ├─ PorCobrarFormSheet
@@ -194,7 +203,8 @@ Las cuatro hojas son las mismas que usa la app; solo cambia el navigator que las
 | Raíz | `MainTabs` | `RootNavigator.tsx` | — | Arranque. |
 | Raíz | `PerfilConfig` | `screens/profile/PerfilConfigScreen.tsx` | — | Menú de perfil del `FloatingHeader`. |
 | Raíz | `RespaldoJsonSheet` | `screens/movements/RespaldoJsonSheet.tsx` | — | Perfil y acciones de Movimientos. |
-| Raíz | `MovimientoFormSheet` | `screens/movements/MovimientoFormSheet.tsx` | `{ ruleId?: string }` | `QuickAddFab`, Movimientos. |
+| Raíz | `Asistente` | `screens/assistant/AssistantScreen.tsx` | — | `QuickAddFab` → “Asistente”. Modal a pantalla completa. |
+| Raíz | `MovimientoFormSheet` | `screens/movements/MovimientoFormSheet.tsx` | `{ ruleId?: string; draft?: MovementDraft }` | `QuickAddFab`, Movimientos, “Editar” del asistente. |
 | Raíz | `DeudaFormSheet` | `screens/debts/DeudaFormSheet.tsx` | `{ debtId?: string }` | `QuickAddFab`, Deudas, detalle. |
 | Raíz | `PorCobrarFormSheet` | `screens/debts/PorCobrarFormSheet.tsx` | `{ receivableId?: string }` | `QuickAddFab`, Deudas. |
 | Raíz | `TransferirBolsillosSheet` | `screens/movements/TransferirBolsillosSheet.tsx` | — | `QuickAddFab`, Movimientos. |
@@ -218,6 +228,8 @@ Las cuatro hojas son las mismas que usa la app; solo cambia el navigator que las
 - El back de Android no se intercepta: `stackOptions` deja `onAndroidBackPress: undefined`.
 - Los detalles usan `sharedElementId` (`event-<key>`, `debt-<id>`) para la transición.
 - Para editar, los formularios reciben el id; sin id crean. No agregues un parámetro `mode`.
+- El asistente es un modal de la pila raíz. “Editar” abre `MovimientoFormSheet` con `draft` para
+  reutilizar la validación del formulario; el chat no guarda su propio estado de movimientos.
 
 ## 5. Glosario de dominio
 

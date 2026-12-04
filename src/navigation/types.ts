@@ -10,12 +10,15 @@ export type ScreenRouteProp<
   ? { readonly params?: ParamList[RouteName] }
   : { readonly params: ParamList[RouteName] })
 
+import type { MovementDraft } from '../domain/chat/types'
+
 export type RootStackParamList = {
   MainTabs: undefined
   PerfilConfig: undefined
   RespaldoJsonSheet: undefined
+  Asistente: undefined
   // Add forms live on the root stack so any tab can open them.
-  MovimientoFormSheet: { ruleId?: string }
+  MovimientoFormSheet: { ruleId?: string; draft?: MovementDraft }
   DeudaFormSheet: { debtId?: string }
   PorCobrarFormSheet: { receivableId?: string }
   TransferirBolsillosSheet: undefined
