@@ -1,5 +1,6 @@
 import { generateDebtSchedule } from './amortization'
 import { addDaysISO } from './format'
+import { appendLedgerEntry, findOpenDebtPayment } from './ledger'
 import type { Debt, FinancialState } from './types'
 
 type Result = { ok: true; state: FinancialState } | { ok: false; error: string }
@@ -37,29 +38,47 @@ export function recordDebtInstallment(
     endingBalance: row.endingBalance,
     cashDebited: deductFromOperating,
   }
+  const next: FinancialState = {
+    ...state,
+    pockets: {
+      ...state.pockets,
+      operatingBalance: state.pockets.operatingBalance - (deductFromOperating ? row.payment : 0),
+    },
+    debts: state.debts.map((item) =>
+      item.id === debtId
+        ? {
+            ...item,
+            balance: row.endingBalance,
+            scheduleStartDateISO: addDaysISO(row.dateISO, 1),
+            payments: [...(item.payments ?? []), record],
+          }
+        : item,
+    ),
+  }
   return {
     ok: true,
-    state: {
-      ...state,
-      pockets: {
-        ...state.pockets,
-        operatingBalance: state.pockets.operatingBalance - (deductFromOperating ? row.payment : 0),
-      },
-      debts: state.debts.map((item) =>
-        item.id === debtId
-          ? {
-              ...item,
-              balance: row.endingBalance,
-              scheduleStartDateISO: addDaysISO(row.dateISO, 1),
-              payments: [...(item.payments ?? []), record],
-            }
-          : item,
-      ),
-    },
+    state: appendLedgerEntry(next, {
+      kind: 'debt_payment',
+      effectiveDateISO: todayISO,
+      recordedDateISO: todayISO,
+      amount: -row.payment,
+      operatingDelta: deductFromOperating ? -row.payment : 0,
+      cashAffected: deductFromOperating,
+      title: `Cuota ${debt.name}`,
+      category: 'Deudas',
+      sourceId: debtId,
+      sourceRecordId: id,
+      interest: row.interest,
+      principal: row.principal,
+    }),
   }
 }
 
-export function reverseDebtInstallment(state: FinancialState, debtId: string): Result {
+export function reverseDebtInstallment(
+  state: FinancialState,
+  debtId: string,
+  todayISO?: string,
+): Result {
   const debt = state.debts.find((item) => item.id === debtId)
   const payment = debt?.payments
     ?.slice()
@@ -70,27 +89,43 @@ export function reverseDebtInstallment(state: FinancialState, debtId: string): R
     return { ok: false, error: 'La deuda cambió después del pago. Ajusta la deuda manualmente.' }
   if (debt.balance !== payment.endingBalance)
     return { ok: false, error: 'El saldo cambió después del pago. Ajusta la deuda manualmente.' }
+
+  const reversalDate = todayISO ?? payment.paidDateISO
+  const next: FinancialState = {
+    ...state,
+    pockets: {
+      ...state.pockets,
+      operatingBalance:
+        state.pockets.operatingBalance + (payment.cashDebited ? payment.payment : 0),
+    },
+    debts: state.debts.map((item) =>
+      item.id === debtId
+        ? {
+            ...item,
+            balance: payment.startingBalance,
+            scheduleStartDateISO: payment.dueDateISO,
+            payments: item.payments?.map((entry) =>
+              entry.id === payment.id ? { ...entry, reversed: true } : entry,
+            ),
+          }
+        : item,
+    ),
+  }
+  const original = findOpenDebtPayment(state, debtId, payment.id)
   return {
     ok: true,
-    state: {
-      ...state,
-      pockets: {
-        ...state.pockets,
-        operatingBalance:
-          state.pockets.operatingBalance + (payment.cashDebited ? payment.payment : 0),
-      },
-      debts: state.debts.map((item) =>
-        item.id === debtId
-          ? {
-              ...item,
-              balance: payment.startingBalance,
-              scheduleStartDateISO: payment.dueDateISO,
-              payments: item.payments?.map((entry) =>
-                entry.id === payment.id ? { ...entry, reversed: true } : entry,
-              ),
-            }
-          : item,
-      ),
-    },
+    state: appendLedgerEntry(next, {
+      kind: 'debt_payment_reversal',
+      effectiveDateISO: reversalDate,
+      recordedDateISO: reversalDate,
+      amount: payment.payment,
+      operatingDelta: payment.cashDebited ? payment.payment : 0,
+      cashAffected: payment.cashDebited,
+      title: `Reverso cuota ${debt.name}`,
+      category: 'Deudas',
+      sourceId: debtId,
+      sourceRecordId: payment.id,
+      ...(original ? { reversesId: original.id } : {}),
+    }),
   }
 }

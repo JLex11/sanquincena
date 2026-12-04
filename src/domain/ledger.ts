@@ -1,0 +1,251 @@
+import type { FinancialState, LedgerEntry, LedgerEntryKind } from './types'
+
+export interface AppendLedgerInput {
+  kind: LedgerEntryKind
+  effectiveDateISO: string
+  recordedDateISO: string
+  /** Economic amount. Defaults to the sum of pocket deltas. */
+  amount?: number
+  operatingDelta?: number
+  remuneratedDelta?: number
+  cashAffected?: boolean
+  title: string
+  category: string
+  sourceId?: string
+  sourceRecordId?: string
+  occurrenceKey?: string
+  reversesId?: string
+  estimatedDate?: boolean
+  interest?: number
+  principal?: number
+}
+
+export interface LedgerRangeSummary {
+  income: number
+  expense: number
+  net: number
+  cashIncome: number
+  cashExpense: number
+  yields: number
+  transferCount: number
+  entryCount: number
+}
+
+export function getLedger(state: FinancialState): readonly LedgerEntry[] {
+  return state.ledger ?? []
+}
+
+/** Ledger ids are stable and never reused; max-suffix keeps imports deterministic. */
+export function nextLedgerEntryId(entries: readonly LedgerEntry[]): string {
+  let max = 0
+  for (const entry of entries) {
+    const match = /^le-(\d+)$/.exec(entry.id)
+    if (!match) continue
+    const value = Number(match[1])
+    if (Number.isSafeInteger(value) && value > max) max = value
+  }
+  return `le-${max + 1}`
+}
+
+function normalizeAmount(value: number | undefined): number {
+  if (value === undefined || !Number.isFinite(value)) return 0
+  const rounded = Math.round(value * 1e6) / 1e6
+  return Object.is(rounded, -0) || rounded === 0 ? 0 : rounded
+}
+
+export function appendLedgerEntry(state: FinancialState, input: AppendLedgerInput): FinancialState {
+  const entries = state.ledger ?? []
+  const operatingDelta = normalizeAmount(input.operatingDelta)
+  const remuneratedDelta = normalizeAmount(input.remuneratedDelta)
+  const amount = normalizeAmount(input.amount ?? operatingDelta + remuneratedDelta)
+  const entry: LedgerEntry = {
+    id: nextLedgerEntryId(entries),
+    kind: input.kind,
+    effectiveDateISO: input.effectiveDateISO,
+    recordedDateISO: input.recordedDateISO,
+    amount,
+    operatingDelta,
+    remuneratedDelta,
+    cashAffected: input.cashAffected ?? amount !== 0,
+    title: input.title,
+    category: input.category,
+  }
+  if (input.sourceId !== undefined) entry.sourceId = input.sourceId
+  if (input.sourceRecordId !== undefined) entry.sourceRecordId = input.sourceRecordId
+  if (input.occurrenceKey !== undefined) entry.occurrenceKey = input.occurrenceKey
+  if (input.reversesId !== undefined) entry.reversesId = input.reversesId
+  if (input.estimatedDate !== undefined) entry.estimatedDate = input.estimatedDate
+  if (input.interest !== undefined) entry.interest = normalizeAmount(input.interest)
+  if (input.principal !== undefined) entry.principal = normalizeAmount(input.principal)
+  return { ...state, ledger: [...entries, entry] }
+}
+
+export function ledgerCashDelta(entry: LedgerEntry): number {
+  return entry.operatingDelta + entry.remuneratedDelta
+}
+
+/** Last payment entry for an occurrence that has not been reversed yet. */
+export function findOpenOccurrencePayment(
+  state: FinancialState,
+  occurrenceKey: string,
+): LedgerEntry | undefined {
+  const entries = state.ledger ?? []
+  const reversed = new Set<string>()
+  for (const entry of entries) {
+    if (entry.kind === 'rule_payment_reversal' && entry.reversesId) {
+      reversed.add(entry.reversesId)
+    }
+  }
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const entry = entries[i]!
+    if (
+      entry.kind === 'rule_payment' &&
+      entry.occurrenceKey === occurrenceKey &&
+      !reversed.has(entry.id)
+    ) {
+      return entry
+    }
+  }
+  return undefined
+}
+
+/** Last debt payment entry for a debt that has not been reversed yet. */
+export function findOpenDebtPayment(
+  state: FinancialState,
+  debtId: string,
+  sourceRecordId?: string,
+): LedgerEntry | undefined {
+  const entries = state.ledger ?? []
+  const reversed = new Set<string>()
+  for (const entry of entries) {
+    if (entry.kind === 'debt_payment_reversal' && entry.reversesId) {
+      reversed.add(entry.reversesId)
+    }
+  }
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const entry = entries[i]!
+    if (
+      entry.kind === 'debt_payment' &&
+      entry.sourceId === debtId &&
+      (sourceRecordId === undefined || entry.sourceRecordId === sourceRecordId) &&
+      !reversed.has(entry.id)
+    ) {
+      return entry
+    }
+  }
+  return undefined
+}
+
+export function ledgerEntriesInRange(
+  state: FinancialState,
+  startISO: string,
+  endISO: string,
+): LedgerEntry[] {
+  return (state.ledger ?? []).filter(
+    (entry) => entry.effectiveDateISO >= startISO && entry.effectiveDateISO <= endISO,
+  )
+}
+
+/** Last collection entry for a receivable that has not been reversed yet. */
+export function findOpenReceivableCollection(
+  state: FinancialState,
+  receivableId: string,
+): LedgerEntry | undefined {
+  const entries = state.ledger ?? []
+  const reversed = new Set<string>()
+  for (const entry of entries) {
+    if (entry.kind === 'receivable_collection_reversal' && entry.reversesId) {
+      reversed.add(entry.reversesId)
+    }
+  }
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const entry = entries[i]!
+    if (
+      entry.kind === 'receivable_collection' &&
+      entry.sourceId === receivableId &&
+      !reversed.has(entry.id)
+    ) {
+      return entry
+    }
+  }
+  return undefined
+}
+
+const NON_SPENDING_KINDS: ReadonlySet<LedgerEntryKind> = new Set<LedgerEntryKind>([
+  'opening_balance',
+  'balance_adjustment',
+  'pocket_transfer',
+])
+
+export function summarizeLedger(
+  state: FinancialState,
+  startISO: string,
+  endISO: string,
+): LedgerRangeSummary {
+  let income = 0
+  let expense = 0
+  let cashIncome = 0
+  let cashExpense = 0
+  let yields = 0
+  let transferCount = 0
+  let entryCount = 0
+
+  for (const entry of ledgerEntriesInRange(state, startISO, endISO)) {
+    if (entry.kind === 'yield_accrual') {
+      yields += entry.amount
+      entryCount += 1
+      continue
+    }
+    if (NON_SPENDING_KINDS.has(entry.kind)) {
+      if (entry.kind === 'pocket_transfer') transferCount += 1
+      entryCount += 1
+      continue
+    }
+
+    const amount = entry.amount
+    const reversal = entry.kind.endsWith('_reversal')
+    if (reversal) {
+      // A reversal reduces the bucket of the event it undoes instead of
+      // inflating the opposite bucket.
+      if (amount > 0) {
+        expense -= amount
+        if (entry.cashAffected) cashExpense -= amount
+      } else if (amount < 0) {
+        income += amount
+        if (entry.cashAffected) cashIncome += amount
+      }
+    } else if (amount > 0) {
+      income += amount
+      if (entry.cashAffected) cashIncome += amount
+    } else if (amount < 0) {
+      expense += -amount
+      if (entry.cashAffected) cashExpense += -amount
+    }
+    entryCount += 1
+  }
+
+  return {
+    income,
+    expense,
+    net: income - expense,
+    cashIncome,
+    cashExpense,
+    yields,
+    transferCount,
+    entryCount,
+  }
+}
+
+/** Sum of all ledger deltas. Used to verify that history matches the pockets. */
+export function ledgerBalanceDeltas(state: FinancialState): {
+  operating: number
+  remunerated: number
+} {
+  let operating = 0
+  let remunerated = 0
+  for (const entry of state.ledger ?? []) {
+    operating += entry.operatingDelta
+    remunerated += entry.remuneratedDelta
+  }
+  return { operating, remunerated }
+}

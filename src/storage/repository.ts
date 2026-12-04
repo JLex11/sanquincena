@@ -56,6 +56,7 @@ export function loadFinancialState(
   if (parsed.ok) {
     try {
       accruePastPocketYield(parsed.state, fallbackTodayISO)
+      if (parsed.migrated) saveFinancialState(store, parsed.state)
       return parsed.state
     } catch {
       // Keep the original document available for recovery rather than save

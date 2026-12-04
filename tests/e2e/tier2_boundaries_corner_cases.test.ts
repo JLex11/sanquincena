@@ -19,7 +19,12 @@ import {
 import { projectCashFlow } from '../../src/domain/projection'
 import { eaToDailyRate, eaToMonthlyRate } from '../../src/domain/rates'
 import { reconcileRealBalanceToday } from '../../src/domain/reconciliation'
-import type { AppPreferences, DailyProjectionPoint, FinancialState } from '../../src/domain/types'
+import {
+  type AppPreferences,
+  type DailyProjectionPoint,
+  type FinancialState,
+  SCHEMA_VERSION,
+} from '../../src/domain/types'
 import { createMemoryStore, type SyncKeyValueStore } from '../../src/storage/kv'
 import * as repoModule from '../../src/storage/repository'
 import {
@@ -1372,7 +1377,7 @@ describe('Tier 2 — F11: Persistence & Initial State Boundaries', () => {
     })
     const loadedState = loadState(store, FIXED_TODAY_ISO)
     const loadedPrefs = loadPrefs(store)
-    expect(loadedState.schemaVersion).toBe(1)
+    expect(loadedState.schemaVersion).toBe(SCHEMA_VERSION)
     expect(loadedState.initialized).toBe(false)
     expect(['light', 'dark', 'auto']).toContain(loadedPrefs.themeMode)
     expect([90, 365]).toContain(loadedPrefs.defaultHorizonDays)

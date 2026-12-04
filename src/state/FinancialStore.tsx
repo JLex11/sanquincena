@@ -19,10 +19,15 @@ import {
 import { daysInTwelveMonthHorizon, todayISODate } from '../domain/format'
 import { updateOccurrenceException } from '../domain/occurrenceException'
 import { setOccurrencePaid } from '../domain/occurrencePayment'
+import {
+  confirmPocketTransfer as confirmPocketTransferInState,
+  createPocketTransfer,
+} from '../domain/pocketTransfer'
 import { projectCashFlow } from '../domain/projection'
 import { includeAllInProjection } from '../domain/projectionInclusion'
 import { setReceivableCollected } from '../domain/receivable'
 import { reconcileRealBalanceToday } from '../domain/reconciliation'
+import { deleteRuleFromState } from '../domain/ruleLifecycle'
 import type {
   AppPreferences,
   Debt,
@@ -31,7 +36,6 @@ import type {
   MovementRule,
   OccurrenceException,
   PocketId,
-  PocketTransfer,
   ProjectionResult,
   Receivable,
   ReconcileBalanceInput,
@@ -422,7 +426,7 @@ export function FinancialStoreProvider({
               horizonDays: daysInTwelveMonthHorizon(todayISO),
             }).timelineEvents.find((item) => item.source === 'rule' && item.key === occurrenceKey)
           : undefined
-        return setOccurrencePaid(prev, occurrenceKey, nextPaid, event, affectBalance)
+        return setOccurrencePaid(prev, occurrenceKey, nextPaid, event, affectBalance, todayISO)
       })
     },
     [commitState, todayISO],
@@ -530,6 +534,7 @@ export function FinancialStoreProvider({
       const result = reverseDebtInstallment(
         accruePastPocketYield(stateRef.current, todayISO),
         debtId,
+        todayISO,
       )
       if (!result.ok) return result
       commitState(() => result.state)
@@ -664,9 +669,11 @@ export function FinancialStoreProvider({
 
   const markReceivableCollected = useCallback(
     (receivableId: string, collected = true, addToOperating = true) => {
-      commitState((prev) => setReceivableCollected(prev, receivableId, collected, addToOperating))
+      commitState((prev) =>
+        setReceivableCollected(prev, receivableId, collected, addToOperating, todayISO),
+      )
     },
-    [commitState],
+    [commitState, todayISO],
   )
 
   const upsertRule = useCallback(
@@ -714,106 +721,16 @@ export function FinancialStoreProvider({
 
   const deleteRule = useCallback(
     (ruleId: string) => {
-      commitState((prev) => {
-        const prefix = `${ruleId}:`
-        const nextExceptions: Record<string, OccurrenceException> = {}
-        for (const [k, v] of Object.entries(prev.exceptions)) {
-          if (!k.startsWith(prefix) && v.ruleId !== ruleId) {
-            nextExceptions[k] = v
-          }
-        }
-        const nextPaid: Record<string, boolean> = {}
-        for (const [k, v] of Object.entries(prev.paidOccurrenceKeys)) {
-          if (!k.startsWith(prefix)) {
-            nextPaid[k] = v
-          }
-        }
-        const nextAdjustments = Object.fromEntries(
-          Object.entries(prev.paidOccurrenceAdjustments ?? {}).filter(
-            ([key]) => !key.startsWith(prefix),
-          ),
-        )
-        const nextSnapshots = Object.fromEntries(
-          Object.entries(prev.paidOccurrenceSnapshots ?? {}).filter(
-            ([key]) => !key.startsWith(prefix),
-          ),
-        )
-        return {
-          ...prev,
-          rules: prev.rules.filter((r) => r.id !== ruleId),
-          exceptions: nextExceptions,
-          paidOccurrenceKeys: nextPaid,
-          paidOccurrenceAdjustments: nextAdjustments,
-          paidOccurrenceSnapshots: nextSnapshots,
-        }
-      })
+      commitState((prev) => deleteRuleFromState(prev, ruleId))
     },
     [commitState],
   )
 
   const transferBetweenPockets = useCallback(
     (input: TransferInput): { ok: boolean; error?: string } => {
-      if (input.from === input.to) {
-        return {
-          ok: false,
-          error: 'El bolsillo de origen y destino deben ser distintos.',
-        }
-      }
-      if (!Number.isFinite(input.amount) || input.amount <= 0) {
-        return {
-          ok: false,
-          error: 'El monto de la transferencia debe ser mayor a $0.',
-        }
-      }
-
-      const amount = Math.round(input.amount)
-      const transferDateISO = input.dateISO ?? todayISO
-
-      if (transferDateISO <= todayISO) {
-        const sourceBalance =
-          input.from === 'operating'
-            ? stateRef.current.pockets.operatingBalance
-            : stateRef.current.pockets.remuneratedBalance
-
-        if (sourceBalance < amount) {
-          return {
-            ok: false,
-            error: 'Saldo insuficiente en el bolsillo de origen.',
-          }
-        }
-
-        commitState((prev) => {
-          const operatingDelta = input.from === 'operating' ? -amount : amount
-          const remuneratedDelta = input.from === 'remunerated' ? -amount : amount
-          return {
-            ...prev,
-            initialized: true,
-            pockets: {
-              ...prev.pockets,
-              operatingBalance: prev.pockets.operatingBalance + operatingDelta,
-              remuneratedBalance: prev.pockets.remuneratedBalance + remuneratedDelta,
-            },
-          }
-        })
-        return { ok: true }
-      }
-
-      const transfer: PocketTransfer = {
-        id: generateEntityId('tr'),
-        from: input.from,
-        to: input.to,
-        amount,
-        dateISO: transferDateISO,
-      }
-      if (input.note !== undefined && input.note.trim() !== '') {
-        transfer.note = input.note.trim()
-      }
-
-      commitState((prev) => ({
-        ...prev,
-        initialized: true,
-        transfers: [...prev.transfers, transfer],
-      }))
+      const result = createPocketTransfer(stateRef.current, input, generateEntityId('tr'), todayISO)
+      if (!result.ok) return { ok: false, error: result.error }
+      commitState(() => result.state)
       return { ok: true }
     },
     [commitState, todayISO],
@@ -837,32 +754,9 @@ export function FinancialStoreProvider({
   const confirmPocketTransfer = useCallback(
     (transferId: string): { ok: boolean; error?: string } => {
       const current = accruePastPocketYield(stateRef.current, todayISO)
-      const transfer = current.transfers.find(
-        (item) => item.id === transferId && !item.completedAtISO,
-      )
-      if (!transfer)
-        return { ok: false, error: 'No hay una transferencia pendiente con ese identificador.' }
-      const source =
-        transfer.from === 'operating'
-          ? current.pockets.operatingBalance
-          : current.pockets.remuneratedBalance
-      if (source < transfer.amount)
-        return { ok: false, error: 'Saldo insuficiente en el bolsillo de origen.' }
-      commitState((prev) => ({
-        ...prev,
-        pockets: {
-          ...prev.pockets,
-          operatingBalance:
-            prev.pockets.operatingBalance +
-            (transfer.from === 'operating' ? -transfer.amount : transfer.amount),
-          remuneratedBalance:
-            prev.pockets.remuneratedBalance +
-            (transfer.from === 'remunerated' ? -transfer.amount : transfer.amount),
-        },
-        transfers: prev.transfers.map((item) =>
-          item.id === transferId ? { ...item, completedAtISO: todayISO } : item,
-        ),
-      }))
+      const result = confirmPocketTransferInState(current, transferId, todayISO)
+      if (!result.ok) return { ok: false, error: result.error }
+      commitState(() => result.state)
       return { ok: true }
     },
     [commitState, todayISO],

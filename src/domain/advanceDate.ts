@@ -1,4 +1,5 @@
 import { daysBetweenISO } from './format'
+import { appendLedgerEntry } from './ledger'
 import { eaToDailyRate } from './rates'
 import type { FinancialState } from './types'
 
@@ -21,7 +22,7 @@ export function accruePastPocketYield(state: FinancialState, todayISO: string): 
   if (!Number.isFinite(accruedBalance) || Math.abs(accruedBalance) > Number.MAX_SAFE_INTEGER) {
     throw new RangeError('El rendimiento acumulado supera el límite numérico seguro.')
   }
-  return {
+  const next: FinancialState = {
     ...state,
     cashAccruedThroughISO: todayISO,
     pockets: {
@@ -29,4 +30,17 @@ export function accruePastPocketYield(state: FinancialState, todayISO: string): 
       remuneratedBalance: accruedBalance,
     },
   }
+  const accrued = accruedBalance - balance
+  if (accrued === 0) return next
+
+  return appendLedgerEntry(next, {
+    kind: 'yield_accrual',
+    effectiveDateISO: todayISO,
+    recordedDateISO: todayISO,
+    amount: accrued,
+    remuneratedDelta: accrued,
+    cashAffected: true,
+    title: 'Rendimiento',
+    category: 'Rendimientos',
+  })
 }

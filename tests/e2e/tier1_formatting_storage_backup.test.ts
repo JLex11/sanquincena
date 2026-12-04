@@ -191,6 +191,20 @@ describe('Tier 1 — COP Formatting, Calendar Math, Storage & Backup (F2, F11, F
         remuneratedRateEA: 0.115,
       },
       liquidityFloor: 1_200_000,
+      ledger: [
+        {
+          id: 'le-1',
+          kind: 'opening_balance',
+          effectiveDateISO: FIXED_TODAY_ISO,
+          recordedDateISO: FIXED_TODAY_ISO,
+          amount: 6_050_000,
+          operatingDelta: 1_850_000,
+          remuneratedDelta: 4_200_000,
+          cashAffected: true,
+          title: 'Saldo inicial',
+          category: 'Apertura',
+        },
+      ],
       rules: [
         makeRule({
           id: 'r-sal',
@@ -276,7 +290,7 @@ describe('Tier 1 — COP Formatting, Calendar Math, Storage & Backup (F2, F11, F
     }
   })
 
-  test('F12-T1-02: exportBackupJson produces valid JSON declaring schemaVersion === 1', () => {
+  test('F12-T1-02: exportBackupJson produces valid JSON declaring the current schemaVersion', () => {
     const state = createSampleFinancialState(FIXED_TODAY_ISO)
     const json = exportBackupJson(state)
     const parsed = JSON.parse(json) as {
@@ -284,7 +298,7 @@ describe('Tier 1 — COP Formatting, Calendar Math, Storage & Backup (F2, F11, F
       state?: { schemaVersion?: number }
     }
     const version = parsed.schemaVersion ?? parsed.state?.schemaVersion
-    expect(version).toBe(1)
+    expect(version).toBe(SCHEMA_VERSION)
   })
 
   test('F12-T1-03: importBackupJson rejects malformed JSON syntax with non-empty Spanish error', () => {
@@ -301,12 +315,12 @@ describe('Tier 1 — COP Formatting, Calendar Math, Storage & Backup (F2, F11, F
       exportBackupJson(createSampleFinancialState(FIXED_TODAY_ISO)),
     ) as Record<string, unknown>
 
-    const wrongVersion = JSON.stringify({ ...valid, schemaVersion: 2 })
+    const wrongVersion = JSON.stringify({ ...valid, schemaVersion: 99 })
     const resVersion = importBackupJson(wrongVersion)
     expect(resVersion.ok).toBe(false)
 
     const noPockets = JSON.stringify({
-      schemaVersion: 1,
+      schemaVersion: SCHEMA_VERSION,
       initialized: true,
       anchorDateISO: FIXED_TODAY_ISO,
       rules: [],

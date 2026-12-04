@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { createSampleFinancialState } from '../../domain/backup'
-import type { AppPreferences } from '../../domain/types'
+import { type AppPreferences, SCHEMA_VERSION } from '../../domain/types'
 import { createMemoryStore } from '../kv'
 import {
   DEFAULT_PREFERENCES,
@@ -46,6 +46,26 @@ describe('storage/kv & repository', () => {
     expect(reloaded).toEqual(sample)
   })
 
+  test('loadFinancialState upgrades a v1 document and persists the v2 ledger', () => {
+    const sample = createSampleFinancialState('2026-03-15')
+    const { ledger: _ledger, ...withoutLedger } = sample
+    const legacy = { ...withoutLedger, schemaVersion: 1 }
+    const store = createMemoryStore({
+      [FINANCIAL_STATE_KEY]: JSON.stringify({ schemaVersion: 1, state: legacy }),
+    })
+
+    const loaded = loadFinancialState(store, '2026-03-15')
+    expect(loaded.schemaVersion).toBe(SCHEMA_VERSION)
+    expect(loaded.ledger?.length).toBeGreaterThan(0)
+
+    const saved = JSON.parse(store.getString(FINANCIAL_STATE_KEY)!) as {
+      schemaVersion: number
+      ledger?: unknown[]
+    }
+    expect(saved.schemaVersion).toBe(SCHEMA_VERSION)
+    expect(saved.ledger?.length).toBeGreaterThan(0)
+  })
+
   test('loadFinancialState falls back safely on corrupt JSON or wrong schemaVersion', () => {
     const store = createMemoryStore({
       [FINANCIAL_STATE_KEY]: '{not json',
@@ -54,7 +74,7 @@ describe('storage/kv & repository', () => {
 
     store.set(FINANCIAL_STATE_KEY, JSON.stringify({ schemaVersion: 99, initialized: true }))
     const wrongVer = loadFinancialState(store, '2026-03-15')
-    expect(wrongVer.schemaVersion).toBe(1)
+    expect(wrongVer.schemaVersion).toBe(SCHEMA_VERSION)
     expect(wrongVer.initialized).toBe(false)
   })
 

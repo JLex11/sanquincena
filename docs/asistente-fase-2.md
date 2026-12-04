@@ -2,6 +2,12 @@
 
 > Estado: planificado · 2026-12-04 · Base: commit `692d874` (fase 1 cerrada).
 > Motor actual: `src/domain/chat/`. UI actual: `src/screens/assistant/`.
+>
+> **Actualización (fase 1.5 implementada):** el esquema v2 y el ledger append-only ya registran
+> pagos de reglas, cobros, cuotas, transferencias, rendimientos y reconciliaciones con fecha
+> efectiva. Las consultas históricas pueden leer hechos exactos; «registrado» sigue disponible
+> proyectando los planes. La migración v1→v2 rellena el ledger con `estimatedDate` cuando la fecha
+> real no existe.
 
 ## 1. Objetivo
 
@@ -45,11 +51,12 @@ realmente existe y ser honesta con lo que no.
 | Por cobrar | `sum(receivable.amount)` no cobradas | Exacta. |
 | Próximos pagos | Proyección desde hoy, eventos no pagados | Exacta como proyección. |
 | Cómo voy / fin de mes | Proyección desde hoy hasta el fin del período | Exacta como proyección. |
-| Gastos/ingresos de reglas en un rango | Proyección con `startDateISO = inicio del rango`, filtrada por `scheduledDateISO` | «Registrado»; incluye pendientes. |
-| Pagos de deuda históricos | `debt.payments` con `paidDateISO` en el rango, sin reversos | Exacta como registro. |
-| Cobros históricos | **No hay fecha de cobro** | Se omiten y se avisa. |
-| Rendimientos históricos | **No hay libro diario** | Se omiten del ingreso ordinario. |
-| Transferencias | `state.transfers` con fecha | Se excluyen de gasto/ingreso. |
+| Gastos/ingresos pagados en un rango | `state.ledger` con `effectiveDateISO` en el rango | Exacta como hecho. |
+| Gastos/ingresos «registrados» en un rango | Proyección con `startDateISO = inicio del rango`, filtrada por `scheduledDateISO` | Incluye pendientes; se etiqueta. |
+| Pagos de deuda históricos | `ledger` (`debt_payment`) y `debt.payments` | Exacta como registro. |
+| Cobros históricos | `ledger` (`receivable_collection`) con `collectedAtISO` | Exacta desde v2; los v1 se marcan estimados. |
+| Rendimientos históricos | `ledger` (`yield_accrual`) | Exacta desde v2; antes se omitía. |
+| Transferencias | `state.transfers` y `ledger` (`pocket_transfer`) | Se excluyen de gasto/ingreso. |
 
 ### 3.1 Regla de oro para rangos
 
@@ -258,9 +265,10 @@ export function buildLedger(
 ): Ledger
 ```
 
-`buildLedger` es la única puerta para agregar movimientos. Hace **una** proyección desde
-`startISO` y filtra por `scheduledDateISO`. Para deudas usa pagos reales hasta hoy y proyección
-después de hoy.
+`buildLedger` es la única puerta para agregar movimientos. Para hechos usa `state.ledger`
+(pagos, cobros, cuotas, transferencias, rendimientos y ajustes). Para planes pendientes hace **una**
+proyección desde `startISO` y filtra por `scheduledDateISO`. Las deudas usan pagos reales hasta hoy
+y proyección después de hoy.
 
 ## 5. Fases de implementación
 

@@ -1,4 +1,5 @@
 import { daysBetweenISO } from './format'
+import { appendLedgerEntry } from './ledger'
 import type { FinancialState, ReconcileBalanceInput } from './types'
 
 function normalizeCopInt(value: number): number {
@@ -47,7 +48,7 @@ export function reconcileRealBalanceToday(
     operatingBalance = normalizeCopInt(adjustment.totalOperatingAdjustment) - remuneratedBalance
   }
 
-  return {
+  const next: FinancialState = {
     ...state,
     initialized: true,
     anchorDateISO: todayISO,
@@ -84,4 +85,20 @@ export function reconcileRealBalanceToday(
       remuneratedBalance,
     },
   }
+
+  const operatingDelta = operatingBalance - state.pockets.operatingBalance
+  const remuneratedDelta = remuneratedBalance - state.pockets.remuneratedBalance
+  if (operatingDelta === 0 && remuneratedDelta === 0) return next
+
+  return appendLedgerEntry(next, {
+    kind: 'balance_adjustment',
+    effectiveDateISO: todayISO,
+    recordedDateISO: todayISO,
+    amount: operatingDelta + remuneratedDelta,
+    operatingDelta,
+    remuneratedDelta,
+    cashAffected: true,
+    title: 'Ajuste de saldo real',
+    category: 'Reconciliación',
+  })
 }

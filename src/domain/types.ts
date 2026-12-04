@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 1 as const
+export const SCHEMA_VERSION = 2 as const
 
 export type PocketId = 'operating' | 'remunerated'
 
@@ -95,6 +95,60 @@ export interface Receivable {
   collected: boolean
   /** Amount credited since the last balance reconciliation, if recorded by this app. */
   collectionCredit?: number
+  /** Date the collection was recorded. Missing on legacy data. */
+  collectedAtISO?: string
+  /** True when collectedAtISO was reconstructed from the expected date. */
+  collectedDateEstimated?: boolean
+}
+
+export type LedgerEntryKind =
+  | 'opening_balance'
+  | 'rule_payment'
+  | 'rule_payment_reversal'
+  | 'debt_payment'
+  | 'debt_payment_reversal'
+  | 'receivable_collection'
+  | 'receivable_collection_reversal'
+  | 'pocket_transfer'
+  | 'yield_accrual'
+  | 'balance_adjustment'
+
+/**
+ * Append-only record of money that actually moved. Plans (rules, debt schedules
+ * and receivables) stay in their own structures; this ledger is the historical
+ * source of truth for queries, auditing and future net-worth charts.
+ *
+ * Balances are still updated by the existing domain actions. An entry mirrors
+ * the deltas those actions applied, so the ledger and the pockets must always
+ * agree.
+ */
+export interface LedgerEntry {
+  id: string
+  kind: LedgerEntryKind
+  /** Date the money moved. Can be estimated when backfilled from v1 data. */
+  effectiveDateISO: string
+  /** Date the app recorded the entry. */
+  recordedDateISO: string
+  /** Signed economic movement: negative expense, positive income, 0 for transfers. */
+  amount: number
+  /** Signed change applied to the operating pocket. */
+  operatingDelta: number
+  /** Signed change applied to the remunerated pocket. */
+  remuneratedDelta: number
+  /** False when the event was recorded but did not touch cash. */
+  cashAffected: boolean
+  title: string
+  category: string
+  sourceId?: string
+  /** Payment id inside a debt's payment list, when applicable. */
+  sourceRecordId?: string
+  occurrenceKey?: string
+  /** Entry this one reverses, when known. */
+  reversesId?: string
+  /** The effective date was reconstructed, not observed. */
+  estimatedDate?: boolean
+  interest?: number
+  principal?: number
 }
 
 export interface SimulationPatch {
@@ -129,8 +183,14 @@ export interface FinancialState {
       amount: number
       pocketId: PocketId
       scheduledDateISO: string
+      /** Date the payment was recorded. Missing on legacy data. */
+      paidAtISO?: string
+      /** True when paidAtISO was reconstructed from scheduledDateISO. */
+      paidDateEstimated?: boolean
     }
   >
+  /** Actual cash movements. Optional so older in-memory fixtures keep working. */
+  ledger?: LedgerEntry[]
   transfers: PocketTransfer[]
   debts: Debt[]
   receivables: Receivable[]
@@ -244,5 +304,11 @@ export interface ReconcileBalanceInput {
 }
 
 export type ImportBackupResult =
-  | { ok: true; state: FinancialState; preferences?: AppPreferences }
+  | {
+      ok: true
+      state: FinancialState
+      preferences?: AppPreferences
+      /** The document was upgraded from an older schema or lacked a ledger. */
+      migrated?: boolean
+    }
   | { ok: false; error: string }

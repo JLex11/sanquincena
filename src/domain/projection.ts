@@ -304,6 +304,39 @@ export function projectCashFlow(
     }
   }
 
+  // 1b. Paid occurrences whose rule was deleted: keep them visible as history
+  // without touching the balance (the cash delta is already in the pockets).
+  const activeRuleIds = new Set(state.rules.map((rule) => rule.id))
+  for (const [key, snapshot] of Object.entries(state.paidOccurrenceSnapshots ?? {})) {
+    if (key.length < 12 || key[key.length - 11] !== ':') continue
+    const ruleId = key.slice(0, -11)
+    if (activeRuleIds.has(ruleId)) continue
+    if (snapshot.scheduledDateISO > endDateISO) continue
+
+    const effectiveDateISO =
+      snapshot.scheduledDateISO < startDateISO ? startDateISO : snapshot.scheduledDateISO
+    const uniqueKey = claimUniqueKey(key)
+    addQueuedEvent(eventsByDate, effectiveDateISO, {
+      source: 'rule',
+      orderPriority: 0,
+      id: uniqueKey,
+      key: uniqueKey,
+      dateISO: effectiveDateISO,
+      scheduledDateISO: snapshot.scheduledDateISO,
+      originalDateISO: snapshot.scheduledDateISO,
+      kind: snapshot.kind,
+      title: snapshot.title,
+      category: snapshot.category,
+      signedAmount: 0,
+      displayAmount: snapshot.amount,
+      pocketId: snapshot.pocketId,
+      ruleId,
+      paid: true,
+      skipped: false,
+      isException: false,
+    })
+  }
+
   // 2. Expand included, uncollected receivables inside [startDateISO, endDateISO]
   for (const rec of state.receivables) {
     if (

@@ -1,4 +1,5 @@
 import { addDaysISO, daysBetweenISO, todayISODate } from './format'
+import { appendLedgerEntry, ledgerBalanceDeltas } from './ledger'
 import {
   type AppPreferences,
   type Debt,
@@ -6,6 +7,8 @@ import {
   type ExtraPaymentRecord,
   type FinancialState,
   type ImportBackupResult,
+  type LedgerEntry,
+  type LedgerEntryKind,
   type MovementFrequency,
   type MovementKind,
   type MovementRule,
@@ -33,6 +36,19 @@ const FORBIDDEN_RECORD_KEYS: ReadonlySet<string> = new Set([
   'prototype',
 ])
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+const VALID_LEDGER_KINDS: ReadonlySet<string> = new Set<LedgerEntryKind>([
+  'opening_balance',
+  'rule_payment',
+  'rule_payment_reversal',
+  'debt_payment',
+  'debt_payment_reversal',
+  'receivable_collection',
+  'receivable_collection_reversal',
+  'pocket_transfer',
+  'yield_accrual',
+  'balance_adjustment',
+])
+const LEGACY_SCHEMA_VERSION = 1
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
@@ -93,6 +109,7 @@ export function createEmptyFinancialState(todayISO: string = todayISODate()): Fi
     rules: [],
     exceptions: {},
     paidOccurrenceKeys: {},
+    ledger: [],
     transfers: [],
     debts: [],
     receivables: [],
@@ -111,6 +128,20 @@ export function createSampleFinancialState(todayISO: string = todayISODate()): F
       remuneratedRateEA: 0.11,
     },
     liquidityFloor: 1_200_000,
+    ledger: [
+      {
+        id: 'le-1',
+        kind: 'opening_balance',
+        effectiveDateISO: todayISO,
+        recordedDateISO: todayISO,
+        amount: 6_050_000,
+        operatingDelta: 1_850_000,
+        remuneratedDelta: 4_200_000,
+        cashAffected: true,
+        title: 'Saldo inicial',
+        category: 'Apertura',
+      },
+    ],
     rules: [
       {
         id: 'sample-sal-1',
@@ -525,6 +556,10 @@ function validateReceivable(
     : undefined
   const collected = hasOwn(raw, 'collected') ? raw.collected : undefined
   const collectionCredit = hasOwn(raw, 'collectionCredit') ? raw.collectionCredit : undefined
+  const collectedAtISO = hasOwn(raw, 'collectedAtISO') ? raw.collectedAtISO : undefined
+  const collectedDateEstimated = hasOwn(raw, 'collectedDateEstimated')
+    ? raw.collectedDateEstimated
+    : undefined
 
   if (typeof id !== 'string' || id.trim() === '') {
     return { ok: false, error: `Cuenta por cobrar #${index + 1} sin identificador.` }
@@ -550,6 +585,15 @@ function validateReceivable(
   ) {
     return { ok: false, error: `Abono de cobro inválido en cuenta por cobrar "${id}".` }
   }
+  if (collectedAtISO !== undefined && !isValidISODate(collectedAtISO)) {
+    return { ok: false, error: `Fecha de cobro inválida en cuenta por cobrar "${id}".` }
+  }
+  if (collectedDateEstimated !== undefined && typeof collectedDateEstimated !== 'boolean') {
+    return {
+      ok: false,
+      error: `Indicador de fecha estimada inválido en cuenta por cobrar "${id}".`,
+    }
+  }
 
   return {
     ok: true,
@@ -562,6 +606,8 @@ function validateReceivable(
       includedInProjection,
       collected,
       ...(collectionCredit !== undefined ? { collectionCredit } : {}),
+      ...(collectedAtISO !== undefined ? { collectedAtISO } : {}),
+      ...(collectedDateEstimated !== undefined ? { collectedDateEstimated } : {}),
     },
   }
 }
@@ -617,14 +663,248 @@ function validateTransfer(
   return { ok: true, value: tr }
 }
 
-function validateFinancialStateObject(
-  raw: Record<string, unknown>,
-): { ok: true; value: FinancialState } | { ok: false; error: string } {
-  const schemaVersion = hasOwn(raw, 'schemaVersion') ? raw.schemaVersion : undefined
-  if (schemaVersion !== SCHEMA_VERSION) {
+function validateLedgerEntry(
+  raw: unknown,
+  index: number,
+): { ok: true; value: LedgerEntry } | { ok: false; error: string } {
+  if (!isPlainObject(raw)) {
+    return { ok: false, error: `Asiento de historial #${index + 1} inválido.` }
+  }
+  const id = hasOwn(raw, 'id') ? raw.id : undefined
+  const kind = hasOwn(raw, 'kind') ? raw.kind : undefined
+  const effectiveDateISO = hasOwn(raw, 'effectiveDateISO') ? raw.effectiveDateISO : undefined
+  const recordedDateISO = hasOwn(raw, 'recordedDateISO') ? raw.recordedDateISO : undefined
+  const amount = hasOwn(raw, 'amount') ? raw.amount : undefined
+  const operatingDelta = hasOwn(raw, 'operatingDelta') ? raw.operatingDelta : undefined
+  const remuneratedDelta = hasOwn(raw, 'remuneratedDelta') ? raw.remuneratedDelta : undefined
+  const cashAffected = hasOwn(raw, 'cashAffected') ? raw.cashAffected : undefined
+  const title = hasOwn(raw, 'title') ? raw.title : undefined
+  const category = hasOwn(raw, 'category') ? raw.category : undefined
+  const sourceId = hasOwn(raw, 'sourceId') ? raw.sourceId : undefined
+  const sourceRecordId = hasOwn(raw, 'sourceRecordId') ? raw.sourceRecordId : undefined
+  const occurrenceKey = hasOwn(raw, 'occurrenceKey') ? raw.occurrenceKey : undefined
+  const reversesId = hasOwn(raw, 'reversesId') ? raw.reversesId : undefined
+  const estimatedDate = hasOwn(raw, 'estimatedDate') ? raw.estimatedDate : undefined
+  const interest = hasOwn(raw, 'interest') ? raw.interest : undefined
+  const principal = hasOwn(raw, 'principal') ? raw.principal : undefined
+
+  if (typeof id !== 'string' || id.trim() === '') {
+    return { ok: false, error: `Asiento de historial #${index + 1} sin identificador.` }
+  }
+  if (typeof kind !== 'string' || !VALID_LEDGER_KINDS.has(kind)) {
+    return { ok: false, error: `Tipo de asiento inválido en "${id}".` }
+  }
+  if (!isValidISODate(effectiveDateISO) || !isValidISODate(recordedDateISO)) {
+    return { ok: false, error: `Fechas inválidas en asiento "${id}".` }
+  }
+  if (
+    !isFiniteNumber(amount) ||
+    !isFiniteNumber(operatingDelta) ||
+    !isFiniteNumber(remuneratedDelta)
+  ) {
+    return { ok: false, error: `Montos inválidos en asiento "${id}".` }
+  }
+  if (typeof cashAffected !== 'boolean') {
+    return { ok: false, error: `Indicador de caja inválido en asiento "${id}".` }
+  }
+  if (typeof title !== 'string' || title.trim() === '' || typeof category !== 'string') {
+    return { ok: false, error: `Texto inválido en asiento "${id}".` }
+  }
+  if (sourceId !== undefined && (typeof sourceId !== 'string' || sourceId.trim() === '')) {
+    return { ok: false, error: `Origen inválido en asiento "${id}".` }
+  }
+  if (
+    sourceRecordId !== undefined &&
+    (typeof sourceRecordId !== 'string' || sourceRecordId.trim() === '')
+  ) {
+    return { ok: false, error: `Registro de origen inválido en asiento "${id}".` }
+  }
+  if (
+    occurrenceKey !== undefined &&
+    (typeof occurrenceKey !== 'string' || occurrenceKey.trim() === '')
+  ) {
+    return { ok: false, error: `Ocurrencia inválida en asiento "${id}".` }
+  }
+  if (reversesId !== undefined && (typeof reversesId !== 'string' || reversesId.trim() === '')) {
+    return { ok: false, error: `Reverso inválido en asiento "${id}".` }
+  }
+  if (estimatedDate !== undefined && typeof estimatedDate !== 'boolean') {
+    return { ok: false, error: `Indicador de fecha estimada inválido en asiento "${id}".` }
+  }
+  if (interest !== undefined && !isFiniteNumber(interest)) {
+    return { ok: false, error: `Interés inválido en asiento "${id}".` }
+  }
+  if (principal !== undefined && !isFiniteNumber(principal)) {
+    return { ok: false, error: `Capital inválido en asiento "${id}".` }
+  }
+  if (
+    kind === 'pocket_transfer' &&
+    (Math.abs(operatingDelta + remuneratedDelta) > 0.000001 || amount !== 0)
+  ) {
     return {
       ok: false,
-      error: `Versión de esquema no soportada (${String(schemaVersion)}). Se esperaba ${SCHEMA_VERSION}.`,
+      error: `La transferencia "${id}" no puede cambiar el total entre bolsillos.`,
+    }
+  }
+
+  const entry: LedgerEntry = {
+    id,
+    kind: kind as LedgerEntryKind,
+    effectiveDateISO,
+    recordedDateISO,
+    amount,
+    operatingDelta,
+    remuneratedDelta,
+    cashAffected,
+    title,
+    category,
+  }
+  if (sourceId !== undefined) entry.sourceId = sourceId
+  if (sourceRecordId !== undefined) entry.sourceRecordId = sourceRecordId
+  if (occurrenceKey !== undefined) entry.occurrenceKey = occurrenceKey
+  if (reversesId !== undefined) entry.reversesId = reversesId
+  if (estimatedDate !== undefined) entry.estimatedDate = estimatedDate
+  if (interest !== undefined) entry.interest = interest
+  if (principal !== undefined) entry.principal = principal
+  return { ok: true, value: entry }
+}
+
+/** Rebuilds a complete ledger from a v1 document (or a v2 document without one). */
+function migrateStateToCurrentSchema(state: FinancialState): FinancialState {
+  const snapshots = state.paidOccurrenceSnapshots
+    ? Object.fromEntries(
+        Object.entries(state.paidOccurrenceSnapshots).map(([key, snapshot]) => [
+          key,
+          snapshot.paidAtISO === undefined
+            ? {
+                ...snapshot,
+                paidAtISO: snapshot.scheduledDateISO,
+                paidDateEstimated: true,
+              }
+            : snapshot,
+        ]),
+      )
+    : undefined
+
+  let migrated: FinancialState = {
+    ...state,
+    schemaVersion: SCHEMA_VERSION,
+    ...(snapshots !== undefined ? { paidOccurrenceSnapshots: snapshots } : {}),
+    ledger: [],
+  }
+
+  if (snapshots !== undefined) {
+    for (const [key, paid] of Object.entries(state.paidOccurrenceKeys)) {
+      if (!paid) continue
+      const snapshot = snapshots[key]
+      if (!snapshot) continue
+      const adjustment = state.paidOccurrenceAdjustments?.[key]
+      const ruleId =
+        key.length >= 12 && key[key.length - 11] === ':' ? key.slice(0, -11) : undefined
+      migrated = appendLedgerEntry(migrated, {
+        kind: 'rule_payment',
+        effectiveDateISO: snapshot.paidAtISO ?? snapshot.scheduledDateISO,
+        recordedDateISO: snapshot.paidAtISO ?? snapshot.scheduledDateISO,
+        amount: snapshot.amount,
+        operatingDelta: adjustment?.pocketId === 'operating' ? adjustment.amount : 0,
+        remuneratedDelta: adjustment?.pocketId === 'remunerated' ? adjustment.amount : 0,
+        cashAffected: adjustment !== undefined && adjustment.amount !== 0,
+        title: snapshot.title,
+        category: snapshot.category,
+        ...(ruleId !== undefined ? { sourceId: ruleId } : {}),
+        occurrenceKey: key,
+        estimatedDate: snapshot.paidDateEstimated === true,
+      })
+    }
+  }
+
+  for (const debt of state.debts) {
+    for (const payment of debt.payments ?? []) {
+      if (payment.reversed) continue
+      migrated = appendLedgerEntry(migrated, {
+        kind: 'debt_payment',
+        effectiveDateISO: payment.paidDateISO,
+        recordedDateISO: payment.paidDateISO,
+        amount: -payment.payment,
+        operatingDelta: payment.cashDebited ? -payment.payment : 0,
+        cashAffected: payment.cashDebited,
+        title: `Cuota ${debt.name}`,
+        category: 'Deudas',
+        sourceId: debt.id,
+        sourceRecordId: payment.id,
+        interest: payment.interest,
+        principal: payment.principal,
+      })
+    }
+  }
+
+  for (const receivable of state.receivables) {
+    if (!receivable.collected) continue
+    const credit = receivable.collectionCredit ?? 0
+    const dateISO = receivable.collectedAtISO ?? receivable.expectedDateISO
+    migrated = appendLedgerEntry(migrated, {
+      kind: 'receivable_collection',
+      effectiveDateISO: dateISO,
+      recordedDateISO: dateISO,
+      amount: receivable.amount,
+      operatingDelta: credit,
+      cashAffected: credit !== 0,
+      title: receivable.title,
+      category: 'Por cobrar',
+      sourceId: receivable.id,
+      estimatedDate: receivable.collectedAtISO === undefined,
+    })
+  }
+
+  for (const transfer of state.transfers) {
+    if (transfer.completedAtISO === undefined) continue
+    migrated = appendLedgerEntry(migrated, {
+      kind: 'pocket_transfer',
+      effectiveDateISO: transfer.dateISO,
+      recordedDateISO: transfer.completedAtISO,
+      amount: 0,
+      operatingDelta: transfer.from === 'operating' ? -transfer.amount : transfer.amount,
+      remuneratedDelta: transfer.from === 'remunerated' ? -transfer.amount : transfer.amount,
+      cashAffected: true,
+      title:
+        transfer.note && transfer.note.trim() !== ''
+          ? transfer.note.trim()
+          : transfer.to === 'remunerated'
+            ? 'Transferencia a bolsillo remunerado'
+            : 'Retiro a cuenta operativa',
+      category: 'Transferencia',
+      sourceId: transfer.id,
+    })
+  }
+
+  const deltas = ledgerBalanceDeltas(migrated)
+  const openingOperating = state.pockets.operatingBalance - deltas.operating
+  const openingRemunerated = state.pockets.remuneratedBalance - deltas.remunerated
+  if (openingOperating !== 0 || openingRemunerated !== 0) {
+    migrated = appendLedgerEntry(migrated, {
+      kind: 'opening_balance',
+      effectiveDateISO: state.anchorDateISO,
+      recordedDateISO: state.anchorDateISO,
+      amount: openingOperating + openingRemunerated,
+      operatingDelta: openingOperating,
+      remuneratedDelta: openingRemunerated,
+      cashAffected: true,
+      title: 'Saldo inicial',
+      category: 'Apertura',
+    })
+  }
+
+  return migrated
+}
+
+function validateFinancialStateObject(
+  raw: Record<string, unknown>,
+): { ok: true; value: FinancialState; migrated?: boolean } | { ok: false; error: string } {
+  const schemaVersion = hasOwn(raw, 'schemaVersion') ? raw.schemaVersion : undefined
+  if (schemaVersion !== LEGACY_SCHEMA_VERSION && schemaVersion !== SCHEMA_VERSION) {
+    return {
+      ok: false,
+      error: `Versión de esquema no soportada (${String(schemaVersion)}). Se esperaba ${LEGACY_SCHEMA_VERSION} o ${SCHEMA_VERSION}.`,
     }
   }
 
@@ -646,6 +926,7 @@ function validateFinancialStateObject(
   const snapshotsRaw = hasOwn(raw, 'paidOccurrenceSnapshots')
     ? raw.paidOccurrenceSnapshots
     : undefined
+  const ledgerRaw = hasOwn(raw, 'ledger') ? raw.ledger : undefined
   const transfersRaw = hasOwn(raw, 'transfers') ? raw.transfers : undefined
   const debtsRaw = hasOwn(raw, 'debts') ? raw.debts : undefined
   const receivablesRaw = hasOwn(raw, 'receivables') ? raw.receivables : undefined
@@ -805,8 +1086,14 @@ function validateFinancialStateObject(
       return { ok: false, error: 'El historial de pagos es inválido.' }
     for (const [key, value] of Object.entries(snapshotsRaw)) {
       if (FORBIDDEN_RECORD_KEYS.has(key)) continue
+      if (!isPlainObject(value)) {
+        return { ok: false, error: `Historial de pago inválido para "${key}".` }
+      }
+      const paidAtISO = hasOwn(value, 'paidAtISO') ? value.paidAtISO : undefined
+      const paidDateEstimated = hasOwn(value, 'paidDateEstimated')
+        ? value.paidDateEstimated
+        : undefined
       if (
-        !isPlainObject(value) ||
         paidOccurrenceKeys[key] !== true ||
         typeof value.title !== 'string' ||
         typeof value.category !== 'string' ||
@@ -816,7 +1103,9 @@ function validateFinancialStateObject(
         (value.kind === 'expense' && value.amount > 0) ||
         typeof value.pocketId !== 'string' ||
         !VALID_POCKETS.has(value.pocketId) ||
-        !isValidISODate(value.scheduledDateISO)
+        !isValidISODate(value.scheduledDateISO) ||
+        (paidAtISO !== undefined && !isValidISODate(paidAtISO)) ||
+        (paidDateEstimated !== undefined && typeof paidDateEstimated !== 'boolean')
       ) {
         return { ok: false, error: `Historial de pago inválido para "${key}".` }
       }
@@ -827,6 +1116,8 @@ function validateFinancialStateObject(
         amount: value.amount,
         pocketId: value.pocketId as PocketId,
         scheduledDateISO: value.scheduledDateISO,
+        ...(paidAtISO !== undefined ? { paidAtISO } : {}),
+        ...(paidDateEstimated !== undefined ? { paidDateEstimated } : {}),
       }
     }
   }
@@ -876,6 +1167,27 @@ function validateFinancialStateObject(
     receivables.push(rec.value)
   }
 
+  let ledger: LedgerEntry[] | undefined
+  if (ledgerRaw !== undefined) {
+    if (!Array.isArray(ledgerRaw)) {
+      return { ok: false, error: 'El historial de movimientos reales es inválido.' }
+    }
+    ledger = []
+    const ledgerIds = new Set<string>()
+    for (let i = 0; i < ledgerRaw.length; i++) {
+      const entry = validateLedgerEntry(ledgerRaw[i], i)
+      if (!entry.ok) return entry
+      if (ledgerIds.has(entry.value.id)) {
+        return {
+          ok: false,
+          error: `Identificador de asiento duplicado: "${entry.value.id}".`,
+        }
+      }
+      ledgerIds.add(entry.value.id)
+      ledger.push(entry.value)
+    }
+  }
+
   const state: FinancialState = {
     schemaVersion: SCHEMA_VERSION,
     initialized,
@@ -892,6 +1204,7 @@ function validateFinancialStateObject(
     paidOccurrenceKeys,
     ...(adjustmentsRaw !== undefined ? { paidOccurrenceAdjustments } : {}),
     ...(snapshotsRaw !== undefined ? { paidOccurrenceSnapshots } : {}),
+    ...(ledger !== undefined ? { ledger } : {}),
     transfers,
     debts,
     receivables,
@@ -901,7 +1214,11 @@ function validateFinancialStateObject(
   }
   if (cashAccruedThroughISO !== undefined) state.cashAccruedThroughISO = cashAccruedThroughISO
 
-  return { ok: true, value: state }
+  if (schemaVersion === LEGACY_SCHEMA_VERSION || ledger === undefined) {
+    return { ok: true, value: migrateStateToCurrentSchema(state), migrated: true }
+  }
+
+  return { ok: true, value: state, migrated: false }
 }
 
 function validatePreferences(
@@ -968,10 +1285,10 @@ export function importBackupJson(rawJson: string): ImportBackupResult {
 
   if (hasWrappedState) {
     const outerVersion = hasOwn(parsed, 'schemaVersion') ? parsed.schemaVersion : undefined
-    if (outerVersion !== SCHEMA_VERSION) {
+    if (outerVersion !== LEGACY_SCHEMA_VERSION && outerVersion !== SCHEMA_VERSION) {
       return {
         ok: false,
-        error: `Versión de respaldo incompatible (${String(outerVersion)}). Se esperaba la versión ${SCHEMA_VERSION}.`,
+        error: `Versión de respaldo incompatible (${String(outerVersion)}). Se esperaba la versión ${LEGACY_SCHEMA_VERSION} o ${SCHEMA_VERSION}.`,
       }
     }
     rawStateObj = parsed.state
@@ -1001,11 +1318,13 @@ export function importBackupJson(rawJson: string): ImportBackupResult {
       ok: true,
       state: validatedState.value,
       preferences: validatedPrefs.value,
+      ...(validatedState.migrated ? { migrated: true } : {}),
     }
   }
 
   return {
     ok: true,
     state: validatedState.value,
+    ...(validatedState.migrated ? { migrated: true } : {}),
   }
 }

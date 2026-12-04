@@ -11,7 +11,7 @@
 > (UI y tokens), [docs/patches.md](../docs/patches.md) (parches de NitroUI),
 > [README.md](../README.md) (producto).
 >
-> Revisión: 2026-12-04 · NitroUI 0.3.0 · 455 pruebas en 33 archivos.
+> Revisión: 2026-12-04 · NitroUI 0.3.0 · 465 pruebas en 34 archivos.
 
 ## 1. En 30 segundos
 
@@ -61,8 +61,11 @@ archivos en el orden indicado y solo después explora vecinos.
 
 | Archivo | Responsabilidad |
 | --- | --- |
-| `types.ts` | Contrato de datos, `SCHEMA_VERSION`, tipos de proyección y deuda. |
-| `projection.ts` | Motor de proyección: puntos diarios, eventos, rendimiento, piso y simulación. |
+| `types.ts` | Contrato de datos, `SCHEMA_VERSION` (v2), tipos de proyección, deuda y ledger. |
+| `projection.ts` | Motor de proyección: puntos diarios, eventos, rendimiento, piso y simulación. También renderiza pagos huérfanos de reglas borradas sin tocar el saldo. |
+| `ledger.ts` | Libro append-only de movimientos reales: montos económicos, deltas por bolsillo, reversos, resúmenes por rango y utilidades de búsqueda. |
+| `pocketTransfer.ts` | Crear/confirmar transferencias; registra la inmediata y deja la futura pendiente. |
+| `ruleLifecycle.ts` | Borrar una regla sin borrar su historial de pagos. |
 | `amortization.ts` | Tabla de deuda, cuota, interés/capital y simulación de abonos extra. |
 | `debtPayment.ts` | Registrar/revertir cuotas y bloquear reversiones inválidas. |
 | `receivable.ts` | Marcar/desmarcar cobros. |
@@ -73,7 +76,7 @@ archivos en el orden indicado y solo después explora vecinos.
 | `advanceDate.ts` | Avanzar fechas y devengar rendimiento pasado. |
 | `rates.ts` | Conversión de tasa E.A. a diaria/mensual. |
 | `format.ts` | COP, fechas ISO/españolas, días entre fechas y matemática de calendario. |
-| `backup.ts` | Estado vacío/de ejemplo, exportar e importar con validación estricta. |
+| `backup.ts` | Estado vacío/de ejemplo, exportar e importar con validación estricta; acepta v1 y lo migra a v2 con backfill del ledger. |
 | `chat/` | Motor del asistente en lenguaje natural: normalización, segmentación de palabras pegadas, montos, fechas, léxico, intención, parseo, resolución contra reglas y borradores. Punto de entrada: `interpret.ts`. Sin React ni storage. |
 
 El motor de chat se prueba en `src/domain/chat/__tests__/` (montos, fechas, léxico, intención,
@@ -82,8 +85,9 @@ convertirse en un caso de `parse.test.ts` o `adversarial.test.ts` antes de tocar
 
 La lógica crítica está cubierta en `src/domain/__tests__/`: `projection.test.ts`,
 `amortization.test.ts`, `paymentTransitions.test.ts` (deudas y ocurrencias),
-`reconciliation.test.ts`, `rates.test.ts`, `format.test.ts` y `backup.test.ts`. Si agregas una regla
-sin prueba, créala ahí antes de tocar `projection.ts` o `amortization.ts`.
+`reconciliation.test.ts`, `rates.test.ts`, `format.test.ts`, `backup.test.ts` y
+`ledger.test.ts` (pagos, reversos, transferencias, rendimiento y migración v1→v2). Si agregas una
+regla sin prueba, créala ahí antes de tocar `projection.ts`, `amortization.ts` o `ledger.ts`.
 
 ### 2.3 Componentes
 
@@ -307,15 +311,15 @@ Acción de pantalla
 
 | Grupo | Acciones del store | Dominio relacionado |
 | --- | --- | --- |
-| Reglas | `upsertRule`, `deleteRule` | `projection.ts`, `types.ts` |
+| Reglas | `upsertRule`, `deleteRule` | `projection.ts`, `types.ts`, `ruleLifecycle.ts` |
 | Deudas | `upsertDebt`, `deleteDebt`, `recordExtraDebtPayment`, `payDebtInstallment`, `undoDebtInstallment` | `amortization.ts`, `debtPayment.ts` |
 | Por cobrar | `upsertReceivable`, `deleteReceivable`, `markReceivableCollected` | `receivable.ts` |
 | Ocurrencias | `toggleOccurrencePaid`, `setOccurrenceException`, `removeOccurrenceException` | `occurrencePayment.ts`, `occurrenceException.ts` |
-| Bolsillos | `reconcileBalanceToday`, `updatePocketBalances`, `transferBetweenPockets`, `confirmPocketTransfer`, `updateRemuneratedRateEA` | `reconciliation.ts`, `rates.ts` |
+| Bolsillos | `reconcileBalanceToday`, `updatePocketBalances`, `transferBetweenPockets`, `confirmPocketTransfer`, `updateRemuneratedRateEA` | `reconciliation.ts`, `rates.ts`, `pocketTransfer.ts` |
 | Simulación | `setSimulation`, `resetSimulation` | `projection.ts` |
 | Preferencias | `setThemeMode`, `setProfileName`, `setHorizonDays`, `setQuickAddOverlayEnabled` | `types.ts`, `repository.ts` |
 | Overlay / sincronización | `reloadFromStorage` | `repository.ts`, MMKV multiproceso |
-| Respaldo | `exportBackup`, `importBackup`, `resetAllData`, `loadSampleData` | `backup.ts` |
+| Respaldo | `exportBackup`, `importBackup`, `resetAllData`, `loadSampleData` | `backup.ts` (migración v1→v2) |
 | Derivados | `projection`, `fullYearProjection`, `simulatedProjection`, `todayISO`, `numericError` | `projection.ts` |
 
 **Nombres canónicos:** los alias duplicados se eliminaron. Usa `upsertDebt`, `upsertReceivable`,
@@ -344,6 +348,9 @@ Acción de pantalla
 12. **Pruebas y formato antes de entregar.** `bun run typecheck`, `bun test` y Biome.
 13. **Una Activity por proceso.** La burbuja y `QuickAddActivity` viven en `:quickadd`; no las muevas al proceso principal. El estado compartido exige MMKV multiproceso y `reloadFromStorage` al reanudar.
 14. **La burbuja se oculta dentro de SanQuincena.** El FAB in-app es el acceso rápido ahí; la burbuja aparece solo fuera de la app.
+15. **El ledger es append-only.** Cada acción que mueve caja agrega un asiento; no borres ni edites asientos. Los reversos son asientos nuevos con `reversesId`.
+16. **Borrar un plan no borra hechos.** `deleteRuleFromState` conserva `paidOccurrenceKeys`, ajustes, snapshots y ledger; la proyección muestra los pagos huérfanos con `signedAmount: 0`.
+17. **Caja y economía son distintas.** `operatingDelta`/`remuneratedDelta` reflejan el saldo; `amount` refleja el hecho económico (una deuda pagada sin debitar caja tiene `amount` negativo y deltas 0).
 
 ## 9. Trampas conocidas (retrabajo ya pagado)
 
@@ -359,6 +366,9 @@ Acción de pantalla
 | Warning `Binding row type "monthHeader"...` | Aviso de desarrollo del renderer, una vez por tipo; mide el primer bind | No es un bug de la app; no optimizar a ciegas | Sesión “Warnings de List…” |
 | Una prueba falla por timeout de 5 s | `F1-T2-05` lanza `bun run typecheck` como subproceso y compite por CPU | Reejecutar `bun test`; no cambies código por ese timeout | Sesión “Limpieza de API…” |
 | `DynamicIslandEventCoordinator ERROR` en logcat | Ruido de MIUI/HyperOS | Ignorar; filtrar por `com.sanquincena` | Sesiones de dispositivo |
+| Borrar una regla hacía desaparecer sus pagos pero dejaba el saldo ajustado | `deleteRule` borraba snapshots y ajustes sin revertir caja | `deleteRuleFromState` conserva el historial; los pagos huérfanos se proyectan con `signedAmount: 0` | Fase 1.5 |
+| Transferencia inmediata sin rastro | Se mutaban los saldos sin crear `PocketTransfer` | `createPocketTransfer` registra la transferencia completada y un asiento de ledger | Fase 1.5 |
+| Consultas históricas con fechas programadas | No se guardaba la fecha real de pago/cobro | `paidAtISO` en snapshots, `collectedAtISO` en cobros y `LedgerEntry.effectiveDateISO` | Fase 1.5 |
 | Alias del store duplicados | Se mantenían dos nombres para la misma acción | Usar los nombres canónicos de la sección 7 | Sesión “Limpieza de API…” |
 | Un upgrade “desactiva” accesibilidad, caret o tabs | `patchedDependencies` fija `@0.3.0`; al subir versión el parche no coincide y se omite sin error | Leer y revalidar `docs/patches.md` antes de actualizar | Sesión “Auditar parches…” |
 | Renombrar/mover un archivo rompe pruebas | Los contratos AST leen rutas y nombres concretos | Actualizar el contrato en el mismo cambio, a conciencia | `tier1_ui_contracts` |

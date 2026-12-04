@@ -6,7 +6,7 @@ import {
   importBackupJson,
 } from '../backup'
 import { recordDebtInstallment, reverseDebtInstallment } from '../debtPayment'
-import type { AppPreferences } from '../types'
+import { type AppPreferences, SCHEMA_VERSION } from '../types'
 
 describe('backup', () => {
   test('preserves valid debt payment history, including negative amortization and legacy missing history', () => {
@@ -137,7 +137,7 @@ describe('backup', () => {
   })
   test('createEmptyFinancialState creates uninitialized state with zeroed pockets', () => {
     const empty = createEmptyFinancialState('2026-03-15')
-    expect(empty.schemaVersion).toBe(1)
+    expect(empty.schemaVersion).toBe(SCHEMA_VERSION)
     expect(empty.initialized).toBe(false)
     expect(empty.pockets.operatingBalance).toBe(0)
     expect(empty.pockets.remuneratedBalance).toBe(0)
@@ -155,7 +155,11 @@ describe('backup', () => {
 
   test('exportBackupJson and importBackupJson round-trip state and preferences cleanly', () => {
     const sample = createSampleFinancialState('2026-03-15')
-    const prefs: AppPreferences = { themeMode: 'dark', defaultHorizonDays: 90, quickAddOverlayEnabled: false }
+    const prefs: AppPreferences = {
+      themeMode: 'dark',
+      defaultHorizonDays: 90,
+      quickAddOverlayEnabled: false,
+    }
     const raw = exportBackupJson(sample, prefs)
     const res = importBackupJson(raw)
 
@@ -174,7 +178,7 @@ describe('backup', () => {
 
     const sample = createSampleFinancialState('2026-03-15')
     const exported = JSON.parse(exportBackupJson(sample)) as Record<string, unknown>
-    expect(importBackupJson(JSON.stringify({ ...exported, schemaVersion: 2 })).ok).toBe(false)
+    expect(importBackupJson(JSON.stringify({ ...exported, schemaVersion: 99 })).ok).toBe(false)
 
     const badDate = createEmptyFinancialState('2026-03-15')
     ;(badDate as unknown as Record<string, unknown>).anchorDateISO = '2026-02-30'
