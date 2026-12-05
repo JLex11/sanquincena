@@ -341,4 +341,58 @@ describe('parseChatMessage · handoffs', () => {
     expect(result.intent).toBe('create_movement')
     expect(result.handoff).toBeUndefined()
   })
+
+  test('builds a debt handoff from "debo" with the card name', () => {
+    const result = parse('debo 2 millones de la tarjeta Nu')
+    const handoff = result.handoff
+
+    expect(result.intent).toBe('create_debt')
+    if (handoff?.intent !== 'create_debt') throw new Error('expected a debt handoff')
+    expect(handoff.prefill.balance).toBe(2_000_000)
+    expect(handoff.prefill.name).toBe('Tarjeta nu')
+    expect(handoff.label).toBe('Deuda $2.000.000 · Tarjeta nu')
+  })
+
+  test('builds a receivable handoff from "me deben" without a debtor', () => {
+    const result = parse('me deben 350 mil')
+    const handoff = result.handoff
+
+    expect(result.intent).toBe('create_receivable')
+    if (handoff?.intent !== 'create_receivable') throw new Error('expected a receivable handoff')
+    expect(handoff.prefill).toEqual({ amount: 350_000 })
+  })
+
+  test('builds a receivable handoff with the name between the verb and the amount', () => {
+    const result = parse('me debe Laura 350 mil')
+    const handoff = result.handoff
+
+    expect(result.intent).toBe('create_receivable')
+    if (handoff?.intent !== 'create_receivable') throw new Error('expected a receivable handoff')
+    expect(handoff.prefill).toEqual({ debtor: 'Laura', amount: 350_000 })
+  })
+
+  test('keeps "cuanto me deben" as a query without a handoff', () => {
+    const result = parse('cuanto me deben')
+
+    expect(result.intent).toBe('query_receivables')
+    expect(result.handoff).toBeUndefined()
+  })
+
+  test('keeps a past card payment as a movement without a handoff', () => {
+    const result = parse('pague la tarjeta 500 mil')
+
+    expect(result.intent).toBe('create_movement')
+    expect(result.candidates).toHaveLength(1)
+    expect(result.candidates[0]?.draft.amount).toBe(500_000)
+    expect(result.handoff).toBeUndefined()
+  })
+
+  test('builds a transfer handoff from "ahorra"', () => {
+    const result = parse('ahorra 200 mil')
+    const handoff = result.handoff
+
+    expect(result.intent).toBe('transfer_pockets')
+    if (handoff?.intent !== 'transfer_pockets') throw new Error('expected a transfer handoff')
+    expect(handoff.prefill).toEqual({ from: 'operating', amount: 200_000 })
+  })
 })

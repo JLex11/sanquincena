@@ -61,6 +61,7 @@ const FILTER_OPTIONS: readonly FilterOption[] = [
   { id: 'income', label: 'Ingresos' },
   { id: 'expense', label: 'Gastos' },
   { id: 'pending', label: 'Pendientes' },
+  { id: 'yield', label: 'Rendimientos' },
 ]
 
 interface MonthHeaderItemData {
@@ -703,13 +704,14 @@ export function LineaTemporalScreen({
 
   const activeFilterParts = useMemo(() => {
     const parts: string[] = []
+    if (filter === 'yield') parts.push('Rendimientos')
     if (recordStatus === 'paid') parts.push('Pagado')
     if (recordStatus === 'pending') parts.push('Pendiente')
     if (monthKey) parts.push(formatMonthKeyLabel(monthKey))
     if (category?.trim()) parts.push(category.trim())
     if (range) parts.push(formatDateRangeLabel(range))
     return parts
-  }, [recordStatus, monthKey, category, range])
+  }, [filter, recordStatus, monthKey, category, range])
 
   const activeFilterSummary = activeFilterParts.join(' · ')
 
@@ -745,11 +747,11 @@ export function LineaTemporalScreen({
     setMonthKey(undefined)
     setCategory(undefined)
     setRange(undefined)
-    if (filterFromRoute) {
+    if (filterFromRoute || filter === 'yield') {
       setFilter('all')
       setFilterFromRoute(false)
     }
-  }, [filterFromRoute])
+  }, [filter, filterFromRoute])
 
   const handleResetFilter = useCallback(() => {
     setFilter('all')

@@ -47,4 +47,28 @@ describe('answerFilterToTimelineParams', () => {
     const params = answerFilterToTimelineParams({ source: 'debt' })
     expect(params).toEqual({})
   })
+
+  test('maps estimated yields to the yield filter without a record status', () => {
+    const params = answerFilterToTimelineParams({
+      source: 'yield',
+      period: { startISO: '2026-12-01', endISO: '2026-12-31' },
+    })
+    expect(params).toEqual({
+      initialFilter: 'yield',
+      initialRange: { startISO: '2026-12-01', endISO: '2026-12-31' },
+      initialMonthKey: '2026-12',
+    })
+    expect(params.initialRecordStatus).toBeUndefined()
+  })
+
+  test('ignores a paid scope on estimated yields', () => {
+    const params = answerFilterToTimelineParams({
+      source: 'yield',
+      scope: 'paid',
+      period: { startISO: '2026-11-20', endISO: '2026-12-05' },
+    })
+    expect(params.initialFilter).toBe('yield')
+    expect(params.initialRecordStatus).toBeUndefined()
+    expect(params.initialMonthKey).toBeUndefined()
+  })
 })

@@ -4,12 +4,16 @@ import type { TimelineFilterParams } from '../../navigation/types'
 /**
  * Maps an assistant answer filter to the initial filters of Línea temporal.
  * The timeline has no paid-only switch, so paid filters keep their movement
- * kind and range; registered events map to the existing pending chip.
+ * kind and range; registered events map to the existing pending chip, and
+ * estimated yields map to their own chip (they have no paid/pending state).
  */
 export function answerFilterToTimelineParams(filter: AnswerFilter): TimelineFilterParams {
   const params: TimelineFilterParams = {}
 
-  if (filter.scope === 'registered') {
+  if (filter.source === 'yield') {
+    // Yields are estimates: no paid/pending state exists for them.
+    params.initialFilter = 'yield'
+  } else if (filter.scope === 'registered') {
     params.initialFilter = 'pending'
     params.initialRecordStatus = 'pending'
   } else if (filter.kind === 'income' || filter.kind === 'expense') {

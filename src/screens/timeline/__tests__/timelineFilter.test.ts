@@ -218,3 +218,58 @@ describe('matchesTimelineFilter · record status', () => {
     expect(matchesTimelineFilter(makeEvent({ source: 'yield' }), criteria)).toBe(false)
   })
 })
+
+describe('matchesTimelineFilter · yield filter', () => {
+  const criteria: TimelineFilterCriteria = { filter: 'yield' }
+
+  test('keeps only yield events', () => {
+    expect(matchesTimelineFilter(makeEvent({ source: 'yield', kind: 'income' }), criteria)).toBe(
+      true,
+    )
+    expect(matchesTimelineFilter(makeEvent({ source: 'rule' }), criteria)).toBe(false)
+    expect(matchesTimelineFilter(makeEvent({ source: 'debt' }), criteria)).toBe(false)
+    expect(matchesTimelineFilter(makeEvent({ source: 'receivable' }), criteria)).toBe(false)
+    expect(matchesTimelineFilter(makeEvent({ source: 'transfer' }), criteria)).toBe(false)
+  })
+
+  test('keeps estimated yields regardless of paid or skipped state', () => {
+    expect(matchesTimelineFilter(makeEvent({ source: 'yield', paid: true }), criteria)).toBe(true)
+    expect(matchesTimelineFilter(makeEvent({ source: 'yield', skipped: true }), criteria)).toBe(
+      true,
+    )
+  })
+
+  test('pending rejects yield events', () => {
+    expect(
+      matchesTimelineFilter(makeEvent({ source: 'yield', kind: 'income' }), { filter: 'pending' }),
+    ).toBe(false)
+  })
+
+  test('all still includes yield events alongside regular ones', () => {
+    expect(matchesTimelineFilter(makeEvent({ source: 'yield', kind: 'income' }), allCriteria)).toBe(
+      true,
+    )
+    expect(matchesTimelineFilter(makeEvent({ source: 'rule' }), allCriteria)).toBe(true)
+  })
+
+  test('combines with month and range criteria', () => {
+    expect(
+      matchesTimelineFilter(makeEvent({ source: 'yield', dateISO: '2026-11-05' }), {
+        filter: 'yield',
+        monthKey: '2026-11',
+      }),
+    ).toBe(true)
+    expect(
+      matchesTimelineFilter(makeEvent({ source: 'yield', dateISO: '2026-11-05' }), {
+        filter: 'yield',
+        monthKey: '2026-12',
+      }),
+    ).toBe(false)
+    expect(
+      matchesTimelineFilter(makeEvent({ source: 'yield', dateISO: '2026-11-05' }), {
+        filter: 'yield',
+        range: { startISO: '2026-11-01', endISO: '2026-11-30' },
+      }),
+    ).toBe(true)
+  })
+})

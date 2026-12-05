@@ -91,6 +91,7 @@ const PROJECTION_MARKERS = [
 ] as const
 const DEBT_MARKERS = ['cuanto debo', 'deuda', 'deudas', 'tarjeta', 'cuota'] as const
 const RECEIVABLE_MARKERS = [
+  'me debe',
   'me deben',
   'me debes',
   'quien me debe',
@@ -171,6 +172,7 @@ function bareQueryIntent(text: string): ChatIntent | null {
 }
 
 const DEBT_CREATE_MARKERS = [
+  'debo',
   'deuda',
   'deudas',
   'prestamo',
@@ -180,6 +182,19 @@ const DEBT_CREATE_MARKERS = [
 ] as const
 
 const RECEIVABLE_CREATE_MARKERS = ['prestar', 'preste', 'presto', 'fiar', 'fie', 'fio'] as const
+
+// "debo 2 millones de la tarjeta" states a debt; "cuánto debo" asks. The verb
+// "debo" is also an interrogative marker, so an amount plus the debt verb wins
+// unless another question word is present.
+const DEBT_QUESTION_MARKERS = INTERROGATIVE_MARKERS.filter((marker) => marker !== 'debo')
+
+// "me deben 350 mil" states a receivable; "cuánto me deben" asks. The phrase
+// "me deben" is both the verb and a query marker, so only real question words
+// block the statement reading.
+const RECEIVABLE_QUESTION_MARKERS = INTERROGATIVE_MARKERS.filter(
+  (marker) => marker !== 'me deben' && marker !== 'me debes',
+)
+const RECEIVABLE_STATEMENT_RE = /\bme\s+deben?\b/
 
 // "tengo que pagar el arriendo" describes a movement, not a query. Only an
 // explicit interrogative ("cuánto tengo que pagar") is a query.
@@ -238,6 +253,7 @@ const TRANSFER_MARKERS = [
   'ahorros',
   'ahorrar',
   'ahorre',
+  'ahorra',
 ] as const
 
 function firstQueryIntent(text: string): IntentDecision | null {
@@ -291,6 +307,18 @@ export function classifyIntent(text: string, entities: ParsedEntities): IntentDe
     const bareQuery = bareQueryIntent(text)
     if (bareQuery) {
       return { intent: bareQuery, confidence: 0.75, reason: 'bare_query' }
+    }
+  }
+
+  // A stated debt/receivable with an amount and no question word is a draft,
+  // not a query. "debo pagar el arriendo" has no amount, so it never reaches
+  // here and keeps falling through to a movement draft.
+  if (hasAmount && !hasKind) {
+    if (hasAnyPhrase(text, DEBT_CREATE_MARKERS) && !hasAnyPhrase(text, DEBT_QUESTION_MARKERS)) {
+      return { intent: 'create_debt', confidence: 0.7, reason: 'debt' }
+    }
+    if (RECEIVABLE_STATEMENT_RE.test(text) && !hasAnyPhrase(text, RECEIVABLE_QUESTION_MARKERS)) {
+      return { intent: 'create_receivable', confidence: 0.7, reason: 'receivable' }
     }
   }
 

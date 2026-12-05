@@ -8,6 +8,7 @@ tests:
   - assistant-contextual-chip
   - assistant-context-references
   - assistant-handoffs
+  - assistant-live-refresh
   - assistant-actions
   - assistant-overdue
   - assistant-receipt-pay

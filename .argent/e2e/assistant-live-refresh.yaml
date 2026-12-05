@@ -1,0 +1,33 @@
+version: 2
+requires:
+  platform: android
+steps:
+  - launch: com.sanquincena
+  - await: { visible: { text: 'Ajustar saldo real hoy' } }
+  - run: fragments/open-assistant.yaml
+  # Consulta congelada antes de cambiar el estado.
+  - tap: { text: 'Mensaje para el asistente' }
+  - tool: paste
+    args:
+      text: "cuanto tengo"
+  - tap: { text: 'Enviar mensaje' }
+  - await: { visible: { text: 'Saldo real' } }
+  # La transferencia cambia los bolsillos y deja obsoleta la tarjeta anterior.
+  - tap: { text: 'Mensaje para el asistente' }
+  - tool: paste
+    args:
+      text: "pasa 100 mil a la remunerada"
+  - await: { visible: { text: 'Abrir formulario' } }
+  - tap: { text: 'Abrir formulario' }
+  - await: { visible: { text: 'Transferir entre bolsillos' } }
+  - tap: { text: 'Transferir ahora' }
+  - await: { visible: { text: 'Cerrar asistente' } }
+  # La tarjeta vieja se refresca con los nuevos saldos por bolsillo.
+  - scroll-to:
+      target: { text: 'Actualizar respuesta' }
+  - tap: { text: 'Actualizar respuesta' }
+  - await: { visible: { text: '1.710.000' } }
+  - assert: { visible: { text: '4.300.000' } }
+  - tap: { text: 'Cerrar asistente' }
+  - await: { visible: { text: 'Ajustar saldo real hoy' } }
+  - await: { idle: true }

@@ -1,6 +1,6 @@
 import type { TimelineEvent } from '../../domain/types'
 
-export type TimelineFilterValue = 'all' | 'income' | 'expense' | 'pending'
+export type TimelineFilterValue = 'all' | 'income' | 'expense' | 'pending' | 'yield'
 
 export interface TimelineFilterCriteria {
   filter: TimelineFilterValue
@@ -24,6 +24,8 @@ function matchesKindFilter(event: TimelineEvent, filter: TimelineFilterValue): b
       return event.kind === 'income'
     case 'expense':
       return event.kind === 'expense'
+    case 'yield':
+      return event.source === 'yield'
     case 'pending':
       return event.source !== 'yield' && !event.paid && !event.skipped
     default:

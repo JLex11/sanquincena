@@ -46,7 +46,7 @@ export type ResumenStackParamList = {
 export type TimelineFilterParams = {
   /** Changes on every assistant link so identical filters reapply. */
   linkId?: string
-  initialFilter?: 'all' | 'income' | 'expense' | 'pending'
+  initialFilter?: 'all' | 'income' | 'expense' | 'pending' | 'yield'
   initialRecordStatus?: 'paid' | 'pending'
   initialMonthKey?: string
   initialCategory?: string

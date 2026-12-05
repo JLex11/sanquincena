@@ -77,6 +77,58 @@ describe('classifyIntent', () => {
   })
 })
 
+describe('classifyIntent · debt, receivable and transfer statements', () => {
+  test('reads "debo <amount>" as a debt draft, not a query', () => {
+    const decision = classifyIntent(
+      'debo 2 millones de la tarjeta nu',
+      entities({ amounts: [{ ...amount, value: 2_000_000 }] }),
+    )
+
+    expect(decision.intent).toBe('create_debt')
+    expect(decision.reason).toBe('debt')
+  })
+
+  test('reads "me debe(n) <amount>" as a receivable draft', () => {
+    for (const text of ['me deben 350 mil', 'me debe laura 350 mil']) {
+      const decision = classifyIntent(text, entities({ amounts: [{ ...amount, value: 350_000 }] }))
+      expect(decision.intent).toBe('create_receivable')
+      expect(decision.reason).toBe('receivable')
+    }
+  })
+
+  test('keeps interrogative receivables as queries', () => {
+    expect(classifyIntent('cuanto me deben', entities()).intent).toBe('query_receivables')
+    expect(classifyIntent('cuanto me debe laura', entities()).intent).toBe('query_receivables')
+  })
+
+  test('keeps past payments as movements', () => {
+    for (const text of ['pague la tarjeta 500 mil', 'gaste 200 mil']) {
+      const decision = classifyIntent(
+        text,
+        entities({ amounts: [{ ...amount, value: 500_000 }], kind: expenseKind }),
+      )
+      expect(decision.intent).toBe('create_movement')
+    }
+  })
+
+  test('does not turn a payment commitment into a debt', () => {
+    const decision = classifyIntent('debo pagar el arriendo', entities({ kind: expenseKind }))
+
+    expect(decision.intent).toBe('create_movement')
+    expect(decision.intent).not.toBe('create_debt')
+  })
+
+  test('recognizes "ahorra <amount>" as a transfer', () => {
+    const decision = classifyIntent(
+      'ahorra 200 mil',
+      entities({ amounts: [{ ...amount, value: 200_000 }] }),
+    )
+
+    expect(decision.intent).toBe('transfer_pockets')
+    expect(decision.reason).toBe('transfer')
+  })
+})
+
 describe('classifyIntent · yields', () => {
   test('classifies yield questions as movement queries', () => {
     expect(classifyIntent('cuanto rendi', entities()).intent).toBe('query_movements')

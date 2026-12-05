@@ -42,6 +42,8 @@ export type AssistantTurn =
       answer: ChatAnswer
       query: QuerySpec
       queryText: string
+      /** Store revision used to compute this frozen answer. */
+      stateRevision: number
       /** How this answer referred to an earlier query, when it did. */
       reference?: QueryReferenceKind
     }
@@ -69,6 +71,7 @@ export interface ChatSession {
   markReceiptPaid: (turnId: string) => void
   collectReceivable: (turnId: string, row: AnswerReceivableRow) => void
   payDebt: (turnId: string, debtId: string, dateISO: string) => void
+  refreshAnswer: (turnId: string) => void
   undo: (turnId: string) => void
   clear: () => void
   inputRef: RefObject<TextInputRef | null>
@@ -131,6 +134,7 @@ export function useChatSession(): ChatSession {
     toggleOccurrencePaid,
     markReceivableCollected,
     payDebtInstallment,
+    stateRevision,
   } = useFinancialStore()
   const { execute, undo: undoReceipt } = useChatActions()
 
@@ -147,9 +151,11 @@ export function useChatSession(): ChatSession {
   const pendingRefreshRef = useRef<{ turnId: string; query: QuerySpec } | null>(null)
   const inputValueRef = useRef('')
   const interpretationRef = useRef<Interpretation | null>(null)
+  const stateRevisionRef = useRef(stateRevision)
   turnsRef.current = turns
   inputValueRef.current = input
   interpretationRef.current = interpretation
+  stateRevisionRef.current = stateRevision
 
   const interpretNow = useCallback(
     (text: string) =>
@@ -213,6 +219,7 @@ export function useChatSession(): ChatSession {
         answer,
         query,
         queryText: text,
+        stateRevision: stateRevisionRef.current,
         ...(reference !== undefined ? { reference } : {}),
       }))
     },
@@ -257,10 +264,26 @@ export function useChatSession(): ChatSession {
     const answer = buildAnswer(pending.query, state, todayISO, fullYearProjection)
     setTurns((prev) =>
       prev.map((turn) =>
-        turn.id === pending.turnId && turn.kind === 'answer' ? { ...turn, answer } : turn,
+        turn.id === pending.turnId && turn.kind === 'answer'
+          ? { ...turn, answer, stateRevision }
+          : turn,
       ),
     )
-  }, [state, todayISO, fullYearProjection])
+  }, [state, stateRevision, todayISO, fullYearProjection])
+
+  const refreshAnswer = useCallback(
+    (turnId: string) => {
+      const turn = turnsRef.current.find((item) => item.id === turnId)
+      if (turn?.kind !== 'answer') return
+      const answer = buildAnswer(turn.query, state, todayISO, fullYearProjection)
+      setTurns((prev) =>
+        prev.map((item) =>
+          item.id === turnId && item.kind === 'answer' ? { ...item, answer, stateRevision } : item,
+        ),
+      )
+    },
+    [state, stateRevision, todayISO, fullYearProjection],
+  )
 
   const focusInput = useCallback(() => {
     inputRef.current?.focus()
@@ -573,6 +596,7 @@ export function useChatSession(): ChatSession {
     markReceiptPaid,
     collectReceivable,
     payDebt,
+    refreshAnswer,
     undo,
     clear,
     inputRef,

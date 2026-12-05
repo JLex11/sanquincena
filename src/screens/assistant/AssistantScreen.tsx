@@ -12,7 +12,7 @@ import {
   View,
 } from 'nitro-ui-renderer'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
-import { useAppKeyboardInset } from '../../components/ui'
+import { Button, useAppKeyboardInset } from '../../components/ui'
 import type {
   AnswerEvent,
   AnswerFilter,
@@ -87,6 +87,8 @@ const TurnRow = memo(function TurnRow({
   onCollectReceivable,
   onPayDebt,
   onEditReceipt,
+  currentRevision,
+  onRefresh,
 }: {
   turn: AssistantTurn
   onUndo: (turnId: string) => void
@@ -97,6 +99,8 @@ const TurnRow = memo(function TurnRow({
   onCollectReceivable: (turnId: string, row: AnswerReceivableRow) => void
   onPayDebt: (turnId: string, debtId: string, dateISO: string) => void
   onEditReceipt: (ruleId: string) => void
+  currentRevision: number
+  onRefresh: (turnId: string) => void
 }) {
   const { colors, spacing, typography } = useTheme()
 
@@ -125,6 +129,16 @@ const TurnRow = memo(function TurnRow({
             onCollectReceivable={(row) => onCollectReceivable(turn.id, row)}
             onPayDebt={(debtId, dateISO) => onPayDebt(turn.id, debtId, dateISO)}
           />
+          {turn.stateRevision !== currentRevision ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              title="Actualizar respuesta"
+              accessibilityLabel="Actualizar respuesta"
+              onPress={() => onRefresh(turn.id)}
+              layout={{ alignSelf: 'flex-start', marginTop: spacing.xs }}
+            />
+          ) : null}
         </>
       ) : null}
       {turn.kind === 'receipt' ? (
@@ -152,7 +166,7 @@ export function AssistantScreen() {
   const appKeyboard = useAppKeyboardInset()
   const keyboardInset = Math.max(measuredKeyboard, appKeyboard)
   const keyboardOpen = keyboardInset > 0
-  const { todayISO } = useFinancialStore()
+  const { todayISO, stateRevision } = useFinancialStore()
 
   const {
     turns,
@@ -170,6 +184,7 @@ export function AssistantScreen() {
     markReceiptPaid,
     collectReceivable,
     payDebt,
+    refreshAnswer,
     undo,
     clear,
     inputRef,
@@ -267,6 +282,8 @@ export function AssistantScreen() {
           onCollectReceivable={collectReceivable}
           onPayDebt={payDebt}
           onEditReceipt={openMovementEdit}
+          currentRevision={stateRevision}
+          onRefresh={refreshAnswer}
         />
       ),
     }),
@@ -277,7 +294,9 @@ export function AssistantScreen() {
       openFilter,
       openMovementEdit,
       payDebt,
+      refreshAnswer,
       respond,
+      stateRevision,
       undo,
     ],
   )

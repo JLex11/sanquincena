@@ -91,6 +91,8 @@ export interface TransferInput {
 
 export interface FinancialStoreContextValue {
   state: FinancialState
+  /** Increments on every committed state change; used to mark stale answers. */
+  stateRevision: number
   preferences: AppPreferences
   profileName: string
   todayISO: string
@@ -212,6 +214,7 @@ export function FinancialStoreProvider({
   const [simulation, setSimulationState] = useState<SimulationPatch>(() => ({
     ...DEFAULT_SIMULATION,
   }))
+  const [stateRevision, setStateRevision] = useState(0)
 
   const stateRef = useRef<FinancialState>(state)
   const prefsRef = useRef<AppPreferences>(preferences)
@@ -232,6 +235,7 @@ export function FinancialStoreProvider({
         saveFinancialState(getStore(), next)
         stateRef.current = next
         setState(next)
+        setStateRevision((value) => value + 1)
         return next
       } catch (error) {
         if (error instanceof RangeError) setNumericError(error.message)
@@ -250,6 +254,7 @@ export function FinancialStoreProvider({
       if (included !== loaded) saveFinancialState(store, included)
       stateRef.current = included
       setState(included)
+      setStateRevision((value) => value + 1)
       const nextPreferences = loadPreferences(store)
       prefsRef.current = nextPreferences
       setPreferences(nextPreferences)
@@ -270,6 +275,7 @@ export function FinancialStoreProvider({
           saveFinancialState(getStore(), accrued)
           stateRef.current = accrued
           setState(accrued)
+          setStateRevision((value) => value + 1)
         }
       }
       setNumericError(undefined)
@@ -381,6 +387,7 @@ export function FinancialStoreProvider({
     stateRef.current = empty
     setNumericError(undefined)
     setState(empty)
+    setStateRevision((value) => value + 1)
 
     const resetPrefs: AppPreferences = { ...DEFAULT_PREFERENCES }
     prefsRef.current = resetPrefs
@@ -829,6 +836,7 @@ export function FinancialStoreProvider({
   const value = useMemo<FinancialStoreContextValue>(
     () => ({
       state,
+      stateRevision,
       preferences,
       profileName,
       todayISO,
@@ -883,6 +891,7 @@ export function FinancialStoreProvider({
     }),
     [
       state,
+      stateRevision,
       preferences,
       profileName,
       todayISO,

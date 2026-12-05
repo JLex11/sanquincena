@@ -20,6 +20,7 @@ export interface ChatHandoffInput {
 // Intent verbs and nouns that name the action, not the concept behind it.
 // Leaving them in the title would duplicate the card label ("Deuda … · Deuda").
 const DEBT_NOISE: ReadonlySet<string> = new Set([
+  'debo',
   'deuda',
   'deudas',
   'prestamo',
@@ -31,6 +32,8 @@ const DEBT_NOISE: ReadonlySet<string> = new Set([
 ])
 
 const RECEIVABLE_NOISE: ReadonlySet<string> = new Set([
+  'debe',
+  'deben',
   'preste',
   'presto',
   'presta',
@@ -45,6 +48,21 @@ const RECEIVABLE_NOISE: ReadonlySet<string> = new Set([
 ])
 
 const RECEIVABLE_DEBTOR_RE = /\b(?:a|de)\s+([a-z]+)$/
+// "me debe Laura 350 mil": the name sits between the verb and the amount.
+const RECEIVABLE_INLINE_DEBTOR_RE = /\bme\s+deben?\s+([a-z]+)\b/
+
+// The inline form can catch the action verb right before the amount
+// ("me debe pagar 200 mil"); those words are not people.
+const DEBTOR_REJECT: ReadonlySet<string> = new Set([
+  'pagar',
+  'pagarme',
+  'devolver',
+  'devolverme',
+  'prestar',
+  'prestarme',
+  'entregar',
+  'entregarme',
+])
 
 /**
  * Pick the amount a handoff should start with: the largest one whose scale is
@@ -87,20 +105,34 @@ function overlapsDate(start: number, end: number, dates: readonly DateEntity[]):
   return dates.some((date) => start < date.end && date.start < end)
 }
 
+function isDebtorToken(token: string, start: number, dates: readonly DateEntity[]): boolean {
+  if (isStopword(token) || DEBTOR_REJECT.has(token)) return false
+  // "el 20 de diciembre" also ends in "de <word>"; that word is a date, not a debtor.
+  return !overlapsDate(start, start + token.length, dates)
+}
+
 /**
- * The debtor usually closes the sentence ("presté 350 mil a Laura"). Only the
- * last word is considered and stopwords are rejected, so "a la cena" does not
- * become a person.
+ * The debtor usually closes the sentence ("presté 350 mil a Laura") or sits
+ * between the verb and the amount ("me debe Laura 350 mil"). Only single words
+ * are considered and stopwords are rejected, so "a la cena" does not become a
+ * person.
  */
 function extractDebtor(text: string, dates: readonly DateEntity[]): string | undefined {
-  const match = RECEIVABLE_DEBTOR_RE.exec(text)
-  if (!match) return undefined
-  const token = match[1]!
-  if (isStopword(token)) return undefined
-  // "el 20 de diciembre" also ends in "de <word>"; that word is a date, not a debtor.
-  const tokenStart = (match.index ?? 0) + match[0].lastIndexOf(token)
-  if (overlapsDate(tokenStart, tokenStart + token.length, dates)) return undefined
-  return capitalizeFirst(token)
+  const ending = RECEIVABLE_DEBTOR_RE.exec(text)
+  if (ending) {
+    const token = ending[1]!
+    const tokenStart = (ending.index ?? 0) + ending[0].lastIndexOf(token)
+    if (isDebtorToken(token, tokenStart, dates)) return capitalizeFirst(token)
+  }
+
+  const inline = RECEIVABLE_INLINE_DEBTOR_RE.exec(text)
+  if (inline) {
+    const token = inline[1]!
+    const tokenStart = (inline.index ?? 0) + inline[0].lastIndexOf(token)
+    if (isDebtorToken(token, tokenStart, dates)) return capitalizeFirst(token)
+  }
+
+  return undefined
 }
 
 /**

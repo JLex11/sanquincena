@@ -186,6 +186,82 @@ describe('buildChatHandoff', () => {
     }
   })
 
+  test('extracts a debtor between "me debe" and the amount', () => {
+    const handoff = buildChatHandoff({
+      intent: 'create_receivable',
+      text: 'me debe laura 350 mil',
+      entities: entities({ amounts: [amount(350_000)] }),
+      title: 'Me debe Laura',
+      confidence: 0.7,
+    })
+
+    expect(handoff).toEqual({
+      intent: 'create_receivable',
+      label: 'Por cobrar $350.000',
+      prefill: { debtor: 'Laura', amount: 350_000 },
+    })
+  })
+
+  test('rejects a stopword between "me debe" and the amount', () => {
+    const handoff = buildChatHandoff({
+      intent: 'create_receivable',
+      text: 'me debe la 350 mil',
+      entities: entities({ amounts: [amount(350_000)] }),
+      title: 'Me debe la',
+      confidence: 0.7,
+    })
+
+    if (handoff?.intent !== 'create_receivable') throw new Error('expected a receivable handoff')
+    expect(handoff.prefill.debtor).toBeUndefined()
+  })
+
+  test('does not invent a debtor for "me deben <amount>"', () => {
+    const handoff = buildChatHandoff({
+      intent: 'create_receivable',
+      text: 'me deben 350 mil',
+      entities: entities({ amounts: [amount(350_000)] }),
+      title: 'Deben',
+      confidence: 0.7,
+    })
+
+    expect(handoff).toEqual({
+      intent: 'create_receivable',
+      label: 'Por cobrar $350.000',
+      prefill: { amount: 350_000 },
+    })
+  })
+
+  test('drops the debt verb from the name', () => {
+    const handoff = buildChatHandoff({
+      intent: 'create_debt',
+      text: 'debo 2 millones de la tarjeta nu',
+      entities: entities({ amounts: [amount(2_000_000)] }),
+      title: 'Debo de la tarjeta nu',
+      confidence: 0.7,
+    })
+
+    expect(handoff).toEqual({
+      intent: 'create_debt',
+      label: 'Deuda $2.000.000 · Tarjeta nu',
+      prefill: { name: 'Tarjeta nu', balance: 2_000_000 },
+    })
+  })
+
+  test('builds a transfer from operating for "ahorra <amount>"', () => {
+    const handoff = buildChatHandoff({
+      intent: 'transfer_pockets',
+      text: 'ahorra 200 mil',
+      entities: entities({ amounts: [amount(200_000)] }),
+      confidence: 0.7,
+    })
+
+    expect(handoff).toEqual({
+      intent: 'transfer_pockets',
+      label: 'Transferencia $200.000 · Operativa → Remunerado',
+      prefill: { from: 'operating', amount: 200_000 },
+    })
+  })
+
   test('requires an amount for a transfer', () => {
     expect(
       buildChatHandoff({
