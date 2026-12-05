@@ -374,6 +374,8 @@ Acción de pantalla
 36. **La transferencia directa es un handoff confirmado, no automático.** «Transferir ahora» ejecuta `transferBetweenPockets`; el recibo ofrece `reverse_transfer`, que crea la transferencia inversa. «Abrir formulario» sigue disponible.
 37. **El composer acepta composición en Android.** `ChatComposer` ignora `markedTextRange` solo en iOS; en Android actualiza el estado con el texto compuesto. Sin esto, Gboard y la inyección de teclado pierden caracteres.
 38. **La vista previa se compacta con el teclado abierto.** `LiveAnswerPreview` oculta caption/secundario y reduce padding cuando `keyboardOpen`; así «Responder» sigue visible. La respuesta congelada mantiene la tarjeta completa.
+39. **La previsualización y el recibo son la misma tarjeta.** `ChatMovementCard` renderiza monto, título y meta a partir de `movementCardModel`; el recibo guarda ese modelo al registrar (`turn.movement`) y solo cambia el overline, el punto/estado y las acciones. Al enviar, el recibo nace con la posición de la previsualización y recorre la lista con `motion.sharedElement` (`flightOffset`); las filas del chat llevan `spacing.pageMargin` para que el ancho coincida.
+40. **El composer se ancla al inset local, no al global.** En Android el modal de la conversación se redimensiona con el teclado (`adjustResize`), así que `useKeyboardInset` local vale 0 y `useAppKeyboardInset` devuelve el alto completo del teclado. El padding inferior usa solo el local; el global sirve únicamente como señal de «teclado abierto» para el modo compacto.
 
 ## 9. Trampas conocidas (retrabajo ya pagado)
 
@@ -413,6 +415,7 @@ Acción de pantalla
 | El handoff de transferencia solo abría el formulario | Faltaba una confirmación dentro del chat | Botón «Transferir ahora» + recibo con transferencia inversa | Fase 3.6 |
 | En el POCO se perdían caracteres al escribir | El composer descartaba `markedTextRange` también en Android | Aceptar composición en Android y mantener la guarda en iOS | Fase 3.6 |
 | «Responder» quedaba oculto con el teclado abierto en el POCO | La tarjeta compacta no cabía en el viewport reducido | Modo `compact` que oculta caption/secundario | Fase 3.6 |
+| Con el teclado abierto el composer sube hasta el header y la conversación no se ve | Android redimensiona el modal (`adjustResize`) y además `useAppKeyboardInset` reporta el alto del teclado; sumarlo como padding lo duplica | Padding con `useKeyboardInset` local; el inset global solo marca «teclado abierto» | Sesión “Teclado del asistente” |
 | El runner e2e no soporta `paste` en dispositivo físico | `paste` está limitado a emulador | QA física con `adb shell input text` carácter por carácter; suite completa en emulador | Fase 3.6 |
 | Los chips de la vista previa parcheaban la última consulta congelada | `respond` sin `sourceQuery` priorizaba `lastQueryRef` | Pasar `interpretation.query` como fuente | Fase 3.5 |
 | Tras reiniciar el emulador la app crashea con `registerRoot` | El proceso queda sin el bundle/registro nativo del dev server | Reinstalar/relanzar con `bun run android --device emulator-5554`; no es un bug de la consulta | Entorno |

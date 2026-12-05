@@ -1,5 +1,5 @@
-import { View } from 'nitro-ui-renderer'
-import type { ReactNode } from 'react'
+import { View, type ViewRef } from 'nitro-ui-renderer'
+import { type ReactNode, type RefObject, useCallback } from 'react'
 import {
   hairlineBorderLayout,
   hairlineBorderStyle,
@@ -20,6 +20,8 @@ export interface CardProps {
   onPress?: () => void
   layout?: LayoutProps
   style?: ViewStyleProps
+  /** Native view, for measuring or accessibility outside the card. */
+  viewRef?: RefObject<ViewRef | null>
 }
 
 export function Card({
@@ -30,13 +32,21 @@ export function Card({
   onPress,
   layout,
   style,
+  viewRef: externalViewRef,
 }: CardProps) {
   const { colors, radii, spacing, isDark } = useTheme()
-  const { viewRef, gestureRecognizers } = usePressFeedback({
+  const { viewRef: pressedViewRef, gestureRecognizers } = usePressFeedback({
     enabled: Boolean(onPress),
     onPress: () => onPress?.(),
     pressedScale: 0.985,
   })
+  const viewRef = useCallback(
+    (node: ViewRef | null) => {
+      pressedViewRef.current = node
+      if (externalViewRef) externalViewRef.current = node
+    },
+    [externalViewRef, pressedViewRef],
+  )
 
   let background = colors.surface
   let borderColor = colors.outlineVariant

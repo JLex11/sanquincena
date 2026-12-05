@@ -326,6 +326,8 @@ Estado local en el sheet, validación al escribir y al guardar, error junto al c
 - La tipografía escala con el ajuste del sistema entre 1 y 1.3; el espaciado y los radios no cambian. Los botones y tarjetas deben tolerar ese crecimiento sin recortar texto.
 - El handoff de transferencia puede confirmarse con «Transferir ahora» o abrirse en el formulario; la confirmación directa deja un recibo con Deshacer (transferencia inversa).
 - Con el teclado abierto, la vista previa compacta oculta caption y línea secundaria para que «Responder» quede visible; la tarjeta congelada no se compacta.
+- El composer del asistente se pega al borde superior del teclado y sobre él queda al menos la última fila de la conversación: el padding inferior usa el inset local de la pantalla, nunca el inset global de la app (en Android se duplicaría).
+- La tarjeta de movimiento usa la misma anatomía en la previsualización y en el recibo: punto/estado + overline, monto en `headlineLg` tabular, título en `titleLg` y meta en `bodySm`; el recibo añade sus acciones y conserva el ancho de página. Al confirmar, el recibo vuela desde la posición de la previsualización hasta su lugar en la lista (0.36 s, ease-in-out).
 - La tarjeta de comparación muestra los dos períodos, una frase de delta y nunca repite los montos en el resumen.
 - Las respuestas se congelan al enviar; las filas se memoizan y no se usa `<Canvas>` dentro de la `List`.
 

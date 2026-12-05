@@ -23,6 +23,8 @@ import {
   queryPatchLabel,
   unavailableIntentCopy,
 } from './chatSessionCopy'
+import type { ChatCardFlight } from './components/chatLayout'
+import { type MovementCardModel, movementCardModel } from './components/movementCard'
 
 export { hasUsefulParse, missingSlotCopy } from './chatSessionCopy'
 
@@ -36,6 +38,10 @@ export type AssistantTurn =
       undone: boolean
       /** Answer card refreshed after marking this receipt's occurrence paid. */
       refreshTurnId?: string
+      /** Preview position when the receipt replaced it; drives the entry flight. */
+      enterFrom?: ChatCardFlight
+      /** Movement content kept from the preview so the receipt renders the same card. */
+      movement?: MovementCardModel
     }
   | {
       id: string
@@ -66,7 +72,7 @@ export interface ChatSession {
   canCommit: boolean
   missing: ChatSlot[]
   hasUsefulParse: boolean
-  commit: (candidate?: ChatCandidate) => void
+  commit: (candidate?: ChatCandidate, enterFrom?: ChatCardFlight) => void
   respond: (patch?: Partial<QuerySpec>, sourceQuery?: QuerySpec) => void
   markPaid: (turnId: string, event: AnswerEvent) => void
   markReceiptPaid: (turnId: string) => void
@@ -76,6 +82,7 @@ export interface ChatSession {
   refreshAnswer: (turnId: string) => void
   undo: (turnId: string) => void
   clear: () => void
+  clearReceiptFlight: (turnId: string) => void
   inputRef: RefObject<TextInputRef | null>
   focusInput: () => void
 }
@@ -298,7 +305,7 @@ export function useChatSession(): ChatSession {
   }, [])
 
   const commit = useCallback(
-    (candidate?: ChatCandidate) => {
+    (candidate?: ChatCandidate, enterFrom?: ChatCardFlight) => {
       const text = input.trim()
       if (text === '' && !candidate) return
 
@@ -359,6 +366,8 @@ export function useChatSession(): ChatSession {
           receipt,
           label: chosen.label,
           undone: false,
+          movement: movementCardModel(chosen, todayISO),
+          ...(enterFrom !== undefined ? { enterFrom } : {}),
         }))
         setInput('')
         setInterpretation(null)
@@ -384,6 +393,7 @@ export function useChatSession(): ChatSession {
       input,
       interpretation,
       interpretNow,
+      todayISO,
       topCandidate,
     ],
   )
@@ -617,6 +627,16 @@ export function useChatSession(): ChatSession {
     [undoReceipt],
   )
 
+  const clearReceiptFlight = useCallback((turnId: string) => {
+    setTurns((prev) =>
+      prev.map((turn) =>
+        turn.id === turnId && turn.kind === 'receipt' && turn.enterFrom !== undefined
+          ? { ...turn, enterFrom: undefined }
+          : turn,
+      ),
+    )
+  }, [])
+
   const clear = useCallback(() => {
     setTurns([])
     setInput('')
@@ -646,6 +666,7 @@ export function useChatSession(): ChatSession {
     refreshAnswer,
     undo,
     clear,
+    clearReceiptFlight,
     inputRef,
     focusInput,
   }

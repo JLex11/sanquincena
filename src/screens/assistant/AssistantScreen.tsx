@@ -10,8 +10,9 @@ import {
   useKeyboardInset,
   useSafeAreaInsets,
   View,
+  type ViewRef,
 } from 'nitro-ui-renderer'
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button, useAppKeyboardInset } from '../../components/ui'
 import type {
   AnswerEvent,
@@ -21,6 +22,7 @@ import type {
   QuerySpec,
 } from '../../domain/chat/query/types'
 import {
+  type ChatCandidate,
   type ChatHandoff,
   type ChatIntent,
   EXECUTION_SCORE_THRESHOLD,
@@ -34,7 +36,7 @@ import { AnswerCard } from './components/answer'
 import { ChatComposer } from './components/ChatComposer'
 import { ChatHeader } from './components/ChatHeader'
 import { ClarifyCard } from './components/ClarifyCard'
-import { candidateIdentity } from './components/chatLayout'
+import { type ChatCardFlight, candidateIdentity } from './components/chatLayout'
 import { EnteringView } from './components/EnteringView'
 import { HandoffCard } from './components/HandoffCard'
 import { IntroCard } from './components/IntroCard'
@@ -91,6 +93,7 @@ const TurnRow = memo(function TurnRow({
   onEditReceipt,
   currentRevision,
   onRefresh,
+  onReceiptEntered,
 }: {
   turn: AssistantTurn
   onUndo: (turnId: string) => void
@@ -103,11 +106,20 @@ const TurnRow = memo(function TurnRow({
   onEditReceipt: (ruleId: string) => void
   currentRevision: number
   onRefresh: (turnId: string) => void
+  onReceiptEntered: (turnId: string) => void
 }) {
   const { colors, spacing, typography } = useTheme()
+  const handleReceiptEntered = useCallback(() => {
+    onReceiptEntered(turn.id)
+  }, [onReceiptEntered, turn.id])
 
   return (
-    <View layout={{ paddingBottom: spacing.lg }}>
+    <View
+      layout={{
+        paddingHorizontal: spacing.pageMargin,
+        paddingBottom: spacing.lg,
+      }}
+    >
       {turn.kind === 'user' ? <UserBubble text={turn.text} /> : null}
       {turn.kind === 'answer' ? (
         <>
@@ -147,10 +159,13 @@ const TurnRow = memo(function TurnRow({
         <ReceiptCard
           receipt={turn.receipt}
           label={turn.label}
+          movement={turn.movement}
           undone={turn.undone}
           onUndo={() => onUndo(turn.id)}
           onMarkPaid={() => onMarkReceiptPaid(turn.id)}
           onEdit={turn.receipt.ruleId ? () => onEditReceipt(turn.receipt.ruleId!) : undefined}
+          enterFrom={turn.enterFrom}
+          onEntered={handleReceiptEntered}
         />
       ) : null}
       {turn.kind === 'note' ? (
@@ -166,8 +181,12 @@ export function AssistantScreen() {
   const insets = useSafeAreaInsets()
   const measuredKeyboard = useKeyboardInset()
   const appKeyboard = useAppKeyboardInset()
-  const keyboardInset = Math.max(measuredKeyboard, appKeyboard)
-  const keyboardOpen = keyboardInset > 0
+  // Android resizes this screen when the keyboard appears (adjustResize), so the local
+  // inset already reports 0 and padding by the app-level inset would lift the composer a
+  // whole keyboard above it, squeezing the conversation out of view. The app-level value
+  // is only a signal that the keyboard is open here.
+  const keyboardInset = measuredKeyboard
+  const keyboardOpen = measuredKeyboard > 0 || appKeyboard > 0
   const { todayISO, stateRevision } = useFinancialStore()
 
   const {
@@ -190,9 +209,24 @@ export function AssistantScreen() {
     refreshAnswer,
     undo,
     clear,
+    clearReceiptFlight,
     inputRef,
     focusInput,
   } = useChatSession()
+
+  const previewRef = useRef<ViewRef | null>(null)
+
+  // Capture where the preview sits before the turn is appended: the new receipt
+  // starts from that point and animates up to its place in the conversation.
+  const commitWithFlight = useCallback(
+    (candidate?: ChatCandidate) => {
+      const frame = previewRef.current?.getFrameInWindow()
+      const flight: ChatCardFlight | undefined =
+        frame && frame.width > 0 && frame.height > 0 ? { x: frame.x, y: frame.y } : undefined
+      commit(candidate, flight)
+    },
+    [commit],
+  )
 
   const showIntro = turns.length === 0 && input.trim() === ''
   const handoff = interpretation?.parsed.handoff
@@ -290,6 +324,7 @@ export function AssistantScreen() {
           onEditReceipt={openMovementEdit}
           currentRevision={stateRevision}
           onRefresh={refreshAnswer}
+          onReceiptEntered={clearReceiptFlight}
         />
       ),
     }),
@@ -298,6 +333,7 @@ export function AssistantScreen() {
       markPaid,
       markReceiptPaid,
       openFilter,
+      clearReceiptFlight,
       openMovementEdit,
       payDebt,
       refreshAnswer,
@@ -391,13 +427,13 @@ export function AssistantScreen() {
             <View layout={{ gap: spacing.xs }}>
               <SuggestionCard
                 candidate={topCandidate}
-                compact={keyboardOpen}
                 todayISO={todayISO}
                 canCommit={canCommit}
-                onCommit={() => commit(topCandidate)}
+                viewRef={previewRef}
+                onCommit={() => commitWithFlight(topCandidate)}
                 onCommitOnly={
                   topCandidate.intent === 'create_movement'
-                    ? () => commit({ ...topCandidate, registrationMode: 'register' })
+                    ? () => commitWithFlight({ ...topCandidate, registrationMode: 'register' })
                     : undefined
                 }
                 onIncompletePress={focusInput}
@@ -470,7 +506,7 @@ export function AssistantScreen() {
         <ChatComposer
           value={input}
           onChangeText={setInput}
-          onSend={() => commit()}
+          onSend={() => commitWithFlight()}
           onOpenForm={openForm}
           onClear={clear}
           sendDisabled={sendDisabled}

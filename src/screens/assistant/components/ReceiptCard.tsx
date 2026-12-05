@@ -1,16 +1,26 @@
-import { Image, Text, View } from 'nitro-ui-renderer'
-import { icons } from '../../../assets/icons'
-import { Button, Card } from '../../../components/ui'
+import { Text, type ViewRef } from 'nitro-ui-renderer'
+import { useLayoutEffect, useRef } from 'react'
+import { Button } from '../../../components/ui'
 import type { ChatReceipt } from '../../../state/chatActions'
 import { useTheme } from '../../../theme/tokens'
+import { ChatMovementCard } from './ChatMovementCard'
+import { ChatStatusCard } from './ChatStatusCard'
+import { type ChatCardFlight, flightOffset } from './chatLayout'
+import type { MovementCardModel } from './movementCard'
 
 export interface ReceiptCardProps {
   receipt: ChatReceipt
   label: string
+  /** Movement kept from the preview, so the receipt renders the same card. */
+  movement?: MovementCardModel
   undone: boolean
   onUndo: () => void
   onMarkPaid?: () => void
   onEdit?: () => void
+  /** Where the live preview was when this receipt replaced it. */
+  enterFrom?: ChatCardFlight
+  /** Runs once the entry animation finished, so the hint can be dropped. */
+  onEntered?: () => void
 }
 
 function receiptTitle(receipt: ChatReceipt): string {
@@ -33,113 +43,125 @@ function receiptTitle(receipt: ChatReceipt): string {
 export function ReceiptCard({
   receipt,
   label,
+  movement,
   undone,
   onUndo,
   onMarkPaid,
   onEdit,
+  enterFrom,
+  onEntered,
 }: ReceiptCardProps) {
-  const { colors, radii, spacing, typography } = useTheme()
-  const title = receiptTitle(receipt)
+  const { colors, motion, typography } = useTheme()
+  const cardRef = useRef<ViewRef | null>(null)
+  const startedRef = useRef(false)
   const canMarkPaid = receipt.markPaid !== undefined && !undone && onMarkPaid !== undefined
   const canEdit = receipt.ruleId !== undefined && !undone && onEdit !== undefined
-  const showActionRow = canMarkPaid || canEdit
+
+  // The receipt mounts where the List anchored it, which for a short
+  // conversation is above the composer. Start it where the preview card was and
+  // travel up, so committing keeps the same card on screen.
+  useLayoutEffect(() => {
+    if (!enterFrom || startedRef.current) return
+    const view = cardRef.current
+    if (!view) return
+    startedRef.current = true
+    view.opacity = 0
+    let frames = 0
+    let frameId = 0
+    const start = () => {
+      const frame = view.getFrameInWindow()
+      const offset = flightOffset(enterFrom, frame)
+      if (!offset) {
+        if (frames++ < 4) {
+          frameId = requestAnimationFrame(start)
+          return
+        }
+        view.opacity = 1
+        onEntered?.()
+        return
+      }
+      view.setTranslation(offset.x, offset.y, 0)
+      view.opacity = 1
+      view
+        .animate(motion.sharedElement, motion.sharedElementCurve, () => {
+          view.setTranslation(0, 0, 0)
+          onEntered?.()
+        })
+        .startAnimation()
+    }
+    frameId = requestAnimationFrame(start)
+    return () => {
+      cancelAnimationFrame(frameId)
+      view.opacity = 1
+    }
+  }, [enterFrom, motion.sharedElement, motion.sharedElementCurve, onEntered])
+
+  const trailing = undone ? (
+    <Text
+      color={colors.onSurfaceVariant}
+      fontSize={typography.labelMd.fontSize}
+      lineHeight={typography.labelMd.lineHeight}
+      fontWeight={typography.labelMd.fontWeight}
+      numberOfLines={1}
+      layout={{ flexShrink: 0 }}
+    >
+      Deshecho
+    </Text>
+  ) : undefined
+
+  const actions = undone ? undefined : (
+    <>
+      {canEdit ? (
+        <Button
+          variant="ghost"
+          size="sm"
+          title="Editar"
+          accessibilityLabel="Editar movimiento"
+          onPress={() => onEdit?.()}
+        />
+      ) : null}
+      {canMarkPaid ? (
+        <Button
+          variant="subtle"
+          size="sm"
+          title="Marcar pagado"
+          accessibilityLabel="Marcar registro como pagado"
+          onPress={onMarkPaid}
+        />
+      ) : null}
+      <Button
+        variant="ghost"
+        size="sm"
+        title="Deshacer"
+        accessibilityLabel="Deshacer registro"
+        onPress={onUndo}
+      />
+    </>
+  )
+
+  if (movement) {
+    return (
+      <ChatMovementCard
+        overline={receiptTitle(receipt)}
+        model={movement}
+        tone={undone ? 'muted' : 'done'}
+        viewRef={cardRef}
+        trailing={trailing}
+        actions={actions}
+        dimmed={undone}
+      />
+    )
+  }
 
   return (
-    <Card
-      variant="surface"
-      padding={14}
-      layout={{ flexDirection: 'column', gap: spacing.sm }}
-      style={{ opacity: undone ? 0.55 : 1 }}
-    >
-      <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-        <View
-          layout={{ width: 32, height: 32, alignItems: 'center', justifyContent: 'center' }}
-          style={{
-            background: undone ? colors.surfaceContainer : colors.primaryContainer,
-            cornerRadius: radii.full,
-          }}
-        >
-          <Image
-            image={icons.check}
-            resizeMode="contain"
-            layout={{ width: 16, height: 16 }}
-            style={{ tintColor: undone ? colors.onSurfaceVariant : colors.primary }}
-          />
-        </View>
-
-        <View layout={{ flex: 1, gap: 2 }}>
-          <Text
-            color={colors.onSurfaceVariant}
-            fontSize={typography.labelMd.fontSize}
-            lineHeight={typography.labelMd.lineHeight}
-            fontWeight={typography.labelMd.fontWeight}
-            numberOfLines={1}
-          >
-            {title}
-          </Text>
-          <Text
-            color={colors.onSurface}
-            fontSize={typography.bodyMd.fontSize}
-            lineHeight={typography.bodyMd.lineHeight}
-            fontWeight={typography.bodyMd.fontWeight}
-            numberOfLines={2}
-          >
-            {label}
-          </Text>
-        </View>
-
-        {undone ? (
-          <Text
-            color={colors.onSurfaceVariant}
-            fontSize={typography.labelMd.fontSize}
-            lineHeight={typography.labelMd.lineHeight}
-            fontWeight={typography.labelMd.fontWeight}
-            numberOfLines={1}
-            layout={{ flexShrink: 0 }}
-          >
-            Deshecho
-          </Text>
-        ) : showActionRow ? null : (
-          <Button
-            variant="ghost"
-            size="sm"
-            title="Deshacer"
-            accessibilityLabel="Deshacer registro"
-            onPress={onUndo}
-            layout={{ flexShrink: 0 }}
-          />
-        )}
-      </View>
-
-      {showActionRow ? (
-        <View layout={{ flexDirection: 'row', justifyContent: 'flex-end', gap: spacing.sm }}>
-          {canEdit ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              title="Editar"
-              accessibilityLabel="Editar movimiento"
-              onPress={() => onEdit?.()}
-            />
-          ) : null}
-          {canMarkPaid ? (
-            <Button
-              variant="subtle"
-              size="sm"
-              title="Marcar pagado"
-              accessibilityLabel="Marcar registro como pagado"
-              onPress={onMarkPaid}
-            />
-          ) : null}
-          <Button
-            variant="ghost"
-            size="sm"
-            title="Deshacer"
-            accessibilityLabel="Deshacer registro"
-            onPress={onUndo}
-          />
-        </View>
-      ) : null}
-    </Card>
+    <ChatStatusCard
+      overline={receiptTitle(receipt)}
+      label={label}
+      tone={undone ? 'muted' : 'done'}
+      viewRef={cardRef}
+      trailing={trailing}
+      actions={actions}
+      dimmed={undone}
+    />
   )
 }
