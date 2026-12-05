@@ -11,7 +11,7 @@
 > (UI y tokens), [docs/patches.md](../docs/patches.md) (parches de NitroUI),
 > [README.md](../README.md) (producto).
 >
-> Revisión: 2026-12-05 · NitroUI 0.3.0 · 819 pruebas en 50 archivos.
+> Revisión: 2026-12-05 · NitroUI 0.3.0 · 840 pruebas en 51 archivos.
 
 ## 1. En 30 segundos
 
@@ -77,7 +77,7 @@ archivos en el orden indicado y solo después explora vecinos.
 | `rates.ts` | Conversión de tasa E.A. a diaria/mensual. |
 | `format.ts` | COP, fechas ISO/españolas, días entre fechas y matemática de calendario. |
 | `backup.ts` | Estado vacío/de ejemplo, exportar e importar con validación estricta; acepta v1 y lo migra a v2 con backfill del ledger. |
-| `chat/` | Motor del asistente en lenguaje natural: normalización, segmentación de palabras pegadas, montos, fechas, léxico, intención, parseo, resolución contra reglas y borradores. Punto de entrada: `interpret.ts`. Sin React ni storage. |
+| `chat/` | Motor del asistente en lenguaje natural: normalización, segmentación de palabras pegadas, montos, fechas, léxico, intención, parseo, resolución contra reglas, borradores y handoffs prefilled para deudas/cobros/transferencias (`handoff.ts`). Punto de entrada: `interpret.ts`. Sin React ni storage. |
 | `chat/query/` | Consultas: contratos `QuerySpec`/`ChatAnswer`, períodos, parser de consulta, ledger pagado/registrado, motor de respuestas (tendencia, desglose, eventos y rendimientos), comparación de períodos, seguimientos (`followUp.ts`) y referencias a consultas anteriores (`reference.ts`). Las filas pagadas exponen la fecha programada original cuando difiere de la efectiva. Entrada: `parseQuery.ts`, `followUp.ts`, `reference.ts` y `engine.ts`. |
 | `ruleOccurrence.ts` | Construye el evento de una ocurrencia sin proyección; lo usa `payRuleOccurrence` para fechas pasadas. |
 
@@ -124,7 +124,7 @@ regla sin prueba, créala ahí antes de tocar `projection.ts`, `amortization.ts`
 | `debts/` | `DeudasYPorCobrarScreen` (deudas + por cobrar), `DeudaDetalleScreen` (tabla de cuotas), `DeudaFormSheet`, `PorCobrarFormSheet`, `SimularAbonoSheet`. |
 | `movements/` | `MovimientosYBolsillosScreen` (bolsillos + reglas), `MovimientoFormSheet`, `TransferirBolsillosSheet`, `ConfigurarBolsilloSheet`, `RespaldoJsonSheet`, `FormParts.tsx` (helpers locales). |
 | `profile/` | `PerfilConfigScreen` (nombre, tema, horizonte, respaldo, reset). |
-| `assistant/` | `AssistantScreen` (chat modal, `TurnRow` memoizado, etiqueta de referencia), `useChatSession` (historial de 5 consultas, respuestas congeladas, refresco tras pagar, undo y chips contextuales), composer, tarjetas de sugerencia/recibo/nota y tarjetas de respuesta (`components/answer/`) para métricas, desglose, tendencia, eventos con «Marcar pagado» y badge «Atrasado», comparación, proyección con minigráfica, deudas, cobros y aclaraciones. Incluye `assistantFilterLink.ts` para el deep link. | Cualquier cambio del asistente conversacional, consultas, seguimientos, referencias, pagos desde el chat, gráficas o composer. |
+| `assistant/` | `AssistantScreen` (chat modal, `TurnRow` memoizado, etiqueta de referencia), `useChatSession` (historial de 5 consultas, respuestas congeladas, refresco tras pagar/cobrar, undo y chips contextuales), composer, `HandoffCard`, tarjetas de sugerencia/recibo/nota y tarjetas de respuesta (`components/answer/`) para métricas, desglose, tendencia, eventos con «Marcar pagado» y badge «Atrasado», comparación, proyección con minigráfica, deudas con «Pagar cuota», cobros con «Marcar cobrado» y aclaraciones. Incluye `assistantFilterLink.ts` para el deep link. | Cualquier cambio del asistente conversacional, consultas, seguimientos, referencias, handoffs, pagos/cobros desde el chat, gráficas o composer. |
 
 ### 2.6 Nativos y pruebas
 
@@ -364,6 +364,8 @@ Acción de pantalla
 26. **Los pendientes atrasados se ven.** `buildUpcoming` proyecta desde el inicio del período cuando es anterior a hoy, y las filas pendientes con fecha programada pasada llevan `overdue: true` y badge «Atrasado». Se ordenan por fecha programada, no por la fecha efectiva recortada.
 27. **Los chips usan la tarjeta que los contiene.** `respond(patch, sourceQuery)` recibe el `query` del turno; nunca parchea la última consulta si el chip pertenece a una tarjeta anterior. La vista previa sigue usando la interpretación actual.
 28. **Las referencias se resuelven antes que los seguimientos.** «La anterior», «eso» y «compáralo con la anterior» usan el historial (más reciente primero) y nunca se leen como un patch de período. «Compáralo con el mes anterior» sigue siendo la comparación de períodos de `followUp`.
+29. **Los handoffs no mueven dinero.** Deuda, por cobrar y transferencia abren el formulario existente con lo inferido; la mutación solo ocurre al confirmar el formulario. El parser no llama al store.
+30. **Las acciones de tarjeta usan el store y dejan undo.** Cobrar y pagar cuota refrescan la respuesta congelada y agregan un recibo con `uncollect_receivable` o `undo_debt_installment`. «Editar» abre `MovimientoFormSheet` por `ruleId`; «Deshacer» sigue cubriendo eliminar.
 
 ## 9. Trampas conocidas (retrabajo ya pagado)
 
@@ -393,6 +395,8 @@ Acción de pantalla
 | Un pendiente de ayer no aparecía en «qué tengo que pagar este mes» | `buildUpcoming` usaba la proyección desde hoy y la saltaba por `pendingSinceISO` | Proyectar desde el inicio del período y marcar `overdue` | Fase 3.1 |
 | El chip de una tarjeta vieja cambiaba la última consulta | `respond` leía solo `lastQueryRef` | `respond(patch, sourceQuery)` recibe el query del turno | Fase 3.1 |
 | «Compáralo con la anterior» se leía como comparación de períodos | `followUp` corría antes que las referencias y «anterior» encajaba en su vocabulario | Resolver `reference.ts` antes de `followUp` | Fase 3.2 |
+| Deudas, cobros y transferencias decían «todavía no puedo» | El parser clasificaba la intención pero no producía candidato ni handoff | `handoff.ts` + `HandoffCard` + prefill de formularios | Fase 3.3 |
+| «saca 100 mil de la remunerada» se registraba como movimiento | Faltaban verbos de transferencia en `TRANSFER_MARKERS` | Agregar `pasa/saca/sacar/desde la remunerada` y probar el origen | Fase 3.3 |
 | Tras reiniciar el emulador la app crashea con `registerRoot` | El proceso queda sin el bundle/registro nativo del dev server | Reinstalar/relanzar con `bun run android --device emulator-5554`; no es un bug de la consulta | Entorno |
 | Alias del store duplicados | Se mantenían dos nombres para la misma acción | Usar los nombres canónicos de la sección 7 | Sesión “Limpieza de API…” |
 | Un upgrade “desactiva” accesibilidad, caret o tabs | `patchedDependencies` fija `@0.3.0`; al subir versión el parche no coincide y se omite sin error | Leer y revalidar `docs/patches.md` antes de actualizar | Sesión “Auditar parches…” |
@@ -441,7 +445,7 @@ Protocolo, encadenado progresivo y recetas: [`.agents/skills/sanquincena-device-
 
 ## 12. Mapa de pruebas
 
-Flujos E2E de Argent en `.argent/e2e/`: `seed-sample`, `smoke-tabs`, `quick-add-form`, `assistant-query`, `assistant-followups`, `assistant-contextual-chip`, `assistant-context-references` (compare/recall/eso), `assistant-overdue`, `assistant-receipt-pay` y `assistant-event-pay`. Suite: `suite.config.yaml`; `seed-sample` va primero y deja un estado determinista. Reprodúcelos con `argent e2e run .argent/e2e --device <serial>`.
+Flujos E2E de Argent en `.argent/e2e/`: `seed-sample`, `smoke-tabs`, `quick-add-form`, `assistant-query`, `assistant-followups`, `assistant-contextual-chip`, `assistant-context-references`, `assistant-handoffs` (deuda/cobro/transferencia), `assistant-actions` (cobrar, pagar cuota, editar), `assistant-overdue`, `assistant-receipt-pay` y `assistant-event-pay`. Suite: `suite.config.yaml`; `seed-sample` va primero y deja un estado determinista. Reprodúcelos con `argent e2e run .argent/e2e --device <serial>`.
 
 | Archivo | Qué cubre | Tócalo si… |
 | --- | --- | --- |

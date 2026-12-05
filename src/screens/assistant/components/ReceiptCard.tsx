@@ -10,17 +10,37 @@ export interface ReceiptCardProps {
   undone: boolean
   onUndo: () => void
   onMarkPaid?: () => void
+  onEdit?: () => void
 }
 
-export function ReceiptCard({ receipt, label, undone, onUndo, onMarkPaid }: ReceiptCardProps) {
+function receiptTitle(receipt: ChatReceipt): string {
+  switch (receipt.undo.kind) {
+    case 'register_and_pay':
+      return 'Registrado y pagado'
+    case 'delete_rule':
+      return 'Registrado'
+    case 'uncollect_receivable':
+      return 'Cobrado'
+    case 'undo_debt_installment':
+      return 'Cuota pagada'
+    case 'unpay_occurrence':
+      return 'Pagado'
+  }
+}
+
+export function ReceiptCard({
+  receipt,
+  label,
+  undone,
+  onUndo,
+  onMarkPaid,
+  onEdit,
+}: ReceiptCardProps) {
   const { colors, radii, spacing, typography } = useTheme()
-  const title =
-    receipt.undo.kind === 'register_and_pay'
-      ? 'Registrado y pagado'
-      : receipt.undo.kind === 'delete_rule'
-        ? 'Registrado'
-        : 'Pagado'
+  const title = receiptTitle(receipt)
   const canMarkPaid = receipt.markPaid !== undefined && !undone && onMarkPaid !== undefined
+  const canEdit = receipt.ruleId !== undefined && !undone && onEdit !== undefined
+  const showActionRow = canMarkPaid || canEdit
 
   return (
     <Card
@@ -77,7 +97,7 @@ export function ReceiptCard({ receipt, label, undone, onUndo, onMarkPaid }: Rece
           >
             Deshecho
           </Text>
-        ) : canMarkPaid ? null : (
+        ) : showActionRow ? null : (
           <Button
             variant="ghost"
             size="sm"
@@ -89,15 +109,26 @@ export function ReceiptCard({ receipt, label, undone, onUndo, onMarkPaid }: Rece
         )}
       </View>
 
-      {canMarkPaid ? (
+      {showActionRow ? (
         <View layout={{ flexDirection: 'row', justifyContent: 'flex-end', gap: spacing.sm }}>
-          <Button
-            variant="subtle"
-            size="sm"
-            title="Marcar pagado"
-            accessibilityLabel="Marcar registro como pagado"
-            onPress={onMarkPaid}
-          />
+          {canEdit ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              title="Editar"
+              accessibilityLabel="Editar movimiento"
+              onPress={() => onEdit?.()}
+            />
+          ) : null}
+          {canMarkPaid ? (
+            <Button
+              variant="subtle"
+              size="sm"
+              title="Marcar pagado"
+              accessibilityLabel="Marcar registro como pagado"
+              onPress={onMarkPaid}
+            />
+          ) : null}
           <Button
             variant="ghost"
             size="sm"

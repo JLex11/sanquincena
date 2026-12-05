@@ -32,6 +32,7 @@ interface FormErrors {
 
 export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProps) {
   const receivableId = route.params?.receivableId
+  const prefill = route.params?.prefill
   const { state, todayISO, upsertReceivable, deleteReceivable, markReceivableCollected } =
     useFinancialStore()
   const { colors, spacing, typography } = useTheme()
@@ -41,11 +42,11 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
     [state.receivables, receivableId],
   )
 
-  const [debtor, setDebtor] = useState<string>(() => existing?.debtor ?? '')
-  const [title, setTitle] = useState<string>(() => existing?.title ?? '')
-  const [amount, setAmount] = useState<number>(() => existing?.amount ?? 0)
+  const [debtor, setDebtor] = useState<string>(() => existing?.debtor ?? prefill?.debtor ?? '')
+  const [title, setTitle] = useState<string>(() => existing?.title ?? prefill?.title ?? '')
+  const [amount, setAmount] = useState<number>(() => existing?.amount ?? prefill?.amount ?? 0)
   const [expectedDateISO, setExpectedDateISO] = useState<string>(
-    () => existing?.expectedDateISO ?? addDaysISO(todayISO, 15),
+    () => existing?.expectedDateISO ?? prefill?.expectedDateISO ?? addDaysISO(todayISO, 15),
   )
   const [errors, setErrors] = useState<FormErrors>({})
   const [confirmDelete, setConfirmDelete] = useState(false)

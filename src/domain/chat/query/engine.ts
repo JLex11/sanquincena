@@ -799,7 +799,7 @@ function findNextDebtPayment(
   projection: ProjectionResult,
   state: FinancialState,
   todayISO: string,
-): { dateISO: string; amount: number; debtName: string } | undefined {
+): { debtId: string; dateISO: string; amount: number; debtName: string } | undefined {
   let candidate: ProjectionResult['timelineEvents'][number] | undefined
   for (const event of projection.timelineEvents ?? []) {
     if (event.source !== 'debt') continue
@@ -816,7 +816,10 @@ function findNextDebtPayment(
   }
   if (!candidate) return undefined
   const debt = state.debts.find((item) => item.id === candidate?.debtId)
+  const debtId = candidate.debtId ?? debt?.id
+  if (!debtId) return undefined
   return {
+    debtId,
     dateISO: candidate.dateISO,
     amount: Math.abs(finiteOrZero(candidate.amount)),
     debtName: debt?.name ?? candidate.title,

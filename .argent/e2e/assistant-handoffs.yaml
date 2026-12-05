@@ -1,0 +1,44 @@
+version: 2
+requires:
+  platform: android
+steps:
+  - launch: com.sanquincena
+  - await: { visible: { text: 'Ajustar saldo real hoy' } }
+  - run: fragments/open-assistant.yaml
+  # Deuda: nombre y saldo inferidos; el formulario pide el resto.
+  - tap: { text: 'Mensaje para el asistente' }
+  - tool: paste
+    args:
+      text: "deuda 2 millones de la tarjeta Nu"
+  - await: { visible: { text: 'Abrir formulario' } }
+  - tap: { text: 'Abrir formulario' }
+  - await: { visible: { text: 'Nueva deuda' } }
+  - assert: { visible: { text: '2.000.000' } }
+  - tap: { text: 'Cancelar' }
+  - await: { visible: { text: 'Cerrar asistente' } }
+  # Por cobrar: deudor, monto y fecha.
+  - tap: { text: 'Mensaje para el asistente' }
+  - tool: paste
+    args:
+      text: "presté 350 mil a Laura"
+  - await: { visible: { text: 'Abrir formulario' } }
+  - tap: { text: 'Abrir formulario' }
+  - await: { visible: { text: 'Nuevo por cobrar' } }
+  - assert: { visible: { text: 'Laura' } }
+  - assert: { visible: { text: '350.000' } }
+  - tap: { text: 'Cancelar' }
+  - await: { visible: { text: 'Cerrar asistente' } }
+  # Transferencia: monto y origen operativa.
+  - tap: { text: 'Mensaje para el asistente' }
+  - tool: paste
+    args:
+      text: "pasa 200 mil a la remunerada"
+  - await: { visible: { text: 'Abrir formulario' } }
+  - tap: { text: 'Abrir formulario' }
+  - await: { visible: { text: 'Transferir entre bolsillos' } }
+  - assert: { visible: { text: '200.000' } }
+  - tap: { text: 'Cancelar' }
+  - await: { visible: { text: 'Cerrar asistente' } }
+  - tap: { text: 'Cerrar asistente' }
+  - await: { visible: { text: 'Ajustar saldo real hoy' } }
+  - await: { idle: true }

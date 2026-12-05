@@ -5,14 +5,15 @@ import { type Interpretation, interpretChatMessage } from '../../domain/chat/int
 import { buildAnswer } from '../../domain/chat/query/engine'
 import type {
   AnswerEvent,
+  AnswerReceivableRow,
   ChatAnswer,
   QueryReferenceKind,
   QuerySpec,
 } from '../../domain/chat/query/types'
 import type { ChatCandidate, ChatSlot } from '../../domain/chat/types'
 import { EXECUTION_SCORE_THRESHOLD } from '../../domain/chat/types'
-import { formatSpanishDate } from '../../domain/format'
-import type { ChatReceipt } from '../../state/chatActions'
+import { formatCOP, formatSpanishDate } from '../../domain/format'
+import type { ChatReceipt, ChatUndo } from '../../state/chatActions'
 import { useChatActions } from '../../state/chatActions'
 import { useFinancialStore } from '../../state/FinancialStore'
 import {
@@ -66,6 +67,8 @@ export interface ChatSession {
   respond: (patch?: Partial<QuerySpec>, sourceQuery?: QuerySpec) => void
   markPaid: (turnId: string, event: AnswerEvent) => void
   markReceiptPaid: (turnId: string) => void
+  collectReceivable: (turnId: string, row: AnswerReceivableRow) => void
+  payDebt: (turnId: string, debtId: string, dateISO: string) => void
   undo: (turnId: string) => void
   clear: () => void
   inputRef: RefObject<TextInputRef | null>
@@ -104,14 +107,31 @@ function receiptAfterPayment(
   ruleId: string,
   occurrenceKey: string,
 ): ChatReceipt {
-  return {
+  const next: ChatReceipt = {
     summary: receipt.summary,
     undo: { kind: 'register_and_pay', ruleId, occurrenceKey },
   }
+  // Keep the rule so the receipt can still offer «Editar» after paying.
+  if (receipt.ruleId !== undefined) next.ruleId = receipt.ruleId
+  return next
+}
+
+/** The occurrence key an undo affects, when it touches a rule payment. */
+function occurrenceKeyForUndo(undo: ChatUndo): string | undefined {
+  if (undo.kind === 'unpay_occurrence' || undo.kind === 'register_and_pay')
+    return undo.occurrenceKey
+  return undefined
 }
 
 export function useChatSession(): ChatSession {
-  const { state, todayISO, fullYearProjection, toggleOccurrencePaid } = useFinancialStore()
+  const {
+    state,
+    todayISO,
+    fullYearProjection,
+    toggleOccurrencePaid,
+    markReceivableCollected,
+    payDebtInstallment,
+  } = useFinancialStore()
   const { execute, undo: undoReceipt } = useChatActions()
 
   const [input, setInput] = useState('')
@@ -208,6 +228,20 @@ export function useChatSession(): ChatSession {
         label,
         undone: false,
         ...(refreshTurnId !== undefined ? { refreshTurnId } : {}),
+      }
+      setTurns((prev) => [...prev, turn].slice(-MAX_TURNS))
+    },
+    [],
+  )
+
+  const appendNote = useCallback(
+    (note: { tone?: 'neutral' | 'warning' | 'error'; title: string; body: string }) => {
+      const turn: AssistantTurn = {
+        id: `turn-${++turnCounter.current}`,
+        kind: 'note',
+        title: note.title,
+        body: note.body,
+        ...(note.tone !== undefined ? { tone: note.tone } : {}),
       }
       setTurns((prev) => [...prev, turn].slice(-MAX_TURNS))
     },
@@ -377,11 +411,16 @@ export function useChatSession(): ChatSession {
           }
         }),
       )
+      // Rule occurrences are keyed `ruleId:YYYY-MM-DD`; the rule keeps the
+      // receipt's edit action available while it still stands.
+      const paymentReceipt: ChatReceipt = {
+        summary: `Pagado · ${event.title}`,
+        undo: { kind: 'unpay_occurrence', occurrenceKey: event.key },
+      }
+      const ruleId = event.key.slice(0, -11)
+      if (ruleId !== '') paymentReceipt.ruleId = ruleId
       appendReceipt(
-        {
-          summary: `Pagado · ${event.title}`,
-          undo: { kind: 'unpay_occurrence', occurrenceKey: event.key },
-        },
+        paymentReceipt,
         `${event.title} · ${formatSpanishDate(event.dateISO, 'short')}`,
         turnId,
       )
@@ -414,6 +453,68 @@ export function useChatSession(): ChatSession {
     [toggleOccurrencePaid],
   )
 
+  const collectReceivable = useCallback(
+    (turnId: string, row: AnswerReceivableRow) => {
+      const turn = turnsRef.current.find((item) => item.id === turnId)
+      markReceivableCollected(row.receivableId, true, true)
+      if (turn?.kind === 'answer') {
+        pendingRefreshRef.current = { turnId, query: turn.query }
+      }
+      appendReceipt(
+        {
+          summary: `Cobrado · ${row.debtor} · ${row.title}`,
+          undo: { kind: 'uncollect_receivable', receivableId: row.receivableId },
+        },
+        `${row.debtor} · ${row.title} · ${formatCOP(row.amount)}`,
+        turnId,
+      )
+    },
+    [appendReceipt, markReceivableCollected],
+  )
+
+  const payDebt = useCallback(
+    (turnId: string, debtId: string, dateISO: string) => {
+      const debt = state.debts.find((item) => item.id === debtId)
+      const debtName = debt?.name ?? 'Deuda'
+      const installment = fullYearProjection.timelineEvents.find(
+        (event) =>
+          event.source === 'debt' &&
+          event.debtId === debtId &&
+          event.dateISO === dateISO &&
+          !event.paid &&
+          !event.skipped,
+      )
+      const result = payDebtInstallment(debtId, dateISO)
+      if (!result.ok) {
+        appendNote({
+          tone: 'warning',
+          title: 'No se pudo pagar la cuota',
+          body: result.error ?? 'Inténtalo de nuevo.',
+        })
+        return
+      }
+
+      const turn = turnsRef.current.find((item) => item.id === turnId)
+      if (turn?.kind === 'answer') {
+        pendingRefreshRef.current = { turnId, query: turn.query }
+      }
+      const dateLabel = formatSpanishDate(dateISO, 'short')
+      const label =
+        installment === undefined
+          ? `${debtName} · ${dateLabel}`
+          : `${debtName} · ${dateLabel} · ${formatCOP(Math.abs(installment.amount))}`
+      appendReceipt(
+        {
+          summary: `Cuota · ${debtName}`,
+          undo: { kind: 'undo_debt_installment', debtId },
+        },
+        label,
+        turnId,
+      )
+    },
+    [appendNote, appendReceipt, fullYearProjection, payDebtInstallment, state.debts],
+  )
+
   const undo = useCallback(
     (turnId: string) => {
       const turn = turnsRef.current.find((item) => item.id === turnId)
@@ -426,8 +527,7 @@ export function useChatSession(): ChatSession {
         pendingRefreshRef.current = { turnId: refreshedTurn.id, query: refreshedTurn.query }
       }
 
-      const occurrenceKey =
-        turn.receipt.undo.kind === 'delete_rule' ? undefined : turn.receipt.undo.occurrenceKey
+      const occurrenceKey = occurrenceKeyForUndo(turn.receipt.undo)
       undoReceipt(turn.receipt)
       setTurns((prev) =>
         prev.map((item) => {
@@ -437,8 +537,7 @@ export function useChatSession(): ChatSession {
           // card action). Undo all of them together.
           if (
             occurrenceKey !== undefined &&
-            item.receipt.undo.kind !== 'delete_rule' &&
-            item.receipt.undo.occurrenceKey === occurrenceKey
+            occurrenceKeyForUndo(item.receipt.undo) === occurrenceKey
           ) {
             return { ...item, undone: true }
           }
@@ -472,6 +571,8 @@ export function useChatSession(): ChatSession {
     respond,
     markPaid,
     markReceiptPaid,
+    collectReceivable,
+    payDebt,
     undo,
     clear,
     inputRef,

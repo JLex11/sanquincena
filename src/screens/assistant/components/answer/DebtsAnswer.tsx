@@ -1,16 +1,18 @@
 import { Text, View, type ViewRef } from 'nitro-ui-renderer'
 import { memo, useRef } from 'react'
-import { Card } from '../../../../components/ui'
+import { Button, Card } from '../../../../components/ui'
 import { useAccessibility } from '../../../../components/ui/useAccessibility'
 import type { AnswerDebtRow, ChatAnswer } from '../../../../domain/chat/query/types'
 import { formatCOP, formatSpanishDate } from '../../../../domain/format'
 import { useTheme } from '../../../../theme/tokens'
 import { AnswerDivider } from './answerParts'
+import type { AnswerPayDebtHandler } from './types'
 
 type DebtsAnswerData = Extract<ChatAnswer, { kind: 'debts' }>
 
 export interface DebtsAnswerProps {
   answer: DebtsAnswerData
+  onPayDebt?: AnswerPayDebtHandler
 }
 
 const DebtRow = memo(function DebtRow({ row }: { row: AnswerDebtRow }) {
@@ -77,7 +79,7 @@ const DebtRow = memo(function DebtRow({ row }: { row: AnswerDebtRow }) {
   )
 })
 
-export function DebtsAnswer({ answer }: DebtsAnswerProps) {
+export function DebtsAnswer({ answer, onPayDebt }: DebtsAnswerProps) {
   const { colors, fonts, radii, spacing, typography } = useTheme()
   const totalRef = useRef<ViewRef | null>(null)
   const nextPaymentRef = useRef<ViewRef | null>(null)
@@ -159,55 +161,66 @@ export function DebtsAnswer({ answer }: DebtsAnswerProps) {
 
       {nextPayment && nextPaymentDate ? (
         <View
-          ref={nextPaymentRef}
           layout={{ gap: spacing.xs, padding: spacing.md }}
           style={{ background: colors.surfaceContainerLow, cornerRadius: radii.md }}
         >
-          <Text
-            color={colors.onSurfaceVariant}
-            fontSize={typography.labelMd.fontSize}
-            lineHeight={typography.labelMd.lineHeight}
-            fontWeight={typography.labelMd.fontWeight}
-            numberOfLines={1}
-          >
-            Próximo pago
-          </Text>
-          <Text
-            color={colors.onSurface}
-            fontSize={typography.titleMd.fontSize}
-            lineHeight={typography.titleMd.lineHeight}
-            fontWeight={typography.titleMd.fontWeight}
-            numberOfLines={1}
-          >
-            {nextPayment.debtName}
-          </Text>
-          <View
-            layout={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: spacing.sm,
-            }}
-          >
+          <View ref={nextPaymentRef} layout={{ gap: spacing.xs }}>
             <Text
               color={colors.onSurfaceVariant}
-              fontSize={typography.bodySm.fontSize}
-              lineHeight={typography.bodySm.lineHeight}
-              fontWeight={typography.bodySm.fontWeight}
+              fontSize={typography.labelMd.fontSize}
+              lineHeight={typography.labelMd.lineHeight}
+              fontWeight={typography.labelMd.fontWeight}
               numberOfLines={1}
             >
-              {nextPaymentDate}
+              Próximo pago
             </Text>
             <Text
               color={colors.onSurface}
-              font={fonts.tabularBold}
-              fontSize={typography.bodyMd.fontSize}
-              lineHeight={typography.bodyMd.lineHeight}
+              fontSize={typography.titleMd.fontSize}
+              lineHeight={typography.titleMd.lineHeight}
+              fontWeight={typography.titleMd.fontWeight}
               numberOfLines={1}
             >
-              {formatCOP(nextPayment.amount)}
+              {nextPayment.debtName}
             </Text>
+            <View
+              layout={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: spacing.sm,
+              }}
+            >
+              <Text
+                color={colors.onSurfaceVariant}
+                fontSize={typography.bodySm.fontSize}
+                lineHeight={typography.bodySm.lineHeight}
+                fontWeight={typography.bodySm.fontWeight}
+                numberOfLines={1}
+              >
+                {nextPaymentDate}
+              </Text>
+              <Text
+                color={colors.onSurface}
+                font={fonts.tabularBold}
+                fontSize={typography.bodyMd.fontSize}
+                lineHeight={typography.bodyMd.lineHeight}
+                numberOfLines={1}
+              >
+                {formatCOP(nextPayment.amount)}
+              </Text>
+            </View>
           </View>
+          {onPayDebt ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              title="Pagar cuota"
+              accessibilityLabel={`Pagar cuota: ${nextPayment.debtName}`}
+              onPress={() => onPayDebt(nextPayment.debtId, nextPayment.dateISO)}
+              layout={{ alignSelf: 'flex-end' }}
+            />
+          ) : null}
         </View>
       ) : null}
     </Card>

@@ -113,6 +113,9 @@ describe('applyChatUndo', () => {
       {
         deleteRule: (ruleId) => calls.push(`delete:${ruleId}`),
         toggleOccurrencePaid: (key, paid) => calls.push(`pay:${key}:${String(paid)}`),
+        markReceivableCollected: (receivableId, collected) =>
+          calls.push(`collect:${receivableId}:${String(collected)}`),
+        undoDebtInstallment: (debtId) => calls.push(`undoDebt:${debtId}`),
       },
     )
     expect(calls).toEqual(['delete:rule-1'])
@@ -125,6 +128,9 @@ describe('applyChatUndo', () => {
       {
         deleteRule: (ruleId) => calls.push(`delete:${ruleId}`),
         toggleOccurrencePaid: (key, paid) => calls.push(`pay:${key}:${String(paid)}`),
+        markReceivableCollected: (receivableId, collected) =>
+          calls.push(`collect:${receivableId}:${String(collected)}`),
+        undoDebtInstallment: (debtId) => calls.push(`undoDebt:${debtId}`),
       },
     )
     expect(calls).toEqual(['pay:rule-1:2026-12-04:false'])
@@ -140,6 +146,9 @@ describe('applyChatUndo', () => {
     applyChatUndo(undo, {
       deleteRule: (ruleId) => calls.push(`delete:${ruleId}`),
       toggleOccurrencePaid: (key, paid) => calls.push(`pay:${key}:${String(paid)}`),
+      markReceivableCollected: (receivableId, collected) =>
+        calls.push(`collect:${receivableId}:${String(collected)}`),
+      undoDebtInstallment: (debtId) => calls.push(`undoDebt:${debtId}`),
     })
     expect(calls).toEqual(['pay:rule-1:2026-12-04:false', 'delete:rule-1'])
   })
@@ -156,9 +165,42 @@ describe('applyChatUndo', () => {
           else paid.delete(key)
           calls.push(`pay:${key}:${String(value)}`)
         },
+        markReceivableCollected: (receivableId, collected) =>
+          calls.push(`collect:${receivableId}:${String(collected)}`),
+        undoDebtInstallment: (debtId) => calls.push(`undoDebt:${debtId}`),
       },
     )
     expect(paid.size).toBe(0)
     expect(calls).toEqual(['pay:rule-1:2026-12-04:false', 'delete:rule-1'])
+  })
+
+  test('uncollects a receivable without crediting operating again', () => {
+    const calls: string[] = []
+    applyChatUndo(
+      { kind: 'uncollect_receivable', receivableId: 'rec-1' },
+      {
+        deleteRule: (ruleId) => calls.push(`delete:${ruleId}`),
+        toggleOccurrencePaid: (key, paid) => calls.push(`pay:${key}:${String(paid)}`),
+        markReceivableCollected: (receivableId, collected, addToOperating) =>
+          calls.push(`collect:${receivableId}:${String(collected)}:${String(addToOperating)}`),
+        undoDebtInstallment: (debtId) => calls.push(`undoDebt:${debtId}`),
+      },
+    )
+    expect(calls).toEqual(['collect:rec-1:false:false'])
+  })
+
+  test('reverses a debt installment by debt id', () => {
+    const calls: string[] = []
+    applyChatUndo(
+      { kind: 'undo_debt_installment', debtId: 'debt-1' },
+      {
+        deleteRule: (ruleId) => calls.push(`delete:${ruleId}`),
+        toggleOccurrencePaid: (key, paid) => calls.push(`pay:${key}:${String(paid)}`),
+        markReceivableCollected: (receivableId, collected) =>
+          calls.push(`collect:${receivableId}:${String(collected)}`),
+        undoDebtInstallment: (debtId) => calls.push(`undoDebt:${debtId}`),
+      },
+    )
+    expect(calls).toEqual(['undoDebt:debt-1'])
   })
 })

@@ -15,15 +15,25 @@ export type ChatUndo =
   | { kind: 'delete_rule'; ruleId: string }
   | { kind: 'unpay_occurrence'; occurrenceKey: string }
   | { kind: 'register_and_pay'; ruleId: string; occurrenceKey: string }
+  | { kind: 'uncollect_receivable'; receivableId: string }
+  | { kind: 'undo_debt_installment'; debtId: string }
 
 export interface ChatUndoHandlers {
   deleteRule: (ruleId: string) => void
   toggleOccurrencePaid: (occurrenceKey: string, paid?: boolean) => void
+  markReceivableCollected: (
+    receivableId: string,
+    collected: boolean,
+    addToOperating: boolean,
+  ) => void
+  undoDebtInstallment: (debtId: string) => void
 }
 
 export interface ChatReceipt {
   summary: string
   undo: ChatUndo
+  /** Rule behind the receipt, so it can offer an edit action while it stands. */
+  ruleId?: string
   /** Present on a freshly registered plan that can still be paid from the receipt. */
   markPaid?: { ruleId: string; occurrenceKey: string }
 }
@@ -61,6 +71,12 @@ export function applyChatUndo(undo: ChatUndo, handlers: ChatUndoHandlers): void 
     case 'register_and_pay':
       handlers.toggleOccurrencePaid(undo.occurrenceKey, false)
       handlers.deleteRule(undo.ruleId)
+      return
+    case 'uncollect_receivable':
+      handlers.markReceivableCollected(undo.receivableId, false, false)
+      return
+    case 'undo_debt_installment':
+      handlers.undoDebtInstallment(undo.debtId)
   }
 }
 
@@ -113,8 +129,16 @@ export function registrationOccurrenceKey(
  * the freshly registered rule; no extra state hand-off is needed.
  */
 export function useChatActions() {
-  const { state, upsertRule, deleteRule, toggleOccurrencePaid, payRuleOccurrence, todayISO } =
-    useFinancialStore()
+  const {
+    state,
+    upsertRule,
+    deleteRule,
+    toggleOccurrencePaid,
+    payRuleOccurrence,
+    markReceivableCollected,
+    undoDebtInstallment,
+    todayISO,
+  } = useFinancialStore()
 
   const execute = useCallback(
     (candidate: ChatCandidate): ChatExecuteResult => {
@@ -138,6 +162,7 @@ export function useChatActions() {
               kind: 'unpay_occurrence',
               occurrenceKey: candidate.occurrenceKey,
             },
+            ruleId: candidate.ruleId,
           },
         }
       }
@@ -166,6 +191,7 @@ export function useChatActions() {
           receipt: {
             summary: `Registrado · ${candidate.label}`,
             undo: { kind: 'delete_rule', ruleId: rule.id },
+            ruleId: rule.id,
             markPaid: { ruleId: rule.id, occurrenceKey },
           },
         }
@@ -186,6 +212,7 @@ export function useChatActions() {
         receipt: {
           summary: `Registrado y pagado · ${candidate.label}`,
           undo: { kind: 'register_and_pay', ruleId: rule.id, occurrenceKey },
+          ruleId: rule.id,
         },
       }
     },
@@ -194,9 +221,14 @@ export function useChatActions() {
 
   const undo = useCallback(
     (receipt: ChatReceipt) => {
-      applyChatUndo(receipt.undo, { deleteRule, toggleOccurrencePaid })
+      applyChatUndo(receipt.undo, {
+        deleteRule,
+        toggleOccurrencePaid,
+        markReceivableCollected,
+        undoDebtInstallment,
+      })
     },
-    [deleteRule, toggleOccurrencePaid],
+    [deleteRule, markReceivableCollected, toggleOccurrencePaid, undoDebtInstallment],
   )
 
   return { execute, undo }

@@ -220,7 +220,7 @@ export type ChatAnswer =
       title: string
       total: number
       rows: AnswerDebtRow[]
-      nextPayment?: { dateISO: string; amount: number; debtName: string }
+      nextPayment?: { debtId: string; dateISO: string; amount: number; debtName: string }
       caption: string
     }
   | {

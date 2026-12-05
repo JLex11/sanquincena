@@ -39,6 +39,7 @@ interface FormErrors {
 
 export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
   const debtId = route.params?.debtId
+  const prefill = route.params?.prefill
   const { state, todayISO, upsertDebt, deleteDebt } = useFinancialStore()
   const { colors, fonts, spacing, typography } = useTheme()
   const keyboardInset = useKeyboardInset()
@@ -48,10 +49,12 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
     [state.debts, debtId],
   )
 
-  const [name, setName] = useState<string>(() => existing?.name ?? '')
+  const [name, setName] = useState<string>(() => existing?.name ?? prefill?.name ?? '')
   const [kind, setKind] = useState<DebtKind>(() => existing?.kind ?? 'credit_card')
-  const [balance, setBalance] = useState<number>(() => existing?.balance ?? 0)
-  const [monthlyPayment, setMonthlyPayment] = useState<number>(() => existing?.monthlyPayment ?? 0)
+  const [balance, setBalance] = useState<number>(() => existing?.balance ?? prefill?.balance ?? 0)
+  const [monthlyPayment, setMonthlyPayment] = useState<number>(
+    () => existing?.monthlyPayment ?? prefill?.monthlyPayment ?? 0,
+  )
   const [annualRateText, setAnnualRateText] = useState<string>(() =>
     existing ? Number((existing.annualRateEA * 100).toFixed(2)).toString() : '',
   )
@@ -225,7 +228,9 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
       <MoneyInput
         label="Saldo actual"
         value={balance}
-        initialEmptyIfZero={!existing}
+        initialEmptyIfZero={
+          !existing && !(typeof prefill?.balance === 'number' && prefill.balance > 0)
+        }
         onChangeValue={(value) => {
           setBalance(value)
           if (errors.balance) {

@@ -218,6 +218,7 @@ const PAYMENT_PENDING_MARKERS = [
 
 const TRANSFER_MARKERS = [
   'pase',
+  'pasa',
   'transferi',
   'transfiere',
   'transferir',
@@ -225,8 +226,14 @@ const TRANSFER_MARKERS = [
   'transferencia',
   'pasar',
   'movi',
+  // Withdrawing from a pocket is a transfer between pockets, not an expense:
+  // "saca 100 mil de la remunerada".
+  'saca',
+  'sacar',
   'a la remunerada',
   'a la operativa',
+  'desde la remunerada',
+  'desde la operativa',
   'ahorro',
   'ahorros',
   'ahorrar',

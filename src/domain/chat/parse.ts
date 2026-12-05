@@ -2,6 +2,7 @@ import type { MovementFrequency, MovementKind } from '../types'
 import { parseAmounts } from './amounts'
 import { parseDates } from './dates'
 import { buildDraftLabel, validateDraft } from './draft'
+import { buildChatHandoff } from './handoff'
 import { classifyIntent } from './intent'
 import {
   findCategories,
@@ -316,6 +317,13 @@ export function parseChatMessage(input: string, options: ParseOptions): ParseRes
     const query = decision.intent.startsWith('query_')
       ? (parseQuerySpec(text, entities, todayISO) ?? undefined)
       : undefined
+    const handoff = buildChatHandoff({
+      intent: decision.intent,
+      text,
+      entities,
+      title,
+      confidence: decision.confidence,
+    })
     return {
       normalized: text,
       entities,
@@ -324,6 +332,7 @@ export function parseChatMessage(input: string, options: ParseOptions): ParseRes
       candidates: [],
       missing: [],
       ...(query !== undefined ? { query } : {}),
+      ...(handoff !== null ? { handoff } : {}),
     }
   }
 

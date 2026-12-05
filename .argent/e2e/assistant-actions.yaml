@@ -1,0 +1,43 @@
+version: 2
+requires:
+  platform: android
+steps:
+  - launch: com.sanquincena
+  - await: { visible: { text: 'Ajustar saldo real hoy' } }
+  - run: fragments/open-assistant.yaml
+  # Cobrar una cuenta por cobrar del ejemplo.
+  - tap: { text: 'Mensaje para el asistente' }
+  - tool: paste
+    args:
+      text: "cuanto me deben"
+  - tap: { text: 'Enviar mensaje' }
+  - await: { visible: { text: 'Marcar cobrado' } }
+  - tap: { text: 'Marcar cobrado' }
+  - await: { visible: { text: 'Cobrado' } }
+  - assert: { visible: { text: 'Sin cobros pendientes' } }
+  # Pagar la cuota de la deuda del ejemplo.
+  - tap: { text: 'Mensaje para el asistente' }
+  - tool: paste
+    args:
+      text: "cuanto debo"
+  - tap: { text: 'Enviar mensaje' }
+  - await: { visible: { text: 'Pagar cuota' } }
+  - tap: { text: 'Pagar cuota' }
+  - await: { visible: { text: 'Cuota pagada' } }
+  - assert: { visible: { text: 'Próximo pago' } }
+  # Editar el movimiento recién registrado desde su recibo.
+  - tap: { text: 'Mensaje para el asistente' }
+  - tool: paste
+    args:
+      text: "gaste 20 mil en edicion"
+  - await: { visible: { text: 'Solo registrar' } }
+  - tap: { text: 'Solo registrar' }
+  - await: { visible: { text: 'Editar' } }
+  - tap: { text: 'Editar' }
+  - await: { visible: { text: 'Editar movimiento' } }
+  - assert: { visible: { text: '20.000' } }
+  - tap: { text: 'Cancelar' }
+  - await: { visible: { text: 'Cerrar asistente' } }
+  - tap: { text: 'Cerrar asistente' }
+  - await: { visible: { text: 'Ajustar saldo real hoy' } }
+  - await: { idle: true }

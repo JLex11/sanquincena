@@ -474,6 +474,7 @@ describe('buildAnswer · balance, debts and receivables', () => {
       monthlyPayment: 450_000,
     })
     expect(answer.nextPayment).toEqual({
+      debtId: 'sample-debt-1',
       dateISO: '2026-12-05',
       amount: 450_000,
       debtName: 'Tarjeta de crédito',

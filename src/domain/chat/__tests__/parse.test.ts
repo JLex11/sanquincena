@@ -267,3 +267,78 @@ describe('parseChatMessage', () => {
     expect(draft.amount).toBe(80_000)
   })
 })
+
+describe('parseChatMessage · handoffs', () => {
+  test('builds a debt handoff with the name and balance', () => {
+    const result = parse('deuda 2 millones de la tarjeta Nu')
+    const handoff = result.handoff
+
+    expect(result.intent).toBe('create_debt')
+    expect(result.candidates).toEqual([])
+    if (handoff?.intent !== 'create_debt') throw new Error('expected a debt handoff')
+    expect(handoff.prefill.balance).toBe(2_000_000)
+    expect(handoff.prefill.name).toBe('Tarjeta nu')
+    expect(handoff.label).toContain('$2.000.000')
+  })
+
+  test('builds a receivable handoff with amount and debtor', () => {
+    const result = parse('presté 350 mil a Laura')
+    const handoff = result.handoff
+
+    expect(result.intent).toBe('create_receivable')
+    if (handoff?.intent !== 'create_receivable') throw new Error('expected a receivable handoff')
+    expect(handoff.prefill.amount).toBe(350_000)
+    expect(handoff.prefill.debtor).toBe('Laura')
+    expect(handoff.prefill.expectedDateISO).toBeUndefined()
+  })
+
+  test('builds a receivable handoff with the date the user mentions', () => {
+    const result = parse('presté 350 mil el 20 de diciembre')
+    const handoff = result.handoff
+
+    if (handoff?.intent !== 'create_receivable') throw new Error('expected a receivable handoff')
+    expect(handoff.prefill.amount).toBe(350_000)
+    expect(handoff.prefill.expectedDateISO).toBe('2026-12-20')
+  })
+
+  test('builds a transfer handoff from the operating pocket', () => {
+    const result = parse('pasa 200 mil a la remunerada')
+    const handoff = result.handoff
+
+    expect(result.intent).toBe('transfer_pockets')
+    if (handoff?.intent !== 'transfer_pockets') throw new Error('expected a transfer handoff')
+    expect(handoff.prefill).toEqual({ from: 'operating', amount: 200_000 })
+    expect(handoff.label).toBe('Transferencia $200.000 · Operativa → Remunerado')
+  })
+
+  test('builds a transfer handoff from the remunerated pocket', () => {
+    const result = parse('saca 100 mil de la remunerada')
+    const handoff = result.handoff
+
+    expect(result.intent).toBe('transfer_pockets')
+    if (handoff?.intent !== 'transfer_pockets') throw new Error('expected a transfer handoff')
+    expect(handoff.prefill.from).toBe('remunerated')
+    expect(handoff.prefill.amount).toBe(100_000)
+  })
+
+  test('keeps movement drafts without a handoff', () => {
+    const result = parse('gasté 50 mil en almuerzo')
+
+    expect(result.intent).toBe('create_movement')
+    expect(result.candidates).toHaveLength(1)
+    expect(result.handoff).toBeUndefined()
+  })
+
+  test('does not build a handoff for a payment commitment', () => {
+    const result = parse('tengo que pagar el arriendo')
+
+    expect(result.handoff).toBeUndefined()
+  })
+
+  test('does not build a handoff for an amount-less debt mention', () => {
+    const result = parse('nueva deuda')
+
+    expect(result.intent).toBe('create_movement')
+    expect(result.handoff).toBeUndefined()
+  })
+})

@@ -10,24 +10,32 @@ import {
 } from '../../components/ui'
 import { formatCOP } from '../../domain/format'
 import type { PocketId } from '../../domain/types'
-import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
+import type {
+  RootStackParamList,
+  ScreenRouteProp,
+  StackNavigationProp,
+} from '../../navigation/types'
 import { useFinancialStore } from '../../state/FinancialStore'
 import { useTheme } from '../../theme/tokens'
 
-export function TransferirBolsillosSheet({
-  navigation,
-}: {
+export interface TransferirBolsillosSheetProps {
   navigation: StackNavigationProp<RootStackParamList, 'TransferirBolsillosSheet'>
-}) {
+  route: ScreenRouteProp<RootStackParamList, 'TransferirBolsillosSheet'>
+}
+
+export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsillosSheetProps) {
+  const prefill = route.params?.prefill
   const { state, transferBetweenPockets } = useFinancialStore()
   const { colors, fonts, spacing, typography } = useTheme()
 
-  const [from, setFrom] = useState<PocketId>(() =>
-    state.pockets.operatingBalance <= 0 && state.pockets.remuneratedBalance > 0
-      ? 'remunerated'
-      : 'operating',
+  const [from, setFrom] = useState<PocketId>(
+    () =>
+      prefill?.from ??
+      (state.pockets.operatingBalance <= 0 && state.pockets.remuneratedBalance > 0
+        ? 'remunerated'
+        : 'operating'),
   )
-  const [amount, setAmount] = useState(0)
+  const [amount, setAmount] = useState(() => prefill?.amount ?? 0)
   const [error, setError] = useState('')
 
   const sourceBalance =

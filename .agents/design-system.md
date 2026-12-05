@@ -318,6 +318,8 @@ Estado local en el sheet, validación al escribir y al guardar, error junto al c
 - «Marcar pagado» solo aparece en eventos pendientes de una regla. La acción mueve caja de inmediato, actualiza la respuesta congelada y deja un recibo con `Deshacer`.
 - Un pendiente con fecha programada anterior a hoy se marca con badge `Atrasado` en tono de error; «Pendiente» se reserva para lo que aún no vence.
 - Las respuestas que recuperan una consulta o comparan con otra muestran una etiqueta pequeña sobre la tarjeta (`Consulta anterior`, `Detalle de la consulta`, `Comparación con la anterior`), no un subtítulo dentro de la cifra.
+- Los handoffs de deuda, cobro y transferencia usan una tarjeta `low` con la etiqueta inferida y un único botón «Abrir formulario»; el formulario existente es la confirmación y no se ejecuta dinero desde el chat.
+- Cobrar y pagar cuota son botones compactos dentro de su tarjeta de respuesta; tras la acción la respuesta se refresca y aparece un recibo con `Deshacer`. «Editar» en un recibo abre el formulario del movimiento.
 - La tarjeta de comparación muestra los dos períodos, una frase de delta y nunca repite los montos en el resumen.
 - Las respuestas se congelan al enviar; las filas se memoizan y no se usa `<Canvas>` dentro de la `List`.
 

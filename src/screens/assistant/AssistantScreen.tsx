@@ -16,10 +16,15 @@ import { useAppKeyboardInset } from '../../components/ui'
 import type {
   AnswerEvent,
   AnswerFilter,
+  AnswerReceivableRow,
   QueryReferenceKind,
   QuerySpec,
 } from '../../domain/chat/query/types'
-import { type ChatIntent, EXECUTION_SCORE_THRESHOLD } from '../../domain/chat/types'
+import {
+  type ChatHandoff,
+  type ChatIntent,
+  EXECUTION_SCORE_THRESHOLD,
+} from '../../domain/chat/types'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
 import { useFinancialStore } from '../../state/FinancialStore'
 import { useTheme } from '../../theme/tokens'
@@ -31,6 +36,7 @@ import { ChatHeader } from './components/ChatHeader'
 import { ClarifyCard } from './components/ClarifyCard'
 import { candidateIdentity } from './components/chatLayout'
 import { EnteringView } from './components/EnteringView'
+import { HandoffCard } from './components/HandoffCard'
 import { IntroCard } from './components/IntroCard'
 import { NoteCard } from './components/NoteCard'
 import { ReceiptCard } from './components/ReceiptCard'
@@ -78,6 +84,9 @@ const TurnRow = memo(function TurnRow({
   onOpenFilter,
   onMarkPaid,
   onMarkReceiptPaid,
+  onCollectReceivable,
+  onPayDebt,
+  onEditReceipt,
 }: {
   turn: AssistantTurn
   onUndo: (turnId: string) => void
@@ -85,6 +94,9 @@ const TurnRow = memo(function TurnRow({
   onOpenFilter: (filter: AnswerFilter) => void
   onMarkPaid: (turnId: string, event: AnswerEvent) => void
   onMarkReceiptPaid: (turnId: string) => void
+  onCollectReceivable: (turnId: string, row: AnswerReceivableRow) => void
+  onPayDebt: (turnId: string, debtId: string, dateISO: string) => void
+  onEditReceipt: (ruleId: string) => void
 }) {
   const { colors, spacing, typography } = useTheme()
 
@@ -110,6 +122,8 @@ const TurnRow = memo(function TurnRow({
             onSuggestion={(patch) => onSuggestion(turn.query, patch)}
             onOpenFilter={onOpenFilter}
             onMarkPaid={(event) => onMarkPaid(turn.id, event)}
+            onCollectReceivable={(row) => onCollectReceivable(turn.id, row)}
+            onPayDebt={(debtId, dateISO) => onPayDebt(turn.id, debtId, dateISO)}
           />
         </>
       ) : null}
@@ -120,6 +134,7 @@ const TurnRow = memo(function TurnRow({
           undone={turn.undone}
           onUndo={() => onUndo(turn.id)}
           onMarkPaid={() => onMarkReceiptPaid(turn.id)}
+          onEdit={turn.receipt.ruleId ? () => onEditReceipt(turn.receipt.ruleId!) : undefined}
         />
       ) : null}
       {turn.kind === 'note' ? (
@@ -153,6 +168,8 @@ export function AssistantScreen() {
     respond,
     markPaid,
     markReceiptPaid,
+    collectReceivable,
+    payDebt,
     undo,
     clear,
     inputRef,
@@ -160,14 +177,18 @@ export function AssistantScreen() {
   } = useChatSession()
 
   const showIntro = turns.length === 0 && input.trim() === ''
+  const handoff = interpretation?.parsed.handoff
   const liveNote =
-    topCandidate || interpretation?.answer
+    topCandidate || interpretation?.answer || handoff
       ? null
       : liveNoteCopy(interpretation?.parsed.intent ?? 'unknown')
   const showLive =
-    hasUsefulParse &&
+    (hasUsefulParse || handoff !== undefined) &&
     interpretation !== null &&
-    (topCandidate !== undefined || interpretation.answer !== undefined || liveNote !== null)
+    (topCandidate !== undefined ||
+      interpretation.answer !== undefined ||
+      handoff !== undefined ||
+      liveNote !== null)
   const executableAlternatives = alternatives.filter(
     (candidate) => candidate.score >= EXECUTION_SCORE_THRESHOLD && candidate.missing.length === 0,
   )
@@ -226,6 +247,13 @@ export function AssistantScreen() {
     [navigation],
   )
 
+  const openMovementEdit = useCallback(
+    (ruleId: string) => {
+      navigation.navigate('MovimientoFormSheet', { ruleId })
+    },
+    [navigation],
+  )
+
   const renderers = useMemo<ListRenderers<AssistantListTypes>>(
     () => ({
       turn: ({ item }) => (
@@ -236,16 +264,44 @@ export function AssistantScreen() {
           onOpenFilter={openFilter}
           onMarkPaid={markPaid}
           onMarkReceiptPaid={markReceiptPaid}
+          onCollectReceivable={collectReceivable}
+          onPayDebt={payDebt}
+          onEditReceipt={openMovementEdit}
         />
       ),
     }),
-    [markPaid, markReceiptPaid, openFilter, respond, undo],
+    [
+      collectReceivable,
+      markPaid,
+      markReceiptPaid,
+      openFilter,
+      openMovementEdit,
+      payDebt,
+      respond,
+      undo,
+    ],
   )
 
   const openForm = useCallback(() => {
     const draft = topCandidate?.intent === 'create_movement' ? topCandidate.draft : undefined
     navigation.navigate('MovimientoFormSheet', draft ? { draft } : {})
   }, [navigation, topCandidate])
+
+  const openHandoff = useCallback(
+    (next: ChatHandoff) => {
+      setInput('')
+      if (next.intent === 'create_debt') {
+        navigation.navigate('DeudaFormSheet', { prefill: next.prefill })
+        return
+      }
+      if (next.intent === 'create_receivable') {
+        navigation.navigate('PorCobrarFormSheet', { prefill: next.prefill })
+        return
+      }
+      navigation.navigate('TransferirBolsillosSheet', { prefill: next.prefill })
+    },
+    [navigation, setInput],
+  )
 
   const handlePick = useCallback(
     (prompt: string) => {
@@ -334,6 +390,12 @@ export function AssistantScreen() {
         interpretation?.answer === undefined &&
         interpretation?.parsed.intent === 'create_movement' ? (
           <ClarifyCard missing={[]} onOpenForm={openForm} />
+        ) : null}
+
+        {showLive && !topCandidate && handoff ? (
+          <EnteringView>
+            <HandoffCard handoff={handoff} onOpen={() => openHandoff(handoff)} />
+          </EnteringView>
         ) : null}
 
         {showLive && !topCandidate && interpretation?.answer ? (

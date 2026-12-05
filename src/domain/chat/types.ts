@@ -140,6 +140,33 @@ export type ChatCandidate = DraftCandidate | MarkPaidCandidate
 /** Minimum score for a candidate to expose its primary action. */
 export const EXECUTION_SCORE_THRESHOLD = 0.55
 
+export interface DebtHandoffPrefill {
+  name?: string
+  balance?: number
+  monthlyPayment?: number
+}
+
+export interface ReceivableHandoffPrefill {
+  debtor?: string
+  title?: string
+  amount?: number
+  expectedDateISO?: string
+}
+
+export interface TransferHandoffPrefill {
+  from?: PocketId
+  amount?: number
+}
+
+/**
+ * A parsed intent that is not executed in the chat yet: the assistant opens
+ * the existing form with whatever fields it could infer, and the user confirms.
+ */
+export type ChatHandoff =
+  | { intent: 'create_debt'; label: string; prefill: DebtHandoffPrefill }
+  | { intent: 'create_receivable'; label: string; prefill: ReceivableHandoffPrefill }
+  | { intent: 'transfer_pockets'; label: string; prefill: TransferHandoffPrefill }
+
 export interface ParseResult {
   /** Normalized text used for spans; map them with normalize.ts helpers. */
   normalized: string
@@ -154,4 +181,6 @@ export interface ParseResult {
    * for registration and mark-paid turns.
    */
   query?: QuerySpec
+  /** Prefilled handoff for debts, receivables and pocket transfers. */
+  handoff?: ChatHandoff
 }
