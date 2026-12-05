@@ -1,0 +1,71 @@
+version: 2
+requires:
+  platform: android
+steps:
+  - launch: com.sanquincena
+  - tool: await-ui-element
+    args:
+      condition: visible
+      selector:
+        text: Abrir acciones rápidas
+  - tap:
+      text: Abrir acciones rápidas
+  - tool: await-ui-element
+    args:
+      condition: visible
+      selector:
+        text: Nueva deuda
+  - tap:
+      text: Nueva deuda
+  - tool: await-ui-element
+    args:
+      condition: visible
+      selector:
+        text: Guardar deuda
+  - tap:
+      text: Nombre
+      role: TextField
+  - tool: keyboard
+    args:
+      text: A
+      clear: true
+  - tool: await-ui-element
+    args:
+      condition: visible
+      selector:
+        text: A
+  - tap:
+      text: Días de pago, Corte 15 · Pago 28. Abrir opciones
+  - tool: await-ui-element
+    args:
+      condition: visible
+      selector:
+        text: Aplicar
+  - tap:
+      text: Día de corte, entre 1 y 31
+  - tool: keyboard
+    args:
+      text: "10"
+      clear: true
+  - tool: await-ui-element
+    args:
+      condition: visible
+      selector:
+        text: "10"
+  - tool: button
+    args:
+      button: back
+  - tap:
+      text: Volver a la deuda
+  - tool: await-ui-element
+    args:
+      condition: visible
+      selector:
+        text: Días de pago, Corte 15 · Pago 28. Abrir opciones
+  - tool: await-ui-element
+    args:
+      condition: visible
+      selector:
+        text: A
+  - run: deuda-estimacion
+  - run: deuda-dias

@@ -10,14 +10,13 @@ steps:
   - tap: { text: 'Gasto o ingreso' }
   - await: { visible: { text: 'Nuevo movimiento' } }
   - await: { idle: true }
-  # El label "Monto" y el campo comparten texto; se usa el frame del campo.
-  # Es una excepción de coordenada documentada, estable en el layout del sheet.
-  - tap: { x: 0.4865, y: 0.631 }
+  # El árbol del runner no distingue el input de su etiqueta; punto verificado en el campo.
+  - tap: { x: 0.48, y: 0.572 }
   - tool: keyboard
     args:
       text: "45000"
       clear: true
   - assert: { visible: { text: '45.000' } }
-  - tap: { text: 'Cancelar' }
+  - tap: { text: 'Cerrar' }
   - await: { visible: { text: 'Ajustar saldo real hoy' } }
   - await: { idle: true }

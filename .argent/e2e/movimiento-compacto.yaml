@@ -1,0 +1,40 @@
+version: 2
+requires:
+  platform: android
+steps:
+  - launch: com.sanquincena
+  - await: { visible: { text: 'Ajustar saldo real hoy' } }
+  - tap:
+      text: Abrir acciones rápidas
+  - await: { visible: { text: 'Gasto o ingreso' } }
+  - tap:
+      text: Gasto o ingreso
+  - await: { visible: { text: 'Nuevo movimiento' } }
+  - await: { idle: true }
+  - tap:
+      text: Abrir calendario
+  - await: { visible: { text: 'Usar esta fecha' } }
+  - await: { idle: true }
+  - tap:
+      text: Día 15
+  - tap:
+      text: Usar esta fecha
+  - await: { visible: { text: 'Nuevo movimiento' } }
+  - await: { idle: true }
+  - tap:
+      text: Repetición, Una sola vez. Abrir opciones
+  - await: { visible: { text: 'Aplicar' } }
+  - await: { idle: true }
+  - tap:
+      text: Mensual
+  - tap:
+      text: Aplicar
+  - await: { visible: { text: 'Día del mes' } }
+  - await: { idle: true }
+  - tap:
+      text: "Día del mes, entre 1 y 31: abrir opciones rápidas"
+  - tap:
+      text: "1"
+  - tap:
+      text: Cerrar
+  - await: { visible: { text: 'Ajustar saldo real hoy' } }

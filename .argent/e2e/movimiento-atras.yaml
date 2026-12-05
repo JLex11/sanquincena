@@ -1,0 +1,102 @@
+version: 2
+requires:
+  platform: android
+steps:
+  - launch: com.sanquincena
+  - await: { visible: { text: 'Ajustar saldo real hoy' } }
+  - tap:
+      text: Abrir acciones rápidas
+  - tool: await-ui-element
+    args:
+      condition: visible
+      selector:
+        text: Gasto o ingreso
+  - tap:
+      text: Gasto o ingreso
+  - tool: await-ui-element
+    args:
+      condition: visible
+      selector:
+        text: Nuevo movimiento
+  # El árbol del runner no distingue los campos de sus etiquetas; puntos verificados en el emulador.
+  - tap:
+      x: 0.5
+      y: 0.48
+  - tool: keyboard
+    args:
+      text: A
+      clear: true
+  - tap:
+      x: 0.48
+      y: 0.572
+  - tool: keyboard
+    args:
+      text: "45000"
+      clear: true
+  - tool: await-ui-element
+    args:
+      condition: visible
+      selector:
+        text: "45.000"
+  - tap:
+      text: Repetición, Una sola vez. Abrir opciones
+  - tool: await-ui-element
+    args:
+      condition: visible
+      selector:
+        text: Aplicar
+  - tool: button
+    args:
+      button: back
+  - tool: await-ui-element
+    args:
+      condition: visible
+      selector:
+        text: Nuevo movimiento
+  - tool: await-ui-element
+    args:
+      condition: visible
+      selector:
+        text: "45.000"
+  - tap:
+      text: Abrir calendario
+  - tool: await-ui-element
+    args:
+      condition: visible
+      selector:
+        text: Usar esta fecha
+  - tool: button
+    args:
+      button: back
+  - tool: await-ui-element
+    args:
+      condition: visible
+      selector:
+        text: Nuevo movimiento
+  - tool: await-ui-element
+    args:
+      condition: visible
+      selector:
+        text: "45.000"
+  - tap:
+      text: Repetición, Una sola vez. Abrir opciones
+  - tool: await-ui-element
+    args:
+      condition: visible
+      selector:
+        text: Volver al movimiento
+  - tap:
+      text: Volver al movimiento
+  - tool: await-ui-element
+    args:
+      condition: visible
+      selector:
+        text: "45.000"
+  - tool: button
+    args:
+      button: back
+  - tool: await-ui-element
+    args:
+      condition: visible
+      selector:
+        text: Ajustar saldo real hoy

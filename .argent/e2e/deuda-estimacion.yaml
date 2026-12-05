@@ -1,0 +1,52 @@
+version: 2
+requires:
+  platform: android
+steps:
+  - tap:
+      text: Saldo actual
+      role: TextField
+  - tool: keyboard
+    args:
+      text: "3000000"
+      clear: true
+  - tool: await-ui-element
+    args:
+      condition: visible
+      selector:
+        text: 3.000.000
+  - tap:
+      text: Cuota mensual
+      role: TextField
+  - tool: keyboard
+    args:
+      text: "300000"
+      clear: true
+  - tool: await-ui-element
+    args:
+      condition: visible
+      selector:
+        text: "300.000"
+  - tap:
+      text: Tasa efectiva anual en porcentaje
+  - tool: keyboard
+    args:
+      text: "24"
+      clear: true
+  - tool: await-ui-element
+    args:
+      condition: visible
+      selector:
+        text: Estimación de pago
+  - tap:
+      text: Cuota mensual
+      role: TextField
+  - tool: keyboard
+    args:
+      text: "40000"
+      clear: true
+  - tool: await-ui-element
+    args:
+      condition: visible
+      selector:
+        text: La deuda puede aumentar
+executionPrerequisite: Formulario Nueva deuda abierto con nombre A y días por defecto.

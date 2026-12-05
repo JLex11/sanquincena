@@ -3,6 +3,10 @@ tests:
   - seed-sample
   - smoke-tabs
   - quick-add-form
+  - movimiento-compacto
+  - movimiento-atras
+  - movimiento-fecha
+  - deuda-contexto
   - analyze-message
   - assistant-query
   - assistant-bank-message
