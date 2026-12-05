@@ -90,6 +90,21 @@ Notas de implementación:
 5. Toca la burbuja; verifica el menú y una hoja.
 6. Vuelve a SanQuincena; la burbuja debe ocultarse.
 
+## Guard
+
+```sh
+bun run argent:guard              # solo lo nuevo desde el último chequeo
+bun run argent:guard --all        # auditoría completa de la sesión
+bun run argent:guard --strict     # sleep como error
+bun run argent:guard --reset      # reiniciar el watermark de la sesión
+bun run argent:guard --json       # para CI/reportes
+
+# Excepción documentada: primer árbol vacío o target no expuesto
+bun run argent:guard --all --allow-describe-pair --session ses_xxx
+```
+
+El guard marca `describe` dobles, `sleep`, gestos crudos y `describe` después de una acción con árbol. Si falla, no sigas: cambia a `await-ui-element`/`run-sequence` o documenta la excepción.
+
 ## Logs
 
 ```sh

@@ -134,8 +134,8 @@ regla sin prueba, créala ahí antes de tocar `projection.ts`, `amortization.ts`
 | --- | --- |
 | `resumen/` | `ResumenScreen` (dashboard), `AjustarSaldoSheet` (reconciliar), `EditarPisoSheet` (piso), `WhatIfSheet` (simulación), `scenarios.ts` (presets). |
 | `timeline/` | `LineaTemporalScreen` (lista por mes/filtros + filtros iniciales del asistente, incluido Rendimientos), `timelineFilter.ts` (predicado puro con `all/income/expense/pending/yield`), `MovimientoDetalleScreen` (detalle + pago), `ExcepcionPuntualSheet` (override/skip). |
-| `debts/` | `DeudasYPorCobrarScreen` (deudas + por cobrar), `DeudaDetalleScreen` (tabla de cuotas), `DeudaFormSheet`, `PorCobrarFormSheet`, `SimularAbonoSheet`. |
-| `movements/` | `MovimientosYBolsillosScreen` (bolsillos + reglas, tarjeta «Analizar mensaje bancario»), `MovimientoFormSheet`, `TransferirBolsillosSheet`, `ConfigurarBolsilloSheet`, `RespaldoJsonSheet`, `FormParts.tsx` (helpers locales). |
+| `debts/` | `DeudasYPorCobrarScreen` (deudas + por cobrar), `DeudaDetalleScreen` (tabla de cuotas), `DeudaFormSheet` (alta/edición compacta, estimación y contextos de días y eliminación), `PorCobrarFormSheet`, `SimularAbonoSheet`. |
+| `movements/` | `MovimientosYBolsillosScreen` (bolsillos + reglas, tarjeta «Analizar mensaje bancario»), `MovimientoFormSheet` con campo de fecha y selectores contextuales en `MovementPickers.tsx` y cálculo de calendario en `calendarDates.ts`; el campo abre el calendario y el selector lateral ofrece atajos. Los contextos comparten el mismo sheet y Atrás conserva el borrador. `TransferirBolsillosSheet`, `ConfigurarBolsilloSheet`, `RespaldoJsonSheet`, `FormParts.tsx` (helpers locales). |
 | `inbox/` | `AnalizarMensajeSheet` (pegar mensaje, previsualizar monto/comercio/fecha/categoría, elegir «Afectar saldo» y registrar/deshacer), `BandejaSheet` (modal de detectados con pendientes y registrados recientes) y `BandejaItemCard` (confirmar/ignorar/deshacer y toggle «Afectar saldo»). Consume `domain/inbox/pipeline`, `state/InboxStore` y `state/inboxActions`. |
 | `receipts/` | `ComprobantesScreen` (feed de cola y registrados), `ComprobanteRow` (miniatura, estado y monto), `ComprobanteReviewScreen` (preview grande + hoja inferior con campos, OCR y afectar saldo) y `EscanearComprobanteScreen` (escáner nativo directo, sin decisiones previas, con fallback a galería). Consume `state/ReceiptStore` y `domain/receipt`. |
 | `profile/` | `PerfilConfigScreen` (nombre, tema, horizonte, respaldo, reset y «Detección de transacciones»: acceso a notificaciones, captura y bancos). |
@@ -480,9 +480,10 @@ Acción de pantalla
 
 **Cuellos de botella que se serializan:** `src/state/FinancialStore.tsx`,
 `src/theme/tokens.ts`, `src/navigation/types.ts`, `src/navigation/RootNavigator.tsx`,
-`src/components/ui/index.ts`, `package.json` y `tests/e2e/helpers.ts`. Asigna **un dueño por
-archivo caliente**; los demás esperan o trabajan en otra capa. Antes de integrar, ejecuta
-`bun run typecheck` y `bun test` una sola vez en el árbol combinado.
+`src/components/ui/index.ts`, `package.json`, `tests/e2e/helpers.ts`,
+`src/domain/chat/query/engine.ts` y `src/screens/assistant/components/answer/answerLabels.ts`.
+Asigna **un dueño por archivo caliente**; los demás esperan o trabajan en otra capa. Antes de
+integrar, ejecuta `bun run typecheck` y `bun test` una sola vez en el árbol combinado.
 
 ## 11. Verificación por tipo de cambio
 
@@ -501,6 +502,7 @@ inspeccionar: Argent `list-devices`, `describe`, `screenshot`, `launch-app`; log
 `adb logcat`. No detengas el tool-server, el emulador ni un dev server del usuario.
 
 Protocolo, encadenado progresivo y recetas: [`.agents/skills/sanquincena-device-qa/SKILL.md`](skills/sanquincena-device-qa/SKILL.md).
+Guard barato de UI: `bun run argent:guard` (describe dobles, sleep, gestos crudos; `--all` para auditoría histórica).
 
 ## 12. Mapa de pruebas
 

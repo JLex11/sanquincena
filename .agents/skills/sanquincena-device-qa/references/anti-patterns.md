@@ -4,10 +4,13 @@ Estos son los patrones que ya costaron horas en las sesiones del 2026-12-04. Si 
 
 | Anti-patrón | Evidencia | Qué hacer en su lugar |
 | --- | --- | --- |
-| `describe` después de cada toque | 182 `describe`; 81 en el FAB y 93 en el chat | Las acciones ya devuelven árbol. Usa el árbol de la acción; `describe` solo al cambiar de pantalla o si no está en contexto. |
-| `sleep` para esperar | ~530 s de `sleep` explícito; 390 s en una sesión | `await-ui-element` para un elemento; `await-screen-idle` tras launch/navegación. |
-| `paste` para todo | 37 `paste`; el mismo texto 8 veces | Toca el campo; `keyboard` es el default. Excepción documentada: el composer del asistente pierde caracteres con `keyboard`; usa `paste` y verifica el valor. |
+| `describe` después de cada toque | 321 `describe`; 81 en el FAB y 117 en el chat | Las acciones ya devuelven árbol. Usa el árbol de la acción; `describe` solo al cambiar de pantalla o si no está en contexto. El guard lo marca. |
+| Dos `describe` seguidos | 55 pares solo en el FAB | Detente: `bun run argent:guard` lo marca como error. Usa `await-ui-element` o el árbol anterior. |
+| `sleep` para esperar | 192 `sleep` en el FAB; 52 en “Compositor” | `await-ui-element` para un elemento; `await-screen-idle` tras launch/navegación. |
+| `paste` para todo | 53 `paste`; el mismo texto 8 veces | Toca el campo; `keyboard` es el default. Excepción documentada: el composer del asistente pierde caracteres con `keyboard`; usa `paste` y verifica el valor. |
 | Confiar en `keyboard` en el composer | Se escribió “canto gaste este mesu” en vez de “cuanto gaste este mes” | Usa `paste`; si el valor no coincide, no continúes. |
+| Cargar skills de dispositivo sin UI | “Motor global”: 5 skills de dispositivo, 0 acciones de UI | Carga solo si vas a tocar UI/dispositivo; para dominio/store no. |
+| Cargar `argent-native-profiler` sin perfilar | “Chat” lo cargó y no hizo ninguna llamada de profiler | Carga el profiler solo si vas a medir rendimiento. |
 | Home/back en bucle | 28 `button` en el FAB; 0 `launch-app` en las sesiones de UI | `launch-app`/`restart-app`; `home` solo para probar la burbuja fuera de la app. |
 | 20+ capturas para geometría | 27 `screenshot` en “Pill”; parche nativo revertido | Baseline + `screenshot-diff`; para decidir estilo, `argent-lens` antes de tocar nativo. |
 | Build por cada ajuste | 32 invocaciones de `bun run android`; 5 fallos visibles | Agrupa cambios nativos; JS por reload; `--build-only` para verificar. |
