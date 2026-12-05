@@ -11,7 +11,7 @@
 > (UI y tokens), [docs/patches.md](../docs/patches.md) (parches de NitroUI),
 > [README.md](../README.md) (producto).
 >
-> Revisión: 2026-12-05 · NitroUI 0.3.0 · 956 pruebas en 63 archivos.
+> Revisión: 2026-12-05 · NitroUI 0.3.0 · 959 pruebas en 63 archivos.
 
 ## 1. En 30 segundos
 
@@ -146,6 +146,7 @@ regla sin prueba, créala ahí antes de tocar `projection.ts`, `amortization.ts`
 | `.nitro/` | Metadatos y enlaces generados; **no editar**. |
 | `tests/e2e/helpers.ts` | Helpers AST, estados de prueba y claves permitidas de `layout`/`style`. |
 | `tests/e2e/tier*.test.ts` | Contratos estáticos, dominio, límites, pairwise y escenarios. |
+| `tests/e2e/helpers.test.ts` | Regresión del tokenizador: `#` dentro de regex, `stripComments` y private identifiers. |
 | `src/**/__tests__/*.test.ts` | Pruebas unitarias junto al código. |
 
 ## 3. Rutas por tarea
@@ -441,7 +442,7 @@ Acción de pantalla
 | El overlay muestra “Dev Servers” en debug | `QuickAddActivity` no recibió `NitroUIDevServerURL` | Elegir “This computer” o lanzar con el extra del CLI; release usa el bundle | Sesión “Burbuja flotante” |
 | El menú queda unos dp desplazado de la burbuja | Mezclar coordenadas de pantalla con insets del root | El root es edge-to-edge: usar `anchor.x/y` y `frame.height` sin restar `insets` | Sesión “Burbuja flotante” |
 | La app principal muestra datos viejos tras el overlay | El overlay escribe en MMKV desde otro proceso | `reloadFromStorage` en resume + MMKV multiproceso | Sesión “Burbuja flotante” |
-| `F1-T1-02` no termina y consume más de 20 GB | Un `#` literal dentro de un regex hace que `tokenizeTs` repita un token vacío | Evita `#` en regex o escríbelo como `\x23`; el contrato debe volver a ~200 ms | Bandeja Bancolombia |
+| `F1-T1-02` no termina y consume más de 20 GB | Un `#` literal dentro de un regex hace que el scanner devuelva un `PrivateIdentifier` vacío y `tokenizeTs` repita el token | `tokenizeTs` ahora avanza un carácter cuando el scanner no progresa; evita igualmente `#` en regex o usa `\x23`; el contrato debe volver a ~200 ms | Bandeja Bancolombia |
 | El campo de mensaje pierde caracteres con teclado o `input text` rápido | Cada tecla re-renderiza el sheet y el input nativo descarta eventos | Escribe por tandas con pausas o usa `paste` en emulador; el motor se prueba con unit tests | Bandeja Bancolombia |
 | El primer tap en una tarjeta del asistente tras `paste` no registra | El toque se consume cerrando el teclado nativo | Antes de pulsar la acción, envía `tool: button` con `back` para ocultar el teclado; luego toca el botón | Bandeja Bancolombia |
 | La notificación de prueba llega truncada a «Bancolombia:» | `adb shell cmd notification post` reparsea el texto sin comillas y corta en el primer espacio | Pasa el comando completo entre comillas simples o usa `scripts/e2e/post-bank-notification.mjs` | Bandeja Bancolombia |

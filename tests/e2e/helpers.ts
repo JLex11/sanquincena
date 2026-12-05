@@ -309,6 +309,7 @@ export function tokenizeTs(
   const scanner = createScanner(true, LanguageVariant.JSX, code)
   const tokens: Array<{ kind: number; text: string; pos: number; line: number }> = []
   const templateBraceStack: number[] = []
+  let lastEnd = -1
 
   while (true) {
     let kind = scanner.scan()
@@ -332,6 +333,16 @@ export function tokenizeTs(
     }
 
     const pos = scanner.getTokenStart()
+    const end = scanner.getTokenEnd()
+    if (end <= lastEnd) {
+      // The TS scanner can return a zero-length PrivateIdentifier for a '#'
+      // that is not followed by an identifier (for example inside /#/),
+      // without advancing. Skip one character so tokenization always makes
+      // progress instead of looping until it exhausts memory.
+      scanner.resetTokenState(Math.min(pos + 1, code.length))
+      continue
+    }
+    lastEnd = end
     tokens.push({
       kind,
       text: scanner.getTokenText(),
