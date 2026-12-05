@@ -24,6 +24,8 @@ export interface QuickActionTriggerProps {
   accessibilityLabel?: string
   /** Uses the primary tone when an action is active. Select fields keep it neutral. */
   highlightActive?: boolean
+  icon?: (typeof icons)[keyof typeof icons]
+  inline?: boolean
   layout?: LayoutProps
 }
 
@@ -34,6 +36,8 @@ export function QuickActionTrigger({
   onToggle,
   accessibilityLabel,
   highlightActive = true,
+  icon,
+  inline = false,
   layout,
 }: QuickActionTriggerProps) {
   const { colors, radii, spacing, typography } = useTheme()
@@ -56,18 +60,36 @@ export function QuickActionTrigger({
         alignItems: 'center',
         justifyContent: 'center',
         gap: 4,
-        minHeight: 28,
+        minHeight: 44,
         paddingHorizontal: spacing.sm,
         flexShrink: 0,
         ...layout,
       }}
       style={{
-        background: highlighted ? colors.primaryContainer : colors.surfaceContainer,
+        background: inline
+          ? colors.surfaceContainerLow
+          : highlighted
+            ? colors.primaryContainer
+            : colors.surfaceContainer,
         cornerRadius: radii.full,
       }}
     >
+      {icon ? (
+        <Image
+          image={icon}
+          resizeMode="contain"
+          layout={{ width: 16, height: 16 }}
+          style={{ tintColor: highlighted ? colors.onPrimaryContainer : colors.onSurfaceVariant }}
+        />
+      ) : null}
       <Text
-        color={highlighted ? colors.onPrimaryContainer : colors.onSurfaceVariant}
+        color={
+          inline
+            ? colors.onSurfaceVariant
+            : highlighted
+              ? colors.onPrimaryContainer
+              : colors.onSurfaceVariant
+        }
         fontSize={typography.labelSm.fontSize}
         lineHeight={typography.labelSm.lineHeight}
         fontWeight={typography.labelSm.fontWeight}
@@ -80,7 +102,11 @@ export function QuickActionTrigger({
         resizeMode="contain"
         layout={{ width: 12, height: 12 }}
         style={{
-          tintColor: highlighted ? colors.onPrimaryContainer : colors.onSurfaceVariant,
+          tintColor: inline
+            ? colors.onSurfaceVariant
+            : highlighted
+              ? colors.onPrimaryContainer
+              : colors.onSurfaceVariant,
           rotate: open ? -90 : 90,
         }}
       />

@@ -12,6 +12,7 @@ export interface AdvancedOptionsProps {
   defaultOpen?: boolean
   /** Opens the section when a hidden field needs attention, such as a validation error. */
   openWhen?: boolean
+  onExpandedChange?: (open: boolean) => void
 }
 
 /** Collapsible section for optional fields that should not compete with the essentials. */
@@ -21,6 +22,7 @@ export function AdvancedOptions({
   summary,
   defaultOpen = false,
   openWhen = false,
+  onExpandedChange,
 }: AdvancedOptionsProps) {
   const { colors, radii, spacing, typography } = useTheme()
   const [open, setOpen] = useState(defaultOpen)
@@ -30,8 +32,13 @@ export function AdvancedOptions({
     if (openWhen) setOpen(true)
   }, [openWhen])
 
+  const toggle = () => {
+    const next = !expanded
+    setOpen(next)
+    onExpandedChange?.(next)
+  }
   const { viewRef, gestureRecognizers } = usePressFeedback({
-    onPress: () => setOpen((prev) => !prev),
+    onPress: toggle,
     pressedScale: 0.99,
   })
   useAccessibility(
@@ -40,7 +47,7 @@ export function AdvancedOptions({
     'button',
     true,
     expanded,
-    () => setOpen((prev) => !prev),
+    toggle,
   )
 
   return (

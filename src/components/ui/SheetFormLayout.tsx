@@ -123,7 +123,6 @@ export function SheetFormLayout({
       if (total <= 0) return
 
       const fraction = Math.min(1, Math.max(0.25, total / maxSheetHeightRef.current))
-      if (fraction >= 0.98) return
       if (Math.abs(fraction - lastDetentRef.current) < 0.015) return
 
       lastDetentRef.current = fraction
@@ -169,25 +168,27 @@ export function SheetFormLayout({
         isNestedScrollingEnabled
         contentInsetAdjustmentBehavior="never"
       >
-        <ScrollViewContent
-          ref={contentRef}
-          layout={{
-            paddingHorizontal: spacing.pageMargin,
-            paddingTop: keyboardOpen ? spacing.md : spacing.lg,
-            paddingBottom:
-              footerPlacement === 'fixed' && footer
-                ? spacing.md
-                : Math.max(bottomInset, spacing.lg) + keyboardInset + spacing.lg,
-            gap: keyboardOpen ? spacing.md : spacing.lg,
-          }}
-        >
-          {children}
-          {footer && footerPlacement === 'inline' ? (
-            <View layout={{ gap: spacing.sm, paddingTop: spacing.xs }}>
-              <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
-              {footer}
-            </View>
-          ) : null}
+        <ScrollViewContent>
+          <View
+            ref={contentRef}
+            layout={{
+              paddingHorizontal: spacing.pageMargin,
+              paddingTop: keyboardOpen ? spacing.md : spacing.lg,
+              paddingBottom:
+                footerPlacement === 'fixed' && footer
+                  ? spacing.md
+                  : Math.max(bottomInset, spacing.lg) + keyboardInset + spacing.lg,
+              gap: keyboardOpen ? spacing.md : spacing.lg,
+            }}
+          >
+            {children}
+            {footer && footerPlacement === 'inline' ? (
+              <View layout={{ gap: spacing.sm, paddingTop: spacing.xs }}>
+                <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+                {footer}
+              </View>
+            ) : null}
+          </View>
         </ScrollViewContent>
       </ScrollView>
 

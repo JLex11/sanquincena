@@ -9,6 +9,7 @@ import {
 } from 'nitro-ui-renderer'
 import type { RefObject } from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { icons } from '../../assets/icons'
 import {
   hairlineBorderLayout,
   hairlineBorderStyle,
@@ -35,6 +36,8 @@ export interface TextFieldProps {
   syncFromProp?: boolean
   dimmed?: boolean
   quickActions?: ReadonlyArray<FieldQuickAction>
+  quickActionIcon?: (typeof icons)[keyof typeof icons]
+  onQuickActionsOpenChange?: (open: boolean) => void
   layout?: LayoutProps
   /** Native input, for focusing/blurring from the owner. */
   inputRef?: RefObject<TextInputRef | null>
@@ -55,6 +58,8 @@ export function TextField({
   syncFromProp = true,
   dimmed = false,
   quickActions,
+  quickActionIcon,
+  onQuickActionsOpenChange,
   layout,
   inputRef: externalInputRef,
 }: TextFieldProps) {
@@ -134,8 +139,14 @@ export function TextField({
         {hasQuickActions ? (
           <QuickActionTrigger
             actions={quickActions}
+            icon={quickActionIcon}
             open={quickActionsOpen}
-            onToggle={() => setQuickActionsOpen((prev) => !prev)}
+            onToggle={() => {
+              inputRef.current?.blur()
+              const next = !quickActionsOpen
+              setQuickActionsOpen(next)
+              onQuickActionsOpenChange?.(next)
+            }}
             accessibilityLabel={`${accessibilityLabel ?? label ?? 'Campo'}: abrir opciones rápidas`}
           />
         ) : null}
@@ -157,6 +168,7 @@ export function TextField({
           onSelect={(action) => {
             action.onPress()
             setQuickActionsOpen(false)
+            onQuickActionsOpenChange?.(false)
           }}
         />
       ) : null}

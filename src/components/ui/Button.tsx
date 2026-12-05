@@ -16,6 +16,7 @@ export type ButtonVariant =
   | 'subtle'
   | 'tonal'
   | 'destructive'
+  | 'destructiveGhost'
   | 'ghost'
   | 'icon'
 
@@ -93,6 +94,10 @@ export function Button({
       textColor = colors.error
       borderWidth = 1
       borderColor = colors.outlineVariant
+      break
+    case 'destructiveGhost':
+      background = undefined
+      textColor = colors.error
       break
     case 'ghost':
       background = undefined
