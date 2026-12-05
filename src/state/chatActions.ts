@@ -8,7 +8,7 @@ import {
 } from '../domain/chat/types'
 import { daysInTwelveMonthHorizon, formatSpanishDate } from '../domain/format'
 import { projectCashFlow } from '../domain/projection'
-import type { FinancialState, MovementRule } from '../domain/types'
+import type { FinancialState, MovementRule, PocketId } from '../domain/types'
 import { useFinancialStore } from './FinancialStore'
 
 export type ChatUndo =
@@ -17,6 +17,7 @@ export type ChatUndo =
   | { kind: 'register_and_pay'; ruleId: string; occurrenceKey: string }
   | { kind: 'uncollect_receivable'; receivableId: string }
   | { kind: 'undo_debt_installment'; debtId: string }
+  | { kind: 'reverse_transfer'; from: PocketId; to: PocketId; amount: number }
 
 export interface ChatUndoHandlers {
   deleteRule: (ruleId: string) => void
@@ -27,6 +28,10 @@ export interface ChatUndoHandlers {
     addToOperating: boolean,
   ) => void
   undoDebtInstallment: (debtId: string) => void
+  transferBetweenPockets: (input: { from: PocketId; to: PocketId; amount: number }) => {
+    ok: boolean
+    error?: string
+  }
 }
 
 export interface ChatReceipt {
@@ -77,6 +82,13 @@ export function applyChatUndo(undo: ChatUndo, handlers: ChatUndoHandlers): void 
       return
     case 'undo_debt_installment':
       handlers.undoDebtInstallment(undo.debtId)
+      return
+    case 'reverse_transfer':
+      handlers.transferBetweenPockets({
+        from: undo.to,
+        to: undo.from,
+        amount: undo.amount,
+      })
   }
 }
 
@@ -137,6 +149,7 @@ export function useChatActions() {
     payRuleOccurrence,
     markReceivableCollected,
     undoDebtInstallment,
+    transferBetweenPockets,
     todayISO,
   } = useFinancialStore()
 
@@ -226,9 +239,16 @@ export function useChatActions() {
         toggleOccurrencePaid,
         markReceivableCollected,
         undoDebtInstallment,
+        transferBetweenPockets,
       })
     },
-    [deleteRule, markReceivableCollected, toggleOccurrencePaid, undoDebtInstallment],
+    [
+      deleteRule,
+      markReceivableCollected,
+      toggleOccurrencePaid,
+      transferBetweenPockets,
+      undoDebtInstallment,
+    ],
   )
 
   return { execute, undo }

@@ -9,4 +9,5 @@ export declare class AccessibilityControl extends HybridObject {
   public constructor()
   configure(view: View, label: string, role: string, enabled: boolean, checked: boolean, onActivate: () => void): void
   clear(view: View): void
+  getFontScale(): number
 }

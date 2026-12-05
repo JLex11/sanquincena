@@ -6,13 +6,17 @@ import { useTheme } from '../../../theme/tokens'
 export interface HandoffCardProps {
   handoff: ChatHandoff
   onOpen: () => void
+  /** Confirms the transfer directly from the handoff instead of opening the form. */
+  onConfirm?: () => void
+  confirmLabel?: string
 }
 
 /**
- * A parsed debt, receivable or transfer intent. The chat never mutates money:
- * this card only opens the existing form so the user can confirm it.
+ * A parsed debt, receivable or transfer intent. Debt and receivable handoffs
+ * only open the existing form; a transfer can be confirmed here directly with
+ * an undoable receipt, or opened in the form when the user wants to edit it.
  */
-export function HandoffCard({ handoff, onOpen }: HandoffCardProps) {
+export function HandoffCard({ handoff, onOpen, onConfirm, confirmLabel }: HandoffCardProps) {
   const { colors, radii, spacing, typography } = useTheme()
 
   return (
@@ -51,17 +55,45 @@ export function HandoffCard({ handoff, onOpen }: HandoffCardProps) {
         fontWeight={typography.bodySm.fontWeight}
         numberOfLines={2}
       >
-        Se abre el formulario para confirmar.
+        {onConfirm
+          ? 'Confirma la transferencia o ábrela en el formulario.'
+          : 'Se abre el formulario para confirmar.'}
       </Text>
 
-      <Button
-        variant="primary"
-        size="sm"
-        title="Abrir formulario"
-        accessibilityLabel={`Abrir formulario: ${handoff.label}`}
-        onPress={onOpen}
-        layout={{ alignSelf: 'flex-start', marginTop: spacing.xs }}
-      />
+      {onConfirm ? (
+        <View
+          layout={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: spacing.sm,
+            marginTop: spacing.xs,
+          }}
+        >
+          <Button
+            variant="primary"
+            size="sm"
+            title={confirmLabel ?? 'Transferir ahora'}
+            accessibilityLabel={`${confirmLabel ?? 'Transferir ahora'}: ${handoff.label}`}
+            onPress={onConfirm}
+          />
+          <Button
+            variant="ghost"
+            size="sm"
+            title="Abrir formulario"
+            accessibilityLabel={`Abrir formulario: ${handoff.label}`}
+            onPress={onOpen}
+          />
+        </View>
+      ) : (
+        <Button
+          variant="primary"
+          size="sm"
+          title="Abrir formulario"
+          accessibilityLabel={`Abrir formulario: ${handoff.label}`}
+          onPress={onOpen}
+          layout={{ alignSelf: 'flex-start', marginTop: spacing.xs }}
+        />
+      )}
     </Card>
   )
 }

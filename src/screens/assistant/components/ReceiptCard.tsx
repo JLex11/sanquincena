@@ -25,6 +25,8 @@ function receiptTitle(receipt: ChatReceipt): string {
       return 'Cuota pagada'
     case 'unpay_occurrence':
       return 'Pagado'
+    case 'reverse_transfer':
+      return 'Transferencia'
   }
 }
 

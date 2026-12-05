@@ -186,6 +186,7 @@ export function AssistantScreen() {
     markReceiptPaid,
     collectReceivable,
     payDebt,
+    transferFromHandoff,
     refreshAnswer,
     undo,
     clear,
@@ -418,7 +419,16 @@ export function AssistantScreen() {
 
         {showLive && !topCandidate && handoff ? (
           <EnteringView>
-            <HandoffCard handoff={handoff} onOpen={() => openHandoff(handoff)} />
+            <HandoffCard
+              handoff={handoff}
+              onOpen={() => openHandoff(handoff)}
+              onConfirm={
+                handoff.intent === 'transfer_pockets'
+                  ? () => transferFromHandoff(handoff.prefill)
+                  : undefined
+              }
+              confirmLabel={handoff.intent === 'transfer_pockets' ? 'Transferir ahora' : undefined}
+            />
           </EnteringView>
         ) : null}
 

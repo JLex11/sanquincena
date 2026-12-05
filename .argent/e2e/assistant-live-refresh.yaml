@@ -12,22 +12,29 @@ steps:
       text: "cuanto tengo"
   - tap: { text: 'Enviar mensaje' }
   - await: { visible: { text: 'Saldo real' } }
-  # La transferencia cambia los bolsillos y deja obsoleta la tarjeta anterior.
+  # La transferencia se confirma desde el handoff, sin abrir el formulario.
   - tap: { text: 'Mensaje para el asistente' }
   - tool: paste
     args:
       text: "pasa 100 mil a la remunerada"
   - await: { visible: { text: 'Abrir formulario' } }
-  - tap: { text: 'Abrir formulario' }
-  - await: { visible: { text: 'Transferir entre bolsillos' } }
+  - assert: { visible: { text: 'Transferir ahora' } }
   - tap: { text: 'Transferir ahora' }
-  - await: { visible: { text: 'Cerrar asistente' } }
+  - await: { visible: { text: 'Transferencia' } }
   # La tarjeta vieja se refresca con los nuevos saldos por bolsillo.
   - scroll-to:
       target: { text: 'Actualizar respuesta' }
   - tap: { text: 'Actualizar respuesta' }
   - await: { visible: { text: '1.710.000' } }
   - assert: { visible: { text: '4.300.000' } }
+  # Deshacer crea la transferencia inversa y la tarjeta vuelve a quedar vieja.
+  - tap: { text: 'Deshacer' }
+  - await: { visible: { text: 'Deshecho' } }
+  - scroll-to:
+      target: { text: 'Actualizar respuesta' }
+  - tap: { text: 'Actualizar respuesta' }
+  - await: { visible: { text: '1.810.000' } }
+  - assert: { visible: { text: '4.200.000' } }
   - tap: { text: 'Cerrar asistente' }
   - await: { visible: { text: 'Ajustar saldo real hoy' } }
   - await: { idle: true }

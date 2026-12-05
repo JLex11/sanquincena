@@ -18,6 +18,12 @@ final class HybridAccessibilityControl: HybridAccessibilityControlSpec {
     }
   }
 
+  func getFontScale() throws -> Double {
+    let scale = UIFontMetrics(forTextStyle: .body).scaledValue(for: 17.0) / 17.0
+    guard scale.isFinite, scale > 0 else { return 1 }
+    return scale
+  }
+
   func clear(view: any HybridViewSpec) throws {
     let nativeView = view.view
     if nativeView is UITextField || nativeView is UITextView {

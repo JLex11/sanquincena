@@ -10,9 +10,10 @@ import type {
   QueryReferenceKind,
   QuerySpec,
 } from '../../domain/chat/query/types'
-import type { ChatCandidate, ChatSlot } from '../../domain/chat/types'
+import type { ChatCandidate, ChatSlot, TransferHandoffPrefill } from '../../domain/chat/types'
 import { EXECUTION_SCORE_THRESHOLD } from '../../domain/chat/types'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
+import type { PocketId } from '../../domain/types'
 import type { ChatReceipt, ChatUndo } from '../../state/chatActions'
 import { useChatActions } from '../../state/chatActions'
 import { useFinancialStore } from '../../state/FinancialStore'
@@ -71,6 +72,7 @@ export interface ChatSession {
   markReceiptPaid: (turnId: string) => void
   collectReceivable: (turnId: string, row: AnswerReceivableRow) => void
   payDebt: (turnId: string, debtId: string, dateISO: string) => void
+  transferFromHandoff: (prefill: TransferHandoffPrefill) => void
   refreshAnswer: (turnId: string) => void
   undo: (turnId: string) => void
   clear: () => void
@@ -81,6 +83,11 @@ export interface ChatSession {
 const PARSE_DEBOUNCE_MS = 80
 const MAX_TURNS = 30
 const MAX_QUERY_HISTORY = 5
+
+const POCKET_LABELS: Record<PocketId, string> = {
+  operating: 'Operativa',
+  remunerated: 'Remunerado',
+}
 
 /**
  * Identity of a query for history dedupe. Built from the resolved fields in a
@@ -134,6 +141,7 @@ export function useChatSession(): ChatSession {
     toggleOccurrencePaid,
     markReceivableCollected,
     payDebtInstallment,
+    transferBetweenPockets,
     stateRevision,
   } = useFinancialStore()
   const { execute, undo: undoReceipt } = useChatActions()
@@ -538,6 +546,45 @@ export function useChatSession(): ChatSession {
     [appendNote, appendReceipt, fullYearProjection, payDebtInstallment, state.debts],
   )
 
+  const transferFromHandoff = useCallback(
+    (prefill: TransferHandoffPrefill) => {
+      const amount = prefill.amount
+      if (amount === undefined || amount <= 0) {
+        appendNote({
+          tone: 'warning',
+          title: 'Falta el monto',
+          body: 'Indica cuánto quieres transferir e inténtalo de nuevo.',
+        })
+        return
+      }
+
+      const from: PocketId = prefill.from ?? 'operating'
+      const to: PocketId = from === 'operating' ? 'remunerated' : 'operating'
+      const result = transferBetweenPockets({ from, to, amount })
+      if (!result.ok) {
+        appendNote({
+          tone: 'warning',
+          title: 'No se pudo transferir',
+          body: result.error ?? 'Inténtalo de nuevo.',
+        })
+        return
+      }
+
+      setInput('')
+      setInterpretation(null)
+      focusInput()
+      const direction = `${POCKET_LABELS[from]} → ${POCKET_LABELS[to]}`
+      appendReceipt(
+        {
+          summary: `Transferencia · ${direction}`,
+          undo: { kind: 'reverse_transfer', from, to, amount },
+        },
+        `${formatCOP(amount)} · ${direction}`,
+      )
+    },
+    [appendNote, appendReceipt, focusInput, transferBetweenPockets],
+  )
+
   const undo = useCallback(
     (turnId: string) => {
       const turn = turnsRef.current.find((item) => item.id === turnId)
@@ -596,6 +643,7 @@ export function useChatSession(): ChatSession {
     markReceiptPaid,
     collectReceivable,
     payDebt,
+    transferFromHandoff,
     refreshAnswer,
     undo,
     clear,

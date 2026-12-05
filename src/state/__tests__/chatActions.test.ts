@@ -116,6 +116,10 @@ describe('applyChatUndo', () => {
         markReceivableCollected: (receivableId, collected) =>
           calls.push(`collect:${receivableId}:${String(collected)}`),
         undoDebtInstallment: (debtId) => calls.push(`undoDebt:${debtId}`),
+        transferBetweenPockets: ({ from, to, amount }) => {
+          calls.push(`transfer:${from}:${to}:${amount}`)
+          return { ok: true }
+        },
       },
     )
     expect(calls).toEqual(['delete:rule-1'])
@@ -131,6 +135,10 @@ describe('applyChatUndo', () => {
         markReceivableCollected: (receivableId, collected) =>
           calls.push(`collect:${receivableId}:${String(collected)}`),
         undoDebtInstallment: (debtId) => calls.push(`undoDebt:${debtId}`),
+        transferBetweenPockets: ({ from, to, amount }) => {
+          calls.push(`transfer:${from}:${to}:${amount}`)
+          return { ok: true }
+        },
       },
     )
     expect(calls).toEqual(['pay:rule-1:2026-12-04:false'])
@@ -149,6 +157,10 @@ describe('applyChatUndo', () => {
       markReceivableCollected: (receivableId, collected) =>
         calls.push(`collect:${receivableId}:${String(collected)}`),
       undoDebtInstallment: (debtId) => calls.push(`undoDebt:${debtId}`),
+      transferBetweenPockets: ({ from, to, amount }) => {
+        calls.push(`transfer:${from}:${to}:${amount}`)
+        return { ok: true }
+      },
     })
     expect(calls).toEqual(['pay:rule-1:2026-12-04:false', 'delete:rule-1'])
   })
@@ -168,6 +180,10 @@ describe('applyChatUndo', () => {
         markReceivableCollected: (receivableId, collected) =>
           calls.push(`collect:${receivableId}:${String(collected)}`),
         undoDebtInstallment: (debtId) => calls.push(`undoDebt:${debtId}`),
+        transferBetweenPockets: ({ from, to, amount }) => {
+          calls.push(`transfer:${from}:${to}:${amount}`)
+          return { ok: true }
+        },
       },
     )
     expect(paid.size).toBe(0)
@@ -184,6 +200,10 @@ describe('applyChatUndo', () => {
         markReceivableCollected: (receivableId, collected, addToOperating) =>
           calls.push(`collect:${receivableId}:${String(collected)}:${String(addToOperating)}`),
         undoDebtInstallment: (debtId) => calls.push(`undoDebt:${debtId}`),
+        transferBetweenPockets: ({ from, to, amount }) => {
+          calls.push(`transfer:${from}:${to}:${amount}`)
+          return { ok: true }
+        },
       },
     )
     expect(calls).toEqual(['collect:rec-1:false:false'])
@@ -199,8 +219,31 @@ describe('applyChatUndo', () => {
         markReceivableCollected: (receivableId, collected) =>
           calls.push(`collect:${receivableId}:${String(collected)}`),
         undoDebtInstallment: (debtId) => calls.push(`undoDebt:${debtId}`),
+        transferBetweenPockets: ({ from, to, amount }) => {
+          calls.push(`transfer:${from}:${to}:${amount}`)
+          return { ok: true }
+        },
       },
     )
     expect(calls).toEqual(['undoDebt:debt-1'])
+  })
+
+  test('reverses a pocket transfer in the opposite direction', () => {
+    const calls: string[] = []
+    applyChatUndo(
+      { kind: 'reverse_transfer', from: 'operating', to: 'remunerated', amount: 200_000 },
+      {
+        deleteRule: (ruleId) => calls.push(`delete:${ruleId}`),
+        toggleOccurrencePaid: (key, paid) => calls.push(`pay:${key}:${String(paid)}`),
+        markReceivableCollected: (receivableId, collected) =>
+          calls.push(`collect:${receivableId}:${String(collected)}`),
+        undoDebtInstallment: (debtId) => calls.push(`undoDebt:${debtId}`),
+        transferBetweenPockets: ({ from, to, amount }) => {
+          calls.push(`transfer:${from}:${to}:${amount}`)
+          return { ok: true }
+        },
+      },
+    )
+    expect(calls).toEqual(['transfer:remunerated:operating:200000'])
   })
 })

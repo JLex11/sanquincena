@@ -1,5 +1,6 @@
 package com.margelo.nitro.app.accessibilitycontrol
 
+import android.content.res.Resources
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.EditText
@@ -33,6 +34,8 @@ class HybridAccessibilityControl : HybridAccessibilityControlSpec() {
     native.contentDescription = null
     native.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
   }
+
+  override fun getFontScale(): Double = Resources.getSystem().configuration.fontScale.toDouble()
 
   companion object : HybridAccessibilityControlSpec.Companion {
     override fun constructor() = HybridAccessibilityControl()

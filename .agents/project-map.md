@@ -11,7 +11,7 @@
 > (UI y tokens), [docs/patches.md](../docs/patches.md) (parches de NitroUI),
 > [README.md](../README.md) (producto).
 >
-> Revisión: 2026-12-05 · NitroUI 0.3.0 · 874 pruebas en 52 archivos.
+> Revisión: 2026-12-05 · NitroUI 0.3.0 · 883 pruebas en 53 archivos.
 
 ## 1. En 30 segundos
 
@@ -54,7 +54,7 @@ archivos en el orden indicado y solo después explora vecinos.
 | `src/state/chatActions.ts` | Ejecuta y deshace candidatas del asistente; incluye «Registrar y pagar» atómico y undo compuesto. | Tocas el registro, el pago o el deshacer del chat. |
 | `src/storage/kv.ts` | Adaptador síncrono MMKV/memoria. | Pruebas o inicialización de almacenamiento. |
 | `src/storage/repository.ts` | Claves, lectura/escritura y recuperación. | Cambias el formato persistido o agregas una preferencia. |
-| `src/theme/tokens.ts` | Paletas clara/oscura, spacing, radios, tipografía, motion, fuentes y helpers. | Cualquier decisión visual. |
+| `src/theme/tokens.ts` | Paletas clara/oscura, spacing, radios, tipografía escalada por el ajuste del sistema (`fontScale` 1–1.3), motion, fuentes y helpers. | Cualquier decisión visual o de accesibilidad tipográfica. |
 | `src/types/bun-test.d.ts` | Tipos de `bun:test`. | Rara vez; no es código de producto. |
 
 ### 2.2 Dominio puro (`src/domain`) — sin React, UI, storage ni estado
@@ -124,13 +124,13 @@ regla sin prueba, créala ahí antes de tocar `projection.ts`, `amortization.ts`
 | `debts/` | `DeudasYPorCobrarScreen` (deudas + por cobrar), `DeudaDetalleScreen` (tabla de cuotas), `DeudaFormSheet`, `PorCobrarFormSheet`, `SimularAbonoSheet`. |
 | `movements/` | `MovimientosYBolsillosScreen` (bolsillos + reglas), `MovimientoFormSheet`, `TransferirBolsillosSheet`, `ConfigurarBolsilloSheet`, `RespaldoJsonSheet`, `FormParts.tsx` (helpers locales). |
 | `profile/` | `PerfilConfigScreen` (nombre, tema, horizonte, respaldo, reset). |
-| `assistant/` | `AssistantScreen` (chat modal, `TurnRow` memoizado, etiqueta de referencia y «Actualizar respuesta» cuando la revisión del store cambió), `useChatSession` (historial de 5 consultas, respuestas congeladas con `stateRevision`, refresco tras pagar/cobrar, undo y chips contextuales), composer, `HandoffCard`, `LiveAnswerPreview` (modelo compacto en `livePreview.ts` + botón Responder), tarjetas de sugerencia/recibo/nota y tarjetas de respuesta (`components/answer/`) para métricas, desglose, tendencia, eventos con «Marcar pagado» y badge «Atrasado», comparación, proyección con minigráfica, deudas con «Pagar cuota», cobros con «Marcar cobrado» y aclaraciones. Incluye `assistantFilterLink.ts` para el deep link, también de rendimientos. | Cualquier cambio del asistente conversacional, consultas, seguimientos, referencias, handoffs, pagos/cobros desde el chat, respuestas vivas, vista previa, gráficas o composer. |
+| `assistant/` | `AssistantScreen` (chat modal, `TurnRow` memoizado, etiqueta de referencia y «Actualizar respuesta» cuando la revisión del store cambió), `useChatSession` (historial de 5 consultas, respuestas congeladas con `stateRevision`, refresco tras pagar/cobrar, undo, transferencia directa desde handoff y chips contextuales), composer, `HandoffCard` (con confirmación de transferencia), `LiveAnswerPreview` (modelo compacto en `livePreview.ts` + botón Responder), tarjetas de sugerencia/recibo/nota y tarjetas de respuesta (`components/answer/`) para métricas, desglose, tendencia, eventos con «Marcar pagado» y badge «Atrasado», comparación, proyección con minigráfica, deudas con «Pagar cuota», cobros con «Marcar cobrado» y aclaraciones. Incluye `assistantFilterLink.ts` para el deep link, también de rendimientos. | Cualquier cambio del asistente conversacional, consultas, seguimientos, referencias, handoffs, pagos/cobros/transferencias desde el chat, respuestas vivas, vista previa, gráficas o composer. |
 
 ### 2.6 Nativos y pruebas
 
 | Ruta | Rol |
 | --- | --- |
-| `Modules/AccessibilityControl/` | Módulo Nitro para activar controles con lector de pantalla. |
+| `Modules/AccessibilityControl/` | Módulo Nitro para activar controles con lector de pantalla y leer la escala tipográfica del sistema (`getFontScale`). |
 | `Modules/BackupFiles/` | Módulo Nitro para elegir/guardar archivos JSON. |
 | `Modules/QuickAddOverlay/` | Módulo Nitro + servicio + Activity translúcida de la burbuja (proceso `:quickadd`). |
 | `patches/nitro-ui-navigation@0.3.0.patch` | Incluye `OverlayNavigationMode` para el fondo transparente del overlay. |
@@ -370,6 +370,8 @@ Acción de pantalla
 32. **Rendimientos se filtra como fuente, no como tipo.** El chip `yield` de Línea temporal selecciona `event.source === 'yield'`; «Pendientes» los excluye y «Todos» los conserva. El deep link del asistente usa `initialFilter: 'yield'`.
 33. **La vista previa es compacta, la respuesta enviada es completa.** `livePreviewModel` resume la respuesta en vivo; «Responder» la congela con el query vivo (`respond(undefined, liveQuery)`). Aclaraciones y comparaciones conservan la tarjeta completa porque sus chips son la interacción.
 34. **El ejemplo incluye un rendimiento histórico sin mover caja.** El asiento `yield_accrual` del sample tiene `cashAffected: false` y deltas 0 para que el saldo inicial siga cuadrando; sirve para probar la consulta y el deep link.
+35. **La tipografía honra el ajuste del sistema.** `getFontScale` nativo se lee una vez y `useTheme` escala `fontSize`/`lineHeight` con clamp [1, 1.3]; si el módulo falla, se usa 1. No se escala el espaciado ni los radios.
+36. **La transferencia directa es un handoff confirmado, no automático.** «Transferir ahora» ejecuta `transferBetweenPockets`; el recibo ofrece `reverse_transfer`, que crea la transferencia inversa. «Abrir formulario» sigue disponible.
 
 ## 9. Trampas conocidas (retrabajo ya pagado)
 
@@ -405,6 +407,8 @@ Acción de pantalla
 | Los rendimientos no se podían aislar en Línea temporal | El filtro solo tenía tipo y pendientes | Chip `yield` + deep link desde la tarjeta | Fase 3.4 |
 | «debo 2 millones…» o «me debe Laura 350 mil» se registraban como movimientos | Faltaban marcadores de estado de deuda/cobro | Statement guards antes de la rama interrogativa | Fase 3.4 |
 | La vista previa en vivo mostraba una tarjeta completa | Se reutilizaba `AnswerCard` antes de enviar | `LiveAnswerPreview` compacto + «Responder» | Fase 3.5 |
+| El texto no cambiaba con el tamaño de fuente del sistema | NitroUI no expone fontScale y la tipografía era fija | `getFontScale` en el módulo de accesibilidad + `useTheme` escalado | Fase 3.6 |
+| El handoff de transferencia solo abría el formulario | Faltaba una confirmación dentro del chat | Botón «Transferir ahora» + recibo con transferencia inversa | Fase 3.6 |
 | Los chips de la vista previa parcheaban la última consulta congelada | `respond` sin `sourceQuery` priorizaba `lastQueryRef` | Pasar `interpretation.query` como fuente | Fase 3.5 |
 | Tras reiniciar el emulador la app crashea con `registerRoot` | El proceso queda sin el bundle/registro nativo del dev server | Reinstalar/relanzar con `bun run android --device emulator-5554`; no es un bug de la consulta | Entorno |
 | Alias del store duplicados | Se mantenían dos nombres para la misma acción | Usar los nombres canónicos de la sección 7 | Sesión “Limpieza de API…” |
