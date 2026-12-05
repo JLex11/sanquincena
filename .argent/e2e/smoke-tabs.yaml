@@ -1,0 +1,20 @@
+version: 2
+requires:
+  platform: android
+steps:
+  - launch: com.sanquincena
+  # La barra de tabs tiene 4 columnas iguales. Se usan coordenadas normalizadas
+  # para esquivar el pill de warnings de desarrollo, que se superpone al centro
+  # de las tabs cuando aparece en Línea temporal.
+  - tap: { x: 0.125, y: 0.9455 }
+  - await: { visible: { text: 'Ajustar saldo real hoy' } }
+  - await: { idle: true }
+  - tap: { x: 0.30, y: 0.9455 }
+  - await: { visible: { text: 'Pendientes' } }
+  - await: { idle: true }
+  - tap: { x: 0.70, y: 0.9455 }
+  - await: { visible: { text: 'Deudas y por cobrar' } }
+  - await: { idle: true }
+  - tap: { x: 0.90, y: 0.9455 }
+  - await: { visible: { text: 'Bolsillos' } }
+  - await: { idle: true }

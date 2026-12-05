@@ -1,0 +1,10 @@
+version: 2
+requires:
+  platform: android
+executionPrerequisite: App installed and showing Resumen with the quick-add FAB
+steps:
+  - tap: { text: 'Abrir acciones rápidas' }
+  - await: { visible: { text: 'Asistente' } }
+  - tap: { text: 'Asistente' }
+  - await: { visible: { text: 'Cerrar asistente' } }
+  - await: { idle: true }

@@ -1,0 +1,113 @@
+# Recetas de SanQuincena
+
+## Dispositivos
+
+| Dispositivo | Serial | Uso |
+| --- | --- | --- |
+| POCO X8 Pro | `HUQ8TK8DKZJBAQTW` | Dispositivo real; overlay, permisos, rendimiento. |
+| MobileDev_API_35 | `emulator-5554` | Fallback si el físico se desconecta; builds/QA. |
+
+```sh
+argent list-devices
+adb devices
+```
+
+## Build e instalación
+
+```sh
+# Build + instalación en el físico
+bun run android --device HUQ8TK8DKZJBAQTW
+
+# Fallback en emulador
+bun run android --device emulator-5554
+
+# Solo verificar que compila, sin instalar
+bun run android --device HUQ8TK8DKZJBAQTW --build-only
+```
+
+- Cambios de JS: recarga el dev server; no hace falta rebuild.
+- Cambios de SVG, iconos, módulos nativos, patches o AndroidManifest: rebuild e instalación.
+- Cambios de módulo Nitro: `bun run nitro-ui prepare` + rebuild.
+- Agrupa cambios nativos; no hagas un build por cada ajuste visual.
+- No detengas el tool-server, el emulador ni el dev server del usuario.
+
+## Abrir, relanzar y verificar
+
+```text
+list-devices
+launch-app { udid: "HUQ8TK8DKZJBAQTW", bundleId: "com.sanquincena" }
+restart-app { udid: "HUQ8TK8DKZJBAQTW", bundleId: "com.sanquincena" }
+foreground-app { udid: "HUQ8TK8DKZJBAQTW" }
+```
+
+No uses `home`/`back` en bucle para llegar a la app. `home` solo es correcto para probar la burbuja fuera de SanQuincena.
+
+## Mapa de UI y labels
+
+| Pantalla / control | Cómo llegar | Label / selector |
+| --- | --- | --- |
+| Tabs | `launch:` | `Resumen`, `Línea temporal`, `Deudas`, `Movimientos` |
+| Perfil | Tab Resumen → header | `Ver perfil y configuración` |
+| FAB | Cualquiera de las 4 tabs | `Abrir acciones rápidas` / `Cerrar menú de acciones` |
+| Menú del FAB | Tocar FAB | `Asistente`, `Gasto o ingreso`, `Nueva deuda`, `Cuenta por cobrar`, `Transferir entre bolsillos` |
+| Asistente | FAB → `Asistente` | header `Cerrar asistente`; composer `Escribe un movimiento…`; enviar `Enviar mensaje`; más `Más opciones del asistente` |
+| Menú del composer | `Más opciones del asistente` | `Abrir formulario`, `Limpiar conversación` |
+| Cerrar sheet | Sheet abierto | `Cerrar` |
+| Guardar movimiento | `Gasto o ingreso` | `Cancelar`, `Guardar` |
+| Overlay | Perfil → `Acceso rápido` | toggle `Botón flotante sobre otras apps`; botón `Conceder permiso para mostrarse sobre otras apps` |
+
+Los labels son la fuente actual; si agregas un identificador estable, actualiza `references/selectors.md`.
+
+## Flujos grabados (canónicos)
+
+| Flujo | Archivo | Qué cubre |
+| --- | --- | --- |
+| `smoke-tabs` | `.argent/e2e/smoke-tabs.yaml` | launch → Resumen → Línea temporal → Deudas → Movimientos. |
+| `quick-add-form` | `.argent/e2e/quick-add-form.yaml` | FAB → Gasto o ingreso → monto 45.000 → Cancelar. |
+| `assistant-query` | `.argent/e2e/assistant-query.yaml` | `run:` del fragmento → pegar consulta → “Este mes · Pagado” → cerrar. |
+| `open-assistant` (fragmento) | `.argent/e2e/fragments/open-assistant.yaml` | Prefijo FAB → Asistente; lo reutiliza `assistant-query`. |
+
+Suite: `.argent/e2e/suite.config.yaml`.
+
+```sh
+argent e2e run .argent/e2e --device emulator-5554
+```
+
+Notas de implementación:
+
+- `smoke-tabs` usa coordenadas normalizadas de la barra de tabs (4 columnas iguales) para esquivar el pill de warnings de desarrollo, que se superpone al centro de las tabs.
+- `quick-add-form` usa el frame del campo Monto porque el label `Monto` y el campo comparten texto; es una excepción de coordenada documentada.
+- `assistant-query` usa `paste` porque el composer controlado pierde caracteres con `keyboard` en Android. Verifica el valor antes de enviar.
+- `smoke-tabs` y `quick-add-form` se reprodujeron dos veces; la suite pasó limpia en ~1 min antes de que un cambio ajeno en `src/domain/chat/*` rompiera el bundle (`./query/followUp` no existe). El prefijo `open-assistant` quedó extraído; falta el replay final de `assistant-query` cuando ese árbol compile.
+- Si el bundle está roto, no sigas grabando UI: primero resuelve el error de build ajeno.
+
+### Overlay
+
+1. Perfil → `Botón flotante sobre otras apps`.
+2. Si falta permiso: `Conceder permiso para mostrarse sobre otras apps` (o `settings-permissions`).
+3. Vuelve a la app; activa el toggle.
+4. `button home` para salir; verifica la burbuja.
+5. Toca la burbuja; verifica el menú y una hoja.
+6. Vuelve a SanQuincena; la burbuja debe ocultarse.
+
+## Logs
+
+```sh
+adb -s HUQ8TK8DKZJBAQTW logcat -d -v brief -t 1200 | rg -i 'com.sanquincena|QuickAdd|AndroidRuntime'
+```
+
+- Ignora `DynamicIslandEventCoordinator` de MIUI/HyperOS.
+- Para el proceso overlay, filtra `:quickadd` y `QuickAdd`.
+- Para arranque nativo, usa `native-profiler-*` (Perfetto), no el profiler de RN.
+
+## Problemas conocidos
+
+| Síntoma | Causa | Qué hacer |
+| --- | --- | --- |
+| Dos iconos se ven en JS pero en la app están en blanco | El APK no tiene los SVG nuevos | Rebuild con `bun run android` y reinstalar. |
+| El dispositivo físico se desconecta | Cable/USB | Continúa en `emulator-5554`; no reinicies la investigación. |
+| Aparece “Dev Servers” en debug | `QuickAddActivity` sin `NitroUIDevServerURL` | Elige “This computer” o lanza con el extra del CLI. |
+| La burbuja no aparece | Servicio iniciado antes de que la Activity tenga foco | Inicia desde `MainActivity.onResume`; revisa permiso de overlay. |
+| La app muestra datos viejos tras el overlay | MMKV multi-proceso | `reloadFromStorage` al reanudar; no asumas que el estado se actualizó. |
+| El sheet no llega bajo la status bar | Grabber nativo reserva 48 dp | Píldora propia + clip; no actives el grabber nativo. |
+| La build release se queda en splash en el emulador | Release firmada con debug probada el 2026-12-04 | Para E2E usa debug; no cambies a release sin validar el arranque. |

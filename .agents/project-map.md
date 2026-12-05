@@ -422,7 +422,11 @@ Device Android: `bun run android --device HUQ8TK8DKZJBAQTW`. Paquete `com.sanqui
 inspeccionar: Argent `list-devices`, `describe`, `screenshot`, `launch-app`; logs con
 `adb logcat`. No detengas el tool-server, el emulador ni un dev server del usuario.
 
+Protocolo, encadenado progresivo y recetas: [`.agents/skills/sanquincena-device-qa/SKILL.md`](skills/sanquincena-device-qa/SKILL.md).
+
 ## 12. Mapa de pruebas
+
+Flujos E2E de Argent en `.argent/e2e/`: `smoke-tabs` (tabs), `quick-add-form` (FAB → gasto → monto → cancelar) y `assistant-query` (usa el fragmento `fragments/open-assistant.yaml` y luego consulta → respuesta). Suite: `suite.config.yaml`. Reprodúcelos con `argent e2e run .argent/e2e --device <serial>`.
 
 | Archivo | Qué cubre | Tócalo si… |
 | --- | --- | --- |
@@ -484,6 +488,7 @@ fuente de verdad del código: úsalo solo para entender el porqué de una decisi
 | Argent global para Codex/OpenCode | Config global, dispositivo y límites de las skills RN. |
 | Borde e icono de perfil | `FloatingPill surface={false}` y avatar a 44 para llenar el botón. |
 | Burbuja flotante Android | Proceso `:quickadd`, Activity translúcida, menú anclado, MMKV multiproceso, arranque desde `onResume` y recarga del store. |
+| Auditoría de uso de Argent | Protocolo de dispositivo, encadenado manual→grabado→replay y skill `sanquincena-device-qa`. |
 
 ## 15. Mantenimiento de este documento
 

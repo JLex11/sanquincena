@@ -1,0 +1,23 @@
+version: 2
+requires:
+  platform: android
+steps:
+  - launch: com.sanquincena
+  - tap: { x: 0.125, y: 0.9455 }
+  - await: { visible: { text: 'Ajustar saldo real hoy' } }
+  - tap: { text: 'Abrir acciones rápidas' }
+  - await: { visible: { text: 'Gasto o ingreso' } }
+  - tap: { text: 'Gasto o ingreso' }
+  - await: { visible: { text: 'Nuevo movimiento' } }
+  - await: { idle: true }
+  # El label "Monto" y el campo comparten texto; se usa el frame del campo.
+  # Es una excepción de coordenada documentada, estable en el layout del sheet.
+  - tap: { x: 0.4865, y: 0.631 }
+  - tool: keyboard
+    args:
+      text: "45000"
+      clear: true
+  - assert: { visible: { text: '45.000' } }
+  - tap: { text: 'Cancelar' }
+  - await: { visible: { text: 'Ajustar saldo real hoy' } }
+  - await: { idle: true }
