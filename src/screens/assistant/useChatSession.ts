@@ -572,7 +572,6 @@ export function useChatSession(): ChatSession {
 
       setInput('')
       setInterpretation(null)
-      focusInput()
       const direction = `${POCKET_LABELS[from]} → ${POCKET_LABELS[to]}`
       appendReceipt(
         {
@@ -582,7 +581,7 @@ export function useChatSession(): ChatSession {
         `${formatCOP(amount)} · ${direction}`,
       )
     },
-    [appendNote, appendReceipt, focusInput, transferBetweenPockets],
+    [appendNote, appendReceipt, transferBetweenPockets],
   )
 
   const undo = useCallback(

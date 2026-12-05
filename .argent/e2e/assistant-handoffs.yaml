@@ -10,8 +10,8 @@ steps:
   - tool: paste
     args:
       text: "deuda 2 millones de la tarjeta Nu"
-  - await: { visible: { text: 'Abrir formulario' } }
-  - tap: { text: 'Abrir formulario' }
+  - await: { visible: { text: 'Abrir formulario: Deuda $2.000.000 · Tarjeta nu' } }
+  - tap: { text: 'Abrir formulario: Deuda $2.000.000 · Tarjeta nu' }
   - await: { visible: { text: 'Nueva deuda' } }
   - assert: { visible: { text: '2.000.000' } }
   - tap: { text: 'Cancelar' }
@@ -21,8 +21,8 @@ steps:
   - tool: paste
     args:
       text: "presté 350 mil a Laura"
-  - await: { visible: { text: 'Abrir formulario' } }
-  - tap: { text: 'Abrir formulario' }
+  - await: { visible: { text: 'Abrir formulario: Por cobrar $350.000' } }
+  - tap: { text: 'Abrir formulario: Por cobrar $350.000' }
   - await: { visible: { text: 'Nuevo por cobrar' } }
   - assert: { visible: { text: 'Laura' } }
   - assert: { visible: { text: '350.000' } }
@@ -33,8 +33,9 @@ steps:
   - tool: paste
     args:
       text: "pasa 200 mil a la remunerada"
-  - await: { visible: { text: 'Abrir formulario' } }
-  - tap: { text: 'Abrir formulario' }
+  - await: { visible: { text: 'Abrir formulario: Transferencia $200.000 · Operativa → Remunerado' } }
+  - await: { idle: true }
+  - tap: { text: 'Abrir formulario: Transferencia $200.000 · Operativa → Remunerado' }
   - await: { visible: { text: 'Transferir entre bolsillos' } }
   - assert: { visible: { text: '200.000' } }
   - tap: { text: 'Cancelar' }

@@ -11,13 +11,15 @@ import { ScopeBadge } from './answer/answerParts'
 export interface LiveAnswerPreviewProps {
   answer: ChatAnswer
   onRespond: () => void
+  /** Keyboard-open mode: keep the action visible in the reduced viewport. */
+  compact?: boolean
 }
 
 /**
  * Compact preview of the answer the current text would produce. «Responder»
  * commits it and turns it into a frozen answer card in the conversation.
  */
-export function LiveAnswerPreview({ answer, onRespond }: LiveAnswerPreviewProps) {
+export function LiveAnswerPreview({ answer, onRespond, compact = false }: LiveAnswerPreviewProps) {
   const { colors, fonts, spacing, typography } = useTheme()
   const summaryRef = useRef<ViewRef | null>(null)
   const model = livePreviewModel(answer)
@@ -34,7 +36,11 @@ export function LiveAnswerPreview({ answer, onRespond }: LiveAnswerPreviewProps)
   if (!model) return null
 
   return (
-    <Card variant="low" padding={spacing.md} layout={{ gap: spacing.sm }}>
+    <Card
+      variant="low"
+      padding={compact ? spacing.sm : spacing.md}
+      layout={{ gap: compact ? spacing.xs : spacing.sm }}
+    >
       <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
         <Text
           color={colors.onSurfaceVariant}
@@ -70,7 +76,7 @@ export function LiveAnswerPreview({ answer, onRespond }: LiveAnswerPreviewProps)
             {amountLabel}
           </Text>
         ) : null}
-        {model.caption ? (
+        {!compact && model.caption ? (
           <Text
             color={colors.onSurfaceVariant}
             fontSize={typography.bodySm.fontSize}
@@ -81,7 +87,7 @@ export function LiveAnswerPreview({ answer, onRespond }: LiveAnswerPreviewProps)
             {model.caption}
           </Text>
         ) : null}
-        {model.secondary ? (
+        {!compact && model.secondary ? (
           <Text
             color={colors.onSurfaceVariant}
             fontSize={typography.bodySm.fontSize}

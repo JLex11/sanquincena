@@ -437,6 +437,7 @@ export function AssistantScreen() {
             {livePreview ? (
               <LiveAnswerPreview
                 answer={liveAnswer}
+                compact={keyboardOpen}
                 onRespond={() => respond(undefined, liveQuery)}
               />
             ) : (

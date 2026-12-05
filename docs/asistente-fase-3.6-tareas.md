@@ -3,7 +3,9 @@
 > Estado: completada · 2026-12-05 · Base: commit `63d86e1`.
 > Objetivo: escalar la tipografía con el ajuste del sistema y permitir confirmar una transferencia desde el handoff, sin salir del chat, con undo.
 >
-> **Resultado:** 883 pruebas en 53 archivos. Módulo nativo `getFontScale`, tipografía 1–1.3, transferencia directa con inversa, build Android validado y 14 flujos e2e en dos pasadas. POCO físico e iOS siguen sin estar disponibles en este entorno; TalkBack se auditó por árbol de accesibilidad, no con un pase gestual completo.
+> **Resultado:** 883 pruebas en 53 archivos. Módulo nativo `getFontScale`, tipografía 1–1.3, transferencia directa con inversa, build Android validado y 14 flujos e2e en dos pasadas antes de la QA física.
+>
+> **QA física (POCO `HUQ8TK8DKZJBAQTW`):** build instalado y app arrancada; se validaron vista previa compacta con teclado, tipografía escalada, «Responder», handoff de transferencia directa, refresco de respuesta y el formulario de transferencia. Se corrigieron dos hallazgos reales: el composer descartaba `markedTextRange` en Android y «Responder» quedaba oculto con el teclado abierto (ahora hay modo compacto). El runner no soporta `paste` en dispositivo físico; la entrada se hizo con `adb shell input text` carácter por carácter. El undo de transferencia quedó cubierto por e2e en emulador tras un Fast Refresh; TalkBack no se activó para no alterar el dispositivo. iOS sigue no disponible en este entorno.
 
 ## 1. Lanes
 

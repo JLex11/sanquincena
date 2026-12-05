@@ -1,3 +1,4 @@
+import { Platform } from 'nitro-ui-core'
 import {
   Image,
   type ImageProps,
@@ -107,7 +108,10 @@ export function ChatComposer({
 
   const handleTextChanged = useCallback(
     (change: TextInputChange) => {
-      if (change.markedTextRange !== undefined) return
+      // iOS composition needs to stay native until the IME commits. Android
+      // (Gboard and adb input) reports a marked range continuously, so ignoring
+      // it drops most of the typed characters.
+      if (Platform.OS === 'ios' && change.markedTextRange !== undefined) return
       lastSyncedRef.current = change.text
       onChangeText(change.text)
     },

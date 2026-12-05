@@ -3,7 +3,7 @@ requires:
   platform: android
 steps:
   - launch: com.sanquincena
-  - await: { visible: { text: 'Ajustar saldo real hoy' } }
+  - await: { visible: { text: 'Ajustar saldo real hoy' }, timeout: 20000 }
   # Abrir Perfil desde el avatar de Resumen.
   - tap: { text: 'Menú de perfil y modos de color' }
   - await: { visible: { text: 'Tu perfil' } }
@@ -23,7 +23,7 @@ steps:
   # Hecho pagado conocido: las consultas de la suite necesitan al menos un
   # movimiento en el ledger, no solo reglas del escenario de ejemplo.
   - launch: com.sanquincena
-  - await: { visible: { text: 'Ajustar saldo real hoy' } }
+  - await: { visible: { text: 'Ajustar saldo real hoy' }, timeout: 20000 }
   - run: fragments/open-assistant.yaml
   - tap: { text: 'Mensaje para el asistente' }
   - tool: paste

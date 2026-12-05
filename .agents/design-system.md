@@ -325,6 +325,7 @@ Estado local en el sheet, validación al escribir y al guardar, error junto al c
 - La vista previa en vivo usa una tarjeta compacta (`--low`) con overline, título, cifra, caption y un único botón «Responder». Las aclaraciones y comparaciones conservan la tarjeta completa porque sus chips son la interacción.
 - La tipografía escala con el ajuste del sistema entre 1 y 1.3; el espaciado y los radios no cambian. Los botones y tarjetas deben tolerar ese crecimiento sin recortar texto.
 - El handoff de transferencia puede confirmarse con «Transferir ahora» o abrirse en el formulario; la confirmación directa deja un recibo con Deshacer (transferencia inversa).
+- Con el teclado abierto, la vista previa compacta oculta caption y línea secundaria para que «Responder» quede visible; la tarjeta congelada no se compacta.
 - La tarjeta de comparación muestra los dos períodos, una frase de delta y nunca repite los montos en el resumen.
 - Las respuestas se congelan al enviar; las filas se memoizan y no se usa `<Canvas>` dentro de la `List`.
 

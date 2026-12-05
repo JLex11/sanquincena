@@ -372,6 +372,8 @@ Acción de pantalla
 34. **El ejemplo incluye un rendimiento histórico sin mover caja.** El asiento `yield_accrual` del sample tiene `cashAffected: false` y deltas 0 para que el saldo inicial siga cuadrando; sirve para probar la consulta y el deep link.
 35. **La tipografía honra el ajuste del sistema.** `getFontScale` nativo se lee una vez y `useTheme` escala `fontSize`/`lineHeight` con clamp [1, 1.3]; si el módulo falla, se usa 1. No se escala el espaciado ni los radios.
 36. **La transferencia directa es un handoff confirmado, no automático.** «Transferir ahora» ejecuta `transferBetweenPockets`; el recibo ofrece `reverse_transfer`, que crea la transferencia inversa. «Abrir formulario» sigue disponible.
+37. **El composer acepta composición en Android.** `ChatComposer` ignora `markedTextRange` solo en iOS; en Android actualiza el estado con el texto compuesto. Sin esto, Gboard y la inyección de teclado pierden caracteres.
+38. **La vista previa se compacta con el teclado abierto.** `LiveAnswerPreview` oculta caption/secundario y reduce padding cuando `keyboardOpen`; así «Responder» sigue visible. La respuesta congelada mantiene la tarjeta completa.
 
 ## 9. Trampas conocidas (retrabajo ya pagado)
 
@@ -409,6 +411,9 @@ Acción de pantalla
 | La vista previa en vivo mostraba una tarjeta completa | Se reutilizaba `AnswerCard` antes de enviar | `LiveAnswerPreview` compacto + «Responder» | Fase 3.5 |
 | El texto no cambiaba con el tamaño de fuente del sistema | NitroUI no expone fontScale y la tipografía era fija | `getFontScale` en el módulo de accesibilidad + `useTheme` escalado | Fase 3.6 |
 | El handoff de transferencia solo abría el formulario | Faltaba una confirmación dentro del chat | Botón «Transferir ahora» + recibo con transferencia inversa | Fase 3.6 |
+| En el POCO se perdían caracteres al escribir | El composer descartaba `markedTextRange` también en Android | Aceptar composición en Android y mantener la guarda en iOS | Fase 3.6 |
+| «Responder» quedaba oculto con el teclado abierto en el POCO | La tarjeta compacta no cabía en el viewport reducido | Modo `compact` que oculta caption/secundario | Fase 3.6 |
+| El runner e2e no soporta `paste` en dispositivo físico | `paste` está limitado a emulador | QA física con `adb shell input text` carácter por carácter; suite completa en emulador | Fase 3.6 |
 | Los chips de la vista previa parcheaban la última consulta congelada | `respond` sin `sourceQuery` priorizaba `lastQueryRef` | Pasar `interpretation.query` como fuente | Fase 3.5 |
 | Tras reiniciar el emulador la app crashea con `registerRoot` | El proceso queda sin el bundle/registro nativo del dev server | Reinstalar/relanzar con `bun run android --device emulator-5554`; no es un bug de la consulta | Entorno |
 | Alias del store duplicados | Se mantenían dos nombres para la misma acción | Usar los nombres canónicos de la sección 7 | Sesión “Limpieza de API…” |
@@ -458,7 +463,7 @@ Protocolo, encadenado progresivo y recetas: [`.agents/skills/sanquincena-device-
 
 ## 12. Mapa de pruebas
 
-Flujos E2E de Argent en `.argent/e2e/`: `seed-sample`, `smoke-tabs`, `quick-add-form`, `assistant-query` (usa la vista previa compacta → Responder), `assistant-followups`, `assistant-contextual-chip`, `assistant-context-references`, `assistant-handoffs`, `assistant-live-refresh`, `assistant-actions`, `assistant-overdue`, `assistant-yields-link` (consulta → Ver detalle → filtro Rendimientos), `assistant-receipt-pay` y `assistant-event-pay`. Suite: `suite.config.yaml`; `seed-sample` va primero. Reprodúcelos con `argent e2e run .argent/e2e --device <serial>`.
+Flujos E2E de Argent en `.argent/e2e/`: `seed-sample`, `smoke-tabs`, `quick-add-form`, `assistant-query` (usa la vista previa compacta → Responder), `assistant-followups`, `assistant-contextual-chip`, `assistant-context-references`, `assistant-handoffs`, `assistant-live-refresh`, `assistant-actions`, `assistant-overdue`, `assistant-yields-link` (consulta → Ver detalle → filtro Rendimientos), `assistant-receipt-pay` y `assistant-event-pay`. Suite: `suite.config.yaml`; `seed-sample` va primero. Reprodúcelos con `argent e2e run .argent/e2e --device <serial>`. En dispositivo físico el runner no soporta `paste`; la QA manual usa `adb shell input text` por carácter. El POCO validó build, tipografía, vista previa compacta, handoff de transferencia y refresco de respuesta; el undo de transferencia quedó cubierto por e2e en emulador.
 
 | Archivo | Qué cubre | Tócalo si… |
 | --- | --- | --- |
