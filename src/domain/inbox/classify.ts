@@ -1,0 +1,59 @@
+import type { RejectReason } from './types'
+
+export type Classification =
+  | { kind: 'transaction'; confidence: number }
+  | { kind: 'rejected'; reason: RejectReason; confidence: number }
+
+// Strong verbs describe a completed movement by themselves.
+const STRONG_TRANSACTION_RE =
+  /\b(compraste|pagaste|retiraste|enviaste|transferiste|recibiste un pago|recibiste|te consignaron|consignacion|abono|reverso|reversion|devolucion|anulacion|reembolso|nomina|salario|recarga|suscripcion|pago recibido)\b/
+// Weak nouns need a visible amount: "compra por $45.000" is a transaction,
+// "aprovecha tu proxima compra" is not.
+const WEAK_TRANSACTION_RE = /\b(compra|pago|retiro|transferencia|consumo)\b/
+const AMOUNT_LIKE_RE = /(?:cop|\$)\s?\d|\b\d{1,3}(?:[.,]\d{3})+\b/
+const OTP_RE = /\b(codigo|clave|token|otp|verificacion)\b/
+const OTP_CODE_RE = /\b\d{4,8}\b/
+const LOGIN_RE = /\b(inicio de sesion|nuevo dispositivo|clave dinamica|ingreso a tu cuenta)\b/
+const REMINDER_RE = /\b(recuerda|vence|proximo pago|no olvides|pago programado)\b/
+const MARKETING_RE =
+  /\b(descuento|promocion|aprovecha|beneficio|premio|sorteo|gana|exclusivo|cuotas sin interes)\b|%/
+const STATEMENT_RE = /\b(extracto|estado de cuenta)\b/
+const BALANCE_ONLY_RE = /\b(saldo|cupo|disponible)\b/
+
+/**
+ * Decides whether a bank message is a transaction at all. A strong verb always
+ * wins. Weak nouns need an amount. OTP/login/reminder/statement reject before
+ * the weak path, so "pago programado por $200.000" never becomes a movement.
+ */
+export function classifyMessage(text: string): Classification {
+  if (STRONG_TRANSACTION_RE.test(text)) {
+    return { kind: 'transaction', confidence: 0.9 }
+  }
+
+  if (OTP_RE.test(text) && OTP_CODE_RE.test(text)) {
+    return { kind: 'rejected', reason: 'otp', confidence: 0.95 }
+  }
+  if (LOGIN_RE.test(text)) {
+    return { kind: 'rejected', reason: 'login', confidence: 0.9 }
+  }
+  if (STATEMENT_RE.test(text)) {
+    return { kind: 'rejected', reason: 'statement', confidence: 0.9 }
+  }
+  if (REMINDER_RE.test(text)) {
+    return { kind: 'rejected', reason: 'reminder', confidence: 0.85 }
+  }
+
+  const hasAmount = AMOUNT_LIKE_RE.test(text)
+  if (hasAmount && WEAK_TRANSACTION_RE.test(text)) {
+    return { kind: 'transaction', confidence: 0.75 }
+  }
+
+  if (MARKETING_RE.test(text)) {
+    return { kind: 'rejected', reason: 'marketing', confidence: 0.85 }
+  }
+  if (BALANCE_ONLY_RE.test(text)) {
+    return { kind: 'rejected', reason: 'balance_only', confidence: 0.85 }
+  }
+
+  return { kind: 'rejected', reason: 'not_transaction', confidence: 0.8 }
+}

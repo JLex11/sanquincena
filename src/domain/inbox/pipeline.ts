@@ -1,0 +1,206 @@
+import { addDaysISO } from '../format'
+import { extractAccounts } from './accounts'
+import { findAmountTokens, selectAmount } from './amounts'
+import { extractBalance } from './balance'
+import { classifyMessage } from './classify'
+import { scoreConfidence } from './confidence'
+import { extractMessageDate, isValidISODate } from './dates'
+import { identityFor } from './dedupe'
+import { detectDirection } from './direction'
+import { foldMessage } from './fold'
+import { draftFor } from './interpret'
+import { detectIssuer } from './issuers'
+import { extractMerchant } from './merchant'
+import { findPhoneMasks } from './phones'
+import { extractReference } from './reference'
+import type {
+  AnalyzeOptions,
+  Currency,
+  EngineResult,
+  EngineWarning,
+  MessageEnvelope,
+  TransactionObservation,
+} from './types'
+
+function receivedISO(envelope: MessageEnvelope, options: AnalyzeOptions): string {
+  const candidate = envelope.receivedAtISO.slice(0, 10)
+  if (isValidISODate(candidate)) return candidate
+  if (options.todayISO !== undefined && isValidISODate(options.todayISO)) return options.todayISO
+  return '1970-01-01'
+}
+
+function currencyFor(text: string): Currency {
+  if (/\busd\b|\bus\$/.test(text)) return 'USD'
+  if (/\beur\b|€/.test(text)) return 'EUR'
+  return 'COP'
+}
+
+/**
+ * Single entry point for bank messages. It is pure: masks dates, phones,
+ * accounts, balances and references before choosing the amount, then maps the
+ * observation to the same MovementDraft the chat already knows how to execute.
+ */
+export function analyzeMessage(
+  envelope: MessageEnvelope,
+  options: AnalyzeOptions = {},
+): EngineResult {
+  const body = envelope.body?.trim() ?? ''
+  if (body === '') {
+    return { status: 'rejected', reason: 'not_transaction', confidence: 0.9 }
+  }
+
+  const folded = foldMessage(body)
+  const issuer = detectIssuer(envelope, folded)
+  const classification = classifyMessage(folded)
+  if (classification.kind === 'rejected') {
+    return {
+      status: 'rejected',
+      reason: classification.reason,
+      confidence: classification.confidence,
+    }
+  }
+
+  const received = receivedISO(envelope, options)
+  const dates = extractMessageDate(folded, received)
+  const accounts = extractAccounts(folded)
+  const balance = extractBalance(folded)
+  const reference = extractReference(folded)
+  const masks = [
+    ...dates.masks,
+    ...accounts.masks,
+    ...balance.masks,
+    ...reference.masks,
+    ...findPhoneMasks(folded),
+  ]
+
+  const tokens = findAmountTokens(folded, masks)
+  const selection = selectAmount(tokens, folded)
+  if (selection === null) {
+    return { status: 'review', reason: 'ambiguous_amount', confidence: 0.5 }
+  }
+
+  const direction = detectDirection(folded)
+  if (direction === null) {
+    return { status: 'review', reason: 'direction_unknown', confidence: 0.5 }
+  }
+
+  const merchant = extractMerchant(body, folded, direction.type)
+  const currency = currencyFor(folded)
+  const amount = selection.token.value
+  const party = merchant.merchant ?? merchant.payer ?? merchant.location
+  const warnings: EngineWarning[] = []
+
+  if (selection.ambiguous) warnings.push('amount_ambiguous')
+  if (
+    (direction.type === 'purchase' || direction.type === 'refund') &&
+    merchant.merchant === undefined
+  ) {
+    warnings.push('merchant_missing')
+  }
+  if (dates.source === 'received') warnings.push('date_from_received')
+  if (!direction.explicit) warnings.push('direction_assumed')
+  if (direction.isInstallment) warnings.push('installment_amount')
+  if (direction.type === 'transfer_out') warnings.push('external_transfer')
+  if (currency !== 'COP') warnings.push('currency_unsupported')
+  if (balance.balanceAfter !== undefined && balance.balanceAfter === amount) {
+    warnings.push('balance_matches_amount')
+  }
+
+  const confidence = scoreConfidence({
+    issuerId: issuer.id,
+    hasCurrency: selection.token.hasCurrency,
+    hasAnchor: selection.hasAnchor,
+    amountAmbiguous: selection.ambiguous,
+    directionExplicit: direction.explicit,
+    hasMerchant: party !== undefined,
+    dateSource: dates.source,
+    hasLast4: accounts.accountLast4 !== undefined,
+    hasBalance: balance.balanceAfter !== undefined,
+    hasReference: reference.reference !== undefined,
+  })
+
+  const observation: TransactionObservation = {
+    issuerId: issuer.id,
+    type: direction.type,
+    direction: direction.direction,
+    amount,
+    currency,
+    occurredAtISO: dates.dateISO,
+    dateSource: dates.source,
+    ...(merchant.merchant !== undefined ? { merchant: merchant.merchant } : {}),
+    ...(merchant.concept !== undefined ? { concept: merchant.concept } : {}),
+    ...(merchant.payer !== undefined ? { payer: merchant.payer } : {}),
+    ...(merchant.location !== undefined ? { location: merchant.location } : {}),
+    ...(accounts.accountLast4 !== undefined ? { accountLast4: accounts.accountLast4 } : {}),
+    ...(accounts.counterpartyAccount !== undefined
+      ? { counterpartyAccount: accounts.counterpartyAccount }
+      : {}),
+    ...(accounts.cardKind !== undefined ? { cardKind: accounts.cardKind } : {}),
+    ...(balance.balanceAfter !== undefined ? { balanceAfter: balance.balanceAfter } : {}),
+    ...(reference.reference !== undefined ? { reference: reference.reference } : {}),
+    isInstallment: direction.isInstallment,
+    confidence,
+    evidence: {
+      amount: selection.token.span,
+      ...(merchant.span !== undefined ? { merchant: merchant.span } : {}),
+      ...(dates.span !== undefined ? { date: dates.span } : {}),
+      ...(balance.span !== undefined ? { balance: balance.span } : {}),
+    },
+    warnings,
+  }
+
+  const identity = identityFor(observation)
+  const draft = draftFor(observation)
+
+  if (direction.type === 'card_payment') {
+    return { status: 'review', observation, reason: 'card_payment', confidence, identity }
+  }
+  if (currency !== 'COP') {
+    return { status: 'review', observation, reason: 'foreign_currency', confidence, identity }
+  }
+  if (direction.type === 'transfer_out') {
+    return {
+      status: 'review',
+      observation,
+      draft,
+      reason: 'external_transfer',
+      confidence,
+      identity,
+    }
+  }
+  if (selection.ambiguous) {
+    return {
+      status: 'review',
+      observation,
+      draft,
+      reason: 'ambiguous_amount',
+      confidence,
+      identity,
+    }
+  }
+  if (dates.dateISO > addDaysISO(received, 1)) {
+    return { status: 'review', observation, draft, reason: 'future_date', confidence, identity }
+  }
+  if (direction.isInstallment && /\bcuotas?\s+de\b/.test(folded) && !/\btotal\b/.test(folded)) {
+    return {
+      status: 'review',
+      observation,
+      draft,
+      reason: 'installment_amount',
+      confidence,
+      identity,
+    }
+  }
+  if (confidence < 0.6) {
+    return {
+      status: 'review',
+      observation,
+      draft,
+      reason: 'low_confidence',
+      confidence,
+      identity,
+    }
+  }
+
+  return { status: 'accepted', observation, draft, confidence, identity }
+}
