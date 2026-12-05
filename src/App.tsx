@@ -10,6 +10,8 @@ import { RootNavigator } from './navigation/RootNavigator'
 import { FinancialStoreProvider, useFinancialStore } from './state/FinancialStore'
 import { InboxProvider } from './state/InboxStore'
 import { MessageInboxSync } from './state/MessageInboxSync'
+import { clearMovementRegistry } from './state/movementRegistry'
+import { ReceiptProvider, useReceipts } from './state/ReceiptStore'
 import { useTheme } from './theme/tokens'
 
 export function ApplyTheme() {
@@ -68,6 +70,7 @@ function AppContent() {
     importBackup,
     resetAllData,
   } = useFinancialStore()
+  const { clearAll: clearReceipts } = useReceipts()
   const { colors, spacing, typography } = useTheme()
   const insets = useSafeAreaInsets()
   const [message, setMessage] = useState('')
@@ -148,6 +151,10 @@ function AppContent() {
                 return
               }
               const result = importBackup(pendingImport)
+              if (result.ok) {
+                clearReceipts()
+                clearMovementRegistry()
+              }
               setPendingImport(undefined)
               setMessage(result.ok ? 'Respaldo restaurado.' : result.error)
             }}
@@ -166,6 +173,8 @@ function AppContent() {
                 return
               }
               resetAllData()
+              clearReceipts()
+              clearMovementRegistry()
               setConfirmReset(false)
             }}
           />
@@ -184,13 +193,15 @@ export function App() {
   return (
     <FinancialStoreProvider>
       <InboxProvider>
-        <AppKeyboardInsetProvider>
-          <ApplyTheme />
-          <QuickAddDataSync />
-          <QuickAddOverlaySync />
-          <MessageInboxSync />
-          <AppContent />
-        </AppKeyboardInsetProvider>
+        <ReceiptProvider>
+          <AppKeyboardInsetProvider>
+            <ApplyTheme />
+            <QuickAddDataSync />
+            <QuickAddOverlaySync />
+            <MessageInboxSync />
+            <AppContent />
+          </AppKeyboardInsetProvider>
+        </ReceiptProvider>
       </InboxProvider>
     </FinancialStoreProvider>
   )

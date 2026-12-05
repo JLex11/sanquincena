@@ -13,6 +13,12 @@ export interface InboxRegistration {
   affectsCash: boolean
 }
 
+export interface InboxDuplicateRef {
+  kind: 'receipt' | 'inbox' | 'movement'
+  id?: string
+  label?: string
+}
+
 export interface InboxItem {
   id: string
   createdAtISO: string
@@ -24,6 +30,7 @@ export interface InboxItem {
   strongKey?: string
   softKey?: string
   registration?: InboxRegistration
+  duplicateOf?: InboxDuplicateRef
   resolvedAtISO?: string
   error?: string
 }
@@ -118,6 +125,9 @@ export function mergeInboxItems(existing: InboxItem, incoming: InboxItem): Inbox
     rawBody: incoming.rawBody ?? existing.rawBody,
     strongKey: incoming.strongKey ?? existing.strongKey,
     softKey: incoming.softKey ?? existing.softKey,
+    ...(existing.duplicateOf !== undefined || incoming.duplicateOf !== undefined
+      ? { duplicateOf: existing.duplicateOf ?? incoming.duplicateOf }
+      : {}),
   }
 }
 

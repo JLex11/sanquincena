@@ -1,10 +1,17 @@
 import { Text, View } from 'nitro-ui-renderer'
 import { useEffect, useState } from 'react'
-import { Button, Card, ToggleSwitch } from '../../../components/ui'
+import { Badge, Button, Card, ToggleSwitch } from '../../../components/ui'
 import { formatCOP, formatSpanishDate } from '../../../domain/format'
 import type { EngineResult, TransactionObservation } from '../../../domain/inbox/types'
 import { useFinancialStore } from '../../../state/FinancialStore'
 import { type InboxReceipt, useInboxActions } from '../../../state/inboxActions'
+import {
+  findRegisteredDuplicate,
+  type MovementRecord,
+  movementPartyKey,
+  recordRegisteredMovement,
+  removeRegisteredMovement,
+} from '../../../state/movementRegistry'
 import { useTheme } from '../../../theme/tokens'
 import { accountLabel, cashEffectCopy, reviewCopy, typeLabel } from '../../inbox/bankCopy'
 
@@ -12,6 +19,22 @@ export interface BankMessageCardProps {
   result: EngineResult
   input: string
   onOpenSheet: () => void
+}
+
+function sourceIdFor(input: string): string {
+  let hash = 0
+  for (let index = 0; index < input.length; index += 1) {
+    hash = (hash * 31 + input.charCodeAt(index)) | 0
+  }
+  return `assistant-bank-${Math.abs(hash)}`
+}
+
+function duplicateCopy(record: MovementRecord): string {
+  const origin =
+    record.sourceKind === 'receipt' ? 'desde un comprobante' : 'desde otro mensaje de la bandeja'
+  return `Este movimiento ya se registró ${origin} (${formatCOP(
+    Math.abs(record.amount),
+  )} · ${formatSpanishDate(record.occurredAtISO, 'short')}). Regístralo otra vez solo si es un movimiento distinto.`
 }
 
 function issuerLabel(observation: TransactionObservation): string {
@@ -46,7 +69,9 @@ export function BankMessageCard({ result, input, onOpenSheet }: BankMessageCardP
 
   const [affectsCashOverride, setAffectsCashOverride] = useState<boolean | null>(null)
   const [receipt, setReceipt] = useState<InboxReceipt | null>(null)
+  const [duplicate, setDuplicate] = useState<MovementRecord | null>(null)
   const [error, setError] = useState('')
+  const sourceId = sourceIdFor(input)
 
   // The pasted text is the identity of the preview: a new message resets the
   // local toggle, receipt and error even though the effect body only uses setters.
@@ -54,6 +79,7 @@ export function BankMessageCard({ result, input, onOpenSheet }: BankMessageCardP
   useEffect(() => {
     setAffectsCashOverride(null)
     setReceipt(null)
+    setDuplicate(null)
     setError('')
   }, [input])
 
@@ -73,13 +99,53 @@ export function BankMessageCard({ result, input, onOpenSheet }: BankMessageCardP
     .filter((part): part is string => part !== undefined)
     .join(' · ')
 
-  const register = () => {
+  const movementDetails = () => {
+    const amount = observation.amount ?? draft?.amount
+    const direction = observation.direction ?? (draft?.kind === 'income' ? 'income' : 'expense')
+    const occurredAtISO = observation.occurredAtISO ?? draft?.startDateISO
+    const party = observation.merchant ?? observation.payer ?? observation.location ?? draft?.title
+    const identity = result.status !== 'rejected' ? result.identity : undefined
+    return {
+      strongKey: identity?.strongKey,
+      softKey: identity?.softKey,
+      ...(amount !== undefined && Number.isFinite(amount)
+        ? { amount: direction === 'income' ? Math.abs(amount) : -Math.abs(amount) }
+        : {}),
+      ...(occurredAtISO !== undefined ? { occurredAtISO } : {}),
+      partyKey: movementPartyKey(party),
+    }
+  }
+
+  const register = (allowDuplicate = false) => {
     if (draft === undefined) return
+    const details = movementDetails()
+    const duplicateRecord = findRegisteredDuplicate({
+      ...details,
+      excludeSource: { kind: 'inbox', id: sourceId },
+    })
+    if (duplicateRecord !== undefined && !allowDuplicate) {
+      setDuplicate(duplicateRecord)
+      setError('')
+      return
+    }
+
     const outcome = confirm(draft, { affectsCash })
     if (!outcome.ok) {
       setError(outcome.error ?? 'No se pudo registrar el movimiento.')
       return
     }
+    if (details.amount !== undefined && details.occurredAtISO !== undefined) {
+      recordRegisteredMovement({
+        strongKey: details.strongKey,
+        softKey: details.softKey,
+        amount: details.amount,
+        occurredAtISO: details.occurredAtISO,
+        partyKey: details.partyKey,
+        sourceKind: 'inbox',
+        sourceId,
+      })
+    }
+    setDuplicate(null)
     setReceipt(outcome.receipt ?? null)
     setError('')
   }
@@ -87,6 +153,8 @@ export function BankMessageCard({ result, input, onOpenSheet }: BankMessageCardP
   const handleUndo = () => {
     if (receipt === null) return
     undo(receipt)
+    removeRegisteredMovement('inbox', sourceId)
+    setDuplicate(null)
     setReceipt(null)
     setError('')
   }
@@ -161,6 +229,19 @@ export function BankMessageCard({ result, input, onOpenSheet }: BankMessageCardP
         </Text>
       ) : null}
 
+      {duplicate !== null ? (
+        <View layout={{ gap: spacing.xs }}>
+          <Badge label="Posible duplicado" tone="warning" size="sm" />
+          <Text
+            color={colors.error}
+            fontSize={typography.bodySm.fontSize}
+            lineHeight={typography.bodySm.lineHeight}
+          >
+            {duplicateCopy(duplicate)}
+          </Text>
+        </View>
+      ) : null}
+
       {canConfirm && receipt === null ? (
         <View layout={{ gap: spacing.sm }}>
           <ToggleSwitch
@@ -180,8 +261,17 @@ export function BankMessageCard({ result, input, onOpenSheet }: BankMessageCardP
             variant="primary"
             size="sm"
             fullWidth
-            onPress={register}
+            onPress={() => register(false)}
           />
+          {duplicate !== null ? (
+            <Button
+              title="Registrar de todos modos"
+              variant="secondary"
+              size="sm"
+              fullWidth
+              onPress={() => register(true)}
+            />
+          ) : null}
         </View>
       ) : null}
 

@@ -1,0 +1,22 @@
+{
+  "environment": "bare",
+  "cxxNamespace": [
+    "app",
+    "receiptscanner"
+  ],
+  "apple": {
+    "moduleName": "ReceiptScanner"
+  },
+  "android": {
+    "namespace": [
+      "app",
+      "receiptscanner"
+    ],
+    "cxxLibName": "ReceiptScanner"
+  },
+  "ignorePaths": [
+    "**/node_modules",
+    "**/.build",
+    "**/.swiftpm"
+  ]
+}

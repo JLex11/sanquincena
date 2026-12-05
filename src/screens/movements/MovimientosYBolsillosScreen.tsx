@@ -34,6 +34,7 @@ import type {
 } from '../../navigation/types'
 import { useFinancialStore } from '../../state/FinancialStore'
 import { useInbox } from '../../state/InboxStore'
+import { useReceipts } from '../../state/ReceiptStore'
 import { useTheme } from '../../theme/tokens'
 
 export interface MovimientosYBolsillosScreenProps {
@@ -213,6 +214,7 @@ export function MovimientosYBolsillosScreen({
 
   const { state, horizonDays, projection, confirmPocketTransfer } = useFinancialStore()
   const { pendingCount } = useInbox()
+  const { openCount: receiptOpenCount } = useReceipts()
   const { colors, fonts, motion, spacing, typography } = useTheme()
   const insets = useSafeAreaInsets()
 
@@ -559,6 +561,40 @@ export function MovimientosYBolsillosScreen({
                 </View>
               </Card>
             ) : null}
+
+            <Card variant="low" padding={spacing.md} layout={{ gap: spacing.sm }}>
+              <Text
+                color={colors.onSurface}
+                fontSize={typography.titleMd.fontSize}
+                lineHeight={typography.titleMd.lineHeight}
+                fontWeight={typography.titleMd.fontWeight}
+              >
+                {receiptOpenCount > 0 ? `Comprobantes (${receiptOpenCount})` : 'Comprobantes'}
+              </Text>
+              <Text
+                color={colors.onSurfaceVariant}
+                fontSize={typography.bodySm.fontSize}
+                lineHeight={typography.bodySm.lineHeight}
+              >
+                {receiptOpenCount === 0
+                  ? 'Escanea una tirilla o agrega una captura; la procesamos en segundo plano.'
+                  : 'Revisa los comprobantes detectados o agrega nuevas capturas.'}
+              </Text>
+              <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+                <Button
+                  title="Escanear"
+                  variant="primary"
+                  layout={{ flex: 1 }}
+                  onPress={() => rootNavigation.navigate('EscanearComprobante')}
+                />
+                <Button
+                  title="Abrir"
+                  variant="secondary"
+                  layout={{ flex: 1 }}
+                  onPress={() => rootNavigation.navigate('Comprobantes')}
+                />
+              </View>
+            </Card>
 
             <Card variant="low" padding={spacing.md} layout={{ gap: spacing.sm }}>
               <Text

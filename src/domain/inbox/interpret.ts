@@ -25,6 +25,9 @@ export function titleFor(observation: TransactionObservation): string {
     case 'withdrawal':
       return observation.location ? `Retiro · ${observation.location}` : 'Retiro'
     case 'transfer_out':
+      if (observation.merchant !== undefined) {
+        return `Transferencia · ${observation.merchant}`
+      }
       return observation.counterpartyAccount
         ? `Transferencia a cuenta *${observation.counterpartyAccount}`
         : 'Transferencia'

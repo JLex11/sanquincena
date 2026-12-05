@@ -1,3 +1,4 @@
+import { Platform } from 'nitro-ui-core'
 import {
   Text,
   TextInput,
@@ -6,6 +7,7 @@ import {
   type TextInputRef,
   View,
 } from 'nitro-ui-renderer'
+import type { RefObject } from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   hairlineBorderLayout,
@@ -34,6 +36,8 @@ export interface TextFieldProps {
   dimmed?: boolean
   quickActions?: ReadonlyArray<FieldQuickAction>
   layout?: LayoutProps
+  /** Native input, for focusing/blurring from the owner. */
+  inputRef?: RefObject<TextInputRef | null>
 }
 
 export function TextField({
@@ -52,9 +56,11 @@ export function TextField({
   dimmed = false,
   quickActions,
   layout,
+  inputRef: externalInputRef,
 }: TextFieldProps) {
   const { colors, radii, spacing, typography } = useTheme()
-  const inputRef = useRef<TextInputRef | null>(null)
+  const internalInputRef = useRef<TextInputRef | null>(null)
+  const inputRef = externalInputRef ?? internalInputRef
   const [initialDefaultValue] = useState(() => value)
   const lastSyncedRef = useRef<string>(initialDefaultValue)
   const onChangeTextRef = useRef(onChangeText)
@@ -69,10 +75,12 @@ export function TextField({
       lastSyncedRef.current = value
       inputRef.current?.setText(value)
     }
-  }, [value, syncFromProp])
+  }, [inputRef, value, syncFromProp])
 
   const handleTextChanged = useCallback((change: TextInputChange) => {
-    if (change.markedTextRange !== undefined) return
+    // iOS needs native composition until the IME commits; Android reports a
+    // marked range continuously and ignoring it drops Gboard characters.
+    if (Platform.OS === 'ios' && change.markedTextRange !== undefined) return
     lastSyncedRef.current = change.text
     setQuickActionsOpen(false)
     onChangeTextRef.current(change.text)

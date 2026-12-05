@@ -407,6 +407,28 @@ describe('mergeInboxItems', () => {
     expect(merged.softKey).toBe('soft:new')
   })
 
+  test('preserves duplicateOf when the incoming item wins', () => {
+    const existing = makeItem({
+      id: 'existing',
+      status: 'pending',
+      duplicateOf: { kind: 'receipt', id: 'receipt-1', label: '$45.000 · 04 Dic' },
+      result: acceptedResult({ confidence: 0.7 }),
+    })
+    const incoming = makeItem({
+      id: 'incoming',
+      status: 'pending',
+      result: acceptedResult({ confidence: 0.95 }),
+    })
+
+    const merged = mergeInboxItems(existing, incoming)
+    expect(merged.id).toBe('incoming')
+    expect(merged.duplicateOf).toEqual({
+      kind: 'receipt',
+      id: 'receipt-1',
+      label: '$45.000 · 04 Dic',
+    })
+  })
+
   test('keeps the existing result when its confidence is higher', () => {
     const registration = {
       ruleId: 'rule-1',

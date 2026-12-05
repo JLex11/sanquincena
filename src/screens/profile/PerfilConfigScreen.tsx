@@ -29,6 +29,7 @@ import type { ThemeMode } from '../../domain/types'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
 import { useFinancialStore } from '../../state/FinancialStore'
 import { useInbox } from '../../state/InboxStore'
+import { useReceipts } from '../../state/ReceiptStore'
 import { useTheme } from '../../theme/tokens'
 
 export interface PerfilConfigScreenProps {
@@ -186,6 +187,7 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
 
   const messageInbox = useMemo(() => new MessageInbox(), [])
   const { settings: inboxSettings, setCaptureEnabled, setAllowedPackages } = useInbox()
+  const { settings: receiptSettings, setAutoRegister } = useReceipts()
   const [inboxSupported] = useState(() => messageInbox.isSupported())
   const [hasNotificationAccess, setHasNotificationAccess] = useState(
     () => inboxSupported && messageInbox.hasNotificationAccess(),
@@ -558,6 +560,54 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
             </View>
           ) : null}
 
+          {/* Receipt OCR */}
+          <View layout={{ gap: spacing.md }}>
+            <View
+              layout={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: spacing.md,
+              }}
+            >
+              <Text
+                color={colors.onSurface}
+                fontSize={typography.headlineMd.fontSize}
+                lineHeight={typography.headlineMd.lineHeight}
+                fontWeight={typography.headlineMd.fontWeight}
+                numberOfLines={2}
+                layout={{ flex: 1 }}
+              >
+                Comprobantes
+              </Text>
+              <Badge label="Local" tone="primary" size="sm" />
+            </View>
+
+            <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.md }}>
+              <ToggleSwitch
+                value={receiptSettings.autoRegister}
+                onValueChange={setAutoRegister}
+                label="Registrar automáticamente"
+                accessibilityLabel="Registrar comprobantes automáticamente cuando la lectura sea clara"
+              />
+              <Text
+                color={colors.onSurfaceVariant}
+                fontSize={typography.bodySm.fontSize}
+                lineHeight={typography.bodySm.lineHeight}
+              >
+                Solo se registra cuando el total, la fecha y el comercio están claros. Si hay dudas,
+                el comprobante queda en la bandeja para revisarlo.
+              </Text>
+            </Card>
+
+            <Text
+              color={colors.onSurfaceVariant}
+              fontSize={typography.bodySm.fontSize}
+              lineHeight={typography.bodySm.lineHeight}
+            >
+              {`El OCR se ejecuta en el teléfono. Las imágenes se guardan ${receiptSettings.imageRetentionDays} días y luego se eliminan. Nada sale del dispositivo.`}
+            </Text>
+          </View>
           {/* Backup & data */}
           <View layout={{ gap: spacing.md }}>
             <View

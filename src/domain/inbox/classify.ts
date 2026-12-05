@@ -6,10 +6,11 @@ export type Classification =
 
 // Strong verbs describe a completed movement by themselves.
 const STRONG_TRANSACTION_RE =
-  /\b(compraste|pagaste|retiraste|enviaste|transferiste|recibiste un pago|recibiste|te consignaron|consignacion|abono|reverso|reversion|devolucion|anulacion|reembolso|nomina|salario|recarga|suscripcion|pago recibido)\b/
+  /\b(compraste|pagaste|retiraste|enviaste|transferiste|recibiste un pago|recibiste|te consignaron|consignacion|abono|reverso|reversion|devolucion|anulacion|reembolso|nomina|salario|recarga|suscripcion|pago recibido|envio realizado|enviado a|transferencia exitosa|pago exitoso)\b/
 // Weak nouns need a visible amount: "compra por $45.000" is a transaction,
 // "aprovecha tu proxima compra" is not.
-const WEAK_TRANSACTION_RE = /\b(compra|pago|retiro|transferencia|consumo)\b/
+const WEAK_TRANSACTION_RE =
+  /\b(compra|pago|retiro|transferencia|consumo|envio|movimiento|transacciones?)\b/
 const AMOUNT_LIKE_RE = /(?:cop|\$)\s?\d|\b\d{1,3}(?:[.,]\d{3})+\b/
 const OTP_RE = /\b(codigo|clave|token|otp|verificacion)\b/
 const OTP_CODE_RE = /\b\d{4,8}\b/

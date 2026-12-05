@@ -1,6 +1,7 @@
 import { toRuleInput, validateDraft } from '../domain/chat/draft'
 import type { ChatCandidate, MovementDraft } from '../domain/chat/types'
 import { formatSpanishDate } from '../domain/format'
+import type { InboxRegistration } from '../domain/inbox/inboxItem'
 import type { ChatReceipt } from './chatActions'
 import { useChatActions } from './chatActions'
 import { useFinancialStore } from './FinancialStore'
@@ -88,4 +89,34 @@ export function useInboxActions() {
   }
 
   return { confirm, undo }
+}
+
+/**
+ * Turns the receipt returned by the chat/inbox executor into the persisted
+ * registration metadata used to undo it later.
+ */
+export function registrationFromReceipt(
+  receipt: InboxReceipt | undefined,
+): InboxRegistration | undefined {
+  if (receipt === undefined) return undefined
+  if (receipt.kind === 'history') {
+    return {
+      ruleId: receipt.ruleId,
+      occurrenceKey: receipt.occurrenceKey,
+      effectiveDateISO: receipt.effectiveDateISO,
+      affectsCash: false,
+    }
+  }
+
+  const undo = receipt.chat.undo
+  if (undo.kind === 'register_and_pay') {
+    return { ruleId: undo.ruleId, occurrenceKey: undo.occurrenceKey, affectsCash: true }
+  }
+  if (undo.kind === 'delete_rule') {
+    return { ruleId: undo.ruleId, affectsCash: true }
+  }
+  if (undo.kind === 'unpay_occurrence') {
+    return { occurrenceKey: undo.occurrenceKey, affectsCash: true }
+  }
+  return { affectsCash: true }
 }

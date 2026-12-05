@@ -32,6 +32,8 @@ import type {
   TimelineStackParamList,
 } from '../../navigation/types'
 import { useFinancialStore } from '../../state/FinancialStore'
+import { clearMovementRegistry } from '../../state/movementRegistry'
+import { useReceipts } from '../../state/ReceiptStore'
 import {
   getThemeTokens,
   hairlineBorderLayout,
@@ -649,6 +651,7 @@ export function LineaTemporalScreen({
     payDebtInstallment,
     loadSampleData,
   } = useFinancialStore()
+  const { clearAll: clearReceipts } = useReceipts()
 
   const initialLinkId = route.params?.linkId
   const initialFilter = route.params?.initialFilter
@@ -1043,7 +1046,11 @@ export function LineaTemporalScreen({
               !state.initialized && recoveryRawJson === undefined
                 ? {
                     label: 'Cargar datos de ejemplo',
-                    onPress: loadSampleData,
+                    onPress: () => {
+                      loadSampleData()
+                      clearReceipts()
+                      clearMovementRegistry()
+                    },
                   }
                 : undefined
             }

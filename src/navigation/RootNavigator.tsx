@@ -22,6 +22,9 @@ import { MovimientosYBolsillosScreen } from '../screens/movements/MovimientosYBo
 import { RespaldoJsonSheet } from '../screens/movements/RespaldoJsonSheet'
 import { TransferirBolsillosSheet } from '../screens/movements/TransferirBolsillosSheet'
 import { PerfilConfigScreen } from '../screens/profile'
+import { ComprobanteReviewScreen } from '../screens/receipts/ComprobanteReviewScreen'
+import { ComprobantesScreen } from '../screens/receipts/ComprobantesScreen'
+import { EscanearComprobanteScreen } from '../screens/receipts/EscanearComprobanteScreen'
 import { AjustarSaldoSheet, EditarPisoSheet, ResumenScreen, WhatIfSheet } from '../screens/resumen'
 import {
   ExcepcionPuntualSheet,
@@ -215,6 +218,27 @@ export function RootNavigator() {
           name="BandejaSheet"
           component={BandejaSheet}
           options={{ ...sheetOptions, presentation: 'modal' }}
+        />
+        <Root.Screen name="Comprobantes" component={ComprobantesScreen} options={stackOptions} />
+        <Root.Screen
+          name="EscanearComprobante"
+          component={EscanearComprobanteScreen}
+          options={stackOptions}
+        />
+        <Root.Screen
+          name="ComprobanteReview"
+          component={ComprobanteReviewScreen}
+          options={stackOptions}
+        />
+        <Root.Screen
+          name="ComprobanteReviewSheet"
+          component={ComprobanteReviewScreen}
+          options={{
+            ...sheetOptions,
+            presentation: 'modal',
+            sheetAllowedDetents: [1],
+            sheetGrabberVisible: false,
+          }}
         />
         <Root.Screen
           name="MovimientoFormSheet"

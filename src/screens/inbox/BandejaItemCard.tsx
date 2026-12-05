@@ -9,9 +9,20 @@ import { accountLabel, cashEffectCopy, registeredCashCopy, reviewCopy, typeLabel
 export interface BandejaItemCardProps {
   item: InboxItem
   anchorDateISO: string
-  onConfirm: (itemId: string, affectsCash: boolean) => void
+  onConfirm: (itemId: string, affectsCash: boolean, allowDuplicate: boolean) => void
   onIgnore: (itemId: string) => void
   onUndo: (itemId: string) => void
+}
+
+function duplicateCopy(duplicate: NonNullable<InboxItem['duplicateOf']>): string {
+  const origin =
+    duplicate.kind === 'receipt'
+      ? 'un comprobante'
+      : duplicate.kind === 'inbox'
+        ? 'otro mensaje de la bandeja'
+        : 'otro movimiento'
+  const detail = duplicate.label !== undefined ? ` (${duplicate.label})` : ''
+  return `Este movimiento ya se registró desde ${origin}${detail}. Revísalo para no contarlo dos veces.`
 }
 
 export function BandejaItemCard({
@@ -202,6 +213,19 @@ export function BandejaItemCard({
         </Text>
       ) : null}
 
+      {item.duplicateOf !== undefined ? (
+        <View layout={{ gap: spacing.xs }}>
+          <Badge label="Posible duplicado" tone="warning" size="sm" />
+          <Text
+            color={colors.error}
+            fontSize={typography.bodySm.fontSize}
+            lineHeight={typography.bodySm.lineHeight}
+          >
+            {duplicateCopy(item.duplicateOf)}
+          </Text>
+        </View>
+      ) : null}
+
       {canConfirm ? (
         <View layout={{ gap: spacing.sm }}>
           <ToggleSwitch
@@ -221,8 +245,16 @@ export function BandejaItemCard({
             title={affectsCash ? 'Registrar y pagar' : 'Registrar solo historial'}
             variant="primary"
             fullWidth
-            onPress={() => onConfirm(item.id, affectsCash)}
+            onPress={() => onConfirm(item.id, affectsCash, false)}
           />
+          {item.duplicateOf !== undefined ? (
+            <Button
+              title="Registrar de todos modos"
+              variant="secondary"
+              fullWidth
+              onPress={() => onConfirm(item.id, affectsCash, true)}
+            />
+          ) : null}
         </View>
       ) : null}
 

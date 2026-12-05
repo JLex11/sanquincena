@@ -6,6 +6,8 @@ import { Button, Card, SheetFormLayout, TextField } from '../../components/ui'
 import { exportBackupJson, importBackupJson } from '../../domain/backup'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
 import { useFinancialStore } from '../../state/FinancialStore'
+import { clearMovementRegistry } from '../../state/movementRegistry'
+import { useReceipts } from '../../state/ReceiptStore'
 import { useTheme } from '../../theme/tokens'
 
 export function RespaldoJsonSheet({
@@ -15,6 +17,7 @@ export function RespaldoJsonSheet({
 }) {
   const { state, preferences, importBackup, resetAllData, loadSampleData, recoveryRawJson } =
     useFinancialStore()
+  const { clearAll: clearReceipts } = useReceipts()
   const { colors, spacing, typography } = useTheme()
   const files = useRef<BackupFiles | null>(null)
 
@@ -125,10 +128,16 @@ export function RespaldoJsonSheet({
         setConfirmation(null)
         return
       }
+      clearReceipts()
+      clearMovementRegistry()
     } else if (action === 'reset') {
       resetAllData()
+      clearReceipts()
+      clearMovementRegistry()
     } else {
       loadSampleData()
+      clearReceipts()
+      clearMovementRegistry()
     }
     setConfirmation(null)
     setError(false)

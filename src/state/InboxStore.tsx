@@ -8,13 +8,13 @@ import {
   useRef,
   useState,
 } from 'react'
+import { formatCOP, formatSpanishDate } from '../domain/format'
 import {
   createDefaultInboxSettings,
   createInboxItem,
   findInboxDuplicate,
   INBOX_SCHEMA_VERSION,
   type InboxItem,
-  type InboxRegistration,
   type InboxSettings,
   isOpenInboxItem,
   mergeInboxItems,
@@ -25,7 +25,14 @@ import type { MessageEnvelope } from '../domain/inbox/types'
 import { loadInboxDocument, saveInboxDocument } from '../storage/inboxRepository'
 import { createMMKVStore, type SyncKeyValueStore } from '../storage/kv'
 import { useFinancialStore } from './FinancialStore'
-import { type InboxConfirmResult, type InboxReceipt, useInboxActions } from './inboxActions'
+import { type InboxConfirmResult, registrationFromReceipt, useInboxActions } from './inboxActions'
+import {
+  findRegisteredDuplicate,
+  type MovementRecord,
+  movementPartyKey,
+  recordRegisteredMovement,
+  removeRegisteredMovement,
+} from './movementRegistry'
 
 export interface IngestSummary {
   added: number
@@ -34,13 +41,19 @@ export interface IngestSummary {
   rejected: number
 }
 
+export interface InboxConfirmOptions {
+  affectsCash?: boolean
+  /** Re-registers a movement flagged as a duplicate after an explicit override. */
+  allowDuplicate?: boolean
+}
+
 export interface InboxContextValue {
   items: InboxItem[]
   settings: InboxSettings
   loaded: boolean
   pendingCount: number
   ingestEnvelopes: (envelopes: readonly MessageEnvelope[]) => IngestSummary
-  confirm: (itemId: string, options?: { affectsCash?: boolean }) => InboxConfirmResult
+  confirm: (itemId: string, options?: InboxConfirmOptions) => InboxConfirmResult
   ignore: (itemId: string) => void
   undo: (itemId: string) => void
   setCaptureEnabled: (enabled: boolean) => void
@@ -54,28 +67,47 @@ export interface InboxProviderProps {
   store?: SyncKeyValueStore
 }
 
-function registrationFromReceipt(receipt: InboxReceipt | undefined): InboxRegistration | undefined {
-  if (receipt === undefined) return undefined
-  if (receipt.kind === 'history') {
-    return {
-      ruleId: receipt.ruleId,
-      occurrenceKey: receipt.occurrenceKey,
-      effectiveDateISO: receipt.effectiveDateISO,
-      affectsCash: false,
-    }
-  }
+interface MovementDetails {
+  strongKey?: string
+  softKey?: string
+  amount?: number
+  occurredAtISO?: string
+  partyKey: string
+}
 
-  const undo = receipt.chat.undo
-  if (undo.kind === 'register_and_pay') {
-    return { ruleId: undo.ruleId, occurrenceKey: undo.occurrenceKey, affectsCash: true }
+function movementDetailsFor(item: InboxItem): MovementDetails {
+  const result = item.result
+  const observation =
+    result.status === 'accepted' || result.status === 'review' ? result.observation : undefined
+  const draft =
+    result.status === 'accepted' || result.status === 'review' ? result.draft : undefined
+  const amount = observation?.amount ?? draft?.amount
+  const direction = observation?.direction ?? (draft?.kind === 'income' ? 'income' : 'expense')
+  const occurredAtISO = observation?.occurredAtISO ?? draft?.startDateISO
+  const party =
+    observation !== undefined
+      ? (observation.merchant ?? observation.payer ?? observation.location)
+      : draft?.title
+
+  return {
+    strongKey: item.strongKey,
+    softKey: item.softKey,
+    ...(amount !== undefined && Number.isFinite(amount)
+      ? { amount: direction === 'income' ? Math.abs(amount) : -Math.abs(amount) }
+      : {}),
+    ...(occurredAtISO !== undefined ? { occurredAtISO } : {}),
+    partyKey: movementPartyKey(party),
   }
-  if (undo.kind === 'delete_rule') {
-    return { ruleId: undo.ruleId, affectsCash: true }
-  }
-  if (undo.kind === 'unpay_occurrence') {
-    return { occurrenceKey: undo.occurrenceKey, affectsCash: true }
-  }
-  return { affectsCash: true }
+}
+
+function duplicateErrorCopy(record: MovementRecord): string {
+  const origin =
+    record.sourceKind === 'receipt' ? 'desde un comprobante' : 'desde otro mensaje de la bandeja'
+  return `Este movimiento ya se registró ${origin}. Si de verdad es otro movimiento, usa «Registrar de todos modos».`
+}
+
+function duplicateLabel(record: MovementRecord): string {
+  return `${formatCOP(Math.abs(record.amount))} · ${formatSpanishDate(record.occurredAtISO, 'short')}`
 }
 
 export function InboxProvider({ children, store: propStore }: InboxProviderProps) {
@@ -160,12 +192,13 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
   )
 
   const confirm = useCallback(
-    (itemId: string, options?: { affectsCash?: boolean }): InboxConfirmResult => {
+    (itemId: string, options?: InboxConfirmOptions): InboxConfirmResult => {
       const item = itemsRef.current.find((entry) => entry.id === itemId)
       if (item === undefined || !isOpenInboxItem(item)) {
         return { ok: false, error: 'Este mensaje ya no está pendiente.' }
       }
 
+      const details = movementDetailsFor(item)
       const result = item.result
       const draft =
         result.status === 'accepted'
@@ -175,6 +208,30 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
             : undefined
       if (draft === undefined) {
         return { ok: false, error: 'Este mensaje necesita revisión antes de registrarse.' }
+      }
+
+      const duplicate = findRegisteredDuplicate({
+        ...details,
+        excludeSource: { kind: 'inbox', id: item.id },
+      })
+      if (duplicate !== undefined && options?.allowDuplicate !== true) {
+        persist(
+          itemsRef.current.map((entry) =>
+            entry.id === itemId
+              ? {
+                  ...entry,
+                  duplicateOf: {
+                    kind: duplicate.sourceKind,
+                    id: duplicate.sourceId,
+                    label: duplicateLabel(duplicate),
+                  },
+                  error: undefined,
+                }
+              : entry,
+          ),
+          settingsRef.current,
+        )
+        return { ok: false, error: duplicateErrorCopy(duplicate) }
       }
 
       const observation =
@@ -201,6 +258,17 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
       }
 
       const registration = registrationFromReceipt(outcome.receipt)
+      if (details.amount !== undefined && details.occurredAtISO !== undefined) {
+        recordRegisteredMovement({
+          strongKey: details.strongKey,
+          softKey: details.softKey,
+          amount: details.amount,
+          occurredAtISO: details.occurredAtISO,
+          partyKey: details.partyKey,
+          sourceKind: 'inbox',
+          sourceId: item.id,
+        })
+      }
       persist(
         itemsRef.current.map((entry) =>
           entry.id === itemId
@@ -208,6 +276,7 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
                 ...entry,
                 status: 'registered',
                 registration,
+                duplicateOf: undefined,
                 rawBody: undefined,
                 resolvedAtISO: new Date().toISOString(),
                 error: undefined,
@@ -282,6 +351,7 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
         return
       }
 
+      removeRegisteredMovement('inbox', itemId)
       persist(
         itemsRef.current.map((entry) =>
           entry.id === itemId
@@ -289,6 +359,7 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
                 ...entry,
                 status: entry.result.status === 'accepted' ? 'pending' : 'review',
                 registration: undefined,
+                duplicateOf: undefined,
                 resolvedAtISO: undefined,
                 error: undefined,
               }

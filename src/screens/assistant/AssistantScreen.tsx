@@ -44,10 +44,12 @@ import { IntroCard } from './components/IntroCard'
 import { LiveAnswerPreview } from './components/LiveAnswerPreview'
 import { NoteCard } from './components/NoteCard'
 import { ReceiptCard } from './components/ReceiptCard'
+import { ReceiptStackCard } from './components/ReceiptStackCard'
 import { SuggestionCard } from './components/SuggestionCard'
 import { UserBubble } from './components/UserBubble'
 import { livePreviewModel } from './livePreview'
 import { type AssistantTurn, useChatSession } from './useChatSession'
+import { useReceiptAttachments } from './useReceiptAttachments'
 
 type AssistantNavigation = StackNavigationProp<RootStackParamList, 'Asistente'>
 type AssistantListTypes = { turn: AssistantTurn }
@@ -92,6 +94,7 @@ const TurnRow = memo(function TurnRow({
   onCollectReceivable,
   onPayDebt,
   onEditReceipt,
+  onOpenReceipt,
   currentRevision,
   onRefresh,
   onReceiptEntered,
@@ -105,6 +108,7 @@ const TurnRow = memo(function TurnRow({
   onCollectReceivable: (turnId: string, row: AnswerReceivableRow) => void
   onPayDebt: (turnId: string, debtId: string, dateISO: string) => void
   onEditReceipt: (ruleId: string) => void
+  onOpenReceipt: (itemId: string) => void
   currentRevision: number
   onRefresh: (turnId: string) => void
   onReceiptEntered: (turnId: string) => void
@@ -172,6 +176,9 @@ const TurnRow = memo(function TurnRow({
       {turn.kind === 'note' ? (
         <NoteCard tone={turn.tone} title={turn.title} body={turn.body} />
       ) : null}
+      {turn.kind === 'receipts' ? (
+        <ReceiptStackCard key={turn.id} itemIds={turn.itemIds} onOpen={onOpenReceipt} />
+      ) : null}
     </View>
   )
 })
@@ -212,9 +219,12 @@ export function AssistantScreen() {
     undo,
     clear,
     clearReceiptFlight,
+    appendReceipts,
     inputRef,
     focusInput,
   } = useChatSession()
+
+  const attachments = useReceiptAttachments(appendReceipts)
 
   const previewRef = useRef<ViewRef | null>(null)
 
@@ -316,6 +326,13 @@ export function AssistantScreen() {
     [navigation],
   )
 
+  const openReceipt = useCallback(
+    (itemId: string) => {
+      navigation.navigate('ComprobanteReviewSheet', { itemId })
+    },
+    [navigation],
+  )
+
   const renderers = useMemo<ListRenderers<AssistantListTypes>>(
     () => ({
       turn: ({ item }) => (
@@ -329,6 +346,7 @@ export function AssistantScreen() {
           onCollectReceivable={collectReceivable}
           onPayDebt={payDebt}
           onEditReceipt={openMovementEdit}
+          onOpenReceipt={openReceipt}
           currentRevision={stateRevision}
           onRefresh={refreshAnswer}
           onReceiptEntered={clearReceiptFlight}
@@ -342,6 +360,7 @@ export function AssistantScreen() {
       openFilter,
       clearReceiptFlight,
       openMovementEdit,
+      openReceipt,
       payDebt,
       refreshAnswer,
       respond,
@@ -527,6 +546,11 @@ export function AssistantScreen() {
           onSend={() => commitWithFlight()}
           onOpenForm={openForm}
           onClear={clear}
+          onScanReceipt={attachments.scanReceipt}
+          onPasteImage={attachments.pasteImage}
+          onPickImages={attachments.pickImages}
+          attachmentsBusy={attachments.busy}
+          attachmentHint={attachments.hint}
           sendDisabled={sendDisabled}
           inputRef={inputRef}
         />

@@ -37,6 +37,8 @@ import { generateDebtSchedule } from '../../domain/amortization'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import type { ResumenStackParamList, StackNavigationProp } from '../../navigation/types'
 import { useFinancialStore } from '../../state/FinancialStore'
+import { clearMovementRegistry } from '../../state/movementRegistry'
+import { useReceipts } from '../../state/ReceiptStore'
 import { useTheme } from '../../theme/tokens'
 
 type HorizonOption = '90' | '365'
@@ -203,6 +205,7 @@ export function ResumenScreen() {
     resetSimulation,
     loadSampleData,
   } = useFinancialStore()
+  const { clearAll: clearReceipts } = useReceipts()
 
   const { colors, fonts, radii, spacing, typography } = useTheme()
   const insets = useSafeAreaInsets()
@@ -409,7 +412,11 @@ export function ResumenScreen() {
               }
               primaryAction={{
                 label: 'Cargar datos de ejemplo',
-                onPress: loadSampleData,
+                onPress: () => {
+                  loadSampleData()
+                  clearReceipts()
+                  clearMovementRegistry()
+                },
               }}
               secondaryAction={{
                 label: 'Ajustar saldo real hoy',

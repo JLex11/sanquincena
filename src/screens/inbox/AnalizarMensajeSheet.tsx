@@ -1,5 +1,5 @@
 import { Text, View } from 'nitro-ui-renderer'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Button, Card, SheetFormLayout, TextField, ToggleSwitch } from '../../components/ui'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { analyzeMessage } from '../../domain/inbox/pipeline'
@@ -17,6 +17,13 @@ import type {
 } from '../../navigation/types'
 import { useFinancialStore } from '../../state/FinancialStore'
 import { type InboxReceipt, useInboxActions } from '../../state/inboxActions'
+import {
+  findRegisteredDuplicate,
+  type MovementRecord,
+  movementPartyKey,
+  recordRegisteredMovement,
+  removeRegisteredMovement,
+} from '../../state/movementRegistry'
 import { useTheme } from '../../theme/tokens'
 import { cashEffectCopy } from './bankCopy'
 
@@ -107,6 +114,9 @@ export function AnalizarMensajeSheet({
   const [message, setMessage] = useState('')
   const [error, setError] = useState(false)
   const [affectsCash, setAffectsCash] = useState(true)
+  const [envelopeId, setEnvelopeId] = useState<string | null>(null)
+  const [duplicate, setDuplicate] = useState<MovementRecord | null>(null)
+  const recordedSourceIdRef = useRef<string | null>(null)
 
   const observation =
     result?.status === 'accepted'
@@ -120,6 +130,7 @@ export function AnalizarMensajeSheet({
       : result?.status === 'review'
         ? result.draft
         : undefined
+  const identity = result !== null && result.status !== 'rejected' ? result.identity : undefined
   const canConfirm = draft !== undefined && receipt === null && observation?.type !== 'card_payment'
 
   const analyze = () => {
@@ -130,17 +141,21 @@ export function AnalizarMensajeSheet({
       return
     }
 
+    const id = `paste-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
     const next = analyzeMessage(
       {
-        id: `paste-${Date.now()}`,
+        id,
         source: 'paste',
         body,
         receivedAtISO: `${todayISO}T12:00:00`,
       },
       { todayISO },
     )
+    setEnvelopeId(id)
+    recordedSourceIdRef.current = null
     setResult(next)
     setReceipt(null)
+    setDuplicate(null)
     setError(false)
     setMessage('')
 
@@ -151,14 +166,68 @@ export function AnalizarMensajeSheet({
     }
   }
 
-  const register = () => {
+  const movementDetails = () => {
+    if (draft === undefined) return undefined
+    const amount = observation?.amount ?? draft.amount
+    const occurredAtISO = observation?.occurredAtISO ?? draft.startDateISO
+    const direction = observation?.direction ?? (draft.kind === 'income' ? 'income' : 'expense')
+    const party =
+      observation !== undefined
+        ? (observation.merchant ?? observation.payer ?? observation.location)
+        : draft.title
+    return {
+      strongKey: identity?.strongKey,
+      softKey: identity?.softKey,
+      ...(amount !== undefined && Number.isFinite(amount)
+        ? { amount: direction === 'income' ? Math.abs(amount) : -Math.abs(amount) }
+        : {}),
+      ...(occurredAtISO !== undefined ? { occurredAtISO } : {}),
+      partyKey: movementPartyKey(party),
+    }
+  }
+
+  const register = (allowDuplicate = false) => {
     if (draft === undefined) return
+    const details = movementDetails()
+    const sourceId =
+      envelopeId ??
+      recordedSourceIdRef.current ??
+      `analizar-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+    recordedSourceIdRef.current = sourceId
+    const duplicateRecord =
+      details === undefined
+        ? undefined
+        : findRegisteredDuplicate({
+            ...details,
+            excludeSource: { kind: 'inbox' as const, id: sourceId },
+          })
+    if (duplicateRecord !== undefined && !allowDuplicate) {
+      setDuplicate(duplicateRecord)
+      setError(true)
+      setMessage(
+        'Este movimiento ya se registró antes. Si de verdad es otro movimiento, usa «Registrar de todos modos».',
+      )
+      return
+    }
+
     const outcome = confirm(draft, { affectsCash })
     if (!outcome.ok) {
       setError(true)
       setMessage(outcome.error ?? 'No se pudo registrar el movimiento.')
       return
     }
+    if (details?.amount !== undefined && details.occurredAtISO !== undefined) {
+      recordRegisteredMovement({
+        strongKey: details.strongKey,
+        softKey: details.softKey,
+        amount: details.amount,
+        occurredAtISO: details.occurredAtISO,
+        partyKey: details.partyKey,
+        sourceKind: 'inbox',
+        sourceId,
+      })
+    }
+    setDuplicate(null)
     setReceipt(outcome.receipt ?? null)
     setError(false)
     setMessage(outcome.receipt?.summary ?? 'Movimiento registrado.')
@@ -167,7 +236,12 @@ export function AnalizarMensajeSheet({
   const handleUndo = () => {
     if (receipt === null) return
     undo(receipt)
+    if (recordedSourceIdRef.current !== null) {
+      removeRegisteredMovement('inbox', recordedSourceIdRef.current)
+      recordedSourceIdRef.current = null
+    }
     setReceipt(null)
+    setDuplicate(null)
     setError(false)
     setMessage('Movimiento deshecho.')
   }
@@ -199,6 +273,27 @@ export function AnalizarMensajeSheet({
           >
             {message}
           </Text>
+        </Card>
+      ) : null}
+
+      {duplicate !== null ? (
+        <Card variant="warning" padding={spacing.md} layout={{ gap: spacing.sm }}>
+          <Text
+            color={colors.onWarningContainer}
+            fontSize={typography.bodySm.fontSize}
+            lineHeight={typography.bodySm.lineHeight}
+          >
+            {duplicate.sourceKind === 'receipt'
+              ? `Ya registraste ${formatCOP(Math.abs(duplicate.amount))} el ${formatSpanishDate(duplicate.occurredAtISO, 'short')} desde un comprobante.`
+              : `Ya registraste ${formatCOP(Math.abs(duplicate.amount))} el ${formatSpanishDate(duplicate.occurredAtISO, 'short')} desde la bandeja.`}{' '}
+            Regístralo otra vez solo si es un movimiento distinto.
+          </Text>
+          <Button
+            title="Registrar de todos modos"
+            variant="secondary"
+            fullWidth
+            onPress={() => register(true)}
+          />
         </Card>
       ) : null}
 

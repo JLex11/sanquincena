@@ -1,0 +1,428 @@
+import { Image, Text, View } from 'nitro-ui-renderer'
+import { useState } from 'react'
+import { icons } from '../../../assets/icons'
+import { Button, Card } from '../../../components/ui'
+import { useAccessibility } from '../../../components/ui/useAccessibility'
+import { usePressFeedback } from '../../../components/ui/usePressFeedback'
+import { useFinancialStore } from '../../../state/FinancialStore'
+import { useReceipts } from '../../../state/ReceiptStore'
+import type { ReceiptItem } from '../../../storage/receiptRepository'
+import {
+  hairlineBorderLayout,
+  hairlineBorderStyle,
+  type ThemePalette,
+  useTheme,
+} from '../../../theme/tokens'
+import { useReceiptImage } from '../../receipts/useReceiptImage'
+import { receiptStackRowModel, summarizeReceiptStack } from '../receiptStack'
+
+export interface ReceiptStackCardProps {
+  itemIds: string[]
+  onOpen: (itemId: string) => void
+}
+
+function statusColor(item: ReceiptItem, colors: ThemePalette): string {
+  switch (item.status) {
+    case 'registered':
+      return colors.primary
+    case 'review':
+      return colors.warning
+    case 'failed':
+      return colors.error
+    case 'queued':
+    case 'processing':
+    case 'ignored':
+      return colors.onSurfaceVariant
+  }
+}
+
+function StackThumb({ item, index }: { item: ReceiptItem; index: number }) {
+  const { colors, radii } = useTheme()
+  const thumbnail = useReceiptImage(item.thumbnailFileNames[0])
+
+  return (
+    <View
+      layout={{
+        width: 34,
+        height: 42,
+        overflow: 'hidden',
+        marginLeft: index === 0 ? 0 : -10,
+        ...hairlineBorderLayout(2),
+      }}
+      style={{
+        background: colors.surfaceContainer,
+        cornerRadius: radii.md,
+        ...hairlineBorderStyle(colors, colors.surface),
+      }}
+    >
+      {thumbnail !== undefined ? (
+        <Image image={thumbnail} resizeMode="cover" layout={{ width: 34, height: 42 }} />
+      ) : (
+        <View layout={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+          <Image
+            image={icons.receipt}
+            resizeMode="contain"
+            layout={{ width: 16, height: 16 }}
+            style={{ tintColor: colors.onSurfaceVariant }}
+          />
+        </View>
+      )}
+    </View>
+  )
+}
+
+function StackThumbs({ items }: { items: ReceiptItem[] }) {
+  const { colors, radii, typography } = useTheme()
+  const shown = items.slice(0, 3)
+  const extra = items.length - shown.length
+
+  return (
+    <View layout={{ flexDirection: 'row', alignItems: 'center' }}>
+      {shown.map((item, index) => (
+        <StackThumb key={item.id} item={item} index={index} />
+      ))}
+      {extra > 0 ? (
+        <View
+          layout={{
+            width: 34,
+            height: 42,
+            alignItems: 'center',
+            justifyContent: 'center',
+            marginLeft: -10,
+            ...hairlineBorderLayout(2),
+          }}
+          style={{
+            background: colors.surfaceContainerHigh,
+            cornerRadius: radii.md,
+            ...hairlineBorderStyle(colors, colors.surface),
+          }}
+        >
+          <Text
+            color={colors.onSurfaceVariant}
+            fontSize={typography.labelSm.fontSize}
+            lineHeight={typography.labelSm.lineHeight}
+            fontWeight={typography.labelSm.fontWeight}
+          >
+            {`+${extra}`}
+          </Text>
+        </View>
+      ) : null}
+    </View>
+  )
+}
+
+function ReceiptStackRow({
+  item,
+  todayISO,
+  onOpen,
+  onUndo,
+  onRetry,
+}: {
+  item: ReceiptItem
+  todayISO: string
+  onOpen: (itemId: string) => void
+  onUndo: (itemId: string) => void
+  onRetry: (itemId: string) => void
+}) {
+  const { colors, fonts, radii, spacing, typography } = useTheme()
+  const thumbnail = useReceiptImage(item.thumbnailFileNames[0])
+  const model = receiptStackRowModel(item, todayISO)
+  const color = statusColor(item, colors)
+  const { viewRef, gestureRecognizers } = usePressFeedback({
+    onPress: () => onOpen(item.id),
+    pressedScale: 0.99,
+  })
+  const thumbPress = usePressFeedback({
+    onPress: () => onOpen(item.id),
+    pressedScale: 0.95,
+  })
+  useAccessibility(
+    viewRef,
+    `${model.title}. ${model.amountLabel ?? model.statusLabel}. ${model.busy ? 'Leyendo comprobante.' : model.statusLabel}.`,
+    'button',
+    true,
+    false,
+    () => onOpen(item.id),
+  )
+
+  return (
+    <View
+      layout={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: spacing.sm,
+        paddingVertical: spacing.xs,
+      }}
+    >
+      <View
+        ref={thumbPress.viewRef}
+        gestureRecognizers={thumbPress.gestureRecognizers}
+        isUserInteractionEnabled
+        layout={{ width: 40, height: 52, overflow: 'hidden', ...hairlineBorderLayout(1) }}
+        style={{
+          background: colors.surfaceContainer,
+          cornerRadius: radii.md,
+          ...hairlineBorderStyle(colors, colors.outlineVariant),
+        }}
+      >
+        {thumbnail !== undefined ? (
+          <Image image={thumbnail} resizeMode="cover" layout={{ width: 40, height: 52 }} />
+        ) : (
+          <View layout={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+            <Image
+              image={icons.receipt}
+              resizeMode="contain"
+              layout={{ width: 18, height: 18 }}
+              style={{ tintColor: colors.onSurfaceVariant }}
+            />
+          </View>
+        )}
+      </View>
+
+      <View
+        ref={viewRef}
+        gestureRecognizers={gestureRecognizers}
+        isUserInteractionEnabled
+        layout={{ flex: 1, gap: 2 }}
+      >
+        {model.busy ? (
+          <View
+            layout={{ width: '62%', height: 14 }}
+            style={{ background: colors.surfaceContainer, cornerRadius: radii.sm }}
+          />
+        ) : (
+          <Text
+            color={colors.onSurface}
+            fontSize={typography.bodyMd.fontSize}
+            lineHeight={typography.bodyMd.lineHeight}
+            fontWeight={typography.bodyMd.fontWeight}
+            numberOfLines={1}
+          >
+            {model.title}
+          </Text>
+        )}
+
+        <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
+          <View layout={{ width: 6, height: 6 }} style={{ background: color, cornerRadius: 3 }} />
+          <Text
+            color={color}
+            fontSize={typography.labelSm.fontSize}
+            lineHeight={typography.labelSm.lineHeight}
+            fontWeight={typography.labelSm.fontWeight}
+            numberOfLines={1}
+            layout={{ flexShrink: 1 }}
+          >
+            {model.busy ? 'Leyendo comprobante…' : model.statusLabel}
+          </Text>
+          {model.duplicate ? (
+            <Text
+              color={colors.warning}
+              fontSize={typography.labelSm.fontSize}
+              lineHeight={typography.labelSm.lineHeight}
+              numberOfLines={1}
+            >
+              · Duplicado
+            </Text>
+          ) : null}
+        </View>
+
+        {model.busy ? (
+          <View
+            layout={{ width: '48%', height: 10 }}
+            style={{ background: colors.surfaceContainer, cornerRadius: radii.sm }}
+          />
+        ) : (
+          <Text
+            color={colors.onSurfaceVariant}
+            fontSize={typography.labelSm.fontSize}
+            lineHeight={typography.labelSm.lineHeight}
+            numberOfLines={1}
+          >
+            {model.meta}
+          </Text>
+        )}
+
+        {model.error !== undefined ? (
+          <Text
+            color={colors.error}
+            fontSize={typography.labelSm.fontSize}
+            lineHeight={typography.labelSm.lineHeight}
+            numberOfLines={2}
+          >
+            {model.error}
+          </Text>
+        ) : null}
+      </View>
+
+      <View layout={{ alignItems: 'flex-end', gap: 4, flexShrink: 0 }}>
+        {model.amountLabel !== undefined ? (
+          <Text
+            color={model.amountIsIncome ? colors.primary : colors.onSurface}
+            font={fonts.tabularBold}
+            fontSize={typography.bodyMd.fontSize}
+            lineHeight={typography.bodyMd.lineHeight}
+            numberOfLines={1}
+          >
+            {model.amountLabel}
+          </Text>
+        ) : null}
+
+        {item.status === 'registered' ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            title="Deshacer"
+            accessibilityLabel="Deshacer comprobante"
+            onPress={() => onUndo(item.id)}
+          />
+        ) : null}
+
+        {item.status === 'failed' ? (
+          <Button
+            variant="subtle"
+            size="sm"
+            title="Reintentar"
+            accessibilityLabel="Reintentar lectura del comprobante"
+            onPress={() => onRetry(item.id)}
+          />
+        ) : null}
+
+        {item.status === 'review' ? (
+          <Image
+            image={icons.arrow}
+            resizeMode="contain"
+            layout={{ width: 16, height: 16 }}
+            style={{ tintColor: colors.onSurfaceVariant }}
+          />
+        ) : null}
+      </View>
+    </View>
+  )
+}
+
+/**
+ * Live stack of the receipts attached from the composer. It reads the queue
+ * directly from ReceiptStore, so OCR progress, auto-registration and undo are
+ * reflected without freezing the result into the chat turn.
+ */
+export function ReceiptStackCard({ itemIds, onOpen }: ReceiptStackCardProps) {
+  const { colors, spacing, typography } = useTheme()
+  const { items, undo, retry } = useReceipts()
+  const { todayISO } = useFinancialStore()
+  const [expanded, setExpanded] = useState(false)
+
+  const byId = new Map(items.map((item) => [item.id, item]))
+  const stack = itemIds
+    .map((id) => byId.get(id))
+    .filter((item): item is ReceiptItem => item !== undefined)
+
+  if (stack.length === 0) {
+    return (
+      <Card variant="low" padding={14}>
+        <Text
+          color={colors.onSurfaceVariant}
+          fontSize={typography.bodySm.fontSize}
+          lineHeight={typography.bodySm.lineHeight}
+          numberOfLines={2}
+        >
+          Estos comprobantes ya no están disponibles.
+        </Text>
+      </Card>
+    )
+  }
+
+  const summary = summarizeReceiptStack(stack)
+  const visible = expanded ? stack : stack.slice(0, 4)
+  const hidden = stack.length - visible.length
+
+  return (
+    <Card variant="surface" padding={14} layout={{ flexDirection: 'column', gap: spacing.sm }}>
+      <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+        <StackThumbs items={stack} />
+        <View layout={{ flex: 1, gap: 2 }}>
+          <Text
+            color={colors.onSurfaceVariant}
+            fontSize={typography.labelMd.fontSize}
+            lineHeight={typography.labelMd.lineHeight}
+            fontWeight={typography.labelMd.fontWeight}
+            numberOfLines={1}
+          >
+            Comprobantes adjuntos
+          </Text>
+          <Text
+            color={colors.onSurface}
+            fontSize={typography.titleMd.fontSize}
+            lineHeight={typography.titleMd.lineHeight}
+            fontWeight={typography.titleMd.fontWeight}
+            numberOfLines={2}
+          >
+            {summary.label}
+          </Text>
+        </View>
+      </View>
+
+      <View
+        layout={{ height: 1, marginTop: spacing.xs }}
+        style={{ background: colors.outlineVariant }}
+      />
+
+      <View layout={{ flexDirection: 'column' }}>
+        {visible.map((item, index) => (
+          <View key={item.id}>
+            <ReceiptStackRow
+              item={item}
+              todayISO={todayISO}
+              onOpen={onOpen}
+              onUndo={undo}
+              onRetry={retry}
+            />
+            {index < visible.length - 1 ? (
+              <View
+                layout={{ height: 1, marginLeft: 48 }}
+                style={{ background: colors.outlineVariant }}
+              />
+            ) : null}
+          </View>
+        ))}
+      </View>
+
+      {hidden > 0 ? (
+        <Button
+          variant="ghost"
+          size="sm"
+          title={`Ver los otros ${hidden}`}
+          accessibilityLabel={`Ver los otros ${hidden} comprobantes`}
+          onPress={() => setExpanded(true)}
+          layout={{ alignSelf: 'flex-start' }}
+        />
+      ) : null}
+
+      {expanded && stack.length > 4 ? (
+        <Button
+          variant="ghost"
+          size="sm"
+          title="Ver menos"
+          accessibilityLabel="Contraer comprobantes"
+          onPress={() => setExpanded(false)}
+          layout={{ alignSelf: 'flex-start' }}
+        />
+      ) : null}
+
+      <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+      <Text
+        color={colors.onSurfaceVariant}
+        fontSize={typography.labelSm.fontSize}
+        lineHeight={typography.labelSm.lineHeight}
+        numberOfLines={1}
+      >
+        {summary.busy > 0
+          ? 'Puedes seguir escribiendo mientras leemos las imágenes.'
+          : summary.failed > 0
+            ? 'Revisa los comprobantes con error o reintenta la lectura.'
+            : summary.review > 0
+              ? 'Toca un comprobante para revisarlo y registrarlo.'
+              : 'Todo listo. Nada salió de tu teléfono.'}
+      </Text>
+    </Card>
+  )
+}

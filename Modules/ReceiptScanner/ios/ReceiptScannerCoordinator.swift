@@ -1,0 +1,260 @@
+internal import Foundation
+internal import UIKit
+internal import VisionKit
+internal import PhotosUI
+internal import NitroModules
+
+/// Presents the three native intake UIs and converts their images into stored
+/// pages. One coordinator handles one request at a time.
+final class ReceiptScannerCoordinator: NSObject {
+  private let store = ReceiptImageStore()
+  private let workQueue = DispatchQueue(
+    label: "com.sanquincena.receipts.save",
+    qos: .userInitiated
+  )
+  private var promise: (any Promise<ScanSession>)?
+  private var keepAlive: ReceiptScannerCoordinator?
+  private var finished = false
+  private var pendingPageLimit = 20
+  private let onFinish: () -> Void
+
+  init(onFinish: @escaping () -> Void) {
+    self.onFinish = onFinish
+  }
+
+  func scanDocument(maxPages: Int, result: any Promise<ScanSession>) {
+    pendingPageLimit = max(1, min(20, maxPages))
+    guard promise == nil else {
+      result.reject(error: RuntimeError("Ya hay un selector abierto."))
+      return
+    }
+    guard let presenter = presenter() else {
+      result.reject(error: RuntimeError("No hay una ventana disponible."))
+      onFinish()
+      return
+    }
+    keepAlive = self
+    promise = result
+    let scanner = VNDocumentCameraViewController()
+    scanner.delegate = self
+    presenter.present(scanner, animated: true)
+  }
+
+  func pickImages(maxImages: Int, result: any Promise<ScanSession>) {
+    guard promise == nil else {
+      result.reject(error: RuntimeError("Ya hay un selector abierto."))
+      return
+    }
+    guard let presenter = presenter() else {
+      result.reject(error: RuntimeError("No hay una ventana disponible."))
+      onFinish()
+      return
+    }
+
+    var configuration = PHPickerConfiguration()
+    configuration.filter = .images
+    configuration.selectionLimit = max(1, maxImages)
+    configuration.preferredAssetRepresentationMode = .current
+    let picker = PHPickerViewController(configuration: configuration)
+    picker.delegate = self
+
+    keepAlive = self
+    promise = result
+    presenter.present(picker, animated: true)
+  }
+
+  func takePhoto(result: any Promise<ScanSession>) {
+    guard promise == nil else {
+      result.reject(error: RuntimeError("Ya hay un selector abierto."))
+      return
+    }
+    guard UIImagePickerController.isSourceTypeAvailable(.camera) else {
+      result.reject(error: RuntimeError("La cámara no está disponible en este dispositivo."))
+      onFinish()
+      return
+    }
+    guard let presenter = presenter() else {
+      result.reject(error: RuntimeError("No hay una ventana disponible."))
+      onFinish()
+      return
+    }
+
+    let picker = UIImagePickerController()
+    picker.sourceType = .camera
+    picker.allowsEditing = false
+    picker.delegate = self
+
+    keepAlive = self
+    promise = result
+    presenter.present(picker, animated: true)
+  }
+
+  private func presenter() -> UIViewController? {
+    let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+    let window = scenes
+      .first(where: { $0.activationState == .foregroundActive })?
+      .windows.first(where: { $0.isKeyWindow })
+    var controller = window?.rootViewController
+    while let presented = controller?.presentedViewController {
+      controller = presented
+    }
+    return controller
+  }
+
+  private func persist(images: [UIImage], source: String) {
+    workQueue.async { [weak self] in
+      guard let self else { return }
+      var pages: [ScanPage] = []
+      do {
+        for image in images {
+          pages.append(try self.store.save(image: image))
+        }
+        DispatchQueue.main.async {
+          self.finish(
+            session: ScanSession(
+              cancelled: pages.isEmpty,
+              source: source,
+              pages: pages
+            )
+          )
+        }
+      } catch {
+        for page in pages {
+          _ = try? self.store.delete(fileName: page.fileName)
+        }
+        DispatchQueue.main.async { self.fail(error) }
+      }
+    }
+  }
+
+  private func finish(cancelled source: String) {
+    finish(session: ScanSession(cancelled: true, source: source, pages: []))
+  }
+
+  private func finish(session: ScanSession) {
+    guard !finished else { return }
+    finished = true
+    let pending = promise
+    promise = nil
+    pending?.resolve(result: session)
+    onFinish()
+    keepAlive = nil
+  }
+
+  private func fail(_ error: Error) {
+    guard !finished else { return }
+    finished = true
+    let pending = promise
+    promise = nil
+    pending?.reject(error: error)
+    onFinish()
+    keepAlive = nil
+  }
+}
+
+extension ReceiptScannerCoordinator: VNDocumentCameraViewControllerDelegate {
+  func documentCameraViewController(
+    _ controller: VNDocumentCameraViewController,
+    didFinishWith scan: VNDocumentCameraScan
+  ) {
+    controller.dismiss(animated: true)
+    let pageCount = min(scan.pageCount, pendingPageLimit)
+    let images = (0..<pageCount).map { scan.imageOfPage(at: $0) }
+    if images.isEmpty {
+      finish(cancelled: "document_scanner")
+      return
+    }
+    persist(images: images, source: "document_scanner")
+  }
+
+  func documentCameraViewControllerDidCancel(_ controller: VNDocumentCameraViewController) {
+    controller.dismiss(animated: true)
+    finish(cancelled: "document_scanner")
+  }
+
+  func documentCameraViewController(
+    _ controller: VNDocumentCameraViewController,
+    didFailWithError error: Error
+  ) {
+    controller.dismiss(animated: true)
+    fail(error)
+  }
+}
+
+extension ReceiptScannerCoordinator: PHPickerViewControllerDelegate {
+  func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+    picker.dismiss(animated: true)
+    guard !results.isEmpty else {
+      finish(cancelled: "photo_picker")
+      return
+    }
+
+    let loaded = LoadedImages(count: results.count)
+    let group = DispatchGroup()
+    for (index, result) in results.enumerated() {
+      group.enter()
+      result.itemProvider.loadObject(ofClass: UIImage.self) { object, _ in
+        if let image = object as? UIImage {
+          loaded.set(image, at: index)
+        }
+        group.leave()
+      }
+    }
+
+    group.notify(queue: .main) { [weak self] in
+      guard let self else { return }
+      let images = loaded.images
+      if images.isEmpty {
+        self.finish(cancelled: "photo_picker")
+      } else {
+        self.persist(images: images, source: "photo_picker")
+      }
+    }
+  }
+}
+
+extension ReceiptScannerCoordinator: UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+  func imagePickerController(
+    _ picker: UIImagePickerController,
+    didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
+  ) {
+    picker.dismiss(animated: true)
+    guard
+      let image =
+        (info[.editedImage] as? UIImage) ?? (info[.originalImage] as? UIImage)
+    else {
+      finish(cancelled: "camera")
+      return
+    }
+    persist(images: [image], source: "camera")
+  }
+
+  func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+    picker.dismiss(animated: true)
+    finish(cancelled: "camera")
+  }
+}
+
+/// Order-preserving, thread-safe holder for PHPicker's asynchronous loads.
+private final class LoadedImages: @unchecked Sendable {
+  private let lock = NSLock()
+  private var values: [UIImage?]
+
+  init(count: Int) {
+    values = Array(repeating: nil, count: max(0, count))
+  }
+
+  func set(_ image: UIImage, at index: Int) {
+    lock.lock()
+    if values.indices.contains(index) {
+      values[index] = image
+    }
+    lock.unlock()
+  }
+
+  var images: [UIImage] {
+    lock.lock()
+    defer { lock.unlock() }
+    return values.compactMap { $0 }
+  }
+}

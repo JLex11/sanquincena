@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import {
+  createDefaultInboxSettings,
   DEFAULT_INBOX_SETTINGS,
   INBOX_SCHEMA_VERSION,
   type InboxItem,
@@ -284,6 +285,65 @@ describe('inboxRepository', () => {
         ...originalPackages,
       )
     }
+  })
+
+  test('round-trips a duplicate marker and keeps legacy items working', () => {
+    const store = createMemoryStore()
+    const legacy = item({ id: 'legacy-1' })
+    const flagged = item({
+      id: 'flagged-1',
+      duplicateOf: {
+        kind: 'receipt',
+        id: 'receipt-1',
+        label: '$45.000 · 04 Dic',
+      },
+    })
+
+    saveInboxDocument(store, {
+      schemaVersion: INBOX_SCHEMA_VERSION,
+      items: [legacy, flagged],
+      settings: createDefaultInboxSettings(),
+    })
+
+    const loaded = loadInboxDocument(store)
+    expect(loaded.items[0]).toEqual(legacy)
+    expect(loaded.items[1]).toEqual(flagged)
+    expect(loaded.items[1].duplicateOf).toEqual({
+      kind: 'receipt',
+      id: 'receipt-1',
+      label: '$45.000 · 04 Dic',
+    })
+  })
+
+  test('drops malformed duplicate markers without discarding the item', () => {
+    const store = createMemoryStore()
+    const invalidKinds = ['ledger', 'strong', '', 42, null]
+    const items = invalidKinds.map((kind, index) =>
+      item({
+        id: `invalid-${index}`,
+        duplicateOf: { kind } as unknown as InboxItem['duplicateOf'],
+      }),
+    )
+    const emptyFields = item({
+      id: 'empty-fields',
+      duplicateOf: { kind: 'inbox', id: '', label: '' },
+    })
+
+    saveInboxDocument(store, {
+      schemaVersion: INBOX_SCHEMA_VERSION,
+      items: [...items, emptyFields],
+      settings: createDefaultInboxSettings(),
+    })
+
+    const loaded = loadInboxDocument(store)
+    expect(loaded.items.map((entry) => entry.id)).toEqual([
+      ...invalidKinds.map((_, index) => `invalid-${index}`),
+      'empty-fields',
+    ])
+    for (const entry of loaded.items.slice(0, invalidKinds.length)) {
+      expect(entry.duplicateOf).toBeUndefined()
+    }
+    expect(loaded.items.at(-1)?.duplicateOf).toEqual({ kind: 'inbox' })
   })
 
   test('normalizes settings even when every item is invalid', () => {

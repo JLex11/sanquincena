@@ -1,5 +1,5 @@
 import { foldMessage } from './fold'
-import type { TransactionObservation } from './types'
+import type { TransactionObservation, TransactionType } from './types'
 
 const MERCHANT_CATEGORIES: ReadonlyArray<{ match: RegExp; category: string }> = [
   {
@@ -42,18 +42,23 @@ const MERCHANT_CATEGORIES: ReadonlyArray<{ match: RegExp; category: string }> = 
 ]
 
 /**
- * The category is a hint, not a fact. Unknown merchants stay empty so the user
- * can choose instead of inheriting a wrong bucket.
+ * Category for a movement type. The category is a hint, not a fact: unknown
+ * merchants stay empty so the user can choose instead of inheriting a wrong
+ * bucket.
  */
-export function categoryFor(observation: TransactionObservation, party?: string): string {
-  if (observation.type === 'income' || observation.type === 'transfer_in') return 'Ingresos'
-  if (observation.type === 'withdrawal') return 'Efectivo'
-  if (observation.type === 'card_payment') return 'Deudas'
-  if (observation.type === 'transfer_out') return ''
+export function categoryForType(type: TransactionType, party?: string): string {
+  if (type === 'income' || type === 'transfer_in') return 'Ingresos'
+  if (type === 'withdrawal') return 'Efectivo'
+  if (type === 'card_payment') return 'Deudas'
+  if (type === 'transfer_out') return ''
 
   const merchant = foldMessage(party ?? '')
   for (const rule of MERCHANT_CATEGORIES) {
     if (rule.match.test(merchant)) return rule.category
   }
   return ''
+}
+
+export function categoryFor(observation: TransactionObservation, party?: string): string {
+  return categoryForType(observation.type, party)
 }

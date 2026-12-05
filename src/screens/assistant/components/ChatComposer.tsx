@@ -26,6 +26,11 @@ export interface ChatComposerProps {
   onSend: () => void
   onOpenForm: () => void
   onClear: () => void
+  onScanReceipt: () => void
+  onPasteImage: () => void
+  onPickImages: () => void
+  attachmentsBusy: boolean
+  attachmentHint: string
   sendDisabled: boolean
   inputRef: RefObject<TextInputRef | null>
 }
@@ -34,15 +39,17 @@ interface ComposerMenuRowProps {
   label: string
   icon: ImageProps['image']
   onPress: () => void
+  disabled?: boolean
 }
 
-function ComposerMenuRow({ label, icon, onPress }: ComposerMenuRowProps) {
+function ComposerMenuRow({ label, icon, onPress, disabled = false }: ComposerMenuRowProps) {
   const { colors, radii, spacing, typography } = useTheme()
   const { viewRef, gestureRecognizers } = usePressFeedback({
+    enabled: !disabled,
     onPress,
     pressedScale: 0.985,
   })
-  useAccessibility(viewRef, label, 'button', true, false, onPress)
+  useAccessibility(viewRef, label, 'button', !disabled, false, onPress)
 
   return (
     <View
@@ -56,7 +63,7 @@ function ComposerMenuRow({ label, icon, onPress }: ComposerMenuRowProps) {
         gap: spacing.sm,
         paddingHorizontal: spacing.sm,
       }}
-      style={{ cornerRadius: radii.md }}
+      style={{ cornerRadius: radii.md, opacity: disabled ? 0.45 : 1 }}
     >
       <Image
         image={icon}
@@ -84,10 +91,15 @@ export function ChatComposer({
   onSend,
   onOpenForm,
   onClear,
+  onScanReceipt,
+  onPasteImage,
+  onPickImages,
+  attachmentsBusy,
+  attachmentHint,
   sendDisabled,
   inputRef,
 }: ChatComposerProps) {
-  const { colors, isDark, radii, spacing } = useTheme()
+  const { colors, isDark, radii, spacing, typography } = useTheme()
   const [menuOpen, setMenuOpen] = useState(false)
   const lastSyncedRef = useRef(value)
 
@@ -124,13 +136,21 @@ export function ChatComposer({
   )
   const inputHeight = lines * CHAT_INPUT_LINE_HEIGHT
 
+  const toggleMenu = useCallback(() => {
+    setMenuOpen((prev) => {
+      const next = !prev
+      // Keep the menu inside the visible area: the keyboard can hide the new
+      // receipt rows on small screens.
+      if (next) inputRef.current?.blur()
+      return next
+    })
+  }, [inputRef])
+
   const { viewRef: plusRef, gestureRecognizers: plusRecognizers } = usePressFeedback({
-    onPress: () => setMenuOpen((prev) => !prev),
+    onPress: toggleMenu,
     pressedScale: 0.96,
   })
-  useAccessibility(plusRef, 'Más opciones del asistente', 'button', true, false, () =>
-    setMenuOpen((prev) => !prev),
-  )
+  useAccessibility(plusRef, 'Más opciones del asistente', 'button', true, false, toggleMenu)
 
   const { viewRef: sendRef, gestureRecognizers: sendRecognizers } = usePressFeedback({
     enabled: !sendDisabled,
@@ -168,6 +188,39 @@ export function ChatComposer({
             ...hairlineBorderStyle(colors, colors.outlineVariant),
           }}
         >
+          <Text
+            color={colors.onSurfaceVariant}
+            fontSize={typography.labelSm.fontSize}
+            lineHeight={typography.labelSm.lineHeight}
+            fontWeight={typography.labelSm.fontWeight}
+            layout={{ paddingHorizontal: spacing.sm, paddingTop: spacing.xs }}
+          >
+            Comprobante
+          </Text>
+          <ComposerMenuRow
+            label="Escanear con cámara"
+            icon={icons.camera}
+            disabled={attachmentsBusy}
+            onPress={() => handleMenuAction(onScanReceipt)}
+          />
+          <ComposerMenuRow
+            label="Pegar imagen"
+            icon={icons.clipboard}
+            disabled={attachmentsBusy}
+            onPress={() => handleMenuAction(onPasteImage)}
+          />
+          <ComposerMenuRow
+            label="Subir imágenes"
+            icon={icons.image}
+            disabled={attachmentsBusy}
+            onPress={() => handleMenuAction(onPickImages)}
+          />
+
+          <View
+            layout={{ height: 1, marginVertical: spacing.xs }}
+            style={{ background: colors.outlineVariant }}
+          />
+
           <ComposerMenuRow
             label="Abrir formulario"
             icon={icons.movements}
@@ -179,6 +232,17 @@ export function ChatComposer({
             onPress={() => handleMenuAction(onClear)}
           />
         </View>
+      ) : null}
+
+      {attachmentHint !== '' ? (
+        <Text
+          color={colors.onSurfaceVariant}
+          fontSize={typography.bodySm.fontSize}
+          lineHeight={typography.bodySm.lineHeight}
+          layout={{ paddingHorizontal: spacing.sm }}
+        >
+          {attachmentHint}
+        </Text>
       ) : null}
 
       <View

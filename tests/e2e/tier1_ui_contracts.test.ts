@@ -548,6 +548,36 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     }
   })
 
+  test('F17-T1-06: receipt flow uses full-screen root cards', () => {
+    const code = readProjectFile('src/navigation/RootNavigator.tsx')
+    for (const route of [
+      'Comprobantes',
+      'EscanearComprobante',
+      'ComprobanteReview',
+      'ComprobanteReviewSheet',
+    ]) {
+      expect(code).toContain(`name="${route}"`)
+    }
+    expect(code).toContain('ComprobantesScreen')
+    expect(code).toContain('EscanearComprobanteScreen')
+    expect(code).toContain('ComprobanteReviewScreen')
+  })
+
+  test('F17-T1-07: assistant composer attaches receipts with scan, paste and upload actions', () => {
+    const composer = readProjectFile('src/screens/assistant/components/ChatComposer.tsx')
+    expect(composer).toContain('Escanear con cámara')
+    expect(composer).toContain('Pegar imagen')
+    expect(composer).toContain('Subir imágenes')
+
+    const assistant = readProjectFile('src/screens/assistant/AssistantScreen.tsx')
+    expect(assistant).toContain('ReceiptStackCard')
+    expect(assistant).toContain('useReceiptAttachments')
+
+    const card = readProjectFile('src/screens/assistant/components/ReceiptStackCard.tsx')
+    expect(card).toContain('summarizeReceiptStack')
+    expect(card).toContain('Ver los otros')
+  })
+
   test('F17-T1-05: Screens & sheets integrate useSafeAreaInsets() and useKeyboardInset()', () => {
     const screenFiles = listTsFiles('src/screens')
     expect(screenFiles.length).toBeGreaterThan(0)

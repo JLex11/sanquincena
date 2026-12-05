@@ -9,21 +9,32 @@ export interface MerchantExtraction {
   span?: TextSpan
 }
 
-const PURCHASE_RE = /\ben\s+([^\n]+?)(?=\s+con\s+|\s+el\s+|\s+ref\b|\s+saldo\b|\s+cupo\b|[.,;]|$)/i
+const PURCHASE_RE =
+  /\ben\s+([^\n]+?)(?=\s+con\s+|\s+el\s+|\s+por\b|\s+ref\b|\s+saldo\b|\s+cupo\b|[.,;]|$)/i
 const INCOME_RE = /\brecibiste un pago de\s+(.+?)\s+de\s+(.+?)\s+por\b/i
-const INCOME_FALLBACK_RE = /\brecibiste .*?\bde\s+(.+?)(?=\s+por\b|[.,;]|$)/i
+const INCOME_FALLBACK_RE =
+  /\brecibiste .*?\bde\s+(.+?)(?=\s+por\b|\s+el\s+|\s+del\s+|\s+\d{1,2}[/-]|[.,;]|$)/i
 const WITHDRAWAL_RE = /\bcorresponsal\s+(.+?)(?=\s+en\s+[a-z]+\s*,|\s+el\s+|[.,;]|$)/i
+const TRANSFER_DESTINATION_RES = [
+  /^\s*enviado a\s*\n\s*([^\n]+)/im,
+  /^\s*producto destino\s*\n\s*([^\n]+)/im,
+  /^\s*para\s*\n\s*([^\n]+)/im,
+] as const
 
 function clean(value: string | undefined): string | undefined {
   if (value === undefined) return undefined
   const cleaned = value
     .replace(/\b(?:dlo|payu|merpag|sq|k)\s*[*]/gi, '')
     .replace(/[\x23*]\s*\d{4,}/g, '')
+    .replace(/\s+(?:COP|\$)\s*[\d.,]+.*$/i, '')
+    .replace(/^(?:COP|\$)\s*[\d.,]+.*$/i, '')
     .replace(/\s+/g, ' ')
     .replace(/^[\s.,;:-]+|[\s.,;:-]+$/g, '')
     .trim()
   if (cleaned === '' || /^\d+$/.test(cleaned)) return undefined
-  return cleaned
+  if (!/[a-zA-ZáéíóúüñÁÉÍÓÚÜÑ]/.test(cleaned)) return undefined
+  // Masked counterparties often read O as zero: «EX0***» means «EXO***».
+  return cleaned.includes('*') ? cleaned.replace(/(?<=[A-Z*])0(?=[A-Z*])/g, 'O') : cleaned
 }
 
 /**
@@ -64,6 +75,18 @@ export function extractMerchant(
       const span = spanForMatch(fallback, fallback[1])
       const payer = clean(original.slice(span.start, span.end))
       if (payer) return { payer, span }
+    }
+    return {}
+  }
+
+  if (type === 'transfer_out') {
+    for (const pattern of TRANSFER_DESTINATION_RES) {
+      const match = pattern.exec(original)
+      if (match?.[1]) {
+        const span = spanForMatch(match, match[1])
+        const merchant = clean(original.slice(span.start, span.end))
+        if (merchant) return { merchant, span }
+      }
     }
     return {}
   }

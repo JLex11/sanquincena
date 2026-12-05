@@ -64,6 +64,12 @@ export type AssistantTurn =
       title: string
       body: string
     }
+  | {
+      id: string
+      kind: 'receipts'
+      /** Queue items attached in this turn; the card reads their live state. */
+      itemIds: string[]
+    }
 
 export interface ChatSession {
   turns: AssistantTurn[]
@@ -88,6 +94,7 @@ export interface ChatSession {
   undo: (turnId: string) => void
   clear: () => void
   clearReceiptFlight: (turnId: string) => void
+  appendReceipts: (itemIds: string[]) => void
   inputRef: RefObject<TextInputRef | null>
   focusInput: () => void
 }
@@ -289,6 +296,16 @@ export function useChatSession(): ChatSession {
     },
     [],
   )
+
+  const appendReceipts = useCallback((itemIds: string[]) => {
+    if (itemIds.length === 0) return
+    const turn: AssistantTurn = {
+      id: `turn-${++turnCounter.current}`,
+      kind: 'receipts',
+      itemIds,
+    }
+    setTurns((prev) => [...prev, turn].slice(-MAX_TURNS))
+  }, [])
 
   // A payment updates the store asynchronously. Recompute the frozen answer on
   // the next state pass so the card reflects the new paid/registered reality.
@@ -689,6 +706,7 @@ export function useChatSession(): ChatSession {
     undo,
     clear,
     clearReceiptFlight,
+    appendReceipts,
     inputRef,
     focusInput,
   }

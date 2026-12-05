@@ -242,6 +242,12 @@ export function QuickAddFab() {
       icon: icons.sparkle,
       onPress: () => navigation.navigate('Asistente'),
     }
+    const receipt: QuickAddAction = {
+      id: 'receipt',
+      label: 'Escanear comprobante',
+      icon: icons.camera,
+      onPress: () => navigation.navigate('EscanearComprobante'),
+    }
     const quickActions = QUICK_ADD_ACTIONS.map((action) => {
       const onPress = () => {
         switch (action.id) {
@@ -261,7 +267,7 @@ export function QuickAddFab() {
       }
       return { ...action, onPress }
     })
-    return [assistant, ...quickActions]
+    return [assistant, receipt, ...quickActions]
   }, [navigation])
 
   const handleAction = (action: QuickAddAction) => {

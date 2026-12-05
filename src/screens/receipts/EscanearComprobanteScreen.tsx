@@ -1,0 +1,223 @@
+import { Image, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { icons } from '../../assets/icons'
+import { Button } from '../../components/ui'
+import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
+import { useReceipts } from '../../state/ReceiptStore'
+import { useTheme } from '../../theme/tokens'
+
+export interface EscanearComprobanteScreenProps {
+  navigation: StackNavigationProp<RootStackParamList, 'EscanearComprobante'>
+}
+
+type Phase = 'opening' | 'fallback' | 'duplicate'
+
+export function EscanearComprobanteScreen({ navigation }: EscanearComprobanteScreenProps) {
+  const { supportsCamera, scanDocument, pickImages } = useReceipts()
+  const { colors, radii, spacing, typography } = useTheme()
+  const insets = useSafeAreaInsets()
+  const [phase, setPhase] = useState<Phase>(supportsCamera ? 'opening' : 'fallback')
+  const [message, setMessage] = useState('')
+  const startedRef = useRef(false)
+
+  const openReview = useCallback(
+    (itemId: string) => {
+      navigation.replace('ComprobanteReview', { itemId })
+    },
+    [navigation],
+  )
+
+  const runScanner = useCallback(async () => {
+    setMessage('')
+    setPhase('opening')
+    try {
+      const summary = await scanDocument(10)
+      if (summary.added.length > 0) {
+        const first = summary.added[0]
+        if (first !== undefined) openReview(first)
+        return
+      }
+      if (summary.duplicates > 0) {
+        setPhase('duplicate')
+        return
+      }
+      navigation.goBack()
+    } catch {
+      setPhase('fallback')
+      setMessage('No se pudo abrir el escáner. Puedes subir una captura.')
+    }
+  }, [navigation, openReview, scanDocument])
+
+  useEffect(() => {
+    if (startedRef.current) return
+    startedRef.current = true
+    if (!supportsCamera) return
+    void runScanner()
+  }, [runScanner, supportsCamera])
+
+  const addFromGallery = async () => {
+    setMessage('')
+    try {
+      const summary = await pickImages(10)
+      if (summary.added.length === 1) {
+        const first = summary.added[0]
+        if (first !== undefined) openReview(first)
+        return
+      }
+      if (summary.added.length > 1) {
+        navigation.replace('Comprobantes')
+        return
+      }
+      if (summary.duplicates > 0) {
+        setPhase('duplicate')
+        return
+      }
+      setMessage('No se agregó ninguna captura.')
+    } catch {
+      setMessage('No se pudieron abrir las imágenes. Intenta de nuevo.')
+    }
+  }
+
+  const fallbackTitle =
+    phase === 'duplicate' ? 'Ese comprobante ya estaba en la lista' : 'La cámara no está disponible'
+  const fallbackDescription =
+    phase === 'duplicate'
+      ? 'Puedes volver a la bandeja o subir otra captura.'
+      : message !== ''
+        ? message
+        : 'Puedes subir una imagen de la galería y procesarla igual.'
+
+  return (
+    <View layout={{ flex: 1 }} style={{ background: colors.background }}>
+      <View
+        layout={{
+          paddingTop: insets.top + spacing.xl,
+          paddingHorizontal: spacing.pageMargin,
+        }}
+      >
+        <Button
+          variant="icon"
+          accessibilityLabel="Cerrar escáner"
+          leftIcon={
+            <Image
+              image={icons.close}
+              resizeMode="contain"
+              layout={{ width: 18, height: 18 }}
+              style={{ tintColor: colors.onSurface }}
+            />
+          }
+          onPress={() => navigation.goBack()}
+        />
+      </View>
+
+      {phase === 'opening' ? (
+        <View
+          layout={{
+            flex: 1,
+            alignItems: 'center',
+            justifyContent: 'center',
+            paddingHorizontal: spacing.xl,
+            gap: spacing.md,
+          }}
+        >
+          <View
+            layout={{ width: 72, height: 72, alignItems: 'center', justifyContent: 'center' }}
+            style={{ background: colors.primaryContainer, cornerRadius: radii.full }}
+          >
+            <Image
+              image={icons.camera}
+              resizeMode="contain"
+              layout={{ width: 30, height: 30 }}
+              style={{ tintColor: colors.primary }}
+            />
+          </View>
+          <Text
+            color={colors.onSurface}
+            fontSize={typography.headlineMd.fontSize}
+            lineHeight={typography.headlineMd.lineHeight}
+            fontWeight={typography.headlineMd.fontWeight}
+            textAlign="center"
+          >
+            Abriendo cámara…
+          </Text>
+          <Text
+            color={colors.onSurfaceVariant}
+            fontSize={typography.bodyMd.fontSize}
+            lineHeight={typography.bodyMd.lineHeight}
+            textAlign="center"
+          >
+            Apunta al comprobante. El escáner detecta los bordes y lo recorta por ti.
+          </Text>
+        </View>
+      ) : (
+        <View
+          layout={{
+            flex: 1,
+            alignItems: 'center',
+            justifyContent: 'center',
+            paddingHorizontal: spacing.xl,
+            gap: spacing.md,
+          }}
+        >
+          <View
+            layout={{ width: 72, height: 72, alignItems: 'center', justifyContent: 'center' }}
+            style={{
+              background: phase === 'duplicate' ? colors.warningContainer : colors.primaryContainer,
+              cornerRadius: radii.full,
+            }}
+          >
+            <Image
+              image={phase === 'duplicate' ? icons.check : icons.camera}
+              resizeMode="contain"
+              layout={{ width: 30, height: 30 }}
+              style={{
+                tintColor: phase === 'duplicate' ? colors.onWarningContainer : colors.primary,
+              }}
+            />
+          </View>
+          <View layout={{ alignItems: 'center', gap: spacing.xs }}>
+            <Text
+              color={colors.onSurface}
+              fontSize={typography.headlineMd.fontSize}
+              lineHeight={typography.headlineMd.lineHeight}
+              fontWeight={typography.headlineMd.fontWeight}
+              textAlign="center"
+            >
+              {fallbackTitle}
+            </Text>
+            <Text
+              color={colors.onSurfaceVariant}
+              fontSize={typography.bodyMd.fontSize}
+              lineHeight={typography.bodyMd.lineHeight}
+              textAlign="center"
+            >
+              {fallbackDescription}
+            </Text>
+          </View>
+          <View layout={{ width: '100%', gap: spacing.sm, marginTop: spacing.xs }}>
+            <Button
+              title="Subir captura"
+              variant="primary"
+              fullWidth
+              onPress={() => void addFromGallery()}
+            />
+            {phase === 'fallback' && supportsCamera ? (
+              <Button
+                title="Intentar de nuevo"
+                variant="secondary"
+                fullWidth
+                onPress={() => void runScanner()}
+              />
+            ) : null}
+            <Button
+              title="Volver"
+              variant="secondary"
+              fullWidth
+              onPress={() => navigation.goBack()}
+            />
+          </View>
+        </View>
+      )}
+    </View>
+  )
+}
