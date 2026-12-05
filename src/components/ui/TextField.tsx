@@ -16,6 +16,7 @@ import {
   type LayoutProps,
   useTheme,
 } from '../../theme/tokens'
+import { Button } from './Button'
 import { type FieldQuickAction, QuickActionMenu, QuickActionTrigger } from './FieldQuickSelect'
 import { useAccessibility } from './useAccessibility'
 
@@ -37,6 +38,7 @@ export interface TextFieldProps {
   dimmed?: boolean
   quickActions?: ReadonlyArray<FieldQuickAction>
   quickActionIcon?: (typeof icons)[keyof typeof icons]
+  compactQuickActions?: boolean
   onQuickActionsOpenChange?: (open: boolean) => void
   layout?: LayoutProps
   /** Native input, for focusing/blurring from the owner. */
@@ -59,6 +61,7 @@ export function TextField({
   dimmed = false,
   quickActions,
   quickActionIcon,
+  compactQuickActions = false,
   onQuickActionsOpenChange,
   layout,
   inputRef: externalInputRef,
@@ -70,6 +73,8 @@ export function TextField({
   const lastSyncedRef = useRef<string>(initialDefaultValue)
   const onChangeTextRef = useRef(onChangeText)
   onChangeTextRef.current = onChangeText
+  const onQuickActionsOpenChangeRef = useRef(onQuickActionsOpenChange)
+  onQuickActionsOpenChangeRef.current = onQuickActionsOpenChange
   const [quickActionsOpen, setQuickActionsOpen] = useState(false)
 
   useAccessibility(inputRef, accessibilityLabel ?? label, 'text', true, false, () => {})
@@ -88,6 +93,7 @@ export function TextField({
     if (Platform.OS === 'ios' && change.markedTextRange !== undefined) return
     lastSyncedRef.current = change.text
     setQuickActionsOpen(false)
+    onQuickActionsOpenChangeRef.current?.(false)
     onChangeTextRef.current(change.text)
   }, [])
 
@@ -136,10 +142,17 @@ export function TextField({
             height: multiline ? Math.max(120, resolvedHeight - 8) : 44,
           }}
         />
+        {suffix && compactQuickActions ? (
+          <Text color={colors.onSurfaceVariant} fontSize={typography.labelMd.fontSize}>
+            {suffix}
+          </Text>
+        ) : null}
         {hasQuickActions ? (
           <QuickActionTrigger
             actions={quickActions}
             icon={quickActionIcon}
+            inline={compactQuickActions}
+            showActiveLabel={!compactQuickActions}
             open={quickActionsOpen}
             onToggle={() => {
               inputRef.current?.blur()
@@ -150,7 +163,7 @@ export function TextField({
             accessibilityLabel={`${accessibilityLabel ?? label ?? 'Campo'}: abrir opciones rápidas`}
           />
         ) : null}
-        {suffix ? (
+        {suffix && !compactQuickActions ? (
           <Text
             color={colors.onSurfaceVariant}
             fontSize={typography.labelMd.fontSize}
@@ -163,14 +176,34 @@ export function TextField({
       </View>
 
       {hasQuickActions && quickActionsOpen ? (
-        <QuickActionMenu
-          actions={quickActions}
-          onSelect={(action) => {
-            action.onPress()
-            setQuickActionsOpen(false)
-            onQuickActionsOpenChange?.(false)
-          }}
-        />
+        compactQuickActions ? (
+          <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+            {quickActions.map((action) => (
+              <Button
+                key={action.label}
+                title={action.label}
+                size="sm"
+                variant={action.active ? 'tonal' : 'subtle'}
+                disabled={action.disabled}
+                accessibilityLabel={`${action.label}${action.active ? ', seleccionado' : ''}`}
+                onPress={() => {
+                  action.onPress()
+                  setQuickActionsOpen(false)
+                  onQuickActionsOpenChange?.(false)
+                }}
+              />
+            ))}
+          </View>
+        ) : (
+          <QuickActionMenu
+            actions={quickActions}
+            onSelect={(action) => {
+              action.onPress()
+              setQuickActionsOpen(false)
+              onQuickActionsOpenChange?.(false)
+            }}
+          />
+        )
       ) : null}
 
       {error ? (

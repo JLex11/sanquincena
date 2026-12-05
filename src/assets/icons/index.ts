@@ -23,6 +23,7 @@ import timelineIcon from './timeline.svg'
 import transferIcon from './transfer.svg'
 import trashIcon from './trash.svg'
 import userIcon from './user.svg'
+import walletIcon from './wallet.svg'
 
 export const icons = {
   resumen: resumenIcon,
@@ -39,6 +40,7 @@ export const icons = {
   moon: moonIcon,
   system: systemIcon,
   user: userIcon,
+  wallet: walletIcon,
   arrow: arrowIcon,
   arrowUp: arrowUpIcon,
   calendar: calendarIcon,

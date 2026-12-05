@@ -113,7 +113,7 @@ regla sin prueba, créala ahí antes de tocar `projection.ts`, `amortization.ts`
 | `src/components/chartScrub.ts` | Índice del scrub, probado en `tests/chartScrub.test.ts`. |
 | `src/components/backupError.ts` | Traduce errores de archivos a mensajes en español. |
 | `src/components/ui/index.ts` | Barrel de primitivas; **toda pantalla importa desde aquí**. |
-| `src/components/ui/*` | `Card`, `Button`, `Badge`, `SegmentedControl`, `ToggleSwitch`, `TextField`, `SelectField`, `AdvancedOptions`, `SheetHeader`, `SheetFormLayout`, `FloatingHeader` y hooks compartidos. |
+| `src/components/ui/*` | `Card`, `Button`, `Badge`, `SegmentedControl`, `ToggleSwitch`, `TextField`, `SelectField`, `AdvancedOptions`, `SheetHeader`, `SheetFormLayout` (incluye `remeasureKey` para contenido dinámico), `FloatingHeader` y hooks compartidos. |
 | `src/components/ui/QuickAddFab.tsx` | FAB de las 4 tabs, menú flotante, `QUICK_ADD_ACTIONS` y `QuickAddRow` compartidos con el overlay. |
 | `src/components/ui/FieldQuickSelect.tsx` | Acciones rápidas junto a un campo (menú compacto). |
 | `src/components/ui/KeyboardInsetContext.tsx` | Inset global del teclado medido contra la raíz. |
@@ -134,7 +134,7 @@ regla sin prueba, créala ahí antes de tocar `projection.ts`, `amortization.ts`
 | --- | --- |
 | `resumen/` | `ResumenScreen` (dashboard), `AjustarSaldoSheet` (reconciliar), `EditarPisoSheet` (piso), `WhatIfSheet` (simulación), `scenarios.ts` (presets). |
 | `timeline/` | `LineaTemporalScreen` (lista por mes/filtros + filtros iniciales del asistente, incluido Rendimientos), `timelineFilter.ts` (predicado puro con `all/income/expense/pending/yield`), `MovimientoDetalleScreen` (detalle + pago), `ExcepcionPuntualSheet` (override/skip). |
-| `debts/` | `DeudasYPorCobrarScreen` (deudas + por cobrar), `DeudaDetalleScreen` (tabla de cuotas), `DeudaFormSheet` (alta/edición compacta, estimación y contextos de días y eliminación), `PorCobrarFormSheet`, `SimularAbonoSheet`. |
+| `debts/` | `DeudasYPorCobrarScreen` (deudas + por cobrar), `DeudaDetalleScreen` (tabla de cuotas), `DeudaFormSheet` (alta/edición compacta, estimación y contextos de días y eliminación), `PorCobrarFormSheet` (calendario, atajos y contextos de cobro/reversión con protección del borrador), `SimularAbonoSheet`. |
 | `movements/` | `MovimientosYBolsillosScreen` (bolsillos + reglas, tarjeta «Analizar mensaje bancario»), `MovimientoFormSheet` con campo de fecha y selectores contextuales en `MovementPickers.tsx` y cálculo de calendario en `calendarDates.ts`; el campo abre el calendario y el selector lateral ofrece atajos. Los contextos comparten el mismo sheet y Atrás conserva el borrador. `TransferirBolsillosSheet`, `ConfigurarBolsilloSheet`, `RespaldoJsonSheet`, `FormParts.tsx` (helpers locales). |
 | `inbox/` | `AnalizarMensajeSheet` (pegar mensaje, previsualizar monto/comercio/fecha/categoría, elegir «Afectar saldo» y registrar/deshacer), `BandejaSheet` (modal de detectados con pendientes y registrados recientes) y `BandejaItemCard` (confirmar/ignorar/deshacer y toggle «Afectar saldo»). Consume `domain/inbox/pipeline`, `state/InboxStore` y `state/inboxActions`. |
 | `receipts/` | `ComprobantesScreen` (feed de cola y registrados), `ComprobanteRow` (miniatura, estado y monto), `ComprobanteReviewScreen` (preview grande + hoja inferior con campos, OCR y afectar saldo) y `EscanearComprobanteScreen` (escáner nativo directo, sin decisiones previas, con fallback a galería). Consume `state/ReceiptStore` y `domain/receipt`. |
@@ -150,7 +150,7 @@ regla sin prueba, créala ahí antes de tocar `projection.ts`, `amortization.ts`
 | `Modules/QuickAddOverlay/` | Módulo Nitro + servicio + Activity translúcida de la burbuja (proceso `:quickadd`). |
 | `Modules/MessageInbox/` | Módulo Nitro + `SanQuincenaNotificationListener` (proceso principal) + `MessageInboxBridge`: captura notificaciones de paquetes permitidos, dedupe y cola JSONL `files/message-inbox/pending.jsonl` (máx. 200/7 días); ajustes en SharedPreferences `sanquincena.message.inbox`. |
 | `Modules/ReceiptScanner/` | Módulo Nitro de captura y OCR: `ML Kit Document Scanner` + photo picker/cámara + imagen del portapapeles en Android, `VisionKit`/`Vision`/`PHPicker`/`UIPasteboard` en iOS. Normaliza imágenes a 2400 px, guarda miniaturas y hash SHA-256, y devuelve líneas OCR con cajas. `pruneFilesKeeping` conserva las páginas y miniaturas indicadas por la cola. Solo nombres de archivo; nunca rutas absolutas. |
-| `patches/nitro-ui-navigation@0.3.0.patch` | Incluye `OverlayNavigationMode` para el fondo transparente del overlay. |
+| `patches/nitro-ui-navigation@0.3.0.patch` | Incluye `OverlayNavigationMode` para el fondo transparente del overlay y `onSheetDismissAttempt` para proteger borradores en sheets. |
 | `patches/nitro-mmkv@0.3.0.patch` | MMKV multiproceso para compartir estado entre la app y `:quickadd`. |
 | `android/`, `ios/` | Proyectos nativos permanentes; identidad `com.sanquincena`. |
 | `.nitro/` | Metadatos y enlaces generados; **no editar**. |

@@ -8,7 +8,7 @@ import {
   View,
   type ViewRef,
 } from 'nitro-ui-renderer'
-import { type ReactNode, useEffect, useRef } from 'react'
+import { type ReactNode, useEffect, useLayoutEffect, useRef } from 'react'
 import { useTheme } from '../../theme/tokens'
 import { useAppKeyboardInset } from './KeyboardInsetContext'
 import { SheetHeader } from './SheetHeader'
@@ -33,6 +33,8 @@ export interface SheetFormLayoutProps {
   keyboardInset?: number
   /** Sizes the native sheet to this content instead of opening at full height. */
   fitToContent?: boolean
+  /** Re-measure after a change that can increase or decrease the content height. */
+  remeasureKey?: string
   children: ReactNode
 }
 
@@ -50,6 +52,7 @@ export function SheetFormLayout({
   bottomInset: propBottomInset,
   keyboardInset: propKeyboardInset,
   fitToContent = true,
+  remeasureKey,
   children,
 }: SheetFormLayoutProps) {
   const { colors, spacing } = useTheme()
@@ -70,6 +73,15 @@ export function SheetFormLayout({
   const lastDetentRef = useRef(0)
   const contentDetentRef = useRef(0)
   const keyboardDetentRef = useRef(false)
+  const previousRemeasureKey = useRef(remeasureKey)
+
+  useLayoutEffect(() => {
+    if (!fitToContent || previousRemeasureKey.current === remeasureKey) return
+    previousRemeasureKey.current = remeasureKey
+    // Reset the cached detent when expanding, even if the final size matches the old one.
+    lastDetentRef.current = 1
+    navigation.setOptions({ sheetAllowedDetents: [1], sheetInitialDetentIndex: 0 })
+  }, [fitToContent, navigation, remeasureKey])
 
   // The sheet opens at full height, so the first measurement uses the full
   // available height as the denominator. Later updates only change the detent.

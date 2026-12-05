@@ -1,5 +1,22 @@
 import { appendLedgerEntry, findOpenReceivableCollection } from './ledger'
-import type { FinancialState } from './types'
+import type { FinancialState, Receivable } from './types'
+
+export function saveReceivableDetails(
+  id: string,
+  input: Pick<Receivable, 'debtor' | 'title' | 'amount' | 'expectedDateISO' | 'collected'>,
+  existing?: Receivable,
+): Receivable {
+  return {
+    ...existing,
+    id,
+    debtor: input.debtor,
+    title: input.title,
+    amount: Math.max(0, Math.round(input.amount)),
+    expectedDateISO: input.expectedDateISO,
+    includedInProjection: true,
+    collected: input.collected,
+  }
+}
 
 export function setReceivableCollected(
   state: FinancialState,

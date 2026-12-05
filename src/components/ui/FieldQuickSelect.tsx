@@ -14,6 +14,7 @@ export interface FieldQuickAction {
   readonly label: string
   readonly detail?: string
   readonly active?: boolean
+  readonly disabled?: boolean
   readonly onPress: () => void
 }
 
@@ -26,6 +27,7 @@ export interface QuickActionTriggerProps {
   highlightActive?: boolean
   icon?: (typeof icons)[keyof typeof icons]
   inline?: boolean
+  showActiveLabel?: boolean
   layout?: LayoutProps
 }
 
@@ -38,6 +40,7 @@ export function QuickActionTrigger({
   highlightActive = true,
   icon,
   inline = false,
+  showActiveLabel = true,
   layout,
 }: QuickActionTriggerProps) {
   const { colors, radii, spacing, typography } = useTheme()
@@ -95,7 +98,7 @@ export function QuickActionTrigger({
         fontWeight={typography.labelSm.fontWeight}
         numberOfLines={1}
       >
-        {active?.label ?? 'Atajos'}
+        {(showActiveLabel ? active?.label : undefined) ?? 'Atajos'}
       </Text>
       <Image
         image={icons.arrow}

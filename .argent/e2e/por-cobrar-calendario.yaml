@@ -1,0 +1,65 @@
+version: 2
+requires:
+  platform: android
+steps:
+  - launch: com.sanquincena
+  - tool: await-ui-element
+    args:
+      condition: visible
+      timeoutMs: 15000
+      selector:
+        text: Abrir acciones rápidas
+  - tap:
+      text: Abrir acciones rápidas
+  - tool: await-ui-element
+    args:
+      condition: visible
+      selector:
+        text: Cuenta por cobrar
+  - tap:
+      text: Cuenta por cobrar
+  - tool: await-ui-element
+    args:
+      condition: visible
+      selector:
+        text: Guardar por cobrar
+  - tap:
+      text: ¿Quién te debe?
+      role: TextField
+  - tool: keyboard
+    args:
+      text: A
+      clear: true
+  - tool: await-ui-element
+    args:
+      condition: visible
+      selector:
+        text: A
+  - tap:
+      text: 20 dic 2026
+  - tool: await-ui-element
+    args:
+      condition: visible
+      selector:
+        text: Usar esta fecha
+  - tap:
+      text: "15"
+  - tool: await-ui-element
+    args:
+      condition: visible
+      selector:
+        text: 15 Dic 2026, seleccionado
+  - tap:
+      text: Volver a la cuenta por cobrar
+  - tool: await-ui-element
+    args:
+      condition: visible
+      selector:
+        text: 20 dic 2026
+  - tool: await-ui-element
+    args:
+      condition: visible
+      selector:
+        text: A
+  - run: por-cobrar-atajos
+  - run: por-cobrar-estado

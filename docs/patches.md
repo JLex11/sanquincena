@@ -33,6 +33,7 @@ Fecha de revisión: 2026-12-04. Versión instalada: NitroUI 0.3.0.
 | Predictive back con shared elements | Permite el preview de atrás en Detalle y restaura `transitionAlpha` al interrumpir. |
 | Tab bar Android compacta | Barra de 52 dp con velo de 28 dp; acoplada a `FloatingHeader.tsx` y a la paleta. |
 | Fondo transparente del overlay | `OverlayNavigationMode` deja que la Activity translúcida de alta rápida muestre la app de fondo. Solo se activa en el proceso `:quickadd`. |
+| Intento de cierre de sheets | `onSheetDismissAttempt` intercepta el cierre interactivo para proteger borradores; no impide el cierre programático. Mantener los bindings Nitrogen sincronizados con el spec. |
 
 ### `nitro-mmkv@0.3.0.patch`
 

@@ -1,0 +1,24 @@
+version: 2
+requires:
+  platform: android
+steps:
+  - tap:
+      text: +15 días
+  - tool: await-ui-element
+    args:
+      condition: visible
+      selector:
+        text: +30 días
+  - tap:
+      text: +30 días
+  - tool: await-ui-element
+    args:
+      condition: visible
+      selector:
+        text: 4 ene 2027
+  - tool: await-ui-element
+    args:
+      condition: visible
+      selector:
+        text: A
+executionPrerequisite: Nuevo por cobrar abierto con nombre A y fecha inicial +15 días.

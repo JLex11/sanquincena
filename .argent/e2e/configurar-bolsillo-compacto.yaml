@@ -1,0 +1,77 @@
+version: 2
+requires:
+  platform: android
+steps:
+  - launch: com.sanquincena
+  - tool: await-ui-element
+    args:
+      condition: visible
+      selector:
+        text: Movimientos
+      timeoutMs: 20000
+  - tap:
+      text: Movimientos
+  - tool: await-ui-element
+    args:
+      condition: visible
+      selector:
+        text: Bolsillos
+      timeoutMs: 10000
+  - tap:
+      text: Configurar E.A.
+  - tool: await-ui-element
+    args:
+      condition: visible
+      selector:
+        text: Configurar bolsillo
+      timeoutMs: 10000
+  - tap:
+      text: Atajos
+  - tool: await-ui-element
+    args:
+      condition: visible
+      selector:
+        text: 12 %
+      timeoutMs: 10000
+  - tap:
+      text: 12 %
+  - tool: await-ui-element
+    args:
+      condition: visible
+      selector:
+        text: +$504.144
+      timeoutMs: 10000
+  - tool: button
+    args:
+      button: back
+  - tool: await-ui-element
+    args:
+      condition: visible
+      selector:
+        text: Descartar cambios
+      timeoutMs: 10000
+  - tap:
+      text: Seguir editando
+  - tool: await-ui-element
+    args:
+      condition: visible
+      selector:
+        text: +$504.144
+      timeoutMs: 10000
+  - tool: button
+    args:
+      button: back
+  - tool: await-ui-element
+    args:
+      condition: visible
+      selector:
+        text: Descartar cambios
+      timeoutMs: 10000
+  - tap:
+      text: Descartar cambios
+  - tool: await-ui-element
+    args:
+      condition: visible
+      selector:
+        text: Configurar E.A.
+      timeoutMs: 10000

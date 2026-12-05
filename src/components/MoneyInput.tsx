@@ -14,6 +14,7 @@ import {
   type LayoutProps,
   useTheme,
 } from '../theme/tokens'
+import { Button } from './ui/Button'
 import { type FieldQuickAction, QuickActionMenu, QuickActionTrigger } from './ui/FieldQuickSelect'
 import { useAccessibility } from './ui/useAccessibility'
 import { usePressFeedback } from './ui/usePressFeedback'
@@ -38,6 +39,9 @@ export interface MoneyInputProps {
   hideClear?: boolean
   dimmed?: boolean
   quickActions?: ReadonlyArray<FieldQuickAction>
+  compactQuickActions?: boolean
+  onQuickActionsOpenChange?: (open: boolean) => void
+  quickActionsResetKey?: string
   ref?: Ref<MoneyInputHandle>
   layout?: LayoutProps
 }
@@ -66,6 +70,9 @@ export function MoneyInput({
   hideClear = false,
   dimmed = false,
   quickActions,
+  compactQuickActions = false,
+  onQuickActionsOpenChange,
+  quickActionsResetKey,
   ref,
   layout,
 }: MoneyInputProps) {
@@ -82,6 +89,17 @@ export function MoneyInput({
   const pendingValuesRef = useRef<number[]>([])
   const onChangeValueRef = useRef(onChangeValue)
   onChangeValueRef.current = onChangeValue
+  const onQuickActionsOpenChangeRef = useRef(onQuickActionsOpenChange)
+  onQuickActionsOpenChangeRef.current = onQuickActionsOpenChange
+  const previousQuickActionsResetKey = useRef(quickActionsResetKey)
+
+  useEffect(() => {
+    if (previousQuickActionsResetKey.current !== quickActionsResetKey) {
+      previousQuickActionsResetKey.current = quickActionsResetKey
+      setQuickActionsOpen(false)
+      onQuickActionsOpenChangeRef.current?.(false)
+    }
+  }, [quickActionsResetKey])
 
   const handleBeforeTextChange = useCallback(
     (edit: TextInputEdit) => applyCopTextEdit(edit.text, edit.proposedText, maxDigits),
@@ -94,6 +112,7 @@ export function MoneyInput({
     }
     lastSyncedTextRef.current = change.text
     setQuickActionsOpen(false)
+    onQuickActionsOpenChangeRef.current?.(false)
     const parsed = parseCopDigits(change.text)
     if (parsed !== latestValueRef.current) {
       latestValueRef.current = parsed
@@ -229,11 +248,26 @@ export function MoneyInput({
           }}
         />
 
+        {compactQuickActions ? (
+          <Text
+            color={colors.onSurfaceVariant}
+            fontSize={typography.labelSm.fontSize}
+            fontWeight={typography.labelSm.fontWeight}
+          >
+            COP
+          </Text>
+        ) : null}
         {quickActions && quickActions.length > 0 ? (
           <QuickActionTrigger
             actions={quickActions}
             open={quickActionsOpen}
-            onToggle={() => setQuickActionsOpen((prev) => !prev)}
+            onToggle={() => {
+              nativeRef.current?.blur()
+              const next = !quickActionsOpen
+              setQuickActionsOpen(next)
+              onQuickActionsOpenChange?.(next)
+            }}
+            inline={compactQuickActions}
             accessibilityLabel={`${label ?? 'Monto'}: abrir opciones rápidas`}
           />
         ) : null}
@@ -266,24 +300,47 @@ export function MoneyInput({
           </View>
         ) : null}
 
-        <Text
-          color={colors.onSurfaceVariant}
-          fontSize={typography.labelSm.fontSize}
-          lineHeight={typography.labelSm.lineHeight}
-          fontWeight={typography.labelSm.fontWeight}
-        >
-          COP
-        </Text>
+        {!compactQuickActions ? (
+          <Text
+            color={colors.onSurfaceVariant}
+            fontSize={typography.labelSm.fontSize}
+            lineHeight={typography.labelSm.lineHeight}
+            fontWeight={typography.labelSm.fontWeight}
+          >
+            COP
+          </Text>
+        ) : null}
       </View>
 
       {quickActions && quickActions.length > 0 && quickActionsOpen ? (
-        <QuickActionMenu
-          actions={quickActions}
-          onSelect={(action) => {
-            action.onPress()
-            setQuickActionsOpen(false)
-          }}
-        />
+        compactQuickActions ? (
+          <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+            {quickActions.map((action) => (
+              <Button
+                key={action.label}
+                title={action.label}
+                size="sm"
+                variant={action.active ? 'tonal' : 'subtle'}
+                disabled={action.disabled}
+                accessibilityLabel={`${action.label}${action.active ? ', seleccionado' : ''}`}
+                onPress={() => {
+                  action.onPress()
+                  setQuickActionsOpen(false)
+                  onQuickActionsOpenChange?.(false)
+                }}
+              />
+            ))}
+          </View>
+        ) : (
+          <QuickActionMenu
+            actions={quickActions}
+            onSelect={(action) => {
+              action.onPress()
+              setQuickActionsOpen(false)
+              onQuickActionsOpenChange?.(false)
+            }}
+          />
+        )
       ) : null}
 
       {error ? (

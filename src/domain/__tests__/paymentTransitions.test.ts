@@ -10,7 +10,7 @@ import { daysInTwelveMonthHorizon } from '../format'
 import { updateOccurrenceException } from '../occurrenceException'
 import { setOccurrencePaid } from '../occurrencePayment'
 import { projectCashFlow } from '../projection'
-import { setReceivableCollected } from '../receivable'
+import { saveReceivableDetails, setReceivableCollected } from '../receivable'
 import { reconcileRealBalanceToday } from '../reconciliation'
 
 describe('payment transitions', () => {
@@ -221,7 +221,11 @@ describe('payment transitions', () => {
     })
     const collected = setReceivableCollected(state, 'r', true, true)
     expect(collected.pockets.operatingBalance).toBe(100)
-    const edited = { ...collected, receivables: [{ ...collected.receivables[0]!, amount: 200 }] }
+    const saved = collected.receivables[0]!
+    const editedRecord = saveReceivableDetails('r', { ...saved, amount: 200 }, saved)
+    expect(editedRecord.collectedAtISO).toBe('2026-01-01')
+    expect(editedRecord.collectionCredit).toBe(100)
+    const edited = { ...collected, receivables: [editedRecord] }
     expect(setReceivableCollected(edited, 'r', false, true).pockets.operatingBalance).toBe(0)
     const reconciled = reconcileRealBalanceToday(collected, { operatingBalance: 500 }, '2026-01-01')
     expect(setReceivableCollected(reconciled, 'r', false, true).pockets.operatingBalance).toBe(500)

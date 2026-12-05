@@ -25,7 +25,7 @@ import {
 } from '../domain/pocketTransfer'
 import { projectCashFlow } from '../domain/projection'
 import { includeAllInProjection } from '../domain/projectionInclusion'
-import { setReceivableCollected } from '../domain/receivable'
+import { saveReceivableDetails, setReceivableCollected } from '../domain/receivable'
 import { reconcileRealBalanceToday } from '../domain/reconciliation'
 import { deleteRuleFromState } from '../domain/ruleLifecycle'
 import { buildRuleOccurrenceEvent, ruleOccurrenceEventFor } from '../domain/ruleOccurrence'
@@ -698,18 +698,7 @@ export function FinancialStoreProvider({
       commitState((prev) => {
         const id = input.id?.trim() || generateEntityId('rec')
         const existing = prev.receivables.find((r) => r.id === id)
-        savedRec = {
-          id,
-          debtor: input.debtor,
-          title: input.title,
-          amount: Math.max(0, Math.round(input.amount)),
-          expectedDateISO: input.expectedDateISO,
-          includedInProjection: true,
-          collected: input.collected,
-          ...(existing?.collectionCredit !== undefined
-            ? { collectionCredit: existing.collectionCredit }
-            : {}),
-        }
+        savedRec = saveReceivableDetails(id, input, existing)
         const existsIdx = prev.receivables.findIndex((r) => r.id === id)
         const nextReceivables =
           existsIdx >= 0

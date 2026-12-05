@@ -1,8 +1,8 @@
-import { Text, View } from 'nitro-ui-renderer'
-import { useCallback, useMemo, useState } from 'react'
+import { Image, Text, View } from 'nitro-ui-renderer'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { icons } from '../../assets/icons'
 import {
   Button,
-  Card,
   type FieldQuickAction,
   SheetFormLayout,
   sanitizeDecimalInput,
@@ -15,151 +15,260 @@ import { useTheme } from '../../theme/tokens'
 
 const RATE_PRESETS = ['0', '8', '10', '12'] as const
 
+function rateAsPercent(rate: number): string {
+  const [coefficient = '0', exponent = '0'] = String(rate).split('e')
+  const [whole = '0', fraction = ''] = coefficient.split('.')
+  const digits = whole + fraction
+  const decimalPosition = whole.length + Number(exponent) + 2
+  let result: string
+  if (decimalPosition <= 0) result = `0.${'0'.repeat(-decimalPosition)}${digits}`
+  else if (decimalPosition >= digits.length)
+    result = digits + '0'.repeat(decimalPosition - digits.length)
+  else result = `${digits.slice(0, decimalPosition)}.${digits.slice(decimalPosition)}`
+  return result.replace(/^0+(?=\d)/, '')
+}
+
+function parseRate(rate: string): number | null {
+  const normalized = rate.trim().replace(',', '.')
+  if (!/^\d+(?:\.\d+)?$/.test(normalized)) return null
+  const value = Number(normalized)
+  return Number.isFinite(value) && value >= 0 && value <= 1000 ? value : null
+}
+
 export function ConfigurarBolsilloSheet({
   navigation,
 }: {
   navigation: StackNavigationProp<MovementsStackParamList, 'ConfigurarBolsilloSheet'>
 }) {
   const { state, updateRemuneratedRateEA } = useFinancialStore()
-  const { colors, fonts, spacing, typography } = useTheme()
-
-  const [rate, setRate] = useState(
-    String(Number((state.pockets.remuneratedRateEA * 100).toFixed(4))),
-  )
+  const { colors, fonts, radii, spacing, typography } = useTheme()
+  const [initialRate] = useState(() => rateAsPercent(state.pockets.remuneratedRateEA))
+  const [rate, setRate] = useState(initialRate)
   const [error, setError] = useState('')
+  const [saveError, setSaveError] = useState('')
+  const [quickOpen, setQuickOpen] = useState(false)
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const saving = useRef(false)
+  const parsedRate = parseRate(rate)
+  const initialValue = parseRate(initialRate)
+  const dirty =
+    parsedRate === null || initialValue === null
+      ? rate !== initialRate
+      : parsedRate !== initialValue
+  const balance = state.pockets.remuneratedBalance
+  const estimatedAnnualYield =
+    parsedRate === null ? null : Math.round(Math.max(0, balance) * (parsedRate / 100))
 
-  const handleBeforeRateChange = useCallback(
-    (edit: { text: string; proposedText: string }) =>
-      sanitizeDecimalInput(edit.text, edit.proposedText, 2, 7),
-    [],
-  )
+  const close = useCallback(() => {
+    if (confirmDiscard) setConfirmDiscard(false)
+    else if (dirty) setConfirmDiscard(true)
+    else navigation.goBack()
+  }, [confirmDiscard, dirty, navigation])
+
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      onAndroidBackPress: close,
+      onSheetDismissAttempt: dirty ? close : undefined,
+    })
+    return () =>
+      navigation.setOptions({ onAndroidBackPress: undefined, onSheetDismissAttempt: undefined })
+  }, [navigation, close, dirty])
 
   const quickActions: ReadonlyArray<FieldQuickAction> = useMemo(
     () =>
       RATE_PRESETS.map((preset) => ({
-        label: `${preset}%`,
-        active: rate === preset,
+        label: `${preset} %`,
+        active: parsedRate === Number(preset),
         onPress: () => {
           setRate(preset)
           setError('')
+          setSaveError('')
         },
       })),
-    [rate],
+    [parsedRate],
   )
 
-  const parsedRate = useMemo(() => {
-    const normalized = rate.trim().replace(',', '.')
-    if (normalized === '' || !/^\d+(?:\.\d+)?$/.test(normalized)) return null
-    const value = Number(normalized)
-    if (!Number.isFinite(value) || value < 0 || value > 1000) return null
-    return value
-  }, [rate])
-
-  const estimatedAnnualYield = useMemo(() => {
-    if (parsedRate === null || state.pockets.remuneratedBalance <= 0) return 0
-    return Math.round(state.pockets.remuneratedBalance * (parsedRate / 100))
-  }, [parsedRate, state.pockets.remuneratedBalance])
-
   const save = () => {
-    const normalized = rate.trim().replace(',', '.')
-    const value = Number(normalized)
-    if (
-      normalized === '' ||
-      !/^\d+(?:\.\d+)?$/.test(normalized) ||
-      !Number.isFinite(value) ||
-      value < 0 ||
-      value > 1000
-    ) {
-      setError('Ingresa una tasa válida entre 0 y 1000 %.')
+    if (saving.current || !dirty) return
+    if (parsedRate === null) {
+      setError('Ingresa una tasa entre 0 y 1.000 %.')
       return
     }
-    updateRemuneratedRateEA(value / 100)
-    navigation.goBack()
+    saving.current = true
+    try {
+      updateRemuneratedRateEA(parsedRate / 100)
+      navigation.goBack()
+    } catch {
+      saving.current = false
+      setSaveError('No se pudo guardar la tasa. Inténtalo de nuevo.')
+    }
   }
 
   return (
     <SheetFormLayout
-      title="Configurar bolsillo"
-      subtitle="Rendimiento efectivo anual"
-      onClose={() => navigation.goBack()}
-      footer={
-        <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+      title={confirmDiscard ? '¿Descartar cambios?' : 'Configurar bolsillo'}
+      closeLabel={confirmDiscard ? 'Atrás' : 'Cerrar'}
+      onClose={close}
+      rightAction={
+        confirmDiscard ? (
           <Button
-            title="Cancelar"
-            variant="secondary"
-            layout={{ flex: 1 }}
+            variant="icon"
+            accessibilityLabel="Atrás"
+            onPress={close}
+            leftIcon={
+              <Image
+                image={icons.arrow}
+                resizeMode="contain"
+                layout={{ width: 18, height: 18 }}
+                style={{ tintColor: colors.onSurface, rotate: 180 }}
+              />
+            }
+          />
+        ) : undefined
+      }
+      remeasureKey={`${confirmDiscard}:${quickOpen}:${Boolean(error)}:${Boolean(saveError)}:${parsedRate === null}:${balance <= 0}:${parsedRate === 0}`}
+    >
+      {confirmDiscard ? (
+        <>
+          <Text color={colors.onSurfaceVariant} fontSize={typography.bodyMd.fontSize}>
+            La nueva tasa aún no se ha guardado.
+          </Text>
+          <Button title="Seguir editando" fullWidth onPress={() => setConfirmDiscard(false)} />
+          <Button
+            title="Descartar cambios"
+            variant="subtle"
+            fullWidth
             onPress={() => navigation.goBack()}
           />
-          <Button title="Guardar tasa" variant="primary" layout={{ flex: 1 }} onPress={save} />
-        </View>
-      }
-    >
-      <TextField
-        label="Tasa E.A."
-        value={rate}
-        placeholder="Ej. 10.5"
-        suffix="% E.A."
-        accessibilityLabel="Tasa efectiva anual en porcentaje"
-        onBeforeTextChange={handleBeforeRateChange}
-        onChangeText={(nextText) => {
-          setRate(nextText)
-          if (error) setError('')
-        }}
-        quickActions={quickActions}
-        error={error}
-        hint="El rendimiento se calcula diariamente con capitalización compuesta sobre el saldo positivo."
-      />
-
-      <Card variant="low" padding={spacing.md} layout={{ gap: spacing.xs }}>
-        <View
-          layout={{
-            flexDirection: 'row',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-          }}
-        >
+        </>
+      ) : (
+        <>
+          <View
+            layout={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: spacing.sm,
+              minHeight: 58,
+              padding: spacing.md,
+            }}
+            style={{ background: colors.surfaceContainerLow, cornerRadius: radii.md }}
+          >
+            <View
+              layout={{ width: 34, height: 34, alignItems: 'center', justifyContent: 'center' }}
+              style={{ background: colors.primaryContainer, cornerRadius: radii.full }}
+            >
+              <Image
+                image={icons.loan}
+                resizeMode="contain"
+                layout={{ width: 17, height: 17 }}
+                style={{ tintColor: colors.primary }}
+              />
+            </View>
+            <View layout={{ flex: 1, gap: 2 }}>
+              <Text
+                color={colors.onSurface}
+                fontSize={typography.labelLg.fontSize}
+                fontWeight="semibold"
+              >
+                Bolsillo remunerado
+              </Text>
+              <Text
+                color={colors.onSurfaceVariant}
+                fontSize={typography.bodySm.fontSize}
+              >{`Saldo actual ${formatCOP(balance)}`}</Text>
+            </View>
+          </View>
+          <TextField
+            label="Tasa efectiva anual"
+            value={rate}
+            placeholder="Ej. 10,5"
+            suffix="% E.A."
+            accessibilityLabel="Tasa efectiva anual en porcentaje"
+            onBeforeTextChange={(edit) =>
+              sanitizeDecimalInput(edit.text, edit.proposedText, 15, 20)
+            }
+            onChangeText={(value) => {
+              setRate(value)
+              setError('')
+              setSaveError('')
+            }}
+            quickActions={quickActions}
+            compactQuickActions
+            onQuickActionsOpenChange={setQuickOpen}
+            error={error}
+          />
+          {estimatedAnnualYield === null ? (
+            <Text
+              color={colors.onSurfaceVariant}
+              fontSize={typography.bodySm.fontSize}
+              lineHeight={typography.bodySm.lineHeight}
+            >
+              La estimación aparecerá al ingresar una tasa válida.
+            </Text>
+          ) : (
+            <View
+              layout={{ gap: spacing.xs, padding: spacing.md }}
+              style={{ background: colors.primaryContainer, cornerRadius: radii.md }}
+            >
+              <View
+                layout={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: spacing.sm,
+                }}
+              >
+                <Text
+                  color={colors.onPrimaryContainer}
+                  fontSize={typography.labelMd.fontSize}
+                  fontWeight="semibold"
+                  layout={{ flexShrink: 1 }}
+                >
+                  Estimado en un año
+                </Text>
+                <Text
+                  color={colors.onPrimaryContainer}
+                  font={fonts.tabularBold}
+                  fontSize={typography.labelLg.fontSize}
+                >
+                  {formatCOP(estimatedAnnualYield, { signed: estimatedAnnualYield > 0 })}
+                </Text>
+              </View>
+              <Text
+                color={colors.onPrimaryContainer}
+                fontSize={typography.bodySm.fontSize}
+                lineHeight={typography.bodySm.lineHeight}
+              >
+                Si mantienes este saldo durante un año.
+              </Text>
+              {balance <= 0 || parsedRate === 0 ? (
+                <Text
+                  color={colors.onPrimaryContainer}
+                  fontSize={typography.bodySm.fontSize}
+                  lineHeight={typography.bodySm.lineHeight}
+                >
+                  {balance <= 0
+                    ? 'Solo el saldo positivo genera rendimiento.'
+                    : 'Con una tasa de 0 %, no se genera rendimiento.'}
+                </Text>
+              ) : null}
+            </View>
+          )}
           <Text
             color={colors.onSurfaceVariant}
             fontSize={typography.bodySm.fontSize}
             lineHeight={typography.bodySm.lineHeight}
           >
-            Saldo actual en bolsillo
+            Se calcula a diario sobre el saldo positivo.
           </Text>
-          <Text
-            color={colors.onSurface}
-            font={fonts.tabularBold}
-            fontSize={typography.bodySm.fontSize}
-            lineHeight={typography.bodySm.lineHeight}
-          >
-            {formatCOP(state.pockets.remuneratedBalance)}
-          </Text>
-        </View>
-
-        <View
-          layout={{
-            flexDirection: 'row',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-          }}
-        >
-          <Text
-            color={colors.onSurface}
-            fontSize={typography.labelMd.fontSize}
-            lineHeight={typography.labelMd.lineHeight}
-            fontWeight={typography.labelMd.fontWeight}
-          >
-            Rendimiento anual estimado
-          </Text>
-          <Text
-            color={colors.primary}
-            font={fonts.tabularBold}
-            fontSize={typography.labelMd.fontSize}
-            lineHeight={typography.labelMd.lineHeight}
-          >
-            {formatCOP(estimatedAnnualYield, { signed: estimatedAnnualYield > 0 })}
-          </Text>
-        </View>
-      </Card>
+          {saveError ? (
+            <Text color={colors.error} fontSize={typography.bodySm.fontSize}>
+              {saveError}
+            </Text>
+          ) : null}
+          <Button title="Guardar tasa" fullWidth disabled={!dirty} onPress={save} />
+        </>
+      )}
     </SheetFormLayout>
   )
 }

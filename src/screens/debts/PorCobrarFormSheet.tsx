@@ -1,16 +1,17 @@
-import { Text, View } from 'nitro-ui-renderer'
-import { useCallback, useMemo, useState } from 'react'
+import { Image, Text, View } from 'nitro-ui-renderer'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { icons } from '../../assets/icons'
 import { MoneyInput } from '../../components/MoneyInput'
 import {
   Button,
-  Card,
   type FieldQuickAction,
-  formatIsoDateBeforeChange,
   isValidISODateInput,
   SheetFormLayout,
   TextField,
 } from '../../components/ui'
-import { addDaysISO } from '../../domain/format'
+import { useAccessibility } from '../../components/ui/useAccessibility'
+import { usePressFeedback } from '../../components/ui/usePressFeedback'
+import { addDaysISO, formatCOP } from '../../domain/format'
 import type {
   RootStackParamList,
   ScreenRouteProp,
@@ -18,6 +19,11 @@ import type {
 } from '../../navigation/types'
 import { useFinancialStore } from '../../state/FinancialStore'
 import { useTheme } from '../../theme/tokens'
+import {
+  MovementCalendar,
+  MovementContextRow,
+  MovementDateField,
+} from '../movements/MovementPickers'
 
 export interface PorCobrarFormSheetProps {
   navigation: StackNavigationProp<RootStackParamList, 'PorCobrarFormSheet'>
@@ -29,240 +35,398 @@ interface FormErrors {
   amount?: string
   expectedDateISO?: string
 }
+type Context = 'form' | 'calendar' | 'collect' | 'reverse' | 'delete' | 'dirty'
+type CollectionContext = 'collect' | 'reverse'
+
+function CollectionChoice({
+  title,
+  detail,
+  selected,
+  onPress,
+}: {
+  title: string
+  detail: string
+  selected: boolean
+  onPress: () => void
+}) {
+  const { colors, radii, spacing, typography } = useTheme()
+  const { viewRef, gestureRecognizers } = usePressFeedback({ onPress })
+  useAccessibility(
+    viewRef,
+    `${title}, ${detail}${selected ? ', seleccionado' : ''}`,
+    'button',
+    true,
+    selected,
+    onPress,
+  )
+  return (
+    <View
+      ref={viewRef}
+      gestureRecognizers={gestureRecognizers}
+      isUserInteractionEnabled
+      layout={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        minHeight: 64,
+        gap: spacing.md,
+        padding: spacing.md,
+      }}
+      style={{
+        background: selected ? colors.primaryContainer : colors.surfaceContainerLow,
+        cornerRadius: radii.md,
+      }}
+    >
+      <View
+        layout={{
+          width: 20,
+          height: 20,
+          alignItems: 'center',
+          justifyContent: 'center',
+          borderWidth: 1,
+        }}
+        style={{
+          cornerRadius: radii.full,
+          borderColor: selected ? colors.primary : colors.outline,
+          background: selected ? colors.primary : colors.background,
+        }}
+      >
+        {selected ? (
+          <View
+            layout={{ width: 8, height: 8 }}
+            style={{ cornerRadius: radii.full, background: colors.onPrimary }}
+          />
+        ) : null}
+      </View>
+      <View layout={{ flex: 1, gap: spacing.xs }}>
+        <Text color={colors.onSurface} fontSize={typography.labelLg.fontSize} fontWeight="semibold">
+          {title}
+        </Text>
+        <Text
+          color={colors.onSurfaceVariant}
+          fontSize={typography.bodySm.fontSize}
+          lineHeight={typography.bodySm.lineHeight}
+        >
+          {detail}
+        </Text>
+      </View>
+    </View>
+  )
+}
 
 export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProps) {
-  const receivableId = route.params?.receivableId
-  const prefill = route.params?.prefill
   const { state, todayISO, upsertReceivable, deleteReceivable, markReceivableCollected } =
     useFinancialStore()
-  const { colors, spacing, typography } = useTheme()
-
-  const existing = useMemo(
-    () => (receivableId ? state.receivables.find((r) => r.id === receivableId) : undefined),
-    [state.receivables, receivableId],
-  )
-
-  const [debtor, setDebtor] = useState<string>(() => existing?.debtor ?? prefill?.debtor ?? '')
-  const [title, setTitle] = useState<string>(() => existing?.title ?? prefill?.title ?? '')
-  const [amount, setAmount] = useState<number>(() => existing?.amount ?? prefill?.amount ?? 0)
-  const [expectedDateISO, setExpectedDateISO] = useState<string>(
-    () => existing?.expectedDateISO ?? prefill?.expectedDateISO ?? addDaysISO(todayISO, 15),
+  const { colors, typography } = useTheme()
+  const existing = state.receivables.find((item) => item.id === route.params?.receivableId)
+  const prefill = route.params?.prefill
+  const [debtor, setDebtor] = useState(existing?.debtor ?? prefill?.debtor ?? '')
+  const [title, setTitle] = useState(existing?.title ?? prefill?.title ?? '')
+  const [amount, setAmount] = useState(existing?.amount ?? prefill?.amount ?? 0)
+  const [date, setDate] = useState(
+    existing?.expectedDateISO ?? prefill?.expectedDateISO ?? addDaysISO(todayISO, 15),
   )
   const [errors, setErrors] = useState<FormErrors>({})
-  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [context, setContext] = useState<Context>('form')
+  const [pendingAction, setPendingAction] = useState<CollectionContext>('collect')
+  const [addToBalance, setAddToBalance] = useState(true)
+  const [dateActionsOpen, setDateActionsOpen] = useState(false)
+  const [calendarRevision, setCalendarRevision] = useState(0)
 
-  const handleBeforeDateChange = useCallback(
-    (edit: { text: string; proposedText: string }) =>
-      formatIsoDateBeforeChange(edit.text, edit.proposedText),
-    [],
-  )
+  const returnToForm = useCallback(() => {
+    navigation.setOptions({ sheetAllowedDetents: [1], sheetInitialDetentIndex: 0 })
+    setContext('form')
+  }, [navigation])
+  useLayoutEffect(() => {
+    navigation.setOptions({ onAndroidBackPress: context === 'form' ? undefined : returnToForm })
+    return () => navigation.setOptions({ onAndroidBackPress: undefined })
+  }, [context, navigation, returnToForm])
 
-  const dateQuickActions: ReadonlyArray<FieldQuickAction> = useMemo(() => {
-    const plus15 = addDaysISO(todayISO, 15)
-    const plus30 = addDaysISO(todayISO, 30)
-    return [
-      {
-        label: 'Hoy',
-        active: expectedDateISO === todayISO,
-        onPress: () => {
-          setExpectedDateISO(todayISO)
-          setErrors((prev) => ({ ...prev, expectedDateISO: undefined }))
-        },
-      },
+  const sheetState = `${context}:${dateActionsOpen}:${calendarRevision}:${Object.values(errors).filter(Boolean).length}`
+  const previousSheetState = useRef(sheetState)
+  useLayoutEffect(() => {
+    // Expand before measuring a context that may be taller than the previous viewport.
+    if (previousSheetState.current !== sheetState)
+      navigation.setOptions({ sheetAllowedDetents: [1], sheetInitialDetentIndex: 0 })
+    previousSheetState.current = sheetState
+  }, [navigation, sheetState])
+
+  const setSelectedDate = useCallback((value: string) => {
+    setDate(value)
+    setErrors((previous) => ({ ...previous, expectedDateISO: undefined }))
+  }, [])
+  const dateActions: ReadonlyArray<FieldQuickAction> = useMemo(
+    () => [
+      { label: 'Hoy', active: date === todayISO, onPress: () => setSelectedDate(todayISO) },
       {
         label: '+15 días',
-        active: expectedDateISO === plus15,
-        onPress: () => {
-          setExpectedDateISO(plus15)
-          setErrors((prev) => ({ ...prev, expectedDateISO: undefined }))
-        },
+        active: date === addDaysISO(todayISO, 15),
+        onPress: () => setSelectedDate(addDaysISO(todayISO, 15)),
       },
       {
         label: '+30 días',
-        active: expectedDateISO === plus30,
-        onPress: () => {
-          setExpectedDateISO(plus30)
-          setErrors((prev) => ({ ...prev, expectedDateISO: undefined }))
-        },
+        active: date === addDaysISO(todayISO, 30),
+        onPress: () => setSelectedDate(addDaysISO(todayISO, 30)),
       },
-    ]
-  }, [expectedDateISO, todayISO])
+    ],
+    [date, todayISO, setSelectedDate],
+  )
 
-  const handleSave = () => {
+  const dirty = Boolean(
+    existing &&
+      (debtor !== existing.debtor ||
+        title !== existing.title ||
+        amount !== existing.amount ||
+        date !== existing.expectedDateISO),
+  )
+  const save = (next?: CollectionContext) => {
     const nextErrors: FormErrors = {}
-    const trimmedDebtor = debtor.trim()
-    const trimmedTitle = title.trim()
-    const trimmedDate = expectedDateISO.trim()
-
-    if (trimmedDebtor.length === 0) {
-      nextErrors.debtor = 'Ingresa el nombre de quien te debe.'
-    }
-    if (!Number.isFinite(amount) || amount <= 0) {
+    const name = debtor.trim()
+    if (!name) nextErrors.debtor = 'Ingresa el nombre de quien te debe.'
+    if (!Number.isFinite(amount) || amount <= 0)
       nextErrors.amount = 'El monto por cobrar debe ser mayor a $0.'
-    }
-    if (!isValidISODateInput(trimmedDate)) {
-      nextErrors.expectedDateISO = 'Ingresa una fecha válida en formato AAAA-MM-DD.'
-    }
-
-    if (Object.keys(nextErrors).length > 0) {
+    if (!isValidISODateInput(date)) nextErrors.expectedDateISO = 'Selecciona una fecha válida.'
+    if (Object.keys(nextErrors).length) {
       setErrors(nextErrors)
+      returnToForm()
       return
     }
-
     upsertReceivable({
       ...(existing ? { id: existing.id } : {}),
-      debtor: trimmedDebtor,
-      title: trimmedTitle || `Préstamo a ${trimmedDebtor}`,
+      debtor: name,
+      title: title.trim() || `Préstamo a ${name}`,
       amount,
-      expectedDateISO: trimmedDate,
+      expectedDateISO: date,
       collected: existing?.collected ?? false,
     })
-    navigation.goBack()
+    setErrors({})
+    if (next) setContext(next)
+    else navigation.goBack()
   }
+  const openCollection = () => {
+    if (!existing) return
+    const next = existing.collected ? 'reverse' : 'collect'
+    setPendingAction(next)
+    setAddToBalance(true)
+    setContext(dirty ? 'dirty' : next)
+  }
+  const status = existing?.collected
+    ? 'Cobrado'
+    : existing && existing.expectedDateISO < todayISO
+      ? 'Vencida'
+      : 'Pendiente'
+  const contextTitle =
+    context === 'calendar'
+      ? 'Elegir fecha'
+      : context === 'collect'
+        ? 'Registrar cobro'
+        : context === 'reverse'
+          ? 'Revertir cobro'
+          : context === 'delete'
+            ? 'Eliminar por cobrar'
+            : context === 'dirty'
+              ? 'Cambios sin guardar'
+              : existing
+                ? 'Editar por cobrar'
+                : 'Nuevo por cobrar'
 
   return (
     <SheetFormLayout
-      title={existing ? 'Editar por cobrar' : 'Nuevo por cobrar'}
-      subtitle="Préstamo a tercero o recaudo pendiente"
-      onClose={() => navigation.goBack()}
-      footer={
-        <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+      title={contextTitle}
+      onClose={() => (context === 'form' ? navigation.goBack() : returnToForm())}
+      rightAction={
+        context === 'form' ? undefined : (
           <Button
-            title="Cancelar"
-            variant="secondary"
-            layout={{ flex: 1 }}
-            onPress={() => navigation.goBack()}
+            variant="icon"
+            accessibilityLabel="Volver a la cuenta por cobrar"
+            onPress={returnToForm}
+            leftIcon={
+              <Image
+                image={icons.arrow}
+                resizeMode="contain"
+                layout={{ width: 16, height: 16 }}
+                style={{ tintColor: colors.onSurface, rotate: 180 }}
+              />
+            }
           />
-          <Button
-            title={existing ? 'Guardar cambios' : 'Guardar por cobrar'}
-            variant="primary"
-            layout={{ flex: 1 }}
-            onPress={handleSave}
-          />
-        </View>
+        )
       }
     >
-      <TextField
-        label="Deudor"
-        value={debtor}
-        placeholder="Ej. Carlos Pérez"
-        onChangeText={(nextText) => {
-          setDebtor(nextText)
-          if (errors.debtor) {
-            setErrors((prev) => ({ ...prev, debtor: undefined }))
-          }
-        }}
-        error={errors.debtor}
-      />
-
-      <TextField
-        label="Concepto"
-        value={title}
-        placeholder="Opcional: préstamo, cuota compartida…"
-        accessibilityLabel="Concepto del cobro, opcional"
-        onChangeText={setTitle}
-      />
-
-      <MoneyInput
-        label="Monto"
-        value={amount}
-        onChangeValue={(value) => {
-          setAmount(value)
-          if (errors.amount) {
-            setErrors((prev) => ({ ...prev, amount: undefined }))
-          }
-        }}
-        error={errors.amount}
-      />
-
-      <TextField
-        label="Fecha de cobro"
-        value={expectedDateISO}
-        placeholder="AAAA-MM-DD"
-        accessibilityLabel="Fecha estimada de cobro, AAAA-MM-DD"
-        onBeforeTextChange={handleBeforeDateChange}
-        onChangeText={(nextText) => {
-          setExpectedDateISO(nextText)
-          if (errors.expectedDateISO) {
-            setErrors((prev) => ({ ...prev, expectedDateISO: undefined }))
-          }
-        }}
-        quickActions={dateQuickActions}
-        error={errors.expectedDateISO}
-      />
-
-      {existing ? (
-        <View layout={{ gap: spacing.sm }}>
+      {context === 'calendar' ? (
+        <MovementCalendar
+          value={isValidISODateInput(date) ? date : todayISO}
+          today={todayISO}
+          showQuickDays={false}
+          onMonthChange={() => setCalendarRevision((value) => value + 1)}
+          onSelect={(value) => {
+            setSelectedDate(value)
+            returnToForm()
+          }}
+        />
+      ) : context === 'collect' && existing ? (
+        <>
+          <Text color={colors.onSurface} fontSize={typography.bodyMd.fontSize}>
+            {existing.debtor} · {existing.title} · {formatCOP(existing.amount)}
+          </Text>
+          <Text color={colors.onSurfaceVariant} fontSize={typography.bodySm.fontSize}>
+            ¿Este dinero ya está incluido en tu saldo real?
+          </Text>
+          <CollectionChoice
+            title="Aún no"
+            detail={`Sumar ${formatCOP(existing.amount)} a la cuenta operativa.`}
+            selected={addToBalance}
+            onPress={() => setAddToBalance(true)}
+          />
+          <CollectionChoice
+            title="Sí, ya está incluido"
+            detail="Marcar cobrado sin volver a sumarlo."
+            selected={!addToBalance}
+            onPress={() => setAddToBalance(false)}
+          />
           <Button
-            title={existing.collected ? 'Marcar como pendiente de cobro' : 'Marcar como cobrado'}
-            variant="tonal"
+            title="Registrar cobro"
             fullWidth
             onPress={() => {
-              markReceivableCollected(existing.id, !existing.collected, true)
+              markReceivableCollected(existing.id, true, addToBalance)
               navigation.goBack()
             }}
           />
-
-          {!existing.collected ? (
-            <View layout={{ gap: spacing.xs }}>
-              <Text
-                color={colors.onSurfaceVariant}
-                fontSize={typography.bodySm.fontSize}
-                lineHeight={typography.bodySm.lineHeight}
-              >
-                Si este cobro ya está reflejado en tu saldo real, regístralo sin sumarlo de nuevo.
-              </Text>
-              <Button
-                title="Ya incluido en mi saldo"
-                variant="secondary"
-                fullWidth
-                onPress={() => {
-                  markReceivableCollected(existing.id, true, false)
-                  navigation.goBack()
-                }}
+        </>
+      ) : context === 'reverse' && existing ? (
+        <>
+          <Text color={colors.onSurface} fontSize={typography.bodyMd.fontSize}>
+            {existing.debtor} · {existing.title} · {formatCOP(existing.amount)}
+          </Text>
+          <Text
+            color={colors.onSurfaceVariant}
+            fontSize={typography.bodyMd.fontSize}
+            lineHeight={typography.bodyMd.lineHeight}
+          >
+            {existing.collectionCredit
+              ? `Volverá a estar pendiente. Se restarán ${formatCOP(existing.collectionCredit)} de la cuenta operativa, según el crédito registrado.`
+              : 'Volverá a estar pendiente. No se descontará dinero del saldo porque no hay un crédito pendiente de reversión.'}
+          </Text>
+          <Button
+            title="Volver a pendiente"
+            fullWidth
+            onPress={() => {
+              markReceivableCollected(existing.id, false, true)
+              navigation.goBack()
+            }}
+          />
+          <Button title="Conservar cobrado" variant="ghost" fullWidth onPress={returnToForm} />
+        </>
+      ) : context === 'delete' && existing ? (
+        <>
+          <Text
+            color={colors.onSurfaceVariant}
+            fontSize={typography.bodyMd.fontSize}
+            lineHeight={typography.bodyMd.lineHeight}
+          >
+            ¿Eliminar «{existing.title}»? Se quitará de tus cuentas por cobrar. Los movimientos ya
+            registrados se conservan.
+          </Text>
+          <Button
+            title="Eliminar por cobrar"
+            fullWidth
+            style={{ background: colors.error }}
+            onPress={() => {
+              deleteReceivable(existing.id)
+              navigation.goBack()
+            }}
+          />
+          <Button title="Conservar cuenta" variant="ghost" fullWidth onPress={returnToForm} />
+        </>
+      ) : context === 'dirty' ? (
+        <>
+          <Text
+            color={colors.onSurfaceVariant}
+            fontSize={typography.bodyMd.fontSize}
+            lineHeight={typography.bodyMd.lineHeight}
+          >
+            Guarda los cambios antes de{' '}
+            {pendingAction === 'collect' ? 'registrar el cobro' : 'revertir el cobro'}. Así se
+            usarán los datos que elegiste.
+          </Text>
+          <Button title="Guardar cambios" fullWidth onPress={() => save(pendingAction)} />
+          <Button title="Seguir editando" variant="ghost" fullWidth onPress={returnToForm} />
+        </>
+      ) : (
+        <>
+          <TextField
+            label="¿Quién te debe?"
+            value={debtor}
+            placeholder="Ej. Carlos Pérez"
+            onChangeText={(value) => {
+              setDebtor(value)
+              setErrors((previous) => ({ ...previous, debtor: undefined }))
+            }}
+            error={errors.debtor}
+          />
+          <TextField
+            label="Concepto (opcional)"
+            accessibilityLabel="Concepto del cobro, opcional"
+            value={title}
+            placeholder="Ej. Cena compartida"
+            onChangeText={setTitle}
+          />
+          <MoneyInput
+            label="Monto"
+            value={amount}
+            onChangeValue={(value) => {
+              setAmount(value)
+              setErrors((previous) => ({ ...previous, amount: undefined }))
+            }}
+            error={errors.amount}
+          />
+          <MovementDateField
+            label="Fecha estimada"
+            value={date}
+            error={errors.expectedDateISO}
+            actions={dateActions}
+            compactActions
+            open={dateActionsOpen}
+            onToggle={() => setDateActionsOpen((value) => !value)}
+            onCalendar={() => {
+              setDateActionsOpen(false)
+              setContext('calendar')
+            }}
+          />
+          {existing ? (
+            <>
+              <MovementContextRow
+                label={status}
+                labelColor={status === 'Vencida' ? colors.error : undefined}
+                value={existing.collected ? 'Revertir cobro' : 'Registrar cobro'}
+                icon={icons.check}
+                onPress={openCollection}
               />
-            </View>
-          ) : null}
-
-          {confirmDelete ? (
-            <Card variant="warning" padding={spacing.md} layout={{ gap: spacing.sm }}>
-              <Text
-                color={colors.onWarningContainer}
-                fontSize={typography.bodySm.fontSize}
-                lineHeight={typography.bodySm.lineHeight}
-              >
-                ¿Eliminar "{existing.title}" de cuentas por cobrar?
-              </Text>
-              <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
-                <Button
-                  title="Cancelar"
-                  variant="secondary"
-                  size="sm"
-                  layout={{ flex: 1 }}
-                  onPress={() => setConfirmDelete(false)}
-                />
-                <Button
-                  title="Confirmar eliminación"
-                  variant="destructive"
-                  size="sm"
-                  layout={{ flex: 1 }}
-                  onPress={() => {
-                    deleteReceivable(existing.id)
-                    navigation.goBack()
-                  }}
-                />
-              </View>
-            </Card>
+              <Button
+                title="Eliminar por cobrar"
+                variant="destructiveGhost"
+                layout={{ alignSelf: 'flex-start', paddingHorizontal: 0 }}
+                leftIcon={
+                  <Image
+                    image={icons.trash}
+                    resizeMode="contain"
+                    layout={{ width: 18, height: 18 }}
+                    style={{ tintColor: colors.error }}
+                  />
+                }
+                onPress={() => setContext('delete')}
+              />
+            </>
           ) : (
-            <Button
-              title="Eliminar por cobrar"
-              variant="destructive"
-              fullWidth
-              onPress={() => setConfirmDelete(true)}
-            />
+            <Text color={colors.onSurfaceVariant} fontSize={typography.bodySm.fontSize}>
+              Pendiente en tu proyección hasta que lo cobres.
+            </Text>
           )}
-        </View>
-      ) : null}
+          <Button
+            title={existing ? 'Guardar cambios' : 'Guardar por cobrar'}
+            fullWidth
+            onPress={() => save()}
+          />
+        </>
+      )}
     </SheetFormLayout>
   )
 }

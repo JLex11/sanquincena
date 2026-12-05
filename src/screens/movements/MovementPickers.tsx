@@ -24,6 +24,7 @@ export function MovementDateField({
   open,
   onToggle,
   onCalendar,
+  compactActions = false,
 }: {
   label: string
   value: string
@@ -33,6 +34,7 @@ export function MovementDateField({
   open: boolean
   onToggle: () => void
   onCalendar: () => void
+  compactActions?: boolean
 }) {
   const { colors, spacing, radii, typography } = useTheme()
   const valid = isValidISODateInput(value)
@@ -95,13 +97,31 @@ export function MovementDateField({
         ) : null}
       </View>
       {open && actions.length > 0 ? (
-        <QuickActionMenu
-          actions={actions}
-          onSelect={(action) => {
-            action.onPress()
-            onToggle()
-          }}
-        />
+        compactActions ? (
+          <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+            {actions.map((action) => (
+              <Button
+                key={action.label}
+                title={action.label}
+                size="sm"
+                variant={action.active ? 'tonal' : 'subtle'}
+                accessibilityLabel={`${action.label}${action.active ? ', seleccionado' : ''}`}
+                onPress={() => {
+                  action.onPress()
+                  onToggle()
+                }}
+              />
+            ))}
+          </View>
+        ) : (
+          <QuickActionMenu
+            actions={actions}
+            onSelect={(action) => {
+              action.onPress()
+              onToggle()
+            }}
+          />
+        )
       ) : null}
       {error ? (
         <Text
@@ -140,11 +160,13 @@ export function MovementContextRow({
   value,
   icon,
   onPress,
+  labelColor,
 }: {
   label: string
   value: string
   icon: (typeof icons)[keyof typeof icons]
   onPress: () => void
+  labelColor?: string
 }) {
   const { colors, spacing, typography } = useTheme()
   const { viewRef, gestureRecognizers } = usePressFeedback({ onPress })
@@ -162,7 +184,11 @@ export function MovementContextRow({
         layout={{ width: 18, height: 18 }}
         style={{ tintColor: colors.onSurfaceVariant }}
       />
-      <Text color={colors.onSurface} fontSize={typography.labelMd.fontSize} fontWeight="semibold">
+      <Text
+        color={labelColor ?? colors.onSurface}
+        fontSize={typography.labelMd.fontSize}
+        fontWeight="semibold"
+      >
         {label}
       </Text>
       <View
@@ -330,11 +356,13 @@ export function MovementCalendar({
   today,
   onSelect,
   onMonthChange,
+  showQuickDays = true,
 }: {
   value: string
   today: string
   onSelect: (date: string) => void
   onMonthChange: () => void
+  showQuickDays?: boolean
 }) {
   const { colors, spacing, typography, radii } = useTheme()
   const [selected, setSelected] = useState(value)
@@ -342,8 +370,11 @@ export function MovementCalendar({
   const dates = calendarDays(month)
   const choose = (date: string) => {
     setSelected(date)
-    setMonth(date.slice(0, 7))
-    onMonthChange()
+    const selectedMonth = date.slice(0, 7)
+    if (selectedMonth !== month) {
+      setMonth(selectedMonth)
+      onMonthChange()
+    }
   }
   const monthLabel = formatSpanishDate(`${month}-01`, 'monthYear')
   return (
@@ -430,16 +461,25 @@ export function MovementCalendar({
           </View>
         ))}
       </View>
-      <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+      {showQuickDays ? (
+        <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+          <Button title="Hoy" variant="secondary" size="sm" onPress={() => choose(today)} />
+          <Button
+            title="Día 1"
+            variant="secondary"
+            size="sm"
+            onPress={() => choose(`${month}-01`)}
+          />
+          <Button
+            title="Día 15"
+            variant="secondary"
+            size="sm"
+            onPress={() => choose(`${month}-15`)}
+          />
+        </View>
+      ) : (
         <Button title="Hoy" variant="secondary" size="sm" onPress={() => choose(today)} />
-        <Button title="Día 1" variant="secondary" size="sm" onPress={() => choose(`${month}-01`)} />
-        <Button
-          title="Día 15"
-          variant="secondary"
-          size="sm"
-          onPress={() => choose(`${month}-15`)}
-        />
-      </View>
+      )}
       <Button title="Usar esta fecha" fullWidth onPress={() => onSelect(selected)} />
     </View>
   )
