@@ -1,0 +1,446 @@
+import { Image, Text, View } from 'nitro-ui-renderer'
+import { useState } from 'react'
+import { icons } from '../../assets/icons'
+import {
+  Button,
+  type FieldQuickAction,
+  isValidISODateInput,
+  QuickActionMenu,
+  QuickActionTrigger,
+  type SelectOption,
+} from '../../components/ui'
+import { useAccessibility } from '../../components/ui/useAccessibility'
+import { usePressFeedback } from '../../components/ui/usePressFeedback'
+import { formatSpanishDate } from '../../domain/format'
+import { hairlineBorderLayout, hairlineBorderStyle, useTheme } from '../../theme/tokens'
+import { calendarDays, shiftCalendarMonth } from './calendarDates'
+
+export function MovementDateField({
+  label,
+  value,
+  placeholder,
+  error,
+  actions,
+  open,
+  onToggle,
+  onCalendar,
+}: {
+  label: string
+  value: string
+  placeholder?: string
+  error?: string
+  actions: ReadonlyArray<FieldQuickAction>
+  open: boolean
+  onToggle: () => void
+  onCalendar: () => void
+}) {
+  const { colors, spacing, radii, typography } = useTheme()
+  const valid = isValidISODateInput(value)
+  const display = valid ? formatSpanishDate(value).toLowerCase() : (placeholder ?? 'Elegir fecha')
+  const { viewRef, gestureRecognizers } = usePressFeedback({ onPress: onCalendar })
+  useAccessibility(
+    viewRef,
+    `${label}, ${display}. Abrir calendario`,
+    'button',
+    true,
+    false,
+    onCalendar,
+  )
+  return (
+    <View layout={{ gap: spacing.xs }}>
+      <Text
+        color={colors.onSurface}
+        fontSize={typography.labelMd.fontSize}
+        lineHeight={typography.labelMd.lineHeight}
+        fontWeight={typography.labelMd.fontWeight}
+      >
+        {label}
+      </Text>
+      <View
+        layout={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          minHeight: 48,
+          paddingHorizontal: spacing.md,
+          ...hairlineBorderLayout(1),
+        }}
+        style={{
+          background: colors.surfaceContainerLow,
+          cornerRadius: radii.md,
+          ...hairlineBorderStyle(colors, error ? colors.error : colors.outlineVariant),
+        }}
+      >
+        <View
+          ref={viewRef}
+          gestureRecognizers={gestureRecognizers}
+          isUserInteractionEnabled
+          layout={{ flex: 1, minHeight: 44, justifyContent: 'center' }}
+        >
+          <Text
+            color={valid ? colors.onSurface : colors.onSurfaceVariant}
+            fontSize={typography.bodyMd.fontSize}
+            numberOfLines={1}
+          >
+            {display}
+          </Text>
+        </View>
+        {actions.length > 0 ? (
+          <QuickActionTrigger
+            actions={actions}
+            open={open}
+            onToggle={onToggle}
+            inline
+            accessibilityLabel={`${label}: abrir opciones rápidas`}
+          />
+        ) : null}
+      </View>
+      {open && actions.length > 0 ? (
+        <QuickActionMenu
+          actions={actions}
+          onSelect={(action) => {
+            action.onPress()
+            onToggle()
+          }}
+        />
+      ) : null}
+      {error ? (
+        <Text
+          color={colors.error}
+          fontSize={typography.bodySm.fontSize}
+          lineHeight={typography.bodySm.lineHeight}
+        >
+          {error}
+        </Text>
+      ) : null}
+    </View>
+  )
+}
+
+export function BackToMovement({ onPress }: { onPress: () => void }) {
+  const { colors } = useTheme()
+  return (
+    <Button
+      variant="icon"
+      accessibilityLabel="Volver al movimiento"
+      onPress={onPress}
+      leftIcon={
+        <Image
+          image={icons.arrow}
+          resizeMode="contain"
+          layout={{ width: 16, height: 16 }}
+          style={{ tintColor: colors.onSurface, rotate: 180 }}
+        />
+      }
+    />
+  )
+}
+
+export function MovementContextRow({
+  label,
+  value,
+  icon,
+  onPress,
+}: {
+  label: string
+  value: string
+  icon: (typeof icons)[keyof typeof icons]
+  onPress: () => void
+}) {
+  const { colors, spacing, typography } = useTheme()
+  const { viewRef, gestureRecognizers } = usePressFeedback({ onPress })
+  useAccessibility(viewRef, `${label}, ${value}. Abrir opciones`, 'button', true, false, onPress)
+  return (
+    <View
+      ref={viewRef}
+      gestureRecognizers={gestureRecognizers}
+      isUserInteractionEnabled
+      layout={{ flexDirection: 'row', alignItems: 'center', minHeight: 44, gap: spacing.sm }}
+    >
+      <Image
+        image={icon}
+        resizeMode="contain"
+        layout={{ width: 18, height: 18 }}
+        style={{ tintColor: colors.onSurfaceVariant }}
+      />
+      <Text color={colors.onSurface} fontSize={typography.labelMd.fontSize} fontWeight="semibold">
+        {label}
+      </Text>
+      <View
+        layout={{
+          flex: 1,
+          flexDirection: 'row',
+          justifyContent: 'flex-end',
+          alignItems: 'center',
+          gap: spacing.xs,
+        }}
+      >
+        <Text
+          color={colors.onSurfaceVariant}
+          fontSize={typography.labelMd.fontSize}
+          numberOfLines={1}
+          layout={{ flexShrink: 1 }}
+        >
+          {value}
+        </Text>
+        <Image
+          image={icons.arrow}
+          resizeMode="contain"
+          layout={{ width: 14, height: 14 }}
+          style={{ tintColor: colors.onSurfaceVariant }}
+        />
+      </View>
+    </View>
+  )
+}
+
+function Choice({
+  label,
+  detail,
+  selected,
+  onPress,
+}: {
+  label: string
+  detail?: string
+  selected?: boolean
+  onPress: () => void
+}) {
+  const { colors, spacing, typography } = useTheme()
+  const { viewRef, gestureRecognizers } = usePressFeedback({ onPress })
+  useAccessibility(
+    viewRef,
+    `${label}${selected ? ', seleccionado' : ''}${detail ? `, ${detail}` : ''}`,
+    'button',
+    true,
+    selected ?? false,
+    onPress,
+  )
+  return (
+    <View
+      ref={viewRef}
+      gestureRecognizers={gestureRecognizers}
+      isUserInteractionEnabled
+      layout={{ flexDirection: 'row', alignItems: 'center', minHeight: 52, gap: spacing.sm }}
+    >
+      <View layout={{ flex: 1, gap: 2 }}>
+        <Text color={colors.onSurface} fontSize={typography.labelLg.fontSize} fontWeight="semibold">
+          {label}
+        </Text>
+        {detail ? (
+          <Text color={colors.onSurfaceVariant} fontSize={typography.bodySm.fontSize}>
+            {detail}
+          </Text>
+        ) : null}
+      </View>
+      {selected ? (
+        <Image
+          image={icons.check}
+          resizeMode="contain"
+          layout={{ width: 18, height: 18 }}
+          style={{ tintColor: colors.primary }}
+        />
+      ) : null}
+    </View>
+  )
+}
+
+export function FrequencyPicker<T extends string>({
+  options,
+  value,
+  onSelect,
+}: {
+  options: ReadonlyArray<SelectOption<T>>
+  value: T
+  onSelect: (value: T) => void
+}) {
+  const [selected, setSelected] = useState(value)
+  const { spacing } = useTheme()
+  return (
+    <View layout={{ gap: spacing.lg }}>
+      {options.map((option) => (
+        <Choice
+          key={option.value}
+          label={option.label}
+          detail={option.detail}
+          selected={selected === option.value}
+          onPress={() => setSelected(option.value)}
+        />
+      ))}
+      <Button title="Aplicar" fullWidth onPress={() => onSelect(selected)} />
+    </View>
+  )
+}
+
+function CalendarDay({
+  date,
+  selected,
+  currentMonth,
+  onSelect,
+}: {
+  date: string | null
+  selected: boolean
+  currentMonth: boolean
+  onSelect: (date: string) => void
+}) {
+  const { colors, radii, typography } = useTheme()
+  const press = () => {
+    if (date) onSelect(date)
+  }
+  const { viewRef, gestureRecognizers } = usePressFeedback({
+    enabled: date !== null,
+    onPress: press,
+  })
+  useAccessibility(
+    viewRef,
+    date ? `${formatSpanishDate(date)}, ${selected ? 'seleccionado' : 'elegir fecha'}` : undefined,
+    'button',
+    date !== null,
+    selected,
+    press,
+  )
+  return (
+    <View
+      ref={viewRef}
+      gestureRecognizers={gestureRecognizers}
+      isUserInteractionEnabled={date !== null}
+      layout={{ flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}
+    >
+      {date ? (
+        <View
+          layout={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}
+          style={{
+            cornerRadius: radii.full,
+            background: selected ? colors.primary : colors.background,
+          }}
+        >
+          <Text
+            color={selected ? colors.onPrimary : currentMonth ? colors.onSurface : colors.outline}
+            fontSize={typography.bodyMd.fontSize}
+            fontWeight={selected ? 'semibold' : 'regular'}
+          >
+            {String(Number(date.slice(8, 10)))}
+          </Text>
+        </View>
+      ) : null}
+    </View>
+  )
+}
+
+export function MovementCalendar({
+  value,
+  today,
+  onSelect,
+  onMonthChange,
+}: {
+  value: string
+  today: string
+  onSelect: (date: string) => void
+  onMonthChange: () => void
+}) {
+  const { colors, spacing, typography, radii } = useTheme()
+  const [selected, setSelected] = useState(value)
+  const [month, setMonth] = useState(value.slice(0, 7))
+  const dates = calendarDays(month)
+  const choose = (date: string) => {
+    setSelected(date)
+    setMonth(date.slice(0, 7))
+    onMonthChange()
+  }
+  const monthLabel = formatSpanishDate(`${month}-01`, 'monthYear')
+  return (
+    <View layout={{ gap: spacing.lg }}>
+      <View
+        layout={{ gap: spacing.xs, padding: spacing.md }}
+        style={{ background: colors.primaryContainer, cornerRadius: radii.md }}
+      >
+        <Text
+          color={colors.onPrimaryContainer}
+          fontSize={typography.labelSm.fontSize}
+          fontWeight="semibold"
+        >
+          FECHA SELECCIONADA
+        </Text>
+        <Text
+          color={colors.onPrimaryContainer}
+          fontSize={typography.titleMd.fontSize}
+          fontWeight="semibold"
+        >
+          {formatSpanishDate(selected)}
+        </Text>
+      </View>
+      <View
+        layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
+      >
+        <Button
+          variant="icon"
+          accessibilityLabel="Mes anterior"
+          onPress={() => {
+            setMonth(shiftCalendarMonth(month, -1))
+            onMonthChange()
+          }}
+          leftIcon={
+            <Image
+              image={icons.arrow}
+              resizeMode="contain"
+              layout={{ width: 16, height: 16 }}
+              style={{ tintColor: colors.onSurface, rotate: 180 }}
+            />
+          }
+        />
+        <Text color={colors.onSurface} fontSize={typography.titleMd.fontSize} fontWeight="semibold">
+          {monthLabel}
+        </Text>
+        <Button
+          variant="icon"
+          accessibilityLabel="Mes siguiente"
+          onPress={() => {
+            setMonth(shiftCalendarMonth(month, 1))
+            onMonthChange()
+          }}
+          leftIcon={
+            <Image
+              image={icons.arrow}
+              resizeMode="contain"
+              layout={{ width: 16, height: 16 }}
+              style={{ tintColor: colors.onSurface }}
+            />
+          }
+        />
+      </View>
+      <View layout={{ gap: 0 }}>
+        <View layout={{ flexDirection: 'row' }}>
+          {['L', 'Ma', 'X', 'J', 'V', 'S', 'D'].map((label) => (
+            <View key={label} layout={{ flex: 1, alignItems: 'center', minHeight: 28 }}>
+              <Text color={colors.onSurfaceVariant} fontSize={typography.labelSm.fontSize}>
+                {label}
+              </Text>
+            </View>
+          ))}
+        </View>
+        {Array.from({ length: dates.length / 7 }, (_, week) => (
+          <View key={`${month}-${dates[week * 7] ?? 'inicio'}`} layout={{ flexDirection: 'row' }}>
+            {dates.slice(week * 7, week * 7 + 7).map((date, index) => (
+              <CalendarDay
+                key={date ?? `empty-${index}`}
+                date={date}
+                selected={date === selected}
+                currentMonth={date?.slice(0, 7) === month}
+                onSelect={choose}
+              />
+            ))}
+          </View>
+        ))}
+      </View>
+      <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+        <Button title="Hoy" variant="secondary" size="sm" onPress={() => choose(today)} />
+        <Button title="Día 1" variant="secondary" size="sm" onPress={() => choose(`${month}-01`)} />
+        <Button
+          title="Día 15"
+          variant="secondary"
+          size="sm"
+          onPress={() => choose(`${month}-15`)}
+        />
+      </View>
+      <Button title="Usar esta fecha" fullWidth onPress={() => onSelect(selected)} />
+    </View>
+  )
+}
