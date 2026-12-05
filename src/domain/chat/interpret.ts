@@ -2,9 +2,10 @@ import { daysInTwelveMonthHorizon } from '../format'
 import { projectCashFlow } from '../projection'
 import type { FinancialState, ProjectionResult } from '../types'
 import { type ParseOptions, parseChatMessage } from './parse'
-import { buildAnswer } from './query/engine'
+import { buildAnswer, buildSpecComparison } from './query/engine'
 import { parseFollowUp } from './query/followUp'
-import type { ChatAnswer, QuerySpec } from './query/types'
+import { resolveQueryReference } from './query/reference'
+import type { ChatAnswer, QueryReferenceKind, QuerySpec } from './query/types'
 import { resolveCandidates } from './resolve'
 import type { ChatCandidate, ParseResult } from './types'
 
@@ -17,6 +18,8 @@ export interface InterpretOptions extends ParseOptions {
    * «y el mes pasado» patch it instead of starting a new query.
    */
   lastQuery?: QuerySpec
+  /** Most recent queries first; enables «la anterior», «eso» and comparisons. */
+  queryHistory?: readonly QuerySpec[]
 }
 
 export interface Interpretation {
@@ -29,6 +32,8 @@ export interface Interpretation {
   answer?: ChatAnswer
   /** Patch applied to the previous query, when this was a follow-up. */
   followUp?: Partial<QuerySpec>
+  /** Set when the text referred to an earlier query instead of a new one. */
+  reference?: QueryReferenceKind
 }
 
 /**
@@ -45,9 +50,34 @@ export function interpretChatMessage(input: string, options: InterpretOptions): 
       horizonDays: daysInTwelveMonthHorizon(options.todayISO),
     })
 
-  // A follow-up only exists when there is a previous query. Check it before
-  // resolving candidates so fragments like «y los pendientes» never become a
-  // half-filled movement draft.
+  // A short reference to an earlier turn wins over a follow-up: «la anterior»
+  // must never be read as a patch of the current query. Both run before
+  // candidates so fragments never become a half-filled movement draft.
+  const queryHistory = options.queryHistory ?? (options.lastQuery ? [options.lastQuery] : [])
+  const reference = resolveQueryReference(input, queryHistory, options.todayISO)
+  if (reference) {
+    if (reference.kind === 'recall' || reference.kind === 'events') {
+      const query = reference.query
+      const answer = buildAnswer(query, options.state, options.todayISO, projection())
+      parsed.query = query
+      return { parsed, candidates: [], query, answer, reference: reference.kind }
+    }
+
+    const answer = buildSpecComparison(
+      reference.current,
+      reference.previous,
+      options.state,
+      options.todayISO,
+      projection(),
+    )
+    if (answer) {
+      const query = reference.current
+      parsed.query = query
+      return { parsed, candidates: [], query, answer, reference: reference.kind }
+    }
+    // An unusable comparison falls through to the normal follow-up handling.
+  }
+
   const followUp = options.lastQuery
     ? parseFollowUp(input, options.lastQuery, options.todayISO)
     : null

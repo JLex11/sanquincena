@@ -6,6 +6,7 @@ tests:
   - assistant-query
   - assistant-followups
   - assistant-contextual-chip
+  - assistant-context-references
   - assistant-overdue
   - assistant-receipt-pay
   - assistant-event-pay

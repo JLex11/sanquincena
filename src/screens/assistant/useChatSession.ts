@@ -3,7 +3,12 @@ import type { RefObject } from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { type Interpretation, interpretChatMessage } from '../../domain/chat/interpret'
 import { buildAnswer } from '../../domain/chat/query/engine'
-import type { AnswerEvent, ChatAnswer, QuerySpec } from '../../domain/chat/query/types'
+import type {
+  AnswerEvent,
+  ChatAnswer,
+  QueryReferenceKind,
+  QuerySpec,
+} from '../../domain/chat/query/types'
 import type { ChatCandidate, ChatSlot } from '../../domain/chat/types'
 import { EXECUTION_SCORE_THRESHOLD } from '../../domain/chat/types'
 import { formatSpanishDate } from '../../domain/format'
@@ -36,6 +41,8 @@ export type AssistantTurn =
       answer: ChatAnswer
       query: QuerySpec
       queryText: string
+      /** How this answer referred to an earlier query, when it did. */
+      reference?: QueryReferenceKind
     }
   | {
       id: string
@@ -67,6 +74,29 @@ export interface ChatSession {
 
 const PARSE_DEBOUNCE_MS = 80
 const MAX_TURNS = 30
+const MAX_QUERY_HISTORY = 5
+
+/**
+ * Identity of a query for history dedupe. Built from the resolved fields in a
+ * fixed order so equivalent specs that differ only in key order or period
+ * label still collapse into one entry.
+ */
+function queryHistoryKey(query: QuerySpec): string {
+  return JSON.stringify([
+    query.kind,
+    query.period?.id ?? null,
+    query.period?.startISO ?? null,
+    query.period?.endISO ?? null,
+    query.period?.direction ?? null,
+    query.movementKind ?? null,
+    query.category ?? null,
+    query.pocketId ?? null,
+    query.horizonDays ?? null,
+    query.grouping ?? null,
+    query.scope ?? null,
+    query.compare ?? null,
+  ])
+}
 
 /** A registered receipt becomes undoable as one atomic register-and-pay step. */
 function receiptAfterPayment(
@@ -91,6 +121,8 @@ export function useChatSession(): ChatSession {
   const inputRef = useRef<TextInputRef | null>(null)
   const turnCounter = useRef(0)
   const lastQueryRef = useRef<QuerySpec | null>(null)
+  /** Recent query answers, most recent first; survives receipt-only turns. */
+  const queryHistoryRef = useRef<QuerySpec[]>([])
   const turnsRef = useRef<AssistantTurn[]>([])
   const pendingRefreshRef = useRef<{ turnId: string; query: QuerySpec } | null>(null)
   const inputValueRef = useRef('')
@@ -106,6 +138,7 @@ export function useChatSession(): ChatSession {
         todayISO,
         projection: fullYearProjection,
         lastQuery: lastQueryRef.current ?? undefined,
+        queryHistory: queryHistoryRef.current.length > 0 ? queryHistoryRef.current : undefined,
       }),
     [fullYearProjection, state, todayISO],
   )
@@ -144,18 +177,26 @@ export function useChatSession(): ChatSession {
     [],
   )
 
+  const rememberQuery = useCallback((query: QuerySpec) => {
+    const key = queryHistoryKey(query)
+    const rest = queryHistoryRef.current.filter((item) => queryHistoryKey(item) !== key)
+    queryHistoryRef.current = [query, ...rest].slice(0, MAX_QUERY_HISTORY)
+  }, [])
+
   const appendAnswerPair = useCallback(
-    (text: string, answer: ChatAnswer, query: QuerySpec) => {
+    (text: string, answer: ChatAnswer, query: QuerySpec, reference?: QueryReferenceKind) => {
       lastQueryRef.current = query
+      rememberQuery(query)
       appendPair(text, (id) => ({
         id,
         kind: 'answer',
         answer,
         query,
         queryText: text,
+        ...(reference !== undefined ? { reference } : {}),
       }))
     },
-    [appendPair],
+    [appendPair, rememberQuery],
   )
 
   const appendReceipt = useCallback(
@@ -202,7 +243,7 @@ export function useChatSession(): ChatSession {
 
       if (!chosen) {
         if (current?.answer && current.query) {
-          appendAnswerPair(text, current.answer, current.query)
+          appendAnswerPair(text, current.answer, current.query, current.reference)
           setInput('')
           setInterpretation(null)
           focusInput()
@@ -413,6 +454,7 @@ export function useChatSession(): ChatSession {
     setInput('')
     setInterpretation(null)
     lastQueryRef.current = null
+    queryHistoryRef.current = []
     inputRef.current?.blur()
   }, [])
 

@@ -1141,6 +1141,12 @@ const COMPARABLE_KINDS: ReadonlySet<QuerySpec['kind']> = new Set([
   'trend',
 ])
 
+/** Kinds whose answers describe money moving during a period. */
+const MOVEMENT_STYLE_KINDS: ReadonlySet<QuerySpec['kind']> = new Set([
+  ...COMPARABLE_KINDS,
+  'upcoming',
+])
+
 /** Base answers must never see 'compare' and try to resolve a comparison again. */
 function withoutCompare(spec: QuerySpec): QuerySpec {
   if (spec.compare === undefined) return spec
@@ -1255,28 +1261,28 @@ function buildBaseAnswer(
   return buildProjection(spec, todayISO, projection)
 }
 
-/** Builds a frozen answer from a query contract. Pure and deterministic. */
-export function buildAnswer(
-  spec: QuerySpec,
+interface ComparisonSpecs {
+  /** Both specs are already stripped of 'compare'. */
+  current: QuerySpec
+  previous: QuerySpec
+  currentPeriod: QueryPeriod
+  previousPeriod: QueryPeriod
+  /** Extra notes the caller wants prepended, e.g. the scope-all warning. */
+  notes?: readonly string[]
+}
+
+function buildComparisonAnswer(
+  specs: ComparisonSpecs,
   state: FinancialState,
   todayISO: string,
   projection: ProjectionResult,
-): ChatAnswer {
-  const baseSpec = withoutCompare(spec)
-  if (!spec.compare || !COMPARABLE_KINDS.has(spec.kind)) {
-    return buildBaseAnswer(baseSpec, state, todayISO, projection)
-  }
+): Extract<ChatAnswer, { kind: 'comparison' }> {
+  const { current, previous, currentPeriod, previousPeriod } = specs
+  const currentAnswer = buildBaseAnswer(current, state, todayISO, projection)
+  const previousAnswer = buildBaseAnswer(previous, state, todayISO, projection)
 
-  const currentPeriod = comparisonCurrentPeriod(baseSpec, state, todayISO)
-  const previousPeriod = comparisonPeriodFor(currentPeriod, todayISO, spec.compare)
-  if (previousPeriod === null) return buildBaseAnswer(baseSpec, state, todayISO, projection)
-
-  const currentAnswer = buildBaseAnswer(baseSpec, state, todayISO, projection)
-  const previousSpec: QuerySpec = { ...baseSpec, period: previousPeriod }
-  const previousAnswer = buildBaseAnswer(previousSpec, state, todayISO, projection)
-
-  const currentValue = comparisonValue(currentAnswer, baseSpec)
-  const previousValue = comparisonValue(previousAnswer, previousSpec)
+  const currentValue = comparisonValue(currentAnswer, current)
+  const previousValue = comparisonValue(previousAnswer, previous)
   const delta = currentValue.amount - previousValue.amount
   const deltaPercent = previousValue.amount === 0 ? null : (delta / previousValue.amount) * 100
   const direction = delta > 0 ? 'up' : delta < 0 ? 'down' : 'equal'
@@ -1284,19 +1290,18 @@ export function buildAnswer(
   const currentLabel =
     rangeLabel(currentPeriod.startISO, currentPeriod.endISO, todayISO) || currentPeriod.label
   const previousLabel =
-    previousPeriod.label || rangeLabel(previousPeriod.startISO, previousPeriod.endISO, todayISO)
-  const scope = comparisonScope(currentAnswer, baseSpec)
+    rangeLabel(previousPeriod.startISO, previousPeriod.endISO, todayISO) || previousPeriod.label
+  const scope = comparisonScope(currentAnswer, current)
   const filter =
     comparisonFilter(currentAnswer) ??
-    baseFilter(baseSpec, currentPeriod, scope, baseSpec.movementKind)
-  const notes: string[] = []
-  if (spec.scope === 'all') notes.push('Solo pagado; el registrado no está incluido.')
+    baseFilter(current, currentPeriod, scope, current.movementKind)
+  const notes: string[] = [...(specs.notes ?? [])]
   const baseFootnote = comparisonFootnote(currentAnswer)
   if (baseFootnote) notes.push(baseFootnote)
 
   const answer: Extract<ChatAnswer, { kind: 'comparison' }> = {
     kind: 'comparison',
-    title: comparisonTitle(currentAnswer, baseSpec),
+    title: comparisonTitle(currentAnswer, current),
     overline: `${currentLabel} vs ${previousLabel}`,
     current: {
       period: { startISO: currentPeriod.startISO, endISO: currentPeriod.endISO },
@@ -1319,4 +1324,87 @@ export function buildAnswer(
   }
   if (notes.length > 0) answer.footnote = notes.join(' · ')
   return answer
+}
+
+/** Builds a frozen answer from a query contract. Pure and deterministic. */
+export function buildAnswer(
+  spec: QuerySpec,
+  state: FinancialState,
+  todayISO: string,
+  projection: ProjectionResult,
+): ChatAnswer {
+  const baseSpec = withoutCompare(spec)
+  if (!spec.compare || !COMPARABLE_KINDS.has(spec.kind)) {
+    return buildBaseAnswer(baseSpec, state, todayISO, projection)
+  }
+
+  const currentPeriod = comparisonCurrentPeriod(baseSpec, state, todayISO)
+  const previousPeriod = comparisonPeriodFor(currentPeriod, todayISO, spec.compare)
+  if (previousPeriod === null) return buildBaseAnswer(baseSpec, state, todayISO, projection)
+
+  const notes: string[] = []
+  if (spec.scope === 'all') notes.push('Solo pagado; el registrado no está incluido.')
+
+  return buildComparisonAnswer(
+    {
+      current: baseSpec,
+      previous: { ...baseSpec, period: previousPeriod },
+      currentPeriod,
+      previousPeriod,
+      notes,
+    },
+    state,
+    todayISO,
+    projection,
+  )
+}
+
+function specComparisonPeriod(
+  spec: QuerySpec,
+  state: FinancialState,
+  todayISO: string,
+): QueryPeriod | null {
+  try {
+    const period = comparisonCurrentPeriod(spec, state, todayISO)
+    if (typeof period.startISO !== 'string' || typeof period.endISO !== 'string') return null
+    if (period.startISO > period.endISO) return null
+    return period
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Compares the answers of two independent specs, e.g. «compáralo con la
+ * anterior» where each turn may have used a different period or view. Returns
+ * null when either side is not movement-style or a period cannot be resolved.
+ */
+export function buildSpecComparison(
+  current: QuerySpec,
+  previous: QuerySpec,
+  state: FinancialState,
+  todayISO: string,
+  projection: ProjectionResult,
+): ChatAnswer | null {
+  if (!MOVEMENT_STYLE_KINDS.has(current.kind) || !MOVEMENT_STYLE_KINDS.has(previous.kind)) {
+    return null
+  }
+
+  const currentSpec = withoutCompare(current)
+  const previousSpec = withoutCompare(previous)
+  const currentPeriod = specComparisonPeriod(currentSpec, state, todayISO)
+  const previousPeriod = specComparisonPeriod(previousSpec, state, todayISO)
+  if (currentPeriod === null || previousPeriod === null) return null
+
+  return buildComparisonAnswer(
+    {
+      current: currentSpec,
+      previous: previousSpec,
+      currentPeriod,
+      previousPeriod,
+    },
+    state,
+    todayISO,
+    projection,
+  )
 }

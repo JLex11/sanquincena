@@ -4,7 +4,7 @@ import { appendLedgerEntry } from '../../../ledger'
 import { setOccurrencePaid } from '../../../occurrencePayment'
 import { projectCashFlow } from '../../../projection'
 import type { FinancialState, MovementRule, ProjectionResult } from '../../../types'
-import { buildAnswer } from '../engine'
+import { buildAnswer, buildSpecComparison } from '../engine'
 import type { QueryPeriod, QuerySpec } from '../types'
 
 const TODAY = '2026-12-04'
@@ -1313,5 +1313,136 @@ describe('buildAnswer · overdue', () => {
     expect(answer.events).toHaveLength(1)
     expect(answer.events[0]?.recordStatus).toBe('paid')
     expect(answer.events[0]?.overdue).toBeUndefined()
+  })
+})
+
+describe('buildSpecComparison', () => {
+  function fullMonth(
+    id: QueryPeriod['id'],
+    startISO: string,
+    endISO: string,
+    label: string,
+    direction: QueryPeriod['direction'],
+  ): QueryPeriod {
+    return { id, startISO, endISO, label, direction }
+  }
+
+  const DECEMBER_FULL = fullMonth('this_month', '2026-12-01', '2026-12-31', 'Diciembre', 'current')
+  const NOVEMBER_FULL = fullMonth('last_month', '2026-11-01', '2026-11-30', 'Noviembre', 'past')
+
+  test('compares two movement specs by their own periods', () => {
+    let state = emptyState()
+    state = addExpense(state, 100_000, '2026-12-02', 'Comida', 'Mercado diciembre')
+    state = addExpense(state, 80_000, '2026-11-03', 'Comida', 'Mercado noviembre')
+
+    const answer = buildSpecComparison(
+      { kind: 'movements', movementKind: 'expense', period: DECEMBER_FULL },
+      { kind: 'movements', movementKind: 'expense', period: NOVEMBER_FULL },
+      state,
+      TODAY,
+      projectionFor(state),
+    )
+
+    expect(answer?.kind).toBe('comparison')
+    if (answer?.kind !== 'comparison') return
+    expect(answer.title).toBe('Gastos')
+    expect(answer.overline).toBe('Diciembre vs Noviembre')
+    expect(answer.current).toEqual({
+      period: { startISO: '2026-12-01', endISO: '2026-12-31' },
+      label: 'Diciembre',
+      amount: 100_000,
+      caption: '1 movimiento pagado',
+    })
+    expect(answer.previous).toEqual({
+      period: { startISO: '2026-11-01', endISO: '2026-11-30' },
+      label: 'Noviembre',
+      amount: 80_000,
+      caption: '1 movimiento pagado',
+    })
+    expect(answer.delta).toBe(20_000)
+    expect(answer.deltaPercent).toBe(25)
+    expect(answer.direction).toBe('up')
+    expect(answer.caption).toBe('Comparado con Noviembre')
+    expect(answer.scope).toBe('paid')
+    expect(answer.filter).toMatchObject({
+      kind: 'expense',
+      scope: 'paid',
+      source: 'ledger',
+      period: { startISO: '2026-12-01', endISO: '2026-12-31' },
+    })
+  })
+
+  test('turns an empty previous period into zero and a null percentage', () => {
+    let state = emptyState()
+    state = addExpense(state, 100_000, '2026-12-02', 'Comida', 'Mercado')
+
+    const answer = buildSpecComparison(
+      { kind: 'movements', movementKind: 'expense', period: DECEMBER_FULL },
+      { kind: 'movements', movementKind: 'expense', period: NOVEMBER_FULL },
+      state,
+      TODAY,
+      projectionFor(state),
+    )
+
+    expect(answer?.kind).toBe('comparison')
+    if (answer?.kind !== 'comparison') return
+    expect(answer.previous.amount).toBe(0)
+    expect(answer.previous.caption).toBe('Sin movimientos')
+    expect(answer.delta).toBe(100_000)
+    expect(answer.deltaPercent).toBeNull()
+    expect(answer.direction).toBe('up')
+  })
+
+  test('ignores compare fields on both specs instead of recursing', () => {
+    let state = emptyState()
+    state = addExpense(state, 100_000, '2026-12-02', 'Comida', 'Mercado')
+    state = addExpense(state, 80_000, '2026-11-03', 'Comida', 'Mercado noviembre')
+
+    const answer = buildSpecComparison(
+      {
+        kind: 'movements',
+        movementKind: 'expense',
+        period: DECEMBER_FULL,
+        compare: 'previous_period',
+      },
+      {
+        kind: 'movements',
+        movementKind: 'expense',
+        period: NOVEMBER_FULL,
+        compare: 'same_period_last_year',
+      },
+      state,
+      TODAY,
+      projectionFor(state),
+    )
+
+    expect(answer?.kind).toBe('comparison')
+    if (answer?.kind !== 'comparison') return
+    expect(answer.current.amount).toBe(100_000)
+    expect(answer.previous.amount).toBe(80_000)
+  })
+
+  test('returns null when either kind is not movement-style', () => {
+    const state = emptyState()
+    const projection = projectionFor(state)
+
+    expect(
+      buildSpecComparison(
+        { kind: 'balance' },
+        { kind: 'movements', movementKind: 'expense', period: NOVEMBER_FULL },
+        state,
+        TODAY,
+        projection,
+      ),
+    ).toBeNull()
+    expect(
+      buildSpecComparison(
+        { kind: 'movements', movementKind: 'expense', period: DECEMBER_FULL },
+        { kind: 'debts' },
+        state,
+        TODAY,
+        projection,
+      ),
+    ).toBeNull()
   })
 })

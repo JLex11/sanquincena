@@ -1,0 +1,47 @@
+version: 2
+requires:
+  platform: android
+steps:
+  - launch: com.sanquincena
+  - await: { visible: { text: 'Ajustar saldo real hoy' } }
+  - run: fragments/open-assistant.yaml
+  # Consulta A y consulta B: dos consultas de movimientos para comparar.
+  - tap: { text: 'Mensaje para el asistente' }
+  - tool: paste
+    args:
+      text: "cuanto gaste este mes"
+  - tap: { text: 'Enviar mensaje' }
+  - await: { visible: { text: 'Este mes · Pagado' } }
+  - tap: { text: 'Mensaje para el asistente' }
+  - tool: paste
+    args:
+      text: "en que gaste el mes pasado"
+  - tap: { text: 'Enviar mensaje' }
+  - await: { visible: { text: 'Sin desglose' } }
+  # Comparar la última consulta (B) con la anterior (A).
+  - tap: { text: 'Mensaje para el asistente' }
+  - tool: paste
+    args:
+      text: "compáralo con la anterior"
+  - tap: { text: 'Enviar mensaje' }
+  - await: { visible: { text: 'Comparación con la anterior' } }
+  - assert: { visible: { text: 'Ver período actual' } }
+  # Volver a la consulta anterior: A, la métrica pagada.
+  - tap: { text: 'Mensaje para el asistente' }
+  - tool: paste
+    args:
+      text: "vuelve a la anterior"
+  - tap: { text: 'Enviar mensaje' }
+  - await: { visible: { text: 'Consulta anterior' } }
+  - assert: { visible: { text: 'Este mes · Pagado' } }
+  # «Eso» lista los movimientos de la última consulta recordada.
+  - tap: { text: 'Mensaje para el asistente' }
+  - tool: paste
+    args:
+      text: "muestrame eso"
+  - tap: { text: 'Enviar mensaje' }
+  - await: { visible: { text: 'Detalle de la consulta' } }
+  - assert: { visible: { text: 'Total' } }
+  - tap: { text: 'Cerrar asistente' }
+  - await: { visible: { text: 'Ajustar saldo real hoy' } }
+  - await: { idle: true }

@@ -446,3 +446,130 @@ describe('interpretChatMessage queries', () => {
     }
   })
 })
+
+describe('interpretChatMessage query references', () => {
+  function twoMonthState() {
+    let state = createEmptyFinancialState(TODAY)
+    state.initialized = true
+    state.ledger = []
+    state = appendLedgerEntry(state, {
+      kind: 'rule_payment',
+      effectiveDateISO: '2026-12-02',
+      recordedDateISO: '2026-12-02',
+      amount: -100_000,
+      operatingDelta: -100_000,
+      title: 'Mercado diciembre',
+      category: 'Comida',
+    })
+    state = appendLedgerEntry(state, {
+      kind: 'rule_payment',
+      effectiveDateISO: '2026-11-10',
+      recordedDateISO: '2026-11-10',
+      amount: -80_000,
+      operatingDelta: -80_000,
+      title: 'Mercado noviembre',
+      category: 'Comida',
+    })
+    return state
+  }
+
+  function turns() {
+    const state = twoMonthState()
+    const projection = projectionFor(state)
+    const november = interpretChatMessage('cuanto gaste en noviembre', {
+      state,
+      todayISO: TODAY,
+      projection,
+    })
+    const december = interpretChatMessage('cuanto gaste este mes', {
+      state,
+      todayISO: TODAY,
+      projection,
+    })
+    return { state, projection, november, december }
+  }
+
+  test('"vuelve a la anterior" answers the query two turns back', () => {
+    const { state, projection, november, december } = turns()
+    expect(november.answer?.kind).toBe('metric')
+    expect(december.answer?.kind).toBe('metric')
+
+    const result = interpretChatMessage('vuelve a la anterior', {
+      state,
+      todayISO: TODAY,
+      projection,
+      queryHistory: [december.query!, november.query!],
+    })
+
+    expect(result.reference).toBe('recall')
+    expect(result.followUp).toBeUndefined()
+    expect(result.query).toEqual(november.query)
+    expect(result.parsed.query).toEqual(november.query)
+    expect(result.candidates).toEqual([])
+    expect(result.answer?.kind).toBe('metric')
+    if (result.answer?.kind === 'metric') expect(result.answer.amount).toBe(80_000)
+  })
+
+  test('"muéstrame eso" lists the movements of the last query', () => {
+    const { state, projection, december } = turns()
+
+    const result = interpretChatMessage('muéstrame eso', {
+      state,
+      todayISO: TODAY,
+      projection,
+      queryHistory: [december.query!],
+    })
+
+    expect(result.reference).toBe('events')
+    expect(result.query?.kind).toBe('events')
+    expect(result.query?.period).toEqual(december.query?.period)
+    expect(result.answer?.kind).toBe('events')
+    if (result.answer?.kind === 'events') {
+      expect(result.answer.events).toHaveLength(1)
+      expect(result.answer.total).toBe(100_000)
+    }
+  })
+
+  test('"compáralo con la anterior" compares the last two queries', () => {
+    const { state, projection, november, december } = turns()
+
+    const result = interpretChatMessage('compáralo con la anterior', {
+      state,
+      todayISO: TODAY,
+      projection,
+      queryHistory: [december.query!, november.query!],
+    })
+
+    expect(result.reference).toBe('compare_previous')
+    expect(result.query).toEqual(december.query)
+    expect(result.answer?.kind).toBe('comparison')
+    if (result.answer?.kind === 'comparison') {
+      expect(result.answer.current.amount).toBe(100_000)
+      expect(result.answer.previous.amount).toBe(80_000)
+      expect(result.answer.delta).toBe(20_000)
+      expect(result.answer.deltaPercent).toBe(25)
+      expect(result.answer.direction).toBe('up')
+    }
+  })
+
+  test('a registration with history is still create_movement', () => {
+    const { state, projection, december } = turns()
+
+    const result = interpretChatMessage('gaste 50 mil en almuerzo', {
+      state,
+      todayISO: TODAY,
+      projection,
+      queryHistory: [december.query!],
+    })
+
+    expect(result.reference).toBeUndefined()
+    expect(result.followUp).toBeUndefined()
+    expect(result.answer).toBeUndefined()
+    expect(result.parsed.intent).toBe('create_movement')
+    const candidate = result.candidates[0]
+    expect(candidate?.intent).toBe('create_movement')
+    if (candidate?.intent === 'create_movement') {
+      expect(candidate.registrationMode).toBe('register_and_pay')
+    }
+  })
+})

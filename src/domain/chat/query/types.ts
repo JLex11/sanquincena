@@ -1,6 +1,9 @@
 import type { PocketId } from '../../types'
 
 export type QueryScope = 'paid' | 'registered' | 'all'
+
+/** A short phrase that refers to an earlier query instead of a new one. */
+export type QueryReferenceKind = 'recall' | 'events' | 'compare_previous'
 export type QueryDirection = 'past' | 'current' | 'future'
 
 export type QueryPeriodId =

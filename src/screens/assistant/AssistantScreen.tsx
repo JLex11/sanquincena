@@ -6,13 +6,19 @@ import {
   type ListRenderers,
   ScrollView,
   ScrollViewContent,
+  Text,
   useKeyboardInset,
   useSafeAreaInsets,
   View,
 } from 'nitro-ui-renderer'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { useAppKeyboardInset } from '../../components/ui'
-import type { AnswerEvent, AnswerFilter, QuerySpec } from '../../domain/chat/query/types'
+import type {
+  AnswerEvent,
+  AnswerFilter,
+  QueryReferenceKind,
+  QuerySpec,
+} from '../../domain/chat/query/types'
 import { type ChatIntent, EXECUTION_SCORE_THRESHOLD } from '../../domain/chat/types'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
 import { useFinancialStore } from '../../state/FinancialStore'
@@ -36,6 +42,12 @@ type AssistantNavigation = StackNavigationProp<RootStackParamList, 'Asistente'>
 type AssistantListTypes = { turn: AssistantTurn }
 
 const DEEP_LINK_DELAY_MS = 120
+
+const REFERENCE_LABEL: Record<QueryReferenceKind, string> = {
+  recall: 'Consulta anterior',
+  events: 'Detalle de la consulta',
+  compare_previous: 'Comparación con la anterior',
+}
 
 function liveNoteCopy(intent: ChatIntent): { title: string; body: string } | null {
   if (intent === 'create_debt') {
@@ -74,18 +86,32 @@ const TurnRow = memo(function TurnRow({
   onMarkPaid: (turnId: string, event: AnswerEvent) => void
   onMarkReceiptPaid: (turnId: string) => void
 }) {
-  const { spacing } = useTheme()
+  const { colors, spacing, typography } = useTheme()
 
   return (
     <View layout={{ paddingBottom: spacing.lg }}>
       {turn.kind === 'user' ? <UserBubble text={turn.text} /> : null}
       {turn.kind === 'answer' ? (
-        <AnswerCard
-          answer={turn.answer}
-          onSuggestion={(patch) => onSuggestion(turn.query, patch)}
-          onOpenFilter={onOpenFilter}
-          onMarkPaid={(event) => onMarkPaid(turn.id, event)}
-        />
+        <>
+          {turn.reference ? (
+            <Text
+              color={colors.onSurfaceVariant}
+              fontSize={typography.labelMd.fontSize}
+              lineHeight={typography.labelMd.lineHeight}
+              fontWeight={typography.labelMd.fontWeight}
+              numberOfLines={1}
+              layout={{ marginBottom: spacing.xs }}
+            >
+              {REFERENCE_LABEL[turn.reference]}
+            </Text>
+          ) : null}
+          <AnswerCard
+            answer={turn.answer}
+            onSuggestion={(patch) => onSuggestion(turn.query, patch)}
+            onOpenFilter={onOpenFilter}
+            onMarkPaid={(event) => onMarkPaid(turn.id, event)}
+          />
+        </>
       ) : null}
       {turn.kind === 'receipt' ? (
         <ReceiptCard
