@@ -1464,7 +1464,7 @@ describe('Tier 2 — F12: JSON Backup Validation Boundaries', () => {
 
     const badFreq = structuredClone(parsed) as Record<string, unknown>
     const badFreqState = (badFreq.state ?? badFreq) as { rules: Array<Record<string, unknown>> }
-    badFreqState.rules[0].frequency = 'weekly'
+    badFreqState.rules[0].frequency = 'daily'
     expect(importBackupJson(JSON.stringify(badFreq)).ok).toBe(false)
 
     const badPocket = structuredClone(parsed) as Record<string, unknown>

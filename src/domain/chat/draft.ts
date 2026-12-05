@@ -6,6 +6,8 @@ const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/
 
 const FREQUENCY_LABELS: Record<MovementDraft['frequency'], string> = {
   once: '',
+  weekly: 'semanal',
+  biweekly: 'quincenal',
   monthly: 'mensual',
   semiannual: 'semestral',
   monthly_buffer: 'colchón mensual',
@@ -40,7 +42,11 @@ export function validateDraft(draft: MovementDraft): ChatSlot[] {
   if (!isValidISODate(draft.startDateISO)) {
     missing.push('startDate')
   }
-  if (draft.frequency !== 'once') {
+  if (
+    draft.frequency === 'monthly' ||
+    draft.frequency === 'semiannual' ||
+    draft.frequency === 'monthly_buffer'
+  ) {
     const day = draft.dayOfMonth
     if (!Number.isInteger(day) || day! < 1 || day! > 31) {
       missing.push('frequency')
@@ -56,10 +62,13 @@ export function validateDraft(draft: MovementDraft): ChatSlot[] {
  */
 export function toRuleInput(draft: MovementDraft, todayISO: string): RuleDraft {
   const startDateISO = isValidISODate(draft.startDateISO) ? draft.startDateISO : todayISO
-  const dayOfMonth =
-    draft.frequency === 'once'
-      ? undefined
-      : Math.min(Math.max(Math.trunc(draft.dayOfMonth ?? startDay(startDateISO)), 1), 31)
+  const usesDayOfMonth =
+    draft.frequency === 'monthly' ||
+    draft.frequency === 'semiannual' ||
+    draft.frequency === 'monthly_buffer'
+  const dayOfMonth = usesDayOfMonth
+    ? Math.min(Math.max(Math.trunc(draft.dayOfMonth ?? startDay(startDateISO)), 1), 31)
+    : undefined
 
   const month = Number.parseInt(startDateISO.slice(5, 7), 10)
   const semiannualMonths =

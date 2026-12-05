@@ -225,7 +225,9 @@ function frequencyVariants(
   const first = frequencies[0]
   if (first !== undefined) return [{ frequency: first.frequency, source: 'explicit' }]
   if (unsupported) {
-    // The app has no biweekly frequency: offer once and monthly instead.
+    // Frequencies the app cannot represent yet fall back to once and monthly
+    // instead of guessing. Quincenal is no longer one of them: it maps to
+    // biweekly in FREQUENCY_MARKERS.
     return [
       { frequency: 'once', source: 'default' },
       { frequency: 'monthly', source: 'default' },
@@ -246,8 +248,10 @@ export function parseChatMessage(input: string, options: ParseOptions): ParseRes
   const pockets = findPockets(text)
   const unsupportedSpans = findUnsupportedFrequencySpans(text)
   const unsupportedFrequency = unsupportedSpans.length > 0
+  // A frequency marker can contain a category alias ("cada quincena" carries
+  // "quincena" -> Ingresos). Drop the alias so the marker cannot flip the kind.
   const exactCategories = findCategories(text).filter(
-    (category) => !overlaps(category, unsupportedSpans),
+    (category) => !overlaps(category, unsupportedSpans) && !overlaps(category, frequencies),
   )
   // A fuzzy category and a fuzzy verb can match the same typo ("salrio" is
   // closer to "salario" than to "salio"). Prefer the income category when it

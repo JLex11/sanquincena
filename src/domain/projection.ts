@@ -6,11 +6,11 @@ import {
 } from './amortization'
 import { addDaysISO, clampDayOfMonth, daysBetweenISO } from './format'
 import { eaToDailyRate, eaToMonthlyRate } from './rates'
+import { isRuleOccurrence, ruleOccurrenceDatesBetween } from './ruleSchedule'
 import type {
   DailyProjectionPoint,
   FinancialState,
   FloorBreachAlert,
-  MovementRule,
   PocketId,
   ProjectionOptions,
   ProjectionResult,
@@ -92,20 +92,6 @@ function addQueuedEvent(
   }
 }
 
-export function isRuleOccurrence(rule: MovementRule, dateISO: string): boolean {
-  if (dateISO < rule.startDateISO || (rule.endDateISO && dateISO > rule.endDateISO)) {
-    return false
-  }
-  if (rule.frequency === 'once') return dateISO === rule.startDateISO
-  const start = parseYearMonthDay(rule.startDateISO)
-  const date = parseYearMonthDay(dateISO)
-  const months = rule.semiannualMonths ?? [start.month, ((start.month + 5) % 12) + 1]
-  return (
-    (rule.frequency !== 'semiannual' || months.includes(date.month)) &&
-    dateISO === clampDayOfMonth(date.year, date.month, rule.dayOfMonth ?? start.day)
-  )
-}
-
 export function projectCashFlow(
   state: FinancialState,
   options: ProjectionOptions,
@@ -168,9 +154,6 @@ export function projectCashFlow(
   const endYM = parseYearMonthDay(endDateISO)
   const pendingSince = state.pendingSinceISO ?? state.anchorDateISO
   const oldestPendingISO = pendingSince < startDateISO ? pendingSince : startDateISO
-  const oldestPendingYM = parseYearMonthDay(oldestPendingISO)
-  const iterStartYM = advanceYearMonth(oldestPendingYM.year, oldestPendingYM.month, -1)
-  const iterEndYM = advanceYearMonth(endYM.year, endYM.month, 1)
 
   // Payment keys retain their original occurrence identity even if the user
   // later changes the recurrence or deactivates the rule.
@@ -199,35 +182,11 @@ export function projectCashFlow(
     const paidDates = paidDatesByRule.get(rule.id) ?? []
     if (!canProjectRule && paidDates.length === 0) continue
 
-    const ruleStartParts = parseYearMonthDay(rule.startDateISO)
-    const targetDay = rule.dayOfMonth ?? ruleStartParts.day
-    const candidateDates: string[] = []
-
-    if (canProjectRule && rule.frequency === 'once') {
-      candidateDates.push(rule.startDateISO)
-    } else if (canProjectRule) {
-      const semiMonths: readonly [number, number] = rule.semiannualMonths ?? [
-        ruleStartParts.month,
-        ((ruleStartParts.month + 5) % 12) + 1,
-      ]
-
-      let curY = iterStartYM.year
-      let curM = iterStartYM.month
-      while (curY < iterEndYM.year || (curY === iterEndYM.year && curM <= iterEndYM.month)) {
-        if (rule.frequency !== 'semiannual' || curM === semiMonths[0] || curM === semiMonths[1]) {
-          const candidateISO = clampDayOfMonth(curY, curM, targetDay)
-          if (
-            candidateISO >= rule.startDateISO &&
-            (!rule.endDateISO || candidateISO <= rule.endDateISO)
-          ) {
-            candidateDates.push(candidateISO)
-          }
-        }
-        const nextYM = advanceYearMonth(curY, curM, 1)
-        curY = nextYM.year
-        curM = nextYM.month
-      }
-    }
+    // A one-month cushion keeps an overdue occurrence visible when the
+    // projection starts mid-period. The shared schedule owns the cadence.
+    const candidateDates = canProjectRule
+      ? ruleOccurrenceDatesBetween(rule, addDaysISO(oldestPendingISO, -32), endDateISO)
+      : []
 
     // An occurrence can be moved into the horizon from any date, not only
     // from the immediately adjacent months.

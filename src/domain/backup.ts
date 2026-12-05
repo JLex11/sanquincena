@@ -24,6 +24,8 @@ const VALID_POCKETS: ReadonlySet<string> = new Set<PocketId>(['operating', 'remu
 const VALID_KINDS: ReadonlySet<string> = new Set<MovementKind>(['income', 'expense'])
 const VALID_FREQUENCIES: ReadonlySet<string> = new Set<MovementFrequency>([
   'once',
+  'weekly',
+  'biweekly',
   'monthly',
   'semiannual',
   'monthly_buffer',

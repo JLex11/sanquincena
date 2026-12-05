@@ -11,7 +11,7 @@
 > (UI y tokens), [docs/patches.md](../docs/patches.md) (parches de NitroUI),
 > [README.md](../README.md) (producto).
 >
-> Revisión: 2026-12-05 · NitroUI 0.3.0 · 1.051 pruebas en 72 archivos.
+> Revisión: 2026-12-05 · NitroUI 0.3.0 · 1.126 pruebas en 78 archivos.
 
 ## 1. En 30 segundos
 
@@ -62,6 +62,7 @@ archivos en el orden indicado y solo después explora vecinos.
 | `src/storage/repository.ts` | Claves, lectura/escritura y recuperación. | Cambias el formato persistido o agregas una preferencia. |
 | `src/storage/inboxRepository.ts` | Documento de la bandeja en la clave `sanquincena:inbox` con esquema propio: valida items y settings, descarta basura y devuelve settings frescos (sin compartir `allowedPackages`). No toca el `SCHEMA_VERSION` financiero. | Cambias el formato de la bandeja o sus ajustes. |
 | `src/storage/receiptRepository.ts` | Documento de comprobantes en `sanquincena:receipts`: esquema propio, validación de items, settings de auto-registro y retención, y poda de resueltos. No toca el `SCHEMA_VERSION` financiero. | Cambias el formato de la cola OCR o sus ajustes. |
+| `src/storage/recurrenceRepository.ts` | Documento de decisiones de recurrencia en `sanquincena:recurrence`: ignorar, posponer o aceptar patrones. Esquema propio; no toca el estado financiero. | Cambias la persistencia de sugerencias o sus decisiones. |
 | `src/theme/tokens.ts` | Paletas clara/oscura, spacing, radios, tipografía escalada por el ajuste del sistema (`fontScale` 1–1.3), motion, fuentes y helpers. | Cualquier decisión visual o de accesibilidad tipográfica. |
 | `src/types/bun-test.d.ts` | Tipos de `bun:test`. | Rara vez; no es código de producto. |
 
@@ -71,6 +72,7 @@ archivos en el orden indicado y solo después explora vecinos.
 | --- | --- |
 | `types.ts` | Contrato de datos, `SCHEMA_VERSION` (v2), tipos de proyección, deuda y ledger. |
 | `projection.ts` | Motor de proyección: puntos diarios, eventos, rendimiento, piso y simulación. También renderiza pagos huérfanos de reglas borradas sin tocar el saldo. |
+| `ruleSchedule.ts` | Calendario puro de reglas: `isRuleOccurrence`, `ruleOccurrenceDatesBetween` y `nextRuleOccurrence` para `once`, `weekly`, `biweekly`, `monthly`, `semiannual` y `monthly_buffer`. |
 | `ledger.ts` | Libro append-only de movimientos reales: montos económicos, deltas por bolsillo, reversos, resúmenes por rango y utilidades de búsqueda. |
 | `pocketTransfer.ts` | Crear/confirmar transferencias; registra la inmediata y deja la futura pendiente. |
 | `ruleLifecycle.ts` | Borrar una regla sin borrar su historial de pagos. |
@@ -90,6 +92,7 @@ archivos en el orden indicado y solo después explora vecinos.
 | `inbox/` | Motor de mensajes bancarios: fold que preserva offsets y puntuación, fechas/horas, cuentas y tarjetas, teléfonos, montos COP (formatos `3.200,00` y `1,750,000.00`), saldo/cupo, referencias, clasificador, dirección (los pagos a tarjeta se clasifican como `card_payment` y siempre van a revisión), comercio, categoría, confianza y dedupe. Entrada: `pipeline.ts` (`analyzeMessage`). Perfil inicial: `issuers/bancolombia.ts`; el resto cae en `generic`. Sin React ni storage. |
 | `receipt/` | Motor OCR de comprobantes: clasificación tirilla vs. captura bancaria, `list.ts` (listas/resúmenes), reparación de confusiones OCR, selección de total (subtotal/IVA/propina), fechas, NIT, comercio, método de pago, confianza, `confirm.ts` (confirmación manual → análisis) y `MovementDraft`. Las capturas bancarias delegan en `inbox/pipeline`. Entrada: `pipeline.ts` (`analyzeReceipt`). Sin React ni storage. |
 | `ruleOccurrence.ts` | Construye el evento de una ocurrencia sin proyección; lo usa `payRuleOccurrence` para fechas pasadas. |
+| `recurrence/` | Motor puro de recurrencia: normaliza series del ledger, infiere cadencia (semanal, quincenal, mensual, semestral), calcula confianza/evidencia y produce `MovementDraft` prellenados. Entrada: `detect.ts` y `suggest.ts`. Sin React ni storage. |
 
 El motor de chat se prueba en `src/domain/chat/__tests__/` (montos, fechas, léxico, intención,
 parse, segmentación, resolución, adversarial y fuzz). Cualquier frase nueva que falle debe
@@ -161,6 +164,7 @@ regla sin prueba, créala ahí antes de tocar `projection.ts`, `amortization.ts`
 | Si la tarea es… | Abre en este orden | No olvides |
 | --- | --- | --- |
 | Alta/edición de un movimiento | `screens/movements/MovimientoFormSheet.tsx` → `state/FinancialStore.tsx` (`upsertRule`) → `domain/types.ts` (`MovementRule`) → `domain/projection.ts` | Frecuencia por defecto `once`; opciones avanzadas colapsadas; la proyección siempre incluye el movimiento. |
+| Detección de recurrencias | `.agents/recurrence-engine-plan.md` → `domain/recurrence/types.ts` → `domain/recurrence/detect.ts` → `domain/recurrence/suggest.ts` → `state/RecurrenceStore.tsx` | El motor solo sugiere y prellena; no crea reglas ni mueve dinero. La UI aparece al pausar/salir de un campo o en una fila colapsada. |
 | Mensajes bancarios | `screens/inbox/BandejaSheet.tsx` → `screens/inbox/AnalizarMensajeSheet.tsx` → `screens/assistant/components/BankMessageCard.tsx` → `state/inboxActions.ts` → `domain/inbox/pipeline.ts` → `issuers/bancolombia.ts` → `useChatActions`; captura: `Modules/MessageInbox/` → `state/MessageInboxSync.tsx` → `state/InboxStore.tsx` | Fold propio: no uses `normalizeText` ni `parseChatMessage`. Enmascara fechas, teléfonos, cuentas, saldo y referencias antes de elegir el monto. Mensajes anteriores al ancla van con `affectBalance=false` y fecha efectiva del mensaje. La captura nativa solo filtra paquetes permitidos y nunca muta dinero. La confirmación de la bandeja consulta `movementRegistry` y pide override si ya se registró desde un comprobante. |
 | Comprobantes OCR | `screens/receipts/ComprobantesScreen.tsx` → `screens/receipts/EscanearComprobanteScreen.tsx` → `screens/receipts/ComprobanteReviewScreen.tsx` → `state/ReceiptStore.tsx` → `domain/receipt/pipeline.ts` (`list.ts` detecta listas/resúmenes) → `Modules/ReceiptScanner/` → `state/inboxActions.ts`. Desde el chat: `screens/assistant/useReceiptAttachments.ts` → `components/ReceiptStackCard.tsx` → `ComprobanteReviewSheet`. | La cola es asíncrona y secuencial; el auto-registro exige confianza ≥ 0,85, fecha del documento y sin duplicado. Las capturas bancarias delegan en `inbox/pipeline`. Los pagos de tarjeta y las transferencias externas siempre van a revisión. Al registrar se anota el movimiento en `movementRegistry`; una notificación posterior se marca como posible duplicado. La poda conserva las imágenes de comprobantes abiertos. Un mes partido por el OCR («01 de ic / bre de 2026») se repara antes de analizar. Una lista o resumen con varios montos, aunque parezca una captura bancaria, se marca `multiple_transactions` y no adivina uno; las capturas bancarias sin fecha del documento van a revisión. |
 | Asistente en lenguaje natural | `screens/assistant/AssistantScreen.tsx` → `useChatSession.ts` → `domain/chat/interpret.ts` → `parse.ts` → `query/parseQuery.ts` → `query/engine.ts` | Registra gastos/ingresos, marca ocurrencias y responde consultas. Pasado → ledger pagado; compromiso → proyección registrada; nunca suma ambas fuentes. Los seguimientos pasan por `query/followUp.ts` y patchean la última consulta; una frase con monto o verbo de registro nunca es seguimiento. «Registrar y pagar» mueve caja solo al confirmar. Agrega frases al corpus de `parse.test.ts`, `adversarial.test.ts` y `query/__tests__/`.

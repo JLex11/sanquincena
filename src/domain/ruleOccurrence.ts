@@ -1,4 +1,4 @@
-import { isRuleOccurrence } from './projection'
+import { isRuleOccurrence } from './ruleSchedule'
 import type { FinancialState, MovementRule, TimelineEvent } from './types'
 
 /**

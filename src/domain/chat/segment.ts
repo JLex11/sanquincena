@@ -132,6 +132,8 @@ const STRONG_WORDS = new Set<string>([
   'todas',
   'mensual',
   'mensualmente',
+  'semanal',
+  'semanalmente',
   'semestral',
   'semestralmente',
   'quincenal',

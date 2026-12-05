@@ -150,11 +150,11 @@ describe('findFrequencies', () => {
     ])
   })
 
-  test('rejects unsupported quincenal frequencies', () => {
-    expect(findFrequencies('cada quincena')).toEqual([])
-    expect(hasAnyPhrase('cada quincena', UNSUPPORTED_FREQUENCY_MARKERS)).toBe(true)
-    expect(findUnsupportedFrequencySpans('cada quincena 120 mil')).toEqual([{ start: 0, end: 13 }])
-    expect(hasAnyPhrase('cada 15 dias', UNSUPPORTED_FREQUENCY_MARKERS)).toBe(true)
+  test('maps quincenal phrases to biweekly', () => {
+    expect(findFrequencies('cada quincena').map((match) => match.frequency)).toEqual(['biweekly'])
+    expect(findFrequencies('cada 15 dias').map((match) => match.frequency)).toEqual(['biweekly'])
+    expect(hasAnyPhrase('cada quincena', UNSUPPORTED_FREQUENCY_MARKERS)).toBe(false)
+    expect(findUnsupportedFrequencySpans('cada quincena 120 mil')).toEqual([])
   })
 })
 

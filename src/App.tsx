@@ -12,6 +12,7 @@ import { InboxProvider } from './state/InboxStore'
 import { MessageInboxSync } from './state/MessageInboxSync'
 import { clearMovementRegistry } from './state/movementRegistry'
 import { ReceiptProvider, useReceipts } from './state/ReceiptStore'
+import { RecurrenceProvider } from './state/RecurrenceStore'
 import { useTheme } from './theme/tokens'
 
 export function ApplyTheme() {
@@ -192,17 +193,19 @@ function AppContent() {
 export function App() {
   return (
     <FinancialStoreProvider>
-      <InboxProvider>
-        <ReceiptProvider>
-          <AppKeyboardInsetProvider>
-            <ApplyTheme />
-            <QuickAddDataSync />
-            <QuickAddOverlaySync />
-            <MessageInboxSync />
-            <AppContent />
-          </AppKeyboardInsetProvider>
-        </ReceiptProvider>
-      </InboxProvider>
+      <RecurrenceProvider>
+        <InboxProvider>
+          <ReceiptProvider>
+            <AppKeyboardInsetProvider>
+              <ApplyTheme />
+              <QuickAddDataSync />
+              <QuickAddOverlaySync />
+              <MessageInboxSync />
+              <AppContent />
+            </AppKeyboardInsetProvider>
+          </ReceiptProvider>
+        </InboxProvider>
+      </RecurrenceProvider>
     </FinancialStoreProvider>
   )
 }

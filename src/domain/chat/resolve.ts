@@ -1,4 +1,5 @@
-import { clampDayOfMonth, daysBetweenISO, formatCOP, formatSpanishDate } from '../format'
+import { addDaysISO, daysBetweenISO, formatCOP, formatSpanishDate } from '../format'
+import { ruleOccurrenceDatesBetween } from '../ruleSchedule'
 import type { FinancialState, MovementRule } from '../types'
 import { normalizeText, tokenizeNormalized } from './normalize'
 import type { ChatCandidate, DraftCandidate, MarkPaidCandidate, MovementDraft } from './types'
@@ -89,52 +90,10 @@ function titleOverlap(a: string, b: string): number {
   return shared / Math.min(left.size, right.size)
 }
 
-function shiftYearMonth(
-  year: number,
-  month: number,
-  delta: number,
-): { year: number; month: number } {
-  const zeroBased = year * 12 + (month - 1) + delta
-  return { year: Math.floor(zeroBased / 12), month: (zeroBased % 12) + 1 }
-}
-
 function ruleDatesAround(rule: MovementRule, todayISO: string): string[] {
-  const todayYear = Number.parseInt(todayISO.slice(0, 4), 10)
-  const todayMonth = Number.parseInt(todayISO.slice(5, 7), 10)
-  const startYear = Number.parseInt(rule.startDateISO.slice(0, 4), 10)
-  const startMonth = Number.parseInt(rule.startDateISO.slice(5, 7), 10)
-  const startDay = Number.parseInt(rule.startDateISO.slice(8, 10), 10)
-  const day = rule.frequency === 'once' ? startDay : (rule.dayOfMonth ?? startDay)
-
-  const dates: string[] = []
-  const push = (year: number, month: number) => {
-    const candidate = clampDayOfMonth(year, month, day)
-    if (candidate < rule.startDateISO) return
-    if (rule.endDateISO && candidate > rule.endDateISO) return
-    dates.push(candidate)
-  }
-
-  if (rule.frequency === 'once') {
-    dates.push(rule.startDateISO)
-    return dates
-  }
-
-  if (rule.frequency === 'semiannual') {
-    const months =
-      rule.semiannualMonths ?? ([startMonth, ((startMonth + 5) % 12) + 1] as [number, number])
-    for (let year = todayYear - 1; year <= todayYear + 1; year += 1) {
-      if (year < startYear) continue
-      for (const month of months) push(year, month)
-    }
-    return dates
-  }
-
-  for (let offset = -2; offset <= 2; offset += 1) {
-    const shifted = shiftYearMonth(todayYear, todayMonth, offset)
-    if (shifted.year < startYear) continue
-    push(shifted.year, shifted.month)
-  }
-  return dates
+  // A broad window is filtered by findNearestOccurrence; sharing the schedule
+  // keeps weekly, biweekly, monthly and semiannual rules on the same calendar.
+  return ruleOccurrenceDatesBetween(rule, addDaysISO(todayISO, -366), addDaysISO(todayISO, 366))
 }
 
 interface Occurrence {

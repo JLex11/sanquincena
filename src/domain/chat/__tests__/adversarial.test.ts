@@ -342,11 +342,24 @@ describe('adversarial: normalization and amounts', () => {
       amount: 3_000_000,
       title: 'Quincena',
       category: 'Ingresos',
+      frequency: 'once',
     })
     expect(first('cada 15 dias 120 mil de internet')?.draft).toMatchObject({
       amount: 120_000,
       title: 'Internet',
       category: 'Servicios',
+      frequency: 'biweekly',
+    })
+  })
+
+  test('a weekly adjective does not swallow a valid amount or date', () => {
+    expect(first('pague el mercado semanal el sabado 45 mil')?.draft).toMatchObject({
+      kind: 'expense',
+      amount: 45_000,
+      startDateISO: '2026-12-05',
+      title: 'Mercado',
+      category: 'Comida',
+      frequency: 'weekly',
     })
   })
 })

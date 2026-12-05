@@ -8,6 +8,7 @@ import {
   type FieldQuickAction,
   formatIsoDateBeforeChange,
   isValidISODateInput,
+  RecurrenceSuggestionRow,
   SegmentedControl,
   SelectField,
   type SelectOption,
@@ -16,6 +17,9 @@ import {
   TextField,
 } from '../../components/ui'
 import type { MovementDraft } from '../../domain/chat/types'
+import { formatCOP } from '../../domain/format'
+import { recurrenceCadenceLabel } from '../../domain/recurrence/cadence'
+import type { RecurrencePattern } from '../../domain/recurrence/types'
 import type { MovementFrequency, MovementKind, PocketId } from '../../domain/types'
 import type {
   RootStackParamList,
@@ -23,7 +27,9 @@ import type {
   StackNavigationProp,
 } from '../../navigation/types'
 import { useFinancialStore } from '../../state/FinancialStore'
+import { useRecurrence } from '../../state/RecurrenceStore'
 import { useTheme } from '../../theme/tokens'
+import { useRecurrenceHint } from './useRecurrenceHint'
 
 export interface MovimientoFormSheetProps {
   navigation: StackNavigationProp<RootStackParamList, 'MovimientoFormSheet'>
@@ -40,6 +46,8 @@ interface FormErrors {
 
 const FREQUENCY_OPTIONS: ReadonlyArray<SelectOption<MovementFrequency>> = [
   { value: 'once', label: 'Único', detail: 'Una sola vez' },
+  { value: 'weekly', label: 'Semanal', detail: 'Cada 7 días' },
+  { value: 'biweekly', label: 'Quincenal', detail: 'Cada 14 días' },
   { value: 'monthly', label: 'Mensual', detail: 'Cada mes' },
   { value: 'semiannual', label: 'Semestral', detail: 'Cada 6 meses' },
   { value: 'monthly_buffer', label: 'Colchón mensual', detail: 'Gasto variable' },
@@ -68,6 +76,17 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
   const [category, setCategory] = useState(initial?.category ?? '')
   const [errors, setErrors] = useState<FormErrors>({})
   const [confirmDelete, setConfirmDelete] = useState(false)
+
+  const { draftFor } = useRecurrence()
+  const recurrenceHint = useRecurrenceHint({
+    enabled: existing === undefined && draft === undefined,
+    title,
+    kind,
+    amount,
+    category,
+    pocketId,
+  })
+  const hintMatch = recurrenceHint.match
 
   const handleBeforeDateChange = useCallback(
     (edit: { text: string; proposedText: string }) =>
@@ -151,7 +170,9 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
   )
 
   const startDay = Number(start.slice(8, 10))
-  const dayDiffers = frequency !== 'once' && Number(day) !== startDay
+  const usesDayOfMonth =
+    frequency === 'monthly' || frequency === 'semiannual' || frequency === 'monthly_buffer'
+  const dayDiffers = usesDayOfMonth && Number(day) !== startDay
   const advancedCount = [
     frequency !== 'once' && end !== '',
     pocketId !== 'operating',
@@ -182,7 +203,7 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
       nextErrors.end = 'Usa AAAA-MM-DD y asegúrate de que sea posterior a la inicial.'
     }
     const dayNumber = Number(day)
-    if (frequency !== 'once' && (!Number.isInteger(dayNumber) || dayNumber < 1 || dayNumber > 31)) {
+    if (usesDayOfMonth && (!Number.isInteger(dayNumber) || dayNumber < 1 || dayNumber > 31)) {
       nextErrors.day = 'El día del mes debe estar entre 1 y 31.'
     }
 
@@ -207,7 +228,7 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
       pocketId,
       startDateISO: start,
       ...(frequency !== 'once' && end ? { endDateISO: end } : {}),
-      ...(frequency !== 'once' ? { dayOfMonth: dayNumber } : {}),
+      ...(usesDayOfMonth ? { dayOfMonth: dayNumber } : {}),
       ...(frequency === 'semiannual'
         ? {
             semiannualMonths: preserveMonths ?? [originalMonth, ((originalMonth + 5) % 12) + 1],
@@ -216,6 +237,37 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
       category: category.trim(),
     })
     navigation.goBack()
+  }
+
+  const applyRecurrenceSuggestion = (pattern: RecurrencePattern) => {
+    const suggestion = draftFor(pattern)
+    setKind(suggestion.kind)
+    setFrequency(suggestion.frequency)
+    if (suggestion.frequency === 'monthly' || suggestion.frequency === 'semiannual') {
+      if (suggestion.dayOfMonth !== undefined) {
+        setDay(String(suggestion.dayOfMonth))
+        setDayEditedManually(true)
+      }
+    }
+
+    // The tap is the only confirmation we ask for: replace an empty amount or
+    // one that is already close, and never overwrite a deliberate value.
+    const suggestedAmount = suggestion.amount ?? 0
+    const amountTolerance = Math.max(1000, suggestedAmount * 0.05)
+    if (
+      suggestedAmount > 0 &&
+      (amount === 0 || Math.abs(amount - suggestedAmount) <= amountTolerance)
+    ) {
+      setAmount(suggestedAmount)
+    }
+    if (category.trim() === '' && suggestion.category) {
+      setCategory(suggestion.category)
+    }
+    if (pocketId === 'operating' && suggestion.pocketId) {
+      setPocketId(suggestion.pocketId)
+    }
+
+    recurrenceHint.markUsed(suggestion.frequency)
   }
 
   return (
@@ -270,15 +322,35 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
         error={errors.amount}
       />
 
+      {hintMatch ? (
+        <RecurrenceSuggestionRow
+          compact
+          title={hintMatch.pattern.title}
+          detail={`${formatCOP(hintMatch.pattern.amount)} · ${recurrenceCadenceLabel(hintMatch.pattern.cadence)} · ${hintMatch.pattern.evidence.count} pagos`}
+          onAction={() => applyRecurrenceSuggestion(hintMatch.pattern)}
+          onDismiss={recurrenceHint.dismiss}
+          dismissLabel="Descartar sugerencia de recurrencia"
+        />
+      ) : null}
+
       <SelectField<MovementFrequency>
         label="Frecuencia"
         options={FREQUENCY_OPTIONS}
         value={frequency}
-        onChange={setFrequency}
+        onChange={(nextFrequency) => {
+          setFrequency(nextFrequency)
+          recurrenceHint.markFrequencyChanged()
+        }}
         hint={
-          frequency === 'semiannual'
-            ? 'Se repite en el mes inicial y seis meses después.'
-            : undefined
+          recurrenceHint.detectedFrequency === frequency
+            ? 'Detectado del historial'
+            : frequency === 'semiannual'
+              ? 'Se repite en el mes inicial y seis meses después.'
+              : frequency === 'weekly'
+                ? 'Se repite cada 7 días desde la fecha inicial.'
+                : frequency === 'biweekly'
+                  ? 'Se repite cada 14 días desde la fecha inicial.'
+                  : undefined
         }
       />
 
@@ -300,20 +372,22 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
       >
         {frequency !== 'once' ? (
           <>
-            <TextField
-              label="Día del mes"
-              value={day}
-              placeholder="15"
-              accessibilityLabel="Día del mes, entre 1 y 31"
-              onBeforeTextChange={handleBeforeDayChange}
-              onChangeText={(nextText) => {
-                setDay(nextText)
-                setDayEditedManually(true)
-                if (errors.day) setErrors((prev) => ({ ...prev, day: undefined }))
-              }}
-              quickActions={dayQuickActions}
-              error={errors.day}
-            />
+            {usesDayOfMonth ? (
+              <TextField
+                label="Día del mes"
+                value={day}
+                placeholder="15"
+                accessibilityLabel="Día del mes, entre 1 y 31"
+                onBeforeTextChange={handleBeforeDayChange}
+                onChangeText={(nextText) => {
+                  setDay(nextText)
+                  setDayEditedManually(true)
+                  if (errors.day) setErrors((prev) => ({ ...prev, day: undefined }))
+                }}
+                quickActions={dayQuickActions}
+                error={errors.day}
+              />
+            ) : null}
             <TextField
               label="Fecha final"
               value={end}

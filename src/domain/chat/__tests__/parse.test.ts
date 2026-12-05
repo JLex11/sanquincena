@@ -83,17 +83,69 @@ describe('parseChatMessage', () => {
     expect(result.missing).toContain('amount')
   })
 
-  test('turns an unsupported biweekly mention into once and monthly', () => {
+  test('builds a biweekly draft from a quincenal marker', () => {
     const result = parse('cada quincena 120 mil de internet')
-    const frequencies = result.candidates.map((candidate) => candidate.draft.frequency)
+    const candidate = result.candidates[0]!
 
-    expect(frequencies).toContain('once')
-    expect(frequencies).toContain('monthly')
-    expect(result.candidates.map((candidate) => String(candidate.draft.frequency))).not.toContain(
+    expect(candidate.draft.frequency).toBe('biweekly')
+    expect(candidate.draft.amount).toBe(120_000)
+    expect(candidate.draft.title).toBe('Internet')
+    expect(candidate.draft.category).toBe('Servicios')
+    expect(candidate.label.endsWith('quincenal')).toBe(true)
+  })
+
+  test('parses weekly markers without leaking them into the title', () => {
+    const result = parse('pago Netflix 45 mil cada semana')
+    const draft = result.candidates[0]!.draft
+
+    expect(draft.frequency).toBe('weekly')
+    expect(draft.amount).toBe(45_000)
+    expect(draft.title).toBe('Netflix')
+    expect(draft.category).toBe('Ocio')
+  })
+
+  test('parses the weekly adverb and the every-7-days phrase', () => {
+    expect(parse('mercado semanal 80 mil').candidates[0]!.draft).toMatchObject({
+      frequency: 'weekly',
+      amount: 80_000,
+      title: 'Mercado',
+    })
+    expect(parse('gimnasio semanalmente 60 mil').candidates[0]!.draft.frequency).toBe('weekly')
+    expect(parse('cada 7 dias 60 mil de internet').candidates[0]!.draft.frequency).toBe('weekly')
+  })
+
+  test('parses biweekly markers', () => {
+    const rent = parse('arriendo 800 mil quincenal').candidates[0]!.draft
+    expect(rent).toMatchObject({
+      frequency: 'biweekly',
+      amount: 800_000,
+      title: 'Arriendo',
+      category: 'Vivienda',
+    })
+    expect(parse('cada 15 dias').entities.frequencies.map((item) => item.frequency)).toEqual([
       'biweekly',
-    )
-    expect(result.candidates[0]?.draft.title).toBe('Internet')
-    expect(result.candidates[0]?.draft.category).toBe('Servicios')
+    ])
+    expect(parse('cada dos semanas').entities.frequencies.map((item) => item.frequency)).toEqual([
+      'biweekly',
+    ])
+    expect(parse('cada dos semanas 120 mil de internet').candidates[0]!.draft).toMatchObject({
+      frequency: 'biweekly',
+      amount: 120_000,
+      title: 'Internet',
+      category: 'Servicios',
+    })
+    expect(parse('aporte quincenalmente 200 mil').candidates[0]!.draft.frequency).toBe('biweekly')
+  })
+
+  test('keeps a weekly phrase from swallowing the title and amount', () => {
+    const draft = parse('mercado del barrio cada semana 80 mil').candidates[0]!.draft
+
+    expect(draft).toMatchObject({
+      frequency: 'weekly',
+      amount: 80_000,
+      title: 'Mercado del barrio',
+      category: 'Comida',
+    })
   })
 
   test('does not create candidates for a query', () => {

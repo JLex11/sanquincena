@@ -13,6 +13,8 @@ export interface SuggestionCardProps {
   onCommit: () => void
   /** Optional secondary action for past-tense drafts: register without paying. */
   onCommitOnly?: () => void
+  /** Opens the form prefilled with a detected recurring pattern. */
+  onUseRecurrence?: () => void
   onEdit?: () => void
   canCommit?: boolean
   onIncompletePress?: () => void
@@ -41,6 +43,7 @@ export function SuggestionCard({
   todayISO,
   onCommit,
   onCommitOnly,
+  onUseRecurrence,
   onEdit,
   canCommit = true,
   onIncompletePress,
@@ -91,6 +94,7 @@ export function SuggestionCard({
   const hint = !canCommit ? getIncompleteHint(firstMissing) : undefined
   const showFormAction = !canCommit && onOpenForm !== undefined
   const showRegisterOnly = canCommit && registerAndPay && onCommitOnly !== undefined
+  const showRecurrenceAction = onUseRecurrence !== undefined
   const showEditAction = onEdit !== undefined
 
   return (
@@ -126,7 +130,7 @@ export function SuggestionCard({
         </View>
       }
       actions={
-        showFormAction || showRegisterOnly || showEditAction ? (
+        showFormAction || showRegisterOnly || showRecurrenceAction || showEditAction ? (
           <>
             {showRegisterOnly ? (
               <Button
@@ -135,6 +139,17 @@ export function SuggestionCard({
                 title="Solo registrar"
                 accessibilityLabel={`Solo registrar ${candidate.label} sin pagar`}
                 onPress={onCommitOnly}
+              />
+            ) : null}
+            {showRecurrenceAction ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                title="Crear recurrente"
+                accessibilityLabel={`Crear movimiento recurrente ${
+                  candidate.draft.title?.trim() || candidate.label
+                }`}
+                onPress={onUseRecurrence}
               />
             ) : null}
             {showFormAction ? (

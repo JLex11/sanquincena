@@ -29,6 +29,7 @@ import {
 } from '../../domain/chat/types'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
 import { useFinancialStore } from '../../state/FinancialStore'
+import { useRecurrence } from '../../state/RecurrenceStore'
 import { useTheme } from '../../theme/tokens'
 import { answerFilterToTimelineParams } from './assistantFilterLink'
 import { AlternativeChip } from './components/AlternativeChip'
@@ -223,6 +224,7 @@ export function AssistantScreen() {
     inputRef,
     focusInput,
   } = useChatSession()
+  const { matchDraft, draftFor } = useRecurrence()
 
   const attachments = useReceiptAttachments(appendReceipts)
 
@@ -369,10 +371,34 @@ export function AssistantScreen() {
     ],
   )
 
+  const recurrenceMatch = useMemo(() => {
+    if (topCandidate?.intent !== 'create_movement') return null
+    const draft = topCandidate.draft
+    const title = draft.title?.trim()
+    if (!title || title.length < 3) return null
+    return (
+      matchDraft({
+        title,
+        kind: draft.kind,
+        amount: draft.amount,
+        category: draft.category,
+        pocketId: draft.pocketId,
+      })[0] ?? null
+    )
+  }, [matchDraft, topCandidate])
+
   const openForm = useCallback(() => {
     const draft = topCandidate?.intent === 'create_movement' ? topCandidate.draft : undefined
     navigation.navigate('MovimientoFormSheet', draft ? { draft } : {})
   }, [navigation, topCandidate])
+
+  const openRecurrenceForm = useCallback(() => {
+    if (recurrenceMatch === null) return
+    setInput('')
+    navigation.navigate('MovimientoFormSheet', {
+      draft: draftFor(recurrenceMatch.pattern),
+    })
+  }, [draftFor, navigation, recurrenceMatch, setInput])
 
   const openHandoff = useCallback(
     (next: ChatHandoff) => {
@@ -474,6 +500,7 @@ export function AssistantScreen() {
                     : undefined
                 }
                 onIncompletePress={focusInput}
+                onUseRecurrence={recurrenceMatch !== null ? openRecurrenceForm : undefined}
                 onEdit={
                   topCandidate.intent === 'create_movement' && canCommit ? openForm : undefined
                 }

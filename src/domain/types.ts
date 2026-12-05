@@ -8,7 +8,13 @@ export interface PocketState {
   remuneratedRateEA: number
 }
 
-export type MovementFrequency = 'once' | 'monthly' | 'semiannual' | 'monthly_buffer'
+export type MovementFrequency =
+  | 'once'
+  | 'weekly'
+  | 'biweekly'
+  | 'monthly'
+  | 'semiannual'
+  | 'monthly_buffer'
 
 export type MovementKind = 'income' | 'expense'
 

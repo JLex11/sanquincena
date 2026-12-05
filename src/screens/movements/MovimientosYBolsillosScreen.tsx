@@ -22,10 +22,12 @@ import {
   getFloatingHeaderContentOffset,
   QUICK_ADD_CONTENT_INSET,
   QuickAddFab,
+  RecurrenceSuggestionRow,
   SegmentedControl,
   type SegmentedOption,
 } from '../../components/ui'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
+import { recurrenceCadenceLabel } from '../../domain/recurrence/cadence'
 import type { MovementRule } from '../../domain/types'
 import type {
   MovementsStackParamList,
@@ -35,6 +37,7 @@ import type {
 import { useFinancialStore } from '../../state/FinancialStore'
 import { useInbox } from '../../state/InboxStore'
 import { useReceipts } from '../../state/ReceiptStore'
+import { useRecurrence } from '../../state/RecurrenceStore'
 import { useTheme } from '../../theme/tokens'
 
 export interface MovimientosYBolsillosScreenProps {
@@ -68,6 +71,10 @@ function formatRuleSchedule(rule: MovementRule): string {
   switch (rule.frequency) {
     case 'once':
       return `Único · ${formatSpanishDate(rule.startDateISO, 'short')}`
+    case 'weekly':
+      return `Semanal · ${formatSpanishDate(rule.startDateISO, 'short')}`
+    case 'biweekly':
+      return `Quincenal · ${formatSpanishDate(rule.startDateISO, 'short')}`
     case 'monthly':
       return `Mensual · Día ${rule.dayOfMonth ?? 1}`
     case 'semiannual': {
@@ -215,12 +222,15 @@ export function MovimientosYBolsillosScreen({
   const { state, horizonDays, projection, confirmPocketTransfer } = useFinancialStore()
   const { pendingCount } = useInbox()
   const { openCount: receiptOpenCount } = useReceipts()
+  const { suggestions, draftFor, snooze, dismiss } = useRecurrence()
   const { colors, fonts, motion, spacing, typography } = useTheme()
   const insets = useSafeAreaInsets()
 
   const [ruleFilter, setRuleFilter] = useState<RuleFilter>('all')
   const [confirmTransferId, setConfirmTransferId] = useState<string | null>(null)
   const [transferError, setTransferError] = useState('')
+  const [recurrenceExpanded, setRecurrenceExpanded] = useState(false)
+
   const pendingTransfers = state.transfers.filter((transfer) => !transfer.completedAtISO)
   const completedTransfers = state.transfers.filter((transfer) => transfer.completedAtISO)
 
@@ -735,6 +745,75 @@ export function MovimientosYBolsillosScreen({
                 ))}
               </Card>
             )}
+            {suggestions.length > 0 ? (
+              <View layout={{ gap: spacing.sm }}>
+                <Card variant="low" padding={0}>
+                  <Button
+                    variant="ghost"
+                    fullWidth
+                    title={`${suggestions.length} ${suggestions.length === 1 ? 'patrón detectado' : 'patrones detectados'}`}
+                    accessibilityLabel={
+                      suggestions.length === 1
+                        ? `1 patrón detectado. ${recurrenceExpanded ? 'Ocultar' : 'Ver'} sugerencias`
+                        : `${suggestions.length} patrones detectados. ${recurrenceExpanded ? 'Ocultar' : 'Ver'} sugerencias`
+                    }
+                    leftIcon={
+                      <Image
+                        image={icons.sparkle}
+                        resizeMode="contain"
+                        layout={{ width: 16, height: 16 }}
+                        style={{ tintColor: colors.primary }}
+                      />
+                    }
+                    rightIcon={
+                      <Image
+                        image={icons.arrow}
+                        resizeMode="contain"
+                        layout={{ width: 14, height: 14 }}
+                        style={{
+                          tintColor: colors.onSurfaceVariant,
+                          rotate: recurrenceExpanded ? -90 : 90,
+                        }}
+                      />
+                    }
+                    onPress={() => setRecurrenceExpanded((prev) => !prev)}
+                    layout={{
+                      justifyContent: 'space-between',
+                      paddingHorizontal: spacing.md,
+                    }}
+                  />
+                </Card>
+
+                {recurrenceExpanded ? (
+                  <View layout={{ gap: spacing.sm }}>
+                    {suggestions.map((pattern) => (
+                      <View key={pattern.key} layout={{ gap: spacing.xs }}>
+                        <RecurrenceSuggestionRow
+                          title={pattern.title}
+                          detail={`${formatCOP(pattern.amount)} · ${recurrenceCadenceLabel(pattern.cadence)} · ${pattern.evidence.count} pagos`}
+                          actionLabel="Crear"
+                          onAction={() =>
+                            rootNavigation.navigate('MovimientoFormSheet', {
+                              draft: draftFor(pattern),
+                            })
+                          }
+                          onDismiss={() => snooze(pattern.key)}
+                          dismissLabel={`Posponer ${pattern.title} por 7 días`}
+                        />
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          title="No volver a sugerir"
+                          accessibilityLabel={`No volver a sugerir ${pattern.title}`}
+                          onPress={() => dismiss(pattern.key)}
+                          layout={{ alignSelf: 'flex-start' }}
+                        />
+                      </View>
+                    ))}
+                  </View>
+                ) : null}
+              </View>
+            ) : null}
           </View>
         </ScrollViewContent>
       </ScrollView>

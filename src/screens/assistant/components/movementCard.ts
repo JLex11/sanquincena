@@ -25,6 +25,10 @@ export interface MovementCardModel {
 
 function frequencyLabel(frequency: MovementDraft['frequency']): string | undefined {
   switch (frequency) {
+    case 'weekly':
+      return 'semanal'
+    case 'biweekly':
+      return 'quincenal'
     case 'monthly':
       return 'mensual'
     case 'semiannual':

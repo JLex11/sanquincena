@@ -409,6 +409,58 @@ describe('Tier 1 — Cashflow Projection, Pockets, Rules, Reconciliation & Floor
     expect(res.projectedEndTotal).toBe(3_000_000)
   })
 
+  test('F6-T1-06: weekly rule repeats every 7 days from its start date', () => {
+    const state = makeEmptyState('2026-01-01')
+    state.initialized = true
+    state.pockets.operatingBalance = 1_000_000
+    state.rules = [
+      makeRule({
+        id: 'r-weekly',
+        title: 'Mercado semanal',
+        kind: 'expense',
+        amount: 10_000,
+        frequency: 'weekly',
+        startDateISO: '2026-01-05',
+      }),
+    ]
+
+    const res = projectCashFlow(state, { startDateISO: '2026-01-01', horizonDays: 28 })
+    const weekly = res.timelineEvents.filter((event) => event.source === 'rule')
+    expect(weekly.map((event) => event.dateISO)).toEqual([
+      '2026-01-05',
+      '2026-01-12',
+      '2026-01-19',
+      '2026-01-26',
+    ])
+    expect(expectPointAtDate(res, '2026-01-28').total).toBe(960_000)
+  })
+
+  test('F6-T1-07: biweekly rule repeats every 14 days from its start date', () => {
+    const state = makeEmptyState('2026-01-01')
+    state.initialized = true
+    state.pockets.operatingBalance = 1_000_000
+    state.rules = [
+      makeRule({
+        id: 'r-biweekly',
+        title: 'Pago quincenal',
+        kind: 'expense',
+        amount: 10_000,
+        frequency: 'biweekly',
+        startDateISO: '2026-01-05',
+      }),
+    ]
+
+    const res = projectCashFlow(state, { startDateISO: '2026-01-01', horizonDays: 60 })
+    const biweekly = res.timelineEvents.filter((event) => event.source === 'rule')
+    expect(biweekly.map((event) => event.dateISO)).toEqual([
+      '2026-01-05',
+      '2026-01-19',
+      '2026-02-02',
+      '2026-02-16',
+    ])
+    expect(expectPointAtDate(res, '2026-02-28').total).toBe(960_000)
+  })
+
   // ---------------------------------------------------------------------------
   // F9: "Ajustar saldo real hoy" Reconciliation
   // ---------------------------------------------------------------------------

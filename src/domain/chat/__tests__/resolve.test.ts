@@ -94,6 +94,29 @@ describe('resolveCandidates', () => {
     })
   })
 
+  test('finds the nearest weekly and biweekly occurrences', () => {
+    const weekly = rule({
+      frequency: 'weekly',
+      startDateISO: '2026-11-02',
+      dayOfMonth: undefined,
+    })
+    const biweekly = rule({
+      frequency: 'biweekly',
+      startDateISO: '2026-11-02',
+      dayOfMonth: undefined,
+    })
+    const state = makeState('2026-12-04')
+
+    expect(findNearestOccurrence(weekly, state, '2026-12-04')).toEqual({
+      key: 'rent:2026-11-30',
+      dateISO: '2026-11-30',
+    })
+    expect(findNearestOccurrence(biweekly, state, '2026-12-04')).toEqual({
+      key: 'rent:2026-11-30',
+      dateISO: '2026-11-30',
+    })
+  })
+
   test('does not promote a rule of another kind or an unrelated title', () => {
     const state = makeState()
     state.rules = [rule()]

@@ -52,6 +52,10 @@ export {
   QuickAddFab,
 } from './QuickAddFab'
 export {
+  RecurrenceSuggestionRow,
+  type RecurrenceSuggestionRowProps,
+} from './RecurrenceSuggestionRow'
+export {
   SegmentedControl,
   type SegmentedControlProps,
   type SegmentedOption,

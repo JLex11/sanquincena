@@ -36,6 +36,10 @@ function getFrequencyLabel(frequency: MovementFrequency): string {
   switch (frequency) {
     case 'once':
       return 'Único'
+    case 'weekly':
+      return 'Semanal'
+    case 'biweekly':
+      return 'Quincenal'
     case 'monthly':
       return 'Mensual'
     case 'semiannual':

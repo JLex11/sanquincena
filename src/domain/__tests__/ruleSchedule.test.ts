@@ -1,0 +1,84 @@
+import { describe, expect, test } from 'bun:test'
+import { isRuleOccurrence, nextRuleOccurrence, ruleOccurrenceDatesBetween } from '../ruleSchedule'
+import type { MovementRule } from '../types'
+
+function rule(overrides: Partial<MovementRule> & Pick<MovementRule, 'frequency'>): MovementRule {
+  return {
+    id: 'r1',
+    title: 'Prueba',
+    kind: 'expense',
+    amount: 100,
+    startDateISO: '2026-01-05',
+    pocketId: 'operating',
+    category: 'General',
+    active: true,
+    ...overrides,
+  }
+}
+
+describe('ruleSchedule', () => {
+  test('weekly occurrences are anchored to the start date', () => {
+    const weekly = rule({ frequency: 'weekly' })
+    expect(ruleOccurrenceDatesBetween(weekly, '2026-01-01', '2026-02-02')).toEqual([
+      '2026-01-05',
+      '2026-01-12',
+      '2026-01-19',
+      '2026-01-26',
+      '2026-02-02',
+    ])
+    expect(isRuleOccurrence(weekly, '2026-01-19')).toBe(true)
+    expect(isRuleOccurrence(weekly, '2026-01-20')).toBe(false)
+  })
+
+  test('biweekly occurrences advance every 14 days', () => {
+    const biweekly = rule({ frequency: 'biweekly' })
+    expect(ruleOccurrenceDatesBetween(biweekly, '2026-01-01', '2026-03-01')).toEqual([
+      '2026-01-05',
+      '2026-01-19',
+      '2026-02-02',
+      '2026-02-16',
+    ])
+  })
+
+  test('monthly and buffer rules clamp the payment day at month end', () => {
+    const monthly = rule({ frequency: 'monthly', dayOfMonth: 31, startDateISO: '2026-01-31' })
+    expect(ruleOccurrenceDatesBetween(monthly, '2026-01-01', '2026-04-30')).toEqual([
+      '2026-01-31',
+      '2026-02-28',
+      '2026-03-31',
+      '2026-04-30',
+    ])
+    expect(isRuleOccurrence(monthly, '2026-02-28')).toBe(true)
+    expect(isRuleOccurrence(monthly, '2026-02-27')).toBe(false)
+  })
+
+  test('semiannual rules only emit in their configured months', () => {
+    const semiannual = rule({
+      frequency: 'semiannual',
+      startDateISO: '2026-06-15',
+      dayOfMonth: 15,
+      semiannualMonths: [6, 12],
+    })
+    expect(ruleOccurrenceDatesBetween(semiannual, '2026-01-01', '2026-12-31')).toEqual([
+      '2026-06-15',
+      '2026-12-15',
+    ])
+  })
+
+  test('nextRuleOccurrence skips dates before the requested day', () => {
+    const weekly = rule({ frequency: 'weekly' })
+    expect(nextRuleOccurrence(weekly, '2026-01-20')).toBe('2026-01-26')
+    const monthly = rule({ frequency: 'monthly', dayOfMonth: 5 })
+    expect(nextRuleOccurrence(monthly, '2026-01-06')).toBe('2026-02-05')
+  })
+
+  test('end date stops future occurrences', () => {
+    const weekly = rule({ frequency: 'weekly', endDateISO: '2026-01-19' })
+    expect(ruleOccurrenceDatesBetween(weekly, '2026-01-01', '2026-02-28')).toEqual([
+      '2026-01-05',
+      '2026-01-12',
+      '2026-01-19',
+    ])
+    expect(nextRuleOccurrence(weekly, '2026-01-20')).toBeUndefined()
+  })
+})

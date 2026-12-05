@@ -88,9 +88,6 @@ describe('interpretChatMessage', () => {
     expect(draft?.category).toBe('Servicios')
     expect(draft?.title).toBe('Internet')
     expect(draft?.kind).toBe('expense')
-    expect(result.candidates.map((candidate) => candidate.draft.frequency)).toEqual([
-      'once',
-      'monthly',
-    ])
+    expect(result.candidates.map((candidate) => candidate.draft.frequency)).toEqual(['biweekly'])
   })
 })
