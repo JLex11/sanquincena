@@ -8,7 +8,7 @@ export interface DirectionResult {
 }
 
 const CARD_PAYMENT_RE =
-  /\b(pago|abono)\b[^.]{0,40}\btarjeta\b[^.]{0,40}\bcredito\b|\bpago\s+tc\b|\babono\s+a\s+tarjeta\b/
+  /\b(?:pago|pagaste|abono|abonaste)\s+(?:de\s+|a\s+)?(?:tu\s+|la\s+)?tarjeta\b[^\n]{0,40}\bcredito\b|\b(?:pago|pagaste|abono|abonaste)\b[^\n]{0,40}?\b(?:a|de)\s+(?:tu\s+|la\s+)?tarjeta\b[^\n]{0,40}\bcredito\b|\bpago\s+tc\b|\babono\s+a\s+tarjeta\b/
 const REFUND_RE = /\b(reverso|reversion|devolucion|anulacion|reembolso)\b/
 const WITHDRAWAL_RE = /\b(retiraste|retiro)\b/
 const TRANSFER_OUT_RE = /\b(transferiste|transferencia enviada)\b/

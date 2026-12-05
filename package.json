@@ -2,6 +2,7 @@
   "dependencies": {
     "app-accessibilitycontrol": "workspace:*",
     "app-backupfiles": "workspace:*",
+    "app-messageinbox": "workspace:*",
     "app-quickaddoverlay": "workspace:*",
     "nitro-mmkv": "0.3.0",
     "nitro-ui-cli": "0.3.0",

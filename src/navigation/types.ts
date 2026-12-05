@@ -22,6 +22,8 @@ export type RootStackParamList = {
   PerfilConfig: undefined
   RespaldoJsonSheet: undefined
   Asistente: undefined
+  AnalizarMensajeSheet: { prefill?: string } | undefined
+  BandejaSheet: undefined
   // Add forms live on the root stack so any tab can open them.
   MovimientoFormSheet: { ruleId?: string; draft?: MovementDraft }
   DeudaFormSheet: { debtId?: string; prefill?: DebtHandoffPrefill }

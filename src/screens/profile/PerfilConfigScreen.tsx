@@ -1,3 +1,4 @@
+import { MessageInbox } from 'app-messageinbox'
 import { QuickAddOverlay } from 'app-quickaddoverlay'
 import { Platform } from 'nitro-ui-core'
 import { useNavigation } from 'nitro-ui-navigation'
@@ -27,6 +28,7 @@ import { useAccessibility } from '../../components/ui/useAccessibility'
 import type { ThemeMode } from '../../domain/types'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
 import { useFinancialStore } from '../../state/FinancialStore'
+import { useInbox } from '../../state/InboxStore'
 import { useTheme } from '../../theme/tokens'
 
 export interface PerfilConfigScreenProps {
@@ -43,6 +45,12 @@ const HORIZON_OPTIONS: ReadonlyArray<SegmentedOption<'90' | '365'>> = [
   { value: '90', label: '90 días' },
   { value: '365', label: '12 meses' },
 ]
+
+const BANK_APPS = [
+  { packageName: 'com.bancolombia.app', label: 'Bancolombia' },
+  { packageName: 'com.nequi.MobileApp', label: 'Nequi' },
+  { packageName: 'com.nu.production', label: 'Nu' },
+] as const
 
 interface SettingsActionRowProps {
   title: string
@@ -176,12 +184,45 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
   )
   const [pendingOverlayEnable, setPendingOverlayEnable] = useState(false)
 
+  const messageInbox = useMemo(() => new MessageInbox(), [])
+  const { settings: inboxSettings, setCaptureEnabled, setAllowedPackages } = useInbox()
+  const [inboxSupported] = useState(() => messageInbox.isSupported())
+  const [hasNotificationAccess, setHasNotificationAccess] = useState(
+    () => inboxSupported && messageInbox.hasNotificationAccess(),
+  )
+  const [pendingAccessRequest, setPendingAccessRequest] = useState(false)
+
   useEffect(() => {
     const unsubscribe = navigation.addListener('focus', () => {
       setOverlayPermission(quickAddOverlay.canDrawOverlays())
     })
     return unsubscribe
   }, [navigation, quickAddOverlay])
+
+  useEffect(() => {
+    if (!inboxSupported) return
+    const unsubscribe = navigation.addListener('focus', () => {
+      setHasNotificationAccess(messageInbox.hasNotificationAccess())
+    })
+    return unsubscribe
+  }, [inboxSupported, messageInbox, navigation])
+
+  useEffect(() => {
+    if (!inboxSupported || !pendingAccessRequest) return
+    const timer = setInterval(() => {
+      if (!messageInbox.hasNotificationAccess()) return
+      setHasNotificationAccess(true)
+      setPendingAccessRequest(false)
+    }, 500)
+    return () => clearInterval(timer)
+  }, [inboxSupported, messageInbox, pendingAccessRequest])
+
+  const setBankEnabled = (packageName: string, enabled: boolean) => {
+    const current = inboxSettings.allowedPackages
+    setAllowedPackages(
+      enabled ? [...current, packageName] : current.filter((entry) => entry !== packageName),
+    )
+  }
 
   useEffect(() => {
     if (!pendingOverlayEnable) return
@@ -402,6 +443,118 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
                   Requiere una notificación permanente mientras la burbuja esté activa.
                 </Text>
               </Card>
+            </View>
+          ) : null}
+
+          {/* Transaction detection (Android only, when the native module supports it) */}
+          {inboxSupported ? (
+            <View layout={{ gap: spacing.md }}>
+              <View
+                layout={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: spacing.md,
+                }}
+              >
+                <Text
+                  color={colors.onSurface}
+                  fontSize={typography.headlineMd.fontSize}
+                  lineHeight={typography.headlineMd.lineHeight}
+                  fontWeight={typography.headlineMd.fontWeight}
+                  numberOfLines={2}
+                  layout={{ flex: 1 }}
+                >
+                  Detección de transacciones
+                </Text>
+                <Badge
+                  label={hasNotificationAccess ? 'Acceso activo' : 'Sin acceso'}
+                  tone={hasNotificationAccess ? 'primary' : 'warning'}
+                  size="sm"
+                />
+              </View>
+
+              <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.md }}>
+                <View layout={{ gap: spacing.xs }}>
+                  <Text
+                    color={colors.onSurface}
+                    fontSize={typography.titleMd.fontSize}
+                    lineHeight={typography.titleMd.lineHeight}
+                    fontWeight={typography.titleMd.fontWeight}
+                    numberOfLines={1}
+                  >
+                    Acceso a notificaciones
+                  </Text>
+                  <Text
+                    color={colors.onSurfaceVariant}
+                    fontSize={typography.bodySm.fontSize}
+                    lineHeight={typography.bodySm.lineHeight}
+                    numberOfLines={3}
+                  >
+                    {hasNotificationAccess
+                      ? 'SanQuincena puede leer las notificaciones de las apps seleccionadas.'
+                      : pendingAccessRequest
+                        ? 'Concede el permiso y vuelve a la app para activarlo.'
+                        : 'Concede el acceso para detectar compras e ingresos sin abrir el banco.'}
+                  </Text>
+                </View>
+
+                <Button
+                  title="Abrir acceso a notificaciones"
+                  variant="secondary"
+                  fullWidth
+                  onPress={() => {
+                    setPendingAccessRequest(true)
+                    messageInbox.openNotificationAccessSettings()
+                  }}
+                />
+
+                <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+
+                <ToggleSwitch
+                  value={inboxSettings.captureEnabled}
+                  onValueChange={setCaptureEnabled}
+                  label="Capturar notificaciones"
+                  accessibilityLabel="Capturar notificaciones bancarias"
+                />
+
+                <Text
+                  color={colors.onSurfaceVariant}
+                  fontSize={typography.bodySm.fontSize}
+                  lineHeight={typography.bodySm.lineHeight}
+                >
+                  Los mensajes detectados quedan en la bandeja para que los confirmes o ignores.
+                </Text>
+              </Card>
+
+              <Card variant="low" padding={spacing.md} layout={{ gap: spacing.sm }}>
+                <Text
+                  color={colors.onSurface}
+                  fontSize={typography.titleMd.fontSize}
+                  lineHeight={typography.titleMd.lineHeight}
+                  fontWeight={typography.titleMd.fontWeight}
+                  numberOfLines={1}
+                >
+                  Bancos
+                </Text>
+                {BANK_APPS.map((bank) => (
+                  <ToggleSwitch
+                    key={bank.packageName}
+                    value={inboxSettings.allowedPackages.includes(bank.packageName)}
+                    onValueChange={(enabled) => setBankEnabled(bank.packageName, enabled)}
+                    label={bank.label}
+                    accessibilityLabel={`Detectar notificaciones de ${bank.label}`}
+                  />
+                ))}
+              </Card>
+
+              <Text
+                color={colors.onSurfaceVariant}
+                fontSize={typography.bodySm.fontSize}
+                lineHeight={typography.bodySm.lineHeight}
+              >
+                Solo se leen las notificaciones de las apps seleccionadas. Nada sale del teléfono.
+              </Text>
             </View>
           ) : null}
 

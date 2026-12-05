@@ -33,6 +33,7 @@ import { useTheme } from '../../theme/tokens'
 import { answerFilterToTimelineParams } from './assistantFilterLink'
 import { AlternativeChip } from './components/AlternativeChip'
 import { AnswerCard } from './components/answer'
+import { BankMessageCard } from './components/BankMessageCard'
 import { ChatComposer } from './components/ChatComposer'
 import { ChatHeader } from './components/ChatHeader'
 import { ClarifyCard } from './components/ClarifyCard'
@@ -194,6 +195,7 @@ export function AssistantScreen() {
     input,
     setInput,
     interpretation,
+    bankResult,
     topCandidate,
     alternatives,
     canCommit,
@@ -229,12 +231,17 @@ export function AssistantScreen() {
   )
 
   const showIntro = turns.length === 0 && input.trim() === ''
+  const bankActive =
+    bankResult !== null &&
+    bankResult.status !== 'rejected' &&
+    (bankResult.status === 'accepted' || bankResult.observation !== undefined)
   const handoff = interpretation?.parsed.handoff
   const liveNote =
     topCandidate || interpretation?.answer || handoff
       ? null
       : liveNoteCopy(interpretation?.parsed.intent ?? 'unknown')
   const showLive =
+    !bankActive &&
     (hasUsefulParse || handoff !== undefined) &&
     interpretation !== null &&
     (topCandidate !== undefined ||
@@ -372,7 +379,8 @@ export function AssistantScreen() {
     [focusInput, setInput],
   )
 
-  const sendDisabled = input.trim().length === 0 || (topCandidate !== undefined && !canCommit)
+  const sendDisabled =
+    input.trim().length === 0 || bankActive || (topCandidate !== undefined && !canCommit)
   const bottomPadding =
     keyboardInset > 0 ? keyboardInset + spacing.sm : Math.max(insets.bottom, spacing.md)
 
@@ -422,6 +430,16 @@ export function AssistantScreen() {
         }}
         style={{ background: colors.background }}
       >
+        {bankActive && bankResult ? (
+          <EnteringView>
+            <BankMessageCard
+              result={bankResult}
+              input={input}
+              onOpenSheet={() => navigation.navigate('AnalizarMensajeSheet', { prefill: input })}
+            />
+          </EnteringView>
+        ) : null}
+
         {showLive && topCandidate ? (
           <EnteringView>
             <View layout={{ gap: spacing.xs }}>

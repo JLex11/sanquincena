@@ -211,7 +211,7 @@ export function useChatActions() {
       }
 
       const occurrenceDateISO = occurrenceKey.slice(-10)
-      const payment = payRuleOccurrence(rule.id, occurrenceDateISO)
+      const payment = payRuleOccurrence(rule.id, occurrenceDateISO, draft.startDateISO)
       if (!payment.ok) {
         deleteRule(rule.id)
         return {

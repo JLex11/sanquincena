@@ -1,0 +1,30 @@
+version: 2
+requires:
+  platform: android
+# Regresión de captura nativa. Requiere un build debug, acceso a notificaciones
+# concedido y "Capturar notificaciones bancarias" activo en Perfil. Por eso no
+# forma parte de suite.config.yaml; se reproduce a propósito en un dispositivo
+# ya preparado:
+#   argent e2e run notification-inbox --device <serial>
+steps:
+  - launch: com.sanquincena
+  - await: { visible: { text: 'Ajustar saldo real hoy' }, timeout: 20000 }
+  # Publica una notificación de com.android.shell con un monto único; el
+  # listener solo acepta ese paquete en builds debug.
+  - script: { path: ../../scripts/e2e/post-bank-notification.mjs }
+  - tap: { text: 'Movimientos' }
+  - await: { visible: { text: 'Bolsillos' } }
+  # scroll-to no sirve aquí: el botón ya está "visible" para el árbol, pero su
+  # centro queda debajo de la barra de tabs y el tap cae en "Deudas". El swipe
+  # sube la tarjeta a una zona tocable antes de abrirla.
+  - swipe: { from: { x: 0.5, y: 0.82 }, by: { y: -0.27 }, duration: 450, momentum: false }
+  - await: { visible: { text: 'Abrir bandeja' } }
+  - tap: { text: 'Abrir bandeja' }
+  - await: { visible: { text: 'Bandeja' } }
+  - assert: { visible: { text: 'CARULLA' } }
+  - assert: { visible: { text: '{{output:amount}}' } }
+  - tap: { text: 'Ignorar' }
+  - await: { hidden: { text: '{{output:amount}}' } }
+  - tap: { text: 'Cerrar' }
+  - await: { visible: { text: 'Bolsillos' } }
+  - await: { idle: true }

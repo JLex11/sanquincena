@@ -36,6 +36,30 @@ describe('analyzeMessage', () => {
     expect(result).toEqual({ status: 'rejected', reason: 'balance_only', confidence: 0.85 })
   })
 
+  test('detects a credit-card payment as card_payment, not a purchase', () => {
+    const result = analyzeMessage(envelope('Nu: Pagaste COP500.000 a tu tarjeta de credito Nu.'), {
+      todayISO: '2026-12-05',
+    })
+
+    if (result.status !== 'review' || result.observation === undefined) {
+      throw new Error('Expected review with an observation')
+    }
+    expect(result.reason).toBe('card_payment')
+    expect(result.observation.type).toBe('card_payment')
+  })
+
+  test('keeps a purchase paid with a credit card as a purchase', () => {
+    const result = analyzeMessage(
+      envelope('Bancolombia: Pagaste COP50.000 en EXITO con tu tarjeta de credito *1234.'),
+      { todayISO: '2026-12-05' },
+    )
+
+    if (result.status === 'rejected' || result.observation === undefined) {
+      throw new Error('Expected an observation')
+    }
+    expect(result.observation.type).toBe('purchase')
+  })
+
   test('produces stable identity keys', () => {
     const result = analyzeMessage(
       envelope(

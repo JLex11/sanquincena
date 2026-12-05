@@ -13,6 +13,9 @@ import type {
 import type { ChatCandidate, ChatSlot, TransferHandoffPrefill } from '../../domain/chat/types'
 import { EXECUTION_SCORE_THRESHOLD } from '../../domain/chat/types'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
+import { looksLikeBankMessage } from '../../domain/inbox/looksLike'
+import { analyzeMessage } from '../../domain/inbox/pipeline'
+import type { EngineResult } from '../../domain/inbox/types'
 import type { PocketId } from '../../domain/types'
 import type { ChatReceipt, ChatUndo } from '../../state/chatActions'
 import { useChatActions } from '../../state/chatActions'
@@ -67,6 +70,8 @@ export interface ChatSession {
   input: string
   setInput: (text: string) => void
   interpretation: Interpretation | null
+  /** Bank engine result when the pasted text looks like a bank message. */
+  bankResult: EngineResult | null
   topCandidate: ChatCandidate | undefined
   alternatives: ChatCandidate[]
   canCommit: boolean
@@ -156,6 +161,7 @@ export function useChatSession(): ChatSession {
   const [input, setInput] = useState('')
   const [turns, setTurns] = useState<AssistantTurn[]>([])
   const [interpretation, setInterpretation] = useState<Interpretation | null>(null)
+  const [bankResult, setBankResult] = useState<EngineResult | null>(null)
 
   const inputRef = useRef<TextInputRef | null>(null)
   const turnCounter = useRef(0)
@@ -187,15 +193,29 @@ export function useChatSession(): ChatSession {
   useEffect(() => {
     if (input.trim() === '') {
       setInterpretation(null)
+      setBankResult(null)
       return
     }
 
     const timer = setTimeout(() => {
       setInterpretation(interpretNow(input))
+      setBankResult(
+        looksLikeBankMessage(input)
+          ? analyzeMessage(
+              {
+                id: 'assistant-bank',
+                source: 'paste',
+                body: input,
+                receivedAtISO: `${todayISO}T12:00:00`,
+              },
+              { todayISO },
+            )
+          : null,
+      )
     }, PARSE_DEBOUNCE_MS)
 
     return () => clearTimeout(timer)
-  }, [input, interpretNow])
+  }, [input, interpretNow, todayISO])
 
   const topCandidate: ChatCandidate | undefined = interpretation?.candidates[0]
   const alternatives = interpretation?.candidates.slice(1) ?? []
@@ -641,6 +661,7 @@ export function useChatSession(): ChatSession {
     setTurns([])
     setInput('')
     setInterpretation(null)
+    setBankResult(null)
     lastQueryRef.current = null
     queryHistoryRef.current = []
     inputRef.current?.blur()
@@ -651,6 +672,7 @@ export function useChatSession(): ChatSession {
     input,
     setInput,
     interpretation,
+    bankResult,
     topCandidate,
     alternatives,
     canCommit,

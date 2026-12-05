@@ -1,0 +1,22 @@
+{
+  "environment": "bare",
+  "cxxNamespace": [
+    "app",
+    "messageinbox"
+  ],
+  "apple": {
+    "moduleName": "MessageInbox"
+  },
+  "android": {
+    "namespace": [
+      "app",
+      "messageinbox"
+    ],
+    "cxxLibName": "MessageInbox"
+  },
+  "ignorePaths": [
+    "**/node_modules",
+    "**/.build",
+    "**/.swiftpm"
+  ]
+}

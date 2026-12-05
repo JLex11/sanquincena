@@ -17,10 +17,8 @@ const WITHDRAWAL_RE = /\bcorresponsal\s+(.+?)(?=\s+en\s+[a-z]+\s*,|\s+el\s+|[.,;
 function clean(value: string | undefined): string | undefined {
   if (value === undefined) return undefined
   const cleaned = value
-    .replace(/\b(?:dlo|payu|merpag|sq|k)\s*\*/gi, '')
-    // Keep '#' out of a regex literal: TypeScript's scanner hangs on it.
-    // biome-ignore lint/complexity/useRegexLiterals: the rule would reintroduce the hang.
-    .replace(new RegExp('[#*]\\s*\\d{4,}', 'g'), '')
+    .replace(/\b(?:dlo|payu|merpag|sq|k)\s*[*]/gi, '')
+    .replace(/[\x23*]\s*\d{4,}/g, '')
     .replace(/\s+/g, ' ')
     .replace(/^[\s.,;:-]+|[\s.,;:-]+$/g, '')
     .trim()

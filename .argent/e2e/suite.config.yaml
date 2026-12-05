@@ -3,7 +3,9 @@ tests:
   - seed-sample
   - smoke-tabs
   - quick-add-form
+  - analyze-message
   - assistant-query
+  - assistant-bank-message
   - assistant-followups
   - assistant-contextual-chip
   - assistant-context-references

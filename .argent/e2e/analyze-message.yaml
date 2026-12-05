@@ -1,0 +1,39 @@
+version: 2
+requires:
+  platform: android
+steps:
+  - launch: com.sanquincena
+  - await: { visible: { text: 'Ajustar saldo real hoy' }, timeout: 20000 }
+  # La etiqueta de la tab es más estable que una coordenada entre dispositivos.
+  - tap: { text: 'Movimientos' }
+  - await: { visible: { text: 'Bolsillos' } }
+  - tap: { text: 'Analizar mensaje' }
+  - await: { visible: { text: 'Mensaje del banco' } }
+  # El campo abre enfocado y con el IME visible; no lo toques de nuevo.
+  # En emulador paste conserva el mensaje exacto; en un Android físico Argent
+  # no soporta paste y el campo controlado pierde caracteres con keyboard.
+  - tool: paste
+    args:
+      text: "Bancolombia: Compraste COP3.200,00 en NOVAVENTA con tu T.Cred *1234."
+  # El botón del sheet comparte texto con el título y con la tarjeta de fondo.
+  # "after" el campo lo limita al sheet; desplázalo por encima del IME.
+  - scroll-to:
+      target: { role: Button, text: 'Analizar mensaje', after: { text: 'Mensaje del banco' } }
+  - tap: { role: Button, text: 'Analizar mensaje', after: { text: 'Mensaje del banco' } }
+  # La vista previa y el botón quedan debajo del campo: baja dentro del sheet.
+  - scroll-to:
+      target: { text: 'Registrar y pagar' }
+  - await: { visible: { text: 'NOVAVENTA' } }
+  - assert: { visible: { text: '3.200' } }
+  - tap: { text: 'Registrar y pagar' }
+  - await: { visible: { text: 'Registrado y pagado' } }
+  - scroll-to:
+      target: { text: 'Deshacer' }
+  - tap: { text: 'Deshacer' }
+  - await: { visible: { text: 'Movimiento deshecho.' } }
+  - scroll-to:
+      target: { text: 'Cerrar' }
+      direction: up
+  - tap: { text: 'Cerrar' }
+  - await: { visible: { text: 'Bolsillos' } }
+  - await: { idle: true }

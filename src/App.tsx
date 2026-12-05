@@ -8,6 +8,8 @@ import { AppKeyboardInsetProvider, Button, Card } from './components/ui'
 import { formatSpanishDate } from './domain/format'
 import { RootNavigator } from './navigation/RootNavigator'
 import { FinancialStoreProvider, useFinancialStore } from './state/FinancialStore'
+import { InboxProvider } from './state/InboxStore'
+import { MessageInboxSync } from './state/MessageInboxSync'
 import { useTheme } from './theme/tokens'
 
 export function ApplyTheme() {
@@ -181,12 +183,15 @@ function AppContent() {
 export function App() {
   return (
     <FinancialStoreProvider>
-      <AppKeyboardInsetProvider>
-        <ApplyTheme />
-        <QuickAddDataSync />
-        <QuickAddOverlaySync />
-        <AppContent />
-      </AppKeyboardInsetProvider>
+      <InboxProvider>
+        <AppKeyboardInsetProvider>
+          <ApplyTheme />
+          <QuickAddDataSync />
+          <QuickAddOverlaySync />
+          <MessageInboxSync />
+          <AppContent />
+        </AppKeyboardInsetProvider>
+      </InboxProvider>
     </FinancialStoreProvider>
   )
 }

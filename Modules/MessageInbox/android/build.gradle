@@ -1,0 +1,6 @@
+// Fragment applied by the NitroUI runtime project
+// (node_modules/nitro-ui-runtime/android/build.gradle.kts), not a standalone module.
+//
+// MessageInbox only uses Android framework APIs plus androidx.core
+// (NotificationManagerCompat), which the runtime already exposes transitively.
+// Nothing extra to declare here.

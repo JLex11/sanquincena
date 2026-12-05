@@ -14,6 +14,8 @@ import {
   PorCobrarFormSheet,
   SimularAbonoSheet,
 } from '../screens/debts'
+import { AnalizarMensajeSheet } from '../screens/inbox/AnalizarMensajeSheet'
+import { BandejaSheet } from '../screens/inbox/BandejaSheet'
 import { ConfigurarBolsilloSheet } from '../screens/movements/ConfigurarBolsilloSheet'
 import { MovimientoFormSheet } from '../screens/movements/MovimientoFormSheet'
 import { MovimientosYBolsillosScreen } from '../screens/movements/MovimientosYBolsillosScreen'
@@ -203,6 +205,16 @@ export function RootNavigator() {
             sheetAllowedDetents: [1],
             sheetGrabberVisible: false,
           }}
+        />
+        <Root.Screen
+          name="AnalizarMensajeSheet"
+          component={AnalizarMensajeSheet}
+          options={{ ...sheetOptions, presentation: 'modal' }}
+        />
+        <Root.Screen
+          name="BandejaSheet"
+          component={BandejaSheet}
+          options={{ ...sheetOptions, presentation: 'modal' }}
         />
         <Root.Screen
           name="MovimientoFormSheet"

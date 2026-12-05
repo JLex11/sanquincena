@@ -1,12 +1,7 @@
 import type { TextSpan } from './types'
 
-// TypeScript's scanner (used by the test helpers through createScanner) hangs
-// on regex literals containing '#'. Build this one from a string instead.
-// biome-ignore lint/complexity/useRegexLiterals: '#' in a literal hangs the scanner.
-const REFERENCE_RE = new RegExp(
-  '\\b(ref|referencia|aprobacion|autorizacion|comprobante|nro|numero)\\b[\\s:#]*([a-z0-9-]{4,})',
-  'g',
-)
+const REFERENCE_RE =
+  /\b(ref|referencia|aprobacion|autorizacion|comprobante|nro|numero)\b[\s:\x23]*([a-z0-9-]{4,})/g
 
 export interface ReferenceExtraction {
   reference?: string

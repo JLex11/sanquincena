@@ -33,6 +33,7 @@ import type {
   StackNavigationProp,
 } from '../../navigation/types'
 import { useFinancialStore } from '../../state/FinancialStore'
+import { useInbox } from '../../state/InboxStore'
 import { useTheme } from '../../theme/tokens'
 
 export interface MovimientosYBolsillosScreenProps {
@@ -211,6 +212,7 @@ export function MovimientosYBolsillosScreen({
   const navigation = propNavigation ?? hookNavigation
 
   const { state, horizonDays, projection, confirmPocketTransfer } = useFinancialStore()
+  const { pendingCount } = useInbox()
   const { colors, fonts, motion, spacing, typography } = useTheme()
   const insets = useSafeAreaInsets()
 
@@ -557,6 +559,56 @@ export function MovimientosYBolsillosScreen({
                 </View>
               </Card>
             ) : null}
+
+            <Card variant="low" padding={spacing.md} layout={{ gap: spacing.sm }}>
+              <Text
+                color={colors.onSurface}
+                fontSize={typography.titleMd.fontSize}
+                lineHeight={typography.titleMd.lineHeight}
+                fontWeight={typography.titleMd.fontWeight}
+              >
+                Analizar mensaje bancario
+              </Text>
+              <Text
+                color={colors.onSurfaceVariant}
+                fontSize={typography.bodySm.fontSize}
+                lineHeight={typography.bodySm.lineHeight}
+              >
+                Pega un mensaje de Bancolombia y lo convertimos en un movimiento.
+              </Text>
+              <Button
+                title="Analizar mensaje"
+                variant="secondary"
+                fullWidth
+                onPress={() => rootNavigation.navigate('AnalizarMensajeSheet')}
+              />
+            </Card>
+
+            <Card variant="low" padding={spacing.md} layout={{ gap: spacing.sm }}>
+              <Text
+                color={colors.onSurface}
+                fontSize={typography.titleMd.fontSize}
+                lineHeight={typography.titleMd.lineHeight}
+                fontWeight={typography.titleMd.fontWeight}
+              >
+                {`Bandeja de detectados (${pendingCount})`}
+              </Text>
+              <Text
+                color={colors.onSurfaceVariant}
+                fontSize={typography.bodySm.fontSize}
+                lineHeight={typography.bodySm.lineHeight}
+              >
+                {pendingCount === 0
+                  ? 'Sin mensajes pendientes. Los detectados desde notificaciones aparecerán aquí.'
+                  : 'Revisa los movimientos detectados en las notificaciones de tus bancos.'}
+              </Text>
+              <Button
+                title="Abrir bandeja"
+                variant="secondary"
+                fullWidth
+                onPress={() => rootNavigation.navigate('BandejaSheet')}
+              />
+            </Card>
           </View>
 
           {/* Section 2: Ingresos y gastos */}

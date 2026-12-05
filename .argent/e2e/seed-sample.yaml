@@ -10,12 +10,15 @@ steps:
   - tap: { text: 'Tu perfil' }
   - await: { visible: { text: 'Perfil y configuración' } }
   # Resembrar el escenario de ejemplo antes de la suite.
+  # Desplaza hasta la fila siguiente: si el target queda al borde inferior,
+  # su centro cae bajo la barra de navegación del sistema y el toque sale a Home.
   - scroll-to:
-      target: { text: 'Cargar datos de ejemplo' }
+      target: { text: 'Reiniciar todos los datos' }
+  - await: { visible: { text: 'Cargar datos de ejemplo' } }
+  - await: { idle: true }
   - tap: { text: 'Cargar datos de ejemplo' }
   - await: { visible: { text: 'Respaldo y datos' } }
-  - scroll-to:
-      target: { text: 'Cargar datos de ejemplo' }
+  - await: { idle: true }
   - tap: { text: 'Cargar datos de ejemplo' }
   - await: { visible: { text: '¿Reemplazar tu estado actual con los datos genéricos de ejemplo?' } }
   - tap: { text: 'Confirmar ejemplo' }
@@ -30,15 +33,25 @@ steps:
     args:
       text: "gaste 40 mil en mercado el 2 de diciembre"
   - await: { visible: { text: 'Registrar y pagar' } }
+  - await: { idle: true }
+  # El primer tap fuera del composer se consume cerrando el teclado. Ocúltalo
+  # con Back antes de pulsar la acción.
+  - tool: button
+    args: { button: back }
   - tap: { text: 'Registrar y pagar' }
   - await: { visible: { text: 'Registrado y pagado' } }
   # Pendiente de hoy: da a las consultas una cifra secundaria y el chip
   # «Incluir pendientes» sin depender de datos acumulados.
   - tap: { text: 'Mensaje para el asistente' }
+  # Paste puede duplicar el texto en el emulador, pero el parser lo tolera;
+  # teclear la frase pierde la primera letra y rompe la intención.
   - tool: paste
     args:
       text: "gaste 30 mil en taxi ayer"
   - await: { visible: { text: 'Solo registrar' } }
+  - await: { idle: true }
+  - tool: button
+    args: { button: back }
   - tap: { text: 'Solo registrar' }
   - await: { visible: { text: 'Marcar pagado' } }
   - await: { idle: true }

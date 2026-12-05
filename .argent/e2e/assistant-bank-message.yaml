@@ -1,0 +1,22 @@
+version: 2
+requires:
+  platform: android
+steps:
+  - launch: com.sanquincena
+  - await: { visible: { text: 'Ajustar saldo real hoy' }, timeout: 20000 }
+  - run: fragments/open-assistant.yaml
+  - tap: { text: 'Mensaje para el asistente' }
+  # En emulador paste conserva el mensaje exacto; en físico Argent no soporta
+  # paste y el composer controlado pierde caracteres con keyboard.
+  - tool: paste
+    args:
+      text: "Bancolombia: Compraste COP3.200,00 en NOVAVENTA con tu T.Cred *1234."
+  - await: { visible: { text: 'NOVAVENTA' } }
+  - assert: { visible: { text: '3.200' } }
+  - tap: { text: 'Registrar y pagar' }
+  - await: { visible: { text: 'Registrado y pagado' } }
+  - tap: { text: 'Deshacer' }
+  - await: { visible: { text: 'Registrar y pagar' } }
+  - tap: { text: 'Cerrar asistente' }
+  - await: { visible: { text: 'Ajustar saldo real hoy' } }
+  - await: { idle: true }

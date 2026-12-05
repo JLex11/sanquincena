@@ -11,7 +11,7 @@
 > (UI y tokens), [docs/patches.md](../docs/patches.md) (parches de NitroUI),
 > [README.md](../README.md) (producto).
 >
-> Revisión: 2026-12-05 · NitroUI 0.3.0 · 883 pruebas en 53 archivos.
+> Revisión: 2026-12-05 · NitroUI 0.3.0 · 956 pruebas en 63 archivos.
 
 ## 1. En 30 segundos
 
@@ -49,11 +49,15 @@ archivos en el orden indicado y solo después explora vecinos.
 | --- | --- | --- |
 | `src/index.tsx` | Registro del root nativo; elige `App` o `QuickAddOverlayApp` y fija el fondo transparente del overlay. | Necesitas ver cómo arranca la app o cambia el root. |
 | `src/quickadd/QuickAddOverlayApp.tsx` | App mínima del proceso `:quickadd`: menú anclado, las 4 hojas y el cierre de la Activity. | Tocas la burbuja, el menú flotante o sus formularios. |
-| `src/App.tsx` | `FinancialStoreProvider`, `AppKeyboardInsetProvider`, tema, estado global de error/fecha, respaldo de recuperación, sincronización del overlay y recarga al reanudar. | Tocas el arranque, el tema global, la recarga del store o la pantalla de error. |
+| `src/App.tsx` | `FinancialStoreProvider`, `InboxProvider`, `AppKeyboardInsetProvider`, tema, estado global de error/fecha, respaldo de recuperación, `MessageInboxSync`, sincronización del overlay y recarga al reanudar. | Tocas el arranque, el tema global, la recarga del store, la bandeja o la pantalla de error. |
 | `src/state/FinancialStore.tsx` | Única fuente de estado: carga, normalización, rendimiento, proyección, acciones y persistencia. | Cualquier acción que cambie datos o necesites una acción nueva. |
 | `src/state/chatActions.ts` | Ejecuta y deshace candidatas del asistente; incluye «Registrar y pagar» atómico y undo compuesto. | Tocas el registro, el pago o el deshacer del chat. |
+| `src/state/inboxActions.ts` | Confirma borradores del motor de mensajes. Caja reutiliza `useChatActions`; los mensajes anteriores al ancla registran con `affectBalance=false` y fecha efectiva del mensaje. | Tocas la confirmación, el undo o el efecto en caja de la bandeja. |
+| `src/state/InboxStore.tsx` | `InboxProvider`/`useInbox`: bandeja persistida en MMKV `sanquincena.inbox`, ingesta con dedupe, confirmar/ignorar/deshacer y ajustes de captura; hidrata antes de drenar la cola nativa. | Tocas la bandeja, su persistencia o el ciclo de vida de los items. |
+| `src/state/MessageInboxSync.tsx` | Empuja ajustes al módulo nativo, drena `files/message-inbox/pending.jsonl` en arranque/resume y escucha `onMessagesCaptured`; espera la hidratación para evitar la carrera de arranque. | Tocas la captura nativa, el drenaje de la cola o el puente JS↔Kotlin. |
 | `src/storage/kv.ts` | Adaptador síncrono MMKV/memoria. | Pruebas o inicialización de almacenamiento. |
 | `src/storage/repository.ts` | Claves, lectura/escritura y recuperación. | Cambias el formato persistido o agregas una preferencia. |
+| `src/storage/inboxRepository.ts` | Documento de la bandeja en la clave `sanquincena:inbox` con esquema propio: valida items y settings, descarta basura y devuelve settings frescos (sin compartir `allowedPackages`). No toca el `SCHEMA_VERSION` financiero. | Cambias el formato de la bandeja o sus ajustes. |
 | `src/theme/tokens.ts` | Paletas clara/oscura, spacing, radios, tipografía escalada por el ajuste del sistema (`fontScale` 1–1.3), motion, fuentes y helpers. | Cualquier decisión visual o de accesibilidad tipográfica. |
 | `src/types/bun-test.d.ts` | Tipos de `bun:test`. | Rara vez; no es código de producto. |
 
@@ -79,6 +83,7 @@ archivos en el orden indicado y solo después explora vecinos.
 | `backup.ts` | Estado vacío/de ejemplo, exportar e importar con validación estricta; acepta v1 y lo migra a v2 con backfill del ledger. |
 | `chat/` | Motor del asistente en lenguaje natural: normalización, segmentación de palabras pegadas, montos, fechas, léxico, intención, parseo, resolución contra reglas, borradores y handoffs prefilled para deudas/cobros/transferencias (`handoff.ts`). Punto de entrada: `interpret.ts`. Sin React ni storage. |
 | `chat/query/` | Consultas: contratos `QuerySpec`/`ChatAnswer`, períodos, parser de consulta, ledger pagado/registrado, motor de respuestas (tendencia, desglose, eventos y rendimientos), comparación de períodos, seguimientos (`followUp.ts`) y referencias a consultas anteriores (`reference.ts`). Las filas pagadas exponen la fecha programada original cuando difiere de la efectiva. Entrada: `parseQuery.ts`, `followUp.ts`, `reference.ts` y `engine.ts`. |
+| `inbox/` | Motor de mensajes bancarios: fold que preserva offsets y puntuación, fechas/horas, cuentas y tarjetas, teléfonos, montos COP (formatos `3.200,00` y `1,750,000.00`), saldo/cupo, referencias, clasificador, dirección (los pagos a tarjeta se clasifican como `card_payment` y siempre van a revisión), comercio, categoría, confianza y dedupe. Entrada: `pipeline.ts` (`analyzeMessage`). Perfil inicial: `issuers/bancolombia.ts`; el resto cae en `generic`. Sin React ni storage. |
 | `ruleOccurrence.ts` | Construye el evento de una ocurrencia sin proyección; lo usa `payRuleOccurrence` para fechas pasadas. |
 
 El motor de chat se prueba en `src/domain/chat/__tests__/` (montos, fechas, léxico, intención,
@@ -122,9 +127,10 @@ regla sin prueba, créala ahí antes de tocar `projection.ts`, `amortization.ts`
 | `resumen/` | `ResumenScreen` (dashboard), `AjustarSaldoSheet` (reconciliar), `EditarPisoSheet` (piso), `WhatIfSheet` (simulación), `scenarios.ts` (presets). |
 | `timeline/` | `LineaTemporalScreen` (lista por mes/filtros + filtros iniciales del asistente, incluido Rendimientos), `timelineFilter.ts` (predicado puro con `all/income/expense/pending/yield`), `MovimientoDetalleScreen` (detalle + pago), `ExcepcionPuntualSheet` (override/skip). |
 | `debts/` | `DeudasYPorCobrarScreen` (deudas + por cobrar), `DeudaDetalleScreen` (tabla de cuotas), `DeudaFormSheet`, `PorCobrarFormSheet`, `SimularAbonoSheet`. |
-| `movements/` | `MovimientosYBolsillosScreen` (bolsillos + reglas), `MovimientoFormSheet`, `TransferirBolsillosSheet`, `ConfigurarBolsilloSheet`, `RespaldoJsonSheet`, `FormParts.tsx` (helpers locales). |
-| `profile/` | `PerfilConfigScreen` (nombre, tema, horizonte, respaldo, reset). |
-| `assistant/` | `AssistantScreen` (chat modal, `TurnRow` memoizado, etiqueta de referencia y «Actualizar respuesta» cuando la revisión del store cambió), `useChatSession` (historial de 5 consultas, respuestas congeladas con `stateRevision`, refresco tras pagar/cobrar, undo, transferencia directa desde handoff y chips contextuales), composer, `HandoffCard` (con confirmación de transferencia), `LiveAnswerPreview` (modelo compacto en `livePreview.ts` + botón Responder), tarjetas de sugerencia/recibo/nota y tarjetas de respuesta (`components/answer/`) para métricas, desglose, tendencia, eventos con «Marcar pagado» y badge «Atrasado», comparación, proyección con minigráfica, deudas con «Pagar cuota», cobros con «Marcar cobrado» y aclaraciones. Incluye `assistantFilterLink.ts` para el deep link, también de rendimientos. | Cualquier cambio del asistente conversacional, consultas, seguimientos, referencias, handoffs, pagos/cobros/transferencias desde el chat, respuestas vivas, vista previa, gráficas o composer. |
+| `movements/` | `MovimientosYBolsillosScreen` (bolsillos + reglas, tarjeta «Analizar mensaje bancario»), `MovimientoFormSheet`, `TransferirBolsillosSheet`, `ConfigurarBolsilloSheet`, `RespaldoJsonSheet`, `FormParts.tsx` (helpers locales). |
+| `inbox/` | `AnalizarMensajeSheet` (pegar mensaje, previsualizar monto/comercio/fecha/categoría, elegir «Afectar saldo» y registrar/deshacer), `BandejaSheet` (modal de detectados con pendientes y registrados recientes) y `BandejaItemCard` (confirmar/ignorar/deshacer y toggle «Afectar saldo»). Consume `domain/inbox/pipeline`, `state/InboxStore` y `state/inboxActions`. |
+| `profile/` | `PerfilConfigScreen` (nombre, tema, horizonte, respaldo, reset y «Detección de transacciones»: acceso a notificaciones, captura y bancos). |
+| `assistant/` | `AssistantScreen` (chat modal, `TurnRow` memoizado, etiqueta de referencia y «Actualizar respuesta» cuando la revisión del store cambió), `useChatSession` (historial de 5 consultas, respuestas congeladas con `stateRevision`, refresco tras pagar/cobrar, undo, transferencia directa desde handoff, chips contextuales y detección de mensajes bancarios con `looksLikeBankMessage`), composer, `HandoffCard` (con confirmación de transferencia), `BankMessageCard` (previsualiza y confirma un mensaje bancario pegado con `useInboxActions`), `LiveAnswerPreview` (modelo compacto en `livePreview.ts` + botón Responder), tarjetas de sugerencia/recibo/nota y tarjetas de respuesta (`components/answer/`) para métricas, desglose, tendencia, eventos con «Marcar pagado» y badge «Atrasado», comparación, proyección con minigráfica, deudas con «Pagar cuota», cobros con «Marcar cobrado» y aclaraciones. Incluye `assistantFilterLink.ts` para el deep link, también de rendimientos. | Cualquier cambio del asistente conversacional, consultas, seguimientos, referencias, handoffs, mensajes bancarios desde el chat, pagos/cobros/transferencias desde el chat, respuestas vivas, vista previa, gráficas o composer. |
 
 ### 2.6 Nativos y pruebas
 
@@ -133,6 +139,7 @@ regla sin prueba, créala ahí antes de tocar `projection.ts`, `amortization.ts`
 | `Modules/AccessibilityControl/` | Módulo Nitro para activar controles con lector de pantalla y leer la escala tipográfica del sistema (`getFontScale`). |
 | `Modules/BackupFiles/` | Módulo Nitro para elegir/guardar archivos JSON. |
 | `Modules/QuickAddOverlay/` | Módulo Nitro + servicio + Activity translúcida de la burbuja (proceso `:quickadd`). |
+| `Modules/MessageInbox/` | Módulo Nitro + `SanQuincenaNotificationListener` (proceso principal) + `MessageInboxBridge`: captura notificaciones de paquetes permitidos, dedupe y cola JSONL `files/message-inbox/pending.jsonl` (máx. 200/7 días); ajustes en SharedPreferences `sanquincena.message.inbox`. |
 | `patches/nitro-ui-navigation@0.3.0.patch` | Incluye `OverlayNavigationMode` para el fondo transparente del overlay. |
 | `patches/nitro-mmkv@0.3.0.patch` | MMKV multiproceso para compartir estado entre la app y `:quickadd`. |
 | `android/`, `ios/` | Proyectos nativos permanentes; identidad `com.sanquincena`. |
@@ -146,6 +153,7 @@ regla sin prueba, créala ahí antes de tocar `projection.ts`, `amortization.ts`
 | Si la tarea es… | Abre en este orden | No olvides |
 | --- | --- | --- |
 | Alta/edición de un movimiento | `screens/movements/MovimientoFormSheet.tsx` → `state/FinancialStore.tsx` (`upsertRule`) → `domain/types.ts` (`MovementRule`) → `domain/projection.ts` | Frecuencia por defecto `once`; opciones avanzadas colapsadas; la proyección siempre incluye el movimiento. |
+| Mensajes bancarios | `screens/inbox/BandejaSheet.tsx` → `screens/inbox/AnalizarMensajeSheet.tsx` → `screens/assistant/components/BankMessageCard.tsx` → `state/inboxActions.ts` → `domain/inbox/pipeline.ts` → `issuers/bancolombia.ts` → `useChatActions`; captura: `Modules/MessageInbox/` → `state/MessageInboxSync.tsx` → `state/InboxStore.tsx` | Fold propio: no uses `normalizeText` ni `parseChatMessage`. Enmascara fechas, teléfonos, cuentas, saldo y referencias antes de elegir el monto. Mensajes anteriores al ancla van con `affectBalance=false` y fecha efectiva del mensaje. La captura nativa solo filtra paquetes permitidos y nunca muta dinero. |
 | Asistente en lenguaje natural | `screens/assistant/AssistantScreen.tsx` → `useChatSession.ts` → `domain/chat/interpret.ts` → `parse.ts` → `query/parseQuery.ts` → `query/engine.ts` | Registra gastos/ingresos, marca ocurrencias y responde consultas. Pasado → ledger pagado; compromiso → proyección registrada; nunca suma ambas fuentes. Los seguimientos pasan por `query/followUp.ts` y patchean la última consulta; una frase con monto o verbo de registro nunca es seguimiento. «Registrar y pagar» mueve caja solo al confirmar. Agrega frases al corpus de `parse.test.ts`, `adversarial.test.ts` y `query/__tests__/`.
 | Cambiar la proyección o el rendimiento | `domain/projection.ts` → `domain/rates.ts` → `domain/types.ts` → `src/domain/__tests__/projection.test.ts` | No metas React ni storage en `domain`; conserva el orden de eventos y el redondeo COP. |
 | Cuotas, abonos o deuda | `domain/amortization.ts` → `domain/debtPayment.ts` → `screens/debts/*` → `state/FinancialStore.tsx` | `SimularAbonoSheet` solo simula; el registro real es `recordExtraDebtPayment`. Valida reversión bloqueada. |
@@ -210,6 +218,8 @@ Las cuatro hojas son las mismas que usa la app; solo cambia el navigator que las
 | Raíz | `PerfilConfig` | `screens/profile/PerfilConfigScreen.tsx` | — | Menú de perfil del `FloatingHeader`. |
 | Raíz | `RespaldoJsonSheet` | `screens/movements/RespaldoJsonSheet.tsx` | — | Perfil y acciones de Movimientos. |
 | Raíz | `Asistente` | `screens/assistant/AssistantScreen.tsx` | — | `QuickAddFab` → “Asistente”. Modal a pantalla completa. |
+| Raíz | `AnalizarMensajeSheet` | `screens/inbox/AnalizarMensajeSheet.tsx` | — | Tarjeta “Analizar mensaje bancario” en Movimientos. |
+| Raíz | `BandejaSheet` | `screens/inbox/BandejaSheet.tsx` | — | Tarjeta “Bandeja de detectados” en Movimientos. |
 | Raíz | `MovimientoFormSheet` | `screens/movements/MovimientoFormSheet.tsx` | `{ ruleId?: string; draft?: MovementDraft }` | `QuickAddFab`, Movimientos, “Editar” del asistente. |
 | Raíz | `DeudaFormSheet` | `screens/debts/DeudaFormSheet.tsx` | `{ debtId?: string }` | `QuickAddFab`, Deudas, detalle. |
 | Raíz | `PorCobrarFormSheet` | `screens/debts/PorCobrarFormSheet.tsx` | `{ receivableId?: string }` | `QuickAddFab`, Deudas. |
@@ -376,6 +386,9 @@ Acción de pantalla
 38. **La vista previa se compacta con el teclado abierto.** `LiveAnswerPreview` oculta caption/secundario y reduce padding cuando `keyboardOpen`; así «Responder» sigue visible. La respuesta congelada mantiene la tarjeta completa.
 39. **La previsualización y el recibo son la misma tarjeta.** `ChatMovementCard` renderiza monto, título y meta a partir de `movementCardModel`; el recibo guarda ese modelo al registrar (`turn.movement`) y solo cambia el overline, el punto/estado y las acciones. Al enviar, el recibo nace con la posición de la previsualización y recorre la lista con `motion.sharedElement` (`flightOffset`); las filas del chat llevan `spacing.pageMargin` para que el ancho coincida.
 40. **El composer se ancla al inset local, no al global.** En Android el modal de la conversación se redimensiona con el teclado (`adjustResize`), así que `useKeyboardInset` local vale 0 y `useAppKeyboardInset` devuelve el alto completo del teclado. El padding inferior usa solo el local; el global sirve únicamente como señal de «teclado abierto» para el modo compacto.
+41. **El motor de mensajes es independiente del chat.** `src/domain/inbox` no reutiliza `normalizeText` ni `parseChatMessage`: su fold preserva `* / : -` y los offsets, y enmascara fechas, teléfonos, cuentas, saldo/cupo y referencias antes de elegir el monto. Un cambio de plantilla va al corpus de `src/domain/inbox/__tests__/`, no al parser del chat. Los pagos a tarjeta (`card_payment`) siempre van a revisión y la UI no ofrece confirmarlos como gasto.
+42. **La bandeja no duplica caja ni historia.** `useInboxActions` usa `useChatActions` para mensajes del día y, para mensajes anteriores al ancla, registra con `affectBalance=false` y la fecha efectiva del mensaje. La confirmación siempre muestra el toggle «Afectar saldo»; el motor nunca muta solo.
+43. **El asistente detecta mensajes bancarios sin tocar su parser.** `looksLikeBankMessage` es una guarda barata; si `analyzeMessage` devuelve una observación, `AssistantScreen` suprime la vista previa del chat, deshabilita el envío y muestra `BankMessageCard`. El parser normal sigue intacto para las frases del usuario; no alimentes mensajes bancarios a `parseChatMessage`.
 
 ## 9. Trampas conocidas (retrabajo ya pagado)
 
@@ -428,6 +441,12 @@ Acción de pantalla
 | El overlay muestra “Dev Servers” en debug | `QuickAddActivity` no recibió `NitroUIDevServerURL` | Elegir “This computer” o lanzar con el extra del CLI; release usa el bundle | Sesión “Burbuja flotante” |
 | El menú queda unos dp desplazado de la burbuja | Mezclar coordenadas de pantalla con insets del root | El root es edge-to-edge: usar `anchor.x/y` y `frame.height` sin restar `insets` | Sesión “Burbuja flotante” |
 | La app principal muestra datos viejos tras el overlay | El overlay escribe en MMKV desde otro proceso | `reloadFromStorage` en resume + MMKV multiproceso | Sesión “Burbuja flotante” |
+| `F1-T1-02` no termina y consume más de 20 GB | Un `#` literal dentro de un regex hace que `tokenizeTs` repita un token vacío | Evita `#` en regex o escríbelo como `\x23`; el contrato debe volver a ~200 ms | Bandeja Bancolombia |
+| El campo de mensaje pierde caracteres con teclado o `input text` rápido | Cada tecla re-renderiza el sheet y el input nativo descarta eventos | Escribe por tandas con pausas o usa `paste` en emulador; el motor se prueba con unit tests | Bandeja Bancolombia |
+| El primer tap en una tarjeta del asistente tras `paste` no registra | El toque se consume cerrando el teclado nativo | Antes de pulsar la acción, envía `tool: button` con `back` para ocultar el teclado; luego toca el botón | Bandeja Bancolombia |
+| La notificación de prueba llega truncada a «Bancolombia:» | `adb shell cmd notification post` reparsea el texto sin comillas y corta en el primer espacio | Pasa el comando completo entre comillas simples o usa `scripts/e2e/post-bank-notification.mjs` | Bandeja Bancolombia |
+| `files/message-inbox/pending.jsonl` parece vacío tras publicar | El proceso JS en primer plano drena la cola al instante con `MessageInboxSync` | Verifica la tarjeta «Bandeja de detectados» o el estado de `InboxStore`, no solo el archivo | Bandeja Bancolombia |
+| Un tap E2E al borde inferior sale a Home o abre el selector del sistema | `scroll-to` deja la fila «visible» con su centro bajo la barra de navegación | Haz `scroll-to` de la fila siguiente y toca la fila ya elevada; añade `idle` antes del tap | Bandeja Bancolombia |
 
 ## 10. Reparto seguro entre agentes en paralelo
 
@@ -466,7 +485,7 @@ Protocolo, encadenado progresivo y recetas: [`.agents/skills/sanquincena-device-
 
 ## 12. Mapa de pruebas
 
-Flujos E2E de Argent en `.argent/e2e/`: `seed-sample`, `smoke-tabs`, `quick-add-form`, `assistant-query` (usa la vista previa compacta → Responder), `assistant-followups`, `assistant-contextual-chip`, `assistant-context-references`, `assistant-handoffs`, `assistant-live-refresh`, `assistant-actions`, `assistant-overdue`, `assistant-yields-link` (consulta → Ver detalle → filtro Rendimientos), `assistant-receipt-pay` y `assistant-event-pay`. Suite: `suite.config.yaml`; `seed-sample` va primero. Reprodúcelos con `argent e2e run .argent/e2e --device <serial>`. En dispositivo físico el runner no soporta `paste`; la QA manual usa `adb shell input text` por carácter. El POCO validó build, tipografía, vista previa compacta, handoff de transferencia y refresco de respuesta; el undo de transferencia quedó cubierto por e2e en emulador.
+Flujos E2E de Argent en `.argent/e2e/`: `seed-sample`, `smoke-tabs`, `quick-add-form`, `analyze-message` (pegar mensaje → previsualizar → registrar y deshacer), `assistant-query` (usa la vista previa compacta → Responder), `assistant-bank-message` (pegar en el chat → tarjeta → registrar y deshacer), `assistant-followups`, `assistant-contextual-chip`, `assistant-context-references`, `assistant-handoffs`, `assistant-live-refresh`, `assistant-actions`, `assistant-overdue`, `assistant-yields-link` (consulta → Ver detalle → filtro Rendimientos), `assistant-receipt-pay` y `assistant-event-pay`. Aparte de la suite: `notification-inbox` (publica una notificación con `scripts/e2e/post-bank-notification.mjs` → bandeja → ignorar) requiere build debug, acceso a notificaciones y captura activos, por eso no corre en cualquier dispositivo. Suite: `suite.config.yaml`; `seed-sample` va primero. Reprodúcelos con `argent e2e run .argent/e2e --device <serial>`. En dispositivo físico el runner no soporta `paste`; la QA manual usa `adb shell input text` por carácter. El POCO validó build, tipografía, vista previa compacta, handoff de transferencia y refresco de respuesta; el undo de transferencia quedó cubierto por e2e en emulador.
 
 | Archivo | Qué cubre | Tócalo si… |
 | --- | --- | --- |
@@ -478,6 +497,8 @@ Flujos E2E de Argent en `.argent/e2e/`: `seed-sample`, `smoke-tabs`, `quick-add-
 | `tier3_pairwise.test.ts` | Combinaciones entre features. | Cambias varias capas a la vez. |
 | `tier4_scenarios.test.ts` | Escenarios reales a 12 meses. | Cambias comportamiento de producto. |
 | `tests/chartScrub.test.ts` | Índice del scrub del gráfico. | Tocas `ProjectionChart` o `chartScrub`. |
+| `src/domain/inbox/__tests__/*.test.ts` | Fold, montos COP, fechas, máscaras, clasificación, perfil Bancolombia, pipeline y adversariales. | Tocas el motor de mensajes o agregas un banco. |
+| `src/domain/inbox/__tests__/inboxItem.test.ts` y `src/storage/__tests__/inboxRepository.test.ts` | Contratos del item (preview, dedupe, merge, prune) y persistencia/validación de la bandeja, incluidos settings independientes. | Tocas `inboxItem.ts` o `inboxRepository.ts`. |
 | `src/**/__tests__/*.test.ts` | Unidad por módulo. | Cambias ese módulo. |
 
 Los helpers de `tests/e2e/helpers.ts` exponen `makeEmptyState`, `makeRule`, `makeDebt`,
@@ -529,6 +550,7 @@ fuente de verdad del código: úsalo solo para entender el porqué de una decisi
 | Borde e icono de perfil | `FloatingPill surface={false}` y avatar a 44 para llenar el botón. |
 | Burbuja flotante Android | Proceso `:quickadd`, Activity translúcida, menú anclado, MMKV multiproceso, arranque desde `onResume` y recarga del store. |
 | Auditoría de uso de Argent | Protocolo de dispositivo, encadenado manual→grabado→replay y skill `sanquincena-device-qa`. |
+| Bandeja Bancolombia | Fold con offsets, doble formato COP, máscaras de teléfonos/cuentas, `#` literal rompe el AST, `affectBalance=false` para históricos y límites de `paste` en físico. |
 
 ## 15. Mantenimiento de este documento
 

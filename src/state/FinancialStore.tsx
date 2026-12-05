@@ -127,9 +127,18 @@ export interface FinancialStoreContextValue {
   updatePocketBalances: (input: { operatingBalance?: number; remuneratedBalance?: number }) => void
   setLiquidityFloor: (floor: number) => void
 
-  toggleOccurrencePaid: (occurrenceKey: string, paid?: boolean, affectBalance?: boolean) => void
+  toggleOccurrencePaid: (
+    occurrenceKey: string,
+    paid?: boolean,
+    affectBalance?: boolean,
+    effectiveDateISO?: string,
+  ) => void
   /** Pays a rule occurrence by id and date without relying on the forward projection. */
-  payRuleOccurrence: (ruleId: string, dateISO: string) => { ok: boolean; error?: string }
+  payRuleOccurrence: (
+    ruleId: string,
+    dateISO: string,
+    effectiveDateISO?: string,
+  ) => { ok: boolean; error?: string }
   setOccurrenceException: (
     exception: OccurrenceException,
   ) => { ok: true } | { ok: false; error: string }
@@ -426,28 +435,43 @@ export function FinancialStoreProvider({
   )
 
   const toggleOccurrencePaid = useCallback(
-    (occurrenceKey: string, paid?: boolean, affectBalance = true) => {
+    (occurrenceKey: string, paid?: boolean, affectBalance = true, effectiveDateISO?: string) => {
       commitState((prev) => {
         const current = prev.paidOccurrenceKeys[occurrenceKey] === true
         const nextPaid = paid !== undefined ? paid : !current
+        const projectionStartISO =
+          effectiveDateISO !== undefined && effectiveDateISO < todayISO
+            ? effectiveDateISO
+            : todayISO
         const event = nextPaid
           ? (projectCashFlow(prev, {
-              startDateISO: todayISO,
-              horizonDays: daysInTwelveMonthHorizon(todayISO),
+              startDateISO: projectionStartISO,
+              horizonDays: daysInTwelveMonthHorizon(projectionStartISO),
             }).timelineEvents.find(
               (item) => item.source === 'rule' && item.key === occurrenceKey,
             ) ??
             ruleOccurrenceEventFor(prev, occurrenceKey) ??
             undefined)
           : undefined
-        return setOccurrencePaid(prev, occurrenceKey, nextPaid, event, affectBalance, todayISO)
+        return setOccurrencePaid(
+          prev,
+          occurrenceKey,
+          nextPaid,
+          event,
+          affectBalance,
+          effectiveDateISO ?? todayISO,
+        )
       })
     },
     [commitState, todayISO],
   )
 
   const payRuleOccurrence = useCallback(
-    (ruleId: string, dateISO: string): { ok: boolean; error?: string } => {
+    (
+      ruleId: string,
+      dateISO: string,
+      effectiveDateISO?: string,
+    ): { ok: boolean; error?: string } => {
       let failure: string | undefined
       commitState((prev) => {
         const rule = prev.rules.find((item) => item.id === ruleId)
@@ -460,7 +484,14 @@ export function FinancialStoreProvider({
           failure = 'La fecha no corresponde a una ocurrencia del movimiento.'
           return prev
         }
-        return setOccurrencePaid(prev, `${ruleId}:${dateISO}`, true, event, true, todayISO)
+        return setOccurrencePaid(
+          prev,
+          `${ruleId}:${dateISO}`,
+          true,
+          event,
+          true,
+          effectiveDateISO ?? todayISO,
+        )
       })
       return failure ? { ok: false, error: failure } : { ok: true }
     },
