@@ -348,6 +348,7 @@ export const ProjectionChart = memo(function ProjectionChart({
     })
   }, [])
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: these deps are deliberate reset triggers for the scrub state
   useEffect(() => {
     const hadActiveScrub = activeIdxRef.current !== null
     activeIdxRef.current = null
@@ -473,9 +474,9 @@ export const ProjectionChart = memo(function ProjectionChart({
         <Canvas composite="texture" layout={{ width: chartWidth, height: chartHeight }}>
           <Group picture>
             <Rect x={0} y={0} width={chartWidth} height={chartHeight} color={colors.surface} />
-            {geometry.gridYs.map((gy, idx) => (
+            {geometry.gridYs.map((gy) => (
               <Path
-                key={`grid-${idx}`}
+                key={`grid-${gy}`}
                 path={`M ${PAD_X.toFixed(1)} ${gy.toFixed(1)} L ${(PAD_X + plotW).toFixed(1)} ${gy.toFixed(1)}`}
                 style="stroke"
                 strokeWidth={1}
@@ -606,6 +607,7 @@ export const ProjectionChart = memo(function ProjectionChart({
               points.length <= 1 ? 0 : Math.round(((idx + 0.5) / STRIP_COUNT) * (points.length - 1))
             return (
               <AccessibleChartStrip
+                // biome-ignore lint/suspicious/noArrayIndexKey: strips are fixed positional cells
                 key={`strip-${idx}`}
                 recognizers={recognizers}
                 point={points[pointIndex]}
@@ -625,9 +627,9 @@ export const ProjectionChart = memo(function ProjectionChart({
             paddingHorizontal: PAD_X,
           }}
         >
-          {xAxisLabels.map((lbl, idx) => (
+          {xAxisLabels.map((lbl) => (
             <NativeText
-              key={`axis-${idx}`}
+              key={`axis-${lbl}`}
               color={colors.onSurfaceVariant}
               fontSize={typography.labelSm.fontSize}
               lineHeight={typography.labelSm.lineHeight}

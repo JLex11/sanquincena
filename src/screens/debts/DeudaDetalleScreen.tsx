@@ -337,11 +337,15 @@ export function DeudaDetalleScreen({ navigation, route }: DeudaDetalleScreenProp
                 }
                 variant="primary"
                 fullWidth
-                onPress={() =>
-                  confirmation === 'pay'
-                    ? executePayment('pay')
-                    : (setOperationError(null), setOperationMessage(null), setConfirmation('pay'))
-                }
+                onPress={() => {
+                  if (confirmation === 'pay') {
+                    executePayment('pay')
+                    return
+                  }
+                  setOperationError(null)
+                  setOperationMessage(null)
+                  setConfirmation('pay')
+                }}
               />
             </>
           ) : (
@@ -366,11 +370,15 @@ export function DeudaDetalleScreen({ navigation, route }: DeudaDetalleScreenProp
                 title={confirmation === 'undo' ? 'Confirmar deshacer pago' : 'Deshacer último pago'}
                 variant="secondary"
                 fullWidth
-                onPress={() =>
-                  confirmation === 'undo'
-                    ? executePayment('undo')
-                    : (setOperationError(null), setOperationMessage(null), setConfirmation('undo'))
-                }
+                onPress={() => {
+                  if (confirmation === 'undo') {
+                    executePayment('undo')
+                    return
+                  }
+                  setOperationError(null)
+                  setOperationMessage(null)
+                  setConfirmation('undo')
+                }}
               />
               {confirmation === 'undo' ? (
                 <Text

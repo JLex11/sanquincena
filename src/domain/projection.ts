@@ -18,6 +18,17 @@ import type {
   TimelineEventSource,
 } from './types'
 
+/** ISO dates compare lexicographically; Math.min would coerce them to NaN. */
+function earliestISO(a: string, b: string): string {
+  if (a < b) return a
+  return b
+}
+
+function latestISO(a: string, b: string): string {
+  if (a < b) return b
+  return a
+}
+
 interface QueuedEvent {
   source: TimelineEventSource
   orderPriority: number
@@ -153,7 +164,7 @@ export function projectCashFlow(
   const startYM = parseYearMonthDay(startDateISO)
   const endYM = parseYearMonthDay(endDateISO)
   const pendingSince = state.pendingSinceISO ?? state.anchorDateISO
-  const oldestPendingISO = pendingSince < startDateISO ? pendingSince : startDateISO
+  const oldestPendingISO = earliestISO(pendingSince, startDateISO)
 
   // Payment keys retain their original occurrence identity even if the user
   // later changes the recurrence or deactivates the rule.
@@ -212,7 +223,7 @@ export function projectCashFlow(
       const snapshot = paid ? state.paidOccurrenceSnapshots?.[origKey] : undefined
       const scheduledDateISO = snapshot?.scheduledDateISO ?? exc?.overrideDateISO ?? originalDateISO
       if (scheduledDateISO < oldestPendingISO && !paid) continue
-      const effectiveDateISO = scheduledDateISO < startDateISO ? startDateISO : scheduledDateISO
+      const effectiveDateISO = latestISO(scheduledDateISO, startDateISO)
 
       if (effectiveDateISO < startDateISO || effectiveDateISO > endDateISO) {
         continue
@@ -272,8 +283,7 @@ export function projectCashFlow(
     if (activeRuleIds.has(ruleId)) continue
     if (snapshot.scheduledDateISO > endDateISO) continue
 
-    const effectiveDateISO =
-      snapshot.scheduledDateISO < startDateISO ? startDateISO : snapshot.scheduledDateISO
+    const effectiveDateISO = latestISO(snapshot.scheduledDateISO, startDateISO)
     const uniqueKey = claimUniqueKey(key)
     addQueuedEvent(eventsByDate, effectiveDateISO, {
       source: 'rule',
@@ -311,7 +321,7 @@ export function projectCashFlow(
     }
 
     const uniqueKey = claimUniqueKey(`receivable:${rec.id}:${rec.expectedDateISO}`)
-    const eventDateISO = rec.expectedDateISO < startDateISO ? startDateISO : rec.expectedDateISO
+    const eventDateISO = latestISO(rec.expectedDateISO, startDateISO)
     addQueuedEvent(eventsByDate, eventDateISO, {
       source: 'receivable',
       orderPriority: 1,
@@ -361,7 +371,7 @@ export function projectCashFlow(
         if (row.dateISO > endDateISO) {
           continue
         }
-        const eventDateISO = row.dateISO < startDateISO ? startDateISO : row.dateISO
+        const eventDateISO = latestISO(row.dateISO, startDateISO)
         const uniqueKey = claimUniqueKey(`debt:${debt.id}:${row.dateISO}`)
         addQueuedEvent(eventsByDate, eventDateISO, {
           source: 'debt',
@@ -443,7 +453,7 @@ export function projectCashFlow(
         runner.curMonth = nextYM.month
 
         if (dateISO <= endDateISO) {
-          const eventDateISO = dateISO < startDateISO ? startDateISO : dateISO
+          const eventDateISO = latestISO(dateISO, startDateISO)
           const uniqueKey = claimUniqueKey(`debt:${runner.debt.id}:${dateISO}`)
           addQueuedEvent(eventsByDate, eventDateISO, {
             source: 'debt',
@@ -485,7 +495,7 @@ export function projectCashFlow(
       continue
     }
     const uniqueKey = claimUniqueKey(`transfer:${tr.id}:${tr.dateISO}`)
-    const eventDateISO = tr.dateISO < startDateISO ? startDateISO : tr.dateISO
+    const eventDateISO = latestISO(tr.dateISO, startDateISO)
     addQueuedEvent(eventsByDate, eventDateISO, {
       source: 'transfer',
       orderPriority: 3,

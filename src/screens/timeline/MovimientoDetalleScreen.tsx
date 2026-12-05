@@ -72,7 +72,6 @@ function getSourceBadgeLabel(event: TimelineEvent): string {
       return 'Por cobrar'
     case 'transfer':
       return 'Entre bolsillos'
-    case 'rule':
     default:
       return event.category
   }
@@ -181,7 +180,7 @@ export function MovimientoDetalleScreen({
   }, [navigation, occurrenceKey, event])
 
   const handleTogglePaid = useCallback(() => {
-    if (!event || event.source !== 'rule' || !event.ruleId || (event.skipped && !event.paid)) {
+    if (event?.source !== 'rule' || !event.ruleId || (event.skipped && !event.paid)) {
       return
     }
     const origKey = `${event.ruleId}:${event.originalDateISO}`
@@ -189,7 +188,7 @@ export function MovimientoDetalleScreen({
   }, [event, toggleOccurrencePaid])
 
   const handleToggleSkipped = useCallback(() => {
-    if (!event || event.source !== 'rule' || !event.ruleId || !exceptionKey || event.paid) {
+    if (event?.source !== 'rule' || !event.ruleId || !exceptionKey || event.paid) {
       return
     }
     if (event.skipped) {
@@ -242,7 +241,7 @@ export function MovimientoDetalleScreen({
   }, [event, exceptionKey, existingException, setOccurrenceException, removeOccurrenceException])
 
   const handleEditOccurrence = useCallback(() => {
-    if (!event || event.source !== 'rule' || !event.ruleId || event.paid) {
+    if (event?.source !== 'rule' || !event.ruleId || event.paid) {
       return
     }
     navigation.navigate('ExcepcionPuntualSheet', {

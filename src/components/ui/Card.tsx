@@ -68,7 +68,6 @@ export function Card({
       background = colors.errorContainer
       borderColor = colors.error
       break
-    case 'surface':
     default:
       background = colors.surface
       borderColor = colors.outlineVariant

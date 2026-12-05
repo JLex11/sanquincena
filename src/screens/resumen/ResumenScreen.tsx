@@ -287,6 +287,7 @@ export function ResumenScreen() {
     [setHorizonDays],
   )
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset the scrub when either projection changes
   useEffect(() => {
     scrubRef.current = null
     setScrub(null)

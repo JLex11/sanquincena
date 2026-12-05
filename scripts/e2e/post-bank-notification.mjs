@@ -44,7 +44,7 @@ execFileSync(
     '-s',
     device,
     'shell',
-    'cmd notification post -S bigtext -t ' + quoted(title) + ' ' + quoted(tag) + ' ' + quoted(body),
+    `cmd notification post -S bigtext -t ${quoted(title)} ${quoted(tag)} ${quoted(body)}`,
   ],
   { stdio: 'inherit' },
 )

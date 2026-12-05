@@ -193,7 +193,7 @@ export function FinancialStoreProvider({
   if (storeRef.current === null) {
     storeRef.current = propStore ?? createMMKVStore(DEFAULT_MMKV_STORE_ID)
   }
-  const getStore = (): SyncKeyValueStore => storeRef.current!
+  const getStore = useCallback((): SyncKeyValueStore => storeRef.current!, [])
 
   const [todayISO, setTodayISO] = useState<string>(() => propTodayISO ?? todayISODate())
   useEffect(() => {
@@ -251,7 +251,7 @@ export function FinancialStoreProvider({
         throw error
       }
     },
-    [todayISO],
+    [getStore, todayISO],
   )
 
   const reloadFromStorage = useCallback(() => {
@@ -292,7 +292,7 @@ export function FinancialStoreProvider({
       if (!(error instanceof RangeError)) throw error
       setNumericError(error.message)
     }
-  }, [todayISO])
+  }, [getStore, todayISO])
 
   const commitPreferences = useCallback(
     (updater: (prev: AppPreferences) => AppPreferences): AppPreferences => {
@@ -302,7 +302,7 @@ export function FinancialStoreProvider({
       setPreferences(next)
       return next
     },
-    [],
+    [getStore],
   )
 
   const setQuickAddOverlayEnabled = useCallback(
@@ -345,10 +345,13 @@ export function FinancialStoreProvider({
     [commitPreferences],
   )
 
-  const setProfileName = useCallback((name: string) => {
-    const saved = saveProfileName(getStore(), name)
-    setProfileNameState(saved)
-  }, [])
+  const setProfileName = useCallback(
+    (name: string) => {
+      const saved = saveProfileName(getStore(), name)
+      setProfileNameState(saved)
+    },
+    [getStore],
+  )
 
   const loadSampleData = useCallback(() => {
     const sample = includeAllInProjection(createSampleFinancialState(todayISO))
@@ -405,7 +408,7 @@ export function FinancialStoreProvider({
     setRecoveryRawJson(undefined)
 
     setSimulationState({ ...DEFAULT_SIMULATION })
-  }, [todayISO])
+  }, [getStore, todayISO])
 
   const reconcileBalanceToday = useCallback(
     (input: ReconcileBalanceInput) => {

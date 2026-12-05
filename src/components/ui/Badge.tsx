@@ -39,7 +39,6 @@ export function Badge({
       background = colors.errorContainer
       textColor = colors.onErrorContainer
       break
-    case 'neutral':
     default:
       background = colors.surfaceContainer
       textColor = colors.onSurfaceVariant

@@ -21,7 +21,7 @@ export function setOccurrencePaid(
 ): FinancialState {
   const wasPaid = state.paidOccurrenceKeys[key] === true
   if (paid === wasPaid) return state
-  if (paid && (!event || event.source !== 'rule' || event.skipped)) return state
+  if (paid && (event?.source !== 'rule' || event.skipped)) return state
 
   const paidOccurrenceKeys = { ...state.paidOccurrenceKeys }
   const paidOccurrenceAdjustments = { ...state.paidOccurrenceAdjustments }

@@ -20,7 +20,8 @@ export function recordDebtInstallment(
   deductFromOperating = true,
 ): Result {
   const debt = state.debts.find((item) => item.id === debtId)
-  if (!debt || !debt.active || debt.balance <= 0)
+  if (!debt) return { ok: false, error: 'La deuda no tiene una cuota pendiente.' }
+  if (!debt.active || debt.balance <= 0)
     return { ok: false, error: 'La deuda no tiene una cuota pendiente.' }
   const row = generateDebtSchedule(debt, debt.scheduleStartDateISO ?? state.anchorDateISO, 1)
     .rows[0]

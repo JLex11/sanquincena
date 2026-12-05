@@ -123,7 +123,6 @@ function getSourceLabel(event: TimelineEvent): string {
       return 'Por cobrar'
     case 'transfer':
       return event.toPocketId === 'remunerated' ? 'A bolsillo remunerado' : 'A cuenta operativa'
-    case 'rule':
     default:
       return event.category
   }
@@ -675,23 +674,28 @@ export function LineaTemporalScreen({
   )
   const [paymentError, setPaymentError] = useState<string | null>(null)
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: initialLinkId re-applies the route filter when a new link arrives
   useEffect(() => {
     setFilter(initialFilter ?? 'all')
     setFilterFromRoute(initialFilter !== undefined)
   }, [initialFilter, initialLinkId])
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: initialLinkId re-applies the route filter when a new link arrives
   useEffect(() => {
     setRecordStatus(initialRecordStatus)
   }, [initialRecordStatus, initialLinkId])
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: initialLinkId re-applies the route filter when a new link arrives
   useEffect(() => {
     setMonthKey(initialMonthKey)
   }, [initialMonthKey, initialLinkId])
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: initialLinkId re-applies the route filter when a new link arrives
   useEffect(() => {
     setCategory(initialCategory)
   }, [initialCategory, initialLinkId])
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: initialLinkId re-applies the route filter when a new link arrives
   useEffect(() => {
     if (initialRangeStart && initialRangeEnd) {
       setRange({ startISO: initialRangeStart, endISO: initialRangeEnd })

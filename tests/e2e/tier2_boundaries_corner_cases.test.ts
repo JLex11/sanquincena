@@ -172,8 +172,7 @@ function extractCallArguments(source: string, methodName: string): string[][] {
   const calls: string[][] = []
   const clean = stripComments(source)
   const pattern = new RegExp(`\\.${methodName}\\s*\\(`, 'g')
-  let match: RegExpExecArray | null
-  while ((match = pattern.exec(clean)) !== null) {
+  for (let match = pattern.exec(clean); match !== null; match = pattern.exec(clean)) {
     let i = match.index + match[0].length
     let depth = 1
     let current = ''
@@ -1737,8 +1736,7 @@ describe('Tier 2 — F17: Native Navigation & Sheet Layout Boundaries', () => {
     for (const file of files) {
       const content = stripComments(readProjectFile(file))
       const regex = /sheetAllowedDetents\s*:\s*\[([^\]]+)\]/g
-      let match: RegExpExecArray | null
-      while ((match = regex.exec(content)) !== null) {
+      for (let match = regex.exec(content); match !== null; match = regex.exec(content)) {
         const vals = match[1].split(',').map((s) => Number(s.trim()))
         expect(vals.length).toBeGreaterThanOrEqual(1)
         expect(vals.length).toBeLessThanOrEqual(3)
