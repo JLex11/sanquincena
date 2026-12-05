@@ -1,0 +1,26 @@
+{
+  "skills": {
+    "dispatching-parallel-agents": {
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "computedHash": "d799e464fdfb0edc80b3b7ad7cce03e64ee07fc5db231c988688a81438503659",
+      "skillPath": "skills/dispatching-parallel-agents/SKILL.md",
+      "source": "obra/superpowers",
+      "sourceType": "github"
+    },
+    "parallel-feature-development": {
+      "commit": "e66c24f24d475dff3d34cc3042038b4003ced44e",
+      "computedHash": "c489375f62dd7c4a4e960d69fd378fa330d21b587afbd2201ed6616ef7eecfeb",
+      "skillPath": "plugins/agent-teams/skills/parallel-feature-development/SKILL.md",
+      "source": "wshobson/agents",
+      "sourceType": "github"
+    },
+    "task-coordination-strategies": {
+      "commit": "e66c24f24d475dff3d34cc3042038b4003ced44e",
+      "computedHash": "b88ec1302f0b56f0929b544993ee943c49437590528a295845fa1cd468eda503",
+      "skillPath": "plugins/agent-teams/skills/task-coordination-strategies/SKILL.md",
+      "source": "wshobson/agents",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

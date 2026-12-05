@@ -41,3 +41,17 @@ Argent is installed globally (`argent` CLI + MCP server + skills) and is the pre
 - This is a NitroUI app, not React Native: do not use the `argent-react-native-*`/Metro skills or the JS debugger/Metro tooling. Restrict Argent to native interaction, Android emulator/device setup, and system logs: `adb logcat` for logs and `argent-native-profiler` (Perfetto) for native traces.
 - Do not stop the shared Argent tool-server, emulator services, or a dev server the user started unless they ask.
 - After upgrading Argent (`argent update`), restart the agent so it reloads the MCP server and skills.
+
+## Adaptive orchestration
+
+For non-trivial tasks, proactively evaluate opportunities for parallel execution without requiring explicit user instructions.
+
+- Identify dependencies and the critical path before implementation.
+- Establish shared foundations, interfaces and architectural contracts first.
+- Delegate independent work concurrently to subagents with isolated, minimal context and explicit file ownership.
+- Continue working on non-conflicting tasks while subagents execute.
+- Integrate and verify results centrally.
+- Avoid delegation when coordination overhead exceeds its benefits.
+- Optimize execution time, context usage and total token consumption, not the number of agents.
+- Load [task-coordination-strategies](.agents/skills/task-coordination-strategies/SKILL.md), [parallel-feature-development](.agents/skills/parallel-feature-development/SKILL.md) and [dispatching-parallel-agents](.agents/skills/dispatching-parallel-agents/SKILL.md) when applicable.
+- These skills come from Claude Code-oriented collections. Adapt their `TaskCreate`/`TaskUpdate`/`SendMessage` workflow concepts to this harness (subagents plus the project's own tracking), and never let coordination rules override the app's native/NitroUI constraints.
