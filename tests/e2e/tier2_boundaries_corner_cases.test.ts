@@ -335,18 +335,28 @@ describe('Tier 2 — F1: Stack, Deps & NitroUI Compliance Boundaries', () => {
     }
   })
 
-  test('F1-T2-05: bun run typecheck subprocess exits with code 0 and zero diagnostics', () => {
-    const proc = Bun.spawnSync(['bun', 'run', 'typecheck'], {
+  test('F1-T2-05: bun run typecheck subprocess exits with code 0 and zero diagnostics', async () => {
+    // Bun 1.4 can hang in Bun.spawnSync inside a long parallel bun test run
+    // (oven-sh/bun#46488), leaving an unreaped child and growing memory. Use
+    // the async API with a hard timeout so a stuck typecheck fails the test.
+    const proc = Bun.spawn(['bun', 'run', 'typecheck'], {
       cwd: PROJECT_ROOT,
       stdout: 'pipe',
       stderr: 'pipe',
     })
-    const stdout = new TextDecoder().decode(proc.stdout)
-    const stderr = new TextDecoder().decode(proc.stderr)
-    if (proc.exitCode !== 0) {
-      throw new Error(`typecheck failed (${proc.exitCode}):\n${stdout}\n${stderr}`)
+    const timer = setTimeout(() => proc.kill('SIGKILL'), 60_000)
+    const readPipe = (stream: unknown): Promise<string> =>
+      stream instanceof ReadableStream ? new Response(stream).text() : Promise.resolve('')
+    const [stdout, stderr, exitCode] = await Promise.all([
+      readPipe(proc.stdout),
+      readPipe(proc.stderr),
+      proc.exited,
+    ])
+    clearTimeout(timer)
+    if (exitCode !== 0) {
+      throw new Error(`typecheck failed (${exitCode}):\n${stdout}\n${stderr}`)
     }
-    expect(proc.exitCode).toBe(0)
+    expect(exitCode).toBe(0)
   })
 })
 
