@@ -38,10 +38,12 @@ import { candidateIdentity } from './components/chatLayout'
 import { EnteringView } from './components/EnteringView'
 import { HandoffCard } from './components/HandoffCard'
 import { IntroCard } from './components/IntroCard'
+import { LiveAnswerPreview } from './components/LiveAnswerPreview'
 import { NoteCard } from './components/NoteCard'
 import { ReceiptCard } from './components/ReceiptCard'
 import { SuggestionCard } from './components/SuggestionCard'
 import { UserBubble } from './components/UserBubble'
+import { livePreviewModel } from './livePreview'
 import { type AssistantTurn, useChatSession } from './useChatSession'
 
 type AssistantNavigation = StackNavigationProp<RootStackParamList, 'Asistente'>
@@ -209,6 +211,9 @@ export function AssistantScreen() {
   )
   const alternativesKey = executableAlternatives.map(candidateIdentity).join('|')
   const latestTurn = turns[turns.length - 1]
+  const liveAnswer = interpretation?.answer
+  const liveQuery = interpretation?.query
+  const livePreview = liveAnswer ? livePreviewModel(liveAnswer) : null
 
   const [dataSource] = useState(() =>
     createListDataSource<AssistantListTypes>({
@@ -417,9 +422,19 @@ export function AssistantScreen() {
           </EnteringView>
         ) : null}
 
-        {showLive && !topCandidate && interpretation?.answer ? (
+        {showLive && !topCandidate && liveAnswer ? (
           <EnteringView>
-            <AnswerCard answer={interpretation.answer} onSuggestion={respond} />
+            {livePreview ? (
+              <LiveAnswerPreview
+                answer={liveAnswer}
+                onRespond={() => respond(undefined, liveQuery)}
+              />
+            ) : (
+              <AnswerCard
+                answer={liveAnswer}
+                onSuggestion={(patch) => (liveQuery ? respond(patch, liveQuery) : respond(patch))}
+              />
+            )}
           </EnteringView>
         ) : null}
 

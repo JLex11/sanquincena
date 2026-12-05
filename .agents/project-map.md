@@ -11,7 +11,7 @@
 > (UI y tokens), [docs/patches.md](../docs/patches.md) (parches de NitroUI),
 > [README.md](../README.md) (producto).
 >
-> Revisión: 2026-12-05 · NitroUI 0.3.0 · 864 pruebas en 51 archivos.
+> Revisión: 2026-12-05 · NitroUI 0.3.0 · 874 pruebas en 52 archivos.
 
 ## 1. En 30 segundos
 
@@ -124,7 +124,7 @@ regla sin prueba, créala ahí antes de tocar `projection.ts`, `amortization.ts`
 | `debts/` | `DeudasYPorCobrarScreen` (deudas + por cobrar), `DeudaDetalleScreen` (tabla de cuotas), `DeudaFormSheet`, `PorCobrarFormSheet`, `SimularAbonoSheet`. |
 | `movements/` | `MovimientosYBolsillosScreen` (bolsillos + reglas), `MovimientoFormSheet`, `TransferirBolsillosSheet`, `ConfigurarBolsilloSheet`, `RespaldoJsonSheet`, `FormParts.tsx` (helpers locales). |
 | `profile/` | `PerfilConfigScreen` (nombre, tema, horizonte, respaldo, reset). |
-| `assistant/` | `AssistantScreen` (chat modal, `TurnRow` memoizado, etiqueta de referencia y «Actualizar respuesta» cuando la revisión del store cambió), `useChatSession` (historial de 5 consultas, respuestas congeladas con `stateRevision`, refresco tras pagar/cobrar, undo y chips contextuales), composer, `HandoffCard`, tarjetas de sugerencia/recibo/nota y tarjetas de respuesta (`components/answer/`) para métricas, desglose, tendencia, eventos con «Marcar pagado» y badge «Atrasado», comparación, proyección con minigráfica, deudas con «Pagar cuota», cobros con «Marcar cobrado» y aclaraciones. Incluye `assistantFilterLink.ts` para el deep link, también de rendimientos. | Cualquier cambio del asistente conversacional, consultas, seguimientos, referencias, handoffs, pagos/cobros desde el chat, respuestas vivas, gráficas o composer. |
+| `assistant/` | `AssistantScreen` (chat modal, `TurnRow` memoizado, etiqueta de referencia y «Actualizar respuesta» cuando la revisión del store cambió), `useChatSession` (historial de 5 consultas, respuestas congeladas con `stateRevision`, refresco tras pagar/cobrar, undo y chips contextuales), composer, `HandoffCard`, `LiveAnswerPreview` (modelo compacto en `livePreview.ts` + botón Responder), tarjetas de sugerencia/recibo/nota y tarjetas de respuesta (`components/answer/`) para métricas, desglose, tendencia, eventos con «Marcar pagado» y badge «Atrasado», comparación, proyección con minigráfica, deudas con «Pagar cuota», cobros con «Marcar cobrado» y aclaraciones. Incluye `assistantFilterLink.ts` para el deep link, también de rendimientos. | Cualquier cambio del asistente conversacional, consultas, seguimientos, referencias, handoffs, pagos/cobros desde el chat, respuestas vivas, vista previa, gráficas o composer. |
 
 ### 2.6 Nativos y pruebas
 
@@ -368,6 +368,8 @@ Acción de pantalla
 30. **Las acciones de tarjeta usan el store y dejan undo.** Cobrar y pagar cuota refrescan la respuesta congelada y agregan un recibo con `uncollect_receivable` o `undo_debt_installment`. «Editar» abre `MovimientoFormSheet` por `ruleId`; «Deshacer» sigue cubriendo eliminar.
 31. **Las respuestas congeladas saben si están viejas.** Cada respuesta guarda `stateRevision`; si el store avanzó, `TurnRow` muestra «Actualizar respuesta» y recalcula con el query original. Los refrescos automáticos de pagos/cobros actualizan la revisión.
 32. **Rendimientos se filtra como fuente, no como tipo.** El chip `yield` de Línea temporal selecciona `event.source === 'yield'`; «Pendientes» los excluye y «Todos» los conserva. El deep link del asistente usa `initialFilter: 'yield'`.
+33. **La vista previa es compacta, la respuesta enviada es completa.** `livePreviewModel` resume la respuesta en vivo; «Responder» la congela con el query vivo (`respond(undefined, liveQuery)`). Aclaraciones y comparaciones conservan la tarjeta completa porque sus chips son la interacción.
+34. **El ejemplo incluye un rendimiento histórico sin mover caja.** El asiento `yield_accrual` del sample tiene `cashAffected: false` y deltas 0 para que el saldo inicial siga cuadrando; sirve para probar la consulta y el deep link.
 
 ## 9. Trampas conocidas (retrabajo ya pagado)
 
@@ -402,6 +404,8 @@ Acción de pantalla
 | Una tarjeta quedaba con datos viejos tras guardar un formulario | La respuesta congelada no sabía que el store había cambiado | `stateRevision` + botón «Actualizar respuesta» | Fase 3.4 |
 | Los rendimientos no se podían aislar en Línea temporal | El filtro solo tenía tipo y pendientes | Chip `yield` + deep link desde la tarjeta | Fase 3.4 |
 | «debo 2 millones…» o «me debe Laura 350 mil» se registraban como movimientos | Faltaban marcadores de estado de deuda/cobro | Statement guards antes de la rama interrogativa | Fase 3.4 |
+| La vista previa en vivo mostraba una tarjeta completa | Se reutilizaba `AnswerCard` antes de enviar | `LiveAnswerPreview` compacto + «Responder» | Fase 3.5 |
+| Los chips de la vista previa parcheaban la última consulta congelada | `respond` sin `sourceQuery` priorizaba `lastQueryRef` | Pasar `interpretation.query` como fuente | Fase 3.5 |
 | Tras reiniciar el emulador la app crashea con `registerRoot` | El proceso queda sin el bundle/registro nativo del dev server | Reinstalar/relanzar con `bun run android --device emulator-5554`; no es un bug de la consulta | Entorno |
 | Alias del store duplicados | Se mantenían dos nombres para la misma acción | Usar los nombres canónicos de la sección 7 | Sesión “Limpieza de API…” |
 | Un upgrade “desactiva” accesibilidad, caret o tabs | `patchedDependencies` fija `@0.3.0`; al subir versión el parche no coincide y se omite sin error | Leer y revalidar `docs/patches.md` antes de actualizar | Sesión “Auditar parches…” |
@@ -450,7 +454,7 @@ Protocolo, encadenado progresivo y recetas: [`.agents/skills/sanquincena-device-
 
 ## 12. Mapa de pruebas
 
-Flujos E2E de Argent en `.argent/e2e/`: `seed-sample`, `smoke-tabs`, `quick-add-form`, `assistant-query`, `assistant-followups`, `assistant-contextual-chip`, `assistant-context-references`, `assistant-handoffs`, `assistant-live-refresh` (respuesta obsoleta → actualizar), `assistant-actions`, `assistant-overdue`, `assistant-receipt-pay` y `assistant-event-pay`. Suite: `suite.config.yaml`; `seed-sample` va primero y deja un estado determinista. Reprodúcelos con `argent e2e run .argent/e2e --device <serial>`.
+Flujos E2E de Argent en `.argent/e2e/`: `seed-sample`, `smoke-tabs`, `quick-add-form`, `assistant-query` (usa la vista previa compacta → Responder), `assistant-followups`, `assistant-contextual-chip`, `assistant-context-references`, `assistant-handoffs`, `assistant-live-refresh`, `assistant-actions`, `assistant-overdue`, `assistant-yields-link` (consulta → Ver detalle → filtro Rendimientos), `assistant-receipt-pay` y `assistant-event-pay`. Suite: `suite.config.yaml`; `seed-sample` va primero. Reprodúcelos con `argent e2e run .argent/e2e --device <serial>`.
 
 | Archivo | Qué cubre | Tócalo si… |
 | --- | --- | --- |

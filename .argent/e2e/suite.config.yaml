@@ -11,5 +11,6 @@ tests:
   - assistant-live-refresh
   - assistant-actions
   - assistant-overdue
+  - assistant-yields-link
   - assistant-receipt-pay
   - assistant-event-pay

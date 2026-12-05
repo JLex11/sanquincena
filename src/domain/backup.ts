@@ -141,6 +141,20 @@ export function createSampleFinancialState(todayISO: string = todayISODate()): F
         title: 'Saldo inicial',
         category: 'Apertura',
       },
+      {
+        // Historial de ejemplo ya incluido en el saldo inicial: permite ver
+        // «cuánto rendí» y el filtro de rendimientos sin alterar los bolsillos.
+        id: 'le-2',
+        kind: 'yield_accrual',
+        effectiveDateISO: todayISO,
+        recordedDateISO: todayISO,
+        amount: 12_345,
+        operatingDelta: 0,
+        remuneratedDelta: 0,
+        cashAffected: false,
+        title: 'Rendimiento abonado',
+        category: 'Rendimientos',
+      },
     ],
     rules: [
       {

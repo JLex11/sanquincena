@@ -16,6 +16,10 @@ steps:
       text: "cuanto gaste este mes"
   - await: { visible: { text: 'Este mes · Pagado' } }
   - assert: { visible: { text: 'Gastos' } }
+  # La vista previa compacta se confirma con «Responder».
+  - assert: { visible: { text: 'Responder' } }
+  - tap: { text: 'Responder' }
+  - await: { visible: { text: '1 movimiento pagado' } }
   - tap: { text: 'Cerrar asistente' }
   - await: { visible: { text: 'Ajustar saldo real hoy' } }
   - await: { idle: true }

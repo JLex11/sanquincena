@@ -1,0 +1,20 @@
+version: 2
+requires:
+  platform: android
+steps:
+  - launch: com.sanquincena
+  - await: { visible: { text: 'Ajustar saldo real hoy' } }
+  - run: fragments/open-assistant.yaml
+  - tap: { text: 'Mensaje para el asistente' }
+  - tool: paste
+    args:
+      text: "cuanto rendi este mes"
+  - tap: { text: 'Enviar mensaje' }
+  - await: { visible: { text: 'Rendimientos' } }
+  - assert: { visible: { text: '12.345' } }
+  # El detalle cierra el asistente y abre Línea temporal con el filtro yield.
+  - tap: { text: 'Ver detalle de Rendimientos' }
+  - await: { visible: { text: 'Línea temporal' } }
+  - await: { visible: { text: 'Rendimientos, seleccionado' } }
+  - assert: { visible: { text: 'Filtros activos: Rendimientos' } }
+  - await: { idle: true }
