@@ -57,6 +57,8 @@ export interface FloatingPillProps {
   surface?: boolean
   /** Draws the elevation shadow. Defaults to true. */
   shadow?: boolean
+  /** Fades the pill and blocks interaction. Defaults to false. */
+  disabled?: boolean
 }
 
 export function FloatingPill({
@@ -66,16 +68,18 @@ export function FloatingPill({
   layout,
   surface = true,
   shadow = true,
+  disabled = false,
 }: FloatingPillProps) {
   const { isDark, radii, scheme } = useTheme()
+  const interactive = Boolean(onPress) && !disabled
   const { viewRef, gestureRecognizers } = usePressFeedback({
-    enabled: Boolean(onPress),
+    enabled: interactive,
     onPress: () => onPress?.(),
     pressedScale: 0.95,
   })
-  useAccessibility(viewRef, accessibilityLabel, 'button', Boolean(onPress), false, () =>
-    onPress?.(),
-  )
+  useAccessibility(viewRef, accessibilityLabel, 'button', interactive, false, () => {
+    if (!disabled) onPress?.()
+  })
 
   const fallbackBackground = isDark ? '#2A2A2AE8' : '#FFFFFFEB'
   const pillShadow = safeBoxShadow([
@@ -92,7 +96,7 @@ export function FloatingPill({
       <View
         ref={viewRef}
         gestureRecognizers={gestureRecognizers}
-        isUserInteractionEnabled={Boolean(onPress)}
+        isUserInteractionEnabled={interactive}
         layout={{
           height: FLOATING_HEADER_BAR_HEIGHT,
           flexDirection: 'row',
@@ -100,10 +104,10 @@ export function FloatingPill({
           justifyContent: 'center',
           ...layout,
         }}
-        style={{ cornerRadius: radii.full }}
+        style={{ cornerRadius: radii.full, opacity: disabled ? 0.45 : 1 }}
       >
         <LiquidGlassView
-          interactive={Boolean(onPress)}
+          interactive={interactive}
           colorScheme={scheme}
           layout={{
             height: FLOATING_HEADER_BAR_HEIGHT,
@@ -123,7 +127,7 @@ export function FloatingPill({
     <View
       ref={viewRef}
       gestureRecognizers={gestureRecognizers}
-      isUserInteractionEnabled={Boolean(onPress)}
+      isUserInteractionEnabled={interactive}
       layout={{
         height: FLOATING_HEADER_BAR_HEIGHT,
         flexDirection: 'row',
@@ -134,6 +138,7 @@ export function FloatingPill({
       style={{
         background: surface ? fallbackBackground : undefined,
         cornerRadius: radii.full,
+        opacity: disabled ? 0.45 : 1,
         ...(shadow && pillShadow ? { boxShadow: pillShadow } : {}),
       }}
     >
@@ -147,6 +152,7 @@ export interface FloatingIconButtonProps {
   accessibilityLabel: string
   onPress: () => void
   tintColor?: string
+  disabled?: boolean
 }
 
 export function FloatingIconButton({
@@ -154,12 +160,14 @@ export function FloatingIconButton({
   accessibilityLabel,
   onPress,
   tintColor,
+  disabled = false,
 }: FloatingIconButtonProps) {
   const { colors } = useTheme()
   return (
     <FloatingPill
       onPress={onPress}
       accessibilityLabel={accessibilityLabel}
+      disabled={disabled}
       layout={{ width: FLOATING_HEADER_BAR_HEIGHT }}
     >
       <View
@@ -403,6 +411,37 @@ function ProfileMenuHeaderRow({ profileName, onPress }: ProfileMenuHeaderRowProp
   )
 }
 
+export interface FloatingHeaderFadeProps {
+  /** Height of the atmospheric veil, usually computed from the safe-area inset. */
+  height: number
+}
+
+/** Shared top gradient veil that lets scrolled content glide behind the status bar. */
+export function FloatingHeaderFade({ height }: FloatingHeaderFadeProps) {
+  const { colors } = useTheme()
+  return (
+    <View
+      isUserInteractionEnabled={false}
+      layout={{
+        position: 'absolute',
+        top: 0,
+        left: 0,
+        right: 0,
+        height,
+      }}
+      style={{
+        background: {
+          type: 'linear-gradient',
+          colors: [`${colors.background}FA`, `${colors.background}D8`, `${colors.background}00`],
+          locations: [0, 0.56, 1],
+          start: { x: 0.5, y: 0 },
+          end: { x: 0.5, y: 1 },
+        },
+      }}
+    />
+  )
+}
+
 export interface FloatingHeaderProps {
   title: string
   subtitle?: string
@@ -494,25 +533,7 @@ export function FloatingHeader({
   return (
     <>
       {/* Top atmospheric fade so scrolled content glides behind status bar & floating pills */}
-      <View
-        isUserInteractionEnabled={false}
-        layout={{
-          position: 'absolute',
-          top: 0,
-          left: 0,
-          right: 0,
-          height: fadeHeight,
-        }}
-        style={{
-          background: {
-            type: 'linear-gradient',
-            colors: [`${colors.background}FA`, `${colors.background}D8`, `${colors.background}00`],
-            locations: [0, 0.56, 1],
-            start: { x: 0.5, y: 0 },
-            end: { x: 0.5, y: 1 },
-          },
-        }}
-      />
+      <FloatingHeaderFade height={fadeHeight} />
 
       {/* Floating title pill (top-left) */}
       <View

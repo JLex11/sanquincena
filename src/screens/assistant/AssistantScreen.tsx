@@ -13,7 +13,7 @@ import {
   type ViewRef,
 } from 'nitro-ui-renderer'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Button, useAppKeyboardInset } from '../../components/ui'
+import { Button, getFloatingHeaderContentOffset, useAppKeyboardInset } from '../../components/ui'
 import type {
   AnswerEvent,
   AnswerFilter,
@@ -431,12 +431,6 @@ export function AssistantScreen() {
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.background }}>
-      <ChatHeader
-        onClose={() => navigation.goBack()}
-        onNew={clear}
-        canReset={turns.length > 0 || input.trim() !== ''}
-      />
-
       <View layout={{ flex: 1 }}>
         {showIntro ? (
           <ScrollView
@@ -447,6 +441,7 @@ export function AssistantScreen() {
             <ScrollViewContent
               layout={{
                 paddingHorizontal: spacing.pageMargin,
+                paddingTop: getFloatingHeaderContentOffset(insets.top),
                 paddingBottom: spacing.lg,
               }}
             >
@@ -459,7 +454,7 @@ export function AssistantScreen() {
             renderers={renderers}
             estimatedItemSize={96}
             anchorItem={latestTurn ? { type: 'turn', key: latestTurn.id, alignment: 1 } : undefined}
-            contentPadding={{ top: spacing.lg, bottom: spacing.sm }}
+            contentPadding={{ top: getFloatingHeaderContentOffset(insets.top), bottom: spacing.sm }}
             showsVerticalScrollIndicator={false}
             layout={{ flex: 1 }}
           />
@@ -582,6 +577,12 @@ export function AssistantScreen() {
           inputRef={inputRef}
         />
       </View>
+
+      <ChatHeader
+        onClose={() => navigation.goBack()}
+        onNew={clear}
+        canReset={turns.length > 0 || input.trim() !== ''}
+      />
     </View>
   )
 }

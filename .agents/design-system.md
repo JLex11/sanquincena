@@ -221,6 +221,7 @@ Header flotante de las pantallas raíz de tab. `FloatingHeader` recibe `title`, 
 - `FloatingPill` usa liquid glass cuando está disponible y un fallback translúcido con borde y sombra.
 - `FloatingIconButton` requiere `accessibilityLabel`; `AvatarBadge` muestra iniciales o el ícono de usuario.
 - El título se limita a una línea; el header no reemplaza al header nativo de un detalle.
+- El asistente usa el mismo velo y las mismas píldoras flotantes, pero con el título centrado: cerrar a la izquierda y nueva conversación a la derecha. La conversación pasa por detrás del header y su contenido reserva espacio con `getFloatingHeaderContentOffset`.
 - `QuickAddFab` es la entrada de alta de las pantallas raíz: FAB primario de 56 y menú flotante de acciones. Las pantallas que lo usan suman `QUICK_ADD_CONTENT_INSET` al `paddingBottom` de su scroll.
 
 ### Accesibilidad compartida
