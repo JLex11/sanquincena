@@ -30,6 +30,7 @@ export type QueryKind =
   | 'movements'
   | 'breakdown'
   | 'trend'
+  | 'events'
   | 'balance'
   | 'projection'
   | 'upcoming'
@@ -104,6 +105,14 @@ export interface AnswerClarifySuggestion {
   patch: Partial<QuerySpec>
 }
 
+export interface AnswerComparisonSide {
+  period: { startISO: string; endISO: string }
+  /** Human label, e.g. «Noviembre» or «1–4 nov». */
+  label: string
+  amount: number
+  caption: string
+}
+
 export interface AnswerTrendMonth {
   /** YYYY-MM. */
   monthISO: string
@@ -160,11 +169,28 @@ export type ChatAnswer =
       filter: AnswerFilter
     }
   | {
+      kind: 'comparison'
+      title: string
+      overline: string
+      current: AnswerComparisonSide
+      previous: AnswerComparisonSide
+      /** current.amount - previous.amount; positive means the current period is larger. */
+      delta: number
+      /** Signed percentage change; null when the previous amount is zero. */
+      deltaPercent: number | null
+      direction: 'up' | 'down' | 'equal'
+      scope: QueryScope
+      caption: string
+      footnote?: string
+      filter: AnswerFilter
+    }
+  | {
       kind: 'events'
       title: string
       events: AnswerEvent[]
       total?: number
       hasMore: boolean
+      footnote?: string
       filter: AnswerFilter
       scope?: QueryScope
     }

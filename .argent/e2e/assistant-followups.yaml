@@ -1,0 +1,30 @@
+version: 2
+requires:
+  platform: android
+steps:
+  - launch: com.sanquincena
+  - tap: { x: 0.125, y: 0.9455 }
+  - await: { visible: { text: 'Ajustar saldo real hoy' } }
+  - run: fragments/open-assistant.yaml
+  - tap: { text: 'Mensaje para el asistente' }
+  - tool: paste
+    args:
+      text: "cuanto gaste este mes"
+  - tap: { text: 'Enviar mensaje' }
+  - await: { visible: { text: 'Comparar con el mes anterior' } }
+  # La comparación se pide con el chip, no escribiendo: cubre el patch de la
+  # respuesta congelada y la tarjeta de comparación.
+  - tap: { text: 'Comparar con el mes anterior' }
+  - await: { visible: { text: 'Ver período actual' } }
+  - tap: { text: 'Mensaje para el asistente' }
+  # Follow-up sobre la comparación: debe salir de modo comparación y listar
+  # los movimientos del mismo período.
+  - tool: paste
+    args:
+      text: "muestrame los movimientos"
+  - tap: { text: 'Enviar mensaje' }
+  - await: { visible: { text: 'Total' } }
+  - assert: { visible: { text: 'Pagado' } }
+  - tap: { text: 'Cerrar asistente' }
+  - await: { visible: { text: 'Ajustar saldo real hoy' } }
+  - await: { idle: true }

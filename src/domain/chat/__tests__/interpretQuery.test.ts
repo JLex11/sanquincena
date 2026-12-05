@@ -237,6 +237,196 @@ describe('interpretChatMessage queries', () => {
     }
   })
 
+  test('applies a follow-up period without losing scope or category', () => {
+    let state = createEmptyFinancialState(TODAY)
+    state.initialized = true
+    state.ledger = []
+    state = appendLedgerEntry(state, {
+      kind: 'rule_payment',
+      effectiveDateISO: '2026-12-02',
+      recordedDateISO: '2026-12-02',
+      amount: -100_000,
+      operatingDelta: -100_000,
+      title: 'Mercado',
+      category: 'Comida',
+    })
+    state = appendLedgerEntry(state, {
+      kind: 'rule_payment',
+      effectiveDateISO: '2026-11-10',
+      recordedDateISO: '2026-11-10',
+      amount: -80_000,
+      operatingDelta: -80_000,
+      title: 'Mercado',
+      category: 'Comida',
+    })
+
+    const projection = projectionFor(state)
+    const first = interpretChatMessage('cuanto gaste este mes en comida', {
+      state,
+      todayISO: TODAY,
+      projection,
+    })
+    const follow = interpretChatMessage('y el mes pasado', {
+      state,
+      todayISO: TODAY,
+      projection,
+      lastQuery: first.query,
+    })
+
+    expect(follow.query?.period?.id).toBe('last_month')
+    expect(follow.query?.scope).toBe('paid')
+    expect(follow.query?.category).toBe('Comida')
+    expect(follow.followUp?.period?.id).toBe('last_month')
+    expect(follow.answer?.kind).toBe('metric')
+    if (follow.answer?.kind === 'metric') expect(follow.answer.amount).toBe(80_000)
+  })
+
+  test('patches category and scope while keeping the period', () => {
+    let state = stateWithLedger()
+    state = appendLedgerEntry(state, {
+      kind: 'rule_payment',
+      effectiveDateISO: '2026-12-03',
+      recordedDateISO: '2026-12-03',
+      amount: -30_000,
+      operatingDelta: -30_000,
+      title: 'Taxi',
+      category: 'Transporte',
+    })
+
+    const projection = projectionFor(state)
+    const first = interpretChatMessage('cuanto gaste este mes', {
+      state,
+      todayISO: TODAY,
+      projection,
+    })
+    const transport = interpretChatMessage('y en transporte', {
+      state,
+      todayISO: TODAY,
+      projection,
+      lastQuery: first.query,
+    })
+    expect(transport.query?.category).toBe('Transporte')
+    expect(transport.query?.period?.id).toBe('this_month')
+
+    const pending = interpretChatMessage('y los pendientes', {
+      state,
+      todayISO: TODAY,
+      projection,
+      lastQuery: first.query,
+    })
+    expect(pending.query?.scope).toBe('registered')
+    expect(pending.query?.period?.id).toBe('this_month')
+
+    const income = interpretChatMessage('y los ingresos', {
+      state,
+      todayISO: TODAY,
+      projection,
+      lastQuery: first.query,
+    })
+    expect(income.query?.movementKind).toBe('income')
+    expect(income.answer?.kind).toBe('metric')
+    if (income.answer?.kind === 'metric') expect(income.answer.amount).toBe(2_300_000)
+  })
+
+  test('answers a comparison follow-up with delta and percentage', () => {
+    let state = createEmptyFinancialState(TODAY)
+    state.initialized = true
+    state.ledger = []
+    state = appendLedgerEntry(state, {
+      kind: 'rule_payment',
+      effectiveDateISO: '2026-12-02',
+      recordedDateISO: '2026-12-02',
+      amount: -100_000,
+      operatingDelta: -100_000,
+      title: 'Mercado',
+      category: 'Comida',
+    })
+    state = appendLedgerEntry(state, {
+      kind: 'rule_payment',
+      effectiveDateISO: '2026-11-03',
+      recordedDateISO: '2026-11-03',
+      amount: -80_000,
+      operatingDelta: -80_000,
+      title: 'Mercado',
+      category: 'Comida',
+    })
+
+    const projection = projectionFor(state)
+    const first = interpretChatMessage('cuanto gaste este mes', {
+      state,
+      todayISO: TODAY,
+      projection,
+    })
+    const comparison = interpretChatMessage('comparalo con el mes anterior', {
+      state,
+      todayISO: TODAY,
+      projection,
+      lastQuery: first.query,
+    })
+
+    expect(comparison.query?.compare).toBe('previous_period')
+    expect(comparison.answer?.kind).toBe('comparison')
+    if (comparison.answer?.kind === 'comparison') {
+      expect(comparison.answer.current.amount).toBe(100_000)
+      expect(comparison.answer.previous.amount).toBe(80_000)
+      expect(comparison.answer.delta).toBe(20_000)
+      expect(comparison.answer.deltaPercent).toBe(25)
+      expect(comparison.answer.direction).toBe('up')
+    }
+  })
+
+  test('lists movements for a follow-up without losing the period', () => {
+    const state = stateWithLedger()
+    const projection = projectionFor(state)
+    const first = interpretChatMessage('cuanto gaste este mes', {
+      state,
+      todayISO: TODAY,
+      projection,
+    })
+    const events = interpretChatMessage('muestrame los movimientos', {
+      state,
+      todayISO: TODAY,
+      projection,
+      lastQuery: first.query,
+    })
+
+    expect(events.query?.kind).toBe('events')
+    expect(events.query?.period?.id).toBe('this_month')
+    expect(events.answer?.kind).toBe('events')
+    if (events.answer?.kind === 'events') {
+      expect(events.answer.events.length).toBeGreaterThan(0)
+      expect(events.answer.total).toBe(165_000)
+      expect(events.answer.scope).toBe('paid')
+    }
+  })
+
+  test('never turns a registration into a follow-up', () => {
+    const state = stateWithLedger()
+    const projection = projectionFor(state)
+    const first = interpretChatMessage('cuanto gaste este mes', {
+      state,
+      todayISO: TODAY,
+      projection,
+    })
+    const result = interpretChatMessage('gaste 50 mil en almuerzo', {
+      state,
+      todayISO: TODAY,
+      projection,
+      lastQuery: first.query,
+    })
+
+    expect(result.followUp).toBeUndefined()
+    expect(result.query).toBeUndefined()
+    expect(result.answer).toBeUndefined()
+    expect(result.parsed.intent).toBe('create_movement')
+    expect(result.candidates.length).toBeGreaterThan(0)
+    const created = result.candidates[0]
+    expect(created?.intent).toBe('create_movement')
+    if (created?.intent === 'create_movement') {
+      expect(created.registrationMode).toBe('register_and_pay')
+    }
+  })
+
   test('uses yesterday for a past query', () => {
     const state = stateWithLedger()
     const yesterday = appendLedgerEntry(state, {

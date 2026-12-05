@@ -1,5 +1,6 @@
 import { addDaysISO, daysInMonth, formatCOP, formatSpanishDate } from '../../format'
 import type { FinancialState, ProjectionResult } from '../../types'
+import { comparisonPeriodFor, rangeLabel } from './comparison'
 import { buildQueryLedger } from './ledger'
 import { parseQueryPeriod } from './period'
 import type {
@@ -47,6 +48,7 @@ const SHORT_MONTH_NAMES_ES = [
 
 const MAX_BREAKDOWN_ROWS = 5
 const MAX_UPCOMING_EVENTS = 10
+const MAX_MOVEMENT_EVENTS = 10
 const MAX_PROJECTION_POINTS = 30
 const MAX_TREND_MONTHS = 120
 const DEFAULT_UPCOMING_DAYS = 30
@@ -211,7 +213,7 @@ function defaultPeriod(spec: QuerySpec, todayISO: string): QueryPeriod {
     const horizon = finiteHorizon(spec.horizonDays)
     return upcomingPeriod(todayISO, horizon)
   }
-  if (spec.kind === 'movements' || spec.kind === 'breakdown') {
+  if (spec.kind === 'movements' || spec.kind === 'breakdown' || spec.kind === 'events') {
     return monthToDatePeriod(todayISO)
   }
   if (spec.kind === 'projection') {
@@ -501,6 +503,80 @@ function buildMovements(spec: QuerySpec, state: FinancialState, todayISO: string
   }
   if (secondary) answer.secondary = secondary
   if (footnote) answer.footnote = footnote
+  return answer
+}
+
+/**
+ * Movement events for a period. Paid reads the ledger; registered reads the
+ * projection. Scope 'all' keeps the paid series only and notes it, matching
+ * the trend policy: never sum paid and registered together.
+ */
+function buildMovementEvents(spec: QuerySpec, state: FinancialState, todayISO: string): ChatAnswer {
+  const period = resolvePeriod(spec, state, todayISO)
+  const scope = spec.scope ?? 'paid'
+  const movementKind: MovementBucket = spec.movementKind === 'income' ? 'income' : 'expense'
+  const dataScope: 'paid' | 'registered' = scope === 'registered' ? 'registered' : 'paid'
+  const ledger = buildQueryLedger(state, period.startISO, period.endISO, dataScope, todayISO)
+
+  const rows = ledger.entries
+    .filter((entry) => matchesCategory(entry, spec.category) && matchesPocket(entry, spec.pocketId))
+    .filter((entry) => bucketOf(entry) === movementKind)
+
+  // Reversals are corrections, not movements: drop the reversal and the row it
+  // undoes, so the list and the total agree.
+  const activeRows = activeCountRows(rows)
+
+  if (activeRows.length === 0) {
+    return {
+      kind: 'clarify',
+      title: 'Sin movimientos',
+      // The list would show the paid series even when the requested scope was
+      // 'all', so the empty copy must describe that same series.
+      body: noRowsBody(dataScope, movementKind, period.label),
+      suggestions: movementSuggestions(todayISO, period),
+    }
+  }
+
+  const sorted = [...activeRows].sort((a, b) => {
+    const byDate = a.dateISO.localeCompare(b.dateISO)
+    const order = byDate !== 0 ? byDate : a.key.localeCompare(b.key)
+    return period.direction === 'future' ? order : -order
+  })
+
+  const events: AnswerEvent[] = sorted.slice(0, MAX_MOVEMENT_EVENTS).map((entry) => {
+    const event: AnswerEvent = {
+      key: entry.key,
+      dateISO: entry.dateISO,
+      title: entry.title,
+      category: entry.category,
+      amount: entryMagnitude(entry),
+      kind: bucketOf(entry),
+      source: dataScope === 'paid' ? 'ledger' : 'rule',
+      recordStatus: entry.recordStatus,
+      unknownAmount: entry.unknownAmount,
+    }
+    if (entry.pocketId) event.pocketId = entry.pocketId
+    if (entry.estimatedDate) event.estimatedDate = true
+    return event
+  })
+
+  const title =
+    spec.movementKind === 'income'
+      ? 'Ingresos'
+      : spec.movementKind === 'expense'
+        ? 'Gastos'
+        : 'Movimientos'
+
+  const answer: ChatAnswer = {
+    kind: 'events',
+    title,
+    events,
+    total: safeSum(sorted.map((entry) => entryMagnitude(entry))),
+    hasMore: sorted.length > MAX_MOVEMENT_EVENTS,
+    filter: baseFilter(spec, period, dataScope, movementKind),
+    scope: dataScope,
+  }
+  if (scope === 'all') answer.footnote = 'Solo pagado; el registrado no está incluido.'
   return answer
 }
 
@@ -999,8 +1075,110 @@ function buildTrend(spec: QuerySpec, state: FinancialState, todayISO: string): C
   return answer
 }
 
-/** Builds a frozen answer from a query contract. Pure and deterministic. */
-export function buildAnswer(
+const COMPARABLE_KINDS: ReadonlySet<QuerySpec['kind']> = new Set([
+  'movements',
+  'breakdown',
+  'events',
+  'trend',
+])
+
+/** Base answers must never see 'compare' and try to resolve a comparison again. */
+function withoutCompare(spec: QuerySpec): QuerySpec {
+  if (spec.compare === undefined) return spec
+  const { compare: _compare, ...rest } = spec
+  return rest
+}
+
+function comparisonCurrentPeriod(
+  spec: QuerySpec,
+  state: FinancialState,
+  todayISO: string,
+): QueryPeriod {
+  // A trend without an explicit period uses its own six-month window; every
+  // other kind uses the normal default period.
+  if (spec.kind === 'trend' && spec.period === undefined) return trendDefaultPeriod(todayISO)
+  return resolvePeriod(spec, state, todayISO)
+}
+
+interface ComparisonValue {
+  amount: number
+  caption: string
+}
+
+function comparisonValue(answer: ChatAnswer, spec: QuerySpec): ComparisonValue {
+  switch (answer.kind) {
+    case 'metric':
+      return { amount: finiteOrZero(answer.amount), caption: answer.caption }
+    case 'breakdown':
+      return { amount: finiteOrZero(answer.total), caption: answer.caption }
+    case 'events': {
+      const amount = answer.total ?? safeSum(answer.events.map((event) => event.amount))
+      const scope = answer.scope === 'registered' ? 'registered' : 'paid'
+      return {
+        amount: finiteOrZero(amount),
+        caption: movementCaption(answer.events.length, scope),
+      }
+    }
+    case 'trend': {
+      const bucket = spec.movementKind === 'income' ? 'income' : 'expense'
+      return {
+        amount: safeSum(answer.months.map((month) => month[bucket])),
+        caption: answer.caption,
+      }
+    }
+    case 'clarify':
+      return { amount: 0, caption: 'Sin movimientos' }
+    default:
+      return { amount: 0, caption: '' }
+  }
+}
+
+function comparisonFilter(answer: ChatAnswer): AnswerFilter | null {
+  switch (answer.kind) {
+    case 'metric':
+    case 'trend':
+    case 'events':
+      return answer.filter
+    default:
+      return null
+  }
+}
+
+function comparisonFootnote(answer: ChatAnswer): string | undefined {
+  switch (answer.kind) {
+    case 'metric':
+    case 'breakdown':
+    case 'trend':
+      return answer.footnote
+    case 'events':
+      return answer.footnote
+    default:
+      return undefined
+  }
+}
+
+function comparisonTitle(answer: ChatAnswer, spec: QuerySpec): string {
+  if (answer.kind !== 'clarify') return answer.title
+  const noun = movementNoun(spec.movementKind)
+  return noun.charAt(0).toUpperCase() + noun.slice(1)
+}
+
+/** The comparison uses the primary series of the base answer, so its badge must match. */
+function comparisonScope(answer: ChatAnswer, spec: QuerySpec): QueryScope {
+  switch (answer.kind) {
+    case 'metric':
+    case 'breakdown':
+      // Scope 'all' still shows paid as the primary figure in these cards.
+      return answer.scope === 'registered' ? 'registered' : 'paid'
+    case 'trend':
+    case 'events':
+      return answer.scope ?? spec.scope ?? 'paid'
+    default:
+      return spec.scope ?? 'paid'
+  }
+}
+
+function buildBaseAnswer(
   spec: QuerySpec,
   state: FinancialState,
   todayISO: string,
@@ -1009,9 +1187,76 @@ export function buildAnswer(
   if (spec.kind === 'movements') return buildMovements(spec, state, todayISO)
   if (spec.kind === 'trend') return buildTrend(spec, state, todayISO)
   if (spec.kind === 'breakdown') return buildBreakdown(spec, state, todayISO)
+  if (spec.kind === 'events') return buildMovementEvents(spec, state, todayISO)
   if (spec.kind === 'balance') return buildBalance(state)
   if (spec.kind === 'debts') return buildDebts(state, todayISO, projection)
   if (spec.kind === 'receivables') return buildReceivables(state)
   if (spec.kind === 'upcoming') return buildUpcoming(spec, todayISO, projection)
   return buildProjection(spec, todayISO, projection)
+}
+
+/** Builds a frozen answer from a query contract. Pure and deterministic. */
+export function buildAnswer(
+  spec: QuerySpec,
+  state: FinancialState,
+  todayISO: string,
+  projection: ProjectionResult,
+): ChatAnswer {
+  const baseSpec = withoutCompare(spec)
+  if (!spec.compare || !COMPARABLE_KINDS.has(spec.kind)) {
+    return buildBaseAnswer(baseSpec, state, todayISO, projection)
+  }
+
+  const currentPeriod = comparisonCurrentPeriod(baseSpec, state, todayISO)
+  const previousPeriod = comparisonPeriodFor(currentPeriod, todayISO, spec.compare)
+  if (previousPeriod === null) return buildBaseAnswer(baseSpec, state, todayISO, projection)
+
+  const currentAnswer = buildBaseAnswer(baseSpec, state, todayISO, projection)
+  const previousSpec: QuerySpec = { ...baseSpec, period: previousPeriod }
+  const previousAnswer = buildBaseAnswer(previousSpec, state, todayISO, projection)
+
+  const currentValue = comparisonValue(currentAnswer, baseSpec)
+  const previousValue = comparisonValue(previousAnswer, previousSpec)
+  const delta = currentValue.amount - previousValue.amount
+  const deltaPercent = previousValue.amount === 0 ? null : (delta / previousValue.amount) * 100
+  const direction = delta > 0 ? 'up' : delta < 0 ? 'down' : 'equal'
+
+  const currentLabel =
+    rangeLabel(currentPeriod.startISO, currentPeriod.endISO, todayISO) || currentPeriod.label
+  const previousLabel =
+    previousPeriod.label || rangeLabel(previousPeriod.startISO, previousPeriod.endISO, todayISO)
+  const scope = comparisonScope(currentAnswer, baseSpec)
+  const filter =
+    comparisonFilter(currentAnswer) ??
+    baseFilter(baseSpec, currentPeriod, scope, baseSpec.movementKind)
+  const notes: string[] = []
+  if (spec.scope === 'all') notes.push('Solo pagado; el registrado no está incluido.')
+  const baseFootnote = comparisonFootnote(currentAnswer)
+  if (baseFootnote) notes.push(baseFootnote)
+
+  const answer: Extract<ChatAnswer, { kind: 'comparison' }> = {
+    kind: 'comparison',
+    title: comparisonTitle(currentAnswer, baseSpec),
+    overline: `${currentLabel} vs ${previousLabel}`,
+    current: {
+      period: { startISO: currentPeriod.startISO, endISO: currentPeriod.endISO },
+      label: currentLabel,
+      amount: currentValue.amount,
+      caption: currentValue.caption,
+    },
+    previous: {
+      period: { startISO: previousPeriod.startISO, endISO: previousPeriod.endISO },
+      label: previousLabel,
+      amount: previousValue.amount,
+      caption: previousValue.caption,
+    },
+    delta,
+    deltaPercent,
+    direction,
+    scope,
+    caption: `Comparado con ${previousLabel}`,
+    filter,
+  }
+  if (notes.length > 0) answer.footnote = notes.join(' · ')
+  return answer
 }

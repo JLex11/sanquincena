@@ -14,6 +14,10 @@
 >
 > **Fase 2.2 implementada:** tendencia mensual, pestañas pagado/registrado en el desglose,
 > minigráfica nativa de proyección y deep link con filtros a Línea temporal.
+>
+> **Fase 2.3 implementada:** seguimientos («y el mes pasado», «y en comida», «solo lo pagado»,
+> «y los pendientes», «muéstrame los movimientos»), comparación con período anterior o mismo
+> período del año pasado (delta y porcentaje) y listas de movimientos pagados/registrados.
 
 ## 1. Objetivo
 

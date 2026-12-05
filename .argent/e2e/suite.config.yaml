@@ -3,3 +3,4 @@ tests:
   - smoke-tabs
   - quick-add-form
   - assistant-query
+  - assistant-followups

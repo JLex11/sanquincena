@@ -284,7 +284,10 @@ export function AssistantScreen() {
           </EnteringView>
         ) : null}
 
-        {showLive && !topCandidate && interpretation?.parsed.intent === 'create_movement' ? (
+        {showLive &&
+        !topCandidate &&
+        interpretation?.answer === undefined &&
+        interpretation?.parsed.intent === 'create_movement' ? (
           <ClarifyCard missing={[]} onOpenForm={openForm} />
         ) : null}
 

@@ -1,6 +1,7 @@
 import type { ChatAnswer } from '../../../../domain/chat/query/types'
 import { BreakdownAnswer } from './BreakdownAnswer'
 import { ClarifyAnswer } from './ClarifyAnswer'
+import { ComparisonAnswer } from './ComparisonAnswer'
 import { DebtsAnswer } from './DebtsAnswer'
 import { EventsAnswer } from './EventsAnswer'
 import { MetricAnswer } from './MetricAnswer'
@@ -24,6 +25,10 @@ export function AnswerCard({ answer, onSuggestion, onOpenFilter }: AnswerCardPro
       return <BreakdownAnswer answer={answer} onOpenFilter={onOpenFilter} />
     case 'trend':
       return <TrendAnswer answer={answer} />
+    case 'comparison':
+      return (
+        <ComparisonAnswer answer={answer} onSuggestion={onSuggestion} onOpenFilter={onOpenFilter} />
+      )
     case 'events':
       return <EventsAnswer answer={answer} onOpenFilter={onOpenFilter} />
     case 'projection':

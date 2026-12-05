@@ -209,6 +209,18 @@ export function EventsAnswer({ answer, onOpenFilter }: EventsAnswerProps) {
         </View>
       ) : null}
 
+      {answer.footnote ? (
+        <Text
+          color={colors.onSurfaceVariant}
+          fontSize={typography.bodySm.fontSize}
+          lineHeight={typography.bodySm.lineHeight}
+          fontWeight={typography.bodySm.fontWeight}
+          numberOfLines={3}
+        >
+          {answer.footnote}
+        </Text>
+      ) : null}
+
       {showExpand ? (
         <Button
           variant="ghost"

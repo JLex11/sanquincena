@@ -1,0 +1,461 @@
+import { parseAmounts } from '../amounts'
+import { findPockets, hasAnyPhrase, isStopword } from '../lexicon'
+import type { NormalizedToken } from '../normalize'
+import { normalizeText, tokenizeNormalized } from '../normalize'
+import { parseChatMessage } from '../parse'
+import { segmentGluedText } from '../segment'
+import type { CategoryEntity, PocketEntity, TextSpan } from '../types'
+import { parseQueryPeriod } from './period'
+import type { QueryKind, QueryScope, QuerySpec } from './types'
+
+const FOLLOW_UP_KINDS: ReadonlySet<QueryKind> = new Set<QueryKind>([
+  'movements',
+  'breakdown',
+  'trend',
+  'events',
+  'upcoming',
+])
+
+const REGISTRATION_VERBS: ReadonlySet<string> = new Set<string>([
+  'gaste',
+  'gastar',
+  'pague',
+  'pagar',
+  'compre',
+  'comprar',
+  'recibi',
+  'recibir',
+  'ingrese',
+  'ingresar',
+  'cobre',
+  'cobrar',
+  'anota',
+  'anotar',
+  'registra',
+  'registrar',
+  'agrega',
+  'agregar',
+  'crea',
+  'crear',
+  'vendi',
+  'gane',
+  'saque',
+  'abone',
+])
+
+const REGISTRATION_PHRASES = ['me llego', 'me pagaron'] as const
+
+// A full question is not a follow-up. The kind words (gráfica, tendencia,
+// mensual, evolución, por mes) are deliberately absent: they are valid patches.
+const STRONG_QUERY_MARKERS = [
+  'cuanto',
+  'cuanta',
+  'cuantos',
+  'cuantas',
+  'como voy',
+  'que pagos',
+  'que viene',
+  'que vienen',
+  'debo',
+  'saldo',
+  'quien',
+  'cuando',
+  'desglose',
+  'proyeccion',
+  'presupuesto',
+] as const
+
+// Longest first so "compara lo" is removed as a unit when segmentation has
+// already split "compáralo".
+const COMPARISON_MARKERS = [
+  'compara lo',
+  'comparalo',
+  'comparacion',
+  'comparado',
+  'comparar',
+  'compara',
+  'frente al',
+  'frente a',
+  'versus',
+  'vs',
+  'contra',
+] as const
+
+const PREVIOUS_PERIOD_PHRASES = [
+  'mes anterior',
+  'mes pasado',
+  'periodo anterior',
+  'semana pasada',
+] as const
+
+const SAME_PERIOD_LAST_YEAR_PHRASES = [
+  'mismo mes del ano pasado',
+  'mismo periodo del ano pasado',
+  'ano pasado',
+] as const
+
+const INCOME_KIND_TOKENS = ['ingreso', 'ingresos', 'sueldo', 'salario', 'nomina', 'prima'] as const
+
+const EXPENSE_KIND_TOKENS = ['gasto', 'gastos', 'compra', 'compras'] as const
+
+const MOVEMENT_KIND_TOKENS: ReadonlySet<string> = new Set<string>([
+  ...INCOME_KIND_TOKENS,
+  ...EXPENSE_KIND_TOKENS,
+])
+
+const PAID_MARKERS = ['solo lo pagado', 'solo pagado', 'solo pagados', 'pagado', 'pagados'] as const
+
+const ALL_MARKERS = [
+  'incluye pendientes',
+  'incluir pendientes',
+  'incluyendo pendientes',
+  'con pendientes',
+] as const
+
+// "y los pendientes" reads as "the registered plan", while "incluye
+// pendientes" means both sources. Keep that documented distinction.
+const REGISTERED_MARKERS = [
+  'y los pendientes',
+  'solo pendientes',
+  'solo lo registrado',
+  'solo registrado',
+  'registrado',
+  'registrados',
+  'anotado',
+  'anotados',
+] as const
+
+const EVENT_MARKERS = [
+  'muestrame los movimientos',
+  'muestrame movimientos',
+  'ver movimientos',
+  'los movimientos',
+  'lista de movimientos',
+  'detalle de movimientos',
+] as const
+
+const TREND_MARKERS = [
+  'grafica',
+  'grafico',
+  'tendencia',
+  'por mes',
+  'mensual',
+  'evolucion',
+] as const
+
+const UPCOMING_MARKERS = ['proximos pagos', 'pagos'] as const
+
+const ARTICLES: ReadonlySet<string> = new Set<string>(['el', 'la', 'los', 'las'])
+
+const PREPOSITIONS: ReadonlySet<string> = new Set<string>([
+  'en',
+  'de',
+  'del',
+  'por',
+  'para',
+  'con',
+  'sobre',
+  'desde',
+  'hasta',
+  'sin',
+  'al',
+])
+
+const MONTH_WORDS = [
+  'enero',
+  'febrero',
+  'marzo',
+  'abril',
+  'mayo',
+  'junio',
+  'julio',
+  'agosto',
+  'septiembre',
+  'setiembre',
+  'octubre',
+  'noviembre',
+  'diciembre',
+  'ene',
+  'feb',
+  'mar',
+  'abr',
+  'may',
+  'jun',
+  'jul',
+  'ago',
+  'sep',
+  'set',
+  'oct',
+  'nov',
+  'dic',
+] as const
+
+// Everything a safe follow-up may say besides categories and pockets.
+const FOLLOW_UP_WORDS: ReadonlySet<string> = new Set<string>([
+  'y',
+  'e',
+  'o',
+  'ahora',
+  'entonces',
+  'solo',
+  'solamente',
+  'tambien',
+  'incluye',
+  'incluir',
+  'incluyendo',
+  'con',
+  'sin',
+  'ver',
+  'muestra',
+  'muestrame',
+  'mostrar',
+  'mostrame',
+  'detalle',
+  'lista',
+  'movimientos',
+  'grafica',
+  'grafico',
+  'graficas',
+  'graficos',
+  'tendencia',
+  'evolucion',
+  'mensual',
+  'pagos',
+  'proximo',
+  'proxima',
+  'proximos',
+  'proximas',
+  ...INCOME_KIND_TOKENS,
+  ...EXPENSE_KIND_TOKENS,
+  'pagado',
+  'pagados',
+  'pendiente',
+  'pendientes',
+  'registrado',
+  'registrados',
+  'anotado',
+  'anotados',
+  'hoy',
+  'ayer',
+  'manana',
+  'anteayer',
+  'semana',
+  'mes',
+  'ano',
+  'periodo',
+  'pasado',
+  'pasada',
+  'anterior',
+  'previo',
+  'previa',
+  'este',
+  'esta',
+  'ultimo',
+  'ultima',
+  'ultimos',
+  'ultimas',
+  'mismo',
+  'misma',
+  'siguiente',
+  'siguientes',
+  'dia',
+  'dias',
+  'historial',
+  'siempre',
+  'compara',
+  'comparar',
+  'comparado',
+  'comparacion',
+  'versus',
+  'contra',
+  'frente',
+  ...MONTH_WORDS,
+])
+
+function normalizeFollowUp(text: string): string {
+  return segmentGluedText(normalizeText(text).text)
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+/** Removes whole-word phrases and collapses the remaining whitespace. */
+function stripPhrases(text: string, phrases: readonly string[]): string {
+  let result = text
+  for (const phrase of phrases) {
+    if (phrase === '') continue
+    const pattern = new RegExp(`(^|[^a-z0-9])${escapeRegExp(phrase)}(?=$|[^a-z0-9])`, 'g')
+    result = result.replace(pattern, '$1 ')
+  }
+  return result.replace(/\s+/g, ' ').trim()
+}
+
+function hasRegistrationVerb(text: string): boolean {
+  for (const token of tokenizeNormalized(text)) {
+    if (REGISTRATION_VERBS.has(token.text)) return true
+  }
+  return hasAnyPhrase(text, REGISTRATION_PHRASES)
+}
+
+function detectMovementKind(text: string): 'income' | 'expense' | undefined {
+  let income = false
+  let expense = false
+  for (const token of tokenizeNormalized(text)) {
+    if ((INCOME_KIND_TOKENS as readonly string[]).includes(token.text)) income = true
+    if ((EXPENSE_KIND_TOKENS as readonly string[]).includes(token.text)) expense = true
+  }
+  if (income && !expense) return 'income'
+  if (expense && !income) return 'expense'
+  return undefined
+}
+
+function detectScope(text: string): QueryScope | undefined {
+  if (hasAnyPhrase(text, PAID_MARKERS)) return 'paid'
+  if (hasAnyPhrase(text, ALL_MARKERS)) return 'all'
+  if (hasAnyPhrase(text, REGISTERED_MARKERS)) return 'registered'
+  return undefined
+}
+
+function detectKind(text: string): QueryKind | undefined {
+  if (hasAnyPhrase(text, EVENT_MARKERS)) return 'events'
+  if (hasAnyPhrase(text, TREND_MARKERS)) return 'trend'
+  if (hasAnyPhrase(text, UPCOMING_MARKERS)) return 'upcoming'
+  return undefined
+}
+
+function overlaps(span: TextSpan, other: TextSpan): boolean {
+  return span.start < other.end && other.start < span.end
+}
+
+function overlapsAny(span: TextSpan, spans: readonly TextSpan[]): boolean {
+  return spans.some((other) => overlaps(span, other))
+}
+
+function tokenIndexAt(tokens: readonly NormalizedToken[], index: number): number {
+  return tokens.findIndex((token) => index >= token.start && index < token.end)
+}
+
+/**
+ * A category is only safe when it reads as a filter: "en comida", "solo
+ * transporte". "y el arriendo" and "compra pan" read as a new registration,
+ * so their category is left unconsumed for the leftover guard to reject.
+ */
+function isSafeCategory(category: CategoryEntity, tokens: readonly NormalizedToken[]): boolean {
+  const index = tokenIndexAt(tokens, category.start)
+  if (index <= 0) return true
+
+  const previous = tokens[index - 1]
+  if (previous === undefined) return true
+  if (MOVEMENT_KIND_TOKENS.has(previous.text)) return false
+  if (!ARTICLES.has(previous.text)) return true
+
+  const beforeArticle = tokens[index - 2]
+  return beforeArticle !== undefined && PREPOSITIONS.has(beforeArticle.text)
+}
+
+function categoryWithoutMovementKind(
+  categories: readonly CategoryEntity[],
+  tokens: readonly NormalizedToken[],
+): CategoryEntity[] {
+  const movementSpans: TextSpan[] = tokens
+    .filter((token) => MOVEMENT_KIND_TOKENS.has(token.text))
+    .map((token) => ({ start: token.start, end: token.end }))
+
+  return categories.filter(
+    (category) => !overlapsAny(category, movementSpans) && isSafeCategory(category, tokens),
+  )
+}
+
+function collectConsumed(
+  categories: readonly CategoryEntity[],
+  pockets: readonly PocketEntity[],
+): TextSpan[] {
+  return [
+    ...categories.map((category) => ({ start: category.start, end: category.end })),
+    ...pockets.map((pocket) => ({ start: pocket.start, end: pocket.end })),
+  ]
+}
+
+function hasOnlyFollowUpVocabulary(text: string, consumed: readonly TextSpan[]): boolean {
+  for (const token of tokenizeNormalized(text)) {
+    if (overlapsAny(token, consumed)) continue
+    if (isStopword(token.text)) continue
+    if (FOLLOW_UP_WORDS.has(token.text)) continue
+    return false
+  }
+  return true
+}
+
+/**
+ * Reads a short follow-up that patches the previous query, e.g. "y el mes
+ * pasado", "solo lo pagado" or "compáralo con el mes anterior".
+ *
+ * Returns only the fields that change and never mutates `lastQuery`. Anything
+ * that looks like a new registration or a full question returns null.
+ */
+export function parseFollowUp(
+  text: string,
+  lastQuery: QuerySpec,
+  todayISO: string,
+): Partial<QuerySpec> | null {
+  if (!FOLLOW_UP_KINDS.has(lastQuery.kind)) return null
+
+  const normalized = normalizeFollowUp(text)
+  if (normalized === '') return null
+  if (parseAmounts(normalized).length > 0) return null
+  if (hasRegistrationVerb(normalized)) return null
+  if (hasAnyPhrase(normalized, STRONG_QUERY_MARKERS)) return null
+
+  const hasComparison = hasAnyPhrase(normalized, COMPARISON_MARKERS)
+  const compare = hasComparison
+    ? hasAnyPhrase(normalized, SAME_PERIOD_LAST_YEAR_PHRASES)
+      ? 'same_period_last_year'
+      : hasAnyPhrase(normalized, PREVIOUS_PERIOD_PHRASES)
+        ? 'previous_period'
+        : undefined
+    : undefined
+
+  // Strip the comparison target before reading a period, so "compáralo con
+  // el mes pasado" compares instead of replacing the current period.
+  const stripped = hasComparison
+    ? stripPhrases(normalized, [
+        ...COMPARISON_MARKERS,
+        ...PREVIOUS_PERIOD_PHRASES,
+        ...SAME_PERIOD_LAST_YEAR_PHRASES,
+      ])
+    : normalized
+
+  const period =
+    parseQueryPeriod(stripped, todayISO, lastQuery.period?.direction ?? 'current') ?? undefined
+  const movementKind = detectMovementKind(stripped)
+  const scope = detectScope(stripped)
+  const kind = detectKind(stripped)
+
+  const tokens = tokenizeNormalized(stripped)
+  const pockets = findPockets(stripped)
+  const parsed = parseChatMessage(stripped, { todayISO })
+  let categories = categoryWithoutMovementKind(parsed.entities.categories, tokens)
+  categories = categories.filter((category) => !overlapsAny(category, pockets))
+
+  const category = categories[0]?.category
+  const pocketId = pockets[0]?.pocketId
+
+  if (!hasOnlyFollowUpVocabulary(stripped, collectConsumed(categories, pockets))) {
+    return null
+  }
+
+  const patch: Partial<QuerySpec> = {}
+  if (compare !== undefined) patch.compare = compare
+  // Switching to a list or a chart leaves comparison mode: the user wants the
+  // new view for the period, not two views compared.
+  if (kind !== undefined && compare === undefined) patch.compare = undefined
+  if (period !== undefined) patch.period = period
+  if (movementKind !== undefined) patch.movementKind = movementKind
+  if (scope !== undefined) patch.scope = scope
+  if (category !== undefined) patch.category = category
+  if (pocketId !== undefined) patch.pocketId = pocketId
+  if (kind !== undefined) patch.kind = kind
+
+  return Object.keys(patch).length > 0 ? patch : null
+}

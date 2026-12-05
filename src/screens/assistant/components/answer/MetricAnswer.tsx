@@ -40,6 +40,10 @@ export function MetricAnswer({ answer, onSuggestion, onOpenFilter }: MetricAnswe
   const secondaryAmountLabel = answer.secondary ? formatCOP(answer.secondary.amount) : ''
   const scope = scopeLabel(answer.scope)
   const chip = getPendingChip(answer)
+  const compareChip: SuggestionChip | undefined =
+    answer.filter.period && answer.scope
+      ? { label: 'Comparar con el mes anterior', patch: { compare: 'previous_period' } }
+      : undefined
 
   useAccessibility(
     summaryRef,
@@ -146,16 +150,29 @@ export function MetricAnswer({ answer, onSuggestion, onOpenFilter }: MetricAnswe
         </View>
       ) : null}
 
-      {chip ? (
-        <Button
-          variant="subtle"
-          size="sm"
-          title={chip.label}
-          accessibilityLabel={chip.label}
-          disabled={!onSuggestion}
-          onPress={() => onSuggestion?.(chip.patch)}
-          layout={{ alignSelf: 'flex-start' }}
-        />
+      {compareChip || chip ? (
+        <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+          {compareChip ? (
+            <Button
+              variant="subtle"
+              size="sm"
+              title={compareChip.label}
+              accessibilityLabel={compareChip.label}
+              disabled={!onSuggestion}
+              onPress={() => onSuggestion?.(compareChip.patch)}
+            />
+          ) : null}
+          {chip ? (
+            <Button
+              variant="subtle"
+              size="sm"
+              title={chip.label}
+              accessibilityLabel={chip.label}
+              disabled={!onSuggestion}
+              onPress={() => onSuggestion?.(chip.patch)}
+            />
+          ) : null}
+        </View>
       ) : null}
 
       {answer.footnote ? (

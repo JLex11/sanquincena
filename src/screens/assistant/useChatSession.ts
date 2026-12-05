@@ -75,6 +75,7 @@ export function useChatSession(): ChatSession {
         state,
         todayISO,
         projection: fullYearProjection,
+        lastQuery: lastQueryRef.current ?? undefined,
       }),
     [fullYearProjection, state, todayISO],
   )
@@ -141,8 +142,8 @@ export function useChatSession(): ChatSession {
       const chosen = candidate ?? current?.candidates[0] ?? topCandidate
 
       if (!chosen) {
-        if (current?.answer && current.parsed.query) {
-          appendAnswerPair(text, current.answer, current.parsed.query)
+        if (current?.answer && current.query) {
+          appendAnswerPair(text, current.answer, current.query)
           setInput('')
           setInterpretation(null)
           focusInput()

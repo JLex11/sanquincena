@@ -2,6 +2,7 @@ import type {
   AnswerEvent,
   AnswerFilter,
   AnswerTrendMonth,
+  ChatAnswer,
   QueryScope,
 } from '../../../../domain/chat/query/types'
 import { formatCOP, formatSpanishDate } from '../../../../domain/format'
@@ -144,4 +145,52 @@ export function trendMonthAccessibleLabel(
     parts.push(`Ingreso ${formatCOP(trendAmount(month.income))}`)
   }
   return parts.join('. ')
+}
+
+export type ComparisonAnswerData = Extract<ChatAnswer, { kind: 'comparison' }>
+
+/** Display amount: always non-negative COP, invalid values become zero. */
+function comparisonAmount(value: number): number {
+  if (!Number.isFinite(value)) return 0
+  return Math.abs(value)
+}
+
+/** "más" / "menos" / "Sin cambio" — purely descriptive, no judgment. */
+export function comparisonDirectionLabel(answer: ComparisonAnswerData): string {
+  switch (answer.direction) {
+    case 'up':
+      return 'más'
+    case 'down':
+      return 'menos'
+    default:
+      return 'Sin cambio'
+  }
+}
+
+/** Absolute delta label, e.g. "$20.000 más". */
+export function comparisonDeltaLabel(answer: ComparisonAnswerData): string {
+  const delta = comparisonAmount(answer.delta)
+  if (answer.direction === 'equal' || delta === 0) return 'Sin cambio'
+  const direction = answer.direction === 'down' ? 'menos' : 'más'
+  return `${formatCOP(delta)} ${direction}`
+}
+
+/** Signed percentage label, e.g. "+25 %"; "Sin base" without a previous amount. */
+export function comparisonPercentLabel(answer: ComparisonAnswerData): string {
+  if (answer.deltaPercent === null || !Number.isFinite(answer.deltaPercent)) return 'Sin base'
+  const percent = Math.round(Math.abs(answer.deltaPercent))
+  if (answer.direction === 'equal' || percent === 0) return '0 %'
+  const sign = answer.direction === 'down' ? '−' : '+'
+  return `${sign}${percent} %`
+}
+
+/** Delta sentence for the card; both amounts are already visible above it. */
+export function comparisonSummary(answer: ComparisonAnswerData): string {
+  const delta = comparisonDeltaLabel(answer)
+  if (answer.direction === 'equal' || delta === 'Sin cambio') {
+    return `Sin cambio frente a ${answer.previous.label}.`
+  }
+  const hasPercent = answer.deltaPercent !== null && Number.isFinite(answer.deltaPercent)
+  const tail = hasPercent ? `(${comparisonPercentLabel(answer)})` : '(sin base de comparación)'
+  return `${delta} que ${answer.previous.label} ${tail}.`
 }

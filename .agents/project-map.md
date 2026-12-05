@@ -11,7 +11,7 @@
 > (UI y tokens), [docs/patches.md](../docs/patches.md) (parches de NitroUI),
 > [README.md](../README.md) (producto).
 >
-> Revisión: 2026-12-04 · NitroUI 0.3.0 · 701 pruebas en 46 archivos.
+> Revisión: 2026-12-04 · NitroUI 0.3.0 · 763 pruebas en 49 archivos.
 
 ## 1. En 30 segundos
 
@@ -78,7 +78,7 @@ archivos en el orden indicado y solo después explora vecinos.
 | `format.ts` | COP, fechas ISO/españolas, días entre fechas y matemática de calendario. |
 | `backup.ts` | Estado vacío/de ejemplo, exportar e importar con validación estricta; acepta v1 y lo migra a v2 con backfill del ledger. |
 | `chat/` | Motor del asistente en lenguaje natural: normalización, segmentación de palabras pegadas, montos, fechas, léxico, intención, parseo, resolución contra reglas y borradores. Punto de entrada: `interpret.ts`. Sin React ni storage. |
-| `chat/query/` | Consultas: contratos `QuerySpec`/`ChatAnswer`, períodos, parser de consulta, ledger pagado/registrado y motor de respuestas (incluye tendencia mensual y desglose pagado/registrado). Entrada: `parseQuery.ts` y `engine.ts`. |
+| `chat/query/` | Consultas: contratos `QuerySpec`/`ChatAnswer`, períodos, parser de consulta, ledger pagado/registrado, motor de respuestas (tendencia, desglose y eventos), comparación de períodos y seguimientos (`followUp.ts`). Entrada: `parseQuery.ts`, `followUp.ts` y `engine.ts`. |
 | `ruleOccurrence.ts` | Construye el evento de una ocurrencia sin proyección; lo usa `payRuleOccurrence` para fechas pasadas. |
 
 El motor de chat se prueba en `src/domain/chat/__tests__/` (montos, fechas, léxico, intención,
@@ -124,7 +124,7 @@ regla sin prueba, créala ahí antes de tocar `projection.ts`, `amortization.ts`
 | `debts/` | `DeudasYPorCobrarScreen` (deudas + por cobrar), `DeudaDetalleScreen` (tabla de cuotas), `DeudaFormSheet`, `PorCobrarFormSheet`, `SimularAbonoSheet`. |
 | `movements/` | `MovimientosYBolsillosScreen` (bolsillos + reglas), `MovimientoFormSheet`, `TransferirBolsillosSheet`, `ConfigurarBolsilloSheet`, `RespaldoJsonSheet`, `FormParts.tsx` (helpers locales). |
 | `profile/` | `PerfilConfigScreen` (nombre, tema, horizonte, respaldo, reset). |
-| `assistant/` | `AssistantScreen` (chat modal), `useChatSession`, composer, tarjetas de sugerencia/recibo/nota y tarjetas de respuesta (`components/answer/`) para métricas, desglose, tendencia, eventos, proyección con minigráfica, deudas, cobros y aclaraciones. Incluye `assistantFilterLink.ts` para el deep link. | Cualquier cambio del asistente conversacional, consultas, gráficas o composer. |
+| `assistant/` | `AssistantScreen` (chat modal), `useChatSession`, composer, tarjetas de sugerencia/recibo/nota y tarjetas de respuesta (`components/answer/`) para métricas, desglose, tendencia, eventos, comparación, proyección con minigráfica, deudas, cobros y aclaraciones. Incluye `assistantFilterLink.ts` para el deep link. | Cualquier cambio del asistente conversacional, consultas, seguimientos, gráficas o composer. |
 
 ### 2.6 Nativos y pruebas
 
@@ -146,7 +146,7 @@ regla sin prueba, créala ahí antes de tocar `projection.ts`, `amortization.ts`
 | Si la tarea es… | Abre en este orden | No olvides |
 | --- | --- | --- |
 | Alta/edición de un movimiento | `screens/movements/MovimientoFormSheet.tsx` → `state/FinancialStore.tsx` (`upsertRule`) → `domain/types.ts` (`MovementRule`) → `domain/projection.ts` | Frecuencia por defecto `once`; opciones avanzadas colapsadas; la proyección siempre incluye el movimiento. |
-| Asistente en lenguaje natural | `screens/assistant/AssistantScreen.tsx` → `useChatSession.ts` → `domain/chat/interpret.ts` → `parse.ts` → `query/parseQuery.ts` → `query/engine.ts` | Registra gastos/ingresos, marca ocurrencias y responde consultas. Pasado → ledger pagado; compromiso → proyección registrada; nunca suma ambas fuentes. «Registrar y pagar» mueve caja solo al confirmar. Agrega frases al corpus de `parse.test.ts`, `adversarial.test.ts` y `query/__tests__/`.
+| Asistente en lenguaje natural | `screens/assistant/AssistantScreen.tsx` → `useChatSession.ts` → `domain/chat/interpret.ts` → `parse.ts` → `query/parseQuery.ts` → `query/engine.ts` | Registra gastos/ingresos, marca ocurrencias y responde consultas. Pasado → ledger pagado; compromiso → proyección registrada; nunca suma ambas fuentes. Los seguimientos pasan por `query/followUp.ts` y patchean la última consulta; una frase con monto o verbo de registro nunca es seguimiento. «Registrar y pagar» mueve caja solo al confirmar. Agrega frases al corpus de `parse.test.ts`, `adversarial.test.ts` y `query/__tests__/`.
 | Cambiar la proyección o el rendimiento | `domain/projection.ts` → `domain/rates.ts` → `domain/types.ts` → `src/domain/__tests__/projection.test.ts` | No metas React ni storage en `domain`; conserva el orden de eventos y el redondeo COP. |
 | Cuotas, abonos o deuda | `domain/amortization.ts` → `domain/debtPayment.ts` → `screens/debts/*` → `state/FinancialStore.tsx` | `SimularAbonoSheet` solo simula; el registro real es `recordExtraDebtPayment`. Valida reversión bloqueada. |
 | Cuentas por cobrar | `domain/receivable.ts` → `screens/debts/PorCobrarFormSheet.tsx` → `DeudasYPorCobrarScreen.tsx` | `collectionCredit` existe para no duplicar el crédito al reconciliar. |
@@ -357,6 +357,8 @@ Acción de pantalla
 19. **El pasado se consulta por fecha efectiva.** Ledger por `effectiveDateISO`; proyección por `scheduledDateISO`. No uses `dateISO` para rangos: se recorta al inicio.
 20. **El detalle del asistente cierra el modal y cambia de tab.** `navigate('MainTabs', …)` no funciona con el modal abierto en NitroUI: primero `goBack()` y luego el payload anidado en el siguiente tick. Cada link lleva `linkId` para reaplicar filtros idénticos.
 21. **Sin Canvas dentro de listas.** `ProjectionSparkline` usa barras nativas; el único `<Canvas>` de la app sigue siendo `ProjectionChart`. No metas TGFX en filas de `List`.
+22. **Un seguimiento solo patchea la última consulta.** `parseFollowUp` exige una consulta previa del mismo tipo, rechaza montos y verbos de registro, y exige vocabulario de seguimiento para no secuestrar «gasté 50 mil» ni «compra pan». Cambiar a lista o gráfica sale del modo comparación.
+23. **Comparar usa la misma ventana del período anterior.** Un mes en curso (1–4 dic) compara 1–4 nov, no noviembre completo; el año pasado se desplaza con clamp de bisiesto. La comparación conserva alcance, tipo y categoría; nunca suma pagado y registrado.
 
 ## 9. Trampas conocidas (retrabajo ya pagado)
 
@@ -379,6 +381,8 @@ Acción de pantalla
 | “Ver detalle” no hace nada desde el asistente | NitroUI ignora `navigate('MainTabs', …)` mientras el modal está abierto | `goBack()` y, tras `DEEP_LINK_DELAY_MS`, navegar al payload anidado | Fase 2.2 |
 | El deep link no reaplica el mismo filtro tras “Limpiar” | Los params no cambian y los efectos no se disparan | `linkId` único en cada link; los efectos lo incluyen como dependencia | Fase 2.2 |
 | Una consulta muestra `$0` con “2 movimientos pagados” | Se contaban pago y reverso como dos movimientos | El motor cuenta solo pagos activos; un pago revertido en el mismo rango no se cuenta | Fase 2.1 |
+| Un seguimiento muestra “Falta un dato” encima de su respuesta | `ClarifyCard` se disparaba con `intent: create_movement` aunque ya hubiera `answer` | La tarjeta de aclaración exige `interpretation.answer === undefined` | Fase 2.3 |
+| “Muéstrame los movimientos” tras comparar vuelve a comparar | El patch conservaba `compare` al cambiar de vista | `parseFollowUp` limpia `compare` cuando cambia `kind` y no pide comparación | Fase 2.3 |
 | Alias del store duplicados | Se mantenían dos nombres para la misma acción | Usar los nombres canónicos de la sección 7 | Sesión “Limpieza de API…” |
 | Un upgrade “desactiva” accesibilidad, caret o tabs | `patchedDependencies` fija `@0.3.0`; al subir versión el parche no coincide y se omite sin error | Leer y revalidar `docs/patches.md` antes de actualizar | Sesión “Auditar parches…” |
 | Renombrar/mover un archivo rompe pruebas | Los contratos AST leen rutas y nombres concretos | Actualizar el contrato en el mismo cambio, a conciencia | `tier1_ui_contracts` |
@@ -426,7 +430,7 @@ Protocolo, encadenado progresivo y recetas: [`.agents/skills/sanquincena-device-
 
 ## 12. Mapa de pruebas
 
-Flujos E2E de Argent en `.argent/e2e/`: `smoke-tabs` (tabs), `quick-add-form` (FAB → gasto → monto → cancelar) y `assistant-query` (usa el fragmento `fragments/open-assistant.yaml` y luego consulta → respuesta). Suite: `suite.config.yaml`. Reprodúcelos con `argent e2e run .argent/e2e --device <serial>`.
+Flujos E2E de Argent en `.argent/e2e/`: `smoke-tabs` (tabs), `quick-add-form` (FAB → gasto → monto → cancelar), `assistant-query` (fragmento `fragments/open-assistant.yaml` → consulta → respuesta) y `assistant-followups` (consulta → chip de comparación → seguimiento a lista). Suite: `suite.config.yaml`. Reprodúcelos con `argent e2e run .argent/e2e --device <serial>`.
 
 | Archivo | Qué cubre | Tócalo si… |
 | --- | --- | --- |
