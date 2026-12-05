@@ -213,7 +213,12 @@ function defaultPeriod(spec: QuerySpec, todayISO: string): QueryPeriod {
     const horizon = finiteHorizon(spec.horizonDays)
     return upcomingPeriod(todayISO, horizon)
   }
-  if (spec.kind === 'movements' || spec.kind === 'breakdown' || spec.kind === 'events') {
+  if (
+    spec.kind === 'movements' ||
+    spec.kind === 'breakdown' ||
+    spec.kind === 'events' ||
+    spec.kind === 'yields'
+  ) {
     return monthToDatePeriod(todayISO)
   }
   if (spec.kind === 'projection') {
@@ -556,6 +561,7 @@ function buildMovementEvents(spec: QuerySpec, state: FinancialState, todayISO: s
       unknownAmount: entry.unknownAmount,
     }
     if (entry.pocketId) event.pocketId = entry.pocketId
+    if (entry.scheduledDateISO) event.scheduledDateISO = entry.scheduledDateISO
     if (entry.estimatedDate) event.estimatedDate = true
     return event
   })
@@ -884,6 +890,43 @@ function buildReceivables(state: FinancialState): ChatAnswer {
   }
 }
 
+/**
+ * Remunerated-pocket yield is not ordinary income: it never enters the
+ * movement ledger, so it gets its own card. Only paid accruals count; there is
+ * no yield reversal kind to net against.
+ */
+function buildYields(spec: QuerySpec, state: FinancialState, todayISO: string): ChatAnswer {
+  const period = resolvePeriod(spec, state, todayISO)
+  const entries = (state.ledger ?? []).filter(
+    (entry) =>
+      entry.kind === 'yield_accrual' &&
+      entry.effectiveDateISO >= period.startISO &&
+      entry.effectiveDateISO <= period.endISO,
+  )
+
+  if (entries.length === 0) {
+    return {
+      kind: 'clarify',
+      title: 'Sin rendimientos',
+      body: `No hay rendimientos abonados en ${period.label}.`,
+      suggestions: [],
+    }
+  }
+
+  return {
+    kind: 'metric',
+    title: 'Rendimientos',
+    overline: `${period.label} · Remunerada`,
+    amount: safeSum(entries.map((entry) => Math.abs(finiteOrZero(entry.amount)))),
+    caption: plural(entries.length, 'rendimiento', 'rendimientos'),
+    footnote: 'No es ingreso ordinario; se abona a la remunerada.',
+    filter: {
+      period: { startISO: period.startISO, endISO: period.endISO },
+      source: 'yield',
+    },
+  }
+}
+
 function buildUpcoming(
   spec: QuerySpec,
   todayISO: string,
@@ -1191,6 +1234,7 @@ function buildBaseAnswer(
   if (spec.kind === 'balance') return buildBalance(state)
   if (spec.kind === 'debts') return buildDebts(state, todayISO, projection)
   if (spec.kind === 'receivables') return buildReceivables(state)
+  if (spec.kind === 'yields') return buildYields(spec, state, todayISO)
   if (spec.kind === 'upcoming') return buildUpcoming(spec, todayISO, projection)
   return buildProjection(spec, todayISO, projection)
 }

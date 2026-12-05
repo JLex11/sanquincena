@@ -24,6 +24,8 @@ export interface ChatUndoHandlers {
 export interface ChatReceipt {
   summary: string
   undo: ChatUndo
+  /** Present on a freshly registered plan that can still be paid from the receipt. */
+  markPaid?: { ruleId: string; occurrenceKey: string }
 }
 
 export interface ChatExecuteResult {
@@ -148,17 +150,6 @@ export function useChatActions() {
 
       const draft = candidate.draft
       const rule = upsertRule(toRuleInput(draft, todayISO))
-
-      if (candidate.registrationMode !== 'register_and_pay') {
-        return {
-          ok: true,
-          receipt: {
-            summary: `Registrado · ${candidate.label}`,
-            undo: { kind: 'delete_rule', ruleId: rule.id },
-          },
-        }
-      }
-
       const projectedKey =
         draft.frequency === 'once'
           ? undefined
@@ -168,6 +159,18 @@ export function useChatActions() {
               todayISO,
             )
       const occurrenceKey = registrationOccurrenceKey(rule, draft, projectedKey)
+
+      if (candidate.registrationMode !== 'register_and_pay') {
+        return {
+          ok: true,
+          receipt: {
+            summary: `Registrado · ${candidate.label}`,
+            undo: { kind: 'delete_rule', ruleId: rule.id },
+            markPaid: { ruleId: rule.id, occurrenceKey },
+          },
+        }
+      }
+
       const occurrenceDateISO = occurrenceKey.slice(-10)
       const payment = payRuleOccurrence(rule.id, occurrenceDateISO)
       if (!payment.ok) {

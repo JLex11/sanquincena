@@ -242,3 +242,94 @@ describe('query ledger', () => {
     expect(ledger.entries[0]!.signedAmount).toBeLessThan(0)
   })
 })
+
+describe('query ledger · scheduled dates', () => {
+  test('a late rule payment exposes the scheduled date', () => {
+    const state = rentState()
+    const paid = setOccurrencePaid(
+      state,
+      'rent:2026-01-15',
+      true,
+      rentEvent(state),
+      true,
+      '2026-01-17',
+    )
+    const ledger = buildQueryLedger(paid, '2026-01-01', '2026-01-31', 'paid', '2026-01-31')
+    expect(ledger.entries[0]!.dateISO).toBe('2026-01-17')
+    expect(ledger.entries[0]!.scheduledDateISO).toBe('2026-01-15')
+  })
+
+  test('a payment on its scheduled date omits the field', () => {
+    const state = rentState()
+    const paid = setOccurrencePaid(
+      state,
+      'rent:2026-01-15',
+      true,
+      rentEvent(state),
+      true,
+      '2026-01-15',
+    )
+    const ledger = buildQueryLedger(paid, '2026-01-01', '2026-01-31', 'paid', '2026-01-31')
+    expect(ledger.entries[0]!.dateISO).toBe('2026-01-15')
+    expect(ledger.entries[0]!.scheduledDateISO).toBeUndefined()
+  })
+
+  test('a debt payment exposes its due date', () => {
+    const state = createEmptyFinancialState('2026-01-01')
+    state.pockets.operatingBalance = 1000
+    state.debts.push({
+      id: 'debt',
+      name: 'Préstamo',
+      kind: 'loan',
+      balance: 1000,
+      monthlyPayment: 200,
+      annualRateEA: 0.24,
+      cutoffDay: 1,
+      paymentDay: 5,
+      extraPayments: [],
+      active: true,
+      scheduleStartDateISO: '2026-01-01',
+    })
+    const paid = recordDebtInstallment(state, 'debt', '2026-01-08', 'pay-1', '2026-01-05')
+    if (!paid.ok) throw new Error(paid.error)
+    const ledger = buildQueryLedger(paid.state, '2026-01-01', '2026-01-31', 'paid', '2026-01-31')
+    expect(ledger.entries[0]!.dateISO).toBe('2026-01-08')
+    expect(ledger.entries[0]!.scheduledDateISO).toBe('2026-01-05')
+  })
+
+  test('a receivable collection exposes its expected date', () => {
+    const state = createEmptyFinancialState('2026-01-01')
+    state.receivables.push({
+      id: 'r',
+      debtor: 'Laura',
+      title: 'Almuerzo',
+      amount: 100,
+      expectedDateISO: '2026-01-10',
+      includedInProjection: true,
+      collected: false,
+    })
+    const collected = setReceivableCollected(state, 'r', true, true, '2026-02-10')
+    const ledger = buildQueryLedger(collected, '2026-02-01', '2026-02-28', 'paid', '2026-02-28')
+    expect(ledger.entries[0]!.dateISO).toBe('2026-02-10')
+    expect(ledger.entries[0]!.scheduledDateISO).toBe('2026-01-10')
+  })
+
+  test('keeps backfilled entries estimated and does not invent a scheduled date', () => {
+    const state = createEmptyFinancialState('2026-01-01')
+    state.pockets.operatingBalance = 100
+    const withEstimate = appendLedgerEntry(state, {
+      kind: 'rule_payment',
+      effectiveDateISO: '2026-01-05',
+      recordedDateISO: '2026-01-05',
+      amount: -100,
+      operatingDelta: -100,
+      cashAffected: true,
+      title: 'Pago viejo',
+      category: 'Hogar',
+      estimatedDate: true,
+    })
+    const ledger = buildQueryLedger(withEstimate, '2026-01-01', '2026-01-31', 'paid', '2026-01-31')
+    expect(ledger.entries[0]!.estimatedDate).toBe(true)
+    expect(ledger.entries[0]!.scheduledDateISO).toBeUndefined()
+  })
+})

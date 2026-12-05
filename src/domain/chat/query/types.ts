@@ -31,6 +31,7 @@ export type QueryKind =
   | 'breakdown'
   | 'trend'
   | 'events'
+  | 'yields'
   | 'balance'
   | 'projection'
   | 'upcoming'
@@ -58,7 +59,7 @@ export interface AnswerFilter {
   period?: { startISO: string; endISO: string }
   category?: string
   pocketId?: PocketId
-  source?: 'ledger' | 'rule' | 'debt' | 'receivable'
+  source?: 'ledger' | 'rule' | 'debt' | 'receivable' | 'yield'
   scope?: QueryScope
 }
 
@@ -66,6 +67,11 @@ export interface AnswerEvent {
   key: string
   /** Effective date when paid; scheduled date when registered. */
   dateISO: string
+  /**
+   * Original scheduled or due date. Present on paid rows when it differs from
+   * the effective date, so the UI can say the payment was early or late.
+   */
+  scheduledDateISO?: string
   title: string
   category: string
   amount: number

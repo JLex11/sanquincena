@@ -15,7 +15,7 @@ export interface AnswerCardProps extends AnswerHandlers {
 }
 
 /** Pure presentational card for every ChatAnswer kind. */
-export function AnswerCard({ answer, onSuggestion, onOpenFilter }: AnswerCardProps) {
+export function AnswerCard({ answer, onSuggestion, onOpenFilter, onMarkPaid }: AnswerCardProps) {
   switch (answer.kind) {
     case 'metric':
       return (
@@ -30,7 +30,7 @@ export function AnswerCard({ answer, onSuggestion, onOpenFilter }: AnswerCardPro
         <ComparisonAnswer answer={answer} onSuggestion={onSuggestion} onOpenFilter={onOpenFilter} />
       )
     case 'events':
-      return <EventsAnswer answer={answer} onOpenFilter={onOpenFilter} />
+      return <EventsAnswer answer={answer} onOpenFilter={onOpenFilter} onMarkPaid={onMarkPaid} />
     case 'projection':
       return <ProjectionAnswer answer={answer} />
     case 'debts':

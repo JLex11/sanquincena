@@ -11,7 +11,7 @@
 > (UI y tokens), [docs/patches.md](../docs/patches.md) (parches de NitroUI),
 > [README.md](../README.md) (producto).
 >
-> Revisión: 2026-12-04 · NitroUI 0.3.0 · 763 pruebas en 49 archivos.
+> Revisión: 2026-12-04 · NitroUI 0.3.0 · 789 pruebas en 49 archivos.
 
 ## 1. En 30 segundos
 
@@ -78,7 +78,7 @@ archivos en el orden indicado y solo después explora vecinos.
 | `format.ts` | COP, fechas ISO/españolas, días entre fechas y matemática de calendario. |
 | `backup.ts` | Estado vacío/de ejemplo, exportar e importar con validación estricta; acepta v1 y lo migra a v2 con backfill del ledger. |
 | `chat/` | Motor del asistente en lenguaje natural: normalización, segmentación de palabras pegadas, montos, fechas, léxico, intención, parseo, resolución contra reglas y borradores. Punto de entrada: `interpret.ts`. Sin React ni storage. |
-| `chat/query/` | Consultas: contratos `QuerySpec`/`ChatAnswer`, períodos, parser de consulta, ledger pagado/registrado, motor de respuestas (tendencia, desglose y eventos), comparación de períodos y seguimientos (`followUp.ts`). Entrada: `parseQuery.ts`, `followUp.ts` y `engine.ts`. |
+| `chat/query/` | Consultas: contratos `QuerySpec`/`ChatAnswer`, períodos, parser de consulta, ledger pagado/registrado, motor de respuestas (tendencia, desglose, eventos y rendimientos), comparación de períodos y seguimientos (`followUp.ts`). Las filas pagadas exponen la fecha programada original cuando difiere de la efectiva. Entrada: `parseQuery.ts`, `followUp.ts` y `engine.ts`. |
 | `ruleOccurrence.ts` | Construye el evento de una ocurrencia sin proyección; lo usa `payRuleOccurrence` para fechas pasadas. |
 
 El motor de chat se prueba en `src/domain/chat/__tests__/` (montos, fechas, léxico, intención,
@@ -124,7 +124,7 @@ regla sin prueba, créala ahí antes de tocar `projection.ts`, `amortization.ts`
 | `debts/` | `DeudasYPorCobrarScreen` (deudas + por cobrar), `DeudaDetalleScreen` (tabla de cuotas), `DeudaFormSheet`, `PorCobrarFormSheet`, `SimularAbonoSheet`. |
 | `movements/` | `MovimientosYBolsillosScreen` (bolsillos + reglas), `MovimientoFormSheet`, `TransferirBolsillosSheet`, `ConfigurarBolsilloSheet`, `RespaldoJsonSheet`, `FormParts.tsx` (helpers locales). |
 | `profile/` | `PerfilConfigScreen` (nombre, tema, horizonte, respaldo, reset). |
-| `assistant/` | `AssistantScreen` (chat modal), `useChatSession`, composer, tarjetas de sugerencia/recibo/nota y tarjetas de respuesta (`components/answer/`) para métricas, desglose, tendencia, eventos, comparación, proyección con minigráfica, deudas, cobros y aclaraciones. Incluye `assistantFilterLink.ts` para el deep link. | Cualquier cambio del asistente conversacional, consultas, seguimientos, gráficas o composer. |
+| `assistant/` | `AssistantScreen` (chat modal, `TurnRow` memoizado), `useChatSession` (respuestas congeladas, refresco tras pagar y undo), composer, tarjetas de sugerencia/recibo/nota y tarjetas de respuesta (`components/answer/`) para métricas, desglose, tendencia, eventos con «Marcar pagado», comparación, proyección con minigráfica, deudas, cobros y aclaraciones. Incluye `assistantFilterLink.ts` para el deep link. | Cualquier cambio del asistente conversacional, consultas, seguimientos, pagos desde el chat, gráficas o composer. |
 
 ### 2.6 Nativos y pruebas
 
@@ -359,6 +359,8 @@ Acción de pantalla
 21. **Sin Canvas dentro de listas.** `ProjectionSparkline` usa barras nativas; el único `<Canvas>` de la app sigue siendo `ProjectionChart`. No metas TGFX en filas de `List`.
 22. **Un seguimiento solo patchea la última consulta.** `parseFollowUp` exige una consulta previa del mismo tipo, rechaza montos y verbos de registro, y exige vocabulario de seguimiento para no secuestrar «gasté 50 mil» ni «compra pan». Cambiar a lista o gráfica sale del modo comparación.
 23. **Comparar usa la misma ventana del período anterior.** Un mes en curso (1–4 dic) compara 1–4 nov, no noviembre completo; el año pasado se desplaza con clamp de bisiesto. La comparación conserva alcance, tipo y categoría; nunca suma pagado y registrado.
+24. **La fecha efectiva manda en lo pagado.** `AnswerEvent.dateISO` es la fecha real de pago/cobro; `scheduledDateISO` solo aparece cuando la programada difiere y la UI la muestra como «Programado …». Las fechas reconstruidas siguen marcadas como estimadas.
+25. **Pagar desde el asistente mueve caja y refresca la respuesta.** El recibo y las filas registradas usan `toggleOccurrencePaid`; la ocurrencia puede ser pasada (fallback `ruleOccurrenceEventFor`). La tarjeta congelada se recalcula tras el cambio de estado y el recibo ofrece undo.
 
 ## 9. Trampas conocidas (retrabajo ya pagado)
 
@@ -383,6 +385,8 @@ Acción de pantalla
 | Una consulta muestra `$0` con “2 movimientos pagados” | Se contaban pago y reverso como dos movimientos | El motor cuenta solo pagos activos; un pago revertido en el mismo rango no se cuenta | Fase 2.1 |
 | Un seguimiento muestra “Falta un dato” encima de su respuesta | `ClarifyCard` se disparaba con `intent: create_movement` aunque ya hubiera `answer` | La tarjeta de aclaración exige `interpretation.answer === undefined` | Fase 2.3 |
 | “Muéstrame los movimientos” tras comparar vuelve a comparar | El patch conservaba `compare` al cambiar de vista | `parseFollowUp` limpia `compare` cuando cambia `kind` y no pide comparación | Fase 2.3 |
+| El recibo seguía ofreciendo “Marcar pagado” tras pagar la misma ocurrencia desde una tarjeta | El recibo y la tarjeta mantenían estados separados | Al pagar desde la tarjeta, los recibos con la misma `occurrenceKey` pasan a `register_and_pay` | Fase 2.4 |
+| Una ocurrencia pendiente anterior a `pendingSinceISO` no se podía pagar | `toggleOccurrencePaid` solo buscaba el evento en la proyección futura | Fallback `ruleOccurrenceEventFor` reconstruye la ocurrencia por su key | Fase 2.4 |
 | Alias del store duplicados | Se mantenían dos nombres para la misma acción | Usar los nombres canónicos de la sección 7 | Sesión “Limpieza de API…” |
 | Un upgrade “desactiva” accesibilidad, caret o tabs | `patchedDependencies` fija `@0.3.0`; al subir versión el parche no coincide y se omite sin error | Leer y revalidar `docs/patches.md` antes de actualizar | Sesión “Auditar parches…” |
 | Renombrar/mover un archivo rompe pruebas | Los contratos AST leen rutas y nombres concretos | Actualizar el contrato en el mismo cambio, a conciencia | `tier1_ui_contracts` |
@@ -430,7 +434,7 @@ Protocolo, encadenado progresivo y recetas: [`.agents/skills/sanquincena-device-
 
 ## 12. Mapa de pruebas
 
-Flujos E2E de Argent en `.argent/e2e/`: `smoke-tabs` (tabs), `quick-add-form` (FAB → gasto → monto → cancelar), `assistant-query` (fragmento `fragments/open-assistant.yaml` → consulta → respuesta) y `assistant-followups` (consulta → chip de comparación → seguimiento a lista). Suite: `suite.config.yaml`. Reprodúcelos con `argent e2e run .argent/e2e --device <serial>`.
+Flujos E2E de Argent en `.argent/e2e/`: `smoke-tabs` (tabs), `quick-add-form` (FAB → gasto → monto → cancelar), `assistant-query` (fragmento `fragments/open-assistant.yaml` → consulta → respuesta), `assistant-followups` (consulta → chip de comparación → seguimiento a lista), `assistant-receipt-pay` (registro → recibo → marcar pagado → lista con fecha programada) y `assistant-event-pay` (registro pendiente → marcar pagado desde la fila → undo). Suite: `suite.config.yaml`. Reprodúcelos con `argent e2e run .argent/e2e --device <serial>`.
 
 | Archivo | Qué cubre | Tócalo si… |
 | --- | --- | --- |

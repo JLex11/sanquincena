@@ -65,6 +65,15 @@ const INTERROGATIVE_MARKERS = [
   'por mes',
   'mensual',
   'evolucion',
+  'cuanto rendi',
+  'cuanto rendiste',
+  'cuanto he rendido',
+  'rendimiento',
+  'rendimientos',
+  'intereses ganados',
+  'intereses generados',
+  'cuanto gane de rendimiento',
+  'cuanto gane por rendimiento',
 ] as const
 
 const BALANCE_MARKERS = ['cuanto tengo', 'cuanto hay', 'cuanta plata tengo', 'saldo'] as const
@@ -131,6 +140,8 @@ const BARE_QUERIES: Record<string, ChatIntent> = {
   ingresos: 'query_movements',
   movimientos: 'query_movements',
   movimiento: 'query_movements',
+  rendimiento: 'query_movements',
+  rendimientos: 'query_movements',
   deuda: 'query_debts',
   deudas: 'query_debts',
   prestamo: 'query_debts',

@@ -310,6 +310,15 @@ Estado local en el sheet, validación al escribir y al guardar, error junto al c
 - La burbuja solo vive fuera de SanQuincena; dentro de la app el acceso rápido es el FAB de las 4 tabs.
 - El permiso “Mostrar sobre otras apps” y la notificación permanente se activan desde Perfil; el overlay no muestra onboarding propio.
 
+### 5.11 Asistente conversacional
+
+- Cada respuesta usa una tarjeta `surface` con overline, badge de alcance (`Pagado` / `Registrado`) y cifra principal en fuente tabular.
+- Pagado y registrado nunca se suman en la misma cifra: si conviven, van en bloques o pestañas separadas.
+- En eventos, la fecha efectiva es la principal. Cuando la fecha programada difiere, se muestra una línea secundaria `Programado …` en `labelSm`; las fechas estimadas conservan el marcador `est.`.
+- «Marcar pagado» solo aparece en eventos pendientes de una regla. La acción mueve caja de inmediato, actualiza la respuesta congelada y deja un recibo con `Deshacer`.
+- La tarjeta de comparación muestra los dos períodos, una frase de delta y nunca repite los montos en el resumen.
+- Las respuestas se congelan al enviar; las filas se memoizan y no se usa `<Canvas>` dentro de la `List`.
+
 ## 6. Reglas para agentes
 
 ### 6.1 Separación layout / style

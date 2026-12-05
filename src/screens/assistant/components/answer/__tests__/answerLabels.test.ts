@@ -1,10 +1,12 @@
 import { describe, expect, test } from 'bun:test'
 import type { AnswerEvent } from '../../../../../domain/chat/query/types'
 import {
+  canMarkEventPaid,
   EVENT_PREVIEW_COUNT,
   eventAmountLabel,
   eventDateLabel,
   eventFilter,
+  eventScheduledLabel,
   recordStatusBadgeTone,
   recordStatusLabel,
   scopeBadgeTone,
@@ -102,5 +104,52 @@ describe('answerLabels', () => {
 
   test('keeps the five-row event preview contract', () => {
     expect(EVENT_PREVIEW_COUNT).toBe(5)
+  })
+})
+
+describe('eventScheduledLabel', () => {
+  test('labels a scheduled date that differs from the effective date', () => {
+    expect(
+      eventScheduledLabel(makeEvent({ dateISO: '2026-12-04', scheduledDateISO: '2026-12-01' })),
+    ).toBe('Programado 01 Dic')
+  })
+
+  test('omits the label when the scheduled date matches the effective date', () => {
+    expect(
+      eventScheduledLabel(makeEvent({ dateISO: '2026-12-01', scheduledDateISO: '2026-12-01' })),
+    ).toBeUndefined()
+  })
+
+  test('omits the label when the scheduled date is missing or invalid', () => {
+    expect(eventScheduledLabel(makeEvent())).toBeUndefined()
+    expect(
+      eventScheduledLabel(makeEvent({ dateISO: '2026-12-04', scheduledDateISO: '01/12/2026' })),
+    ).toBeUndefined()
+    expect(
+      eventScheduledLabel(makeEvent({ dateISO: '2026-12-04', scheduledDateISO: '2026-13-40' })),
+    ).toBeUndefined()
+  })
+})
+
+describe('canMarkEventPaid', () => {
+  test('allows pending rule events', () => {
+    expect(canMarkEventPaid(makeEvent({ recordStatus: 'pending', source: 'rule' }))).toBe(true)
+  })
+
+  test('rejects paid rule events and non-rule sources', () => {
+    expect(canMarkEventPaid(makeEvent({ recordStatus: 'paid', source: 'rule' }))).toBe(false)
+    expect(canMarkEventPaid(makeEvent({ recordStatus: 'pending', source: 'debt' }))).toBe(false)
+    expect(canMarkEventPaid(makeEvent({ recordStatus: 'pending', source: 'receivable' }))).toBe(
+      false,
+    )
+  })
+
+  test('rejects events without a key', () => {
+    expect(canMarkEventPaid(makeEvent({ recordStatus: 'pending', source: 'rule', key: '' }))).toBe(
+      false,
+    )
+    expect(
+      canMarkEventPaid(makeEvent({ recordStatus: 'pending', source: 'rule', key: '   ' })),
+    ).toBe(false)
   })
 })

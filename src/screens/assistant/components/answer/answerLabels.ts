@@ -54,6 +54,38 @@ export function eventDateLabel(event: Pick<AnswerEvent, 'dateISO' | 'estimatedDa
   return event.estimatedDate ? `${label} · est.` : label
 }
 
+const ISO_DATE_LIKE_RE = /^\d{4}-\d{2}-\d{2}$/
+
+/**
+ * Scheduled date shown under the effective date when both differ, e.g.
+ * "Programado 01 Dic". Missing, malformed or identical dates return undefined.
+ */
+export function eventScheduledLabel(
+  event: Pick<AnswerEvent, 'dateISO' | 'scheduledDateISO'>,
+): string | undefined {
+  const scheduledDateISO = event.scheduledDateISO
+  if (typeof scheduledDateISO !== 'string') return undefined
+  if (!ISO_DATE_LIKE_RE.test(scheduledDateISO)) return undefined
+  if (scheduledDateISO === event.dateISO) return undefined
+  try {
+    return `Programado ${formatSpanishDate(scheduledDateISO, 'short')}`
+  } catch {
+    return undefined
+  }
+}
+
+/** Only pending plan rows backed by a rule can be marked paid from the answer. */
+export function canMarkEventPaid(
+  event: Pick<AnswerEvent, 'recordStatus' | 'source' | 'key'>,
+): boolean {
+  return (
+    event.recordStatus === 'pending' &&
+    event.source === 'rule' &&
+    typeof event.key === 'string' &&
+    event.key.trim() !== ''
+  )
+}
+
 /** Share as a whole percentage, clamped to 0–100. */
 export function sharePercent(share: number): number {
   if (!Number.isFinite(share)) return 0

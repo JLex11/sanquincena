@@ -10,9 +10,9 @@ import {
   useSafeAreaInsets,
   View,
 } from 'nitro-ui-renderer'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { useAppKeyboardInset } from '../../components/ui'
-import type { AnswerFilter, QuerySpec } from '../../domain/chat/query/types'
+import type { AnswerEvent, AnswerFilter, QuerySpec } from '../../domain/chat/query/types'
 import { type ChatIntent, EXECUTION_SCORE_THRESHOLD } from '../../domain/chat/types'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
 import { useFinancialStore } from '../../state/FinancialStore'
@@ -59,16 +59,20 @@ function liveNoteCopy(intent: ChatIntent): { title: string; body: string } | nul
   return null
 }
 
-function TurnRow({
+const TurnRow = memo(function TurnRow({
   turn,
   onUndo,
   onSuggestion,
   onOpenFilter,
+  onMarkPaid,
+  onMarkReceiptPaid,
 }: {
   turn: AssistantTurn
   onUndo: (turnId: string) => void
   onSuggestion: (patch: Partial<QuerySpec>) => void
   onOpenFilter: (filter: AnswerFilter) => void
+  onMarkPaid: (turnId: string, event: AnswerEvent) => void
+  onMarkReceiptPaid: (turnId: string) => void
 }) {
   const { spacing } = useTheme()
 
@@ -76,7 +80,12 @@ function TurnRow({
     <View layout={{ paddingBottom: spacing.lg }}>
       {turn.kind === 'user' ? <UserBubble text={turn.text} /> : null}
       {turn.kind === 'answer' ? (
-        <AnswerCard answer={turn.answer} onSuggestion={onSuggestion} onOpenFilter={onOpenFilter} />
+        <AnswerCard
+          answer={turn.answer}
+          onSuggestion={onSuggestion}
+          onOpenFilter={onOpenFilter}
+          onMarkPaid={(event) => onMarkPaid(turn.id, event)}
+        />
       ) : null}
       {turn.kind === 'receipt' ? (
         <ReceiptCard
@@ -84,6 +93,7 @@ function TurnRow({
           label={turn.label}
           undone={turn.undone}
           onUndo={() => onUndo(turn.id)}
+          onMarkPaid={() => onMarkReceiptPaid(turn.id)}
         />
       ) : null}
       {turn.kind === 'note' ? (
@@ -91,7 +101,7 @@ function TurnRow({
       ) : null}
     </View>
   )
-}
+})
 
 export function AssistantScreen() {
   const navigation = useNavigation<AssistantNavigation>()
@@ -115,6 +125,8 @@ export function AssistantScreen() {
     hasUsefulParse,
     commit,
     respond,
+    markPaid,
+    markReceiptPaid,
     undo,
     clear,
     inputRef,
@@ -191,10 +203,17 @@ export function AssistantScreen() {
   const renderers = useMemo<ListRenderers<AssistantListTypes>>(
     () => ({
       turn: ({ item }) => (
-        <TurnRow turn={item.data} onUndo={undo} onSuggestion={respond} onOpenFilter={openFilter} />
+        <TurnRow
+          turn={item.data}
+          onUndo={undo}
+          onSuggestion={respond}
+          onOpenFilter={openFilter}
+          onMarkPaid={markPaid}
+          onMarkReceiptPaid={markReceiptPaid}
+        />
       ),
     }),
-    [openFilter, respond, undo],
+    [markPaid, markReceiptPaid, openFilter, respond, undo],
   )
 
   const openForm = useCallback(() => {

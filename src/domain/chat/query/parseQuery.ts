@@ -74,6 +74,20 @@ const TREND_MARKERS = [
   'grafica de ingresos',
 ] as const
 
+// Remunerated-pocket yield. Keep these explicit: a bare "intereses" can also
+// describe debt interest, which is a cost, not a yield.
+const YIELD_MARKERS = [
+  'cuanto rendi',
+  'cuanto rendiste',
+  'cuanto he rendido',
+  'rendimiento',
+  'rendimientos',
+  'intereses ganados',
+  'intereses generados',
+  'cuanto gane de rendimiento',
+  'cuanto gane por rendimiento',
+] as const
+
 const PENDING_PAYMENT_MARKERS = [
   'tengo que pagar',
   'que tengo que pagar',
@@ -188,6 +202,15 @@ const QUERY_SIGNALS = [
   'evolucion',
   'grafica de gastos',
   'grafica de ingresos',
+  'rendimiento',
+  'rendimientos',
+  'cuanto rendi',
+  'cuanto rendiste',
+  'cuanto he rendido',
+  'intereses ganados',
+  'intereses generados',
+  'cuanto gane de rendimiento',
+  'cuanto gane por rendimiento',
   'resumen',
   'total',
   'me deben',
@@ -227,6 +250,15 @@ const STRICT_QUERY_MARKERS = [
   'proyeccion',
   'proyectado',
   'grafica',
+  'rendimiento',
+  'rendimientos',
+  'cuanto rendi',
+  'cuanto rendiste',
+  'cuanto he rendido',
+  'intereses ganados',
+  'intereses generados',
+  'cuanto gane de rendimiento',
+  'cuanto gane por rendimiento',
   'resumen',
   'me deben',
   'me debes',
@@ -311,6 +343,7 @@ function isBarePaymentCommitment(text: string): boolean {
 
 function detectKind(text: string): QueryKind {
   if (hasAnyPhrase(text, TREND_MARKERS)) return 'trend'
+  if (hasAnyPhrase(text, YIELD_MARKERS)) return 'yields'
   if (hasAnyPhrase(text, BREAKDOWN_MARKERS)) return 'breakdown'
   if (hasAnyPhrase(text, RECEIVABLE_MARKERS)) return 'receivables'
   if (hasAnyPhrase(text, DEBT_MARKERS)) return 'debts'
@@ -350,7 +383,9 @@ function detectScope(
   text: string,
   defaultScope: QueryScope,
 ): QueryScope | undefined {
-  if (kind === 'balance' || kind === 'debts' || kind === 'receivables') return undefined
+  if (kind === 'balance' || kind === 'debts' || kind === 'receivables' || kind === 'yields') {
+    return undefined
+  }
   if (hasAnyPhrase(text, PAID_MARKERS)) return 'paid'
   if (hasAnyPhrase(text, ALL_MARKERS)) return 'all'
   if (hasAnyPhrase(text, PAST_MARKERS)) return 'paid'
@@ -441,7 +476,9 @@ function resolvePeriod(
     return parsed
   }
   if (parsed !== null) return parsed
-  if (kind === 'movements' || kind === 'breakdown') return currentMonthPeriod(todayISO)
+  if (kind === 'movements' || kind === 'breakdown' || kind === 'yields') {
+    return currentMonthPeriod(todayISO)
+  }
   return undefined
 }
 

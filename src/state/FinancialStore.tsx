@@ -28,7 +28,7 @@ import { includeAllInProjection } from '../domain/projectionInclusion'
 import { setReceivableCollected } from '../domain/receivable'
 import { reconcileRealBalanceToday } from '../domain/reconciliation'
 import { deleteRuleFromState } from '../domain/ruleLifecycle'
-import { buildRuleOccurrenceEvent } from '../domain/ruleOccurrence'
+import { buildRuleOccurrenceEvent, ruleOccurrenceEventFor } from '../domain/ruleOccurrence'
 import type {
   AppPreferences,
   Debt,
@@ -424,10 +424,14 @@ export function FinancialStoreProvider({
         const current = prev.paidOccurrenceKeys[occurrenceKey] === true
         const nextPaid = paid !== undefined ? paid : !current
         const event = nextPaid
-          ? projectCashFlow(prev, {
+          ? (projectCashFlow(prev, {
               startDateISO: todayISO,
               horizonDays: daysInTwelveMonthHorizon(todayISO),
-            }).timelineEvents.find((item) => item.source === 'rule' && item.key === occurrenceKey)
+            }).timelineEvents.find(
+              (item) => item.source === 'rule' && item.key === occurrenceKey,
+            ) ??
+            ruleOccurrenceEventFor(prev, occurrenceKey) ??
+            undefined)
           : undefined
         return setOccurrencePaid(prev, occurrenceKey, nextPaid, event, affectBalance, todayISO)
       })

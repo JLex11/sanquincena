@@ -187,7 +187,7 @@ export function MetricAnswer({ answer, onSuggestion, onOpenFilter }: MetricAnswe
         </Text>
       ) : null}
 
-      {onOpenFilter ? (
+      {onOpenFilter && answer.filter.source !== 'yield' ? (
         <Button
           variant="ghost"
           size="sm"

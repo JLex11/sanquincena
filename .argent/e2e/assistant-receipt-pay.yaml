@@ -1,0 +1,35 @@
+version: 2
+requires:
+  platform: android
+steps:
+  - launch: com.sanquincena
+  - tap: { x: 0.125, y: 0.9455 }
+  - await: { visible: { text: 'Ajustar saldo real hoy' } }
+  - run: fragments/open-assistant.yaml
+  - tap: { text: 'Mensaje para el asistente' }
+  - tool: paste
+    args:
+      text: "gaste 41 mil en mercado de prueba el 2 de diciembre"
+  - await: { visible: { text: 'Solo registrar' } }
+  # Registro en pasado sin mover caja: el recibo debe ofrecer el pago.
+  - tap: { text: 'Solo registrar' }
+  - await: { visible: { text: 'Registrado' } }
+  - tap: { text: 'Marcar pagado' }
+  - await: { visible: { text: 'Registrado y pagado' } }
+  # La consulta pagada y la lista deben mostrar la fecha efectiva de hoy y la
+  # fecha programada original.
+  - tap: { text: 'Mensaje para el asistente' }
+  - tool: paste
+    args:
+      text: "cuanto gaste este mes"
+  - tap: { text: 'Enviar mensaje' }
+  - await: { visible: { text: 'Este mes · Pagado' } }
+  - tap: { text: 'Mensaje para el asistente' }
+  - tool: paste
+    args:
+      text: "muestrame los movimientos"
+  - tap: { text: 'Enviar mensaje' }
+  - await: { visible: { text: 'Programado 02 Dic' } }
+  - tap: { text: 'Cerrar asistente' }
+  - await: { visible: { text: 'Ajustar saldo real hoy' } }
+  - await: { idle: true }

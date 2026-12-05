@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { createEmptyFinancialState, createSampleFinancialState } from '../../../backup'
 import { appendLedgerEntry } from '../../../ledger'
+import { setOccurrencePaid } from '../../../occurrencePayment'
 import { projectCashFlow } from '../../../projection'
 import type { FinancialState, MovementRule, ProjectionResult } from '../../../types'
 import { buildAnswer } from '../engine'
@@ -646,7 +647,7 @@ describe('buildAnswer · projection', () => {
   })
 
   test('paid breakdown exposes registered rows as a secondary tab', () => {
-    let state = addExpense(emptyState(), 10_000, '2026-12-02', 'Comida', 'Almuerzo')
+    const state = addExpense(emptyState(), 10_000, '2026-12-02', 'Comida', 'Almuerzo')
     state.rules.push({
       id: 'pending',
       title: 'Internet',
@@ -1051,5 +1052,120 @@ describe('buildAnswer · breakdown all', () => {
     expect(onlyRegistered.total).toBe(0)
     expect(onlyRegistered.rows).toHaveLength(0)
     expect(onlyRegistered.secondary?.total).toBe(50_000)
+  })
+})
+
+function addYield(state: FinancialState, amount: number, dateISO = '2026-12-02'): FinancialState {
+  return appendLedgerEntry(state, {
+    kind: 'yield_accrual',
+    effectiveDateISO: dateISO,
+    recordedDateISO: dateISO,
+    amount,
+    operatingDelta: 0,
+    remuneratedDelta: amount,
+    title: 'Rendimiento',
+    category: 'Rendimientos',
+  })
+}
+
+describe('buildAnswer · yields', () => {
+  test('sums only yield accruals inside the period', () => {
+    let state = emptyState()
+    state = addYield(state, 5_000, '2026-12-02')
+    state = addYield(state, 2_500, '2026-12-04')
+    state = addYield(state, 7_000, '2026-11-15')
+    state = addExpense(state, 100_000, '2026-12-02', 'Comida', 'Mercado')
+    state = addIncome(state, 500_000, '2026-12-01', 'Ingresos', 'Salario')
+    const answer = buildAnswer(
+      { kind: 'yields', period: decemberPeriod() },
+      state,
+      TODAY,
+      projectionFor(state),
+    )
+
+    expect(answer.kind).toBe('metric')
+    if (answer.kind !== 'metric') return
+    expect(answer.title).toBe('Rendimientos')
+    expect(answer.overline).toBe('Diciembre · Remunerada')
+    expect(answer.amount).toBe(7_500)
+    expect(answer.caption).toBe('2 rendimientos')
+    expect(answer.scope).toBeUndefined()
+    expect(answer.filter).toEqual({
+      period: { startISO: '2026-12-01', endISO: TODAY },
+      source: 'yield',
+    })
+    expect(answer.footnote).toBe('No es ingreso ordinario; se abona a la remunerada.')
+  })
+
+  test('clarifies when the period has no yields', () => {
+    const state = emptyState()
+    const answer = buildAnswer(
+      { kind: 'yields', period: decemberPeriod() },
+      state,
+      TODAY,
+      projectionFor(state),
+    )
+
+    expect(answer.kind).toBe('clarify')
+    if (answer.kind !== 'clarify') return
+    expect(answer.title).toBe('Sin rendimientos')
+    expect(answer.body).toBe('No hay rendimientos abonados en Diciembre.')
+    expect(answer.suggestions).toEqual([])
+  })
+
+  test('does not compare yields', () => {
+    let state = emptyState()
+    state = addYield(state, 3_000, '2026-12-02')
+    const answer = buildAnswer(
+      { kind: 'yields', period: decemberPeriod(), compare: 'previous_period' },
+      state,
+      TODAY,
+      projectionFor(state),
+    )
+
+    expect(answer.kind).toBe('metric')
+    if (answer.kind !== 'metric') return
+    expect(answer.amount).toBe(3_000)
+  })
+})
+
+describe('buildAnswer · scheduled dates', () => {
+  test('forwards the scheduled date of a late paid rule occurrence', () => {
+    const base = emptyState('2026-01-01')
+    base.rules.push({
+      id: 'rent',
+      title: 'Arriendo',
+      kind: 'expense',
+      amount: 200,
+      frequency: 'monthly',
+      startDateISO: '2026-01-01',
+      dayOfMonth: 15,
+      pocketId: 'operating',
+      category: 'Hogar',
+      active: true,
+    })
+    const scheduled = projectCashFlow(base, {
+      startDateISO: '2026-01-01',
+      horizonDays: 31,
+    }).timelineEvents.find((event) => event.key === 'rent:2026-01-15')!
+    const state = setOccurrencePaid(base, 'rent:2026-01-15', true, scheduled, true, '2026-01-17')
+    const answer = buildAnswer(
+      {
+        kind: 'events',
+        movementKind: 'expense',
+        period: period('this_month', '2026-01-01', '2026-01-31', 'Enero'),
+      },
+      state,
+      '2026-01-17',
+      projectionFor(state, '2026-01-17'),
+    )
+
+    expect(answer.kind).toBe('events')
+    if (answer.kind !== 'events') return
+    expect(answer.events).toHaveLength(1)
+    expect(answer.events[0]).toMatchObject({
+      dateISO: '2026-01-17',
+      scheduledDateISO: '2026-01-15',
+    })
   })
 })

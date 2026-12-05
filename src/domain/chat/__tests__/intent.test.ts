@@ -76,3 +76,19 @@ describe('classifyIntent', () => {
     expect(classifyIntent('   ', entities()).confidence).toBe(0)
   })
 })
+
+describe('classifyIntent · yields', () => {
+  test('classifies yield questions as movement queries', () => {
+    expect(classifyIntent('cuanto rendi', entities()).intent).toBe('query_movements')
+    expect(classifyIntent('cuanto he rendido', entities()).intent).toBe('query_movements')
+    expect(classifyIntent('intereses ganados', entities()).intent).toBe('query_movements')
+    expect(classifyIntent('rendimiento', entities()).intent).toBe('query_movements')
+  })
+
+  test('a bare yield noun is a query, never a movement draft', () => {
+    const decision = classifyIntent('rendimientos', entities())
+    expect(decision.intent).toBe('query_movements')
+    expect(decision.reason).toBe('bare_query')
+    expect(decision.intent).not.toBe('create_movement')
+  })
+})

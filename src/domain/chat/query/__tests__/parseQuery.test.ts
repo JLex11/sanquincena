@@ -381,3 +381,36 @@ describe('parseQuerySpec: trend', () => {
     expect(spec('gráfica').kind).not.toBe('trend')
   })
 })
+
+describe('parseQuerySpec: yields', () => {
+  test('reads "cuánto rendí este mes" as yields for the current month', () => {
+    const result = spec('cuánto rendí este mes')
+    expect(result.kind).toBe('yields')
+    expect(result.period?.id).toBe('this_month')
+    expect(result.period?.direction).toBe('current')
+  })
+
+  test('reads "rendimientos del mes pasado" as yields for last month', () => {
+    const result = spec('rendimientos del mes pasado')
+    expect(result.kind).toBe('yields')
+    expect(result.period?.id).toBe('last_month')
+  })
+
+  test('reads "cuánto gané de rendimiento" as yields', () => {
+    expect(spec('cuánto gané de rendimiento').kind).toBe('yields')
+  })
+
+  test('keeps a debt question as debts', () => {
+    expect(spec('cuánto debo').kind).toBe('debts')
+  })
+
+  test('does not treat ordinary income as yields', () => {
+    const result = spec('cuánto gané este mes')
+    expect(result.kind).toBe('movements')
+    expect(result.movementKind).toBe('income')
+  })
+
+  test('lets a trend marker win over the yield noun', () => {
+    expect(spec('tendencia de rendimientos').kind).toBe('trend')
+  })
+})

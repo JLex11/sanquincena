@@ -7,16 +7,18 @@ import type { AnswerEvent, AnswerFilter, ChatAnswer } from '../../../../domain/c
 import { formatCOP, formatSpanishDate } from '../../../../domain/format'
 import { useTheme } from '../../../../theme/tokens'
 import {
+  canMarkEventPaid,
   EVENT_PREVIEW_COUNT,
   eventAmountLabel,
   eventDateLabel,
   eventFilter,
+  eventScheduledLabel,
   recordStatusBadgeTone,
   recordStatusLabel,
   scopeLabel,
 } from './answerLabels'
 import { AnswerDivider, ScopeBadge } from './answerParts'
-import type { AnswerFilterHandler, AnswerHandlers } from './types'
+import type { AnswerFilterHandler, AnswerHandlers, AnswerMarkPaidHandler } from './types'
 
 type EventsAnswerData = Extract<ChatAnswer, { kind: 'events' }>
 
@@ -28,12 +30,20 @@ interface EventRowProps {
   event: AnswerEvent
   baseFilter: AnswerFilter
   onOpenFilter?: AnswerFilterHandler
+  onMarkPaid?: AnswerMarkPaidHandler
 }
 
-const EventRow = memo(function EventRow({ event, baseFilter, onOpenFilter }: EventRowProps) {
+const EventRow = memo(function EventRow({
+  event,
+  baseFilter,
+  onOpenFilter,
+  onMarkPaid,
+}: EventRowProps) {
   const { colors, fonts, spacing, typography } = useTheme()
   const amountLabel = eventAmountLabel(event)
   const statusLabel = recordStatusLabel(event.recordStatus)
+  const scheduledLabel = eventScheduledLabel(event)
+  const showMarkPaid = onMarkPaid !== undefined && canMarkEventPaid(event)
   const filter = eventFilter(event, baseFilter)
   const { viewRef, gestureRecognizers } = usePressFeedback({
     enabled: Boolean(onOpenFilter),
@@ -53,10 +63,13 @@ const EventRow = memo(function EventRow({ event, baseFilter, onOpenFilter }: Eve
     [
       event.title,
       formatSpanishDate(event.dateISO),
+      scheduledLabel,
       event.category,
       accessibleAmount,
       statusLabel,
-    ].join('. '),
+    ]
+      .filter((part): part is string => Boolean(part))
+      .join('. '),
     onOpenFilter ? 'button' : 'text',
     Boolean(onOpenFilter),
     false,
@@ -64,67 +77,91 @@ const EventRow = memo(function EventRow({ event, baseFilter, onOpenFilter }: Eve
   )
 
   return (
-    <View
-      ref={viewRef}
-      gestureRecognizers={gestureRecognizers}
-      isUserInteractionEnabled={Boolean(onOpenFilter)}
-      layout={{
-        minHeight: 44,
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: spacing.md,
-        paddingVertical: spacing.sm,
-      }}
-    >
-      <View layout={{ flex: 1, gap: 2 }}>
-        <Text
-          color={colors.onSurfaceVariant}
-          fontSize={typography.labelSm.fontSize}
-          lineHeight={typography.labelSm.lineHeight}
-          fontWeight={typography.labelSm.fontWeight}
-          numberOfLines={1}
-        >
-          {eventDateLabel(event)}
-        </Text>
-        <Text
-          color={colors.onSurface}
-          fontSize={typography.titleMd.fontSize}
-          lineHeight={typography.titleMd.lineHeight}
-          fontWeight={typography.titleMd.fontWeight}
-          numberOfLines={1}
-        >
-          {event.title}
-        </Text>
-        {event.category ? (
+    <View layout={{ gap: spacing.xs }}>
+      <View
+        ref={viewRef}
+        gestureRecognizers={gestureRecognizers}
+        isUserInteractionEnabled={Boolean(onOpenFilter)}
+        layout={{
+          minHeight: 44,
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: spacing.md,
+          paddingVertical: spacing.sm,
+        }}
+      >
+        <View layout={{ flex: 1, gap: 2 }}>
           <Text
             color={colors.onSurfaceVariant}
-            fontSize={typography.bodySm.fontSize}
-            lineHeight={typography.bodySm.lineHeight}
-            fontWeight={typography.bodySm.fontWeight}
+            fontSize={typography.labelSm.fontSize}
+            lineHeight={typography.labelSm.lineHeight}
+            fontWeight={typography.labelSm.fontWeight}
             numberOfLines={1}
           >
-            {event.category}
+            {eventDateLabel(event)}
           </Text>
-        ) : null}
+          {scheduledLabel ? (
+            <Text
+              color={colors.onSurfaceVariant}
+              fontSize={typography.labelSm.fontSize}
+              lineHeight={typography.labelSm.lineHeight}
+              fontWeight={typography.labelSm.fontWeight}
+              numberOfLines={1}
+            >
+              {scheduledLabel}
+            </Text>
+          ) : null}
+          <Text
+            color={colors.onSurface}
+            fontSize={typography.titleMd.fontSize}
+            lineHeight={typography.titleMd.lineHeight}
+            fontWeight={typography.titleMd.fontWeight}
+            numberOfLines={1}
+          >
+            {event.title}
+          </Text>
+          {event.category ? (
+            <Text
+              color={colors.onSurfaceVariant}
+              fontSize={typography.bodySm.fontSize}
+              lineHeight={typography.bodySm.lineHeight}
+              fontWeight={typography.bodySm.fontWeight}
+              numberOfLines={1}
+            >
+              {event.category}
+            </Text>
+          ) : null}
+        </View>
+
+        <View layout={{ alignItems: 'flex-end', gap: spacing.xs, flexShrink: 0 }}>
+          <Text
+            color={amountColor}
+            font={fonts.tabularBold}
+            fontSize={typography.bodyMd.fontSize}
+            lineHeight={typography.bodyMd.lineHeight}
+            numberOfLines={1}
+          >
+            {amountLabel}
+          </Text>
+          <Badge label={statusLabel} tone={recordStatusBadgeTone(event.recordStatus)} size="sm" />
+        </View>
       </View>
 
-      <View layout={{ alignItems: 'flex-end', gap: spacing.xs, flexShrink: 0 }}>
-        <Text
-          color={amountColor}
-          font={fonts.tabularBold}
-          fontSize={typography.bodyMd.fontSize}
-          lineHeight={typography.bodyMd.lineHeight}
-          numberOfLines={1}
-        >
-          {amountLabel}
-        </Text>
-        <Badge label={statusLabel} tone={recordStatusBadgeTone(event.recordStatus)} size="sm" />
-      </View>
+      {showMarkPaid ? (
+        <Button
+          variant="ghost"
+          size="sm"
+          title="Marcar pagado"
+          accessibilityLabel={`Marcar como pagado: ${event.title}, ${formatSpanishDate(event.dateISO, 'short')}`}
+          onPress={() => onMarkPaid?.(event)}
+          layout={{ alignSelf: 'flex-end' }}
+        />
+      ) : null}
     </View>
   )
 })
 
-export function EventsAnswer({ answer, onOpenFilter }: EventsAnswerProps) {
+export function EventsAnswer({ answer, onOpenFilter, onMarkPaid }: EventsAnswerProps) {
   const { colors, fonts, spacing, typography } = useTheme()
   const [expanded, setExpanded] = useState(false)
   const headerRef = useRef<ViewRef | null>(null)
@@ -203,7 +240,12 @@ export function EventsAnswer({ answer, onOpenFilter }: EventsAnswerProps) {
           {visibleEvents.map((event, index) => (
             <View key={event.key} layout={{ gap: 0 }}>
               {index > 0 ? <AnswerDivider /> : null}
-              <EventRow event={event} baseFilter={answer.filter} onOpenFilter={onOpenFilter} />
+              <EventRow
+                event={event}
+                baseFilter={answer.filter}
+                onOpenFilter={onOpenFilter}
+                onMarkPaid={onMarkPaid}
+              />
             </View>
           ))}
         </View>

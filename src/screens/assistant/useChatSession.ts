@@ -3,9 +3,10 @@ import type { RefObject } from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { type Interpretation, interpretChatMessage } from '../../domain/chat/interpret'
 import { buildAnswer } from '../../domain/chat/query/engine'
-import type { ChatAnswer, QuerySpec } from '../../domain/chat/query/types'
+import type { AnswerEvent, ChatAnswer, QuerySpec } from '../../domain/chat/query/types'
 import type { ChatCandidate, ChatSlot } from '../../domain/chat/types'
 import { EXECUTION_SCORE_THRESHOLD } from '../../domain/chat/types'
+import { formatSpanishDate } from '../../domain/format'
 import type { ChatReceipt } from '../../state/chatActions'
 import { useChatActions } from '../../state/chatActions'
 import { useFinancialStore } from '../../state/FinancialStore'
@@ -20,7 +21,15 @@ export { hasUsefulParse, missingSlotCopy } from './chatSessionCopy'
 
 export type AssistantTurn =
   | { id: string; kind: 'user'; text: string }
-  | { id: string; kind: 'receipt'; receipt: ChatReceipt; label: string; undone: boolean }
+  | {
+      id: string
+      kind: 'receipt'
+      receipt: ChatReceipt
+      label: string
+      undone: boolean
+      /** Answer card refreshed after marking this receipt's occurrence paid. */
+      refreshTurnId?: string
+    }
   | {
       id: string
       kind: 'answer'
@@ -48,6 +57,8 @@ export interface ChatSession {
   hasUsefulParse: boolean
   commit: (candidate?: ChatCandidate) => void
   respond: (patch?: Partial<QuerySpec>) => void
+  markPaid: (turnId: string, event: AnswerEvent) => void
+  markReceiptPaid: (turnId: string) => void
   undo: (turnId: string) => void
   clear: () => void
   inputRef: RefObject<TextInputRef | null>
@@ -57,8 +68,20 @@ export interface ChatSession {
 const PARSE_DEBOUNCE_MS = 80
 const MAX_TURNS = 30
 
+/** A registered receipt becomes undoable as one atomic register-and-pay step. */
+function receiptAfterPayment(
+  receipt: ChatReceipt,
+  ruleId: string,
+  occurrenceKey: string,
+): ChatReceipt {
+  return {
+    summary: receipt.summary,
+    undo: { kind: 'register_and_pay', ruleId, occurrenceKey },
+  }
+}
+
 export function useChatSession(): ChatSession {
-  const { state, todayISO, fullYearProjection } = useFinancialStore()
+  const { state, todayISO, fullYearProjection, toggleOccurrencePaid } = useFinancialStore()
   const { execute, undo: undoReceipt } = useChatActions()
 
   const [input, setInput] = useState('')
@@ -68,6 +91,13 @@ export function useChatSession(): ChatSession {
   const inputRef = useRef<TextInputRef | null>(null)
   const turnCounter = useRef(0)
   const lastQueryRef = useRef<QuerySpec | null>(null)
+  const turnsRef = useRef<AssistantTurn[]>([])
+  const pendingRefreshRef = useRef<{ turnId: string; query: QuerySpec } | null>(null)
+  const inputValueRef = useRef('')
+  const interpretationRef = useRef<Interpretation | null>(null)
+  turnsRef.current = turns
+  inputValueRef.current = input
+  interpretationRef.current = interpretation
 
   const interpretNow = useCallback(
     (text: string) =>
@@ -127,6 +157,35 @@ export function useChatSession(): ChatSession {
     },
     [appendPair],
   )
+
+  const appendReceipt = useCallback(
+    (receipt: ChatReceipt, label: string, refreshTurnId?: string) => {
+      const turn: AssistantTurn = {
+        id: `turn-${++turnCounter.current}`,
+        kind: 'receipt',
+        receipt,
+        label,
+        undone: false,
+        ...(refreshTurnId !== undefined ? { refreshTurnId } : {}),
+      }
+      setTurns((prev) => [...prev, turn].slice(-MAX_TURNS))
+    },
+    [],
+  )
+
+  // A payment updates the store asynchronously. Recompute the frozen answer on
+  // the next state pass so the card reflects the new paid/registered reality.
+  useEffect(() => {
+    const pending = pendingRefreshRef.current
+    if (!pending) return
+    pendingRefreshRef.current = null
+    const answer = buildAnswer(pending.query, state, todayISO, fullYearProjection)
+    setTurns((prev) =>
+      prev.map((turn) =>
+        turn.id === pending.turnId && turn.kind === 'answer' ? { ...turn, answer } : turn,
+      ),
+    )
+  }, [state, todayISO, fullYearProjection])
 
   const focusInput = useCallback(() => {
     inputRef.current?.focus()
@@ -225,38 +284,122 @@ export function useChatSession(): ChatSession {
 
   const respond = useCallback(
     (patch?: Partial<QuerySpec>) => {
-      const source = lastQueryRef.current ?? interpretation?.query
+      const source = lastQueryRef.current ?? interpretationRef.current?.query
       if (!source) return
 
       const query = patch ? { ...source, ...patch } : source
       const answer = buildAnswer(query, state, todayISO, fullYearProjection)
+      const typed = inputValueRef.current.trim()
       const label = patch
         ? lastQueryRef.current
           ? queryPatchLabel(patch)
-          : `${input.trim() || 'Consulta'} · ${queryPatchLabel(patch)}`
-        : input.trim() || 'Consulta'
+          : `${typed || 'Consulta'} · ${queryPatchLabel(patch)}`
+        : typed || 'Consulta'
 
       appendAnswerPair(label, answer, query)
       setInput('')
       setInterpretation(null)
       focusInput()
     },
-    [appendAnswerPair, focusInput, fullYearProjection, input, interpretation, state, todayISO],
+    [appendAnswerPair, focusInput, fullYearProjection, state, todayISO],
+  )
+
+  const markPaid = useCallback(
+    (turnId: string, event: AnswerEvent) => {
+      if (event.recordStatus !== 'pending') return
+      if (event.source !== 'rule' || event.key.trim() === '') return
+      const turn = turnsRef.current.find((item) => item.id === turnId)
+      if (turn?.kind !== 'answer') return
+
+      toggleOccurrencePaid(event.key, true)
+      pendingRefreshRef.current = { turnId, query: turn.query }
+      // If the same occurrence had a registration receipt, keep it in sync so
+      // paying from the card never leaves a stale "Marcar pagado" action.
+      setTurns((prev) =>
+        prev.map((item) => {
+          if (item.kind !== 'receipt' || item.receipt.markPaid === undefined) return item
+          if (item.receipt.markPaid.occurrenceKey !== event.key) return item
+          return {
+            ...item,
+            refreshTurnId: turnId,
+            receipt: receiptAfterPayment(
+              item.receipt,
+              item.receipt.markPaid.ruleId,
+              item.receipt.markPaid.occurrenceKey,
+            ),
+          }
+        }),
+      )
+      appendReceipt(
+        {
+          summary: `Pagado · ${event.title}`,
+          undo: { kind: 'unpay_occurrence', occurrenceKey: event.key },
+        },
+        `${event.title} · ${formatSpanishDate(event.dateISO, 'short')}`,
+        turnId,
+      )
+    },
+    [appendReceipt, toggleOccurrencePaid],
+  )
+
+  const markReceiptPaid = useCallback(
+    (turnId: string) => {
+      const turn = turnsRef.current.find((item) => item.id === turnId)
+      if (turn?.kind !== 'receipt' || turn.undone || !turn.receipt.markPaid) return
+      const { ruleId, occurrenceKey } = turn.receipt.markPaid
+      const latestAnswer = [...turnsRef.current].reverse().find((item) => item.kind === 'answer')
+      if (latestAnswer?.kind === 'answer') {
+        pendingRefreshRef.current = { turnId: latestAnswer.id, query: latestAnswer.query }
+      }
+
+      toggleOccurrencePaid(occurrenceKey, true)
+      setTurns((prev) =>
+        prev.map((item) => {
+          if (item.id !== turnId || item.kind !== 'receipt') return item
+          return {
+            ...item,
+            ...(latestAnswer?.kind === 'answer' ? { refreshTurnId: latestAnswer.id } : {}),
+            receipt: receiptAfterPayment(item.receipt, ruleId, occurrenceKey),
+          }
+        }),
+      )
+    },
+    [toggleOccurrencePaid],
   )
 
   const undo = useCallback(
     (turnId: string) => {
-      const turn = turns.find((item) => item.id === turnId)
+      const turn = turnsRef.current.find((item) => item.id === turnId)
       if (turn?.kind !== 'receipt' || turn.undone) return
 
+      const refreshedTurn = turn.refreshTurnId
+        ? turnsRef.current.find((item) => item.id === turn.refreshTurnId)
+        : undefined
+      if (refreshedTurn?.kind === 'answer') {
+        pendingRefreshRef.current = { turnId: refreshedTurn.id, query: refreshedTurn.query }
+      }
+
+      const occurrenceKey =
+        turn.receipt.undo.kind === 'delete_rule' ? undefined : turn.receipt.undo.occurrenceKey
       undoReceipt(turn.receipt)
       setTurns((prev) =>
-        prev.map((item) =>
-          item.id === turnId && item.kind === 'receipt' ? { ...item, undone: true } : item,
-        ),
+        prev.map((item) => {
+          if (item.kind !== 'receipt' || item.undone) return item
+          if (item.id === turnId) return { ...item, undone: true }
+          // A payment can appear in more than one receipt (registration plus
+          // card action). Undo all of them together.
+          if (
+            occurrenceKey !== undefined &&
+            item.receipt.undo.kind !== 'delete_rule' &&
+            item.receipt.undo.occurrenceKey === occurrenceKey
+          ) {
+            return { ...item, undone: true }
+          }
+          return item
+        }),
       )
     },
-    [turns, undoReceipt],
+    [undoReceipt],
   )
 
   const clear = useCallback(() => {
@@ -279,6 +422,8 @@ export function useChatSession(): ChatSession {
     hasUsefulParse: usefulParse,
     commit,
     respond,
+    markPaid,
+    markReceiptPaid,
     undo,
     clear,
     inputRef,
