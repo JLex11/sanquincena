@@ -78,6 +78,8 @@ export interface AnswerEvent {
   kind: 'income' | 'expense'
   source: 'ledger' | 'rule' | 'debt' | 'receivable'
   recordStatus: 'paid' | 'pending'
+  /** Pending occurrence whose scheduled date is before today. */
+  overdue?: boolean
   /** Pocket the money moved from/to, when known. */
   pocketId?: PocketId
   estimatedDate?: boolean

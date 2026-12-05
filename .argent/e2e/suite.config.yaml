@@ -1,8 +1,11 @@
 continueOnFailure: false
 tests:
+  - seed-sample
   - smoke-tabs
   - quick-add-form
   - assistant-query
   - assistant-followups
+  - assistant-contextual-chip
+  - assistant-overdue
   - assistant-receipt-pay
   - assistant-event-pay

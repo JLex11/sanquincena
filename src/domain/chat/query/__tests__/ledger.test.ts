@@ -333,3 +333,44 @@ describe('query ledger · scheduled dates', () => {
     expect(ledger.entries[0]!.scheduledDateISO).toBeUndefined()
   })
 })
+
+describe('query ledger · overdue', () => {
+  test('registered scope marks pending occurrences before today as overdue', () => {
+    const state = createEmptyFinancialState('2026-12-04')
+    state.rules.push({
+      id: 'rent',
+      title: 'Arriendo',
+      kind: 'expense',
+      amount: 200,
+      frequency: 'monthly',
+      startDateISO: '2026-12-01',
+      dayOfMonth: 3,
+      pocketId: 'operating',
+      category: 'Hogar',
+      active: true,
+    })
+    const ledger = buildQueryLedger(state, '2026-12-01', '2026-12-04', 'registered', '2026-12-04')
+
+    expect(ledger.entries).toHaveLength(1)
+    expect(ledger.entries[0]).toMatchObject({
+      dateISO: '2026-12-03',
+      recordStatus: 'pending',
+      overdue: true,
+    })
+  })
+
+  test('paid scope never marks a paid occurrence as overdue', () => {
+    const state = rentState()
+    const paid = setOccurrencePaid(
+      state,
+      'rent:2026-01-15',
+      true,
+      rentEvent(state),
+      true,
+      '2026-01-17',
+    )
+    const ledger = buildQueryLedger(paid, '2026-01-01', '2026-01-31', 'paid', '2026-01-17')
+    expect(ledger.entries[0]!.recordStatus).toBe('paid')
+    expect(ledger.entries[0]!.overdue).toBeUndefined()
+  })
+})

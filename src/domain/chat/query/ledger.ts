@@ -149,7 +149,7 @@ function buildRegistered(
     }
 
     const signedAmount = event.amount
-    entries.push({
+    const entry: QueryLedgerEntry = {
       key: event.key,
       dateISO: event.scheduledDateISO,
       title: event.title,
@@ -161,7 +161,9 @@ function buildRegistered(
       pocketId: event.pocketId,
       unknownAmount: false,
       signedAmount,
-    })
+    }
+    if (event.scheduledDateISO < todayISO) entry.overdue = true
+    entries.push(entry)
   }
 
   return { startISO, endISO, scope: 'registered', entries, omissions }

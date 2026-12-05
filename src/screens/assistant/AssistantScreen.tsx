@@ -69,7 +69,7 @@ const TurnRow = memo(function TurnRow({
 }: {
   turn: AssistantTurn
   onUndo: (turnId: string) => void
-  onSuggestion: (patch: Partial<QuerySpec>) => void
+  onSuggestion: (query: QuerySpec, patch: Partial<QuerySpec>) => void
   onOpenFilter: (filter: AnswerFilter) => void
   onMarkPaid: (turnId: string, event: AnswerEvent) => void
   onMarkReceiptPaid: (turnId: string) => void
@@ -82,7 +82,7 @@ const TurnRow = memo(function TurnRow({
       {turn.kind === 'answer' ? (
         <AnswerCard
           answer={turn.answer}
-          onSuggestion={onSuggestion}
+          onSuggestion={(patch) => onSuggestion(turn.query, patch)}
           onOpenFilter={onOpenFilter}
           onMarkPaid={(event) => onMarkPaid(turn.id, event)}
         />
@@ -206,7 +206,7 @@ export function AssistantScreen() {
         <TurnRow
           turn={item.data}
           onUndo={undo}
-          onSuggestion={respond}
+          onSuggestion={(query, patch) => respond(patch, query)}
           onOpenFilter={openFilter}
           onMarkPaid={markPaid}
           onMarkReceiptPaid={markReceiptPaid}

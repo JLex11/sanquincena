@@ -7,6 +7,8 @@ import {
   eventDateLabel,
   eventFilter,
   eventScheduledLabel,
+  eventStatusBadgeTone,
+  eventStatusLabel,
   recordStatusBadgeTone,
   recordStatusLabel,
   scopeBadgeTone,
@@ -151,5 +153,34 @@ describe('canMarkEventPaid', () => {
     expect(
       canMarkEventPaid(makeEvent({ recordStatus: 'pending', source: 'rule', key: '   ' })),
     ).toBe(false)
+  })
+})
+
+describe('eventStatusLabel', () => {
+  test('labels overdue pending events as Atrasado', () => {
+    expect(eventStatusLabel(makeEvent({ recordStatus: 'pending' }))).toBe('Pendiente')
+    expect(eventStatusLabel(makeEvent({ recordStatus: 'pending', overdue: true }))).toBe('Atrasado')
+    expect(eventStatusLabel(makeEvent({ recordStatus: 'paid' }))).toBe('Pagado')
+  })
+
+  test('never labels a paid event as overdue', () => {
+    expect(eventStatusLabel(makeEvent({ recordStatus: 'paid', overdue: true }))).toBe('Pagado')
+  })
+
+  test('uses the error tone only for overdue pending events', () => {
+    expect(eventStatusBadgeTone(makeEvent({ recordStatus: 'paid' }))).toBe('primary')
+    expect(eventStatusBadgeTone(makeEvent({ recordStatus: 'pending' }))).toBe('warning')
+    expect(eventStatusBadgeTone(makeEvent({ recordStatus: 'pending', overdue: true }))).toBe(
+      'error',
+    )
+    expect(eventStatusBadgeTone(makeEvent({ recordStatus: 'paid', overdue: true }))).toBe('primary')
+  })
+})
+
+describe('canMarkEventPaid · overdue', () => {
+  test('keeps the mark-paid action for overdue rules', () => {
+    expect(
+      canMarkEventPaid(makeEvent({ recordStatus: 'pending', source: 'rule', overdue: true })),
+    ).toBe(true)
   })
 })

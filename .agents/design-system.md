@@ -316,6 +316,7 @@ Estado local en el sheet, validación al escribir y al guardar, error junto al c
 - Pagado y registrado nunca se suman en la misma cifra: si conviven, van en bloques o pestañas separadas.
 - En eventos, la fecha efectiva es la principal. Cuando la fecha programada difiere, se muestra una línea secundaria `Programado …` en `labelSm`; las fechas estimadas conservan el marcador `est.`.
 - «Marcar pagado» solo aparece en eventos pendientes de una regla. La acción mueve caja de inmediato, actualiza la respuesta congelada y deja un recibo con `Deshacer`.
+- Un pendiente con fecha programada anterior a hoy se marca con badge `Atrasado` en tono de error; «Pendiente» se reserva para lo que aún no vence.
 - La tarjeta de comparación muestra los dos períodos, una frase de delta y nunca repite los montos en el resumen.
 - Las respuestas se congelan al enviar; las filas se memoizan y no se usa `<Canvas>` dentro de la `List`.
 

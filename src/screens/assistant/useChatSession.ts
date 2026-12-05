@@ -56,7 +56,7 @@ export interface ChatSession {
   missing: ChatSlot[]
   hasUsefulParse: boolean
   commit: (candidate?: ChatCandidate) => void
-  respond: (patch?: Partial<QuerySpec>) => void
+  respond: (patch?: Partial<QuerySpec>, sourceQuery?: QuerySpec) => void
   markPaid: (turnId: string, event: AnswerEvent) => void
   markReceiptPaid: (turnId: string) => void
   undo: (turnId: string) => void
@@ -283,18 +283,24 @@ export function useChatSession(): ChatSession {
   )
 
   const respond = useCallback(
-    (patch?: Partial<QuerySpec>) => {
-      const source = lastQueryRef.current ?? interpretationRef.current?.query
+    (patch?: Partial<QuerySpec>, sourceQuery?: QuerySpec) => {
+      // A frozen card passes the query that produced it, so its chips patch
+      // that query even after newer ones replaced lastQueryRef.
+      const source = sourceQuery ?? lastQueryRef.current ?? interpretationRef.current?.query
       if (!source) return
 
       const query = patch ? { ...source, ...patch } : source
       const answer = buildAnswer(query, state, todayISO, fullYearProjection)
       const typed = inputValueRef.current.trim()
-      const label = patch
-        ? lastQueryRef.current
-          ? queryPatchLabel(patch)
-          : `${typed || 'Consulta'} · ${queryPatchLabel(patch)}`
-        : typed || 'Consulta'
+      const typedLabel = typed || 'Consulta'
+      let label = typedLabel
+      if (patch) {
+        const patchLabel = queryPatchLabel(patch)
+        // Frozen cards label the turn from the patch alone; live preview and
+        // chips without a source query keep the typed text for context.
+        const hasFrozenSource = sourceQuery !== undefined || lastQueryRef.current !== null
+        label = hasFrozenSource ? patchLabel : `${typedLabel} · ${patchLabel}`
+      }
 
       appendAnswerPair(label, answer, query)
       setInput('')

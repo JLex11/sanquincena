@@ -1,0 +1,44 @@
+version: 2
+requires:
+  platform: android
+steps:
+  - launch: com.sanquincena
+  - await: { visible: { text: 'Ajustar saldo real hoy' } }
+  # Abrir Perfil desde el avatar de Resumen.
+  - tap: { text: 'Menú de perfil y modos de color' }
+  - await: { visible: { text: 'Tu perfil' } }
+  - tap: { text: 'Tu perfil' }
+  - await: { visible: { text: 'Perfil y configuración' } }
+  # Resembrar el escenario de ejemplo antes de la suite.
+  - scroll-to:
+      target: { text: 'Cargar datos de ejemplo' }
+  - tap: { text: 'Cargar datos de ejemplo' }
+  - await: { visible: { text: 'Respaldo y datos' } }
+  - scroll-to:
+      target: { text: 'Cargar datos de ejemplo' }
+  - tap: { text: 'Cargar datos de ejemplo' }
+  - await: { visible: { text: '¿Reemplazar tu estado actual con los datos genéricos de ejemplo?' } }
+  - tap: { text: 'Confirmar ejemplo' }
+  - await: { visible: { text: 'Datos de ejemplo cargados.' } }
+  # Hecho pagado conocido: las consultas de la suite necesitan al menos un
+  # movimiento en el ledger, no solo reglas del escenario de ejemplo.
+  - launch: com.sanquincena
+  - await: { visible: { text: 'Ajustar saldo real hoy' } }
+  - run: fragments/open-assistant.yaml
+  - tap: { text: 'Mensaje para el asistente' }
+  - tool: paste
+    args:
+      text: "gaste 40 mil en mercado el 2 de diciembre"
+  - await: { visible: { text: 'Registrar y pagar' } }
+  - tap: { text: 'Registrar y pagar' }
+  - await: { visible: { text: 'Registrado y pagado' } }
+  # Pendiente de hoy: da a las consultas una cifra secundaria y el chip
+  # «Incluir pendientes» sin depender de datos acumulados.
+  - tap: { text: 'Mensaje para el asistente' }
+  - tool: paste
+    args:
+      text: "gaste 30 mil en taxi ayer"
+  - await: { visible: { text: 'Solo registrar' } }
+  - tap: { text: 'Solo registrar' }
+  - await: { visible: { text: 'Marcar pagado' } }
+  - await: { idle: true }

@@ -13,8 +13,8 @@ import {
   eventDateLabel,
   eventFilter,
   eventScheduledLabel,
-  recordStatusBadgeTone,
-  recordStatusLabel,
+  eventStatusBadgeTone,
+  eventStatusLabel,
   scopeLabel,
 } from './answerLabels'
 import { AnswerDivider, ScopeBadge } from './answerParts'
@@ -41,7 +41,7 @@ const EventRow = memo(function EventRow({
 }: EventRowProps) {
   const { colors, fonts, spacing, typography } = useTheme()
   const amountLabel = eventAmountLabel(event)
-  const statusLabel = recordStatusLabel(event.recordStatus)
+  const statusLabel = eventStatusLabel(event)
   const scheduledLabel = eventScheduledLabel(event)
   const showMarkPaid = onMarkPaid !== undefined && canMarkEventPaid(event)
   const filter = eventFilter(event, baseFilter)
@@ -143,7 +143,7 @@ const EventRow = memo(function EventRow({
           >
             {amountLabel}
           </Text>
-          <Badge label={statusLabel} tone={recordStatusBadgeTone(event.recordStatus)} size="sm" />
+          <Badge label={statusLabel} tone={eventStatusBadgeTone(event)} size="sm" />
         </View>
       </View>
 

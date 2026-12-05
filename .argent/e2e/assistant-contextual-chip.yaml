@@ -1,0 +1,29 @@
+version: 2
+requires:
+  platform: android
+steps:
+  - launch: com.sanquincena
+  - await: { visible: { text: 'Ajustar saldo real hoy' } }
+  - run: fragments/open-assistant.yaml
+  # Consulta A: métrica con pendientes, por lo tanto con el chip.
+  - tap: { text: 'Mensaje para el asistente' }
+  - tool: paste
+    args:
+      text: "cuanto gaste este mes"
+  - tap: { text: 'Enviar mensaje' }
+  - await: { visible: { text: 'Este mes · Pagado' } }
+  # Consulta B reemplaza lastQuery; el chip de A debe seguir apuntando a A.
+  - tap: { text: 'Mensaje para el asistente' }
+  - tool: paste
+    args:
+      text: "cuanto tengo"
+  - tap: { text: 'Enviar mensaje' }
+  - await: { visible: { text: 'Saldo real' } }
+  - scroll-to:
+      target: { text: 'Incluir pendientes' }
+      direction: up
+  - tap: { text: 'Incluir pendientes' }
+  - await: { visible: { text: 'Pagado + registrado' } }
+  - tap: { text: 'Cerrar asistente' }
+  - await: { visible: { text: 'Ajustar saldo real hoy' } }
+  - await: { idle: true }

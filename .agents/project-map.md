@@ -11,7 +11,7 @@
 > (UI y tokens), [docs/patches.md](../docs/patches.md) (parches de NitroUI),
 > [README.md](../README.md) (producto).
 >
-> Revisión: 2026-12-04 · NitroUI 0.3.0 · 789 pruebas en 49 archivos.
+> Revisión: 2026-12-05 · NitroUI 0.3.0 · 799 pruebas en 49 archivos.
 
 ## 1. En 30 segundos
 
@@ -124,7 +124,7 @@ regla sin prueba, créala ahí antes de tocar `projection.ts`, `amortization.ts`
 | `debts/` | `DeudasYPorCobrarScreen` (deudas + por cobrar), `DeudaDetalleScreen` (tabla de cuotas), `DeudaFormSheet`, `PorCobrarFormSheet`, `SimularAbonoSheet`. |
 | `movements/` | `MovimientosYBolsillosScreen` (bolsillos + reglas), `MovimientoFormSheet`, `TransferirBolsillosSheet`, `ConfigurarBolsilloSheet`, `RespaldoJsonSheet`, `FormParts.tsx` (helpers locales). |
 | `profile/` | `PerfilConfigScreen` (nombre, tema, horizonte, respaldo, reset). |
-| `assistant/` | `AssistantScreen` (chat modal, `TurnRow` memoizado), `useChatSession` (respuestas congeladas, refresco tras pagar y undo), composer, tarjetas de sugerencia/recibo/nota y tarjetas de respuesta (`components/answer/`) para métricas, desglose, tendencia, eventos con «Marcar pagado», comparación, proyección con minigráfica, deudas, cobros y aclaraciones. Incluye `assistantFilterLink.ts` para el deep link. | Cualquier cambio del asistente conversacional, consultas, seguimientos, pagos desde el chat, gráficas o composer. |
+| `assistant/` | `AssistantScreen` (chat modal, `TurnRow` memoizado), `useChatSession` (respuestas congeladas, refresco tras pagar, undo y chips contextuales), composer, tarjetas de sugerencia/recibo/nota y tarjetas de respuesta (`components/answer/`) para métricas, desglose, tendencia, eventos con «Marcar pagado» y badge «Atrasado», comparación, proyección con minigráfica, deudas, cobros y aclaraciones. Incluye `assistantFilterLink.ts` para el deep link. | Cualquier cambio del asistente conversacional, consultas, seguimientos, pagos desde el chat, gráficas o composer. |
 
 ### 2.6 Nativos y pruebas
 
@@ -361,6 +361,8 @@ Acción de pantalla
 23. **Comparar usa la misma ventana del período anterior.** Un mes en curso (1–4 dic) compara 1–4 nov, no noviembre completo; el año pasado se desplaza con clamp de bisiesto. La comparación conserva alcance, tipo y categoría; nunca suma pagado y registrado.
 24. **La fecha efectiva manda en lo pagado.** `AnswerEvent.dateISO` es la fecha real de pago/cobro; `scheduledDateISO` solo aparece cuando la programada difiere y la UI la muestra como «Programado …». Las fechas reconstruidas siguen marcadas como estimadas.
 25. **Pagar desde el asistente mueve caja y refresca la respuesta.** El recibo y las filas registradas usan `toggleOccurrencePaid`; la ocurrencia puede ser pasada (fallback `ruleOccurrenceEventFor`). La tarjeta congelada se recalcula tras el cambio de estado y el recibo ofrece undo.
+26. **Los pendientes atrasados se ven.** `buildUpcoming` proyecta desde el inicio del período cuando es anterior a hoy, y las filas pendientes con fecha programada pasada llevan `overdue: true` y badge «Atrasado». Se ordenan por fecha programada, no por la fecha efectiva recortada.
+27. **Los chips usan la tarjeta que los contiene.** `respond(patch, sourceQuery)` recibe el `query` del turno; nunca parchea la última consulta si el chip pertenece a una tarjeta anterior. La vista previa sigue usando la interpretación actual.
 
 ## 9. Trampas conocidas (retrabajo ya pagado)
 
@@ -387,6 +389,9 @@ Acción de pantalla
 | “Muéstrame los movimientos” tras comparar vuelve a comparar | El patch conservaba `compare` al cambiar de vista | `parseFollowUp` limpia `compare` cuando cambia `kind` y no pide comparación | Fase 2.3 |
 | El recibo seguía ofreciendo “Marcar pagado” tras pagar la misma ocurrencia desde una tarjeta | El recibo y la tarjeta mantenían estados separados | Al pagar desde la tarjeta, los recibos con la misma `occurrenceKey` pasan a `register_and_pay` | Fase 2.4 |
 | Una ocurrencia pendiente anterior a `pendingSinceISO` no se podía pagar | `toggleOccurrencePaid` solo buscaba el evento en la proyección futura | Fallback `ruleOccurrenceEventFor` reconstruye la ocurrencia por su key | Fase 2.4 |
+| Un pendiente de ayer no aparecía en «qué tengo que pagar este mes» | `buildUpcoming` usaba la proyección desde hoy y la saltaba por `pendingSinceISO` | Proyectar desde el inicio del período y marcar `overdue` | Fase 3.1 |
+| El chip de una tarjeta vieja cambiaba la última consulta | `respond` leía solo `lastQueryRef` | `respond(patch, sourceQuery)` recibe el query del turno | Fase 3.1 |
+| Tras reiniciar el emulador la app crashea con `registerRoot` | El proceso queda sin el bundle/registro nativo del dev server | Reinstalar/relanzar con `bun run android --device emulator-5554`; no es un bug de la consulta | Entorno |
 | Alias del store duplicados | Se mantenían dos nombres para la misma acción | Usar los nombres canónicos de la sección 7 | Sesión “Limpieza de API…” |
 | Un upgrade “desactiva” accesibilidad, caret o tabs | `patchedDependencies` fija `@0.3.0`; al subir versión el parche no coincide y se omite sin error | Leer y revalidar `docs/patches.md` antes de actualizar | Sesión “Auditar parches…” |
 | Renombrar/mover un archivo rompe pruebas | Los contratos AST leen rutas y nombres concretos | Actualizar el contrato en el mismo cambio, a conciencia | `tier1_ui_contracts` |
@@ -434,7 +439,7 @@ Protocolo, encadenado progresivo y recetas: [`.agents/skills/sanquincena-device-
 
 ## 12. Mapa de pruebas
 
-Flujos E2E de Argent en `.argent/e2e/`: `smoke-tabs` (tabs), `quick-add-form` (FAB → gasto → monto → cancelar), `assistant-query` (fragmento `fragments/open-assistant.yaml` → consulta → respuesta), `assistant-followups` (consulta → chip de comparación → seguimiento a lista), `assistant-receipt-pay` (registro → recibo → marcar pagado → lista con fecha programada) y `assistant-event-pay` (registro pendiente → marcar pagado desde la fila → undo). Suite: `suite.config.yaml`. Reprodúcelos con `argent e2e run .argent/e2e --device <serial>`.
+Flujos E2E de Argent en `.argent/e2e/`: `seed-sample` (resembrar ejemplo + hecho pagado y pendiente de ayer), `smoke-tabs`, `quick-add-form`, `assistant-query`, `assistant-followups`, `assistant-contextual-chip` (consulta A → consulta B → chip de A), `assistant-overdue` (pendiente de ayer con badge «Atrasado»), `assistant-receipt-pay` y `assistant-event-pay`. Suite: `suite.config.yaml`; `seed-sample` va primero y deja un estado determinista. Reprodúcelos con `argent e2e run .argent/e2e --device <serial>`.
 
 | Archivo | Qué cubre | Tócalo si… |
 | --- | --- | --- |

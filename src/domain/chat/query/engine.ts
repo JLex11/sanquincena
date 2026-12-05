@@ -1,4 +1,5 @@
-import { addDaysISO, daysInMonth, formatCOP, formatSpanishDate } from '../../format'
+import { addDaysISO, daysBetweenISO, daysInMonth, formatCOP, formatSpanishDate } from '../../format'
+import { projectCashFlow } from '../../projection'
 import type { FinancialState, ProjectionResult } from '../../types'
 import { comparisonPeriodFor, rangeLabel } from './comparison'
 import { buildQueryLedger } from './ledger'
@@ -563,6 +564,7 @@ function buildMovementEvents(spec: QuerySpec, state: FinancialState, todayISO: s
     if (entry.pocketId) event.pocketId = entry.pocketId
     if (entry.scheduledDateISO) event.scheduledDateISO = entry.scheduledDateISO
     if (entry.estimatedDate) event.estimatedDate = true
+    if (entry.recordStatus === 'pending' && entry.overdue === true) event.overdue = true
     return event
   })
 
@@ -929,6 +931,7 @@ function buildYields(spec: QuerySpec, state: FinancialState, todayISO: string): 
 
 function buildUpcoming(
   spec: QuerySpec,
+  state: FinancialState,
   todayISO: string,
   projection: ProjectionResult,
 ): ChatAnswer {
@@ -937,12 +940,24 @@ function buildUpcoming(
   const endISO = spec.period?.endISO ?? addDaysISO(todayISO, horizon - 1)
   const movementKind: MovementBucket = spec.movementKind === 'income' ? 'income' : 'expense'
 
-  const events = (projection.timelineEvents ?? [])
+  // A period that starts in the past still has to show occurrences before
+  // today, which the caller's from-today projection leaves out.
+  const sourceProjection =
+    startISO < todayISO
+      ? projectCashFlow(state, {
+          startDateISO: startISO,
+          horizonDays: daysBetweenISO(startISO, endISO) + 1,
+        })
+      : projection
+
+  const events = (sourceProjection.timelineEvents ?? [])
     .filter((event) => event.source === 'rule' || event.source === 'debt')
     .filter((event) => !event.paid && !event.skipped)
     .filter((event) => event.scheduledDateISO >= startISO && event.scheduledDateISO <= endISO)
     .filter((event) => event.kind === movementKind)
-    .sort((a, b) => a.dateISO.localeCompare(b.dateISO) || a.key.localeCompare(b.key))
+    .sort(
+      (a, b) => a.scheduledDateISO.localeCompare(b.scheduledDateISO) || a.key.localeCompare(b.key),
+    )
 
   if (events.length === 0) {
     const noun = movementKind === 'income' ? 'ingresos' : 'pagos'
@@ -972,6 +987,7 @@ function buildUpcoming(
     source: event.source === 'debt' ? 'debt' : 'rule',
     recordStatus: 'pending',
     unknownAmount: event.historicalAmountUnknown === true,
+    ...(event.scheduledDateISO < todayISO ? { overdue: true } : {}),
   }))
 
   return {
@@ -1235,7 +1251,7 @@ function buildBaseAnswer(
   if (spec.kind === 'debts') return buildDebts(state, todayISO, projection)
   if (spec.kind === 'receivables') return buildReceivables(state)
   if (spec.kind === 'yields') return buildYields(spec, state, todayISO)
-  if (spec.kind === 'upcoming') return buildUpcoming(spec, todayISO, projection)
+  if (spec.kind === 'upcoming') return buildUpcoming(spec, state, todayISO, projection)
   return buildProjection(spec, todayISO, projection)
 }
 

@@ -40,6 +40,19 @@ export function recordStatusBadgeTone(status: AnswerEvent['recordStatus']): 'pri
   return status === 'paid' ? 'primary' : 'warning'
 }
 
+/** Pending rows past their scheduled date read as overdue, not merely pending. */
+export function eventStatusLabel(event: Pick<AnswerEvent, 'recordStatus' | 'overdue'>): string {
+  if (event.recordStatus === 'pending' && event.overdue === true) return 'Atrasado'
+  return recordStatusLabel(event.recordStatus)
+}
+
+export function eventStatusBadgeTone(
+  event: Pick<AnswerEvent, 'recordStatus' | 'overdue'>,
+): 'primary' | 'warning' | 'error' {
+  if (event.recordStatus === 'pending' && event.overdue === true) return 'error'
+  return event.recordStatus === 'paid' ? 'primary' : 'warning'
+}
+
 /** Signed COP label: income adds "+", expenses keep the negative sign. */
 export function eventAmountLabel(
   event: Pick<AnswerEvent, 'amount' | 'kind' | 'unknownAmount'>,

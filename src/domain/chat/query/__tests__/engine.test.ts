@@ -1169,3 +1169,149 @@ describe('buildAnswer · scheduled dates', () => {
     })
   })
 })
+
+describe('buildAnswer · overdue', () => {
+  test('marks a pending occurrence before today and sorts it first', () => {
+    const state = emptyState()
+    state.rules = [
+      rule({
+        id: 'rent',
+        title: 'Arriendo',
+        amount: 80_000,
+        frequency: 'monthly',
+        startDateISO: '2026-12-01',
+        dayOfMonth: 3,
+        category: 'Vivienda',
+      }),
+      rule({
+        id: 'internet',
+        title: 'Internet',
+        amount: 50_000,
+        frequency: 'monthly',
+        startDateISO: '2026-12-01',
+        dayOfMonth: 20,
+        category: 'Servicios',
+      }),
+    ]
+    const answer = buildAnswer(
+      {
+        kind: 'upcoming',
+        period: period('this_month', '2026-12-01', '2026-12-31', 'Diciembre'),
+      },
+      state,
+      TODAY,
+      projectionFor(state),
+    )
+
+    expect(answer.kind).toBe('events')
+    if (answer.kind !== 'events') return
+    expect(answer.events.map((event) => event.dateISO)).toEqual(['2026-12-03', '2026-12-20'])
+    expect(answer.events.map((event) => event.title)).toEqual(['Arriendo', 'Internet'])
+    expect(answer.events[0]).toMatchObject({
+      dateISO: '2026-12-03',
+      overdue: true,
+    })
+    expect(answer.events[1]?.overdue).toBeUndefined()
+  })
+
+  test('a future occurrence is never overdue', () => {
+    const state = emptyState()
+    state.rules = [
+      rule({
+        id: 'internet',
+        title: 'Internet',
+        amount: 50_000,
+        frequency: 'monthly',
+        startDateISO: '2026-12-01',
+        dayOfMonth: 20,
+      }),
+    ]
+    const answer = buildAnswer(
+      {
+        kind: 'upcoming',
+        period: period('this_month', '2026-12-01', '2026-12-31', 'Diciembre'),
+      },
+      state,
+      TODAY,
+      projectionFor(state),
+    )
+
+    expect(answer.kind).toBe('events')
+    if (answer.kind !== 'events') return
+    expect(answer.events).toHaveLength(1)
+    expect(answer.events[0]?.overdue).toBeUndefined()
+  })
+
+  test('forwards overdue from registered movement events', () => {
+    const state = emptyState()
+    state.rules = [
+      rule({
+        id: 'rent',
+        title: 'Arriendo',
+        amount: 80_000,
+        frequency: 'monthly',
+        startDateISO: '2026-12-01',
+        dayOfMonth: 3,
+        category: 'Vivienda',
+      }),
+    ]
+    const answer = buildAnswer(
+      {
+        kind: 'events',
+        movementKind: 'expense',
+        scope: 'registered',
+        period: period('this_month', '2026-12-01', '2026-12-04', 'Diciembre'),
+      },
+      state,
+      TODAY,
+      projectionFor(state),
+    )
+
+    expect(answer.kind).toBe('events')
+    if (answer.kind !== 'events') return
+    expect(answer.events).toHaveLength(1)
+    expect(answer.events[0]).toMatchObject({
+      dateISO: '2026-12-03',
+      recordStatus: 'pending',
+      overdue: true,
+    })
+  })
+
+  test('a paid occurrence is never overdue', () => {
+    const base = emptyState('2026-01-01')
+    base.rules.push({
+      id: 'rent',
+      title: 'Arriendo',
+      kind: 'expense',
+      amount: 200,
+      frequency: 'monthly',
+      startDateISO: '2026-01-01',
+      dayOfMonth: 15,
+      pocketId: 'operating',
+      category: 'Hogar',
+      active: true,
+    })
+    const scheduled = projectCashFlow(base, {
+      startDateISO: '2026-01-01',
+      horizonDays: 31,
+    }).timelineEvents.find((event) => event.key === 'rent:2026-01-15')!
+    const state = setOccurrencePaid(base, 'rent:2026-01-15', true, scheduled, true, '2026-01-17')
+    const answer = buildAnswer(
+      {
+        kind: 'events',
+        movementKind: 'expense',
+        scope: 'paid',
+        period: period('this_month', '2026-01-01', '2026-01-31', 'Enero'),
+      },
+      state,
+      '2026-01-17',
+      projectionFor(state, '2026-01-17'),
+    )
+
+    expect(answer.kind).toBe('events')
+    if (answer.kind !== 'events') return
+    expect(answer.events).toHaveLength(1)
+    expect(answer.events[0]?.recordStatus).toBe('paid')
+    expect(answer.events[0]?.overdue).toBeUndefined()
+  })
+})

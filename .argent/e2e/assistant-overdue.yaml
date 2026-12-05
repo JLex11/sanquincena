@@ -1,0 +1,19 @@
+version: 2
+requires:
+  platform: android
+steps:
+  - launch: com.sanquincena
+  - await: { visible: { text: 'Ajustar saldo real hoy' } }
+  - run: fragments/open-assistant.yaml
+  - tap: { text: 'Mensaje para el asistente' }
+  - tool: paste
+    args:
+      text: "cuanto tengo que pagar este mes"
+  - tap: { text: 'Enviar mensaje' }
+  - await: { visible: { text: 'Próximos pagos' } }
+  # El pendiente de ayer debe aparecer, ordenado primero y con badge propio.
+  - await: { visible: { text: 'Atrasado' } }
+  - assert: { visible: { text: 'Marcar como pagado: Taxi, 03 Dic' } }
+  - tap: { text: 'Cerrar asistente' }
+  - await: { visible: { text: 'Ajustar saldo real hoy' } }
+  - await: { idle: true }
