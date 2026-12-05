@@ -1,11 +1,9 @@
-import { Text, useKeyboardInset, View } from 'nitro-ui-renderer'
-import { useCallback, useMemo, useState } from 'react'
+import { Image, Text, View } from 'nitro-ui-renderer'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { icons } from '../../assets/icons'
 import { MoneyInput } from '../../components/MoneyInput'
 import {
-  AdvancedOptions,
-  Badge,
   Button,
-  Card,
   SegmentedControl,
   SheetFormLayout,
   sanitizeDayInput,
@@ -22,6 +20,7 @@ import type {
 } from '../../navigation/types'
 import { useFinancialStore } from '../../state/FinancialStore'
 import { useTheme } from '../../theme/tokens'
+import { MovementContextRow } from '../movements/MovementPickers'
 
 export interface DeudaFormSheetProps {
   navigation: StackNavigationProp<RootStackParamList, 'DeudaFormSheet'>
@@ -41,8 +40,7 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
   const debtId = route.params?.debtId
   const prefill = route.params?.prefill
   const { state, todayISO, upsertDebt, deleteDebt } = useFinancialStore()
-  const { colors, fonts, spacing, typography } = useTheme()
-  const keyboardInset = useKeyboardInset()
+  const { colors, fonts, spacing, typography, radii } = useTheme()
 
   const existing = useMemo(
     () => (debtId ? state.debts.find((d) => d.id === debtId) : undefined),
@@ -65,7 +63,22 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
     existing ? String(existing.paymentDay) : '28',
   )
   const [errors, setErrors] = useState<FormErrors>({})
-  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [context, setContext] = useState<'form' | 'days' | 'delete'>('form')
+  const [draftCutoff, setDraftCutoff] = useState(cutoffDayText)
+  const [draftPayment, setDraftPayment] = useState(paymentDayText)
+  const [dayErrors, setDayErrors] = useState<{ cutoff?: string; payment?: string }>({})
+
+  const returnToForm = useCallback(() => {
+    navigation.setOptions({ sheetAllowedDetents: [1], sheetInitialDetentIndex: 0 })
+    setContext('form')
+  }, [navigation])
+
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      onAndroidBackPress: context === 'form' ? undefined : returnToForm,
+    })
+    return () => navigation.setOptions({ onAndroidBackPress: undefined })
+  }, [context, navigation, returnToForm])
 
   const handleBeforeRateChange = useCallback(
     (edit: { text: string; proposedText: string }) =>
@@ -116,6 +129,23 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
     todayISO,
   ])
 
+  const previewState = schedulePreview
+    ? schedulePreview.negativeAmortization
+      ? 'warning'
+      : 'estimate'
+    : 'empty'
+  const errorCount = Object.values(errors).filter(Boolean).length
+  const dayErrorCount = Object.values(dayErrors).filter(Boolean).length
+  const sheetContentState = `${context}:${previewState}:${errorCount}:${dayErrorCount}`
+  const previousSheetContentState = useRef(sheetContentState)
+  useLayoutEffect(() => {
+    // Expand before measuring a taller form; the old short viewport can clip its content.
+    if (previousSheetContentState.current !== sheetContentState) {
+      navigation.setOptions({ sheetAllowedDetents: [1], sheetInitialDetentIndex: 0 })
+    }
+    previousSheetContentState.current = sheetContentState
+  }, [navigation, sheetContentState])
+
   const handleSave = () => {
     const nextErrors: FormErrors = {}
     const trimmedName = name.trim()
@@ -151,6 +181,12 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
 
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors)
+      if (nextErrors.cutoffDay || nextErrors.paymentDay) {
+        setDraftCutoff(cutoffDayText)
+        setDraftPayment(paymentDayText)
+        setDayErrors({ cutoff: nextErrors.cutoffDay, payment: nextErrors.paymentDay })
+        setContext('days')
+      }
       return
     }
 
@@ -168,247 +204,287 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
   }
 
   const firstMonthRow = schedulePreview?.rows[0]
-  const compact = keyboardInset > 0
+  const openDays = () => {
+    setDraftCutoff(cutoffDayText)
+    setDraftPayment(paymentDayText)
+    setDayErrors({})
+    setContext('days')
+  }
+  const applyDays = () => {
+    const validDay = (value: string) =>
+      /^\d{1,2}$/.test(value) && Number(value) >= 1 && Number(value) <= 31
+    const nextErrors = {
+      ...(!validDay(draftCutoff) ? { cutoff: 'Día entre 1 y 31.' } : {}),
+      ...(!validDay(draftPayment) ? { payment: 'Día entre 1 y 31.' } : {}),
+    }
+    if (Object.keys(nextErrors).length) {
+      setDayErrors(nextErrors)
+      return
+    }
+    setCutoffDayText(String(Number(draftCutoff)))
+    setPaymentDayText(String(Number(draftPayment)))
+    setErrors((previous) => ({ ...previous, cutoffDay: undefined, paymentDay: undefined }))
+    returnToForm()
+  }
 
   return (
     <SheetFormLayout
-      title={existing ? 'Editar deuda' : 'Nueva deuda'}
-      subtitle="Tarjeta de crédito o préstamo con tasa E.A."
-      onClose={() => navigation.goBack()}
-      footer={
-        <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+      title={
+        context === 'days'
+          ? 'Días de pago'
+          : context === 'delete'
+            ? 'Eliminar deuda'
+            : existing
+              ? 'Editar deuda'
+              : 'Nueva deuda'
+      }
+      onClose={() => (context === 'form' ? navigation.goBack() : returnToForm())}
+      rightAction={
+        context === 'form' ? undefined : (
           <Button
-            title="Cancelar"
-            variant="secondary"
-            layout={{ flex: 1 }}
-            onPress={() => navigation.goBack()}
+            variant="icon"
+            accessibilityLabel="Volver a la deuda"
+            onPress={returnToForm}
+            leftIcon={
+              <Image
+                image={icons.arrow}
+                resizeMode="contain"
+                layout={{ width: 16, height: 16 }}
+                style={{ tintColor: colors.onSurface, rotate: 180 }}
+              />
+            }
           />
+        )
+      }
+    >
+      {context === 'days' ? (
+        <>
+          <Text
+            color={colors.onSurfaceVariant}
+            fontSize={typography.bodySm.fontSize}
+            lineHeight={typography.bodySm.lineHeight}
+          >
+            Define los días del mes para {kind === 'credit_card' ? 'tu tarjeta' : 'tu préstamo'}.
+          </Text>
+          <View layout={{ flexDirection: 'row', gap: spacing.md }}>
+            <TextField
+              label="Día de corte"
+              value={draftCutoff}
+              placeholder="15"
+              accessibilityLabel="Día de corte, entre 1 y 31"
+              onBeforeTextChange={handleBeforeDayChange}
+              onChangeText={(value) => {
+                setDraftCutoff(value)
+                setDayErrors((prev) => ({ ...prev, cutoff: undefined }))
+              }}
+              error={dayErrors.cutoff}
+              layout={{ flex: 1 }}
+            />
+            <TextField
+              label="Día de pago"
+              value={draftPayment}
+              placeholder="28"
+              accessibilityLabel="Día de pago, entre 1 y 31"
+              onBeforeTextChange={handleBeforeDayChange}
+              onChangeText={(value) => {
+                setDraftPayment(value)
+                setDayErrors((prev) => ({ ...prev, payment: undefined }))
+              }}
+              error={dayErrors.payment}
+              layout={{ flex: 1 }}
+            />
+          </View>
+          <Text
+            color={colors.onSurfaceVariant}
+            fontSize={typography.bodySm.fontSize}
+            lineHeight={typography.bodySm.lineHeight}
+          >
+            Si el mes tiene menos días, se usa el último día disponible.
+          </Text>
+          <Button title="Aplicar" variant="primary" fullWidth onPress={applyDays} />
+        </>
+      ) : context === 'delete' && existing ? (
+        <>
+          <Text
+            color={colors.onSurfaceVariant}
+            fontSize={typography.bodyMd.fontSize}
+            lineHeight={typography.bodyMd.lineHeight}
+          >
+            ¿Eliminar {existing.name}? Se borrarán su cronograma y el historial de abonos.
+          </Text>
+          <Button
+            title="Eliminar deuda"
+            variant="primary"
+            fullWidth
+            style={{ background: colors.error }}
+            onPress={() => {
+              deleteDebt(existing.id)
+              navigation.goBack()
+            }}
+          />
+          <Button title="Conservar deuda" variant="ghost" fullWidth onPress={returnToForm} />
+        </>
+      ) : (
+        <>
+          <SegmentedControl<DebtKind>
+            fullWidth
+            options={[
+              { value: 'credit_card', label: 'Tarjeta', icon: icons.debts },
+              { value: 'loan', label: 'Préstamo', icon: icons.loan },
+            ]}
+            value={kind}
+            onChange={setKind}
+          />
+          <TextField
+            label="Nombre"
+            value={name}
+            placeholder="Ej. Tarjeta Nu o Crédito libre"
+            onChangeText={(nextText) => {
+              setName(nextText)
+              if (errors.name) {
+                setErrors((prev) => ({ ...prev, name: undefined }))
+              }
+            }}
+            error={errors.name}
+          />
+
+          <MoneyInput
+            label="Saldo actual"
+            value={balance}
+            initialEmptyIfZero={
+              !existing && !(typeof prefill?.balance === 'number' && prefill.balance > 0)
+            }
+            onChangeValue={(value) => {
+              setBalance(value)
+              if (errors.balance) {
+                setErrors((prev) => ({ ...prev, balance: undefined }))
+              }
+            }}
+            error={errors.balance}
+          />
+
+          <MoneyInput
+            label="Cuota mensual"
+            value={monthlyPayment}
+            onChangeValue={(value) => {
+              setMonthlyPayment(value)
+              if (errors.monthlyPayment) {
+                setErrors((prev) => ({ ...prev, monthlyPayment: undefined }))
+              }
+            }}
+            error={errors.monthlyPayment}
+          />
+
+          <TextField
+            label="Tasa efectiva anual"
+            value={annualRateText}
+            placeholder="Ej. 26.8"
+            suffix="% E.A."
+            accessibilityLabel="Tasa efectiva anual en porcentaje"
+            onBeforeTextChange={handleBeforeRateChange}
+            onChangeText={(nextText) => {
+              setAnnualRateText(nextText)
+              if (errors.annualRate) {
+                setErrors((prev) => ({ ...prev, annualRate: undefined }))
+              }
+            }}
+            error={errors.annualRate}
+          />
+
+          {schedulePreview && firstMonthRow ? (
+            <View
+              layout={{ padding: spacing.md }}
+              style={{
+                background: schedulePreview.negativeAmortization
+                  ? colors.warningContainer
+                  : colors.primaryContainer,
+                cornerRadius: radii.md,
+              }}
+            >
+              <View layout={{ gap: spacing.xs }}>
+                <View
+                  layout={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: spacing.sm,
+                  }}
+                >
+                  <Text
+                    color={
+                      schedulePreview.negativeAmortization
+                        ? colors.onWarningContainer
+                        : colors.onPrimaryContainer
+                    }
+                    fontSize={typography.labelMd.fontSize}
+                    lineHeight={typography.labelMd.lineHeight}
+                    fontWeight={typography.labelMd.fontWeight}
+                  >
+                    {schedulePreview.negativeAmortization
+                      ? 'La deuda puede aumentar'
+                      : 'Estimación de pago'}
+                  </Text>
+                  {!schedulePreview.negativeAmortization ? (
+                    <Text
+                      color={colors.onPrimaryContainer}
+                      fontSize={typography.labelSm.fontSize}
+                      fontWeight="semibold"
+                    >
+                      {schedulePreview.payoffMonths !== null
+                        ? `${schedulePreview.payoffMonths} ${schedulePreview.payoffMonths === 1 ? 'mes' : 'meses'}`
+                        : '+240 meses'}
+                    </Text>
+                  ) : null}
+                </View>
+                <Text
+                  color={
+                    schedulePreview.negativeAmortization
+                      ? colors.onWarningContainer
+                      : colors.onPrimaryContainer
+                  }
+                  font={fonts.tabularRegular}
+                  fontSize={typography.bodySm.fontSize}
+                  lineHeight={typography.bodySm.lineHeight}
+                >
+                  {schedulePreview.negativeAmortization
+                    ? `El interés inicial es ${formatCOP(firstMonthRow.interest)}. Aumenta la cuota para abonar a capital.`
+                    : `Primer mes: ${formatCOP(firstMonthRow.principal)} a capital · ${formatCOP(firstMonthRow.interest)} de interés`}
+                </Text>
+              </View>
+            </View>
+          ) : null}
+
+          <MovementContextRow
+            label="Días de pago"
+            value={`Corte ${cutoffDayText} · Pago ${paymentDayText}`}
+            icon={icons.calendar}
+            onPress={openDays}
+          />
+
+          {existing ? (
+            <Button
+              title="Eliminar deuda"
+              variant="destructiveGhost"
+              layout={{ alignSelf: 'flex-start', paddingHorizontal: 0 }}
+              leftIcon={
+                <Image
+                  image={icons.trash}
+                  resizeMode="contain"
+                  layout={{ width: 18, height: 18 }}
+                  style={{ tintColor: colors.error }}
+                />
+              }
+              onPress={() => setContext('delete')}
+            />
+          ) : null}
           <Button
             title={existing ? 'Guardar cambios' : 'Guardar deuda'}
             variant="primary"
-            layout={{ flex: 1 }}
+            fullWidth
             onPress={handleSave}
           />
-        </View>
-      }
-    >
-      <TextField
-        label="Nombre de la deuda"
-        value={name}
-        placeholder="Ej. Tarjeta Nu o Crédito libre"
-        onChangeText={(nextText) => {
-          setName(nextText)
-          if (errors.name) {
-            setErrors((prev) => ({ ...prev, name: undefined }))
-          }
-        }}
-        error={errors.name}
-      />
-
-      <View layout={{ gap: spacing.xs }}>
-        <Text
-          color={colors.onSurface}
-          fontSize={typography.labelMd.fontSize}
-          lineHeight={typography.labelMd.lineHeight}
-          fontWeight={typography.labelMd.fontWeight}
-        >
-          Tipo de obligación
-        </Text>
-        <SegmentedControl
-          fullWidth
-          options={[
-            { value: 'credit_card' as const, label: 'Tarjeta' },
-            { value: 'loan' as const, label: 'Préstamo' },
-          ]}
-          value={kind}
-          onChange={setKind}
-        />
-      </View>
-
-      <MoneyInput
-        label="Saldo actual"
-        value={balance}
-        initialEmptyIfZero={
-          !existing && !(typeof prefill?.balance === 'number' && prefill.balance > 0)
-        }
-        onChangeValue={(value) => {
-          setBalance(value)
-          if (errors.balance) {
-            setErrors((prev) => ({ ...prev, balance: undefined }))
-          }
-        }}
-        error={errors.balance}
-      />
-
-      <MoneyInput
-        label="Cuota mensual"
-        value={monthlyPayment}
-        onChangeValue={(value) => {
-          setMonthlyPayment(value)
-          if (errors.monthlyPayment) {
-            setErrors((prev) => ({ ...prev, monthlyPayment: undefined }))
-          }
-        }}
-        error={errors.monthlyPayment}
-      />
-
-      <TextField
-        label="Tasa efectiva anual"
-        value={annualRateText}
-        placeholder="Ej. 26.8"
-        suffix="% E.A."
-        accessibilityLabel="Tasa efectiva anual en porcentaje"
-        onBeforeTextChange={handleBeforeRateChange}
-        onChangeText={(nextText) => {
-          setAnnualRateText(nextText)
-          if (errors.annualRate) {
-            setErrors((prev) => ({ ...prev, annualRate: undefined }))
-          }
-        }}
-        error={errors.annualRate}
-      />
-
-      {schedulePreview && firstMonthRow ? (
-        <Card
-          variant={schedulePreview.negativeAmortization ? 'warning' : 'low'}
-          padding={compact ? spacing.sm : spacing.md}
-        >
-          <View layout={{ gap: spacing.xs }}>
-            <View
-              layout={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: spacing.sm,
-              }}
-            >
-              <Text
-                color={
-                  schedulePreview.negativeAmortization
-                    ? colors.onWarningContainer
-                    : colors.onSurface
-                }
-                fontSize={typography.labelMd.fontSize}
-                lineHeight={typography.labelMd.lineHeight}
-                fontWeight={typography.labelMd.fontWeight}
-              >
-                {schedulePreview.negativeAmortization
-                  ? 'Cuota menor al interés mensual'
-                  : 'Estimación de amortización'}
-              </Text>
-              <Badge
-                label={
-                  schedulePreview.negativeAmortization
-                    ? 'Saldo creciente'
-                    : schedulePreview.payoffMonths !== null
-                      ? `${schedulePreview.payoffMonths} ${schedulePreview.payoffMonths === 1 ? 'mes' : 'meses'}`
-                      : '+240 meses'
-                }
-                tone={schedulePreview.negativeAmortization ? 'warning' : 'primary'}
-                size="sm"
-                tabular
-              />
-            </View>
-            <Text
-              color={
-                schedulePreview.negativeAmortization
-                  ? colors.onWarningContainer
-                  : colors.onSurfaceVariant
-              }
-              font={fonts.tabularRegular}
-              fontSize={typography.bodySm.fontSize}
-              lineHeight={typography.bodySm.lineHeight}
-            >
-              {schedulePreview.negativeAmortization
-                ? `Interés del primer mes: ${formatCOP(firstMonthRow.interest)}. Sube la cuota para empezar a abonar a capital.`
-                : `Primer mes: ${formatCOP(firstMonthRow.principal)} a capital · ${formatCOP(firstMonthRow.interest)} de interés`}
-            </Text>
-          </View>
-        </Card>
-      ) : null}
-
-      <AdvancedOptions
-        defaultOpen={Boolean(existing && (existing.cutoffDay !== 15 || existing.paymentDay !== 28))}
-        summary={`Corte día ${cutoffDayText || '15'} · Pago día ${paymentDayText || '28'}`}
-        openWhen={Boolean(errors.cutoffDay || errors.paymentDay)}
-      >
-        <View layout={{ flexDirection: 'row', gap: spacing.md }}>
-          <TextField
-            label="Día de corte"
-            value={cutoffDayText}
-            placeholder="15"
-            accessibilityLabel="Día de corte, entre 1 y 31"
-            onBeforeTextChange={handleBeforeDayChange}
-            onChangeText={(nextText) => {
-              setCutoffDayText(nextText)
-              if (errors.cutoffDay) {
-                setErrors((prev) => ({ ...prev, cutoffDay: undefined }))
-              }
-            }}
-            error={errors.cutoffDay}
-            layout={{ flex: 1 }}
-          />
-
-          <TextField
-            label="Día de pago"
-            value={paymentDayText}
-            placeholder="28"
-            accessibilityLabel="Día de pago, entre 1 y 31"
-            onBeforeTextChange={handleBeforeDayChange}
-            onChangeText={(nextText) => {
-              setPaymentDayText(nextText)
-              if (errors.paymentDay) {
-                setErrors((prev) => ({ ...prev, paymentDay: undefined }))
-              }
-            }}
-            error={errors.paymentDay}
-            layout={{ flex: 1 }}
-          />
-        </View>
-      </AdvancedOptions>
-
-      {existing ? (
-        <View layout={{ gap: spacing.xs }}>
-          {confirmDelete ? (
-            <Card variant="warning" padding={spacing.md} layout={{ gap: spacing.sm }}>
-              <Text
-                color={colors.onWarningContainer}
-                fontSize={typography.bodySm.fontSize}
-                lineHeight={typography.bodySm.lineHeight}
-              >
-                ¿Eliminar "{existing.name}"? Esta acción borrará su cronograma e historial de
-                abonos.
-              </Text>
-              <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
-                <Button
-                  title="Cancelar"
-                  variant="secondary"
-                  size="sm"
-                  layout={{ flex: 1 }}
-                  onPress={() => setConfirmDelete(false)}
-                />
-                <Button
-                  title="Confirmar eliminación"
-                  variant="destructive"
-                  size="sm"
-                  layout={{ flex: 1 }}
-                  onPress={() => {
-                    deleteDebt(existing.id)
-                    navigation.goBack()
-                  }}
-                />
-              </View>
-            </Card>
-          ) : (
-            <Button
-              title="Eliminar deuda"
-              variant="destructive"
-              fullWidth
-              onPress={() => setConfirmDelete(true)}
-            />
-          )}
-        </View>
-      ) : null}
+        </>
+      )}
     </SheetFormLayout>
   )
 }
