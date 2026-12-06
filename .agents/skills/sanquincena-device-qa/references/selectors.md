@@ -23,6 +23,7 @@ En YAML escribe siempre mapas explícitos: `{ id: save-button }`, `{ text: 'Guar
 | FAB | `Abrir acciones rápidas`, `Cerrar menú de acciones` |
 | Filas del FAB | `Asistente`, `Gasto o ingreso`, `Nueva deuda`, `Cuenta por cobrar`, `Transferir entre bolsillos` |
 | Perfil | `Ver perfil y configuración` |
+| Resumen | `Ajustar saldo real hoy` (label del bloque saldo+fecha; no hay texto visible, el lápiz es solo decorativo) |
 | Overlay | `Botón flotante sobre otras apps`, `Conceder permiso para mostrarse sobre otras apps` |
 | Asistente | `Cerrar asistente`, `Nueva conversación`, `Enviar mensaje`, `Más opciones del asistente` |
 | Composer | label `Mensaje para el asistente`; placeholder `Escribe un movimiento…` |

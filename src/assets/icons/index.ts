@@ -7,6 +7,7 @@ import checkIcon from './check.svg'
 import clipboardIcon from './clipboard.svg'
 import closeIcon from './close.svg'
 import debtsIcon from './debts.svg'
+import editIcon from './edit.svg'
 import imageIcon from './image.svg'
 import loanIcon from './loan.svg'
 import moonIcon from './moon.svg'
@@ -29,6 +30,7 @@ export const icons = {
   resumen: resumenIcon,
   timeline: timelineIcon,
   debts: debtsIcon,
+  edit: editIcon,
   loan: loanIcon,
   trash: trashIcon,
   movements: movementsIcon,

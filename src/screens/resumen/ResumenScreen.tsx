@@ -33,6 +33,8 @@ import {
   SegmentedControl,
   type SegmentedOption,
 } from '../../components/ui'
+import { useAccessibility } from '../../components/ui/useAccessibility'
+import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import { generateDebtSchedule } from '../../domain/amortization'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import type { ResumenStackParamList, StackNavigationProp } from '../../navigation/types'
@@ -87,6 +89,11 @@ function HeroBalanceCard({
   onPressResetScrub,
 }: HeroBalanceCardProps) {
   const { colors, fonts, spacing, typography } = useTheme()
+  const { viewRef: heroPressRef, gestureRecognizers: heroPressGestures } = usePressFeedback({
+    onPress: onPressReconcile,
+    pressedScale: 0.985,
+  })
+  useAccessibility(heroPressRef, 'Ajustar saldo real hoy', 'button', true, false, onPressReconcile)
 
   const displayedTotal = scrub
     ? simulationEnabled && scrub.simulatedTotal !== undefined
@@ -110,17 +117,33 @@ function HeroBalanceCard({
           gap: spacing.md,
         }}
       >
-        <View layout={{ flex: 1, gap: spacing.xs }}>
-          <Text
-            ref={dateRef}
-            color={colors.onSurfaceVariant}
-            fontSize={typography.labelMd.fontSize}
-            lineHeight={typography.labelMd.lineHeight}
-            fontWeight={typography.labelMd.fontWeight}
-            numberOfLines={1}
-          >
-            {dateLabel}
-          </Text>
+        <View
+          ref={heroPressRef}
+          gestureRecognizers={heroPressGestures}
+          isUserInteractionEnabled
+          layout={{ flex: 1, gap: spacing.xs }}
+        >
+          <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
+            <Text
+              ref={dateRef}
+              layout={{ flexShrink: 1 }}
+              color={colors.onSurfaceVariant}
+              fontSize={typography.labelMd.fontSize}
+              lineHeight={typography.labelMd.lineHeight}
+              fontWeight={typography.labelMd.fontWeight}
+              numberOfLines={1}
+            >
+              {dateLabel}
+            </Text>
+            {scrub === null ? (
+              <Image
+                image={icons.edit}
+                resizeMode="contain"
+                layout={{ width: 14, height: 14 }}
+                style={{ tintColor: colors.primary }}
+              />
+            ) : null}
+          </View>
           <Text
             ref={totalRef}
             color={displayedTotal < 0 ? colors.error : colors.onSurface}
@@ -168,35 +191,29 @@ function HeroBalanceCard({
         </Text>
       ) : null}
 
-      <View
-        layout={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: spacing.sm,
-        }}
-      >
-        <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-          <Button
-            title="Ajustar saldo real hoy"
-            variant="secondary"
-            size="sm"
-            onPress={onPressReconcile}
-          />
+      {scrub !== null || simulationEnabled ? (
+        <View
+          layout={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: scrub !== null ? 'space-between' : 'flex-end',
+            gap: spacing.sm,
+          }}
+        >
           {scrub !== null ? (
             <Button title="Hoy" variant="ghost" size="sm" onPress={onPressResetScrub} />
           ) : null}
-        </View>
 
-        {simulationEnabled ? (
-          <Badge
-            label={`${formatCOP(simEndDelta, { signed: true })} escenario`}
-            tone={simEndDelta >= 0 ? 'primary' : 'warning'}
-            size="sm"
-            tabular
-          />
-        ) : null}
-      </View>
+          {simulationEnabled ? (
+            <Badge
+              label={`${formatCOP(simEndDelta, { signed: true })} escenario`}
+              tone={simEndDelta >= 0 ? 'primary' : 'warning'}
+              size="sm"
+              tabular
+            />
+          ) : null}
+        </View>
+      ) : null}
     </View>
   )
 }
