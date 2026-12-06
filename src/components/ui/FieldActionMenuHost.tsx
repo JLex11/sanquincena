@@ -197,6 +197,7 @@ export function FieldActionMenuHost({ children }: { children: ReactNode }) {
               left: menu.left,
               width: menu.width,
               padding: spacing.xs,
+              overflow: 'hidden',
               ...(menu.height !== undefined ? { height: menu.height } : {}),
               ...hairlineBorderLayout(1),
             }}
@@ -219,6 +220,47 @@ export function FieldActionMenuHost({ children }: { children: ReactNode }) {
             ) : (
               <View layout={{ gap: ROW_GAP }}>{rows}</View>
             )}
+
+            {menu.scrollHeight !== undefined ? (
+              <>
+                <View
+                  isUserInteractionEnabled={false}
+                  layout={{
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    height: 12,
+                  }}
+                  style={{
+                    background: {
+                      type: 'linear-gradient',
+                      colors: [`${colors.surface}F2`, `${colors.surface}00`],
+                      start: { x: 0.5, y: 0 },
+                      end: { x: 0.5, y: 1 },
+                    },
+                  }}
+                />
+                <View
+                  isUserInteractionEnabled={false}
+                  layout={{
+                    position: 'absolute',
+                    bottom: 0,
+                    left: 0,
+                    right: 0,
+                    height: 12,
+                  }}
+                  style={{
+                    background: {
+                      type: 'linear-gradient',
+                      colors: [`${colors.surface}00`, `${colors.surface}F2`],
+                      start: { x: 0.5, y: 0 },
+                      end: { x: 0.5, y: 1 },
+                    },
+                  }}
+                />
+              </>
+            ) : null}
           </PopupMenu>
         ) : null}
       </View>

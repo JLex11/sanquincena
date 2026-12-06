@@ -131,6 +131,8 @@ const triggerRef = useRef<ViewRef | null>(null)
   `{open ? <QuickActionMenu/> : null}`.
 - Si el menú no cabe, se elige el lado con más espacio, se limita su alto y las filas scrollean
   dentro de un `ScrollViewContent`; así el disparador queda visible y el formulario no se mueve.
+  Mientras sea scrolleable, el panel lleva un fundido de borde arriba y abajo (excepción visual
+  documentada en el design system).
 
 ### 4.4 Cambio de estado pesado después de la animación
 
@@ -175,6 +177,9 @@ En el handler se cierra el menú y se guarda el modo; no se llama al store en el
 - **Índices inestables** en las filas reordenan el escalonado al re-renderizar.
 - **Medir con el teclado abierto** deja el ancla vieja cuando el sheet baja de detent. El host espera
   a que `useAppKeyboardInset()` llegue a 0.
+- **El `ScrollView` de NitroUI no expone offset ni `scrollTo`**: no se puede recordar la posición ni
+  condicionar los fundidos al scroll sin ampliar el renderer. Los fundidos son estáticos mientras
+  el menú sea scrolleable.
 - **Montar el menú en el flujo dentro de un sheet** cambia el detent y salta el formulario; usa
   `FieldActionMenuHost`.
 - **Timers para animar** están prohibidos; solo para desmontar tras la salida o medir el sheet.

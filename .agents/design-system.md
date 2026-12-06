@@ -192,7 +192,7 @@ Campo de texto con label, contenedor de 48 (multilínea 160), radio 12 y fondo `
 
 - `onBeforeTextChange` aplica sanitización mientras se escribe; no se valida solo al guardar. El error reemplaza al hint, va en `bodySm` y color `error`; el hint explica formato o consecuencia.
 - Los chips de `quickActions` son atajos opcionales, no la única forma de entrar un valor. Para dinero se usa `MoneyInput`, nunca `TextField`.
-- `quickActions` abre un `QuickActionMenu` anclado al disparador. Dentro de un sheet flota con scrim (`FieldActionMenuHost`) sin cambiar el alto del formulario; fuera de un sheet cae en el panel inline. El host espera a que el teclado cierre antes de medir y conserva el panel hasta terminar la salida. Si el menú no cabe, elige el lado con más espacio, limita su alto y las filas hacen scroll.
+- `quickActions` abre un `QuickActionMenu` anclado al disparador. Dentro de un sheet flota con scrim (`FieldActionMenuHost`) sin cambiar el alto del formulario; fuera de un sheet cae en el panel inline. El host espera a que el teclado cierre antes de medir y conserva el panel hasta terminar la salida. Si el menú no cabe, elige el lado con más espacio, limita su alto y las filas hacen scroll con un fundido de borde arriba y abajo.
 
 ### MoneyInput
 
@@ -365,7 +365,7 @@ Errores frecuentes: `backgroundColor` no existe (es `background`), `borderRadius
 
 ### 6.3 Prohibiciones visuales
 
-- Sin gradientes nuevos. Los únicos degradados existentes son el velo atmosférico de `FloatingHeader` y el bloom del estado vacío del asistente (`AssistantGlow`); no se replican en tarjetas, botones ni fondos ni se usan en otras pantallas.
+- Sin gradientes nuevos. Los únicos degradados existentes son el velo atmosférico de `FloatingHeader`, el bloom del estado vacío del asistente (`AssistantGlow`) y el fundido de borde de los menús de campo con scroll (`FieldActionMenuHost`); no se replican en tarjetas, botones ni fondos ni se usan en otras pantallas.
 - Sin fuentes personalizadas salvo NotoSansMono para cifras tabulares, según la sección 3.
 - Sin colores, sombras, radios ni duraciones hardcodeadas. Las excepciones de glass y las sombras viven en las primitivas.
 - Sin emojis como íconos: se usa el set de `src/assets/icons` con `tintColor`.
