@@ -63,13 +63,22 @@ export function reconcileRealBalanceToday(
           : adjustment.remuneratedBalance === undefined,
       ),
     ),
-    receivables: state.receivables.map((receivable) =>
-      receivable.collectionCredit === undefined ||
-      (adjustment.operatingBalance === undefined &&
-        adjustment.totalOperatingAdjustment === undefined)
-        ? receivable
-        : { ...receivable, collectionCredit: 0 },
-    ),
+    receivables: state.receivables.map((receivable) => {
+      if (
+        adjustment.operatingBalance === undefined &&
+        adjustment.totalOperatingAdjustment === undefined
+      ) {
+        return receivable
+      }
+      const resetCollection = receivable.collectionCredit !== undefined
+      const resetDisbursement = receivable.disbursementDebit !== undefined
+      if (!resetCollection && !resetDisbursement) return receivable
+      return {
+        ...receivable,
+        ...(resetCollection ? { collectionCredit: 0 } : {}),
+        ...(resetDisbursement ? { disbursementDebit: 0 } : {}),
+      }
+    }),
     debts: state.debts.map((debt) => ({
       ...debt,
       scheduleStartDateISO: debt.scheduleStartDateISO ?? state.anchorDateISO,

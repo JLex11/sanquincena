@@ -25,7 +25,11 @@ import {
 } from '../domain/pocketTransfer'
 import { projectCashFlow } from '../domain/projection'
 import { includeAllInProjection } from '../domain/projectionInclusion'
-import { saveReceivableDetails, setReceivableCollected } from '../domain/receivable'
+import {
+  deleteReceivableFromState,
+  setReceivableCollected,
+  upsertReceivableInState,
+} from '../domain/receivable'
 import { reconcileRealBalanceToday } from '../domain/reconciliation'
 import { deleteRuleFromState } from '../domain/ruleLifecycle'
 import { buildRuleOccurrenceEvent, ruleOccurrenceEventFor } from '../domain/ruleOccurrence'
@@ -647,32 +651,28 @@ export function FinancialStoreProvider({
       let savedRec!: Receivable
       commitState((prev) => {
         const id = input.id?.trim() || generateEntityId('rec')
-        const existing = prev.receivables.find((r) => r.id === id)
-        savedRec = saveReceivableDetails(id, input, existing)
-        const existsIdx = prev.receivables.findIndex((r) => r.id === id)
-        const nextReceivables =
-          existsIdx >= 0
-            ? prev.receivables.map((r, i) => (i === existsIdx ? savedRec : r))
-            : [...prev.receivables, savedRec]
-        return {
-          ...prev,
-          initialized: true,
-          receivables: nextReceivables,
-        }
+        const result = upsertReceivableInState(prev, id, input, {
+          deductFromOperating: input.affectBalance,
+          todayISO,
+        })
+        savedRec = result.receivable
+        return result.state
       })
       return savedRec
     },
-    [commitState],
+    [commitState, todayISO],
   )
 
   const deleteReceivable = useCallback(
-    (receivableId: string) => {
-      commitState((prev) => ({
-        ...prev,
-        receivables: prev.receivables.filter((r) => r.id !== receivableId),
-      }))
+    (receivableId: string, options?: { reverseDisbursement?: boolean }) => {
+      commitState((prev) =>
+        deleteReceivableFromState(prev, receivableId, {
+          reverseDisbursement: options?.reverseDisbursement,
+          todayISO,
+        }),
+      )
     },
-    [commitState],
+    [commitState, todayISO],
   )
 
   const markReceivableCollected = useCallback(

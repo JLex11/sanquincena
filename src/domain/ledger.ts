@@ -146,29 +146,52 @@ export function ledgerEntriesInRange(
   )
 }
 
-/** Last collection entry for a receivable that has not been reversed yet. */
-export function findOpenReceivableCollection(
+function findOpenEntryBySource(
   state: FinancialState,
-  receivableId: string,
+  kind: LedgerEntryKind,
+  reversalKind: LedgerEntryKind,
+  sourceId: string,
 ): LedgerEntry | undefined {
   const entries = state.ledger ?? []
   const reversed = new Set<string>()
   for (const entry of entries) {
-    if (entry.kind === 'receivable_collection_reversal' && entry.reversesId) {
+    if (entry.kind === reversalKind && entry.reversesId) {
       reversed.add(entry.reversesId)
     }
   }
   for (let i = entries.length - 1; i >= 0; i--) {
     const entry = entries[i]!
-    if (
-      entry.kind === 'receivable_collection' &&
-      entry.sourceId === receivableId &&
-      !reversed.has(entry.id)
-    ) {
+    if (entry.kind === kind && entry.sourceId === sourceId && !reversed.has(entry.id)) {
       return entry
     }
   }
   return undefined
+}
+
+/** Last collection entry for a receivable that has not been reversed yet. */
+export function findOpenReceivableCollection(
+  state: FinancialState,
+  receivableId: string,
+): LedgerEntry | undefined {
+  return findOpenEntryBySource(
+    state,
+    'receivable_collection',
+    'receivable_collection_reversal',
+    receivableId,
+  )
+}
+
+/** Last disbursement entry for a receivable that has not been reversed yet. */
+export function findOpenReceivableDisbursement(
+  state: FinancialState,
+  receivableId: string,
+): LedgerEntry | undefined {
+  return findOpenEntryBySource(
+    state,
+    'receivable_disbursement',
+    'receivable_disbursement_reversal',
+    receivableId,
+  )
 }
 
 const NON_SPENDING_KINDS: ReadonlySet<LedgerEntryKind> = new Set<LedgerEntryKind>([

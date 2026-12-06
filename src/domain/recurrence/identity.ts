@@ -13,6 +13,8 @@ const EXCLUDED_KINDS: ReadonlySet<LedgerEntryKind> = new Set<LedgerEntryKind>([
   'yield_accrual',
   'debt_payment',
   'debt_payment_reversal',
+  'receivable_disbursement',
+  'receivable_disbursement_reversal',
 ])
 
 const TITLE_STOPWORDS: ReadonlySet<string> = new Set([

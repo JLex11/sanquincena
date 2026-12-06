@@ -2,11 +2,15 @@ import { describe, expect, test } from 'bun:test'
 import { accruePastPocketYield } from '../advanceDate'
 import { createEmptyFinancialState, exportBackupJson, importBackupJson } from '../backup'
 import { recordDebtInstallment, reverseDebtInstallment } from '../debtPayment'
-import { ledgerBalanceDeltas, summarizeLedger } from '../ledger'
+import { findOpenReceivableDisbursement, ledgerBalanceDeltas, summarizeLedger } from '../ledger'
 import { setOccurrencePaid } from '../occurrencePayment'
 import { confirmPocketTransfer, createPocketTransfer } from '../pocketTransfer'
 import { projectCashFlow } from '../projection'
-import { setReceivableCollected } from '../receivable'
+import {
+  deleteReceivableFromState,
+  setReceivableCollected,
+  upsertReceivableInState,
+} from '../receivable'
 import { reconcileRealBalanceToday } from '../reconciliation'
 import { deleteRuleFromState } from '../ruleLifecycle'
 import { SCHEMA_VERSION } from '../types'
@@ -123,6 +127,45 @@ describe('ledger', () => {
     expect(reversed.receivables[0]!.collectedAtISO).toBeUndefined()
     expect(reversed.ledger![1]!.kind).toBe('receivable_collection_reversal')
     expect(summarizeLedger(reversed, '2026-02-01', '2026-02-28').income).toBe(0)
+  })
+
+  test('records receivable disbursements, reversals, and backup round-trip cleanly', () => {
+    const state = createEmptyFinancialState('2026-02-01')
+    state.pockets.operatingBalance = 500
+    const lent = upsertReceivableInState(
+      state,
+      'r-loan',
+      {
+        debtor: 'Ana',
+        title: 'Préstamo a Ana',
+        amount: 200,
+        expectedDateISO: '2026-02-20',
+        collected: false,
+      },
+      { deductFromOperating: true, todayISO: '2026-02-05' },
+    )
+    expect(findOpenReceivableDisbursement(lent.state, 'r-loan')?.kind).toBe(
+      'receivable_disbursement',
+    )
+    const summaryLent = summarizeLedger(lent.state, '2026-02-01', '2026-02-28')
+    expect(summaryLent.expense).toBe(200)
+    expect(summaryLent.cashExpense).toBe(200)
+
+    const restored = importBackupJson(exportBackupJson(lent.state))
+    expect(restored.ok).toBe(true)
+    if (!restored.ok) return
+    expect(restored.state.receivables[0]!.disbursementDebit).toBe(200)
+    expect(restored.state.receivables[0]!.disbursedAtISO).toBe('2026-02-05')
+
+    const deleted = deleteReceivableFromState(restored.state, 'r-loan', {
+      reverseDisbursement: true,
+      todayISO: '2026-02-06',
+    })
+    expect(findOpenReceivableDisbursement(deleted, 'r-loan')).toBeUndefined()
+    const summaryAfterDelete = summarizeLedger(deleted, '2026-02-01', '2026-02-28')
+    expect(summaryAfterDelete.expense).toBe(0)
+    expect(summaryAfterDelete.cashExpense).toBe(0)
+    expect(deleted.pockets.operatingBalance).toBe(500)
   })
 
   test('records debt payments and their reversals', () => {

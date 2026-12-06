@@ -44,6 +44,8 @@ const VALID_LEDGER_KINDS: ReadonlySet<string> = new Set<LedgerEntryKind>([
   'rule_payment_reversal',
   'debt_payment',
   'debt_payment_reversal',
+  'receivable_disbursement',
+  'receivable_disbursement_reversal',
   'receivable_collection',
   'receivable_collection_reversal',
   'pocket_transfer',
@@ -782,6 +784,8 @@ function validateReceivable(
   const collectedDateEstimated = hasOwn(raw, 'collectedDateEstimated')
     ? raw.collectedDateEstimated
     : undefined
+  const disbursementDebit = hasOwn(raw, 'disbursementDebit') ? raw.disbursementDebit : undefined
+  const disbursedAtISO = hasOwn(raw, 'disbursedAtISO') ? raw.disbursedAtISO : undefined
 
   if (typeof id !== 'string' || id.trim() === '') {
     return { ok: false, error: `Cuenta por cobrar #${index + 1} sin identificador.` }
@@ -816,6 +820,15 @@ function validateReceivable(
       error: `Indicador de fecha estimada inválido en cuenta por cobrar "${id}".`,
     }
   }
+  if (
+    disbursementDebit !== undefined &&
+    (!isFiniteNumber(disbursementDebit) || disbursementDebit < 0)
+  ) {
+    return { ok: false, error: `Descuento de desembolso inválido en cuenta por cobrar "${id}".` }
+  }
+  if (disbursedAtISO !== undefined && !isValidISODate(disbursedAtISO)) {
+    return { ok: false, error: `Fecha de desembolso inválida en cuenta por cobrar "${id}".` }
+  }
 
   return {
     ok: true,
@@ -830,6 +843,8 @@ function validateReceivable(
       ...(collectionCredit !== undefined ? { collectionCredit } : {}),
       ...(collectedAtISO !== undefined ? { collectedAtISO } : {}),
       ...(collectedDateEstimated !== undefined ? { collectedDateEstimated } : {}),
+      ...(disbursementDebit !== undefined ? { disbursementDebit } : {}),
+      ...(disbursedAtISO !== undefined ? { disbursedAtISO } : {}),
     },
   }
 }

@@ -25,6 +25,7 @@ export type UpsertDebtInput = Omit<Debt, 'id' | 'extraPayments' | 'active'> & {
 }
 export type UpsertReceivableInput = Omit<Receivable, 'id' | 'includedInProjection'> & {
   id?: string
+  affectBalance?: boolean
 }
 
 export interface TransferInput {
@@ -89,7 +90,7 @@ export interface FinancialStoreActions {
   undoDebtInstallment: (debtId: string) => { ok: boolean; error?: string }
 
   upsertReceivable: (input: UpsertReceivableInput) => Receivable
-  deleteReceivable: (receivableId: string) => void
+  deleteReceivable: (receivableId: string, options?: { reverseDisbursement?: boolean }) => void
   markReceivableCollected: (
     receivableId: string,
     collected?: boolean,

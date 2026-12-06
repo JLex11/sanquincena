@@ -4,10 +4,12 @@ import { icons } from '../../assets/icons'
 import { MoneyInput } from '../../components/MoneyInput'
 import {
   Button,
+  Card,
   type FieldQuickAction,
   isValidISODateInput,
   SheetFormLayout,
   TextField,
+  ToggleSwitch,
 } from '../../components/ui'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
@@ -116,7 +118,7 @@ function CollectionChoice({
 export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProps) {
   const { state, todayISO, upsertReceivable, deleteReceivable, markReceivableCollected } =
     useFinancialStore()
-  const { colors, typography } = useTheme()
+  const { colors, spacing, typography } = useTheme()
   const existing = state.receivables.find((item) => item.id === route.params?.receivableId)
   const prefill = route.params?.prefill
   const [debtor, setDebtor] = useState(existing?.debtor ?? prefill?.debtor ?? '')
@@ -125,6 +127,8 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
   const [date, setDate] = useState(
     existing?.expectedDateISO ?? prefill?.expectedDateISO ?? addDaysISO(todayISO, 15),
   )
+  const [deductFromBalance, setDeductFromBalance] = useState(true)
+  const [reverseOnDelete, setReverseOnDelete] = useState(true)
   const [errors, setErrors] = useState<FormErrors>({})
   const [context, setContext] = useState<Context>('form')
   const [pendingAction, setPendingAction] = useState<CollectionContext>('collect')
@@ -141,7 +145,10 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
     return () => navigation.setOptions({ onAndroidBackPress: undefined })
   }, [context, navigation, returnToForm])
 
-  const sheetState = `${context}:${dateActionsOpen}:${calendarRevision}:${Object.values(errors).filter(Boolean).length}`
+  const hasPendingDisbursement = Boolean(
+    existing && !existing.collected && (existing.disbursementDebit ?? 0) > 0,
+  )
+  const sheetState = `${context}:${dateActionsOpen}:${calendarRevision}:${deductFromBalance}:${hasPendingDisbursement}:${Object.values(errors).filter(Boolean).length}`
   const previousSheetState = useRef(sheetState)
   useLayoutEffect(() => {
     // Expand before measuring a context that may be taller than the previous viewport.
@@ -197,6 +204,7 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
       amount,
       expectedDateISO: date,
       collected: existing?.collected ?? false,
+      ...(!existing ? { affectBalance: deductFromBalance } : {}),
     })
     setErrors({})
     if (next) setContext(next)
@@ -317,20 +325,48 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
         </>
       ) : context === 'delete' && existing ? (
         <>
-          <Text
-            color={colors.onSurfaceVariant}
-            fontSize={typography.bodyMd.fontSize}
-            lineHeight={typography.bodyMd.lineHeight}
-          >
-            ¿Eliminar «{existing.title}»? Se quitará de tus cuentas por cobrar. Los movimientos ya
-            registrados se conservan.
-          </Text>
+          {hasPendingDisbursement ? (
+            <>
+              <Text
+                color={colors.onSurfaceVariant}
+                fontSize={typography.bodyMd.fontSize}
+                lineHeight={typography.bodyMd.lineHeight}
+              >
+                Al crear «{existing.title}» se descontaron{' '}
+                {formatCOP(existing.disbursementDebit ?? 0)} de tu Cuenta operativa. ¿Qué quieres
+                hacer con ese monto?
+              </Text>
+              <CollectionChoice
+                title="Devolver al saldo"
+                detail={`Sumar ${formatCOP(existing.disbursementDebit ?? 0)} a la cuenta operativa.`}
+                selected={reverseOnDelete}
+                onPress={() => setReverseOnDelete(true)}
+              />
+              <CollectionChoice
+                title="Mantener descontado"
+                detail="Eliminar sin devolver dinero a la cuenta operativa."
+                selected={!reverseOnDelete}
+                onPress={() => setReverseOnDelete(false)}
+              />
+            </>
+          ) : (
+            <Text
+              color={colors.onSurfaceVariant}
+              fontSize={typography.bodyMd.fontSize}
+              lineHeight={typography.bodyMd.lineHeight}
+            >
+              ¿Eliminar «{existing.title}»? Se quitará de tus cuentas por cobrar. Los movimientos ya
+              registrados se conservan.
+            </Text>
+          )}
           <Button
             title="Eliminar por cobrar"
             fullWidth
             style={{ background: colors.error }}
             onPress={() => {
-              deleteReceivable(existing.id)
+              deleteReceivable(existing.id, {
+                reverseDisbursement: hasPendingDisbursement && reverseOnDelete,
+              })
               navigation.goBack()
             }}
           />
@@ -412,13 +448,29 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
                     style={{ tintColor: colors.error }}
                   />
                 }
-                onPress={() => setContext('delete')}
+                onPress={() => {
+                  setReverseOnDelete(true)
+                  setContext('delete')
+                }}
               />
             </>
           ) : (
-            <Text color={colors.onSurfaceVariant} fontSize={typography.bodySm.fontSize}>
-              Pendiente en tu proyección hasta que lo cobres.
-            </Text>
+            <Card variant="low" padding={spacing.md} layout={{ gap: spacing.xs }}>
+              <ToggleSwitch
+                label="Descontar de Cuenta operativa"
+                value={deductFromBalance}
+                onValueChange={setDeductFromBalance}
+              />
+              <Text
+                color={colors.onSurfaceVariant}
+                fontSize={typography.bodySm.fontSize}
+                lineHeight={typography.bodySm.lineHeight}
+              >
+                {deductFromBalance
+                  ? `Sale hoy de tu saldo (${formatCOP(state.pockets.operatingBalance)}) y volverá al cobrar.`
+                  : 'No mueve tu saldo actual; entra a la proyección en la fecha estimada.'}
+              </Text>
+            </Card>
           )}
           <Button
             title={existing ? 'Guardar cambios' : 'Guardar por cobrar'}

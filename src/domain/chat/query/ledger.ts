@@ -13,7 +13,7 @@ const EMPTY_OMISSIONS: QueryLedgerOmissions = {
 function sourceForLedgerEntry(entry: LedgerEntry): QueryLedgerEntry['source'] {
   if (entry.kind.startsWith('rule_payment')) return 'rule'
   if (entry.kind.startsWith('debt_payment')) return 'debt'
-  if (entry.kind.startsWith('receivable_collection')) return 'receivable'
+  if (entry.kind.startsWith('receivable_')) return 'receivable'
   return 'ledger'
 }
 

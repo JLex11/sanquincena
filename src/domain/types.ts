@@ -105,6 +105,10 @@ export interface Receivable {
   collectedAtISO?: string
   /** True when collectedAtISO was reconstructed from the expected date. */
   collectedDateEstimated?: boolean
+  /** Amount deducted from operating balance on creation, if not yet reconciled. */
+  disbursementDebit?: number
+  /** Date the disbursement outflow was recorded. */
+  disbursedAtISO?: string
 }
 
 export type LedgerEntryKind =
@@ -113,6 +117,8 @@ export type LedgerEntryKind =
   | 'rule_payment_reversal'
   | 'debt_payment'
   | 'debt_payment_reversal'
+  | 'receivable_disbursement'
+  | 'receivable_disbursement_reversal'
   | 'receivable_collection'
   | 'receivable_collection_reversal'
   | 'pocket_transfer'

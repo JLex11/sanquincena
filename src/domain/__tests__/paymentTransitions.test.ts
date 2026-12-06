@@ -10,7 +10,12 @@ import { daysInTwelveMonthHorizon } from '../format'
 import { updateOccurrenceException } from '../occurrenceException'
 import { setOccurrencePaid } from '../occurrencePayment'
 import { projectCashFlow } from '../projection'
-import { saveReceivableDetails, setReceivableCollected } from '../receivable'
+import {
+  deleteReceivableFromState,
+  saveReceivableDetails,
+  setReceivableCollected,
+  upsertReceivableInState,
+} from '../receivable'
 import { reconcileRealBalanceToday } from '../reconciliation'
 
 describe('payment transitions', () => {
@@ -238,6 +243,111 @@ describe('payment transitions', () => {
       setReceivableCollected(setReceivableCollected(state, 'r', true, false), 'r', false, true)
         .pockets.operatingBalance,
     ).toBe(0)
+  })
+
+  test('deducts receivable disbursement on creation only when requested and handles edit, reconcile, collection, and deletion safely', () => {
+    const base = createEmptyFinancialState('2026-01-01')
+    base.pockets.operatingBalance = 1000
+
+    // Without balance impact: balance stays intact
+    const nonCash = upsertReceivableInState(
+      base,
+      'r-nocash',
+      {
+        debtor: 'Laura',
+        title: 'Cena',
+        amount: 200,
+        expectedDateISO: '2026-01-15',
+        collected: false,
+      },
+      { deductFromOperating: false, todayISO: '2026-01-01' },
+    )
+    expect(nonCash.state.pockets.operatingBalance).toBe(1000)
+    expect(nonCash.receivable.disbursementDebit).toBeUndefined()
+    expect(nonCash.state.ledger ?? []).toHaveLength(0)
+
+    // With balance impact: deducts today, records ledger outflow, and later collection restores balance
+    const lent = upsertReceivableInState(
+      base,
+      'r-cash',
+      {
+        debtor: 'Carlos',
+        title: 'Préstamo a Carlos',
+        amount: 300,
+        expectedDateISO: '2026-01-15',
+        collected: false,
+      },
+      { deductFromOperating: true, todayISO: '2026-01-01' },
+    )
+    expect(lent.state.pockets.operatingBalance).toBe(700)
+    expect(lent.receivable.disbursementDebit).toBe(300)
+    expect(lent.receivable.disbursedAtISO).toBe('2026-01-01')
+    expect(lent.state.ledger).toHaveLength(1)
+    expect(lent.state.ledger![0]!.kind).toBe('receivable_disbursement')
+    expect(lent.state.ledger![0]!.operatingDelta).toBe(-300)
+
+    // Projection reflects reduced cash today + future repayment back to 1000
+    const proj = projectCashFlow(lent.state, { startDateISO: '2026-01-01', horizonDays: 20 })
+    expect(proj.projectedEndTotal).toBe(1000)
+
+    // Editing details does not double-deduct and preserves disbursement metadata
+    const edited = upsertReceivableInState(
+      lent.state,
+      'r-cash',
+      {
+        debtor: 'Carlos',
+        title: 'Préstamo actualizado',
+        amount: 350,
+        expectedDateISO: '2026-01-20',
+        collected: false,
+      },
+      { deductFromOperating: true, todayISO: '2026-01-02' },
+    )
+    expect(edited.state.pockets.operatingBalance).toBe(700)
+    expect(edited.receivable.disbursementDebit).toBe(300)
+    expect(edited.receivable.disbursedAtISO).toBe('2026-01-01')
+
+    // Deleting with reversal before reconciliation refunds disbursementDebit (300)
+    const deletedRefunded = deleteReceivableFromState(edited.state, 'r-cash', {
+      reverseDisbursement: true,
+      todayISO: '2026-01-02',
+    })
+    expect(deletedRefunded.pockets.operatingBalance).toBe(1000)
+    expect(deletedRefunded.receivables).toHaveLength(0)
+    expect(deletedRefunded.ledger![1]!.kind).toBe('receivable_disbursement_reversal')
+    expect(deletedRefunded.ledger![1]!.reversesId).toBe(lent.state.ledger![0]!.id)
+
+    // Deleting without reversal keeps the balance deducted
+    const deletedKept = deleteReceivableFromState(lent.state, 'r-cash', {
+      reverseDisbursement: false,
+      todayISO: '2026-01-02',
+    })
+    expect(deletedKept.pockets.operatingBalance).toBe(700)
+    expect(deletedKept.receivables).toHaveLength(0)
+
+    // Reconciliation resets disbursementDebit so a subsequent delete will not alter reconciled cash
+    const reconciled = reconcileRealBalanceToday(
+      lent.state,
+      { operatingBalance: 500 },
+      '2026-01-02',
+    )
+    expect(reconciled.receivables[0]!.disbursementDebit).toBe(0)
+    expect(
+      deleteReceivableFromState(reconciled, 'r-cash', {
+        reverseDisbursement: true,
+        todayISO: '2026-01-02',
+      }).pockets.operatingBalance,
+    ).toBe(500)
+
+    // Deleting an already-collected receivable never refunds disbursementDebit
+    const collected = setReceivableCollected(lent.state, 'r-cash', true, true, '2026-01-15')
+    expect(collected.pockets.operatingBalance).toBe(1000)
+    expect(
+      deleteReceivableFromState(collected, 'r-cash', {
+        reverseDisbursement: true,
+        todayISO: '2026-01-16',
+      }).pockets.operatingBalance,
+    ).toBe(1000)
   })
 
   test('12-month horizon includes leap day when it occurs within the period', () => {
