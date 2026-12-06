@@ -40,6 +40,11 @@ Requiere Bun. `bun install` instala las dependencias y ejecuta `nitro-ui prepare
 | `bun run lint`         | analiza el código con Biome          |
 | `bun run check`        | formato, lint y correcciones seguras |
 
+## Compilaciones
+
+- `bun run android --variant debugBundled --device <serial>`: debug firmada con la clave de depuración, con el JavaScript empaquetado y sin dev server ni dev tools. Es la build debuggable para QA y perfiles nativos.
+- `bun run android --release --device <serial>`: release con Hermes AOT y R8. Para instalarla localmente, fírmala con las variables de la sección siguiente; sin ellas Gradle genera un APK sin firmar.
+
 ## Firma de Android
 
 La compilación `:app:assembleRelease` genera un APK sin firmar cuando no se configuran credenciales. Para firmarla, proporciona las cuatro variables de entorno `SANQUINCENA_KEYSTORE_PATH`, `SANQUINCENA_KEYSTORE_PASSWORD`, `SANQUINCENA_KEY_ALIAS` y `SANQUINCENA_KEY_PASSWORD` con una clave de producción propia. Conserva esa clave y sus credenciales fuera del repositorio: son necesarias para instalar futuras actualizaciones firmadas de la misma aplicación. La clave de depuración del proyecto solo se usa para compilaciones de depuración.

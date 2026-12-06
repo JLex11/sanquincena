@@ -456,6 +456,7 @@ Acción de pantalla
 | El runner e2e no soporta `paste` en dispositivo físico | `paste` está limitado a emulador | QA física con `adb shell input text` carácter por carácter; suite completa en emulador | Fase 3.6 |
 | Los chips de la vista previa parcheaban la última consulta congelada | `respond` sin `sourceQuery` priorizaba `lastQueryRef` | Pasar `interpretation.query` como fuente | Fase 3.5 |
 | Tras reiniciar el emulador la app crashea con `registerRoot` | El proceso queda sin el bundle/registro nativo del dev server | Reinstalar/relanzar con `bun run android --device emulator-5554`; no es un bug de la consulta | Entorno |
+| La app se queda en negro con splash en release o `debugBundled` | Mismo fallo que nitro-ui#1098: un descendiente con `isLayoutRequested` que nunca se mide retiene el splash de Android 12+ | Parche de `nitro-ui-renderer` con el fix de nitro-ui#1194: solo cuenta el flag del root y `NitroViewGroup.hasPendingLayout` | Fix release |
 | Alias del store duplicados | Se mantenían dos nombres para la misma acción | Usar los nombres canónicos de la sección 7 | Sesión “Limpieza de API…” |
 | Un upgrade “desactiva” accesibilidad, caret o tabs | `patchedDependencies` fija `@0.3.0`; al subir versión el parche no coincide y se omite sin error | Leer y revalidar `docs/patches.md` antes de actualizar | Sesión “Auditar parches…” |
 | Renombrar/mover un archivo rompe pruebas | Los contratos AST leen rutas y nombres concretos | Actualizar el contrato en el mismo cambio, a conciencia | `tier1_ui_contracts` |

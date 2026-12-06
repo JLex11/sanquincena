@@ -50,6 +50,13 @@ android {
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
       signingConfig = if (hasReleaseSigning) signingConfigs.getByName("production") else null
     }
+    // Debug-signed, debuggable build with the JavaScript bundle embedded and no
+    // dev server or dev tools. It takes the runtime's release variant, which
+    // omits the dev client.
+    create("debugBundled") {
+      initWith(getByName("debug"))
+      matchingFallbacks += "release"
+    }
   }
 }
 

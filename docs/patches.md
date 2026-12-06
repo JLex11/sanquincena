@@ -1,6 +1,6 @@
 # Parches de dependencias
 
-Fecha de revisión: 2026-12-04. Versión instalada: NitroUI 0.3.0.
+Fecha de revisión: 2026-12-05. Versión instalada: NitroUI 0.3.0.
 
 ## Estado
 
@@ -24,6 +24,7 @@ Fecha de revisión: 2026-12-04. Versión instalada: NitroUI 0.3.0.
 | `locationInAttachedView` + codegen | `ProjectionChart` lo usa para el scrub por arrastre. |
 | Colores de texto del input | Sin ello, el texto es negro sobre fondo oscuro en modo noche. |
 | `invalidateLayout` del controller | Fuerza medida al readjuntar la Activity (cambio de tema, tabs). Defensivo; validar en dispositivo antes de retirarlo. |
+| Splash de Android 12+ en release | Mismo fallo que nitro-ui#1098: un descendiente con `isLayoutRequested` que su padre nunca mide (Compose o una vista nativa) retenía el splash para siempre y la app quedaba en negro. Se aplica el fix de nitro-ui#1194 (aún abierto): solo cuenta el flag del root y `NitroViewGroup.hasPendingLayout` (celdas diferidas de listas). |
 
 ### `nitro-ui-navigation@0.3.0.patch`
 
@@ -50,7 +51,7 @@ Fecha de revisión: 2026-12-04. Versión instalada: NitroUI 0.3.0.
    estilo de tabs.
 2. Tras un upgrade, comparar cada hunk con la nueva versión y ejecutar build Android, build iOS
    y pruebas manuales de: edición de montos, modo oscuro, scrub del gráfico, predictive back
-   desde Detalle, cambio de tema con la app abierta y tab bar.
+   desde Detalle, cambio de tema con la app abierta y tab bar. Incluye el arranque de release en dispositivo y emulador, que debe pasar del splash a la primera pantalla.
 3. La altura 52 dp y el velo 28 dp están duplicados en el parche de navegación y en
    `src/components/ui/FloatingHeader.tsx`. Si cambia el diseño, actualizar ambos.
 4. El hunk `.bun-tag-...` del parche de navegación es un artefacto vacío de `bun patch`; no

@@ -318,8 +318,9 @@ Estas cifras no contradicen las optimizaciones de JS: la proyección, la lista y
 dominan. Lo que queda es **dibujo nativo** (filas y árbol de vistas) y la reacción de la pantalla que
 queda detrás de un modal. La atribución a una función concreta requiere Perfetto con callstacks:
 haría falta una release con `<profileable android:shell="true"/>` o una build debug, y perfilear el
-mismo gesto. También queda observado que la release x86_64 no pasa del splash en el emulador API 35
-(0 frames), mientras que la arm64 del dispositivo físico funciona.
+mismo gesto. También queda observado que la release x86_64 no pasaba del splash en el emulador API 35
+(0 frames), mientras que la arm64 del dispositivo físico funcionaba. Corregido el 2026-12-05: el splash
+se retenía por layout pendiente (ver `docs/patches.md`); release validada en POCO y emulador.
 
 ## 7. Riesgos y pendientes explícitos
 

@@ -125,4 +125,4 @@ adb -s HUQ8TK8DKZJBAQTW logcat -d -v brief -t 1200 | rg -i 'com.sanquincena|Quic
 | La burbuja no aparece | Servicio iniciado antes de que la Activity tenga foco | Inicia desde `MainActivity.onResume`; revisa permiso de overlay. |
 | La app muestra datos viejos tras el overlay | MMKV multi-proceso | `reloadFromStorage` al reanudar; no asumas que el estado se actualizó. |
 | El sheet no llega bajo la status bar | Grabber nativo reserva 48 dp | Píldora propia + clip; no actives el grabber nativo. |
-| La build release se queda en splash en el emulador | Release firmada con debug probada el 2026-12-04 | Para E2E usa debug; no cambies a release sin validar el arranque. |
+| La build release se quedaba en splash | NitroUI retenía el splash por layout pendiente; corregido en el parche de `nitro-ui-renderer` el 2026-12-05 | Release validada en POCO y emulador API 35; úsala también para QA/perfil si necesitas el bundle empaquetado. |

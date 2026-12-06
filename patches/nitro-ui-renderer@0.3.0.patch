@@ -405,3 +405,21 @@ diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridTextInput.kt
        editor.textSize = 17f
        editor.includeFontPadding = false
        editor.minWidth = 0
+diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridWindow.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridWindow.kt
+--- a/android/src/main/java/com/margelo/nitro/renderer/HybridWindow.kt
++++ b/android/src/main/java/com/margelo/nitro/renderer/HybridWindow.kt
+@@ -30,5 +30,8 @@
+     if (isSplashScreenHeld) return true
+     val view = controller.rootState.view
+     if (view.isAttachedToWindow == false || view.isLaidOut == false) return true
++    // requestLayout() flags every ancestor, so a layout the next pass will run shows on the root. A descendant's
++    // own flag stays set when its parent never lays it out (Compose's frame-rate view on API 35+).
++    if (view.visibility != View.GONE && view.isLayoutRequested) return true
+     return hasPendingLayout(view)
+   }
+@@ -36,5 +39,4 @@
+   private fun hasPendingLayout(view: View): Boolean {
+     if (view.visibility == View.GONE) return false
+-    if (view.isLayoutRequested) return true
+     if (view is NitroViewGroup && view.hasPendingLayout) return true
+     if (view is ViewGroup) {
