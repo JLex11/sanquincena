@@ -6,6 +6,7 @@ import {
   type TextInputEdit,
   type TextInputRef,
   View,
+  type ViewRef,
 } from 'nitro-ui-renderer'
 import type { RefObject } from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -75,6 +76,7 @@ export function TextField({
   onChangeTextRef.current = onChangeText
   const onQuickActionsOpenChangeRef = useRef(onQuickActionsOpenChange)
   onQuickActionsOpenChangeRef.current = onQuickActionsOpenChange
+  const triggerRef = useRef<ViewRef | null>(null)
   const [quickActionsOpen, setQuickActionsOpen] = useState(false)
 
   useAccessibility(inputRef, accessibilityLabel ?? label, 'text', true, false, () => {})
@@ -151,6 +153,7 @@ export function TextField({
           <QuickActionTrigger
             actions={quickActions}
             icon={quickActionIcon}
+            triggerRef={triggerRef}
             inline={compactQuickActions}
             showActiveLabel={!compactQuickActions}
             open={quickActionsOpen}
@@ -200,6 +203,11 @@ export function TextField({
           <QuickActionMenu
             actions={quickActions}
             open={quickActionsOpen}
+            anchorRef={triggerRef}
+            onDismiss={() => {
+              setQuickActionsOpen(false)
+              onQuickActionsOpenChange?.(false)
+            }}
             onSelect={(action) => {
               action.onPress()
               setQuickActionsOpen(false)

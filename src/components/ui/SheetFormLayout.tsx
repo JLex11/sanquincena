@@ -10,6 +10,7 @@ import {
 } from 'nitro-ui-renderer'
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from 'react'
 import { useTheme } from '../../theme/tokens'
+import { FieldActionMenuHost } from './FieldActionMenuHost'
 import { useAppKeyboardInset } from './KeyboardInsetContext'
 import { SheetHeader } from './SheetHeader'
 
@@ -162,66 +163,68 @@ export function SheetFormLayout({
   })
 
   return (
-    <View layout={{ flex: 1 }} style={{ background: colors.background }}>
-      <SheetHeader
-        ref={headerRef}
-        title={title}
-        subtitle={subtitle}
-        onClose={onClose}
-        closeLabel={closeLabel}
-        showGrabber={showGrabber}
-        respectSafeAreaTop={respectSafeAreaTop}
-        rightAction={rightAction}
-      />
+    <FieldActionMenuHost>
+      <View layout={{ flex: 1 }} style={{ background: colors.background }}>
+        <SheetHeader
+          ref={headerRef}
+          title={title}
+          subtitle={subtitle}
+          onClose={onClose}
+          closeLabel={closeLabel}
+          showGrabber={showGrabber}
+          respectSafeAreaTop={respectSafeAreaTop}
+          rightAction={rightAction}
+        />
 
-      <ScrollView
-        layout={{ flex: 1 }}
-        showsVerticalScrollIndicator={false}
-        isNestedScrollingEnabled
-        contentInsetAdjustmentBehavior="never"
-      >
-        <ScrollViewContent>
-          <View
-            ref={contentRef}
-            layout={{
-              paddingHorizontal: spacing.pageMargin,
-              paddingTop: keyboardOpen ? spacing.md : spacing.lg,
-              paddingBottom:
-                footerPlacement === 'fixed' && footer
-                  ? spacing.md
-                  : Math.max(bottomInset, spacing.lg) + keyboardInset + spacing.lg,
-              gap: keyboardOpen ? spacing.md : spacing.lg,
-            }}
-          >
-            {children}
-            {footer && footerPlacement === 'inline' ? (
-              <View layout={{ gap: spacing.sm, paddingTop: spacing.xs }}>
-                <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
-                {footer}
-              </View>
-            ) : null}
-          </View>
-        </ScrollViewContent>
-      </ScrollView>
+        <ScrollView
+          layout={{ flex: 1 }}
+          showsVerticalScrollIndicator={false}
+          isNestedScrollingEnabled
+          contentInsetAdjustmentBehavior="never"
+        >
+          <ScrollViewContent>
+            <View
+              ref={contentRef}
+              layout={{
+                paddingHorizontal: spacing.pageMargin,
+                paddingTop: keyboardOpen ? spacing.md : spacing.lg,
+                paddingBottom:
+                  footerPlacement === 'fixed' && footer
+                    ? spacing.md
+                    : Math.max(bottomInset, spacing.lg) + keyboardInset + spacing.lg,
+                gap: keyboardOpen ? spacing.md : spacing.lg,
+              }}
+            >
+              {children}
+              {footer && footerPlacement === 'inline' ? (
+                <View layout={{ gap: spacing.sm, paddingTop: spacing.xs }}>
+                  <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+                  {footer}
+                </View>
+              ) : null}
+            </View>
+          </ScrollViewContent>
+        </ScrollView>
 
-      {footer && footerPlacement === 'fixed' ? (
-        <View ref={footerRef} style={{ background: colors.background }}>
-          <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
-          <View
-            layout={{
-              paddingHorizontal: spacing.pageMargin,
-              paddingTop: keyboardOpen ? spacing.sm : spacing.md,
-              paddingBottom:
-                keyboardInset > 0
-                  ? Math.max(bottomInset, spacing.sm) + keyboardInset
-                  : Math.max(bottomInset, spacing.md),
-              gap: spacing.sm,
-            }}
-          >
-            {footer}
+        {footer && footerPlacement === 'fixed' ? (
+          <View ref={footerRef} style={{ background: colors.background }}>
+            <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+            <View
+              layout={{
+                paddingHorizontal: spacing.pageMargin,
+                paddingTop: keyboardOpen ? spacing.sm : spacing.md,
+                paddingBottom:
+                  keyboardInset > 0
+                    ? Math.max(bottomInset, spacing.sm) + keyboardInset
+                    : Math.max(bottomInset, spacing.md),
+                gap: spacing.sm,
+              }}
+            >
+              {footer}
+            </View>
           </View>
-        </View>
-      ) : null}
-    </View>
+        ) : null}
+      </View>
+    </FieldActionMenuHost>
   )
 }

@@ -5,6 +5,7 @@ import {
   type TextInputEdit,
   type TextInputRef,
   View,
+  type ViewRef,
 } from 'nitro-ui-renderer'
 import { type Ref, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { applyCopTextEdit, parseCopDigits } from '../domain/format'
@@ -83,6 +84,7 @@ export function MoneyInput({
   const [initialDefaultValue] = useState(() =>
     formatAmountForInput(value, maxDigits, initialEmptyIfZero),
   )
+  const triggerRef = useRef<ViewRef | null>(null)
   const [quickActionsOpen, setQuickActionsOpen] = useState(false)
   const lastSyncedTextRef = useRef<string>(initialDefaultValue)
   const latestValueRef = useRef<number>(Number.isFinite(value) ? Math.max(0, Math.round(value)) : 0)
@@ -261,6 +263,7 @@ export function MoneyInput({
           <QuickActionTrigger
             actions={quickActions}
             open={quickActionsOpen}
+            triggerRef={triggerRef}
             onToggle={() => {
               nativeRef.current?.blur()
               const next = !quickActionsOpen
@@ -337,6 +340,11 @@ export function MoneyInput({
           <QuickActionMenu
             actions={quickActions}
             open={quickActionsOpen}
+            anchorRef={triggerRef}
+            onDismiss={() => {
+              setQuickActionsOpen(false)
+              onQuickActionsOpenChange?.(false)
+            }}
             onSelect={(action) => {
               action.onPress()
               setQuickActionsOpen(false)

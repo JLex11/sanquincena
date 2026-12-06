@@ -192,7 +192,7 @@ Campo de texto con label, contenedor de 48 (multilínea 160), radio 12 y fondo `
 
 - `onBeforeTextChange` aplica sanitización mientras se escribe; no se valida solo al guardar. El error reemplaza al hint, va en `bodySm` y color `error`; el hint explica formato o consecuencia.
 - Los chips de `quickActions` son atajos opcionales, no la única forma de entrar un valor. Para dinero se usa `MoneyInput`, nunca `TextField`.
-- `quickActions` abre un `QuickActionMenu` inline debajo del campo, con la entrada/salida de `PopupMenu` (spring desde el borde superior y filas escalonadas) y sin scrim; el panel conserva su altura hasta que termina la salida y luego se desmonta.
+- `quickActions` abre un `QuickActionMenu` anclado al disparador. Dentro de un sheet flota con scrim (`FieldActionMenuHost`) sin cambiar el alto del formulario; fuera de un sheet cae en el panel inline. El host espera a que el teclado cierre antes de medir y conserva el panel hasta terminar la salida.
 
 ### MoneyInput
 

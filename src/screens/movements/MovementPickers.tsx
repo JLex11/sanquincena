@@ -1,5 +1,5 @@
-import { Image, Text, View } from 'nitro-ui-renderer'
-import { useState } from 'react'
+import { Image, Text, View, type ViewRef } from 'nitro-ui-renderer'
+import { useRef, useState } from 'react'
 import { icons } from '../../assets/icons'
 import {
   Button,
@@ -37,6 +37,7 @@ export function MovementDateField({
   compactActions?: boolean
 }) {
   const { colors, spacing, radii, typography } = useTheme()
+  const triggerRef = useRef<ViewRef | null>(null)
   const valid = isValidISODateInput(value)
   const display = valid ? formatSpanishDate(value).toLowerCase() : (placeholder ?? 'Elegir fecha')
   const { viewRef, gestureRecognizers } = usePressFeedback({ onPress: onCalendar })
@@ -91,6 +92,7 @@ export function MovementDateField({
             actions={actions}
             open={open}
             onToggle={onToggle}
+            triggerRef={triggerRef}
             inline
             accessibilityLabel={`${label}: abrir opciones rápidas`}
           />
@@ -119,6 +121,8 @@ export function MovementDateField({
           <QuickActionMenu
             actions={actions}
             open={open}
+            anchorRef={triggerRef}
+            onDismiss={onToggle}
             onSelect={(action) => {
               action.onPress()
               onToggle()

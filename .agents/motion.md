@@ -42,7 +42,8 @@
 | `useMenuRowEntrance`          | Fade + lift de una fila, con delay por índice (18 ms).                                                             | `src/components/ui/PopupMenu.tsx`           |
 | `usePressFeedback`            | Scale al mantener pulsado + spring al soltar.                                                                      | `src/components/ui/usePressFeedback.ts`     |
 | `QuickAddFab` / `QuickAddRow` | Referencia canónica del menú del FAB (scrim, filas, rotación del icono).                                           | `src/components/ui/QuickAddFab.tsx`         |
-| `QuickActionMenu`             | Dropdown inline de un campo, con la misma entrada y salida; sin scrim.                                             | `src/components/ui/FieldQuickSelect.tsx`    |
+| `QuickActionMenu`             | Menú de un campo: overlay anclado dentro de un sheet; fallback inline fuera de él.                                 | `src/components/ui/FieldQuickSelect.tsx`    |
+| `FieldActionMenuHost`         | Host del sheet que mide el ancla, espera al teclado y pinta el menú del campo con scrim.                           | `src/components/ui/FieldActionMenuHost.tsx` |
 | `useDisclosureChevron`        | Gira un chevron entre abajo (cerrado) y arriba (abierto) con spring/ease.                                          | `src/components/ui/useDisclosureChevron.ts` |
 | `EnteringView`                | Fade + lift de contenido que entra una vez (disclosure, asistente).                                                | `src/components/ui/EnteringView.tsx`        |
 
@@ -95,16 +96,26 @@ useDisclosureChevron(chevronRef, expanded)
 {expanded ? <EnteringView layout={{ gap: spacing.md }}>{children}</EnteringView> : null}
 ```
 
-### 4.3 Dropdown inline de un formulario
+### 4.3 Menú de un campo (overlay en el sheet)
 
-Para menús que ocupan altura dentro de un formulario no hay overlay ni scrim: el panel empuja el
-contenido. Se renderiza siempre y se le pasa `open`; así la salida se ve y el espacio se libera al
-terminar.
+Dentro de `SheetFormLayout` el panel no ocupa altura: `FieldActionMenuHost` envuelve el sheet, mide
+el disparador y muestra el menú sobre el formulario con scrim. El sheet no cambia de detent ni
+empuja el contenido.
 
 ```tsx
-;<QuickActionMenu
+// En el campo
+const triggerRef = useRef<ViewRef | null>(null)
+
+<QuickActionTrigger ... triggerRef={triggerRef} />
+
+<QuickActionMenu
   actions={actions}
   open={quickActionsOpen}
+  anchorRef={triggerRef}
+  onDismiss={() => {
+    setQuickActionsOpen(false)
+    onQuickActionsOpenChange?.(false)
+  }}
   onSelect={(action) => {
     action.onPress()
     setQuickActionsOpen(false)
@@ -112,12 +123,14 @@ terminar.
 />
 ```
 
-- No se condiciona el padre con `{open ? <QuickActionMenu/> : null}`: eso elimina la animación de
-  salida. El componente ya devuelve `null` cuando está cerrado y desmontado.
-- No se usa `PopupScrim` dentro de un formulario: un `View` absoluto quedaría recortado por el
-  scroll del sheet. Se cierra tocando el disparador, eligiendo una opción o escribiendo.
-- El salto de altura al abrir es inherente al layout inline; la entrada spring disimula el cambio y
-  la salida espera a que termine antes de liberar el espacio.
+- `SheetFormLayout` ya incluye el host; no se agrega por pantalla.
+- El host espera a que el teclado termine de redimensionar antes de medir (`useAppKeyboardInset`),
+  y abre arriba si no cabe abajo.
+- Sin host (un campo fuera de un sheet) `QuickActionMenu` cae en el panel inline.
+- El panel conserva el montaje durante la salida y condiciona `open`; no se monta con
+  `{open ? <QuickActionMenu/> : null}`.
+- Si el menú no cabe en el sheet, se ancla arriba o abajo y puede tapar el disparador; es preferible
+  a empujar el formulario.
 
 ### 4.4 Cambio de estado pesado después de la animación
 
@@ -160,7 +173,11 @@ En el handler se cierra el menú y se guarda el modo; no se llama al store en el
 - **Sombra + escala** = sombra deformada o saltada. Prohibido en menús y FAB.
 - **Tema aplicado dentro del cierre** = el repintado global tapa la animación. Usa `onClosed`.
 - **Índices inestables** en las filas reordenan el escalonado al re-renderizar.
-- **Timers para animar** están prohibidos; solo para desmontar tras la salida.
+- **Medir con el teclado abierto** deja el ancla vieja cuando el sheet baja de detent. El host espera
+  a que `useAppKeyboardInset()` llegue a 0.
+- **Montar el menú en el flujo dentro de un sheet** cambia el detent y salta el formulario; usa
+  `FieldActionMenuHost`.
+- **Timers para animar** están prohibidos; solo para desmontar tras la salida o medir el sheet.
 
 ## 6. Verificación
 

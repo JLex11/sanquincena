@@ -1,5 +1,5 @@
 import { Image, Text, View, type ViewRef } from 'nitro-ui-renderer'
-import { useRef } from 'react'
+import { type RefObject, useEffect, useRef } from 'react'
 import { icons } from '../../assets/icons'
 import {
   hairlineBorderLayout,
@@ -7,18 +7,14 @@ import {
   type LayoutProps,
   useTheme,
 } from '../../theme/tokens'
-import { PopupMenu, useMenuRowEntrance } from './PopupMenu'
+import { useFieldActionMenuHost } from './FieldActionMenuHost'
+import { PopupMenu } from './PopupMenu'
+import { type FieldQuickAction, QuickActionRow } from './QuickActionRow'
 import { useAccessibility } from './useAccessibility'
 import { useDisclosureChevron } from './useDisclosureChevron'
 import { usePressFeedback } from './usePressFeedback'
 
-export interface FieldQuickAction {
-  readonly label: string
-  readonly detail?: string
-  readonly active?: boolean
-  readonly disabled?: boolean
-  readonly onPress: () => void
-}
+export type { FieldQuickAction } from './QuickActionRow'
 
 export interface QuickActionTriggerProps {
   actions: ReadonlyArray<FieldQuickAction>
@@ -30,6 +26,8 @@ export interface QuickActionTriggerProps {
   icon?: (typeof icons)[keyof typeof icons]
   inline?: boolean
   showActiveLabel?: boolean
+  /** Lets the menu anchor to this trigger when a sheet host is available. */
+  triggerRef?: RefObject<ViewRef | null>
   layout?: LayoutProps
 }
 
@@ -43,6 +41,7 @@ export function QuickActionTrigger({
   icon,
   inline = false,
   showActiveLabel = true,
+  triggerRef,
   layout,
 }: QuickActionTriggerProps) {
   const { colors, radii, spacing, typography } = useTheme()
@@ -52,6 +51,7 @@ export function QuickActionTrigger({
   const { viewRef, gestureRecognizers } = usePressFeedback({
     onPress: onToggle,
     pressedScale: 0.95,
+    viewRef: triggerRef,
   })
 
   useAccessibility(viewRef, accessibilityLabel ?? 'Abrir opciones', 'button', true, open, onToggle)
@@ -122,90 +122,65 @@ export function QuickActionTrigger({
   )
 }
 
-interface QuickActionRowProps {
-  action: FieldQuickAction
-  index: number
-  onSelect: (action: FieldQuickAction) => void
-}
-
-function QuickActionRow({ action, index, onSelect }: QuickActionRowProps) {
-  const { colors, radii, spacing, typography } = useTheme()
-  const { viewRef, gestureRecognizers } = usePressFeedback({
-    onPress: () => onSelect(action),
-    pressedScale: 0.985,
-  })
-  useMenuRowEntrance(viewRef, index)
-  useAccessibility(
-    viewRef,
-    `${action.label}${action.active ? ', seleccionado' : ''}`,
-    'button',
-    true,
-    action.active ?? false,
-    () => onSelect(action),
-  )
-
-  return (
-    <View
-      ref={viewRef}
-      gestureRecognizers={gestureRecognizers}
-      isUserInteractionEnabled
-      layout={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: spacing.sm,
-        minHeight: 40,
-        paddingHorizontal: spacing.sm,
-        paddingVertical: 6,
-      }}
-      style={{ cornerRadius: radii.sm }}
-    >
-      <View layout={{ flex: 1, gap: 1 }}>
-        <Text
-          color={colors.onSurface}
-          fontSize={typography.labelMd.fontSize}
-          lineHeight={typography.labelMd.lineHeight}
-          fontWeight={action.active ? 'semibold' : typography.labelMd.fontWeight}
-          numberOfLines={1}
-        >
-          {action.label}
-        </Text>
-        {action.detail ? (
-          <Text
-            color={colors.onSurfaceVariant}
-            fontSize={typography.labelSm.fontSize}
-            lineHeight={typography.labelSm.lineHeight}
-            numberOfLines={1}
-          >
-            {action.detail}
-          </Text>
-        ) : null}
-      </View>
-      {action.active ? (
-        <Image
-          image={icons.check}
-          resizeMode="contain"
-          layout={{ width: 14, height: 14 }}
-          style={{ tintColor: colors.primary }}
-        />
-      ) : null}
-    </View>
-  )
-}
-
 export interface QuickActionMenuProps {
   actions: ReadonlyArray<FieldQuickAction>
   /** Keeps the panel mounted while it animates out, then unmounts it. */
   open: boolean
   onSelect: (action: FieldQuickAction) => void
+  /** Closes the field's open state when the host dismisses without a selection. */
+  onDismiss?: () => void
+  /** Trigger view that anchors the panel when a sheet host is available. */
+  anchorRef?: RefObject<ViewRef | null>
   layout?: LayoutProps
 }
 
 /**
- * Dropdown panel rendered below its field with the quick-add menu motion.
- * It takes height while open and keeps it until the exit animation ends.
+ * Quick-action menu for a field. Inside a `FieldActionMenuHost` (every sheet) it
+ * floats over the form without taking layout space; outside it, it falls back
+ * to the inline panel below the field.
  */
-export function QuickActionMenu({ actions, open, onSelect, layout }: QuickActionMenuProps) {
+export function QuickActionMenu({
+  actions,
+  open,
+  onSelect,
+  onDismiss,
+  anchorRef,
+  layout,
+}: QuickActionMenuProps) {
   const { colors, radii, spacing } = useTheme()
+  const host = useFieldActionMenuHost()
+  const ownerRef = useRef({})
+  const actionsRef = useRef(actions)
+  const onSelectRef = useRef(onSelect)
+  const onDismissRef = useRef(onDismiss)
+  actionsRef.current = actions
+  onSelectRef.current = onSelect
+  onDismissRef.current = onDismiss
+
+  useEffect(() => {
+    if (!host) return
+    if (!open) {
+      host.close(ownerRef.current)
+      return
+    }
+    const anchor = anchorRef?.current
+    if (!anchor) return
+    host.open(ownerRef.current, {
+      anchor,
+      actions: actionsRef.current,
+      onSelect: (action) => onSelectRef.current(action),
+      onDismiss: () => onDismissRef.current?.(),
+    })
+  }, [anchorRef, host, open])
+
+  useEffect(() => {
+    if (!host) return
+    return () => {
+      host.close(ownerRef.current)
+    }
+  }, [host])
+
+  if (host) return null
 
   return (
     <PopupMenu
@@ -219,7 +194,7 @@ export function QuickActionMenu({ actions, open, onSelect, layout }: QuickAction
       }}
       style={{
         background: colors.surface,
-        cornerRadius: radii.md,
+        cornerRadius: radii.lg,
         ...hairlineBorderStyle(colors, colors.outlineVariant),
       }}
     >

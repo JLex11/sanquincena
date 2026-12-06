@@ -1,5 +1,5 @@
-import { Text, View } from 'nitro-ui-renderer'
-import { useMemo, useState } from 'react'
+import { Text, View, type ViewRef } from 'nitro-ui-renderer'
+import { useMemo, useRef, useState } from 'react'
 import { type LayoutProps, useTheme } from '../../theme/tokens'
 import { type FieldQuickAction, QuickActionMenu, QuickActionTrigger } from './FieldQuickSelect'
 
@@ -30,6 +30,7 @@ export function SelectField<T extends string>({
   layout,
 }: SelectFieldProps<T>) {
   const { colors, spacing, typography } = useTheme()
+  const triggerRef = useRef<ViewRef | null>(null)
   const [open, setOpen] = useState(false)
   const selected = options.find((option) => option.value === value)
 
@@ -68,6 +69,7 @@ export function SelectField<T extends string>({
           actions={actions}
           open={open}
           onToggle={() => setOpen((prev) => !prev)}
+          triggerRef={triggerRef}
           highlightActive={false}
           accessibilityLabel={`${accessibilityLabel ?? label}: ${selected?.label ?? ''}. Abrir opciones`}
         />
@@ -76,6 +78,8 @@ export function SelectField<T extends string>({
       <QuickActionMenu
         actions={actions}
         open={open}
+        anchorRef={triggerRef}
+        onDismiss={() => setOpen(false)}
         onSelect={(action) => {
           action.onPress()
           setOpen(false)

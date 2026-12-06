@@ -4,7 +4,7 @@ import {
   LongPressGestureRecognizer,
   type ViewRef,
 } from 'nitro-ui-renderer'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { type RefObject, useEffect, useMemo, useRef, useState } from 'react'
 import { useTheme } from '../../theme/tokens'
 
 export interface PressFeedbackOptions {
@@ -16,6 +16,8 @@ export interface PressFeedbackOptions {
   pressedScale?: number
   /** Movement in points that cancels the press, matching the tap tolerance. */
   allowableMovement?: number
+  /** Lets the owner measure or animate the same view. */
+  viewRef?: RefObject<ViewRef | null>
 }
 
 /**
@@ -30,9 +32,11 @@ export function usePressFeedback({
   enabled = true,
   pressedScale = 0.97,
   allowableMovement = 10,
+  viewRef: externalViewRef,
 }: PressFeedbackOptions) {
   const { motion } = useTheme()
-  const viewRef = useRef<ViewRef | null>(null)
+  const internalViewRef = useRef<ViewRef | null>(null)
+  const viewRef = externalViewRef ?? internalViewRef
   const onPressRef = useRef(onPress)
   const enabledRef = useRef(enabled)
   onPressRef.current = onPress
@@ -45,6 +49,7 @@ export function usePressFeedback({
   })
   const gestureRecognizers = useMemo(() => (enabled ? [gesture] : undefined), [enabled, gesture])
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: refs are read when the gesture fires.
   useEffect(() => {
     gesture.allowableMovement = allowableMovement
     gesture.isEnabled = enabled
