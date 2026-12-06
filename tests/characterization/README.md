@@ -1,0 +1,69 @@
+# Pruebas de caracterización (red de seguridad)
+
+Congelan el comportamiento **observable actual** de las capas puras y de almacenamiento antes de que
+las optimizaciones cambien el código. Comparan la salida del repo en edición contra **goldens JSON
+generados desde el snapshot inmutable** `/tmp/opencode/sanquincena-baseline` (HEAD `fe2e4c7`).
+
+## Ejecutar
+
+```bash
+bun test tests/characterization
+```
+
+Bun descubre estos archivos aunque `tsconfig.json` solo incluya `src`; `bun run typecheck` no los
+typechequea (igual que el resto de `tests/`). Para comprobar también el árbol completo:
+`bun test`.
+
+## Archivos
+
+| Archivo              | Cubre                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `projection.test.ts` | `projectCashFlow`: muestra 90/365, estrés 90/365 y 80 reglas + 400 excepciones 365. Serializa `points` (fecha, saldos, total, `belowFloor`), `timelineEvents` completos en orden exacto (`key`, `dateISO`, `scheduledDateISO`, `originalDateISO`, `source`, `kind`, `title`, `category`, `amount`, `balanceAfter`, `paid`, `skipped`, `isException`, ids opcionales, interés/capital e históricos), `floorBreaches`, `lowestPoint`, `projectedEndTotal` y `projectedTotalInterestEarned`.                               |
+| `ledger.test.ts`     | `summarizeLedger` (12 m y 1 semana), `ledgerEntriesInRange` (orden e ids), `nextLedgerEntryId`, `findOpenOccurrencePayment` para las 300 ocurrencias pagadas, `findOpenDebtPayment` para 21 deudas, `findOpenReceivableCollection` para 41 cobros y `ledgerBalanceDeltas`.                                                                                                                                                                                                                                              |
+| `chat.test.ts`       | Corpus de 15 turnos: registro simple/futuro/ingreso, consultas (mes, deudas, proyección, rendimientos), seguimiento («y el mes pasado»), referencias («la anterior», «compáralo con la anterior»), typo, acentos, SMS bancario, vacío y 10 KB. Serializa `parseChatMessage` completo (`normalized`, entidades con spans, intención, confianza, candidatos, `missing`, handoff) y `interpretChatMessage` (candidatos resueltos, `query`, respuesta resumida: los puntos de proyección se guardan como count/first/last). |
+| `inbox.test.ts`      | `analyzeMessage` sobre compra, transferencia, pago a tarjeta, OTP rechazado, formato `1,750,000.00` y cuerpo vacío.                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `receipt.test.ts`    | `analyzeReceipt` sobre tirilla, captura bancaria, lista de movimientos, OCR con mes partido (`01 de ic / bre de 2026`) y texto vacío.                                                                                                                                                                                                                                                                                                                                                                                   |
+| `storage.test.ts`    | `load/saveFinancialState` con documento válido, corrupto (con recuperación), v1→v2 con migración de ledger y recarga persistida; recuperación previa preservada; preferencias por defecto/inválidas/round-trip; perfil recortado y limpiado; `resetRepository`.                                                                                                                                                                                                                                                         |
+| `recurrence.test.ts` | `detectRecurrencePatterns` con la muestra, 802 asientos y 2 000 asientos (patrones completos con ocurrencias y evidencia).                                                                                                                                                                                                                                                                                                                                                                                              |
+| `fixtures.test.ts`   | Guarda los invariantes del arnés: conteos de muestra/estrés/excepciones, **256 793 bytes** del estrés, 60/300 líneas de texto y 1 905/10 240 bytes de chat.                                                                                                                                                                                                                                                                                                                                                             |
+| `baseline.test.ts`   | Recalcula **todos** los goldens desde el snapshot. Si falla, un golden se regeneró desde el árbol equivocado.                                                                                                                                                                                                                                                                                                                                                                                                           |
+
+## Regenerar goldens (sin enmascarar regresiones)
+
+```bash
+SANQUINCENA_BASELINE=/tmp/opencode/sanquincena-baseline \
+  bun tests/characterization/generate-goldens.ts
+```
+
+Reglas obligatorias:
+
+1. **Nunca** regeneres desde el árbol modificado. El script usa `loadBaselineModules()`, que importa
+   de `SANQUINCENA_BASELINE` o de `/tmp/opencode/sanquincena-baseline`; si el snapshot no existe,
+   falla en vez de caer al repo.
+2. Regenerar es la **última** opción: primero distingue entre (a) un cambio intencional y aprobado y
+   (b) una regresión. Ante duda, no regeneres.
+3. Para un cambio intencional, regenera desde un checkout/commit **sin optimizar** que contenga el
+   nuevo contrato aprobado, o desde el snapshot más un parche revisado; deja el diff de goldens en
+   la revisión.
+4. Después de regenerar, ejecuta `bun test tests/characterization`. `baseline.test.ts` debe pasar:
+   demuestra que los goldens siguen siendo reproducibles desde el snapshot.
+5. Los goldens son JSON formateado por Biome y troceado por caso. No los edites a mano. La comparación
+   ordena las claves de los objetos (el orden de inserción no es contrato) pero **conserva el orden de
+los arreglos** (puntos, eventos, filas, ocurrencias), que sí lo es.
+
+`goldens/_meta.json` registra la ruta del snapshot, el origen y el tamaño de cada archivo.
+
+## Diagnóstico de un fallo
+
+- Falla **solo el test del repo** y `baseline.test.ts` pasa → el repo cambió comportamiento. Es
+  exactamente lo que la red debe detectar: revisa el track responsable; no edites el golden.
+- Fallan **repo y baseline** → el golden está corrupto o se generó desde otro árbol. Regenera desde
+  el snapshot correcto.
+- Falla por una edición a medias de otro track (import roto, archivo en escritura) → no toques
+  producción ni goldens; vuelve a ejecutar cuando el track termine y repórtalo.
+
+## Fuera de alcance
+
+No hay pruebas de proveedores/selectores del store ni de pantallas: los contratos AST siguen en
+`tests/e2e/tier*`. La medición de re-renders es un protocolo temporal y vive en
+[`renderProbe.md`](renderProbe.md).

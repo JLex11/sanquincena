@@ -1,0 +1,2671 @@
+{
+  "todayISO": "2026-12-05",
+  "results": {
+    "sample": { "ledgerEntries": 2, "patterns": [] },
+    "ledger802": {
+      "ledgerEntries": 802,
+      "patterns": [
+        {
+          "key": "expense|operating|cafe||biweekly",
+          "title": "Cafe",
+          "kind": "expense",
+          "category": "",
+          "pocketId": "operating",
+          "cadence": "biweekly",
+          "amount": 8000,
+          "amountMin": 8000,
+          "amountMax": 8000,
+          "occurrences": [
+            {
+              "dateISO": "2025-11-10",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l21",
+              "sourceId": "s14"
+            },
+            {
+              "dateISO": "2025-11-25",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l51",
+              "sourceId": "s44"
+            },
+            {
+              "dateISO": "2025-12-10",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l81",
+              "sourceId": "s7"
+            },
+            {
+              "dateISO": "2025-12-25",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l111",
+              "sourceId": "s37"
+            },
+            {
+              "dateISO": "2026-01-09",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l141",
+              "sourceId": "sample-once"
+            },
+            {
+              "dateISO": "2026-01-24",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l171",
+              "sourceId": "s30"
+            },
+            {
+              "dateISO": "2026-02-08",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l201",
+              "sourceId": "s60"
+            },
+            {
+              "dateISO": "2026-02-23",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l231",
+              "sourceId": "s23"
+            },
+            {
+              "dateISO": "2026-03-10",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l261",
+              "sourceId": "s53"
+            },
+            {
+              "dateISO": "2026-03-25",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l291",
+              "sourceId": "s16"
+            },
+            {
+              "dateISO": "2026-04-09",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l321",
+              "sourceId": "s46"
+            },
+            {
+              "dateISO": "2026-04-24",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l351",
+              "sourceId": "s9"
+            },
+            {
+              "dateISO": "2026-05-09",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l381",
+              "sourceId": "s39"
+            },
+            {
+              "dateISO": "2026-05-24",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l411",
+              "sourceId": "s2"
+            },
+            {
+              "dateISO": "2026-06-08",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l441",
+              "sourceId": "s32"
+            },
+            {
+              "dateISO": "2026-06-23",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l471",
+              "sourceId": "sample-sal-2"
+            },
+            {
+              "dateISO": "2026-07-08",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l501",
+              "sourceId": "s25"
+            },
+            {
+              "dateISO": "2026-07-23",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l531",
+              "sourceId": "s55"
+            },
+            {
+              "dateISO": "2026-08-07",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l561",
+              "sourceId": "s18"
+            },
+            {
+              "dateISO": "2026-08-22",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l591",
+              "sourceId": "s48"
+            },
+            {
+              "dateISO": "2026-09-06",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l621",
+              "sourceId": "s11"
+            },
+            {
+              "dateISO": "2026-09-21",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l651",
+              "sourceId": "s41"
+            },
+            {
+              "dateISO": "2026-10-06",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l681",
+              "sourceId": "s4"
+            },
+            {
+              "dateISO": "2026-10-21",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l711",
+              "sourceId": "s34"
+            },
+            {
+              "dateISO": "2026-11-05",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l741",
+              "sourceId": "sample-arriendo"
+            },
+            {
+              "dateISO": "2026-11-20",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l771",
+              "sourceId": "s27"
+            },
+            {
+              "dateISO": "2026-12-05",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l801",
+              "sourceId": "s57"
+            }
+          ],
+          "confidence": 0.7,
+          "nextExpectedISO": "2026-12-19",
+          "evidence": {
+            "count": 27,
+            "firstDateISO": "2025-11-10",
+            "lastDateISO": "2026-12-05",
+            "medianGapDays": 15,
+            "amountStability": 1,
+            "regularity": 0,
+            "coverage": 1
+          }
+        },
+        {
+          "key": "expense|operating|mercado||biweekly",
+          "title": "Mercado",
+          "kind": "expense",
+          "category": "",
+          "pocketId": "operating",
+          "cadence": "biweekly",
+          "amount": 30000,
+          "amountMin": 30000,
+          "amountMax": 30000,
+          "occurrences": [
+            {
+              "dateISO": "2025-11-15",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l31",
+              "sourceId": "s24"
+            },
+            {
+              "dateISO": "2025-11-30",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l61",
+              "sourceId": "s54"
+            },
+            {
+              "dateISO": "2025-12-15",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l91",
+              "sourceId": "s17"
+            },
+            {
+              "dateISO": "2025-12-30",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l121",
+              "sourceId": "s47"
+            },
+            {
+              "dateISO": "2026-01-14",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l151",
+              "sourceId": "s10"
+            },
+            {
+              "dateISO": "2026-01-29",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l181",
+              "sourceId": "s40"
+            },
+            {
+              "dateISO": "2026-02-13",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l211",
+              "sourceId": "s3"
+            },
+            {
+              "dateISO": "2026-02-28",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l241",
+              "sourceId": "s33"
+            },
+            {
+              "dateISO": "2026-03-15",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l271",
+              "sourceId": "sample-prima"
+            },
+            {
+              "dateISO": "2026-03-30",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l301",
+              "sourceId": "s26"
+            },
+            {
+              "dateISO": "2026-04-14",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l331",
+              "sourceId": "s56"
+            },
+            {
+              "dateISO": "2026-04-29",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l361",
+              "sourceId": "s19"
+            },
+            {
+              "dateISO": "2026-05-14",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l391",
+              "sourceId": "s49"
+            },
+            {
+              "dateISO": "2026-05-29",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l421",
+              "sourceId": "s12"
+            },
+            {
+              "dateISO": "2026-06-13",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l451",
+              "sourceId": "s42"
+            },
+            {
+              "dateISO": "2026-06-28",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l481",
+              "sourceId": "s5"
+            },
+            {
+              "dateISO": "2026-07-13",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l511",
+              "sourceId": "s35"
+            },
+            {
+              "dateISO": "2026-07-28",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l541",
+              "sourceId": "sample-servicios"
+            },
+            {
+              "dateISO": "2026-08-12",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l571",
+              "sourceId": "s28"
+            },
+            {
+              "dateISO": "2026-08-27",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l601",
+              "sourceId": "s58"
+            },
+            {
+              "dateISO": "2026-09-11",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l631",
+              "sourceId": "s21"
+            },
+            {
+              "dateISO": "2026-09-26",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l661",
+              "sourceId": "s51"
+            },
+            {
+              "dateISO": "2026-10-11",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l691",
+              "sourceId": "s14"
+            },
+            {
+              "dateISO": "2026-10-26",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l721",
+              "sourceId": "s44"
+            },
+            {
+              "dateISO": "2026-11-10",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l751",
+              "sourceId": "s7"
+            },
+            {
+              "dateISO": "2026-11-25",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l781",
+              "sourceId": "s37"
+            }
+          ],
+          "confidence": 0.7,
+          "nextExpectedISO": "2026-12-09",
+          "evidence": {
+            "count": 26,
+            "firstDateISO": "2025-11-15",
+            "lastDateISO": "2026-11-25",
+            "medianGapDays": 15,
+            "amountStability": 1,
+            "regularity": 0,
+            "coverage": 1
+          }
+        },
+        {
+          "key": "expense|operating|transporte||biweekly",
+          "title": "Transporte",
+          "kind": "expense",
+          "category": "",
+          "pocketId": "operating",
+          "cadence": "biweekly",
+          "amount": 12000,
+          "amountMin": 12000,
+          "amountMax": 12000,
+          "occurrences": [
+            {
+              "dateISO": "2025-11-05",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l11",
+              "sourceId": "s4"
+            },
+            {
+              "dateISO": "2025-11-20",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l41",
+              "sourceId": "s34"
+            },
+            {
+              "dateISO": "2025-12-05",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l71",
+              "sourceId": "sample-arriendo"
+            },
+            {
+              "dateISO": "2025-12-20",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l101",
+              "sourceId": "s27"
+            },
+            {
+              "dateISO": "2026-01-04",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l131",
+              "sourceId": "s57"
+            },
+            {
+              "dateISO": "2026-01-19",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l161",
+              "sourceId": "s20"
+            },
+            {
+              "dateISO": "2026-02-03",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l191",
+              "sourceId": "s50"
+            },
+            {
+              "dateISO": "2026-02-18",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l221",
+              "sourceId": "s13"
+            },
+            {
+              "dateISO": "2026-03-05",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l251",
+              "sourceId": "s43"
+            },
+            {
+              "dateISO": "2026-03-20",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l281",
+              "sourceId": "s6"
+            },
+            {
+              "dateISO": "2026-04-04",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l311",
+              "sourceId": "s36"
+            },
+            {
+              "dateISO": "2026-04-19",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l341",
+              "sourceId": "sample-colchon"
+            },
+            {
+              "dateISO": "2026-05-04",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l371",
+              "sourceId": "s29"
+            },
+            {
+              "dateISO": "2026-05-19",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l401",
+              "sourceId": "s59"
+            },
+            {
+              "dateISO": "2026-06-03",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l431",
+              "sourceId": "s22"
+            },
+            {
+              "dateISO": "2026-06-18",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l461",
+              "sourceId": "s52"
+            },
+            {
+              "dateISO": "2026-07-03",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l491",
+              "sourceId": "s15"
+            },
+            {
+              "dateISO": "2026-07-18",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l521",
+              "sourceId": "s45"
+            },
+            {
+              "dateISO": "2026-08-02",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l551",
+              "sourceId": "s8"
+            },
+            {
+              "dateISO": "2026-08-17",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l581",
+              "sourceId": "s38"
+            },
+            {
+              "dateISO": "2026-09-01",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l611",
+              "sourceId": "s1"
+            },
+            {
+              "dateISO": "2026-09-16",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l641",
+              "sourceId": "s31"
+            },
+            {
+              "dateISO": "2026-10-01",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l671",
+              "sourceId": "sample-sal-1"
+            },
+            {
+              "dateISO": "2026-10-16",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l701",
+              "sourceId": "s24"
+            },
+            {
+              "dateISO": "2026-10-31",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l731",
+              "sourceId": "s54"
+            },
+            {
+              "dateISO": "2026-11-15",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l761",
+              "sourceId": "s17"
+            },
+            {
+              "dateISO": "2026-11-30",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l791",
+              "sourceId": "s47"
+            }
+          ],
+          "confidence": 0.7,
+          "nextExpectedISO": "2026-12-14",
+          "evidence": {
+            "count": 27,
+            "firstDateISO": "2025-11-05",
+            "lastDateISO": "2026-11-30",
+            "medianGapDays": 15,
+            "amountStability": 1,
+            "regularity": 0,
+            "coverage": 1
+          }
+        }
+      ]
+    },
+    "ledger2000": {
+      "ledgerEntries": 2000,
+      "patterns": [
+        {
+          "key": "expense|operating|cafe||biweekly",
+          "title": "Cafe",
+          "kind": "expense",
+          "category": "",
+          "pocketId": "operating",
+          "cadence": "biweekly",
+          "amount": 8000,
+          "amountMin": 8000,
+          "amountMax": 8000,
+          "occurrences": [
+            {
+              "dateISO": "2025-11-10",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l21",
+              "sourceId": "s14"
+            },
+            {
+              "dateISO": "2025-11-25",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l51",
+              "sourceId": "s44"
+            },
+            {
+              "dateISO": "2025-12-10",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l81",
+              "sourceId": "s7"
+            },
+            {
+              "dateISO": "2025-12-25",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l111",
+              "sourceId": "s37"
+            },
+            {
+              "dateISO": "2026-01-09",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l141",
+              "sourceId": "sample-once"
+            },
+            {
+              "dateISO": "2026-01-24",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l171",
+              "sourceId": "s30"
+            },
+            {
+              "dateISO": "2026-02-08",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l201",
+              "sourceId": "s60"
+            },
+            {
+              "dateISO": "2026-02-23",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l231",
+              "sourceId": "s23"
+            },
+            {
+              "dateISO": "2026-03-10",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l261",
+              "sourceId": "s53"
+            },
+            {
+              "dateISO": "2026-03-25",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l291",
+              "sourceId": "s16"
+            },
+            {
+              "dateISO": "2026-04-09",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l321",
+              "sourceId": "s46"
+            },
+            {
+              "dateISO": "2026-04-24",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l351",
+              "sourceId": "s9"
+            },
+            {
+              "dateISO": "2026-05-09",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l381",
+              "sourceId": "s39"
+            },
+            {
+              "dateISO": "2026-05-24",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l411",
+              "sourceId": "s2"
+            },
+            {
+              "dateISO": "2026-06-08",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l441",
+              "sourceId": "s32"
+            },
+            {
+              "dateISO": "2026-06-23",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l471",
+              "sourceId": "sample-sal-2"
+            },
+            {
+              "dateISO": "2026-07-08",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l501",
+              "sourceId": "s25"
+            },
+            {
+              "dateISO": "2026-07-23",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l531",
+              "sourceId": "s55"
+            },
+            {
+              "dateISO": "2026-08-07",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l561",
+              "sourceId": "s18"
+            },
+            {
+              "dateISO": "2026-08-22",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l591",
+              "sourceId": "s48"
+            },
+            {
+              "dateISO": "2026-09-06",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l621",
+              "sourceId": "s11"
+            },
+            {
+              "dateISO": "2026-09-21",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l651",
+              "sourceId": "s41"
+            },
+            {
+              "dateISO": "2026-10-06",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l681",
+              "sourceId": "s4"
+            },
+            {
+              "dateISO": "2026-10-21",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l711",
+              "sourceId": "s34"
+            },
+            {
+              "dateISO": "2026-11-05",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l741",
+              "sourceId": "sample-arriendo"
+            },
+            {
+              "dateISO": "2026-11-20",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l771",
+              "sourceId": "s27"
+            },
+            {
+              "dateISO": "2026-12-05",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l801",
+              "sourceId": "s57"
+            },
+            {
+              "dateISO": "2026-12-20",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l831",
+              "sourceId": "s20"
+            },
+            {
+              "dateISO": "2027-01-04",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l861",
+              "sourceId": "s50"
+            },
+            {
+              "dateISO": "2027-01-19",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l891",
+              "sourceId": "s13"
+            },
+            {
+              "dateISO": "2027-02-03",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l921",
+              "sourceId": "s43"
+            },
+            {
+              "dateISO": "2027-02-18",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l951",
+              "sourceId": "s6"
+            },
+            {
+              "dateISO": "2027-03-05",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l981",
+              "sourceId": "s36"
+            },
+            {
+              "dateISO": "2027-03-20",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1011",
+              "sourceId": "sample-colchon"
+            },
+            {
+              "dateISO": "2027-04-04",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1041",
+              "sourceId": "s29"
+            },
+            {
+              "dateISO": "2027-04-19",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1071",
+              "sourceId": "s59"
+            },
+            {
+              "dateISO": "2027-05-04",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1101",
+              "sourceId": "s22"
+            },
+            {
+              "dateISO": "2027-05-19",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1131",
+              "sourceId": "s52"
+            },
+            {
+              "dateISO": "2027-06-03",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1161",
+              "sourceId": "s15"
+            },
+            {
+              "dateISO": "2027-06-18",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1191",
+              "sourceId": "s45"
+            },
+            {
+              "dateISO": "2027-07-03",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1221",
+              "sourceId": "s8"
+            },
+            {
+              "dateISO": "2027-07-18",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1251",
+              "sourceId": "s38"
+            },
+            {
+              "dateISO": "2027-08-02",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1281",
+              "sourceId": "s1"
+            },
+            {
+              "dateISO": "2027-08-17",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1311",
+              "sourceId": "s31"
+            },
+            {
+              "dateISO": "2027-09-01",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1341",
+              "sourceId": "sample-sal-1"
+            },
+            {
+              "dateISO": "2027-09-16",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1371",
+              "sourceId": "s24"
+            },
+            {
+              "dateISO": "2027-10-01",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1401",
+              "sourceId": "s54"
+            },
+            {
+              "dateISO": "2027-10-16",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1431",
+              "sourceId": "s17"
+            },
+            {
+              "dateISO": "2027-10-31",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1461",
+              "sourceId": "s47"
+            },
+            {
+              "dateISO": "2027-11-15",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1491",
+              "sourceId": "s10"
+            },
+            {
+              "dateISO": "2027-11-30",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1521",
+              "sourceId": "s40"
+            },
+            {
+              "dateISO": "2027-12-15",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1551",
+              "sourceId": "s3"
+            },
+            {
+              "dateISO": "2027-12-30",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1581",
+              "sourceId": "s33"
+            },
+            {
+              "dateISO": "2028-01-14",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1611",
+              "sourceId": "sample-prima"
+            },
+            {
+              "dateISO": "2028-01-29",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1641",
+              "sourceId": "s26"
+            },
+            {
+              "dateISO": "2028-02-13",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1671",
+              "sourceId": "s56"
+            },
+            {
+              "dateISO": "2028-02-28",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1701",
+              "sourceId": "s19"
+            },
+            {
+              "dateISO": "2028-03-14",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1731",
+              "sourceId": "s49"
+            },
+            {
+              "dateISO": "2028-03-29",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1761",
+              "sourceId": "s12"
+            },
+            {
+              "dateISO": "2028-04-13",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1791",
+              "sourceId": "s42"
+            },
+            {
+              "dateISO": "2028-04-28",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1821",
+              "sourceId": "s5"
+            },
+            {
+              "dateISO": "2028-05-13",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1851",
+              "sourceId": "s35"
+            },
+            {
+              "dateISO": "2028-05-28",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1881",
+              "sourceId": "sample-servicios"
+            },
+            {
+              "dateISO": "2028-06-12",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1911",
+              "sourceId": "s28"
+            },
+            {
+              "dateISO": "2028-06-27",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1941",
+              "sourceId": "s58"
+            },
+            {
+              "dateISO": "2028-07-12",
+              "amount": 8000,
+              "title": "Cafe",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1971",
+              "sourceId": "s21"
+            }
+          ],
+          "confidence": 0.7,
+          "nextExpectedISO": "2028-07-26",
+          "evidence": {
+            "count": 66,
+            "firstDateISO": "2025-11-10",
+            "lastDateISO": "2028-07-12",
+            "medianGapDays": 15,
+            "amountStability": 1,
+            "regularity": 0,
+            "coverage": 1
+          }
+        },
+        {
+          "key": "expense|operating|mercado||biweekly",
+          "title": "Mercado",
+          "kind": "expense",
+          "category": "",
+          "pocketId": "operating",
+          "cadence": "biweekly",
+          "amount": 30000,
+          "amountMin": 30000,
+          "amountMax": 30000,
+          "occurrences": [
+            {
+              "dateISO": "2025-11-15",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l31",
+              "sourceId": "s24"
+            },
+            {
+              "dateISO": "2025-11-30",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l61",
+              "sourceId": "s54"
+            },
+            {
+              "dateISO": "2025-12-15",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l91",
+              "sourceId": "s17"
+            },
+            {
+              "dateISO": "2025-12-30",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l121",
+              "sourceId": "s47"
+            },
+            {
+              "dateISO": "2026-01-14",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l151",
+              "sourceId": "s10"
+            },
+            {
+              "dateISO": "2026-01-29",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l181",
+              "sourceId": "s40"
+            },
+            {
+              "dateISO": "2026-02-13",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l211",
+              "sourceId": "s3"
+            },
+            {
+              "dateISO": "2026-02-28",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l241",
+              "sourceId": "s33"
+            },
+            {
+              "dateISO": "2026-03-15",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l271",
+              "sourceId": "sample-prima"
+            },
+            {
+              "dateISO": "2026-03-30",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l301",
+              "sourceId": "s26"
+            },
+            {
+              "dateISO": "2026-04-14",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l331",
+              "sourceId": "s56"
+            },
+            {
+              "dateISO": "2026-04-29",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l361",
+              "sourceId": "s19"
+            },
+            {
+              "dateISO": "2026-05-14",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l391",
+              "sourceId": "s49"
+            },
+            {
+              "dateISO": "2026-05-29",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l421",
+              "sourceId": "s12"
+            },
+            {
+              "dateISO": "2026-06-13",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l451",
+              "sourceId": "s42"
+            },
+            {
+              "dateISO": "2026-06-28",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l481",
+              "sourceId": "s5"
+            },
+            {
+              "dateISO": "2026-07-13",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l511",
+              "sourceId": "s35"
+            },
+            {
+              "dateISO": "2026-07-28",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l541",
+              "sourceId": "sample-servicios"
+            },
+            {
+              "dateISO": "2026-08-12",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l571",
+              "sourceId": "s28"
+            },
+            {
+              "dateISO": "2026-08-27",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l601",
+              "sourceId": "s58"
+            },
+            {
+              "dateISO": "2026-09-11",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l631",
+              "sourceId": "s21"
+            },
+            {
+              "dateISO": "2026-09-26",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l661",
+              "sourceId": "s51"
+            },
+            {
+              "dateISO": "2026-10-11",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l691",
+              "sourceId": "s14"
+            },
+            {
+              "dateISO": "2026-10-26",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l721",
+              "sourceId": "s44"
+            },
+            {
+              "dateISO": "2026-11-10",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l751",
+              "sourceId": "s7"
+            },
+            {
+              "dateISO": "2026-11-25",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l781",
+              "sourceId": "s37"
+            },
+            {
+              "dateISO": "2026-12-10",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l811",
+              "sourceId": "sample-once"
+            },
+            {
+              "dateISO": "2026-12-25",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l841",
+              "sourceId": "s30"
+            },
+            {
+              "dateISO": "2027-01-09",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l871",
+              "sourceId": "s60"
+            },
+            {
+              "dateISO": "2027-01-24",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l901",
+              "sourceId": "s23"
+            },
+            {
+              "dateISO": "2027-02-08",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l931",
+              "sourceId": "s53"
+            },
+            {
+              "dateISO": "2027-02-23",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l961",
+              "sourceId": "s16"
+            },
+            {
+              "dateISO": "2027-03-10",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l991",
+              "sourceId": "s46"
+            },
+            {
+              "dateISO": "2027-03-25",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1021",
+              "sourceId": "s9"
+            },
+            {
+              "dateISO": "2027-04-09",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1051",
+              "sourceId": "s39"
+            },
+            {
+              "dateISO": "2027-04-24",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1081",
+              "sourceId": "s2"
+            },
+            {
+              "dateISO": "2027-05-09",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1111",
+              "sourceId": "s32"
+            },
+            {
+              "dateISO": "2027-05-24",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1141",
+              "sourceId": "sample-sal-2"
+            },
+            {
+              "dateISO": "2027-06-08",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1171",
+              "sourceId": "s25"
+            },
+            {
+              "dateISO": "2027-06-23",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1201",
+              "sourceId": "s55"
+            },
+            {
+              "dateISO": "2027-07-08",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1231",
+              "sourceId": "s18"
+            },
+            {
+              "dateISO": "2027-07-23",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1261",
+              "sourceId": "s48"
+            },
+            {
+              "dateISO": "2027-08-07",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1291",
+              "sourceId": "s11"
+            },
+            {
+              "dateISO": "2027-08-22",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1321",
+              "sourceId": "s41"
+            },
+            {
+              "dateISO": "2027-09-06",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1351",
+              "sourceId": "s4"
+            },
+            {
+              "dateISO": "2027-09-21",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1381",
+              "sourceId": "s34"
+            },
+            {
+              "dateISO": "2027-10-06",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1411",
+              "sourceId": "sample-arriendo"
+            },
+            {
+              "dateISO": "2027-10-21",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1441",
+              "sourceId": "s27"
+            },
+            {
+              "dateISO": "2027-11-05",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1471",
+              "sourceId": "s57"
+            },
+            {
+              "dateISO": "2027-11-20",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1501",
+              "sourceId": "s20"
+            },
+            {
+              "dateISO": "2027-12-05",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1531",
+              "sourceId": "s50"
+            },
+            {
+              "dateISO": "2027-12-20",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1561",
+              "sourceId": "s13"
+            },
+            {
+              "dateISO": "2028-01-04",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1591",
+              "sourceId": "s43"
+            },
+            {
+              "dateISO": "2028-01-19",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1621",
+              "sourceId": "s6"
+            },
+            {
+              "dateISO": "2028-02-03",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1651",
+              "sourceId": "s36"
+            },
+            {
+              "dateISO": "2028-02-18",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1681",
+              "sourceId": "sample-colchon"
+            },
+            {
+              "dateISO": "2028-03-04",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1711",
+              "sourceId": "s29"
+            },
+            {
+              "dateISO": "2028-03-19",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1741",
+              "sourceId": "s59"
+            },
+            {
+              "dateISO": "2028-04-03",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1771",
+              "sourceId": "s22"
+            },
+            {
+              "dateISO": "2028-04-18",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1801",
+              "sourceId": "s52"
+            },
+            {
+              "dateISO": "2028-05-03",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1831",
+              "sourceId": "s15"
+            },
+            {
+              "dateISO": "2028-05-18",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1861",
+              "sourceId": "s45"
+            },
+            {
+              "dateISO": "2028-06-02",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1891",
+              "sourceId": "s8"
+            },
+            {
+              "dateISO": "2028-06-17",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1921",
+              "sourceId": "s38"
+            },
+            {
+              "dateISO": "2028-07-02",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1951",
+              "sourceId": "s1"
+            },
+            {
+              "dateISO": "2028-07-17",
+              "amount": 30000,
+              "title": "Mercado",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1981",
+              "sourceId": "s31"
+            }
+          ],
+          "confidence": 0.7,
+          "nextExpectedISO": "2028-07-31",
+          "evidence": {
+            "count": 66,
+            "firstDateISO": "2025-11-15",
+            "lastDateISO": "2028-07-17",
+            "medianGapDays": 15,
+            "amountStability": 1,
+            "regularity": 0,
+            "coverage": 1
+          }
+        },
+        {
+          "key": "expense|operating|transporte||biweekly",
+          "title": "Transporte",
+          "kind": "expense",
+          "category": "",
+          "pocketId": "operating",
+          "cadence": "biweekly",
+          "amount": 12000,
+          "amountMin": 12000,
+          "amountMax": 12000,
+          "occurrences": [
+            {
+              "dateISO": "2025-11-05",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l11",
+              "sourceId": "s4"
+            },
+            {
+              "dateISO": "2025-11-20",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l41",
+              "sourceId": "s34"
+            },
+            {
+              "dateISO": "2025-12-05",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l71",
+              "sourceId": "sample-arriendo"
+            },
+            {
+              "dateISO": "2025-12-20",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l101",
+              "sourceId": "s27"
+            },
+            {
+              "dateISO": "2026-01-04",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l131",
+              "sourceId": "s57"
+            },
+            {
+              "dateISO": "2026-01-19",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l161",
+              "sourceId": "s20"
+            },
+            {
+              "dateISO": "2026-02-03",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l191",
+              "sourceId": "s50"
+            },
+            {
+              "dateISO": "2026-02-18",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l221",
+              "sourceId": "s13"
+            },
+            {
+              "dateISO": "2026-03-05",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l251",
+              "sourceId": "s43"
+            },
+            {
+              "dateISO": "2026-03-20",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l281",
+              "sourceId": "s6"
+            },
+            {
+              "dateISO": "2026-04-04",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l311",
+              "sourceId": "s36"
+            },
+            {
+              "dateISO": "2026-04-19",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l341",
+              "sourceId": "sample-colchon"
+            },
+            {
+              "dateISO": "2026-05-04",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l371",
+              "sourceId": "s29"
+            },
+            {
+              "dateISO": "2026-05-19",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l401",
+              "sourceId": "s59"
+            },
+            {
+              "dateISO": "2026-06-03",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l431",
+              "sourceId": "s22"
+            },
+            {
+              "dateISO": "2026-06-18",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l461",
+              "sourceId": "s52"
+            },
+            {
+              "dateISO": "2026-07-03",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l491",
+              "sourceId": "s15"
+            },
+            {
+              "dateISO": "2026-07-18",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l521",
+              "sourceId": "s45"
+            },
+            {
+              "dateISO": "2026-08-02",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l551",
+              "sourceId": "s8"
+            },
+            {
+              "dateISO": "2026-08-17",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l581",
+              "sourceId": "s38"
+            },
+            {
+              "dateISO": "2026-09-01",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l611",
+              "sourceId": "s1"
+            },
+            {
+              "dateISO": "2026-09-16",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l641",
+              "sourceId": "s31"
+            },
+            {
+              "dateISO": "2026-10-01",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l671",
+              "sourceId": "sample-sal-1"
+            },
+            {
+              "dateISO": "2026-10-16",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l701",
+              "sourceId": "s24"
+            },
+            {
+              "dateISO": "2026-10-31",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l731",
+              "sourceId": "s54"
+            },
+            {
+              "dateISO": "2026-11-15",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l761",
+              "sourceId": "s17"
+            },
+            {
+              "dateISO": "2026-11-30",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l791",
+              "sourceId": "s47"
+            },
+            {
+              "dateISO": "2026-12-15",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l821",
+              "sourceId": "s10"
+            },
+            {
+              "dateISO": "2026-12-30",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l851",
+              "sourceId": "s40"
+            },
+            {
+              "dateISO": "2027-01-14",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l881",
+              "sourceId": "s3"
+            },
+            {
+              "dateISO": "2027-01-29",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l911",
+              "sourceId": "s33"
+            },
+            {
+              "dateISO": "2027-02-13",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l941",
+              "sourceId": "sample-prima"
+            },
+            {
+              "dateISO": "2027-02-28",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l971",
+              "sourceId": "s26"
+            },
+            {
+              "dateISO": "2027-03-15",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1001",
+              "sourceId": "s56"
+            },
+            {
+              "dateISO": "2027-03-30",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1031",
+              "sourceId": "s19"
+            },
+            {
+              "dateISO": "2027-04-14",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1061",
+              "sourceId": "s49"
+            },
+            {
+              "dateISO": "2027-04-29",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1091",
+              "sourceId": "s12"
+            },
+            {
+              "dateISO": "2027-05-14",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1121",
+              "sourceId": "s42"
+            },
+            {
+              "dateISO": "2027-05-29",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1151",
+              "sourceId": "s5"
+            },
+            {
+              "dateISO": "2027-06-13",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1181",
+              "sourceId": "s35"
+            },
+            {
+              "dateISO": "2027-06-28",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1211",
+              "sourceId": "sample-servicios"
+            },
+            {
+              "dateISO": "2027-07-13",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1241",
+              "sourceId": "s28"
+            },
+            {
+              "dateISO": "2027-07-28",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1271",
+              "sourceId": "s58"
+            },
+            {
+              "dateISO": "2027-08-12",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1301",
+              "sourceId": "s21"
+            },
+            {
+              "dateISO": "2027-08-27",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1331",
+              "sourceId": "s51"
+            },
+            {
+              "dateISO": "2027-09-11",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1361",
+              "sourceId": "s14"
+            },
+            {
+              "dateISO": "2027-09-26",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1391",
+              "sourceId": "s44"
+            },
+            {
+              "dateISO": "2027-10-11",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1421",
+              "sourceId": "s7"
+            },
+            {
+              "dateISO": "2027-10-26",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1451",
+              "sourceId": "s37"
+            },
+            {
+              "dateISO": "2027-11-10",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1481",
+              "sourceId": "sample-once"
+            },
+            {
+              "dateISO": "2027-11-25",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1511",
+              "sourceId": "s30"
+            },
+            {
+              "dateISO": "2027-12-10",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1541",
+              "sourceId": "s60"
+            },
+            {
+              "dateISO": "2027-12-25",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1571",
+              "sourceId": "s23"
+            },
+            {
+              "dateISO": "2028-01-09",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1601",
+              "sourceId": "s53"
+            },
+            {
+              "dateISO": "2028-01-24",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1631",
+              "sourceId": "s16"
+            },
+            {
+              "dateISO": "2028-02-08",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1661",
+              "sourceId": "s46"
+            },
+            {
+              "dateISO": "2028-02-23",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1691",
+              "sourceId": "s9"
+            },
+            {
+              "dateISO": "2028-03-09",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1721",
+              "sourceId": "s39"
+            },
+            {
+              "dateISO": "2028-03-24",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1751",
+              "sourceId": "s2"
+            },
+            {
+              "dateISO": "2028-04-08",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1781",
+              "sourceId": "s32"
+            },
+            {
+              "dateISO": "2028-04-23",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1811",
+              "sourceId": "sample-sal-2"
+            },
+            {
+              "dateISO": "2028-05-08",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1841",
+              "sourceId": "s25"
+            },
+            {
+              "dateISO": "2028-05-23",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1871",
+              "sourceId": "s55"
+            },
+            {
+              "dateISO": "2028-06-07",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1901",
+              "sourceId": "s18"
+            },
+            {
+              "dateISO": "2028-06-22",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1931",
+              "sourceId": "s48"
+            },
+            {
+              "dateISO": "2028-07-07",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1961",
+              "sourceId": "s11"
+            },
+            {
+              "dateISO": "2028-07-22",
+              "amount": 12000,
+              "title": "Transporte",
+              "category": "",
+              "pocketId": "operating",
+              "ledgerEntryId": "l1991",
+              "sourceId": "s41"
+            }
+          ],
+          "confidence": 0.7,
+          "nextExpectedISO": "2028-08-05",
+          "evidence": {
+            "count": 67,
+            "firstDateISO": "2025-11-05",
+            "lastDateISO": "2028-07-22",
+            "medianGapDays": 15,
+            "amountStability": 1,
+            "regularity": 0,
+            "coverage": 1
+          }
+        }
+      ]
+    }
+  }
+}

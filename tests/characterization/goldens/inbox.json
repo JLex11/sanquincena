@@ -1,0 +1,168 @@
+{
+  "todayISO": "2026-12-05",
+  "receivedAtISO": "2026-12-05T12:00:00-05:00",
+  "results": {
+    "purchase": {
+      "status": "accepted",
+      "observation": {
+        "issuerId": "bancolombia",
+        "type": "purchase",
+        "direction": "expense",
+        "amount": 3200,
+        "currency": "COP",
+        "occurredAtISO": "2026-09-02",
+        "dateSource": "message",
+        "merchant": "NOVAVENTA",
+        "accountLast4": "1234",
+        "cardKind": "credit",
+        "isInstallment": false,
+        "confidence": 0.98,
+        "evidence": {
+          "amount": { "start": 26, "end": 34 },
+          "merchant": { "start": 38, "end": 47 },
+          "date": { "start": 69, "end": 82 }
+        },
+        "warnings": []
+      },
+      "draft": {
+        "kind": "expense",
+        "title": "NOVAVENTA",
+        "amount": 3200,
+        "frequency": "once",
+        "startDateISO": "2026-09-02",
+        "category": "",
+        "pocketId": "operating",
+        "provenance": {
+          "kind": "explicit",
+          "title": "explicit",
+          "amount": "explicit",
+          "frequency": "default",
+          "startDate": "explicit",
+          "category": "default",
+          "pocket": "default"
+        },
+        "ambiguousAmount": false
+      },
+      "confidence": 0.98,
+      "identity": {
+        "strongKey": "bancolombia:purchase:3200:1234::2026-09-02:novaventa",
+        "softKey": "bancolombia:purchase:3200:1234::2026-09-02"
+      }
+    },
+    "transfer": {
+      "status": "review",
+      "observation": {
+        "issuerId": "bancolombia",
+        "type": "transfer_out",
+        "direction": "expense",
+        "amount": 30000,
+        "currency": "COP",
+        "occurredAtISO": "2026-09-10",
+        "dateSource": "message",
+        "accountLast4": "5678",
+        "counterpartyAccount": "9876543210",
+        "isInstallment": false,
+        "confidence": 0.8400000000000002,
+        "evidence": { "amount": { "start": 27, "end": 36 }, "date": { "start": 83, "end": 94 } },
+        "warnings": ["external_transfer"]
+      },
+      "draft": {
+        "kind": "expense",
+        "title": "Transferencia a cuenta *9876543210",
+        "amount": 30000,
+        "frequency": "once",
+        "startDateISO": "2026-09-10",
+        "category": "",
+        "pocketId": "operating",
+        "provenance": {
+          "kind": "explicit",
+          "title": "explicit",
+          "amount": "explicit",
+          "frequency": "default",
+          "startDate": "explicit",
+          "category": "default",
+          "pocket": "default"
+        },
+        "ambiguousAmount": false
+      },
+      "reason": "external_transfer",
+      "confidence": 0.8400000000000002,
+      "identity": {
+        "strongKey": "bancolombia:transfer_out:30000:5678:9876543210:2026-09-10:",
+        "softKey": "bancolombia:transfer_out:30000:5678:9876543210:2026-09-10"
+      }
+    },
+    "cardPayment": {
+      "status": "review",
+      "observation": {
+        "issuerId": "bancolombia",
+        "type": "card_payment",
+        "direction": "expense",
+        "amount": 120000,
+        "currency": "COP",
+        "occurredAtISO": "2026-12-05",
+        "dateSource": "message",
+        "accountLast4": "4321",
+        "cardKind": "credit",
+        "isInstallment": false,
+        "confidence": 0.8400000000000002,
+        "evidence": { "amount": { "start": 23, "end": 30 }, "date": { "start": 62, "end": 73 } },
+        "warnings": []
+      },
+      "reason": "card_payment",
+      "confidence": 0.8400000000000002,
+      "identity": {
+        "strongKey": "bancolombia:card_payment:120000:4321::2026-12-05:",
+        "softKey": "bancolombia:card_payment:120000:4321::2026-12-05"
+      }
+    },
+    "rejectedOtp": { "status": "rejected", "reason": "otp", "confidence": 0.95 },
+    "usAmount": {
+      "status": "accepted",
+      "observation": {
+        "issuerId": "bancolombia",
+        "type": "income",
+        "direction": "income",
+        "amount": 1750000,
+        "currency": "COP",
+        "occurredAtISO": "2026-09-05",
+        "dateSource": "message",
+        "concept": "Nomina",
+        "payer": "EMPRESA SA",
+        "isInstallment": false,
+        "confidence": 0.98,
+        "evidence": {
+          "amount": { "start": 60, "end": 72 },
+          "merchant": { "start": 44, "end": 54 },
+          "date": { "start": 97, "end": 110 }
+        },
+        "warnings": []
+      },
+      "draft": {
+        "kind": "income",
+        "title": "Nómina · EMPRESA SA",
+        "amount": 1750000,
+        "frequency": "once",
+        "startDateISO": "2026-09-05",
+        "category": "Ingresos",
+        "pocketId": "operating",
+        "provenance": {
+          "kind": "explicit",
+          "title": "explicit",
+          "amount": "explicit",
+          "frequency": "default",
+          "startDate": "explicit",
+          "category": "explicit",
+          "pocket": "default"
+        },
+        "ambiguousAmount": false
+      },
+      "confidence": 0.98,
+      "identity": {
+        "strongKey": "bancolombia:income:1750000:::2026-09-05:empresasa",
+        "softKey": "bancolombia:income:1750000:::2026-09-05"
+      }
+    },
+    "empty": { "status": "rejected", "reason": "not_transaction", "confidence": 0.9 }
+  }
+}

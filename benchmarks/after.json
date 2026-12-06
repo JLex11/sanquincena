@@ -1,0 +1,351 @@
+{
+  "schemaVersion": 1,
+  "metadata": {
+    "generatedAtISO": "2026-12-06T01:13:45.525Z",
+    "bunVersion": "1.4.3",
+    "platform": "linux",
+    "arch": "x64",
+    "fixture": {
+      "todayISO": "2026-12-05",
+      "stressRules": 67,
+      "stressDebts": 21,
+      "stressReceivables": 41,
+      "stressLedgerEntries": 802,
+      "stressPaidOccurrences": 300,
+      "stressJsonBytes": 256793,
+      "stressJsonBytesExpected": 256793
+    }
+  },
+  "measurement": {
+    "harness": "benchmarks/lib.ts timeIt",
+    "warmup": 5,
+    "iterations": 30,
+    "statistic": "median (p95/min/max kept)"
+  },
+  "notes": [
+    "Reference numbers come from the immutable snapshot (fe2e4c7), never from the repo under optimization.",
+    "Fixtures are frozen in benchmarks/fixtures.ts: sample, 67-rule/802-entry/300-snapshot stress (256 793 JSON bytes) and 80-rule/400-exception variant.",
+    "Medians are desktop figures (Bun + Linux x64). They will differ from PERFORMANCE_PLAN §1.1 where the frozen generator differs from the original one-off fixture and across machines/load.",
+    "Device (Perfetto) baselines are intentionally pending; see benchmarks/README.md."
+  ],
+  "reference": {
+    "suite": "reference",
+    "source": "baseline:/tmp/opencode/sanquincena-baseline",
+    "results": [
+      {
+        "name": "projectCashFlow 90d · muestra",
+        "warmup": 5,
+        "iterations": 30,
+        "medianMs": 0.1958,
+        "p95Ms": 0.2448,
+        "minMs": 0.1575,
+        "maxMs": 0.2476,
+        "meanMs": 0.1954,
+        "samplesMs": [
+          0.247616, 0.205273, 0.21942, 0.21156, 0.224925, 0.201091, 0.187625, 0.235256, 0.244842,
+          0.205088, 0.17454, 0.199061, 0.173593, 0.177799, 0.159781, 0.166321, 0.157469, 0.176208,
+          0.174578, 0.194856, 0.174918, 0.205106, 0.168931, 0.198948, 0.185134, 0.193043, 0.181952,
+          0.223987, 0.196757, 0.197332
+        ]
+      },
+      {
+        "name": "projectCashFlow 365d · muestra",
+        "warmup": 5,
+        "iterations": 30,
+        "medianMs": 0.6914,
+        "p95Ms": 0.9157,
+        "minMs": 0.5972,
+        "maxMs": 2.5349,
+        "meanMs": 0.7571,
+        "samplesMs": [
+          0.799582, 0.76574, 0.688708, 0.597774, 0.639749, 0.627247, 0.633023, 0.648641, 0.624561,
+          0.69548, 0.783155, 0.765531, 0.698959, 0.715257, 0.703259, 0.758395, 0.66648, 0.637978,
+          0.623521, 0.69415, 0.827761, 2.534895, 0.915738, 0.769161, 0.741681, 0.661914, 0.621084,
+          0.630657, 0.597236, 0.646657
+        ]
+      },
+      {
+        "name": "projectCashFlow 90d · estrés",
+        "warmup": 5,
+        "iterations": 30,
+        "medianMs": 2.3884,
+        "p95Ms": 3.652,
+        "minMs": 2.0701,
+        "maxMs": 3.8821,
+        "meanMs": 2.5292,
+        "samplesMs": [
+          2.270282, 2.5917, 2.419067, 2.611651, 2.713981, 3.211689, 2.237856, 2.217956, 2.353603,
+          2.321207, 2.518461, 3.449611, 2.472099, 2.11565, 2.39932, 2.168353, 2.474161, 2.795818,
+          3.652044, 2.147379, 2.114536, 2.301991, 2.377555, 2.619014, 3.882083, 2.340913, 2.070141,
+          2.405683, 2.326474, 2.295888
+        ]
+      },
+      {
+        "name": "projectCashFlow 365d · estrés",
+        "warmup": 5,
+        "iterations": 30,
+        "medianMs": 3.4383,
+        "p95Ms": 5.0912,
+        "minMs": 2.6752,
+        "maxMs": 8.0844,
+        "meanMs": 3.7323,
+        "samplesMs": [
+          8.084376, 3.997961, 3.790555, 4.226163, 2.901859, 3.689581, 4.441882, 3.337877, 3.022295,
+          3.917454, 3.230313, 4.021104, 3.125259, 2.915691, 4.849611, 3.195202, 3.192754, 3.518061,
+          2.820169, 3.141661, 3.955245, 3.180089, 2.675151, 3.793165, 3.358609, 2.907811, 5.091216,
+          3.54602, 3.27, 4.770544
+        ]
+      },
+      {
+        "name": "projectCashFlow 365d · 80 reglas + 400 excepciones",
+        "warmup": 5,
+        "iterations": 30,
+        "medianMs": 2.1163,
+        "p95Ms": 5.0271,
+        "minMs": 1.766,
+        "maxMs": 5.1861,
+        "meanMs": 2.3634,
+        "samplesMs": [
+          2.392039, 1.911856, 1.853425, 2.384422, 1.964554, 5.027137, 2.219736, 2.041027, 1.765989,
+          2.191563, 5.186085, 2.008536, 2.035494, 2.394689, 2.604605, 3.264733, 1.946029, 1.874983,
+          1.84347, 1.85534, 2.451388, 2.468308, 1.941905, 2.21507, 1.845977, 1.979899, 2.8555,
+          2.377901, 2.206934, 1.793538
+        ]
+      },
+      {
+        "name": "projectCashFlow 365d · 80 reglas, 0 excepciones",
+        "warmup": 5,
+        "iterations": 30,
+        "medianMs": 1.3967,
+        "p95Ms": 2.0233,
+        "minMs": 1.1716,
+        "maxMs": 2.4228,
+        "meanMs": 1.4832,
+        "samplesMs": [
+          1.379026, 1.4365, 1.817054, 2.422778, 1.397287, 1.274812, 1.546997, 1.358245, 1.258946,
+          1.396194, 1.925061, 1.315853, 1.426838, 1.535939, 1.442595, 1.321974, 2.023309, 1.60993,
+          1.315417, 1.260153, 1.361814, 1.181028, 1.473627, 1.966061, 1.324248, 1.420521, 1.30032,
+          1.235715, 1.171624, 1.595602
+        ]
+      },
+      {
+        "name": "interpretChatMessage · consulta",
+        "warmup": 5,
+        "iterations": 30,
+        "medianMs": 0.5235,
+        "p95Ms": 0.7767,
+        "minMs": 0.3951,
+        "maxMs": 1.5743,
+        "meanMs": 0.5767,
+        "samplesMs": [
+          0.565448, 0.526274, 0.491319, 0.658398, 0.530407, 0.656166, 0.605298, 0.58182, 0.491388,
+          0.430533, 0.494213, 0.517563, 0.51745, 0.425221, 0.520732, 0.582285, 1.574334, 0.776702,
+          0.67943, 0.694936, 0.653157, 0.435244, 0.395122, 0.479113, 0.473483, 0.539471, 0.448753,
+          0.470515, 0.513393, 0.572906
+        ]
+      },
+      {
+        "name": "interpretChatMessage · registro",
+        "warmup": 5,
+        "iterations": 30,
+        "medianMs": 0.0783,
+        "p95Ms": 0.1284,
+        "minMs": 0.0593,
+        "maxMs": 0.1324,
+        "meanMs": 0.0864,
+        "samplesMs": [
+          0.123831, 0.095891, 0.111738, 0.101124, 0.127807, 0.132396, 0.12838, 0.113292, 0.087728,
+          0.082201, 0.073558, 0.079174, 0.066747, 0.065689, 0.07044, 0.068503, 0.079275, 0.098439,
+          0.111812, 0.098256, 0.07038, 0.064269, 0.064841, 0.060202, 0.064509, 0.059278, 0.074141,
+          0.069387, 0.077385, 0.071947
+        ]
+      },
+      {
+        "name": "parseChatMessage · texto 1,86 KB",
+        "warmup": 5,
+        "iterations": 30,
+        "medianMs": 0.8086,
+        "p95Ms": 1.3587,
+        "minMs": 0.6588,
+        "maxMs": 1.5921,
+        "meanMs": 0.8496,
+        "samplesMs": [
+          0.763981, 0.813104, 0.876589, 0.756607, 0.832957, 0.858891, 0.813207, 0.996525, 0.816658,
+          0.772463, 0.890094, 1.592099, 0.689124, 0.723038, 0.751795, 1.035035, 1.075833, 0.901735,
+          0.67321, 0.743866, 0.738582, 0.709416, 0.686744, 0.710018, 0.65882, 1.358665, 0.866497,
+          0.804758, 0.763858, 0.812481
+        ]
+      },
+      {
+        "name": "analyzeMessage · SMS Bancolombia",
+        "warmup": 5,
+        "iterations": 30,
+        "medianMs": 0.0408,
+        "p95Ms": 0.0519,
+        "minMs": 0.0321,
+        "maxMs": 0.0539,
+        "meanMs": 0.0418,
+        "samplesMs": [
+          0.048613, 0.051893, 0.045733, 0.03752, 0.036842, 0.037059, 0.044985, 0.040925, 0.036816,
+          0.035056, 0.03605, 0.045184, 0.042308, 0.048364, 0.048797, 0.038383, 0.039841, 0.045498,
+          0.034965, 0.036225, 0.032139, 0.036107, 0.044555, 0.039228, 0.043218, 0.039704, 0.041468,
+          0.040732, 0.050579, 0.053873
+        ]
+      },
+      {
+        "name": "analyzeReceipt · OCR 300 líneas",
+        "warmup": 5,
+        "iterations": 30,
+        "medianMs": 1.6544,
+        "p95Ms": 2.2502,
+        "minMs": 1.4616,
+        "maxMs": 3.6083,
+        "meanMs": 1.7598,
+        "samplesMs": [
+          1.461619, 1.4764, 1.606131, 3.608315, 1.730499, 1.656779, 1.61119, 1.747621, 1.652076,
+          1.572005, 2.222431, 1.746559, 1.778908, 1.523912, 1.530424, 1.518489, 2.250161, 1.97614,
+          1.835878, 1.473689, 1.501949, 1.830174, 1.744018, 2.008923, 1.534293, 1.567684, 1.689169,
+          1.504198, 1.944318, 1.488912
+        ]
+      },
+      {
+        "name": "detectRecurrencePatterns · 2 000 asientos",
+        "warmup": 5,
+        "iterations": 30,
+        "medianMs": 3.9887,
+        "p95Ms": 5.165,
+        "minMs": 3.4036,
+        "maxMs": 5.3254,
+        "meanMs": 4.11,
+        "samplesMs": [
+          3.743455, 5.16502, 3.547974, 4.138135, 3.53056, 4.976019, 3.998677, 4.089302, 3.422915,
+          4.562349, 3.660181, 5.080734, 4.309077, 4.875026, 3.978706, 5.325374, 3.758658, 4.377881,
+          3.636241, 4.504662, 3.893446, 4.369922, 3.893293, 3.974043, 3.592434, 4.305904, 3.431153,
+          4.005282, 3.403638, 3.749968
+        ]
+      },
+      {
+        "name": "importBackupJson · estrés 251 KB",
+        "warmup": 5,
+        "iterations": 30,
+        "medianMs": 1.5035,
+        "p95Ms": 2.6754,
+        "minMs": 1.2683,
+        "maxMs": 2.9331,
+        "meanMs": 1.6487,
+        "samplesMs": [
+          1.49619, 1.6679, 2.575107, 1.51086, 1.426135, 1.587631, 2.02028, 1.510962, 1.517545,
+          2.933089, 2.209614, 1.46256, 1.416569, 1.407437, 1.268303, 1.617606, 1.389655, 2.675405,
+          1.588624, 1.395777, 1.436277, 1.548974, 1.29671, 1.31141, 1.331179, 2.443924, 1.510982,
+          1.341523, 1.288096, 1.273907
+        ]
+      },
+      {
+        "name": "JSON.stringify · estrés 251 KB",
+        "warmup": 5,
+        "iterations": 30,
+        "medianMs": 0.5144,
+        "p95Ms": 0.682,
+        "minMs": 0.4551,
+        "maxMs": 0.9727,
+        "meanMs": 0.5413,
+        "samplesMs": [
+          0.617289, 0.571605, 0.506129, 0.527841, 0.496118, 0.526928, 0.487616, 0.494797, 0.469596,
+          0.591649, 0.972698, 0.58195, 0.54403, 0.491972, 0.551869, 0.513945, 0.633591, 0.510225,
+          0.512926, 0.471133, 0.52023, 0.480369, 0.526981, 0.455147, 0.514864, 0.482332, 0.498721,
+          0.681958, 0.524336, 0.480757
+        ]
+      },
+      {
+        "name": "formatCOP × 1 000",
+        "warmup": 5,
+        "iterations": 30,
+        "medianMs": 0.1445,
+        "p95Ms": 0.2044,
+        "minMs": 0.1279,
+        "maxMs": 0.227,
+        "meanMs": 0.155,
+        "samplesMs": [
+          0.227007, 0.204389, 0.162558, 0.190401, 0.157326, 0.144562, 0.144477, 0.147968, 0.182565,
+          0.186549, 0.167315, 0.150424, 0.182753, 0.200249, 0.162433, 0.158124, 0.143054, 0.127926,
+          0.133398, 0.136745, 0.136928, 0.134811, 0.130099, 0.129395, 0.12852, 0.128416, 0.136899,
+          0.136194, 0.143251, 0.134468
+        ]
+      },
+      {
+        "name": "formateo de eventos 12 m · estrés",
+        "warmup": 5,
+        "iterations": 30,
+        "medianMs": 0.2619,
+        "p95Ms": 0.3534,
+        "minMs": 0.2467,
+        "maxMs": 0.7851,
+        "meanMs": 0.2883,
+        "samplesMs": [
+          0.323516, 0.268564, 0.278515, 0.293845, 0.252786, 0.249324, 0.253587, 0.254393, 0.246672,
+          0.249514, 0.25965, 0.78508, 0.353405, 0.289929, 0.271207, 0.291594, 0.287303, 0.257989,
+          0.260946, 0.290157, 0.272395, 0.252698, 0.25518, 0.29348, 0.262537, 0.252184, 0.261306,
+          0.271984, 0.254106, 0.256021
+        ]
+      },
+      {
+        "name": "generateDebtSchedule × 20 deudas",
+        "warmup": 5,
+        "iterations": 30,
+        "medianMs": 0.0507,
+        "p95Ms": 0.059,
+        "minMs": 0.0422,
+        "maxMs": 0.0694,
+        "meanMs": 0.0514,
+        "samplesMs": [
+          0.057908, 0.055211, 0.056381, 0.050222, 0.053709, 0.054066, 0.054688, 0.051156, 0.058977,
+          0.069357, 0.050002, 0.055144, 0.051637, 0.054428, 0.050157, 0.047308, 0.050062, 0.049235,
+          0.054537, 0.054912, 0.047713, 0.049301, 0.053072, 0.047502, 0.049292, 0.044833, 0.042771,
+          0.042231, 0.042971, 0.043472
+        ]
+      },
+      {
+        "name": "summarizeLedger · 800 asientos, 12 m",
+        "warmup": 5,
+        "iterations": 30,
+        "medianMs": 0.0707,
+        "p95Ms": 0.0917,
+        "minMs": 0.0467,
+        "maxMs": 0.0963,
+        "meanMs": 0.0723,
+        "samplesMs": [
+          0.061717, 0.060121, 0.068848, 0.070995, 0.067898, 0.082024, 0.079376, 0.088661, 0.088116,
+          0.085424, 0.072115, 0.067862, 0.08957, 0.096286, 0.090722, 0.09172, 0.075298, 0.066127,
+          0.066324, 0.081438, 0.090539, 0.075676, 0.070346, 0.061575, 0.056218, 0.056251, 0.053554,
+          0.05339, 0.055241, 0.046695
+        ]
+      }
+    ]
+  },
+  "tracks": [
+    {
+      "file": "track-a.ts",
+      "status": "ok",
+      "exitCode": 0,
+      "durationMs": 1875,
+      "stdout": "Track A benchmark — root: /home/alexander/Proyectos/SanQuincena\nload document: 250.8 KB, 590 ledger entries\nschemaVersion: 2, sink: object\nprojection 365d sample                     median 0.224 ms   p95 0.433 ms\nprojection 365d stress                     median 1.973 ms   p95 2.387 ms\nprojection 365d 80 rules + 0 exceptions    median 0.891 ms   p95 1.119 ms\nprojection 365d 80 rules + 400 exceptions  median 0.942 ms   p95 1.315 ms\nload local document 251 KB                 median 0.535 ms   p95 0.733 ms\ndetect recurrence 2000 ledger entries      median 0.633 ms   p95 0.860 ms\nsynthetic commit (projection + recurrence) median 3.023 ms   p95 3.620 ms\nsynthetic commit without recurrence UI     median 1.988 ms   p95 2.381 ms\n",
+      "stderr": ""
+    },
+    {
+      "file": "track-b.ts",
+      "status": "ok",
+      "exitCode": 0,
+      "durationMs": 228,
+      "stdout": "Fixture: 2376 events / 12 months\n\nscenario              median ms   p95 ms  vs legacy\n-------------------------------------------------------\nlegacy cold             1.078    2.320 —\nbuilder cold (data)     0.257    0.722 —\nfirst paint (12 rows)    0.236    0.891   78.1%\nincremental 0 rows      0.268    0.835   75.1%\nincremental 1 row       0.181    0.255   83.2%\nincremental 2 rows      0.194    0.280   82.0%\nformat legacy           1.107    1.864 —\nformat dedupe           0.764    1.376   30.9%\nformat fast+dedupe      0.429    1.656   61.2%\nchart range spread      0.067    0.094 —\nchart range loop        0.017    0.022   74.3%\n",
+      "stderr": ""
+    },
+    {
+      "file": "track-c.ts",
+      "status": "ok",
+      "exitCode": 0,
+      "durationMs": 2556,
+      "stdout": "Track C — before (baseline fe2e4c7) vs after (working tree)\n\nscenario                                      before     after    change  equal\nparseChatMessage corto                         0.038     0.028      -26%  yes\nparseChatMessage 1,86 KB                       0.636     0.322      -49%  yes\nparseChatMessage 10 KB                         5.165     1.778      -66%  yes\nfindCategories 1,86 KB                         0.026     0.023      -10%  yes\nfindFuzzyCategories                            0.026     0.010      -60%  yes\nfindFuzzyKind                                  0.015     0.005      -69%  yes\nparseFollowUp comparación pesada               0.055     0.024      -57%  yes\nparseFollowUp ligero                           0.039     0.018      -53%  yes\nanalyzeReceipt recibo 300 líneas               1.833     0.503      -73%  yes\nanalyzeReceipt recibo 600 líneas               3.615     0.918      -75%  yes\nanalyzeReceipt extracto 300 líneas             0.730     0.441      -40%  yes\ndetectRecurrencePatterns 2000 asientos        14.461     1.644      -89%  yes\n\np95 (ms):\nscenario                                      before     after\nparseChatMessage corto                         0.092     0.098\nparseChatMessage 1,86 KB                       1.191     0.519\nparseChatMessage 10 KB                         5.939     2.958\nfindCategories 1,86 KB                         0.039     0.038\nfindFuzzyCategories                            0.050     0.022\nfindFuzzyKind                                  0.033     0.017\nparseFollowUp comparación pesada               0.091     0.058\nparseFollowUp ligero                           0.056     0.034\nanalyzeReceipt recibo 300 líneas               2.551     1.070\nanalyzeReceipt recibo 600 líneas               4.439     1.642\nanalyzeReceipt extracto 300 líneas             1.276     0.875\ndetectRecurrencePatterns 2000 asientos        16.068     2.367\n",
+      "stderr": ""
+    }
+  ]
+}

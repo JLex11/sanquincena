@@ -1,0 +1,1011 @@
+{
+  "todayISO": "2026-12-05",
+  "case": "stress90",
+  "result": {
+    "error": null,
+    "points": [
+      {
+        "dateISO": "2026-12-05",
+        "operatingBalance": -465000,
+        "remuneratedBalance": 4201201,
+        "total": 3736201,
+        "belowFloor": false
+      },
+      {
+        "dateISO": "2026-12-06",
+        "operatingBalance": -670000,
+        "remuneratedBalance": 4119879,
+        "total": 3449879,
+        "belowFloor": false
+      },
+      {
+        "dateISO": "2026-12-07",
+        "operatingBalance": -900000,
+        "remuneratedBalance": 4121057,
+        "total": 3221057,
+        "belowFloor": false
+      },
+      {
+        "dateISO": "2026-12-08",
+        "operatingBalance": -1070000,
+        "remuneratedBalance": 3964690,
+        "total": 2894690,
+        "belowFloor": false
+      },
+      {
+        "dateISO": "2026-12-09",
+        "operatingBalance": -1357500,
+        "remuneratedBalance": 3965824,
+        "total": 2608324,
+        "belowFloor": false
+      },
+      {
+        "dateISO": "2026-12-10",
+        "operatingBalance": -1552500,
+        "remuneratedBalance": 3966958,
+        "total": 2414458,
+        "belowFloor": false
+      },
+      {
+        "dateISO": "2026-12-11",
+        "operatingBalance": -1940000,
+        "remuneratedBalance": 3968093,
+        "total": 2028093,
+        "belowFloor": false
+      },
+      {
+        "dateISO": "2026-12-12",
+        "operatingBalance": -2492500,
+        "remuneratedBalance": 3969227,
+        "total": 1476727,
+        "belowFloor": false
+      },
+      {
+        "dateISO": "2026-12-13",
+        "operatingBalance": -2550000,
+        "remuneratedBalance": 3970362,
+        "total": 1420362,
+        "belowFloor": false
+      },
+      {
+        "dateISO": "2026-12-14",
+        "operatingBalance": -2672500,
+        "remuneratedBalance": 3971498,
+        "total": 1298998,
+        "belowFloor": false
+      },
+      {
+        "dateISO": "2026-12-15",
+        "operatingBalance": 1195000,
+        "remuneratedBalance": 4472776,
+        "total": 5667776,
+        "belowFloor": false
+      },
+      {
+        "dateISO": "2026-12-16",
+        "operatingBalance": 1100000,
+        "remuneratedBalance": 4474055,
+        "total": 5574055,
+        "belowFloor": false
+      },
+      {
+        "dateISO": "2026-12-17",
+        "operatingBalance": 917500,
+        "remuneratedBalance": 4475335,
+        "total": 5392835,
+        "belowFloor": false
+      },
+      {
+        "dateISO": "2026-12-18",
+        "operatingBalance": -1295000,
+        "remuneratedBalance": 4071499,
+        "total": 2776499,
+        "belowFloor": false
+      },
+      {
+        "dateISO": "2026-12-19",
+        "operatingBalance": -1390000,
+        "remuneratedBalance": 4072663,
+        "total": 2682663,
+        "belowFloor": false
+      },
+      {
+        "dateISO": "2026-12-20",
+        "operatingBalance": -2095000,
+        "remuneratedBalance": 4073828,
+        "total": 1978828,
+        "belowFloor": false
+      },
+      {
+        "dateISO": "2026-12-21",
+        "operatingBalance": -2215000,
+        "remuneratedBalance": 4029980,
+        "total": 1814980,
+        "belowFloor": false
+      },
+      {
+        "dateISO": "2026-12-22",
+        "operatingBalance": -2347500,
+        "remuneratedBalance": 4031132,
+        "total": 1683632,
+        "belowFloor": false
+      },
+      {
+        "dateISO": "2026-12-23",
+        "operatingBalance": -2492500,
+        "remuneratedBalance": 3912250,
+        "total": 1419750,
+        "belowFloor": false
+      },
+      {
+        "dateISO": "2026-12-24",
+        "operatingBalance": -2717500,
+        "remuneratedBalance": 3913369,
+        "total": 1195869,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2026-12-25",
+        "operatingBalance": -2557500,
+        "remuneratedBalance": 3914488,
+        "total": 1356988,
+        "belowFloor": false
+      },
+      {
+        "dateISO": "2026-12-26",
+        "operatingBalance": -2527500,
+        "remuneratedBalance": 3915608,
+        "total": 1388108,
+        "belowFloor": false
+      },
+      {
+        "dateISO": "2026-12-27",
+        "operatingBalance": -2432500,
+        "remuneratedBalance": 3916727,
+        "total": 1484227,
+        "belowFloor": false
+      },
+      {
+        "dateISO": "2026-12-28",
+        "operatingBalance": -2235000,
+        "remuneratedBalance": 3917847,
+        "total": 1682847,
+        "belowFloor": false
+      },
+      {
+        "dateISO": "2026-12-29",
+        "operatingBalance": -2025000,
+        "remuneratedBalance": 3918968,
+        "total": 1893968,
+        "belowFloor": false
+      },
+      {
+        "dateISO": "2026-12-30",
+        "operatingBalance": -260000,
+        "remuneratedBalance": 3920088,
+        "total": 3660088,
+        "belowFloor": false
+      },
+      {
+        "dateISO": "2026-12-31",
+        "operatingBalance": -162500,
+        "remuneratedBalance": 3921209,
+        "total": 3758709,
+        "belowFloor": false
+      },
+      {
+        "dateISO": "2027-01-01",
+        "operatingBalance": -2137500,
+        "remuneratedBalance": 3517215,
+        "total": 1379715,
+        "belowFloor": false
+      },
+      {
+        "dateISO": "2027-01-02",
+        "operatingBalance": -2127500,
+        "remuneratedBalance": 3518221,
+        "total": 1390721,
+        "belowFloor": false
+      },
+      {
+        "dateISO": "2027-01-03",
+        "operatingBalance": -2052500,
+        "remuneratedBalance": 3519227,
+        "total": 1466727,
+        "belowFloor": false
+      },
+      {
+        "dateISO": "2027-01-04",
+        "operatingBalance": -2092500,
+        "remuneratedBalance": 3520233,
+        "total": 1427733,
+        "belowFloor": false
+      },
+      {
+        "dateISO": "2027-01-05",
+        "operatingBalance": -4247500,
+        "remuneratedBalance": 3521240,
+        "total": -726260,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-01-06",
+        "operatingBalance": -4280000,
+        "remuneratedBalance": 3439723,
+        "total": -840277,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-01-07",
+        "operatingBalance": -4325000,
+        "remuneratedBalance": 3440707,
+        "total": -884293,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-01-08",
+        "operatingBalance": -4382500,
+        "remuneratedBalance": 3284146,
+        "total": -1098354,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-01-09",
+        "operatingBalance": -4557500,
+        "remuneratedBalance": 3285085,
+        "total": -1272415,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-01-10",
+        "operatingBalance": -4777500,
+        "remuneratedBalance": 3286024,
+        "total": -1491476,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-01-11",
+        "operatingBalance": -5190000,
+        "remuneratedBalance": 3286964,
+        "total": -1903036,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-01-12",
+        "operatingBalance": -5767500,
+        "remuneratedBalance": 3287904,
+        "total": -2479596,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-01-13",
+        "operatingBalance": -5850000,
+        "remuneratedBalance": 3288844,
+        "total": -2561156,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-01-14",
+        "operatingBalance": -5997500,
+        "remuneratedBalance": 3289784,
+        "total": -2707716,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-01-15",
+        "operatingBalance": -5875000,
+        "remuneratedBalance": 2885609,
+        "total": -2989391,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-01-16",
+        "operatingBalance": -5995000,
+        "remuneratedBalance": 2886434,
+        "total": -3108566,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-01-17",
+        "operatingBalance": -6375000,
+        "remuneratedBalance": 2887260,
+        "total": -3487740,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-01-18",
+        "operatingBalance": -6877500,
+        "remuneratedBalance": 2888085,
+        "total": -3989415,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-01-19",
+        "operatingBalance": -7057500,
+        "remuneratedBalance": 2888911,
+        "total": -4168589,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-01-20",
+        "operatingBalance": -8210000,
+        "remuneratedBalance": 2889737,
+        "total": -5320263,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-01-21",
+        "operatingBalance": -8440000,
+        "remuneratedBalance": 2845551,
+        "total": -5594449,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-01-22",
+        "operatingBalance": -8695000,
+        "remuneratedBalance": 2846365,
+        "total": -5848635,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-01-23",
+        "operatingBalance": -8975000,
+        "remuneratedBalance": 2727144,
+        "total": -6247856,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-01-24",
+        "operatingBalance": -9347500,
+        "remuneratedBalance": 2727924,
+        "total": -6619576,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-01-25",
+        "operatingBalance": -9347500,
+        "remuneratedBalance": 2728704,
+        "total": -6618796,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-01-26",
+        "operatingBalance": -9490000,
+        "remuneratedBalance": 2729484,
+        "total": -6760516,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-01-27",
+        "operatingBalance": -9580000,
+        "remuneratedBalance": 2730265,
+        "total": -6849735,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-01-28",
+        "operatingBalance": -9580000,
+        "remuneratedBalance": 2731046,
+        "total": -6848954,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-01-29",
+        "operatingBalance": -11500000,
+        "remuneratedBalance": 2326711,
+        "total": -9173289,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-01-30",
+        "operatingBalance": -9200000,
+        "remuneratedBalance": 2327376,
+        "total": -6872624,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-01-31",
+        "operatingBalance": -9200000,
+        "remuneratedBalance": 2328042,
+        "total": -6871958,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-02-01",
+        "operatingBalance": -9365000,
+        "remuneratedBalance": 2328707,
+        "total": -7036293,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-02-02",
+        "operatingBalance": -9477500,
+        "remuneratedBalance": 2329373,
+        "total": -7148127,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-02-03",
+        "operatingBalance": -9537500,
+        "remuneratedBalance": 2330040,
+        "total": -7207460,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-02-04",
+        "operatingBalance": -9725000,
+        "remuneratedBalance": 2330706,
+        "total": -7394294,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-02-05",
+        "operatingBalance": -12040000,
+        "remuneratedBalance": 2331372,
+        "total": -9708628,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-02-06",
+        "operatingBalance": -12245000,
+        "remuneratedBalance": 2249515,
+        "total": -9995485,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-02-07",
+        "operatingBalance": -12475000,
+        "remuneratedBalance": 2250159,
+        "total": -10224841,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-02-08",
+        "operatingBalance": -12730000,
+        "remuneratedBalance": 2093257,
+        "total": -10636743,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-02-09",
+        "operatingBalance": -13115000,
+        "remuneratedBalance": 2093856,
+        "total": -11021144,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-02-10",
+        "operatingBalance": -13420000,
+        "remuneratedBalance": 2094454,
+        "total": -11325546,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-02-11",
+        "operatingBalance": -13930000,
+        "remuneratedBalance": 2095053,
+        "total": -11834947,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-02-12",
+        "operatingBalance": -16537500,
+        "remuneratedBalance": 1690537,
+        "total": -14846963,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-02-13",
+        "operatingBalance": -16742500,
+        "remuneratedBalance": 1691020,
+        "total": -15051480,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-02-14",
+        "operatingBalance": -17025000,
+        "remuneratedBalance": 1691504,
+        "total": -15333496,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-02-15",
+        "operatingBalance": -15130000,
+        "remuneratedBalance": 1691987,
+        "total": -13438013,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-02-16",
+        "operatingBalance": -15410000,
+        "remuneratedBalance": 1692471,
+        "total": -13717529,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-02-17",
+        "operatingBalance": -15790000,
+        "remuneratedBalance": 1692955,
+        "total": -14097045,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-02-18",
+        "operatingBalance": -16292500,
+        "remuneratedBalance": 1693439,
+        "total": -14599061,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-02-19",
+        "operatingBalance": -16472500,
+        "remuneratedBalance": 1693923,
+        "total": -14778577,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-02-20",
+        "operatingBalance": -17625000,
+        "remuneratedBalance": 1694408,
+        "total": -15930592,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-02-21",
+        "operatingBalance": -17855000,
+        "remuneratedBalance": 1649880,
+        "total": -16205120,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-02-22",
+        "operatingBalance": -18110000,
+        "remuneratedBalance": 1650351,
+        "total": -16459649,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-02-23",
+        "operatingBalance": -18390000,
+        "remuneratedBalance": 1530789,
+        "total": -16859211,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-02-24",
+        "operatingBalance": -18762500,
+        "remuneratedBalance": 1531227,
+        "total": -17231273,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-02-25",
+        "operatingBalance": -18762500,
+        "remuneratedBalance": 1531665,
+        "total": -17230835,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-02-26",
+        "operatingBalance": -20825000,
+        "remuneratedBalance": 1126987,
+        "total": -19698013,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-02-27",
+        "operatingBalance": -20915000,
+        "remuneratedBalance": 1127309,
+        "total": -19787691,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-02-28",
+        "operatingBalance": -18615000,
+        "remuneratedBalance": 1127631,
+        "total": -17487369,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-03-01",
+        "operatingBalance": -18780000,
+        "remuneratedBalance": 1127954,
+        "total": -17652046,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-03-02",
+        "operatingBalance": -18892500,
+        "remuneratedBalance": 1128276,
+        "total": -17764224,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-03-03",
+        "operatingBalance": -18952500,
+        "remuneratedBalance": 1128599,
+        "total": -17823901,
+        "belowFloor": true
+      },
+      {
+        "dateISO": "2027-03-04",
+        "operatingBalance": -19140000,
+        "remuneratedBalance": 1128922,
+        "total": -18011078,
+        "belowFloor": true
+      }
+    ],
+    "floorBreaches": [
+      {
+        "dateISO": "2026-12-24",
+        "projectedTotal": 1195869,
+        "liquidityFloor": 1200000,
+        "deficit": 4131
+      },
+      {
+        "dateISO": "2027-01-05",
+        "projectedTotal": -726260,
+        "liquidityFloor": 1200000,
+        "deficit": 1926260
+      },
+      {
+        "dateISO": "2027-01-06",
+        "projectedTotal": -840277,
+        "liquidityFloor": 1200000,
+        "deficit": 2040277
+      },
+      {
+        "dateISO": "2027-01-07",
+        "projectedTotal": -884293,
+        "liquidityFloor": 1200000,
+        "deficit": 2084293
+      },
+      {
+        "dateISO": "2027-01-08",
+        "projectedTotal": -1098354,
+        "liquidityFloor": 1200000,
+        "deficit": 2298354
+      },
+      {
+        "dateISO": "2027-01-09",
+        "projectedTotal": -1272415,
+        "liquidityFloor": 1200000,
+        "deficit": 2472415
+      },
+      {
+        "dateISO": "2027-01-10",
+        "projectedTotal": -1491476,
+        "liquidityFloor": 1200000,
+        "deficit": 2691476
+      },
+      {
+        "dateISO": "2027-01-11",
+        "projectedTotal": -1903036,
+        "liquidityFloor": 1200000,
+        "deficit": 3103036
+      },
+      {
+        "dateISO": "2027-01-12",
+        "projectedTotal": -2479596,
+        "liquidityFloor": 1200000,
+        "deficit": 3679596
+      },
+      {
+        "dateISO": "2027-01-13",
+        "projectedTotal": -2561156,
+        "liquidityFloor": 1200000,
+        "deficit": 3761156
+      },
+      {
+        "dateISO": "2027-01-14",
+        "projectedTotal": -2707716,
+        "liquidityFloor": 1200000,
+        "deficit": 3907716
+      },
+      {
+        "dateISO": "2027-01-15",
+        "projectedTotal": -2989391,
+        "liquidityFloor": 1200000,
+        "deficit": 4189391
+      },
+      {
+        "dateISO": "2027-01-16",
+        "projectedTotal": -3108566,
+        "liquidityFloor": 1200000,
+        "deficit": 4308566
+      },
+      {
+        "dateISO": "2027-01-17",
+        "projectedTotal": -3487740,
+        "liquidityFloor": 1200000,
+        "deficit": 4687740
+      },
+      {
+        "dateISO": "2027-01-18",
+        "projectedTotal": -3989415,
+        "liquidityFloor": 1200000,
+        "deficit": 5189415
+      },
+      {
+        "dateISO": "2027-01-19",
+        "projectedTotal": -4168589,
+        "liquidityFloor": 1200000,
+        "deficit": 5368589
+      },
+      {
+        "dateISO": "2027-01-20",
+        "projectedTotal": -5320263,
+        "liquidityFloor": 1200000,
+        "deficit": 6520263
+      },
+      {
+        "dateISO": "2027-01-21",
+        "projectedTotal": -5594449,
+        "liquidityFloor": 1200000,
+        "deficit": 6794449
+      },
+      {
+        "dateISO": "2027-01-22",
+        "projectedTotal": -5848635,
+        "liquidityFloor": 1200000,
+        "deficit": 7048635
+      },
+      {
+        "dateISO": "2027-01-23",
+        "projectedTotal": -6247856,
+        "liquidityFloor": 1200000,
+        "deficit": 7447856
+      },
+      {
+        "dateISO": "2027-01-24",
+        "projectedTotal": -6619576,
+        "liquidityFloor": 1200000,
+        "deficit": 7819576
+      },
+      {
+        "dateISO": "2027-01-25",
+        "projectedTotal": -6618796,
+        "liquidityFloor": 1200000,
+        "deficit": 7818796
+      },
+      {
+        "dateISO": "2027-01-26",
+        "projectedTotal": -6760516,
+        "liquidityFloor": 1200000,
+        "deficit": 7960516
+      },
+      {
+        "dateISO": "2027-01-27",
+        "projectedTotal": -6849735,
+        "liquidityFloor": 1200000,
+        "deficit": 8049735
+      },
+      {
+        "dateISO": "2027-01-28",
+        "projectedTotal": -6848954,
+        "liquidityFloor": 1200000,
+        "deficit": 8048954
+      },
+      {
+        "dateISO": "2027-01-29",
+        "projectedTotal": -9173289,
+        "liquidityFloor": 1200000,
+        "deficit": 10373289
+      },
+      {
+        "dateISO": "2027-01-30",
+        "projectedTotal": -6872624,
+        "liquidityFloor": 1200000,
+        "deficit": 8072624
+      },
+      {
+        "dateISO": "2027-01-31",
+        "projectedTotal": -6871958,
+        "liquidityFloor": 1200000,
+        "deficit": 8071958
+      },
+      {
+        "dateISO": "2027-02-01",
+        "projectedTotal": -7036293,
+        "liquidityFloor": 1200000,
+        "deficit": 8236293
+      },
+      {
+        "dateISO": "2027-02-02",
+        "projectedTotal": -7148127,
+        "liquidityFloor": 1200000,
+        "deficit": 8348127
+      },
+      {
+        "dateISO": "2027-02-03",
+        "projectedTotal": -7207460,
+        "liquidityFloor": 1200000,
+        "deficit": 8407460
+      },
+      {
+        "dateISO": "2027-02-04",
+        "projectedTotal": -7394294,
+        "liquidityFloor": 1200000,
+        "deficit": 8594294
+      },
+      {
+        "dateISO": "2027-02-05",
+        "projectedTotal": -9708628,
+        "liquidityFloor": 1200000,
+        "deficit": 10908628
+      },
+      {
+        "dateISO": "2027-02-06",
+        "projectedTotal": -9995485,
+        "liquidityFloor": 1200000,
+        "deficit": 11195485
+      },
+      {
+        "dateISO": "2027-02-07",
+        "projectedTotal": -10224841,
+        "liquidityFloor": 1200000,
+        "deficit": 11424841
+      },
+      {
+        "dateISO": "2027-02-08",
+        "projectedTotal": -10636743,
+        "liquidityFloor": 1200000,
+        "deficit": 11836743
+      },
+      {
+        "dateISO": "2027-02-09",
+        "projectedTotal": -11021144,
+        "liquidityFloor": 1200000,
+        "deficit": 12221144
+      },
+      {
+        "dateISO": "2027-02-10",
+        "projectedTotal": -11325546,
+        "liquidityFloor": 1200000,
+        "deficit": 12525546
+      },
+      {
+        "dateISO": "2027-02-11",
+        "projectedTotal": -11834947,
+        "liquidityFloor": 1200000,
+        "deficit": 13034947
+      },
+      {
+        "dateISO": "2027-02-12",
+        "projectedTotal": -14846963,
+        "liquidityFloor": 1200000,
+        "deficit": 16046963
+      },
+      {
+        "dateISO": "2027-02-13",
+        "projectedTotal": -15051480,
+        "liquidityFloor": 1200000,
+        "deficit": 16251480
+      },
+      {
+        "dateISO": "2027-02-14",
+        "projectedTotal": -15333496,
+        "liquidityFloor": 1200000,
+        "deficit": 16533496
+      },
+      {
+        "dateISO": "2027-02-15",
+        "projectedTotal": -13438013,
+        "liquidityFloor": 1200000,
+        "deficit": 14638013
+      },
+      {
+        "dateISO": "2027-02-16",
+        "projectedTotal": -13717529,
+        "liquidityFloor": 1200000,
+        "deficit": 14917529
+      },
+      {
+        "dateISO": "2027-02-17",
+        "projectedTotal": -14097045,
+        "liquidityFloor": 1200000,
+        "deficit": 15297045
+      },
+      {
+        "dateISO": "2027-02-18",
+        "projectedTotal": -14599061,
+        "liquidityFloor": 1200000,
+        "deficit": 15799061
+      },
+      {
+        "dateISO": "2027-02-19",
+        "projectedTotal": -14778577,
+        "liquidityFloor": 1200000,
+        "deficit": 15978577
+      },
+      {
+        "dateISO": "2027-02-20",
+        "projectedTotal": -15930592,
+        "liquidityFloor": 1200000,
+        "deficit": 17130592
+      },
+      {
+        "dateISO": "2027-02-21",
+        "projectedTotal": -16205120,
+        "liquidityFloor": 1200000,
+        "deficit": 17405120
+      },
+      {
+        "dateISO": "2027-02-22",
+        "projectedTotal": -16459649,
+        "liquidityFloor": 1200000,
+        "deficit": 17659649
+      },
+      {
+        "dateISO": "2027-02-23",
+        "projectedTotal": -16859211,
+        "liquidityFloor": 1200000,
+        "deficit": 18059211
+      },
+      {
+        "dateISO": "2027-02-24",
+        "projectedTotal": -17231273,
+        "liquidityFloor": 1200000,
+        "deficit": 18431273
+      },
+      {
+        "dateISO": "2027-02-25",
+        "projectedTotal": -17230835,
+        "liquidityFloor": 1200000,
+        "deficit": 18430835
+      },
+      {
+        "dateISO": "2027-02-26",
+        "projectedTotal": -19698013,
+        "liquidityFloor": 1200000,
+        "deficit": 20898013
+      },
+      {
+        "dateISO": "2027-02-27",
+        "projectedTotal": -19787691,
+        "liquidityFloor": 1200000,
+        "deficit": 20987691
+      },
+      {
+        "dateISO": "2027-02-28",
+        "projectedTotal": -17487369,
+        "liquidityFloor": 1200000,
+        "deficit": 18687369
+      },
+      {
+        "dateISO": "2027-03-01",
+        "projectedTotal": -17652046,
+        "liquidityFloor": 1200000,
+        "deficit": 18852046
+      },
+      {
+        "dateISO": "2027-03-02",
+        "projectedTotal": -17764224,
+        "liquidityFloor": 1200000,
+        "deficit": 18964224
+      },
+      {
+        "dateISO": "2027-03-03",
+        "projectedTotal": -17823901,
+        "liquidityFloor": 1200000,
+        "deficit": 19023901
+      },
+      {
+        "dateISO": "2027-03-04",
+        "projectedTotal": -18011078,
+        "liquidityFloor": 1200000,
+        "deficit": 19211078
+      }
+    ],
+    "lowestPoint": {
+      "dateISO": "2027-02-27",
+      "operatingBalance": -20915000,
+      "remuneratedBalance": 1127309,
+      "total": -19787691,
+      "belowFloor": true
+    },
+    "projectedEndTotal": -18011078,
+    "projectedTotalInterestEarned": 73922,
+    "eventChunks": 2
+  }
+}

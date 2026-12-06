@@ -1,0 +1,375 @@
+{
+  "todayISO": "2026-12-05",
+  "results": {
+    "validRoundTrip": {
+      "savedBytes": 2764,
+      "loaded": {
+        "schemaVersion": 2,
+        "initialized": true,
+        "anchorDateISO": "2026-12-05",
+        "pockets": {
+          "operatingBalance": 1850000,
+          "remuneratedBalance": 4200000,
+          "remuneratedRateEA": 0.11
+        },
+        "liquidityFloor": 1200000,
+        "rules": [
+          {
+            "id": "sample-sal-1",
+            "title": "Salario quincena 1",
+            "kind": "income",
+            "amount": 2300000,
+            "frequency": "monthly",
+            "startDateISO": "2026-12-05",
+            "pocketId": "operating",
+            "category": "Ingresos",
+            "active": true,
+            "dayOfMonth": 15
+          },
+          {
+            "id": "sample-sal-2",
+            "title": "Salario quincena 2",
+            "kind": "income",
+            "amount": 2300000,
+            "frequency": "monthly",
+            "startDateISO": "2026-12-05",
+            "pocketId": "operating",
+            "category": "Ingresos",
+            "active": true,
+            "dayOfMonth": 30
+          },
+          {
+            "id": "sample-prima",
+            "title": "Prima legal de servicios",
+            "kind": "income",
+            "amount": 2300000,
+            "frequency": "semiannual",
+            "startDateISO": "2026-12-05",
+            "pocketId": "operating",
+            "category": "Prima",
+            "active": true,
+            "dayOfMonth": 15,
+            "semiannualMonths": [6, 12]
+          },
+          {
+            "id": "sample-arriendo",
+            "title": "Arriendo vivienda",
+            "kind": "expense",
+            "amount": 1550000,
+            "frequency": "monthly",
+            "startDateISO": "2026-12-05",
+            "pocketId": "operating",
+            "category": "Vivienda",
+            "active": true,
+            "dayOfMonth": 5
+          },
+          {
+            "id": "sample-servicios",
+            "title": "Servicios e internet",
+            "kind": "expense",
+            "amount": 380000,
+            "frequency": "monthly",
+            "startDateISO": "2026-12-05",
+            "pocketId": "operating",
+            "category": "Servicios",
+            "active": true,
+            "dayOfMonth": 12
+          },
+          {
+            "id": "sample-colchon",
+            "title": "Colchón de gastos variables",
+            "kind": "expense",
+            "amount": 850000,
+            "frequency": "monthly_buffer",
+            "startDateISO": "2026-12-05",
+            "pocketId": "operating",
+            "category": "Variables",
+            "active": true,
+            "dayOfMonth": 20
+          },
+          {
+            "id": "sample-once",
+            "title": "SOAT y mantenimiento",
+            "kind": "expense",
+            "amount": 620000,
+            "frequency": "once",
+            "startDateISO": "2026-12-30",
+            "pocketId": "operating",
+            "category": "Transporte",
+            "active": true
+          }
+        ],
+        "exceptions": {},
+        "paidOccurrenceKeys": {},
+        "ledger": [
+          {
+            "id": "le-1",
+            "kind": "opening_balance",
+            "effectiveDateISO": "2026-12-05",
+            "recordedDateISO": "2026-12-05",
+            "amount": 6050000,
+            "operatingDelta": 1850000,
+            "remuneratedDelta": 4200000,
+            "cashAffected": true,
+            "title": "Saldo inicial",
+            "category": "Apertura"
+          },
+          {
+            "id": "le-2",
+            "kind": "yield_accrual",
+            "effectiveDateISO": "2026-12-05",
+            "recordedDateISO": "2026-12-05",
+            "amount": 12345,
+            "operatingDelta": 0,
+            "remuneratedDelta": 0,
+            "cashAffected": false,
+            "title": "Rendimiento abonado",
+            "category": "Rendimientos"
+          }
+        ],
+        "transfers": [
+          {
+            "id": "sample-tr-1",
+            "from": "operating",
+            "to": "remunerated",
+            "amount": 500000,
+            "dateISO": "2026-12-15",
+            "note": "Ahorro automático"
+          }
+        ],
+        "debts": [
+          {
+            "id": "sample-debt-1",
+            "name": "Tarjeta de crédito",
+            "kind": "credit_card",
+            "balance": 2400000,
+            "monthlyPayment": 450000,
+            "annualRateEA": 0.28,
+            "cutoffDay": 20,
+            "paymentDay": 5,
+            "extraPayments": [],
+            "active": true
+          }
+        ],
+        "receivables": [
+          {
+            "id": "sample-rec-1",
+            "debtor": "Contacto de ejemplo",
+            "title": "Reembolso compartido",
+            "amount": 350000,
+            "expectedDateISO": "2026-12-20",
+            "includedInProjection": true,
+            "collected": false
+          }
+        ]
+      }
+    },
+    "corrupt": {
+      "loaded": {
+        "schemaVersion": 2,
+        "initialized": false,
+        "anchorDateISO": "2026-12-05",
+        "pockets": { "operatingBalance": 0, "remuneratedBalance": 0, "remuneratedRateEA": 0 },
+        "liquidityFloor": 0,
+        "rules": [],
+        "exceptions": {},
+        "paidOccurrenceKeys": {},
+        "ledger": [],
+        "transfers": [],
+        "debts": [],
+        "receivables": []
+      },
+      "recovery": "{ not valid json"
+    },
+    "v1Migration": {
+      "schemaVersion": 2,
+      "ledgerCount": 1,
+      "ledgerKinds": ["opening_balance"],
+      "persistedAfterLoadBytes": 2532,
+      "state": {
+        "schemaVersion": 2,
+        "initialized": true,
+        "anchorDateISO": "2026-12-05",
+        "pockets": {
+          "operatingBalance": 1850000,
+          "remuneratedBalance": 4200000,
+          "remuneratedRateEA": 0.11
+        },
+        "liquidityFloor": 1200000,
+        "rules": [
+          {
+            "id": "sample-sal-1",
+            "title": "Salario quincena 1",
+            "kind": "income",
+            "amount": 2300000,
+            "frequency": "monthly",
+            "startDateISO": "2026-12-05",
+            "pocketId": "operating",
+            "category": "Ingresos",
+            "active": true,
+            "dayOfMonth": 15
+          },
+          {
+            "id": "sample-sal-2",
+            "title": "Salario quincena 2",
+            "kind": "income",
+            "amount": 2300000,
+            "frequency": "monthly",
+            "startDateISO": "2026-12-05",
+            "pocketId": "operating",
+            "category": "Ingresos",
+            "active": true,
+            "dayOfMonth": 30
+          },
+          {
+            "id": "sample-prima",
+            "title": "Prima legal de servicios",
+            "kind": "income",
+            "amount": 2300000,
+            "frequency": "semiannual",
+            "startDateISO": "2026-12-05",
+            "pocketId": "operating",
+            "category": "Prima",
+            "active": true,
+            "dayOfMonth": 15,
+            "semiannualMonths": [6, 12]
+          },
+          {
+            "id": "sample-arriendo",
+            "title": "Arriendo vivienda",
+            "kind": "expense",
+            "amount": 1550000,
+            "frequency": "monthly",
+            "startDateISO": "2026-12-05",
+            "pocketId": "operating",
+            "category": "Vivienda",
+            "active": true,
+            "dayOfMonth": 5
+          },
+          {
+            "id": "sample-servicios",
+            "title": "Servicios e internet",
+            "kind": "expense",
+            "amount": 380000,
+            "frequency": "monthly",
+            "startDateISO": "2026-12-05",
+            "pocketId": "operating",
+            "category": "Servicios",
+            "active": true,
+            "dayOfMonth": 12
+          },
+          {
+            "id": "sample-colchon",
+            "title": "Colchón de gastos variables",
+            "kind": "expense",
+            "amount": 850000,
+            "frequency": "monthly_buffer",
+            "startDateISO": "2026-12-05",
+            "pocketId": "operating",
+            "category": "Variables",
+            "active": true,
+            "dayOfMonth": 20
+          },
+          {
+            "id": "sample-once",
+            "title": "SOAT y mantenimiento",
+            "kind": "expense",
+            "amount": 620000,
+            "frequency": "once",
+            "startDateISO": "2026-12-30",
+            "pocketId": "operating",
+            "category": "Transporte",
+            "active": true
+          }
+        ],
+        "exceptions": {},
+        "paidOccurrenceKeys": {},
+        "transfers": [
+          {
+            "id": "sample-tr-1",
+            "from": "operating",
+            "to": "remunerated",
+            "amount": 500000,
+            "dateISO": "2026-12-15",
+            "note": "Ahorro automático"
+          }
+        ],
+        "debts": [
+          {
+            "id": "sample-debt-1",
+            "name": "Tarjeta de crédito",
+            "kind": "credit_card",
+            "balance": 2400000,
+            "monthlyPayment": 450000,
+            "annualRateEA": 0.28,
+            "cutoffDay": 20,
+            "paymentDay": 5,
+            "extraPayments": [],
+            "active": true
+          }
+        ],
+        "receivables": [
+          {
+            "id": "sample-rec-1",
+            "debtor": "Contacto de ejemplo",
+            "title": "Reembolso compartido",
+            "amount": 350000,
+            "expectedDateISO": "2026-12-20",
+            "includedInProjection": true,
+            "collected": false
+          }
+        ],
+        "ledger": [
+          {
+            "id": "le-1",
+            "kind": "opening_balance",
+            "effectiveDateISO": "2026-12-05",
+            "recordedDateISO": "2026-12-05",
+            "amount": 6050000,
+            "operatingDelta": 1850000,
+            "remuneratedDelta": 4200000,
+            "cashAffected": true,
+            "title": "Saldo inicial",
+            "category": "Apertura"
+          }
+        ]
+      }
+    },
+    "recoveryPreserved": "{\"previous\":true}",
+    "preferencesDefaults": {
+      "themeMode": "auto",
+      "defaultHorizonDays": 365,
+      "quickAddOverlayEnabled": false
+    },
+    "preferencesInvalid": {
+      "themeMode": "auto",
+      "defaultHorizonDays": 365,
+      "quickAddOverlayEnabled": false
+    },
+    "preferencesRoundTrip": {
+      "themeMode": "dark",
+      "defaultHorizonDays": 90,
+      "quickAddOverlayEnabled": true
+    },
+    "profileName": {
+      "saved": "Nombre Nombre Nombre Nombre Nombre Nombre Nombre",
+      "loaded": "Nombre Nombre Nombre Nombre Nombre Nombre Nombre",
+      "cleared": "",
+      "afterClear": null
+    },
+    "reset": {
+      "schemaVersion": 2,
+      "initialized": false,
+      "anchorDateISO": "2026-12-05",
+      "pockets": { "operatingBalance": 0, "remuneratedBalance": 0, "remuneratedRateEA": 0 },
+      "liquidityFloor": 0,
+      "rules": [],
+      "exceptions": {},
+      "paidOccurrenceKeys": {},
+      "ledger": [],
+      "transfers": [],
+      "debts": [],
+      "receivables": []
+    }
+  }
+}

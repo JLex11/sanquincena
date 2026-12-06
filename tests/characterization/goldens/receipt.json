@@ -1,0 +1,134 @@
+{
+  "todayISO": "2026-12-05",
+  "receivedAtISO": "2026-12-05T15:30:00.000Z",
+  "results": {
+    "tirilla": {
+      "status": "accepted",
+      "observation": {
+        "kind": "purchase",
+        "direction": "expense",
+        "amount": 9163,
+        "currency": "COP",
+        "occurredAtISO": "2026-12-05",
+        "dateSource": "document",
+        "merchant": "ALMACENES EXITO S.A",
+        "nit": "8909006089",
+        "paymentMethod": "Efectivo",
+        "category": "Comida",
+        "confidence": 0.98,
+        "evidence": { "totalLineIndex": 9, "dateLineIndex": 3, "merchantLineIndex": 0 },
+        "warnings": []
+      },
+      "draft": {
+        "kind": "expense",
+        "title": "ALMACENES EXITO S.A",
+        "amount": 9163,
+        "frequency": "once",
+        "startDateISO": "2026-12-05",
+        "category": "Comida",
+        "pocketId": "operating",
+        "provenance": {
+          "kind": "explicit",
+          "title": "explicit",
+          "amount": "explicit",
+          "frequency": "default",
+          "startDate": "explicit",
+          "category": "explicit",
+          "pocket": "default"
+        },
+        "ambiguousAmount": false
+      },
+      "confidence": 0.98,
+      "identity": {
+        "strongKey": "receipt:nit:8909006089:2026-12-05:9163",
+        "softKey": "receipt:almacenesexitosa:9163:2026-12-05"
+      }
+    },
+    "bankCapture": {
+      "status": "review",
+      "observation": {
+        "kind": "transfer_out",
+        "direction": "expense",
+        "amount": 50000,
+        "currency": "COP",
+        "occurredAtISO": "2026-12-05",
+        "dateSource": "document",
+        "cardLast4": "1234",
+        "paymentMethod": "Nequi",
+        "category": "",
+        "confidence": 0.5400000000000001,
+        "evidence": {},
+        "warnings": []
+      },
+      "draft": {
+        "kind": "expense",
+        "title": "Transferencia",
+        "amount": 50000,
+        "frequency": "once",
+        "startDateISO": "2026-12-05",
+        "category": "",
+        "pocketId": "operating",
+        "provenance": {
+          "kind": "explicit",
+          "title": "explicit",
+          "amount": "explicit",
+          "frequency": "default",
+          "startDate": "explicit",
+          "category": "default",
+          "pocket": "default"
+        },
+        "ambiguousAmount": false
+      },
+      "reason": "external_transfer",
+      "confidence": 0.5400000000000001,
+      "identity": {
+        "strongKey": "generic:transfer_out:50000:1234::2026-12-05:",
+        "softKey": "generic:transfer_out:50000:1234::2026-12-05"
+      }
+    },
+    "movementList": { "status": "review", "reason": "multiple_transactions", "confidence": 0.9 },
+    "splitMonth": {
+      "status": "review",
+      "observation": {
+        "kind": "transfer_out",
+        "direction": "expense",
+        "amount": 60000,
+        "currency": "COP",
+        "occurredAtISO": "2026-12-01",
+        "dateSource": "document",
+        "merchant": "Jhon Alexander Calle Chavarria",
+        "paymentMethod": "Nequi",
+        "category": "",
+        "confidence": 0.53,
+        "evidence": {},
+        "warnings": []
+      },
+      "draft": {
+        "kind": "expense",
+        "title": "Transferencia · Jhon Alexander Calle Chavarria",
+        "amount": 60000,
+        "frequency": "once",
+        "startDateISO": "2026-12-01",
+        "category": "",
+        "pocketId": "operating",
+        "provenance": {
+          "kind": "explicit",
+          "title": "explicit",
+          "amount": "explicit",
+          "frequency": "default",
+          "startDate": "explicit",
+          "category": "default",
+          "pocket": "default"
+        },
+        "ambiguousAmount": false
+      },
+      "reason": "external_transfer",
+      "confidence": 0.53,
+      "identity": {
+        "strongKey": "generic:transfer_out:60000:::2026-12-01:jhonalexandercallechavarria",
+        "softKey": "generic:transfer_out:60000:::2026-12-01"
+      }
+    },
+    "empty": { "status": "rejected", "reason": "empty", "confidence": 0.99 }
+  }
+}

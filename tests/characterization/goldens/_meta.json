@@ -1,0 +1,31 @@
+{
+  "generatedFrom": "/tmp/opencode/sanquincena-baseline",
+  "source": "baseline",
+  "todayISO": "2026-12-05",
+  "files": [
+    "projection-sample90-summary.json",
+    "projection-sample90-events-1.json",
+    "projection-sample365-summary.json",
+    "projection-sample365-events-1.json",
+    "projection-stress90-summary.json",
+    "projection-stress90-events-1.json",
+    "projection-stress90-events-2.json",
+    "projection-stress365-summary.json",
+    "projection-stress365-events-1.json",
+    "projection-stress365-events-2.json",
+    "projection-stress365-events-3.json",
+    "projection-stress365-events-4.json",
+    "projection-stress365-events-5.json",
+    "projection-stress365-events-6.json",
+    "projection-exceptions365-summary.json",
+    "projection-exceptions365-events-1.json",
+    "projection-exceptions365-events-2.json",
+    "projection-exceptions365-events-3.json",
+    "ledger.json",
+    "chat.json",
+    "inbox.json",
+    "receipt.json",
+    "storage.json",
+    "recurrence.json"
+  ]
+}
