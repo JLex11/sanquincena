@@ -17,6 +17,7 @@ export type IntentReason =
   | 'kind_without_amount'
   | 'amount_without_kind'
   | 'content_only'
+  | 'negated'
   | 'empty'
 
 export interface IntentDecision {
@@ -34,16 +35,32 @@ const INTERROGATIVE_MARKERS = [
   'cuanta',
   'cuantas',
   'como voy',
+  'como ando',
+  'como quedo',
+  'como quedaria',
+  'me alcanza',
   'que pagos',
+  'que me falta por pagar',
+  'que falta por pagar',
+  'me falta por pagar',
   'que viene',
   'que vienen',
   'debo',
+  'a quien le debo',
   'me deben',
   'me debes',
   'quien tiene',
   'como gaste',
   'como se gasto',
   'en que gaste',
+  'en que me gaste',
+  'en que se me fue',
+  'cual fue',
+  'muestrame',
+  'muestra mis',
+  'cuanto llevo',
+  'cuanta plata me queda',
+  'cuanto me queda',
   'desglose',
   'desglosame',
   'por categoria',
@@ -76,9 +93,20 @@ const INTERROGATIVE_MARKERS = [
   'cuanto gane por rendimiento',
 ] as const
 
-const BALANCE_MARKERS = ['cuanto tengo', 'cuanto hay', 'cuanta plata tengo', 'saldo'] as const
+const BALANCE_MARKERS = [
+  'cuanto tengo',
+  'cuanto hay',
+  'cuanta plata tengo',
+  'cuanta plata me queda',
+  'cuanto me queda',
+  'saldo',
+] as const
 const PROJECTION_MARKERS = [
   'como voy',
+  'como ando',
+  'como quedo',
+  'como quedaria',
+  'me alcanza',
   'proyeccion',
   'proyectado',
   'grafica',
@@ -89,7 +117,14 @@ const PROJECTION_MARKERS = [
   'como termina',
   'termina el mes',
 ] as const
-const DEBT_MARKERS = ['cuanto debo', 'deuda', 'deudas', 'tarjeta', 'cuota'] as const
+const DEBT_MARKERS = [
+  'cuanto debo',
+  'a quien le debo',
+  'deuda',
+  'deudas',
+  'tarjeta',
+  'cuota',
+] as const
 const RECEIVABLE_MARKERS = [
   'me debe',
   'me deben',
@@ -100,6 +135,9 @@ const RECEIVABLE_MARKERS = [
 ] as const
 const UPCOMING_MARKERS = [
   'que pagos',
+  'que me falta por pagar',
+  'que falta por pagar',
+  'me falta por pagar',
   'proximos pagos',
   'proximo pago',
   'que viene',
@@ -179,6 +217,12 @@ const DEBT_CREATE_MARKERS = [
   'prestamos',
   'credito',
   'creditos',
+  'me fio',
+  'me fiaron',
+  'me prestaron',
+  'me presto',
+  'pedi prestado',
+  'quede debiendo',
 ] as const
 
 const RECEIVABLE_CREATE_MARKERS = ['prestar', 'preste', 'presto', 'fiar', 'fie', 'fio'] as const
@@ -194,7 +238,16 @@ const DEBT_QUESTION_MARKERS = INTERROGATIVE_MARKERS.filter((marker) => marker !=
 const RECEIVABLE_QUESTION_MARKERS = INTERROGATIVE_MARKERS.filter(
   (marker) => marker !== 'me deben' && marker !== 'me debes',
 )
-const RECEIVABLE_STATEMENT_RE = /\bme\s+deben?\b/
+const RECEIVABLE_STATEMENT_RE = /\bme\s+(?:deben?|quedo\s+debiendo|quedaron\s+debiendo)\b/
+
+const NEGATED_MOVEMENT_RE =
+  /\b(?:no\s+(?:me\s+)?(?:gaste|gasto|pague|pago|compre|compro|recibi|cobre|vendi|gane|ingrese|saque|abone|transferi|pase|preste|debo)|no\s+(?:los|las|lo|la)\s+(?:compre|pague|gaste)|casi\s+(?:me\s+)?(?:gasto|compro|pago|pierdo))\b/
+
+const NON_POCKET_TRANSFER_RE =
+  /\b(?:le\s+(?:pase|pasa|transferi|transfiero|transfiere)|pase\s+por|comprando|gastando|pagando|(?:por|en)\s+(?:nequi|daviplata|breb|pse|efecty))\b/
+
+const PERSON_TRANSFER_TARGET_RE =
+  /\b(?:pase|pasa|pasar|transferi|transfiere|transferir|transfiero|movi)\b[\s\S]*\ba\s+(?!la\b|el\b|mi\b|mis\b|ahorros?\b|remunerad[ao]\b|operativ[ao]\b|alcancia\b)[a-z]+/
 
 // "tengo que pagar el arriendo" describes a movement, not a query. Only an
 // explicit interrogative ("cuánto tengo que pagar") is a query.
@@ -290,6 +343,14 @@ function isBarePaymentCommitment(text: string): boolean {
   )
 }
 
+function isPocketTransfer(text: string, entities: ParsedEntities): boolean {
+  if (!hasAnyPhrase(text, TRANSFER_MARKERS)) return false
+  if (entities.kind !== undefined) return false
+  if (NON_POCKET_TRANSFER_RE.test(text)) return false
+  if (entities.pockets.length === 0 && PERSON_TRANSFER_TARGET_RE.test(text)) return false
+  return true
+}
+
 /**
  * Classifies the sentence from already-extracted entities. It is intentionally
  * deterministic and conservative: when in doubt it prefers creating a draft
@@ -298,6 +359,10 @@ function isBarePaymentCommitment(text: string): boolean {
 export function classifyIntent(text: string, entities: ParsedEntities): IntentDecision {
   if (text.trim() === '') {
     return { intent: 'unknown', confidence: 0, reason: 'empty' }
+  }
+
+  if (!isInterrogative(text) && NEGATED_MOVEMENT_RE.test(text)) {
+    return { intent: 'unknown', confidence: 0, reason: 'negated' }
   }
 
   const hasAmount = entities.amounts.length > 0
@@ -314,11 +379,11 @@ export function classifyIntent(text: string, entities: ParsedEntities): IntentDe
   // not a query. "debo pagar el arriendo" has no amount, so it never reaches
   // here and keeps falling through to a movement draft.
   if (hasAmount && !hasKind) {
-    if (hasAnyPhrase(text, DEBT_CREATE_MARKERS) && !hasAnyPhrase(text, DEBT_QUESTION_MARKERS)) {
-      return { intent: 'create_debt', confidence: 0.7, reason: 'debt' }
-    }
     if (RECEIVABLE_STATEMENT_RE.test(text) && !hasAnyPhrase(text, RECEIVABLE_QUESTION_MARKERS)) {
       return { intent: 'create_receivable', confidence: 0.7, reason: 'receivable' }
+    }
+    if (hasAnyPhrase(text, DEBT_CREATE_MARKERS) && !hasAnyPhrase(text, DEBT_QUESTION_MARKERS)) {
+      return { intent: 'create_debt', confidence: 0.7, reason: 'debt' }
     }
   }
 
@@ -328,7 +393,7 @@ export function classifyIntent(text: string, entities: ParsedEntities): IntentDe
     return { intent: 'query_movements', confidence: 0.75, reason: 'query_movements' }
   }
 
-  if (hasAmount && hasAnyPhrase(text, TRANSFER_MARKERS)) {
+  if (hasAmount && isPocketTransfer(text, entities)) {
     return { intent: 'transfer_pockets', confidence: 0.7, reason: 'transfer' }
   }
 

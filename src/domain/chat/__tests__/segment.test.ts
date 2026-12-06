@@ -39,5 +39,18 @@ describe('segmentGluedText', () => {
     expect(segmentGluedText('paguemos')).toBe('paguemos')
     expect(segmentGluedText('gastemos')).toBe('gastemos')
     expect(segmentGluedText('mercado del barrio 80 mil')).toBe('mercado del barrio 80 mil')
+    expect(segmentGluedText('d1 120 mil')).toBe('d1 120 mil')
+    expect(segmentGluedText('ps5 30 mil')).toBe('ps5 30 mil')
+    expect(segmentGluedText('televisor 4k 2 millones')).toBe('televisor 4k 2 millones')
+    expect(segmentGluedText('sueldos 3 millones')).toBe('sueldos 3 millones')
+    expect(segmentGluedText('predial 800 mil')).toBe('predial 800 mil')
+    expect(segmentGluedText('escena 20 mil')).toBe('escena 20 mil')
+    expect(segmentGluedText('me cobraron 50 mil de comision')).toBe(
+      'me cobraron 50 mil de comision',
+    )
+    expect(segmentGluedText('comprando en promocion')).toBe('comprando en promocion')
+    expect(segmentGluedText('gastamos 80 mil')).toBe('gastamos 80 mil')
+    expect(segmentGluedText('pagare 100 mil')).toBe('pagare 100 mil')
+    expect(segmentGluedText('alquileres 500 mil')).toBe('alquileres 500 mil')
   })
 })

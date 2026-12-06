@@ -19,6 +19,7 @@ const ONES: Record<string, number> = {
   cero: 0,
   uno: 1,
   un: 1,
+  una: 1,
   dos: 2,
   tres: 3,
   cuatro: 4,
@@ -76,47 +77,80 @@ const HUNDREDS: Record<string, number> = {
 const MAGNITUDES: Record<string, number> = {
   k: 1_000,
   mil: 1_000,
+  luca: 1_000,
+  lucas: 1_000,
+  luquita: 1_000,
+  luquitas: 1_000,
   m: 1_000_000,
   millon: 1_000_000,
   millones: 1_000_000,
+  palo: 1_000_000,
+  palos: 1_000_000,
   mm: 1_000_000_000,
 }
 
 const WORD_ONLY_RE = /^[a-z]+$/
 const BARE_INTEGER_RE = /^\d+$/
 const NUMERIC_AMOUNT_RE =
-  /(?<![a-z0-9])(\$ ?)?(\d+(?:[.,]\d+)*)(?: ?(millones|millon|mil|mm|m|k))?(?![a-z0-9])/g
+  /(?<![a-z0-9])(\$ ?)?(\d+(?:[.,]\d+)*)(?: ?(millones|millon|mil|palos|palo|luquitas|luquita|lucas|luca|mm|m|k)( y medi[oa])?)?(?![a-z0-9])/g
+
+function isThousandsGrouped(part: string, separator: '.' | ','): boolean {
+  const groups = part.split(separator)
+  return (
+    groups.length > 1 &&
+    groups[0] !== undefined &&
+    groups[0].length >= 1 &&
+    groups[0].length <= 3 &&
+    groups.slice(1).every((group) => /^\d{3}$/.test(group))
+  )
+}
 
 function parseNumericValue(body: string): number | null {
-  const commaIndex = body.indexOf(',')
-  const integerPart = commaIndex === -1 ? body : body.slice(0, commaIndex)
-  const fraction = commaIndex === -1 ? '' : body.slice(commaIndex + 1).replace(/[.,]/g, '')
+  const hasComma = body.includes(',')
+  const hasDot = body.includes('.')
 
-  let integerValue: number
-
-  if (integerPart.includes('.')) {
-    const groups = integerPart.split('.')
-    const thousands =
-      groups.length > 1 &&
-      groups[0] !== undefined &&
-      groups[0].length <= 3 &&
-      groups.slice(1).every((group) => /^\d{3}$/.test(group))
-
-    if (thousands) {
-      integerValue = Number(groups.join(''))
-    } else if (groups.length === 2) {
-      integerValue = Number(`${groups[0]}.${groups[1]}`)
-    } else {
-      // Malformed groups such as 1.2.3 are not a COP amount.
-      return null
-    }
-  } else {
-    integerValue = Number(integerPart)
-    if (!Number.isFinite(integerValue)) return null
+  // Both separators present: the rightmost separator is the decimal point
+  // ("1,750,000.50" US format vs "1.750.000,50" COP/EU format).
+  if (hasComma && hasDot) {
+    const lastComma = body.lastIndexOf(',')
+    const lastDot = body.lastIndexOf('.')
+    const decimalSep = lastDot > lastComma ? '.' : ','
+    const thousandsSep = decimalSep === '.' ? ',' : '.'
+    const splitIndex = Math.max(lastComma, lastDot)
+    const intPart = body.slice(0, splitIndex)
+    const fracPart = body.slice(splitIndex + 1)
+    if (!/^\d+$/.test(fracPart)) return null
+    if (!isThousandsGrouped(intPart, thousandsSep)) return null
+    return Number(`${intPart.replaceAll(thousandsSep, '')}.${fracPart}`)
   }
 
-  if (fraction === '') return integerValue
-  return Number(`${Math.trunc(integerValue)}.${fraction}`)
+  // Only commas: "50,000" / "1,200,000" are thousands separators; "1,5" / "1,25" are decimals.
+  if (hasComma) {
+    if (isThousandsGrouped(body, ',')) {
+      return Number(body.replaceAll(',', ''))
+    }
+    const parts = body.split(',')
+    if (parts.length === 2 && /^\d+$/.test(parts[0]!) && /^\d+$/.test(parts[1]!)) {
+      return Number(`${parts[0]}.${parts[1]}`)
+    }
+    return null
+  }
+
+  // Only dots: "50.000" / "1.200.000" are thousands separators; "1.5" / "2.5" are decimals.
+  if (hasDot) {
+    if (isThousandsGrouped(body, '.')) {
+      return Number(body.replaceAll('.', ''))
+    }
+    const parts = body.split('.')
+    if (parts.length === 2 && /^\d+$/.test(parts[0]!) && /^\d+$/.test(parts[1]!)) {
+      return Number(`${parts[0]}.${parts[1]}`)
+    }
+    // Malformed groups such as 1.2.3 are not a COP amount.
+    return null
+  }
+
+  const value = Number(body)
+  return Number.isFinite(value) ? value : null
 }
 
 function collectNumericAmounts(text: string): AmountCandidate[] {
@@ -125,10 +159,13 @@ function collectNumericAmounts(text: string): AmountCandidate[] {
   for (const match of text.matchAll(NUMERIC_AMOUNT_RE)) {
     const body = match[2]
     const suffix = match[3]
+    const half = match[4]
     if (body === undefined) continue
 
     const matchStart = match.index ?? 0
     const matchEnd = matchStart + match[0].length
+    // Percentages ("10% de propina") are rates, not currency amounts.
+    if (suffix === undefined && text[matchEnd] === '%') continue
     // "gaste$50" is still a currency amount even without a space before the symbol.
     const attachedDollar = match[1] === undefined && matchStart > 0 && text[matchStart - 1] === '$'
     const start = attachedDollar ? matchStart - 1 : matchStart
@@ -136,6 +173,7 @@ function collectNumericAmounts(text: string): AmountCandidate[] {
     const base = parseNumericValue(body)
     if (base === null) continue
     const multiplier = suffix === undefined ? 1 : (MAGNITUDES[suffix] ?? 1)
+    const effectiveBase = half !== undefined ? base + 0.5 : base
     const hasDollar = match[1] !== undefined || attachedDollar
     const ambiguous =
       !hasDollar &&
@@ -148,7 +186,7 @@ function collectNumericAmounts(text: string): AmountCandidate[] {
     candidates.push({
       start,
       end: matchEnd,
-      value: Math.round(base * multiplier),
+      value: Math.round(effectiveBase * multiplier),
       ambiguous,
     })
   }
@@ -195,8 +233,19 @@ function parseBelowThousand(words: NormalizedToken[], index: number): ParsedWord
   return parseTensOrUnit(words, index)
 }
 
+function isThousandSlangWord(word: string | undefined): boolean {
+  return word === 'luca' || word === 'lucas' || word === 'luquita' || word === 'luquitas'
+}
+
 function isMillionWord(word: string | undefined): boolean {
-  return word === 'millon' || word === 'millones'
+  return word === 'millon' || word === 'millones' || word === 'palo' || word === 'palos'
+}
+
+function isHalfSuffix(words: NormalizedToken[], index: number): boolean {
+  return (
+    words[index]?.text === 'y' &&
+    (words[index + 1]?.text === 'medio' || words[index + 1]?.text === 'media')
+  )
 }
 
 function parseSpelledAmount(words: NormalizedToken[], startIndex: number): ParsedWords | null {
@@ -205,6 +254,9 @@ function parseSpelledAmount(words: NormalizedToken[], startIndex: number): Parse
 
   if (first.text === 'medio' && isMillionWord(words[startIndex + 1]?.text)) {
     return { value: 500_000, next: startIndex + 2 }
+  }
+  if (first.text === 'media' && isThousandSlangWord(words[startIndex + 1]?.text)) {
+    return { value: 500, next: startIndex + 2 }
   }
 
   let total = 0
@@ -224,11 +276,15 @@ function parseSpelledAmount(words: NormalizedToken[], startIndex: number): Parse
       continue
     }
 
-    if (word === 'mil') {
+    if (word === 'mil' || isThousandSlangWord(word)) {
       total += (current ?? 1) * 1_000
       current = null
       sawScale = true
       index += 1
+      if (isHalfSuffix(words, index)) {
+        total += 500
+        index += 2
+      }
       continue
     }
 
@@ -237,6 +293,10 @@ function parseSpelledAmount(words: NormalizedToken[], startIndex: number): Parse
       current = null
       sawScale = true
       index += 1
+      if (isHalfSuffix(words, index)) {
+        total += 500_000
+        index += 2
+      }
       continue
     }
 
@@ -245,15 +305,23 @@ function parseSpelledAmount(words: NormalizedToken[], startIndex: number): Parse
 
     current = parsed.value
     const lastWord = words[parsed.next - 1]?.text
-    if (!(parsed.value === 1 && lastWord === 'un')) sawStrongNumber = true
+    if (!(parsed.value === 1 && (lastWord === 'un' || lastWord === 'una'))) {
+      sawStrongNumber = true
+    }
     index = parsed.next
   }
 
   if (index === startIndex) return null
-  // "un" alone is usually the article; it only counts when a scale follows.
+  // "un"/"una" alone is usually the article; it only counts when a scale follows.
   if (!sawScale && !sawStrongNumber) return null
 
-  return { value: total + (current ?? 0), next: index }
+  // Spoken Spanish omits "mil" after millions: "un millon doscientos" -> 1.200.000.
+  let remainder = current ?? 0
+  if (total >= 1_000_000 && total % 1_000_000 === 0 && remainder >= 100 && remainder <= 999) {
+    remainder *= 1_000
+  }
+
+  return { value: total + remainder, next: index }
 }
 
 function collectSpelledAmounts(text: string): AmountCandidate[] {
@@ -299,6 +367,93 @@ function prepareBillions(text: string): string {
     .replace(/(\d+)\s+mil\s+millon\b/g, '$1.000 millon')
 }
 
+const TIP_PERCENT_AFTER_RE = /^\s*(?:mas|\+)\s+(\d{1,2}(?:[.,]\d+)?)%/
+const SPLIT_DIVISOR_AFTER_RE = /^\s*(?:entre|dividido(?:\s+(?:entre|por))?)\s+(\d{1,2})(?![a-z0-9])/
+const SPLIT_HALF_AFTER_RE = /^\s*(?:y\s+(?:me\s+toco\s+)?)?(?:la\s+mitad|mitad\s+y\s+mitad)\b/
+const UNIT_MULTIPLY_BETWEEN_RE = /^(?:\s*x\s*|\s+[a-z]+(?:\s+[a-z]+)?\s+(?:de|a)\s+)$/
+const UNIT_EACH_AFTER_RE = /^\s+cada\s+un[oa]\b/
+const NON_QUANTITY_BEFORE_RE =
+  /\b(?:calle|carrera|cra|kr|cll|av|avenida|transversal|diagonal|numero|no|el|del|al|hace|en)\s*$/
+
+/**
+ * Evaluates simple spoken financial arithmetic on already-extracted amounts:
+ * - Unit multiplication ("2 cafes de 6 mil", "3 cervezas a 5 mil cada una")
+ * - Bill splitting / vaca ("120 mil entre 4", "120 mil y me toco la mitad")
+ * - Percentage additions ("50 mil mas 10% de propina")
+ */
+function applyArithmetic(text: string, amounts: AmountEntity[]): AmountEntity[] {
+  if (amounts.length === 0) return amounts
+
+  const result: AmountEntity[] = amounts.map((item) => ({ ...item }))
+  const dropped = new Set<number>()
+
+  for (let index = 0; index < result.length; index += 1) {
+    if (dropped.has(index)) continue
+    const current = result[index]!
+
+    // 1. Unit multiplication: <qty 2..99> <1-2 words> (de|a) <unambiguous amount>
+    if (
+      index > 0 &&
+      !current.ambiguous &&
+      !dropped.has(index - 1) &&
+      result[index - 1]!.ambiguous &&
+      result[index - 1]!.value >= 2 &&
+      result[index - 1]!.value <= 99
+    ) {
+      const qty = result[index - 1]!
+      const beforeQty = text.slice(0, qty.start)
+      const between = text.slice(qty.end, current.start)
+      if (!NON_QUANTITY_BEFORE_RE.test(beforeQty) && UNIT_MULTIPLY_BETWEEN_RE.test(between)) {
+        current.value = qty.value * current.value
+        const eachMatch = UNIT_EACH_AFTER_RE.exec(text.slice(current.end))
+        if (eachMatch !== null) {
+          current.end += eachMatch[0].length
+          current.raw = text.slice(current.start, current.end)
+        }
+        dropped.add(index - 1)
+      }
+    }
+
+    // 2. Tip / percentage addition: <amount> mas 10%
+    if (!current.ambiguous) {
+      const tipMatch = TIP_PERCENT_AFTER_RE.exec(text.slice(current.end))
+      if (tipMatch !== null) {
+        const pct = Number(tipMatch[1]!.replace(',', '.'))
+        if (Number.isFinite(pct) && pct > 0 && pct <= 100) {
+          current.value = Math.round(current.value * (1 + pct / 100))
+          current.end += tipMatch[0].length
+          current.raw = text.slice(current.start, current.end)
+        }
+      }
+    }
+
+    // 3. Bill splitting (vaca): <amount> entre N / la mitad
+    if (!current.ambiguous) {
+      const splitMatch = SPLIT_DIVISOR_AFTER_RE.exec(text.slice(current.end))
+      if (splitMatch !== null) {
+        const divisor = Number(splitMatch[1])
+        if (Number.isInteger(divisor) && divisor >= 2 && divisor <= 50) {
+          current.value = Math.round(current.value / divisor)
+          current.end += splitMatch[0].length
+          current.raw = text.slice(current.start, current.end)
+          for (let next = index + 1; next < result.length; next += 1) {
+            if (result[next]!.start < current.end) dropped.add(next)
+          }
+        }
+      } else {
+        const halfMatch = SPLIT_HALF_AFTER_RE.exec(text.slice(current.end))
+        if (halfMatch !== null) {
+          current.value = Math.round(current.value / 2)
+          current.end += halfMatch[0].length
+          current.raw = text.slice(current.start, current.end)
+        }
+      }
+    }
+  }
+
+  return result.filter((_, index) => !dropped.has(index))
+}
+
 export function parseAmounts(text: string): AmountEntity[] {
   if (text === '') return []
 
@@ -322,5 +477,5 @@ export function parseAmounts(text: string): AmountEntity[] {
     consumedUntil = candidate.end
   }
 
-  return amounts
+  return applyArithmetic(prepared, amounts)
 }

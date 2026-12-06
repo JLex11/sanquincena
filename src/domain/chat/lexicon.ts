@@ -20,14 +20,50 @@ interface PhraseSpan {
 // casing authored in this file can never break a match.
 
 const KIND_MARKER_SOURCE: ReadonlyArray<readonly [string, MovementKind]> = [
+  ['me llego el recibo', 'expense'],
+  ['me llego la factura', 'expense'],
+  ['me llego la cuenta', 'expense'],
+  ['me llego un cobro', 'expense'],
+  ['me salio un trabajo', 'income'],
+  ['me salio un camello', 'income'],
+  ['me salio un negocio', 'income'],
+  ['pago de quincena', 'income'],
+  ['pago de salario', 'income'],
+  ['pago de nomina', 'income'],
+  ['pago de sueldo', 'income'],
+  ['pago de prima', 'income'],
+  ['me hicieron un nequi', 'income'],
+  ['me transfirieron', 'income'],
+  ['me reembolsaron', 'income'],
   ['me consignaron', 'income'],
+  ['me descontaron', 'expense'],
+  ['me devolvieron', 'income'],
+  ['me debitaron', 'expense'],
+  ['me cobraron', 'expense'],
+  ['me clavaron', 'expense'],
   ['me pagaron', 'income'],
+  ['me giraron', 'income'],
+  ['me pasaron', 'income'],
+  ['me mecatie', 'expense'],
+  ['me baje de', 'expense'],
   ['se me fue', 'expense'],
   ['me costo', 'expense'],
   ['me llego', 'income'],
+  ['me eche', 'expense'],
+  ['me cayo', 'income'],
+  ['le envie', 'expense'],
+  ['le gire', 'expense'],
+  ['recargue', 'expense'],
   ['consigne', 'income'],
+  ['mecatie', 'expense'],
+  ['tanquee', 'expense'],
   ['compre', 'expense'],
   ['recibi', 'income'],
+  ['merque', 'expense'],
+  ['corone', 'income'],
+  ['solte', 'expense'],
+  ['mande', 'expense'],
+  ['puse', 'expense'],
   ['ingresos', 'income'],
   ['ingreso', 'income'],
   ['me paga', 'income'],
@@ -80,9 +116,34 @@ const CATEGORY_ALIAS_SOURCE: ReadonlyArray<readonly [string, string]> = [
   ['delivery', 'Comida'],
   ['restaurante', 'Comida'],
   ['cafe', 'Comida'],
+  ['cafes', 'Comida'],
   ['pan', 'Comida'],
   ['arepa', 'Comida'],
   ['onces', 'Comida'],
+  ['corrientazo', 'Comida'],
+  ['tinto', 'Comida'],
+  ['empanada', 'Comida'],
+  ['empanadas', 'Comida'],
+  ['galleta', 'Comida'],
+  ['galletas', 'Comida'],
+  ['arroz', 'Comida'],
+  ['mecato', 'Comida'],
+  ['panaderia', 'Comida'],
+  ['fruver', 'Comida'],
+  ['d1', 'Comida'],
+  ['ara', 'Comida'],
+  ['exito', 'Comida'],
+  ['jumbo', 'Comida'],
+  ['carulla', 'Comida'],
+  ['olimpica', 'Comida'],
+  ['frisby', 'Comida'],
+  ['crepes', 'Comida'],
+  ['corral', 'Comida'],
+  ['tostao', 'Comida'],
+  ['dulces', 'Comida'],
+  ['hamburguesa', 'Comida'],
+  ['pizza', 'Comida'],
+  ['pollo', 'Comida'],
   ['transporte', 'Transporte'],
   ['uber', 'Transporte'],
   ['taxi', 'Transporte'],
@@ -94,10 +155,31 @@ const CATEGORY_ALIAS_SOURCE: ReadonlyArray<readonly [string, string]> = [
   ['peaje', 'Transporte'],
   ['didi', 'Transporte'],
   ['moto', 'Transporte'],
+  ['pasaje', 'Transporte'],
+  ['pasajes', 'Transporte'],
+  ['sitp', 'Transporte'],
+  ['mio', 'Transporte'],
+  ['tullave', 'Transporte'],
+  ['civica', 'Transporte'],
+  ['indriver', 'Transporte'],
+  ['indrive', 'Transporte'],
+  ['cabify', 'Transporte'],
+  ['picap', 'Transporte'],
+  ['soat', 'Transporte'],
+  ['tecnomecanica', 'Transporte'],
+  ['mecanico', 'Transporte'],
+  ['taller', 'Transporte'],
+  ['tanqueada', 'Transporte'],
+  ['bencina', 'Transporte'],
+  ['nafta', 'Transporte'],
+  ['llantas', 'Transporte'],
   ['vivienda', 'Vivienda'],
   ['arriendo', 'Vivienda'],
   ['alquiler', 'Vivienda'],
   ['administracion', 'Vivienda'],
+  ['admin', 'Vivienda'],
+  ['renta', 'Vivienda'],
+  ['depa', 'Vivienda'],
   ['casa', 'Vivienda'],
   ['apartamento', 'Vivienda'],
   ['servicios', 'Servicios'],
@@ -110,6 +192,16 @@ const CATEGORY_ALIAS_SOURCE: ReadonlyArray<readonly [string, string]> = [
   ['energia', 'Servicios'],
   ['plan', 'Servicios'],
   ['recibo', 'Servicios'],
+  ['claro', 'Servicios'],
+  ['movistar', 'Servicios'],
+  ['tigo', 'Servicios'],
+  ['wom', 'Servicios'],
+  ['etb', 'Servicios'],
+  ['epm', 'Servicios'],
+  ['enel', 'Servicios'],
+  ['codensa', 'Servicios'],
+  ['vanti', 'Servicios'],
+  ['acueducto', 'Servicios'],
   ['salud', 'Salud'],
   ['medico', 'Salud'],
   ['medicina', 'Salud'],
@@ -117,6 +209,11 @@ const CATEGORY_ALIAS_SOURCE: ReadonlyArray<readonly [string, string]> = [
   ['cita', 'Salud'],
   ['odontologo', 'Salud'],
   ['drogueria', 'Salud'],
+  ['gym', 'Salud'],
+  ['gimnasio', 'Salud'],
+  ['eps', 'Salud'],
+  ['copago', 'Salud'],
+  ['pastillas', 'Salud'],
   ['ocio', 'Ocio'],
   ['cine', 'Ocio'],
   ['netflix', 'Ocio'],
@@ -125,6 +222,19 @@ const CATEGORY_ALIAS_SOURCE: ReadonlyArray<readonly [string, string]> = [
   ['rumba', 'Ocio'],
   ['juego', 'Ocio'],
   ['suscripcion', 'Ocio'],
+  ['pola', 'Ocio'],
+  ['polas', 'Ocio'],
+  ['chela', 'Ocio'],
+  ['chelas', 'Ocio'],
+  ['birra', 'Ocio'],
+  ['birras', 'Ocio'],
+  ['cerveza', 'Ocio'],
+  ['cervezas', 'Ocio'],
+  ['farra', 'Ocio'],
+  ['parche', 'Ocio'],
+  ['trago', 'Ocio'],
+  ['guaro', 'Ocio'],
+  ['concierto', 'Ocio'],
   ['educacion', 'Educacion'],
   ['universidad', 'Educacion'],
   ['curso', 'Educacion'],
@@ -141,12 +251,22 @@ const CATEGORY_ALIAS_SOURCE: ReadonlyArray<readonly [string, string]> = [
   ['perro', 'Mascotas'],
   ['gato', 'Mascotas'],
   ['veterinario', 'Mascotas'],
+  ['concentrado', 'Mascotas'],
+  ['cuido', 'Mascotas'],
   ['familia', 'Familia'],
   ['mama', 'Familia'],
   ['papa', 'Familia'],
   ['hijos', 'Familia'],
   ['hijo', 'Familia'],
   ['hija', 'Familia'],
+  ['hermano', 'Familia'],
+  ['hermana', 'Familia'],
+  ['esposo', 'Familia'],
+  ['esposa', 'Familia'],
+  ['novio', 'Familia'],
+  ['novia', 'Familia'],
+  ['abuela', 'Familia'],
+  ['abuelo', 'Familia'],
   ['deudas', 'Deudas'],
   ['deuda', 'Deudas'],
   ['abonos', 'Deudas'],
@@ -157,8 +277,11 @@ const CATEGORY_ALIAS_SOURCE: ReadonlyArray<readonly [string, string]> = [
   ['prestamo', 'Deudas'],
   ['ingresos', 'Ingresos'],
   ['salario', 'Ingresos'],
+  ['salarios', 'Ingresos'],
   ['sueldo', 'Ingresos'],
+  ['sueldos', 'Ingresos'],
   ['prima', 'Ingresos'],
+  ['bono', 'Ingresos'],
   ['bonificacion', 'Ingresos'],
   ['freelance', 'Ingresos'],
   ['nomina', 'Ingresos'],
@@ -272,6 +395,7 @@ const STOPWORD_SOURCE: ReadonlyArray<string> = [
   'ayer',
   'manana',
   'anteayer',
+  'antier',
   'este',
   'esta',
   'estos',
@@ -308,7 +432,10 @@ const STOPWORD_SOURCE: ReadonlyArray<string> = [
   'millon',
   'pesos',
   'peso',
+  'luca',
   'lucas',
+  'luquita',
+  'luquitas',
   'plata',
   'movimiento',
   'movimientos',
@@ -634,14 +761,46 @@ export function findKind(text: string): KindEntity | undefined {
 
 const SINGLE_WORD_KINDS = KIND_MARKERS.filter((marker) => !marker.phrase.includes(' '))
 
+// Explicit verb words from multi-word kind markers so nouns like "recibo" or
+// "nomina" never leak into fuzzy verb detection.
+const MULTI_WORD_FUZZY_VERBS: ReadonlyArray<{ phrase: string; kind: MovementKind }> = [
+  { phrase: 'consignaron', kind: 'income' },
+  { phrase: 'pagaron', kind: 'income' },
+  { phrase: 'llego', kind: 'income' },
+  { phrase: 'costo', kind: 'expense' },
+  { phrase: 'cobraron', kind: 'expense' },
+  { phrase: 'descontaron', kind: 'expense' },
+  { phrase: 'debitaron', kind: 'expense' },
+]
+
 const FUZZY_KIND_MARKERS: ReadonlyArray<{ phrase: string; kind: MovementKind }> = [
   ...SINGLE_WORD_KINDS,
-  ...KIND_MARKERS.filter((marker) => marker.phrase.includes(' ')).flatMap((marker) =>
-    marker.phrase
-      .split(' ')
-      .filter((word) => word.length >= 4 && !STOPWORDS.has(word))
-      .map((word) => ({ phrase: word, kind: marker.kind })),
-  ),
+  ...MULTI_WORD_FUZZY_VERBS,
+]
+
+const FUZZY_KIND_BLOCKLIST: ReadonlySet<string> = new Set([
+  'centro',
+  'dentro',
+  'obra',
+  'sobra',
+  'viendo',
+  'coto',
+  'pedi',
+  'plaga',
+])
+
+const RECEIPT_BILL_CONTEXT: ReadonlyArray<string> = [
+  'luz',
+  'agua',
+  'gas',
+  'internet',
+  'celular',
+  'telefono',
+  'energia',
+  'servicios',
+  'factura',
+  'arriendo',
+  'administracion',
 ]
 
 const FUZZY_KIND_EXACT: ReadonlyMap<string, MovementKind> = (() => {
@@ -753,7 +912,7 @@ export function findFuzzyKind(
 ): KindEntity | undefined {
   for (const token of tokens ?? tokenizeNormalized(text)) {
     const word = token.text
-    if (word.length < 4 || KNOWN_CONTENT.has(word)) continue
+    if (word.length < 4 || KNOWN_CONTENT.has(word) || FUZZY_KIND_BLOCKLIST.has(word)) continue
 
     const exactKind = FUZZY_KIND_EXACT.get(word)
     if (exactKind !== undefined) {
@@ -773,6 +932,9 @@ export function findFuzzyKind(
         if (marker.phrase.length < 4) return
         const edit = fuzzyEdit(word, marker.phrase)
         if (edit === null) return
+        // Do not match a leading-letter insertion/deletion on short verbs
+        // (e.g. "centro"/"dentro" -> "entro", "obra" -> "cobra", "bono" -> "abono").
+        if (edit === 'insertion' && word[0] !== marker.phrase[0]) return
         // Dropped/extra/swapped letters are more likely than a changed letter.
         const priority = edit === 'insertion' ? 3 : edit === 'transposition' ? 2 : 1
         if (priority > bestPriority) {
@@ -919,12 +1081,29 @@ export function scanCategoryEntities(
   const frequencies = findFrequencies(text)
   const unsupportedSpans = findUnsupportedFrequencySpans(text)
   const exactKind = findKind(text)
-  const exactCategories = findCategories(text).filter(
+  let exactCategories = findCategories(text).filter(
     (category) => !overlapsAny(category, unsupportedSpans) && !overlapsAny(category, frequencies),
   )
+
+  // "recibo" is a utility bill when accompanied by service words or "recibo de/del ...",
+  // otherwise ("cada mes recibo 1.5 millones") it is the present-tense verb recibir.
+  let inferredReciboKind: KindEntity | undefined
+  if (exactKind === undefined) {
+    const reciboCat = exactCategories.find((category) => category.alias === 'recibo')
+    if (reciboCat !== undefined) {
+      const afterRecibo = text.slice(reciboCat.end).trimStart()
+      const looksLikeBill =
+        hasAnyPhrase(text, RECEIPT_BILL_CONTEXT) || /^(?:de|del)\b/.test(afterRecibo)
+      if (!looksLikeBill) {
+        inferredReciboKind = { start: reciboCat.start, end: reciboCat.end, kind: 'income' }
+        exactCategories = exactCategories.filter((category) => category !== reciboCat)
+      }
+    }
+  }
+
   const preliminaryFuzzyCategories = findFuzzyCategories(text, exactCategories, tokens)
 
-  let kind = exactKind
+  let kind = exactKind ?? inferredReciboKind
   if (!kind) {
     const fuzzyKind = findFuzzyKind(text, tokens)
     if (fuzzyKind) {

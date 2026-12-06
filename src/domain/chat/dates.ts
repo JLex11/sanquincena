@@ -44,6 +44,7 @@ const RELATIVE_WORDS: Record<string, number> = {
   hoy: 0,
   ayer: -1,
   anteayer: -2,
+  antier: -2,
   manana: 1,
   'pasado manana': 2,
 }
@@ -106,10 +107,15 @@ function resolveWeekday(
   modifier: string | undefined,
   name: string,
   todayISO: string,
+  pastModifier?: string,
 ): ResolvedDate | null {
   const target = WEEKDAYS[name]
   if (target === undefined) return null
   const current = weekdayIndex(todayISO)
+  if (pastModifier !== undefined) {
+    const back = (current - target + 7) % 7 || 7
+    return { dateISO: addDaysISO(todayISO, -back), precision: 'weekday' }
+  }
   if (modifier === 'este') {
     return { dateISO: addDaysISO(todayISO, target - current), precision: 'weekday' }
   }
@@ -206,11 +212,26 @@ function resolveNumeric(
 
 const PATTERNS: DatePattern[] = [
   {
-    regex: /pasado\s+manana|anteayer|ayer|manana|hoy/g,
+    regex: /pasado\s+manana|anteayer|antier|ayer|manana|hoy/g,
     resolve: (match, todayISO) => {
       const offset = RELATIVE_WORDS[match[0]]
       if (offset === undefined) return null
       return { dateISO: addDaysISO(todayISO, offset), precision: 'relative' }
+    },
+  },
+  {
+    regex: /hace\s+(\d+)\s+(dias?|semanas?|mes(?:es)?)/g,
+    resolve: (match, todayISO) => {
+      const amount = Number(match[1])
+      const unit = match[2] ?? ''
+      if (!Number.isInteger(amount) || amount < 0) return null
+      if (unit.startsWith('dia')) {
+        return { dateISO: addDaysISO(todayISO, -amount), precision: 'relative' }
+      }
+      if (unit.startsWith('semana')) {
+        return { dateISO: addDaysISO(todayISO, -amount * 7), precision: 'relative' }
+      }
+      return { dateISO: addMonthsISO(todayISO, -amount), precision: 'relative' }
     },
   },
   {
@@ -239,8 +260,11 @@ const PATTERNS: DatePattern[] = [
     },
   },
   {
-    regex: new RegExp(`(?:(el\\s+proximo|proximo|el|este)\\s+)?${WEEKDAY_PATTERN}`, 'g'),
-    resolve: (match, todayISO) => resolveWeekday(match[1], match[2] ?? '', todayISO),
+    regex: new RegExp(
+      `(?:(el\\s+proximo|proximo|el|este)\\s+)?${WEEKDAY_PATTERN}(?:\\s+(pasado|pasada))?`,
+      'g',
+    ),
+    resolve: (match, todayISO) => resolveWeekday(match[1], match[2] ?? '', todayISO, match[3]),
   },
   {
     regex: /el\s+(?:dia\s+)?(\d{1,2})/g,

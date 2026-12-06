@@ -104,7 +104,10 @@ const KIND_WORDS = new Set(
 )
 
 const KIND_PHRASE_WORDS_ANY = new Set(
-  KIND_MARKERS.flatMap((marker) => marker.phrase.split(/\s+/)).filter((word) => word.length > 1),
+  KIND_MARKERS.flatMap((marker) => marker.phrase.split(/\s+/)).filter(
+    (word) =>
+      word.length > 1 && (!STOPWORDS.has(word) || word === 'me' || word === 'se' || word === 'fue'),
+  ),
 )
 
 const FINANCE_WORDS = ['plata', 'dinero', 'cuenta', 'tiene'] as const
@@ -188,24 +191,63 @@ const KIND_REST_ARTICLES = [
   'al',
   'mi',
   'mis',
-  'a',
 ].sort((left, right) => right.length - left.length)
 
+// Short weak tokens that look like Spanish prefixes/suffixes inside valid words
+// (e.g. "escena" -> "es cena", "sueldos" -> "su el dos", "pagare" -> "paga re").
+const NON_GLUED_WEAK_PREFIXES = new Set(['es', 'su', 're', 'le', 'lo', 'si', 'no', 'ya'])
+const NON_GLUED_TRAILING_WEAK = new Set([
+  're',
+  'es',
+  'le',
+  'al',
+  'lo',
+  'su',
+  'mi',
+  'si',
+  'no',
+  'un',
+])
+
+function isKnownWord(token: string): boolean {
+  if (CONTENT_WORDS.has(token) || WEAK_WORDS.has(token)) return true
+  if (token.length >= 5 && token.endsWith('s') && CONTENT_WORDS.has(token.slice(0, -1))) {
+    return true
+  }
+  if (token.length >= 6 && token.endsWith('es') && CONTENT_WORDS.has(token.slice(0, -2))) {
+    return true
+  }
+  return false
+}
+
+const SHORT_ALPHANUMERIC_TOKEN_RE = /^(?:[a-z]{1,2}\d|\d[a-z]|mp[34]|b2b)$/
+
 function insertDigitBoundaries(text: string): string {
-  return text.replace(/([a-z])(?=[0-9])|([0-9])(?=[a-z])/g, '$& ')
+  // Keep short alphanumeric identifiers intact ("d1", "ps5", "4k", "5g", "mp3")
+  // while still splitting glued words/amounts ("gaste45mil", "3millones", "a1b2c").
+  return text
+    .split(' ')
+    .map((token) =>
+      SHORT_ALPHANUMERIC_TOKEN_RE.test(token)
+        ? token
+        : token.replace(/([a-z])(?=[0-9])|([0-9])(?=[a-z])/g, '$& '),
+    )
+    .join(' ')
 }
 
 function segmentToken(token: string, depth = 0): string[] | null {
-  if (CONTENT_WORDS.has(token) || WEAK_WORDS.has(token)) return [token]
+  if (isKnownWord(token)) return [token]
   if (depth >= 6 || token.length < 5) return null
 
   for (const prefix of PREFIX_BUCKETS.get(token[0] ?? '') ?? EMPTY_WORDS) {
     if (!token.startsWith(prefix)) continue
+    if (NON_GLUED_WEAK_PREFIXES.has(prefix)) continue
     const rest = token.slice(prefix.length)
     if (rest.length < 2) continue
 
     const remainder = segmentToken(rest, depth + 1)
     if (!remainder) continue
+    if (remainder.length === 1 && NON_GLUED_TRAILING_WEAK.has(remainder[0]!)) continue
 
     const strong = STRONG_WORDS.has(prefix)
     const prefixIsContent = CONTENT_WORDS.has(prefix)
@@ -222,7 +264,9 @@ function segmentToken(token: string, depth = 0): string[] | null {
 
 function segmentRestAfterKind(rest: string, depth: number): string[] | null {
   const normal = segmentToken(rest, depth)
-  if (normal) return normal
+  if (normal && !(normal.length === 1 && NON_GLUED_TRAILING_WEAK.has(normal[0]!))) {
+    return normal
+  }
 
   for (const article of KIND_REST_ARTICLES) {
     if (!rest.startsWith(article)) continue

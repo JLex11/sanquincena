@@ -18,6 +18,8 @@ const BALANCE_MARKERS = [
   'cuanto tengo',
   'cuanto hay',
   'cuanta plata tengo',
+  'cuanta plata me queda',
+  'cuanto me queda',
   'saldo',
   'balance',
 ] as const
@@ -42,6 +44,9 @@ const RECEIVABLE_MARKERS = [
 
 const UPCOMING_MARKERS = [
   'que pagos',
+  'que me falta por pagar',
+  'que falta por pagar',
+  'me falta por pagar',
   'que viene',
   'que vienen',
   'pagos vienen',
@@ -52,6 +57,10 @@ const UPCOMING_MARKERS = [
 
 const PROJECTION_MARKERS = [
   'como voy',
+  'como ando',
+  'como quedo',
+  'como quedaria',
+  'me alcanza',
   'proyeccion',
   'proyectado',
   'a fin de mes',
@@ -225,6 +234,13 @@ const QUERY_SIGNALS = [
   'cobros',
   'tengo que pagar',
   'que tengo que pagar',
+  'que me falta por pagar',
+  'que falta por pagar',
+  'me falta por pagar',
+  'me alcanza',
+  'cual fue',
+  'muestrame',
+  'muestra mis',
 ] as const
 
 const STRICT_QUERY_MARKERS = [
@@ -233,7 +249,14 @@ const STRICT_QUERY_MARKERS = [
   'cuanta',
   'cuantas',
   'como',
+  'cual fue',
+  'muestrame',
+  'muestra mis',
+  'me alcanza',
   'que pagos',
+  'que me falta por pagar',
+  'que falta por pagar',
+  'me falta por pagar',
   'que viene',
   'que vienen',
   'pagos vienen',

@@ -363,3 +363,375 @@ describe('adversarial: normalization and amounts', () => {
     })
   })
 })
+
+describe('adversarial: P0 lexicon, segmenter and intent regressions', () => {
+  test('keeps alphanumeric merchant names intact without corrupting amounts', () => {
+    expect(first('d1 120 mil')?.draft).toMatchObject({
+      kind: 'expense',
+      amount: 120_000,
+      title: 'D1',
+    })
+    expect(first('pague 30 mil en ps5 store')?.draft).toMatchObject({
+      kind: 'expense',
+      amount: 30_000,
+      title: 'Ps5 store',
+    })
+  })
+
+  test('does not misclassify common nouns via fuzzy kind matching', () => {
+    expect(first('almuerzo en el centro 25 mil')?.draft).toMatchObject({
+      kind: 'expense',
+      amount: 25_000,
+      category: 'Comida',
+    })
+    expect(first('taxi al centro 15 mil')?.draft).toMatchObject({
+      kind: 'expense',
+      amount: 15_000,
+      category: 'Transporte',
+    })
+    expect(first('bono 500 mil')?.draft).toMatchObject({
+      kind: 'income',
+      amount: 500_000,
+      title: 'Bono',
+      category: 'Ingresos',
+    })
+    expect(first('sueldos 3 millones')?.draft).toMatchObject({
+      kind: 'income',
+      amount: 3_000_000,
+      title: 'Sueldos',
+      category: 'Ingresos',
+    })
+    expect(first('predial 800 mil')?.draft).toMatchObject({
+      kind: 'expense',
+      amount: 800_000,
+      title: 'Predial',
+    })
+  })
+
+  test('preserves movement direction on charges, bills and payroll', () => {
+    expect(first('me cobraron 50 mil de comision')?.draft).toMatchObject({
+      kind: 'expense',
+      amount: 50_000,
+      title: 'Comision',
+    })
+    expect(first('me descontaron 100 mil de nomina')?.draft).toMatchObject({
+      kind: 'expense',
+      amount: 100_000,
+    })
+    expect(first('me debitaron 45 mil de netflix')?.draft).toMatchObject({
+      kind: 'expense',
+      amount: 45_000,
+      category: 'Ocio',
+    })
+    expect(first('me llego el recibo del agua de 85 mil')?.draft).toMatchObject({
+      kind: 'expense',
+      amount: 85_000,
+      category: 'Servicios',
+    })
+    expect(first('pago de nomina 2 millones')?.draft).toMatchObject({
+      kind: 'income',
+      amount: 2_000_000,
+      category: 'Ingresos',
+    })
+    expect(first('el 15 y 30 de cada mes recibo 1.5 millones')?.draft).toMatchObject({
+      kind: 'income',
+      amount: 1_500_000,
+    })
+  })
+
+  test('does not hijack person transfers or colloquial phrases as pocket transfers', () => {
+    expect(interpret('transferi 100 mil a juan').parsed.intent).toBe('create_movement')
+    expect(interpret('le pase 50 mil a maria por nequi').parsed.intent).toBe('create_movement')
+    expect(interpret('pase por el d1 y gaste 80 mil').parsed.intent).toBe('create_movement')
+    expect(interpret('ahorre 50 mil comprando en promocion').parsed.intent).toBe('create_movement')
+  })
+
+  test('distinguishes debt vs receivable direction on colloquial loans', () => {
+    expect(interpret('me fio 30 mil el de la tienda').parsed.intent).toBe('create_debt')
+    expect(interpret('le fie 30 mil a carlos').parsed.intent).toBe('create_receivable')
+    expect(interpret('le quede debiendo 50 mil a juan').parsed.intent).toBe('create_debt')
+    expect(interpret('me prestaron 500 mil').parsed.intent).toBe('create_debt')
+    expect(interpret('pedi prestado 1 millon a mi tio').parsed.intent).toBe('create_debt')
+    expect(interpret('andres me quedo debiendo 45 mil del almuerzo').parsed.intent).toBe(
+      'create_receivable',
+    )
+  })
+
+  test('does not create a movement draft on negated statements', () => {
+    expect(interpret('hoy no gaste nada').parsed.intent).toBe('unknown')
+    expect(interpret('no compre el almuerzo de 20 mil').parsed.intent).toBe('unknown')
+    expect(interpret('casi me gasto 200 mil en unos tenis pero no los compre').parsed.intent).toBe(
+      'unknown',
+    )
+  })
+
+  test('resolves past weekday phrases to the previous week', () => {
+    // TODAY is Friday 2026-12-04 -> "el lunes pasado" is Monday 2026-11-30
+    expect(first('el lunes pasado pague 40 mil de taxi')?.draft).toMatchObject({
+      kind: 'expense',
+      amount: 40_000,
+      startDateISO: '2026-11-30',
+      category: 'Transporte',
+    })
+  })
+})
+
+describe('adversarial: P1 Colombian/LATAM slang, dates and natural queries', () => {
+  test('parses Colombian money slang (lucas, palos, y medio, implicit hundreds)', () => {
+    expect(first('me gaste 20 lucas en almuerzo')?.draft).toMatchObject({
+      kind: 'expense',
+      amount: 20_000,
+      ambiguousAmount: false,
+      category: 'Comida',
+    })
+    expect(first('una luca en un tinto')?.draft).toMatchObject({
+      kind: 'expense',
+      amount: 1_000,
+      category: 'Comida',
+    })
+    expect(first('me gaste dos lucas en bus')?.draft).toMatchObject({
+      kind: 'expense',
+      amount: 2_000,
+      category: 'Transporte',
+    })
+    expect(first('me pagaron 2 palos de sueldo')?.draft).toMatchObject({
+      kind: 'income',
+      amount: 2_000_000,
+      category: 'Ingresos',
+    })
+    expect(first('pague un palo y medio de arriendo')?.draft).toMatchObject({
+      kind: 'expense',
+      amount: 1_500_000,
+      category: 'Vivienda',
+    })
+    expect(first('me cayo medio palo de prima')?.draft).toMatchObject({
+      kind: 'income',
+      amount: 500_000,
+      category: 'Ingresos',
+    })
+    expect(first('recibi 3 millones y medio de nomina')?.draft).toMatchObject({
+      kind: 'income',
+      amount: 3_500_000,
+      title: 'Nomina',
+      category: 'Ingresos',
+    })
+    expect(first('pague un millon doscientos de arriendo')?.draft).toMatchObject({
+      kind: 'expense',
+      amount: 1_200_000,
+      category: 'Vivienda',
+    })
+  })
+
+  test('recognizes Colombian/LATAM verbs, merchants and categories', () => {
+    expect(first('me giraron 500 mil por un diseño')?.draft).toMatchObject({
+      kind: 'income',
+      amount: 500_000,
+    })
+    expect(first('me pasaron 200 mil por nequi')?.draft).toMatchObject({
+      kind: 'income',
+      amount: 200_000,
+    })
+    expect(first('me devolvieron 50 mil del restaurante')?.draft).toMatchObject({
+      kind: 'income',
+      amount: 50_000,
+    })
+    expect(first('corone un camello de 400 mil')?.draft).toMatchObject({
+      kind: 'income',
+      amount: 400_000,
+    })
+    expect(first('merque 180 mil en el d1')?.draft).toMatchObject({
+      kind: 'expense',
+      amount: 180_000,
+      category: 'Comida',
+    })
+    expect(first('corrientazo 18 mil')?.draft).toMatchObject({
+      kind: 'expense',
+      amount: 18_000,
+      category: 'Comida',
+    })
+    expect(first('pasaje 3200')?.draft).toMatchObject({
+      kind: 'expense',
+      amount: 3_200,
+      category: 'Transporte',
+    })
+    expect(first('epm 180 mil')?.draft).toMatchObject({
+      kind: 'expense',
+      amount: 180_000,
+      category: 'Servicios',
+    })
+    expect(first('polas 40 mil')?.draft).toMatchObject({
+      kind: 'expense',
+      amount: 40_000,
+      category: 'Ocio',
+    })
+    expect(first('gym 90 mil')?.draft).toMatchObject({
+      kind: 'expense',
+      amount: 90_000,
+      category: 'Salud',
+    })
+  })
+
+  test('resolves antier and hace N dias relative dates', () => {
+    // TODAY is 2026-12-04
+    expect(first('antier gaste 25 mil en almuerzo')?.draft).toMatchObject({
+      kind: 'expense',
+      amount: 25_000,
+      startDateISO: '2026-12-02',
+      category: 'Comida',
+    })
+    expect(first('hace 3 dias gaste 50 mil en comida')?.draft).toMatchObject({
+      kind: 'expense',
+      amount: 50_000,
+      startDateISO: '2026-12-01',
+      category: 'Comida',
+    })
+  })
+
+  test('classifies natural Colombian/LATAM questions as queries', () => {
+    expect(interpret('cuanta plata me queda').parsed.intent).toBe('query_balance')
+    expect(interpret('como ando de plata este mes').parsed.intent).toBe('query_projection')
+    expect(interpret('en que se me fue la plata este mes').parsed.intent).toBe('query_movements')
+    expect(interpret('que me falta por pagar este mes').parsed.intent).toBe('query_upcoming')
+    expect(interpret('me alcanza la plata para pagar el arriendo').parsed.intent).toBe(
+      'query_projection',
+    )
+    expect(interpret('si gasto 500 mil en un celular como quedo a fin de mes').parsed.intent).toBe(
+      'query_projection',
+    )
+    expect(interpret('cual fue mi gasto mas grande este mes').parsed.intent).toBe('query_movements')
+    expect(interpret('a quien le debo plata').parsed.intent).toBe('query_debts')
+    expect(interpret('muestrame mis gastos de diciembre').parsed.intent).toBe('query_movements')
+  })
+})
+
+describe('adversarial: P2 natural arithmetic and chained operations', () => {
+  test('evaluates unit multiplication, bill splitting (vaca) and tip percentages', () => {
+    expect(first('compre 2 cafes de 6 mil')?.draft).toMatchObject({
+      kind: 'expense',
+      amount: 12_000,
+      category: 'Comida',
+    })
+    expect(first('3 cervezas a 5 mil cada una')?.draft).toMatchObject({
+      kind: 'expense',
+      amount: 15_000,
+      category: 'Ocio',
+    })
+    expect(first('la cuenta fue 120 mil entre 4')?.draft).toMatchObject({
+      kind: 'expense',
+      amount: 30_000,
+    })
+    expect(first('pague 50 mil mas 10% de propina')?.draft).toMatchObject({
+      kind: 'expense',
+      amount: 55_000,
+    })
+    // "por" indicates total price, not unit multiplication
+    expect(first('compre 12 empanadas por 24 mil')?.draft).toMatchObject({
+      kind: 'expense',
+      amount: 24_000,
+      category: 'Comida',
+    })
+  })
+
+  test('splits chained expenses with clean titles, categories and dates', () => {
+    const two = interpret('gaste 20 mil en almuerzo y 15 mil en uber')
+    expect(two.steps).toHaveLength(2)
+    expect(two.steps?.[0]?.candidates[0]?.draft).toMatchObject({
+      kind: 'expense',
+      amount: 20_000,
+      title: 'Almuerzo',
+      category: 'Comida',
+    })
+    expect(two.steps?.[1]?.candidates[0]?.draft).toMatchObject({
+      kind: 'expense',
+      amount: 15_000,
+      title: 'Uber',
+      category: 'Transporte',
+    })
+
+    const three = interpret('pague 120 mil de luz, 80 mil de agua y 90 mil de internet')
+    expect(three.steps).toHaveLength(3)
+    expect(three.steps?.map((s) => s.candidates[0]?.draft.amount)).toEqual([
+      120_000, 80_000, 90_000,
+    ])
+    expect(three.steps?.map((s) => s.candidates[0]?.draft.title)).toEqual([
+      'Luz',
+      'Agua',
+      'Internet',
+    ])
+
+    const twoDates = interpret('gaste 40 mil en rappi ayer y hoy 15 mil en bus')
+    expect(twoDates.steps).toHaveLength(2)
+    expect(twoDates.steps?.[0]?.candidates[0]?.draft).toMatchObject({
+      amount: 40_000,
+      startDateISO: '2026-12-03',
+      category: 'Comida',
+    })
+    expect(twoDates.steps?.[1]?.candidates[0]?.draft).toMatchObject({
+      amount: 15_000,
+      startDateISO: '2026-12-04',
+      category: 'Transporte',
+    })
+  })
+
+  test('splits mixed chained intents without hijacking amounts or actions', () => {
+    const incomeAndTransfer = interpret(
+      'me pagaron la quincena de 2 millones y pase 500 mil a ahorros',
+    )
+    expect(incomeAndTransfer.steps).toHaveLength(2)
+    expect(incomeAndTransfer.steps?.[0]?.candidates[0]?.draft).toMatchObject({
+      kind: 'income',
+      amount: 2_000_000,
+      category: 'Ingresos',
+    })
+    expect(incomeAndTransfer.steps?.[1]?.parsed.handoff).toMatchObject({
+      intent: 'transfer_pockets',
+      prefill: { from: 'operating', amount: 500_000 },
+    })
+
+    const incomeAndExpense = interpret(
+      'recibi 3 millones de sueldo y pague 1.5 millones de arriendo',
+    )
+    expect(incomeAndExpense.steps).toHaveLength(2)
+    expect(incomeAndExpense.steps?.[0]?.candidates[0]?.draft).toMatchObject({
+      kind: 'income',
+      amount: 3_000_000,
+      category: 'Ingresos',
+    })
+    expect(incomeAndExpense.steps?.[1]?.candidates[0]?.draft).toMatchObject({
+      kind: 'expense',
+      amount: 1_500_000,
+      category: 'Vivienda',
+    })
+
+    const actionAndQuery = interpret('pague el arriendo y dime cuanto me queda')
+    expect(actionAndQuery.steps).toHaveLength(2)
+    expect(actionAndQuery.steps?.[0]?.candidates[0]?.intent).toBe('mark_paid')
+    expect(actionAndQuery.steps?.[1]?.parsed.intent).toBe('query_balance')
+    expect(actionAndQuery.query?.kind).toBe('balance')
+    expect(actionAndQuery.candidates[0]?.intent).toBe('mark_paid')
+  })
+
+  test('does not split single-operation phrases with bare amounts or spelled numbers', () => {
+    expect(interpret('gaste 45 mil y 20 mil').steps).toBeUndefined()
+    expect(interpret('gaste cuarenta y cinco mil en almuerzo').steps).toBeUndefined()
+    expect(interpret('recibi 3 millones y medio de nomina').steps).toBeUndefined()
+  })
+
+  test('parses comma thousands separators in chained expenses (device case)', () => {
+    const res = interpret('gasté 50,000 en galletas y luego gasté $75,000 en cajas')
+    expect(res.steps).toHaveLength(2)
+    expect(res.steps?.[0]?.candidates[0]?.draft).toMatchObject({
+      kind: 'expense',
+      amount: 50_000,
+      title: 'Galletas',
+      category: 'Comida',
+    })
+    expect(res.steps?.[1]?.candidates[0]?.draft).toMatchObject({
+      kind: 'expense',
+      amount: 75_000,
+      title: 'Cajas',
+    })
+    expect(first('pague 1,200,000 de arriendo')?.draft.amount).toBe(1_200_000)
+    expect(first('pague 1,750,000.50 de arriendo')?.draft.amount).toBe(1_750_001)
+  })
+})

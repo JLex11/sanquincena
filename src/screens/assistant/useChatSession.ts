@@ -79,11 +79,21 @@ export interface ChatSession {
   /** Bank engine result when the pasted text looks like a bank message. */
   bankResult: EngineResult | null
   topCandidate: ChatCandidate | undefined
+  batchCandidates: ChatCandidate[]
   alternatives: ChatCandidate[]
   canCommit: boolean
   missing: ChatSlot[]
   hasUsefulParse: boolean
   commit: (candidate?: ChatCandidate, enterFrom?: ChatCardFlight) => void
+  commitBatch: (
+    candidates: readonly ChatCandidate[],
+    options?: {
+      registerOnly?: boolean
+      userText?: string
+      answer?: ChatAnswer
+      query?: QuerySpec
+    },
+  ) => void
   respond: (patch?: Partial<QuerySpec>, sourceQuery?: QuerySpec) => void
   markPaid: (turnId: string, event: AnswerEvent) => void
   markReceiptPaid: (turnId: string) => void
@@ -230,12 +240,20 @@ export function useChatSession(): ChatSession {
     return () => clearTimeout(timer)
   }, [input, interpretNow, todayISO])
 
+  const isChained = (interpretation?.steps?.length ?? 0) >= 2
+  const batchCandidates: ChatCandidate[] = isChained
+    ? (interpretation?.candidates ?? []).filter(
+        (candidate) =>
+          candidate.score >= EXECUTION_SCORE_THRESHOLD && candidate.missing.length === 0,
+      )
+    : []
+  const hasBatch = batchCandidates.length >= 2
   const topCandidate: ChatCandidate | undefined = interpretation?.candidates[0]
-  const alternatives = interpretation?.candidates.slice(1) ?? []
+  const alternatives = hasBatch ? [] : (interpretation?.candidates.slice(1) ?? [])
   const missing = topCandidate?.missing ?? []
-  const canCommit = Boolean(
-    topCandidate && topCandidate.score >= EXECUTION_SCORE_THRESHOLD && missing.length === 0,
-  )
+  const canCommit =
+    hasBatch ||
+    Boolean(topCandidate && topCandidate.score >= EXECUTION_SCORE_THRESHOLD && missing.length === 0)
   const usefulParse = interpretation ? hasUsefulParse(interpretation.parsed, input) : false
 
   const appendPair = useCallback(
@@ -347,12 +365,103 @@ export function useChatSession(): ChatSession {
     inputRef.current?.focus()
   }, [])
 
+  const commitBatch = useCallback(
+    (
+      candidates: readonly ChatCandidate[],
+      options?: {
+        registerOnly?: boolean
+        userText?: string
+        answer?: ChatAnswer
+        query?: QuerySpec
+      },
+    ) => {
+      if (candidates.length === 0) return
+      const text = (options?.userText ?? input).trim()
+      if (text !== '' && committedTextRef.current === text) return
+      if (text !== '') committedTextRef.current = text
+
+      const nextTurns: AssistantTurn[] = []
+      if (text !== '') {
+        nextTurns.push({
+          id: `turn-${++turnCounter.current}`,
+          kind: 'user',
+          text,
+        })
+      }
+
+      let anySucceeded = false
+      for (const item of candidates) {
+        const effective: ChatCandidate =
+          options?.registerOnly && item.intent === 'create_movement'
+            ? { ...item, registrationMode: 'register' }
+            : item
+        const result = execute(effective)
+        if (result.ok && result.receipt) {
+          anySucceeded = true
+          nextTurns.push({
+            id: `turn-${++turnCounter.current}`,
+            kind: 'receipt',
+            receipt: result.receipt,
+            label: effective.label,
+            undone: false,
+            movement: movementCardModel(effective, todayISO),
+          })
+        } else {
+          nextTurns.push({
+            id: `turn-${++turnCounter.current}`,
+            kind: 'note',
+            tone: 'error',
+            title: 'No se pudo registrar',
+            body: result.error ?? 'Revisa los datos e inténtalo de nuevo.',
+          })
+        }
+      }
+
+      if (options?.answer && options.query) {
+        lastQueryRef.current = options.query
+        rememberQuery(options.query)
+        nextTurns.push({
+          id: `turn-${++turnCounter.current}`,
+          kind: 'answer',
+          answer: options.answer,
+          query: options.query,
+          queryText: text,
+          stateRevision: stateRevisionRef.current,
+        })
+      } else if (anySucceeded) {
+        lastQueryRef.current = null
+      }
+
+      setTurns((prev) => [...prev, ...nextTurns].slice(-MAX_TURNS))
+      if (anySucceeded) {
+        setRawInput('')
+        setInterpretation(null)
+      }
+      focusInput()
+    },
+    [execute, focusInput, input, rememberQuery, todayISO],
+  )
+
   const commit = useCallback(
     (candidate?: ChatCandidate, enterFrom?: ChatCardFlight) => {
       const text = input.trim()
       if (text === '' && !candidate) return
 
       const current = candidate ? null : interpretNow(text)
+      if (!candidate && (current?.steps?.length ?? 0) >= 2) {
+        const executable = (current?.candidates ?? []).filter(
+          (item) => item.score >= EXECUTION_SCORE_THRESHOLD && item.missing.length === 0,
+        )
+        if (executable.length >= 2) {
+          commitBatch(executable, {
+            userText: text,
+            answer: current?.answer,
+            query: current?.query,
+          })
+          return
+        }
+      }
+
       const parsed = current?.parsed ?? interpretation?.parsed
       const chosen = candidate ?? current?.candidates[0] ?? topCandidate
 
@@ -434,6 +543,7 @@ export function useChatSession(): ChatSession {
     [
       appendAnswerPair,
       appendPair,
+      commitBatch,
       execute,
       focusInput,
       input,
@@ -701,11 +811,13 @@ export function useChatSession(): ChatSession {
     interpretation,
     bankResult,
     topCandidate,
+    batchCandidates,
     alternatives,
     canCommit,
     missing,
     hasUsefulParse: usefulParse,
     commit,
+    commitBatch,
     respond,
     markPaid,
     markReceiptPaid,

@@ -44,12 +44,22 @@ const NOISE_WORDS: ReadonlySet<string> = new Set([
   'ingresos',
   'movimiento',
   'movimientos',
+  'hola',
+  'parce',
+  'parcero',
+  'oye',
+  'ey',
+  'uy',
+  'ahi',
 ])
 
 const INCOME_TITLE_WORDS: ReadonlySet<string> = new Set([
   'salario',
+  'salarios',
   'sueldo',
+  'sueldos',
   'prima',
+  'bono',
   'bonificacion',
   'nomina',
   'freelance',
@@ -65,7 +75,8 @@ const MISSING_TITLE_SCORE_PENALTY = 0.1
 
 // Past-tense recording can register and pay in one action. Future or neutral
 // phrasing only registers the plan, so the user confirms the cash movement.
-const PAST_TENSE_REGISTRATION_RE = /\b(gaste|pague|compre|recibi|ingrese|cobre)\b/
+const PAST_TENSE_REGISTRATION_RE =
+  /\b(gaste|pague|compre|recibi|ingrese|cobre|vendi|gane|merque|tanquee|recargue|solte|mecatie|corone|me pagaron|me consignaron|me cobraron|me descontaron|me debitaron|me giraron|me pasaron|me transfirieron|me devolvieron|me reembolsaron|me cayo)\b/
 
 function registrationModeFor(text: string): 'register' | 'register_and_pay' {
   return PAST_TENSE_REGISTRATION_RE.test(text) ? 'register_and_pay' : 'register'

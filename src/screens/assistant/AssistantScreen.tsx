@@ -12,7 +12,7 @@ import {
   View,
   type ViewRef,
 } from 'nitro-ui-renderer'
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   Button,
   EnteringView,
@@ -42,6 +42,7 @@ import { AlternativeChip } from './components/AlternativeChip'
 import { AssistantGlow } from './components/AssistantGlow'
 import { AnswerCard } from './components/answer'
 import { BankMessageCard } from './components/BankMessageCard'
+import { BatchSuggestionCard } from './components/BatchSuggestionCard'
 import { ChatComposer } from './components/ChatComposer'
 import { ChatHeader } from './components/ChatHeader'
 import { ClarifyCard } from './components/ClarifyCard'
@@ -220,11 +221,13 @@ export function AssistantScreen() {
     interpretation,
     bankResult,
     topCandidate,
+    batchCandidates,
     alternatives,
     canCommit,
     missing,
     hasUsefulParse,
     commit,
+    commitBatch,
     respond,
     markPaid,
     markReceiptPaid,
@@ -309,12 +312,6 @@ export function AssistantScreen() {
     }
     previousItemsRef.current = listItems
   }, [dataSource, listItems])
-
-  useEffect(() => {
-    return () => {
-      dataSource.release()
-    }
-  }, [dataSource])
 
   const openFilter = useCallback(
     (filter: AnswerFilter) => {
@@ -448,7 +445,11 @@ export function AssistantScreen() {
   const sendDisabled =
     input.trim().length === 0 || bankActive || (topCandidate !== undefined && !canCommit)
   const bottomPadding =
-    keyboardInset > 0 ? keyboardInset + spacing.sm : Math.max(insets.bottom, spacing.md)
+    keyboardInset > 0
+      ? keyboardInset + Math.max(insets.bottom, spacing.lg) + spacing.sm
+      : keyboardOpen
+        ? Math.max(insets.bottom, spacing.lg) + spacing.md
+        : Math.max(insets.bottom, spacing.md)
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.background }}>
@@ -505,7 +506,30 @@ export function AssistantScreen() {
           </EnteringView>
         ) : null}
 
-        {showLive && topCandidate ? (
+        {showLive && batchCandidates.length >= 2 ? (
+          <EnteringView>
+            <BatchSuggestionCard
+              candidates={batchCandidates}
+              todayISO={todayISO}
+              viewRef={previewRef}
+              onCommitAll={() =>
+                commitBatch(batchCandidates, {
+                  answer: interpretation?.answer,
+                  query: interpretation?.query,
+                })
+              }
+              onCommitOne={(candidate) => commitWithFlight(candidate)}
+              onCommitOneOnly={(candidate) => {
+                if (candidate.intent === 'create_movement') {
+                  commitWithFlight({ ...candidate, registrationMode: 'register' })
+                }
+              }}
+              onEditOne={(candidate) =>
+                navigation.navigate('MovimientoFormSheet', { draft: candidate.draft })
+              }
+            />
+          </EnteringView>
+        ) : showLive && topCandidate ? (
           <EnteringView>
             <View layout={{ gap: spacing.xs }}>
               <SuggestionCard
