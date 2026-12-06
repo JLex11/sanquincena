@@ -1,3 +1,6 @@
+diff --git a/node_modules/nitro-ui-navigation/.bun-tag-4a694e69746e65d1 b/.bun-tag-4a694e69746e65d1
+new file mode 100644
+index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
 diff --git a/node_modules/nitro-ui-navigation/.bun-tag-c0b7a358800a067a b/.bun-tag-c0b7a358800a067a
 new file mode 100644
 index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
@@ -321,7 +324,7 @@ index 800bdfacee8b0420eda6e148b4ebd39a4ac08869..6bc9b772a5b371de6e654c0866cb8895
    }
  }
 diff --git a/android/src/main/java/com/margelo/nitro/navigation/ModalSheet.kt b/android/src/main/java/com/margelo/nitro/navigation/ModalSheet.kt
-index b9f79185701b9cc09c73b2583cc67bf3dceda556..9b8236be9401f515bc8b4e89c061453235c6f9c7 100644
+index b9f79185701b9cc09c73b2583cc67bf3dceda556..94abbb691e52619afa3be7239f77692ff00edbc8 100644
 --- a/android/src/main/java/com/margelo/nitro/navigation/ModalSheet.kt
 +++ b/android/src/main/java/com/margelo/nitro/navigation/ModalSheet.kt
 @@ -1,5 +1,8 @@
@@ -361,7 +364,7 @@ index b9f79185701b9cc09c73b2583cc67bf3dceda556..9b8236be9401f515bc8b4e89c0614532
  
  class ModalSheet : BottomSheetDialogFragment() {
    lateinit var screen: HybridNavigationScreen
-@@ -34,6 +46,23 @@ class ModalSheet : BottomSheetDialogFragment() {
+@@ -34,6 +46,24 @@ class ModalSheet : BottomSheetDialogFragment() {
    private lateinit var toolbar: Toolbar
    private lateinit var content: FragmentContainerView
    private var defaultShape: ShapeAppearanceModel? = null
@@ -378,6 +381,7 @@ index b9f79185701b9cc09c73b2583cc67bf3dceda556..9b8236be9401f515bc8b4e89c0614532
 +  private var isUserDragging = false
 +  private var heightAnimator: ValueAnimator? = null
 +  private var globalLayoutListener: ViewTreeObserver.OnGlobalLayoutListener? = null
++  private var globalFocusListener: ViewTreeObserver.OnGlobalFocusChangeListener? = null
 +  private var preDrawListener: ViewTreeObserver.OnPreDrawListener? = null
 +  private var sheetCallback: BottomSheetBehavior.BottomSheetCallback? = null
 +  private var insetsTarget: View? = null
@@ -385,7 +389,7 @@ index b9f79185701b9cc09c73b2583cc67bf3dceda556..9b8236be9401f515bc8b4e89c0614532
    private val back =
      object : OnBackPressedCallback(false) {
        override fun handleOnBackPressed() {
-@@ -42,7 +71,17 @@ class ModalSheet : BottomSheetDialogFragment() {
+@@ -42,7 +72,17 @@ class ModalSheet : BottomSheetDialogFragment() {
      }
  
    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
@@ -404,7 +408,7 @@ index b9f79185701b9cc09c73b2583cc67bf3dceda556..9b8236be9401f515bc8b4e89c0614532
      dialog.dismissWithAnimation = true
      // Back goes to the sheet's window while it's open, so the screen's own Back handler is listened for here.
      dialog.onBackPressedDispatcher.addCallback(this, back)
-@@ -90,7 +129,8 @@ class ModalSheet : BottomSheetDialogFragment() {
+@@ -90,7 +130,8 @@ class ModalSheet : BottomSheetDialogFragment() {
  
    override fun onStart() {
      super.onStart()
@@ -414,7 +418,7 @@ index b9f79185701b9cc09c73b2583cc67bf3dceda556..9b8236be9401f515bc8b4e89c0614532
      val dialog = requireDialog() as BottomSheetDialog
      val sheet = dialog.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)!!
      sheet.layoutParams.height = ViewGroup.LayoutParams.MATCH_PARENT
-@@ -108,10 +148,35 @@ class ModalSheet : BottomSheetDialogFragment() {
+@@ -108,10 +149,35 @@ class ModalSheet : BottomSheetDialogFragment() {
      dialog.behavior.state = openingState()
    }
  
@@ -451,7 +455,7 @@ index b9f79185701b9cc09c73b2583cc67bf3dceda556..9b8236be9401f515bc8b4e89c0614532
      val window = requireActivity().window.decorView
      val detents = screen.sheetDetents
      val heights = detents.map { (window.height * it).toInt() }
-@@ -137,12 +202,372 @@ class ModalSheet : BottomSheetDialogFragment() {
+@@ -137,12 +203,433 @@ class ModalSheet : BottomSheetDialogFragment() {
          behavior.expandedOffset = window.height - heights[2]
        }
      }
@@ -505,6 +509,9 @@ index b9f79185701b9cc09c73b2583cc67bf3dceda556..9b8236be9401f515bc8b4e89c0614532
 +      val imeChanged = updateInsetsCache(insets)
 +      if (!imeAnimationActive && imeChanged) {
 +        applyImeImmediate()
++        if (currentImePaddingPx > 0) {
++          scheduleEnsureFocusedInputVisible(smooth = true)
++        }
 +      }
 +      insets
 +    }
@@ -526,6 +533,9 @@ index b9f79185701b9cc09c73b2583cc67bf3dceda556..9b8236be9401f515bc8b4e89c0614532
 +          if (imeAnimationActive) {
 +            updateInsetsCache(insets)
 +            applyImeImmediate()
++            if (currentImePaddingPx > 0) {
++              scheduleEnsureFocusedInputVisible(smooth = false)
++            }
 +          }
 +          return insets
 +        }
@@ -538,6 +548,9 @@ index b9f79185701b9cc09c73b2583cc67bf3dceda556..9b8236be9401f515bc8b4e89c0614532
 +            }
 +            applyImeImmediate()
 +            syncAutoFitHeight(animate = false)
++            if (currentImePaddingPx > 0) {
++              scheduleEnsureFocusedInputVisible(smooth = true)
++            }
 +          }
 +        }
 +      },
@@ -551,6 +564,14 @@ index b9f79185701b9cc09c73b2583cc67bf3dceda556..9b8236be9401f515bc8b4e89c0614532
 +    }
 +    rootView.viewTreeObserver.addOnGlobalLayoutListener(layoutListener)
 +    globalLayoutListener = layoutListener
++
++    val focusListener = ViewTreeObserver.OnGlobalFocusChangeListener { _, newFocus ->
++      if (isAutoFit && newFocus != null && currentImePaddingPx > 0) {
++        scheduleEnsureFocusedInputVisible(smooth = true)
++      }
++    }
++    rootView.viewTreeObserver.addOnGlobalFocusChangeListener(focusListener)
++    globalFocusListener = focusListener
 +
 +    val preDraw = object : ViewTreeObserver.OnPreDrawListener {
 +      override fun onPreDraw(): Boolean {
@@ -590,6 +611,13 @@ index b9f79185701b9cc09c73b2583cc67bf3dceda556..9b8236be9401f515bc8b4e89c0614532
 +      }
 +    }
 +    globalLayoutListener = null
++    globalFocusListener?.let { listener ->
++      val observer = view?.viewTreeObserver
++      if (observer != null && observer.isAlive) {
++        observer.removeOnGlobalFocusChangeListener(listener)
++      }
++    }
++    globalFocusListener = null
 +    sheetCallback?.let { cb ->
 +      (dialog as? BottomSheetDialog)?.behavior?.removeBottomSheetCallback(cb)
 +    }
@@ -613,11 +641,48 @@ index b9f79185701b9cc09c73b2583cc67bf3dceda556..9b8236be9401f515bc8b4e89c0614532
 +    val topTypes = WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.displayCutout()
 +    latestTopInsetPx = insets.getInsets(topTypes).top
 +    val imeBottom = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
-+    val navBottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
-+    val nextImePadding = if (imeBottom > 0) (imeBottom - navBottom).coerceAtLeast(0) else 0
++    // Keep the ScrollView viewport edge flush with the top of the IME (never behind it).
++    val nextImePadding = imeBottom.coerceAtLeast(0)
 +    val changed = nextImePadding != currentImePaddingPx
 +    currentImePaddingPx = nextImePadding
 +    return changed
++  }
++
++  private fun scheduleEnsureFocusedInputVisible(smooth: Boolean) {
++    val rootView = view ?: return
++    rootView.post { ensureFocusedInputVisible(smooth) }
++  }
++
++  private fun ensureFocusedInputVisible(smooth: Boolean) {
++    if (!isAdded || currentImePaddingPx <= 0) return
++    val focused = dialog?.currentFocus ?: view?.findFocus() ?: return
++    var parent = focused.parent
++    var scrollView: ScrollView? = null
++    while (parent is View) {
++      if (parent is ScrollView) {
++        scrollView = parent
++        break
++      }
++      parent = parent.parent
++    }
++    val sv = scrollView ?: return
++    val density = resources.displayMetrics.density
++    val maxBoxHeightPx = (120 * density).roundToInt()
++    // Measure the outer input box (with its bottom border) instead of just the inner text line.
++    val inputBox = (focused.parent as? View)
++      ?.takeIf { it !== sv && it.height in 1..maxBoxHeightPx }
++      ?: focused
++    val boxLoc = IntArray(2)
++    val scrollLoc = IntArray(2)
++    inputBox.getLocationInWindow(boxLoc)
++    sv.getLocationInWindow(scrollLoc)
++    val boxBottom = boxLoc[1] + inputBox.height
++    val scrollBottom = scrollLoc[1] + sv.height
++    val clearancePx = (20 * density).roundToInt()
++    val overflow = boxBottom + clearancePx - scrollBottom
++    if (overflow > 0) {
++      if (smooth) sv.smoothScrollBy(0, overflow) else sv.scrollBy(0, overflow)
++    }
 +  }
 +
 +  private fun applyImeImmediate() {
