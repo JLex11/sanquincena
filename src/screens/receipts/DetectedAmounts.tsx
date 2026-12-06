@@ -1,0 +1,107 @@
+import { Text, View } from 'nitro-ui-renderer'
+import { useMemo } from 'react'
+import { AdvancedOptions } from '../../components/ui'
+import { useAccessibility } from '../../components/ui/useAccessibility'
+import { usePressFeedback } from '../../components/ui/usePressFeedback'
+import { formatCOP } from '../../domain/format'
+import { type AmountCandidate, amountCandidates } from '../../domain/receipt/candidates'
+import { useTheme } from '../../theme/tokens'
+
+export interface DetectedAmountsProps {
+  text: string | undefined
+  current: number
+  onSelect: (value: number) => void
+}
+
+interface AmountChipProps {
+  candidate: AmountCandidate
+  selected: boolean
+  onSelect: (value: number) => void
+}
+
+/** Tappable amount chip; it replaces the manual entry instead of adding to it. */
+function AmountChip({ candidate, selected, onSelect }: AmountChipProps) {
+  const { colors, fonts, radii, spacing, typography } = useTheme()
+  const amountLabel = formatCOP(candidate.value)
+  const label = candidate.label.trim()
+  const accessibilityLabel =
+    label === '' ? `Usar monto ${amountLabel}` : `Usar monto ${label} ${amountLabel}`
+  const textColor = selected ? colors.onPrimaryContainer : colors.onSurface
+  const detailColor = selected ? colors.onPrimaryContainer : colors.onSurfaceVariant
+
+  const { viewRef, gestureRecognizers } = usePressFeedback({
+    onPress: () => onSelect(candidate.value),
+    pressedScale: 0.95,
+  })
+  useAccessibility(viewRef, accessibilityLabel, 'button', true, selected, () => {
+    onSelect(candidate.value)
+  })
+
+  return (
+    <View
+      ref={viewRef}
+      gestureRecognizers={gestureRecognizers}
+      isUserInteractionEnabled
+      layout={{
+        minHeight: 44,
+        justifyContent: 'center',
+        gap: 1,
+        paddingHorizontal: spacing.md,
+        paddingVertical: spacing.xs,
+      }}
+      style={{
+        background: selected ? colors.primaryContainer : colors.surfaceContainer,
+        cornerRadius: radii.full,
+      }}
+    >
+      <Text
+        color={textColor}
+        font={fonts.tabularBold}
+        fontSize={typography.labelLg.fontSize}
+        lineHeight={typography.labelLg.lineHeight}
+        numberOfLines={1}
+      >
+        {amountLabel}
+      </Text>
+      {label !== '' ? (
+        <Text
+          color={detailColor}
+          fontSize={typography.labelSm.fontSize}
+          lineHeight={typography.labelSm.lineHeight}
+          fontWeight={typography.labelSm.fontWeight}
+          numberOfLines={1}
+        >
+          {label}
+        </Text>
+      ) : null}
+    </View>
+  )
+}
+
+/**
+ * Amounts found by the OCR, best candidate first. Collapsed by default: the
+ * manual field stays the primary path and nothing is selected automatically.
+ */
+export function DetectedAmounts({ text, current, onSelect }: DetectedAmountsProps) {
+  const { spacing } = useTheme()
+  const candidates = useMemo(() => amountCandidates(text), [text])
+
+  if (candidates.length === 0) return null
+
+  const summary = `${candidates.length} ${candidates.length === 1 ? 'opción' : 'opciones'}`
+
+  return (
+    <AdvancedOptions title="Montos detectados" summary={summary} defaultOpen={false}>
+      <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+        {candidates.map((candidate) => (
+          <AmountChip
+            key={candidate.value}
+            candidate={candidate}
+            selected={candidate.value === current}
+            onSelect={onSelect}
+          />
+        ))}
+      </View>
+    </AdvancedOptions>
+  )
+}

@@ -34,6 +34,7 @@ import { useFinancialStore } from '../../state/FinancialStore'
 import { useReceipts } from '../../state/ReceiptStore'
 import type { ReceiptItem } from '../../storage/receiptRepository'
 import { useTheme } from '../../theme/tokens'
+import { DetectedAmounts } from './DetectedAmounts'
 import { receiptReasonCopy } from './receiptCopy'
 import { useReceiptImage } from './useReceiptImage'
 
@@ -442,6 +443,15 @@ export function ComprobanteReviewScreen({ navigation, route }: ComprobanteReview
               if (errors.amount) setErrors((prev) => ({ ...prev, amount: undefined }))
             }}
             error={errors.amount}
+          />
+
+          <DetectedAmounts
+            text={item.ocrText}
+            current={amount}
+            onSelect={(nextAmount) => {
+              setAmount(nextAmount)
+              if (errors.amount) setErrors((prev) => ({ ...prev, amount: undefined }))
+            }}
           />
 
           <TextField
