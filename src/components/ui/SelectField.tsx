@@ -73,15 +73,14 @@ export function SelectField<T extends string>({
         />
       </View>
 
-      {open ? (
-        <QuickActionMenu
-          actions={actions}
-          onSelect={(action) => {
-            action.onPress()
-            setOpen(false)
-          }}
-        />
-      ) : null}
+      <QuickActionMenu
+        actions={actions}
+        open={open}
+        onSelect={(action) => {
+          action.onPress()
+          setOpen(false)
+        }}
+      />
 
       {hint ? (
         <Text

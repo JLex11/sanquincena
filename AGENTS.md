@@ -17,6 +17,8 @@ Before working on this app, run `bun run nitro-ui upgrade --json` to check wheth
 
 Use the [nitro-ui skill](.agents/skills/nitro-ui/SKILL.md) to find and read the SDK package documentation relevant to the task.
 
+Read [motion.md](.agents/motion.md) before adding or adjusting animations: primitives, timing tokens, exit-mount pattern and known traps.
+
 Use [nitro-ui-migrate-react-native](.agents/skills/nitro-ui-migrate-react-native/SKILL.md) when porting an existing React Native or Expo app from source.
 
 Use [nitro-ui-performance](.agents/skills/nitro-ui-performance/SKILL.md) when adding remote images, reviewing a feature for performance, or profiling the app.

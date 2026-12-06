@@ -4,9 +4,9 @@ import {
   hairlineBorderLayout,
   hairlineBorderStyle,
   type LayoutProps,
-  safeBoxShadow,
   useTheme,
 } from '../../theme/tokens'
+import { PopupMenu, useMenuRowEntrance } from './PopupMenu'
 import { useAccessibility } from './useAccessibility'
 import { usePressFeedback } from './usePressFeedback'
 
@@ -119,15 +119,17 @@ export function QuickActionTrigger({
 
 interface QuickActionRowProps {
   action: FieldQuickAction
+  index: number
   onSelect: (action: FieldQuickAction) => void
 }
 
-function QuickActionRow({ action, onSelect }: QuickActionRowProps) {
+function QuickActionRow({ action, index, onSelect }: QuickActionRowProps) {
   const { colors, radii, spacing, typography } = useTheme()
   const { viewRef, gestureRecognizers } = usePressFeedback({
     onPress: () => onSelect(action),
     pressedScale: 0.985,
   })
+  useMenuRowEntrance(viewRef, index)
   useAccessibility(
     viewRef,
     `${action.label}${action.active ? ', seleccionado' : ''}`,
@@ -187,24 +189,23 @@ function QuickActionRow({ action, onSelect }: QuickActionRowProps) {
 
 export interface QuickActionMenuProps {
   actions: ReadonlyArray<FieldQuickAction>
+  /** Keeps the panel mounted while it animates out, then unmounts it. */
+  open: boolean
   onSelect: (action: FieldQuickAction) => void
   layout?: LayoutProps
 }
 
-/** Dropdown panel rendered below its field. It only takes height while open. */
-export function QuickActionMenu({ actions, onSelect, layout }: QuickActionMenuProps) {
-  const { colors, isDark, radii, spacing } = useTheme()
-  const shadow = safeBoxShadow([
-    {
-      offsetX: 0,
-      offsetY: 6,
-      blurRadius: 18,
-      color: isDark ? '#00000060' : '#00000018',
-    },
-  ])
+/**
+ * Dropdown panel rendered below its field with the quick-add menu motion.
+ * It takes height while open and keeps it until the exit animation ends.
+ */
+export function QuickActionMenu({ actions, open, onSelect, layout }: QuickActionMenuProps) {
+  const { colors, radii, spacing } = useTheme()
 
   return (
-    <View
+    <PopupMenu
+      open={open}
+      origin="top-right"
       layout={{
         gap: 2,
         padding: spacing.xs,
@@ -215,12 +216,11 @@ export function QuickActionMenu({ actions, onSelect, layout }: QuickActionMenuPr
         background: colors.surface,
         cornerRadius: radii.md,
         ...hairlineBorderStyle(colors, colors.outlineVariant),
-        ...(shadow ? { boxShadow: shadow } : {}),
       }}
     >
-      {actions.map((action) => (
-        <QuickActionRow key={action.label} action={action} onSelect={onSelect} />
+      {actions.map((action, index) => (
+        <QuickActionRow key={action.label} action={action} index={index} onSelect={onSelect} />
       ))}
-    </View>
+    </PopupMenu>
   )
 }

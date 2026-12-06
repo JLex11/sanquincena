@@ -175,28 +175,31 @@ export function TextField({
         ) : null}
       </View>
 
-      {hasQuickActions && quickActionsOpen ? (
+      {hasQuickActions ? (
         compactQuickActions ? (
-          <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
-            {quickActions.map((action) => (
-              <Button
-                key={action.label}
-                title={action.label}
-                size="sm"
-                variant={action.active ? 'tonal' : 'subtle'}
-                disabled={action.disabled}
-                accessibilityLabel={`${action.label}${action.active ? ', seleccionado' : ''}`}
-                onPress={() => {
-                  action.onPress()
-                  setQuickActionsOpen(false)
-                  onQuickActionsOpenChange?.(false)
-                }}
-              />
-            ))}
-          </View>
+          quickActionsOpen ? (
+            <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+              {quickActions.map((action) => (
+                <Button
+                  key={action.label}
+                  title={action.label}
+                  size="sm"
+                  variant={action.active ? 'tonal' : 'subtle'}
+                  disabled={action.disabled}
+                  accessibilityLabel={`${action.label}${action.active ? ', seleccionado' : ''}`}
+                  onPress={() => {
+                    action.onPress()
+                    setQuickActionsOpen(false)
+                    onQuickActionsOpenChange?.(false)
+                  }}
+                />
+              ))}
+            </View>
+          ) : null
         ) : (
           <QuickActionMenu
             actions={quickActions}
+            open={quickActionsOpen}
             onSelect={(action) => {
               action.onPress()
               setQuickActionsOpen(false)

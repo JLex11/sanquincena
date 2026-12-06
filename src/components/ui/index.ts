@@ -49,6 +49,15 @@ export {
   useAppKeyboardInset,
 } from './KeyboardInsetContext'
 export {
+  POPUP_MENU_ROW_STAGGER,
+  PopupMenu,
+  type PopupMenuOrigin,
+  type PopupMenuProps,
+  PopupScrim,
+  type PopupScrimProps,
+  useMenuRowEntrance,
+} from './PopupMenu'
+export {
   QUICK_ADD_CONTENT_INSET,
   QUICK_ADD_FAB_SIZE,
   QuickAddFab,

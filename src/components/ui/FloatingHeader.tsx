@@ -1,16 +1,8 @@
 import { Platform } from 'nitro-ui-core'
 import { isLiquidGlassSupported, LiquidGlassView } from 'nitro-ui-glass'
 import { useNavigation } from 'nitro-ui-navigation'
-import {
-  Image,
-  type ImageProps,
-  TapGestureRecognizer,
-  Text,
-  useSafeAreaInsets,
-  View,
-  type ViewRef,
-} from 'nitro-ui-renderer'
-import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Image, type ImageProps, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { icons } from '../../assets/icons'
 import type { ThemeMode } from '../../domain/types'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
@@ -26,6 +18,7 @@ import {
   safeBoxShadow,
   useTheme,
 } from '../../theme/tokens'
+import { PopupMenu, PopupScrim, useMenuRowEntrance } from './PopupMenu'
 import { useAccessibility } from './useAccessibility'
 import { usePressFeedback } from './usePressFeedback'
 
@@ -277,6 +270,7 @@ interface DropdownMenuRowProps {
   icon?: ImageProps['image']
   selected?: boolean
   accessibilityLabel: string
+  index: number
   onPress: () => void
 }
 
@@ -285,6 +279,7 @@ function DropdownMenuRow({
   icon,
   selected = false,
   accessibilityLabel,
+  index,
   onPress,
 }: DropdownMenuRowProps) {
   const { colors, radii, spacing, typography } = useTheme()
@@ -292,6 +287,7 @@ function DropdownMenuRow({
     onPress,
     pressedScale: 0.985,
   })
+  useMenuRowEntrance(rowRef, index)
   useAccessibility(
     rowRef,
     `${accessibilityLabel}${selected ? ', seleccionado' : ''}`,
@@ -361,15 +357,17 @@ function DropdownMenuRow({
 
 interface ProfileMenuHeaderRowProps {
   profileName: string
+  index: number
   onPress: () => void
 }
 
-function ProfileMenuHeaderRow({ profileName, onPress }: ProfileMenuHeaderRowProps) {
+function ProfileMenuHeaderRow({ profileName, index, onPress }: ProfileMenuHeaderRowProps) {
   const { colors, radii, spacing, typography } = useTheme()
   const { viewRef: rowRef, gestureRecognizers } = usePressFeedback({
     onPress,
     pressedScale: 0.985,
   })
+  useMenuRowEntrance(rowRef, index)
   useAccessibility(rowRef, 'Ver perfil y configuración', 'button', true, false, onPress)
 
   return (
@@ -484,7 +482,7 @@ export function FloatingHeader({
   showAvatarMenu = true,
   titleMenu,
 }: FloatingHeaderProps) {
-  const { colors, isDark, motion, radii, spacing, typography } = useTheme()
+  const { colors, radii, spacing, typography } = useTheme()
   const profileName = useProfileName()
   const preferences = useFinancialPreferences()
   const { setThemeMode } = useFinancialActions()
@@ -500,23 +498,7 @@ export function FloatingHeader({
 
   const [menuOpen, setMenuOpen] = useState(false)
   const [titleMenuOpen, setTitleMenuOpen] = useState(false)
-  const menuRef = useRef<ViewRef | null>(null)
-  const titleMenuRef = useRef<ViewRef | null>(null)
-  const [backdropTap] = useState(() => new TapGestureRecognizer())
-  const backdropRecognizers = useMemo(() => [backdropTap], [backdropTap])
-
-  useEffect(() => {
-    backdropTap.onTap = () => {
-      setMenuOpen(false)
-      setTitleMenuOpen(false)
-    }
-  }, [backdropTap])
-
-  useEffect(() => {
-    return () => {
-      backdropTap.dispose()
-    }
-  }, [backdropTap])
+  const pendingThemeRef = useRef<ThemeMode | null>(null)
 
   useEffect(() => {
     const unsubscribe = navigation.addListener('blur', () => {
@@ -526,55 +508,33 @@ export function FloatingHeader({
     return unsubscribe
   }, [navigation])
 
-  useLayoutEffect(() => {
-    if (!menuOpen) return
-    const view = menuRef.current
-    if (!view) return
-    view.setScale(0.94, 0.94, 1)
-    view.setTranslation(0, -6, 12)
-    view.opacity = 0
-    view
-      .animateSpring(motion.stateChange, 0.86, () => {
-        view.setScale(1, 1, 1)
-        view.setTranslation(0, 0, 12)
-        view.opacity = 1
-      })
-      .startAnimation()
-  }, [menuOpen, motion.stateChange])
-
-  useLayoutEffect(() => {
-    if (!titleMenuOpen) return
-    const view = titleMenuRef.current
-    if (!view) return
-    view.setScale(0.96, 0.96, 1)
-    view.setTranslation(0, -6, 12)
-    view.opacity = 0
-    view
-      .animateSpring(motion.stateChange, 0.86, () => {
-        view.setScale(1, 1, 1)
-        view.setTranslation(0, 0, 12)
-        view.opacity = 1
-      })
-      .startAnimation()
-  }, [titleMenuOpen, motion.stateChange])
-
-  const menuShadow = safeBoxShadow([
-    {
-      offsetX: 0,
-      offsetY: 8,
-      blurRadius: 24,
-      color: isDark ? '#00000070' : '#0000001F',
-    },
-  ])
-
   const handleOpenProfile = () => {
     setMenuOpen(false)
     navigation.navigate('PerfilConfig')
   }
 
+  // A theme switch repaints every mounted screen. Waiting for the menu to close
+  // first keeps that repaint from swallowing the exit animation.
   const handleSelectTheme = (mode: ThemeMode) => {
+    pendingThemeRef.current = mode
     setMenuOpen(false)
+  }
+
+  const handleAvatarMenuClosed = () => {
+    const mode = pendingThemeRef.current
+    if (!mode) return
+    pendingThemeRef.current = null
     setThemeMode(mode)
+  }
+
+  const handleToggleAvatarMenu = () => {
+    setTitleMenuOpen(false)
+    const mode = pendingThemeRef.current
+    if (!menuOpen && mode) {
+      pendingThemeRef.current = null
+      setThemeMode(mode)
+    }
+    setMenuOpen((prev) => !prev)
   }
 
   const handleToggleTitleMenu = () => {
@@ -678,10 +638,7 @@ export function FloatingHeader({
           {rightContent}
           {showAvatarMenu ? (
             <FloatingPill
-              onPress={() => {
-                setTitleMenuOpen(false)
-                setMenuOpen((prev) => !prev)
-              }}
+              onPress={handleToggleAvatarMenu}
               accessibilityLabel="Menú de perfil y modos de color"
               layout={{ width: FLOATING_HEADER_BAR_HEIGHT }}
               surface={false}
@@ -707,29 +664,20 @@ export function FloatingHeader({
       ) : null}
 
       {/* Shared scrim: dismisses whichever dropdown is open */}
-      {menuOpen || titleMenuOpen ? (
-        <View
-          gestureRecognizers={backdropRecognizers}
-          isUserInteractionEnabled
-          layout={{
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-          }}
-          style={{
-            background: isDark ? '#00000040' : '#00000018',
-            translateZ: 10,
-          }}
-        />
-      ) : null}
+      <PopupScrim
+        active={menuOpen || titleMenuOpen}
+        onDismiss={() => {
+          setMenuOpen(false)
+          setTitleMenuOpen(false)
+        }}
+      />
 
       {/* Title dropdown (e.g. timeline filter) */}
-      {titleMenu && titleMenuOpen ? (
-        <View
-          ref={titleMenuRef}
-          isUserInteractionEnabled
+      {titleMenu ? (
+        <PopupMenu
+          open={titleMenuOpen}
+          origin="top-left"
+          translateZ={12}
           layout={{
             position: 'absolute',
             top: topY + FLOATING_HEADER_BAR_HEIGHT + 8,
@@ -742,9 +690,7 @@ export function FloatingHeader({
           style={{
             background: colors.surface,
             cornerRadius: radii.lg,
-            translateZ: 12,
             ...hairlineBorderStyle(colors, colors.outlineVariant),
-            ...(menuShadow ? { boxShadow: menuShadow } : {}),
           }}
         >
           {titleMenu.sectionLabel ? (
@@ -760,24 +706,27 @@ export function FloatingHeader({
             </View>
           ) : null}
 
-          {titleMenu.items.map((item) => (
+          {titleMenu.items.map((item, index) => (
             <DropdownMenuRow
               key={item.id}
               label={item.label}
               icon={item.icon}
               selected={item.selected}
               accessibilityLabel={item.label}
+              index={index}
               onPress={() => handleSelectTitleMenuItem(item.id)}
             />
           ))}
-        </View>
+        </PopupMenu>
       ) : null}
 
       {/* Avatar dropdown menu overlay */}
-      {showAvatarMenu && menuOpen ? (
-        <View
-          ref={menuRef}
-          isUserInteractionEnabled
+      {showAvatarMenu ? (
+        <PopupMenu
+          open={menuOpen}
+          origin="top-right"
+          translateZ={12}
+          onClosed={handleAvatarMenuClosed}
           layout={{
             position: 'absolute',
             top: topY + FLOATING_HEADER_BAR_HEIGHT + 8,
@@ -790,12 +739,10 @@ export function FloatingHeader({
           style={{
             background: colors.surface,
             cornerRadius: radii.lg,
-            translateZ: 12,
             ...hairlineBorderStyle(colors, colors.outlineVariant),
-            ...(menuShadow ? { boxShadow: menuShadow } : {}),
           }}
         >
-          <ProfileMenuHeaderRow profileName={profileName} onPress={handleOpenProfile} />
+          <ProfileMenuHeaderRow profileName={profileName} index={0} onPress={handleOpenProfile} />
 
           <View
             layout={{ height: 1, marginHorizontal: spacing.sm }}
@@ -813,17 +760,18 @@ export function FloatingHeader({
             </Text>
           </View>
 
-          {THEME_MENU_OPTIONS.map((option) => (
+          {THEME_MENU_OPTIONS.map((option, index) => (
             <DropdownMenuRow
               key={option.mode}
               label={option.label}
               icon={option.icon}
               selected={preferences.themeMode === option.mode}
               accessibilityLabel={`Modo ${option.label}`}
+              index={index + 1}
               onPress={() => handleSelectTheme(option.mode)}
             />
           ))}
-        </View>
+        </PopupMenu>
       ) : null}
     </>
   )

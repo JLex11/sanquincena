@@ -11,12 +11,7 @@ import {
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { icons } from '../../assets/icons'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
-import {
-  hairlineBorderLayout,
-  hairlineBorderStyle,
-  safeBoxShadow,
-  useTheme,
-} from '../../theme/tokens'
+import { hairlineBorderLayout, hairlineBorderStyle, useTheme } from '../../theme/tokens'
 import { Button } from './Button'
 import { getFloatingBottomContentOffset } from './FloatingHeader'
 import { useAccessibility } from './useAccessibility'
@@ -276,14 +271,6 @@ export function QuickAddFab() {
   }
 
   const fabBottom = getFloatingBottomContentOffset(insets.bottom)
-  const shadow = safeBoxShadow([
-    {
-      offsetX: 0,
-      offsetY: 3,
-      blurRadius: 12,
-      color: isDark ? '#00000050' : '#00000014',
-    },
-  ])
 
   return (
     <>
@@ -351,9 +338,7 @@ export function QuickAddFab() {
                   background: colors.surfaceContainer,
                   borderColor: colors.surfaceContainer,
                 }
-              : shadow
-                ? { boxShadow: shadow }
-                : undefined
+              : undefined
           }
           leftIcon={
             <View ref={iconRef} layout={{ width: 22, height: 22 }}>

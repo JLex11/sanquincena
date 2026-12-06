@@ -8,8 +8,8 @@
 > primitivas.
 >
 > **Documentos hermanos:** [AGENTS.md](../AGENTS.md) (reglas), [design-system.md](design-system.md)
-> (UI y tokens), [docs/patches.md](../docs/patches.md) (parches de NitroUI),
-> [README.md](../README.md) (producto).
+> (UI y tokens), [motion.md](motion.md) (animaciones y recetas), [docs/patches.md](../docs/patches.md)
+> (parches de NitroUI), [README.md](../README.md) (producto).
 >
 > Revisión: 2026-12-05 · NitroUI 0.3.0 · 1.243 pruebas en 103 archivos.
 
@@ -116,8 +116,9 @@ regla sin prueba, créala ahí antes de tocar `projection.ts`, `amortization.ts`
 | `src/components/ui/index.ts` | Barrel de primitivas; **toda pantalla importa desde aquí**. |
 | `src/components/ui/*` | `Card`, `Button`, `Badge`, `SegmentedControl`, `ToggleSwitch`, `TextField`, `SelectField`, `AdvancedOptions`, `SheetHeader`, `SheetFormLayout` (incluye `remeasureKey` para contenido dinámico), `FloatingHeader` y hooks compartidos. |
 | `src/components/ui/QuickAddFab.tsx` | FAB de las 4 tabs, menú flotante, `QUICK_ADD_ACTIONS` y `QuickAddRow` compartidos con el overlay. |
-| `src/components/ui/FieldQuickSelect.tsx` | Acciones rápidas junto a un campo (menú compacto). |
+| `src/components/ui/FieldQuickSelect.tsx` | Acciones rápidas junto a un campo: `QuickActionTrigger` y `QuickActionMenu`, un dropdown inline con la entrada/salida de `PopupMenu` y filas escalonadas (sin scrim). |
 | `src/components/ui/KeyboardInsetContext.tsx` | Inset global del teclado medido contra la raíz. |
+| `src/components/ui/PopupMenu.tsx` | Menú flotante anclado con la entrada/salida del menú del FAB: spring desde el ancla, filas escalonadas, scrim que se desvanece y desmontaje tras la salida. |
 | `src/components/ui/usePressFeedback.ts` | Feedback de presión compartido (escala 0.96 y spring). |
 | `src/components/ui/useAccessibility.ts` | Rol, etiqueta y activación para VoiceOver/TalkBack. |
 
@@ -180,6 +181,7 @@ regla sin prueba, créala ahí antes de tocar `projection.ts`, `amortization.ts`
 | Línea temporal / ocurrencias | `screens/timeline/LineaTemporalScreen.tsx` → `MovimientoDetalleScreen.tsx` → `ExcepcionPuntualSheet.tsx` → `domain/occurrence*.ts` | Una ocurrencia pagada no se puede convertir en excepción; hay snapshot para deshacer. El filtro es `FloatingHeader.titleMenu`; no vuelvas a poner chips en `secondaryRow`. |
 | Nueva pantalla, ruta o sheet | `navigation/types.ts` → `navigation/RootNavigator.tsx` → pantalla similar → `components/ui/SheetFormLayout.tsx` | Actualiza el param list y el contrato `F17-T1-04` si agregas/quitas un modal. |
 | Nueva primitiva o cambio visual | `components/ui/index.ts` → primitiva existente → `theme/tokens.ts` → `.agents/design-system.md` | Usa tokens, separa `layout`/`style` y aplica `usePressFeedback` + `useAccessibility`. |
+| Animación nueva o retoque de movimiento | `.agents/motion.md` → `components/ui/PopupMenu.tsx` → `QuickAddFab.tsx` → `usePressFeedback.ts` | Entrada spring desde el ancla, salida que espera el desmontaje, filas escalonadas, sin sombra sobre lo que escala. |
 | Formulario o sheet | `SheetFormLayout` → `SheetHeader` → `TextField`/`MoneyInput`/`SelectField` → pantalla | Footer inline por defecto; el sheet se ajusta al contenido y sube a altura completa con el teclado. |
 | Icono nuevo o cambiado | `src/assets/icons/index.ts` + SVG → rebuild nativo | Un reload de JS no actualiza recursos nativos: usa `bun run android` o `bun run ios`. |
 | Respaldo, importación o reset | `storage/repository.ts` → `domain/backup.ts` → `screens/movements/RespaldoJsonSheet.tsx` → `App.tsx` | Conserva `SCHEMA_VERSION`; valida fechas futuras y guarda la recuperación antes de sobrescribir. |

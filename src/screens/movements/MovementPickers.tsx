@@ -96,26 +96,29 @@ export function MovementDateField({
           />
         ) : null}
       </View>
-      {open && actions.length > 0 ? (
+      {actions.length > 0 ? (
         compactActions ? (
-          <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
-            {actions.map((action) => (
-              <Button
-                key={action.label}
-                title={action.label}
-                size="sm"
-                variant={action.active ? 'tonal' : 'subtle'}
-                accessibilityLabel={`${action.label}${action.active ? ', seleccionado' : ''}`}
-                onPress={() => {
-                  action.onPress()
-                  onToggle()
-                }}
-              />
-            ))}
-          </View>
+          open ? (
+            <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+              {actions.map((action) => (
+                <Button
+                  key={action.label}
+                  title={action.label}
+                  size="sm"
+                  variant={action.active ? 'tonal' : 'subtle'}
+                  accessibilityLabel={`${action.label}${action.active ? ', seleccionado' : ''}`}
+                  onPress={() => {
+                    action.onPress()
+                    onToggle()
+                  }}
+                />
+              ))}
+            </View>
+          ) : null
         ) : (
           <QuickActionMenu
             actions={actions}
+            open={open}
             onSelect={(action) => {
               action.onPress()
               onToggle()

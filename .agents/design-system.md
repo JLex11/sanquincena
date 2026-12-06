@@ -121,13 +121,16 @@ Cada `Text` declara siempre `fontSize`, `lineHeight` y `fontWeight` (o `font` pa
 | `motion.surfaceExit`  | 0.16 s  | Salida de superficie                  |
 | `motion.curve`        | EaseOut | Curva base                            |
 
-Patrones existentes: presión de botón a escala `0.96`, tarjeta a `0.985`, chip/píldora a `0.95`, con retorno por `animateSpring`; el thumb del switch viaja 20 px con spring de 0.22 s; el menú de avatar entra desde escala `0.94` y −6 px con spring. Las animaciones son imperativas (`view.animate` / `view.animateSpring`) y usan los tokens; no se agregan animaciones decorativas ni bucles.
+Guía completa, piezas y recetas: [motion.md](motion.md).
+
+Patrones existentes: presión de botón a escala `0.96`, tarjeta a `0.985`, chip/píldora a `0.95`, con retorno por `animateSpring`; el thumb del switch viaja 20 px con spring de 0.22 s; los menús anclados (`PopupMenu`: avatar/tema y filtro del título) reutilizan la entrada del menú de alta rápida: escala `0.88` desplazada 18/34 px desde el ancla con spring de 0.82, filas escalonadas 18 ms y salida a escala `0.94` (12/24 px) que se desmonta al terminar. Las animaciones son imperativas (`view.animate` / `view.animateSpring`) y usan los tokens; no se agregan animaciones decorativas ni bucles.
 
 ### 2.6 Bordes y elevación
 
 - Borde estándar: `hairlineBorderLayout(1)` en `layout` + `hairlineBorderStyle(colors, colors.outlineVariant)` en `style`. Ambos helpers van juntos.
 - Sombra: siempre con `safeBoxShadow([...])`; en plataformas sin soporte devuelve `undefined`.
-- Sombras existentes: tarjeta elevada `0/2/8` al 7–25 %; píldora flotante `0/3/12`; menú `0/8/24`; segmento activo `0/1/3`.
+- Sombras existentes: tarjeta elevada `0/2/8` al 7–25 %; píldora flotante `0/3/12`; segmento activo `0/1/3`.
+- Los menús anclados (`PopupMenu`) y el FAB **no llevan sombra**: una sombra sobre una superficie que escala o cambia de variante se anima mal. El menú se separa con borde `outlineVariant` y el scrim; el FAB, con su color `primary`.
 - No hay sombra en texto, campos, filas ni tarjetas planas. La elevación indica que algo flota sobre el contenido.
 
 ## 3. Tipografía y cifras
@@ -189,6 +192,7 @@ Campo de texto con label, contenedor de 48 (multilínea 160), radio 12 y fondo `
 
 - `onBeforeTextChange` aplica sanitización mientras se escribe; no se valida solo al guardar. El error reemplaza al hint, va en `bodySm` y color `error`; el hint explica formato o consecuencia.
 - Los chips de `quickActions` son atajos opcionales, no la única forma de entrar un valor. Para dinero se usa `MoneyInput`, nunca `TextField`.
+- `quickActions` abre un `QuickActionMenu` inline debajo del campo, con la entrada/salida de `PopupMenu` (spring desde el borde superior y filas escalonadas) y sin scrim; el panel conserva su altura hasta que termina la salida y luego se desmonta.
 
 ### MoneyInput
 
@@ -218,14 +222,15 @@ Tarjeta centrada para colecciones vacías y onboarding. Props: `title`, `descrip
 
 Header flotante de las pantallas raíz de tab. `FloatingHeader` recibe `title`, `subtitle`, `rightContent`, `secondaryRow`, `showAvatarMenu` y `titleMenu`. Incluye el degradado atmosférico superior, la píldora de título, las acciones a la derecha y el menú de perfil/tema.
 
-- `titleMenu` convierte la píldora del título en un dropdown anclado (`accessibilityLabel`, `sectionLabel`, `items` con `icon`/`selected`, `onSelect`). Se usa cuando una pantalla tiene varias vistas de la misma lista: Línea temporal elige allí su filtro y muestra el activo como `subtitle`; no se agregan chips a `secondaryRow`. El fondo es `surface` con `radii.lg`, borde `outlineVariant`, sombra de menú, entrada desde escala 0.94 y −6 px, y el chevron rota 90°/–90°.
+- `titleMenu` convierte la píldora del título en un dropdown anclado (`accessibilityLabel`, `sectionLabel`, `items` con `icon`/`selected`, `onSelect`). Se usa cuando una pantalla tiene varias vistas de la misma lista: Línea temporal elige allí su filtro y muestra el activo como `subtitle`; no se agregan chips a `secondaryRow`. El fondo es `surface` con `radii.lg`, borde `outlineVariant` y la entrada de `PopupMenu` (spring desde el ancla con filas escalonadas); no lleva sombra y el chevron rota 90°/–90°.
 
 - Alturas: barra 44, gap superior 6, fila secundaria 40 con gap 8. No se modifican a mano.
 - `FloatingPill` usa liquid glass cuando está disponible y un fallback translúcido con borde y sombra.
 - `FloatingIconButton` requiere `accessibilityLabel`; `AvatarBadge` muestra iniciales o el ícono de usuario.
+- Elegir un modo de color cierra el menú y aplica el tema cuando termina la salida (`onClosed` de `PopupMenu`): el repintado de todas las pantallas es pesado y, si ocurre antes, tapa la animación de cierre.
 - El título se limita a una línea; el header no reemplaza al header nativo de un detalle.
 - El asistente reutiliza `FloatingHeader` con `showAvatarMenu={false}`: título a la izquierda y las acciones de nueva conversación y cerrar a la derecha. La conversación pasa por detrás del header y reserva espacio con `getFloatingHeaderContentOffset`.
-- `QuickAddFab` es la entrada de alta de las pantallas raíz: FAB primario de 56 y menú flotante de acciones. Las pantallas que lo usan suman `QUICK_ADD_CONTENT_INSET` al `paddingBottom` de su scroll.
+- `QuickAddFab` es la entrada de alta de las pantallas raíz: FAB primario de 56, sin sombra, y menú flotante de acciones (borde, sin sombra). Las pantallas que lo usan suman `QUICK_ADD_CONTENT_INSET` al `paddingBottom` de su scroll.
 
 ### Accesibilidad compartida
 
