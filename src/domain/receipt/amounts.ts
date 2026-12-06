@@ -22,6 +22,15 @@ const EXCLUDED_TOTAL_LABELS =
   /\b(subt[o0]tal|t[o0]tal\s+(?:iva|impuesto|impuestos|base|descuento|ahorro|exento|gravado|items|art[ií]culos|unidades|peso|kilos?|propina|efectivo|tarjeta|cambio|recibido))\b/
 
 const TOTAL_LABELS: ReadonlyArray<{ match: RegExp; score: number; label: string }> = [
+  // «TOTAL NETO» / «NETO A PAGAR» are the amount actually charged. They must
+  // outrank a bare «TOTAL», which many receipts also use for tax tables
+  // ("TOTAL BASE IVA INC") and for the gross amount before discounts.
+  {
+    match: /\bt[o0]tal\s+net[o0]\b|\bnet[o0]\s+(?:a\s+pagar|t[o0]tal)\b/,
+    score: 8,
+    label: 'total neto',
+  },
+  { match: /\b(v[ae]lor\s+net[o0]|v[ae]lor\s+a\s+pagar)\b/, score: 6, label: 'valor neto' },
   { match: /\bt[o0]tal\s+a\s+pagar\b|\bgran\s+t[o0]tal\b/, score: 6, label: 'total a pagar' },
   {
     match: /\b(v[ae]lor\s+t[o0]tal|m[o0]nt[o0]\s+t[o0]tal|imp[o0]rte\s+t[o0]tal)\b/,
@@ -37,7 +46,7 @@ const TOTAL_LABELS: ReadonlyArray<{ match: RegExp; score: number; label: string 
 ]
 
 const FALLBACK_EXCLUDED =
-  /\b(subtotal|iva|impuesto|base|descuento|propina|cambio|efectivo|recibido|ahorro|exento|gravado|nit|tel|c[eé]l|telefono|fecha|hora|cuenta|tarjeta|aprob|autoriz|documento|factura|resoluci[oó]n|cufe|caja|vendedor|cliente|direcci[oó]n|items?|cantidad|unidades?|galones?|litros?|kilos?|peso|valor\s+unitario|vr\s+unitario)\b/i
+  /\b(subtotal|iva|impuesto|base|descuento|propina|cambio|efectivo|recibido|ahorro|exento|gravado|bruto|nit|tel|c[eé]l|telefono|fecha|hora|cuenta|tarjeta|aprob|autoriz|documento|factura|resoluci[oó]n|cufe|caja|vendedor|cliente|direcci[oó]n|items?|cantidad|unidades?|galones?|litros?|kilos?|peso|valor\s+unitario|vr\s+unitario)\b/i
 
 function normalizeAmountSeparators(raw: string): string {
   let value = raw
@@ -123,6 +132,9 @@ export function findTotal(
     if (amounts.length === 0 && index > 0 && isAmountOnly(lines[index - 1] ?? '')) {
       amounts = extractLineAmounts(lines[index - 1] ?? '')
     }
+    // Tax/detail rows such as "TOTAL 214.370,00 40.730,00" are table rows,
+    // not a single total. They used to win because they sit at the bottom.
+    if (amounts.length > 1) return
 
     for (const amount of amounts) {
       if (!plausible(amount.value, true)) continue
@@ -140,6 +152,17 @@ export function findTotal(
   })
 
   if (candidates.length === 0) return findFallbackTotal(lines, currency, foldedLines)
+
+  // Several lines that repeat the same value (net total, net value, card
+  // charge) are strong evidence that it is the amount actually paid.
+  const occurrences = new Map<number, number>()
+  for (const candidate of candidates) {
+    occurrences.set(candidate.value, (occurrences.get(candidate.value) ?? 0) + 1)
+  }
+  for (const candidate of candidates) {
+    const repeats = (occurrences.get(candidate.value) ?? 1) - 1
+    candidate.score += Math.min(0.9, repeats * 0.3)
+  }
 
   candidates.sort((left, right) => right.score - left.score)
   const top = candidates[0]

@@ -46,6 +46,10 @@ export function repairNumericOcr(value: string): string {
     // Labels such as T0TAL contain a digit by accident (O/0 confusion). Only
     // repair tokens where digits clearly dominate, so the label survives.
     if (digits === 0 || digits / token.length < 0.5) return token
+    // Only a leading zero/one confusion is safe to repair. Other leading
+    // letters are item codes: turning the S in "S13780-41K00-000" into 5
+    // created a phantom $513.780 that could beat the real total.
+    if (!/^[0-9OoDQlIi]/.test(token)) return token
     return token.replace(/[OoDQlIiSsBZzT]/g, (char) => OCR_DIGIT_MAP[char] ?? char)
   })
 }
