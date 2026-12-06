@@ -39,11 +39,18 @@ import {
 } from '../../state/financialSelectors'
 import { clearMovementRegistry } from '../../state/movementRegistry'
 import { useReceipts } from '../../state/ReceiptStore'
+import { getDeviceFontScale } from '../../theme/fontScale'
 import {
+  getScaledThemeTokens,
   getThemeTokens,
   hairlineBorderLayout,
   hairlineBorderStyle,
+  type LayoutProps,
+  type ResolvedColorScheme,
+  radii,
+  spacing,
   useTheme,
+  type ViewStyleProps,
 } from '../../theme/tokens'
 import type { TimelineFilterCriteria, TimelineFilterValue } from './timelineFilter'
 import {
@@ -98,12 +105,192 @@ function formatDateRangeLabel(range: { startISO: string; endISO: string }): stri
   return `${formatDay(range.startISO)} – ${formatDay(range.endISO)}`
 }
 
+const MONTH_HEADER_ROW_LAYOUT: LayoutProps = {
+  flexDirection: 'row',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  paddingHorizontal: spacing.pageMargin,
+  paddingTop: spacing.lg,
+  paddingBottom: spacing.sm,
+  gap: spacing.md,
+}
+
+const MONTH_HEADER_TITLE_COL_LAYOUT: LayoutProps = {
+  flex: 1,
+  gap: 2,
+}
+
+const ROW_OUTER_LAYOUT: LayoutProps = {
+  paddingHorizontal: spacing.pageMargin,
+  paddingBottom: spacing.xs + 2,
+}
+
+const ROW_CARD_LAYOUT: LayoutProps = {
+  flexDirection: 'row',
+  alignItems: 'center',
+  paddingVertical: spacing.md,
+  paddingHorizontal: spacing.md,
+  gap: spacing.sm,
+}
+
+const LEADING_SLOT_LAYOUT: LayoutProps = {
+  width: 44,
+  height: 44,
+  alignItems: 'center',
+  justifyContent: 'center',
+}
+
+const CHECK_CIRCLE_PAID_LAYOUT: LayoutProps = {
+  width: 28,
+  height: 28,
+  alignItems: 'center',
+  justifyContent: 'center',
+  borderWidth: 0,
+}
+
+const CHECK_CIRCLE_UNPAID_LAYOUT: LayoutProps = {
+  width: 28,
+  height: 28,
+  alignItems: 'center',
+  justifyContent: 'center',
+  ...hairlineBorderLayout(1),
+}
+
+const NON_RULE_CIRCLE_LAYOUT: LayoutProps = {
+  width: 30,
+  height: 30,
+  alignItems: 'center',
+  justifyContent: 'center',
+  borderWidth: 0,
+}
+
+const CHECK_ICON_LAYOUT: LayoutProps = {
+  width: 14,
+  height: 14,
+}
+
+const NON_RULE_ICON_LAYOUT: LayoutProps = {
+  width: 15,
+  height: 15,
+}
+
+const ROW_DETAIL_LAYOUT: LayoutProps = {
+  flex: 1,
+  flexDirection: 'row',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  gap: spacing.sm,
+}
+
+const ROW_TEXT_COL_LAYOUT: LayoutProps = {
+  flex: 1,
+  gap: 3,
+}
+
+const ROW_AMOUNT_COL_LAYOUT: LayoutProps = {
+  alignItems: 'flex-end',
+  gap: 2,
+}
+
+const ROW_BADGE_LAYOUT: LayoutProps = {
+  marginTop: 2,
+}
+
+const EMPTY_RECOGNIZERS: never[] = []
+
+interface TimelineRowStyleSet {
+  cardActive: ViewStyleProps
+  cardDimmed: ViewStyleProps
+  checkPaid: ViewStyleProps
+  checkUnpaid: ViewStyleProps
+  checkIconVisible: { tintColor: string; opacity: number }
+  checkIconHidden: { tintColor: string; opacity: number }
+  nonRuleSkipped: ViewStyleProps
+  nonRuleDebt: ViewStyleProps
+  nonRulePrimary: ViewStyleProps
+  nonRuleNeutral: ViewStyleProps
+  iconSkipped: { tintColor: string; opacity: number }
+  iconDebt: { tintColor: string; opacity: number }
+  iconPrimary: { tintColor: string; opacity: number }
+  iconNeutral: { tintColor: string; opacity: number }
+}
+
+function buildRowStyleSet(scheme: ResolvedColorScheme): TimelineRowStyleSet {
+  const { colors } = getThemeTokens(scheme)
+  return {
+    cardActive: {
+      background: colors.surface,
+      opacity: 1,
+      cornerRadius: radii.md,
+    },
+    cardDimmed: {
+      background: colors.surfaceContainerLow,
+      opacity: 0.62,
+      cornerRadius: radii.md,
+    },
+    checkPaid: {
+      background: colors.primary,
+      cornerRadius: radii.full,
+    },
+    checkUnpaid: {
+      background: colors.surface,
+      cornerRadius: radii.full,
+      ...hairlineBorderStyle(colors, colors.outline),
+    },
+    checkIconVisible: {
+      tintColor: colors.onPrimary,
+      opacity: 1,
+    },
+    checkIconHidden: {
+      tintColor: colors.onPrimary,
+      opacity: 0,
+    },
+    nonRuleSkipped: {
+      background: colors.surfaceContainer,
+      cornerRadius: radii.full,
+    },
+    nonRuleDebt: {
+      background: colors.tertiaryContainer,
+      cornerRadius: radii.full,
+    },
+    nonRulePrimary: {
+      background: colors.primaryContainer,
+      cornerRadius: radii.full,
+    },
+    nonRuleNeutral: {
+      background: colors.surfaceContainer,
+      cornerRadius: radii.full,
+    },
+    iconSkipped: {
+      tintColor: colors.onSurfaceVariant,
+      opacity: 1,
+    },
+    iconDebt: {
+      tintColor: colors.tertiary,
+      opacity: 1,
+    },
+    iconPrimary: {
+      tintColor: colors.primary,
+      opacity: 1,
+    },
+    iconNeutral: {
+      tintColor: colors.onSurfaceVariant,
+      opacity: 1,
+    },
+  }
+}
+
+const ROW_THEME_STYLES: Record<ResolvedColorScheme, TimelineRowStyleSet> = {
+  light: buildRowStyleSet('light'),
+  dark: buildRowStyleSet('dark'),
+}
+
 interface MonthHeaderRowProps {
   data: MonthHeaderItemData
 }
 
 const MonthHeaderRow = memo(function MonthHeaderRow({ data }: MonthHeaderRowProps) {
-  const { colors, spacing, typography, fonts } = getThemeTokens(data.scheme)
+  const { colors, typography, fonts } = getThemeTokens(data.scheme)
 
   const netColor =
     data.netTone === 'positive'
@@ -113,18 +300,8 @@ const MonthHeaderRow = memo(function MonthHeaderRow({ data }: MonthHeaderRowProp
         : colors.onSurfaceVariant
 
   return (
-    <View
-      layout={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        paddingHorizontal: spacing.pageMargin,
-        paddingTop: spacing.lg,
-        paddingBottom: spacing.sm,
-        gap: spacing.md,
-      }}
-    >
-      <View layout={{ flex: 1, gap: 2 }}>
+    <View layout={MONTH_HEADER_ROW_LAYOUT}>
+      <View layout={MONTH_HEADER_TITLE_COL_LAYOUT}>
         <Text
           color={colors.onSurface}
           fontSize={typography.titleLg.fontSize}
@@ -169,7 +346,9 @@ const TimelineEventRow = memo(function TimelineEventRow({
   onTogglePaid,
   onOpenDetail,
 }: TimelineEventRowProps) {
-  const { colors, radii, spacing, typography, fonts, motion } = getThemeTokens(data.scheme)
+  const { colors, typography, fonts, motion } = getThemeTokens(data.scheme)
+  const badgeTokens = getScaledThemeTokens(data.scheme, getDeviceFontScale())
+  const rowStyles = ROW_THEME_STYLES[data.scheme]
   const text = timelineRowText(data)
   const cardRef = useRef<ViewRef | null>(null)
   const checkCircleRef = useRef<ViewRef | null>(null)
@@ -185,12 +364,18 @@ const TimelineEventRow = memo(function TimelineEventRow({
   onOpenDetailRef.current = onOpenDetail
   motionRef.current = motion
 
-  useAccessibility(toggleRef, text.toggleA11yLabel, 'button', true, false, () =>
-    onTogglePaidRef.current(dataRef.current),
+  const [activateToggle] = useState(() => () => onTogglePaidRef.current(dataRef.current))
+  const [activateDetail] = useState(() => () => onOpenDetailRef.current(dataRef.current.eventKey))
+
+  useAccessibility(
+    toggleRef,
+    text.toggleA11yLabel,
+    'button',
+    data.canTogglePaid,
+    false,
+    activateToggle,
   )
-  useAccessibility(detailRef, text.detailA11yLabel, 'button', true, false, () =>
-    onOpenDetailRef.current(dataRef.current.eventKey),
-  )
+  useAccessibility(detailRef, text.detailA11yLabel, 'button', true, false, activateDetail)
 
   const prevIdentityRef = useRef<{
     key: string
@@ -302,126 +487,75 @@ const TimelineEventRow = memo(function TimelineEventRow({
   const nonRuleIcon =
     data.source === 'debt' ? icons.debts : data.source === 'transfer' ? icons.arrow : icons.plus
 
-  const nonRuleTint =
-    data.source === 'debt'
-      ? colors.tertiary
+  const nonRuleCircleStyle = data.skipped
+    ? rowStyles.nonRuleSkipped
+    : data.source === 'debt'
+      ? rowStyles.nonRuleDebt
       : data.source === 'receivable' || data.source === 'yield'
-        ? colors.primary
-        : colors.onSurfaceVariant
+        ? rowStyles.nonRulePrimary
+        : rowStyles.nonRuleNeutral
 
-  const nonRuleBg =
-    data.source === 'debt'
-      ? colors.tertiaryContainer
+  const nonRuleIconStyle = data.skipped
+    ? rowStyles.iconSkipped
+    : data.source === 'debt'
+      ? rowStyles.iconDebt
       : data.source === 'receivable' || data.source === 'yield'
-        ? colors.primaryContainer
-        : colors.surfaceContainer
+        ? rowStyles.iconPrimary
+        : rowStyles.iconNeutral
 
   return (
-    <View
-      layout={{
-        paddingHorizontal: spacing.pageMargin,
-        paddingBottom: spacing.xs + 2,
-      }}
-    >
+    <View layout={ROW_OUTER_LAYOUT}>
       <SharedElement id={`event-${data.eventKey}`}>
         <View
           ref={cardRef}
-          layout={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            paddingVertical: spacing.md,
-            paddingHorizontal: spacing.md,
-            gap: spacing.sm,
-          }}
-          style={{
-            background: dimmed ? colors.surfaceContainerLow : colors.surface,
-            opacity: targetOpacity,
-            cornerRadius: radii.md,
-          }}
+          layout={ROW_CARD_LAYOUT}
+          style={dimmed ? rowStyles.cardDimmed : rowStyles.cardActive}
         >
-          {data.canTogglePaid ? (
+          <View
+            ref={toggleRef}
+            gestureRecognizers={data.canTogglePaid ? toggleRecognizers : EMPTY_RECOGNIZERS}
+            isUserInteractionEnabled={data.canTogglePaid}
+            layout={LEADING_SLOT_LAYOUT}
+          >
             <View
-              ref={toggleRef}
-              gestureRecognizers={toggleRecognizers}
-              isUserInteractionEnabled
-              layout={{
-                width: 44,
-                height: 44,
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
+              ref={checkCircleRef}
+              layout={
+                data.canTogglePaid
+                  ? data.paid
+                    ? CHECK_CIRCLE_PAID_LAYOUT
+                    : CHECK_CIRCLE_UNPAID_LAYOUT
+                  : NON_RULE_CIRCLE_LAYOUT
+              }
+              style={
+                data.canTogglePaid
+                  ? data.paid
+                    ? rowStyles.checkPaid
+                    : rowStyles.checkUnpaid
+                  : nonRuleCircleStyle
+              }
             >
-              <View
-                ref={checkCircleRef}
-                layout={{
-                  width: 28,
-                  height: 28,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  ...hairlineBorderLayout(data.paid ? 0 : 1),
-                }}
-                style={{
-                  background: data.paid ? colors.primary : colors.surface,
-                  cornerRadius: radii.full,
-                  ...(data.paid ? {} : hairlineBorderStyle(colors, colors.outline)),
-                }}
-              >
-                {data.paid ? (
-                  <Image
-                    image={icons.check}
-                    resizeMode="contain"
-                    layout={{ width: 14, height: 14 }}
-                    style={{ tintColor: colors.onPrimary }}
-                  />
-                ) : null}
-              </View>
+              <Image
+                image={data.canTogglePaid ? icons.check : nonRuleIcon}
+                resizeMode="contain"
+                layout={data.canTogglePaid ? CHECK_ICON_LAYOUT : NON_RULE_ICON_LAYOUT}
+                style={
+                  data.canTogglePaid
+                    ? data.paid
+                      ? rowStyles.checkIconVisible
+                      : rowStyles.checkIconHidden
+                    : nonRuleIconStyle
+                }
+              />
             </View>
-          ) : (
-            <View
-              layout={{
-                width: 44,
-                height: 44,
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <View
-                layout={{
-                  width: 30,
-                  height: 30,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-                style={{
-                  background: data.skipped ? colors.surfaceContainer : nonRuleBg,
-                  cornerRadius: radii.full,
-                }}
-              >
-                <Image
-                  image={nonRuleIcon}
-                  resizeMode="contain"
-                  layout={{ width: 15, height: 15 }}
-                  style={{
-                    tintColor: data.skipped ? colors.onSurfaceVariant : nonRuleTint,
-                  }}
-                />
-              </View>
-            </View>
-          )}
+          </View>
 
           <View
             ref={detailRef}
             gestureRecognizers={rowRecognizers}
             isUserInteractionEnabled
-            layout={{
-              flex: 1,
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: spacing.sm,
-            }}
+            layout={ROW_DETAIL_LAYOUT}
           >
-            <View layout={{ flex: 1, gap: 3 }}>
+            <View layout={ROW_TEXT_COL_LAYOUT}>
               <Text
                 color={dimmed ? colors.onSurfaceVariant : colors.onSurface}
                 fontSize={typography.titleMd.fontSize}
@@ -445,12 +579,13 @@ const TimelineEventRow = memo(function TimelineEventRow({
                   label={text.badgeText}
                   tone={text.badgeTone ?? 'neutral'}
                   size="sm"
-                  layout={{ marginTop: 2 }}
+                  layout={ROW_BADGE_LAYOUT}
+                  tokens={badgeTokens}
                 />
               ) : null}
             </View>
 
-            <View layout={{ alignItems: 'flex-end', gap: 2 }}>
+            <View layout={ROW_AMOUNT_COL_LAYOUT}>
               <Text
                 color={amountColor}
                 font={data.historicalAmountUnknown ? undefined : fonts.tabularBold}
@@ -651,6 +786,7 @@ export function LineaTemporalScreen({
     createListDataSource<TimelineListTypes>({
       isContentEqualByType: {
         monthHeader: (oldItem, newItem) => {
+          if (oldItem.data === newItem.data) return true
           const a = oldItem.data
           const b = newItem.data
           return (
@@ -663,6 +799,7 @@ export function LineaTemporalScreen({
           )
         },
         eventRow: (oldItem, newItem) => {
+          if (oldItem.data === newItem.data) return true
           const a = oldItem.data
           const b = newItem.data
           return (
@@ -689,8 +826,9 @@ export function LineaTemporalScreen({
           )
         },
         emptyFilter: (oldItem, newItem) =>
-          oldItem.data.filterLabel === newItem.data.filterLabel &&
-          oldItem.data.scheme === newItem.data.scheme,
+          oldItem.data === newItem.data ||
+          (oldItem.data.filterLabel === newItem.data.filterLabel &&
+            oldItem.data.scheme === newItem.data.scheme),
       },
     }),
   )

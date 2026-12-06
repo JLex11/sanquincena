@@ -1,5 +1,13 @@
 import { Text, View } from 'nitro-ui-renderer'
-import { type LayoutProps, useTheme, type ViewStyleProps } from '../../theme/tokens'
+import {
+  type LayoutProps,
+  type ResolvedColorScheme,
+  radii,
+  spacing,
+  type ThemeTokens,
+  useTheme,
+  type ViewStyleProps,
+} from '../../theme/tokens'
 
 export type BadgeTone = 'neutral' | 'primary' | 'warning' | 'error'
 export type BadgeSize = 'sm' | 'md'
@@ -11,17 +19,68 @@ export interface BadgeProps {
   tabular?: boolean
   layout?: LayoutProps
   style?: ViewStyleProps
+  /** Pre-resolved theme tokens to skip subscribing to color scheme inside recycled list rows. */
+  tokens?: ThemeTokens
 }
 
-export function Badge({
+const DEFAULT_BADGE_LAYOUT: Record<BadgeSize, LayoutProps> = {
+  sm: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 3,
+  },
+  md: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+}
+
+const mergedLayoutCache: Record<BadgeSize, WeakMap<LayoutProps, LayoutProps>> = {
+  sm: new WeakMap(),
+  md: new WeakMap(),
+}
+
+function resolveBadgeLayout(size: BadgeSize, layout?: LayoutProps): LayoutProps {
+  const base = DEFAULT_BADGE_LAYOUT[size]
+  if (!layout) return base
+  const cache = mergedLayoutCache[size]
+  let merged = cache.get(layout)
+  if (!merged) {
+    merged = { ...base, ...layout }
+    cache.set(layout, merged)
+  }
+  return merged
+}
+
+const badgeStyleCache = new Map<string, ViewStyleProps>()
+
+function getCachedBadgeStyle(
+  scheme: ResolvedColorScheme,
+  tone: BadgeTone,
+  background: string,
+): ViewStyleProps {
+  const key = `${scheme}:${tone}`
+  const cached = badgeStyleCache.get(key)
+  if (cached) return cached
+  const next: ViewStyleProps = {
+    background,
+    cornerRadius: radii.sm,
+  }
+  badgeStyleCache.set(key, next)
+  return next
+}
+
+function BadgeContent({
   label,
   tone = 'neutral',
   size = 'sm',
   tabular = false,
   layout,
   style,
-}: BadgeProps) {
-  const { colors, radii, spacing, typography, fonts } = useTheme()
+  tokens,
+}: BadgeProps & { tokens: ThemeTokens }) {
+  const { scheme, colors, radii: themeRadii, typography, fonts } = tokens
 
   let background = colors.surfaceContainer
   let textColor = colors.onSurfaceVariant
@@ -46,21 +105,13 @@ export function Badge({
   }
 
   const textScale = size === 'sm' ? typography.labelSm : typography.labelMd
+  const resolvedLayout = resolveBadgeLayout(size, layout)
+  const resolvedStyle = style
+    ? { background, cornerRadius: themeRadii.sm, ...style }
+    : getCachedBadgeStyle(scheme, tone, background)
 
   return (
-    <View
-      layout={{
-        alignSelf: 'flex-start',
-        paddingHorizontal: size === 'sm' ? spacing.sm : 10,
-        paddingVertical: size === 'sm' ? 3 : 4,
-        ...layout,
-      }}
-      style={{
-        background,
-        cornerRadius: radii.sm,
-        ...style,
-      }}
-    >
+    <View layout={resolvedLayout} style={resolvedStyle}>
       {tabular ? (
         <Text
           color={textColor}
@@ -84,4 +135,16 @@ export function Badge({
       )}
     </View>
   )
+}
+
+function ThemedBadge(props: BadgeProps) {
+  const tokens = useTheme()
+  return <BadgeContent {...props} tokens={tokens} />
+}
+
+export function Badge({ tokens, ...rest }: BadgeProps) {
+  if (tokens) {
+    return <BadgeContent {...rest} tokens={tokens} />
+  }
+  return <ThemedBadge {...rest} />
 }

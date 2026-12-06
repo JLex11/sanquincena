@@ -127,11 +127,17 @@ function sourceLabel(data: EventRowItemData): string {
   }
 }
 
+const rowTextCache = new WeakMap<EventRowItemData, TimelineRowText>()
+
 /**
  * Every visible string of one row, computed when the cell binds. Formatting 12
- * visible rows costs less than formatting the 2 000+ projected events.
+ * visible rows costs less than formatting the 2 000+ projected events, and
+ * WeakMap caching keeps scroll-backs and warm re-binds O(1).
  */
 export function timelineRowText(data: EventRowItemData): TimelineRowText {
+  const cached = rowTextCache.get(data)
+  if (cached) return cached
+
   const isTransfer = data.kind === 'transfer'
   const isDeferred = data.scheduledDateISO !== data.dateISO
   const formattedAmount = data.historicalAmountUnknown
@@ -157,7 +163,7 @@ export function timelineRowText(data: EventRowItemData): TimelineRowText {
   const subtitle = `${isDeferred ? (data.paid ? 'Previsto · ' : 'Vencido · ') : ''}${sourceLabel(data)}`
   const formattedBalanceAfter = `${isDeferred ? 'Saldo proyectado hoy' : 'Saldo'} ${formatCOP(data.balanceAfter)}`
 
-  return {
+  const result: TimelineRowText = {
     dateShort,
     subtitle,
     dateAndSubtitle: `${dateShort} · ${subtitle}`,
@@ -173,6 +179,8 @@ export function timelineRowText(data: EventRowItemData): TimelineRowText {
     ...(badgeText !== undefined ? { badgeText } : {}),
     ...(badgeTone !== undefined ? { badgeTone } : {}),
   }
+  rowTextCache.set(data, result)
+  return result
 }
 
 /**

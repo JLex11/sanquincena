@@ -7,7 +7,6 @@ import {
   useColorScheme,
   type ViewProps,
 } from 'nitro-ui-renderer'
-import { useMemo } from 'react'
 import tabularBoldFont from '../assets/fonts/NotoSansMono-Bold.ttf'
 import tabularRegularFont from '../assets/fonts/NotoSansMono-Regular.ttf'
 import { getDeviceFontScale, scaleTypography } from './fontScale'
@@ -219,21 +218,31 @@ const DARK_THEME: ThemeTokens = {
   fonts,
 }
 
+const scaledThemeCache = new Map<string, ThemeTokens>()
+
 export function getThemeTokens(scheme: ResolvedColorScheme): ThemeTokens {
   return scheme === 'dark' ? DARK_THEME : LIGHT_THEME
+}
+
+export function getScaledThemeTokens(scheme: ResolvedColorScheme, fontScale: number): ThemeTokens {
+  if (fontScale === 1) return getThemeTokens(scheme)
+  const key = `${scheme}:${fontScale}`
+  const cached = scaledThemeCache.get(key)
+  if (cached) return cached
+  const base = getThemeTokens(scheme)
+  const tokens: ThemeTokens = {
+    ...base,
+    fontScale,
+    typography: scaleTypography(typography, fontScale),
+  }
+  scaledThemeCache.set(key, tokens)
+  return tokens
 }
 
 export function useTheme(): ThemeTokens {
   const scheme = useColorScheme()
   const fontScale = getDeviceFontScale()
-  return useMemo(() => {
-    const base = getThemeTokens(scheme)
-    return {
-      ...base,
-      fontScale,
-      typography: scaleTypography(typography, fontScale),
-    }
-  }, [scheme, fontScale])
+  return getScaledThemeTokens(scheme, fontScale)
 }
 
 export function safeBoxShadow(shadows: readonly BoxShadow[]): readonly BoxShadow[] | undefined {

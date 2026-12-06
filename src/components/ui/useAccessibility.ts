@@ -1,6 +1,6 @@
 import { AccessibilityControl } from 'app-accessibilitycontrol'
 import type { View as NativeView } from 'nitro-ui-renderer/hybrids'
-import { type RefObject, useEffect, useLayoutEffect, useRef } from 'react'
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 let control: AccessibilityControl | undefined
 
@@ -14,6 +14,7 @@ export function useAccessibility(
 ) {
   const actionRef = useRef(onActivate)
   actionRef.current = onActivate
+  const [stableActivate] = useState(() => () => actionRef.current())
   const configuredRef = useRef(false)
   const mountedViewRef = useRef<NativeView | null>(null)
 
@@ -29,9 +30,9 @@ export function useAccessibility(
       return
     }
     if (!control) control = new AccessibilityControl()
-    control.configure(view, label, role, enabled, checked, () => actionRef.current())
+    control.configure(view, label, role, enabled, checked, stableActivate)
     configuredRef.current = true
-  }, [viewRef, label, role, enabled, checked])
+  }, [viewRef, label, role, enabled, checked, stableActivate])
 
   useEffect(() => {
     return () => {
