@@ -407,8 +407,13 @@ export const ProjectionChart = memo(function ProjectionChart({
         return
       }
 
+      if (recognizer.state === GestureRecognizerState.Ended) {
+        // Keep the last readout after the drag: the projection stays on the
+        // point where the user released it and "Volver a hoy" clears it.
+        return
+      }
+
       if (
-        recognizer.state === GestureRecognizerState.Ended ||
         recognizer.state === GestureRecognizerState.Cancelled ||
         recognizer.state === GestureRecognizerState.Failed
       ) {

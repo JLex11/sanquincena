@@ -351,6 +351,35 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     readProjectFile('src/screens/resumen/EditarPisoSheet.tsx')
   })
 
+  test('F13-T1-06: Resumen hero keeps a stable single row while scrubbing', () => {
+    const code = readProjectFile('src/screens/resumen/ResumenScreen.tsx')
+    // The reset affordance lives inline in the date row: scrubbing must never
+    // add or remove a hero row, which is what made the dashboard jump.
+    expect(code).not.toMatch(/title="Hoy"/)
+    expect(code).toContain('isScrubbing ? onPressResetScrub : onPressReconcile')
+    expect(code).toContain('Volver a hoy')
+    expect(code).toContain('Volver al saldo real de hoy')
+    // The date label reserves its width and pads the day so imperative scrub
+    // updates never ellipsize or reflow between gesture frames.
+    expect(code).toContain('HERO_DATE_MAX_CHARS')
+    expect(code).toContain('formatScrubDate')
+    // Tabular figures keep every digit the same width while dragging.
+    expect(code).toContain('font={isScrubbing ? fonts.textTabular : undefined}')
+    // The baseline comparison shares the fixed chart header line.
+    expect(code).toContain(' · Base ')
+  })
+
+  test('F13-T1-07: ProjectionChart keeps the scrubbed point after the drag ends', () => {
+    const code = readProjectFile('src/components/ProjectionChart.tsx')
+    const endedIndex = code.indexOf('GestureRecognizerState.Ended')
+    const cancelledIndex = code.indexOf('GestureRecognizerState.Cancelled', endedIndex)
+    const clearIndex = code.indexOf('applyScrubIndex(null)', endedIndex)
+    expect(endedIndex).toBeGreaterThan(-1)
+    // Releasing a drag keeps the selection; only an interrupted gesture clears it.
+    expect(cancelledIndex).toBeGreaterThan(endedIndex)
+    expect(clearIndex).toBeGreaterThan(cancelledIndex)
+  })
+
   // ---------------------------------------------------------------------------
   // F14: Línea Temporal Tab (List, Filters, Paid Toggle, Exceptions, SharedElement)
   // ---------------------------------------------------------------------------

@@ -9,6 +9,7 @@ import {
 } from 'nitro-ui-renderer'
 import tabularBoldFont from '../assets/fonts/NotoSansMono-Bold.ttf'
 import tabularRegularFont from '../assets/fonts/NotoSansMono-Regular.ttf'
+import textTabularFont from '../assets/fonts/OpenSans-Regular.ttf'
 import { getDeviceFontScale, scaleTypography } from './fontScale'
 
 export type LayoutProps = NonNullable<ViewProps['layout']>
@@ -177,9 +178,12 @@ export const motion = {
 export const fonts: {
   readonly tabularRegular: FontAsset
   readonly tabularBold: FontAsset
+  /** Proportional UI face with tabular figures: text whose digits must not reflow. */
+  readonly textTabular: FontAsset
 } = {
   tabularRegular: tabularRegularFont,
   tabularBold: tabularBoldFont,
+  textTabular: textTabularFont,
 }
 
 export interface ThemeTokens {

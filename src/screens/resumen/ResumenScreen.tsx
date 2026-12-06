@@ -59,17 +59,28 @@ const HORIZON_OPTIONS: ReadonlyArray<SegmentedOption<HorizonOption>> = [
   { value: '365', label: '12 meses' },
 ]
 
+// The scrub readout rewrites its date imperatively on every gesture frame, so
+// the label keeps a constant width: two-digit day, tabular figures and a
+// reserved box. Only the glyphs change in place, never their advances.
+const HERO_DATE_MAX_CHARS = 11
+// The widest date ("28 May 2026") measures ~0.54em per character; the margin
+// keeps the reserved box from ever clipping the label after rounding.
+const HERO_DATE_CHAR_WIDTH_EM = 0.56
+
+/** Scrub readout date with a fixed two-digit day so it never reflows mid-gesture. */
+function formatScrubDate(dateISO: string): string {
+  return `${formatSpanishDate(dateISO, 'short')} ${dateISO.slice(0, 4)}`
+}
+
 interface HeroBalanceCardProps {
   todayISO: string
   totalToday: number
   horizonDays: 90 | 365
   projectedEndTotal: number
-  baseProjectedEndTotal: number
   simulationEnabled: boolean
   scrub: ChartScrubReadout | null
   dateRef: RefObject<ViewDefinitionMap['Text']['view'] | null>
   totalRef: RefObject<ViewDefinitionMap['Text']['view'] | null>
-  simulationRef: RefObject<ViewDefinitionMap['Text']['view'] | null>
   onPressReconcile: () => void
   onPressResetScrub: () => void
 }
@@ -79,21 +90,31 @@ function HeroBalanceCard({
   totalToday,
   horizonDays,
   projectedEndTotal,
-  baseProjectedEndTotal,
   simulationEnabled,
   scrub,
   dateRef,
   totalRef,
-  simulationRef,
   onPressReconcile,
   onPressResetScrub,
 }: HeroBalanceCardProps) {
-  const { colors, fonts, spacing, typography } = useTheme()
+  const { colors, fonts, radii, spacing, typography } = useTheme()
+  const isScrubbing = scrub !== null
+  // The hero row keeps the same height in both states: while a projection
+  // point is selected, pressing it returns to today instead of opening the
+  // reconciliation sheet. No action row is added or removed.
+  const handleHeroPress = isScrubbing ? onPressResetScrub : onPressReconcile
   const { viewRef: heroPressRef, gestureRecognizers: heroPressGestures } = usePressFeedback({
-    onPress: onPressReconcile,
+    onPress: handleHeroPress,
     pressedScale: 0.985,
   })
-  useAccessibility(heroPressRef, 'Ajustar saldo real hoy', 'button', true, false, onPressReconcile)
+  useAccessibility(
+    heroPressRef,
+    isScrubbing ? 'Volver al saldo real de hoy' : 'Ajustar saldo real hoy',
+    'button',
+    true,
+    false,
+    handleHeroPress,
+  )
 
   const displayedTotal = scrub
     ? simulationEnabled && scrub.simulatedTotal !== undefined
@@ -101,11 +122,14 @@ function HeroBalanceCard({
       : scrub.total
     : totalToday
 
+  const dateMinWidth = Math.ceil(
+    typography.labelMd.fontSize * HERO_DATE_MAX_CHARS * HERO_DATE_CHAR_WIDTH_EM,
+  )
+  // The scenario state already reads "Con escenario (90 días)" in this card, so
+  // the scrubbed date stays a plain date and never outgrows the reserved width.
   const dateLabel = scrub
-    ? `${formatSpanishDate(scrub.dateISO, 'medium')}${simulationEnabled ? ' · Simulación' : ''}`
+    ? formatScrubDate(scrub.dateISO)
     : `Saldo real hoy · ${formatSpanishDate(todayISO, 'medium')}`
-
-  const simEndDelta = projectedEndTotal - baseProjectedEndTotal
 
   return (
     <View layout={{ paddingVertical: spacing.xs, gap: spacing.md }}>
@@ -123,10 +147,19 @@ function HeroBalanceCard({
           isUserInteractionEnabled
           layout={{ flex: 1, gap: spacing.xs }}
         >
-          <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
+          <View
+            layout={{
+              width: '100%',
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: spacing.xs,
+            }}
+          >
             <Text
               ref={dateRef}
-              layout={{ flexShrink: 1 }}
+              layout={{ minWidth: dateMinWidth, flexShrink: 1 }}
+              // Proportional text with tabular figures: tight spacing, stable digits.
+              font={isScrubbing ? fonts.textTabular : undefined}
               color={colors.onSurfaceVariant}
               fontSize={typography.labelMd.fontSize}
               lineHeight={typography.labelMd.lineHeight}
@@ -135,14 +168,34 @@ function HeroBalanceCard({
             >
               {dateLabel}
             </Text>
-            {scrub === null ? (
+            {isScrubbing ? (
+              <View
+                layout={{
+                  height: typography.labelMd.lineHeight,
+                  paddingHorizontal: spacing.sm,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+                style={{ background: colors.surfaceContainer, cornerRadius: radii.full }}
+              >
+                <Text
+                  color={colors.primary}
+                  fontSize={typography.labelSm.fontSize}
+                  lineHeight={typography.labelSm.lineHeight}
+                  fontWeight="semibold"
+                  numberOfLines={1}
+                >
+                  Volver a hoy
+                </Text>
+              </View>
+            ) : (
               <Image
                 image={icons.edit}
                 resizeMode="contain"
                 layout={{ width: 14, height: 14 }}
                 style={{ tintColor: colors.primary }}
               />
-            ) : null}
+            )}
           </View>
           <Text
             ref={totalRef}
@@ -177,43 +230,6 @@ function HeroBalanceCard({
           </Text>
         </View>
       </View>
-
-      {scrub !== null && simulationEnabled && scrub.simulatedTotal !== undefined ? (
-        <Text
-          ref={simulationRef}
-          color={colors.onSurfaceVariant}
-          font={fonts.tabularRegular}
-          fontSize={typography.bodySm.fontSize}
-          lineHeight={typography.bodySm.lineHeight}
-          numberOfLines={1}
-        >
-          {`Base: ${formatCOP(scrub.total)} · Simulado: ${formatCOP(scrub.simulatedTotal)}`}
-        </Text>
-      ) : null}
-
-      {scrub !== null || simulationEnabled ? (
-        <View
-          layout={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: scrub !== null ? 'space-between' : 'flex-end',
-            gap: spacing.sm,
-          }}
-        >
-          {scrub !== null ? (
-            <Button title="Hoy" variant="ghost" size="sm" onPress={onPressResetScrub} />
-          ) : null}
-
-          {simulationEnabled ? (
-            <Badge
-              label={`${formatCOP(simEndDelta, { signed: true })} escenario`}
-              tone={simEndDelta >= 0 ? 'primary' : 'warning'}
-              size="sm"
-              tabular
-            />
-          ) : null}
-        </View>
-      ) : null}
     </View>
   )
 }
@@ -240,7 +256,6 @@ export function ResumenScreen() {
   const [scrubResetToken, setScrubResetToken] = useState<number>(0)
   const dateRef = useRef<ViewDefinitionMap['Text']['view'] | null>(null)
   const totalRef = useRef<ViewDefinitionMap['Text']['view'] | null>(null)
-  const simulationRef = useRef<ViewDefinitionMap['Text']['view'] | null>(null)
   const chartDateRef = useRef<ViewDefinitionMap['Text']['view'] | null>(null)
 
   const updateScrubLabels = useCallback(
@@ -254,7 +269,7 @@ export function ResumenScreen() {
         : state.pockets.operatingBalance + state.pockets.remuneratedBalance
       if (dateRef.current) {
         dateRef.current.text = readout
-          ? `${formatSpanishDate(readout.dateISO, 'medium')}${showSimulation ? ' · Simulación' : ''}`
+          ? formatScrubDate(readout.dateISO)
           : `Saldo real hoy · ${formatSpanishDate(todayISO, 'medium')}`
       }
       if (totalRef.current) {
@@ -262,12 +277,11 @@ export function ResumenScreen() {
         totalRef.current.color = processColor(total < 0 ? colors.error : colors.onSurface)
       }
       if (chartDateRef.current) {
+        // The baseline readout lives in this fixed header line instead of a
+        // second hero row so scrubbing never changes the hero height.
         chartDateRef.current.text = readout
-          ? formatSpanishDate(readout.dateISO, 'medium')
+          ? `${formatScrubDate(readout.dateISO)}${showSimulation ? ` · Base ${formatCOP(readout.total, { compact: true })}` : ''}`
           : 'Desliza o toca la curva'
-      }
-      if (simulationRef.current && readout?.simulatedTotal !== undefined) {
-        simulationRef.current.text = `Base: ${formatCOP(readout.total)} · Simulado: ${formatCOP(readout.simulatedTotal)}`
       }
     },
     [
@@ -324,6 +338,7 @@ export function ResumenScreen() {
   const usableSimulation =
     simulatedProjection && !simulatedProjection.error ? simulatedProjection : null
   const activeProjection = usableSimulation ?? projection
+  const simulatedEndDelta = activeProjection.projectedEndTotal - projection.projectedEndTotal
   const breaches = activeProjection.floorBreaches
   const firstBreach = breaches[0] ?? null
 
@@ -457,12 +472,10 @@ export function ResumenScreen() {
             totalToday={totalToday}
             horizonDays={horizonDays}
             projectedEndTotal={activeProjection.projectedEndTotal}
-            baseProjectedEndTotal={projection.projectedEndTotal}
             simulationEnabled={Boolean(usableSimulation)}
             scrub={scrub}
             dateRef={dateRef}
             totalRef={totalRef}
-            simulationRef={simulationRef}
             onPressReconcile={() => navigation.navigate('AjustarSaldoSheet')}
             onPressResetScrub={handleResetScrub}
           />
@@ -510,6 +523,7 @@ export function ResumenScreen() {
               <Text
                 ref={chartDateRef}
                 layout={{ flex: 1 }}
+                font={scrub ? fonts.textTabular : undefined}
                 color={colors.onSurfaceVariant}
                 fontSize={typography.labelSm.fontSize}
                 lineHeight={typography.labelSm.lineHeight}
@@ -517,7 +531,9 @@ export function ResumenScreen() {
                 numberOfLines={1}
                 textAlign="end"
               >
-                {scrub ? formatSpanishDate(scrub.dateISO, 'medium') : 'Desliza o toca la curva'}
+                {scrub
+                  ? `${formatScrubDate(scrub.dateISO)}${usableSimulation ? ` · Base ${formatCOP(scrub.total, { compact: true })}` : ''}`
+                  : 'Desliza o toca la curva'}
               </Text>
             </View>
 
@@ -621,6 +637,17 @@ export function ResumenScreen() {
                       ? whatIfSummaryParts.join(' · ')
                       : 'Simulación activa sin ajustes adicionales.'}
                   </Text>
+
+                  {usableSimulation ? (
+                    <Text
+                      color={colors.onSurfaceVariant}
+                      fontSize={typography.bodySm.fontSize}
+                      lineHeight={typography.bodySm.lineHeight}
+                      fontWeight={typography.bodySm.fontWeight}
+                    >
+                      {`Al final del horizonte: ${formatCOP(simulatedEndDelta, { signed: true })} frente a la base.`}
+                    </Text>
+                  ) : null}
 
                   <View
                     layout={{
