@@ -1,5 +1,5 @@
 import { Image, Text, View } from 'nitro-ui-renderer'
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useState } from 'react'
 import { icons } from '../../assets/icons'
 import { MoneyInput } from '../../components/MoneyInput'
 import {
@@ -73,9 +73,8 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
   const [dayErrors, setDayErrors] = useState<{ cutoff?: string; payment?: string }>({})
 
   const returnToForm = useCallback(() => {
-    navigation.setOptions({ sheetAllowedDetents: [1], sheetInitialDetentIndex: 0 })
     setContext('form')
-  }, [navigation])
+  }, [])
 
   useLayoutEffect(() => {
     navigation.setOptions({
@@ -140,23 +139,6 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
     paymentStrategy,
     todayISO,
   ])
-
-  const previewState = schedulePreview
-    ? schedulePreview.negativeAmortization
-      ? 'warning'
-      : 'estimate'
-    : 'empty'
-  const errorCount = Object.values(errors).filter(Boolean).length
-  const dayErrorCount = Object.values(dayErrors).filter(Boolean).length
-  const sheetContentState = `${context}:${previewState}:${errorCount}:${dayErrorCount}`
-  const previousSheetContentState = useRef(sheetContentState)
-  useLayoutEffect(() => {
-    // Expand before measuring a taller form; the old short viewport can clip its content.
-    if (previousSheetContentState.current !== sheetContentState) {
-      navigation.setOptions({ sheetAllowedDetents: [1], sheetInitialDetentIndex: 0 })
-    }
-    previousSheetContentState.current = sheetContentState
-  }, [navigation, sheetContentState])
 
   const handleSave = () => {
     const nextErrors: FormErrors = {}

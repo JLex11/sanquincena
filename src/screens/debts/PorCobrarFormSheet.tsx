@@ -1,5 +1,5 @@
 import { Image, Text, View } from 'nitro-ui-renderer'
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useState } from 'react'
 import { icons } from '../../assets/icons'
 import { MoneyInput } from '../../components/MoneyInput'
 import {
@@ -134,12 +134,11 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
   const [pendingAction, setPendingAction] = useState<CollectionContext>('collect')
   const [addToBalance, setAddToBalance] = useState(true)
   const [dateActionsOpen, setDateActionsOpen] = useState(false)
-  const [calendarRevision, setCalendarRevision] = useState(0)
+  const [, setCalendarRevision] = useState(0)
 
   const returnToForm = useCallback(() => {
-    navigation.setOptions({ sheetAllowedDetents: [1], sheetInitialDetentIndex: 0 })
     setContext('form')
-  }, [navigation])
+  }, [])
   useLayoutEffect(() => {
     navigation.setOptions({ onAndroidBackPress: context === 'form' ? undefined : returnToForm })
     return () => navigation.setOptions({ onAndroidBackPress: undefined })
@@ -148,14 +147,6 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
   const hasPendingDisbursement = Boolean(
     existing && !existing.collected && (existing.disbursementDebit ?? 0) > 0,
   )
-  const sheetState = `${context}:${dateActionsOpen}:${calendarRevision}:${deductFromBalance}:${hasPendingDisbursement}:${Object.values(errors).filter(Boolean).length}`
-  const previousSheetState = useRef(sheetState)
-  useLayoutEffect(() => {
-    // Expand before measuring a context that may be taller than the previous viewport.
-    if (previousSheetState.current !== sheetState)
-      navigation.setOptions({ sheetAllowedDetents: [1], sheetInitialDetentIndex: 0 })
-    previousSheetState.current = sheetState
-  }, [navigation, sheetState])
 
   const setSelectedDate = useCallback((value: string) => {
     setDate(value)

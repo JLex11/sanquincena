@@ -1,3 +1,6 @@
+diff --git a/node_modules/nitro-ui-navigation/.bun-tag-c0b7a358800a067a b/.bun-tag-c0b7a358800a067a
+new file mode 100644
+index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
 diff --git a/Sources/NitroUINavigation/HybridNavigationScreen.swift b/Sources/NitroUINavigation/HybridNavigationScreen.swift
 index 4f57d30cf4068244b6e737486e198e021a1b5325..346f3362ff5919f55de8268444a9f530ee928cc7 100644
 --- a/Sources/NitroUINavigation/HybridNavigationScreen.swift
@@ -318,10 +321,71 @@ index 800bdfacee8b0420eda6e148b4ebd39a4ac08869..6bc9b772a5b371de6e654c0866cb8895
    }
  }
 diff --git a/android/src/main/java/com/margelo/nitro/navigation/ModalSheet.kt b/android/src/main/java/com/margelo/nitro/navigation/ModalSheet.kt
-index b9f79185701b9cc09c73b2583cc67bf3dceda556..99ac6a43269004c062eb351defd9f0190a9ffe58 100644
+index b9f79185701b9cc09c73b2583cc67bf3dceda556..9b8236be9401f515bc8b4e89c061453235c6f9c7 100644
 --- a/android/src/main/java/com/margelo/nitro/navigation/ModalSheet.kt
 +++ b/android/src/main/java/com/margelo/nitro/navigation/ModalSheet.kt
-@@ -42,7 +42,17 @@ class ModalSheet : BottomSheetDialogFragment() {
+@@ -1,5 +1,8 @@
+ package com.margelo.nitro.navigation
+ 
++import android.animation.Animator
++import android.animation.AnimatorListenerAdapter
++import android.animation.ValueAnimator
+ import android.app.Dialog
+ import android.content.DialogInterface
+ import android.content.res.ColorStateList
+@@ -8,11 +11,17 @@ import android.view.Gravity
+ import android.view.LayoutInflater
+ import android.view.View
+ import android.view.ViewGroup
++import android.view.ViewTreeObserver
++import android.view.WindowManager
++import android.view.animation.PathInterpolator
+ import android.widget.LinearLayout
++import android.widget.ScrollView
+ import android.widget.Toolbar
+ import androidx.activity.OnBackPressedCallback
+ import androidx.core.graphics.Insets
+ import androidx.core.view.ViewCompat
++import androidx.core.view.WindowCompat
++import androidx.core.view.WindowInsetsAnimationCompat
+ import androidx.core.view.WindowInsetsCompat
+ import androidx.core.view.doOnLayout
+ import androidx.core.view.doOnNextLayout
+@@ -26,6 +35,9 @@ import com.google.android.material.shape.CornerFamily
+ import com.google.android.material.shape.MaterialShapeDrawable
+ import com.google.android.material.shape.ShapeAppearanceModel
+ import com.margelo.nitro.core.callOnUI
++import com.margelo.nitro.renderer.ViewState
++import kotlin.math.abs
++import kotlin.math.roundToInt
+ 
+ class ModalSheet : BottomSheetDialogFragment() {
+   lateinit var screen: HybridNavigationScreen
+@@ -34,6 +46,23 @@ class ModalSheet : BottomSheetDialogFragment() {
+   private lateinit var toolbar: Toolbar
+   private lateinit var content: FragmentContainerView
+   private var defaultShape: ShapeAppearanceModel? = null
++  private val isAutoFit: Boolean
++    get() = screen.sheetAllowedDetents == null
++  private var autoFitAttached = false
++  private var hasInitialMeasure = false
++  private var lastDesiredContentPx = 0
++  private var lastLayoutHeightPx = 0
++  private var lastTargetHeightPx = 0
++  private var currentImePaddingPx = 0
++  private var latestTopInsetPx = 0
++  private var imeAnimationActive = false
++  private var isUserDragging = false
++  private var heightAnimator: ValueAnimator? = null
++  private var globalLayoutListener: ViewTreeObserver.OnGlobalLayoutListener? = null
++  private var preDrawListener: ViewTreeObserver.OnPreDrawListener? = null
++  private var sheetCallback: BottomSheetBehavior.BottomSheetCallback? = null
++  private var insetsTarget: View? = null
++  private val heightInterpolator = PathInterpolator(0.2f, 0f, 0f, 1f)
+   private val back =
+     object : OnBackPressedCallback(false) {
+       override fun handleOnBackPressed() {
+@@ -42,7 +71,17 @@ class ModalSheet : BottomSheetDialogFragment() {
      }
  
    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
@@ -340,16 +404,429 @@ index b9f79185701b9cc09c73b2583cc67bf3dceda556..99ac6a43269004c062eb351defd9f019
      dialog.dismissWithAnimation = true
      // Back goes to the sheet's window while it's open, so the screen's own Back handler is listened for here.
      dialog.onBackPressedDispatcher.addCallback(this, back)
-@@ -139,7 +149,9 @@ class ModalSheet : BottomSheetDialogFragment() {
-     }
-     handle.visibility = if (screen.sheetGrabberVisible ?: true) View.VISIBLE else View.GONE
+@@ -90,7 +129,8 @@ class ModalSheet : BottomSheetDialogFragment() {
+ 
+   override fun onStart() {
+     super.onStart()
+-    // Material sheets are only as tall as their content, so this one is stretched to fill the screen.
++    // Material sheets are only as tall as their content, so start at MATCH_PARENT so the
++    // FragmentContainerView (height=0, weight=1) lays out before the first pre-draw auto-fit.
+     val dialog = requireDialog() as BottomSheetDialog
      val sheet = dialog.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)!!
+     sheet.layoutParams.height = ViewGroup.LayoutParams.MATCH_PARENT
+@@ -108,10 +148,35 @@ class ModalSheet : BottomSheetDialogFragment() {
+     dialog.behavior.state = openingState()
+   }
+ 
++  override fun onStop() {
++    detachAutoFit()
++    super.onStop()
++  }
++
+   /** Applies the screen's sheet heights, grabber and corners. */
+   fun updateSheet() {
+-    val dialog = requireDialog() as BottomSheetDialog
++    val dialog = dialog as? BottomSheetDialog ?: return
+     val behavior = dialog.behavior
++    val sheet = dialog.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet) ?: return
++    handle.visibility = if (screen.sheetGrabberVisible ?: true) View.VISIBLE else View.GONE
 +    // Clip the screen inside the sheet to the rounded shape so it stays visible while it detaches.
 +    sheet.clipToOutline = true
-     sheet.doOnLayout { updateCorners(it.background as MaterialShapeDrawable) }
++    sheet.doOnLayout { updateCorners(it.background as MaterialShapeDrawable) }
++
++    if (isAutoFit) {
++      behavior.isFitToContents = true
++      behavior.skipCollapsed = true
++      attachAutoFit(dialog, sheet)
++      syncAutoFitHeight(animate = hasInitialMeasure)
++      return
++    }
++
++    detachAutoFit()
++    if (sheet.paddingBottom != 0) {
++      sheet.setPadding(sheet.paddingLeft, sheet.paddingTop, sheet.paddingRight, 0)
++    }
++    sheet.translationY = 0f
++    sheet.layoutParams.height = ViewGroup.LayoutParams.MATCH_PARENT
+     val window = requireActivity().window.decorView
+     val detents = screen.sheetDetents
+     val heights = detents.map { (window.height * it).toInt() }
+@@ -137,12 +202,372 @@ class ModalSheet : BottomSheetDialogFragment() {
+         behavior.expandedOffset = window.height - heights[2]
+       }
+     }
+-    handle.visibility = if (screen.sheetGrabberVisible ?: true) View.VISIBLE else View.GONE
+-    val sheet = dialog.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)!!
+-    sheet.doOnLayout { updateCorners(it.background as MaterialShapeDrawable) }
++  }
++
++  private fun attachAutoFit(dialog: BottomSheetDialog, sheet: View) {
++    if (autoFitAttached) return
++    autoFitAttached = true
++
++    dialog.window?.let { win ->
++      WindowCompat.setDecorFitsSystemWindows(win, false)
++      win.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
++    }
++
++    val callback = object : BottomSheetBehavior.BottomSheetCallback() {
++      override fun onStateChanged(bottomSheet: View, newState: Int) {
++        if (newState == BottomSheetBehavior.STATE_DRAGGING) {
++          isUserDragging = true
++          if (heightAnimator != null) {
++            heightAnimator?.cancel()
++            heightAnimator = null
++            if (lastTargetHeightPx > 0) {
++              commitSheetLayoutHeight(bottomSheet, dialog.behavior, lastTargetHeightPx)
++              bottomSheet.translationY = 0f
++            }
++          }
++        } else if (
++          newState == BottomSheetBehavior.STATE_EXPANDED ||
++          newState == BottomSheetBehavior.STATE_COLLAPSED ||
++          newState == BottomSheetBehavior.STATE_HALF_EXPANDED
++        ) {
++          isUserDragging = false
++        }
++      }
++
++      override fun onSlide(bottomSheet: View, slideOffset: Float) = Unit
++    }
++    dialog.behavior.addBottomSheetCallback(callback)
++    sheetCallback = callback
++
++    val target = dialog.findViewById<View>(com.google.android.material.R.id.coordinator) ?: sheet
++    insetsTarget = target
++    ViewCompat.getRootWindowInsets(target)?.let { initialInsets ->
++      updateInsetsCache(initialInsets)
++    }
++
++    ViewCompat.setOnApplyWindowInsetsListener(target) { _, insets ->
++      val imeChanged = updateInsetsCache(insets)
++      if (!imeAnimationActive && imeChanged) {
++        applyImeImmediate()
++      }
++      insets
++    }
++
++    val imeMask = WindowInsetsCompat.Type.ime()
++    ViewCompat.setWindowInsetsAnimationCallback(
++      target,
++      object : WindowInsetsAnimationCompat.Callback(DISPATCH_MODE_CONTINUE_ON_SUBTREE) {
++        override fun onPrepare(animation: WindowInsetsAnimationCompat) {
++          if (animation.typeMask and imeMask != 0) {
++            imeAnimationActive = true
++          }
++        }
++
++        override fun onProgress(
++          insets: WindowInsetsCompat,
++          runningAnimations: MutableList<WindowInsetsAnimationCompat>,
++        ): WindowInsetsCompat {
++          if (imeAnimationActive) {
++            updateInsetsCache(insets)
++            applyImeImmediate()
++          }
++          return insets
++        }
++
++        override fun onEnd(animation: WindowInsetsAnimationCompat) {
++          if (animation.typeMask and imeMask != 0) {
++            imeAnimationActive = false
++            ViewCompat.getRootWindowInsets(target)?.let { finalInsets ->
++              updateInsetsCache(finalInsets)
++            }
++            applyImeImmediate()
++            syncAutoFitHeight(animate = false)
++          }
++        }
++      },
++    )
++
++    val rootView = view ?: return
++    val layoutListener = ViewTreeObserver.OnGlobalLayoutListener {
++      if (isAutoFit) {
++        syncAutoFitHeight(animate = hasInitialMeasure)
++      }
++    }
++    rootView.viewTreeObserver.addOnGlobalLayoutListener(layoutListener)
++    globalLayoutListener = layoutListener
++
++    val preDraw = object : ViewTreeObserver.OnPreDrawListener {
++      override fun onPreDraw(): Boolean {
++        if (!isAutoFit) {
++          removePreDrawListener()
++          return true
++        }
++        val measured = measureDesiredContentHeightPx()
++        if (measured <= 0) return true
++        val changed = applyInitialMeasure(measured)
++        hasInitialMeasure = true
++        removePreDrawListener()
++        return !changed
++      }
++    }
++    rootView.viewTreeObserver.addOnPreDrawListener(preDraw)
++    preDrawListener = preDraw
++  }
++
++  private fun removePreDrawListener() {
++    val listener = preDrawListener ?: return
++    preDrawListener = null
++    val observer = view?.viewTreeObserver
++    if (observer != null && observer.isAlive) {
++      observer.removeOnPreDrawListener(listener)
++    }
++  }
++
++  private fun detachAutoFit() {
++    heightAnimator?.cancel()
++    heightAnimator = null
++    removePreDrawListener()
++    globalLayoutListener?.let { listener ->
++      val observer = view?.viewTreeObserver
++      if (observer != null && observer.isAlive) {
++        observer.removeOnGlobalLayoutListener(listener)
++      }
++    }
++    globalLayoutListener = null
++    sheetCallback?.let { cb ->
++      (dialog as? BottomSheetDialog)?.behavior?.removeBottomSheetCallback(cb)
++    }
++    sheetCallback = null
++    insetsTarget?.let { target ->
++      ViewCompat.setWindowInsetsAnimationCallback(target, null)
++      ViewCompat.setOnApplyWindowInsetsListener(target, null)
++    }
++    insetsTarget = null
++    autoFitAttached = false
++    hasInitialMeasure = false
++    imeAnimationActive = false
++    isUserDragging = false
++    lastDesiredContentPx = 0
++    lastLayoutHeightPx = 0
++    lastTargetHeightPx = 0
++    currentImePaddingPx = 0
++  }
++
++  private fun updateInsetsCache(insets: WindowInsetsCompat): Boolean {
++    val topTypes = WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.displayCutout()
++    latestTopInsetPx = insets.getInsets(topTypes).top
++    val imeBottom = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
++    val navBottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
++    val nextImePadding = if (imeBottom > 0) (imeBottom - navBottom).coerceAtLeast(0) else 0
++    val changed = nextImePadding != currentImePaddingPx
++    currentImePaddingPx = nextImePadding
++    return changed
++  }
++
++  private fun applyImeImmediate() {
++    val dialog = dialog as? BottomSheetDialog ?: return
++    val sheet = dialog.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet) ?: return
++    if (sheet.paddingBottom != currentImePaddingPx) {
++      sheet.setPadding(sheet.paddingLeft, sheet.paddingTop, sheet.paddingRight, currentImePaddingPx)
++    }
++    val desired = measureDesiredContentHeightPx().takeIf { it > 0 } ?: lastDesiredContentPx
++    if (desired <= 0) return
++    lastDesiredContentPx = desired
++    val targetPx = computeTargetSheetHeightPx(sheet, desired)
++    if (targetPx <= 0) return
++    heightAnimator?.cancel()
++    heightAnimator = null
++    lastTargetHeightPx = targetPx
++    sheet.translationY = 0f
++    commitSheetLayoutHeight(sheet, dialog.behavior, targetPx)
++  }
++
++  private fun applyInitialMeasure(desiredContentPx: Int): Boolean {
++    val dialog = dialog as? BottomSheetDialog ?: return false
++    val sheet = dialog.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet) ?: return false
++    lastDesiredContentPx = desiredContentPx
++    val targetPx = computeTargetSheetHeightPx(sheet, desiredContentPx)
++    if (targetPx <= 0) return false
++    val changed = targetPx != lastLayoutHeightPx || sheet.height != targetPx
++    lastTargetHeightPx = targetPx
++    if (sheet.paddingBottom != currentImePaddingPx) {
++      sheet.setPadding(sheet.paddingLeft, sheet.paddingTop, sheet.paddingRight, currentImePaddingPx)
++    }
++    sheet.translationY = 0f
++    commitSheetLayoutHeight(sheet, dialog.behavior, targetPx)
++    return changed
++  }
++
++  private fun syncAutoFitHeight(animate: Boolean) {
++    val dialog = dialog as? BottomSheetDialog ?: return
++    val sheet = dialog.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet) ?: return
++    val desired = measureDesiredContentHeightPx()
++    if (desired <= 0) return
++    lastDesiredContentPx = desired
++    val targetPx = computeTargetSheetHeightPx(sheet, desired)
++    if (targetPx <= 0) return
++
++    if (lastTargetHeightPx > 0 && abs(targetPx - lastTargetHeightPx) < 2) return
++
++    if (!animate || !hasInitialMeasure || imeAnimationActive || isUserDragging || lastLayoutHeightPx <= 0) {
++      heightAnimator?.cancel()
++      heightAnimator = null
++      lastTargetHeightPx = targetPx
++      sheet.translationY = 0f
++      commitSheetLayoutHeight(sheet, dialog.behavior, targetPx)
++      return
++    }
++
++    animateSheetHeightTo(sheet, dialog.behavior, targetPx)
++  }
++
++  private fun animateSheetHeightTo(sheet: View, behavior: BottomSheetBehavior<*>, targetPx: Int) {
++    val currentLayoutPx = if (lastLayoutHeightPx > 0) lastLayoutHeightPx else sheet.height
++    if (currentLayoutPx <= 0) {
++      lastTargetHeightPx = targetPx
++      commitSheetLayoutHeight(sheet, behavior, targetPx)
++      return
++    }
++    val startVisualHeight = (currentLayoutPx - sheet.translationY).roundToInt()
++    heightAnimator?.cancel()
++    heightAnimator = null
++    lastTargetHeightPx = targetPx
++
++    if (abs(targetPx - startVisualHeight) < 2) {
++      sheet.translationY = 0f
++      commitSheetLayoutHeight(sheet, behavior, targetPx)
++      return
++    }
++
++    if (targetPx > currentLayoutPx) {
++      // Growing: commit final layout height once and glide the surface up via GPU translationY.
++      commitSheetLayoutHeight(sheet, behavior, targetPx)
++      val startTranslation = (targetPx - startVisualHeight).toFloat()
++      sheet.translationY = startTranslation
++      val animator = ValueAnimator.ofFloat(startTranslation, 0f).apply {
++        duration = 240L
++        interpolator = heightInterpolator
++        addUpdateListener { sheet.translationY = it.animatedValue as Float }
++        addListener(object : AnimatorListenerAdapter() {
++          private var cancelled = false
++          override fun onAnimationCancel(animation: Animator) {
++            cancelled = true
++          }
++          override fun onAnimationEnd(animation: Animator) {
++            if (heightAnimator === animation) heightAnimator = null
++            if (!cancelled) sheet.translationY = 0f
++          }
++        })
++      }
++      heightAnimator = animator
++      animator.start()
++    } else {
++      // Shrinking: glide the surface down via GPU translationY, then commit final height on end.
++      val startTranslation = sheet.translationY
++      val endTranslation = (currentLayoutPx - targetPx).toFloat()
++      val animator = ValueAnimator.ofFloat(startTranslation, endTranslation).apply {
++        duration = 200L
++        interpolator = heightInterpolator
++        addUpdateListener { sheet.translationY = it.animatedValue as Float }
++        addListener(object : AnimatorListenerAdapter() {
++          private var cancelled = false
++          override fun onAnimationCancel(animation: Animator) {
++            cancelled = true
++          }
++          override fun onAnimationEnd(animation: Animator) {
++            if (heightAnimator === animation) heightAnimator = null
++            if (!cancelled) {
++              commitSheetLayoutHeight(sheet, behavior, targetPx)
++              sheet.translationY = 0f
++            }
++          }
++        })
++      }
++      heightAnimator = animator
++      animator.start()
++    }
++  }
++
++  private fun commitSheetLayoutHeight(sheet: View, behavior: BottomSheetBehavior<*>, heightPx: Int) {
++    lastLayoutHeightPx = heightPx
++    behavior.maxHeight = heightPx
++    if (sheet.layoutParams.height != heightPx) {
++      sheet.layoutParams.height = heightPx
++      sheet.requestLayout()
++    }
++  }
++
++  private fun minSheetHeightPx(): Int {
++    return (160 * resources.displayMetrics.density).roundToInt()
++  }
++
++  private fun computeTargetSheetHeightPx(sheet: View, desiredContentPx: Int): Int {
++    val parentHeight = (sheet.parent as? View)?.height?.takeIf { it > 0 }
++      ?: requireActivity().window.decorView.height
++    if (parentHeight <= 0) return 0
++    val topInset = latestTopInsetPx.takeIf { it > 0 }
++      ?: ViewCompat.getRootWindowInsets(sheet)
++        ?.getInsets(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.displayCutout())
++        ?.top
++      ?: 0
++    val topMargin = (12 * resources.displayMetrics.density).roundToInt()
++    val minHeight = minSheetHeightPx()
++    val maxHeight = (parentHeight - topInset - topMargin).coerceAtLeast(minHeight)
++    return (desiredContentPx + currentImePaddingPx).coerceIn(minHeight, maxHeight)
++  }
++
++  private fun measureDesiredContentHeightPx(): Int {
++    val bodyPx = measureDesiredHeightPx(screen.nativeState.view)
++    if (bodyPx <= 0) return 0
++    val handlePx = if (handle.visibility == View.VISIBLE) {
++      when {
++        handle.height > 0 -> handle.height
++        handle.measuredHeight > 0 -> handle.measuredHeight
++        else -> (28 * resources.displayMetrics.density).roundToInt()
++      }
++    } else 0
++    val toolbarPx = if (toolbar.visibility == View.VISIBLE) {
++      if (toolbar.height > 0) toolbar.height else toolbar.measuredHeight
++    } else 0
++    return handlePx + toolbarPx + bodyPx
++  }
++
++  private fun measureDesiredHeightPx(view: View): Int {
++    if (view.visibility == View.GONE) return 0
++    if (view is ScrollView) {
++      val scrollContent = if (view.childCount > 0) view.getChildAt(0) else null
++      val state = scrollContent?.tag as? ViewState
++      if (state != null && state.layoutFrame.height > 0.0) {
++        return (state.layoutFrame.height * state.density).roundToInt()
++      }
++      return scrollContent?.measuredHeight ?: view.measuredHeight
++    }
++    if (view is ViewGroup && containsScrollView(view)) {
++      var total = 0
++      for (index in 0 until view.childCount) {
++        total += measureDesiredHeightPx(view.getChildAt(index))
++      }
++      return total
++    }
++    val state = view.tag as? ViewState
++    if (state != null && state.layoutFrame.height > 0.0) {
++      return (state.layoutFrame.height * state.density).roundToInt()
++    }
++    return view.measuredHeight
++  }
++
++  private fun containsScrollView(group: ViewGroup): Boolean {
++    for (index in 0 until group.childCount) {
++      val child = group.getChildAt(index)
++      if (child.visibility == View.GONE) continue
++      if (child is ScrollView) return true
++      if (child is ViewGroup && containsScrollView(child)) return true
++    }
++    return false
    }
  
    private fun openingState(): Int {
++    if (isAutoFit) return BottomSheetBehavior.STATE_EXPANDED
+     val count = screen.sheetDetents.size
+     val index = screen.sheetInitialDetentIndex?.toInt() ?: 0
+     val position = if (index == -1) count - 1 else index
 diff --git a/node_modules/nitro-ui-navigation/android/src/main/java/com/margelo/nitro/navigation/OverlayNavigationMode.kt b/android/src/main/java/com/margelo/nitro/navigation/OverlayNavigationMode.kt
 new file mode 100644
 index 0000000000000000000000000000000000000000..3f110248ccfaff4d04f10f4d87f3f18ac0d9a61c

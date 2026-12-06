@@ -83,7 +83,7 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
   const [amount, setAmount] = useState(prefill?.amount ?? 0)
   const [error, setError] = useState('')
   const [uncertain, setUncertain] = useState(false)
-  const [quickOpen, setQuickOpen] = useState(false)
+  const [, setQuickOpen] = useState(false)
   const [completed, setCompleted] = useState<{ from: PocketId; amount: number } | null>(null)
   const saving = useRef(false)
 
@@ -116,8 +116,6 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
       }
     })
   }, [amount, sourceBalance, uncertain])
-
-  const viewState = `${completed ? 'success' : 'form'}:${quickOpen}:${canTransfer}:${Boolean(error)}:${exceeds}:${from}`
 
   const save = () => {
     if (saving.current || !canTransfer) return
@@ -152,7 +150,6 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
 
   return (
     <SheetFormLayout
-      remeasureKey={viewState}
       title={completed ? 'Transferencia registrada' : 'Transferir entre bolsillos'}
       onClose={() => navigation.goBack()}
     >

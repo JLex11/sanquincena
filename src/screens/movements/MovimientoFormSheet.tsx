@@ -458,7 +458,6 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
               setSelectedCardId(undefined)
               setPocketId(choice === 'pocket:remunerated' ? 'remunerated' : 'operating')
             }
-            navigation.setOptions({ sheetAllowedDetents: [1], sheetInitialDetentIndex: 0 })
             setContext('form')
           }}
         />

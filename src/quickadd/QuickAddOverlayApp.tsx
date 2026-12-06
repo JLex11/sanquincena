@@ -20,7 +20,7 @@ import { MovimientoFormSheet } from '../screens/movements/MovimientoFormSheet'
 import { TransferirBolsillosSheet } from '../screens/movements/TransferirBolsillosSheet'
 import { FinancialStoreProvider } from '../state/FinancialStore'
 import { RecurrenceProvider } from '../state/RecurrenceStore'
-import { hairlineBorderLayout, hairlineBorderStyle, useTheme } from '../theme/tokens'
+import { hairlineBorderLayout, hairlineBorderStyle, radii, useTheme } from '../theme/tokens'
 
 type OverlayParamList = RootStackParamList & { QuickAddOverlayHome: undefined }
 
@@ -28,9 +28,8 @@ const Overlay = createStackNavigator<OverlayParamList>()
 
 const sheetOptions = {
   headerShown: false,
-  sheetAllowedDetents: [0.9, 1],
-  sheetInitialDetentIndex: 'last' as const,
   sheetGrabberVisible: true,
+  sheetCornerRadius: radii['2xl'],
 }
 
 const CARD_WIDTH = 268

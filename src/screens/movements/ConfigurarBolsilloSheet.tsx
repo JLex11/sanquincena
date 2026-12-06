@@ -46,7 +46,7 @@ export function ConfigurarBolsilloSheet({
   const [rate, setRate] = useState(initialRate)
   const [error, setError] = useState('')
   const [saveError, setSaveError] = useState('')
-  const [quickOpen, setQuickOpen] = useState(false)
+  const [, setQuickOpen] = useState(false)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const saving = useRef(false)
   const parsedRate = parseRate(rate)
@@ -126,7 +126,6 @@ export function ConfigurarBolsilloSheet({
           />
         ) : undefined
       }
-      remeasureKey={`${confirmDiscard}:${quickOpen}:${Boolean(error)}:${Boolean(saveError)}:${parsedRate === null}:${balance <= 0}:${parsedRate === 0}`}
     >
       {confirmDiscard ? (
         <>

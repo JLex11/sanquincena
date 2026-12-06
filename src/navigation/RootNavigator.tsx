@@ -57,8 +57,6 @@ const stackOptions = {
 }
 const sheetOptions = {
   headerShown: false,
-  sheetAllowedDetents: [0.9, 1],
-  sheetInitialDetentIndex: 'last' as const,
   sheetGrabberVisible: true,
   sheetCornerRadius: radii['2xl'],
 }

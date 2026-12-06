@@ -36,6 +36,7 @@ Fecha de revisión: 2026-12-05. Versión instalada: NitroUI 0.3.0.
 | Fondo transparente del overlay | `OverlayNavigationMode` deja que la Activity translúcida de alta rápida muestre la app de fondo. Solo se activa en el proceso `:quickadd`. |
 | Intento de cierre de sheets | `onSheetDismissAttempt` intercepta el cierre interactivo para proteger borradores; no impide el cierre programático. Mantener los bindings Nitrogen sincronizados con el spec. |
 | Esquinas redondeadas de sheets | `ModalSheet` activa `clipToOutline` sobre la forma nativa. Sin el recorte, el fondo cuadrado del host de la pantalla tapa el redondeo de `sheetCornerRadius` al arrastrar el sheet. |
+| Altura dinámica e IME de sheets (Android) | `ModalSheet` observa el layout real del contenido (`ScrollViewContent` + header/footer/grabber) cuando `sheetAllowedDetents` no fija detents, anima los cambios de altura en GPU (`translationY`, sin re-renders JS por frame) y sincroniza el sheet con el teclado mediante `WindowInsetsAnimationCompat` manteniendo la altura de contenido hasta topar arriba. |
 
 ### `nitro-mmkv@0.3.0.patch`
 
