@@ -139,6 +139,9 @@ export function analyzeMessage(
     ...(balance.balanceAfter !== undefined ? { balanceAfter: balance.balanceAfter } : {}),
     ...(reference.reference !== undefined ? { reference: reference.reference } : {}),
     isInstallment: direction.isInstallment,
+    ...(direction.installmentsCount !== undefined
+      ? { installmentsCount: direction.installmentsCount }
+      : {}),
     confidence,
     evidence: {
       amount: selection.token.span,

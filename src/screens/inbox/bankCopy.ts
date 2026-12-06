@@ -1,3 +1,4 @@
+import type { InboxRegistration } from '../../domain/inbox/inboxItem'
 import type {
   RejectReason,
   ReviewReason,
@@ -83,10 +84,37 @@ export function cashEffectCopy(
     : 'Solo historial: tu saldo ya está conciliado y no se descuenta otra vez.'
 }
 
+export function installmentsLabel(count: number): string {
+  return count === 1 ? '1 cuota' : `${count} cuotas`
+}
+
+export function cardPurchaseEffectCopy(cardName: string, installmentsTotal: number): string {
+  return `Se cargará a ${cardName} (${installmentsLabel(installmentsTotal)}). No descuenta del bolsillo operativo hoy.`
+}
+
+export function cardPaymentEffectCopy(cardName: string, affectsCash: boolean): string {
+  return affectsCash
+    ? `Aplicará el pago a ${cardName} y lo descontará del bolsillo operativo.`
+    : `Aplicará el pago a ${cardName} sin tocar el bolsillo operativo.`
+}
+
+export function unmatchedCardPaymentCopy(): string {
+  return 'No encontramos una tarjeta de crédito que coincida. Agrega los últimos 4 dígitos en Deudas para confirmar este pago.'
+}
+
 export function registeredCashCopy(
   direction: TransactionDirection | undefined,
   affectsCash: boolean | undefined,
+  registrationKind?: InboxRegistration['kind'],
 ): string {
+  if (registrationKind === 'card_purchase') {
+    return 'Registrado en tarjeta de crédito. El saldo operativo no cambió.'
+  }
+  if (registrationKind === 'card_payment') {
+    return affectsCash === false
+      ? 'Pago aplicado a la tarjeta (solo historial).'
+      : 'Pago aplicado a la tarjeta y descontado del bolsillo operativo.'
+  }
   if (affectsCash === false) return 'Solo historial: el saldo no cambió.'
   return direction === 'income'
     ? 'Se sumó al bolsillo operativo.'

@@ -4,6 +4,7 @@ import {
   generateDebtSchedule,
   nextPaymentMonthStart,
 } from './amortization'
+import { usesVariableCardSchedule } from './cardBilling'
 import { addDaysISO, clampDayOfMonth, daysBetweenISO } from './format'
 import { eaToDailyRate, eaToMonthlyRate } from './rates'
 import { isRuleOccurrence, ruleOccurrenceDatesBetween } from './ruleSchedule'
@@ -47,6 +48,8 @@ interface QueuedEvent {
   toPocketId?: PocketId
   ruleId?: string
   debtId?: string
+  cardPlanId?: string
+  installmentsTotal?: number
   receivableId?: string
   transferId?: string
   paid: boolean
@@ -436,10 +439,23 @@ export function projectCashFlow(
     const runners = activeDebts
       .map((debt, index) => {
         const safeDay = clampPaymentDay(debt.paymentDay)
-        const startSlot = nextPaymentMonthStart(
-          debt.scheduleStartDateISO ?? state.anchorDateISO,
-          safeDay,
-        )
+        const scheduleStart = debt.scheduleStartDateISO ?? state.anchorDateISO
+        const startSlot = nextPaymentMonthStart(scheduleStart, safeDay)
+        let scheduledByDate: Map<string, number> | undefined
+        if (usesVariableCardSchedule(debt)) {
+          const elapsedMonths = Math.max(
+            0,
+            (startYM.year - parseYearMonthDay(scheduleStart).year) * 12 +
+              startYM.month -
+              parseYearMonthDay(scheduleStart).month,
+          )
+          const baseSchedule = generateDebtSchedule(
+            debt,
+            scheduleStart,
+            horizonMonths + elapsedMonths,
+          )
+          scheduledByDate = new Map(baseSchedule.rows.map((r) => [r.dateISO, r.payment]))
+        }
         return {
           debt,
           index,
@@ -448,6 +464,7 @@ export function projectCashFlow(
           rawPayment: Number.isFinite(debt.monthlyPayment)
             ? Math.max(0, Math.round(debt.monthlyPayment))
             : 0,
+          scheduledByDate,
           safeDay,
           curYear: startSlot.year,
           curMonth: startSlot.month,
@@ -475,7 +492,8 @@ export function projectCashFlow(
 
         const dateISO = clampDayOfMonth(runner.curYear, runner.curMonth, runner.safeDay)
         const interest = Math.round(runner.balance * runner.monthlyRate)
-        const basePay = Math.min(runner.rawPayment, runner.balance + interest)
+        const plannedPayment = runner.scheduledByDate?.get(dateISO) ?? runner.rawPayment
+        const basePay = Math.min(plannedPayment, runner.balance + interest)
         const remainingNeeded = Math.max(0, runner.balance + interest - basePay)
         const extraApplied = dateISO < startDateISO ? 0 : Math.min(extraPool, remainingNeeded)
         const payment = basePay + extraApplied
@@ -516,6 +534,41 @@ export function projectCashFlow(
       }
 
       if (!anyRemaining) break
+    }
+  }
+
+  // 3b. Emit non-reversed card purchases as history events without touching cash
+  // (their cash outflow happens on each billing cycle's paymentDay).
+  for (const debt of state.debts) {
+    if (debt.kind !== 'credit_card' || !debt.installmentPlans?.length) continue
+    for (const plan of debt.installmentPlans) {
+      if (plan.reversed || !Number.isFinite(plan.principalAmount) || plan.principalAmount <= 0) {
+        continue
+      }
+      if (plan.purchaseDateISO > endDateISO) continue
+      const effectiveDateISO = latestISO(plan.purchaseDateISO, startDateISO)
+      const uniqueKey = claimUniqueKey(`card_purchase:${debt.id}:${plan.id}`)
+      addQueuedEvent(eventsByDate, effectiveDateISO, {
+        source: 'card_purchase',
+        orderPriority: 0,
+        id: uniqueKey,
+        key: uniqueKey,
+        dateISO: effectiveDateISO,
+        scheduledDateISO: plan.purchaseDateISO,
+        originalDateISO: plan.purchaseDateISO,
+        kind: 'expense',
+        title: plan.title,
+        category: plan.category || 'Tarjeta',
+        signedAmount: 0,
+        displayAmount: -Math.round(plan.principalAmount),
+        pocketId: 'operating',
+        debtId: debt.id,
+        cardPlanId: plan.id,
+        installmentsTotal: plan.installmentsTotal,
+        paid: true,
+        skipped: false,
+        isException: false,
+      })
     }
   }
 
@@ -677,6 +730,10 @@ export function projectCashFlow(
           if (ev.toPocketId !== undefined) timelineEvent.toPocketId = ev.toPocketId
           if (ev.ruleId !== undefined) timelineEvent.ruleId = ev.ruleId
           if (ev.debtId !== undefined) timelineEvent.debtId = ev.debtId
+          if (ev.cardPlanId !== undefined) timelineEvent.cardPlanId = ev.cardPlanId
+          if (ev.installmentsTotal !== undefined) {
+            timelineEvent.installmentsTotal = ev.installmentsTotal
+          }
           if (ev.receivableId !== undefined) timelineEvent.receivableId = ev.receivableId
           if (ev.transferId !== undefined) timelineEvent.transferId = ev.transferId
           if (ev.interestAmount !== undefined) timelineEvent.interestAmount = ev.interestAmount

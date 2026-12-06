@@ -61,7 +61,17 @@ export interface ReceiptContextValue {
   confirm: (
     id: string,
     draft: MovementDraft,
-    options?: { affectsCash?: boolean },
+    options?: {
+      affectsCash?: boolean
+      cardPurchase?: {
+        debtId: string
+        installmentsTotal: number
+        interestFree?: boolean
+      }
+      cardPayment?: {
+        debtId: string
+      }
+    },
   ) => ReceiptConfirmResult
   ignore: (id: string) => void
   undo: (id: string) => void
@@ -217,7 +227,12 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
   const anchorDateISO = useAnchorDateISO()
   const ledger = useLedger()
   const { items: inboxItems } = useInbox()
-  const { confirm: confirmDraft, undo: undoReceipt } = useInboxActions()
+  const {
+    confirm: confirmDraft,
+    confirmCardPurchase,
+    confirmCardPayment,
+    undo: undoReceipt,
+  } = useInboxActions()
 
   const scanner = useMemo(() => new ReceiptScanner(), [])
   const storeRef = useRef<SyncKeyValueStore | null>(null)
@@ -590,7 +605,17 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
     (
       id: string,
       draft: MovementDraft,
-      options?: { affectsCash?: boolean },
+      options?: {
+        affectsCash?: boolean
+        cardPurchase?: {
+          debtId: string
+          installmentsTotal: number
+          interestFree?: boolean
+        }
+        cardPayment?: {
+          debtId: string
+        }
+      },
     ): ReceiptConfirmResult => {
       const item = itemsRef.current.find((entry) => entry.id === id)
       if (item === undefined || !isOpenReceipt(item)) {
@@ -606,7 +631,21 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
         options?.affectsCash ??
         (draft.startDateISO ?? observation?.occurredAtISO ?? todayRef.current) >=
           anchorDateRef.current
-      const outcome = confirmDraft(draft, { affectsCash })
+      const outcome =
+        options?.cardPayment !== undefined
+          ? confirmCardPayment(
+              options.cardPayment.debtId,
+              draft.amount ?? observation?.amount ?? 0,
+              affectsCash,
+            )
+          : options?.cardPurchase !== undefined
+            ? confirmCardPurchase(
+                options.cardPurchase.debtId,
+                draft,
+                options.cardPurchase.installmentsTotal,
+                options.cardPurchase.interestFree,
+              )
+            : confirmDraft(draft, { affectsCash })
       if (!outcome.ok) {
         patchItem(id, { error: outcome.error ?? 'No se pudo registrar el movimiento.' })
         return outcome
@@ -624,7 +663,7 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
       })
       return outcome
     },
-    [confirmDraft, patchItem],
+    [confirmCardPayment, confirmCardPurchase, confirmDraft, patchItem],
   )
 
   const deleteFiles = useCallback(
@@ -662,6 +701,24 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
       if (registration === undefined) return
 
       if (
+        registration.kind === 'card_purchase' &&
+        registration.debtId !== undefined &&
+        registration.planId !== undefined
+      ) {
+        undoReceipt({
+          kind: 'card_purchase',
+          summary: '',
+          debtId: registration.debtId,
+          planId: registration.planId,
+        })
+      } else if (registration.kind === 'card_payment' && registration.debtId !== undefined) {
+        undoReceipt({
+          kind: 'card_payment',
+          summary: '',
+          debtId: registration.debtId,
+          affectsCash: registration.affectsCash,
+        })
+      } else if (
         registration.affectsCash &&
         registration.ruleId !== undefined &&
         registration.occurrenceKey !== undefined

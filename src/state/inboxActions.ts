@@ -19,6 +19,18 @@ export type InboxReceipt =
       occurrenceKey: string
       effectiveDateISO: string
     }
+  | {
+      kind: 'card_purchase'
+      summary: string
+      debtId: string
+      planId: string
+    }
+  | {
+      kind: 'card_payment'
+      summary: string
+      debtId: string
+      affectsCash: boolean
+    }
 
 export interface InboxConfirmResult {
   ok: boolean
@@ -32,7 +44,16 @@ export interface InboxConfirmResult {
  * affectBalance=false, so the balance is not debited twice.
  */
 export function useInboxActions() {
-  const { upsertRule, deleteRule, toggleOccurrencePaid, todayISO } = useFinancialStore()
+  const {
+    upsertRule,
+    deleteRule,
+    toggleOccurrencePaid,
+    recordCardPurchase,
+    reverseCardPurchase,
+    payDebtInstallment,
+    undoDebtInstallment,
+    todayISO,
+  } = useFinancialStore()
   const { execute, undo: undoChat } = useChatActions()
 
   const confirm = (draft: MovementDraft, options: InboxConfirmOptions): InboxConfirmResult => {
@@ -79,16 +100,90 @@ export function useInboxActions() {
     }
   }
 
+  const confirmCardPurchase = (
+    debtId: string,
+    draft: MovementDraft,
+    installmentsTotal: number,
+    interestFree?: boolean,
+  ): InboxConfirmResult => {
+    const missing = validateDraft(draft)
+    if (missing.length > 0) {
+      return { ok: false, error: 'Falta completar el movimiento.' }
+    }
+
+    const purchaseDateISO = draft.startDateISO ?? todayISO
+    const title = draft.title?.trim() || 'Compra con tarjeta'
+    const amount = draft.amount ?? 0
+    const category = draft.category?.trim() ?? ''
+    const result = recordCardPurchase({
+      debtId,
+      title,
+      amount,
+      category,
+      purchaseDateISO,
+      installmentsTotal,
+      ...(interestFree !== undefined ? { interestFree } : {}),
+    })
+    if (!result.ok) {
+      return { ok: false, error: result.error }
+    }
+
+    const installmentsLabel = installmentsTotal === 1 ? '1 cuota' : `${installmentsTotal} cuotas`
+    const dateLabel = formatSpanishDate(purchaseDateISO, 'short')
+    return {
+      ok: true,
+      receipt: {
+        kind: 'card_purchase',
+        summary: `Compra a tarjeta · ${title} · ${installmentsLabel} · ${dateLabel}`,
+        debtId,
+        planId: result.plan.id,
+      },
+    }
+  }
+
+  const confirmCardPayment = (
+    debtId: string,
+    amount: number,
+    affectsCash: boolean,
+  ): InboxConfirmResult => {
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return { ok: false, error: 'El monto debe ser mayor a $0.' }
+    }
+    const result = payDebtInstallment(debtId, undefined, affectsCash, amount)
+    if (!result.ok) {
+      return { ok: false, error: result.error ?? 'No se pudo registrar el pago de tarjeta.' }
+    }
+    return {
+      ok: true,
+      receipt: {
+        kind: 'card_payment',
+        summary: affectsCash
+          ? 'Pago de tarjeta registrado · descontado del bolsillo operativo'
+          : 'Pago de tarjeta registrado · solo historial',
+        debtId,
+        affectsCash,
+      },
+    }
+  }
+
   const undo = (receipt: InboxReceipt) => {
     if (receipt.kind === 'chat') {
       undoChat(receipt.chat)
+      return
+    }
+    if (receipt.kind === 'card_purchase') {
+      reverseCardPurchase(receipt.debtId, receipt.planId)
+      return
+    }
+    if (receipt.kind === 'card_payment') {
+      undoDebtInstallment(receipt.debtId)
       return
     }
     toggleOccurrencePaid(receipt.occurrenceKey, false, false, receipt.effectiveDateISO)
     deleteRule(receipt.ruleId)
   }
 
-  return { confirm, undo }
+  return { confirm, confirmCardPurchase, confirmCardPayment, undo }
 }
 
 /**
@@ -99,8 +194,24 @@ export function registrationFromReceipt(
   receipt: InboxReceipt | undefined,
 ): InboxRegistration | undefined {
   if (receipt === undefined) return undefined
+  if (receipt.kind === 'card_purchase') {
+    return {
+      kind: 'card_purchase',
+      debtId: receipt.debtId,
+      planId: receipt.planId,
+      affectsCash: false,
+    }
+  }
+  if (receipt.kind === 'card_payment') {
+    return {
+      kind: 'card_payment',
+      debtId: receipt.debtId,
+      affectsCash: receipt.affectsCash,
+    }
+  }
   if (receipt.kind === 'history') {
     return {
+      kind: 'movement',
       ruleId: receipt.ruleId,
       occurrenceKey: receipt.occurrenceKey,
       effectiveDateISO: receipt.effectiveDateISO,
@@ -110,13 +221,18 @@ export function registrationFromReceipt(
 
   const undo = receipt.chat.undo
   if (undo.kind === 'register_and_pay') {
-    return { ruleId: undo.ruleId, occurrenceKey: undo.occurrenceKey, affectsCash: true }
+    return {
+      kind: 'movement',
+      ruleId: undo.ruleId,
+      occurrenceKey: undo.occurrenceKey,
+      affectsCash: true,
+    }
   }
   if (undo.kind === 'delete_rule') {
-    return { ruleId: undo.ruleId, affectsCash: true }
+    return { kind: 'movement', ruleId: undo.ruleId, affectsCash: true }
   }
   if (undo.kind === 'unpay_occurrence') {
-    return { occurrenceKey: undo.occurrenceKey, affectsCash: true }
+    return { kind: 'movement', occurrenceKey: undo.occurrenceKey, affectsCash: true }
   }
-  return { affectsCash: true }
+  return { kind: 'movement', affectsCash: true }
 }

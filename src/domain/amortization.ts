@@ -1,3 +1,12 @@
+import {
+  activeCardPlans,
+  computeLegacyBaseBalance,
+  computePlanInstallmentStep,
+  DEFAULT_MIN_BASE_PRINCIPAL,
+  DEFAULT_MINIMUM_TERM_MONTHS,
+  planMonthlyRate,
+  usesVariableCardSchedule,
+} from './cardBilling'
 import { clampDayOfMonth, daysBetweenISO } from './format'
 import { eaToMonthlyRate } from './rates'
 import type { Debt, DebtScheduleResult, DebtScheduleRow, ExtraPaymentSimulation } from './types'
@@ -59,6 +68,10 @@ export function generateDebtSchedule(
     }
   }
 
+  if (usesVariableCardSchedule(debt)) {
+    return generateVariableCardSchedule(debt, startDateISO, horizonMonths)
+  }
+
   const monthlyRate = eaToMonthlyRate(debt.annualRateEA)
   const rawPayment = Number.isFinite(debt.monthlyPayment)
     ? Math.max(0, Math.round(debt.monthlyPayment))
@@ -106,6 +119,185 @@ export function generateDebtSchedule(
   return {
     rows,
     payoffMonths: balance === 0 ? rows.length : null,
+    totalInterest,
+    negativeAmortization,
+  }
+}
+
+interface PlanRunner {
+  id: string
+  firstDueDateISO: string
+  remainingPrincipal: number
+  remainingInstallments: number
+  monthlyRate: number
+}
+
+function generateVariableCardSchedule(
+  debt: Debt,
+  startDateISO: string,
+  horizonMonths?: number,
+): DebtScheduleResult {
+  let baseBalance = computeLegacyBaseBalance(debt)
+  const plans: PlanRunner[] = activeCardPlans(debt).map((plan) => ({
+    id: plan.id,
+    firstDueDateISO: plan.firstDueDateISO,
+    remainingPrincipal: Math.max(0, Math.round(plan.remainingPrincipal)),
+    remainingInstallments: Math.max(1, plan.installmentsTotal - plan.installmentsPaid),
+    monthlyRate: planMonthlyRate(plan, debt.annualRateEA),
+  }))
+
+  const baseMonthlyRate = eaToMonthlyRate(debt.annualRateEA)
+  const strategy = debt.paymentStrategy ?? 'fixed'
+  const termMonths = Math.max(1, Math.trunc(debt.minimumTermMonths ?? DEFAULT_MINIMUM_TERM_MONTHS))
+  const rawFixedPayment = Number.isFinite(debt.monthlyPayment)
+    ? Math.max(0, Math.round(debt.monthlyPayment))
+    : 0
+  const safeDay = clampPaymentDay(debt.paymentDay)
+  const maxMonths =
+    horizonMonths !== undefined && Number.isFinite(horizonMonths)
+      ? Math.max(0, Math.trunc(horizonMonths))
+      : DEFAULT_MAX_HORIZON_MONTHS
+
+  const rows: DebtScheduleRow[] = []
+  let totalInterest = 0
+  let negativeAmortization = false
+  let { year: curYear, month: curMonth } = nextPaymentMonthStart(startDateISO, safeDay)
+  const maxIterations = maxMonths + 24
+
+  const totalRemaining = () => baseBalance + plans.reduce((sum, p) => sum + p.remainingPrincipal, 0)
+
+  for (
+    let iter = 0;
+    iter < maxIterations && rows.length < maxMonths && totalRemaining() > 0;
+    iter++
+  ) {
+    const dateISO = clampDayOfMonth(curYear, curMonth, safeDay)
+    const startingBalance = totalRemaining()
+
+    const duePlans = plans.filter(
+      (p) =>
+        p.remainingPrincipal > 0 && p.remainingInstallments > 0 && p.firstDueDateISO <= dateISO,
+    )
+
+    // If no base balance exists and all purchases start in a later billing cycle, skip empty cycles.
+    if (baseBalance <= 0 && duePlans.length === 0) {
+      const nextYM = advanceYearMonth(curYear, curMonth, 1)
+      curYear = nextYM.year
+      curMonth = nextYM.month
+      continue
+    }
+
+    const planSteps = duePlans.map((plan) => ({
+      plan,
+      step: computePlanInstallmentStep(
+        plan.remainingPrincipal,
+        plan.remainingInstallments,
+        plan.monthlyRate,
+      ),
+    }))
+
+    let plansInterest = 0
+    let plansPrincipal = 0
+    for (const { step } of planSteps) {
+      plansInterest += step.interest
+      plansPrincipal += step.principal
+    }
+
+    let baseInterest = 0
+    let basePayment = 0
+    if (baseBalance > 0) {
+      baseInterest = Math.round(baseBalance * baseMonthlyRate)
+      if (strategy === 'full_cycle') {
+        basePayment = baseBalance + baseInterest
+      } else if (strategy === 'minimum_estimated') {
+        const minPrincipal = Math.min(
+          baseBalance,
+          Math.max(
+            Math.min(baseBalance, DEFAULT_MIN_BASE_PRINCIPAL),
+            Math.ceil(baseBalance / termMonths),
+          ),
+        )
+        basePayment = minPrincipal + baseInterest
+      } else {
+        basePayment = Math.min(rawFixedPayment, baseBalance + baseInterest)
+      }
+    }
+    const basePrincipal = basePayment - baseInterest
+
+    const interest = plansInterest + baseInterest
+    let payment = plansPrincipal + plansInterest + basePayment
+    let principal = plansPrincipal + basePrincipal
+
+    const override = debt.currentStatementOverride
+    if (override !== undefined && override.dueDateISO === dateISO) {
+      const overrideAmount = Math.max(0, Math.round(override.amount))
+      payment = Math.min(overrideAmount, startingBalance + interest)
+      principal = payment - interest
+    }
+
+    if (principal <= 0) {
+      negativeAmortization = true
+    }
+
+    // Apply principal reduction across due plans first, then baseBalance, then remaining active plans.
+    if (principal < 0) {
+      baseBalance = baseBalance - principal
+    } else if (override !== undefined && override.dueDateISO === dateISO) {
+      let remainingToApply = principal
+      for (const { plan, step } of planSteps) {
+        if (remainingToApply <= 0) break
+        const applied = Math.min(remainingToApply, step.principal, plan.remainingPrincipal)
+        plan.remainingPrincipal -= applied
+        if (applied > 0) {
+          plan.remainingInstallments = Math.max(0, plan.remainingInstallments - 1)
+        }
+        remainingToApply -= applied
+      }
+      if (remainingToApply > 0 && baseBalance > 0) {
+        const appliedBase = Math.min(remainingToApply, baseBalance)
+        baseBalance -= appliedBase
+        remainingToApply -= appliedBase
+      }
+      if (remainingToApply > 0) {
+        for (const plan of plans) {
+          if (remainingToApply <= 0) break
+          if (plan.remainingPrincipal <= 0) continue
+          const extra = Math.min(remainingToApply, plan.remainingPrincipal)
+          plan.remainingPrincipal -= extra
+          if (plan.remainingPrincipal === 0) {
+            plan.remainingInstallments = 0
+          }
+          remainingToApply -= extra
+        }
+      }
+    } else {
+      for (const { plan, step } of planSteps) {
+        plan.remainingPrincipal = step.endingPrincipal
+        plan.remainingInstallments = Math.max(0, plan.remainingInstallments - 1)
+      }
+      baseBalance = Math.max(0, baseBalance - basePrincipal)
+    }
+
+    const endingBalance = totalRemaining()
+    rows.push({
+      monthIndex: rows.length + 1,
+      dateISO,
+      startingBalance,
+      payment,
+      interest,
+      principal,
+      endingBalance,
+    })
+    totalInterest += interest
+
+    const nextYM = advanceYearMonth(curYear, curMonth, 1)
+    curYear = nextYM.year
+    curMonth = nextYM.month
+  }
+
+  return {
+    rows,
+    payoffMonths: totalRemaining() === 0 ? rows.length : null,
     totalInterest,
     negativeAmortization,
   }

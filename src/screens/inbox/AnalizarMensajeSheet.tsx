@@ -2,6 +2,7 @@ import { Text, View } from 'nitro-ui-renderer'
 import { useRef, useState } from 'react'
 import { Button, Card, SheetFormLayout, TextField, ToggleSwitch } from '../../components/ui'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
+import { matchCreditCardForObservation } from '../../domain/inbox/cardMatch'
 import { analyzeMessage } from '../../domain/inbox/pipeline'
 import type {
   EngineResult,
@@ -25,7 +26,13 @@ import {
   removeRegisteredMovement,
 } from '../../state/movementRegistry'
 import { useTheme } from '../../theme/tokens'
-import { cashEffectCopy } from './bankCopy'
+import {
+  cardPaymentEffectCopy,
+  cardPurchaseEffectCopy,
+  cashEffectCopy,
+  installmentsLabel,
+  unmatchedCardPaymentCopy,
+} from './bankCopy'
 
 function typeLabel(type: TransactionType): string {
   switch (type) {
@@ -105,7 +112,7 @@ export function AnalizarMensajeSheet({
   route: ScreenRouteProp<RootStackParamList, 'AnalizarMensajeSheet'>
 }) {
   const { state, todayISO } = useFinancialStore()
-  const { confirm, undo } = useInboxActions()
+  const { confirm, confirmCardPurchase, confirmCardPayment, undo } = useInboxActions()
   const { colors, spacing, typography, fonts } = useTheme()
 
   const [text, setText] = useState(route.params?.prefill ?? '')
@@ -131,7 +138,19 @@ export function AnalizarMensajeSheet({
         ? result.draft
         : undefined
   const identity = result !== null && result.status !== 'rejected' ? result.identity : undefined
-  const canConfirm = draft !== undefined && receipt === null && observation?.type !== 'card_payment'
+  const matchedCard = matchCreditCardForObservation(state.debts, observation)
+  const isCardPurchase =
+    observation !== undefined &&
+    observation.type === 'purchase' &&
+    observation.cardKind === 'credit' &&
+    matchedCard !== undefined &&
+    draft !== undefined
+  const isCardPayment = observation !== undefined && observation.type === 'card_payment'
+  const installmentsTotal = observation?.installmentsCount ?? 1
+  const canConfirm =
+    receipt === null &&
+    observation !== undefined &&
+    ((isCardPayment && matchedCard !== undefined) || (!isCardPayment && draft !== undefined))
 
   const analyze = () => {
     const body = text.trim()
@@ -167,14 +186,14 @@ export function AnalizarMensajeSheet({
   }
 
   const movementDetails = () => {
-    if (draft === undefined) return undefined
-    const amount = observation?.amount ?? draft.amount
-    const occurredAtISO = observation?.occurredAtISO ?? draft.startDateISO
-    const direction = observation?.direction ?? (draft.kind === 'income' ? 'income' : 'expense')
+    if (draft === undefined && observation === undefined) return undefined
+    const amount = observation?.amount ?? draft?.amount
+    const occurredAtISO = observation?.occurredAtISO ?? draft?.startDateISO
+    const direction = observation?.direction ?? (draft?.kind === 'income' ? 'income' : 'expense')
     const party =
       observation !== undefined
-        ? (observation.merchant ?? observation.payer ?? observation.location)
-        : draft.title
+        ? (observation.merchant ?? observation.payer ?? observation.location ?? matchedCard?.name)
+        : draft?.title
     return {
       strongKey: identity?.strongKey,
       softKey: identity?.softKey,
@@ -187,7 +206,9 @@ export function AnalizarMensajeSheet({
   }
 
   const register = (allowDuplicate = false) => {
-    if (draft === undefined) return
+    if (observation === undefined) return
+    if (!isCardPayment && draft === undefined) return
+    if (isCardPayment && matchedCard === undefined) return
     const details = movementDetails()
     const sourceId =
       envelopeId ??
@@ -210,7 +231,12 @@ export function AnalizarMensajeSheet({
       return
     }
 
-    const outcome = confirm(draft, { affectsCash })
+    const outcome =
+      isCardPurchase && matchedCard !== undefined && draft !== undefined
+        ? confirmCardPurchase(matchedCard.id, draft, installmentsTotal)
+        : isCardPayment && matchedCard !== undefined
+          ? confirmCardPayment(matchedCard.id, observation.amount, affectsCash)
+          : confirm(draft!, { affectsCash })
     if (!outcome.ok) {
       setError(true)
       setMessage(outcome.error ?? 'No se pudo registrar el movimiento.')
@@ -332,7 +358,10 @@ export function AnalizarMensajeSheet({
             lineHeight={typography.titleMd.lineHeight}
             fontWeight={typography.titleMd.fontWeight}
           >
-            {draft?.title ?? typeLabel(observation.type)}
+            {draft?.title ??
+              (isCardPayment && matchedCard !== undefined
+                ? `Pago ${matchedCard.name}`
+                : typeLabel(observation.type))}
           </Text>
 
           <Text
@@ -343,7 +372,10 @@ export function AnalizarMensajeSheet({
             {[
               formatSpanishDate(observation.occurredAtISO, 'medium'),
               draft?.category !== undefined && draft.category !== '' ? draft.category : undefined,
-              accountLabel(observation),
+              matchedCard !== undefined
+                ? `${matchedCard.name}${matchedCard.cardLast4 !== undefined ? ` (*${matchedCard.cardLast4})` : ''}`
+                : accountLabel(observation),
+              isCardPurchase ? installmentsLabel(installmentsTotal) : undefined,
               observation.counterpartyAccount !== undefined
                 ? `a cuenta *${observation.counterpartyAccount}`
                 : undefined,
@@ -352,13 +384,16 @@ export function AnalizarMensajeSheet({
               .join(' · ')}
           </Text>
 
-          {result?.status === 'review' ? (
+          {result?.status === 'review' &&
+          !(result.reason === 'card_payment' && matchedCard !== undefined) ? (
             <Text
               color={colors.error}
               fontSize={typography.bodySm.fontSize}
               lineHeight={typography.bodySm.lineHeight}
             >
-              {reviewCopy(result.reason)}
+              {result.reason === 'card_payment' && matchedCard === undefined
+                ? unmatchedCardPaymentCopy()
+                : reviewCopy(result.reason)}
             </Text>
           ) : null}
 
@@ -374,23 +409,39 @@ export function AnalizarMensajeSheet({
 
           {canConfirm ? (
             <View layout={{ gap: spacing.sm }}>
-              <ToggleSwitch
-                value={affectsCash}
-                onValueChange={setAffectsCash}
-                label="Afectar saldo"
-              />
+              {!isCardPurchase ? (
+                <ToggleSwitch
+                  value={affectsCash}
+                  onValueChange={setAffectsCash}
+                  label="Afectar saldo"
+                />
+              ) : null}
               <Text
                 color={colors.onSurfaceVariant}
                 fontSize={typography.bodySm.fontSize}
                 lineHeight={typography.bodySm.lineHeight}
               >
-                {cashEffectCopy(observation?.direction, affectsCash)}
+                {isCardPurchase && matchedCard !== undefined
+                  ? cardPurchaseEffectCopy(matchedCard.name, installmentsTotal)
+                  : isCardPayment && matchedCard !== undefined
+                    ? cardPaymentEffectCopy(matchedCard.name, affectsCash)
+                    : cashEffectCopy(observation?.direction, affectsCash)}
               </Text>
               <Button
-                title={affectsCash ? 'Registrar y pagar' : 'Registrar solo historial'}
+                title={
+                  isCardPurchase && matchedCard !== undefined
+                    ? `Registrar en ${matchedCard.name} · ${installmentsLabel(installmentsTotal)}`
+                    : isCardPayment && matchedCard !== undefined
+                      ? affectsCash
+                        ? `Registrar pago a ${matchedCard.name}`
+                        : 'Registrar pago (historial)'
+                      : affectsCash
+                        ? 'Registrar y pagar'
+                        : 'Registrar solo historial'
+                }
                 variant="primary"
                 fullWidth
-                onPress={register}
+                onPress={() => register(false)}
               />
             </View>
           ) : null}

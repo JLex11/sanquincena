@@ -1,9 +1,13 @@
 import { addDaysISO, daysBetweenISO, todayISODate } from './format'
 import { appendLedgerEntry, ledgerBalanceDeltas } from './ledger'
 import {
+  type AppliedPlanInstallment,
   type AppPreferences,
+  type CardInstallmentPlan,
+  type CardPaymentStrategy,
   type Debt,
   type DebtKind,
+  type DebtStatementOverride,
   type ExtraPaymentRecord,
   type FinancialState,
   type ImportBackupResult,
@@ -31,6 +35,11 @@ const VALID_FREQUENCIES: ReadonlySet<string> = new Set<MovementFrequency>([
   'monthly_buffer',
 ])
 const VALID_DEBT_KINDS: ReadonlySet<string> = new Set<DebtKind>(['credit_card', 'loan'])
+const VALID_CARD_STRATEGIES: ReadonlySet<string> = new Set<CardPaymentStrategy>([
+  'fixed',
+  'minimum_estimated',
+  'full_cycle',
+])
 const VALID_THEME_MODES: ReadonlySet<string> = new Set<ThemeMode>(['light', 'dark', 'auto'])
 const FORBIDDEN_RECORD_KEYS: ReadonlySet<string> = new Set([
   '__proto__',
@@ -42,6 +51,8 @@ const VALID_LEDGER_KINDS: ReadonlySet<string> = new Set<LedgerEntryKind>([
   'opening_balance',
   'rule_payment',
   'rule_payment_reversal',
+  'card_purchase',
+  'card_purchase_reversal',
   'debt_payment',
   'debt_payment_reversal',
   'receivable_disbursement',
@@ -155,7 +166,14 @@ function isFastDebt(value: unknown): value is Debt {
     Array.isArray(value.extraPayments) &&
     typeof value.active === 'boolean' &&
     (value.scheduleStartDateISO === undefined || isFastISODate(value.scheduleStartDateISO)) &&
-    (value.payments === undefined || Array.isArray(value.payments))
+    (value.payments === undefined || Array.isArray(value.payments)) &&
+    (value.paymentStrategy === undefined ||
+      (typeof value.paymentStrategy === 'string' &&
+        VALID_CARD_STRATEGIES.has(value.paymentStrategy))) &&
+    (value.minimumTermMonths === undefined || isIntInRange(value.minimumTermMonths, 1, 120)) &&
+    (value.cardLast4 === undefined || typeof value.cardLast4 === 'string') &&
+    (value.installmentPlans === undefined || Array.isArray(value.installmentPlans)) &&
+    (value.currentStatementOverride === undefined || isPlainObject(value.currentStatementOverride))
   )
 }
 
@@ -722,6 +740,66 @@ function validateDebt(
       return { ok: false, error: `Los importes del pago en deuda "${id}" no coinciden.` }
     }
     paymentIds.add(item.id)
+    const coveredPurchasePrincipal = hasOwn(item, 'coveredPurchasePrincipal')
+      ? item.coveredPurchasePrincipal
+      : undefined
+    if (
+      coveredPurchasePrincipal !== undefined &&
+      (!isFiniteNumber(coveredPurchasePrincipal) || coveredPurchasePrincipal < 0)
+    ) {
+      return { ok: false, error: `Capital cubierto inválido en deuda "${id}".` }
+    }
+    const appliedRaw = hasOwn(item, 'appliedPlanInstallments')
+      ? item.appliedPlanInstallments
+      : undefined
+    let appliedPlanInstallments: AppliedPlanInstallment[] | undefined
+    if (appliedRaw !== undefined) {
+      if (!Array.isArray(appliedRaw)) {
+        return { ok: false, error: `Cuotas aplicadas inválidas en deuda "${id}".` }
+      }
+      appliedPlanInstallments = []
+      for (const app of appliedRaw) {
+        if (
+          !isPlainObject(app) ||
+          typeof app.planId !== 'string' ||
+          app.planId.trim() === '' ||
+          !isFiniteNumber(app.principal) ||
+          app.principal < 0 ||
+          !isFiniteNumber(app.interest) ||
+          app.interest < 0 ||
+          !isIntInRange(app.installmentNumber, 1, 600) ||
+          (app.extraPrincipal !== undefined &&
+            (!isFiniteNumber(app.extraPrincipal) || app.extraPrincipal < 0))
+        ) {
+          return { ok: false, error: `Detalle de cuota aplicada inválido en deuda "${id}".` }
+        }
+        appliedPlanInstallments.push({
+          planId: app.planId,
+          principal: app.principal,
+          interest: app.interest,
+          installmentNumber: app.installmentNumber,
+          ...(app.extraPrincipal !== undefined ? { extraPrincipal: app.extraPrincipal } : {}),
+        })
+      }
+    }
+    const clearedRaw = hasOwn(item, 'clearedStatementOverride')
+      ? item.clearedStatementOverride
+      : undefined
+    let clearedStatementOverride: DebtStatementOverride | undefined
+    if (clearedRaw !== undefined) {
+      if (
+        !isPlainObject(clearedRaw) ||
+        !isValidISODate(clearedRaw.dueDateISO) ||
+        !isFiniteNumber(clearedRaw.amount) ||
+        clearedRaw.amount < 0
+      ) {
+        return { ok: false, error: `Extracto previo inválido en deuda "${id}".` }
+      }
+      clearedStatementOverride = {
+        dueDateISO: clearedRaw.dueDateISO,
+        amount: clearedRaw.amount,
+      }
+    }
     payments.push({
       id: item.id,
       paidDateISO: item.paidDateISO,
@@ -734,7 +812,95 @@ function validateDebt(
       cashDebited: item.cashDebited,
       ...(item.reversed !== undefined ? { reversed: item.reversed } : {}),
       ...(item.reversalBlocked !== undefined ? { reversalBlocked: item.reversalBlocked } : {}),
+      ...(coveredPurchasePrincipal !== undefined ? { coveredPurchasePrincipal } : {}),
+      ...(appliedPlanInstallments !== undefined ? { appliedPlanInstallments } : {}),
+      ...(clearedStatementOverride !== undefined ? { clearedStatementOverride } : {}),
     })
+  }
+
+  const paymentStrategy = hasOwn(raw, 'paymentStrategy') ? raw.paymentStrategy : undefined
+  if (
+    paymentStrategy !== undefined &&
+    (typeof paymentStrategy !== 'string' || !VALID_CARD_STRATEGIES.has(paymentStrategy))
+  ) {
+    return { ok: false, error: `Estrategia de pago inválida en deuda "${id}".` }
+  }
+  const minimumTermMonths = hasOwn(raw, 'minimumTermMonths') ? raw.minimumTermMonths : undefined
+  if (minimumTermMonths !== undefined && !isIntInRange(minimumTermMonths, 1, 120)) {
+    return { ok: false, error: `Plazo de mínimo inválido en deuda "${id}".` }
+  }
+  const cardLast4 = hasOwn(raw, 'cardLast4') ? raw.cardLast4 : undefined
+  if (cardLast4 !== undefined && (typeof cardLast4 !== 'string' || !/^\d{4}$/.test(cardLast4))) {
+    return { ok: false, error: `Últimos 4 dígitos inválidos en deuda "${id}".` }
+  }
+  const plansRaw = hasOwn(raw, 'installmentPlans') ? raw.installmentPlans : undefined
+  let installmentPlans: CardInstallmentPlan[] | undefined
+  if (plansRaw !== undefined) {
+    if (!Array.isArray(plansRaw)) {
+      return { ok: false, error: `Compras en cuotas inválidas en deuda "${id}".` }
+    }
+    installmentPlans = []
+    const planIds = new Set<string>()
+    for (const plan of plansRaw) {
+      if (
+        !isPlainObject(plan) ||
+        typeof plan.id !== 'string' ||
+        plan.id.trim() === '' ||
+        typeof plan.title !== 'string' ||
+        plan.title.trim() === '' ||
+        typeof plan.category !== 'string' ||
+        !isValidISODate(plan.purchaseDateISO) ||
+        !isValidISODate(plan.firstDueDateISO) ||
+        !isFiniteNumber(plan.principalAmount) ||
+        plan.principalAmount <= 0 ||
+        !isFiniteNumber(plan.remainingPrincipal) ||
+        plan.remainingPrincipal < 0 ||
+        !isIntInRange(plan.installmentsTotal, 1, 120) ||
+        !isIntInRange(plan.installmentsPaid, 0, plan.installmentsTotal) ||
+        (plan.interestFree !== undefined && typeof plan.interestFree !== 'boolean') ||
+        (plan.annualRateEA !== undefined &&
+          (!isFiniteNumber(plan.annualRateEA) || plan.annualRateEA < 0)) ||
+        (plan.reversed !== undefined && typeof plan.reversed !== 'boolean')
+      ) {
+        return { ok: false, error: `Compra en cuotas inválida en deuda "${id}".` }
+      }
+      if (planIds.has(plan.id)) {
+        return { ok: false, error: `Identificador de compra duplicado en deuda "${id}".` }
+      }
+      planIds.add(plan.id)
+      installmentPlans.push({
+        id: plan.id,
+        title: plan.title,
+        category: plan.category,
+        purchaseDateISO: plan.purchaseDateISO,
+        firstDueDateISO: plan.firstDueDateISO,
+        principalAmount: plan.principalAmount,
+        remainingPrincipal: plan.remainingPrincipal,
+        installmentsTotal: plan.installmentsTotal,
+        installmentsPaid: plan.installmentsPaid,
+        ...(plan.interestFree !== undefined ? { interestFree: plan.interestFree } : {}),
+        ...(plan.annualRateEA !== undefined ? { annualRateEA: plan.annualRateEA } : {}),
+        ...(plan.reversed !== undefined ? { reversed: plan.reversed } : {}),
+      })
+    }
+  }
+  const statementRaw = hasOwn(raw, 'currentStatementOverride')
+    ? raw.currentStatementOverride
+    : undefined
+  let currentStatementOverride: DebtStatementOverride | undefined
+  if (statementRaw !== undefined) {
+    if (
+      !isPlainObject(statementRaw) ||
+      !isValidISODate(statementRaw.dueDateISO) ||
+      !isFiniteNumber(statementRaw.amount) ||
+      statementRaw.amount < 0
+    ) {
+      return { ok: false, error: `Extracto ajustado inválido en deuda "${id}".` }
+    }
+    currentStatementOverride = {
+      dueDateISO: statementRaw.dueDateISO,
+      amount: statementRaw.amount,
+    }
   }
 
   const extraPayments: ExtraPaymentRecord[] = []
@@ -759,6 +925,13 @@ function validateDebt(
       active,
       ...(scheduleStartDateISO !== undefined ? { scheduleStartDateISO } : {}),
       ...(paymentsRaw !== undefined ? { payments } : {}),
+      ...(paymentStrategy !== undefined
+        ? { paymentStrategy: paymentStrategy as CardPaymentStrategy }
+        : {}),
+      ...(minimumTermMonths !== undefined ? { minimumTermMonths } : {}),
+      ...(cardLast4 !== undefined ? { cardLast4 } : {}),
+      ...(installmentPlans !== undefined ? { installmentPlans } : {}),
+      ...(currentStatementOverride !== undefined ? { currentStatementOverride } : {}),
     },
   }
 }
@@ -924,6 +1097,11 @@ function validateLedgerEntry(
   const estimatedDate = hasOwn(raw, 'estimatedDate') ? raw.estimatedDate : undefined
   const interest = hasOwn(raw, 'interest') ? raw.interest : undefined
   const principal = hasOwn(raw, 'principal') ? raw.principal : undefined
+  const cardDebtId = hasOwn(raw, 'cardDebtId') ? raw.cardDebtId : undefined
+  const installmentsTotal = hasOwn(raw, 'installmentsTotal') ? raw.installmentsTotal : undefined
+  const coveredPurchasePrincipal = hasOwn(raw, 'coveredPurchasePrincipal')
+    ? raw.coveredPurchasePrincipal
+    : undefined
 
   if (typeof id !== 'string' || id.trim() === '') {
     return { ok: false, error: `Asiento de historial #${index + 1} sin identificador.` }
@@ -974,6 +1152,18 @@ function validateLedgerEntry(
   if (principal !== undefined && !isFiniteNumber(principal)) {
     return { ok: false, error: `Capital inválido en asiento "${id}".` }
   }
+  if (cardDebtId !== undefined && (typeof cardDebtId !== 'string' || cardDebtId.trim() === '')) {
+    return { ok: false, error: `Tarjeta inválida en asiento "${id}".` }
+  }
+  if (installmentsTotal !== undefined && !isIntInRange(installmentsTotal, 1, 120)) {
+    return { ok: false, error: `Cuotas inválidas en asiento "${id}".` }
+  }
+  if (
+    coveredPurchasePrincipal !== undefined &&
+    (!isFiniteNumber(coveredPurchasePrincipal) || coveredPurchasePrincipal < 0)
+  ) {
+    return { ok: false, error: `Capital cubierto inválido en asiento "${id}".` }
+  }
   if (
     kind === 'pocket_transfer' &&
     (Math.abs(operatingDelta + remuneratedDelta) > 0.000001 || amount !== 0)
@@ -1003,6 +1193,11 @@ function validateLedgerEntry(
   if (estimatedDate !== undefined) entry.estimatedDate = estimatedDate
   if (interest !== undefined) entry.interest = interest
   if (principal !== undefined) entry.principal = principal
+  if (cardDebtId !== undefined) entry.cardDebtId = cardDebtId
+  if (installmentsTotal !== undefined) entry.installmentsTotal = installmentsTotal
+  if (coveredPurchasePrincipal !== undefined) {
+    entry.coveredPurchasePrincipal = coveredPurchasePrincipal
+  }
   return { ok: true, value: entry }
 }
 

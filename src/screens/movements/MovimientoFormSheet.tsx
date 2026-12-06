@@ -14,9 +14,11 @@ import {
   SheetFormLayout,
   sanitizeDayInput,
   TextField,
+  ToggleSwitch,
 } from '../../components/ui'
+import { previewCardPurchaseImpact } from '../../domain/cardPurchase'
 import type { MovementDraft } from '../../domain/chat/types'
-import { formatCOP } from '../../domain/format'
+import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { recurrenceCadenceLabel } from '../../domain/recurrence/cadence'
 import { hasActiveRecurringRuleMatch } from '../../domain/recurrence/suggest'
 import type { RecurrencePattern } from '../../domain/recurrence/types'
@@ -49,7 +51,10 @@ interface FormErrors {
   start?: string
   day?: string
   end?: string
+  installments?: string
 }
+
+const INSTALLMENT_PRESETS = [1, 3, 6, 12] as const
 
 const FREQUENCY_OPTIONS: ReadonlyArray<SelectOption<MovementFrequency>> = [
   { value: 'once', label: 'Una sola vez', detail: 'No se repite' },
@@ -61,17 +66,24 @@ const FREQUENCY_OPTIONS: ReadonlyArray<SelectOption<MovementFrequency>> = [
 ]
 
 export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetProps) {
-  const { state, todayISO, upsertRule, deleteRule } = useFinancialStore()
-  const { colors, spacing, typography } = useTheme()
+  const { state, todayISO, upsertRule, deleteRule, recordCardPurchase } = useFinancialStore()
+  const { colors, fonts, radii, spacing, typography } = useTheme()
   const existing = state.rules.find((item) => item.id === route.params?.ruleId)
   const draft: MovementDraft | undefined = route.params?.draft
   const initial = existing ?? draft
+  const creditCards = useMemo(
+    () => state.debts.filter((d) => d.active && d.kind === 'credit_card'),
+    [state.debts],
+  )
 
   const [title, setTitle] = useState(initial?.title ?? '')
   const [amount, setAmount] = useState(initial?.amount ?? 0)
   const [kind, setKind] = useState<MovementKind>(initial?.kind ?? 'expense')
   const [frequency, setFrequency] = useState<MovementFrequency>(initial?.frequency ?? 'once')
   const [pocketId, setPocketId] = useState<PocketId>(initial?.pocketId ?? 'operating')
+  const [selectedCardId, setSelectedCardId] = useState<string | undefined>(undefined)
+  const [installmentsText, setInstallmentsText] = useState('1')
+  const [interestFree, setInterestFree] = useState(false)
   const [start, setStart] = useState(initial?.startDateISO ?? todayISO)
   const [end, setEnd] = useState(existing?.endDateISO ?? '')
   const [day, setDay] = useState(
@@ -86,9 +98,9 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
   const [category, setCategory] = useState(initial?.category ?? '')
   const [errors, setErrors] = useState<FormErrors>({})
   const [confirmDelete, setConfirmDelete] = useState(false)
-  const [context, setContext] = useState<'form' | 'frequency' | 'startCalendar' | 'endCalendar'>(
-    'form',
-  )
+  const [context, setContext] = useState<
+    'form' | 'frequency' | 'paymentMethod' | 'startCalendar' | 'endCalendar'
+  >('form')
   const [openDateActions, setOpenDateActions] = useState<'start' | 'end' | null>(null)
   const [, setCalendarRevision] = useState(0)
   const savingRef = useRef(false)
@@ -195,10 +207,63 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
     [day],
   )
 
+  const selectedCard = useMemo(
+    () =>
+      !existing && kind === 'expense' && selectedCardId
+        ? creditCards.find((c) => c.id === selectedCardId)
+        : undefined,
+    [creditCards, existing, kind, selectedCardId],
+  )
+  const isCardPurchase = selectedCard !== undefined
+  const parsedInstallments = useMemo(() => {
+    const n = Number.parseInt(installmentsText, 10)
+    return Number.isInteger(n) && n >= 1 && n <= 120 ? n : null
+  }, [installmentsText])
+
+  const cardImpactPreview = useMemo(() => {
+    if (
+      !selectedCard ||
+      amount <= 0 ||
+      parsedInstallments === null ||
+      !isValidISODateInput(start)
+    ) {
+      return null
+    }
+    return previewCardPurchaseImpact(
+      state,
+      {
+        debtId: selectedCard.id,
+        title: title.trim() || 'Compra',
+        amount,
+        category: category.trim() || 'Tarjeta',
+        purchaseDateISO: start,
+        installmentsTotal: parsedInstallments,
+        interestFree: parsedInstallments === 1 ? true : interestFree,
+      },
+      todayISO,
+    )
+  }, [
+    selectedCard,
+    amount,
+    parsedInstallments,
+    start,
+    state,
+    title,
+    category,
+    interestFree,
+    todayISO,
+  ])
+
   const usesDayOfMonth =
-    frequency === 'monthly' || frequency === 'semiannual' || frequency === 'monthly_buffer'
-  const advancedCount = [pocketId !== 'operating', category.trim() !== ''].filter(Boolean).length
-  const advancedSummary = `${pocketId === 'operating' ? 'Operativa' : 'Remunerado'}${category.trim() ? ` · ${category.trim()}` : ''}`
+    !isCardPurchase &&
+    (frequency === 'monthly' || frequency === 'semiannual' || frequency === 'monthly_buffer')
+  const advancedCount = [
+    !isCardPurchase && pocketId !== 'operating',
+    category.trim() !== '',
+  ].filter(Boolean).length
+  const advancedSummary = isCardPurchase
+    ? category.trim() || 'Categoría opcional'
+    : `${pocketId === 'operating' ? 'Operativa' : 'Remunerado'}${category.trim() ? ` · ${category.trim()}` : ''}`
 
   const save = () => {
     if (savingRef.current) return
@@ -212,6 +277,32 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
     }
     if (!isValidISODateInput(start)) {
       nextErrors.start = 'Selecciona una fecha inicial válida.'
+    }
+    if (isCardPurchase) {
+      if (parsedInstallments === null) {
+        nextErrors.installments = 'Ingresa un número de cuotas entre 1 y 120.'
+      }
+      if (Object.keys(nextErrors).length > 0) {
+        setErrors(nextErrors)
+        return
+      }
+      savingRef.current = true
+      const result = recordCardPurchase({
+        debtId: selectedCard.id,
+        title: trimmedTitle,
+        amount,
+        category: category.trim(),
+        purchaseDateISO: start,
+        installmentsTotal: parsedInstallments!,
+        interestFree: parsedInstallments === 1 ? true : interestFree,
+      })
+      if (!result.ok) {
+        savingRef.current = false
+        setErrors({ amount: result.error })
+        return
+      }
+      navigation.goBack()
+      return
     }
     if (
       frequency !== 'once' &&
@@ -305,7 +396,9 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
             : 'Nuevo movimiento'
           : context === 'frequency'
             ? 'Repetición'
-            : 'Elegir fecha'
+            : context === 'paymentMethod'
+              ? 'Medio de pago'
+              : 'Elegir fecha'
       }
       onClose={() => (context === 'form' ? navigation.goBack() : setContext('form'))}
       rightAction={
@@ -315,7 +408,13 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
         context === 'form' ? (
           <View layout={{ gap: spacing.sm }}>
             <Button
-              title={existing ? 'Guardar cambios' : 'Guardar movimiento'}
+              title={
+                existing
+                  ? 'Guardar cambios'
+                  : isCardPurchase
+                    ? 'Guardar compra en tarjeta'
+                    : 'Guardar movimiento'
+              }
               variant="primary"
               fullWidth
               onPress={save}
@@ -326,11 +425,40 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
     >
       {context === 'frequency' ? (
         <FrequencyPicker
+          key="frequency"
           options={FREQUENCY_OPTIONS}
           value={frequency}
           onSelect={(nextFrequency) => {
             setFrequency(nextFrequency)
             recurrenceHint.markFrequencyChanged()
+            setContext('form')
+          }}
+        />
+      ) : context === 'paymentMethod' ? (
+        <FrequencyPicker<string>
+          key="paymentMethod"
+          options={[
+            { value: 'pocket:operating', label: 'Cuenta operativa', detail: 'Descuenta saldo hoy' },
+            {
+              value: 'pocket:remunerated',
+              label: 'Bolsillo remunerado',
+              detail: 'Descuenta del bolsillo',
+            },
+            ...creditCards.map((card) => ({
+              value: `card:${card.id}`,
+              label: `Tarjeta · ${card.name}`,
+              detail: `Corte día ${card.cutoffDay} · Pago día ${card.paymentDay}`,
+            })),
+          ]}
+          value={selectedCardId ? `card:${selectedCardId}` : `pocket:${pocketId}`}
+          onSelect={(choice) => {
+            if (choice.startsWith('card:')) {
+              setSelectedCardId(choice.slice(5))
+            } else {
+              setSelectedCardId(undefined)
+              setPocketId(choice === 'pocket:remunerated' ? 'remunerated' : 'operating')
+            }
+            navigation.setOptions({ sheetAllowedDetents: [1], sheetInitialDetentIndex: 0 })
             setContext('form')
           }}
         />
@@ -364,7 +492,10 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
               { value: 'income', label: 'Ingreso' },
             ]}
             value={kind}
-            onChange={setKind}
+            onChange={(nextKind) => {
+              setKind(nextKind)
+              if (nextKind === 'income') setSelectedCardId(undefined)
+            }}
             fullWidth
           />
 
@@ -413,14 +544,116 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
             error={errors.start}
           />
 
-          <MovementContextRow
-            label="Repetición"
-            value={FREQUENCY_OPTIONS.find((option) => option.value === frequency)?.label ?? ''}
-            icon={icons.repeat}
-            onPress={() => setContext('frequency')}
-          />
+          {!existing && kind === 'expense' && creditCards.length > 0 ? (
+            <MovementContextRow
+              label="Medio de pago"
+              value={
+                selectedCard
+                  ? `Tarjeta · ${selectedCard.name}`
+                  : pocketId === 'remunerated'
+                    ? 'Bolsillo remunerado'
+                    : 'Cuenta operativa'
+              }
+              icon={icons.debts}
+              onPress={() => setContext('paymentMethod')}
+            />
+          ) : null}
 
-          {frequency !== 'once' ? (
+          {isCardPurchase ? (
+            <View layout={{ gap: spacing.sm }}>
+              <TextField
+                label="Cuotas"
+                value={installmentsText}
+                placeholder="1"
+                accessibilityLabel="Número de cuotas, entre 1 y 120"
+                onBeforeTextChange={(edit) => edit.proposedText.replace(/[^\d]/g, '').slice(0, 3)}
+                onChangeText={(nextText) => {
+                  setInstallmentsText(nextText)
+                  if (errors.installments) {
+                    setErrors((prev) => ({ ...prev, installments: undefined }))
+                  }
+                }}
+                quickActions={INSTALLMENT_PRESETS.map((n) => ({
+                  label: n === 1 ? '1 cuota' : `${n}`,
+                  active: installmentsText === String(n),
+                  onPress: () => {
+                    setInstallmentsText(String(n))
+                    if (n === 1) setInterestFree(true)
+                    setErrors((prev) => ({ ...prev, installments: undefined }))
+                  },
+                }))}
+                error={errors.installments}
+              />
+
+              {parsedInstallments !== null && parsedInstallments > 1 ? (
+                <ToggleSwitch
+                  label="Cuotas sin interés (0% E.A.)"
+                  value={interestFree}
+                  onValueChange={setInterestFree}
+                />
+              ) : null}
+
+              {cardImpactPreview ? (
+                <View
+                  layout={{ padding: spacing.md, gap: spacing.xs }}
+                  style={{
+                    background: cardImpactPreview.breachesFloor
+                      ? colors.warningContainer
+                      : colors.primaryContainer,
+                    cornerRadius: radii.md,
+                  }}
+                >
+                  <Text
+                    color={
+                      cardImpactPreview.breachesFloor
+                        ? colors.onWarningContainer
+                        : colors.onPrimaryContainer
+                    }
+                    fontSize={typography.labelMd.fontSize}
+                    lineHeight={typography.labelMd.lineHeight}
+                    fontWeight={typography.labelMd.fontWeight}
+                  >
+                    {cardImpactPreview.breachesFloor
+                      ? 'Impacto en liquidez · Rompe tu piso'
+                      : 'Impacto proyectado'}
+                  </Text>
+                  <Text
+                    color={
+                      cardImpactPreview.breachesFloor
+                        ? colors.onWarningContainer
+                        : colors.onPrimaryContainer
+                    }
+                    font={fonts.tabularRegular}
+                    fontSize={typography.bodySm.fontSize}
+                    lineHeight={typography.bodySm.lineHeight}
+                  >
+                    {`Pago ${formatSpanishDate(cardImpactPreview.firstDueDateISO, 'short')}: ${formatCOP(cardImpactPreview.previousPayment)} → ${formatCOP(cardImpactPreview.newPayment)} (+${formatCOP(cardImpactPreview.paymentDelta)})`}
+                  </Text>
+                  <Text
+                    color={
+                      cardImpactPreview.breachesFloor
+                        ? colors.onWarningContainer
+                        : colors.onPrimaryContainer
+                    }
+                    font={fonts.tabularRegular}
+                    fontSize={typography.bodySm.fontSize}
+                    lineHeight={typography.bodySm.lineHeight}
+                  >
+                    {`Saldo total proyectado ese día: ${formatCOP(cardImpactPreview.projectedTotalOnDueDate)}`}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+          ) : (
+            <MovementContextRow
+              label="Repetición"
+              value={FREQUENCY_OPTIONS.find((option) => option.value === frequency)?.label ?? ''}
+              icon={icons.repeat}
+              onPress={() => setContext('frequency')}
+            />
+          )}
+
+          {!isCardPurchase && frequency !== 'once' ? (
             <>
               {usesDayOfMonth ? (
                 <TextField
@@ -473,25 +706,27 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
             summary={advancedSummary}
             onExpandedChange={() => setCalendarRevision((revision) => revision + 1)}
           >
-            <View layout={{ gap: spacing.xs }}>
-              <Text
-                color={colors.onSurface}
-                fontSize={typography.labelMd.fontSize}
-                lineHeight={typography.labelMd.lineHeight}
-                fontWeight={typography.labelMd.fontWeight}
-              >
-                Bolsillo
-              </Text>
-              <SegmentedControl<PocketId>
-                options={[
-                  { value: 'operating', label: 'Operativa' },
-                  { value: 'remunerated', label: 'Remunerado' },
-                ]}
-                value={pocketId}
-                onChange={setPocketId}
-                fullWidth
-              />
-            </View>
+            {!isCardPurchase ? (
+              <View layout={{ gap: spacing.xs }}>
+                <Text
+                  color={colors.onSurface}
+                  fontSize={typography.labelMd.fontSize}
+                  lineHeight={typography.labelMd.lineHeight}
+                  fontWeight={typography.labelMd.fontWeight}
+                >
+                  Bolsillo
+                </Text>
+                <SegmentedControl<PocketId>
+                  options={[
+                    { value: 'operating', label: 'Operativa' },
+                    { value: 'remunerated', label: 'Remunerado' },
+                  ]}
+                  value={pocketId}
+                  onChange={setPocketId}
+                  fullWidth
+                />
+              </View>
+            ) : null}
 
             <TextField
               label="Categoría"
@@ -506,7 +741,9 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
             fontSize={typography.bodySm.fontSize}
             lineHeight={typography.bodySm.lineHeight}
           >
-            Se agrega a tu proyección como pendiente.
+            {isCardPurchase
+              ? 'No descuenta tu cuenta hoy: se suma a la tarjeta y entra en el pago según tu fecha de corte.'
+              : 'Se agrega a tu proyección como pendiente.'}
           </Text>
 
           {existing ? (

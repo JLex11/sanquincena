@@ -2,6 +2,7 @@ import { Text, View } from 'nitro-ui-renderer'
 import { useEffect, useState } from 'react'
 import { Badge, Button, Card, ToggleSwitch } from '../../../components/ui'
 import { formatCOP, formatSpanishDate } from '../../../domain/format'
+import { matchCreditCardForObservation } from '../../../domain/inbox/cardMatch'
 import type { EngineResult, TransactionObservation } from '../../../domain/inbox/types'
 import { useFinancialStore } from '../../../state/FinancialStore'
 import { type InboxReceipt, useInboxActions } from '../../../state/inboxActions'
@@ -13,7 +14,16 @@ import {
   removeRegisteredMovement,
 } from '../../../state/movementRegistry'
 import { useTheme } from '../../../theme/tokens'
-import { accountLabel, cashEffectCopy, reviewCopy, typeLabel } from '../../inbox/bankCopy'
+import {
+  accountLabel,
+  cardPaymentEffectCopy,
+  cardPurchaseEffectCopy,
+  cashEffectCopy,
+  installmentsLabel,
+  reviewCopy,
+  typeLabel,
+  unmatchedCardPaymentCopy,
+} from '../../inbox/bankCopy'
 
 export interface BankMessageCardProps {
   result: EngineResult
@@ -51,7 +61,7 @@ function issuerLabel(observation: TransactionObservation): string {
  */
 export function BankMessageCard({ result, input, onOpenSheet }: BankMessageCardProps) {
   const { state } = useFinancialStore()
-  const { confirm, undo } = useInboxActions()
+  const { confirm, confirmCardPurchase, confirmCardPayment, undo } = useInboxActions()
   const { colors, spacing, typography, fonts } = useTheme()
 
   const observation =
@@ -87,11 +97,23 @@ export function BankMessageCard({ result, input, onOpenSheet }: BankMessageCardP
 
   const defaultAffectsCash = observation.occurredAtISO >= state.anchorDateISO
   const affectsCash = affectsCashOverride ?? defaultAffectsCash
-  const canConfirm = draft !== undefined && observation.type !== 'card_payment'
+  const matchedCard = matchCreditCardForObservation(state.debts, observation)
+  const isCardPurchase =
+    observation.type === 'purchase' &&
+    observation.cardKind === 'credit' &&
+    matchedCard !== undefined &&
+    draft !== undefined
+  const isCardPayment = observation.type === 'card_payment'
+  const installmentsTotal = observation.installmentsCount ?? 1
+  const canConfirm =
+    (isCardPayment && matchedCard !== undefined) || (!isCardPayment && draft !== undefined)
   const meta = [
     formatSpanishDate(observation.occurredAtISO, 'medium'),
     draft?.category !== undefined && draft.category !== '' ? draft.category : undefined,
-    accountLabel(observation),
+    matchedCard !== undefined
+      ? `${matchedCard.name}${matchedCard.cardLast4 !== undefined ? ` (*${matchedCard.cardLast4})` : ''}`
+      : accountLabel(observation),
+    isCardPurchase ? installmentsLabel(installmentsTotal) : undefined,
     observation.counterpartyAccount !== undefined
       ? `a cuenta *${observation.counterpartyAccount}`
       : undefined,
@@ -103,7 +125,12 @@ export function BankMessageCard({ result, input, onOpenSheet }: BankMessageCardP
     const amount = observation.amount ?? draft?.amount
     const direction = observation.direction ?? (draft?.kind === 'income' ? 'income' : 'expense')
     const occurredAtISO = observation.occurredAtISO ?? draft?.startDateISO
-    const party = observation.merchant ?? observation.payer ?? observation.location ?? draft?.title
+    const party =
+      observation.merchant ??
+      observation.payer ??
+      observation.location ??
+      draft?.title ??
+      matchedCard?.name
     const identity = result.status !== 'rejected' ? result.identity : undefined
     return {
       strongKey: identity?.strongKey,
@@ -117,7 +144,8 @@ export function BankMessageCard({ result, input, onOpenSheet }: BankMessageCardP
   }
 
   const register = (allowDuplicate = false) => {
-    if (draft === undefined) return
+    if (!isCardPayment && draft === undefined) return
+    if (isCardPayment && matchedCard === undefined) return
     const details = movementDetails()
     const duplicateRecord = findRegisteredDuplicate({
       ...details,
@@ -129,7 +157,12 @@ export function BankMessageCard({ result, input, onOpenSheet }: BankMessageCardP
       return
     }
 
-    const outcome = confirm(draft, { affectsCash })
+    const outcome =
+      isCardPurchase && matchedCard !== undefined && draft !== undefined
+        ? confirmCardPurchase(matchedCard.id, draft, installmentsTotal)
+        : isCardPayment && matchedCard !== undefined
+          ? confirmCardPayment(matchedCard.id, observation.amount, affectsCash)
+          : confirm(draft!, { affectsCash })
     if (!outcome.ok) {
       setError(outcome.error ?? 'No se pudo registrar el movimiento.')
       return
@@ -187,7 +220,10 @@ export function BankMessageCard({ result, input, onOpenSheet }: BankMessageCardP
           numberOfLines={2}
           layout={{ flexShrink: 1 }}
         >
-          {draft?.title ?? typeLabel(observation.type)}
+          {draft?.title ??
+            (isCardPayment && matchedCard !== undefined
+              ? `Pago ${matchedCard.name}`
+              : typeLabel(observation.type))}
         </Text>
         <Text
           color={colors.onSurface}
@@ -209,13 +245,16 @@ export function BankMessageCard({ result, input, onOpenSheet }: BankMessageCardP
         {meta}
       </Text>
 
-      {result.status === 'review' ? (
+      {result.status === 'review' &&
+      !(result.reason === 'card_payment' && matchedCard !== undefined) ? (
         <Text
           color={colors.error}
           fontSize={typography.bodySm.fontSize}
           lineHeight={typography.bodySm.lineHeight}
         >
-          {reviewCopy(result.reason)}
+          {result.reason === 'card_payment' && matchedCard === undefined
+            ? unmatchedCardPaymentCopy()
+            : reviewCopy(result.reason)}
         </Text>
       ) : null}
 
@@ -244,20 +283,36 @@ export function BankMessageCard({ result, input, onOpenSheet }: BankMessageCardP
 
       {canConfirm && receipt === null ? (
         <View layout={{ gap: spacing.sm }}>
-          <ToggleSwitch
-            value={affectsCash}
-            onValueChange={setAffectsCashOverride}
-            label="Afectar saldo"
-          />
+          {!isCardPurchase ? (
+            <ToggleSwitch
+              value={affectsCash}
+              onValueChange={setAffectsCashOverride}
+              label="Afectar saldo"
+            />
+          ) : null}
           <Text
             color={colors.onSurfaceVariant}
             fontSize={typography.bodySm.fontSize}
             lineHeight={typography.bodySm.lineHeight}
           >
-            {cashEffectCopy(observation?.direction, affectsCash)}
+            {isCardPurchase && matchedCard !== undefined
+              ? cardPurchaseEffectCopy(matchedCard.name, installmentsTotal)
+              : isCardPayment && matchedCard !== undefined
+                ? cardPaymentEffectCopy(matchedCard.name, affectsCash)
+                : cashEffectCopy(observation?.direction, affectsCash)}
           </Text>
           <Button
-            title={affectsCash ? 'Registrar y pagar' : 'Registrar solo historial'}
+            title={
+              isCardPurchase && matchedCard !== undefined
+                ? `Registrar en ${matchedCard.name} · ${installmentsLabel(installmentsTotal)}`
+                : isCardPayment && matchedCard !== undefined
+                  ? affectsCash
+                    ? `Registrar pago a ${matchedCard.name}`
+                    : 'Registrar pago (historial)'
+                  : affectsCash
+                    ? 'Registrar y pagar'
+                    : 'Registrar solo historial'
+            }
             variant="primary"
             size="sm"
             fullWidth

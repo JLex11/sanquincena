@@ -5,6 +5,7 @@ export interface DirectionResult {
   direction: TransactionDirection
   explicit: boolean
   isInstallment: boolean
+  installmentsCount?: number
 }
 
 const CARD_PAYMENT_RE =
@@ -21,14 +22,31 @@ const INCOME_RE =
 const PURCHASE_RE =
   /\b(compraste|compra|consumo|pagaste|pago en|pago de|pago exitoso|suscripcion|recarga)\b/
 const INSTALLMENT_RE = /\bcuotas?\b/
+const INSTALLMENTS_COUNT_RE = /\b(?:(?:a|en)\s+)?(\d{1,3})\s+cuotas?\b|\bcuotas\s*:\s*(\d{1,3})\b/
 
-function result(type: TransactionType, explicit: boolean): DirectionResult {
+function extractInstallmentsCount(text: string): number | undefined {
+  const match = INSTALLMENTS_COUNT_RE.exec(text)
+  if (match === null) return undefined
+  const raw = match[1] ?? match[2]
+  if (raw === undefined) return undefined
+  const parsed = Number.parseInt(raw, 10)
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > 120) return undefined
+  return parsed
+}
+
+function result(
+  type: TransactionType,
+  explicit: boolean,
+  isInstallment: boolean,
+  installmentsCount?: number,
+): DirectionResult {
   return {
     type,
     direction:
       type === 'income' || type === 'transfer_in' || type === 'refund' ? 'income' : 'expense',
     explicit,
-    isInstallment: false,
+    isInstallment,
+    ...(installmentsCount !== undefined ? { installmentsCount } : {}),
   }
 }
 
@@ -38,19 +56,24 @@ function result(type: TransactionType, explicit: boolean): DirectionResult {
  */
 export function detectDirection(text: string): DirectionResult | null {
   const isInstallment = INSTALLMENT_RE.test(text)
+  const installmentsCount = isInstallment ? extractInstallmentsCount(text) : undefined
 
-  if (CARD_PAYMENT_RE.test(text)) return { ...result('card_payment', true), isInstallment }
-  if (REFUND_RE.test(text)) return { ...result('refund', true), isInstallment }
-  if (WITHDRAWAL_RE.test(text)) return { ...result('withdrawal', true), isInstallment }
-  if (TRANSFER_IN_RE.test(text)) return { ...result('transfer_in', true), isInstallment }
+  if (CARD_PAYMENT_RE.test(text))
+    return result('card_payment', true, isInstallment, installmentsCount)
+  if (REFUND_RE.test(text)) return result('refund', true, isInstallment, installmentsCount)
+  if (WITHDRAWAL_RE.test(text)) return result('withdrawal', true, isInstallment, installmentsCount)
+  if (TRANSFER_IN_RE.test(text))
+    return result('transfer_in', true, isInstallment, installmentsCount)
   // Strong outbound verbs beat generic income nouns such as «abono».
-  if (TRANSFER_OUT_STRONG_RE.test(text)) return { ...result('transfer_out', true), isInstallment }
-  if (INCOME_RE.test(text)) return { ...result('income', true), isInstallment }
-  if (TRANSFER_OUT_CONTEXT_RE.test(text)) return { ...result('transfer_out', true), isInstallment }
-  if (PURCHASE_RE.test(text)) return { ...result('purchase', true), isInstallment }
+  if (TRANSFER_OUT_STRONG_RE.test(text))
+    return result('transfer_out', true, isInstallment, installmentsCount)
+  if (INCOME_RE.test(text)) return result('income', true, isInstallment, installmentsCount)
+  if (TRANSFER_OUT_CONTEXT_RE.test(text))
+    return result('transfer_out', true, isInstallment, installmentsCount)
+  if (PURCHASE_RE.test(text)) return result('purchase', true, isInstallment, installmentsCount)
 
   if (/\ben\s+[a-z0-9]/.test(text)) {
-    return { ...result('purchase', false), isInstallment }
+    return result('purchase', false, isInstallment, installmentsCount)
   }
 
   return null

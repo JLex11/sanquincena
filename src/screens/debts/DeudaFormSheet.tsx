@@ -12,7 +12,7 @@ import {
 } from '../../components/ui'
 import { generateDebtSchedule } from '../../domain/amortization'
 import { formatCOP } from '../../domain/format'
-import type { Debt, DebtKind } from '../../domain/types'
+import type { CardPaymentStrategy, Debt, DebtKind } from '../../domain/types'
 import type {
   RootStackParamList,
   ScreenRouteProp,
@@ -49,6 +49,10 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
 
   const [name, setName] = useState<string>(() => existing?.name ?? prefill?.name ?? '')
   const [kind, setKind] = useState<DebtKind>(() => existing?.kind ?? 'credit_card')
+  const [paymentStrategy, setPaymentStrategy] = useState<CardPaymentStrategy>(
+    () => existing?.paymentStrategy ?? 'fixed',
+  )
+  const [cardLast4Text, setCardLast4Text] = useState<string>(() => existing?.cardLast4 ?? '')
   const [balance, setBalance] = useState<number>(() => existing?.balance ?? prefill?.balance ?? 0)
   const [monthlyPayment, setMonthlyPayment] = useState<number>(
     () => existing?.monthlyPayment ?? prefill?.monthlyPayment ?? 0,
@@ -98,8 +102,10 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
       : null
   }, [annualRateText])
 
+  const requiresFixedPayment = kind === 'loan' || paymentStrategy === 'fixed'
+
   const schedulePreview = useMemo(() => {
-    if (balance <= 0 || monthlyPayment <= 0 || parsedRateValue === null) {
+    if (balance <= 0 || parsedRateValue === null || (requiresFixedPayment && monthlyPayment <= 0)) {
       return null
     }
     const cutoff = Number.parseInt(cutoffDayText, 10)
@@ -115,17 +121,23 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
       paymentDay: Number.isInteger(payment) && payment >= 1 && payment <= 31 ? payment : 28,
       active: true,
       extraPayments: existing?.extraPayments ?? [],
+      ...(kind === 'credit_card' ? { paymentStrategy } : {}),
+      ...(kind === 'credit_card' && existing?.installmentPlans
+        ? { installmentPlans: existing.installmentPlans }
+        : {}),
     }
     return generateDebtSchedule(draft, todayISO, 240)
   }, [
     balance,
     monthlyPayment,
     parsedRateValue,
+    requiresFixedPayment,
     cutoffDayText,
     paymentDayText,
     existing,
     name,
     kind,
+    paymentStrategy,
     todayISO,
   ])
 
@@ -155,7 +167,7 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
     if (!Number.isFinite(balance) || balance < 0) {
       nextErrors.balance = 'El saldo no puede ser negativo.'
     }
-    if (!Number.isFinite(monthlyPayment) || monthlyPayment <= 0) {
+    if (requiresFixedPayment && (!Number.isFinite(monthlyPayment) || monthlyPayment <= 0)) {
       nextErrors.monthlyPayment = 'La cuota mensual debe ser mayor a $0.'
     }
 
@@ -190,15 +202,20 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
       return
     }
 
+    const trimmedLast4 = cardLast4Text.trim()
     upsertDebt({
       ...(existing ? { id: existing.id } : {}),
       name: trimmedName,
       kind,
       balance,
-      monthlyPayment,
+      monthlyPayment: requiresFixedPayment ? monthlyPayment : 0,
       annualRateEA: parsedRate / 100,
       cutoffDay,
       paymentDay,
+      ...(kind === 'credit_card' ? { paymentStrategy } : {}),
+      ...(kind === 'credit_card' && /^\d{4}$/.test(trimmedLast4)
+        ? { cardLast4: trimmedLast4 }
+        : {}),
     })
     navigation.goBack()
   }
@@ -363,17 +380,68 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
             error={errors.balance}
           />
 
-          <MoneyInput
-            label="Cuota mensual"
-            value={monthlyPayment}
-            onChangeValue={(value) => {
-              setMonthlyPayment(value)
-              if (errors.monthlyPayment) {
-                setErrors((prev) => ({ ...prev, monthlyPayment: undefined }))
-              }
-            }}
-            error={errors.monthlyPayment}
-          />
+          {kind === 'credit_card' ? (
+            <View layout={{ gap: spacing.xs }}>
+              <Text
+                color={colors.onSurface}
+                fontSize={typography.labelMd.fontSize}
+                lineHeight={typography.labelMd.lineHeight}
+                fontWeight={typography.labelMd.fontWeight}
+              >
+                Cálculo de cuota del saldo base
+              </Text>
+              <SegmentedControl<CardPaymentStrategy>
+                fullWidth
+                options={[
+                  { value: 'fixed', label: 'Cuota fija' },
+                  { value: 'minimum_estimated', label: 'Mínimo est.' },
+                  { value: 'full_cycle', label: 'Pago total' },
+                ]}
+                value={paymentStrategy}
+                onChange={(nextStrategy) => {
+                  setPaymentStrategy(nextStrategy)
+                  if (errors.monthlyPayment) {
+                    setErrors((prev) => ({ ...prev, monthlyPayment: undefined }))
+                  }
+                }}
+              />
+            </View>
+          ) : null}
+
+          {requiresFixedPayment ? (
+            <MoneyInput
+              label={kind === 'credit_card' ? 'Cuota base mensual' : 'Cuota mensual'}
+              value={monthlyPayment}
+              onChangeValue={(value) => {
+                setMonthlyPayment(value)
+                if (errors.monthlyPayment) {
+                  setErrors((prev) => ({ ...prev, monthlyPayment: undefined }))
+                }
+              }}
+              error={errors.monthlyPayment}
+            />
+          ) : (
+            <Text
+              color={colors.onSurfaceVariant}
+              fontSize={typography.bodySm.fontSize}
+              lineHeight={typography.bodySm.lineHeight}
+            >
+              {paymentStrategy === 'full_cycle'
+                ? 'Se proyectará liquidar el saldo facturado completo en la próxima fecha de pago.'
+                : 'Se proyectará un mínimo decreciente (~1/24 del saldo base + intereses) más las compras en cuotas.'}
+            </Text>
+          )}
+
+          {kind === 'credit_card' ? (
+            <TextField
+              label="Últimos 4 dígitos (opcional)"
+              value={cardLast4Text}
+              placeholder="Ej. 1234"
+              accessibilityLabel="Últimos 4 dígitos de la tarjeta"
+              onBeforeTextChange={(edit) => edit.proposedText.replace(/[^\d]/g, '').slice(0, 4)}
+              onChangeText={setCardLast4Text}
+            />
+          ) : null}
 
           <TextField
             label="Tasa efectiva anual"

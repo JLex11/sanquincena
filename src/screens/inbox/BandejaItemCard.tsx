@@ -2,14 +2,28 @@ import { Text, View } from 'nitro-ui-renderer'
 import { useEffect, useState } from 'react'
 import { Badge, Button, Card, ToggleSwitch } from '../../components/ui'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
+import { matchCreditCardForObservation } from '../../domain/inbox/cardMatch'
 import type { InboxItem } from '../../domain/inbox/inboxItem'
+import type { Debt } from '../../domain/types'
+import type { InboxConfirmOptions } from '../../state/InboxStore'
 import { useTheme } from '../../theme/tokens'
-import { accountLabel, cashEffectCopy, registeredCashCopy, reviewCopy, typeLabel } from './bankCopy'
+import {
+  accountLabel,
+  cardPaymentEffectCopy,
+  cardPurchaseEffectCopy,
+  cashEffectCopy,
+  installmentsLabel,
+  registeredCashCopy,
+  reviewCopy,
+  typeLabel,
+  unmatchedCardPaymentCopy,
+} from './bankCopy'
 
 export interface BandejaItemCardProps {
   item: InboxItem
   anchorDateISO: string
-  onConfirm: (itemId: string, affectsCash: boolean, allowDuplicate: boolean) => void
+  debts: readonly Debt[]
+  onConfirm: (itemId: string, options: InboxConfirmOptions) => void
   onIgnore: (itemId: string) => void
   onUndo: (itemId: string) => void
 }
@@ -28,6 +42,7 @@ function duplicateCopy(duplicate: NonNullable<InboxItem['duplicateOf']>): string
 export function BandejaItemCard({
   item,
   anchorDateISO,
+  debts,
   onConfirm,
   onIgnore,
   onUndo,
@@ -52,15 +67,34 @@ export function BandejaItemCard({
     setAffectsCash(occurredAtISO >= anchorDateISO)
   }, [anchorDateISO, occurredAtISO])
 
+  const matchedCard = matchCreditCardForObservation(debts, observation)
+  const isCardPurchase =
+    observation !== undefined &&
+    observation.type === 'purchase' &&
+    observation.cardKind === 'credit' &&
+    matchedCard !== undefined &&
+    draft !== undefined
+  const isCardPayment = observation !== undefined && observation.type === 'card_payment'
+  const installmentsTotal = observation?.installmentsCount ?? 1
+
   const title =
     draft?.title ??
     observation?.merchant ??
-    (observation !== undefined ? typeLabel(observation.type) : 'Mensaje bancario')
+    (isCardPayment && matchedCard !== undefined
+      ? `Pago ${matchedCard.name}`
+      : observation !== undefined
+        ? typeLabel(observation.type)
+        : 'Mensaje bancario')
 
   const meta = [
     observation !== undefined ? formatSpanishDate(observation.occurredAtISO, 'medium') : undefined,
     draft?.category !== undefined && draft.category !== '' ? draft.category : undefined,
-    observation !== undefined ? accountLabel(observation) : undefined,
+    matchedCard !== undefined
+      ? `${matchedCard.name}${matchedCard.cardLast4 !== undefined ? ` (*${matchedCard.cardLast4})` : ''}`
+      : observation !== undefined
+        ? accountLabel(observation)
+        : undefined,
+    isCardPurchase ? installmentsLabel(installmentsTotal) : undefined,
     observation?.counterpartyAccount !== undefined
       ? `a cuenta *${observation.counterpartyAccount}`
       : undefined,
@@ -117,7 +151,11 @@ export function BandejaItemCard({
           fontSize={typography.bodySm.fontSize}
           lineHeight={typography.bodySm.lineHeight}
         >
-          {registeredCashCopy(observation?.direction, item.registration?.affectsCash)}
+          {registeredCashCopy(
+            observation?.direction,
+            item.registration?.affectsCash,
+            item.registration?.kind,
+          )}
         </Text>
 
         <Button title="Deshacer" variant="secondary" fullWidth onPress={() => onUndo(item.id)} />
@@ -126,7 +164,45 @@ export function BandejaItemCard({
   }
 
   const canConfirm =
-    draft !== undefined && observation !== undefined && observation.type !== 'card_payment'
+    observation !== undefined &&
+    ((isCardPayment && matchedCard !== undefined) || (!isCardPayment && draft !== undefined))
+
+  const confirmOptions = (allowDuplicate: boolean): InboxConfirmOptions => {
+    if (isCardPurchase && matchedCard !== undefined) {
+      return {
+        affectsCash: false,
+        allowDuplicate,
+        cardPurchase: {
+          debtId: matchedCard.id,
+          installmentsTotal,
+        },
+      }
+    }
+    if (isCardPayment && matchedCard !== undefined) {
+      return {
+        affectsCash,
+        allowDuplicate,
+        cardPayment: {
+          debtId: matchedCard.id,
+        },
+      }
+    }
+    return { affectsCash, allowDuplicate }
+  }
+
+  const confirmButtonTitle =
+    isCardPurchase && matchedCard !== undefined
+      ? `Registrar en ${matchedCard.name} · ${installmentsLabel(installmentsTotal)}`
+      : isCardPayment && matchedCard !== undefined
+        ? affectsCash
+          ? `Registrar pago a ${matchedCard.name}`
+          : 'Registrar pago (historial)'
+        : affectsCash
+          ? 'Registrar y pagar'
+          : 'Registrar solo historial'
+
+  const showReviewWarning =
+    reviewReason !== undefined && !(reviewReason === 'card_payment' && matchedCard !== undefined)
 
   return (
     <Card variant="surface" padding={spacing.md} layout={{ gap: spacing.sm }}>
@@ -193,13 +269,15 @@ export function BandejaItemCard({
         </Text>
       ) : null}
 
-      {reviewReason !== undefined ? (
+      {showReviewWarning ? (
         <Text
           color={colors.error}
           fontSize={typography.bodySm.fontSize}
           lineHeight={typography.bodySm.lineHeight}
         >
-          {reviewCopy(reviewReason)}
+          {reviewReason === 'card_payment' && matchedCard === undefined
+            ? unmatchedCardPaymentCopy()
+            : reviewCopy(reviewReason)}
         </Text>
       ) : null}
 
@@ -228,31 +306,37 @@ export function BandejaItemCard({
 
       {canConfirm ? (
         <View layout={{ gap: spacing.sm }}>
-          <ToggleSwitch
-            value={affectsCash}
-            onValueChange={setAffectsCash}
-            label="Afectar saldo"
-            accessibilityLabel={`Afectar saldo al registrar ${title}`}
-          />
+          {!isCardPurchase ? (
+            <ToggleSwitch
+              value={affectsCash}
+              onValueChange={setAffectsCash}
+              label="Afectar saldo"
+              accessibilityLabel={`Afectar saldo al registrar ${title}`}
+            />
+          ) : null}
           <Text
             color={colors.onSurfaceVariant}
             fontSize={typography.bodySm.fontSize}
             lineHeight={typography.bodySm.lineHeight}
           >
-            {cashEffectCopy(observation?.direction, affectsCash)}
+            {isCardPurchase && matchedCard !== undefined
+              ? cardPurchaseEffectCopy(matchedCard.name, installmentsTotal)
+              : isCardPayment && matchedCard !== undefined
+                ? cardPaymentEffectCopy(matchedCard.name, affectsCash)
+                : cashEffectCopy(observation?.direction, affectsCash)}
           </Text>
           <Button
-            title={affectsCash ? 'Registrar y pagar' : 'Registrar solo historial'}
+            title={confirmButtonTitle}
             variant="primary"
             fullWidth
-            onPress={() => onConfirm(item.id, affectsCash, false)}
+            onPress={() => onConfirm(item.id, confirmOptions(false))}
           />
           {item.duplicateOf !== undefined ? (
             <Button
               title="Registrar de todos modos"
               variant="secondary"
               fullWidth
-              onPress={() => onConfirm(item.id, affectsCash, true)}
+              onPress={() => onConfirm(item.id, confirmOptions(true))}
             />
           ) : null}
         </View>

@@ -71,5 +71,49 @@ describe('analyzeMessage', () => {
     if (result.status !== 'accepted') throw new Error('Expected accepted')
     expect(result.identity.strongKey).toBe('bancolombia:purchase:3200:1234::2026-09-02:novaventa')
     expect(result.identity.softKey).toBe('bancolombia:purchase:3200:1234::2026-09-02')
+    expect('installmentsCount' in result.observation).toBe(false)
+  })
+
+  test('extracts installmentsCount when bank message mentions cuotas', () => {
+    const sixInstallments = analyzeMessage(
+      envelope(
+        'Bancolombia: Compraste COP300.000 en MERCADOLIBRE con tu T.Cred *1234 a 6 cuotas el 02/12/2026.',
+      ),
+      { todayISO: '2026-12-05' },
+    )
+    if (sixInstallments.status === 'rejected' || sixInstallments.observation === undefined) {
+      throw new Error('Expected observation for 6 cuotas')
+    }
+    expect(sixInstallments.observation.isInstallment).toBe(true)
+    expect(sixInstallments.observation.installmentsCount).toBe(6)
+
+    const threeInstallments = analyzeMessage(
+      envelope('Nu: Compraste COP120.000 en RAPPI con tu tarjeta de credito *4321 en 3 cuotas.'),
+      { todayISO: '2026-12-05' },
+    )
+    if (threeInstallments.status === 'rejected' || threeInstallments.observation === undefined) {
+      throw new Error('Expected observation for 3 cuotas')
+    }
+    expect(threeInstallments.observation.isInstallment).toBe(true)
+    expect(threeInstallments.observation.installmentsCount).toBe(3)
+
+    const oneInstallment = analyzeMessage(
+      envelope('Nu: Compraste COP45.000 en EXITO con tu tarjeta de credito *4321, 1 cuota.'),
+      { todayISO: '2026-12-05' },
+    )
+    if (oneInstallment.status === 'rejected' || oneInstallment.observation === undefined) {
+      throw new Error('Expected observation for 1 cuota')
+    }
+    expect(oneInstallment.observation.isInstallment).toBe(true)
+    expect(oneInstallment.observation.installmentsCount).toBe(1)
+
+    const outOfRange = analyzeMessage(
+      envelope('Nu: Compraste COP45.000 en EXITO con tu tarjeta de credito *4321 a 0 cuotas.'),
+      { todayISO: '2026-12-05' },
+    )
+    if (outOfRange.status === 'rejected' || outOfRange.observation === undefined) {
+      throw new Error('Expected observation for out-of-range cuotas')
+    }
+    expect(outOfRange.observation.installmentsCount).toBeUndefined()
   })
 })

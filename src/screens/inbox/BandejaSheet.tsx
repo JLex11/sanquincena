@@ -52,9 +52,8 @@ export function BandejaSheet({ navigation }: BandejaSheetProps) {
               key={item.id}
               item={item}
               anchorDateISO={state.anchorDateISO}
-              onConfirm={(itemId, affectsCash, allowDuplicate) =>
-                confirm(itemId, { affectsCash, allowDuplicate })
-              }
+              debts={state.debts}
+              onConfirm={(itemId, options) => confirm(itemId, options)}
               onIgnore={ignore}
               onUndo={undo}
             />
@@ -78,9 +77,8 @@ export function BandejaSheet({ navigation }: BandejaSheetProps) {
               key={item.id}
               item={item}
               anchorDateISO={state.anchorDateISO}
-              onConfirm={(itemId, affectsCash, allowDuplicate) =>
-                confirm(itemId, { affectsCash, allowDuplicate })
-              }
+              debts={state.debts}
+              onConfirm={(itemId, options) => confirm(itemId, options)}
               onIgnore={ignore}
               onUndo={undo}
             />

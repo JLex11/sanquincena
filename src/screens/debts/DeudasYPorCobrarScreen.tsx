@@ -25,6 +25,7 @@ import {
   SegmentedControl,
 } from '../../components/ui'
 import { generateDebtSchedule } from '../../domain/amortization'
+import { activeCardPlans } from '../../domain/cardBilling'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import type { Debt, Receivable } from '../../domain/types'
 import type {
@@ -104,7 +105,12 @@ const DebtCardItem = memo(function DebtCardItem({
     }
   }, [tapGesture])
 
-  const schedule = useMemo(() => generateDebtSchedule(debt, todayISO), [debt, todayISO])
+  const schedule = useMemo(
+    () => generateDebtSchedule(debt, debt.scheduleStartDateISO ?? todayISO),
+    [debt, todayISO],
+  )
+  const activePlansCount = useMemo(() => activeCardPlans(debt).length, [debt])
+  const nextPaymentAmount = schedule.rows[0]?.payment ?? debt.monthlyPayment
 
   const isSettled = debt.balance <= 0
   const firstRow = schedule.rows[0]
@@ -211,7 +217,9 @@ const DebtCardItem = memo(function DebtCardItem({
                 lineHeight={typography.bodySm.lineHeight}
                 fontWeight={typography.bodySm.fontWeight}
               >
-                {`Cuota: ${formatCOP(debt.monthlyPayment)}`}
+                {debt.kind === 'credit_card'
+                  ? `Próxima cuota: ${formatCOP(nextPaymentAmount)}${activePlansCount > 0 ? ` · ${activePlansCount} ${activePlansCount === 1 ? 'compra' : 'compras'}` : ''}`
+                  : `Cuota: ${formatCOP(nextPaymentAmount)}`}
               </Text>
               <Text
                 color={isNegAmort ? colors.error : colors.primary}

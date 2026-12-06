@@ -1,8 +1,11 @@
 import { createContext, useContext } from 'react'
+import type { CardPurchaseInput } from '../domain/cardPurchase'
 import { daysInTwelveMonthHorizon } from '../domain/format'
 import type {
   AppPreferences,
+  CardInstallmentPlan,
   Debt,
+  DebtStatementOverride,
   ExtraPaymentRecord,
   FinancialState,
   LedgerEntry,
@@ -86,8 +89,17 @@ export interface FinancialStoreActions {
     debtId: string,
     expectedDueDateISO?: string,
     deductFromOperating?: boolean,
+    customAmount?: number,
   ) => { ok: boolean; error?: string }
   undoDebtInstallment: (debtId: string) => { ok: boolean; error?: string }
+  recordCardPurchase: (
+    input: CardPurchaseInput,
+  ) => { ok: true; plan: CardInstallmentPlan } | { ok: false; error: string }
+  reverseCardPurchase: (debtId: string, planId: string) => { ok: boolean; error?: string }
+  setDebtStatementOverride: (
+    debtId: string,
+    override: DebtStatementOverride | undefined,
+  ) => { ok: boolean; error?: string }
 
   upsertReceivable: (input: UpsertReceivableInput) => Receivable
   deleteReceivable: (receivableId: string, options?: { reverseDisbursement?: boolean }) => void

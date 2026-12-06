@@ -12,9 +12,15 @@ import { accruePastPocketYield, futureFinancialDate } from '../domain/advanceDat
 import { hasOverdueDebtInstallment } from '../domain/amortization'
 import { createSampleFinancialState, exportBackupJson, importBackupJson } from '../domain/backup'
 import {
+  type CardPurchaseInput,
+  recordCardPurchaseInState,
+  reverseCardPurchaseInState,
+} from '../domain/cardPurchase'
+import {
   blockPreviousDebtPaymentReversals,
   recordDebtInstallment,
   reverseDebtInstallment,
+  setDebtStatementOverrideInState,
 } from '../domain/debtPayment'
 import { daysInTwelveMonthHorizon, todayISODate } from '../domain/format'
 import { updateOccurrenceException } from '../domain/occurrenceException'
@@ -35,7 +41,9 @@ import { deleteRuleFromState } from '../domain/ruleLifecycle'
 import { buildRuleOccurrenceEvent, ruleOccurrenceEventFor } from '../domain/ruleOccurrence'
 import type {
   AppPreferences,
+  CardInstallmentPlan,
   Debt,
+  DebtStatementOverride,
   ExtraPaymentRecord,
   FinancialState,
   MovementRule,
@@ -487,12 +495,25 @@ export function FinancialStoreProvider({
       commitState((prev) => {
         const id = input.id?.trim() || generateEntityId('debt')
         const existing = prev.debts.find((d) => d.id === id)
+        const normalizedLast4 =
+          input.cardLast4 !== undefined && /^\d{4}$/.test(input.cardLast4.trim())
+            ? input.cardLast4.trim()
+            : undefined
+        const nextStrategy =
+          input.kind === 'credit_card'
+            ? (input.paymentStrategy ?? existing?.paymentStrategy)
+            : undefined
+        const nextMinTerm =
+          input.kind === 'credit_card'
+            ? (input.minimumTermMonths ?? existing?.minimumTermMonths)
+            : undefined
         const termsChanged =
           existing !== undefined &&
           (existing.balance !== Math.max(0, Math.round(input.balance)) ||
             existing.monthlyPayment !== Math.max(0, Math.round(input.monthlyPayment)) ||
             existing.annualRateEA !== Math.max(0, input.annualRateEA) ||
-            existing.paymentDay !== Math.min(Math.max(Math.trunc(input.paymentDay), 1), 31))
+            existing.paymentDay !== Math.min(Math.max(Math.trunc(input.paymentDay), 1), 31) ||
+            existing.paymentStrategy !== nextStrategy)
         savedDebt = {
           id,
           name: input.name,
@@ -507,6 +528,17 @@ export function FinancialStoreProvider({
           scheduleStartDateISO: existing
             ? (existing.scheduleStartDateISO ?? prev.anchorDateISO)
             : todayISO,
+          ...(nextStrategy !== undefined ? { paymentStrategy: nextStrategy } : {}),
+          ...(nextMinTerm !== undefined ? { minimumTermMonths: nextMinTerm } : {}),
+          ...(input.kind === 'credit_card' && normalizedLast4 !== undefined
+            ? { cardLast4: normalizedLast4 }
+            : {}),
+          ...(input.kind === 'credit_card' && existing?.installmentPlans !== undefined
+            ? { installmentPlans: existing.installmentPlans }
+            : {}),
+          ...(input.kind === 'credit_card' && existing?.currentStatementOverride !== undefined
+            ? { currentStatementOverride: existing.currentStatementOverride }
+            : {}),
           ...(existing?.payments !== undefined
             ? {
                 payments: termsChanged
@@ -536,6 +568,7 @@ export function FinancialStoreProvider({
       debtId: string,
       expectedDueDateISO?: string,
       deductFromOperating = true,
+      customAmount?: number,
     ): { ok: boolean; error?: string } => {
       const result = recordDebtInstallment(
         accruePastPocketYield(stateRef.current, todayISO),
@@ -544,6 +577,7 @@ export function FinancialStoreProvider({
         generateEntityId('pay'),
         expectedDueDateISO,
         deductFromOperating,
+        customAmount,
       )
       if (!result.ok) return result
       commitState(() => result.state)
@@ -564,6 +598,51 @@ export function FinancialStoreProvider({
       return { ok: true }
     },
     [commitState, todayISO],
+  )
+
+  const recordCardPurchase = useCallback(
+    (
+      input: CardPurchaseInput,
+    ): { ok: true; plan: CardInstallmentPlan } | { ok: false; error: string } => {
+      const result = recordCardPurchaseInState(
+        accruePastPocketYield(stateRef.current, todayISO),
+        input,
+        generateEntityId('cp'),
+        todayISO,
+      )
+      if (!result.ok) return result
+      commitState(() => result.state)
+      return { ok: true, plan: result.plan }
+    },
+    [commitState, todayISO],
+  )
+
+  const reverseCardPurchase = useCallback(
+    (debtId: string, planId: string): { ok: boolean; error?: string } => {
+      const result = reverseCardPurchaseInState(
+        accruePastPocketYield(stateRef.current, todayISO),
+        debtId,
+        planId,
+        todayISO,
+      )
+      if (!result.ok) return result
+      commitState(() => result.state)
+      return { ok: true }
+    },
+    [commitState, todayISO],
+  )
+
+  const setDebtStatementOverride = useCallback(
+    (
+      debtId: string,
+      override: DebtStatementOverride | undefined,
+    ): { ok: boolean; error?: string } => {
+      const result = setDebtStatementOverrideInState(stateRef.current, debtId, override)
+      if (!result.ok) return result
+      commitState(() => result.state)
+      return { ok: true }
+    },
+    [commitState],
   )
 
   const deleteDebt = useCallback(
@@ -837,6 +916,9 @@ export function FinancialStoreProvider({
       recordExtraDebtPayment,
       payDebtInstallment,
       undoDebtInstallment,
+      recordCardPurchase,
+      reverseCardPurchase,
+      setDebtStatementOverride,
 
       upsertReceivable,
       deleteReceivable,
@@ -872,6 +954,9 @@ export function FinancialStoreProvider({
       recordExtraDebtPayment,
       payDebtInstallment,
       undoDebtInstallment,
+      recordCardPurchase,
+      reverseCardPurchase,
+      setDebtStatementOverride,
       upsertReceivable,
       deleteReceivable,
       markReceivableCollected,

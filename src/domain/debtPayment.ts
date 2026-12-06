@@ -1,7 +1,20 @@
 import { generateDebtSchedule } from './amortization'
-import { addDaysISO } from './format'
+import {
+  activeCardPlans,
+  computeLegacyBaseBalance,
+  computePlanInstallmentStep,
+  planMonthlyRate,
+} from './cardBilling'
+import { addDaysISO, daysBetweenISO } from './format'
 import { appendLedgerEntry, findOpenDebtPayment } from './ledger'
-import type { Debt, FinancialState } from './types'
+import type {
+  AppliedPlanInstallment,
+  CardInstallmentPlan,
+  Debt,
+  DebtPaymentRecord,
+  DebtStatementOverride,
+  FinancialState,
+} from './types'
 
 type Result = { ok: true; state: FinancialState } | { ok: false; error: string }
 
@@ -11,6 +24,47 @@ export function blockPreviousDebtPaymentReversals(debt: Debt): Debt['payments'] 
   )
 }
 
+export function setDebtStatementOverrideInState(
+  state: FinancialState,
+  debtId: string,
+  override: DebtStatementOverride | undefined,
+): Result {
+  const debt = state.debts.find((item) => item.id === debtId)
+  if (debt?.kind !== 'credit_card') {
+    return { ok: false, error: 'Solo puedes ajustar el extracto de una tarjeta de crédito.' }
+  }
+  if (override !== undefined) {
+    try {
+      daysBetweenISO(override.dueDateISO, override.dueDateISO)
+    } catch {
+      return { ok: false, error: 'Fecha de vencimiento inválida.' }
+    }
+    if (!Number.isFinite(override.amount) || override.amount < 0) {
+      return { ok: false, error: 'El valor del extracto debe ser $0 o mayor.' }
+    }
+  }
+  const normalized =
+    override !== undefined
+      ? { dueDateISO: override.dueDateISO, amount: Math.round(override.amount) }
+      : undefined
+  return {
+    ok: true,
+    state: {
+      ...state,
+      debts: state.debts.map((item) => {
+        if (item.id !== debtId) return item
+        const next: Debt = { ...item }
+        if (normalized !== undefined) {
+          next.currentStatementOverride = normalized
+        } else {
+          delete next.currentStatementOverride
+        }
+        return next
+      }),
+    },
+  }
+}
+
 export function recordDebtInstallment(
   state: FinancialState,
   debtId: string,
@@ -18,6 +72,7 @@ export function recordDebtInstallment(
   id: string,
   expectedDueDateISO?: string,
   deductFromOperating = true,
+  customAmount?: number,
 ): Result {
   const debt = state.debts.find((item) => item.id === debtId)
   if (!debt) return { ok: false, error: 'La deuda no tiene una cuota pendiente.' }
@@ -25,36 +80,143 @@ export function recordDebtInstallment(
     return { ok: false, error: 'La deuda no tiene una cuota pendiente.' }
   const row = generateDebtSchedule(debt, debt.scheduleStartDateISO ?? state.anchorDateISO, 1)
     .rows[0]
-  if (!row || row.payment <= 0) return { ok: false, error: 'La cuota debe ser mayor a cero.' }
+  if (!row) return { ok: false, error: 'La deuda no tiene una cuota pendiente.' }
   if (expectedDueDateISO && row.dateISO !== expectedDueDateISO)
     return { ok: false, error: 'Primero debes registrar la cuota anterior pendiente.' }
-  const record = {
+
+  const effectivePayment =
+    customAmount !== undefined && Number.isFinite(customAmount)
+      ? Math.min(Math.max(0, Math.round(customAmount)), row.startingBalance + row.interest)
+      : row.payment
+  if (effectivePayment <= 0) return { ok: false, error: 'La cuota debe ser mayor a cero.' }
+
+  const effectiveInterest = row.interest
+  const effectivePrincipal = effectivePayment - effectiveInterest
+  const effectiveEndingBalance = Math.max(0, row.startingBalance - effectivePrincipal)
+
+  let nextPlans: CardInstallmentPlan[] | undefined = debt.installmentPlans
+  let appliedPlanInstallments: AppliedPlanInstallment[] | undefined
+  let coveredPurchasePrincipal = 0
+
+  if (debt.kind === 'credit_card' && activeCardPlans(debt).length > 0 && effectivePrincipal > 0) {
+    const planMap = new Map<string, CardInstallmentPlan>(
+      (debt.installmentPlans ?? []).map((plan) => [plan.id, { ...plan }]),
+    )
+    const appliedMap = new Map<string, AppliedPlanInstallment>()
+    let remainingToApply = effectivePrincipal
+
+    const duePlans = activeCardPlans(debt).filter((p) => p.firstDueDateISO <= row.dateISO)
+    for (const plan of duePlans) {
+      if (remainingToApply <= 0) break
+      const mutable = planMap.get(plan.id)!
+      const remainingInstallments = Math.max(
+        1,
+        mutable.installmentsTotal - mutable.installmentsPaid,
+      )
+      const step = computePlanInstallmentStep(
+        mutable.remainingPrincipal,
+        remainingInstallments,
+        planMonthlyRate(mutable, debt.annualRateEA),
+      )
+      const appliedPrincipal = Math.min(
+        remainingToApply,
+        step.principal,
+        mutable.remainingPrincipal,
+      )
+      mutable.remainingPrincipal = Math.max(0, mutable.remainingPrincipal - appliedPrincipal)
+      if (appliedPrincipal > 0) {
+        mutable.installmentsPaid = Math.min(mutable.installmentsTotal, mutable.installmentsPaid + 1)
+        coveredPurchasePrincipal += appliedPrincipal
+        appliedMap.set(plan.id, {
+          planId: plan.id,
+          principal: appliedPrincipal,
+          interest: step.interest,
+          installmentNumber: mutable.installmentsPaid,
+        })
+      }
+      remainingToApply -= appliedPrincipal
+    }
+
+    // Apply surplus to legacy base balance first, then extra principal to remaining plans.
+    const baseBalance = computeLegacyBaseBalance(debt)
+    if (remainingToApply > 0 && baseBalance > 0) {
+      remainingToApply -= Math.min(remainingToApply, baseBalance)
+    }
+
+    if (remainingToApply > 0) {
+      for (const plan of activeCardPlans(debt)) {
+        if (remainingToApply <= 0) break
+        const mutable = planMap.get(plan.id)!
+        if (mutable.remainingPrincipal <= 0) continue
+        const extra = Math.min(remainingToApply, mutable.remainingPrincipal)
+        mutable.remainingPrincipal = Math.max(0, mutable.remainingPrincipal - extra)
+        if (mutable.remainingPrincipal === 0) {
+          mutable.installmentsPaid = mutable.installmentsTotal
+        }
+        coveredPurchasePrincipal += extra
+        const existingApp = appliedMap.get(plan.id)
+        if (existingApp) {
+          existingApp.extraPrincipal = (existingApp.extraPrincipal ?? 0) + extra
+        } else {
+          appliedMap.set(plan.id, {
+            planId: plan.id,
+            principal: 0,
+            interest: 0,
+            installmentNumber: Math.max(1, mutable.installmentsPaid),
+            extraPrincipal: extra,
+          })
+        }
+        remainingToApply -= extra
+      }
+    }
+
+    nextPlans = (debt.installmentPlans ?? []).map((orig) => planMap.get(orig.id) ?? orig)
+    if (appliedMap.size > 0) {
+      appliedPlanInstallments = [...appliedMap.values()]
+    }
+  }
+
+  const clearedStatementOverride =
+    debt.currentStatementOverride?.dueDateISO === row.dateISO
+      ? debt.currentStatementOverride
+      : undefined
+
+  const record: DebtPaymentRecord = {
     id,
     paidDateISO: todayISO,
     dueDateISO: row.dateISO,
-    payment: row.payment,
-    interest: row.interest,
-    principal: row.principal,
+    payment: effectivePayment,
+    interest: effectiveInterest,
+    principal: effectivePrincipal,
     startingBalance: row.startingBalance,
-    endingBalance: row.endingBalance,
+    endingBalance: effectiveEndingBalance,
     cashDebited: deductFromOperating,
+    ...(coveredPurchasePrincipal > 0 ? { coveredPurchasePrincipal } : {}),
+    ...(appliedPlanInstallments ? { appliedPlanInstallments } : {}),
+    ...(clearedStatementOverride ? { clearedStatementOverride } : {}),
   }
+
   const next: FinancialState = {
     ...state,
     pockets: {
       ...state.pockets,
-      operatingBalance: state.pockets.operatingBalance - (deductFromOperating ? row.payment : 0),
+      operatingBalance:
+        state.pockets.operatingBalance - (deductFromOperating ? effectivePayment : 0),
     },
-    debts: state.debts.map((item) =>
-      item.id === debtId
-        ? {
-            ...item,
-            balance: row.endingBalance,
-            scheduleStartDateISO: addDaysISO(row.dateISO, 1),
-            payments: [...(item.payments ?? []), record],
-          }
-        : item,
-    ),
+    debts: state.debts.map((item) => {
+      if (item.id !== debtId) return item
+      const updated: Debt = {
+        ...item,
+        balance: effectiveEndingBalance,
+        scheduleStartDateISO: addDaysISO(row.dateISO, 1),
+        payments: [...(item.payments ?? []), record],
+        ...(nextPlans !== undefined ? { installmentPlans: nextPlans } : {}),
+      }
+      if (clearedStatementOverride) {
+        delete updated.currentStatementOverride
+      }
+      return updated
+    }),
   }
   return {
     ok: true,
@@ -62,15 +224,16 @@ export function recordDebtInstallment(
       kind: 'debt_payment',
       effectiveDateISO: todayISO,
       recordedDateISO: todayISO,
-      amount: -row.payment,
-      operatingDelta: deductFromOperating ? -row.payment : 0,
+      amount: -effectivePayment,
+      operatingDelta: deductFromOperating ? -effectivePayment : 0,
       cashAffected: deductFromOperating,
       title: `Cuota ${debt.name}`,
       category: 'Deudas',
       sourceId: debtId,
       sourceRecordId: id,
-      interest: row.interest,
-      principal: row.principal,
+      interest: effectiveInterest,
+      principal: effectivePrincipal,
+      ...(coveredPurchasePrincipal > 0 ? { coveredPurchasePrincipal } : {}),
     }),
   }
 }
@@ -91,6 +254,25 @@ export function reverseDebtInstallment(
   if (debt.balance !== payment.endingBalance)
     return { ok: false, error: 'El saldo cambió después del pago. Ajusta la deuda manualmente.' }
 
+  const restoredPlans =
+    debt.installmentPlans && payment.appliedPlanInstallments?.length
+      ? debt.installmentPlans.map((plan) => {
+          const applied = payment.appliedPlanInstallments?.find((a) => a.planId === plan.id)
+          if (!applied) return plan
+          const restoredPrincipal =
+            plan.remainingPrincipal + applied.principal + (applied.extraPrincipal ?? 0)
+          const restoredPaid =
+            applied.principal > 0
+              ? Math.max(0, applied.installmentNumber - 1)
+              : Math.min(plan.installmentsPaid, Math.max(0, plan.installmentsTotal - 1))
+          return {
+            ...plan,
+            remainingPrincipal: Math.min(plan.principalAmount, restoredPrincipal),
+            installmentsPaid: restoredPaid,
+          }
+        })
+      : debt.installmentPlans
+
   const reversalDate = todayISO ?? payment.paidDateISO
   const next: FinancialState = {
     ...state,
@@ -105,6 +287,10 @@ export function reverseDebtInstallment(
             ...item,
             balance: payment.startingBalance,
             scheduleStartDateISO: payment.dueDateISO,
+            ...(restoredPlans !== undefined ? { installmentPlans: restoredPlans } : {}),
+            ...(payment.clearedStatementOverride
+              ? { currentStatementOverride: payment.clearedStatementOverride }
+              : {}),
             payments: item.payments?.map((entry) =>
               entry.id === payment.id ? { ...entry, reversed: true } : entry,
             ),
@@ -126,6 +312,9 @@ export function reverseDebtInstallment(
       category: 'Deudas',
       sourceId: debtId,
       sourceRecordId: payment.id,
+      ...(payment.coveredPurchasePrincipal
+        ? { coveredPurchasePrincipal: payment.coveredPurchasePrincipal }
+        : {}),
       ...(original ? { reversesId: original.id } : {}),
     }),
   }

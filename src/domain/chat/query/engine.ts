@@ -1,3 +1,4 @@
+import { generateDebtSchedule } from '../../amortization'
 import { addDaysISO, daysBetweenISO, daysInMonth, formatCOP, formatSpanishDate } from '../../format'
 import { projectCashFlow } from '../../projection'
 import type { FinancialState, ProjectionResult } from '../../types'
@@ -841,12 +842,16 @@ function buildDebts(
     }
   }
 
-  const rows = debts.map((debt) => ({
-    debtId: debt.id,
-    name: debt.name,
-    balance: finiteOrZero(debt.balance),
-    monthlyPayment: finiteOrZero(debt.monthlyPayment),
-  }))
+  const rows = debts.map((debt) => {
+    const nextRow = generateDebtSchedule(debt, debt.scheduleStartDateISO ?? state.anchorDateISO, 1)
+      .rows[0]
+    return {
+      debtId: debt.id,
+      name: debt.name,
+      balance: finiteOrZero(debt.balance),
+      monthlyPayment: nextRow?.payment ?? finiteOrZero(debt.monthlyPayment),
+    }
+  })
   const total = safeSum(rows.map((row) => row.balance))
   const answer: ChatAnswer = {
     kind: 'debts',

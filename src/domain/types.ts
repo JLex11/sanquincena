@@ -55,11 +55,43 @@ export interface PocketTransfer {
 
 export type DebtKind = 'credit_card' | 'loan'
 
+export type CardPaymentStrategy = 'fixed' | 'minimum_estimated' | 'full_cycle'
+
+export interface CardInstallmentPlan {
+  id: string
+  title: string
+  category: string
+  purchaseDateISO: string
+  /** First billing cycle payment date where this purchase starts being billed. */
+  firstDueDateISO: string
+  principalAmount: number
+  remainingPrincipal: number
+  installmentsTotal: number
+  installmentsPaid: number
+  interestFree?: boolean
+  annualRateEA?: number
+  reversed?: boolean
+}
+
+export interface DebtStatementOverride {
+  dueDateISO: string
+  amount: number
+}
+
 export interface ExtraPaymentRecord {
   id: string
   dateISO: string
   amount: number
   deductFromOperating?: boolean
+}
+
+export interface AppliedPlanInstallment {
+  planId: string
+  principal: number
+  interest: number
+  installmentNumber: number
+  /** Extra principal applied above the scheduled installment (e.g. full payoff). */
+  extraPrincipal?: number
 }
 
 export interface Debt {
@@ -75,6 +107,16 @@ export interface Debt {
   active: boolean
   scheduleStartDateISO?: string
   payments?: DebtPaymentRecord[]
+  /** Strategy for credit card base/revolving balance. Defaults to 'fixed'. */
+  paymentStrategy?: CardPaymentStrategy
+  /** Term divisor in months used when paymentStrategy === 'minimum_estimated' (default 24). */
+  minimumTermMonths?: number
+  /** Optional last 4 digits to match bank notifications and receipts. */
+  cardLast4?: string
+  /** Active and settled purchases in installments linked to this credit card. */
+  installmentPlans?: CardInstallmentPlan[]
+  /** One-time statement amount override for the next billing cycle. */
+  currentStatementOverride?: DebtStatementOverride
 }
 
 export interface DebtPaymentRecord {
@@ -89,6 +131,12 @@ export interface DebtPaymentRecord {
   cashDebited: boolean
   reversed?: boolean
   reversalBlocked?: boolean
+  /** Principal applied to tracked card purchases (already counted economically on purchase). */
+  coveredPurchasePrincipal?: number
+  /** Per-plan installment progress applied by this payment, used for exact reversal. */
+  appliedPlanInstallments?: AppliedPlanInstallment[]
+  /** Previous statement override cleared by this payment, restored on reversal. */
+  clearedStatementOverride?: DebtStatementOverride
 }
 
 export interface Receivable {
@@ -115,6 +163,8 @@ export type LedgerEntryKind =
   | 'opening_balance'
   | 'rule_payment'
   | 'rule_payment_reversal'
+  | 'card_purchase'
+  | 'card_purchase_reversal'
   | 'debt_payment'
   | 'debt_payment_reversal'
   | 'receivable_disbursement'
@@ -161,6 +211,12 @@ export interface LedgerEntry {
   estimatedDate?: boolean
   interest?: number
   principal?: number
+  /** Linked credit card debt id for card_purchase / card_purchase_reversal. */
+  cardDebtId?: string
+  /** Number of installments chosen for a card purchase. */
+  installmentsTotal?: number
+  /** Principal paid toward tracked card purchases (excluded from duplicate expense totals). */
+  coveredPurchasePrincipal?: number
 }
 
 export interface SimulationPatch {
@@ -225,7 +281,13 @@ export interface DailyProjectionPoint {
   belowFloor: boolean
 }
 
-export type TimelineEventSource = 'rule' | 'debt' | 'receivable' | 'transfer' | 'yield'
+export type TimelineEventSource =
+  | 'rule'
+  | 'card_purchase'
+  | 'debt'
+  | 'receivable'
+  | 'transfer'
+  | 'yield'
 
 export interface TimelineEvent {
   id: string
@@ -244,6 +306,8 @@ export interface TimelineEvent {
   toPocketId?: PocketId
   ruleId?: string
   debtId?: string
+  cardPlanId?: string
+  installmentsTotal?: number
   receivableId?: string
   transferId?: string
   paid: boolean

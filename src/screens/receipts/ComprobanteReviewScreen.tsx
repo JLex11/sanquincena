@@ -23,6 +23,7 @@ import {
 } from '../../components/ui'
 import type { MovementDraft } from '../../domain/chat/types'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
+import { matchCreditCardForObservation } from '../../domain/inbox/cardMatch'
 import { isValidISODate } from '../../domain/inbox/dates'
 import type { MovementKind, PocketId } from '../../domain/types'
 import type {
@@ -34,6 +35,7 @@ import { useFinancialStore } from '../../state/FinancialStore'
 import { useReceipts } from '../../state/ReceiptStore'
 import type { ReceiptItem } from '../../storage/receiptRepository'
 import { useTheme } from '../../theme/tokens'
+import { cardPaymentEffectCopy, cardPurchaseEffectCopy } from '../inbox/bankCopy'
 import { DetectedAmounts } from './DetectedAmounts'
 import { receiptReasonCopy } from './receiptCopy'
 import { useReceiptImage } from './useReceiptImage'
@@ -105,9 +107,31 @@ export function ComprobanteReviewScreen({ navigation, route }: ComprobanteReview
     observation !== undefined ? observation.occurredAtISO >= state.anchorDateISO : true,
   )
   const [affectsCashTouched, setAffectsCashTouched] = useState(false)
+  const [useMatchedCard, setUseMatchedCard] = useState(true)
   const [errors, setErrors] = useState<FormErrors>({})
   const syncedAnalysisRef = useRef<unknown>(undefined)
   const titleInputRef = useRef<TextInputRef | null>(null)
+
+  const receiptCardKind =
+    observation?.paymentMethod === 'Tarjeta crédito'
+      ? 'credit'
+      : observation?.paymentMethod === 'Tarjeta débito'
+        ? 'debit'
+        : undefined
+  const matchedCard =
+    observation !== undefined
+      ? matchCreditCardForObservation(state.debts, {
+          accountLast4: observation.cardLast4,
+          cardKind: receiptCardKind,
+          type: observation.kind,
+        })
+      : undefined
+  const canUseCardPayment = observation?.kind === 'card_payment' && matchedCard !== undefined
+  const canUseCardPurchase =
+    observation?.kind !== 'card_payment' &&
+    observation?.paymentMethod === 'Tarjeta crédito' &&
+    matchedCard !== undefined &&
+    kind === 'expense'
 
   useEffect(() => {
     if (item === undefined || analysis === undefined || analysis.status === 'rejected') return
@@ -129,6 +153,7 @@ export function ComprobanteReviewScreen({ navigation, route }: ComprobanteReview
       nextObservation !== undefined ? nextObservation.occurredAtISO >= state.anchorDateISO : true,
     )
     setAffectsCashTouched(false)
+    setUseMatchedCard(true)
     setErrors({})
     // The analysis is the source of truth; rehydrate only when it changes for this item.
   }, [analysis, item, state.anchorDateISO, todayISO])
@@ -195,7 +220,17 @@ export function ComprobanteReviewScreen({ navigation, route }: ComprobanteReview
       ambiguousAmount: false,
     }
 
-    const result = confirm(item.id, nextDraft, { affectsCash })
+    const confirmOptions =
+      canUseCardPayment && useMatchedCard && matchedCard !== undefined
+        ? { affectsCash, cardPayment: { debtId: matchedCard.id } }
+        : canUseCardPurchase && useMatchedCard && matchedCard !== undefined
+          ? {
+              affectsCash: false,
+              cardPurchase: { debtId: matchedCard.id, installmentsTotal: 1 },
+            }
+          : { affectsCash }
+
+    const result = confirm(item.id, nextDraft, confirmOptions)
     if (!result.ok) {
       setErrors({ confirm: result.error ?? 'No se pudo registrar el movimiento.' })
     }
@@ -477,35 +512,64 @@ export function ComprobanteReviewScreen({ navigation, route }: ComprobanteReview
             onChangeText={setCategory}
           />
 
-          <View layout={{ gap: spacing.xs }}>
-            <Text
-              color={colors.onSurface}
-              fontSize={typography.labelMd.fontSize}
-              lineHeight={typography.labelMd.lineHeight}
-              fontWeight={typography.labelMd.fontWeight}
-            >
-              Bolsillo
-            </Text>
-            <SegmentedControl<PocketId>
-              options={[
-                { value: 'operating', label: 'Operativa' },
-                { value: 'remunerated', label: 'Remunerado' },
-              ]}
-              value={pocketId}
-              onChange={setPocketId}
-              fullWidth
-            />
-          </View>
+          {(canUseCardPayment || canUseCardPurchase) && matchedCard !== undefined ? (
+            <View layout={{ gap: spacing.xs }}>
+              <ToggleSwitch
+                value={useMatchedCard}
+                onValueChange={setUseMatchedCard}
+                label={
+                  canUseCardPayment
+                    ? `Aplicar pago a ${matchedCard.name}`
+                    : `Cargar a ${matchedCard.name}`
+                }
+              />
+              {useMatchedCard ? (
+                <Text
+                  color={colors.onSurfaceVariant}
+                  fontSize={typography.bodySm.fontSize}
+                  lineHeight={typography.bodySm.lineHeight}
+                >
+                  {canUseCardPayment
+                    ? cardPaymentEffectCopy(matchedCard.name, affectsCash)
+                    : cardPurchaseEffectCopy(matchedCard.name, 1)}
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
 
-          <ToggleSwitch
-            value={affectsCash}
-            onValueChange={(next) => {
-              setAffectsCashTouched(true)
-              setAffectsCash(next)
-            }}
-            label="Afectar saldo"
-            accessibilityLabel={`Afectar saldo al registrar ${title}`}
-          />
+          {!((canUseCardPayment || canUseCardPurchase) && useMatchedCard) ? (
+            <View layout={{ gap: spacing.xs }}>
+              <Text
+                color={colors.onSurface}
+                fontSize={typography.labelMd.fontSize}
+                lineHeight={typography.labelMd.lineHeight}
+                fontWeight={typography.labelMd.fontWeight}
+              >
+                Bolsillo
+              </Text>
+              <SegmentedControl<PocketId>
+                options={[
+                  { value: 'operating', label: 'Operativa' },
+                  { value: 'remunerated', label: 'Remunerado' },
+                ]}
+                value={pocketId}
+                onChange={setPocketId}
+                fullWidth
+              />
+            </View>
+          ) : null}
+
+          {!(canUseCardPurchase && useMatchedCard) ? (
+            <ToggleSwitch
+              value={affectsCash}
+              onValueChange={(next) => {
+                setAffectsCashTouched(true)
+                setAffectsCash(next)
+              }}
+              label="Afectar saldo"
+              accessibilityLabel={`Afectar saldo al registrar ${title}`}
+            />
+          ) : null}
 
           {ocrPreview !== undefined ? (
             <AdvancedOptions title="Texto detectado" summary="OCR">
@@ -658,7 +722,18 @@ export function ComprobanteReviewScreen({ navigation, route }: ComprobanteReview
                 paddingBottom: bottomPadding,
               }}
             >
-              <Button title="Registrar" variant="primary" layout={{ flex: 2 }} onPress={save} />
+              <Button
+                title={
+                  canUseCardPayment && useMatchedCard
+                    ? 'Registrar pago'
+                    : canUseCardPurchase && useMatchedCard
+                      ? 'Cargar a tarjeta'
+                      : 'Registrar'
+                }
+                variant="primary"
+                layout={{ flex: 2 }}
+                onPress={save}
+              />
               <Button
                 title="Ignorar"
                 variant="secondary"

@@ -18,6 +18,9 @@ export interface AppendLedgerInput {
   estimatedDate?: boolean
   interest?: number
   principal?: number
+  cardDebtId?: string
+  installmentsTotal?: number
+  coveredPurchasePrincipal?: number
 }
 
 export interface LedgerRangeSummary {
@@ -77,6 +80,11 @@ export function appendLedgerEntry(state: FinancialState, input: AppendLedgerInpu
   if (input.estimatedDate !== undefined) entry.estimatedDate = input.estimatedDate
   if (input.interest !== undefined) entry.interest = normalizeAmount(input.interest)
   if (input.principal !== undefined) entry.principal = normalizeAmount(input.principal)
+  if (input.cardDebtId !== undefined) entry.cardDebtId = input.cardDebtId
+  if (input.installmentsTotal !== undefined) entry.installmentsTotal = input.installmentsTotal
+  if (input.coveredPurchasePrincipal !== undefined) {
+    entry.coveredPurchasePrincipal = normalizeAmount(input.coveredPurchasePrincipal)
+  }
   return { ...state, ledger: [...entries, entry] }
 }
 

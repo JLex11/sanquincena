@@ -45,6 +45,14 @@ export interface InboxConfirmOptions {
   affectsCash?: boolean
   /** Re-registers a movement flagged as a duplicate after an explicit override. */
   allowDuplicate?: boolean
+  cardPurchase?: {
+    debtId: string
+    installmentsTotal: number
+    interestFree?: boolean
+  }
+  cardPayment?: {
+    debtId: string
+  }
 }
 
 export interface InboxContextValue {
@@ -113,7 +121,12 @@ function duplicateLabel(record: MovementRecord): string {
 export function InboxProvider({ children, store: propStore }: InboxProviderProps) {
   const todayISO = useTodayISO()
   const anchorDateISO = useAnchorDateISO()
-  const { confirm: confirmDraft, undo: undoReceipt } = useInboxActions()
+  const {
+    confirm: confirmDraft,
+    confirmCardPurchase,
+    confirmCardPayment,
+    undo: undoReceipt,
+  } = useInboxActions()
 
   const storeRef = useRef<SyncKeyValueStore | null>(null)
   if (storeRef.current === null) {
@@ -201,13 +214,23 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
 
       const details = movementDetailsFor(item)
       const result = item.result
+      const observation =
+        result.status === 'accepted'
+          ? result.observation
+          : result.status === 'review'
+            ? result.observation
+            : undefined
       const draft =
         result.status === 'accepted'
           ? result.draft
           : result.status === 'review'
             ? result.draft
             : undefined
-      if (draft === undefined) {
+      const isCardPayment = options?.cardPayment !== undefined
+      if (!isCardPayment && draft === undefined) {
+        return { ok: false, error: 'Este mensaje necesita revisión antes de registrarse.' }
+      }
+      if (isCardPayment && observation === undefined) {
         return { ok: false, error: 'Este mensaje necesita revisión antes de registrarse.' }
       }
 
@@ -235,17 +258,21 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
         return { ok: false, error: duplicateErrorCopy(duplicate) }
       }
 
-      const observation =
-        result.status === 'accepted'
-          ? result.observation
-          : result.status === 'review'
-            ? result.observation
-            : undefined
       const affectsCash =
         options?.affectsCash ??
         (observation !== undefined ? observation.occurredAtISO >= anchorDateISO : true)
 
-      const outcome = confirmDraft(draft, { affectsCash })
+      const outcome =
+        options?.cardPayment !== undefined && observation !== undefined
+          ? confirmCardPayment(options.cardPayment.debtId, observation.amount, affectsCash)
+          : options?.cardPurchase !== undefined && draft !== undefined
+            ? confirmCardPurchase(
+                options.cardPurchase.debtId,
+                draft,
+                options.cardPurchase.installmentsTotal,
+                options.cardPurchase.interestFree,
+              )
+            : confirmDraft(draft!, { affectsCash })
       if (!outcome.ok) {
         persist(
           itemsRef.current.map((entry) =>
@@ -288,7 +315,7 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
       )
       return outcome
     },
-    [confirmDraft, persist, anchorDateISO],
+    [confirmCardPayment, confirmCardPurchase, confirmDraft, persist, anchorDateISO],
   )
 
   const ignore = useCallback(
@@ -319,6 +346,24 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
       if (registration === undefined) return
 
       if (
+        registration.kind === 'card_purchase' &&
+        registration.debtId !== undefined &&
+        registration.planId !== undefined
+      ) {
+        undoReceipt({
+          kind: 'card_purchase',
+          summary: '',
+          debtId: registration.debtId,
+          planId: registration.planId,
+        })
+      } else if (registration.kind === 'card_payment' && registration.debtId !== undefined) {
+        undoReceipt({
+          kind: 'card_payment',
+          summary: '',
+          debtId: registration.debtId,
+          affectsCash: registration.affectsCash,
+        })
+      } else if (
         registration.affectsCash &&
         registration.ruleId !== undefined &&
         registration.occurrenceKey !== undefined

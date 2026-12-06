@@ -78,6 +78,7 @@ export interface TransactionObservation {
   balanceAfter?: number
   reference?: string
   isInstallment: boolean
+  installmentsCount?: number
   confidence: number
   evidence: {
     amount: TextSpan

@@ -61,7 +61,16 @@ function paidEntry(state: FinancialState, entry: LedgerEntry): QueryLedgerEntry 
     return null
   }
 
-  const signedAmount = entry.amount
+  let signedAmount = entry.amount
+  if (
+    (entry.kind === 'debt_payment' || entry.kind === 'debt_payment_reversal') &&
+    entry.coveredPurchasePrincipal !== undefined &&
+    entry.coveredPurchasePrincipal > 0
+  ) {
+    const netEconomic = Math.max(0, Math.abs(entry.amount) - entry.coveredPurchasePrincipal)
+    if (netEconomic === 0) return null
+    signedAmount = entry.amount < 0 ? -netEconomic : netEconomic
+  }
   const pocketId =
     entry.operatingDelta !== 0
       ? 'operating'
@@ -140,6 +149,7 @@ function buildRegistered(
       omissions.yields += 1
       continue
     }
+    if (event.source === 'card_purchase') continue
     if (event.skipped) continue
     if (event.source === 'debt' && event.scheduledDateISO < todayISO) continue
     if (event.paid) continue

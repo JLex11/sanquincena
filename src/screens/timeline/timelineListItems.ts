@@ -21,6 +21,7 @@ export interface EventRowItemData {
   eventKey: string
   ruleId?: string
   debtId?: string
+  installmentsTotal?: number
   originalDateISO: string
   dateISO: string
   scheduledDateISO: string
@@ -116,6 +117,15 @@ function sourceLabel(data: EventRowItemData): string {
   switch (data.source) {
     case 'yield':
       return 'Rendimiento estimado'
+    case 'card_purchase': {
+      const n = data.installmentsTotal ?? 1
+      const quota = n === 1 ? '1 cuota' : `${n} cuotas`
+      const cat = data.category.trim()
+      if (!cat || cat.toLowerCase() === 'tarjeta') {
+        return `Tarjeta (${quota})`
+      }
+      return `${cat} · Tarjeta (${quota})`
+    }
     case 'debt':
       return 'Cuota deuda'
     case 'receivable':
@@ -148,7 +158,10 @@ export function timelineRowText(data: EventRowItemData): TimelineRowText {
 
   let badgeText: string | undefined
   let badgeTone: 'primary' | 'warning' | 'neutral' | undefined
-  if (data.skipped) {
+  if (data.source === 'card_purchase') {
+    badgeText = 'Tarjeta'
+    badgeTone = 'neutral'
+  } else if (data.skipped) {
     badgeText = data.paid ? 'Omitido · Pagado' : 'Omitido'
     badgeTone = data.paid ? 'warning' : 'neutral'
   } else if (data.paid) {
@@ -192,6 +205,7 @@ function isSameRowEvent(previous: TimelineEvent, next: TimelineEvent): boolean {
     previous.key === next.key &&
     previous.ruleId === next.ruleId &&
     previous.debtId === next.debtId &&
+    previous.installmentsTotal === next.installmentsTotal &&
     previous.originalDateISO === next.originalDateISO &&
     previous.dateISO === next.dateISO &&
     previous.scheduledDateISO === next.scheduledDateISO &&
@@ -219,6 +233,7 @@ function buildRowData(
     eventKey: event.key,
     ruleId: event.ruleId,
     debtId: event.debtId,
+    installmentsTotal: event.installmentsTotal,
     originalDateISO: event.originalDateISO,
     dateISO: event.dateISO,
     scheduledDateISO: event.scheduledDateISO,

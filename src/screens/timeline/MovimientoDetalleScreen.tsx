@@ -66,6 +66,8 @@ function getSourceBadgeLabel(event: TimelineEvent): string {
   switch (event.source) {
     case 'yield':
       return 'Rendimiento estimado'
+    case 'card_purchase':
+      return 'Compra con tarjeta'
     case 'debt':
       return 'Cuota deuda'
     case 'receivable':
@@ -357,6 +359,14 @@ export function MovimientoDetalleScreen({
       label: 'Monto base de la regla',
       value: formatCOP(baseRuleSignedAmount, { signed: true }),
       tabular: true,
+    })
+  }
+
+  if (event.source === 'card_purchase') {
+    const n = event.installmentsTotal ?? 1
+    detailRows.push({
+      label: 'Cuotas',
+      value: n === 1 ? '1 cuota' : `${n} cuotas`,
     })
   }
 
