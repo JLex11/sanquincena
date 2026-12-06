@@ -236,7 +236,7 @@ Header flotante de las pantallas raíz de tab. `FloatingHeader` recibe `title`, 
 
 ### 5.1 Navegación
 
-Cuatro tabs nativos: Resumen, Línea temporal, Deudas y Movimientos. Cada tab tiene su propio stack; el stack raíz contiene Perfil, el sheet de respaldo y los formularios de alta rápida (movimiento, deuda, por cobrar y transferencia), para que el `QuickAddFab` los abra desde cualquier tab. Los headers nativos se ocultan en las pantallas raíz y se muestran en los detalles. Los sheets usan `presentation: 'modal'`, detents `[0.9, 1]`, detent inicial completo y grabber nativo. El back de Android queda en manos del stack nativo; no se intercepta.
+Cuatro tabs nativos: Resumen, Línea temporal, Deudas y Movimientos. Cada tab tiene su propio stack; el stack raíz contiene Perfil, el sheet de respaldo y los formularios de alta rápida (movimiento, deuda, por cobrar y transferencia), para que el `QuickAddFab` los abra desde cualquier tab. Los headers nativos se ocultan en las pantallas raíz y se muestran en los detalles. Los sheets usan `presentation: 'modal'`, detents `[0.9, 1]`, detent inicial completo y grabber nativo. La única pantalla de la pila raíz que no es sheet es el asistente: va como `card` a pantalla completa para que su fondo llegue al borde inferior (el host del sheet inserta la barra de navegación). El back de Android queda en manos del stack nativo; no se intercepta.
 
 ### 5.2 Pantalla raíz de tab
 
@@ -331,6 +331,7 @@ Estado local en el sheet, validación al escribir y al guardar, error junto al c
 - El composer del asistente se pega al borde superior del teclado y sobre él queda al menos la última fila de la conversación: el padding inferior usa el inset local de la pantalla, nunca el inset global de la app (en Android se duplicaría).
 - La tarjeta de movimiento usa la misma anatomía en la previsualización y en el recibo: punto/estado + overline, monto en `headlineLg` tabular, título en `titleLg` y meta en `bodySm`; el recibo añade sus acciones y conserva el ancho de página. Al confirmar, el recibo vuela desde la posición de la previsualización hasta su lugar en la lista (0.36 s, ease-in-out).
 - La tarjeta de comparación muestra los dos períodos, una frase de delta y nunca repite los montos en el resumen.
+- El estado vacío lleva un bloom verde detrás del contenido (`AssistantGlow`): dos gradientes lineales estáticos derivados de `primary`, sin blur ni bitmaps. Es la única excepción de fondo decorativo del sistema y desaparece en cuanto existe un turno.
 - Las respuestas se congelan al enviar; las filas se memoizan y no se usa `<Canvas>` dentro de la `List`.
 
 ## 6. Reglas para agentes
@@ -357,7 +358,7 @@ Errores frecuentes: `backgroundColor` no existe (es `background`), `borderRadius
 
 ### 6.3 Prohibiciones visuales
 
-- Sin gradientes nuevos. El único degradado existente es el velo atmosférico de `FloatingHeader`; no se replica en tarjetas, botones ni fondos.
+- Sin gradientes nuevos. Los únicos degradados existentes son el velo atmosférico de `FloatingHeader` y el bloom del estado vacío del asistente (`AssistantGlow`); no se replican en tarjetas, botones ni fondos ni se usan en otras pantallas.
 - Sin fuentes personalizadas salvo NotoSansMono para cifras tabulares, según la sección 3.
 - Sin colores, sombras, radios ni duraciones hardcodeadas. Las excepciones de glass y las sombras viven en las primitivas.
 - Sin emojis como íconos: se usa el set de `src/assets/icons` con `tintColor`.

@@ -204,12 +204,10 @@ export function RootNavigator() {
         <Root.Screen
           name="Asistente"
           component={AssistantScreen}
-          options={{
-            ...sheetOptions,
-            presentation: 'modal',
-            sheetAllowedDetents: [1],
-            sheetGrabberVisible: false,
-          }}
+          // Full-screen card instead of a sheet: the sheet host insets the dialog
+          // window by the navigation bar, which cut the empty-state bloom 20 dp
+          // above the bottom edge.
+          options={{ headerShown: false, presentation: 'card' }}
         />
         <Root.Screen
           name="AnalizarMensajeSheet"

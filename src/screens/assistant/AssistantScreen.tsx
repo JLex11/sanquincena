@@ -447,7 +447,7 @@ export function AssistantScreen() {
     keyboardInset > 0 ? keyboardInset + spacing.sm : Math.max(insets.bottom, spacing.md)
 
   return (
-    <View layout={{ flex: 1 }} style={{ background: 'red' }}>
+    <View layout={{ flex: 1 }} style={{ background: colors.background }}>
       {glowVisible ? <AssistantGlow /> : null}
 
       <View layout={{ flex: 1 }}>

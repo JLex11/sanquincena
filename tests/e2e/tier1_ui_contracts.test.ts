@@ -542,10 +542,18 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
       'TransferirBolsillosSheet',
       'ConfigurarBolsilloSheet',
       'RespaldoJsonSheet',
-      'Asistente',
     ]) {
       expect(code).toContain(sheetRoute)
     }
+  })
+
+  test('F17-T1-08: assistant is a full-screen root card, not a modal sheet', () => {
+    const code = readProjectFile('src/navigation/RootNavigator.tsx')
+    const start = code.indexOf('name="Asistente"')
+    expect(start).toBeGreaterThan(-1)
+    const route = code.slice(start, start + 420)
+    expect(route).toContain("presentation: 'card'")
+    expect(route).not.toContain('sheetAllowedDetents')
   })
 
   test('F17-T1-06: receipt flow uses full-screen root cards', () => {
