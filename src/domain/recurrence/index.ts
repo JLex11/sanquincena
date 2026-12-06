@@ -9,7 +9,11 @@ export {
   recurrenceIdentityKey,
   recurrenceTitleOverlap,
 } from './identity'
-export { draftFromPattern, matchRecurrencePatterns } from './suggest'
+export {
+  draftFromPattern,
+  hasActiveRecurringRuleMatch,
+  matchRecurrencePatterns,
+} from './suggest'
 export type {
   DraftQuery,
   RecurrenceCadence,

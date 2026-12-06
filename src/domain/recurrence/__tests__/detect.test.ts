@@ -318,6 +318,16 @@ describe('detectRecurrencePatterns', () => {
     expect(patterns[0]!.coveredByRuleId).toBe('rent')
   })
 
+  test('marks a monthly pattern covered by a matching monthly_buffer rule', () => {
+    const state = stateWith(series(['2026-01-05', '2026-02-05', '2026-03-05'], -1_200_000))
+    state.rules = [rule({ id: 'rent-buffer', frequency: 'monthly_buffer' })]
+
+    const patterns = detectRecurrencePatterns(state, '2026-03-10')
+
+    expect(patterns).toHaveLength(1)
+    expect(patterns[0]!.coveredByRuleId).toBe('rent-buffer')
+  })
+
   test('covers a series when the matching rule started after the first payment', () => {
     const state = stateWith(series(['2026-01-05', '2026-02-05', '2026-03-05'], -1_200_000))
     state.rules = [rule({ startDateISO: '2026-02-05' })]

@@ -27,12 +27,14 @@ import {
   type ChatIntent,
   EXECUTION_SCORE_THRESHOLD,
 } from '../../domain/chat/types'
+import { hasActiveRecurringRuleMatch } from '../../domain/recurrence/suggest'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
-import { useStateRevision, useTodayISO } from '../../state/financialSelectors'
+import { useFinancialState, useStateRevision, useTodayISO } from '../../state/financialSelectors'
 import { useRecurrence } from '../../state/RecurrenceStore'
 import { useTheme } from '../../theme/tokens'
 import { answerFilterToTimelineParams } from './assistantFilterLink'
 import { AlternativeChip } from './components/AlternativeChip'
+import { AssistantGlow } from './components/AssistantGlow'
 import { AnswerCard } from './components/answer'
 import { BankMessageCard } from './components/BankMessageCard'
 import { ChatComposer } from './components/ChatComposer'
@@ -203,6 +205,7 @@ export function AssistantScreen() {
   // is only a signal that the keyboard is open here.
   const keyboardInset = measuredKeyboard
   const keyboardOpen = measuredKeyboard > 0 || appKeyboard > 0
+  const state = useFinancialState()
   const todayISO = useTodayISO()
   const stateRevision = useStateRevision()
 
@@ -251,6 +254,9 @@ export function AssistantScreen() {
   )
 
   const showIntro = turns.length === 0 && input.trim() === ''
+  // The bloom backs the empty conversation only: once a turn exists the cards
+  // own the surface and the extra overdraw buys nothing.
+  const glowVisible = turns.length === 0
   const bankActive =
     bankResult !== null &&
     bankResult.status !== 'rejected' &&
@@ -385,6 +391,7 @@ export function AssistantScreen() {
     const draft = topCandidate.draft
     const title = draft.title?.trim()
     if (!title || title.length < 3) return null
+    if (hasActiveRecurringRuleMatch(state.rules, { title, kind: draft.kind })) return null
     return (
       matchDraft({
         title,
@@ -394,7 +401,7 @@ export function AssistantScreen() {
         pocketId: draft.pocketId,
       })[0] ?? null
     )
-  }, [matchDraft, topCandidate])
+  }, [matchDraft, state.rules, topCandidate])
 
   const openForm = useCallback(() => {
     const draft = topCandidate?.intent === 'create_movement' ? topCandidate.draft : undefined
@@ -406,6 +413,7 @@ export function AssistantScreen() {
     setInput('')
     navigation.navigate('MovimientoFormSheet', {
       draft: draftFor(recurrenceMatch.pattern),
+      recurrencePatternKey: recurrenceMatch.pattern.key,
     })
   }, [draftFor, navigation, recurrenceMatch, setInput])
 
@@ -439,7 +447,9 @@ export function AssistantScreen() {
     keyboardInset > 0 ? keyboardInset + spacing.sm : Math.max(insets.bottom, spacing.md)
 
   return (
-    <View layout={{ flex: 1 }} style={{ background: colors.background }}>
+    <View layout={{ flex: 1 }} style={{ background: 'red' }}>
+      {glowVisible ? <AssistantGlow /> : null}
+
       <View layout={{ flex: 1 }}>
         {showIntro ? (
           <ScrollView
@@ -477,7 +487,9 @@ export function AssistantScreen() {
           paddingBottom: bottomPadding,
           gap: spacing.sm,
         }}
-        style={{ background: colors.background }}
+        // Transparent while the bloom is up so the glow reaches the bottom
+        // edge; the column layout keeps the conversation from sliding behind it.
+        style={glowVisible ? undefined : { background: colors.background }}
       >
         {bankActive && bankResult ? (
           <EnteringView>

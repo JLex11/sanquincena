@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { draftFromPattern, matchRecurrencePatterns } from '../suggest'
+import type { MovementRule } from '../../types'
+import { draftFromPattern, hasActiveRecurringRuleMatch, matchRecurrencePatterns } from '../suggest'
 import type { RecurrenceEvidence, RecurrencePattern } from '../types'
 
 function evidence(overrides: Partial<RecurrenceEvidence> = {}): RecurrenceEvidence {
@@ -254,5 +255,53 @@ describe('draftFromPattern', () => {
     const draft = draftFromPattern(pattern({ amount: Number.NaN }), '2026-03-10')
 
     expect(draft.amount).toBe(0)
+  })
+})
+
+describe('hasActiveRecurringRuleMatch', () => {
+  const baseRule: MovementRule = {
+    id: 'r-internet',
+    title: 'Internet',
+    kind: 'expense',
+    amount: 90_000,
+    frequency: 'monthly',
+    startDateISO: '2026-12-05',
+    dayOfMonth: 10,
+    pocketId: 'operating',
+    category: 'Servicios',
+    active: true,
+  }
+
+  test('matches active recurring rules with the same kind and overlapping title', () => {
+    expect(hasActiveRecurringRuleMatch([baseRule], { title: 'internet', kind: 'expense' })).toBe(
+      true,
+    )
+    expect(
+      hasActiveRecurringRuleMatch([{ ...baseRule, frequency: 'monthly_buffer' }], {
+        title: 'Internet hogar',
+        kind: 'expense',
+      }),
+    ).toBe(true)
+  })
+
+  test('ignores once, inactive, opposite-kind, or unrelated rules', () => {
+    expect(
+      hasActiveRecurringRuleMatch([{ ...baseRule, frequency: 'once' }], {
+        title: 'Internet',
+        kind: 'expense',
+      }),
+    ).toBe(false)
+    expect(
+      hasActiveRecurringRuleMatch([{ ...baseRule, active: false }], {
+        title: 'Internet',
+        kind: 'expense',
+      }),
+    ).toBe(false)
+    expect(hasActiveRecurringRuleMatch([baseRule], { title: 'Internet', kind: 'income' })).toBe(
+      false,
+    )
+    expect(hasActiveRecurringRuleMatch([baseRule], { title: 'Mercado', kind: 'expense' })).toBe(
+      false,
+    )
   })
 })

@@ -1,5 +1,5 @@
 import { Text, View } from 'nitro-ui-renderer'
-import { useCallback, useLayoutEffect, useMemo, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { icons } from '../../assets/icons'
 import { MoneyInput } from '../../components/MoneyInput'
 import {
@@ -18,6 +18,7 @@ import {
 import type { MovementDraft } from '../../domain/chat/types'
 import { formatCOP } from '../../domain/format'
 import { recurrenceCadenceLabel } from '../../domain/recurrence/cadence'
+import { hasActiveRecurringRuleMatch } from '../../domain/recurrence/suggest'
 import type { RecurrencePattern } from '../../domain/recurrence/types'
 import type { MovementFrequency, MovementKind, PocketId } from '../../domain/types'
 import type {
@@ -79,6 +80,9 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
   const [dayEditedManually, setDayEditedManually] = useState(
     Boolean(existing) || draft?.dayOfMonth !== undefined,
   )
+  const [startEditedManually, setStartEditedManually] = useState(
+    Boolean(existing) || draft?.startDateISO !== undefined,
+  )
   const [category, setCategory] = useState(initial?.category ?? '')
   const [errors, setErrors] = useState<FormErrors>({})
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -87,6 +91,8 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
   )
   const [openDateActions, setOpenDateActions] = useState<'start' | 'end' | null>(null)
   const [, setCalendarRevision] = useState(0)
+  const savingRef = useRef(false)
+  const acceptedPatternKeyRef = useRef<string | undefined>(route.params?.recurrencePatternKey)
 
   useLayoutEffect(() => {
     navigation.setOptions({
@@ -95,9 +101,16 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
     return () => navigation.setOptions({ onAndroidBackPress: undefined })
   }, [context, navigation])
 
-  const { draftFor } = useRecurrence()
+  const { draftFor, accept } = useRecurrence()
+  const hasMatchingRecurringRule = useMemo(
+    () =>
+      existing === undefined &&
+      draft === undefined &&
+      hasActiveRecurringRuleMatch(state.rules, { title, kind }),
+    [draft, existing, kind, state.rules, title],
+  )
   const recurrenceHint = useRecurrenceHint({
-    enabled: existing === undefined && draft === undefined,
+    enabled: existing === undefined && draft === undefined && !hasMatchingRecurringRule,
     title,
     kind,
     amount,
@@ -112,7 +125,8 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
   )
 
   const handleStartChange = useCallback(
-    (nextStart: string) => {
+    (nextStart: string, fromUser = true) => {
+      if (fromUser) setStartEditedManually(true)
       setStart(nextStart)
       if (errors.start) setErrors((prev) => ({ ...prev, start: undefined }))
       if (!dayEditedManually && isValidISODateInput(nextStart)) {
@@ -187,6 +201,7 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
   const advancedSummary = `${pocketId === 'operating' ? 'Operativa' : 'Remunerado'}${category.trim() ? ` · ${category.trim()}` : ''}`
 
   const save = () => {
+    if (savingRef.current) return
     const nextErrors: FormErrors = {}
     const trimmedTitle = title.trim()
     if (trimmedTitle.length === 0) {
@@ -215,6 +230,7 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
       return
     }
 
+    savingRef.current = true
     const originalMonth = Number(start.slice(5, 7))
     const preserveMonths =
       existing?.frequency === 'semiannual' &&
@@ -222,7 +238,7 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
         ? existing.semiannualMonths
         : undefined
 
-    upsertRule({
+    const savedRule = upsertRule({
       ...(existing ? { id: existing.id } : {}),
       title: trimmedTitle,
       amount,
@@ -239,13 +255,20 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
         : {}),
       category: category.trim(),
     })
+    if (acceptedPatternKeyRef.current !== undefined && frequency !== 'once') {
+      accept(acceptedPatternKeyRef.current, savedRule.id)
+    }
     navigation.goBack()
   }
 
   const applyRecurrenceSuggestion = (pattern: RecurrencePattern) => {
     const suggestion = draftFor(pattern)
+    acceptedPatternKeyRef.current = pattern.key
     setKind(suggestion.kind)
     setFrequency(suggestion.frequency)
+    if (!startEditedManually && suggestion.startDateISO) {
+      handleStartChange(suggestion.startDateISO, false)
+    }
     if (suggestion.frequency === 'monthly' || suggestion.frequency === 'semiannual') {
       if (suggestion.dayOfMonth !== undefined) {
         setDay(String(suggestion.dayOfMonth))

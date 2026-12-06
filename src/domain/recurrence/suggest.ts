@@ -1,10 +1,32 @@
 import type { MovementDraft } from '../chat/types'
+import type { MovementKind, MovementRule } from '../types'
 import { cadenceToFrequency } from './cadence'
 import { normalizeRecurrenceTitle, recurrenceTitleOverlap } from './identity'
 import type { DraftQuery, RecurrenceMatch, RecurrencePattern } from './types'
 
 const TITLE_MATCH_THRESHOLD = 0.5
+const RECURRING_RULE_OVERLAP_THRESHOLD = 0.6
 const NEUTRAL_AMOUNT_SCORE = 0.5
+
+/**
+ * Whether an active recurring rule already covers this title and kind. Used to
+ * suppress "turn into recurring" prompts when the user already has a recurring
+ * rule whose scheduled day differs from past ledger entries.
+ */
+export function hasActiveRecurringRuleMatch(
+  rules: readonly MovementRule[],
+  query: { title?: string; kind: MovementKind },
+): boolean {
+  const queryTitle = typeof query.title === 'string' ? query.title.trim() : ''
+  if (queryTitle === '') return false
+  return rules.some(
+    (rule) =>
+      rule.active &&
+      rule.frequency !== 'once' &&
+      rule.kind === query.kind &&
+      recurrenceTitleOverlap(rule.title, queryTitle) >= RECURRING_RULE_OVERLAP_THRESHOLD,
+  )
+}
 
 function clamp01(value: number): number {
   if (!Number.isFinite(value)) return 0

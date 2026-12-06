@@ -131,13 +131,17 @@ function collectGroups(state: FinancialState): Map<string, OccurrenceGroup> {
   return groups
 }
 
+function ruleCoverageCadence(frequency: MovementRule['frequency']) {
+  return frequency === 'monthly_buffer' ? 'monthly' : frequencyToCadence(frequency)
+}
+
 function ruleCoversPattern(rule: MovementRule, pattern: RecurrencePattern): boolean {
   if (!rule.active || rule.kind !== pattern.kind) return false
   if (recurrenceTitleOverlap(rule.title, pattern.title) < RULE_TITLE_OVERLAP_THRESHOLD) {
     return false
   }
 
-  if (frequencyToCadence(rule.frequency) !== pattern.cadence) return false
+  if (ruleCoverageCadence(rule.frequency) !== pattern.cadence) return false
 
   const tolerance = pattern.cadence === 'weekly' || pattern.cadence === 'biweekly' ? 1 : 3
   // A rule created after the first historical payments still owns the series

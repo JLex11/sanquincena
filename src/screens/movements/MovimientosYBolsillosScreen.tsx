@@ -810,6 +810,7 @@ export function MovimientosYBolsillosScreen({
                           onAction={() =>
                             rootNavigation.navigate('MovimientoFormSheet', {
                               draft: draftFor(pattern),
+                              recurrencePatternKey: pattern.key,
                             })
                           }
                           onDismiss={() => snooze(pattern.key)}

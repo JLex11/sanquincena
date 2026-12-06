@@ -206,14 +206,16 @@ function inferCategoryFromHistory(draft: MovementDraft, state: FinancialState): 
 function findDuplicate(draft: MovementDraft, state: FinancialState): MovementRule | undefined {
   const title = draft.title?.trim()
   if (!title || draft.amount === undefined || !draft.startDateISO) return undefined
-  return state.rules.find(
-    (rule) =>
-      rule.active &&
-      rule.kind === draft.kind &&
-      rule.amount === draft.amount &&
-      rule.startDateISO === draft.startDateISO &&
-      sameTitle(rule.title, title),
-  )
+  return state.rules.find((rule) => {
+    if (!rule.active || rule.kind !== draft.kind || rule.amount !== draft.amount) return false
+    if (rule.startDateISO === draft.startDateISO && sameTitle(rule.title, title)) return true
+    if (draft.frequency === 'once' || rule.frequency === 'once') return false
+    return (
+      sameTitle(rule.title, title) ||
+      (rule.frequency === draft.frequency &&
+        titleOverlap(rule.title, title) >= RULE_MATCH_THRESHOLD)
+    )
+  })
 }
 
 function draftFromRule(rule: MovementRule): MovementDraft {
@@ -292,10 +294,16 @@ export function resolveCandidates(
 
     const duplicate = findDuplicate(draft, context.state)
     const margin = duplicate ? 0.15 : 0
-    const warnings = [
-      candidate.warning,
-      duplicate ? `Ya existe «${duplicate.title}» con ese monto y fecha.` : undefined,
-    ].filter((item): item is string => Boolean(item))
+    const duplicateWarning = duplicate
+      ? duplicate.frequency !== 'once' &&
+        draft.frequency !== 'once' &&
+        duplicate.startDateISO !== draft.startDateISO
+        ? `Ya existe una regla recurrente «${duplicate.title}» con ese monto.`
+        : `Ya existe «${duplicate.title}» con ese monto y fecha.`
+      : undefined
+    const warnings = [candidate.warning, duplicateWarning].filter((item): item is string =>
+      Boolean(item),
+    )
     resolved.push({
       ...candidate,
       draft,

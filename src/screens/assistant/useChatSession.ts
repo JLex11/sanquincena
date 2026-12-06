@@ -165,7 +165,7 @@ export function useChatSession(): ChatSession {
   } = useFinancialStore()
   const { execute, undo: undoReceipt } = useChatActions()
 
-  const [input, setInput] = useState('')
+  const [rawInput, setRawInput] = useState('')
   const [turns, setTurns] = useState<AssistantTurn[]>([])
   const [interpretation, setInterpretation] = useState<Interpretation | null>(null)
   const [bankResult, setBankResult] = useState<EngineResult | null>(null)
@@ -180,6 +180,12 @@ export function useChatSession(): ChatSession {
   const inputValueRef = useRef('')
   const interpretationRef = useRef<Interpretation | null>(null)
   const stateRevisionRef = useRef(stateRevision)
+  const committedTextRef = useRef<string | null>(null)
+  const input = rawInput
+  const setInput = useCallback((nextText: string) => {
+    committedTextRef.current = null
+    setRawInput(nextText)
+  }, [])
   turnsRef.current = turns
   inputValueRef.current = input
   interpretationRef.current = interpretation
@@ -392,6 +398,9 @@ export function useChatSession(): ChatSession {
         return
       }
 
+      if (text !== '' && committedTextRef.current === text) return
+      committedTextRef.current = text
+
       const result = execute(chosen)
       const receipt = result.receipt
 
@@ -406,7 +415,7 @@ export function useChatSession(): ChatSession {
           movement: movementCardModel(chosen, todayISO),
           ...(enterFrom !== undefined ? { enterFrom } : {}),
         }))
-        setInput('')
+        setRawInput('')
         setInterpretation(null)
         focusInput()
         return
@@ -420,7 +429,7 @@ export function useChatSession(): ChatSession {
         title: 'No se pudo registrar',
         body: result.error ?? 'Inténtalo de nuevo.',
       }))
-      setInput('')
+      setRawInput('')
     },
     [
       appendAnswerPair,
@@ -430,6 +439,7 @@ export function useChatSession(): ChatSession {
       input,
       interpretation,
       interpretNow,
+      setInput,
       todayISO,
       topCandidate,
     ],
@@ -460,7 +470,7 @@ export function useChatSession(): ChatSession {
       setInterpretation(null)
       focusInput()
     },
-    [appendAnswerPair, focusInput, fullYearProjection, state, todayISO],
+    [appendAnswerPair, focusInput, fullYearProjection, setInput, state, todayISO],
   )
 
   const markPaid = useCallback(
@@ -628,7 +638,7 @@ export function useChatSession(): ChatSession {
         `${formatCOP(amount)} · ${direction}`,
       )
     },
-    [appendNote, appendReceipt, transferBetweenPockets],
+    [appendNote, appendReceipt, setInput, transferBetweenPockets],
   )
 
   const undo = useCallback(
@@ -682,7 +692,7 @@ export function useChatSession(): ChatSession {
     lastQueryRef.current = null
     queryHistoryRef.current = []
     inputRef.current?.blur()
-  }, [])
+  }, [setInput])
 
   return {
     turns,

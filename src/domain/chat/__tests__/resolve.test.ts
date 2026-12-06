@@ -167,6 +167,39 @@ describe('resolveCandidates', () => {
     expect(created?.score).toBeCloseTo(0.65)
   })
 
+  test('flags a duplicate recurring rule even when startDateISO differs', () => {
+    const state = makeState('2026-12-05')
+    state.rules = [
+      rule({
+        id: 'internet',
+        title: 'Internet',
+        amount: 90_000,
+        frequency: 'monthly',
+        startDateISO: '2026-12-10',
+        dayOfMonth: 10,
+        category: 'Servicios',
+      }),
+    ]
+    const result = resolveCandidates(
+      [
+        candidate({
+          draft: draft({
+            title: 'Internet',
+            amount: 90_000,
+            frequency: 'monthly',
+            startDateISO: '2026-12-05',
+            dayOfMonth: 5,
+            category: 'Servicios',
+          }),
+        }),
+      ],
+      { state, todayISO: '2026-12-05' },
+    )
+    const created = result.find((item) => item.intent === 'create_movement')
+    expect(created?.warning).toContain('Ya existe una regla recurrente')
+    expect(created?.score).toBeCloseTo(0.65)
+  })
+
   test('resolves a semiannual occurrence inside the future window', () => {
     const state = makeState('2026-06-25')
     const semiannual = rule({

@@ -81,4 +81,19 @@ describe('ruleSchedule', () => {
     ])
     expect(nextRuleOccurrence(weekly, '2026-01-20')).toBeUndefined()
   })
+
+  test('startDateISO only bounds the first date and never duplicates dayOfMonth', () => {
+    const monthly = rule({
+      frequency: 'monthly',
+      startDateISO: '2026-12-05',
+      dayOfMonth: 10,
+    })
+    expect(ruleOccurrenceDatesBetween(monthly, '2026-12-01', '2027-02-28')).toEqual([
+      '2026-12-10',
+      '2027-01-10',
+      '2027-02-10',
+    ])
+    expect(isRuleOccurrence(monthly, '2027-01-05')).toBe(false)
+    expect(isRuleOccurrence(monthly, '2027-01-10')).toBe(true)
+  })
 })

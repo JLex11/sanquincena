@@ -29,7 +29,7 @@ export type RootStackParamList = {
   ComprobanteReview: { itemId: string }
   ComprobanteReviewSheet: { itemId: string }
   // Add forms live on the root stack so any tab can open them.
-  MovimientoFormSheet: { ruleId?: string; draft?: MovementDraft }
+  MovimientoFormSheet: { ruleId?: string; draft?: MovementDraft; recurrencePatternKey?: string }
   DeudaFormSheet: { debtId?: string; prefill?: DebtHandoffPrefill }
   PorCobrarFormSheet: { receivableId?: string; prefill?: ReceivableHandoffPrefill }
   TransferirBolsillosSheet: { prefill?: TransferHandoffPrefill } | undefined
