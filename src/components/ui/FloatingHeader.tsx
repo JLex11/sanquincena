@@ -274,7 +274,7 @@ const THEME_MENU_OPTIONS: ReadonlyArray<{
 
 interface DropdownMenuRowProps {
   label: string
-  icon: ImageProps['image']
+  icon?: ImageProps['image']
   selected?: boolean
   accessibilityLabel: string
   onPress: () => void
@@ -312,6 +312,7 @@ function DropdownMenuRow({
         justifyContent: 'space-between',
         paddingHorizontal: spacing.md,
         paddingVertical: spacing.sm,
+        minHeight: 44,
         gap: spacing.sm,
       }}
       style={{
@@ -327,12 +328,14 @@ function DropdownMenuRow({
           flex: 1,
         }}
       >
-        <Image
-          image={icon}
-          resizeMode="contain"
-          layout={{ width: 16, height: 16 }}
-          style={{ tintColor: selected ? colors.primary : colors.onSurfaceVariant }}
-        />
+        {icon ? (
+          <Image
+            image={icon}
+            resizeMode="contain"
+            layout={{ width: 16, height: 16 }}
+            style={{ tintColor: selected ? colors.primary : colors.onSurfaceVariant }}
+          />
+        ) : null}
         <Text
           color={selected ? colors.primary : colors.onSurface}
           fontSize={typography.bodyMd.fontSize}
@@ -446,12 +449,31 @@ function FloatingHeaderFade({ height }: FloatingHeaderFadeProps) {
   )
 }
 
+export interface FloatingHeaderMenuItem {
+  id: string
+  label: string
+  icon?: ImageProps['image']
+  selected?: boolean
+}
+
+/** Dropdown anchored to the title pill, e.g. the Línea temporal filter. */
+export interface FloatingHeaderTitleMenu {
+  /** Trigger label; the active subtitle and open state are appended. */
+  accessibilityLabel: string
+  /** Optional caption above the item list. */
+  sectionLabel?: string
+  items: readonly FloatingHeaderMenuItem[]
+  onSelect: (id: string) => void
+}
+
 export interface FloatingHeaderProps {
   title: string
   subtitle?: string
   rightContent?: ReactNode
   secondaryRow?: ReactNode
   showAvatarMenu?: boolean
+  /** Turns the title pill into a dropdown trigger. */
+  titleMenu?: FloatingHeaderTitleMenu
 }
 
 export function FloatingHeader({
@@ -460,6 +482,7 @@ export function FloatingHeader({
   rightContent,
   secondaryRow,
   showAvatarMenu = true,
+  titleMenu,
 }: FloatingHeaderProps) {
   const { colors, isDark, motion, radii, spacing, typography } = useTheme()
   const profileName = useProfileName()
@@ -476,13 +499,16 @@ export function FloatingHeader({
     24
 
   const [menuOpen, setMenuOpen] = useState(false)
+  const [titleMenuOpen, setTitleMenuOpen] = useState(false)
   const menuRef = useRef<ViewRef | null>(null)
+  const titleMenuRef = useRef<ViewRef | null>(null)
   const [backdropTap] = useState(() => new TapGestureRecognizer())
   const backdropRecognizers = useMemo(() => [backdropTap], [backdropTap])
 
   useEffect(() => {
     backdropTap.onTap = () => {
       setMenuOpen(false)
+      setTitleMenuOpen(false)
     }
   }, [backdropTap])
 
@@ -495,6 +521,7 @@ export function FloatingHeader({
   useEffect(() => {
     const unsubscribe = navigation.addListener('blur', () => {
       setMenuOpen(false)
+      setTitleMenuOpen(false)
     })
     return unsubscribe
   }, [navigation])
@@ -515,6 +542,22 @@ export function FloatingHeader({
       .startAnimation()
   }, [menuOpen, motion.stateChange])
 
+  useLayoutEffect(() => {
+    if (!titleMenuOpen) return
+    const view = titleMenuRef.current
+    if (!view) return
+    view.setScale(0.96, 0.96, 1)
+    view.setTranslation(0, -6, 12)
+    view.opacity = 0
+    view
+      .animateSpring(motion.stateChange, 0.86, () => {
+        view.setScale(1, 1, 1)
+        view.setTranslation(0, 0, 12)
+        view.opacity = 1
+      })
+      .startAnimation()
+  }, [titleMenuOpen, motion.stateChange])
+
   const menuShadow = safeBoxShadow([
     {
       offsetX: 0,
@@ -534,29 +577,53 @@ export function FloatingHeader({
     setThemeMode(mode)
   }
 
+  const handleToggleTitleMenu = () => {
+    setMenuOpen(false)
+    setTitleMenuOpen((prev) => !prev)
+  }
+
+  const handleSelectTitleMenuItem = (id: string) => {
+    setTitleMenuOpen(false)
+    titleMenu?.onSelect(id)
+  }
+
+  const titleMenuLabel = titleMenu
+    ? `${titleMenu.accessibilityLabel}${subtitle ? `: ${subtitle}` : ''}, ${
+        titleMenuOpen ? 'menú abierto' : 'menú cerrado'
+      }`
+    : undefined
+
   const hasRightActions = Boolean(rightContent) || showAvatarMenu
+
+  // The title pill can grow when it hosts a dropdown and nothing sits to its right.
+  const titleMaxWidth =
+    rightContent && showAvatarMenu ? '58%' : titleMenu && !rightContent ? '76%' : '66%'
 
   return (
     <>
       {/* Top atmospheric fade so scrolled content glides behind status bar & floating pills */}
       <FloatingHeaderFade height={fadeHeight} />
 
-      {/* Floating title pill (top-left) */}
+      {/* Floating title pill (top-left), optionally a dropdown trigger */}
       <View
         layout={{
           position: 'absolute',
           top: topY,
           left: spacing.pageMargin,
-          maxWidth: rightContent && showAvatarMenu ? '58%' : '66%',
+          maxWidth: titleMaxWidth,
         }}
       >
-        <FloatingPill>
+        <FloatingPill
+          onPress={titleMenu ? handleToggleTitleMenu : undefined}
+          accessibilityLabel={titleMenuLabel}
+        >
           <View
             layout={{
               flexDirection: 'row',
               alignItems: 'center',
               paddingHorizontal: spacing.lg,
               gap: spacing.sm,
+              maxWidth: '100%',
             }}
           >
             <Text
@@ -565,6 +632,7 @@ export function FloatingHeader({
               lineHeight={typography.titleLg.lineHeight}
               fontWeight={typography.titleLg.fontWeight}
               numberOfLines={1}
+              layout={titleMenu ? { flexShrink: 1 } : undefined}
             >
               {title}
             </Text>
@@ -575,9 +643,21 @@ export function FloatingHeader({
                 lineHeight={typography.labelSm.lineHeight}
                 fontWeight={typography.labelSm.fontWeight}
                 numberOfLines={1}
+                layout={titleMenu ? { flexShrink: 1 } : undefined}
               >
                 {subtitle}
               </Text>
+            ) : null}
+            {titleMenu ? (
+              <Image
+                image={icons.arrow}
+                resizeMode="contain"
+                layout={{ width: 12, height: 12 }}
+                style={{
+                  tintColor: colors.onSurfaceVariant,
+                  rotate: titleMenuOpen ? -90 : 90,
+                }}
+              />
             ) : null}
           </View>
         </FloatingPill>
@@ -598,7 +678,10 @@ export function FloatingHeader({
           {rightContent}
           {showAvatarMenu ? (
             <FloatingPill
-              onPress={() => setMenuOpen((prev) => !prev)}
+              onPress={() => {
+                setTitleMenuOpen(false)
+                setMenuOpen((prev) => !prev)
+              }}
               accessibilityLabel="Menú de perfil y modos de color"
               layout={{ width: FLOATING_HEADER_BAR_HEIGHT }}
               surface={false}
@@ -623,52 +706,48 @@ export function FloatingHeader({
         </View>
       ) : null}
 
-      {/* Avatar dropdown menu overlay */}
-      {showAvatarMenu && menuOpen ? (
-        <>
-          <View
-            gestureRecognizers={backdropRecognizers}
-            isUserInteractionEnabled
-            layout={{
-              position: 'absolute',
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-            }}
-            style={{
-              background: isDark ? '#00000040' : '#00000018',
-              translateZ: 10,
-            }}
-          />
+      {/* Shared scrim: dismisses whichever dropdown is open */}
+      {menuOpen || titleMenuOpen ? (
+        <View
+          gestureRecognizers={backdropRecognizers}
+          isUserInteractionEnabled
+          layout={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+          }}
+          style={{
+            background: isDark ? '#00000040' : '#00000018',
+            translateZ: 10,
+          }}
+        />
+      ) : null}
 
-          <View
-            ref={menuRef}
-            isUserInteractionEnabled
-            layout={{
-              position: 'absolute',
-              top: topY + FLOATING_HEADER_BAR_HEIGHT + 8,
-              right: spacing.pageMargin,
-              width: 248,
-              padding: spacing.xs,
-              gap: spacing.xs,
-              ...hairlineBorderLayout(1),
-            }}
-            style={{
-              background: colors.surface,
-              cornerRadius: radii.lg,
-              translateZ: 12,
-              ...hairlineBorderStyle(colors, colors.outlineVariant),
-              ...(menuShadow ? { boxShadow: menuShadow } : {}),
-            }}
-          >
-            <ProfileMenuHeaderRow profileName={profileName} onPress={handleOpenProfile} />
-
-            <View
-              layout={{ height: 1, marginHorizontal: spacing.sm }}
-              style={{ background: colors.outlineVariant }}
-            />
-
+      {/* Title dropdown (e.g. timeline filter) */}
+      {titleMenu && titleMenuOpen ? (
+        <View
+          ref={titleMenuRef}
+          isUserInteractionEnabled
+          layout={{
+            position: 'absolute',
+            top: topY + FLOATING_HEADER_BAR_HEIGHT + 8,
+            left: spacing.pageMargin,
+            width: 248,
+            padding: spacing.xs,
+            gap: spacing.xs,
+            ...hairlineBorderLayout(1),
+          }}
+          style={{
+            background: colors.surface,
+            cornerRadius: radii.lg,
+            translateZ: 12,
+            ...hairlineBorderStyle(colors, colors.outlineVariant),
+            ...(menuShadow ? { boxShadow: menuShadow } : {}),
+          }}
+        >
+          {titleMenu.sectionLabel ? (
             <View layout={{ paddingHorizontal: spacing.md, paddingTop: spacing.xs }}>
               <Text
                 color={colors.onSurfaceVariant}
@@ -676,22 +755,75 @@ export function FloatingHeader({
                 lineHeight={typography.labelSm.lineHeight}
                 fontWeight={typography.labelSm.fontWeight}
               >
-                Modo de color
+                {titleMenu.sectionLabel}
               </Text>
             </View>
+          ) : null}
 
-            {THEME_MENU_OPTIONS.map((option) => (
-              <DropdownMenuRow
-                key={option.mode}
-                label={option.label}
-                icon={option.icon}
-                selected={preferences.themeMode === option.mode}
-                accessibilityLabel={`Modo ${option.label}`}
-                onPress={() => handleSelectTheme(option.mode)}
-              />
-            ))}
+          {titleMenu.items.map((item) => (
+            <DropdownMenuRow
+              key={item.id}
+              label={item.label}
+              icon={item.icon}
+              selected={item.selected}
+              accessibilityLabel={item.label}
+              onPress={() => handleSelectTitleMenuItem(item.id)}
+            />
+          ))}
+        </View>
+      ) : null}
+
+      {/* Avatar dropdown menu overlay */}
+      {showAvatarMenu && menuOpen ? (
+        <View
+          ref={menuRef}
+          isUserInteractionEnabled
+          layout={{
+            position: 'absolute',
+            top: topY + FLOATING_HEADER_BAR_HEIGHT + 8,
+            right: spacing.pageMargin,
+            width: 248,
+            padding: spacing.xs,
+            gap: spacing.xs,
+            ...hairlineBorderLayout(1),
+          }}
+          style={{
+            background: colors.surface,
+            cornerRadius: radii.lg,
+            translateZ: 12,
+            ...hairlineBorderStyle(colors, colors.outlineVariant),
+            ...(menuShadow ? { boxShadow: menuShadow } : {}),
+          }}
+        >
+          <ProfileMenuHeaderRow profileName={profileName} onPress={handleOpenProfile} />
+
+          <View
+            layout={{ height: 1, marginHorizontal: spacing.sm }}
+            style={{ background: colors.outlineVariant }}
+          />
+
+          <View layout={{ paddingHorizontal: spacing.md, paddingTop: spacing.xs }}>
+            <Text
+              color={colors.onSurfaceVariant}
+              fontSize={typography.labelSm.fontSize}
+              lineHeight={typography.labelSm.lineHeight}
+              fontWeight={typography.labelSm.fontWeight}
+            >
+              Modo de color
+            </Text>
           </View>
-        </>
+
+          {THEME_MENU_OPTIONS.map((option) => (
+            <DropdownMenuRow
+              key={option.mode}
+              label={option.label}
+              icon={option.icon}
+              selected={preferences.themeMode === option.mode}
+              accessibilityLabel={`Modo ${option.label}`}
+              onPress={() => handleSelectTheme(option.mode)}
+            />
+          ))}
+        </View>
       ) : null}
     </>
   )

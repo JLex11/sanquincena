@@ -29,6 +29,7 @@ En YAML escribe siempre mapas explícitos: `{ id: save-button }`, `{ text: 'Guar
 | Menú del composer | `Abrir formulario`, `Limpiar conversación` |
 | Sheets | `Cerrar`, `Cancelar`, `Guardar` |
 | Tabs | `Resumen`, `Línea temporal`, `Deudas`, `Movimientos` |
+| Filtro de Línea temporal | Trigger `Filtro de la línea temporal: <filtro activo>, menú cerrado`; filas del menú `Todos`, `Ingresos`, `Gastos`, `Pendientes`, `Rendimientos`; resumen `Filtros activos: …` |
 
 Si un label cambia, actualiza esta tabla y los fragmentos que lo usan.
 

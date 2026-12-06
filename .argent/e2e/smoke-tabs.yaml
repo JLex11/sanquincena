@@ -10,7 +10,8 @@ steps:
   - await: { visible: { text: 'Ajustar saldo real hoy' } }
   - await: { idle: true }
   - tap: { x: 0.30, y: 0.9455 }
-  - await: { visible: { text: 'Pendientes' } }
+  # El filtro vive en el menú del título; la píldora del título es el ancla estable.
+  - await: { visible: { text: 'Filtro de la línea temporal' } }
   - await: { idle: true }
   - tap: { x: 0.70, y: 0.9455 }
   - await: { visible: { text: 'Deudas y por cobrar' } }

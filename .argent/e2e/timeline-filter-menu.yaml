@@ -1,0 +1,22 @@
+version: 2
+requires:
+  platform: android
+steps:
+  - launch: com.sanquincena
+  - await: { visible: { text: 'Ajustar saldo real hoy' }, timeout: 20000 }
+  # Línea temporal: el filtro abre desde la píldora del título.
+  - tap: { x: 0.30, y: 0.9455 }
+  - await: { visible: { text: 'Filtro de la línea temporal: Todos' } }
+  - await: { idle: true }
+  - tap: { text: 'Filtro de la línea temporal' }
+  - await: { visible: { text: 'Filtrar por' } }
+  # «Pendientes» solo existe como fila del menú: el título ya no lista chips.
+  - tap: { text: 'Pendientes' }
+  - await: { visible: { text: 'Filtro de la línea temporal: Pendientes' } }
+  - await: { idle: true }
+  # El menú vuelve a abrirse sobre el mismo ancla para restaurar «Todos».
+  - tap: { text: 'Filtro de la línea temporal' }
+  - await: { visible: { text: 'Filtrar por' } }
+  - tap: { text: 'Todos' }
+  - await: { visible: { text: 'Filtro de la línea temporal: Todos' } }
+  - await: { idle: true }

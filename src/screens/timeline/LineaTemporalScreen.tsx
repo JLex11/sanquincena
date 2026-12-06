@@ -17,6 +17,7 @@ import {
   Badge,
   EmptyStateCard,
   FloatingHeader,
+  type FloatingHeaderMenuItem,
   FloatingPill,
   getFloatingBottomContentOffset,
   getFloatingHeaderContentOffset,
@@ -42,7 +43,6 @@ import {
   getThemeTokens,
   hairlineBorderLayout,
   hairlineBorderStyle,
-  safeBoxShadow,
   useTheme,
 } from '../../theme/tokens'
 import type { TimelineFilterCriteria, TimelineFilterValue } from './timelineFilter'
@@ -63,14 +63,15 @@ export interface LineaTemporalScreenProps {
 interface FilterOption {
   id: TimelineFilterValue
   label: string
+  icon: FloatingHeaderMenuItem['icon']
 }
 
 const FILTER_OPTIONS: readonly FilterOption[] = [
-  { id: 'all', label: 'Todos' },
-  { id: 'income', label: 'Ingresos' },
-  { id: 'expense', label: 'Gastos' },
-  { id: 'pending', label: 'Pendientes' },
-  { id: 'yield', label: 'Rendimientos' },
+  { id: 'all', label: 'Todos', icon: icons.timeline },
+  { id: 'income', label: 'Ingresos', icon: icons.arrowUp },
+  { id: 'expense', label: 'Gastos', icon: icons.receipt },
+  { id: 'pending', label: 'Pendientes', icon: icons.calendar },
+  { id: 'yield', label: 'Rendimientos', icon: icons.sparkle },
 ]
 
 const MONTH_KEY_RE = /^\d{4}-(0[1-9]|1[0-2])$/
@@ -95,97 +96,6 @@ function formatDateRangeLabel(range: { startISO: string; endISO: string }): stri
     }
   }
   return `${formatDay(range.startISO)} – ${formatDay(range.endISO)}`
-}
-
-interface FilterChipProps {
-  label: string
-  selected: boolean
-  onSelect: () => void
-}
-
-function FilterChip({ label, selected, onSelect }: FilterChipProps) {
-  const { colors, isDark, radii, spacing, typography, motion } = useTheme()
-  const viewRef = useRef<ViewRef | null>(null)
-  const onSelectRef = useRef(onSelect)
-  onSelectRef.current = onSelect
-  useAccessibility(
-    viewRef,
-    `${label}${selected ? ', seleccionado' : ''}`,
-    'button',
-    true,
-    false,
-    () => onSelectRef.current(),
-  )
-
-  const [tapGesture] = useState(() => new TapGestureRecognizer())
-  const gestureRecognizers = useMemo(() => [tapGesture], [tapGesture])
-
-  useEffect(() => {
-    tapGesture.onTap = () => {
-      const view = viewRef.current
-      if (view) {
-        view
-          .animate(motion.stateChange * 0.5, AnimationCurve.EaseOut, () => {
-            view.setScale(0.95, 0.95, 1)
-          })
-          .startAnimation()
-        view
-          .animateSpring(motion.stateChange, 0.82, () => {
-            view.setScale(1, 1, 1)
-          })
-          .startAnimation(motion.stateChange * 0.45)
-      }
-      onSelectRef.current()
-    }
-  }, [tapGesture, motion.stateChange])
-
-  useEffect(() => {
-    return () => {
-      tapGesture.dispose()
-    }
-  }, [tapGesture])
-
-  const unselectedBg = isDark ? '#2A2A2AE8' : '#FFFFFFEB'
-  const shadow = safeBoxShadow([
-    {
-      offsetX: 0,
-      offsetY: 2,
-      blurRadius: 8,
-      color: isDark ? '#00000040' : '#00000010',
-    },
-  ])
-
-  return (
-    <View
-      ref={viewRef}
-      gestureRecognizers={gestureRecognizers}
-      isUserInteractionEnabled
-      layout={{
-        paddingHorizontal: spacing.md,
-        paddingVertical: 6,
-        minHeight: 38,
-        justifyContent: 'center',
-        alignItems: 'center',
-        ...(selected ? { borderWidth: 0 } : hairlineBorderLayout(1)),
-      }}
-      style={{
-        background: selected ? colors.primary : unselectedBg,
-        cornerRadius: radii.full,
-        ...(selected ? {} : hairlineBorderStyle(colors, colors.outlineVariant)),
-        ...(shadow ? { boxShadow: shadow } : {}),
-      }}
-    >
-      <Text
-        color={selected ? colors.onPrimary : colors.onSurfaceVariant}
-        fontSize={typography.labelMd.fontSize}
-        lineHeight={typography.labelMd.lineHeight}
-        fontWeight={selected ? 'semibold' : typography.labelMd.fontWeight}
-        numberOfLines={1}
-      >
-        {label}
-      </Text>
-    </View>
-  )
 }
 
 interface MonthHeaderRowProps {
@@ -603,7 +513,6 @@ export function LineaTemporalScreen({
   const initialRangeEnd = route.params?.initialRange?.endISO
 
   const [filter, setFilter] = useState<TimelineFilterValue>(() => initialFilter ?? 'all')
-  const [filterFromRoute, setFilterFromRoute] = useState(Boolean(initialFilter))
   const [recordStatus, setRecordStatus] = useState<'paid' | 'pending' | undefined>(
     () => initialRecordStatus,
   )
@@ -619,7 +528,6 @@ export function LineaTemporalScreen({
   // biome-ignore lint/correctness/useExhaustiveDependencies: initialLinkId re-applies the route filter when a new link arrives
   useEffect(() => {
     setFilter(initialFilter ?? 'all')
-    setFilterFromRoute(initialFilter !== undefined)
   }, [initialFilter, initialLinkId])
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: initialLinkId re-applies the route filter when a new link arrives
@@ -651,18 +559,41 @@ export function LineaTemporalScreen({
     [filter, recordStatus, monthKey, category, range],
   )
 
+  // The active filter lives in the header subtitle; this summary only covers the
+  // extra criteria a deep link can add on top of it.
   const activeFilterParts = useMemo(() => {
     const parts: string[] = []
-    if (filter === 'yield') parts.push('Rendimientos')
     if (recordStatus === 'paid') parts.push('Pagado')
     if (recordStatus === 'pending') parts.push('Pendiente')
     if (monthKey) parts.push(formatMonthKeyLabel(monthKey))
     if (category?.trim()) parts.push(category.trim())
     if (range) parts.push(formatDateRangeLabel(range))
     return parts
-  }, [filter, recordStatus, monthKey, category, range])
+  }, [recordStatus, monthKey, category, range])
 
   const activeFilterSummary = activeFilterParts.join(' · ')
+
+  const selectedFilterLabel = useMemo(
+    () => FILTER_OPTIONS.find((opt) => opt.id === filter)?.label ?? 'Todos',
+    [filter],
+  )
+
+  const titleMenuItems = useMemo<FloatingHeaderMenuItem[]>(
+    () =>
+      FILTER_OPTIONS.map((opt) => ({
+        id: opt.id,
+        label: opt.label,
+        icon: opt.icon,
+        selected: filter === opt.id,
+      })),
+    [filter],
+  )
+
+  const handleSelectFilterById = useCallback((id: string) => {
+    const next = FILTER_OPTIONS.find((opt) => opt.id === id)
+    if (!next) return
+    setFilter(next.id)
+  }, [])
 
   const handleTogglePaid = useCallback(
     (item: EventRowItemData) => {
@@ -686,25 +617,16 @@ export function LineaTemporalScreen({
     [navigation],
   )
 
-  const handleSelectFilter = useCallback((nextFilter: TimelineFilterValue) => {
-    setFilter(nextFilter)
-    setFilterFromRoute(false)
-  }, [])
-
+  // The pill only lists the extra criteria, so «Limpiar» keeps the chosen filter.
   const handleClearCriteria = useCallback(() => {
     setRecordStatus(undefined)
     setMonthKey(undefined)
     setCategory(undefined)
     setRange(undefined)
-    if (filterFromRoute || filter === 'yield') {
-      setFilter('all')
-      setFilterFromRoute(false)
-    }
-  }, [filter, filterFromRoute])
+  }, [])
 
   const handleResetFilter = useCallback(() => {
     setFilter('all')
-    setFilterFromRoute(false)
     setRecordStatus(undefined)
     setMonthKey(undefined)
     setCategory(undefined)
@@ -716,7 +638,6 @@ export function LineaTemporalScreen({
   const [buildCache] = useState(() => createTimelineBuildCache())
 
   const listItems = useMemo(() => {
-    const selectedFilterLabel = FILTER_OPTIONS.find((opt) => opt.id === filter)?.label ?? 'Filtro'
     return buildTimelineItems(allEvents, {
       criteria: filterCriteria,
       selectedFilterLabel,
@@ -724,7 +645,7 @@ export function LineaTemporalScreen({
       scheme,
       cache: buildCache,
     })
-  }, [allEvents, activeFilterSummary, buildCache, filter, filterCriteria, scheme])
+  }, [allEvents, activeFilterSummary, buildCache, filterCriteria, scheme, selectedFilterLabel])
 
   const [dataSource] = useState(() =>
     createListDataSource<TimelineListTypes>({
@@ -820,8 +741,9 @@ export function LineaTemporalScreen({
     [emptyFilterNode, handleOpenDetail, handleTogglePaid],
   )
 
-  const contentTopOffset =
-    getFloatingHeaderContentOffset(insets.top, true) + (activeFilterSummary ? 42 : 0)
+  const hasSecondaryRow = Boolean(activeFilterSummary) || paymentError !== null
+
+  const contentTopOffset = getFloatingHeaderContentOffset(insets.top, hasSecondaryRow)
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.background }}>
@@ -864,6 +786,9 @@ export function LineaTemporalScreen({
         </View>
       ) : (
         <List
+          // List only applies `contentPadding` when it mounts: remounting keeps the
+          // first month header clear of the floating filter-summary pill.
+          key={hasSecondaryRow ? 'timeline-summary' : 'timeline-plain'}
           dataSource={dataSource}
           renderers={renderers}
           estimatedItemSize={80}
@@ -879,70 +804,62 @@ export function LineaTemporalScreen({
 
       <FloatingHeader
         title="Línea temporal"
-        subtitle="12 meses"
+        subtitle={selectedFilterLabel}
+        titleMenu={{
+          accessibilityLabel: 'Filtro de la línea temporal',
+          sectionLabel: 'Filtrar por',
+          items: titleMenuItems,
+          onSelect: handleSelectFilterById,
+        }}
         secondaryRow={
-          <View layout={{ gap: spacing.xs }}>
-            <View
-              layout={{
-                flexDirection: 'row',
-                flexWrap: 'wrap',
-                gap: spacing.sm,
-              }}
-            >
-              {FILTER_OPTIONS.map((opt) => (
-                <FilterChip
-                  key={opt.id}
-                  label={opt.label}
-                  selected={filter === opt.id}
-                  onSelect={() => handleSelectFilter(opt.id)}
-                />
-              ))}
-            </View>
-            {activeFilterSummary ? (
-              <View layout={{ flexDirection: 'row' }}>
-                <FloatingPill
-                  onPress={handleClearCriteria}
-                  accessibilityLabel={`Filtros activos: ${activeFilterSummary}. Limpiar filtros`}
-                  layout={{ height: 38, maxWidth: '100%' }}
-                >
-                  <View
-                    layout={{
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      paddingHorizontal: spacing.md,
-                      gap: spacing.sm,
-                      maxWidth: '100%',
-                    }}
+          hasSecondaryRow ? (
+            <View layout={{ gap: spacing.xs }}>
+              {activeFilterSummary ? (
+                <View layout={{ flexDirection: 'row' }}>
+                  <FloatingPill
+                    onPress={handleClearCriteria}
+                    accessibilityLabel={`Filtros activos: ${activeFilterSummary}. Limpiar filtros`}
+                    layout={{ height: 38, maxWidth: '100%' }}
                   >
-                    <Text
-                      color={colors.onSurfaceVariant}
-                      fontSize={typography.labelMd.fontSize}
-                      lineHeight={typography.labelMd.lineHeight}
-                      fontWeight={typography.labelMd.fontWeight}
-                      numberOfLines={1}
-                      layout={{ flexShrink: 1 }}
+                    <View
+                      layout={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        paddingHorizontal: spacing.md,
+                        gap: spacing.sm,
+                        maxWidth: '100%',
+                      }}
                     >
-                      {activeFilterSummary}
-                    </Text>
-                    <Text
-                      color={colors.primary}
-                      fontSize={typography.labelMd.fontSize}
-                      lineHeight={typography.labelMd.lineHeight}
-                      fontWeight="semibold"
-                      numberOfLines={1}
-                    >
-                      Limpiar
-                    </Text>
-                  </View>
-                </FloatingPill>
-              </View>
-            ) : null}
-            {paymentError ? (
-              <Text color={colors.error} fontSize={typography.bodySm.fontSize}>
-                {paymentError}
-              </Text>
-            ) : null}
-          </View>
+                      <Text
+                        color={colors.onSurfaceVariant}
+                        fontSize={typography.labelMd.fontSize}
+                        lineHeight={typography.labelMd.lineHeight}
+                        fontWeight={typography.labelMd.fontWeight}
+                        numberOfLines={1}
+                        layout={{ flexShrink: 1 }}
+                      >
+                        {activeFilterSummary}
+                      </Text>
+                      <Text
+                        color={colors.primary}
+                        fontSize={typography.labelMd.fontSize}
+                        lineHeight={typography.labelMd.lineHeight}
+                        fontWeight="semibold"
+                        numberOfLines={1}
+                      >
+                        Limpiar
+                      </Text>
+                    </View>
+                  </FloatingPill>
+                </View>
+              ) : null}
+              {paymentError ? (
+                <Text color={colors.error} fontSize={typography.bodySm.fontSize}>
+                  {paymentError}
+                </Text>
+              ) : null}
+            </View>
+          ) : undefined
         }
       />
     </View>

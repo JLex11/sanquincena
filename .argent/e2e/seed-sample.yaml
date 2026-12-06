@@ -6,8 +6,9 @@ steps:
   - await: { visible: { text: 'Ajustar saldo real hoy' }, timeout: 20000 }
   # Abrir Perfil desde el avatar de Resumen.
   - tap: { text: 'Menú de perfil y modos de color' }
-  - await: { visible: { text: 'Tu perfil' } }
-  - tap: { text: 'Tu perfil' }
+  # La fila muestra el nombre del perfil cuando existe: el label accesible es estable.
+  - await: { visible: { text: 'Ver perfil y configuración' } }
+  - tap: { text: 'Ver perfil y configuración' }
   - await: { visible: { text: 'Perfil y configuración' } }
   # Resembrar el escenario de ejemplo antes de la suite.
   # Desplaza hasta la fila siguiente: si el target queda al borde inferior,

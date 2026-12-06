@@ -216,7 +216,9 @@ Tarjeta centrada para colecciones vacías y onboarding. Props: `title`, `descrip
 
 ### FloatingHeader, FloatingPill, FloatingIconButton y AvatarBadge
 
-Header flotante de las pantallas raíz de tab. `FloatingHeader` recibe `title`, `subtitle`, `rightContent`, `secondaryRow` y `showAvatarMenu`. Incluye el degradado atmosférico superior, la píldora de título, las acciones a la derecha y el menú de perfil/tema.
+Header flotante de las pantallas raíz de tab. `FloatingHeader` recibe `title`, `subtitle`, `rightContent`, `secondaryRow`, `showAvatarMenu` y `titleMenu`. Incluye el degradado atmosférico superior, la píldora de título, las acciones a la derecha y el menú de perfil/tema.
+
+- `titleMenu` convierte la píldora del título en un dropdown anclado (`accessibilityLabel`, `sectionLabel`, `items` con `icon`/`selected`, `onSelect`). Se usa cuando una pantalla tiene varias vistas de la misma lista: Línea temporal elige allí su filtro y muestra el activo como `subtitle`; no se agregan chips a `secondaryRow`. El fondo es `surface` con `radii.lg`, borde `outlineVariant`, sombra de menú, entrada desde escala 0.94 y −6 px, y el chevron rota 90°/–90°.
 
 - Alturas: barra 44, gap superior 6, fila secundaria 40 con gap 8. No se modifican a mano.
 - `FloatingPill` usa liquid glass cuando está disponible y un fallback translúcido con borde y sombra.
