@@ -13,7 +13,12 @@ import {
   type ViewRef,
 } from 'nitro-ui-renderer'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Button, getFloatingHeaderContentOffset, useAppKeyboardInset } from '../../components/ui'
+import {
+  Button,
+  EnteringView,
+  getFloatingHeaderContentOffset,
+  useAppKeyboardInset,
+} from '../../components/ui'
 import type {
   AnswerEvent,
   AnswerFilter,
@@ -41,7 +46,6 @@ import { ChatComposer } from './components/ChatComposer'
 import { ChatHeader } from './components/ChatHeader'
 import { ClarifyCard } from './components/ClarifyCard'
 import { type ChatCardFlight, candidateIdentity } from './components/chatLayout'
-import { EnteringView } from './components/EnteringView'
 import { HandoffCard } from './components/HandoffCard'
 import { IntroCard } from './components/IntroCard'
 import { LiveAnswerPreview } from './components/LiveAnswerPreview'

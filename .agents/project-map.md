@@ -119,6 +119,8 @@ regla sin prueba, créala ahí antes de tocar `projection.ts`, `amortization.ts`
 | `src/components/ui/FieldQuickSelect.tsx` | Acciones rápidas junto a un campo: `QuickActionTrigger` y `QuickActionMenu`, un dropdown inline con la entrada/salida de `PopupMenu` y filas escalonadas (sin scrim). |
 | `src/components/ui/KeyboardInsetContext.tsx` | Inset global del teclado medido contra la raíz. |
 | `src/components/ui/PopupMenu.tsx` | Menú flotante anclado con la entrada/salida del menú del FAB: spring desde el ancla, filas escalonadas, scrim que se desvanece y desmontaje tras la salida. |
+| `src/components/ui/EnteringView.tsx` | Fade + lift de contenido que entra una vez; lo usan el asistente y los disclosures. |
+| `src/components/ui/useDisclosureChevron.ts` | Gira el chevron de un disclosure entre abajo y arriba con el spring/ease de los menús. |
 | `src/components/ui/usePressFeedback.ts` | Feedback de presión compartido (escala 0.96 y spring). |
 | `src/components/ui/useAccessibility.ts` | Rol, etiqueta y activación para VoiceOver/TalkBack. |
 

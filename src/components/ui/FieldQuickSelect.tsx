@@ -1,4 +1,5 @@
-import { Image, Text, View } from 'nitro-ui-renderer'
+import { Image, Text, View, type ViewRef } from 'nitro-ui-renderer'
+import { useRef } from 'react'
 import { icons } from '../../assets/icons'
 import {
   hairlineBorderLayout,
@@ -8,6 +9,7 @@ import {
 } from '../../theme/tokens'
 import { PopupMenu, useMenuRowEntrance } from './PopupMenu'
 import { useAccessibility } from './useAccessibility'
+import { useDisclosureChevron } from './useDisclosureChevron'
 import { usePressFeedback } from './usePressFeedback'
 
 export interface FieldQuickAction {
@@ -44,6 +46,7 @@ export function QuickActionTrigger({
   layout,
 }: QuickActionTriggerProps) {
   const { colors, radii, spacing, typography } = useTheme()
+  const arrowRef = useRef<ViewRef | null>(null)
   const active = actions.find((action) => action.active)
   const highlighted = highlightActive && active !== undefined
   const { viewRef, gestureRecognizers } = usePressFeedback({
@@ -52,6 +55,7 @@ export function QuickActionTrigger({
   })
 
   useAccessibility(viewRef, accessibilityLabel ?? 'Abrir opciones', 'button', true, open, onToggle)
+  useDisclosureChevron(arrowRef, open)
 
   return (
     <View
@@ -100,19 +104,20 @@ export function QuickActionTrigger({
       >
         {(showActiveLabel ? active?.label : undefined) ?? 'Atajos'}
       </Text>
-      <Image
-        image={icons.arrow}
-        resizeMode="contain"
-        layout={{ width: 12, height: 12 }}
-        style={{
-          tintColor: inline
-            ? colors.onSurfaceVariant
-            : highlighted
-              ? colors.onPrimaryContainer
-              : colors.onSurfaceVariant,
-          rotate: open ? -90 : 90,
-        }}
-      />
+      <View ref={arrowRef} layout={{ width: 12, height: 12 }}>
+        <Image
+          image={icons.arrow}
+          resizeMode="contain"
+          layout={{ width: 12, height: 12 }}
+          style={{
+            tintColor: inline
+              ? colors.onSurfaceVariant
+              : highlighted
+                ? colors.onPrimaryContainer
+                : colors.onSurfaceVariant,
+          }}
+        />
+      </View>
     </View>
   )
 }

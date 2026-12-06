@@ -1,8 +1,10 @@
-import { Image, Text, View } from 'nitro-ui-renderer'
-import { type ReactNode, useEffect, useState } from 'react'
+import { Image, Text, View, type ViewRef } from 'nitro-ui-renderer'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { icons } from '../../assets/icons'
 import { useTheme } from '../../theme/tokens'
+import { EnteringView } from './EnteringView'
 import { useAccessibility } from './useAccessibility'
+import { useDisclosureChevron } from './useDisclosureChevron'
 import { usePressFeedback } from './usePressFeedback'
 
 export interface AdvancedOptionsProps {
@@ -25,6 +27,7 @@ export function AdvancedOptions({
   onExpandedChange,
 }: AdvancedOptionsProps) {
   const { colors, radii, spacing, typography } = useTheme()
+  const chevronRef = useRef<ViewRef | null>(null)
   const [open, setOpen] = useState(defaultOpen)
   const expanded = openWhen || open
 
@@ -49,6 +52,7 @@ export function AdvancedOptions({
     expanded,
     toggle,
   )
+  useDisclosureChevron(chevronRef, expanded)
 
   return (
     <View layout={{ gap: spacing.md }}>
@@ -91,18 +95,17 @@ export function AdvancedOptions({
             </Text>
           ) : null}
         </View>
-        <Image
-          image={icons.arrow}
-          resizeMode="contain"
-          layout={{ width: 14, height: 14 }}
-          style={{
-            tintColor: colors.onSurfaceVariant,
-            rotate: expanded ? -90 : 90,
-          }}
-        />
+        <View ref={chevronRef} layout={{ width: 14, height: 14 }}>
+          <Image
+            image={icons.arrow}
+            resizeMode="contain"
+            layout={{ width: 14, height: 14 }}
+            style={{ tintColor: colors.onSurfaceVariant }}
+          />
+        </View>
       </View>
 
-      {expanded ? <View layout={{ gap: spacing.md }}>{children}</View> : null}
+      {expanded ? <EnteringView layout={{ gap: spacing.md }}>{children}</EnteringView> : null}
     </View>
   )
 }

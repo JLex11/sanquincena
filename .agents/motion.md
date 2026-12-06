@@ -35,15 +35,16 @@
 
 ## 3. Piezas reutilizables
 
-| Pieza                         | Qué resuelve                                                                                                       | Archivo                                             |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------- |
-| `PopupMenu`                   | Superficie flotante anclada: montaje durante la salida, spring desde el ancla, `origin`, `translateZ`, `onClosed`. | `src/components/ui/PopupMenu.tsx`                   |
-| `PopupScrim`                  | Velo que aparece/desaparece con el menú y lo cierra al tocar.                                                      | `src/components/ui/PopupMenu.tsx`                   |
-| `useMenuRowEntrance`          | Fade + lift de una fila, con delay por índice (18 ms).                                                             | `src/components/ui/PopupMenu.tsx`                   |
-| `usePressFeedback`            | Scale al mantener pulsado + spring al soltar.                                                                      | `src/components/ui/usePressFeedback.ts`             |
-| `QuickAddFab` / `QuickAddRow` | Referencia canónica del menú del FAB (scrim, filas, rotación del icono).                                           | `src/components/ui/QuickAddFab.tsx`                 |
-| `QuickActionMenu`             | Dropdown inline de un campo, con la misma entrada y salida; sin scrim.                                             | `src/components/ui/FieldQuickSelect.tsx`            |
-| `EnteringView`                | Fade + lift de contenido que entra una vez (asistente).                                                            | `src/screens/assistant/components/EnteringView.tsx` |
+| Pieza                         | Qué resuelve                                                                                                       | Archivo                                     |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------- |
+| `PopupMenu`                   | Superficie flotante anclada: montaje durante la salida, spring desde el ancla, `origin`, `translateZ`, `onClosed`. | `src/components/ui/PopupMenu.tsx`           |
+| `PopupScrim`                  | Velo que aparece/desaparece con el menú y lo cierra al tocar.                                                      | `src/components/ui/PopupMenu.tsx`           |
+| `useMenuRowEntrance`          | Fade + lift de una fila, con delay por índice (18 ms).                                                             | `src/components/ui/PopupMenu.tsx`           |
+| `usePressFeedback`            | Scale al mantener pulsado + spring al soltar.                                                                      | `src/components/ui/usePressFeedback.ts`     |
+| `QuickAddFab` / `QuickAddRow` | Referencia canónica del menú del FAB (scrim, filas, rotación del icono).                                           | `src/components/ui/QuickAddFab.tsx`         |
+| `QuickActionMenu`             | Dropdown inline de un campo, con la misma entrada y salida; sin scrim.                                             | `src/components/ui/FieldQuickSelect.tsx`    |
+| `useDisclosureChevron`        | Gira un chevron entre abajo (cerrado) y arriba (abierto) con spring/ease.                                          | `src/components/ui/useDisclosureChevron.ts` |
+| `EnteringView`                | Fade + lift de contenido que entra una vez (disclosure, asistente).                                                | `src/components/ui/EnteringView.tsx`        |
 
 ## 4. Recetas
 
@@ -75,10 +76,26 @@ const [open, setOpen] = useState(false)
 - `origin` es la esquina desde la que crece: `top-right` cuelga de un disparador arriba a la
   derecha; `top-left`, de uno arriba a la izquierda; `bottom-*`, de uno abajo.
 - La entrada usa escala 0.88 y 18/34 px desde el ancla; la salida 0.94 y 12/24 px.
-- Si el repintado posterior es pesado, aplázalo con `onClosed` (ver 4.3).
+- Si el repintado posterior es pesado, aplázalo con `onClosed` (ver 4.4).
 - El scrim se renderiza antes del menú y en un componente compartido entre menús exclusivos.
 
-### 4.2 Dropdown inline de un formulario
+### 4.2 Sección plegable con chevron
+
+Un desplegable de sección (por ejemplo `AdvancedOptions`) gira su chevron y anima la entrada del
+contenido. El alto del layout sigue siendo instantáneo; el contenido se revela con fade + lift.
+
+```tsx
+const chevronRef = useRef<ViewRef | null>(null)
+useDisclosureChevron(chevronRef, expanded)
+
+<View ref={chevronRef} layout={{ width: 14, height: 14 }}>
+  <Image image={icons.arrow} ... />
+</View>
+
+{expanded ? <EnteringView layout={{ gap: spacing.md }}>{children}</EnteringView> : null}
+```
+
+### 4.3 Dropdown inline de un formulario
 
 Para menús que ocupan altura dentro de un formulario no hay overlay ni scrim: el panel empuja el
 contenido. Se renderiza siempre y se le pasa `open`; así la salida se ve y el espacio se libera al
@@ -102,7 +119,7 @@ terminar.
 - El salto de altura al abrir es inherente al layout inline; la entrada spring disimula el cambio y
   la salida espera a que termine antes de liberar el espacio.
 
-### 4.3 Cambio de estado pesado después de la animación
+### 4.4 Cambio de estado pesado después de la animación
 
 Si el cambio repinta toda la app (tema claro/oscuro), se guarda la intención y se aplica cuando la
 superficie terminó de salir:
@@ -125,7 +142,7 @@ const pendingRef = useRef<ThemeMode | null>(null)
 
 En el handler se cierra el menú y se guarda el modo; no se llama al store en el mismo commit.
 
-### 4.4 Filas y contenido que entra con la superficie
+### 4.5 Filas y contenido que entra con la superficie
 
 - Cada fila presionable llama `useMenuRowEntrance(rowRef, index)` con un índice estable
   (encabezado 0, opciones 1..n).
