@@ -31,6 +31,7 @@ import {
   LineaTemporalScreen,
   MovimientoDetalleScreen,
 } from '../screens/timeline'
+import { radii } from '../theme/tokens'
 import type {
   DebtsStackParamList,
   MovementsStackParamList,
@@ -59,6 +60,7 @@ const sheetOptions = {
   sheetAllowedDetents: [0.9, 1],
   sheetInitialDetentIndex: 'last' as const,
   sheetGrabberVisible: true,
+  sheetCornerRadius: radii['2xl'],
 }
 
 function ResumenStack() {

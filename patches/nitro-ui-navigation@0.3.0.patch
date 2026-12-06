@@ -340,6 +340,16 @@ index b9f79185701b9cc09c73b2583cc67bf3dceda556..99ac6a43269004c062eb351defd9f019
      dialog.dismissWithAnimation = true
      // Back goes to the sheet's window while it's open, so the screen's own Back handler is listened for here.
      dialog.onBackPressedDispatcher.addCallback(this, back)
+@@ -139,7 +149,9 @@ class ModalSheet : BottomSheetDialogFragment() {
+     }
+     handle.visibility = if (screen.sheetGrabberVisible ?: true) View.VISIBLE else View.GONE
+     val sheet = dialog.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)!!
++    // Clip the screen inside the sheet to the rounded shape so it stays visible while it detaches.
++    sheet.clipToOutline = true
+     sheet.doOnLayout { updateCorners(it.background as MaterialShapeDrawable) }
+   }
+ 
+   private fun openingState(): Int {
 diff --git a/node_modules/nitro-ui-navigation/android/src/main/java/com/margelo/nitro/navigation/OverlayNavigationMode.kt b/android/src/main/java/com/margelo/nitro/navigation/OverlayNavigationMode.kt
 new file mode 100644
 index 0000000000000000000000000000000000000000..3f110248ccfaff4d04f10f4d87f3f18ac0d9a61c

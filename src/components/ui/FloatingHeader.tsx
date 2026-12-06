@@ -411,13 +411,13 @@ function ProfileMenuHeaderRow({ profileName, onPress }: ProfileMenuHeaderRowProp
   )
 }
 
-export interface FloatingHeaderFadeProps {
+interface FloatingHeaderFadeProps {
   /** Height of the atmospheric veil, usually computed from the safe-area inset. */
   height: number
 }
 
-/** Shared top gradient veil that lets scrolled content glide behind the status bar. */
-export function FloatingHeaderFade({ height }: FloatingHeaderFadeProps) {
+/** Top gradient veil that lets scrolled content glide behind the status bar. */
+function FloatingHeaderFade({ height }: FloatingHeaderFadeProps) {
   const { colors } = useTheme()
   return (
     <View

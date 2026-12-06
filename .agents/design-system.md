@@ -211,6 +211,7 @@ Tarjeta centrada para colecciones vacías y onboarding. Props: `title`, `descrip
 - `footer` con acciones en fila y `layout={{ flex: 1 }}` para repartir; secundaria a la izquierda, primaria a la derecha.
 - El sheet nativo ya muestra grabber (`sheetGrabberVisible`); no se activa `showGrabber` salvo que se necesite uno dentro del contenido.
 - El botón de cierre por defecto mide 38×38 dentro del header; es la excepción compacta permitida.
+- Los sheets modales usan `sheetCornerRadius` de 24 en las esquinas superiores. El parche de `ModalSheet` recorta el contenido a esa forma, así el redondeo sigue visible cuando el sheet se desacopla al arrastrarlo.
 - No se construyen sheets con `View` + `ScrollView` propios.
 
 ### FloatingHeader, FloatingPill, FloatingIconButton y AvatarBadge
@@ -221,7 +222,7 @@ Header flotante de las pantallas raíz de tab. `FloatingHeader` recibe `title`, 
 - `FloatingPill` usa liquid glass cuando está disponible y un fallback translúcido con borde y sombra.
 - `FloatingIconButton` requiere `accessibilityLabel`; `AvatarBadge` muestra iniciales o el ícono de usuario.
 - El título se limita a una línea; el header no reemplaza al header nativo de un detalle.
-- El asistente usa el mismo velo y las mismas píldoras flotantes, pero con el título centrado: cerrar a la izquierda y nueva conversación a la derecha. La conversación pasa por detrás del header y su contenido reserva espacio con `getFloatingHeaderContentOffset`.
+- El asistente reutiliza `FloatingHeader` con `showAvatarMenu={false}`: título a la izquierda y las acciones de nueva conversación y cerrar a la derecha. La conversación pasa por detrás del header y reserva espacio con `getFloatingHeaderContentOffset`.
 - `QuickAddFab` es la entrada de alta de las pantallas raíz: FAB primario de 56 y menú flotante de acciones. Las pantallas que lo usan suman `QUICK_ADD_CONTENT_INSET` al `paddingBottom` de su scroll.
 
 ### Accesibilidad compartida

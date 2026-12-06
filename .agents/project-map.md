@@ -418,6 +418,7 @@ Acción de pantalla
 | El teclado tapa los inputs del sheet | `useKeyboardInset` local mide el solapamiento y vale 0 si el sheet está por encima del teclado | Usar `AppKeyboardInsetProvider` y `Math.max(local, global)` en `SheetFormLayout` | Sesión “Simplificar formularios…” |
 | Al cerrar el teclado el sheet se queda a altura completa | Se remide el contenido con el sheet aún expandido | Guardar el último detent de contenido y restaurarlo antes de medir | Sesión “Simplificar formularios…” |
 | La píldora no llega bajo la status bar y desaparecen las esquinas redondeadas | El grabber nativo reserva 48 dp y el contenido tapa el redondeo | `sheetGrabberVisible: false`, píldora propia y clip del sheet | Sesión “Pill del sheet…” |
+| Un sheet se ve cuadrado al desacoplarlo | El fondo del host nativo tapa la forma redondeada del sheet | `sheetCornerRadius` en `sheetOptions` y `clipToOutline` en `ModalSheet.kt` (parche de NitroUI) | Sesión “Esquinas del sheet” |
 | Queda una sombra “fantasma” al cerrar el menú | La sombra se anima/desmonta por separado | El menú no lleva sombra; el FAB conserva la suya | Sesión “Botón flotante…” |
 | El menú/FAB se desalinean al iterar | Números mágicos de posición | Usar `QUICK_ADD_FAB_SIZE`, `QUICK_ADD_CONTENT_INSET` y `getFloatingBottomContentOffset` | Sesión “Botón flotante…” |
 | Warning `Binding row type "monthHeader"...` | Aviso de desarrollo del renderer, una vez por tipo; mide el primer bind | No es un bug de la app; no optimizar a ciegas | Sesión “Warnings de List…” |
