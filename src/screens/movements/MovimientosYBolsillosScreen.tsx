@@ -10,7 +10,7 @@ import {
   View,
   type ViewRef,
 } from 'nitro-ui-renderer'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { icons } from '../../assets/icons'
 import {
   Badge,
@@ -34,7 +34,13 @@ import type {
   RootStackParamList,
   StackNavigationProp,
 } from '../../navigation/types'
-import { useFinancialStore } from '../../state/FinancialStore'
+import { useScreenFocused } from '../../navigation/useScreenFocused'
+import {
+  useFinancialActions,
+  useFinancialState,
+  useHorizonDays,
+  useProjection,
+} from '../../state/financialSelectors'
 import { useInbox } from '../../state/InboxStore'
 import { useReceipts } from '../../state/ReceiptStore'
 import { useRecurrence } from '../../state/RecurrenceStore'
@@ -94,7 +100,7 @@ interface RuleRowProps {
   onEdit: (ruleId: string) => void
 }
 
-function RuleRow({ rule, isLast, onEdit }: RuleRowProps) {
+const RuleRow = memo(function RuleRow({ rule, isLast, onEdit }: RuleRowProps) {
   const { colors, fonts, motion, spacing, typography } = useTheme()
   const rowRef = useRef<ViewRef | null>(null)
   const onEditRef = useRef(onEdit)
@@ -209,7 +215,7 @@ function RuleRow({ rule, isLast, onEdit }: RuleRowProps) {
       ) : null}
     </View>
   )
-}
+})
 
 export function MovimientosYBolsillosScreen({
   navigation: propNavigation,
@@ -219,10 +225,14 @@ export function MovimientosYBolsillosScreen({
   const rootNavigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const navigation = propNavigation ?? hookNavigation
 
-  const { state, horizonDays, projection, confirmPocketTransfer } = useFinancialStore()
+  const state = useFinancialState()
+  const horizonDays = useHorizonDays()
+  const projection = useProjection('preference')
+  const { confirmPocketTransfer } = useFinancialActions()
   const { pendingCount } = useInbox()
   const { openCount: receiptOpenCount } = useReceipts()
-  const { suggestions, draftFor, snooze, dismiss } = useRecurrence()
+  const screenFocused = useScreenFocused()
+  const { suggestions, draftFor, snooze, dismiss } = useRecurrence({ enabled: screenFocused })
   const { colors, fonts, motion, spacing, typography } = useTheme()
   const insets = useSafeAreaInsets()
 
@@ -230,6 +240,11 @@ export function MovimientosYBolsillosScreen({
   const [confirmTransferId, setConfirmTransferId] = useState<string | null>(null)
   const [transferError, setTransferError] = useState('')
   const [recurrenceExpanded, setRecurrenceExpanded] = useState(false)
+
+  const editRule = useCallback(
+    (ruleId: string) => rootNavigation.navigate('MovimientoFormSheet', { ruleId }),
+    [rootNavigation],
+  )
 
   const pendingTransfers = state.transfers.filter((transfer) => !transfer.completedAtISO)
   const completedTransfers = state.transfers.filter((transfer) => transfer.completedAtISO)
@@ -740,7 +755,7 @@ export function MovimientosYBolsillosScreen({
                     key={rule.id}
                     rule={rule}
                     isLast={index === filteredRules.length - 1}
-                    onEdit={(ruleId) => rootNavigation.navigate('MovimientoFormSheet', { ruleId })}
+                    onEdit={editRule}
                   />
                 ))}
               </Card>

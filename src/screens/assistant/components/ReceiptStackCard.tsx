@@ -4,7 +4,7 @@ import { icons } from '../../../assets/icons'
 import { Button, Card } from '../../../components/ui'
 import { useAccessibility } from '../../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../../components/ui/usePressFeedback'
-import { useFinancialStore } from '../../../state/FinancialStore'
+import { useTodayISO } from '../../../state/financialSelectors'
 import { useReceipts } from '../../../state/ReceiptStore'
 import type { ReceiptItem } from '../../../storage/receiptRepository'
 import {
@@ -308,7 +308,7 @@ function ReceiptStackRow({
 export function ReceiptStackCard({ itemIds, onOpen }: ReceiptStackCardProps) {
   const { colors, spacing, typography } = useTheme()
   const { items, undo, retry } = useReceipts()
-  const { todayISO } = useFinancialStore()
+  const todayISO = useTodayISO()
   const [expanded, setExpanded] = useState(false)
 
   const byId = new Map(items.map((item) => [item.id, item]))

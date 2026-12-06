@@ -2,7 +2,6 @@ import type { MovementFrequency } from '../types'
 import type { RecurrenceCadence } from './types'
 
 const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/
-const MS_PER_DAY = 86_400_000
 const MONTHLY_JITTER_DAYS = 3
 const DAY_CADENCE_JITTER_DAYS = 1
 const MIN_OCCURRENCES = 3
@@ -92,18 +91,45 @@ function pad4(value: number): string {
   return String(value)
 }
 
-function utcDate(year: number, month1to12: number, day: number): Date {
-  const date = new Date(0)
-  date.setUTCFullYear(year, month1to12 - 1, day)
-  return date
-}
-
-function isoFromDate(date: Date): string {
-  return `${pad4(date.getUTCFullYear())}-${pad2(date.getUTCMonth() + 1)}-${pad2(date.getUTCDate())}`
+function isLeapYear(year: number): boolean {
+  return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)
 }
 
 function daysInMonth(year: number, month1to12: number): number {
-  return utcDate(year, month1to12 + 1, 0).getUTCDate()
+  if (month1to12 === 2) return isLeapYear(year) ? 29 : 28
+  if (month1to12 === 4 || month1to12 === 6 || month1to12 === 9 || month1to12 === 11) return 30
+  return 31
+}
+
+/** Days since 1970-01-01 in the proleptic Gregorian calendar. */
+function dayNumber(year: number, month1to12: number, day: number): number {
+  const adjustedYear = month1to12 <= 2 ? year - 1 : year
+  const era = Math.floor(adjustedYear / 400)
+  const yearOfEra = adjustedYear - era * 400
+  const dayOfYear = Math.floor((153 * (month1to12 + (month1to12 > 2 ? -3 : 9)) + 2) / 5) + day - 1
+  const dayOfEra =
+    yearOfEra * 365 + Math.floor(yearOfEra / 4) - Math.floor(yearOfEra / 100) + dayOfYear
+  return era * 146097 + dayOfEra - 719468
+}
+
+function partsFromDayNumber(value: number): RecurrenceISODate {
+  const shifted = value + 719468
+  const era = Math.floor(shifted / 146097)
+  const dayOfEra = shifted - era * 146097
+  const yearOfEra = Math.floor(
+    (dayOfEra -
+      Math.floor(dayOfEra / 1460) +
+      Math.floor(dayOfEra / 36524) -
+      Math.floor(dayOfEra / 146096)) /
+      365,
+  )
+  const year = yearOfEra + era * 400
+  const dayOfYear =
+    dayOfEra - (365 * yearOfEra + Math.floor(yearOfEra / 4) - Math.floor(yearOfEra / 100))
+  const monthPart = Math.floor((5 * dayOfYear + 2) / 153)
+  const day = dayOfYear - Math.floor((153 * monthPart + 2) / 5) + 1
+  const month = monthPart + (monthPart < 10 ? 3 : -9)
+  return { year: year + (month <= 2 ? 1 : 0), month, day }
 }
 
 export function parseISODateSafe(dateISO: string): RecurrenceISODate | null {
@@ -114,14 +140,7 @@ export function parseISODateSafe(dateISO: string): RecurrenceISODate | null {
   const month = Number.parseInt(match[2]!, 10)
   const day = Number.parseInt(match[3]!, 10)
   if (month < 1 || month > 12 || day < 1) return null
-  const date = utcDate(year, month, day)
-  if (
-    date.getUTCFullYear() !== year ||
-    date.getUTCMonth() !== month - 1 ||
-    date.getUTCDate() !== day
-  ) {
-    return null
-  }
+  if (day > daysInMonth(year, month)) return null
   return { year, month, day }
 }
 
@@ -132,16 +151,17 @@ export function isValidISODate(dateISO: string): boolean {
 export function addDaysISO(dateISO: string, days: number): string | null {
   const parsed = parseISODateSafe(dateISO)
   if (parsed === null || !Number.isFinite(days)) return null
-  return isoFromDate(utcDate(parsed.year, parsed.month, parsed.day + Math.trunc(days)))
+  const next = partsFromDayNumber(
+    dayNumber(parsed.year, parsed.month, parsed.day) + Math.trunc(days),
+  )
+  return `${pad4(next.year)}-${pad2(next.month)}-${pad2(next.day)}`
 }
 
 export function daysBetweenISO(startISO: string, endISO: string): number | null {
   const start = parseISODateSafe(startISO)
   const end = parseISODateSafe(endISO)
   if (start === null || end === null) return null
-  const startMs = utcDate(start.year, start.month, start.day).getTime()
-  const endMs = utcDate(end.year, end.month, end.day).getTime()
-  return Math.round((endMs - startMs) / MS_PER_DAY)
+  return dayNumber(end.year, end.month, end.day) - dayNumber(start.year, start.month, start.day)
 }
 
 export function clampISODay(year: number, month1to12: number, day: number): string {
@@ -277,43 +297,49 @@ function monthFit(dates: readonly string[], cadence: RecurrenceCadence): Cadence
   const lastMonth = monthIndex(last)
   const maxK = Math.ceil((lastMonth - firstMonth) / stepMonths) + 1
 
+  const monthIndexes: number[] = []
+  const dayNumbers: number[] = []
+  for (const date of parsed) {
+    monthIndexes.push(monthIndex(date!))
+    dayNumbers.push(dayNumber(date!.year, date!.month, date!.day))
+  }
+
   let best: { anchorDay: number; expected: number; error: number } | null = null
 
   for (let anchorDay = 1; anchorDay <= 31; anchorDay += 1) {
-    const slots: Array<{ k: number; dateISO: string }> = []
-    for (let k = -1; k <= maxK; k += 1) {
-      const parts = partsFromMonthIndex(firstMonth + k * stepMonths)
-      slots.push({ k, dateISO: clampISODay(parts.year, parts.month, anchorDay) })
-    }
-
     let lastK = Number.NEGATIVE_INFINITY
     let error = 0
     let firstUsedK = 0
     let lastUsedK = 0
     let matched = 0
 
-    for (const dateISO of dates) {
-      let bestSlot: { k: number; dateISO: string; delta: number } | null = null
-      for (const slot of slots) {
-        if (slot.k <= lastK) continue
-        const distance = daysBetweenISO(dateISO, slot.dateISO)
-        if (distance === null) continue
-        const delta = Math.abs(distance)
+    for (let index = 0; index < dates.length; index += 1) {
+      // Only the slot in the date's own month and its two neighbours can be
+      // within the jitter window; scanning every historical slot was O(n^2).
+      const approximateK = Math.round((monthIndexes[index]! - firstMonth) / stepMonths)
+      const firstCandidate = Math.max(-1, approximateK - 1)
+      const lastCandidate = Math.min(maxK, approximateK + 1)
+      let bestK = Number.NaN
+      let bestDelta = Number.POSITIVE_INFINITY
+
+      for (let k = firstCandidate; k <= lastCandidate; k += 1) {
+        if (k <= lastK) continue
+        const parts = partsFromMonthIndex(firstMonth + k * stepMonths)
+        const slotDay = Math.min(anchorDay, daysInMonth(parts.year, parts.month))
+        const delta = Math.abs(dayNumber(parts.year, parts.month, slotDay) - dayNumbers[index]!)
         if (delta > MONTHLY_JITTER_DAYS) continue
-        if (
-          bestSlot === null ||
-          delta < bestSlot.delta ||
-          (delta === bestSlot.delta && slot.k < bestSlot.k)
-        ) {
-          bestSlot = { k: slot.k, dateISO: slot.dateISO, delta }
+        if (delta < bestDelta || (delta === bestDelta && k < bestK)) {
+          bestDelta = delta
+          bestK = k
         }
       }
-      if (bestSlot === null) break
-      lastK = bestSlot.k
-      error += bestSlot.delta
+
+      if (Number.isNaN(bestK)) break
+      lastK = bestK
+      error += bestDelta
       matched += 1
-      if (matched === 1) firstUsedK = bestSlot.k
-      lastUsedK = bestSlot.k
+      if (matched === 1) firstUsedK = bestK
+      lastUsedK = bestK
     }
 
     if (matched !== dates.length) continue
@@ -336,9 +362,9 @@ function monthFit(dates: readonly string[], cadence: RecurrenceCadence): Cadence
   if (best === null) return null
 
   const gaps: number[] = []
-  for (let index = 1; index < dates.length; index += 1) {
-    const gap = daysBetweenISO(dates[index - 1]!, dates[index]!)
-    if (gap === null || gap <= 0) return null
+  for (let index = 1; index < dayNumbers.length; index += 1) {
+    const gap = dayNumbers[index]! - dayNumbers[index - 1]!
+    if (gap <= 0) return null
     gaps.push(gap)
   }
 

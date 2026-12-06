@@ -14,7 +14,11 @@ import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState }
 import { icons } from '../../assets/icons'
 import type { ThemeMode } from '../../domain/types'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
-import { useFinancialStore } from '../../state/FinancialStore'
+import {
+  useFinancialActions,
+  useFinancialPreferences,
+  useProfileName,
+} from '../../state/financialSelectors'
 import {
   hairlineBorderLayout,
   hairlineBorderStyle,
@@ -458,7 +462,9 @@ export function FloatingHeader({
   showAvatarMenu = true,
 }: FloatingHeaderProps) {
   const { colors, isDark, motion, radii, spacing, typography } = useTheme()
-  const { profileName, preferences, setThemeMode } = useFinancialStore()
+  const profileName = useProfileName()
+  const preferences = useFinancialPreferences()
+  const { setThemeMode } = useFinancialActions()
   const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const insets = useSafeAreaInsets()
   const topY = insets.top + FLOATING_HEADER_TOP_GAP

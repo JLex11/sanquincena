@@ -13,11 +13,13 @@ import {
 } from './cadence'
 import {
   isEligibleLedgerEntry,
+  normalizeRecurrenceTitle,
   type RecurrenceIdentity,
   recurrenceIdentityKey,
   recurrenceKindFromAmount,
   recurrencePocketFromEntry,
   recurrenceTitleOverlap,
+  recurrenceTitleSignature,
 } from './identity'
 import type { RecurrenceEvidence, RecurrenceOccurrence, RecurrencePattern } from './types'
 
@@ -26,6 +28,41 @@ export const RECURRENCE_CONFIDENCE_THRESHOLD = 0.7
 
 const RULE_TITLE_OVERLAP_THRESHOLD = 0.6
 const AMOUNT_JITTER_RATIO = 0.25
+const SIGNATURE_CACHE_LIMIT = 4096
+
+// Recurrence detection runs on every state revision with mostly unchanged
+// titles. Signatures are deterministic, so a bounded memo avoids re-folding
+// the same ledger titles on every pass.
+const TITLE_SIGNATURE_CACHE = new Map<string, string>()
+const CATEGORY_SIGNATURE_CACHE = new Map<string, string>()
+const ISO_VALID_CACHE = new Map<string, boolean>()
+
+function cachedTitleSignature(value: string): string {
+  const cached = TITLE_SIGNATURE_CACHE.get(value)
+  if (cached !== undefined) return cached
+  if (TITLE_SIGNATURE_CACHE.size >= SIGNATURE_CACHE_LIMIT) TITLE_SIGNATURE_CACHE.clear()
+  const signature = recurrenceTitleSignature(value)
+  TITLE_SIGNATURE_CACHE.set(value, signature)
+  return signature
+}
+
+function cachedCategorySignature(value: string): string {
+  const cached = CATEGORY_SIGNATURE_CACHE.get(value)
+  if (cached !== undefined) return cached
+  if (CATEGORY_SIGNATURE_CACHE.size >= SIGNATURE_CACHE_LIMIT) CATEGORY_SIGNATURE_CACHE.clear()
+  const signature = normalizeRecurrenceTitle(value)
+  CATEGORY_SIGNATURE_CACHE.set(value, signature)
+  return signature
+}
+
+function cachedIsValidISO(value: string): boolean {
+  const cached = ISO_VALID_CACHE.get(value)
+  if (cached !== undefined) return cached
+  if (ISO_VALID_CACHE.size >= SIGNATURE_CACHE_LIMIT) ISO_VALID_CACHE.clear()
+  const valid = isValidISODate(value)
+  ISO_VALID_CACHE.set(value, valid)
+  return valid
+}
 
 interface OccurrenceGroup {
   identity: RecurrenceIdentity
@@ -47,7 +84,7 @@ function collectGroups(state: FinancialState): Map<string, OccurrenceGroup> {
 
   for (const entry of getLedger(state)) {
     if (!isEligibleLedgerEntry(entry, debtIds)) continue
-    if (!isValidISODate(entry.effectiveDateISO)) continue
+    if (!cachedIsValidISO(entry.effectiveDateISO)) continue
 
     const absoluteAmount = Math.abs(entry.amount)
     if (!Number.isFinite(absoluteAmount) || absoluteAmount <= 0) continue
@@ -57,16 +94,19 @@ function collectGroups(state: FinancialState): Map<string, OccurrenceGroup> {
     const displayTitle = title || category
     if (displayTitle === '') continue
 
-    const identity: RecurrenceIdentity = {
-      title: displayTitle,
-      kind: recurrenceKindFromAmount(entry.amount),
-      category,
-      pocketId: recurrencePocketFromEntry(entry),
-    }
-    const key = recurrenceIdentityKey(identity)
+    const kind = recurrenceKindFromAmount(entry.amount)
+    const pocketId = recurrencePocketFromEntry(entry)
+    // Mirrors recurrenceIdentityKey without re-normalizing repeated titles.
+    const key = [
+      kind,
+      pocketId,
+      cachedTitleSignature(displayTitle) || 'sin-titulo',
+      cachedCategorySignature(category),
+    ].join('|')
+
     let group = groups.get(key)
     if (group === undefined) {
-      group = { identity, byDate: new Map() }
+      group = { identity: { title: displayTitle, kind, category, pocketId }, byDate: new Map() }
       groups.set(key, group)
     }
 
@@ -79,7 +119,7 @@ function collectGroups(state: FinancialState): Map<string, OccurrenceGroup> {
       amount: Math.round(absoluteAmount),
       title: displayTitle,
       category,
-      pocketId: identity.pocketId,
+      pocketId,
       ledgerEntryId: entry.id,
     }
     if (entry.sourceId !== undefined && entry.sourceId !== '') {
@@ -164,21 +204,41 @@ export function detectRecurrencePatterns(
   const patterns: RecurrencePattern[] = []
 
   for (const group of groups.values()) {
-    const occurrences = [...group.byDate.values()].sort((left, right) =>
-      left.dateISO.localeCompare(right.dateISO),
-    )
-    if (occurrences.length < 3) continue
+    const values = [...group.byDate.values()]
+    if (values.length < 3) continue
 
-    const dates = occurrences.map((occurrence) => occurrence.dateISO)
+    // Ledgers are append-only in effective-date order most of the time, so a
+    // sortedness check avoids re-sorting every series.
+    let alreadySorted = true
+    for (let index = 1; index < values.length; index += 1) {
+      if (values[index - 1]!.dateISO > values[index]!.dateISO) {
+        alreadySorted = false
+        break
+      }
+    }
+    const occurrences = alreadySorted
+      ? values
+      : values.sort((left, right) => left.dateISO.localeCompare(right.dateISO))
+
+    const dates: string[] = []
+    const amounts: number[] = []
+    let amountMin = Number.POSITIVE_INFINITY
+    let amountMax = Number.NEGATIVE_INFINITY
+    for (const occurrence of occurrences) {
+      dates.push(occurrence.dateISO)
+      amounts.push(occurrence.amount)
+      if (occurrence.amount < amountMin) amountMin = occurrence.amount
+      if (occurrence.amount > amountMax) amountMax = occurrence.amount
+    }
+
     const fit = inferCadence(dates)
     if (fit === null) continue
 
-    const amounts = occurrences.map((occurrence) => occurrence.amount)
     const amount = Math.round(medianNumber(amounts))
     if (!Number.isFinite(amount) || amount <= 0) continue
 
-    const amountMin = Math.round(Math.min(...amounts))
-    const amountMax = Math.round(Math.max(...amounts))
+    const roundedAmountMin = Math.round(amountMin)
+    const roundedAmountMax = Math.round(amountMax)
     const deviations = amounts.map((value) => Math.abs(value - amount))
     const relativeSpread = medianNumber(deviations) / amount
     const amountStability = clamp01(1 - relativeSpread / AMOUNT_JITTER_RATIO)
@@ -219,8 +279,8 @@ export function detectRecurrencePatterns(
       pocketId: group.identity.pocketId,
       cadence: fit.cadence,
       amount,
-      amountMin,
-      amountMax,
+      amountMin: roundedAmountMin,
+      amountMax: roundedAmountMax,
       occurrences,
       confidence: round3(confidence),
       nextExpectedISO,

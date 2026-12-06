@@ -32,6 +32,7 @@
     "format:check": "biome format .",
     "lint": "biome lint .",
     "check": "biome check .",
+    "bench": "bun benchmarks/run-all.ts",
     "argent:guard": "bun scripts/argent-guard.mjs"
   },
   "devDependencies": {

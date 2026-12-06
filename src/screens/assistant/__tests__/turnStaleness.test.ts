@@ -1,0 +1,95 @@
+import { describe, expect, test } from 'bun:test'
+import type { ChatAnswer, QuerySpec } from '../../../domain/chat/query/types'
+import {
+  type AssistantTurnItemData,
+  appendedTurnIndexes,
+  buildAssistantTurnItems,
+  isAnswerTurnStale,
+  isTurnItemContentEqual,
+} from '../components/turnStaleness'
+import type { AssistantTurn } from '../useChatSession'
+
+const answerStub = { kind: 'spending' } as unknown as ChatAnswer
+const queryStub = { kind: 'spending' } as unknown as QuerySpec
+
+function answerTurn(id: string, stateRevision: number): AssistantTurn {
+  return {
+    id,
+    kind: 'answer',
+    answer: answerStub,
+    query: queryStub,
+    queryText: '¿cuánto gasté?',
+    stateRevision,
+  }
+}
+
+function userTurn(id: string): AssistantTurn {
+  return { id, kind: 'user', text: 'hola' }
+}
+
+describe('isAnswerTurnStale', () => {
+  test('an answer is fresh while its revision matches the store', () => {
+    expect(isAnswerTurnStale(answerTurn('a', 4), 4)).toBe(false)
+  })
+
+  test('an answer is stale once the store moved on', () => {
+    expect(isAnswerTurnStale(answerTurn('a', 4), 5)).toBe(true)
+  })
+
+  test('turns without a frozen answer are never stale', () => {
+    expect(isAnswerTurnStale(userTurn('u'), 9)).toBe(false)
+    expect(isAnswerTurnStale({ id: 'n', kind: 'note', title: 'T', body: 'B' }, 9)).toBe(false)
+    expect(isAnswerTurnStale({ id: 'r', kind: 'receipts', itemIds: ['x'] }, 9)).toBe(false)
+  })
+})
+
+describe('buildAssistantTurnItems', () => {
+  test('marks each answer with its own staleness', () => {
+    const turns = [userTurn('u1'), answerTurn('a1', 1), answerTurn('a2', 3)]
+    const items = buildAssistantTurnItems(turns, 3)
+    expect(items.map((item) => item.key)).toEqual(['u1', 'a1', 'a2'])
+    expect(items.map((item) => item.data.stale)).toEqual([false, true, false])
+    expect(items.map((item) => item.data.turn)).toEqual(turns)
+  })
+
+  test('a later revision flips only the rows whose answer was refreshed', () => {
+    const turns = [answerTurn('a1', 1), answerTurn('a2', 2)]
+    const before = buildAssistantTurnItems(turns, 2)
+    const after = buildAssistantTurnItems(turns, 3)
+    expect(before.map((item) => item.data.stale)).toEqual([true, false])
+    expect(after.map((item) => item.data.stale)).toEqual([true, true])
+
+    const refreshed = turns.map((turn) =>
+      turn.kind === 'answer' && turn.id === 'a2' ? { ...turn, stateRevision: 3 } : turn,
+    )
+    const rebuilt = buildAssistantTurnItems(refreshed, 3)
+    expect(rebuilt.map((item) => item.data.stale)).toEqual([true, false])
+  })
+
+  test('detects append-only updates and rejects anything else', () => {
+    const baseTurns = [userTurn('u1'), answerTurn('a1', 1)]
+    const base = buildAssistantTurnItems(baseTurns, 1)
+    const appended = buildAssistantTurnItems([...baseTurns, userTurn('u2'), userTurn('u3')], 1)
+    expect(appendedTurnIndexes(base, appended)).toEqual([2, 3])
+    expect(appendedTurnIndexes([], appended)).toEqual([0, 1, 2, 3])
+    expect(appendedTurnIndexes(base, base)).toBeNull()
+
+    const staleFlip = buildAssistantTurnItems(baseTurns, 2)
+    expect(appendedTurnIndexes(base, staleFlip)).toBeNull()
+
+    const differentPrefix = buildAssistantTurnItems(
+      [userTurn('u9'), answerTurn('a1', 1), userTurn('u2')],
+      1,
+    )
+    expect(appendedTurnIndexes(base, differentPrefix)).toBeNull()
+  })
+
+  test('content equality only re-binds a changed turn or a stale flip', () => {
+    const turn = answerTurn('a', 1)
+    const stale: AssistantTurnItemData = { turn, stale: true }
+    const fresh: AssistantTurnItemData = { turn, stale: false }
+    expect(isTurnItemContentEqual(stale, { turn, stale: true })).toBe(true)
+    expect(isTurnItemContentEqual(stale, fresh)).toBe(false)
+    expect(isTurnItemContentEqual(stale, { turn: { ...turn }, stale: true })).toBe(false)
+  })
+})

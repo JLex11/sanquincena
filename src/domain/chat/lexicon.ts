@@ -1,5 +1,5 @@
 import type { MovementFrequency, MovementKind, PocketId } from '../types'
-import { hasWordAt, stripAccents, tokenizeNormalized } from './normalize'
+import { hasWordAt, type NormalizedToken, normalizePhrase, tokenizeNormalized } from './normalize'
 import type { CategoryEntity, FrequencyEntity, KindEntity, PocketEntity, TextSpan } from './types'
 
 export interface PhraseMatch<T> {
@@ -18,7 +18,6 @@ interface PhraseSpan {
 // Input text is expected to be normalized already (lowercase, accent-free,
 // single-spaced). Phrases are normalized again at load time so accents or
 // casing authored in this file can never break a match.
-const normalizePhrase = (phrase: string): string => stripAccents(phrase).toLowerCase().trim()
 
 const KIND_MARKER_SOURCE: ReadonlyArray<readonly [string, MovementKind]> = [
   ['me consignaron', 'income'],
@@ -384,43 +383,251 @@ function findPhraseSpans(text: string, phrase: string): PhraseSpan[] {
   return spans
 }
 
-function collectMatches<T>(
+interface IndexedEntry<T> {
+  phrase: string
+  value: T
+  /** Declaration order, used to preserve tie-breaking of the legacy collection. */
+  order: number
+}
+
+interface EntryIndex<T> {
+  list: ReadonlyArray<IndexedEntry<T>>
+  byInitial: Map<string, ReadonlyArray<IndexedEntry<T>>>
+}
+
+interface LocatedMatch<T> extends PhraseMatch<T> {
+  order: number
+}
+
+function buildEntryIndex<T>(entries: ReadonlyArray<{ phrase: string; value: T }>): EntryIndex<T> {
+  const byInitial: Map<string, IndexedEntry<T>[]> = new Map()
+  const list: IndexedEntry<T>[] = []
+  let order = 0
+  for (const entry of entries) {
+    const first = entry.phrase[0]
+    if (first === undefined) continue
+    const indexed: IndexedEntry<T> = { phrase: entry.phrase, value: entry.value, order }
+    order += 1
+    list.push(indexed)
+    const bucket = byInitial.get(first)
+    if (bucket === undefined) byInitial.set(first, [indexed])
+    else bucket.push(indexed)
+  }
+  return { list, byInitial }
+}
+
+function isWordCode(code: number): boolean {
+  return (code >= 97 && code <= 122) || (code >= 48 && code <= 57)
+}
+
+interface FuzzyIndex<T> {
+  firstByLength: Map<number, Map<string, T[]>>
+  secondByLength: Map<number, Map<string, T[]>>
+}
+
+function addFuzzyBucket<T>(
+  index: Map<number, Map<string, T[]>>,
+  length: number,
+  char: string,
+  entry: T,
+): void {
+  let byChar = index.get(length)
+  if (byChar === undefined) {
+    byChar = new Map()
+    index.set(length, byChar)
+  }
+  const bucket = byChar.get(char)
+  if (bucket === undefined) byChar.set(char, [entry])
+  else bucket.push(entry)
+}
+
+function buildFuzzyIndex<T>(
+  entries: ReadonlyArray<T>,
+  textOf: (entry: T) => string,
+): FuzzyIndex<T> {
+  const firstByLength = new Map<number, Map<string, T[]>>()
+  const secondByLength = new Map<number, Map<string, T[]>>()
+  for (const entry of entries) {
+    const text = textOf(entry)
+    const first = text[0]
+    if (first === undefined) continue
+    addFuzzyBucket(firstByLength, text.length, first, entry)
+    const second = text[1]
+    if (second !== undefined) addFuzzyBucket(secondByLength, text.length, second, entry)
+  }
+  return { firstByLength, secondByLength }
+}
+
+/**
+ * Visits only aliases that can be one edit away. When the first letter differs,
+ * the edit must involve position 0: a confusable substitution, a swapped first
+ * pair, or a dropped/added leading letter.
+ */
+function forEachFuzzyCandidate<T>(
+  index: FuzzyIndex<T>,
+  word: string,
+  textOf: (entry: T) => string,
+  visit: (entry: T) => void,
+): void {
+  const first = word[0]
+  if (first === undefined) return
+  const second = word[1]
+
+  const shorter = index.firstByLength.get(word.length - 1)
+  if (shorter !== undefined) {
+    const firstBucket = shorter.get(first)
+    if (firstBucket !== undefined) for (const entry of firstBucket) visit(entry)
+    if (second !== undefined && second !== first) {
+      const secondBucket = shorter.get(second)
+      if (secondBucket !== undefined) for (const entry of secondBucket) visit(entry)
+    }
+  }
+
+  const same = index.firstByLength.get(word.length)
+  if (same !== undefined) {
+    const firstBucket = same.get(first)
+    if (firstBucket !== undefined) for (const entry of firstBucket) visit(entry)
+    if (second !== undefined && second !== first) {
+      const secondBucket = same.get(second)
+      if (secondBucket !== undefined) for (const entry of secondBucket) visit(entry)
+    }
+    for (const partner of CONFUSABLE_PARTNERS.get(first) ?? EMPTY_STRINGS) {
+      const partnerBucket = same.get(partner)
+      if (partnerBucket !== undefined) for (const entry of partnerBucket) visit(entry)
+    }
+  }
+
+  const longerFirst = index.firstByLength.get(word.length + 1)
+  if (longerFirst !== undefined) {
+    const firstBucket = longerFirst.get(first)
+    if (firstBucket !== undefined) for (const entry of firstBucket) visit(entry)
+  }
+  const longerSecond = index.secondByLength.get(word.length + 1)
+  if (longerSecond !== undefined) {
+    const secondBucket = longerSecond.get(first)
+    if (secondBucket !== undefined) {
+      for (const entry of secondBucket) {
+        if (textOf(entry)[0] !== first) visit(entry)
+      }
+    }
+  }
+}
+
+const SHORT_TEXT_LEGACY_THRESHOLD = 4096
+
+function collectMatchesLegacy<T>(
   text: string,
-  entries: ReadonlyArray<{ phrase: string; value: T }>,
-): PhraseMatch<T>[] {
-  const matches: PhraseMatch<T>[] = []
+  entries: ReadonlyArray<IndexedEntry<T>>,
+): LocatedMatch<T>[] {
+  const matches: LocatedMatch<T>[] = []
   for (const entry of entries) {
     for (const span of findPhraseSpans(text, entry.phrase)) {
-      matches.push({ ...span, value: entry.value })
+      matches.push({ ...span, value: entry.value, order: entry.order })
     }
   }
   return matches
 }
 
-/** Keeps the longest match and drops any shorter match overlapping it. */
-function selectLongest<T>(matches: PhraseMatch<T>[]): PhraseMatch<T>[] {
+/**
+ * Single pass over word starts. Any phrase must begin on a word boundary, so
+ * this visits ~one position per token instead of scanning the whole text once
+ * per phrase. Short inputs still win with the native indexOf scan.
+ */
+function collectMatches<T>(text: string, index: EntryIndex<T>): LocatedMatch<T>[] {
+  if (text.length <= SHORT_TEXT_LEGACY_THRESHOLD) {
+    return collectMatchesLegacy(text, index.list)
+  }
+
+  const matches: LocatedMatch<T>[] = []
+  const length = text.length
+  for (let start = 0; start < length; start += 1) {
+    const code = text.charCodeAt(start)
+    if (!isWordCode(code)) continue
+    if (start > 0 && isWordCode(text.charCodeAt(start - 1))) continue
+
+    const bucket = index.byInitial.get(text[start]!)
+    if (bucket === undefined) continue
+
+    for (const entry of bucket) {
+      const phrase = entry.phrase
+      const end = start + phrase.length
+      if (end > length) continue
+      if (!text.startsWith(phrase, start)) continue
+      if (end < length && isWordCode(text.charCodeAt(end))) continue
+      matches.push({
+        start,
+        end,
+        raw: text.slice(start, end),
+        value: entry.value,
+        order: entry.order,
+      })
+    }
+  }
+  return matches
+}
+
+/**
+ * Keeps the longest match and drops any shorter match overlapping it. Selected
+ * intervals are disjoint, so a candidate can only overlap its neighbours.
+ */
+function selectLongest<T>(matches: ReadonlyArray<PhraseMatch<T>>): PhraseMatch<T>[] {
+  if (matches.length < 2) return [...matches]
+
   const byPriority = [...matches].sort(
     (left, right) => right.end - right.start - (left.end - left.start) || left.start - right.start,
   )
   const selected: PhraseMatch<T>[] = []
+
   for (const match of byPriority) {
-    const overlaps = selected.some((kept) => match.start < kept.end && kept.start < match.end)
-    if (!overlaps) selected.push(match)
+    let low = 0
+    let high = selected.length
+    while (low < high) {
+      const middle = (low + high) >> 1
+      if (selected[middle]!.start < match.start) low = middle + 1
+      else high = middle
+    }
+    const before = low > 0 ? selected[low - 1]! : undefined
+    const after = low < selected.length ? selected[low]! : undefined
+    const overlaps =
+      (before !== undefined && match.start < before.end) ||
+      (after !== undefined && match.end > after.start)
+    if (!overlaps) selected.splice(low, 0, match)
   }
-  return selected.sort((left, right) => left.start - right.start)
+
+  return selected
 }
 
+const KIND_ENTRY_INDEX = buildEntryIndex(
+  KIND_MARKERS.map((marker) => ({ phrase: marker.phrase, value: marker.kind })),
+)
+
+const CATEGORY_ENTRY_INDEX = buildEntryIndex(
+  CATEGORY_ALIASES.map((entry) => ({ phrase: entry.alias, value: entry.category })),
+)
+
+const FREQUENCY_ENTRY_INDEX = buildEntryIndex(
+  FREQUENCY_MARKERS.map((marker) => ({ phrase: marker.phrase, value: marker.frequency })),
+)
+
+const POCKET_ENTRY_INDEX = buildEntryIndex(
+  POCKET_MARKERS.map((marker) => ({ phrase: marker.phrase, value: marker.pocketId })),
+)
+
 export function findKind(text: string): KindEntity | undefined {
-  const matches = collectMatches(
-    text,
-    KIND_MARKERS.map((marker) => ({ phrase: marker.phrase, value: marker.kind })),
-  )
   let best: PhraseMatch<MovementKind> | undefined
-  for (const match of matches) {
-    if (best === undefined || match.end - match.start > best.end - best.start) {
+  let bestLength = 0
+  let bestOrder = Number.POSITIVE_INFINITY
+
+  for (const match of collectMatches(text, KIND_ENTRY_INDEX)) {
+    const length = match.end - match.start
+    // Ties keep the earliest declared marker, exactly like the legacy scan.
+    if (length > bestLength || (length === bestLength && match.order < bestOrder)) {
       best = match
+      bestLength = length
+      bestOrder = match.order
     }
   }
+
   if (best === undefined) return undefined
   return { start: best.start, end: best.end, kind: best.value }
 }
@@ -437,6 +644,16 @@ const FUZZY_KIND_MARKERS: ReadonlyArray<{ phrase: string; kind: MovementKind }> 
   ),
 ]
 
+const FUZZY_KIND_EXACT: ReadonlyMap<string, MovementKind> = (() => {
+  const exact = new Map<string, MovementKind>()
+  for (const marker of FUZZY_KIND_MARKERS) {
+    if (!exact.has(marker.phrase)) exact.set(marker.phrase, marker.kind)
+  }
+  return exact
+})()
+
+const FUZZY_KIND_INDEX = buildFuzzyIndex(FUZZY_KIND_MARKERS, (marker) => marker.phrase)
+
 const KNOWN_CONTENT = new Set<string>([
   ...CATEGORY_ALIASES.map((entry) => entry.alias),
   ...FREQUENCY_MARKERS.map((marker) => marker.phrase),
@@ -449,32 +666,49 @@ type FuzzyEdit = 'insertion' | 'transposition' | 'substitution'
 // Spanish spellings that sound alike. A substitution is only accepted when the
 // two letters are in this set; otherwise a real noun such as "venda" would be
 // read as the verb "vendi".
-const CONFUSABLE_PAIRS = new Set(['bv', 'cs', 'cz', 'gh', 'gj', 'iy', 'sc', 'sz', 'yi', 'zc', 'zs'])
+const CONFUSABLE_BASE_PAIRS = ['bv', 'cs', 'cz', 'gh', 'gj', 'iy', 'sc', 'sz', 'yi', 'zc', 'zs']
+const CONFUSABLE_PAIRS: ReadonlySet<string> = new Set(
+  CONFUSABLE_BASE_PAIRS.flatMap((pair) => [pair, pair[1]! + pair[0]!]),
+)
+const CONFUSABLE_PARTNERS: ReadonlyMap<string, readonly string[]> = (() => {
+  const partners = new Map<string, string[]>()
+  for (const pair of CONFUSABLE_BASE_PAIRS) {
+    const left = pair[0]!
+    const right = pair[1]!
+    const leftPartners = partners.get(left)
+    if (leftPartners === undefined) partners.set(left, [right])
+    else leftPartners.push(right)
+    const rightPartners = partners.get(right)
+    if (rightPartners === undefined) partners.set(right, [left])
+    else rightPartners.push(left)
+  }
+  return partners
+})()
+const EMPTY_STRINGS: readonly string[] = []
 
 function isConfusablePair(left: string, right: string): boolean {
-  return CONFUSABLE_PAIRS.has([left, right].sort().join(''))
+  return CONFUSABLE_PAIRS.has(left + right)
 }
 
 function fuzzyEdit(left: string, right: string): FuzzyEdit | null {
   if (left === right) return null
-  if (Math.abs(left.length - right.length) > 1) return null
+  const lengthDelta = left.length - right.length
+  if (lengthDelta > 1 || lengthDelta < -1) return null
 
-  if (left.length === right.length) {
-    const differences: number[] = []
+  if (lengthDelta === 0) {
+    // One allocation-free pass: at most two differences are allowed.
+    let first = -1
+    let second = -1
     for (let index = 0; index < left.length; index += 1) {
-      if (left[index] !== right[index]) {
-        differences.push(index)
-        if (differences.length > 2) return null
-      }
+      if (left[index] === right[index]) continue
+      if (first === -1) first = index
+      else if (second === -1) second = index
+      else return null
     }
 
-    const first = differences[0]
-    const second = differences[1]
-    if (first === undefined) return null
-    if (second === undefined) {
-      const leftChar = left[first] ?? ''
-      const rightChar = right[first] ?? ''
-      return isConfusablePair(leftChar, rightChar) ? 'substitution' : null
+    if (first === -1) return null
+    if (second === -1) {
+      return isConfusablePair(left[first]!, right[first]!) ? 'substitution' : null
     }
 
     // Adjacent swapped letters ("gsate" -> "gaste") are a common mobile typo.
@@ -513,38 +747,47 @@ export function isOneEditMatch(left: string, right: string): boolean {
  * Only single-word markers of four or more letters are considered, and the
  * match must be unique so an unrelated word never changes the movement kind.
  */
-export function findFuzzyKind(text: string): KindEntity | undefined {
-  for (const token of tokenizeNormalized(text)) {
+export function findFuzzyKind(
+  text: string,
+  tokens?: readonly NormalizedToken[],
+): KindEntity | undefined {
+  for (const token of tokens ?? tokenizeNormalized(text)) {
     const word = token.text
     if (word.length < 4 || KNOWN_CONTENT.has(word)) continue
 
-    const exactMarker = FUZZY_KIND_MARKERS.find((marker) => marker.phrase === word)
-    if (exactMarker !== undefined) {
-      return { start: token.start, end: token.end, kind: exactMarker.kind }
+    const exactKind = FUZZY_KIND_EXACT.get(word)
+    if (exactKind !== undefined) {
+      return { start: token.start, end: token.end, kind: exactKind }
     }
 
     let matchedKind: MovementKind | undefined
     let bestPriority = 0
     let ambiguous = false
 
-    for (const marker of FUZZY_KIND_MARKERS) {
-      if (marker.phrase.length < 4) continue
-      const edit = fuzzyEdit(word, marker.phrase)
-      if (edit === null) continue
-      // Dropped/extra/swapped letters are more likely than a changed letter.
-      const priority = edit === 'insertion' ? 3 : edit === 'transposition' ? 2 : 1
-      if (priority > bestPriority) {
-        bestPriority = priority
-        matchedKind = marker.kind
-        ambiguous = false
-      } else if (
-        priority === bestPriority &&
-        matchedKind !== undefined &&
-        matchedKind !== marker.kind
-      ) {
-        ambiguous = true
-      }
-    }
+    // Only aliases one edit away in length/initial can match.
+    forEachFuzzyCandidate(
+      FUZZY_KIND_INDEX,
+      word,
+      (marker) => marker.phrase,
+      (marker) => {
+        if (marker.phrase.length < 4) return
+        const edit = fuzzyEdit(word, marker.phrase)
+        if (edit === null) return
+        // Dropped/extra/swapped letters are more likely than a changed letter.
+        const priority = edit === 'insertion' ? 3 : edit === 'transposition' ? 2 : 1
+        if (priority > bestPriority) {
+          bestPriority = priority
+          matchedKind = marker.kind
+          ambiguous = false
+        } else if (
+          priority === bestPriority &&
+          matchedKind !== undefined &&
+          matchedKind !== marker.kind
+        ) {
+          ambiguous = true
+        }
+      },
+    )
 
     if (ambiguous) continue
     if (matchedKind !== undefined) {
@@ -556,10 +799,7 @@ export function findFuzzyKind(text: string): KindEntity | undefined {
 }
 
 export function findCategories(text: string): CategoryEntity[] {
-  const matches = collectMatches(
-    text,
-    CATEGORY_ALIASES.map((entry) => ({ phrase: entry.alias, value: entry.category })),
-  )
+  const matches = collectMatches(text, CATEGORY_ENTRY_INDEX)
   return selectLongest(matches).map((match) => ({
     start: match.start,
     end: match.end,
@@ -572,6 +812,8 @@ const FUZZY_CATEGORY_ALIASES = CATEGORY_ALIASES.filter(
   (entry) => !entry.alias.includes(' ') && entry.alias.length >= 6,
 )
 
+const FUZZY_CATEGORY_INDEX = buildFuzzyIndex(FUZZY_CATEGORY_ALIASES, (entry) => entry.alias)
+
 /**
  * Recovers long category typos ("almuerso", "restaurnte") without touching
  * exact words, short aliases (uber, cine) or function words.
@@ -579,10 +821,11 @@ const FUZZY_CATEGORY_ALIASES = CATEGORY_ALIASES.filter(
 export function findFuzzyCategories(
   text: string,
   occupied: readonly TextSpan[] = [],
+  tokens?: readonly NormalizedToken[],
 ): CategoryEntity[] {
   const categories: CategoryEntity[] = []
 
-  for (const token of tokenizeNormalized(text)) {
+  for (const token of tokens ?? tokenizeNormalized(text)) {
     const word = token.text
     if (word.length < 6 || KNOWN_CONTENT.has(word)) continue
     if (occupied.some((span) => token.start < span.end && span.start < token.end)) continue
@@ -591,22 +834,27 @@ export function findFuzzyCategories(
     let bestPriority = 0
     let ambiguous = false
 
-    for (const entry of FUZZY_CATEGORY_ALIASES) {
-      const edit = fuzzyEdit(word, entry.alias)
-      if (edit === null) continue
-      const priority = edit === 'insertion' ? 3 : edit === 'transposition' ? 2 : 1
-      if (priority > bestPriority) {
-        bestPriority = priority
-        matchedCategory = entry.category
-        ambiguous = false
-      } else if (
-        priority === bestPriority &&
-        matchedCategory !== undefined &&
-        matchedCategory !== entry.category
-      ) {
-        ambiguous = true
-      }
-    }
+    forEachFuzzyCandidate(
+      FUZZY_CATEGORY_INDEX,
+      word,
+      (entry) => entry.alias,
+      (entry) => {
+        const edit = fuzzyEdit(word, entry.alias)
+        if (edit === null) return
+        const priority = edit === 'insertion' ? 3 : edit === 'transposition' ? 2 : 1
+        if (priority > bestPriority) {
+          bestPriority = priority
+          matchedCategory = entry.category
+          ambiguous = false
+        } else if (
+          priority === bestPriority &&
+          matchedCategory !== undefined &&
+          matchedCategory !== entry.category
+        ) {
+          ambiguous = true
+        }
+      },
+    )
 
     if (ambiguous || matchedCategory === undefined) continue
     categories.push({
@@ -621,10 +869,7 @@ export function findFuzzyCategories(
 }
 
 export function findFrequencies(text: string): FrequencyEntity[] {
-  const matches = collectMatches(
-    text,
-    FREQUENCY_MARKERS.map((entry) => ({ phrase: entry.phrase, value: entry.frequency })),
-  )
+  const matches = collectMatches(text, FREQUENCY_ENTRY_INDEX)
   return selectLongest(matches).map((match) => ({
     start: match.start,
     end: match.end,
@@ -634,10 +879,7 @@ export function findFrequencies(text: string): FrequencyEntity[] {
 }
 
 export function findPockets(text: string): PocketEntity[] {
-  const matches = collectMatches(
-    text,
-    POCKET_MARKERS.map((entry) => ({ phrase: entry.phrase, value: entry.pocketId })),
-  )
+  const matches = collectMatches(text, POCKET_ENTRY_INDEX)
   return selectLongest(matches).map((match) => ({
     start: match.start,
     end: match.end,
@@ -646,13 +888,107 @@ export function findPockets(text: string): PocketEntity[] {
   }))
 }
 
+function spansOverlap(left: TextSpan, right: TextSpan): boolean {
+  return left.start < right.end && right.start < left.end
+}
+
+function overlapsAny(span: TextSpan, spans: readonly TextSpan[]): boolean {
+  for (const other of spans) {
+    if (spansOverlap(span, other)) return true
+  }
+  return false
+}
+
+export interface CategoryScan {
+  kind?: KindEntity
+  frequencies: FrequencyEntity[]
+  unsupportedSpans: TextSpan[]
+  categories: CategoryEntity[]
+}
+
+/**
+ * Shared by the message parser and follow-up reader. Keeps the exact precedence
+ * rules in one place: frequency markers win over aliases, a fuzzy income
+ * category beats a fuzzy verb, and a resolved verb drops overlapping fuzzy
+ * categories.
+ */
+export function scanCategoryEntities(
+  text: string,
+  tokens?: readonly NormalizedToken[],
+): CategoryScan {
+  const frequencies = findFrequencies(text)
+  const unsupportedSpans = findUnsupportedFrequencySpans(text)
+  const exactKind = findKind(text)
+  const exactCategories = findCategories(text).filter(
+    (category) => !overlapsAny(category, unsupportedSpans) && !overlapsAny(category, frequencies),
+  )
+  const preliminaryFuzzyCategories = findFuzzyCategories(text, exactCategories, tokens)
+
+  let kind = exactKind
+  if (!kind) {
+    const fuzzyKind = findFuzzyKind(text, tokens)
+    if (fuzzyKind) {
+      const incomeCategory = preliminaryFuzzyCategories.find(
+        (category) => category.category === 'Ingresos' && spansOverlap(category, fuzzyKind),
+      )
+      if (!incomeCategory) kind = fuzzyKind
+    }
+  }
+
+  const fuzzyCategories = preliminaryFuzzyCategories.filter(
+    (category) => !(kind !== undefined && spansOverlap(category, kind)),
+  )
+  const categories = [...exactCategories, ...fuzzyCategories].sort(
+    (left, right) => left.start - right.start,
+  )
+
+  return { ...(kind !== undefined ? { kind } : {}), frequencies, unsupportedSpans, categories }
+}
+
 export function isStopword(token: string): boolean {
   const normalized = normalizePhrase(token)
   return normalized.length > 0 && STOPWORDS.has(normalized)
 }
 
+const NORMALIZED_PHRASE_CACHE = new Map<string, string>()
+const NORMALIZED_PHRASE_CACHE_LIMIT = 2048
+const NORMALIZED_PHRASE_LIST_CACHE = new WeakMap<ReadonlyArray<string>, readonly string[]>()
+
+function normalizedPhrase(phrase: string): string {
+  const cached = NORMALIZED_PHRASE_CACHE.get(phrase)
+  if (cached !== undefined) return cached
+  if (NORMALIZED_PHRASE_CACHE.size >= NORMALIZED_PHRASE_CACHE_LIMIT) NORMALIZED_PHRASE_CACHE.clear()
+  const normalized = normalizePhrase(phrase)
+  NORMALIZED_PHRASE_CACHE.set(phrase, normalized)
+  return normalized
+}
+
+/** Normalizes a phrase list once; the marker arrays are module constants. */
+function normalizedPhraseList(phrases: ReadonlyArray<string>): readonly string[] {
+  const cached = NORMALIZED_PHRASE_LIST_CACHE.get(phrases)
+  if (cached !== undefined) return cached
+  const normalized = phrases.map(normalizedPhrase)
+  NORMALIZED_PHRASE_LIST_CACHE.set(phrases, normalized)
+  return normalized
+}
+
+function containsWordPhrase(text: string, phrase: string): boolean {
+  if (phrase.length === 0) return false
+  let from = 0
+  while (from <= text.length - phrase.length) {
+    const start = text.indexOf(phrase, from)
+    if (start === -1) return false
+    if (hasWordAt(text, phrase, start)) return true
+    from = start + 1
+  }
+  return false
+}
+
 export function hasAnyPhrase(text: string, phrases: ReadonlyArray<string>): boolean {
-  return phrases.some((phrase) => findPhraseSpans(text, normalizePhrase(phrase)).length > 0)
+  for (const phrase of normalizedPhraseList(phrases)) {
+    if (containsWordPhrase(text, phrase)) return true
+  }
+  return false
 }
 
 /** Spans of unsupported frequencies, so the parser can keep them out of titles and amounts. */

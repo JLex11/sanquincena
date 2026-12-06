@@ -4,17 +4,8 @@ import { parseDates } from './dates'
 import { buildDraftLabel, validateDraft } from './draft'
 import { buildChatHandoff } from './handoff'
 import { classifyIntent } from './intent'
-import {
-  findCategories,
-  findFrequencies,
-  findFuzzyCategories,
-  findFuzzyKind,
-  findKind,
-  findPockets,
-  findUnsupportedFrequencySpans,
-  isStopword,
-} from './lexicon'
-import { normalizeText, tokenizeNormalized } from './normalize'
+import { findPockets, isStopword, scanCategoryEntities } from './lexicon'
+import { type NormalizedToken, normalizeText, tokenizeNormalized } from './normalize'
 import { parseQuerySpec } from './query/parseQuery'
 import { segmentGluedText } from './segment'
 import type {
@@ -31,6 +22,8 @@ import type {
 
 export interface ParseOptions {
   todayISO: string
+  /** Callers that already normalized and segmented (e.g. follow-ups) skip both passes. */
+  alreadyNormalized?: boolean
 }
 
 /** Words that describe the act of recording, never part of the title. */
@@ -109,11 +102,35 @@ function trimStopwordEdges(tokens: string[]): string[] {
   return tokens.slice(start, end)
 }
 
-function extractTitleTokens(text: string, consumed: readonly TextSpan[]): string[] {
-  const kept = tokenizeNormalized(text)
-    .filter((token) => !overlaps(token, consumed))
-    .map((token) => token.text)
-    .filter((token) => !NOISE_WORDS.has(token))
+function markSpans(mask: Uint8Array, spans: readonly TextSpan[]): void {
+  for (const span of spans) {
+    const start = Math.max(0, span.start)
+    const end = Math.min(span.end, mask.length)
+    for (let index = start; index < end; index += 1) mask[index] = 1
+  }
+}
+
+function overlapsMask(mask: Uint8Array, token: NormalizedToken): boolean {
+  const end = Math.min(token.end, mask.length)
+  for (let index = token.start; index < end; index += 1) {
+    if (mask[index] === 1) return true
+  }
+  return false
+}
+
+function extractTitleTokens(
+  text: string,
+  consumed: readonly TextSpan[],
+  tokens: readonly NormalizedToken[],
+): string[] {
+  const mask = new Uint8Array(text.length)
+  markSpans(mask, consumed)
+  const kept: string[] = []
+  for (const token of tokens) {
+    if (overlapsMask(mask, token)) continue
+    if (NOISE_WORDS.has(token.text)) continue
+    kept.push(token.text)
+  }
   return trimStopwordEdges(kept)
 }
 
@@ -237,42 +254,21 @@ function frequencyVariants(
 }
 
 export function parseChatMessage(input: string, options: ParseOptions): ParseResult {
-  const normalized = normalizeText(input)
-  const text = segmentGluedText(normalized.text)
+  const text = options.alreadyNormalized ? input : segmentGluedText(normalizeText(input).text)
+  const tokens = tokenizeNormalized(text)
   const todayISO = safeTodayISO(options.todayISO)
 
   const dates = parseDates(text, todayISO)
   const rawAmounts = parseAmounts(text)
-  const exactKind = findKind(text)
-  const frequencies = findFrequencies(text)
   const pockets = findPockets(text)
-  const unsupportedSpans = findUnsupportedFrequencySpans(text)
+  // Frequency markers, kind markers and category aliases share one precedence
+  // pass (see scanCategoryEntities); follow-ups use the exact same rules.
+  const scan = scanCategoryEntities(text, tokens)
+  const frequencies = scan.frequencies
+  const unsupportedSpans = scan.unsupportedSpans
   const unsupportedFrequency = unsupportedSpans.length > 0
-  // A frequency marker can contain a category alias ("cada quincena" carries
-  // "quincena" -> Ingresos). Drop the alias so the marker cannot flip the kind.
-  const exactCategories = findCategories(text).filter(
-    (category) => !overlaps(category, unsupportedSpans) && !overlaps(category, frequencies),
-  )
-  // A fuzzy category and a fuzzy verb can match the same typo ("salrio" is
-  // closer to "salario" than to "salio"). Prefer the income category when it
-  // overlaps, and otherwise keep the verb and drop the category.
-  const preliminaryFuzzyCategories = findFuzzyCategories(text, exactCategories)
-  let kind = exactKind
-  if (!kind) {
-    const fuzzyKind = findFuzzyKind(text)
-    if (fuzzyKind) {
-      const incomeCategory = preliminaryFuzzyCategories.find(
-        (category) => category.category === 'Ingresos' && overlaps(category, [fuzzyKind]),
-      )
-      if (!incomeCategory) kind = fuzzyKind
-    }
-  }
-  const fuzzyCategories = preliminaryFuzzyCategories.filter(
-    (category) => !(kind !== undefined && overlaps(category, [kind])),
-  )
-  const categories = [...exactCategories, ...fuzzyCategories].sort(
-    (left, right) => left.start - right.start,
-  )
+  const kind = scan.kind
+  const categories = scan.categories
 
   const amountBlockers: TextSpan[] = [
     ...dates,
@@ -291,7 +287,7 @@ export function parseChatMessage(input: string, options: ParseOptions): ParseRes
     ...unsupportedSpans,
     ...(kind !== undefined ? [kind] : []),
   ]
-  const titleTokens = extractTitleTokens(text, consumedForTitle)
+  const titleTokens = extractTitleTokens(text, consumedForTitle, tokens)
   const fallbackAlias = categories[0]?.alias
   const title =
     titleTokens.length > 0

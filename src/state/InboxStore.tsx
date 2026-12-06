@@ -24,7 +24,7 @@ import { analyzeMessage } from '../domain/inbox/pipeline'
 import type { MessageEnvelope } from '../domain/inbox/types'
 import { loadInboxDocument, saveInboxDocument } from '../storage/inboxRepository'
 import { createMMKVStore, type SyncKeyValueStore } from '../storage/kv'
-import { useFinancialStore } from './FinancialStore'
+import { useAnchorDateISO, useTodayISO } from './financialSelectors'
 import { type InboxConfirmResult, registrationFromReceipt, useInboxActions } from './inboxActions'
 import {
   findRegisteredDuplicate,
@@ -111,7 +111,8 @@ function duplicateLabel(record: MovementRecord): string {
 }
 
 export function InboxProvider({ children, store: propStore }: InboxProviderProps) {
-  const { state, todayISO } = useFinancialStore()
+  const todayISO = useTodayISO()
+  const anchorDateISO = useAnchorDateISO()
   const { confirm: confirmDraft, undo: undoReceipt } = useInboxActions()
 
   const storeRef = useRef<SyncKeyValueStore | null>(null)
@@ -242,7 +243,7 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
             : undefined
       const affectsCash =
         options?.affectsCash ??
-        (observation !== undefined ? observation.occurredAtISO >= state.anchorDateISO : true)
+        (observation !== undefined ? observation.occurredAtISO >= anchorDateISO : true)
 
       const outcome = confirmDraft(draft, { affectsCash })
       if (!outcome.ok) {
@@ -287,7 +288,7 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
       )
       return outcome
     },
-    [confirmDraft, persist, state.anchorDateISO],
+    [confirmDraft, persist, anchorDateISO],
   )
 
   const ignore = useCallback(

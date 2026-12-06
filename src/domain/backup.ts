@@ -96,6 +96,212 @@ function isIntInRange(value: unknown, min: number, max: number): value is number
   return typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max
 }
 
+function isFastISODate(value: unknown): value is string {
+  return typeof value === 'string' && ISO_DATE_RE.test(value)
+}
+
+function isFastRule(value: unknown): value is MovementRule {
+  if (!isPlainObject(value)) return false
+  return (
+    typeof value.id === 'string' &&
+    value.id.trim() !== '' &&
+    typeof value.title === 'string' &&
+    typeof value.kind === 'string' &&
+    VALID_KINDS.has(value.kind) &&
+    isFiniteNumber(value.amount) &&
+    typeof value.frequency === 'string' &&
+    VALID_FREQUENCIES.has(value.frequency) &&
+    isFastISODate(value.startDateISO) &&
+    (value.endDateISO === undefined || isFastISODate(value.endDateISO)) &&
+    (value.dayOfMonth === undefined || isIntInRange(value.dayOfMonth, 1, 31)) &&
+    typeof value.pocketId === 'string' &&
+    VALID_POCKETS.has(value.pocketId) &&
+    typeof value.category === 'string' &&
+    typeof value.active === 'boolean'
+  )
+}
+
+function isFastLedgerEntry(value: unknown): value is LedgerEntry {
+  if (!isPlainObject(value)) return false
+  return (
+    typeof value.id === 'string' &&
+    typeof value.kind === 'string' &&
+    VALID_LEDGER_KINDS.has(value.kind) &&
+    isFastISODate(value.effectiveDateISO) &&
+    isFastISODate(value.recordedDateISO) &&
+    isFiniteNumber(value.amount) &&
+    isFiniteNumber(value.operatingDelta) &&
+    isFiniteNumber(value.remuneratedDelta) &&
+    typeof value.cashAffected === 'boolean' &&
+    typeof value.title === 'string' &&
+    typeof value.category === 'string'
+  )
+}
+
+function isFastDebt(value: unknown): value is Debt {
+  if (!isPlainObject(value)) return false
+  return (
+    typeof value.id === 'string' &&
+    typeof value.name === 'string' &&
+    typeof value.kind === 'string' &&
+    VALID_DEBT_KINDS.has(value.kind) &&
+    isFiniteNumber(value.balance) &&
+    isFiniteNumber(value.monthlyPayment) &&
+    isFiniteNumber(value.annualRateEA) &&
+    isIntInRange(value.cutoffDay, 1, 31) &&
+    isIntInRange(value.paymentDay, 1, 31) &&
+    Array.isArray(value.extraPayments) &&
+    typeof value.active === 'boolean' &&
+    (value.scheduleStartDateISO === undefined || isFastISODate(value.scheduleStartDateISO)) &&
+    (value.payments === undefined || Array.isArray(value.payments))
+  )
+}
+
+function isFastReceivable(value: unknown): value is Receivable {
+  if (!isPlainObject(value)) return false
+  return (
+    typeof value.id === 'string' &&
+    typeof value.debtor === 'string' &&
+    typeof value.title === 'string' &&
+    isFiniteNumber(value.amount) &&
+    isFastISODate(value.expectedDateISO) &&
+    typeof value.includedInProjection === 'boolean' &&
+    typeof value.collected === 'boolean'
+  )
+}
+
+function isFastTransfer(value: unknown): value is PocketTransfer {
+  if (!isPlainObject(value)) return false
+  return (
+    typeof value.id === 'string' &&
+    typeof value.from === 'string' &&
+    VALID_POCKETS.has(value.from) &&
+    typeof value.to === 'string' &&
+    VALID_POCKETS.has(value.to) &&
+    isFiniteNumber(value.amount) &&
+    isFastISODate(value.dateISO) &&
+    (value.note === undefined || typeof value.note === 'string') &&
+    (value.completedAtISO === undefined || isFastISODate(value.completedAtISO))
+  )
+}
+
+function isFastException(value: unknown): value is OccurrenceException {
+  if (!isPlainObject(value)) return false
+  return (
+    typeof value.key === 'string' &&
+    typeof value.ruleId === 'string' &&
+    isFastISODate(value.originalDateISO) &&
+    (value.skipped === undefined || typeof value.skipped === 'boolean') &&
+    (value.overrideAmount === undefined || isFiniteNumber(value.overrideAmount)) &&
+    (value.overrideDateISO === undefined || isFastISODate(value.overrideDateISO)) &&
+    (value.overrideTitle === undefined || typeof value.overrideTitle === 'string')
+  )
+}
+
+function isFastSnapshot(value: unknown): boolean {
+  if (!isPlainObject(value)) return false
+  return (
+    typeof value.title === 'string' &&
+    typeof value.category === 'string' &&
+    typeof value.kind === 'string' &&
+    VALID_KINDS.has(value.kind) &&
+    isFiniteNumber(value.amount) &&
+    typeof value.pocketId === 'string' &&
+    VALID_POCKETS.has(value.pocketId) &&
+    isFastISODate(value.scheduledDateISO) &&
+    (value.paidAtISO === undefined || isFastISODate(value.paidAtISO)) &&
+    (value.paidDateEstimated === undefined || typeof value.paidDateEstimated === 'boolean')
+  )
+}
+
+function isFastAdjustment(value: unknown): boolean {
+  if (!isPlainObject(value)) return false
+  return (
+    typeof value.pocketId === 'string' &&
+    VALID_POCKETS.has(value.pocketId) &&
+    isFiniteNumber(value.amount)
+  )
+}
+
+function hasOnlyBooleanValues(record: Record<string, unknown>): boolean {
+  for (const key of Object.keys(record)) {
+    if (typeof record[key] !== 'boolean') return false
+  }
+  return true
+}
+
+/**
+ * Fast path for the local document this app writes itself. It keeps the
+ * document identity (no rebuild) and validates the shape projection, actions
+ * and persistence rely on. Backups and legacy documents still go through
+ * importBackupJson, which validates every field and migrates the schema.
+ */
+export function parseStoredFinancialState(rawJson: string): FinancialState | undefined {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(rawJson)
+  } catch {
+    return undefined
+  }
+  if (!isPlainObject(parsed)) return undefined
+  // Backup envelopes ({ state, preferences }) and legacy documents take the
+  // strict path so their migration keeps working.
+  if (hasOwn(parsed, 'state')) return undefined
+  if (parsed.schemaVersion !== SCHEMA_VERSION) return undefined
+  if (typeof parsed.initialized !== 'boolean') return undefined
+  if (!isValidISODate(parsed.anchorDateISO)) return undefined
+  if (parsed.pendingSinceISO !== undefined && !isValidISODate(parsed.pendingSinceISO)) {
+    return undefined
+  }
+  if (parsed.cashAccruedThroughISO !== undefined && !isValidISODate(parsed.cashAccruedThroughISO)) {
+    return undefined
+  }
+  if (parsed.lastReconciledAt !== undefined && typeof parsed.lastReconciledAt !== 'string') {
+    return undefined
+  }
+  if (!isPlainObject(parsed.pockets)) return undefined
+  const pockets = parsed.pockets
+  if (
+    !isFiniteNumber(pockets.operatingBalance) ||
+    !isFiniteNumber(pockets.remuneratedBalance) ||
+    !isFiniteNumber(pockets.remuneratedRateEA) ||
+    pockets.remuneratedRateEA < 0
+  ) {
+    return undefined
+  }
+  if (!isFiniteNumber(parsed.liquidityFloor) || parsed.liquidityFloor < 0) return undefined
+  if (!Array.isArray(parsed.rules) || !parsed.rules.every(isFastRule)) return undefined
+  if (!isPlainObject(parsed.exceptions)) return undefined
+  for (const [key, exception] of Object.entries(parsed.exceptions)) {
+    if (!isFastException(exception)) return undefined
+    if (exception.key !== key || key !== `${exception.ruleId}:${exception.originalDateISO}`) {
+      return undefined
+    }
+  }
+  if (!isPlainObject(parsed.paidOccurrenceKeys)) return undefined
+  if (!hasOnlyBooleanValues(parsed.paidOccurrenceKeys)) return undefined
+  if (parsed.paidOccurrenceAdjustments !== undefined) {
+    if (!isPlainObject(parsed.paidOccurrenceAdjustments)) return undefined
+    for (const adjustment of Object.values(parsed.paidOccurrenceAdjustments)) {
+      if (!isFastAdjustment(adjustment)) return undefined
+    }
+  }
+  if (parsed.paidOccurrenceSnapshots !== undefined) {
+    if (!isPlainObject(parsed.paidOccurrenceSnapshots)) return undefined
+    for (const [key, snapshot] of Object.entries(parsed.paidOccurrenceSnapshots)) {
+      if (!isFastSnapshot(snapshot)) return undefined
+      if (parsed.paidOccurrenceKeys[key] !== true) return undefined
+    }
+  }
+  if (!Array.isArray(parsed.ledger) || !parsed.ledger.every(isFastLedgerEntry)) return undefined
+  if (!Array.isArray(parsed.transfers) || !parsed.transfers.every(isFastTransfer)) return undefined
+  if (!Array.isArray(parsed.debts) || !parsed.debts.every(isFastDebt)) return undefined
+  if (!Array.isArray(parsed.receivables) || !parsed.receivables.every(isFastReceivable)) {
+    return undefined
+  }
+  return parsed as unknown as FinancialState
+}
+
 export function createEmptyFinancialState(todayISO: string = todayISODate()): FinancialState {
   daysBetweenISO(todayISO, todayISO)
   return {

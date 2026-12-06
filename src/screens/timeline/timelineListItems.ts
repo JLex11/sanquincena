@@ -1,0 +1,392 @@
+import { formatCOP, formatSpanishDate } from '../../domain/format'
+import type { TimelineEvent } from '../../domain/types'
+import type { ResolvedColorScheme } from '../../theme/tokens'
+import { matchesTimelineFilter, type TimelineFilterCriteria } from './timelineFilter'
+
+export interface MonthHeaderItemData {
+  monthKey: string
+  monthLabel: string
+  eventCountLabel: string
+  formattedNet: string
+  netTone: 'positive' | 'negative' | 'neutral'
+  scheme: ResolvedColorScheme
+}
+
+/**
+ * Raw row data. Display strings and accessibility labels are derived by
+ * `timelineRowText` inside the recycled row, so the list builder never pays to
+ * format the whole 12-month horizon.
+ */
+export interface EventRowItemData {
+  eventKey: string
+  ruleId?: string
+  debtId?: string
+  originalDateISO: string
+  dateISO: string
+  scheduledDateISO: string
+  source: TimelineEvent['source']
+  kind: TimelineEvent['kind']
+  title: string
+  category: string
+  toPocketId?: TimelineEvent['toPocketId']
+  amount: number
+  balanceAfter: number
+  paid: boolean
+  skipped: boolean
+  isException: boolean
+  canTogglePaid: boolean
+  historicalAmountUnknown: boolean
+  historicalDetailsUnknown: boolean
+  scheme: ResolvedColorScheme
+}
+
+export interface TimelineRowText {
+  dateShort: string
+  subtitle: string
+  dateAndSubtitle: string
+  formattedAmount: string
+  formattedBalanceAfter: string
+  amountTone: 'income' | 'expense' | 'transfer'
+  toggleA11yLabel?: string
+  detailA11yLabel: string
+  badgeText?: string
+  badgeTone?: 'primary' | 'warning' | 'neutral'
+}
+
+export interface EmptyFilterItemData {
+  filterLabel: string
+  scheme: ResolvedColorScheme
+}
+
+export type TimelineListTypes = {
+  monthHeader: MonthHeaderItemData
+  eventRow: EventRowItemData
+  emptyFilter: EmptyFilterItemData
+}
+
+export type TimelineListItem =
+  | { key: string; type: 'monthHeader'; data: MonthHeaderItemData }
+  | { key: string; type: 'eventRow'; data: EventRowItemData }
+  | { key: string; type: 'emptyFilter'; data: EmptyFilterItemData }
+
+interface CachedRow {
+  event: TimelineEvent
+  data: EventRowItemData
+}
+
+interface CachedHeader {
+  netAmount: number
+  hasUnknownAmount: boolean
+  count: number
+  scheme: ResolvedColorScheme
+  data: MonthHeaderItemData
+}
+
+interface CachedEmptyFilter {
+  filterLabel: string
+  scheme: ResolvedColorScheme
+  data: EmptyFilterItemData
+}
+
+/**
+ * Mutable cache owned by one screen instance. Rows are keyed by the unique
+ * occurrence key and keep the previous event so a commit can compare cheap
+ * scalar fields instead of rebuilding the row.
+ */
+export interface TimelineBuildCache {
+  rows: Map<string, CachedRow>
+  headers: Map<string, CachedHeader>
+  emptyFilter?: CachedEmptyFilter
+}
+
+export function createTimelineBuildCache(): TimelineBuildCache {
+  return { rows: new Map(), headers: new Map() }
+}
+
+export interface BuildTimelineItemsOptions {
+  criteria: TimelineFilterCriteria
+  /** Label of the selected filter option, used by the empty state. */
+  selectedFilterLabel: string
+  activeFilterSummary: string
+  scheme: ResolvedColorScheme
+  cache: TimelineBuildCache
+}
+
+function sourceLabel(data: EventRowItemData): string {
+  switch (data.source) {
+    case 'yield':
+      return 'Rendimiento estimado'
+    case 'debt':
+      return 'Cuota deuda'
+    case 'receivable':
+      return 'Por cobrar'
+    case 'transfer':
+      return data.toPocketId === 'remunerated' ? 'A bolsillo remunerado' : 'A cuenta operativa'
+    default:
+      return data.category
+  }
+}
+
+/**
+ * Every visible string of one row, computed when the cell binds. Formatting 12
+ * visible rows costs less than formatting the 2 000+ projected events.
+ */
+export function timelineRowText(data: EventRowItemData): TimelineRowText {
+  const isTransfer = data.kind === 'transfer'
+  const isDeferred = data.scheduledDateISO !== data.dateISO
+  const formattedAmount = data.historicalAmountUnknown
+    ? 'Monto anterior\nno disponible'
+    : isTransfer
+      ? formatCOP(data.amount)
+      : formatCOP(data.amount, { signed: true })
+
+  let badgeText: string | undefined
+  let badgeTone: 'primary' | 'warning' | 'neutral' | undefined
+  if (data.skipped) {
+    badgeText = data.paid ? 'Omitido · Pagado' : 'Omitido'
+    badgeTone = data.paid ? 'warning' : 'neutral'
+  } else if (data.paid) {
+    badgeText = data.historicalDetailsUnknown ? 'Pagado · Datos parciales' : 'Pagado'
+    badgeTone = data.historicalDetailsUnknown ? 'warning' : 'primary'
+  } else if (data.isException) {
+    badgeText = 'Excepción'
+    badgeTone = 'warning'
+  }
+
+  const dateShort = formatSpanishDate(data.scheduledDateISO, 'short')
+  const subtitle = `${isDeferred ? (data.paid ? 'Previsto · ' : 'Vencido · ') : ''}${sourceLabel(data)}`
+  const formattedBalanceAfter = `${isDeferred ? 'Saldo proyectado hoy' : 'Saldo'} ${formatCOP(data.balanceAfter)}`
+
+  return {
+    dateShort,
+    subtitle,
+    dateAndSubtitle: `${dateShort} · ${subtitle}`,
+    formattedAmount,
+    formattedBalanceAfter,
+    amountTone: isTransfer ? 'transfer' : data.kind,
+    ...(data.canTogglePaid
+      ? {
+          toggleA11yLabel: `${data.paid ? 'Marcar como pendiente' : 'Marcar como pagado'}: ${data.title}, ${dateShort}`,
+        }
+      : {}),
+    detailA11yLabel: `Ver detalle: ${data.title}, ${dateShort}, ${formattedAmount}, ${formattedBalanceAfter}${badgeText ? `, ${badgeText}` : ''}`,
+    ...(badgeText !== undefined ? { badgeText } : {}),
+    ...(badgeTone !== undefined ? { badgeTone } : {}),
+  }
+}
+
+/**
+ * Cheap field comparison for a row. Covers every input that can change any
+ * rendered text, tone or accessibility label of the row.
+ */
+function isSameRowEvent(previous: TimelineEvent, next: TimelineEvent): boolean {
+  return (
+    previous.key === next.key &&
+    previous.ruleId === next.ruleId &&
+    previous.debtId === next.debtId &&
+    previous.originalDateISO === next.originalDateISO &&
+    previous.dateISO === next.dateISO &&
+    previous.scheduledDateISO === next.scheduledDateISO &&
+    previous.source === next.source &&
+    previous.kind === next.kind &&
+    previous.title === next.title &&
+    previous.category === next.category &&
+    previous.toPocketId === next.toPocketId &&
+    previous.amount === next.amount &&
+    previous.balanceAfter === next.balanceAfter &&
+    previous.paid === next.paid &&
+    previous.skipped === next.skipped &&
+    previous.isException === next.isException &&
+    Boolean(previous.historicalAmountUnknown) === Boolean(next.historicalAmountUnknown) &&
+    Boolean(previous.historicalDetailsUnknown) === Boolean(next.historicalDetailsUnknown)
+  )
+}
+
+function buildRowData(
+  event: TimelineEvent,
+  canTogglePaid: boolean,
+  scheme: ResolvedColorScheme,
+): EventRowItemData {
+  return {
+    eventKey: event.key,
+    ruleId: event.ruleId,
+    debtId: event.debtId,
+    originalDateISO: event.originalDateISO,
+    dateISO: event.dateISO,
+    scheduledDateISO: event.scheduledDateISO,
+    source: event.source,
+    kind: event.kind,
+    title: event.title,
+    category: event.category,
+    toPocketId: event.toPocketId,
+    amount: event.amount,
+    balanceAfter: event.balanceAfter,
+    paid: event.paid,
+    skipped: event.skipped,
+    isException: event.isException,
+    canTogglePaid,
+    historicalAmountUnknown: Boolean(event.historicalAmountUnknown),
+    historicalDetailsUnknown: Boolean(event.historicalDetailsUnknown),
+    scheme,
+  }
+}
+
+const SIGNED_COP: { signed: true } = { signed: true }
+
+/**
+ * Pure list builder shared by the screen and the benchmark. It preserves the
+ * grouping order (one header per month, events in projection order) and only
+ * produces raw row data.
+ *
+ * With a warm cache only rows whose relevant content changed are rebuilt; the
+ * rest keep the exact same data object, so the recycled list can skip binding
+ * them.
+ */
+export function buildTimelineItems(
+  events: readonly TimelineEvent[],
+  options: BuildTimelineItemsOptions,
+): TimelineListItem[] {
+  const { criteria, selectedFilterLabel, activeFilterSummary, scheme, cache } = options
+
+  if (events.length === 0) return []
+
+  const firstDebtDates = new Map<string, string>()
+  const unfiltered =
+    criteria.filter === 'all' &&
+    criteria.recordStatus === undefined &&
+    criteria.monthKey === undefined &&
+    !criteria.category?.trim() &&
+    criteria.range === undefined
+
+  let filtered: readonly TimelineEvent[]
+  if (unfiltered) {
+    filtered = events
+    for (const event of events) {
+      if (event.source === 'debt' && event.debtId && !firstDebtDates.has(event.debtId)) {
+        firstDebtDates.set(event.debtId, event.originalDateISO)
+      }
+    }
+  } else {
+    const matching: TimelineEvent[] = []
+    for (const event of events) {
+      if (event.source === 'debt' && event.debtId && !firstDebtDates.has(event.debtId)) {
+        firstDebtDates.set(event.debtId, event.originalDateISO)
+      }
+      if (matchesTimelineFilter(event, criteria)) matching.push(event)
+    }
+    filtered = matching
+  }
+
+  if (filtered.length === 0) {
+    const filterLabel = activeFilterSummary
+      ? `${selectedFilterLabel} · ${activeFilterSummary}`
+      : selectedFilterLabel
+    const cached = cache.emptyFilter
+    if (cached && cached.filterLabel === filterLabel && cached.scheme === scheme) {
+      return [{ key: 'empty-filter', type: 'emptyFilter', data: cached.data }]
+    }
+    const data: EmptyFilterItemData = { filterLabel, scheme }
+    cache.emptyFilter = { filterLabel, scheme, data }
+    return [{ key: 'empty-filter', type: 'emptyFilter', data }]
+  }
+
+  const items: TimelineListItem[] = []
+  let rowCount = 0
+  let headerCount = 0
+
+  let index = 0
+  while (index < filtered.length) {
+    const first = filtered[index]!
+    const monthKey = first.dateISO.slice(0, 7)
+    let end = index
+    let netAmount = 0
+    let hasUnknownAmount = false
+
+    while (end < filtered.length && filtered[end]!.dateISO.startsWith(monthKey)) {
+      const event = filtered[end]!
+      if (event.kind !== 'transfer' && (!event.skipped || event.paid)) {
+        if (event.historicalAmountUnknown) hasUnknownAmount = true
+        else netAmount += event.amount
+      }
+      end++
+    }
+
+    const count = end - index
+    const cachedHeader = cache.headers.get(monthKey)
+    let headerData: MonthHeaderItemData
+    if (
+      cachedHeader &&
+      cachedHeader.netAmount === netAmount &&
+      cachedHeader.hasUnknownAmount === hasUnknownAmount &&
+      cachedHeader.count === count &&
+      cachedHeader.scheme === scheme
+    ) {
+      headerData = cachedHeader.data
+    } else {
+      headerData = {
+        monthKey,
+        monthLabel: formatSpanishDate(`${monthKey}-01`, 'monthYear'),
+        eventCountLabel: `${count} ${count === 1 ? 'movimiento' : 'movimientos'}`,
+        formattedNet: hasUnknownAmount
+          ? 'Total no disponible'
+          : formatCOP(netAmount, netAmount !== 0 ? SIGNED_COP : undefined),
+        netTone: hasUnknownAmount
+          ? 'neutral'
+          : netAmount > 0
+            ? 'positive'
+            : netAmount < 0
+              ? 'negative'
+              : 'neutral',
+        scheme,
+      }
+      cache.headers.set(monthKey, { netAmount, hasUnknownAmount, count, scheme, data: headerData })
+    }
+    items.push({ key: `month:${monthKey}`, type: 'monthHeader', data: headerData })
+    headerCount++
+
+    for (let i = index; i < end; i++) {
+      const event = filtered[i]!
+      const canTogglePaid =
+        (event.source === 'rule' && (!event.skipped || event.paid)) ||
+        (event.source === 'debt' &&
+          !!event.debtId &&
+          firstDebtDates.get(event.debtId) === event.originalDateISO)
+
+      const cached = cache.rows.get(event.key)
+      let rowData: EventRowItemData
+      if (
+        cached &&
+        cached.data.scheme === scheme &&
+        cached.data.canTogglePaid === canTogglePaid &&
+        isSameRowEvent(cached.event, event)
+      ) {
+        rowData = cached.data
+      } else {
+        rowData = buildRowData(event, canTogglePaid, scheme)
+        cache.rows.set(event.key, { event, data: rowData })
+      }
+      items.push({ key: `event:${event.key}`, type: 'eventRow', data: rowData })
+      rowCount++
+    }
+
+    index = end
+  }
+
+  // A filter change can hide cached rows; only then pay for a key sweep.
+  if (cache.rows.size !== rowCount) {
+    const visible = new Set<string>()
+    for (const event of filtered) visible.add(event.key)
+    for (const key of cache.rows.keys()) {
+      if (!visible.has(key)) cache.rows.delete(key)
+    }
+  }
+  if (cache.headers.size !== headerCount) {
+    const visibleMonths = new Set<string>()
+    for (const event of filtered) visibleMonths.add(event.dateISO.slice(0, 7))
+    for (const key of cache.headers.keys()) {
+      if (!visibleMonths.has(key)) cache.headers.delete(key)
+    }
+  }
+
+  return items
+}

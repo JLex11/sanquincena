@@ -154,6 +154,22 @@ const KIND_PREFIX_WORDS = [
   .filter((word) => word.length >= 4)
   .sort((left, right) => right.length - left.length)
 
+function bucketByFirstChar(words: readonly string[]): Map<string, readonly string[]> {
+  const buckets = new Map<string, string[]>()
+  for (const word of words) {
+    const first = word[0]
+    if (first === undefined) continue
+    const bucket = buckets.get(first)
+    if (bucket === undefined) buckets.set(first, [word])
+    else bucket.push(word)
+  }
+  return buckets
+}
+
+const PREFIX_BUCKETS = bucketByFirstChar(PREFIXES)
+const KIND_PREFIX_BUCKETS = bucketByFirstChar(KIND_PREFIX_WORDS)
+const EMPTY_WORDS: readonly string[] = []
+
 const KIND_REST_ARTICLES = [
   'para',
   'el',
@@ -176,14 +192,14 @@ const KIND_REST_ARTICLES = [
 ].sort((left, right) => right.length - left.length)
 
 function insertDigitBoundaries(text: string): string {
-  return text.replace(/([a-z])([0-9])/g, '$1 $2').replace(/([0-9])([a-z])/g, '$1 $2')
+  return text.replace(/([a-z])(?=[0-9])|([0-9])(?=[a-z])/g, '$& ')
 }
 
 function segmentToken(token: string, depth = 0): string[] | null {
   if (CONTENT_WORDS.has(token) || WEAK_WORDS.has(token)) return [token]
   if (depth >= 6 || token.length < 5) return null
 
-  for (const prefix of PREFIXES) {
+  for (const prefix of PREFIX_BUCKETS.get(token[0] ?? '') ?? EMPTY_WORDS) {
     if (!token.startsWith(prefix)) continue
     const rest = token.slice(prefix.length)
     if (rest.length < 2) continue
@@ -222,7 +238,8 @@ function segmentRestAfterKind(rest: string, depth: number): string[] | null {
 function segmentAfterKind(token: string, depth: number): string[] | null {
   if (depth >= 6 || token.length < 5) return null
 
-  for (const kind of KIND_PREFIX_WORDS) {
+  const kindPrefixes = KIND_PREFIX_BUCKETS.get(token[0] ?? '') ?? EMPTY_WORDS
+  for (const kind of kindPrefixes) {
     if (!token.startsWith(kind)) continue
     const rest = token.slice(kind.length)
     if (rest.length < 2) continue
@@ -230,7 +247,7 @@ function segmentAfterKind(token: string, depth: number): string[] | null {
     if (parts) return [kind, ...parts]
   }
 
-  for (const kind of KIND_PREFIX_WORDS) {
+  for (const kind of kindPrefixes) {
     for (let length = kind.length - 1; length <= kind.length + 1; length += 1) {
       if (length < 4 || length >= token.length) continue
       const prefix = token.slice(0, length)

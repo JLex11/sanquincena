@@ -29,7 +29,7 @@ import {
   type ReceiptSettings,
   saveReceiptDocument,
 } from '../storage/receiptRepository'
-import { useFinancialStore } from './FinancialStore'
+import { useAnchorDateISO, useLedger, useTodayISO } from './financialSelectors'
 import { useInbox } from './InboxStore'
 import { type InboxConfirmResult, registrationFromReceipt, useInboxActions } from './inboxActions'
 import {
@@ -202,8 +202,20 @@ function duplicateAnalysis(original: ReceiptAnalysis): ReceiptAnalysis {
   }
 }
 
+/** Oldest queued capture in one pass, preserving the previous stable sort order. */
+export function nextQueuedReceipt(items: readonly ReceiptItem[]): ReceiptItem | undefined {
+  let next: ReceiptItem | undefined
+  for (const item of items) {
+    if (item.status !== 'queued') continue
+    if (next === undefined || item.createdAtISO < next.createdAtISO) next = item
+  }
+  return next
+}
+
 export function ReceiptProvider({ children, store: propStore }: ReceiptProviderProps) {
-  const { state, todayISO } = useFinancialStore()
+  const todayISO = useTodayISO()
+  const anchorDateISO = useAnchorDateISO()
+  const ledger = useLedger()
   const { items: inboxItems } = useInbox()
   const { confirm: confirmDraft, undo: undoReceipt } = useInboxActions()
 
@@ -221,18 +233,18 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
   const mountedRef = useRef(true)
   const processingRef = useRef(false)
   const corruptedRef = useRef(false)
-  const anchorDateRef = useRef(state.anchorDateISO)
+  const anchorDateRef = useRef(anchorDateISO)
   const todayRef = useRef(todayISO)
   const inboxItemsRef = useRef(inboxItems)
-  const ledgerRef = useRef(state.ledger ?? [])
+  const ledgerRef = useRef(ledger)
   const confirmDraftRef = useRef(confirmDraft)
 
   itemsRef.current = items
   settingsRef.current = settings
-  anchorDateRef.current = state.anchorDateISO
+  anchorDateRef.current = anchorDateISO
   todayRef.current = todayISO
   inboxItemsRef.current = inboxItems
-  ledgerRef.current = state.ledger ?? []
+  ledgerRef.current = ledger
   confirmDraftRef.current = confirmDraft
 
   const persist = useCallback((nextItems: ReceiptItem[], nextSettings: ReceiptSettings) => {
@@ -459,9 +471,7 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
     processingRef.current = true
     try {
       while (mountedRef.current) {
-        const next = itemsRef.current
-          .filter((item) => item.status === 'queued')
-          .sort((left, right) => left.createdAtISO.localeCompare(right.createdAtISO))[0]
+        const next = nextQueuedReceipt(itemsRef.current)
         if (next === undefined) break
         await processItem(next)
       }

@@ -3,7 +3,7 @@ import { icons } from '../../assets/icons'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
-import { useFinancialStore } from '../../state/FinancialStore'
+import { useTodayISO } from '../../state/financialSelectors'
 import type { ReceiptItem } from '../../storage/receiptRepository'
 import {
   hairlineBorderLayout,
@@ -37,7 +37,7 @@ function statusColor(item: ReceiptItem, colors: ThemePalette): string {
 
 export function ComprobanteRow({ item, isLast = false, onOpen }: ComprobanteRowProps) {
   const { colors, fonts, radii, spacing, typography } = useTheme()
-  const { todayISO } = useFinancialStore()
+  const todayISO = useTodayISO()
   const thumbnail = useReceiptImage(item.thumbnailFileNames[0])
   const analysis = item.analysis
   const observation =

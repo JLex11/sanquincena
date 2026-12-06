@@ -75,8 +75,8 @@ export function extractLineAmounts(line: string): LineAmount[] {
   return amounts
 }
 
-export function findCurrency(text: string): ReceiptCurrency {
-  const folded = foldLine(text)
+export function findCurrency(text: string, foldedText?: string): ReceiptCurrency {
+  const folded = foldedText ?? foldLine(text)
   if (/\busd\b|\bus\$|usd\s*\d|\$\s*usd/.test(folded)) return 'USD'
   if (/\beur\b|€/.test(folded)) return 'EUR'
   return 'COP'
@@ -102,12 +102,17 @@ function plausible(value: number, labeled: boolean): boolean {
   return true
 }
 
-export function findTotal(lines: readonly string[], text: string): TotalSelection | null {
-  const currency = findCurrency(text)
+export function findTotal(
+  lines: readonly string[],
+  text: string,
+  foldedText?: string,
+  foldedLines?: readonly string[],
+): TotalSelection | null {
+  const currency = findCurrency(text, foldedText)
   const candidates: Array<TotalSelection & { score: number }> = []
 
   lines.forEach((line, index) => {
-    const folded = foldLine(line)
+    const folded = foldedLines?.[index] ?? foldLine(line)
     const label = labelScore(folded)
     if (label === null) return
 
@@ -134,7 +139,7 @@ export function findTotal(lines: readonly string[], text: string): TotalSelectio
     }
   })
 
-  if (candidates.length === 0) return findFallbackTotal(lines, currency)
+  if (candidates.length === 0) return findFallbackTotal(lines, currency, foldedLines)
 
   candidates.sort((left, right) => right.score - left.score)
   const top = candidates[0]
@@ -150,11 +155,12 @@ export function findTotal(lines: readonly string[], text: string): TotalSelectio
 function findFallbackTotal(
   lines: readonly string[],
   currency: ReceiptCurrency,
+  foldedLines?: readonly string[],
 ): TotalSelection | null {
   const candidates: Array<{ value: number; lineIndex: number; hasCurrency: boolean }> = []
 
   lines.forEach((line, index) => {
-    if (FALLBACK_EXCLUDED.test(foldLine(line))) return
+    if (FALLBACK_EXCLUDED.test(foldedLines?.[index] ?? foldLine(line))) return
     for (const amount of extractLineAmounts(line)) {
       if (!plausible(amount.value, false)) continue
       candidates.push({ value: amount.value, lineIndex: index, hasCurrency: amount.hasCurrency })

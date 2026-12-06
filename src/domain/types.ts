@@ -261,6 +261,10 @@ export interface ProjectionOptions {
   startDateISO: string
   horizonDays: number
   simulation?: SimulationPatch
+  /** Defaults to true. When false, points is empty but every summary is still computed. */
+  includePoints?: boolean
+  /** Defaults to true. When false, timelineEvents is empty and balances are unaffected. */
+  includeTimelineEvents?: boolean
 }
 
 export interface ProjectionResult {

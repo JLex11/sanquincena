@@ -15,7 +15,7 @@ const EXCLUDED_AMOUNT_LABEL_RE =
 const NON_AMOUNT_LABEL_RE =
   /\b(numero|cuenta|nit|telefono|cel|tel|referencia|ref|identificacion|documento|comprobante|autorizacion|aprobacion)\b/i
 const DATE_FRAGMENT_RE = /\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b/g
-const DATE_RE = /\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b/
+const DATE_GLOBAL_RE = /\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b/g
 const METADATA_DATE_RE =
   /\b(check[- ]?in|check[- ]?out|vence|vencimiento|vigencia|periodo|limite|fecha\s+de\s+pago|proximo\s+pago)\b/i
 const SINGLE_MOVEMENT_AMOUNT_RE =
@@ -42,8 +42,8 @@ function amountsInLine(line: string): number[] {
  * movements. Registering one guessed amount from them creates a phantom
  * movement, so they are detected before the single-receipt parser runs.
  */
-export function looksLikeTransactionList(lines: readonly string[]): boolean {
-  const folded = foldLine(lines.join('\n'))
+export function looksLikeTransactionList(lines: readonly string[], foldedText?: string): boolean {
+  const folded = foldedText ?? foldLine(lines.join('\n'))
   const head = lines.slice(0, 6).join('\n')
   const compactHead = head.replace(/\s+/g, '')
   const statementHeader =
@@ -67,7 +67,7 @@ export function looksLikeTransactionList(lines: readonly string[]): boolean {
       if (MOVEMENT_VERB_RE.test(line)) movementLines += 1
     }
     if (METADATA_DATE_RE.test(line)) continue
-    for (const match of line.matchAll(new RegExp(DATE_RE.source, 'g'))) {
+    for (const match of line.matchAll(DATE_GLOBAL_RE)) {
       dates.add(match[0])
     }
   }

@@ -7,7 +7,12 @@ import { describeBackupFileError } from './components/backupError'
 import { AppKeyboardInsetProvider, Button, Card } from './components/ui'
 import { formatSpanishDate } from './domain/format'
 import { RootNavigator } from './navigation/RootNavigator'
-import { FinancialStoreProvider, useFinancialStore } from './state/FinancialStore'
+import { FinancialStoreProvider } from './state/FinancialStore'
+import {
+  useFinancialActions,
+  useFinancialFlags,
+  useFinancialPreferences,
+} from './state/financialSelectors'
 import { InboxProvider } from './state/InboxStore'
 import { MessageInboxSync } from './state/MessageInboxSync'
 import { clearMovementRegistry } from './state/movementRegistry'
@@ -16,7 +21,7 @@ import { RecurrenceProvider } from './state/RecurrenceStore'
 import { useTheme } from './theme/tokens'
 
 export function ApplyTheme() {
-  const { preferences } = useFinancialStore()
+  const preferences = useFinancialPreferences()
 
   useLayoutEffect(() => {
     Appearance.setColorScheme(preferences.themeMode)
@@ -26,7 +31,7 @@ export function ApplyTheme() {
 }
 
 function QuickAddDataSync() {
-  const { reloadFromStorage } = useFinancialStore()
+  const { reloadFromStorage } = useFinancialActions()
   const { colors, isDark } = useTheme()
   const overlay = useMemo(() => new QuickAddOverlay(), [])
 
@@ -43,7 +48,8 @@ function QuickAddDataSync() {
 }
 
 function QuickAddOverlaySync() {
-  const { preferences, setQuickAddOverlayEnabled } = useFinancialStore()
+  const preferences = useFinancialPreferences()
+  const { setQuickAddOverlayEnabled } = useFinancialActions()
   const overlay = useMemo(() => new QuickAddOverlay(), [])
 
   useEffect(() => {
@@ -63,14 +69,8 @@ function QuickAddOverlaySync() {
 }
 
 function AppContent() {
-  const {
-    futureStateDateISO,
-    numericError,
-    projectionError,
-    exportBackup,
-    importBackup,
-    resetAllData,
-  } = useFinancialStore()
+  const { futureStateDateISO, numericError, projectionError } = useFinancialFlags()
+  const { exportBackup, importBackup, resetAllData } = useFinancialActions()
   const { clearAll: clearReceipts } = useReceipts()
   const { colors, spacing, typography } = useTheme()
   const insets = useSafeAreaInsets()

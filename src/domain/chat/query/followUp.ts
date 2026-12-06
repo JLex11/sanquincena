@@ -1,8 +1,7 @@
 import { parseAmounts } from '../amounts'
-import { findPockets, hasAnyPhrase, isStopword } from '../lexicon'
+import { findPockets, hasAnyPhrase, isStopword, scanCategoryEntities } from '../lexicon'
 import type { NormalizedToken } from '../normalize'
 import { normalizeText, tokenizeNormalized } from '../normalize'
-import { parseChatMessage } from '../parse'
 import { segmentGluedText } from '../segment'
 import type { CategoryEntity, PocketEntity, TextSpan } from '../types'
 import { parseQueryPeriod } from './period'
@@ -280,16 +279,28 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
+const COMPARISON_STRIP_PHRASES = [
+  ...COMPARISON_MARKERS,
+  ...PREVIOUS_PERIOD_PHRASES,
+  ...SAME_PERIOD_LAST_YEAR_PHRASES,
+] as const
+
+/** Compiled once: a follow-up used to build a dozen RegExp objects per call. */
+const COMPARISON_STRIP_PATTERNS: ReadonlyArray<RegExp> = COMPARISON_STRIP_PHRASES.map(
+  (phrase) => new RegExp(`(^|[^a-z0-9])${escapeRegExp(phrase)}(?=$|[^a-z0-9])`, 'g'),
+)
+
 /** Removes whole-word phrases and collapses the remaining whitespace. */
-function stripPhrases(text: string, phrases: readonly string[]): string {
+function stripComparisonPhrases(text: string): string {
   let result = text
-  for (const phrase of phrases) {
-    if (phrase === '') continue
-    const pattern = new RegExp(`(^|[^a-z0-9])${escapeRegExp(phrase)}(?=$|[^a-z0-9])`, 'g')
+  for (const pattern of COMPARISON_STRIP_PATTERNS) {
     result = result.replace(pattern, '$1 ')
   }
   return result.replace(/\s+/g, ' ').trim()
 }
+
+const INCOME_KIND_SET: ReadonlySet<string> = new Set(INCOME_KIND_TOKENS)
+const EXPENSE_KIND_SET: ReadonlySet<string> = new Set(EXPENSE_KIND_TOKENS)
 
 function hasRegistrationVerb(text: string): boolean {
   for (const token of tokenizeNormalized(text)) {
@@ -302,8 +313,8 @@ function detectMovementKind(text: string): 'income' | 'expense' | undefined {
   let income = false
   let expense = false
   for (const token of tokenizeNormalized(text)) {
-    if ((INCOME_KIND_TOKENS as readonly string[]).includes(token.text)) income = true
-    if ((EXPENSE_KIND_TOKENS as readonly string[]).includes(token.text)) expense = true
+    if (INCOME_KIND_SET.has(token.text)) income = true
+    if (EXPENSE_KIND_SET.has(token.text)) expense = true
   }
   if (income && !expense) return 'income'
   if (expense && !income) return 'expense'
@@ -377,8 +388,11 @@ function collectConsumed(
   ]
 }
 
-function hasOnlyFollowUpVocabulary(text: string, consumed: readonly TextSpan[]): boolean {
-  for (const token of tokenizeNormalized(text)) {
+function hasOnlyFollowUpVocabulary(
+  consumed: readonly TextSpan[],
+  tokens: readonly NormalizedToken[],
+): boolean {
+  for (const token of tokens) {
     if (overlapsAny(token, consumed)) continue
     if (isStopword(token.text)) continue
     if (FOLLOW_UP_WORDS.has(token.text)) continue
@@ -418,13 +432,7 @@ export function parseFollowUp(
 
   // Strip the comparison target before reading a period, so "compáralo con
   // el mes pasado" compares instead of replacing the current period.
-  const stripped = hasComparison
-    ? stripPhrases(normalized, [
-        ...COMPARISON_MARKERS,
-        ...PREVIOUS_PERIOD_PHRASES,
-        ...SAME_PERIOD_LAST_YEAR_PHRASES,
-      ])
-    : normalized
+  const stripped = hasComparison ? stripComparisonPhrases(normalized) : normalized
 
   const period =
     parseQueryPeriod(stripped, todayISO, lastQuery.period?.direction ?? 'current') ?? undefined
@@ -434,14 +442,14 @@ export function parseFollowUp(
 
   const tokens = tokenizeNormalized(stripped)
   const pockets = findPockets(stripped)
-  const parsed = parseChatMessage(stripped, { todayISO })
-  let categories = categoryWithoutMovementKind(parsed.entities.categories, tokens)
+  const scan = scanCategoryEntities(stripped, tokens)
+  let categories = categoryWithoutMovementKind(scan.categories, tokens)
   categories = categories.filter((category) => !overlapsAny(category, pockets))
 
   const category = categories[0]?.category
   const pocketId = pockets[0]?.pocketId
 
-  if (!hasOnlyFollowUpVocabulary(stripped, collectConsumed(categories, pockets))) {
+  if (!hasOnlyFollowUpVocabulary(collectConsumed(categories, pockets), tokens)) {
     return null
   }
 

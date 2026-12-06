@@ -36,7 +36,16 @@ import {
 import { generateDebtSchedule } from '../../domain/amortization'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import type { ResumenStackParamList, StackNavigationProp } from '../../navigation/types'
-import { useFinancialStore } from '../../state/FinancialStore'
+import {
+  useFinancialActions,
+  useFinancialFlags,
+  useFinancialSimulation,
+  useFinancialState,
+  useHorizonDays,
+  useProjection,
+  useSimulatedProjection,
+  useTodayISO,
+} from '../../state/financialSelectors'
 import { clearMovementRegistry } from '../../state/movementRegistry'
 import { useReceipts } from '../../state/ReceiptStore'
 import { useTheme } from '../../theme/tokens'
@@ -193,18 +202,16 @@ function HeroBalanceCard({
 }
 
 export function ResumenScreen() {
-  const {
-    state,
-    recoveryRawJson,
-    todayISO,
-    horizonDays,
-    projection,
-    simulation,
-    simulatedProjection,
-    setHorizonDays,
-    resetSimulation,
-    loadSampleData,
-  } = useFinancialStore()
+  // Granular selectors replace the legacy useFinancialStore() here so this
+  // screen only re-renders for the slices it actually reads.
+  const state = useFinancialState()
+  const { recoveryRawJson } = useFinancialFlags()
+  const todayISO = useTodayISO()
+  const horizonDays = useHorizonDays()
+  const projection = useProjection('preference')
+  const simulation = useFinancialSimulation()
+  const simulatedProjection = useSimulatedProjection()
+  const { setHorizonDays, resetSimulation, loadSampleData } = useFinancialActions()
   const { clearAll: clearReceipts } = useReceipts()
 
   const { colors, fonts, radii, spacing, typography } = useTheme()
@@ -287,11 +294,13 @@ export function ResumenScreen() {
     [setHorizonDays],
   )
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reset the scrub when either projection changes
+  // Reset the scrub only when the plotted series changes identity; unrelated
+  // commits (preferences, profile, theme) must keep the active readout.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the series identity is the reset trigger
   useEffect(() => {
     scrubRef.current = null
     setScrub(null)
-  }, [projection, simulatedProjection])
+  }, [projection.points, simulatedProjection?.points])
 
   const totalToday = state.pockets.operatingBalance + state.pockets.remuneratedBalance
 

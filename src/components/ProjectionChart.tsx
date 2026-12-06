@@ -178,36 +178,38 @@ export const ProjectionChart = memo(function ProjectionChart({
   const plotH = Math.max(1, chartHeight - PAD_TOP - PAD_BOTTOM)
 
   const geometry = useMemo(() => {
-    const values: number[] = []
-    for (const pt of points) {
-      if (Number.isFinite(pt.total)) values.push(pt.total)
+    // One pass over up to ~730 points: spreading them into Math.min/Math.max
+    // allocates a values array and can overflow the argument list.
+    let rawMin = Number.POSITIVE_INFINITY
+    let rawMax = Number.NEGATIVE_INFINITY
+    let hasValue = false
+    const include = (value: number) => {
+      if (!Number.isFinite(value)) return
+      hasValue = true
+      if (value < rawMin) rawMin = value
+      if (value > rawMax) rawMax = value
     }
+    for (const pt of points) include(pt.total)
     if (simulatedPoints) {
-      for (const pt of simulatedPoints) {
-        if (Number.isFinite(pt.total)) values.push(pt.total)
-      }
+      for (const pt of simulatedPoints) include(pt.total)
     }
     if (Number.isFinite(liquidityFloor) && liquidityFloor > 0) {
-      values.push(liquidityFloor)
+      include(liquidityFloor)
     }
 
     let minVal: number
     let maxVal: number
-    if (values.length === 0) {
+    if (!hasValue) {
       minVal = -100_000
       maxVal = 100_000
+    } else if (rawMax === rawMin) {
+      const pad = Math.max(100_000, Math.abs(rawMax) * 0.1)
+      minVal = rawMin - pad
+      maxVal = rawMax + pad
     } else {
-      const rawMin = Math.min(...values)
-      const rawMax = Math.max(...values)
-      if (rawMax === rawMin) {
-        const pad = Math.max(100_000, Math.abs(rawMax) * 0.1)
-        minVal = rawMin - pad
-        maxVal = rawMax + pad
-      } else {
-        const rawSpan = rawMax - rawMin
-        minVal = rawMin - rawSpan * 0.12
-        maxVal = rawMax + rawSpan * 0.12
-      }
+      const rawSpan = rawMax - rawMin
+      minVal = rawMin - rawSpan * 0.12
+      maxVal = rawMax + rawSpan * 0.12
     }
 
     const span = Math.max(1, maxVal - minVal)

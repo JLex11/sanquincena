@@ -95,8 +95,8 @@ export function extractMerchant(
   return {}
 }
 
-export function extractPaymentMethod(text: string): string | undefined {
-  const folded = foldLine(text)
+export function extractPaymentMethod(text: string, foldedText?: string): string | undefined {
+  const folded = foldedText ?? foldLine(text)
   if (/\bnequi\b/.test(folded)) return 'Nequi'
   if (/\bdaviplata\b/.test(folded)) return 'Daviplata'
   if (/\bpse\b/.test(folded)) return 'PSE'
@@ -107,8 +107,8 @@ export function extractPaymentMethod(text: string): string | undefined {
   return undefined
 }
 
-export function extractCardLast4(text: string): string | undefined {
-  const folded = foldLine(text)
+export function extractCardLast4(text: string, foldedText?: string): string | undefined {
+  const folded = foldedText ?? foldLine(text)
   const masked = /\*{2,}\s*(\d{4})\b/.exec(folded)
   if (masked?.[1]) return masked[1]
   const labelled =

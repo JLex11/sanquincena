@@ -1,0 +1,56 @@
+import { describe, expect, test } from 'bun:test'
+import type { ReceiptItem } from '../../storage/receiptRepository'
+
+// The app-receiptscanner module needs native bindings; this test only exercises
+// the pure queue selector behind it.
+const { mock } = (await import('bun:test')) as unknown as {
+  mock: { module: (specifier: string, factory: () => unknown) => void }
+}
+mock.module('app-receiptscanner', () => ({ ReceiptScanner: class {} }))
+
+const { nextQueuedReceipt } = await import('../ReceiptStore')
+
+function item(id: string, status: ReceiptItem['status'], createdAtISO: string): ReceiptItem {
+  return {
+    id,
+    createdAtISO,
+    source: 'photo_picker',
+    pageFileNames: [`${id}.jpg`],
+    thumbnailFileNames: [`${id}-thumb.jpg`],
+    contentHash: id,
+    status,
+    combined: false,
+    attempts: 0,
+  }
+}
+
+describe('receipt OCR queue selection', () => {
+  test('picks the oldest queued capture in a single pass', () => {
+    const items = [
+      item('later', 'queued', '2026-03-10T10:00:00.000Z'),
+      item('processing', 'processing', '2026-03-09T09:00:00.000Z'),
+      item('earliest', 'queued', '2026-03-10T09:00:00.000Z'),
+      item('review', 'review', '2026-03-08T09:00:00.000Z'),
+    ]
+    expect(nextQueuedReceipt(items)?.id).toBe('earliest')
+  })
+
+  test('preserves document order for equal creation timestamps', () => {
+    const items = [
+      item('review', 'review', '2026-03-10T08:00:00.000Z'),
+      item('first', 'queued', '2026-03-10T09:00:00.000Z'),
+      item('second', 'queued', '2026-03-10T09:00:00.000Z'),
+    ]
+    expect(nextQueuedReceipt(items)?.id).toBe('first')
+  })
+
+  test('returns undefined when nothing is queued', () => {
+    expect(nextQueuedReceipt([])).toBeUndefined()
+    expect(
+      nextQueuedReceipt([
+        item('a', 'registered', '2026-03-10T09:00:00.000Z'),
+        item('b', 'failed', '2026-03-10T10:00:00.000Z'),
+      ]),
+    ).toBeUndefined()
+  })
+})

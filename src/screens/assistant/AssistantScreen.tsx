@@ -28,7 +28,7 @@ import {
   EXECUTION_SCORE_THRESHOLD,
 } from '../../domain/chat/types'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
-import { useFinancialStore } from '../../state/FinancialStore'
+import { useStateRevision, useTodayISO } from '../../state/financialSelectors'
 import { useRecurrence } from '../../state/RecurrenceStore'
 import { useTheme } from '../../theme/tokens'
 import { answerFilterToTimelineParams } from './assistantFilterLink'
@@ -47,13 +47,19 @@ import { NoteCard } from './components/NoteCard'
 import { ReceiptCard } from './components/ReceiptCard'
 import { ReceiptStackCard } from './components/ReceiptStackCard'
 import { SuggestionCard } from './components/SuggestionCard'
+import {
+  type AssistantTurnItemData,
+  appendedTurnIndexes,
+  buildAssistantTurnItems,
+  isTurnItemContentEqual,
+} from './components/turnStaleness'
 import { UserBubble } from './components/UserBubble'
 import { livePreviewModel } from './livePreview'
 import { type AssistantTurn, useChatSession } from './useChatSession'
 import { useReceiptAttachments } from './useReceiptAttachments'
 
 type AssistantNavigation = StackNavigationProp<RootStackParamList, 'Asistente'>
-type AssistantListTypes = { turn: AssistantTurn }
+type AssistantListTypes = { turn: AssistantTurnItemData }
 
 const DEEP_LINK_DELAY_MS = 120
 
@@ -96,7 +102,7 @@ const TurnRow = memo(function TurnRow({
   onPayDebt,
   onEditReceipt,
   onOpenReceipt,
-  currentRevision,
+  stale,
   onRefresh,
   onReceiptEntered,
 }: {
@@ -110,7 +116,8 @@ const TurnRow = memo(function TurnRow({
   onPayDebt: (turnId: string, debtId: string, dateISO: string) => void
   onEditReceipt: (ruleId: string) => void
   onOpenReceipt: (itemId: string) => void
-  currentRevision: number
+  /** Frozen answer is older than the current store revision. */
+  stale: boolean
   onRefresh: (turnId: string) => void
   onReceiptEntered: (turnId: string) => void
 }) {
@@ -149,7 +156,7 @@ const TurnRow = memo(function TurnRow({
             onCollectReceivable={(row) => onCollectReceivable(turn.id, row)}
             onPayDebt={(debtId, dateISO) => onPayDebt(turn.id, debtId, dateISO)}
           />
-          {turn.stateRevision !== currentRevision ? (
+          {stale ? (
             <Button
               variant="ghost"
               size="sm"
@@ -196,7 +203,8 @@ export function AssistantScreen() {
   // is only a signal that the keyboard is open here.
   const keyboardInset = measuredKeyboard
   const keyboardOpen = measuredKeyboard > 0 || appKeyboard > 0
-  const { todayISO, stateRevision } = useFinancialStore()
+  const todayISO = useTodayISO()
+  const stateRevision = useStateRevision()
 
   const {
     turns,
@@ -272,22 +280,24 @@ export function AssistantScreen() {
   const [dataSource] = useState(() =>
     createListDataSource<AssistantListTypes>({
       isContentEqualByType: {
-        turn: (oldItem, newItem) => oldItem.data === newItem.data,
+        turn: (oldItem, newItem) => isTurnItemContentEqual(oldItem.data, newItem.data),
       },
     }),
   )
   const listItems = useMemo<ListItem<AssistantListTypes>[]>(
-    () =>
-      turns.map((turn) => ({
-        key: turn.id,
-        type: 'turn',
-        data: turn,
-      })),
-    [turns],
+    () => buildAssistantTurnItems(turns, stateRevision),
+    [turns, stateRevision],
   )
 
+  const previousItemsRef = useRef<readonly ListItem<AssistantListTypes>[]>([])
   useLayoutEffect(() => {
-    dataSource.replaceData(listItems, true)
+    const appended = appendedTurnIndexes(previousItemsRef.current, listItems)
+    if (appended === null) {
+      dataSource.replaceData(listItems, true)
+    } else {
+      for (const index of appended) dataSource.insertItem(index, listItems[index]!)
+    }
+    previousItemsRef.current = listItems
   }, [dataSource, listItems])
 
   useEffect(() => {
@@ -339,7 +349,8 @@ export function AssistantScreen() {
     () => ({
       turn: ({ item }) => (
         <TurnRow
-          turn={item.data}
+          turn={item.data.turn}
+          stale={item.data.stale}
           onUndo={undo}
           onSuggestion={(query, patch) => respond(patch, query)}
           onOpenFilter={openFilter}
@@ -349,7 +360,6 @@ export function AssistantScreen() {
           onPayDebt={payDebt}
           onEditReceipt={openMovementEdit}
           onOpenReceipt={openReceipt}
-          currentRevision={stateRevision}
           onRefresh={refreshAnswer}
           onReceiptEntered={clearReceiptFlight}
         />
@@ -366,7 +376,6 @@ export function AssistantScreen() {
       payDebt,
       refreshAnswer,
       respond,
-      stateRevision,
       undo,
     ],
   )

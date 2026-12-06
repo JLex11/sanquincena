@@ -24,7 +24,14 @@ const ACCENT_FOLD: Record<string, string> = {
 
 export function foldMessage(text: string): string {
   let out = ''
-  for (const char of text) {
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index)
+    if (code < 128) {
+      // ASCII fast path: only uppercase letters need remapping.
+      out += code >= 65 && code <= 90 ? String.fromCharCode(code + 32) : text[index]
+      continue
+    }
+    const char = text[index]!
     const lower = char.toLowerCase()
     if (lower.length !== 1) {
       out += char

@@ -11,7 +11,7 @@
 > (UI y tokens), [docs/patches.md](../docs/patches.md) (parches de NitroUI),
 > [README.md](../README.md) (producto).
 >
-> Revisión: 2026-12-05 · NitroUI 0.3.0 · 1.126 pruebas en 78 archivos.
+> Revisión: 2026-12-05 · NitroUI 0.3.0 · 1.243 pruebas en 103 archivos.
 
 ## 1. En 30 segundos
 
@@ -50,7 +50,8 @@ archivos en el orden indicado y solo después explora vecinos.
 | `src/index.tsx` | Registro del root nativo; elige `App` o `QuickAddOverlayApp` y fija el fondo transparente del overlay. | Necesitas ver cómo arranca la app o cambia el root. |
 | `src/quickadd/QuickAddOverlayApp.tsx` | App mínima del proceso `:quickadd`: menú anclado, las 4 hojas y el cierre de la Activity. | Tocas la burbuja, el menú flotante o sus formularios. |
 | `src/App.tsx` | `FinancialStoreProvider`, `InboxProvider`, `ReceiptProvider`, `AppKeyboardInsetProvider`, tema, estado global de error/fecha, respaldo de recuperación, `MessageInboxSync`, sincronización del overlay y recarga al reanudar. | Tocas el arranque, el tema global, la recarga del store, la bandeja, los comprobantes o la pantalla de error. |
-| `src/state/FinancialStore.tsx` | Única fuente de estado: carga, normalización, rendimiento, proyección, acciones y persistencia. | Cualquier acción que cambie datos o necesites una acción nueva. |
+| `src/state/FinancialStore.tsx` | Fuente de estado: carga, normalización, rendimiento, proyección, acciones y persistencia. Expone `useFinancialStore()` por compatibilidad. | Cualquier acción que cambie datos o necesites una acción nueva. |
+| `src/state/financialSelectors.ts` | Contextos y hooks granulares (`useFinancialState`, `useFinancialActions`, `useProjection`, `useTodayISO`, `useStateRevision`, `useFinancialFlags`…). Las acciones tienen identidad estable; el estado, la proyección y la simulación cambian por separado. | Consumes o expones datos del store en una pantalla o componente; prefiere el hook más estrecho. |
 | `src/state/chatActions.ts` | Ejecuta y deshace candidatas del asistente; incluye «Registrar y pagar» atómico y undo compuesto. | Tocas el registro, el pago o el deshacer del chat. |
 | `src/state/inboxActions.ts` | Confirma borradores del motor de mensajes. Caja reutiliza `useChatActions`; los mensajes anteriores al ancla registran con `affectBalance=false` y fecha efectiva del mensaje. | Tocas la confirmación, el undo o el efecto en caja de la bandeja. |
 | `src/state/InboxStore.tsx` | `InboxProvider`/`useInbox`: bandeja persistida en MMKV `sanquincena.inbox`, ingesta con dedupe, confirmar/ignorar/deshacer y ajustes de captura; hidrata antes de drenar la cola nativa. Antes de confirmar consulta el registro de movimientos recientes y, si hay un duplicado, muestra «Posible duplicado» con override explícito. | Tocas la bandeja, su persistencia, el dedupe inverso o el ciclo de vida de los items. |
@@ -126,6 +127,7 @@ regla sin prueba, créala ahí antes de tocar `projection.ts`, `amortization.ts`
 | --- | --- |
 | `src/navigation/types.ts` | `RootStackParamList`, `RootTabParamList` y un param list por pila. |
 | `src/navigation/RootNavigator.tsx` | Tabs, pilas, sheets, opciones de modal y shared elements. |
+| `src/navigation/useScreenFocused.ts` | `focus`/`blur` reales de React Navigation. Las tabs quedan montadas tras la primera visita; úsalo para apagar trabajo de consumidores ocultos (p. ej. recurrencia). |
 | `src/quickadd/QuickAddOverlayApp.tsx` | Stack del overlay: `QuickAddOverlayHome` + los 4 formularios como modales. |
 
 ### 2.5 Pantallas (`src/screens/<feature>`)
@@ -133,7 +135,7 @@ regla sin prueba, créala ahí antes de tocar `projection.ts`, `amortization.ts`
 | Feature | Archivos y foco |
 | --- | --- |
 | `resumen/` | `ResumenScreen` (dashboard), `AjustarSaldoSheet` (reconciliar), `EditarPisoSheet` (piso), `WhatIfSheet` (simulación), `scenarios.ts` (presets). |
-| `timeline/` | `LineaTemporalScreen` (lista por mes/filtros + filtros iniciales del asistente, incluido Rendimientos), `timelineFilter.ts` (predicado puro con `all/income/expense/pending/yield`), `MovimientoDetalleScreen` (detalle + pago), `ExcepcionPuntualSheet` (override/skip). |
+| `timeline/` | `LineaTemporalScreen` (lista por mes/filtros + filtros iniciales del asistente, incluido Rendimientos), `timelineListItems.ts` (constructor puro de filas con caché incremental; el texto y las etiquetas a11y se calculan en la fila visible con `timelineRowText`), `timelineFilter.ts` (predicado puro con `all/income/expense/pending/yield`), `MovimientoDetalleScreen` (detalle + pago), `ExcepcionPuntualSheet` (override/skip). |
 | `debts/` | `DeudasYPorCobrarScreen` (deudas + por cobrar), `DeudaDetalleScreen` (tabla de cuotas), `DeudaFormSheet` (alta/edición compacta, estimación y contextos de días y eliminación), `PorCobrarFormSheet` (calendario, atajos y contextos de cobro/reversión con protección del borrador), `SimularAbonoSheet`. |
 | `movements/` | `MovimientosYBolsillosScreen` (bolsillos + reglas, tarjeta «Analizar mensaje bancario»), `MovimientoFormSheet` con campo de fecha y selectores contextuales en `MovementPickers.tsx` y cálculo de calendario en `calendarDates.ts`; el campo abre el calendario y el selector lateral ofrece atajos. Los contextos comparten el mismo sheet y Atrás conserva el borrador. `TransferirBolsillosSheet`, `ConfigurarBolsilloSheet`, `RespaldoJsonSheet`, `FormParts.tsx` (helpers locales). |
 | `inbox/` | `AnalizarMensajeSheet` (pegar mensaje, previsualizar monto/comercio/fecha/categoría, elegir «Afectar saldo» y registrar/deshacer), `BandejaSheet` (modal de detectados con pendientes y registrados recientes) y `BandejaItemCard` (confirmar/ignorar/deshacer y toggle «Afectar saldo»). Consume `domain/inbox/pipeline`, `state/InboxStore` y `state/inboxActions`. |
@@ -155,6 +157,8 @@ regla sin prueba, créala ahí antes de tocar `projection.ts`, `amortization.ts`
 | `android/`, `ios/` | Proyectos nativos permanentes; identidad `com.sanquincena`. |
 | `.nitro/` | Metadatos y enlaces generados; **no editar**. |
 | `tests/e2e/helpers.ts` | Helpers AST, estados de prueba y claves permitidas de `layout`/`style`. |
+| `tests/characterization/` | Goldens de caja negra generados desde el baseline `fe2e4c7` (proyección, ledger, chat, inbox, receipt, storage, recurrencia). `generate-goldens.ts` solo debe correr contra el snapshot. | Tocas un motor o formato persistido; verifica que la salida sigue idéntica. |
+| `benchmarks/` | Arnés reproducible: `fixtures.ts`, `lib.ts`, `run-all.ts`, `track-a|b|c.ts`, `baseline.json` y `after.json`. | Cambias una ruta caliente o quieres comparar antes/después. `bun run bench`. |
 | `tests/e2e/tier*.test.ts` | Contratos estáticos, dominio, límites, pairwise y escenarios. |
 | `tests/e2e/helpers.test.ts` | Regresión del tokenizador: `#` dentro de regex, `stripComments` y private identifiers. |
 | `src/**/__tests__/*.test.ts` | Pruebas unitarias junto al código. |
@@ -480,6 +484,7 @@ Acción de pantalla
 | Documentación | `.agents/**`, `docs/**`, `README.md` | Casi todo. |
 
 **Cuellos de botella que se serializan:** `src/state/FinancialStore.tsx`,
+`src/state/financialSelectors.ts`, `src/screens/timeline/timelineListItems.ts`,
 `src/theme/tokens.ts`, `src/navigation/types.ts`, `src/navigation/RootNavigator.tsx`,
 `src/components/ui/index.ts`, `package.json`, `tests/e2e/helpers.ts`,
 `src/domain/chat/query/engine.ts` y `src/screens/assistant/components/answer/answerLabels.ts`.
@@ -524,6 +529,8 @@ Flujos E2E de Argent en `.argent/e2e/`: `seed-sample`, `smoke-tabs`, `quick-add-
 | `src/domain/receipt/__tests__/*.test.ts` | OCR de comprobantes: totales, fechas, comercio, listas/resúmenes, confirmación manual y ledger revertido. | Tocas `domain/receipt` o el parser de capturas. |
 | `src/state/__tests__/movementRegistry.test.ts` y `receiptPruning.test.ts` | Dedupe inverso (claves, fallback, retención, undo) y archivos protegidos por la poda. | Tocas el registry o la poda de imágenes. |
 | `src/**/__tests__/*.test.ts` | Unidad por módulo. | Cambias ese módulo. |
+| `tests/characterization/*.test.ts` | Caracterización caja negra contra goldens del baseline; detecta cualquier cambio de salida en motores, storage o recurrencia. | Tocas dominio, formatos o persistencia. |
+| `benchmarks/track-*.ts` | Benchmarks autocontenidos por track con fixture congelado y comparación antes/después. | Optimizas una ruta caliente. |
 
 Los helpers de `tests/e2e/helpers.ts` exponen `makeEmptyState`, `makeRule`, `makeDebt`,
 `makeReceivable`, `createTestStore`, `expectValidProjection`, `listTsFiles`, `scanImports` y

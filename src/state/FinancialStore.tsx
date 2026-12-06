@@ -36,7 +36,6 @@ import type {
   FinancialState,
   MovementRule,
   OccurrenceException,
-  PocketId,
   ProjectionResult,
   Receivable,
   ReconcileBalanceInput,
@@ -49,12 +48,40 @@ import {
   loadFinancialState,
   loadPreferences,
   loadProfileName,
+  normalizeLoadedFinancialState,
   RECOVERY_STATE_KEY,
   resetRepository,
   saveFinancialState,
   savePreferences,
   saveProfileName,
 } from '../storage/repository'
+import {
+  AnchorDateISOContext,
+  EMPTY_LEDGER,
+  FinancialActionsContext,
+  FinancialStateContext,
+  type FinancialStoreActions,
+  type FinancialStoreFlags,
+  FlagsContext,
+  HorizonDaysContext,
+  LedgerContext,
+  PreferencesContext,
+  ProfileNameContext,
+  ProjectionContext,
+  ProjectionHorizonDaysContext,
+  resolveProjectionError,
+  resolveProjectionHorizonDays,
+  resolveYearHorizonDays,
+  SimulatedProjectionContext,
+  SimulationContext,
+  StateRevisionContext,
+  TodayISOContext,
+  type TransferInput,
+  type UpsertDebtInput,
+  type UpsertReceivableInput,
+  type UpsertRuleInput,
+  YearProjectionContext,
+} from './financialSelectors'
 
 const DEFAULT_MMKV_STORE_ID = 'sanquincena.main'
 
@@ -72,24 +99,15 @@ function generateEntityId(prefix: string): string {
   return `${prefix}-${ts}-${rand}`
 }
 
-export type UpsertRuleInput = Omit<MovementRule, 'id' | 'active'> & { id?: string }
-export type UpsertDebtInput = Omit<Debt, 'id' | 'extraPayments' | 'active'> & {
-  id?: string
-  extraPayments?: ExtraPaymentRecord[]
-}
-export type UpsertReceivableInput = Omit<Receivable, 'id' | 'includedInProjection'> & {
-  id?: string
-}
+export type {
+  FinancialStoreActions,
+  TransferInput,
+  UpsertDebtInput,
+  UpsertReceivableInput,
+  UpsertRuleInput,
+} from './financialSelectors'
 
-export interface TransferInput {
-  from: PocketId
-  to: PocketId
-  amount: number
-  dateISO?: string
-  note?: string
-}
-
-export interface FinancialStoreContextValue {
+export interface FinancialStoreContextValue extends FinancialStoreActions {
   state: FinancialState
   /** Increments on every committed state change; used to mark stale answers. */
   stateRevision: number
@@ -106,74 +124,6 @@ export interface FinancialStoreContextValue {
   futureStateDateISO: string | undefined
   numericError: string | undefined
   projectionError: string | undefined
-
-  setSimulation: (
-    patch: Partial<SimulationPatch> | ((prev: SimulationPatch) => SimulationPatch),
-  ) => void
-  resetSimulation: () => void
-
-  setThemeMode: (mode: ThemeMode) => void
-  setProfileName: (name: string) => void
-  setHorizonDays: (days: 90 | 365) => void
-  setQuickAddOverlayEnabled: (enabled: boolean) => void
-  loadSampleData: () => void
-  exportBackup: () => string
-  importBackup: (rawJson: string) => { ok: true } | { ok: false; error: string }
-  resetAllData: () => void
-  /** Re-reads MMKV after another process (the quick-add overlay) wrote to it. */
-  reloadFromStorage: () => void
-
-  reconcileBalanceToday: (input: ReconcileBalanceInput) => void
-  updatePocketBalances: (input: { operatingBalance?: number; remuneratedBalance?: number }) => void
-  setLiquidityFloor: (floor: number) => void
-
-  toggleOccurrencePaid: (
-    occurrenceKey: string,
-    paid?: boolean,
-    affectBalance?: boolean,
-    effectiveDateISO?: string,
-  ) => void
-  /** Pays a rule occurrence by id and date without relying on the forward projection. */
-  payRuleOccurrence: (
-    ruleId: string,
-    dateISO: string,
-    effectiveDateISO?: string,
-  ) => { ok: boolean; error?: string }
-  setOccurrenceException: (
-    exception: OccurrenceException,
-  ) => { ok: true } | { ok: false; error: string }
-  removeOccurrenceException: (key: string) => { ok: true } | { ok: false; error: string }
-
-  upsertDebt: (input: UpsertDebtInput) => Debt
-  deleteDebt: (debtId: string) => void
-  recordExtraDebtPayment: (
-    debtId: string,
-    amount: number,
-    options?: { dateISO?: string; deductFromOperating?: boolean },
-  ) => ExtraPaymentRecord | null
-  payDebtInstallment: (
-    debtId: string,
-    expectedDueDateISO?: string,
-    deductFromOperating?: boolean,
-  ) => { ok: boolean; error?: string }
-  undoDebtInstallment: (debtId: string) => { ok: boolean; error?: string }
-
-  upsertReceivable: (input: UpsertReceivableInput) => Receivable
-  deleteReceivable: (receivableId: string) => void
-  markReceivableCollected: (
-    receivableId: string,
-    collected?: boolean,
-    addToOperating?: boolean,
-  ) => void
-
-  upsertRule: (input: UpsertRuleInput) => MovementRule
-  deleteRule: (ruleId: string) => void
-  transferBetweenPockets: (input: TransferInput) => {
-    ok: boolean
-    error?: string
-  }
-  confirmPocketTransfer: (transferId: string) => { ok: boolean; error?: string }
-  updateRemuneratedRateEA: (rateEA: number) => void
 }
 
 const FinancialStoreContext = createContext<FinancialStoreContextValue | null>(null)
@@ -209,10 +159,9 @@ export function FinancialStoreProvider({
 
   const [state, setState] = useState<FinancialState>(() => {
     const loaded = loadFinancialState(getStore(), todayISO)
-    const accrued = accruePastPocketYield(loaded, todayISO)
-    const included = includeAllInProjection(accrued)
-    if (included !== loaded) saveFinancialState(getStore(), included)
-    return included
+    const normalized = normalizeLoadedFinancialState(loaded, todayISO)
+    if (normalized.changed) saveFinancialState(getStore(), normalized.state)
+    return normalized.state
   })
   const [preferences, setPreferences] = useState<AppPreferences>(() => loadPreferences(getStore()))
   const [profileName, setProfileNameState] = useState<string>(() => loadProfileName(getStore()))
@@ -258,11 +207,11 @@ export function FinancialStoreProvider({
     try {
       const store = storeRef.current!
       const loaded = loadFinancialState(store, todayISO)
-      const accrued = accruePastPocketYield(loaded, todayISO)
-      const included = includeAllInProjection(accrued)
-      if (included !== loaded) saveFinancialState(store, included)
-      stateRef.current = included
-      setState(included)
+      const normalized = normalizeLoadedFinancialState(loaded, todayISO)
+      // Resume must not rewrite a document that loaded without normalization.
+      if (normalized.changed) saveFinancialState(store, normalized.state)
+      stateRef.current = normalized.state
+      setState(normalized.state)
       setStateRevision((value) => value + 1)
       const nextPreferences = loadPreferences(store)
       prefsRef.current = nextPreferences
@@ -450,6 +399,7 @@ export function FinancialStoreProvider({
           ? (projectCashFlow(prev, {
               startDateISO: projectionStartISO,
               horizonDays: daysInTwelveMonthHorizon(projectionStartISO),
+              includePoints: false,
             }).timelineEvents.find(
               (item) => item.source === 'rule' && item.key === occurrenceKey,
             ) ??
@@ -821,8 +771,8 @@ export function FinancialStoreProvider({
   )
 
   const horizonDays = preferences.defaultHorizonDays
-  const yearHorizonDays = daysInTwelveMonthHorizon(todayISO)
-  const projectionHorizonDays = horizonDays === 365 ? yearHorizonDays : horizonDays
+  const yearHorizonDays = resolveYearHorizonDays(todayISO)
+  const projectionHorizonDays = resolveProjectionHorizonDays(preferences, todayISO)
 
   const projection = useMemo<ProjectionResult>(
     () =>
@@ -856,24 +806,10 @@ export function FinancialStoreProvider({
     [state, todayISO, projectionHorizonDays, simulation],
   )
 
-  const value = useMemo<FinancialStoreContextValue>(
+  // Actions never depend on the committed state object, so their identity stays
+  // stable across commits and action-only consumers do not re-render.
+  const actions = useMemo<FinancialStoreActions>(
     () => ({
-      state,
-      stateRevision,
-      preferences,
-      profileName,
-      todayISO,
-      horizonDays,
-      projectionHorizonDays,
-      projection,
-      fullYearProjection,
-      simulation,
-      simulatedProjection,
-      recoveryRawJson,
-      futureStateDateISO: futureFinancialDate(state, todayISO),
-      numericError,
-      projectionError: projection.error ?? fullYearProjection.error,
-
       setSimulation,
       resetSimulation,
 
@@ -913,24 +849,11 @@ export function FinancialStoreProvider({
       updateRemuneratedRateEA,
     }),
     [
-      state,
-      stateRevision,
-      preferences,
-      profileName,
-      todayISO,
-      horizonDays,
-      projectionHorizonDays,
-      projection,
-      fullYearProjection,
-      simulation,
-      simulatedProjection,
-      recoveryRawJson,
-      numericError,
       setSimulation,
       resetSimulation,
       setThemeMode,
-      setHorizonDays,
       setProfileName,
+      setHorizonDays,
       setQuickAddOverlayEnabled,
       loadSampleData,
       exportBackup,
@@ -960,7 +883,100 @@ export function FinancialStoreProvider({
     ],
   )
 
-  return <FinancialStoreContext.Provider value={value}>{children}</FinancialStoreContext.Provider>
+  const futureStateDateISO = useMemo(() => futureFinancialDate(state, todayISO), [state, todayISO])
+  const projectionError = useMemo(
+    () => resolveProjectionError(projection, fullYearProjection),
+    [projection, fullYearProjection],
+  )
+  const flags = useMemo<FinancialStoreFlags>(
+    () => ({
+      numericError,
+      projectionError,
+      recoveryRawJson,
+      futureStateDateISO,
+    }),
+    [numericError, projectionError, recoveryRawJson, futureStateDateISO],
+  )
+  const anchorDateISO = state.anchorDateISO
+  const stateLedger = state.ledger
+  const ledger = useMemo(() => stateLedger ?? EMPTY_LEDGER, [stateLedger])
+
+  // Compatibility value for the existing useFinancialStore() consumers.
+  // New code should consume the granular contexts directly.
+  const value = useMemo<FinancialStoreContextValue>(
+    () => ({
+      state,
+      stateRevision,
+      preferences,
+      profileName,
+      todayISO,
+      horizonDays,
+      projectionHorizonDays,
+      projection,
+      fullYearProjection,
+      simulation,
+      simulatedProjection,
+      recoveryRawJson,
+      futureStateDateISO,
+      numericError,
+      projectionError,
+      ...actions,
+    }),
+    [
+      state,
+      stateRevision,
+      preferences,
+      profileName,
+      todayISO,
+      horizonDays,
+      projectionHorizonDays,
+      projection,
+      fullYearProjection,
+      simulation,
+      simulatedProjection,
+      recoveryRawJson,
+      futureStateDateISO,
+      numericError,
+      projectionError,
+      actions,
+    ],
+  )
+
+  return (
+    <FinancialActionsContext.Provider value={actions}>
+      <FinancialStateContext.Provider value={state}>
+        <StateRevisionContext.Provider value={stateRevision}>
+          <TodayISOContext.Provider value={todayISO}>
+            <PreferencesContext.Provider value={preferences}>
+              <ProfileNameContext.Provider value={profileName}>
+                <HorizonDaysContext.Provider value={horizonDays}>
+                  <ProjectionHorizonDaysContext.Provider value={projectionHorizonDays}>
+                    <ProjectionContext.Provider value={projection}>
+                      <YearProjectionContext.Provider value={fullYearProjection}>
+                        <SimulationContext.Provider value={simulation}>
+                          <SimulatedProjectionContext.Provider value={simulatedProjection}>
+                            <FlagsContext.Provider value={flags}>
+                              <AnchorDateISOContext.Provider value={anchorDateISO}>
+                                <LedgerContext.Provider value={ledger}>
+                                  <FinancialStoreContext.Provider value={value}>
+                                    {children}
+                                  </FinancialStoreContext.Provider>
+                                </LedgerContext.Provider>
+                              </AnchorDateISOContext.Provider>
+                            </FlagsContext.Provider>
+                          </SimulatedProjectionContext.Provider>
+                        </SimulationContext.Provider>
+                      </YearProjectionContext.Provider>
+                    </ProjectionContext.Provider>
+                  </ProjectionHorizonDaysContext.Provider>
+                </HorizonDaysContext.Provider>
+              </ProfileNameContext.Provider>
+            </PreferencesContext.Provider>
+          </TodayISOContext.Provider>
+        </StateRevisionContext.Provider>
+      </FinancialStateContext.Provider>
+    </FinancialActionsContext.Provider>
+  )
 }
 
 export function useFinancialStore(): FinancialStoreContextValue {

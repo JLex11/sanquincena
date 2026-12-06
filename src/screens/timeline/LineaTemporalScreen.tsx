@@ -24,29 +24,36 @@ import {
   QuickAddFab,
 } from '../../components/ui'
 import { useAccessibility } from '../../components/ui/useAccessibility'
-import { formatCOP, formatSpanishDate } from '../../domain/format'
-import type { TimelineEvent } from '../../domain/types'
+import { formatSpanishDate } from '../../domain/format'
 import type {
   ScreenRouteProp,
   StackNavigationProp,
   TimelineStackParamList,
 } from '../../navigation/types'
-import { useFinancialStore } from '../../state/FinancialStore'
+import {
+  useFinancialActions,
+  useFinancialFlags,
+  useFinancialState,
+  useProjection,
+} from '../../state/financialSelectors'
 import { clearMovementRegistry } from '../../state/movementRegistry'
 import { useReceipts } from '../../state/ReceiptStore'
 import {
   getThemeTokens,
   hairlineBorderLayout,
   hairlineBorderStyle,
-  type ResolvedColorScheme,
   safeBoxShadow,
   useTheme,
 } from '../../theme/tokens'
+import type { TimelineFilterCriteria, TimelineFilterValue } from './timelineFilter'
 import {
-  matchesTimelineFilter,
-  type TimelineFilterCriteria,
-  type TimelineFilterValue,
-} from './timelineFilter'
+  buildTimelineItems,
+  createTimelineBuildCache,
+  type EventRowItemData,
+  type MonthHeaderItemData,
+  type TimelineListTypes,
+  timelineRowText,
+} from './timelineListItems'
 
 export interface LineaTemporalScreenProps {
   navigation?: StackNavigationProp<TimelineStackParamList, 'LineaTemporalHome'>
@@ -65,68 +72,6 @@ const FILTER_OPTIONS: readonly FilterOption[] = [
   { id: 'pending', label: 'Pendientes' },
   { id: 'yield', label: 'Rendimientos' },
 ]
-
-interface MonthHeaderItemData {
-  monthKey: string
-  monthLabel: string
-  eventCountLabel: string
-  formattedNet: string
-  netTone: 'positive' | 'negative' | 'neutral'
-  scheme: ResolvedColorScheme
-}
-
-interface EventRowItemData {
-  eventKey: string
-  ruleId?: string
-  debtId?: string
-  originalDateISO: string
-  dateISO: string
-  dateShort: string
-  source: TimelineEvent['source']
-  kind: TimelineEvent['kind']
-  title: string
-  subtitle: string
-  dateAndSubtitle: string
-  formattedAmount: string
-  historicalAmountUnknown: boolean
-  amountTone: 'income' | 'expense' | 'transfer'
-  formattedBalanceAfter: string
-  paid: boolean
-  skipped: boolean
-  isException: boolean
-  canTogglePaid: boolean
-  toggleA11yLabel?: string
-  detailA11yLabel: string
-  badgeText?: string
-  badgeTone?: 'primary' | 'warning' | 'neutral'
-  scheme: ResolvedColorScheme
-}
-
-interface EmptyFilterItemData {
-  filterLabel: string
-  scheme: ResolvedColorScheme
-}
-
-type TimelineListTypes = {
-  monthHeader: MonthHeaderItemData
-  eventRow: EventRowItemData
-  emptyFilter: EmptyFilterItemData
-}
-
-function getSourceLabel(event: TimelineEvent): string {
-  switch (event.source) {
-    case 'yield':
-      return 'Rendimiento estimado'
-    case 'debt':
-      return 'Cuota deuda'
-    case 'receivable':
-      return 'Por cobrar'
-    case 'transfer':
-      return event.toPocketId === 'remunerated' ? 'A bolsillo remunerado' : 'A cuenta operativa'
-    default:
-      return event.category
-  }
-}
 
 const MONTH_KEY_RE = /^\d{4}-(0[1-9]|1[0-2])$/
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
@@ -315,6 +260,7 @@ const TimelineEventRow = memo(function TimelineEventRow({
   onOpenDetail,
 }: TimelineEventRowProps) {
   const { colors, radii, spacing, typography, fonts, motion } = getThemeTokens(data.scheme)
+  const text = timelineRowText(data)
   const cardRef = useRef<ViewRef | null>(null)
   const checkCircleRef = useRef<ViewRef | null>(null)
   const toggleRef = useRef<ViewRef | null>(null)
@@ -329,10 +275,10 @@ const TimelineEventRow = memo(function TimelineEventRow({
   onOpenDetailRef.current = onOpenDetail
   motionRef.current = motion
 
-  useAccessibility(toggleRef, data.toggleA11yLabel, 'button', true, false, () =>
+  useAccessibility(toggleRef, text.toggleA11yLabel, 'button', true, false, () =>
     onTogglePaidRef.current(dataRef.current),
   )
-  useAccessibility(detailRef, data.detailA11yLabel, 'button', true, false, () =>
+  useAccessibility(detailRef, text.detailA11yLabel, 'button', true, false, () =>
     onOpenDetailRef.current(dataRef.current.eventKey),
   )
 
@@ -437,9 +383,9 @@ const TimelineEventRow = memo(function TimelineEventRow({
 
   const amountColor = dimmed
     ? colors.onSurfaceVariant
-    : data.amountTone === 'income'
+    : text.amountTone === 'income'
       ? colors.primary
-      : data.amountTone === 'expense'
+      : text.amountTone === 'expense'
         ? colors.onSurface
         : colors.onSurfaceVariant
 
@@ -582,12 +528,12 @@ const TimelineEventRow = memo(function TimelineEventRow({
                 fontWeight={typography.bodySm.fontWeight}
                 numberOfLines={1}
               >
-                {data.dateAndSubtitle}
+                {text.dateAndSubtitle}
               </Text>
-              {data.badgeText ? (
+              {text.badgeText ? (
                 <Badge
-                  label={data.badgeText}
-                  tone={data.badgeTone ?? 'neutral'}
+                  label={text.badgeText}
+                  tone={text.badgeTone ?? 'neutral'}
                   size="sm"
                   layout={{ marginTop: 2 }}
                 />
@@ -611,7 +557,7 @@ const TimelineEventRow = memo(function TimelineEventRow({
                 textAlign="end"
                 numberOfLines={data.historicalAmountUnknown ? 2 : 1}
               >
-                {data.formattedAmount}
+                {text.formattedAmount}
               </Text>
               <Text
                 color={colors.onSurfaceVariant}
@@ -620,7 +566,7 @@ const TimelineEventRow = memo(function TimelineEventRow({
                 lineHeight={typography.bodySm.lineHeight}
                 numberOfLines={1}
               >
-                {data.formattedBalanceAfter}
+                {text.formattedBalanceAfter}
               </Text>
             </View>
           </View>
@@ -642,14 +588,10 @@ export function LineaTemporalScreen({
 
   const insets = useSafeAreaInsets()
   const { scheme, colors, spacing, typography } = useTheme()
-  const {
-    state,
-    recoveryRawJson,
-    fullYearProjection,
-    toggleOccurrencePaid,
-    payDebtInstallment,
-    loadSampleData,
-  } = useFinancialStore()
+  const state = useFinancialState()
+  const { recoveryRawJson } = useFinancialFlags()
+  const fullYearProjection = useProjection('year')
+  const { toggleOccurrencePaid, payDebtInstallment, loadSampleData } = useFinancialActions()
   const { clearAll: clearReceipts } = useReceipts()
 
   const initialLinkId = route.params?.linkId
@@ -771,160 +713,18 @@ export function LineaTemporalScreen({
 
   const allEvents = fullYearProjection.timelineEvents
 
+  const [buildCache] = useState(() => createTimelineBuildCache())
+
   const listItems = useMemo(() => {
-    if (allEvents.length === 0) {
-      return []
-    }
-
-    const firstDebtDates = new Map<string, string>()
-    for (const ev of allEvents) {
-      if (ev.source === 'debt' && ev.debtId && !firstDebtDates.has(ev.debtId)) {
-        firstDebtDates.set(ev.debtId, ev.originalDateISO)
-      }
-    }
-    const filtered = allEvents.filter((ev) => matchesTimelineFilter(ev, filterCriteria))
-
-    if (filtered.length === 0) {
-      const selectedOption = FILTER_OPTIONS.find((opt) => opt.id === filter)?.label ?? 'Filtro'
-      const emptyFilterLabel = activeFilterSummary
-        ? `${selectedOption} · ${activeFilterSummary}`
-        : selectedOption
-      return [
-        {
-          key: 'empty-filter',
-          type: 'emptyFilter' as const,
-          data: {
-            filterLabel: emptyFilterLabel,
-            scheme,
-          },
-        },
-      ]
-    }
-
-    const monthBuckets: Array<{ monthKey: string; events: TimelineEvent[] }> = []
-    const bucketIndexByMonth = new Map<string, number>()
-
-    for (const ev of filtered) {
-      const monthKey = ev.dateISO.slice(0, 7)
-      const existingIdx = bucketIndexByMonth.get(monthKey)
-      if (existingIdx !== undefined) {
-        monthBuckets[existingIdx]!.events.push(ev)
-      } else {
-        bucketIndexByMonth.set(monthKey, monthBuckets.length)
-        monthBuckets.push({ monthKey, events: [ev] })
-      }
-    }
-
-    const items: Array<
-      | { key: string; type: 'monthHeader'; data: MonthHeaderItemData }
-      | { key: string; type: 'eventRow'; data: EventRowItemData }
-    > = []
-
-    for (const bucket of monthBuckets) {
-      let netAmount = 0
-      let hasUnknownAmount = false
-      for (const ev of bucket.events) {
-        if (ev.kind !== 'transfer' && (!ev.skipped || ev.paid)) {
-          if (ev.historicalAmountUnknown) hasUnknownAmount = true
-          else netAmount += ev.amount
-        }
-      }
-
-      const monthLabelRaw = formatSpanishDate(`${bucket.monthKey}-01`, 'monthYear')
-      const eventCountLabel = `${bucket.events.length} ${
-        bucket.events.length === 1 ? 'movimiento' : 'movimientos'
-      }`
-
-      items.push({
-        key: `month:${bucket.monthKey}`,
-        type: 'monthHeader',
-        data: {
-          monthKey: bucket.monthKey,
-          monthLabel: monthLabelRaw,
-          eventCountLabel,
-          formattedNet: hasUnknownAmount
-            ? 'Total no disponible'
-            : formatCOP(netAmount, { signed: netAmount !== 0 }),
-          netTone: hasUnknownAmount
-            ? 'neutral'
-            : netAmount > 0
-              ? 'positive'
-              : netAmount < 0
-                ? 'negative'
-                : 'neutral',
-          scheme,
-        },
-      })
-
-      for (const ev of bucket.events) {
-        const isTransfer = ev.kind === 'transfer'
-        const isDeferred = ev.scheduledDateISO !== ev.dateISO
-        const formattedAmount = ev.historicalAmountUnknown
-          ? 'Monto anterior\nno disponible'
-          : isTransfer
-            ? formatCOP(ev.amount)
-            : formatCOP(ev.amount, { signed: true })
-
-        let badgeText: string | undefined
-        let badgeTone: 'primary' | 'warning' | 'neutral' | undefined
-        if (ev.skipped) {
-          badgeText = ev.paid ? 'Omitido · Pagado' : 'Omitido'
-          badgeTone = ev.paid ? 'warning' : 'neutral'
-        } else if (ev.paid) {
-          badgeText = ev.historicalDetailsUnknown ? 'Pagado · Datos parciales' : 'Pagado'
-          badgeTone = ev.historicalDetailsUnknown ? 'warning' : 'primary'
-        } else if (ev.isException) {
-          badgeText = 'Excepción'
-          badgeTone = 'warning'
-        }
-
-        const dateShort = formatSpanishDate(ev.scheduledDateISO, 'short')
-        const subtitle = `${isDeferred ? (ev.paid ? 'Previsto · ' : 'Vencido · ') : ''}${getSourceLabel(ev)}`
-        const dateAndSubtitle = `${dateShort} · ${subtitle}`
-        const formattedBalanceAfter = `${isDeferred ? 'Saldo proyectado hoy' : 'Saldo'} ${formatCOP(ev.balanceAfter)}`
-        const canTogglePaid =
-          (ev.source === 'rule' && (!ev.skipped || ev.paid)) ||
-          (ev.source === 'debt' &&
-            !!ev.debtId &&
-            firstDebtDates.get(ev.debtId) === ev.originalDateISO)
-
-        items.push({
-          key: `event:${ev.key}`,
-          type: 'eventRow',
-          data: {
-            eventKey: ev.key,
-            ruleId: ev.ruleId,
-            debtId: ev.debtId,
-            originalDateISO: ev.originalDateISO,
-            dateISO: ev.dateISO,
-            dateShort,
-            source: ev.source,
-            kind: ev.kind,
-            title: ev.title,
-            subtitle,
-            dateAndSubtitle,
-            formattedAmount,
-            historicalAmountUnknown: Boolean(ev.historicalAmountUnknown),
-            amountTone: isTransfer ? 'transfer' : ev.kind,
-            formattedBalanceAfter,
-            paid: ev.paid,
-            skipped: ev.skipped,
-            isException: ev.isException,
-            canTogglePaid,
-            toggleA11yLabel: canTogglePaid
-              ? `${ev.paid ? 'Marcar como pendiente' : 'Marcar como pagado'}: ${ev.title}, ${dateShort}`
-              : undefined,
-            detailA11yLabel: `Ver detalle: ${ev.title}, ${dateShort}, ${formattedAmount}, ${formattedBalanceAfter}${badgeText ? `, ${badgeText}` : ''}`,
-            badgeText,
-            badgeTone,
-            scheme,
-          },
-        })
-      }
-    }
-
-    return items
-  }, [allEvents, filter, filterCriteria, activeFilterSummary, scheme])
+    const selectedFilterLabel = FILTER_OPTIONS.find((opt) => opt.id === filter)?.label ?? 'Filtro'
+    return buildTimelineItems(allEvents, {
+      criteria: filterCriteria,
+      selectedFilterLabel,
+      activeFilterSummary,
+      scheme,
+      cache: buildCache,
+    })
+  }, [allEvents, activeFilterSummary, buildCache, filter, filterCriteria, scheme])
 
   const [dataSource] = useState(() =>
     createListDataSource<TimelineListTypes>({
@@ -950,18 +750,20 @@ export function LineaTemporalScreen({
             a.debtId === b.debtId &&
             a.originalDateISO === b.originalDateISO &&
             a.dateISO === b.dateISO &&
+            a.scheduledDateISO === b.scheduledDateISO &&
+            a.source === b.source &&
+            a.kind === b.kind &&
             a.title === b.title &&
-            a.subtitle === b.subtitle &&
-            a.formattedAmount === b.formattedAmount &&
+            a.category === b.category &&
+            a.toPocketId === b.toPocketId &&
+            a.amount === b.amount &&
+            a.balanceAfter === b.balanceAfter &&
             a.historicalAmountUnknown === b.historicalAmountUnknown &&
-            a.amountTone === b.amountTone &&
-            a.formattedBalanceAfter === b.formattedBalanceAfter &&
+            a.historicalDetailsUnknown === b.historicalDetailsUnknown &&
             a.paid === b.paid &&
             a.skipped === b.skipped &&
             a.isException === b.isException &&
             a.canTogglePaid === b.canTogglePaid &&
-            a.badgeText === b.badgeText &&
-            a.badgeTone === b.badgeTone &&
             a.scheme === b.scheme
           )
         },

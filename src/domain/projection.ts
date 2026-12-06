@@ -11,6 +11,7 @@ import type {
   DailyProjectionPoint,
   FinancialState,
   FloorBreachAlert,
+  OccurrenceException,
   PocketId,
   ProjectionOptions,
   ProjectionResult,
@@ -103,6 +104,25 @@ function addQueuedEvent(
   }
 }
 
+const TWO_DIGIT = Array.from({ length: 32 }, (_, index) =>
+  index < 10 ? `0${index}` : String(index),
+)
+
+function isLeapYear(year: number): boolean {
+  return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)
+}
+
+function daysInMonthNumber(year: number, month: number): number {
+  if (month === 2) return isLeapYear(year) ? 29 : 28
+  return month === 4 || month === 6 || month === 9 || month === 11 ? 30 : 31
+}
+
+/** Same output as addDaysISO, without allocating a Date per projected day. */
+function formatISODate(year: number, month: number, day: number): string {
+  const paddedYear = year < 1000 ? String(year).padStart(4, '0') : String(year)
+  return `${paddedYear}-${TWO_DIGIT[month]}-${TWO_DIGIT[day]}`
+}
+
 export function projectCashFlow(
   state: FinancialState,
   options: ProjectionOptions,
@@ -136,6 +156,8 @@ export function projectCashFlow(
 
   const startDateISO = options.startDateISO
   const endDateISO = addDaysISO(startDateISO, horizon - 1)
+  const includePoints = options.includePoints !== false
+  const includeTimelineEvents = options.includeTimelineEvents !== false
   const sim = options.simulation
   const simEnabled = Boolean(sim?.enabled)
 
@@ -183,6 +205,17 @@ export function projectCashFlow(
     paidDatesByRule.set(ruleId, dates)
   }
 
+  // Index only the exceptions that can contribute a candidate date. Grouping
+  // by rule preserves the document order used by the previous per-rule scan.
+  let exceptionsByRule: Map<string, OccurrenceException[]> | undefined
+  for (const exception of Object.values(state.exceptions)) {
+    if (exception.overrideDateISO === undefined) continue
+    if (exceptionsByRule === undefined) exceptionsByRule = new Map()
+    const list = exceptionsByRule.get(exception.ruleId)
+    if (list) list.push(exception)
+    else exceptionsByRule.set(exception.ruleId, [exception])
+  }
+
   // 1. Expand active movement rules + single-occurrence exceptions
   for (const rule of state.rules) {
     const canProjectRule =
@@ -203,16 +236,19 @@ export function projectCashFlow(
     // from the immediately adjacent months.
     const candidates = new Set(candidateDates)
     for (const paidDate of paidDates) candidates.add(paidDate)
-    for (const exception of Object.values(state.exceptions)) {
-      if (
-        canProjectRule &&
-        exception.ruleId === rule.id &&
-        exception.overrideDateISO !== undefined &&
-        exception.overrideDateISO >= startDateISO &&
-        exception.overrideDateISO <= endDateISO &&
-        isRuleOccurrence(rule, exception.originalDateISO)
-      ) {
-        candidates.add(exception.originalDateISO)
+    if (canProjectRule) {
+      const ruleExceptions = exceptionsByRule?.get(rule.id)
+      if (ruleExceptions !== undefined) {
+        for (const exception of ruleExceptions) {
+          const overrideDateISO = exception.overrideDateISO!
+          if (
+            overrideDateISO >= startDateISO &&
+            overrideDateISO <= endDateISO &&
+            isRuleOccurrence(rule, exception.originalDateISO)
+          ) {
+            candidates.add(exception.originalDateISO)
+          }
+        }
       }
     }
 
@@ -555,9 +591,13 @@ export function projectCashFlow(
   const floorBreaches: FloorBreachAlert[] = []
   let lowestPoint: DailyProjectionPoint | null = null
   let totalInterestEarned = 0
+  let lastTotal = 0
 
+  let cursorYear = startYM.year
+  let cursorMonth = startYM.month
+  let cursorDay = startYM.day
   for (let dayIndex = 0; dayIndex < horizon; dayIndex++) {
-    const dateISO = addDaysISO(startDateISO, dayIndex)
+    const dateISO = formatISODate(cursorYear, cursorMonth, cursorDay)
 
     if (dayIndex === 0 && simOneTimeToday !== 0) {
       operating += simOneTimeToday
@@ -574,12 +614,14 @@ export function projectCashFlow(
 
     const dayEvents = eventsByDate.get(dateISO)
     if (dayEvents) {
-      dayEvents.sort(
-        (a, b) =>
-          a.scheduledDateISO.localeCompare(b.scheduledDateISO) ||
-          a.orderPriority - b.orderPriority ||
-          a.originalDateISO.localeCompare(b.originalDateISO),
-      )
+      if (dayEvents.length > 1) {
+        dayEvents.sort(
+          (a, b) =>
+            a.scheduledDateISO.localeCompare(b.scheduledDateISO) ||
+            a.orderPriority - b.orderPriority ||
+            a.originalDateISO.localeCompare(b.originalDateISO),
+        )
+      }
 
       for (const ev of dayEvents) {
         if (
@@ -612,36 +654,37 @@ export function projectCashFlow(
         )
           return unsafeProjection()
 
-        const balanceAfter = Math.round(operating) + Math.round(remunerated)
-        if (!safeFinancialValue(balanceAfter)) return unsafeProjection()
-        const timelineEvent: TimelineEvent = {
-          id: ev.id,
-          key: ev.key,
-          dateISO: ev.dateISO,
-          scheduledDateISO: ev.scheduledDateISO,
-          originalDateISO: ev.originalDateISO,
-          source: ev.source,
-          kind: ev.kind,
-          title: ev.title,
-          category: ev.category,
-          amount: ev.displayAmount,
-          pocketId: ev.pocketId,
-          paid: ev.paid,
-          skipped: ev.skipped,
-          isException: ev.isException,
-          balanceAfter,
+        if (includeTimelineEvents) {
+          const balanceAfter = Math.round(operating) + Math.round(remunerated)
+          if (!safeFinancialValue(balanceAfter)) return unsafeProjection()
+          const timelineEvent: TimelineEvent = {
+            id: ev.id,
+            key: ev.key,
+            dateISO: ev.dateISO,
+            scheduledDateISO: ev.scheduledDateISO,
+            originalDateISO: ev.originalDateISO,
+            source: ev.source,
+            kind: ev.kind,
+            title: ev.title,
+            category: ev.category,
+            amount: ev.displayAmount,
+            pocketId: ev.pocketId,
+            paid: ev.paid,
+            skipped: ev.skipped,
+            isException: ev.isException,
+            balanceAfter,
+          }
+          if (ev.toPocketId !== undefined) timelineEvent.toPocketId = ev.toPocketId
+          if (ev.ruleId !== undefined) timelineEvent.ruleId = ev.ruleId
+          if (ev.debtId !== undefined) timelineEvent.debtId = ev.debtId
+          if (ev.receivableId !== undefined) timelineEvent.receivableId = ev.receivableId
+          if (ev.transferId !== undefined) timelineEvent.transferId = ev.transferId
+          if (ev.interestAmount !== undefined) timelineEvent.interestAmount = ev.interestAmount
+          if (ev.principalAmount !== undefined) timelineEvent.principalAmount = ev.principalAmount
+          if (ev.historicalAmountUnknown) timelineEvent.historicalAmountUnknown = true
+          if (ev.historicalDetailsUnknown) timelineEvent.historicalDetailsUnknown = true
+          timelineEvents.push(timelineEvent)
         }
-        if (ev.toPocketId !== undefined) timelineEvent.toPocketId = ev.toPocketId
-        if (ev.ruleId !== undefined) timelineEvent.ruleId = ev.ruleId
-        if (ev.debtId !== undefined) timelineEvent.debtId = ev.debtId
-        if (ev.receivableId !== undefined) timelineEvent.receivableId = ev.receivableId
-        if (ev.transferId !== undefined) timelineEvent.transferId = ev.transferId
-        if (ev.interestAmount !== undefined) timelineEvent.interestAmount = ev.interestAmount
-        if (ev.principalAmount !== undefined) timelineEvent.principalAmount = ev.principalAmount
-        if (ev.historicalAmountUnknown) timelineEvent.historicalAmountUnknown = true
-        if (ev.historicalDetailsUnknown) timelineEvent.historicalDetailsUnknown = true
-
-        timelineEvents.push(timelineEvent)
       }
     }
 
@@ -659,7 +702,7 @@ export function projectCashFlow(
       // The pocket compounds fractional pesos. Only surface a timeline event
       // when that accumulation changes its displayed whole-peso balance.
       const visibleInterest = Math.round(remunerated) - previousRoundedBalance
-      if (visibleInterest > 0) {
+      if (includeTimelineEvents && visibleInterest > 0) {
         const key = claimUniqueKey(`yield:${dateISO}`)
         timelineEvents.push({
           id: key,
@@ -696,7 +739,8 @@ export function projectCashFlow(
       total,
       belowFloor,
     }
-    points.push(point)
+    if (includePoints) points.push(point)
+    lastTotal = total
 
     if (belowFloor) {
       floorBreaches.push({
@@ -710,6 +754,16 @@ export function projectCashFlow(
     if (lowestPoint === null || point.total < lowestPoint.total) {
       lowestPoint = point
     }
+
+    cursorDay += 1
+    if (cursorDay > daysInMonthNumber(cursorYear, cursorMonth)) {
+      cursorDay = 1
+      cursorMonth += 1
+      if (cursorMonth > 12) {
+        cursorMonth = 1
+        cursorYear += 1
+      }
+    }
   }
 
   return {
@@ -717,7 +771,7 @@ export function projectCashFlow(
     timelineEvents,
     floorBreaches,
     lowestPoint,
-    projectedEndTotal: points[points.length - 1]!.total,
+    projectedEndTotal: lastTotal,
     projectedTotalInterestEarned: Math.round(totalInterestEarned),
   }
 }

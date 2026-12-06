@@ -80,8 +80,7 @@ function draftFromObservation(observation: ReceiptObservation): MovementDraft | 
   return draftFor(inboxObservation)
 }
 
-function detectReceiptKind(text: string): ReceiptKind {
-  const folded = foldLine(text)
+function detectReceiptKind(folded: string): ReceiptKind {
   if (/\b(devoluci[oó]n|reembolso|nota\s+cr[eé]dito|anulaci[oó]n)\b/.test(folded)) return 'refund'
   if (detectDirection(folded)?.type === 'card_payment') return 'card_payment'
   return 'purchase'
@@ -116,16 +115,22 @@ function receiptConfidence(input: {
   return clampConfidence(score)
 }
 
-function analyzePurchase(input: ReceiptAnalyzeInput, lines: readonly string[]): ReceiptAnalysis {
-  const text = lines.join('\n')
-  const total = findTotal(lines, text)
-  const currency = total?.currency ?? findCurrency(text)
-  const date = extractDocumentDate(lines, input.receivedAtISO, input.todayISO)
+function analyzePurchase(
+  input: ReceiptAnalyzeInput,
+  lines: readonly string[],
+  text: string,
+  foldedText: string,
+  foldedLines: readonly string[],
+  loweredLines: readonly string[],
+): ReceiptAnalysis {
+  const total = findTotal(lines, text, foldedText, foldedLines)
+  const currency = total?.currency ?? findCurrency(text, foldedText)
+  const date = extractDocumentDate(lines, input.receivedAtISO, input.todayISO, loweredLines)
   const nit = extractNit(lines)
   const merchant = extractMerchant(lines, total?.lineIndex)
-  const paymentMethod = extractPaymentMethod(text)
-  const cardLast4 = extractCardLast4(text)
-  const kind = detectReceiptKind(text)
+  const paymentMethod = extractPaymentMethod(text, foldedText)
+  const cardLast4 = extractCardLast4(text, foldedText)
+  const kind = detectReceiptKind(foldedText)
   const warnings: ReceiptWarning[] = []
   const noise = looksLikeOcrNoise(lines)
 
@@ -305,8 +310,7 @@ function reviewReasonFromInbox(reason: ReviewReason): ReceiptReviewReason {
   }
 }
 
-function issuerHintFor(text: string): string | undefined {
-  const folded = foldLine(text)
+function issuerHintFor(folded: string): string | undefined {
   if (/\bbancolombia\b/.test(folded)) return 'Bancolombia'
   if (/\bnequi\b/.test(folded)) return 'Nequi'
   if (/\bdaviplata\b/.test(folded)) return 'Daviplata'
@@ -318,13 +322,14 @@ function issuerHintFor(text: string): string | undefined {
 
 function analyzeBankScreenshot(
   input: ReceiptAnalyzeInput,
-  lines: readonly string[],
+  text: string,
+  foldedText: string,
 ): ReceiptAnalysis {
-  const text = lines.join('\n')
+  const issuerHint = issuerHintFor(foldedText)
   const envelope: MessageEnvelope = {
     id: 'receipt-ocr',
     source: 'paste',
-    ...(issuerHintFor(text) !== undefined ? { issuerHint: issuerHintFor(text) } : {}),
+    ...(issuerHint !== undefined ? { issuerHint } : {}),
     body: text,
     receivedAtISO: `${receivedDate(input)}T12:00:00.000Z`,
   }
@@ -349,6 +354,7 @@ function analyzeBankScreenshot(
 
   const kind = kindFromInbox(source)
   const party = source.merchant ?? source.payer ?? source.location
+  const paymentMethod = extractPaymentMethod(text, foldedText)
   const observation: ReceiptObservation = {
     kind,
     direction: source.direction,
@@ -358,9 +364,7 @@ function analyzeBankScreenshot(
     dateSource: source.dateSource === 'message' ? 'document' : 'received',
     ...(party !== undefined ? { merchant: party } : {}),
     ...(source.accountLast4 !== undefined ? { cardLast4: source.accountLast4 } : {}),
-    ...(extractPaymentMethod(text) !== undefined
-      ? { paymentMethod: extractPaymentMethod(text) }
-      : {}),
+    ...(paymentMethod !== undefined ? { paymentMethod } : {}),
     category: result.status === 'accepted' ? result.draft.category : '',
     confidence: result.confidence,
     evidence: {},
@@ -423,14 +427,21 @@ export function analyzeReceipt(input: ReceiptAnalyzeInput): ReceiptAnalysis {
     return { status: 'rejected', reason: 'empty', confidence: 0.99 }
   }
 
-  if (looksLikeTransactionList(lines)) {
+  // Fold once per receipt instead of once per detector (list, classifier,
+  // totals, payment method and card all used to repeat it).
+  const text = lines.join('\n')
+  const foldedText = foldLine(text)
+  const foldedLines = foldedText.split('\n')
+  const loweredLines = lines.map((line) => line.toLowerCase())
+
+  if (looksLikeTransactionList(lines, foldedText)) {
     return { status: 'review', reason: 'multiple_transactions', confidence: 0.9 }
   }
 
-  const documentClass = classifyDocument(lines)
-  if (documentClass === 'bank') return analyzeBankScreenshot(input, lines)
+  const documentClass = classifyDocument(lines, foldedText)
+  if (documentClass === 'bank') return analyzeBankScreenshot(input, text, foldedText)
 
-  const analysis = analyzePurchase(input, lines)
+  const analysis = analyzePurchase(input, lines, text, foldedText, foldedLines, loweredLines)
   if (documentClass === 'unknown' && analysis.status === 'review') {
     if (analysis.reason === 'total_missing') {
       return { ...analysis, reason: 'not_receipt' }

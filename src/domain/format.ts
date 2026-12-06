@@ -56,8 +56,14 @@ function utcDateFromParts(year: number, month1to12: number, day: number): Date {
 }
 
 function formatThousandsDigits(digits: string): string {
-  if (digits === '') return ''
-  return digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+  if (digits.length <= 3) return digits
+  // Manual grouping avoids a regex replace on every rendered amount.
+  const firstGroup = digits.length % 3 || 3
+  let out = digits.slice(0, firstGroup)
+  for (let index = firstGroup; index < digits.length; index += 3) {
+    out += `.${digits.slice(index, index + 3)}`
+  }
+  return out
 }
 
 export function formatCOP(amount: number, options?: FormatCopOptions): string {

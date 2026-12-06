@@ -1,9 +1,9 @@
 import type { TextSpan } from './types'
 
 const COMBINING_MARKS = /[\u0300-\u036f]/g
-const KEPT_CHAR = /^[a-z0-9$.,%]$/
 const SPACE = /^\s+$/
 const TOKEN_RE = /[a-z0-9$]+(?:[.,][0-9]+)*/g
+const NORMALIZED_PHRASE_RE = /^[a-z0-9$.,% ]+$/
 
 export interface NormalizedText {
   /** Lowercase, accent-free, single-spaced text. */
@@ -22,6 +22,21 @@ export function stripAccents(value: string): string {
   return value.normalize('NFD').replace(COMBINING_MARKS, '')
 }
 
+function isKeptCode(code: number): boolean {
+  return (
+    (code >= 97 && code <= 122) ||
+    (code >= 48 && code <= 57) ||
+    code === 36 ||
+    code === 46 ||
+    code === 44 ||
+    code === 37
+  )
+}
+
+function isAsciiWhitespace(code: number): boolean {
+  return code === 32 || (code >= 9 && code <= 13)
+}
+
 /**
  * Normalizes Spanish input without throwing away the link to the original text,
  * so the UI can highlight exactly what the parser understood.
@@ -35,11 +50,13 @@ export function normalizeText(input: string): NormalizedText {
   for (const char of input) {
     const charStart = originalIndex
     originalIndex += char.length
+    const code = char.charCodeAt(0)
 
-    const folded = stripAccents(char).toLowerCase()
+    // Most input is ASCII: skip the NFD pass entirely on that fast path.
+    const folded = code < 128 ? char.toLowerCase() : stripAccents(char).toLowerCase()
     if (folded === '') continue
 
-    if (SPACE.test(folded)) {
+    if (code < 128 ? isAsciiWhitespace(code) : SPACE.test(folded)) {
       if (out.length > 0 && !lastWasSpace) {
         out.push(' ')
         indexMap.push(charStart)
@@ -49,13 +66,14 @@ export function normalizeText(input: string): NormalizedText {
     }
 
     for (const part of folded) {
-      if (!KEPT_CHAR.test(part)) continue
-      if (part === '.' || part === ',') {
-        const previous = out[out.length - 1] ?? ''
-        const next = input[originalIndex] ?? ''
+      const partCode = part.charCodeAt(0)
+      if (!isKeptCode(partCode)) continue
+      if (partCode === 46 || partCode === 44) {
+        const previous = out.length > 0 ? out[out.length - 1]!.charCodeAt(0) : -1
+        const next = originalIndex < input.length ? input.charCodeAt(originalIndex) : -1
         // Separators are only meaningful between digits; otherwise they are
         // sentence punctuation and would break amount parsing.
-        if (!/[0-9]/.test(previous) || !/[0-9]/.test(next)) continue
+        if (previous < 48 || previous > 57 || next < 48 || next > 57) continue
       }
       out.push(part)
       indexMap.push(charStart)
@@ -103,4 +121,10 @@ export function hasWordAt(text: string, word: string, index: number): boolean {
   const before = index === 0 ? ' ' : text[index - 1]
   const after = end >= text.length ? ' ' : text[end]
   return !/[a-z0-9]/.test(before) && !/[a-z0-9]/.test(after)
+}
+
+/** Fast path for phrases that are already lowercase and accent-free. */
+export function normalizePhrase(phrase: string): string {
+  if (NORMALIZED_PHRASE_RE.test(phrase)) return phrase.trim()
+  return stripAccents(phrase).toLowerCase().trim()
 }

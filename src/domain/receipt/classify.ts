@@ -43,8 +43,8 @@ function score(text: string, signals: ReadonlyArray<{ match: RegExp; score: numb
  * screenshot, or neither. Bank wins ties so a bank receipt never becomes a
  * silent purchase.
  */
-export function classifyDocument(lines: readonly string[]): DocumentClass {
-  const folded = foldLine(lines.join('\n'))
+export function classifyDocument(lines: readonly string[], foldedText?: string): DocumentClass {
+  const folded = foldedText ?? foldLine(lines.join('\n'))
   const receipt = score(folded, RECEIPT_SIGNALS)
   const bank = score(folded, BANK_SIGNALS)
 

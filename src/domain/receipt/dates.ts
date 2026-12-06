@@ -62,8 +62,8 @@ function fullYear(value: string): number {
   return value.length <= 2 ? 2000 + parsed : parsed
 }
 
-function scoreForLine(line: string, index: number, total: number): number {
-  const folded = line.toLowerCase()
+function scoreForLine(line: string, index: number, total: number, lowered?: string): number {
+  const folded = lowered ?? line.toLowerCase()
   const labelBonus = /\b(fecha|expedici[oó]n|date|emitida|emisi[oó]n)\b/.test(folded) ? 3 : 0
   const bottomPenalty = total > 1 ? index / (total - 1) : 0
   // Due/payment dates are metadata, not the date the money moved.
@@ -129,10 +129,13 @@ export function extractDocumentDate(
   lines: readonly string[],
   receivedAtISO: string,
   todayISO: string,
+  loweredLines?: readonly string[],
 ): DocumentDate {
   const candidates: Candidate[] = []
   lines.forEach((line, index) => {
-    candidates.push(...collect(line, index, scoreForLine(line, index, lines.length)))
+    candidates.push(
+      ...collect(line, index, scoreForLine(line, index, lines.length, loweredLines?.[index])),
+    )
   })
 
   candidates.sort((left, right) => right.score - left.score)

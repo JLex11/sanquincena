@@ -10,7 +10,7 @@ import {
   View,
   type ViewRef,
 } from 'nitro-ui-renderer'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { icons } from '../../assets/icons'
 import {
   Badge,
@@ -33,7 +33,7 @@ import type {
   ScreenRouteProp,
   StackNavigationProp,
 } from '../../navigation/types'
-import { useFinancialStore } from '../../state/FinancialStore'
+import { useFinancialState, useTodayISO } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
 
 export interface DeudasYPorCobrarScreenProps {
@@ -63,7 +63,12 @@ interface DebtCardItemProps {
   onOpenSimulator: (debtId: string) => void
 }
 
-function DebtCardItem({ debt, todayISO, onOpenDetail, onOpenSimulator }: DebtCardItemProps) {
+const DebtCardItem = memo(function DebtCardItem({
+  debt,
+  todayISO,
+  onOpenDetail,
+  onOpenSimulator,
+}: DebtCardItemProps) {
   const { colors, spacing, radii, typography, motion, fonts } = useTheme()
   const detailViewRef = useRef<ViewRef | null>(null)
   const onOpenDetailRef = useRef(onOpenDetail)
@@ -316,7 +321,7 @@ function DebtCardItem({ debt, todayISO, onOpenDetail, onOpenSimulator }: DebtCar
       </Card>
     </SharedElement>
   )
-}
+})
 
 interface ReceivableRowItemProps {
   receivable: Receivable
@@ -324,7 +329,11 @@ interface ReceivableRowItemProps {
   onEdit: (receivableId: string) => void
 }
 
-function ReceivableRowItem({ receivable, todayISO, onEdit }: ReceivableRowItemProps) {
+const ReceivableRowItem = memo(function ReceivableRowItem({
+  receivable,
+  todayISO,
+  onEdit,
+}: ReceivableRowItemProps) {
   const { colors, spacing, typography, fonts } = useTheme()
   const onEditRef = useRef(onEdit)
   const recIdRef = useRef(receivable.id)
@@ -430,14 +439,28 @@ function ReceivableRowItem({ receivable, todayISO, onEdit }: ReceivableRowItemPr
       </View>
     </View>
   )
-}
+})
 
 export function DeudasYPorCobrarScreen({ navigation }: DeudasYPorCobrarScreenProps) {
-  const { state, todayISO } = useFinancialStore()
+  const state = useFinancialState()
+  const todayISO = useTodayISO()
   const { colors, spacing } = useTheme()
   const insets = useSafeAreaInsets()
   const rootNavigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const [segment, setSegment] = useState<SegmentTab>('debts')
+
+  const openDebtDetail = useCallback(
+    (debtId: string) => navigation.navigate('DeudaDetalle', { debtId }),
+    [navigation],
+  )
+  const openDebtSimulator = useCallback(
+    (debtId: string) => navigation.navigate('SimularAbonoSheet', { debtId }),
+    [navigation],
+  )
+  const editReceivable = useCallback(
+    (receivableId: string) => rootNavigation.navigate('PorCobrarFormSheet', { receivableId }),
+    [rootNavigation],
+  )
 
   const totalDebtBalance = useMemo(
     () => state.debts.reduce((acc, debt) => acc + Math.max(0, debt.balance), 0),
@@ -513,10 +536,8 @@ export function DeudasYPorCobrarScreen({ navigation }: DeudasYPorCobrarScreenPro
                     key={debt.id}
                     debt={debt}
                     todayISO={debt.scheduleStartDateISO ?? state.anchorDateISO}
-                    onOpenDetail={(debtId) => navigation.navigate('DeudaDetalle', { debtId })}
-                    onOpenSimulator={(debtId) =>
-                      navigation.navigate('SimularAbonoSheet', { debtId })
-                    }
+                    onOpenDetail={openDebtDetail}
+                    onOpenSimulator={openDebtSimulator}
                   />
                 ))}
                 <Button
@@ -554,11 +575,7 @@ export function DeudasYPorCobrarScreen({ navigation }: DeudasYPorCobrarScreenPro
                     <ReceivableRowItem
                       receivable={rec}
                       todayISO={todayISO}
-                      onEdit={(receivableId) =>
-                        rootNavigation.navigate('PorCobrarFormSheet', {
-                          receivableId,
-                        })
-                      }
+                      onEdit={editReceivable}
                     />
                   </View>
                 ))}

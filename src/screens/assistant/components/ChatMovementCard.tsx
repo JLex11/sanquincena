@@ -27,37 +27,20 @@ export interface ChatMovementCardProps {
 
 function MetaLine({ parts }: { parts: readonly MovementCardMetaPart[] }) {
   const { colors, typography } = useTheme()
+  // One Text instead of a View + separator + Text per part: this row is bound
+  // synchronously when a receipt is inserted.
+  const label = parts.map((part) => part.text).join(' · ')
 
   return (
-    <View layout={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' }}>
-      {parts.map((part, index) => (
-        <View
-          key={part.text}
-          layout={{ flexDirection: 'row', alignItems: 'center', flexShrink: 1 }}
-        >
-          {index > 0 ? (
-            <Text
-              color={colors.onSurfaceVariant}
-              fontSize={typography.bodySm.fontSize}
-              lineHeight={typography.bodySm.lineHeight}
-              fontWeight={typography.bodySm.fontWeight}
-            >
-              {' · '}
-            </Text>
-          ) : null}
-          <Text
-            color={part.muted ? colors.onSurfaceVariant : colors.onSurface}
-            fontSize={typography.bodySm.fontSize}
-            lineHeight={typography.bodySm.lineHeight}
-            fontWeight={typography.bodySm.fontWeight}
-            numberOfLines={1}
-            layout={{ flexShrink: 1 }}
-          >
-            {part.text}
-          </Text>
-        </View>
-      ))}
-    </View>
+    <Text
+      color={colors.onSurfaceVariant}
+      fontSize={typography.bodySm.fontSize}
+      lineHeight={typography.bodySm.lineHeight}
+      fontWeight={typography.bodySm.fontWeight}
+      numberOfLines={1}
+    >
+      {label}
+    </Text>
   )
 }
 

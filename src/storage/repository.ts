@@ -1,6 +1,11 @@
 import { accruePastPocketYield } from '../domain/advanceDate'
-import { createEmptyFinancialState, importBackupJson } from '../domain/backup'
+import {
+  createEmptyFinancialState,
+  importBackupJson,
+  parseStoredFinancialState,
+} from '../domain/backup'
 import { todayISODate } from '../domain/format'
+import { includeAllInProjection } from '../domain/projectionInclusion'
 import type { AppPreferences, FinancialState, ThemeMode } from '../domain/types'
 import type { SyncKeyValueStore } from './kv'
 
@@ -44,6 +49,13 @@ function normalizePreferences(raw: unknown): AppPreferences {
   }
 }
 
+function preserveRecoveryDocument(store: SyncKeyValueStore, raw: string): void {
+  // Preserve unreadable data before a later write can replace the main key.
+  if (store.getString(RECOVERY_STATE_KEY) === undefined) {
+    store.set(RECOVERY_STATE_KEY, raw)
+  }
+}
+
 export function loadFinancialState(
   store: SyncKeyValueStore,
   fallbackTodayISO: string = todayISODate(),
@@ -52,6 +64,21 @@ export function loadFinancialState(
   if (raw === undefined || raw.trim() === '') {
     return createEmptyFinancialState(fallbackTodayISO)
   }
+
+  // Local documents written by this app take the cheap path: JSON.parse plus
+  // a shape check, without rebuilding every entity. Backups and legacy
+  // documents (envelopes, missing ledger, older schema) use the strict import.
+  const fast = parseStoredFinancialState(raw)
+  if (fast !== undefined) {
+    try {
+      accruePastPocketYield(fast, fallbackTodayISO)
+      return fast
+    } catch {
+      preserveRecoveryDocument(store, raw)
+      return createEmptyFinancialState(fallbackTodayISO)
+    }
+  }
+
   const parsed = importBackupJson(raw)
   if (parsed.ok) {
     try {
@@ -63,11 +90,21 @@ export function loadFinancialState(
       // an overflowed balance or abort app startup.
     }
   }
-  // Preserve unreadable data before a later write can replace the main key.
-  if (store.getString(RECOVERY_STATE_KEY) === undefined) {
-    store.set(RECOVERY_STATE_KEY, raw)
-  }
+  preserveRecoveryDocument(store, raw)
   return createEmptyFinancialState(fallbackTodayISO)
+}
+
+/**
+ * Applies the only two normalizations the store performs on load. Returns the
+ * same object when nothing changed so callers can skip the write.
+ */
+export function normalizeLoadedFinancialState(
+  state: FinancialState,
+  todayISO: string,
+): { state: FinancialState; changed: boolean } {
+  const accrued = accruePastPocketYield(state, todayISO)
+  const included = includeAllInProjection(accrued)
+  return { state: included, changed: included !== state }
 }
 
 export function saveFinancialState(store: SyncKeyValueStore, state: FinancialState): void {
