@@ -129,8 +129,8 @@ const triggerRef = useRef<ViewRef | null>(null)
 - Sin host (un campo fuera de un sheet) `QuickActionMenu` cae en el panel inline.
 - El panel conserva el montaje durante la salida y condiciona `open`; no se monta con
   `{open ? <QuickActionMenu/> : null}`.
-- Si el menú no cabe en el sheet, se ancla arriba o abajo y puede tapar el disparador; es preferible
-  a empujar el formulario.
+- Si el menú no cabe, se elige el lado con más espacio, se limita su alto y las filas scrollean
+  dentro de un `ScrollViewContent`; así el disparador queda visible y el formulario no se mueve.
 
 ### 4.4 Cambio de estado pesado después de la animación
 

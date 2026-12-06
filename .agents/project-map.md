@@ -117,7 +117,7 @@ regla sin prueba, créala ahí antes de tocar `projection.ts`, `amortization.ts`
 | `src/components/ui/*` | `Card`, `Button`, `Badge`, `SegmentedControl`, `ToggleSwitch`, `TextField`, `SelectField`, `AdvancedOptions`, `SheetHeader`, `SheetFormLayout` (incluye `remeasureKey` para contenido dinámico), `FloatingHeader` y hooks compartidos. |
 | `src/components/ui/QuickAddFab.tsx` | FAB de las 4 tabs, menú flotante, `QUICK_ADD_ACTIONS` y `QuickAddRow` compartidos con el overlay. |
 | `src/components/ui/FieldQuickSelect.tsx` | Acciones rápidas junto a un campo: `QuickActionTrigger` y `QuickActionMenu`. Dentro de un sheet el menú es un overlay anclado con scrim; fuera, panel inline. |
-| `src/components/ui/FieldActionMenuHost.tsx` | Host del sheet que mide el ancla, espera al teclado y pinta los menús de campo con scrim sobre el formulario. |
+| `src/components/ui/FieldActionMenuHost.tsx` | Host del sheet que mide el ancla, espera al teclado y pinta los menús de campo con scrim; si no caben, limita el alto y scrollean. |
 | `src/components/ui/KeyboardInsetContext.tsx` | Inset global del teclado medido contra la raíz. |
 | `src/components/ui/PopupMenu.tsx` | Menú flotante anclado con la entrada/salida del menú del FAB: spring desde el ancla, filas escalonadas, scrim que se desvanece y desmontaje tras la salida. |
 | `src/components/ui/EnteringView.tsx` | Fade + lift de contenido que entra una vez; lo usan el asistente y los disclosures. |

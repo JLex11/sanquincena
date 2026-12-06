@@ -1,4 +1,10 @@
-import { useKeyboardInset, View, type ViewRef } from 'nitro-ui-renderer'
+import {
+  ScrollView,
+  ScrollViewContent,
+  useKeyboardInset,
+  View,
+  type ViewRef,
+} from 'nitro-ui-renderer'
 import {
   createContext,
   type ReactNode,
@@ -34,6 +40,9 @@ interface ActiveFieldActionMenu extends FieldActionMenuRequest {
   left: number
   width: number
   origin: PopupMenuOrigin
+  /** Only set when the menu is taller than the space and must scroll. */
+  height?: number
+  scrollHeight?: number
 }
 
 const FieldActionMenuContext = createContext<FieldActionMenuController | null>(null)
@@ -46,10 +55,13 @@ export function useFieldActionMenuHost(): FieldActionMenuController | null {
 const MENU_WIDTH = 248
 const MENU_GAP = 6
 const EDGE_MARGIN = 12
+const MIN_PANEL_HEIGHT = 160
+const PANEL_CHROME = 10
+const ROW_GAP = 2
 
 function estimateMenuHeight(actions: readonly FieldQuickAction[]): number {
   const rows = actions.reduce((height, action) => height + (action.detail ? 44 : 40), 0)
-  return rows + Math.max(0, actions.length - 1) * 2 + 12
+  return rows + Math.max(0, actions.length - 1) * ROW_GAP + PANEL_CHROME
 }
 
 /**
@@ -83,14 +95,27 @@ export function FieldActionMenuHost({ children }: { children: ReactNode }) {
     const maxLeft = Math.max(EDGE_MARGIN, hostFrame.width - width - EDGE_MARGIN)
     const left = Math.min(Math.max(anchorRight - width, EDGE_MARGIN), maxLeft)
 
-    const height = estimateMenuHeight(request.actions)
-    const belowTop = anchorFrame.y + anchorFrame.height - hostFrame.y + MENU_GAP
-    const bottomLimit = hostFrame.height - EDGE_MARGIN
-    const fitsBelow = belowTop + height <= bottomLimit
-    const aboveTop = anchorFrame.y - hostFrame.y - height - MENU_GAP
-    const top = fitsBelow
-      ? belowTop
-      : Math.min(Math.max(EDGE_MARGIN, aboveTop), Math.max(EDGE_MARGIN, bottomLimit - height))
+    const menuHeight = estimateMenuHeight(request.actions)
+    const anchorTop = anchorFrame.y - hostFrame.y
+    const anchorBottom = anchorTop + anchorFrame.height
+    const maxPanelHeight = Math.max(80, hostFrame.height - EDGE_MARGIN * 2)
+    const belowSpace = Math.max(0, hostFrame.height - EDGE_MARGIN - (anchorBottom + MENU_GAP))
+    const aboveSpace = Math.max(0, anchorTop - EDGE_MARGIN - MENU_GAP)
+    // Prefer the side that fits the whole menu; otherwise the roomier one.
+    const useBelow =
+      menuHeight <= belowSpace || (menuHeight > aboveSpace && belowSpace >= aboveSpace)
+    const chosenSpace = useBelow ? belowSpace : aboveSpace
+    const panelHeight = Math.min(
+      menuHeight,
+      maxPanelHeight,
+      Math.max(chosenSpace, MIN_PANEL_HEIGHT),
+    )
+    const scrollable = menuHeight > panelHeight + 0.5
+    const rawTop = useBelow ? anchorBottom + MENU_GAP : anchorTop - panelHeight - MENU_GAP
+    const top = Math.min(
+      Math.max(EDGE_MARGIN, rawTop),
+      Math.max(EDGE_MARGIN, hostFrame.height - panelHeight - EDGE_MARGIN),
+    )
 
     setMenu({
       ...request,
@@ -98,7 +123,9 @@ export function FieldActionMenuHost({ children }: { children: ReactNode }) {
       top,
       left,
       width,
-      origin: fitsBelow ? 'top-right' : 'bottom-right',
+      origin: useBelow ? 'top-right' : 'bottom-right',
+      height: scrollable ? panelHeight : undefined,
+      scrollHeight: scrollable ? panelHeight - PANEL_CHROME : undefined,
     })
     setOpen(true)
   }, [])
@@ -145,6 +172,12 @@ export function FieldActionMenuHost({ children }: { children: ReactNode }) {
     setMenu(null)
   }, [])
 
+  const rows = menu
+    ? menu.actions.map((action, index) => (
+        <QuickActionRow key={action.label} action={action} index={index} onSelect={selectAction} />
+      ))
+    : null
+
   return (
     <FieldActionMenuContext.Provider value={controller}>
       <View ref={hostRef} layout={{ flex: 1 }}>
@@ -163,8 +196,8 @@ export function FieldActionMenuHost({ children }: { children: ReactNode }) {
               top: menu.top,
               left: menu.left,
               width: menu.width,
-              gap: 2,
               padding: spacing.xs,
+              ...(menu.height !== undefined ? { height: menu.height } : {}),
               ...hairlineBorderLayout(1),
             }}
             style={{
@@ -173,14 +206,19 @@ export function FieldActionMenuHost({ children }: { children: ReactNode }) {
               ...hairlineBorderStyle(colors, colors.outlineVariant),
             }}
           >
-            {menu.actions.map((action, index) => (
-              <QuickActionRow
-                key={action.label}
-                action={action}
-                index={index}
-                onSelect={selectAction}
-              />
-            ))}
+            {menu.scrollHeight !== undefined ? (
+              <ScrollView
+                layout={{ height: menu.scrollHeight }}
+                showsVerticalScrollIndicator
+                isNestedScrollingEnabled
+              >
+                <ScrollViewContent>
+                  <View layout={{ gap: ROW_GAP }}>{rows}</View>
+                </ScrollViewContent>
+              </ScrollView>
+            ) : (
+              <View layout={{ gap: ROW_GAP }}>{rows}</View>
+            )}
           </PopupMenu>
         ) : null}
       </View>
