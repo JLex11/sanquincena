@@ -164,7 +164,7 @@ describe('buildTimelineItems · row copy', () => {
     expect(text.badgeText).toBeUndefined()
   })
 
-  test('shows the deferred prefix and projected balance when dates differ', () => {
+  test('shows the deferred prefix when dates differ', () => {
     const [row] = rows(
       build([
         makeEvent({
@@ -177,7 +177,7 @@ describe('buildTimelineItems · row copy', () => {
     const text = timelineRowText(row!)
     expect(text.subtitle).toBe('Previsto · Comida')
     expect(text.dateAndSubtitle).toBe('20 Nov · Previsto · Comida')
-    expect(text.formattedBalanceAfter).toBe('Saldo proyectado hoy $1.000.000')
+    expect(text.formattedBalanceAfter).toBe('Saldo $1.000.000')
     expect(text.badgeText).toBe('Pagado · Datos parciales')
     expect(text.badgeTone).toBe('warning')
   })

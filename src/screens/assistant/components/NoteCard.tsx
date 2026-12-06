@@ -33,8 +33,8 @@ export function NoteCard({ tone = 'neutral', title, body, actionLabel, onAction 
       layout={{
         flexDirection: 'row',
         alignItems: 'flex-start',
-        gap: 10,
-        padding: 14,
+        gap: spacing.md,
+        padding: spacing.md,
         ...(borderColor ? hairlineBorderLayout(1) : {}),
       }}
       style={{
@@ -50,7 +50,7 @@ export function NoteCard({ tone = 'neutral', title, body, actionLabel, onAction 
         style={{ tintColor: foreground }}
       />
 
-      <View layout={{ flex: 1, gap: 2 }}>
+      <View layout={{ flex: 1, gap: spacing.xxs }}>
         <Text
           color={foreground}
           fontSize={typography.titleMd.fontSize}

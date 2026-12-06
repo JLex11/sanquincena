@@ -76,7 +76,7 @@ export function ProjectionAnswer({ answer }: ProjectionAnswerProps) {
         }}
         style={{ background: colors.surfaceContainerLow, cornerRadius: radii.md }}
       >
-        <View layout={{ flex: 1, gap: 2 }}>
+        <View layout={{ flex: 1, gap: spacing.xxs }}>
           <Text
             color={colors.onSurfaceVariant}
             fontSize={typography.labelMd.fontSize}

@@ -161,6 +161,7 @@ export function RespaldoJsonSheet({
           <Text
             color={colors.onWarningContainer}
             fontSize={typography.bodySm.fontSize}
+            fontWeight={typography.bodySm.fontWeight}
             lineHeight={typography.bodySm.lineHeight}
           >
             Se conservó una copia original que la aplicación no pudo leer. Guárdala para recuperarla
@@ -195,6 +196,7 @@ export function RespaldoJsonSheet({
         <Text
           color={colors.onSurfaceVariant}
           fontSize={typography.bodySm.fontSize}
+          fontWeight={typography.bodySm.fontWeight}
           lineHeight={typography.bodySm.lineHeight}
         >
           Guarda un archivo JSON o selecciona uno para restaurarlo (máximo 10 MB, codificación
@@ -234,6 +236,7 @@ export function RespaldoJsonSheet({
           <Text
             color={error ? colors.error : colors.onSurface}
             fontSize={typography.bodySm.fontSize}
+            fontWeight={typography.bodySm.fontWeight}
             lineHeight={typography.bodySm.lineHeight}
           >
             {message}
@@ -286,6 +289,7 @@ export function RespaldoJsonSheet({
             <Text
               color={colors.onSurface}
               fontSize={typography.bodySm.fontSize}
+              fontWeight={typography.bodySm.fontWeight}
               lineHeight={typography.bodySm.lineHeight}
             >
               {confirmation === 'import'

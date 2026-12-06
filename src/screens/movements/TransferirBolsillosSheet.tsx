@@ -51,13 +51,19 @@ function PocketRow({
           style={{ tintColor: colors.primary }}
         />
       </View>
-      <View layout={{ flex: 1, gap: 2 }}>
-        <Text color={colors.onSurface} fontSize={typography.labelLg.fontSize} fontWeight="semibold">
+      <View layout={{ flex: 1, gap: spacing.xxs }}>
+        <Text
+          color={colors.onSurface}
+          fontSize={typography.labelLg.fontSize}
+          lineHeight={typography.labelLg.lineHeight}
+          fontWeight="semibold"
+        >
           {name}
         </Text>
         <Text
           color={colors.onSurfaceVariant}
           fontSize={typography.bodySm.fontSize}
+          fontWeight={typography.bodySm.fontWeight}
           lineHeight={typography.bodySm.lineHeight}
         >
           {source && balance >= 0
@@ -172,10 +178,16 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
                 color={colors.onSurface}
                 font={fonts.tabularBold}
                 fontSize={typography.titleLg.fontSize}
+                lineHeight={typography.titleLg.lineHeight}
               >
                 {formatCOP(completed.amount)}
               </Text>
-              <Text color={colors.onSurfaceVariant} fontSize={typography.bodySm.fontSize}>
+              <Text
+                color={colors.onSurfaceVariant}
+                fontSize={typography.bodySm.fontSize}
+                lineHeight={typography.bodySm.lineHeight}
+                fontWeight={typography.bodySm.fontWeight}
+              >
                 {completed.from === 'operating'
                   ? 'Operativa → Remunerado'
                   : 'Remunerado → Operativa'}{' '}
@@ -186,6 +198,7 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
           <Text
             color={colors.onSurfaceVariant}
             fontSize={typography.bodySm.fontSize}
+            fontWeight={typography.bodySm.fontWeight}
             lineHeight={typography.bodySm.lineHeight}
           >
             Tus saldos se actualizaron. El total de tu dinero no cambia.
@@ -205,6 +218,7 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
               <Text
                 color={colors.onSurface}
                 fontSize={typography.labelMd.fontSize}
+                lineHeight={typography.labelMd.lineHeight}
                 fontWeight="semibold"
               >
                 Desde
@@ -231,6 +245,7 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
             <Text
               color={colors.onSurface}
               fontSize={typography.labelMd.fontSize}
+              lineHeight={typography.labelMd.lineHeight}
               fontWeight="semibold"
             >
               Hacia
@@ -263,6 +278,7 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
               <Text
                 color={colors.onErrorContainer}
                 fontSize={typography.labelMd.fontSize}
+                lineHeight={typography.labelMd.lineHeight}
                 fontWeight="semibold"
               >
                 No se pudo transferir
@@ -270,6 +286,7 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
               <Text
                 color={colors.onErrorContainer}
                 fontSize={typography.bodySm.fontSize}
+                fontWeight={typography.bodySm.fontWeight}
                 lineHeight={typography.bodySm.lineHeight}
               >
                 {error}
@@ -283,6 +300,7 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
               <Text
                 color={colors.onPrimaryContainer}
                 fontSize={typography.labelMd.fontSize}
+                lineHeight={typography.labelMd.lineHeight}
                 fontWeight="semibold"
               >
                 Así quedarán tus saldos
@@ -305,6 +323,8 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
                   <Text
                     color={colors.onPrimaryContainer}
                     fontSize={typography.bodySm.fontSize}
+                    lineHeight={typography.bodySm.lineHeight}
+                    fontWeight={typography.bodySm.fontWeight}
                     layout={{ flexShrink: 1 }}
                   >
                     {name}
@@ -313,6 +333,7 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
                     color={colors.onPrimaryContainer}
                     font={fonts.tabularBold}
                     fontSize={typography.bodySm.fontSize}
+                    lineHeight={typography.bodySm.lineHeight}
                   >
                     {formatCOP(balance)}
                   </Text>
@@ -323,6 +344,7 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
             <Text
               color={colors.onSurfaceVariant}
               fontSize={typography.bodySm.fontSize}
+              fontWeight={typography.bodySm.fontWeight}
               lineHeight={typography.bodySm.lineHeight}
             >
               {sourceBalance <= 0

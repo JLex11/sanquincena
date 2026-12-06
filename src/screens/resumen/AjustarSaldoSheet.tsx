@@ -159,6 +159,7 @@ export function AjustarSaldoSheet() {
             color={colors.onWarningContainer}
             fontSize={typography.bodySm.fontSize}
             lineHeight={typography.bodySm.lineHeight}
+            fontWeight={typography.bodySm.fontWeight}
           >
             Este saldo total es menor que tu bolsillo remunerado; tu cuenta operativa quedará en
             sobregiro ({formatCOP(preview.nextOperating)}). Si retiraste de tu bolsillo remunerado,

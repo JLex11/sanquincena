@@ -347,7 +347,7 @@ function DropdownMenuRow({
         <Image
           image={icons.check}
           resizeMode="contain"
-          layout={{ width: 15, height: 15 }}
+          layout={{ width: 14, height: 14 }}
           style={{ tintColor: colors.primary }}
         />
       ) : null}
@@ -385,7 +385,7 @@ function ProfileMenuHeaderRow({ profileName, index, onPress }: ProfileMenuHeader
       style={{ cornerRadius: radii.md }}
     >
       <AvatarBadge name={profileName} size={34} />
-      <View layout={{ flex: 1, gap: 1 }}>
+      <View layout={{ flex: 1, gap: spacing.xxs }}>
         <Text
           color={colors.onSurface}
           fontSize={typography.titleMd.fontSize}
@@ -399,6 +399,7 @@ function ProfileMenuHeaderRow({ profileName, index, onPress }: ProfileMenuHeader
           color={colors.onSurfaceVariant}
           fontSize={typography.bodySm.fontSize}
           lineHeight={typography.bodySm.lineHeight}
+          fontWeight={typography.bodySm.fontWeight}
           numberOfLines={1}
         >
           Ver perfil y configuración

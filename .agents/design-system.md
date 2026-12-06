@@ -62,6 +62,7 @@ Reglas:
 - Orden de superficie: `background` → `surface` → `surfaceContainerLow` → `surfaceContainer` → `surfaceContainerHigh`. No se salta a `surfaceContainerHigh` para texto o contenido.
 - `primary` es acción y dato positivo; `tertiary` es deuda/interés; `error` es negativo, inválido o destructivo. No se intercambian.
 - `warningContainer` y `errorContainer` son fondos completos: el texto encima usa el par `onWarningContainer` / `onErrorContainer` o, para texto principal, `onSurface`; nunca un color de otra familia.
+- `warning` es relleno, trazo o borde. Para texto de advertencia se usa `onWarningContainer` (o `onSurface` sobre `warningContainer`); `warning` como color de texto no cumple contraste AA en modo claro.
 - `outlineVariant` es el borde por defecto; `outline` no se usa para divisores.
 - Prohibido usar un color de texto sobre un fondo sin token de contraste pareado.
 
@@ -69,15 +70,16 @@ Reglas:
 
 | Token                | Valor | Uso                                  |
 | -------------------- | ----- | ------------------------------------ |
+| `spacing.xxs`        | 2     | Micro gap dentro de una pila label–valor o icono–texto |
 | `spacing.xs`         | 4     | Separación label–valor, gaps mínimos |
 | `spacing.sm`         | 8     | Gap entre metadatos y acciones       |
 | `spacing.md`         | 12    | Padding de filas, campos y paneles   |
 | `spacing.lg`         | 16    | Padding por defecto de tarjeta       |
-| `spacing.xl`         | 24    | Separación entre secciones, vacíos   |
+| `spacing.xl`         | 24    | Bloques internos y vacíos            |
 | `spacing.section`    | 24    | Bloques de configuración             |
 | `spacing.pageMargin` | 16    | Margen horizontal de pantalla        |
 
-El margen horizontal de toda pantalla y sheet es `spacing.pageMargin`. El contenido de tarjeta no va de borde a borde: se usa `spacing.lg` salvo listas que deliberadamente usan `padding={0}` y filas con padding interno.
+El margen horizontal de toda pantalla y sheet es `spacing.pageMargin`. Las pantallas raíz usan `spacing.lg` entre secciones; `spacing.xl` y `spacing.section` quedan para bloques internos y vacíos. El contenido de tarjeta no va de borde a borde: `spacing.lg` por defecto, `spacing.md` para tarjetas densas y `padding={0}` para listas con filas de padding interno. Los valores fuera de la escala (6, 10, 14) solo se permiten como geometría de un control dentro de su primitiva, nunca como separación entre elementos.
 
 ### 2.3 Radios
 
@@ -85,7 +87,7 @@ El margen horizontal de toda pantalla y sheet es `spacing.pageMargin`. El conten
 | ---------------------------- | ------- | ----------------------------------- |
 | `radii.sm`                   | 6       | Badges                              |
 | `radii.default` / `radii.xl` | 10 / 20 | Reservados; no usar en UI nueva     |
-| `radii.md`                   | 12      | Inputs y contenedores de campo      |
+| `radii.md`                   | 12      | Inputs, contenedores de campo y filas de lista |
 | `radii.lg`                   | 16      | Tarjetas, sheets                    |
 | `radii.2xl`                  | 24      | Menú flotante de alta rápida        |
 | `radii.full`                 | 9999    | Botones, píldoras, switch, avatares |

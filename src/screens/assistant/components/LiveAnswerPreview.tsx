@@ -55,7 +55,7 @@ export function LiveAnswerPreview({ answer, onRespond, compact = false }: LiveAn
         <ScopeBadge scope={model.scope} />
       </View>
 
-      <View ref={summaryRef} layout={{ gap: 2 }}>
+      <View ref={summaryRef} layout={{ gap: spacing.xxs }}>
         <Text
           color={colors.onSurface}
           fontSize={typography.titleMd.fontSize}

@@ -124,6 +124,8 @@ export const darkPalette: ThemePalette = {
 }
 
 export const spacing = {
+  /** Micro separation inside a stacked label/value or icon/text pair. */
+  xxs: 2,
   xs: 4,
   sm: 8,
   md: 12,

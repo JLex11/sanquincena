@@ -490,7 +490,7 @@ export function MovimientoDetalleScreen({
                 fontSize={typography.bodyMd.fontSize}
                 lineHeight={typography.bodyMd.lineHeight}
               >
-                {`${isDeferred ? 'Saldo proyectado hoy' : 'Saldo resultante'} ${formatCOP(event.balanceAfter)}`}
+                {`Saldo ${formatCOP(event.balanceAfter)}`}
               </Text>
             </View>
           </View>
@@ -534,6 +534,7 @@ export function MovimientoDetalleScreen({
                   color={colors.error}
                   fontSize={typography.bodySm.fontSize}
                   lineHeight={typography.bodySm.lineHeight}
+                  fontWeight={typography.bodySm.fontWeight}
                 >
                   {operationError}
                 </Text>
@@ -543,6 +544,7 @@ export function MovimientoDetalleScreen({
                   color={colors.onSurfaceVariant}
                   fontSize={typography.bodySm.fontSize}
                   lineHeight={typography.bodySm.lineHeight}
+                  fontWeight={typography.bodySm.fontWeight}
                 >
                   Este pago antiguo no conserva todos sus detalles; la descripción y categoría
                   pueden corresponder a la regla actual.
@@ -553,6 +555,7 @@ export function MovimientoDetalleScreen({
                   color={colors.onSurfaceVariant}
                   fontSize={typography.bodySm.fontSize}
                   lineHeight={typography.bodySm.lineHeight}
+                  fontWeight={typography.bodySm.fontWeight}
                 >
                   Marcar como pagado aplica el movimiento al bolsillo hoy. Si ya está reflejado en
                   el saldo conciliado, elige «Ya incluido en mi saldo».
@@ -562,6 +565,7 @@ export function MovimientoDetalleScreen({
                   color={colors.onSurfaceVariant}
                   fontSize={typography.bodySm.fontSize}
                   lineHeight={typography.bodySm.lineHeight}
+                  fontWeight={typography.bodySm.fontWeight}
                 >
                   Para editar u omitir esta ocurrencia, primero márcala como pendiente.
                 </Text>

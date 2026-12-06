@@ -37,7 +37,7 @@ function IntroRow({ prompt, onPick }: IntroRowProps) {
         flexDirection: 'row',
         alignItems: 'center',
         gap: spacing.md,
-        padding: 14,
+        padding: spacing.md,
         ...hairlineBorderLayout(1),
       }}
       style={{

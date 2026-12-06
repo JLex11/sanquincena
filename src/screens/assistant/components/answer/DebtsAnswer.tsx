@@ -46,7 +46,7 @@ const DebtRow = memo(function DebtRow({ row }: { row: AnswerDebtRow }) {
         {row.name}
       </Text>
 
-      <View layout={{ alignItems: 'flex-end', gap: 2, flexShrink: 0 }}>
+      <View layout={{ alignItems: 'flex-end', gap: spacing.xxs, flexShrink: 0 }}>
         <Text
           color={colors.onSurfaceVariant}
           fontSize={typography.labelSm.fontSize}

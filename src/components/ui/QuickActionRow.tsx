@@ -45,13 +45,14 @@ export function QuickActionRow({ action, index, onSelect }: QuickActionRowProps)
         flexDirection: 'row',
         alignItems: 'center',
         gap: spacing.sm,
-        minHeight: 40,
+        minHeight: 44,
         paddingHorizontal: spacing.sm,
         paddingVertical: 6,
       }}
-      style={{ cornerRadius: radii.sm }}
+      // Same row radius as the other anchored menus: 16 panel − 4 padding = 12.
+      style={{ cornerRadius: radii.md }}
     >
-      <View layout={{ flex: 1, gap: 1 }}>
+      <View layout={{ flex: 1, gap: spacing.xxs }}>
         <Text
           color={colors.onSurface}
           fontSize={typography.labelMd.fontSize}
@@ -66,6 +67,7 @@ export function QuickActionRow({ action, index, onSelect }: QuickActionRowProps)
             color={colors.onSurfaceVariant}
             fontSize={typography.labelSm.fontSize}
             lineHeight={typography.labelSm.lineHeight}
+            fontWeight={typography.labelSm.fontWeight}
             numberOfLines={1}
           >
             {action.detail}

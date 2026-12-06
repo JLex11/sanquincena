@@ -183,7 +183,7 @@ function ReceiptStackRow({
         ref={viewRef}
         gestureRecognizers={gestureRecognizers}
         isUserInteractionEnabled
-        layout={{ flex: 1, gap: 2 }}
+        layout={{ flex: 1, gap: spacing.xxs }}
       >
         {model.busy ? (
           <View
@@ -203,7 +203,10 @@ function ReceiptStackRow({
         )}
 
         <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
-          <View layout={{ width: 6, height: 6 }} style={{ background: color, cornerRadius: 3 }} />
+          <View
+            layout={{ width: 6, height: 6 }}
+            style={{ background: color, cornerRadius: radii.full }}
+          />
           <Text
             color={color}
             fontSize={typography.labelSm.fontSize}
@@ -216,8 +219,9 @@ function ReceiptStackRow({
           </Text>
           {model.duplicate ? (
             <Text
-              color={colors.warning}
+              color={colors.onWarningContainer}
               fontSize={typography.labelSm.fontSize}
+              fontWeight={typography.labelSm.fontWeight}
               lineHeight={typography.labelSm.lineHeight}
               numberOfLines={1}
             >
@@ -235,6 +239,7 @@ function ReceiptStackRow({
           <Text
             color={colors.onSurfaceVariant}
             fontSize={typography.labelSm.fontSize}
+            fontWeight={typography.labelSm.fontWeight}
             lineHeight={typography.labelSm.lineHeight}
             numberOfLines={1}
           >
@@ -246,6 +251,7 @@ function ReceiptStackRow({
           <Text
             color={colors.error}
             fontSize={typography.labelSm.fontSize}
+            fontWeight={typography.labelSm.fontWeight}
             lineHeight={typography.labelSm.lineHeight}
             numberOfLines={2}
           >
@@ -254,7 +260,7 @@ function ReceiptStackRow({
         ) : null}
       </View>
 
-      <View layout={{ alignItems: 'flex-end', gap: 4, flexShrink: 0 }}>
+      <View layout={{ alignItems: 'flex-end', gap: spacing.xs, flexShrink: 0 }}>
         {model.amountLabel !== undefined ? (
           <Text
             color={model.amountIsIncome ? colors.primary : colors.onSurface}
@@ -318,10 +324,11 @@ export function ReceiptStackCard({ itemIds, onOpen }: ReceiptStackCardProps) {
 
   if (stack.length === 0) {
     return (
-      <Card variant="low" padding={14}>
+      <Card variant="low" padding={spacing.md}>
         <Text
           color={colors.onSurfaceVariant}
           fontSize={typography.bodySm.fontSize}
+          fontWeight={typography.bodySm.fontWeight}
           lineHeight={typography.bodySm.lineHeight}
           numberOfLines={2}
         >
@@ -336,10 +343,14 @@ export function ReceiptStackCard({ itemIds, onOpen }: ReceiptStackCardProps) {
   const hidden = stack.length - visible.length
 
   return (
-    <Card variant="surface" padding={14} layout={{ flexDirection: 'column', gap: spacing.sm }}>
+    <Card
+      variant="surface"
+      padding={spacing.md}
+      layout={{ flexDirection: 'column', gap: spacing.sm }}
+    >
       <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
         <StackThumbs items={stack} />
-        <View layout={{ flex: 1, gap: 2 }}>
+        <View layout={{ flex: 1, gap: spacing.xxs }}>
           <Text
             color={colors.onSurfaceVariant}
             fontSize={typography.labelMd.fontSize}
@@ -412,6 +423,7 @@ export function ReceiptStackCard({ itemIds, onOpen }: ReceiptStackCardProps) {
       <Text
         color={colors.onSurfaceVariant}
         fontSize={typography.labelSm.fontSize}
+        fontWeight={typography.labelSm.fontWeight}
         lineHeight={typography.labelSm.lineHeight}
         numberOfLines={1}
       >

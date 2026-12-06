@@ -139,6 +139,7 @@ export function BandejaItemCard({
           <Text
             color={colors.onSurfaceVariant}
             fontSize={typography.bodySm.fontSize}
+            fontWeight={typography.bodySm.fontWeight}
             lineHeight={typography.bodySm.lineHeight}
             numberOfLines={2}
           >
@@ -149,6 +150,7 @@ export function BandejaItemCard({
         <Text
           color={colors.onSurfaceVariant}
           fontSize={typography.bodySm.fontSize}
+          fontWeight={typography.bodySm.fontWeight}
           lineHeight={typography.bodySm.lineHeight}
         >
           {registeredCashCopy(
@@ -262,6 +264,7 @@ export function BandejaItemCard({
         <Text
           color={colors.onSurfaceVariant}
           fontSize={typography.bodySm.fontSize}
+          fontWeight={typography.bodySm.fontWeight}
           lineHeight={typography.bodySm.lineHeight}
           numberOfLines={2}
         >
@@ -273,6 +276,7 @@ export function BandejaItemCard({
         <Text
           color={colors.error}
           fontSize={typography.bodySm.fontSize}
+          fontWeight={typography.bodySm.fontWeight}
           lineHeight={typography.bodySm.lineHeight}
         >
           {reviewReason === 'card_payment' && matchedCard === undefined
@@ -285,6 +289,7 @@ export function BandejaItemCard({
         <Text
           color={colors.error}
           fontSize={typography.bodySm.fontSize}
+          fontWeight={typography.bodySm.fontWeight}
           lineHeight={typography.bodySm.lineHeight}
         >
           {item.error}
@@ -297,6 +302,7 @@ export function BandejaItemCard({
           <Text
             color={colors.error}
             fontSize={typography.bodySm.fontSize}
+            fontWeight={typography.bodySm.fontWeight}
             lineHeight={typography.bodySm.lineHeight}
           >
             {duplicateCopy(item.duplicateOf)}
@@ -317,6 +323,7 @@ export function BandejaItemCard({
           <Text
             color={colors.onSurfaceVariant}
             fontSize={typography.bodySm.fontSize}
+            fontWeight={typography.bodySm.fontWeight}
             lineHeight={typography.bodySm.lineHeight}
           >
             {isCardPurchase && matchedCard !== undefined

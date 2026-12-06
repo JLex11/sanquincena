@@ -130,7 +130,9 @@ export function SegmentedControl<T extends string>({
       layout={{
         flexDirection: 'row',
         alignItems: 'center',
-        padding: spacing.xs,
+        // 3 padding keeps the 38-high segment inside a 44 track, matching the
+        // height of Button and the text fields it sits next to.
+        padding: 3,
         gap: spacing.xs,
         ...(fullWidth ? { width: '100%' } : { alignSelf: 'flex-start' }),
         ...hairlineBorderLayout(1),

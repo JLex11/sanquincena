@@ -90,7 +90,7 @@ const EventRow = memo(function EventRow({
           paddingVertical: spacing.sm,
         }}
       >
-        <View layout={{ flex: 1, gap: 2 }}>
+        <View layout={{ flex: 1, gap: spacing.xxs }}>
           <Text
             color={colors.onSurfaceVariant}
             fontSize={typography.labelSm.fontSize}
@@ -208,7 +208,7 @@ export function EventsAnswer({ answer, onOpenFilter, onMarkPaid }: EventsAnswerP
         </Text>
         <View layout={{ alignItems: 'flex-end', gap: spacing.xs }}>
           {totalLabel ? (
-            <View layout={{ alignItems: 'flex-end', gap: 2 }}>
+            <View layout={{ alignItems: 'flex-end', gap: spacing.xxs }}>
               <Text
                 color={colors.onSurfaceVariant}
                 fontSize={typography.labelSm.fontSize}

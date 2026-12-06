@@ -159,7 +159,7 @@ function QuickAddOverlayHome({ anchorRaw, hidden, onClose, onSelect }: QuickAddO
           position: 'absolute',
           width: CARD_WIDTH,
           padding: spacing.sm,
-          gap: 2,
+          gap: spacing.xxs,
           ...horizontal,
           ...vertical,
           ...hairlineBorderLayout(1),

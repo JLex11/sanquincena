@@ -145,7 +145,12 @@ export function TextField({
           }}
         />
         {suffix && compactQuickActions ? (
-          <Text color={colors.onSurfaceVariant} fontSize={typography.labelMd.fontSize}>
+          <Text
+            color={colors.onSurfaceVariant}
+            fontSize={typography.labelMd.fontSize}
+            lineHeight={typography.labelMd.lineHeight}
+            fontWeight={typography.labelMd.fontWeight}
+          >
             {suffix}
           </Text>
         ) : null}

@@ -238,6 +238,7 @@ export function ChatComposer({
         <Text
           color={colors.onSurfaceVariant}
           fontSize={typography.bodySm.fontSize}
+          fontWeight={typography.bodySm.fontWeight}
           lineHeight={typography.bodySm.lineHeight}
           layout={{ paddingHorizontal: spacing.sm }}
         >

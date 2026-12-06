@@ -54,7 +54,7 @@ export function RecurrenceSuggestionRow({
         />
       </View>
 
-      <View layout={{ flex: 1, gap: 2 }}>
+      <View layout={{ flex: 1, gap: spacing.xxs }}>
         <Text
           color={colors.onSurface}
           fontSize={typography.labelMd.fontSize}

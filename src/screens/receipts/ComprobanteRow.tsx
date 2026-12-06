@@ -111,7 +111,7 @@ export function ComprobanteRow({ item, isLast = false, onOpen }: ComprobanteRowP
           )}
         </View>
 
-        <View layout={{ flex: 1, gap: 3 }}>
+        <View layout={{ flex: 1, gap: spacing.xs }}>
           <View
             layout={{
               flexDirection: 'row',
@@ -160,6 +160,7 @@ export function ComprobanteRow({ item, isLast = false, onOpen }: ComprobanteRowP
             <Text
               color={colors.onSurfaceVariant}
               fontSize={typography.bodySm.fontSize}
+              fontWeight={typography.bodySm.fontWeight}
               lineHeight={typography.bodySm.lineHeight}
               numberOfLines={1}
             >
@@ -174,7 +175,10 @@ export function ComprobanteRow({ item, isLast = false, onOpen }: ComprobanteRowP
               gap: spacing.xs,
             }}
           >
-            <View layout={{ width: 6, height: 6 }} style={{ background: color, cornerRadius: 3 }} />
+            <View
+              layout={{ width: 6, height: 6 }}
+              style={{ background: color, cornerRadius: radii.full }}
+            />
             <Text
               color={color}
               fontSize={typography.labelSm.fontSize}
@@ -186,8 +190,9 @@ export function ComprobanteRow({ item, isLast = false, onOpen }: ComprobanteRowP
             </Text>
             {item.duplicateOf !== undefined ? (
               <Text
-                color={colors.warning}
+                color={colors.onWarningContainer}
                 fontSize={typography.labelSm.fontSize}
+                fontWeight={typography.labelSm.fontWeight}
                 lineHeight={typography.labelSm.lineHeight}
                 numberOfLines={1}
               >

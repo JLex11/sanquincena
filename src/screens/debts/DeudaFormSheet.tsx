@@ -261,6 +261,7 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
           <Text
             color={colors.onSurfaceVariant}
             fontSize={typography.bodySm.fontSize}
+            fontWeight={typography.bodySm.fontWeight}
             lineHeight={typography.bodySm.lineHeight}
           >
             Define los días del mes para {kind === 'credit_card' ? 'tu tarjeta' : 'tu préstamo'}.
@@ -296,6 +297,7 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
           <Text
             color={colors.onSurfaceVariant}
             fontSize={typography.bodySm.fontSize}
+            fontWeight={typography.bodySm.fontWeight}
             lineHeight={typography.bodySm.lineHeight}
           >
             Si el mes tiene menos días, se usa el último día disponible.
@@ -307,6 +309,7 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
           <Text
             color={colors.onSurfaceVariant}
             fontSize={typography.bodyMd.fontSize}
+            fontWeight={typography.bodyMd.fontWeight}
             lineHeight={typography.bodyMd.lineHeight}
           >
             ¿Eliminar {existing.name}? Se borrarán su cronograma y el historial de abonos.
@@ -406,6 +409,7 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
             <Text
               color={colors.onSurfaceVariant}
               fontSize={typography.bodySm.fontSize}
+              fontWeight={typography.bodySm.fontWeight}
               lineHeight={typography.bodySm.lineHeight}
             >
               {paymentStrategy === 'full_cycle'
@@ -478,6 +482,7 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
                     <Text
                       color={colors.onPrimaryContainer}
                       fontSize={typography.labelSm.fontSize}
+                      lineHeight={typography.labelSm.lineHeight}
                       fontWeight="semibold"
                     >
                       {schedulePreview.payoffMonths !== null

@@ -529,7 +529,7 @@ export const ProjectionChart = memo(function ProjectionChart({
                 x={PAD_X + 4}
                 y={Math.max(12, geometry.floorY - 5)}
                 text={`Piso ${formatCOP(liquidityFloor, { compact: true })}`}
-                color={colors.warning}
+                color={colors.onWarningContainer}
                 fontSize={10}
               />
             </Group>

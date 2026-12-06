@@ -21,7 +21,7 @@ export function ProjectionSparkline({
   points,
   height = PROJECTION_SPARKLINE_HEIGHT,
 }: ProjectionSparklineProps) {
-  const { colors, radii } = useTheme()
+  const { colors, radii, spacing } = useTheme()
   const summaryRef = useRef<ViewRef | null>(null)
   const chartHeight =
     Number.isFinite(height) && height > 0
@@ -62,7 +62,7 @@ export function ProjectionSparkline({
           height: chartHeight,
           flexDirection: 'row',
           alignItems: 'flex-end',
-          gap: 1,
+          gap: spacing.xxs,
         }}
       >
         {bars.map((bar) => (

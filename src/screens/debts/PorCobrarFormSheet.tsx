@@ -100,12 +100,18 @@ function CollectionChoice({
         ) : null}
       </View>
       <View layout={{ flex: 1, gap: spacing.xs }}>
-        <Text color={colors.onSurface} fontSize={typography.labelLg.fontSize} fontWeight="semibold">
+        <Text
+          color={colors.onSurface}
+          fontSize={typography.labelLg.fontSize}
+          lineHeight={typography.labelLg.lineHeight}
+          fontWeight="semibold"
+        >
           {title}
         </Text>
         <Text
           color={colors.onSurfaceVariant}
           fontSize={typography.bodySm.fontSize}
+          fontWeight={typography.bodySm.fontWeight}
           lineHeight={typography.bodySm.lineHeight}
         >
           {detail}
@@ -263,10 +269,20 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
         />
       ) : context === 'collect' && existing ? (
         <>
-          <Text color={colors.onSurface} fontSize={typography.bodyMd.fontSize}>
+          <Text
+            color={colors.onSurface}
+            fontSize={typography.bodyMd.fontSize}
+            lineHeight={typography.bodyMd.lineHeight}
+            fontWeight={typography.bodyMd.fontWeight}
+          >
             {existing.debtor} · {existing.title} · {formatCOP(existing.amount)}
           </Text>
-          <Text color={colors.onSurfaceVariant} fontSize={typography.bodySm.fontSize}>
+          <Text
+            color={colors.onSurfaceVariant}
+            fontSize={typography.bodySm.fontSize}
+            lineHeight={typography.bodySm.lineHeight}
+            fontWeight={typography.bodySm.fontWeight}
+          >
             ¿Este dinero ya está incluido en tu saldo real?
           </Text>
           <CollectionChoice
@@ -292,12 +308,18 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
         </>
       ) : context === 'reverse' && existing ? (
         <>
-          <Text color={colors.onSurface} fontSize={typography.bodyMd.fontSize}>
+          <Text
+            color={colors.onSurface}
+            fontSize={typography.bodyMd.fontSize}
+            lineHeight={typography.bodyMd.lineHeight}
+            fontWeight={typography.bodyMd.fontWeight}
+          >
             {existing.debtor} · {existing.title} · {formatCOP(existing.amount)}
           </Text>
           <Text
             color={colors.onSurfaceVariant}
             fontSize={typography.bodyMd.fontSize}
+            fontWeight={typography.bodyMd.fontWeight}
             lineHeight={typography.bodyMd.lineHeight}
           >
             {existing.collectionCredit
@@ -321,6 +343,7 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
               <Text
                 color={colors.onSurfaceVariant}
                 fontSize={typography.bodyMd.fontSize}
+                fontWeight={typography.bodyMd.fontWeight}
                 lineHeight={typography.bodyMd.lineHeight}
               >
                 Al crear «{existing.title}» se descontaron{' '}
@@ -344,6 +367,7 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
             <Text
               color={colors.onSurfaceVariant}
               fontSize={typography.bodyMd.fontSize}
+              fontWeight={typography.bodyMd.fontWeight}
               lineHeight={typography.bodyMd.lineHeight}
             >
               ¿Eliminar «{existing.title}»? Se quitará de tus cuentas por cobrar. Los movimientos ya
@@ -368,6 +392,7 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
           <Text
             color={colors.onSurfaceVariant}
             fontSize={typography.bodyMd.fontSize}
+            fontWeight={typography.bodyMd.fontWeight}
             lineHeight={typography.bodyMd.lineHeight}
           >
             Guarda los cambios antes de{' '}
@@ -455,6 +480,7 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
               <Text
                 color={colors.onSurfaceVariant}
                 fontSize={typography.bodySm.fontSize}
+                fontWeight={typography.bodySm.fontWeight}
                 lineHeight={typography.bodySm.lineHeight}
               >
                 {deductFromBalance

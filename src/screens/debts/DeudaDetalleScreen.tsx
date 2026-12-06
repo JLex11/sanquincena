@@ -216,7 +216,7 @@ export function DeudaDetalleScreen({ navigation, route }: DeudaDetalleScreenProp
               </View>
             </View>
 
-            <View layout={{ gap: 2 }}>
+            <View layout={{ gap: spacing.xxs }}>
               <Text
                 color={colors.onSurfaceVariant}
                 fontSize={typography.labelMd.fontSize}
@@ -243,7 +243,7 @@ export function DeudaDetalleScreen({ navigation, route }: DeudaDetalleScreenProp
                 gap: spacing.md,
               }}
             >
-              <View layout={{ flex: 1, gap: 2 }}>
+              <View layout={{ flex: 1, gap: spacing.xxs }}>
                 <Text
                   color={colors.onSurfaceVariant}
                   fontSize={typography.labelSm.fontSize}
@@ -262,7 +262,7 @@ export function DeudaDetalleScreen({ navigation, route }: DeudaDetalleScreenProp
                 </Text>
               </View>
 
-              <View layout={{ flex: 1, gap: 2 }}>
+              <View layout={{ flex: 1, gap: spacing.xxs }}>
                 <Text
                   color={colors.onSurfaceVariant}
                   fontSize={typography.labelSm.fontSize}
@@ -285,7 +285,7 @@ export function DeudaDetalleScreen({ navigation, route }: DeudaDetalleScreenProp
                 </Text>
               </View>
 
-              <View layout={{ flex: 1, gap: 2 }}>
+              <View layout={{ flex: 1, gap: spacing.xxs }}>
                 <Text
                   color={colors.onSurfaceVariant}
                   fontSize={typography.labelSm.fontSize}
@@ -354,6 +354,7 @@ export function DeudaDetalleScreen({ navigation, route }: DeudaDetalleScreenProp
               <Text
                 color={colors.onSurface}
                 fontSize={typography.bodyMd.fontSize}
+                fontWeight={typography.bodyMd.fontWeight}
                 lineHeight={typography.bodyMd.lineHeight}
               >
                 {`Próxima cuota: ${formatCOP(nextInstallment.payment)} · ${safeFormatSpanishDate(nextInstallment.dateISO)}${hasStatementOverride ? ' (extracto ajustado)' : ''}`}
@@ -451,6 +452,7 @@ export function DeudaDetalleScreen({ navigation, route }: DeudaDetalleScreenProp
               <Text
                 color={colors.onSurfaceVariant}
                 fontSize={typography.bodySm.fontSize}
+                fontWeight={typography.bodySm.fontWeight}
                 lineHeight={typography.bodySm.lineHeight}
               >
                 {alreadyIncluded
@@ -486,6 +488,7 @@ export function DeudaDetalleScreen({ navigation, route }: DeudaDetalleScreenProp
             <Text
               color={colors.onSurfaceVariant}
               fontSize={typography.bodySm.fontSize}
+              fontWeight={typography.bodySm.fontWeight}
               lineHeight={typography.bodySm.lineHeight}
             >
               {isSettled ? 'No hay cuotas pendientes.' : 'Activa la deuda para registrar cuotas.'}
@@ -496,6 +499,7 @@ export function DeudaDetalleScreen({ navigation, route }: DeudaDetalleScreenProp
               <Text
                 color={colors.onSurfaceVariant}
                 fontSize={typography.bodySm.fontSize}
+                fontWeight={typography.bodySm.fontWeight}
                 lineHeight={typography.bodySm.lineHeight}
               >
                 {`Última cuota registrada: ${formatCOP(lastPayment.payment)} · vencimiento ${safeFormatSpanishDate(lastPayment.dueDateISO)}. Puedes deshacerla si el saldo no cambió después.`}
@@ -518,6 +522,7 @@ export function DeudaDetalleScreen({ navigation, route }: DeudaDetalleScreenProp
                 <Text
                   color={colors.onSurfaceVariant}
                   fontSize={typography.bodySm.fontSize}
+                  fontWeight={typography.bodySm.fontWeight}
                   lineHeight={typography.bodySm.lineHeight}
                 >
                   {lastPayment.cashDebited
@@ -536,12 +541,22 @@ export function DeudaDetalleScreen({ navigation, route }: DeudaDetalleScreenProp
             />
           ) : null}
           {operationError ? (
-            <Text color={colors.error} fontSize={typography.bodySm.fontSize}>
+            <Text
+              color={colors.error}
+              fontSize={typography.bodySm.fontSize}
+              lineHeight={typography.bodySm.lineHeight}
+              fontWeight={typography.bodySm.fontWeight}
+            >
               {operationError}
             </Text>
           ) : null}
           {operationMessage ? (
-            <Text color={colors.primary} fontSize={typography.bodySm.fontSize}>
+            <Text
+              color={colors.primary}
+              fontSize={typography.bodySm.fontSize}
+              lineHeight={typography.bodySm.lineHeight}
+              fontWeight={typography.bodySm.fontWeight}
+            >
               {operationMessage}
             </Text>
           ) : null}
@@ -574,6 +589,7 @@ export function DeudaDetalleScreen({ navigation, route }: DeudaDetalleScreenProp
               <Text
                 color={colors.error}
                 fontSize={typography.bodySm.fontSize}
+                fontWeight={typography.bodySm.fontWeight}
                 lineHeight={typography.bodySm.lineHeight}
               >
                 Se eliminarán la deuda y su historial. Esta acción no se puede deshacer.
@@ -654,6 +670,7 @@ export function DeudaDetalleScreen({ navigation, route }: DeudaDetalleScreenProp
                       <Text
                         color={colors.onSurfaceVariant}
                         fontSize={typography.bodySm.fontSize}
+                        fontWeight={typography.bodySm.fontWeight}
                         lineHeight={typography.bodySm.lineHeight}
                       >
                         {`${plan.category} · Cuota ${plan.installmentsPaid}/${plan.installmentsTotal} · Saldo ${formatCOP(plan.remainingPrincipal)} · Termina ${safeFormatSpanishDate(lastDue)}`}
@@ -728,7 +745,7 @@ export function DeudaDetalleScreen({ navigation, route }: DeudaDetalleScreenProp
                       gap: spacing.md,
                     }}
                   >
-                    <View layout={{ flex: 1, gap: 2 }}>
+                    <View layout={{ flex: 1, gap: spacing.xxs }}>
                       <Text
                         color={colors.onSurface}
                         fontSize={typography.titleMd.fontSize}

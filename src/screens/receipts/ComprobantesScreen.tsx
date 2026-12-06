@@ -131,6 +131,7 @@ export function ComprobantesScreen() {
         <Text
           color={colors.onSurfaceVariant}
           fontSize={typography.bodySm.fontSize}
+          fontWeight={typography.bodySm.fontWeight}
           lineHeight={typography.bodySm.lineHeight}
           numberOfLines={2}
         >
@@ -138,12 +139,22 @@ export function ComprobantesScreen() {
         </Text>
 
         {message !== '' ? (
-          <Text color={colors.primary} fontSize={typography.bodySm.fontSize}>
+          <Text
+            color={colors.primary}
+            fontSize={typography.bodySm.fontSize}
+            lineHeight={typography.bodySm.lineHeight}
+            fontWeight={typography.bodySm.fontWeight}
+          >
             {message}
           </Text>
         ) : null}
         {error !== '' ? (
-          <Text color={colors.error} fontSize={typography.bodySm.fontSize}>
+          <Text
+            color={colors.error}
+            fontSize={typography.bodySm.fontSize}
+            lineHeight={typography.bodySm.lineHeight}
+            fontWeight={typography.bodySm.fontWeight}
+          >
             {error}
           </Text>
         ) : null}
@@ -157,25 +168,25 @@ export function ComprobantesScreen() {
         <ScrollViewContent
           layout={{
             paddingBottom: spacing.lg,
+            ...(empty ? ({ flexGrow: 1, justifyContent: 'center' } as const) : {}),
           }}
         >
           {empty ? (
             <View
               layout={{
                 alignItems: 'center',
-                paddingTop: 72,
                 paddingHorizontal: spacing.xl,
                 gap: spacing.md,
               }}
             >
               <View
-                layout={{ width: 72, height: 72, alignItems: 'center', justifyContent: 'center' }}
+                layout={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}
                 style={{ background: colors.primaryContainer, cornerRadius: radii.full }}
               >
                 <Image
                   image={icons.camera}
                   resizeMode="contain"
-                  layout={{ width: 30, height: 30 }}
+                  layout={{ width: 22, height: 22 }}
                   style={{ tintColor: colors.primary }}
                 />
               </View>
@@ -192,6 +203,7 @@ export function ComprobantesScreen() {
                 <Text
                   color={colors.onSurfaceVariant}
                   fontSize={typography.bodyMd.fontSize}
+                  fontWeight={typography.bodyMd.fontWeight}
                   lineHeight={typography.bodyMd.lineHeight}
                   textAlign="center"
                 >

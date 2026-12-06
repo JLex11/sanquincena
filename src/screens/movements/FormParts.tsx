@@ -63,6 +63,7 @@ export function FormMessage({ text, error = false }: { text: string; error?: boo
       <Text
         color={error ? colors.error : colors.onSurfaceVariant}
         fontSize={typography.bodySm.fontSize}
+        fontWeight={typography.bodySm.fontWeight}
         lineHeight={typography.bodySm.lineHeight}
       >
         {text}

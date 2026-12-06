@@ -738,6 +738,7 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
           <Text
             color={colors.onSurfaceVariant}
             fontSize={typography.bodySm.fontSize}
+            fontWeight={typography.bodySm.fontWeight}
             lineHeight={typography.bodySm.lineHeight}
           >
             {isCardPurchase
@@ -752,6 +753,7 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
                   <Text
                     color={colors.onWarningContainer}
                     fontSize={typography.bodySm.fontSize}
+                    fontWeight={typography.bodySm.fontWeight}
                     lineHeight={typography.bodySm.lineHeight}
                   >
                     Se eliminarán también las excepciones y marcas de este movimiento.

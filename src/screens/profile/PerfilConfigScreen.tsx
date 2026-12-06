@@ -120,7 +120,7 @@ function SettingsActionRow({
           gap: spacing.md,
         }}
       >
-        <View layout={{ flex: 1, gap: 2 }}>
+        <View layout={{ flex: 1, gap: spacing.xxs }}>
           <Text
             color={destructive ? colors.error : colors.onSurface}
             fontSize={typography.titleMd.fontSize}
@@ -276,7 +276,7 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
             paddingHorizontal: spacing.pageMargin,
             paddingTop: spacing.lg,
             paddingBottom: Math.max(insets.bottom, 20) + keyboardInset + spacing.xl,
-            gap: spacing.section,
+            gap: spacing.lg,
           }}
         >
           {/* Profile identity & optional local display name */}
@@ -290,7 +290,7 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
                 }}
               >
                 <AvatarBadge name={profileName} size={52} />
-                <View layout={{ flex: 1, gap: 2 }}>
+                <View layout={{ flex: 1, gap: spacing.xxs }}>
                   <Text
                     color={colors.onSurface}
                     fontSize={typography.headlineMd.fontSize}
@@ -303,6 +303,7 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
                   <Text
                     color={colors.onSurfaceVariant}
                     fontSize={typography.bodySm.fontSize}
+                    fontWeight={typography.bodySm.fontWeight}
                     lineHeight={typography.bodySm.lineHeight}
                     numberOfLines={1}
                   >
@@ -394,7 +395,7 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
                     gap: spacing.md,
                   }}
                 >
-                  <View layout={{ flex: 1, gap: 2 }}>
+                  <View layout={{ flex: 1, gap: spacing.xxs }}>
                     <Text
                       color={colors.onSurface}
                       fontSize={typography.titleMd.fontSize}
@@ -440,6 +441,7 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
                 <Text
                   color={colors.onSurfaceVariant}
                   fontSize={typography.bodySm.fontSize}
+                  fontWeight={typography.bodySm.fontWeight}
                   lineHeight={typography.bodySm.lineHeight}
                 >
                   Requiere una notificación permanente mientras la burbuja esté activa.
@@ -490,6 +492,7 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
                   <Text
                     color={colors.onSurfaceVariant}
                     fontSize={typography.bodySm.fontSize}
+                    fontWeight={typography.bodySm.fontWeight}
                     lineHeight={typography.bodySm.lineHeight}
                     numberOfLines={3}
                   >
@@ -523,6 +526,7 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
                 <Text
                   color={colors.onSurfaceVariant}
                   fontSize={typography.bodySm.fontSize}
+                  fontWeight={typography.bodySm.fontWeight}
                   lineHeight={typography.bodySm.lineHeight}
                 >
                   Los mensajes detectados quedan en la bandeja para que los confirmes o ignores.
@@ -553,6 +557,7 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
               <Text
                 color={colors.onSurfaceVariant}
                 fontSize={typography.bodySm.fontSize}
+                fontWeight={typography.bodySm.fontWeight}
                 lineHeight={typography.bodySm.lineHeight}
               >
                 Solo se leen las notificaciones de las apps seleccionadas. Nada sale del teléfono.
@@ -593,6 +598,7 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
               <Text
                 color={colors.onSurfaceVariant}
                 fontSize={typography.bodySm.fontSize}
+                fontWeight={typography.bodySm.fontWeight}
                 lineHeight={typography.bodySm.lineHeight}
               >
                 Solo se registra cuando el total, la fecha y el comercio están claros. Si hay dudas,
@@ -603,6 +609,7 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
             <Text
               color={colors.onSurfaceVariant}
               fontSize={typography.bodySm.fontSize}
+              fontWeight={typography.bodySm.fontWeight}
               lineHeight={typography.bodySm.lineHeight}
             >
               {`El OCR se ejecuta en el teléfono. Las imágenes se guardan ${receiptSettings.imageRetentionDays} días y luego se eliminan. Nada sale del dispositivo.`}
@@ -635,6 +642,7 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
                 <Text
                   color={colors.onSurface}
                   fontSize={typography.bodyMd.fontSize}
+                  fontWeight={typography.bodyMd.fontWeight}
                   lineHeight={typography.bodyMd.lineHeight}
                 >
                   Se conservó una copia original que la aplicación no pudo leer. Guárdala antes de
@@ -677,6 +685,7 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
             <Text
               color={colors.onSurfaceVariant}
               fontSize={typography.bodySm.fontSize}
+              fontWeight={typography.bodySm.fontWeight}
               lineHeight={typography.bodySm.lineHeight}
             >
               Toda tu información financiera se almacena de forma síncrona y privada en este

@@ -223,6 +223,7 @@ export function ExcepcionPuntualSheet({
               color={colors.error}
               fontSize={typography.bodySm.fontSize}
               lineHeight={typography.bodySm.lineHeight}
+              fontWeight={typography.bodySm.fontWeight}
             >
               {operationError}
             </Text>
@@ -232,6 +233,7 @@ export function ExcepcionPuntualSheet({
               color={colors.error}
               fontSize={typography.bodySm.fontSize}
               lineHeight={typography.bodySm.lineHeight}
+              fontWeight={typography.bodySm.fontWeight}
             >
               Marca esta ocurrencia como pendiente antes de editarla u omitirla.
             </Text>
@@ -295,6 +297,7 @@ export function ExcepcionPuntualSheet({
             color={colors.onWarningContainer}
             fontSize={typography.bodySm.fontSize}
             lineHeight={typography.bodySm.lineHeight}
+            fontWeight={typography.bodySm.fontWeight}
           >
             Ocurrencia marcada como omitida: no sumará ni restará dinero en tu proyección. Puedes
             desactivar "Omitir esta vez" para editar monto o fecha.

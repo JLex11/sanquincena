@@ -49,7 +49,7 @@ export function ClarifyCard({ missing, onOpenForm }: ClarifyCardProps) {
   return (
     <Card
       variant="low"
-      padding={14}
+      padding={spacing.md}
       layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}
     >
       <View
@@ -66,7 +66,7 @@ export function ClarifyCard({ missing, onOpenForm }: ClarifyCardProps) {
         </Text>
       </View>
 
-      <View layout={{ flex: 1, gap: 2 }}>
+      <View layout={{ flex: 1, gap: spacing.xxs }}>
         <Text
           color={colors.onSurface}
           fontSize={typography.titleMd.fontSize}

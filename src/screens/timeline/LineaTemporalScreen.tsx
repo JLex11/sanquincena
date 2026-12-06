@@ -117,12 +117,12 @@ const MONTH_HEADER_ROW_LAYOUT: LayoutProps = {
 
 const MONTH_HEADER_TITLE_COL_LAYOUT: LayoutProps = {
   flex: 1,
-  gap: 2,
+  gap: spacing.xxs,
 }
 
 const ROW_OUTER_LAYOUT: LayoutProps = {
   paddingHorizontal: spacing.pageMargin,
-  paddingBottom: spacing.xs + 2,
+  paddingBottom: spacing.sm,
 }
 
 const ROW_CARD_LAYOUT: LayoutProps = {
@@ -184,16 +184,16 @@ const ROW_DETAIL_LAYOUT: LayoutProps = {
 
 const ROW_TEXT_COL_LAYOUT: LayoutProps = {
   flex: 1,
-  gap: 3,
+  gap: spacing.xs,
 }
 
 const ROW_AMOUNT_COL_LAYOUT: LayoutProps = {
   alignItems: 'flex-end',
-  gap: 2,
+  gap: spacing.xxs,
 }
 
 const ROW_BADGE_LAYOUT: LayoutProps = {
-  marginTop: 2,
+  marginTop: spacing.xxs,
 }
 
 const EMPTY_RECOGNIZERS: never[] = []
@@ -957,7 +957,7 @@ export function LineaTemporalScreen({
                   <FloatingPill
                     onPress={handleClearCriteria}
                     accessibilityLabel={`Filtros activos: ${activeFilterSummary}. Limpiar filtros`}
-                    layout={{ height: 38, maxWidth: '100%' }}
+                    layout={{ maxWidth: '100%' }}
                   >
                     <View
                       layout={{
@@ -992,7 +992,12 @@ export function LineaTemporalScreen({
                 </View>
               ) : null}
               {paymentError ? (
-                <Text color={colors.error} fontSize={typography.bodySm.fontSize}>
+                <Text
+                  color={colors.error}
+                  fontSize={typography.bodySm.fontSize}
+                  lineHeight={typography.bodySm.lineHeight}
+                  fontWeight={typography.bodySm.fontWeight}
+                >
                   {paymentError}
                 </Text>
               ) : null}

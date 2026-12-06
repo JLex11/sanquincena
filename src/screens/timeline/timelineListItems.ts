@@ -173,8 +173,11 @@ export function timelineRowText(data: EventRowItemData): TimelineRowText {
   }
 
   const dateShort = formatSpanishDate(data.scheduledDateISO, 'short')
-  const subtitle = `${isDeferred ? (data.paid ? 'Previsto · ' : 'Vencido · ') : ''}${sourceLabel(data)}`
-  const formattedBalanceAfter = `${isDeferred ? 'Saldo proyectado hoy' : 'Saldo'} ${formatCOP(data.balanceAfter)}`
+  // Join only the parts that exist: a row without a category must not end in a dangling "·".
+  const subtitle = [...(isDeferred ? [data.paid ? 'Previsto' : 'Vencido'] : []), sourceLabel(data)]
+    .filter((part) => part !== '')
+    .join(' · ')
+  const formattedBalanceAfter = `Saldo ${formatCOP(data.balanceAfter)}`
 
   const result: TimelineRowText = {
     dateShort,

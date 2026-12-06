@@ -164,7 +164,7 @@ const RuleRow = memo(function RuleRow({ rule, isLast, onEdit }: RuleRowProps) {
             gap: spacing.md,
           }}
         >
-          <View layout={{ flex: 1, gap: 2 }}>
+          <View layout={{ flex: 1, gap: spacing.xxs }}>
             <View
               layout={{
                 flexDirection: 'row',
@@ -306,7 +306,7 @@ export function MovimientosYBolsillosScreen({
             paddingHorizontal: spacing.pageMargin,
             paddingTop: getFloatingHeaderContentOffset(insets.top),
             paddingBottom: getFloatingBottomContentOffset(insets.bottom) + QUICK_ADD_CONTENT_INSET,
-            gap: spacing.xl,
+            gap: spacing.lg,
           }}
         >
           {/* Section 1: Bolsillos */}
@@ -319,7 +319,7 @@ export function MovimientosYBolsillosScreen({
                 gap: spacing.md,
               }}
             >
-              <View layout={{ flex: 1, gap: 2 }}>
+              <View layout={{ flex: 1, gap: spacing.xxs }}>
                 <Text
                   color={colors.onSurface}
                   fontSize={typography.headlineMd.fontSize}
@@ -365,7 +365,7 @@ export function MovimientosYBolsillosScreen({
                   gap: spacing.md,
                 }}
               >
-                <View layout={{ flex: 1, gap: 2 }}>
+                <View layout={{ flex: 1, gap: spacing.xxs }}>
                   <Text
                     color={colors.onSurface}
                     fontSize={typography.titleMd.fontSize}
@@ -417,7 +417,7 @@ export function MovimientosYBolsillosScreen({
                     gap: spacing.md,
                   }}
                 >
-                  <View layout={{ flex: 1, gap: 2 }}>
+                  <View layout={{ flex: 1, gap: spacing.xxs }}>
                     <Text
                       color={colors.onSurface}
                       fontSize={typography.titleMd.fontSize}
@@ -494,7 +494,7 @@ export function MovimientosYBolsillosScreen({
                             gap: spacing.sm,
                           }}
                         >
-                          <View layout={{ flex: 1, gap: 1 }}>
+                          <View layout={{ flex: 1, gap: spacing.xxs }}>
                             <Text
                               color={colors.onSurface}
                               fontSize={typography.bodySm.fontSize}
@@ -553,6 +553,8 @@ export function MovimientosYBolsillosScreen({
                           <Text
                             color={colors.onSurfaceVariant}
                             fontSize={typography.bodySm.fontSize}
+                            lineHeight={typography.bodySm.lineHeight}
+                            fontWeight={typography.bodySm.fontWeight}
                           >
                             Se moverá el dinero entre los bolsillos con fecha de hoy.
                           </Text>
@@ -561,7 +563,12 @@ export function MovimientosYBolsillosScreen({
                     )
                   })}
                   {transferError ? (
-                    <Text color={colors.error} fontSize={typography.bodySm.fontSize}>
+                    <Text
+                      color={colors.error}
+                      fontSize={typography.bodySm.fontSize}
+                      lineHeight={typography.bodySm.lineHeight}
+                      fontWeight={typography.bodySm.fontWeight}
+                    >
                       {transferError}
                     </Text>
                   ) : null}
@@ -574,6 +581,7 @@ export function MovimientosYBolsillosScreen({
                   <Text
                     color={colors.onSurface}
                     fontSize={typography.labelMd.fontSize}
+                    lineHeight={typography.labelMd.lineHeight}
                     fontWeight={typography.labelMd.fontWeight}
                   >{`Transferencias realizadas (${completedTransfers.length})`}</Text>
                   {completedTransfers.map((tr) => (
@@ -581,6 +589,8 @@ export function MovimientosYBolsillosScreen({
                       key={tr.id}
                       color={colors.onSurfaceVariant}
                       fontSize={typography.bodySm.fontSize}
+                      lineHeight={typography.bodySm.lineHeight}
+                      fontWeight={typography.bodySm.fontWeight}
                     >{`${formatSpanishDate(tr.completedAtISO!, 'medium')} · ${tr.from === 'operating' ? 'Operativa → Remunerado' : 'Remunerado → Operativa'} · ${formatCOP(tr.amount)}`}</Text>
                   ))}
                 </View>
@@ -599,6 +609,7 @@ export function MovimientosYBolsillosScreen({
               <Text
                 color={colors.onSurfaceVariant}
                 fontSize={typography.bodySm.fontSize}
+                fontWeight={typography.bodySm.fontWeight}
                 lineHeight={typography.bodySm.lineHeight}
               >
                 {receiptOpenCount === 0
@@ -633,6 +644,7 @@ export function MovimientosYBolsillosScreen({
               <Text
                 color={colors.onSurfaceVariant}
                 fontSize={typography.bodySm.fontSize}
+                fontWeight={typography.bodySm.fontWeight}
                 lineHeight={typography.bodySm.lineHeight}
               >
                 Pega un mensaje de Bancolombia y lo convertimos en un movimiento.
@@ -657,6 +669,7 @@ export function MovimientosYBolsillosScreen({
               <Text
                 color={colors.onSurfaceVariant}
                 fontSize={typography.bodySm.fontSize}
+                fontWeight={typography.bodySm.fontWeight}
                 lineHeight={typography.bodySm.lineHeight}
               >
                 {pendingCount === 0

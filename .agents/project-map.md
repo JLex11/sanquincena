@@ -11,7 +11,7 @@
 > (UI y tokens), [motion.md](motion.md) (animaciones y recetas), [docs/patches.md](../docs/patches.md)
 > (parches de NitroUI), [README.md](../README.md) (producto).
 >
-> Revisión: 2026-12-05 · NitroUI 0.3.0 · 1.243 pruebas en 103 archivos.
+> Revisión: 2026-12-06 · NitroUI 0.3.0 · 1.299 pruebas en 107 archivos.
 
 ## 1. En 30 segundos
 

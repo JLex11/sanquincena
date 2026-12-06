@@ -125,7 +125,7 @@ export function ChatMovementCard({
     >
       <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
         <View layout={{ flex: 1, gap: spacing.xs }}>
-          <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
             {tone === 'muted' ? null : (
               <View
                 layout={{ width: 6, height: 6 }}

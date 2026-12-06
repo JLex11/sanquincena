@@ -149,7 +149,7 @@ const DebtCardItem = memo(function DebtCardItem({
               gap: spacing.md,
             }}
           >
-            <View layout={{ flex: 1, gap: 3 }}>
+            <View layout={{ flex: 1, gap: spacing.xs }}>
               <View
                 layout={{
                   flexDirection: 'row',
@@ -181,7 +181,7 @@ const DebtCardItem = memo(function DebtCardItem({
               </Text>
             </View>
 
-            <View layout={{ alignItems: 'flex-end', gap: 2 }}>
+            <View layout={{ alignItems: 'flex-end', gap: spacing.xxs }}>
               <Text
                 color={isSettled ? colors.primary : colors.onSurface}
                 font={fonts.tabularBold}
@@ -382,7 +382,7 @@ const ReceivableRowItem = memo(function ReceivableRowItem({
       <View
         gestureRecognizers={gestureRecognizers}
         isUserInteractionEnabled
-        layout={{ flex: 1, gap: 2 }}
+        layout={{ flex: 1, gap: spacing.xxs }}
       >
         <View
           layout={{
@@ -510,7 +510,7 @@ export function DeudasYPorCobrarScreen({ navigation }: DeudasYPorCobrarScreenPro
             paddingHorizontal: spacing.pageMargin,
             paddingTop: getFloatingHeaderContentOffset(insets.top),
             paddingBottom: getFloatingBottomContentOffset(insets.bottom) + QUICK_ADD_CONTENT_INSET,
-            gap: spacing.md,
+            gap: spacing.lg,
           }}
         >
           <SegmentedControl
@@ -563,7 +563,7 @@ export function DeudasYPorCobrarScreen({ navigation }: DeudasYPorCobrarScreenPro
               icon={
                 <Image
                   image={icons.plus}
-                  layout={{ width: 20, height: 20 }}
+                  layout={{ width: 22, height: 22 }}
                   style={{ tintColor: colors.primary }}
                 />
               }
@@ -578,7 +578,10 @@ export function DeudasYPorCobrarScreen({ navigation }: DeudasYPorCobrarScreenPro
                 {state.receivables.map((rec, index) => (
                   <View key={rec.id}>
                     {index > 0 ? (
-                      <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+                      <View
+                        layout={{ height: 1, marginHorizontal: spacing.lg }}
+                        style={{ background: colors.outlineVariant }}
+                      />
                     ) : null}
                     <ReceivableRowItem
                       receivable={rec}

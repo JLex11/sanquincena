@@ -66,6 +66,7 @@ export function MovementDateField({
           minHeight: 48,
           paddingHorizontal: spacing.md,
           ...hairlineBorderLayout(1),
+          ...(actions.length > 0 ? { gap: spacing.sm } : {}),
         }}
         style={{
           background: colors.surfaceContainerLow,
@@ -82,6 +83,8 @@ export function MovementDateField({
           <Text
             color={valid ? colors.onSurface : colors.onSurfaceVariant}
             fontSize={typography.bodyMd.fontSize}
+            lineHeight={typography.bodyMd.lineHeight}
+            fontWeight={typography.bodyMd.fontWeight}
             numberOfLines={1}
           >
             {display}
@@ -134,6 +137,7 @@ export function MovementDateField({
         <Text
           color={colors.error}
           fontSize={typography.bodySm.fontSize}
+          fontWeight={typography.bodySm.fontWeight}
           lineHeight={typography.bodySm.lineHeight}
         >
           {error}
@@ -194,6 +198,7 @@ export function MovementContextRow({
       <Text
         color={labelColor ?? colors.onSurface}
         fontSize={typography.labelMd.fontSize}
+        lineHeight={typography.labelMd.lineHeight}
         fontWeight="semibold"
       >
         {label}
@@ -210,6 +215,8 @@ export function MovementContextRow({
         <Text
           color={colors.onSurfaceVariant}
           fontSize={typography.labelMd.fontSize}
+          lineHeight={typography.labelMd.lineHeight}
+          fontWeight={typography.labelMd.fontWeight}
           numberOfLines={1}
           layout={{ flexShrink: 1 }}
         >
@@ -254,12 +261,22 @@ function Choice({
       isUserInteractionEnabled
       layout={{ flexDirection: 'row', alignItems: 'center', minHeight: 52, gap: spacing.sm }}
     >
-      <View layout={{ flex: 1, gap: 2 }}>
-        <Text color={colors.onSurface} fontSize={typography.labelLg.fontSize} fontWeight="semibold">
+      <View layout={{ flex: 1, gap: spacing.xxs }}>
+        <Text
+          color={colors.onSurface}
+          fontSize={typography.labelLg.fontSize}
+          lineHeight={typography.labelLg.lineHeight}
+          fontWeight="semibold"
+        >
           {label}
         </Text>
         {detail ? (
-          <Text color={colors.onSurfaceVariant} fontSize={typography.bodySm.fontSize}>
+          <Text
+            color={colors.onSurfaceVariant}
+            fontSize={typography.bodySm.fontSize}
+            lineHeight={typography.bodySm.lineHeight}
+            fontWeight={typography.bodySm.fontWeight}
+          >
             {detail}
           </Text>
         ) : null}
@@ -348,6 +365,7 @@ function CalendarDay({
           <Text
             color={selected ? colors.onPrimary : currentMonth ? colors.onSurface : colors.outline}
             fontSize={typography.bodyMd.fontSize}
+            lineHeight={typography.bodyMd.lineHeight}
             fontWeight={selected ? 'semibold' : 'regular'}
           >
             {String(Number(date.slice(8, 10)))}
@@ -393,6 +411,7 @@ export function MovementCalendar({
         <Text
           color={colors.onPrimaryContainer}
           fontSize={typography.labelSm.fontSize}
+          lineHeight={typography.labelSm.lineHeight}
           fontWeight="semibold"
         >
           FECHA SELECCIONADA
@@ -400,6 +419,7 @@ export function MovementCalendar({
         <Text
           color={colors.onPrimaryContainer}
           fontSize={typography.titleMd.fontSize}
+          lineHeight={typography.titleMd.lineHeight}
           fontWeight="semibold"
         >
           {formatSpanishDate(selected)}
@@ -424,7 +444,12 @@ export function MovementCalendar({
             />
           }
         />
-        <Text color={colors.onSurface} fontSize={typography.titleMd.fontSize} fontWeight="semibold">
+        <Text
+          color={colors.onSurface}
+          fontSize={typography.titleMd.fontSize}
+          lineHeight={typography.titleMd.lineHeight}
+          fontWeight="semibold"
+        >
           {monthLabel}
         </Text>
         <Button
@@ -448,7 +473,12 @@ export function MovementCalendar({
         <View layout={{ flexDirection: 'row' }}>
           {['L', 'Ma', 'X', 'J', 'V', 'S', 'D'].map((label) => (
             <View key={label} layout={{ flex: 1, alignItems: 'center', minHeight: 28 }}>
-              <Text color={colors.onSurfaceVariant} fontSize={typography.labelSm.fontSize}>
+              <Text
+                color={colors.onSurfaceVariant}
+                fontSize={typography.labelSm.fontSize}
+                lineHeight={typography.labelSm.lineHeight}
+                fontWeight={typography.labelSm.fontWeight}
+              >
                 {label}
               </Text>
             </View>

@@ -239,6 +239,7 @@ export function BankMessageCard({ result, input, onOpenSheet }: BankMessageCardP
       <Text
         color={colors.onSurfaceVariant}
         fontSize={typography.bodySm.fontSize}
+        fontWeight={typography.bodySm.fontWeight}
         lineHeight={typography.bodySm.lineHeight}
         numberOfLines={2}
       >
@@ -250,6 +251,7 @@ export function BankMessageCard({ result, input, onOpenSheet }: BankMessageCardP
         <Text
           color={colors.error}
           fontSize={typography.bodySm.fontSize}
+          fontWeight={typography.bodySm.fontWeight}
           lineHeight={typography.bodySm.lineHeight}
         >
           {result.reason === 'card_payment' && matchedCard === undefined
@@ -262,6 +264,7 @@ export function BankMessageCard({ result, input, onOpenSheet }: BankMessageCardP
         <Text
           color={colors.error}
           fontSize={typography.bodySm.fontSize}
+          fontWeight={typography.bodySm.fontWeight}
           lineHeight={typography.bodySm.lineHeight}
         >
           {error}
@@ -274,6 +277,7 @@ export function BankMessageCard({ result, input, onOpenSheet }: BankMessageCardP
           <Text
             color={colors.error}
             fontSize={typography.bodySm.fontSize}
+            fontWeight={typography.bodySm.fontWeight}
             lineHeight={typography.bodySm.lineHeight}
           >
             {duplicateCopy(duplicate)}
@@ -293,6 +297,7 @@ export function BankMessageCard({ result, input, onOpenSheet }: BankMessageCardP
           <Text
             color={colors.onSurfaceVariant}
             fontSize={typography.bodySm.fontSize}
+            fontWeight={typography.bodySm.fontWeight}
             lineHeight={typography.bodySm.lineHeight}
           >
             {isCardPurchase && matchedCard !== undefined
@@ -335,6 +340,7 @@ export function BankMessageCard({ result, input, onOpenSheet }: BankMessageCardP
           <Text
             color={colors.onSurface}
             fontSize={typography.bodySm.fontSize}
+            fontWeight={typography.bodySm.fontWeight}
             lineHeight={typography.bodySm.lineHeight}
           >
             {receipt.summary}

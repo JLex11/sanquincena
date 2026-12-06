@@ -45,7 +45,7 @@ function AmountChip({ candidate, selected, onSelect }: AmountChipProps) {
       layout={{
         minHeight: 44,
         justifyContent: 'center',
-        gap: 1,
+        gap: spacing.xxs,
         paddingHorizontal: spacing.md,
         paddingVertical: spacing.xs,
       }}

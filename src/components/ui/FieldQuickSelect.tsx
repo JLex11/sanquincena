@@ -66,8 +66,10 @@ export function QuickActionTrigger({
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
-        gap: 4,
-        minHeight: 44,
+        gap: spacing.xs,
+        // Inline chips live inside a 48-high field: 32 keeps 8 of breathing
+        // room above and below the field border. Standalone triggers keep 44.
+        minHeight: inline ? 32 : 44,
         paddingHorizontal: spacing.sm,
         flexShrink: 0,
         ...layout,
@@ -187,7 +189,7 @@ export function QuickActionMenu({
       open={open}
       origin="top-right"
       layout={{
-        gap: 2,
+        gap: spacing.xxs,
         padding: spacing.xs,
         ...hairlineBorderLayout(1),
         ...layout,

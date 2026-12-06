@@ -254,6 +254,7 @@ export function MoneyInput({
           <Text
             color={colors.onSurfaceVariant}
             fontSize={typography.labelSm.fontSize}
+            lineHeight={typography.labelSm.lineHeight}
             fontWeight={typography.labelSm.fontWeight}
           >
             COP
@@ -281,25 +282,35 @@ export function MoneyInput({
             gestureRecognizers={clearRecognizers}
             isUserInteractionEnabled
             layout={{
-              width: 24,
-              height: 24,
+              width: 44,
+              height: 44,
               alignItems: 'center',
               justifyContent: 'center',
               marginRight: spacing.xs,
             }}
-            style={{
-              background: colors.surfaceContainerHigh,
-              cornerRadius: radii.full,
-            }}
           >
-            <Text
-              color={colors.onSurfaceVariant}
-              fontSize={typography.labelSm.fontSize}
-              lineHeight={typography.labelSm.lineHeight}
-              fontWeight="bold"
+            <View
+              isUserInteractionEnabled={false}
+              layout={{
+                width: 24,
+                height: 24,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+              style={{
+                background: colors.surfaceContainerHigh,
+                cornerRadius: radii.full,
+              }}
             >
-              ×
-            </Text>
+              <Text
+                color={colors.onSurfaceVariant}
+                fontSize={typography.labelSm.fontSize}
+                lineHeight={typography.labelSm.lineHeight}
+                fontWeight="bold"
+              >
+                ×
+              </Text>
+            </View>
           </View>
         ) : null}
 

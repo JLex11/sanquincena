@@ -65,7 +65,7 @@ export function AdvancedOptions({
           alignItems: 'center',
           justifyContent: 'space-between',
           gap: spacing.md,
-          minHeight: 40,
+          minHeight: 44,
           paddingHorizontal: spacing.sm,
           paddingVertical: spacing.xs,
         }}
@@ -74,7 +74,7 @@ export function AdvancedOptions({
           cornerRadius: radii.md,
         }}
       >
-        <View layout={{ flex: 1, gap: 1 }}>
+        <View layout={{ flex: 1, gap: spacing.xxs }}>
           <Text
             color={colors.onSurface}
             fontSize={typography.labelMd.fontSize}
@@ -89,6 +89,7 @@ export function AdvancedOptions({
               color={colors.onSurfaceVariant}
               fontSize={typography.labelSm.fontSize}
               lineHeight={typography.labelSm.lineHeight}
+              fontWeight={typography.labelSm.fontWeight}
               numberOfLines={1}
             >
               {summary}

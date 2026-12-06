@@ -209,7 +209,7 @@ function HeroBalanceCard({
           </Text>
         </View>
 
-        <View layout={{ alignItems: 'flex-end', gap: 2, paddingBottom: 4 }}>
+        <View layout={{ alignItems: 'flex-end', gap: spacing.xxs, paddingBottom: spacing.xs }}>
           <Text
             color={colors.onSurfaceVariant}
             fontSize={typography.labelSm.fontSize}
@@ -423,6 +423,7 @@ export function ResumenScreen() {
                 color={colors.onSurface}
                 fontSize={typography.bodyMd.fontSize}
                 lineHeight={typography.bodyMd.lineHeight}
+                fontWeight={typography.bodyMd.fontWeight}
               >
                 {`No se puede calcular la simulación: ${simulatedProjection.error} Se muestra la proyección base.`}
               </Text>
@@ -435,6 +436,7 @@ export function ResumenScreen() {
                 color={colors.onSurface}
                 fontSize={typography.bodyMd.fontSize}
                 lineHeight={typography.bodyMd.lineHeight}
+                fontWeight={typography.bodyMd.fontWeight}
               >
                 No se pudieron leer los datos guardados. Se conservó una copia original; guárdala
                 desde Perfil y configuración → Respaldo y datos antes de reiniciar o restaurar.
@@ -554,7 +556,7 @@ export function ResumenScreen() {
                 gap: spacing.md,
               }}
             >
-              <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
                 <View
                   layout={{ width: 8, height: 8 }}
                   style={{ background: colors.primary, cornerRadius: radii.full }}
@@ -570,7 +572,7 @@ export function ResumenScreen() {
               </View>
 
               {simulation.enabled ? (
-                <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
                   <View
                     layout={{ width: 8, height: 8 }}
                     style={{ background: colors.outline, cornerRadius: radii.full }}
@@ -587,7 +589,7 @@ export function ResumenScreen() {
               ) : null}
 
               {state.liquidityFloor > 0 ? (
-                <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
                   <View
                     layout={{ width: 8, height: 8 }}
                     style={{ background: colors.warning, cornerRadius: radii.full }}
@@ -735,13 +737,13 @@ export function ResumenScreen() {
                   gap: spacing.md,
                 }}
               >
-                <View layout={{ flex: 1, gap: 2 }}>
-                  <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
-                    <Image
-                      image={icons.check}
-                      layout={{ width: 16, height: 16 }}
-                      style={{ tintColor: colors.primary }}
-                    />
+                <View layout={{ flex: 1, flexDirection: 'row', gap: spacing.xs }}>
+                  <Image
+                    image={icons.check}
+                    layout={{ width: 16, height: 16, marginTop: 3 }}
+                    style={{ tintColor: colors.primary }}
+                  />
+                  <View layout={{ flex: 1, gap: spacing.xxs }}>
                     <Text
                       color={colors.onSurface}
                       fontSize={typography.titleMd.fontSize}
@@ -750,15 +752,15 @@ export function ResumenScreen() {
                     >
                       Liquidez sobre el piso mínimo
                     </Text>
+                    <Text
+                      color={colors.onSurfaceVariant}
+                      fontSize={typography.bodySm.fontSize}
+                      lineHeight={typography.bodySm.lineHeight}
+                      fontWeight={typography.bodySm.fontWeight}
+                    >
+                      {`Piso: ${formatCOP(state.liquidityFloor)} · Mínimo proyectado: ${formatCOP(activeProjection.lowestPoint?.total ?? totalToday)}`}
+                    </Text>
                   </View>
-                  <Text
-                    color={colors.onSurfaceVariant}
-                    fontSize={typography.bodySm.fontSize}
-                    lineHeight={typography.bodySm.lineHeight}
-                    fontWeight={typography.bodySm.fontWeight}
-                  >
-                    {`Piso: ${formatCOP(state.liquidityFloor)} · Mínimo proyectado: ${formatCOP(activeProjection.lowestPoint?.total ?? totalToday)}`}
-                  </Text>
                 </View>
 
                 <Button
@@ -779,7 +781,7 @@ export function ResumenScreen() {
                   gap: spacing.md,
                 }}
               >
-                <View layout={{ flex: 1, gap: 2 }}>
+                <View layout={{ flex: 1, gap: spacing.xxs }}>
                   <Text
                     color={colors.onSurface}
                     fontSize={typography.titleMd.fontSize}
@@ -819,7 +821,7 @@ export function ResumenScreen() {
                 gap: spacing.md,
               }}
             >
-              <View layout={{ flex: 1, gap: 2 }}>
+              <View layout={{ flex: 1, gap: spacing.xxs }}>
                 <Text
                   color={colors.onSurface}
                   fontSize={typography.titleMd.fontSize}
@@ -865,7 +867,7 @@ export function ResumenScreen() {
                 gap: spacing.md,
               }}
             >
-              <View layout={{ flex: 1, gap: 2 }}>
+              <View layout={{ flex: 1, gap: spacing.xxs }}>
                 <Text
                   color={colors.onSurface}
                   fontSize={typography.titleMd.fontSize}

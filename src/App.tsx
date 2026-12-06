@@ -121,12 +121,18 @@ function AppContent() {
       style={{ background: colors.background }}
     >
       <Card variant="warning" padding={spacing.lg} layout={{ gap: spacing.md }}>
-        <Text color={colors.onSurface} fontSize={typography.titleLg.fontSize}>
+        <Text
+          color={colors.onSurface}
+          fontSize={typography.titleLg.fontSize}
+          lineHeight={typography.titleLg.lineHeight}
+          fontWeight={typography.titleLg.fontWeight}
+        >
           {calculationError ? 'No se puede calcular el saldo' : 'Revisa la fecha del dispositivo'}
         </Text>
         <Text
           color={colors.onSurface}
           fontSize={typography.bodyMd.fontSize}
+          fontWeight={typography.bodyMd.fontWeight}
           lineHeight={typography.bodyMd.lineHeight}
         >
           {calculationError
@@ -181,7 +187,12 @@ function AppContent() {
           />
         ) : null}
         {message ? (
-          <Text color={colors.onSurface} fontSize={typography.bodySm.fontSize}>
+          <Text
+            color={colors.onSurface}
+            fontSize={typography.bodySm.fontSize}
+            lineHeight={typography.bodySm.lineHeight}
+            fontWeight={typography.bodySm.fontWeight}
+          >
             {message}
           </Text>
         ) : null}

@@ -29,7 +29,7 @@ export function AlternativeChip({ candidate, onPress, exiting = false }: Alterna
         height: 44,
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 6,
+        gap: spacing.sm,
         paddingHorizontal: spacing.md,
         ...hairlineBorderLayout(1),
       }}

@@ -296,7 +296,7 @@ export function QuickAddFab() {
             bottom: fabBottom - spacing.sm,
             width: 268,
             padding: spacing.sm,
-            gap: 2,
+            gap: spacing.xxs,
             ...hairlineBorderLayout(1),
           }}
           style={{

@@ -129,7 +129,12 @@ export function ConfigurarBolsilloSheet({
     >
       {confirmDiscard ? (
         <>
-          <Text color={colors.onSurfaceVariant} fontSize={typography.bodyMd.fontSize}>
+          <Text
+            color={colors.onSurfaceVariant}
+            fontSize={typography.bodyMd.fontSize}
+            lineHeight={typography.bodyMd.lineHeight}
+            fontWeight={typography.bodyMd.fontWeight}
+          >
             La nueva tasa aún no se ha guardado.
           </Text>
           <Button title="Seguir editando" fullWidth onPress={() => setConfirmDiscard(false)} />
@@ -163,10 +168,11 @@ export function ConfigurarBolsilloSheet({
                 style={{ tintColor: colors.primary }}
               />
             </View>
-            <View layout={{ flex: 1, gap: 2 }}>
+            <View layout={{ flex: 1, gap: spacing.xxs }}>
               <Text
                 color={colors.onSurface}
                 fontSize={typography.labelLg.fontSize}
+                lineHeight={typography.labelLg.lineHeight}
                 fontWeight="semibold"
               >
                 Bolsillo remunerado
@@ -174,6 +180,8 @@ export function ConfigurarBolsilloSheet({
               <Text
                 color={colors.onSurfaceVariant}
                 fontSize={typography.bodySm.fontSize}
+                lineHeight={typography.bodySm.lineHeight}
+                fontWeight={typography.bodySm.fontWeight}
               >{`Saldo actual ${formatCOP(balance)}`}</Text>
             </View>
           </View>
@@ -200,6 +208,7 @@ export function ConfigurarBolsilloSheet({
             <Text
               color={colors.onSurfaceVariant}
               fontSize={typography.bodySm.fontSize}
+              fontWeight={typography.bodySm.fontWeight}
               lineHeight={typography.bodySm.lineHeight}
             >
               La estimación aparecerá al ingresar una tasa válida.
@@ -220,6 +229,7 @@ export function ConfigurarBolsilloSheet({
                 <Text
                   color={colors.onPrimaryContainer}
                   fontSize={typography.labelMd.fontSize}
+                  lineHeight={typography.labelMd.lineHeight}
                   fontWeight="semibold"
                   layout={{ flexShrink: 1 }}
                 >
@@ -229,6 +239,7 @@ export function ConfigurarBolsilloSheet({
                   color={colors.onPrimaryContainer}
                   font={fonts.tabularBold}
                   fontSize={typography.labelLg.fontSize}
+                  lineHeight={typography.labelLg.lineHeight}
                 >
                   {formatCOP(estimatedAnnualYield, { signed: estimatedAnnualYield > 0 })}
                 </Text>
@@ -236,6 +247,7 @@ export function ConfigurarBolsilloSheet({
               <Text
                 color={colors.onPrimaryContainer}
                 fontSize={typography.bodySm.fontSize}
+                fontWeight={typography.bodySm.fontWeight}
                 lineHeight={typography.bodySm.lineHeight}
               >
                 Si mantienes este saldo durante un año.
@@ -244,6 +256,7 @@ export function ConfigurarBolsilloSheet({
                 <Text
                   color={colors.onPrimaryContainer}
                   fontSize={typography.bodySm.fontSize}
+                  fontWeight={typography.bodySm.fontWeight}
                   lineHeight={typography.bodySm.lineHeight}
                 >
                   {balance <= 0
@@ -256,12 +269,18 @@ export function ConfigurarBolsilloSheet({
           <Text
             color={colors.onSurfaceVariant}
             fontSize={typography.bodySm.fontSize}
+            fontWeight={typography.bodySm.fontWeight}
             lineHeight={typography.bodySm.lineHeight}
           >
             Se calcula a diario sobre el saldo positivo.
           </Text>
           {saveError ? (
-            <Text color={colors.error} fontSize={typography.bodySm.fontSize}>
+            <Text
+              color={colors.error}
+              fontSize={typography.bodySm.fontSize}
+              lineHeight={typography.bodySm.lineHeight}
+              fontWeight={typography.bodySm.fontWeight}
+            >
               {saveError}
             </Text>
           ) : null}

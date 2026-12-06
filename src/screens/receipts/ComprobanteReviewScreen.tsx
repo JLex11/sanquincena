@@ -288,6 +288,7 @@ export function ComprobanteReviewScreen({ navigation, route }: ComprobanteReview
           <Text
             color={colors.onSurfaceVariant}
             fontSize={typography.bodyMd.fontSize}
+            fontWeight={typography.bodyMd.fontWeight}
             lineHeight={typography.bodyMd.lineHeight}
             textAlign="center"
           >
@@ -307,7 +308,7 @@ export function ComprobanteReviewScreen({ navigation, route }: ComprobanteReview
 
   const panelContent = (
     <>
-      <View layout={{ gap: 2 }}>
+      <View layout={{ gap: spacing.xxs }}>
         <Text
           color={colors.onSurface}
           fontSize={typography.headlineMd.fontSize}
@@ -321,6 +322,7 @@ export function ComprobanteReviewScreen({ navigation, route }: ComprobanteReview
           <Text
             color={colors.onSurfaceVariant}
             fontSize={typography.bodySm.fontSize}
+            fontWeight={typography.bodySm.fontWeight}
             lineHeight={typography.bodySm.lineHeight}
             numberOfLines={3}
           >
@@ -346,6 +348,7 @@ export function ComprobanteReviewScreen({ navigation, route }: ComprobanteReview
           <Text
             color={colors.onSurfaceVariant}
             fontSize={typography.bodyMd.fontSize}
+            fontWeight={typography.bodyMd.fontWeight}
             lineHeight={typography.bodyMd.lineHeight}
           >
             Estamos detectando el total, la fecha y el comercio. Esto toma unos segundos.
@@ -358,6 +361,7 @@ export function ComprobanteReviewScreen({ navigation, route }: ComprobanteReview
           <Text
             color={colors.onSurfaceVariant}
             fontSize={typography.bodyMd.fontSize}
+            fontWeight={typography.bodyMd.fontWeight}
             lineHeight={typography.bodyMd.lineHeight}
           >
             {item.error ?? 'La imagen no se pudo leer. Intenta con una foto más clara.'}
@@ -384,7 +388,7 @@ export function ComprobanteReviewScreen({ navigation, route }: ComprobanteReview
                 style={{ tintColor: colors.primary }}
               />
             </View>
-            <View layout={{ flex: 1, gap: 2 }}>
+            <View layout={{ flex: 1, gap: spacing.xxs }}>
               <Text
                 color={colors.onSurface}
                 fontSize={typography.titleLg.fontSize}
@@ -397,6 +401,7 @@ export function ComprobanteReviewScreen({ navigation, route }: ComprobanteReview
               <Text
                 color={colors.onSurfaceVariant}
                 fontSize={typography.bodySm.fontSize}
+                fontWeight={typography.bodySm.fontWeight}
                 lineHeight={typography.bodySm.lineHeight}
                 numberOfLines={1}
               >
@@ -441,6 +446,7 @@ export function ComprobanteReviewScreen({ navigation, route }: ComprobanteReview
               <Text
                 color={colors.onWarningContainer}
                 fontSize={typography.bodySm.fontSize}
+                fontWeight={typography.bodySm.fontWeight}
                 lineHeight={typography.bodySm.lineHeight}
               >
                 {receiptReasonCopy('duplicate_suspected')}
@@ -527,6 +533,7 @@ export function ComprobanteReviewScreen({ navigation, route }: ComprobanteReview
                 <Text
                   color={colors.onSurfaceVariant}
                   fontSize={typography.bodySm.fontSize}
+                  fontWeight={typography.bodySm.fontWeight}
                   lineHeight={typography.bodySm.lineHeight}
                 >
                   {canUseCardPayment
@@ -576,6 +583,7 @@ export function ComprobanteReviewScreen({ navigation, route }: ComprobanteReview
               <Text
                 color={colors.onSurfaceVariant}
                 fontSize={typography.bodySm.fontSize}
+                fontWeight={typography.bodySm.fontWeight}
                 lineHeight={typography.bodySm.lineHeight}
               >
                 {ocrPreview}
@@ -584,7 +592,12 @@ export function ComprobanteReviewScreen({ navigation, route }: ComprobanteReview
           ) : null}
 
           {errors.confirm !== undefined ? (
-            <Text color={colors.error} fontSize={typography.bodySm.fontSize}>
+            <Text
+              color={colors.error}
+              fontSize={typography.bodySm.fontSize}
+              lineHeight={typography.bodySm.lineHeight}
+              fontWeight={typography.bodySm.fontWeight}
+            >
               {errors.confirm}
             </Text>
           ) : null}
@@ -611,6 +624,7 @@ export function ComprobanteReviewScreen({ navigation, route }: ComprobanteReview
             <Text
               color={colors.onSurfaceVariant}
               fontSize={typography.bodySm.fontSize}
+              fontWeight={typography.bodySm.fontWeight}
               lineHeight={typography.bodySm.lineHeight}
             >
               Vista previa no disponible

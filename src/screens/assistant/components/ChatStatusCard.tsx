@@ -68,13 +68,13 @@ export function ChatStatusCard({
   return (
     <Card
       variant="surface"
-      padding={14}
+      padding={spacing.md}
       onPress={onPress}
       viewRef={cardRef}
       layout={{ flexDirection: 'column', gap: spacing.sm }}
       style={dimmed ? { opacity: 0.55 } : undefined}
     >
-      <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+      <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
         <View
           layout={{ width: 32, height: 32, alignItems: 'center', justifyContent: 'center' }}
           style={{ background: statusBackground, cornerRadius: radii.full }}
@@ -87,7 +87,7 @@ export function ChatStatusCard({
           />
         </View>
 
-        <View layout={{ flex: 1, gap: 2 }}>
+        <View layout={{ flex: 1, gap: spacing.xxs }}>
           <Text
             color={colors.onSurfaceVariant}
             fontSize={typography.labelMd.fontSize}

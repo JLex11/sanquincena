@@ -295,6 +295,7 @@ export function AnalizarMensajeSheet({
           <Text
             color={error ? colors.error : colors.onSurface}
             fontSize={typography.bodySm.fontSize}
+            fontWeight={typography.bodySm.fontWeight}
             lineHeight={typography.bodySm.lineHeight}
           >
             {message}
@@ -307,6 +308,7 @@ export function AnalizarMensajeSheet({
           <Text
             color={colors.onWarningContainer}
             fontSize={typography.bodySm.fontSize}
+            fontWeight={typography.bodySm.fontWeight}
             lineHeight={typography.bodySm.lineHeight}
           >
             {duplicate.sourceKind === 'receipt'
@@ -367,6 +369,7 @@ export function AnalizarMensajeSheet({
           <Text
             color={colors.onSurfaceVariant}
             fontSize={typography.bodySm.fontSize}
+            fontWeight={typography.bodySm.fontWeight}
             lineHeight={typography.bodySm.lineHeight}
           >
             {[
@@ -389,6 +392,7 @@ export function AnalizarMensajeSheet({
             <Text
               color={colors.error}
               fontSize={typography.bodySm.fontSize}
+              fontWeight={typography.bodySm.fontWeight}
               lineHeight={typography.bodySm.lineHeight}
             >
               {result.reason === 'card_payment' && matchedCard === undefined
@@ -401,6 +405,7 @@ export function AnalizarMensajeSheet({
             <Text
               color={colors.onSurfaceVariant}
               fontSize={typography.bodySm.fontSize}
+              fontWeight={typography.bodySm.fontWeight}
               lineHeight={typography.bodySm.lineHeight}
             >
               El mensaje no trae fecha; usé la fecha de hoy.
@@ -419,6 +424,7 @@ export function AnalizarMensajeSheet({
               <Text
                 color={colors.onSurfaceVariant}
                 fontSize={typography.bodySm.fontSize}
+                fontWeight={typography.bodySm.fontWeight}
                 lineHeight={typography.bodySm.lineHeight}
               >
                 {isCardPurchase && matchedCard !== undefined
@@ -459,6 +465,7 @@ export function AnalizarMensajeSheet({
           <Text
             color={colors.onWarningContainer}
             fontSize={typography.bodySm.fontSize}
+            fontWeight={typography.bodySm.fontWeight}
             lineHeight={typography.bodySm.lineHeight}
           >
             {rejectCopy(result.reason)}
@@ -471,6 +478,7 @@ export function AnalizarMensajeSheet({
           <Text
             color={colors.onWarningContainer}
             fontSize={typography.bodySm.fontSize}
+            fontWeight={typography.bodySm.fontWeight}
             lineHeight={typography.bodySm.lineHeight}
           >
             {reviewCopy(result.reason)}

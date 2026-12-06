@@ -42,7 +42,7 @@ const ReceivableRow = memo(function ReceivableRow({
           paddingVertical: spacing.sm,
         }}
       >
-        <View layout={{ flex: 1, gap: 2 }}>
+        <View layout={{ flex: 1, gap: spacing.xxs }}>
           <Text
             color={colors.onSurface}
             fontSize={typography.titleMd.fontSize}

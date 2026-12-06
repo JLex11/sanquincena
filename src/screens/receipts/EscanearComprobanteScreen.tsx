@@ -121,13 +121,13 @@ export function EscanearComprobanteScreen({ navigation }: EscanearComprobanteScr
           }}
         >
           <View
-            layout={{ width: 72, height: 72, alignItems: 'center', justifyContent: 'center' }}
+            layout={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}
             style={{ background: colors.primaryContainer, cornerRadius: radii.full }}
           >
             <Image
               image={icons.camera}
               resizeMode="contain"
-              layout={{ width: 30, height: 30 }}
+              layout={{ width: 22, height: 22 }}
               style={{ tintColor: colors.primary }}
             />
           </View>
@@ -143,6 +143,7 @@ export function EscanearComprobanteScreen({ navigation }: EscanearComprobanteScr
           <Text
             color={colors.onSurfaceVariant}
             fontSize={typography.bodyMd.fontSize}
+            fontWeight={typography.bodyMd.fontWeight}
             lineHeight={typography.bodyMd.lineHeight}
             textAlign="center"
           >
@@ -160,7 +161,7 @@ export function EscanearComprobanteScreen({ navigation }: EscanearComprobanteScr
           }}
         >
           <View
-            layout={{ width: 72, height: 72, alignItems: 'center', justifyContent: 'center' }}
+            layout={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}
             style={{
               background: phase === 'duplicate' ? colors.warningContainer : colors.primaryContainer,
               cornerRadius: radii.full,
@@ -169,7 +170,7 @@ export function EscanearComprobanteScreen({ navigation }: EscanearComprobanteScr
             <Image
               image={phase === 'duplicate' ? icons.check : icons.camera}
               resizeMode="contain"
-              layout={{ width: 30, height: 30 }}
+              layout={{ width: 22, height: 22 }}
               style={{
                 tintColor: phase === 'duplicate' ? colors.onWarningContainer : colors.primary,
               }}
@@ -188,6 +189,7 @@ export function EscanearComprobanteScreen({ navigation }: EscanearComprobanteScr
             <Text
               color={colors.onSurfaceVariant}
               fontSize={typography.bodyMd.fontSize}
+              fontWeight={typography.bodyMd.fontWeight}
               lineHeight={typography.bodyMd.lineHeight}
               textAlign="center"
             >
