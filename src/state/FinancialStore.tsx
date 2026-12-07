@@ -785,6 +785,12 @@ export function FinancialStoreProvider({
         if (input.dayOfMonth !== undefined) {
           savedRule.dayOfMonth = Math.min(Math.max(Math.trunc(input.dayOfMonth), 1), 31)
         }
+        if (input.semimonthlyDays !== undefined) {
+          savedRule.semimonthlyDays = [
+            Math.min(Math.max(Math.trunc(input.semimonthlyDays[0]), 1), 31),
+            Math.min(Math.max(Math.trunc(input.semimonthlyDays[1]), 1), 31),
+          ]
+        }
         if (input.semiannualMonths !== undefined) {
           savedRule.semiannualMonths = input.semiannualMonths
         }

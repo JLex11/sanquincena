@@ -488,14 +488,42 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     expect(code).toContain('ConfigurarBolsilloSheet')
   })
 
-  test('F16-T1-02: MovimientoFormSheet.tsx supports once, monthly, semiannual, and monthly_buffer frequencies', () => {
+  test('F16-T1-02: MovimientoFormSheet.tsx supports all frequencies including semimonthly', () => {
     const code = readProjectFile('src/screens/movements/MovimientoFormSheet.tsx')
     expect(code).toContain('once')
     expect(code).toContain('monthly')
+    expect(code).toContain('semimonthly')
     expect(code).toContain('semiannual')
     expect(code).toContain('monthly_buffer')
     expect(code).toContain('MoneyInput')
     expect(code).toContain('pocketId')
+  })
+
+  test('F16-T1-06: movement templates are data, not new rule types', () => {
+    const domain = readProjectFile('src/domain/movementTemplates.ts')
+    for (const templateId of [
+      'salary',
+      'extra_income',
+      'rent_income',
+      'rent',
+      'utilities',
+      'subscriptions',
+      'groceries',
+      'health',
+      'education',
+    ]) {
+      expect(domain).toContain(`id: '${templateId}'`)
+    }
+    expect(domain).not.toContain('MovementRule')
+    const form = readProjectFile('src/screens/movements/MovimientoFormSheet.tsx')
+    expect(form).toContain('TemplatePicker')
+    expect(form).toContain('MOVEMENT_TEMPLATES')
+    expect(form).toContain('templateId')
+    expect(form).toContain('MovementTemplateForm')
+    const templateForm = readProjectFile('src/screens/movements/MovementTemplateForm.tsx')
+    expect(templateForm).toContain('amountLabel')
+    expect(templateForm).toContain('ctaLabel')
+    expect(templateForm).not.toContain('AdvancedOptions')
   })
 
   test('F16-T1-03: TransferirBolsillosSheet.tsx supports bidirectional operating <-> remunerated transfers', () => {

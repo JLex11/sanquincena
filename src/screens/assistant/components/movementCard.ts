@@ -1,5 +1,6 @@
 import type { ChatCandidate, MovementDraft } from '../../../domain/chat/types'
 import { formatCOP, formatSpanishDate } from '../../../domain/format'
+import { frequencyShortLabel } from '../../../domain/frequency'
 
 export type MovementCardAmountTone = 'neutral' | 'positive' | 'muted'
 
@@ -24,20 +25,8 @@ export interface MovementCardModel {
 }
 
 function frequencyLabel(frequency: MovementDraft['frequency']): string | undefined {
-  switch (frequency) {
-    case 'weekly':
-      return 'semanal'
-    case 'biweekly':
-      return 'quincenal'
-    case 'monthly':
-      return 'mensual'
-    case 'semiannual':
-      return 'semestral'
-    case 'monthly_buffer':
-      return 'colchón'
-    case 'once':
-      return undefined
-  }
+  // The card omits the meta part entirely when the movement does not repeat.
+  return frequency === 'once' ? undefined : frequencyShortLabel(frequency)
 }
 
 function metaParts(

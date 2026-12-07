@@ -27,6 +27,7 @@ import {
   type SegmentedOption,
 } from '../../components/ui'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
+import { describeRuleSchedule } from '../../domain/frequency'
 import { recurrenceCadenceLabel } from '../../domain/recurrence/cadence'
 import type { MovementRule } from '../../domain/types'
 import type {
@@ -57,42 +58,6 @@ const FILTER_OPTIONS: ReadonlyArray<SegmentedOption<RuleFilter>> = [
   { value: 'income', label: 'Ingresos' },
   { value: 'expense', label: 'Gastos' },
 ]
-
-const SHORT_MONTHS = [
-  'Ene',
-  'Feb',
-  'Mar',
-  'Abr',
-  'May',
-  'Jun',
-  'Jul',
-  'Ago',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dic',
-] as const
-
-function formatRuleSchedule(rule: MovementRule): string {
-  switch (rule.frequency) {
-    case 'once':
-      return `Único · ${formatSpanishDate(rule.startDateISO, 'short')}`
-    case 'weekly':
-      return `Semanal · ${formatSpanishDate(rule.startDateISO, 'short')}`
-    case 'biweekly':
-      return `Quincenal · ${formatSpanishDate(rule.startDateISO, 'short')}`
-    case 'monthly':
-      return `Mensual · Día ${rule.dayOfMonth ?? 1}`
-    case 'semiannual': {
-      const [m1, m2] = rule.semiannualMonths ?? [6, 12]
-      const name1 = SHORT_MONTHS[m1 - 1] ?? 'Jun'
-      const name2 = SHORT_MONTHS[m2 - 1] ?? 'Dic'
-      return `Semestral · ${name1} y ${name2}`
-    }
-    case 'monthly_buffer':
-      return `Colchón mensual · Día ${rule.dayOfMonth ?? 20}`
-  }
-}
 
 interface RuleRowProps {
   rule: MovementRule
@@ -191,7 +156,7 @@ const RuleRow = memo(function RuleRow({ rule, isLast, onEdit }: RuleRowProps) {
               fontWeight={typography.bodySm.fontWeight}
               numberOfLines={1}
             >
-              {`${formatRuleSchedule(rule)} · ${pocketLabel}`}
+              {`${describeRuleSchedule(rule)} · ${pocketLabel}`}
             </Text>
           </View>
 

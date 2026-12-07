@@ -12,6 +12,7 @@ export type MovementFrequency =
   | 'once'
   | 'weekly'
   | 'biweekly'
+  | 'semimonthly'
   | 'monthly'
   | 'semiannual'
   | 'monthly_buffer'
@@ -27,6 +28,12 @@ export interface MovementRule {
   startDateISO: string
   endDateISO?: string
   dayOfMonth?: number
+  /**
+   * Two payment days for semimonthly rules (twice a month), e.g. [15, 30].
+   * Days beyond the month length clamp to its last day, so 30 lands on the
+   * 28th or 29th in February.
+   */
+  semimonthlyDays?: [number, number]
   semiannualMonths?: [number, number]
   pocketId: PocketId
   category: string

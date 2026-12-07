@@ -1,4 +1,5 @@
 import { addDaysISO, clampDayOfMonth, daysBetweenISO } from './format'
+import { semimonthlyDaysFor } from './frequency'
 import type { MovementRule } from './types'
 
 interface ISODateParts {
@@ -40,6 +41,13 @@ export function isRuleOccurrence(rule: MovementRule, dateISO: string): boolean {
 
   if (rule.frequency === 'once') return dateISO === rule.startDateISO
 
+  if (rule.frequency === 'semimonthly') {
+    const date = parseISODate(dateISO)
+    return semimonthlyDaysFor(rule).some(
+      (day) => clampDayOfMonth(date.year, date.month, day) === dateISO,
+    )
+  }
+
   if (rule.frequency === 'weekly' || rule.frequency === 'biweekly') {
     const step = rule.frequency === 'weekly' ? 7 : 14
     return daysBetweenISO(rule.startDateISO, dateISO) % step === 0
@@ -77,6 +85,27 @@ export function ruleOccurrenceDatesBetween(
     return rule.startDateISO >= rangeStart && rule.startDateISO <= rangeEnd
       ? [rule.startDateISO]
       : []
+  }
+
+  if (rule.frequency === 'semimonthly') {
+    const start = parseISODate(rangeStart)
+    const end = parseISODate(rangeEnd)
+    const days = semimonthlyDaysFor(rule)
+    const endMonthIndex = end.year * 12 + (end.month - 1)
+    const dates: string[] = []
+    let cursor = { year: start.year, month: start.month }
+
+    while (cursor.year * 12 + (cursor.month - 1) <= endMonthIndex) {
+      for (const day of days) {
+        const candidate = clampDayOfMonth(cursor.year, cursor.month, day)
+        if (candidate >= rangeStart && candidate <= rangeEnd && candidate >= rule.startDateISO) {
+          dates.push(candidate)
+        }
+      }
+      cursor = addMonths(cursor.year, cursor.month, 1)
+    }
+
+    return [...new Set(dates)].sort()
   }
 
   if (rule.frequency === 'weekly' || rule.frequency === 'biweekly') {
@@ -121,6 +150,24 @@ export function nextRuleOccurrence(rule: MovementRule, fromISO: string): string 
 
   if (rule.frequency === 'once') {
     return rule.startDateISO >= fromISO ? rule.startDateISO : undefined
+  }
+
+  if (rule.frequency === 'semimonthly') {
+    const from = parseISODate(fromISO)
+    const days = semimonthlyDaysFor(rule)
+
+    for (let offset = 0; offset < 24; offset += 1) {
+      const month = addMonths(from.year, from.month, offset)
+      for (const day of days) {
+        const candidate = clampDayOfMonth(month.year, month.month, day)
+        if (candidate < rule.startDateISO) continue
+        if (candidate < fromISO) continue
+        if (rule.endDateISO && candidate > rule.endDateISO) return undefined
+        return candidate
+      }
+    }
+
+    return undefined
   }
 
   if (rule.frequency === 'weekly' || rule.frequency === 'biweekly') {

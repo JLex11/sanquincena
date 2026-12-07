@@ -1,0 +1,48 @@
+version: 2
+requires:
+  platform: android
+steps:
+  - launch: com.sanquincena
+  # En frío el dev server tarda en servir el bundle en el dispositivo físico.
+  - await: { visible: { text: 'Resumen' }, timeout: 60000 }
+  - tap: { x: 0.125, y: 0.9455 }
+  - await: { visible: { text: 'Ajustar saldo real hoy' } }
+  - tap:
+      text: Abrir acciones rápidas
+  - await: { visible: { text: 'Registrar movimiento' } }
+  - tap:
+      text: Registrar movimiento
+  - await: { visible: { text: '¿Qué vas a registrar?' } }
+  - await: { idle: true }
+  # Catálogo curado: ingresos primero, luego gastos fijos/variables y el formulario completo.
+  - await: { visible: { text: 'Ingreso quincenal' } }
+  - await: { visible: { text: 'Servicios públicos' } }
+  - await: { visible: { text: 'Mercado' } }
+  - await: { visible: { text: 'Otro movimiento' } }
+  # La plantilla de salario abre el formulario ya contextualizado con los días 15/30.
+  - tap:
+      text: Ingreso quincenal
+  - await: { visible: { text: '¿Cuánto te pagan?' } }
+  - await: { visible: { text: '¿Cuándo te pagan?' } }
+  - await: { visible: { text: '15 y último día' } }
+  - await: { idle: true }
+  # Atrás desde la plantilla debe volver al selector, no cerrar el sheet.
+  - tool: button
+    args:
+      button: back
+  - await: { visible: { text: '¿Qué vas a registrar?' } }
+  - await: { idle: true }
+  # La flecha del header también vuelve al selector.
+  - tap:
+      text: Ingreso quincenal
+  - await: { visible: { text: '¿Cuándo te pagan?' } }
+  - tap:
+      text: Volver a las plantillas
+  - await: { visible: { text: '¿Qué vas a registrar?' } }
+  - await: { idle: true }
+  # En el selector, atrás sí cierra el sheet.
+  - tool: button
+    args:
+      button: back
+  - await: { visible: { text: 'Ajustar saldo real hoy' } }
+  - await: { idle: true }

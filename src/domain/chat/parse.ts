@@ -1,3 +1,4 @@
+import { SEMIMONTHLY_DEFAULT_DAYS } from '../frequency'
 import type { MovementFrequency, MovementKind } from '../types'
 import { parseAmounts } from './amounts'
 import { parseDates } from './dates'
@@ -255,7 +256,7 @@ function frequencyVariants(
   if (unsupported) {
     // Frequencies the app cannot represent yet fall back to once and monthly
     // instead of guessing. Quincenal is no longer one of them: it maps to
-    // biweekly in FREQUENCY_MARKERS.
+    // semimonthly and "cada 14 dias" to biweekly in FREQUENCY_MARKERS.
     return [
       { frequency: 'once', source: 'default' },
       { frequency: 'monthly', source: 'default' },
@@ -387,6 +388,11 @@ export function parseChatMessage(input: string, options: ParseOptions): ParseRes
           startDateISO,
           ...(frequencyVariant.frequency !== 'once'
             ? { dayOfMonth: resolveDayOfMonth(dates, startDateISO) }
+            : {}),
+          // A quincenal phrase means twice a month: keep the default 15/30
+          // payment days explicit in the draft so the rule carries them.
+          ...(frequencyVariant.frequency === 'semimonthly'
+            ? { semimonthlyDays: [...SEMIMONTHLY_DEFAULT_DAYS] }
             : {}),
           ...(category !== undefined ? { category } : {}),
           pocketId,

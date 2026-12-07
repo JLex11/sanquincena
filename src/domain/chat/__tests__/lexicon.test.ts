@@ -150,11 +150,26 @@ describe('findFrequencies', () => {
     ])
   })
 
-  test('maps quincenal phrases to biweekly', () => {
-    expect(findFrequencies('cada quincena').map((match) => match.frequency)).toEqual(['biweekly'])
-    expect(findFrequencies('cada 15 dias').map((match) => match.frequency)).toEqual(['biweekly'])
+  test('maps quincenal phrases to semimonthly', () => {
+    // New contract: "quincenal" is twice a month (15 and 30), while every two
+    // weeks is biweekly.
+    expect(findFrequencies('cada quincena').map((match) => match.frequency)).toEqual([
+      'semimonthly',
+    ])
+    expect(findFrequencies('cada 15 dias').map((match) => match.frequency)).toEqual(['semimonthly'])
+    expect(findFrequencies('quincenal').map((match) => match.frequency)).toEqual(['semimonthly'])
+    expect(findFrequencies('quincenalmente').map((match) => match.frequency)).toEqual([
+      'semimonthly',
+    ])
     expect(hasAnyPhrase('cada quincena', UNSUPPORTED_FREQUENCY_MARKERS)).toBe(false)
     expect(findUnsupportedFrequencySpans('cada quincena 120 mil')).toEqual([])
+  })
+
+  test('keeps every-two-weeks phrases as biweekly', () => {
+    expect(findFrequencies('cada dos semanas').map((match) => match.frequency)).toEqual([
+      'biweekly',
+    ])
+    expect(findFrequencies('cada 14 dias').map((match) => match.frequency)).toEqual(['biweekly'])
   })
 })
 

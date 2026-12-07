@@ -53,6 +53,32 @@ describe('buildRuleOccurrenceEvent', () => {
   test('respects the rule end date', () => {
     expect(buildRuleOccurrenceEvent(rule({ endDateISO: '2026-12-04' }), '2026-12-05')).toBeNull()
   })
+
+  test('supports semimonthly occurrences on both configured days', () => {
+    const semimonthly = rule({
+      frequency: 'semimonthly',
+      startDateISO: '2026-12-01',
+      semimonthlyDays: [15, 30],
+    })
+
+    const first = buildRuleOccurrenceEvent(semimonthly, '2026-12-15')
+    const second = buildRuleOccurrenceEvent(semimonthly, '2026-12-30')
+
+    expect(first?.key).toBe('rent:2026-12-15')
+    expect(second?.key).toBe('rent:2026-12-30')
+    expect(first?.amount).toBe(-1_550_000)
+    expect(second?.amount).toBe(-1_550_000)
+    expect(buildRuleOccurrenceEvent(semimonthly, '2026-12-20')).toBeNull()
+    // dayOfMonth is not used by semimonthly rules.
+    expect(buildRuleOccurrenceEvent(semimonthly, '2026-12-05')).toBeNull()
+  })
+
+  test('falls back to the default semimonthly days when none are configured', () => {
+    const semimonthly = rule({ frequency: 'semimonthly', startDateISO: '2026-12-01' })
+
+    expect(buildRuleOccurrenceEvent(semimonthly, '2026-12-15')?.key).toBe('rent:2026-12-15')
+    expect(buildRuleOccurrenceEvent(semimonthly, '2026-12-30')?.key).toBe('rent:2026-12-30')
+  })
 })
 
 describe('ruleOccurrenceEventFor', () => {
@@ -92,5 +118,19 @@ describe('ruleOccurrenceEventFor', () => {
     expect(event?.scheduledDateISO).toBe('2026-12-07')
     expect(event?.title).toBe('Arriendo ajustado')
     expect(event?.isException).toBe(true)
+  })
+
+  test('rebuilds a semimonthly occurrence from its key', () => {
+    const state = stateWith({
+      frequency: 'semimonthly',
+      startDateISO: '2026-12-01',
+      semimonthlyDays: [15, 30],
+    })
+
+    const event = ruleOccurrenceEventFor(state, 'rent:2026-12-30')
+    expect(event?.key).toBe('rent:2026-12-30')
+    expect(event?.scheduledDateISO).toBe('2026-12-30')
+    expect(event?.amount).toBe(-1_550_000)
+    expect(ruleOccurrenceEventFor(state, 'rent:2026-12-20')).toBeNull()
   })
 })

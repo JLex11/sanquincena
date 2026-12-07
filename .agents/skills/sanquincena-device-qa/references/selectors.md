@@ -21,7 +21,9 @@ En YAML escribe siempre mapas explícitos: `{ id: save-button }`, `{ text: 'Guar
 | Zona | Label |
 | --- | --- |
 | FAB | `Abrir acciones rápidas`, `Cerrar menú de acciones` |
-| Filas del FAB | `Asistente`, `Gasto o ingreso`, `Nueva deuda`, `Cuenta por cobrar`, `Transferir entre bolsillos` |
+| Filas del FAB | `Asistente`, `Registrar movimiento`, `Nueva deuda`, `Cuenta por cobrar`, `Transferir entre bolsillos` |
+| Selector de plantillas | `¿Qué vas a registrar?`, `Más tipos`, `Otro movimiento`; filas por detalle: `Ingreso quincenal`, `Servicios públicos` |
+| Formulario de plantilla | `Volver a las plantillas`, `Cerrar`; monto `¿Cuánto te pagan?`; chips `15 y 30`, `¿Qué día llega la factura?`; CTA `Registrar salario` / `Registrar servicio`; sugerencia `Usar el último monto registrado: $X` / `Último registro: $X · DD Mmm` |
 | Perfil | `Ver perfil y configuración` |
 | Resumen | `Ajustar saldo real hoy` (label del bloque saldo+fecha; no hay texto visible, el lápiz es solo decorativo) |
 | Overlay | `Botón flotante sobre otras apps`, `Conceder permiso para mostrarse sobre otras apps` |

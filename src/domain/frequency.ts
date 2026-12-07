@@ -1,0 +1,119 @@
+import { formatSpanishDate } from './format'
+import type { MovementFrequency, MovementRule } from './types'
+
+/** Payment days used by a semimonthly rule when the user has not set them. */
+export const SEMIMONTHLY_DEFAULT_DAYS: readonly [number, number] = [15, 30]
+
+const SHORT_MONTHS = [
+  'Ene',
+  'Feb',
+  'Mar',
+  'Abr',
+  'May',
+  'Jun',
+  'Jul',
+  'Ago',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dic',
+] as const
+
+/** Clamps a payment day to the 1..31 range; invalid input falls back to 1. */
+export function clampPaymentDay(day: number): number {
+  if (!Number.isFinite(day)) return 1
+  return Math.min(Math.max(Math.trunc(day), 1), 31)
+}
+
+/**
+ * Two ascending payment days for a semimonthly rule. Equal days are allowed
+ * when reading legacy data; the schedule deduplicates the occurrences.
+ */
+export function normalizeSemimonthlyDays(
+  days?: readonly [number, number] | null,
+): [number, number] {
+  const first = days?.[0] === undefined ? SEMIMONTHLY_DEFAULT_DAYS[0] : clampPaymentDay(days[0])
+  const second = days?.[1] === undefined ? SEMIMONTHLY_DEFAULT_DAYS[1] : clampPaymentDay(days[1])
+  return first <= second ? [first, second] : [second, first]
+}
+
+export function semimonthlyDaysFor(rule: Pick<MovementRule, 'semimonthlyDays'>): [number, number] {
+  return normalizeSemimonthlyDays(rule.semimonthlyDays)
+}
+
+/** Capitalized name used in detail rows, list rows and pickers. */
+export const FREQUENCY_LABELS: Record<MovementFrequency, string> = {
+  once: 'Única',
+  weekly: 'Semanal',
+  semimonthly: 'Quincenal',
+  biweekly: 'Cada 14 días',
+  monthly: 'Mensual',
+  semiannual: 'Semestral',
+  monthly_buffer: 'Colchón mensual',
+}
+
+/** Lowercase name used inline in assistant cards and sentences. */
+export const FREQUENCY_SHORT_LABELS: Record<MovementFrequency, string> = {
+  once: 'única',
+  weekly: 'semanal',
+  semimonthly: 'quincenal',
+  biweekly: 'cada 14 días',
+  monthly: 'mensual',
+  semiannual: 'semestral',
+  monthly_buffer: 'colchón',
+}
+
+/** One-line explanation shown under the frequency option. */
+export const FREQUENCY_DETAILS: Record<MovementFrequency, string> = {
+  once: 'No se repite',
+  weekly: 'Cada 7 días',
+  semimonthly: 'Dos veces al mes (15 y 30)',
+  biweekly: 'Cada 14 días',
+  monthly: 'Cada mes',
+  semiannual: 'Cada 6 meses',
+  monthly_buffer: 'Gasto variable',
+}
+
+export function frequencyLabel(frequency: MovementFrequency): string {
+  return FREQUENCY_LABELS[frequency]
+}
+
+export function frequencyShortLabel(frequency: MovementFrequency): string {
+  return FREQUENCY_SHORT_LABELS[frequency]
+}
+
+export function frequencyDetail(frequency: MovementFrequency): string {
+  return FREQUENCY_DETAILS[frequency]
+}
+
+function semimonthlyDaysLabel(rule: MovementRule): string {
+  const [first, second] = semimonthlyDaysFor(rule)
+  return first === second ? `Día ${first}` : `Días ${first} y ${second}`
+}
+
+/**
+ * Single source of truth for how a rule repeats in list rows and detail
+ * screens, e.g. "Quincenal · Días 15 y 30".
+ */
+export function describeRuleSchedule(rule: MovementRule): string {
+  switch (rule.frequency) {
+    case 'once':
+      return `Única · ${formatSpanishDate(rule.startDateISO, 'short')}`
+    case 'weekly':
+      return `Semanal · ${formatSpanishDate(rule.startDateISO, 'short')}`
+    case 'biweekly':
+      return `Cada 14 días · ${formatSpanishDate(rule.startDateISO, 'short')}`
+    case 'semimonthly':
+      return `Quincenal · ${semimonthlyDaysLabel(rule)}`
+    case 'monthly':
+      return `Mensual · Día ${rule.dayOfMonth ?? 1}`
+    case 'semiannual': {
+      const [first, second] = rule.semiannualMonths ?? [6, 12]
+      const firstName = SHORT_MONTHS[first - 1] ?? 'Jun'
+      const secondName = SHORT_MONTHS[second - 1] ?? 'Dic'
+      return `Semestral · ${firstName} y ${secondName}`
+    }
+    case 'monthly_buffer':
+      return `Colchón mensual · Día ${rule.dayOfMonth ?? 20}`
+  }
+}

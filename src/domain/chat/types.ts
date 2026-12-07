@@ -76,6 +76,11 @@ export interface MovementDraft {
   startDateISO?: string
   /** Day of month for recurring rules; derived from startDateISO when omitted. */
   dayOfMonth?: number
+  /**
+   * Payment days for semimonthly rules (twice a month). Defaults to [15, 30]
+   * when omitted; normalized and clamped by `toRuleInput`.
+   */
+  semimonthlyDays?: [number, number]
   category?: string
   pocketId: PocketId
   provenance: Partial<Record<ChatSlot, SlotSource>>

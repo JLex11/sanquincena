@@ -29,7 +29,7 @@ export interface QuickAddActionDefinition {
 }
 
 export const QUICK_ADD_ACTIONS: ReadonlyArray<QuickAddActionDefinition> = [
-  { id: 'movement', label: 'Gasto o ingreso', icon: icons.movements },
+  { id: 'movement', label: 'Registrar movimiento', icon: icons.movements },
   { id: 'debt', label: 'Nueva deuda', icon: icons.debts },
   { id: 'receivable', label: 'Cuenta por cobrar', icon: icons.receivable },
   { id: 'transfer', label: 'Transferir entre bolsillos', icon: icons.transfer },

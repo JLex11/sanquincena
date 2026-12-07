@@ -1,4 +1,4 @@
-import { Image, Text, View, type ViewRef } from 'nitro-ui-renderer'
+import { Image, type ImageProps, Text, View, type ViewRef } from 'nitro-ui-renderer'
 import { useRef, useState } from 'react'
 import { icons } from '../../assets/icons'
 import {
@@ -12,6 +12,7 @@ import {
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import { formatSpanishDate } from '../../domain/format'
+import type { MovementTemplate, MovementTemplateId } from '../../domain/movementTemplates'
 import { hairlineBorderLayout, hairlineBorderStyle, useTheme } from '../../theme/tokens'
 import { calendarDays, shiftCalendarMonth } from './calendarDates'
 
@@ -147,12 +148,18 @@ export function MovementDateField({
   )
 }
 
-export function BackToMovement({ onPress }: { onPress: () => void }) {
+export function BackToMovement({
+  onPress,
+  label = 'Volver al movimiento',
+}: {
+  onPress: () => void
+  label?: string
+}) {
   const { colors } = useTheme()
   return (
     <Button
       variant="icon"
-      accessibilityLabel="Volver al movimiento"
+      accessibilityLabel={label}
       onPress={onPress}
       leftIcon={
         <Image
@@ -316,6 +323,176 @@ export function FrequencyPicker<T extends string>({
         />
       ))}
       <Button title="Aplicar" fullWidth onPress={() => onSelect(selected)} />
+    </View>
+  )
+}
+
+const TEMPLATE_ICONS: Record<MovementTemplateId, ImageProps['image']> = {
+  salary: icons.wallet,
+  extra_income: icons.sparkle,
+  rent_income: icons.receivable,
+  rent: icons.resumen,
+  utilities: icons.system,
+  subscriptions: icons.repeat,
+  groceries: icons.movements,
+  health: icons.check,
+  education: icons.edit,
+}
+
+const TEMPLATE_GROUPS = [
+  { id: 'income' as const, label: 'Ingresos' },
+  { id: 'expense' as const, label: 'Gastos' },
+]
+
+function TemplateRow({ template, onPress }: { template: MovementTemplate; onPress: () => void }) {
+  const { colors, radii, spacing, typography } = useTheme()
+  const { viewRef, gestureRecognizers } = usePressFeedback({ onPress })
+  useAccessibility(
+    viewRef,
+    `${template.label}. ${template.detail}. Abrir formulario`,
+    'button',
+    true,
+    false,
+    onPress,
+  )
+
+  return (
+    <View
+      ref={viewRef}
+      gestureRecognizers={gestureRecognizers}
+      isUserInteractionEnabled
+      layout={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: spacing.md,
+        minHeight: 56,
+        paddingHorizontal: spacing.sm,
+        paddingVertical: 8,
+      }}
+      style={{ cornerRadius: radii.md }}
+    >
+      <View
+        layout={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}
+        style={{ background: colors.surfaceContainer, cornerRadius: radii.full }}
+      >
+        <Image
+          image={TEMPLATE_ICONS[template.id]}
+          resizeMode="contain"
+          layout={{ width: 18, height: 18 }}
+          style={{ tintColor: colors.onSurface }}
+        />
+      </View>
+      <View layout={{ flex: 1, gap: spacing.xxs }}>
+        <Text
+          color={colors.onSurface}
+          fontSize={typography.titleMd.fontSize}
+          lineHeight={typography.titleMd.lineHeight}
+          fontWeight={typography.titleMd.fontWeight}
+          numberOfLines={1}
+        >
+          {template.label}
+        </Text>
+        <Text
+          color={colors.onSurfaceVariant}
+          fontSize={typography.bodySm.fontSize}
+          lineHeight={typography.bodySm.lineHeight}
+          fontWeight={typography.bodySm.fontWeight}
+          numberOfLines={1}
+        >
+          {template.detail}
+        </Text>
+      </View>
+      <Image
+        image={icons.arrow}
+        resizeMode="contain"
+        layout={{ width: 14, height: 14 }}
+        style={{ tintColor: colors.onSurfaceVariant }}
+      />
+    </View>
+  )
+}
+
+/**
+ * First step of the movement form: pick the contextual template. Everything
+ * that the template already knows (kind, category, frequency) stops being a
+ * decision inside the form.
+ */
+export function TemplatePicker({
+  templates,
+  onSelect,
+  onOther,
+}: {
+  templates: ReadonlyArray<MovementTemplate>
+  onSelect: (template: MovementTemplate) => void
+  onOther: () => void
+}) {
+  const { colors, spacing, typography } = useTheme()
+  const [showMore, setShowMore] = useState(false)
+  const primary = templates.filter((template) => template.primary)
+  const secondary = templates.filter((template) => !template.primary)
+
+  const renderRow = (template: MovementTemplate) => (
+    <TemplateRow key={template.id} template={template} onPress={() => onSelect(template)} />
+  )
+
+  return (
+    <View layout={{ gap: spacing.lg }}>
+      {TEMPLATE_GROUPS.map((group) => {
+        const items = primary.filter((template) => template.group === group.id)
+        if (items.length === 0) return null
+        return (
+          <View key={group.id} layout={{ gap: spacing.xs }}>
+            <Text
+              color={colors.onSurfaceVariant}
+              fontSize={typography.labelSm.fontSize}
+              lineHeight={typography.labelSm.lineHeight}
+              fontWeight="semibold"
+            >
+              {group.label.toUpperCase()}
+            </Text>
+            <View layout={{ gap: spacing.xxs }}>{items.map(renderRow)}</View>
+          </View>
+        )
+      })}
+
+      {secondary.length > 0 ? (
+        showMore ? (
+          <View layout={{ gap: spacing.xs }}>
+            <Text
+              color={colors.onSurfaceVariant}
+              fontSize={typography.labelSm.fontSize}
+              lineHeight={typography.labelSm.lineHeight}
+              fontWeight="semibold"
+            >
+              MÁS TIPOS
+            </Text>
+            <View layout={{ gap: spacing.xxs }}>{secondary.map(renderRow)}</View>
+            <Button
+              title="Ver menos"
+              variant="ghost"
+              size="sm"
+              accessibilityLabel="Ocultar tipos adicionales"
+              onPress={() => setShowMore(false)}
+            />
+          </View>
+        ) : (
+          <Button
+            title="Más tipos"
+            variant="ghost"
+            size="sm"
+            accessibilityLabel={`Ver ${secondary.length} tipos más`}
+            onPress={() => setShowMore(true)}
+          />
+        )
+      ) : null}
+
+      <Button
+        title="Otro movimiento"
+        variant="secondary"
+        fullWidth
+        accessibilityLabel="Otro movimiento, formulario completo"
+        onPress={onOther}
+      />
     </View>
   )
 }

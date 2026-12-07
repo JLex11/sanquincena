@@ -461,6 +461,80 @@ describe('Tier 1 — Cashflow Projection, Pockets, Rules, Reconciliation & Floor
     expect(expectPointAtDate(res, '2026-02-28').total).toBe(960_000)
   })
 
+  test('F6-T1-08: semimonthly rule emits two payments per month and clamps in February', () => {
+    const januaryState = makeEmptyState('2026-01-01')
+    januaryState.initialized = true
+    januaryState.pockets.operatingBalance = 0
+    januaryState.rules = [
+      makeRule({
+        id: 'r-semi',
+        title: 'Salario quincenal',
+        kind: 'income',
+        amount: 2_000_000,
+        frequency: 'semimonthly',
+        startDateISO: '2026-01-01',
+        semimonthlyDays: [15, 30],
+      }),
+    ]
+
+    const january = projectCashFlow(januaryState, { startDateISO: '2026-01-01', horizonDays: 31 })
+    const januaryEvents = january.timelineEvents.filter((event) => event.ruleId === 'r-semi')
+    expect(januaryEvents.map((event) => event.dateISO)).toEqual(['2026-01-15', '2026-01-30'])
+    expect(januaryEvents.map((event) => event.amount)).toEqual([2_000_000, 2_000_000])
+    expect(new Set(januaryEvents.map((event) => event.key)).size).toBe(2)
+    expect(expectPointAtDate(january, '2026-01-15').total).toBe(2_000_000)
+    expect(january.projectedEndTotal).toBe(4_000_000)
+
+    const februaryState = makeEmptyState('2026-02-01')
+    februaryState.initialized = true
+    februaryState.pockets.operatingBalance = 0
+    februaryState.rules = [
+      makeRule({
+        id: 'r-semi',
+        title: 'Salario quincenal',
+        kind: 'income',
+        amount: 2_000_000,
+        frequency: 'semimonthly',
+        startDateISO: '2026-01-01',
+        semimonthlyDays: [15, 30],
+      }),
+    ]
+
+    const february = projectCashFlow(februaryState, { startDateISO: '2026-02-01', horizonDays: 28 })
+    const februaryEvents = february.timelineEvents.filter((event) => event.ruleId === 'r-semi')
+    expect(februaryEvents.map((event) => event.dateISO)).toEqual(['2026-02-15', '2026-02-28'])
+    expect(february.projectedEndTotal).toBe(4_000_000)
+  })
+
+  test('F6-T1-09: semimonthly rule with semimonthlyDays survives an export/import round-trip', () => {
+    const state = makeEmptyState('2026-01-01')
+    state.initialized = true
+    state.rules = [
+      makeRule({
+        id: 'r-semi-backup',
+        title: 'Pago quincenal',
+        kind: 'expense',
+        amount: 450_000,
+        frequency: 'semimonthly',
+        startDateISO: '2026-01-01',
+        semimonthlyDays: [10, 25],
+      }),
+    ]
+
+    const imported = importBackupJson(exportBackupJson(state))
+    expect(imported.ok).toBe(true)
+    if (!imported.ok) return
+
+    expect(imported.state.rules).toHaveLength(1)
+    const importedRule = imported.state.rules[0]!
+    expect(importedRule.frequency).toBe('semimonthly')
+    expect(importedRule.semimonthlyDays).toEqual([10, 25])
+
+    const res = projectCashFlow(imported.state, { startDateISO: '2026-01-01', horizonDays: 31 })
+    expect(res.timelineEvents.map((event) => event.dateISO)).toEqual(['2026-01-10', '2026-01-25'])
+    expect(res.projectedEndTotal).toBe(-900_000)
+  })
+
   // ---------------------------------------------------------------------------
   // F9: "Ajustar saldo real hoy" Reconciliation
   // ---------------------------------------------------------------------------

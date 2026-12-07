@@ -1,0 +1,423 @@
+import { Text, View } from 'nitro-ui-renderer'
+import { useMemo, useState } from 'react'
+import { MoneyInput } from '../../components/MoneyInput'
+import { Button, SegmentedControl, sanitizeDayInput, TextField } from '../../components/ui'
+import { addDaysISO, formatCOP, formatSpanishDate } from '../../domain/format'
+import { findLastRecordedAmount, suggestedTemplateAmount } from '../../domain/movementMemory'
+import { type MovementTemplate, movementTemplateDefaults } from '../../domain/movementTemplates'
+import { nextRuleOccurrence } from '../../domain/ruleSchedule'
+import type { MovementFrequency, MovementRule } from '../../domain/types'
+import { useFinancialStore } from '../../state/FinancialStore'
+import { useTheme } from '../../theme/tokens'
+
+const DAY_PRESETS: ReadonlyArray<number> = [1, 5, 10, 15, 20, 25, 31]
+
+interface FormErrors {
+  amount?: string
+  title?: string
+  day?: string
+}
+
+function QuestionLabel({ children }: { children: string }) {
+  const { colors, typography } = useTheme()
+  return (
+    <Text
+      color={colors.onSurface}
+      fontSize={typography.labelMd.fontSize}
+      lineHeight={typography.labelMd.lineHeight}
+      fontWeight={typography.labelMd.fontWeight}
+    >
+      {children}
+    </Text>
+  )
+}
+
+function ChoiceChip({
+  label,
+  selected,
+  onPress,
+}: {
+  label: string
+  selected: boolean
+  onPress: () => void
+}) {
+  return (
+    <Button
+      title={label}
+      size="sm"
+      variant={selected ? 'tonal' : 'subtle'}
+      accessibilityLabel={`${label}${selected ? ', seleccionado' : ''}`}
+      onPress={onPress}
+    />
+  )
+}
+
+function HelperText({ children }: { children: string }) {
+  const { colors, typography } = useTheme()
+  return (
+    <Text
+      color={colors.onSurfaceVariant}
+      fontSize={typography.bodySm.fontSize}
+      fontWeight={typography.bodySm.fontWeight}
+      lineHeight={typography.bodySm.lineHeight}
+    >
+      {children}
+    </Text>
+  )
+}
+
+/**
+ * Contextual form for a movement template. It renders only the decisions the
+ * template still needs: the amount plus one contextual question (payday,
+ * billing day, provider, service or budget mode). Everything else is fixed by
+ * the template, so the user can register in a couple of taps.
+ */
+export function MovementTemplateForm({
+  template,
+  onSaved,
+}: {
+  template: MovementTemplate
+  onSaved: () => void
+}) {
+  const { state, todayISO, upsertRule } = useFinancialStore()
+  const { colors, spacing, typography } = useTheme()
+  const defaults = useMemo(() => movementTemplateDefaults(template), [template])
+  const yesterdayISO = useMemo(() => addDaysISO(todayISO, -1), [todayISO])
+  const [amount, setAmount] = useState(() =>
+    suggestedTemplateAmount(state, template, defaults.title),
+  )
+  const [amountTouched, setAmountTouched] = useState(false)
+  const [title, setTitle] = useState(defaults.title)
+  const [providerId, setProviderId] = useState<string | undefined>(undefined)
+  const [day, setDay] = useState(defaults.dayOfMonth ?? 1)
+  const [customDayOpen, setCustomDayOpen] = useState(false)
+  const [payday, setPayday] = useState<[number, number]>(defaults.semimonthlyDays ?? [15, 30])
+  const [frequency, setFrequency] = useState<MovementFrequency>(defaults.frequency)
+  const [monthlyBuffer, setMonthlyBuffer] = useState(false)
+  const [note, setNote] = useState('')
+  const [date, setDate] = useState(todayISO)
+  const [errors, setErrors] = useState<FormErrors>({})
+
+  const suggestion = useMemo(
+    () =>
+      findLastRecordedAmount(state, {
+        kind: template.kind,
+        category: template.category,
+        title: title.trim(),
+      }),
+    [state, template.kind, template.category, title],
+  )
+
+  const isProviderLayout = template.layout === 'provider' || template.layout === 'subscription'
+  const isOneOff = template.layout === 'extra_income' || template.layout === 'groceries'
+  const usesDay = !['salary', 'groceries', 'extra_income'].includes(template.layout)
+  const usesPayday = template.layout === 'salary'
+  const showsCustomDayField = usesDay && (customDayOpen || !DAY_PRESETS.includes(day))
+  const finalFrequency: MovementFrequency =
+    template.layout === 'groceries' ? (monthlyBuffer ? 'monthly_buffer' : 'once') : frequency
+  const amountLabel =
+    template.layout === 'groceries' && monthlyBuffer
+      ? '¿Cuánto presupuestas?'
+      : template.amountLabel
+  const ctaLabel =
+    template.layout === 'groceries' && monthlyBuffer ? 'Crear presupuesto' : template.ctaLabel
+
+  const startMonth = Number(todayISO.slice(5, 7))
+  const semiannualMonths: [number, number] | undefined =
+    finalFrequency === 'semiannual' ? [startMonth, ((startMonth + 5) % 12) + 1] : undefined
+
+  const nextDate = useMemo(() => {
+    const preview: MovementRule = {
+      id: 'preview',
+      title: 'Movimiento',
+      kind: template.kind,
+      amount: 1,
+      frequency: finalFrequency,
+      startDateISO: todayISO,
+      pocketId: 'operating',
+      category: template.category,
+      active: true,
+      ...(usesDay ? { dayOfMonth: day } : {}),
+      ...(finalFrequency === 'semimonthly' ? { semimonthlyDays: payday } : {}),
+      ...(semiannualMonths !== undefined ? { semiannualMonths } : {}),
+    }
+    return nextRuleOccurrence(preview, todayISO)
+  }, [
+    day,
+    finalFrequency,
+    payday,
+    semiannualMonths,
+    template.category,
+    template.kind,
+    todayISO,
+    usesDay,
+  ])
+
+  const paydayLabel = payday[1] === 31 ? 'último día' : String(payday[1])
+  let helper: string
+  if (template.layout === 'salary') {
+    helper = `Se repite el ${payday[0]} y ${paydayLabel} de cada mes`
+  } else if (template.layout === 'groceries' && monthlyBuffer) {
+    helper = 'Se contará como gasto mensual estimado'
+  } else if (isOneOff) {
+    helper =
+      date === todayISO
+        ? 'Se registrará hoy'
+        : `Se registrará el ${formatSpanishDate(date, 'short')}`
+  } else if (finalFrequency === 'semiannual') {
+    helper = `Se repite cada 6 meses el día ${day === 31 ? 'último' : day}`
+  } else {
+    helper = `Se repite el día ${day === 31 ? 'último' : day} de cada mes`
+  }
+  if (!isOneOff && !(template.layout === 'groceries' && monthlyBuffer) && nextDate) {
+    helper += ` · Próximo: ${formatSpanishDate(nextDate, 'short')}`
+  }
+
+  const save = () => {
+    const nextErrors: FormErrors = {}
+    if (!Number.isFinite(amount) || amount <= 0) {
+      nextErrors.amount = 'Ingresa un monto mayor a $0.'
+    }
+    const ruleTitle =
+      template.layout === 'extra_income'
+        ? note.trim() || 'Ingreso extra'
+        : title.trim() || template.title || ''
+    if (ruleTitle.length === 0) {
+      nextErrors.title = isProviderLayout ? 'Elige o escribe un nombre.' : 'Escribe un nombre.'
+    }
+    if (usesDay && (!Number.isInteger(day) || day < 1 || day > 31)) {
+      nextErrors.day = 'Elige un día entre 1 y 31.'
+    }
+    if (Object.keys(nextErrors).length > 0) {
+      setErrors(nextErrors)
+      return
+    }
+
+    upsertRule({
+      title: ruleTitle,
+      amount,
+      kind: template.kind,
+      frequency: finalFrequency,
+      startDateISO: isOneOff ? date : todayISO,
+      pocketId: 'operating',
+      category: template.category,
+      ...(usesDay ? { dayOfMonth: day } : {}),
+      ...(finalFrequency === 'semimonthly' ? { semimonthlyDays: payday } : {}),
+      ...(semiannualMonths !== undefined ? { semiannualMonths } : {}),
+    })
+    onSaved()
+  }
+
+  const selectProvider = (nextId: string) => {
+    const provider = template.providers?.find((item) => item.id === nextId)
+    const nextTitle = provider?.title ?? ''
+    setProviderId(nextId)
+    setTitle(nextTitle)
+    if (!amountTouched) {
+      setAmount(nextTitle ? suggestedTemplateAmount(state, template, nextTitle) : 0)
+    }
+    if (errors.title) setErrors((prev) => ({ ...prev, title: undefined }))
+  }
+
+  return (
+    <View layout={{ gap: spacing.lg }}>
+      {isProviderLayout ? (
+        <View layout={{ gap: spacing.sm }}>
+          <QuestionLabel>{template.providersLabel ?? '¿Cuál?'}</QuestionLabel>
+          <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+            {template.providers?.map((provider) => (
+              <ChoiceChip
+                key={provider.id}
+                label={provider.label}
+                selected={providerId === provider.id}
+                onPress={() => selectProvider(provider.id)}
+              />
+            ))}
+          </View>
+          {providerId === 'other' ? (
+            <TextField
+              label={
+                template.layout === 'subscription'
+                  ? 'Nombre de la suscripción'
+                  : 'Nombre del servicio'
+              }
+              value={title}
+              placeholder={template.titlePlaceholder ?? 'Escribe el nombre'}
+              onChangeText={(nextText) => {
+                setTitle(nextText)
+                if (errors.title) setErrors((prev) => ({ ...prev, title: undefined }))
+              }}
+              error={errors.title}
+            />
+          ) : providerId === undefined && errors.title ? (
+            <Text
+              color={colors.error}
+              fontSize={typography.bodySm.fontSize}
+              fontWeight={typography.bodySm.fontWeight}
+              lineHeight={typography.bodySm.lineHeight}
+            >
+              {errors.title}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
+
+      {template.layout === 'groceries' ? (
+        <View layout={{ gap: spacing.sm }}>
+          <QuestionLabel>¿Qué registras?</QuestionLabel>
+          <SegmentedControl<'once' | 'monthly_buffer'>
+            options={[
+              { value: 'once', label: 'Compra' },
+              { value: 'monthly_buffer', label: 'Presupuesto' },
+            ]}
+            value={monthlyBuffer ? 'monthly_buffer' : 'once'}
+            onChange={(next) => setMonthlyBuffer(next === 'monthly_buffer')}
+            fullWidth
+          />
+        </View>
+      ) : null}
+
+      <MoneyInput
+        label={amountLabel}
+        value={amount}
+        onChangeValue={(value) => {
+          setAmount(value)
+          setAmountTouched(true)
+          if (errors.amount) setErrors((prev) => ({ ...prev, amount: undefined }))
+        }}
+        error={errors.amount}
+      />
+
+      {suggestion ? (
+        suggestion.amount === amount ? (
+          <HelperText>
+            {`Último registro: ${formatCOP(suggestion.amount)} · ${formatSpanishDate(suggestion.dateISO, 'short')}`}
+          </HelperText>
+        ) : (
+          <Button
+            title={`Usar último: ${formatCOP(suggestion.amount)}`}
+            variant="subtle"
+            size="sm"
+            accessibilityLabel={`Usar el último monto registrado: ${formatCOP(suggestion.amount)}`}
+            layout={{ alignSelf: 'flex-start' }}
+            onPress={() => {
+              setAmount(suggestion.amount)
+              setAmountTouched(true)
+              if (errors.amount) setErrors((prev) => ({ ...prev, amount: undefined }))
+            }}
+          />
+        )
+      ) : null}
+
+      {template.layout === 'education' && template.frequencyChoices ? (
+        <View layout={{ gap: spacing.sm }}>
+          <QuestionLabel>¿Cada cuánto pagas?</QuestionLabel>
+          <SegmentedControl<MovementFrequency>
+            options={template.frequencyChoices.map((option) => ({
+              value: option,
+              label: option === 'monthly' ? 'Cada mes' : 'Cada semestre',
+            }))}
+            value={frequency}
+            onChange={setFrequency}
+            fullWidth
+          />
+        </View>
+      ) : null}
+
+      {usesPayday ? (
+        <View layout={{ gap: spacing.sm }}>
+          <QuestionLabel>¿Cuándo te pagan?</QuestionLabel>
+          <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+            <ChoiceChip
+              label="15 y 30"
+              selected={payday[0] === 15 && payday[1] === 30}
+              onPress={() => setPayday([15, 30])}
+            />
+            <ChoiceChip
+              label="15 y último día"
+              selected={payday[0] === 15 && payday[1] === 31}
+              onPress={() => setPayday([15, 31])}
+            />
+          </View>
+        </View>
+      ) : null}
+
+      {usesDay ? (
+        <View layout={{ gap: spacing.sm }}>
+          <QuestionLabel>{template.dayLabel ?? '¿Qué día?'}</QuestionLabel>
+          <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+            {DAY_PRESETS.map((preset) => (
+              <ChoiceChip
+                key={preset}
+                label={preset === 31 ? 'Último' : String(preset)}
+                selected={!customDayOpen && day === preset}
+                onPress={() => {
+                  setDay(preset)
+                  setCustomDayOpen(false)
+                  if (errors.day) setErrors((prev) => ({ ...prev, day: undefined }))
+                }}
+              />
+            ))}
+            <ChoiceChip
+              label="Otro"
+              selected={customDayOpen}
+              onPress={() => setCustomDayOpen(true)}
+            />
+          </View>
+          {showsCustomDayField ? (
+            <TextField
+              label="Día exacto (1-31)"
+              value={day === 0 ? '' : String(day)}
+              placeholder="12"
+              accessibilityLabel="Día exacto, entre 1 y 31"
+              onBeforeTextChange={(edit) => sanitizeDayInput(edit.proposedText)}
+              onChangeText={(nextText) => {
+                setDay(Number.parseInt(nextText, 10) || 0)
+                if (errors.day) setErrors((prev) => ({ ...prev, day: undefined }))
+              }}
+              error={errors.day}
+            />
+          ) : errors.day ? (
+            <Text
+              color={colors.error}
+              fontSize={typography.bodySm.fontSize}
+              fontWeight={typography.bodySm.fontWeight}
+              lineHeight={typography.bodySm.lineHeight}
+            >
+              {errors.day}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
+
+      {template.layout === 'extra_income' ? (
+        <View layout={{ gap: spacing.sm }}>
+          <TextField
+            label="Descripción (opcional)"
+            value={note}
+            placeholder={template.notePlaceholder ?? 'Ej. Venta, bono o reembolso'}
+            onChangeText={setNote}
+            error={errors.title}
+          />
+          <QuestionLabel>¿Cuándo fue?</QuestionLabel>
+          <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+            <ChoiceChip
+              label="Hoy"
+              selected={date === todayISO}
+              onPress={() => setDate(todayISO)}
+            />
+            <ChoiceChip
+              label="Ayer"
+              selected={date === yesterdayISO}
+              onPress={() => setDate(yesterdayISO)}
+            />
+          </View>
+        </View>
+      ) : null}
+
+      <HelperText>{helper}</HelperText>
+
+      <Button title={ctaLabel} variant="primary" fullWidth onPress={save} />
+    </View>
+  )
+}

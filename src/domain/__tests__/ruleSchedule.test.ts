@@ -96,4 +96,49 @@ describe('ruleSchedule', () => {
     expect(isRuleOccurrence(monthly, '2027-01-05')).toBe(false)
     expect(isRuleOccurrence(monthly, '2027-01-10')).toBe(true)
   })
+
+  test('semimonthly rules pay twice a month on their configured days', () => {
+    const salary = rule({
+      frequency: 'semimonthly',
+      kind: 'income',
+      startDateISO: '2026-01-01',
+      semimonthlyDays: [15, 30],
+    })
+    expect(ruleOccurrenceDatesBetween(salary, '2026-01-01', '2026-03-31')).toEqual([
+      '2026-01-15',
+      '2026-01-30',
+      '2026-02-15',
+      '2026-02-28',
+      '2026-03-15',
+      '2026-03-30',
+    ])
+    expect(isRuleOccurrence(salary, '2026-02-15')).toBe(true)
+    expect(isRuleOccurrence(salary, '2026-02-28')).toBe(true)
+    expect(isRuleOccurrence(salary, '2026-02-14')).toBe(false)
+  })
+
+  test('semimonthly defaults to the 15th and 30th and respects the start date', () => {
+    const salary = rule({ frequency: 'semimonthly', startDateISO: '2026-01-20' })
+    expect(ruleOccurrenceDatesBetween(salary, '2026-01-01', '2026-02-28')).toEqual([
+      '2026-01-30',
+      '2026-02-15',
+      '2026-02-28',
+    ])
+  })
+
+  test('semimonthly nextRuleOccurrence crosses the month correctly', () => {
+    const salary = rule({ frequency: 'semimonthly', startDateISO: '2026-01-01' })
+    expect(nextRuleOccurrence(salary, '2026-01-16')).toBe('2026-01-30')
+    expect(nextRuleOccurrence(salary, '2026-01-31')).toBe('2026-02-15')
+    expect(nextRuleOccurrence(salary, '2026-02-29')).toBe('2026-03-15')
+  })
+
+  test('semimonthly deduplicates days that clamp to the same date', () => {
+    const salary = rule({
+      frequency: 'semimonthly',
+      startDateISO: '2026-01-01',
+      semimonthlyDays: [30, 31],
+    })
+    expect(ruleOccurrenceDatesBetween(salary, '2026-02-01', '2026-02-28')).toEqual(['2026-02-28'])
+  })
 })

@@ -83,11 +83,14 @@ describe('parseChatMessage', () => {
     expect(result.missing).toContain('amount')
   })
 
-  test('builds a biweekly draft from a quincenal marker', () => {
+  test('builds a semimonthly draft from a quincenal marker', () => {
+    // New contract: "quincenal" means twice a month, so the draft carries the
+    // default payment days [15, 30] instead of a single day of month.
     const result = parse('cada quincena 120 mil de internet')
     const candidate = result.candidates[0]!
 
-    expect(candidate.draft.frequency).toBe('biweekly')
+    expect(candidate.draft.frequency).toBe('semimonthly')
+    expect(candidate.draft.semimonthlyDays).toEqual([15, 30])
     expect(candidate.draft.amount).toBe(120_000)
     expect(candidate.draft.title).toBe('Internet')
     expect(candidate.draft.category).toBe('Servicios')
@@ -114,27 +117,42 @@ describe('parseChatMessage', () => {
     expect(parse('cada 7 dias 60 mil de internet').candidates[0]!.draft.frequency).toBe('weekly')
   })
 
-  test('parses biweekly markers', () => {
+  test('parses semimonthly markers with their default days', () => {
     const rent = parse('arriendo 800 mil quincenal').candidates[0]!.draft
     expect(rent).toMatchObject({
-      frequency: 'biweekly',
+      frequency: 'semimonthly',
+      semimonthlyDays: [15, 30],
       amount: 800_000,
       title: 'Arriendo',
       category: 'Vivienda',
     })
     expect(parse('cada 15 dias').entities.frequencies.map((item) => item.frequency)).toEqual([
+      'semimonthly',
+    ])
+    expect(parse('aporte quincenalmente 200 mil').candidates[0]!.draft.frequency).toBe(
+      'semimonthly',
+    )
+    expect(parse('aporte quincenalmente 200 mil').candidates[0]!.draft.semimonthlyDays).toEqual([
+      15, 30,
+    ])
+  })
+
+  test('parses biweekly markers', () => {
+    // Every two weeks stays biweekly and never receives semimonthly days.
+    expect(parse('cada 14 dias').entities.frequencies.map((item) => item.frequency)).toEqual([
       'biweekly',
     ])
     expect(parse('cada dos semanas').entities.frequencies.map((item) => item.frequency)).toEqual([
       'biweekly',
     ])
-    expect(parse('cada dos semanas 120 mil de internet').candidates[0]!.draft).toMatchObject({
+    const internet = parse('cada dos semanas 120 mil de internet').candidates[0]!.draft
+    expect(internet).toMatchObject({
       frequency: 'biweekly',
       amount: 120_000,
       title: 'Internet',
       category: 'Servicios',
     })
-    expect(parse('aporte quincenalmente 200 mil').candidates[0]!.draft.frequency).toBe('biweekly')
+    expect(internet.semimonthlyDays).toBeUndefined()
   })
 
   test('keeps a weekly phrase from swallowing the title and amount', () => {

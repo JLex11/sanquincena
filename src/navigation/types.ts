@@ -16,6 +16,7 @@ import type {
   ReceivableHandoffPrefill,
   TransferHandoffPrefill,
 } from '../domain/chat/types'
+import type { MovementTemplateId } from '../domain/movementTemplates'
 
 export type RootStackParamList = {
   MainTabs: undefined
@@ -29,7 +30,13 @@ export type RootStackParamList = {
   ComprobanteReview: { itemId: string }
   ComprobanteReviewSheet: { itemId: string }
   // Add forms live on the root stack so any tab can open them.
-  MovimientoFormSheet: { ruleId?: string; draft?: MovementDraft; recurrencePatternKey?: string }
+  MovimientoFormSheet: {
+    ruleId?: string
+    draft?: MovementDraft
+    recurrencePatternKey?: string
+    /** Contextual form chosen in the picker; undefined opens the picker. */
+    templateId?: MovementTemplateId
+  }
   DeudaFormSheet: { debtId?: string; prefill?: DebtHandoffPrefill }
   PorCobrarFormSheet: { receivableId?: string; prefill?: ReceivableHandoffPrefill }
   TransferirBolsillosSheet: { prefill?: TransferHandoffPrefill } | undefined

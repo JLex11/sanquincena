@@ -344,11 +344,13 @@ describe('adversarial: normalization and amounts', () => {
       category: 'Ingresos',
       frequency: 'once',
     })
+    // "cada 15 dias" is twice a month (semimonthly), not every two weeks.
     expect(first('cada 15 dias 120 mil de internet')?.draft).toMatchObject({
       amount: 120_000,
       title: 'Internet',
       category: 'Servicios',
-      frequency: 'biweekly',
+      frequency: 'semimonthly',
+      semimonthlyDays: [15, 30],
     })
   })
 

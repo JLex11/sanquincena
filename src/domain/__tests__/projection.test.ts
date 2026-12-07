@@ -508,4 +508,138 @@ describe('projectCashFlow', () => {
     expect(res.timelineEvents.filter((e) => e.debtId === 'd1')).toHaveLength(2)
     expect(res.projectedEndTotal).toBe(2_000_000 - 900_000 + 400_000)
   })
+
+  test('expands a semimonthly income rule into two payments per month without duplicates', () => {
+    const state = makeBaseState('2026-01-01')
+    state.rules = [
+      {
+        id: 'salary',
+        title: 'Salario quincenal',
+        kind: 'income',
+        amount: 2_000_000,
+        frequency: 'semimonthly',
+        startDateISO: '2026-01-01',
+        semimonthlyDays: [15, 30],
+        pocketId: 'operating',
+        category: 'Ingresos',
+        active: true,
+      },
+    ]
+
+    const res = projectCashFlow(state, { startDateISO: '2026-01-01', horizonDays: 31 })
+    const events = res.timelineEvents.filter((event) => event.ruleId === 'salary')
+
+    expect(events.map((event) => event.dateISO)).toEqual(['2026-01-15', '2026-01-30'])
+    expect(events.map((event) => event.originalDateISO)).toEqual(['2026-01-15', '2026-01-30'])
+    expect(events.map((event) => event.amount)).toEqual([2_000_000, 2_000_000])
+    expect(events.every((event) => event.kind === 'income')).toBe(true)
+    expect(new Set(events.map((event) => event.key)).size).toBe(2)
+
+    expect(res.points.find((point) => point.dateISO === '2026-01-14')?.total).toBe(0)
+    expect(res.points.find((point) => point.dateISO === '2026-01-15')?.total).toBe(2_000_000)
+    expect(res.points.find((point) => point.dateISO === '2026-01-29')?.total).toBe(2_000_000)
+    expect(res.points.find((point) => point.dateISO === '2026-01-30')?.total).toBe(4_000_000)
+    expect(res.projectedEndTotal).toBe(4_000_000)
+  })
+
+  test('clamps a semimonthly day beyond month length to the last day (February 2026)', () => {
+    const state = makeBaseState('2026-02-01')
+    state.rules = [
+      {
+        id: 'semi-clamp',
+        title: 'Pago quincenal',
+        kind: 'income',
+        amount: 2_000_000,
+        frequency: 'semimonthly',
+        startDateISO: '2026-02-01',
+        semimonthlyDays: [15, 31],
+        pocketId: 'operating',
+        category: 'Ingresos',
+        active: true,
+      },
+    ]
+
+    const res = projectCashFlow(state, { startDateISO: '2026-02-01', horizonDays: 28 })
+    const events = res.timelineEvents.filter((event) => event.ruleId === 'semi-clamp')
+
+    expect(events).toHaveLength(2)
+    expect(events.map((event) => event.dateISO)).toEqual(['2026-02-15', '2026-02-28'])
+    expect(events.map((event) => event.amount)).toEqual([2_000_000, 2_000_000])
+    expect(res.projectedEndTotal).toBe(4_000_000)
+  })
+
+  test('deduplicates semimonthly days that clamp to the same month date', () => {
+    const state = makeBaseState('2026-02-01')
+    state.rules = [
+      {
+        id: 'semi-dedupe',
+        title: 'Pago duplicado',
+        kind: 'expense',
+        amount: 100_000,
+        frequency: 'semimonthly',
+        startDateISO: '2026-02-01',
+        semimonthlyDays: [28, 31],
+        pocketId: 'operating',
+        category: 'General',
+        active: true,
+      },
+    ]
+
+    const res = projectCashFlow(state, { startDateISO: '2026-02-01', horizonDays: 28 })
+    const events = res.timelineEvents.filter((event) => event.ruleId === 'semi-dedupe')
+
+    expect(events).toHaveLength(1)
+    expect(events[0]!.dateISO).toBe('2026-02-28')
+    expect(res.projectedEndTotal).toBe(-100_000)
+  })
+
+  test('semimonthly startDateISO suppresses the payment before it in the starting month', () => {
+    const state = makeBaseState('2026-01-01')
+    state.rules = [
+      {
+        id: 'semi-start',
+        title: 'Salario quincenal',
+        kind: 'income',
+        amount: 2_000_000,
+        frequency: 'semimonthly',
+        startDateISO: '2026-01-20',
+        semimonthlyDays: [15, 30],
+        pocketId: 'operating',
+        category: 'Ingresos',
+        active: true,
+      },
+    ]
+
+    const res = projectCashFlow(state, { startDateISO: '2026-01-01', horizonDays: 31 })
+    const events = res.timelineEvents.filter((event) => event.ruleId === 'semi-start')
+
+    expect(events.map((event) => event.dateISO)).toEqual(['2026-01-30'])
+    expect(res.points.find((point) => point.dateISO === '2026-01-15')?.total).toBe(0)
+    expect(res.projectedEndTotal).toBe(2_000_000)
+  })
+
+  test('semimonthly endDateISO cuts the payments scheduled after it', () => {
+    const state = makeBaseState('2026-01-01')
+    state.rules = [
+      {
+        id: 'semi-end',
+        title: 'Contrato quincenal',
+        kind: 'income',
+        amount: 2_000_000,
+        frequency: 'semimonthly',
+        startDateISO: '2026-01-01',
+        endDateISO: '2026-02-15',
+        semimonthlyDays: [15, 30],
+        pocketId: 'operating',
+        category: 'Ingresos',
+        active: true,
+      },
+    ]
+
+    const res = projectCashFlow(state, { startDateISO: '2026-01-01', horizonDays: 90 })
+    const events = res.timelineEvents.filter((event) => event.ruleId === 'semi-end')
+
+    expect(events.map((event) => event.dateISO)).toEqual(['2026-01-15', '2026-01-30', '2026-02-15'])
+    expect(res.projectedEndTotal).toBe(6_000_000)
+  })
 })

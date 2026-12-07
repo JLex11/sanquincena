@@ -3,12 +3,17 @@ requires:
   platform: android
 steps:
   - launch: com.sanquincena
+  # En frío el dev server tarda en servir el bundle en el dispositivo físico.
+  - await: { visible: { text: 'Resumen' }, timeout: 60000 }
   - await: { visible: { text: 'Ajustar saldo real hoy' } }
   - tap:
       text: Abrir acciones rápidas
-  - await: { visible: { text: 'Gasto o ingreso' } }
+  - await: { visible: { text: 'Registrar movimiento' } }
   - tap:
-      text: Gasto o ingreso
+      text: Registrar movimiento
+  - await: { visible: { text: '¿Qué vas a registrar?' } }
+  - tap:
+      text: Otro movimiento
   - await: { visible: { text: 'Nuevo movimiento' } }
   - await: { idle: true }
   - tap:
@@ -26,7 +31,7 @@ steps:
   - await: { visible: { text: 'Nuevo movimiento' } }
   - await: { idle: true }
   - tap:
-      text: Repetición, Una sola vez. Abrir opciones
+      text: Repetición, Única. Abrir opciones
   - await: { visible: { text: 'Aplicar' } }
   - await: { idle: true }
   - tool: button

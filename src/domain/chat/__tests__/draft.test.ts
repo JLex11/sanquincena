@@ -49,6 +49,24 @@ describe('validateDraft', () => {
     ).toEqual([])
   })
 
+  test('does not require a day of month for semimonthly drafts', () => {
+    // Semimonthly uses two payment days (default 15/30), so a single
+    // dayOfMonth is neither required nor used.
+    expect(
+      validateDraft(draft({ amount: 1000, startDateISO: '2026-12-04', frequency: 'semimonthly' })),
+    ).toEqual([])
+    expect(
+      validateDraft(
+        draft({
+          amount: 1000,
+          startDateISO: '2026-12-04',
+          frequency: 'semimonthly',
+          semimonthlyDays: [15, 30],
+        }),
+      ),
+    ).toEqual([])
+  })
+
   test('a complete draft has no missing slots', () => {
     expect(validateDraft(draft({ amount: 45000, startDateISO: '2026-12-04' }))).toEqual([])
   })
@@ -92,6 +110,28 @@ describe('toRuleInput', () => {
       '2026-12-04',
     )
     expect(rule.semiannualMonths).toEqual([11, 5])
+  })
+
+  test('emits semimonthly days, and no day of month, for semimonthly rules', () => {
+    const rule = toRuleInput(
+      draft({ amount: 120000, frequency: 'semimonthly', startDateISO: '2026-12-04' }),
+      '2026-12-04',
+    )
+    expect(rule.semimonthlyDays).toEqual([15, 30])
+    expect(rule.dayOfMonth).toBeUndefined()
+  })
+
+  test('normalizes explicit semimonthly days', () => {
+    const rule = toRuleInput(
+      draft({
+        amount: 120000,
+        frequency: 'semimonthly',
+        startDateISO: '2026-12-04',
+        semimonthlyDays: [30, 15],
+      }),
+      '2026-12-04',
+    )
+    expect(rule.semimonthlyDays).toEqual([15, 30])
   })
 
   test('falls back to Gasto/Ingreso when no title is present', () => {
@@ -152,5 +192,30 @@ describe('buildDraftLabel', () => {
         '2026-12-04',
       ),
     ).toBe('Gasto $120.000 · Internet · hoy · mensual')
+  })
+
+  test('labels semimonthly as quincenal and biweekly as every 14 days', () => {
+    expect(
+      buildDraftLabel(
+        draft({
+          amount: 120000,
+          title: 'Internet',
+          frequency: 'semimonthly',
+          startDateISO: '2026-12-04',
+        }),
+        '2026-12-04',
+      ),
+    ).toBe('Gasto $120.000 · Internet · hoy · quincenal')
+    expect(
+      buildDraftLabel(
+        draft({
+          amount: 120000,
+          title: 'Internet',
+          frequency: 'biweekly',
+          startDateISO: '2026-12-04',
+        }),
+        '2026-12-04',
+      ),
+    ).toBe('Gasto $120.000 · Internet · hoy · cada 14 días')
   })
 })

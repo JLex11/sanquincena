@@ -312,10 +312,11 @@ const FREQUENCY_MARKER_SOURCE: ReadonlyArray<readonly [string, MovementFrequency
   ['cada 7 dias', 'weekly'],
   ['semanal', 'weekly'],
   ['cada dos semanas', 'biweekly'],
-  ['cada quincena', 'biweekly'],
-  ['cada 15 dias', 'biweekly'],
-  ['quincenalmente', 'biweekly'],
-  ['quincenal', 'biweekly'],
+  ['cada 14 dias', 'biweekly'],
+  ['cada quincena', 'semimonthly'],
+  ['cada 15 dias', 'semimonthly'],
+  ['quincenalmente', 'semimonthly'],
+  ['quincenal', 'semimonthly'],
   ['todos los meses', 'monthly'],
   ['cada 30 dias', 'monthly'],
   ['mensualmente', 'monthly'],
@@ -483,9 +484,9 @@ const QUERY_MARKER_SOURCE: ReadonlyArray<string> = [
 
 export const QUERY_MARKERS: ReadonlyArray<string> = QUERY_MARKER_SOURCE.map(normalizePhrase)
 
-// Quincenal used to live here because the app could only express once or
-// monthly. Frequencies are supported now, so the parser can offer biweekly
-// directly. Keep the mechanism for future markers the app cannot represent.
+// Every frequency the app supports has a marker above: "quincenal" means
+// semimonthly (twice a month) and "cada 14 dias" means biweekly. Keep this
+// mechanism for future markers the app cannot represent yet.
 const UNSUPPORTED_FREQUENCY_MARKER_SOURCE: ReadonlyArray<string> = []
 
 export const UNSUPPORTED_FREQUENCY_MARKERS: ReadonlyArray<string> =

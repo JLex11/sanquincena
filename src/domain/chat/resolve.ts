@@ -226,6 +226,7 @@ function draftFromRule(rule: MovementRule): MovementDraft {
     frequency: rule.frequency,
     startDateISO: rule.startDateISO,
     ...(rule.dayOfMonth !== undefined ? { dayOfMonth: rule.dayOfMonth } : {}),
+    ...(rule.semimonthlyDays !== undefined ? { semimonthlyDays: rule.semimonthlyDays } : {}),
     category: rule.category,
     pocketId: rule.pocketId,
     provenance: {

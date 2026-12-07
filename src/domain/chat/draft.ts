@@ -1,4 +1,5 @@
 import { daysInMonth, formatCOP, formatSpanishDate } from '../format'
+import { normalizeSemimonthlyDays } from '../frequency'
 import type { MovementRule } from '../types'
 import type { ChatSlot, MovementDraft } from './types'
 
@@ -7,7 +8,9 @@ const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/
 const FREQUENCY_LABELS: Record<MovementDraft['frequency'], string> = {
   once: '',
   weekly: 'semanal',
-  biweekly: 'quincenal',
+  // Semimonthly means twice a month (15 and 30), not every 14 days.
+  semimonthly: 'quincenal',
+  biweekly: 'cada 14 días',
   monthly: 'mensual',
   semiannual: 'semestral',
   monthly_buffer: 'colchón mensual',
@@ -57,8 +60,9 @@ export function validateDraft(draft: MovementDraft): ChatSlot[] {
 
 /**
  * Converts a validated draft into the shape accepted by `upsertRule`.
- * Mirrors MovimientoFormSheet: recurring rules keep a day of month and
- * semiannual rules repeat six months after the starting month.
+ * Mirrors MovimientoFormSheet: monthly-style rules keep a day of month,
+ * semiannual rules repeat six months after the starting month, and semimonthly
+ * rules carry two payment days instead of a single day of month.
  */
 export function toRuleInput(draft: MovementDraft, todayISO: string): RuleDraft {
   const startDateISO = isValidISODate(draft.startDateISO) ? draft.startDateISO : todayISO
@@ -75,6 +79,8 @@ export function toRuleInput(draft: MovementDraft, todayISO: string): RuleDraft {
     draft.frequency === 'semiannual'
       ? ([month, ((month + 5) % 12) + 1] as [number, number])
       : undefined
+  const semimonthlyDays =
+    draft.frequency === 'semimonthly' ? normalizeSemimonthlyDays(draft.semimonthlyDays) : undefined
 
   return {
     title: draft.title?.trim() || (draft.kind === 'expense' ? 'Gasto' : 'Ingreso'),
@@ -84,6 +90,7 @@ export function toRuleInput(draft: MovementDraft, todayISO: string): RuleDraft {
     startDateISO,
     ...(dayOfMonth !== undefined ? { dayOfMonth } : {}),
     ...(semiannualMonths !== undefined ? { semiannualMonths } : {}),
+    ...(semimonthlyDays !== undefined ? { semimonthlyDays } : {}),
     pocketId: draft.pocketId,
     category: draft.category?.trim() ?? '',
   }

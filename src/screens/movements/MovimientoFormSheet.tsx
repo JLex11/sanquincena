@@ -1,4 +1,4 @@
-import { Text, View } from 'nitro-ui-renderer'
+import { Image, Text, View } from 'nitro-ui-renderer'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { icons } from '../../assets/icons'
 import { MoneyInput } from '../../components/MoneyInput'
@@ -19,6 +19,13 @@ import {
 import { previewCardPurchaseImpact } from '../../domain/cardPurchase'
 import type { MovementDraft } from '../../domain/chat/types'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
+import { frequencyDetail, frequencyLabel } from '../../domain/frequency'
+import {
+  getMovementTemplate,
+  MOVEMENT_TEMPLATES,
+  type MovementTemplate,
+  type MovementTemplateId,
+} from '../../domain/movementTemplates'
 import { recurrenceCadenceLabel } from '../../domain/recurrence/cadence'
 import { hasActiveRecurringRuleMatch } from '../../domain/recurrence/suggest'
 import type { RecurrencePattern } from '../../domain/recurrence/types'
@@ -37,7 +44,9 @@ import {
   MovementCalendar,
   MovementContextRow,
   MovementDateField,
+  TemplatePicker,
 } from './MovementPickers'
+import { MovementTemplateForm } from './MovementTemplateForm'
 import { useRecurrenceHint } from './useRecurrenceHint'
 
 export interface MovimientoFormSheetProps {
@@ -50,20 +59,34 @@ interface FormErrors {
   amount?: string
   start?: string
   day?: string
+  semimonthlyDays?: string
   end?: string
   installments?: string
 }
 
 const INSTALLMENT_PRESETS = [1, 3, 6, 12] as const
 
-const FREQUENCY_OPTIONS: ReadonlyArray<SelectOption<MovementFrequency>> = [
-  { value: 'once', label: 'Una sola vez', detail: 'No se repite' },
-  { value: 'weekly', label: 'Semanal', detail: 'Cada 7 días' },
-  { value: 'biweekly', label: 'Quincenal', detail: 'Cada 14 días' },
-  { value: 'monthly', label: 'Mensual', detail: 'Cada mes' },
-  { value: 'semiannual', label: 'Semestral', detail: 'Cada 6 meses' },
-  { value: 'monthly_buffer', label: 'Colchón mensual', detail: 'Gasto variable' },
+const FREQUENCY_ORDER: ReadonlyArray<MovementFrequency> = [
+  'once',
+  'weekly',
+  'semimonthly',
+  'biweekly',
+  'monthly',
+  'semiannual',
+  'monthly_buffer',
 ]
+
+const FREQUENCY_OPTIONS: ReadonlyArray<SelectOption<MovementFrequency>> = FREQUENCY_ORDER.map(
+  (frequency) => ({
+    value: frequency,
+    label: frequencyLabel(frequency),
+    detail: frequencyDetail(frequency),
+  }),
+)
+
+function isValidPaymentDay(value: number): boolean {
+  return Number.isInteger(value) && value >= 1 && value <= 31
+}
 
 export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetProps) {
   const { state, todayISO, upsertRule, deleteRule, recordCardPurchase } = useFinancialStore()
@@ -71,10 +94,20 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
   const existing = state.rules.find((item) => item.id === route.params?.ruleId)
   const draft: MovementDraft | undefined = route.params?.draft
   const initial = existing ?? draft
+  const routeTemplate = getMovementTemplate(route.params?.templateId)
   const creditCards = useMemo(
     () => state.debts.filter((d) => d.active && d.kind === 'credit_card'),
     [state.debts],
   )
+
+  const pickerEnabled =
+    existing === undefined &&
+    draft === undefined &&
+    routeTemplate === undefined &&
+    route.params?.recurrencePatternKey === undefined
+  const [templateId, setTemplateId] = useState<MovementTemplateId | undefined>(routeTemplate?.id)
+  const activeTemplate = getMovementTemplate(templateId)
+  const [showTemplatePicker, setShowTemplatePicker] = useState(pickerEnabled)
 
   const [title, setTitle] = useState(initial?.title ?? '')
   const [amount, setAmount] = useState(initial?.amount ?? 0)
@@ -88,6 +121,12 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
   const [end, setEnd] = useState(existing?.endDateISO ?? '')
   const [day, setDay] = useState(
     String(initial?.dayOfMonth ?? Number((initial?.startDateISO ?? todayISO).slice(8, 10))),
+  )
+  const [semimonthlyDayA, setSemimonthlyDayA] = useState(
+    String(existing?.semimonthlyDays?.[0] ?? 15),
+  )
+  const [semimonthlyDayB, setSemimonthlyDayB] = useState(
+    String(existing?.semimonthlyDays?.[1] ?? 30),
   )
   const [dayEditedManually, setDayEditedManually] = useState(
     Boolean(existing) || draft?.dayOfMonth !== undefined,
@@ -105,13 +144,30 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
   const [, setCalendarRevision] = useState(0)
   const savingRef = useRef(false)
   const acceptedPatternKeyRef = useRef<string | undefined>(route.params?.recurrencePatternKey)
+  const isTemplate = activeTemplate !== undefined
+
+  const selectTemplate = (template: MovementTemplate) => {
+    setTemplateId(template.id)
+    setShowTemplatePicker(false)
+  }
+
+  const openGenericForm = () => {
+    setTemplateId(undefined)
+    setShowTemplatePicker(false)
+  }
 
   useLayoutEffect(() => {
     navigation.setOptions({
-      onAndroidBackPress: context === 'form' ? undefined : () => setContext('form'),
+      onAndroidBackPress: showTemplatePicker
+        ? undefined
+        : context === 'form'
+          ? pickerEnabled
+            ? () => setShowTemplatePicker(true)
+            : undefined
+          : () => setContext('form'),
     })
     return () => navigation.setOptions({ onAndroidBackPress: undefined })
-  }, [context, navigation])
+  }, [context, navigation, pickerEnabled, showTemplatePicker])
 
   const { draftFor, accept } = useRecurrence()
   const hasMatchingRecurringRule = useMemo(
@@ -122,7 +178,8 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
     [draft, existing, kind, state.rules, title],
   )
   const recurrenceHint = useRecurrenceHint({
-    enabled: existing === undefined && draft === undefined && !hasMatchingRecurringRule,
+    enabled:
+      existing === undefined && draft === undefined && !isTemplate && !hasMatchingRecurringRule,
     title,
     kind,
     amount,
@@ -257,13 +314,15 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
   const usesDayOfMonth =
     !isCardPurchase &&
     (frequency === 'monthly' || frequency === 'semiannual' || frequency === 'monthly_buffer')
+  const usesSemimonthly = !isCardPurchase && frequency === 'semimonthly'
   const advancedCount = [
     !isCardPurchase && pocketId !== 'operating',
     category.trim() !== '',
   ].filter(Boolean).length
+  const pocketSummary = pocketId === 'operating' ? 'Operativa' : 'Remunerado'
   const advancedSummary = isCardPurchase
     ? category.trim() || 'Categoría opcional'
-    : `${pocketId === 'operating' ? 'Operativa' : 'Remunerado'}${category.trim() ? ` · ${category.trim()}` : ''}`
+    : `${pocketSummary}${category.trim() ? ` · ${category.trim()}` : ''}`
 
   const save = () => {
     if (savingRef.current) return
@@ -315,6 +374,16 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
     if (usesDayOfMonth && (!Number.isInteger(dayNumber) || dayNumber < 1 || dayNumber > 31)) {
       nextErrors.day = 'El día del mes debe estar entre 1 y 31.'
     }
+    const firstPaymentDay = Number(semimonthlyDayA)
+    const secondPaymentDay = Number(semimonthlyDayB)
+    if (
+      usesSemimonthly &&
+      (!isValidPaymentDay(firstPaymentDay) ||
+        !isValidPaymentDay(secondPaymentDay) ||
+        firstPaymentDay === secondPaymentDay)
+    ) {
+      nextErrors.semimonthlyDays = 'Elige dos días distintos entre 1 y 31.'
+    }
 
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors)
@@ -339,6 +408,9 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
       startDateISO: start,
       ...(frequency !== 'once' && end ? { endDateISO: end } : {}),
       ...(usesDayOfMonth ? { dayOfMonth: dayNumber } : {}),
+      ...(usesSemimonthly
+        ? { semimonthlyDays: [firstPaymentDay, secondPaymentDay] as [number, number] }
+        : {}),
       ...(frequency === 'semiannual'
         ? {
             semiannualMonths: preserveMonths ?? [originalMonth, ((originalMonth + 5) % 12) + 1],
@@ -390,22 +462,54 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
   return (
     <SheetFormLayout
       title={
-        context === 'form'
-          ? existing
-            ? 'Editar movimiento'
-            : 'Nuevo movimiento'
-          : context === 'frequency'
-            ? 'Repetición'
-            : context === 'paymentMethod'
-              ? 'Medio de pago'
-              : 'Elegir fecha'
+        showTemplatePicker
+          ? '¿Qué vas a registrar?'
+          : activeTemplate
+            ? activeTemplate.formTitle
+            : context === 'form'
+              ? existing
+                ? 'Editar movimiento'
+                : 'Nuevo movimiento'
+              : context === 'frequency'
+                ? 'Repetición'
+                : context === 'paymentMethod'
+                  ? 'Medio de pago'
+                  : 'Elegir fecha'
       }
-      onClose={() => (context === 'form' ? navigation.goBack() : setContext('form'))}
+      onClose={() => {
+        if (showTemplatePicker || context === 'form') navigation.goBack()
+        else setContext('form')
+      }}
       rightAction={
-        context === 'form' ? undefined : <BackToMovement onPress={() => setContext('form')} />
+        showTemplatePicker ? undefined : context === 'form' ? (
+          pickerEnabled ? (
+            <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
+              <BackToMovement
+                label="Volver a las plantillas"
+                onPress={() => setShowTemplatePicker(true)}
+              />
+              <Button
+                variant="icon"
+                accessibilityLabel="Cerrar"
+                layout={{ width: 38, height: 38 }}
+                onPress={() => navigation.goBack()}
+                leftIcon={
+                  <Image
+                    image={icons.close}
+                    resizeMode="contain"
+                    layout={{ width: 16, height: 16 }}
+                    style={{ tintColor: colors.onSurface }}
+                  />
+                }
+              />
+            </View>
+          ) : undefined
+        ) : (
+          <BackToMovement onPress={() => setContext('form')} />
+        )
       }
       footer={
-        context === 'form' ? (
+        context === 'form' && !showTemplatePicker && !isTemplate ? (
           <View layout={{ gap: spacing.sm }}>
             <Button
               title={
@@ -423,7 +527,19 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
         ) : undefined
       }
     >
-      {context === 'frequency' ? (
+      {showTemplatePicker ? (
+        <TemplatePicker
+          templates={MOVEMENT_TEMPLATES}
+          onSelect={selectTemplate}
+          onOther={openGenericForm}
+        />
+      ) : activeTemplate ? (
+        <MovementTemplateForm
+          key={activeTemplate.id}
+          template={activeTemplate}
+          onSaved={() => navigation.goBack()}
+        />
+      ) : context === 'frequency' ? (
         <FrequencyPicker
           key="frequency"
           options={FREQUENCY_OPTIONS}
@@ -651,6 +767,69 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
               onPress={() => setContext('frequency')}
             />
           )}
+
+          {usesSemimonthly ? (
+            <View layout={{ gap: spacing.sm }}>
+              <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+                <View layout={{ flex: 1 }}>
+                  <TextField
+                    label="Primer pago"
+                    value={semimonthlyDayA}
+                    placeholder="15"
+                    accessibilityLabel="Día del primer pago, entre 1 y 31"
+                    onBeforeTextChange={handleBeforeDayChange}
+                    onChangeText={(nextText) => {
+                      setSemimonthlyDayA(nextText)
+                      if (errors.semimonthlyDays) {
+                        setErrors((prev) => ({ ...prev, semimonthlyDays: undefined }))
+                      }
+                    }}
+                    quickActions={[15, 30].map((value) => ({
+                      label: String(value),
+                      active: semimonthlyDayA === String(value),
+                      onPress: () => {
+                        setSemimonthlyDayA(String(value))
+                        setErrors((prev) => ({ ...prev, semimonthlyDays: undefined }))
+                      },
+                    }))}
+                  />
+                </View>
+                <View layout={{ flex: 1 }}>
+                  <TextField
+                    label="Segundo pago"
+                    value={semimonthlyDayB}
+                    placeholder="30"
+                    accessibilityLabel="Día del segundo pago, entre 1 y 31"
+                    onBeforeTextChange={handleBeforeDayChange}
+                    onChangeText={(nextText) => {
+                      setSemimonthlyDayB(nextText)
+                      if (errors.semimonthlyDays) {
+                        setErrors((prev) => ({ ...prev, semimonthlyDays: undefined }))
+                      }
+                    }}
+                    quickActions={[15, 30].map((value) => ({
+                      label: String(value),
+                      active: semimonthlyDayB === String(value),
+                      onPress: () => {
+                        setSemimonthlyDayB(String(value))
+                        setErrors((prev) => ({ ...prev, semimonthlyDays: undefined }))
+                      },
+                    }))}
+                  />
+                </View>
+              </View>
+              {errors.semimonthlyDays ? (
+                <Text
+                  color={colors.error}
+                  fontSize={typography.bodySm.fontSize}
+                  fontWeight={typography.bodySm.fontWeight}
+                  lineHeight={typography.bodySm.lineHeight}
+                >
+                  {errors.semimonthlyDays}
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
 
           {!isCardPurchase && frequency !== 'once' ? (
             <>

@@ -9,12 +9,8 @@ import {
   getFloatingBottomContentOffset,
 } from '../../components/ui'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
-import type {
-  MovementFrequency,
-  OccurrenceException,
-  PocketId,
-  TimelineEvent,
-} from '../../domain/types'
+import { frequencyLabel } from '../../domain/frequency'
+import type { OccurrenceException, PocketId, TimelineEvent } from '../../domain/types'
 import type {
   ScreenRouteProp,
   StackNavigationProp,
@@ -30,23 +26,6 @@ export interface MovimientoDetalleScreenProps {
 
 function getPocketLabel(pocketId: PocketId): string {
   return pocketId === 'remunerated' ? 'Bolsillo remunerado' : 'Cuenta operativa'
-}
-
-function getFrequencyLabel(frequency: MovementFrequency): string {
-  switch (frequency) {
-    case 'once':
-      return 'Único'
-    case 'weekly':
-      return 'Semanal'
-    case 'biweekly':
-      return 'Quincenal'
-    case 'monthly':
-      return 'Mensual'
-    case 'semiannual':
-      return 'Semestral'
-    case 'monthly_buffer':
-      return 'Colchón mensual'
-  }
 }
 
 function getKindBadge(event: TimelineEvent): {
@@ -336,7 +315,7 @@ export function MovimientoDetalleScreen({
   if (rule) {
     detailRows.push({
       label: event.paid ? 'Frecuencia de la regla actual' : 'Frecuencia',
-      value: getFrequencyLabel(rule.frequency),
+      value: frequencyLabel(rule.frequency),
     })
   }
 

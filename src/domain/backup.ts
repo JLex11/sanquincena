@@ -30,6 +30,7 @@ const VALID_FREQUENCIES: ReadonlySet<string> = new Set<MovementFrequency>([
   'once',
   'weekly',
   'biweekly',
+  'semimonthly',
   'monthly',
   'semiannual',
   'monthly_buffer',
@@ -127,6 +128,11 @@ function isFastRule(value: unknown): value is MovementRule {
     isFastISODate(value.startDateISO) &&
     (value.endDateISO === undefined || isFastISODate(value.endDateISO)) &&
     (value.dayOfMonth === undefined || isIntInRange(value.dayOfMonth, 1, 31)) &&
+    (value.semimonthlyDays === undefined ||
+      (Array.isArray(value.semimonthlyDays) &&
+        value.semimonthlyDays.length === 2 &&
+        isIntInRange(value.semimonthlyDays[0], 1, 31) &&
+        isIntInRange(value.semimonthlyDays[1], 1, 31))) &&
     typeof value.pocketId === 'string' &&
     VALID_POCKETS.has(value.pocketId) &&
     typeof value.category === 'string' &&
@@ -542,6 +548,7 @@ function validateRule(
   const startDateISO = hasOwn(raw, 'startDateISO') ? raw.startDateISO : undefined
   const endDateISO = hasOwn(raw, 'endDateISO') ? raw.endDateISO : undefined
   const dayOfMonth = hasOwn(raw, 'dayOfMonth') ? raw.dayOfMonth : undefined
+  const semimonthlyDays = hasOwn(raw, 'semimonthlyDays') ? raw.semimonthlyDays : undefined
   const semiannualMonths = hasOwn(raw, 'semiannualMonths') ? raw.semiannualMonths : undefined
   const pocketId = hasOwn(raw, 'pocketId') ? raw.pocketId : undefined
   const category = hasOwn(raw, 'category') ? raw.category : undefined
@@ -570,6 +577,18 @@ function validateRule(
   }
   if (dayOfMonth !== undefined && !isIntInRange(dayOfMonth, 1, 31)) {
     return { ok: false, error: `Día del mes inválido en regla "${id}".` }
+  }
+  let validSemimonthly: [number, number] | undefined
+  if (semimonthlyDays !== undefined) {
+    if (
+      !Array.isArray(semimonthlyDays) ||
+      semimonthlyDays.length !== 2 ||
+      !isIntInRange(semimonthlyDays[0], 1, 31) ||
+      !isIntInRange(semimonthlyDays[1], 1, 31)
+    ) {
+      return { ok: false, error: `Días quincenales inválidos en regla "${id}".` }
+    }
+    validSemimonthly = [semimonthlyDays[0], semimonthlyDays[1]]
   }
   let validSemiannual: [number, number] | undefined
   if (semiannualMonths !== undefined) {
@@ -606,6 +625,7 @@ function validateRule(
   }
   if (endDateISO !== undefined) rule.endDateISO = endDateISO
   if (dayOfMonth !== undefined) rule.dayOfMonth = dayOfMonth
+  if (validSemimonthly !== undefined) rule.semimonthlyDays = validSemimonthly
   if (validSemiannual !== undefined) rule.semiannualMonths = validSemiannual
 
   return { ok: true, value: rule }

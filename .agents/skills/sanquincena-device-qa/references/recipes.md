@@ -49,11 +49,13 @@ No uses `home`/`back` en bucle para llegar a la app. `home` solo es correcto par
 | Tabs | `launch:` | `Resumen`, `Línea temporal`, `Deudas`, `Movimientos` |
 | Perfil | Tab Resumen → header | `Ver perfil y configuración` |
 | FAB | Cualquiera de las 4 tabs | `Abrir acciones rápidas` / `Cerrar menú de acciones` |
-| Menú del FAB | Tocar FAB | `Asistente`, `Gasto o ingreso`, `Nueva deuda`, `Cuenta por cobrar`, `Transferir entre bolsillos` |
+| Menú del FAB | Tocar FAB | `Asistente`, `Registrar movimiento`, `Nueva deuda`, `Cuenta por cobrar`, `Transferir entre bolsillos` |
+| Selector de plantillas | `Registrar movimiento` | `¿Qué vas a registrar?`, `Ingreso quincenal` (Salario), `Servicios públicos`, `Mercado`, `Otro movimiento` |
 | Asistente | FAB → `Asistente` | header `Cerrar asistente`; composer `Escribe un movimiento…`; enviar `Enviar mensaje`; más `Más opciones del asistente` |
 | Menú del composer | `Más opciones del asistente` | `Abrir formulario`, `Limpiar conversación` |
 | Cerrar sheet | Sheet abierto | `Cerrar` |
-| Guardar movimiento | `Gasto o ingreso` | `Cancelar`, `Guardar` |
+| Formulario de plantilla | Elegir una plantilla | Monto con pregunta propia (`¿Cuánto te pagan?`), chips de día/pago y CTA propio (`Registrar salario`, `Registrar servicio`) |
+| Guardar movimiento genérico | `Otro movimiento` | `Cancelar`, `Guardar movimiento` / `Guardar cambios` |
 | Overlay | Perfil → `Acceso rápido` | toggle `Botón flotante sobre otras apps`; botón `Conceder permiso para mostrarse sobre otras apps` |
 
 Los labels son la fuente actual; si agregas un identificador estable, actualiza `references/selectors.md`.
@@ -63,7 +65,8 @@ Los labels son la fuente actual; si agregas un identificador estable, actualiza 
 | Flujo | Archivo | Qué cubre |
 | --- | --- | --- |
 | `smoke-tabs` | `.argent/e2e/smoke-tabs.yaml` | launch → Resumen → Línea temporal → Deudas → Movimientos. |
-| `quick-add-form` | `.argent/e2e/quick-add-form.yaml` | FAB → Gasto o ingreso → monto 45.000 → Cancelar. |
+| `quick-add-form` | `.argent/e2e/quick-add-form.yaml` | FAB → Registrar movimiento → Otro movimiento → monto 45.000 → Cerrar. |
+| `movimiento-plantillas` | `.argent/e2e/movimiento-plantillas.yaml` | FAB → Registrar movimiento → catálogo → Salario con días 15/30 → Cerrar. |
 | `assistant-query` | `.argent/e2e/assistant-query.yaml` | `run:` del fragmento → pegar consulta → “Este mes · Pagado” → cerrar. |
 | `open-assistant` (fragmento) | `.argent/e2e/fragments/open-assistant.yaml` | Prefijo FAB → Asistente; lo reutiliza `assistant-query`. |
 

@@ -88,6 +88,8 @@ describe('interpretChatMessage', () => {
     expect(draft?.category).toBe('Servicios')
     expect(draft?.title).toBe('Internet')
     expect(draft?.kind).toBe('expense')
-    expect(result.candidates.map((candidate) => candidate.draft.frequency)).toEqual(['biweekly'])
+    // "cada quincena" now maps to semimonthly (twice a month, 15 and 30).
+    expect(result.candidates.map((candidate) => candidate.draft.frequency)).toEqual(['semimonthly'])
+    expect(result.candidates[0]?.draft.semimonthlyDays).toEqual([15, 30])
   })
 })

@@ -3,6 +3,8 @@ requires:
   platform: android
 steps:
   - launch: com.sanquincena
+  # En frío el dev server tarda en servir el bundle en el dispositivo físico.
+  - await: { visible: { text: 'Resumen' }, timeout: 60000 }
   - await: { visible: { text: 'Ajustar saldo real hoy' } }
   - tap:
       text: Abrir acciones rápidas
@@ -10,9 +12,16 @@ steps:
     args:
       condition: visible
       selector:
-        text: Gasto o ingreso
+        text: Registrar movimiento
   - tap:
-      text: Gasto o ingreso
+      text: Registrar movimiento
+  - tool: await-ui-element
+    args:
+      condition: visible
+      selector:
+        text: ¿Qué vas a registrar?
+  - tap:
+      text: Otro movimiento
   - tool: await-ui-element
     args:
       condition: visible
@@ -27,19 +36,26 @@ steps:
       text: A
       clear: true
   - tap:
-      x: 0.48
-      y: 0.572
+      text: "0"
   - tool: keyboard
     args:
       text: "45000"
       clear: true
+  - tool: button
+    args:
+      button: back
   - tool: await-ui-element
     args:
       condition: visible
       selector:
         text: "45.000"
+  - tool: await-ui-element
+    args:
+      condition: visible
+      selector:
+        text: Repetición, Única. Abrir opciones
   - tap:
-      text: Repetición, Una sola vez. Abrir opciones
+      text: Repetición, Única. Abrir opciones
   - tool: await-ui-element
     args:
       condition: visible
@@ -79,7 +95,7 @@ steps:
       selector:
         text: "45.000"
   - tap:
-      text: Repetición, Una sola vez. Abrir opciones
+      text: Repetición, Única. Abrir opciones
   - tool: await-ui-element
     args:
       condition: visible

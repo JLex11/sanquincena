@@ -3,15 +3,19 @@ requires:
   platform: android
 steps:
   - launch: com.sanquincena
+  # En frío el dev server tarda en servir el bundle en el dispositivo físico.
+  - await: { visible: { text: 'Resumen' }, timeout: 60000 }
   - tap: { x: 0.125, y: 0.9455 }
   - await: { visible: { text: 'Ajustar saldo real hoy' } }
   - tap: { text: 'Abrir acciones rápidas' }
-  - await: { visible: { text: 'Gasto o ingreso' } }
-  - tap: { text: 'Gasto o ingreso' }
+  - await: { visible: { text: 'Registrar movimiento' } }
+  - tap: { text: 'Registrar movimiento' }
+  - await: { visible: { text: '¿Qué vas a registrar?' } }
+  # El alta rápida abre el selector de plantillas; este flujo usa el formulario completo.
+  - tap: { text: 'Otro movimiento' }
   - await: { visible: { text: 'Nuevo movimiento' } }
   - await: { idle: true }
-  # El árbol del runner no distingue el input de su etiqueta; punto verificado en el campo.
-  - tap: { x: 0.48, y: 0.572 }
+  - tap: { text: '0' }
   - tool: keyboard
     args:
       text: "45000"
