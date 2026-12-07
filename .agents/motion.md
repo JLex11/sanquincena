@@ -165,6 +165,33 @@ En el handler se cierra el menú y se guarda el modo; no se llama al store en el
 - El panel también anima su opacidad; las filas suman su propio fade, así que el resultado se
   percibe escalonado sin brillos.
 
+### 4.6 Panel del día con altura animada (Resumen)
+
+El panel de movimientos del día aparece dentro de la tarjeta del gráfico cuando se selecciona
+una fecha y crece empujando la leyenda y las tarjetas siguientes. No usa un transform: la altura
+del layout sí cambia.
+
+- La entrada combina `EnteringView` (fade + lift de 6 px) con una animación de altura por
+  `requestAnimationFrame`: 0,24 s (`motion.surfaceEnter`) al abrir, 0,12 s
+  (`motion.stateChange`) cuando el día cambia y 0,16 s (`motion.surfaceExit`) al cerrar.
+- El cierre usa el patrón mounted/open: el panel se queda montado con `visible={false}`, anima su
+  altura a 0 y solo se desmonta en `onSettled`. No lo desmontes condicionalmente al limpiar el
+  scrub o la salida desaparece.
+- El contenido vive en flujo con `flexShrink: 0` dentro de un contenedor con `overflow: hidden`;
+  el contenedor recibe el alto animado y los hermanos se reflowan.
+- La altura objetivo se calcula con los tokens del panel: padding, divisor, cabecera, filas
+  visibles, botón de expansión y notas fijas a dos líneas. **No se mide un hijo colapsado**:
+  algunos renderers devuelven 0 y el panel quedaría invisible. Las notas y el estado vacío usan
+  dos líneas fijas y el botón la altura del control `sm` para que el cálculo sea determinista.
+- Cuando el objetivo cambia, se anima; si el contenido cambia durante la animación, se cancela y
+  se retargetea desde la altura actual. No incluyas la altura animada en el cálculo.
+- El gráfico y el panel comparten un mismo hijo de la tarjeta para que el `gap` de la tarjeta no
+  aparezca de golpe al montar; el espacio superior viaja dentro del alto animado del panel.
+- El índice del scrub se publica con un debounce ligero de ~60 ms: el primer toque es
+  inmediato y el último día se publica al pausar o soltar. El héroe sigue actualizándose cada
+  frame de forma imperativa; la lista no se re-renderiza por frame.
+- Cancela el `requestAnimationFrame` al desmontar y al cambiar de objetivo.
+
 ## 5. Trampas conocidas
 
 - **Desmontar al cerrar** mata la salida. Usa `open` + `PopupMenu` o replica el patrón

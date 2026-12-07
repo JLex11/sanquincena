@@ -380,6 +380,33 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     expect(clearIndex).toBeGreaterThan(cancelledIndex)
   })
 
+  test('F13-T1-08: ResumenScreen mounts the day movements panel right after the chart', () => {
+    const code = readProjectFile('src/screens/resumen/ResumenScreen.tsx')
+    const chartIndex = code.indexOf('<ProjectionChart')
+    const panelIndex = code.indexOf('<DayMovementsPanel')
+    const legendIndex = code.indexOf('Proyección actual', panelIndex)
+    expect(chartIndex).toBeGreaterThan(-1)
+    expect(panelIndex).toBeGreaterThan(chartIndex)
+    expect(legendIndex).toBeGreaterThan(panelIndex)
+    expect(code).toContain('indexTimelineEventsByDate')
+    expect(code).toContain('scrubIndexStore')
+    expect(code).toContain('SCRUB_INDEX_DEBOUNCE_MS')
+
+    const panel = readProjectFile('src/screens/resumen/DayMovementsPanel.tsx')
+    expect(panel).toContain('Cambio del día')
+    expect(panel).toContain('font={fonts.tabularBold}')
+    expect(panel).toContain('{ signed: true }')
+    expect(panel).toContain('EnteringView')
+    expect(panel).toContain('requestAnimationFrame')
+    expect(panel).toContain("overflow: 'hidden'")
+    // The height target is deterministic: measuring a collapsed child is what
+    // left the panel invisible on the emulator.
+    expect(panel).toContain('targetHeight')
+    expect(panel).not.toContain('getFrame')
+    expect(panel).toContain('onSettled')
+    expect(code).toContain('visible={scrub !== null}')
+  })
+
   // ---------------------------------------------------------------------------
   // F14: Línea Temporal Tab (List, Filters, Paid Toggle, Exceptions, SharedElement)
   // ---------------------------------------------------------------------------

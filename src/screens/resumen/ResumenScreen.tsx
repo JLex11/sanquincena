@@ -51,6 +51,9 @@ import {
 import { clearMovementRegistry } from '../../state/movementRegistry'
 import { useReceipts } from '../../state/ReceiptStore'
 import { useTheme } from '../../theme/tokens'
+import { DayMovementsPanel } from './DayMovementsPanel'
+import { indexTimelineEventsByDate } from './dayMovements'
+import { createScrubIndexStore } from './scrubIndexStore'
 
 type HorizonOption = '90' | '365'
 
@@ -66,6 +69,10 @@ const HERO_DATE_MAX_CHARS = 11
 // The widest date ("28 May 2026") measures ~0.54em per character; the margin
 // keeps the reserved box from ever clipping the label after rounding.
 const HERO_DATE_CHAR_WIDTH_EM = 0.56
+// The panel is informational and the hero already updates every frame. Debounce
+// the scrub index so the day list only settles after the gesture pauses: the
+// first touch is immediate and each move restarts this short window.
+const SCRUB_INDEX_DEBOUNCE_MS = 60
 
 /** Scrub readout date with a fixed two-digit day so it never reflows mid-gesture. */
 function formatScrubDate(dateISO: string): string {
@@ -253,10 +260,51 @@ export function ResumenScreen() {
 
   const [scrub, setScrub] = useState<ChartScrubReadout | null>(null)
   const scrubRef = useRef<ChartScrubReadout | null>(null)
+  const [scrubIndexStore] = useState(createScrubIndexStore)
+  const scrubDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const pendingScrubIndexRef = useRef<number | null>(null)
   const [scrubResetToken, setScrubResetToken] = useState<number>(0)
   const dateRef = useRef<ViewDefinitionMap['Text']['view'] | null>(null)
   const totalRef = useRef<ViewDefinitionMap['Text']['view'] | null>(null)
   const chartDateRef = useRef<ViewDefinitionMap['Text']['view'] | null>(null)
+
+  const flushScrubIndex = useCallback(() => {
+    scrubDebounceRef.current = null
+    const pending = pendingScrubIndexRef.current
+    pendingScrubIndexRef.current = null
+    scrubIndexStore.set(pending)
+  }, [scrubIndexStore])
+
+  const clearScrubIndex = useCallback(() => {
+    if (scrubDebounceRef.current !== null) {
+      clearTimeout(scrubDebounceRef.current)
+      scrubDebounceRef.current = null
+    }
+    pendingScrubIndexRef.current = null
+    scrubIndexStore.set(null)
+  }, [scrubIndexStore])
+
+  const publishScrubIndex = useCallback(
+    (index: number, immediate: boolean) => {
+      pendingScrubIndexRef.current = index
+      if (scrubDebounceRef.current !== null) {
+        clearTimeout(scrubDebounceRef.current)
+        scrubDebounceRef.current = null
+      }
+      if (immediate) {
+        scrubIndexStore.set(index)
+        return
+      }
+      scrubDebounceRef.current = setTimeout(flushScrubIndex, SCRUB_INDEX_DEBOUNCE_MS)
+    },
+    [flushScrubIndex, scrubIndexStore],
+  )
+
+  useEffect(() => {
+    return () => {
+      if (scrubDebounceRef.current !== null) clearTimeout(scrubDebounceRef.current)
+    }
+  }, [])
 
   const updateScrubLabels = useCallback(
     (readout: ChartScrubReadout | null) => {
@@ -300,9 +348,14 @@ export function ResumenScreen() {
       const wasScrubbing = scrubRef.current !== null
       scrubRef.current = readout
       updateScrubLabels(readout)
+      if (readout === null) {
+        clearScrubIndex()
+      } else {
+        publishScrubIndex(readout.index, !wasScrubbing)
+      }
       if (wasScrubbing !== (readout !== null)) setScrub(readout)
     },
-    [updateScrubLabels],
+    [clearScrubIndex, publishScrubIndex, updateScrubLabels],
   )
 
   // A React commit may contain an older readout than a gesture delivered while rendering.
@@ -313,16 +366,18 @@ export function ResumenScreen() {
   const handleResetScrub = useCallback(() => {
     scrubRef.current = null
     setScrub(null)
+    clearScrubIndex()
     setScrubResetToken((prev) => prev + 1)
-  }, [])
+  }, [clearScrubIndex])
 
   const handleHorizonChange = useCallback(
     (next: HorizonOption) => {
       scrubRef.current = null
       setScrub(null)
+      clearScrubIndex()
       setHorizonDays(next === '90' ? 90 : 365)
     },
-    [setHorizonDays],
+    [clearScrubIndex, setHorizonDays],
   )
 
   // Reset the scrub only when the plotted series changes identity; unrelated
@@ -331,9 +386,16 @@ export function ResumenScreen() {
   useEffect(() => {
     scrubRef.current = null
     setScrub(null)
-  }, [projection.points, simulatedProjection?.points])
+    clearScrubIndex()
+  }, [clearScrubIndex, projection.points, simulatedProjection?.points])
 
   const totalToday = state.pockets.operatingBalance + state.pockets.remuneratedBalance
+  const projectionStartingTotal =
+    Math.round(state.pockets.operatingBalance) + Math.round(state.pockets.remuneratedBalance)
+  const dayEventsByDate = useMemo(
+    () => indexTimelineEventsByDate(projection.timelineEvents),
+    [projection.timelineEvents],
+  )
 
   const usableSimulation =
     simulatedProjection && !simulatedProjection.error ? simulatedProjection : null
@@ -539,14 +601,27 @@ export function ResumenScreen() {
               </Text>
             </View>
 
-            <ProjectionChart
-              points={projection.points}
-              simulatedPoints={usableSimulation?.points ?? null}
-              liquidityFloor={state.liquidityFloor}
-              horizonDays={horizonDays}
-              onScrubChange={handleScrubChange}
-              scrubResetToken={scrubResetToken}
-            />
+            {/* The chart and the day panel share one child so the card gap does
+                not jump when the panel mounts; its height animates instead. */}
+            <View>
+              <ProjectionChart
+                points={projection.points}
+                simulatedPoints={usableSimulation?.points ?? null}
+                liquidityFloor={state.liquidityFloor}
+                horizonDays={horizonDays}
+                onScrubChange={handleScrubChange}
+                scrubResetToken={scrubResetToken}
+              />
+
+              <DayMovementsPanel
+                store={scrubIndexStore}
+                points={projection.points}
+                eventsByDate={dayEventsByDate}
+                startingTotal={projectionStartingTotal}
+                simulationActive={Boolean(usableSimulation)}
+                visible={scrub !== null}
+              />
+            </View>
 
             <View
               layout={{
