@@ -1,6 +1,7 @@
 plugins {
   id("com.android.application")
   id("org.jetbrains.kotlin.android")
+  id("com.google.devtools.ksp")
   id("com.margelo.nitroui")
 }
 
@@ -60,7 +61,14 @@ android {
   }
 }
 
+ksp {
+  arg("appfunctions:aggregateAppFunctions", "true")
+}
+
 dependencies {
   val runtime = project(":runtime")
   implementation(runtime)
+  implementation("androidx.appfunctions:appfunctions:1.0.0-alpha08")
+  implementation("androidx.appfunctions:appfunctions-service:1.0.0-alpha08")
+  ksp("androidx.appfunctions:appfunctions-compiler:1.0.0-alpha08")
 }

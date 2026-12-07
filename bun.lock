@@ -10,6 +10,7 @@
         "app-messageinbox": "workspace:*",
         "app-quickaddoverlay": "workspace:*",
         "app-receiptscanner": "workspace:*",
+        "app-systemassistant": "workspace:*",
         "nitro-mmkv": "0.3.0",
         "nitro-ui-cli": "0.3.0",
         "nitro-ui-core": "0.3.0",
@@ -57,6 +58,13 @@
     },
     "Modules/ReceiptScanner": {
       "name": "app-receiptscanner",
+      "version": "0.0.0",
+      "dependencies": {
+        "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
+      },
+    },
+    "Modules/SystemAssistant": {
+      "name": "app-systemassistant",
       "version": "0.0.0",
       "dependencies": {
         "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
@@ -256,6 +264,8 @@
     "app-quickaddoverlay": ["app-quickaddoverlay@workspace:Modules/QuickAddOverlay"],
 
     "app-receiptscanner": ["app-receiptscanner@workspace:Modules/ReceiptScanner"],
+
+    "app-systemassistant": ["app-systemassistant@workspace:Modules/SystemAssistant"],
 
     "balanced-match": ["balanced-match@4.0.4", "", {}, "sha512-BLrgEcRTwX2o6gGxGOCNyMvGSp35YofuYzw9h1IMTRmKqttAZZVU67bdb9Pr2vUHA8+j3i2tJfjO6C6+4myGTA=="],
 

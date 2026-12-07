@@ -7,6 +7,7 @@ import com.margelo.nitro.app.messageinbox.MessageInboxResumeBridge
 import com.margelo.nitro.app.quickaddoverlay.QuickAddOverlayResumeBridge
 import com.margelo.nitro.app.quickaddoverlay.QuickAddOverlayService
 import com.margelo.nitro.app.receiptscanner.ReceiptShareBridge
+import com.margelo.nitro.app.systemassistant.SystemAssistantResumeBridge
 import com.margelo.nitroui.runtime.NitroActivity
 
 class MainActivity : NitroActivity() {
@@ -43,6 +44,8 @@ class MainActivity : NitroActivity() {
     MessageInboxResumeBridge.notifyMainAppResumed()
     // A share imported before JS subscribed still waits in the native queue.
     ReceiptShareBridge.notifyIfPending(applicationContext)
+    // Drain system assistant commands queued while the app was in the background.
+    SystemAssistantResumeBridge.notifyMainAppResumed()
     QuickAddOverlayService.broadcastAppForeground(this, true)
     // Starting here (instead of from JS before the window is focused) is always a
     // foreground start and survives app restarts.

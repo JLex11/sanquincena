@@ -19,6 +19,7 @@ import { MessageInboxSync } from './state/MessageInboxSync'
 import { clearMovementRegistry } from './state/movementRegistry'
 import { ReceiptProvider, useReceipts } from './state/ReceiptStore'
 import { RecurrenceProvider } from './state/RecurrenceStore'
+import { SystemAssistantSync } from './state/SystemAssistantSync'
 import { useTheme } from './theme/tokens'
 
 export function ApplyTheme() {
@@ -215,6 +216,7 @@ export function App() {
               <QuickAddDataSync />
               <QuickAddOverlaySync />
               <MessageInboxSync />
+              <SystemAssistantSync />
               <AppContent />
             </AppKeyboardInsetProvider>
           </ReceiptProvider>

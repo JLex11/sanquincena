@@ -1,0 +1,22 @@
+{
+  "environment": "bare",
+  "cxxNamespace": [
+    "app",
+    "systemassistant"
+  ],
+  "apple": {
+    "moduleName": "SystemAssistant"
+  },
+  "android": {
+    "namespace": [
+      "app",
+      "systemassistant"
+    ],
+    "cxxLibName": "SystemAssistant"
+  },
+  "ignorePaths": [
+    "**/node_modules",
+    "**/.build",
+    "**/.swiftpm"
+  ]
+}

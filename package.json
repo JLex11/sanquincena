@@ -13,7 +13,8 @@
     "nitro-ui-runtime": "0.3.0",
     "nitro-ui-tgfx": "0.4.0",
     "react": "19.3.0",
-    "app-receiptscanner": "workspace:*"
+    "app-receiptscanner": "workspace:*",
+    "app-systemassistant": "workspace:*"
   },
   "workspaces": [
     "Modules/*"

@@ -11,7 +11,7 @@ export const MOVEMENT_REGISTRY_MAX_AGE_DAYS = 45
 const DAY_MS = 86_400_000
 const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/
 
-export type MovementSourceKind = 'receipt' | 'inbox'
+export type MovementSourceKind = 'receipt' | 'inbox' | 'assistant'
 
 export interface RegisteredMovementInput {
   strongKey?: string
@@ -57,7 +57,7 @@ interface MovementRegistryDocument {
   records: MovementRecord[]
 }
 
-const SOURCE_KINDS = new Set<MovementSourceKind>(['receipt', 'inbox'])
+const SOURCE_KINDS = new Set<MovementSourceKind>(['receipt', 'inbox', 'assistant'])
 
 let defaultStore: SyncKeyValueStore | undefined
 

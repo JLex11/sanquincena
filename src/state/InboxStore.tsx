@@ -245,7 +245,7 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
               ? {
                   ...entry,
                   duplicateOf: {
-                    kind: duplicate.sourceKind,
+                    kind: duplicate.sourceKind === 'assistant' ? 'movement' : duplicate.sourceKind,
                     id: duplicate.sourceId,
                     label: duplicateLabel(duplicate),
                   },

@@ -1,0 +1,146 @@
+import { SystemAssistant } from 'app-systemassistant'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
+import {
+  commandToRuleDraft,
+  parseAssistantCommandsJson,
+  resolveDebtForCommand,
+} from '../domain/assistantBridge/commands'
+import { buildAssistantSnapshot } from '../domain/assistantBridge/snapshot'
+import { toRuleInput } from '../domain/chat/draft'
+import {
+  useFinancialActions,
+  useFinancialState,
+  useProjection,
+  useStateRevision,
+  useTodayISO,
+} from './financialSelectors'
+import { recordRegisteredMovement } from './movementRegistry'
+
+/**
+ * Bridges the FinancialStore with the native SystemAssistant module:
+ * - Publishes a lightweight Read-Model snapshot whenever state or date changes.
+ * - Drains commands queued by Android Jetpack AppFunctions or iOS App Intents
+ *   on mount, on live enqueue callbacks, and on app resume.
+ */
+export function SystemAssistantSync() {
+  const state = useFinancialState()
+  const projection = useProjection()
+  const todayISO = useTodayISO()
+  const stateRevision = useStateRevision()
+  const { upsertRule, payRuleOccurrence, payDebtInstallment, recordExtraDebtPayment } =
+    useFinancialActions()
+
+  const assistant = useMemo(() => new SystemAssistant(), [])
+  const supported = useMemo(() => assistant.isSupported(), [assistant])
+
+  const stateRef = useRef(state)
+  stateRef.current = state
+  const todayRef = useRef(todayISO)
+  todayRef.current = todayISO
+  const actionsRef = useRef({
+    upsertRule,
+    payRuleOccurrence,
+    payDebtInstallment,
+    recordExtraDebtPayment,
+  })
+  actionsRef.current = {
+    upsertRule,
+    payRuleOccurrence,
+    payDebtInstallment,
+    recordExtraDebtPayment,
+  }
+
+  const drain = useCallback(() => {
+    if (!supported) return
+    try {
+      const raw = assistant.takePendingCommandsJson()
+      const commands = parseAssistantCommandsJson(raw, todayRef.current)
+      if (commands.length === 0) return
+
+      for (const command of commands) {
+        if (command.type === 'register_movement') {
+          const draft = commandToRuleDraft(command)
+          const rule = actionsRef.current.upsertRule(toRuleInput(draft, todayRef.current))
+          if (command.affectBalance) {
+            actionsRef.current.payRuleOccurrence(rule.id, command.dateISO, command.dateISO)
+          }
+          recordRegisteredMovement({
+            amount: command.kind === 'income' ? command.amount : -command.amount,
+            occurredAtISO: command.dateISO,
+            partyKey: command.title,
+            sourceKind: 'assistant',
+            sourceId: command.id,
+          })
+        } else if (command.type === 'register_debt_payment') {
+          const debt = resolveDebtForCommand(stateRef.current.debts, command)
+          if (!debt) continue
+          if (command.mode === 'extra' && command.amount !== undefined) {
+            const extra = actionsRef.current.recordExtraDebtPayment(debt.id, command.amount, {
+              dateISO: command.dateISO,
+              deductFromOperating: command.deductFromOperating,
+            })
+            if (extra) {
+              recordRegisteredMovement({
+                amount: -command.amount,
+                occurredAtISO: command.dateISO,
+                partyKey: debt.name,
+                sourceKind: 'assistant',
+                sourceId: command.id,
+              })
+            }
+          } else {
+            const result = actionsRef.current.payDebtInstallment(
+              debt.id,
+              undefined,
+              command.deductFromOperating,
+              command.amount,
+            )
+            if (result.ok) {
+              const paidAmount = command.amount ?? debt.monthlyPayment
+              if (paidAmount > 0) {
+                recordRegisteredMovement({
+                  amount: -paidAmount,
+                  occurredAtISO: command.dateISO,
+                  partyKey: debt.name,
+                  sourceKind: 'assistant',
+                  sourceId: command.id,
+                })
+              }
+            }
+          }
+        }
+      }
+    } catch {
+      // Keep the app alive; valid commands remain unaffected.
+    }
+  }, [assistant, supported])
+
+  useEffect(() => {
+    if (!supported) return
+    assistant.setOnCommandsEnqueued(drain)
+    assistant.setOnAppResumed(drain)
+    return () => {
+      assistant.clearOnCommandsEnqueued()
+      assistant.clearOnAppResumed()
+    }
+  }, [assistant, drain, supported])
+
+  useEffect(() => {
+    if (!supported) return
+    drain()
+  }, [drain, supported])
+
+  useEffect(() => {
+    if (!supported) return
+    // Touch stateRevision so Biome/React keep it as the explicit change signal.
+    if (stateRevision < 0) return
+    try {
+      const snapshot = buildAssistantSnapshot(state, projection, todayISO)
+      assistant.publishSnapshotJson(JSON.stringify(snapshot))
+    } catch {
+      // Snapshot publishing is best-effort and must never break UI rendering.
+    }
+  }, [assistant, projection, state, stateRevision, supported, todayISO])
+
+  return null
+}
