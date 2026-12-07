@@ -1,0 +1,23 @@
+version: 2
+requires:
+  platform: android
+steps:
+  - launch: com.sanquincena
+  - tool: await-ui-element
+    args:
+      condition: visible
+      selector:
+        text: Movimientos
+      timeoutMs: 20000
+  # La app puede abrir en cualquier pestaña; la cuarta tab siempre está aquí.
+  - tap: { x: 0.9, y: 0.9455 }
+  - await: { visible: { text: 'Bolsillos' } }
+  - await: { visible: { text: 'Cuenta operativa' } }
+  # El carrusel asoma la segunda tarjeta; el swipe la centra para poder tocarla.
+  - swipe: { from: { x: 0.85, y: 0.3 }, by: { x: -0.6 }, duration: 400, momentum: false }
+  - await: { visible: { text: 'Bolsillo remunerado' } }
+  - tap: { text: 'Bolsillo remunerado' }
+  - await: { visible: { text: 'Configurar bolsillo' } }
+  - tap: { text: 'Cerrar' }
+  - await: { visible: { text: 'Bolsillos' } }
+  - await: { idle: true }

@@ -8,18 +8,21 @@ requires:
 #   argent e2e run notification-inbox --device <serial>
 steps:
   - launch: com.sanquincena
-  - await: { visible: { text: 'Ajustar saldo real hoy' }, timeout: 20000 }
+  - tool: await-ui-element
+    args:
+      condition: visible
+      selector:
+        text: Movimientos
+      timeoutMs: 20000
   # Publica una notificación de com.android.shell con un monto único; el
   # listener solo acepta ese paquete en builds debug.
   - script: { path: ../../scripts/e2e/post-bank-notification.mjs }
-  - tap: { text: 'Movimientos' }
+  - tap: { x: 0.9, y: 0.9455 }
   - await: { visible: { text: 'Bolsillos' } }
-  # scroll-to no sirve aquí: el botón ya está "visible" para el árbol, pero su
-  # centro queda debajo de la barra de tabs y el tap cae en "Deudas". El swipe
-  # sube la tarjeta a una zona tocable antes de abrirla.
-  - swipe: { from: { x: 0.5, y: 0.82 }, by: { y: -0.27 }, duration: 450, momentum: false }
-  - await: { visible: { text: 'Abrir bandeja' } }
-  - tap: { text: 'Abrir bandeja' }
+  # La captura vive al final de la lista, después de las reglas.
+  - scroll-to:
+      target: { text: 'Abrir bandeja. Movimientos detectados en tus bancos.' }
+  - tap: { text: 'Abrir bandeja. Movimientos detectados en tus bancos.' }
   - await: { visible: { text: 'Bandeja' } }
   - assert: { visible: { text: 'CARULLA' } }
   - assert: { visible: { text: '{{output:amount}}' } }

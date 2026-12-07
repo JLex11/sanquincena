@@ -26,8 +26,10 @@ export const FLOATING_HEADER_BAR_HEIGHT = 44
 export const FLOATING_HEADER_TOP_GAP = 6
 export const FLOATING_HEADER_SECONDARY_HEIGHT = 40
 export const FLOATING_HEADER_SECONDARY_GAP = 8
-export const COMPACT_TAB_BAR_HEIGHT = 52
-export const COMPACT_TAB_BAR_FADE_HEIGHT = 28
+// Material 3's default bottom navigation height; the labels stay hidden but the
+// bar keeps its original footprint.
+export const TAB_BAR_HEIGHT = 80
+export const TAB_BAR_FADE_HEIGHT = 28
 
 export function getFloatingHeaderContentOffset(insetTop: number, hasSecondaryRow = false): number {
   return (
@@ -41,7 +43,7 @@ export function getFloatingHeaderContentOffset(insetTop: number, hasSecondaryRow
 
 export function getFloatingBottomContentOffset(insetBottom: number): number {
   return Platform.OS === 'android'
-    ? insetBottom + COMPACT_TAB_BAR_HEIGHT + COMPACT_TAB_BAR_FADE_HEIGHT + 12
+    ? insetBottom + TAB_BAR_HEIGHT + TAB_BAR_FADE_HEIGHT + 12
     : Math.max(insetBottom, 16) + 24
 }
 

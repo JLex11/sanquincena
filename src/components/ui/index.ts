@@ -23,8 +23,6 @@ export {
 export {
   AvatarBadge,
   type AvatarBadgeProps,
-  COMPACT_TAB_BAR_FADE_HEIGHT,
-  COMPACT_TAB_BAR_HEIGHT,
   FLOATING_HEADER_BAR_HEIGHT,
   FLOATING_HEADER_SECONDARY_HEIGHT,
   FloatingHeader,
@@ -38,6 +36,8 @@ export {
   getAvatarInitials,
   getFloatingBottomContentOffset,
   getFloatingHeaderContentOffset,
+  TAB_BAR_FADE_HEIGHT,
+  TAB_BAR_HEIGHT,
 } from './FloatingHeader'
 export {
   formatIsoDateBeforeChange,

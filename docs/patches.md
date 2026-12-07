@@ -32,7 +32,7 @@ Fecha de revisión: 2026-12-05. Versión instalada: NitroUI 0.3.0.
 | --- | --- |
 | Tab bar iOS solo-icono | Deriva el label de accesibilidad y oculta títulos largos. |
 | Predictive back con shared elements | Permite el preview de atrás en Detalle y restaura `transitionAlpha` al interrumpir. |
-| Tab bar Android compacta | Barra de 52 dp con velo de 28 dp; acoplada a `FloatingHeader.tsx` y a la paleta. |
+| Tab bar Android sin etiquetas | Barra con la altura nativa de Material (80 dp), iconos solo y velo de 28 dp; acoplada a `FloatingHeader.tsx` y a la paleta. |
 | Fondo transparente del overlay | `OverlayNavigationMode` deja que la Activity translúcida de alta rápida muestre la app de fondo. Solo se activa en el proceso `:quickadd`. |
 | Intento de cierre de sheets | `onSheetDismissAttempt` intercepta el cierre interactivo para proteger borradores; no impide el cierre programático. Mantener los bindings Nitrogen sincronizados con el spec. |
 | Esquinas redondeadas de sheets | `ModalSheet` activa `clipToOutline` sobre la forma nativa. Sin el recorte, el fondo cuadrado del host de la pantalla tapa el redondeo de `sheetCornerRadius` al arrastrar el sheet. |
@@ -53,7 +53,7 @@ Fecha de revisión: 2026-12-05. Versión instalada: NitroUI 0.3.0.
 2. Tras un upgrade, comparar cada hunk con la nueva versión y ejecutar build Android, build iOS
    y pruebas manuales de: edición de montos, modo oscuro, scrub del gráfico, predictive back
    desde Detalle, cambio de tema con la app abierta y tab bar. Incluye el arranque de release en dispositivo y emulador, que debe pasar del splash a la primera pantalla.
-3. La altura 52 dp y el velo 28 dp están duplicados en el parche de navegación y en
+3. La altura 80 dp y el velo 28 dp están duplicados en el parche de navegación y en
    `src/components/ui/FloatingHeader.tsx`. Si cambia el diseño, actualizar ambos.
 4. El hunk `.bun-tag-...` del parche de navegación es un artefacto vacío de `bun patch`; no
    tiene efecto. Se puede regenerar el parche sin él, pero no es necesario.

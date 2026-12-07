@@ -2,6 +2,7 @@ continueOnFailure: false
 tests:
   - seed-sample
   - smoke-tabs
+  - movimientos-carrusel
   - timeline-filter-menu
   - quick-add-form
   - movimiento-compacto

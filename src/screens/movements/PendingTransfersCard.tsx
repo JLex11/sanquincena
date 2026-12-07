@@ -1,0 +1,129 @@
+import { Text, View } from 'nitro-ui-renderer'
+import { useState } from 'react'
+import { Button, Card } from '../../components/ui'
+import { formatCOP, formatSpanishDate } from '../../domain/format'
+import type { PocketTransfer } from '../../domain/types'
+import { useTheme } from '../../theme/tokens'
+
+export interface PendingTransfersCardProps {
+  transfers: readonly PocketTransfer[]
+  onConfirm: (transferId: string) => { ok: boolean; error?: string }
+}
+
+/** Only scheduled transfers stay in Movimientos; completed ones live in Línea temporal. */
+export function PendingTransfersCard({ transfers, onConfirm }: PendingTransfersCardProps) {
+  const { colors, fonts, spacing, typography } = useTheme()
+  const [confirmTransferId, setConfirmTransferId] = useState<string | null>(null)
+  const [error, setError] = useState('')
+
+  if (transfers.length === 0) return null
+
+  return (
+    <Card variant="low" padding={spacing.md} layout={{ gap: spacing.sm }}>
+      <Text
+        color={colors.onSurface}
+        fontSize={typography.titleMd.fontSize}
+        lineHeight={typography.titleMd.lineHeight}
+        fontWeight={typography.titleMd.fontWeight}
+      >
+        {`Transferencias programadas (${transfers.length})`}
+      </Text>
+
+      {transfers.map((transfer, index) => {
+        const confirming = confirmTransferId === transfer.id
+        const direction =
+          transfer.from === 'operating' ? 'Operativa → Remunerado' : 'Remunerado → Operativa'
+        return (
+          <View key={transfer.id} layout={{ gap: spacing.xs }}>
+            {index > 0 ? (
+              <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+            ) : null}
+
+            <View
+              layout={{
+                flexDirection: 'row',
+                alignItems: 'flex-start',
+                justifyContent: 'space-between',
+                gap: spacing.sm,
+              }}
+            >
+              <View layout={{ flex: 1, gap: spacing.xxs }}>
+                <Text
+                  color={colors.onSurface}
+                  fontSize={typography.titleMd.fontSize}
+                  lineHeight={typography.titleMd.lineHeight}
+                  fontWeight={typography.titleMd.fontWeight}
+                  numberOfLines={1}
+                >
+                  {direction}
+                </Text>
+                <Text
+                  color={colors.onSurfaceVariant}
+                  fontSize={typography.bodySm.fontSize}
+                  lineHeight={typography.bodySm.lineHeight}
+                  fontWeight={typography.bodySm.fontWeight}
+                  numberOfLines={1}
+                >
+                  {transfer.note
+                    ? `${formatSpanishDate(transfer.dateISO, 'medium')} · ${transfer.note}`
+                    : formatSpanishDate(transfer.dateISO, 'medium')}
+                </Text>
+              </View>
+              <Text
+                color={colors.onSurface}
+                font={fonts.tabularBold}
+                fontSize={typography.bodyMd.fontSize}
+                lineHeight={typography.bodyMd.lineHeight}
+                numberOfLines={1}
+              >
+                {formatCOP(transfer.amount)}
+              </Text>
+            </View>
+
+            <Button
+              title={confirming ? 'Confirmar transferencia ahora' : 'Registrar transferencia'}
+              variant={confirming ? 'primary' : 'secondary'}
+              size="sm"
+              fullWidth
+              accessibilityLabel={`Registrar transferencia de ${formatCOP(transfer.amount)}`}
+              onPress={() => {
+                setError('')
+                if (!confirming) {
+                  setConfirmTransferId(transfer.id)
+                  return
+                }
+                const result = onConfirm(transfer.id)
+                setConfirmTransferId(null)
+                if (!result.ok) {
+                  setError(result.error ?? 'No se pudo registrar la transferencia.')
+                }
+              }}
+            />
+
+            {confirming ? (
+              <Text
+                color={colors.onSurfaceVariant}
+                fontSize={typography.bodySm.fontSize}
+                lineHeight={typography.bodySm.lineHeight}
+                fontWeight={typography.bodySm.fontWeight}
+              >
+                Se moverá el dinero entre los bolsillos con fecha de hoy.
+              </Text>
+            ) : null}
+          </View>
+        )
+      })}
+
+      {error ? (
+        <Text
+          color={colors.error}
+          fontSize={typography.bodySm.fontSize}
+          lineHeight={typography.bodySm.lineHeight}
+          fontWeight={typography.bodySm.fontWeight}
+        >
+          {error}
+        </Text>
+      ) : null}
+    </Card>
+  )
+}

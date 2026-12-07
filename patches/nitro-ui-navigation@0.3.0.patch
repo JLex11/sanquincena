@@ -221,7 +221,7 @@ index 800bdfacee8b0420eda6e148b4ebd39a4ac08869..6bc9b772a5b371de6e654c0866cb8895
        if (item.icon !== screen.tabBarIconDrawable) item.icon = screen.tabBarIconDrawable
        updateBadge(index, screen.tabBarBadge)
      }
-@@ -234,23 +248,95 @@ private constructor(
+@@ -234,23 +248,87 @@ private constructor(
    companion object : HybridNavigationTabsSpec.Companion {
      override fun constructor(): HybridNavigationTabs {
        val context = AndroidHost.context
@@ -303,20 +303,12 @@ index 800bdfacee8b0420eda6e148b4ebd39a4ac08869..6bc9b772a5b371de6e654c0866cb8895
 +      return BottomNavigationView(themedContext).apply {
 +        labelVisibilityMode = NavigationBarView.LABEL_VISIBILITY_UNLABELED
 +        isItemHorizontalTranslationEnabled = false
-+        itemIconSize = dp(themedContext, 22)
-+        itemPaddingTop = dp(themedContext, 8)
-+        itemPaddingBottom = dp(themedContext, 8)
-+        val compactHeight = dp(themedContext, 52)
-+        minimumHeight = compactHeight
-+        (getChildAt(0) as? View)?.minimumHeight = compactHeight
 +        elevation = 0f
 +        setBackgroundColor(navColor)
 +        itemIconTintList = ColorStateList(
 +          arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
 +          intArrayOf(activeColor, inactiveColor),
 +        )
-+        itemActiveIndicatorWidth = dp(themedContext, 52)
-+        itemActiveIndicatorHeight = dp(themedContext, 34)
 +        itemActiveIndicatorColor = ColorStateList.valueOf(indicatorColor)
 +        itemRippleColor = ColorStateList.valueOf(rippleColor)
 +      }

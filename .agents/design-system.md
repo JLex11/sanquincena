@@ -287,7 +287,7 @@ Todo formulario o flujo de decisión vive en un sheet con `SheetFormLayout`. Con
 
 - Listas largas y reciclables: `List` + `createListDataSource` + `isContentEqualByType`, con `estimatedItemSize` y `contentPadding` calculado desde los offsets flotantes.
 - Listas cortas y contenido heterogéneo: `ScrollView` + `ScrollViewContent`.
-- Nunca se anida un `ScrollView` dentro de otro ni se pone una lista virtualizada dentro de un scroll.
+- Nunca se anida un `ScrollView` dentro de otro ni se pone una lista virtualizada dentro de un scroll. Un carrusel horizontal de tarjetas es una `List` horizontal dentro de una celda de la `List` vertical de la pantalla (como en el asistente), nunca dentro de un `ScrollView`.
 - Filas de lista: padding horizontal 16, vertical 12, separador de 1 px `outlineVariant` con margen horizontal 16.
 - El asistente usa una sola `List` con filas `intro`, `historyDivider` y `turn`; no separes el estado vacío en un `ScrollView` porque pierde el `refreshControl`.
 

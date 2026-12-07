@@ -507,7 +507,10 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
   // F16: Movimientos y Bolsillos Tab
   // ---------------------------------------------------------------------------
   test('F16-T1-01: MovimientosYBolsillosScreen.tsx renders Cuenta operativa, Bolsillo remunerado & Transferir CTA', () => {
-    const code = readProjectFile('src/screens/movements/MovimientosYBolsillosScreen.tsx')
+    const code = [
+      readProjectFile('src/screens/movements/MovimientosYBolsillosScreen.tsx'),
+      readProjectFile('src/screens/movements/PocketCarousel.tsx'),
+    ].join('\n')
     expect(code).toContain('Cuenta operativa')
     expect(code).toContain('Bolsillo remunerado')
     expect(code).toContain('Transferir')
@@ -551,6 +554,21 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     expect(templateForm).toContain('amountLabel')
     expect(templateForm).toContain('ctaLabel')
     expect(templateForm).not.toContain('AdvancedOptions')
+  })
+
+  test('F16-T1-07: capture tools share one menu card and completed transfers stay out of the tab', () => {
+    const screen = readProjectFile('src/screens/movements/MovimientosYBolsillosScreen.tsx')
+    expect(screen).toContain('CaptureSection')
+    expect(screen).toContain('PendingTransfersCard')
+    expect(screen).not.toContain('Transferencias realizadas')
+
+    const capture = readProjectFile('src/screens/movements/CaptureSection.tsx')
+    expect(capture).toContain('Comprobantes')
+    expect(capture).toContain('Analizar mensaje')
+    expect(capture).toContain('Abrir bandeja')
+
+    const pending = readProjectFile('src/screens/movements/PendingTransfersCard.tsx')
+    expect(pending).toContain('Transferencias programadas')
   })
 
   test('F16-T1-03: TransferirBolsillosSheet.tsx supports bidirectional operating <-> remunerated transfers', () => {

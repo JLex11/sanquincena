@@ -17,8 +17,9 @@ steps:
       selector:
         text: Bolsillos
       timeoutMs: 10000
+  - swipe: { from: { x: 0.85, y: 0.3 }, by: { x: -0.6 }, duration: 400, momentum: false }
   - tap:
-      text: Configurar E.A.
+      text: Bolsillo remunerado
   - tool: await-ui-element
     args:
       condition: visible
@@ -39,7 +40,7 @@ steps:
     args:
       condition: visible
       selector:
-        text: +$504.144
+        text: Estimado en un año
       timeoutMs: 10000
   - tool: button
     args:
@@ -56,7 +57,7 @@ steps:
     args:
       condition: visible
       selector:
-        text: +$504.144
+        text: Estimado en un año
       timeoutMs: 10000
   - tool: button
     args:
@@ -73,5 +74,5 @@ steps:
     args:
       condition: visible
       selector:
-        text: Configurar E.A.
+        text: Bolsillo remunerado
       timeoutMs: 10000
