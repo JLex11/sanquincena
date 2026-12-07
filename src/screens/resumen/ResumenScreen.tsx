@@ -29,6 +29,7 @@ import {
   getFloatingBottomContentOffset,
   getFloatingHeaderContentOffset,
   QUICK_ADD_CONTENT_INSET,
+  QUICK_ADD_FAB_SIZE,
   QuickAddFab,
   SegmentedControl,
   type SegmentedOption,
@@ -905,6 +906,7 @@ export function ResumenScreen() {
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 paddingHorizontal: spacing.lg,
+                paddingRight: spacing.lg + QUICK_ADD_FAB_SIZE,
                 paddingVertical: spacing.md,
                 gap: spacing.md,
               }}
@@ -951,6 +953,7 @@ export function ResumenScreen() {
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 paddingHorizontal: spacing.lg,
+                paddingRight: spacing.lg + QUICK_ADD_FAB_SIZE,
                 paddingVertical: spacing.md,
                 gap: spacing.md,
               }}
