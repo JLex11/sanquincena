@@ -289,6 +289,7 @@ Todo formulario o flujo de decisión vive en un sheet con `SheetFormLayout`. Con
 - Listas cortas y contenido heterogéneo: `ScrollView` + `ScrollViewContent`.
 - Nunca se anida un `ScrollView` dentro de otro ni se pone una lista virtualizada dentro de un scroll.
 - Filas de lista: padding horizontal 16, vertical 12, separador de 1 px `outlineVariant` con margen horizontal 16.
+- El asistente usa una sola `List` con filas `intro`, `historyDivider` y `turn`; no separes el estado vacío en un `ScrollView` porque pierde el `refreshControl`.
 
 ### 5.6 Estados vacíos
 
@@ -342,6 +343,8 @@ Estado local en el sheet, validación al escribir y al guardar, error junto al c
 - La tarjeta de comparación muestra los dos períodos, una frase de delta y nunca repite los montos en el resumen.
 - El estado vacío lleva un bloom verde detrás del contenido (`AssistantGlow`): dos gradientes lineales estáticos derivados de `primary`, sin blur ni bitmaps. Es la única excepción de fondo decorativo del sistema y desaparece en cuanto existe un turno.
 - Las respuestas se congelan al enviar; las filas se memoizan y no se usa `<Canvas>` dentro de la `List`.
+- El pull en la parte superior carga los mensajes anteriores como turnos normales, separados por `ChatHistoryDivider` (hairlines + icono temático). No hay card ni header de historial. El spinner nativo se oculta con el color de fondo y el icono del divisor es el indicador visible; el intro sigue siendo una fila del `List` para que el gesto funcione con el chat vacío.
+- Los mensajes anteriores son de solo lectura: `TurnRow` recibe `readOnly`, deshabilita las acciones de respuestas y oculta las de recibos; los recibos muestran «Historial». El aviso «No hay mensajes anteriores» también usa el divisor.
 
 ## 6. Reglas para agentes
 

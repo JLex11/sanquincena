@@ -1,18 +1,17 @@
+import { Platform } from 'nitro-ui-core'
 import { useNavigation } from 'nitro-ui-navigation'
 import {
   createListDataSource,
   List,
   type ListItem,
   type ListRenderers,
-  ScrollView,
-  ScrollViewContent,
   Text,
   useKeyboardInset,
   useSafeAreaInsets,
   View,
   type ViewRef,
 } from 'nitro-ui-renderer'
-import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   Button,
   EnteringView,
@@ -45,6 +44,7 @@ import { BankMessageCard } from './components/BankMessageCard'
 import { BatchSuggestionCard } from './components/BatchSuggestionCard'
 import { ChatComposer } from './components/ChatComposer'
 import { ChatHeader } from './components/ChatHeader'
+import { ChatHistoryDivider, historyDividerLabel } from './components/ChatHistoryDivider'
 import { ClarifyCard } from './components/ClarifyCard'
 import { type ChatCardFlight, candidateIdentity } from './components/chatLayout'
 import { HandoffCard } from './components/HandoffCard'
@@ -56,6 +56,7 @@ import { ReceiptStackCard } from './components/ReceiptStackCard'
 import { SuggestionCard } from './components/SuggestionCard'
 import {
   type AssistantTurnItemData,
+  type AssistantTurnListItem,
   appendedTurnIndexes,
   buildAssistantTurnItems,
   isTurnItemContentEqual,
@@ -66,7 +67,21 @@ import { type AssistantTurn, useChatSession } from './useChatSession'
 import { useReceiptAttachments } from './useReceiptAttachments'
 
 type AssistantNavigation = StackNavigationProp<RootStackParamList, 'Asistente'>
-type AssistantListTypes = { turn: AssistantTurnItemData }
+
+interface HistoryDividerData {
+  label: string
+  hint?: string
+  loading?: boolean
+  empty?: boolean
+}
+
+type AssistantListTypes = {
+  turn: AssistantTurnItemData
+  intro: Record<string, never>
+  historyDivider: HistoryDividerData
+}
+
+const EMPTY_INTRO_DATA: Record<string, never> = {}
 
 const DEEP_LINK_DELAY_MS = 120
 
@@ -110,6 +125,7 @@ const TurnRow = memo(function TurnRow({
   onEditReceipt,
   onOpenReceipt,
   stale,
+  readOnly = false,
   onRefresh,
   onReceiptEntered,
 }: {
@@ -125,6 +141,8 @@ const TurnRow = memo(function TurnRow({
   onOpenReceipt: (itemId: string) => void
   /** Frozen answer is older than the current store revision. */
   stale: boolean
+  /** Archived block: answer and receipt actions are hidden. */
+  readOnly?: boolean
   onRefresh: (turnId: string) => void
   onReceiptEntered: (turnId: string) => void
 }) {
@@ -157,13 +175,15 @@ const TurnRow = memo(function TurnRow({
           ) : null}
           <AnswerCard
             answer={turn.answer}
-            onSuggestion={(patch) => onSuggestion(turn.query, patch)}
+            onSuggestion={readOnly ? undefined : (patch) => onSuggestion(turn.query, patch)}
             onOpenFilter={onOpenFilter}
-            onMarkPaid={(event) => onMarkPaid(turn.id, event)}
-            onCollectReceivable={(row) => onCollectReceivable(turn.id, row)}
-            onPayDebt={(debtId, dateISO) => onPayDebt(turn.id, debtId, dateISO)}
+            onMarkPaid={readOnly ? undefined : (event) => onMarkPaid(turn.id, event)}
+            onCollectReceivable={readOnly ? undefined : (row) => onCollectReceivable(turn.id, row)}
+            onPayDebt={
+              readOnly ? undefined : (debtId, dateISO) => onPayDebt(turn.id, debtId, dateISO)
+            }
           />
-          {stale ? (
+          {stale && !readOnly ? (
             <Button
               variant="ghost"
               size="sm"
@@ -181,6 +201,7 @@ const TurnRow = memo(function TurnRow({
           label={turn.label}
           movement={turn.movement}
           undone={turn.undone}
+          historical={readOnly || turn.historical === true}
           onUndo={() => onUndo(turn.id)}
           onMarkPaid={() => onMarkReceiptPaid(turn.id)}
           onEdit={turn.receipt.ruleId ? () => onEditReceipt(turn.receipt.ruleId!) : undefined}
@@ -239,12 +260,30 @@ export function AssistantScreen() {
     clear,
     clearReceiptFlight,
     appendReceipts,
+    historyBlocks,
+    loadPreviousHistory,
     inputRef,
     focusInput,
   } = useChatSession()
   const { matchDraft, draftFor } = useRecurrence()
 
   const attachments = useReceiptAttachments(appendReceipts)
+
+  const [refreshing, setRefreshing] = useState(false)
+  const [historyNotice, setHistoryNotice] = useState<'none' | 'empty'>('none')
+  const [focusHistory, setFocusHistory] = useState(false)
+  const previousTurnCountRef = useRef(turns.length)
+
+  useEffect(() => {
+    if (refreshing) setRefreshing(false)
+  }, [refreshing])
+
+  // Sending returns the anchor to the newest turn; the loaded history stays
+  // above as a read-only record.
+  useEffect(() => {
+    if (turns.length > previousTurnCountRef.current) setFocusHistory(false)
+    previousTurnCountRef.current = turns.length
+  }, [turns.length])
 
   const previewRef = useRef<ViewRef | null>(null)
 
@@ -259,6 +298,34 @@ export function AssistantScreen() {
     },
     [commit],
   )
+
+  const handlePick = useCallback(
+    (prompt: string) => {
+      setInput(prompt)
+      focusInput()
+    },
+    [focusInput, setInput],
+  )
+
+  const loadHistoryFromPull = useCallback(() => {
+    setRefreshing(true)
+    setFocusHistory(true)
+    const loaded = loadPreviousHistory()
+    setHistoryNotice(loaded ? 'none' : 'empty')
+  }, [loadPreviousHistory])
+
+  const loadHistoryFromMenu = useCallback(() => {
+    setFocusHistory(true)
+    const loaded = loadPreviousHistory()
+    setHistoryNotice(loaded ? 'none' : 'empty')
+  }, [loadPreviousHistory])
+
+  const handleClear = useCallback(() => {
+    clear()
+    setRefreshing(false)
+    setHistoryNotice('none')
+    setFocusHistory(false)
+  }, [clear])
 
   const showIntro = turns.length === 0 && input.trim() === ''
   // The bloom backs the empty conversation only: once a turn exists the cards
@@ -290,26 +357,90 @@ export function AssistantScreen() {
   const liveQuery = interpretation?.query
   const livePreview = liveAnswer ? livePreviewModel(liveAnswer) : null
 
+  const historyItems = useMemo<ListItem<AssistantListTypes>[]>(() => {
+    const items: ListItem<AssistantListTypes>[] = []
+    if (refreshing) {
+      items.push({
+        key: 'history-loading',
+        type: 'historyDivider',
+        data: { label: 'Buscando mensajes anteriores…', loading: true },
+      })
+    } else if (historyNotice === 'empty') {
+      const hasLoadedBlocks = historyBlocks.length > 0
+      items.push({
+        key: 'history-empty',
+        type: 'historyDivider',
+        data: {
+          label: hasLoadedBlocks
+            ? 'No hay más mensajes anteriores'
+            : 'Aún no hay mensajes anteriores',
+          empty: true,
+          ...(hasLoadedBlocks
+            ? {}
+            : { hint: 'La conversación actual aparecerá aquí al iniciar otra.' }),
+        },
+      })
+    }
+    for (const block of historyBlocks) {
+      const turns = buildAssistantTurnItems(block.turns, stateRevision, true).map((item) => ({
+        ...item,
+        key: `history-${block.id}-${item.key}`,
+      }))
+      items.push(...turns)
+      items.push({
+        key: `history-divider-${block.id}`,
+        type: 'historyDivider',
+        data: { label: historyDividerLabel(block.updatedAtISO, todayISO) },
+      })
+    }
+    return items
+  }, [historyBlocks, historyNotice, refreshing, stateRevision, todayISO])
+
+  const firstHistoryItem = historyItems[0]
+
   const [dataSource] = useState(() =>
     createListDataSource<AssistantListTypes>({
       isContentEqualByType: {
         turn: (oldItem, newItem) => isTurnItemContentEqual(oldItem.data, newItem.data),
+        intro: () => true,
+        historyDivider: (oldItem, newItem) =>
+          oldItem.data.label === newItem.data.label &&
+          oldItem.data.hint === newItem.data.hint &&
+          oldItem.data.loading === newItem.data.loading &&
+          oldItem.data.empty === newItem.data.empty,
       },
     }),
   )
-  const listItems = useMemo<ListItem<AssistantListTypes>[]>(
-    () => buildAssistantTurnItems(turns, stateRevision),
-    [turns, stateRevision],
-  )
+  const listItems = useMemo<ListItem<AssistantListTypes>[]>(() => {
+    const items: ListItem<AssistantListTypes>[] = [...historyItems]
+    if (showIntro) items.push({ key: 'intro', type: 'intro', data: EMPTY_INTRO_DATA })
+    items.push(...buildAssistantTurnItems(turns, stateRevision))
+    return items
+  }, [historyItems, showIntro, turns, stateRevision])
 
   const previousItemsRef = useRef<readonly ListItem<AssistantListTypes>[]>([])
   useLayoutEffect(() => {
-    const appended = appendedTurnIndexes(previousItemsRef.current, listItems)
-    if (appended === null) {
-      dataSource.replaceData(listItems, true)
-    } else {
-      for (const index of appended) dataSource.insertItem(index, listItems[index]!)
+    const previous = previousItemsRef.current
+    if (previous.length === 0) {
+      dataSource.replaceData(listItems, false)
+      previousItemsRef.current = listItems
+      return
     }
+    const previousTurns = previous.filter(
+      (item): item is AssistantTurnListItem => item.type === 'turn',
+    )
+    const nextTurns = listItems.filter(
+      (item): item is AssistantTurnListItem => item.type === 'turn',
+    )
+    if (previousTurns.length === previous.length && nextTurns.length === listItems.length) {
+      const appended = appendedTurnIndexes(previousTurns, nextTurns)
+      if (appended !== null) {
+        for (const index of appended) dataSource.insertItem(index, listItems[index]!)
+        previousItemsRef.current = listItems
+        return
+      }
+    }
+    dataSource.replaceData(listItems, true)
     previousItemsRef.current = listItems
   }, [dataSource, listItems])
 
@@ -358,6 +489,7 @@ export function AssistantScreen() {
         <TurnRow
           turn={item.data.turn}
           stale={item.data.stale}
+          readOnly={item.data.readOnly === true}
           onUndo={undo}
           onSuggestion={(query, patch) => respond(patch, query)}
           onOpenFilter={openFilter}
@@ -371,9 +503,23 @@ export function AssistantScreen() {
           onReceiptEntered={clearReceiptFlight}
         />
       ),
+      intro: () => (
+        <View layout={{ paddingHorizontal: spacing.pageMargin, paddingBottom: spacing.lg }}>
+          <IntroCard onPick={handlePick} />
+        </View>
+      ),
+      historyDivider: ({ item }) => (
+        <ChatHistoryDivider
+          label={item.data.label}
+          hint={item.data.hint}
+          loading={item.data.loading === true}
+          empty={item.data.empty === true}
+        />
+      ),
     }),
     [
       collectReceivable,
+      handlePick,
       markPaid,
       markReceiptPaid,
       openFilter,
@@ -383,6 +529,8 @@ export function AssistantScreen() {
       payDebt,
       refreshAnswer,
       respond,
+      spacing.lg,
+      spacing.pageMargin,
       undo,
     ],
   )
@@ -434,14 +582,6 @@ export function AssistantScreen() {
     [navigation, setInput],
   )
 
-  const handlePick = useCallback(
-    (prompt: string) => {
-      setInput(prompt)
-      focusInput()
-    },
-    [focusInput, setInput],
-  )
-
   const sendDisabled =
     input.trim().length === 0 || bankActive || (topCandidate !== undefined && !canCommit)
   const bottomPadding =
@@ -456,33 +596,38 @@ export function AssistantScreen() {
       {glowVisible ? <AssistantGlow /> : null}
 
       <View layout={{ flex: 1 }}>
-        {showIntro ? (
-          <ScrollView
-            layout={{ flex: 1 }}
-            showsVerticalScrollIndicator={false}
-            contentInsetAdjustmentBehavior="never"
-          >
-            <ScrollViewContent
-              layout={{
-                paddingHorizontal: spacing.pageMargin,
-                paddingTop: getFloatingHeaderContentOffset(insets.top),
-                paddingBottom: spacing.lg,
-              }}
-            >
-              <IntroCard onPick={handlePick} />
-            </ScrollViewContent>
-          </ScrollView>
-        ) : (
-          <List
-            dataSource={dataSource}
-            renderers={renderers}
-            estimatedItemSize={96}
-            anchorItem={latestTurn ? { type: 'turn', key: latestTurn.id, alignment: 1 } : undefined}
-            contentPadding={{ top: getFloatingHeaderContentOffset(insets.top), bottom: spacing.sm }}
-            showsVerticalScrollIndicator={false}
-            layout={{ flex: 1 }}
-          />
-        )}
+        <List
+          dataSource={dataSource}
+          renderers={renderers}
+          estimatedItemSize={96}
+          anchorItem={
+            focusHistory && firstHistoryItem
+              ? {
+                  type: firstHistoryItem.type,
+                  key: firstHistoryItem.key,
+                  alignment: 0,
+                }
+              : latestTurn
+                ? { type: 'turn', key: latestTurn.id, alignment: 1 }
+                : undefined
+          }
+          contentPadding={{
+            top: getFloatingHeaderContentOffset(insets.top),
+            bottom: spacing.sm,
+          }}
+          showsVerticalScrollIndicator={false}
+          refreshControl={{
+            onRefresh: loadHistoryFromPull,
+            refreshing,
+            // Blend the native spinner with the canvas: the themed history icon
+            // in the divider is the visible pull indicator. On Android the
+            // SwipeRefreshLayout draws a white circle that cannot be recolored
+            // from JS, so push it offscreen; the pull gesture still works.
+            tintColor: colors.background,
+            progressViewOffset: Platform.OS === 'android' ? -80 : 0,
+          }}
+          layout={{ flex: 1 }}
+        />
       </View>
 
       <View
@@ -616,7 +761,8 @@ export function AssistantScreen() {
           onChangeText={setInput}
           onSend={() => commitWithFlight()}
           onOpenForm={openForm}
-          onClear={clear}
+          onLoadHistory={loadHistoryFromMenu}
+          onClear={handleClear}
           onScanReceipt={attachments.scanReceipt}
           onPasteImage={attachments.pasteImage}
           onPickImages={attachments.pickImages}
@@ -629,7 +775,7 @@ export function AssistantScreen() {
 
       <ChatHeader
         onClose={() => navigation.goBack()}
-        onNew={clear}
+        onNew={handleClear}
         canReset={turns.length > 0 || input.trim() !== ''}
       />
     </View>

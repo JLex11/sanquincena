@@ -25,6 +25,7 @@ export interface ChatComposerProps {
   onChangeText: (text: string) => void
   onSend: () => void
   onOpenForm: () => void
+  onLoadHistory: () => void
   onClear: () => void
   onScanReceipt: () => void
   onPasteImage: () => void
@@ -90,6 +91,7 @@ export function ChatComposer({
   onChangeText,
   onSend,
   onOpenForm,
+  onLoadHistory,
   onClear,
   onScanReceipt,
   onPasteImage,
@@ -221,14 +223,28 @@ export function ChatComposer({
             style={{ background: colors.outlineVariant }}
           />
 
+          <Text
+            color={colors.onSurfaceVariant}
+            fontSize={typography.labelSm.fontSize}
+            lineHeight={typography.labelSm.lineHeight}
+            fontWeight={typography.labelSm.fontWeight}
+            layout={{ paddingHorizontal: spacing.sm, paddingTop: spacing.xs }}
+          >
+            Conversación
+          </Text>
+          <ComposerMenuRow
+            label="Cargar mensajes anteriores"
+            icon={icons.timeline}
+            onPress={() => handleMenuAction(onLoadHistory)}
+          />
           <ComposerMenuRow
             label="Abrir formulario"
             icon={icons.movements}
             onPress={() => handleMenuAction(onOpenForm)}
           />
           <ComposerMenuRow
-            label="Limpiar conversación"
-            icon={icons.close}
+            label="Nueva conversación"
+            icon={icons.plus}
             onPress={() => handleMenuAction(onClear)}
           />
         </View>

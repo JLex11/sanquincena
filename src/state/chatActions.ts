@@ -1,5 +1,6 @@
 import { useCallback } from 'react'
 import { toRuleInput, validateDraft } from '../domain/chat/draft'
+import type { ChatReceipt, ChatUndo } from '../domain/chat/receipt'
 import {
   type ChatCandidate,
   type ChatSlot,
@@ -11,13 +12,7 @@ import { projectCashFlow } from '../domain/projection'
 import type { FinancialState, MovementRule, PocketId } from '../domain/types'
 import { useFinancialStore } from './FinancialStore'
 
-export type ChatUndo =
-  | { kind: 'delete_rule'; ruleId: string }
-  | { kind: 'unpay_occurrence'; occurrenceKey: string }
-  | { kind: 'register_and_pay'; ruleId: string; occurrenceKey: string }
-  | { kind: 'uncollect_receivable'; receivableId: string }
-  | { kind: 'undo_debt_installment'; debtId: string }
-  | { kind: 'reverse_transfer'; from: PocketId; to: PocketId; amount: number }
+export type { ChatReceipt, ChatUndo } from '../domain/chat/receipt'
 
 export interface ChatUndoHandlers {
   deleteRule: (ruleId: string) => void
@@ -32,15 +27,6 @@ export interface ChatUndoHandlers {
     ok: boolean
     error?: string
   }
-}
-
-export interface ChatReceipt {
-  summary: string
-  undo: ChatUndo
-  /** Rule behind the receipt, so it can offer an edit action while it stands. */
-  ruleId?: string
-  /** Present on a freshly registered plan that can still be paid from the receipt. */
-  markPaid?: { ruleId: string; occurrenceKey: string }
 }
 
 export interface ChatExecuteResult {

@@ -1,28 +1,13 @@
+import type { MovementCardMetaPart, MovementCardModel } from '../../../domain/chat/session'
 import type { ChatCandidate, MovementDraft } from '../../../domain/chat/types'
 import { formatCOP, formatSpanishDate } from '../../../domain/format'
 import { frequencyShortLabel } from '../../../domain/frequency'
 
-export type MovementCardAmountTone = 'neutral' | 'positive' | 'muted'
-
-export interface MovementCardMetaPart {
-  text: string
-  muted: boolean
-}
-
-/**
- * Content of the movement card: the live preview and the receipt render the
- * same fields, so committing only changes the overline, the state glyph and the
- * actions while the card keeps its shape.
- */
-export interface MovementCardModel {
-  amountLabel: string
-  amountTone: MovementCardAmountTone
-  title: string
-  titleMuted: boolean
-  metaParts: MovementCardMetaPart[]
-  /** The kind was inferred from the text instead of stated. */
-  kindAssumed: boolean
-}
+export type {
+  MovementCardAmountTone,
+  MovementCardMetaPart,
+  MovementCardModel,
+} from '../../../domain/chat/session'
 
 function frequencyLabel(frequency: MovementDraft['frequency']): string | undefined {
   // The card omits the meta part entirely when the movement does not repeat.

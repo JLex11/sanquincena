@@ -7,6 +7,7 @@ import { describeBackupFileError } from './components/backupError'
 import { AppKeyboardInsetProvider, Button, Card } from './components/ui'
 import { formatSpanishDate } from './domain/format'
 import { RootNavigator } from './navigation/RootNavigator'
+import { clearChatHistory } from './state/chatHistory'
 import { FinancialStoreProvider } from './state/FinancialStore'
 import {
   useFinancialActions,
@@ -159,6 +160,7 @@ function AppContent() {
               }
               const result = importBackup(pendingImport)
               if (result.ok) {
+                clearChatHistory()
                 clearReceipts()
                 clearMovementRegistry()
               }
@@ -180,6 +182,7 @@ function AppContent() {
                 return
               }
               resetAllData()
+              clearChatHistory()
               clearReceipts()
               clearMovementRegistry()
               setConfirmReset(false)

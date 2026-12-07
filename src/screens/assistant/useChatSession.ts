@@ -10,6 +10,8 @@ import type {
   QueryReferenceKind,
   QuerySpec,
 } from '../../domain/chat/query/types'
+import type { ChatReceipt, ChatUndo } from '../../domain/chat/receipt'
+import { MAX_CONVERSATION_TURNS } from '../../domain/chat/session'
 import type { ChatCandidate, ChatSlot, TransferHandoffPrefill } from '../../domain/chat/types'
 import { EXECUTION_SCORE_THRESHOLD } from '../../domain/chat/types'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
@@ -17,59 +19,29 @@ import { looksLikeBankMessage } from '../../domain/inbox/looksLike'
 import { analyzeMessage } from '../../domain/inbox/pipeline'
 import type { EngineResult } from '../../domain/inbox/types'
 import type { PocketId } from '../../domain/types'
-import type { ChatReceipt, ChatUndo } from '../../state/chatActions'
 import { useChatActions } from '../../state/chatActions'
+import { useChatHistory } from '../../state/chatHistory'
 import { useFinancialStore } from '../../state/FinancialStore'
+import {
+  createTurnPrefix,
+  fromStoredTurns,
+  MAX_QUERY_HISTORY,
+  queryHistoryKey,
+  restoreQueryContext,
+  toStoredTurns,
+} from './chatHistoryMapping'
 import {
   hasUsefulParse,
   missingSlotCopy,
   queryPatchLabel,
   unavailableIntentCopy,
 } from './chatSessionCopy'
+import type { AssistantTurn, ChatHistoryBlock } from './chatSessionTypes'
 import type { ChatCardFlight } from './components/chatLayout'
-import { type MovementCardModel, movementCardModel } from './components/movementCard'
+import { movementCardModel } from './components/movementCard'
 
 export { hasUsefulParse, missingSlotCopy } from './chatSessionCopy'
-
-export type AssistantTurn =
-  | { id: string; kind: 'user'; text: string }
-  | {
-      id: string
-      kind: 'receipt'
-      receipt: ChatReceipt
-      label: string
-      undone: boolean
-      /** Answer card refreshed after marking this receipt's occurrence paid. */
-      refreshTurnId?: string
-      /** Preview position when the receipt replaced it; drives the entry flight. */
-      enterFrom?: ChatCardFlight
-      /** Movement content kept from the preview so the receipt renders the same card. */
-      movement?: MovementCardModel
-    }
-  | {
-      id: string
-      kind: 'answer'
-      answer: ChatAnswer
-      query: QuerySpec
-      queryText: string
-      /** Store revision used to compute this frozen answer. */
-      stateRevision: number
-      /** How this answer referred to an earlier query, when it did. */
-      reference?: QueryReferenceKind
-    }
-  | {
-      id: string
-      kind: 'note'
-      tone?: 'neutral' | 'warning' | 'error'
-      title: string
-      body: string
-    }
-  | {
-      id: string
-      kind: 'receipts'
-      /** Queue items attached in this turn; the card reads their live state. */
-      itemIds: string[]
-    }
+export type { AssistantTurn } from './chatSessionTypes'
 
 export interface ChatSession {
   turns: AssistantTurn[]
@@ -105,39 +77,20 @@ export interface ChatSession {
   clear: () => void
   clearReceiptFlight: (turnId: string) => void
   appendReceipts: (itemIds: string[]) => void
+  /** Read-only archived messages shown above the active conversation. */
+  historyBlocks: ChatHistoryBlock[]
+  /** Loads the next older archived conversation; false when none remain. */
+  loadPreviousHistory: () => boolean
+  hasMoreHistory: boolean
   inputRef: RefObject<TextInputRef | null>
   focusInput: () => void
 }
 
 const PARSE_DEBOUNCE_MS = 80
-const MAX_TURNS = 30
-const MAX_QUERY_HISTORY = 5
 
 const POCKET_LABELS: Record<PocketId, string> = {
   operating: 'Operativa',
   remunerated: 'Remunerado',
-}
-
-/**
- * Identity of a query for history dedupe. Built from the resolved fields in a
- * fixed order so equivalent specs that differ only in key order or period
- * label still collapse into one entry.
- */
-function queryHistoryKey(query: QuerySpec): string {
-  return JSON.stringify([
-    query.kind,
-    query.period?.id ?? null,
-    query.period?.startISO ?? null,
-    query.period?.endISO ?? null,
-    query.period?.direction ?? null,
-    query.movementKind ?? null,
-    query.category ?? null,
-    query.pocketId ?? null,
-    query.horizonDays ?? null,
-    query.grouping ?? null,
-    query.scope ?? null,
-    query.compare ?? null,
-  ])
 }
 
 /** A registered receipt becomes undoable as one atomic register-and-pay step. */
@@ -175,22 +128,50 @@ export function useChatSession(): ChatSession {
   } = useFinancialStore()
   const { execute, undo: undoReceipt } = useChatActions()
 
+  const chatHistory = useChatHistory()
+
+  // Restore the active conversation once, rebuilding answers against the store
+  // that is current today instead of replaying a stale snapshot.
+  const initialTurnsRef = useRef<AssistantTurn[] | null>(null)
+  if (initialTurnsRef.current === null) {
+    initialTurnsRef.current = chatHistory.active
+      ? fromStoredTurns(
+          chatHistory.active.turns,
+          (query) => buildAnswer(query, state, todayISO, fullYearProjection),
+          stateRevision,
+        )
+      : []
+  }
+  const initialContextRef = useRef<{ lastQuery: QuerySpec | null; history: QuerySpec[] } | null>(
+    null,
+  )
+  if (initialContextRef.current === null) {
+    initialContextRef.current = restoreQueryContext(initialTurnsRef.current)
+  }
+
   const [rawInput, setRawInput] = useState('')
-  const [turns, setTurns] = useState<AssistantTurn[]>([])
+  const [turns, setTurns] = useState<AssistantTurn[]>(() => initialTurnsRef.current ?? [])
   const [interpretation, setInterpretation] = useState<Interpretation | null>(null)
   const [bankResult, setBankResult] = useState<EngineResult | null>(null)
+  const [historyBlocks, setHistoryBlocks] = useState<ChatHistoryBlock[]>([])
+  const [shownHistoryIds, setShownHistoryIds] = useState<string[]>([])
+  const shownHistoryIdsRef = useRef<string[]>([])
 
   const inputRef = useRef<TextInputRef | null>(null)
+  const turnPrefixRef = useRef(createTurnPrefix())
   const turnCounter = useRef(0)
-  const lastQueryRef = useRef<QuerySpec | null>(null)
+  const lastQueryRef = useRef<QuerySpec | null>(initialContextRef.current.lastQuery)
   /** Recent query answers, most recent first; survives receipt-only turns. */
-  const queryHistoryRef = useRef<QuerySpec[]>([])
+  const queryHistoryRef = useRef<QuerySpec[]>(initialContextRef.current.history)
   const turnsRef = useRef<AssistantTurn[]>([])
   const pendingRefreshRef = useRef<{ turnId: string; query: QuerySpec } | null>(null)
   const inputValueRef = useRef('')
   const interpretationRef = useRef<Interpretation | null>(null)
   const stateRevisionRef = useRef(stateRevision)
   const committedTextRef = useRef<string | null>(null)
+  /** Skips the mount save and the save that follows a conversation load. */
+  const skipNextSaveRef = useRef(false)
+  const savedTurnsRef = useRef<AssistantTurn[] | null>(null)
   const input = rawInput
   const setInput = useCallback((nextText: string) => {
     committedTextRef.current = null
@@ -200,6 +181,24 @@ export function useChatSession(): ChatSession {
   inputValueRef.current = input
   interpretationRef.current = interpretation
   stateRevisionRef.current = stateRevision
+
+  const nextTurnId = useCallback(() => `turn-${turnPrefixRef.current}-${++turnCounter.current}`, [])
+
+  const hasMoreHistory = chatHistory.entries.some((entry) => !shownHistoryIds.includes(entry.id))
+
+  useEffect(() => {
+    if (savedTurnsRef.current === null) {
+      savedTurnsRef.current = turns
+      return
+    }
+    if (savedTurnsRef.current === turns) return
+    savedTurnsRef.current = turns
+    if (skipNextSaveRef.current) {
+      skipNextSaveRef.current = false
+      return
+    }
+    chatHistory.saveActive(toStoredTurns(turns))
+  }, [chatHistory.saveActive, turns])
 
   const interpretNow = useCallback(
     (text: string) =>
@@ -259,14 +258,14 @@ export function useChatSession(): ChatSession {
   const appendPair = useCallback(
     (userText: string, toResultTurn: (id: string) => AssistantTurn) => {
       const userTurn: AssistantTurn = {
-        id: `turn-${++turnCounter.current}`,
+        id: nextTurnId(),
         kind: 'user',
         text: userText,
       }
-      const resultTurn = toResultTurn(`turn-${++turnCounter.current}`)
-      setTurns((prev) => [...prev, userTurn, resultTurn].slice(-MAX_TURNS))
+      const resultTurn = toResultTurn(nextTurnId())
+      setTurns((prev) => [...prev, userTurn, resultTurn].slice(-MAX_CONVERSATION_TURNS))
     },
-    [],
+    [nextTurnId],
   )
 
   const rememberQuery = useCallback((query: QuerySpec) => {
@@ -295,41 +294,44 @@ export function useChatSession(): ChatSession {
   const appendReceipt = useCallback(
     (receipt: ChatReceipt, label: string, refreshTurnId?: string) => {
       const turn: AssistantTurn = {
-        id: `turn-${++turnCounter.current}`,
+        id: nextTurnId(),
         kind: 'receipt',
         receipt,
         label,
         undone: false,
         ...(refreshTurnId !== undefined ? { refreshTurnId } : {}),
       }
-      setTurns((prev) => [...prev, turn].slice(-MAX_TURNS))
+      setTurns((prev) => [...prev, turn].slice(-MAX_CONVERSATION_TURNS))
     },
-    [],
+    [nextTurnId],
   )
 
   const appendNote = useCallback(
     (note: { tone?: 'neutral' | 'warning' | 'error'; title: string; body: string }) => {
       const turn: AssistantTurn = {
-        id: `turn-${++turnCounter.current}`,
+        id: nextTurnId(),
         kind: 'note',
         title: note.title,
         body: note.body,
         ...(note.tone !== undefined ? { tone: note.tone } : {}),
       }
-      setTurns((prev) => [...prev, turn].slice(-MAX_TURNS))
+      setTurns((prev) => [...prev, turn].slice(-MAX_CONVERSATION_TURNS))
     },
-    [],
+    [nextTurnId],
   )
 
-  const appendReceipts = useCallback((itemIds: string[]) => {
-    if (itemIds.length === 0) return
-    const turn: AssistantTurn = {
-      id: `turn-${++turnCounter.current}`,
-      kind: 'receipts',
-      itemIds,
-    }
-    setTurns((prev) => [...prev, turn].slice(-MAX_TURNS))
-  }, [])
+  const appendReceipts = useCallback(
+    (itemIds: string[]) => {
+      if (itemIds.length === 0) return
+      const turn: AssistantTurn = {
+        id: nextTurnId(),
+        kind: 'receipts',
+        itemIds,
+      }
+      setTurns((prev) => [...prev, turn].slice(-MAX_CONVERSATION_TURNS))
+    },
+    [nextTurnId],
+  )
 
   // A payment updates the store asynchronously. Recompute the frozen answer on
   // the next state pass so the card reflects the new paid/registered reality.
@@ -383,7 +385,7 @@ export function useChatSession(): ChatSession {
       const nextTurns: AssistantTurn[] = []
       if (text !== '') {
         nextTurns.push({
-          id: `turn-${++turnCounter.current}`,
+          id: nextTurnId(),
           kind: 'user',
           text,
         })
@@ -399,7 +401,7 @@ export function useChatSession(): ChatSession {
         if (result.ok && result.receipt) {
           anySucceeded = true
           nextTurns.push({
-            id: `turn-${++turnCounter.current}`,
+            id: nextTurnId(),
             kind: 'receipt',
             receipt: result.receipt,
             label: effective.label,
@@ -408,7 +410,7 @@ export function useChatSession(): ChatSession {
           })
         } else {
           nextTurns.push({
-            id: `turn-${++turnCounter.current}`,
+            id: nextTurnId(),
             kind: 'note',
             tone: 'error',
             title: 'No se pudo registrar',
@@ -421,7 +423,7 @@ export function useChatSession(): ChatSession {
         lastQueryRef.current = options.query
         rememberQuery(options.query)
         nextTurns.push({
-          id: `turn-${++turnCounter.current}`,
+          id: nextTurnId(),
           kind: 'answer',
           answer: options.answer,
           query: options.query,
@@ -432,14 +434,14 @@ export function useChatSession(): ChatSession {
         lastQueryRef.current = null
       }
 
-      setTurns((prev) => [...prev, ...nextTurns].slice(-MAX_TURNS))
+      setTurns((prev) => [...prev, ...nextTurns].slice(-MAX_CONVERSATION_TURNS))
       if (anySucceeded) {
         setRawInput('')
         setInterpretation(null)
       }
       focusInput()
     },
-    [execute, focusInput, input, rememberQuery, todayISO],
+    [execute, focusInput, input, nextTurnId, rememberQuery, todayISO],
   )
 
   const commit = useCallback(
@@ -629,7 +631,9 @@ export function useChatSession(): ChatSession {
   const markReceiptPaid = useCallback(
     (turnId: string) => {
       const turn = turnsRef.current.find((item) => item.id === turnId)
-      if (turn?.kind !== 'receipt' || turn.undone || !turn.receipt.markPaid) return
+      if (turn?.kind !== 'receipt' || turn.undone || turn.historical || !turn.receipt.markPaid) {
+        return
+      }
       const { ruleId, occurrenceKey } = turn.receipt.markPaid
       const latestAnswer = [...turnsRef.current].reverse().find((item) => item.kind === 'answer')
       if (latestAnswer?.kind === 'answer') {
@@ -754,7 +758,7 @@ export function useChatSession(): ChatSession {
   const undo = useCallback(
     (turnId: string) => {
       const turn = turnsRef.current.find((item) => item.id === turnId)
-      if (turn?.kind !== 'receipt' || turn.undone) return
+      if (turn?.kind !== 'receipt' || turn.undone || turn.historical) return
 
       const refreshedTurn = turn.refreshTurnId
         ? turnsRef.current.find((item) => item.id === turn.refreshTurnId)
@@ -794,15 +798,52 @@ export function useChatSession(): ChatSession {
     )
   }, [])
 
+  const loadPreviousHistory = useCallback(() => {
+    const entry = chatHistory.entries.find((item) => !shownHistoryIdsRef.current.includes(item.id))
+    if (entry === undefined) return false
+    const conversation = chatHistory.getArchived(entry.id)
+    if (conversation === null) return false
+    const rebuilt = fromStoredTurns(
+      conversation.turns,
+      (query) => buildAnswer(query, state, todayISO, fullYearProjection),
+      stateRevision,
+      { historical: true },
+    )
+    setHistoryBlocks((prev) => [
+      { id: conversation.id, updatedAtISO: conversation.updatedAtISO, turns: rebuilt },
+      ...prev,
+    ])
+    const nextShown = [...shownHistoryIdsRef.current, entry.id]
+    shownHistoryIdsRef.current = nextShown
+    setShownHistoryIds(nextShown)
+    return true
+  }, [
+    chatHistory.entries,
+    chatHistory.getArchived,
+    fullYearProjection,
+    state,
+    stateRevision,
+    todayISO,
+  ])
+
   const clear = useCallback(() => {
+    chatHistory.archiveActive(toStoredTurns(turnsRef.current))
+    skipNextSaveRef.current = true
+    turnPrefixRef.current = createTurnPrefix()
+    turnCounter.current = 0
     setTurns([])
+    setHistoryBlocks([])
+    shownHistoryIdsRef.current = []
+    setShownHistoryIds([])
     setInput('')
     setInterpretation(null)
     setBankResult(null)
     lastQueryRef.current = null
     queryHistoryRef.current = []
+    pendingRefreshRef.current = null
+    committedTextRef.current = null
     inputRef.current?.blur()
-  }, [setInput])
+  }, [chatHistory.archiveActive, setInput])
 
   return {
     turns,
@@ -829,6 +870,9 @@ export function useChatSession(): ChatSession {
     clear,
     clearReceiptFlight,
     appendReceipts,
+    historyBlocks,
+    loadPreviousHistory,
+    hasMoreHistory,
     inputRef,
     focusInput,
   }

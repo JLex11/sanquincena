@@ -1,4 +1,4 @@
-import type { AssistantTurn } from '../useChatSession'
+import type { AssistantTurn } from '../chatSessionTypes'
 
 export interface AssistantTurnItemData {
   turn: AssistantTurn
@@ -8,6 +8,8 @@ export interface AssistantTurnItemData {
    * keep the same content and are not re-bound on every commit.
    */
   stale: boolean
+  /** Archived block: answer and receipt actions are hidden. */
+  readOnly?: boolean
 }
 
 export interface AssistantTurnListItem {
@@ -23,11 +25,16 @@ export function isAnswerTurnStale(turn: AssistantTurn, stateRevision: number): b
 export function buildAssistantTurnItems(
   turns: readonly AssistantTurn[],
   stateRevision: number,
+  readOnly = false,
 ): AssistantTurnListItem[] {
   return turns.map((turn) => ({
     key: turn.id,
     type: 'turn',
-    data: { turn, stale: isAnswerTurnStale(turn, stateRevision) },
+    data: {
+      turn,
+      stale: isAnswerTurnStale(turn, stateRevision),
+      ...(readOnly ? { readOnly: true } : {}),
+    },
   }))
 }
 
@@ -36,7 +43,11 @@ export function isTurnItemContentEqual(
   previous: AssistantTurnItemData,
   next: AssistantTurnItemData,
 ): boolean {
-  return previous.turn === next.turn && previous.stale === next.stale
+  return (
+    previous.turn === next.turn &&
+    previous.stale === next.stale &&
+    previous.readOnly === next.readOnly
+  )
 }
 
 export interface TurnItemLike {
