@@ -72,7 +72,7 @@ const HERO_DATE_CHAR_WIDTH_EM = 0.56
 // The panel is informational and the hero already updates every frame. Debounce
 // the scrub index so the day list only settles after the gesture pauses: the
 // first touch is immediate and each move restarts this short window.
-const SCRUB_INDEX_DEBOUNCE_MS = 60
+const SCRUB_INDEX_DEBOUNCE_MS = 40
 
 /** Scrub readout date with a fixed two-digit day so it never reflows mid-gesture. */
 function formatScrubDate(dateISO: string): string {

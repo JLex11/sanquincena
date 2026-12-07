@@ -187,7 +187,7 @@ del layout sí cambia.
   se retargetea desde la altura actual. No incluyas la altura animada en el cálculo.
 - El gráfico y el panel comparten un mismo hijo de la tarjeta para que el `gap` de la tarjeta no
   aparezca de golpe al montar; el espacio superior viaja dentro del alto animado del panel.
-- El índice del scrub se publica con un debounce ligero de ~60 ms: el primer toque es
+- El índice del scrub se publica con un debounce ligero de ~40 ms: el primer toque es
   inmediato y el último día se publica al pausar o soltar. El héroe sigue actualizándose cada
   frame de forma imperativa; la lista no se re-renderiza por frame.
 - Cancela el `requestAnimationFrame` al desmontar y al cambiar de objetivo.
