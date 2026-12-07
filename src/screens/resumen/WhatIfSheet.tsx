@@ -1,5 +1,5 @@
 import { useNavigation, useRoute } from 'nitro-ui-navigation'
-import { Image, Text, View } from 'nitro-ui-renderer'
+import { Image, Text, View, type ViewRef } from 'nitro-ui-renderer'
 import { type ReactNode, useMemo, useRef, useState } from 'react'
 import { icons } from '../../assets/icons'
 import { MoneyInput } from '../../components/MoneyInput'
@@ -8,14 +8,20 @@ import {
   Badge,
   Button,
   Card,
-  SegmentedControl,
+  type FieldQuickAction,
+  QuickActionMenu,
   type SegmentedOption,
+  SelectField,
   SheetFormLayout,
   TextField,
+  useDisclosureChevron,
 } from '../../components/ui'
+import { useAccessibility } from '../../components/ui/useAccessibility'
+import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import { estimateMonthlyPayment } from '../../domain/amortization'
 import type { MovementDraft } from '../../domain/chat/types'
 import { addDaysISO, formatCOP, formatSpanishDate } from '../../domain/format'
+import { describeRuleSchedule } from '../../domain/frequency'
 import { projectCashFlow } from '../../domain/projection'
 import { ruleOccurrenceDatesBetween } from '../../domain/ruleSchedule'
 import type { FinancialState, MovementRule, SimulationPatch } from '../../domain/types'
@@ -36,7 +42,7 @@ import {
   useSavedScenarios,
   useTodayISO,
 } from '../../state/financialSelectors'
-import { useTheme } from '../../theme/tokens'
+import { hairlineBorderLayout, hairlineBorderStyle, useTheme } from '../../theme/tokens'
 import { MovementCalendar } from '../movements/MovementPickers'
 import { buildScenarioInsight, type ScenarioInsight } from './scenarioAnalysis'
 import {
@@ -189,12 +195,67 @@ function ScenarioDateSelector({
   minISO?: string
   onChange: (dateISO: string) => void
 }) {
-  const { colors, spacing, typography } = useTheme()
+  const { colors, radii, spacing, typography } = useTheme()
   const [open, setOpen] = useState(false)
-  const choose = (dateISO: string) => {
+  const [calendarOpen, setCalendarOpen] = useState(false)
+  const fieldRef = useRef<ViewRef | null>(null)
+  const chevronRef = useRef<ViewRef | null>(null)
+  const toggle = () => {
+    setOpen((current) => !current)
+    setCalendarOpen(false)
+  }
+  const { viewRef, gestureRecognizers } = usePressFeedback({
+    onPress: toggle,
+    pressedScale: 0.99,
+    viewRef: fieldRef,
+  })
+  useDisclosureChevron(chevronRef, open)
+
+  const oneMonth = addMonthsISO(today, 1)
+  const threeMonths = addMonthsISO(today, 3)
+  const select = (dateISO: string) => {
     onChange(minISO !== undefined && dateISO < minISO ? minISO : dateISO)
     setOpen(false)
+    setCalendarOpen(false)
   }
+  const actions: FieldQuickAction[] = [
+    {
+      label: 'Hoy',
+      detail: formatSpanishDate(today, 'medium'),
+      active: value === today,
+      onPress: () => select(today),
+    },
+    {
+      label: '+1 mes',
+      detail: formatSpanishDate(oneMonth, 'medium'),
+      active: value === oneMonth,
+      onPress: () => select(oneMonth),
+    },
+    {
+      label: '+3 meses',
+      detail: formatSpanishDate(threeMonths, 'medium'),
+      active: value === threeMonths,
+      onPress: () => select(threeMonths),
+    },
+    {
+      label: 'Elegir fecha…',
+      detail: 'Abrir calendario',
+      onPress: () => {
+        setOpen(false)
+        setCalendarOpen(true)
+      },
+    },
+  ]
+
+  useAccessibility(
+    viewRef,
+    `${label}, ${formatSpanishDate(value, 'medium')}. Abrir opciones`,
+    'button',
+    true,
+    open,
+    toggle,
+  )
+
   return (
     <View layout={{ gap: spacing.xs }}>
       <Text
@@ -205,44 +266,65 @@ function ScenarioDateSelector({
       >
         {label}
       </Text>
-      <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+      <View
+        ref={viewRef}
+        gestureRecognizers={gestureRecognizers}
+        isUserInteractionEnabled
+        layout={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          minHeight: 48,
+          paddingHorizontal: spacing.md,
+          gap: spacing.sm,
+          ...hairlineBorderLayout(1),
+        }}
+        style={{
+          background: colors.surfaceContainerLow,
+          cornerRadius: radii.md,
+          ...hairlineBorderStyle(colors, colors.outlineVariant),
+        }}
+      >
+        <Image
+          image={icons.calendar}
+          resizeMode="contain"
+          layout={{ width: 17, height: 17 }}
+          style={{ tintColor: colors.primary }}
+        />
         <Text
           color={colors.onSurface}
           fontSize={typography.bodyMd.fontSize}
           lineHeight={typography.bodyMd.lineHeight}
           fontWeight={typography.bodyMd.fontWeight}
+          layout={{ flex: 1 }}
+          numberOfLines={1}
         >
           {formatSpanishDate(value, 'medium')}
         </Text>
-        <Button
-          title={open ? 'Cerrar calendario' : 'Cambiar'}
-          variant="subtle"
-          size="sm"
-          onPress={() => setOpen((current) => !current)}
-        />
+        <View ref={chevronRef} layout={{ width: 14, height: 14 }}>
+          <Image
+            image={icons.arrow}
+            resizeMode="contain"
+            layout={{ width: 14, height: 14 }}
+            style={{ tintColor: colors.onSurfaceVariant }}
+          />
+        </View>
       </View>
-      <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs }}>
-        <Button title="Hoy" variant="subtle" size="sm" onPress={() => choose(today)} />
-        <Button
-          title="+1 mes"
-          variant="subtle"
-          size="sm"
-          onPress={() => choose(addMonthsISO(today, 1))}
-        />
-        <Button
-          title="+3 meses"
-          variant="subtle"
-          size="sm"
-          onPress={() => choose(addMonthsISO(today, 3))}
-        />
-      </View>
-      {open ? (
-        <MovementCalendar value={value} today={today} onSelect={choose} onMonthChange={() => {}} />
+      <QuickActionMenu
+        actions={actions}
+        open={open}
+        anchorRef={fieldRef}
+        onDismiss={() => setOpen(false)}
+        onSelect={(action) => {
+          action.onPress()
+          setOpen(false)
+        }}
+      />
+      {calendarOpen ? (
+        <MovementCalendar value={value} today={today} onSelect={select} onMonthChange={() => {}} />
       ) : null}
     </View>
   )
 }
-
 function MetricRows({ insight }: { insight: ScenarioInsight }) {
   const { colors, fonts, spacing, typography } = useTheme()
   return (
@@ -431,31 +513,35 @@ function VerdictCard({ insight, chart }: { insight: ScenarioInsight; chart?: Rea
 }
 
 function RulePicker({
+  label,
   rules,
   selectedId,
   onSelect,
 }: {
+  label: string
   rules: readonly MovementRule[]
   selectedId: string | null
   onSelect: (rule: MovementRule) => void
 }) {
-  const { spacing } = useTheme()
   const body = useBodyStyle()
   if (rules.length === 0) {
     return <Text {...body}>No hay movimientos recurrentes activos para ajustar.</Text>
   }
+  const options = rules.map((rule) => ({
+    value: rule.id,
+    label: rule.title,
+    detail: `${formatCOP(rule.amount, { compact: true })} · ${describeRuleSchedule(rule)}`,
+  }))
   return (
-    <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs }}>
-      {rules.map((rule) => (
-        <Button
-          key={rule.id}
-          title={`${rule.title} · ${formatCOP(rule.amount, { compact: true })}`}
-          variant={selectedId === rule.id ? 'tonal' : 'subtle'}
-          size="sm"
-          onPress={() => onSelect(rule)}
-        />
-      ))}
-    </View>
+    <SelectField
+      label={label}
+      options={options}
+      value={selectedId ?? ''}
+      onChange={(ruleId) => {
+        const rule = rules.find((item) => item.id === ruleId)
+        if (rule !== undefined) onSelect(rule)
+      }}
+    />
   )
 }
 
@@ -468,28 +554,27 @@ function DebtPicker({
   selectedId: string | undefined
   onSelect: (debtId: string | undefined) => void
 }) {
-  const { spacing } = useTheme()
+  const options = [
+    {
+      value: 'auto',
+      label: 'Repartir automático',
+      detail: 'Prioriza las deudas de mayor tasa',
+    },
+    ...debts.map((debt) => ({
+      value: debt.id,
+      label: debt.name,
+      detail: `${formatCOP(debt.balance, { compact: true })} · ${(debt.annualRateEA * 100).toFixed(1)}% E.A.`,
+    })),
+  ]
   return (
-    <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs }}>
-      <Button
-        title="Repartir automático"
-        variant={selectedId === undefined ? 'tonal' : 'subtle'}
-        size="sm"
-        onPress={() => onSelect(undefined)}
-      />
-      {debts.map((debt) => (
-        <Button
-          key={debt.id}
-          title={debt.name}
-          variant={selectedId === debt.id ? 'tonal' : 'subtle'}
-          size="sm"
-          onPress={() => onSelect(debt.id)}
-        />
-      ))}
-    </View>
+    <SelectField
+      label="¿A qué deuda?"
+      options={options}
+      value={selectedId ?? 'auto'}
+      onChange={(value) => onSelect(value === 'auto' ? undefined : value)}
+    />
   )
 }
-
 export function WhatIfSheet() {
   const navigation = useNavigation<StackNavigationProp<ResumenStackParamList, 'WhatIfSheet'>>()
   const rootNavigation = useNavigation<StackNavigationProp<RootStackParamList>>()
@@ -762,6 +847,23 @@ export function WhatIfSheet() {
         ? current
         : { ...current, incomeDelay: { ...current.incomeDelay, delayDays: Number(option) } },
     )
+  }
+
+  const changeMonthlySign = (next: MonthlySign) => {
+    setMonthlySign(next)
+    const amount =
+      intent === 'income' ? Math.abs(draft.extraMonthlyIncome) : Math.abs(draft.extraMonthlyExpense)
+    if (intent === 'income') {
+      update({
+        extraMonthlyIncome: next === 'sub' ? -amount : amount,
+        extraMonthlyExpense: 0,
+      })
+    } else {
+      update({
+        extraMonthlyExpense: next === 'sub' ? -amount : amount,
+        extraMonthlyIncome: 0,
+      })
+    }
   }
 
   const setMonthlyDuration = (next: Duration) => {
@@ -1227,28 +1329,11 @@ export function WhatIfSheet() {
 
           {intent === 'income' || intent === 'expense' ? (
             <>
-              <SegmentedControl<MonthlySign>
+              <SelectField<MonthlySign>
+                label="Ajuste"
                 options={MONTHLY_SIGN_OPTIONS}
                 value={monthlySign}
-                onChange={(next) => {
-                  setMonthlySign(next)
-                  const amount =
-                    intent === 'income'
-                      ? Math.abs(draft.extraMonthlyIncome)
-                      : Math.abs(draft.extraMonthlyExpense)
-                  if (intent === 'income') {
-                    update({
-                      extraMonthlyIncome: next === 'sub' ? -amount : amount,
-                      extraMonthlyExpense: 0,
-                    })
-                  } else {
-                    update({
-                      extraMonthlyExpense: next === 'sub' ? -amount : amount,
-                      extraMonthlyIncome: 0,
-                    })
-                  }
-                }}
-                fullWidth
+                onChange={changeMonthlySign}
               />
               <MoneyInput
                 label={
@@ -1292,22 +1377,12 @@ export function WhatIfSheet() {
                   }
                 }}
               />
-              <View layout={{ gap: spacing.xs }}>
-                <Text
-                  color={colors.onSurface}
-                  fontSize={typography.labelMd.fontSize}
-                  lineHeight={typography.labelMd.lineHeight}
-                  fontWeight={typography.labelMd.fontWeight}
-                >
-                  Duración
-                </Text>
-                <SegmentedControl<Duration>
-                  options={DURATION_OPTIONS}
-                  value={duration}
-                  onChange={setMonthlyDuration}
-                  fullWidth
-                />
-              </View>
+              <SelectField<Duration>
+                label="Duración"
+                options={DURATION_OPTIONS}
+                value={duration}
+                onChange={setMonthlyDuration}
+              />
               {monthlySign === 'add' ? (
                 <Button
                   title="Sugerir monto para no bajar del piso"
@@ -1330,24 +1405,14 @@ export function WhatIfSheet() {
                 onChangeValue={(value) => update({ extraDebtMonthlyPayment: value })}
                 hint="Se reparte entre las deudas activas o se aplica a la deuda elegida."
               />
-              <View layout={{ gap: spacing.xs }}>
-                <Text
-                  color={colors.onSurface}
-                  fontSize={typography.labelMd.fontSize}
-                  lineHeight={typography.labelMd.lineHeight}
-                  fontWeight={typography.labelMd.fontWeight}
-                >
-                  ¿A qué deuda?
-                </Text>
-                <DebtPicker
-                  debts={activeDebts}
-                  selectedId={selectedDebtId}
-                  onSelect={(debtId) => {
-                    setSelectedDebtId(debtId)
-                    update({ extraDebtTargetId: debtId })
-                  }}
-                />
-              </View>
+              <DebtPicker
+                debts={activeDebts}
+                selectedId={selectedDebtId}
+                onSelect={(debtId) => {
+                  setSelectedDebtId(debtId)
+                  update({ extraDebtTargetId: debtId })
+                }}
+              />
               {showDebtOneTime ? (
                 <MoneyInput
                   label="Abono único hoy (opcional)"
@@ -1365,50 +1430,30 @@ export function WhatIfSheet() {
                   onPress={() => setShowDebtOneTime(true)}
                 />
               )}
-              <View layout={{ gap: spacing.xs }}>
-                <Text
-                  color={colors.onSurface}
-                  fontSize={typography.labelMd.fontSize}
-                  lineHeight={typography.labelMd.lineHeight}
-                  fontWeight={typography.labelMd.fontWeight}
-                >
-                  Quiero liquidar en
-                </Text>
-                <SegmentedControl<DebtMonths>
-                  options={DEBT_MONTHS_OPTIONS}
-                  value={debtMonths}
-                  onChange={setDebtMonths}
-                  fullWidth
-                />
-              </View>
+              <SelectField<DebtMonths>
+                label="Quiero liquidar en"
+                options={DEBT_MONTHS_OPTIONS}
+                value={debtMonths}
+                onChange={setDebtMonths}
+              />
               <Button title="Sugerir abono" variant="secondary" onPress={suggestDebt} />
             </>
           ) : null}
 
           {intent === 'adjust-rule' ? (
             <>
-              <SectionTitle>Elige el movimiento</SectionTitle>
               <RulePicker
+                label="Movimiento"
                 rules={adjustableRules}
                 selectedId={selectedRuleId}
                 onSelect={selectRule}
               />
-              <View layout={{ gap: spacing.xs }}>
-                <Text
-                  color={colors.onSurface}
-                  fontSize={typography.labelMd.fontSize}
-                  lineHeight={typography.labelMd.lineHeight}
-                  fontWeight={typography.labelMd.fontWeight}
-                >
-                  ¿Qué haces con él?
-                </Text>
-                <SegmentedControl<RuleMode>
-                  options={RULE_MODE_OPTIONS}
-                  value={ruleMode}
-                  onChange={changeRuleMode}
-                  fullWidth
-                />
-              </View>
+              <SelectField<RuleMode>
+                label="¿Qué haces con él?"
+                options={RULE_MODE_OPTIONS}
+                value={ruleMode}
+                onChange={changeRuleMode}
+              />
               {ruleMode === 'reduce' && selectedRuleId !== null ? (
                 <MoneyInput
                   label="Nuevo monto mensual"
@@ -1480,30 +1525,20 @@ export function WhatIfSheet() {
                   })
                 }}
               />
-              <View layout={{ gap: spacing.xs }}>
-                <Text
-                  color={colors.onSurface}
-                  fontSize={typography.labelMd.fontSize}
-                  lineHeight={typography.labelMd.lineHeight}
-                  fontWeight={typography.labelMd.fontWeight}
-                >
-                  Plazo
-                </Text>
-                <SegmentedControl<DebtMonths>
-                  options={DEBT_MONTHS_OPTIONS}
-                  value={String(draft.newDebt?.termMonths ?? 12) as DebtMonths}
-                  onChange={(value) =>
-                    update({
-                      newDebt: {
-                        ...(draft.newDebt ??
-                          suggestedScenario('financing', { state, todayISO }).newDebt!),
-                        termMonths: Number(value),
-                      },
-                    })
-                  }
-                  fullWidth
-                />
-              </View>
+              <SelectField<DebtMonths>
+                label="Plazo"
+                options={DEBT_MONTHS_OPTIONS}
+                value={String(draft.newDebt?.termMonths ?? 12) as DebtMonths}
+                onChange={(value) =>
+                  update({
+                    newDebt: {
+                      ...(draft.newDebt ??
+                        suggestedScenario('financing', { state, todayISO }).newDebt!),
+                      termMonths: Number(value),
+                    },
+                  })
+                }
+              />
               <ScenarioDateSelector
                 label="Fecha de inicio"
                 value={draft.newDebt?.startDateISO ?? todayISO}
@@ -1529,8 +1564,8 @@ export function WhatIfSheet() {
 
           {intent === 'income-delay' ? (
             <>
-              <SectionTitle>Elige el ingreso</SectionTitle>
               <RulePicker
+                label="Ingreso"
                 rules={incomeRules}
                 selectedId={selectedIncomeRuleId}
                 onSelect={selectIncomeRule}
@@ -1553,22 +1588,12 @@ export function WhatIfSheet() {
                   }
                 }}
               />
-              <View layout={{ gap: spacing.xs }}>
-                <Text
-                  color={colors.onSurface}
-                  fontSize={typography.labelMd.fontSize}
-                  lineHeight={typography.labelMd.lineHeight}
-                  fontWeight={typography.labelMd.fontWeight}
-                >
-                  ¿Cuánto se retrasa?
-                </Text>
-                <SegmentedControl<DelayOption>
-                  options={DELAY_OPTIONS}
-                  value={delayOption}
-                  onChange={setDelay}
-                  fullWidth
-                />
-              </View>
+              <SelectField<DelayOption>
+                label="¿Cuánto se retrasa?"
+                options={DELAY_OPTIONS}
+                value={delayOption}
+                onChange={setDelay}
+              />
               <Text {...body}>
                 Mueve solo esa ocurrencia; no cambia la regla ni el historial pagado.
               </Text>
