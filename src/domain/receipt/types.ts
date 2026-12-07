@@ -1,6 +1,6 @@
 import type { MovementDraft } from '../chat/types'
 
-export type ReceiptSource = 'document_scanner' | 'photo_picker' | 'camera' | 'clipboard'
+export type ReceiptSource = 'document_scanner' | 'photo_picker' | 'camera' | 'clipboard' | 'share'
 
 export type ReceiptKind =
   | 'purchase'

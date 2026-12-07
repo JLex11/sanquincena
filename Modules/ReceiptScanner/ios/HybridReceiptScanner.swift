@@ -84,6 +84,24 @@ final class HybridReceiptScanner: HybridReceiptScannerSpec {
     return promise
   }
 
+  func isShareTargetSupported() -> Bool {
+    // The Android share target comes from a manifest intent filter; iOS has no
+    // equivalent receiver yet, so JS never registers for shared images.
+    false
+  }
+
+  func takeSharedImages() throws -> any Promise<SharedImagesResult> {
+    let promise = Promise___ReceiptScanner__SharedImagesResult.pending()
+    promise.resolve(result: SharedImagesResult(pages: [], error: ""))
+    return promise
+  }
+
+  func setOnSharedImagesAvailable(callback: any Callback<(), Void>) {
+    // Nothing is ever shared into the app on iOS.
+  }
+
+  func clearOnSharedImagesAvailable() {}
+
   func recognize(fileName: String) throws -> any Promise<OcrResult> {
     let promise = Promise___ReceiptScanner__OcrResult.pending()
     workQueue.async {

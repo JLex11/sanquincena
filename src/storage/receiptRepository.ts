@@ -43,7 +43,7 @@ export interface ReceiptDocument {
 }
 
 const STATUSES = new Set(['queued', 'processing', 'review', 'registered', 'ignored', 'failed'])
-const SOURCES = new Set(['document_scanner', 'photo_picker', 'camera', 'clipboard'])
+const SOURCES = new Set(['document_scanner', 'photo_picker', 'camera', 'clipboard', 'share'])
 
 export function createDefaultReceiptSettings(): ReceiptSettings {
   return { autoRegister: true, imageRetentionDays: 30 }

@@ -11,6 +11,8 @@ export function receiptSourceLabel(source: ReceiptSource): string {
       return 'Cámara'
     case 'clipboard':
       return 'Portapapeles'
+    case 'share':
+      return 'Compartido'
   }
 }
 

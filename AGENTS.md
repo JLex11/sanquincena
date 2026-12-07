@@ -43,6 +43,14 @@ The floating bubble, its anchored menu and the add-form sheets run in a dedicate
 - In debug, the overlay process can show the NitroUI “Dev Servers” picker if it was opened without the `NitroUIDevServerURL` launch extra. Choose “This computer”; release builds use the bundled `main.js`.
 - Changing the module spec requires `bun run nitro-ui prepare` and a native rebuild. Do not stop the bubble service or emulator from scripts unless the user asks.
 
+## Share target (Android)
+
+Compartir una o varias imágenes desde otra app abre SanQuincena como destino de `ACTION_SEND`/`ACTION_SEND_MULTIPLE` con `image/*`; el intent lo recibe `MainActivity`.
+
+- Las imágenes se copian y normalizan en el proceso principal con `ReceiptScanner` (la misma tubería que el photo picker) y quedan en la cola nativa `files/receipt-share/pending.json`.
+- JS drena esa cola con `ReceiptShareSync` en arranque y resume, encola los comprobantes en `ReceiptStore` y navega a la revisión o a la lista con un aviso. No muevas el intake a JS ni cambies la regla de una Activity por proceso.
+- En QA, un share en frío con una build debug normal puede abrir el selector de Dev Servers; usa `debugBundled` para probar el arranque en frío.
+
 ## Argent (Android device control)
 
 Argent is installed globally (`argent` CLI + MCP server + skills) and is the preferred way to inspect and drive this app on a device or emulator. Do not add it as a project dependency.

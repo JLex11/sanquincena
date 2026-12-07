@@ -10,6 +10,7 @@ Aplicación nativa de proyección financiera personal para Android e iOS, constr
 - **Movimientos y bolsillos**: reglas recurrentes, bolsillo operativo y remunerado con tasa EA, y transferencias entre bolsillos.
 - **Alta rápida**: botón flotante en las pestañas principales para crear un gasto o ingreso, una deuda, una cuenta por cobrar o una transferencia.
 - **Burbuja flotante (Android)**: con el permiso "Mostrar sobre otras apps", una burbuja arrastrable abre el mismo menú de alta rápida y sus hojas sobre cualquier app, sin abrir SanQuincena por completo. Se activa en Perfil y requiere una notificación permanente.
+- **Comprobantes compartidos (Android)**: comparte una o varias imágenes desde otra app y SanQuincena las recibe para revisarlas y registrarlas.
 - **Perfil**: nombre visible local, tema (claro, oscuro o sistema) y horizonte predeterminado.
 - **Respaldo JSON**: exportación e importación del estado y las preferencias.
 

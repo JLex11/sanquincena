@@ -25,7 +25,7 @@ export type RootStackParamList = {
   Asistente: undefined
   AnalizarMensajeSheet: { prefill?: string } | undefined
   BandejaSheet: undefined
-  Comprobantes: undefined
+  Comprobantes: { notice?: string; noticeKind?: 'info' | 'error' } | undefined
   EscanearComprobante: undefined
   ComprobanteReview: { itemId: string }
   ComprobanteReviewSheet: { itemId: string }

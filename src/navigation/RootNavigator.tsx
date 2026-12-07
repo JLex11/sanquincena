@@ -31,6 +31,7 @@ import {
   LineaTemporalScreen,
   MovimientoDetalleScreen,
 } from '../screens/timeline'
+import { ReceiptShareSync } from '../state/ReceiptShareSync'
 import { radii } from '../theme/tokens'
 import type {
   DebtsStackParamList,
@@ -184,11 +185,21 @@ function MainTabs() {
   )
 }
 
+/** Mounts the share bridge where `useNavigation` resolves the root stack. */
+function MainTabsWithShare() {
+  return (
+    <>
+      <MainTabs />
+      <ReceiptShareSync />
+    </>
+  )
+}
+
 export function RootNavigator() {
   return (
     <NavigationContainer>
       <Root.Navigator screenOptions={stackOptions}>
-        <Root.Screen name="MainTabs" component={MainTabs} />
+        <Root.Screen name="MainTabs" component={MainTabsWithShare} />
         <Root.Screen
           name="PerfilConfig"
           component={PerfilConfigScreen}

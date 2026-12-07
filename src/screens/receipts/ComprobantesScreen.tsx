@@ -1,4 +1,4 @@
-import { useNavigation } from 'nitro-ui-navigation'
+import { useNavigation, useRoute } from 'nitro-ui-navigation'
 import {
   Image,
   ScrollView,
@@ -7,10 +7,14 @@ import {
   useSafeAreaInsets,
   View,
 } from 'nitro-ui-renderer'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { icons } from '../../assets/icons'
 import { Button } from '../../components/ui'
-import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
+import type {
+  RootStackParamList,
+  ScreenRouteProp,
+  StackNavigationProp,
+} from '../../navigation/types'
 import { useReceipts } from '../../state/ReceiptStore'
 import type { ReceiptItem } from '../../storage/receiptRepository'
 import { useTheme } from '../../theme/tokens'
@@ -18,12 +22,26 @@ import { ComprobanteRow } from './ComprobanteRow'
 
 export function ComprobantesScreen() {
   const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
+  const route = useRoute<ScreenRouteProp<RootStackParamList, 'Comprobantes'>>()
   const { items, settings, openCount, processingCount, pickImages } = useReceipts()
   const { colors, radii, spacing, typography } = useTheme()
   const insets = useSafeAreaInsets()
   const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState('')
-  const [error, setError] = useState('')
+  const notice = route.params?.notice
+  const noticeKind = route.params?.noticeKind ?? 'info'
+  const [message, setMessage] = useState(() => (noticeKind === 'info' ? (notice ?? '') : ''))
+  const [error, setError] = useState(() => (noticeKind === 'error' ? (notice ?? '') : ''))
+
+  useEffect(() => {
+    if (notice === undefined || notice === '') return
+    if (noticeKind === 'error') {
+      setMessage('')
+      setError(notice)
+      return
+    }
+    setError('')
+    setMessage(notice)
+  }, [notice, noticeKind])
 
   const openItems = items.filter(
     (item) => item.status !== 'ignored' && item.status !== 'registered',

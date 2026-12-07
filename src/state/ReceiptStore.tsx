@@ -42,6 +42,8 @@ import { keepFileNamesForOpenReceipts } from './receiptPruning'
 export interface ReceiptAddSummary {
   added: string[]
   duplicates: number
+  /** User-facing copy when nothing could be imported. */
+  error?: string
 }
 
 export interface ReceiptConfirmResult extends InboxConfirmResult {}
@@ -58,6 +60,7 @@ export interface ReceiptContextValue {
   pickImages: (maxImages: number) => Promise<ReceiptAddSummary>
   takePhoto: () => Promise<ReceiptAddSummary>
   pasteImage: () => Promise<ReceiptAddSummary>
+  importSharedImages: () => Promise<ReceiptAddSummary>
   confirm: (
     id: string,
     draft: MovementDraft,
@@ -549,7 +552,8 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
             session.source === 'document_scanner' ||
             session.source === 'photo_picker' ||
             session.source === 'camera' ||
-            session.source === 'clipboard'
+            session.source === 'clipboard' ||
+            session.source === 'share'
               ? session.source
               : 'photo_picker',
           pageFileNames: group.map((page) => page.fileName),
@@ -600,6 +604,28 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
     async () => addSession(await scanner.readClipboardImage(), { combine: false }),
     [addSession, scanner],
   )
+
+  /**
+   * Drains images the system share sheet handed to the native module. They keep
+   * running through the normal OCR path, and each shared image becomes its own
+   * receipt instead of being merged into one multi-page capture.
+   */
+  const importSharedImages = useCallback(async (): Promise<ReceiptAddSummary> => {
+    if (!loaded) return { added: [], duplicates: 0 }
+    try {
+      const result = await scanner.takeSharedImages()
+      if (result.pages.length === 0) {
+        return { added: [], duplicates: 0, error: result.error || undefined }
+      }
+      const summary = addSession(
+        { cancelled: false, source: 'share', pages: result.pages },
+        { combine: false },
+      )
+      return { ...summary, error: result.error || undefined }
+    } catch {
+      return { added: [], duplicates: 0, error: 'No se pudo importar la imagen compartida.' }
+    }
+  }, [addSession, loaded, scanner])
 
   const confirm = useCallback(
     (
@@ -833,6 +859,7 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
       pickImages,
       takePhoto,
       pasteImage,
+      importSharedImages,
       confirm,
       ignore,
       undo,
@@ -854,6 +881,7 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
       pickImages,
       takePhoto,
       pasteImage,
+      importSharedImages,
       confirm,
       ignore,
       undo,

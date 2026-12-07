@@ -101,6 +101,18 @@ describe('receiptRepository', () => {
     expect(loaded.items[0]?.source).toBe('clipboard')
   })
 
+  test('round-trips a shared source', () => {
+    const store = createMemoryStore()
+    saveReceiptDocument(store, {
+      schemaVersion: RECEIPT_SCHEMA_VERSION,
+      items: [item({ id: 'shared-item', source: 'share' })],
+      settings: createDefaultReceiptSettings(),
+    })
+    const loaded = loadReceiptDocument(store)
+    expect(loaded.items).toHaveLength(1)
+    expect(loaded.items[0]?.source).toBe('share')
+  })
+
   test('normalizes out-of-range settings', () => {
     const store = createMemoryStore({
       [RECEIPT_KEY]: JSON.stringify({

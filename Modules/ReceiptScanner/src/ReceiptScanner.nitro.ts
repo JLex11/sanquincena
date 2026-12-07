@@ -15,9 +15,17 @@ export interface ScanPage {
 
 export interface ScanSession {
   cancelled: boolean
-  /** 'document_scanner' | 'photo_picker' | 'camera' | 'clipboard' */
+  /** 'document_scanner' | 'photo_picker' | 'camera' | 'clipboard' | 'share' */
   source: string
   pages: ScanPage[]
+}
+
+/** Pages received from the Android share sheet. */
+export interface SharedImagesResult {
+  /** Pages normalized into the receipt store, ready for OCR. */
+  pages: ScanPage[]
+  /** Empty unless nothing could be imported; user-facing copy otherwise. */
+  error: string
 }
 
 /** One OCR line with normalized top-left coordinates in [0, 1]. */
@@ -56,6 +64,20 @@ export declare class ReceiptScanner extends HybridObject {
 
   /** Import an image currently on the system clipboard, if there is one. */
   readClipboardImage(): Promise<ScanSession>
+
+  /** False when the platform cannot receive images from the system share sheet. */
+  isShareTargetSupported(): boolean
+
+  /**
+   * Drains images shared from other apps. Pages are already normalized into the
+   * receipt store; an empty `pages` list with `error` means nothing was imported.
+   */
+  takeSharedImages(): Promise<SharedImagesResult>
+
+  /** Fired after shared images were copied into the receipt store. */
+  setOnSharedImagesAvailable(callback: () => void): void
+
+  clearOnSharedImagesAvailable(): void
 
   /** Run on-device OCR over a previously stored page. */
   recognize(fileName: string): Promise<OcrResult>

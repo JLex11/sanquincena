@@ -7,6 +7,7 @@ import android.os.Handler
 import android.os.Looper
 import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.GoogleApiAvailability
+import com.margelo.nitro.core.Callback
 import com.margelo.nitro.core.Promise
 import com.margelo.nitro.renderer.AndroidHost
 import java.util.concurrent.Executors
@@ -101,6 +102,34 @@ class HybridReceiptScanner : HybridReceiptScannerSpec() {
       }
     }
     return promise
+  }
+
+  override fun isShareTargetSupported(): Boolean = true
+
+  override fun takeSharedImages(): Promise<SharedImagesResult> {
+    val promise = Promise<SharedImagesResult>()
+    val context =
+      try {
+        AndroidHost.context
+      } catch (error: Throwable) {
+        promise.reject(error)
+        return promise
+      }
+    ReceiptShareBridge.takeSharedImages(context) { result ->
+      result.fold(
+        onSuccess = { promise.resolve(it) },
+        onFailure = { promise.reject(it) },
+      )
+    }
+    return promise
+  }
+
+  override fun setOnSharedImagesAvailable(callback: Callback<() -> Unit>) {
+    ReceiptShareBridge.addCallback(callback)
+  }
+
+  override fun clearOnSharedImagesAvailable() {
+    ReceiptShareBridge.clearCallbacks()
   }
 
   override fun recognize(fileName: String): Promise<OcrResult> {

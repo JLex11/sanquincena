@@ -11,7 +11,7 @@
 > (UI y tokens), [motion.md](motion.md) (animaciones y recetas), [docs/patches.md](../docs/patches.md)
 > (parches de NitroUI), [README.md](../README.md) (producto).
 >
-> Revisión: 2026-12-06 · NitroUI 0.3.0 · 1.367 pruebas en 112 archivos.
+> Revisión: 2026-12-06 · NitroUI 0.3.0 · 1.388 pruebas en 115 archivos.
 
 ## 1. En 30 segundos
 
@@ -58,6 +58,7 @@ archivos en el orden indicado y solo después explora vecinos.
 | `src/state/InboxStore.tsx` | `InboxProvider`/`useInbox`: bandeja persistida en MMKV `sanquincena.inbox`, ingesta con dedupe, confirmar/ignorar/deshacer y ajustes de captura; hidrata antes de drenar la cola nativa. Antes de confirmar consulta el registro de movimientos recientes y, si hay un duplicado, muestra «Posible duplicado» con override explícito. | Tocas la bandeja, su persistencia, el dedupe inverso o el ciclo de vida de los items. |
 | `src/state/MessageInboxSync.tsx` | Empuja ajustes al módulo nativo, drena `files/message-inbox/pending.jsonl` en arranque/resume y escucha `onMessagesCaptured`; espera la hidratación para evitar la carrera de arranque. | Tocas la captura nativa, el drenaje de la cola o el puente JS↔Kotlin. |
 | `src/state/ReceiptStore.tsx` | `ReceiptProvider`/`useReceipts`: cola persistida en MMKV `sanquincena.receipts`, captura nativa, OCR secuencial, análisis puro, dedupe contra bandeja/ledger y registro automático solo con confianza alta; registra la identidad final en `movementRegistry`, poda con `pruneFilesKeeping` y `receiptPruning` protegiendo comprobantes abiertos, y expone confirmar/ignorar/deshacer/reintentar. | Tocas la cola de comprobantes, el auto-registro, la deduplicación, la poda o el ciclo de vida del procesador. |
+| `src/state/ReceiptShareSync.tsx` | Drena las imágenes compartidas desde Android (`ReceiptScanner.takeSharedImages()`), las encola en `ReceiptStore` y navega a la revisión o a la lista con un aviso. | Tocas el share target, la cola nativa `files/receipt-share/pending.json` o la navegación tras compartir. |
 | `src/state/movementRegistry.ts` | Registro persistente y best-effort de movimientos registrados (MMKV `sanquincena.dedupe`): claves fuerte/suave, monto firmado, fecha y contraparte, con retención y tope. Permite detectar una notificación posterior al registro de un comprobante. | Tocas el dedupe inverso, la retención del registro o el override de duplicados. |
 | `src/state/receiptPruning.ts` | Lista pura de `pageFileNames` de comprobantes abiertos que la poda nativa debe conservar. | Cambias qué estados protegen sus imágenes o cómo se poda. |
 | `src/storage/kv.ts` | Adaptador síncrono MMKV/memoria. | Pruebas o inicialización de almacenamiento. |
@@ -248,7 +249,7 @@ Las cuatro hojas son las mismas que usa la app; solo cambia el navigator que las
 | Raíz | `Asistente` | `screens/assistant/AssistantScreen.tsx` | — | `QuickAddFab` → “Asistente”. Pantalla completa (`card`), no sheet: el sheet host del modal recorta el inset de la barra de navegación. |
 | Raíz | `AnalizarMensajeSheet` | `screens/inbox/AnalizarMensajeSheet.tsx` | — | Tarjeta “Analizar mensaje bancario” en Movimientos. |
 | Raíz | `BandejaSheet` | `screens/inbox/BandejaSheet.tsx` | — | Tarjeta “Bandeja de detectados” en Movimientos. |
-| Raíz | `Comprobantes` | `screens/receipts/ComprobantesScreen.tsx` | — | Tarjeta “Comprobantes” en Movimientos. Pantalla completa. |
+| Raíz | `Comprobantes` | `screens/receipts/ComprobantesScreen.tsx` | `{ notice?: string; noticeKind?: 'info' \| 'error' }` | Tarjeta “Comprobantes” en Movimientos. Pantalla completa. |
 | Raíz | `EscanearComprobante` | `screens/receipts/EscanearComprobanteScreen.tsx` | — | Tarjeta “Comprobantes”, FAB y `Comprobantes`. Pantalla completa; abre el escáner nativo directo. |
 | Raíz | `ComprobanteReview` | `screens/receipts/ComprobanteReviewScreen.tsx` | `{ itemId: string }` | Fila de comprobante o `EscanearComprobante`. Pantalla completa con preview y hoja inferior. |
 | Raíz | `ComprobanteReviewSheet` | `screens/receipts/ComprobanteReviewScreen.tsx` | `{ itemId: string }` | Fila de la pila de comprobantes del asistente. Modal a pantalla completa sobre el chat. |
