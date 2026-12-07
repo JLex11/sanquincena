@@ -9,3 +9,4 @@ android/local.properties
 android/**/build/
 android/**/.cxx/
 .dsh-tmp/
+.argent/recordings/
