@@ -45,6 +45,8 @@ export interface FinancialStoreActions {
   setSimulation: (
     patch: Partial<SimulationPatch> | ((prev: SimulationPatch) => SimulationPatch),
   ) => void
+  /** Replaces the active hypothesis instead of merging optional fields. */
+  replaceSimulation: (patch: SimulationPatch) => void
   resetSimulation: () => void
   saveScenario: (name: string, patch: SimulationPatch) => SavedScenario
   deleteScenario: (id: string) => void

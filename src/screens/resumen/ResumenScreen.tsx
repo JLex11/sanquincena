@@ -546,22 +546,18 @@ export function ResumenScreen() {
             onPressResetScrub={handleResetScrub}
           />
 
-          <View
-            layout={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: spacing.sm,
-            }}
-          >
-            <SegmentedControl<HorizonOption>
-              options={HORIZON_OPTIONS}
-              value={String(horizonDays) as HorizonOption}
-              onChange={handleHorizonChange}
-            />
+          <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+            <View layout={{ flex: 1 }}>
+              <SegmentedControl<HorizonOption>
+                options={HORIZON_OPTIONS}
+                value={String(horizonDays) as HorizonOption}
+                onChange={handleHorizonChange}
+                fullWidth
+              />
+            </View>
 
             <Button
-              title={simulation.enabled ? 'Editar escenario' : 'Explorar escenarios'}
+              title={simulation.enabled ? 'Editar' : 'Escenarios'}
               variant={simulation.enabled ? 'tonal' : 'secondary'}
               size="sm"
               onPress={() => navigation.navigate('WhatIfSheet')}

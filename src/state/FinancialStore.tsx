@@ -334,6 +334,16 @@ export function FinancialStoreProvider({
     [persistScenarios],
   )
 
+  const replaceSimulation = useCallback(
+    (patch: SimulationPatch) => {
+      const next = { ...patch, enabled: true }
+      simulationRef.current = next
+      setSimulationState(next)
+      persistScenarios(next, savedScenariosRef.current, activeScenarioNameRef.current)
+    },
+    [persistScenarios],
+  )
+
   const resetSimulation = useCallback(() => {
     const next = { ...DEFAULT_SIMULATION }
     simulationRef.current = next
@@ -1008,6 +1018,7 @@ export function FinancialStoreProvider({
   const actions = useMemo<FinancialStoreActions>(
     () => ({
       setSimulation,
+      replaceSimulation,
       resetSimulation,
       saveScenario,
       deleteScenario,
@@ -1053,6 +1064,7 @@ export function FinancialStoreProvider({
     }),
     [
       setSimulation,
+      replaceSimulation,
       resetSimulation,
       saveScenario,
       deleteScenario,

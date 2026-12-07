@@ -1,6 +1,7 @@
 import { useNavigation, useRoute } from 'nitro-ui-navigation'
-import { Text, View } from 'nitro-ui-renderer'
+import { Image, Text, View } from 'nitro-ui-renderer'
 import { type ReactNode, useMemo, useRef, useState } from 'react'
+import { icons } from '../../assets/icons'
 import { MoneyInput } from '../../components/MoneyInput'
 import { ProjectionChart } from '../../components/ProjectionChart'
 import {
@@ -127,27 +128,50 @@ function useBodyStyle() {
 }
 
 function PickerCard({
+  icon,
   title,
   description,
   onPress,
 }: {
+  icon: (typeof icons)[keyof typeof icons]
   title: string
   description: string
   onPress: () => void
 }) {
-  const { colors, spacing, typography } = useTheme()
+  const { colors, radii, spacing, typography } = useTheme()
   const body = useBodyStyle()
   return (
-    <Card variant="surface" padding={spacing.md} onPress={onPress} layout={{ gap: spacing.xs }}>
-      <Text
-        color={colors.onSurface}
-        fontSize={typography.titleMd.fontSize}
-        lineHeight={typography.titleMd.lineHeight}
-        fontWeight={typography.titleMd.fontWeight}
-      >
-        {title}
-      </Text>
-      <Text {...body}>{description}</Text>
+    <Card variant="surface" padding={spacing.sm} onPress={onPress}>
+      <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+        <View
+          layout={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}
+          style={{ background: colors.surfaceContainer, cornerRadius: radii.full }}
+        >
+          <Image
+            image={icon}
+            resizeMode="contain"
+            layout={{ width: 18, height: 18 }}
+            style={{ tintColor: colors.primary }}
+          />
+        </View>
+        <View layout={{ flex: 1, gap: spacing.xxs }}>
+          <Text
+            color={colors.onSurface}
+            fontSize={typography.titleMd.fontSize}
+            lineHeight={typography.titleMd.lineHeight}
+            fontWeight={typography.titleMd.fontWeight}
+          >
+            {title}
+          </Text>
+          <Text {...body}>{description}</Text>
+        </View>
+        <Image
+          image={icons.arrow}
+          resizeMode="contain"
+          layout={{ width: 16, height: 16 }}
+          style={{ tintColor: colors.outline }}
+        />
+      </View>
     </Card>
   )
 }
@@ -224,12 +248,18 @@ function MetricRows({ insight }: { insight: ScenarioInsight }) {
   return (
     <View layout={{ gap: spacing.xs }}>
       {insight.metrics.map((metric, index) => {
+        const calm =
+          insight.verdict === 'safe' ||
+          insight.verdict === 'improves' ||
+          insight.verdict === 'neutral'
         const toneColor =
-          metric.tone === 'positive'
-            ? colors.primary
-            : metric.tone === 'negative'
-              ? colors.error
-              : colors.onSurfaceVariant
+          metric.tone === 'negative' && calm
+            ? colors.onSurface
+            : metric.tone === 'positive'
+              ? colors.primary
+              : metric.tone === 'negative'
+                ? colors.error
+                : colors.onSurfaceVariant
         return (
           <View key={metric.key}>
             {index > 0 ? (
@@ -473,7 +503,7 @@ export function WhatIfSheet() {
   const savedScenarios = useSavedScenarios()
   const activeScenarioName = useActiveScenarioName()
   const {
-    setSimulation,
+    replaceSimulation,
     resetSimulation,
     saveScenario,
     deleteScenario,
@@ -506,6 +536,12 @@ export function WhatIfSheet() {
   const scenarioNameRef = useRef(scenarioName)
   scenarioNameRef.current = scenarioName
   const [savedNotice, setSavedNotice] = useState<string | null>(null)
+  const [editingActive, setEditingActive] = useState(
+    simulation.enabled && route.params?.intent === undefined,
+  )
+  const [showDebtOneTime, setShowDebtOneTime] = useState(
+    (simulation.extraDebtOneTimePayment ?? 0) > 0,
+  )
   const initialRuleAdjustmentId = Object.keys(simulation.ruleAdjustments ?? {})[0]
   const [selectedRuleId, setSelectedRuleId] = useState<string | null>(
     initialRuleAdjustmentId ??
@@ -601,13 +637,15 @@ export function WhatIfSheet() {
     setSavedNotice(null)
   }
 
-  const loadPatchIntoEditor = (patch: SimulationPatch, name?: string) => {
+  const loadPatchIntoEditor = (patch: SimulationPatch, name?: string, active = false) => {
     const nextIntent = scenarioKind(patch)
+    setEditingActive(active)
     setIntent(nextIntent)
     setDraft({ ...patch })
     setScenarioName(name ?? INTENT_LABELS[nextIntent])
     setSavedNotice(null)
     setSelectedDebtId(patch.extraDebtTargetId)
+    setShowDebtOneTime((patch.extraDebtOneTimePayment ?? 0) > 0)
     setMonthlySign(patch.extraMonthlyIncome < 0 || patch.extraMonthlyExpense < 0 ? 'sub' : 'add')
     const ruleId = Object.keys(patch.ruleAdjustments ?? {})[0]
     if (ruleId !== undefined) {
@@ -636,6 +674,7 @@ export function WhatIfSheet() {
 
   const selectIntent = (next: ScenarioIntent) => {
     setIntent(next)
+    setEditingActive(false)
     setScenarioName(INTENT_LABELS[next])
     setSavedNotice(null)
     setMonthlySign('add')
@@ -848,7 +887,7 @@ export function WhatIfSheet() {
   const apply = () => {
     const latest = draftRef.current
     if (!hasScenarioChanges(latest) || preview.error !== undefined) return
-    setSimulation({ ...latest, enabled: true })
+    replaceSimulation({ ...latest, enabled: true })
     setActiveScenarioName(scenarioNameRef.current)
     navigation.goBack()
   }
@@ -990,47 +1029,55 @@ export function WhatIfSheet() {
             Los montos son ejemplos basados en tus datos; puedes cambiarlos antes de comparar.
           </Text>
           <PickerCard
+            icon={icons.receipt}
             title="¿Puedo hacer esta compra?"
-            description="Monto y fecha. Te digo cuánto puedes gastar sin bajar del piso."
+            description="Monto y fecha; tu máximo sin bajar del piso."
             onPress={() => selectIntent('purchase')}
           />
           <PickerCard
+            icon={icons.arrowUp}
             title="¿Y si mi ingreso cambia?"
-            description="Un ingreso extra, un aumento o una reducción mensual."
+            description="Ingreso extra, aumento o reducción mensual."
             onPress={() => selectIntent('income')}
           />
           <PickerCard
+            icon={icons.wallet}
             title="¿Y si mis gastos cambian?"
-            description="Aumenta o recorta un gasto mensual; mira cuánto cabe en tu piso."
+            description="Aumenta o recorta un gasto mensual."
             onPress={() => selectIntent('expense')}
           />
           {adjustableRules.length > 0 ? (
             <PickerCard
+              icon={icons.edit}
               title="¿Y si ajusto un gasto fijo?"
-              description="Cancela, reduce o termina una regla real de tu proyección."
+              description="Cancela, reduce o termina una regla real."
               onPress={() => selectIntent('adjust-rule')}
             />
           ) : null}
           {activeDebts.length > 0 ? (
             <PickerCard
+              icon={icons.debts}
               title="¿Y si pago deudas?"
-              description="Abono mensual o único; fecha de libertad e intereses."
+              description="Abono mensual o único; libertad e intereses."
               onPress={() => selectIntent('debt')}
             />
           ) : null}
           <PickerCard
+            icon={icons.loan}
             title="¿Y si financio una compra?"
-            description="Cuota, intereses y efecto en la curva sin tocar tus datos."
+            description="Cuota, intereses y efecto en la curva."
             onPress={() => selectIntent('financing')}
           />
           {incomeRules.length > 0 ? (
             <PickerCard
+              icon={icons.calendar}
               title="¿Y si se retrasa una quincena?"
-              description="Mueve una ocurrencia de ingreso y mira el hueco temporal."
+              description="Mueve una ocurrencia y mira el hueco."
               onPress={() => selectIntent('income-delay')}
             />
           ) : null}
           <PickerCard
+            icon={icons.sparkle}
             title="Escenario personalizado"
             description="Combina varios cambios a la vez."
             onPress={() => selectIntent('custom')}
@@ -1055,7 +1102,9 @@ export function WhatIfSheet() {
                   title="Seguir editando"
                   variant="secondary"
                   size="sm"
-                  onPress={() => loadPatchIntoEditor(simulation, activeScenarioName ?? undefined)}
+                  onPress={() =>
+                    loadPatchIntoEditor(simulation, activeScenarioName ?? undefined, true)
+                  }
                 />
                 <Button
                   title="Quitar escenario"
@@ -1108,7 +1157,7 @@ export function WhatIfSheet() {
                       variant="secondary"
                       size="sm"
                       onPress={() => {
-                        setSimulation({ ...saved.patch, enabled: true })
+                        replaceSimulation({ ...saved.patch, enabled: true })
                         setActiveScenarioName(saved.name)
                         navigation.goBack()
                       }}
@@ -1117,7 +1166,7 @@ export function WhatIfSheet() {
                       title="Editar"
                       variant="ghost"
                       size="sm"
-                      onPress={() => loadPatchIntoEditor(saved.patch, saved.name)}
+                      onPress={() => loadPatchIntoEditor(saved.patch, saved.name, false)}
                     />
                     <Button
                       title="Borrar"
@@ -1148,20 +1197,10 @@ export function WhatIfSheet() {
               size="sm"
               onPress={() => setIntent(null)}
             />
-            {simulation.enabled ? (
+            {editingActive ? (
               <Button title="Quitar escenario" variant="ghost" size="sm" onPress={clearAndClose} />
             ) : null}
           </View>
-
-          <TextField
-            label="Nombre del escenario"
-            value={scenarioName}
-            onChangeText={(name) => {
-              scenarioNameRef.current = name
-              setScenarioName(name)
-            }}
-            placeholder={INTENT_LABELS[intent]}
-          />
 
           {intent === 'purchase' ? (
             <>
@@ -1309,14 +1348,23 @@ export function WhatIfSheet() {
                   }}
                 />
               </View>
-              <MoneyInput
-                label="Abono único hoy (opcional)"
-                value={draft.extraDebtOneTimePayment ?? 0}
-                onChangeValue={(value) =>
-                  update({ extraDebtOneTimePayment: value > 0 ? value : undefined })
-                }
-                hint="Reduce el saldo hoy; el resto de la proyección se ajusta."
-              />
+              {showDebtOneTime ? (
+                <MoneyInput
+                  label="Abono único hoy (opcional)"
+                  value={draft.extraDebtOneTimePayment ?? 0}
+                  onChangeValue={(value) =>
+                    update({ extraDebtOneTimePayment: value > 0 ? value : undefined })
+                  }
+                  hint="Reduce el saldo hoy; el resto de la proyección se ajusta."
+                />
+              ) : (
+                <Button
+                  title="Añadir abono único hoy"
+                  variant="subtle"
+                  size="sm"
+                  onPress={() => setShowDebtOneTime(true)}
+                />
+              )}
               <View layout={{ gap: spacing.xs }}>
                 <Text
                   color={colors.onSurface}
@@ -1610,18 +1658,88 @@ export function WhatIfSheet() {
               <VerdictCard
                 insight={insight}
                 chart={
-                  <ProjectionChart
-                    points={projection.points}
-                    simulatedPoints={preview.points}
-                    liquidityFloor={state.liquidityFloor}
-                    horizonDays={horizonDays}
-                    height={150}
-                  />
+                  <View layout={{ gap: spacing.xs }}>
+                    <ProjectionChart
+                      points={projection.points}
+                      simulatedPoints={preview.points}
+                      liquidityFloor={state.liquidityFloor}
+                      horizonDays={horizonDays}
+                      height={140}
+                    />
+                    <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md }}>
+                      <View
+                        layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}
+                      >
+                        <View
+                          layout={{ width: 8, height: 8 }}
+                          style={{ background: colors.primary, cornerRadius: 4 }}
+                        />
+                        <Text
+                          color={colors.onSurfaceVariant}
+                          fontSize={typography.labelSm.fontSize}
+                          lineHeight={typography.labelSm.lineHeight}
+                        >
+                          Base
+                        </Text>
+                      </View>
+                      <View
+                        layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}
+                      >
+                        <View
+                          layout={{ width: 8, height: 8 }}
+                          style={{ background: colors.outline, cornerRadius: 4 }}
+                        />
+                        <Text
+                          color={colors.onSurfaceVariant}
+                          fontSize={typography.labelSm.fontSize}
+                          lineHeight={typography.labelSm.lineHeight}
+                        >
+                          Escenario
+                        </Text>
+                      </View>
+                      {state.liquidityFloor > 0 ? (
+                        <View
+                          layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}
+                        >
+                          <View
+                            layout={{ width: 8, height: 8 }}
+                            style={{ background: colors.warning, cornerRadius: 4 }}
+                          />
+                          <Text
+                            color={colors.onSurfaceVariant}
+                            fontSize={typography.labelSm.fontSize}
+                            lineHeight={typography.labelSm.lineHeight}
+                          >
+                            {`Piso (${formatCOP(state.liquidityFloor, { compact: true })})`}
+                          </Text>
+                        </View>
+                      ) : null}
+                    </View>
+                  </View>
                 }
               />
               {canConvertToPlan ? (
                 <Button title="Convertir en plan" variant="secondary" onPress={convertToPlan} />
               ) : null}
+              <Card variant="low" padding={spacing.md} layout={{ gap: spacing.xs }}>
+                <Text
+                  color={colors.onSurface}
+                  fontSize={typography.titleMd.fontSize}
+                  lineHeight={typography.titleMd.lineHeight}
+                  fontWeight={typography.titleMd.fontWeight}
+                >
+                  Guardar como
+                </Text>
+                <TextField
+                  label="Nombre del escenario"
+                  value={scenarioName}
+                  onChangeText={(name) => {
+                    scenarioNameRef.current = name
+                    setScenarioName(name)
+                  }}
+                  placeholder={INTENT_LABELS[intent]}
+                />
+              </Card>
               <Text {...body}>
                 Es una simulación temporal; tus datos no cambian. Convertir en plan abre el
                 formulario con estos valores y no modifica nada hasta que confirmes.
