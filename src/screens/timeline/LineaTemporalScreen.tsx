@@ -120,17 +120,15 @@ const MONTH_HEADER_TITLE_COL_LAYOUT: LayoutProps = {
   gap: spacing.xxs,
 }
 
-const ROW_OUTER_LAYOUT: LayoutProps = {
-  paddingHorizontal: spacing.pageMargin,
-  paddingBottom: spacing.sm,
-}
-
 const ROW_CARD_LAYOUT: LayoutProps = {
   flexDirection: 'row',
   alignItems: 'center',
   paddingVertical: spacing.md,
   paddingHorizontal: spacing.md,
   gap: spacing.sm,
+  // Margins instead of a wrapper View: one less native view to mount per cell.
+  marginHorizontal: spacing.pageMargin,
+  marginBottom: spacing.sm,
 }
 
 const LEADING_SLOT_LAYOUT: LayoutProps = {
@@ -504,120 +502,118 @@ const TimelineEventRow = memo(function TimelineEventRow({
         : rowStyles.iconNeutral
 
   return (
-    <View layout={ROW_OUTER_LAYOUT}>
-      <SharedElement id={`event-${data.eventKey}`}>
+    <SharedElement id={`event-${data.eventKey}`}>
+      <View
+        ref={cardRef}
+        layout={ROW_CARD_LAYOUT}
+        style={dimmed ? rowStyles.cardDimmed : rowStyles.cardActive}
+      >
         <View
-          ref={cardRef}
-          layout={ROW_CARD_LAYOUT}
-          style={dimmed ? rowStyles.cardDimmed : rowStyles.cardActive}
+          ref={toggleRef}
+          gestureRecognizers={data.canTogglePaid ? toggleRecognizers : EMPTY_RECOGNIZERS}
+          isUserInteractionEnabled={data.canTogglePaid}
+          layout={LEADING_SLOT_LAYOUT}
         >
           <View
-            ref={toggleRef}
-            gestureRecognizers={data.canTogglePaid ? toggleRecognizers : EMPTY_RECOGNIZERS}
-            isUserInteractionEnabled={data.canTogglePaid}
-            layout={LEADING_SLOT_LAYOUT}
+            ref={checkCircleRef}
+            layout={
+              data.canTogglePaid
+                ? data.paid
+                  ? CHECK_CIRCLE_PAID_LAYOUT
+                  : CHECK_CIRCLE_UNPAID_LAYOUT
+                : NON_RULE_CIRCLE_LAYOUT
+            }
+            style={
+              data.canTogglePaid
+                ? data.paid
+                  ? rowStyles.checkPaid
+                  : rowStyles.checkUnpaid
+                : nonRuleCircleStyle
+            }
           >
-            <View
-              ref={checkCircleRef}
-              layout={
-                data.canTogglePaid
-                  ? data.paid
-                    ? CHECK_CIRCLE_PAID_LAYOUT
-                    : CHECK_CIRCLE_UNPAID_LAYOUT
-                  : NON_RULE_CIRCLE_LAYOUT
-              }
+            <Image
+              image={data.canTogglePaid ? icons.check : nonRuleIcon}
+              resizeMode="contain"
+              layout={data.canTogglePaid ? CHECK_ICON_LAYOUT : NON_RULE_ICON_LAYOUT}
               style={
                 data.canTogglePaid
                   ? data.paid
-                    ? rowStyles.checkPaid
-                    : rowStyles.checkUnpaid
-                  : nonRuleCircleStyle
+                    ? rowStyles.checkIconVisible
+                    : rowStyles.checkIconHidden
+                  : nonRuleIconStyle
               }
-            >
-              <Image
-                image={data.canTogglePaid ? icons.check : nonRuleIcon}
-                resizeMode="contain"
-                layout={data.canTogglePaid ? CHECK_ICON_LAYOUT : NON_RULE_ICON_LAYOUT}
-                style={
-                  data.canTogglePaid
-                    ? data.paid
-                      ? rowStyles.checkIconVisible
-                      : rowStyles.checkIconHidden
-                    : nonRuleIconStyle
-                }
-              />
-            </View>
-          </View>
-
-          <View
-            ref={detailRef}
-            gestureRecognizers={rowRecognizers}
-            isUserInteractionEnabled
-            layout={ROW_DETAIL_LAYOUT}
-          >
-            <View layout={ROW_TEXT_COL_LAYOUT}>
-              <Text
-                color={dimmed ? colors.onSurfaceVariant : colors.onSurface}
-                fontSize={typography.titleMd.fontSize}
-                lineHeight={typography.titleMd.lineHeight}
-                fontWeight={typography.titleMd.fontWeight}
-                numberOfLines={1}
-              >
-                {data.title}
-              </Text>
-              <Text
-                color={colors.onSurfaceVariant}
-                fontSize={typography.bodySm.fontSize}
-                lineHeight={typography.bodySm.lineHeight}
-                fontWeight={typography.bodySm.fontWeight}
-                numberOfLines={1}
-              >
-                {text.dateAndSubtitle}
-              </Text>
-              {text.badgeText ? (
-                <Badge
-                  label={text.badgeText}
-                  tone={text.badgeTone ?? 'neutral'}
-                  size="sm"
-                  layout={ROW_BADGE_LAYOUT}
-                  tokens={badgeTokens}
-                />
-              ) : null}
-            </View>
-
-            <View layout={ROW_AMOUNT_COL_LAYOUT}>
-              <Text
-                color={amountColor}
-                font={data.historicalAmountUnknown ? undefined : fonts.tabularBold}
-                fontSize={
-                  data.historicalAmountUnknown
-                    ? typography.bodySm.fontSize
-                    : typography.titleMd.fontSize
-                }
-                lineHeight={
-                  data.historicalAmountUnknown
-                    ? typography.bodySm.lineHeight
-                    : typography.titleMd.lineHeight
-                }
-                textAlign="end"
-                numberOfLines={data.historicalAmountUnknown ? 2 : 1}
-              >
-                {text.formattedAmount}
-              </Text>
-              <Text
-                color={colors.onSurfaceVariant}
-                font={fonts.tabularRegular}
-                fontSize={typography.bodySm.fontSize}
-                lineHeight={typography.bodySm.lineHeight}
-                numberOfLines={1}
-              >
-                {text.formattedBalanceAfter}
-              </Text>
-            </View>
+            />
           </View>
         </View>
-      </SharedElement>
-    </View>
+
+        <View
+          ref={detailRef}
+          gestureRecognizers={rowRecognizers}
+          isUserInteractionEnabled
+          layout={ROW_DETAIL_LAYOUT}
+        >
+          <View layout={ROW_TEXT_COL_LAYOUT}>
+            <Text
+              color={dimmed ? colors.onSurfaceVariant : colors.onSurface}
+              fontSize={typography.titleMd.fontSize}
+              lineHeight={typography.titleMd.lineHeight}
+              fontWeight={typography.titleMd.fontWeight}
+              numberOfLines={1}
+            >
+              {data.title}
+            </Text>
+            <Text
+              color={colors.onSurfaceVariant}
+              fontSize={typography.bodySm.fontSize}
+              lineHeight={typography.bodySm.lineHeight}
+              fontWeight={typography.bodySm.fontWeight}
+              numberOfLines={1}
+            >
+              {text.dateAndSubtitle}
+            </Text>
+            {text.badgeText ? (
+              <Badge
+                label={text.badgeText}
+                tone={text.badgeTone ?? 'neutral'}
+                size="sm"
+                layout={ROW_BADGE_LAYOUT}
+                tokens={badgeTokens}
+              />
+            ) : null}
+          </View>
+
+          <View layout={ROW_AMOUNT_COL_LAYOUT}>
+            <Text
+              color={amountColor}
+              font={data.historicalAmountUnknown ? undefined : fonts.tabularBold}
+              fontSize={
+                data.historicalAmountUnknown
+                  ? typography.bodySm.fontSize
+                  : typography.titleMd.fontSize
+              }
+              lineHeight={
+                data.historicalAmountUnknown
+                  ? typography.bodySm.lineHeight
+                  : typography.titleMd.lineHeight
+              }
+              textAlign="end"
+              numberOfLines={data.historicalAmountUnknown ? 2 : 1}
+            >
+              {text.formattedAmount}
+            </Text>
+            <Text
+              color={colors.onSurfaceVariant}
+              font={fonts.tabularRegular}
+              fontSize={typography.bodySm.fontSize}
+              lineHeight={typography.bodySm.lineHeight}
+              numberOfLines={1}
+            >
+              {text.formattedBalanceAfter}
+            </Text>
+          </View>
+        </View>
+      </View>
+    </SharedElement>
   )
 })
 
@@ -924,9 +920,6 @@ export function LineaTemporalScreen({
         </View>
       ) : (
         <List
-          // List only applies `contentPadding` when it mounts: remounting keeps the
-          // first month header clear of the floating filter-summary pill.
-          key={hasSecondaryRow ? 'timeline-summary' : 'timeline-plain'}
           dataSource={dataSource}
           renderers={renderers}
           estimatedItemSize={80}
