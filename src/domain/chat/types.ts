@@ -74,6 +74,8 @@ export interface MovementDraft {
   amount?: number
   frequency: MovementFrequency
   startDateISO?: string
+  /** Optional end date for recurring rules. */
+  endDateISO?: string
   /** Day of month for recurring rules; derived from startDateISO when omitted. */
   dayOfMonth?: number
   /**

@@ -15,6 +15,7 @@ import type {
   ProjectionResult,
   Receivable,
   ReconcileBalanceInput,
+  SavedScenario,
   SimulationPatch,
   ThemeMode,
 } from '../domain/types'
@@ -45,6 +46,9 @@ export interface FinancialStoreActions {
     patch: Partial<SimulationPatch> | ((prev: SimulationPatch) => SimulationPatch),
   ) => void
   resetSimulation: () => void
+  saveScenario: (name: string, patch: SimulationPatch) => SavedScenario
+  deleteScenario: (id: string) => void
+  setActiveScenarioName: (name: string | null) => void
 
   setThemeMode: (mode: ThemeMode) => void
   setProfileName: (name: string) => void
@@ -138,6 +142,8 @@ export const ProjectionHorizonDaysContext = createContext<number | null>(null)
 export const ProjectionContext = createContext<ProjectionResult | null>(null)
 export const YearProjectionContext = createContext<ProjectionResult | null>(null)
 export const SimulationContext = createContext<SimulationPatch | null>(null)
+export const SavedScenariosContext = createContext<readonly SavedScenario[] | null>(null)
+export const ActiveScenarioNameContext = createContext<string | null | undefined>(undefined)
 export const SimulatedProjectionContext = createContext<ProjectionResult | null | undefined>(
   undefined,
 )
@@ -210,6 +216,16 @@ export function useProjectionHorizonDays(): number {
 
 export function useFinancialSimulation(): SimulationPatch {
   return useContext(SimulationContext) ?? missingContext('useFinancialSimulation')
+}
+
+export function useSavedScenarios(): readonly SavedScenario[] {
+  return useContext(SavedScenariosContext) ?? missingContext('useSavedScenarios')
+}
+
+export function useActiveScenarioName(): string | null {
+  const value = useContext(ActiveScenarioNameContext)
+  if (value === undefined) missingContext('useActiveScenarioName')
+  return value
 }
 
 export function useProjection(horizon: 'preference' | 'year' = 'preference'): ProjectionResult {

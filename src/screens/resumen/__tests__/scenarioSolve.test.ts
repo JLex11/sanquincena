@@ -1,0 +1,228 @@
+import { describe, expect, test } from 'bun:test'
+import { createEmptyFinancialState } from '../../../domain/backup'
+import { projectCashFlow } from '../../../domain/projection'
+import type { Debt, FinancialState, MovementRule } from '../../../domain/types'
+import {
+  addMonthsISO,
+  maxMonthlyExpenseIncrease,
+  maxSafeOneTimeSpend,
+  minExtraDebtPayment,
+  minMonthlyExtra,
+} from '../scenarioSolve'
+
+const TODAY = '2026-01-01'
+
+function state(): FinancialState {
+  const next = createEmptyFinancialState(TODAY)
+  next.pockets.operatingBalance = 1_000_000
+  next.liquidityFloor = 500_000
+  return next
+}
+
+function rule(overrides: Partial<MovementRule> = {}): MovementRule {
+  return {
+    id: 'rent',
+    title: 'Arriendo',
+    kind: 'expense',
+    amount: 800_000,
+    frequency: 'monthly',
+    startDateISO: TODAY,
+    dayOfMonth: 10,
+    pocketId: 'operating',
+    category: 'Vivienda',
+    active: true,
+    ...overrides,
+  }
+}
+
+function debt(): Debt {
+  return {
+    id: 'card',
+    name: 'Tarjeta',
+    kind: 'credit_card',
+    balance: 1_000_000,
+    monthlyPayment: 100_000,
+    annualRateEA: 0,
+    cutoffDay: 1,
+    paymentDay: 5,
+    extraPayments: [],
+    active: true,
+    scheduleStartDateISO: TODAY,
+  }
+}
+
+describe('scenarioSolve', () => {
+  test('addMonthsISO clamps month-end dates', () => {
+    expect(addMonthsISO('2026-01-31', 1)).toBe('2026-02-28')
+    expect(addMonthsISO('2024-01-31', 1)).toBe('2024-02-29')
+    expect(addMonthsISO('2026-12-15', 1)).toBe('2027-01-15')
+  })
+
+  test('maxSafeOneTimeSpend stops right at the floor', () => {
+    const result = maxSafeOneTimeSpend({ state: state(), todayISO: TODAY, horizonDays: 30 })
+    expect(result.feasible).toBe(true)
+    expect(result.amount).toBe(500_000)
+
+    const projection = projectCashFlow(state(), {
+      startDateISO: TODAY,
+      horizonDays: 30,
+      simulation: {
+        enabled: true,
+        extraMonthlyIncome: 0,
+        extraMonthlyExpense: 0,
+        oneTimeDeltaToday: -result.amount,
+        oneTimeDeltaDateISO: TODAY,
+        extraDebtMonthlyPayment: 0,
+      },
+    })
+    expect(projection.lowestPoint?.total).toBe(500_000)
+  })
+
+  test('maxSafeOneTimeSpend is infeasible when the path is already below the floor', () => {
+    const next = state()
+    next.pockets.operatingBalance = 400_000
+    const result = maxSafeOneTimeSpend({ state: next, todayISO: TODAY, horizonDays: 30 })
+    expect(result.feasible).toBe(false)
+    expect(result.amount).toBe(0)
+  })
+
+  test('minMonthlyExtra solves the income needed after a future expense', () => {
+    const next = state()
+    next.rules = [rule()]
+    const result = minMonthlyExtra({
+      state: next,
+      todayISO: TODAY,
+      horizonDays: 60,
+      startISO: TODAY,
+      field: 'income',
+    })
+    expect(result.feasible).toBe(true)
+    expect(result.amount).toBeGreaterThanOrEqual(300_000)
+
+    const projection = projectCashFlow(next, {
+      startDateISO: TODAY,
+      horizonDays: 60,
+      simulation: {
+        enabled: true,
+        extraMonthlyIncome: result.amount,
+        extraMonthlyExpense: 0,
+        oneTimeDeltaToday: 0,
+        extraDebtMonthlyPayment: 0,
+        extraMonthlyStartISO: TODAY,
+      },
+    })
+    expect(projection.lowestPoint!.total).toBeGreaterThanOrEqual(next.liquidityFloor)
+  })
+
+  test('minMonthlyExtra also solves an expense cut', () => {
+    const next = state()
+    next.rules = [rule()]
+    const result = minMonthlyExtra({
+      state: next,
+      todayISO: TODAY,
+      horizonDays: 60,
+      startISO: TODAY,
+      field: 'expense',
+    })
+    expect(result.feasible).toBe(true)
+    const projection = projectCashFlow(next, {
+      startDateISO: TODAY,
+      horizonDays: 60,
+      simulation: {
+        enabled: true,
+        extraMonthlyIncome: 0,
+        extraMonthlyExpense: -result.amount,
+        oneTimeDeltaToday: 0,
+        extraDebtMonthlyPayment: 0,
+        extraMonthlyStartISO: TODAY,
+      },
+    })
+    expect(projection.lowestPoint!.total).toBeGreaterThanOrEqual(next.liquidityFloor)
+  })
+
+  test('maxMonthlyExpenseIncrease finds how much more can be spent each month', () => {
+    const next = state()
+    next.pockets.operatingBalance = 3_000_000
+    next.rules = [rule()]
+    const result = maxMonthlyExpenseIncrease({
+      state: next,
+      todayISO: TODAY,
+      horizonDays: 60,
+      startISO: TODAY,
+    })
+    expect(result.feasible).toBe(true)
+    expect(result.amount).toBeGreaterThan(0)
+
+    const projection = projectCashFlow(next, {
+      startDateISO: TODAY,
+      horizonDays: 60,
+      simulation: {
+        enabled: true,
+        extraMonthlyIncome: 0,
+        extraMonthlyExpense: result.amount,
+        oneTimeDeltaToday: 0,
+        extraDebtMonthlyPayment: 0,
+        extraMonthlyStartISO: TODAY,
+      },
+    })
+    expect(projection.lowestPoint!.total).toBeGreaterThanOrEqual(next.liquidityFloor)
+  })
+
+  test('minMonthlyExtra reports when the hole happens before the first overlay', () => {
+    const next = state()
+    next.pockets.operatingBalance = 600_000
+    next.rules = [rule({ amount: 700_000, dayOfMonth: 1 })]
+    const result = minMonthlyExtra({
+      state: next,
+      todayISO: TODAY,
+      horizonDays: 60,
+      startISO: '2026-01-02',
+      field: 'income',
+    })
+    expect(result.feasible).toBe(false)
+    expect(result.reason).toBeDefined()
+  })
+
+  test('minExtraDebtPayment finds the monthly extra that pays the debt on time', () => {
+    const next = state()
+    next.pockets.operatingBalance = 2_000_000
+    next.debts = [debt()]
+    const result = minExtraDebtPayment({
+      state: next,
+      todayISO: TODAY,
+      horizonDays: 365,
+      targetMonths: 6,
+    })
+    expect(result.feasible).toBe(true)
+    expect(result.amount).toBeGreaterThan(0)
+    expect(result.amount).toBeLessThan(100_000)
+
+    const projection = projectCashFlow(next, {
+      startDateISO: TODAY,
+      horizonDays: 365,
+      simulation: {
+        enabled: true,
+        extraMonthlyIncome: 0,
+        extraMonthlyExpense: 0,
+        oneTimeDeltaToday: 0,
+        extraDebtMonthlyPayment: result.amount,
+        extraDebtTargetId: 'card',
+      },
+    })
+    const outcome = projection.debtOutcomes?.find((item) => item.debtId === 'card')
+    expect(outcome?.payoffDateISO).not.toBeNull()
+    expect(outcome!.payoffDateISO! <= addMonthsISO(TODAY, 6)).toBe(true)
+  })
+
+  test('returns zero when the goal is already met', () => {
+    const next = state()
+    next.debts = [debt()]
+    const result = minExtraDebtPayment({
+      state: next,
+      todayISO: TODAY,
+      horizonDays: 365,
+      targetMonths: 24,
+    })
+    expect(result).toEqual({ amount: 0, feasible: true })
+  })
+})

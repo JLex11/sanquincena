@@ -1,6 +1,7 @@
 import {
   advanceYearMonth,
   clampPaymentDay,
+  estimateMonthlyPayment,
   generateDebtSchedule,
   nextPaymentMonthStart,
 } from './amortization'
@@ -10,12 +11,14 @@ import { eaToDailyRate, eaToMonthlyRate } from './rates'
 import { isRuleOccurrence, ruleOccurrenceDatesBetween } from './ruleSchedule'
 import type {
   DailyProjectionPoint,
+  Debt,
   FinancialState,
   FloorBreachAlert,
   OccurrenceException,
   PocketId,
   ProjectionOptions,
   ProjectionResult,
+  ScenarioDebtOutcome,
   TimelineEvent,
   TimelineEventSource,
 } from './types'
@@ -59,6 +62,12 @@ interface QueuedEvent {
   historicalDetailsUnknown?: boolean
   interestAmount?: number
   principalAmount?: number
+  scenarioExtraAmount?: number
+}
+
+function dayOfMonthFromISO(dateISO: string): number {
+  const day = Number.parseInt(dateISO.slice(8, 10), 10)
+  return Number.isFinite(day) ? clampPaymentDay(day) : 1
 }
 
 function finiteOrZero(value: number): number {
@@ -78,6 +87,7 @@ function unsafeProjection(): ProjectionResult {
     lowestPoint: null,
     projectedEndTotal: 0,
     projectedTotalInterestEarned: 0,
+    debtOutcomes: [],
   }
 }
 
@@ -154,6 +164,7 @@ export function projectCashFlow(
       lowestPoint: null,
       projectedEndTotal: Math.round(operating) + Math.round(remunerated),
       projectedTotalInterestEarned: 0,
+      debtOutcomes: [],
     }
   }
 
@@ -219,20 +230,35 @@ export function projectCashFlow(
     else exceptionsByRule.set(exception.ruleId, [exception])
   }
 
+  const incomeDelay = simEnabled ? sim?.incomeDelay : undefined
+
   // 1. Expand active movement rules + single-occurrence exceptions
   for (const rule of state.rules) {
+    const adjustment = simEnabled ? sim?.ruleAdjustments?.[rule.id] : undefined
+    const adjustedActive = adjustment?.active ?? rule.active
+    const adjustedAmount = adjustment?.amount ?? rule.amount
+    const adjustedEndDateISO = adjustment?.endDateISO ?? rule.endDateISO
+    const projectionRule =
+      adjustment === undefined
+        ? rule
+        : {
+            ...rule,
+            active: adjustedActive,
+            amount: adjustedAmount,
+            endDateISO: adjustedEndDateISO,
+          }
     const canProjectRule =
-      rule.active &&
-      Number.isFinite(rule.amount) &&
-      rule.amount > 0 &&
-      (!rule.endDateISO || rule.endDateISO >= rule.startDateISO)
+      adjustedActive &&
+      Number.isFinite(adjustedAmount) &&
+      adjustedAmount > 0 &&
+      (!adjustedEndDateISO || adjustedEndDateISO >= rule.startDateISO)
     const paidDates = paidDatesByRule.get(rule.id) ?? []
     if (!canProjectRule && paidDates.length === 0) continue
 
     // A one-month cushion keeps an overdue occurrence visible when the
     // projection starts mid-period. The shared schedule owns the cadence.
     const candidateDates = canProjectRule
-      ? ruleOccurrenceDatesBetween(rule, addDaysISO(oldestPendingISO, -32), endDateISO)
+      ? ruleOccurrenceDatesBetween(projectionRule, addDaysISO(oldestPendingISO, -32), endDateISO)
       : []
 
     // An occurrence can be moved into the horizon from any date, not only
@@ -247,7 +273,7 @@ export function projectCashFlow(
           if (
             overrideDateISO >= startDateISO &&
             overrideDateISO <= endDateISO &&
-            isRuleOccurrence(rule, exception.originalDateISO)
+            isRuleOccurrence(projectionRule, exception.originalDateISO)
           ) {
             candidates.add(exception.originalDateISO)
           }
@@ -260,7 +286,20 @@ export function projectCashFlow(
       const exc = state.exceptions[origKey]
       const paid = state.paidOccurrenceKeys[origKey] === true
       const snapshot = paid ? state.paidOccurrenceSnapshots?.[origKey] : undefined
-      const scheduledDateISO = snapshot?.scheduledDateISO ?? exc?.overrideDateISO ?? originalDateISO
+      let scheduledDateISO = snapshot?.scheduledDateISO ?? exc?.overrideDateISO ?? originalDateISO
+      let delayed = false
+      if (
+        incomeDelay !== undefined &&
+        incomeDelay.ruleId === rule.id &&
+        incomeDelay.originalDateISO === originalDateISO &&
+        !paid
+      ) {
+        const delayDays = Math.trunc(incomeDelay.delayDays)
+        if (Number.isFinite(delayDays) && delayDays !== 0) {
+          scheduledDateISO = addDaysISO(scheduledDateISO, delayDays)
+          delayed = true
+        }
+      }
       if (scheduledDateISO < oldestPendingISO && !paid) continue
       const effectiveDateISO = latestISO(scheduledDateISO, startDateISO)
 
@@ -273,7 +312,7 @@ export function projectCashFlow(
       const effectiveAmount =
         exc?.overrideAmount !== undefined && Number.isFinite(exc.overrideAmount)
           ? exc.overrideAmount
-          : rule.amount
+          : adjustedAmount
       if (scheduledDateISO < startDateISO && skipped && !paid) continue
 
       const rawSigned = rule.kind === 'income' ? effectiveAmount : -effectiveAmount
@@ -284,6 +323,8 @@ export function projectCashFlow(
         ? (snapshot?.amount ?? recordedAdjustment?.amount ?? 0)
         : rawSigned
       const uniqueKey = claimUniqueKey(origKey)
+      const baseTitle = snapshot?.title ?? effectiveTitle
+      const eventTitle = delayed ? `${baseTitle} (retrasado)` : baseTitle
 
       addQueuedEvent(eventsByDate, effectiveDateISO, {
         source: 'rule',
@@ -296,7 +337,7 @@ export function projectCashFlow(
         kind:
           snapshot?.kind ??
           (paid && recordedAmount !== 0 ? (recordedAmount > 0 ? 'income' : 'expense') : rule.kind),
-        title: snapshot?.title ?? effectiveTitle,
+        title: eventTitle,
         category: snapshot?.category ?? rule.category,
         signedAmount: skipped || paid ? 0 : rawSigned,
         displayAmount: skipped && !paid ? 0 : recordedAmount,
@@ -382,11 +423,28 @@ export function projectCashFlow(
     })
   }
 
-  // 3. Expand active debts (with optional What-if extraDebtMonthlyPayment avalanche pool)
+  // 3. Expand active debts (with optional What-if extra payments)
   const horizonMonths = Math.ceil(horizon / 28) + 2
   const activeDebts = state.debts.filter(
     (d) => d.active && Number.isFinite(d.balance) && d.balance > 0,
   )
+
+  const debtOutcomes = new Map<string, ScenarioDebtOutcome>()
+  const ensureDebtOutcome = (debt: Debt): ScenarioDebtOutcome => {
+    let outcome = debtOutcomes.get(debt.id)
+    if (outcome === undefined) {
+      outcome = {
+        debtId: debt.id,
+        name: debt.name,
+        payoffDateISO: null,
+        totalInterest: 0,
+        totalPrincipal: 0,
+      }
+      debtOutcomes.set(debt.id, outcome)
+    }
+    return outcome
+  }
+  for (const debt of activeDebts) ensureDebtOutcome(debt)
 
   const extraDebtMonthly =
     simEnabled &&
@@ -395,9 +453,94 @@ export function projectCashFlow(
     sim.extraDebtMonthlyPayment > 0
       ? Math.round(sim.extraDebtMonthlyPayment)
       : 0
+  const extraDebtTargetId = simEnabled ? sim?.extraDebtTargetId : undefined
+  const extraDebtOneTime =
+    simEnabled &&
+    sim?.extraDebtOneTimePayment !== undefined &&
+    Number.isFinite(sim.extraDebtOneTimePayment) &&
+    sim.extraDebtOneTimePayment > 0
+      ? Math.round(sim.extraDebtOneTimePayment)
+      : 0
 
-  if (extraDebtMonthly <= 0) {
-    for (const debt of activeDebts) {
+  const oneTimeDebtTarget =
+    extraDebtOneTime > 0 && activeDebts.length > 0
+      ? extraDebtTargetId === undefined
+        ? [...activeDebts].sort((a, b) => b.annualRateEA - a.annualRateEA)[0]
+        : activeDebts.find((debt) => debt.id === extraDebtTargetId)
+      : undefined
+  const oneTimeDebtApplied =
+    oneTimeDebtTarget === undefined
+      ? 0
+      : Math.min(extraDebtOneTime, Math.max(0, Math.round(oneTimeDebtTarget.balance)))
+
+  let projectionDebts = activeDebts
+  if (oneTimeDebtTarget !== undefined && oneTimeDebtApplied > 0) {
+    const targetId = oneTimeDebtTarget.id
+    projectionDebts = activeDebts.map((debt) =>
+      debt.id === targetId
+        ? { ...debt, balance: Math.max(0, debt.balance - oneTimeDebtApplied) }
+        : debt,
+    )
+    const outcome = ensureDebtOutcome(oneTimeDebtTarget)
+    outcome.totalPrincipal += oneTimeDebtApplied
+    if (oneTimeDebtApplied >= oneTimeDebtTarget.balance) {
+      outcome.payoffDateISO = startDateISO
+    }
+    const uniqueKey = claimUniqueKey(`scenario:debt-one-time:${targetId}`)
+    addQueuedEvent(eventsByDate, startDateISO, {
+      source: 'scenario',
+      orderPriority: 1,
+      id: uniqueKey,
+      key: uniqueKey,
+      dateISO: startDateISO,
+      scheduledDateISO: startDateISO,
+      originalDateISO: startDateISO,
+      kind: 'expense',
+      title: `Abono extra a ${oneTimeDebtTarget.name}`,
+      category: 'Deudas',
+      signedAmount: -oneTimeDebtApplied,
+      displayAmount: -oneTimeDebtApplied,
+      pocketId: 'operating',
+      debtId: targetId,
+      paid: false,
+      skipped: false,
+      isException: false,
+    })
+  }
+
+  if (simEnabled && sim?.newDebt !== undefined) {
+    const newDebt = sim.newDebt
+    const principal =
+      Number.isFinite(newDebt.principal) && newDebt.principal > 0
+        ? Math.round(newDebt.principal)
+        : 0
+    const termMonths =
+      Number.isFinite(newDebt.termMonths) && newDebt.termMonths > 0
+        ? Math.max(1, Math.round(newDebt.termMonths))
+        : 1
+    if (principal > 0) {
+      const syntheticDebt: Debt = {
+        id: 'scenario-new-debt',
+        name: newDebt.name.trim() || 'Compra financiada',
+        kind: 'loan',
+        balance: principal,
+        monthlyPayment: estimateMonthlyPayment(principal, newDebt.annualRateEA, termMonths),
+        annualRateEA: Number.isFinite(newDebt.annualRateEA) ? newDebt.annualRateEA : 0,
+        cutoffDay: 1,
+        paymentDay: dayOfMonthFromISO(newDebt.startDateISO),
+        extraPayments: [],
+        active: true,
+        scheduleStartDateISO: newDebt.startDateISO,
+      }
+      projectionDebts = [...projectionDebts, syntheticDebt]
+      ensureDebtOutcome(syntheticDebt)
+    }
+  }
+
+  if (projectionDebts.length > 0 && extraDebtMonthly <= 0) {
+    for (const debt of projectionDebts) {
+      if (debt.balance <= 0) continue
+      const outcome = ensureDebtOutcome(debt)
       const scheduleStart = debt.scheduleStartDateISO ?? state.anchorDateISO
       const elapsedMonths = Math.max(
         0,
@@ -407,8 +550,13 @@ export function projectCashFlow(
       )
       const schedule = generateDebtSchedule(debt, scheduleStart, horizonMonths + elapsedMonths)
       for (const row of schedule.rows) {
-        if (row.dateISO > endDateISO) {
-          continue
+        if (row.dateISO > endDateISO) continue
+        if (row.dateISO >= startDateISO) {
+          outcome.totalInterest += row.interest
+          outcome.totalPrincipal += row.principal
+          if (row.endingBalance <= 0 && outcome.payoffDateISO === null) {
+            outcome.payoffDateISO = row.dateISO
+          }
         }
         const eventDateISO = latestISO(row.dateISO, startDateISO)
         const uniqueKey = claimUniqueKey(`debt:${debt.id}:${row.dateISO}`)
@@ -435,8 +583,8 @@ export function projectCashFlow(
         })
       }
     }
-  } else if (activeDebts.length > 0) {
-    const runners = activeDebts
+  } else if (projectionDebts.length > 0) {
+    const runners = projectionDebts
       .map((debt, index) => {
         const safeDay = clampPaymentDay(debt.paymentDay)
         const scheduleStart = debt.scheduleStartDateISO ?? state.anchorDateISO
@@ -495,7 +643,10 @@ export function projectCashFlow(
         const plannedPayment = runner.scheduledByDate?.get(dateISO) ?? runner.rawPayment
         const basePay = Math.min(plannedPayment, runner.balance + interest)
         const remainingNeeded = Math.max(0, runner.balance + interest - basePay)
-        const extraApplied = dateISO < startDateISO ? 0 : Math.min(extraPool, remainingNeeded)
+        const targetEligible =
+          extraDebtTargetId === undefined || runner.debt.id === extraDebtTargetId
+        const extraApplied =
+          dateISO < startDateISO || !targetEligible ? 0 : Math.min(extraPool, remainingNeeded)
         const payment = basePay + extraApplied
         extraPool -= extraApplied
 
@@ -507,6 +658,14 @@ export function projectCashFlow(
         runner.curMonth = nextYM.month
 
         if (dateISO <= endDateISO) {
+          const outcome = ensureDebtOutcome(runner.debt)
+          if (dateISO >= startDateISO) {
+            outcome.totalInterest += interest
+            outcome.totalPrincipal += principal
+            if (runner.balance <= 0 && outcome.payoffDateISO === null) {
+              outcome.payoffDateISO = dateISO
+            }
+          }
           const eventDateISO = latestISO(dateISO, startDateISO)
           const uniqueKey = claimUniqueKey(`debt:${runner.debt.id}:${dateISO}`)
           addQueuedEvent(eventsByDate, eventDateISO, {
@@ -529,6 +688,7 @@ export function projectCashFlow(
             isException: false,
             interestAmount: interest,
             principalAmount: principal,
+            ...(extraApplied > 0 ? { scenarioExtraAmount: extraApplied } : {}),
           })
         }
       }
@@ -536,7 +696,6 @@ export function projectCashFlow(
       if (!anyRemaining) break
     }
   }
-
   // 3b. Emit non-reversed card purchases as history events without touching cash
   // (their cash outflow happens on each billing cycle's paymentDay).
   for (const debt of state.debts) {
@@ -612,22 +771,40 @@ export function projectCashFlow(
     })
   }
 
-  // 5. Precompute What-if monthly overlay dates
+  // 5. Precompute What-if overlay dates
   const simExtraIncome =
     simEnabled && sim?.extraMonthlyIncome !== undefined ? finiteOrZero(sim.extraMonthlyIncome) : 0
   const simExtraExpense =
     simEnabled && sim?.extraMonthlyExpense !== undefined ? finiteOrZero(sim.extraMonthlyExpense) : 0
   const simOneTimeToday =
     simEnabled && sim?.oneTimeDeltaToday !== undefined ? finiteOrZero(sim.oneTimeDeltaToday) : 0
+  const simOneTimeDateISO =
+    simEnabled && sim?.oneTimeDeltaDateISO !== undefined ? sim.oneTimeDeltaDateISO : startDateISO
 
   const simMonthlyDates = new Set<string>()
   if (simEnabled && (simExtraIncome !== 0 || simExtraExpense !== 0)) {
-    const simDay = (startYM.day % 28) + 1
-    let curY = startYM.year
-    let curM = startYM.month
+    const requestedStartISO =
+      sim?.extraMonthlyStartISO !== undefined
+        ? latestISO(sim.extraMonthlyStartISO, startDateISO)
+        : undefined
+    const monthlyEndISO =
+      sim?.extraMonthlyEndISO !== undefined ? sim.extraMonthlyEndISO : endDateISO
+    const simDay =
+      requestedStartISO !== undefined
+        ? parseYearMonthDay(requestedStartISO).day
+        : (startYM.day % 28) + 1
+    let curY =
+      requestedStartISO !== undefined ? parseYearMonthDay(requestedStartISO).year : startYM.year
+    let curM =
+      requestedStartISO !== undefined ? parseYearMonthDay(requestedStartISO).month : startYM.month
     while (curY < endYM.year || (curY === endYM.year && curM <= endYM.month)) {
       const candidateISO = clampDayOfMonth(curY, curM, simDay)
-      if (candidateISO >= startDateISO && candidateISO <= endDateISO) {
+      if (
+        candidateISO >= startDateISO &&
+        candidateISO <= endDateISO &&
+        candidateISO <= monthlyEndISO &&
+        (requestedStartISO === undefined || candidateISO >= requestedStartISO)
+      ) {
         simMonthlyDates.add(candidateISO)
       }
       const nextYM = advanceYearMonth(curY, curM, 1)
@@ -652,11 +829,74 @@ export function projectCashFlow(
   for (let dayIndex = 0; dayIndex < horizon; dayIndex++) {
     const dateISO = formatISODate(cursorYear, cursorMonth, cursorDay)
 
-    if (dayIndex === 0 && simOneTimeToday !== 0) {
-      operating += simOneTimeToday
+    const scenarioDeltas: Array<{
+      amount: number
+      title: string
+      kind: 'income' | 'expense'
+    }> = []
+    if (dateISO === simOneTimeDateISO && simOneTimeToday !== 0) {
+      scenarioDeltas.push({
+        amount: simOneTimeToday,
+        title: simOneTimeToday > 0 ? 'Ingreso simulado' : 'Gasto simulado',
+        kind: simOneTimeToday > 0 ? 'income' : 'expense',
+      })
     }
     if (simMonthlyDates.has(dateISO)) {
-      operating += simExtraIncome - simExtraExpense
+      if (simExtraIncome > 0) {
+        scenarioDeltas.push({
+          amount: simExtraIncome,
+          title: 'Ingreso mensual simulado',
+          kind: 'income',
+        })
+      } else if (simExtraIncome < 0) {
+        scenarioDeltas.push({
+          amount: simExtraIncome,
+          title: 'Menor ingreso mensual simulado',
+          kind: 'expense',
+        })
+      }
+      if (simExtraExpense > 0) {
+        scenarioDeltas.push({
+          amount: -simExtraExpense,
+          title: 'Gasto mensual simulado',
+          kind: 'expense',
+        })
+      } else if (simExtraExpense < 0) {
+        scenarioDeltas.push({
+          amount: -simExtraExpense,
+          title: 'Recorte mensual simulado',
+          kind: 'income',
+        })
+      }
+    }
+    for (const delta of scenarioDeltas) {
+      operating += delta.amount
+      if (
+        !safeFinancialValue(operating) ||
+        !safeFinancialValue(remunerated) ||
+        !safeFinancialValue(operating + remunerated)
+      )
+        return unsafeProjection()
+      if (includeTimelineEvents) {
+        const key = claimUniqueKey(`scenario:${dateISO}:${delta.title}`)
+        timelineEvents.push({
+          id: key,
+          key,
+          dateISO,
+          scheduledDateISO: dateISO,
+          originalDateISO: dateISO,
+          source: 'scenario',
+          kind: delta.kind,
+          title: delta.title,
+          category: 'Escenario',
+          amount: delta.amount,
+          pocketId: 'operating',
+          paid: false,
+          skipped: false,
+          isException: false,
+          balanceAfter: Math.round(operating) + Math.round(remunerated),
+        })
+      }
     }
     if (
       !safeFinancialValue(operating) ||
@@ -738,6 +978,9 @@ export function projectCashFlow(
           if (ev.transferId !== undefined) timelineEvent.transferId = ev.transferId
           if (ev.interestAmount !== undefined) timelineEvent.interestAmount = ev.interestAmount
           if (ev.principalAmount !== undefined) timelineEvent.principalAmount = ev.principalAmount
+          if (ev.scenarioExtraAmount !== undefined) {
+            timelineEvent.scenarioExtraAmount = ev.scenarioExtraAmount
+          }
           if (ev.historicalAmountUnknown) timelineEvent.historicalAmountUnknown = true
           if (ev.historicalDetailsUnknown) timelineEvent.historicalDetailsUnknown = true
           timelineEvents.push(timelineEvent)
@@ -830,5 +1073,6 @@ export function projectCashFlow(
     lowestPoint,
     projectedEndTotal: lastTotal,
     projectedTotalInterestEarned: Math.round(totalInterestEarned),
+    debtOutcomes: [...debtOutcomes.values()],
   }
 }

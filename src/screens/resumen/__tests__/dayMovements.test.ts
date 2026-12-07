@@ -270,4 +270,26 @@ describe('buildDayMovements', () => {
     expect(model.rows.map((row) => row.amount)).toEqual([300, -200, 50])
     expect(model.net).toBe(150)
   })
+
+  test('labels scenario overlays as Escenario', () => {
+    const model = buildDayMovements({
+      points: [point('2026-01-10', 900)],
+      index: 0,
+      startingTotal: 1_000,
+      events: [
+        event({
+          key: 'scenario-1',
+          source: 'scenario',
+          title: 'Gasto simulado',
+          amount: -100,
+          balanceAfter: 900,
+        }),
+      ],
+    })
+
+    if (!model) throw new Error('expected day movements')
+    expect(model.rows[0]?.subtitle).toContain('Escenario')
+    expect(model.rows[0]?.title).toBe('Gasto simulado')
+    expect(model.net).toBe(-100)
+  })
 })

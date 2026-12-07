@@ -93,7 +93,10 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
   const { colors, fonts, radii, spacing, typography } = useTheme()
   const existing = state.rules.find((item) => item.id === route.params?.ruleId)
   const draft: MovementDraft | undefined = route.params?.draft
-  const initial = existing ?? draft
+  // Editing an existing rule can still receive scenario values to prefill the
+  // edit; the rule id keeps the update in place.
+  const initial =
+    existing !== undefined && draft !== undefined ? { ...existing, ...draft } : (existing ?? draft)
   const routeTemplate = getMovementTemplate(route.params?.templateId)
   const creditCards = useMemo(
     () => state.debts.filter((d) => d.active && d.kind === 'credit_card'),
@@ -118,7 +121,7 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
   const [installmentsText, setInstallmentsText] = useState('1')
   const [interestFree, setInterestFree] = useState(false)
   const [start, setStart] = useState(initial?.startDateISO ?? todayISO)
-  const [end, setEnd] = useState(existing?.endDateISO ?? '')
+  const [end, setEnd] = useState(draft?.endDateISO ?? existing?.endDateISO ?? '')
   const [day, setDay] = useState(
     String(initial?.dayOfMonth ?? Number((initial?.startDateISO ?? todayISO).slice(8, 10))),
   )

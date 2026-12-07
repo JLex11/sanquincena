@@ -17,6 +17,7 @@ import type {
   TransferHandoffPrefill,
 } from '../domain/chat/types'
 import type { MovementTemplateId } from '../domain/movementTemplates'
+import type { SimulationPatch } from '../domain/types'
 
 export type RootStackParamList = {
   MainTabs: undefined
@@ -49,11 +50,26 @@ export type RootTabParamList = {
   MovementsTab: undefined
 }
 
+export type ScenarioIntentParam =
+  | 'purchase'
+  | 'income'
+  | 'expense'
+  | 'debt'
+  | 'adjust-rule'
+  | 'financing'
+  | 'income-delay'
+  | 'custom'
+
 export type ResumenStackParamList = {
   ResumenHome: undefined
   AjustarSaldoSheet: undefined
   EditarPisoSheet: undefined
-  WhatIfSheet: undefined
+  WhatIfSheet:
+    | {
+        intent?: ScenarioIntentParam
+        prefill?: Partial<SimulationPatch>
+      }
+    | undefined
 }
 
 export type TimelineFilterParams = {

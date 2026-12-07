@@ -51,6 +51,7 @@ import type {
   ProjectionResult,
   Receivable,
   ReconcileBalanceInput,
+  SavedScenario,
   SimulationPatch,
   ThemeMode,
 } from '../domain/types'
@@ -68,6 +69,13 @@ import {
   saveProfileName,
 } from '../storage/repository'
 import {
+  clearScenarioLibrary,
+  loadScenarioLibrary,
+  MAX_SAVED_SCENARIOS,
+  saveScenarioLibrary,
+} from '../storage/scenarioRepository'
+import {
+  ActiveScenarioNameContext,
   AnchorDateISOContext,
   EMPTY_LEDGER,
   FinancialActionsContext,
@@ -84,6 +92,7 @@ import {
   resolveProjectionError,
   resolveProjectionHorizonDays,
   resolveYearHorizonDays,
+  SavedScenariosContext,
   SimulatedProjectionContext,
   SimulationContext,
   StateRevisionContext,
@@ -131,6 +140,8 @@ export interface FinancialStoreContextValue extends FinancialStoreActions {
   projection: ProjectionResult
   fullYearProjection: ProjectionResult
   simulation: SimulationPatch
+  savedScenarios: SavedScenario[]
+  activeScenarioName: string | null
   simulatedProjection: ProjectionResult | null
   recoveryRawJson: string | undefined
   futureStateDateISO: string | undefined
@@ -181,11 +192,26 @@ export function FinancialStoreProvider({
     getStore().getString(RECOVERY_STATE_KEY),
   )
   const [numericError, setNumericError] = useState<string | undefined>()
+  const [initialScenarioLibrary] = useState(() => loadScenarioLibrary(getStore()))
   const [simulation, setSimulationState] = useState<SimulationPatch>(() => ({
     ...DEFAULT_SIMULATION,
+    ...(initialScenarioLibrary.active ?? {}),
+    enabled: initialScenarioLibrary.active?.enabled ?? false,
   }))
+  const [savedScenarios, setSavedScenarios] = useState<SavedScenario[]>(
+    () => initialScenarioLibrary.saved,
+  )
+  const [activeScenarioName, setActiveScenarioNameState] = useState<string | null>(
+    initialScenarioLibrary.activeName ?? null,
+  )
+  const simulationRef = useRef<SimulationPatch>(simulation)
+  const savedScenariosRef = useRef<SavedScenario[]>(savedScenarios)
+  const activeScenarioNameRef = useRef<string | null>(activeScenarioName)
   const [stateRevision, setStateRevision] = useState(0)
 
+  simulationRef.current = simulation
+  savedScenariosRef.current = savedScenarios
+  activeScenarioNameRef.current = activeScenarioName
   const stateRef = useRef<FinancialState>(state)
   const prefsRef = useRef<AppPreferences>(preferences)
 
@@ -230,6 +256,18 @@ export function FinancialStoreProvider({
       setPreferences(nextPreferences)
       setProfileNameState(loadProfileName(store))
       setRecoveryRawJson(store.getString(RECOVERY_STATE_KEY))
+      const library = loadScenarioLibrary(store)
+      const nextSimulation = {
+        ...DEFAULT_SIMULATION,
+        ...(library.active ?? {}),
+        enabled: library.active?.enabled ?? false,
+      }
+      simulationRef.current = nextSimulation
+      setSimulationState(nextSimulation)
+      activeScenarioNameRef.current = library.activeName ?? null
+      setActiveScenarioNameState(library.activeName ?? null)
+      savedScenariosRef.current = library.saved
+      setSavedScenarios(library.saved)
       setNumericError(undefined)
     } catch (error) {
       if (error instanceof RangeError) setNumericError(error.message)
@@ -273,18 +311,92 @@ export function FinancialStoreProvider({
     [commitPreferences],
   )
 
+  const persistScenarios = useCallback(
+    (active: SimulationPatch, saved: SavedScenario[], name: string | null) => {
+      saveScenarioLibrary(getStore(), {
+        version: 1,
+        active: active.enabled ? active : null,
+        ...(name !== null ? { activeName: name } : {}),
+        saved,
+      })
+    },
+    [getStore],
+  )
+
   const setSimulation = useCallback(
     (patch: Partial<SimulationPatch> | ((prev: SimulationPatch) => SimulationPatch)) => {
-      setSimulationState((prev) =>
-        typeof patch === 'function' ? patch(prev) : { ...prev, ...patch },
-      )
+      const previous = simulationRef.current
+      const next = typeof patch === 'function' ? patch(previous) : { ...previous, ...patch }
+      simulationRef.current = next
+      setSimulationState(next)
+      persistScenarios(next, savedScenariosRef.current, activeScenarioNameRef.current)
     },
-    [],
+    [persistScenarios],
   )
 
   const resetSimulation = useCallback(() => {
-    setSimulationState({ ...DEFAULT_SIMULATION })
-  }, [])
+    const next = { ...DEFAULT_SIMULATION }
+    simulationRef.current = next
+    activeScenarioNameRef.current = null
+    setSimulationState(next)
+    setActiveScenarioNameState(null)
+    persistScenarios(next, savedScenariosRef.current, null)
+  }, [persistScenarios])
+
+  const setActiveScenarioName = useCallback(
+    (name: string | null) => {
+      const next = name !== null && name.trim().length > 0 ? name.trim() : null
+      activeScenarioNameRef.current = next
+      setActiveScenarioNameState(next)
+      persistScenarios(simulationRef.current, savedScenariosRef.current, next)
+    },
+    [persistScenarios],
+  )
+
+  const resetScenarios = useCallback(() => {
+    const next = { ...DEFAULT_SIMULATION }
+    simulationRef.current = next
+    setSimulationState(next)
+    activeScenarioNameRef.current = null
+    setActiveScenarioNameState(null)
+    savedScenariosRef.current = []
+    setSavedScenarios([])
+    clearScenarioLibrary(getStore())
+  }, [getStore])
+
+  const saveScenario = useCallback(
+    (name: string, patch: SimulationPatch): SavedScenario => {
+      const now = todayISODate()
+      const saved: SavedScenario = {
+        id: generateEntityId('scenario'),
+        name: name.trim().length > 0 ? name.trim() : 'Escenario',
+        patch: { ...patch, enabled: true },
+        createdAtISO: now,
+        updatedAtISO: now,
+      }
+      // Saving the same name replaces the previous hypothesis instead of
+      // creating a duplicate entry.
+      const next = [
+        saved,
+        ...savedScenariosRef.current.filter((item) => item.name !== saved.name),
+      ].slice(0, MAX_SAVED_SCENARIOS)
+      savedScenariosRef.current = next
+      setSavedScenarios(next)
+      persistScenarios(simulationRef.current, next, activeScenarioNameRef.current)
+      return saved
+    },
+    [persistScenarios],
+  )
+
+  const deleteScenario = useCallback(
+    (id: string) => {
+      const next = savedScenariosRef.current.filter((scenario) => scenario.id !== id)
+      savedScenariosRef.current = next
+      setSavedScenarios(next)
+      persistScenarios(simulationRef.current, next, activeScenarioNameRef.current)
+    },
+    [persistScenarios],
+  )
 
   const setThemeMode = useCallback(
     (mode: ThemeMode) => {
@@ -317,8 +429,8 @@ export function FinancialStoreProvider({
   const loadSampleData = useCallback(() => {
     const sample = includeAllInProjection(createSampleFinancialState(todayISO))
     commitState(() => sample)
-    setSimulationState({ ...DEFAULT_SIMULATION })
-  }, [commitState, todayISO])
+    resetScenarios()
+  }, [commitState, resetScenarios, todayISO])
 
   const exportBackup = useCallback(() => {
     return exportBackupJson(stateRef.current, prefsRef.current)
@@ -349,10 +461,10 @@ export function FinancialStoreProvider({
       if (parsed.preferences) {
         commitPreferences(() => parsed.preferences!)
       }
-      setSimulationState({ ...DEFAULT_SIMULATION })
+      resetScenarios()
       return { ok: true }
     },
-    [commitPreferences, commitState, todayISO],
+    [commitPreferences, commitState, resetScenarios, todayISO],
   )
 
   const resetAllData = useCallback(() => {
@@ -368,8 +480,8 @@ export function FinancialStoreProvider({
     setProfileNameState('')
     setRecoveryRawJson(undefined)
 
-    setSimulationState({ ...DEFAULT_SIMULATION })
-  }, [getStore, todayISO])
+    resetScenarios()
+  }, [getStore, resetScenarios, todayISO])
 
   const reconcileBalanceToday = useCallback(
     (input: ReconcileBalanceInput) => {
@@ -897,6 +1009,9 @@ export function FinancialStoreProvider({
     () => ({
       setSimulation,
       resetSimulation,
+      saveScenario,
+      deleteScenario,
+      setActiveScenarioName,
 
       setThemeMode,
       setProfileName,
@@ -939,6 +1054,9 @@ export function FinancialStoreProvider({
     [
       setSimulation,
       resetSimulation,
+      saveScenario,
+      deleteScenario,
+      setActiveScenarioName,
       setThemeMode,
       setProfileName,
       setHorizonDays,
@@ -1006,6 +1124,8 @@ export function FinancialStoreProvider({
       projection,
       fullYearProjection,
       simulation,
+      savedScenarios,
+      activeScenarioName,
       simulatedProjection,
       recoveryRawJson,
       futureStateDateISO,
@@ -1024,6 +1144,8 @@ export function FinancialStoreProvider({
       projection,
       fullYearProjection,
       simulation,
+      savedScenarios,
+      activeScenarioName,
       simulatedProjection,
       recoveryRawJson,
       futureStateDateISO,
@@ -1045,17 +1167,21 @@ export function FinancialStoreProvider({
                     <ProjectionContext.Provider value={projection}>
                       <YearProjectionContext.Provider value={fullYearProjection}>
                         <SimulationContext.Provider value={simulation}>
-                          <SimulatedProjectionContext.Provider value={simulatedProjection}>
-                            <FlagsContext.Provider value={flags}>
-                              <AnchorDateISOContext.Provider value={anchorDateISO}>
-                                <LedgerContext.Provider value={ledger}>
-                                  <FinancialStoreContext.Provider value={value}>
-                                    {children}
-                                  </FinancialStoreContext.Provider>
-                                </LedgerContext.Provider>
-                              </AnchorDateISOContext.Provider>
-                            </FlagsContext.Provider>
-                          </SimulatedProjectionContext.Provider>
+                          <SavedScenariosContext.Provider value={savedScenarios}>
+                            <ActiveScenarioNameContext.Provider value={activeScenarioName}>
+                              <SimulatedProjectionContext.Provider value={simulatedProjection}>
+                                <FlagsContext.Provider value={flags}>
+                                  <AnchorDateISOContext.Provider value={anchorDateISO}>
+                                    <LedgerContext.Provider value={ledger}>
+                                      <FinancialStoreContext.Provider value={value}>
+                                        {children}
+                                      </FinancialStoreContext.Provider>
+                                    </LedgerContext.Provider>
+                                  </AnchorDateISOContext.Provider>
+                                </FlagsContext.Provider>
+                              </SimulatedProjectionContext.Provider>
+                            </ActiveScenarioNameContext.Provider>
+                          </SavedScenariosContext.Provider>
                         </SimulationContext.Provider>
                       </YearProjectionContext.Provider>
                     </ProjectionContext.Provider>

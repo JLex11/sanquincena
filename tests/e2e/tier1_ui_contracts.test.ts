@@ -407,6 +407,33 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     expect(code).toContain('visible={scrub !== null}')
   })
 
+  test('F13-T1-09: WhatIfSheet turns scenarios into a decision with a verdict and goal seek', () => {
+    const code = readProjectFile('src/screens/resumen/WhatIfSheet.tsx')
+    expect(code).toContain('buildScenarioInsight')
+    expect(code).toContain('maxSafeOneTimeSpend')
+    expect(code).toContain('minMonthlyExtra')
+    expect(code).toContain('minExtraDebtPayment')
+    expect(code).toContain('VerdictCard')
+    expect(code).toContain('Mis escenarios')
+    expect(code).toContain('beyondHorizon')
+    expect(code).toContain('<ProjectionChart')
+    expect(code).toContain('¿Cuánto puedo gastar sin bajar del piso?')
+    expect(code).toContain('Convertir en plan')
+    expect(code).toContain('¿Y si mis gastos cambian?')
+    expect(code).toContain('setActiveScenarioName')
+  })
+
+  test('F13-T1-10: projection emits scenario events, dated overlays and debt outcomes', () => {
+    const code = readProjectFile('src/domain/projection.ts')
+    expect(code).toContain("source: 'scenario'")
+    expect(code).toContain('debtOutcomes')
+    expect(code).toContain('extraMonthlyStartISO')
+    expect(code).toContain('oneTimeDeltaDateISO')
+    expect(code).toContain('ruleAdjustments')
+    expect(code).toContain('incomeDelay')
+    expect(code).toContain('scenarioExtraAmount')
+  })
+
   // ---------------------------------------------------------------------------
   // F14: Línea Temporal Tab (List, Filters, Paid Toggle, Exceptions, SharedElement)
   // ---------------------------------------------------------------------------

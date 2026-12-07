@@ -55,6 +55,8 @@ function sourceLabel(event: TimelineEvent): string {
       return 'Compra con tarjeta'
     case 'transfer':
       return 'Entre bolsillos'
+    case 'scenario':
+      return 'Escenario'
     default:
       return event.category.trim() || 'Movimiento'
   }

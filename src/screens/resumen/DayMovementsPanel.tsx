@@ -122,7 +122,6 @@ export interface DayMovementsPanelProps {
   points: readonly DailyProjectionPoint[]
   eventsByDate: ReadonlyMap<string, readonly TimelineEvent[]>
   startingTotal: number
-  simulationActive: boolean
   /** Keeps the panel mounted for one collapse animation after the scrub clears. */
   visible: boolean
 }
@@ -137,7 +136,6 @@ export const DayMovementsPanel = memo(function DayMovementsPanel({
   points,
   eventsByDate,
   startingTotal,
-  simulationActive,
   visible,
 }: DayMovementsPanelProps) {
   const { colors, fonts, spacing, typography } = useTheme()
@@ -198,7 +196,7 @@ export const DayMovementsPanel = memo(function DayMovementsPanel({
     (showMore ? SHOW_MORE_BUTTON_HEIGHT : 0)
   const noteHeight = bodyLine * 2
   const bodyHeight = model.rows.length === 0 ? noteHeight : rowsHeight
-  const noteCount = (showOmitted ? 1 : 0) + (simulationActive ? 1 : 0)
+  const noteCount = showOmitted ? 1 : 0
   const childCount = 3 + noteCount
   const contentHeight = Math.ceil(
     spacing.md +
@@ -354,19 +352,6 @@ export const DayMovementsPanel = memo(function DayMovementsPanel({
               numberOfLines={2}
             >
               No se incluyen movimientos pagados u omitidos, tarjeta ni transferencias.
-            </Text>
-          ) : null}
-
-          {simulationActive ? (
-            <Text
-              layout={{ height: noteHeight }}
-              color={colors.onSurfaceVariant}
-              fontSize={typography.bodySm.fontSize}
-              lineHeight={typography.bodySm.lineHeight}
-              fontWeight={typography.bodySm.fontWeight}
-              numberOfLines={2}
-            >
-              El escenario ajusta la curva, no estos movimientos.
             </Text>
           ) : null}
         </View>

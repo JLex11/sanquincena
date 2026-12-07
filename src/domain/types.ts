@@ -226,13 +226,77 @@ export interface LedgerEntry {
   coveredPurchasePrincipal?: number
 }
 
+export interface ScenarioRuleAdjustment {
+  /** Cancels future occurrences while keeping paid history visible. */
+  active?: boolean
+  amount?: number
+  endDateISO?: string
+}
+
+export interface ScenarioNewDebt {
+  name: string
+  principal: number
+  annualRateEA: number
+  termMonths: number
+  startDateISO: string
+}
+
+export interface ScenarioIncomeDelay {
+  ruleId: string
+  originalDateISO: string
+  delayDays: number
+}
+
+/**
+ * A temporary hypothesis layered on top of the real state. Every field is a
+ * delta: applying a scenario never mutates the financial document.
+ */
 export interface SimulationPatch {
   enabled: boolean
   extraMonthlyIncome: number
   extraMonthlyExpense: number
+  /** One-time amount. It is applied on `oneTimeDeltaDateISO` (today by default). */
   oneTimeDeltaToday: number
   extraDebtMonthlyPayment: number
   remuneratedRateOverrideEA?: number
+  /** Date of the one-time delta. Missing means the first projected day. */
+  oneTimeDeltaDateISO?: string
+  /** First month for the recurring overlay. Missing keeps the legacy overlay day. */
+  extraMonthlyStartISO?: string
+  /** Last date for the recurring overlay. Missing means the end of the horizon. */
+  extraMonthlyEndISO?: string
+  /** One-time principal payment applied to a debt at the start of the scenario. */
+  extraDebtOneTimePayment?: number
+  /** Restricts the extra debt pool to one debt. Missing/auto spreads by rate. */
+  extraDebtTargetId?: string
+  ruleAdjustments?: Record<string, ScenarioRuleAdjustment>
+  newDebt?: ScenarioNewDebt
+  incomeDelay?: ScenarioIncomeDelay
+}
+
+export interface SavedScenario {
+  id: string
+  name: string
+  patch: SimulationPatch
+  createdAtISO: string
+  updatedAtISO: string
+}
+
+export interface ScenarioLibrary {
+  version: 1
+  active: SimulationPatch | null
+  /** Display name of the active scenario, kept separately from its patch. */
+  activeName?: string
+  saved: SavedScenario[]
+}
+
+export interface ScenarioDebtOutcome {
+  debtId: string
+  name: string
+  /** Payoff date when the debt reaches zero inside the projection horizon. */
+  payoffDateISO: string | null
+  totalInterest: number
+  totalPrincipal: number
 }
 
 export interface FinancialState {
@@ -295,6 +359,7 @@ export type TimelineEventSource =
   | 'receivable'
   | 'transfer'
   | 'yield'
+  | 'scenario'
 
 export interface TimelineEvent {
   id: string
@@ -324,6 +389,8 @@ export interface TimelineEvent {
   historicalDetailsUnknown?: boolean
   interestAmount?: number
   principalAmount?: number
+  /** Extra principal contributed by the active scenario inside a debt payment. */
+  scenarioExtraAmount?: number
   balanceAfter: number
 }
 
@@ -353,6 +420,8 @@ export interface ProjectionResult {
   lowestPoint: DailyProjectionPoint | null
   projectedEndTotal: number
   projectedTotalInterestEarned: number
+  /** Per-debt payoff and interest inside the horizon. */
+  debtOutcomes?: ScenarioDebtOutcome[]
 }
 
 export interface DebtScheduleRow {

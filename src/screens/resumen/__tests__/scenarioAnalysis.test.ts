@@ -1,0 +1,165 @@
+import { describe, expect, test } from 'bun:test'
+import { createEmptyFinancialState } from '../../../domain/backup'
+import { projectCashFlow } from '../../../domain/projection'
+import type { Debt, FinancialState, MovementRule, SimulationPatch } from '../../../domain/types'
+import { buildScenarioInsight } from '../scenarioAnalysis'
+
+const TODAY = '2026-01-01'
+
+function state(): FinancialState {
+  const next = createEmptyFinancialState(TODAY)
+  next.pockets.operatingBalance = 1_000_000
+  next.pockets.remuneratedBalance = 0
+  next.liquidityFloor = 500_000
+  return next
+}
+
+function patch(overrides: Partial<SimulationPatch> = {}): SimulationPatch {
+  return {
+    enabled: true,
+    extraMonthlyIncome: 0,
+    extraMonthlyExpense: 0,
+    oneTimeDeltaToday: 0,
+    extraDebtMonthlyPayment: 0,
+    ...overrides,
+  }
+}
+
+function rule(overrides: Partial<MovementRule> = {}): MovementRule {
+  return {
+    id: 'rent',
+    title: 'Arriendo',
+    kind: 'expense',
+    amount: 600_000,
+    frequency: 'monthly',
+    startDateISO: TODAY,
+    dayOfMonth: 5,
+    pocketId: 'operating',
+    category: 'Vivienda',
+    active: true,
+    ...overrides,
+  }
+}
+
+function debt(): Debt {
+  return {
+    id: 'card',
+    name: 'Tarjeta',
+    kind: 'credit_card',
+    balance: 1_000_000,
+    monthlyPayment: 100_000,
+    annualRateEA: 0.3,
+    cutoffDay: 1,
+    paymentDay: 5,
+    extraPayments: [],
+    active: true,
+    scheduleStartDateISO: TODAY,
+  }
+}
+
+function insightFor(next: FinancialState, simulation: SimulationPatch) {
+  const base = projectCashFlow(next, { startDateISO: TODAY, horizonDays: 30 })
+  const scenario = projectCashFlow(next, {
+    startDateISO: TODAY,
+    horizonDays: 30,
+    simulation,
+  })
+  return buildScenarioInsight({
+    state: next,
+    base,
+    scenario,
+    patch: simulation,
+    todayISO: TODAY,
+    horizonDays: 30,
+  })
+}
+
+describe('buildScenarioInsight', () => {
+  test('a purchase that stays above the floor is safe', () => {
+    const insight = insightFor(state(), patch({ oneTimeDeltaToday: -100_000 }))
+    expect(insight.verdict).toBe('safe')
+    expect(insight.headline).toBe('Te mantienes sobre tu piso')
+    expect(insight.margin.scenario).toBe(400_000)
+    expect(insight.endDelta).toBe(-100_000)
+  })
+
+  test('a purchase that lands exactly on the floor is tight, not safe', () => {
+    const insight = insightFor(state(), patch({ oneTimeDeltaToday: -500_000 }))
+    expect(insight.verdict).toBe('tight')
+    expect(insight.headline).toBe('Quedas justo en el piso')
+    expect(insight.margin.scenario).toBe(0)
+  })
+
+  test('a purchase below the floor is a dip with date and depth', () => {
+    const insight = insightFor(state(), patch({ oneTimeDeltaToday: -600_000 }))
+    expect(insight.verdict).toBe('dip')
+    expect(insight.headline).toContain('Bajas del piso')
+    expect(insight.worstBreach.scenario?.deficit).toBe(100_000)
+    expect(insight.firstBreach.scenario?.dateISO).toBe(TODAY)
+  })
+
+  test('a purchase that leaves a negative balance is a deficit', () => {
+    const insight = insightFor(state(), patch({ oneTimeDeltaToday: -1_200_000 }))
+    expect(insight.verdict).toBe('negative')
+    expect(insight.headline).toBe('Quedas en negativo')
+    expect(insight.margin.scenario).toBe(-700_000)
+  })
+
+  test('cancelling the expense that caused the breach improves the result', () => {
+    const next = state()
+    next.rules = [rule()]
+    const insight = insightFor(next, patch({ ruleAdjustments: { rent: { active: false } } }))
+    expect(insight.verdict).toBe('improves')
+    expect(insight.firstBreach.base?.dateISO).toBe('2026-01-05')
+    expect(insight.firstBreach.scenario).toBeNull()
+  })
+
+  test('reports monthly sustainability against the real surplus', () => {
+    const next = state()
+    next.pockets.operatingBalance = 2_000_000
+    next.rules = [
+      rule({ id: 'income', title: 'Salario', kind: 'income', amount: 500_000, dayOfMonth: 1 }),
+      rule({ id: 'expense', title: 'Servicios', kind: 'expense', amount: 200_000, dayOfMonth: 2 }),
+    ]
+    const insight = insightFor(
+      next,
+      patch({ extraMonthlyExpense: 400_000, extraMonthlyStartISO: TODAY }),
+    )
+    expect(insight.sustainability).toEqual({
+      monthlySurplus: 300_000,
+      monthlyCost: 400_000,
+      over: 100_000,
+    })
+  })
+
+  test('does not add debt metrics when the scenario does not touch debt', () => {
+    const next = state()
+    next.debts = [debt()]
+    const insight = insightFor(next, patch({ oneTimeDeltaToday: -100_000 }))
+    expect(insight.metrics.some((metric) => metric.key === 'debt-interest')).toBe(false)
+  })
+
+  test('adds debt metrics when the scenario pays debt', () => {
+    const next = state()
+    next.pockets.operatingBalance = 3_000_000
+    next.debts = [debt()]
+    const insight = insightFor(
+      next,
+      patch({ extraDebtMonthlyPayment: 100_000, extraDebtTargetId: 'card' }),
+    )
+    expect(insight.metrics.some((metric) => metric.key === 'debt-interest')).toBe(true)
+    expect(insight.metrics.some((metric) => metric.key === 'debt-payoff')).toBe(true)
+  })
+
+  test('lists the simulated purchase and the real rent as causes', () => {
+    const next = state()
+    next.pockets.operatingBalance = 1_500_000
+    next.rules = [rule({ amount: 300_000 })]
+    const insight = insightFor(
+      next,
+      patch({ oneTimeDeltaToday: -900_000, oneTimeDeltaDateISO: TODAY }),
+    )
+    expect(insight.causes.map((cause) => cause.title)).toContain('Gasto simulado')
+    expect(insight.causes.map((cause) => cause.title)).toContain('Arriendo')
+  })
+})

@@ -39,12 +39,14 @@ import { generateDebtSchedule } from '../../domain/amortization'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import type { ResumenStackParamList, StackNavigationProp } from '../../navigation/types'
 import {
+  useActiveScenarioName,
   useFinancialActions,
   useFinancialFlags,
   useFinancialSimulation,
   useFinancialState,
   useHorizonDays,
   useProjection,
+  useProjectionHorizonDays,
   useSimulatedProjection,
   useTodayISO,
 } from '../../state/financialSelectors'
@@ -53,6 +55,8 @@ import { useReceipts } from '../../state/ReceiptStore'
 import { useTheme } from '../../theme/tokens'
 import { DayMovementsPanel } from './DayMovementsPanel'
 import { indexTimelineEventsByDate } from './dayMovements'
+import { buildScenarioInsight } from './scenarioAnalysis'
+import { describeScenario } from './scenarios'
 import { createScrubIndexStore } from './scrubIndexStore'
 
 type HorizonOption = '90' | '365'
@@ -248,8 +252,10 @@ export function ResumenScreen() {
   const { recoveryRawJson } = useFinancialFlags()
   const todayISO = useTodayISO()
   const horizonDays = useHorizonDays()
+  const projectionHorizonDays = useProjectionHorizonDays()
   const projection = useProjection('preference')
   const simulation = useFinancialSimulation()
+  const activeScenarioName = useActiveScenarioName()
   const simulatedProjection = useSimulatedProjection()
   const { setHorizonDays, resetSimulation, loadSampleData } = useFinancialActions()
   const { clearAll: clearReceipts } = useReceipts()
@@ -392,11 +398,6 @@ export function ResumenScreen() {
   const totalToday = state.pockets.operatingBalance + state.pockets.remuneratedBalance
   const projectionStartingTotal =
     Math.round(state.pockets.operatingBalance) + Math.round(state.pockets.remuneratedBalance)
-  const dayEventsByDate = useMemo(
-    () => indexTimelineEventsByDate(projection.timelineEvents),
-    [projection.timelineEvents],
-  )
-
   const usableSimulation =
     simulatedProjection && !simulatedProjection.error ? simulatedProjection : null
   const activeProjection = usableSimulation ?? projection
@@ -442,27 +443,28 @@ export function ResumenScreen() {
     }
   }, [state.debts, state.anchorDateISO])
 
-  const whatIfSummaryParts = useMemo(() => {
-    const parts: string[] = []
-    if (simulation.extraMonthlyIncome > 0) {
-      parts.push(
-        `${formatCOP(simulation.extraMonthlyIncome, { compact: true })} más disponible/mes`,
-      )
-    }
-    if (simulation.extraMonthlyExpense > 0) {
-      parts.push(`${formatCOP(simulation.extraMonthlyExpense, { compact: true })} gasto extra/mes`)
-    }
-    if (simulation.oneTimeDeltaToday !== 0) {
-      parts.push(`${formatCOP(simulation.oneTimeDeltaToday, { signed: true, compact: true })} hoy`)
-    }
-    if (simulation.extraDebtMonthlyPayment > 0) {
-      parts.push(`+${formatCOP(simulation.extraDebtMonthlyPayment, { compact: true })} abono deuda`)
-    }
-    if (simulation.remuneratedRateOverrideEA !== undefined) {
-      parts.push(`${(simulation.remuneratedRateOverrideEA * 100).toFixed(1)}% E.A.`)
-    }
-    return parts
-  }, [simulation])
+  const whatIfSummaryParts = useMemo(
+    () => describeScenario(simulation, { state, todayISO }),
+    [simulation, state, todayISO],
+  )
+  const scenarioInsight = useMemo(
+    () =>
+      usableSimulation
+        ? buildScenarioInsight({
+            state,
+            base: projection,
+            scenario: usableSimulation,
+            patch: simulation,
+            todayISO,
+            horizonDays: projectionHorizonDays,
+          })
+        : null,
+    [projection, projectionHorizonDays, simulation, state, todayISO, usableSimulation],
+  )
+  const activeEventsByDate = useMemo(
+    () => indexTimelineEventsByDate(activeProjection.timelineEvents),
+    [activeProjection.timelineEvents],
+  )
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.background }}>
@@ -615,10 +617,9 @@ export function ResumenScreen() {
 
               <DayMovementsPanel
                 store={scrubIndexStore}
-                points={projection.points}
-                eventsByDate={dayEventsByDate}
+                points={activeProjection.points}
+                eventsByDate={activeEventsByDate}
                 startingTotal={projectionStartingTotal}
-                simulationActive={Boolean(usableSimulation)}
                 visible={scrub !== null}
               />
             </View>
@@ -698,8 +699,10 @@ export function ResumenScreen() {
                       fontSize={typography.labelMd.fontSize}
                       lineHeight={typography.labelMd.lineHeight}
                       fontWeight={typography.labelMd.fontWeight}
+                      layout={{ flex: 1 }}
+                      numberOfLines={1}
                     >
-                      Escenario activo
+                      {activeScenarioName ?? 'Escenario activo'}
                     </Text>
                     <Badge label="Temporal" tone="neutral" size="sm" />
                   </View>
@@ -715,6 +718,16 @@ export function ResumenScreen() {
                       : 'Simulación activa sin ajustes adicionales.'}
                   </Text>
 
+                  {scenarioInsight ? (
+                    <Text
+                      color={colors.onSurface}
+                      fontSize={typography.bodySm.fontSize}
+                      lineHeight={typography.bodySm.lineHeight}
+                      fontWeight={typography.bodySm.fontWeight}
+                    >
+                      {`${scenarioInsight.headline}. ${scenarioInsight.detail}`}
+                    </Text>
+                  ) : null}
                   {usableSimulation ? (
                     <Text
                       color={colors.onSurfaceVariant}
@@ -797,9 +810,13 @@ export function ResumenScreen() {
                 {`Primer cruce el ${formatSpanishDate(firstBreach.dateISO, 'medium')}. Punto más bajo: ${formatCOP(worstBreach.projectedTotal)} el ${formatSpanishDate(worstBreach.dateISO, 'medium')} (déficit de ${formatCOP(worstBreach.deficit)} frente al piso de ${formatCOP(state.liquidityFloor)}).`}
               </Text>
               <Button
-                title="Explorar escenarios"
+                title={usableSimulation ? 'Editar escenario' : 'Explorar escenarios'}
                 variant="secondary"
-                onPress={() => navigation.navigate('WhatIfSheet')}
+                onPress={() =>
+                  usableSimulation
+                    ? navigation.navigate('WhatIfSheet')
+                    : navigation.navigate('WhatIfSheet', { intent: 'income' })
+                }
               />
             </Card>
           ) : state.liquidityFloor > 0 ? (

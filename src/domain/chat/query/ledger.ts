@@ -150,6 +150,9 @@ function buildRegistered(
       continue
     }
     if (event.source === 'card_purchase') continue
+    // Scenario overlays only exist in temporary simulations; they are not
+    // registered movements and must never reach the chat ledger.
+    if (event.source === 'scenario') continue
     if (event.skipped) continue
     if (event.source === 'debt' && event.scheduledDateISO < todayISO) continue
     if (event.paid) continue

@@ -22,6 +22,24 @@ function parseISOYearMonth(dateISO: string): { year: number; month: number } {
   }
 }
 
+/** Fixed annuity payment for a principal, annual effective rate and term. */
+export function estimateMonthlyPayment(
+  principal: number,
+  annualRateEA: number,
+  termMonths: number,
+): number {
+  const safePrincipal = Number.isFinite(principal) && principal > 0 ? principal : 0
+  const months = Number.isFinite(termMonths) ? Math.max(1, Math.trunc(termMonths)) : 1
+  const monthlyRate = eaToMonthlyRate(annualRateEA)
+  if (safePrincipal <= 0) return 0
+  if (!Number.isFinite(monthlyRate) || monthlyRate <= 0) {
+    return Math.round(safePrincipal / months)
+  }
+  const factor = (1 + monthlyRate) ** -months
+  const payment = (safePrincipal * monthlyRate) / (1 - factor)
+  return Number.isFinite(payment) && payment > 0 ? Math.round(payment) : Math.round(safePrincipal)
+}
+
 export function advanceYearMonth(
   year: number,
   month: number,
