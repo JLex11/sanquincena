@@ -14,6 +14,17 @@ if (!hasReleaseSigning && listOf(releaseStorePath, releaseStorePassword, release
   throw GradleException("Para firmar release configura las cuatro variables SANQUINCENA_KEYSTORE_PATH, SANQUINCENA_KEYSTORE_PASSWORD, SANQUINCENA_KEY_ALIAS y SANQUINCENA_KEY_PASSWORD.")
 }
 
+// Clave compartida solo para desarrollo y QA: nunca es la clave de producción.
+// Permite instalar releases sin credenciales externas y que un dev pueda
+// actualizar sobre la build anterior. No distribuir APKs firmados con ella.
+val devKeystoreFile = file("devrelease.keystore")
+val devKeystorePassword = "sanquincena-dev"
+val devKeyAliasName = "sanquincena-dev"
+val releaseSigningConfigName = if (hasReleaseSigning) "production" else "dev"
+if (!hasReleaseSigning) {
+  logger.warn("Release sin credenciales de producción: se firma con la clave DEV (android/app/devrelease.keystore). No distribuir este APK.")
+}
+
 android {
   namespace = "com.sanquincena"
   compileSdk = 36
@@ -32,6 +43,12 @@ android {
       keyAlias = "androiddebugkey"
       keyPassword = "android"
     }
+    create("dev") {
+      storeFile = devKeystoreFile
+      storePassword = devKeystorePassword
+      keyAlias = devKeyAliasName
+      keyPassword = devKeystorePassword
+    }
     if (hasReleaseSigning) {
       create("production") {
         storeFile = file(releaseStorePath!!)
@@ -49,7 +66,7 @@ android {
       isMinifyEnabled = true
       isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-      signingConfig = if (hasReleaseSigning) signingConfigs.getByName("production") else null
+      signingConfig = signingConfigs.getByName(releaseSigningConfigName)
     }
     // Debug-signed, debuggable build with the JavaScript bundle embedded and no
     // dev server or dev tools. It takes the runtime's release variant, which

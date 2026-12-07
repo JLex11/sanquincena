@@ -44,8 +44,19 @@ Requiere Bun. `bun install` instala las dependencias y ejecuta `nitro-ui prepare
 ## Compilaciones
 
 - `bun run android --variant debugBundled --device <serial>`: debug firmada con la clave de depuración, con el JavaScript empaquetado y sin dev server ni dev tools. Es la build debuggable para QA y perfiles nativos.
-- `bun run android --release --device <serial>`: release con Hermes AOT y R8. Para instalarla localmente, fírmala con las variables de la sección siguiente; sin ellas Gradle genera un APK sin firmar.
+- `bun run android --release --device <serial>`: release con Hermes AOT y R8, lista para medir rendimiento sin dev client. Sin credenciales de producción se firma con la clave DEV del repositorio, así que se instala directamente.
 
 ## Firma de Android
 
-La compilación `:app:assembleRelease` genera un APK sin firmar cuando no se configuran credenciales. Para firmarla, proporciona las cuatro variables de entorno `SANQUINCENA_KEYSTORE_PATH`, `SANQUINCENA_KEYSTORE_PASSWORD`, `SANQUINCENA_KEY_ALIAS` y `SANQUINCENA_KEY_PASSWORD` con una clave de producción propia. Conserva esa clave y sus credenciales fuera del repositorio: son necesarias para instalar futuras actualizaciones firmadas de la misma aplicación. La clave de depuración del proyecto solo se usa para compilaciones de depuración.
+La release se firma en dos modos:
+
+- **DEV (por defecto):** `android/app/devrelease.keystore`, alias `sanquincena-dev`, contraseña `sanquincena-dev` (keystore y contraseña viven en el repo a propósito). Es la firma de desarrollo y QA: permite instalar la release en cualquier equipo y actualizar sobre la build anterior. **No distribuir** APKs firmados con ella.
+- **Producción:** define las cuatro variables de entorno `SANQUINCENA_KEYSTORE_PATH`, `SANQUINCENA_KEYSTORE_PASSWORD`, `SANQUINCENA_KEY_ALIAS` y `SANQUINCENA_KEY_PASSWORD` con la clave real. Si están presentes, sustituyen a la clave DEV; si solo se define una parte, Gradle falla. Conserva esa clave y sus credenciales fuera del repositorio: son necesarias para instalar futuras actualizaciones firmadas de la misma aplicación.
+
+Cada build imprime con qué clave se firma la release. Para comprobar la firma de un APK:
+
+```sh
+apksigner verify --print-certs android/app/build/outputs/apk/release/app-release.apk
+```
+
+La clave DEV se generó con `keytool -genkeypair -keystore android/app/devrelease.keystore -alias sanquincena-dev -keyalg RSA -keysize 4096 -validity 10950` y caduca en 2056. La clave de depuración del proyecto solo se usa para compilaciones de depuración.
