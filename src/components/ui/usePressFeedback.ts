@@ -20,12 +20,27 @@ export interface PressFeedbackOptions {
   viewRef?: RefObject<ViewRef | null>
 }
 
+function createGesture(allowableMovement: number): LongPressGestureRecognizer {
+  const recognizer = new LongPressGestureRecognizer()
+  try {
+    recognizer.minimumPressDuration = 0
+    recognizer.allowableMovement = allowableMovement
+  } catch {
+    // The renderer can release the object between creation and configuration.
+  }
+  return recognizer
+}
+
 /**
  * Press-in feedback for tappable views.
  *
  * Tap recognizers only report a completed tap, so they cannot react while the
  * finger is down. A zero-duration long press reports the touch-down state and
  * keeps activation on release, which is how native controls feel.
+ *
+ * The renderer can release a hybrid gesture while the parent is still mounted
+ * (for example when a scrollable form re-creates a subtree). In that case the
+ * hook replaces the gesture instead of writing into a disposed native object.
  */
 export function usePressFeedback({
   onPress,
@@ -42,17 +57,25 @@ export function usePressFeedback({
   onPressRef.current = onPress
   enabledRef.current = enabled
 
-  const [gesture] = useState(() => {
-    const recognizer = new LongPressGestureRecognizer()
-    recognizer.minimumPressDuration = 0
-    return recognizer
-  })
+  const [gesture, setGesture] = useState(() => createGesture(allowableMovement))
+  const recreateCountRef = useRef(0)
   const gestureRecognizers = useMemo(() => (enabled ? [gesture] : undefined), [enabled, gesture])
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: refs are read when the gesture fires.
   useEffect(() => {
-    gesture.allowableMovement = allowableMovement
-    gesture.isEnabled = enabled
+    const recreate = () => {
+      if (recreateCountRef.current >= 3) return
+      recreateCountRef.current += 1
+      setGesture(createGesture(allowableMovement))
+    }
+
+    try {
+      gesture.allowableMovement = allowableMovement
+      gesture.isEnabled = enabled
+    } catch {
+      recreate()
+      return
+    }
 
     if (!enabled) {
       // A control can become disabled mid-press; restore it without waiting for a cancel event.
@@ -60,36 +83,45 @@ export function usePressFeedback({
       return
     }
 
-    gesture.onLongPress = (recognizer) => {
-      const view = viewRef.current
-      if (!view) return
+    try {
+      gesture.onLongPress = (recognizer) => {
+        const view = viewRef.current
+        if (!view) return
 
-      if (recognizer.state === GestureRecognizerState.Began) {
+        if (recognizer.state === GestureRecognizerState.Began) {
+          view
+            .animate(motion.stateChange * 0.5, AnimationCurve.EaseOut, () => {
+              view.setScale(pressedScale, pressedScale, 1)
+            })
+            .startAnimation()
+          return
+        }
+
+        if (recognizer.state === GestureRecognizerState.Changed) return
+
         view
-          .animate(motion.stateChange * 0.5, AnimationCurve.EaseOut, () => {
-            view.setScale(pressedScale, pressedScale, 1)
+          .animateSpring(motion.stateChange, 0.85, () => {
+            view.setScale(1, 1, 1)
           })
           .startAnimation()
-        return
+
+        if (recognizer.state === GestureRecognizerState.Ended && enabledRef.current) {
+          onPressRef.current()
+        }
       }
-
-      if (recognizer.state === GestureRecognizerState.Changed) return
-
-      view
-        .animateSpring(motion.stateChange, 0.85, () => {
-          view.setScale(1, 1, 1)
-        })
-        .startAnimation()
-
-      if (recognizer.state === GestureRecognizerState.Ended && enabledRef.current) {
-        onPressRef.current()
-      }
+      recreateCountRef.current = 0
+    } catch {
+      recreate()
     }
   }, [allowableMovement, enabled, gesture, motion.stateChange, pressedScale])
 
   useEffect(() => {
     return () => {
-      gesture.dispose()
+      try {
+        gesture.dispose()
+      } catch {
+        // Already released by the renderer.
+      }
     }
   }, [gesture])
 

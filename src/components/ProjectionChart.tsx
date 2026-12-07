@@ -29,7 +29,7 @@ import {
 import { formatCOP, formatSpanishDate } from '../domain/format'
 import type { DailyProjectionPoint } from '../domain/types'
 import { useTheme } from '../theme/tokens'
-import { chartScrubIndex } from './chartScrub'
+import { chartScrubIndex, chartStripIndex } from './chartScrub'
 import { useAccessibility } from './ui/useAccessibility'
 
 export interface ChartScrubReadout {
@@ -55,6 +55,21 @@ const PAD_TOP = 18
 const PAD_BOTTOM = 16
 const PAD_X = 6
 const STRIP_COUNT = 16
+
+function createPanGesture(): PanGestureRecognizer {
+  const gesture = new PanGestureRecognizer()
+  try {
+    gesture.minimumNumberOfTouches = 1
+    gesture.maximumNumberOfTouches = 1
+  } catch {
+    // The renderer can release the object between creation and configuration.
+  }
+  return gesture
+}
+
+function createTapGestures(): TapGestureRecognizer[] {
+  return Array.from({ length: STRIP_COUNT }, () => new TapGestureRecognizer())
+}
 
 function AccessibleChartStrip({
   recognizers,
@@ -371,84 +386,114 @@ export const ProjectionChart = memo(function ProjectionChart({
     chartHeight,
   ])
 
-  const [panGesture] = useState(() => new PanGestureRecognizer())
+  const [panGesture, setPanGesture] = useState(createPanGesture)
+  const panRecreateRef = useRef(0)
   const panRecognizers = useMemo(() => [panGesture], [panGesture])
 
-  const [stripRecognizers] = useState(() =>
-    Array.from({ length: STRIP_COUNT }, () => new TapGestureRecognizer()),
-  )
+  const [stripRecognizers, setStripRecognizers] = useState(createTapGestures)
+  const stripRecreateRef = useRef(0)
   const stripGestureLists = useMemo(() => stripRecognizers.map((rec) => [rec]), [stripRecognizers])
 
   useEffect(() => {
-    panGesture.minimumNumberOfTouches = 1
-    panGesture.maximumNumberOfTouches = 1
-    panGesture.gestureRecognizerShouldBegin = (recognizer, view) => {
-      const t = recognizer.translation(view)
-      const vel = recognizer.velocity(view)
-      return Math.abs(t.x) >= Math.abs(t.y) || Math.abs(vel.x) > Math.abs(vel.y)
-    }
-    panGesture.onPan = (recognizer) => {
-      const pts = pointsRef.current
-      if (pts.length === 0) return
-
-      if (
-        recognizer.state === GestureRecognizerState.Began ||
-        recognizer.state === GestureRecognizerState.Changed
-      ) {
-        const nextIdx = chartScrubIndex(
-          recognizer.locationInAttachedView().x,
-          PAD_X,
-          plotWRef.current,
-          pts.length,
-        )
-        if (nextIdx !== activeIdxRef.current) {
-          applyScrubIndex(nextIdx)
-        }
-        return
-      }
-
-      if (recognizer.state === GestureRecognizerState.Ended) {
-        // Keep the last readout after the drag: the projection stays on the
-        // point where the user released it and "Volver a hoy" clears it.
-        return
-      }
-
-      if (
-        recognizer.state === GestureRecognizerState.Cancelled ||
-        recognizer.state === GestureRecognizerState.Failed
-      ) {
-        applyScrubIndex(null)
-      }
+    const recreatePan = () => {
+      if (panRecreateRef.current >= 3) return
+      panRecreateRef.current += 1
+      setPanGesture(createPanGesture())
     }
 
-    stripRecognizers.forEach((tapRec, stripIndex) => {
-      tapRec.onTap = () => {
+    try {
+      panGesture.minimumNumberOfTouches = 1
+      panGesture.maximumNumberOfTouches = 1
+      panGesture.gestureRecognizerShouldBegin = (recognizer, view) => {
+        const t = recognizer.translation(view)
+        const vel = recognizer.velocity(view)
+        return Math.abs(t.x) >= Math.abs(t.y) || Math.abs(vel.x) > Math.abs(vel.y)
+      }
+      panGesture.onPan = (recognizer) => {
         const pts = pointsRef.current
         if (pts.length === 0) return
-        const targetIdx =
-          pts.length === 1 ? 0 : Math.round(((stripIndex + 0.5) / STRIP_COUNT) * (pts.length - 1))
+
         if (
-          activeIdxRef.current !== null &&
-          Math.abs(activeIdxRef.current - targetIdx) <=
-            Math.max(1, Math.floor(pts.length / (STRIP_COUNT * 2)))
+          recognizer.state === GestureRecognizerState.Began ||
+          recognizer.state === GestureRecognizerState.Changed
         ) {
-          applyScrubIndex(null)
+          const nextIdx = chartScrubIndex(
+            recognizer.locationInAttachedView().x,
+            PAD_X,
+            plotWRef.current,
+            pts.length,
+          )
+          if (nextIdx !== activeIdxRef.current) {
+            applyScrubIndex(nextIdx)
+          }
           return
         }
-        applyScrubIndex(targetIdx)
+
+        if (recognizer.state === GestureRecognizerState.Ended) {
+          // Keep the last readout after the drag: the projection stays on the
+          // point where the user released it and "Volver a hoy" clears it.
+          return
+        }
+
+        if (
+          recognizer.state === GestureRecognizerState.Cancelled ||
+          recognizer.state === GestureRecognizerState.Failed
+        ) {
+          applyScrubIndex(null)
+        }
       }
-    })
+      panRecreateRef.current = 0
+    } catch {
+      recreatePan()
+    }
+
+    try {
+      stripRecognizers.forEach((tapRec, stripIndex) => {
+        tapRec.onTap = () => {
+          const pts = pointsRef.current
+          if (pts.length === 0) return
+          const targetIdx = chartStripIndex(stripIndex, pts.length, STRIP_COUNT)
+          if (
+            activeIdxRef.current !== null &&
+            Math.abs(activeIdxRef.current - targetIdx) <=
+              Math.max(1, Math.floor(pts.length / (STRIP_COUNT * 2)))
+          ) {
+            applyScrubIndex(null)
+            return
+          }
+          applyScrubIndex(targetIdx)
+        }
+      })
+      stripRecreateRef.current = 0
+    } catch {
+      if (stripRecreateRef.current < 3) {
+        stripRecreateRef.current += 1
+        setStripRecognizers(createTapGestures())
+      }
+    }
   }, [panGesture, stripRecognizers, applyScrubIndex])
 
   useEffect(() => {
     return () => {
-      panGesture.dispose()
-      for (const tapRec of stripRecognizers) {
-        tapRec.dispose()
+      try {
+        panGesture.dispose()
+      } catch {
+        // Already released by the renderer.
       }
     }
-  }, [panGesture, stripRecognizers])
+  }, [panGesture])
 
+  useEffect(() => {
+    return () => {
+      for (const tapRec of stripRecognizers) {
+        try {
+          tapRec.dispose()
+        } catch {
+          // Already released by the renderer.
+        }
+      }
+    }
+  }, [stripRecognizers])
   const xAxisLabels = useMemo(() => {
     if (points.length === 0) return []
     const targetCount = horizonDays === 90 ? 4 : 5
@@ -610,8 +655,7 @@ export const ProjectionChart = memo(function ProjectionChart({
           }}
         >
           {stripGestureLists.map((recognizers, idx) => {
-            const pointIndex =
-              points.length <= 1 ? 0 : Math.round(((idx + 0.5) / STRIP_COUNT) * (points.length - 1))
+            const pointIndex = chartStripIndex(idx, points.length, STRIP_COUNT)
             return (
               <AccessibleChartStrip
                 // biome-ignore lint/suspicious/noArrayIndexKey: strips are fixed positional cells
