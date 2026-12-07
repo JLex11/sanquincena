@@ -4,12 +4,13 @@ Before exploring the codebase, read the [project map and glossary](.agents/proje
 
 ## Orchestration gate
 
-Before non-trivial work, decide explicitly whether it can run in parallel:
+Before non-trivial work, decide how to split it:
 
-- **Parallelize only if** there are 2+ independent workstreams with separate file ownership, 3+ unrelated failures, or a feature that spans shared contracts plus multiple layers.
-- **If it qualifies**, write a short dependency/ownership plan, freeze the shared contracts, then load `task-coordination-strategies`, `parallel-feature-development` and `dispatching-parallel-agents` and dispatch one subagent per workstream with explicit owned and read-only files.
-- **Otherwise**, work sequentially and do not load orchestration skills.
-- Delegation must save more time than it costs; never dispatch agents just to use more agents.
+- **Work sequentially (no subagents)** only for small or tightly coupled changes (1–3 files in a single layer).
+- **Parallelize after a minimal base** whenever there are 2+ independent slices (e.g. 3+ unrelated failures, or a feature touching contracts/state + UI + tests/docs spanning 4+ files):
+  1. Write a short ownership plan and implement/freeze the shared contracts first.
+  2. Dispatch independent slices in parallel with explicit **owned** and **read-only** files so subagents never edit the same file.
+  3. Load `task-coordination-strategies`, `parallel-feature-development`, or `dispatching-parallel-agents` only if the dependency graph is complex (not required for straightforward UI/tests/docs splits).
 
 The imported skills mention Claude Code tool names (`TaskCreate`/`TaskUpdate`/`SendMessage`); map those concepts to subagents here, and never let coordination rules override this app's native/NitroUI constraints.
 
