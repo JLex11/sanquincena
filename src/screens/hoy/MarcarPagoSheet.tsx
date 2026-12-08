@@ -1,0 +1,118 @@
+import { useNavigation } from 'nitro-ui-navigation'
+import { Text, View } from 'nitro-ui-renderer'
+import { useState } from 'react'
+import { Button, Card, SheetFormLayout, ToggleSwitch } from '../../components/ui'
+import { formatCOP, formatSpanishDate } from '../../domain/format'
+import type {
+  RootStackParamList,
+  ScreenRouteProp,
+  StackNavigationProp,
+} from '../../navigation/types'
+import { useCommitments, useFinancialActions } from '../../state/financialSelectors'
+import { useTheme } from '../../theme/tokens'
+
+export function MarcarPagoSheet({
+  route,
+}: {
+  route: ScreenRouteProp<RootStackParamList, 'MarcarPagoSheet'>
+}) {
+  const navigation = useNavigation<StackNavigationProp<RootStackParamList, 'MarcarPagoSheet'>>()
+  const { toggleOccurrencePaid } = useFinancialActions()
+  const commitments = useCommitments()
+  const { colors, spacing, typography } = useTheme()
+  const [alreadyIncluded, setAlreadyIncluded] = useState(false)
+
+  const commitment = commitments.find((item) => item.key === route.params.occurrenceKey)
+  const payable =
+    commitment !== undefined &&
+    commitment.direction === 'out' &&
+    (commitment.status === 'pending' || commitment.status === 'overdue')
+  const title = commitment?.title ?? route.params.fallbackTitle
+  const amount = commitment?.amount ?? route.params.fallbackAmount
+  const dateISO = commitment?.scheduledDateISO ?? route.params.fallbackDateISO
+
+  const handleConfirm = () => {
+    if (!payable) return
+    toggleOccurrencePaid(route.params.occurrenceKey, true, !alreadyIncluded)
+    navigation.goBack()
+  }
+
+  return (
+    <SheetFormLayout
+      title="Confirmar pago"
+      subtitle="Revisa el movimiento antes de registrarlo."
+      footerPlacement="fixed"
+      onClose={() => navigation.goBack()}
+      footer={
+        <View layout={{ gap: spacing.sm }}>
+          <Button
+            title="Confirmar pago"
+            variant="primary"
+            disabled={!payable}
+            onPress={handleConfirm}
+          />
+          <Button title="Cancelar" variant="secondary" onPress={() => navigation.goBack()} />
+        </View>
+      }
+    >
+      <View layout={{ gap: spacing.lg }}>
+        <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.xs }}>
+          <Text
+            color={colors.onSurface}
+            fontSize={typography.titleLg.fontSize}
+            lineHeight={typography.titleLg.lineHeight}
+            fontWeight={typography.titleLg.fontWeight}
+          >
+            {title}
+          </Text>
+          <Text
+            color={colors.primary}
+            fontSize={typography.headlineMd.fontSize}
+            lineHeight={typography.headlineMd.lineHeight}
+            fontWeight={typography.headlineMd.fontWeight}
+          >
+            {formatCOP(amount)}
+          </Text>
+          {dateISO.length > 0 ? (
+            <Text
+              color={colors.onSurfaceVariant}
+              fontSize={typography.bodySm.fontSize}
+              lineHeight={typography.bodySm.lineHeight}
+            >
+              {formatSpanishDate(dateISO, 'medium')}
+            </Text>
+          ) : null}
+        </Card>
+
+        {payable ? (
+          <>
+            <ToggleSwitch
+              value={alreadyIncluded}
+              onValueChange={setAlreadyIncluded}
+              label="El pago ya está incluido en mi saldo real"
+              accessibilityLabel="El pago ya está incluido en mi saldo real"
+            />
+            <Text
+              color={colors.onSurfaceVariant}
+              fontSize={typography.bodySm.fontSize}
+              lineHeight={typography.bodySm.lineHeight}
+            >
+              {alreadyIncluded
+                ? 'Solo se registrará en el historial: el saldo no cambia.'
+                : 'Se descontará del bolsillo operativo al confirmar.'}
+            </Text>
+          </>
+        ) : (
+          <Text
+            color={colors.onSurfaceVariant}
+            fontSize={typography.bodyMd.fontSize}
+            lineHeight={typography.bodyMd.lineHeight}
+          >
+            Este pago ya no está pendiente. Puede que lo hayas registrado o que la regla haya
+            cambiado.
+          </Text>
+        )}
+      </View>
+    </SheetFormLayout>
+  )
+}

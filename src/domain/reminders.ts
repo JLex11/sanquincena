@@ -7,6 +7,17 @@ export type ReminderKind = 'payday' | 'payment_due' | 'card_cutoff' | 'floor_bre
 
 export type ReminderDeepLink = 'hoy' | 'plan' | 'deudas'
 
+export interface ReminderAction {
+  type: 'mark_paid'
+  /** Stable occurrence identity: normally `ruleId:originalDateISO`. */
+  occurrenceKey: string
+  ruleId: string
+  /** Due date used for display; the identity is `occurrenceKey`. */
+  dateISO: string
+  title: string
+  amount: number
+}
+
 export interface Reminder {
   id: string
   kind: ReminderKind
@@ -16,6 +27,8 @@ export interface Reminder {
   body: string
   deepLink: ReminderDeepLink
   amount?: number
+  /** Only for a payment_due reminder with one payable rule occurrence. */
+  action?: ReminderAction
 }
 
 export interface ReminderPlanInput {
@@ -26,6 +39,20 @@ export interface ReminderPlanInput {
   todayISO: string
   enabled: boolean
   hideAmounts: boolean
+}
+
+function paymentActionFor(group: readonly Commitment[]): ReminderAction | undefined {
+  if (group.length !== 1) return undefined
+  const item = group[0]
+  if (item === undefined || item.source !== 'rule' || item.ruleId === undefined) return undefined
+  return {
+    type: 'mark_paid',
+    occurrenceKey: item.key,
+    ruleId: item.ruleId,
+    dateISO: item.scheduledDateISO,
+    title: item.title,
+    amount: item.amount,
+  }
 }
 
 const KIND_ORDER: Record<ReminderKind, number> = {
@@ -115,6 +142,7 @@ export function buildReminderPlan(input: ReminderPlanInput): Reminder[] {
         ? 'today'
         : 'tomorrow'
     const reminderDate = addDaysISO(dateISO, -1) >= todayISO ? addDaysISO(dateISO, -1) : todayISO
+    const action = paymentActionFor(group)
     reminders.push({
       id: `payment_due:${dateISO}`,
       kind: 'payment_due',
@@ -128,6 +156,7 @@ export function buildReminderPlan(input: ReminderPlanInput): Reminder[] {
         : `Total ${formatCOP(total)}. Revisa tu plan.`,
       deepLink: 'plan',
       amount: total,
+      ...(action !== undefined ? { action } : {}),
     })
   }
 

@@ -22,6 +22,7 @@ object ReminderScheduler {
   const val EXTRA_TITLE = "sanquincena.reminder.title"
   const val EXTRA_BODY = "sanquincena.reminder.body"
   const val EXTRA_DEEP_LINK = "sanquincena.reminder.deepLink"
+  const val EXTRA_ACTION = "sanquincena.reminder.action"
   private const val PREFS = "sanquincena.reminders"
   private const val KEY_IDS = "scheduled_ids"
   private const val KEY_PLAN = "plan_json"
@@ -96,6 +97,7 @@ object ReminderScheduler {
           putExtra(EXTRA_TITLE, item.optString("title"))
           putExtra(EXTRA_BODY, item.optString("body"))
           putExtra(EXTRA_DEEP_LINK, item.optString("deepLink"))
+          putExtra(EXTRA_ACTION, item.optJSONObject("action")?.toString() ?: "")
         }
       val pending =
         PendingIntent.getBroadcast(

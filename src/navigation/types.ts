@@ -24,6 +24,12 @@ export type RootStackParamList = {
   Onboarding: undefined
   MetaFormSheet: { goalId?: string } | undefined
   PlanPrimaSheet: { amount?: number } | undefined
+  MarcarPagoSheet: {
+    occurrenceKey: string
+    fallbackTitle: string
+    fallbackAmount: number
+    fallbackDateISO: string
+  }
   RecordatoriosSheet: undefined
   PerfilConfig: undefined
   RespaldoJsonSheet: undefined

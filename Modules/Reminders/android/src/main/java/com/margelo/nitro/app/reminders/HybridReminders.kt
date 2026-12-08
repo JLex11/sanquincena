@@ -78,6 +78,13 @@ class HybridReminders : HybridRemindersSpec() {
     return link
   }
 
+  override fun takeOpenedAction(): String {
+    val intent = activity?.intent ?: return ""
+    val action = intent.getStringExtra(ReminderScheduler.EXTRA_ACTION) ?: return ""
+    intent.removeExtra(ReminderScheduler.EXTRA_ACTION)
+    return action
+  }
+
   override fun setOnReminderOpened(callback: Callback<() -> Unit>) {
     ReminderResumeBridge.add(callback)
   }

@@ -9,6 +9,7 @@ final class ReminderCenter: NSObject, UNUserNotificationCenterDelegate {
   private var installed = false
   private(set) var authorized = false
   private var pendingDeepLink: String?
+  private var pendingAction: String?
   var onOpen: (() -> Void)?
 
   func installDelegate() {
@@ -84,6 +85,12 @@ final class ReminderCenter: NSObject, UNUserNotificationCenterDelegate {
     return link
   }
 
+  func takeOpenedAction() -> String {
+    let action = pendingAction ?? ""
+    pendingAction = nil
+    return action
+  }
+
   func userNotificationCenter(
     _ center: UNUserNotificationCenter,
     didReceive response: UNNotificationResponse,
@@ -91,6 +98,9 @@ final class ReminderCenter: NSObject, UNUserNotificationCenterDelegate {
   ) {
     if let link = response.notification.request.content.userInfo["deepLink"] as? String {
       pendingDeepLink = link
+    }
+    if let action = response.notification.request.content.userInfo["action"] as? String {
+      pendingAction = action
     }
     onOpen?()
     completionHandler()
@@ -134,6 +144,10 @@ final class HybridReminders: HybridRemindersSpec {
 
   func takeOpenedDeepLink() -> String {
     ReminderCenter.shared.takeOpenedDeepLink()
+  }
+
+  func takeOpenedAction() -> String {
+    ReminderCenter.shared.takeOpenedAction()
   }
 
   func setOnReminderOpened(callback: @escaping () -> Void) {

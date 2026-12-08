@@ -28,6 +28,9 @@ export declare class Reminders extends HybridObject {
   /** Deep link carried by the notification that opened the app, or "". */
   takeOpenedDeepLink(): string
 
+  /** Action payload (JSON) carried by the notification action that opened the app, or "". */
+  takeOpenedAction(): string
+
   /** Fired when the app resumes, so JS can drain the opened deep link. */
   setOnReminderOpened(callback: () => void): void
   clearOnReminderOpened(): void

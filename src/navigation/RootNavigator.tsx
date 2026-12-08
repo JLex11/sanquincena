@@ -16,7 +16,7 @@ import {
   SimularAbonoSheet,
 } from '../screens/debts'
 import { MetaFormSheet } from '../screens/goals'
-import { HoyScreen, PlanPrimaSheet } from '../screens/hoy'
+import { HoyScreen, MarcarPagoSheet, PlanPrimaSheet } from '../screens/hoy'
 import { CierreQuincenaSheet } from '../screens/hoy/CierreQuincenaSheet'
 import { AnalizarMensajeSheet } from '../screens/inbox/AnalizarMensajeSheet'
 import { BandejaSheet } from '../screens/inbox/BandejaSheet'
@@ -303,6 +303,11 @@ const RootNavigatorContent = memo(function RootNavigatorContent({
         <Root.Screen
           name="PlanPrimaSheet"
           component={PlanPrimaSheet}
+          options={{ ...sheetOptions, presentation: 'modal' }}
+        />
+        <Root.Screen
+          name="MarcarPagoSheet"
+          component={MarcarPagoSheet}
           options={{ ...sheetOptions, presentation: 'modal' }}
         />
         <Root.Screen

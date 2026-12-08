@@ -1,8 +1,9 @@
 import { Reminders } from 'app-reminders'
 import { useNavigation } from 'nitro-ui-navigation'
 import { useCallback, useEffect, useState } from 'react'
+import type { ReminderAction } from '../domain/reminders'
 import type { RootStackParamList, StackNavigationProp } from '../navigation/types'
-import { useReminderPlan } from './financialSelectors'
+import { useReminderPlan, useTodayISO } from './financialSelectors'
 
 const LINK_DELAY_MS = 180
 
@@ -10,6 +11,7 @@ const LINK_DELAY_MS = 180
 export function ReminderSync() {
   const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const plan = useReminderPlan()
+  const todayISO = useTodayISO()
   const [reminders] = useState(() => new Reminders())
 
   const openLink = useCallback(
@@ -37,17 +39,51 @@ export function ReminderSync() {
     [navigation],
   )
 
+  const openAction = useCallback(
+    (raw: string): boolean => {
+      let action: ReminderAction
+      try {
+        action = JSON.parse(raw) as ReminderAction
+      } catch {
+        return false
+      }
+      if (action.type !== 'mark_paid' || typeof action.occurrenceKey !== 'string') return false
+      if (action.occurrenceKey.length === 0) return false
+      setTimeout(() => {
+        navigation.navigate('MarcarPagoSheet', {
+          occurrenceKey: action.occurrenceKey,
+          fallbackTitle: typeof action.title === 'string' ? action.title : 'Pago',
+          fallbackAmount: Number.isFinite(action.amount) ? action.amount : 0,
+          fallbackDateISO:
+            typeof action.dateISO === 'string' && action.dateISO.length > 0
+              ? action.dateISO
+              : todayISO,
+        })
+      }, LINK_DELAY_MS)
+      return true
+    },
+    [navigation, todayISO],
+  )
+
+  const handleOpened = useCallback(() => {
+    try {
+      const rawAction = reminders.takeOpenedAction()
+      if (rawAction.length > 0 && openAction(rawAction)) return
+    } catch {
+      // An older native build may not expose actions.
+    }
+    try {
+      openLink(reminders.takeOpenedDeepLink())
+    } catch {
+      // Ignore a notification opened while the native module is unavailable.
+    }
+  }, [openAction, openLink, reminders])
+
   useEffect(() => {
     try {
       if (!reminders.isSupported()) return
-      reminders.setOnReminderOpened(() => {
-        try {
-          openLink(reminders.takeOpenedDeepLink())
-        } catch {
-          // Ignore a notification opened while the native module is unavailable.
-        }
-      })
-      openLink(reminders.takeOpenedDeepLink())
+      reminders.setOnReminderOpened(handleOpened)
+      handleOpened()
       return () => {
         try {
           reminders.clearOnReminderOpened()
@@ -58,7 +94,7 @@ export function ReminderSync() {
     } catch {
       return
     }
-  }, [openLink, reminders])
+  }, [handleOpened, reminders])
 
   useEffect(() => {
     try {
