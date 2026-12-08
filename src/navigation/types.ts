@@ -51,6 +51,7 @@ export type RootStackParamList = {
   SalarioNetoSheet: undefined
   VacacionesSheet: undefined
   LiquidacionSheet: undefined
+  HorasExtraSheet: undefined
 }
 
 export type RootTabParamList = {

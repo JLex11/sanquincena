@@ -28,6 +28,7 @@ import { RespaldoJsonSheet } from '../screens/movements/RespaldoJsonSheet'
 import { TransferirBolsillosSheet } from '../screens/movements/TransferirBolsillosSheet'
 import { OnboardingScreen } from '../screens/onboarding'
 import {
+  HorasExtraSheet,
   LiquidacionSheet,
   PayrollConfigSheet,
   PrestacionDetalleSheet,
@@ -282,6 +283,11 @@ const RootNavigatorContent = memo(function RootNavigatorContent({
         <Root.Screen
           name="LiquidacionSheet"
           component={LiquidacionSheet}
+          options={{ ...sheetOptions, presentation: 'modal' }}
+        />
+        <Root.Screen
+          name="HorasExtraSheet"
+          component={HorasExtraSheet}
           options={{ ...sheetOptions, presentation: 'modal' }}
         />
         <Root.Screen

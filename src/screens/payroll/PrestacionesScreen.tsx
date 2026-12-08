@@ -558,6 +558,14 @@ export function PrestacionesScreen() {
             <Divider />
             <View layout={{ paddingHorizontal: spacing.lg }}>
               <OtherCalculationRow
+                title="Horas extra y recargos"
+                detail="Calcula recargos nocturnos, extras y dominicales con tu salario."
+                onPress={() => navigation.navigate('HorasExtraSheet')}
+              />
+            </View>
+            <Divider />
+            <View layout={{ paddingHorizontal: spacing.lg }}>
+              <OtherCalculationRow
                 title="Vacaciones"
                 detail={`${calculation.vacations.balanceDays.toFixed(1)} días hábiles · ${formatCOP(calculation.vacations.amount)}`}
                 onPress={() => navigation.navigate('VacacionesSheet')}

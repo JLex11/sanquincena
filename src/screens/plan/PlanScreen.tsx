@@ -463,6 +463,12 @@ export function PlanScreen() {
             />
             <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
             <PlanLink
+              title="Horas extra"
+              subtitle="Recargos nocturnos, domingos y festivos"
+              onPress={() => rootNavigation.navigate('HorasExtraSheet')}
+            />
+            <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+            <PlanLink
               title="Colchón"
               subtitle="El saldo que quieres proteger"
               value={formatCOP(state.liquidityFloor, { compact: true })}

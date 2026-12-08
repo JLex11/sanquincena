@@ -1,3 +1,4 @@
+export { HorasExtraSheet } from './HorasExtraSheet'
 export { LiquidacionSheet } from './LiquidacionSheet'
 export { PayrollConfigSheet } from './PayrollConfigSheet'
 export { PayrollSummaryCard } from './PayrollSummaryCard'
