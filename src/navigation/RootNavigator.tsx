@@ -5,6 +5,7 @@ import {
   defaultBackTransition,
   NavigationContainer,
 } from 'nitro-ui-navigation'
+import { memo, useState } from 'react'
 import { icons } from '../assets/icons'
 import { AssistantScreen } from '../screens/assistant'
 import {
@@ -14,13 +15,18 @@ import {
   PorCobrarFormSheet,
   SimularAbonoSheet,
 } from '../screens/debts'
+import { MetaFormSheet } from '../screens/goals'
+import { HoyScreen, PlanPrimaSheet } from '../screens/hoy'
+import { CierreQuincenaSheet } from '../screens/hoy/CierreQuincenaSheet'
 import { AnalizarMensajeSheet } from '../screens/inbox/AnalizarMensajeSheet'
 import { BandejaSheet } from '../screens/inbox/BandejaSheet'
 import { ConfigurarBolsilloSheet } from '../screens/movements/ConfigurarBolsilloSheet'
+import { ControlSheet } from '../screens/movements/ControlSheet'
 import { MovimientoFormSheet } from '../screens/movements/MovimientoFormSheet'
 import { MovimientosYBolsillosScreen } from '../screens/movements/MovimientosYBolsillosScreen'
 import { RespaldoJsonSheet } from '../screens/movements/RespaldoJsonSheet'
 import { TransferirBolsillosSheet } from '../screens/movements/TransferirBolsillosSheet'
+import { OnboardingScreen } from '../screens/onboarding'
 import {
   LiquidacionSheet,
   PayrollConfigSheet,
@@ -29,33 +35,34 @@ import {
   SalarioNetoSheet,
   VacacionesSheet,
 } from '../screens/payroll'
-import { PerfilConfigScreen } from '../screens/profile'
+import { DeudaPlanSheet, MetasScreen, PlanScreen } from '../screens/plan'
+import { PerfilConfigScreen, RecordatoriosSheet } from '../screens/profile'
 import { ComprobanteReviewScreen } from '../screens/receipts/ComprobanteReviewScreen'
 import { ComprobantesScreen } from '../screens/receipts/ComprobantesScreen'
 import { EscanearComprobanteScreen } from '../screens/receipts/EscanearComprobanteScreen'
-import { AjustarSaldoSheet, EditarPisoSheet, ResumenScreen, WhatIfSheet } from '../screens/resumen'
+import { AjustarSaldoSheet, EditarPisoSheet, WhatIfSheet } from '../screens/resumen'
 import {
   ExcepcionPuntualSheet,
   LineaTemporalScreen,
   MovimientoDetalleScreen,
 } from '../screens/timeline'
+import { useFinancialPreferences, useFinancialState } from '../state/financialSelectors'
 import { ReceiptShareSync } from '../state/ReceiptShareSync'
+import { ReminderSync } from '../state/ReminderSync'
 import { radii } from '../theme/tokens'
 import type {
-  DebtsStackParamList,
-  MovementsStackParamList,
-  ResumenStackParamList,
+  HoyStackParamList,
+  PlanStackParamList,
+  PlataStackParamList,
   RootStackParamList,
   RootTabParamList,
-  TimelineStackParamList,
 } from './types'
 
 const Root = createStackNavigator<RootStackParamList>()
 const Tab = createBottomTabNavigator<RootTabParamList>()
-const Resumen = createStackNavigator<ResumenStackParamList>()
-const Timeline = createStackNavigator<TimelineStackParamList>()
-const Debts = createStackNavigator<DebtsStackParamList>()
-const Movements = createStackNavigator<MovementsStackParamList>()
+const Hoy = createStackNavigator<HoyStackParamList>()
+const Plan = createStackNavigator<PlanStackParamList>()
+const Plata = createStackNavigator<PlataStackParamList>()
 
 // Leaving onAndroidBackPress unset lets the native stack handle Back and its
 // predictive gesture, including cancelling an incomplete gesture.
@@ -70,34 +77,40 @@ const sheetOptions = {
   sheetCornerRadius: radii['2xl'],
 }
 
-function ResumenStack() {
+function HoyStack() {
   return (
-    <Resumen.Navigator screenOptions={stackOptions}>
-      <Resumen.Screen name="ResumenHome" component={ResumenScreen} />
-      <Resumen.Screen
+    <Hoy.Navigator screenOptions={stackOptions}>
+      <Hoy.Screen name="HoyHome" component={HoyScreen} />
+      <Hoy.Screen
+        name="CierreQuincenaSheet"
+        component={CierreQuincenaSheet}
+        options={{ ...sheetOptions, presentation: 'modal' }}
+      />
+      <Hoy.Screen
         name="AjustarSaldoSheet"
         component={AjustarSaldoSheet}
         options={{ ...sheetOptions, presentation: 'modal' }}
       />
-      <Resumen.Screen
+      <Hoy.Screen
         name="EditarPisoSheet"
         component={EditarPisoSheet}
         options={{ ...sheetOptions, presentation: 'modal' }}
       />
-      <Resumen.Screen
+      <Hoy.Screen
         name="WhatIfSheet"
         component={WhatIfSheet}
         options={{ ...sheetOptions, presentation: 'modal' }}
       />
-    </Resumen.Navigator>
+    </Hoy.Navigator>
   )
 }
 
-function TimelineStack() {
+function PlanStack() {
   return (
-    <Timeline.Navigator screenOptions={stackOptions}>
-      <Timeline.Screen name="LineaTemporalHome" component={LineaTemporalScreen} />
-      <Timeline.Screen
+    <Plan.Navigator screenOptions={stackOptions}>
+      <Plan.Screen name="PlanHome" component={PlanScreen} />
+      <Plan.Screen name="LineaTemporalHome" component={LineaTemporalScreen} />
+      <Plan.Screen
         name="MovimientoDetalle"
         component={MovimientoDetalleScreen}
         options={({ route }) => ({
@@ -105,20 +118,13 @@ function TimelineStack() {
           sharedElementId: `event-${route.params.occurrenceKey}`,
         })}
       />
-      <Timeline.Screen
+      <Plan.Screen
         name="ExcepcionPuntualSheet"
         component={ExcepcionPuntualSheet}
         options={{ ...sheetOptions, presentation: 'modal' }}
       />
-    </Timeline.Navigator>
-  )
-}
-
-function DebtsStack() {
-  return (
-    <Debts.Navigator screenOptions={stackOptions}>
-      <Debts.Screen name="DeudasHome" component={DeudasYPorCobrarScreen} />
-      <Debts.Screen
+      <Plan.Screen name="DeudasHome" component={DeudasYPorCobrarScreen} />
+      <Plan.Screen
         name="DeudaDetalle"
         component={DeudaDetalleScreen}
         options={({ route }) => ({
@@ -126,25 +132,46 @@ function DebtsStack() {
           sharedElementId: `debt-${route.params.debtId}`,
         })}
       />
-      <Debts.Screen
+      <Plan.Screen
         name="SimularAbonoSheet"
         component={SimularAbonoSheet}
         options={{ ...sheetOptions, presentation: 'modal' }}
       />
-    </Debts.Navigator>
+      <Plan.Screen
+        name="WhatIfSheet"
+        component={WhatIfSheet}
+        options={{ ...sheetOptions, presentation: 'modal' }}
+      />
+      <Plan.Screen
+        name="EditarPisoSheet"
+        component={EditarPisoSheet}
+        options={{ ...sheetOptions, presentation: 'modal' }}
+      />
+      <Plan.Screen name="MetasHome" component={MetasScreen} />
+      <Plan.Screen
+        name="DeudaPlanSheet"
+        component={DeudaPlanSheet}
+        options={{ ...sheetOptions, presentation: 'modal' }}
+      />
+    </Plan.Navigator>
   )
 }
 
-function MovementsStack() {
+function PlataStack() {
   return (
-    <Movements.Navigator screenOptions={stackOptions}>
-      <Movements.Screen name="MovimientosHome" component={MovimientosYBolsillosScreen} />
-      <Movements.Screen
+    <Plata.Navigator screenOptions={stackOptions}>
+      <Plata.Screen name="MovimientosHome" component={MovimientosYBolsillosScreen} />
+      <Plata.Screen
         name="ConfigurarBolsilloSheet"
         component={ConfigurarBolsilloSheet}
         options={{ ...sheetOptions, presentation: 'modal' }}
       />
-    </Movements.Navigator>
+      <Plata.Screen
+        name="ControlSheet"
+        component={ControlSheet}
+        options={{ ...sheetOptions, presentation: 'modal' }}
+      />
+    </Plata.Navigator>
   )
 }
 
@@ -152,39 +179,31 @@ function MainTabs() {
   return (
     <Tab.Navigator>
       <Tab.Screen
-        name="ResumenTab"
-        component={ResumenStack}
+        name="HoyTab"
+        component={HoyStack}
         options={{
-          title: 'Resumen',
+          title: 'Hoy',
           tabBarIcon: Platform.select({
-            ios: { sfSymbol: 'chart.line.uptrend.xyaxis' },
+            ios: { sfSymbol: 'sun.max' },
             android: icons.resumen,
           }),
         }}
       />
       <Tab.Screen
-        name="TimelineTab"
-        component={TimelineStack}
+        name="PlanTab"
+        component={PlanStack}
         options={{
-          title: 'Línea temporal',
+          title: 'Plan',
           tabBarIcon: Platform.select({ ios: { sfSymbol: 'calendar' }, android: icons.timeline }),
         }}
       />
       <Tab.Screen
-        name="DebtsTab"
-        component={DebtsStack}
+        name="PlataTab"
+        component={PlataStack}
         options={{
-          title: 'Deudas',
-          tabBarIcon: Platform.select({ ios: { sfSymbol: 'creditcard' }, android: icons.debts }),
-        }}
-      />
-      <Tab.Screen
-        name="MovementsTab"
-        component={MovementsStack}
-        options={{
-          title: 'Movimientos',
+          title: 'Plata',
           tabBarIcon: Platform.select({
-            ios: { sfSymbol: 'arrow.left.arrow.right' },
+            ios: { sfSymbol: 'wallet.pass' },
             android: icons.movements,
           }),
         }}
@@ -199,19 +218,36 @@ function MainTabsWithShare() {
     <>
       <MainTabs />
       <ReceiptShareSync />
+      <ReminderSync />
     </>
   )
 }
 
-export function RootNavigator() {
+interface RootNavigatorContentProps {
+  initialRouteName: 'Onboarding' | 'MainTabs'
+}
+
+/**
+ * Memoized so a financial commit does not re-render the whole navigation tree
+ * just because the wrapper read the state to decide the first route.
+ */
+const RootNavigatorContent = memo(function RootNavigatorContent({
+  initialRouteName,
+}: RootNavigatorContentProps) {
   return (
     <NavigationContainer>
-      <Root.Navigator screenOptions={stackOptions}>
+      <Root.Navigator screenOptions={stackOptions} initialRouteName={initialRouteName}>
+        <Root.Screen name="Onboarding" component={OnboardingScreen} options={stackOptions} />
         <Root.Screen name="MainTabs" component={MainTabsWithShare} />
         <Root.Screen
           name="PerfilConfig"
           component={PerfilConfigScreen}
           options={{ headerShown: true, title: 'Perfil y configuración' }}
+        />
+        <Root.Screen
+          name="RecordatoriosSheet"
+          component={RecordatoriosSheet}
+          options={{ ...sheetOptions, presentation: 'modal' }}
         />
         <Root.Screen
           name="Prestaciones"
@@ -246,6 +282,16 @@ export function RootNavigator() {
         <Root.Screen
           name="RespaldoJsonSheet"
           component={RespaldoJsonSheet}
+          options={{ ...sheetOptions, presentation: 'modal' }}
+        />
+        <Root.Screen
+          name="MetaFormSheet"
+          component={MetaFormSheet}
+          options={{ ...sheetOptions, presentation: 'modal' }}
+        />
+        <Root.Screen
+          name="PlanPrimaSheet"
+          component={PlanPrimaSheet}
           options={{ ...sheetOptions, presentation: 'modal' }}
         />
         <Root.Screen
@@ -310,4 +356,13 @@ export function RootNavigator() {
       </Root.Navigator>
     </NavigationContainer>
   )
+})
+
+export function RootNavigator() {
+  const state = useFinancialState()
+  const preferences = useFinancialPreferences()
+  const [initialRouteName] = useState<'Onboarding' | 'MainTabs'>(() =>
+    !state.initialized && !preferences.onboardingDismissed ? 'Onboarding' : 'MainTabs',
+  )
+  return <RootNavigatorContent initialRouteName={initialRouteName} />
 }

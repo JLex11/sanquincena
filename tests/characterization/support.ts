@@ -633,6 +633,11 @@ export function produceStorageGoldens(modules: DomainModules): Record<string, un
     themeMode: 'dark',
     defaultHorizonDays: 90,
     quickAddOverlayEnabled: true,
+    experience: 'simple',
+    experienceChosen: true,
+    onboardingDismissed: false,
+    remindersEnabled: false,
+    hideAmountsInNotifications: false,
   })
   results.preferencesRoundTrip = storage.loadPreferences(preferences)
 

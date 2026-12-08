@@ -9,6 +9,7 @@ import {
 import {
   type AppliedPlanInstallment,
   type AppPreferences,
+  type Budget,
   type CardInstallmentPlan,
   type CardPaymentStrategy,
   type Debt,
@@ -16,6 +17,7 @@ import {
   type DebtStatementOverride,
   type ExtraPaymentRecord,
   type FinancialState,
+  type Goal,
   type ImportBackupResult,
   type LedgerEntry,
   type LedgerEntryKind,
@@ -72,8 +74,8 @@ const VALID_LEDGER_KINDS: ReadonlySet<string> = new Set<LedgerEntryKind>([
   'balance_adjustment',
 ])
 
-/** Imports accept only the current schema: there is no data migration. */
-const OUTDATED_SCHEMA_ERROR = 'Respaldo de una versión anterior; esta versión no migra datos.'
+/** v3 documents migrate to v4 by adding an empty goals list. Older versions do not. */
+const OUTDATED_SCHEMA_ERROR = 'Respaldo de una versión anterior; solo se migra desde la versión 3.'
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
@@ -231,6 +233,24 @@ function isFastReceivable(value: unknown): value is Receivable {
   )
 }
 
+function isFastGoal(value: unknown, pocketIds: ReadonlySet<string>): value is Goal {
+  if (!isPlainObject(value)) return false
+  return (
+    typeof value.id === 'string' &&
+    value.id.trim() !== '' &&
+    typeof value.title === 'string' &&
+    value.title.trim() !== '' &&
+    isFiniteNumber(value.targetAmount) &&
+    value.targetAmount >= 0 &&
+    (value.targetDateISO === undefined || isFastISODate(value.targetDateISO)) &&
+    typeof value.pocketId === 'string' &&
+    pocketIds.has(value.pocketId) &&
+    isFastISODate(value.createdAtISO) &&
+    (value.status === 'active' || value.status === 'done' || value.status === 'archived') &&
+    (value.archivedAtISO === undefined || isFastISODate(value.archivedAtISO))
+  )
+}
+
 function isFastTransfer(value: unknown, pocketIds: ReadonlySet<string>): value is PocketTransfer {
   if (!isPlainObject(value)) return false
   return (
@@ -376,6 +396,14 @@ export function parseStoredFinancialState(rawJson: string): FinancialState | und
   if (!Array.isArray(parsed.receivables) || !parsed.receivables.every(isFastReceivable)) {
     return undefined
   }
+  if (parsed.goals !== undefined) {
+    if (
+      !Array.isArray(parsed.goals) ||
+      !parsed.goals.every((goal) => isFastGoal(goal, pocketIds))
+    ) {
+      return undefined
+    }
+  }
   return parsed as unknown as FinancialState
 }
 
@@ -394,6 +422,7 @@ export function createEmptyFinancialState(todayISO: string = todayISODate()): Fi
     transfers: [],
     debts: [],
     receivables: [],
+    goals: [],
   }
 }
 
@@ -570,6 +599,7 @@ export function createSampleFinancialState(todayISO: string = todayISODate()): F
         collected: false,
       },
     ],
+    goals: [],
   }
 }
 
@@ -1348,9 +1378,70 @@ function validateLedgerEntry(
   return { ok: true, value: entry }
 }
 
+function validateGoal(
+  raw: unknown,
+  index: number,
+  pocketIds: ReadonlySet<string>,
+): { ok: true; value: Goal } | { ok: false; error: string } {
+  if (!isPlainObject(raw)) {
+    return { ok: false, error: `Meta #${index + 1} inválida.` }
+  }
+  const id = hasOwn(raw, 'id') ? raw.id : undefined
+  const title = hasOwn(raw, 'title') ? raw.title : undefined
+  const targetAmount = hasOwn(raw, 'targetAmount') ? raw.targetAmount : undefined
+  const targetDateISO = hasOwn(raw, 'targetDateISO') ? raw.targetDateISO : undefined
+  const pocketId = hasOwn(raw, 'pocketId') ? raw.pocketId : undefined
+  const createdAtISO = hasOwn(raw, 'createdAtISO') ? raw.createdAtISO : undefined
+  const status = hasOwn(raw, 'status') ? raw.status : undefined
+  const archivedAtISO = hasOwn(raw, 'archivedAtISO') ? raw.archivedAtISO : undefined
+
+  if (typeof id !== 'string' || id.trim() === '') {
+    return { ok: false, error: `La meta #${index + 1} requiere identificador.` }
+  }
+  if (typeof title !== 'string' || title.trim() === '') {
+    return { ok: false, error: `Título inválido en meta "${id}".` }
+  }
+  if (!isFiniteNumber(targetAmount) || targetAmount < 0) {
+    return { ok: false, error: `Monto objetivo inválido en meta "${id}".` }
+  }
+  if (targetDateISO !== undefined && !isValidISODate(targetDateISO)) {
+    return { ok: false, error: `Fecha objetivo inválida en meta "${id}".` }
+  }
+  if (typeof pocketId !== 'string' || !pocketIds.has(pocketId)) {
+    return { ok: false, error: `Bolsillo inválido en meta "${id}".` }
+  }
+  if (!isValidISODate(createdAtISO)) {
+    return { ok: false, error: `Fecha de creación inválida en meta "${id}".` }
+  }
+  if (status !== 'active' && status !== 'done' && status !== 'archived') {
+    return { ok: false, error: `Estado inválido en meta "${id}".` }
+  }
+  if (archivedAtISO !== undefined && !isValidISODate(archivedAtISO)) {
+    return { ok: false, error: `Fecha de archivo inválida en meta "${id}".` }
+  }
+
+  return {
+    ok: true,
+    value: {
+      id,
+      title: title.trim(),
+      targetAmount,
+      pocketId,
+      createdAtISO,
+      status,
+      ...(targetDateISO !== undefined ? { targetDateISO } : {}),
+      ...(archivedAtISO !== undefined ? { archivedAtISO } : {}),
+    },
+  }
+}
+
 function validateFinancialStateObject(
   raw: Record<string, unknown>,
 ): { ok: true; value: FinancialState } | { ok: false; error: string } {
+  // v3 → v4: goals are the only new field, so an empty list is a lossless migration.
+  if (raw.schemaVersion === 3) {
+    raw = { ...raw, schemaVersion: SCHEMA_VERSION, goals: [] }
+  }
   const schemaVersion = hasOwn(raw, 'schemaVersion') ? raw.schemaVersion : undefined
   if (schemaVersion !== SCHEMA_VERSION) {
     if (typeof schemaVersion === 'number' && schemaVersion < SCHEMA_VERSION) {
@@ -1384,6 +1475,7 @@ function validateFinancialStateObject(
   const transfersRaw = hasOwn(raw, 'transfers') ? raw.transfers : undefined
   const debtsRaw = hasOwn(raw, 'debts') ? raw.debts : undefined
   const receivablesRaw = hasOwn(raw, 'receivables') ? raw.receivables : undefined
+  const goalsRaw = hasOwn(raw, 'goals') ? raw.goals : []
 
   if (typeof initialized !== 'boolean') {
     return { ok: false, error: 'El campo "initialized" debe ser booleano.' }
@@ -1662,6 +1754,28 @@ function validateFinancialStateObject(
     }
   }
 
+  if (!Array.isArray(goalsRaw)) {
+    return { ok: false, error: 'La lista de metas es inválida.' }
+  }
+  const goals: Goal[] = []
+  const goalIds = new Set<string>()
+  const goalPocketIds = new Set<string>()
+  for (let i = 0; i < goalsRaw.length; i++) {
+    const parsedGoal = validateGoal(goalsRaw[i], i, pocketIds)
+    if (!parsedGoal.ok) return parsedGoal
+    if (goalIds.has(parsedGoal.value.id)) {
+      return { ok: false, error: `Identificador de meta duplicado: "${parsedGoal.value.id}".` }
+    }
+    if (parsedGoal.value.status === 'active') {
+      if (goalPocketIds.has(parsedGoal.value.pocketId)) {
+        return { ok: false, error: 'Dos metas activas no pueden compartir el mismo bolsillo.' }
+      }
+      goalPocketIds.add(parsedGoal.value.pocketId)
+    }
+    goalIds.add(parsedGoal.value.id)
+    goals.push(parsedGoal.value)
+  }
+
   const state: FinancialState = {
     schemaVersion: SCHEMA_VERSION,
     initialized,
@@ -1678,6 +1792,7 @@ function validateFinancialStateObject(
     transfers,
     debts,
     receivables,
+    goals,
   }
   if (lastReconciledAt !== undefined) {
     state.lastReconciledAt = lastReconciledAt
@@ -1704,6 +1819,16 @@ function validatePreferences(
   const quickAddOverlayEnabled = hasOwn(raw, 'quickAddOverlayEnabled')
     ? raw.quickAddOverlayEnabled
     : false
+  const experience = hasOwn(raw, 'experience') ? raw.experience : 'simple'
+  const experienceChosen = hasOwn(raw, 'experienceChosen') ? raw.experienceChosen : false
+  const onboardingDismissed = hasOwn(raw, 'onboardingDismissed') ? raw.onboardingDismissed : false
+  const payCycleDaysRaw = hasOwn(raw, 'payCycleDays') ? raw.payCycleDays : undefined
+  const closingsSeenRaw = hasOwn(raw, 'closingsSeen') ? raw.closingsSeen : undefined
+  const budgetsRaw = hasOwn(raw, 'budgets') ? raw.budgets : undefined
+  const remindersEnabledRaw = hasOwn(raw, 'remindersEnabled') ? raw.remindersEnabled : false
+  const hideAmountsRaw = hasOwn(raw, 'hideAmountsInNotifications')
+    ? raw.hideAmountsInNotifications
+    : false
 
   if (typeof themeMode !== 'string' || !VALID_THEME_MODES.has(themeMode)) {
     return { ok: false, error: 'El modo de tema en preferencias es inválido.' }
@@ -1714,6 +1839,63 @@ function validatePreferences(
   if (typeof quickAddOverlayEnabled !== 'boolean') {
     return { ok: false, error: 'La preferencia del botón flotante es inválida.' }
   }
+  if (experience !== 'simple' && experience !== 'advanced') {
+    return { ok: false, error: 'El modo de experiencia es inválido.' }
+  }
+  if (typeof experienceChosen !== 'boolean' || typeof onboardingDismissed !== 'boolean') {
+    return { ok: false, error: 'Las banderas de onboarding son inválidas.' }
+  }
+  if (typeof remindersEnabledRaw !== 'boolean' || typeof hideAmountsRaw !== 'boolean') {
+    return { ok: false, error: 'Las preferencias de recordatorios son inválidas.' }
+  }
+  let budgets: Budget[] | undefined
+  if (budgetsRaw !== undefined) {
+    if (!Array.isArray(budgetsRaw) || budgetsRaw.length > 20) {
+      return { ok: false, error: 'Los sobres del respaldo son inválidos.' }
+    }
+    const byCategory = new Map<string, Budget>()
+    for (const item of budgetsRaw) {
+      if (!isPlainObject(item)) {
+        return { ok: false, error: 'Un sobre del respaldo es inválido.' }
+      }
+      const category = hasOwn(item, 'category') ? item.category : undefined
+      const monthlyLimit = hasOwn(item, 'monthlyLimit') ? item.monthlyLimit : undefined
+      if (typeof category !== 'string' || category.trim() === '') {
+        return { ok: false, error: 'Un sobre del respaldo no tiene categoría.' }
+      }
+      if (!isFiniteNumber(monthlyLimit) || monthlyLimit < 0) {
+        return { ok: false, error: `Límite inválido en el sobre "${category}".` }
+      }
+      if (byCategory.has(category.trim())) {
+        return { ok: false, error: `Sobre duplicado: "${category}".` }
+      }
+      byCategory.set(category.trim(), { category: category.trim(), monthlyLimit })
+    }
+    budgets = [...byCategory.values()]
+  }
+  let closingsSeen: string[] | undefined
+  if (closingsSeenRaw !== undefined) {
+    if (
+      !Array.isArray(closingsSeenRaw) ||
+      closingsSeenRaw.length > 12 ||
+      !closingsSeenRaw.every((key) => typeof key === 'string' && key.trim().length > 0)
+    ) {
+      return { ok: false, error: 'Los cierres vistos son inválidos.' }
+    }
+    closingsSeen = Array.from(new Set(closingsSeenRaw))
+  }
+  let payCycleDays: number[] | undefined
+  if (payCycleDaysRaw !== undefined) {
+    if (
+      !Array.isArray(payCycleDaysRaw) ||
+      payCycleDaysRaw.length === 0 ||
+      payCycleDaysRaw.length > 4 ||
+      !payCycleDaysRaw.every((day) => isIntInRange(day, 1, 31))
+    ) {
+      return { ok: false, error: 'Los días de pago son inválidos.' }
+    }
+    payCycleDays = Array.from(new Set(payCycleDaysRaw)).sort((a, b) => a - b)
+  }
 
   return {
     ok: true,
@@ -1721,6 +1903,14 @@ function validatePreferences(
       themeMode: themeMode as ThemeMode,
       defaultHorizonDays,
       quickAddOverlayEnabled,
+      experience,
+      experienceChosen,
+      onboardingDismissed,
+      ...(payCycleDays !== undefined ? { payCycleDays } : {}),
+      ...(closingsSeen !== undefined ? { closingsSeen } : {}),
+      ...(budgets !== undefined ? { budgets } : {}),
+      remindersEnabled: remindersEnabledRaw,
+      hideAmountsInNotifications: hideAmountsRaw,
     },
   }
 }
@@ -1757,8 +1947,8 @@ export function importBackupJson(rawJson: string): ImportBackupResult {
 
   if (hasWrappedState) {
     const outerVersion = hasOwn(parsed, 'schemaVersion') ? parsed.schemaVersion : undefined
-    if (outerVersion !== SCHEMA_VERSION) {
-      if (typeof outerVersion === 'number' && outerVersion < SCHEMA_VERSION) {
+    if (outerVersion !== SCHEMA_VERSION && outerVersion !== 3) {
+      if (typeof outerVersion === 'number' && outerVersion < 3) {
         return { ok: false, error: OUTDATED_SCHEMA_ERROR }
       }
       return {

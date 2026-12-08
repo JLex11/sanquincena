@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 3 as const
+export const SCHEMA_VERSION = 4 as const
 
 /** Pocket ids are dynamic. 'operating' is the protected system pocket. */
 export type PocketId = string
@@ -307,6 +307,20 @@ export interface ScenarioDebtOutcome {
   totalPrincipal: number
 }
 
+/** A savings goal. Its progress is always the linked pocket balance. */
+export interface Goal {
+  id: string
+  title: string
+  targetAmount: number
+  /** Missing when the user has no deadline yet. */
+  targetDateISO?: string
+  /** Pocket that holds the saved money; deleting a goal keeps the pocket. */
+  pocketId: PocketId
+  createdAtISO: string
+  status: 'active' | 'done' | 'archived'
+  archivedAtISO?: string
+}
+
 export interface FinancialState {
   schemaVersion: typeof SCHEMA_VERSION
   initialized: boolean
@@ -342,17 +356,44 @@ export interface FinancialState {
   transfers: PocketTransfer[]
   debts: Debt[]
   receivables: Receivable[]
+  /** Savings goals. Optional so v3 documents normalize without a rebuild. */
+  goals?: Goal[]
   /** Optional employment profile for Colombian social benefits. */
   payroll?: PayrollProfile
 }
 
 export type ThemeMode = 'light' | 'dark' | 'auto'
 
+/** Simple hides scenarios, rates, occurrences and legal payroll details. */
+export type ExperienceMode = 'simple' | 'advanced'
+
+/** Monthly envelope for one expense category. */
+export interface Budget {
+  category: string
+  monthlyLimit: number
+}
+
 export interface AppPreferences {
   themeMode: ThemeMode
   defaultHorizonDays: 90 | 365
   /** Android-only. Keeps the quick-add bubble above other apps. */
   quickAddOverlayEnabled: boolean
+  /** Copy and surface density. New installs start simple. */
+  experience: ExperienceMode
+  /** False until the first load decides simple vs advanced for this install. */
+  experienceChosen: boolean
+  /** Paydays chosen when no salary rule exists yet, e.g. [15, 30]. */
+  payCycleDays?: number[]
+  /** Set after the onboarding flow or when the user skips it. */
+  onboardingDismissed: boolean
+  /** Closing period keys the user already reviewed, newest last. */
+  closingsSeen?: string[]
+  /** Monthly expense envelopes. Optional so old preferences keep loading. */
+  budgets?: Budget[]
+  /** In-app reminder plan. Native scheduling arrives in a later native slice. */
+  remindersEnabled?: boolean
+  /** Hide COP amounts from reminder bodies. */
+  hideAmountsInNotifications?: boolean
 }
 
 /** Legal parameters a user can override for one calendar year. */

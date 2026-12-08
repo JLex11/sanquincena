@@ -21,6 +21,8 @@ export interface PocketCarouselProps {
   pockets: readonly Pocket[]
   onSelect: (pocketId: PocketId) => void
   onCreate: () => void
+  /** Simple mode hides rates and calls the balance what it is. */
+  showRate?: boolean
 }
 
 interface PocketCardData {
@@ -222,7 +224,12 @@ function isPocketCardContentEqual(oldItem: PocketCardItem, newItem: PocketCardIt
  * Rows are content-compared by the data source so a balance change only rebinds
  * the affected card; the rest keep their recycled native views.
  */
-export function PocketCarousel({ pockets, onSelect, onCreate }: PocketCarouselProps) {
+export function PocketCarousel({
+  pockets,
+  onSelect,
+  onCreate,
+  showRate = true,
+}: PocketCarouselProps) {
   const { spacing, typography } = useTheme()
   const [dataSource] = useState(() =>
     createListDataSource<PocketListTypes>({
@@ -257,11 +264,15 @@ export function PocketCarousel({ pockets, onSelect, onCreate }: PocketCarouselPr
           kind: 'pocket',
           pocketId: pocket.id,
           title: pocket.name,
-          caption: isOperating
-            ? '0% E.A.'
-            : pocket.rateEA > 0
-              ? `${ratePercentLabel(pocket.rateEA)}% E.A.`
-              : 'Sin rendimiento',
+          caption: showRate
+            ? isOperating
+              ? '0% E.A.'
+              : pocket.rateEA > 0
+                ? `${ratePercentLabel(pocket.rateEA)}% E.A.`
+                : 'Sin rendimiento'
+            : isOperating
+              ? 'Gastos del día a día'
+              : 'Ahorro',
           balance: pocket.balance,
           footer: isOperating ? 'Gastos del día a día' : 'Saldo disponible',
           isYield,
@@ -276,7 +287,7 @@ export function PocketCarousel({ pockets, onSelect, onCreate }: PocketCarouselPr
       data: { kind: 'create', isLast: true },
     })
     return cards
-  }, [gap, pockets])
+  }, [gap, pockets, showRate])
 
   const renderers = useMemo<ListRenderers<PocketListTypes>>(
     () => ({

@@ -657,19 +657,104 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
   // ---------------------------------------------------------------------------
   // F17: 4-Tab Native Navigation, Stacks, Predictive Back, Safe Area & Keyboard
   // ---------------------------------------------------------------------------
-  test('F17-T1-01: RootNavigator.tsx renders 4 native tabs inside NavigationContainer', () => {
+  test('F17-T1-01: RootNavigator.tsx renders 3 decision tabs inside NavigationContainer', () => {
     const code = readProjectFile('src/navigation/RootNavigator.tsx')
     const imports = scanImports('src/navigation/RootNavigator.tsx').map((i) => i.path)
     expect(imports).toContain('nitro-ui-navigation')
     expect(code).toContain('createBottomTabNavigator')
     expect(code).toContain('NavigationContainer')
-    expect(code).toContain('ResumenTab')
-    expect(code).toContain('TimelineTab')
-    expect(code).toContain('DebtsTab')
-    expect(code).toContain('MovementsTab')
+    expect(code).toContain('HoyTab')
+    expect(code).toContain('PlanTab')
+    expect(code).toContain('PlataTab')
+    expect(code).not.toContain('ResumenTab')
+    expect(code).not.toContain('TimelineTab')
   })
 
-  test('F17-T1-02: RootNavigator.tsx creates 4 createStackNavigator stacks matching types.ts param lists', () => {
+  test('F17-T1-07: Hoy, Plan and onboarding compose the decision layer', () => {
+    const hoy = readProjectFile('src/screens/hoy/HoyScreen.tsx')
+    expect(hoy).toContain('useSafeToSpend')
+    expect(hoy).toContain('useGoalProgress')
+    expect(hoy).toContain('QuickAddFab')
+
+    const plan = readProjectFile('src/screens/plan/PlanScreen.tsx')
+    expect(plan).toContain('ProjectionChart')
+    expect(plan).toContain('MetasHome')
+
+    const onboarding = readProjectFile('src/screens/onboarding/OnboardingScreen.tsx')
+    expect(onboarding).toContain('completeOnboarding')
+    expect(onboarding).toContain("replace('MainTabs')")
+
+    const selectors = readProjectFile('src/state/financialSelectors.ts')
+    expect(selectors).toContain('useSafeToSpend')
+    expect(selectors).toContain('useCommitments')
+    expect(selectors).toContain('useGoalProgress')
+  })
+
+  test('F21-T1-01: reminders compose payday, commitments, card cutoff and floor', () => {
+    const domain = readProjectFile('src/domain/reminders.ts')
+    expect(domain).toContain('buildReminderPlan')
+    expect(domain).toContain('card_cutoff')
+    expect(domain).toContain('floor_breach')
+
+    const sheet = readProjectFile('src/screens/profile/RecordatoriosSheet.tsx')
+    expect(sheet).toContain('useReminderPlan')
+    expect(sheet).toContain('setReminderSettings')
+  })
+
+  test('F20-T1-01: budgets and subscriptions reuse the ledger and recurrence engines', () => {
+    const budgets = readProjectFile('src/domain/budgets.ts')
+    expect(budgets).toContain('monthlyExpensesByCategory')
+    expect(budgets).toContain('suggestBudgets')
+
+    const sheet = readProjectFile('src/screens/movements/ControlSheet.tsx')
+    expect(sheet).toContain('useRecurrence')
+    expect(sheet).toContain('setBudgets')
+    expect(sheet).toContain('monthlyExpensesByCategory')
+
+    const screen = readProjectFile('src/screens/movements/MovimientosYBolsillosScreen.tsx')
+    expect(screen).toContain('buildBudgetOverview')
+    expect(screen).toContain('ControlSheet')
+  })
+
+  test('F19-T1-01: income allocation is one atomic flow over debt, goal and cash', () => {
+    const domain = readProjectFile('src/domain/incomeAllocation.ts')
+    expect(domain).toContain('applyIncomeAllocation')
+    expect(domain).toContain('recordExtraDebtPaymentInState')
+    expect(domain).toContain('createPocketTransfer')
+    expect(domain).toContain('appendLedgerEntry')
+
+    const sheet = readProjectFile('src/screens/hoy/PlanPrimaSheet.tsx')
+    expect(sheet).toContain('applyIncomeAllocation')
+    expect(sheet).toContain('SelectField')
+
+    const hoy = readProjectFile('src/screens/hoy/HoyScreen.tsx')
+    expect(hoy).toContain('PlanPrimaSheet')
+  })
+
+  test('F18-T1-01: debt plan and payday closing compose existing state', () => {
+    const planSheet = readProjectFile('src/screens/plan/DeudaPlanSheet.tsx')
+    expect(planSheet).toContain('buildDebtPlan')
+    expect(planSheet).toContain('avalanche')
+    expect(planSheet).toContain('snowball')
+
+    const debtPlan = readProjectFile('src/domain/debtPlan.ts')
+    expect(debtPlan).toContain('avalanche')
+    expect(debtPlan).toContain('snowball')
+    expect(debtPlan).toContain('eaToMonthlyRate')
+
+    const closingSheet = readProjectFile('src/screens/hoy/CierreQuincenaSheet.tsx')
+    expect(closingSheet).toContain('dismissClosing')
+    expect(closingSheet).toContain('periodKey')
+
+    const closing = readProjectFile('src/domain/closing.ts')
+    expect(closing).toContain('cashAffected')
+    expect(closing).toContain('effectiveDateISO')
+
+    const hoy = readProjectFile('src/screens/hoy/HoyScreen.tsx')
+    expect(hoy).toContain('useClosingSummary')
+  })
+
+  test('F17-T1-02: RootNavigator.tsx creates stacks matching the Hoy/Plan/Plata param lists', () => {
     const navCode = readProjectFile('src/navigation/RootNavigator.tsx')
     const typesCode = readProjectFile('src/navigation/types.ts')
 
@@ -677,10 +762,9 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     expect(stackCalls.length).toBeGreaterThanOrEqual(4)
 
     expect(typesCode).toContain('RootTabParamList')
-    expect(typesCode).toContain('ResumenStackParamList')
-    expect(typesCode).toContain('TimelineStackParamList')
-    expect(typesCode).toContain('DebtsStackParamList')
-    expect(typesCode).toContain('MovementsStackParamList')
+    expect(typesCode).toContain('HoyStackParamList')
+    expect(typesCode).toContain('PlanStackParamList')
+    expect(typesCode).toContain('PlataStackParamList')
   })
 
   test('F17-T1-03: RootNavigator.tsx enables Android predictive back (androidBackTransition & onAndroidBackPress)', () => {

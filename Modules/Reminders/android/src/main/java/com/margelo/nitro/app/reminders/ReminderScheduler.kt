@@ -1,0 +1,119 @@
+package com.margelo.nitro.app.reminders
+
+import android.app.AlarmManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import org.json.JSONArray
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
+
+/**
+ * Schedules the JS reminder plan with AlarmManager. The plan is replaced as a
+ * whole on every sync, so the native side never accumulates stale alarms.
+ */
+object ReminderScheduler {
+  const val CHANNEL_ID = "sanquincena.reminders"
+  const val EXTRA_ID = "sanquincena.reminder.id"
+  const val EXTRA_TITLE = "sanquincena.reminder.title"
+  const val EXTRA_BODY = "sanquincena.reminder.body"
+  const val EXTRA_DEEP_LINK = "sanquincena.reminder.deepLink"
+  private const val PREFS = "sanquincena.reminders"
+  private const val KEY_IDS = "scheduled_ids"
+  private const val REMINDER_HOUR = 9
+
+  private fun prefs(context: Context) =
+    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+  fun ensureChannel(context: Context) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+    val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    if (manager.getNotificationChannel(CHANNEL_ID) != null) return
+    val channel =
+      NotificationChannel(
+        CHANNEL_ID,
+        "Recordatorios",
+        NotificationManager.IMPORTANCE_DEFAULT,
+      ).apply {
+        description = "Pagos, corte de tarjeta, colchón y cierre de quincena."
+      }
+    manager.createNotificationChannel(channel)
+  }
+
+  fun cancelAll(context: Context) {
+    val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+    val ids = prefs(context).getStringSet(KEY_IDS, emptySet()) ?: emptySet()
+    for (id in ids) {
+      val intent = Intent(context, ReminderReceiver::class.java).setAction(id)
+      val pending =
+        PendingIntent.getBroadcast(
+          context,
+          id.hashCode(),
+          intent,
+          PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
+        )
+      if (pending != null) {
+        alarmManager.cancel(pending)
+        pending.cancel()
+      }
+    }
+    prefs(context).edit().remove(KEY_IDS).apply()
+  }
+
+  fun sync(context: Context, planJson: String) {
+    cancelAll(context)
+    ensureChannel(context)
+    val array = runCatching { JSONArray(planJson) }.getOrNull() ?: return
+    val formatter = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }
+    val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+    val scheduled = mutableSetOf<String>()
+
+    for (index in 0 until array.length()) {
+      val item = array.optJSONObject(index) ?: continue
+      val id = item.optString("id")
+      if (id.isBlank()) continue
+      val dateISO = item.optString("dateISO")
+      val date = runCatching { formatter.parse(dateISO) }.getOrNull() ?: continue
+      val calendar =
+        Calendar.getInstance().apply {
+          time = date
+          set(Calendar.HOUR_OF_DAY, REMINDER_HOUR)
+          set(Calendar.MINUTE, 0)
+          set(Calendar.SECOND, 0)
+          set(Calendar.MILLISECOND, 0)
+        }
+      if (calendar.timeInMillis <= System.currentTimeMillis()) continue
+
+      val intent =
+        Intent(context, ReminderReceiver::class.java).apply {
+          action = id
+          putExtra(EXTRA_ID, id)
+          putExtra(EXTRA_TITLE, item.optString("title"))
+          putExtra(EXTRA_BODY, item.optString("body"))
+          putExtra(EXTRA_DEEP_LINK, item.optString("deepLink"))
+        }
+      val pending =
+        PendingIntent.getBroadcast(
+          context,
+          id.hashCode(),
+          intent,
+          PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        alarmManager.setAndAllowWhileIdle(
+          AlarmManager.RTC_WAKEUP,
+          calendar.timeInMillis,
+          pending,
+        )
+      } else {
+        alarmManager.set(AlarmManager.RTC_WAKEUP, calendar.timeInMillis, pending)
+      }
+      scheduled.add(id)
+    }
+    prefs(context).edit().putStringSet(KEY_IDS, scheduled).apply()
+  }
+}

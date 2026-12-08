@@ -10,7 +10,7 @@ import { createDefaultPockets, OPERATING_POCKET_ID } from '../pockets'
 import { type AppPreferences, type FinancialState, type Pocket, SCHEMA_VERSION } from '../types'
 
 const TODAY = '2026-03-15'
-const OUTDATED_SCHEMA_ERROR = 'Respaldo de una versión anterior; esta versión no migra datos.'
+const OUTDATED_SCHEMA_ERROR = 'Respaldo de una versión anterior; solo se migra desde la versión 3.'
 
 function pocket(
   id: string,
@@ -291,6 +291,11 @@ describe('backup', () => {
       themeMode: 'dark',
       defaultHorizonDays: 90,
       quickAddOverlayEnabled: false,
+      experience: 'simple',
+      experienceChosen: true,
+      onboardingDismissed: false,
+      remindersEnabled: false,
+      hideAmountsInNotifications: false,
     }
     const result = importBackupJson(exportBackupJson(state, prefs))
 
@@ -307,6 +312,17 @@ describe('backup', () => {
       remunerated: -300_000,
       'pk-1': 300_000,
     })
+  })
+
+  test('migrates a v3 document to v4 by adding an empty goals list', () => {
+    const state = createDynamicPocketState()
+    const { goals: _goals, ...withoutGoals } = state
+    const legacy = JSON.stringify({ ...withoutGoals, schemaVersion: 3 })
+    const result = importBackupJson(legacy)
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.state.schemaVersion).toBe(SCHEMA_VERSION)
+    expect(result.state.goals).toEqual([])
   })
 
   test('rejects v1 and v2 backups without migrating them', () => {

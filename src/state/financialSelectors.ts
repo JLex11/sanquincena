@@ -1,14 +1,25 @@
-import { createContext, useContext } from 'react'
+import { createContext, useContext, useMemo } from 'react'
 import type { CardPurchaseInput } from '../domain/cardPurchase'
+import { buildClosingSummary, type ClosingSummary } from '../domain/closing'
+import { buildCommitments, type Commitment } from '../domain/commitments'
 import { daysInTwelveMonthHorizon } from '../domain/format'
+import { buildGoalProgress, type GoalProgress } from '../domain/goals'
+import type { IncomeAllocationApplied, IncomeAllocationInput } from '../domain/incomeAllocation'
+import { type ResolvedPayCycle, resolvePayCycle } from '../domain/payCycle'
+import { buildReminderPlan, type Reminder } from '../domain/reminders'
+import { computeSafeToSpend, type SafeToSpendResult } from '../domain/safeToSpend'
 import type {
   AppPreferences,
+  Budget,
   CardInstallmentPlan,
   Debt,
   DebtStatementOverride,
+  ExperienceMode,
   ExtraPaymentRecord,
   FinancialState,
+  Goal,
   LedgerEntry,
+  MovementKind,
   MovementRule,
   OccurrenceException,
   PayrollProfile,
@@ -45,6 +56,41 @@ export interface TransferInput {
 export type PocketActionResult = { ok: true } | { ok: false; error: string }
 export type CreatePocketResult = { ok: true; pocket: Pocket } | { ok: false; error: string }
 
+export interface CreateGoalInput {
+  title: string
+  targetAmount: number
+  targetDateISO?: string
+  /** Reuses an existing pocket instead of creating "Meta: <title>". */
+  pocketId?: PocketId
+}
+
+export type GoalActionResult = { ok: true; goal: Goal } | { ok: false; error: string }
+
+export interface OnboardingFixedItem {
+  title: string
+  amount: number
+  category: string
+  dayOfMonth: number
+  kind?: MovementKind
+}
+
+export interface OnboardingDebtInput {
+  name: string
+  balance: number
+  monthlyPayment: number
+  annualRateEA?: number
+  paymentDay?: number
+}
+
+export interface CompleteOnboardingInput {
+  payCycleDays?: number[]
+  openingBalance?: number
+  salary?: { amount: number; days: number[] }
+  fixed?: ReadonlyArray<OnboardingFixedItem>
+  debts?: ReadonlyArray<OnboardingDebtInput>
+  goal?: { title: string; targetAmount: number; targetDateISO?: string }
+}
+
 export interface PayrollSyncResult {
   created: number
   updated: number
@@ -70,6 +116,16 @@ export interface FinancialStoreActions {
   setProfileName: (name: string) => void
   setHorizonDays: (days: 90 | 365) => void
   setQuickAddOverlayEnabled: (enabled: boolean) => void
+  setExperienceMode: (mode: ExperienceMode) => void
+  setPayCycleDays: (days: number[]) => void
+  setBudgets: (budgets: Budget[]) => void
+  setReminderSettings: (settings: { enabled?: boolean; hideAmounts?: boolean }) => void
+  dismissOnboarding: () => void
+  dismissClosing: (periodKey: string) => void
+  /** Creates the salary, fixed payments, debts and goal in one commit. */
+  completeOnboarding: (
+    input: CompleteOnboardingInput,
+  ) => { ok: true } | { ok: false; error: string }
   loadSampleData: () => void
   exportBackup: () => string
   importBackup: (rawJson: string) => { ok: true } | { ok: false; error: string }
@@ -130,6 +186,17 @@ export interface FinancialStoreActions {
 
   upsertRule: (input: UpsertRuleInput) => MovementRule
   deleteRule: (ruleId: string) => void
+  createGoal: (input: CreateGoalInput) => GoalActionResult
+  updateGoal: (
+    goalId: string,
+    patch: Partial<Pick<Goal, 'title' | 'targetAmount' | 'targetDateISO' | 'status'>>,
+  ) => GoalActionResult
+  archiveGoal: (goalId: string) => void
+  contributeToGoal: (goalId: string, amount: number) => { ok: boolean; error?: string }
+  /** Lands an income and splits it between debt, goal and the operating pocket. */
+  applyIncomeAllocation: (
+    input: IncomeAllocationInput,
+  ) => { ok: true; applied: IncomeAllocationApplied } | { ok: false; error: string }
   transferBetweenPockets: (input: TransferInput) => { ok: boolean; error?: string }
   confirmPocketTransfer: (transferId: string) => { ok: boolean; error?: string }
 
@@ -289,4 +356,134 @@ export function useAnchorDateISO(): string {
 /** The ledger array keeps its identity until a real movement appends to it. */
 export function useLedger(): readonly LedgerEntry[] {
   return useContext(LedgerContext) ?? missingContext('useLedger')
+}
+
+/** Simple hides advanced controls; it never removes data. */
+export function useExperience(): ExperienceMode {
+  const preferences = useFinancialPreferences()
+  return preferences.experience
+}
+
+/** Resolves the pay cycle from a salary rule, onboarding days or the fallback. */
+export function usePayCycle(): ResolvedPayCycle {
+  const state = useFinancialState()
+  const preferences = useFinancialPreferences()
+  const todayISO = useTodayISO()
+  return useMemo(
+    () => resolvePayCycle(state, preferences.payCycleDays, todayISO),
+    [state, preferences.payCycleDays, todayISO],
+  )
+}
+
+/** One number for Hoy, the assistant and notifications. */
+export function useSafeToSpend(): SafeToSpendResult {
+  const state = useFinancialState()
+  const projection = useProjection()
+  const cycle = usePayCycle()
+  const todayISO = useTodayISO()
+  return useMemo(
+    () =>
+      computeSafeToSpend({
+        state,
+        events: projection.timelineEvents,
+        goals: state.goals ?? [],
+        cycle,
+        todayISO,
+      }),
+    [state, projection.timelineEvents, cycle, todayISO],
+  )
+}
+
+/** Sorted, decision-ready commitments inside a date range. */
+export function useCommitments(fromISO?: string, toISO?: string): Commitment[] {
+  const projection = useProjection()
+  const todayISO = useTodayISO()
+  return useMemo(
+    () =>
+      buildCommitments(projection.timelineEvents, todayISO, {
+        ...(fromISO !== undefined ? { fromISO } : {}),
+        ...(toISO !== undefined ? { toISO } : {}),
+      }),
+    [projection.timelineEvents, todayISO, fromISO, toISO],
+  )
+}
+
+const EMPTY_GOALS: readonly Goal[] = []
+const EMPTY_BUDGETS: readonly Budget[] = []
+
+export function useBudgets(): readonly Budget[] {
+  const preferences = useFinancialPreferences()
+  return preferences.budgets ?? EMPTY_BUDGETS
+}
+
+export function useGoals(): readonly Goal[] {
+  const state = useFinancialState()
+  return state.goals ?? EMPTY_GOALS
+}
+
+export interface ClosingView {
+  summary: ClosingSummary | null
+  /** True when the period has activity and was not reviewed yet. */
+  pending: boolean
+}
+
+/** Last closed pay period, ready for the Hoy card and the closing sheet. */
+export interface ReminderPlanView {
+  reminders: Reminder[]
+  enabled: boolean
+  hideAmounts: boolean
+}
+
+/** The in-app reminder plan; the native scheduler will consume the same list. */
+export function useReminderPlan(): ReminderPlanView {
+  const state = useFinancialState()
+  const projection = useProjection()
+  const cycle = usePayCycle()
+  const commitments = useCommitments()
+  const todayISO = useTodayISO()
+  const preferences = useFinancialPreferences()
+  const enabled = preferences.remindersEnabled ?? false
+  const hideAmounts = preferences.hideAmountsInNotifications ?? false
+  return useMemo(
+    () => ({
+      reminders: buildReminderPlan({
+        state,
+        cycle,
+        commitments,
+        projection,
+        todayISO,
+        enabled,
+        hideAmounts,
+      }),
+      enabled,
+      hideAmounts,
+    }),
+    [state, cycle, commitments, projection, todayISO, enabled, hideAmounts],
+  )
+}
+
+export function useClosingSummary(): ClosingView {
+  const state = useFinancialState()
+  const projection = useProjection()
+  const cycle = usePayCycle()
+  const todayISO = useTodayISO()
+  const preferences = useFinancialPreferences()
+  return useMemo(() => {
+    const summary = buildClosingSummary(state, cycle, projection.timelineEvents, todayISO)
+    const pending =
+      summary !== null &&
+      summary.hasActivity &&
+      !(preferences.closingsSeen ?? []).includes(summary.periodKey)
+    return { summary, pending }
+  }, [state, cycle, projection.timelineEvents, todayISO, preferences.closingsSeen])
+}
+
+export function useGoalProgress(): GoalProgress[] {
+  const state = useFinancialState()
+  const cycle = usePayCycle()
+  const todayISO = useTodayISO()
+  return useMemo(
+    () => buildGoalProgress(state.goals ?? [], state.pockets, cycle, todayISO),
+    [state.goals, state.pockets, cycle, todayISO],
+  )
 }

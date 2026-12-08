@@ -32,6 +32,10 @@
         android:value="Floating quick-add shortcut that draws over other apps." />
     </service>
 
+    <receiver
+      android:name="com.margelo.nitro.app.reminders.ReminderReceiver"
+      android:exported="false" />
+
     <provider
       android:name="androidx.core.content.FileProvider"
       android:authorities="${applicationId}.receipts"

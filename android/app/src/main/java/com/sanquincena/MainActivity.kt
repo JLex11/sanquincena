@@ -8,6 +8,7 @@ import androidx.appcompat.app.AppCompatDelegate
 import com.margelo.nitro.app.messageinbox.MessageInboxResumeBridge
 import com.margelo.nitro.app.quickaddoverlay.QuickAddOverlayResumeBridge
 import com.margelo.nitro.app.quickaddoverlay.QuickAddOverlayService
+import com.margelo.nitro.app.reminders.ReminderResumeBridge
 import com.margelo.nitro.app.receiptscanner.ReceiptShareBridge
 import com.margelo.nitro.app.systemassistant.SystemAssistantResumeBridge
 import com.margelo.nitro.storage.StorageModule
@@ -92,6 +93,8 @@ class MainActivity : NitroActivity() {
     ReceiptShareBridge.notifyIfPending(applicationContext)
     // Drain system assistant commands queued while the app was in the background.
     SystemAssistantResumeBridge.notifyMainAppResumed()
+    // A reminder notification may have opened the app; let JS read its deep link.
+    ReminderResumeBridge.notifyMainAppResumed()
     QuickAddOverlayService.broadcastAppForeground(this, true)
     // Starting here (instead of from JS before the window is focused) is always a
     // foreground start and survives app restarts.

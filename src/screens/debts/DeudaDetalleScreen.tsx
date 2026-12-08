@@ -1,4 +1,4 @@
-import { SharedElement, useNavigation } from 'nitro-ui-navigation'
+import { SharedElement, useNavigation, useRoute } from 'nitro-ui-navigation'
 import {
   ScrollView,
   ScrollViewContent,
@@ -39,8 +39,8 @@ import { useFinancialStore } from '../../state/FinancialStore'
 import { hairlineBorderLayout, hairlineBorderStyle, useTheme } from '../../theme/tokens'
 
 export interface DeudaDetalleScreenProps {
-  navigation: StackNavigationProp<DebtsStackParamList, 'DeudaDetalle'>
-  route: ScreenRouteProp<DebtsStackParamList, 'DeudaDetalle'>
+  navigation?: StackNavigationProp<DebtsStackParamList, 'DeudaDetalle'>
+  route?: ScreenRouteProp<DebtsStackParamList, 'DeudaDetalle'>
 }
 
 const INITIAL_SCHEDULE_LIMIT = 60
@@ -58,7 +58,14 @@ function safeFormatSpanishDate(dateISO: string): string {
   }
 }
 
-export function DeudaDetalleScreen({ navigation, route }: DeudaDetalleScreenProps) {
+export function DeudaDetalleScreen({
+  navigation: propNavigation,
+  route: propRoute,
+}: DeudaDetalleScreenProps) {
+  const hookNavigation = useNavigation<StackNavigationProp<DebtsStackParamList, 'DeudaDetalle'>>()
+  const hookRoute = useRoute<ScreenRouteProp<DebtsStackParamList, 'DeudaDetalle'>>()
+  const navigation = propNavigation ?? hookNavigation
+  const route = propRoute ?? hookRoute
   const { debtId } = route.params
   const {
     state,

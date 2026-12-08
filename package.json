@@ -15,7 +15,8 @@
     "react": "19.3.0",
     "app-receiptscanner": "workspace:*",
     "app-systemassistant": "workspace:*",
-    "app-haptics": "workspace:*"
+    "app-haptics": "workspace:*",
+    "app-reminders": "workspace:*"
   },
   "workspaces": [
     "Modules/*"

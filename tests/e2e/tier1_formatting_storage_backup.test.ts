@@ -142,6 +142,11 @@ describe('Tier 1 — COP Formatting, Calendar Math, Storage & Backup (F2, F11, F
       themeMode: 'dark',
       defaultHorizonDays: 90,
       quickAddOverlayEnabled: false,
+      experience: 'simple',
+      experienceChosen: true,
+      onboardingDismissed: false,
+      remindersEnabled: false,
+      hideAmountsInNotifications: false,
     }
 
     const repo = require('../../src/storage/repository') as Record<string, unknown>
@@ -301,11 +306,17 @@ describe('Tier 1 — COP Formatting, Calendar Math, Storage & Backup (F2, F11, F
           expectedDateISO: '2026-04-01',
         }),
       ],
+      goals: [],
     }
     const prefs: AppPreferences = {
       themeMode: 'dark',
       defaultHorizonDays: 90,
       quickAddOverlayEnabled: false,
+      experience: 'simple',
+      experienceChosen: true,
+      onboardingDismissed: false,
+      remindersEnabled: false,
+      hideAmountsInNotifications: false,
     }
 
     const json = exportBackupJson(state, prefs)
@@ -392,7 +403,7 @@ describe('Tier 1 — COP Formatting, Calendar Math, Storage & Backup (F2, F11, F
     const bare = importBackupJson(JSON.stringify(legacy))
     expect(bare.ok).toBe(false)
     if (!bare.ok) {
-      expect(bare.error).toBe('Respaldo de una versión anterior; esta versión no migra datos.')
+      expect(bare.error).toBe('Respaldo de una versión anterior; solo se migra desde la versión 3.')
     }
 
     const wrapped = importBackupJson(
@@ -404,7 +415,9 @@ describe('Tier 1 — COP Formatting, Calendar Math, Storage & Backup (F2, F11, F
     )
     expect(wrapped.ok).toBe(false)
     if (!wrapped.ok) {
-      expect(wrapped.error).toBe('Respaldo de una versión anterior; esta versión no migra datos.')
+      expect(wrapped.error).toBe(
+        'Respaldo de una versión anterior; solo se migra desde la versión 3.',
+      )
     }
   })
 

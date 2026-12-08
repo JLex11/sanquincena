@@ -21,7 +21,13 @@ import { usePressFeedback } from './usePressFeedback'
 export const QUICK_ADD_FAB_SIZE = 56
 export const QUICK_ADD_CONTENT_INSET = QUICK_ADD_FAB_SIZE + 12
 
-export type QuickAddActionId = 'movement' | 'debt' | 'receivable' | 'transfer'
+export type QuickAddActionId =
+  | 'movement'
+  | 'debt'
+  | 'receivable'
+  | 'transfer'
+  | 'receipt'
+  | 'assistant'
 
 export interface QuickAddActionDefinition {
   id: QuickAddActionId
@@ -29,11 +35,19 @@ export interface QuickAddActionDefinition {
   icon: ImageProps['image']
 }
 
+/** The Android bubble keeps the four capture flows it was designed for. */
 export const QUICK_ADD_ACTIONS: ReadonlyArray<QuickAddActionDefinition> = [
   { id: 'movement', label: 'Registrar movimiento', icon: icons.movements },
   { id: 'debt', label: 'Nueva deuda', icon: icons.debts },
   { id: 'receivable', label: 'Cuenta por cobrar', icon: icons.receivable },
   { id: 'transfer', label: 'Transferir entre bolsillos', icon: icons.transfer },
+]
+
+/** In-app FAB: the three actions a decision screen needs, not a data menu. */
+export const QUICK_ADD_FAB_ACTIONS: ReadonlyArray<QuickAddActionDefinition> = [
+  { id: 'movement', label: 'Registrar gasto o ingreso', icon: icons.movements },
+  { id: 'receipt', label: 'Escanear comprobante', icon: icons.camera },
+  { id: 'assistant', label: 'Pregúntale a tu plata', icon: icons.sparkle },
 ]
 
 interface QuickAddAction {
@@ -233,38 +247,22 @@ export function QuickAddFab() {
   }
 
   const actions = useMemo<ReadonlyArray<QuickAddAction>>(() => {
-    const assistant: QuickAddAction = {
-      id: 'assistant',
-      label: 'Asistente',
-      icon: icons.sparkle,
-      onPress: () => navigation.navigate('Asistente'),
-    }
-    const receipt: QuickAddAction = {
-      id: 'receipt',
-      label: 'Escanear comprobante',
-      icon: icons.camera,
-      onPress: () => navigation.navigate('EscanearComprobante'),
-    }
-    const quickActions = QUICK_ADD_ACTIONS.map((action) => {
+    return QUICK_ADD_FAB_ACTIONS.map((action) => {
       const onPress = () => {
         switch (action.id) {
           case 'movement':
             navigation.navigate('MovimientoFormSheet', {})
             break
-          case 'debt':
-            navigation.navigate('DeudaFormSheet', {})
+          case 'receipt':
+            navigation.navigate('EscanearComprobante')
             break
-          case 'receivable':
-            navigation.navigate('PorCobrarFormSheet', {})
-            break
-          case 'transfer':
-            navigation.navigate('TransferirBolsillosSheet')
+          case 'assistant':
+            navigation.navigate('Asistente')
             break
         }
       }
       return { ...action, onPress }
     })
-    return [assistant, receipt, ...quickActions]
   }, [navigation])
 
   const handleAction = (action: QuickAddAction) => {

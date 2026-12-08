@@ -39,8 +39,8 @@ import { useTheme } from '../../theme/tokens'
 import { RepaymentSplitBar } from './RepaymentSplitBar'
 
 export interface DeudasYPorCobrarScreenProps {
-  navigation: StackNavigationProp<DebtsStackParamList, 'DeudasHome'>
-  route: ScreenRouteProp<DebtsStackParamList, 'DeudasHome'>
+  navigation?: StackNavigationProp<DebtsStackParamList, 'DeudasHome'>
+  route?: ScreenRouteProp<DebtsStackParamList, 'DeudasHome'>
 }
 
 type SegmentTab = 'debts' | 'receivables'
@@ -423,7 +423,11 @@ const ReceivableRowItem = memo(function ReceivableRowItem({
   )
 })
 
-export function DeudasYPorCobrarScreen({ navigation }: DeudasYPorCobrarScreenProps) {
+export function DeudasYPorCobrarScreen({
+  navigation: propNavigation,
+}: DeudasYPorCobrarScreenProps) {
+  const hookNavigation = useNavigation<StackNavigationProp<DebtsStackParamList, 'DeudasHome'>>()
+  const navigation = propNavigation ?? hookNavigation
   const state = useFinancialState()
   const todayISO = useTodayISO()
   const { colors, spacing } = useTheme()

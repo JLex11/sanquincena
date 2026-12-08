@@ -1,4 +1,4 @@
-import { generateDebtSchedule } from './amortization'
+import { generateDebtSchedule, hasOverdueDebtInstallment } from './amortization'
 import {
   activeCardPlans,
   computeLegacyBaseBalance,
@@ -14,10 +14,85 @@ import type {
   Debt,
   DebtPaymentRecord,
   DebtStatementOverride,
+  ExtraPaymentRecord,
   FinancialState,
 } from './types'
 
 type Result = { ok: true; state: FinancialState } | { ok: false; error: string }
+
+export type ExtraDebtPaymentResult =
+  | { ok: true; state: FinancialState; record: ExtraPaymentRecord }
+  | { ok: false; error: string }
+
+/**
+ * Applies an extra principal payment as one pure state transition: reduces the
+ * debt, records the payment and appends the cash movement to the ledger. The
+ * store, the income allocation and tests share this exact path.
+ */
+export function recordExtraDebtPaymentInState(
+  state: FinancialState,
+  debtId: string,
+  amount: number,
+  dateISO: string,
+  recordId: string,
+  deductFromOperating = true,
+): ExtraDebtPaymentResult {
+  const debt = state.debts.find((item) => item.id === debtId)
+  if (!debt || !debt.active || debt.balance <= 0) {
+    return { ok: false, error: 'La deuda no está activa o ya está paga.' }
+  }
+  if (hasOverdueDebtInstallment(debt, debt.scheduleStartDateISO ?? state.anchorDateISO, dateISO)) {
+    return { ok: false, error: 'Primero pon al día la cuota atrasada de esta deuda.' }
+  }
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return { ok: false, error: 'El abono debe ser mayor a $0.' }
+  }
+  const capped = Math.min(Math.round(amount), Math.round(debt.balance))
+  if (capped <= 0) {
+    return { ok: false, error: 'No queda saldo por abonar.' }
+  }
+
+  const record: ExtraPaymentRecord = {
+    id: recordId,
+    dateISO,
+    amount: capped,
+    deductFromOperating,
+  }
+  const nextDebts = state.debts.map((item) =>
+    item.id !== debtId
+      ? item
+      : {
+          ...item,
+          balance: Math.max(0, Math.round(item.balance) - capped),
+          extraPayments: [...item.extraPayments, record],
+          ...(item.payments !== undefined
+            ? { payments: blockPreviousDebtPaymentReversals(item) }
+            : {}),
+        },
+  )
+  const next: FinancialState = {
+    ...state,
+    initialized: true,
+    pockets: deductFromOperating
+      ? applyPocketDeltas(state.pockets, { operating: -capped })
+      : state.pockets,
+    debts: nextDebts,
+  }
+  const withLedger = appendLedgerEntry(next, {
+    kind: 'debt_payment',
+    effectiveDateISO: dateISO,
+    recordedDateISO: dateISO,
+    amount: -capped,
+    pocketDeltas: deductFromOperating ? { operating: -capped } : {},
+    cashAffected: deductFromOperating,
+    title: `Abono extra · ${debt.name}`,
+    category: 'Deudas',
+    sourceId: debtId,
+    sourceRecordId: record.id,
+    principal: capped,
+  })
+  return { ok: true, state: withLedger, record }
+}
 
 export function blockPreviousDebtPaymentReversals(debt: Debt): Debt['payments'] {
   return debt.payments?.map((payment) =>

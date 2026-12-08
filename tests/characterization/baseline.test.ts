@@ -2,12 +2,20 @@ import { describe, test } from 'bun:test'
 import { assertMatchesGolden, readGolden } from './golden'
 import {
   canonical,
+  GOLDEN_FILES,
   GOLDEN_PRODUCERS,
   loadBaselineModules,
   PROJECTION_GOLDEN_CASES,
   produceProjectionCase,
   splitProjectionCase,
 } from './support'
+
+/**
+ * The v4 schema migrates the stored document (adds goals and bumps the
+ * version). That change was approved, so the storage golden intentionally
+ * diverges from the frozen baseline; every other golden still must match.
+ */
+const SCHEMA_MIGRATED_GOLDENS = new Set<string>([GOLDEN_FILES.storage])
 
 /**
  * Proves that every committed golden really comes from the baseline snapshot.
@@ -27,6 +35,7 @@ describe('goldens provienen del snapshot congelado', () => {
   }
 
   for (const producer of GOLDEN_PRODUCERS) {
+    if (SCHEMA_MIGRATED_GOLDENS.has(producer.file)) continue
     test(`${producer.file} se reproduce desde el baseline`, async () => {
       const modules = await loadBaselineModules()
       const actual = canonical(producer.produce(modules))

@@ -165,6 +165,11 @@ describe('storage/kv & repository', () => {
       themeMode: 'dark',
       defaultHorizonDays: 90,
       quickAddOverlayEnabled: false,
+      experience: 'simple',
+      experienceChosen: true,
+      onboardingDismissed: false,
+      remindersEnabled: false,
+      hideAmountsInNotifications: false,
     }
     savePreferences(store, prefs)
     expect(loadPreferences(store)).toEqual(prefs)
@@ -173,6 +178,11 @@ describe('storage/kv & repository', () => {
       themeMode: 'auto',
       defaultHorizonDays: 365,
       quickAddOverlayEnabled: true,
+      experience: 'simple',
+      experienceChosen: true,
+      onboardingDismissed: false,
+      remindersEnabled: false,
+      hideAmountsInNotifications: false,
     })
     expect(loadPreferences(store).quickAddOverlayEnabled).toBe(true)
 
@@ -193,6 +203,24 @@ describe('storage/kv & repository', () => {
     expect(loadPreferences(store)).toEqual(DEFAULT_PREFERENCES)
   })
 
+  test('migrates a stored v3 document to v4 and persists it', () => {
+    const store = createMemoryStore()
+    const state = createSampleFinancialState(TODAY)
+    const { goals: _goals, ...withoutGoals } = state
+    const legacy = JSON.stringify({ ...withoutGoals, schemaVersion: 3 })
+    store.set(FINANCIAL_STATE_KEY, legacy)
+
+    const loaded = loadFinancialState(store, TODAY)
+    expect(loaded.schemaVersion).toBe(SCHEMA_VERSION)
+    expect(loaded.goals).toEqual([])
+    expect(loaded.initialized).toBe(true)
+
+    const persisted = JSON.parse(store.getString(FINANCIAL_STATE_KEY) ?? '{}') as {
+      schemaVersion?: number
+    }
+    expect(persisted.schemaVersion).toBe(SCHEMA_VERSION)
+  })
+
   test('resetRepository clears all KV keys and returns fresh empty state', () => {
     const store = createMemoryStore()
     saveFinancialState(store, createSampleFinancialState('2026-03-15'))
@@ -200,6 +228,11 @@ describe('storage/kv & repository', () => {
       themeMode: 'dark',
       defaultHorizonDays: 90,
       quickAddOverlayEnabled: false,
+      experience: 'simple',
+      experienceChosen: true,
+      onboardingDismissed: false,
+      remindersEnabled: false,
+      hideAmountsInNotifications: false,
     })
     saveProfileName(store, 'Alex')
 

@@ -25,11 +25,12 @@ import {
   ToggleSwitch,
 } from '../../components/ui'
 import { useAccessibility } from '../../components/ui/useAccessibility'
-import type { ThemeMode } from '../../domain/types'
+import type { ExperienceMode, ThemeMode } from '../../domain/types'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
 import { useFinancialStore } from '../../state/FinancialStore'
 import { useInbox } from '../../state/InboxStore'
 import { useReceipts } from '../../state/ReceiptStore'
+import { useReminderPermission } from '../../state/useReminderPermission'
 import { useTheme } from '../../theme/tokens'
 
 export interface PerfilConfigScreenProps {
@@ -46,6 +47,26 @@ const HORIZON_OPTIONS: ReadonlyArray<SegmentedOption<'90' | '365'>> = [
   { value: '90', label: '90 días' },
   { value: '365', label: '12 meses' },
 ]
+
+const EXPERIENCE_OPTIONS: ReadonlyArray<SegmentedOption<ExperienceMode>> = [
+  { value: 'simple', label: 'Simple' },
+  { value: 'advanced', label: 'Avanzado' },
+]
+
+type PaydayChoice = '15/30' | '30' | '15' | 'custom'
+
+const PAYDAY_OPTIONS: ReadonlyArray<SegmentedOption<PaydayChoice>> = [
+  { value: '15/30', label: '15 y 30' },
+  { value: '30', label: 'Día 30' },
+  { value: '15', label: 'Día 15' },
+  { value: 'custom', label: 'Otros' },
+]
+
+function parsePayday(text: string, fallback: number): number {
+  const value = Number.parseInt(text.replace(/[^0-9]/g, ''), 10)
+  if (!Number.isFinite(value) || value < 1 || value > 31) return fallback
+  return value
+}
 
 const BANK_APPS = [
   { packageName: 'com.bancolombia.app', label: 'Bancolombia' },
@@ -174,12 +195,32 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
     setHorizonDays,
     setProfileName,
     setQuickAddOverlayEnabled,
+    setExperienceMode,
+    setPayCycleDays,
+    setReminderSettings,
   } = useFinancialStore()
+  const reminderPermission = useReminderPermission()
   const { colors, spacing, typography } = useTheme()
   const insets = useSafeAreaInsets()
   const keyboardInset = useKeyboardInset()
 
   const quickAddOverlay = useMemo(() => new QuickAddOverlay(), [])
+  const savedPaydays = preferences.payCycleDays ?? []
+  const savedPaydayChoice: PaydayChoice =
+    savedPaydays.length === 0
+      ? '15/30'
+      : savedPaydays.length === 2 && savedPaydays[0] === 15 && savedPaydays[1] === 30
+        ? '15/30'
+        : savedPaydays.length === 1 && savedPaydays[0] === 30
+          ? '30'
+          : savedPaydays.length === 1 && savedPaydays[0] === 15
+            ? '15'
+            : 'custom'
+  const [customPaydays, setCustomPaydays] = useState(
+    savedPaydays.length > 0 && savedPaydayChoice === 'custom',
+  )
+  const [customDayOne, setCustomDayOne] = useState(String(savedPaydays[0] ?? 15))
+  const [customDayTwo, setCustomDayTwo] = useState(String(savedPaydays[1] ?? 30))
   const [overlayPermission, setOverlayPermission] = useState(() =>
     quickAddOverlay.canDrawOverlays(),
   )
@@ -370,6 +411,150 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
                 onChange={(val) => setHorizonDays(val === '90' ? 90 : 365)}
                 fullWidth
               />
+            </View>
+
+            <View layout={{ gap: spacing.sm }}>
+              <Text
+                color={colors.onSurfaceVariant}
+                fontSize={typography.labelMd.fontSize}
+                lineHeight={typography.labelMd.lineHeight}
+                fontWeight={typography.labelMd.fontWeight}
+              >
+                Experiencia
+              </Text>
+              <SegmentedControl<ExperienceMode>
+                options={EXPERIENCE_OPTIONS}
+                value={preferences.experience}
+                onChange={setExperienceMode}
+                fullWidth
+              />
+              <Text
+                color={colors.onSurfaceVariant}
+                fontSize={typography.bodySm.fontSize}
+                lineHeight={typography.bodySm.lineHeight}
+              >
+                Simple oculta escenarios, tasas y opciones legales. Tus datos no cambian.
+              </Text>
+            </View>
+
+            <View layout={{ gap: spacing.sm }}>
+              <Text
+                color={colors.onSurfaceVariant}
+                fontSize={typography.labelMd.fontSize}
+                lineHeight={typography.labelMd.lineHeight}
+                fontWeight={typography.labelMd.fontWeight}
+              >
+                Recordatorios
+              </Text>
+              <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.md }}>
+                <View
+                  layout={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: spacing.md,
+                  }}
+                >
+                  <View layout={{ flex: 1, gap: spacing.xxs }}>
+                    <Text
+                      color={colors.onSurface}
+                      fontSize={typography.titleMd.fontSize}
+                      lineHeight={typography.titleMd.lineHeight}
+                      fontWeight={typography.titleMd.fontWeight}
+                    >
+                      Activar recordatorios
+                    </Text>
+                    <Text
+                      color={colors.onSurfaceVariant}
+                      fontSize={typography.bodySm.fontSize}
+                      lineHeight={typography.bodySm.lineHeight}
+                    >
+                      Pagos, corte de tarjeta y cierre de quincena.
+                    </Text>
+                  </View>
+                  <ToggleSwitch
+                    value={preferences.remindersEnabled ?? false}
+                    onValueChange={(value) => {
+                      setReminderSettings({ enabled: value })
+                      if (value) reminderPermission.request()
+                    }}
+                    accessibilityLabel="Activar recordatorios"
+                  />
+                </View>
+                {preferences.remindersEnabled && !reminderPermission.permission ? (
+                  <Button
+                    title="Activar notificaciones del sistema"
+                    variant="tonal"
+                    size="sm"
+                    onPress={reminderPermission.request}
+                  />
+                ) : null}
+                <Button
+                  title="Ver próximos recordatorios"
+                  variant="secondary"
+                  size="sm"
+                  onPress={() => navigation.navigate('RecordatoriosSheet')}
+                />
+              </Card>
+            </View>
+
+            <View layout={{ gap: spacing.sm }}>
+              <Text
+                color={colors.onSurfaceVariant}
+                fontSize={typography.labelMd.fontSize}
+                lineHeight={typography.labelMd.lineHeight}
+                fontWeight={typography.labelMd.fontWeight}
+              >
+                Días de pago
+              </Text>
+              <SegmentedControl<PaydayChoice>
+                options={PAYDAY_OPTIONS}
+                value={customPaydays ? 'custom' : savedPaydayChoice}
+                onChange={(choice) => {
+                  if (choice === 'custom') {
+                    setCustomPaydays(true)
+                    return
+                  }
+                  setCustomPaydays(false)
+                  setPayCycleDays(choice === '15/30' ? [15, 30] : choice === '30' ? [30] : [15])
+                }}
+                fullWidth
+              />
+              {customPaydays ? (
+                <View layout={{ flexDirection: 'row', gap: spacing.md }}>
+                  <TextField
+                    label="Día 1"
+                    value={customDayOne}
+                    onChangeText={(text) => {
+                      setCustomDayOne(text)
+                      setPayCycleDays([parsePayday(text, 15), parsePayday(customDayTwo, 30)])
+                    }}
+                    onBeforeTextChange={(edit) =>
+                      edit.proposedText.replace(/[^0-9]/g, '').slice(0, 2)
+                    }
+                    layout={{ flex: 1 }}
+                  />
+                  <TextField
+                    label="Día 2 (opcional)"
+                    value={customDayTwo}
+                    onChangeText={(text) => {
+                      setCustomDayTwo(text)
+                      setPayCycleDays([parsePayday(customDayOne, 15), parsePayday(text, 30)])
+                    }}
+                    onBeforeTextChange={(edit) =>
+                      edit.proposedText.replace(/[^0-9]/g, '').slice(0, 2)
+                    }
+                    layout={{ flex: 1 }}
+                  />
+                </View>
+              ) : null}
+              <Text
+                color={colors.onSurfaceVariant}
+                fontSize={typography.bodySm.fontSize}
+                lineHeight={typography.bodySm.lineHeight}
+              >
+                Se usa si todavía no has registrado tu salario. Con un salario, mandan sus fechas.
+              </Text>
             </View>
           </View>
 

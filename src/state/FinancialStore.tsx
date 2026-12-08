@@ -9,8 +9,8 @@ import {
   useState,
 } from 'react'
 import { accruePastPocketYield, futureFinancialDate } from '../domain/advanceDate'
-import { hasOverdueDebtInstallment } from '../domain/amortization'
 import { createSampleFinancialState, exportBackupJson, importBackupJson } from '../domain/backup'
+import { sanitizeBudgets } from '../domain/budgets'
 import {
   type CardPurchaseInput,
   recordCardPurchaseInState,
@@ -19,10 +19,17 @@ import {
 import {
   blockPreviousDebtPaymentReversals,
   recordDebtInstallment,
+  recordExtraDebtPaymentInState,
   reverseDebtInstallment,
   setDebtStatementOverrideInState,
 } from '../domain/debtPayment'
-import { daysInTwelveMonthHorizon, todayISODate } from '../domain/format'
+import { daysBetweenISO, daysInTwelveMonthHorizon, todayISODate } from '../domain/format'
+import {
+  applyIncomeAllocation as applyIncomeAllocationInState,
+  type IncomeAllocationApplied,
+  type IncomeAllocationInput,
+} from '../domain/incomeAllocation'
+import { appendLedgerEntry } from '../domain/ledger'
 import { updateOccurrenceException } from '../domain/occurrenceException'
 import { setOccurrencePaid } from '../domain/occurrencePayment'
 import { isPayrollRule, normalizePayrollProfile } from '../domain/payroll/normalize'
@@ -53,11 +60,14 @@ import { deleteRuleFromState } from '../domain/ruleLifecycle'
 import { buildRuleOccurrenceEvent, ruleOccurrenceEventFor } from '../domain/ruleOccurrence'
 import type {
   AppPreferences,
+  Budget,
   CardInstallmentPlan,
   Debt,
   DebtStatementOverride,
+  ExperienceMode,
   ExtraPaymentRecord,
   FinancialState,
+  Goal,
   MovementRule,
   OccurrenceException,
   PayrollProfile,
@@ -92,6 +102,8 @@ import {
 import {
   ActiveScenarioNameContext,
   AnchorDateISOContext,
+  type CompleteOnboardingInput,
+  type CreateGoalInput,
   type CreatePocketResult,
   EMPTY_LEDGER,
   FinancialActionsContext,
@@ -99,6 +111,7 @@ import {
   type FinancialStoreActions,
   type FinancialStoreFlags,
   FlagsContext,
+  type GoalActionResult,
   HorizonDaysContext,
   LedgerContext,
   type PayrollSyncResult,
@@ -322,9 +335,84 @@ export function FinancialStoreProvider({
     [getStore],
   )
 
+  // Existing installs keep the advanced surface they already know; new
+  // installs start simple. This runs once and persists the choice.
+  useEffect(() => {
+    if (prefsRef.current.experienceChosen) return
+    commitPreferences((prev) => ({
+      ...prev,
+      experience: stateRef.current.initialized ? 'advanced' : 'simple',
+      experienceChosen: true,
+    }))
+  }, [commitPreferences])
+
   const setQuickAddOverlayEnabled = useCallback(
     (enabled: boolean) => {
       commitPreferences((prev) => ({ ...prev, quickAddOverlayEnabled: enabled }))
+    },
+    [commitPreferences],
+  )
+
+  const setExperienceMode = useCallback(
+    (mode: ExperienceMode) => {
+      commitPreferences((prev) => ({ ...prev, experience: mode, experienceChosen: true }))
+    },
+    [commitPreferences],
+  )
+
+  const setPayCycleDays = useCallback(
+    (days: number[]) => {
+      const safe = Array.from(
+        new Set(
+          days
+            .filter((day) => Number.isInteger(day) && day >= 1 && day <= 31)
+            .map((day) => Math.trunc(day)),
+        ),
+      ).sort((a, b) => a - b)
+      commitPreferences((prev) => {
+        if (safe.length === 0) {
+          const { payCycleDays: _omitted, ...rest } = prev
+          return rest
+        }
+        return { ...prev, payCycleDays: safe.slice(0, 4) }
+      })
+    },
+    [commitPreferences],
+  )
+
+  const setBudgets = useCallback(
+    (budgets: Budget[]) => {
+      const sanitized = sanitizeBudgets(budgets) ?? []
+      commitPreferences((prev) => ({ ...prev, budgets: sanitized }))
+    },
+    [commitPreferences],
+  )
+
+  const setReminderSettings = useCallback(
+    (settings: { enabled?: boolean; hideAmounts?: boolean }) => {
+      commitPreferences((prev) => ({
+        ...prev,
+        ...(settings.enabled !== undefined ? { remindersEnabled: settings.enabled } : {}),
+        ...(settings.hideAmounts !== undefined
+          ? { hideAmountsInNotifications: settings.hideAmounts }
+          : {}),
+      }))
+    },
+    [commitPreferences],
+  )
+
+  const dismissOnboarding = useCallback(() => {
+    commitPreferences((prev) => ({ ...prev, onboardingDismissed: true }))
+  }, [commitPreferences])
+
+  const dismissClosing = useCallback(
+    (periodKey: string) => {
+      const key = periodKey.trim()
+      if (key.length === 0) return
+      commitPreferences((prev) => {
+        const seen = Array.from(new Set([...(prev.closingsSeen ?? []), key])).slice(-12)
+        return { ...prev, closingsSeen: seen }
+      })
     },
     [commitPreferences],
   )
@@ -794,63 +882,20 @@ export function FinancialStoreProvider({
       amount: number,
       options?: { dateISO?: string; deductFromOperating?: boolean },
     ): ExtraPaymentRecord | null => {
-      if (!Number.isFinite(amount) || amount <= 0) {
-        return null
-      }
       if (options?.dateISO !== undefined && options.dateISO !== todayISO) {
         return null
       }
-      const targetDebt = stateRef.current.debts.find((d) => d.id === debtId)
-      if (!targetDebt || targetDebt.balance <= 0) {
-        return null
-      }
-      if (
-        hasOverdueDebtInstallment(
-          targetDebt,
-          targetDebt.scheduleStartDateISO ?? stateRef.current.anchorDateISO,
-          todayISO,
-        )
-      ) {
-        return null
-      }
-
-      const cappedAmount = Math.max(0, Math.min(Math.round(amount), targetDebt.balance))
-      if (cappedAmount <= 0) {
-        return null
-      }
-
-      const deductFromOperating = options?.deductFromOperating !== false
-      const record: ExtraPaymentRecord = {
-        id: generateEntityId('ep'),
-        dateISO: options?.dateISO ?? todayISO,
-        amount: cappedAmount,
-        deductFromOperating,
-      }
-
-      commitState((prev) => {
-        const nextDebts = prev.debts.map((debt) => {
-          if (debt.id !== debtId) return debt
-          const nextBalance = Math.max(0, debt.balance - cappedAmount)
-          return {
-            ...debt,
-            balance: nextBalance,
-            extraPayments: [...debt.extraPayments, record],
-            ...(debt.payments !== undefined
-              ? { payments: blockPreviousDebtPaymentReversals(debt) }
-              : {}),
-          }
-        })
-        return {
-          ...prev,
-          initialized: true,
-          pockets: deductFromOperating
-            ? applyPocketDeltas(prev.pockets, { operating: -cappedAmount })
-            : prev.pockets,
-          debts: nextDebts,
-        }
-      })
-
-      return record
+      const result = recordExtraDebtPaymentInState(
+        stateRef.current,
+        debtId,
+        amount,
+        options?.dateISO ?? todayISO,
+        generateEntityId('ep'),
+        options?.deductFromOperating !== false,
+      )
+      if (result.ok === false) return null
+      commitState(() => result.state)
+      return result.record
     },
     [commitState, todayISO],
   )
@@ -950,6 +995,384 @@ export function FinancialStoreProvider({
   const deleteRule = useCallback(
     (ruleId: string) => {
       commitState((prev) => deleteRuleFromState(prev, ruleId))
+    },
+    [commitState],
+  )
+
+  const createGoal = useCallback(
+    (input: CreateGoalInput): GoalActionResult => {
+      const title = input.title.trim()
+      if (title.length === 0) {
+        return { ok: false, error: 'Ponle un nombre a la meta.' }
+      }
+      if (!Number.isFinite(input.targetAmount) || input.targetAmount <= 0) {
+        return { ok: false, error: 'El monto objetivo debe ser mayor a $0.' }
+      }
+      if (input.targetDateISO !== undefined) {
+        try {
+          daysBetweenISO(input.targetDateISO, input.targetDateISO)
+        } catch {
+          return { ok: false, error: 'La fecha objetivo no es válida.' }
+        }
+      }
+
+      let created: Goal | undefined
+      let failure: string | undefined
+      commitState((prev) => {
+        const goals = prev.goals ?? []
+        let pockets = prev.pockets
+        let pocketId = input.pocketId
+
+        if (pocketId !== undefined) {
+          const pocket = prev.pockets.find((item) => item.id === pocketId && item.archived !== true)
+          if (!pocket) {
+            failure = 'El bolsillo elegido no está disponible.'
+            return prev
+          }
+          if (goals.some((goal) => goal.status === 'active' && goal.pocketId === pocketId)) {
+            failure = 'Ese bolsillo ya está reservado para otra meta.'
+            return prev
+          }
+        } else {
+          const baseName = `Meta: ${title}`
+          let name = baseName.slice(0, 32)
+          let suffix = 2
+          while (isPocketNameTaken(pockets, name)) {
+            name = `${baseName} ${suffix}`.slice(0, 32)
+            suffix += 1
+            if (suffix > 99) {
+              failure = 'No se pudo crear un bolsillo para la meta.'
+              return prev
+            }
+          }
+          const nameError = validatePocketName(name)
+          if (nameError !== null) {
+            failure = nameError
+            return prev
+          }
+          pocketId = nextPocketId(prev.pockets)
+          pockets = [
+            ...prev.pockets,
+            {
+              id: pocketId,
+              name,
+              balance: 0,
+              rateEA: 0,
+              createdAtISO: todayISO,
+            },
+          ]
+        }
+
+        created = {
+          id: generateEntityId('goal'),
+          title,
+          targetAmount: Math.round(input.targetAmount),
+          pocketId: pocketId!,
+          createdAtISO: todayISO,
+          status: 'active',
+          ...(input.targetDateISO !== undefined ? { targetDateISO: input.targetDateISO } : {}),
+        }
+        return {
+          ...prev,
+          initialized: true,
+          pockets,
+          goals: [...goals, created],
+        }
+      })
+
+      if (failure !== undefined) return { ok: false, error: failure }
+      if (created === undefined) return { ok: false, error: 'No se pudo crear la meta.' }
+      return { ok: true, goal: created }
+    },
+    [commitState, todayISO],
+  )
+
+  const updateGoal = useCallback(
+    (
+      goalId: string,
+      patch: Partial<Pick<Goal, 'title' | 'targetAmount' | 'targetDateISO' | 'status'>>,
+    ): GoalActionResult => {
+      const current = (stateRef.current.goals ?? []).find((goal) => goal.id === goalId)
+      if (current === undefined) {
+        return { ok: false, error: 'La meta no existe.' }
+      }
+      const title = patch.title !== undefined ? patch.title.trim() : current.title
+      if (title.length === 0) {
+        return { ok: false, error: 'Ponle un nombre a la meta.' }
+      }
+      const targetAmount =
+        patch.targetAmount !== undefined ? Math.round(patch.targetAmount) : current.targetAmount
+      if (!Number.isFinite(targetAmount) || targetAmount <= 0) {
+        return { ok: false, error: 'El monto objetivo debe ser mayor a $0.' }
+      }
+      if (patch.targetDateISO !== undefined) {
+        try {
+          daysBetweenISO(patch.targetDateISO, patch.targetDateISO)
+        } catch {
+          return { ok: false, error: 'La fecha objetivo no es válida.' }
+        }
+      }
+
+      let updated: Goal | undefined
+      commitState((prev) => {
+        const goals = prev.goals ?? []
+        const next = goals.map((goal) => {
+          if (goal.id !== goalId) return goal
+          const nextGoal: Goal = {
+            ...goal,
+            title,
+            targetAmount,
+          }
+          if (patch.targetDateISO !== undefined) nextGoal.targetDateISO = patch.targetDateISO
+          if (patch.status !== undefined) {
+            nextGoal.status = patch.status
+            if (patch.status === 'archived') nextGoal.archivedAtISO = todayISO
+          }
+          updated = nextGoal
+          return nextGoal
+        })
+        return { ...prev, goals: next }
+      })
+      if (updated === undefined) return { ok: false, error: 'No se pudo actualizar la meta.' }
+      return { ok: true, goal: updated }
+    },
+    [commitState, todayISO],
+  )
+
+  const archiveGoal = useCallback(
+    (goalId: string) => {
+      commitState((prev) => ({
+        ...prev,
+        goals: (prev.goals ?? []).map((goal) =>
+          goal.id === goalId
+            ? { ...goal, status: 'archived' as const, archivedAtISO: todayISO }
+            : goal,
+        ),
+      }))
+    },
+    [commitState, todayISO],
+  )
+
+  const contributeToGoal = useCallback(
+    (goalId: string, amount: number): { ok: boolean; error?: string } => {
+      const goal = (stateRef.current.goals ?? []).find(
+        (item) => item.id === goalId && item.status === 'active',
+      )
+      if (goal === undefined) {
+        return { ok: false, error: 'La meta no está activa.' }
+      }
+      const result = createPocketTransfer(
+        stateRef.current,
+        {
+          from: OPERATING_POCKET_ID,
+          to: goal.pocketId,
+          amount,
+          dateISO: todayISO,
+          note: `Meta: ${goal.title}`,
+        },
+        generateEntityId('tr'),
+        todayISO,
+      )
+      if (result.ok === false) return { ok: false, error: result.error }
+      commitState(() => result.state)
+      return { ok: true }
+    },
+    [commitState, todayISO],
+  )
+
+  const completeOnboarding = useCallback(
+    (input: CompleteOnboardingInput): { ok: true } | { ok: false; error: string } => {
+      if (
+        input.openingBalance !== undefined &&
+        (!Number.isFinite(input.openingBalance) || input.openingBalance < 0)
+      ) {
+        return { ok: false, error: 'El saldo inicial no es válido.' }
+      }
+      if (
+        input.salary !== undefined &&
+        (!Number.isFinite(input.salary.amount) || input.salary.amount <= 0)
+      ) {
+        return { ok: false, error: 'El salario debe ser mayor a $0.' }
+      }
+      if (
+        input.goal !== undefined &&
+        (!Number.isFinite(input.goal.targetAmount) || input.goal.targetAmount <= 0)
+      ) {
+        return { ok: false, error: 'El monto de la meta debe ser mayor a $0.' }
+      }
+
+      commitState((prev) => {
+        let next: FinancialState = {
+          ...prev,
+          initialized: true,
+          anchorDateISO: todayISO,
+          goals: prev.goals ?? [],
+        }
+
+        if (input.openingBalance !== undefined) {
+          const current =
+            next.pockets.find((pocket) => pocket.id === OPERATING_POCKET_ID)?.balance ?? 0
+          const delta = Math.round(input.openingBalance) - current
+          if (delta !== 0) {
+            next = {
+              ...next,
+              pockets: applyPocketDeltas(next.pockets, { [OPERATING_POCKET_ID]: delta }),
+            }
+            next = appendLedgerEntry(next, {
+              kind: 'opening_balance',
+              effectiveDateISO: todayISO,
+              recordedDateISO: todayISO,
+              amount: delta,
+              pocketDeltas: { [OPERATING_POCKET_ID]: delta },
+              cashAffected: true,
+              title: 'Saldo inicial',
+              category: 'Apertura',
+            })
+          }
+        }
+
+        const rules = [...next.rules]
+        if (input.salary !== undefined) {
+          const amount = Math.round(input.salary.amount)
+          const salaryDays = Array.from(
+            new Set(
+              input.salary.days
+                .filter((day) => Number.isInteger(day) && day >= 1 && day <= 31)
+                .map((day) => Math.trunc(day)),
+            ),
+          ).sort((a, b) => a - b)
+          if (Number.isFinite(amount) && amount > 0 && salaryDays.length > 0) {
+            const baseRule = {
+              id: generateEntityId('rule'),
+              title: 'Salario',
+              kind: 'income' as const,
+              amount,
+              startDateISO: todayISO,
+              pocketId: OPERATING_POCKET_ID,
+              category: 'Ingresos',
+              active: true,
+            }
+            rules.push(
+              salaryDays.length >= 2
+                ? {
+                    ...baseRule,
+                    frequency: 'semimonthly' as const,
+                    semimonthlyDays: [salaryDays[0]!, salaryDays[1]!],
+                  }
+                : {
+                    ...baseRule,
+                    frequency: 'monthly' as const,
+                    dayOfMonth: salaryDays[0]!,
+                  },
+            )
+          }
+        }
+        for (const item of input.fixed ?? []) {
+          const amount = Math.round(item.amount)
+          if (!Number.isFinite(amount) || amount <= 0) continue
+          rules.push({
+            id: generateEntityId('rule'),
+            title: item.title.trim() || 'Gasto',
+            kind: item.kind ?? 'expense',
+            amount,
+            frequency: 'monthly',
+            startDateISO: todayISO,
+            dayOfMonth: Math.min(Math.max(Math.trunc(item.dayOfMonth), 1), 31),
+            pocketId: OPERATING_POCKET_ID,
+            category: item.category,
+            active: true,
+          })
+        }
+
+        const debts = [...next.debts]
+        for (const debt of input.debts ?? []) {
+          if (!Number.isFinite(debt.balance) || debt.balance <= 0) continue
+          const paymentDay = Math.min(Math.max(Math.trunc(debt.paymentDay ?? 1), 1), 31)
+          debts.push({
+            id: generateEntityId('debt'),
+            name: debt.name.trim() || 'Deuda',
+            kind: 'loan',
+            balance: Math.round(debt.balance),
+            monthlyPayment: Math.max(0, Math.round(debt.monthlyPayment)),
+            annualRateEA: Math.max(0, debt.annualRateEA ?? 0),
+            cutoffDay: paymentDay,
+            paymentDay,
+            extraPayments: [],
+            active: true,
+            scheduleStartDateISO: todayISO,
+          })
+        }
+
+        let pockets = next.pockets
+        let goals = next.goals ?? []
+        if (input.goal !== undefined) {
+          const title = input.goal.title.trim()
+          const target = Math.round(input.goal.targetAmount)
+          if (title.length > 0 && Number.isFinite(target) && target > 0) {
+            const baseName = `Meta: ${title}`
+            let name = baseName.slice(0, 32)
+            let suffix = 2
+            while (isPocketNameTaken(pockets, name)) {
+              name = `${baseName} ${suffix}`.slice(0, 32)
+              suffix += 1
+            }
+            if (validatePocketName(name) === null) {
+              const pocketId = nextPocketId(pockets)
+              pockets = [
+                ...pockets,
+                { id: pocketId, name, balance: 0, rateEA: 0, createdAtISO: todayISO },
+              ]
+              goals = [
+                ...goals,
+                {
+                  id: generateEntityId('goal'),
+                  title,
+                  targetAmount: target,
+                  pocketId,
+                  createdAtISO: todayISO,
+                  status: 'active',
+                  ...(input.goal.targetDateISO !== undefined
+                    ? { targetDateISO: input.goal.targetDateISO }
+                    : {}),
+                },
+              ]
+            }
+          }
+        }
+
+        return { ...next, rules, debts, pockets, goals }
+      })
+
+      const payCycleDays = input.payCycleDays
+        ?.filter((day) => Number.isInteger(day) && day >= 1 && day <= 31)
+        .map((day) => Math.trunc(day))
+      commitPreferences((prev) => ({
+        ...prev,
+        onboardingDismissed: true,
+        ...(payCycleDays !== undefined && payCycleDays.length > 0
+          ? {
+              payCycleDays: Array.from(new Set(payCycleDays))
+                .sort((a, b) => a - b)
+                .slice(0, 4),
+            }
+          : {}),
+      }))
+      return { ok: true }
+    },
+    [commitPreferences, commitState, todayISO],
+  )
+
+  const applyIncomeAllocation = useCallback(
+    (
+      input: IncomeAllocationInput,
+    ): { ok: true; applied: IncomeAllocationApplied } | { ok: false; error: string } => {
+      const result = applyIncomeAllocationInState(stateRef.current, input, {
+        debtRecordId: generateEntityId('ep'),
+        transferId: generateEntityId('tr'),
+      })
+      if (result.ok === false) return result
+      commitState(() => result.state)
+      return { ok: true, applied: result.applied }
     },
     [commitState],
   )
@@ -1378,6 +1801,13 @@ export function FinancialStoreProvider({
       setProfileName,
       setHorizonDays,
       setQuickAddOverlayEnabled,
+      setExperienceMode,
+      setPayCycleDays,
+      setBudgets,
+      setReminderSettings,
+      dismissOnboarding,
+      dismissClosing,
+      completeOnboarding,
       loadSampleData,
       exportBackup,
       importBackup,
@@ -1407,6 +1837,11 @@ export function FinancialStoreProvider({
 
       upsertRule,
       deleteRule,
+      createGoal,
+      updateGoal,
+      archiveGoal,
+      contributeToGoal,
+      applyIncomeAllocation,
       transferBetweenPockets,
       confirmPocketTransfer,
       createPocket,
@@ -1431,6 +1866,13 @@ export function FinancialStoreProvider({
       setProfileName,
       setHorizonDays,
       setQuickAddOverlayEnabled,
+      setExperienceMode,
+      setPayCycleDays,
+      setBudgets,
+      setReminderSettings,
+      dismissOnboarding,
+      dismissClosing,
+      completeOnboarding,
       loadSampleData,
       exportBackup,
       importBackup,
@@ -1455,6 +1897,11 @@ export function FinancialStoreProvider({
       markReceivableCollected,
       upsertRule,
       deleteRule,
+      createGoal,
+      updateGoal,
+      archiveGoal,
+      contributeToGoal,
+      applyIncomeAllocation,
       transferBetweenPockets,
       confirmPocketTransfer,
       createPocket,

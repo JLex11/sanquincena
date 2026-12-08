@@ -641,6 +641,11 @@ describe('Tier 4 — Real-World 12-Month Colombian User Scenarios (Scenarios 1..
       themeMode: 'dark',
       defaultHorizonDays: 365,
       quickAddOverlayEnabled: false,
+      experience: 'simple',
+      experienceChosen: true,
+      onboardingDismissed: false,
+      remindersEnabled: false,
+      hideAmountsInNotifications: false,
     }
 
     const kvA = createMemoryStore()
@@ -651,7 +656,7 @@ describe('Tier 4 — Real-World 12-Month Colombian User Scenarios (Scenarios 1..
       horizonDays: 365,
     })
     const exportedJson = exportBackupJson(stateA, prefsA)
-    expect((JSON.parse(exportedJson) as { schemaVersion: number }).schemaVersion).toBe(3)
+    expect((JSON.parse(exportedJson) as { schemaVersion: number }).schemaVersion).toBe(4)
 
     // Total reset on Device A
     kvA.clearAll()
@@ -686,7 +691,7 @@ describe('Tier 4 — Real-World 12-Month Colombian User Scenarios (Scenarios 1..
 
     const restoredState = loadState(kvB, startDateISO)
     const restoredPrefs = loadPrefs(kvB)
-    expect(restoredState.schemaVersion).toBe(3)
+    expect(restoredState.schemaVersion).toBe(4)
     expect(restoredState.pockets).toEqual(stateA.pockets)
     expect(restoredState).toEqual(stateA)
     expect(restoredPrefs).toEqual(prefsA)

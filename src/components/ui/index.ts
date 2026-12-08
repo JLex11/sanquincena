@@ -62,6 +62,7 @@ export {
   type PopupScrimProps,
   useMenuRowEntrance,
 } from './PopupMenu'
+export { ProgressBar, type ProgressBarProps } from './ProgressBar'
 export {
   QUICK_ADD_CONTENT_INSET,
   QUICK_ADD_FAB_SIZE,

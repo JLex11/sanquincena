@@ -1,0 +1,743 @@
+import { useNavigation } from 'nitro-ui-navigation'
+import {
+  Image,
+  ScrollView,
+  ScrollViewContent,
+  Text,
+  useSafeAreaInsets,
+  View,
+} from 'nitro-ui-renderer'
+import { useState } from 'react'
+import { icons } from '../../assets/icons'
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyStateCard,
+  FloatingHeader,
+  getFloatingBottomContentOffset,
+  getFloatingHeaderContentOffset,
+  QUICK_ADD_CONTENT_INSET,
+  QuickAddFab,
+} from '../../components/ui'
+import { ProgressBar } from '../../components/ui/ProgressBar'
+import type { ClosingSummary } from '../../domain/closing'
+import type { Commitment } from '../../domain/commitments'
+import { addDaysISO, formatCOP, formatSpanishDate } from '../../domain/format'
+import type { GoalProgress } from '../../domain/goals'
+import type {
+  HoyStackParamList,
+  RootStackParamList,
+  StackNavigationProp,
+} from '../../navigation/types'
+import {
+  useClosingSummary,
+  useCommitments,
+  useFinancialActions,
+  useFinancialState,
+  useGoalProgress,
+  usePayCycle,
+  useProjection,
+  useReminderPlan,
+  useSafeToSpend,
+  useTodayISO,
+} from '../../state/financialSelectors'
+import { useTheme } from '../../theme/tokens'
+
+function paydayCopy(daysUntil: number, nextPaydayISO: string): string {
+  if (daysUntil === 0) return 'Hoy te pagan'
+  if (daysUntil === 1) return 'Te pagan mañana'
+  return `Te pagan en ${daysUntil} días · ${formatSpanishDate(nextPaydayISO, 'short')}`
+}
+
+function commitmentDateLabel(dateISO: string, todayISO: string): string {
+  if (dateISO === todayISO) return 'Hoy'
+  return formatSpanishDate(dateISO, 'short')
+}
+
+function signedCommitmentAmount(commitment: Commitment): string {
+  return formatCOP(commitment.direction === 'out' ? -commitment.amount : commitment.amount, {
+    signed: true,
+  })
+}
+
+function HeroBreakdown({
+  totalBalance,
+  goalReserved,
+  floor,
+  committed,
+  available,
+}: {
+  totalBalance: number
+  goalReserved: number
+  floor: number
+  committed: number
+  available: number
+}) {
+  const { colors, spacing, typography } = useTheme()
+  const rows = [
+    { label: 'Tienes en tus cuentas', value: totalBalance },
+    { label: 'Apartado para metas', value: -goalReserved },
+    { label: 'Tu colchón', value: -floor },
+    { label: 'Pagos antes del próximo pago', value: -committed },
+    { label: 'Disponible', value: available },
+  ] as const
+
+  return (
+    <View layout={{ gap: spacing.sm, paddingTop: spacing.md }}>
+      <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+      {rows.map((row, index) => (
+        <View
+          key={row.label}
+          layout={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: spacing.sm,
+          }}
+        >
+          <Text
+            color={index === rows.length - 1 ? colors.onSurface : colors.onSurfaceVariant}
+            fontSize={typography.bodySm.fontSize}
+            lineHeight={typography.bodySm.lineHeight}
+            fontWeight={index === rows.length - 1 ? 'semibold' : 'regular'}
+            layout={{ flex: 1 }}
+            numberOfLines={1}
+          >
+            {row.label}
+          </Text>
+          <Text
+            color={row.value < 0 ? colors.onSurfaceVariant : colors.onSurface}
+            fontSize={typography.bodySm.fontSize}
+            lineHeight={typography.bodySm.lineHeight}
+            numberOfLines={1}
+          >
+            {formatCOP(row.value, { signed: row.value < 0 })}
+          </Text>
+        </View>
+      ))}
+    </View>
+  )
+}
+
+function SafeToSpendCard() {
+  const safe = useSafeToSpend()
+  const payCycle = usePayCycle()
+  const { colors, fonts, spacing, typography } = useTheme()
+  const [showBreakdown, setShowBreakdown] = useState(false)
+  const isShort = safe.status === 'short'
+  const title = paydayCopy(safe.daysUntilNextPayday, payCycle.nextPaydayISO)
+
+  return (
+    <Card
+      variant={isShort ? 'warning' : 'surface'}
+      padding={spacing.xl}
+      layout={{ gap: spacing.md }}
+    >
+      <View layout={{ gap: spacing.xxs }}>
+        <Text
+          color={isShort ? colors.onWarningContainer : colors.onSurfaceVariant}
+          fontSize={typography.labelMd.fontSize}
+          lineHeight={typography.labelMd.lineHeight}
+          fontWeight={typography.labelMd.fontWeight}
+          numberOfLines={1}
+        >
+          {title}
+        </Text>
+        <View layout={{ flexDirection: 'row', alignItems: 'flex-end', gap: spacing.sm }}>
+          <Text
+            color={isShort ? colors.onWarningContainer : colors.onSurface}
+            font={fonts.tabularBold}
+            fontSize={typography.displayLg.fontSize}
+            lineHeight={typography.displayLg.lineHeight}
+            numberOfLines={1}
+          >
+            {formatCOP(Math.max(0, safe.perDay))}
+          </Text>
+          <Text
+            color={isShort ? colors.onWarningContainer : colors.onSurfaceVariant}
+            fontSize={typography.bodySm.fontSize}
+            lineHeight={typography.bodySm.lineHeight}
+            layout={{ paddingBottom: 4 }}
+          >
+            /día
+          </Text>
+        </View>
+      </View>
+
+      <Text
+        color={isShort ? colors.onWarningContainer : colors.onSurface}
+        fontSize={typography.bodyMd.fontSize}
+        lineHeight={typography.bodyMd.lineHeight}
+      >
+        {isShort
+          ? `Te faltan ${formatCOP(Math.abs(safe.available))} para cubrir tus pagos y tu colchón.`
+          : 'Es lo que puedes gastar sin comprometer tus pagos ni tu colchón.'}
+      </Text>
+
+      <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+        <Badge
+          label={`Total ${formatCOP(safe.totalBalance, { compact: true })}`}
+          tone="neutral"
+          size="sm"
+        />
+        {safe.goalReserved > 0 ? (
+          <Badge
+            label={`Apartado ${formatCOP(safe.goalReserved, { compact: true })}`}
+            tone="primary"
+            size="sm"
+          />
+        ) : null}
+        {safe.committed > 0 ? (
+          <Badge
+            label={`Pagos ${formatCOP(safe.committed, { compact: true })}`}
+            tone={isShort ? 'error' : 'neutral'}
+            size="sm"
+          />
+        ) : null}
+      </View>
+
+      <Button
+        title={showBreakdown ? 'Ocultar desglose' : 'Ver desglose'}
+        variant="ghost"
+        size="sm"
+        onPress={() => setShowBreakdown((open) => !open)}
+      />
+
+      {showBreakdown ? (
+        <HeroBreakdown
+          totalBalance={safe.totalBalance}
+          goalReserved={safe.goalReserved}
+          floor={safe.floor}
+          committed={safe.committed}
+          available={safe.available}
+        />
+      ) : null}
+    </Card>
+  )
+}
+
+function UpcomingCard({
+  onOpenPlan,
+  onShareIncome,
+}: {
+  onOpenPlan: () => void
+  onShareIncome: () => void
+}) {
+  const commitments = useCommitments()
+  const todayISO = useTodayISO()
+  const { colors, spacing, typography } = useTheme()
+  const upcoming = commitments
+    .filter(
+      (commitment) =>
+        commitment.direction !== 'move' &&
+        commitment.source !== 'yield' &&
+        commitment.source !== 'scenario' &&
+        commitment.status !== 'paid' &&
+        commitment.status !== 'skipped' &&
+        commitment.dateISO >= todayISO,
+    )
+    .slice(0, 5)
+
+  return (
+    <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.md }}>
+      <View
+        layout={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: spacing.sm,
+        }}
+      >
+        <Text
+          color={colors.onSurface}
+          fontSize={typography.titleLg.fontSize}
+          lineHeight={typography.titleLg.lineHeight}
+          fontWeight={typography.titleLg.fontWeight}
+        >
+          Lo que viene
+        </Text>
+        <Button title="Ver plan" variant="ghost" size="sm" onPress={onOpenPlan} />
+      </View>
+
+      {upcoming.length === 0 ? (
+        <Text
+          color={colors.onSurfaceVariant}
+          fontSize={typography.bodySm.fontSize}
+          lineHeight={typography.bodySm.lineHeight}
+        >
+          Nada pendiente por ahora. Buen momento para adelantar una meta.
+        </Text>
+      ) : (
+        <View layout={{ gap: spacing.sm }}>
+          {upcoming.map((commitment, index) => (
+            <View key={commitment.key}>
+              <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+                <View layout={{ width: 64 }}>
+                  <Text
+                    color={colors.onSurfaceVariant}
+                    fontSize={typography.labelSm.fontSize}
+                    lineHeight={typography.labelSm.lineHeight}
+                    fontWeight={typography.labelSm.fontWeight}
+                    numberOfLines={1}
+                  >
+                    {commitmentDateLabel(commitment.dateISO, todayISO)}
+                  </Text>
+                </View>
+                <View layout={{ flex: 1, gap: spacing.xxs }}>
+                  <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
+                    <Text
+                      color={colors.onSurface}
+                      fontSize={typography.titleMd.fontSize}
+                      lineHeight={typography.titleMd.lineHeight}
+                      fontWeight={typography.titleMd.fontWeight}
+                      numberOfLines={1}
+                      layout={{ flexShrink: 1 }}
+                    >
+                      {commitment.title}
+                    </Text>
+                    {commitment.status === 'overdue' ? (
+                      <Badge label="Atrasado" tone="error" size="sm" />
+                    ) : null}
+                  </View>
+                  <Text
+                    color={colors.onSurfaceVariant}
+                    fontSize={typography.bodySm.fontSize}
+                    lineHeight={typography.bodySm.lineHeight}
+                    numberOfLines={1}
+                  >
+                    {commitment.category}
+                  </Text>
+                </View>
+                <Text
+                  color={commitment.direction === 'in' ? colors.primary : colors.onSurface}
+                  fontSize={typography.titleMd.fontSize}
+                  lineHeight={typography.titleMd.lineHeight}
+                  fontWeight={typography.titleMd.fontWeight}
+                  numberOfLines={1}
+                >
+                  {signedCommitmentAmount(commitment)}
+                </Text>
+              </View>
+              {index < upcoming.length - 1 ? (
+                <View
+                  layout={{ height: 1, marginVertical: spacing.sm }}
+                  style={{ background: colors.outlineVariant }}
+                />
+              ) : null}
+            </View>
+          ))}
+        </View>
+      )}
+
+      <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+      <Button title="Llegó un ingreso extra" variant="ghost" size="sm" onPress={onShareIncome} />
+    </Card>
+  )
+}
+
+function GoalRow({ progress }: { progress: GoalProgress }) {
+  const { colors, spacing, typography } = useTheme()
+  const tone = progress.onTrack ? 'primary' : 'warning'
+  return (
+    <View layout={{ gap: spacing.xs }}>
+      <View
+        layout={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: spacing.sm,
+        }}
+      >
+        <Text
+          color={colors.onSurface}
+          fontSize={typography.titleMd.fontSize}
+          lineHeight={typography.titleMd.lineHeight}
+          fontWeight={typography.titleMd.fontWeight}
+          numberOfLines={1}
+          layout={{ flex: 1 }}
+        >
+          {progress.goal.title}
+        </Text>
+        <Text
+          color={colors.onSurfaceVariant}
+          fontSize={typography.labelSm.fontSize}
+          lineHeight={typography.labelSm.lineHeight}
+          numberOfLines={1}
+        >
+          {formatCOP(progress.saved, { compact: true })} /{' '}
+          {formatCOP(progress.target, { compact: true })}
+        </Text>
+      </View>
+      <ProgressBar value={progress.progress} tone={tone} />
+      {progress.requiredPerPayday !== null && progress.remaining > 0 ? (
+        <Text
+          color={colors.onSurfaceVariant}
+          fontSize={typography.bodySm.fontSize}
+          lineHeight={typography.bodySm.lineHeight}
+        >
+          {progress.paydaysRemaining !== null && progress.paydaysRemaining > 0
+            ? `Aparta ${formatCOP(progress.requiredPerPayday)} por pago para llegar a tiempo.`
+            : `Necesitas ${formatCOP(progress.remaining)} para completarla.`}
+        </Text>
+      ) : null}
+    </View>
+  )
+}
+
+function GoalsCard({
+  onOpenGoals,
+  onCreateGoal,
+}: {
+  onOpenGoals: () => void
+  onCreateGoal: () => void
+}) {
+  const goals = useGoalProgress()
+  const { colors, spacing, typography } = useTheme()
+  const visible = goals.slice(0, 2)
+
+  return (
+    <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.md }}>
+      <View
+        layout={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: spacing.sm,
+        }}
+      >
+        <Text
+          color={colors.onSurface}
+          fontSize={typography.titleLg.fontSize}
+          lineHeight={typography.titleLg.lineHeight}
+          fontWeight={typography.titleLg.fontWeight}
+        >
+          Tus metas
+        </Text>
+        {goals.length > 0 ? (
+          <Button title="Ver todas" variant="ghost" size="sm" onPress={onOpenGoals} />
+        ) : null}
+      </View>
+
+      {visible.length === 0 ? (
+        <>
+          <Text
+            color={colors.onSurfaceVariant}
+            fontSize={typography.bodySm.fontSize}
+            lineHeight={typography.bodySm.lineHeight}
+          >
+            Una meta convierte tu ahorro en un plan con fecha.
+          </Text>
+          <Button title="Crear mi primera meta" variant="tonal" size="sm" onPress={onCreateGoal} />
+        </>
+      ) : (
+        <View layout={{ gap: spacing.md }}>
+          {visible.map((progress) => (
+            <GoalRow key={progress.goal.id} progress={progress} />
+          ))}
+          <Button title="Nueva meta" variant="secondary" size="sm" onPress={onCreateGoal} />
+        </View>
+      )}
+    </Card>
+  )
+}
+
+function ClosingCard({ summary, onOpen }: { summary: ClosingSummary; onOpen: () => void }) {
+  const { colors, spacing, typography } = useTheme()
+  return (
+    <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.sm }}>
+      <View
+        layout={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: spacing.sm,
+        }}
+      >
+        <Text
+          color={colors.onSurface}
+          fontSize={typography.titleMd.fontSize}
+          lineHeight={typography.titleMd.lineHeight}
+          fontWeight={typography.titleMd.fontWeight}
+        >
+          Cierra tu quincena
+        </Text>
+        <Badge label="Pendiente" tone="warning" size="sm" />
+      </View>
+      <Text
+        color={colors.onSurfaceVariant}
+        fontSize={typography.bodySm.fontSize}
+        lineHeight={typography.bodySm.lineHeight}
+      >
+        {formatSpanishDate(summary.startISO, 'short')} —{' '}
+        {formatSpanishDate(summary.endISO, 'short')}
+      </Text>
+      <View layout={{ flexDirection: 'row', gap: spacing.md }}>
+        <View layout={{ flex: 1, gap: spacing.xxs }}>
+          <Text
+            color={colors.onSurfaceVariant}
+            fontSize={typography.labelSm.fontSize}
+            lineHeight={typography.labelSm.lineHeight}
+          >
+            Entró
+          </Text>
+          <Text
+            color={colors.primary}
+            fontSize={typography.titleMd.fontSize}
+            lineHeight={typography.titleMd.lineHeight}
+            fontWeight={typography.titleMd.fontWeight}
+            numberOfLines={1}
+          >
+            {formatCOP(summary.income, { compact: true })}
+          </Text>
+        </View>
+        <View layout={{ flex: 1, gap: spacing.xxs }}>
+          <Text
+            color={colors.onSurfaceVariant}
+            fontSize={typography.labelSm.fontSize}
+            lineHeight={typography.labelSm.lineHeight}
+          >
+            Salió
+          </Text>
+          <Text
+            color={colors.onSurface}
+            fontSize={typography.titleMd.fontSize}
+            lineHeight={typography.titleMd.lineHeight}
+            fontWeight={typography.titleMd.fontWeight}
+            numberOfLines={1}
+          >
+            {formatCOP(summary.expenses, { compact: true })}
+          </Text>
+        </View>
+        <View layout={{ flex: 1, gap: spacing.xxs }}>
+          <Text
+            color={colors.onSurfaceVariant}
+            fontSize={typography.labelSm.fontSize}
+            lineHeight={typography.labelSm.lineHeight}
+          >
+            Quedó
+          </Text>
+          <Text
+            color={summary.net < 0 ? colors.error : colors.onSurface}
+            fontSize={typography.titleMd.fontSize}
+            lineHeight={typography.titleMd.lineHeight}
+            fontWeight={typography.titleMd.fontWeight}
+            numberOfLines={1}
+          >
+            {formatCOP(summary.net, { compact: true, signed: true })}
+          </Text>
+        </View>
+      </View>
+      <Button title="Ver cierre" variant="tonal" size="sm" onPress={onOpen} />
+    </Card>
+  )
+}
+
+function AlertCard({ onOpenPlan }: { onOpenPlan: () => void }) {
+  const projection = useProjection()
+  const commitments = useCommitments()
+  const { colors, spacing, typography } = useTheme()
+  const overdue = commitments.filter(
+    (commitment) => commitment.status === 'overdue' && commitment.direction === 'out',
+  )
+  const breach = projection.floorBreaches[0]
+
+  if (overdue.length === 0 && breach === undefined) return null
+
+  return (
+    <Card variant="warning" padding={spacing.lg} layout={{ gap: spacing.sm }}>
+      <Text
+        color={colors.onWarningContainer}
+        fontSize={typography.titleMd.fontSize}
+        lineHeight={typography.titleMd.lineHeight}
+        fontWeight={typography.titleMd.fontWeight}
+      >
+        {overdue.length > 0
+          ? `Tienes ${overdue.length} pago${overdue.length === 1 ? '' : 's'} atrasado${overdue.length === 1 ? '' : 's'}`
+          : 'Tu saldo cae bajo el colchón'}
+      </Text>
+      <Text
+        color={colors.onWarningContainer}
+        fontSize={typography.bodySm.fontSize}
+        lineHeight={typography.bodySm.lineHeight}
+      >
+        {overdue.length > 0
+          ? 'Revísalos en tu plan para no sumar intereses ni mora.'
+          : `El ${formatSpanishDate(breach!.dateISO, 'short')} te faltarían ${formatCOP(breach!.deficit)} para mantener tu colchón.`}
+      </Text>
+      <Button title="Ver plan" variant="secondary" size="sm" onPress={onOpenPlan} />
+    </Card>
+  )
+}
+
+function ReminderCard() {
+  const rootNavigation = useNavigation<StackNavigationProp<RootStackParamList>>()
+  const todayISO = useTodayISO()
+  const { reminders, enabled } = useReminderPlan()
+  const { colors, spacing, typography } = useTheme()
+  if (!enabled) return null
+  const next = reminders.find(
+    (reminder) => reminder.kind !== 'floor_breach' && reminder.dateISO <= addDaysISO(todayISO, 1),
+  )
+  if (next === undefined) return null
+
+  return (
+    <Card
+      variant="low"
+      padding={spacing.lg}
+      layout={{ gap: spacing.xxs }}
+      onPress={() => rootNavigation.navigate('RecordatoriosSheet')}
+    >
+      <Text
+        color={colors.onSurface}
+        fontSize={typography.titleMd.fontSize}
+        lineHeight={typography.titleMd.lineHeight}
+        fontWeight={typography.titleMd.fontWeight}
+        numberOfLines={1}
+      >
+        {next.title}
+      </Text>
+      <Text
+        color={colors.onSurfaceVariant}
+        fontSize={typography.bodySm.fontSize}
+        lineHeight={typography.bodySm.lineHeight}
+      >
+        {next.body}
+      </Text>
+      <Text
+        color={colors.onSurfaceVariant}
+        fontSize={typography.labelSm.fontSize}
+        lineHeight={typography.labelSm.lineHeight}
+      >
+        {formatSpanishDate(next.dateISO, 'short')}
+      </Text>
+    </Card>
+  )
+}
+
+function AssistantPill({ onPress }: { onPress: () => void }) {
+  const { colors, spacing, typography } = useTheme()
+  return (
+    <Card variant="low" padding={spacing.lg} onPress={onPress} layout={{ gap: spacing.xxs }}>
+      <Text
+        color={colors.onSurface}
+        fontSize={typography.titleMd.fontSize}
+        lineHeight={typography.titleMd.lineHeight}
+        fontWeight={typography.titleMd.fontWeight}
+      >
+        Pregúntale a tu plata
+      </Text>
+      <Text
+        color={colors.onSurfaceVariant}
+        fontSize={typography.bodySm.fontSize}
+        lineHeight={typography.bodySm.lineHeight}
+      >
+        «¿Me alcanza para esto?» · «¿Qué viene?» · «¿Cuánto debo?»
+      </Text>
+    </Card>
+  )
+}
+
+export function HoyScreen() {
+  const navigation = useNavigation<StackNavigationProp<HoyStackParamList, 'HoyHome'>>()
+  const rootNavigation = useNavigation<StackNavigationProp<RootStackParamList>>()
+  const state = useFinancialState()
+  const closing = useClosingSummary()
+  const { loadSampleData } = useFinancialActions()
+  const insets = useSafeAreaInsets()
+  const { colors, spacing, typography } = useTheme()
+
+  const openPlan = () => {
+    const navigateNested = rootNavigation.navigate as unknown as (
+      name: string,
+      params: unknown,
+    ) => void
+    navigateNested('MainTabs', { screen: 'PlanTab' })
+  }
+
+  const openGoals = () => {
+    const navigateNested = rootNavigation.navigate as unknown as (
+      name: string,
+      params: unknown,
+    ) => void
+    navigateNested('MainTabs', { screen: 'PlanTab' })
+  }
+
+  return (
+    <View layout={{ flex: 1 }} style={{ background: colors.background }}>
+      <ScrollView showsVerticalScrollIndicator={false}>
+        <ScrollViewContent
+          layout={{
+            paddingHorizontal: spacing.pageMargin,
+            paddingTop: getFloatingHeaderContentOffset(insets.top),
+            paddingBottom: getFloatingBottomContentOffset(insets.bottom) + QUICK_ADD_CONTENT_INSET,
+            gap: spacing.lg,
+          }}
+        >
+          {!state.initialized ? (
+            <EmptyStateCard
+              title="Empieza con tu quincena"
+              description="Dinos cuándo te pagan y cuánto tienes hoy. En menos de un minuto verás cuánto puedes gastar."
+              icon={
+                <Image
+                  image={icons.resumen}
+                  layout={{ width: 22, height: 22 }}
+                  style={{ tintColor: colors.primary }}
+                />
+              }
+              primaryAction={{
+                label: 'Configurar mi quincena',
+                onPress: () => rootNavigation.navigate('Onboarding'),
+              }}
+              secondaryAction={{
+                label: 'Explorar con datos de ejemplo',
+                onPress: () => loadSampleData(),
+              }}
+            />
+          ) : (
+            <>
+              <SafeToSpendCard />
+              <UpcomingCard
+                onOpenPlan={openPlan}
+                onShareIncome={() => rootNavigation.navigate('PlanPrimaSheet')}
+              />
+              {closing.pending && closing.summary !== null ? (
+                <ClosingCard
+                  summary={closing.summary}
+                  onOpen={() =>
+                    navigation.navigate('CierreQuincenaSheet', {
+                      periodKey: closing.summary!.periodKey,
+                    })
+                  }
+                />
+              ) : null}
+              <GoalsCard
+                onOpenGoals={openGoals}
+                onCreateGoal={() => rootNavigation.navigate('MetaFormSheet')}
+              />
+              <AlertCard onOpenPlan={openPlan} />
+              <ReminderCard />
+              <AssistantPill onPress={() => rootNavigation.navigate('Asistente')} />
+              <Button
+                title="Recordatorios"
+                variant="ghost"
+                size="sm"
+                onPress={() => rootNavigation.navigate('RecordatoriosSheet')}
+              />
+              <Text
+                color={colors.onSurfaceVariant}
+                fontSize={typography.bodySm.fontSize}
+                lineHeight={typography.bodySm.lineHeight}
+                textAlign="center"
+              >
+                Todo se guarda en tu teléfono. Sin cuentas bancarias ni contraseñas.
+              </Text>
+            </>
+          )}
+        </ScrollViewContent>
+      </ScrollView>
+      <QuickAddFab />
+      <FloatingHeader title="Hoy" subtitle="Tu quincena" />
+    </View>
+  )
+}

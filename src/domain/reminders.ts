@@ -1,0 +1,185 @@
+import type { Commitment } from './commitments'
+import { addDaysISO, clampDayOfMonth, daysBetweenISO, formatCOP, formatSpanishDate } from './format'
+import type { ResolvedPayCycle } from './payCycle'
+import type { FinancialState, ProjectionResult } from './types'
+
+export type ReminderKind = 'payday' | 'payment_due' | 'card_cutoff' | 'floor_breach' | 'closing'
+
+export type ReminderDeepLink = 'hoy' | 'plan' | 'deudas'
+
+export interface Reminder {
+  id: string
+  kind: ReminderKind
+  /** Day the reminder should fire. */
+  dateISO: string
+  title: string
+  body: string
+  deepLink: ReminderDeepLink
+  amount?: number
+}
+
+export interface ReminderPlanInput {
+  state: FinancialState
+  cycle: ResolvedPayCycle
+  commitments: readonly Commitment[]
+  projection: Pick<ProjectionResult, 'floorBreaches'>
+  todayISO: string
+  enabled: boolean
+  hideAmounts: boolean
+}
+
+const KIND_ORDER: Record<ReminderKind, number> = {
+  payday: 0,
+  payment_due: 1,
+  card_cutoff: 2,
+  floor_breach: 3,
+  closing: 4,
+}
+
+function shiftMonth(year: number, month: number, delta: number): { year: number; month: number } {
+  const zeroBased = year * 12 + (month - 1) + delta
+  return { year: Math.floor(zeroBased / 12), month: (zeroBased % 12) + 1 }
+}
+
+function nextDayOfMonth(day: number, todayISO: string): string {
+  const [year, month] = todayISO.split('-').map(Number)
+  const thisMonth = clampDayOfMonth(year!, month!, day)
+  if (thisMonth >= todayISO) return thisMonth
+  const next = shiftMonth(year!, month!, 1)
+  return clampDayOfMonth(next.year, next.month, day)
+}
+
+function amountLabel(amount: number, hideAmounts: boolean): string {
+  return hideAmounts ? 'un pago' : formatCOP(amount)
+}
+
+function paymentTitle(titles: readonly string[], when: 'today' | 'tomorrow' | 'late'): string {
+  if (when === 'late') return 'Tienes pagos atrasados'
+  const label = titles.length === 1 ? titles[0] : `${titles[0]} y ${titles.length - 1} más`
+  return when === 'today' ? `Hoy pagas ${label}` : `Mañana pagas ${label}`
+}
+
+/**
+ * Builds the reminders the app would show for the next days. It only reads
+ * existing decisions: payday, commitments, card cutoffs, floor breaches and the
+ * closing. The native scheduler consumes this same list.
+ */
+export function buildReminderPlan(input: ReminderPlanInput): Reminder[] {
+  if (!input.enabled) return []
+  const { state, cycle, commitments, projection, todayISO, hideAmounts } = input
+  const reminders: Reminder[] = []
+
+  const nextPayday = cycle.nextPaydayISO
+  const daysToPayday = daysBetweenISO(todayISO, nextPayday)
+  if (daysToPayday >= 0 && daysToPayday <= 2) {
+    const paydayIncomes = commitments
+      .filter(
+        (commitment) =>
+          commitment.direction === 'in' &&
+          commitment.source === 'rule' &&
+          commitment.status !== 'paid' &&
+          commitment.dateISO === nextPayday,
+      )
+      .reduce((sum, commitment) => sum + commitment.amount, 0)
+    const dateISO = addDaysISO(nextPayday, -1) >= todayISO ? addDaysISO(nextPayday, -1) : todayISO
+    reminders.push({
+      id: `payday:${nextPayday}`,
+      kind: 'payday',
+      dateISO,
+      title: daysToPayday === 0 ? 'Hoy te pagan' : 'Mañana te pagan',
+      body:
+        paydayIncomes > 0
+          ? `Te llegan ${amountLabel(paydayIncomes, hideAmounts)}. Revisa tu plan.`
+          : 'Revisa tu plan para la quincena.',
+      deepLink: 'hoy',
+      ...(paydayIncomes > 0 ? { amount: paydayIncomes } : {}),
+    })
+  }
+
+  const dueGroups = new Map<string, Commitment[]>()
+  for (const commitment of commitments) {
+    if (commitment.direction !== 'out') continue
+    if (commitment.source === 'card_purchase' || commitment.source === 'scenario') continue
+    if (commitment.status !== 'pending' && commitment.status !== 'overdue') continue
+    if (commitment.dateISO < todayISO || commitment.dateISO > addDaysISO(todayISO, 7)) continue
+    const group = dueGroups.get(commitment.dateISO) ?? []
+    group.push(commitment)
+    dueGroups.set(commitment.dateISO, group)
+  }
+  for (const [dateISO, group] of [...dueGroups.entries()].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    const total = group.reduce((sum, item) => sum + item.amount, 0)
+    const late = group.some((item) => item.status === 'overdue')
+    const when: 'today' | 'tomorrow' | 'late' = late
+      ? 'late'
+      : dateISO === todayISO
+        ? 'today'
+        : 'tomorrow'
+    const reminderDate = addDaysISO(dateISO, -1) >= todayISO ? addDaysISO(dateISO, -1) : todayISO
+    reminders.push({
+      id: `payment_due:${dateISO}`,
+      kind: 'payment_due',
+      dateISO: reminderDate,
+      title: paymentTitle(
+        group.map((item) => item.title),
+        when,
+      ),
+      body: hideAmounts
+        ? 'Revisa el total en tu plan.'
+        : `Total ${formatCOP(total)}. Revisa tu plan.`,
+      deepLink: 'plan',
+      amount: total,
+    })
+  }
+
+  for (const debt of state.debts) {
+    if (!debt.active || debt.kind !== 'credit_card' || debt.balance <= 0) continue
+    const cutoffISO = nextDayOfMonth(debt.cutoffDay, todayISO)
+    const reminderISO = addDaysISO(cutoffISO, -3)
+    if (reminderISO < todayISO) continue
+    if (daysBetweenISO(todayISO, cutoffISO) > 14) continue
+    reminders.push({
+      id: `card_cutoff:${debt.id}:${cutoffISO}`,
+      kind: 'card_cutoff',
+      dateISO: reminderISO,
+      title: 'Corte de tarjeta',
+      body: `El corte de ${debt.name} es el ${formatSpanishDate(cutoffISO, 'medium')}.`,
+      deepLink: 'deudas',
+    })
+  }
+
+  const breach = projection.floorBreaches.find(
+    (item) => item.dateISO >= todayISO && item.dateISO <= addDaysISO(todayISO, 30),
+  )
+  if (breach !== undefined) {
+    const reminderISO = addDaysISO(breach.dateISO, -2)
+    reminders.push({
+      id: `floor_breach:${breach.dateISO}`,
+      kind: 'floor_breach',
+      dateISO: reminderISO >= todayISO ? reminderISO : todayISO,
+      title: 'Cuidado con tu colchón',
+      body: hideAmounts
+        ? `El ${formatSpanishDate(breach.dateISO, 'medium')} tu saldo podría caer bajo el colchón.`
+        : `El ${formatSpanishDate(breach.dateISO, 'medium')} te faltarían ${formatCOP(breach.deficit)} para mantener tu colchón.`,
+      deepLink: 'plan',
+      amount: breach.deficit,
+    })
+  }
+
+  if (daysToPayday >= 0 && daysToPayday <= 1) {
+    reminders.push({
+      id: `closing:${nextPayday}`,
+      kind: 'closing',
+      dateISO: nextPayday,
+      title: 'Cierra tu quincena',
+      body: 'Revisa en qué se fue la plata y ajusta la próxima.',
+      deepLink: 'hoy',
+    })
+  }
+
+  return reminders
+    .sort((a, b) => {
+      if (a.dateISO !== b.dateISO) return a.dateISO < b.dateISO ? -1 : 1
+      return KIND_ORDER[a.kind] - KIND_ORDER[b.kind]
+    })
+    .slice(0, 20)
+}

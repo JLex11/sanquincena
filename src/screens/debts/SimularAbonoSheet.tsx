@@ -1,3 +1,4 @@
+import { useNavigation, useRoute } from 'nitro-ui-navigation'
 import { Text, useKeyboardInset, View } from 'nitro-ui-renderer'
 import { useMemo, useState } from 'react'
 import { MoneyInput } from '../../components/MoneyInput'
@@ -26,11 +27,19 @@ import { useFinancialStore } from '../../state/FinancialStore'
 import { useTheme } from '../../theme/tokens'
 
 export interface SimularAbonoSheetProps {
-  navigation: StackNavigationProp<DebtsStackParamList, 'SimularAbonoSheet'>
-  route: ScreenRouteProp<DebtsStackParamList, 'SimularAbonoSheet'>
+  navigation?: StackNavigationProp<DebtsStackParamList, 'SimularAbonoSheet'>
+  route?: ScreenRouteProp<DebtsStackParamList, 'SimularAbonoSheet'>
 }
 
-export function SimularAbonoSheet({ navigation, route }: SimularAbonoSheetProps) {
+export function SimularAbonoSheet({
+  navigation: propNavigation,
+  route: propRoute,
+}: SimularAbonoSheetProps) {
+  const hookNavigation =
+    useNavigation<StackNavigationProp<DebtsStackParamList, 'SimularAbonoSheet'>>()
+  const hookRoute = useRoute<ScreenRouteProp<DebtsStackParamList, 'SimularAbonoSheet'>>()
+  const navigation = propNavigation ?? hookNavigation
+  const route = propRoute ?? hookRoute
   const { debtId } = route.params
   const { state, todayISO, recordExtraDebtPayment } = useFinancialStore()
   const { colors, spacing, typography, fonts } = useTheme()

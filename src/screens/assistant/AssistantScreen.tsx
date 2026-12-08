@@ -455,7 +455,7 @@ export function AssistantScreen() {
           params: unknown,
         ) => void
         navigateNested('MainTabs', {
-          screen: 'TimelineTab',
+          screen: 'PlanTab',
           params: {
             screen: 'LineaTemporalHome',
             params: {

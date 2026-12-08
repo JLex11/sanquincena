@@ -21,6 +21,10 @@ import type { PocketId, SimulationPatch } from '../domain/types'
 
 export type RootStackParamList = {
   MainTabs: undefined
+  Onboarding: undefined
+  MetaFormSheet: { goalId?: string } | undefined
+  PlanPrimaSheet: { amount?: number } | undefined
+  RecordatoriosSheet: undefined
   PerfilConfig: undefined
   RespaldoJsonSheet: undefined
   Asistente: undefined
@@ -50,10 +54,47 @@ export type RootStackParamList = {
 }
 
 export type RootTabParamList = {
-  ResumenTab: undefined
-  TimelineTab: undefined
-  DebtsTab: undefined
-  MovementsTab: undefined
+  HoyTab: undefined
+  PlanTab: undefined
+  PlataTab: undefined
+}
+
+export type HoyStackParamList = {
+  HoyHome: undefined
+  CierreQuincenaSheet: { periodKey: string }
+  AjustarSaldoSheet: undefined
+  EditarPisoSheet: undefined
+  WhatIfSheet:
+    | {
+        intent?: ScenarioIntentParam
+        prefill?: Partial<SimulationPatch>
+      }
+    | undefined
+}
+
+export type PlanStackParamList = {
+  PlanHome: undefined
+  LineaTemporalHome: TimelineFilterParams | undefined
+  MovimientoDetalle: { occurrenceKey: string }
+  ExcepcionPuntualSheet: { ruleId: string; originalDateISO: string }
+  DeudasHome: undefined
+  DeudaDetalle: { debtId: string }
+  SimularAbonoSheet: { debtId: string }
+  WhatIfSheet:
+    | {
+        intent?: ScenarioIntentParam
+        prefill?: Partial<SimulationPatch>
+      }
+    | undefined
+  EditarPisoSheet: undefined
+  MetasHome: undefined
+  DeudaPlanSheet: { debtId?: string } | undefined
+}
+
+export type PlataStackParamList = {
+  MovimientosHome: undefined
+  ConfigurarBolsilloSheet: { pocketId?: PocketId } | undefined
+  ControlSheet: undefined
 }
 
 export type ScenarioIntentParam =
@@ -103,4 +144,5 @@ export type DebtsStackParamList = {
 export type MovementsStackParamList = {
   MovimientosHome: undefined
   ConfigurarBolsilloSheet: { pocketId?: PocketId } | undefined
+  ControlSheet: undefined
 }

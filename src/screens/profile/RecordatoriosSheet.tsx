@@ -1,0 +1,223 @@
+import { useNavigation } from 'nitro-ui-navigation'
+import { Text, View } from 'nitro-ui-renderer'
+import { Badge, Button, Card, SheetFormLayout, ToggleSwitch } from '../../components/ui'
+import { formatSpanishDate } from '../../domain/format'
+import type { ReminderKind } from '../../domain/reminders'
+import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
+import { useFinancialActions, useReminderPlan } from '../../state/financialSelectors'
+import { useReminderPermission } from '../../state/useReminderPermission'
+import { useTheme } from '../../theme/tokens'
+
+const KIND_LABEL: Record<ReminderKind, string> = {
+  payday: 'Pago',
+  payment_due: 'Pago',
+  card_cutoff: 'Tarjeta',
+  floor_breach: 'Colchón',
+  closing: 'Cierre',
+}
+
+function kindTone(kind: ReminderKind): 'primary' | 'warning' | 'neutral' | 'error' {
+  if (kind === 'floor_breach') return 'warning'
+  if (kind === 'payday') return 'primary'
+  if (kind === 'card_cutoff') return 'neutral'
+  return 'neutral'
+}
+
+export function RecordatoriosSheet() {
+  const navigation = useNavigation<StackNavigationProp<RootStackParamList, 'RecordatoriosSheet'>>()
+  const { reminders, enabled, hideAmounts } = useReminderPlan()
+  const { setReminderSettings } = useFinancialActions()
+  const { permission, request } = useReminderPermission()
+  const { colors, spacing, typography } = useTheme()
+
+  return (
+    <SheetFormLayout
+      title="Recordatorios"
+      subtitle="Avisos de pago, corte de tarjeta y cierre de quincena."
+      onClose={() => navigation.goBack()}
+      footer={<Button title="Cerrar" variant="secondary" onPress={() => navigation.goBack()} />}
+    >
+      <View layout={{ gap: spacing.lg }}>
+        <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.md }}>
+          <View
+            layout={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: spacing.md,
+            }}
+          >
+            <View layout={{ flex: 1, gap: spacing.xxs }}>
+              <Text
+                color={colors.onSurface}
+                fontSize={typography.titleMd.fontSize}
+                lineHeight={typography.titleMd.lineHeight}
+                fontWeight={typography.titleMd.fontWeight}
+              >
+                Activar recordatorios
+              </Text>
+              <Text
+                color={colors.onSurfaceVariant}
+                fontSize={typography.bodySm.fontSize}
+                lineHeight={typography.bodySm.lineHeight}
+              >
+                La app prepara los avisos de los próximos días.
+              </Text>
+            </View>
+            <ToggleSwitch
+              value={enabled}
+              onValueChange={(value) => {
+                setReminderSettings({ enabled: value })
+                if (value) request()
+              }}
+              accessibilityLabel="Activar recordatorios"
+            />
+          </View>
+
+          {enabled && !permission ? (
+            <View layout={{ gap: spacing.xs }}>
+              <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+              <Text
+                color={colors.onSurface}
+                fontSize={typography.titleMd.fontSize}
+                lineHeight={typography.titleMd.lineHeight}
+                fontWeight={typography.titleMd.fontWeight}
+              >
+                Notificaciones del sistema apagadas
+              </Text>
+              <Text
+                color={colors.onSurfaceVariant}
+                fontSize={typography.bodySm.fontSize}
+                lineHeight={typography.bodySm.lineHeight}
+              >
+                Los avisos se ven aquí; para que suenen con la app cerrada, activa el permiso.
+              </Text>
+              <Button title="Activar notificaciones" variant="tonal" size="sm" onPress={request} />
+            </View>
+          ) : null}
+
+          <View
+            layout={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: spacing.md,
+            }}
+          >
+            <View layout={{ flex: 1, gap: spacing.xxs }}>
+              <Text
+                color={colors.onSurface}
+                fontSize={typography.titleMd.fontSize}
+                lineHeight={typography.titleMd.lineHeight}
+                fontWeight={typography.titleMd.fontWeight}
+              >
+                Ocultar montos
+              </Text>
+              <Text
+                color={colors.onSurfaceVariant}
+                fontSize={typography.bodySm.fontSize}
+                lineHeight={typography.bodySm.lineHeight}
+              >
+                Útil si alguien más puede ver tu pantalla.
+              </Text>
+            </View>
+            <ToggleSwitch
+              value={hideAmounts}
+              onValueChange={(value) => setReminderSettings({ hideAmounts: value })}
+              disabled={!enabled}
+              accessibilityLabel="Ocultar montos en recordatorios"
+            />
+          </View>
+        </Card>
+
+        {!enabled ? (
+          <Text
+            color={colors.onSurfaceVariant}
+            fontSize={typography.bodyMd.fontSize}
+            lineHeight={typography.bodyMd.lineHeight}
+          >
+            Activa los recordatorios para ver aquí los avisos de tus próximos pagos.
+          </Text>
+        ) : reminders.length === 0 ? (
+          <Text
+            color={colors.onSurfaceVariant}
+            fontSize={typography.bodyMd.fontSize}
+            lineHeight={typography.bodyMd.lineHeight}
+          >
+            No hay avisos próximos. Registra tus movimientos y tu fecha de pago para que aparezcan.
+          </Text>
+        ) : (
+          <View layout={{ gap: spacing.sm }}>
+            {reminders.map((reminder) => (
+              <Card
+                key={reminder.id}
+                variant={reminder.kind === 'floor_breach' ? 'warning' : 'surface'}
+                padding={spacing.lg}
+                layout={{ gap: spacing.xs }}
+              >
+                <View
+                  layout={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: spacing.sm,
+                  }}
+                >
+                  <Text
+                    color={
+                      reminder.kind === 'floor_breach'
+                        ? colors.onWarningContainer
+                        : colors.onSurface
+                    }
+                    fontSize={typography.titleMd.fontSize}
+                    lineHeight={typography.titleMd.lineHeight}
+                    fontWeight={typography.titleMd.fontWeight}
+                    numberOfLines={1}
+                    layout={{ flex: 1 }}
+                  >
+                    {reminder.title}
+                  </Text>
+                  <Badge
+                    label={KIND_LABEL[reminder.kind]}
+                    tone={kindTone(reminder.kind)}
+                    size="sm"
+                  />
+                </View>
+                <Text
+                  color={
+                    reminder.kind === 'floor_breach'
+                      ? colors.onWarningContainer
+                      : colors.onSurfaceVariant
+                  }
+                  fontSize={typography.bodySm.fontSize}
+                  lineHeight={typography.bodySm.lineHeight}
+                >
+                  {reminder.body}
+                </Text>
+                <Text
+                  color={
+                    reminder.kind === 'floor_breach'
+                      ? colors.onWarningContainer
+                      : colors.onSurfaceVariant
+                  }
+                  fontSize={typography.labelSm.fontSize}
+                  lineHeight={typography.labelSm.lineHeight}
+                >
+                  {formatSpanishDate(reminder.dateISO, 'medium')}
+                </Text>
+              </Card>
+            ))}
+          </View>
+        )}
+
+        <Text
+          color={colors.onSurfaceVariant}
+          fontSize={typography.labelSm.fontSize}
+          lineHeight={typography.labelSm.lineHeight}
+        >
+          Los avisos se programan a las 9:00. Si no das permiso, solo se ven dentro de la app.
+        </Text>
+      </View>
+    </SheetFormLayout>
+  )
+}

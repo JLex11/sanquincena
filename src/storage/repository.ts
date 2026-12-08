@@ -4,6 +4,7 @@ import {
   importBackupJson,
   parseStoredFinancialState,
 } from '../domain/backup'
+import { sanitizeBudgets } from '../domain/budgets'
 import { todayISODate } from '../domain/format'
 import { normalizePayrollProfile } from '../domain/payroll/normalize'
 import { includeAllInProjection } from '../domain/projectionInclusion'
@@ -24,6 +25,11 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   themeMode: 'auto',
   defaultHorizonDays: 365,
   quickAddOverlayEnabled: false,
+  experience: 'simple',
+  experienceChosen: false,
+  onboardingDismissed: false,
+  remindersEnabled: false,
+  hideAmountsInNotifications: false,
 }
 
 function isValidThemeMode(value: unknown): value is ThemeMode {
@@ -47,11 +53,56 @@ function normalizePreferences(raw: unknown): AppPreferences {
     typeof obj.quickAddOverlayEnabled === 'boolean'
       ? obj.quickAddOverlayEnabled
       : DEFAULT_PREFERENCES.quickAddOverlayEnabled
+  const experience =
+    obj.experience === 'simple' || obj.experience === 'advanced'
+      ? obj.experience
+      : DEFAULT_PREFERENCES.experience
+  const experienceChosen =
+    typeof obj.experienceChosen === 'boolean'
+      ? obj.experienceChosen
+      : DEFAULT_PREFERENCES.experienceChosen
+  const onboardingDismissed =
+    typeof obj.onboardingDismissed === 'boolean'
+      ? obj.onboardingDismissed
+      : DEFAULT_PREFERENCES.onboardingDismissed
+  const budgets = sanitizeBudgets(obj.budgets)
+  const remindersEnabled =
+    typeof obj.remindersEnabled === 'boolean'
+      ? obj.remindersEnabled
+      : DEFAULT_PREFERENCES.remindersEnabled
+  const hideAmountsInNotifications =
+    typeof obj.hideAmountsInNotifications === 'boolean'
+      ? obj.hideAmountsInNotifications
+      : DEFAULT_PREFERENCES.hideAmountsInNotifications
+  const rawClosingsSeen = obj.closingsSeen
+  const closingsSeen =
+    Array.isArray(rawClosingsSeen) &&
+    rawClosingsSeen.every((key) => typeof key === 'string' && key.trim().length > 0)
+      ? Array.from(new Set(rawClosingsSeen as string[])).slice(-12)
+      : undefined
+  const rawPayCycleDays = obj.payCycleDays
+  const payCycleDays =
+    Array.isArray(rawPayCycleDays) &&
+    rawPayCycleDays.length > 0 &&
+    rawPayCycleDays.length <= 4 &&
+    rawPayCycleDays.every(
+      (day) => typeof day === 'number' && Number.isInteger(day) && day >= 1 && day <= 31,
+    )
+      ? Array.from(new Set(rawPayCycleDays as number[])).sort((a, b) => a - b)
+      : undefined
 
   return {
     themeMode,
     defaultHorizonDays,
     quickAddOverlayEnabled,
+    experience,
+    experienceChosen,
+    onboardingDismissed,
+    ...(payCycleDays !== undefined ? { payCycleDays } : {}),
+    ...(closingsSeen !== undefined ? { closingsSeen } : {}),
+    ...(budgets !== undefined ? { budgets } : {}),
+    remindersEnabled,
+    hideAmountsInNotifications,
   }
 }
 
@@ -111,10 +162,14 @@ export function loadFinancialState(
     }
   }
 
-  // There is no data migration: a document from an older schema is dropped
-  // instead of being kept in recovery, because it is old and not corrupt.
+  // v3 documents migrate losslessly (goals start empty). Anything older is
+  // dropped instead of kept in recovery, because it is old and not corrupt.
   const declaredVersion = storedSchemaVersion(raw)
-  if (declaredVersion !== undefined && declaredVersion !== SCHEMA_VERSION) {
+  if (
+    declaredVersion !== undefined &&
+    declaredVersion !== 3 &&
+    declaredVersion !== SCHEMA_VERSION
+  ) {
     store.remove(FINANCIAL_STATE_KEY)
     store.remove(RECOVERY_STATE_KEY)
     return createEmptyFinancialState(fallbackTodayISO)
@@ -124,6 +179,11 @@ export function loadFinancialState(
   if (parsed.ok) {
     try {
       accruePastPocketYield(parsed.state, fallbackTodayISO)
+      // Persist the migrated v4 document so the next launch takes the fast path.
+      if (declaredVersion !== undefined && declaredVersion !== SCHEMA_VERSION) {
+        saveFinancialState(store, parsed.state)
+        store.remove(RECOVERY_STATE_KEY)
+      }
       return parsed.state
     } catch {
       // Keep the original document available for recovery rather than save

@@ -15,6 +15,7 @@ import {
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { icons } from '../../assets/icons'
 import {
+  Badge,
   Button,
   Card,
   EmptyStateCard,
@@ -27,6 +28,7 @@ import {
   SegmentedControl,
   type SegmentedOption,
 } from '../../components/ui'
+import { buildBudgetOverview } from '../../domain/budgets'
 import { formatCOP } from '../../domain/format'
 import { describeRuleSchedule } from '../../domain/frequency'
 import { pocketName, totalPocketBalance } from '../../domain/pockets'
@@ -38,7 +40,13 @@ import type {
   StackNavigationProp,
 } from '../../navigation/types'
 import { useScreenFocused } from '../../navigation/useScreenFocused'
-import { useFinancialActions, useFinancialState } from '../../state/financialSelectors'
+import {
+  useBudgets,
+  useExperience,
+  useFinancialActions,
+  useFinancialState,
+  useTodayISO,
+} from '../../state/financialSelectors'
 import { useInbox } from '../../state/InboxStore'
 import { useReceipts } from '../../state/ReceiptStore'
 import { useRecurrence } from '../../state/RecurrenceStore'
@@ -182,7 +190,7 @@ const RuleRow = memo(function RuleRow({ rule, pocketLabel, isLast, onEdit }: Rul
   )
 })
 
-type MovementSection = 'bolsillos' | 'rules' | 'capture'
+type MovementSection = 'bolsillos' | 'rules' | 'control' | 'capture'
 
 type MovementListTypes = {
   section: { key: MovementSection }
@@ -191,6 +199,7 @@ type MovementListTypes = {
 const MOVEMENT_SECTION_ITEMS: readonly ListItem<MovementListTypes>[] = [
   { type: 'section', key: 'bolsillos', data: { key: 'bolsillos' } },
   { type: 'section', key: 'rules', data: { key: 'rules' } },
+  { type: 'section', key: 'control', data: { key: 'control' } },
   { type: 'section', key: 'capture', data: { key: 'capture' } },
 ]
 
@@ -203,11 +212,16 @@ export function MovimientosYBolsillosScreen({
   const navigation = propNavigation ?? hookNavigation
 
   const state = useFinancialState()
+  const experience = useExperience()
+  const budgets = useBudgets()
+  const todayISO = useTodayISO()
   const { confirmPocketTransfer } = useFinancialActions()
   const { pendingCount } = useInbox()
   const { openCount: receiptOpenCount } = useReceipts()
   const screenFocused = useScreenFocused()
-  const { suggestions, draftFor, snooze, dismiss } = useRecurrence({ enabled: screenFocused })
+  const { patterns, suggestions, draftFor, snooze, dismiss } = useRecurrence({
+    enabled: screenFocused,
+  })
   const { colors, fonts, spacing, typography } = useTheme()
   const insets = useSafeAreaInsets()
 
@@ -254,6 +268,23 @@ export function MovimientosYBolsillosScreen({
   }, [state.rules, ruleFilter])
 
   const totalLiquidity = totalPocketBalance(state)
+  const budgetOverview = useMemo(
+    () => buildBudgetOverview(state, budgets, todayISO),
+    [state, budgets, todayISO],
+  )
+  const subscriptions = useMemo(
+    () =>
+      patterns.filter(
+        (pattern) =>
+          pattern.kind === 'expense' &&
+          (pattern.cadence === 'monthly' || pattern.cadence === 'semiannual'),
+      ),
+    [patterns],
+  )
+  const monthlySubscriptions = subscriptions.reduce(
+    (sum, pattern) => sum + (pattern.cadence === 'monthly' ? pattern.amount : pattern.amount / 6),
+    0,
+  )
   const pocketNameFor = useCallback((id: PocketId) => pocketName(state, id), [state])
 
   const renderers: ListRenderers<MovementListTypes> = {
@@ -287,7 +318,7 @@ export function MovimientosYBolsillosScreen({
                     lineHeight={typography.bodySm.lineHeight}
                     numberOfLines={1}
                   >
-                    {`Liquidez total: ${formatCOP(totalLiquidity)}`}
+                    {`Liquidez total: ${formatCOP(totalLiquidity, { compact: true })}`}
                   </Text>
                 </View>
 
@@ -325,6 +356,7 @@ export function MovimientosYBolsillosScreen({
                 pockets={state.pockets}
                 onSelect={openPocketEditor}
                 onCreate={createPocket}
+                showRate={experience === 'advanced'}
               />
 
               <PendingTransfersCard
@@ -500,6 +532,91 @@ export function MovimientosYBolsillosScreen({
             </View>
           )
 
+        case 'control':
+          return (
+            <View layout={{ gap: spacing.md, paddingBottom: spacing.lg }}>
+              <Text
+                color={colors.onSurface}
+                fontSize={typography.headlineMd.fontSize}
+                lineHeight={typography.headlineMd.lineHeight}
+                fontWeight={typography.headlineMd.fontWeight}
+                numberOfLines={1}
+              >
+                Control
+              </Text>
+              <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.md }}>
+                <View
+                  layout={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: spacing.sm,
+                  }}
+                >
+                  <View layout={{ flex: 1, gap: spacing.xxs }}>
+                    <Text
+                      color={colors.onSurface}
+                      fontSize={typography.titleMd.fontSize}
+                      lineHeight={typography.titleMd.lineHeight}
+                      fontWeight={typography.titleMd.fontWeight}
+                      numberOfLines={1}
+                    >
+                      Sobres
+                    </Text>
+                    <Text
+                      color={colors.onSurfaceVariant}
+                      fontSize={typography.bodySm.fontSize}
+                      lineHeight={typography.bodySm.lineHeight}
+                      numberOfLines={2}
+                    >
+                      {budgets.length === 0
+                        ? 'Configura cuánto puedes gastar por categoría.'
+                        : `${formatCOP(budgetOverview.totalRemaining)} disponibles de ${formatCOP(budgetOverview.totalLimit)}`}
+                    </Text>
+                  </View>
+                  {budgets.length > 0 ? (
+                    <Badge
+                      label={`${budgetOverview.overCount} excedido${budgetOverview.overCount === 1 ? '' : 's'}`}
+                      tone={budgetOverview.overCount > 0 ? 'error' : 'primary'}
+                      size="sm"
+                    />
+                  ) : null}
+                </View>
+
+                <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+
+                <View layout={{ flex: 1, gap: spacing.xxs }}>
+                  <Text
+                    color={colors.onSurface}
+                    fontSize={typography.titleMd.fontSize}
+                    lineHeight={typography.titleMd.lineHeight}
+                    fontWeight={typography.titleMd.fontWeight}
+                    numberOfLines={1}
+                  >
+                    Suscripciones
+                  </Text>
+                  <Text
+                    color={colors.onSurfaceVariant}
+                    fontSize={typography.bodySm.fontSize}
+                    lineHeight={typography.bodySm.lineHeight}
+                    numberOfLines={2}
+                  >
+                    {subscriptions.length === 0
+                      ? 'Aún no detectamos cobros recurrentes.'
+                      : `${subscriptions.length} detectada${subscriptions.length === 1 ? '' : 's'} · ${formatCOP(monthlySubscriptions)}/mes`}
+                  </Text>
+                </View>
+
+                <Button
+                  title="Configurar sobres y suscripciones"
+                  variant="secondary"
+                  size="sm"
+                  onPress={() => navigation.navigate('ControlSheet')}
+                />
+              </Card>
+            </View>
+          )
+
         case 'capture':
           return (
             <CaptureSection
@@ -535,7 +652,7 @@ export function MovimientosYBolsillosScreen({
 
       <QuickAddFab />
 
-      <FloatingHeader title="Movimientos" subtitle="Bolsillos y reglas" />
+      <FloatingHeader title="Plata" subtitle="Cuentas, reglas y captura" />
     </View>
   )
 }

@@ -1,0 +1,90 @@
+import { describe, expect, test } from 'bun:test'
+import { createEmptyFinancialState } from '../backup'
+import { countPaydaysBetween, detectSalaryRule, resolvePayCycle } from '../payCycle'
+import type { FinancialState, MovementRule } from '../types'
+
+function stateWithRules(rules: MovementRule[]): FinancialState {
+  const state = createEmptyFinancialState('2026-03-10')
+  state.initialized = true
+  state.rules = rules
+  return state
+}
+
+function salaryRule(overrides: Partial<MovementRule> = {}): MovementRule {
+  return {
+    id: 'salary',
+    title: 'Salario',
+    kind: 'income',
+    amount: 2_000_000,
+    frequency: 'semimonthly',
+    startDateISO: '2026-01-01',
+    semimonthlyDays: [15, 30],
+    pocketId: 'operating',
+    category: 'Ingresos',
+    active: true,
+    ...overrides,
+  }
+}
+
+describe('payCycle', () => {
+  test('detects the salary rule over smaller incomes', () => {
+    const state = stateWithRules([
+      salaryRule({
+        id: 'small',
+        title: 'Venta',
+        amount: 200_000,
+        frequency: 'monthly',
+        dayOfMonth: 5,
+      }),
+      salaryRule(),
+    ])
+    expect(detectSalaryRule(state)?.id).toBe('salary')
+  })
+
+  test('resolves a semimonthly cycle and clamps February', () => {
+    const cycle = resolvePayCycle(stateWithRules([salaryRule()]), undefined, '2026-03-10')
+    expect(cycle.source).toBe('detected')
+    expect(cycle.days).toEqual([15, 30])
+    expect(cycle.nextPaydayISO).toBe('2026-03-15')
+    expect(cycle.previousPaydayISO).toBe('2026-02-28')
+    expect(cycle.daysUntilNextPayday).toBe(5)
+    expect(cycle.upcomingPaydaysISO.slice(0, 3)).toEqual(['2026-03-15', '2026-03-30', '2026-04-15'])
+  })
+
+  test('uses the rule calendar, not the day list, when the rule starts later', () => {
+    const rule = salaryRule({ startDateISO: '2026-06-01', semimonthlyDays: [15, 30] })
+    const cycle = resolvePayCycle(stateWithRules([rule]), undefined, '2026-03-10')
+    expect(cycle.nextPaydayISO).toBe('2026-06-15')
+    expect(cycle.upcomingPaydaysISO[0]).toBe('2026-06-15')
+  })
+
+  test('falls back to manual days and then to the 30th', () => {
+    const manual = resolvePayCycle(stateWithRules([]), [15, 30], '2026-03-10')
+    expect(manual.source).toBe('manual')
+    expect(manual.nextPaydayISO).toBe('2026-03-15')
+
+    const estimated = resolvePayCycle(stateWithRules([]), undefined, '2026-03-10')
+    expect(estimated.source).toBe('estimated')
+    expect(estimated.days).toEqual([30])
+    expect(estimated.nextPaydayISO).toBe('2026-03-30')
+  })
+
+  test('handles weekly cycles anchored to the rule start', () => {
+    const rule = salaryRule({
+      frequency: 'weekly',
+      startDateISO: '2026-03-02',
+      semimonthlyDays: undefined,
+    })
+    const cycle = resolvePayCycle(stateWithRules([rule]), undefined, '2026-03-10')
+    expect(cycle.nextPaydayISO).toBe('2026-03-16')
+    expect(cycle.previousPaydayISO).toBe('2026-03-09')
+    expect(cycle.days).toEqual([])
+    expect(countPaydaysBetween(cycle, '2026-03-10', '2026-03-31')).toBe(3)
+  })
+
+  test('ignores an ended salary rule', () => {
+    const rule = salaryRule({ endDateISO: '2026-02-01' })
+    const cycle = resolvePayCycle(stateWithRules([rule]), undefined, '2026-03-10')
+    expect(cycle.source).toBe('estimated')
+  })
+})
