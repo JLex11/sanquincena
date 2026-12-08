@@ -21,6 +21,14 @@ import { MovimientoFormSheet } from '../screens/movements/MovimientoFormSheet'
 import { MovimientosYBolsillosScreen } from '../screens/movements/MovimientosYBolsillosScreen'
 import { RespaldoJsonSheet } from '../screens/movements/RespaldoJsonSheet'
 import { TransferirBolsillosSheet } from '../screens/movements/TransferirBolsillosSheet'
+import {
+  LiquidacionSheet,
+  PayrollConfigSheet,
+  PrestacionDetalleSheet,
+  PrestacionesScreen,
+  SalarioNetoSheet,
+  VacacionesSheet,
+} from '../screens/payroll'
 import { PerfilConfigScreen } from '../screens/profile'
 import { ComprobanteReviewScreen } from '../screens/receipts/ComprobanteReviewScreen'
 import { ComprobantesScreen } from '../screens/receipts/ComprobantesScreen'
@@ -204,6 +212,36 @@ export function RootNavigator() {
           name="PerfilConfig"
           component={PerfilConfigScreen}
           options={{ headerShown: true, title: 'Perfil y configuración' }}
+        />
+        <Root.Screen
+          name="Prestaciones"
+          component={PrestacionesScreen}
+          options={{ headerShown: true, title: 'Prestaciones' }}
+        />
+        <Root.Screen
+          name="PrestacionesConfigSheet"
+          component={PayrollConfigSheet}
+          options={{ ...sheetOptions, presentation: 'modal' }}
+        />
+        <Root.Screen
+          name="PrestacionDetalleSheet"
+          component={PrestacionDetalleSheet}
+          options={{ ...sheetOptions, presentation: 'modal' }}
+        />
+        <Root.Screen
+          name="SalarioNetoSheet"
+          component={SalarioNetoSheet}
+          options={{ ...sheetOptions, presentation: 'modal' }}
+        />
+        <Root.Screen
+          name="VacacionesSheet"
+          component={VacacionesSheet}
+          options={{ ...sheetOptions, presentation: 'modal' }}
+        />
+        <Root.Screen
+          name="LiquidacionSheet"
+          component={LiquidacionSheet}
+          options={{ ...sheetOptions, presentation: 'modal' }}
         />
         <Root.Screen
           name="RespaldoJsonSheet"

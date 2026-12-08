@@ -1,4 +1,5 @@
 import { addDaysISO, daysBetweenISO, todayISODate } from './format'
+import { normalizePayrollProfile } from './payroll/normalize'
 import {
   createDefaultPockets,
   normalizePocketName,
@@ -1682,6 +1683,12 @@ function validateFinancialStateObject(
     state.lastReconciledAt = lastReconciledAt
   }
   if (cashAccruedThroughISO !== undefined) state.cashAccruedThroughISO = cashAccruedThroughISO
+  if (hasOwn(raw, 'payroll')) {
+    const payroll = normalizePayrollProfile(raw.payroll)
+    // Payroll is auxiliary: a corrupt profile must not block restoring the
+    // financial data, so it is dropped instead of rejecting the whole backup.
+    if (payroll !== undefined) state.payroll = payroll
+  }
 
   return { ok: true, value: state }
 }

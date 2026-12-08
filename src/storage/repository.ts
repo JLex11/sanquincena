@@ -5,6 +5,7 @@ import {
   parseStoredFinancialState,
 } from '../domain/backup'
 import { todayISODate } from '../domain/format'
+import { normalizePayrollProfile } from '../domain/payroll/normalize'
 import { includeAllInProjection } from '../domain/projectionInclusion'
 import {
   type AppPreferences,
@@ -143,7 +144,19 @@ export function normalizeLoadedFinancialState(
 ): { state: FinancialState; changed: boolean } {
   const accrued = accruePastPocketYield(state, todayISO)
   const included = includeAllInProjection(accrued)
-  return { state: included, changed: included !== state }
+  if (included.payroll === undefined) {
+    return { state: included, changed: included !== state }
+  }
+  const normalizedPayroll = normalizePayrollProfile(included.payroll, todayISO)
+  if (normalizedPayroll === undefined) {
+    const { payroll: _discarded, ...rest } = included
+    return { state: rest, changed: true }
+  }
+  const payrollChanged = JSON.stringify(normalizedPayroll) !== JSON.stringify(included.payroll)
+  if (!payrollChanged) {
+    return { state: included, changed: included !== state }
+  }
+  return { state: { ...included, payroll: normalizedPayroll }, changed: true }
 }
 
 export function saveFinancialState(store: SyncKeyValueStore, state: FinancialState): void {

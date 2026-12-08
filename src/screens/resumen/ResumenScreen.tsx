@@ -55,6 +55,7 @@ import {
 import { clearMovementRegistry } from '../../state/movementRegistry'
 import { useReceipts } from '../../state/ReceiptStore'
 import { useTheme } from '../../theme/tokens'
+import { PayrollSummaryCard } from '../payroll'
 import { DayMovementsPanel } from './DayMovementsPanel'
 import { indexTimelineEventsByDate } from './dayMovements'
 import { buildScenarioInsight } from './scenarioAnalysis'
@@ -905,6 +906,8 @@ export function ResumenScreen() {
               </View>
             </Card>
           )}
+
+          <PayrollSummaryCard />
 
           <Card variant="surface" padding={0}>
             {pocketRows.map((pocket) => (

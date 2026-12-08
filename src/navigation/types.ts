@@ -41,6 +41,12 @@ export type RootStackParamList = {
   DeudaFormSheet: { debtId?: string; prefill?: DebtHandoffPrefill }
   PorCobrarFormSheet: { receivableId?: string; prefill?: ReceivableHandoffPrefill }
   TransferirBolsillosSheet: { prefill?: TransferHandoffPrefill } | undefined
+  Prestaciones: undefined
+  PrestacionesConfigSheet: { firstRun?: boolean } | undefined
+  PrestacionDetalleSheet: { periodKey: string }
+  SalarioNetoSheet: undefined
+  VacacionesSheet: undefined
+  LiquidacionSheet: undefined
 }
 
 export type RootTabParamList = {

@@ -25,6 +25,9 @@ import {
 import { daysInTwelveMonthHorizon, todayISODate } from '../domain/format'
 import { updateOccurrenceException } from '../domain/occurrenceException'
 import { setOccurrencePaid } from '../domain/occurrencePayment'
+import { isPayrollRule, normalizePayrollProfile } from '../domain/payroll/normalize'
+import { buildPayrollInputs } from '../domain/payroll/resolve'
+import { buildPayrollSchedulePlan } from '../domain/payroll/schedule'
 import {
   applyPocketDeltas,
   getPocket,
@@ -57,6 +60,7 @@ import type {
   FinancialState,
   MovementRule,
   OccurrenceException,
+  PayrollProfile,
   Pocket,
   PocketId,
   ProjectionResult,
@@ -97,6 +101,7 @@ import {
   FlagsContext,
   HorizonDaysContext,
   LedgerContext,
+  type PayrollSyncResult,
   type PocketActionResult,
   PreferencesContext,
   ProfileNameContext,
@@ -1128,6 +1133,189 @@ export function FinancialStoreProvider({
     [commitState],
   )
 
+  const savePayroll = useCallback(
+    (patch: Partial<PayrollProfile>): PayrollProfile | null => {
+      let saved: PayrollProfile | null = null
+      commitState((prev) => {
+        const base: PayrollProfile = prev.payroll ?? {
+          version: 1,
+          enabled: true,
+          salaryMode: 'manual',
+          salaryRuleIds: [],
+          salaryInputMode: 'gross',
+          employmentStartISO: todayISO,
+          employmentStartSource: 'manual',
+          variableMonthlyPay: 0,
+          transportAllowanceMode: 'auto',
+          vacationTakenByYear: {},
+          vacationCarryoverDays: 0,
+          parametersOverrides: {},
+          cesantiasAcknowledged: {},
+          dismissedPeriodKeys: [],
+          schedule: {
+            prima: true,
+            intereses: true,
+            cesantiasReminder: true,
+            pocketId: OPERATING_POCKET_ID,
+          },
+          scheduled: [],
+          createdAtISO: todayISO,
+          updatedAtISO: todayISO,
+        }
+        const merged = normalizePayrollProfile(
+          { ...base, ...patch, updatedAtISO: todayISO },
+          todayISO,
+        )
+        if (!merged) return prev
+        saved = merged
+        return { ...prev, initialized: true, payroll: merged }
+      })
+      return saved
+    },
+    [commitState, todayISO],
+  )
+
+  const patchPayrollSchedule = useCallback(
+    (patch: Partial<PayrollProfile['schedule']>) => {
+      commitState((prev) => {
+        if (!prev.payroll) return prev
+        return {
+          ...prev,
+          payroll: {
+            ...prev.payroll,
+            schedule: { ...prev.payroll.schedule, ...patch },
+            updatedAtISO: todayISO,
+          },
+        }
+      })
+    },
+    [commitState, todayISO],
+  )
+
+  const syncPayrollSchedule = useCallback((): PayrollSyncResult => {
+    const result: PayrollSyncResult = {
+      created: 0,
+      updated: 0,
+      removed: 0,
+      skippedPast: 0,
+      skippedPaid: 0,
+      skippedDeleted: 0,
+    }
+    commitState((prev) => {
+      const profile = prev.payroll
+      if (!profile) return prev
+      const pocketAvailable = prev.pockets.some(
+        (pocket) => pocket.id === profile.schedule.pocketId && pocket.archived !== true,
+      )
+      const safeProfile: PayrollProfile = pocketAvailable
+        ? profile
+        : {
+            ...profile,
+            schedule: { ...profile.schedule, pocketId: OPERATING_POCKET_ID },
+          }
+      const { inputs } = buildPayrollInputs({
+        profile: safeProfile,
+        rules: prev.rules,
+        todayISO,
+      })
+      const plan = buildPayrollSchedulePlan({
+        profile: safeProfile,
+        rules: prev.rules,
+        paidOccurrenceKeys: prev.paidOccurrenceKeys,
+        todayISO,
+        inputs,
+      })
+      const existingIds = new Set(prev.rules.map((rule) => rule.id))
+      let rules = [...prev.rules]
+      for (const rule of plan.upserts) {
+        if (existingIds.has(rule.id)) {
+          rules = rules.map((item) => (item.id === rule.id ? rule : item))
+          result.updated += 1
+        } else {
+          rules.push(rule)
+          existingIds.add(rule.id)
+          result.created += 1
+        }
+      }
+      let next: FinancialState = { ...prev, rules }
+      for (const ruleId of plan.deleteRuleIds) {
+        if (next.rules.some((rule) => rule.id === ruleId)) result.removed += 1
+        next = deleteRuleFromState(next, ruleId)
+      }
+      result.skippedPast = plan.skippedPast
+      result.skippedPaid = plan.skippedPaid
+      result.skippedDeleted = plan.skippedDeleted
+      return {
+        ...next,
+        initialized: true,
+        payroll: {
+          ...safeProfile,
+          scheduled: plan.scheduled,
+          dismissedPeriodKeys: plan.dismissedPeriodKeys,
+          updatedAtISO: todayISO,
+        },
+      }
+    })
+    return result
+  }, [commitState, todayISO])
+
+  const clearPayroll = useCallback(() => {
+    commitState((prev) => {
+      const profile = prev.payroll
+      if (!profile) return prev
+      let next = prev
+      for (const entry of profile.scheduled) {
+        const rule = next.rules.find((item) => item.id === entry.ruleId)
+        if (!rule || !isPayrollRule(rule)) continue
+        if (prev.paidOccurrenceKeys[`${rule.id}:${rule.startDateISO}`] === true) continue
+        next = deleteRuleFromState(next, rule.id)
+      }
+      const { payroll: _payroll, ...rest } = next
+      return { ...rest, initialized: true }
+    })
+  }, [commitState])
+
+  const setPayrollCesantiaAcknowledged = useCallback(
+    (periodKey: string, acknowledged: boolean) => {
+      commitState((prev) => {
+        if (!prev.payroll) return prev
+        const map = { ...prev.payroll.cesantiasAcknowledged }
+        if (acknowledged) map[periodKey] = todayISO
+        else delete map[periodKey]
+        return {
+          ...prev,
+          payroll: {
+            ...prev.payroll,
+            cesantiasAcknowledged: map,
+            updatedAtISO: todayISO,
+          },
+        }
+      })
+    },
+    [commitState, todayISO],
+  )
+
+  const setPayrollVacationTaken = useCallback(
+    (year: number, days: number) => {
+      commitState((prev) => {
+        if (!prev.payroll) return prev
+        const key = String(year)
+        const map = {
+          ...prev.payroll.vacationTakenByYear,
+          [key]: Math.max(0, Math.round(days)),
+        }
+        return {
+          ...prev,
+          payroll: {
+            ...prev.payroll,
+            vacationTakenByYear: map,
+            updatedAtISO: todayISO,
+          },
+        }
+      })
+    },
+    [commitState, todayISO],
+  )
   const confirmPocketTransfer = useCallback(
     (transferId: string): { ok: boolean; error?: string } => {
       const current = accruePastPocketYield(stateRef.current, todayISO)
@@ -1225,6 +1413,12 @@ export function FinancialStoreProvider({
       updatePocket,
       archivePocket,
       restorePocket,
+      savePayroll,
+      patchPayrollSchedule,
+      syncPayrollSchedule,
+      clearPayroll,
+      setPayrollCesantiaAcknowledged,
+      setPayrollVacationTaken,
     }),
     [
       setSimulation,
@@ -1267,6 +1461,12 @@ export function FinancialStoreProvider({
       updatePocket,
       archivePocket,
       restorePocket,
+      savePayroll,
+      patchPayrollSchedule,
+      syncPayrollSchedule,
+      clearPayroll,
+      setPayrollCesantiaAcknowledged,
+      setPayrollVacationTaken,
     ],
   )
 

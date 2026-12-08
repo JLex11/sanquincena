@@ -342,6 +342,8 @@ export interface FinancialState {
   transfers: PocketTransfer[]
   debts: Debt[]
   receivables: Receivable[]
+  /** Optional employment profile for Colombian social benefits. */
+  payroll?: PayrollProfile
 }
 
 export type ThemeMode = 'light' | 'dark' | 'auto'
@@ -351,6 +353,77 @@ export interface AppPreferences {
   defaultHorizonDays: 90 | 365
   /** Android-only. Keeps the quick-add bubble above other apps. */
   quickAddOverlayEnabled: boolean
+}
+
+/** Legal parameters a user can override for one calendar year. */
+export interface PayrollParametersOverride {
+  smmlv?: number
+  transportAllowance?: number
+  uvt?: number
+}
+
+/**
+ * A payroll payment this app scheduled as a normal income rule. The amount the
+ * module last wrote is kept next to the rule so a manual edit is respected on
+ * the next sync.
+ */
+export interface PayrollScheduledRule {
+  periodKey: string
+  concept: 'prima_junio' | 'prima_diciembre' | 'intereses'
+  ruleId: string
+  amount: number
+  dateISO: string
+  /** Last amount written by the payroll module. */
+  syncedAmount: number
+  /** The user changed the rule and the sync must not overwrite it. */
+  manualOverride?: boolean
+}
+
+export interface PayrollScheduleSettings {
+  prima: boolean
+  intereses: boolean
+  cesantiasReminder: boolean
+  pocketId: PocketId
+}
+
+/**
+ * Local employment profile used to estimate Colombian social benefits. It is
+ * optional so documents written before this feature keep loading unchanged.
+ * The salary is always resolved to a gross monthly amount before calculating.
+ */
+export interface PayrollProfile {
+  version: 1
+  enabled: boolean
+  /** Whether the salary comes from detected income rules or a manual value. */
+  salaryMode: 'detected' | 'manual'
+  /** Rules selected as salary sources when `salaryMode === 'detected'`. */
+  salaryRuleIds: string[]
+  /** Value typed by the user in `salaryInputMode` units. */
+  manualMonthlySalary?: number
+  /** Whether the typed or detected salary is gross or net (take-home). */
+  salaryInputMode: 'gross' | 'net'
+  employmentStartISO: string
+  employmentStartSource: 'salary' | 'manual'
+  /** Average commissions, overtime or habitual bonuses included in the base. */
+  variableMonthlyPay: number
+  transportAllowanceMode: 'auto' | 'manual' | 'none'
+  manualTransportAllowance?: number
+  /** Optional monthly withholding; the app never estimates it automatically. */
+  monthlyWithholding?: number
+  /** Business days already taken, keyed by year (YYYY). */
+  vacationTakenByYear: Record<string, number>
+  /** Business days carried over from previous years. */
+  vacationCarryoverDays: number
+  /** Per-year legal parameter overrides, keyed by year (YYYY). */
+  parametersOverrides: Record<string, PayrollParametersOverride>
+  /** Cesantías periods the user marked as deposited (periodKey → ISO date). */
+  cesantiasAcknowledged: Record<string, string>
+  /** Periods the user deleted on purpose; the sync must not recreate them. */
+  dismissedPeriodKeys: string[]
+  schedule: PayrollScheduleSettings
+  scheduled: PayrollScheduledRule[]
+  createdAtISO: string
+  updatedAtISO: string
 }
 
 export interface DailyProjectionPoint {

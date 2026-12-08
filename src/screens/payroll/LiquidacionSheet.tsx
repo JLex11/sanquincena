@@ -1,0 +1,179 @@
+import { useNavigation } from 'nitro-ui-navigation'
+import { Text, View } from 'nitro-ui-renderer'
+import { useState } from 'react'
+import { MoneyInput } from '../../components/MoneyInput'
+import { Button, Card, EmptyStateCard, SheetFormLayout, ToggleSwitch } from '../../components/ui'
+import { formatCOP, formatSpanishDate } from '../../domain/format'
+import { calculateFinalSettlement } from '../../domain/payroll/calculate'
+import { buildPayrollInputs } from '../../domain/payroll/resolve'
+import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
+import { useFinancialState, useTodayISO } from '../../state/financialSelectors'
+import { usePayrollView } from '../../state/payrollSelectors'
+import { useTheme } from '../../theme/tokens'
+import { MovementCalendar, MovementDateField } from '../movements/MovementPickers'
+
+function Row({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
+  const { colors, fonts, spacing, typography } = useTheme()
+  return (
+    <View
+      layout={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: spacing.md,
+        paddingVertical: spacing.xs,
+      }}
+    >
+      <Text
+        color={strong ? colors.onSurface : colors.onSurfaceVariant}
+        fontSize={strong ? typography.titleMd.fontSize : typography.bodySm.fontSize}
+        lineHeight={strong ? typography.titleMd.lineHeight : typography.bodySm.lineHeight}
+        fontWeight={strong ? typography.titleMd.fontWeight : typography.bodySm.fontWeight}
+        numberOfLines={1}
+      >
+        {label}
+      </Text>
+      <Text
+        color={colors.onSurface}
+        font={strong ? fonts.tabularBold : undefined}
+        fontSize={strong ? typography.titleLg.fontSize : typography.bodySm.fontSize}
+        lineHeight={strong ? typography.titleLg.lineHeight : typography.bodySm.lineHeight}
+        fontWeight={strong ? undefined : typography.bodySm.fontWeight}
+        numberOfLines={1}
+      >
+        {value}
+      </Text>
+    </View>
+  )
+}
+
+export function LiquidacionSheet() {
+  const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
+  const view = usePayrollView()
+  const state = useFinancialState()
+  const todayISO = useTodayISO()
+  const { colors, spacing, typography } = useTheme()
+  const [endDateISO, setEndDateISO] = useState(todayISO)
+  const [calendarOpen, setCalendarOpen] = useState(false)
+  const [includePending, setIncludePending] = useState(false)
+  const [pendingDays, setPendingDays] = useState(0)
+
+  if (!view.isConfigured || !view.profile) {
+    return (
+      <View
+        layout={{ flex: 1, justifyContent: 'center', paddingHorizontal: spacing.pageMargin }}
+        style={{ background: colors.background }}
+      >
+        <EmptyStateCard
+          title="Sin prestaciones configuradas"
+          description="Configura tu salario para estimar una liquidación final."
+          primaryAction={{
+            label: 'Configurar',
+            onPress: () => navigation.navigate('PrestacionesConfigSheet', { firstRun: true }),
+          }}
+        />
+      </View>
+    )
+  }
+
+  const { inputs } = buildPayrollInputs({
+    profile: view.profile,
+    rules: state.rules,
+    todayISO,
+  })
+  const settlement = calculateFinalSettlement({
+    ...inputs,
+    endDateISO,
+    includePendingSalary: includePending,
+    pendingSalaryDays: pendingDays,
+  })
+
+  return (
+    <SheetFormLayout
+      title="Liquidación final"
+      subtitle={`Estimación al ${formatSpanishDate(endDateISO, 'medium')}`}
+      onClose={() => navigation.goBack()}
+      footer={
+        <Button title="Cerrar" variant="secondary" fullWidth onPress={() => navigation.goBack()} />
+      }
+    >
+      {calendarOpen ? (
+        <MovementCalendar
+          value={endDateISO}
+          today={todayISO}
+          showQuickDays={false}
+          onMonthChange={() => {}}
+          onSelect={(value) => {
+            setEndDateISO(value)
+            setCalendarOpen(false)
+          }}
+        />
+      ) : (
+        <>
+          <MovementDateField
+            label="Fecha de terminación"
+            value={endDateISO}
+            actions={[]}
+            open={false}
+            onToggle={() => {}}
+            onCalendar={() => setCalendarOpen(true)}
+          />
+
+          <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.sm }}>
+            <Row label="Prima proporcional" value={formatCOP(settlement.prima.amount)} />
+            <Row label="Cesantías proporcionales" value={formatCOP(settlement.cesantias.amount)} />
+            <Row label="Intereses proporcionales" value={formatCOP(settlement.intereses.amount)} />
+            <Row label="Vacaciones pendientes" value={formatCOP(settlement.vacations.amount)} />
+            {includePending ? (
+              <Row label="Salario pendiente" value={formatCOP(settlement.pendingSalary)} />
+            ) : null}
+            <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+            <Row label="Total estimado" value={formatCOP(settlement.total)} strong />
+          </Card>
+
+          <ToggleSwitch
+            label="Incluir salario pendiente"
+            value={includePending}
+            onValueChange={setIncludePending}
+          />
+          {includePending ? (
+            <MoneyInput
+              label="Días de salario pendientes"
+              value={pendingDays}
+              onChangeValue={setPendingDays}
+              hint="Se calcula con el salario mensual ÷ 30."
+            />
+          ) : null}
+
+          <Text
+            color={colors.onSurfaceVariant}
+            fontSize={typography.bodySm.fontSize}
+            lineHeight={typography.bodySm.lineHeight}
+            fontWeight={typography.bodySm.fontWeight}
+          >
+            {`Prima del semestre en curso, cesantías e intereses del año y vacaciones. Días: ${settlement.cesantias.daysWorked} del año y ${settlement.prima.daysWorked} del semestre.`}
+          </Text>
+          <Text
+            color={colors.onSurfaceVariant}
+            fontSize={typography.labelSm.fontSize}
+            lineHeight={typography.labelSm.lineHeight}
+            fontWeight={typography.labelSm.fontWeight}
+          >
+            Si terminas antes del 14 de febrero y aún no te consignaron las cesantías del año
+            anterior, agrégalas manualmente. Si ya recibiste la prima de este semestre, descuéntala
+            del total.
+          </Text>
+          <Text
+            color={colors.onSurfaceVariant}
+            fontSize={typography.labelSm.fontSize}
+            lineHeight={typography.labelSm.lineHeight}
+            fontWeight={typography.labelSm.fontWeight}
+          >
+            Es una estimación. La liquidación oficial puede incluir otros conceptos como
+            indemnización, descuentos o salarios pendientes diferentes.
+          </Text>
+        </>
+      )}
+    </SheetFormLayout>
+  )
+}

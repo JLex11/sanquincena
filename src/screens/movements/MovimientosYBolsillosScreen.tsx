@@ -43,6 +43,7 @@ import { useInbox } from '../../state/InboxStore'
 import { useReceipts } from '../../state/ReceiptStore'
 import { useRecurrence } from '../../state/RecurrenceStore'
 import { useTheme } from '../../theme/tokens'
+import { PayrollSummaryCard } from '../payroll'
 import { CaptureSection } from './CaptureSection'
 import { PendingTransfersCard } from './PendingTransfersCard'
 import { PocketCarousel } from './PocketCarousel'
@@ -369,6 +370,8 @@ export function MovimientosYBolsillosScreen({
                   onPress={() => rootNavigation.navigate('MovimientoFormSheet', {})}
                 />
               </View>
+
+              <PayrollSummaryCard compact />
 
               {state.rules.length > 0 ? (
                 <SegmentedControl<RuleFilter>

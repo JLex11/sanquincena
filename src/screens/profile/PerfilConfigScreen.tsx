@@ -615,6 +615,27 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
               {`El OCR se ejecuta en el teléfono. Las imágenes se guardan ${receiptSettings.imageRetentionDays} días y luego se eliminan. Nada sale del dispositivo.`}
             </Text>
           </View>
+          {/* Work benefits */}
+          <View layout={{ gap: spacing.md }}>
+            <Text
+              color={colors.onSurface}
+              fontSize={typography.headlineMd.fontSize}
+              lineHeight={typography.headlineMd.lineHeight}
+              fontWeight={typography.headlineMd.fontWeight}
+              numberOfLines={1}
+            >
+              Trabajo
+            </Text>
+            <Card variant="surface" padding={0}>
+              <SettingsActionRow
+                title="Prestaciones sociales"
+                subtitle="Prima, cesantías, intereses, vacaciones y liquidación"
+                isLast
+                onPress={() => navigation.navigate('Prestaciones')}
+              />
+            </Card>
+          </View>
+
           {/* Backup & data */}
           <View layout={{ gap: spacing.md }}>
             <View

@@ -5,6 +5,7 @@ Aplicación nativa de proyección financiera personal para Android e iOS, constr
 ## Funcionalidades
 
 - **Resumen y proyección**: saldo real de hoy, proyección de caja a 90 días o 12 meses, simulación de escenarios y piso de liquidez.
+- **Prestaciones sociales**: detecta el salario ya registrado y estima prima, cesantías, intereses, vacaciones, salario neto y liquidación final; la prima y los intereses se agendan en la línea temporal.
 - **Línea temporal**: ingresos y gastos proyectados, marcado de ocurrencias pagadas y excepciones puntuales.
 - **Deudas y por cobrar**: cuotas, abonos extra, simulación de pagos y seguimiento de cuentas por cobrar.
 - **Movimientos y bolsillos**: reglas recurrentes, bolsillos ilimitados con nombre y tasa E.A. propia (la cuenta operativa es la base protegida), archivado con historial y transferencias entre cualquier par de bolsillos.

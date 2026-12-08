@@ -11,6 +11,7 @@ import type {
   LedgerEntry,
   MovementRule,
   OccurrenceException,
+  PayrollProfile,
   Pocket,
   PocketId,
   ProjectionResult,
@@ -43,6 +44,15 @@ export interface TransferInput {
 
 export type PocketActionResult = { ok: true } | { ok: false; error: string }
 export type CreatePocketResult = { ok: true; pocket: Pocket } | { ok: false; error: string }
+
+export interface PayrollSyncResult {
+  created: number
+  updated: number
+  removed: number
+  skippedPast: number
+  skippedPaid: number
+  skippedDeleted: number
+}
 
 /** Every mutation exposed by the financial store. Identity is stable per commit. */
 export interface FinancialStoreActions {
@@ -133,6 +143,17 @@ export interface FinancialStoreActions {
     options?: { transferBalanceTo?: PocketId; reassignRulesTo?: PocketId },
   ) => PocketActionResult
   restorePocket: (pocketId: PocketId) => PocketActionResult
+
+  /** Creates or updates the local employment profile. */
+  savePayroll: (patch: Partial<PayrollProfile>) => PayrollProfile | null
+  /** Merges one schedule toggle against the latest profile (avoids stale closures). */
+  patchPayrollSchedule: (patch: Partial<PayrollProfile['schedule']>) => void
+  /** Creates, updates or removes the prima/intereses rules for the next months. */
+  syncPayrollSchedule: () => PayrollSyncResult
+  /** Removes the profile and its unpaid scheduled rules. */
+  clearPayroll: () => void
+  setPayrollCesantiaAcknowledged: (periodKey: string, acknowledged: boolean) => void
+  setPayrollVacationTaken: (year: number, days: number) => void
 }
 
 export interface FinancialStoreFlags {

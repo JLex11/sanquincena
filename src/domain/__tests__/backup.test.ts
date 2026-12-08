@@ -238,6 +238,53 @@ describe('backup', () => {
     expect(importBackupJson(exportBackupJson(mismatched)).ok).toBe(false)
   })
 
+  test('round-trips the payroll profile and drops a corrupt one without losing the state', () => {
+    const state = createEmptyFinancialState(TODAY)
+    state.initialized = true
+    state.payroll = {
+      version: 1,
+      enabled: true,
+      salaryMode: 'manual',
+      salaryRuleIds: [],
+      manualMonthlySalary: 3_000_000,
+      salaryInputMode: 'gross',
+      employmentStartISO: '2026-01-01',
+      employmentStartSource: 'manual',
+      variableMonthlyPay: 0,
+      transportAllowanceMode: 'auto',
+      vacationTakenByYear: {},
+      vacationCarryoverDays: 0,
+      parametersOverrides: {},
+      cesantiasAcknowledged: {},
+      dismissedPeriodKeys: [],
+      schedule: {
+        prima: true,
+        intereses: true,
+        cesantiasReminder: true,
+        pocketId: OPERATING_POCKET_ID,
+      },
+      scheduled: [],
+      createdAtISO: TODAY,
+      updatedAtISO: TODAY,
+    }
+    const roundTrip = importBackupJson(exportBackupJson(state))
+    expect(roundTrip.ok).toBe(true)
+    if (roundTrip.ok) {
+      expect(roundTrip.state.payroll?.employmentStartISO).toBe('2026-01-01')
+      expect(roundTrip.state.payroll?.manualMonthlySalary).toBe(3_000_000)
+    }
+
+    const corrupt = JSON.parse(exportBackupJson(state)) as Record<string, unknown>
+    const wrapped = corrupt.state as Record<string, unknown>
+    wrapped.payroll = { version: 1, employmentStartISO: 'not-a-date' }
+    const restored = importBackupJson(JSON.stringify(corrupt))
+    expect(restored.ok).toBe(true)
+    if (restored.ok) {
+      expect(restored.state.payroll).toBeUndefined()
+      expect(restored.state.pockets.length).toBeGreaterThan(0)
+    }
+  })
+
   test('round-trips a v3 state with dynamic pockets, per-pocket deltas and preferences', () => {
     const state = createDynamicPocketState()
     const prefs: AppPreferences = {
