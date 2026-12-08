@@ -4,17 +4,17 @@ requires:
 steps:
   - launch: com.sanquincena
   # En frío el dev server tarda en servir el bundle en el dispositivo físico.
-  - await: { visible: { text: 'Resumen' }, timeout: 60000 }
-  - await: { visible: { text: 'Ajustar saldo real hoy' } }
+  - await: { visible: { text: 'Tu quincena' }, timeout: 60000 }
+  - await: { visible: { text: 'Tu quincena' } }
   - tap:
       text: Abrir acciones rápidas
   - tool: await-ui-element
     args:
       condition: visible
       selector:
-        text: Registrar movimiento
+        text: Registrar gasto o ingreso
   - tap:
-      text: Registrar movimiento
+      text: Registrar gasto o ingreso
   - tool: await-ui-element
     args:
       condition: visible
@@ -27,10 +27,11 @@ steps:
       condition: visible
       selector:
         text: Nuevo movimiento
+  - await: { idle: true }
   # El árbol del runner no distingue los campos de sus etiquetas; puntos verificados en el emulador.
   - tap:
-      x: 0.5
-      y: 0.48
+      text: 'Ej. Arriendo o salario'
+  - await: { idle: true }
   - tool: keyboard
     args:
       text: A
@@ -111,8 +112,12 @@ steps:
   - tool: button
     args:
       button: back
+  - await: { idle: true }
+  - tool: button
+    args:
+      button: back
   - tool: await-ui-element
     args:
       condition: visible
       selector:
-        text: Ajustar saldo real hoy
+        text: Tu quincena

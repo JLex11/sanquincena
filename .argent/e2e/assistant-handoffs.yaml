@@ -3,7 +3,7 @@ requires:
   platform: android
 steps:
   - launch: com.sanquincena
-  - await: { visible: { text: 'Ajustar saldo real hoy' } }
+  - await: { visible: { text: 'Tu quincena' } }
   - run: fragments/open-assistant.yaml
   # Deuda: nombre y saldo inferidos; el formulario pide el resto.
   - tap: { text: 'Mensaje para el asistente' }
@@ -41,5 +41,5 @@ steps:
   - tap: { text: 'Cancelar' }
   - await: { visible: { text: 'Cerrar asistente' } }
   - tap: { text: 'Cerrar asistente' }
-  - await: { visible: { text: 'Ajustar saldo real hoy' } }
+  - await: { visible: { text: 'Tu quincena' } }
   - await: { idle: true }

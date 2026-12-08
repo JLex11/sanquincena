@@ -3,8 +3,8 @@ requires:
   platform: android
 steps:
   - launch: com.sanquincena
-  - tap: { x: 0.125, y: 0.9455 }
-  - await: { visible: { text: 'Ajustar saldo real hoy' } }
+  - tap: { x: 0.167, y: 0.9455 }
+  - await: { visible: { text: 'Tu quincena' } }
   # Prefijo reutilizable: FAB → Asistente. Si cambia esa entrada, se actualiza
   # solo este fragmento y todos los flujos que lo usan lo heredan.
   - run: fragments/open-assistant.yaml
@@ -21,5 +21,5 @@ steps:
   - tap: { text: 'Responder' }
   - await: { visible: { text: '1 movimiento pagado' } }
   - tap: { text: 'Cerrar asistente' }
-  - await: { visible: { text: 'Ajustar saldo real hoy' } }
+  - await: { visible: { text: 'Tu quincena' } }
   - await: { idle: true }

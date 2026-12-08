@@ -3,8 +3,8 @@ requires:
   platform: android
 steps:
   - launch: com.sanquincena
-  - tap: { x: 0.125, y: 0.9455 }
-  - await: { visible: { text: 'Ajustar saldo real hoy' } }
+  - tap: { x: 0.167, y: 0.9455 }
+  - await: { visible: { text: 'Tu quincena' } }
   - run: fragments/open-assistant.yaml
   - tap: { text: 'Mensaje para el asistente' }
   - tool: paste
@@ -30,5 +30,5 @@ steps:
   - tap: { text: 'Deshacer' }
   - await: { visible: { text: 'Deshecho' } }
   - tap: { text: 'Cerrar asistente' }
-  - await: { visible: { text: 'Ajustar saldo real hoy' } }
+  - await: { visible: { text: 'Tu quincena' } }
   - await: { idle: true }

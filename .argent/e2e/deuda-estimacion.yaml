@@ -14,8 +14,10 @@ steps:
       condition: visible
       selector:
         text: 3.000.000
+  - scroll-to:
+      target: { text: Cuota base mensual }
   - tap:
-      text: Cuota mensual
+      text: Cuota base mensual
       role: TextField
   - tool: keyboard
     args:
@@ -38,7 +40,7 @@ steps:
       selector:
         text: Estimación de pago
   - tap:
-      text: Cuota mensual
+      text: Cuota base mensual
       role: TextField
   - tool: keyboard
     args:

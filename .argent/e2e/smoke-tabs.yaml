@@ -3,19 +3,15 @@ requires:
   platform: android
 steps:
   - launch: com.sanquincena
-  # La barra de tabs tiene 4 columnas iguales. Se usan coordenadas normalizadas
-  # para esquivar el pill de warnings de desarrollo, que se superpone al centro
-  # de las tabs cuando aparece en Línea temporal.
-  - tap: { x: 0.125, y: 0.9455 }
-  - await: { visible: { text: 'Ajustar saldo real hoy' } }
+  # Tres tabs de igual ancho: Hoy, Plan y Plata.
+  - await: { visible: { text: 'Tu quincena' } }
   - await: { idle: true }
-  - tap: { x: 0.30, y: 0.9455 }
-  # El filtro vive en el menú del título; la píldora del título es el ancla estable.
-  - await: { visible: { text: 'Filtro de la línea temporal' } }
+  - tap: { x: 0.5, y: 0.9455 }
+  - await: { visible: { text: 'Tu futuro' } }
   - await: { idle: true }
-  - tap: { x: 0.70, y: 0.9455 }
-  - await: { visible: { text: 'Deudas y por cobrar' } }
-  - await: { idle: true }
-  - tap: { x: 0.90, y: 0.9455 }
+  - tap: { x: 0.833, y: 0.9455 }
   - await: { visible: { text: 'Bolsillos' } }
+  - await: { idle: true }
+  - tap: { x: 0.167, y: 0.9455 }
+  - await: { visible: { text: 'Tu quincena' } }
   - await: { idle: true }

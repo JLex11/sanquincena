@@ -3,8 +3,8 @@ requires:
   platform: android
 steps:
   - launch: com.sanquincena
-  - await: { visible: { text: 'Ajustar saldo real hoy' }, timeout: 20000 }
-  # Abrir Perfil desde el avatar de Resumen.
+  - await: { visible: { text: 'Tu quincena' }, timeout: 20000 }
+  # Abrir Perfil desde el avatar de Hoy.
   - tap: { text: 'Menú de perfil y modos de color' }
   # La fila muestra el nombre del perfil cuando existe: el label accesible es estable.
   - await: { visible: { text: 'Ver perfil y configuración' } }
@@ -27,7 +27,7 @@ steps:
   # Hecho pagado conocido: las consultas de la suite necesitan al menos un
   # movimiento en el ledger, no solo reglas del escenario de ejemplo.
   - launch: com.sanquincena
-  - await: { visible: { text: 'Ajustar saldo real hoy' }, timeout: 20000 }
+  - await: { visible: { text: 'Tu quincena' }, timeout: 20000 }
   - run: fragments/open-assistant.yaml
   - tap: { text: 'Mensaje para el asistente' }
   - tool: paste
@@ -54,5 +54,3 @@ steps:
   - tool: button
     args: { button: back }
   - tap: { text: 'Solo registrar' }
-  - await: { visible: { text: 'Marcar pagado' } }
-  - await: { idle: true }

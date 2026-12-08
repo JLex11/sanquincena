@@ -7,14 +7,16 @@ steps:
     args:
       condition: visible
       selector:
-        text: Movimientos
+        text: Tu quincena
       timeoutMs: 20000
-  # La app puede abrir en cualquier pestaña; la cuarta tab siempre está aquí.
-  - tap: { x: 0.9, y: 0.9455 }
+  # La app puede abrir en cualquier pestaña; Plata es la tercera tab.
+  - tap: { x: 0.833, y: 0.9455 }
   - await: { visible: { text: 'Bolsillos' } }
   # La captura vive después de las reglas: baja hasta la card de captura.
   - scroll-to:
-      target: { text: 'Analizar mensaje bancario.' }
+      target: { text: 'Movimientos detectados en tus bancos' }
+  - await: { visible: { text: 'Analizar mensaje bancario.' } }
+  - await: { idle: true }
   - tap: { text: 'Analizar mensaje bancario.' }
   - await: { visible: { text: 'Mensaje del banco' } }
   # El campo abre enfocado y con el IME visible; no lo toques de nuevo.
@@ -22,7 +24,7 @@ steps:
   # no soporta paste y el campo controlado pierde caracteres con keyboard.
   - tool: paste
     args:
-      text: "Bancolombia: Compraste COP3.200,00 en NOVAVENTA con tu T.Cred *1234."
+      text: "Bancolombia: Compraste COP3.200,00 en NOVAVENTA."
   # El botón del sheet comparte texto con el título y con la tarjeta de fondo.
   # "after" el campo lo limita al sheet; desplázalo por encima del IME.
   - scroll-to:
@@ -43,5 +45,5 @@ steps:
       target: { text: 'Cerrar' }
       direction: up
   - tap: { text: 'Cerrar' }
-  - await: { visible: { text: 'Bolsillos' } }
+  - await: { visible: { text: 'Plata' } }
   - await: { idle: true }

@@ -17,7 +17,7 @@ steps:
   # Publica una notificación de com.android.shell con un monto único; el
   # listener solo acepta ese paquete en builds debug.
   - script: { path: ../../scripts/e2e/post-bank-notification.mjs }
-  - tap: { x: 0.9, y: 0.9455 }
+  - tap: { x: 0.833, y: 0.9455 }
   - await: { visible: { text: 'Bolsillos' } }
   # La captura vive al final de la lista, después de las reglas.
   - scroll-to:

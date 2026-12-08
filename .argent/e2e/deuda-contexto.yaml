@@ -3,20 +3,12 @@ requires:
   platform: android
 steps:
   - launch: com.sanquincena
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: Abrir acciones rápidas
-  - tap:
-      text: Abrir acciones rápidas
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: Nueva deuda
-  - tap:
-      text: Nueva deuda
+  - await: { visible: { text: 'Tu quincena' } }
+  - tap: { x: 0.5, y: 0.9455 }
+  - await: { visible: { text: 'Tu futuro' } }
+  - tap: { text: 'Deudas y por cobrar. Cuotas, abonos y cobros' }
+  - await: { visible: { text: 'Deudas y por cobrar' } }
+  - tap: { text: 'Agregar otra deuda' }
   - tool: await-ui-element
     args:
       condition: visible

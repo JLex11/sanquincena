@@ -7,10 +7,10 @@ steps:
     args:
       condition: visible
       selector:
-        text: Movimientos
+        text: Tu quincena
       timeoutMs: 20000
-  # La app puede abrir en cualquier pestaña; la cuarta tab siempre está aquí.
-  - tap: { x: 0.9, y: 0.9455 }
+  # La app puede abrir en cualquier pestaña; Plata es la tercera tab.
+  - tap: { x: 0.833, y: 0.9455 }
   - await: { visible: { text: 'Bolsillos' } }
   - await: { visible: { text: 'Cuenta operativa' } }
   # El carrusel asoma la segunda tarjeta; el swipe la centra para poder tocarla.

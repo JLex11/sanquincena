@@ -3,7 +3,7 @@ requires:
   platform: android
 steps:
   - launch: com.sanquincena
-  - await: { visible: { text: 'Ajustar saldo real hoy' } }
+  - await: { visible: { text: 'Tu quincena' } }
   - run: fragments/open-assistant.yaml
   # Consulta A: métrica con pendientes, por lo tanto con el chip.
   - tap: { text: 'Mensaje para el asistente' }
@@ -25,5 +25,5 @@ steps:
   - tap: { text: 'Incluir pendientes' }
   - await: { visible: { text: 'Pagado + registrado' } }
   - tap: { text: 'Cerrar asistente' }
-  - await: { visible: { text: 'Ajustar saldo real hoy' } }
+  - await: { visible: { text: 'Tu quincena' } }
   - await: { idle: true }

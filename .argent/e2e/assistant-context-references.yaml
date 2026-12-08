@@ -3,7 +3,7 @@ requires:
   platform: android
 steps:
   - launch: com.sanquincena
-  - await: { visible: { text: 'Ajustar saldo real hoy' } }
+  - await: { visible: { text: 'Tu quincena' } }
   - run: fragments/open-assistant.yaml
   # Consulta A y consulta B: dos consultas de movimientos para comparar.
   - tap: { text: 'Mensaje para el asistente' }
@@ -43,5 +43,5 @@ steps:
   - await: { visible: { text: 'Detalle de la consulta' } }
   - assert: { visible: { text: 'Total' } }
   - tap: { text: 'Cerrar asistente' }
-  - await: { visible: { text: 'Ajustar saldo real hoy' } }
+  - await: { visible: { text: 'Tu quincena' } }
   - await: { idle: true }
