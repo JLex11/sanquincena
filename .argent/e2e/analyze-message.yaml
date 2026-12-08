@@ -12,9 +12,9 @@ steps:
   # La app puede abrir en cualquier pestaña; Plata es la tercera tab.
   - tap: { x: 0.833, y: 0.9455 }
   - await: { visible: { text: 'Bolsillos' } }
-  # La captura vive después de las reglas: baja hasta la card de captura.
-  - scroll-to:
-      target: { text: 'Movimientos detectados en tus bancos' }
+  # La captura vive al final de la lista: baja hasta el fondo.
+  - swipe: { from: { x: 0.5, y: 0.8 }, by: { y: -0.6 }, duration: 400 }
+  - swipe: { from: { x: 0.5, y: 0.8 }, by: { y: -0.6 }, duration: 400 }
   - await: { visible: { text: 'Analizar mensaje bancario.' } }
   - await: { idle: true }
   - tap: { text: 'Analizar mensaje bancario.' }

@@ -14,7 +14,8 @@ steps:
   - tap: { text: 'Abrir formulario: Deuda $2.000.000 · Tarjeta nu' }
   - await: { visible: { text: 'Nueva deuda' } }
   - assert: { visible: { text: '2.000.000' } }
-  - tap: { text: 'Cancelar' }
+  - tool: button
+    args: { button: back }
   - await: { visible: { text: 'Cerrar asistente' } }
   # Por cobrar: deudor, monto y fecha.
   - tap: { text: 'Mensaje para el asistente' }
@@ -26,19 +27,24 @@ steps:
   - await: { visible: { text: 'Nuevo por cobrar' } }
   - assert: { visible: { text: 'Laura' } }
   - assert: { visible: { text: '350.000' } }
-  - tap: { text: 'Cancelar' }
+  - tool: button
+    args: { button: back }
   - await: { visible: { text: 'Cerrar asistente' } }
   # Transferencia: monto y origen operativa.
   - tap: { text: 'Mensaje para el asistente' }
   - tool: paste
     args:
       text: "pasa 200 mil a la remunerada"
-  - await: { visible: { text: 'Abrir formulario: Transferencia $200.000 · Operativa → Remunerado' } }
+  - await: { visible: { text: 'Transferir ahora' } }
   - await: { idle: true }
-  - tap: { text: 'Abrir formulario: Transferencia $200.000 · Operativa → Remunerado' }
+  - tap:
+      role: Button
+      text: 'Abrir formulario'
+      after: { text: 'Transferencia $200.000' }
   - await: { visible: { text: 'Transferir entre bolsillos' } }
   - assert: { visible: { text: '200.000' } }
-  - tap: { text: 'Cancelar' }
+  - tool: button
+    args: { button: back }
   - await: { visible: { text: 'Cerrar asistente' } }
   - tap: { text: 'Cerrar asistente' }
   - await: { visible: { text: 'Tu quincena' } }

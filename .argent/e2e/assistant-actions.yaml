@@ -36,7 +36,8 @@ steps:
   - tap: { text: 'Editar' }
   - await: { visible: { text: 'Editar movimiento' } }
   - assert: { visible: { text: '20.000' } }
-  - tap: { text: 'Cancelar' }
+  - tool: button
+    args: { button: back }
   - await: { visible: { text: 'Cerrar asistente' } }
   - tap: { text: 'Cerrar asistente' }
   - await: { visible: { text: 'Tu quincena' } }

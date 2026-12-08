@@ -84,6 +84,13 @@ No cargues skills de Argent para trabajo que no toca la UI. “Por si acaso” c
 4. Si cambió un selector, actualízalo en el fragmento dueño; todos los flujos lo heredan.
 5. Replica el flujo completo; no debilites un check para obtener verde.
 
+## Trampas de entorno
+
+- **La app crashea al arrancar con `Call Application.registerRoot before creating the Android window`.** Casi siempre es una build empaquetada intentando cargar un dev server viejo: revisa `shared_prefs/NitroUIDev.xml`; si `lastServerURL` apunta a `localhost:8081`, bórralo con `adb shell run-as com.sanquincena rm shared_prefs/NitroUIDev.xml`, reinstala `debugBundled` con `adb install -r` (conserva datos) y relanza. No borres los datos de la app.
+- **El emulador no arranca y el snapshot está corrupto** (`SIGABRT`, `-check-snapshot-loadable`). Arranca con `-no-snapshot-load` para conservar `userdata`; `-wipe-data` es el último recurso.
+- **En el formulario de movimiento, el campo Monto no toma foco con `tap` por texto/rol mientras el teclado está abierto.** El flujo `movimiento-atras` se corre aparte del suite; para el resto usa el botón Next del IME o valida el campo con una prueba dedicada.
+- **Un `tap` por `x/y` del runner no coincide con el centro que da `describe`.** El runner mide relativo a la ventana de la app; para campos, prefiere `tap: { text: ..., role: TextField }` o el valor del placeholder. Si un target queda al borde inferior, ancla primero una fila posterior o haz swipe al fondo; de lo contrario el toque cae en la barra de tabs.
+
 ## Referencias globales
 
 Para sintaxis profunda: `argent-create-e2e` (`references/live-authoring.md`, `references/e2e-yaml.md`, `references/reliability-and-recovery.md`), `argent-qa-e2e`, `argent-device-interact`, `argent-screenshot-diff`, `argent-lens` y `argent-screen-recording`.

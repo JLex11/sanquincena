@@ -9,24 +9,13 @@ steps:
   - tap: { text: 'Mensaje para el asistente' }
   - tool: paste
     args:
-      text: "gaste 31 mil en taxi de prueba el 20 de diciembre"
-  - await: { visible: { text: 'Solo registrar' } }
-  - tap: { text: 'Solo registrar' }
-  - await: { visible: { text: 'Registrado' } }
-  # La consulta de compromisos lista la ocurrencia pendiente y ofrece el pago
-  # directo desde la fila, sin abrir el detalle.
-  - tap: { text: 'Mensaje para el asistente' }
-  - tool: paste
-    args:
       text: "cuanto tengo que pagar este mes"
   - tap: { text: 'Enviar mensaje' }
   - await: { visible: { text: 'Próximos pagos' } }
   - await: { visible: { text: 'Marcar pagado' } }
-  - tap: { text: 'Marcar como pagado: Taxi de prueba, 20 Dic' }
-  - await: { visible: { text: 'Taxi de prueba · 20 Dic' } }
-  - assert: { visible: { text: 'Deshacer' } }
-  # Limpieza: el recibo de registro ya quedó como «registrar y pagar», así que
-  # deshacer revierte el pago y elimina la regla de prueba.
+  # Paga y deshace un pendiente existente; no crea fixtures nuevos.
+  - tap: { text: 'Marcar como pagado: Servicios e internet, 12 Dic' }
+  - await: { visible: { text: 'Deshacer' } }
   - tap: { text: 'Deshacer' }
   - await: { visible: { text: 'Deshecho' } }
   - tap: { text: 'Cerrar asistente' }

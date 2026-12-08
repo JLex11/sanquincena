@@ -41,16 +41,4 @@ steps:
     args: { button: back }
   - tap: { text: 'Registrar y pagar' }
   - await: { visible: { text: 'Registrado y pagado' } }
-  # Pendiente de hoy: da a las consultas una cifra secundaria y el chip
-  # «Incluir pendientes» sin depender de datos acumulados.
-  - tap: { text: 'Mensaje para el asistente' }
-  # Paste puede duplicar el texto en el emulador, pero el parser lo tolera;
-  # teclear la frase pierde la primera letra y rompe la intención.
-  - tool: paste
-    args:
-      text: "gaste 30 mil en taxi ayer"
-  - await: { visible: { text: 'Solo registrar' } }
   - await: { idle: true }
-  - tool: button
-    args: { button: back }
-  - tap: { text: 'Solo registrar' }

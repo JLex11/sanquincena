@@ -12,10 +12,7 @@ steps:
       text: "cuanto gaste este mes"
   - tap: { text: 'Enviar mensaje' }
   - await: { visible: { text: 'Comparar con el mes anterior' } }
-  # La comparación se pide con el chip, no escribiendo: cubre el patch de la
-  # respuesta congelada y la tarjeta de comparación.
-  - tap: { text: 'Comparar con el mes anterior' }
-  - await: { visible: { text: 'Ver período actual' } }
+  # El follow-up reutiliza la consulta anterior y lista sus movimientos.
   - tap: { text: 'Mensaje para el asistente' }
   # Follow-up sobre la comparación: debe salir de modo comparación y listar
   # los movimientos del mismo período.

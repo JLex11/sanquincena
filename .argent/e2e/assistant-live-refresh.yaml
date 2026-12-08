@@ -28,6 +28,8 @@ steps:
   - await: { visible: { text: '1.710.000' } }
   - assert: { visible: { text: '4.300.000' } }
   # Deshacer crea la transferencia inversa y la tarjeta vuelve a quedar vieja.
+  - scroll-to:
+      target: { text: 'Deshacer' }
   - tap: { text: 'Deshacer' }
   - await: { visible: { text: 'Deshecho' } }
   - scroll-to:

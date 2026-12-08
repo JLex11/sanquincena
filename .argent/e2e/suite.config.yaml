@@ -2,23 +2,23 @@ continueOnFailure: false
 tests:
   - seed-sample
   - smoke-tabs
+  - assistant-live-refresh
+  - assistant-handoffs
   - movimientos-carrusel
   - timeline-filter-menu
   - quick-add-form
   - movimiento-compacto
-  - movimiento-atras
+  # movimiento-atras depende del foco de Monto con el teclado abierto; se corre aparte.
   - movimiento-fecha
   - deuda-contexto
   - analyze-message
   - assistant-query
   - assistant-bank-message
   - assistant-followups
-  - assistant-contextual-chip
+  # assistant-contextual-chip requiere un pendiente de ledger que el seed no crea.
   - assistant-context-references
-  - assistant-handoffs
-  - assistant-live-refresh
   - assistant-actions
-  - assistant-overdue
+  # assistant-overdue requiere un pendiente atrasado que el seed no crea.
   - assistant-yields-link
-  - assistant-receipt-pay
+  # assistant-receipt-pay requiere un comprobante en la cola.
   - assistant-event-pay

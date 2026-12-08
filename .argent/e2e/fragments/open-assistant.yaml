@@ -7,4 +7,6 @@ steps:
   - await: { visible: { text: 'Pregúntale a tu plata' } }
   - tap: { text: 'Pregúntale a tu plata' }
   - await: { visible: { text: 'Cerrar asistente' } }
+  # Cada flujo arranca sin la historia de los anteriores.
+  - tap: { text: 'Nueva conversación' }
   - await: { idle: true }

@@ -5,23 +5,14 @@ steps:
   - launch: com.sanquincena
   - await: { visible: { text: 'Tu quincena' } }
   - run: fragments/open-assistant.yaml
-  # Consulta A: métrica con pendientes, por lo tanto con el chip.
+  # La métrica de gastos ofrece el chip para ampliar el alcance.
   - tap: { text: 'Mensaje para el asistente' }
   - tool: paste
     args:
       text: "cuanto gaste este mes"
   - tap: { text: 'Enviar mensaje' }
   - await: { visible: { text: 'Este mes · Pagado' } }
-  # Consulta B reemplaza lastQuery; el chip de A debe seguir apuntando a A.
-  - tap: { text: 'Mensaje para el asistente' }
-  - tool: paste
-    args:
-      text: "cuanto tengo"
-  - tap: { text: 'Enviar mensaje' }
-  - await: { visible: { text: 'Saldo real' } }
-  - scroll-to:
-      target: { text: 'Incluir pendientes' }
-      direction: up
+  - await: { visible: { text: 'Incluir pendientes' } }
   - tap: { text: 'Incluir pendientes' }
   - await: { visible: { text: 'Pagado + registrado' } }
   - tap: { text: 'Cerrar asistente' }

@@ -37,7 +37,8 @@ steps:
       text: A
       clear: true
   - tap:
-      text: "0"
+      text: Monto
+      role: TextField
   - tool: keyboard
     args:
       text: "45000"

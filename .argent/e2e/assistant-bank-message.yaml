@@ -10,7 +10,7 @@ steps:
   # paste y el composer controlado pierde caracteres con keyboard.
   - tool: paste
     args:
-      text: "Bancolombia: Compraste COP3.200,00 en NOVAVENTA con tu T.Cred *1234."
+      text: "Bancolombia: Compraste COP3.200,00 en NOVAVENTA."
   - await: { visible: { text: 'NOVAVENTA' } }
   - assert: { visible: { text: '3.200' } }
   - tap: { text: 'Registrar y pagar' }
