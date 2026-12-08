@@ -23,7 +23,7 @@ export function BandejaSheet({ navigation }: BandejaSheetProps) {
   const subtitle =
     pendingCount > 0
       ? `${pendingCount} ${pendingCount === 1 ? 'mensaje por revisar' : 'mensajes por revisar'}. Confirma o ignora cada uno.`
-      : 'Movimientos detectados en las notificaciones de tus bancos.'
+      : 'Movimientos detectados en tus mensajes bancarios.'
 
   return (
     <SheetFormLayout title="Bandeja" subtitle={subtitle} onClose={() => navigation.goBack()}>
@@ -31,9 +31,9 @@ export function BandejaSheet({ navigation }: BandejaSheetProps) {
         <EmptyStateCard
           title="Bandeja vacía"
           description={
-            settings.captureEnabled
-              ? 'Cuando tu banco envíe una notificación de compra o ingreso, aparecerá aquí para registrarla.'
-              : 'Activa la detección de transacciones en Perfil para capturar las notificaciones de tus bancos.'
+            settings.captureEnabled || settings.smsCaptureEnabled
+              ? 'Cuando tu banco envíe un aviso de compra o ingreso, aparecerá aquí para registrarlo.'
+              : 'Activa la detección de transacciones en Perfil para capturar las notificaciones de tus bancos o los SMS del sistema.'
           }
           icon={
             <Image

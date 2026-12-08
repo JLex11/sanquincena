@@ -2,6 +2,16 @@ import { Android, iOS, type HybridObject } from 'nitro-core'
 
 export * from '#nitro/MessageInbox'
 
+/** An installed Android app that can receive SMS (for example Google Messages). */
+export interface MessagingApp {
+  /** Package name, used as the capture source identifier. */
+  packageName: string
+  /** App label shown in the settings list. */
+  label: string
+  /** True for the system default SMS handler. */
+  isDefault: boolean
+}
+
 @iOS({ language: 'swift', implementation: { className: 'HybridMessageInbox' } })
 @Android({ language: 'kotlin', implementation: { className: 'HybridMessageInbox' } })
 export declare class MessageInbox extends HybridObject {
@@ -26,4 +36,18 @@ export declare class MessageInbox extends HybridObject {
   clearOnAppResumed(): void
   /** Discards the native pending queue. */
   clearCapturedMessages(): void
+  /**
+   * Installed apps that can receive SMS, so the settings list only offers real
+   * SMS handlers. Empty on iOS, where notifications cannot be read either.
+   */
+  listMessagingApps(): MessagingApp[]
+  /** Whether the app can read SMS directly (the runtime permission is granted). */
+  hasSmsPermission(): boolean
+  /**
+   * Asks for the SMS permission. When Android already stopped showing the
+   * dialog, opens the app settings instead.
+   */
+  requestSmsPermission(): void
+  /** Enables or disables the native SMS receiver; persisted for the broadcast. */
+  setSmsCaptureEnabled(enabled: boolean): void
 }

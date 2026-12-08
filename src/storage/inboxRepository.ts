@@ -73,6 +73,7 @@ function normalizeSettings(value: unknown): InboxSettings {
     allowedPackages: Array.isArray(settings.allowedPackages)
       ? settings.allowedPackages.filter((entry): entry is string => typeof entry === 'string')
       : [],
+    smsCaptureEnabled: settings.smsCaptureEnabled === true,
   }
 }
 

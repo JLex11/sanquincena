@@ -13,4 +13,12 @@ final class HybridMessageInbox: HybridMessageInboxSpec {
   func setOnAppResumed(callback: @escaping () -> Void) {}
   func clearOnAppResumed() {}
   func clearCapturedMessages() {}
+
+  func listMessagingApps() -> [MessagingApp] { [] }
+
+  func hasSmsPermission() -> Bool { false }
+
+  func requestSmsPermission() {}
+
+  func setSmsCaptureEnabled(enabled: Bool) {}
 }

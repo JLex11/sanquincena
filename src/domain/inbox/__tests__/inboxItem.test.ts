@@ -251,9 +251,16 @@ describe('findInboxDuplicate', () => {
     })
   })
 
-  test('does not match when both keys differ', () => {
+  test('does not match when both keys differ and the movement is different', () => {
     const existing = makeItem({ strongKey: 'ref:1', softKey: 'soft:1' })
-    const incoming = candidateItem({ strongKey: 'ref:2', softKey: 'soft:2' })
+    const incoming = candidateItem({
+      strongKey: 'ref:2',
+      softKey: 'soft:2',
+      result: acceptedResult({
+        observation: observation({ amount: 5000 }),
+        identity: { strongKey: 'ref:2', softKey: 'soft:2' },
+      }),
+    })
 
     expect(findInboxDuplicate([existing], incoming, NOW)).toBeNull()
   })
@@ -374,6 +381,234 @@ describe('findInboxDuplicate', () => {
   })
 })
 
+describe('cross-issuer duplicates', () => {
+  test('merges a generic candidate into an open bank item with the same soft body', () => {
+    const existing = makeItem({
+      id: 'existing-bancolombia',
+      createdAtISO: isoAgo(5 * MINUTE_MS),
+      status: 'pending',
+      result: acceptedResult(),
+    })
+    const incoming = candidateItem({
+      result: acceptedResult({
+        observation: observation({ issuerId: 'generic' }),
+        identity: {
+          strongKey: 'generic:ref:GENERIC',
+          softKey: 'generic:purchase:3200:1234::2026-09-02',
+        },
+      }),
+    })
+
+    expect(findInboxDuplicate([existing], incoming, NOW)).toEqual({
+      item: existing,
+      kind: 'soft',
+    })
+  })
+
+  test('does not merge two different bank issuers', () => {
+    const existing = makeItem({
+      id: 'existing-bancolombia',
+      createdAtISO: isoAgo(5 * MINUTE_MS),
+      status: 'pending',
+      result: acceptedResult(),
+    })
+    const incoming = candidateItem({
+      result: acceptedResult({
+        observation: observation({ issuerId: 'nequi' }),
+        identity: {
+          strongKey: 'nequi:ref:NEQUI',
+          softKey: 'nequi:purchase:3200:1234::2026-09-02',
+        },
+      }),
+    })
+
+    expect(findInboxDuplicate([existing], incoming, NOW)).toBeNull()
+  })
+
+  test('does not merge across issuers outside the 30 minute window', () => {
+    const laterISO = new Date(Date.parse(NOW) + 31 * MINUTE_MS).toISOString()
+    const existing = makeItem({
+      id: 'existing-bancolombia',
+      createdAtISO: NOW,
+      status: 'pending',
+      result: acceptedResult(),
+    })
+    const incoming = candidateItem({
+      createdAtISO: laterISO,
+      result: acceptedResult({
+        observation: observation({ issuerId: 'generic' }),
+        identity: {
+          strongKey: 'generic:ref:GENERIC',
+          softKey: 'generic:purchase:3200:1234::2026-09-02',
+        },
+      }),
+    })
+
+    expect(findInboxDuplicate([existing], incoming, laterISO)).toBeNull()
+  })
+
+  test('does not revive a resolved bank item through a generic candidate', () => {
+    const existing = makeItem({
+      id: 'existing-registered',
+      createdAtISO: isoAgo(5 * MINUTE_MS),
+      status: 'registered',
+      resolvedAtISO: isoAgo(4 * MINUTE_MS),
+      result: acceptedResult(),
+    })
+    const incoming = candidateItem({
+      result: acceptedResult({
+        observation: observation({ issuerId: 'generic' }),
+        identity: {
+          strongKey: 'generic:ref:GENERIC',
+          softKey: 'generic:purchase:3200:1234::2026-09-02',
+        },
+      }),
+    })
+
+    expect(findInboxDuplicate([existing], incoming, NOW)).toBeNull()
+  })
+
+  test('ignores a candidate without an observation even when its soft key matches', () => {
+    const existing = makeItem({
+      id: 'existing-bancolombia',
+      createdAtISO: isoAgo(5 * MINUTE_MS),
+      status: 'pending',
+      result: acceptedResult(),
+    })
+    const incoming = candidateItem({
+      status: 'review',
+      result: reviewResult({
+        reason: 'low_confidence',
+        confidence: 0.5,
+        identity: {
+          strongKey: 'generic:ref:GENERIC',
+          softKey: 'generic:purchase:3200:1234::2026-09-02',
+        },
+      }),
+    })
+
+    expect(findInboxDuplicate([existing], incoming, NOW)).toBeNull()
+  })
+})
+
+describe('loose duplicates across capture sources', () => {
+  function observationWithoutAccount(
+    overrides: Partial<TransactionObservation> = {},
+  ): TransactionObservation {
+    const { accountLast4: _accountLast4, ...rest } = observation(overrides)
+    return rest
+  }
+
+  test('merges when only the bank notification carries the card digits', () => {
+    const existing = makeItem({
+      id: 'existing-bancolombia',
+      createdAtISO: isoAgo(5 * MINUTE_MS),
+      status: 'pending',
+      result: acceptedResult(),
+    })
+    const incoming = candidateItem({
+      result: acceptedResult({
+        observation: observationWithoutAccount(),
+        identity: {
+          strongKey: 'bancolombia:purchase:3200::::2026-09-02',
+          softKey: 'bancolombia:purchase:3200:::2026-09-02',
+        },
+      }),
+    })
+
+    expect(findInboxDuplicate([existing], incoming, NOW)).toEqual({
+      item: existing,
+      kind: 'soft',
+    })
+  })
+
+  test('merges when the generic candidate is the later capture', () => {
+    const existing = makeItem({
+      id: 'existing-sms',
+      createdAtISO: NOW,
+      status: 'pending',
+      result: acceptedResult({
+        observation: observationWithoutAccount({ issuerId: 'generic' }),
+        identity: {
+          strongKey: 'generic:purchase:3200:::2026-09-02',
+          softKey: 'generic:purchase:3200:::2026-09-02',
+        },
+      }),
+    })
+    const incoming = candidateItem({
+      createdAtISO: new Date(Date.parse(NOW) + 2 * MINUTE_MS).toISOString(),
+      result: acceptedResult(),
+    })
+
+    expect(findInboxDuplicate([existing], incoming, incoming.createdAtISO)).toEqual({
+      item: existing,
+      kind: 'soft',
+    })
+  })
+
+  test('does not merge two different merchants with the same amount', () => {
+    const existing = makeItem({
+      id: 'existing-bancolombia',
+      createdAtISO: isoAgo(5 * MINUTE_MS),
+      status: 'pending',
+      result: acceptedResult(),
+    })
+    const incoming = candidateItem({
+      result: acceptedResult({
+        observation: observation({ issuerId: 'generic', merchant: 'CARULLA' }),
+        identity: {
+          strongKey: 'generic:ref:GENERIC',
+          softKey: 'generic:purchase:3200:1234::2026-09-02',
+        },
+      }),
+    })
+
+    expect(findInboxDuplicate([existing], incoming, NOW)).toBeNull()
+  })
+
+  test('does not merge two different counterparty accounts', () => {
+    const existing = makeItem({
+      id: 'existing-bancolombia',
+      createdAtISO: isoAgo(5 * MINUTE_MS),
+      status: 'pending',
+      result: acceptedResult({
+        observation: observation({ counterpartyAccount: '111111' }),
+      }),
+    })
+    const incoming = candidateItem({
+      result: acceptedResult({
+        observation: observation({ issuerId: 'generic', counterpartyAccount: '222222' }),
+        identity: {
+          strongKey: 'generic:ref:GENERIC',
+          softKey: 'generic:purchase:3200:1234:222222:2026-09-02',
+        },
+      }),
+    })
+
+    expect(findInboxDuplicate([existing], incoming, NOW)).toBeNull()
+  })
+
+  test('merges a real bank notification with the same SMS that omits the card digits', () => {
+    const notification = envelope({ id: 'notification', issuerHint: 'Bancolombia' })
+    const sms = envelope({
+      id: 'sms',
+      issuerHint: 'Mensajes',
+      title: '87400',
+      body: 'Bancolombia: Compraste COP3.200,00 en NOVAVENTA, el 02/09/2026 a las 17:47.',
+    })
+    const first = createInboxItem(
+      notification,
+      analyzeMessage(notification, { todayISO: '2026-12-05' }),
+      NOW,
+    )
+    const second = createInboxItem(sms, analyzeMessage(sms, { todayISO: '2026-12-05' }), NOW)
+
+    expect(first).not.toBeNull()
+    expect(second).not.toBeNull()
+    expect(findInboxDuplicate([first!], second!, NOW)).toEqual({ item: first, kind: 'soft' })
+  })
+})
+
 describe('mergeInboxItems', () => {
   test('keeps the existing createdAt and prefers the incoming result with higher confidence', () => {
     const existing = makeItem({
@@ -405,6 +640,33 @@ describe('mergeInboxItems', () => {
     expect(merged.rawBody).toBe('new body')
     expect(merged.strongKey).toBe('ref:new')
     expect(merged.softKey).toBe('soft:new')
+  })
+
+  test('keeps the bank identity keys when a generic duplicate merges into it', () => {
+    const existing = makeItem({
+      id: 'existing-bank',
+      createdAtISO: NOW,
+      status: 'pending',
+      result: acceptedResult(),
+    })
+    const incoming = makeItem({
+      id: 'incoming-sms',
+      createdAtISO: NOW,
+      status: 'pending',
+      result: acceptedResult({
+        confidence: 0.5,
+        observation: observation({ issuerId: 'generic' }),
+        identity: {
+          strongKey: 'generic:ref:GENERIC',
+          softKey: 'generic:purchase:3200:1234::2026-09-02',
+        },
+      }),
+    })
+
+    const merged = mergeInboxItems(existing, incoming)
+    expect(merged.result).toBe(existing.result)
+    expect(merged.strongKey).toBe(existing.strongKey)
+    expect(merged.softKey).toBe(existing.softKey)
   })
 
   test('preserves duplicateOf when the incoming item wins', () => {

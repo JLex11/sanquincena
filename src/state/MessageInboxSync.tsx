@@ -45,7 +45,7 @@ export function MessageInboxSync() {
     // queue intact and let the loaded effect drain it once.
     if (!supported || !loadedRef.current) return
     try {
-      if (!inbox.hasNotificationAccess()) return
+      if (!inbox.hasNotificationAccess() && !inbox.hasSmsPermission()) return
       const envelopes = parseEnvelopes(inbox.takeCapturedMessages())
       if (envelopes.length > 0) ingestRef.current(envelopes)
     } catch {
@@ -59,7 +59,15 @@ export function MessageInboxSync() {
     if (!supported || !loaded) return
     inbox.setCaptureEnabled(settings.captureEnabled)
     inbox.setAllowedPackagesJson(allowedPackagesJson)
-  }, [allowedPackagesJson, inbox, loaded, settings.captureEnabled, supported])
+    inbox.setSmsCaptureEnabled(settings.smsCaptureEnabled)
+  }, [
+    allowedPackagesJson,
+    inbox,
+    loaded,
+    settings.captureEnabled,
+    settings.smsCaptureEnabled,
+    supported,
+  ])
 
   useEffect(() => {
     if (!supported) return

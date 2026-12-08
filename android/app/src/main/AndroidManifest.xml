@@ -5,6 +5,19 @@
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+  <!-- Declared for the Play SMS permission; only used to read bank alerts. -->
+  <uses-permission android:name="android.permission.RECEIVE_SMS" />
+  <!-- Required on Android 11+ so the inbox can list installed SMS apps. -->
+  <queries>
+    <intent>
+      <action android:name="android.intent.action.SENDTO" />
+      <data android:scheme="smsto" />
+    </intent>
+    <intent>
+      <action android:name="android.intent.action.SENDTO" />
+      <data android:scheme="sms" />
+    </intent>
+  </queries>
   <application android:label="@string/app_name" android:theme="@style/NitroUITheme">
     <activity android:name=".MainActivity" android:enableOnBackInvokedCallback="true" android:exported="true" android:launchMode="singleTask">
       <intent-filter>
@@ -70,6 +83,15 @@
         android:name="android.support.FILE_PROVIDER_PATHS"
         android:resource="@xml/receipt_file_paths" />
     </provider>
+
+    <receiver
+      android:name="com.margelo.nitro.app.messageinbox.SmsReceiver"
+      android:exported="true"
+      android:permission="android.permission.BROADCAST_SMS">
+      <intent-filter>
+        <action android:name="android.provider.Telephony.SMS_RECEIVED" />
+      </intent-filter>
+    </receiver>
 
     <service
       android:name="com.margelo.nitro.app.messageinbox.SanQuincenaNotificationListener"

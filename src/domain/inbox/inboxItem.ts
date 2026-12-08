@@ -1,4 +1,5 @@
-import type { EngineResult, MessageEnvelope } from './types'
+import { foldMessage } from './fold'
+import type { EngineResult, IssuerId, MessageEnvelope, TransactionType } from './types'
 
 export const INBOX_SCHEMA_VERSION = 1 as const
 export const INBOX_MAX_ITEMS = 200
@@ -41,10 +42,12 @@ export interface InboxItem {
 export interface InboxSettings {
   captureEnabled: boolean
   allowedPackages: string[]
+  /** Direct SMS capture through the system permission (Android only). */
+  smsCaptureEnabled: boolean
 }
 
 export function createDefaultInboxSettings(): InboxSettings {
-  return { captureEnabled: false, allowedPackages: [] }
+  return { captureEnabled: false, allowedPackages: [], smsCaptureEnabled: false }
 }
 
 export const DEFAULT_INBOX_SETTINGS: InboxSettings = createDefaultInboxSettings()
@@ -63,6 +66,71 @@ export function isOpenInboxItem(item: InboxItem): boolean {
 
 function confidenceOf(item: InboxItem): number {
   return item.result.status === 'rejected' ? 0 : item.result.confidence
+}
+
+function issuerIdOf(item: InboxItem): IssuerId | undefined {
+  if (item.result.status === 'rejected') return undefined
+  return item.result.observation?.issuerId
+}
+
+/**
+ * Identity used to recognize the same movement seen twice (bank app
+ * notification + SMS through the messaging app). The stored soft key is too
+ * strict on purpose: it includes the card digits, and one source may omit them.
+ */
+interface LooseIdentity {
+  issuerId: IssuerId
+  type: TransactionType
+  amount: number
+  occurredAtISO: string
+  accountLast4?: string
+  counterpartyAccount?: string
+  merchantKey?: string
+}
+
+function normalizedParty(party: string | undefined): string | undefined {
+  if (party === undefined) return undefined
+  const key = foldMessage(party).replace(/[^a-z0-9]/g, '')
+  return key === '' ? undefined : key
+}
+
+function looseIdentityOf(item: InboxItem): LooseIdentity | undefined {
+  if (item.result.status === 'rejected') return undefined
+  const observation = item.result.observation
+  if (observation === undefined) return undefined
+  const party = normalizedParty(observation.merchant ?? observation.payer ?? observation.location)
+  return {
+    issuerId: observation.issuerId,
+    type: observation.type,
+    amount: observation.amount,
+    occurredAtISO: observation.occurredAtISO,
+    ...(observation.accountLast4 !== undefined ? { accountLast4: observation.accountLast4 } : {}),
+    ...(observation.counterpartyAccount !== undefined
+      ? { counterpartyAccount: observation.counterpartyAccount }
+      : {}),
+    ...(party !== undefined ? { merchantKey: party } : {}),
+  }
+}
+
+/** A missing field is a wildcard: the SMS often omits what the app notification has. */
+function optionalFieldMatches(left: string | undefined, right: string | undefined): boolean {
+  return left === undefined || right === undefined || left === right
+}
+
+function isSameLooseMovement(candidate: LooseIdentity, item: LooseIdentity): boolean {
+  if (candidate.type !== item.type) return false
+  if (candidate.amount !== item.amount) return false
+  if (candidate.occurredAtISO !== item.occurredAtISO) return false
+  if (
+    candidate.issuerId !== item.issuerId &&
+    candidate.issuerId !== 'generic' &&
+    item.issuerId !== 'generic'
+  ) {
+    return false
+  }
+  if (!optionalFieldMatches(candidate.accountLast4, item.accountLast4)) return false
+  if (!optionalFieldMatches(candidate.counterpartyAccount, item.counterpartyAccount)) return false
+  return optionalFieldMatches(candidate.merchantKey, item.merchantKey)
 }
 
 export function createInboxItem(
@@ -116,18 +184,48 @@ export function findInboxDuplicate(
     if (soft) return { item: soft, kind: 'soft' }
   }
 
+  // Without engine identity keys the item is a low-confidence review: keep it
+  // separate instead of guessing from a partial observation.
+  const hasIdentityKeys = candidate.strongKey !== undefined || candidate.softKey !== undefined
+  const candidateLoose = hasIdentityKeys ? looseIdentityOf(candidate) : undefined
+  if (isOpenInboxItem(candidate) && candidateLoose !== undefined) {
+    const now = Date.parse(nowISO)
+    const loose = items.find((item) => {
+      if (!isOpenInboxItem(item)) return false
+      const itemLoose = looseIdentityOf(item)
+      if (itemLoose === undefined || !isSameLooseMovement(candidateLoose, itemLoose)) return false
+      const created = Date.parse(item.createdAtISO)
+      return (
+        Number.isFinite(now) &&
+        Number.isFinite(created) &&
+        Math.abs(now - created) <= SOFT_DUPLICATE_WINDOW_MS
+      )
+    })
+    if (loose) return { item: loose, kind: 'soft' }
+  }
+
   return null
 }
 
 export function mergeInboxItems(existing: InboxItem, incoming: InboxItem): InboxItem {
   if (!isOpenInboxItem(existing)) return existing
   const chosen = confidenceOf(incoming) >= confidenceOf(existing) ? incoming : existing
+  // A cross-issuer merge (bank notification + generic SMS) must keep the keys of
+  // the observation that survives, or a later bank notification stops matching.
+  const existingIssuer = issuerIdOf(existing)
+  const incomingIssuer = issuerIdOf(incoming)
+  const crossIssuer =
+    existingIssuer !== undefined &&
+    incomingIssuer !== undefined &&
+    existingIssuer !== incomingIssuer
+  const keySource = crossIssuer ? chosen : incoming
+  const keyFallback = crossIssuer ? (chosen === incoming ? existing : incoming) : existing
   return {
     ...chosen,
     createdAtISO: existing.createdAtISO,
     rawBody: incoming.rawBody ?? existing.rawBody,
-    strongKey: incoming.strongKey ?? existing.strongKey,
-    softKey: incoming.softKey ?? existing.softKey,
+    strongKey: keySource.strongKey ?? keyFallback.strongKey,
+    softKey: keySource.softKey ?? keyFallback.softKey,
     ...(existing.duplicateOf !== undefined || incoming.duplicateOf !== undefined
       ? { duplicateOf: existing.duplicateOf ?? incoming.duplicateOf }
       : {}),

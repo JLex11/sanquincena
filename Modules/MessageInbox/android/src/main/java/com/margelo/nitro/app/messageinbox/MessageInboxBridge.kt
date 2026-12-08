@@ -21,6 +21,8 @@ object MessageInboxBridge {
   private const val PREFS_NAME = "sanquincena.message.inbox"
   private const val KEY_CAPTURE_ENABLED = "captureEnabled"
   private const val KEY_ALLOWED_PACKAGES = "allowedPackagesJson"
+  private const val KEY_SMS_CAPTURE_ENABLED = "smsCaptureEnabled"
+  private const val KEY_SMS_PERMISSION_ASKED = "smsPermissionAsked"
   private const val DIRECTORY_NAME = "message-inbox"
   private const val PENDING_FILE_NAME = "pending.jsonl"
 
@@ -51,6 +53,20 @@ object MessageInboxBridge {
 
   fun isPackageAllowed(context: Context, packageName: String): Boolean =
     packageName.isNotBlank() && allowedPackages(context).contains(packageName)
+
+  fun isSmsCaptureEnabled(context: Context): Boolean =
+    preferences(context).getBoolean(KEY_SMS_CAPTURE_ENABLED, false)
+
+  fun setSmsCaptureEnabled(context: Context, enabled: Boolean) {
+    preferences(context).edit().putBoolean(KEY_SMS_CAPTURE_ENABLED, enabled).apply()
+  }
+
+  fun wasSmsPermissionAsked(context: Context): Boolean =
+    preferences(context).getBoolean(KEY_SMS_PERMISSION_ASKED, false)
+
+  fun markSmsPermissionAsked(context: Context) {
+    preferences(context).edit().putBoolean(KEY_SMS_PERMISSION_ASKED, true).apply()
+  }
 
   fun setAllowedPackagesJson(context: Context, packagesJson: String) {
     val canonical = JSONArray(parsePackages(packagesJson)).toString()

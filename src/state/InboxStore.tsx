@@ -66,6 +66,7 @@ export interface InboxContextValue {
   undo: (itemId: string) => void
   setCaptureEnabled: (enabled: boolean) => void
   setAllowedPackages: (packages: readonly string[]) => void
+  setSmsCaptureEnabled: (enabled: boolean) => void
 }
 
 const InboxContext = createContext<InboxContextValue | null>(null)
@@ -434,6 +435,13 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
     [persist],
   )
 
+  const setSmsCaptureEnabled = useCallback(
+    (enabled: boolean) => {
+      persist(itemsRef.current, { ...settingsRef.current, smsCaptureEnabled: enabled })
+    },
+    [persist],
+  )
+
   const pendingCount = items.filter(isOpenInboxItem).length
 
   const value = useMemo<InboxContextValue>(
@@ -448,6 +456,7 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
       undo,
       setCaptureEnabled,
       setAllowedPackages,
+      setSmsCaptureEnabled,
     }),
     [
       items,
@@ -460,6 +469,7 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
       undo,
       setCaptureEnabled,
       setAllowedPackages,
+      setSmsCaptureEnabled,
     ],
   )
 

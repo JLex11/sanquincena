@@ -1,4 +1,4 @@
-import { MessageInbox } from 'app-messageinbox'
+import { MessageInbox, type MessagingApp } from 'app-messageinbox'
 import { QuickAddOverlay } from 'app-quickaddoverlay'
 import { Platform } from 'nitro-ui-core'
 import { useNavigation } from 'nitro-ui-navigation'
@@ -234,13 +234,31 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
   const [pendingOverlayEnable, setPendingOverlayEnable] = useState(false)
 
   const messageInbox = useMemo(() => new MessageInbox(), [])
-  const { settings: inboxSettings, setCaptureEnabled, setAllowedPackages } = useInbox()
+  const {
+    settings: inboxSettings,
+    setCaptureEnabled,
+    setAllowedPackages,
+    setSmsCaptureEnabled,
+  } = useInbox()
   const { settings: receiptSettings, setAutoRegister } = useReceipts()
   const [inboxSupported] = useState(() => messageInbox.isSupported())
+  const [messagingApps] = useState<MessagingApp[]>(() => {
+    if (!inboxSupported) return []
+    try {
+      return messageInbox.listMessagingApps()
+    } catch {
+      // A failing query must not take the settings screen down.
+      return []
+    }
+  })
   const [hasNotificationAccess, setHasNotificationAccess] = useState(
     () => inboxSupported && messageInbox.hasNotificationAccess(),
   )
   const [pendingAccessRequest, setPendingAccessRequest] = useState(false)
+  const [hasSmsPermission, setHasSmsPermission] = useState(
+    () => inboxSupported && messageInbox.hasSmsPermission(),
+  )
+  const [pendingSmsPermission, setPendingSmsPermission] = useState(false)
 
   useEffect(() => {
     const unsubscribe = navigation.addListener('focus', () => {
@@ -253,6 +271,7 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
     if (!inboxSupported) return
     const unsubscribe = navigation.addListener('focus', () => {
       setHasNotificationAccess(messageInbox.hasNotificationAccess())
+      setHasSmsPermission(messageInbox.hasSmsPermission())
     })
     return unsubscribe
   }, [inboxSupported, messageInbox, navigation])
@@ -267,7 +286,32 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
     return () => clearInterval(timer)
   }, [inboxSupported, messageInbox, pendingAccessRequest])
 
-  const setBankEnabled = (packageName: string, enabled: boolean) => {
+  useEffect(() => {
+    if (!inboxSupported || !pendingSmsPermission) return
+    const timer = setInterval(() => {
+      if (!messageInbox.hasSmsPermission()) return
+      setHasSmsPermission(true)
+      setPendingSmsPermission(false)
+      setSmsCaptureEnabled(true)
+    }, 500)
+    return () => clearInterval(timer)
+  }, [inboxSupported, messageInbox, pendingSmsPermission, setSmsCaptureEnabled])
+
+  const handleSmsCaptureToggle = (next: boolean) => {
+    if (!next) {
+      setPendingSmsPermission(false)
+      setSmsCaptureEnabled(false)
+      return
+    }
+    if (hasSmsPermission) {
+      setSmsCaptureEnabled(true)
+      return
+    }
+    setPendingSmsPermission(true)
+    messageInbox.requestSmsPermission()
+  }
+
+  const setSourceEnabled = (packageName: string, enabled: boolean) => {
     const current = inboxSettings.allowedPackages
     setAllowedPackages(
       enabled ? [...current, packageName] : current.filter((entry) => entry !== packageName),
@@ -739,11 +783,111 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
                   <ToggleSwitch
                     key={bank.packageName}
                     value={inboxSettings.allowedPackages.includes(bank.packageName)}
-                    onValueChange={(enabled) => setBankEnabled(bank.packageName, enabled)}
+                    onValueChange={(enabled) => setSourceEnabled(bank.packageName, enabled)}
                     label={bank.label}
                     accessibilityLabel={`Detectar notificaciones de ${bank.label}`}
                   />
                 ))}
+              </Card>
+
+              <Card variant="low" padding={spacing.md} layout={{ gap: spacing.sm }}>
+                <View
+                  layout={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: spacing.sm,
+                  }}
+                >
+                  <Text
+                    color={colors.onSurface}
+                    fontSize={typography.titleMd.fontSize}
+                    lineHeight={typography.titleMd.lineHeight}
+                    fontWeight={typography.titleMd.fontWeight}
+                    numberOfLines={1}
+                    layout={{ flex: 1 }}
+                  >
+                    SMS del sistema
+                  </Text>
+                  <Badge
+                    label={hasSmsPermission ? 'Permiso activo' : 'Sin permiso'}
+                    tone={hasSmsPermission ? 'primary' : 'warning'}
+                    size="sm"
+                  />
+                </View>
+                <Text
+                  color={colors.onSurfaceVariant}
+                  fontSize={typography.bodySm.fontSize}
+                  fontWeight={typography.bodySm.fontWeight}
+                  lineHeight={typography.bodySm.lineHeight}
+                  numberOfLines={4}
+                >
+                  {hasSmsPermission
+                    ? 'SanQuincena puede leer los SMS que te envía el banco directamente.'
+                    : pendingSmsPermission
+                      ? 'Concede el permiso de SMS y vuelve a la app para activarlo.'
+                      : 'Lee los SMS de tu banco directamente y los procesa en el teléfono. Nada se envía a un servidor. Funciona también en Android 15.'}
+                </Text>
+                {!hasSmsPermission ? (
+                  <Button
+                    title="Dar acceso a SMS"
+                    variant="secondary"
+                    fullWidth
+                    onPress={() => {
+                      setPendingSmsPermission(true)
+                      messageInbox.requestSmsPermission()
+                    }}
+                  />
+                ) : null}
+                <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+                <ToggleSwitch
+                  value={inboxSettings.smsCaptureEnabled}
+                  onValueChange={handleSmsCaptureToggle}
+                  label="Capturar SMS"
+                  accessibilityLabel="Capturar SMS de bancos"
+                />
+              </Card>
+
+              <Card variant="low" padding={spacing.md} layout={{ gap: spacing.sm }}>
+                <Text
+                  color={colors.onSurface}
+                  fontSize={typography.titleMd.fontSize}
+                  lineHeight={typography.titleMd.lineHeight}
+                  fontWeight={typography.titleMd.fontWeight}
+                  numberOfLines={1}
+                >
+                  Mensajes y SMS
+                </Text>
+                <Text
+                  color={colors.onSurfaceVariant}
+                  fontSize={typography.bodySm.fontSize}
+                  fontWeight={typography.bodySm.fontWeight}
+                  lineHeight={typography.bodySm.lineHeight}
+                  numberOfLines={3}
+                >
+                  Alternativa sin permiso de SMS: lee lo que notifique esa app. En Android 15 el
+                  sistema puede ocultar el contenido; los duplicados se unifican.
+                </Text>
+                {messagingApps.length === 0 ? (
+                  <Text
+                    color={colors.onSurfaceVariant}
+                    fontSize={typography.bodySm.fontSize}
+                    fontWeight={typography.bodySm.fontWeight}
+                    lineHeight={typography.bodySm.lineHeight}
+                  >
+                    No encontramos una app de mensajes instalada.
+                  </Text>
+                ) : (
+                  messagingApps.map((app) => (
+                    <ToggleSwitch
+                      key={app.packageName}
+                      value={inboxSettings.allowedPackages.includes(app.packageName)}
+                      onValueChange={(enabled) => setSourceEnabled(app.packageName, enabled)}
+                      label={app.label}
+                      accessibilityLabel={`Detectar SMS de ${app.label}`}
+                    />
+                  ))
+                )}
               </Card>
 
               <Text
@@ -752,7 +896,8 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
                 fontWeight={typography.bodySm.fontWeight}
                 lineHeight={typography.bodySm.lineHeight}
               >
-                Solo se leen las notificaciones de las apps seleccionadas. Nada sale del teléfono.
+                Solo se leen las notificaciones de las apps seleccionadas y los SMS de bancos. Nada
+                sale del teléfono.
               </Text>
             </View>
           ) : null}

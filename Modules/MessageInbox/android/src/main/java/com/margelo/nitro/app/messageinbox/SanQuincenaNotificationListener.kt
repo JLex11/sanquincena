@@ -52,28 +52,44 @@ class SanQuincenaNotificationListener : NotificationListenerService() {
     }
   }
 
+  /**
+   * Messaging apps post a conversation notification with the whole thread in
+   * EXTRA_MESSAGES. Only the newest line is a capture: joining the history
+   * would re-analyze old bank SMS every time a new message arrives.
+   */
   private fun buildBody(extras: Bundle): String? {
+    latestMessageText(extras)?.let { return it }
     val parts = LinkedHashSet<String>()
     extras.text(Notification.EXTRA_TEXT)?.let(parts::add)
     extras.text(Notification.EXTRA_BIG_TEXT)?.let(parts::add)
     extras.text(Notification.EXTRA_SUB_TEXT)?.let(parts::add)
-    for (line in messageTexts(extras)) parts.add(line)
     if (parts.isEmpty()) return null
     return parts.joinToString("\n")
   }
 
+  /**
+   * Newest line of a MessagingStyle thread. The bundle array is usually ordered
+   * oldest first, but that is not guaranteed, so compare timestamps and keep the
+   * later entry on ties.
+   */
   @Suppress("DEPRECATION")
-  private fun messageTexts(extras: Bundle): List<String> {
-    val raw = extras.get(Notification.EXTRA_MESSAGES) ?: return emptyList()
+  private fun latestMessageText(extras: Bundle): String? {
+    val raw = extras.get(Notification.EXTRA_MESSAGES) ?: return null
     val bundles =
       when (raw) {
         is Bundle -> raw.getParcelableArray("messages")?.toList().orEmpty()
         is Array<*> -> raw.toList()
         else -> emptyList()
       }
-    return bundles.mapNotNull { item ->
-      (item as? Bundle)?.getCharSequence("text")?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+    var latest: Pair<String, Long>? = null
+    for (item in bundles) {
+      val bundle = item as? Bundle ?: continue
+      val text =
+        bundle.getCharSequence("text")?.toString()?.trim()?.takeIf { it.isNotEmpty() } ?: continue
+      val time = bundle.getLong("time", 0L)
+      if (latest == null || time >= latest.second) latest = text to time
     }
+    return latest?.first
   }
 
   /** Debug-only QA hook: lets adb shell post a notification without user setup. */

@@ -6,7 +6,7 @@ Aplicación nativa de proyección financiera personal para Android e iOS, constr
 
 - **Hoy**: un solo número con lo que puedes gastar al día hasta el próximo pago, los compromisos que vienen, tus metas y las alertas de atraso o colchón.
 - **Plan**: proyección de caja a 90 días o 12 meses, línea temporal, deudas, metas, prestaciones, colchón y escenarios.
-- **Plata**: cuentas/bolsillos, reglas, historial y captura de comprobantes y mensajes bancarios.
+- **Plata**: cuentas/bolsillos, reglas, historial y captura de comprobantes, mensajes bancarios y SMS de bancos (notificaciones de las apps de bancos y, con permiso de SMS, el SMS del sistema; ver [docs/sms-permission.md](docs/sms-permission.md)).
 - **Prestaciones sociales**: detecta el salario ya registrado y estima prima, cesantías, intereses, vacaciones, salario neto y liquidación final; la prima y los intereses se agendan en la línea temporal.
 - **Línea temporal**: ingresos y gastos proyectados, marcado de ocurrencias pagadas y excepciones puntuales.
 - **Deudas y por cobrar**: cuotas, abonos extra, simulación de pagos, plan avalancha/bola de nieve, fecha libre de deudas y semáforo deuda/ingreso.
