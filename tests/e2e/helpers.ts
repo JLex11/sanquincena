@@ -8,6 +8,8 @@ import type {
   Debt,
   FinancialState,
   MovementRule,
+  Pocket,
+  PocketId,
   PocketTransfer,
   ProjectionResult,
   Receivable,
@@ -101,6 +103,28 @@ export function makeEmptyState(todayISO: string = FIXED_TODAY_ISO): FinancialSta
   const { createEmptyFinancialState } =
     require('../../src/domain/backup') as typeof import('../../src/domain/backup')
   return createEmptyFinancialState(todayISO)
+}
+
+/** Replaces the balance of the given pockets, leaving the rest untouched. */
+export function setPocketBalances(
+  state: FinancialState,
+  values: Partial<Record<PocketId, number>>,
+): void {
+  state.pockets = state.pockets.map((pocket) =>
+    values[pocket.id] !== undefined ? { ...pocket, balance: values[pocket.id]! } : pocket,
+  )
+}
+
+/** Sets the E.A. rate of one pocket. */
+export function setPocketRate(state: FinancialState, id: PocketId, rateEA: number): void {
+  state.pockets = state.pockets.map((pocket) => (pocket.id === id ? { ...pocket, rateEA } : pocket))
+}
+
+/** Returns the pocket with the given id; fails the test when it is missing. */
+export function pocketOf(state: FinancialState, id: PocketId): Pocket {
+  const pocket = state.pockets.find((item) => item.id === id)
+  expect(pocket).toBeDefined()
+  return pocket as Pocket
 }
 
 export function makeRule(

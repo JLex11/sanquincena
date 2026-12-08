@@ -6,7 +6,95 @@ import {
   importBackupJson,
 } from '../backup'
 import { recordDebtInstallment, reverseDebtInstallment } from '../debtPayment'
-import { type AppPreferences, SCHEMA_VERSION } from '../types'
+import { createDefaultPockets, OPERATING_POCKET_ID } from '../pockets'
+import { type AppPreferences, type FinancialState, type Pocket, SCHEMA_VERSION } from '../types'
+
+const TODAY = '2026-03-15'
+const OUTDATED_SCHEMA_ERROR = 'Respaldo de una versión anterior; esta versión no migra datos.'
+
+function pocket(
+  id: string,
+  name: string,
+  balance: number,
+  rateEA = 0,
+  extra: Partial<Pocket> = {},
+): Pocket {
+  return { id, name, balance, rateEA, createdAtISO: TODAY, ...extra }
+}
+
+/** v3 fixture with three pockets, including a user-created one, and ledger deltas. */
+function createDynamicPocketState(): FinancialState {
+  const state = createEmptyFinancialState(TODAY)
+  state.initialized = true
+  state.pockets = [
+    pocket(OPERATING_POCKET_ID, 'Cuenta operativa', 1_200_000, 0, { system: true }),
+    pocket('remunerated', 'Bolsillo remunerado', 2_500_000, 0.11),
+    pocket('pk-1', 'Viaje', 800_000),
+  ]
+  state.ledger = [
+    {
+      id: 'le-opening',
+      kind: 'opening_balance',
+      effectiveDateISO: TODAY,
+      recordedDateISO: TODAY,
+      amount: 4_500_000,
+      pocketDeltas: { [OPERATING_POCKET_ID]: 1_200_000, remunerated: 2_500_000, 'pk-1': 800_000 },
+      cashAffected: true,
+      title: 'Saldo inicial',
+      category: 'Apertura',
+    },
+    {
+      id: 'le-expense',
+      kind: 'rule_payment',
+      effectiveDateISO: TODAY,
+      recordedDateISO: TODAY,
+      amount: -150_000,
+      pocketDeltas: { 'pk-1': -150_000 },
+      cashAffected: true,
+      title: 'Hotel',
+      category: 'Viaje',
+    },
+    {
+      id: 'le-transfer',
+      kind: 'pocket_transfer',
+      effectiveDateISO: TODAY,
+      recordedDateISO: TODAY,
+      amount: 0,
+      pocketDeltas: { remunerated: -300_000, 'pk-1': 300_000 },
+      cashAffected: true,
+      title: 'Ahorro al viaje',
+      category: 'Transferencia',
+    },
+  ]
+  state.rules = [
+    {
+      id: 'rule-viaje',
+      title: 'Hotel',
+      kind: 'expense',
+      amount: 150_000,
+      frequency: 'once',
+      startDateISO: TODAY,
+      pocketId: 'pk-1',
+      category: 'Viaje',
+      active: true,
+    },
+  ]
+  return state
+}
+
+function expectPocketRejected(mutate: (state: FinancialState) => void, hint?: string): void {
+  const state = createDynamicPocketState()
+  mutate(state)
+  const result = importBackupJson(JSON.stringify(state))
+  expect(result.ok).toBe(false)
+  if (!result.ok && hint !== undefined) {
+    expect(result.error).toContain(hint)
+  }
+}
+
+function pocketBalance(state: FinancialState, id: string): number | undefined {
+  return state.pockets.find((item) => item.id === id)?.balance
+}
 
 describe('backup', () => {
   test('preserves valid debt payment history, including negative amortization and legacy missing history', () => {
@@ -37,7 +125,7 @@ describe('backup', () => {
     expect(reversed.ok).toBe(true)
     if (reversed.ok) {
       expect(reversed.state.debts[0]!.balance).toBe(100_000)
-      expect(reversed.state.pockets.operatingBalance).toBe(0)
+      expect(pocketBalance(reversed.state, OPERATING_POCKET_ID)).toBe(0)
     }
   })
 
@@ -111,16 +199,30 @@ describe('backup', () => {
     ]
     expect(importBackupJson(exportBackupJson(state)).ok).toBe(true)
   })
+
   test('rejects unsafe numbers while retaining historical rates above current UI limits', () => {
-    const state = createEmptyFinancialState('2026-01-01')
-    state.pockets.remuneratedBalance = 1e200
+    expectPocketRejected((state) => {
+      state.pockets = state.pockets.map((item) =>
+        item.id === 'remunerated' ? { ...item, balance: 1e200 } : item,
+      )
+    }, 'Saldo inválido')
+    expectPocketRejected((state) => {
+      state.pockets = state.pockets.map((item) =>
+        item.id === 'remunerated' ? { ...item, balance: Number.POSITIVE_INFINITY } : item,
+      )
+    }, 'Saldo inválido')
+
+    const state = createDynamicPocketState()
+    state.pockets = state.pockets.map((item) =>
+      item.id === 'remunerated' ? { ...item, rateEA: 1e200 } : item,
+    )
     expect(importBackupJson(JSON.stringify(state)).ok).toBe(false)
-    state.pockets.remuneratedBalance = 1_000
-    state.pockets.remuneratedRateEA = 1e200
-    expect(importBackupJson(JSON.stringify(state)).ok).toBe(false)
-    state.pockets.remuneratedRateEA = 11
+    state.pockets = state.pockets.map((item) =>
+      item.id === 'remunerated' ? { ...item, rateEA: 11 } : item,
+    )
     expect(importBackupJson(JSON.stringify(state)).ok).toBe(true)
   })
+
   test('rejects duplicate entity IDs and inconsistent occurrence identities', () => {
     const duplicate = createSampleFinancialState('2026-03-15')
     duplicate.rules.push({ ...duplicate.rules[0]! })
@@ -135,39 +237,147 @@ describe('backup', () => {
     }
     expect(importBackupJson(exportBackupJson(mismatched)).ok).toBe(false)
   })
-  test('createEmptyFinancialState creates uninitialized state with zeroed pockets', () => {
-    const empty = createEmptyFinancialState('2026-03-15')
-    expect(empty.schemaVersion).toBe(SCHEMA_VERSION)
-    expect(empty.initialized).toBe(false)
-    expect(empty.pockets.operatingBalance).toBe(0)
-    expect(empty.pockets.remuneratedBalance).toBe(0)
-    expect(empty.rules).toEqual([])
-  })
 
-  test('createSampleFinancialState builds valid generic Colombian dataset', () => {
-    const sample = createSampleFinancialState('2026-03-15')
-    expect(sample.initialized).toBe(true)
-    expect(sample.debts.length).toBeGreaterThanOrEqual(1)
-    expect(sample.receivables.length).toBeGreaterThanOrEqual(1)
-    expect(sample.rules.some((r) => r.frequency === 'semiannual')).toBe(true)
-    expect(sample.rules.some((r) => r.frequency === 'monthly_buffer')).toBe(true)
-  })
-
-  test('exportBackupJson and importBackupJson round-trip state and preferences cleanly', () => {
-    const sample = createSampleFinancialState('2026-03-15')
+  test('round-trips a v3 state with dynamic pockets, per-pocket deltas and preferences', () => {
+    const state = createDynamicPocketState()
     const prefs: AppPreferences = {
       themeMode: 'dark',
       defaultHorizonDays: 90,
       quickAddOverlayEnabled: false,
     }
-    const raw = exportBackupJson(sample, prefs)
-    const res = importBackupJson(raw)
+    const result = importBackupJson(exportBackupJson(state, prefs))
 
-    expect(res.ok).toBe(true)
-    if (res.ok) {
-      expect(res.state).toEqual(sample)
-      expect(res.preferences).toEqual(prefs)
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.state).toEqual(state)
+    expect(result.preferences).toEqual(prefs)
+    expect(result.state.pockets.map((item) => item.id)).toEqual([
+      OPERATING_POCKET_ID,
+      'remunerated',
+      'pk-1',
+    ])
+    expect(result.state.ledger?.find((entry) => entry.id === 'le-transfer')?.pocketDeltas).toEqual({
+      remunerated: -300_000,
+      'pk-1': 300_000,
+    })
+  })
+
+  test('rejects v1 and v2 backups without migrating them', () => {
+    const state = createDynamicPocketState()
+    for (const version of [1, 2]) {
+      const bare = JSON.stringify({ ...state, schemaVersion: version })
+      expect(importBackupJson(bare)).toEqual({ ok: false, error: OUTDATED_SCHEMA_ERROR })
+
+      const envelope = JSON.stringify({
+        schemaVersion: version,
+        state: { ...state, schemaVersion: version },
+      })
+      expect(importBackupJson(envelope)).toEqual({ ok: false, error: OUTDATED_SCHEMA_ERROR })
     }
+  })
+
+  test('validates pocket invariants on import', () => {
+    expectPocketRejected((state) => {
+      state.pockets.push({ ...state.pockets[2]!, name: 'Otro viaje' })
+    }, 'duplicado')
+
+    expectPocketRejected((state) => {
+      state.pockets = state.pockets.filter((item) => item.id !== OPERATING_POCKET_ID)
+    }, 'operativa')
+
+    expectPocketRejected((state) => {
+      state.pockets = state.pockets.map((item) =>
+        item.id === OPERATING_POCKET_ID ? { ...item, archived: true, balance: 0 } : item,
+      )
+    }, 'archivada')
+
+    expectPocketRejected((state) => {
+      state.pockets = state.pockets.map((item) =>
+        item.id === OPERATING_POCKET_ID ? { ...item, rateEA: 0.1 } : item,
+      )
+    }, 'rendimiento')
+
+    expectPocketRejected((state) => {
+      state.pockets = state.pockets.map((item) =>
+        item.id === OPERATING_POCKET_ID ? { ...item, system: false } : item,
+      )
+    }, 'sistema')
+
+    expectPocketRejected((state) => {
+      state.pockets = state.pockets.map((item) =>
+        item.id === 'pk-1' ? { ...item, system: true } : item,
+      )
+    }, 'Solo la cuenta operativa')
+
+    expectPocketRejected((state) => {
+      state.pockets = state.pockets.map((item) =>
+        item.id === 'pk-1' ? { ...item, name: 'bolsillo REMUNERADO' } : item,
+      )
+    }, 'duplicado')
+
+    expectPocketRejected((state) => {
+      state.ledger = [
+        {
+          ...state.ledger![0]!,
+          pocketDeltas: { ...state.ledger![0]!.pocketDeltas, 'pk-99': 10_000 },
+        },
+      ]
+    }, 'deltas')
+  })
+
+  test('createEmptyFinancialState creates uninitialized state with zeroed default pockets', () => {
+    const empty = createEmptyFinancialState(TODAY)
+    expect(empty.schemaVersion).toBe(SCHEMA_VERSION)
+    expect(empty.initialized).toBe(false)
+    expect(empty.pockets).toEqual(createDefaultPockets(TODAY))
+    expect(empty.pockets).toHaveLength(2)
+    const operating = empty.pockets.find((item) => item.id === OPERATING_POCKET_ID)
+    expect(operating).toMatchObject({
+      name: 'Cuenta operativa',
+      balance: 0,
+      rateEA: 0,
+      system: true,
+    })
+    expect(empty.pockets.every((item) => item.balance === 0 && item.rateEA === 0)).toBe(true)
+    expect(empty.rules).toEqual([])
+    expect(empty.ledger).toEqual([])
+    expect(importBackupJson(exportBackupJson(empty)).ok).toBe(true)
+  })
+
+  test('createSampleFinancialState builds valid generic Colombian dataset with coherent ledger', () => {
+    const sample = createSampleFinancialState(TODAY)
+    expect(sample.initialized).toBe(true)
+    expect(sample.debts.length).toBeGreaterThanOrEqual(1)
+    expect(sample.receivables.length).toBeGreaterThanOrEqual(1)
+    expect(sample.rules.some((r) => r.frequency === 'semiannual')).toBe(true)
+    expect(sample.rules.some((r) => r.frequency === 'monthly_buffer')).toBe(true)
+
+    const pocketIds = new Set(sample.pockets.map((item) => item.id))
+    expect(pocketIds.has(OPERATING_POCKET_ID)).toBe(true)
+    expect(sample.pockets.find((item) => item.id === OPERATING_POCKET_ID)).toMatchObject({
+      system: true,
+      rateEA: 0,
+    })
+
+    const ledger = sample.ledger ?? []
+    expect(ledger.length).toBeGreaterThan(0)
+    for (const entry of ledger) {
+      for (const pocketId of Object.keys(entry.pocketDeltas)) {
+        expect(pocketIds.has(pocketId)).toBe(true)
+      }
+    }
+
+    const opening = ledger.find((entry) => entry.kind === 'opening_balance')
+    expect(opening).toBeDefined()
+    if (opening === undefined) return
+    expect(Object.values(opening.pocketDeltas).reduce((sum, value) => sum + value, 0)).toBe(
+      opening.amount,
+    )
+    for (const [pocketId, delta] of Object.entries(opening.pocketDeltas)) {
+      expect(pocketBalance(sample, pocketId)).toBe(delta)
+    }
+
+    expect(importBackupJson(exportBackupJson(sample)).ok).toBe(true)
   })
 
   test('importBackupJson rejects corrupt JSON, bad schemaVersion, invalid dates, and neutralizes __proto__', () => {

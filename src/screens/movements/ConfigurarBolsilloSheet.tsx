@@ -4,12 +4,19 @@ import { icons } from '../../assets/icons'
 import {
   Button,
   type FieldQuickAction,
+  SelectField,
   SheetFormLayout,
   sanitizeDecimalInput,
   TextField,
 } from '../../components/ui'
 import { formatCOP } from '../../domain/format'
-import type { MovementsStackParamList, StackNavigationProp } from '../../navigation/types'
+import { activePockets, MAX_POCKET_NAME_LENGTH, OPERATING_POCKET_ID } from '../../domain/pockets'
+import type { PocketId } from '../../domain/types'
+import type {
+  MovementsStackParamList,
+  ScreenRouteProp,
+  StackNavigationProp,
+} from '../../navigation/types'
 import { useFinancialStore } from '../../state/FinancialStore'
 import { useTheme } from '../../theme/tokens'
 
@@ -37,42 +44,72 @@ function parseRate(rate: string): number | null {
 
 export function ConfigurarBolsilloSheet({
   navigation,
+  route,
 }: {
   navigation: StackNavigationProp<MovementsStackParamList, 'ConfigurarBolsilloSheet'>
+  route: ScreenRouteProp<MovementsStackParamList, 'ConfigurarBolsilloSheet'>
 }) {
-  const { state, updateRemuneratedRateEA } = useFinancialStore()
+  const { state, createPocket, updatePocket, archivePocket } = useFinancialStore()
   const { colors, fonts, radii, spacing, typography } = useTheme()
-  const [initialRate] = useState(() => rateAsPercent(state.pockets.remuneratedRateEA))
+
+  const pocketId = route.params?.pocketId
+  const pocket = pocketId ? state.pockets.find((item) => item.id === pocketId) : undefined
+  const isEdit = pocketId !== undefined
+  const isSystem = pocket?.system === true
+  const initialName = pocket?.name ?? ''
+  const initialRate = isSystem ? '0' : rateAsPercent(pocket?.rateEA ?? 0)
+
+  const [name, setName] = useState(initialName)
   const [rate, setRate] = useState(initialRate)
-  const [error, setError] = useState('')
+  const [rateError, setRateError] = useState('')
   const [saveError, setSaveError] = useState('')
+  const [archiveError, setArchiveError] = useState('')
   const [, setQuickOpen] = useState(false)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const [confirmArchive, setConfirmArchive] = useState(false)
+  const [archiveBalanceTo, setArchiveBalanceTo] = useState<PocketId>(OPERATING_POCKET_ID)
+  const [archiveRulesTo, setArchiveRulesTo] = useState<PocketId>(OPERATING_POCKET_ID)
   const saving = useRef(false)
+
   const parsedRate = parseRate(rate)
-  const initialValue = parseRate(initialRate)
-  const dirty =
-    parsedRate === null || initialValue === null
-      ? rate !== initialRate
-      : parsedRate !== initialValue
-  const balance = state.pockets.remuneratedBalance
+  const initialParsedRate = parseRate(initialRate)
+  const nameDirty = name !== initialName
+  const rateDirty =
+    !isSystem && (parsedRate === null ? rate !== initialRate : parsedRate !== initialParsedRate)
+  const dirty = isEdit ? nameDirty || rateDirty : name.trim() !== '' || rate !== '0'
+
+  const balance = pocket?.balance ?? 0
   const estimatedAnnualYield =
     parsedRate === null ? null : Math.round(Math.max(0, balance) * (parsedRate / 100))
+  const activeRules = pocket
+    ? state.rules.filter((rule) => rule.active && rule.pocketId === pocket.id)
+    : []
+  const otherPockets = activePockets(state).filter((item) => item.id !== pocket?.id)
+  const otherPocketOptions = otherPockets.map((item) => ({
+    value: item.id,
+    label: item.name,
+    detail: `Saldo ${formatCOP(item.balance)}`,
+  }))
 
   const close = useCallback(() => {
     if (confirmDiscard) setConfirmDiscard(false)
-    else if (dirty) setConfirmDiscard(true)
+    else if (confirmArchive) {
+      setConfirmArchive(false)
+      setArchiveError('')
+    } else if (dirty) setConfirmDiscard(true)
     else navigation.goBack()
-  }, [confirmDiscard, dirty, navigation])
+  }, [confirmArchive, confirmDiscard, dirty, navigation])
+
+  const canDismiss = dirty || confirmDiscard || confirmArchive
 
   useLayoutEffect(() => {
     navigation.setOptions({
       onAndroidBackPress: close,
-      onSheetDismissAttempt: dirty ? close : undefined,
+      onSheetDismissAttempt: canDismiss ? close : undefined,
     })
     return () =>
       navigation.setOptions({ onAndroidBackPress: undefined, onSheetDismissAttempt: undefined })
-  }, [navigation, close, dirty])
+  }, [navigation, close, canDismiss])
 
   const quickActions: ReadonlyArray<FieldQuickAction> = useMemo(
     () =>
@@ -81,7 +118,7 @@ export function ConfigurarBolsilloSheet({
         active: parsedRate === Number(preset),
         onPress: () => {
           setRate(preset)
-          setError('')
+          setRateError('')
           setSaveError('')
         },
       })),
@@ -89,28 +126,86 @@ export function ConfigurarBolsilloSheet({
   )
 
   const save = () => {
-    if (saving.current || !dirty) return
+    if (saving.current) return
+    if (isEdit && !pocket) {
+      setSaveError('El bolsillo ya no está disponible.')
+      return
+    }
     if (parsedRate === null) {
-      setError('Ingresa una tasa entre 0 y 1.000 %.')
+      setRateError('Ingresa una tasa entre 0 y 1.000 %.')
       return
     }
     saving.current = true
     try {
-      updateRemuneratedRateEA(parsedRate / 100)
+      const result =
+        isEdit && pocket
+          ? updatePocket(pocket.id, {
+              name,
+              ...(isSystem ? {} : { rateEA: parsedRate / 100 }),
+            })
+          : createPocket({ name, rateEA: parsedRate / 100 })
+      if (!result.ok) {
+        setSaveError(result.error)
+        saving.current = false
+        return
+      }
       navigation.goBack()
     } catch {
       saving.current = false
-      setSaveError('No se pudo guardar la tasa. Inténtalo de nuevo.')
+      setSaveError('No se pudo guardar el bolsillo. Inténtalo de nuevo.')
     }
   }
 
+  const startArchive = () => {
+    if (!pocket || saving.current) return
+    setArchiveError('')
+    setSaveError('')
+    const fallback = otherPockets.some((item) => item.id === OPERATING_POCKET_ID)
+      ? OPERATING_POCKET_ID
+      : otherPockets[0]?.id
+    if (fallback) {
+      setArchiveBalanceTo(fallback)
+      setArchiveRulesTo(fallback)
+    }
+    setConfirmArchive(true)
+  }
+
+  const confirmArchivePocket = () => {
+    if (!pocket || saving.current) return
+    saving.current = true
+    try {
+      const result = archivePocket(pocket.id, {
+        transferBalanceTo: archiveBalanceTo,
+        reassignRulesTo: archiveRulesTo,
+      })
+      if (!result.ok) {
+        setArchiveError(result.error)
+        saving.current = false
+        return
+      }
+      navigation.goBack()
+    } catch {
+      saving.current = false
+      setArchiveError('No se pudo archivar el bolsillo. Inténtalo de nuevo.')
+    }
+  }
+
+  const title = confirmDiscard
+    ? '¿Descartar cambios?'
+    : confirmArchive
+      ? 'Archivar bolsillo'
+      : isEdit
+        ? 'Configurar bolsillo'
+        : 'Nuevo bolsillo'
+  const closeLabel = confirmDiscard || confirmArchive ? 'Atrás' : 'Cerrar'
+
   return (
     <SheetFormLayout
-      title={confirmDiscard ? '¿Descartar cambios?' : 'Configurar bolsillo'}
-      closeLabel={confirmDiscard ? 'Atrás' : 'Cerrar'}
+      title={title}
+      closeLabel={closeLabel}
       onClose={close}
       rightAction={
-        confirmDiscard ? (
+        confirmDiscard || confirmArchive ? (
           <Button
             variant="icon"
             accessibilityLabel="Atrás"
@@ -135,7 +230,7 @@ export function ConfigurarBolsilloSheet({
             lineHeight={typography.bodyMd.lineHeight}
             fontWeight={typography.bodyMd.fontWeight}
           >
-            La nueva tasa aún no se ha guardado.
+            Los cambios aún no se han guardado.
           </Text>
           <Button title="Seguir editando" fullWidth onPress={() => setConfirmDiscard(false)} />
           <Button
@@ -143,6 +238,107 @@ export function ConfigurarBolsilloSheet({
             variant="subtle"
             fullWidth
             onPress={() => navigation.goBack()}
+          />
+        </>
+      ) : isEdit && !pocket ? (
+        <>
+          <Text
+            color={colors.error}
+            fontSize={typography.bodyMd.fontSize}
+            lineHeight={typography.bodyMd.lineHeight}
+            fontWeight={typography.bodyMd.fontWeight}
+          >
+            El bolsillo ya no está disponible.
+          </Text>
+          <Button title="Cerrar" fullWidth onPress={() => navigation.goBack()} />
+        </>
+      ) : confirmArchive && pocket ? (
+        <>
+          <Text
+            color={colors.onSurfaceVariant}
+            fontSize={typography.bodyMd.fontSize}
+            lineHeight={typography.bodyMd.lineHeight}
+            fontWeight={typography.bodyMd.fontWeight}
+          >
+            {`${pocket.name} dejará de aparecer en tus bolsillos y en los selectores.`}
+          </Text>
+
+          {pocket.balance !== 0 ? (
+            <>
+              <Text
+                color={colors.onSurface}
+                fontSize={typography.bodyMd.fontSize}
+                lineHeight={typography.bodyMd.lineHeight}
+                fontWeight={typography.bodyMd.fontWeight}
+              >
+                {`Tiene un saldo de ${formatCOP(pocket.balance)}. Elige dónde moverlo.`}
+              </Text>
+              <SelectField<PocketId>
+                label="Mover el saldo a"
+                accessibilityLabel="Bolsillo que recibe el saldo"
+                options={otherPocketOptions}
+                value={archiveBalanceTo}
+                onChange={setArchiveBalanceTo}
+              />
+            </>
+          ) : (
+            <Text
+              color={colors.onSurfaceVariant}
+              fontSize={typography.bodySm.fontSize}
+              lineHeight={typography.bodySm.lineHeight}
+              fontWeight={typography.bodySm.fontWeight}
+            >
+              El bolsillo no tiene saldo.
+            </Text>
+          )}
+
+          {activeRules.length > 0 ? (
+            <>
+              <Text
+                color={colors.onSurface}
+                fontSize={typography.bodyMd.fontSize}
+                lineHeight={typography.bodyMd.lineHeight}
+                fontWeight={typography.bodyMd.fontWeight}
+              >
+                {activeRules.length === 1
+                  ? '1 regla activa apunta a este bolsillo.'
+                  : `${activeRules.length} reglas activas apuntan a este bolsillo.`}
+              </Text>
+              <SelectField<PocketId>
+                label="Reasignar reglas a"
+                accessibilityLabel="Bolsillo que recibe las reglas"
+                options={otherPocketOptions}
+                value={archiveRulesTo}
+                onChange={setArchiveRulesTo}
+              />
+            </>
+          ) : null}
+
+          {archiveError ? (
+            <Text
+              color={colors.error}
+              fontSize={typography.bodySm.fontSize}
+              lineHeight={typography.bodySm.lineHeight}
+              fontWeight={typography.bodySm.fontWeight}
+            >
+              {archiveError}
+            </Text>
+          ) : null}
+
+          <Button
+            title="Archivar bolsillo"
+            variant="destructive"
+            fullWidth
+            onPress={confirmArchivePocket}
+          />
+          <Button
+            title="Cancelar"
+            variant="subtle"
+            fullWidth
+            onPress={() => {
+              setConfirmArchive(false)
+              setArchiveError('')
+            }}
           />
         </>
       ) : (
@@ -162,7 +358,7 @@ export function ConfigurarBolsilloSheet({
               style={{ background: colors.primaryContainer, cornerRadius: radii.full }}
             >
               <Image
-                image={icons.loan}
+                image={isEdit ? (pocket?.rateEA ? icons.loan : icons.wallet) : icons.plus}
                 resizeMode="contain"
                 layout={{ width: 17, height: 17 }}
                 style={{ tintColor: colors.primary }}
@@ -174,46 +370,109 @@ export function ConfigurarBolsilloSheet({
                 fontSize={typography.labelLg.fontSize}
                 lineHeight={typography.labelLg.lineHeight}
                 fontWeight="semibold"
+                numberOfLines={1}
               >
-                Bolsillo remunerado
+                {isEdit ? (pocket?.name ?? '') : 'Nuevo bolsillo'}
               </Text>
               <Text
                 color={colors.onSurfaceVariant}
                 fontSize={typography.bodySm.fontSize}
                 lineHeight={typography.bodySm.lineHeight}
                 fontWeight={typography.bodySm.fontWeight}
-              >{`Saldo actual ${formatCOP(balance)}`}</Text>
+                numberOfLines={2}
+              >
+                {isEdit
+                  ? `Saldo actual ${formatCOP(balance)}`
+                  : 'Empieza sin saldo; luego puedes transferirle dinero.'}
+              </Text>
             </View>
           </View>
+
           <TextField
-            label="Tasa efectiva anual"
-            value={rate}
-            placeholder="Ej. 10,5"
-            suffix="% E.A."
-            accessibilityLabel="Tasa efectiva anual en porcentaje"
+            label="Nombre"
+            value={name}
+            placeholder="Ej. Ahorro para viaje"
+            accessibilityLabel="Nombre del bolsillo"
             onBeforeTextChange={(edit) =>
-              sanitizeDecimalInput(edit.text, edit.proposedText, 15, 20)
+              edit.proposedText.length <= MAX_POCKET_NAME_LENGTH ? edit.proposedText : edit.text
             }
             onChangeText={(value) => {
-              setRate(value)
-              setError('')
+              setName(value)
               setSaveError('')
             }}
-            quickActions={quickActions}
-            compactQuickActions
-            onQuickActionsOpenChange={setQuickOpen}
-            error={error}
           />
-          {estimatedAnnualYield === null ? (
-            <Text
-              color={colors.onSurfaceVariant}
-              fontSize={typography.bodySm.fontSize}
-              fontWeight={typography.bodySm.fontWeight}
-              lineHeight={typography.bodySm.lineHeight}
-            >
-              La estimación aparecerá al ingresar una tasa válida.
-            </Text>
+
+          {isSystem ? (
+            <>
+              <View
+                layout={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: spacing.md,
+                  padding: spacing.md,
+                }}
+                style={{ background: colors.surfaceContainerLow, cornerRadius: radii.md }}
+              >
+                <Text
+                  color={colors.onSurface}
+                  fontSize={typography.labelMd.fontSize}
+                  lineHeight={typography.labelMd.lineHeight}
+                  fontWeight={typography.labelMd.fontWeight}
+                >
+                  Tasa efectiva anual
+                </Text>
+                <Text
+                  color={colors.onSurfaceVariant}
+                  font={fonts.tabularBold}
+                  fontSize={typography.labelLg.fontSize}
+                  lineHeight={typography.labelLg.lineHeight}
+                >
+                  0 % E.A.
+                </Text>
+              </View>
+              <Text
+                color={colors.onSurfaceVariant}
+                fontSize={typography.bodySm.fontSize}
+                lineHeight={typography.bodySm.lineHeight}
+                fontWeight={typography.bodySm.fontWeight}
+              >
+                La cuenta operativa no genera rendimiento.
+              </Text>
+            </>
           ) : (
+            <>
+              <TextField
+                label="Tasa efectiva anual"
+                value={rate}
+                placeholder="Ej. 10,5"
+                suffix="% E.A."
+                accessibilityLabel="Tasa efectiva anual en porcentaje"
+                onBeforeTextChange={(edit) =>
+                  sanitizeDecimalInput(edit.text, edit.proposedText, 15, 20)
+                }
+                onChangeText={(value) => {
+                  setRate(value)
+                  setRateError('')
+                  setSaveError('')
+                }}
+                quickActions={quickActions}
+                compactQuickActions
+                onQuickActionsOpenChange={setQuickOpen}
+                error={rateError}
+              />
+              <Text
+                color={colors.onSurfaceVariant}
+                fontSize={typography.bodySm.fontSize}
+                lineHeight={typography.bodySm.lineHeight}
+                fontWeight={typography.bodySm.fontWeight}
+              >
+                Se calcula a diario sobre el saldo positivo.
+              </Text>
+            </>
+          )}
+
+          {isEdit && !isSystem && estimatedAnnualYield !== null ? (
             <View
               layout={{ gap: spacing.xs, padding: spacing.md }}
               style={{ background: colors.primaryContainer, cornerRadius: radii.md }}
@@ -247,8 +506,8 @@ export function ConfigurarBolsilloSheet({
               <Text
                 color={colors.onPrimaryContainer}
                 fontSize={typography.bodySm.fontSize}
-                fontWeight={typography.bodySm.fontWeight}
                 lineHeight={typography.bodySm.lineHeight}
+                fontWeight={typography.bodySm.fontWeight}
               >
                 Si mantienes este saldo durante un año.
               </Text>
@@ -256,8 +515,8 @@ export function ConfigurarBolsilloSheet({
                 <Text
                   color={colors.onPrimaryContainer}
                   fontSize={typography.bodySm.fontSize}
-                  fontWeight={typography.bodySm.fontWeight}
                   lineHeight={typography.bodySm.lineHeight}
+                  fontWeight={typography.bodySm.fontWeight}
                 >
                   {balance <= 0
                     ? 'Solo el saldo positivo genera rendimiento.'
@@ -265,15 +524,8 @@ export function ConfigurarBolsilloSheet({
                 </Text>
               ) : null}
             </View>
-          )}
-          <Text
-            color={colors.onSurfaceVariant}
-            fontSize={typography.bodySm.fontSize}
-            fontWeight={typography.bodySm.fontWeight}
-            lineHeight={typography.bodySm.lineHeight}
-          >
-            Se calcula a diario sobre el saldo positivo.
-          </Text>
+          ) : null}
+
           {saveError ? (
             <Text
               color={colors.error}
@@ -284,7 +536,22 @@ export function ConfigurarBolsilloSheet({
               {saveError}
             </Text>
           ) : null}
-          <Button title="Guardar tasa" fullWidth disabled={!dirty} onPress={save} />
+
+          <Button
+            title={isEdit ? 'Guardar cambios' : 'Crear bolsillo'}
+            fullWidth
+            disabled={isEdit && !dirty}
+            onPress={save}
+          />
+
+          {isEdit && !isSystem ? (
+            <Button
+              title="Archivar bolsillo"
+              variant="destructiveGhost"
+              fullWidth
+              onPress={startArchive}
+            />
+          ) : null}
         </>
       )}
     </SheetFormLayout>

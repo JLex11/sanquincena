@@ -25,6 +25,7 @@ import type { MovementDraft } from '../../domain/chat/types'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { matchCreditCardForObservation } from '../../domain/inbox/cardMatch'
 import { isValidISODate } from '../../domain/inbox/dates'
+import { activePockets, OPERATING_POCKET_ID } from '../../domain/pockets'
 import type { MovementKind, PocketId } from '../../domain/types'
 import type {
   RootStackParamList,
@@ -102,7 +103,7 @@ export function ComprobanteReviewScreen({ navigation, route }: ComprobanteReview
     () => draft?.startDateISO ?? observation?.occurredAtISO ?? todayISO,
   )
   const [category, setCategory] = useState(() => draft?.category ?? observation?.category ?? '')
-  const [pocketId, setPocketId] = useState<PocketId>(() => draft?.pocketId ?? 'operating')
+  const [pocketId, setPocketId] = useState<PocketId>(() => draft?.pocketId ?? OPERATING_POCKET_ID)
   const [affectsCash, setAffectsCash] = useState(() =>
     observation !== undefined ? observation.occurredAtISO >= state.anchorDateISO : true,
   )
@@ -133,6 +134,20 @@ export function ComprobanteReviewScreen({ navigation, route }: ComprobanteReview
     matchedCard !== undefined &&
     kind === 'expense'
 
+  // Active pockets stay selectable; editing a draft whose pocket was archived
+  // keeps that pocket in the list so the choice is never lost silently.
+  const pocketOptions = useMemo(() => {
+    const active = activePockets(state)
+    const current = state.pockets.find((pocket) => pocket.id === pocketId)
+    if (current?.archived === true && !active.some((pocket) => pocket.id === current.id)) {
+      return [...active, current]
+    }
+    return active
+  }, [pocketId, state])
+  const effectivePocketId = pocketOptions.some((pocket) => pocket.id === pocketId)
+    ? pocketId
+    : OPERATING_POCKET_ID
+
   useEffect(() => {
     if (item === undefined || analysis === undefined || analysis.status === 'rejected') return
     if (syncedAnalysisRef.current === analysis) return
@@ -148,7 +163,7 @@ export function ComprobanteReviewScreen({ navigation, route }: ComprobanteReview
     setAmount(nextDraft?.amount ?? nextObservation?.amount ?? 0)
     setDate(nextDraft?.startDateISO ?? nextObservation?.occurredAtISO ?? todayISO)
     setCategory(nextDraft?.category ?? nextObservation?.category ?? '')
-    setPocketId(nextDraft?.pocketId ?? 'operating')
+    setPocketId(nextDraft?.pocketId ?? OPERATING_POCKET_ID)
     setAffectsCash(
       nextObservation !== undefined ? nextObservation.occurredAtISO >= state.anchorDateISO : true,
     )
@@ -207,7 +222,7 @@ export function ComprobanteReviewScreen({ navigation, route }: ComprobanteReview
       frequency: 'once',
       startDateISO: date,
       category: category.trim(),
-      pocketId,
+      pocketId: effectivePocketId,
       provenance: {
         kind: 'explicit',
         title: 'explicit',
@@ -555,11 +570,11 @@ export function ComprobanteReviewScreen({ navigation, route }: ComprobanteReview
                 Bolsillo
               </Text>
               <SegmentedControl<PocketId>
-                options={[
-                  { value: 'operating', label: 'Operativa' },
-                  { value: 'remunerated', label: 'Remunerado' },
-                ]}
-                value={pocketId}
+                options={pocketOptions.map((pocket) => ({
+                  value: pocket.id,
+                  label: pocket.name,
+                }))}
+                value={effectivePocketId}
                 onChange={setPocketId}
                 fullWidth
               />

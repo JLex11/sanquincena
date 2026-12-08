@@ -10,7 +10,8 @@ import {
 } from '../../components/ui'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { frequencyLabel } from '../../domain/frequency'
-import type { OccurrenceException, PocketId, TimelineEvent } from '../../domain/types'
+import { OPERATING_POCKET_ID, pocketName } from '../../domain/pockets'
+import type { OccurrenceException, TimelineEvent } from '../../domain/types'
 import type {
   ScreenRouteProp,
   StackNavigationProp,
@@ -22,10 +23,6 @@ import { hairlineBorderLayout, hairlineBorderStyle, useTheme } from '../../theme
 export interface MovimientoDetalleScreenProps {
   navigation?: StackNavigationProp<TimelineStackParamList, 'MovimientoDetalle'>
   route?: ScreenRouteProp<TimelineStackParamList, 'MovimientoDetalle'>
-}
-
-function getPocketLabel(pocketId: PocketId): string {
-  return pocketId === 'remunerated' ? 'Bolsillo remunerado' : 'Cuenta operativa'
 }
 
 function getKindBadge(event: TimelineEvent): {
@@ -286,10 +283,12 @@ export function MovimientoDetalleScreen({
         ? colors.primary
         : colors.onSurface
 
+  const fromPocketName = pocketName(state, event.pocketId)
+  const toPocketName = event.toPocketId ? pocketName(state, event.toPocketId) : undefined
   const pocketValue =
-    event.source === 'transfer' && event.toPocketId
-      ? `${getPocketLabel(event.pocketId)} → ${getPocketLabel(event.toPocketId)}`
-      : getPocketLabel(event.pocketId)
+    event.source === 'transfer' && toPocketName
+      ? `${fromPocketName} → ${toPocketName}`
+      : fromPocketName
 
   const isDeferred = event.scheduledDateISO !== event.dateISO
   const hasOverriddenDate = event.scheduledDateISO !== event.originalDateISO
@@ -606,8 +605,7 @@ export function MovimientoDetalleScreen({
                 lineHeight={typography.bodyMd.lineHeight}
                 fontWeight={typography.bodyMd.fontWeight}
               >
-                Al marcar este préstamo como cobrado, se sumará a tu cuenta operativa hoy. Si ya
-                está reflejado en el saldo conciliado, elige «Ya incluido en mi saldo».
+                {`Al marcar este préstamo como cobrado, se sumará a tu saldo en ${pocketName(state, OPERATING_POCKET_ID)} hoy. Si ya está reflejado en el saldo conciliado, elige «Ya incluido en mi saldo».`}
               </Text>
               <Button
                 title="Marcar como cobrado"
@@ -633,9 +631,7 @@ export function MovimientoDetalleScreen({
               lineHeight={typography.bodyMd.lineHeight}
               fontWeight={typography.bodyMd.fontWeight}
             >
-              Rendimiento diario estimado del bolsillo remunerado, calculado con la tasa E.A. y
-              capitalización compuesta. El valor real depende de las condiciones de tu entidad
-              financiera.
+              {`Rendimiento diario estimado de «${fromPocketName}», calculado con la tasa E.A. y capitalización compuesta. El valor real depende de las condiciones de tu entidad financiera.`}
             </Text>
           </Card>
         ) : null}
@@ -663,8 +659,7 @@ export function MovimientoDetalleScreen({
               lineHeight={typography.bodyMd.lineHeight}
               fontWeight={typography.bodyMd.fontWeight}
             >
-              Transferencia interna entre tu cuenta operativa y tu bolsillo remunerado. Mueve
-              liquidez entre bolsillos sin alterar tu saldo neto total.
+              {`Transferencia interna entre «${fromPocketName}» y «${toPocketName ?? 'otro bolsillo'}». Mueve liquidez entre bolsillos sin alterar tu saldo neto total.`}
             </Text>
           </Card>
         ) : null}

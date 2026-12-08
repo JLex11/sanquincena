@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { exportBackupJson, importBackupJson } from '../../src/domain/backup'
+import { pocketBalance } from '../../src/domain/pockets'
 import { projectCashFlow } from '../../src/domain/projection'
 import { eaToDailyRate, eaToMonthlyRate } from '../../src/domain/rates'
 import { reconcileRealBalanceToday } from '../../src/domain/reconciliation'
@@ -15,6 +16,9 @@ import {
   makeRule,
   makeSimulation,
   makeTransfer,
+  pocketOf,
+  setPocketBalances,
+  setPocketRate,
 } from './helpers'
 
 describe('Tier 1 — Cashflow Projection, Pockets, Rules, Reconciliation & Floor/What-if (F4, F5, F6, F9, F10)', () => {
@@ -24,7 +28,7 @@ describe('Tier 1 — Cashflow Projection, Pockets, Rules, Reconciliation & Floor
   test('F4-T1-01: projectCashFlow(365) produces contiguous daily points starting at startDateISO', () => {
     const state = makeEmptyState('2026-01-01')
     state.initialized = true
-    state.pockets.operatingBalance = 1_000_000
+    setPocketBalances(state, { operating: 1_000_000 })
 
     const result = projectCashFlow(state, { startDateISO: '2026-01-01', horizonDays: 365 })
     expectValidProjection(result, 365)
@@ -36,11 +40,8 @@ describe('Tier 1 — Cashflow Projection, Pockets, Rules, Reconciliation & Floor
   test('F4-T1-02: 90-day and 365-day projections match identically over the first 90-day prefix', () => {
     const state = makeEmptyState('2026-01-01')
     state.initialized = true
-    state.pockets = {
-      operatingBalance: 2_500_000,
-      remuneratedBalance: 1_500_000,
-      remuneratedRateEA: 0.11,
-    }
+    setPocketBalances(state, { operating: 2_500_000, remunerated: 1_500_000 })
+    setPocketRate(state, 'remunerated', 0.11)
     state.liquidityFloor = 1_000_000
     state.rules = [
       makeRule({
@@ -77,7 +78,8 @@ describe('Tier 1 — Cashflow Projection, Pockets, Rules, Reconciliation & Floor
   test('F4-T1-03: combined income, expense, debt installment, and receivable yield exact net trajectory', () => {
     const state = makeEmptyState('2026-01-01')
     state.initialized = true
-    state.pockets = { operatingBalance: 2_000_000, remuneratedBalance: 0, remuneratedRateEA: 0 }
+    setPocketBalances(state, { operating: 2_000_000, remunerated: 0 })
+    setPocketRate(state, 'remunerated', 0)
     state.rules = [
       makeRule({
         id: 'r-sal',
@@ -129,11 +131,8 @@ describe('Tier 1 — Cashflow Projection, Pockets, Rules, Reconciliation & Floor
   test('F4-T1-04: projectCashFlow is pure, deterministic, and never mutates input FinancialState', () => {
     const state = makeEmptyState(FIXED_TODAY_ISO)
     state.initialized = true
-    state.pockets = {
-      operatingBalance: 1_500_000,
-      remuneratedBalance: 2_000_000,
-      remuneratedRateEA: 0.1,
-    }
+    setPocketBalances(state, { operating: 1_500_000, remunerated: 2_000_000 })
+    setPocketRate(state, 'remunerated', 0.1)
     state.rules = [
       makeRule({
         id: 'r-1',
@@ -157,7 +156,7 @@ describe('Tier 1 — Cashflow Projection, Pockets, Rules, Reconciliation & Floor
   test('F4-T1-05: lowestPoint, projectedEndTotal, and timelineEvents satisfy projection metadata invariants', () => {
     const state = makeEmptyState('2026-01-01')
     state.initialized = true
-    state.pockets.operatingBalance = 2_000_000
+    setPocketBalances(state, { operating: 2_000_000 })
     state.rules = [
       makeRule({
         id: 'r-out',
@@ -203,7 +202,8 @@ describe('Tier 1 — Cashflow Projection, Pockets, Rules, Reconciliation & Floor
   test('F5-T1-02: Cuenta operativa earns 0% yield even when remuneratedRateEA > 0', () => {
     const state = makeEmptyState('2026-01-01')
     state.initialized = true
-    state.pockets = { operatingBalance: 10_000_000, remuneratedBalance: 0, remuneratedRateEA: 0.12 }
+    setPocketBalances(state, { operating: 10_000_000, remunerated: 0 })
+    setPocketRate(state, 'remunerated', 0.12)
 
     const res = projectCashFlow(state, { startDateISO: '2026-01-01', horizonDays: 365 })
     expect(res.projectedTotalInterestEarned).toBe(0)
@@ -213,7 +213,8 @@ describe('Tier 1 — Cashflow Projection, Pockets, Rules, Reconciliation & Floor
   test('F5-T1-03: Bolsillo remunerado compounds daily over 365 days at configured E.A. rate', () => {
     const state = makeEmptyState('2026-01-01')
     state.initialized = true
-    state.pockets = { operatingBalance: 0, remuneratedBalance: 10_000_000, remuneratedRateEA: 0.11 }
+    setPocketBalances(state, { operating: 0, remunerated: 10_000_000 })
+    setPocketRate(state, 'remunerated', 0.11)
 
     const res = projectCashFlow(state, { startDateISO: '2026-01-01', horizonDays: 365 })
     // 10_000_000 * 0.11 = 1_100_000 after 365 compounded days (364 or 365 daily ticks depending on day-0 vs day-1 start)
@@ -225,7 +226,8 @@ describe('Tier 1 — Cashflow Projection, Pockets, Rules, Reconciliation & Floor
   test('F5-T1-04: PocketTransfer operating -> remunerated preserves day-of-transfer total and starts compounding', () => {
     const state = makeEmptyState('2026-01-01')
     state.initialized = true
-    state.pockets = { operatingBalance: 5_000_000, remuneratedBalance: 0, remuneratedRateEA: 0.11 }
+    setPocketBalances(state, { operating: 5_000_000, remunerated: 0 })
+    setPocketRate(state, 'remunerated', 0.11)
     state.transfers = [
       makeTransfer({
         id: 'tx-in',
@@ -251,15 +253,12 @@ describe('Tier 1 — Cashflow Projection, Pockets, Rules, Reconciliation & Floor
   test('F5-T1-05: PocketTransfer remunerated -> operating lowers cumulative 12M compound yield', () => {
     const baseState = makeEmptyState('2026-01-01')
     baseState.initialized = true
-    baseState.pockets = {
-      operatingBalance: 1_000_000,
-      remuneratedBalance: 5_000_000,
-      remuneratedRateEA: 0.12,
-    }
+    setPocketBalances(baseState, { operating: 1_000_000, remunerated: 5_000_000 })
+    setPocketRate(baseState, 'remunerated', 0.12)
 
     const withWithdrawal = makeEmptyState('2026-01-01')
     withWithdrawal.initialized = true
-    withWithdrawal.pockets = { ...baseState.pockets }
+    withWithdrawal.pockets = baseState.pockets.map((pocket) => ({ ...pocket }))
     withWithdrawal.transfers = [
       makeTransfer({
         id: 'tx-out',
@@ -290,7 +289,7 @@ describe('Tier 1 — Cashflow Projection, Pockets, Rules, Reconciliation & Floor
   test('F6-T1-01: once rule emits exactly one event on its date and never repeats', () => {
     const state = makeEmptyState('2026-03-01')
     state.initialized = true
-    state.pockets.operatingBalance = 1_000_000
+    setPocketBalances(state, { operating: 1_000_000 })
     state.rules = [
       makeRule({
         id: 'r-once',
@@ -311,7 +310,7 @@ describe('Tier 1 — Cashflow Projection, Pockets, Rules, Reconciliation & Floor
   test('F6-T1-02: monthly rule expands across all 12 months in a 365-day projection', () => {
     const state = makeEmptyState('2026-03-01')
     state.initialized = true
-    state.pockets.operatingBalance = 0
+    setPocketBalances(state, { operating: 0 })
     state.rules = [
       makeRule({
         id: 'r-m',
@@ -331,7 +330,7 @@ describe('Tier 1 — Cashflow Projection, Pockets, Rules, Reconciliation & Floor
   test('F6-T1-03: semiannual rule (Prima Jun & Dec) emits only in configured semiannualMonths', () => {
     const state = makeEmptyState('2026-01-01')
     state.initialized = true
-    state.pockets.operatingBalance = 0
+    setPocketBalances(state, { operating: 0 })
     state.rules = [
       makeRule({
         id: 'r-prima',
@@ -356,7 +355,7 @@ describe('Tier 1 — Cashflow Projection, Pockets, Rules, Reconciliation & Floor
   test('F6-T1-04: monthly_buffer (colchón mensual) recurs monthly and deducts from operating pocket', () => {
     const state = makeEmptyState('2026-01-01')
     state.initialized = true
-    state.pockets.operatingBalance = 3_000_000
+    setPocketBalances(state, { operating: 3_000_000 })
     state.rules = [
       makeRule({
         id: 'r-buf',
@@ -379,7 +378,7 @@ describe('Tier 1 — Cashflow Projection, Pockets, Rules, Reconciliation & Floor
   test('F6-T1-05: inactive rule emits 0 events and endDateISO stops future recurrences', () => {
     const state = makeEmptyState('2026-01-01')
     state.initialized = true
-    state.pockets.operatingBalance = 0
+    setPocketBalances(state, { operating: 0 })
     state.rules = [
       makeRule({
         id: 'r-inactive',
@@ -412,7 +411,7 @@ describe('Tier 1 — Cashflow Projection, Pockets, Rules, Reconciliation & Floor
   test('F6-T1-06: weekly rule repeats every 7 days from its start date', () => {
     const state = makeEmptyState('2026-01-01')
     state.initialized = true
-    state.pockets.operatingBalance = 1_000_000
+    setPocketBalances(state, { operating: 1_000_000 })
     state.rules = [
       makeRule({
         id: 'r-weekly',
@@ -438,7 +437,7 @@ describe('Tier 1 — Cashflow Projection, Pockets, Rules, Reconciliation & Floor
   test('F6-T1-07: biweekly rule repeats every 14 days from its start date', () => {
     const state = makeEmptyState('2026-01-01')
     state.initialized = true
-    state.pockets.operatingBalance = 1_000_000
+    setPocketBalances(state, { operating: 1_000_000 })
     state.rules = [
       makeRule({
         id: 'r-biweekly',
@@ -464,7 +463,7 @@ describe('Tier 1 — Cashflow Projection, Pockets, Rules, Reconciliation & Floor
   test('F6-T1-08: semimonthly rule emits two payments per month and clamps in February', () => {
     const januaryState = makeEmptyState('2026-01-01')
     januaryState.initialized = true
-    januaryState.pockets.operatingBalance = 0
+    setPocketBalances(januaryState, { operating: 0 })
     januaryState.rules = [
       makeRule({
         id: 'r-semi',
@@ -487,7 +486,7 @@ describe('Tier 1 — Cashflow Projection, Pockets, Rules, Reconciliation & Floor
 
     const februaryState = makeEmptyState('2026-02-01')
     februaryState.initialized = true
-    februaryState.pockets.operatingBalance = 0
+    setPocketBalances(februaryState, { operating: 0 })
     februaryState.rules = [
       makeRule({
         id: 'r-semi',
@@ -538,13 +537,10 @@ describe('Tier 1 — Cashflow Projection, Pockets, Rules, Reconciliation & Floor
   // ---------------------------------------------------------------------------
   // F9: "Ajustar saldo real hoy" Reconciliation
   // ---------------------------------------------------------------------------
-  test('F9-T1-01: reconcileRealBalanceToday updates operatingBalance, anchorDateISO & lastReconciledAt', () => {
+  test('F9-T1-01: reconcileRealBalanceToday updates the operating pocket, anchorDateISO & lastReconciledAt', () => {
     const state = makeEmptyState('2026-03-01')
-    state.pockets = {
-      operatingBalance: 800_000,
-      remuneratedBalance: 2_000_000,
-      remuneratedRateEA: 0.1,
-    }
+    setPocketBalances(state, { operating: 800_000, remunerated: 2_000_000 })
+    setPocketRate(state, 'remunerated', 0.1)
     state.rules = [
       makeRule({
         id: 'r1',
@@ -555,53 +551,48 @@ describe('Tier 1 — Cashflow Projection, Pockets, Rules, Reconciliation & Floor
       }),
     ]
 
-    const updated = reconcileRealBalanceToday(state, { operatingBalance: 1_950_000 }, '2026-03-15')
-    expect(updated.pockets.operatingBalance).toBe(1_950_000)
-    expect(updated.pockets.remuneratedBalance).toBe(2_000_000)
+    const updated = reconcileRealBalanceToday(
+      state,
+      { pocketBalances: { operating: 1_950_000 } },
+      '2026-03-15',
+    )
+    expect(pocketBalance(updated, 'operating')).toBe(1_950_000)
+    expect(pocketBalance(updated, 'remunerated')).toBe(2_000_000)
     expect(updated.anchorDateISO).toBe('2026-03-15')
     expect(updated.lastReconciledAt).toBeDefined()
     expect(updated.rules).toEqual(state.rules)
   })
 
-  test('F9-T1-02: reconcileRealBalanceToday updates remuneratedBalance without altering operatingBalance or E.A.', () => {
+  test('F9-T1-02: reconcileRealBalanceToday updates the remunerated pocket without altering operating or E.A.', () => {
     const state = makeEmptyState('2026-03-15')
-    state.pockets = {
-      operatingBalance: 1_200_000,
-      remuneratedBalance: 500_000,
-      remuneratedRateEA: 0.11,
-    }
+    setPocketBalances(state, { operating: 1_200_000, remunerated: 500_000 })
+    setPocketRate(state, 'remunerated', 0.11)
 
     const updated = reconcileRealBalanceToday(
       state,
-      { remuneratedBalance: 2_750_000 },
+      { pocketBalances: { remunerated: 2_750_000 } },
       '2026-03-15',
     )
-    expect(updated.pockets.operatingBalance).toBe(1_200_000)
-    expect(updated.pockets.remuneratedBalance).toBe(2_750_000)
-    expect(updated.pockets.remuneratedRateEA).toBe(0.11)
+    expect(pocketBalance(updated, 'operating')).toBe(1_200_000)
+    expect(pocketBalance(updated, 'remunerated')).toBe(2_750_000)
+    expect(pocketOf(updated, 'remunerated').rateEA).toBe(0.11)
   })
 
-  test('F9-T1-03: reconcileRealBalanceToday via totalOperatingAdjustment computes operating = total - remunerated', () => {
+  test('F9-T1-03: reconcileRealBalanceToday via totalBalance computes operating = total - other pockets', () => {
     const state = makeEmptyState('2026-03-15')
-    state.pockets = {
-      operatingBalance: 500_000,
-      remuneratedBalance: 3_000_000,
-      remuneratedRateEA: 0.1,
-    }
+    setPocketBalances(state, { operating: 500_000, remunerated: 3_000_000 })
+    setPocketRate(state, 'remunerated', 0.1)
 
-    const updated = reconcileRealBalanceToday(
-      state,
-      { totalOperatingAdjustment: 5_000_000 },
-      '2026-03-15',
-    )
-    expect(updated.pockets.operatingBalance).toBe(2_000_000)
-    expect(updated.pockets.remuneratedBalance).toBe(3_000_000)
+    const updated = reconcileRealBalanceToday(state, { totalBalance: 5_000_000 }, '2026-03-15')
+    expect(pocketBalance(updated, 'operating')).toBe(2_000_000)
+    expect(pocketBalance(updated, 'remunerated')).toBe(3_000_000)
   })
 
   test('F9-T1-04: reconciling today shifts entire future projection curve by exact delta while keeping future items', () => {
     const state = makeEmptyState('2026-03-15')
     state.initialized = true
-    state.pockets = { operatingBalance: 1_000_000, remuneratedBalance: 0, remuneratedRateEA: 0 }
+    setPocketBalances(state, { operating: 1_000_000, remunerated: 0 })
+    setPocketRate(state, 'remunerated', 0)
     state.rules = [
       makeRule({
         id: 'r-rent',
@@ -617,7 +608,7 @@ describe('Tier 1 — Cashflow Projection, Pockets, Rules, Reconciliation & Floor
     const beforeProj = projectCashFlow(state, { startDateISO: '2026-03-15', horizonDays: 60 })
     const reconciled = reconcileRealBalanceToday(
       state,
-      { operatingBalance: 1_700_000 },
+      { pocketBalances: { operating: 1_700_000 } },
       '2026-03-15',
     )
     const afterProj = projectCashFlow(reconciled, { startDateISO: '2026-03-15', horizonDays: 60 })
@@ -627,13 +618,17 @@ describe('Tier 1 — Cashflow Projection, Pockets, Rules, Reconciliation & Floor
 
   test('F9-T1-05: reconcileRealBalanceToday does not mutate input state reference', () => {
     const state = makeEmptyState('2026-03-15')
-    state.pockets.operatingBalance = 400_000
+    setPocketBalances(state, { operating: 400_000 })
     const beforeSnap = JSON.stringify(state)
 
-    const updated = reconcileRealBalanceToday(state, { operatingBalance: 900_000 }, '2026-03-15')
+    const updated = reconcileRealBalanceToday(
+      state,
+      { pocketBalances: { operating: 900_000 } },
+      '2026-03-15',
+    )
     expect(updated).not.toBe(state)
     expect(JSON.stringify(state)).toBe(beforeSnap)
-    expect(state.pockets.operatingBalance).toBe(400_000)
+    expect(pocketBalance(state, 'operating')).toBe(400_000)
   })
 
   // ---------------------------------------------------------------------------
@@ -642,7 +637,7 @@ describe('Tier 1 — Cashflow Projection, Pockets, Rules, Reconciliation & Floor
   test('F10-T1-01: detects liquidity floor breach with earliest breach date and exact deficit', () => {
     const state = makeEmptyState('2026-04-01')
     state.initialized = true
-    state.pockets.operatingBalance = 1_500_000
+    setPocketBalances(state, { operating: 1_500_000 })
     state.liquidityFloor = 1_000_000
     state.rules = [
       makeRule({
@@ -666,7 +661,7 @@ describe('Tier 1 — Cashflow Projection, Pockets, Rules, Reconciliation & Floor
   test('F10-T1-02: healthy curve staying >= liquidityFloor emits zero floorBreaches', () => {
     const state = makeEmptyState('2026-04-01')
     state.initialized = true
-    state.pockets.operatingBalance = 2_000_000
+    setPocketBalances(state, { operating: 2_000_000 })
     state.liquidityFloor = 1_000_000
     state.rules = [
       makeRule({
@@ -687,7 +682,7 @@ describe('Tier 1 — Cashflow Projection, Pockets, Rules, Reconciliation & Floor
   test('F10-T1-03: What-if extraMonthlyIncome, extraMonthlyExpense & oneTimeDeltaToday overlay without mutating state', () => {
     const state = makeEmptyState('2026-01-01')
     state.initialized = true
-    state.pockets.operatingBalance = 1_000_000
+    setPocketBalances(state, { operating: 1_000_000 })
 
     const base = projectCashFlow(state, { startDateISO: '2026-01-01', horizonDays: 90 })
     const simOneTime = projectCashFlow(state, {
@@ -708,17 +703,14 @@ describe('Tier 1 — Cashflow Projection, Pockets, Rules, Reconciliation & Floor
     expect(base.projectedEndTotal).toBe(1_000_000)
     expect(simOneTime.points[0]!.total).toBe(1_500_000)
     expect(simMonthly.projectedEndTotal).toBeGreaterThan(simOneTime.projectedEndTotal)
-    expect(state.pockets.operatingBalance).toBe(1_000_000)
+    expect(pocketBalance(state, 'operating')).toBe(1_000_000)
   })
 
   test('F10-T1-04: What-if extraDebtMonthlyPayment & remuneratedRateOverrideEA accelerate payoff and boost yield', () => {
     const state = makeEmptyState('2026-01-01')
     state.initialized = true
-    state.pockets = {
-      operatingBalance: 2_000_000,
-      remuneratedBalance: 4_000_000,
-      remuneratedRateEA: 0.08,
-    }
+    setPocketBalances(state, { operating: 2_000_000, remunerated: 4_000_000 })
+    setPocketRate(state, 'remunerated', 0.08)
     state.debts = [
       makeDebt({
         id: 'd-1',
@@ -748,7 +740,7 @@ describe('Tier 1 — Cashflow Projection, Pockets, Rules, Reconciliation & Floor
     const store = createTestStore()
     const state = makeEmptyState('2026-01-01')
     state.initialized = true
-    state.pockets.operatingBalance = 2_000_000
+    setPocketBalances(state, { operating: 2_000_000 })
     const savedJson = exportBackupJson(state)
     store.set('sanquincena.state', savedJson)
 
@@ -765,7 +757,7 @@ describe('Tier 1 — Cashflow Projection, Pockets, Rules, Reconciliation & Floor
     const reloaded = importBackupJson(persistedRaw)
     expect(reloaded.ok).toBe(true)
     if (reloaded.ok) {
-      expect(reloaded.state.pockets.operatingBalance).toBe(2_000_000)
+      expect(pocketBalance(reloaded.state, 'operating')).toBe(2_000_000)
     }
   })
 })

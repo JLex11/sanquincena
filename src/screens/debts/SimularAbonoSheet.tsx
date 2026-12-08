@@ -16,6 +16,7 @@ import {
   simulateExtraDebtPayment,
 } from '../../domain/amortization'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
+import { operatingBalance } from '../../domain/pockets'
 import type {
   DebtsStackParamList,
   ScreenRouteProp,
@@ -273,7 +274,7 @@ export function SimularAbonoSheet({ navigation, route }: SimularAbonoSheetProps)
           fontWeight={typography.bodySm.fontWeight}
         >
           {deductFromOperating
-            ? `Saldo operativo disponible: ${formatCOP(state.pockets.operatingBalance)}`
+            ? `Saldo operativo disponible: ${formatCOP(operatingBalance(state))}`
             : 'Solo reduce el saldo de la deuda sin mover tu Cuenta operativa.'}
         </Text>
       </Card>

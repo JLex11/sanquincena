@@ -14,11 +14,26 @@ export const DEFAULT_ASSISTANT_CATEGORIES: readonly string[] = [
   'Otros',
 ]
 
+export interface AssistantPocketSnapshotItem {
+  id: PocketId
+  name: string
+  balance: number
+  rateEA: number
+  archived: boolean
+}
+
+/**
+ * Legacy-compatible pocket summary. `operatingBalance` is the operating pocket,
+ * `totalBalance` sums the active pockets and `remuneratedBalance` is everything
+ * outside operating, so native payload readers keep working with dynamic pockets.
+ */
 export interface AssistantPocketSnapshot {
   operatingBalance: number
   remuneratedBalance: number
   totalBalance: number
   remuneratedRateEA: number
+  /** Additive: every pocket, archived included. Older payloads may omit it. */
+  items?: AssistantPocketSnapshotItem[]
 }
 
 export interface AssistantFloorBreachSnapshot {

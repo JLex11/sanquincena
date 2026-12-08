@@ -3,6 +3,7 @@ import { firstDueDateForPurchase } from './cardBilling'
 import { blockPreviousDebtPaymentReversals } from './debtPayment'
 import { daysBetweenISO } from './format'
 import { appendLedgerEntry } from './ledger'
+import { operatingBalance as getOperatingBalance } from './pockets'
 import { projectCashFlow } from './projection'
 import type { CardInstallmentPlan, FinancialState } from './types'
 
@@ -51,7 +52,7 @@ function findOpenCardPurchase(
  * Records a purchase charged to a credit card:
  * - Increases `debt.balance` and adds a `CardInstallmentPlan` anchored to `cutoffDay -> paymentDay`.
  * - Does NOT touch `operatingBalance` today (cash outflow occurs on `paymentDay`).
- * - Appends a `card_purchase` ledger entry with `operatingDelta: 0, cashAffected: false`
+ * - Appends a `card_purchase` ledger entry with `pocketDeltas: {}, cashAffected: false`
  *   so it appears in expense history and category breakdowns without double counting.
  */
 export function recordCardPurchaseInState(
@@ -140,8 +141,7 @@ export function recordCardPurchaseInState(
     effectiveDateISO: input.purchaseDateISO,
     recordedDateISO: todayISO,
     amount: -amount,
-    operatingDelta: 0,
-    remuneratedDelta: 0,
+    pocketDeltas: {},
     cashAffected: false,
     title,
     category: plan.category,
@@ -202,8 +202,7 @@ export function reverseCardPurchaseInState(
       effectiveDateISO: todayISO,
       recordedDateISO: todayISO,
       amount: plan.principalAmount,
-      operatingDelta: 0,
-      remuneratedDelta: 0,
+      pocketDeltas: {},
       cashAffected: false,
       title: `Reverso · ${plan.title}`,
       category: plan.category,
@@ -264,7 +263,7 @@ export function previewCardPurchaseImpact(
   const duePoint = projected.points[projected.points.length - 1]
   const projectedTotalOnDueDate = duePoint?.total ?? projected.projectedEndTotal
   const projectedOperatingOnDueDate =
-    duePoint?.operatingBalance ?? applied.state.pockets.operatingBalance
+    duePoint?.operatingBalance ?? getOperatingBalance(applied.state)
 
   return {
     firstDueDateISO,

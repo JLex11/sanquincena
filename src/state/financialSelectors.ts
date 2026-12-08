@@ -11,6 +11,7 @@ import type {
   LedgerEntry,
   MovementRule,
   OccurrenceException,
+  Pocket,
   PocketId,
   ProjectionResult,
   Receivable,
@@ -40,6 +41,9 @@ export interface TransferInput {
   note?: string
 }
 
+export type PocketActionResult = { ok: true } | { ok: false; error: string }
+export type CreatePocketResult = { ok: true; pocket: Pocket } | { ok: false; error: string }
+
 /** Every mutation exposed by the financial store. Identity is stable per commit. */
 export interface FinancialStoreActions {
   setSimulation: (
@@ -64,7 +68,6 @@ export interface FinancialStoreActions {
   reloadFromStorage: () => void
 
   reconcileBalanceToday: (input: ReconcileBalanceInput) => void
-  updatePocketBalances: (input: { operatingBalance?: number; remuneratedBalance?: number }) => void
   setLiquidityFloor: (floor: number) => void
 
   toggleOccurrencePaid: (
@@ -119,7 +122,17 @@ export interface FinancialStoreActions {
   deleteRule: (ruleId: string) => void
   transferBetweenPockets: (input: TransferInput) => { ok: boolean; error?: string }
   confirmPocketTransfer: (transferId: string) => { ok: boolean; error?: string }
-  updateRemuneratedRateEA: (rateEA: number) => void
+
+  createPocket: (input: { name: string; rateEA?: number }) => CreatePocketResult
+  updatePocket: (
+    pocketId: PocketId,
+    input: { name?: string; rateEA?: number },
+  ) => PocketActionResult
+  archivePocket: (
+    pocketId: PocketId,
+    options?: { transferBalanceTo?: PocketId; reassignRulesTo?: PocketId },
+  ) => PocketActionResult
+  restorePocket: (pocketId: PocketId) => PocketActionResult
 }
 
 export interface FinancialStoreFlags {

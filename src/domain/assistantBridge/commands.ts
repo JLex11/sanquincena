@@ -1,5 +1,6 @@
 import type { MovementDraft } from '../chat/types'
 import { daysInMonth } from '../format'
+import { OPERATING_POCKET_ID } from '../pockets'
 import type { Debt, MovementKind, PocketId } from '../types'
 import {
   ASSISTANT_BRIDGE_SCHEMA_VERSION,
@@ -40,8 +41,9 @@ function isMovementKind(value: unknown): value is MovementKind {
   return value === 'expense' || value === 'income'
 }
 
+/** Pocket ids are dynamic: any non-empty string is accepted and kept as received. */
 function isPocketId(value: unknown): value is PocketId {
-  return value === 'operating' || value === 'remunerated'
+  return typeof value === 'string' && value.trim() !== ''
 }
 
 function isDebtPaymentMode(value: unknown): value is DebtPaymentMode {
@@ -69,7 +71,7 @@ function parseRegisterMovement(
       : raw.kind === 'income'
         ? 'Ingresos'
         : 'Otros'
-  const pocketId: PocketId = isPocketId(raw.pocketId) ? raw.pocketId : 'operating'
+  const pocketId: PocketId = isPocketId(raw.pocketId) ? raw.pocketId : OPERATING_POCKET_ID
   const dateISO = isValidISODate(raw.dateISO) ? raw.dateISO : fallbackTodayISO
   const createdAtISO =
     typeof raw.createdAtISO === 'string' && raw.createdAtISO.trim() !== ''

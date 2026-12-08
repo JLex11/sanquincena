@@ -2,16 +2,21 @@ import { Text, View } from 'nitro-ui-renderer'
 import { useState } from 'react'
 import { Button, Card } from '../../components/ui'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
-import type { PocketTransfer } from '../../domain/types'
+import type { PocketId, PocketTransfer } from '../../domain/types'
 import { useTheme } from '../../theme/tokens'
 
 export interface PendingTransfersCardProps {
   transfers: readonly PocketTransfer[]
   onConfirm: (transferId: string) => { ok: boolean; error?: string }
+  pocketNameFor: (id: PocketId) => string
 }
 
 /** Only scheduled transfers stay in Movimientos; completed ones live in Línea temporal. */
-export function PendingTransfersCard({ transfers, onConfirm }: PendingTransfersCardProps) {
+export function PendingTransfersCard({
+  transfers,
+  onConfirm,
+  pocketNameFor,
+}: PendingTransfersCardProps) {
   const { colors, fonts, spacing, typography } = useTheme()
   const [confirmTransferId, setConfirmTransferId] = useState<string | null>(null)
   const [error, setError] = useState('')
@@ -31,8 +36,7 @@ export function PendingTransfersCard({ transfers, onConfirm }: PendingTransfersC
 
       {transfers.map((transfer, index) => {
         const confirming = confirmTransferId === transfer.id
-        const direction =
-          transfer.from === 'operating' ? 'Operativa → Remunerado' : 'Remunerado → Operativa'
+        const direction = `${pocketNameFor(transfer.from)} → ${pocketNameFor(transfer.to)}`
         return (
           <View key={transfer.id} layout={{ gap: spacing.xs }}>
             {index > 0 ? (

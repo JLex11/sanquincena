@@ -1,3 +1,4 @@
+import type { Pocket } from '../../types'
 import { parseAmounts } from '../amounts'
 import { findPockets, hasAnyPhrase, isStopword, scanCategoryEntities } from '../lexicon'
 import type { NormalizedToken } from '../normalize'
@@ -412,6 +413,7 @@ export function parseFollowUp(
   text: string,
   lastQuery: QuerySpec,
   todayISO: string,
+  pockets?: readonly Pocket[],
 ): Partial<QuerySpec> | null {
   if (!FOLLOW_UP_KINDS.has(lastQuery.kind)) return null
 
@@ -441,15 +443,15 @@ export function parseFollowUp(
   const kind = detectKind(stripped)
 
   const tokens = tokenizeNormalized(stripped)
-  const pockets = findPockets(stripped)
+  const pocketEntities = findPockets(stripped, pockets)
   const scan = scanCategoryEntities(stripped, tokens)
   let categories = categoryWithoutMovementKind(scan.categories, tokens)
-  categories = categories.filter((category) => !overlapsAny(category, pockets))
+  categories = categories.filter((category) => !overlapsAny(category, pocketEntities))
 
   const category = categories[0]?.category
-  const pocketId = pockets[0]?.pocketId
+  const pocketId = pocketEntities[0]?.pocketId
 
-  if (!hasOnlyFollowUpVocabulary(collectConsumed(categories, pockets), tokens)) {
+  if (!hasOnlyFollowUpVocabulary(collectConsumed(categories, pocketEntities), tokens)) {
     return null
   }
 

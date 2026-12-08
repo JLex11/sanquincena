@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { createEmptyFinancialState } from '../backup'
+import { pocketBalance } from '../pockets'
 import { projectCashFlow } from '../projection'
 import { setReceivableCollected } from '../receivable'
 import type { FinancialState } from '../types'
@@ -10,10 +11,50 @@ function makeBaseState(startDateISO = '2026-01-01'): FinancialState {
   return state
 }
 
+/** Rebuilds the default pockets with the balances a fixture needs. */
+function setPockets(
+  state: FinancialState,
+  operatingBalance: number,
+  remuneratedBalance: number,
+  remuneratedRateEA = 0,
+): void {
+  state.pockets = [
+    {
+      id: 'operating',
+      name: 'Cuenta operativa',
+      balance: operatingBalance,
+      rateEA: 0,
+      system: true,
+      createdAtISO: state.anchorDateISO,
+    },
+    {
+      id: 'remunerated',
+      name: 'Bolsillo remunerado',
+      balance: remuneratedBalance,
+      rateEA: remuneratedRateEA,
+      createdAtISO: state.anchorDateISO,
+    },
+  ]
+}
+
+function pocket(state: FinancialState, id: string) {
+  const found = state.pockets.find((item) => item.id === id)
+  if (!found) throw new Error(`missing pocket ${id}`)
+  return found
+}
+
+/** Copy of the state with one pocket balance replaced, without mutating the original. */
+function withOperatingBalance(state: FinancialState, balance: number): FinancialState {
+  return {
+    ...state,
+    pockets: state.pockets.map((item) => (item.id === 'operating' ? { ...item, balance } : item)),
+  }
+}
+
 describe('projectCashFlow', () => {
   test('preserves scheduled dates for overdue events while applying them on the projection date', () => {
     const state = makeBaseState('2026-01-01')
-    state.pockets.operatingBalance = 2000
+    setPockets(state, 2000, 0)
     state.rules = [
       {
         id: 'rent',
@@ -100,7 +141,7 @@ describe('projectCashFlow', () => {
   })
   test('includes overdue receivables once and keeps their event and balance consistent when collected', () => {
     const state = makeBaseState('2026-01-01')
-    state.pockets.operatingBalance = 500
+    setPockets(state, 500, 0)
     state.receivables = [
       {
         id: 'included',
@@ -132,24 +173,24 @@ describe('projectCashFlow', () => {
       balanceAfter: 600,
     })
     expect(before.points.map((point) => point.total)).toEqual([600, 600])
-    expect(state.pockets.operatingBalance).toBe(500)
+    expect(pocketBalance(state, 'operating')).toBe(500)
 
     const collected = setReceivableCollected(state, 'included', true, true)
     const after = projectCashFlow(collected, options)
-    expect(collected.pockets.operatingBalance).toBe(600)
+    expect(pocketBalance(collected, 'operating')).toBe(600)
     expect(after.timelineEvents).toEqual([])
     expect(after.points.map((point) => point.total)).toEqual([600, 600])
 
     const reversed = setReceivableCollected(collected, 'included', false, true)
     expect(projectCashFlow(reversed, options).projectedEndTotal).toBe(600)
-    expect(reversed.pockets.operatingBalance).toBe(500)
+    expect(pocketBalance(reversed, 'operating')).toBe(500)
 
-    const alreadyIncluded = { ...state, pockets: { ...state.pockets, operatingBalance: 600 } }
+    const alreadyIncluded = withOperatingBalance(state, 600)
     const confirmed = setReceivableCollected(alreadyIncluded, 'included', true, false)
-    expect(confirmed.pockets.operatingBalance).toBe(600)
+    expect(pocketBalance(confirmed, 'operating')).toBe(600)
     expect(projectCashFlow(confirmed, options).projectedEndTotal).toBe(600)
     expect(
-      setReceivableCollected(confirmed, 'included', false, true).pockets.operatingBalance,
+      pocketBalance(setReceivableCollected(confirmed, 'included', false, true), 'operating'),
     ).toBe(600)
   })
   test('includes occurrences moved from distant months and keeps payment identity independent', () => {
@@ -190,11 +231,7 @@ describe('projectCashFlow', () => {
   })
   test('generates daily points with daily compound yield only on positive remunerated pocket', () => {
     const state = makeBaseState('2026-01-01')
-    state.pockets = {
-      operatingBalance: 2_000_000,
-      remuneratedBalance: 3_000_000,
-      remuneratedRateEA: 0.11,
-    }
+    setPockets(state, 2_000_000, 3_000_000, 0.11)
 
     const res = projectCashFlow(state, { startDateISO: '2026-01-01', horizonDays: 365 })
     expect(res.points).toHaveLength(365)
@@ -208,7 +245,7 @@ describe('projectCashFlow', () => {
 
   test('shows daily yield as nonzero visible changes without adding it twice', () => {
     const state = makeBaseState('2026-01-01')
-    state.pockets = { operatingBalance: 200, remuneratedBalance: 1_000, remuneratedRateEA: 0.1 }
+    setPockets(state, 200, 1_000, 0.1)
     const result = projectCashFlow(state, { startDateISO: '2026-01-01', horizonDays: 365 })
     const yields = result.timelineEvents.filter((event) => event.source === 'yield')
 
@@ -227,7 +264,7 @@ describe('projectCashFlow', () => {
       )
     }
 
-    state.pockets.remuneratedRateEA = 0
+    pocket(state, 'remunerated').rateEA = 0
     expect(
       projectCashFlow(state, { startDateISO: '2026-01-01', horizonDays: 365 }).timelineEvents,
     ).toEqual([])
@@ -235,7 +272,7 @@ describe('projectCashFlow', () => {
 
   test('shows yield after same-day cash flows and reflects their resulting balance', () => {
     const state = makeBaseState('2026-01-01')
-    state.pockets = { operatingBalance: 100, remuneratedBalance: 1_000_000, remuneratedRateEA: 0.1 }
+    setPockets(state, 100, 1_000_000, 0.1)
     state.rules = [
       {
         id: 'deposit',
@@ -258,21 +295,13 @@ describe('projectCashFlow', () => {
 
   test('reports unsafe future totals rather than returning rounded or infinite amounts', () => {
     const state = makeBaseState('2026-01-01')
-    state.pockets = {
-      operatingBalance: 0,
-      remuneratedBalance: Number.MAX_SAFE_INTEGER,
-      remuneratedRateEA: 0.1,
-    }
+    setPockets(state, 0, Number.MAX_SAFE_INTEGER, 0.1)
     const result = projectCashFlow(state, { startDateISO: '2026-01-01', horizonDays: 365 })
     expect(result.error).toBeDefined()
     expect(result.points).toEqual([])
     expect(result.timelineEvents).toEqual([])
 
-    state.pockets = {
-      operatingBalance: Number.MAX_SAFE_INTEGER,
-      remuneratedBalance: 0,
-      remuneratedRateEA: 0,
-    }
+    setPockets(state, Number.MAX_SAFE_INTEGER, 0)
     state.rules = [
       {
         id: 'income',
@@ -291,7 +320,7 @@ describe('projectCashFlow', () => {
     ).toBeDefined()
 
     state.rules = []
-    state.pockets.operatingBalance = 0
+    pocket(state, 'operating').balance = 0
     state.debts = [
       {
         id: 'large',
@@ -377,7 +406,7 @@ describe('projectCashFlow', () => {
 
   test('handles single-occurrence exceptions (skip, override amount/date across month boundary) and paid keys', () => {
     const state = makeBaseState('2026-04-01')
-    state.pockets.operatingBalance = 5_000_000
+    setPockets(state, 5_000_000, 0)
     state.rules = [
       {
         id: 'rent',
@@ -421,7 +450,7 @@ describe('projectCashFlow', () => {
 
   test('detects floor breaches and isolates What-if simulation from state', () => {
     const state = makeBaseState('2026-01-01')
-    state.pockets.operatingBalance = 1_500_000
+    setPockets(state, 1_500_000, 0)
     state.liquidityFloor = 1_000_000
     state.rules = [
       {
@@ -454,12 +483,12 @@ describe('projectCashFlow', () => {
       },
     })
     expect(sim.floorBreaches).toEqual([])
-    expect(state.pockets.operatingBalance).toBe(1_500_000)
+    expect(pocketBalance(state, 'operating')).toBe(1_500_000)
   })
 
   test('respects receivable inclusion/collection flags and stops debt installments at $0', () => {
     const state = makeBaseState('2026-01-01')
-    state.pockets.operatingBalance = 2_000_000
+    setPockets(state, 2_000_000, 0)
     state.debts = [
       {
         id: 'd1',

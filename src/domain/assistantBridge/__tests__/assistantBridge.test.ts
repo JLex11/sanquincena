@@ -48,11 +48,23 @@ function makeBaseState(todayISO: string): FinancialState {
   let state: FinancialState = {
     ...base,
     initialized: true,
-    pockets: {
-      operatingBalance: 1_500_000,
-      remuneratedBalance: 800_000,
-      remuneratedRateEA: 0.11,
-    },
+    pockets: [
+      {
+        id: 'operating',
+        name: 'Cuenta operativa',
+        balance: 1_500_000,
+        rateEA: 0,
+        system: true,
+        createdAtISO: todayISO,
+      },
+      {
+        id: 'remunerated',
+        name: 'Bolsillo remunerado',
+        balance: 800_000,
+        rateEA: 0.11,
+        createdAtISO: todayISO,
+      },
+    ],
     liquidityFloor: 500_000,
     rules: [rentRule, salaryRule],
     debts: [cardDebt],
@@ -63,7 +75,7 @@ function makeBaseState(todayISO: string): FinancialState {
     effectiveDateISO: '2026-12-03',
     recordedDateISO: '2026-12-03',
     amount: -45_000,
-    operatingDelta: -45_000,
+    pocketDeltas: { operating: -45_000 },
     title: 'Almuerzo',
     category: 'Comida',
   })
@@ -83,6 +95,14 @@ describe('assistantBridge — snapshot', () => {
     expect(snapshot.pockets.operatingBalance).toBe(1_500_000)
     expect(snapshot.pockets.remuneratedBalance).toBe(800_000)
     expect(snapshot.pockets.totalBalance).toBe(2_300_000)
+    expect(snapshot.pockets.remuneratedRateEA).toBe(0.11)
+    expect(snapshot.pockets.items).toHaveLength(2)
+    expect(snapshot.pockets.items?.[1]).toMatchObject({
+      id: 'remunerated',
+      balance: 800_000,
+      rateEA: 0.11,
+      archived: false,
+    })
     expect(snapshot.liquidityFloor).toBe(500_000)
     expect(snapshot.currentMonth.monthISO).toBe('2026-12')
     expect(snapshot.currentMonth.paidExpense).toBe(45_000)

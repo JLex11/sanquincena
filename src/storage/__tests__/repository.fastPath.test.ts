@@ -1,5 +1,9 @@
 import { describe, expect, test } from 'bun:test'
-import { createSampleFinancialState, parseStoredFinancialState } from '../../domain/backup'
+import {
+  createEmptyFinancialState,
+  createSampleFinancialState,
+  parseStoredFinancialState,
+} from '../../domain/backup'
 import { SCHEMA_VERSION } from '../../domain/types'
 import { createMemoryStore, type SyncKeyValueStore } from '../kv'
 import {
@@ -55,10 +59,9 @@ describe('storage/repository fast path', () => {
     })
   })
 
-  test('falls back to recovery for corrupt JSON, wrong schema versions and partial documents', () => {
+  test('falls back to recovery for corrupt JSON and malformed v3 documents', () => {
     for (const raw of [
       '{not json',
-      JSON.stringify({ schemaVersion: 99, initialized: true }),
       JSON.stringify({ schemaVersion: SCHEMA_VERSION, initialized: true }),
       JSON.stringify({
         ...createSampleFinancialState(TODAY),
@@ -69,6 +72,7 @@ describe('storage/repository fast path', () => {
         ledger: 'not-an-array',
       }),
       JSON.stringify({ ...createSampleFinancialState(TODAY), exceptions: null }),
+      JSON.stringify({ ...createSampleFinancialState(TODAY), pockets: [] }),
     ]) {
       const store = createMemoryStore({ [FINANCIAL_STATE_KEY]: raw })
       const loaded = loadFinancialState(store, TODAY)
@@ -77,23 +81,24 @@ describe('storage/repository fast path', () => {
     }
   })
 
-  test('keeps the strict path for legacy v1 and v2 documents without a ledger', () => {
+  test('rejects a v2 document in the fast path and drops it without recovery', () => {
     const sample = createSampleFinancialState(TODAY)
-    const { ledger: _ledger, ...withoutLedger } = sample
-    for (const document of [
-      { schemaVersion: 1, state: { ...withoutLedger, schemaVersion: 1 } },
-      { ...withoutLedger, schemaVersion: SCHEMA_VERSION },
-    ]) {
-      const store = createMemoryStore({ [FINANCIAL_STATE_KEY]: JSON.stringify(document) })
-      const loaded = loadFinancialState(store, TODAY)
-      expect(loaded.schemaVersion).toBe(SCHEMA_VERSION)
-      expect(loaded.ledger?.length).toBeGreaterThan(0)
-      const saved = JSON.parse(store.getString(FINANCIAL_STATE_KEY)!) as {
-        schemaVersion: number
-        ledger?: unknown[]
+    for (const version of [1, 2]) {
+      for (const document of [
+        { ...sample, schemaVersion: version },
+        { schemaVersion: version, state: { ...sample, schemaVersion: version } },
+      ]) {
+        const raw = JSON.stringify(document)
+        const store = createMemoryStore({
+          [FINANCIAL_STATE_KEY]: raw,
+          [RECOVERY_STATE_KEY]: '{"stale":true}',
+        })
+
+        expect(parseStoredFinancialState(raw)).toBeUndefined()
+        expect(loadFinancialState(store, TODAY)).toEqual(createEmptyFinancialState(TODAY))
+        expect(store.getString(FINANCIAL_STATE_KEY)).toBeUndefined()
+        expect(store.getString(RECOVERY_STATE_KEY)).toBeUndefined()
       }
-      expect(saved.schemaVersion).toBe(SCHEMA_VERSION)
-      expect(saved.ledger?.length).toBeGreaterThan(0)
     }
   })
 
@@ -101,14 +106,16 @@ describe('storage/repository fast path', () => {
     const sample = createSampleFinancialState(TODAY)
     const raw = JSON.stringify({ schemaVersion: SCHEMA_VERSION, state: sample })
     const store = createMemoryStore({ [FINANCIAL_STATE_KEY]: raw })
+    expect(parseStoredFinancialState(raw)).toBeUndefined()
     expect(loadFinancialState(store, TODAY)).toEqual(sample)
     expect(store.getString(FINANCIAL_STATE_KEY)).toBe(raw)
   })
 
   test('preserves the raw document when accrued yield overflows', () => {
     const old = createSampleFinancialState('0001-01-01')
-    old.pockets.remuneratedBalance = 1_000_000
-    old.pockets.remuneratedRateEA = 10
+    old.pockets = old.pockets.map((pocket) =>
+      pocket.id === 'remunerated' ? { ...pocket, balance: 1_000_000, rateEA: 10 } : pocket,
+    )
     const raw = JSON.stringify(old)
     const store = createMemoryStore({ [FINANCIAL_STATE_KEY]: raw })
 
@@ -139,19 +146,27 @@ describe('storage/repository fast path', () => {
     expect(included.state.rules[0]!.active).toBe(true)
   })
 
-  test('saving and reloading a large document stays consistent', () => {
+  test('saving and reloading a large document with per-pocket deltas stays consistent', () => {
     const sample = createSampleFinancialState(TODAY)
     sample.cashAccruedThroughISO = TODAY
+    sample.pockets.push({
+      id: 'pk-1',
+      name: 'Viaje',
+      balance: 0,
+      rateEA: 0,
+      createdAtISO: TODAY,
+    })
+    const pocketIds = ['operating', 'remunerated', 'pk-1'] as const
     sample.ledger = Array.from({ length: 400 }, (_, index) => {
       const dateISO = `2025-${String((index % 12) + 1).padStart(2, '0')}-15`
+      const pocketId = pocketIds[index % pocketIds.length]!
       return {
         id: `le-${index}`,
         kind: 'rule_payment' as const,
         effectiveDateISO: dateISO,
         recordedDateISO: dateISO,
         amount: -10_000,
-        operatingDelta: -10_000,
-        remuneratedDelta: 0,
+        pocketDeltas: { [pocketId]: -10_000 },
         cashAffected: true,
         title: `Pago ${index}`,
         category: 'Hogar',

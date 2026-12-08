@@ -1,6 +1,7 @@
 import { daysBetweenISO } from './format'
 import { appendLedgerEntry } from './ledger'
-import type { FinancialState, ReconcileBalanceInput } from './types'
+import { applyPocketDeltas, getPocket, pocketBalancesMap, sumPocketDeltas } from './pockets'
+import type { FinancialState, PocketDeltas, PocketId, ReconcileBalanceInput } from './types'
 
 function normalizeCopInt(value: number): number {
   const rounded = Math.round(value)
@@ -20,34 +21,48 @@ export function reconcileRealBalanceToday(
     throw new RangeError('La fecha del dispositivo es anterior a la fecha del saldo guardado.')
   }
 
-  if (adjustment.operatingBalance !== undefined && !Number.isFinite(adjustment.operatingBalance)) {
-    throw new RangeError('El saldo de cuenta operativa debe ser un número finito.')
-  }
-  if (
-    adjustment.remuneratedBalance !== undefined &&
-    !Number.isFinite(adjustment.remuneratedBalance)
-  ) {
-    throw new RangeError('El saldo del bolsillo remunerado debe ser un número finito.')
-  }
-  if (
-    adjustment.totalOperatingAdjustment !== undefined &&
-    !Number.isFinite(adjustment.totalOperatingAdjustment)
-  ) {
-    throw new RangeError('El saldo total real debe ser un número finito.')
+  const current = pocketBalancesMap(state)
+  const target: Record<PocketId, number> = { ...current }
+  const reconciled = new Set<PocketId>()
+
+  if (adjustment.pocketBalances !== undefined) {
+    for (const [pocketId, value] of Object.entries(adjustment.pocketBalances)) {
+      const pocket = getPocket(state, pocketId)
+      if (!pocket) {
+        throw new RangeError(`El bolsillo "${pocketId}" no existe.`)
+      }
+      if (pocket.archived === true) {
+        throw new RangeError('No puedes reconciliar un bolsillo archivado.')
+      }
+      if (!Number.isFinite(value)) {
+        throw new RangeError('El saldo del bolsillo debe ser un número finito.')
+      }
+      target[pocketId] = normalizeCopInt(value)
+      reconciled.add(pocketId)
+    }
   }
 
-  const remuneratedBalance =
-    adjustment.remuneratedBalance !== undefined
-      ? normalizeCopInt(adjustment.remuneratedBalance)
-      : state.pockets.remuneratedBalance
-
-  let operatingBalance = state.pockets.operatingBalance
-  if (adjustment.operatingBalance !== undefined) {
-    operatingBalance = normalizeCopInt(adjustment.operatingBalance)
-  } else if (adjustment.totalOperatingAdjustment !== undefined) {
-    operatingBalance = normalizeCopInt(adjustment.totalOperatingAdjustment) - remuneratedBalance
+  if (adjustment.totalBalance !== undefined) {
+    if (!Number.isFinite(adjustment.totalBalance)) {
+      throw new RangeError('El saldo total real debe ser un número finito.')
+    }
+    let others = 0
+    for (const pocket of state.pockets) {
+      if (pocket.id === 'operating' || pocket.archived === true) continue
+      others += target[pocket.id] ?? pocket.balance
+    }
+    target.operating = normalizeCopInt(adjustment.totalBalance) - others
+    reconciled.add('operating')
   }
 
+  const deltas: PocketDeltas = {}
+  for (const pocket of state.pockets) {
+    const nextBalance = target[pocket.id] ?? pocket.balance
+    const delta = nextBalance - pocket.balance
+    if (delta !== 0) deltas[pocket.id] = delta
+  }
+
+  const operatingReconciled = reconciled.has('operating')
   const next: FinancialState = {
     ...state,
     initialized: true,
@@ -56,20 +71,12 @@ export function reconcileRealBalanceToday(
     cashAccruedThroughISO: todayISO,
     lastReconciledAt: new Date().toISOString(),
     paidOccurrenceAdjustments: Object.fromEntries(
-      Object.entries(state.paidOccurrenceAdjustments ?? {}).filter(([, entry]) =>
-        entry.pocketId === 'operating'
-          ? adjustment.operatingBalance === undefined &&
-            adjustment.totalOperatingAdjustment === undefined
-          : adjustment.remuneratedBalance === undefined,
+      Object.entries(state.paidOccurrenceAdjustments ?? {}).filter(
+        ([, entry]) => !reconciled.has(entry.pocketId),
       ),
     ),
     receivables: state.receivables.map((receivable) => {
-      if (
-        adjustment.operatingBalance === undefined &&
-        adjustment.totalOperatingAdjustment === undefined
-      ) {
-        return receivable
-      }
+      if (!operatingReconciled) return receivable
       const resetCollection = receivable.collectionCredit !== undefined
       const resetDisbursement = receivable.disbursementDebit !== undefined
       if (!resetCollection && !resetDisbursement) return receivable
@@ -82,30 +89,21 @@ export function reconcileRealBalanceToday(
     debts: state.debts.map((debt) => ({
       ...debt,
       scheduleStartDateISO: debt.scheduleStartDateISO ?? state.anchorDateISO,
-      ...(debt.payments &&
-      (adjustment.operatingBalance !== undefined ||
-        adjustment.totalOperatingAdjustment !== undefined)
+      ...(debt.payments && operatingReconciled
         ? { payments: debt.payments.map((payment) => ({ ...payment, cashDebited: false })) }
         : {}),
     })),
-    pockets: {
-      ...state.pockets,
-      operatingBalance,
-      remuneratedBalance,
-    },
+    pockets: applyPocketDeltas(state.pockets, deltas),
   }
 
-  const operatingDelta = operatingBalance - state.pockets.operatingBalance
-  const remuneratedDelta = remuneratedBalance - state.pockets.remuneratedBalance
-  if (operatingDelta === 0 && remuneratedDelta === 0) return next
+  if (Object.keys(deltas).length === 0) return next
 
   return appendLedgerEntry(next, {
     kind: 'balance_adjustment',
     effectiveDateISO: todayISO,
     recordedDateISO: todayISO,
-    amount: operatingDelta + remuneratedDelta,
-    operatingDelta,
-    remuneratedDelta,
+    amount: sumPocketDeltas(deltas),
+    pocketDeltas: deltas,
     cashAffected: true,
     title: 'Ajuste de saldo real',
     category: 'Reconciliación',

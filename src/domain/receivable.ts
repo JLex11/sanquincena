@@ -3,6 +3,7 @@ import {
   findOpenReceivableCollection,
   findOpenReceivableDisbursement,
 } from './ledger'
+import { applyPocketDeltas } from './pockets'
 import type { FinancialState, Receivable } from './types'
 
 export function saveReceivableDetails(
@@ -52,10 +53,7 @@ export function upsertReceivableInState(
     ...state,
     initialized: true,
     pockets: shouldDeduct
-      ? {
-          ...state.pockets,
-          operatingBalance: state.pockets.operatingBalance - saved.amount,
-        }
+      ? applyPocketDeltas(state.pockets, { operating: -saved.amount })
       : state.pockets,
     receivables,
   }
@@ -71,7 +69,7 @@ export function upsertReceivableInState(
       effectiveDateISO: todayISO,
       recordedDateISO: todayISO,
       amount: -saved.amount,
-      operatingDelta: -saved.amount,
+      pocketDeltas: { operating: -saved.amount },
       cashAffected: true,
       title: saved.title,
       category: 'Por cobrar',
@@ -94,10 +92,7 @@ export function deleteReceivableFromState(
 
   const next: FinancialState = {
     ...state,
-    pockets:
-      debit > 0
-        ? { ...state.pockets, operatingBalance: state.pockets.operatingBalance + debit }
-        : state.pockets,
+    pockets: debit > 0 ? applyPocketDeltas(state.pockets, { operating: debit }) : state.pockets,
     receivables,
   }
 
@@ -110,7 +105,7 @@ export function deleteReceivableFromState(
     effectiveDateISO: todayISO,
     recordedDateISO: todayISO,
     amount: debit,
-    operatingDelta: debit,
+    pocketDeltas: { operating: debit },
     cashAffected: true,
     title: target.title,
     category: 'Por cobrar',
@@ -153,7 +148,7 @@ export function setReceivableCollected(
   const next: FinancialState = {
     ...state,
     initialized: true,
-    pockets: { ...state.pockets, operatingBalance: state.pockets.operatingBalance + delta },
+    pockets: applyPocketDeltas(state.pockets, { operating: delta }),
     receivables,
   }
 
@@ -163,7 +158,7 @@ export function setReceivableCollected(
       effectiveDateISO: todayISO,
       recordedDateISO: todayISO,
       amount: target.amount,
-      operatingDelta: delta,
+      pocketDeltas: { operating: delta },
       cashAffected: addToOperating && delta !== 0,
       title: target.title,
       category: 'Por cobrar',
@@ -179,7 +174,7 @@ export function setReceivableCollected(
     effectiveDateISO: todayISO,
     recordedDateISO: todayISO,
     amount: -target.amount,
-    operatingDelta: delta,
+    pocketDeltas: { operating: delta },
     cashAffected: delta !== 0,
     title: target.title,
     category: 'Por cobrar',

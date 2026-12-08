@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { createEmptyFinancialState } from '../../../domain/backup'
+import { totalPocketBalance } from '../../../domain/pockets'
 import { projectCashFlow } from '../../../domain/projection'
 import type { DailyProjectionPoint, FinancialState, TimelineEvent } from '../../../domain/types'
 import { buildDayMovements, indexTimelineEventsByDate } from '../dayMovements'
@@ -26,14 +27,23 @@ function event(overrides: Partial<TimelineEvent> = {}): TimelineEvent {
 }
 
 function point(dateISO: string, total: number): DailyProjectionPoint {
-  return { dateISO, operatingBalance: total, remuneratedBalance: 0, total, belowFloor: false }
+  return {
+    dateISO,
+    operatingBalance: total,
+    remuneratedBalance: 0,
+    pocketBalances: { operating: total, remunerated: 0 },
+    total,
+    belowFloor: false,
+  }
 }
 
 function projectionState(): FinancialState {
   const state = createEmptyFinancialState('2026-01-01')
-  state.pockets.operatingBalance = 1_000_000
-  state.pockets.remuneratedBalance = 500_000
-  state.pockets.remuneratedRateEA = 0.12
+  const operating = state.pockets.find((pocket) => pocket.id === 'operating')!
+  const remunerated = state.pockets.find((pocket) => pocket.id === 'remunerated')!
+  operating.balance = 1_000_000
+  remunerated.balance = 500_000
+  remunerated.rateEA = 0.12
   state.rules = [
     {
       id: 'salary',
@@ -143,8 +153,7 @@ describe('buildDayMovements', () => {
     const result = projectCashFlow(state, { startDateISO: '2026-01-01', horizonDays: 90 })
     const points = result.points
     const byDate = indexTimelineEventsByDate(result.timelineEvents)
-    const startingTotal =
-      Math.round(state.pockets.operatingBalance) + Math.round(state.pockets.remuneratedBalance)
+    const startingTotal = Math.round(totalPocketBalance(state))
     let sawIncome = false
     let sawExpense = false
 

@@ -16,7 +16,13 @@ import {
   parseCopDigits,
   todayISODate,
 } from '../../src/domain/format'
+import { pocketBalance } from '../../src/domain/pockets'
 import { type AppPreferences, type FinancialState, SCHEMA_VERSION } from '../../src/domain/types'
+import {
+  FINANCIAL_STATE_KEY,
+  loadFinancialState,
+  RECOVERY_STATE_KEY,
+} from '../../src/storage/repository'
 import {
   createTestStore,
   FIXED_TODAY_ISO,
@@ -24,6 +30,7 @@ import {
   makeReceivable,
   makeRule,
   makeTransfer,
+  pocketOf,
   readProjectFile,
 } from './helpers'
 
@@ -82,13 +89,17 @@ describe('Tier 1 — COP Formatting, Calendar Math, Storage & Backup (F2, F11, F
   // ---------------------------------------------------------------------------
   // F11: Synchronous Persistence, Guided Empty State & Sample Data
   // ---------------------------------------------------------------------------
-  test('F11-T1-01: createEmptyFinancialState initializes empty guided state with zero personal data', () => {
+  test('F11-T1-01: createEmptyFinancialState initializes two empty pockets with zero personal data', () => {
     const empty = createEmptyFinancialState(FIXED_TODAY_ISO)
     expect(empty.schemaVersion).toBe(SCHEMA_VERSION)
     expect(empty.initialized).toBe(false)
     expect(empty.anchorDateISO).toBe(FIXED_TODAY_ISO)
-    expect(empty.pockets.operatingBalance).toBe(0)
-    expect(empty.pockets.remuneratedBalance).toBe(0)
+    expect(empty.pockets.map((pocket) => pocket.id)).toEqual(['operating', 'remunerated'])
+    expect(empty.pockets).toHaveLength(2)
+    expect(pocketOf(empty, 'operating').system).toBe(true)
+    expect(empty.pockets.every((pocket) => pocket.balance === 0)).toBe(true)
+    expect(pocketBalance(empty, 'operating')).toBe(0)
+    expect(pocketBalance(empty, 'remunerated')).toBe(0)
     expect(empty.liquidityFloor).toBe(0)
     expect(empty.rules).toEqual([])
     expect(empty.debts).toEqual([])
@@ -103,8 +114,12 @@ describe('Tier 1 — COP Formatting, Calendar Math, Storage & Backup (F2, F11, F
     expect(sample.schemaVersion).toBe(SCHEMA_VERSION)
     expect(sample.initialized).toBe(true)
     expect(sample.anchorDateISO).toBe(FIXED_TODAY_ISO)
-    expect(sample.pockets.remuneratedRateEA).toBeGreaterThan(0)
-    expect(sample.pockets.operatingBalance + sample.pockets.remuneratedBalance).toBeGreaterThan(0)
+    expect(sample.pockets.length).toBeGreaterThanOrEqual(2)
+    expect(pocketOf(sample, 'operating').system).toBe(true)
+    expect(pocketOf(sample, 'remunerated').rateEA).toBeGreaterThan(0)
+    expect(
+      pocketBalance(sample, 'operating') + pocketBalance(sample, 'remunerated'),
+    ).toBeGreaterThan(0)
 
     const frequencies = new Set(sample.rules.map((r) => r.frequency))
     expect(frequencies.has('monthly')).toBe(true)
@@ -166,7 +181,8 @@ describe('Tier 1 — COP Formatting, Calendar Math, Storage & Backup (F2, F11, F
     if (typeof loadStateFn === 'function') {
       const loaded = loadStateFn(store, FIXED_TODAY_ISO)
       expect(loaded.initialized).toBe(false)
-      expect(loaded.pockets.operatingBalance).toBe(0)
+      expect(pocketBalance(loaded, 'operating')).toBe(0)
+      expect(loaded.pockets).toHaveLength(2)
       expect(loaded.rules).toEqual([])
     }
   })
@@ -185,11 +201,23 @@ describe('Tier 1 — COP Formatting, Calendar Math, Storage & Backup (F2, F11, F
       initialized: true,
       anchorDateISO: FIXED_TODAY_ISO,
       lastReconciledAt: '2026-03-15T12:00:00.000Z',
-      pockets: {
-        operatingBalance: 1_850_000,
-        remuneratedBalance: 4_200_000,
-        remuneratedRateEA: 0.115,
-      },
+      pockets: [
+        {
+          id: 'operating',
+          name: 'Cuenta operativa',
+          balance: 1_850_000,
+          rateEA: 0,
+          system: true,
+          createdAtISO: FIXED_TODAY_ISO,
+        },
+        {
+          id: 'remunerated',
+          name: 'Bolsillo remunerado',
+          balance: 4_200_000,
+          rateEA: 0.115,
+          createdAtISO: FIXED_TODAY_ISO,
+        },
+      ],
       liquidityFloor: 1_200_000,
       ledger: [
         {
@@ -198,8 +226,7 @@ describe('Tier 1 — COP Formatting, Calendar Math, Storage & Backup (F2, F11, F
           effectiveDateISO: FIXED_TODAY_ISO,
           recordedDateISO: FIXED_TODAY_ISO,
           amount: 6_050_000,
-          operatingDelta: 1_850_000,
-          remuneratedDelta: 4_200_000,
+          pocketDeltas: { operating: 1_850_000, remunerated: 4_200_000 },
           cashAffected: true,
           title: 'Saldo inicial',
           category: 'Apertura',
@@ -286,6 +313,14 @@ describe('Tier 1 — COP Formatting, Calendar Math, Storage & Backup (F2, F11, F
     expect(imported.ok).toBe(true)
     if (imported.ok) {
       expect(imported.state).toEqual(state)
+      expect(imported.state.pockets).toHaveLength(2)
+      expect(pocketOf(imported.state, 'operating').system).toBe(true)
+      expect(pocketBalance(imported.state, 'operating')).toBe(1_850_000)
+      expect(pocketBalance(imported.state, 'remunerated')).toBe(4_200_000)
+      expect(imported.state.ledger?.[0]?.pocketDeltas).toEqual({
+        operating: 1_850_000,
+        remunerated: 4_200_000,
+      })
       expect(imported.preferences).toEqual(prefs)
     }
   })
@@ -343,13 +378,75 @@ describe('Tier 1 — COP Formatting, Calendar Math, Storage & Backup (F2, F11, F
     expect(store.getString('sanquincena.state')).toBeUndefined()
     expect(store.getString('sanquincena.prefs')).toBeUndefined()
     expect(resetState.initialized).toBe(false)
-    expect(resetState.pockets.operatingBalance).toBe(0)
-    expect(resetState.pockets.remuneratedBalance).toBe(0)
+    expect(resetState.pockets).toHaveLength(2)
+    expect(pocketBalance(resetState, 'operating')).toBe(0)
+    expect(pocketBalance(resetState, 'remunerated')).toBe(0)
     expect(resetState.rules).toEqual([])
     expect(resetState.debts).toEqual([])
     expect(resetState.receivables).toEqual([])
   })
+
+  test('F12-T1-06: importBackupJson rejects v2 backups because this schema does not migrate data', () => {
+    const legacy = makeV2Document()
+
+    const bare = importBackupJson(JSON.stringify(legacy))
+    expect(bare.ok).toBe(false)
+    if (!bare.ok) {
+      expect(bare.error).toBe('Respaldo de una versión anterior; esta versión no migra datos.')
+    }
+
+    const wrapped = importBackupJson(
+      JSON.stringify({
+        schemaVersion: 2,
+        exportedAt: '2026-03-15T12:00:00.000Z',
+        state: legacy,
+      }),
+    )
+    expect(wrapped.ok).toBe(false)
+    if (!wrapped.ok) {
+      expect(wrapped.error).toBe('Respaldo de una versión anterior; esta versión no migra datos.')
+    }
+  })
+
+  test('F12-T1-07: loadFinancialState discards a stored v2 document and clears both state keys', () => {
+    const legacyJson = JSON.stringify(makeV2Document())
+    const store = createTestStore({
+      [FINANCIAL_STATE_KEY]: legacyJson,
+      [RECOVERY_STATE_KEY]: legacyJson,
+    })
+
+    const loaded = loadFinancialState(store, FIXED_TODAY_ISO)
+    expect(loaded.schemaVersion).toBe(SCHEMA_VERSION)
+    expect(loaded.initialized).toBe(false)
+    expect(loaded.anchorDateISO).toBe(FIXED_TODAY_ISO)
+    expect(loaded.pockets).toHaveLength(2)
+    expect(pocketBalance(loaded, 'operating')).toBe(0)
+    expect(loaded.rules).toEqual([])
+    expect(store.getString(FINANCIAL_STATE_KEY)).toBeUndefined()
+    expect(store.getString(RECOVERY_STATE_KEY)).toBeUndefined()
+  })
 })
+
+/** v2 document shape: fixed pockets object, no per-pocket deltas in the ledger. */
+function makeV2Document(): Record<string, unknown> {
+  return {
+    schemaVersion: 2,
+    initialized: true,
+    anchorDateISO: FIXED_TODAY_ISO,
+    pockets: {
+      operatingBalance: 1_000_000,
+      remuneratedBalance: 500_000,
+      remuneratedRateEA: 0.1,
+    },
+    liquidityFloor: 0,
+    rules: [],
+    exceptions: {},
+    paidOccurrenceKeys: {},
+    transfers: [],
+    debts: [],
+    receivables: [],
+  }
+}
 
 interface SyncKeyValueStoreLike {
   getString(key: string): string | undefined

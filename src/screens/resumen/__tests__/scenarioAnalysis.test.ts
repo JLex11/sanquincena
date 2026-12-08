@@ -6,10 +6,17 @@ import { buildScenarioInsight } from '../scenarioAnalysis'
 
 const TODAY = '2026-01-01'
 
+function setOperatingBalance(state: FinancialState, balance: number): void {
+  const pocket = state.pockets.find((item) => item.id === 'operating')
+  if (!pocket) throw new Error('missing operating pocket')
+  pocket.balance = balance
+}
+
 function state(): FinancialState {
   const next = createEmptyFinancialState(TODAY)
-  next.pockets.operatingBalance = 1_000_000
-  next.pockets.remuneratedBalance = 0
+  setOperatingBalance(next, 1_000_000)
+  const remunerated = next.pockets.find((pocket) => pocket.id === 'remunerated')
+  if (remunerated) remunerated.balance = 0
   next.liquidityFloor = 500_000
   return next
 }
@@ -116,7 +123,7 @@ describe('buildScenarioInsight', () => {
 
   test('reports monthly sustainability against the real surplus', () => {
     const next = state()
-    next.pockets.operatingBalance = 2_000_000
+    setOperatingBalance(next, 2_000_000)
     next.rules = [
       rule({ id: 'income', title: 'Salario', kind: 'income', amount: 500_000, dayOfMonth: 1 }),
       rule({ id: 'expense', title: 'Servicios', kind: 'expense', amount: 200_000, dayOfMonth: 2 }),
@@ -141,7 +148,7 @@ describe('buildScenarioInsight', () => {
 
   test('adds debt metrics when the scenario pays debt', () => {
     const next = state()
-    next.pockets.operatingBalance = 3_000_000
+    setOperatingBalance(next, 3_000_000)
     next.debts = [debt()]
     const insight = insightFor(
       next,
@@ -153,7 +160,7 @@ describe('buildScenarioInsight', () => {
 
   test('lists the simulated purchase and the real rent as causes', () => {
     const next = state()
-    next.pockets.operatingBalance = 1_500_000
+    setOperatingBalance(next, 1_500_000)
     next.rules = [rule({ amount: 300_000 })]
     const insight = insightFor(
       next,

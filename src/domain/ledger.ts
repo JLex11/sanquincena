@@ -1,4 +1,5 @@
-import type { FinancialState, LedgerEntry, LedgerEntryKind } from './types'
+import { normalizePocketDeltas, sumPocketDeltas } from './pockets'
+import type { FinancialState, LedgerEntry, LedgerEntryKind, PocketDeltas, PocketId } from './types'
 
 export interface AppendLedgerInput {
   kind: LedgerEntryKind
@@ -6,8 +7,7 @@ export interface AppendLedgerInput {
   recordedDateISO: string
   /** Economic amount. Defaults to the sum of pocket deltas. */
   amount?: number
-  operatingDelta?: number
-  remuneratedDelta?: number
+  pocketDeltas?: PocketDeltas
   cashAffected?: boolean
   title: string
   category: string
@@ -58,17 +58,15 @@ function normalizeAmount(value: number | undefined): number {
 
 export function appendLedgerEntry(state: FinancialState, input: AppendLedgerInput): FinancialState {
   const entries = state.ledger ?? []
-  const operatingDelta = normalizeAmount(input.operatingDelta)
-  const remuneratedDelta = normalizeAmount(input.remuneratedDelta)
-  const amount = normalizeAmount(input.amount ?? operatingDelta + remuneratedDelta)
+  const pocketDeltas = normalizePocketDeltas(input.pocketDeltas ?? {})
+  const amount = normalizeAmount(input.amount ?? sumPocketDeltas(pocketDeltas))
   const entry: LedgerEntry = {
     id: nextLedgerEntryId(entries),
     kind: input.kind,
     effectiveDateISO: input.effectiveDateISO,
     recordedDateISO: input.recordedDateISO,
     amount,
-    operatingDelta,
-    remuneratedDelta,
+    pocketDeltas,
     cashAffected: input.cashAffected ?? amount !== 0,
     title: input.title,
     category: input.category,
@@ -89,7 +87,19 @@ export function appendLedgerEntry(state: FinancialState, input: AppendLedgerInpu
 }
 
 export function ledgerCashDelta(entry: LedgerEntry): number {
-  return entry.operatingDelta + entry.remuneratedDelta
+  return sumPocketDeltas(entry.pocketDeltas ?? {})
+}
+
+export function ledgerPocketDelta(entry: LedgerEntry, pocketId: PocketId): number {
+  return entry.pocketDeltas?.[pocketId] ?? 0
+}
+
+/** First pocket with a non-zero delta, in entry key order. Used for labels and chat filters. */
+export function ledgerPrimaryPocketId(entry: LedgerEntry): PocketId | undefined {
+  for (const [pocketId, delta] of Object.entries(entry.pocketDeltas ?? {})) {
+    if (delta !== 0) return pocketId
+  }
+  return undefined
 }
 
 /** Last payment entry for an occurrence that has not been reversed yet. */
@@ -267,16 +277,13 @@ export function summarizeLedger(
   }
 }
 
-/** Sum of all ledger deltas. Used to verify that history matches the pockets. */
-export function ledgerBalanceDeltas(state: FinancialState): {
-  operating: number
-  remunerated: number
-} {
-  let operating = 0
-  let remunerated = 0
+/** Sum of all ledger deltas per pocket. Used to verify that history matches the pockets. */
+export function ledgerBalanceDeltas(state: FinancialState): Record<PocketId, number> {
+  const totals: Record<PocketId, number> = {}
   for (const entry of state.ledger ?? []) {
-    operating += entry.operatingDelta
-    remunerated += entry.remuneratedDelta
+    for (const [pocketId, delta] of Object.entries(entry.pocketDeltas ?? {})) {
+      totals[pocketId] = (totals[pocketId] ?? 0) + delta
+    }
   }
-  return { operating, remunerated }
+  return totals
 }

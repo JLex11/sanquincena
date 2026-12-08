@@ -1,5 +1,6 @@
 import { appendLedgerEntry } from './ledger'
-import type { FinancialState, PocketId, PocketTransfer } from './types'
+import { applyPocketDeltas, getPocket, pocketBalance, pocketName } from './pockets'
+import type { FinancialState, PocketDeltas, PocketId, PocketTransfer } from './types'
 
 export interface PocketTransferInput {
   from: PocketId
@@ -13,11 +14,17 @@ export type PocketTransferResult =
   | { ok: true; state: FinancialState; transfer: PocketTransfer }
   | { ok: false; error: string }
 
-function transferTitle(transfer: PocketTransfer): string {
+function transferTitle(state: FinancialState, transfer: PocketTransfer): string {
   if (transfer.note && transfer.note.trim().length > 0) return transfer.note.trim()
-  return transfer.to === 'remunerated'
-    ? 'Transferencia a bolsillo remunerado'
-    : 'Retiro a cuenta operativa'
+  const destination = pocketName(state, transfer.to)
+  return transfer.to === 'operating' ? `Retiro a ${destination}` : `Transferencia a ${destination}`
+}
+
+function transferDeltas(transfer: PocketTransfer): PocketDeltas {
+  return {
+    [transfer.from]: -transfer.amount,
+    [transfer.to]: transfer.amount,
+  }
 }
 
 function applyTransfer(
@@ -25,16 +32,11 @@ function applyTransfer(
   transfer: PocketTransfer,
   recordedDateISO: string,
 ): FinancialState {
-  const operatingDelta = transfer.from === 'operating' ? -transfer.amount : transfer.amount
-  const remuneratedDelta = transfer.from === 'remunerated' ? -transfer.amount : transfer.amount
+  const deltas = transferDeltas(transfer)
   const next: FinancialState = {
     ...state,
     initialized: true,
-    pockets: {
-      ...state.pockets,
-      operatingBalance: state.pockets.operatingBalance + operatingDelta,
-      remuneratedBalance: state.pockets.remuneratedBalance + remuneratedDelta,
-    },
+    pockets: applyPocketDeltas(state.pockets, deltas),
     transfers: state.transfers.map((item) =>
       item.id === transfer.id ? { ...item, completedAtISO: recordedDateISO } : item,
     ),
@@ -45,29 +47,37 @@ function applyTransfer(
     effectiveDateISO: transfer.dateISO,
     recordedDateISO,
     amount: 0,
-    operatingDelta,
-    remuneratedDelta,
+    pocketDeltas: deltas,
     cashAffected: true,
-    title: transferTitle(transfer),
+    title: transferTitle(state, transfer),
     category: 'Transferencia',
     sourceId: transfer.id,
   })
 }
 
-export function createPocketTransfer(
+function createTransfer(
   state: FinancialState,
   input: PocketTransferInput,
   id: string,
   todayISO: string,
+  roundAmount: boolean,
 ): PocketTransferResult {
   if (input.from === input.to) {
     return { ok: false, error: 'El bolsillo de origen y destino deben ser distintos.' }
+  }
+  const fromPocket = getPocket(state, input.from)
+  if (!fromPocket || fromPocket.archived === true) {
+    return { ok: false, error: 'El bolsillo de origen no existe o está archivado.' }
+  }
+  const toPocket = getPocket(state, input.to)
+  if (!toPocket || toPocket.archived === true) {
+    return { ok: false, error: 'El bolsillo de destino no existe o está archivado.' }
   }
   if (!Number.isFinite(input.amount) || input.amount <= 0) {
     return { ok: false, error: 'El monto de la transferencia debe ser mayor a $0.' }
   }
 
-  const amount = Math.round(input.amount)
+  const amount = roundAmount ? Math.round(input.amount) : input.amount
   const dateISO = input.dateISO ?? todayISO
   const transfer: PocketTransfer = {
     id,
@@ -92,8 +102,7 @@ export function createPocketTransfer(
     }
   }
 
-  const sourceBalance =
-    input.from === 'operating' ? state.pockets.operatingBalance : state.pockets.remuneratedBalance
+  const sourceBalance = pocketBalance(state, input.from)
   if (sourceBalance < amount) {
     return { ok: false, error: 'Saldo insuficiente en el bolsillo de origen.' }
   }
@@ -107,6 +116,29 @@ export function createPocketTransfer(
   return { ok: true, state: applied, transfer: completed }
 }
 
+/** User-entered COP transfers are rounded to whole pesos. */
+export function createPocketTransfer(
+  state: FinancialState,
+  input: PocketTransferInput,
+  id: string,
+  todayISO: string,
+): PocketTransferResult {
+  return createTransfer(state, input, id, todayISO, true)
+}
+
+/**
+ * Moves the exact pocket balance (including fractional yield) into another
+ * pocket. Used when archiving a pocket so it always ends at zero.
+ */
+export function movePocketBalanceExact(
+  state: FinancialState,
+  input: PocketTransferInput,
+  id: string,
+  todayISO: string,
+): PocketTransferResult {
+  return createTransfer(state, input, id, todayISO, false)
+}
+
 export function confirmPocketTransfer(
   state: FinancialState,
   transferId: string,
@@ -116,10 +148,12 @@ export function confirmPocketTransfer(
   if (!transfer) {
     return { ok: false, error: 'No hay una transferencia pendiente con ese identificador.' }
   }
-  const sourceBalance =
-    transfer.from === 'operating'
-      ? state.pockets.operatingBalance
-      : state.pockets.remuneratedBalance
+  const fromPocket = getPocket(state, transfer.from)
+  const toPocket = getPocket(state, transfer.to)
+  if (!fromPocket || fromPocket.archived === true || !toPocket || toPocket.archived === true) {
+    return { ok: false, error: 'Alguno de los bolsillos de la transferencia está archivado.' }
+  }
+  const sourceBalance = pocketBalance(state, transfer.from)
   if (sourceBalance < transfer.amount) {
     return { ok: false, error: 'Saldo insuficiente en el bolsillo de origen.' }
   }

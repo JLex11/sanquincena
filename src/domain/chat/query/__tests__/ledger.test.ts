@@ -8,11 +8,18 @@ import { createPocketTransfer } from '../../../pocketTransfer'
 import { projectCashFlow } from '../../../projection'
 import { setReceivableCollected } from '../../../receivable'
 import { reconcileRealBalanceToday } from '../../../reconciliation'
+import type { FinancialState, PocketId } from '../../../types'
 import { buildQueryLedger } from '../ledger'
+
+function setPocketBalance(state: FinancialState, pocketId: PocketId, balance: number): void {
+  const pocket = state.pockets.find((item) => item.id === pocketId)
+  if (!pocket) throw new Error(`Missing pocket ${pocketId}`)
+  pocket.balance = balance
+}
 
 function rentState() {
   const state = createEmptyFinancialState('2026-01-01')
-  state.pockets.operatingBalance = 1000
+  setPocketBalance(state, 'operating', 1000)
   state.rules.push({
     id: 'rent',
     title: 'Arriendo',
@@ -56,7 +63,7 @@ describe('query ledger', () => {
 
   test('paid scope excludes transfers, yields, adjustments and opening balances', () => {
     const state = createEmptyFinancialState('2026-01-01')
-    state.pockets.operatingBalance = 1000
+    setPocketBalance(state, 'operating', 1000)
     state.transfers.push({
       id: 'tr',
       from: 'operating',
@@ -76,15 +83,17 @@ describe('query ledger', () => {
     const withYield = accruePastPocketYield(
       {
         ...withTransfer.state,
-        pockets: {
-          ...withTransfer.state.pockets,
-          remuneratedBalance: 1000,
-          remuneratedRateEA: 0.1,
-        },
+        pockets: withTransfer.state.pockets.map((pocket) =>
+          pocket.id === 'remunerated' ? { ...pocket, balance: 1000, rateEA: 0.1 } : pocket,
+        ),
       },
       '2026-01-11',
     )
-    const reconciled = reconcileRealBalanceToday(withYield, { operatingBalance: 500 }, '2026-01-12')
+    const reconciled = reconcileRealBalanceToday(
+      withYield,
+      { pocketBalances: { operating: 500 } },
+      '2026-01-12',
+    )
     const ledger = buildQueryLedger(reconciled, '2026-01-01', '2026-01-31', 'paid', '2026-01-31')
 
     expect(ledger.entries).toHaveLength(0)
@@ -174,13 +183,13 @@ describe('query ledger', () => {
 
   test('marks estimated dates and unknown amounts', () => {
     const state = createEmptyFinancialState('2026-01-01')
-    state.pockets.operatingBalance = 100
+    setPocketBalance(state, 'operating', 100)
     const withEstimate = appendLedgerEntry(state, {
       kind: 'rule_payment',
       effectiveDateISO: '2026-01-05',
       recordedDateISO: '2026-01-05',
       amount: -100,
-      operatingDelta: -100,
+      pocketDeltas: { operating: -100 },
       cashAffected: true,
       title: 'Pago viejo',
       category: 'Hogar',
@@ -221,7 +230,7 @@ describe('query ledger', () => {
 
   test('debt payments are expense in paid scope', () => {
     const state = createEmptyFinancialState('2026-01-01')
-    state.pockets.operatingBalance = 1000
+    setPocketBalance(state, 'operating', 1000)
     state.debts.push({
       id: 'debt',
       name: 'Préstamo',
@@ -276,7 +285,7 @@ describe('query ledger · scheduled dates', () => {
 
   test('a debt payment exposes its due date', () => {
     const state = createEmptyFinancialState('2026-01-01')
-    state.pockets.operatingBalance = 1000
+    setPocketBalance(state, 'operating', 1000)
     state.debts.push({
       id: 'debt',
       name: 'Préstamo',
@@ -316,13 +325,13 @@ describe('query ledger · scheduled dates', () => {
 
   test('keeps backfilled entries estimated and does not invent a scheduled date', () => {
     const state = createEmptyFinancialState('2026-01-01')
-    state.pockets.operatingBalance = 100
+    setPocketBalance(state, 'operating', 100)
     const withEstimate = appendLedgerEntry(state, {
       kind: 'rule_payment',
       effectiveDateISO: '2026-01-05',
       recordedDateISO: '2026-01-05',
       amount: -100,
-      operatingDelta: -100,
+      pocketDeltas: { operating: -100 },
       cashAffected: true,
       title: 'Pago viejo',
       category: 'Hogar',

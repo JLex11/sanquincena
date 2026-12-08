@@ -9,6 +9,7 @@ import {
   makeDebt,
   makeEmptyState,
   makeReceivable,
+  setPocketBalances,
 } from './helpers'
 
 describe('Tier 1 — Debt Amortization, Extra Payments & Receivables (F7, F8)', () => {
@@ -65,7 +66,7 @@ describe('Tier 1 — Debt Amortization, Extra Payments & Receivables (F7, F8)', 
   test('F7-T1-03: projectCashFlow stops deducting debt installments once debt hits $0', () => {
     const state = makeEmptyState('2026-01-01')
     state.initialized = true
-    state.pockets.operatingBalance = 5_000_000
+    setPocketBalances(state, { operating: 5_000_000 })
     state.debts = [
       makeDebt({
         id: 'd-stop',
@@ -130,7 +131,7 @@ describe('Tier 1 — Debt Amortization, Extra Payments & Receivables (F7, F8)', 
   test('F8-T1-01: included uncollected receivable adds +amount on expectedDateISO and emits timeline event', () => {
     const state = makeEmptyState('2026-03-01')
     state.initialized = true
-    state.pockets.operatingBalance = 1_000_000
+    setPocketBalances(state, { operating: 1_000_000 })
     state.receivables = [
       makeReceivable({
         id: 'rec-in',
@@ -152,7 +153,7 @@ describe('Tier 1 — Debt Amortization, Extra Payments & Receivables (F7, F8)', 
   test('F8-T1-02: setting includedInProjection to false excludes receivable from projection without deleting it', () => {
     const state = makeEmptyState('2026-03-01')
     state.initialized = true
-    state.pockets.operatingBalance = 1_000_000
+    setPocketBalances(state, { operating: 1_000_000 })
     state.receivables = [
       makeReceivable({
         id: 'rec-off',
@@ -173,7 +174,7 @@ describe('Tier 1 — Debt Amortization, Extra Payments & Receivables (F7, F8)', 
   test('F8-T1-03: already collected receivable (collected: true) adds zero duplicate future inflow', () => {
     const state = makeEmptyState('2026-03-01')
     state.initialized = true
-    state.pockets.operatingBalance = 1_900_000
+    setPocketBalances(state, { operating: 1_900_000 })
     state.receivables = [
       makeReceivable({
         id: 'rec-paid',
@@ -193,7 +194,7 @@ describe('Tier 1 — Debt Amortization, Extra Payments & Receivables (F7, F8)', 
   test('F8-T1-04: multiple included receivables on distinct dates accumulate independently', () => {
     const state = makeEmptyState('2026-03-01')
     state.initialized = true
-    state.pockets.operatingBalance = 500_000
+    setPocketBalances(state, { operating: 500_000 })
     state.receivables = [
       makeReceivable({
         id: 'rec-a',
@@ -220,7 +221,7 @@ describe('Tier 1 — Debt Amortization, Extra Payments & Receivables (F7, F8)', 
   test('F8-T1-05: receivable scheduled beyond 12-month horizon is excluded from 365-day projection', () => {
     const state = makeEmptyState(FIXED_TODAY_ISO)
     state.initialized = true
-    state.pockets.operatingBalance = 1_000_000
+    setPocketBalances(state, { operating: 1_000_000 })
     state.receivables = [
       makeReceivable({
         id: 'rec-far',

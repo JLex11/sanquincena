@@ -7,6 +7,7 @@ import {
 } from './amortization'
 import { usesVariableCardSchedule } from './cardBilling'
 import { addDaysISO, clampDayOfMonth, daysBetweenISO } from './format'
+import { DEFAULT_REMUNERATED_POCKET_ID, OPERATING_POCKET_ID } from './pockets'
 import { eaToDailyRate, eaToMonthlyRate } from './rates'
 import { isRuleOccurrence, ruleOccurrenceDatesBetween } from './ruleSchedule'
 import type {
@@ -146,15 +147,43 @@ export function projectCashFlow(
     ? Math.max(0, Math.trunc(options.horizonDays))
     : 0
 
-  let operating = finiteOrZero(state.pockets.operatingBalance)
-  let remunerated = finiteOrZero(state.pockets.remuneratedBalance)
+  const pocketById = new Map(state.pockets.map((pocket) => [pocket.id, pocket]))
+  // Archived pockets stay in history; the simulation only tracks active ones.
+  // Events that reference a missing or archived pocket are treated as balance 0.
+  const pocketBalances = new Map<PocketId, number>()
+  const activePocketIds: PocketId[] = []
+  for (const pocket of state.pockets) {
+    if (pocket.archived === true) continue
+    // Keep the raw value so the safety check still flags non-finite balances,
+    // exactly like the previous fixed pockets did.
+    pocketBalances.set(pocket.id, pocket.balance)
+    activePocketIds.push(pocket.id)
+  }
 
-  if (
-    !safeFinancialValue(state.pockets.operatingBalance) ||
-    !safeFinancialValue(state.pockets.remuneratedBalance) ||
-    !safeFinancialValue(operating + remunerated)
-  )
-    return unsafeProjection()
+  const balancesAreSafe = (): boolean => {
+    let total = 0
+    for (const pocketId of activePocketIds) {
+      const balance = pocketBalances.get(pocketId) ?? 0
+      if (!safeFinancialValue(balance)) return false
+      total += balance
+      if (!safeFinancialValue(total)) return false
+    }
+    return true
+  }
+  const roundedTotalBalance = (): number => {
+    let total = 0
+    for (const pocketId of activePocketIds) {
+      total += Math.round(pocketBalances.get(pocketId) ?? 0)
+    }
+    return total
+  }
+  const addToPocket = (pocketId: PocketId, delta: number): void => {
+    const balance = pocketBalances.get(pocketId)
+    if (balance === undefined) return
+    pocketBalances.set(pocketId, balance + delta)
+  }
+
+  if (!balancesAreSafe()) return unsafeProjection()
 
   if (horizon === 0) {
     return {
@@ -162,7 +191,7 @@ export function projectCashFlow(
       timelineEvents: [],
       floorBreaches: [],
       lowestPoint: null,
-      projectedEndTotal: Math.round(operating) + Math.round(remunerated),
+      projectedEndTotal: roundedTotalBalance(),
       projectedTotalInterestEarned: 0,
       debtOutcomes: [],
     }
@@ -175,11 +204,35 @@ export function projectCashFlow(
   const sim = options.simulation
   const simEnabled = Boolean(sim?.enabled)
 
-  const rawRateEA =
-    simEnabled && sim?.remuneratedRateOverrideEA !== undefined
-      ? sim.remuneratedRateOverrideEA
-      : state.pockets.remuneratedRateEA
-  const dailyRate = eaToDailyRate(rawRateEA)
+  // A What-if rate override keeps targeting the legacy 'remunerated' pocket when
+  // it is active, otherwise the first active yield pocket, else it is ignored.
+  let rateOverrideTargetId: PocketId | undefined
+  let rateOverrideEA = 0
+  if (simEnabled && sim?.remuneratedRateOverrideEA !== undefined) {
+    const requestedRateEA = sim.remuneratedRateOverrideEA
+    if (Number.isFinite(requestedRateEA)) {
+      const legacy = pocketById.get(DEFAULT_REMUNERATED_POCKET_ID)
+      const target =
+        legacy !== undefined && legacy.archived !== true
+          ? legacy
+          : activePocketIds
+              .map((pocketId) => pocketById.get(pocketId))
+              .find((pocket) => pocket !== undefined && pocket.rateEA > 0)
+      if (target !== undefined) {
+        rateOverrideTargetId = target.id
+        rateOverrideEA = requestedRateEA
+      }
+    }
+  }
+
+  const dailyRates = new Map<PocketId, number>()
+  for (const pocketId of activePocketIds) {
+    const pocket = pocketById.get(pocketId)
+    if (pocket === undefined) continue
+    const effectiveRateEA = pocketId === rateOverrideTargetId ? rateOverrideEA : pocket.rateEA
+    const pocketDailyRate = eaToDailyRate(effectiveRateEA)
+    if (pocketDailyRate > 0) dailyRates.set(pocketId, pocketDailyRate)
+  }
 
   const eventsByDate = new Map<string, QueuedEvent[]>()
   const usedKeys = new Set<string>()
@@ -870,13 +923,8 @@ export function projectCashFlow(
       }
     }
     for (const delta of scenarioDeltas) {
-      operating += delta.amount
-      if (
-        !safeFinancialValue(operating) ||
-        !safeFinancialValue(remunerated) ||
-        !safeFinancialValue(operating + remunerated)
-      )
-        return unsafeProjection()
+      addToPocket(OPERATING_POCKET_ID, delta.amount)
+      if (!balancesAreSafe()) return unsafeProjection()
       if (includeTimelineEvents) {
         const key = claimUniqueKey(`scenario:${dateISO}:${delta.title}`)
         timelineEvents.push({
@@ -890,20 +938,15 @@ export function projectCashFlow(
           title: delta.title,
           category: 'Escenario',
           amount: delta.amount,
-          pocketId: 'operating',
+          pocketId: OPERATING_POCKET_ID,
           paid: false,
           skipped: false,
           isException: false,
-          balanceAfter: Math.round(operating) + Math.round(remunerated),
+          balanceAfter: roundedTotalBalance(),
         })
       }
     }
-    if (
-      !safeFinancialValue(operating) ||
-      !safeFinancialValue(remunerated) ||
-      !safeFinancialValue(operating + remunerated)
-    )
-      return unsafeProjection()
+    if (!balancesAreSafe()) return unsafeProjection()
 
     const dayEvents = eventsByDate.get(dateISO)
     if (dayEvents) {
@@ -925,30 +968,16 @@ export function projectCashFlow(
         )
           return unsafeProjection()
         if (ev.source === 'transfer' && ev.toPocketId) {
-          if (ev.pocketId === 'operating' && ev.toPocketId === 'remunerated') {
-            operating -= ev.signedAmount
-            remunerated += ev.signedAmount
-          } else if (ev.pocketId === 'remunerated' && ev.toPocketId === 'operating') {
-            remunerated -= ev.signedAmount
-            operating += ev.signedAmount
-          }
+          addToPocket(ev.pocketId, -ev.signedAmount)
+          addToPocket(ev.toPocketId, ev.signedAmount)
         } else if (ev.signedAmount !== 0) {
-          if (ev.pocketId === 'remunerated') {
-            remunerated += ev.signedAmount
-          } else {
-            operating += ev.signedAmount
-          }
+          addToPocket(ev.pocketId, ev.signedAmount)
         }
 
-        if (
-          !safeFinancialValue(operating) ||
-          !safeFinancialValue(remunerated) ||
-          !safeFinancialValue(operating + remunerated)
-        )
-          return unsafeProjection()
+        if (!balancesAreSafe()) return unsafeProjection()
 
         if (includeTimelineEvents) {
-          const balanceAfter = Math.round(operating) + Math.round(remunerated)
+          const balanceAfter = roundedTotalBalance()
           if (!safeFinancialValue(balanceAfter)) return unsafeProjection()
           const timelineEvent: TimelineEvent = {
             id: ev.id,
@@ -988,20 +1017,22 @@ export function projectCashFlow(
       }
     }
 
-    if (remunerated > 0 && dailyRate > 0) {
-      const previousRoundedBalance = Math.round(remunerated)
-      const dailyInterest = remunerated * dailyRate
-      remunerated += dailyInterest
+    for (const pocketId of activePocketIds) {
+      const pocketDailyRate = dailyRates.get(pocketId)
+      if (pocketDailyRate === undefined) continue
+      const pocketBalance = pocketBalances.get(pocketId) ?? 0
+      if (pocketBalance <= 0) continue
+
+      const previousRoundedBalance = Math.round(pocketBalance)
+      const dailyInterest = pocketBalance * pocketDailyRate
+      pocketBalances.set(pocketId, pocketBalance + dailyInterest)
       totalInterestEarned += dailyInterest
-      if (
-        !safeFinancialValue(remunerated) ||
-        !safeFinancialValue(totalInterestEarned) ||
-        !safeFinancialValue(operating + remunerated)
-      )
+      if (!balancesAreSafe() || !safeFinancialValue(totalInterestEarned)) {
         return unsafeProjection()
-      // The pocket compounds fractional pesos. Only surface a timeline event
+      }
+      // Each pocket compounds fractional pesos. Only surface a timeline event
       // when that accumulation changes its displayed whole-peso balance.
-      const visibleInterest = Math.round(remunerated) - previousRoundedBalance
+      const visibleInterest = Math.round(pocketBalances.get(pocketId) ?? 0) - previousRoundedBalance
       if (includeTimelineEvents && visibleInterest > 0) {
         const key = claimUniqueKey(`yield:${dateISO}`)
         timelineEvents.push({
@@ -1015,27 +1046,33 @@ export function projectCashFlow(
           title: 'Rendimiento diario',
           category: 'Rendimientos',
           amount: visibleInterest,
-          pocketId: 'remunerated',
+          pocketId,
           paid: false,
           skipped: false,
           isException: false,
-          balanceAfter: Math.round(operating) + Math.round(remunerated),
+          balanceAfter: roundedTotalBalance(),
         })
       }
     }
 
-    const opRounded = Math.round(operating)
-    const remRounded = Math.round(remunerated)
-    const opOut = Object.is(opRounded, -0) ? 0 : opRounded
-    const remOut = Object.is(remRounded, -0) ? 0 : remRounded
-    const total = opOut + remOut
+    const pocketBalanceSnapshot: Record<PocketId, number> = {}
+    let total = 0
+    for (const pocketId of activePocketIds) {
+      const rounded = Math.round(pocketBalances.get(pocketId) ?? 0)
+      const normalized = Object.is(rounded, -0) ? 0 : rounded
+      pocketBalanceSnapshot[pocketId] = normalized
+      total += normalized
+    }
+    const operatingOut = pocketBalanceSnapshot[OPERATING_POCKET_ID] ?? 0
+    const remuneratedOut = Object.is(total - operatingOut, -0) ? 0 : total - operatingOut
     if (!safeFinancialValue(total)) return unsafeProjection()
     const belowFloor = total < floor
 
     const point: DailyProjectionPoint = {
       dateISO,
-      operatingBalance: opOut,
-      remuneratedBalance: remOut,
+      operatingBalance: operatingOut,
+      remuneratedBalance: remuneratedOut,
+      pocketBalances: pocketBalanceSnapshot,
       total,
       belowFloor,
     }

@@ -1,5 +1,5 @@
 import { SEMIMONTHLY_DEFAULT_DAYS } from '../frequency'
-import type { MovementFrequency, MovementKind } from '../types'
+import type { MovementFrequency, MovementKind, Pocket } from '../types'
 import { parseAmounts } from './amounts'
 import { parseDates } from './dates'
 import { buildDraftLabel, validateDraft } from './draft'
@@ -25,6 +25,11 @@ export interface ParseOptions {
   todayISO: string
   /** Callers that already normalized and segmented (e.g. follow-ups) skip both passes. */
   alreadyNormalized?: boolean
+  /**
+   * Active pockets, so their names resolve to real ids ("desde Ahorro" →
+   * pk-1). Optional: without it only the built-in aliases are recognized.
+   */
+  pockets?: readonly Pocket[]
 }
 
 /** Words that describe the act of recording, never part of the title. */
@@ -272,7 +277,7 @@ export function parseChatMessage(input: string, options: ParseOptions): ParseRes
 
   const dates = parseDates(text, todayISO)
   const rawAmounts = parseAmounts(text)
-  const pockets = findPockets(text)
+  const pockets = findPockets(text, options.pockets)
   // Frequency markers, kind markers and category aliases share one precedence
   // pass (see scanCategoryEntities); follow-ups use the exact same rules.
   const scan = scanCategoryEntities(text, tokens)
@@ -335,6 +340,7 @@ export function parseChatMessage(input: string, options: ParseOptions): ParseRes
       entities,
       title,
       confidence: decision.confidence,
+      ...(options.pockets !== undefined ? { pockets: options.pockets } : {}),
     })
     return {
       normalized: text,

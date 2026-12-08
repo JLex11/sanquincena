@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { createSampleFinancialState } from '../../domain/backup'
+import { createEmptyFinancialState, createSampleFinancialState } from '../../domain/backup'
 import { type AppPreferences, SCHEMA_VERSION } from '../../domain/types'
 import { createMemoryStore } from '../kv'
 import {
@@ -16,6 +16,35 @@ import {
   savePreferences,
   saveProfileName,
 } from '../repository'
+
+const TODAY = '2026-03-15'
+
+/** v3 fixture: the sample state plus a user-created pocket and a ledger entry for it. */
+function createV3Fixture(): ReturnType<typeof createSampleFinancialState> {
+  const sample = createSampleFinancialState(TODAY)
+  sample.pockets.push({
+    id: 'pk-1',
+    name: 'Viaje',
+    balance: 500_000,
+    rateEA: 0,
+    createdAtISO: TODAY,
+  })
+  sample.ledger = [
+    ...(sample.ledger ?? []),
+    {
+      id: 'le-pk-1',
+      kind: 'balance_adjustment',
+      effectiveDateISO: TODAY,
+      recordedDateISO: TODAY,
+      amount: 500_000,
+      pocketDeltas: { 'pk-1': 500_000 },
+      cashAffected: true,
+      title: 'Ajuste viaje',
+      category: 'Ajustes',
+    },
+  ]
+  return sample
+}
 
 describe('storage/kv & repository', () => {
   test('createMemoryStore supports getString, set, remove, and clearAll', () => {
@@ -34,48 +63,59 @@ describe('storage/kv & repository', () => {
     expect(store.getString('b')).toBeUndefined()
   })
 
-  test('loadFinancialState returns uninitialized empty state on empty store and round-trips populated state', () => {
+  test('loadFinancialState returns uninitialized empty state on empty store and round-trips a v3 fixture', () => {
     const store = createMemoryStore()
-    const initial = loadFinancialState(store, '2026-03-15')
+    const initial = loadFinancialState(store, TODAY)
     expect(initial.initialized).toBe(false)
-    expect(initial.anchorDateISO).toBe('2026-03-15')
+    expect(initial.anchorDateISO).toBe(TODAY)
 
-    const sample = createSampleFinancialState('2026-03-15')
+    const sample = createV3Fixture()
     saveFinancialState(store, sample)
-    const reloaded = loadFinancialState(store, '2026-03-15')
+    const reloaded = loadFinancialState(store, TODAY)
     expect(reloaded).toEqual(sample)
+    expect(reloaded.pockets.map((pocket) => pocket.id)).toEqual([
+      'operating',
+      'remunerated',
+      'pk-1',
+    ])
+    expect(reloaded.ledger?.find((entry) => entry.id === 'le-pk-1')?.pocketDeltas).toEqual({
+      'pk-1': 500_000,
+    })
   })
 
-  test('loadFinancialState upgrades a v1 document and persists the v2 ledger', () => {
-    const sample = createSampleFinancialState('2026-03-15')
-    const { ledger: _ledger, ...withoutLedger } = sample
-    const legacy = { ...withoutLedger, schemaVersion: 1 }
-    const store = createMemoryStore({
-      [FINANCIAL_STATE_KEY]: JSON.stringify({ schemaVersion: 1, state: legacy }),
-    })
+  test('loadFinancialState drops v1 and v2 documents and removes saved data and recovery', () => {
+    for (const version of [1, 2]) {
+      for (const document of [
+        { ...createV3Fixture(), schemaVersion: version },
+        { schemaVersion: version, state: { ...createV3Fixture(), schemaVersion: version } },
+      ]) {
+        const store = createMemoryStore({
+          [FINANCIAL_STATE_KEY]: JSON.stringify(document),
+          [RECOVERY_STATE_KEY]: '{"stale":true}',
+        })
 
-    const loaded = loadFinancialState(store, '2026-03-15')
-    expect(loaded.schemaVersion).toBe(SCHEMA_VERSION)
-    expect(loaded.ledger?.length).toBeGreaterThan(0)
-
-    const saved = JSON.parse(store.getString(FINANCIAL_STATE_KEY)!) as {
-      schemaVersion: number
-      ledger?: unknown[]
+        const loaded = loadFinancialState(store, TODAY)
+        expect(loaded).toEqual(createEmptyFinancialState(TODAY))
+        expect(loaded.initialized).toBe(false)
+        expect(store.getString(FINANCIAL_STATE_KEY)).toBeUndefined()
+        expect(store.getString(RECOVERY_STATE_KEY)).toBeUndefined()
+      }
     }
-    expect(saved.schemaVersion).toBe(SCHEMA_VERSION)
-    expect(saved.ledger?.length).toBeGreaterThan(0)
   })
 
   test('loadFinancialState falls back safely on corrupt JSON or wrong schemaVersion', () => {
     const store = createMemoryStore({
       [FINANCIAL_STATE_KEY]: '{not json',
     })
-    expect(loadFinancialState(store, '2026-03-15').initialized).toBe(false)
+    expect(loadFinancialState(store, TODAY).initialized).toBe(false)
+    expect(store.getString(RECOVERY_STATE_KEY)).toBe('{not json')
 
     store.set(FINANCIAL_STATE_KEY, JSON.stringify({ schemaVersion: 99, initialized: true }))
-    const wrongVer = loadFinancialState(store, '2026-03-15')
+    const wrongVer = loadFinancialState(store, TODAY)
     expect(wrongVer.schemaVersion).toBe(SCHEMA_VERSION)
     expect(wrongVer.initialized).toBe(false)
+    expect(store.getString(FINANCIAL_STATE_KEY)).toBeUndefined()
+    expect(store.getString(RECOVERY_STATE_KEY)).toBeUndefined()
   })
 
   test('preserves unreadable financial data when a new state is subsequently saved', () => {
@@ -88,12 +128,13 @@ describe('storage/kv & repository', () => {
 
   test('preserves the stored document if accrued yield cannot be represented safely', () => {
     const old = createSampleFinancialState('0001-01-01')
-    old.pockets.remuneratedBalance = 1_000_000
-    old.pockets.remuneratedRateEA = 10
+    old.pockets = old.pockets.map((pocket) =>
+      pocket.id === 'remunerated' ? { ...pocket, balance: 1_000_000, rateEA: 10 } : pocket,
+    )
     const raw = JSON.stringify(old)
     const store = createMemoryStore({ [FINANCIAL_STATE_KEY]: raw })
 
-    const loaded = loadFinancialState(store, '2026-03-15')
+    const loaded = loadFinancialState(store, TODAY)
     expect(loaded.initialized).toBe(false)
     expect(store.getString(FINANCIAL_STATE_KEY)).toBe(raw)
     expect(store.getString(RECOVERY_STATE_KEY)).toBe(raw)
@@ -101,11 +142,16 @@ describe('storage/kv & repository', () => {
 
   test('refuses to overwrite valid data with nonfinite or unsafe numeric values', () => {
     const store = createMemoryStore()
-    const original = createSampleFinancialState('2026-03-15')
+    const original = createSampleFinancialState(TODAY)
     saveFinancialState(store, original)
     const raw = store.getString(FINANCIAL_STATE_KEY)
     for (const amount of [Number.POSITIVE_INFINITY, Number.NaN, 1e100]) {
-      const invalid = { ...original, pockets: { ...original.pockets, remuneratedBalance: amount } }
+      const invalid = {
+        ...original,
+        pockets: original.pockets.map((pocket) =>
+          pocket.id === 'remunerated' ? { ...pocket, balance: amount } : pocket,
+        ),
+      }
       expect(() => saveFinancialState(store, invalid)).toThrow()
       expect(store.getString(FINANCIAL_STATE_KEY)).toBe(raw)
     }
@@ -163,7 +209,7 @@ describe('storage/kv & repository', () => {
     expect(store.getString(PROFILE_NAME_KEY)).toBeUndefined()
     expect(loadProfileName(store)).toBe('')
     expect(reset.initialized).toBe(false)
-    expect(reset.pockets.operatingBalance).toBe(0)
+    expect(reset.pockets.find((pocket) => pocket.id === 'operating')?.balance).toBe(0)
   })
 
   test('profileName loads empty default, trims/truncates on save, and removes when blank', () => {

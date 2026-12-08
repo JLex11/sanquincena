@@ -1,5 +1,6 @@
 import { appendLedgerEntry, findOpenOccurrencePayment } from './ledger'
-import type { FinancialState, TimelineEvent } from './types'
+import { applyPocketDeltas } from './pockets'
+import type { FinancialState, PocketDeltas, PocketId, TimelineEvent } from './types'
 
 function ruleIdFromOccurrenceKey(key: string): string | undefined {
   if (key.length < 12 || key[key.length - 11] !== ':') return undefined
@@ -28,7 +29,7 @@ export function setOccurrencePaid(
   const paidOccurrenceSnapshots = { ...state.paidOccurrenceSnapshots }
   const ruleId = ruleIdFromOccurrenceKey(key)
   let adjustment = 0
-  let pocketId: 'operating' | 'remunerated' = 'operating'
+  let pocketId: PocketId = 'operating'
 
   if (paid && event) {
     paidOccurrenceKeys[key] = true
@@ -59,25 +60,20 @@ export function setOccurrencePaid(
 
     if (recorded || snapshot) {
       const reversal = findOpenOccurrencePayment(state, key)
+      const deltas: PocketDeltas = adjustment !== 0 ? { [pocketId]: adjustment } : {}
       const next: FinancialState = {
         ...state,
         paidOccurrenceKeys,
         paidOccurrenceAdjustments,
         paidOccurrenceSnapshots,
-        pockets: {
-          ...state.pockets,
-          ...(pocketId === 'operating'
-            ? { operatingBalance: state.pockets.operatingBalance + adjustment }
-            : { remuneratedBalance: state.pockets.remuneratedBalance + adjustment }),
-        },
+        pockets: applyPocketDeltas(state.pockets, deltas),
       }
       return appendLedgerEntry(next, {
         kind: 'rule_payment_reversal',
         effectiveDateISO: todayISO,
         recordedDateISO: todayISO,
         amount: snapshot ? -snapshot.amount : -adjustment,
-        operatingDelta: pocketId === 'operating' ? adjustment : 0,
-        remuneratedDelta: pocketId === 'remunerated' ? adjustment : 0,
+        pocketDeltas: deltas,
         cashAffected: adjustment !== 0,
         title: snapshot?.title ?? 'Pago revertido',
         category: snapshot?.category ?? 'Movimientos',
@@ -95,17 +91,13 @@ export function setOccurrencePaid(
     }
   }
 
+  const deltas: PocketDeltas = adjustment !== 0 ? { [pocketId]: adjustment } : {}
   const next: FinancialState = {
     ...state,
     paidOccurrenceKeys,
     paidOccurrenceAdjustments,
     paidOccurrenceSnapshots,
-    pockets: {
-      ...state.pockets,
-      ...(pocketId === 'operating'
-        ? { operatingBalance: state.pockets.operatingBalance + adjustment }
-        : { remuneratedBalance: state.pockets.remuneratedBalance + adjustment }),
-    },
+    pockets: applyPocketDeltas(state.pockets, deltas),
   }
 
   if (!event) return next
@@ -115,8 +107,7 @@ export function setOccurrencePaid(
     effectiveDateISO: todayISO,
     recordedDateISO: todayISO,
     amount: event.amount,
-    operatingDelta: pocketId === 'operating' ? adjustment : 0,
-    remuneratedDelta: pocketId === 'remunerated' ? adjustment : 0,
+    pocketDeltas: deltas,
     cashAffected: affectBalance && adjustment !== 0,
     title: event.title,
     category: event.category,

@@ -1,3 +1,4 @@
+import { OPERATING_POCKET_ID } from '../pockets'
 import { hasAnyPhrase } from './lexicon'
 import { normalizeText, tokenizeNormalized } from './normalize'
 import type { ChatIntent, ParsedEntities } from './types'
@@ -343,10 +344,29 @@ function isBarePaymentCommitment(text: string): boolean {
   )
 }
 
+/**
+ * A user-named pocket can be the origin or the destination without any of the
+ * legacy phrases ("desde Viaje", "a Ahorro"). The parsed pocket entity already
+ * carries the real id, so dynamic names work while old aliases keep their
+ * literal markers.
+ */
+const POCKET_DIRECTION_PREFIX_RE =
+  /(?:^|[^a-z0-9])(?:desde|de|del|a|al|hacia|para)\s*(?:(?:la|el|los|las|mi|mis)\s*)?$/
+
+function hasPocketDirectionMention(text: string, entities: ParsedEntities): boolean {
+  return entities.pockets.some((pocket) => {
+    // "en efectivo" or "de la operativa" name the pocket the money is already in.
+    if (pocket.pocketId === OPERATING_POCKET_ID) return false
+    return POCKET_DIRECTION_PREFIX_RE.test(text.slice(0, pocket.start))
+  })
+}
+
 function isPocketTransfer(text: string, entities: ParsedEntities): boolean {
-  if (!hasAnyPhrase(text, TRANSFER_MARKERS)) return false
   if (entities.kind !== undefined) return false
   if (NON_POCKET_TRANSFER_RE.test(text)) return false
+  const explicit = hasAnyPhrase(text, TRANSFER_MARKERS)
+  const direction = hasPocketDirectionMention(text, entities)
+  if (!explicit && !direction) return false
   if (entities.pockets.length === 0 && PERSON_TRANSFER_TARGET_RE.test(text)) return false
   return true
 }

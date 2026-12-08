@@ -13,6 +13,7 @@ import {
   reverseDebtInstallment,
   setDebtStatementOverrideInState,
 } from '../debtPayment'
+import { pocketBalance } from '../pockets'
 import { projectCashFlow } from '../projection'
 import { type Debt, type FinancialState, SCHEMA_VERSION } from '../types'
 
@@ -25,11 +26,23 @@ function makeState(
     schemaVersion: SCHEMA_VERSION,
     initialized: true,
     anchorDateISO: '2026-05-01',
-    pockets: {
-      operatingBalance,
-      remuneratedBalance: 0,
-      remuneratedRateEA: 0.1,
-    },
+    pockets: [
+      {
+        id: 'operating',
+        name: 'Cuenta operativa',
+        balance: operatingBalance,
+        rateEA: 0,
+        system: true,
+        createdAtISO: '2026-05-01',
+      },
+      {
+        id: 'remunerated',
+        name: 'Bolsillo remunerado',
+        balance: 0,
+        rateEA: 0.1,
+        createdAtISO: '2026-05-01',
+      },
+    ],
     liquidityFloor,
     rules: [],
     exceptions: {},
@@ -115,7 +128,7 @@ describe('credit card variable schedule & installment plans', () => {
     state = p2.state
 
     // Operating balance must remain untouched on purchase date
-    expect(state.pockets.operatingBalance).toBe(3_000_000)
+    expect(pocketBalance(state, 'operating')).toBe(3_000_000)
     const card = state.debts[0]!
     expect(card.balance).toBe(900_000)
 
@@ -233,7 +246,7 @@ describe('payment, reversal, zero double-counting & backup roundtrip', () => {
     expect(paid.ok).toBe(true)
     if (!paid.ok) return
 
-    expect(paid.state.pockets.operatingBalance).toBe(2_700_000)
+    expect(pocketBalance(paid.state, 'operating')).toBe(2_700_000)
     expect(paid.state.debts[0]!.balance).toBe(0)
     expect(paid.state.debts[0]!.installmentPlans![0]!.installmentsPaid).toBe(1)
 
@@ -256,7 +269,7 @@ describe('payment, reversal, zero double-counting & backup roundtrip', () => {
     const undone = reverseDebtInstallment(paid.state, 'card-nu', '2026-05-28')
     expect(undone.ok).toBe(true)
     if (!undone.ok) return
-    expect(undone.state.pockets.operatingBalance).toBe(3_000_000)
+    expect(pocketBalance(undone.state, 'operating')).toBe(3_000_000)
     expect(undone.state.debts[0]!.balance).toBe(300_000)
     expect(undone.state.debts[0]!.installmentPlans![0]!.installmentsPaid).toBe(0)
 

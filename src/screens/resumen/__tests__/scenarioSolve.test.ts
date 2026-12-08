@@ -12,9 +12,15 @@ import {
 
 const TODAY = '2026-01-01'
 
+function setOperatingBalance(state: FinancialState, balance: number): void {
+  const pocket = state.pockets.find((item) => item.id === 'operating')
+  if (!pocket) throw new Error('missing operating pocket')
+  pocket.balance = balance
+}
+
 function state(): FinancialState {
   const next = createEmptyFinancialState(TODAY)
-  next.pockets.operatingBalance = 1_000_000
+  setOperatingBalance(next, 1_000_000)
   next.liquidityFloor = 500_000
   return next
 }
@@ -80,7 +86,7 @@ describe('scenarioSolve', () => {
 
   test('maxSafeOneTimeSpend is infeasible when the path is already below the floor', () => {
     const next = state()
-    next.pockets.operatingBalance = 400_000
+    setOperatingBalance(next, 400_000)
     const result = maxSafeOneTimeSpend({ state: next, todayISO: TODAY, horizonDays: 30 })
     expect(result.feasible).toBe(false)
     expect(result.amount).toBe(0)
@@ -142,7 +148,7 @@ describe('scenarioSolve', () => {
 
   test('maxMonthlyExpenseIncrease finds how much more can be spent each month', () => {
     const next = state()
-    next.pockets.operatingBalance = 3_000_000
+    setOperatingBalance(next, 3_000_000)
     next.rules = [rule()]
     const result = maxMonthlyExpenseIncrease({
       state: next,
@@ -170,7 +176,7 @@ describe('scenarioSolve', () => {
 
   test('minMonthlyExtra reports when the hole happens before the first overlay', () => {
     const next = state()
-    next.pockets.operatingBalance = 600_000
+    setOperatingBalance(next, 600_000)
     next.rules = [rule({ amount: 700_000, dayOfMonth: 1 })]
     const result = minMonthlyExtra({
       state: next,
@@ -185,7 +191,7 @@ describe('scenarioSolve', () => {
 
   test('minExtraDebtPayment finds the monthly extra that pays the debt on time', () => {
     const next = state()
-    next.pockets.operatingBalance = 2_000_000
+    setOperatingBalance(next, 2_000_000)
     next.debts = [debt()]
     const result = minExtraDebtPayment({
       state: next,

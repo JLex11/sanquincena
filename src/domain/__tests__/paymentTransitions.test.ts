@@ -9,6 +9,7 @@ import {
 import { daysInTwelveMonthHorizon } from '../format'
 import { updateOccurrenceException } from '../occurrenceException'
 import { setOccurrencePaid } from '../occurrencePayment'
+import { pocketBalance } from '../pockets'
 import { projectCashFlow } from '../projection'
 import {
   deleteReceivableFromState,
@@ -17,11 +18,24 @@ import {
   upsertReceivableInState,
 } from '../receivable'
 import { reconcileRealBalanceToday } from '../reconciliation'
+import type { FinancialState } from '../types'
+
+function setPocketBalance(state: FinancialState, pocketId: string, balance: number) {
+  const pocket = state.pockets.find((item) => item.id === pocketId)
+  if (!pocket) throw new Error(`Missing pocket ${pocketId}`)
+  pocket.balance = balance
+}
+
+function setPocketRateEA(state: FinancialState, pocketId: string, rateEA: number) {
+  const pocket = state.pockets.find((item) => item.id === pocketId)
+  if (!pocket) throw new Error(`Missing pocket ${pocketId}`)
+  pocket.rateEA = rateEA
+}
 
 describe('payment transitions', () => {
   test('blocks editing a paid occurrence and keeps historical paid skips recoverable', () => {
     const state = createEmptyFinancialState('2026-01-01')
-    state.pockets.operatingBalance = 1000
+    setPocketBalance(state, 'operating', 1000)
     state.rules.push({
       id: 'rent',
       title: 'Arriendo',
@@ -50,7 +64,7 @@ describe('payment transitions', () => {
       horizonDays: 60,
     }).timelineEvents.find((item) => item.key === key)!
     const paid = setOccurrencePaid(changed.state, key, true, moved)
-    expect(paid.pockets.operatingBalance).toBe(750)
+    expect(pocketBalance(paid, 'operating')).toBe(750)
     expect(updateOccurrenceException(paid, key, { ...exception, skipped: true }).ok).toBe(false)
     expect(updateOccurrenceException(paid, key).ok).toBe(false)
     expect(paid.exceptions[key]).toEqual(exception)
@@ -61,13 +75,13 @@ describe('payment transitions', () => {
     expect(item?.paid).toBe(true)
     expect(item?.skipped).toBe(true)
     const unpaid = setOccurrencePaid(historical, key, false)
-    expect(unpaid.pockets.operatingBalance).toBe(1000)
+    expect(pocketBalance(unpaid, 'operating')).toBe(1000)
     expect(updateOccurrenceException(unpaid, key).ok).toBe(true)
   })
 
   test('keeps paid occurrences reversible when a rule changes schedule or becomes inactive', () => {
     const state = createEmptyFinancialState('2026-01-01')
-    state.pockets.operatingBalance = 1000
+    setPocketBalance(state, 'operating', 1000)
     state.rules.push({
       id: 'rent',
       title: 'Arriendo',
@@ -101,14 +115,14 @@ describe('payment transitions', () => {
       expect(historical?.amount).toBe(-200)
       expect(historical?.pocketId).toBe('operating')
       const restored = setOccurrencePaid(current, key, false)
-      expect(restored.pockets.operatingBalance).toBe(1000)
-      expect(restored.pockets.remuneratedBalance).toBe(0)
+      expect(pocketBalance(restored, 'operating')).toBe(1000)
+      expect(pocketBalance(restored, 'remunerated')).toBe(0)
     }
   })
 
   test('preserves payment details across reconciliation, rule edits and backup round-trip', () => {
     const state = createEmptyFinancialState('2026-01-01')
-    state.pockets.operatingBalance = 1000
+    setPocketBalance(state, 'operating', 1000)
     state.rules.push({
       id: 'rent',
       title: 'Arriendo',
@@ -135,7 +149,11 @@ describe('payment transitions', () => {
       horizonDays: 60,
     }).timelineEvents.find((item) => item.key === key)!
     const paid = setOccurrencePaid(changed.state, key, true, event, false)
-    const reconciled = reconcileRealBalanceToday(paid, { operatingBalance: 1000 }, '2026-01-01')
+    const reconciled = reconcileRealBalanceToday(
+      paid,
+      { pocketBalances: { operating: 1000 } },
+      '2026-01-01',
+    )
     const edited = {
       ...reconciled,
       rules: [
@@ -165,7 +183,7 @@ describe('payment transitions', () => {
     expect(historical.dateISO).toBe('2026-02-04')
     expect(historical.historicalAmountUnknown).toBeUndefined()
     const unpaid = setOccurrencePaid(imported.state, key, false)
-    expect(unpaid.pockets.operatingBalance).toBe(1000)
+    expect(pocketBalance(unpaid, 'operating')).toBe(1000)
     expect(unpaid.paidOccurrenceSnapshots?.[key]).toBeUndefined()
 
     const legacy = { ...edited, paidOccurrenceSnapshots: undefined }
@@ -181,7 +199,7 @@ describe('payment transitions', () => {
   })
   test('moves a payment to today and reverses the exact recorded amount', () => {
     const state = createEmptyFinancialState('2026-01-01')
-    state.pockets.operatingBalance = 1000
+    setPocketBalance(state, 'operating', 1000)
     state.rules.push({
       id: 'rent',
       title: 'Arriendo',
@@ -197,10 +215,12 @@ describe('payment transitions', () => {
     const opts = { startDateISO: '2026-01-01', horizonDays: 30 }
     const event = projectCashFlow(state, opts).timelineEvents[0]!
     const alreadyIncluded = setOccurrencePaid(state, event.key, true, event, false)
-    expect(alreadyIncluded.pockets.operatingBalance).toBe(1000)
-    expect(setOccurrencePaid(alreadyIncluded, event.key, false).pockets.operatingBalance).toBe(1000)
+    expect(pocketBalance(alreadyIncluded, 'operating')).toBe(1000)
+    expect(pocketBalance(setOccurrencePaid(alreadyIncluded, event.key, false), 'operating')).toBe(
+      1000,
+    )
     const paid = setOccurrencePaid(state, event.key, true, event)
-    expect(paid.pockets.operatingBalance).toBe(800)
+    expect(pocketBalance(paid, 'operating')).toBe(800)
     expect(projectCashFlow(paid, opts).projectedEndTotal).toBe(
       projectCashFlow(state, opts).projectedEndTotal,
     )
@@ -208,9 +228,13 @@ describe('payment transitions', () => {
     expect(restored.ok).toBe(true)
     if (!restored.ok) return
     const reversed = setOccurrencePaid(restored.state, event.key, false)
-    expect(reversed.pockets.operatingBalance).toBe(1000)
-    const reconciled = reconcileRealBalanceToday(paid, { operatingBalance: 500 }, '2026-01-01')
-    expect(setOccurrencePaid(reconciled, event.key, false).pockets.operatingBalance).toBe(500)
+    expect(pocketBalance(reversed, 'operating')).toBe(1000)
+    const reconciled = reconcileRealBalanceToday(
+      paid,
+      { pocketBalances: { operating: 500 } },
+      '2026-01-01',
+    )
+    expect(pocketBalance(setOccurrencePaid(reconciled, event.key, false), 'operating')).toBe(500)
   })
 
   test('reverses only the amount credited for a receivable, never a historical guess', () => {
@@ -225,29 +249,39 @@ describe('payment transitions', () => {
       collected: false,
     })
     const collected = setReceivableCollected(state, 'r', true, true)
-    expect(collected.pockets.operatingBalance).toBe(100)
+    expect(pocketBalance(collected, 'operating')).toBe(100)
     const saved = collected.receivables[0]!
     const editedRecord = saveReceivableDetails('r', { ...saved, amount: 200 }, saved)
     expect(editedRecord.collectedAtISO).toBe('2026-01-01')
     expect(editedRecord.collectionCredit).toBe(100)
     const edited = { ...collected, receivables: [editedRecord] }
-    expect(setReceivableCollected(edited, 'r', false, true).pockets.operatingBalance).toBe(0)
-    const reconciled = reconcileRealBalanceToday(collected, { operatingBalance: 500 }, '2026-01-01')
-    expect(setReceivableCollected(reconciled, 'r', false, true).pockets.operatingBalance).toBe(500)
+    expect(pocketBalance(setReceivableCollected(edited, 'r', false, true), 'operating')).toBe(0)
+    const reconciled = reconcileRealBalanceToday(
+      collected,
+      { pocketBalances: { operating: 500 } },
+      '2026-01-01',
+    )
+    expect(pocketBalance(setReceivableCollected(reconciled, 'r', false, true), 'operating')).toBe(
+      500,
+    )
     const historical = {
       ...collected,
       receivables: [{ ...state.receivables[0]!, collected: true }],
     }
-    expect(setReceivableCollected(historical, 'r', false, true).pockets.operatingBalance).toBe(100)
+    expect(pocketBalance(setReceivableCollected(historical, 'r', false, true), 'operating')).toBe(
+      100,
+    )
     expect(
-      setReceivableCollected(setReceivableCollected(state, 'r', true, false), 'r', false, true)
-        .pockets.operatingBalance,
+      pocketBalance(
+        setReceivableCollected(setReceivableCollected(state, 'r', true, false), 'r', false, true),
+        'operating',
+      ),
     ).toBe(0)
   })
 
   test('deducts receivable disbursement on creation only when requested and handles edit, reconcile, collection, and deletion safely', () => {
     const base = createEmptyFinancialState('2026-01-01')
-    base.pockets.operatingBalance = 1000
+    setPocketBalance(base, 'operating', 1000)
 
     // Without balance impact: balance stays intact
     const nonCash = upsertReceivableInState(
@@ -262,7 +296,7 @@ describe('payment transitions', () => {
       },
       { deductFromOperating: false, todayISO: '2026-01-01' },
     )
-    expect(nonCash.state.pockets.operatingBalance).toBe(1000)
+    expect(pocketBalance(nonCash.state, 'operating')).toBe(1000)
     expect(nonCash.receivable.disbursementDebit).toBeUndefined()
     expect(nonCash.state.ledger ?? []).toHaveLength(0)
 
@@ -279,12 +313,12 @@ describe('payment transitions', () => {
       },
       { deductFromOperating: true, todayISO: '2026-01-01' },
     )
-    expect(lent.state.pockets.operatingBalance).toBe(700)
+    expect(pocketBalance(lent.state, 'operating')).toBe(700)
     expect(lent.receivable.disbursementDebit).toBe(300)
     expect(lent.receivable.disbursedAtISO).toBe('2026-01-01')
     expect(lent.state.ledger).toHaveLength(1)
     expect(lent.state.ledger![0]!.kind).toBe('receivable_disbursement')
-    expect(lent.state.ledger![0]!.operatingDelta).toBe(-300)
+    expect(lent.state.ledger![0]!.pocketDeltas.operating ?? 0).toBe(-300)
 
     // Projection reflects reduced cash today + future repayment back to 1000
     const proj = projectCashFlow(lent.state, { startDateISO: '2026-01-01', horizonDays: 20 })
@@ -303,7 +337,7 @@ describe('payment transitions', () => {
       },
       { deductFromOperating: true, todayISO: '2026-01-02' },
     )
-    expect(edited.state.pockets.operatingBalance).toBe(700)
+    expect(pocketBalance(edited.state, 'operating')).toBe(700)
     expect(edited.receivable.disbursementDebit).toBe(300)
     expect(edited.receivable.disbursedAtISO).toBe('2026-01-01')
 
@@ -312,7 +346,7 @@ describe('payment transitions', () => {
       reverseDisbursement: true,
       todayISO: '2026-01-02',
     })
-    expect(deletedRefunded.pockets.operatingBalance).toBe(1000)
+    expect(pocketBalance(deletedRefunded, 'operating')).toBe(1000)
     expect(deletedRefunded.receivables).toHaveLength(0)
     expect(deletedRefunded.ledger![1]!.kind).toBe('receivable_disbursement_reversal')
     expect(deletedRefunded.ledger![1]!.reversesId).toBe(lent.state.ledger![0]!.id)
@@ -322,31 +356,37 @@ describe('payment transitions', () => {
       reverseDisbursement: false,
       todayISO: '2026-01-02',
     })
-    expect(deletedKept.pockets.operatingBalance).toBe(700)
+    expect(pocketBalance(deletedKept, 'operating')).toBe(700)
     expect(deletedKept.receivables).toHaveLength(0)
 
     // Reconciliation resets disbursementDebit so a subsequent delete will not alter reconciled cash
     const reconciled = reconcileRealBalanceToday(
       lent.state,
-      { operatingBalance: 500 },
+      { pocketBalances: { operating: 500 } },
       '2026-01-02',
     )
     expect(reconciled.receivables[0]!.disbursementDebit).toBe(0)
     expect(
-      deleteReceivableFromState(reconciled, 'r-cash', {
-        reverseDisbursement: true,
-        todayISO: '2026-01-02',
-      }).pockets.operatingBalance,
+      pocketBalance(
+        deleteReceivableFromState(reconciled, 'r-cash', {
+          reverseDisbursement: true,
+          todayISO: '2026-01-02',
+        }),
+        'operating',
+      ),
     ).toBe(500)
 
     // Deleting an already-collected receivable never refunds disbursementDebit
     const collected = setReceivableCollected(lent.state, 'r-cash', true, true, '2026-01-15')
-    expect(collected.pockets.operatingBalance).toBe(1000)
+    expect(pocketBalance(collected, 'operating')).toBe(1000)
     expect(
-      deleteReceivableFromState(collected, 'r-cash', {
-        reverseDisbursement: true,
-        todayISO: '2026-01-16',
-      }).pockets.operatingBalance,
+      pocketBalance(
+        deleteReceivableFromState(collected, 'r-cash', {
+          reverseDisbursement: true,
+          todayISO: '2026-01-16',
+        }),
+        'operating',
+      ),
     ).toBe(1000)
   })
 
@@ -357,8 +397,8 @@ describe('payment transitions', () => {
 
   test('rolls confirmed yield forward once without treating scheduled events as paid', () => {
     const state = createEmptyFinancialState('2026-01-01')
-    state.pockets.remuneratedBalance = 1_000_000
-    state.pockets.remuneratedRateEA = 0.1
+    setPocketBalance(state, 'remunerated', 1_000_000)
+    setPocketRateEA(state, 'remunerated', 0.1)
     state.transfers.push({
       id: 't',
       from: 'operating',
@@ -367,7 +407,7 @@ describe('payment transitions', () => {
       dateISO: '2026-01-03',
     })
     const advanced = accruePastPocketYield(state, '2026-01-11')
-    expect(advanced.pockets.remuneratedBalance).toBeCloseTo(1_000_000 * 1.1 ** (10 / 365), 5)
+    expect(pocketBalance(advanced, 'remunerated')).toBeCloseTo(1_000_000 * 1.1 ** (10 / 365), 5)
     expect(accruePastPocketYield(advanced, '2026-01-11')).toBe(advanced)
     const timeline = projectCashFlow(advanced, {
       startDateISO: '2026-01-11',
@@ -379,7 +419,7 @@ describe('payment transitions', () => {
 
   test('debt installments remain overdue until explicitly confirmed in chronological order', () => {
     const state = createEmptyFinancialState('2026-01-01')
-    state.pockets.operatingBalance = 1000
+    setPocketBalance(state, 'operating', 1000)
     state.debts.push({
       id: 'd',
       name: 'Crédito',
@@ -408,16 +448,16 @@ describe('payment transitions', () => {
       '2026-01-10',
       false,
     )
-    expect(alreadyIncluded.ok && alreadyIncluded.state.pockets.operatingBalance).toBe(1000)
+    expect(alreadyIncluded.ok && pocketBalance(alreadyIncluded.state, 'operating')).toBe(1000)
     if (alreadyIncluded.ok) {
       const undone = reverseDebtInstallment(alreadyIncluded.state, 'd')
-      expect(undone.ok && undone.state.pockets.operatingBalance).toBe(1000)
+      expect(undone.ok && pocketBalance(undone.state, 'operating')).toBe(1000)
     }
     const paid = recordDebtInstallment(state, 'd', '2026-03-01', 'p1', '2026-01-10')
     expect(paid.ok).toBe(true)
     if (!paid.ok) return
     expect(paid.state.debts[0]?.balance).toBe(600)
-    expect(paid.state.pockets.operatingBalance).toBe(700)
+    expect(pocketBalance(paid.state, 'operating')).toBe(700)
     const restored = importBackupJson(exportBackupJson(paid.state))
     expect(restored.ok).toBe(true)
     if (!restored.ok) return
@@ -425,16 +465,16 @@ describe('payment transitions', () => {
     expect(undo.ok).toBe(true)
     if (undo.ok) {
       expect(undo.state.debts[0]?.balance).toBe(900)
-      expect(undo.state.pockets.operatingBalance).toBe(1000)
+      expect(pocketBalance(undo.state, 'operating')).toBe(1000)
       expect(undo.state.debts[0]?.payments?.[0]?.reversed).toBe(true)
     }
     const reconciled = reconcileRealBalanceToday(
       paid.state,
-      { operatingBalance: 400 },
+      { pocketBalances: { operating: 400 } },
       '2026-03-01',
     )
     const afterReconcile = reverseDebtInstallment(reconciled, 'd')
-    expect(afterReconcile.ok && afterReconcile.state.pockets.operatingBalance).toBe(400)
+    expect(afterReconcile.ok && pocketBalance(afterReconcile.state, 'operating')).toBe(400)
     const changed = {
       ...paid.state,
       debts: [
@@ -457,7 +497,7 @@ describe('payment transitions', () => {
     expect(futureFinancialDate(state, '2026-03-03')).toBeUndefined()
     expect(accruePastPocketYield(state, '2026-03-02')).toBe(state)
     expect(() =>
-      reconcileRealBalanceToday(state, { operatingBalance: 100 }, '2026-03-02'),
+      reconcileRealBalanceToday(state, { pocketBalances: { operating: 100 } }, '2026-03-02'),
     ).toThrow()
   })
 
@@ -534,7 +574,11 @@ describe('payment transitions', () => {
       extraPayments: [],
       active: true,
     })
-    const reconciled = reconcileRealBalanceToday(state, { operatingBalance: 500 }, '2026-03-01')
+    const reconciled = reconcileRealBalanceToday(
+      state,
+      { pocketBalances: { operating: 500 } },
+      '2026-03-01',
+    )
     const events = projectCashFlow(reconciled, {
       startDateISO: '2026-03-01',
       horizonDays: 1,

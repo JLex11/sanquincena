@@ -1,5 +1,10 @@
 # Pruebas de caracterización (red de seguridad)
 
+> **Re-baseline v3 (bolsillos dinámicos):** el contrato de datos cambió a propósito
+> (`SCHEMA_VERSION = 3`, `pockets: Pocket[]` y `LedgerEntry.pocketDeltas`). Los goldens se
+> regeneraron desde un snapshot v3 del árbol en `/tmp/opencode/sanquincena-baseline`. El snapshot v2
+> anterior ya no representa el comportamiento actual y no debe usarse para comparar.
+
 Congelan el comportamiento **observable actual** de las capas puras y de almacenamiento antes de que
 las optimizaciones cambien el código. Comparan la salida del repo en edición contra **goldens JSON
 generados desde el snapshot inmutable** `/tmp/opencode/sanquincena-baseline` (HEAD `fe2e4c7`).

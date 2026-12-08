@@ -1,5 +1,12 @@
-import type { MovementFrequency, MovementKind, PocketId } from '../types'
-import { hasWordAt, type NormalizedToken, normalizePhrase, tokenizeNormalized } from './normalize'
+import { normalizePocketName } from '../pockets'
+import type { MovementFrequency, MovementKind, Pocket, PocketId } from '../types'
+import {
+  hasWordAt,
+  type NormalizedToken,
+  normalizePhrase,
+  normalizeText,
+  tokenizeNormalized,
+} from './normalize'
 import type { CategoryEntity, FrequencyEntity, KindEntity, PocketEntity, TextSpan } from './types'
 
 export interface PhraseMatch<T> {
@@ -1041,8 +1048,55 @@ export function findFrequencies(text: string): FrequencyEntity[] {
   }))
 }
 
-export function findPockets(text: string): PocketEntity[] {
-  const matches = collectMatches(text, POCKET_ENTRY_INDEX)
+/** Shortest name worth matching; one- or two-letter names would hit ordinary words. */
+const MIN_DYNAMIC_POCKET_PHRASE_LENGTH = 3
+
+/**
+ * Turns a pocket name into the same normalized form as the parsed text, so
+ * "Ahorro Viaje" matches "desde ahorro viaje" and punctuation or accents in the
+ * name never prevent the match. `normalizePocketName` is the canonical key.
+ */
+function pocketPhrase(name: string): string {
+  return normalizeText(normalizePocketName(name)).text
+}
+
+/** The store reuses the same pockets array between keystrokes, so build once. */
+const DYNAMIC_POCKET_INDEX_CACHE = new WeakMap<readonly Pocket[], EntryIndex<PocketId> | null>()
+
+/**
+ * Pocket names are dynamic, so they are indexed per pockets array. Active
+ * pockets only: archived pockets stay in history and must not capture new
+ * wording.
+ */
+function dynamicPocketIndex(pockets: readonly Pocket[] | undefined): EntryIndex<PocketId> | null {
+  if (pockets === undefined || pockets.length === 0) return null
+  const cached = DYNAMIC_POCKET_INDEX_CACHE.get(pockets)
+  if (cached !== undefined) return cached
+
+  const entries: Array<{ phrase: string; value: PocketId }> = []
+  for (const pocket of pockets) {
+    if (pocket.archived === true) continue
+    const phrase = pocketPhrase(pocket.name)
+    if (phrase.length < MIN_DYNAMIC_POCKET_PHRASE_LENGTH) continue
+    entries.push({ phrase, value: pocket.id })
+  }
+  const index = entries.length > 0 ? buildEntryIndex(entries) : null
+  DYNAMIC_POCKET_INDEX_CACHE.set(pockets, index)
+  return index
+}
+
+/**
+ * Pocket mentions in the text. The legacy aliases ("remunerada", "cuenta
+ * operativa", "ahorro") keep working, and the names of the user's active
+ * pockets are matched too, so "desde Ahorro" resolves the pocket's real id.
+ * A user-named pocket wins over a legacy alias with the same wording.
+ */
+export function findPockets(text: string, pockets?: readonly Pocket[]): PocketEntity[] {
+  const dynamic = dynamicPocketIndex(pockets)
+  const matches =
+    dynamic === null
+      ? collectMatches(text, POCKET_ENTRY_INDEX)
+      : [...collectMatches(text, dynamic), ...collectMatches(text, POCKET_ENTRY_INDEX)]
   return selectLongest(matches).map((match) => ({
     start: match.start,
     end: match.end,

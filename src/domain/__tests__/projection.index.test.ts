@@ -9,7 +9,11 @@ function makeState(): FinancialState {
   const state = createEmptyFinancialState('2026-01-01')
   state.initialized = true
   state.pendingSinceISO = '2025-12-20'
-  state.pockets = { operatingBalance: 900_000, remuneratedBalance: 400_000, remuneratedRateEA: 0 }
+  state.pockets = state.pockets.map((pocket) => {
+    if (pocket.id === 'operating') return { ...pocket, balance: 900_000 }
+    if (pocket.id === 'remunerated') return { ...pocket, balance: 400_000, rateEA: 0 }
+    return pocket
+  })
   state.rules = [
     {
       id: 'monthly',

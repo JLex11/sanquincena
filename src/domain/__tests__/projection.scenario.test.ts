@@ -5,10 +5,22 @@ import type { Debt, FinancialState, MovementRule, SimulationPatch } from '../typ
 
 const TODAY = '2026-01-01'
 
+/** Sets the balances of the two default pockets without rebuilding them. */
+function setBalances(
+  state: FinancialState,
+  operatingBalance: number,
+  remuneratedBalance = 0,
+): void {
+  const operating = state.pockets.find((pocket) => pocket.id === 'operating')
+  const remunerated = state.pockets.find((pocket) => pocket.id === 'remunerated')
+  if (!operating || !remunerated) throw new Error('missing default pockets')
+  operating.balance = operatingBalance
+  remunerated.balance = remuneratedBalance
+}
+
 function emptyState(): FinancialState {
   const state = createEmptyFinancialState(TODAY)
-  state.pockets.operatingBalance = 1_000_000
-  state.pockets.remuneratedBalance = 0
+  setBalances(state, 1_000_000, 0)
   return state
 }
 
@@ -80,7 +92,7 @@ describe('projectCashFlow scenario overlays', () => {
 
   test('applies recurring changes only inside the requested window', () => {
     const state = emptyState()
-    state.pockets.operatingBalance = 0
+    setBalances(state, 0)
     const result = projectCashFlow(state, {
       startDateISO: TODAY,
       horizonDays: 90,
@@ -99,7 +111,7 @@ describe('projectCashFlow scenario overlays', () => {
 
   test('labels a monthly expense cut as an income scenario event', () => {
     const state = emptyState()
-    state.pockets.operatingBalance = 0
+    setBalances(state, 0)
     const result = projectCashFlow(state, {
       startDateISO: TODAY,
       horizonDays: 40,
@@ -144,7 +156,7 @@ describe('projectCashFlow scenario overlays', () => {
 
   test('delays a single income occurrence by N days', () => {
     const state = emptyState()
-    state.pockets.operatingBalance = 0
+    setBalances(state, 0)
     state.rules = [
       rule({
         id: 'salary',
@@ -173,7 +185,7 @@ describe('projectCashFlow scenario overlays', () => {
 
   test('adds a synthetic debt with its own schedule and outcome', () => {
     const state = emptyState()
-    state.pockets.operatingBalance = 0
+    setBalances(state, 0)
     const result = projectCashFlow(state, {
       startDateISO: TODAY,
       horizonDays: 365,
@@ -200,7 +212,7 @@ describe('projectCashFlow scenario overlays', () => {
 
   test('applies a one-time debt payment and lowers future interest', () => {
     const state = emptyState()
-    state.pockets.operatingBalance = 2_000_000
+    setBalances(state, 2_000_000)
     state.debts = [debt({ annualRateEA: 0.3 })]
     const base = projectCashFlow(state, { startDateISO: TODAY, horizonDays: 365 })
     const result = projectCashFlow(state, {
@@ -224,15 +236,26 @@ describe('projectCashFlow scenario overlays', () => {
   test('restricts the extra monthly pool to the chosen debt', () => {
     const state = emptyState()
     state.debts = [
-      debt({ id: 'high', name: 'Alta tasa', annualRateEA: 0.4, balance: 600_000, monthlyPayment: 50_000 }),
-      debt({ id: 'low', name: 'Baja tasa', annualRateEA: 0.1, balance: 600_000, monthlyPayment: 50_000 }),
+      debt({
+        id: 'high',
+        name: 'Alta tasa',
+        annualRateEA: 0.4,
+        balance: 600_000,
+        monthlyPayment: 50_000,
+      }),
+      debt({
+        id: 'low',
+        name: 'Baja tasa',
+        annualRateEA: 0.1,
+        balance: 600_000,
+        monthlyPayment: 50_000,
+      }),
     ]
 
     const result = projectCashFlow(state, {
       startDateISO: TODAY,
       horizonDays: 180,
-      simulation: patch({ extraDebtMonthlyPayment: 100_000, extraDebtTargetId: 'low',
-      }),
+      simulation: patch({ extraDebtMonthlyPayment: 100_000, extraDebtTargetId: 'low' }),
     })
 
     const lowExtra = result.timelineEvents.filter(

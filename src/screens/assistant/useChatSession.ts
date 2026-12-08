@@ -18,6 +18,7 @@ import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { looksLikeBankMessage } from '../../domain/inbox/looksLike'
 import { analyzeMessage } from '../../domain/inbox/pipeline'
 import type { EngineResult } from '../../domain/inbox/types'
+import { activePockets, OPERATING_POCKET_ID, pocketName } from '../../domain/pockets'
 import type { PocketId } from '../../domain/types'
 import { useChatActions } from '../../state/chatActions'
 import { useChatHistory } from '../../state/chatHistory'
@@ -87,11 +88,6 @@ export interface ChatSession {
 }
 
 const PARSE_DEBOUNCE_MS = 80
-
-const POCKET_LABELS: Record<PocketId, string> = {
-  operating: 'Operativa',
-  remunerated: 'Remunerado',
-}
 
 /** A registered receipt becomes undoable as one atomic register-and-pay step. */
 function receiptAfterPayment(
@@ -729,8 +725,13 @@ export function useChatSession(): ChatSession {
         return
       }
 
-      const from: PocketId = prefill.from ?? 'operating'
-      const to: PocketId = from === 'operating' ? 'remunerated' : 'operating'
+      const from: PocketId = prefill.from ?? OPERATING_POCKET_ID
+      const active = activePockets(state)
+      const to: PocketId =
+        prefill.to ??
+        (from === OPERATING_POCKET_ID
+          ? (active.find((pocket) => pocket.id !== from)?.id ?? OPERATING_POCKET_ID)
+          : OPERATING_POCKET_ID)
       const result = transferBetweenPockets({ from, to, amount })
       if (!result.ok) {
         appendNote({
@@ -743,7 +744,7 @@ export function useChatSession(): ChatSession {
 
       setInput('')
       setInterpretation(null)
-      const direction = `${POCKET_LABELS[from]} → ${POCKET_LABELS[to]}`
+      const direction = `${pocketName(state, from)} → ${pocketName(state, to)}`
       appendReceipt(
         {
           summary: `Transferencia · ${direction}`,
@@ -752,7 +753,7 @@ export function useChatSession(): ChatSession {
         `${formatCOP(amount)} · ${direction}`,
       )
     },
-    [appendNote, appendReceipt, setInput, transferBetweenPockets],
+    [appendNote, appendReceipt, setInput, state, transferBetweenPockets],
   )
 
   const undo = useCallback(

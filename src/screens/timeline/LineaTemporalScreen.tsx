@@ -26,6 +26,8 @@ import {
 } from '../../components/ui'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { formatSpanishDate } from '../../domain/format'
+import { pocketName } from '../../domain/pockets'
+import type { PocketId } from '../../domain/types'
 import type {
   ScreenRouteProp,
   StackNavigationProp,
@@ -766,6 +768,8 @@ export function LineaTemporalScreen({
 
   const allEvents = fullYearProjection.timelineEvents
 
+  const resolvePocketName = useCallback((id: PocketId) => pocketName(state, id), [state])
+
   const [buildCache] = useState(() => createTimelineBuildCache())
 
   const listItems = useMemo(() => {
@@ -775,8 +779,17 @@ export function LineaTemporalScreen({
       activeFilterSummary,
       scheme,
       cache: buildCache,
+      resolvePocketName,
     })
-  }, [allEvents, activeFilterSummary, buildCache, filterCriteria, scheme, selectedFilterLabel])
+  }, [
+    allEvents,
+    activeFilterSummary,
+    buildCache,
+    filterCriteria,
+    resolvePocketName,
+    scheme,
+    selectedFilterLabel,
+  ])
 
   const [dataSource] = useState(() =>
     createListDataSource<TimelineListTypes>({
@@ -810,6 +823,7 @@ export function LineaTemporalScreen({
             a.title === b.title &&
             a.category === b.category &&
             a.toPocketId === b.toPocketId &&
+            a.toPocketName === b.toPocketName &&
             a.amount === b.amount &&
             a.balanceAfter === b.balanceAfter &&
             a.historicalAmountUnknown === b.historicalAmountUnknown &&

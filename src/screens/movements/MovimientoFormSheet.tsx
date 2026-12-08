@@ -26,6 +26,7 @@ import {
   type MovementTemplate,
   type MovementTemplateId,
 } from '../../domain/movementTemplates'
+import { activePockets, OPERATING_POCKET_ID, pocketName } from '../../domain/pockets'
 import { recurrenceCadenceLabel } from '../../domain/recurrence/cadence'
 import { hasActiveRecurringRuleMatch } from '../../domain/recurrence/suggest'
 import type { RecurrencePattern } from '../../domain/recurrence/types'
@@ -116,7 +117,20 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
   const [amount, setAmount] = useState(initial?.amount ?? 0)
   const [kind, setKind] = useState<MovementKind>(initial?.kind ?? 'expense')
   const [frequency, setFrequency] = useState<MovementFrequency>(initial?.frequency ?? 'once')
-  const [pocketId, setPocketId] = useState<PocketId>(initial?.pocketId ?? 'operating')
+  const [pocketId, setPocketId] = useState<PocketId>(initial?.pocketId ?? OPERATING_POCKET_ID)
+  // Active pockets stay selectable; a rule saved with a pocket that was later
+  // archived keeps that pocket in the list so editing never loses it.
+  const pocketOptions = useMemo(() => {
+    const active = activePockets(state)
+    const current = state.pockets.find((pocket) => pocket.id === pocketId)
+    if (current?.archived === true && !active.some((pocket) => pocket.id === current.id)) {
+      return [...active, current]
+    }
+    return active
+  }, [pocketId, state])
+  const effectivePocketId = pocketOptions.some((pocket) => pocket.id === pocketId)
+    ? pocketId
+    : OPERATING_POCKET_ID
   const [selectedCardId, setSelectedCardId] = useState<string | undefined>(undefined)
   const [installmentsText, setInstallmentsText] = useState('1')
   const [interestFree, setInterestFree] = useState(false)
@@ -141,7 +155,7 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
   const [errors, setErrors] = useState<FormErrors>({})
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [context, setContext] = useState<
-    'form' | 'frequency' | 'paymentMethod' | 'startCalendar' | 'endCalendar'
+    'form' | 'frequency' | 'paymentMethod' | 'pocket' | 'startCalendar' | 'endCalendar'
   >('form')
   const [openDateActions, setOpenDateActions] = useState<'start' | 'end' | null>(null)
   const [, setCalendarRevision] = useState(0)
@@ -319,10 +333,10 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
     (frequency === 'monthly' || frequency === 'semiannual' || frequency === 'monthly_buffer')
   const usesSemimonthly = !isCardPurchase && frequency === 'semimonthly'
   const advancedCount = [
-    !isCardPurchase && pocketId !== 'operating',
+    !isCardPurchase && effectivePocketId !== OPERATING_POCKET_ID,
     category.trim() !== '',
   ].filter(Boolean).length
-  const pocketSummary = pocketId === 'operating' ? 'Operativa' : 'Remunerado'
+  const pocketSummary = pocketName(state, effectivePocketId)
   const advancedSummary = isCardPurchase
     ? category.trim() || 'Categoría opcional'
     : `${pocketSummary}${category.trim() ? ` · ${category.trim()}` : ''}`
@@ -407,7 +421,7 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
       amount,
       kind,
       frequency,
-      pocketId,
+      pocketId: effectivePocketId,
       startDateISO: start,
       ...(frequency !== 'once' && end ? { endDateISO: end } : {}),
       ...(usesDayOfMonth ? { dayOfMonth: dayNumber } : {}),
@@ -455,7 +469,7 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
     if (category.trim() === '' && suggestion.category) {
       setCategory(suggestion.category)
     }
-    if (pocketId === 'operating' && suggestion.pocketId) {
+    if (effectivePocketId === OPERATING_POCKET_ID && suggestion.pocketId) {
       setPocketId(suggestion.pocketId)
     }
 
@@ -477,7 +491,9 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
                 ? 'Repetición'
                 : context === 'paymentMethod'
                   ? 'Medio de pago'
-                  : 'Elegir fecha'
+                  : context === 'pocket'
+                    ? 'Bolsillo'
+                    : 'Elegir fecha'
       }
       onClose={() => {
         if (showTemplatePicker || context === 'form') navigation.goBack()
@@ -557,26 +573,43 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
         <FrequencyPicker<string>
           key="paymentMethod"
           options={[
-            { value: 'pocket:operating', label: 'Cuenta operativa', detail: 'Descuenta saldo hoy' },
-            {
-              value: 'pocket:remunerated',
-              label: 'Bolsillo remunerado',
-              detail: 'Descuenta del bolsillo',
-            },
+            ...pocketOptions.map((pocket) => ({
+              value: `pocket:${pocket.id}`,
+              label: pocket.name,
+              detail:
+                pocket.id === OPERATING_POCKET_ID
+                  ? 'Descuenta saldo hoy'
+                  : 'Descuenta del bolsillo',
+            })),
             ...creditCards.map((card) => ({
               value: `card:${card.id}`,
               label: `Tarjeta · ${card.name}`,
               detail: `Corte día ${card.cutoffDay} · Pago día ${card.paymentDay}`,
             })),
           ]}
-          value={selectedCardId ? `card:${selectedCardId}` : `pocket:${pocketId}`}
+          value={selectedCardId ? `card:${selectedCardId}` : `pocket:${effectivePocketId}`}
           onSelect={(choice) => {
             if (choice.startsWith('card:')) {
               setSelectedCardId(choice.slice(5))
             } else {
               setSelectedCardId(undefined)
-              setPocketId(choice === 'pocket:remunerated' ? 'remunerated' : 'operating')
+              setPocketId(choice.slice('pocket:'.length))
             }
+            setContext('form')
+          }}
+        />
+      ) : context === 'pocket' ? (
+        <FrequencyPicker<PocketId>
+          key="pocket"
+          options={pocketOptions.map((pocket) => ({
+            value: pocket.id,
+            label: pocket.name,
+            detail:
+              pocket.id === OPERATING_POCKET_ID ? 'Descuenta saldo hoy' : 'Descuenta del bolsillo',
+          }))}
+          value={effectivePocketId}
+          onSelect={(nextPocketId) => {
+            setPocketId(nextPocketId)
             setContext('form')
           }}
         />
@@ -668,9 +701,7 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
               value={
                 selectedCard
                   ? `Tarjeta · ${selectedCard.name}`
-                  : pocketId === 'remunerated'
-                    ? 'Bolsillo remunerado'
-                    : 'Cuenta operativa'
+                  : pocketName(state, effectivePocketId)
               }
               icon={icons.debts}
               onPress={() => setContext('paymentMethod')}
@@ -888,25 +919,12 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
             onExpandedChange={() => setCalendarRevision((revision) => revision + 1)}
           >
             {!isCardPurchase ? (
-              <View layout={{ gap: spacing.xs }}>
-                <Text
-                  color={colors.onSurface}
-                  fontSize={typography.labelMd.fontSize}
-                  lineHeight={typography.labelMd.lineHeight}
-                  fontWeight={typography.labelMd.fontWeight}
-                >
-                  Bolsillo
-                </Text>
-                <SegmentedControl<PocketId>
-                  options={[
-                    { value: 'operating', label: 'Operativa' },
-                    { value: 'remunerated', label: 'Remunerado' },
-                  ]}
-                  value={pocketId}
-                  onChange={setPocketId}
-                  fullWidth
-                />
-              </View>
+              <MovementContextRow
+                label="Bolsillo"
+                value={pocketName(state, effectivePocketId)}
+                icon={icons.wallet}
+                onPress={() => setContext('pocket')}
+              />
             ) : null}
 
             <TextField

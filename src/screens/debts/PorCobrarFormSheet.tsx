@@ -14,6 +14,7 @@ import {
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import { addDaysISO, formatCOP } from '../../domain/format'
+import { operatingBalance } from '../../domain/pockets'
 import type {
   RootStackParamList,
   ScreenRouteProp,
@@ -484,7 +485,7 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
                 lineHeight={typography.bodySm.lineHeight}
               >
                 {deductFromBalance
-                  ? `Sale hoy de tu saldo (${formatCOP(state.pockets.operatingBalance)}) y volverá al cobrar.`
+                  ? `Sale hoy de tu saldo (${formatCOP(operatingBalance(state))}) y volverá al cobrar.`
                   : 'No mueve tu saldo actual; entra a la proyección en la fecha estimada.'}
               </Text>
             </Card>

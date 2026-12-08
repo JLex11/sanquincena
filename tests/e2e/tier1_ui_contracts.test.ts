@@ -533,16 +533,35 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
   // ---------------------------------------------------------------------------
   // F16: Movimientos y Bolsillos Tab
   // ---------------------------------------------------------------------------
-  test('F16-T1-01: MovimientosYBolsillosScreen.tsx renders Cuenta operativa, Bolsillo remunerado & Transferir CTA', () => {
-    const code = [
-      readProjectFile('src/screens/movements/MovimientosYBolsillosScreen.tsx'),
-      readProjectFile('src/screens/movements/PocketCarousel.tsx'),
-    ].join('\n')
-    expect(code).toContain('Cuenta operativa')
-    expect(code).toContain('Bolsillo remunerado')
-    expect(code).toContain('Transferir')
-    expect(code).toContain('TransferirBolsillosSheet')
-    expect(code).toContain('ConfigurarBolsilloSheet')
+  test('F16-T1-01: MovimientosYBolsillosScreen.tsx renders dynamic pocket liquidity, carousel & Nuevo/Transferir CTAs', () => {
+    const screen = readProjectFile('src/screens/movements/MovimientosYBolsillosScreen.tsx')
+    const carousel = readProjectFile('src/screens/movements/PocketCarousel.tsx')
+
+    // Pocket names and totals come from the document, never from fixed copy.
+    expect(screen).toContain('totalPocketBalance')
+    expect(screen).toContain('pocketName')
+    expect(screen).toContain('pockets={state.pockets}')
+    expect(screen).toContain('<PocketCarousel')
+    expect(screen).toContain('onSelect={openPocketEditor}')
+    expect(screen).toContain('onCreate={createPocket}')
+    expect(screen).not.toContain('Cuenta operativa')
+    expect(screen).not.toContain('Bolsillo remunerado')
+
+    // Create opens the sheet without params, tapping a card opens it with its id.
+    expect(screen).toContain("navigation.navigate('ConfigurarBolsilloSheet', undefined)")
+    expect(screen).toContain("navigation.navigate('ConfigurarBolsilloSheet', { pocketId })")
+    expect(screen).toMatch(/title="Nuevo"/)
+    expect(screen).toMatch(/title="Transferir"/)
+    expect(screen).toContain("rootNavigation.navigate('TransferirBolsillosSheet')")
+
+    // The carousel renders one card per active pocket plus the "Nuevo bolsillo" card.
+    expect(carousel).toContain('pockets: readonly Pocket[]')
+    expect(carousel).toContain('pocket.archived !== true')
+    expect(carousel).toContain('pocket.name')
+    expect(carousel).toContain('pocket.rateEA')
+    expect(carousel).toContain('Nuevo bolsillo')
+    expect(carousel).toContain('onSelect')
+    expect(carousel).toContain('onCreate')
   })
 
   test('F16-T1-02: MovimientoFormSheet.tsx supports all frequencies including semimonthly', () => {
@@ -598,17 +617,33 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     expect(pending).toContain('Transferencias programadas')
   })
 
-  test('F16-T1-03: TransferirBolsillosSheet.tsx supports bidirectional operating <-> remunerated transfers', () => {
+  test('F16-T1-03: TransferirBolsillosSheet.tsx transfers between any two active pockets via pickers', () => {
     const code = readProjectFile('src/screens/movements/TransferirBolsillosSheet.tsx')
-    expect(code).toContain('operating')
-    expect(code).toContain('remunerated')
+    // Source and destination are dynamic pockets, not the fixed operating <-> remunerated pair.
+    expect(code).toContain('activePockets')
+    expect(code).toContain('getPocket')
+    expect(code).toContain('pocketBalance')
+    expect(code).toContain('pocketName')
+    expect(code).toContain('transferBetweenPockets')
+    expect(code).not.toContain("'remunerated'")
+    expect(code).toMatch(/type PickerSide = 'from' \| 'to'/)
+    expect(code).toContain('<FrequencyPicker')
+    expect(code).toContain("picker === 'from'")
+    expect(code).toContain("picker === 'to'")
     expect(code).toContain('MoneyInput')
   })
 
-  test('F16-T1-04: ConfigurarBolsilloSheet.tsx configures remuneratedRateEA via FinancialStore', () => {
+  test('F16-T1-04: ConfigurarBolsilloSheet.tsx creates, edits & archives pockets with a per-pocket rate', () => {
     const code = readProjectFile('src/screens/movements/ConfigurarBolsilloSheet.tsx')
-    expect(code).toContain('remuneratedRateEA')
     expect(code).toContain('useFinancialStore')
+    expect(code).toContain('createPocket')
+    expect(code).toContain('updatePocket')
+    expect(code).toContain('archivePocket')
+    expect(code).toContain('SelectField')
+    expect(code).toContain('rateEA')
+    expect(code).not.toContain('updateRemuneratedRateEA')
+    expect(code).toContain('Tasa efectiva anual')
+    expect(code).toContain('route.params?.pocketId')
   })
 
   test('F16-T1-05: RespaldoJsonSheet.tsx connects exportBackupJson, importBackupJson, sample load & full reset', () => {

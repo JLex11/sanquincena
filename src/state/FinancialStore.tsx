@@ -26,8 +26,17 @@ import { daysInTwelveMonthHorizon, todayISODate } from '../domain/format'
 import { updateOccurrenceException } from '../domain/occurrenceException'
 import { setOccurrencePaid } from '../domain/occurrencePayment'
 import {
+  applyPocketDeltas,
+  getPocket,
+  isPocketNameTaken,
+  nextPocketId,
+  OPERATING_POCKET_ID,
+  validatePocketName,
+} from '../domain/pockets'
+import {
   confirmPocketTransfer as confirmPocketTransferInState,
   createPocketTransfer,
+  movePocketBalanceExact,
 } from '../domain/pocketTransfer'
 import { projectCashFlow } from '../domain/projection'
 import { includeAllInProjection } from '../domain/projectionInclusion'
@@ -48,6 +57,8 @@ import type {
   FinancialState,
   MovementRule,
   OccurrenceException,
+  Pocket,
+  PocketId,
   ProjectionResult,
   Receivable,
   ReconcileBalanceInput,
@@ -77,6 +88,7 @@ import {
 import {
   ActiveScenarioNameContext,
   AnchorDateISOContext,
+  type CreatePocketResult,
   EMPTY_LEDGER,
   FinancialActionsContext,
   FinancialStateContext,
@@ -85,6 +97,7 @@ import {
   FlagsContext,
   HorizonDaysContext,
   LedgerContext,
+  type PocketActionResult,
   PreferencesContext,
   ProfileNameContext,
   ProjectionContext,
@@ -500,13 +513,6 @@ export function FinancialStoreProvider({
     [commitState, todayISO],
   )
 
-  const updatePocketBalances = useCallback(
-    (input: { operatingBalance?: number; remuneratedBalance?: number }) => {
-      reconcileBalanceToday(input)
-    },
-    [reconcileBalanceToday],
-  )
-
   const setLiquidityFloor = useCallback(
     (floor: number) => {
       if (!Number.isFinite(floor) || floor < 0) return
@@ -833,10 +839,7 @@ export function FinancialStoreProvider({
           ...prev,
           initialized: true,
           pockets: deductFromOperating
-            ? {
-                ...prev.pockets,
-                operatingBalance: prev.pockets.operatingBalance - cappedAmount,
-              }
+            ? applyPocketDeltas(prev.pockets, { operating: -cappedAmount })
             : prev.pockets,
           debts: nextDebts,
         }
@@ -890,6 +893,11 @@ export function FinancialStoreProvider({
       let savedRule!: MovementRule
       commitState((prev) => {
         const id = input.id?.trim() || generateEntityId('rule')
+        const pocketId = prev.pockets.some(
+          (pocket) => pocket.id === input.pocketId && pocket.archived !== true,
+        )
+          ? input.pocketId
+          : OPERATING_POCKET_ID
         savedRule = {
           id,
           title: input.title,
@@ -897,7 +905,7 @@ export function FinancialStoreProvider({
           amount: Math.max(0, Math.round(input.amount)),
           frequency: input.frequency,
           startDateISO: input.startDateISO,
-          pocketId: input.pocketId,
+          pocketId,
           category: input.category,
           active: true,
         }
@@ -951,17 +959,171 @@ export function FinancialStoreProvider({
     [commitState, todayISO],
   )
 
-  const updateRemuneratedRateEA = useCallback(
-    (rateEA: number) => {
-      if (!Number.isFinite(rateEA) || rateEA < 0) return
+  const createPocket = useCallback(
+    (input: { name: string; rateEA?: number }): CreatePocketResult => {
+      const name = input.name.trim()
+      const nameError = validatePocketName(name)
+      if (nameError !== null) return { ok: false, error: nameError }
+      if (isPocketNameTaken(stateRef.current.pockets, name)) {
+        return { ok: false, error: 'Ya existe un bolsillo con ese nombre.' }
+      }
+      const rateEA = input.rateEA ?? 0
+      if (!Number.isFinite(rateEA) || rateEA < 0 || rateEA > 10) {
+        return { ok: false, error: 'La tasa debe estar entre 0 % y 1.000 % E.A.' }
+      }
+      const pocket: Pocket = {
+        id: nextPocketId(stateRef.current.pockets),
+        name,
+        balance: 0,
+        rateEA,
+        createdAtISO: todayISO,
+      }
       commitState((prev) => ({
         ...prev,
         initialized: true,
-        pockets: {
-          ...prev.pockets,
-          remuneratedRateEA: rateEA,
-        },
+        pockets: [...prev.pockets, pocket],
       }))
+      return { ok: true, pocket }
+    },
+    [commitState, todayISO],
+  )
+
+  const updatePocket = useCallback(
+    (pocketId: PocketId, input: { name?: string; rateEA?: number }): PocketActionResult => {
+      const pocket = getPocket(stateRef.current, pocketId)
+      if (!pocket) return { ok: false, error: 'El bolsillo no existe.' }
+
+      const name = input.name?.trim()
+      if (name !== undefined) {
+        const nameError = validatePocketName(name)
+        if (nameError !== null) return { ok: false, error: nameError }
+        if (isPocketNameTaken(stateRef.current.pockets, name, pocketId)) {
+          return { ok: false, error: 'Ya existe un bolsillo con ese nombre.' }
+        }
+      }
+
+      if (input.rateEA !== undefined) {
+        if (!Number.isFinite(input.rateEA) || input.rateEA < 0 || input.rateEA > 10) {
+          return { ok: false, error: 'La tasa debe estar entre 0 % y 1.000 % E.A.' }
+        }
+        if (pocket.system && input.rateEA !== 0) {
+          return { ok: false, error: 'La cuenta operativa no genera rendimiento.' }
+        }
+      }
+
+      commitState((prev) => ({
+        ...prev,
+        initialized: true,
+        pockets: prev.pockets.map((item) =>
+          item.id === pocketId
+            ? {
+                ...item,
+                ...(name !== undefined ? { name } : {}),
+                ...(input.rateEA !== undefined ? { rateEA: input.rateEA } : {}),
+              }
+            : item,
+        ),
+      }))
+      return { ok: true }
+    },
+    [commitState],
+  )
+
+  const archivePocket = useCallback(
+    (
+      pocketId: PocketId,
+      options?: { transferBalanceTo?: PocketId; reassignRulesTo?: PocketId },
+    ): PocketActionResult => {
+      const current = accruePastPocketYield(stateRef.current, todayISO)
+      const pocket = getPocket(current, pocketId)
+      if (!pocket) return { ok: false, error: 'El bolsillo no existe.' }
+      if (pocket.system) {
+        return { ok: false, error: 'La cuenta operativa no se puede archivar.' }
+      }
+      if (pocket.archived === true) {
+        return { ok: false, error: 'El bolsillo ya está archivado.' }
+      }
+      const pendingTransfers = current.transfers.filter(
+        (transfer) =>
+          !transfer.completedAtISO && (transfer.from === pocketId || transfer.to === pocketId),
+      )
+      if (pendingTransfers.length > 0) {
+        return {
+          ok: false,
+          error: 'Completa las transferencias programadas de este bolsillo antes de archivarlo.',
+        }
+      }
+
+      let next = current
+      if (pocket.balance !== 0) {
+        const targetId = options?.transferBalanceTo
+        if (targetId === undefined) {
+          return { ok: false, error: 'Mueve el saldo a otro bolsillo antes de archivarlo.' }
+        }
+        if (targetId === pocketId) {
+          return { ok: false, error: 'Elige otro bolsillo para recibir el saldo.' }
+        }
+        const targetPocket = getPocket(current, targetId)
+        if (!targetPocket || targetPocket.archived === true) {
+          return { ok: false, error: 'El bolsillo de destino no está disponible.' }
+        }
+        const amount = Math.abs(pocket.balance)
+        const from = pocket.balance > 0 ? pocketId : targetId
+        const to = pocket.balance > 0 ? targetId : pocketId
+        const transfer = movePocketBalanceExact(
+          next,
+          { from, to, amount },
+          generateEntityId('tr'),
+          todayISO,
+        )
+        if (transfer.ok === false) return { ok: false, error: transfer.error }
+        next = transfer.state
+      }
+
+      const activeRules = next.rules.filter((rule) => rule.active && rule.pocketId === pocketId)
+      if (activeRules.length > 0) {
+        const targetId = options?.reassignRulesTo
+        if (targetId === undefined) {
+          return {
+            ok: false,
+            error: 'Reasigna las reglas activas a otro bolsillo antes de archivarlo.',
+          }
+        }
+        const rulesTarget = getPocket(next, targetId)
+        if (!rulesTarget || rulesTarget.archived === true) {
+          return { ok: false, error: 'El bolsillo de destino de las reglas no está disponible.' }
+        }
+        next = {
+          ...next,
+          rules: next.rules.map((rule) =>
+            rule.active && rule.pocketId === pocketId ? { ...rule, pocketId: targetId } : rule,
+          ),
+        }
+      }
+
+      commitState(() => ({
+        ...next,
+        initialized: true,
+        pockets: next.pockets.map((item) =>
+          item.id === pocketId ? { ...item, archived: true } : item,
+        ),
+      }))
+      return { ok: true }
+    },
+    [commitState, todayISO],
+  )
+
+  const restorePocket = useCallback(
+    (pocketId: PocketId): PocketActionResult => {
+      const pocket = getPocket(stateRef.current, pocketId)
+      if (!pocket) return { ok: false, error: 'El bolsillo no existe.' }
+      commitState((prev) => ({
+        ...prev,
+        pockets: prev.pockets.map((item) =>
+          item.id === pocketId ? { ...item, archived: false } : item,
+        ),
+      }))
+      return { ok: true }
     },
     [commitState],
   )
@@ -1035,7 +1197,6 @@ export function FinancialStoreProvider({
       reloadFromStorage,
 
       reconcileBalanceToday,
-      updatePocketBalances,
       setLiquidityFloor,
 
       toggleOccurrencePaid,
@@ -1060,7 +1221,10 @@ export function FinancialStoreProvider({
       deleteRule,
       transferBetweenPockets,
       confirmPocketTransfer,
-      updateRemuneratedRateEA,
+      createPocket,
+      updatePocket,
+      archivePocket,
+      restorePocket,
     }),
     [
       setSimulation,
@@ -1079,7 +1243,6 @@ export function FinancialStoreProvider({
       resetAllData,
       reloadFromStorage,
       reconcileBalanceToday,
-      updatePocketBalances,
       setLiquidityFloor,
       toggleOccurrencePaid,
       payRuleOccurrence,
@@ -1100,7 +1263,10 @@ export function FinancialStoreProvider({
       deleteRule,
       transferBetweenPockets,
       confirmPocketTransfer,
-      updateRemuneratedRateEA,
+      createPocket,
+      updatePocket,
+      archivePocket,
+      restorePocket,
     ],
   )
 

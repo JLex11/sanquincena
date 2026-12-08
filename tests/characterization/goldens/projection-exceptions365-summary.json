@@ -4078,6 +4078,7 @@
       "dateISO": "2027-11-14",
       "operatingBalance": -6123544,
       "remuneratedBalance": 197588,
+      "pocketBalances": { "operating": -6123544, "remunerated": 197588 },
       "total": -5925956,
       "belowFloor": true
     },

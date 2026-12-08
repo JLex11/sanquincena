@@ -51,6 +51,18 @@ function pointRemunerated(p: DailyProjectionPoint): number {
   return (rec.remuneratedBalance ?? rec.remunerated) as number
 }
 
+function setPocketBalance(state: FinancialState, id: string, balance: number): void {
+  state.pockets = state.pockets.map((p) => (p.id === id ? { ...p, balance } : p))
+}
+
+function setPocketRate(state: FinancialState, id: string, rateEA: number): void {
+  state.pockets = state.pockets.map((p) => (p.id === id ? { ...p, rateEA } : p))
+}
+
+function pocketBalanceOf(state: FinancialState, id: string): number {
+  return state.pockets.find((p) => p.id === id)?.balance ?? 0
+}
+
 function resolveRepositoryAdapter() {
   const mod = repoModule as Record<string, unknown>
   const loadState = (mod.loadFinancialState ?? mod.loadState) as
@@ -99,7 +111,9 @@ function dumpMemoryStore(store: SyncKeyValueStore): Record<string, string> {
 describe('Tier 3 — Cross-Feature Pairwise Combinations (T3-01 .. T3-20)', () => {
   test('T3-01 (F7 x F10): Extra debt payment frees monthly cashflow and eliminates future liquidity floor breach', () => {
     const state = makeEmptyState('2026-01-01')
-    state.pockets = { operatingBalance: 2_200_000, remuneratedBalance: 0, remuneratedRateEA: 0 }
+    setPocketBalance(state, 'operating', 2_200_000)
+    setPocketBalance(state, 'remunerated', 0)
+    setPocketRate(state, 'remunerated', 0)
     state.liquidityFloor = 1_000_000
     state.rules.push(
       makeRule({
@@ -162,16 +176,18 @@ describe('Tier 3 — Cross-Feature Pairwise Combinations (T3-01 .. T3-20)', () =
 
   test('T3-02 (F9 x F5 x F16): Ajustar saldo real hoy + bolsillo remunerado daily compounding + pocket transfer', () => {
     let state = makeEmptyState('2026-01-01')
-    state.pockets = {
-      operatingBalance: 500_000,
-      remuneratedBalance: 2_000_000,
-      remuneratedRateEA: 0.11,
-    }
+    setPocketBalance(state, 'operating', 500_000)
+    setPocketBalance(state, 'remunerated', 2_000_000)
+    setPocketRate(state, 'remunerated', 0.11)
     state.liquidityFloor = 500_000
 
-    state = reconcileRealBalanceToday(state, { operatingBalance: 3_500_000 }, '2026-01-01')
-    expect(state.pockets.operatingBalance).toBe(3_500_000)
-    expect(state.pockets.remuneratedBalance).toBe(2_000_000)
+    state = reconcileRealBalanceToday(
+      state,
+      { pocketBalances: { operating: 3_500_000 } },
+      '2026-01-01',
+    )
+    expect(pocketBalanceOf(state, 'operating')).toBe(3_500_000)
+    expect(pocketBalanceOf(state, 'remunerated')).toBe(2_000_000)
     expect(typeof state.lastReconciledAt).toBe('string')
 
     state.transfers.push(
@@ -205,7 +221,9 @@ describe('Tier 3 — Cross-Feature Pairwise Combinations (T3-01 .. T3-20)', () =
 
   test('T3-03 (F6 x F14): Single-occurrence exception moving date across month boundary + Paid/Pending toggle', () => {
     const state = makeEmptyState('2026-04-15')
-    state.pockets = { operatingBalance: 3_000_000, remuneratedBalance: 0, remuneratedRateEA: 0 }
+    setPocketBalance(state, 'operating', 3_000_000)
+    setPocketBalance(state, 'remunerated', 0)
+    setPocketRate(state, 'remunerated', 0)
     state.rules.push(
       makeRule({
         id: 'r-rent',
@@ -257,7 +275,9 @@ describe('Tier 3 — Cross-Feature Pairwise Combinations (T3-01 .. T3-20)', () =
 
   test('T3-04 (F8 x F10): Me deben include/exclude toggle flips liquidity floor breach alert status', () => {
     const state = makeEmptyState('2026-03-01')
-    state.pockets = { operatingBalance: 1_500_000, remuneratedBalance: 0, remuneratedRateEA: 0 }
+    setPocketBalance(state, 'operating', 1_500_000)
+    setPocketBalance(state, 'remunerated', 0)
+    setPocketRate(state, 'remunerated', 0)
     state.liquidityFloor = 1_000_000
     state.rules.push(
       makeRule({
@@ -302,7 +322,9 @@ describe('Tier 3 — Cross-Feature Pairwise Combinations (T3-01 .. T3-20)', () =
     const { saveState, loadState } = resolveRepositoryAdapter()
     const kv = createMemoryStore()
     let state = makeEmptyState('2026-01-01')
-    state.pockets = { operatingBalance: 2_000_000, remuneratedBalance: 0, remuneratedRateEA: 0 }
+    setPocketBalance(state, 'operating', 2_000_000)
+    setPocketBalance(state, 'remunerated', 0)
+    setPocketRate(state, 'remunerated', 0)
     state.liquidityFloor = 1_000_000
     state.rules.push(
       makeRule({
@@ -324,7 +346,11 @@ describe('Tier 3 — Cross-Feature Pairwise Combinations (T3-01 .. T3-20)', () =
     })
 
     // Reconcile & add once expense while What-if simulation is active in memory
-    state = reconcileRealBalanceToday(state, { operatingBalance: 2_800_000 }, '2026-01-01')
+    state = reconcileRealBalanceToday(
+      state,
+      { pocketBalances: { operating: 2_800_000 } },
+      '2026-01-01',
+    )
     state.rules.push(
       makeRule({
         id: 'once-20',
@@ -356,7 +382,7 @@ describe('Tier 3 — Cross-Feature Pairwise Combinations (T3-01 .. T3-20)', () =
 
     // Cold rehydration returns saved base state without simulation
     const rehydrated = loadState(kv, '2026-01-01')
-    expect(rehydrated.pockets.operatingBalance).toBe(2_800_000)
+    expect(pocketBalanceOf(rehydrated, 'operating')).toBe(2_800_000)
     expect(rehydrated.rules.length).toBe(2)
 
     // Static check: FinancialStore.tsx must keep simulation out of repository/MMKV writes
@@ -372,11 +398,9 @@ describe('Tier 3 — Cross-Feature Pairwise Combinations (T3-01 .. T3-20)', () =
     const state = makeEmptyState('2026-01-01')
     state.initialized = true
     state.lastReconciledAt = '2026-01-01T10:00:00Z'
-    state.pockets = {
-      operatingBalance: 1_850_000,
-      remuneratedBalance: 4_200_000,
-      remuneratedRateEA: 0.115,
-    }
+    setPocketBalance(state, 'operating', 1_850_000)
+    setPocketBalance(state, 'remunerated', 4_200_000)
+    setPocketRate(state, 'remunerated', 0.115)
     state.liquidityFloor = 1_200_000
     state.rules.push(
       makeRule({
@@ -558,11 +582,9 @@ describe('Tier 3 — Cross-Feature Pairwise Combinations (T3-01 .. T3-20)', () =
 
   test('T3-08 (F7 x F5 x F14 x F15): Debt reaching $0 mid-year + transfer/yield interaction + timeline running balance consistency', () => {
     const state = makeEmptyState('2026-01-01')
-    state.pockets = {
-      operatingBalance: 2_500_000,
-      remuneratedBalance: 1_000_000,
-      remuneratedRateEA: 0.11,
-    }
+    setPocketBalance(state, 'operating', 2_500_000)
+    setPocketBalance(state, 'remunerated', 1_000_000)
+    setPocketRate(state, 'remunerated', 0.11)
     state.rules.push(
       makeRule({
         id: 'sal',
@@ -620,7 +642,7 @@ describe('Tier 3 — Cross-Feature Pairwise Combinations (T3-01 .. T3-20)', () =
     const kv = createMemoryStore()
     const state = makeEmptyState('2026-01-01')
     state.initialized = true
-    state.pockets.operatingBalance = 4_500_000
+    setPocketBalance(state, 'operating', 4_500_000)
     state.rules.push(
       makeRule({
         id: 'r1',
@@ -652,7 +674,11 @@ describe('Tier 3 — Cross-Feature Pairwise Combinations (T3-01 .. T3-20)', () =
         ...validRaw,
         state: {
           ...((validRaw.state ?? validRaw) as Record<string, unknown>),
-          pockets: { operatingBalance: 'abc', remuneratedBalance: 0, remuneratedRateEA: -0.1 },
+          pockets: (
+            (validRaw.state ?? validRaw) as { pockets: Array<Record<string, unknown>> }
+          ).pockets.map((pocket) =>
+            pocket.id === 'operating' ? { ...pocket, balance: 'abc' } : pocket,
+          ),
         },
       }),
       JSON.stringify({
@@ -751,7 +777,9 @@ describe('Tier 3 — Cross-Feature Pairwise Combinations (T3-01 .. T3-20)', () =
     const { saveState, loadState } = resolveRepositoryAdapter()
     const kv = createMemoryStore()
     const state = makeEmptyState('2026-01-01')
-    state.pockets = { operatingBalance: 2_000_000, remuneratedBalance: 0, remuneratedRateEA: 0 }
+    setPocketBalance(state, 'operating', 2_000_000)
+    setPocketBalance(state, 'remunerated', 0)
+    setPocketRate(state, 'remunerated', 0)
     state.liquidityFloor = 800_000
     state.rules.push(
       makeRule({
@@ -797,7 +825,9 @@ describe('Tier 3 — Cross-Feature Pairwise Combinations (T3-01 .. T3-20)', () =
 
   test('T3-13 (F8 x F4 x F14): Overdue uncollected receivable vs collected vs rescheduled', () => {
     const state = makeEmptyState('2026-05-15')
-    state.pockets = { operatingBalance: 1_000_000, remuneratedBalance: 0, remuneratedRateEA: 0 }
+    setPocketBalance(state, 'operating', 1_000_000)
+    setPocketBalance(state, 'remunerated', 0)
+    setPocketRate(state, 'remunerated', 0)
     const rec = makeReceivable({
       id: 'rec-overdue',
       debtor: 'Carlos',
@@ -829,11 +859,9 @@ describe('Tier 3 — Cross-Feature Pairwise Combinations (T3-01 .. T3-20)', () =
 
   test('T3-14 (F5 x F6 x F10): Expense draining Bolsillo remunerado to <= $0 halts daily yield and triggers floor breach', () => {
     const state = makeEmptyState('2026-01-01')
-    state.pockets = {
-      operatingBalance: 600_000,
-      remuneratedBalance: 1_000_000,
-      remuneratedRateEA: 0.12,
-    }
+    setPocketBalance(state, 'operating', 600_000)
+    setPocketBalance(state, 'remunerated', 1_000_000)
+    setPocketRate(state, 'remunerated', 0.12)
     state.liquidityFloor = 500_000
     state.rules.push(
       makeRule({
@@ -864,7 +892,9 @@ describe('Tier 3 — Cross-Feature Pairwise Combinations (T3-01 .. T3-20)', () =
 
   test('T3-15 (F10 x F13): Horizon switch (90d vs 365d) + What-if curve reveals breach outside 90d inside 365d', () => {
     const state = makeEmptyState('2026-01-01')
-    state.pockets = { operatingBalance: 2_500_000, remuneratedBalance: 0, remuneratedRateEA: 0 }
+    setPocketBalance(state, 'operating', 2_500_000)
+    setPocketBalance(state, 'remunerated', 0)
+    setPocketRate(state, 'remunerated', 0)
     state.liquidityFloor = 1_500_000
     state.rules.push(
       makeRule({
@@ -908,7 +938,9 @@ describe('Tier 3 — Cross-Feature Pairwise Combinations (T3-01 .. T3-20)', () =
 
   test('T3-16 (F6 x F14): skipped exception on monthly_buffer + paidOccurrenceKeys + rule deactivation cleanup', () => {
     const state = makeEmptyState('2026-01-01')
-    state.pockets = { operatingBalance: 2_000_000, remuneratedBalance: 0, remuneratedRateEA: 0 }
+    setPocketBalance(state, 'operating', 2_000_000)
+    setPocketBalance(state, 'remunerated', 0)
+    setPocketRate(state, 'remunerated', 0)
     const rule = makeRule({
       id: 'r-buf',
       title: 'Colchón salidas',
@@ -988,7 +1020,7 @@ describe('Tier 3 — Cross-Feature Pairwise Combinations (T3-01 .. T3-20)', () =
     expect(emptyProj.points.every((p) => p.total === 0)).toBe(true)
 
     const deficit = makeEmptyState('2026-01-01')
-    deficit.pockets.operatingBalance = 500_000
+    setPocketBalance(deficit, 'operating', 500_000)
     deficit.liquidityFloor = 300_000
     deficit.rules.push(
       makeRule({
@@ -1072,12 +1104,16 @@ describe('Tier 3 — Cross-Feature Pairwise Combinations (T3-01 .. T3-20)', () =
       }),
     )
 
-    stateA = reconcileRealBalanceToday(stateA, { operatingBalance: 3_125_000 }, '2026-04-10')
+    stateA = reconcileRealBalanceToday(
+      stateA,
+      { pocketBalances: { operating: 3_125_000 } },
+      '2026-04-10',
+    )
     saveState(storeA, stateA)
 
     // Immediately available synchronously in Store A
     const loadedA = loadState(storeA, '2026-04-10')
-    expect(loadedA.pockets.operatingBalance).toBe(3_125_000)
+    expect(pocketBalanceOf(loadedA, 'operating')).toBe(3_125_000)
     expect(loadedA.lastReconciledAt).toBe(stateA.lastReconciledAt)
 
     const projA = projectCashFlow(loadedA, { startDateISO: '2026-04-10', horizonDays: 365 })

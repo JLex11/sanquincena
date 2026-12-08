@@ -4,8 +4,8 @@ import {
   clearScenarioLibrary,
   loadScenarioLibrary,
   MAX_SAVED_SCENARIOS,
-  saveScenarioLibrary,
   SCENARIOS_KEY,
+  saveScenarioLibrary,
 } from '../scenarioRepository'
 
 function patch(overrides = {}) {
@@ -38,7 +38,15 @@ describe('scenarioRepository', () => {
         {
           id: 'saved-1',
           name: 'Moto',
-          patch: patch({ newDebt: { name: 'Moto', principal: 2_000_000, annualRateEA: 0.24, termMonths: 12, startDateISO: '2026-12-07' } }),
+          patch: patch({
+            newDebt: {
+              name: 'Moto',
+              principal: 2_000_000,
+              annualRateEA: 0.24,
+              termMonths: 12,
+              startDateISO: '2026-12-07',
+            },
+          }),
           createdAtISO: '2026-12-07',
           updatedAtISO: '2026-12-07',
         },

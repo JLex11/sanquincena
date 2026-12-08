@@ -2,8 +2,14 @@ import { describe, expect, test } from 'bun:test'
 import { accruePastPocketYield } from '../advanceDate'
 import { createEmptyFinancialState, exportBackupJson, importBackupJson } from '../backup'
 import { recordDebtInstallment, reverseDebtInstallment } from '../debtPayment'
-import { findOpenReceivableDisbursement, ledgerBalanceDeltas, summarizeLedger } from '../ledger'
+import {
+  appendLedgerEntry,
+  findOpenReceivableDisbursement,
+  ledgerBalanceDeltas,
+  summarizeLedger,
+} from '../ledger'
 import { setOccurrencePaid } from '../occurrencePayment'
+import { pocketBalance } from '../pockets'
 import { confirmPocketTransfer, createPocketTransfer } from '../pocketTransfer'
 import { projectCashFlow } from '../projection'
 import {
@@ -13,11 +19,23 @@ import {
 } from '../receivable'
 import { reconcileRealBalanceToday } from '../reconciliation'
 import { deleteRuleFromState } from '../ruleLifecycle'
-import { SCHEMA_VERSION } from '../types'
+import type { FinancialState } from '../types'
+
+function setPocketBalance(state: FinancialState, pocketId: string, balance: number) {
+  const pocket = state.pockets.find((item) => item.id === pocketId)
+  if (!pocket) throw new Error(`Missing pocket ${pocketId}`)
+  pocket.balance = balance
+}
+
+function setPocketRateEA(state: FinancialState, pocketId: string, rateEA: number) {
+  const pocket = state.pockets.find((item) => item.id === pocketId)
+  if (!pocket) throw new Error(`Missing pocket ${pocketId}`)
+  pocket.rateEA = rateEA
+}
 
 function rentState() {
   const state = createEmptyFinancialState('2026-01-01')
-  state.pockets.operatingBalance = 1000
+  setPocketBalance(state, 'operating', 1000)
   state.rules.push({
     id: 'rent',
     title: 'Arriendo',
@@ -49,7 +67,7 @@ describe('ledger', () => {
     expect(payment.kind).toBe('rule_payment')
     expect(payment.effectiveDateISO).toBe('2026-01-16')
     expect(payment.recordedDateISO).toBe('2026-01-16')
-    expect(payment.operatingDelta).toBe(-200)
+    expect(payment.pocketDeltas.operating ?? 0).toBe(-200)
     expect(payment.occurrenceKey).toBe(key)
     expect(paid.paidOccurrenceSnapshots?.[key]?.paidAtISO).toBe('2026-01-16')
     expect(summarizeLedger(paid, '2026-01-01', '2026-01-31').expense).toBe(200)
@@ -58,9 +76,9 @@ describe('ledger', () => {
     const reversal = unpaid.ledger![1]!
     expect(reversal.kind).toBe('rule_payment_reversal')
     expect(reversal.reversesId).toBe(payment.id)
-    expect(reversal.operatingDelta).toBe(200)
+    expect(reversal.pocketDeltas.operating ?? 0).toBe(200)
     expect(summarizeLedger(unpaid, '2026-01-01', '2026-01-31').expense).toBe(0)
-    expect(unpaid.pockets.operatingBalance).toBe(1000)
+    expect(pocketBalance(unpaid, 'operating')).toBe(1000)
   })
 
   test('does not count a payment that was only marked as already reflected in the balance', () => {
@@ -73,7 +91,7 @@ describe('ledger', () => {
       false,
       '2026-01-16',
     )
-    expect(paid.pockets.operatingBalance).toBe(1000)
+    expect(pocketBalance(paid, 'operating')).toBe(1000)
     expect(paid.ledger![0]!.cashAffected).toBe(false)
     const summary = summarizeLedger(paid, '2026-01-01', '2026-01-31')
     expect(summary.expense).toBe(200)
@@ -101,7 +119,7 @@ describe('ledger', () => {
     expect(projection.projectedEndTotal).toBe(800)
 
     const unpaid = setOccurrencePaid(deleted, key, false, undefined, true, '2026-01-17')
-    expect(unpaid.pockets.operatingBalance).toBe(1000)
+    expect(pocketBalance(unpaid, 'operating')).toBe(1000)
     expect(unpaid.paidOccurrenceSnapshots?.[key]).toBeUndefined()
     expect(unpaid.ledger?.at(-1)?.kind).toBe('rule_payment_reversal')
   })
@@ -131,7 +149,7 @@ describe('ledger', () => {
 
   test('records receivable disbursements, reversals, and backup round-trip cleanly', () => {
     const state = createEmptyFinancialState('2026-02-01')
-    state.pockets.operatingBalance = 500
+    setPocketBalance(state, 'operating', 500)
     const lent = upsertReceivableInState(
       state,
       'r-loan',
@@ -165,12 +183,12 @@ describe('ledger', () => {
     const summaryAfterDelete = summarizeLedger(deleted, '2026-02-01', '2026-02-28')
     expect(summaryAfterDelete.expense).toBe(0)
     expect(summaryAfterDelete.cashExpense).toBe(0)
-    expect(deleted.pockets.operatingBalance).toBe(500)
+    expect(pocketBalance(deleted, 'operating')).toBe(500)
   })
 
   test('records debt payments and their reversals', () => {
     const state = createEmptyFinancialState('2026-01-01')
-    state.pockets.operatingBalance = 1000
+    setPocketBalance(state, 'operating', 1000)
     state.debts.push({
       id: 'debt',
       name: 'Préstamo',
@@ -202,7 +220,7 @@ describe('ledger', () => {
 
   test('records immediate transfers and only records pending ones when confirmed', () => {
     const state = createEmptyFinancialState('2026-01-01')
-    state.pockets.operatingBalance = 1000
+    setPocketBalance(state, 'operating', 1000)
 
     const immediate = createPocketTransfer(
       state,
@@ -213,8 +231,8 @@ describe('ledger', () => {
     expect(immediate.ok).toBe(true)
     if (!immediate.ok) return
     expect(immediate.state.transfers[0]!.completedAtISO).toBe('2026-01-05')
-    expect(immediate.state.pockets.operatingBalance).toBe(900)
-    expect(immediate.state.pockets.remuneratedBalance).toBe(100)
+    expect(pocketBalance(immediate.state, 'operating')).toBe(900)
+    expect(pocketBalance(immediate.state, 'remunerated')).toBe(100)
     expect(immediate.state.ledger![0]!.kind).toBe('pocket_transfer')
     const summary = summarizeLedger(immediate.state, '2026-01-01', '2026-01-31')
     expect(summary.income).toBe(0)
@@ -241,8 +259,8 @@ describe('ledger', () => {
 
   test('records yields and reconciliation adjustments without counting them as spending', () => {
     const state = createEmptyFinancialState('2026-01-01')
-    state.pockets.remuneratedBalance = 1_000_000
-    state.pockets.remuneratedRateEA = 0.1
+    setPocketBalance(state, 'remunerated', 1_000_000)
+    setPocketRateEA(state, 'remunerated', 0.1)
     const advanced = accruePastPocketYield(state, '2026-01-11')
     expect(advanced.ledger![0]!.kind).toBe('yield_accrual')
     const yieldSummary = summarizeLedger(advanced, '2026-01-01', '2026-01-31')
@@ -250,33 +268,46 @@ describe('ledger', () => {
     expect(yieldSummary.income).toBe(0)
 
     const operating = createEmptyFinancialState('2026-01-01')
-    operating.pockets.operatingBalance = 1000
+    setPocketBalance(operating, 'operating', 1000)
     const reconciled = reconcileRealBalanceToday(
       operating,
-      { operatingBalance: 1500 },
+      { pocketBalances: { operating: 1500 } },
       '2026-01-02',
     )
     expect(reconciled.ledger![0]!.kind).toBe('balance_adjustment')
-    expect(reconciled.ledger![0]!.operatingDelta).toBe(500)
+    expect(reconciled.ledger![0]!.pocketDeltas.operating ?? 0).toBe(500)
     const summary = summarizeLedger(reconciled, '2026-01-01', '2026-01-31')
     expect(summary.income).toBe(0)
     expect(summary.expense).toBe(0)
   })
 
-  test('migrates a v1 document, backfills dates and keeps the ledger aligned with pockets', () => {
-    let state = rentState()
+  test('keeps the ledger aligned with pockets and rejects a v1 document instead of migrating', () => {
+    let state = createEmptyFinancialState('2026-01-01')
+    setPocketBalance(state, 'operating', 1000)
+    state = appendLedgerEntry(state, {
+      kind: 'opening_balance',
+      effectiveDateISO: '2026-01-01',
+      recordedDateISO: '2026-01-01',
+      amount: 1000,
+      pocketDeltas: { operating: 1000 },
+      cashAffected: true,
+      title: 'Saldo inicial',
+      category: 'Apertura',
+    })
+    state.rules.push({
+      id: 'rent',
+      title: 'Arriendo',
+      kind: 'expense',
+      amount: 200,
+      frequency: 'monthly',
+      startDateISO: '2026-01-01',
+      dayOfMonth: 15,
+      pocketId: 'operating',
+      category: 'Hogar',
+      active: true,
+    })
     const key = 'rent:2026-01-15'
     state = setOccurrencePaid(state, key, true, rentEvent(state), true, '2026-01-16')
-    state = {
-      ...state,
-      paidOccurrenceSnapshots: {
-        [key]: {
-          ...state.paidOccurrenceSnapshots![key]!,
-          paidAtISO: undefined,
-          paidDateEstimated: undefined,
-        },
-      },
-    }
 
     state.debts.push({
       id: 'debt',
@@ -315,33 +346,24 @@ describe('ledger', () => {
     })
     state = setReceivableCollected(state, 'r', true, true, '2026-01-25')
 
-    const legacy = {
-      ...state,
-      schemaVersion: 1,
-      ledger: undefined,
-    }
-    const imported = importBackupJson(JSON.stringify({ schemaVersion: 1, state: legacy }))
+    const imported = importBackupJson(exportBackupJson(state))
     expect(imported.ok).toBe(true)
     if (!imported.ok) return
 
-    expect(imported.state.schemaVersion).toBe(SCHEMA_VERSION)
-    expect(imported.state.paidOccurrenceSnapshots?.[key]?.paidAtISO).toBe('2026-01-15')
-    expect(imported.state.paidOccurrenceSnapshots?.[key]?.paidDateEstimated).toBe(true)
-    const kinds = new Set(imported.state.ledger?.map((entry) => entry.kind))
-    expect(kinds.has('rule_payment')).toBe(true)
-    expect(kinds.has('debt_payment')).toBe(true)
-    expect(kinds.has('pocket_transfer')).toBe(true)
-    expect(kinds.has('receivable_collection')).toBe(true)
-    expect(kinds.has('opening_balance')).toBe(true)
-
     const deltas = ledgerBalanceDeltas(imported.state)
-    expect(deltas.operating).toBe(imported.state.pockets.operatingBalance)
-    expect(deltas.remunerated).toBe(imported.state.pockets.remuneratedBalance)
+    for (const pocket of imported.state.pockets) {
+      expect(deltas[pocket.id] ?? 0).toBeCloseTo(pocket.balance, 6)
+    }
+
+    const legacyState = { ...state, schemaVersion: 1, ledger: undefined }
+    const legacy = importBackupJson(JSON.stringify({ schemaVersion: 1, state: legacyState }))
+    expect(legacy.ok).toBe(false)
+    if (!legacy.ok) expect(legacy.error).toContain('versión anterior')
   })
 
   test('round-trips ledger entries and rejects an inconsistent transfer entry', () => {
     const state = createEmptyFinancialState('2026-01-01')
-    state.pockets.operatingBalance = 1000
+    setPocketBalance(state, 'operating', 1000)
     const created = createPocketTransfer(
       state,
       { from: 'operating', to: 'remunerated', amount: 100 },
@@ -356,7 +378,7 @@ describe('ledger', () => {
     }
 
     const bad = JSON.parse(exportBackupJson(created.state))
-    bad.state.ledger[0].operatingDelta = -50
+    bad.state.ledger[0].pocketDeltas = { operating: -50 }
     const rejected = importBackupJson(JSON.stringify(bad))
     expect(rejected.ok).toBe(false)
   })

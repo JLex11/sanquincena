@@ -1,7 +1,8 @@
 import { daysBetweenISO } from './format'
 import { appendLedgerEntry } from './ledger'
+import { applyPocketDeltas } from './pockets'
 import { eaToDailyRate } from './rates'
-import type { FinancialState } from './types'
+import type { FinancialState, PocketDeltas } from './types'
 
 export function futureFinancialDate(state: FinancialState, todayISO: string): string | undefined {
   const dates = [state.anchorDateISO, state.cashAccruedThroughISO].filter(
@@ -16,31 +17,38 @@ export function accruePastPocketYield(state: FinancialState, todayISO: string): 
   const from = state.cashAccruedThroughISO ?? state.anchorDateISO
   const days = daysBetweenISO(from, todayISO)
   if (days <= 0) return state
-  const balance = state.pockets.remuneratedBalance
-  const rate = eaToDailyRate(state.pockets.remuneratedRateEA)
-  const accruedBalance = balance > 0 ? balance * (1 + rate) ** days : balance
-  if (!Number.isFinite(accruedBalance) || Math.abs(accruedBalance) > Number.MAX_SAFE_INTEGER) {
-    throw new RangeError('El rendimiento acumulado supera el límite numérico seguro.')
+
+  const deltas: PocketDeltas = {}
+  for (const pocket of state.pockets) {
+    if (pocket.archived === true) continue
+    if (pocket.rateEA <= 0 || pocket.balance <= 0) continue
+    const dailyRate = eaToDailyRate(pocket.rateEA)
+    const accruedBalance = pocket.balance * (1 + dailyRate) ** days
+    if (!Number.isFinite(accruedBalance) || Math.abs(accruedBalance) > Number.MAX_SAFE_INTEGER) {
+      throw new RangeError('El rendimiento acumulado supera el límite numérico seguro.')
+    }
+    const accrued = accruedBalance - pocket.balance
+    if (accrued !== 0) deltas[pocket.id] = accrued
   }
+
   const next: FinancialState = {
     ...state,
     cashAccruedThroughISO: todayISO,
-    pockets: {
-      ...state.pockets,
-      remuneratedBalance: accruedBalance,
-    },
+    pockets: applyPocketDeltas(state.pockets, deltas),
   }
-  const accrued = accruedBalance - balance
-  if (accrued === 0) return next
 
-  return appendLedgerEntry(next, {
-    kind: 'yield_accrual',
-    effectiveDateISO: todayISO,
-    recordedDateISO: todayISO,
-    amount: accrued,
-    remuneratedDelta: accrued,
-    cashAffected: true,
-    title: 'Rendimiento',
-    category: 'Rendimientos',
-  })
+  let accruedState = next
+  for (const [pocketId, accrued] of Object.entries(deltas)) {
+    accruedState = appendLedgerEntry(accruedState, {
+      kind: 'yield_accrual',
+      effectiveDateISO: todayISO,
+      recordedDateISO: todayISO,
+      amount: accrued,
+      pocketDeltas: { [pocketId]: accrued },
+      cashAffected: true,
+      title: 'Rendimiento',
+      category: 'Rendimientos',
+    })
+  }
+  return accruedState
 }

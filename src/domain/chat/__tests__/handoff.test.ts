@@ -164,7 +164,7 @@ describe('buildChatHandoff', () => {
     expect(handoff).toEqual({
       intent: 'transfer_pockets',
       label: 'Transferencia $200.000 · Operativa → Remunerado',
-      prefill: { from: 'operating', amount: 200_000 },
+      prefill: { from: 'operating', to: 'remunerated', amount: 200_000 },
     })
   })
 
@@ -258,7 +258,84 @@ describe('buildChatHandoff', () => {
     expect(handoff).toEqual({
       intent: 'transfer_pockets',
       label: 'Transferencia $200.000 · Operativa → Remunerado',
-      prefill: { from: 'operating', amount: 200_000 },
+      prefill: { from: 'operating', to: 'remunerated', amount: 200_000 },
+    })
+  })
+
+  test('falls back to a yield pocket as destination when the legacy one is gone', () => {
+    const pockets = [
+      {
+        id: 'operating',
+        name: 'Cuenta operativa',
+        balance: 0,
+        rateEA: 0,
+        system: true,
+        createdAtISO: '2026-12-04',
+      },
+      {
+        id: 'pk-1',
+        name: 'Ahorro viaje',
+        balance: 0,
+        rateEA: 0.12,
+        createdAtISO: '2026-12-04',
+      },
+    ]
+    const handoff = buildChatHandoff({
+      intent: 'transfer_pockets',
+      text: 'pasa 200 mil a la remunerada',
+      entities: entities({ amounts: [amount(200_000)] }),
+      confidence: 0.7,
+      pockets,
+    })
+
+    expect(handoff).toEqual({
+      intent: 'transfer_pockets',
+      label: 'Transferencia $200.000 · Cuenta operativa → Ahorro viaje',
+      prefill: { from: 'operating', to: 'pk-1', amount: 200_000 },
+    })
+  })
+
+  test('falls back from the legacy remunerated source to a yield pocket', () => {
+    const text = 'saca 100 mil de la remunerada'
+    const pockets = [
+      {
+        id: 'operating',
+        name: 'Cuenta operativa',
+        balance: 0,
+        rateEA: 0,
+        system: true,
+        createdAtISO: '2026-12-04',
+      },
+      {
+        id: 'pk-1',
+        name: 'Ahorro viaje',
+        balance: 0,
+        rateEA: 0.12,
+        createdAtISO: '2026-12-04',
+      },
+    ]
+    const handoff = buildChatHandoff({
+      intent: 'transfer_pockets',
+      text,
+      entities: entities({
+        amounts: [amount(100_000)],
+        pockets: [
+          {
+            start: text.indexOf('remunerada'),
+            end: text.length,
+            pocketId: 'remunerated',
+            raw: 'remunerada',
+          },
+        ],
+      }),
+      confidence: 0.7,
+      pockets,
+    })
+
+    expect(handoff).toEqual({
+      intent: 'transfer_pockets',
+      label: 'Transferencia $100.000 · Ahorro viaje → Cuenta operativa',
+      prefill: { from: 'pk-1', to: 'operating', amount: 100_000 },
     })
   })
 

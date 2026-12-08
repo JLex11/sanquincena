@@ -162,6 +162,7 @@ export interface ReceivableHandoffPrefill {
 
 export interface TransferHandoffPrefill {
   from?: PocketId
+  to?: PocketId
   amount?: number
 }
 

@@ -1,12 +1,22 @@
-export const SCHEMA_VERSION = 2 as const
+export const SCHEMA_VERSION = 3 as const
 
-export type PocketId = 'operating' | 'remunerated'
+/** Pocket ids are dynamic. 'operating' is the protected system pocket. */
+export type PocketId = string
 
-export interface PocketState {
-  operatingBalance: number
-  remuneratedBalance: number
-  remuneratedRateEA: number
+export interface Pocket {
+  id: PocketId
+  name: string
+  balance: number
+  /** Effective annual rate. 0 disables daily yield. */
+  rateEA: number
+  /** System pockets (operating) cannot be archived. */
+  system?: boolean
+  archived?: boolean
+  createdAtISO: string
 }
+
+/** Signed change per pocket for one ledger entry. Zero deltas are omitted. */
+export type PocketDeltas = Record<PocketId, number>
 
 export type MovementFrequency =
   | 'once'
@@ -200,10 +210,8 @@ export interface LedgerEntry {
   recordedDateISO: string
   /** Signed economic movement: negative expense, positive income, 0 for transfers. */
   amount: number
-  /** Signed change applied to the operating pocket. */
-  operatingDelta: number
-  /** Signed change applied to the remunerated pocket. */
-  remuneratedDelta: number
+  /** Signed change per pocket. Pockets with no movement are omitted. */
+  pocketDeltas: PocketDeltas
   /** False when the event was recorded but did not touch cash. */
   cashAffected: boolean
   title: string
@@ -307,7 +315,8 @@ export interface FinancialState {
   lastReconciledAt?: string
   /** Date through which past daily yield has been incorporated in the pocket balance. */
   cashAccruedThroughISO?: string
-  pockets: PocketState
+  /** Ordered pockets; 'operating' is always present and cannot be archived. */
+  pockets: Pocket[]
   liquidityFloor: number
   rules: MovementRule[]
   exceptions: Record<string, OccurrenceException>
@@ -346,8 +355,12 @@ export interface AppPreferences {
 
 export interface DailyProjectionPoint {
   dateISO: string
+  /** Balance of the protected operating pocket. Compatibility field. */
   operatingBalance: number
+  /** Total balance outside the operating pocket. Compatibility field. */
   remuneratedBalance: number
+  /** Per-pocket balances at the end of the day. */
+  pocketBalances: Record<PocketId, number>
   total: number
   belowFloor: boolean
 }
@@ -454,9 +467,10 @@ export interface ExtraPaymentSimulation {
 }
 
 export interface ReconcileBalanceInput {
-  operatingBalance?: number
-  remuneratedBalance?: number
-  totalOperatingAdjustment?: number
+  /** Target balances by pocket id. Omitted pockets keep their current balance. */
+  pocketBalances?: Record<PocketId, number>
+  /** Total cash across all pockets. Adjusts the operating pocket to match. */
+  totalBalance?: number
 }
 
 export type ImportBackupResult =
@@ -464,7 +478,5 @@ export type ImportBackupResult =
       ok: true
       state: FinancialState
       preferences?: AppPreferences
-      /** The document was upgraded from an older schema or lacked a ledger. */
-      migrated?: boolean
     }
   | { ok: false; error: string }

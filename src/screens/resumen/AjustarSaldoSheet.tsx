@@ -10,6 +10,14 @@ import {
   SheetFormLayout,
 } from '../../components/ui'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
+import {
+  activePockets,
+  isOperatingPocket,
+  OPERATING_POCKET_ID,
+  pocketName,
+  totalPocketBalance,
+} from '../../domain/pockets'
+import type { PocketId } from '../../domain/types'
 import type { ResumenStackParamList, StackNavigationProp } from '../../navigation/types'
 import { useFinancialStore } from '../../state/FinancialStore'
 import { useTheme } from '../../theme/tokens'
@@ -29,73 +37,81 @@ export function AjustarSaldoSheet() {
   const navigation =
     useNavigation<StackNavigationProp<ResumenStackParamList, 'AjustarSaldoSheet'>>()
 
-  const currentTotal = state.pockets.operatingBalance + state.pockets.remuneratedBalance
+  const pockets = useMemo(() => activePockets(state), [state])
+  const currentTotal = useMemo(() => totalPocketBalance(state), [state])
+  // Total mode only edits the operating pocket: every other active pocket keeps
+  // the balance it already has, so the preview subtracts that fixed sum.
+  const otherPocketsTotal = useMemo(
+    () =>
+      pockets.reduce(
+        (total, pocket) => (isOperatingPocket(pocket) ? total : total + pocket.balance),
+        0,
+      ),
+    [pockets],
+  )
 
   const [mode, setMode] = useState<ReconcileMode>('total')
   const [totalAmount, setTotalAmount] = useState<number>(() =>
     Math.max(0, Math.round(currentTotal)),
   )
-  const [operatingAmount, setOperatingAmount] = useState<number>(() =>
-    Math.max(0, Math.round(state.pockets.operatingBalance)),
-  )
-  const [remuneratedAmount, setRemuneratedAmount] = useState<number>(() =>
-    Math.max(0, Math.round(state.pockets.remuneratedBalance)),
-  )
+  const [amounts, setAmounts] = useState<Record<PocketId, number>>(() => {
+    const initial: Record<PocketId, number> = {}
+    for (const pocket of pockets) initial[pocket.id] = Math.max(0, Math.round(pocket.balance))
+    return initial
+  })
+
+  const sumAmounts = (values: Record<PocketId, number>): number => {
+    let total = 0
+    for (const pocket of pockets) total += values[pocket.id] ?? 0
+    return total
+  }
 
   const handleModeChange = (nextMode: ReconcileMode) => {
     if (nextMode === mode) return
     if (nextMode === 'pockets') {
-      const nextRemunerated = Math.max(0, Math.round(state.pockets.remuneratedBalance))
-      setRemuneratedAmount(nextRemunerated)
-      setOperatingAmount(Math.max(0, totalAmount - nextRemunerated))
+      const next: Record<PocketId, number> = {}
+      for (const pocket of pockets) {
+        next[pocket.id] = isOperatingPocket(pocket)
+          ? Math.max(0, totalAmount - otherPocketsTotal)
+          : Math.max(0, Math.round(pocket.balance))
+      }
+      setAmounts(next)
     } else {
-      setTotalAmount(Math.max(0, operatingAmount + remuneratedAmount))
+      setTotalAmount(Math.max(0, sumAmounts(amounts)))
     }
     setMode(nextMode)
   }
 
   const preview = useMemo(() => {
     if (mode === 'total') {
-      const nextRemunerated = state.pockets.remuneratedBalance
-      const nextOperating = totalAmount - nextRemunerated
+      const nextOperating = totalAmount - otherPocketsTotal
       return {
         nextOperating,
-        nextRemunerated,
         nextTotal: totalAmount,
         delta: totalAmount - currentTotal,
       }
     }
-    const nextTotal = operatingAmount + remuneratedAmount
+    let nextTotal = 0
+    for (const pocket of pockets) nextTotal += amounts[pocket.id] ?? 0
     return {
-      nextOperating: operatingAmount,
-      nextRemunerated: remuneratedAmount,
+      nextOperating: amounts[OPERATING_POCKET_ID] ?? 0,
       nextTotal,
       delta: nextTotal - currentTotal,
     }
-  }, [
-    mode,
-    totalAmount,
-    operatingAmount,
-    remuneratedAmount,
-    state.pockets.remuneratedBalance,
-    currentTotal,
-  ])
+  }, [mode, totalAmount, amounts, pockets, otherPocketsTotal, currentTotal])
 
   const handleSave = () => {
     if (mode === 'total') {
-      reconcileBalanceToday({
-        totalOperatingAdjustment: totalAmount,
-      })
+      reconcileBalanceToday({ totalBalance: totalAmount })
     } else {
-      reconcileBalanceToday({
-        operatingBalance: operatingAmount,
-        remuneratedBalance: remuneratedAmount,
-      })
+      reconcileBalanceToday({ pocketBalances: amounts })
     }
     navigation.goBack()
   }
 
   const keyboardOpen = keyboardInset > 0
+  const summaryLabel = mode === 'total' ? 'Cuenta operativa resultante' : 'Saldo total resultante'
+  const summaryValue = mode === 'total' ? preview.nextOperating : preview.nextTotal
 
   return (
     <SheetFormLayout
@@ -134,22 +150,21 @@ export function AjustarSaldoSheet() {
           value={totalAmount}
           onChangeValue={setTotalAmount}
           initialEmptyIfZero={false}
-          hint={`Mantiene tu bolsillo remunerado (${formatCOP(state.pockets.remuneratedBalance)}) y ajusta tu cuenta operativa.`}
+          hint={`Mantiene tus otros bolsillos (${formatCOP(otherPocketsTotal)}) y ajusta tu Cuenta operativa.`}
         />
       ) : (
         <View layout={{ gap: spacing.md }}>
-          <MoneyInput
-            label="Cuenta operativa (0%)"
-            value={operatingAmount}
-            onChangeValue={setOperatingAmount}
-            initialEmptyIfZero={false}
-          />
-          <MoneyInput
-            label="Bolsillo remunerado"
-            value={remuneratedAmount}
-            onChangeValue={setRemuneratedAmount}
-            initialEmptyIfZero={false}
-          />
+          {pockets.map((pocket) => (
+            <MoneyInput
+              key={pocket.id}
+              label={pocketName(state, pocket.id)}
+              value={amounts[pocket.id] ?? 0}
+              onChangeValue={(value) =>
+                setAmounts((previous) => ({ ...previous, [pocket.id]: value }))
+              }
+              initialEmptyIfZero={false}
+            />
+          ))}
         </View>
       )}
 
@@ -161,9 +176,9 @@ export function AjustarSaldoSheet() {
             lineHeight={typography.bodySm.lineHeight}
             fontWeight={typography.bodySm.fontWeight}
           >
-            Este saldo total es menor que tu bolsillo remunerado; tu cuenta operativa quedará en
-            sobregiro ({formatCOP(preview.nextOperating)}). Si retiraste de tu bolsillo remunerado,
-            usa "Por bolsillo".
+            Este saldo total es menor que la suma de tus otros bolsillos (
+            {formatCOP(otherPocketsTotal)}); tu Cuenta operativa quedará en sobregiro (
+            {formatCOP(preview.nextOperating)}). Si retiraste de otro bolsillo, usa "Por bolsillo".
           </Text>
         </Card>
       ) : null}
@@ -219,15 +234,15 @@ export function AjustarSaldoSheet() {
               lineHeight={typography.bodySm.lineHeight}
               fontWeight={typography.bodySm.fontWeight}
             >
-              Cuenta operativa resultante
+              {summaryLabel}
             </Text>
             <Text
-              color={preview.nextOperating < 0 ? colors.error : colors.onSurface}
+              color={summaryValue < 0 ? colors.error : colors.onSurface}
               font={fonts.tabularBold}
               fontSize={typography.bodySm.fontSize}
               lineHeight={typography.bodySm.lineHeight}
             >
-              {formatCOP(preview.nextOperating)}
+              {formatCOP(summaryValue)}
             </Text>
           </View>
 

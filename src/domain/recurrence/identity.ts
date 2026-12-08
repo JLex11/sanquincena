@@ -99,11 +99,18 @@ export function recurrenceKindFromAmount(amount: number): MovementKind {
   return amount < 0 ? 'expense' : 'income'
 }
 
-/** The ledger does not store a pocket; derive it from the applied deltas. */
+/** The ledger stores a delta map; use the pocket with the largest absolute movement. */
 export function recurrencePocketFromEntry(entry: LedgerEntry): PocketId {
-  const operating = Number.isFinite(entry.operatingDelta) ? Math.abs(entry.operatingDelta) : 0
-  const remunerated = Number.isFinite(entry.remuneratedDelta) ? Math.abs(entry.remuneratedDelta) : 0
-  return remunerated > operating ? 'remunerated' : 'operating'
+  let best: PocketId = 'operating'
+  let bestAbs = 0
+  for (const [pocketId, delta] of Object.entries(entry.pocketDeltas ?? {})) {
+    const abs = Number.isFinite(delta) ? Math.abs(delta) : 0
+    if (abs > bestAbs) {
+      best = pocketId
+      bestAbs = abs
+    }
+  }
+  return best
 }
 
 /**

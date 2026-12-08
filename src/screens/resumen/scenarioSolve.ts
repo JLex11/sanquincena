@@ -1,4 +1,5 @@
 import { clampDayOfMonth } from '../../domain/format'
+import { totalPocketBalance } from '../../domain/pockets'
 import { projectCashFlow } from '../../domain/projection'
 import type { FinancialState, ProjectionResult, SimulationPatch } from '../../domain/types'
 
@@ -69,9 +70,7 @@ function basePatchFor(input: SolveInput, dateISO: string): SimulationPatch {
  */
 export function maxSafeOneTimeSpend(input: SolveInput & { dateISO?: string }): SolveResult {
   const floor = floorOf(input.state)
-  const totalToday =
-    Math.round(input.state.pockets.operatingBalance) +
-    Math.round(input.state.pockets.remuneratedBalance)
+  const totalToday = Math.round(totalPocketBalance(input.state))
   const upper = Math.max(0, totalToday - floor)
   if (upper <= 0) {
     return { amount: 0, feasible: false, reason: 'No tienes saldo por encima del piso.' }

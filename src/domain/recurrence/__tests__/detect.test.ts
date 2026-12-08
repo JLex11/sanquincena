@@ -25,8 +25,10 @@ function entry(input: EntryInput): LedgerEntry {
     effectiveDateISO: input.dateISO,
     recordedDateISO: input.dateISO,
     amount: input.amount,
-    operatingDelta: resulting,
-    remuneratedDelta: input.remuneratedDelta ?? 0,
+    pocketDeltas: {
+      operating: resulting,
+      ...(input.remuneratedDelta ? { remunerated: input.remuneratedDelta } : {}),
+    },
     cashAffected: true,
     title: input.title ?? 'Arriendo',
     category: input.category ?? 'Vivienda',

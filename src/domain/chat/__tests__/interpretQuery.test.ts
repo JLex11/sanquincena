@@ -3,22 +3,29 @@ import { createEmptyFinancialState } from '../../backup'
 import { daysInTwelveMonthHorizon } from '../../format'
 import { appendLedgerEntry } from '../../ledger'
 import { projectCashFlow } from '../../projection'
+import type { FinancialState, PocketId } from '../../types'
 import { interpretChatMessage } from '../interpret'
 
 const TODAY = '2026-12-04'
 
+function setPocketBalance(state: FinancialState, pocketId: PocketId, balance: number): void {
+  const pocket = state.pockets.find((item) => item.id === pocketId)
+  if (!pocket) throw new Error(`Missing pocket ${pocketId}`)
+  pocket.balance = balance
+}
+
 function stateWithLedger() {
   let state = createEmptyFinancialState(TODAY)
   state.initialized = true
-  state.pockets.operatingBalance = 1_000_000
-  state.pockets.remuneratedBalance = 500_000
+  setPocketBalance(state, 'operating', 1_000_000)
+  setPocketBalance(state, 'remunerated', 500_000)
   state.ledger = []
   state = appendLedgerEntry(state, {
     kind: 'rule_payment',
     effectiveDateISO: '2026-12-02',
     recordedDateISO: '2026-12-02',
     amount: -45_000,
-    operatingDelta: -45_000,
+    pocketDeltas: { operating: -45_000 },
     title: 'Almuerzo',
     category: 'Comida',
   })
@@ -27,7 +34,7 @@ function stateWithLedger() {
     effectiveDateISO: '2026-12-01',
     recordedDateISO: '2026-12-01',
     amount: 2_300_000,
-    operatingDelta: 2_300_000,
+    pocketDeltas: { operating: 2_300_000 },
     title: 'Salario',
     category: 'Ingresos',
   })
@@ -36,7 +43,7 @@ function stateWithLedger() {
     effectiveDateISO: '2026-12-03',
     recordedDateISO: '2026-12-03',
     amount: -120_000,
-    remuneratedDelta: -120_000,
+    pocketDeltas: { remunerated: -120_000 },
     title: 'Café',
     category: 'Comida',
   })
@@ -129,6 +136,31 @@ describe('interpretChatMessage queries', () => {
     expect(pocket.query?.pocketId).toBe('remunerated')
     expect(pocket.answer?.kind).toBe('metric')
     if (pocket.answer?.kind === 'metric') expect(pocket.answer.amount).toBe(120_000)
+  })
+
+  test('filters by a user-named pocket', () => {
+    let state = stateWithLedger()
+    state.pockets.push({
+      id: 'pk-1',
+      name: 'Fondo viaje',
+      balance: 0,
+      rateEA: 0.12,
+      createdAtISO: TODAY,
+    })
+    state = appendLedgerEntry(state, {
+      kind: 'rule_payment',
+      effectiveDateISO: '2026-12-04',
+      recordedDateISO: '2026-12-04',
+      amount: -70_000,
+      pocketDeltas: { 'pk-1': -70_000 },
+      title: 'Hotel',
+      category: 'Ocio',
+    })
+
+    const result = interpret('cuanto gaste en fondo viaje', state)
+    expect(result.query?.pocketId).toBe('pk-1')
+    expect(result.answer?.kind).toBe('metric')
+    if (result.answer?.kind === 'metric') expect(result.answer.amount).toBe(70_000)
   })
 
   test('answers upcoming payments and projections', () => {
@@ -246,7 +278,7 @@ describe('interpretChatMessage queries', () => {
       effectiveDateISO: '2026-12-02',
       recordedDateISO: '2026-12-02',
       amount: -100_000,
-      operatingDelta: -100_000,
+      pocketDeltas: { operating: -100_000 },
       title: 'Mercado',
       category: 'Comida',
     })
@@ -255,7 +287,7 @@ describe('interpretChatMessage queries', () => {
       effectiveDateISO: '2026-11-10',
       recordedDateISO: '2026-11-10',
       amount: -80_000,
-      operatingDelta: -80_000,
+      pocketDeltas: { operating: -80_000 },
       title: 'Mercado',
       category: 'Comida',
     })
@@ -288,7 +320,7 @@ describe('interpretChatMessage queries', () => {
       effectiveDateISO: '2026-12-03',
       recordedDateISO: '2026-12-03',
       amount: -30_000,
-      operatingDelta: -30_000,
+      pocketDeltas: { operating: -30_000 },
       title: 'Taxi',
       category: 'Transporte',
     })
@@ -337,7 +369,7 @@ describe('interpretChatMessage queries', () => {
       effectiveDateISO: '2026-12-02',
       recordedDateISO: '2026-12-02',
       amount: -100_000,
-      operatingDelta: -100_000,
+      pocketDeltas: { operating: -100_000 },
       title: 'Mercado',
       category: 'Comida',
     })
@@ -346,7 +378,7 @@ describe('interpretChatMessage queries', () => {
       effectiveDateISO: '2026-11-03',
       recordedDateISO: '2026-11-03',
       amount: -80_000,
-      operatingDelta: -80_000,
+      pocketDeltas: { operating: -80_000 },
       title: 'Mercado',
       category: 'Comida',
     })
@@ -434,7 +466,7 @@ describe('interpretChatMessage queries', () => {
       effectiveDateISO: '2026-12-03',
       recordedDateISO: '2026-12-03',
       amount: -20_000,
-      operatingDelta: -20_000,
+      pocketDeltas: { operating: -20_000 },
       title: 'Taxi',
       category: 'Transporte',
     })
@@ -457,7 +489,7 @@ describe('interpretChatMessage query references', () => {
       effectiveDateISO: '2026-12-02',
       recordedDateISO: '2026-12-02',
       amount: -100_000,
-      operatingDelta: -100_000,
+      pocketDeltas: { operating: -100_000 },
       title: 'Mercado diciembre',
       category: 'Comida',
     })
@@ -466,7 +498,7 @@ describe('interpretChatMessage query references', () => {
       effectiveDateISO: '2026-11-10',
       recordedDateISO: '2026-11-10',
       amount: -80_000,
-      operatingDelta: -80_000,
+      pocketDeltas: { operating: -80_000 },
       title: 'Mercado noviembre',
       category: 'Comida',
     })

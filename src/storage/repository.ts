@@ -6,7 +6,12 @@ import {
 } from '../domain/backup'
 import { todayISODate } from '../domain/format'
 import { includeAllInProjection } from '../domain/projectionInclusion'
-import type { AppPreferences, FinancialState, ThemeMode } from '../domain/types'
+import {
+  type AppPreferences,
+  type FinancialState,
+  SCHEMA_VERSION,
+  type ThemeMode,
+} from '../domain/types'
 import type { SyncKeyValueStore } from './kv'
 
 export const FINANCIAL_STATE_KEY = 'sanquincena:financial_state'
@@ -56,6 +61,32 @@ function preserveRecoveryDocument(store: SyncKeyValueStore, raw: string): void {
   }
 }
 
+/**
+ * Schema version declared by a stored document, either as a bare state or
+ * inside a `{ state }` envelope. The wrapped state wins when both declare one,
+ * because it is the document the app actually reads. Undefined when the JSON
+ * cannot be read or declares no numeric version.
+ */
+function storedSchemaVersion(raw: string): number | undefined {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    return undefined
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    return undefined
+  }
+  const doc = parsed as Record<string, unknown>
+  const inner = doc.state
+  if (typeof inner === 'object' && inner !== null && !Array.isArray(inner)) {
+    const innerVersion = (inner as Record<string, unknown>).schemaVersion
+    if (typeof innerVersion === 'number') return innerVersion
+  }
+  if (typeof doc.schemaVersion === 'number') return doc.schemaVersion
+  return undefined
+}
+
 export function loadFinancialState(
   store: SyncKeyValueStore,
   fallbackTodayISO: string = todayISODate(),
@@ -66,8 +97,8 @@ export function loadFinancialState(
   }
 
   // Local documents written by this app take the cheap path: JSON.parse plus
-  // a shape check, without rebuilding every entity. Backups and legacy
-  // documents (envelopes, missing ledger, older schema) use the strict import.
+  // a shape check, without rebuilding every entity. Envelopes and documents
+  // that fail the shape check use the strict import.
   const fast = parseStoredFinancialState(raw)
   if (fast !== undefined) {
     try {
@@ -79,11 +110,19 @@ export function loadFinancialState(
     }
   }
 
+  // There is no data migration: a document from an older schema is dropped
+  // instead of being kept in recovery, because it is old and not corrupt.
+  const declaredVersion = storedSchemaVersion(raw)
+  if (declaredVersion !== undefined && declaredVersion !== SCHEMA_VERSION) {
+    store.remove(FINANCIAL_STATE_KEY)
+    store.remove(RECOVERY_STATE_KEY)
+    return createEmptyFinancialState(fallbackTodayISO)
+  }
+
   const parsed = importBackupJson(raw)
   if (parsed.ok) {
     try {
       accruePastPocketYield(parsed.state, fallbackTodayISO)
-      if (parsed.migrated) saveFinancialState(store, parsed.state)
       return parsed.state
     } catch {
       // Keep the original document available for recovery rather than save

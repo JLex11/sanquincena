@@ -1,5 +1,10 @@
 import { addDaysISO, daysBetweenISO, todayISODate } from './format'
-import { appendLedgerEntry, ledgerBalanceDeltas } from './ledger'
+import {
+  createDefaultPockets,
+  normalizePocketName,
+  OPERATING_POCKET_ID,
+  validatePocketName,
+} from './pockets'
 import {
   type AppliedPlanInstallment,
   type AppPreferences,
@@ -17,6 +22,8 @@ import {
   type MovementKind,
   type MovementRule,
   type OccurrenceException,
+  type Pocket,
+  type PocketDeltas,
   type PocketId,
   type PocketTransfer,
   type Receivable,
@@ -24,7 +31,6 @@ import {
   type ThemeMode,
 } from './types'
 
-const VALID_POCKETS: ReadonlySet<string> = new Set<PocketId>(['operating', 'remunerated'])
 const VALID_KINDS: ReadonlySet<string> = new Set<MovementKind>(['income', 'expense'])
 const VALID_FREQUENCIES: ReadonlySet<string> = new Set<MovementFrequency>([
   'once',
@@ -64,7 +70,9 @@ const VALID_LEDGER_KINDS: ReadonlySet<string> = new Set<LedgerEntryKind>([
   'yield_accrual',
   'balance_adjustment',
 ])
-const LEGACY_SCHEMA_VERSION = 1
+
+/** Imports accept only the current schema: there is no data migration. */
+const OUTDATED_SCHEMA_ERROR = 'Respaldo de una versión anterior; esta versión no migra datos.'
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
@@ -114,7 +122,33 @@ function isFastISODate(value: unknown): value is string {
   return typeof value === 'string' && ISO_DATE_RE.test(value)
 }
 
-function isFastRule(value: unknown): value is MovementRule {
+function isFastPocket(value: unknown): value is Pocket {
+  if (!isPlainObject(value)) return false
+  return (
+    typeof value.id === 'string' &&
+    value.id.trim() !== '' &&
+    typeof value.name === 'string' &&
+    value.name.trim() !== '' &&
+    isFiniteNumber(value.balance) &&
+    isFiniteNumber(value.rateEA) &&
+    value.rateEA >= 0 &&
+    (value.system === undefined || typeof value.system === 'boolean') &&
+    (value.archived === undefined || typeof value.archived === 'boolean') &&
+    isFastISODate(value.createdAtISO)
+  )
+}
+
+/** Per-pocket deltas must be a plain object with finite amounts for known pockets. */
+function isFastPocketDeltas(value: unknown, pocketIds: ReadonlySet<string>): value is PocketDeltas {
+  if (!isPlainObject(value)) return false
+  for (const key of Object.keys(value)) {
+    if (FORBIDDEN_RECORD_KEYS.has(key) || !pocketIds.has(key)) return false
+    if (!isFiniteNumber(value[key])) return false
+  }
+  return true
+}
+
+function isFastRule(value: unknown, pocketIds: ReadonlySet<string>): value is MovementRule {
   if (!isPlainObject(value)) return false
   return (
     typeof value.id === 'string' &&
@@ -134,23 +168,23 @@ function isFastRule(value: unknown): value is MovementRule {
         isIntInRange(value.semimonthlyDays[0], 1, 31) &&
         isIntInRange(value.semimonthlyDays[1], 1, 31))) &&
     typeof value.pocketId === 'string' &&
-    VALID_POCKETS.has(value.pocketId) &&
+    pocketIds.has(value.pocketId) &&
     typeof value.category === 'string' &&
     typeof value.active === 'boolean'
   )
 }
 
-function isFastLedgerEntry(value: unknown): value is LedgerEntry {
+function isFastLedgerEntry(value: unknown, pocketIds: ReadonlySet<string>): value is LedgerEntry {
   if (!isPlainObject(value)) return false
   return (
     typeof value.id === 'string' &&
+    value.id.trim() !== '' &&
     typeof value.kind === 'string' &&
     VALID_LEDGER_KINDS.has(value.kind) &&
     isFastISODate(value.effectiveDateISO) &&
     isFastISODate(value.recordedDateISO) &&
     isFiniteNumber(value.amount) &&
-    isFiniteNumber(value.operatingDelta) &&
-    isFiniteNumber(value.remuneratedDelta) &&
+    isFastPocketDeltas(value.pocketDeltas, pocketIds) &&
     typeof value.cashAffected === 'boolean' &&
     typeof value.title === 'string' &&
     typeof value.category === 'string'
@@ -196,14 +230,14 @@ function isFastReceivable(value: unknown): value is Receivable {
   )
 }
 
-function isFastTransfer(value: unknown): value is PocketTransfer {
+function isFastTransfer(value: unknown, pocketIds: ReadonlySet<string>): value is PocketTransfer {
   if (!isPlainObject(value)) return false
   return (
     typeof value.id === 'string' &&
     typeof value.from === 'string' &&
-    VALID_POCKETS.has(value.from) &&
+    pocketIds.has(value.from) &&
     typeof value.to === 'string' &&
-    VALID_POCKETS.has(value.to) &&
+    pocketIds.has(value.to) &&
     isFiniteNumber(value.amount) &&
     isFastISODate(value.dateISO) &&
     (value.note === undefined || typeof value.note === 'string') &&
@@ -224,7 +258,7 @@ function isFastException(value: unknown): value is OccurrenceException {
   )
 }
 
-function isFastSnapshot(value: unknown): boolean {
+function isFastSnapshot(value: unknown, pocketIds: ReadonlySet<string>): boolean {
   if (!isPlainObject(value)) return false
   return (
     typeof value.title === 'string' &&
@@ -233,18 +267,18 @@ function isFastSnapshot(value: unknown): boolean {
     VALID_KINDS.has(value.kind) &&
     isFiniteNumber(value.amount) &&
     typeof value.pocketId === 'string' &&
-    VALID_POCKETS.has(value.pocketId) &&
+    pocketIds.has(value.pocketId) &&
     isFastISODate(value.scheduledDateISO) &&
     (value.paidAtISO === undefined || isFastISODate(value.paidAtISO)) &&
     (value.paidDateEstimated === undefined || typeof value.paidDateEstimated === 'boolean')
   )
 }
 
-function isFastAdjustment(value: unknown): boolean {
+function isFastAdjustment(value: unknown, pocketIds: ReadonlySet<string>): boolean {
   if (!isPlainObject(value)) return false
   return (
     typeof value.pocketId === 'string' &&
-    VALID_POCKETS.has(value.pocketId) &&
+    pocketIds.has(value.pocketId) &&
     isFiniteNumber(value.amount)
   )
 }
@@ -259,8 +293,8 @@ function hasOnlyBooleanValues(record: Record<string, unknown>): boolean {
 /**
  * Fast path for the local document this app writes itself. It keeps the
  * document identity (no rebuild) and validates the shape projection, actions
- * and persistence rely on. Backups and legacy documents still go through
- * importBackupJson, which validates every field and migrates the schema.
+ * and persistence rely on. Backups still go through importBackupJson, which
+ * validates every field.
  */
 export function parseStoredFinancialState(rawJson: string): FinancialState | undefined {
   let parsed: unknown
@@ -270,8 +304,7 @@ export function parseStoredFinancialState(rawJson: string): FinancialState | und
     return undefined
   }
   if (!isPlainObject(parsed)) return undefined
-  // Backup envelopes ({ state, preferences }) and legacy documents take the
-  // strict path so their migration keeps working.
+  // Backup envelopes ({ state, preferences }) take the strict path.
   if (hasOwn(parsed, 'state')) return undefined
   if (parsed.schemaVersion !== SCHEMA_VERSION) return undefined
   if (typeof parsed.initialized !== 'boolean') return undefined
@@ -285,18 +318,25 @@ export function parseStoredFinancialState(rawJson: string): FinancialState | und
   if (parsed.lastReconciledAt !== undefined && typeof parsed.lastReconciledAt !== 'string') {
     return undefined
   }
-  if (!isPlainObject(parsed.pockets)) return undefined
-  const pockets = parsed.pockets
-  if (
-    !isFiniteNumber(pockets.operatingBalance) ||
-    !isFiniteNumber(pockets.remuneratedBalance) ||
-    !isFiniteNumber(pockets.remuneratedRateEA) ||
-    pockets.remuneratedRateEA < 0
-  ) {
+  if (!Array.isArray(parsed.pockets) || parsed.pockets.length === 0) return undefined
+  const pocketIds = new Set<string>()
+  let hasOperatingPocket = false
+  for (const pocket of parsed.pockets) {
+    if (!isFastPocket(pocket)) return undefined
+    if (pocketIds.has(pocket.id)) return undefined
+    pocketIds.add(pocket.id)
+    if (pocket.id === OPERATING_POCKET_ID) {
+      if (pocket.system !== true || pocket.archived === true || pocket.rateEA !== 0) {
+        return undefined
+      }
+      hasOperatingPocket = true
+    }
+  }
+  if (!hasOperatingPocket) return undefined
+  if (!isFiniteNumber(parsed.liquidityFloor) || parsed.liquidityFloor < 0) return undefined
+  if (!Array.isArray(parsed.rules) || !parsed.rules.every((rule) => isFastRule(rule, pocketIds))) {
     return undefined
   }
-  if (!isFiniteNumber(parsed.liquidityFloor) || parsed.liquidityFloor < 0) return undefined
-  if (!Array.isArray(parsed.rules) || !parsed.rules.every(isFastRule)) return undefined
   if (!isPlainObject(parsed.exceptions)) return undefined
   for (const [key, exception] of Object.entries(parsed.exceptions)) {
     if (!isFastException(exception)) return undefined
@@ -309,18 +349,28 @@ export function parseStoredFinancialState(rawJson: string): FinancialState | und
   if (parsed.paidOccurrenceAdjustments !== undefined) {
     if (!isPlainObject(parsed.paidOccurrenceAdjustments)) return undefined
     for (const adjustment of Object.values(parsed.paidOccurrenceAdjustments)) {
-      if (!isFastAdjustment(adjustment)) return undefined
+      if (!isFastAdjustment(adjustment, pocketIds)) return undefined
     }
   }
   if (parsed.paidOccurrenceSnapshots !== undefined) {
     if (!isPlainObject(parsed.paidOccurrenceSnapshots)) return undefined
     for (const [key, snapshot] of Object.entries(parsed.paidOccurrenceSnapshots)) {
-      if (!isFastSnapshot(snapshot)) return undefined
+      if (!isFastSnapshot(snapshot, pocketIds)) return undefined
       if (parsed.paidOccurrenceKeys[key] !== true) return undefined
     }
   }
-  if (!Array.isArray(parsed.ledger) || !parsed.ledger.every(isFastLedgerEntry)) return undefined
-  if (!Array.isArray(parsed.transfers) || !parsed.transfers.every(isFastTransfer)) return undefined
+  if (
+    !Array.isArray(parsed.ledger) ||
+    !parsed.ledger.every((entry) => isFastLedgerEntry(entry, pocketIds))
+  ) {
+    return undefined
+  }
+  if (
+    !Array.isArray(parsed.transfers) ||
+    !parsed.transfers.every((transfer) => isFastTransfer(transfer, pocketIds))
+  ) {
+    return undefined
+  }
   if (!Array.isArray(parsed.debts) || !parsed.debts.every(isFastDebt)) return undefined
   if (!Array.isArray(parsed.receivables) || !parsed.receivables.every(isFastReceivable)) {
     return undefined
@@ -334,11 +384,7 @@ export function createEmptyFinancialState(todayISO: string = todayISODate()): Fi
     schemaVersion: SCHEMA_VERSION,
     initialized: false,
     anchorDateISO: todayISO,
-    pockets: {
-      operatingBalance: 0,
-      remuneratedBalance: 0,
-      remuneratedRateEA: 0,
-    },
+    pockets: createDefaultPockets(todayISO),
     liquidityFloor: 0,
     rules: [],
     exceptions: {},
@@ -356,11 +402,23 @@ export function createSampleFinancialState(todayISO: string = todayISODate()): F
     schemaVersion: SCHEMA_VERSION,
     initialized: true,
     anchorDateISO: todayISO,
-    pockets: {
-      operatingBalance: 1_850_000,
-      remuneratedBalance: 4_200_000,
-      remuneratedRateEA: 0.11,
-    },
+    pockets: [
+      {
+        id: OPERATING_POCKET_ID,
+        name: 'Cuenta operativa',
+        balance: 1_850_000,
+        rateEA: 0,
+        system: true,
+        createdAtISO: todayISO,
+      },
+      {
+        id: 'remunerated',
+        name: 'Bolsillo remunerado',
+        balance: 4_200_000,
+        rateEA: 0.11,
+        createdAtISO: todayISO,
+      },
+    ],
     liquidityFloor: 1_200_000,
     ledger: [
       {
@@ -369,8 +427,7 @@ export function createSampleFinancialState(todayISO: string = todayISODate()): F
         effectiveDateISO: todayISO,
         recordedDateISO: todayISO,
         amount: 6_050_000,
-        operatingDelta: 1_850_000,
-        remuneratedDelta: 4_200_000,
+        pocketDeltas: { [OPERATING_POCKET_ID]: 1_850_000, remunerated: 4_200_000 },
         cashAffected: true,
         title: 'Saldo inicial',
         category: 'Apertura',
@@ -383,8 +440,7 @@ export function createSampleFinancialState(todayISO: string = todayISODate()): F
         effectiveDateISO: todayISO,
         recordedDateISO: todayISO,
         amount: 12_345,
-        operatingDelta: 0,
-        remuneratedDelta: 0,
+        pocketDeltas: {},
         cashAffected: false,
         title: 'Rendimiento abonado',
         category: 'Rendimientos',
@@ -533,9 +589,70 @@ export function exportBackupJson(state: FinancialState, preferences?: AppPrefere
   return JSON.stringify(payload, null, 2)
 }
 
+function validatePocket(
+  raw: unknown,
+  index: number,
+): { ok: true; value: Pocket } | { ok: false; error: string } {
+  if (!isPlainObject(raw)) {
+    return { ok: false, error: `Bolsillo #${index + 1} inválido.` }
+  }
+  const id = hasOwn(raw, 'id') ? raw.id : undefined
+  const name = hasOwn(raw, 'name') ? raw.name : undefined
+  const balance = hasOwn(raw, 'balance') ? raw.balance : undefined
+  const rateEA = hasOwn(raw, 'rateEA') ? raw.rateEA : undefined
+  const system = hasOwn(raw, 'system') ? raw.system : undefined
+  const archived = hasOwn(raw, 'archived') ? raw.archived : undefined
+  const createdAtISO = hasOwn(raw, 'createdAtISO') ? raw.createdAtISO : undefined
+
+  if (
+    typeof id !== 'string' ||
+    id.trim() === '' ||
+    FORBIDDEN_RECORD_KEYS.has(id) ||
+    id !== id.trim()
+  ) {
+    return { ok: false, error: `El bolsillo #${index + 1} no tiene identificador válido.` }
+  }
+  if (typeof name !== 'string') {
+    return { ok: false, error: `El bolsillo "${id}" no tiene nombre válido.` }
+  }
+  const nameError = validatePocketName(name)
+  if (nameError !== null) {
+    return { ok: false, error: `Nombre inválido en bolsillo "${id}": ${nameError}` }
+  }
+  if (!isFiniteNumber(balance)) {
+    return { ok: false, error: `Saldo inválido en bolsillo "${id}".` }
+  }
+  if (!isFiniteNumber(rateEA) || rateEA < 0) {
+    return { ok: false, error: `Tasa E.A. inválida en bolsillo "${id}".` }
+  }
+  if (system !== undefined && typeof system !== 'boolean') {
+    return { ok: false, error: `El campo "system" es inválido en bolsillo "${id}".` }
+  }
+  if (archived !== undefined && typeof archived !== 'boolean') {
+    return { ok: false, error: `El campo "archived" es inválido en bolsillo "${id}".` }
+  }
+  if (!isValidISODate(createdAtISO)) {
+    return { ok: false, error: `Fecha de creación inválida en bolsillo "${id}".` }
+  }
+
+  return {
+    ok: true,
+    value: {
+      id,
+      name: name.trim(),
+      balance,
+      rateEA,
+      createdAtISO,
+      ...(system !== undefined ? { system } : {}),
+      ...(archived !== undefined ? { archived } : {}),
+    },
+  }
+}
+
 function validateRule(
   raw: unknown,
   index: number,
+  pocketIds: ReadonlySet<string>,
 ): { ok: true; value: MovementRule } | { ok: false; error: string } {
   if (!isPlainObject(raw)) {
     return { ok: false, error: `Regla #${index + 1} inválida.` }
@@ -602,7 +719,7 @@ function validateRule(
     }
     validSemiannual = [semiannualMonths[0], semiannualMonths[1]]
   }
-  if (typeof pocketId !== 'string' || !VALID_POCKETS.has(pocketId)) {
+  if (typeof pocketId !== 'string' || !pocketIds.has(pocketId)) {
     return { ok: false, error: `Bolsillo inválido en regla "${id}".` }
   }
   if (typeof category !== 'string') {
@@ -1045,6 +1162,7 @@ function validateReceivable(
 function validateTransfer(
   raw: unknown,
   index: number,
+  pocketIds: ReadonlySet<string>,
 ): { ok: true; value: PocketTransfer } | { ok: false; error: string } {
   if (!isPlainObject(raw)) {
     return { ok: false, error: `Transferencia #${index + 1} inválida.` }
@@ -1062,9 +1180,9 @@ function validateTransfer(
   }
   if (
     typeof from !== 'string' ||
-    !VALID_POCKETS.has(from) ||
+    !pocketIds.has(from) ||
     typeof to !== 'string' ||
-    !VALID_POCKETS.has(to)
+    !pocketIds.has(to)
   ) {
     return { ok: false, error: `Bolsillos inválidos en transferencia "${id}".` }
   }
@@ -1096,6 +1214,7 @@ function validateTransfer(
 function validateLedgerEntry(
   raw: unknown,
   index: number,
+  pocketIds: ReadonlySet<string>,
 ): { ok: true; value: LedgerEntry } | { ok: false; error: string } {
   if (!isPlainObject(raw)) {
     return { ok: false, error: `Asiento de historial #${index + 1} inválido.` }
@@ -1105,8 +1224,7 @@ function validateLedgerEntry(
   const effectiveDateISO = hasOwn(raw, 'effectiveDateISO') ? raw.effectiveDateISO : undefined
   const recordedDateISO = hasOwn(raw, 'recordedDateISO') ? raw.recordedDateISO : undefined
   const amount = hasOwn(raw, 'amount') ? raw.amount : undefined
-  const operatingDelta = hasOwn(raw, 'operatingDelta') ? raw.operatingDelta : undefined
-  const remuneratedDelta = hasOwn(raw, 'remuneratedDelta') ? raw.remuneratedDelta : undefined
+  const pocketDeltasRaw = hasOwn(raw, 'pocketDeltas') ? raw.pocketDeltas : undefined
   const cashAffected = hasOwn(raw, 'cashAffected') ? raw.cashAffected : undefined
   const title = hasOwn(raw, 'title') ? raw.title : undefined
   const category = hasOwn(raw, 'category') ? raw.category : undefined
@@ -1132,12 +1250,22 @@ function validateLedgerEntry(
   if (!isValidISODate(effectiveDateISO) || !isValidISODate(recordedDateISO)) {
     return { ok: false, error: `Fechas inválidas en asiento "${id}".` }
   }
-  if (
-    !isFiniteNumber(amount) ||
-    !isFiniteNumber(operatingDelta) ||
-    !isFiniteNumber(remuneratedDelta)
-  ) {
+  if (!isFiniteNumber(amount)) {
     return { ok: false, error: `Montos inválidos en asiento "${id}".` }
+  }
+  if (!isPlainObject(pocketDeltasRaw)) {
+    return { ok: false, error: `Deltas por bolsillo inválidos en asiento "${id}".` }
+  }
+  const pocketDeltas: PocketDeltas = {}
+  for (const pocketId of Object.keys(pocketDeltasRaw)) {
+    if (FORBIDDEN_RECORD_KEYS.has(pocketId) || !pocketIds.has(pocketId)) {
+      return { ok: false, error: `Bolsillo inválido en los deltas del asiento "${id}".` }
+    }
+    const delta = pocketDeltasRaw[pocketId]
+    if (!isFiniteNumber(delta)) {
+      return { ok: false, error: `Monto por bolsillo inválido en asiento "${id}".` }
+    }
+    pocketDeltas[pocketId] = delta
   }
   if (typeof cashAffected !== 'boolean') {
     return { ok: false, error: `Indicador de caja inválido en asiento "${id}".` }
@@ -1184,10 +1312,9 @@ function validateLedgerEntry(
   ) {
     return { ok: false, error: `Capital cubierto inválido en asiento "${id}".` }
   }
-  if (
-    kind === 'pocket_transfer' &&
-    (Math.abs(operatingDelta + remuneratedDelta) > 0.000001 || amount !== 0)
-  ) {
+  let pocketDeltaTotal = 0
+  for (const delta of Object.values(pocketDeltas)) pocketDeltaTotal += delta
+  if (kind === 'pocket_transfer' && (Math.abs(pocketDeltaTotal) > 0.000001 || amount !== 0)) {
     return {
       ok: false,
       error: `La transferencia "${id}" no puede cambiar el total entre bolsillos.`,
@@ -1200,8 +1327,7 @@ function validateLedgerEntry(
     effectiveDateISO,
     recordedDateISO,
     amount,
-    operatingDelta,
-    remuneratedDelta,
+    pocketDeltas,
     cashAffected,
     title,
     category,
@@ -1221,142 +1347,17 @@ function validateLedgerEntry(
   return { ok: true, value: entry }
 }
 
-/** Rebuilds a complete ledger from a v1 document (or a v2 document without one). */
-function migrateStateToCurrentSchema(state: FinancialState): FinancialState {
-  const snapshots = state.paidOccurrenceSnapshots
-    ? Object.fromEntries(
-        Object.entries(state.paidOccurrenceSnapshots).map(([key, snapshot]) => [
-          key,
-          snapshot.paidAtISO === undefined
-            ? {
-                ...snapshot,
-                paidAtISO: snapshot.scheduledDateISO,
-                paidDateEstimated: true,
-              }
-            : snapshot,
-        ]),
-      )
-    : undefined
-
-  let migrated: FinancialState = {
-    ...state,
-    schemaVersion: SCHEMA_VERSION,
-    ...(snapshots !== undefined ? { paidOccurrenceSnapshots: snapshots } : {}),
-    ledger: [],
-  }
-
-  if (snapshots !== undefined) {
-    for (const [key, paid] of Object.entries(state.paidOccurrenceKeys)) {
-      if (!paid) continue
-      const snapshot = snapshots[key]
-      if (!snapshot) continue
-      const adjustment = state.paidOccurrenceAdjustments?.[key]
-      const ruleId =
-        key.length >= 12 && key[key.length - 11] === ':' ? key.slice(0, -11) : undefined
-      migrated = appendLedgerEntry(migrated, {
-        kind: 'rule_payment',
-        effectiveDateISO: snapshot.paidAtISO ?? snapshot.scheduledDateISO,
-        recordedDateISO: snapshot.paidAtISO ?? snapshot.scheduledDateISO,
-        amount: snapshot.amount,
-        operatingDelta: adjustment?.pocketId === 'operating' ? adjustment.amount : 0,
-        remuneratedDelta: adjustment?.pocketId === 'remunerated' ? adjustment.amount : 0,
-        cashAffected: adjustment !== undefined && adjustment.amount !== 0,
-        title: snapshot.title,
-        category: snapshot.category,
-        ...(ruleId !== undefined ? { sourceId: ruleId } : {}),
-        occurrenceKey: key,
-        estimatedDate: snapshot.paidDateEstimated === true,
-      })
-    }
-  }
-
-  for (const debt of state.debts) {
-    for (const payment of debt.payments ?? []) {
-      if (payment.reversed) continue
-      migrated = appendLedgerEntry(migrated, {
-        kind: 'debt_payment',
-        effectiveDateISO: payment.paidDateISO,
-        recordedDateISO: payment.paidDateISO,
-        amount: -payment.payment,
-        operatingDelta: payment.cashDebited ? -payment.payment : 0,
-        cashAffected: payment.cashDebited,
-        title: `Cuota ${debt.name}`,
-        category: 'Deudas',
-        sourceId: debt.id,
-        sourceRecordId: payment.id,
-        interest: payment.interest,
-        principal: payment.principal,
-      })
-    }
-  }
-
-  for (const receivable of state.receivables) {
-    if (!receivable.collected) continue
-    const credit = receivable.collectionCredit ?? 0
-    const dateISO = receivable.collectedAtISO ?? receivable.expectedDateISO
-    migrated = appendLedgerEntry(migrated, {
-      kind: 'receivable_collection',
-      effectiveDateISO: dateISO,
-      recordedDateISO: dateISO,
-      amount: receivable.amount,
-      operatingDelta: credit,
-      cashAffected: credit !== 0,
-      title: receivable.title,
-      category: 'Por cobrar',
-      sourceId: receivable.id,
-      estimatedDate: receivable.collectedAtISO === undefined,
-    })
-  }
-
-  for (const transfer of state.transfers) {
-    if (transfer.completedAtISO === undefined) continue
-    migrated = appendLedgerEntry(migrated, {
-      kind: 'pocket_transfer',
-      effectiveDateISO: transfer.dateISO,
-      recordedDateISO: transfer.completedAtISO,
-      amount: 0,
-      operatingDelta: transfer.from === 'operating' ? -transfer.amount : transfer.amount,
-      remuneratedDelta: transfer.from === 'remunerated' ? -transfer.amount : transfer.amount,
-      cashAffected: true,
-      title:
-        transfer.note && transfer.note.trim() !== ''
-          ? transfer.note.trim()
-          : transfer.to === 'remunerated'
-            ? 'Transferencia a bolsillo remunerado'
-            : 'Retiro a cuenta operativa',
-      category: 'Transferencia',
-      sourceId: transfer.id,
-    })
-  }
-
-  const deltas = ledgerBalanceDeltas(migrated)
-  const openingOperating = state.pockets.operatingBalance - deltas.operating
-  const openingRemunerated = state.pockets.remuneratedBalance - deltas.remunerated
-  if (openingOperating !== 0 || openingRemunerated !== 0) {
-    migrated = appendLedgerEntry(migrated, {
-      kind: 'opening_balance',
-      effectiveDateISO: state.anchorDateISO,
-      recordedDateISO: state.anchorDateISO,
-      amount: openingOperating + openingRemunerated,
-      operatingDelta: openingOperating,
-      remuneratedDelta: openingRemunerated,
-      cashAffected: true,
-      title: 'Saldo inicial',
-      category: 'Apertura',
-    })
-  }
-
-  return migrated
-}
-
 function validateFinancialStateObject(
   raw: Record<string, unknown>,
-): { ok: true; value: FinancialState; migrated?: boolean } | { ok: false; error: string } {
+): { ok: true; value: FinancialState } | { ok: false; error: string } {
   const schemaVersion = hasOwn(raw, 'schemaVersion') ? raw.schemaVersion : undefined
-  if (schemaVersion !== LEGACY_SCHEMA_VERSION && schemaVersion !== SCHEMA_VERSION) {
+  if (schemaVersion !== SCHEMA_VERSION) {
+    if (typeof schemaVersion === 'number' && schemaVersion < SCHEMA_VERSION) {
+      return { ok: false, error: OUTDATED_SCHEMA_ERROR }
+    }
     return {
       ok: false,
-      error: `Versión de esquema no soportada (${String(schemaVersion)}). Se esperaba ${LEGACY_SCHEMA_VERSION} o ${SCHEMA_VERSION}.`,
+      error: `Versión de esquema no soportada (${String(schemaVersion)}). Se esperaba ${SCHEMA_VERSION}.`,
     }
   }
 
@@ -1398,30 +1399,50 @@ function validateFinancialStateObject(
   if (cashAccruedThroughISO !== undefined && !isValidISODate(cashAccruedThroughISO)) {
     return { ok: false, error: 'La fecha de acumulación del bolsillo no es válida.' }
   }
-  if (!isPlainObject(pocketsRaw)) {
-    return { ok: false, error: 'Falta la sección obligatoria de bolsillos ("pockets").' }
+  if (!Array.isArray(pocketsRaw) || pocketsRaw.length === 0) {
+    return { ok: false, error: 'Falta la lista obligatoria de bolsillos ("pockets").' }
   }
 
-  const operatingBalance = hasOwn(pocketsRaw, 'operatingBalance')
-    ? pocketsRaw.operatingBalance
-    : undefined
-  const remuneratedBalance = hasOwn(pocketsRaw, 'remuneratedBalance')
-    ? pocketsRaw.remuneratedBalance
-    : undefined
-  const remuneratedRateEA = hasOwn(pocketsRaw, 'remuneratedRateEA')
-    ? pocketsRaw.remuneratedRateEA
-    : undefined
-
-  if (
-    !isFiniteNumber(operatingBalance) ||
-    !isFiniteNumber(remuneratedBalance) ||
-    !isFiniteNumber(remuneratedRateEA) ||
-    remuneratedRateEA < 0
-  ) {
-    return {
-      ok: false,
-      error: 'Los saldos o la tasa E.A. de los bolsillos contienen valores inválidos.',
+  const pockets: Pocket[] = []
+  const pocketIds = new Set<string>()
+  const pocketNameKeys = new Set<string>()
+  for (let i = 0; i < pocketsRaw.length; i++) {
+    const parsedPocket = validatePocket(pocketsRaw[i], i)
+    if (!parsedPocket.ok) return parsedPocket
+    const pocket = parsedPocket.value
+    if (pocketIds.has(pocket.id)) {
+      return { ok: false, error: `Identificador de bolsillo duplicado: "${pocket.id}".` }
     }
+    const nameKey = normalizePocketName(pocket.name)
+    if (pocketNameKeys.has(nameKey)) {
+      return { ok: false, error: `Nombre de bolsillo duplicado: "${pocket.name}".` }
+    }
+    if (pocket.archived === true && pocket.balance !== 0) {
+      return {
+        ok: false,
+        error: `El bolsillo archivado "${pocket.name}" debe tener saldo cero.`,
+      }
+    }
+    if (pocket.id !== OPERATING_POCKET_ID && pocket.system === true) {
+      return { ok: false, error: 'Solo la cuenta operativa puede ser un bolsillo del sistema.' }
+    }
+    pocketIds.add(pocket.id)
+    pocketNameKeys.add(nameKey)
+    pockets.push(pocket)
+  }
+
+  const operatingPocket = pockets.find((pocket) => pocket.id === OPERATING_POCKET_ID)
+  if (operatingPocket === undefined) {
+    return { ok: false, error: 'El respaldo no contiene la cuenta operativa obligatoria.' }
+  }
+  if (operatingPocket.system !== true) {
+    return { ok: false, error: 'La cuenta operativa debe estar marcada como bolsillo del sistema.' }
+  }
+  if (operatingPocket.archived === true) {
+    return { ok: false, error: 'La cuenta operativa no puede estar archivada.' }
+  }
+  if (operatingPocket.rateEA !== 0) {
+    return { ok: false, error: 'La cuenta operativa no puede generar rendimiento.' }
   }
 
   if (!isFiniteNumber(liquidityFloor) || liquidityFloor < 0) {
@@ -1434,7 +1455,7 @@ function validateFinancialStateObject(
   const rules: MovementRule[] = []
   const ruleIds = new Set<string>()
   for (let i = 0; i < rulesRaw.length; i++) {
-    const r = validateRule(rulesRaw[i], i)
+    const r = validateRule(rulesRaw[i], i, pocketIds)
     if (!r.ok) return r
     if (ruleIds.has(r.value.id))
       return { ok: false, error: `Identificador de movimiento duplicado: "${r.value.id}".` }
@@ -1520,7 +1541,7 @@ function validateFinancialStateObject(
       if (
         !isPlainObject(value) ||
         typeof value.pocketId !== 'string' ||
-        !VALID_POCKETS.has(value.pocketId) ||
+        !pocketIds.has(value.pocketId) ||
         !isFiniteNumber(value.amount)
       ) {
         return { ok: false, error: `Ajuste de pago inválido para "${key}".` }
@@ -1554,7 +1575,7 @@ function validateFinancialStateObject(
         (value.kind === 'income' && value.amount < 0) ||
         (value.kind === 'expense' && value.amount > 0) ||
         typeof value.pocketId !== 'string' ||
-        !VALID_POCKETS.has(value.pocketId) ||
+        !pocketIds.has(value.pocketId) ||
         !isValidISODate(value.scheduledDateISO) ||
         (paidAtISO !== undefined && !isValidISODate(paidAtISO)) ||
         (paidDateEstimated !== undefined && typeof paidDateEstimated !== 'boolean')
@@ -1580,7 +1601,7 @@ function validateFinancialStateObject(
   const transfers: PocketTransfer[] = []
   const transferIds = new Set<string>()
   for (let i = 0; i < transfersRaw.length; i++) {
-    const tr = validateTransfer(transfersRaw[i], i)
+    const tr = validateTransfer(transfersRaw[i], i, pocketIds)
     if (!tr.ok) return tr
     if (transferIds.has(tr.value.id))
       return { ok: false, error: `Identificador de transferencia duplicado: "${tr.value.id}".` }
@@ -1627,7 +1648,7 @@ function validateFinancialStateObject(
     ledger = []
     const ledgerIds = new Set<string>()
     for (let i = 0; i < ledgerRaw.length; i++) {
-      const entry = validateLedgerEntry(ledgerRaw[i], i)
+      const entry = validateLedgerEntry(ledgerRaw[i], i, pocketIds)
       if (!entry.ok) return entry
       if (ledgerIds.has(entry.value.id)) {
         return {
@@ -1645,11 +1666,7 @@ function validateFinancialStateObject(
     initialized,
     anchorDateISO,
     ...(pendingSinceISO !== undefined ? { pendingSinceISO } : {}),
-    pockets: {
-      operatingBalance,
-      remuneratedBalance,
-      remuneratedRateEA,
-    },
+    pockets,
     liquidityFloor,
     rules,
     exceptions,
@@ -1666,11 +1683,7 @@ function validateFinancialStateObject(
   }
   if (cashAccruedThroughISO !== undefined) state.cashAccruedThroughISO = cashAccruedThroughISO
 
-  if (schemaVersion === LEGACY_SCHEMA_VERSION || ledger === undefined) {
-    return { ok: true, value: migrateStateToCurrentSchema(state), migrated: true }
-  }
-
-  return { ok: true, value: state, migrated: false }
+  return { ok: true, value: state }
 }
 
 function validatePreferences(
@@ -1737,10 +1750,13 @@ export function importBackupJson(rawJson: string): ImportBackupResult {
 
   if (hasWrappedState) {
     const outerVersion = hasOwn(parsed, 'schemaVersion') ? parsed.schemaVersion : undefined
-    if (outerVersion !== LEGACY_SCHEMA_VERSION && outerVersion !== SCHEMA_VERSION) {
+    if (outerVersion !== SCHEMA_VERSION) {
+      if (typeof outerVersion === 'number' && outerVersion < SCHEMA_VERSION) {
+        return { ok: false, error: OUTDATED_SCHEMA_ERROR }
+      }
       return {
         ok: false,
-        error: `Versión de respaldo incompatible (${String(outerVersion)}). Se esperaba la versión ${LEGACY_SCHEMA_VERSION} o ${SCHEMA_VERSION}.`,
+        error: `Versión de respaldo incompatible (${String(outerVersion)}). Se esperaba la versión ${SCHEMA_VERSION}.`,
       }
     }
     rawStateObj = parsed.state
@@ -1770,13 +1786,8 @@ export function importBackupJson(rawJson: string): ImportBackupResult {
       ok: true,
       state: validatedState.value,
       preferences: validatedPrefs.value,
-      ...(validatedState.migrated ? { migrated: true } : {}),
     }
   }
 
-  return {
-    ok: true,
-    state: validatedState.value,
-    ...(validatedState.migrated ? { migrated: true } : {}),
-  }
+  return { ok: true, state: validatedState.value }
 }

@@ -1,5 +1,5 @@
 import { formatCOP, formatSpanishDate } from '../../domain/format'
-import type { TimelineEvent } from '../../domain/types'
+import type { PocketId, TimelineEvent } from '../../domain/types'
 import type { ResolvedColorScheme } from '../../theme/tokens'
 import { matchesTimelineFilter, type TimelineFilterCriteria } from './timelineFilter'
 
@@ -30,6 +30,8 @@ export interface EventRowItemData {
   title: string
   category: string
   toPocketId?: TimelineEvent['toPocketId']
+  /** Resolved destination pocket name for transfers; absent when there is no resolver. */
+  toPocketName?: string
   amount: number
   balanceAfter: number
   paid: boolean
@@ -111,9 +113,26 @@ export interface BuildTimelineItemsOptions {
   activeFilterSummary: string
   scheme: ResolvedColorScheme
   cache: TimelineBuildCache
+  /** Resolves transfer destination names from the current state. */
+  resolvePocketName?: PocketNameResolver
 }
 
-function sourceLabel(data: EventRowItemData): string {
+export type PocketNameResolver = (id: PocketId) => string
+
+function transferDestinationLabel(
+  data: EventRowItemData,
+  resolvePocketName?: PocketNameResolver,
+): string {
+  const resolved = data.toPocketId ? resolvePocketName?.(data.toPocketId) : undefined
+  const name = resolved ?? data.toPocketName
+  if (name !== undefined && name !== '') return `A ${name}`
+  // Legacy fallback for callers without a resolver (tests and benchmarks).
+  if (data.toPocketId === 'remunerated') return 'A bolsillo remunerado'
+  if (data.toPocketId === 'operating') return 'A cuenta operativa'
+  return 'Transferencia'
+}
+
+function sourceLabel(data: EventRowItemData, resolvePocketName?: PocketNameResolver): string {
   switch (data.source) {
     case 'yield':
       return 'Rendimiento estimado'
@@ -131,22 +150,28 @@ function sourceLabel(data: EventRowItemData): string {
     case 'receivable':
       return 'Por cobrar'
     case 'transfer':
-      return data.toPocketId === 'remunerated' ? 'A bolsillo remunerado' : 'A cuenta operativa'
+      return transferDestinationLabel(data, resolvePocketName)
     default:
       return data.category
   }
 }
 
-const rowTextCache = new WeakMap<EventRowItemData, TimelineRowText>()
+const rowTextCache = new WeakMap<
+  EventRowItemData,
+  { resolvePocketName?: PocketNameResolver; text: TimelineRowText }
+>()
 
 /**
  * Every visible string of one row, computed when the cell binds. Formatting 12
  * visible rows costs less than formatting the 2 000+ projected events, and
  * WeakMap caching keeps scroll-backs and warm re-binds O(1).
  */
-export function timelineRowText(data: EventRowItemData): TimelineRowText {
+export function timelineRowText(
+  data: EventRowItemData,
+  resolvePocketName?: PocketNameResolver,
+): TimelineRowText {
   const cached = rowTextCache.get(data)
-  if (cached) return cached
+  if (cached && cached.resolvePocketName === resolvePocketName) return cached.text
 
   const isTransfer = data.kind === 'transfer'
   const isDeferred = data.scheduledDateISO !== data.dateISO
@@ -174,7 +199,10 @@ export function timelineRowText(data: EventRowItemData): TimelineRowText {
 
   const dateShort = formatSpanishDate(data.scheduledDateISO, 'short')
   // Join only the parts that exist: a row without a category must not end in a dangling "·".
-  const subtitle = [...(isDeferred ? [data.paid ? 'Previsto' : 'Vencido'] : []), sourceLabel(data)]
+  const subtitle = [
+    ...(isDeferred ? [data.paid ? 'Previsto' : 'Vencido'] : []),
+    sourceLabel(data, resolvePocketName),
+  ]
     .filter((part) => part !== '')
     .join(' · ')
   const formattedBalanceAfter = `Saldo ${formatCOP(data.balanceAfter)}`
@@ -195,7 +223,7 @@ export function timelineRowText(data: EventRowItemData): TimelineRowText {
     ...(badgeText !== undefined ? { badgeText } : {}),
     ...(badgeTone !== undefined ? { badgeTone } : {}),
   }
-  rowTextCache.set(data, result)
+  rowTextCache.set(data, { resolvePocketName, text: result })
   return result
 }
 
@@ -231,7 +259,12 @@ function buildRowData(
   event: TimelineEvent,
   canTogglePaid: boolean,
   scheme: ResolvedColorScheme,
+  resolvePocketName?: PocketNameResolver,
 ): EventRowItemData {
+  const toPocketName =
+    event.source === 'transfer' && event.toPocketId
+      ? resolvePocketName?.(event.toPocketId)
+      : undefined
   return {
     eventKey: event.key,
     ruleId: event.ruleId,
@@ -245,6 +278,7 @@ function buildRowData(
     title: event.title,
     category: event.category,
     toPocketId: event.toPocketId,
+    ...(toPocketName !== undefined ? { toPocketName } : {}),
     amount: event.amount,
     balanceAfter: event.balanceAfter,
     paid: event.paid,
@@ -272,7 +306,8 @@ export function buildTimelineItems(
   events: readonly TimelineEvent[],
   options: BuildTimelineItemsOptions,
 ): TimelineListItem[] {
-  const { criteria, selectedFilterLabel, activeFilterSummary, scheme, cache } = options
+  const { criteria, selectedFilterLabel, activeFilterSummary, scheme, cache, resolvePocketName } =
+    options
 
   if (events.length === 0) return []
 
@@ -379,16 +414,21 @@ export function buildTimelineItems(
           firstDebtDates.get(event.debtId) === event.originalDateISO)
 
       const cached = cache.rows.get(event.key)
+      const cachedPocketName =
+        event.source === 'transfer' && event.toPocketId
+          ? resolvePocketName?.(event.toPocketId)
+          : undefined
       let rowData: EventRowItemData
       if (
         cached &&
         cached.data.scheme === scheme &&
         cached.data.canTogglePaid === canTogglePaid &&
+        cached.data.toPocketName === cachedPocketName &&
         isSameRowEvent(cached.event, event)
       ) {
         rowData = cached.data
       } else {
-        rowData = buildRowData(event, canTogglePaid, scheme)
+        rowData = buildRowData(event, canTogglePaid, scheme, resolvePocketName)
         cache.rows.set(event.key, { event, data: rowData })
       }
       items.push({ key: `event:${event.key}`, type: 'eventRow', data: rowData })

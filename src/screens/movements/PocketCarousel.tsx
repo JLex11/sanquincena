@@ -1,6 +1,5 @@
 import {
   createListDataSource,
-  Image,
   List,
   type ListItem,
   type ListRenderers,
@@ -9,36 +8,41 @@ import {
   type ViewRef,
 } from 'nitro-ui-renderer'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { icons } from '../../assets/icons'
 import { Card } from '../../components/ui'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { formatCOP } from '../../domain/format'
+import { isOperatingPocket } from '../../domain/pockets'
+import type { Pocket, PocketId } from '../../domain/types'
 import { useTheme } from '../../theme/tokens'
 
 const CARD_WIDTH = 272
 
 export interface PocketCarouselProps {
-  operatingBalance: number
-  remuneratedBalance: number
-  remuneratedRateEA: number
-  projectedInterest: number
-  horizonDays: 90 | 365
-  onConfigure: () => void
+  pockets: readonly Pocket[]
+  onSelect: (pocketId: PocketId) => void
+  onCreate: () => void
 }
 
-type PocketKind = 'operating' | 'remunerated'
-
 interface PocketCardData {
-  kind: PocketKind
+  kind: 'pocket'
+  pocketId: PocketId
   title: string
   caption: string
   balance: number
   footer: string
+  isYield: boolean
   isLast: boolean
 }
 
+interface CreateCardData {
+  kind: 'create'
+  isLast: true
+}
+
+type PocketCardItem = PocketCardData | CreateCardData
+
 type PocketListTypes = {
-  pocket: PocketCardData
+  pocket: PocketCardItem
 }
 
 function ratePercentLabel(rateEA: number): string {
@@ -49,17 +53,18 @@ function PocketCard({
   data,
   width,
   height,
-  onConfigure,
+  marginRight,
+  onSelect,
 }: {
   data: PocketCardData
   width: number
   height: number
-  onConfigure: () => void
+  marginRight: number
+  onSelect: (pocketId: PocketId) => void
 }) {
   const { colors, fonts, spacing, typography } = useTheme()
   const cardRef = useRef<ViewRef | null>(null)
-  const isRemunerated = data.kind === 'remunerated'
-  const balanceColor = isRemunerated
+  const balanceColor = data.isYield
     ? colors.primary
     : data.balance < 0
       ? colors.error
@@ -67,44 +72,31 @@ function PocketCard({
 
   useAccessibility(
     cardRef,
-    isRemunerated
-      ? `Bolsillo remunerado. ${formatCOP(data.balance)}. ${data.caption} ${data.footer}. Configurar tasa.`
-      : undefined,
+    `Bolsillo ${data.title}. ${formatCOP(data.balance)}. ${data.caption}. ${data.footer}. Configurar bolsillo.`,
     'button',
     true,
     false,
-    onConfigure,
+    () => onSelect(data.pocketId),
   )
 
   return (
     <Card
       variant="surface"
       padding={spacing.lg}
-      onPress={isRemunerated ? onConfigure : undefined}
+      onPress={() => onSelect(data.pocketId)}
       viewRef={cardRef}
-      layout={{ width, height, justifyContent: 'space-between' }}
+      layout={{ width, height, justifyContent: 'space-between', marginRight }}
     >
       <View layout={{ gap: spacing.xxs }}>
-        <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-          <Text
-            color={colors.onSurface}
-            fontSize={typography.titleMd.fontSize}
-            lineHeight={typography.titleMd.lineHeight}
-            fontWeight={typography.titleMd.fontWeight}
-            numberOfLines={1}
-            layout={{ flex: 1 }}
-          >
-            {data.title}
-          </Text>
-          {isRemunerated ? (
-            <Image
-              image={icons.arrow}
-              resizeMode="contain"
-              layout={{ width: 14, height: 14 }}
-              style={{ tintColor: colors.onSurfaceVariant, rotate: 90 }}
-            />
-          ) : null}
-        </View>
+        <Text
+          color={colors.onSurface}
+          fontSize={typography.titleMd.fontSize}
+          lineHeight={typography.titleMd.lineHeight}
+          fontWeight={typography.titleMd.fontWeight}
+          numberOfLines={1}
+        >
+          {data.title}
+        </Text>
         <Text
           color={colors.onSurfaceVariant}
           fontSize={typography.bodySm.fontSize}
@@ -127,32 +119,118 @@ function PocketCard({
       </Text>
 
       <Text
-        color={isRemunerated ? colors.primary : colors.onSurfaceVariant}
+        color={data.isYield ? colors.primary : colors.onSurfaceVariant}
         fontSize={typography.bodySm.fontSize}
         lineHeight={typography.bodySm.lineHeight}
         fontWeight={typography.bodySm.fontWeight}
         numberOfLines={1}
       >
-        {data.footer}
+        {`${data.footer} ›`}
       </Text>
     </Card>
+  )
+}
+
+function CreatePocketCard({
+  width,
+  height,
+  marginRight,
+  onCreate,
+}: {
+  width: number
+  height: number
+  marginRight: number
+  onCreate: () => void
+}) {
+  const { colors, spacing, typography } = useTheme()
+  const cardRef = useRef<ViewRef | null>(null)
+
+  useAccessibility(cardRef, 'Nuevo bolsillo. Crear bolsillo', 'button', true, false, onCreate)
+
+  return (
+    <Card
+      variant="low"
+      padding={spacing.lg}
+      onPress={onCreate}
+      viewRef={cardRef}
+      layout={{ width, height, justifyContent: 'space-between', marginRight }}
+    >
+      <View layout={{ gap: spacing.xxs }}>
+        <Text
+          color={colors.onSurface}
+          fontSize={typography.titleMd.fontSize}
+          lineHeight={typography.titleMd.lineHeight}
+          fontWeight={typography.titleMd.fontWeight}
+          numberOfLines={1}
+        >
+          Nuevo bolsillo
+        </Text>
+        <Text
+          color={colors.onSurfaceVariant}
+          fontSize={typography.bodySm.fontSize}
+          lineHeight={typography.bodySm.lineHeight}
+          fontWeight={typography.bodySm.fontWeight}
+          numberOfLines={1}
+        >
+          Separa tu dinero por objetivo
+        </Text>
+      </View>
+
+      <Text
+        color={colors.primary}
+        fontSize={typography.titleMd.fontSize}
+        lineHeight={typography.titleLg.lineHeight}
+        fontWeight={typography.titleMd.fontWeight}
+        numberOfLines={1}
+      >
+        Crear bolsillo +
+      </Text>
+
+      <Text
+        color={colors.onSurfaceVariant}
+        fontSize={typography.bodySm.fontSize}
+        lineHeight={typography.bodySm.lineHeight}
+        fontWeight={typography.bodySm.fontWeight}
+        numberOfLines={1}
+      >
+        Toca para empezar
+      </Text>
+    </Card>
+  )
+}
+
+function isPocketCardContentEqual(oldItem: PocketCardItem, newItem: PocketCardItem): boolean {
+  if (oldItem === newItem) return true
+  if (oldItem.kind !== newItem.kind) return false
+  if (oldItem.kind === 'create') return true
+  if (newItem.kind === 'create') return false
+  return (
+    oldItem.pocketId === newItem.pocketId &&
+    oldItem.title === newItem.title &&
+    oldItem.caption === newItem.caption &&
+    oldItem.balance === newItem.balance &&
+    oldItem.footer === newItem.footer &&
+    oldItem.isYield === newItem.isYield &&
+    oldItem.isLast === newItem.isLast
   )
 }
 
 /**
  * Horizontal pocket cards inside the vertical screen list. The next card peeks
  * on purpose; it is the only scroll affordance, so no edge gradients are added.
+ *
+ * Rows are content-compared by the data source so a balance change only rebinds
+ * the affected card; the rest keep their recycled native views.
  */
-export function PocketCarousel({
-  operatingBalance,
-  remuneratedBalance,
-  remuneratedRateEA,
-  projectedInterest,
-  horizonDays,
-  onConfigure,
-}: PocketCarouselProps) {
+export function PocketCarousel({ pockets, onSelect, onCreate }: PocketCarouselProps) {
   const { spacing, typography } = useTheme()
-  const [dataSource] = useState(() => createListDataSource<PocketListTypes>())
+  const [dataSource] = useState(() =>
+    createListDataSource<PocketListTypes>({
+      isContentEqualByType: {
+        pocket: (oldItem, newItem) => isPocketCardContentEqual(oldItem.data, newItem.data),
+      },
+    }),
+  )
   const gap = spacing.md
   const cardHeight =
     Math.ceil(
@@ -167,57 +245,60 @@ export function PocketCarousel({
     ) + spacing.xs
 
   const items = useMemo<ListItem<PocketListTypes, 'pocket'>[]>(() => {
-    const horizonLabel = horizonDays === 90 ? '90 días' : '12 meses'
-    return [
-      {
+    const visiblePockets = pockets.filter((pocket) => pocket.archived !== true)
+    const cards: ListItem<PocketListTypes, 'pocket'>[] = visiblePockets.map((pocket) => {
+      const isOperating = isOperatingPocket(pocket)
+      const isYield = !isOperating && pocket.rateEA > 0
+      return {
         type: 'pocket',
-        key: 'operating',
+        key: pocket.id,
         width: CARD_WIDTH + gap,
         data: {
-          kind: 'operating',
-          title: 'Cuenta operativa',
-          caption: '0% E.A.',
-          balance: operatingBalance,
-          footer: 'Gastos del día a día',
+          kind: 'pocket',
+          pocketId: pocket.id,
+          title: pocket.name,
+          caption: isOperating
+            ? '0% E.A.'
+            : pocket.rateEA > 0
+              ? `${ratePercentLabel(pocket.rateEA)}% E.A.`
+              : 'Sin rendimiento',
+          balance: pocket.balance,
+          footer: isOperating ? 'Gastos del día a día' : 'Saldo disponible',
+          isYield,
           isLast: false,
         },
-      },
-      {
-        type: 'pocket',
-        key: 'remunerated',
-        width: CARD_WIDTH,
-        data: {
-          kind: 'remunerated',
-          title: 'Bolsillo remunerado',
-          caption: `${ratePercentLabel(remuneratedRateEA)}% E.A.`,
-          balance: remuneratedBalance,
-          footer: `${formatCOP(projectedInterest, { compact: true, signed: true })} est. en ${horizonLabel}`,
-          isLast: true,
-        },
-      },
-    ]
-  }, [gap, horizonDays, operatingBalance, projectedInterest, remuneratedBalance, remuneratedRateEA])
+      }
+    })
+    cards.push({
+      type: 'pocket',
+      key: 'create',
+      width: CARD_WIDTH,
+      data: { kind: 'create', isLast: true },
+    })
+    return cards
+  }, [gap, pockets])
 
   const renderers = useMemo<ListRenderers<PocketListTypes>>(
     () => ({
-      pocket: ({ item }) => (
-        <View
-          layout={{
-            width: item.data.isLast ? CARD_WIDTH : CARD_WIDTH + gap,
-            paddingRight: item.data.isLast ? 0 : gap,
-            justifyContent: 'center',
-          }}
-        >
+      pocket: ({ item }) =>
+        item.data.kind === 'create' ? (
+          <CreatePocketCard
+            width={CARD_WIDTH}
+            height={cardHeight}
+            marginRight={0}
+            onCreate={onCreate}
+          />
+        ) : (
           <PocketCard
             data={item.data}
             width={CARD_WIDTH}
             height={cardHeight}
-            onConfigure={onConfigure}
+            marginRight={gap}
+            onSelect={onSelect}
           />
-        </View>
-      ),
+        ),
     }),
-    [cardHeight, gap, onConfigure],
+    [cardHeight, gap, onSelect, onCreate],
   )
 
   useLayoutEffect(() => {
@@ -230,7 +311,7 @@ export function PocketCarousel({
         dataSource={dataSource}
         renderers={renderers}
         horizontal
-        estimatedItemSize={CARD_WIDTH}
+        estimatedItemSize={CARD_WIDTH + gap}
         showsHorizontalScrollIndicator={false}
         showsVerticalScrollIndicator={false}
         layout={{ flex: 0, flexShrink: 0, width: '100%', height: cardHeight }}

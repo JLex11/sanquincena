@@ -1,5 +1,6 @@
 import { generateDebtSchedule } from '../../amortization'
 import { addDaysISO, daysBetweenISO, daysInMonth, formatCOP, formatSpanishDate } from '../../format'
+import { activePockets } from '../../pockets'
 import { projectCashFlow } from '../../projection'
 import type { FinancialState, ProjectionResult } from '../../types'
 import { comparisonPeriodFor, rangeLabel } from './comparison'
@@ -783,15 +784,20 @@ function buildBreakdown(spec: QuerySpec, state: FinancialState, todayISO: string
 }
 
 function buildBalance(state: FinancialState): ChatAnswer {
-  const operating = finiteOrZero(state.pockets.operatingBalance)
-  const remunerated = finiteOrZero(state.pockets.remuneratedBalance)
-  const total = finiteOrZero(operating + remunerated)
+  const pockets = activePockets(state)
+  const total = safeSum(pockets.map((pocket) => finiteOrZero(pocket.balance)))
+  const caption =
+    pockets.length === 0
+      ? 'Sin bolsillos activos'
+      : pockets
+          .map((pocket) => `${pocket.name} ${formatCOP(finiteOrZero(pocket.balance))}`)
+          .join(' · ')
   return {
     kind: 'metric',
     title: 'Saldo real',
     overline: 'Hoy',
     amount: total,
-    caption: `Operativa ${formatCOP(operating)} · Remunerada ${formatCOP(remunerated)}`,
+    caption,
     filter: {},
   }
 }

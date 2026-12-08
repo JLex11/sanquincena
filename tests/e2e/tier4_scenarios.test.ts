@@ -5,6 +5,7 @@ import {
   exportBackupJson,
   importBackupJson,
 } from '../../src/domain/backup'
+import { pocketBalance } from '../../src/domain/pockets'
 import { projectCashFlow } from '../../src/domain/projection'
 import { reconcileRealBalanceToday } from '../../src/domain/reconciliation'
 import type { AppPreferences, DailyProjectionPoint, FinancialState } from '../../src/domain/types'
@@ -22,9 +23,28 @@ import {
   makeTransfer,
 } from './helpers'
 
-function pointRemunerated(p: DailyProjectionPoint): number {
-  const rec = p as unknown as Record<string, unknown>
-  return (rec.remuneratedBalance ?? rec.remunerated) as number
+function pointPocketBalance(p: DailyProjectionPoint, pocketId: string): number {
+  return p.pocketBalances[pocketId] ?? 0
+}
+
+/** Sets balances by pocket id on the dynamic v3 pocket list. */
+function setPocketBalance(
+  state: FinancialState,
+  pocketId: string,
+  balance: number,
+  rateEA?: number,
+): void {
+  let found = false
+  state.pockets = state.pockets.map((pocket) => {
+    if (pocket.id !== pocketId) return pocket
+    found = true
+    return { ...pocket, balance, ...(rateEA === undefined ? {} : { rateEA }) }
+  })
+  if (!found) throw new Error(`Missing pocket ${pocketId}`)
+}
+
+function addPocketBalance(state: FinancialState, pocketId: string, delta: number): void {
+  setPocketBalance(state, pocketId, pocketBalance(state, pocketId) + delta)
 }
 
 function resolveRepositoryAdapter() {
@@ -56,11 +76,8 @@ describe('Tier 4 — Real-World 12-Month Colombian User Scenarios (Scenarios 1..
     const startDateISO = '2026-01-01'
     const state = makeEmptyState(startDateISO)
     state.initialized = true
-    state.pockets = {
-      operatingBalance: 1_200_000,
-      remuneratedBalance: 3_000_000,
-      remuneratedRateEA: 0.11,
-    }
+    setPocketBalance(state, 'operating', 1_200_000)
+    setPocketBalance(state, 'remunerated', 3_000_000, 0.11)
     state.liquidityFloor = 1_500_000
     state.rules = [
       makeRule({
@@ -166,7 +183,7 @@ describe('Tier 4 — Real-World 12-Month Colombian User Scenarios (Scenarios 1..
     expectClose(simExtra.interestSaved, 99_294, 50)
 
     // Step 3: Record $900.000 extra payment deducted from operating pocket on Jan 1
-    state.pockets.operatingBalance -= 900_000
+    addPocketBalance(state, 'operating', -900_000)
     card.balance -= 900_000
     card.extraPayments.push({
       id: 'ep-1',
@@ -190,11 +207,8 @@ describe('Tier 4 — Real-World 12-Month Colombian User Scenarios (Scenarios 1..
 
     const state = makeEmptyState(startDateISO)
     state.initialized = true
-    state.pockets = {
-      operatingBalance: 2_500_000,
-      remuneratedBalance: 1_000_000,
-      remuneratedRateEA: 0.1,
-    }
+    setPocketBalance(state, 'operating', 2_500_000)
+    setPocketBalance(state, 'remunerated', 1_000_000, 0.1)
     state.liquidityFloor = 1_500_000
     state.rules = [
       makeRule({
@@ -321,11 +335,8 @@ describe('Tier 4 — Real-World 12-Month Colombian User Scenarios (Scenarios 1..
   test('Scenario 3: Mid-month bank reconciliation + skipped/moved exceptions + paid toggle tracking', () => {
     const startDateISO = '2026-04-15'
     let state = makeEmptyState(startDateISO)
-    state.pockets = {
-      operatingBalance: 900_000,
-      remuneratedBalance: 1_500_000,
-      remuneratedRateEA: 0.105,
-    }
+    setPocketBalance(state, 'operating', 900_000)
+    setPocketBalance(state, 'remunerated', 1_500_000, 0.105)
     state.liquidityFloor = 1_200_000
     state.rules = [
       makeRule({
@@ -366,10 +377,30 @@ describe('Tier 4 — Real-World 12-Month Colombian User Scenarios (Scenarios 1..
       }),
     ]
 
-    state = reconcileRealBalanceToday(state, { operatingBalance: 2_400_000 }, startDateISO)
-    expect(state.pockets.operatingBalance).toBe(2_400_000)
-    expect(state.pockets.remuneratedBalance).toBe(1_500_000)
+    state = reconcileRealBalanceToday(
+      state,
+      { pocketBalances: { operating: 2_400_000 } },
+      startDateISO,
+    )
+    expect(pocketBalance(state, 'operating')).toBe(2_400_000)
+    expect(pocketBalance(state, 'remunerated')).toBe(1_500_000)
     expect(typeof state.lastReconciledAt).toBe('string')
+
+    // The adjustment is mirrored in the ledger as per-pocket signed deltas.
+    const adjustment = state.ledger?.[(state.ledger?.length ?? 0) - 1]
+    expect(adjustment?.kind).toBe('balance_adjustment')
+    expect(adjustment?.pocketDeltas).toEqual({ operating: 1_500_000 })
+    expect(adjustment?.amount).toBe(1_500_000)
+
+    // Recovering the total balance keeps the other pockets and only realigns operating.
+    const totalReconciled = reconcileRealBalanceToday(
+      state,
+      { totalBalance: 3_900_000 },
+      startDateISO,
+    )
+    expect(pocketBalance(totalReconciled, 'operating')).toBe(2_400_000)
+    expect(pocketBalance(totalReconciled, 'remunerated')).toBe(1_500_000)
+    state = totalReconciled
 
     state.exceptions['serv:2026-04-18'] = {
       key: 'serv:2026-04-18',
@@ -414,11 +445,8 @@ describe('Tier 4 — Real-World 12-Month Colombian User Scenarios (Scenarios 1..
     const startDateISO = '2026-01-01'
     const state = makeEmptyState(startDateISO)
     state.initialized = true
-    state.pockets = {
-      operatingBalance: 3_000_000,
-      remuneratedBalance: 2_000_000,
-      remuneratedRateEA: 0.11,
-    }
+    setPocketBalance(state, 'operating', 3_000_000)
+    setPocketBalance(state, 'remunerated', 2_000_000, 0.11)
     state.liquidityFloor = 1_000_000
     state.rules = [
       makeRule({
@@ -494,7 +522,7 @@ describe('Tier 4 — Real-World 12-Month Colombian User Scenarios (Scenarios 1..
 
     const withTransferProj = projectCashFlow(state, { startDateISO, horizonDays: 365 })
     const lastPt = withTransferProj.points[withTransferProj.points.length - 1]
-    expectClose(pointRemunerated(lastPt), 6_363_711, 2_500)
+    expectClose(pointPocketBalance(lastPt, 'remunerated'), 6_363_711, 2_500)
     expectClose(withTransferProj.projectedTotalInterestEarned, 363_711, 2_500)
     expect(
       withTransferProj.projectedTotalInterestEarned - noTransferProj.projectedTotalInterestEarned,
@@ -509,11 +537,8 @@ describe('Tier 4 — Real-World 12-Month Colombian User Scenarios (Scenarios 1..
     const stateA = makeEmptyState(startDateISO)
     stateA.initialized = true
     stateA.lastReconciledAt = '2026-01-01T14:30:00Z'
-    stateA.pockets = {
-      operatingBalance: 2_150_000,
-      remuneratedBalance: 6_500_000,
-      remuneratedRateEA: 0.115,
-    }
+    setPocketBalance(stateA, 'operating', 2_150_000)
+    setPocketBalance(stateA, 'remunerated', 6_500_000, 0.115)
     stateA.liquidityFloor = 1_800_000
     stateA.rules = [
       makeRule({
@@ -626,14 +651,15 @@ describe('Tier 4 — Real-World 12-Month Colombian User Scenarios (Scenarios 1..
       horizonDays: 365,
     })
     const exportedJson = exportBackupJson(stateA, prefsA)
+    expect((JSON.parse(exportedJson) as { schemaVersion: number }).schemaVersion).toBe(3)
 
     // Total reset on Device A
     kvA.clearAll()
     saveState(kvA, createEmptyFinancialState(startDateISO))
     const resetState = loadState(kvA, startDateISO)
     expect(resetState.initialized).toBe(false)
-    expect(resetState.pockets.operatingBalance).toBe(0)
-    expect(resetState.pockets.remuneratedBalance).toBe(0)
+    expect(pocketBalance(resetState, 'operating')).toBe(0)
+    expect(pocketBalance(resetState, 'remunerated')).toBe(0)
     expect(resetState.rules).toEqual([])
     expect(resetState.debts).toEqual([])
     expect(resetState.receivables).toEqual([])
@@ -643,6 +669,12 @@ describe('Tier 4 — Real-World 12-Month Colombian User Scenarios (Scenarios 1..
     const kvB = createMemoryStore()
     saveState(kvB, createEmptyFinancialState(startDateISO))
     expect(importBackupJson('{corrupt').ok).toBe(false)
+    // v1/v2 documents are rejected, there is no migration path into v3.
+    const legacyV2 = JSON.stringify({
+      ...(JSON.parse(exportedJson) as Record<string, unknown>),
+      schemaVersion: 2,
+    })
+    expect(importBackupJson(legacyV2).ok).toBe(false)
     expect(loadState(kvB, startDateISO).initialized).toBe(false)
 
     const imported = importBackupJson(exportedJson)
@@ -654,6 +686,8 @@ describe('Tier 4 — Real-World 12-Month Colombian User Scenarios (Scenarios 1..
 
     const restoredState = loadState(kvB, startDateISO)
     const restoredPrefs = loadPrefs(kvB)
+    expect(restoredState.schemaVersion).toBe(3)
+    expect(restoredState.pockets).toEqual(stateA.pockets)
     expect(restoredState).toEqual(stateA)
     expect(restoredPrefs).toEqual(prefsA)
 
@@ -665,11 +699,8 @@ describe('Tier 4 — Real-World 12-Month Colombian User Scenarios (Scenarios 1..
     const startDateISO = '2026-02-01'
     const state = makeEmptyState(startDateISO)
     state.initialized = true
-    state.pockets = {
-      operatingBalance: 2_500_000,
-      remuneratedBalance: 500_000,
-      remuneratedRateEA: 0.1,
-    }
+    setPocketBalance(state, 'operating', 2_500_000)
+    setPocketBalance(state, 'remunerated', 500_000, 0.1)
     state.liquidityFloor = 1_200_000
     state.rules = [
       makeRule({

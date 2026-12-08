@@ -7,7 +7,7 @@ Aplicación nativa de proyección financiera personal para Android e iOS, constr
 - **Resumen y proyección**: saldo real de hoy, proyección de caja a 90 días o 12 meses, simulación de escenarios y piso de liquidez.
 - **Línea temporal**: ingresos y gastos proyectados, marcado de ocurrencias pagadas y excepciones puntuales.
 - **Deudas y por cobrar**: cuotas, abonos extra, simulación de pagos y seguimiento de cuentas por cobrar.
-- **Movimientos y bolsillos**: reglas recurrentes, bolsillo operativo y remunerado con tasa EA, y transferencias entre bolsillos.
+- **Movimientos y bolsillos**: reglas recurrentes, bolsillos ilimitados con nombre y tasa E.A. propia (la cuenta operativa es la base protegida), archivado con historial y transferencias entre cualquier par de bolsillos.
 - **Alta rápida**: botón flotante en las pestañas principales para crear un gasto o ingreso, una deuda, una cuenta por cobrar o una transferencia.
 - **Burbuja flotante (Android)**: con el permiso "Mostrar sobre otras apps", una burbuja arrastrable abre el mismo menú de alta rápida y sus hojas sobre cualquier app, sin abrir SanQuincena por completo. Se activa en Perfil y requiere una notificación permanente.
 - **Comprobantes compartidos (Android)**: comparte una o varias imágenes desde otra app y SanQuincena las recibe para revisarlas y registrarlas.

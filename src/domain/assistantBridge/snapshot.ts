@@ -1,9 +1,19 @@
 import { daysInMonth } from '../format'
 import { summarizeLedger } from '../ledger'
+import {
+  DEFAULT_REMUNERATED_POCKET_ID,
+  getPocket,
+  OPERATING_POCKET_ID,
+  pocketBalance,
+  primaryYieldPocket,
+  totalPocketBalance,
+} from '../pockets'
 import type { FinancialState, ProjectionResult, TimelineEvent } from '../types'
 import {
   ASSISTANT_BRIDGE_SCHEMA_VERSION,
   type AssistantDebtSnapshot,
+  type AssistantPocketSnapshot,
+  type AssistantPocketSnapshotItem,
   type AssistantSnapshotV1,
   type AssistantUpcomingItemSnapshot,
   DEFAULT_ASSISTANT_CATEGORIES,
@@ -56,6 +66,49 @@ function isUpcomingObligation(event: TimelineEvent): boolean {
   if (event.kind === 'transfer') return false
   if (event.source === 'yield' || event.source === 'transfer') return false
   return Number.isFinite(event.amount) && Math.abs(event.amount) > 0
+}
+
+function safeRate(rateEA: number): number {
+  return Number.isFinite(rateEA) ? rateEA : 0
+}
+
+/**
+ * Legacy "remunerated" rate: the built-in rewarded pocket when it still exists
+ * and is active, otherwise the first active pocket that actually yields.
+ */
+function legacyRemuneratedRateEA(state: FinancialState): number {
+  const legacy = getPocket(state, DEFAULT_REMUNERATED_POCKET_ID)
+  if (legacy && legacy.archived !== true && legacy.rateEA > 0) return safeRate(legacy.rateEA)
+  const yieldPocket = primaryYieldPocket(state)
+  return yieldPocket ? safeRate(yieldPocket.rateEA) : 0
+}
+
+function buildPocketItems(state: FinancialState): AssistantPocketSnapshotItem[] {
+  return state.pockets.map((pocket) => ({
+    id: pocket.id,
+    name: pocket.name.trim() || 'Bolsillo',
+    balance: roundCOP(pocket.balance),
+    rateEA: safeRate(pocket.rateEA),
+    archived: pocket.archived === true,
+  }))
+}
+
+/**
+ * Compatibility summary for the frozen native contract: `operatingBalance` is
+ * the operating pocket and `totalBalance` the sum of active pockets, so
+ * `remuneratedBalance` stays total minus operating as native expects.
+ */
+function buildPocketsSnapshot(state: FinancialState): AssistantPocketSnapshot {
+  const operatingBalance = roundCOP(pocketBalance(state, OPERATING_POCKET_ID))
+  const totalBalance = roundCOP(totalPocketBalance(state))
+  const remuneratedBalance = roundCOP(totalBalance - operatingBalance)
+  return {
+    operatingBalance,
+    remuneratedBalance,
+    totalBalance,
+    remuneratedRateEA: legacyRemuneratedRateEA(state),
+    items: buildPocketItems(state),
+  }
 }
 
 function buildDebtsSnapshot(state: FinancialState): AssistantDebtSnapshot[] {
@@ -118,22 +171,13 @@ export function buildAssistantSnapshot(
       a.scheduledDateISO.localeCompare(b.scheduledDateISO) || a.title.localeCompare(b.title),
   )
 
-  const operatingBalance = roundCOP(state.pockets.operatingBalance)
-  const remuneratedBalance = roundCOP(state.pockets.remuneratedBalance)
   const firstBreach = projection.floorBreaches[0]
 
   return {
     schemaVersion: ASSISTANT_BRIDGE_SCHEMA_VERSION,
     generatedAtISO,
     todayISO,
-    pockets: {
-      operatingBalance,
-      remuneratedBalance,
-      totalBalance: operatingBalance + remuneratedBalance,
-      remuneratedRateEA: Number.isFinite(state.pockets.remuneratedRateEA)
-        ? state.pockets.remuneratedRateEA
-        : 0,
-    },
+    pockets: buildPocketsSnapshot(state),
     liquidityFloor: roundCOP(state.liquidityFloor),
     floorBreach: firstBreach
       ? {

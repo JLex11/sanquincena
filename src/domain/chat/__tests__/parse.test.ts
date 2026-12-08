@@ -377,7 +377,7 @@ describe('parseChatMessage · handoffs', () => {
 
     expect(result.intent).toBe('transfer_pockets')
     if (handoff?.intent !== 'transfer_pockets') throw new Error('expected a transfer handoff')
-    expect(handoff.prefill).toEqual({ from: 'operating', amount: 200_000 })
+    expect(handoff.prefill).toEqual({ from: 'operating', to: 'remunerated', amount: 200_000 })
     expect(handoff.label).toBe('Transferencia $200.000 · Operativa → Remunerado')
   })
 
@@ -463,6 +463,34 @@ describe('parseChatMessage · handoffs', () => {
 
     expect(result.intent).toBe('transfer_pockets')
     if (handoff?.intent !== 'transfer_pockets') throw new Error('expected a transfer handoff')
-    expect(handoff.prefill).toEqual({ from: 'operating', amount: 200_000 })
+    expect(handoff.prefill).toEqual({ from: 'operating', to: 'remunerated', amount: 200_000 })
+  })
+
+  test('resolves a user-named destination pocket from the active pockets', () => {
+    const pockets = [
+      {
+        id: 'operating',
+        name: 'Cuenta operativa',
+        balance: 0,
+        rateEA: 0,
+        system: true,
+        createdAtISO: TODAY,
+      },
+      {
+        id: 'pk-1',
+        name: 'Ahorro viaje',
+        balance: 0,
+        rateEA: 0.12,
+        createdAtISO: TODAY,
+      },
+    ]
+    const result = parseChatMessage('pasa 200 mil a ahorro viaje', { todayISO: TODAY, pockets })
+    const handoff = result.handoff
+
+    expect(result.intent).toBe('transfer_pockets')
+    expect(result.entities.pockets[0]?.pocketId).toBe('pk-1')
+    if (handoff?.intent !== 'transfer_pockets') throw new Error('expected a transfer handoff')
+    expect(handoff.prefill).toEqual({ from: 'operating', to: 'pk-1', amount: 200_000 })
+    expect(handoff.label).toBe('Transferencia $200.000 · Cuenta operativa → Ahorro viaje')
   })
 })

@@ -38,6 +38,7 @@ import { useAccessibility } from '../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import { generateDebtSchedule } from '../../domain/amortization'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
+import { activePockets, pocketName, totalPocketBalance } from '../../domain/pockets'
 import type { ResumenStackParamList, StackNavigationProp } from '../../navigation/types'
 import {
   useActiveScenarioName,
@@ -275,6 +276,8 @@ export function ResumenScreen() {
   const totalRef = useRef<ViewDefinitionMap['Text']['view'] | null>(null)
   const chartDateRef = useRef<ViewDefinitionMap['Text']['view'] | null>(null)
 
+  const totalToday = useMemo(() => totalPocketBalance(state), [state])
+
   const flushScrubIndex = useCallback(() => {
     scrubDebounceRef.current = null
     const pending = pendingScrubIndexRef.current
@@ -321,7 +324,7 @@ export function ResumenScreen() {
         ? showSimulation && readout.simulatedTotal !== undefined
           ? readout.simulatedTotal
           : readout.total
-        : state.pockets.operatingBalance + state.pockets.remuneratedBalance
+        : totalToday
       if (dateRef.current) {
         dateRef.current.text = readout
           ? formatScrubDate(readout.dateISO)
@@ -339,15 +342,7 @@ export function ResumenScreen() {
           : 'Desliza o toca la curva'
       }
     },
-    [
-      colors.error,
-      colors.onSurface,
-      simulation.enabled,
-      simulatedProjection,
-      state.pockets.operatingBalance,
-      state.pockets.remuneratedBalance,
-      todayISO,
-    ],
+    [colors.error, colors.onSurface, simulation.enabled, simulatedProjection, todayISO, totalToday],
   )
 
   const handleScrubChange = useCallback(
@@ -396,9 +391,7 @@ export function ResumenScreen() {
     clearScrubIndex()
   }, [clearScrubIndex, projection.points, simulatedProjection?.points])
 
-  const totalToday = state.pockets.operatingBalance + state.pockets.remuneratedBalance
-  const projectionStartingTotal =
-    Math.round(state.pockets.operatingBalance) + Math.round(state.pockets.remuneratedBalance)
+  const projectionStartingTotal = Math.round(totalPocketBalance(state))
   const usableSimulation =
     simulatedProjection && !simulatedProjection.error ? simulatedProjection : null
   const activeProjection = usableSimulation ?? projection
@@ -466,6 +459,20 @@ export function ResumenScreen() {
     () => indexTimelineEventsByDate(activeProjection.timelineEvents),
     [activeProjection.timelineEvents],
   )
+
+  // The projected yield is an aggregate across every pocket, so it is only
+  // shown once, next to the first active pocket that actually earns interest.
+  const pocketRows = useMemo(() => {
+    const pockets = activePockets(state)
+    const firstYieldId = pockets.find((pocket) => pocket.rateEA > 0)?.id ?? null
+    return pockets.map((pocket) => ({
+      id: pocket.id,
+      name: pocketName(state, pocket.id),
+      rateEA: pocket.rateEA,
+      balance: pocket.balance,
+      showProjectedYield: pocket.id === firstYieldId,
+    }))
+  }, [state])
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.background }}>
@@ -900,52 +907,58 @@ export function ResumenScreen() {
           )}
 
           <Card variant="surface" padding={0}>
-            <View
-              layout={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                paddingHorizontal: spacing.lg,
-                paddingRight: spacing.lg + QUICK_ADD_FAB_SIZE,
-                paddingVertical: spacing.md,
-                gap: spacing.md,
-              }}
-            >
-              <View layout={{ flex: 1, gap: spacing.xxs }}>
-                <Text
-                  color={colors.onSurface}
-                  fontSize={typography.titleMd.fontSize}
-                  lineHeight={typography.titleMd.lineHeight}
-                  fontWeight={typography.titleMd.fontWeight}
-                  numberOfLines={1}
+            {pocketRows.map((pocket) => (
+              <View key={pocket.id}>
+                <View
+                  layout={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    paddingHorizontal: spacing.lg,
+                    paddingRight: spacing.lg + QUICK_ADD_FAB_SIZE,
+                    paddingVertical: spacing.md,
+                    gap: spacing.md,
+                  }}
                 >
-                  Bolsillo remunerado
-                </Text>
-                <Text
-                  color={colors.onSurfaceVariant}
-                  fontSize={typography.bodySm.fontSize}
-                  lineHeight={typography.bodySm.lineHeight}
-                  fontWeight={typography.bodySm.fontWeight}
-                  numberOfLines={1}
-                >
-                  {`${(state.pockets.remuneratedRateEA * 100).toFixed(1)}% E.A. · +${formatCOP(activeProjection.projectedTotalInterestEarned, { compact: true })} rend.`}
-                </Text>
-              </View>
-              <Text
-                color={colors.primary}
-                font={fonts.tabularBold}
-                fontSize={typography.titleLg.fontSize}
-                lineHeight={typography.titleLg.lineHeight}
-                numberOfLines={1}
-              >
-                {formatCOP(state.pockets.remuneratedBalance)}
-              </Text>
-            </View>
+                  <View layout={{ flex: 1, gap: spacing.xxs }}>
+                    <Text
+                      color={colors.onSurface}
+                      fontSize={typography.titleMd.fontSize}
+                      lineHeight={typography.titleMd.lineHeight}
+                      fontWeight={typography.titleMd.fontWeight}
+                      numberOfLines={1}
+                    >
+                      {pocket.name}
+                    </Text>
+                    <Text
+                      color={colors.onSurfaceVariant}
+                      fontSize={typography.bodySm.fontSize}
+                      lineHeight={typography.bodySm.lineHeight}
+                      fontWeight={typography.bodySm.fontWeight}
+                      numberOfLines={1}
+                    >
+                      {pocket.rateEA > 0
+                        ? `${(pocket.rateEA * 100).toFixed(1)}% E.A.${pocket.showProjectedYield && activeProjection.projectedTotalInterestEarned > 0 ? ` · +${formatCOP(activeProjection.projectedTotalInterestEarned, { compact: true })} rend.` : ''}`
+                        : 'Sin rendimiento'}
+                    </Text>
+                  </View>
+                  <Text
+                    color={pocket.rateEA > 0 ? colors.primary : colors.onSurface}
+                    font={fonts.tabularBold}
+                    fontSize={typography.titleLg.fontSize}
+                    lineHeight={typography.titleLg.lineHeight}
+                    numberOfLines={1}
+                  >
+                    {formatCOP(pocket.balance)}
+                  </Text>
+                </View>
 
-            <View
-              layout={{ height: 1, marginHorizontal: spacing.lg }}
-              style={{ background: colors.outlineVariant }}
-            />
+                <View
+                  layout={{ height: 1, marginHorizontal: spacing.lg }}
+                  style={{ background: colors.outlineVariant }}
+                />
+              </View>
+            ))}
 
             <View
               layout={{

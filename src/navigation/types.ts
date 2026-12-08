@@ -17,7 +17,7 @@ import type {
   TransferHandoffPrefill,
 } from '../domain/chat/types'
 import type { MovementTemplateId } from '../domain/movementTemplates'
-import type { SimulationPatch } from '../domain/types'
+import type { PocketId, SimulationPatch } from '../domain/types'
 
 export type RootStackParamList = {
   MainTabs: undefined
@@ -96,5 +96,5 @@ export type DebtsStackParamList = {
 
 export type MovementsStackParamList = {
   MovimientosHome: undefined
-  ConfigurarBolsilloSheet: undefined
+  ConfigurarBolsilloSheet: { pocketId?: PocketId } | undefined
 }

@@ -29,20 +29,16 @@ import {
 } from '../../components/ui'
 import { formatCOP } from '../../domain/format'
 import { describeRuleSchedule } from '../../domain/frequency'
+import { pocketName, totalPocketBalance } from '../../domain/pockets'
 import { recurrenceCadenceLabel } from '../../domain/recurrence/cadence'
-import type { MovementRule } from '../../domain/types'
+import type { MovementRule, PocketId } from '../../domain/types'
 import type {
   MovementsStackParamList,
   RootStackParamList,
   StackNavigationProp,
 } from '../../navigation/types'
 import { useScreenFocused } from '../../navigation/useScreenFocused'
-import {
-  useFinancialActions,
-  useFinancialState,
-  useHorizonDays,
-  useProjection,
-} from '../../state/financialSelectors'
+import { useFinancialActions, useFinancialState } from '../../state/financialSelectors'
 import { useInbox } from '../../state/InboxStore'
 import { useReceipts } from '../../state/ReceiptStore'
 import { useRecurrence } from '../../state/RecurrenceStore'
@@ -65,11 +61,12 @@ const FILTER_OPTIONS: ReadonlyArray<SegmentedOption<RuleFilter>> = [
 
 interface RuleRowProps {
   rule: MovementRule
+  pocketLabel: string
   isLast: boolean
   onEdit: (ruleId: string) => void
 }
 
-const RuleRow = memo(function RuleRow({ rule, isLast, onEdit }: RuleRowProps) {
+const RuleRow = memo(function RuleRow({ rule, pocketLabel, isLast, onEdit }: RuleRowProps) {
   const { colors, fonts, motion, spacing, typography } = useTheme()
   const rowRef = useRef<ViewRef | null>(null)
   const onEditRef = useRef(onEdit)
@@ -108,8 +105,6 @@ const RuleRow = memo(function RuleRow({ rule, isLast, onEdit }: RuleRowProps) {
   const signedAmount = formatCOP(rule.kind === 'income' ? rule.amount : -rule.amount, {
     signed: true,
   })
-  const pocketLabel = rule.pocketId === 'remunerated' ? 'Remunerado' : 'Operativa'
-
   return (
     <View>
       <View
@@ -207,8 +202,6 @@ export function MovimientosYBolsillosScreen({
   const navigation = propNavigation ?? hookNavigation
 
   const state = useFinancialState()
-  const horizonDays = useHorizonDays()
-  const projection = useProjection('preference')
   const { confirmPocketTransfer } = useFinancialActions()
   const { pendingCount } = useInbox()
   const { openCount: receiptOpenCount } = useReceipts()
@@ -234,8 +227,12 @@ export function MovimientosYBolsillosScreen({
     (ruleId: string) => rootNavigation.navigate('MovimientoFormSheet', { ruleId }),
     [rootNavigation],
   )
-  const openPocketConfig = useCallback(
-    () => navigation.navigate('ConfigurarBolsilloSheet'),
+  const createPocket = useCallback(
+    () => navigation.navigate('ConfigurarBolsilloSheet', undefined),
+    [navigation],
+  )
+  const openPocketEditor = useCallback(
+    (pocketId: PocketId) => navigation.navigate('ConfigurarBolsilloSheet', { pocketId }),
     [navigation],
   )
   const openComprobantes = useCallback(
@@ -255,7 +252,8 @@ export function MovimientosYBolsillosScreen({
     return state.rules.filter((rule) => rule.kind === ruleFilter)
   }, [state.rules, ruleFilter])
 
-  const totalLiquidity = state.pockets.operatingBalance + state.pockets.remuneratedBalance
+  const totalLiquidity = totalPocketBalance(state)
+  const pocketNameFor = useCallback((id: PocketId) => pocketName(state, id), [state])
 
   const renderers: ListRenderers<MovementListTypes> = {
     section: ({ item }) => {
@@ -292,33 +290,46 @@ export function MovimientosYBolsillosScreen({
                   </Text>
                 </View>
 
-                <Button
-                  title="Transferir"
-                  variant="secondary"
-                  size="sm"
-                  leftIcon={
-                    <Image
-                      image={icons.arrow}
-                      layout={{ width: 14, height: 14 }}
-                      style={{ tintColor: colors.primary }}
-                    />
-                  }
-                  onPress={() => rootNavigation.navigate('TransferirBolsillosSheet')}
-                />
+                <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
+                  <Button
+                    title="Nuevo"
+                    variant="secondary"
+                    size="sm"
+                    leftIcon={
+                      <Image
+                        image={icons.plus}
+                        layout={{ width: 14, height: 14 }}
+                        style={{ tintColor: colors.onSurface }}
+                      />
+                    }
+                    onPress={createPocket}
+                  />
+                  <Button
+                    title="Transferir"
+                    variant="primary"
+                    size="sm"
+                    leftIcon={
+                      <Image
+                        image={icons.arrow}
+                        layout={{ width: 14, height: 14 }}
+                        style={{ tintColor: colors.onPrimary }}
+                      />
+                    }
+                    onPress={() => rootNavigation.navigate('TransferirBolsillosSheet')}
+                  />
+                </View>
               </View>
 
               <PocketCarousel
-                operatingBalance={state.pockets.operatingBalance}
-                remuneratedBalance={state.pockets.remuneratedBalance}
-                remuneratedRateEA={state.pockets.remuneratedRateEA}
-                projectedInterest={projection.projectedTotalInterestEarned}
-                horizonDays={horizonDays}
-                onConfigure={openPocketConfig}
+                pockets={state.pockets}
+                onSelect={openPocketEditor}
+                onCreate={createPocket}
               />
 
               <PendingTransfersCard
                 transfers={pendingTransfers}
                 onConfirm={confirmPocketTransfer}
+                pocketNameFor={pocketNameFor}
               />
             </View>
           )
@@ -406,6 +417,7 @@ export function MovimientosYBolsillosScreen({
                     <RuleRow
                       key={rule.id}
                       rule={rule}
+                      pocketLabel={pocketName(state, rule.pocketId)}
                       isLast={index === filteredRules.length - 1}
                       onEdit={editRule}
                     />

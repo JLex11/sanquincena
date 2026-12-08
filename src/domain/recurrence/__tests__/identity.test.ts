@@ -17,8 +17,7 @@ function entry(overrides: Partial<LedgerEntry> = {}): LedgerEntry {
     effectiveDateISO: '2026-01-05',
     recordedDateISO: '2026-01-05',
     amount: -45_000,
-    operatingDelta: -45_000,
-    remuneratedDelta: 0,
+    pocketDeltas: { operating: -45_000 },
     cashAffected: true,
     title: 'Café',
     category: 'Comida',
@@ -81,10 +80,10 @@ describe('entry classification', () => {
   test('derives kind and pocket', () => {
     expect(recurrenceKindFromAmount(-1)).toBe('expense')
     expect(recurrenceKindFromAmount(1)).toBe('income')
-    expect(recurrencePocketFromEntry(entry({ operatingDelta: 0, remuneratedDelta: 100_000 }))).toBe(
+    expect(recurrencePocketFromEntry(entry({ pocketDeltas: { remunerated: 100_000 } }))).toBe(
       'remunerated',
     )
-    expect(recurrencePocketFromEntry(entry({ operatingDelta: -45_000, remuneratedDelta: 0 }))).toBe(
+    expect(recurrencePocketFromEntry(entry({ pocketDeltas: { operating: -45_000 } }))).toBe(
       'operating',
     )
   })

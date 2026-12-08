@@ -3,7 +3,7 @@ import { createEmptyFinancialState, createSampleFinancialState } from '../../../
 import { appendLedgerEntry } from '../../../ledger'
 import { setOccurrencePaid } from '../../../occurrencePayment'
 import { projectCashFlow } from '../../../projection'
-import type { FinancialState, MovementRule, ProjectionResult } from '../../../types'
+import type { FinancialState, MovementRule, PocketId, ProjectionResult } from '../../../types'
 import { buildAnswer, buildSpecComparison } from '../engine'
 import type { QueryPeriod, QuerySpec } from '../types'
 
@@ -14,6 +14,12 @@ function emptyState(anchorDateISO = TODAY): FinancialState {
   const state = createEmptyFinancialState(anchorDateISO)
   state.initialized = true
   return state
+}
+
+function setPocketBalance(state: FinancialState, pocketId: PocketId, balance: number): void {
+  const pocket = state.pockets.find((item) => item.id === pocketId)
+  if (!pocket) throw new Error(`Missing pocket ${pocketId}`)
+  pocket.balance = balance
 }
 
 function decemberPeriod(): QueryPeriod {
@@ -42,7 +48,7 @@ function addExpense(
     effectiveDateISO: dateISO,
     recordedDateISO: dateISO,
     amount: -amount,
-    operatingDelta: -amount,
+    pocketDeltas: { operating: -amount },
     title,
     category,
   })
@@ -60,7 +66,7 @@ function addIncome(
     effectiveDateISO: dateISO,
     recordedDateISO: dateISO,
     amount,
-    operatingDelta: amount,
+    pocketDeltas: { operating: amount },
     title,
     category,
   })
@@ -80,7 +86,7 @@ function addReversal(
     effectiveDateISO: dateISO,
     recordedDateISO: dateISO,
     amount,
-    operatingDelta: amount,
+    pocketDeltas: { operating: amount },
     cashAffected: true,
     title: 'Reverso',
     category: 'Comida',
@@ -269,8 +275,7 @@ describe('buildAnswer · movements', () => {
       effectiveDateISO: '2026-12-03',
       recordedDateISO: '2026-12-03',
       amount: 500_000,
-      operatingDelta: -500_000,
-      remuneratedDelta: 500_000,
+      pocketDeltas: { operating: -500_000, remunerated: 500_000 },
       title: 'Ahorro',
       category: 'Transferencias',
     })
@@ -279,8 +284,7 @@ describe('buildAnswer · movements', () => {
       effectiveDateISO: '2026-12-04',
       recordedDateISO: '2026-12-04',
       amount: 5_000,
-      operatingDelta: 0,
-      remuneratedDelta: 5_000,
+      pocketDeltas: { remunerated: 5_000 },
       title: 'Rendimiento',
       category: 'Rendimientos',
     })
@@ -442,20 +446,47 @@ describe('buildAnswer · balance, debts and receivables', () => {
     expect(answer.title).toBe('Saldo real')
     expect(answer.overline).toBe('Hoy')
     expect(answer.amount).toBe(6_050_000)
-    expect(answer.caption).toBe('Operativa $1.850.000 · Remunerada $4.200.000')
+    expect(answer.caption).toBe('Cuenta operativa $1.850.000 · Bolsillo remunerado $4.200.000')
     expect(answer.filter).toEqual({})
   })
 
   test('guards a non-finite balance instead of leaking NaN', () => {
     const state = emptyState()
-    state.pockets.operatingBalance = Number.NaN
-    state.pockets.remuneratedBalance = Number.POSITIVE_INFINITY
+    setPocketBalance(state, 'operating', Number.NaN)
+    setPocketBalance(state, 'remunerated', Number.POSITIVE_INFINITY)
     const answer = buildAnswer({ kind: 'balance' }, state, TODAY, projectionFor(state))
 
     expect(answer.kind).toBe('metric')
     if (answer.kind !== 'metric') return
     expect(answer.amount).toBe(0)
-    expect(answer.caption).toBe('Operativa $0 · Remunerada $0')
+    expect(answer.caption).toBe('Cuenta operativa $0 · Bolsillo remunerado $0')
+  })
+
+  test('shows every active pocket and skips archived ones', () => {
+    const state = createSampleFinancialState(TODAY)
+    state.pockets.push({
+      id: 'pk-1',
+      name: 'Ahorro viaje',
+      balance: 300_000,
+      rateEA: 0.12,
+      createdAtISO: TODAY,
+    })
+    state.pockets.push({
+      id: 'pk-2',
+      name: 'Bolsillo viejo',
+      balance: 900_000,
+      rateEA: 0,
+      archived: true,
+      createdAtISO: TODAY,
+    })
+    const answer = buildAnswer({ kind: 'balance' }, state, TODAY, projectionFor(state))
+
+    expect(answer.kind).toBe('metric')
+    if (answer.kind !== 'metric') return
+    expect(answer.amount).toBe(6_350_000)
+    expect(answer.caption).toBe(
+      'Cuenta operativa $1.850.000 · Bolsillo remunerado $4.200.000 · Ahorro viaje $300.000',
+    )
   })
 
   test('lists active debts with the next projected payment', () => {
@@ -564,7 +595,7 @@ describe('buildAnswer · upcoming', () => {
 
   test('caps the visible events and flags hasMore', () => {
     const state = emptyState()
-    state.pockets.operatingBalance = 5_000_000
+    setPocketBalance(state, 'operating', 5_000_000)
     for (let day = 5; day <= 16; day += 1) {
       state.rules.push(
         rule({
@@ -631,7 +662,7 @@ describe('buildAnswer · projection', () => {
 
   test('samples long horizons and counts floor breaches in range', () => {
     const state = emptyState()
-    state.pockets.operatingBalance = 10_000_000
+    setPocketBalance(state, 'operating', 10_000_000)
     state.liquidityFloor = 20_000_000
     const projection = projectionFor(state, TODAY, 90)
     const answer = buildAnswer({ kind: 'projection', horizonDays: 90 }, state, TODAY, projection)
@@ -702,7 +733,7 @@ describe('buildAnswer · projection', () => {
       effectiveDateISO: '2026-12-03',
       recordedDateISO: '2026-12-03',
       amount: 10_000,
-      operatingDelta: 10_000,
+      pocketDeltas: { operating: 10_000 },
       title: 'Gasto',
       category: 'Comida',
       ...(paymentId ? { reversesId: paymentId } : {}),
@@ -723,7 +754,7 @@ describe('buildAnswer · projection', () => {
       effectiveDateISO: '2026-12-03',
       recordedDateISO: '2026-12-03',
       amount: -20_000,
-      remuneratedDelta: -20_000,
+      pocketDeltas: { remunerated: -20_000 },
       title: 'Café',
       category: 'Comida',
     })
@@ -1062,8 +1093,7 @@ function addYield(state: FinancialState, amount: number, dateISO = '2026-12-02')
     effectiveDateISO: dateISO,
     recordedDateISO: dateISO,
     amount,
-    operatingDelta: 0,
-    remuneratedDelta: amount,
+    pocketDeltas: { remunerated: amount },
     title: 'Rendimiento',
     category: 'Rendimientos',
   })

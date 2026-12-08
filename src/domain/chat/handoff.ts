@@ -1,5 +1,6 @@
 import { formatCOP } from '../format'
-import type { PocketId } from '../types'
+import { DEFAULT_REMUNERATED_POCKET_ID, OPERATING_POCKET_ID } from '../pockets'
+import type { Pocket, PocketId } from '../types'
 import { isStopword } from './lexicon'
 import type { AmountEntity, ChatHandoff, ChatIntent, DateEntity, ParsedEntities } from './types'
 
@@ -15,6 +16,11 @@ export interface ChatHandoffInput {
   title?: string
   /** 0..1 confidence about the intent itself. */
   confidence: number
+  /**
+   * Active pockets, used to resolve a mentioned name to its real id and to
+   * fall back to a yield pocket when the legacy "remunerada" no longer exists.
+   */
+  pockets?: readonly Pocket[]
 }
 
 // Intent verbs and nouns that name the action, not the concept behind it.
@@ -135,16 +141,113 @@ function extractDebtor(text: string, dates: readonly DateEntity[]): string | und
   return undefined
 }
 
+function activePocketList(pockets: readonly Pocket[] | undefined): readonly Pocket[] {
+  if (pockets === undefined) return []
+  return pockets.filter((pocket) => pocket.archived !== true)
+}
+
+/** Same policy as primaryYieldPocket(state), reading a bare pocket list. */
+function primaryYieldPocketId(pockets: readonly Pocket[]): PocketId | undefined {
+  const legacy = pockets.find(
+    (pocket) => pocket.id === DEFAULT_REMUNERATED_POCKET_ID && pocket.rateEA > 0,
+  )
+  if (legacy !== undefined) return legacy.id
+  return pockets.find((pocket) => pocket.rateEA > 0)?.id
+}
+
+function operatingIdOf(active: readonly Pocket[]): PocketId {
+  if (active.length === 0) return OPERATING_POCKET_ID
+  if (active.some((pocket) => pocket.id === OPERATING_POCKET_ID)) return OPERATING_POCKET_ID
+  return active[0]!.id
+}
+
+/**
+ * The legacy "remunerada" wording must keep working after the user renames or
+ * deletes that pocket: resolve to the yield pocket when it exists, otherwise to
+ * the operating pocket. Ids for user-named pockets already exist, so they pass
+ * through untouched.
+ */
+function resolveTransferPocketId(
+  id: PocketId,
+  active: readonly Pocket[],
+  hasPockets: boolean,
+): PocketId {
+  if (!hasPockets) return id
+  if (active.some((pocket) => pocket.id === id)) return id
+  if (id === DEFAULT_REMUNERATED_POCKET_ID) {
+    return primaryYieldPocketId(active) ?? operatingIdOf(active)
+  }
+  return operatingIdOf(active)
+}
+
+/** "de la", "desde", "del" or a withdrawal verb mark the mention as the origin. */
+const SOURCE_PREFIX_RE = /(?:^|[^a-z0-9])(?:desde|de|del)\s*(?:(?:la|el|los|las|mi|mis)\s*)?$/
+const WITHDRAWAL_BEFORE_RE = /\b(?:saca|sacar|retira|retirar)\b/
+
+function isSourceMention(text: string, start: number): boolean {
+  const prefix = text.slice(0, start)
+  return SOURCE_PREFIX_RE.test(prefix) || WITHDRAWAL_BEFORE_RE.test(prefix)
+}
+
+/**
+ * Legacy wording for callers that hand over entities without parsed pockets
+ * (and as a safety net when the alias was removed from the lexicon).
+ */
+const LEGACY_REMUNERATED_SOURCE_RE =
+  /\b(?:desde|de|del)\s+(?:la\s+)?remunerad[ao]\b|\bsaca\b[\s\S]*\bremunerad[ao]\b/
+
+function transferPocketLabel(id: PocketId, active: readonly Pocket[]): string {
+  const pocket = active.find((item) => item.id === id)
+  if (pocket !== undefined) return pocket.name
+  return id === DEFAULT_REMUNERATED_POCKET_ID ? 'Remunerado' : 'Operativa'
+}
+
 /**
  * "desde la remunerada", "de la remunerada" or "saca … remunerada" move money
- * out of the remunerated pocket. Everything else (including "a la remunerada")
- * starts in the operating pocket.
+ * out of that pocket. Everything else (including "a la remunerada") starts in
+ * the operating pocket. User-named pockets work the same way through the
+ * parsed pocket entities.
  */
-function transferSource(text: string): PocketId {
-  if (/\bdesde la remunerada\b/.test(text)) return 'remunerated'
-  if (/\bde la remunerada\b/.test(text)) return 'remunerated'
-  if (/\bsaca\b[\s\S]*\bremunerada\b/.test(text)) return 'remunerated'
-  return 'operating'
+function buildTransferHandoff(
+  input: ChatHandoffInput,
+  amount: number | undefined,
+): ChatHandoff | null {
+  // A transfer without an amount has nothing to prefill beyond the source.
+  if (amount === undefined) return null
+
+  const active = activePocketList(input.pockets)
+  const hasPockets = input.pockets !== undefined
+  const mentions = input.entities.pockets
+  const sourceMention = mentions.find((mention) => isSourceMention(input.text, mention.start))
+  const operatingId = operatingIdOf(active)
+
+  const from =
+    sourceMention !== undefined
+      ? resolveTransferPocketId(sourceMention.pocketId, active, hasPockets)
+      : LEGACY_REMUNERATED_SOURCE_RE.test(input.text)
+        ? resolveTransferPocketId(DEFAULT_REMUNERATED_POCKET_ID, active, hasPockets)
+        : operatingId
+
+  let to = operatingId
+  if (from === operatingId) {
+    const destination = mentions
+      .filter((mention) => mention !== sourceMention)
+      .map((mention) => resolveTransferPocketId(mention.pocketId, active, hasPockets))
+      .find((id) => id !== operatingId)
+    to =
+      destination ??
+      primaryYieldPocketId(active) ??
+      active.find((pocket) => pocket.id === DEFAULT_REMUNERATED_POCKET_ID)?.id ??
+      active.find((pocket) => pocket.id !== operatingId)?.id ??
+      DEFAULT_REMUNERATED_POCKET_ID
+  }
+
+  const direction = `${transferPocketLabel(from, active)} → ${transferPocketLabel(to, active)}`
+  return {
+    intent: 'transfer_pockets',
+    label: `Transferencia ${formatCOP(amount)} · ${direction}`,
+    prefill: { from, to, amount },
+  }
 }
 
 function buildDebtHandoff(input: ChatHandoffInput, amount: number | undefined): ChatHandoff | null {
@@ -185,22 +288,6 @@ function buildReceivableHandoff(
       ...(amount !== undefined ? { amount } : {}),
       ...(expectedDateISO !== undefined ? { expectedDateISO } : {}),
     },
-  }
-}
-
-function buildTransferHandoff(
-  input: ChatHandoffInput,
-  amount: number | undefined,
-): ChatHandoff | null {
-  // A transfer without an amount has nothing to prefill beyond the source.
-  if (amount === undefined) return null
-
-  const from = transferSource(input.text)
-  const direction = from === 'remunerated' ? 'Remunerado → Operativa' : 'Operativa → Remunerado'
-  return {
-    intent: 'transfer_pockets',
-    label: `Transferencia ${formatCOP(amount)} · ${direction}`,
-    prefill: { from, amount },
   }
 }
 

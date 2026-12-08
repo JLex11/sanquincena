@@ -42,7 +42,7 @@ function addExpense(
     effectiveDateISO: dateISO,
     recordedDateISO: dateISO,
     amount: -amount,
-    operatingDelta: -amount,
+    pocketDeltas: { operating: -amount },
     title,
     category,
   })
@@ -60,7 +60,7 @@ function addIncome(
     effectiveDateISO: dateISO,
     recordedDateISO: dateISO,
     amount,
-    operatingDelta: amount,
+    pocketDeltas: { operating: amount },
     title,
     category,
   })

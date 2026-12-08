@@ -1,4 +1,5 @@
 import { daysBetweenISO } from '../../format'
+import { ledgerPrimaryPocketId } from '../../ledger'
 import { projectCashFlow } from '../../projection'
 import type { FinancialState, LedgerEntry } from '../../types'
 import type { QueryLedger, QueryLedgerEntry, QueryLedgerOmissions, QueryScope } from './types'
@@ -71,12 +72,7 @@ function paidEntry(state: FinancialState, entry: LedgerEntry): QueryLedgerEntry 
     if (netEconomic === 0) return null
     signedAmount = entry.amount < 0 ? -netEconomic : netEconomic
   }
-  const pocketId =
-    entry.operatingDelta !== 0
-      ? 'operating'
-      : entry.remuneratedDelta !== 0
-        ? 'remunerated'
-        : undefined
+  const pocketId = ledgerPrimaryPocketId(entry)
   const result: QueryLedgerEntry = {
     key: `ledger-${entry.id}`,
     dateISO: entry.effectiveDateISO,

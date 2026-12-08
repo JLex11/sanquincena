@@ -7,6 +7,7 @@ import {
 } from './cardBilling'
 import { addDaysISO, daysBetweenISO } from './format'
 import { appendLedgerEntry, findOpenDebtPayment } from './ledger'
+import { applyPocketDeltas } from './pockets'
 import type {
   AppliedPlanInstallment,
   CardInstallmentPlan,
@@ -198,11 +199,9 @@ export function recordDebtInstallment(
 
   const next: FinancialState = {
     ...state,
-    pockets: {
-      ...state.pockets,
-      operatingBalance:
-        state.pockets.operatingBalance - (deductFromOperating ? effectivePayment : 0),
-    },
+    pockets: deductFromOperating
+      ? applyPocketDeltas(state.pockets, { operating: -effectivePayment })
+      : state.pockets,
     debts: state.debts.map((item) => {
       if (item.id !== debtId) return item
       const updated: Debt = {
@@ -225,7 +224,7 @@ export function recordDebtInstallment(
       effectiveDateISO: todayISO,
       recordedDateISO: todayISO,
       amount: -effectivePayment,
-      operatingDelta: deductFromOperating ? -effectivePayment : 0,
+      pocketDeltas: deductFromOperating ? { operating: -effectivePayment } : {},
       cashAffected: deductFromOperating,
       title: `Cuota ${debt.name}`,
       category: 'Deudas',
@@ -276,11 +275,9 @@ export function reverseDebtInstallment(
   const reversalDate = todayISO ?? payment.paidDateISO
   const next: FinancialState = {
     ...state,
-    pockets: {
-      ...state.pockets,
-      operatingBalance:
-        state.pockets.operatingBalance + (payment.cashDebited ? payment.payment : 0),
-    },
+    pockets: payment.cashDebited
+      ? applyPocketDeltas(state.pockets, { operating: payment.payment })
+      : state.pockets,
     debts: state.debts.map((item) =>
       item.id === debtId
         ? {
@@ -306,7 +303,7 @@ export function reverseDebtInstallment(
       effectiveDateISO: reversalDate,
       recordedDateISO: reversalDate,
       amount: payment.payment,
-      operatingDelta: payment.cashDebited ? payment.payment : 0,
+      pocketDeltas: payment.cashDebited ? { operating: payment.payment } : {},
       cashAffected: payment.cashDebited,
       title: `Reverso cuota ${debt.name}`,
       category: 'Deudas',

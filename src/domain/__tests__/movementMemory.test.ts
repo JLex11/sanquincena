@@ -10,8 +10,7 @@ function entry(
   return {
     recordedDateISO: overrides.effectiveDateISO,
     amount: -100_000,
-    operatingDelta: -100_000,
-    remuneratedDelta: 0,
+    pocketDeltas: { operating: -100_000 },
     cashAffected: true,
     title: 'Energía',
     category: 'Servicios',
@@ -71,7 +70,7 @@ describe('findLastRecordedAmount', () => {
         kind: 'rule_payment',
         effectiveDateISO: '2026-11-30',
         amount: 2_300_000,
-        operatingDelta: 2_300_000,
+        pocketDeltas: { operating: 2_300_000 },
         title: 'Salario',
         category: 'Ingresos',
       }),

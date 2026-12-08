@@ -44,7 +44,10 @@ export interface Interpretation {
 }
 
 function interpretSingleMessage(input: string, options: InterpretOptions): Interpretation {
-  const parsed = parseChatMessage(input, { todayISO: options.todayISO })
+  const parsed = parseChatMessage(input, {
+    todayISO: options.todayISO,
+    pockets: options.state.pockets,
+  })
   const projection = () =>
     options.projection ??
     projectCashFlow(options.state, {
@@ -81,7 +84,7 @@ function interpretSingleMessage(input: string, options: InterpretOptions): Inter
   }
 
   const followUp = options.lastQuery
-    ? parseFollowUp(input, options.lastQuery, options.todayISO)
+    ? parseFollowUp(input, options.lastQuery, options.todayISO, options.state.pockets)
     : null
   if (options.lastQuery && followUp) {
     const query: QuerySpec = { ...options.lastQuery, ...followUp }
