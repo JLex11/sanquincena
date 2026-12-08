@@ -4,10 +4,17 @@ Aplicación nativa de proyección financiera personal para Android e iOS, constr
 
 ## Funcionalidades
 
-- **Resumen y proyección**: saldo real de hoy, proyección de caja a 90 días o 12 meses, simulación de escenarios y piso de liquidez.
+- **Hoy**: un solo número con lo que puedes gastar al día hasta el próximo pago, los compromisos que vienen, tus metas y las alertas de atraso o colchón.
+- **Plan**: proyección de caja a 90 días o 12 meses, línea temporal, deudas, metas, prestaciones, colchón y escenarios.
+- **Plata**: cuentas/bolsillos, reglas, historial y captura de comprobantes y mensajes bancarios.
 - **Prestaciones sociales**: detecta el salario ya registrado y estima prima, cesantías, intereses, vacaciones, salario neto y liquidación final; la prima y los intereses se agendan en la línea temporal.
 - **Línea temporal**: ingresos y gastos proyectados, marcado de ocurrencias pagadas y excepciones puntuales.
-- **Deudas y por cobrar**: cuotas, abonos extra, simulación de pagos y seguimiento de cuentas por cobrar.
+- **Deudas y por cobrar**: cuotas, abonos extra, simulación de pagos, plan avalancha/bola de nieve, fecha libre de deudas y semáforo deuda/ingreso.
+- **Reparto de un ingreso extra**: cuando llega una prima, un bono o una venta, suma la plata una vez y la divide entre deuda, meta y cuenta operativa en un solo paso.
+- **Sobres y suscripciones**: límites mensuales por categoría sugeridos desde tus últimos 3 meses, progreso del gasto real y auditoría de los cobros que se repiten.
+- **Recordatorios**: avisos de pagos, corte de tarjeta, caída bajo el colchón y cierre de quincena, con notificación del sistema cuando das permiso y opción de ocultar los montos.
+- **Cierre de quincena**: resumen del período que terminó, en qué se fue la plata, pagos pendientes y una nota para la próxima.
+- **Onboarding**: fecha de pago, saldo, ingreso, pagos fijos, deuda y meta opcional en un flujo corto.
 - **Movimientos y bolsillos**: reglas recurrentes, bolsillos ilimitados con nombre y tasa E.A. propia (la cuenta operativa es la base protegida), archivado con historial y transferencias entre cualquier par de bolsillos.
 - **Alta rápida**: botón flotante en las pestañas principales para crear un gasto o ingreso, una deuda, una cuenta por cobrar o una transferencia.
 - **Burbuja flotante (Android)**: con el permiso "Mostrar sobre otras apps", una burbuja arrastrable abre el mismo menú de alta rápida y sus hojas sobre cualquier app, sin abrir SanQuincena por completo. Se activa en Perfil y requiere una notificación permanente.
