@@ -10,6 +10,7 @@ import {
 } from 'nitro-ui-renderer'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { icons } from '../../assets/icons'
+import { hapticImpact } from '../../native/haptics'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
 import { hairlineBorderLayout, hairlineBorderStyle, useTheme } from '../../theme/tokens'
 import { Button } from './Button'
@@ -228,6 +229,7 @@ export function QuickAddFab() {
     }
     setMounted(true)
     setOpen(true)
+    hapticImpact('light')
   }
 
   const actions = useMemo<ReadonlyArray<QuickAddAction>>(() => {

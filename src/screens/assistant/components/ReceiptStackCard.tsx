@@ -1,7 +1,7 @@
-import { Image, Text, View } from 'nitro-ui-renderer'
-import { useState } from 'react'
+import { Image, Text, View, type ViewRef } from 'nitro-ui-renderer'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { icons } from '../../../assets/icons'
-import { Button, Card } from '../../../components/ui'
+import { Button, Card, EnteringView } from '../../../components/ui'
 import { useAccessibility } from '../../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../../components/ui/usePressFeedback'
 import { useTodayISO } from '../../../state/financialSelectors'
@@ -124,7 +124,7 @@ function ReceiptStackRow({
   onUndo: (itemId: string) => void
   onRetry: (itemId: string) => void
 }) {
-  const { colors, fonts, radii, spacing, typography } = useTheme()
+  const { colors, fonts, motion, radii, spacing, typography } = useTheme()
   const thumbnail = useReceiptImage(item.thumbnailFileNames[0])
   const model = receiptStackRowModel(item, todayISO)
   const color = statusColor(item, colors)
@@ -145,8 +145,27 @@ function ReceiptStackRow({
     () => onOpen(item.id),
   )
 
+  // The skeleton settles into title, status and amount in place; the row keeps
+  // its instance inside the chat, so the fade follows the busy flag, not a key.
+  const rowRef = useRef<ViewRef | null>(null)
+  const previousRowRef = useRef({ id: item.id, busy: model.busy })
+  useLayoutEffect(() => {
+    const previous = previousRowRef.current
+    previousRowRef.current = { id: item.id, busy: model.busy }
+    if (previous.id !== item.id || previous.busy === model.busy) return
+    const view = rowRef.current
+    if (!view) return
+    view.opacity = 0
+    view
+      .animate(motion.stateChange, motion.curve, () => {
+        view.opacity = 1
+      })
+      .startAnimation()
+  }, [item.id, model.busy, motion.curve, motion.stateChange])
+
   return (
     <View
+      ref={rowRef}
       layout={{
         flexDirection: 'row',
         alignItems: 'center',
@@ -306,6 +325,9 @@ function ReceiptStackRow({
   )
 }
 
+/** Rows shown while the stack is collapsed; the rest enter with the disclosure. */
+const COLLAPSED_ROWS = 4
+
 /**
  * Live stack of the receipts attached from the composer. It reads the queue
  * directly from ReceiptStore, so OCR progress, auto-registration and undo are
@@ -339,8 +361,17 @@ export function ReceiptStackCard({ itemIds, onOpen }: ReceiptStackCardProps) {
   }
 
   const summary = summarizeReceiptStack(stack)
-  const visible = expanded ? stack : stack.slice(0, 4)
+  const visible = expanded ? stack : stack.slice(0, COLLAPSED_ROWS)
   const hidden = stack.length - visible.length
+  const renderRow = (item: ReceiptItem) => (
+    <ReceiptStackRow
+      item={item}
+      todayISO={todayISO}
+      onOpen={onOpen}
+      onUndo={undo}
+      onRetry={retry}
+    />
+  )
 
   return (
     <Card
@@ -380,13 +411,11 @@ export function ReceiptStackCard({ itemIds, onOpen }: ReceiptStackCardProps) {
       <View layout={{ flexDirection: 'column' }}>
         {visible.map((item, index) => (
           <View key={item.id}>
-            <ReceiptStackRow
-              item={item}
-              todayISO={todayISO}
-              onOpen={onOpen}
-              onUndo={undo}
-              onRetry={retry}
-            />
+            {index < COLLAPSED_ROWS ? (
+              renderRow(item)
+            ) : (
+              <EnteringView>{renderRow(item)}</EnteringView>
+            )}
             {index < visible.length - 1 ? (
               <View
                 layout={{ height: 1, marginLeft: 48 }}
@@ -408,7 +437,7 @@ export function ReceiptStackCard({ itemIds, onOpen }: ReceiptStackCardProps) {
         />
       ) : null}
 
-      {expanded && stack.length > 4 ? (
+      {expanded && stack.length > COLLAPSED_ROWS ? (
         <Button
           variant="ghost"
           size="sm"

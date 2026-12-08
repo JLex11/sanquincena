@@ -7,11 +7,14 @@ import {
   type TextInputChange,
   type TextInputRef,
   View,
+  type ViewRef,
 } from 'nitro-ui-renderer'
-import { type RefObject, useCallback, useEffect, useRef, useState } from 'react'
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { icons } from '../../../assets/icons'
+import { useMenuRowEntrance } from '../../../components/ui'
 import { useAccessibility } from '../../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../../components/ui/usePressFeedback'
+import { hapticImpact } from '../../../native/haptics'
 import {
   hairlineBorderLayout,
   hairlineBorderStyle,
@@ -39,11 +42,13 @@ export interface ChatComposerProps {
 interface ComposerMenuRowProps {
   label: string
   icon: ImageProps['image']
+  /** Stable position in the menu; it drives the entrance stagger. */
+  index: number
   onPress: () => void
   disabled?: boolean
 }
 
-function ComposerMenuRow({ label, icon, onPress, disabled = false }: ComposerMenuRowProps) {
+function ComposerMenuRow({ label, icon, index, onPress, disabled = false }: ComposerMenuRowProps) {
   const { colors, radii, spacing, typography } = useTheme()
   const { viewRef, gestureRecognizers } = usePressFeedback({
     enabled: !disabled,
@@ -51,6 +56,7 @@ function ComposerMenuRow({ label, icon, onPress, disabled = false }: ComposerMen
     pressedScale: 0.985,
   })
   useAccessibility(viewRef, label, 'button', !disabled, false, onPress)
+  useMenuRowEntrance(viewRef, index)
 
   return (
     <View
@@ -64,24 +70,36 @@ function ComposerMenuRow({ label, icon, onPress, disabled = false }: ComposerMen
         gap: spacing.sm,
         paddingHorizontal: spacing.sm,
       }}
-      style={{ cornerRadius: radii.md, opacity: disabled ? 0.45 : 1 }}
+      style={{ cornerRadius: radii.md }}
     >
-      <Image
-        image={icon}
-        resizeMode="contain"
-        layout={{ width: 18, height: 18 }}
-        style={{ tintColor: colors.onSurfaceVariant }}
-      />
-      <Text
-        color={colors.onSurface}
-        fontSize={typography.bodyMd.fontSize}
-        lineHeight={typography.bodyMd.lineHeight}
-        fontWeight={typography.bodyMd.fontWeight}
-        numberOfLines={1}
-        layout={{ flexShrink: 1 }}
+      {/* The row entrance animates this view's opacity, so the disabled dim
+          lives on its content instead of fighting the animation. */}
+      <View
+        layout={{
+          flex: 1,
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: spacing.sm,
+        }}
+        style={{ opacity: disabled ? 0.45 : 1 }}
       >
-        {label}
-      </Text>
+        <Image
+          image={icon}
+          resizeMode="contain"
+          layout={{ width: 18, height: 18 }}
+          style={{ tintColor: colors.onSurfaceVariant }}
+        />
+        <Text
+          color={colors.onSurface}
+          fontSize={typography.bodyMd.fontSize}
+          lineHeight={typography.bodyMd.lineHeight}
+          fontWeight={typography.bodyMd.fontWeight}
+          numberOfLines={1}
+          layout={{ flexShrink: 1 }}
+        >
+          {label}
+        </Text>
+      </View>
     </View>
   )
 }
@@ -101,8 +119,12 @@ export function ChatComposer({
   sendDisabled,
   inputRef,
 }: ChatComposerProps) {
-  const { colors, isDark, radii, spacing, typography } = useTheme()
+  const { colors, isDark, motion, radii, spacing, typography } = useTheme()
   const [menuOpen, setMenuOpen] = useState(false)
+  const [mounted, setMounted] = useState(false)
+  const menuRef = useRef<ViewRef | null>(null)
+  const plusIconRef = useRef<ViewRef | null>(null)
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const lastSyncedRef = useRef(value)
 
   useAccessibility(inputRef, 'Mensaje para el asistente', 'text', true, false, () => {})
@@ -138,15 +160,80 @@ export function ChatComposer({
   )
   const inputHeight = lines * CHAT_INPUT_LINE_HEIGHT
 
+  // The menu survives its exit: it stays mounted while it animates out and is
+  // removed by the close timer below. Reopening cancels that timer.
+  useLayoutEffect(() => {
+    if (!mounted || !menuOpen) return
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current)
+      closeTimerRef.current = null
+    }
+    const view = menuRef.current
+    if (!view) return
+    view.opacity = 0
+    view.setTranslation(0, 8, 0)
+    view
+      .animateSpring(motion.surfaceEnter, 0.85, () => {
+        view.opacity = 1
+        view.setTranslation(0, 0, 0)
+      })
+      .startAnimation()
+  }, [mounted, menuOpen, motion.surfaceEnter])
+
+  useLayoutEffect(() => {
+    if (!mounted || menuOpen) return
+    const view = menuRef.current
+    if (view) {
+      view
+        .animate(motion.surfaceExit, motion.curve, () => {
+          view.opacity = 0
+          view.setTranslation(0, 6, 0)
+        })
+        .startAnimation()
+    }
+    closeTimerRef.current = setTimeout(
+      () => {
+        closeTimerRef.current = null
+        setMounted(false)
+      },
+      motion.surfaceExit * 1000 + 30,
+    )
+  }, [mounted, menuOpen, motion.curve, motion.surfaceExit])
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current)
+    }
+  }, [])
+
+  useLayoutEffect(() => {
+    const view = plusIconRef.current
+    if (!view) return
+    const target = menuOpen ? 45 : 0
+    if (view.rotation === target) return
+    view
+      .animate(menuOpen ? motion.surfaceEnter : motion.surfaceExit, motion.curve, () => {
+        view.setRotation(target)
+      })
+      .startAnimation()
+  }, [menuOpen, motion.curve, motion.surfaceEnter, motion.surfaceExit])
+
   const toggleMenu = useCallback(() => {
-    setMenuOpen((prev) => {
-      const next = !prev
-      // Keep the menu inside the visible area: the keyboard can hide the new
-      // receipt rows on small screens.
-      if (next) inputRef.current?.blur()
-      return next
-    })
-  }, [inputRef])
+    if (menuOpen) {
+      setMenuOpen(false)
+      return
+    }
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current)
+      closeTimerRef.current = null
+    }
+    // Keep the menu inside the visible area: the keyboard can hide the new
+    // receipt rows on small screens.
+    inputRef.current?.blur()
+    setMounted(true)
+    setMenuOpen(true)
+    hapticImpact('light')
+  }, [inputRef, menuOpen])
 
   const { viewRef: plusRef, gestureRecognizers: plusRecognizers } = usePressFeedback({
     onPress: toggleMenu,
@@ -177,8 +264,9 @@ export function ChatComposer({
 
   return (
     <View layout={{ gap: spacing.sm }}>
-      {menuOpen ? (
+      {mounted ? (
         <View
+          ref={menuRef}
           layout={{
             padding: spacing.sm,
             gap: spacing.xs,
@@ -201,18 +289,21 @@ export function ChatComposer({
           </Text>
           <ComposerMenuRow
             label="Escanear con cámara"
+            index={0}
             icon={icons.camera}
             disabled={attachmentsBusy}
             onPress={() => handleMenuAction(onScanReceipt)}
           />
           <ComposerMenuRow
             label="Pegar imagen"
+            index={1}
             icon={icons.clipboard}
             disabled={attachmentsBusy}
             onPress={() => handleMenuAction(onPasteImage)}
           />
           <ComposerMenuRow
             label="Subir imágenes"
+            index={2}
             icon={icons.image}
             disabled={attachmentsBusy}
             onPress={() => handleMenuAction(onPickImages)}
@@ -234,16 +325,19 @@ export function ChatComposer({
           </Text>
           <ComposerMenuRow
             label="Cargar mensajes anteriores"
+            index={3}
             icon={icons.timeline}
             onPress={() => handleMenuAction(onLoadHistory)}
           />
           <ComposerMenuRow
             label="Abrir formulario"
+            index={4}
             icon={icons.movements}
             onPress={() => handleMenuAction(onOpenForm)}
           />
           <ComposerMenuRow
             label="Nueva conversación"
+            index={5}
             icon={icons.plus}
             onPress={() => handleMenuAction(onClear)}
           />
@@ -290,12 +384,22 @@ export function ChatComposer({
           }}
           style={{ background: colors.surfaceContainer, cornerRadius: radii.full }}
         >
-          <Image
-            image={icons.plus}
-            resizeMode="contain"
-            layout={{ width: 20, height: 20 }}
-            style={{ tintColor: colors.onSurface }}
-          />
+          <View
+            ref={plusIconRef}
+            layout={{
+              width: 20,
+              height: 20,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <Image
+              image={icons.plus}
+              resizeMode="contain"
+              layout={{ width: 20, height: 20 }}
+              style={{ tintColor: colors.onSurface }}
+            />
+          </View>
         </View>
 
         <View layout={{ flex: 1, minHeight: CHAT_BUTTON_SIZE, justifyContent: 'center' }}>

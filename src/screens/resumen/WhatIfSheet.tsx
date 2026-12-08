@@ -1,6 +1,6 @@
 import { useNavigation, useRoute } from 'nitro-ui-navigation'
 import { Image, Text, View, type ViewRef } from 'nitro-ui-renderer'
-import { type ReactNode, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { icons } from '../../assets/icons'
 import { MoneyInput } from '../../components/MoneyInput'
 import { ProjectionChart } from '../../components/ProjectionChart'
@@ -8,6 +8,7 @@ import {
   Badge,
   Button,
   Card,
+  EnteringView,
   type FieldQuickAction,
   QuickActionMenu,
   type SegmentedOption,
@@ -25,6 +26,7 @@ import { describeRuleSchedule } from '../../domain/frequency'
 import { projectCashFlow } from '../../domain/projection'
 import { ruleOccurrenceDatesBetween } from '../../domain/ruleSchedule'
 import type { FinancialState, MovementRule, SimulationPatch } from '../../domain/types'
+import { hapticNotification } from '../../native/haptics'
 import type {
   ResumenStackParamList,
   RootStackParamList,
@@ -404,7 +406,7 @@ function MetricRows({ insight }: { insight: ScenarioInsight }) {
 }
 
 function VerdictCard({ insight, chart }: { insight: ScenarioInsight; chart?: ReactNode }) {
-  const { colors, spacing, typography } = useTheme()
+  const { colors, motion, spacing, typography } = useTheme()
   const tone =
     insight.verdict === 'negative'
       ? 'error'
@@ -431,6 +433,25 @@ function VerdictCard({ insight, chart }: { insight: ScenarioInsight; chart?: Rea
             : insight.verdict === 'negative'
               ? 'Déficit'
               : 'Neutro'
+
+  // The verdict recomputes on every keystroke, so only its badge fades when the
+  // verdict itself changes: the numbers update without restarting a transition.
+  const badgeRef = useRef<ViewRef | null>(null)
+  const previousVerdictRef = useRef(insight.verdict)
+  useLayoutEffect(() => {
+    const previous = previousVerdictRef.current
+    previousVerdictRef.current = insight.verdict
+    if (previous === insight.verdict) return
+    const view = badgeRef.current
+    if (!view) return
+    view.opacity = 0
+    view
+      .animate(motion.stateChange, motion.curve, () => {
+        view.opacity = 1
+      })
+      .startAnimation()
+  }, [insight.verdict, motion.curve, motion.stateChange])
+
   return (
     <Card variant={variant} padding={spacing.md} layout={{ gap: spacing.sm }}>
       <View
@@ -450,7 +471,9 @@ function VerdictCard({ insight, chart }: { insight: ScenarioInsight; chart?: Rea
         >
           {insight.headline}
         </Text>
-        <Badge label={badge} tone={tone} size="sm" />
+        <View ref={badgeRef}>
+          <Badge label={badge} tone={tone} size="sm" />
+        </View>
       </View>
       <Text
         color={colors.onSurfaceVariant}
@@ -621,6 +644,7 @@ export function WhatIfSheet() {
   const scenarioNameRef = useRef(scenarioName)
   scenarioNameRef.current = scenarioName
   const [savedNotice, setSavedNotice] = useState<string | null>(null)
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
   const [editingActive, setEditingActive] = useState(
     simulation.enabled && route.params?.intent === undefined,
   )
@@ -654,6 +678,12 @@ export function WhatIfSheet() {
   const [delayDateISO, setDelayDateISO] = useState<string>(
     simulation.incomeDelay?.originalDateISO ?? todayISO,
   )
+
+  const savedScenarioIds = savedScenarios.map((saved) => saved.id).join('|')
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new saved list must disarm any pending delete confirmation
+  useEffect(() => {
+    setConfirmDeleteId(null)
+  }, [savedScenarioIds])
 
   const activeRules = state.rules.filter(
     (rule) => rule.active && Number.isFinite(rule.amount) && rule.amount > 0,
@@ -729,6 +759,7 @@ export function WhatIfSheet() {
     setDraft({ ...patch })
     setScenarioName(name ?? INTENT_LABELS[nextIntent])
     setSavedNotice(null)
+    setConfirmDeleteId(null)
     setSelectedDebtId(patch.extraDebtTargetId)
     setShowDebtOneTime((patch.extraDebtOneTimePayment ?? 0) > 0)
     setMonthlySign(patch.extraMonthlyIncome < 0 || patch.extraMonthlyExpense < 0 ? 'sub' : 'add')
@@ -762,6 +793,7 @@ export function WhatIfSheet() {
     setEditingActive(false)
     setScenarioName(INTENT_LABELS[next])
     setSavedNotice(null)
+    setConfirmDeleteId(null)
     setMonthlySign('add')
     if (next === 'adjust-rule') {
       const rule = adjustableRules[0]
@@ -1253,30 +1285,63 @@ export function WhatIfSheet() {
                       {`${savedInsights[index]!.headline} · margen ${formatCOP(savedInsights[index]!.margin.scenario)}`}
                     </Text>
                   ) : null}
-                  <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
-                    <Button
-                      title="Usar"
-                      variant="secondary"
-                      size="sm"
-                      onPress={() => {
-                        replaceSimulation({ ...saved.patch, enabled: true })
-                        setActiveScenarioName(saved.name)
-                        navigation.goBack()
-                      }}
-                    />
-                    <Button
-                      title="Editar"
-                      variant="ghost"
-                      size="sm"
-                      onPress={() => loadPatchIntoEditor(saved.patch, saved.name, false)}
-                    />
-                    <Button
-                      title="Borrar"
-                      variant="ghost"
-                      size="sm"
-                      onPress={() => deleteScenario(saved.id)}
-                    />
-                  </View>
+                  {confirmDeleteId === saved.id ? (
+                    <View layout={{ gap: spacing.xs }}>
+                      <Text
+                        color={colors.error}
+                        fontSize={typography.bodySm.fontSize}
+                        lineHeight={typography.bodySm.lineHeight}
+                      >
+                        Se eliminará este escenario guardado. Esta acción no se puede deshacer.
+                      </Text>
+                      <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+                        <Button
+                          title="Confirmar borrado"
+                          variant="destructive"
+                          size="sm"
+                          onPress={() => {
+                            deleteScenario(saved.id)
+                            setConfirmDeleteId(null)
+                            hapticNotification('success')
+                          }}
+                        />
+                        <Button
+                          title="Cancelar"
+                          variant="ghost"
+                          size="sm"
+                          onPress={() => setConfirmDeleteId(null)}
+                        />
+                      </View>
+                    </View>
+                  ) : (
+                    <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+                      <Button
+                        title="Usar"
+                        variant="secondary"
+                        size="sm"
+                        onPress={() => {
+                          replaceSimulation({ ...saved.patch, enabled: true })
+                          setActiveScenarioName(saved.name)
+                          navigation.goBack()
+                        }}
+                      />
+                      <Button
+                        title="Editar"
+                        variant="ghost"
+                        size="sm"
+                        onPress={() => loadPatchIntoEditor(saved.patch, saved.name, false)}
+                      />
+                      <Button
+                        title="Borrar"
+                        variant="ghost"
+                        size="sm"
+                        onPress={() => {
+                          setConfirmDeleteId(saved.id)
+                          hapticNotification('warning')
+                        }}
+                      />
+                    </View>
+                  )}
                   <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
                 </View>
               ))}
@@ -1649,9 +1714,11 @@ export function WhatIfSheet() {
           ) : null}
 
           {savedNotice !== null ? (
-            <Card variant="low" padding={spacing.md}>
-              <Text {...body}>{savedNotice}</Text>
-            </Card>
+            <EnteringView key={savedNotice}>
+              <Card variant="low" padding={spacing.md}>
+                <Text {...body}>{savedNotice}</Text>
+              </Card>
+            </EnteringView>
           ) : null}
 
           {beyondHorizon ? (

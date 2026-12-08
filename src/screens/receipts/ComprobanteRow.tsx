@@ -1,4 +1,5 @@
-import { Image, Text, View } from 'nitro-ui-renderer'
+import { Image, Text, View, type ViewRef } from 'nitro-ui-renderer'
+import { useLayoutEffect, useRef } from 'react'
 import { icons } from '../../assets/icons'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
@@ -36,7 +37,7 @@ function statusColor(item: ReceiptItem, colors: ThemePalette): string {
 }
 
 export function ComprobanteRow({ item, isLast = false, onOpen }: ComprobanteRowProps) {
-  const { colors, fonts, radii, spacing, typography } = useTheme()
+  const { colors, fonts, motion, radii, spacing, typography } = useTheme()
   const todayISO = useTodayISO()
   const thumbnail = useReceiptImage(item.thumbnailFileNames[0])
   const analysis = item.analysis
@@ -73,6 +74,24 @@ export function ComprobanteRow({ item, isLast = false, onOpen }: ComprobanteRowP
     false,
     () => onOpen(item),
   )
+
+  // The OCR settles the row in place: a recycled row keeps its instance, so the
+  // transition follows the busy flag instead of remounting the status block.
+  const statusRef = useRef<ViewRef | null>(null)
+  const previousStatusRef = useRef({ id: item.id, busy })
+  useLayoutEffect(() => {
+    const previous = previousStatusRef.current
+    previousStatusRef.current = { id: item.id, busy }
+    if (previous.id !== item.id || previous.busy === busy) return
+    const view = statusRef.current
+    if (!view) return
+    view.opacity = 0
+    view
+      .animate(motion.stateChange, motion.curve, () => {
+        view.opacity = 1
+      })
+      .startAnimation()
+  }, [busy, item.id, motion.curve, motion.stateChange])
 
   return (
     <View>
@@ -169,6 +188,7 @@ export function ComprobanteRow({ item, isLast = false, onOpen }: ComprobanteRowP
           )}
 
           <View
+            ref={statusRef}
             layout={{
               flexDirection: 'row',
               alignItems: 'center',

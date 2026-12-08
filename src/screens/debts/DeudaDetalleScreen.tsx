@@ -1,15 +1,24 @@
 import { SharedElement, useNavigation } from 'nitro-ui-navigation'
-import { ScrollView, ScrollViewContent, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
-import { useLayoutEffect, useMemo, useState } from 'react'
+import {
+  ScrollView,
+  ScrollViewContent,
+  Text,
+  useSafeAreaInsets,
+  View,
+  type ViewRef,
+} from 'nitro-ui-renderer'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { MoneyInput } from '../../components/MoneyInput'
 import {
   Badge,
   Button,
   Card,
   EmptyStateCard,
+  EnteringView,
   getFloatingBottomContentOffset,
   SegmentedControl,
   ToggleSwitch,
+  useValuePulse,
 } from '../../components/ui'
 import { generateDebtSchedule } from '../../domain/amortization'
 import {
@@ -19,6 +28,7 @@ import {
   planMonthlyRate,
 } from '../../domain/cardBilling'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
+import { hapticImpact, hapticNotification } from '../../native/haptics'
 import type {
   DebtsStackParamList,
   RootStackParamList,
@@ -72,6 +82,8 @@ export function DeudaDetalleScreen({ navigation, route }: DeudaDetalleScreenProp
   const [statementAmount, setStatementAmount] = useState(0)
 
   const debt = useMemo(() => state.debts.find((d) => d.id === debtId), [state.debts, debtId])
+  const balanceRef = useRef<ViewRef | null>(null)
+  useValuePulse(balanceRef, { value: debt?.balance, peakScale: 1.03 })
 
   useLayoutEffect(() => {
     navigation.setOptions({
@@ -143,10 +155,12 @@ export function DeudaDetalleScreen({ navigation, route }: DeudaDetalleScreenProp
         : undoDebtInstallment(debt.id)
     setConfirmation(null)
     if (!result.ok) {
+      hapticNotification('error')
       setOperationMessage(null)
       setOperationError(result.error ?? 'No fue posible completar la operación.')
       return
     }
+    hapticNotification('success')
     setOperationError(null)
     setOperationMessage(action === 'pay' ? 'Cuota registrada.' : 'Pago de cuota deshecho.')
     if (action === 'pay') {
@@ -225,14 +239,16 @@ export function DeudaDetalleScreen({ navigation, route }: DeudaDetalleScreenProp
               >
                 Saldo pendiente
               </Text>
-              <Text
-                color={isSettled ? colors.primary : colors.onSurface}
-                font={fonts.tabularBold}
-                fontSize={typography.displayLgMobile.fontSize}
-                lineHeight={typography.displayLgMobile.lineHeight}
-              >
-                {formatCOP(debt.balance)}
-              </Text>
+              <View ref={balanceRef}>
+                <Text
+                  color={isSettled ? colors.primary : colors.onSurface}
+                  font={fonts.tabularBold}
+                  fontSize={typography.displayLgMobile.fontSize}
+                  lineHeight={typography.displayLgMobile.lineHeight}
+                >
+                  {formatCOP(debt.balance)}
+                </Text>
+              </View>
             </View>
 
             <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
@@ -475,6 +491,7 @@ export function DeudaDetalleScreen({ navigation, route }: DeudaDetalleScreenProp
                 fullWidth
                 onPress={() => {
                   if (confirmation === 'pay') {
+                    hapticImpact('medium')
                     executePayment('pay')
                     return
                   }
@@ -510,6 +527,7 @@ export function DeudaDetalleScreen({ navigation, route }: DeudaDetalleScreenProp
                 fullWidth
                 onPress={() => {
                   if (confirmation === 'undo') {
+                    hapticImpact('medium')
                     executePayment('undo')
                     return
                   }
@@ -518,7 +536,11 @@ export function DeudaDetalleScreen({ navigation, route }: DeudaDetalleScreenProp
                   setConfirmation('undo')
                 }}
               />
-              {confirmation === 'undo' ? (
+            </>
+          ) : null}
+          {confirmation === 'pay' || confirmation === 'undo' ? (
+            <EnteringView key={confirmation} layout={{ gap: spacing.sm }}>
+              {confirmation === 'undo' && lastPayment ? (
                 <Text
                   color={colors.onSurfaceVariant}
                   fontSize={typography.bodySm.fontSize}
@@ -530,35 +552,37 @@ export function DeudaDetalleScreen({ navigation, route }: DeudaDetalleScreenProp
                     : 'Se restaurará el saldo anterior de la deuda. El saldo conciliado de la cuenta operativa no cambiará.'}
                 </Text>
               ) : null}
-            </>
-          ) : null}
-          {confirmation === 'pay' || confirmation === 'undo' ? (
-            <Button
-              title="Cancelar"
-              variant="ghost"
-              fullWidth
-              onPress={() => setConfirmation(null)}
-            />
+              <Button
+                title="Cancelar"
+                variant="ghost"
+                fullWidth
+                onPress={() => setConfirmation(null)}
+              />
+            </EnteringView>
           ) : null}
           {operationError ? (
-            <Text
-              color={colors.error}
-              fontSize={typography.bodySm.fontSize}
-              lineHeight={typography.bodySm.lineHeight}
-              fontWeight={typography.bodySm.fontWeight}
-            >
-              {operationError}
-            </Text>
+            <EnteringView key={operationError}>
+              <Text
+                color={colors.error}
+                fontSize={typography.bodySm.fontSize}
+                lineHeight={typography.bodySm.lineHeight}
+                fontWeight={typography.bodySm.fontWeight}
+              >
+                {operationError}
+              </Text>
+            </EnteringView>
           ) : null}
           {operationMessage ? (
-            <Text
-              color={colors.primary}
-              fontSize={typography.bodySm.fontSize}
-              lineHeight={typography.bodySm.lineHeight}
-              fontWeight={typography.bodySm.fontWeight}
-            >
-              {operationMessage}
-            </Text>
+            <EnteringView key={operationMessage}>
+              <Text
+                color={colors.primary}
+                fontSize={typography.bodySm.fontSize}
+                lineHeight={typography.bodySm.lineHeight}
+                fontWeight={typography.bodySm.fontWeight}
+              >
+                {operationMessage}
+              </Text>
+            </EnteringView>
           ) : null}
         </Card>
 

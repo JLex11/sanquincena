@@ -6,6 +6,7 @@ import {
   AdvancedOptions,
   Button,
   Card,
+  EnteringView,
   type FieldQuickAction,
   isValidISODateInput,
   RecurrenceSuggestionRow,
@@ -31,6 +32,7 @@ import { recurrenceCadenceLabel } from '../../domain/recurrence/cadence'
 import { hasActiveRecurringRuleMatch } from '../../domain/recurrence/suggest'
 import type { RecurrencePattern } from '../../domain/recurrence/types'
 import type { MovementFrequency, MovementKind, PocketId } from '../../domain/types'
+import { hapticNotification } from '../../native/haptics'
 import type {
   RootStackParamList,
   ScreenRouteProp,
@@ -377,6 +379,7 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
         setErrors({ amount: result.error })
         return
       }
+      hapticNotification('success')
       navigation.goBack()
       return
     }
@@ -438,6 +441,7 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
     if (acceptedPatternKeyRef.current !== undefined && frequency !== 'once') {
       accept(acceptedPatternKeyRef.current, savedRule.id)
     }
+    hapticNotification('success')
     navigation.goBack()
   }
 
@@ -547,17 +551,24 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
       }
     >
       {showTemplatePicker ? (
-        <TemplatePicker
-          templates={MOVEMENT_TEMPLATES}
-          onSelect={selectTemplate}
-          onOther={openGenericForm}
-        />
+        <EnteringView>
+          <TemplatePicker
+            templates={MOVEMENT_TEMPLATES}
+            onSelect={selectTemplate}
+            onOther={openGenericForm}
+          />
+        </EnteringView>
       ) : activeTemplate ? (
-        <MovementTemplateForm
-          key={activeTemplate.id}
-          template={activeTemplate}
-          onSaved={() => navigation.goBack()}
-        />
+        <EnteringView key={activeTemplate.id}>
+          <MovementTemplateForm
+            key={activeTemplate.id}
+            template={activeTemplate}
+            onSaved={() => {
+              hapticNotification('success')
+              navigation.goBack()
+            }}
+          />
+        </EnteringView>
       ) : context === 'frequency' ? (
         <FrequencyPicker
           key="frequency"

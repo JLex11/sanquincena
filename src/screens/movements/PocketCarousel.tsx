@@ -301,8 +301,20 @@ export function PocketCarousel({ pockets, onSelect, onCreate }: PocketCarouselPr
     [cardHeight, gap, onSelect, onCreate],
   )
 
+  // Only a structural change (a pocket added or removed) animates; balance or theme
+  // updates keep the recycled cards in place. The first render snaps to avoid
+  // replaying the entrance of cards the screen is already mounting.
+  const renderedKeysRef = useRef<readonly string[] | null>(null)
+
   useLayoutEffect(() => {
-    dataSource.replaceData(items, false)
+    const keys = items.map((item) => item.key)
+    const previousKeys = renderedKeysRef.current
+    const pocketsChanged =
+      previousKeys !== null &&
+      (previousKeys.length !== keys.length ||
+        keys.some((key, index) => key !== previousKeys[index]))
+    renderedKeysRef.current = keys
+    dataSource.replaceData(items, pocketsChanged)
   }, [dataSource, items])
 
   return (

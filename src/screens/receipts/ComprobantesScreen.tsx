@@ -9,7 +9,7 @@ import {
 } from 'nitro-ui-renderer'
 import { useEffect, useState } from 'react'
 import { icons } from '../../assets/icons'
-import { Button } from '../../components/ui'
+import { Button, EnteringView } from '../../components/ui'
 import type {
   RootStackParamList,
   ScreenRouteProp,
@@ -247,12 +247,13 @@ export function ComprobantesScreen() {
                 Pendientes
               </Text>
               {openItems.map((item, index) => (
-                <ComprobanteRow
-                  key={item.id}
-                  item={item}
-                  isLast={index === openItems.length - 1}
-                  onOpen={openItem}
-                />
+                <EnteringView key={item.id}>
+                  <ComprobanteRow
+                    item={item}
+                    isLast={index === openItems.length - 1}
+                    onOpen={openItem}
+                  />
+                </EnteringView>
               ))}
             </View>
           ) : null}
@@ -273,12 +274,13 @@ export function ComprobantesScreen() {
                 Recientes
               </Text>
               {registeredItems.map((item, index) => (
-                <ComprobanteRow
-                  key={item.id}
-                  item={item}
-                  isLast={index === registeredItems.length - 1}
-                  onOpen={openItem}
-                />
+                <EnteringView key={item.id}>
+                  <ComprobanteRow
+                    item={item}
+                    isLast={index === registeredItems.length - 1}
+                    onOpen={openItem}
+                  />
+                </EnteringView>
               ))}
             </View>
           ) : null}

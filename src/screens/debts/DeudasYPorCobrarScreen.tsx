@@ -36,6 +36,7 @@ import type {
 } from '../../navigation/types'
 import { useFinancialState, useTodayISO } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
+import { RepaymentSplitBar } from './RepaymentSplitBar'
 
 export interface DeudasYPorCobrarScreenProps {
   navigation: StackNavigationProp<DebtsStackParamList, 'DeudasHome'>
@@ -70,7 +71,7 @@ const DebtCardItem = memo(function DebtCardItem({
   onOpenDetail,
   onOpenSimulator,
 }: DebtCardItemProps) {
-  const { colors, spacing, radii, typography, motion, fonts } = useTheme()
+  const { colors, spacing, typography, motion, fonts } = useTheme()
   const detailViewRef = useRef<ViewRef | null>(null)
   const onOpenDetailRef = useRef(onOpenDetail)
   const debtIdRef = useRef(debt.id)
@@ -124,7 +125,6 @@ const DebtCardItem = memo(function DebtCardItem({
     : isNegAmort
       ? 0
       : Math.round((capitalPart / totalSplit) * 1000)
-  const interestWeight = Math.max(0, 1000 - capitalWeight)
 
   const remainingLabel = isSettled
     ? 'Saldada · $0'
@@ -232,33 +232,7 @@ const DebtCardItem = memo(function DebtCardItem({
               </Text>
             </View>
 
-            <View
-              layout={{
-                flexDirection: 'row',
-                height: 6,
-                width: '100%',
-                overflow: 'hidden',
-              }}
-              style={{
-                background: colors.surfaceContainerHigh,
-                cornerRadius: radii.full,
-              }}
-            >
-              {capitalWeight > 0 ? (
-                <View
-                  layout={{ flex: capitalWeight, height: 6 }}
-                  style={{ background: colors.primary }}
-                />
-              ) : null}
-              {interestWeight > 0 ? (
-                <View
-                  layout={{ flex: interestWeight, height: 6 }}
-                  style={{
-                    background: isNegAmort ? colors.error : colors.tertiary,
-                  }}
-                />
-              ) : null}
-            </View>
+            <RepaymentSplitBar capitalShare={capitalWeight / 1000} negative={isNegAmort} />
 
             <View
               layout={{

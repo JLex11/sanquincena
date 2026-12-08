@@ -3,6 +3,7 @@ import { useRef, useState } from 'react'
 import { icons } from '../../assets/icons'
 import {
   Button,
+  EnteringView,
   type FieldQuickAction,
   isValidISODateInput,
   QuickActionMenu,
@@ -457,7 +458,7 @@ export function TemplatePicker({
 
       {secondary.length > 0 ? (
         showMore ? (
-          <View layout={{ gap: spacing.xs }}>
+          <EnteringView layout={{ gap: spacing.xs }}>
             <Text
               color={colors.onSurfaceVariant}
               fontSize={typography.labelSm.fontSize}
@@ -474,7 +475,7 @@ export function TemplatePicker({
               accessibilityLabel="Ocultar tipos adicionales"
               onPress={() => setShowMore(false)}
             />
-          </View>
+          </EnteringView>
         ) : (
           <Button
             title="Más tipos"

@@ -28,6 +28,7 @@ import { useAccessibility } from '../../components/ui/useAccessibility'
 import { formatSpanishDate } from '../../domain/format'
 import { pocketName } from '../../domain/pockets'
 import type { PocketId } from '../../domain/types'
+import { hapticImpact } from '../../native/haptics'
 import type {
   ScreenRouteProp,
   StackNavigationProp,
@@ -406,6 +407,7 @@ const TimelineEventRow = memo(function TimelineEventRow({
           })
           .startAnimation(m.stateChange * 0.45)
       }
+      hapticImpact('medium')
       onTogglePaidRef.current(current)
     }
     return recognizer
@@ -658,31 +660,63 @@ export function LineaTemporalScreen({
   )
   const [paymentError, setPaymentError] = useState<string | null>(null)
 
+  // A filter/status/month change comes from the header menu or a deep link, so the
+  // resulting row diff is structural and user initiated: it may animate. Data ticks
+  // (marking an occurrence paid) and theme repaints also replace the whole snapshot;
+  // animating those would replay every row, so the data effect only animates when a
+  // handler armed this flag right before the change.
+  const animateNextReplaceRef = useRef(false)
+  const hasPublishedListRef = useRef(false)
+  // Latest committed criteria: the deep-link effects compare against it without
+  // pulling the whole filter state into their dependency lists.
+  const latestCriteriaRef = useRef({ filter, recordStatus, monthKey, category, range })
+  latestCriteriaRef.current = { filter, recordStatus, monthKey, category, range }
+
   // biome-ignore lint/correctness/useExhaustiveDependencies: initialLinkId re-applies the route filter when a new link arrives
   useEffect(() => {
-    setFilter(initialFilter ?? 'all')
+    const next = initialFilter ?? 'all'
+    if (next === latestCriteriaRef.current.filter) return
+    animateNextReplaceRef.current = true
+    setFilter(next)
   }, [initialFilter, initialLinkId])
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: initialLinkId re-applies the route filter when a new link arrives
   useEffect(() => {
+    if (initialRecordStatus === latestCriteriaRef.current.recordStatus) return
+    animateNextReplaceRef.current = true
     setRecordStatus(initialRecordStatus)
   }, [initialRecordStatus, initialLinkId])
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: initialLinkId re-applies the route filter when a new link arrives
   useEffect(() => {
+    if (initialMonthKey === latestCriteriaRef.current.monthKey) return
+    animateNextReplaceRef.current = true
     setMonthKey(initialMonthKey)
   }, [initialMonthKey, initialLinkId])
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: initialLinkId re-applies the route filter when a new link arrives
   useEffect(() => {
+    if (initialCategory === latestCriteriaRef.current.category) return
+    animateNextReplaceRef.current = true
     setCategory(initialCategory)
   }, [initialCategory, initialLinkId])
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: initialLinkId re-applies the route filter when a new link arrives
   useEffect(() => {
+    const currentRange = latestCriteriaRef.current.range
     if (initialRangeStart && initialRangeEnd) {
+      if (
+        currentRange !== undefined &&
+        currentRange.startISO === initialRangeStart &&
+        currentRange.endISO === initialRangeEnd
+      ) {
+        return
+      }
+      animateNextReplaceRef.current = true
       setRange({ startISO: initialRangeStart, endISO: initialRangeEnd })
     } else {
+      if (currentRange === undefined) return
+      animateNextReplaceRef.current = true
       setRange(undefined)
     }
   }, [initialRangeStart, initialRangeEnd, initialLinkId])
@@ -724,7 +758,8 @@ export function LineaTemporalScreen({
 
   const handleSelectFilterById = useCallback((id: string) => {
     const next = FILTER_OPTIONS.find((opt) => opt.id === id)
-    if (!next) return
+    if (!next || next.id === latestCriteriaRef.current.filter) return
+    animateNextReplaceRef.current = true
     setFilter(next.id)
   }, [])
 
@@ -752,6 +787,9 @@ export function LineaTemporalScreen({
 
   // The pill only lists the extra criteria, so «Limpiar» keeps the chosen filter.
   const handleClearCriteria = useCallback(() => {
+    const current = latestCriteriaRef.current
+    if (!current.recordStatus && !current.monthKey && !current.category && !current.range) return
+    animateNextReplaceRef.current = true
     setRecordStatus(undefined)
     setMonthKey(undefined)
     setCategory(undefined)
@@ -759,6 +797,17 @@ export function LineaTemporalScreen({
   }, [])
 
   const handleResetFilter = useCallback(() => {
+    const current = latestCriteriaRef.current
+    if (
+      current.filter === 'all' &&
+      !current.recordStatus &&
+      !current.monthKey &&
+      !current.category &&
+      !current.range
+    ) {
+      return
+    }
+    animateNextReplaceRef.current = true
     setFilter('all')
     setRecordStatus(undefined)
     setMonthKey(undefined)
@@ -844,7 +893,12 @@ export function LineaTemporalScreen({
   )
 
   useLayoutEffect(() => {
-    dataSource.replaceData(listItems, false)
+    // Consume the flag: only the replace right after a filter/status/month change
+    // animates. The first publish snaps so the list does not replay its entrance.
+    const animate = animateNextReplaceRef.current && hasPublishedListRef.current
+    animateNextReplaceRef.current = false
+    hasPublishedListRef.current = true
+    dataSource.replaceData(listItems, animate)
   }, [dataSource, listItems])
 
   useEffect(() => {

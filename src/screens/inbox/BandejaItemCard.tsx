@@ -1,6 +1,6 @@
 import { Text, View } from 'nitro-ui-renderer'
 import { useEffect, useState } from 'react'
-import { Badge, Button, Card, ToggleSwitch } from '../../components/ui'
+import { AnimatedBadge, Badge, Button, Card, EnteringView, ToggleSwitch } from '../../components/ui'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { matchCreditCardForObservation } from '../../domain/inbox/cardMatch'
 import type { InboxItem } from '../../domain/inbox/inboxItem'
@@ -102,66 +102,70 @@ export function BandejaItemCard({
 
   if (item.status === 'registered') {
     return (
-      <Card variant="low" padding={spacing.md} layout={{ gap: spacing.sm }}>
-        <View
-          layout={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: spacing.sm,
-          }}
-        >
-          <Badge label="Registrado" tone="primary" size="sm" />
-          {observation !== undefined ? (
+      <EnteringView key={item.status}>
+        <Card variant="low" padding={spacing.md} layout={{ gap: spacing.sm }}>
+          <View
+            layout={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: spacing.sm,
+            }}
+          >
+            <AnimatedBadge enterOnMount={false} label="Registrado" tone="primary" size="sm" />
+            {observation !== undefined ? (
+              <Text
+                color={
+                  observation.direction === 'income' ? colors.primary : colors.onSurfaceVariant
+                }
+                font={fonts.tabularRegular}
+                fontSize={typography.bodySm.fontSize}
+                lineHeight={typography.bodySm.lineHeight}
+                numberOfLines={1}
+              >
+                {formatCOP(observation.amount)}
+              </Text>
+            ) : null}
+          </View>
+
+          <Text
+            color={colors.onSurface}
+            fontSize={typography.titleMd.fontSize}
+            lineHeight={typography.titleMd.lineHeight}
+            fontWeight={typography.titleMd.fontWeight}
+            numberOfLines={2}
+          >
+            {title}
+          </Text>
+
+          {meta.length > 0 ? (
             <Text
-              color={observation.direction === 'income' ? colors.primary : colors.onSurfaceVariant}
-              font={fonts.tabularRegular}
+              color={colors.onSurfaceVariant}
               fontSize={typography.bodySm.fontSize}
+              fontWeight={typography.bodySm.fontWeight}
               lineHeight={typography.bodySm.lineHeight}
-              numberOfLines={1}
+              numberOfLines={2}
             >
-              {formatCOP(observation.amount)}
+              {meta.join(' · ')}
             </Text>
           ) : null}
-        </View>
 
-        <Text
-          color={colors.onSurface}
-          fontSize={typography.titleMd.fontSize}
-          lineHeight={typography.titleMd.lineHeight}
-          fontWeight={typography.titleMd.fontWeight}
-          numberOfLines={2}
-        >
-          {title}
-        </Text>
-
-        {meta.length > 0 ? (
           <Text
             color={colors.onSurfaceVariant}
             fontSize={typography.bodySm.fontSize}
             fontWeight={typography.bodySm.fontWeight}
             lineHeight={typography.bodySm.lineHeight}
-            numberOfLines={2}
           >
-            {meta.join(' · ')}
+            {registeredCashCopy(
+              observation?.direction,
+              item.registration?.affectsCash,
+              item.registration?.kind,
+            )}
           </Text>
-        ) : null}
 
-        <Text
-          color={colors.onSurfaceVariant}
-          fontSize={typography.bodySm.fontSize}
-          fontWeight={typography.bodySm.fontWeight}
-          lineHeight={typography.bodySm.lineHeight}
-        >
-          {registeredCashCopy(
-            observation?.direction,
-            item.registration?.affectsCash,
-            item.registration?.kind,
-          )}
-        </Text>
-
-        <Button title="Deshacer" variant="secondary" fullWidth onPress={() => onUndo(item.id)} />
-      </Card>
+          <Button title="Deshacer" variant="secondary" fullWidth onPress={() => onUndo(item.id)} />
+        </Card>
+      </EnteringView>
     )
   }
 
@@ -207,149 +211,157 @@ export function BandejaItemCard({
     reviewReason !== undefined && !(reviewReason === 'card_payment' && matchedCard !== undefined)
 
   return (
-    <Card variant="surface" padding={spacing.md} layout={{ gap: spacing.sm }}>
-      <View
-        layout={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: spacing.sm,
-        }}
-      >
+    <EnteringView key={item.status}>
+      <Card variant="surface" padding={spacing.md} layout={{ gap: spacing.sm }}>
         <View
           layout={{
             flexDirection: 'row',
             alignItems: 'center',
-            flexWrap: 'wrap',
-            gap: spacing.xs,
+            justifyContent: 'space-between',
+            gap: spacing.sm,
           }}
         >
-          <Text
-            color={colors.onSurfaceVariant}
-            fontSize={typography.labelMd.fontSize}
-            lineHeight={typography.labelMd.lineHeight}
-            fontWeight={typography.labelMd.fontWeight}
-            numberOfLines={1}
+          <View
+            layout={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: spacing.xs,
+            }}
           >
-            {observation !== undefined ? typeLabel(observation.type) : 'Mensaje'}
-          </Text>
-          {reviewReason !== undefined ? <Badge label="Revisar" tone="warning" size="sm" /> : null}
+            <Text
+              color={colors.onSurfaceVariant}
+              fontSize={typography.labelMd.fontSize}
+              lineHeight={typography.labelMd.lineHeight}
+              fontWeight={typography.labelMd.fontWeight}
+              numberOfLines={1}
+            >
+              {observation !== undefined ? typeLabel(observation.type) : 'Mensaje'}
+            </Text>
+            <AnimatedBadge
+              visible={reviewReason !== undefined}
+              enterOnMount={false}
+              label="Revisar"
+              tone="warning"
+              size="sm"
+            />
+          </View>
+
+          {observation !== undefined ? (
+            <Text
+              color={observation.direction === 'income' ? colors.primary : colors.onSurface}
+              font={fonts.tabularRegular}
+              fontSize={typography.headlineMd.fontSize}
+              lineHeight={typography.headlineMd.lineHeight}
+              fontWeight={typography.headlineMd.fontWeight}
+              numberOfLines={1}
+            >
+              {formatCOP(observation.amount)}
+            </Text>
+          ) : null}
         </View>
 
-        {observation !== undefined ? (
-          <Text
-            color={observation.direction === 'income' ? colors.primary : colors.onSurface}
-            font={fonts.tabularRegular}
-            fontSize={typography.headlineMd.fontSize}
-            lineHeight={typography.headlineMd.lineHeight}
-            fontWeight={typography.headlineMd.fontWeight}
-            numberOfLines={1}
-          >
-            {formatCOP(observation.amount)}
-          </Text>
-        ) : null}
-      </View>
-
-      <Text
-        color={colors.onSurface}
-        fontSize={typography.titleMd.fontSize}
-        lineHeight={typography.titleMd.lineHeight}
-        fontWeight={typography.titleMd.fontWeight}
-        numberOfLines={2}
-      >
-        {title}
-      </Text>
-
-      {meta.length > 0 ? (
         <Text
-          color={colors.onSurfaceVariant}
-          fontSize={typography.bodySm.fontSize}
-          fontWeight={typography.bodySm.fontWeight}
-          lineHeight={typography.bodySm.lineHeight}
+          color={colors.onSurface}
+          fontSize={typography.titleMd.fontSize}
+          lineHeight={typography.titleMd.lineHeight}
+          fontWeight={typography.titleMd.fontWeight}
           numberOfLines={2}
         >
-          {meta.join(' · ')}
+          {title}
         </Text>
-      ) : null}
 
-      {showReviewWarning ? (
-        <Text
-          color={colors.error}
-          fontSize={typography.bodySm.fontSize}
-          fontWeight={typography.bodySm.fontWeight}
-          lineHeight={typography.bodySm.lineHeight}
-        >
-          {reviewReason === 'card_payment' && matchedCard === undefined
-            ? unmatchedCardPaymentCopy()
-            : reviewCopy(reviewReason)}
-        </Text>
-      ) : null}
+        {meta.length > 0 ? (
+          <Text
+            color={colors.onSurfaceVariant}
+            fontSize={typography.bodySm.fontSize}
+            fontWeight={typography.bodySm.fontWeight}
+            lineHeight={typography.bodySm.lineHeight}
+            numberOfLines={2}
+          >
+            {meta.join(' · ')}
+          </Text>
+        ) : null}
 
-      {item.error !== undefined ? (
-        <Text
-          color={colors.error}
-          fontSize={typography.bodySm.fontSize}
-          fontWeight={typography.bodySm.fontWeight}
-          lineHeight={typography.bodySm.lineHeight}
-        >
-          {item.error}
-        </Text>
-      ) : null}
-
-      {item.duplicateOf !== undefined ? (
-        <View layout={{ gap: spacing.xs }}>
-          <Badge label="Posible duplicado" tone="warning" size="sm" />
+        {showReviewWarning ? (
           <Text
             color={colors.error}
             fontSize={typography.bodySm.fontSize}
             fontWeight={typography.bodySm.fontWeight}
             lineHeight={typography.bodySm.lineHeight}
           >
-            {duplicateCopy(item.duplicateOf)}
+            {reviewReason === 'card_payment' && matchedCard === undefined
+              ? unmatchedCardPaymentCopy()
+              : reviewCopy(reviewReason)}
           </Text>
-        </View>
-      ) : null}
+        ) : null}
 
-      {canConfirm ? (
-        <View layout={{ gap: spacing.sm }}>
-          {!isCardPurchase ? (
-            <ToggleSwitch
-              value={affectsCash}
-              onValueChange={setAffectsCash}
-              label="Afectar saldo"
-              accessibilityLabel={`Afectar saldo al registrar ${title}`}
-            />
-          ) : null}
+        {item.error !== undefined ? (
           <Text
-            color={colors.onSurfaceVariant}
+            color={colors.error}
             fontSize={typography.bodySm.fontSize}
             fontWeight={typography.bodySm.fontWeight}
             lineHeight={typography.bodySm.lineHeight}
           >
-            {isCardPurchase && matchedCard !== undefined
-              ? cardPurchaseEffectCopy(matchedCard.name, installmentsTotal)
-              : isCardPayment && matchedCard !== undefined
-                ? cardPaymentEffectCopy(matchedCard.name, affectsCash)
-                : cashEffectCopy(observation?.direction, affectsCash)}
+            {item.error}
           </Text>
-          <Button
-            title={confirmButtonTitle}
-            variant="primary"
-            fullWidth
-            onPress={() => onConfirm(item.id, confirmOptions(false))}
-          />
-          {item.duplicateOf !== undefined ? (
-            <Button
-              title="Registrar de todos modos"
-              variant="secondary"
-              fullWidth
-              onPress={() => onConfirm(item.id, confirmOptions(true))}
-            />
-          ) : null}
-        </View>
-      ) : null}
+        ) : null}
 
-      <Button title="Ignorar" variant="secondary" fullWidth onPress={() => onIgnore(item.id)} />
-    </Card>
+        {item.duplicateOf !== undefined ? (
+          <View layout={{ gap: spacing.xs }}>
+            <Badge label="Posible duplicado" tone="warning" size="sm" />
+            <Text
+              color={colors.error}
+              fontSize={typography.bodySm.fontSize}
+              fontWeight={typography.bodySm.fontWeight}
+              lineHeight={typography.bodySm.lineHeight}
+            >
+              {duplicateCopy(item.duplicateOf)}
+            </Text>
+          </View>
+        ) : null}
+
+        {canConfirm ? (
+          <View layout={{ gap: spacing.sm }}>
+            {!isCardPurchase ? (
+              <ToggleSwitch
+                value={affectsCash}
+                onValueChange={setAffectsCash}
+                label="Afectar saldo"
+                accessibilityLabel={`Afectar saldo al registrar ${title}`}
+              />
+            ) : null}
+            <Text
+              color={colors.onSurfaceVariant}
+              fontSize={typography.bodySm.fontSize}
+              fontWeight={typography.bodySm.fontWeight}
+              lineHeight={typography.bodySm.lineHeight}
+            >
+              {isCardPurchase && matchedCard !== undefined
+                ? cardPurchaseEffectCopy(matchedCard.name, installmentsTotal)
+                : isCardPayment && matchedCard !== undefined
+                  ? cardPaymentEffectCopy(matchedCard.name, affectsCash)
+                  : cashEffectCopy(observation?.direction, affectsCash)}
+            </Text>
+            <Button
+              title={confirmButtonTitle}
+              variant="primary"
+              fullWidth
+              onPress={() => onConfirm(item.id, confirmOptions(false))}
+            />
+            {item.duplicateOf !== undefined ? (
+              <Button
+                title="Registrar de todos modos"
+                variant="secondary"
+                fullWidth
+                onPress={() => onConfirm(item.id, confirmOptions(true))}
+              />
+            ) : null}
+          </View>
+        ) : null}
+
+        <Button title="Ignorar" variant="secondary" fullWidth onPress={() => onIgnore(item.id)} />
+      </Card>
+    </EnteringView>
   )
 }

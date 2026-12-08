@@ -1,7 +1,7 @@
 import { Image, type ImageProps, Text, View } from 'nitro-ui-renderer'
 import { useMemo } from 'react'
 import { icons } from '../../assets/icons'
-import { Badge, Card } from '../../components/ui'
+import { AnimatedBadge, Card } from '../../components/ui'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import { useTheme } from '../../theme/tokens'
@@ -79,7 +79,13 @@ function CaptureRow({ row, isLast }: { row: CaptureRowData; isLast: boolean }) {
           </Text>
         </View>
 
-        {row.count > 0 ? <Badge label={String(row.count)} tone="primary" size="sm" /> : null}
+        <AnimatedBadge
+          visible={row.count > 0}
+          label={String(row.count)}
+          tone="primary"
+          size="sm"
+          pulseValue={row.count}
+        />
 
         <Image
           image={icons.arrow}
