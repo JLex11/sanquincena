@@ -1,5 +1,11 @@
 # Pruebas de caracterización (red de seguridad)
 
+> **Re-baseline de receipts (perfiles de banco):** los perfiles Nequi, Nu, Daviplata,
+> Davivienda, Banco de Bogotá y Sistecrédito identifican capturas que antes caían en
+> `generic`. La confianza de esas capturas sube (p. ej. 0,54 → 0,84) y la clave de
+> identidad usa el emisor. El golden `receipt.json` se regeneró desde el repo para ese
+> cambio aprobado y `baseline.test.ts` lo excluye, igual que `storage.json`.
+
 > **Re-baseline v3 (bolsillos dinámicos):** el contrato de datos cambió a propósito
 > (`SCHEMA_VERSION = 3`, `pockets: Pocket[]` y `LedgerEntry.pocketDeltas`). Los goldens se
 > regeneraron desde un snapshot v3 del árbol en `/tmp/opencode/sanquincena-baseline`. El snapshot v2

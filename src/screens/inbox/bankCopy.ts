@@ -1,11 +1,17 @@
 import type { InboxRegistration } from '../../domain/inbox/inboxItem'
+import { ISSUER_LABELS } from '../../domain/inbox/issuers'
 import type {
+  IssuerId,
   RejectReason,
   ReviewReason,
   TransactionDirection,
   TransactionObservation,
   TransactionType,
 } from '../../domain/inbox/types'
+
+export function issuerLabel(issuerId: IssuerId): string {
+  return ISSUER_LABELS[issuerId] ?? 'Banco'
+}
 
 export function typeLabel(type: TransactionType): string {
   switch (type) {

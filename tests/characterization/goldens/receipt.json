@@ -16,7 +16,11 @@
         "paymentMethod": "Efectivo",
         "category": "Comida",
         "confidence": 0.98,
-        "evidence": { "totalLineIndex": 9, "dateLineIndex": 3, "merchantLineIndex": 0 },
+        "evidence": {
+          "totalLineIndex": 9,
+          "dateLineIndex": 3,
+          "merchantLineIndex": 0
+        },
         "warnings": []
       },
       "draft": {
@@ -56,7 +60,7 @@
         "cardLast4": "1234",
         "paymentMethod": "Nequi",
         "category": "",
-        "confidence": 0.5400000000000001,
+        "confidence": 0.8400000000000002,
         "evidence": {},
         "warnings": []
       },
@@ -80,13 +84,17 @@
         "ambiguousAmount": false
       },
       "reason": "external_transfer",
-      "confidence": 0.5400000000000001,
+      "confidence": 0.8400000000000002,
       "identity": {
-        "strongKey": "generic:transfer_out:50000:1234::2026-12-05:",
-        "softKey": "generic:transfer_out:50000:1234::2026-12-05"
+        "strongKey": "nequi:transfer_out:50000:1234::2026-12-05:",
+        "softKey": "nequi:transfer_out:50000:1234::2026-12-05"
       }
     },
-    "movementList": { "status": "review", "reason": "multiple_transactions", "confidence": 0.9 },
+    "movementList": {
+      "status": "review",
+      "reason": "multiple_transactions",
+      "confidence": 0.9
+    },
     "splitMonth": {
       "status": "review",
       "observation": {
@@ -99,7 +107,7 @@
         "merchant": "Jhon Alexander Calle Chavarria",
         "paymentMethod": "Nequi",
         "category": "",
-        "confidence": 0.53,
+        "confidence": 0.8300000000000001,
         "evidence": {},
         "warnings": []
       },
@@ -123,12 +131,16 @@
         "ambiguousAmount": false
       },
       "reason": "external_transfer",
-      "confidence": 0.53,
+      "confidence": 0.8300000000000001,
       "identity": {
-        "strongKey": "generic:transfer_out:60000:::2026-12-01:jhonalexandercallechavarria",
-        "softKey": "generic:transfer_out:60000:::2026-12-01"
+        "strongKey": "nequi:transfer_out:60000:::2026-12-01:jhonalexandercallechavarria",
+        "softKey": "nequi:transfer_out:60000:::2026-12-01"
       }
     },
-    "empty": { "status": "rejected", "reason": "empty", "confidence": 0.99 }
+    "empty": {
+      "status": "rejected",
+      "reason": "empty",
+      "confidence": 0.99
+    }
   }
 }

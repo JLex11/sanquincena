@@ -31,6 +31,7 @@ import {
   cardPurchaseEffectCopy,
   cashEffectCopy,
   installmentsLabel,
+  issuerLabel,
   unmatchedCardPaymentCopy,
 } from './bankCopy'
 
@@ -275,7 +276,7 @@ export function AnalizarMensajeSheet({
   return (
     <SheetFormLayout
       title="Analizar mensaje"
-      subtitle="Pega un mensaje de Bancolombia y lo convertimos en un movimiento."
+      subtitle="Pega un mensaje de tu banco y lo convertimos en un movimiento."
       onClose={() => navigation.goBack()}
     >
       <Card variant="surface" padding={spacing.md} layout={{ gap: spacing.sm }}>
@@ -373,6 +374,7 @@ export function AnalizarMensajeSheet({
             lineHeight={typography.bodySm.lineHeight}
           >
             {[
+              issuerLabel(observation.issuerId),
               formatSpanishDate(observation.occurredAtISO, 'medium'),
               draft?.category !== undefined && draft.category !== '' ? draft.category : undefined,
               matchedCard !== undefined

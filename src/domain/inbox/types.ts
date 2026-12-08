@@ -1,6 +1,14 @@
 import type { MovementDraft } from '../chat/types'
 
-export type IssuerId = 'bancolombia' | 'nequi' | 'nu' | 'generic'
+export type IssuerId =
+  | 'bancolombia'
+  | 'nequi'
+  | 'nu'
+  | 'daviplata'
+  | 'davivienda'
+  | 'bogota'
+  | 'sistecredito'
+  | 'generic'
 export type MessageSource = 'notification' | 'paste'
 export type TransactionDirection = 'expense' | 'income'
 export type Currency = 'COP' | 'USD' | 'EUR' | 'OTHER'

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { Badge, Button, Card, ToggleSwitch } from '../../../components/ui'
 import { formatCOP, formatSpanishDate } from '../../../domain/format'
 import { matchCreditCardForObservation } from '../../../domain/inbox/cardMatch'
-import type { EngineResult, TransactionObservation } from '../../../domain/inbox/types'
+import type { EngineResult } from '../../../domain/inbox/types'
 import { useFinancialStore } from '../../../state/FinancialStore'
 import { type InboxReceipt, useInboxActions } from '../../../state/inboxActions'
 import {
@@ -20,6 +20,7 @@ import {
   cardPurchaseEffectCopy,
   cashEffectCopy,
   installmentsLabel,
+  issuerLabel,
   reviewCopy,
   typeLabel,
   unmatchedCardPaymentCopy,
@@ -45,13 +46,6 @@ function duplicateCopy(record: MovementRecord): string {
   return `Este movimiento ya se registró ${origin} (${formatCOP(
     Math.abs(record.amount),
   )} · ${formatSpanishDate(record.occurredAtISO, 'short')}). Regístralo otra vez solo si es un movimiento distinto.`
-}
-
-function issuerLabel(observation: TransactionObservation): string {
-  if (observation.issuerId === 'bancolombia') return 'Bancolombia'
-  if (observation.issuerId === 'nequi') return 'Nequi'
-  if (observation.issuerId === 'nu') return 'Nu'
-  return 'Banco'
 }
 
 /**
@@ -201,7 +195,7 @@ export function BankMessageCard({ result, input, onOpenSheet }: BankMessageCardP
         fontWeight={typography.labelMd.fontWeight}
         numberOfLines={1}
       >
-        {`Mensaje de ${issuerLabel(observation)} · ${typeLabel(observation.type)}`}
+        {`Mensaje de ${issuerLabel(observation.issuerId)} · ${typeLabel(observation.type)}`}
       </Text>
 
       <View

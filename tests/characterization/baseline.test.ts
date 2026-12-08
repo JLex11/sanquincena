@@ -11,11 +11,13 @@ import {
 } from './support'
 
 /**
- * The v4 schema migrates the stored document (adds goals and bumps the
- * version). That change was approved, so the storage golden intentionally
- * diverges from the frozen baseline; every other golden still must match.
+ * Approved divergences from the frozen baseline:
+ * - storage: the v4 schema adds goals and bumps the version.
+ * - receipt: bank profiles now identify Nequi captures, so their confidence
+ *   rises and the identity key uses the issuer instead of "generic".
+ * Every other golden still must match.
  */
-const SCHEMA_MIGRATED_GOLDENS = new Set<string>([GOLDEN_FILES.storage])
+const APPROVED_DIVERGENT_GOLDENS = new Set<string>([GOLDEN_FILES.storage, GOLDEN_FILES.receipt])
 
 /**
  * Proves that every committed golden really comes from the baseline snapshot.
@@ -35,7 +37,7 @@ describe('goldens provienen del snapshot congelado', () => {
   }
 
   for (const producer of GOLDEN_PRODUCERS) {
-    if (SCHEMA_MIGRATED_GOLDENS.has(producer.file)) continue
+    if (APPROVED_DIVERGENT_GOLDENS.has(producer.file)) continue
     test(`${producer.file} se reproduce desde el baseline`, async () => {
       const modules = await loadBaselineModules()
       const actual = canonical(producer.produce(modules))

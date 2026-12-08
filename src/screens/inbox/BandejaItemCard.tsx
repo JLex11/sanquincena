@@ -13,6 +13,7 @@ import {
   cardPurchaseEffectCopy,
   cashEffectCopy,
   installmentsLabel,
+  issuerLabel,
   registeredCashCopy,
   reviewCopy,
   typeLabel,
@@ -87,6 +88,7 @@ export function BandejaItemCard({
         : 'Mensaje bancario')
 
   const meta = [
+    observation !== undefined ? issuerLabel(observation.issuerId) : undefined,
     observation !== undefined ? formatSpanishDate(observation.occurredAtISO, 'medium') : undefined,
     draft?.category !== undefined && draft.category !== '' ? draft.category : undefined,
     matchedCard !== undefined

@@ -72,6 +72,10 @@ const BANK_APPS = [
   { packageName: 'com.bancolombia.app', label: 'Bancolombia' },
   { packageName: 'com.nequi.MobileApp', label: 'Nequi' },
   { packageName: 'com.nu.production', label: 'Nu' },
+  { packageName: 'com.davivienda.daviplataapp', label: 'Daviplata' },
+  { packageName: 'com.davivienda.daviviendaapp', label: 'Davivienda' },
+  { packageName: 'com.bancodebogota.bancamovil', label: 'Banco de Bogotá' },
+  { packageName: 'com.sistecredito.credinet.personas', label: 'Sistecrédito' },
 ] as const
 
 interface SettingsActionRowProps {

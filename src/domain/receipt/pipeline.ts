@@ -317,6 +317,8 @@ function issuerHintFor(folded: string): string | undefined {
   if (/\bdavivienda\b/.test(folded)) return 'Davivienda'
   if (/\bbbva\b/.test(folded)) return 'BBVA'
   if (/\bbanco\s+de\s+bogota\b/.test(folded)) return 'Banco de Bogotá'
+  if (/\bnu\b/.test(folded)) return 'Nu'
+  if (/\bsistecredito\b/.test(folded)) return 'Sistecrédito'
   return undefined
 }
 
