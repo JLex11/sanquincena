@@ -1,5 +1,5 @@
-import { Image, Text, View } from 'nitro-ui-renderer'
-import { useRef } from 'react'
+import { Image, Text, View, type ViewRef } from 'nitro-ui-renderer'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { icons } from '../../assets/icons'
 import {
   hairlineBorderLayout,
@@ -31,13 +31,19 @@ interface SegmentItemProps<T extends string> {
   option: SegmentedOption<T>
   selected: boolean
   fullWidth: boolean
+  /** Paints the selected surface. Off when a sliding indicator covers the track. */
+  standalone: boolean
   onSelect: (value: T) => void
 }
+
+/** Matches the 44-high track minus the 38-high segments it holds. */
+const TRACK_PADDING = 3
 
 function SegmentItem<T extends string>({
   option,
   selected,
   fullWidth,
+  standalone,
   onSelect,
 }: SegmentItemProps<T>) {
   const { colors, isDark, radii, spacing, typography } = useTheme()
@@ -58,16 +64,17 @@ function SegmentItem<T extends string>({
     () => onSelectRef.current(valueRef.current),
   )
 
-  const activeShadow = selected
-    ? safeBoxShadow([
-        {
-          offsetX: 0,
-          offsetY: 1,
-          blurRadius: 3,
-          color: isDark ? '#00000038' : '#00000010',
-        },
-      ])
-    : undefined
+  const activeShadow =
+    selected && standalone
+      ? safeBoxShadow([
+          {
+            offsetX: 0,
+            offsetY: 1,
+            blurRadius: 3,
+            color: isDark ? '#00000038' : '#00000010',
+          },
+        ])
+      : undefined
 
   return (
     <View
@@ -86,7 +93,7 @@ function SegmentItem<T extends string>({
       }}
       style={{
         cornerRadius: radii.full,
-        ...(selected
+        ...(standalone && selected
           ? {
               background: colors.surface,
               ...(activeShadow ? { boxShadow: activeShadow } : {}),
@@ -123,16 +130,86 @@ export function SegmentedControl<T extends string>({
   layout,
   style,
 }: SegmentedControlProps<T>) {
-  const { colors, radii, spacing } = useTheme()
+  const { colors, fontScale, isDark, motion, radii, spacing } = useTheme()
+  const rowRef = useRef<ViewRef | null>(null)
+  const indicatorRef = useRef<ViewRef | null>(null)
+  const [indicatorWidth, setIndicatorWidth] = useState(0)
+  const placementRef = useRef<{ width: number; index: number } | null>(null)
+
+  // A single travelling pill only makes sense when every segment shares a width.
+  const sliding = fullWidth && options.length > 1
+  const selectedIndex = options.findIndex((option) => option.value === value)
+  const labelsKey = options.map((option) => option.label).join('\u0000')
+
+  const indicatorShadow = sliding
+    ? safeBoxShadow([
+        {
+          offsetX: 0,
+          offsetY: 1,
+          blurRadius: 3,
+          color: isDark ? '#00000038' : '#00000010',
+        },
+      ])
+    : undefined
+
+  // The track hugs its content when not full width, so the row is measured after
+  // layout; a zero width means the native layout has not committed yet.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: labels and font scale change the measured geometry without being read here.
+  useLayoutEffect(() => {
+    if (!sliding) {
+      setIndicatorWidth(0)
+      placementRef.current = null
+      return
+    }
+
+    let frame: number | null = null
+    let attempts = 0
+    const measure = () => {
+      const row = rowRef.current
+      if (!row) return
+      const available = row.getFrame().width - spacing.xs * (options.length - 1)
+      const segment = available > 0 ? available / options.length : 0
+      if (segment <= 0) {
+        if (attempts < 2) {
+          attempts += 1
+          frame = requestAnimationFrame(measure)
+        }
+        return
+      }
+      setIndicatorWidth((current) => (Math.abs(current - segment) < 0.5 ? current : segment))
+    }
+
+    measure()
+    return () => {
+      if (frame !== null) cancelAnimationFrame(frame)
+    }
+  }, [fontScale, labelsKey, options.length, sliding, spacing.xs])
+
+  useLayoutEffect(() => {
+    const indicator = indicatorRef.current
+    if (!indicator || indicatorWidth <= 0 || selectedIndex < 0) return
+    const target = selectedIndex * (indicatorWidth + spacing.xs)
+    const previous = placementRef.current
+    placementRef.current = { width: indicatorWidth, index: selectedIndex }
+    // The first placement and a re-measure snap; index changes travel.
+    if (previous === null || previous.width !== indicatorWidth) {
+      indicator.setTranslation(target, 0, 0)
+      return
+    }
+    if (previous.index === selectedIndex) return
+    indicator
+      .animateSpring(motion.stateChange, 0.85, () => {
+        indicator.setTranslation(target, 0, 0)
+      })
+      .startAnimation()
+  }, [indicatorWidth, motion.stateChange, selectedIndex, spacing.xs])
 
   return (
     <View
       layout={{
         flexDirection: 'row',
         alignItems: 'center',
-        // 3 padding keeps the 38-high segment inside a 44 track, matching the
-        // height of Button and the text fields it sits next to.
-        padding: 3,
+        padding: TRACK_PADDING,
         gap: spacing.xs,
         ...(fullWidth ? { width: '100%' } : { alignSelf: 'flex-start' }),
         ...hairlineBorderLayout(1),
@@ -145,15 +222,44 @@ export function SegmentedControl<T extends string>({
         ...style,
       }}
     >
-      {options.map((option) => (
-        <SegmentItem
-          key={option.value}
-          option={option}
-          selected={option.value === value}
-          fullWidth={fullWidth}
-          onSelect={onChange}
-        />
-      ))}
+      <View
+        ref={rowRef}
+        layout={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: spacing.xs,
+          ...(fullWidth ? { flex: 1 } : {}),
+        }}
+      >
+        {sliding && indicatorWidth > 0 ? (
+          <View
+            ref={indicatorRef}
+            isUserInteractionEnabled={false}
+            layout={{
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              bottom: 0,
+              width: indicatorWidth,
+            }}
+            style={{
+              background: colors.surface,
+              cornerRadius: radii.full,
+              ...(indicatorShadow ? { boxShadow: indicatorShadow } : {}),
+            }}
+          />
+        ) : null}
+        {options.map((option) => (
+          <SegmentItem
+            key={option.value}
+            option={option}
+            selected={option.value === value}
+            fullWidth={fullWidth}
+            standalone={!sliding}
+            onSelect={onChange}
+          />
+        ))}
+      </View>
     </View>
   )
 }

@@ -46,6 +46,8 @@
 | `FieldActionMenuHost`         | Host del sheet que mide el ancla, espera al teclado y pinta el menú del campo con scrim.                           | `src/components/ui/FieldActionMenuHost.tsx` |
 | `useDisclosureChevron`        | Gira un chevron entre abajo (cerrado) y arriba (abierto) con spring/ease.                                          | `src/components/ui/useDisclosureChevron.ts` |
 | `EnteringView`                | Fade + lift de contenido que entra una vez (disclosure, asistente).                                                | `src/components/ui/EnteringView.tsx`        |
+| `useValuePulse`               | Pulso de escala cuando un valor cambia en el lugar, nunca en el primer render.                                     | `src/components/ui/useValuePulse.ts`        |
+| `AnimatedBadge`               | Badge con entrada, salida que sobrevive un render y pulso de valor.                                                | `src/components/ui/AnimatedBadge.tsx`       |
 
 ## 4. Recetas
 
@@ -191,6 +193,44 @@ del layout sí cambia.
   inmediato y el último día se publica al pausar o soltar. El héroe sigue actualizándose cada
   frame de forma imperativa; la lista no se re-renderiza por frame.
 - Cancela el `requestAnimationFrame` al desmontar y al cambiar de objetivo.
+
+### 4.7 Segmento deslizante (SegmentedControl)
+
+Con `fullWidth` y dos o más opciones, `SegmentedControl` pinta una sola píldora y la traslada; cada opción conserva el mismo ancho.
+
+- Con anchos variables (sin `fullWidth`) el control mantiene el fondo por segmento: no hay píldora viajera.
+- La píldora es hija absoluta de la fila interior (sin padding), así que `left: 0` no depende del padding del track.
+- El ancho de cada segmento se deriva del ancho medido de la fila, los gaps y el número de opciones. Si el layout nativo aún no commiteó (ancho 0), se reintenta dos veces con `requestAnimationFrame`; es medición, no animación.
+- El primer posicionamiento y un re-medido (rotación, `fontScale`) hacen snap; solo el cambio de índice viaja con `animateSpring(motion.stateChange, 0.85)`.
+- La píldora no es interactiva y no escala, así que conserva la sombra del segmento activo sin caer en la trampa de sombra sobre superficie animada.
+
+### 4.8 Badge de estado y pulso de valor
+
+`AnimatedBadge` resuelve los contadores y estados que aparecen en el lugar. Se renderiza **siempre** y se controla con `visible`; alternar el elemento con `{visible ? <AnimatedBadge/> : null}` pierde la salida.
+
+- Entrada: escala `0.82` → 1 y opacidad 0 → 1 con `animateSpring(motion.stateChange, 0.85)`. No corre en el primer montaje salvo `enterOnMount`, para no repetirse al reciclar filas.
+- Salida: `motion.surfaceExit` y desmontaje con el timer de siempre.
+- `pulseValue` pulsa al cambiar el dato sin entrada de superficie; `useValuePulse` expone el mismo pulso para cualquier vista. No lo uses sobre una vista con `usePressFeedback`: ambos escriben `scale`.
+
+### 4.9 Hápticos
+
+`src/native/haptics.ts` expone `hapticImpact(kind)`, `hapticNotification(kind)` y `hapticSelection()` sobre el módulo `Modules/Haptics`. Son best-effort: si el módulo no está registrado o el dispositivo no vibra, no hacen nada; nunca hay que envolverlas en `try/catch`.
+
+- `impact('light')`: abrir una superficie (FAB, menú) y entrar al scrub.
+- `impact('medium')`: cambiar un estado de datos desde una fila (marcar pagado).
+- `notification('success')`: una operación que mueve dinero terminó bien (guardar movimiento, registrar pago).
+- `notification('warning' | 'error')`: confirmación destructiva o fallo.
+- `selection()`: cambio discreto entre valores (segmento, día del scrub).
+- Nunca en bucle ni por frame: el scrub emite un impacto al entrar, no uno por día. Android respeta el feedback táctil del sistema; iOS deja que el sistema silencie sus generadores.
+
+### 4.10 Conteo de una cifra en el héroe
+
+El saldo del Resumen cuenta cuando cambia por datos (reconciliación, un pago, un escenario) en vez de saltar. El saldo proyectado sigue el mismo patrón cuando lo necesite.
+
+- El tween escribe `text` y `color` sobre el `TextRef` del héroe con `requestAnimationFrame` y ease-out; **no** usa estado, porque re-renderizar el Resumen completo por frame es caro.
+- Dura `motion.surfaceEnter` y parte del último objetivo, no del frame actual.
+- Mientras el tween está activo, `updateScrubLabels` no escribe el total: el tween es dueño del ref. Al empezar un scrub se cancela, porque el gesto manda.
+- Si el tween se interrumpe con un valor nuevo, vuelve a partir del objetivo anterior; es aceptable porque los totales no cambian dos veces en el mismo frame.
 
 ## 5. Trampas conocidas
 

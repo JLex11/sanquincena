@@ -1,4 +1,8 @@
 export { AdvancedOptions, type AdvancedOptionsProps } from './AdvancedOptions'
+export {
+  AnimatedBadge,
+  type AnimatedBadgeProps,
+} from './AnimatedBadge'
 export { Badge, type BadgeProps, type BadgeSize, type BadgeTone } from './Badge'
 export {
   Button,
@@ -78,3 +82,4 @@ export { SheetHeader, type SheetHeaderProps } from './SheetHeader'
 export { TextField, type TextFieldProps } from './TextField'
 export { ToggleSwitch, type ToggleSwitchProps } from './ToggleSwitch'
 export { useDisclosureChevron } from './useDisclosureChevron'
+export { useValuePulse, type ValuePulseOptions } from './useValuePulse'

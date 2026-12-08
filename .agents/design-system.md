@@ -68,29 +68,29 @@ Reglas:
 
 ### 2.2 Espaciado
 
-| Token                | Valor | Uso                                  |
-| -------------------- | ----- | ------------------------------------ |
+| Token                | Valor | Uso                                                    |
+| -------------------- | ----- | ------------------------------------------------------ |
 | `spacing.xxs`        | 2     | Micro gap dentro de una pila label–valor o icono–texto |
-| `spacing.xs`         | 4     | Separación label–valor, gaps mínimos |
-| `spacing.sm`         | 8     | Gap entre metadatos y acciones       |
-| `spacing.md`         | 12    | Padding de filas, campos y paneles   |
-| `spacing.lg`         | 16    | Padding por defecto de tarjeta       |
-| `spacing.xl`         | 24    | Bloques internos y vacíos            |
-| `spacing.section`    | 24    | Bloques de configuración             |
-| `spacing.pageMargin` | 16    | Margen horizontal de pantalla        |
+| `spacing.xs`         | 4     | Separación label–valor, gaps mínimos                   |
+| `spacing.sm`         | 8     | Gap entre metadatos y acciones                         |
+| `spacing.md`         | 12    | Padding de filas, campos y paneles                     |
+| `spacing.lg`         | 16    | Padding por defecto de tarjeta                         |
+| `spacing.xl`         | 24    | Bloques internos y vacíos                              |
+| `spacing.section`    | 24    | Bloques de configuración                               |
+| `spacing.pageMargin` | 16    | Margen horizontal de pantalla                          |
 
 El margen horizontal de toda pantalla y sheet es `spacing.pageMargin`. Las pantallas raíz usan `spacing.lg` entre secciones; `spacing.xl` y `spacing.section` quedan para bloques internos y vacíos. El contenido de tarjeta no va de borde a borde: `spacing.lg` por defecto, `spacing.md` para tarjetas densas y `padding={0}` para listas con filas de padding interno. Los valores fuera de la escala (6, 10, 14) solo se permiten como geometría de un control dentro de su primitiva, nunca como separación entre elementos.
 
 ### 2.3 Radios
 
-| Token                        | Valor   | Uso                                 |
-| ---------------------------- | ------- | ----------------------------------- |
-| `radii.sm`                   | 6       | Badges                              |
-| `radii.default` / `radii.xl` | 10 / 20 | Reservados; no usar en UI nueva     |
+| Token                        | Valor   | Uso                                            |
+| ---------------------------- | ------- | ---------------------------------------------- |
+| `radii.sm`                   | 6       | Badges                                         |
+| `radii.default` / `radii.xl` | 10 / 20 | Reservados; no usar en UI nueva                |
 | `radii.md`                   | 12      | Inputs, contenedores de campo y filas de lista |
-| `radii.lg`                   | 16      | Tarjetas, sheets                    |
-| `radii.2xl`                  | 24      | Menú flotante de alta rápida        |
-| `radii.full`                 | 9999    | Botones, píldoras, switch, avatares |
+| `radii.lg`                   | 16      | Tarjetas, sheets                               |
+| `radii.2xl`                  | 24      | Menú flotante de alta rápida                   |
+| `radii.full`                 | 9999    | Botones, píldoras, switch, avatares            |
 
 No se inventan radios intermedios. Un contenedor nuevo se mapea a `md`, `lg`, `2xl` o `full`.
 
@@ -125,7 +125,7 @@ Cada `Text` declara siempre `fontSize`, `lineHeight` y `fontWeight` (o `font` pa
 
 Guía completa, piezas y recetas: [motion.md](motion.md).
 
-Patrones existentes: presión de botón a escala `0.96`, tarjeta a `0.985`, chip/píldora a `0.95`, con retorno por `animateSpring`; el thumb del switch viaja 20 px con spring de 0.22 s; los menús anclados (`PopupMenu`: avatar/tema y filtro del título) reutilizan la entrada del menú de alta rápida: escala `0.88` desplazada 18/34 px desde el ancla con spring de 0.82, filas escalonadas 18 ms y salida a escala `0.94` (12/24 px) que se desmonta al terminar. Las animaciones son imperativas (`view.animate` / `view.animateSpring`) y usan los tokens; no se agregan animaciones decorativas ni bucles.
+Patrones existentes: presión de botón a escala `0.96`, tarjeta a `0.985`, chip/píldora a `0.95`, con retorno por `animateSpring`; el thumb del switch viaja 20 px con spring de 0.22 s; el segmento activo viaja con una sola píldora cuando el control es `fullWidth`; los badges de estado entran y pulsan con `AnimatedBadge`; los menús anclados (`PopupMenu`: avatar/tema y filtro del título) reutilizan la entrada del menú de alta rápida: escala `0.88` desplazada 18/34 px desde el ancla con spring de 0.82, filas escalonadas 18 ms y salida a escala `0.94` (12/24 px) que se desmonta al terminar. Las animaciones son imperativas (`view.animate` / `view.animateSpring`) y usan los tokens; no se agregan animaciones decorativas ni bucles.
 
 ### 2.6 Bordes y elevación
 
@@ -173,12 +173,14 @@ Acción táctil con radio full, altura mínima 44 (`lg` 48) y presión animada. 
 Etiqueta corta de una línea, radio 6, sin interacción. Tonos: `neutral`, `primary`, `warning`, `error`; tamaños `sm` y `md`; `tabular` para montos.
 
 - Solo estado, categoría o metadato: nunca sustituye un botón ni envuelve más de una línea. El tono debe coincidir con el significado (`warning` para advertencias, `error` para vencido/negativo).
+- Para un badge que aparece, desaparece o cambia de valor en el lugar se usa `AnimatedBadge`: se renderiza siempre y se controla con `visible` (y `pulseValue` para el contador). Alternar el elemento con un ternario pierde la animación de salida.
 
 ### SegmentedControl
 
 Selector exclusivo de 2–4 opciones. Genérico sobre el valor string; props `options`, `value`, `onChange`, `fullWidth`. Track en `surfaceContainer`, radio full, segmento activo en `surface` con sombra y texto semibold.
 
 - Opciones cortas (1–2 palabras) y paralelas gramaticalmente. `fullWidth` cuando deben repartir el ancho; si no, se alinea al inicio.
+- Con `fullWidth`, el estado activo es una sola píldora que viaja entre segmentos; con anchos variables se mantiene el fondo por segmento.
 - Cada opción anuncia su estado seleccionado; no se agrega un check manual.
 
 ### ToggleSwitch
