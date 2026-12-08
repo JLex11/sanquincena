@@ -1,6 +1,6 @@
 import type { Commitment } from './commitments'
 import { addDaysISO, clampDayOfMonth, daysBetweenISO, formatCOP, formatSpanishDate } from './format'
-import type { ResolvedPayCycle } from './payCycle'
+import { payCycleCopy, type ResolvedPayCycle } from './payCycle'
 import type { FinancialState, ProjectionResult } from './types'
 
 export type ReminderKind = 'payday' | 'payment_due' | 'card_cutoff' | 'floor_breach' | 'closing'
@@ -95,6 +95,7 @@ export function buildReminderPlan(input: ReminderPlanInput): Reminder[] {
   if (!input.enabled) return []
   const { state, cycle, commitments, projection, todayISO, hideAmounts } = input
   const reminders: Reminder[] = []
+  const cycleCopy = payCycleCopy(cycle)
 
   const nextPayday = cycle.nextPaydayISO
   const daysToPayday = daysBetweenISO(todayISO, nextPayday)
@@ -117,7 +118,7 @@ export function buildReminderPlan(input: ReminderPlanInput): Reminder[] {
       body:
         paydayIncomes > 0
           ? `Te llegan ${amountLabel(paydayIncomes, hideAmounts)}. Revisa tu plan.`
-          : 'Revisa tu plan para la quincena.',
+          : `Revisa tu plan para ${cycleCopy.demonstrative}.`,
       deepLink: 'hoy',
       ...(paydayIncomes > 0 ? { amount: paydayIncomes } : {}),
     })
@@ -199,7 +200,7 @@ export function buildReminderPlan(input: ReminderPlanInput): Reminder[] {
       id: `closing:${nextPayday}`,
       kind: 'closing',
       dateISO: nextPayday,
-      title: 'Cierra tu quincena',
+      title: `Cierra ${cycleCopy.demonstrative}`,
       body: 'Revisa en qué se fue la plata y ajusta la próxima.',
       deepLink: 'hoy',
     })

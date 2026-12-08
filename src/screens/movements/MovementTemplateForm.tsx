@@ -89,7 +89,7 @@ export function MovementTemplateForm({
   const [amountTouched, setAmountTouched] = useState(false)
   const [title, setTitle] = useState(defaults.title)
   const [providerId, setProviderId] = useState<string | undefined>(undefined)
-  const [day, setDay] = useState(defaults.dayOfMonth ?? 1)
+  const [day, setDay] = useState(defaults.dayOfMonth ?? (template.layout === 'salary' ? 15 : 1))
   const [customDayOpen, setCustomDayOpen] = useState(false)
   const [payday, setPayday] = useState<[number, number]>(defaults.semimonthlyDays ?? [15, 30])
   const [frequency, setFrequency] = useState<MovementFrequency>(defaults.frequency)
@@ -110,15 +110,22 @@ export function MovementTemplateForm({
 
   const isProviderLayout = template.layout === 'provider' || template.layout === 'subscription'
   const isOneOff = template.layout === 'extra_income' || template.layout === 'groceries'
-  const usesDay = !['salary', 'groceries', 'extra_income'].includes(template.layout)
-  const usesPayday = template.layout === 'salary'
+  const isSalary = template.layout === 'salary'
+  const usesDay = isSalary
+    ? frequency === 'monthly'
+    : !['groceries', 'extra_income'].includes(template.layout)
+  const usesPayday = isSalary && frequency === 'semimonthly'
   const showsCustomDayField = usesDay && (customDayOpen || !DAY_PRESETS.includes(day))
   const finalFrequency: MovementFrequency =
     template.layout === 'groceries' ? (monthlyBuffer ? 'monthly_buffer' : 'once') : frequency
   const amountLabel =
-    template.layout === 'groceries' && monthlyBuffer
-      ? '¿Cuánto presupuestas?'
-      : template.amountLabel
+    template.layout === 'salary'
+      ? frequency === 'monthly'
+        ? '¿Cuánto recibes al mes?'
+        : '¿Cuánto recibes por quincena?'
+      : template.layout === 'groceries' && monthlyBuffer
+        ? '¿Cuánto presupuestas?'
+        : template.amountLabel
   const ctaLabel =
     template.layout === 'groceries' && monthlyBuffer ? 'Crear presupuesto' : template.ctaLabel
 
@@ -156,7 +163,10 @@ export function MovementTemplateForm({
   const paydayLabel = payday[1] === 31 ? 'último día' : String(payday[1])
   let helper: string
   if (template.layout === 'salary') {
-    helper = `Se repite el ${payday[0]} y ${paydayLabel} de cada mes`
+    helper =
+      finalFrequency === 'semimonthly'
+        ? `Se repite el ${payday[0]} y ${paydayLabel} de cada mes`
+        : `Se repite el día ${day === 31 ? 'último' : day} de cada mes`
   } else if (template.layout === 'groceries' && monthlyBuffer) {
     helper = 'Se contará como gasto mensual estimado'
   } else if (isOneOff) {
@@ -317,6 +327,21 @@ export function MovementTemplateForm({
               value: option,
               label: option === 'monthly' ? 'Cada mes' : 'Cada semestre',
             }))}
+            value={frequency}
+            onChange={setFrequency}
+            fullWidth
+          />
+        </View>
+      ) : null}
+
+      {isSalary ? (
+        <View layout={{ gap: spacing.sm }}>
+          <QuestionLabel>¿Cada cuánto te pagan?</QuestionLabel>
+          <SegmentedControl<MovementFrequency>
+            options={[
+              { value: 'monthly', label: 'Mensual' },
+              { value: 'semimonthly', label: 'Quincenal' },
+            ]}
             value={frequency}
             onChange={setFrequency}
             fullWidth

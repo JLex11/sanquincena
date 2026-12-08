@@ -2,13 +2,14 @@ import { useNavigation, useRoute } from 'nitro-ui-navigation'
 import { Text, View } from 'nitro-ui-renderer'
 import { Badge, Button, Card, SheetFormLayout } from '../../components/ui'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
+import { payCycleCopy } from '../../domain/payCycle'
 import type {
   HoyStackParamList,
   RootStackParamList,
   ScreenRouteProp,
   StackNavigationProp,
 } from '../../navigation/types'
-import { useClosingSummary, useFinancialActions } from '../../state/financialSelectors'
+import { useClosingSummary, useFinancialActions, usePayCycle } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
 
 const DEEP_LINK_DELAY_MS = 180
@@ -54,6 +55,8 @@ export function CierreQuincenaSheet() {
   const rootNavigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const route = useRoute<ScreenRouteProp<HoyStackParamList, 'CierreQuincenaSheet'>>()
   const closing = useClosingSummary()
+  const cycle = usePayCycle()
+  const cycleCopy = payCycleCopy(cycle)
   const { dismissClosing } = useFinancialActions()
   const { colors, spacing, typography } = useTheme()
   const summary = closing.summary
@@ -63,7 +66,7 @@ export function CierreQuincenaSheet() {
   if (summary === null || summary.periodKey !== route.params.periodKey) {
     return (
       <SheetFormLayout
-        title="Cierre de quincena"
+        title={`Cierre de ${cycleCopy.demonstrative}`}
         subtitle="No hay un período para cerrar."
         onClose={close}
         footer={<Button title="Listo" variant="primary" onPress={close} />}
@@ -73,7 +76,7 @@ export function CierreQuincenaSheet() {
           fontSize={typography.bodyMd.fontSize}
           lineHeight={typography.bodyMd.lineHeight}
         >
-          Todavía no tienes dos pagos registrados para comparar una quincena.
+          {`Todavía no tienes dos pagos registrados para cerrar ${cycleCopy.demonstrative}.`}
         </Text>
       </SheetFormLayout>
     )
@@ -106,7 +109,7 @@ export function CierreQuincenaSheet() {
 
   return (
     <SheetFormLayout
-      title="Cierre de quincena"
+      title={`Cierre de ${cycleCopy.demonstrative}`}
       subtitle={`Del ${formatSpanishDate(summary.startISO, 'medium')} al ${formatSpanishDate(summary.endISO, 'medium')}`}
       onClose={close}
       footer={

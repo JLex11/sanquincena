@@ -1,6 +1,6 @@
 import { buildCommitments } from './commitments'
 import { addDaysISO, formatCOP } from './format'
-import type { ResolvedPayCycle } from './payCycle'
+import { payCycleCopy, type ResolvedPayCycle } from './payCycle'
 import type { FinancialState, LedgerEntryKind, TimelineEvent } from './types'
 
 export interface ClosingCategory {
@@ -89,10 +89,11 @@ export function buildClosingSummary(
 
   const notes: string[] = []
   const net = income - expenses
+  const cycleCopy = payCycleCopy(cycle)
   if (expenses > income && expenses > 0) {
     notes.push(`Gastaste ${formatCOP(expenses - income)} más de lo que te entró.`)
   } else if (net > 0) {
-    notes.push(`Te quedaron ${formatCOP(net)} de esta quincena.`)
+    notes.push(`Te quedaron ${formatCOP(net)} de ${cycleCopy.demonstrative}.`)
   }
   const biggest = topCategories[0]
   if (biggest !== undefined && expenses > 0 && biggest.amount / expenses >= 0.35) {

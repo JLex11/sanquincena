@@ -108,7 +108,7 @@ const INTENT_LABELS: Record<ScenarioIntent, string> = {
   debt: 'Abono a deudas',
   'adjust-rule': 'Ajuste de gasto',
   financing: 'Compra financiada',
-  'income-delay': 'Quincena retrasada',
+  'income-delay': 'Pago retrasado',
   custom: 'Escenario personalizado',
 }
 
@@ -1205,7 +1205,7 @@ export function WhatIfSheet() {
           {incomeRules.length > 0 ? (
             <PickerCard
               icon={icons.calendar}
-              title="¿Y si se retrasa una quincena?"
+              title="¿Y si se retrasa un pago?"
               description="Mueve una ocurrencia y mira el hueco."
               onPress={() => selectIntent('income-delay')}
             />

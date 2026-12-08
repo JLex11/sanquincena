@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { createEmptyFinancialState } from '../backup'
-import { countPaydaysBetween, detectSalaryRule, resolvePayCycle } from '../payCycle'
+import { countPaydaysBetween, detectSalaryRule, payCycleCopy, resolvePayCycle } from '../payCycle'
 import type { FinancialState, MovementRule } from '../types'
 
 function stateWithRules(rules: MovementRule[]): FinancialState {
@@ -67,6 +67,28 @@ describe('payCycle', () => {
     expect(estimated.source).toBe('estimated')
     expect(estimated.days).toEqual([30])
     expect(estimated.nextPaydayISO).toBe('2026-03-30')
+  })
+
+  test('describes the cycle without assuming a biweekly pay', () => {
+    expect(payCycleCopy({ days: [15, 30] })).toEqual({
+      noun: 'quincena',
+      demonstrative: 'esta quincena',
+    })
+    expect(payCycleCopy({ days: [5] })).toEqual({ noun: 'mes', demonstrative: 'este mes' })
+    expect(payCycleCopy({ days: [15, 15] })).toEqual({ noun: 'mes', demonstrative: 'este mes' })
+    expect(payCycleCopy({ days: [] })).toEqual({ noun: 'ciclo', demonstrative: 'este ciclo' })
+  })
+
+  test('falls back to the previous month for a monthly rule that starts later', () => {
+    const rule = salaryRule({
+      frequency: 'monthly',
+      startDateISO: '2026-03-10',
+      dayOfMonth: 5,
+      semimonthlyDays: undefined,
+    })
+    const cycle = resolvePayCycle(stateWithRules([rule]), undefined, '2026-03-10')
+    expect(cycle.nextPaydayISO).toBe('2026-04-05')
+    expect(cycle.previousPaydayISO).toBe('2026-03-05')
   })
 
   test('handles weekly cycles anchored to the rule start', () => {

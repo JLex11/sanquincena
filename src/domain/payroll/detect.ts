@@ -1,3 +1,5 @@
+import { formatCOP } from '../format'
+import { describeRuleSchedule, frequencyLabel } from '../frequency'
 import type { MovementFrequency, MovementRule } from '../types'
 
 export interface DetectedSalarySource {
@@ -89,6 +91,21 @@ export function selectDetectedSalary(
 
 export function sumSalarySources(sources: ReadonlyArray<DetectedSalarySource>): number {
   return Math.round(sources.reduce((total, source) => total + source.monthlyEquivalent, 0))
+}
+
+/**
+ * Human-readable explanation of how a detected source becomes the monthly
+ * salary. Shows the per-payment amount and the multiplier so a semimonthly
+ * rule is not mistaken for a monthly one.
+ */
+export function describeSalarySource(source: DetectedSalarySource, rule?: MovementRule): string {
+  const schedule = rule ? describeRuleSchedule(rule) : frequencyLabel(source.frequency)
+  const basis = source.frequency === 'monthly' ? 'al mes' : 'por pago'
+  const monthly =
+    source.monthlyEquivalent !== source.amount
+      ? ` → ${formatCOP(source.monthlyEquivalent)}/mes`
+      : ''
+  return `${source.title}: ${formatCOP(source.amount)} ${basis} · ${schedule}${monthly}`
 }
 
 export function salaryFromRuleIds(

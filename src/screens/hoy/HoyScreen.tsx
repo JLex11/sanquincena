@@ -25,6 +25,7 @@ import type { ClosingSummary } from '../../domain/closing'
 import type { Commitment } from '../../domain/commitments'
 import { addDaysISO, formatCOP, formatSpanishDate } from '../../domain/format'
 import type { GoalProgress } from '../../domain/goals'
+import { payCycleCopy } from '../../domain/payCycle'
 import type {
   HoyStackParamList,
   RootStackParamList,
@@ -442,7 +443,15 @@ function GoalsCard({
   )
 }
 
-function ClosingCard({ summary, onOpen }: { summary: ClosingSummary; onOpen: () => void }) {
+function ClosingCard({
+  summary,
+  title,
+  onOpen,
+}: {
+  summary: ClosingSummary
+  title: string
+  onOpen: () => void
+}) {
   const { colors, spacing, typography } = useTheme()
   return (
     <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.sm }}>
@@ -460,7 +469,7 @@ function ClosingCard({ summary, onOpen }: { summary: ClosingSummary; onOpen: () 
           lineHeight={typography.titleMd.lineHeight}
           fontWeight={typography.titleMd.fontWeight}
         >
-          Cierra tu quincena
+          {title}
         </Text>
         <Badge label="Pendiente" tone="warning" size="sm" />
       </View>
@@ -643,6 +652,14 @@ export function HoyScreen() {
   const rootNavigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const state = useFinancialState()
   const closing = useClosingSummary()
+  const cycle = usePayCycle()
+  const cycleCopy = payCycleCopy(cycle)
+  const cycleHeading =
+    cycleCopy.noun === 'quincena'
+      ? 'Tu quincena'
+      : cycleCopy.noun === 'mes'
+        ? 'Este mes'
+        : 'Este ciclo'
   const { loadSampleData } = useFinancialActions()
   const insets = useSafeAreaInsets()
   const { colors, spacing, typography } = useTheme()
@@ -676,7 +693,7 @@ export function HoyScreen() {
         >
           {!state.initialized ? (
             <EmptyStateCard
-              title="Empieza con tu quincena"
+              title="Empieza con tus pagos"
               description="Dinos cuándo te pagan y cuánto tienes hoy. En menos de un minuto verás cuánto puedes gastar."
               icon={
                 <Image
@@ -686,7 +703,7 @@ export function HoyScreen() {
                 />
               }
               primaryAction={{
-                label: 'Configurar mi quincena',
+                label: 'Configurar mis pagos',
                 onPress: () => rootNavigation.navigate('Onboarding'),
               }}
               secondaryAction={{
@@ -704,6 +721,7 @@ export function HoyScreen() {
               {closing.pending && closing.summary !== null ? (
                 <ClosingCard
                   summary={closing.summary}
+                  title={`Cierra ${cycleCopy.demonstrative}`}
                   onOpen={() =>
                     navigation.navigate('CierreQuincenaSheet', {
                       periodKey: closing.summary!.periodKey,
@@ -737,7 +755,7 @@ export function HoyScreen() {
         </ScrollViewContent>
       </ScrollView>
       <QuickAddFab />
-      <FloatingHeader title="Hoy" subtitle="Tu quincena" />
+      <FloatingHeader title="Hoy" subtitle={cycleHeading} />
     </View>
   )
 }

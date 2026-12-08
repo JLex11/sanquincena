@@ -417,7 +417,7 @@ export function MovimientosYBolsillosScreen({
               {state.rules.length === 0 ? (
                 <EmptyStateCard
                   title="Sin movimientos configurados"
-                  description="Registra tus ingresos quincenales, arriendo, primas semestrales o colchón mensual de gastos variables."
+                  description="Registra tus ingresos, arriendo, primas semestrales o colchón mensual de gastos variables."
                   icon={
                     <Image
                       image={icons.movements}

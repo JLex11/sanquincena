@@ -24,6 +24,25 @@ export interface ResolvedPayCycle {
   ruleId?: string
 }
 
+export interface PayCycleCopy {
+  /** Noun for the current cycle: two paydays are a quincena, one is a month. */
+  noun: 'quincena' | 'mes' | 'ciclo'
+  /** "esta quincena" / "este mes" / "este ciclo", ready for reminders and closings. */
+  demonstrative: 'esta quincena' | 'este mes' | 'este ciclo'
+}
+
+/** User-facing copy for the resolved cycle, without assuming a biweekly pay. */
+export function payCycleCopy(cycle: Pick<ResolvedPayCycle, 'days'>): PayCycleCopy {
+  const dayCount = new Set(cycle.days).size
+  if (dayCount === 2) {
+    return { noun: 'quincena', demonstrative: 'esta quincena' }
+  }
+  if (dayCount === 1) {
+    return { noun: 'mes', demonstrative: 'este mes' }
+  }
+  return { noun: 'ciclo', demonstrative: 'este ciclo' }
+}
+
 export const MAX_UPCOMING_PAYDAYS = 260
 const SALARY_RE = /salario|sueldo|n[oó]mina|quincena|pago/i
 
@@ -41,6 +60,13 @@ function parseISODate(dateISO: string): DateParts {
 function shiftMonth(year: number, month: number, delta: number): { year: number; month: number } {
   const zeroBased = year * 12 + (month - 1) + delta
   return { year: Math.floor(zeroBased / 12), month: (zeroBased % 12) + 1 }
+}
+
+/** Same day in the previous month, clamped to that month's last day. */
+function previousMonthDay(dateISO: string, day: number): string {
+  const { year, month } = parseISODate(dateISO)
+  const shifted = shiftMonth(year, month, -1)
+  return clampDayOfMonth(shifted.year, shifted.month, day)
 }
 
 function uniqueDays(days: readonly number[] | undefined): number[] {
@@ -165,10 +191,14 @@ function resolveFromRule(rule: MovementRule, todayISO: string): ResolvedPayCycle
   // while the day list only describes the cadence.
   const nextPaydayISO = next
   const previousForDays = datesForDays(days, todayISO, -1)[0]
+  const fallbackPreviousPayday =
+    rule.frequency === 'monthly'
+      ? previousMonthDay(nextPaydayISO, days[0]!)
+      : addDaysISO(nextPaydayISO, -15)
   const previousPaydayISO =
     previousForDays !== undefined && previousForDays >= rule.startDateISO
       ? previousForDays
-      : addDaysISO(nextPaydayISO, -15)
+      : fallbackPreviousPayday
   return {
     source: 'detected',
     days,

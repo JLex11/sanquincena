@@ -1,5 +1,12 @@
 import { useNavigation } from 'nitro-ui-navigation'
-import { ScrollView, ScrollViewContent, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
+import {
+  ScrollView,
+  ScrollViewContent,
+  Text,
+  useKeyboardInset,
+  useSafeAreaInsets,
+  View,
+} from 'nitro-ui-renderer'
 import { useState } from 'react'
 import { MoneyInput } from '../../components/MoneyInput'
 import {
@@ -11,17 +18,28 @@ import {
   TextField,
   ToggleSwitch,
 } from '../../components/ui'
+import { describePaymentDays, paymentDaysFromInput } from '../../domain/frequency'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
 import { useFinancialActions } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
 
+type PayFrequency = 'monthly' | 'semimonthly'
 type PaydayChoice = '15/30' | '30' | '15' | 'custom'
 
-const PAYDAY_OPTIONS: ReadonlyArray<SegmentedOption<PaydayChoice>> = [
-  { value: '15/30', label: '15 y 30' },
+const PAY_FREQUENCY_OPTIONS: ReadonlyArray<SegmentedOption<PayFrequency>> = [
+  { value: 'monthly', label: 'Mensual' },
+  { value: 'semimonthly', label: 'Quincenal' },
+]
+
+const MONTHLY_PAYDAY_OPTIONS: ReadonlyArray<SegmentedOption<PaydayChoice>> = [
   { value: '30', label: 'Día 30' },
   { value: '15', label: 'Día 15' },
-  { value: 'custom', label: 'Otros' },
+  { value: 'custom', label: 'Otro' },
+]
+
+const SEMIMONTHLY_PAYDAY_OPTIONS: ReadonlyArray<SegmentedOption<PaydayChoice>> = [
+  { value: '15/30', label: '15 y 30' },
+  { value: 'custom', label: 'Otros días' },
 ]
 
 const FIXED_OPTIONS = [
@@ -40,22 +58,18 @@ function initialFixed(): FixedState {
   return result
 }
 
-function parseDay(text: string, fallback: number): number {
-  const value = Number.parseInt(text.replace(/[^0-9]/g, ''), 10)
-  if (!Number.isFinite(value) || value < 1 || value > 31) return fallback
-  return value
-}
-
 export function OnboardingScreen() {
   const navigation = useNavigation<StackNavigationProp<RootStackParamList, 'Onboarding'>>()
   const { completeOnboarding, dismissOnboarding } = useFinancialActions()
   const insets = useSafeAreaInsets()
+  const keyboardInset = useKeyboardInset()
   const { colors, spacing, typography } = useTheme()
 
   const [step, setStep] = useState(0)
+  const [payFrequency, setPayFrequency] = useState<PayFrequency>('semimonthly')
   const [paydayChoice, setPaydayChoice] = useState<PaydayChoice>('15/30')
   const [customDayOne, setCustomDayOne] = useState('15')
-  const [customDayTwo, setCustomDayTwo] = useState('30')
+  const [customDayTwo, setCustomDayTwo] = useState('')
   const [openingBalance, setOpeningBalance] = useState(0)
   const [salaryAmount, setSalaryAmount] = useState(0)
   const [fixed, setFixed] = useState<FixedState>(() => initialFixed())
@@ -69,21 +83,41 @@ export function OnboardingScreen() {
   const [error, setError] = useState<string | null>(null)
 
   const paydayDays = (): number[] => {
+    if (payFrequency === 'monthly') {
+      if (paydayChoice === '30') return [30]
+      if (paydayChoice === '15') return [15]
+      return paymentDaysFromInput(customDayOne, '').slice(0, 1)
+    }
     if (paydayChoice === '15/30') return [15, 30]
-    if (paydayChoice === '30') return [30]
-    if (paydayChoice === '15') return [15]
-    const one = parseDay(customDayOne, 15)
-    const two = parseDay(customDayTwo, 30)
-    return one === two ? [one] : [Math.min(one, two), Math.max(one, two)]
+    return paymentDaysFromInput(customDayOne, customDayTwo)
+  }
+
+  const changeFrequency = (frequency: PayFrequency) => {
+    setPayFrequency(frequency)
+    setPaydayChoice(frequency === 'monthly' ? '30' : '15/30')
+    setError(null)
   }
 
   const selectedFixed = FIXED_OPTIONS.filter((item) => fixed[item.id]?.enabled === true)
+  const selectedPaydays = paydayDays()
+  const salaryHint =
+    payFrequency === 'semimonthly'
+      ? 'Si te pagan dos veces, escribe el valor de una quincena.'
+      : 'Escribe el valor que recibes al mes.'
 
   const next = () => {
     setError(null)
     if (step === 0) {
       if (salaryAmount <= 0 && openingBalance <= 0) {
         setError('Ingresa cuánto tienes hoy o cuánto te llega en cada pago.')
+        return
+      }
+      if (selectedPaydays.length === 0) {
+        setError('Elige al menos un día de pago.')
+        return
+      }
+      if (payFrequency === 'semimonthly' && selectedPaydays.length < 2) {
+        setError('Elige dos días de pago distintos.')
         return
       }
     }
@@ -140,7 +174,7 @@ export function OnboardingScreen() {
     navigation.replace('MainTabs')
   }
 
-  const titles = ['Tu quincena', 'Tus pagos fijos', 'Tus deudas', 'Tu primera meta'] as const
+  const titles = ['Tus ingresos', 'Tus pagos fijos', 'Tus deudas', 'Tu primera meta'] as const
   const subtitles = [
     'Con esto calculamos cuánto puedes gastar cada día.',
     'Marca solo lo que pagas todos los meses. Puedes ajustarlo después.',
@@ -154,7 +188,7 @@ export function OnboardingScreen() {
         <ScrollViewContent
           layout={{
             paddingTop: insets.top + spacing.lg,
-            paddingBottom: insets.bottom + spacing.xl,
+            paddingBottom: insets.bottom + keyboardInset + spacing.xl,
             paddingHorizontal: spacing.pageMargin,
             gap: spacing.lg,
           }}
@@ -205,18 +239,37 @@ export function OnboardingScreen() {
                   lineHeight={typography.labelMd.lineHeight}
                   fontWeight={typography.labelMd.fontWeight}
                 >
-                  ¿Cuándo te pagan?
+                  ¿Cada cuánto te pagan?
+                </Text>
+                <SegmentedControl<PayFrequency>
+                  options={PAY_FREQUENCY_OPTIONS}
+                  value={payFrequency}
+                  onChange={changeFrequency}
+                  fullWidth
+                />
+                <Text
+                  color={colors.onSurfaceVariant}
+                  fontSize={typography.labelMd.fontSize}
+                  lineHeight={typography.labelMd.lineHeight}
+                  fontWeight={typography.labelMd.fontWeight}
+                >
+                  ¿Qué día?
                 </Text>
                 <SegmentedControl<PaydayChoice>
-                  options={PAYDAY_OPTIONS}
+                  options={
+                    payFrequency === 'monthly' ? MONTHLY_PAYDAY_OPTIONS : SEMIMONTHLY_PAYDAY_OPTIONS
+                  }
                   value={paydayChoice}
-                  onChange={setPaydayChoice}
+                  onChange={(value) => {
+                    setPaydayChoice(value)
+                    setError(null)
+                  }}
                   fullWidth
                 />
                 {paydayChoice === 'custom' ? (
                   <View layout={{ flexDirection: 'row', gap: spacing.md }}>
                     <TextField
-                      label="Día 1"
+                      label={payFrequency === 'monthly' ? 'Día del mes' : 'Día 1'}
                       value={customDayOne}
                       onChangeText={setCustomDayOne}
                       onBeforeTextChange={(edit) =>
@@ -224,16 +277,30 @@ export function OnboardingScreen() {
                       }
                       layout={{ flex: 1 }}
                     />
-                    <TextField
-                      label="Día 2 (opcional)"
-                      value={customDayTwo}
-                      onChangeText={setCustomDayTwo}
-                      onBeforeTextChange={(edit) =>
-                        edit.proposedText.replace(/[^0-9]/g, '').slice(0, 2)
-                      }
-                      layout={{ flex: 1 }}
-                    />
+                    {payFrequency === 'semimonthly' ? (
+                      <TextField
+                        label="Día 2"
+                        value={customDayTwo}
+                        onChangeText={setCustomDayTwo}
+                        onBeforeTextChange={(edit) =>
+                          edit.proposedText.replace(/[^0-9]/g, '').slice(0, 2)
+                        }
+                        layout={{ flex: 1 }}
+                      />
+                    ) : null}
                   </View>
+                ) : null}
+                {paydayChoice === 'custom' ? (
+                  <Text
+                    color={colors.onSurfaceVariant}
+                    fontSize={typography.labelSm.fontSize}
+                    lineHeight={typography.labelSm.lineHeight}
+                    fontWeight={typography.labelSm.fontWeight}
+                  >
+                    {payFrequency === 'semimonthly' && selectedPaydays.length < 2
+                      ? 'Elige dos días de pago distintos'
+                      : describePaymentDays(selectedPaydays)}
+                  </Text>
                 ) : null}
               </View>
 
@@ -245,10 +312,14 @@ export function OnboardingScreen() {
               />
 
               <MoneyInput
-                label="¿Cuánto te llega en cada pago?"
+                label={
+                  payFrequency === 'monthly'
+                    ? '¿Cuánto te llega al mes?'
+                    : '¿Cuánto te llega en cada pago?'
+                }
                 value={salaryAmount}
                 onChangeValue={setSalaryAmount}
-                hint="Si te pagan dos veces, escribe el valor de una quincena."
+                hint={salaryHint}
               />
             </View>
           ) : null}
@@ -472,7 +543,7 @@ export function OnboardingScreen() {
               />
             ) : null}
             <Button
-              title={step === 3 ? 'Crear mi quincena' : 'Siguiente'}
+              title={step === 3 ? 'Empezar' : 'Siguiente'}
               variant="primary"
               layout={{ flex: 1 }}
               onPress={next}

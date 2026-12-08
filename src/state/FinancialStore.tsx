@@ -24,6 +24,7 @@ import {
   setDebtStatementOverrideInState,
 } from '../domain/debtPayment'
 import { daysBetweenISO, daysInTwelveMonthHorizon, todayISODate } from '../domain/format'
+import { paymentScheduleForDays } from '../domain/frequency'
 import {
   applyIncomeAllocation as applyIncomeAllocationInState,
   type IncomeAllocationApplied,
@@ -1241,30 +1242,19 @@ export function FinancialStoreProvider({
                 .map((day) => Math.trunc(day)),
             ),
           ).sort((a, b) => a - b)
-          if (Number.isFinite(amount) && amount > 0 && salaryDays.length > 0) {
-            const baseRule = {
+          const schedule = paymentScheduleForDays(salaryDays)
+          if (Number.isFinite(amount) && amount > 0 && schedule !== undefined) {
+            rules.push({
               id: generateEntityId('rule'),
               title: 'Salario',
-              kind: 'income' as const,
+              kind: 'income',
               amount,
               startDateISO: todayISO,
               pocketId: OPERATING_POCKET_ID,
               category: 'Ingresos',
               active: true,
-            }
-            rules.push(
-              salaryDays.length >= 2
-                ? {
-                    ...baseRule,
-                    frequency: 'semimonthly' as const,
-                    semimonthlyDays: [salaryDays[0]!, salaryDays[1]!],
-                  }
-                : {
-                    ...baseRule,
-                    frequency: 'monthly' as const,
-                    dayOfMonth: salaryDays[0]!,
-                  },
-            )
+              ...schedule,
+            })
           }
         }
         for (const item of input.fixed ?? []) {

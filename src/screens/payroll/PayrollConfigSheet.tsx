@@ -15,7 +15,11 @@ import {
 } from '../../components/ui'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { estimateGrossFromNet } from '../../domain/payroll/calculate'
-import { salaryStartDate, sumSalarySources } from '../../domain/payroll/detect'
+import {
+  describeSalarySource,
+  salaryStartDate,
+  sumSalarySources,
+} from '../../domain/payroll/detect'
 import {
   PAYROLL_PARAMETERS,
   resolvePayrollParameters,
@@ -303,15 +307,78 @@ export function PayrollConfigSheet() {
                     return (
                       <Button
                         key={source.ruleId}
-                        title={`${source.title} · ${formatCOP(source.monthlyEquivalent)}`}
+                        title={`${source.title} · ${formatCOP(source.amount)}${source.frequency === 'monthly' ? '' : '/pago'}`}
                         size="sm"
                         variant={selected ? 'tonal' : 'subtle'}
-                        accessibilityLabel={`${source.title}, ${formatCOP(source.monthlyEquivalent)} por mes${selected ? ', seleccionado' : ''}`}
+                        accessibilityLabel={`${source.title}, ${formatCOP(source.amount)} ${source.frequency === 'monthly' ? 'al mes' : 'por pago'}${selected ? ', seleccionado' : ''}`}
                         onPress={() => toggleSource(source.ruleId)}
                       />
                     )
                   })}
                 </View>
+                {salaryMode === 'detected' && selectedSources.length > 0 ? (
+                  <View layout={{ gap: spacing.xxs }}>
+                    <Text
+                      color={colors.onSurfaceVariant}
+                      fontSize={typography.labelMd.fontSize}
+                      lineHeight={typography.labelMd.lineHeight}
+                      fontWeight={typography.labelMd.fontWeight}
+                    >
+                      Así calculamos el salario mensual
+                    </Text>
+                    {selectedSources.map((source) => (
+                      <Text
+                        key={source.ruleId}
+                        color={colors.onSurface}
+                        fontSize={typography.bodySm.fontSize}
+                        lineHeight={typography.bodySm.lineHeight}
+                        fontWeight={typography.bodySm.fontWeight}
+                      >
+                        {describeSalarySource(
+                          source,
+                          state.rules.find((rule) => rule.id === source.ruleId),
+                        )}
+                      </Text>
+                    ))}
+                    {selectedSources.some((source) => source.frequency === 'semimonthly') ? (
+                      <Text
+                        color={colors.onSurfaceVariant}
+                        fontSize={typography.labelSm.fontSize}
+                        lineHeight={typography.labelSm.lineHeight}
+                        fontWeight={typography.labelSm.fontWeight}
+                      >
+                        Cada pago quincenal cuenta como una mitad del mes. Si te pagan una vez al
+                        mes, corrige la regla.
+                      </Text>
+                    ) : null}
+                    {selectedSources.length > 1 ? (
+                      <Text
+                        color={colors.onSurfaceVariant}
+                        fontSize={typography.labelSm.fontSize}
+                        lineHeight={typography.labelSm.lineHeight}
+                        fontWeight={typography.labelSm.fontWeight}
+                      >
+                        {'Estás sumando ' +
+                          selectedSources.length +
+                          ' ingresos. Revisa que no sea el mismo salario dos veces.'}
+                      </Text>
+                    ) : null}
+                  </View>
+                ) : null}
+                {salaryMode === 'detected' && selectedSources.length === 1 ? (
+                  <Button
+                    title="Revisar regla de salario"
+                    variant="subtle"
+                    size="sm"
+                    layout={{ alignSelf: 'flex-start' }}
+                    onPress={() => {
+                      const source = selectedSources[0]
+                      if (source !== undefined) {
+                        navigation.navigate('MovimientoFormSheet', { ruleId: source.ruleId })
+                      }
+                    }}
+                  />
+                ) : null}
                 <Button
                   title="Escribir salario manual"
                   variant="subtle"
@@ -355,6 +422,15 @@ export function PayrollConfigSheet() {
                 onChange={setSalaryInputMode}
                 fullWidth
               />
+              <Text
+                color={colors.onSurfaceVariant}
+                fontSize={typography.labelSm.fontSize}
+                lineHeight={typography.labelSm.lineHeight}
+                fontWeight={typography.labelSm.fontWeight}
+              >
+                Elige Bruto si la regla de Movimientos guarda tu salario bruto; Neto si guarda lo
+                que te llega.
+              </Text>
             </View>
 
             {salaryInputMode === 'net' ? (

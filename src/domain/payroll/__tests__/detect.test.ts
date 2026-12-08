@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test'
+import { formatCOP } from '../../format'
 import type { MovementRule } from '../../types'
 import {
+  describeSalarySource,
   detectSalarySources,
   monthlyEquivalent,
   salaryFromRuleIds,
@@ -90,6 +92,30 @@ describe('detectSalarySources', () => {
     const sources = detectSalarySources(rules)
     expect(sources[0]!.ruleId).toBe('monthly')
     expect(selectDetectedSalary(sources).map((source) => source.ruleId)).toEqual(['monthly'])
+    // A monthly salary is already a monthly amount: it must not be doubled.
+    expect(sumSalarySources(selectDetectedSalary(sources))).toBe(4_000_000)
+  })
+})
+
+describe('describeSalarySource', () => {
+  test('shows the per-payment amount and the monthly total for a semimonthly rule', () => {
+    const salary = rule({
+      frequency: 'semimonthly',
+      amount: 2_300_000,
+      semimonthlyDays: [15, 30],
+    })
+    const [source] = detectSalarySources([salary])
+    expect(describeSalarySource(source!, salary)).toBe(
+      `Salario: ${formatCOP(2_300_000)} por pago · Quincenal · Días 15 y 30 → ${formatCOP(4_600_000)}/mes`,
+    )
+  })
+
+  test('does not repeat the amount for a monthly rule', () => {
+    const salary = rule({ frequency: 'monthly', amount: 4_000_000, dayOfMonth: 5 })
+    const [source] = detectSalarySources([salary])
+    expect(describeSalarySource(source!, salary)).toBe(
+      `Salario: ${formatCOP(4_000_000)} al mes · Mensual · Día 5`,
+    )
   })
 })
 

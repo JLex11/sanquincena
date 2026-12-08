@@ -94,7 +94,7 @@ export const MOVEMENT_TEMPLATES: ReadonlyArray<MovementTemplate> = [
   {
     id: 'salary',
     label: 'Salario',
-    detail: 'Ingreso quincenal',
+    detail: 'Salario mensual o quincenal',
     group: 'income',
     primary: true,
     layout: 'salary',

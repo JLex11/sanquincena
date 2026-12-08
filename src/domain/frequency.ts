@@ -26,6 +26,60 @@ export function clampPaymentDay(day: number): number {
 }
 
 /**
+ * Reads an optional payment day typed by the user. Empty or invalid input
+ * returns undefined so a missing second day can mean "monthly" instead of
+ * silently falling back to 30.
+ */
+export function parsePaymentDayInput(text: string): number | undefined {
+  const digits = text.replace(/[^0-9]/g, '')
+  if (digits === '') return undefined
+  const value = Number.parseInt(digits, 10)
+  if (!Number.isInteger(value) || value < 1 || value > 31) return undefined
+  return value
+}
+
+/** Deduplicated, ascending payment days from the two onboarding fields. */
+export function paymentDaysFromInput(dayOne: string, dayTwo: string): number[] {
+  return Array.from(
+    new Set(
+      [parsePaymentDayInput(dayOne), parsePaymentDayInput(dayTwo)].filter(
+        (day): day is number => day !== undefined,
+      ),
+    ),
+  ).sort((a, b) => a - b)
+}
+
+export type PaymentSchedule =
+  | { frequency: 'monthly'; dayOfMonth: number }
+  | { frequency: 'semimonthly'; semimonthlyDays: [number, number] }
+
+/**
+ * Maps the chosen payment days to a salary rule frequency. One day means the
+ * user is paid once a month; two days mean twice a month. Extra days are
+ * ignored because a salary rule only supports those two shapes.
+ */
+export function paymentScheduleForDays(days: readonly number[]): PaymentSchedule | undefined {
+  const valid = Array.from(
+    new Set(
+      days
+        .filter((day) => Number.isInteger(day) && day >= 1 && day <= 31)
+        .map((day) => Math.trunc(day)),
+    ),
+  ).sort((a, b) => a - b)
+  if (valid.length === 0) return undefined
+  if (valid.length === 1) return { frequency: 'monthly', dayOfMonth: valid[0]! }
+  return { frequency: 'semimonthly', semimonthlyDays: [valid[0]!, valid[1]!] }
+}
+
+/** Short preview of the schedule the user is about to create. */
+export function describePaymentDays(days: readonly number[]): string {
+  const schedule = paymentScheduleForDays(days)
+  if (schedule === undefined) return 'Sin día de pago'
+  if (schedule.frequency === 'monthly') return `Mensual · Día ${schedule.dayOfMonth}`
+  return `Quincenal · Días ${schedule.semimonthlyDays[0]} y ${schedule.semimonthlyDays[1]}`
+}
+
+/**
  * Two ascending payment days for a semimonthly rule. Equal days are allowed
  * when reading legacy data; the schedule deduplicates the occurrences.
  */
@@ -67,7 +121,7 @@ export const FREQUENCY_SHORT_LABELS: Record<MovementFrequency, string> = {
 export const FREQUENCY_DETAILS: Record<MovementFrequency, string> = {
   once: 'No se repite',
   weekly: 'Cada 7 días',
-  semimonthly: 'Dos veces al mes (15 y 30)',
+  semimonthly: 'Dos veces al mes',
   biweekly: 'Cada 14 días',
   monthly: 'Cada mes',
   semiannual: 'Cada 6 meses',

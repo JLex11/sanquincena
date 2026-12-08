@@ -33,7 +33,7 @@ export function RecordatoriosSheet() {
   return (
     <SheetFormLayout
       title="Recordatorios"
-      subtitle="Avisos de pago, corte de tarjeta y cierre de quincena."
+      subtitle="Avisos de pago, corte de tarjeta y cierre de ciclo."
       onClose={() => navigation.goBack()}
       footer={<Button title="Cerrar" variant="secondary" onPress={() => navigation.goBack()} />}
     >

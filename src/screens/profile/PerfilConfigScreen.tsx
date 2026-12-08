@@ -25,6 +25,7 @@ import {
   ToggleSwitch,
 } from '../../components/ui'
 import { useAccessibility } from '../../components/ui/useAccessibility'
+import { describePaymentDays, paymentDaysFromInput } from '../../domain/frequency'
 import type { ExperienceMode, ThemeMode } from '../../domain/types'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
 import { useFinancialStore } from '../../state/FinancialStore'
@@ -61,12 +62,6 @@ const PAYDAY_OPTIONS: ReadonlyArray<SegmentedOption<PaydayChoice>> = [
   { value: '15', label: 'Día 15' },
   { value: 'custom', label: 'Otros' },
 ]
-
-function parsePayday(text: string, fallback: number): number {
-  const value = Number.parseInt(text.replace(/[^0-9]/g, ''), 10)
-  if (!Number.isFinite(value) || value < 1 || value > 31) return fallback
-  return value
-}
 
 const BANK_APPS = [
   { packageName: 'com.bancolombia.app', label: 'Bancolombia' },
@@ -227,7 +222,9 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
     savedPaydays.length > 0 && savedPaydayChoice === 'custom',
   )
   const [customDayOne, setCustomDayOne] = useState(String(savedPaydays[0] ?? 15))
-  const [customDayTwo, setCustomDayTwo] = useState(String(savedPaydays[1] ?? 30))
+  const [customDayTwo, setCustomDayTwo] = useState(
+    savedPaydays[1] !== undefined ? String(savedPaydays[1]) : '',
+  )
   const [overlayPermission, setOverlayPermission] = useState(() =>
     quickAddOverlay.canDrawOverlays(),
   )
@@ -520,7 +517,7 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
                       fontSize={typography.bodySm.fontSize}
                       lineHeight={typography.bodySm.lineHeight}
                     >
-                      Pagos, corte de tarjeta y cierre de quincena.
+                      Pagos, corte de tarjeta y cierre de ciclo.
                     </Text>
                   </View>
                   <ToggleSwitch
@@ -578,7 +575,7 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
                     value={customDayOne}
                     onChangeText={(text) => {
                       setCustomDayOne(text)
-                      setPayCycleDays([parsePayday(text, 15), parsePayday(customDayTwo, 30)])
+                      setPayCycleDays(paymentDaysFromInput(text, customDayTwo))
                     }}
                     onBeforeTextChange={(edit) =>
                       edit.proposedText.replace(/[^0-9]/g, '').slice(0, 2)
@@ -590,7 +587,7 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
                     value={customDayTwo}
                     onChangeText={(text) => {
                       setCustomDayTwo(text)
-                      setPayCycleDays([parsePayday(customDayOne, 15), parsePayday(text, 30)])
+                      setPayCycleDays(paymentDaysFromInput(customDayOne, text))
                     }}
                     onBeforeTextChange={(edit) =>
                       edit.proposedText.replace(/[^0-9]/g, '').slice(0, 2)
@@ -598,6 +595,16 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
                     layout={{ flex: 1 }}
                   />
                 </View>
+              ) : null}
+              {customPaydays ? (
+                <Text
+                  color={colors.onSurfaceVariant}
+                  fontSize={typography.labelSm.fontSize}
+                  lineHeight={typography.labelSm.lineHeight}
+                  fontWeight={typography.labelSm.fontWeight}
+                >
+                  {describePaymentDays(paymentDaysFromInput(customDayOne, customDayTwo))}
+                </Text>
               ) : null}
               <Text
                 color={colors.onSurfaceVariant}
