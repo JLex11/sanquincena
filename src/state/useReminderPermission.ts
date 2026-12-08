@@ -5,6 +5,7 @@ type PermissionReader = {
   isSupported(): boolean
   hasPermission(): boolean
   requestPermission(): void
+  openNotificationSettings(): void
 }
 
 function readPermission(reminders: PermissionReader): boolean {
@@ -38,5 +39,13 @@ export function useReminderPermission() {
     }
   }
 
-  return { permission, request }
+  const openSettings = () => {
+    try {
+      reminders.openNotificationSettings()
+    } catch {
+      // The native module may not be present in an old build.
+    }
+  }
+
+  return { permission, request, openSettings }
 }

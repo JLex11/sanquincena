@@ -117,6 +117,13 @@ final class HybridReminders: HybridRemindersSpec {
     ReminderCenter.shared.requestPermission()
   }
 
+  func openNotificationSettings() {
+    guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+    DispatchQueue.main.async {
+      UIApplication.shared.open(url)
+    }
+  }
+
   func sync(planJson: String) {
     ReminderCenter.shared.sync(planJson)
   }

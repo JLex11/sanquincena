@@ -1,6 +1,7 @@
 package com.margelo.nitro.app.reminders
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -29,6 +30,19 @@ class HybridReminders : HybridRemindersSpec() {
           Manifest.permission.POST_NOTIFICATIONS,
         ) != PackageManager.PERMISSION_GRANTED
     ) {
+      val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+      val askedBefore = prefs.getBoolean(KEY_PERMISSION_ASKED, false)
+      val rationale =
+        ActivityCompat.shouldShowRequestPermissionRationale(
+          host,
+          Manifest.permission.POST_NOTIFICATIONS,
+        )
+      // Once Android stops showing the dialog, only Settings can grant it.
+      if (askedBefore && !rationale) {
+        openNotificationSettings()
+        return
+      }
+      prefs.edit().putBoolean(KEY_PERMISSION_ASKED, true).apply()
       ActivityCompat.requestPermissions(
         host,
         arrayOf(Manifest.permission.POST_NOTIFICATIONS),
@@ -37,12 +51,16 @@ class HybridReminders : HybridRemindersSpec() {
       return
     }
     if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) {
-      val intent =
-        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-          .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-          .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-      runCatching { context.startActivity(intent) }
+      openNotificationSettings()
     }
+  }
+
+  override fun openNotificationSettings() {
+    val intent =
+      Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { context.startActivity(intent) }
   }
 
   override fun sync(planJson: String) {
@@ -70,6 +88,8 @@ class HybridReminders : HybridRemindersSpec() {
 
   companion object : HybridRemindersSpec.Companion {
     private const val PERMISSION_REQUEST_CODE = 7401
+    private const val PREFS = "sanquincena.reminders"
+    private const val KEY_PERMISSION_ASKED = "permission_asked"
 
     override fun constructor() = HybridReminders()
   }

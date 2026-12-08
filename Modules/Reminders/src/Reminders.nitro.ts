@@ -16,6 +16,9 @@ export declare class Reminders extends HybridObject {
   /** Asks for the system notification permission or opens its settings. */
   requestPermission(): void
 
+  /** Opens the OS notification settings for this app (permanent denial recovery). */
+  openNotificationSettings(): void
+
   /** Replaces every scheduled reminder with the JSON plan (Reminder[]). */
   sync(planJson: string): void
 

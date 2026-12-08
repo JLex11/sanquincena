@@ -27,7 +27,7 @@ export function RecordatoriosSheet() {
   const navigation = useNavigation<StackNavigationProp<RootStackParamList, 'RecordatoriosSheet'>>()
   const { reminders, enabled, hideAmounts } = useReminderPlan()
   const { setReminderSettings } = useFinancialActions()
-  const { permission, request } = useReminderPermission()
+  const { permission, request, openSettings } = useReminderPermission()
   const { colors, spacing, typography } = useTheme()
 
   return (
@@ -92,7 +92,22 @@ export function RecordatoriosSheet() {
               >
                 Los avisos se ven aquí; para que suenen con la app cerrada, activa el permiso.
               </Text>
-              <Button title="Activar notificaciones" variant="tonal" size="sm" onPress={request} />
+              <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+                <Button
+                  title="Activar notificaciones"
+                  variant="tonal"
+                  size="sm"
+                  onPress={request}
+                  layout={{ flex: 1 }}
+                />
+                <Button
+                  title="Abrir ajustes"
+                  variant="ghost"
+                  size="sm"
+                  onPress={openSettings}
+                  layout={{ flex: 1 }}
+                />
+              </View>
             </View>
           ) : null}
 

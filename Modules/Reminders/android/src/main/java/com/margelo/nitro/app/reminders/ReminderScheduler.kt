@@ -24,6 +24,7 @@ object ReminderScheduler {
   const val EXTRA_DEEP_LINK = "sanquincena.reminder.deepLink"
   private const val PREFS = "sanquincena.reminders"
   private const val KEY_IDS = "scheduled_ids"
+  private const val KEY_PLAN = "plan_json"
   private const val REMINDER_HOUR = 9
 
   private fun prefs(context: Context) =
@@ -61,7 +62,7 @@ object ReminderScheduler {
         pending.cancel()
       }
     }
-    prefs(context).edit().remove(KEY_IDS).apply()
+    prefs(context).edit().remove(KEY_IDS).remove(KEY_PLAN).apply()
   }
 
   fun sync(context: Context, planJson: String) {
@@ -114,6 +115,17 @@ object ReminderScheduler {
       }
       scheduled.add(id)
     }
-    prefs(context).edit().putStringSet(KEY_IDS, scheduled).apply()
+    prefs(context).edit().putStringSet(KEY_IDS, scheduled).putString(KEY_PLAN, planJson).apply()
+  }
+
+  /**
+   * Re-schedules the last plan persisted by JS. AlarmManager drops every alarm
+   * when the device reboots or the app is updated, so the boot receiver relies
+   * on this snapshot instead of waiting for the next JS sync.
+   */
+  fun reschedule(context: Context) {
+    val planJson = prefs(context).getString(KEY_PLAN, null) ?: return
+    if (planJson.isBlank()) return
+    sync(context, planJson)
   }
 }
