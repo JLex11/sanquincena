@@ -29,6 +29,7 @@ import {
   type ReceiptSettings,
   saveReceiptDocument,
 } from '../storage/receiptRepository'
+import { afterFirstPaint } from './afterFirstPaint'
 import { useAnchorDateISO, useLedger, useTodayISO } from './financialSelectors'
 import { useInbox } from './InboxStore'
 import { type InboxConfirmResult, registrationFromReceipt, useInboxActions } from './inboxActions'
@@ -309,16 +310,27 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
     setLoaded(true)
     itemsRef.current = recovered
     settingsRef.current = loadedDocument.settings
-    if (!loadedResult.corrupted) {
-      saveReceiptDocument(storeRef.current!, {
-        schemaVersion: 1,
-        items: recovered,
-        settings: loadedDocument.settings,
-      })
-    }
+    // Only persist when loading normalized something (a crashed OCR pass or
+    // expired images). Rewriting the document on every launch was pure I/O.
+    const loadedItems = new Set(loadedDocument.items)
+    const unchanged =
+      !loadedResult.corrupted &&
+      recovered.length === loadedDocument.items.length &&
+      recovered.every((item) => loadedItems.has(item))
+    const cancelPersist = unchanged
+      ? undefined
+      : afterFirstPaint(() => {
+          if (!mountedRef.current) return
+          saveReceiptDocument(storeRef.current!, {
+            schemaVersion: 1,
+            items: recovered,
+            settings: loadedDocument.settings,
+          })
+        })
 
     return () => {
       mountedRef.current = false
+      cancelPersist?.()
     }
   }, [])
 

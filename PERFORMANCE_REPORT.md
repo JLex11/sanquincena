@@ -2,6 +2,7 @@
 
 > **Estado:** FASE 3 completada · **Fecha:** 2026-12-05 · **Base:** `fe2e4c7`
 > Detalle del plan: [PERFORMANCE_PLAN.md](PERFORMANCE_PLAN.md) · Benchmarks: `benchmarks/` · Red de seguridad: `tests/characterization/`.
+> Arranque y tiempo hasta el primer frame: [STARTUP_REPORT.md](STARTUP_REPORT.md).
 
 ## 1. Resultado en una línea
 

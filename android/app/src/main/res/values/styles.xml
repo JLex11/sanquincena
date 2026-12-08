@@ -3,6 +3,8 @@
     <item name="android:colorBackground">#F9F9F9</item>
     <item name="colorSurface">#F9F9F9</item>
     <item name="colorSurfaceContainerLow">#F9F9F9</item>
+    <item name="android:windowBackground">#F9F9F9</item>
+    <item name="android:windowSplashScreenBackground">#F9F9F9</item>
     <item name="android:windowLightStatusBar">true</item>
     <item name="android:windowLightNavigationBar">true</item>
   </style>

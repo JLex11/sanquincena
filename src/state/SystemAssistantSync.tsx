@@ -7,6 +7,7 @@ import {
 } from '../domain/assistantBridge/commands'
 import { buildAssistantSnapshot } from '../domain/assistantBridge/snapshot'
 import { toRuleInput } from '../domain/chat/draft'
+import { afterFirstPaint } from './afterFirstPaint'
 import {
   useFinancialActions,
   useFinancialState,
@@ -125,21 +126,41 @@ export function SystemAssistantSync() {
     }
   }, [assistant, drain, supported])
 
+  const drainedOnce = useRef(false)
   useEffect(() => {
     if (!supported) return
-    drain()
+    if (drainedOnce.current) {
+      drain()
+      return
+    }
+    return afterFirstPaint(() => {
+      drainedOnce.current = true
+      drain()
+    })
   }, [drain, supported])
 
+  const publishedOnce = useRef(false)
   useEffect(() => {
     if (!supported) return
     // Touch stateRevision so Biome/React keep it as the explicit change signal.
     if (stateRevision < 0) return
-    try {
-      const snapshot = buildAssistantSnapshot(state, projection, todayISO)
-      assistant.publishSnapshotJson(JSON.stringify(snapshot))
-    } catch {
-      // Snapshot publishing is best-effort and must never break UI rendering.
+    const publish = () => {
+      try {
+        const snapshot = buildAssistantSnapshot(state, projection, todayISO)
+        assistant.publishSnapshotJson(JSON.stringify(snapshot))
+      } catch {
+        // Snapshot publishing is best-effort and must never break UI rendering.
+      }
     }
+    if (publishedOnce.current) {
+      publish()
+      return
+    }
+    // The native read model is not needed to paint the first screen.
+    return afterFirstPaint(() => {
+      publishedOnce.current = true
+      publish()
+    })
   }, [assistant, projection, state, stateRevision, supported, todayISO])
 
   return null

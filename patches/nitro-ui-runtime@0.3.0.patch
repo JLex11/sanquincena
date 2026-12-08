@@ -1,0 +1,58 @@
+diff --git a/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt b/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt
+--- a/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt
++++ b/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt
+@@ -13,6 +13,7 @@
+ import androidx.lifecycle.ViewModelProvider
+ import com.margelo.nitro.renderer.AndroidHost
+ import com.margelo.nitro.renderer.HybridApplication
++import java.io.File
+ 
+ /** Hosts a JS application whose runtime survives Activity recreation. */
+ open class NitroActivity : AppCompatActivity() {
+@@ -58,10 +59,7 @@
+ 
+   private fun startBundled() {
+     session.close()
+-    val source = filesDir.resolve(bundleAsset)
+-    assets.open(bundleAsset).use { input ->
+-      source.outputStream().use { output -> input.copyTo(output) }
+-    }
++    val source = bundleFile()
+     val runtime = JSRuntime(this)
+     session.runtime = runtime
+     runtime.evaluateFile(source.absolutePath)
+@@ -70,6 +68,34 @@
+     window.makeKeyAndVisible()
+   }
+ 
++  /**
++   * Hermes maps the bundle from a real file, so the asset has to be extracted.
++   * Doing it on every launch is unnecessary: keep the copy while the APK has
++   * not been updated. The temporary file and the rename keep another process
++   * (the quick-add Activity) from reading a half-written bundle.
++   */
++  private fun bundleFile(): File {
++    val source = filesDir.resolve(bundleAsset)
++    val stamp = filesDir.resolve(bundleAsset + ".stamp")
++    val version = packageManager.getPackageInfo(packageName, 0).lastUpdateTime.toString()
++    val cached = source.isFile && runCatching { stamp.readText() == version }.getOrDefault(false)
++    if (cached) return source
++
++    val temporary = File.createTempFile(bundleAsset + ".", ".tmp", filesDir)
++    try {
++      assets.open(bundleAsset).use { input ->
++        temporary.outputStream().use { output -> input.copyTo(output) }
++      }
++      if (!temporary.renameTo(source)) {
++        temporary.copyTo(source, overwrite = true)
++      }
++    } finally {
++      if (temporary.exists()) temporary.delete()
++    }
++    runCatching { stamp.writeText(version) }
++    return source
++  }
++
+   private fun reload() {
+     // Fragments can't change once the Activity has saved its state, so a reload in the background waits for its next start.
+     if (supportFragmentManager.isStateSaved) {

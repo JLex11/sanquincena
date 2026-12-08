@@ -87,5 +87,7 @@ dependencies {
   implementation(runtime)
   implementation("androidx.appfunctions:appfunctions:1.0.0-alpha08")
   implementation("androidx.appfunctions:appfunctions-service:1.0.0-alpha08")
+  // Provided at runtime by :runtime; needed here only to read the theme before the Activity is created.
+  compileOnly("com.tencent:mmkv-shared:2.4.2")
   ksp("androidx.appfunctions:appfunctions-compiler:1.0.0-alpha08")
 }

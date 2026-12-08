@@ -1,17 +1,17 @@
 # Parches de dependencias
 
-Fecha de revisión: 2026-12-05. Versión instalada: NitroUI 0.3.0.
+Fecha de revisión: 2026-12-07. Versión instalada: NitroUI 0.3.0.
 
 ## Estado
 
-- `nitro-ui-renderer`, `nitro-ui-navigation` y `nitro-mmkv` tienen **0.3.0 como última versión publicada**.
+- `nitro-ui-renderer`, `nitro-ui-navigation`, `nitro-ui-runtime` y `nitro-mmkv` tienen **0.3.0 como última versión publicada**.
 - El `main` upstream (2026-12-04) **no incluye** los arreglos de estos parches.
 - Hay ramas sin fusionar que podrían sustituir parte del trabajo:
   - `feat/gesture-location`: reemplazaría `locationInAttachedView`.
   - `feat/a11y-actions`, `feat/a11y-role`, `feat/a11y-label`: sustituirían el módulo local
     `AccessibilityControl` y el parche de `NativeContainerView`.
 
-**Conclusión: los tres parches siguen siendo necesarios y no hay upgrade que permita eliminarlos.**
+**Conclusión: los cuatro parches siguen siendo necesarios y no hay upgrade que permita eliminarlos.**
 
 ## Qué cubre cada parche
 
@@ -37,6 +37,12 @@ Fecha de revisión: 2026-12-05. Versión instalada: NitroUI 0.3.0.
 | Intento de cierre de sheets | `onSheetDismissAttempt` intercepta el cierre interactivo para proteger borradores; no impide el cierre programático. Mantener los bindings Nitrogen sincronizados con el spec. |
 | Esquinas redondeadas de sheets | `ModalSheet` activa `clipToOutline` sobre la forma nativa. Sin el recorte, el fondo cuadrado del host de la pantalla tapa el redondeo de `sheetCornerRadius` al arrastrar el sheet. |
 | Altura dinámica e IME de sheets (Android) | `ModalSheet` observa el layout real del contenido (`ScrollViewContent` + header/footer/grabber) cuando `sheetAllowedDetents` no fija detents, anima los cambios de altura en GPU (`translationY`, sin re-renders JS por frame) y sincroniza el sheet con el teclado mediante `WindowInsetsAnimationCompat` manteniendo la altura de contenido hasta topar arriba. |
+
+### `nitro-ui-runtime@0.3.0.patch`
+
+| Área | Motivo |
+| --- | --- |
+| Extracción del bundle en Android | `startBundled` copiaba `main.js` (≈1,5 MB de bytecode) del APK a `filesDir` en **cada** arranque, antes de crear Hermes (~13–20 ms en el hilo principal, medido en emulador). Ahora reutiliza la copia mientras `lastUpdateTime` del APK no cambie, escribe en un fichero temporal y renombra para que el proceso `:quickadd` no lea un bundle a medias. En iOS no aplica. |
 
 ### `nitro-mmkv@0.3.0.patch`
 
