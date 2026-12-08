@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { foldMessage } from '../fold'
-import { analyzeMessage } from '../pipeline'
 import { detectIssuer } from '../issuers'
+import { analyzeMessage } from '../pipeline'
 import type { MessageEnvelope } from '../types'
 
 function envelope(body: string, issuerHint?: string, title?: string): MessageEnvelope {
@@ -129,11 +129,52 @@ describe('analyzeMessage per bank', () => {
   })
 
   it('does not auto-accept an unknown bank without a profile', () => {
-    const result = analyzeMessage(
-      envelope('Banco X: Compraste $10.000 en TIENDA.', 'Banco X'),
-    )
+    const result = analyzeMessage(envelope('Banco X: Compraste $10.000 en TIENDA.', 'Banco X'))
     expect(result.status).not.toBe('accepted')
     if (result.status === 'rejected') return
     expect(result.observation?.issuerId).toBe('generic')
+  })
+})
+
+describe('remaining bank profiles', () => {
+  it('detects BBVA, Scotiabank Colpatria and Falabella', () => {
+    expect(issuerIdFor('Compraste $30.000 en TERPEL.', 'BBVA')).toBe('bbva')
+    expect(issuerIdFor('Scotiabank Colpatria: Compraste $22.000 en CARULLA.')).toBe('colpatria')
+    expect(issuerIdFor('Banco Falabella: Compraste $60.000.', 'Falabella')).toBe('falabella')
+  })
+
+  it('accepts clear purchases for each one', () => {
+    const bbva = analyzeMessage(
+      envelope('BBVA: Compraste $30.000 en TERPEL con tu tarjeta *5678 el 04/12/2026.', 'BBVA'),
+    )
+    expect(bbva.status).toBe('accepted')
+    if (bbva.status === 'accepted') {
+      expect(bbva.observation.issuerId).toBe('bbva')
+      expect(bbva.observation.amount).toBe(30_000)
+    }
+
+    const colpatria = analyzeMessage(
+      envelope(
+        'Scotiabank Colpatria: Compraste $22.000 en CARULLA con tu T.Cred *1111 el 04/12/2026.',
+        'Scotiabank Colpatria',
+      ),
+    )
+    expect(colpatria.status).toBe('accepted')
+    if (colpatria.status === 'accepted') {
+      expect(colpatria.observation.issuerId).toBe('colpatria')
+      expect(colpatria.observation.amount).toBe(22_000)
+    }
+
+    const falabella = analyzeMessage(
+      envelope(
+        'Banco Falabella: Compraste $60.000 en FALABELLA con tu tarjeta *2222 el 04/12/2026.',
+        'Falabella',
+      ),
+    )
+    expect(falabella.status).toBe('accepted')
+    if (falabella.status === 'accepted') {
+      expect(falabella.observation.issuerId).toBe('falabella')
+      expect(falabella.observation.amount).toBe(60_000)
+    }
   })
 })

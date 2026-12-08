@@ -318,6 +318,8 @@ function issuerHintFor(folded: string): string | undefined {
   if (/\bbbva\b/.test(folded)) return 'BBVA'
   if (/\bbanco\s+de\s+bogota\b/.test(folded)) return 'Banco de Bogotá'
   if (/\bnu\b/.test(folded)) return 'Nu'
+  if (/\bcolpatria\b/.test(folded)) return 'Scotiabank Colpatria'
+  if (/\bfalabella\b/.test(folded)) return 'Falabella'
   if (/\bsistecredito\b/.test(folded)) return 'Sistecrédito'
   return undefined
 }

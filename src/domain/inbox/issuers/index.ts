@@ -1,8 +1,11 @@
 import type { IssuerId, MessageEnvelope } from '../types'
 import { bancolombiaProfile } from './bancolombia'
+import { bbvaProfile } from './bbva'
 import { bogotaProfile } from './bogota'
+import { colpatriaProfile } from './colpatria'
 import { daviplataProfile } from './daviplata'
 import { daviviendaProfile } from './davivienda'
+import { falabellaProfile } from './falabella'
 import { genericProfile } from './generic'
 import { nequiProfile } from './nequi'
 import { nuProfile } from './nu'
@@ -17,6 +20,9 @@ const PROFILES: readonly IssuerProfile[] = [
   daviplataProfile,
   daviviendaProfile,
   bogotaProfile,
+  bbvaProfile,
+  colpatriaProfile,
+  falabellaProfile,
   sistecreditoProfile,
 ]
 
@@ -31,6 +37,9 @@ export const ISSUER_LABELS: Record<IssuerId, string> = {
   daviplata: 'Daviplata',
   davivienda: 'Davivienda',
   bogota: 'Banco de Bogotá',
+  bbva: 'BBVA',
+  colpatria: 'Scotiabank Colpatria',
+  falabella: 'Falabella',
   sistecredito: 'Sistecrédito',
   generic: 'Banco',
 }
@@ -38,9 +47,12 @@ export const ISSUER_LABELS: Record<IssuerId, string> = {
 export type { IssuerProfile } from './types'
 export {
   bancolombiaProfile,
+  bbvaProfile,
   bogotaProfile,
+  colpatriaProfile,
   daviplataProfile,
   daviviendaProfile,
+  falabellaProfile,
   genericProfile,
   nequiProfile,
   nuProfile,

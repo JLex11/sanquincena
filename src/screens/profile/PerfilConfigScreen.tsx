@@ -75,6 +75,9 @@ const BANK_APPS = [
   { packageName: 'com.davivienda.daviplataapp', label: 'Daviplata' },
   { packageName: 'com.davivienda.daviviendaapp', label: 'Davivienda' },
   { packageName: 'com.bancodebogota.bancamovil', label: 'Banco de Bogotá' },
+  { packageName: 'co.com.bbva.mb', label: 'BBVA' },
+  { packageName: 'eu.netinfo.colpatria.system', label: 'Scotiabank Colpatria' },
+  { packageName: 'co.com.bancofalabella.mobile.omc', label: 'Falabella' },
   { packageName: 'com.sistecredito.credinet.personas', label: 'Sistecrédito' },
 ] as const
 
