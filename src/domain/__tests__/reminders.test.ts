@@ -145,6 +145,63 @@ describe('reminders', () => {
     expect(reminder?.body).toContain('100.000')
   })
 
+
+  test('adds a mark-paid action when a single rule payment is due', () => {
+    const plan = buildReminderPlan({
+      ...base,
+      commitments: [
+        commitment({
+          key: 'rule-a:2026-03-16',
+          ruleId: 'rule-a',
+          title: 'Internet',
+          dateISO: '2026-03-16',
+          amount: 120_000,
+        }),
+      ],
+    })
+    const reminder = plan.find((item) => item.kind === 'payment_due')
+    expect(reminder?.action).toEqual({
+      type: 'mark_paid',
+      occurrenceKey: 'rule-a:2026-03-16',
+      ruleId: 'rule-a',
+      dateISO: '2026-03-16',
+      title: 'Internet',
+      amount: 120_000,
+    })
+  })
+
+  test('omits the action when the day groups several payments', () => {
+    const plan = buildReminderPlan({
+      ...base,
+      commitments: [
+        commitment({ key: 'a:2026-03-16', ruleId: 'a', dateISO: '2026-03-16' }),
+        commitment({ key: 'b:2026-03-16', ruleId: 'b', dateISO: '2026-03-16' }),
+      ],
+    })
+    expect(plan.find((item) => item.kind === 'payment_due')?.action).toBeUndefined()
+  })
+
+  test('omits the action for a debt payment or a rule without ruleId', () => {
+    const debtPlan = buildReminderPlan({
+      ...base,
+      commitments: [
+        commitment({
+          source: 'debt',
+          debtId: 'card-1',
+          ruleId: undefined,
+          dateISO: '2026-03-16',
+        }),
+      ],
+    })
+    expect(debtPlan.find((item) => item.kind === 'payment_due')?.action).toBeUndefined()
+
+    const anonymousPlan = buildReminderPlan({
+      ...base,
+      commitments: [commitment({ ruleId: undefined, dateISO: '2026-03-16' })],
+    })
+    expect(anonymousPlan.find((item) => item.kind === 'payment_due')?.action).toBeUndefined()
+  })
+
   test('hides amounts when requested', () => {
     const plan = buildReminderPlan({
       ...base,
