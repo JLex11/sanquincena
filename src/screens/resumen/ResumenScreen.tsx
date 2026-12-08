@@ -8,6 +8,7 @@ import {
   useSafeAreaInsets,
   View,
   type ViewDefinitionMap,
+  type ViewRef,
 } from 'nitro-ui-renderer'
 import {
   type RefObject,
@@ -39,6 +40,7 @@ import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import { generateDebtSchedule } from '../../domain/amortization'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { activePockets, pocketName, totalPocketBalance } from '../../domain/pockets'
+import { hapticImpact } from '../../native/haptics'
 import type { ResumenStackParamList, StackNavigationProp } from '../../navigation/types'
 import {
   useActiveScenarioName,
@@ -111,8 +113,25 @@ function HeroBalanceCard({
   onPressReconcile,
   onPressResetScrub,
 }: HeroBalanceCardProps) {
-  const { colors, fonts, radii, spacing, typography } = useTheme()
+  const { colors, fonts, motion, radii, spacing, typography } = useTheme()
   const isScrubbing = scrub !== null
+  const pillRef = useRef<ViewRef | null>(null)
+
+  // The pill appears only while scrubbing; it grows out of the date instead of
+  // replacing the edit icon in one frame.
+  useLayoutEffect(() => {
+    if (!isScrubbing) return
+    const view = pillRef.current
+    if (!view) return
+    view.opacity = 0
+    view.setScale(0.9, 0.9, 1)
+    view
+      .animateSpring(motion.stateChange, 0.85, () => {
+        view.opacity = 1
+        view.setScale(1, 1, 1)
+      })
+      .startAnimation()
+  }, [isScrubbing, motion.stateChange])
   // The hero row keeps the same height in both states: while a projection
   // point is selected, pressing it returns to today instead of opening the
   // reconciliation sheet. No action row is added or removed.
@@ -184,6 +203,7 @@ function HeroBalanceCard({
             </Text>
             {isScrubbing ? (
               <View
+                ref={pillRef}
                 layout={{
                   height: typography.labelMd.lineHeight,
                   paddingHorizontal: spacing.sm,
@@ -263,7 +283,7 @@ export function ResumenScreen() {
   const { setHorizonDays, resetSimulation, loadSampleData } = useFinancialActions()
   const { clearAll: clearReceipts } = useReceipts()
 
-  const { colors, fonts, radii, spacing, typography } = useTheme()
+  const { colors, fonts, motion, radii, spacing, typography } = useTheme()
   const insets = useSafeAreaInsets()
   const navigation = useNavigation<StackNavigationProp<ResumenStackParamList, 'ResumenHome'>>()
 
@@ -278,6 +298,19 @@ export function ResumenScreen() {
   const chartDateRef = useRef<ViewDefinitionMap['Text']['view'] | null>(null)
 
   const totalToday = useMemo(() => totalPocketBalance(state), [state])
+
+  // The hero total is written imperatively while scrubbing, so the tween that
+  // acknowledges a data change owns the same ref. It never runs during a scrub.
+  const totalTweenRef = useRef<number | null>(null)
+  const totalTweenActiveRef = useRef(false)
+  const previousTotalTargetRef = useRef(totalToday)
+  const cancelTotalTween = useCallback(() => {
+    if (totalTweenRef.current !== null) {
+      cancelAnimationFrame(totalTweenRef.current)
+      totalTweenRef.current = null
+    }
+    totalTweenActiveRef.current = false
+  }, [])
 
   const flushScrubIndex = useCallback(() => {
     scrubDebounceRef.current = null
@@ -331,7 +364,7 @@ export function ResumenScreen() {
           ? formatScrubDate(readout.dateISO)
           : `Saldo real hoy · ${formatSpanishDate(todayISO, 'medium')}`
       }
-      if (totalRef.current) {
+      if (totalRef.current && !totalTweenActiveRef.current) {
         totalRef.current.text = formatCOP(total)
         totalRef.current.color = processColor(total < 0 ? colors.error : colors.onSurface)
       }
@@ -350,21 +383,65 @@ export function ResumenScreen() {
     (readout: ChartScrubReadout | null) => {
       const wasScrubbing = scrubRef.current !== null
       scrubRef.current = readout
+      if (readout !== null) cancelTotalTween()
       updateScrubLabels(readout)
       if (readout === null) {
         clearScrubIndex()
       } else {
         publishScrubIndex(readout.index, !wasScrubbing)
       }
-      if (wasScrubbing !== (readout !== null)) setScrub(readout)
+      if (wasScrubbing !== (readout !== null)) {
+        setScrub(readout)
+        if (readout !== null) hapticImpact('light')
+      }
     },
-    [clearScrubIndex, publishScrubIndex, updateScrubLabels],
+    [cancelTotalTween, clearScrubIndex, publishScrubIndex, updateScrubLabels],
   )
+
+  // A data change (reconciliation, a paid occurrence, a scenario) counts the
+  // total instead of snapping. The scrub owns the text while it is active, so
+  // the tween only runs when no projection point is selected.
+  useLayoutEffect(() => {
+    const previous = previousTotalTargetRef.current
+    previousTotalTargetRef.current = totalToday
+    if (previous === totalToday) return
+    if (scrubRef.current !== null) return
+    const view = totalRef.current
+    if (!view) return
+
+    cancelTotalTween()
+    totalTweenActiveRef.current = true
+    view.text = formatCOP(previous)
+    view.color = processColor(previous < 0 ? colors.error : colors.onSurface)
+
+    const durationMs = Math.max(1, motion.surfaceEnter * 1000)
+    const start = Date.now()
+    const step = () => {
+      const progress = Math.min(1, (Date.now() - start) / durationMs)
+      const eased = 1 - (1 - progress) ** 3
+      const value = Math.round(previous + (totalToday - previous) * eased)
+      view.text = formatCOP(value)
+      view.color = processColor(value < 0 ? colors.error : colors.onSurface)
+      if (progress < 1) {
+        totalTweenRef.current = requestAnimationFrame(step)
+        return
+      }
+      totalTweenRef.current = null
+      totalTweenActiveRef.current = false
+      view.text = formatCOP(totalToday)
+      view.color = processColor(totalToday < 0 ? colors.error : colors.onSurface)
+    }
+    totalTweenRef.current = requestAnimationFrame(step)
+  }, [cancelTotalTween, colors.error, colors.onSurface, motion.surfaceEnter, totalToday])
 
   // A React commit may contain an older readout than a gesture delivered while rendering.
   useLayoutEffect(() => {
     updateScrubLabels(scrubRef.current)
   })
+
+  useEffect(() => {
+    return () => cancelTotalTween()
+  }, [cancelTotalTween])
 
   const handleResetScrub = useCallback(() => {
     scrubRef.current = null
