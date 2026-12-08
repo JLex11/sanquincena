@@ -1,0 +1,12 @@
+{
+  "environment": "bare",
+  "cxxNamespace": ["app", "homewidget"],
+  "apple": {
+    "moduleName": "HomeWidget"
+  },
+  "android": {
+    "namespace": ["app", "homewidget"],
+    "cxxLibName": "HomeWidget"
+  },
+  "ignorePaths": ["**/node_modules", "**/.build", "**/.swiftpm"]
+}

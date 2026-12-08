@@ -16,6 +16,7 @@
     "app-receiptscanner": "workspace:*",
     "app-systemassistant": "workspace:*",
     "app-haptics": "workspace:*",
+    "app-homewidget": "workspace:*",
     "app-reminders": "workspace:*"
   },
   "workspaces": [

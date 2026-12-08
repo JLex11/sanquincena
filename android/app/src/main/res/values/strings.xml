@@ -1,3 +1,5 @@
 <resources>
   <string name="app_name">SanQuincena</string>
+  <string name="sq_widget_hoy_name">SanQuincena · Hoy</string>
+  <string name="sq_widget_hoy_description">Tu disponible y tu próximo pago.</string>
 </resources>

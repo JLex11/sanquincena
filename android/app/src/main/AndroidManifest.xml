@@ -34,6 +34,18 @@
     </service>
 
     <receiver
+      android:name=".widget.SanQuincenaHoyWidgetProvider"
+      android:exported="false"
+      android:label="@string/sq_widget_hoy_name">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data
+        android:name="android.appwidget.provider"
+        android:resource="@xml/sq_widget_hoy_info" />
+    </receiver>
+
+    <receiver
       android:name="com.margelo.nitro.app.reminders.ReminderReceiver"
       android:exported="false" />
 
