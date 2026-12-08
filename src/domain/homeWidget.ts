@@ -38,23 +38,38 @@ const STATUS_LABEL: Record<SafeToSpendStatus, string> = {
   short: 'Corto',
 }
 
+const HIDDEN_AMOUNT = '•••••'
+
 function clockLabel(date: Date): string {
   const hours = String(date.getHours()).padStart(2, '0')
   const minutes = String(date.getMinutes()).padStart(2, '0')
   return `${hours}:${minutes}`
 }
 
+/** The widget never renders an inverted or invalid amount as negative. */
+function nonNegativeInteger(value: number): number {
+  const rounded = Math.round(value)
+  return Number.isFinite(rounded) ? Math.max(0, rounded) : 0
+}
+
+/**
+ * Builds the frozen V1 payload consumed by the Android widget. The available is
+ * computed by `safeToSpend`; this function only formats it for display.
+ *
+ * `perDayText` stays in full COP because it is the hero number, while
+ * `totalText` uses the compact format so it fits the secondary row.
+ */
 export function buildHomeWidgetSnapshot(input: HomeWidgetSnapshotInput): HomeWidgetSnapshotV1 {
   const hideAmounts = input.hideAmounts ?? false
-  const perDay = Math.max(0, Math.round(input.perDay))
-  const totalBalance = Math.max(0, Math.round(input.totalBalance))
-  const days = Math.max(0, Math.round(input.daysUntilNextPayday))
+  const perDay = nonNegativeInteger(input.perDay)
+  const totalBalance = nonNegativeInteger(input.totalBalance)
+  const days = nonNegativeInteger(input.daysUntilNextPayday)
 
   return {
     schemaVersion: HOME_WIDGET_SCHEMA_VERSION,
-    perDayText: hideAmounts ? '•••••' : formatCOP(perDay),
+    perDayText: hideAmounts ? HIDDEN_AMOUNT : formatCOP(perDay),
     perDayCaption: hideAmounts ? 'Montos ocultos' : 'por día',
-    totalText: hideAmounts ? '•••••' : formatCOP(totalBalance, { compact: true }),
+    totalText: hideAmounts ? HIDDEN_AMOUNT : formatCOP(totalBalance, { compact: true }),
     paydayText: `Próximo pago: ${formatSpanishDate(input.nextPaydayISO, 'short')}`,
     daysText: days === 0 ? 'hoy' : days === 1 ? '1 día' : `${days} días`,
     statusLabel: STATUS_LABEL[input.status],

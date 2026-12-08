@@ -1,5 +1,26 @@
 <resources>
   <string name="app_name">SanQuincena</string>
+
+  <!-- Widget de pantalla de inicio "Hoy". Todos los textos llevan prefijo sq_widget_. -->
   <string name="sq_widget_hoy_name">SanQuincena · Hoy</string>
-  <string name="sq_widget_hoy_description">Tu disponible y tu próximo pago.</string>
+  <string name="sq_widget_hoy_description">Tu disponible por día, tu total y tu próximo pago.</string>
+
+  <string name="sq_widget_label_total">Total</string>
+  <string name="sq_widget_caption_fallback">por día</string>
+  <string name="sq_widget_empty_title">Abre SanQuincena</string>
+  <string name="sq_widget_empty_caption">Configura tu quincena</string>
+  <string name="sq_widget_empty_status">Sin datos</string>
+  <string name="sq_widget_empty_hint">Toca para abrir</string>
+
+  <string name="sq_widget_a11y_summary">%1$s %2$s. Total %3$s. %4$s, %5$s. Estado: %6$s. %7$s.</string>
+  <string name="sq_widget_a11y_empty">Abre SanQuincena para configurar tu quincena.</string>
+
+  <!-- Valores de muestra: solo se ven en la vista previa del selector de widgets. -->
+  <string name="sq_widget_preview_status">Sano</string>
+  <string name="sq_widget_preview_updated">Actualizado 9:41</string>
+  <string name="sq_widget_preview_per_day">$ 32.500</string>
+  <string name="sq_widget_preview_caption">por día</string>
+  <string name="sq_widget_preview_total">$ 420.000</string>
+  <string name="sq_widget_preview_payday">Próximo pago: 30 dic</string>
+  <string name="sq_widget_preview_days">12 días</string>
 </resources>

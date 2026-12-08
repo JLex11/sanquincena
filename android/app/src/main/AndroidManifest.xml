@@ -33,9 +33,11 @@
         android:value="Floating quick-add shortcut that draws over other apps." />
     </service>
 
+    <!-- Exportado solo para aceptar APPWIDGET_UPDATE del sistema y de utilidades de
+         widgets; el provider únicamente vuelve a pintar el snapshot local. -->
     <receiver
       android:name=".widget.SanQuincenaHoyWidgetProvider"
-      android:exported="false"
+      android:exported="true"
       android:label="@string/sq_widget_hoy_name">
       <intent-filter>
         <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

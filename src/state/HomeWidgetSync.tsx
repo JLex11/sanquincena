@@ -2,7 +2,12 @@ import { HomeWidget } from 'app-homewidget'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { buildHomeWidgetSnapshot } from '../domain/homeWidget'
 import { afterFirstPaint } from './afterFirstPaint'
-import { useSafeToSpend, useStateRevision, useTodayISO } from './financialSelectors'
+import {
+  useFinancialState,
+  useSafeToSpend,
+  useStateRevision,
+  useTodayISO,
+} from './financialSelectors'
 
 /**
  * Publishes the display snapshot of the available money to the Android home
@@ -18,10 +23,12 @@ export function HomeWidgetSync() {
       return false
     }
   }, [widget])
+  const state = useFinancialState()
   const safe = useSafeToSpend()
   const stateRevision = useStateRevision()
   const todayISO = useTodayISO()
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: todayISO is a deliberate clock trigger so "Actualizado" refreshes even when the amounts did not change.
   const payload = useMemo(
     () =>
       JSON.stringify(
@@ -43,6 +50,7 @@ export function HomeWidgetSync() {
     ],
   )
 
+  const initialized = state.initialized
   const publishedOnce = useRef(false)
   useEffect(() => {
     if (!supported) return
@@ -50,7 +58,13 @@ export function HomeWidgetSync() {
     if (stateRevision < 0) return
     const publish = () => {
       try {
-        widget.update(payload)
+        if (initialized) {
+          widget.update(payload)
+        } else {
+          // Before onboarding there is no real available: show the widget's
+          // empty state instead of publishing misleading zeros.
+          widget.clear()
+        }
       } catch {
         // A stale native build should never break the UI.
       }
@@ -63,7 +77,7 @@ export function HomeWidgetSync() {
       publishedOnce.current = true
       publish()
     })
-  }, [payload, stateRevision, supported, widget])
+  }, [initialized, payload, stateRevision, supported, widget])
 
   return null
 }

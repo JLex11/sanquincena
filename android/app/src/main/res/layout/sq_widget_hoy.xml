@@ -1,59 +1,107 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- 4x2 por defecto; el provider oculta piezas cuando el launcher lo encoge (ver sq_widget_hoy_info.xml). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
   android:id="@+id/sq_widget_root"
   android:layout_width="match_parent"
   android:layout_height="match_parent"
   android:background="@drawable/sq_widget_bg"
   android:orientation="vertical"
-  android:padding="16dp">
+  android:paddingStart="16dp"
+  android:paddingTop="12dp"
+  android:paddingEnd="16dp"
+  android:paddingBottom="10dp">
 
   <LinearLayout
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:gravity="center_vertical"
     android:orientation="horizontal">
+
+    <ImageView
+      android:id="@+id/sq_widget_status_dot"
+      android:layout_width="7dp"
+      android:layout_height="7dp"
+      android:layout_marginEnd="6dp"
+      android:contentDescription="@null"
+      android:src="@drawable/sq_widget_dot_ok" />
 
     <TextView
       android:id="@+id/sq_widget_status"
-      android:layout_width="0dp"
+      android:layout_width="wrap_content"
       android:layout_height="wrap_content"
-      android:layout_weight="1"
-      android:text="Sano"
-      android:textColor="#34D399"
-      android:textSize="12sp"
+      android:includeFontPadding="false"
+      android:maxLines="1"
+      android:text="@string/sq_widget_preview_status"
+      android:textColor="@color/sq_widget_status_ok"
+      android:textSize="11sp"
       android:textStyle="bold" />
 
     <TextView
       android:id="@+id/sq_widget_updated"
-      android:layout_width="wrap_content"
+      android:layout_width="0dp"
       android:layout_height="wrap_content"
-      android:text="Actualizado"
-      android:textColor="#99FFFFFF"
-      android:textSize="11sp" />
+      android:layout_weight="1"
+      android:ellipsize="end"
+      android:gravity="end"
+      android:includeFontPadding="false"
+      android:maxLines="1"
+      android:text="@string/sq_widget_preview_updated"
+      android:textColor="@color/sq_widget_text_muted"
+      android:textSize="10sp" />
   </LinearLayout>
+
+  <!-- Dos espaciadores con peso centran el bloque principal cuando el launcher da
+       más alto que el mínimo; en 4x2 mínimo colapsan a 0 y el layout queda denso. -->
+  <TextView
+    android:id="@+id/sq_widget_spacer_top"
+    android:layout_width="match_parent"
+    android:layout_height="0dp"
+    android:layout_weight="1" />
 
   <TextView
     android:id="@+id/sq_widget_per_day"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginTop="6dp"
+    android:layout_marginTop="2dp"
+    android:ellipsize="end"
     android:fontFamily="sans-serif-medium"
+    android:includeFontPadding="false"
     android:maxLines="1"
-    android:text="—"
-    android:textColor="#FFFFFF"
+    android:text="@string/sq_widget_preview_per_day"
+    android:textColor="@color/sq_widget_text_primary"
     android:textSize="30sp" />
 
   <TextView
     android:id="@+id/sq_widget_caption"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:text="por día"
-    android:textColor="#B3FFFFFF"
+    android:ellipsize="end"
+    android:includeFontPadding="false"
+    android:maxLines="1"
+    android:text="@string/sq_widget_preview_caption"
+    android:textColor="@color/sq_widget_text_secondary"
     android:textSize="12sp" />
 
+  <!-- Empuja las métricas al borde inferior cuando el widget es más alto de lo mínimo. -->
+  <TextView
+    android:id="@+id/sq_widget_spacer"
+    android:layout_width="match_parent"
+    android:layout_height="0dp"
+    android:layout_weight="1" />
+
+  <TextView
+    android:id="@+id/sq_widget_divider"
+    android:layout_width="match_parent"
+    android:layout_height="1dp"
+    android:layout_marginTop="3dp"
+    android:layout_marginBottom="3dp"
+    android:background="@color/sq_widget_divider" />
+
   <LinearLayout
+    android:id="@+id/sq_widget_metrics"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginTop="10dp"
+    android:baselineAligned="false"
     android:orientation="horizontal">
 
     <LinearLayout
@@ -65,43 +113,58 @@
       <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="Total"
-        android:textColor="#99FFFFFF"
-        android:textSize="10sp" />
+        android:includeFontPadding="false"
+        android:letterSpacing="0.1"
+        android:maxLines="1"
+        android:text="@string/sq_widget_label_total"
+        android:textColor="@color/sq_widget_text_muted"
+        android:textSize="9sp"
+        android:textStyle="bold" />
 
       <TextView
         android:id="@+id/sq_widget_total"
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:fontFeatureSettings="tnum"
+        android:includeFontPadding="false"
         android:maxLines="1"
-        android:text="—"
-        android:textColor="#FFFFFF"
+        android:text="@string/sq_widget_preview_total"
+        android:textColor="@color/sq_widget_text_primary"
         android:textSize="13sp"
         android:textStyle="bold" />
     </LinearLayout>
 
     <LinearLayout
+      android:id="@+id/sq_widget_payday_column"
       android:layout_width="0dp"
       android:layout_height="wrap_content"
-      android:layout_weight="1"
+      android:layout_marginStart="12dp"
+      android:layout_weight="1.15"
       android:orientation="vertical">
 
       <TextView
         android:id="@+id/sq_widget_payday"
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:includeFontPadding="false"
+        android:letterSpacing="0.02"
         android:maxLines="1"
-        android:text="Próximo pago"
-        android:textColor="#99FFFFFF"
-        android:textSize="10sp" />
+        android:text="@string/sq_widget_preview_payday"
+        android:textColor="@color/sq_widget_text_muted"
+        android:textSize="9sp" />
 
       <TextView
         android:id="@+id/sq_widget_days"
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:fontFeatureSettings="tnum"
+        android:includeFontPadding="false"
         android:maxLines="1"
-        android:text=""
-        android:textColor="#FFFFFF"
+        android:text="@string/sq_widget_preview_days"
+        android:textColor="@color/sq_widget_text_primary"
         android:textSize="13sp"
         android:textStyle="bold" />
     </LinearLayout>
