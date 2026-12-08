@@ -16,6 +16,7 @@ import {
   EmptyStateCard,
   EnteringView,
   getFloatingBottomContentOffset,
+  ProgressBar,
   SegmentedControl,
   ToggleSwitch,
   useValuePulse,
@@ -133,6 +134,19 @@ export function DeudaDetalleScreen({
   const visibleRows = showAllRows ? schedule.rows : schedule.rows.slice(0, INITIAL_SCHEDULE_LIMIT)
   const reversedExtraPayments = [...debt.extraPayments].reverse()
   const activePlans = activeCardPlans(debt)
+  const activePlanRows = activePlans.map((plan) => {
+    const remainingCount = Math.max(1, plan.installmentsTotal - plan.installmentsPaid)
+    return {
+      plan,
+      step: computePlanInstallmentStep(
+        plan.remainingPrincipal,
+        remainingCount,
+        planMonthlyRate(plan, debt.annualRateEA),
+      ),
+      lastDue: planLastDueDateISO(plan, debt.paymentDay),
+    }
+  })
+  const activePlansMonthlyTotal = activePlanRows.reduce((total, row) => total + row.step.payment, 0)
   const nextInstallment = schedule.rows[0]
   const lastPayment = debt.payments?.findLast((payment) => !payment.reversed)
   const fullPayoffAmount = nextInstallment
@@ -654,15 +668,16 @@ export function DeudaDetalleScreen({
             >
               Compras en cuotas activas
             </Text>
+            <Text
+              color={colors.onSurfaceVariant}
+              fontSize={typography.bodySm.fontSize}
+              lineHeight={typography.bodySm.lineHeight}
+              fontWeight={typography.bodySm.fontWeight}
+            >
+              {`${activePlans.length} ${activePlans.length === 1 ? 'compra' : 'compras'} · ${formatCOP(activePlansMonthlyTotal)} al mes`}
+            </Text>
             <Card variant="surface" padding={0}>
-              {activePlans.map((plan, idx) => {
-                const remainingCount = Math.max(1, plan.installmentsTotal - plan.installmentsPaid)
-                const step = computePlanInstallmentStep(
-                  plan.remainingPrincipal,
-                  remainingCount,
-                  planMonthlyRate(plan, debt.annualRateEA),
-                )
-                const lastDue = planLastDueDateISO(plan, debt.paymentDay)
+              {activePlanRows.map(({ plan, step, lastDue }, idx) => {
                 return (
                   <View key={plan.id}>
                     <View
@@ -706,6 +721,15 @@ export function DeudaDetalleScreen({
                       >
                         {`${plan.category} · Cuota ${plan.installmentsPaid}/${plan.installmentsTotal} · Saldo ${formatCOP(plan.remainingPrincipal)} · Termina ${safeFormatSpanishDate(lastDue)}`}
                       </Text>
+                      <ProgressBar
+                        value={
+                          plan.installmentsTotal > 0
+                            ? plan.installmentsPaid / plan.installmentsTotal
+                            : 0
+                        }
+                        height={4}
+                        tone="primary"
+                      />
                       {plan.installmentsPaid === 0 ? (
                         <View layout={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
                           <Button

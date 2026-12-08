@@ -35,7 +35,7 @@ import {
   SalarioNetoSheet,
   VacacionesSheet,
 } from '../screens/payroll'
-import { DeudaPlanSheet, MetasScreen, PlanScreen } from '../screens/plan'
+import { CreditSimulatorSheet, DeudaPlanSheet, MetasScreen, PlanScreen } from '../screens/plan'
 import { PerfilConfigScreen, RecordatoriosSheet } from '../screens/profile'
 import { ComprobanteReviewScreen } from '../screens/receipts/ComprobanteReviewScreen'
 import { ComprobantesScreen } from '../screens/receipts/ComprobantesScreen'
@@ -151,6 +151,11 @@ function PlanStack() {
       <Plan.Screen
         name="DeudaPlanSheet"
         component={DeudaPlanSheet}
+        options={{ ...sheetOptions, presentation: 'modal' }}
+      />
+      <Plan.Screen
+        name="CreditSimulatorSheet"
+        component={CreditSimulatorSheet}
         options={{ ...sheetOptions, presentation: 'modal' }}
       />
     </Plan.Navigator>

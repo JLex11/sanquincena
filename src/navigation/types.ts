@@ -89,6 +89,7 @@ export type PlanStackParamList = {
   EditarPisoSheet: undefined
   MetasHome: undefined
   DeudaPlanSheet: { debtId?: string } | undefined
+  CreditSimulatorSheet: undefined
 }
 
 export type PlataStackParamList = {

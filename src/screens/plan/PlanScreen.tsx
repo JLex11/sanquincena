@@ -233,7 +233,13 @@ function ProjectionCard({
   )
 }
 
-function DebtSummary({ onPress }: { onPress: () => void }) {
+function DebtSummary({
+  onPress,
+  onSimulateCredit,
+}: {
+  onPress: () => void
+  onSimulateCredit: () => void
+}) {
   const state = useFinancialState()
   const { colors, spacing, typography } = useTheme()
   const activeDebts = state.debts.filter((debt) => debt.active && debt.balance > 0)
@@ -303,7 +309,22 @@ function DebtSummary({ onPress }: { onPress: () => void }) {
           </Text>
         </View>
       </View>
-      <Button title="Ver plan de pago" variant="secondary" size="sm" onPress={onPress} />
+      <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+        <Button
+          title="Ver plan de pago"
+          variant="secondary"
+          size="sm"
+          layout={{ flex: 1 }}
+          onPress={onPress}
+        />
+        <Button
+          title="Simular crédito"
+          variant="ghost"
+          size="sm"
+          layout={{ flex: 1 }}
+          onPress={onSimulateCredit}
+        />
+      </View>
     </Card>
   )
 }
@@ -449,7 +470,10 @@ export function PlanScreen() {
             />
           </Card>
 
-          <DebtSummary onPress={() => navigation.navigate('DeudaPlanSheet')} />
+          <DebtSummary
+            onPress={() => navigation.navigate('DeudaPlanSheet')}
+            onSimulateCredit={() => navigation.navigate('CreditSimulatorSheet')}
+          />
           <GoalsCard
             onCreate={() => rootNavigation.navigate('MetaFormSheet')}
             onOpen={() => navigation.navigate('MetasHome')}
