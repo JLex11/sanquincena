@@ -29,6 +29,13 @@ import {
 import { formatCOP, formatSpanishDate } from '../domain/format'
 import type { DailyProjectionPoint } from '../domain/types'
 import { useTheme } from '../theme/tokens'
+import {
+  type ChartRange,
+  chartRangeFor,
+  clipCoordsToRight,
+  lerpChartRange,
+  zoomWindowDays,
+} from './chartGeometry'
 import { chartScrubIndex, chartStripIndex } from './chartScrub'
 import { useAccessibility } from './ui/useAccessibility'
 
@@ -55,6 +62,19 @@ const PAD_TOP = 18
 const PAD_BOTTOM = 16
 const PAD_X = 6
 const STRIP_COUNT = 16
+
+/**
+ * One frame of the horizon zoom: the day window and Y range interpolated
+ * between the previous horizon and the target one, drawn over the longer of
+ * the two series (both share the same start date) so the line expands or
+ * contracts instead of snapping to the new slice.
+ */
+interface ZoomFrame {
+  readonly windowDays: number
+  readonly range: ChartRange
+  readonly sourcePoints: readonly DailyProjectionPoint[]
+  readonly sourceSimulatedPoints: readonly DailyProjectionPoint[] | null
+}
 
 function createPanGesture(): PanGestureRecognizer {
   const gesture = new PanGestureRecognizer()
@@ -156,7 +176,7 @@ export const ProjectionChart = memo(function ProjectionChart({
   width: propWidth,
   height = DEFAULT_HEIGHT,
 }: ProjectionChartProps) {
-  const { colors, spacing, typography } = useTheme()
+  const { colors, spacing, typography, motion } = useTheme()
   const hostWidth = useContainerHostWidth()
   const containerRef = useRef<ViewRef | null>(null)
   const [measuredWidth, setMeasuredWidth] = useState<number>(0)
@@ -192,47 +212,38 @@ export const ProjectionChart = memo(function ProjectionChart({
   const plotW = Math.max(1, chartWidth - PAD_X * 2)
   const plotH = Math.max(1, chartHeight - PAD_TOP - PAD_BOTTOM)
 
+  const targetRange = useMemo(
+    () => chartRangeFor(points, simulatedPoints, liquidityFloor),
+    [points, simulatedPoints, liquidityFloor],
+  )
+  const [zoomFrame, setZoomFrameState] = useState<ZoomFrame | null>(null)
+  const zoomFrameRef = useRef<ZoomFrame | null>(null)
+  const zoomRafRef = useRef<number | null>(null)
+
+  const applyZoomFrame = useCallback((frame: ZoomFrame | null) => {
+    zoomFrameRef.current = frame
+    setZoomFrameState(frame)
+  }, [])
+
+  const cancelHorizonZoom = useCallback(() => {
+    if (zoomRafRef.current !== null) {
+      cancelAnimationFrame(zoomRafRef.current)
+      zoomRafRef.current = null
+    }
+  }, [])
+
   const geometry = useMemo(() => {
-    // One pass over up to ~730 points: spreading them into Math.min/Math.max
-    // allocates a values array and can overflow the argument list.
-    let rawMin = Number.POSITIVE_INFINITY
-    let rawMax = Number.NEGATIVE_INFINITY
-    let hasValue = false
-    const include = (value: number) => {
-      if (!Number.isFinite(value)) return
-      hasValue = true
-      if (value < rawMin) rawMin = value
-      if (value > rawMax) rawMax = value
-    }
-    for (const pt of points) include(pt.total)
-    if (simulatedPoints) {
-      for (const pt of simulatedPoints) include(pt.total)
-    }
-    if (Number.isFinite(liquidityFloor) && liquidityFloor > 0) {
-      include(liquidityFloor)
-    }
-
-    let minVal: number
-    let maxVal: number
-    if (!hasValue) {
-      minVal = -100_000
-      maxVal = 100_000
-    } else if (rawMax === rawMin) {
-      const pad = Math.max(100_000, Math.abs(rawMax) * 0.1)
-      minVal = rawMin - pad
-      maxVal = rawMax + pad
-    } else {
-      const rawSpan = rawMax - rawMin
-      minVal = rawMin - rawSpan * 0.12
-      maxVal = rawMax + rawSpan * 0.12
-    }
-
+    const viewPoints = zoomFrame?.sourcePoints ?? points
+    const viewSimulatedPoints = zoomFrame?.sourceSimulatedPoints ?? simulatedPoints
+    const { minVal, maxVal } = zoomFrame?.range ?? targetRange
     const span = Math.max(1, maxVal - minVal)
-    const count = points.length
+    const count = viewPoints.length
+    const windowDays = zoomFrame?.windowDays ?? Math.max(1, count - 1)
+    const rightEdge = PAD_X + plotW
 
     const xAt = (idx: number): number => {
       if (count <= 1) return PAD_X + plotW / 2
-      return PAD_X + (idx / Math.max(1, count - 1)) * plotW
+      return PAD_X + (idx / Math.max(1, windowDays)) * plotW
     }
 
     const yAt = (val: number): number => {
@@ -240,10 +251,13 @@ export const ProjectionChart = memo(function ProjectionChart({
       return PAD_TOP + plotH - normalized * plotH
     }
 
-    const realCoords = points.map((pt, i) => ({
-      x: xAt(i),
-      y: yAt(pt.total),
-    }))
+    const realCoords = clipCoordsToRight(
+      viewPoints.map((pt, i) => ({
+        x: xAt(i),
+        y: yAt(pt.total),
+      })),
+      rightEdge,
+    )
 
     const realLinePath =
       realCoords.length === 0
@@ -264,12 +278,15 @@ export const ProjectionChart = memo(function ProjectionChart({
 
     let simCoords: { x: number; y: number }[] = []
     let simLinePath = ''
-    if (simulatedPoints && simulatedPoints.length > 0) {
-      const simCount = simulatedPoints.length
-      simCoords = simulatedPoints.map((pt, i) => ({
-        x: simCount <= 1 ? PAD_X + plotW / 2 : PAD_X + (i / Math.max(1, simCount - 1)) * plotW,
-        y: yAt(pt.total),
-      }))
+    if (viewSimulatedPoints && viewSimulatedPoints.length > 0) {
+      const simCount = viewSimulatedPoints.length
+      simCoords = clipCoordsToRight(
+        viewSimulatedPoints.map((pt, i) => ({
+          x: simCount <= 1 ? PAD_X + plotW / 2 : PAD_X + (i / Math.max(1, windowDays)) * plotW,
+          y: yAt(pt.total),
+        })),
+        rightEdge,
+      )
       simLinePath =
         simCoords.length === 1
           ? `M ${PAD_X.toFixed(1)} ${simCoords[0]!.y.toFixed(1)} L ${(PAD_X + plotW).toFixed(1)} ${simCoords[0]!.y.toFixed(1)}`
@@ -298,7 +315,7 @@ export const ProjectionChart = memo(function ProjectionChart({
       floorY,
       gridYs,
     }
-  }, [points, simulatedPoints, liquidityFloor, plotW, plotH])
+  }, [points, simulatedPoints, liquidityFloor, plotW, plotH, targetRange, zoomFrame])
 
   const scrubGuideRef = useRef<ViewRef | null>(null)
   const scrubDotRef = useRef<ViewRef | null>(null)
@@ -315,15 +332,20 @@ export const ProjectionChart = memo(function ProjectionChart({
   const geometryRef = useRef(geometry)
   const plotWRef = useRef(plotW)
   const onScrubChangeRef = useRef(onScrubChange)
+  const targetRangeRef = useRef(targetRange)
   pointsRef.current = points
   simPointsRef.current = simulatedPoints
   geometryRef.current = geometry
   plotWRef.current = plotW
   onScrubChangeRef.current = onScrubChange
+  targetRangeRef.current = targetRange
 
   const activeIdxRef = useRef<number | null>(null)
 
   const applyScrubIndex = useCallback((nextIndex: number | null) => {
+    // Indices address the target series; while the horizon zoom interpolates
+    // between series those indices do not map to the drawn coordinates yet.
+    if (zoomFrameRef.current !== null) return
     const pts = pointsRef.current
     if (nextIndex === null || pts.length === 0) {
       if (activeIdxRef.current !== null) {
@@ -385,6 +407,85 @@ export const ProjectionChart = memo(function ProjectionChart({
     chartWidth,
     chartHeight,
   ])
+
+  // Switching horizon is a zoom over the same line, anchored at its start
+  // (today): the day window expands or contracts while the Y range morphs to
+  // the target horizon's, so the curve slides instead of snapping. The frame
+  // at progress 0 is applied in the layout effect, before paint, so the new
+  // slice never flashes unzoomed. Declared before the snapshot updater below
+  // so a horizon change reads the previous series/range first.
+  const prevHorizonRef = useRef(horizonDays)
+  const prevPointsRef = useRef(points)
+  const prevSimulatedRef = useRef(simulatedPoints)
+  const prevRangeRef = useRef(targetRange)
+  const prevSpanRef = useRef(Math.max(1, points.length - 1))
+
+  useLayoutEffect(() => {
+    if (prevHorizonRef.current === horizonDays) return
+    prevHorizonRef.current = horizonDays
+    cancelHorizonZoom()
+
+    const targetPoints = pointsRef.current
+    const targetSimulated = simPointsRef.current
+    const toSpanDays = Math.max(1, targetPoints.length - 1)
+    const activeFrame = zoomFrameRef.current
+    const fromPoints = activeFrame?.sourcePoints ?? prevPointsRef.current
+    const fromSimulated = activeFrame?.sourceSimulatedPoints ?? prevSimulatedRef.current
+    const fromSpanDays = activeFrame?.windowDays ?? prevSpanRef.current
+    const fromRange = activeFrame?.range ?? prevRangeRef.current
+    const toRange = targetRangeRef.current
+
+    if (targetPoints.length < 2 || Math.abs(toSpanDays - fromSpanDays) < 1) {
+      applyZoomFrame(null)
+      return
+    }
+
+    const targetStart = targetPoints[0]?.dateISO
+    const sourcePoints =
+      fromPoints.length >= targetPoints.length && fromPoints[0]?.dateISO === targetStart
+        ? fromPoints
+        : targetPoints
+    let sourceSimulatedPoints: readonly DailyProjectionPoint[] | null = null
+    if (targetSimulated && targetSimulated.length > 0) {
+      const simStart = targetSimulated[0]?.dateISO
+      sourceSimulatedPoints =
+        fromSimulated &&
+        fromSimulated.length >= targetSimulated.length &&
+        fromSimulated[0]?.dateISO === simStart
+          ? fromSimulated
+          : targetSimulated
+    }
+
+    const durationMs = Math.max(1, motion.surfaceEnter * 1000)
+    const startTime = Date.now()
+    const frameAt = (progress: number): ZoomFrame => ({
+      windowDays: zoomWindowDays(fromSpanDays, toSpanDays, progress),
+      range: lerpChartRange(fromRange, toRange, progress),
+      sourcePoints,
+      sourceSimulatedPoints,
+    })
+    const step = () => {
+      const progress = Math.min(1, (Date.now() - startTime) / durationMs)
+      if (progress >= 1) {
+        zoomRafRef.current = null
+        applyZoomFrame(null)
+        return
+      }
+      applyZoomFrame(frameAt(progress))
+      zoomRafRef.current = requestAnimationFrame(step)
+    }
+    applyZoomFrame(frameAt(0))
+    zoomRafRef.current = requestAnimationFrame(step)
+  }, [horizonDays, applyZoomFrame, cancelHorizonZoom, motion.surfaceEnter])
+
+  useLayoutEffect(() => {
+    prevPointsRef.current = points
+    prevSimulatedRef.current = simulatedPoints
+    prevRangeRef.current = targetRange
+    prevSpanRef.current = Math.max(1, points.length - 1)
+  }, [points, simulatedPoints, targetRange])
+
+  useEffect(() => cancelHorizonZoom, [cancelHorizonZoom])
 
   const [panGesture, setPanGesture] = useState(createPanGesture)
   const panRecreateRef = useRef(0)
@@ -495,21 +596,28 @@ export const ProjectionChart = memo(function ProjectionChart({
     }
   }, [stripRecognizers])
   const xAxisLabels = useMemo(() => {
-    if (points.length === 0) return []
-    const targetCount = horizonDays === 90 ? 4 : 5
-    if (points.length <= targetCount) {
-      return points.map((p) => formatSpanishDate(p.dateISO, 'short'))
+    const sourcePoints = zoomFrame?.sourcePoints ?? points
+    if (sourcePoints.length === 0) return []
+    const windowDays = zoomFrame?.windowDays ?? Math.max(0, sourcePoints.length - 1)
+    const targetCount = windowDays < 180 ? 4 : 5
+    if (sourcePoints.length <= targetCount && !zoomFrame) {
+      return sourcePoints.map((p) => formatSpanishDate(p.dateISO, 'short'))
     }
     const labels: string[] = []
+    let lastDateISO: string | null = null
     for (let i = 0; i < targetCount; i++) {
-      const idx = Math.round((i / (targetCount - 1)) * (points.length - 1))
-      const pt = points[idx]
-      if (pt) {
+      const idx = Math.min(
+        sourcePoints.length - 1,
+        Math.round((i / (targetCount - 1)) * windowDays),
+      )
+      const pt = sourcePoints[idx]
+      if (pt && pt.dateISO !== lastDateISO) {
+        lastDateISO = pt.dateISO
         labels.push(formatSpanishDate(pt.dateISO, 'short'))
       }
     }
     return labels
-  }, [points, horizonDays])
+  }, [points, zoomFrame])
 
   return (
     <View layout={{ gap: spacing.xs }}>
