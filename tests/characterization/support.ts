@@ -9,6 +9,8 @@
  * Goldens are ONLY generated from the baseline. See generate-goldens.ts.
  */
 
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   BASELINE_ROOT,
@@ -23,6 +25,19 @@ import {
   textFixtures,
 } from '../../benchmarks/fixtures'
 import type { FinancialState } from '../../src/domain/types'
+
+/**
+ * Commit of the frozen v3 snapshot the goldens were generated from
+ * (dynamic pockets). Recreate it with:
+ *   mkdir -p /tmp/opencode/sanquincena-baseline
+ *   git archive 79dac72 | tar -x -C /tmp/opencode/sanquincena-baseline
+ * The older fe2e4c7 (v2) snapshot no longer reproduces the v3 goldens.
+ */
+export const BASELINE_COMMIT = '79dac72'
+
+export function baselineSnapshotExists(): boolean {
+  return existsSync(join(BASELINE_ROOT, 'src/domain/format.ts'))
+}
 
 export type PackageSource = 'baseline' | 'repository'
 
@@ -590,10 +605,19 @@ export function produceStorageGoldens(modules: DomainModules): Record<string, un
 
   const roundTrip = kv.createMemoryStore()
   storage.saveFinancialState(roundTrip, sampleState)
+  const loaded = storage.loadFinancialState(roundTrip, TODAY_ISO)
+  // Measure the byte length on a re-save of the loaded (normalized) state, not
+  // on the fixture as-is: fixtures build `sampleState` from the baseline
+  // backup module when the snapshot exists (v3, no goals) and from the repo
+  // otherwise (v4, goals: []), which would make savedBytes differ by 11 bytes
+  // depending on whether /tmp/opencode/sanquincena-baseline is present.
+  const normalizedStore = kv.createMemoryStore()
+  storage.saveFinancialState(normalizedStore, loaded)
   results.validRoundTrip = {
-    savedBytes: new TextEncoder().encode(roundTrip.getString(storage.FINANCIAL_STATE_KEY) ?? '')
-      .length,
-    loaded: storage.loadFinancialState(roundTrip, TODAY_ISO),
+    savedBytes: new TextEncoder().encode(
+      normalizedStore.getString(storage.FINANCIAL_STATE_KEY) ?? '',
+    ).length,
+    loaded,
   }
 
   const corrupt = kv.createMemoryStore({ [storage.FINANCIAL_STATE_KEY]: '{ not valid json' })

@@ -7,8 +7,8 @@
 
 ## 1. Contrato congelado
 
-| Archivo | Cambio |
-| --- | --- |
+| Archivo                          | Cambio                                                                               |
+| -------------------------------- | ------------------------------------------------------------------------------------ |
 | `src/domain/chat/query/types.ts` | `AnswerEvent.overdue?: boolean` para pendientes con fecha programada anterior a hoy. |
 
 Nadie fuera de Lane A edita `query/engine.ts`, `query/ledger.ts`, `EventsAnswer.tsx` ni `answerLabels.ts`.

@@ -17,37 +17,37 @@ Fecha de revisión: 2026-12-07. Versión instalada: NitroUI 0.3.0.
 
 ### `nitro-ui-renderer@0.3.0.patch`
 
-| Área | Motivo |
-| --- | --- |
-| `AccessibilityActivationHost` | `Modules/AccessibilityControl` lo usa; sin él iOS no compila y VoiceOver no activa controles. |
-| Caret de texto (iOS y Android) | Los sanitizers de montos/fechas transforman el texto; sin el mapeo el caret salta al editar en medio. |
-| `locationInAttachedView` + codegen | `ProjectionChart` lo usa para el scrub por arrastre. |
-| Colores de texto del input | Sin ello, el texto es negro sobre fondo oscuro en modo noche. |
-| `invalidateLayout` del controller | Fuerza medida al readjuntar la Activity (cambio de tema, tabs). Defensivo; validar en dispositivo antes de retirarlo. |
-| Splash de Android 12+ en release | Mismo fallo que nitro-ui#1098: un descendiente con `isLayoutRequested` que su padre nunca mide (Compose o una vista nativa) retenía el splash para siempre y la app quedaba en negro. Se aplica el fix de nitro-ui#1194 (aún abierto): solo cuenta el flag del root y `NitroViewGroup.hasPendingLayout` (celdas diferidas de listas). |
+| Área                               | Motivo                                                                                                                                                                                                                                                                                                                                |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AccessibilityActivationHost`      | `Modules/AccessibilityControl` lo usa; sin él iOS no compila y VoiceOver no activa controles.                                                                                                                                                                                                                                         |
+| Caret de texto (iOS y Android)     | Los sanitizers de montos/fechas transforman el texto; sin el mapeo el caret salta al editar en medio.                                                                                                                                                                                                                                 |
+| `locationInAttachedView` + codegen | `ProjectionChart` lo usa para el scrub por arrastre.                                                                                                                                                                                                                                                                                  |
+| Colores de texto del input         | Sin ello, el texto es negro sobre fondo oscuro en modo noche.                                                                                                                                                                                                                                                                         |
+| `invalidateLayout` del controller  | Fuerza medida al readjuntar la Activity (cambio de tema, tabs). Defensivo; validar en dispositivo antes de retirarlo.                                                                                                                                                                                                                 |
+| Splash de Android 12+ en release   | Mismo fallo que nitro-ui#1098: un descendiente con `isLayoutRequested` que su padre nunca mide (Compose o una vista nativa) retenía el splash para siempre y la app quedaba en negro. Se aplica el fix de nitro-ui#1194 (aún abierto): solo cuenta el flag del root y `NitroViewGroup.hasPendingLayout` (celdas diferidas de listas). |
 
 ### `nitro-ui-navigation@0.3.0.patch`
 
-| Área | Motivo |
-| --- | --- |
-| Tab bar iOS solo-icono | Deriva el label de accesibilidad y oculta títulos largos. |
-| Predictive back con shared elements | Permite el preview de atrás en Detalle y restaura `transitionAlpha` al interrumpir. |
-| Tab bar Android sin etiquetas | Barra con la altura nativa de Material (80 dp), iconos solo y velo de 28 dp; acoplada a `FloatingHeader.tsx` y a la paleta. |
-| Fondo transparente del overlay | `OverlayNavigationMode` deja que la Activity translúcida de alta rápida muestre la app de fondo. Solo se activa en el proceso `:quickadd`. |
-| Intento de cierre de sheets | `onSheetDismissAttempt` intercepta el cierre interactivo para proteger borradores; no impide el cierre programático. Mantener los bindings Nitrogen sincronizados con el spec. |
-| Esquinas redondeadas de sheets | `ModalSheet` activa `clipToOutline` sobre la forma nativa. Sin el recorte, el fondo cuadrado del host de la pantalla tapa el redondeo de `sheetCornerRadius` al arrastrar el sheet. |
+| Área                                      | Motivo                                                                                                                                                                                                                                                                                                                                                            |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tab bar iOS solo-icono                    | Deriva el label de accesibilidad y oculta títulos largos.                                                                                                                                                                                                                                                                                                         |
+| Predictive back con shared elements       | Permite el preview de atrás en Detalle y restaura `transitionAlpha` al interrumpir.                                                                                                                                                                                                                                                                               |
+| Tab bar Android sin etiquetas             | Barra con la altura nativa de Material (80 dp), iconos solo y velo de 28 dp; acoplada a `FloatingHeader.tsx` y a la paleta.                                                                                                                                                                                                                                       |
+| Fondo transparente del overlay            | `OverlayNavigationMode` deja que la Activity translúcida de alta rápida muestre la app de fondo. Solo se activa en el proceso `:quickadd`.                                                                                                                                                                                                                        |
+| Intento de cierre de sheets               | `onSheetDismissAttempt` intercepta el cierre interactivo para proteger borradores; no impide el cierre programático. Mantener los bindings Nitrogen sincronizados con el spec.                                                                                                                                                                                    |
+| Esquinas redondeadas de sheets            | `ModalSheet` activa `clipToOutline` sobre la forma nativa. Sin el recorte, el fondo cuadrado del host de la pantalla tapa el redondeo de `sheetCornerRadius` al arrastrar el sheet.                                                                                                                                                                               |
 | Altura dinámica e IME de sheets (Android) | `ModalSheet` observa el layout real del contenido (`ScrollViewContent` + header/footer/grabber) cuando `sheetAllowedDetents` no fija detents, anima los cambios de altura en GPU (`translationY`, sin re-renders JS por frame) y sincroniza el sheet con el teclado mediante `WindowInsetsAnimationCompat` manteniendo la altura de contenido hasta topar arriba. |
 
 ### `nitro-ui-runtime@0.3.0.patch`
 
-| Área | Motivo |
-| --- | --- |
+| Área                             | Motivo                                                                                                                                                                                                                                                                                                                                                                     |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Extracción del bundle en Android | `startBundled` copiaba `main.js` (≈1,5 MB de bytecode) del APK a `filesDir` en **cada** arranque, antes de crear Hermes (~13–20 ms en el hilo principal, medido en emulador). Ahora reutiliza la copia mientras `lastUpdateTime` del APK no cambie, escribe en un fichero temporal y renombra para que el proceso `:quickadd` no lea un bundle a medias. En iOS no aplica. |
 
 ### `nitro-mmkv@0.3.0.patch`
 
-| Área | Motivo |
-| --- | --- |
+| Área                            | Motivo                                                                                                                                                                                                                             |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `MMKV_MULTI_PROCESS` en Android | El proceso `:quickadd` y el proceso principal comparten el estado financiero. Sin el modo multiproceso, las escrituras del overlay pueden quedar invisibles o pisarse. Solo se aplica en Android; iOS sigue en modo de un proceso. |
 
 ## Reglas de mantenimiento

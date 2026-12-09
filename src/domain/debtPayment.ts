@@ -38,7 +38,7 @@ export function recordExtraDebtPaymentInState(
   deductFromOperating = true,
 ): ExtraDebtPaymentResult {
   const debt = state.debts.find((item) => item.id === debtId)
-  if (!debt || !debt.active || debt.balance <= 0) {
+  if (!debt?.active || debt.balance <= 0) {
     return { ok: false, error: 'La deuda no está activa o ya está paga.' }
   }
   if (hasOverdueDebtInstallment(debt, debt.scheduleStartDateISO ?? state.anchorDateISO, dateISO)) {

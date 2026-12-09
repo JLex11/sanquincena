@@ -7,10 +7,10 @@
 
 ## 1. Contratos congelados
 
-| Archivo | Cambio |
-| --- | --- |
+| Archivo                          | Cambio                                                                                    |
+| -------------------------------- | ----------------------------------------------------------------------------------------- |
 | `src/domain/chat/query/types.ts` | `QueryKind` incluye `trend`; `ChatAnswer.trend`; `breakdown.secondary` pagado/registrado. |
-| `src/navigation/types.ts` | `TimelineFilterParams` y `LineaTemporalHome` con filtros iniciales. |
+| `src/navigation/types.ts`        | `TimelineFilterParams` y `LineaTemporalHome` con filtros iniciales.                       |
 
 Nadie fuera de la lane 0 edita estos archivos ni `query/engine.ts`/parseQuery sin coordinación.
 

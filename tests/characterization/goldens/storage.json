@@ -2,7 +2,7 @@
   "todayISO": "2026-12-05",
   "results": {
     "validRoundTrip": {
-      "savedBytes": 2894,
+      "savedBytes": 2905,
       "loaded": {
         "schemaVersion": 4,
         "initialized": true,
@@ -61,10 +61,7 @@
             "category": "Prima",
             "active": true,
             "dayOfMonth": 15,
-            "semiannualMonths": [
-              6,
-              12
-            ]
+            "semiannualMonths": [6, 12]
           },
           {
             "id": "sample-arriendo",

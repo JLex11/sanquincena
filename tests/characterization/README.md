@@ -9,11 +9,18 @@
 > **Re-baseline v3 (bolsillos dinámicos):** el contrato de datos cambió a propósito
 > (`SCHEMA_VERSION = 3`, `pockets: Pocket[]` y `LedgerEntry.pocketDeltas`). Los goldens se
 > regeneraron desde un snapshot v3 del árbol en `/tmp/opencode/sanquincena-baseline`. El snapshot v2
-> anterior ya no representa el comportamiento actual y no debe usarse para comparar.
+> anterior (`fe2e4c7`) ya no representa el comportamiento actual y no debe usarse para comparar.
+
+> **Re-baseline v4 (metas):** el schema v4 agrega `goals`, así que el golden `storage.json`
+> se regeneró desde el árbol v4 (`cafc21e`) y es divergencia aprobada frente al snapshot
+> v3; `baseline.test.ts` lo excluye junto con `receipt.json`. Al regenerar en `cafc21e`
+> quedó `savedBytes` sin actualizar (2894 → 2905 por `,"goals":[]`); el resto del golden
+> ya era el de v4.
 
 Congelan el comportamiento **observable actual** de las capas puras y de almacenamiento antes de que
 las optimizaciones cambien el código. Comparan la salida del repo en edición contra **goldens JSON
-generados desde el snapshot inmutable** `/tmp/opencode/sanquincena-baseline` (HEAD `fe2e4c7`).
+generados desde el snapshot inmutable** `/tmp/opencode/sanquincena-baseline`, que corresponde al
+commit `79dac72` (v3, bolsillos dinámicos; constante `BASELINE_COMMIT` en `support.ts`).
 
 ## Ejecutar
 
@@ -24,6 +31,19 @@ bun test tests/characterization
 Bun descubre estos archivos aunque `tsconfig.json` solo incluya `src`; `bun run typecheck` no los
 typechequea (igual que el resto de `tests/`). Para comprobar también el árbol completo:
 `bun test`.
+
+El snapshot del baseline vive fuera del repo (en `/tmp`), así que en un clon limpio
+`baseline.test.ts` se **salta** (skip) en vez de fallar; el resto de la caracterización
+(repo vs. goldens) corre siempre. Para ejecutarlo de verdad, recrea el snapshot
+una vez (sin red ni dependencias: sale del historial git):
+
+```bash
+mkdir -p /tmp/opencode/sanquincena-baseline
+git archive 79dac72 | tar -x -C /tmp/opencode/sanquincena-baseline
+bun test tests/characterization/baseline.test.ts
+```
+
+También puedes apuntar `SANQUINCENA_BASELINE` a cualquier checkout de ese commit.
 
 ## Archivos
 
@@ -50,7 +70,8 @@ Reglas obligatorias:
 
 1. **Nunca** regeneres desde el árbol modificado. El script usa `loadBaselineModules()`, que importa
    de `SANQUINCENA_BASELINE` o de `/tmp/opencode/sanquincena-baseline`; si el snapshot no existe,
-   falla en vez de caer al repo.
+   falla con las instrucciones para recrearlo, en vez de caer al repo. El script **omite**
+   `storage.json` y `receipt.json` (divergencias aprobadas: no los sobrescribe con salida v3).
 2. Regenerar es la **última** opción: primero distingue entre (a) un cambio intencional y aprobado y
    (b) una regresión. Ante duda, no regeneres.
 3. Para un cambio intencional, regenera desde un checkout/commit **sin optimizar** que contenga el
@@ -62,7 +83,7 @@ Reglas obligatorias:
    ordena las claves de los objetos (el orden de inserción no es contrato) pero **conserva el orden de
 los arreglos** (puntos, eventos, filas, ocurrencias), que sí lo es.
 
-`goldens/_meta.json` registra la ruta del snapshot, el origen y el tamaño de cada archivo.
+`goldens/_meta.json` registra la ruta del snapshot, su commit (`baselineCommit`), el origen y los archivos.
 
 ## Diagnóstico de un fallo
 

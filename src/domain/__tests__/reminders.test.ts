@@ -145,7 +145,6 @@ describe('reminders', () => {
     expect(reminder?.body).toContain('100.000')
   })
 
-
   test('adds a mark-paid action when a single rule payment is due', () => {
     const plan = buildReminderPlan({
       ...base,

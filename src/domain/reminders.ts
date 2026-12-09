@@ -109,6 +109,7 @@ export function buildReminderPlan(input: ReminderPlanInput): Reminder[] {
           commitment.dateISO === nextPayday,
       )
       .reduce((sum, commitment) => sum + commitment.amount, 0)
+    // biome-ignore lint/complexity/useMathMinMax: ISO dates compare as strings; Math.max would coerce them to NaN
     const dateISO = addDaysISO(nextPayday, -1) >= todayISO ? addDaysISO(nextPayday, -1) : todayISO
     reminders.push({
       id: `payday:${nextPayday}`,
@@ -142,6 +143,7 @@ export function buildReminderPlan(input: ReminderPlanInput): Reminder[] {
       : dateISO === todayISO
         ? 'today'
         : 'tomorrow'
+    // biome-ignore lint/complexity/useMathMinMax: ISO dates compare as strings; Math.max would coerce them to NaN
     const reminderDate = addDaysISO(dateISO, -1) >= todayISO ? addDaysISO(dateISO, -1) : todayISO
     const action = paymentActionFor(group)
     reminders.push({
@@ -185,6 +187,7 @@ export function buildReminderPlan(input: ReminderPlanInput): Reminder[] {
     reminders.push({
       id: `floor_breach:${breach.dateISO}`,
       kind: 'floor_breach',
+      // biome-ignore lint/complexity/useMathMinMax: ISO dates compare as strings; Math.max would coerce them to NaN
       dateISO: reminderISO >= todayISO ? reminderISO : todayISO,
       title: 'Cuidado con tu colchón',
       body: hideAmounts

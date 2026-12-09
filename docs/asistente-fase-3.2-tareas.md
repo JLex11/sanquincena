@@ -7,11 +7,11 @@
 
 ## 1. Contratos congelados
 
-| Archivo | Cambio |
-| --- | --- |
-| `src/domain/chat/query/types.ts` | `QueryReferenceKind = 'recall' \| 'events' \| 'compare_previous'`. |
-| `Interpretation` | `reference?: QueryReferenceKind`; `InterpretOptions.queryHistory?: readonly QuerySpec[]` (más reciente primero). |
-| `AssistantTurn.answer` | `reference?: QueryReferenceKind` para etiquetar la tarjeta recordada/comparada. |
+| Archivo                          | Cambio                                                                                                           |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `src/domain/chat/query/types.ts` | `QueryReferenceKind = 'recall' \| 'events' \| 'compare_previous'`.                                               |
+| `Interpretation`                 | `reference?: QueryReferenceKind`; `InterpretOptions.queryHistory?: readonly QuerySpec[]` (más reciente primero). |
+| `AssistantTurn.answer`           | `reference?: QueryReferenceKind` para etiquetar la tarjeta recordada/comparada.                                  |
 
 ## 2. Lanes
 

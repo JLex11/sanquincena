@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import {
-  MAX_WEEKLY_EXTRA_HOURS,
   calculateOvertime,
+  MAX_WEEKLY_EXTRA_HOURS,
   monthlyHoursForWeekly,
   ordinaryHourValue,
 } from '../overtime'
@@ -98,9 +98,7 @@ describe('calculateOvertime', () => {
     expect(result.extraHours).toBe(14)
     expect(result.exceedsWeeklyCap).toBe(true)
     expect(result.exceedsWeeklyCap && result.extraHours > MAX_WEEKLY_EXTRA_HOURS).toBe(true)
-    expect(result.total).toBe(
-      result.lines.reduce((sum, line) => sum + line.total, 0),
-    )
+    expect(result.total).toBe(result.lines.reduce((sum, line) => sum + line.total, 0))
   })
 
   it('ignores negative, missing and non-finite hours', () => {

@@ -5,14 +5,14 @@
 
 **Estado de lanes**
 
-| Lane | Estado | Nota |
-| --- | --- | --- |
-| 0 · Integración | Completada | Contratos, ledger, motor, parser, sesión, pantalla y QA. |
-| A · Períodos | Completada | 50 pruebas; períodos relativos, meses, rangos y todo el historial. |
-| B · Motor | Completada | 30 pruebas; métricas, desglose, deuda, cobros, próximos y proyección. |
-| C · Parser | Completada | 59 pruebas; alcance, tiempo verbal, guardas y `registrationMode`. |
-| D · Tarjetas | Completada | 7 tipos de respuesta con tokens, accesibilidad y helpers probados. |
-| E · Registro y pago | Completada | «Registrar y pagar» atómico, rollback y undo compuesto. |
+| Lane                | Estado     | Nota                                                                  |
+| ------------------- | ---------- | --------------------------------------------------------------------- |
+| 0 · Integración     | Completada | Contratos, ledger, motor, parser, sesión, pantalla y QA.              |
+| A · Períodos        | Completada | 50 pruebas; períodos relativos, meses, rangos y todo el historial.    |
+| B · Motor           | Completada | 30 pruebas; métricas, desglose, deuda, cobros, próximos y proyección. |
+| C · Parser          | Completada | 59 pruebas; alcance, tiempo verbal, guardas y `registrationMode`.     |
+| D · Tarjetas        | Completada | 7 tipos de respuesta con tokens, accesibilidad y helpers probados.    |
+| E · Registro y pago | Completada | «Registrar y pagar» atómico, rollback y undo compuesto.               |
 
 **Resultado:** 648 pruebas en 42 archivos, typecheck limpio y QA en emulador con consultas pagadas/registradas, chips, proyección, deuda, cobros, próximos pagos, registro-y-pago y undo.
 
@@ -20,12 +20,12 @@
 
 Antes de repartir el trabajo se dejaron estos contratos y esta implementación base:
 
-| Archivo | Estado | API |
-| --- | --- | --- |
-| `src/domain/chat/query/types.ts` | Congelado | `QuerySpec`, `QueryPeriod`, `ChatAnswer`, `AnswerEvent`, `QueryLedger`, `QueryScope` |
-| `src/domain/chat/query/ledger.ts` | Implementado | `buildQueryLedger(state, startISO, endISO, scope, todayISO)` |
-| `src/domain/chat/types.ts` | Congelado | `ParseResult.query`, `DraftCandidate.registrationMode` |
-| `src/domain/chat/interpret.ts` | Congelado | `Interpretation.query`, `Interpretation.answer` |
+| Archivo                           | Estado       | API                                                                                  |
+| --------------------------------- | ------------ | ------------------------------------------------------------------------------------ |
+| `src/domain/chat/query/types.ts`  | Congelado    | `QuerySpec`, `QueryPeriod`, `ChatAnswer`, `AnswerEvent`, `QueryLedger`, `QueryScope` |
+| `src/domain/chat/query/ledger.ts` | Implementado | `buildQueryLedger(state, startISO, endISO, scope, todayISO)`                         |
+| `src/domain/chat/types.ts`        | Congelado    | `ParseResult.query`, `DraftCandidate.registrationMode`                               |
+| `src/domain/chat/interpret.ts`    | Congelado    | `Interpretation.query`, `Interpretation.answer`                                      |
 
 Nadie fuera de la lane 0 edita estos archivos. Si una lane necesita un cambio de contrato, lo
 reporta y espera; no lo improvista.

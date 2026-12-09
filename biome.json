@@ -7,7 +7,16 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "includes": ["**", "!android", "!ios", "!patches", "!Modules", "!bun.lock"]
+    "includes": [
+      "**",
+      "!android",
+      "!ios",
+      "!patches",
+      "!Modules",
+      "!bun.lock",
+      "!**/.agents/skills",
+      "!**/.argent"
+    ]
   },
   "formatter": {
     "enabled": true,

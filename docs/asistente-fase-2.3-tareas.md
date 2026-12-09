@@ -7,11 +7,11 @@
 
 ## 1. Contratos congelados
 
-| Archivo | Cambio |
-| --- | --- |
+| Archivo                          | Cambio                                                                                                                           |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | `src/domain/chat/query/types.ts` | `QueryKind` incluye `events`; `ChatAnswer` incluye `comparison` con `current`/`previous`, `delta`, `deltaPercent` y `direction`. |
-| `Interpretation` | `followUp?: Partial<QuerySpec>`; `InterpretOptions.lastQuery`. |
-| `parseFollowUp` | `(text, lastQuery, todayISO) => Partial<QuerySpec> | null`. |
+| `Interpretation`                 | `followUp?: Partial<QuerySpec>`; `InterpretOptions.lastQuery`.                                                                   |
+| `parseFollowUp`                  | `(text, lastQuery, todayISO) => Partial<QuerySpec>                                                                               | null`. |
 
 Nadie fuera de la lane 0 edita `types.ts`, `interpret.ts` ni `useChatSession.ts`.
 

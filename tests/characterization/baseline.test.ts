@@ -1,6 +1,7 @@
 import { describe, test } from 'bun:test'
 import { assertMatchesGolden, readGolden } from './golden'
 import {
+  baselineSnapshotExists,
   canonical,
   GOLDEN_FILES,
   GOLDEN_PRODUCERS,
@@ -22,9 +23,14 @@ const APPROVED_DIVERGENT_GOLDENS = new Set<string>([GOLDEN_FILES.storage, GOLDEN
 /**
  * Proves that every committed golden really comes from the baseline snapshot.
  * If this fails, a golden was regenerated from the wrong tree: regenerate it
- * from /tmp/opencode/sanquincena-baseline before trusting any diff.
+ * from the snapshot at BASELINE_COMMIT before trusting any diff.
+ *
+ * The snapshot lives outside the repo (/tmp), so on a fresh clone these tests
+ * are skipped instead of failing with a module-not-found error. Recreate it
+ * with `git archive 79dac72` (see README) to run them.
  */
-describe('goldens provienen del snapshot congelado', () => {
+const suite = baselineSnapshotExists() ? describe : describe.skip
+suite('goldens provienen del snapshot congelado', () => {
   for (const item of PROJECTION_GOLDEN_CASES) {
     test(`proyección ${item.key} se reproduce desde el baseline`, async () => {
       const modules = await loadBaselineModules()

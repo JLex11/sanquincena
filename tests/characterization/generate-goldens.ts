@@ -9,7 +9,10 @@
 import { mkdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import {
+  BASELINE_COMMIT,
+  baselineSnapshotExists,
   canonical,
+  GOLDEN_FILES,
   GOLDEN_PRODUCERS,
   loadBaselineModules,
   PROJECTION_GOLDEN_CASES,
@@ -20,6 +23,20 @@ import {
 const here = import.meta.dir
 const repoRoot = dirname(dirname(here))
 const goldensDir = join(here, 'goldens')
+
+// Approved divergences (see baseline.test.ts): these goldens were regenerated
+// from the newer contract tree, not from the frozen baseline, so this script
+// must never overwrite them with baseline output.
+const APPROVED_DIVERGENT_GOLDENS = new Set<string>([GOLDEN_FILES.storage, GOLDEN_FILES.receipt])
+
+if (!baselineSnapshotExists()) {
+  throw new Error(
+    'Baseline snapshot no encontrado. Recréalo desde el commit del baseline:\n' +
+      '  mkdir -p /tmp/opencode/sanquincena-baseline\n' +
+      `  git archive ${BASELINE_COMMIT} | tar -x -C /tmp/opencode/sanquincena-baseline\n` +
+      'o apunta SANQUINCENA_BASELINE a un checkout de ese commit.',
+  )
+}
 
 await mkdir(goldensDir, { recursive: true })
 const modules = await loadBaselineModules()
@@ -35,6 +52,11 @@ for (const item of PROJECTION_GOLDEN_CASES) {
 }
 
 for (const producer of GOLDEN_PRODUCERS) {
+  if (APPROVED_DIVERGENT_GOLDENS.has(producer.file)) {
+    files.push(producer.file)
+    console.log(`${producer.file.padEnd(30)}omitido (divergencia aprobada)`)
+    continue
+  }
   const payload = canonical(producer.produce(modules))
   await Bun.write(join(goldensDir, producer.file), JSON.stringify(payload))
   files.push(producer.file)
@@ -43,6 +65,7 @@ for (const producer of GOLDEN_PRODUCERS) {
 
 const meta = {
   generatedFrom: modules.root,
+  baselineCommit: BASELINE_COMMIT,
   source: modules.source,
   todayISO: '2026-12-05',
   files,

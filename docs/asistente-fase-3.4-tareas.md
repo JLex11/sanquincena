@@ -5,11 +5,11 @@
 
 ## 1. Contratos
 
-| Archivo | Cambio |
-| --- | --- |
-| `FinancialStoreContextValue` | `stateRevision` incrementa en cada cambio confirmado del estado. |
-| `AssistantTurn.answer` | `stateRevision` de la respuesta congelada. |
-| `TimelineFilterValue` / `TimelineFilterParams` | Nuevo filtro `yield`. |
+| Archivo                                        | Cambio                                                           |
+| ---------------------------------------------- | ---------------------------------------------------------------- |
+| `FinancialStoreContextValue`                   | `stateRevision` incrementa en cada cambio confirmado del estado. |
+| `AssistantTurn.answer`                         | `stateRevision` de la respuesta congelada.                       |
+| `TimelineFilterValue` / `TimelineFilterParams` | Nuevo filtro `yield`.                                            |
 
 ## 2. Lanes
 

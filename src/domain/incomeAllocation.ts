@@ -73,7 +73,7 @@ export function applyIncomeAllocation(
       return { ok: false, error: 'Elige la deuda que quieres abonar.' }
     }
     const debt = next.debts.find((item) => item.id === input.debt!.debtId)
-    if (!debt || !debt.active || debt.balance <= 0) {
+    if (!debt?.active || debt.balance <= 0) {
       return { ok: false, error: 'La deuda elegida no está activa.' }
     }
     const result = recordExtraDebtPaymentInState(

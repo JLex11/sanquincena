@@ -65,19 +65,19 @@ movimientos registrados sin pagar, se muestran como línea secundaria con la opc
 La app ya tiene dos fuentes: el ledger de hechos (v2) y la proyección de planes. La fase 2 elige
 una según el tiempo verbal y muestra la otra como contexto, sin mezclarlas.
 
-| Pregunta | Fuente por defecto | Precisión |
-| --- | --- | --- |
-| Saldo actual | `state.pockets.operatingBalance` + `remuneratedBalance` | Exacta. |
-| Deuda total | `sum(max(0, debt.balance))` de deudas activas | Exacta. |
-| Por cobrar | `sum(receivable.amount)` no cobradas | Exacta. |
-| Próximos pagos | Proyección desde hoy, eventos no pagados | Exacta como proyección. |
-| Cómo voy / fin de mes | Proyección desde hoy hasta el fin del período | Exacta como proyección. |
-| Gastos/ingresos **pagados** en un rango | `state.ledger` con `effectiveDateISO` en el rango | Exacta como hecho. |
-| Gastos/ingresos **registrados** en un rango | Proyección con `startDateISO = inicio del rango`, filtrada por `scheduledDateISO` | Incluye pendientes; se etiqueta. |
-| Pagos de deuda históricos | `ledger` (`debt_payment`) | Exacta como hecho; la proyección solo va al futuro. |
-| Cobros históricos | `ledger` (`receivable_collection`) con `collectedAtISO` | Exacta desde v2; los v1 se marcan estimados. |
-| Rendimientos históricos | `ledger` (`yield_accrual`) | Exacta desde v2. |
-| Transferencias | `state.transfers` y `ledger` (`pocket_transfer`) | Se excluyen de gasto/ingreso. |
+| Pregunta                                    | Fuente por defecto                                                                | Precisión                                           |
+| ------------------------------------------- | --------------------------------------------------------------------------------- | --------------------------------------------------- |
+| Saldo actual                                | `state.pockets.operatingBalance` + `remuneratedBalance`                           | Exacta.                                             |
+| Deuda total                                 | `sum(max(0, debt.balance))` de deudas activas                                     | Exacta.                                             |
+| Por cobrar                                  | `sum(receivable.amount)` no cobradas                                              | Exacta.                                             |
+| Próximos pagos                              | Proyección desde hoy, eventos no pagados                                          | Exacta como proyección.                             |
+| Cómo voy / fin de mes                       | Proyección desde hoy hasta el fin del período                                     | Exacta como proyección.                             |
+| Gastos/ingresos **pagados** en un rango     | `state.ledger` con `effectiveDateISO` en el rango                                 | Exacta como hecho.                                  |
+| Gastos/ingresos **registrados** en un rango | Proyección con `startDateISO = inicio del rango`, filtrada por `scheduledDateISO` | Incluye pendientes; se etiqueta.                    |
+| Pagos de deuda históricos                   | `ledger` (`debt_payment`)                                                         | Exacta como hecho; la proyección solo va al futuro. |
+| Cobros históricos                           | `ledger` (`receivable_collection`) con `collectedAtISO`                           | Exacta desde v2; los v1 se marcan estimados.        |
+| Rendimientos históricos                     | `ledger` (`yield_accrual`)                                                        | Exacta desde v2.                                    |
+| Transferencias                              | `state.transfers` y `ledger` (`pocket_transfer`)                                  | Se excluyen de gasto/ingreso.                       |
 
 **Regla de selección:** el verbo manda. Pasado («gasté», «recibí», «pagué») → `scope: 'paid'`.
 Compromiso («tengo que pagar», «qué viene», «cómo voy») → `scope: 'registered'`. Si el usuario
@@ -208,17 +208,17 @@ export interface Interpretation {
 export type ChatAnswer =
   | {
       kind: 'metric'
-      title: string        // «Gastos»
-      overline: string     // «Diciembre · 1–4 dic»
+      title: string // «Gastos»
+      overline: string // «Diciembre · 1–4 dic»
       amount: number
-      caption: string      // «5 movimientos pagados»
+      caption: string // «5 movimientos pagados»
       /** Cifra complementaria, nunca sumada a amount. */
       secondary?: {
-        label: string      // «Registrado sin pagar»
+        label: string // «Registrado sin pagar»
         amount: number
-        caption?: string   // «2 movimientos»
+        caption?: string // «2 movimientos»
       }
-      footnote?: string    // «No incluye transferencias ni rendimientos»
+      footnote?: string // «No incluye transferencias ni rendimientos»
       filter: AnswerFilter
     }
   | {
@@ -260,7 +260,13 @@ export type ChatAnswer =
       kind: 'receivables'
       title: string
       total: number
-      rows: Array<{ receivableId: string; debtor: string; title: string; amount: number; expectedDateISO: string }>
+      rows: Array<{
+        receivableId: string
+        debtor: string
+        title: string
+        amount: number
+        expectedDateISO: string
+      }>
       caption: string
     }
   | {
@@ -500,18 +506,18 @@ La UI decide qué cifra es principal y muestra la otra con `secondary` o con pes
 
 ## 8. Riesgos y mitigaciones
 
-| Riesgo | Mitigación |
-| --- | --- |
-| Fechas v1 estimadas | Marcar `estimatedDate`; no presentarlas como exactas. |
-| Deuda retrodicha por la proyección | Pagado desde ledger; registrado solo desde hoy. |
-| Eventos recortados al inicio del rango | Ledger por `effectiveDateISO`; proyección por `scheduledDateISO`. |
-| Reglas recurrentes inflan el pasado | Solo aparecen en alcance registrado, nunca en la cifra pagada. |
-| Movimiento del chat sin pagar no aparece en «gasté» | Línea secundaria «Registrado sin pagar» + acción «Marcar pagado». |
-| Sumar pagado + registrado | `scope` único por cifra; `all` devuelve listas separadas. |
-| Costo de la vista previa | Debounce, caché por `(spec, scope, stateRevision)`, respuesta congelada al enviar. |
-| Warning de la `List` | Filas memoizadas, respuestas congeladas, perfilado release. |
-| Deep link entre tabs | Spike de navegación anidada; fallback inline. |
-| Falsos positivos («debo pagar») | Guardas gramaticales + corpus adversarial. |
+| Riesgo                                              | Mitigación                                                                         |
+| --------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Fechas v1 estimadas                                 | Marcar `estimatedDate`; no presentarlas como exactas.                              |
+| Deuda retrodicha por la proyección                  | Pagado desde ledger; registrado solo desde hoy.                                    |
+| Eventos recortados al inicio del rango              | Ledger por `effectiveDateISO`; proyección por `scheduledDateISO`.                  |
+| Reglas recurrentes inflan el pasado                 | Solo aparecen en alcance registrado, nunca en la cifra pagada.                     |
+| Movimiento del chat sin pagar no aparece en «gasté» | Línea secundaria «Registrado sin pagar» + acción «Marcar pagado».                  |
+| Sumar pagado + registrado                           | `scope` único por cifra; `all` devuelve listas separadas.                          |
+| Costo de la vista previa                            | Debounce, caché por `(spec, scope, stateRevision)`, respuesta congelada al enviar. |
+| Warning de la `List`                                | Filas memoizadas, respuestas congeladas, perfilado release.                        |
+| Deep link entre tabs                                | Spike de navegación anidada; fallback inline.                                      |
+| Falsos positivos («debo pagar»)                     | Guardas gramaticales + corpus adversarial.                                         |
 
 ## 9. Decisiones
 

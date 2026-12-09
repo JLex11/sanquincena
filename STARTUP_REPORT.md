@@ -21,11 +21,11 @@ producción.
 `TotalTime` de `am start -W -n com.sanquincena/.MainActivity`, proceso forzado a detener entre
 lanzamientos, 5–6 muestras:
 
-| Variante | Qué incluye | Muestras (ms) | Mediana |
-| --- | --- | --- | ---: |
-| `debug` (`bun run android`) | Dev server, bundle sin minificar, dev tools | 3712, 3760, 3774, 3949, 5391 | **3774** |
-| `debugBundled` | Bytecode Hermes embebido, debuggable | 1273, 1318, 1328, 1508, 1577 | **1328** |
-| `release` (firmado con la clave debug) | R8 + bytecode + runtime release | 582, 621, 687, 718, 735, 757 | **~700** |
+| Variante                               | Qué incluye                                 | Muestras (ms)                |  Mediana |
+| -------------------------------------- | ------------------------------------------- | ---------------------------- | -------: |
+| `debug` (`bun run android`)            | Dev server, bundle sin minificar, dev tools | 3712, 3760, 3774, 3949, 5391 | **3774** |
+| `debugBundled`                         | Bytecode Hermes embebido, debuggable        | 1273, 1318, 1328, 1508, 1577 | **1328** |
+| `release` (firmado con la clave debug) | R8 + bytecode + runtime release             | 582, 621, 687, 718, 735, 757 | **~700** |
 
 **La build de desarrollo no es la app.** El `debug` normal descarga y evalúa el bundle desde el dev
 server (~3,8 s); `debugBundled` y `release` arrancan 3–5× más rápido con el mismo código.
@@ -34,26 +34,26 @@ server (~3,8 s); `debugBundled` y `release` arrancan 3–5× más rápido con el
 
 Traza Perfetto + sondas JS (`[STARTUP]` en logcat), tiempos desde el `fork` del proceso:
 
-| Fase | Tiempo | Evidencia |
-| --- | ---: | --- |
-| `bindApplication` + carga de clases/dex | 8–31 ms | `bindApplication` 23 ms; `OpenDexFilesFromOat` ~2 ms |
-| `Activity` create + resume + primer layout vacío | 31–63 ms | `performCreate` 13 ms, `activityResume` 12 ms, primer `traversal` 48 ms |
-| Runtime Hermes + evaluación del bundle + primer render React | ~63–140 ms | sondas: módulo 8–16 ms, primer `App` 15–23 ms, primer `AppContent` 23–42 ms |
-| Creación de vistas nativas + layout del Resumen | ~140–240 ms | commit + `inflate` + `StaticLayout`; frame de 332 ms |
-| Primer frame con contenido (`tgfx.draw`) | ~240–580 ms | `tgfx.draw` 332 ms, `tgfx.submit` ~320 ms |
-| `Displayed` | 580–760 ms | `ActivityTaskManager: Displayed … +606…757ms` |
-| Primer frame compuesto real | +1,0 s extra | `tgfx.submit` 984 ms en el frame siguiente |
+| Fase                                                         |       Tiempo | Evidencia                                                                   |
+| ------------------------------------------------------------ | -----------: | --------------------------------------------------------------------------- |
+| `bindApplication` + carga de clases/dex                      |      8–31 ms | `bindApplication` 23 ms; `OpenDexFilesFromOat` ~2 ms                        |
+| `Activity` create + resume + primer layout vacío             |     31–63 ms | `performCreate` 13 ms, `activityResume` 12 ms, primer `traversal` 48 ms     |
+| Runtime Hermes + evaluación del bundle + primer render React |   ~63–140 ms | sondas: módulo 8–16 ms, primer `App` 15–23 ms, primer `AppContent` 23–42 ms |
+| Creación de vistas nativas + layout del Resumen              |  ~140–240 ms | commit + `inflate` + `StaticLayout`; frame de 332 ms                        |
+| Primer frame con contenido (`tgfx.draw`)                     |  ~240–580 ms | `tgfx.draw` 332 ms, `tgfx.submit` ~320 ms                                   |
+| `Displayed`                                                  |   580–760 ms | `ActivityTaskManager: Displayed … +606…757ms`                               |
+| Primer frame compuesto real                                  | +1,0 s extra | `tgfx.submit` 984 ms en el frame siguiente                                  |
 
 Desglose del trabajo JS (sondas, medianas):
 
-| Punto | Coste |
-| --- | ---: |
-| Evaluación del grafo de módulos (todas las pantallas/sheets) | **10–16 ms** |
-| `FinancialStore` inicial (MMKV + `JSON.parse` + normalización) | **1 ms** |
-| `RecurrenceStore` (decisiones) | 1–13 ms (primer apertura) |
-| Primer render `App` → `RootNavigator` | 18–37 ms |
-| Efectos de arranque (`SystemAssistantSync`, `ReceiptStore`, `InboxStore`) | 25–40 ms |
-| `safeBoxShadow` | 3 llamadas: 1 indicador (blur 3) + 2 píldoras (blur 12) |
+| Punto                                                                     |                                                   Coste |
+| ------------------------------------------------------------------------- | ------------------------------------------------------: |
+| Evaluación del grafo de módulos (todas las pantallas/sheets)              |                                            **10–16 ms** |
+| `FinancialStore` inicial (MMKV + `JSON.parse` + normalización)            |                                                **1 ms** |
+| `RecurrenceStore` (decisiones)                                            |                               1–13 ms (primer apertura) |
+| Primer render `App` → `RootNavigator`                                     |                                                18–37 ms |
+| Efectos de arranque (`SystemAssistantSync`, `ReceiptStore`, `InboxStore`) |                                                25–40 ms |
+| `safeBoxShadow`                                                           | 3 llamadas: 1 indicador (blur 3) + 2 píldoras (blur 12) |
 
 Conclusión: **el código JS no es el cuello de botella**. El tiempo se va en el trabajo nativo de
 crear/pintar la primera pantalla, y en SwiftShader el `submit` de TGFX domina.
@@ -62,15 +62,15 @@ crear/pintar la primera pantalla, y en SwiftShader el `submit` de TGFX domina.
 
 Perfetto `thread_state` sobre el proceso, en un arranque release:
 
-| Hilo | CPU | Qué es |
-| --- | ---: | --- |
-| `com.sanquincena` (main) | **180 ms** | proceso, Activity, JS, layout |
-| `RenderThread` | 935 ms | rasterizado GPU (SwiftShader) |
-| `TgfxRender` | 840 ms | pinceladas TGFX (SwiftShader) |
-| `EmojiCompatInit` | 17 ms | inicializador AndroidX |
-| `NitroUILibrary` | 12 ms | carga del `.so` en segundo plano |
-| `pool-4-thread-1` + `CronetInit`/`CronetNet` | 15 ms | motor Cronet que la app no usa |
-| JIT, binder, SharedPreferences, etc. | ~15 ms | — |
+| Hilo                                         |        CPU | Qué es                           |
+| -------------------------------------------- | ---------: | -------------------------------- |
+| `com.sanquincena` (main)                     | **180 ms** | proceso, Activity, JS, layout    |
+| `RenderThread`                               |     935 ms | rasterizado GPU (SwiftShader)    |
+| `TgfxRender`                                 |     840 ms | pinceladas TGFX (SwiftShader)    |
+| `EmojiCompatInit`                            |      17 ms | inicializador AndroidX           |
+| `NitroUILibrary`                             |      12 ms | carga del `.so` en segundo plano |
+| `pool-4-thread-1` + `CronetInit`/`CronetNet` |      15 ms | motor Cronet que la app no usa   |
+| JIT, binder, SharedPreferences, etc.         |     ~15 ms | —                                |
 
 Dentro del hilo principal: `Choreographer` del primer frame vacío **37,5 ms**, `clientTransactionExecuted`
 **19,7 ms**, `bindApplication` **14,8 ms**, `StaticLayout` **10,2 ms**, `inflate` **5,7 ms** y el frame
@@ -116,12 +116,12 @@ Verificación: `adb logcat | grep 'Schedule relaunch'` → **0** en release y en
 En SwiftShader las sombras de `safeBoxShadow` son desproporcionadamente caras porque cada
 `RenderEffect.createBlurEffect` compila un pipeline de blur la primera vez:
 
-| Variante | Mediana `am start -W` |
-| --- | ---: |
-| Con todas las sombras | ~660–700 ms |
-| Sin la sombra de la píldora flotante | ~625 ms |
-| Sin la sombra del indicador del `SegmentedControl` | ~600 ms |
-| Sin ninguna sombra | **~400 ms** |
+| Variante                                           | Mediana `am start -W` |
+| -------------------------------------------------- | --------------------: |
+| Con todas las sombras                              |           ~660–700 ms |
+| Sin la sombra de la píldora flotante               |               ~625 ms |
+| Sin la sombra del indicador del `SegmentedControl` |               ~600 ms |
+| Sin ninguna sombra                                 |           **~400 ms** |
 
 En un SoC real el blur es hardware y la diferencia será mucho menor (estimado 30–80 ms), pero sigue
 siendo el mayor bloque GPU que controla la app. Opciones, de menor a mayor cambio visual:
@@ -170,20 +170,20 @@ No se cambió el diseño en esta iteración: la decisión es visual y conviene v
 
 ## 7. Cambios en esta iteración
 
-| Archivo | Cambio |
-| --- | --- |
+| Archivo                                                     | Cambio                                                                                                                           |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | `android/app/src/main/java/com/sanquincena/MainActivity.kt` | Aplica el tema guardado antes de crear la Activity (lectura MMKV, sin recreación) y desactiva los logs de MMKV tras inicializar. |
-| `android/app/build.gradle.kts` | `compileOnly("com.tencent:mmkv-shared:2.4.2")` para la lectura temprana. |
-| `patches/nitro-ui-runtime@0.3.0.patch` | Cachea la extracción de `main.js` a `filesDir` (13–20 ms por arranque) con temporal + rename. |
-| `package.json` / `bun.lock` | Registra el parche de `nitro-ui-runtime@0.3.0`. |
-| `docs/patches.md` | Documenta el parche nuevo y su motivo. |
-| `android/app/src/main/res/values/styles.xml` | `windowBackground` y `windowSplashScreenBackground` explícitos. |
-| `android/app/src/main/res/values-night/styles.xml` | Fondo oscuro para ventana/splash cuando el tema resuelve en noche. |
-| `src/App.tsx` | `ApplyTheme` ya no reaplica el tema inicial en Android; solo cambios de usuario (iOS conserva el comportamiento). |
-| `src/state/afterFirstPaint.ts` | Helper de dos `requestAnimationFrame` para trabajo posterior al primer frame. |
-| `src/state/SystemAssistantSync.tsx` | Primer `publish` y primer `drain` después del primer frame. |
-| `src/state/ReceiptStore.tsx` | Sin reescritura del documento si la carga no cambió nada; persistencia diferida. |
-| `src/state/__tests__/afterFirstPaint.test.ts` | 2 pruebas del helper. |
+| `android/app/build.gradle.kts`                              | `compileOnly("com.tencent:mmkv-shared:2.4.2")` para la lectura temprana.                                                         |
+| `patches/nitro-ui-runtime@0.3.0.patch`                      | Cachea la extracción de `main.js` a `filesDir` (13–20 ms por arranque) con temporal + rename.                                    |
+| `package.json` / `bun.lock`                                 | Registra el parche de `nitro-ui-runtime@0.3.0`.                                                                                  |
+| `docs/patches.md`                                           | Documenta el parche nuevo y su motivo.                                                                                           |
+| `android/app/src/main/res/values/styles.xml`                | `windowBackground` y `windowSplashScreenBackground` explícitos.                                                                  |
+| `android/app/src/main/res/values-night/styles.xml`          | Fondo oscuro para ventana/splash cuando el tema resuelve en noche.                                                               |
+| `src/App.tsx`                                               | `ApplyTheme` ya no reaplica el tema inicial en Android; solo cambios de usuario (iOS conserva el comportamiento).                |
+| `src/state/afterFirstPaint.ts`                              | Helper de dos `requestAnimationFrame` para trabajo posterior al primer frame.                                                    |
+| `src/state/SystemAssistantSync.tsx`                         | Primer `publish` y primer `drain` después del primer frame.                                                                      |
+| `src/state/ReceiptStore.tsx`                                | Sin reescritura del documento si la carga no cambió nada; persistencia diferida.                                                 |
+| `src/state/__tests__/afterFirstPaint.test.ts`               | 2 pruebas del helper.                                                                                                            |
 
 Verificación: **1496 pruebas / 0 fallos**, `tsc --noEmit` limpio, Biome limpio en los archivos
 tocados, release y debug arrancan sin `Schedule relaunch`, captura en tema oscuro correcta. La

@@ -471,9 +471,7 @@ export function useClosingSummary(): ClosingView {
   return useMemo(() => {
     const summary = buildClosingSummary(state, cycle, projection.timelineEvents, todayISO)
     const pending =
-      summary !== null &&
-      summary.hasActivity &&
-      !(preferences.closingsSeen ?? []).includes(summary.periodKey)
+      summary?.hasActivity === true && !(preferences.closingsSeen ?? []).includes(summary.periodKey)
     return { summary, pending }
   }, [state, cycle, projection.timelineEvents, todayISO, preferences.closingsSeen])
 }
