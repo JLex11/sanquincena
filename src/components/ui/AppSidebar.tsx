@@ -28,6 +28,7 @@ import {
 import { icons } from '../../assets/icons'
 import { captureBlurredBackdrop } from '../../native/backdropBlur'
 import {
+  SIDEBAR_DESTINATIONS,
   SIDEBAR_GESTURE_ROUTES,
   SIDEBAR_PAGE_DESTINATIONS,
   SIDEBAR_TAB_DESTINATIONS,
@@ -76,6 +77,11 @@ const ICON_BY_NAME: Record<string, ImageProps['image']> = {
   sparkle: icons.sparkle,
 }
 
+// Unique row icons, preloaded into the image cache at provider mount (see
+// the warmup strip in AppSidebarProvider) so even the first sidebar open
+// does not pay the cold SVG decode in the middle of its entrance.
+const SIDEBAR_ICON_NAMES = [...new Set(SIDEBAR_DESTINATIONS.map((d) => d.icon))]
+
 // The panel spans the full width; this only covers the brief moment before
 // the host view has been laid out and measured.
 const FALLBACK_SIDEBAR_WIDTH = 400
@@ -103,6 +109,10 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
 
   const [open, setOpen] = useState(false)
   const [mounted, setMounted] = useState(false)
+  // Once shown, the panel stays mounted (parked off-screen while closed) so
+  // its SVG icons remain decoded across opens; only the backdrop unmounts.
+  const [panelWarmed, setPanelWarmed] = useState(false)
+  const [iconsWarmed, setIconsWarmed] = useState(false)
   const [activeRoute, setActiveRoute] = useState<string | null>(null)
   // Bumped when the enter spring finishes on a fresh mount: rows remount
   // on-screen so their SVG images load (see enter effect).
@@ -135,6 +145,8 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
   const draggingRef = useRef(false)
   const lastDragEndAtRef = useRef(0)
   const wasDragRef = useRef(false)
+  const dragStartXRef = useRef(0)
+  const hasBeenVisibleRef = useRef(false)
   const dragTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const openRecognizers = useMemo(() => [openPan], [openPan])
@@ -306,6 +318,17 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
   }, [open])
 
   useEffect(() => {
+    if (mounted) setPanelWarmed(true)
+  }, [mounted])
+
+  // Mount the hidden warmup strip after the first frame: its on-screen
+  // images make the native loader decode every row icon into cache while
+  // the user is still on the tab content.
+  useEffect(() => {
+    setIconsWarmed(true)
+  }, [])
+
+  useEffect(() => {
     return () => {
       if (closeTimerRef.current) clearTimeout(closeTimerRef.current)
       if (enterTimerRef.current) clearTimeout(enterTimerRef.current)
@@ -324,6 +347,8 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
     const freshMount = needsEnterResetRef.current
     const fromDrag = wasDragRef.current
     wasDragRef.current = false
+    const warm = hasBeenVisibleRef.current
+    hasBeenVisibleRef.current = true
     if (freshMount) {
       view.opacity = 0
       if (backdrop) backdrop.opacity = 0
@@ -354,18 +379,18 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
         })
         .startAnimation()
     }
-    if (freshMount || fromDrag) {
+    if (freshMount || fromDrag || warm) {
       // animateSpring's callback runs at animation start, so defer: images
-      // mounted while the panel was off-screen never load. Remounting the
-      // rows once the panel is visible makes them load.
+      // mounted while the panel was off-screen never load, and parked warm
+      // views lose their bitmaps. Remounting the rows once the panel is
+      // visible (spring nearly settled) makes them reload — from the image
+      // cache after the first open, so the pop-in hides in the tail of the
+      // entrance animation.
       if (enterTimerRef.current) clearTimeout(enterTimerRef.current)
-      enterTimerRef.current = setTimeout(
-        () => {
-          enterTimerRef.current = null
-          setContentEpoch((epoch) => epoch + 1)
-        },
-        motion.surfaceEnter * 1000 + 400,
-      )
+      enterTimerRef.current = setTimeout(() => {
+        enterTimerRef.current = null
+        setContentEpoch((epoch) => epoch + 1)
+      }, motion.surfaceEnter * 1000)
     }
   }, [mounted, open, motion.surfaceEnter])
 
@@ -403,7 +428,9 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
       () => {
         closeTimerRef.current = null
         setMounted(false)
-        needsEnterResetRef.current = true
+        // Warm panels keep their decoded icons; only a panel that was
+        // never visible still needs the reset on its next enter.
+        needsEnterResetRef.current = !hasBeenVisibleRef.current
         const pending = pendingRef.current
         pendingRef.current = null
         pending?.()
@@ -440,6 +467,21 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
   // Swipe right anywhere on a FloatingHeader screen opens the sidebar; swipe
   // left on the panel itself closes it, following the finger.
   useEffect(() => {
+    const clamp01 = (value: number) => Math.min(1, Math.max(0, value))
+    // Progress is measured against the distance left to the edge, not the
+    // full width: a swipe starting mid-screen would otherwise have to reach
+    // the edge to open. The start is clamped so the panel gain (panel
+    // travel per finger travel) stays bounded.
+    const openProgress = (translationX: number) => {
+      const width = widthRef.current
+      const startX = Math.min(dragStartXRef.current, width * 0.7)
+      return clamp01(translationX / Math.max(width - startX, 1))
+    }
+    const closeProgress = (translationX: number) => {
+      const width = widthRef.current
+      const startX = Math.max(dragStartXRef.current, width * 0.3)
+      return clamp01(-translationX / startX)
+    }
     try {
       openPan.minimumNumberOfTouches = 1
       openPan.maximumNumberOfTouches = 1
@@ -493,7 +535,7 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
           () => {
             dragTimerRef.current = null
             draggingRef.current = false
-            needsEnterResetRef.current = true
+            needsEnterResetRef.current = !hasBeenVisibleRef.current
             setMounted(false)
           },
           surfaceExit * 1000 + UNMOUNT_GRACE_MS,
@@ -506,11 +548,14 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
           recognizer.state === GestureRecognizerState.Began ||
           recognizer.state === GestureRecognizerState.Changed
         ) {
-          if (!draggingRef.current) beginDrag()
+          if (!draggingRef.current) {
+            dragStartXRef.current = recognizer.locationInAttachedView().x
+            beginDrag()
+          }
           const panel = panelRef.current
           if (!panel) return
           const width = widthRef.current
-          const progress = Math.min(1, Math.max(0, translation.x / width))
+          const progress = openProgress(translation.x)
           panel.setTranslation(-width + progress * width, 0, SIDEBAR_Z)
           const backdrop = backdropRef.current
           if (backdrop) backdrop.opacity = progress
@@ -522,7 +567,7 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
         if (recognizer.state === GestureRecognizerState.Ended) {
           lastDragEndAtRef.current = Date.now()
           const velocity = recognizer.velocity(view)
-          if (translation.x > widthRef.current * 0.35 || velocity.x > OPEN_VELOCITY_X) {
+          if (openProgress(translation.x) > 0.35 || velocity.x > OPEN_VELOCITY_X) {
             openSidebar()
             draggingRef.current = false
           } else {
@@ -558,12 +603,15 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
           recognizer.state === GestureRecognizerState.Began ||
           recognizer.state === GestureRecognizerState.Changed
         ) {
-          const x = Math.min(0, Math.max(-widthRef.current, translation.x))
+          if (recognizer.state === GestureRecognizerState.Began) {
+            dragStartXRef.current = recognizer.locationInAttachedView().x
+          }
+          const progress = closeProgress(translation.x)
+          const x = -progress * widthRef.current
           panel.setTranslation(x, 0, SIDEBAR_Z)
           const host = hostRef.current
           const backdrop = backdropRef.current
           if (host) {
-            const progress = Math.min(1, Math.max(0, -x / widthRef.current))
             const scale = SUBTLE_CONTENT_ZOOM + (1 - SUBTLE_CONTENT_ZOOM) * progress
             host.setScale(scale, scale, 1)
             if (backdrop) backdrop.setScale(scale, scale, 1)
@@ -573,7 +621,7 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
         if (recognizer.state === GestureRecognizerState.Ended) {
           lastDragEndAtRef.current = Date.now()
           const velocity = recognizer.velocity(view)
-          if (translation.x < -widthRef.current * 0.35 || velocity.x < CLOSE_VELOCITY_X) {
+          if (closeProgress(translation.x) > 0.35 || velocity.x < CLOSE_VELOCITY_X) {
             setOpen(false)
           } else {
             panel
@@ -649,6 +697,24 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
 
   return (
     <AppSidebarContext.Provider value={contextValue}>
+      {/* Icon warmup strip: mounted on-screen under the host (the opaque
+          tab screens cover it) so every row SVG decodes into the image
+          cache at startup; the first sidebar open then hits cache. */}
+      {iconsWarmed ? (
+        <View
+          isUserInteractionEnabled={false}
+          layout={{ position: 'absolute', top: 0, left: 0, flexDirection: 'row' }}
+        >
+          {SIDEBAR_ICON_NAMES.map((name) => (
+            <Image
+              key={name}
+              image={ICON_BY_NAME[name]}
+              resizeMode="contain"
+              layout={{ width: 26, height: 26 }}
+            />
+          ))}
+        </View>
+      ) : null}
       <View ref={hostRef} gestureRecognizers={openRecognizers} layout={{ flex: 1 }}>
         {children}
       </View>
@@ -685,7 +751,7 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
           </View>
         )
       ) : null}
-      {mounted ? (
+      {mounted || panelWarmed ? (
         <View
           ref={panelRef}
           gestureRecognizers={closeRecognizers}
@@ -755,6 +821,9 @@ interface SidebarRowProps {
 
 function SidebarRow({ destination, selected, checked, onPress }: SidebarRowProps) {
   const { colors, spacing, typography } = useTheme()
+  // The warm panel stays mounted while closed: rows must not be actionable
+  // in accessibility traversal until the panel is actually open.
+  const sidebarOpen = useAppSidebar()?.open ?? true
   const { viewRef, gestureRecognizers } = usePressFeedback({
     onPress,
     pressedScale: 0.985,
@@ -763,7 +832,7 @@ function SidebarRow({ destination, selected, checked, onPress }: SidebarRowProps
     viewRef,
     `${destination.label}${checked ? ', seleccionado' : ''}`,
     'button',
-    true,
+    sidebarOpen,
     checked,
     onPress,
   )
