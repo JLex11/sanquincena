@@ -3,6 +3,7 @@ import { Text, View } from 'nitro-ui-renderer'
 import { Badge, Button, Card, SheetFormLayout } from '../../components/ui'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { payCycleCopy } from '../../domain/payCycle'
+import { markExplicitSubPageNavigation } from '../../navigation/tabReset'
 import type {
   HoyStackParamList,
   RootStackParamList,
@@ -89,6 +90,7 @@ export function CierreQuincenaSheet() {
     ) => void
     navigation.goBack()
     setTimeout(() => {
+      markExplicitSubPageNavigation()
       navigateNested('MainTabs', {
         screen: 'PlanTab',
         params: {

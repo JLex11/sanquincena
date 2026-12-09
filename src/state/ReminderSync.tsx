@@ -2,6 +2,7 @@ import { Reminders } from 'app-reminders'
 import { useNavigation } from 'nitro-ui-navigation'
 import { useCallback, useEffect, useState } from 'react'
 import type { ReminderAction } from '../domain/reminders'
+import { markExplicitSubPageNavigation } from '../navigation/tabReset'
 import type { RootStackParamList, StackNavigationProp } from '../navigation/types'
 import { useReminderPlan, useTodayISO } from './financialSelectors'
 
@@ -23,17 +24,18 @@ export function ReminderSync() {
       ) => void
       setTimeout(() => {
         if (link === 'plan') {
-          navigateNested('MainTabs', { screen: 'PlanTab' })
+          navigateNested('MainTabs', { screen: 'PlanTab', params: { screen: 'PlanHome' } })
           return
         }
         if (link === 'deudas') {
+          markExplicitSubPageNavigation()
           navigateNested('MainTabs', {
             screen: 'PlanTab',
             params: { screen: 'DeudasHome' },
           })
           return
         }
-        navigateNested('MainTabs', { screen: 'HoyTab' })
+        navigateNested('MainTabs', { screen: 'HoyTab', params: { screen: 'HoyHome' } })
       }, LINK_DELAY_MS)
     },
     [navigation],

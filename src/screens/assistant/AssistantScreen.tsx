@@ -32,6 +32,7 @@ import {
   EXECUTION_SCORE_THRESHOLD,
 } from '../../domain/chat/types'
 import { hasActiveRecurringRuleMatch } from '../../domain/recurrence/suggest'
+import { markExplicitSubPageNavigation } from '../../navigation/tabReset'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
 import { useFinancialState, useStateRevision, useTodayISO } from '../../state/financialSelectors'
 import { useRecurrence } from '../../state/RecurrenceStore'
@@ -454,6 +455,7 @@ export function AssistantScreen() {
           name: string,
           params: unknown,
         ) => void
+        markExplicitSubPageNavigation()
         navigateNested('MainTabs', {
           screen: 'PlanTab',
           params: {

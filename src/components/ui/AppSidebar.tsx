@@ -34,6 +34,13 @@ import {
   type SidebarDestination,
   tabForRoute,
 } from '../../navigation/sidebarDestinations'
+import {
+  consumeExplicitSubPageNavigation,
+  isPeerPageRoute,
+  markExplicitSubPageNavigation,
+  shouldResetTabToHome,
+  TAB_HOME_ROUTES,
+} from '../../navigation/tabReset'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
 import { useTheme } from '../../theme/tokens'
 import { useAccessibility } from './useAccessibility'
@@ -109,6 +116,9 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
   openRef.current = open
   const activeRouteRef = useRef(activeRoute)
   activeRouteRef.current = activeRoute
+  // Last route reported focused (not cleared on blur): transitions between
+  // reports are how tab arrivals are detected — see reportFocusedRoute.
+  const lastFocusedRouteRef = useRef<string | null>(null)
   const motionRef = useRef(motion)
   motionRef.current = motion
   const insetsTopRef = useRef(insets.top)
@@ -205,9 +215,38 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
     }
   }, [tapClose, closeSidebar])
 
-  const reportFocusedRoute = useCallback((routeName: string) => {
-    setActiveRoute((prev) => (prev === routeName ? prev : routeName))
-  }, [])
+  const reportFocusedRoute = useCallback(
+    (routeName: string) => {
+      const previousRoute = lastFocusedRouteRef.current
+      lastFocusedRouteRef.current = routeName
+      setActiveRoute((prev) => (prev === routeName ? prev : routeName))
+      // Tab switches preserve the destination tab stack, so arriving from
+      // another tab can land on a sidebar peer sub-page (Linea temporal,
+      // Deudas, Metas). Those read as peers of the tab roots: reset the tab
+      // to its home unless this arrival explicitly targeted the sub-page.
+      // Parent route state carries no child stack state in NitroUI, so the
+      // transition is detected from these focus reports instead.
+      const isCandidate =
+        previousRoute !== null &&
+        previousRoute !== routeName &&
+        isPeerPageRoute(routeName) &&
+        tabForRoute(previousRoute) !== undefined &&
+        tabForRoute(previousRoute) !== tabForRoute(routeName)
+      const explicit = isCandidate ? consumeExplicitSubPageNavigation() : false
+      if (!shouldResetTabToHome(previousRoute, routeName, explicit)) return
+      const focusedTab = tabForRoute(routeName)
+      if (!focusedTab) return
+      const navigateNested = navigation.navigate as unknown as (
+        name: string,
+        params?: unknown,
+      ) => void
+      navigateNested('MainTabs', {
+        screen: focusedTab,
+        params: { screen: TAB_HOME_ROUTES[focusedTab] },
+      })
+    },
+    [navigation],
+  )
   const reportBlurredRoute = useCallback((routeName: string) => {
     setActiveRoute((prev) => (prev === routeName ? null : prev))
   }, [])
@@ -229,9 +268,15 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
         ) => void
         switch (destination.target.kind) {
           case 'tab':
-            navigateNested('MainTabs', { screen: destination.target.tab })
+            // Land on the tab home: a bare tab switch preserves the
+            // stack top (a sidebar sub-page would "redirect" back to it).
+            navigateNested('MainTabs', {
+              screen: destination.target.tab,
+              params: { screen: destination.activeRoute },
+            })
             break
           case 'nested':
+            markExplicitSubPageNavigation()
             navigateNested('MainTabs', {
               screen: destination.target.tab,
               params: { screen: destination.target.screen },
@@ -728,6 +773,9 @@ function SidebarRow({ destination, selected, checked, onPress }: SidebarRowProps
       gestureRecognizers={gestureRecognizers}
       isUserInteractionEnabled
       layout={{
+        // Fit the row to its content: a full-width row would claim taps
+        // across the whole panel, leaving almost no free area to close.
+        alignSelf: 'flex-start',
         flexDirection: 'row',
         alignItems: 'center',
         gap: spacing.lg,

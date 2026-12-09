@@ -663,7 +663,7 @@ export function HoyScreen() {
       name: string,
       params: unknown,
     ) => void
-    navigateNested('MainTabs', { screen: 'PlanTab' })
+    navigateNested('MainTabs', { screen: 'PlanTab', params: { screen: 'PlanHome' } })
   }
 
   const openGoals = () => {
@@ -671,7 +671,7 @@ export function HoyScreen() {
       name: string,
       params: unknown,
     ) => void
-    navigateNested('MainTabs', { screen: 'PlanTab' })
+    navigateNested('MainTabs', { screen: 'PlanTab', params: { screen: 'PlanHome' } })
   }
 
   return (
