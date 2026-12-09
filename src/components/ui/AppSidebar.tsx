@@ -1,0 +1,756 @@
+import { isLiquidGlassSupported, LiquidGlassView } from 'nitro-ui-glass'
+import { useNavigation } from 'nitro-ui-navigation'
+import {
+  GestureRecognizerState,
+  Image,
+  type ImageProps,
+  PanGestureRecognizer,
+  ScrollView,
+  ScrollViewContent,
+  TapGestureRecognizer,
+  Text,
+  useSafeAreaInsets,
+  View,
+  type ViewRef,
+} from 'nitro-ui-renderer'
+import { ImageFactory, type Image as LoadedImage } from 'nitro-ui-renderer/hybrids'
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
+import { icons } from '../../assets/icons'
+import { captureBlurredBackdrop } from '../../native/backdropBlur'
+import {
+  SIDEBAR_GESTURE_ROUTES,
+  SIDEBAR_PAGE_DESTINATIONS,
+  SIDEBAR_TAB_DESTINATIONS,
+  type SidebarDestination,
+  tabForRoute,
+} from '../../navigation/sidebarDestinations'
+import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
+import { useTheme } from '../../theme/tokens'
+import { useAccessibility } from './useAccessibility'
+import { usePressFeedback } from './usePressFeedback'
+
+export interface AppSidebarContextValue {
+  /** Whether the panel is currently open. */
+  open: boolean
+  openSidebar: () => void
+  closeSidebar: () => void
+  /** Called by `FloatingHeader` screens when they gain or lose focus. */
+  reportFocusedRoute: (routeName: string) => void
+  reportBlurredRoute: (routeName: string) => void
+}
+
+const AppSidebarContext = createContext<AppSidebarContextValue | null>(null)
+
+/** Sidebar controls; null when the screen renders outside the provider. */
+export function useAppSidebar(): AppSidebarContextValue | null {
+  return useContext(AppSidebarContext)
+}
+
+// Literal references only: a dynamic icons[name] lookup leaves the SVG
+// resource unregistered in the native bundle and the image renders blank.
+const ICON_BY_NAME: Record<string, ImageProps['image']> = {
+  resumen: icons.resumen,
+  timeline: icons.timeline,
+  movements: icons.movements,
+  debts: icons.debts,
+  target: icons.target,
+  calendar: icons.calendar,
+  receipt: icons.receipt,
+  sparkle: icons.sparkle,
+}
+
+// The panel spans the full width; this only covers the brief moment before
+// the host view has been laid out and measured.
+const FALLBACK_SIDEBAR_WIDTH = 400
+const SIDEBAR_Z = 12
+const OPEN_VELOCITY_X = 400
+const CLOSE_VELOCITY_X = -400
+// Subtle content zoom while the sidebar is open (ChatGPT-style).
+const SUBTLE_CONTENT_ZOOM = 0.96
+const UNMOUNT_GRACE_MS = 30
+
+interface AppSidebarProviderProps {
+  children: ReactNode
+}
+
+/**
+ * Owns the page sidebar shown above the tabs: panel, backdrop and the
+ * swipe-right-to-open gesture. `FloatingHeader` screens report focus here so
+ * the gesture only arms on tab roots and their `FloatingHeader` sub-pages;
+ * detail screens keep the native back gesture untouched.
+ */
+export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
+  const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
+  const { colors, motion, scheme, spacing, typography } = useTheme()
+  const insets = useSafeAreaInsets()
+
+  const [open, setOpen] = useState(false)
+  const [mounted, setMounted] = useState(false)
+  const [activeRoute, setActiveRoute] = useState<string | null>(null)
+  // Bumped when the enter spring finishes on a fresh mount: rows remount
+  // on-screen so their SVG images load (see enter effect).
+  const [contentEpoch, setContentEpoch] = useState(0)
+  const [backdropImage, setBackdropImage] = useState<LoadedImage | undefined>(undefined)
+  const [openPan] = useState(() => new PanGestureRecognizer())
+  const [closePan] = useState(() => new PanGestureRecognizer())
+  const [tapClose] = useState(() => new TapGestureRecognizer())
+
+  const openRef = useRef(open)
+  openRef.current = open
+  const activeRouteRef = useRef(activeRoute)
+  activeRouteRef.current = activeRoute
+  const motionRef = useRef(motion)
+  motionRef.current = motion
+  const insetsTopRef = useRef(insets.top)
+  insetsTopRef.current = insets.top
+  const panelRef = useRef<ViewRef | null>(null)
+  const hostRef = useRef<ViewRef | null>(null)
+  const backdropRef = useRef<ViewRef | null>(null)
+  const widthRef = useRef(FALLBACK_SIDEBAR_WIDTH)
+  const needsEnterResetRef = useRef(true)
+  const pendingRef = useRef<(() => void) | null>(null)
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const enterTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const backdropTokenRef = useRef(0)
+  const draggingRef = useRef(false)
+  const lastDragEndAtRef = useRef(0)
+  const wasDragRef = useRef(false)
+  const dragTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const openRecognizers = useMemo(() => [openPan], [openPan])
+  // The tap-to-close recognizer only attaches once the panel is open:
+  // attached mid-drag it claims the touch-up and cancels the pan.
+  const closeRecognizers = useMemo(
+    () => (open ? [closePan, tapClose] : [closePan]),
+    [closePan, tapClose, open],
+  )
+
+  // Capture (and decode) the blurred backdrop for a fresh token; resolves
+  // when done so callers can open only after the snapshot exists.
+  const loadBackdropCapture = useCallback(async (token: number) => {
+    try {
+      const path = await captureBlurredBackdrop(22)
+      if (!path || token !== backdropTokenRef.current) return
+      const loaded = await ImageFactory.loadFromFileAsync(path).catch(() => undefined)
+      if (loaded && token === backdropTokenRef.current) setBackdropImage(loaded)
+    } catch {
+      // Alpha backdrop remains as fallback.
+    }
+  }, [])
+
+  const startBackdropCapture = useCallback(() => {
+    if (isLiquidGlassSupported) return
+    const token = ++backdropTokenRef.current
+    setBackdropImage(undefined)
+    void loadBackdropCapture(token)
+  }, [loadBackdropCapture])
+
+  const openSidebar = useCallback(() => {
+    if (openRef.current) return
+    if (isLiquidGlassSupported || draggingRef.current) {
+      setOpen(true)
+      return
+    }
+    // Snapshot first (the panel must not appear in it), then open. The tiny
+    // JPEG decodes fast; the alpha tint underneath covers any gap.
+    const token = ++backdropTokenRef.current
+    setBackdropImage(undefined)
+    void loadBackdropCapture(token).finally(() => {
+      if (token === backdropTokenRef.current) setOpen(true)
+    })
+  }, [loadBackdropCapture])
+
+  // Gesture drag start: mount the panel off-screen (positioned by the drag
+  // layout effect) and capture in parallel — the panel is still invisible
+  // when PixelCopy runs, so it never appears in its own snapshot.
+  const beginDrag = useCallback(() => {
+    if (draggingRef.current || openRef.current) return
+    draggingRef.current = true
+    wasDragRef.current = true
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current)
+      closeTimerRef.current = null
+    }
+    if (dragTimerRef.current) {
+      clearTimeout(dragTimerRef.current)
+      dragTimerRef.current = null
+    }
+    needsEnterResetRef.current = false
+    startBackdropCapture()
+    setMounted(true)
+  }, [startBackdropCapture])
+  const closeSidebar = useCallback(() => {
+    backdropTokenRef.current++
+    setOpen(false)
+  }, [])
+  // Tap on the panel's free area (below the rows) closes the sidebar;
+  // row taps still navigate via their own recognizers.
+  useEffect(() => {
+    tapClose.onTap = () => {
+      // A finger lifting after a drag reads as a tap to this recognizer;
+      // never let it undo the drag that just happened.
+      if (!openRef.current || draggingRef.current || Date.now() - lastDragEndAtRef.current < 350)
+        return
+      closeSidebar()
+    }
+  }, [tapClose, closeSidebar])
+
+  const reportFocusedRoute = useCallback((routeName: string) => {
+    setActiveRoute((prev) => (prev === routeName ? prev : routeName))
+  }, [])
+  const reportBlurredRoute = useCallback((routeName: string) => {
+    setActiveRoute((prev) => (prev === routeName ? null : prev))
+  }, [])
+
+  const contextValue = useMemo<AppSidebarContextValue>(
+    () => ({ open, openSidebar, closeSidebar, reportFocusedRoute, reportBlurredRoute }),
+    [open, openSidebar, closeSidebar, reportFocusedRoute, reportBlurredRoute],
+  )
+
+  const navigateTo = useCallback(
+    (destination: SidebarDestination) => {
+      if (Date.now() - lastDragEndAtRef.current < 350) return
+      pendingRef.current = () => {
+        // Nested navigation has no typed params (MainTabs is `undefined` in
+        // RootStackParamList); same cast ReminderSync and HoyScreen use.
+        const navigateNested = navigation.navigate as unknown as (
+          name: string,
+          params?: unknown,
+        ) => void
+        switch (destination.target.kind) {
+          case 'tab':
+            navigateNested('MainTabs', { screen: destination.target.tab })
+            break
+          case 'nested':
+            navigateNested('MainTabs', {
+              screen: destination.target.tab,
+              params: { screen: destination.target.screen },
+            })
+            break
+          case 'root':
+            navigation.navigate(destination.target.route)
+            break
+        }
+      }
+      setOpen(false)
+    },
+    [navigation],
+  )
+
+  // Keep the surface mounted while it animates out, then unmount it (and run
+  // any pending navigation), mirroring PopupMenu.
+  useEffect(() => {
+    if (!open) return
+    // A reopen discards any navigation deferred from the previous close.
+    pendingRef.current = null
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current)
+      closeTimerRef.current = null
+    }
+    setMounted(true)
+  }, [open])
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current)
+      if (enterTimerRef.current) clearTimeout(enterTimerRef.current)
+      if (dragTimerRef.current) clearTimeout(dragTimerRef.current)
+    }
+  }, [])
+
+  useLayoutEffect(() => {
+    if (!mounted || !open) return
+    const view = panelRef.current
+    if (!view) return
+    const measuredWidth = hostRef.current?.getFrame().width
+    if (measuredWidth && measuredWidth > 0) widthRef.current = measuredWidth
+    const backdrop = backdropRef.current
+    const host = hostRef.current
+    const freshMount = needsEnterResetRef.current
+    const fromDrag = wasDragRef.current
+    wasDragRef.current = false
+    if (freshMount) {
+      view.opacity = 0
+      if (backdrop) backdrop.opacity = 0
+      view.setTranslation(-widthRef.current, 0, SIDEBAR_Z)
+      needsEnterResetRef.current = false
+    }
+    view
+      .animateSpring(motion.surfaceEnter, 0.82, () => {
+        view.setTranslation(0, 0, SIDEBAR_Z)
+        view.opacity = 1
+        if (backdrop) backdrop.opacity = 1
+      })
+      .startAnimation()
+    // Content zooms out subtly in sync with the panel (own animators). The
+    // backdrop scales with it so the zoom stays visible over the opaque
+    // blurred snapshot on Android.
+    if (host) {
+      host
+        .animateSpring(motion.surfaceEnter, 0.82, () => {
+          host.setScale(SUBTLE_CONTENT_ZOOM, SUBTLE_CONTENT_ZOOM, 1)
+        })
+        .startAnimation()
+    }
+    if (backdrop) {
+      backdrop
+        .animateSpring(motion.surfaceEnter, 0.82, () => {
+          backdrop.setScale(SUBTLE_CONTENT_ZOOM, SUBTLE_CONTENT_ZOOM, 1)
+        })
+        .startAnimation()
+    }
+    if (freshMount || fromDrag) {
+      // animateSpring's callback runs at animation start, so defer: images
+      // mounted while the panel was off-screen never load. Remounting the
+      // rows once the panel is visible makes them load.
+      if (enterTimerRef.current) clearTimeout(enterTimerRef.current)
+      enterTimerRef.current = setTimeout(
+        () => {
+          enterTimerRef.current = null
+          setContentEpoch((epoch) => epoch + 1)
+        },
+        motion.surfaceEnter * 1000 + 400,
+      )
+    }
+  }, [mounted, open, motion.surfaceEnter])
+
+  useLayoutEffect(() => {
+    // While a drag has the panel mounted but not yet open, the drag itself
+    // owns positioning — running the exit here would slide it out and
+    // unmount it mid-gesture.
+    if (!mounted || open || draggingRef.current) return
+    const view = panelRef.current
+    if (view) {
+      const backdrop = backdropRef.current
+      const host = hostRef.current
+      view
+        .animate(motion.surfaceExit, motion.curve, () => {
+          view.setTranslation(-widthRef.current, 0, SIDEBAR_Z)
+          if (backdrop) backdrop.opacity = 0
+        })
+        .startAnimation()
+      if (host) {
+        host
+          .animate(motion.surfaceExit, motion.curve, () => {
+            host.setScale(1, 1, 1)
+          })
+          .startAnimation()
+      }
+      if (backdrop) {
+        backdrop
+          .animate(motion.surfaceExit, motion.curve, () => {
+            backdrop.setScale(1, 1, 1)
+          })
+          .startAnimation()
+      }
+    }
+    closeTimerRef.current = setTimeout(
+      () => {
+        closeTimerRef.current = null
+        setMounted(false)
+        needsEnterResetRef.current = true
+        const pending = pendingRef.current
+        pendingRef.current = null
+        pending?.()
+      },
+      motion.surfaceExit * 1000 + UNMOUNT_GRACE_MS,
+    )
+  }, [mounted, open, motion.curve, motion.surfaceExit])
+
+  // While a gesture drag mounts the panel (not yet open), park it fully
+  // off-screen before first paint; onPan then follows the finger from there.
+  useLayoutEffect(() => {
+    if (!mounted || open || !draggingRef.current) return
+    const measuredWidth = hostRef.current?.getFrame().width
+    if (measuredWidth && measuredWidth > 0) widthRef.current = measuredWidth
+    const panel = panelRef.current
+    if (panel) panel.setTranslation(-widthRef.current, 0, SIDEBAR_Z)
+    const backdrop = backdropRef.current
+    if (backdrop) backdrop.opacity = 0
+  }, [mounted, open])
+
+  // Android back closes the sidebar while it is up (mounted covers the exit
+  // animation too, so a back press mid-exit cannot pop the stack underneath).
+  useLayoutEffect(() => {
+    if (!mounted) return
+    navigation.setOptions({
+      onAndroidBackPress: () => {
+        setOpen(false)
+        return true
+      },
+    })
+    return () => navigation.setOptions({ onAndroidBackPress: undefined })
+  }, [mounted, navigation])
+
+  // Swipe right anywhere on a FloatingHeader screen opens the sidebar; swipe
+  // left on the panel itself closes it, following the finger.
+  useEffect(() => {
+    try {
+      openPan.minimumNumberOfTouches = 1
+      openPan.maximumNumberOfTouches = 1
+      openPan.gestureRecognizerShouldBegin = (recognizer, view) => {
+        if (openRef.current) return false
+        const route = activeRouteRef.current
+        if (!route || !SIDEBAR_GESTURE_ROUTES.includes(route)) return false
+        // The ancestor recognizer wins over horizontal children, so swipes
+        // starting on the chart (Plan) or the pocket carousel (Plata) belong
+        // to them. Everywhere else the gesture stays armed.
+        const startY = recognizer.locationInAttachedView().y
+        const contentTop = insetsTopRef.current + 64
+        if (route === 'PlanHome' && startY >= contentTop && startY <= contentTop + 340) return false
+        if (route === 'MovimientosHome' && startY >= contentTop && startY <= contentTop + 190)
+          return false
+        const translation = recognizer.translation(view)
+        const velocity = recognizer.velocity(view)
+        if (velocity.x > 0 && Math.abs(velocity.x) > Math.abs(velocity.y)) return true
+        return translation.x > 10 && Math.abs(translation.x) > Math.abs(translation.y)
+      }
+      const cancelDrag = () => {
+        lastDragEndAtRef.current = Date.now()
+        const panel = panelRef.current
+        const backdrop = backdropRef.current
+        const host = hostRef.current
+        const { curve, surfaceExit } = motionRef.current
+        if (panel) {
+          panel
+            .animate(surfaceExit, curve, () => {
+              panel.setTranslation(-widthRef.current, 0, SIDEBAR_Z)
+              if (backdrop) backdrop.opacity = 0
+            })
+            .startAnimation()
+        }
+        if (host) {
+          host
+            .animate(surfaceExit, curve, () => {
+              host.setScale(1, 1, 1)
+            })
+            .startAnimation()
+        }
+        if (backdrop) {
+          backdrop
+            .animate(surfaceExit, curve, () => {
+              backdrop.setScale(1, 1, 1)
+            })
+            .startAnimation()
+        }
+        if (dragTimerRef.current) clearTimeout(dragTimerRef.current)
+        dragTimerRef.current = setTimeout(
+          () => {
+            dragTimerRef.current = null
+            draggingRef.current = false
+            needsEnterResetRef.current = true
+            setMounted(false)
+          },
+          surfaceExit * 1000 + UNMOUNT_GRACE_MS,
+        )
+      }
+      openPan.onPan = (recognizer, view) => {
+        if (openRef.current) return
+        const translation = recognizer.translation(view)
+        if (
+          recognizer.state === GestureRecognizerState.Began ||
+          recognizer.state === GestureRecognizerState.Changed
+        ) {
+          if (!draggingRef.current) beginDrag()
+          const panel = panelRef.current
+          if (!panel) return
+          const width = widthRef.current
+          const progress = Math.min(1, Math.max(0, translation.x / width))
+          panel.setTranslation(-width + progress * width, 0, SIDEBAR_Z)
+          const backdrop = backdropRef.current
+          if (backdrop) backdrop.opacity = progress
+          const scale = 1 - (1 - SUBTLE_CONTENT_ZOOM) * progress
+          view.setScale(scale, scale, 1)
+          if (backdrop) backdrop.setScale(scale, scale, 1)
+          return
+        }
+        if (recognizer.state === GestureRecognizerState.Ended) {
+          lastDragEndAtRef.current = Date.now()
+          const velocity = recognizer.velocity(view)
+          if (translation.x > widthRef.current * 0.35 || velocity.x > OPEN_VELOCITY_X) {
+            openSidebar()
+            draggingRef.current = false
+          } else {
+            cancelDrag()
+          }
+          return
+        }
+        if (
+          recognizer.state === GestureRecognizerState.Cancelled ||
+          recognizer.state === GestureRecognizerState.Failed
+        ) {
+          cancelDrag()
+        }
+      }
+    } catch {
+      // The renderer can release the recognizer between creation and setup.
+    }
+    try {
+      closePan.minimumNumberOfTouches = 1
+      closePan.maximumNumberOfTouches = 1
+      closePan.gestureRecognizerShouldBegin = (recognizer, view) => {
+        if (!openRef.current) return false
+        const translation = recognizer.translation(view)
+        const velocity = recognizer.velocity(view)
+        if (velocity.x < 0 && Math.abs(velocity.x) > Math.abs(velocity.y)) return true
+        return translation.x < -10 && Math.abs(translation.x) > Math.abs(translation.y)
+      }
+      closePan.onPan = (recognizer, view) => {
+        const panel = panelRef.current
+        if (!panel) return
+        const translation = recognizer.translation(view)
+        if (
+          recognizer.state === GestureRecognizerState.Began ||
+          recognizer.state === GestureRecognizerState.Changed
+        ) {
+          const x = Math.min(0, Math.max(-widthRef.current, translation.x))
+          panel.setTranslation(x, 0, SIDEBAR_Z)
+          const host = hostRef.current
+          const backdrop = backdropRef.current
+          if (host) {
+            const progress = Math.min(1, Math.max(0, -x / widthRef.current))
+            const scale = SUBTLE_CONTENT_ZOOM + (1 - SUBTLE_CONTENT_ZOOM) * progress
+            host.setScale(scale, scale, 1)
+            if (backdrop) backdrop.setScale(scale, scale, 1)
+          }
+          return
+        }
+        if (recognizer.state === GestureRecognizerState.Ended) {
+          lastDragEndAtRef.current = Date.now()
+          const velocity = recognizer.velocity(view)
+          if (translation.x < -widthRef.current * 0.35 || velocity.x < CLOSE_VELOCITY_X) {
+            setOpen(false)
+          } else {
+            panel
+              .animateSpring(motionRef.current.surfaceEnter, 0.82, () => {
+                panel.setTranslation(0, 0, SIDEBAR_Z)
+              })
+              .startAnimation()
+            const host = hostRef.current
+            if (host) {
+              host
+                .animateSpring(motionRef.current.surfaceEnter, 0.82, () => {
+                  host.setScale(SUBTLE_CONTENT_ZOOM, SUBTLE_CONTENT_ZOOM, 1)
+                })
+                .startAnimation()
+            }
+            const backdrop = backdropRef.current
+            if (backdrop) {
+              backdrop
+                .animateSpring(motionRef.current.surfaceEnter, 0.82, () => {
+                  backdrop.setScale(SUBTLE_CONTENT_ZOOM, SUBTLE_CONTENT_ZOOM, 1)
+                })
+                .startAnimation()
+            }
+          }
+          return
+        }
+        if (
+          recognizer.state === GestureRecognizerState.Cancelled ||
+          recognizer.state === GestureRecognizerState.Failed
+        ) {
+          lastDragEndAtRef.current = Date.now()
+          panel
+            .animateSpring(motionRef.current.surfaceEnter, 0.82, () => {
+              panel.setTranslation(0, 0, SIDEBAR_Z)
+            })
+            .startAnimation()
+          const host = hostRef.current
+          if (host) {
+            host
+              .animateSpring(motionRef.current.surfaceEnter, 0.82, () => {
+                host.setScale(SUBTLE_CONTENT_ZOOM, SUBTLE_CONTENT_ZOOM, 1)
+              })
+              .startAnimation()
+          }
+        }
+      }
+    } catch {
+      // The renderer can release the recognizer between creation and setup.
+    }
+    return () => {
+      try {
+        openPan.dispose()
+      } catch {
+        // Already released by the renderer.
+      }
+      try {
+        closePan.dispose()
+      } catch {
+        // Already released by the renderer.
+      }
+      try {
+        tapClose.dispose()
+      } catch {
+        // Already released by the renderer.
+      }
+    }
+  }, [openPan, closePan, openSidebar, tapClose, beginDrag])
+
+  const activeTab = tabForRoute(activeRoute)
+  const activePage = SIDEBAR_PAGE_DESTINATIONS.some(
+    (destination) => destination.activeRoute === activeRoute,
+  )
+
+  return (
+    <AppSidebarContext.Provider value={contextValue}>
+      <View ref={hostRef} gestureRecognizers={openRecognizers} layout={{ flex: 1 }}>
+        {children}
+      </View>
+      {/* Static full-screen backdrop: it never moves, so the blur/tint is
+          rasterised once and only its opacity animates (compositor-only
+          cost). The panel slides above it. */}
+      {mounted ? (
+        isLiquidGlassSupported ? (
+          <View
+            ref={backdropRef}
+            isUserInteractionEnabled={false}
+            // Oversized by 24dp per side: at the 0.96 zoom the scaled
+            // backdrop still covers every edge (no uncovered strip).
+            layout={{ position: 'absolute', top: -24, bottom: -24, left: -24, right: -24 }}
+          >
+            <LiquidGlassView
+              layout={{ flex: 1 }}
+              colorScheme={scheme}
+              tintColor={`${colors.surface}99`}
+            />
+          </View>
+        ) : (
+          <View
+            ref={backdropRef}
+            isUserInteractionEnabled={false}
+            layout={{ position: 'absolute', top: -24, bottom: -24, left: -24, right: -24 }}
+            style={{ background: `${colors.background}F2` }}
+          >
+            {backdropImage ? (
+              <View layout={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 }}>
+                <Image image={backdropImage} resizeMode="cover" layout={{ flex: 1 }} />
+              </View>
+            ) : null}
+          </View>
+        )
+      ) : null}
+      {mounted ? (
+        <View
+          ref={panelRef}
+          gestureRecognizers={closeRecognizers}
+          isUserInteractionEnabled={open}
+          layout={{
+            position: 'absolute',
+            top: 0,
+            bottom: 0,
+            left: 0,
+            right: 0,
+          }}
+        >
+          <ScrollView layout={{ flex: 1 }} showsVerticalScrollIndicator={false}>
+            <ScrollViewContent
+              key={contentEpoch}
+              layout={{
+                paddingTop: insets.top + spacing.xl + spacing.xl + spacing.lg,
+                paddingBottom: insets.bottom + spacing.lg,
+                paddingHorizontal: spacing.xs,
+                gap: spacing.sm,
+              }}
+            >
+              {SIDEBAR_TAB_DESTINATIONS.map((destination) => (
+                <SidebarRow
+                  key={destination.id}
+                  destination={destination}
+                  selected={activeTab === destination.activeTab}
+                  checked={activeTab === destination.activeTab && !activePage}
+                  onPress={() => navigateTo(destination)}
+                />
+              ))}
+              <View layout={{ paddingHorizontal: spacing.lg, paddingTop: spacing.xl }}>
+                <Text
+                  color={colors.onSurfaceVariant}
+                  fontSize={typography.labelMd.fontSize}
+                  lineHeight={typography.labelMd.lineHeight}
+                  fontWeight={typography.labelMd.fontWeight}
+                >
+                  Páginas
+                </Text>
+              </View>
+              {SIDEBAR_PAGE_DESTINATIONS.map((destination) => (
+                <SidebarRow
+                  key={destination.id}
+                  destination={destination}
+                  selected={activeRoute === destination.activeRoute}
+                  checked={activeRoute === destination.activeRoute}
+                  onPress={() => navigateTo(destination)}
+                />
+              ))}
+            </ScrollViewContent>
+          </ScrollView>
+        </View>
+      ) : null}
+    </AppSidebarContext.Provider>
+  )
+}
+
+interface SidebarRowProps {
+  destination: SidebarDestination
+  /** Visual highlight (tab context and page can both be highlighted). */
+  selected: boolean
+  /** Accessibility checked state; only one row announces itself selected. */
+  checked: boolean
+  onPress: () => void
+}
+
+function SidebarRow({ destination, selected, checked, onPress }: SidebarRowProps) {
+  const { colors, spacing, typography } = useTheme()
+  const { viewRef, gestureRecognizers } = usePressFeedback({
+    onPress,
+    pressedScale: 0.985,
+  })
+  useAccessibility(
+    viewRef,
+    `${destination.label}${checked ? ', seleccionado' : ''}`,
+    'button',
+    true,
+    checked,
+    onPress,
+  )
+  return (
+    <View
+      ref={viewRef}
+      gestureRecognizers={gestureRecognizers}
+      isUserInteractionEnabled
+      layout={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: spacing.lg,
+        minHeight: 60,
+        paddingHorizontal: spacing.lg,
+        paddingVertical: spacing.md,
+      }}
+    >
+      <Image
+        image={ICON_BY_NAME[destination.icon]}
+        resizeMode="contain"
+        layout={{ width: 26, height: 26 }}
+        style={{ tintColor: selected ? colors.primary : colors.onSurfaceVariant }}
+      />
+      <Text
+        color={selected ? colors.primary : colors.onSurface}
+        fontSize={typography.bodyLg.fontSize}
+        lineHeight={typography.bodyLg.lineHeight}
+        fontWeight={selected ? 'semibold' : 'medium'}
+        numberOfLines={1}
+      >
+        {destination.label}
+      </Text>
+    </View>
+  )
+}

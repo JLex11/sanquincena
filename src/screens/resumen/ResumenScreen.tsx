@@ -1095,7 +1095,7 @@ export function ResumenScreen() {
 
       <QuickAddFab />
 
-      <FloatingHeader title="Resumen" subtitle={horizonDays === 90 ? '90 días' : '12 meses'} />
+      <FloatingHeader title="Resumen" />
     </View>
   )
 }

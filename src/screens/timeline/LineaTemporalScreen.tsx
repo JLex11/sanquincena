@@ -1003,9 +1003,8 @@ export function LineaTemporalScreen({
 
       <FloatingHeader
         title="Línea temporal"
-        subtitle={selectedFilterLabel}
         titleMenu={{
-          accessibilityLabel: 'Filtro de la línea temporal',
+          accessibilityLabel: `Filtro de la línea temporal: ${selectedFilterLabel}`,
           sectionLabel: 'Filtrar por',
           items: titleMenuItems,
           onSelect: handleSelectFilterById,

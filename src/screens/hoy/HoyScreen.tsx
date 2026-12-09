@@ -654,12 +654,6 @@ export function HoyScreen() {
   const closing = useClosingSummary()
   const cycle = usePayCycle()
   const cycleCopy = payCycleCopy(cycle)
-  const cycleHeading =
-    cycleCopy.noun === 'quincena'
-      ? 'Tu quincena'
-      : cycleCopy.noun === 'mes'
-        ? 'Este mes'
-        : 'Este ciclo'
   const { loadSampleData } = useFinancialActions()
   const insets = useSafeAreaInsets()
   const { colors, spacing, typography } = useTheme()
@@ -755,7 +749,7 @@ export function HoyScreen() {
         </ScrollViewContent>
       </ScrollView>
       <QuickAddFab />
-      <FloatingHeader title="Hoy" subtitle={cycleHeading} />
+      <FloatingHeader title="Hoy" />
     </View>
   )
 }

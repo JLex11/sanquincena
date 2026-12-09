@@ -1,6 +1,6 @@
 import { Platform } from 'nitro-ui-core'
 import { isLiquidGlassSupported, LiquidGlassView } from 'nitro-ui-glass'
-import { useNavigation } from 'nitro-ui-navigation'
+import { useNavigation, useRoute } from 'nitro-ui-navigation'
 import { Image, type ImageProps, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { icons } from '../../assets/icons'
@@ -18,6 +18,7 @@ import {
   safeBoxShadow,
   useTheme,
 } from '../../theme/tokens'
+import { useAppSidebar } from './AppSidebar'
 import { PopupMenu, PopupScrim, useMenuRowEntrance } from './PopupMenu'
 import { useAccessibility } from './useAccessibility'
 import { usePressFeedback } from './usePressFeedback'
@@ -457,9 +458,9 @@ export interface FloatingHeaderMenuItem {
   selected?: boolean
 }
 
-/** Dropdown anchored to the title pill, e.g. the Línea temporal filter. */
+/** Dropdown anchored to the centered title, e.g. the Línea temporal filter. */
 export interface FloatingHeaderTitleMenu {
-  /** Trigger label; the active subtitle and open state are appended. */
+  /** Trigger label; the open state is appended. */
   accessibilityLabel: string
   /** Optional caption above the item list. */
   sectionLabel?: string
@@ -469,20 +470,21 @@ export interface FloatingHeaderTitleMenu {
 
 export interface FloatingHeaderProps {
   title: string
-  subtitle?: string
   rightContent?: ReactNode
   secondaryRow?: ReactNode
   showAvatarMenu?: boolean
-  /** Turns the title pill into a dropdown trigger. */
+  /** Shows the sidebar button at the top-left. Defaults to true. */
+  showSidebarButton?: boolean
+  /** Turns the centered title into a dropdown trigger. */
   titleMenu?: FloatingHeaderTitleMenu
 }
 
 export function FloatingHeader({
   title,
-  subtitle,
   rightContent,
   secondaryRow,
   showAvatarMenu = true,
+  showSidebarButton = true,
   titleMenu,
 }: FloatingHeaderProps) {
   const { colors, radii, spacing, typography } = useTheme()
@@ -490,6 +492,12 @@ export function FloatingHeader({
   const preferences = useFinancialPreferences()
   const { setThemeMode } = useFinancialActions()
   const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
+  const sidebar = useAppSidebar()
+  const route = useRoute()
+  const routeName = route.name
+  // Without the provider there is nothing to open: hide the button entirely.
+  const hasSidebarButton = showSidebarButton && sidebar !== null
+  const sidebarOpen = sidebar?.open ?? false
   const insets = useSafeAreaInsets()
   const topY = insets.top + FLOATING_HEADER_TOP_GAP
   const hasSecondary = Boolean(secondaryRow)
@@ -510,6 +518,31 @@ export function FloatingHeader({
     })
     return unsubscribe
   }, [navigation])
+
+  // Report focus to the sidebar so its swipe gesture only arms on this screen.
+  useEffect(() => {
+    if (!hasSidebarButton) return
+    if (navigation.isFocused()) sidebar?.reportFocusedRoute(routeName)
+    const unsubscribeFocus = navigation.addListener('focus', () =>
+      sidebar?.reportFocusedRoute(routeName),
+    )
+    const unsubscribeBlur = navigation.addListener('blur', () =>
+      sidebar?.reportBlurredRoute(routeName),
+    )
+    return () => {
+      unsubscribeFocus()
+      unsubscribeBlur()
+      sidebar?.reportBlurredRoute(routeName)
+    }
+  }, [navigation, routeName, hasSidebarButton, sidebar])
+
+  // Opening the sidebar (button or gesture) closes this header's dropdowns.
+  useEffect(() => {
+    if (sidebarOpen) {
+      setMenuOpen(false)
+      setTitleMenuOpen(false)
+    }
+  }, [sidebarOpen])
 
   const handleOpenProfile = () => {
     setMenuOpen(false)
@@ -551,40 +584,70 @@ export function FloatingHeader({
   }
 
   const titleMenuLabel = titleMenu
-    ? `${titleMenu.accessibilityLabel}${subtitle ? `: ${subtitle}` : ''}, ${
-        titleMenuOpen ? 'menú abierto' : 'menú cerrado'
-      }`
+    ? `${titleMenu.accessibilityLabel}, ${titleMenuOpen ? 'menú abierto' : 'menú cerrado'}`
     : undefined
 
   const hasRightActions = Boolean(rightContent) || showAvatarMenu
 
-  // The title pill can grow when it hosts a dropdown and nothing sits to its right.
-  const titleMaxWidth =
-    rightContent && showAvatarMenu ? '58%' : titleMenu && !rightContent ? '76%' : '66%'
+  // The title sits centered between the sidebar button and the right actions,
+  // with no surface of its own.
+  const leftInset =
+    spacing.pageMargin + (hasSidebarButton ? FLOATING_HEADER_BAR_HEIGHT + spacing.sm : 0)
+  // rightContent counts as one icon button, or two (the assistant's new+close
+  // pair) when no avatar sits beside it.
+  const rightButtonSlots = (showAvatarMenu ? 1 : 0) + (rightContent ? (showAvatarMenu ? 1 : 2) : 0)
+  const rightInset =
+    spacing.pageMargin +
+    rightButtonSlots * FLOATING_HEADER_BAR_HEIGHT +
+    Math.max(0, rightButtonSlots - 1) * spacing.sm +
+    (rightButtonSlots > 0 ? spacing.sm : 0)
 
   return (
     <>
       {/* Top atmospheric fade so scrolled content glides behind status bar & floating pills */}
       <FloatingHeaderFade height={fadeHeight} />
 
-      {/* Floating title pill (top-left), optionally a dropdown trigger */}
+      {/* Sidebar button (top-left) */}
+      {hasSidebarButton ? (
+        <View
+          layout={{
+            position: 'absolute',
+            top: topY,
+            left: spacing.pageMargin,
+          }}
+        >
+          <FloatingIconButton
+            icon={icons.menu}
+            accessibilityLabel="Abrir menú de páginas"
+            onPress={() => sidebar?.openSidebar()}
+          />
+        </View>
+      ) : null}
+
+      {/* Centered title with no surface, optionally a dropdown trigger */}
       <View
         layout={{
           position: 'absolute',
           top: topY,
-          left: spacing.pageMargin,
-          maxWidth: titleMaxWidth,
+          left: leftInset,
+          right: rightInset,
+          height: FLOATING_HEADER_BAR_HEIGHT,
+          alignItems: 'center',
+          justifyContent: 'center',
         }}
       >
         <FloatingPill
           onPress={titleMenu ? handleToggleTitleMenu : undefined}
           accessibilityLabel={titleMenuLabel}
+          surface={false}
+          shadow={false}
+          layout={{ maxWidth: '100%' }}
         >
           <View
             layout={{
               flexDirection: 'row',
               alignItems: 'center',
-              paddingHorizontal: spacing.lg,
+              paddingHorizontal: spacing.md,
               gap: spacing.sm,
               maxWidth: '100%',
             }}
@@ -595,22 +658,10 @@ export function FloatingHeader({
               lineHeight={typography.titleLg.lineHeight}
               fontWeight={typography.titleLg.fontWeight}
               numberOfLines={1}
-              layout={titleMenu ? { flexShrink: 1 } : undefined}
+              layout={{ flexShrink: 1 }}
             >
               {title}
             </Text>
-            {subtitle ? (
-              <Text
-                color={colors.onSurfaceVariant}
-                fontSize={typography.labelSm.fontSize}
-                lineHeight={typography.labelSm.lineHeight}
-                fontWeight={typography.labelSm.fontWeight}
-                numberOfLines={1}
-                layout={titleMenu ? { flexShrink: 1 } : undefined}
-              >
-                {subtitle}
-              </Text>
-            ) : null}
             {titleMenu ? (
               <Image
                 image={icons.arrow}
@@ -684,7 +735,7 @@ export function FloatingHeader({
           layout={{
             position: 'absolute',
             top: topY + FLOATING_HEADER_BAR_HEIGHT + 8,
-            left: spacing.pageMargin,
+            left: leftInset,
             width: 248,
             padding: spacing.xs,
             gap: spacing.xs,

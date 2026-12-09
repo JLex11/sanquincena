@@ -1,0 +1,180 @@
+package com.margelo.nitro.app.backdropblur
+
+import android.graphics.Bitmap
+import android.os.Handler
+import android.os.Looper
+import android.view.PixelCopy
+import com.margelo.nitro.core.Promise
+import com.margelo.nitro.renderer.AndroidHost
+import java.io.File
+import java.io.FileOutputStream
+import java.util.concurrent.Executors
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+/**
+ * One-shot blurred snapshot of the window content, for frosted backdrops.
+ * PixelCopy reads the composited framebuffer (drawing the decor hierarchy
+ * into a software canvas is not possible: NitroUI requires a
+ * hardware-accelerated canvas for shadows). The downscale + blur + JPEG
+ * encode runs on a background thread; the result is a tiny JPEG the JS side
+ * renders as a static full-screen image: zero per-frame cost.
+ */
+class HybridBackdropBlur : HybridBackdropBlurSpec() {
+  companion object : HybridBackdropBlurSpec.Companion {
+    private val io = Executors.newSingleThreadExecutor()
+    private val main = Handler(Looper.getMainLooper())
+
+    override fun constructor() = HybridBackdropBlur()
+  }
+
+  override fun captureBlurredBackdrop(radius: Double): Promise<String> {
+    val promise = Promise<String>()
+    val activity = AndroidHost.activity
+    if (activity == null) {
+      promise.resolve("")
+      return promise
+    }
+    main.post {
+      try {
+        val decor = activity.window.decorView
+        val width = decor.width
+        val height = decor.height
+        if (width <= 0 || height <= 0) {
+          promise.resolve("")
+          return@post
+        }
+        val full = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val density = activity.resources.displayMetrics.density
+        val radiusPx = (radius * density).toFloat()
+        PixelCopy.request(
+          activity.window,
+          full,
+          { result ->
+            if (result != PixelCopy.SUCCESS) {
+              full.recycle()
+              promise.resolve("")
+              return@request
+            }
+            io.execute {
+              try {
+                val blurred = downscaleAndBlur(full, radiusPx)
+                full.recycle()
+                val dir = File(activity.cacheDir, "backdrop-blur").apply { mkdirs() }
+                val out = File(dir, "backdrop.jpg")
+                FileOutputStream(out).use { stream ->
+                  blurred.compress(Bitmap.CompressFormat.JPEG, 85, stream)
+                }
+                blurred.recycle()
+                promise.resolve(out.absolutePath)
+              } catch (_: Throwable) {
+                promise.resolve("")
+              }
+            }
+          },
+          main,
+        )
+      } catch (_: Throwable) {
+        promise.resolve("")
+      }
+    }
+    return promise
+  }
+
+  private fun downscaleAndBlur(source: Bitmap, radiusPx: Float): Bitmap {
+    val targetWidth = 144
+    val scale = targetWidth.toFloat() / source.width
+    val smallWidth = max(1, targetWidth.coerceAtMost(source.width))
+    val smallHeight = max(1, (source.height * scale).roundToInt())
+    val scaled = Bitmap.createScaledBitmap(source, smallWidth, smallHeight, true)
+    val radius = max(1.5f, radiusPx * scale)
+    return boxBlur(scaled, radius)
+  }
+
+  /** Separable box blur (3 passes) over packed ARGB pixels. */
+  private fun boxBlur(source: Bitmap, radiusFloat: Float): Bitmap {
+    val width = source.width
+    val height = source.height
+    val pixels = IntArray(width * height)
+    source.getPixels(pixels, 0, width, 0, 0, width, height)
+    val radius = max(1, radiusFloat.roundToInt())
+    val window = 2 * radius + 1
+    val scratch = IntArray(width * height)
+    repeat(3) {
+      horizontalPass(pixels, scratch, width, height, radius, window)
+      verticalPass(scratch, pixels, width, height, radius, window)
+    }
+    val out = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    out.setPixels(pixels, 0, width, 0, 0, width, height)
+    return out
+  }
+
+  private fun horizontalPass(
+    src: IntArray,
+    dst: IntArray,
+    width: Int,
+    height: Int,
+    radius: Int,
+    window: Int,
+  ) {
+    for (y in 0 until height) {
+      val row = y * width
+      var a = 0
+      var r = 0
+      var g = 0
+      var b = 0
+      for (k in -radius..radius) {
+        val px = src[row + clamp(k, width)]
+        a += px ushr 24
+        r += (px shr 16) and 0xFF
+        g += (px shr 8) and 0xFF
+        b += px and 0xFF
+      }
+      for (x in 0 until width) {
+        dst[row + x] =
+          ((a / window) shl 24) or ((r / window) shl 16) or ((g / window) shl 8) or (b / window)
+        val outPx = src[row + clamp(x - radius, width)]
+        val inPx = src[row + clamp(x + radius + 1, width)]
+        a += (inPx ushr 24) - (outPx ushr 24)
+        r += ((inPx shr 16) and 0xFF) - ((outPx shr 16) and 0xFF)
+        g += ((inPx shr 8) and 0xFF) - ((outPx shr 8) and 0xFF)
+        b += (inPx and 0xFF) - (outPx and 0xFF)
+      }
+    }
+  }
+
+  private fun verticalPass(
+    src: IntArray,
+    dst: IntArray,
+    width: Int,
+    height: Int,
+    radius: Int,
+    window: Int,
+  ) {
+    for (x in 0 until width) {
+      var a = 0
+      var r = 0
+      var g = 0
+      var b = 0
+      for (k in -radius..radius) {
+        val px = src[clamp(k, height) * width + x]
+        a += px ushr 24
+        r += (px shr 16) and 0xFF
+        g += (px shr 8) and 0xFF
+        b += px and 0xFF
+      }
+      for (y in 0 until height) {
+        dst[y * width + x] =
+          ((a / window) shl 24) or ((r / window) shl 16) or ((g / window) shl 8) or (b / window)
+        val outPx = src[clamp(y - radius, height) * width + x]
+        val inPx = src[clamp(y + radius + 1, height) * width + x]
+        a += (inPx ushr 24) - (outPx ushr 24)
+        r += ((inPx shr 16) and 0xFF) - ((outPx shr 16) and 0xFF)
+        g += ((inPx shr 8) and 0xFF) - ((outPx shr 8) and 0xFF)
+        b += (inPx and 0xFF) - (outPx and 0xFF)
+      }
+    }
+  }
+
+  private fun clamp(value: Int, size: Int): Int = value.coerceIn(0, size - 1)
+}

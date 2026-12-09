@@ -16,6 +16,7 @@ export function ChatHeader({ onClose, onNew, canReset }: ChatHeaderProps) {
     <FloatingHeader
       title="Asistente"
       showAvatarMenu={false}
+      showSidebarButton={false}
       rightContent={
         <>
           <FloatingIconButton

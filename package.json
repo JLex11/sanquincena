@@ -17,7 +17,8 @@
     "app-systemassistant": "workspace:*",
     "app-haptics": "workspace:*",
     "app-homewidget": "workspace:*",
-    "app-reminders": "workspace:*"
+    "app-reminders": "workspace:*",
+    "app-backdropblur": "workspace:*"
   },
   "workspaces": [
     "Modules/*"

@@ -496,7 +496,7 @@ export function PlanScreen() {
         </ScrollViewContent>
       </ScrollView>
       <QuickAddFab />
-      <FloatingHeader title="Plan" subtitle="Tu futuro" />
+      <FloatingHeader title="Plan" />
     </View>
   )
 }

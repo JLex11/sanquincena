@@ -1,0 +1,22 @@
+{
+  "environment": "bare",
+  "cxxNamespace": [
+    "app",
+    "backdropblur"
+  ],
+  "apple": {
+    "moduleName": "BackdropBlur"
+  },
+  "android": {
+    "namespace": [
+      "app",
+      "backdropblur"
+    ],
+    "cxxLibName": "BackdropBlur"
+  },
+  "ignorePaths": [
+    "**/node_modules",
+    "**/.build",
+    "**/.swiftpm"
+  ]
+}

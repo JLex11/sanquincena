@@ -652,7 +652,7 @@ export function MovimientosYBolsillosScreen({
 
       <QuickAddFab />
 
-      <FloatingHeader title="Plata" subtitle="Cuentas, reglas y captura" />
+      <FloatingHeader title="Plata" />
     </View>
   )
 }

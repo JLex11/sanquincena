@@ -11,6 +11,7 @@ import editIcon from './edit.svg'
 import imageIcon from './image.svg'
 import loanIcon from './loan.svg'
 import moonIcon from './moon.svg'
+import menuIcon from './menu.svg'
 import movementsIcon from './movements.svg'
 import plusIcon from './plus.svg'
 import receiptIcon from './receipt.svg'
@@ -21,6 +22,7 @@ import sparkleIcon from './sparkle.svg'
 import sunIcon from './sun.svg'
 import systemIcon from './system.svg'
 import timelineIcon from './timeline.svg'
+import targetIcon from './target.svg'
 import transferIcon from './transfer.svg'
 import trashIcon from './trash.svg'
 import userIcon from './user.svg'
@@ -34,6 +36,8 @@ export const icons = {
   loan: loanIcon,
   trash: trashIcon,
   movements: movementsIcon,
+  menu: menuIcon,
+  target: targetIcon,
   plus: plusIcon,
   close: closeIcon,
   check: checkIcon,

@@ -7,6 +7,7 @@ import {
 } from 'nitro-ui-navigation'
 import { memo, useState } from 'react'
 import { icons } from '../assets/icons'
+import { AppSidebarProvider } from '../components/ui'
 import { AssistantScreen } from '../screens/assistant'
 import {
   DeudaDetalleScreen,
@@ -222,7 +223,9 @@ function MainTabs() {
 function MainTabsWithShare() {
   return (
     <>
-      <MainTabs />
+      <AppSidebarProvider>
+        <MainTabs />
+      </AppSidebarProvider>
       <ReceiptShareSync />
       <ReminderSync />
     </>

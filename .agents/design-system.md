@@ -224,16 +224,18 @@ Tarjeta centrada para colecciones vacías y onboarding. Props: `title`, `descrip
 
 ### FloatingHeader, FloatingPill, FloatingIconButton y AvatarBadge
 
-Header flotante de las pantallas raíz de tab. `FloatingHeader` recibe `title`, `subtitle`, `rightContent`, `secondaryRow`, `showAvatarMenu` y `titleMenu`. Incluye el degradado atmosférico superior, la píldora de título, las acciones a la derecha y el menú de perfil/tema.
+Header flotante de las pantallas raíz de tab. `FloatingHeader` recibe `title`, `rightContent`, `secondaryRow`, `showSidebarButton`, `showAvatarMenu` y `titleMenu`. Incluye el degradado atmosférico superior, el botón de sidebar a la izquierda, el título centrado sin superficie, las acciones a la derecha y el menú de perfil/tema. Ya no se pinta un subtítulo junto al título en ninguna pantalla.
 
-- `titleMenu` convierte la píldora del título en un dropdown anclado (`accessibilityLabel`, `sectionLabel`, `items` con `icon`/`selected`, `onSelect`). Se usa cuando una pantalla tiene varias vistas de la misma lista: Línea temporal elige allí su filtro y muestra el activo como `subtitle`; no se agregan chips a `secondaryRow`. El fondo es `surface` con `radii.lg`, borde `outlineVariant` y la entrada de `PopupMenu` (spring desde el ancla con filas escalonadas); no lleva sombra y el chevron rota 90°/–90°.
+- A la izquierda va un botón circular (`FloatingIconButton` con el ícono `menu`, `accessibilityLabel` «Abrir menú de páginas») que abre el sidebar global (`AppSidebar` vía `useAppSidebar`). La prop `showSidebarButton` (default `true`) lo oculta; el asistente la pasa en `false`.
+- `titleMenu` convierte el título centrado en un dropdown anclado (`accessibilityLabel`, `sectionLabel`, `items` con `icon`/`selected`, `onSelect`), anclado bajo el título con `left` igual al inset de la zona izquierda. Se usa cuando una pantalla tiene varias vistas de la misma lista: en Línea temporal el filtro activo va en la `accessibilityLabel` del disparador y visible en la `secondaryRow` existente; no se agregan chips nuevos. El fondo es `surface` con `radii.lg`, borde `outlineVariant` y la entrada de `PopupMenu` (spring desde el ancla con filas escalonadas); no lleva sombra y el chevron rota 90°/–90°.
+- Con el botón visible, el header reporta al sidebar su foco (`reportFocusedRoute`/`reportBlurredRoute`) para armar el gesto de apertura solo en pantallas raíz con `FloatingHeader`; en los detalles queda intacto el gesto nativo de back.
 
 - Alturas: barra 44, gap superior 6, fila secundaria 40 con gap 8. No se modifican a mano.
-- `FloatingPill` usa liquid glass cuando está disponible y un fallback translúcido con borde y sombra.
+- El título usa `FloatingPill` sin superficie ni sombra (`surface={false}`, `shadow={false}`): se ve solo el texto. `FloatingPill` con superficie sigue para otros usos flotantes y conserva liquid glass con fallback translúcido, borde y sombra.
 - `FloatingIconButton` requiere `accessibilityLabel`; `AvatarBadge` muestra iniciales o el ícono de usuario.
 - Elegir un modo de color cierra el menú y aplica el tema cuando termina la salida (`onClosed` de `PopupMenu`): el repintado de todas las pantallas es pesado y, si ocurre antes, tapa la animación de cierre.
 - El título se limita a una línea; el header no reemplaza al header nativo de un detalle.
-- El asistente reutiliza `FloatingHeader` con `showAvatarMenu={false}`: título a la izquierda y las acciones de nueva conversación y cerrar a la derecha. La conversación pasa por detrás del header y reserva espacio con `getFloatingHeaderContentOffset`.
+- El asistente reutiliza `FloatingHeader` con `showSidebarButton={false}` y `showAvatarMenu={false}`: título centrado y las acciones de nueva conversación y cerrar a la derecha. La conversación pasa por detrás del header y reserva espacio con `getFloatingHeaderContentOffset`.
 - `QuickAddFab` es la entrada de alta de las pantallas raíz: FAB primario de 56, sin sombra, y menú flotante de acciones (borde, sin sombra). Las pantallas que lo usan suman `QUICK_ADD_CONTENT_INSET` al `paddingBottom` de su scroll.
 
 ### Accesibilidad compartida
@@ -247,7 +249,7 @@ Header flotante de las pantallas raíz de tab. `FloatingHeader` recibe `title`, 
 
 ### 5.1 Navegación
 
-Cuatro tabs nativos: Resumen, Línea temporal, Deudas y Movimientos. Cada tab tiene su propio stack; el stack raíz contiene Perfil, el sheet de respaldo y los formularios de alta rápida (movimiento, deuda, por cobrar y transferencia), para que el `QuickAddFab` los abra desde cualquier tab. Los headers nativos se ocultan en las pantallas raíz y se muestran en los detalles. Los sheets usan `presentation: 'modal'`, detents `[0.9, 1]`, detent inicial completo y grabber nativo. La única pantalla de la pila raíz que no es sheet es el asistente: va como `card` a pantalla completa para que su fondo llegue al borde inferior (el host del sheet inserta la barra de navegación). El back de Android queda en manos del stack nativo; no se intercepta.
+Tres tabs nativos: Hoy, Plan y Plata. No hay tab «Más» ni pantalla de grilla: el resto de páginas (Línea temporal, Deudas y por cobrar, Metas, Prestaciones, Comprobantes y Asistente) vive en el sidebar global (`AppSidebar`, de ancho completo y fondo translúcido) accesible desde el botón del `FloatingHeader` y por swipe a la derecha en las pantallas raíz con header. Cada tab tiene su propio stack; el stack raíz contiene Perfil, el sheet de respaldo y los formularios de alta rápida (movimiento, deuda, por cobrar y transferencia), para que el `QuickAddFab` los abra desde cualquier tab. Los headers nativos se ocultan en las pantallas raíz y se muestran en los detalles. Los sheets usan `presentation: 'modal'`, detents `[0.9, 1]`, detent inicial completo y grabber nativo. La única pantalla de la pila raíz que no es sheet es el asistente: va como `card` a pantalla completa para que su fondo llegue al borde inferior (el host del sheet inserta la barra de navegación). El back de Android queda en manos del stack nativo, salvo con el sidebar abierto, que lo intercepta para cerrar el panel antes de navegar.
 
 ### 5.2 Pantalla raíz de tab
 
@@ -268,13 +270,13 @@ return (
         {/* secciones */}
       </ScrollViewContent>
     </ScrollView>
-    <FloatingHeader title="Resumen" subtitle="90 días" />
+    <FloatingHeader title="Hoy" />
   </View>
 );
 ```
 
 - El header va al final del árbol; sus elementos se posicionan en absoluto para quedar sobre el scroll.
-- Nunca se agrega un título de página dentro del scroll: el título vive en la píldora flotante.
+- Nunca se agrega un título de página dentro del scroll: el título vive en el header flotante centrado, sin superficie.
 - `getFloatingHeaderContentOffset` y `getFloatingBottomContentOffset` son obligatorios; no se usan números mágicos para el safe area.
 
 ### 5.3 Pantallas de detalle
@@ -321,7 +323,7 @@ Estado local en el sheet, validación al escribir y al guardar, error junto al c
 - La burbuja mide 56 dp y usa `primary` con `onPrimary`. Al abrir el menú se oculta y el botón de cierre ocupa su lugar exacto: círculo neutro `surfaceContainer` con `onSurface`.
 - El menú se ancla a la burbuja (arriba/abajo y a izquierda/derecha), usa `radii['2xl']` (24), las mismas filas de `QUICK_ADD_ACTIONS` y **no lleva sombra**; el borde `outlineVariant` lo separa.
 - El scrim es `#00000018` en claro y `#00000040` en oscuro. La pantalla base de un formulario conserva el mismo scrim detrás del sheet.
-- La burbuja solo vive fuera de SanQuincena; dentro de la app el acceso rápido es el FAB de las 4 tabs.
+- La burbuja solo vive fuera de SanQuincena; dentro de la app el acceso rápido es el FAB de las pantallas raíz de tab.
 - El permiso “Mostrar sobre otras apps” y la notificación permanente se activan desde Perfil; el overlay no muestra onboarding propio.
 
 ### 5.11 Asistente conversacional

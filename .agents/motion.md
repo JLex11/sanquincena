@@ -39,6 +39,7 @@
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------- |
 | `PopupMenu`                   | Superficie flotante anclada: montaje durante la salida, spring desde el ancla, `origin`, `translateZ`, `onClosed`. | `src/components/ui/PopupMenu.tsx`           |
 | `PopupScrim`                  | Velo que aparece/desaparece con el menú y lo cierra al tocar.                                                      | `src/components/ui/PopupMenu.tsx`           |
+| `AppSidebar`                  | Panel lateral global de ancho completo con backdrop translúcido estático, entrada/salida y swipe de cierre; patrón exit-mount.                    | `src/components/ui/AppSidebar.tsx`          |
 | `useMenuRowEntrance`          | Fade + lift de una fila, con delay por índice (18 ms).                                                             | `src/components/ui/PopupMenu.tsx`           |
 | `usePressFeedback`            | Scale al mantener pulsado + spring al soltar.                                                                      | `src/components/ui/usePressFeedback.ts`     |
 | `QuickAddFab` / `QuickAddRow` | Referencia canónica del menú del FAB (scrim, filas, rotación del icono).                                           | `src/components/ui/QuickAddFab.tsx`         |
@@ -79,7 +80,7 @@ const [open, setOpen] = useState(false)
 - `origin` es la esquina desde la que crece: `top-right` cuelga de un disparador arriba a la
   derecha; `top-left`, de uno arriba a la izquierda; `bottom-*`, de uno abajo.
 - La entrada usa escala 0.88 y 18/34 px desde el ancla; la salida 0.94 y 12/24 px.
-- Si el repintado posterior es pesado, aplázalo con `onClosed` (ver 4.4).
+- Si el repintado posterior es pesado, aplázalo con `onClosed` (ver 4.5).
 - El scrim se renderiza antes del menú y en un componente compartido entre menús exclusivos.
 
 ### 4.2 Sección plegable con chevron
@@ -136,7 +137,21 @@ const triggerRef = useRef<ViewRef | null>(null)
   Mientras sea scrolleable, el panel lleva un fundido de borde arriba y abajo (excepción visual
   documentada en el design system).
 
-### 4.4 Cambio de estado pesado después de la animación
+### 4.4 Sidebar lateral (overlay propio)
+
+El sidebar global es un overlay propio de ancho completo: un backdrop estático translúcido a pantalla completa (glass en iOS 26+; en Android, snapshot borroso estático del módulo `BackdropBlur` —`PixelCopy` + downscale + box blur, capturado *antes* de abrir para que el panel no salga en la foto—, con un tinte alfa como fallback inmediato; nunca se mueve, solo cambia su opacidad, coste de compositor) y encima el panel transparente que se desliza; no hay drawer en `nitro-ui-navigation` 0.3.0. Como en `PopupMenu`, el panel se renderiza siempre con `open` y se desmonta solo al terminar la salida.
+
+- Entrada: monta desplazado al `-ancho` medido del host (`getFrame().width`, fallback 400) y entra con `animateSpring(motion.surfaceEnter, 0.82)` hasta `0`.
+- Salida: `animate(motion.surfaceExit, motion.curve)` de vuelta a `-304`; patrón exit-mount: conserva el montaje durante la salida y desmonta al asentarse (timer `surfaceExit` + gracia). No desmontes al cerrar.
+- Swipe de cierre: sigue el dedo con el panel acotado entre `-ancho` y `0`. Al soltar, cierra si pasó del 35 % del ancho o la velocidad horizontal es menor que `-400`; si no, vuelve a `0` con `animateSpring(motion.surfaceEnter, 0.82)`.
+- Arrastre de apertura: sigue el dedo 1:1 —panel, opacidad del backdrop y escala del contenido por progreso, todo imperativo sin re-renders—; al soltar abre si pasó del 35 % del ancho o la velocidad supera `400`, si no regresa con spring. La captura del blur arranca en el `Began` (panel aún invisible) para que no salga en su propia foto.
+- Zoom del contenido: host y backdrop se escalan a `0.96`/`1` con su propio animator en sincronía con el panel (entrada, salida, arrastres y springs de vuelta).
+- Acción pendiente: al elegir un destino, guarda la intención, cierra el panel y navega solo tras la salida; no navagues en el mismo commit que el cierre (ver 4.5).
+- Ciérralo con un tap en el área libre del panel (bajo las filas; `TapGestureRecognizer` junto al swipe de cierre) y con el back de Android (`onAndroidBackPress`) mientras esté montado.
+- Imágenes SVG: las montadas fuera de pantalla (o con opacidad 0 antes de la primera pintura) **nunca cargan** en Android aunque el panel luego entre animado. En montajes frescos se remontan las filas al terminar la entrada (sumar `key={contentEpoch}` a un timer `surfaceEnter + 400 ms`; el callback de `animateSpring` corre al *inicio* declarando el destino, no al final).
+- Gesto de apertura: el recognizer del ancestro gana a los hijos horizontales. En `PlanHome` (scrub del gráfico) y `MovimientosHome` (carrusel) no se arma si el toque empieza sobre esa banda (desde `contentTop = insets.top + 64`, +340/+190 dp); en el resto de la pantalla el swipe derecho abre desde cualquier parte.
+
+### 4.5 Cambio de estado pesado después de la animación
 
 Si el cambio repinta toda la app (tema claro/oscuro), se guarda la intención y se aplica cuando la
 superficie terminó de salir:
@@ -159,7 +174,7 @@ const pendingRef = useRef<ThemeMode | null>(null)
 
 En el handler se cierra el menú y se guarda el modo; no se llama al store en el mismo commit.
 
-### 4.5 Filas y contenido que entra con la superficie
+### 4.6 Filas y contenido que entra con la superficie
 
 - Cada fila presionable llama `useMenuRowEntrance(rowRef, index)` con un índice estable
   (encabezado 0, opciones 1..n).
@@ -167,7 +182,7 @@ En el handler se cierra el menú y se guarda el modo; no se llama al store en el
 - El panel también anima su opacidad; las filas suman su propio fade, así que el resultado se
   percibe escalonado sin brillos.
 
-### 4.6 Panel del día con altura animada (Resumen)
+### 4.7 Panel del día con altura animada (Resumen)
 
 El panel de movimientos del día aparece dentro de la tarjeta del gráfico cuando se selecciona
 una fecha y crece empujando la leyenda y las tarjetas siguientes. No usa un transform: la altura
@@ -194,7 +209,7 @@ del layout sí cambia.
   frame de forma imperativa; la lista no se re-renderiza por frame.
 - Cancela el `requestAnimationFrame` al desmontar y al cambiar de objetivo.
 
-### 4.7 Segmento deslizante (SegmentedControl)
+### 4.8 Segmento deslizante (SegmentedControl)
 
 Con `fullWidth` y dos o más opciones, `SegmentedControl` pinta una sola píldora y la traslada; cada opción conserva el mismo ancho.
 
@@ -204,7 +219,7 @@ Con `fullWidth` y dos o más opciones, `SegmentedControl` pinta una sola píldor
 - El primer posicionamiento y un re-medido (rotación, `fontScale`) hacen snap; solo el cambio de índice viaja con `animateSpring(motion.stateChange, 0.85)`.
 - La píldora no es interactiva y no escala, así que conserva la sombra del segmento activo sin caer en la trampa de sombra sobre superficie animada.
 
-### 4.8 Badge de estado y pulso de valor
+### 4.9 Badge de estado y pulso de valor
 
 `AnimatedBadge` resuelve los contadores y estados que aparecen en el lugar. Se renderiza **siempre** y se controla con `visible`; alternar el elemento con `{visible ? <AnimatedBadge/> : null}` pierde la salida.
 
@@ -212,7 +227,7 @@ Con `fullWidth` y dos o más opciones, `SegmentedControl` pinta una sola píldor
 - Salida: `motion.surfaceExit` y desmontaje con el timer de siempre.
 - `pulseValue` pulsa al cambiar el dato sin entrada de superficie; `useValuePulse` expone el mismo pulso para cualquier vista. No lo uses sobre una vista con `usePressFeedback`: ambos escriben `scale`.
 
-### 4.9 Hápticos
+### 4.10 Hápticos
 
 `src/native/haptics.ts` expone `hapticImpact(kind)`, `hapticNotification(kind)` y `hapticSelection()` sobre el módulo `Modules/Haptics`. Son best-effort: si el módulo no está registrado o el dispositivo no vibra, no hacen nada; nunca hay que envolverlas en `try/catch`.
 
@@ -223,7 +238,7 @@ Con `fullWidth` y dos o más opciones, `SegmentedControl` pinta una sola píldor
 - `selection()`: cambio discreto entre valores (segmento, día del scrub).
 - Nunca en bucle ni por frame: el scrub emite un impacto al entrar, no uno por día. Android respeta el feedback táctil del sistema; iOS deja que el sistema silencie sus generadores.
 
-### 4.10 Conteo de una cifra en el héroe
+### 4.11 Conteo de una cifra en el héroe
 
 El saldo del Resumen cuenta cuando cambia por datos (reconciliación, un pago, un escenario) en vez de saltar. El saldo proyectado sigue el mismo patrón cuando lo necesite.
 
@@ -231,6 +246,23 @@ El saldo del Resumen cuenta cuando cambia por datos (reconciliación, un pago, u
 - Dura `motion.surfaceEnter` y parte del último objetivo, no del frame actual.
 - Mientras el tween está activo, `updateScrubLabels` no escribe el total: el tween es dueño del ref. Al empezar un scrub se cancela, porque el gesto manda.
 - Si el tween se interrumpe con un valor nuevo, vuelve a partir del objetivo anterior; es aceptable porque los totales no cambian dos veces en el mismo frame.
+
+### 4.12 Zoom de horizonte en el gráfico de proyección
+
+Cambiar entre Corto plazo y 12 meses es un zoom sobre la misma línea, anclado en su inicio (hoy):
+la ventana de días se expande o contrae en escala logarítmica mientras el rango Y se interpola
+hasta el del nuevo horizonte. No se escala la vista (deformaría el trazo): se redibuja la
+geometría TGFX por frame con `requestAnimationFrame` durante `motion.surfaceEnter`, como el
+conteo del héroe, y el grosor de línea se mantiene.
+
+- El primer frame (progreso 0) se aplica en un `useLayoutEffect` antes del paint: el gráfico
+  nunca se ve sin zoomear ni parpadea al nuevo slice.
+- La serie dibujada es la más larga de las dos (comparten fecha de inicio); los puntos fuera de
+  la ventana se recortan al borde derecho del plot (`clipCoordsToRight`).
+- Si se vuelve a tocar el toggle a mitad de camino, el nuevo zoom parte del frame interpolado.
+- El scrub se ignora durante el zoom: sus índices apuntan a la serie destino, aún no dibujada.
+- La matemática pura vive en `chartGeometry.ts` (`zoomWindowDays`, `lerpChartRange`,
+  `chartRangeFor`) y se prueba en `tests/chartGeometry.test.ts`.
 
 ## 5. Trampas conocidas
 

@@ -121,7 +121,7 @@ export function MetasScreen() {
           )}
         </ScrollViewContent>
       </ScrollView>
-      <FloatingHeader title="Metas" subtitle="Lo que estás construyendo" />
+      <FloatingHeader title="Metas" />
     </View>
   )
 }

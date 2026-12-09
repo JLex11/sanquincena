@@ -49,6 +49,7 @@ export {
   sanitizeDayInput,
   sanitizeDecimalInput,
 } from './formSanitizers'
+export { AppSidebarProvider, useAppSidebar } from './AppSidebar'
 export {
   AppKeyboardInsetProvider,
   useAppKeyboardInset,
