@@ -5,6 +5,8 @@
   <color name="sq_widget_surface_end">#F4111715</color>
   <color name="sq_widget_outline">#29FFFFFF</color>
   <color name="sq_widget_divider">#1FFFFFFF</color>
+  <color name="sq_widget_panel">#0AFFFFFF</color>
+  <color name="sq_widget_panel_line">#14FFFFFF</color>
 
   <color name="sq_widget_text_primary">#FFFFFFFF</color>
   <color name="sq_widget_text_secondary">#B3FFFFFF</color>

@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 4x2 por defecto; el provider oculta piezas cuando el launcher lo encoge (ver sq_widget_hoy_info.xml).
-     El gráfico es un Bitmap que dibuja el provider (RemoteViews no tiene Canvas) en una franja
-     reservada tras el bloque de datos: sin texto encima, nunca cruza el número ni las métricas. -->
+     El gráfico es un Bitmap que dibuja el provider (RemoteViews no tiene Canvas) y va DEBAJO del
+     bloque monto por día (FrameLayout): el monto y su caption quedan sobre la onda en todos los
+     tamaños, también en el de una fila. Sin barra de progreso ni franja reservada. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
   android:id="@+id/sq_widget_root"
   android:layout_width="match_parent"
@@ -66,48 +67,67 @@
     android:layout_height="0dp"
     android:layout_weight="1" />
 
-  <TextView
-    android:id="@+id/sq_widget_per_day"
+  <!-- Bloque del monto por día con el gráfico detrás: el ImageView va primero (fondo)
+       y el LinearLayout encima, así monto y caption quedan sobre la onda. El alto del
+       bloque lo mandan los textos, por eso también encaja en el widget de una fila. -->
+  <FrameLayout
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:layout_marginTop="2dp"
-    android:ellipsize="end"
-    android:fontFamily="sans-serif-medium"
-    android:includeFontPadding="false"
-    android:maxLines="1"
-    android:text="@string/sq_widget_preview_per_day"
-    android:textColor="@color/sq_widget_text_primary"
-    android:textSize="30sp" />
+    android:layout_height="wrap_content">
 
-  <TextView
-    android:id="@+id/sq_widget_caption"
-    android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:ellipsize="end"
-    android:includeFontPadding="false"
-    android:maxLines="1"
-    android:text="@string/sq_widget_preview_caption"
-    android:textColor="@color/sq_widget_text_secondary"
-    android:textSize="12sp" />
+    <ImageView
+      android:id="@+id/sq_widget_chart"
+      android:layout_width="match_parent"
+      android:layout_height="match_parent"
+      android:layout_gravity="fill"
+      android:contentDescription="@null"
+      android:scaleType="fitXY"
+      android:src="@drawable/sq_widget_chart_preview" />
 
-  <!-- Progreso del ciclo: del último pago al próximo. El provider fija el valor (0–100). -->
-  <ProgressBar
-    android:id="@+id/sq_widget_cycle_progress"
-    style="?android:attr/progressBarStyleHorizontal"
-    android:layout_width="match_parent"
-    android:layout_height="3dp"
-    android:layout_marginTop="7dp"
-    android:max="100"
-    android:progress="40"
-    android:progressDrawable="@drawable/sq_widget_progress" />
+    <LinearLayout
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:orientation="vertical"
+      android:paddingBottom="6dp">
 
-  <!-- Solo en tamaños grandes (≥170dp de alto): desglose del disponible y segundo pago. -->
+      <TextView
+        android:id="@+id/sq_widget_per_day"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:ellipsize="end"
+        android:fontFamily="sans-serif-medium"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:text="@string/sq_widget_preview_per_day"
+        android:textColor="@color/sq_widget_text_primary"
+        android:textSize="30sp" />
+
+      <TextView
+        android:id="@+id/sq_widget_caption"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:text="@string/sq_widget_preview_caption"
+        android:textColor="@color/sq_widget_text_secondary"
+        android:textSize="12sp" />
+    </LinearLayout>
+  </FrameLayout>
+
+  <!-- Solo en tamaños grandes (≥170dp de alto): desglose del disponible y segundo pago,
+       en una lámina tenue que los agrupa; una hairline separa el segundo pago. -->
   <LinearLayout
     android:id="@+id/sq_widget_extra"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginTop="9dp"
+    android:layout_marginTop="7dp"
+    android:background="@drawable/sq_widget_extra_bg"
     android:orientation="vertical"
+    android:paddingStart="10dp"
+    android:paddingTop="5dp"
+    android:paddingEnd="10dp"
+    android:paddingBottom="5dp"
     android:visibility="gone">
 
     <TextView
@@ -118,7 +138,7 @@
       android:maxLines="1"
       android:text="@string/sq_widget_preview_breakdown_1"
       android:textColor="@color/sq_widget_text_secondary"
-      android:textSize="10sp" />
+      android:textSize="11sp" />
 
     <TextView
       android:id="@+id/sq_widget_breakdown_2"
@@ -128,7 +148,7 @@
       android:maxLines="1"
       android:text="@string/sq_widget_preview_breakdown_2"
       android:textColor="@color/sq_widget_text_secondary"
-      android:textSize="10sp" />
+      android:textSize="11sp" />
 
     <TextView
       android:id="@+id/sq_widget_breakdown_3"
@@ -138,30 +158,26 @@
       android:maxLines="1"
       android:text="@string/sq_widget_preview_breakdown_3"
       android:textColor="@color/sq_widget_text_secondary"
-      android:textSize="10sp" />
+      android:textSize="11sp" />
+
+    <TextView
+      android:id="@+id/sq_widget_extra_divider"
+      android:layout_width="match_parent"
+      android:layout_height="1dp"
+      android:layout_marginTop="5dp"
+      android:layout_marginBottom="4dp"
+      android:background="@color/sq_widget_panel_line" />
 
     <TextView
       android:id="@+id/sq_widget_second_payment"
       android:layout_width="match_parent"
       android:layout_height="wrap_content"
-      android:layout_marginTop="4dp"
       android:includeFontPadding="false"
       android:maxLines="1"
       android:textColor="@color/sq_widget_text_primary"
-      android:textSize="11sp"
+      android:textSize="12sp"
       android:textStyle="bold" />
   </LinearLayout>
-
-  <!-- Franja del gráfico: pegada al bloque de datos (progreso + desglose), sin aire intermedio. -->
-  <ImageView
-    android:id="@+id/sq_widget_chart"
-    android:layout_width="match_parent"
-    android:layout_height="34dp"
-    android:layout_marginTop="3dp"
-    android:layout_marginBottom="2dp"
-    android:contentDescription="@null"
-    android:scaleType="fitXY"
-    android:src="@drawable/sq_widget_chart_preview" />
 
   <!-- Empuja las métricas al borde inferior cuando el widget es más alto de lo mínimo. -->
   <TextView

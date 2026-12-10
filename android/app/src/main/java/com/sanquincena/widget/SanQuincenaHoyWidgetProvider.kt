@@ -7,7 +7,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.content.res.Resources
-import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -15,7 +14,6 @@ import android.graphics.LinearGradient
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -35,12 +33,13 @@ import java.util.Locale
  *
  * Solo pinta el snapshot V2 que publica JS a través de [HomeWidgetContract]: no calcula
  * montos ni reimplementa formatos. JS precalcula los próximos 7 días y este proveedor
- * elige el del día local (la caducidad ya no depende de abrir la app). El gráfico de
- * fondo es un Bitmap dibujado aquí con la serie normalizada que ya trae el snapshot;
- * RemoteViews no ofrece Canvas propio. El layout base es 4x2 y se adapta al tamaño
- * real que reporta el launcher: en 2x2 oculta pago y siguiente pago, en 4x1 se queda
- * con el estado, el número del día y su subtítulo, y en alto (≥170dp MIN) muestra el
- * desglose del disponible con el segundo pago.
+ * elige el del día local (la caducidad ya no depende de abrir la app). El gráfico es
+ * un Bitmap dibujado aquí con la serie normalizada que ya trae el snapshot y va como
+ * fondo detrás del bloque del monto por día (el monto queda sobre la onda) en todos
+ * los tamaños; RemoteViews no ofrece Canvas propio. El layout base es 4x2 y se adapta
+ * al tamaño real que reporta el launcher: en 2x2 oculta pago y siguiente pago, en 4x1
+ * se queda con el estado, el número del día y su subtítulo, y en alto (≥170dp MIN)
+ * muestra el desglose del disponible con el segundo pago.
  */
 class SanQuincenaHoyWidgetProvider : AppWidgetProvider() {
   override fun onUpdate(
@@ -147,9 +146,8 @@ class SanQuincenaHoyWidgetProvider : AppWidgetProvider() {
       )
       views.setViewVisibility(R.id.sq_widget_divider, View.GONE)
       views.setViewVisibility(R.id.sq_widget_metrics, View.GONE)
-      views.setViewVisibility(R.id.sq_widget_cycle_progress, View.GONE)
       views.setViewVisibility(R.id.sq_widget_extra, View.GONE)
-      views.setViewVisibility(R.id.sq_widget_chart, View.GONE)
+      // El gráfico no se oculta: en compacto también va detrás del monto.
       // Los dos espaciadores del layout siguen visibles a propósito: reparten el alto
       // sobrante y dejan "estado + número" centrado en el widget de una fila.
     }
@@ -203,14 +201,7 @@ class SanQuincenaHoyWidgetProvider : AppWidgetProvider() {
         if (compact) 11f else 12f,
       )
 
-
-      views.setProgressBar(R.id.sq_widget_cycle_progress, 100, json.optInt("cycleProgressPct", 0).coerceIn(0, 100), false)
-      views.setViewVisibility(R.id.sq_widget_cycle_progress, if (compact) View.GONE else View.VISIBLE)
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        views.setColorStateList(R.id.sq_widget_cycle_progress, "setProgressTintList", ColorStateList.valueOf(toneInt))
-      }
-
-      applyChart(views, json, toneInt, compact)
+      applyChart(views, json, toneInt)
 
       views.setTextViewText(R.id.sq_widget_total, total)
       views.setTextViewText(R.id.sq_widget_payday, payday)
@@ -282,12 +273,15 @@ class SanQuincenaHoyWidgetProvider : AppWidgetProvider() {
         return
       }
       val ids = intArrayOf(R.id.sq_widget_breakdown_1, R.id.sq_widget_breakdown_2, R.id.sq_widget_breakdown_3)
+      var anyLine = false
       for (index in ids.indices) {
         val line = lines?.optString(index)?.ifBlank { null }
         views.setTextViewText(ids[index], line ?: "")
         views.setViewVisibility(ids[index], if (line == null) View.GONE else View.VISIBLE)
+        if (line != null) anyLine = true
       }
       if (secondAmount != null && secondDetail != null) {
+        views.setViewVisibility(R.id.sq_widget_extra_divider, if (anyLine) View.VISIBLE else View.GONE)
         views.setTextViewText(
           R.id.sq_widget_second_payment,
           context.getString(R.string.sq_widget_next_payment_format, secondAmount, secondDetail),
@@ -295,27 +289,24 @@ class SanQuincenaHoyWidgetProvider : AppWidgetProvider() {
         views.setViewVisibility(R.id.sq_widget_second_payment, View.VISIBLE)
       } else {
         views.setViewVisibility(R.id.sq_widget_second_payment, View.GONE)
+        views.setViewVisibility(R.id.sq_widget_extra_divider, View.GONE)
       }
       views.setContentDescription(R.id.sq_widget_extra, context.getString(R.string.sq_widget_a11y_extra_tap))
       views.setViewVisibility(R.id.sq_widget_extra, View.VISIBLE)
     }
 
     /**
-     * Gráfico en franja reservada: pinta la serie normalizada (0–100) que ya trae JS
-     * como área suave en una franja sin texto tras el bloque de datos. Sin ejes ni etiquetas.
-     * Bitmap de tamaño fijo (480×128) para no inflar el parcel de RemoteViews ni
-     * depender del aspecto que reporte el launcher en cada resize.
+     * Gráfico detrás del monto por día: pinta la serie normalizada (0–100) que ya trae
+     * JS como área suave en el ImageView que el layout pone bajo el bloque monto +
+     * caption, en todos los tamaños (también 4x1). Sin ejes ni etiquetas; el monto va
+     * sobre la onda. Bitmap de tamaño fijo (480×128) para no inflar el parcel de
+     * RemoteViews ni depender del aspecto que reporte el launcher en cada resize.
      */
     private fun applyChart(
       views: RemoteViews,
       json: JSONObject,
       toneInt: Int,
-      compact: Boolean,
     ) {
-      if (compact) {
-        views.setViewVisibility(R.id.sq_widget_chart, View.GONE)
-        return
-      }
       val raw = json.optJSONArray("chart") ?: run {
         views.setViewVisibility(R.id.sq_widget_chart, View.GONE)
         return
@@ -335,7 +326,7 @@ class SanQuincenaHoyWidgetProvider : AppWidgetProvider() {
 
     @Synchronized
     private fun chartBitmap(values: IntArray, toneInt: Int): Bitmap? {
-      val key = toneInt.toString() + "/v2/" + values.contentToString()
+      val key = toneInt.toString() + "/v3/" + values.contentToString()
       if (key == cachedChartKey) return cachedChartBitmap
       val widthPx = 480
       val heightPx = 128
@@ -401,7 +392,7 @@ class SanQuincenaHoyWidgetProvider : AppWidgetProvider() {
       }
       val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = toneInt
-        alpha = 40
+        alpha = 30
         style = Paint.Style.FILL
       }
       canvas.drawPath(fillPath, fillPaint)
@@ -429,7 +420,7 @@ class SanQuincenaHoyWidgetProvider : AppWidgetProvider() {
       val strokeWidth = 2.5f
       val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = toneInt
-        alpha = 155
+        alpha = 140
         style = Paint.Style.STROKE
         this.strokeWidth = strokeWidth
         strokeJoin = Paint.Join.ROUND
@@ -465,7 +456,6 @@ class SanQuincenaHoyWidgetProvider : AppWidgetProvider() {
       views.setViewVisibility(R.id.sq_widget_divider, View.GONE)
       views.setViewVisibility(R.id.sq_widget_metrics, View.GONE)
       views.setViewVisibility(R.id.sq_widget_chart, View.GONE)
-      views.setViewVisibility(R.id.sq_widget_cycle_progress, View.GONE)
       views.setViewVisibility(R.id.sq_widget_extra, View.GONE)
 
       views.setTextViewText(R.id.sq_widget_per_day, context.getString(R.string.sq_widget_empty_title))
