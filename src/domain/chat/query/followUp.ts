@@ -303,17 +303,23 @@ function stripComparisonPhrases(text: string): string {
 const INCOME_KIND_SET: ReadonlySet<string> = new Set(INCOME_KIND_TOKENS)
 const EXPENSE_KIND_SET: ReadonlySet<string> = new Set(EXPENSE_KIND_TOKENS)
 
-function hasRegistrationVerb(text: string): boolean {
-  for (const token of tokenizeNormalized(text)) {
+function hasRegistrationVerb(
+  text: string,
+  tokens?: readonly NormalizedToken[],
+): boolean {
+  for (const token of tokens ?? tokenizeNormalized(text)) {
     if (REGISTRATION_VERBS.has(token.text)) return true
   }
   return hasAnyPhrase(text, REGISTRATION_PHRASES)
 }
 
-function detectMovementKind(text: string): 'income' | 'expense' | undefined {
+function detectMovementKind(
+  text: string,
+  tokens?: readonly NormalizedToken[],
+): 'income' | 'expense' | undefined {
   let income = false
   let expense = false
-  for (const token of tokenizeNormalized(text)) {
+  for (const token of tokens ?? tokenizeNormalized(text)) {
     if (INCOME_KIND_SET.has(token.text)) income = true
     if (EXPENSE_KIND_SET.has(token.text)) expense = true
   }
@@ -409,18 +415,25 @@ function hasOnlyFollowUpVocabulary(
  * Returns only the fields that change and never mutates `lastQuery`. Anything
  * that looks like a new registration or a full question returns null.
  */
+export interface ParseFollowUpOptions {
+  /** The text already went through normalizeText + segmentGluedText. */
+  alreadyNormalized?: boolean
+}
+
 export function parseFollowUp(
   text: string,
   lastQuery: QuerySpec,
   todayISO: string,
   pockets?: readonly Pocket[],
+  options?: ParseFollowUpOptions,
 ): Partial<QuerySpec> | null {
   if (!FOLLOW_UP_KINDS.has(lastQuery.kind)) return null
 
-  const normalized = normalizeFollowUp(text)
+  const normalized = options?.alreadyNormalized ? text : normalizeFollowUp(text)
   if (normalized === '') return null
+  const normalizedTokens = tokenizeNormalized(normalized)
   if (parseAmounts(normalized).length > 0) return null
-  if (hasRegistrationVerb(normalized)) return null
+  if (hasRegistrationVerb(normalized, normalizedTokens)) return null
   if (hasAnyPhrase(normalized, STRONG_QUERY_MARKERS)) return null
 
   const hasComparison = hasAnyPhrase(normalized, COMPARISON_MARKERS)
@@ -436,13 +449,14 @@ export function parseFollowUp(
   // el mes pasado" compares instead of replacing the current period.
   const stripped = hasComparison ? stripComparisonPhrases(normalized) : normalized
 
+  const tokens = stripped === normalized ? normalizedTokens : tokenizeNormalized(stripped)
   const period =
-    parseQueryPeriod(stripped, todayISO, lastQuery.period?.direction ?? 'current') ?? undefined
-  const movementKind = detectMovementKind(stripped)
+    parseQueryPeriod(stripped, todayISO, lastQuery.period?.direction ?? 'current', true) ??
+    undefined
+  const movementKind = detectMovementKind(stripped, tokens)
   const scope = detectScope(stripped)
   const kind = detectKind(stripped)
 
-  const tokens = tokenizeNormalized(stripped)
   const pocketEntities = findPockets(stripped, pockets)
   const scan = scanCategoryEntities(stripped, tokens)
   let categories = categoryWithoutMovementKind(scan.categories, tokens)

@@ -17,7 +17,7 @@ import type {
   ScreenRouteProp,
   StackNavigationProp,
 } from '../../navigation/types'
-import { useFinancialStore } from '../../state/FinancialStore'
+import { useFinancialActions, useFinancialState } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
 
 const RATE_PRESETS = ['0', '8', '10', '12'] as const
@@ -49,7 +49,8 @@ export function ConfigurarBolsilloSheet({
   navigation: StackNavigationProp<MovementsStackParamList, 'ConfigurarBolsilloSheet'>
   route: ScreenRouteProp<MovementsStackParamList, 'ConfigurarBolsilloSheet'>
 }) {
-  const { state, createPocket, updatePocket, archivePocket } = useFinancialStore()
+  const state = useFinancialState()
+  const { createPocket, updatePocket, archivePocket } = useFinancialActions()
   const { colors, fonts, radii, spacing, typography } = useTheme()
 
   const pocketId = route.params?.pocketId

@@ -251,17 +251,43 @@ export function useTheme(): ThemeTokens {
   return getScaledThemeTokens(scheme, fontScale)
 }
 
+// Shadow presets are built from literals at each call site (the color encodes
+// light/dark), so equal presets recur on every render. Cache one copy per
+// distinct preset value so style diffs see a stable reference.
+const safeBoxShadowCache = new Map<string, readonly BoxShadow[]>()
+
 export function safeBoxShadow(shadows: readonly BoxShadow[]): readonly BoxShadow[] | undefined {
-  return Application.supportsShadows ? shadows : undefined
+  if (!Application.supportsShadows) return undefined
+  const key = shadows
+    .map((shadow) => [shadow.offsetX, shadow.offsetY, shadow.blurRadius, shadow.color].join(','))
+    .join(';')
+  const cached = safeBoxShadowCache.get(key)
+  if (cached) return cached
+  const preset = shadows.map((shadow) => ({ ...shadow }))
+  safeBoxShadowCache.set(key, preset)
+  return preset
 }
 
+const hairlineBorderLayoutCache = new Map<number, Pick<LayoutProps, 'borderWidth'>>()
+
 export function hairlineBorderLayout(width = 1): Pick<LayoutProps, 'borderWidth'> {
-  return { borderWidth: width }
+  const cached = hairlineBorderLayoutCache.get(width)
+  if (cached) return cached
+  const result = { borderWidth: width }
+  hairlineBorderLayoutCache.set(width, result)
+  return result
 }
+
+const hairlineBorderStyleCache = new Map<string, Pick<ViewStyleProps, 'borderColor'>>()
 
 export function hairlineBorderStyle(
   colors: ThemePalette,
   color: ColorValue = colors.outlineVariant,
 ): Pick<ViewStyleProps, 'borderColor'> {
-  return { borderColor: color }
+  const key = String(color)
+  const cached = hairlineBorderStyleCache.get(key)
+  if (cached) return cached
+  const result = { borderColor: color }
+  hairlineBorderStyleCache.set(key, result)
+  return result
 }

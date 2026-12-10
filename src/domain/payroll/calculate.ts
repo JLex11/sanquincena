@@ -177,7 +177,9 @@ function netForGross(gross: number, input: GrossUpInput): number {
 function searchGross(targetNet: number, low: number, high: number, input: GrossUpInput): number {
   let lo = low
   let hi = high
-  for (let i = 0; i < 80; i += 1) {
+  // Bisection halves the interval each step; stop as soon as it is narrower
+  // than a tenth of a peso instead of always running the fixed iteration cap.
+  for (let i = 0; i < 200 && hi - lo > 0.1; i += 1) {
     const mid = (lo + hi) / 2
     if (netForGross(mid, input) < targetNet) lo = mid
     else hi = mid

@@ -7,6 +7,7 @@ import com.margelo.nitro.core.callOnUI
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
 import java.time.Instant
 import java.util.concurrent.CopyOnWriteArraySet
 
@@ -36,29 +37,84 @@ object MessageInboxBridge {
   private val lock = Any()
   private val seenIds = LinkedHashSet<String>()
 
+  // In-memory mirrors of the SharedPreferences settings. The notification
+  // listener runs for every notification on the device, so re-reading and
+  // re-parsing preferences per notification is wasted work; the setters
+  // below refresh the caches whenever JS writes new settings.
+  @Volatile private var cachedCaptureEnabled: Boolean? = null
+  @Volatile private var cachedSmsCaptureEnabled: Boolean? = null
+  @Volatile private var cachedAllowedPackages: Set<String>? = null
+
+  // Scan state for the pending queue file, guarded by lock. -1 means the file
+  // has not been read in this process yet; the first append scans it once so
+  // the direct-append fast path knows its size, keys and staleness.
+  private var pendingEntryCount = -1
+  private var pendingNeedsCompaction = false
+  // Oldest receivedAtMillis in the pending file, guarded by lock (null when
+  // the queue is empty or unscanned). The direct-append fast path compares
+  // against this so an entry that ages past MAX_PENDING_AGE_MILLIS while the
+  // process stays alive still forces a compaction rewrite on the next append.
+  private var oldestPendingReceivedAtMillis: Long? = null
+  private val pendingDedupeKeys = mutableSetOf<String>()
+
+  // Volatile mirror of seenIds.isNotEmpty() so the no-file fast path in
+  // takeCapturedMessages can stay lock-free in the common case while still
+  // clearing seen ids exactly like the old unconditional drain did.
+  @Volatile private var hasSeenIds = false
+
   private fun preferences(context: Context): SharedPreferences =
     context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-  fun isCaptureEnabled(context: Context): Boolean =
-    preferences(context).getBoolean(KEY_CAPTURE_ENABLED, false)
-
-  fun setCaptureEnabled(context: Context, enabled: Boolean) {
-    preferences(context).edit().putBoolean(KEY_CAPTURE_ENABLED, enabled).apply()
+  fun isCaptureEnabled(context: Context): Boolean {
+    cachedCaptureEnabled?.let { return it }
+    // Double-checked under lock: publishing the lazily read value outside
+    // the lock could overwrite a newer value a JS setter just published.
+    synchronized(lock) {
+      cachedCaptureEnabled?.let { return it }
+      val value = preferences(context).getBoolean(KEY_CAPTURE_ENABLED, false)
+      cachedCaptureEnabled = value
+      return value
+    }
   }
 
-  fun allowedPackages(context: Context): List<String> {
-    val raw = preferences(context).getString(KEY_ALLOWED_PACKAGES, "[]") ?: "[]"
-    return parsePackages(raw)
+  fun setCaptureEnabled(context: Context, enabled: Boolean) {
+    synchronized(lock) {
+      cachedCaptureEnabled = enabled
+      preferences(context).edit().putBoolean(KEY_CAPTURE_ENABLED, enabled).apply()
+    }
+  }
+
+  fun allowedPackages(context: Context): List<String> = allowedPackagesSet(context).toList()
+
+  private fun allowedPackagesSet(context: Context): Set<String> {
+    cachedAllowedPackages?.let { return it }
+    synchronized(lock) {
+      cachedAllowedPackages?.let { return it }
+      val raw = preferences(context).getString(KEY_ALLOWED_PACKAGES, "[]") ?: "[]"
+      val parsed = LinkedHashSet(parsePackages(raw))
+      cachedAllowedPackages = parsed
+      return parsed
+    }
   }
 
   fun isPackageAllowed(context: Context, packageName: String): Boolean =
-    packageName.isNotBlank() && allowedPackages(context).contains(packageName)
+    packageName.isNotBlank() && allowedPackagesSet(context).contains(packageName)
 
-  fun isSmsCaptureEnabled(context: Context): Boolean =
-    preferences(context).getBoolean(KEY_SMS_CAPTURE_ENABLED, false)
+  fun isSmsCaptureEnabled(context: Context): Boolean {
+    cachedSmsCaptureEnabled?.let { return it }
+    synchronized(lock) {
+      cachedSmsCaptureEnabled?.let { return it }
+      val value = preferences(context).getBoolean(KEY_SMS_CAPTURE_ENABLED, false)
+      cachedSmsCaptureEnabled = value
+      return value
+    }
+  }
 
   fun setSmsCaptureEnabled(context: Context, enabled: Boolean) {
-    preferences(context).edit().putBoolean(KEY_SMS_CAPTURE_ENABLED, enabled).apply()
+    synchronized(lock) {
+      cachedSmsCaptureEnabled = enabled
+      preferences(context).edit().putBoolean(KEY_SMS_CAPTURE_ENABLED, enabled).apply()
+    }
   }
 
   fun wasSmsPermissionAsked(context: Context): Boolean =
@@ -69,8 +125,12 @@ object MessageInboxBridge {
   }
 
   fun setAllowedPackagesJson(context: Context, packagesJson: String) {
-    val canonical = JSONArray(parsePackages(packagesJson)).toString()
-    preferences(context).edit().putString(KEY_ALLOWED_PACKAGES, canonical).apply()
+    val parsed = parsePackages(packagesJson)
+    val canonical = JSONArray(parsed).toString()
+    synchronized(lock) {
+      preferences(context).edit().putString(KEY_ALLOWED_PACKAGES, canonical).apply()
+      cachedAllowedPackages = LinkedHashSet(parsed)
+    }
   }
 
   fun addCaptureCallback(callback: Callback<() -> Unit>) {
@@ -95,8 +155,28 @@ object MessageInboxBridge {
       if (!message.dedupeKey.isNullOrBlank() && !markSeen(message.dedupeKey)) return false
       val file = pendingFile(context)
       val cutoff = System.currentTimeMillis() - MAX_PENDING_AGE_MILLIS
+      ensureQueueScannedLocked(file, cutoff)
+      val dedupeKey = message.dedupeKey?.takeIf { it.isNotEmpty() }
+      if (dedupeKey != null && pendingDedupeKeys.contains(dedupeKey)) return false
+      // Fast path: append one line instead of reading and rewriting the whole
+      // queue. The rewrite below still runs when the queue was scanned with
+      // stale entries or has grown past the retention cap.
+      val now = System.currentTimeMillis()
+      val oldestIsStale =
+        oldestPendingReceivedAtMillis?.let { now - it > MAX_PENDING_AGE_MILLIS } ?: false
+      if (!pendingNeedsCompaction && !oldestIsStale && pendingEntryCount + 1 <= MAX_PENDING_MESSAGES) {
+        if (appendDirectLocked(file, message)) {
+          pendingEntryCount += 1
+          dedupeKey?.let { pendingDedupeKeys.add(it) }
+          val oldest = oldestPendingReceivedAtMillis
+          oldestPendingReceivedAtMillis =
+            if (oldest == null || message.receivedAtMillis < oldest) message.receivedAtMillis
+            else oldest
+          return true
+        }
+      }
       val entries = readEntries(file)
-      if (entries.any { it.optString("dedupeKey") == message.dedupeKey }) return false
+      if (entries.any { it.dedupeKeyValue() == dedupeKey && dedupeKey != null }) return false
       val retained =
         entries.filter { entry -> entry.optLong("receivedAtMillis", 0L) >= cutoff }.toMutableList()
       retained.add(message.toQueueJson())
@@ -106,14 +186,33 @@ object MessageInboxBridge {
         } else {
           retained
         }
-      return writeEntries(file, trimmed)
+      val written = writeEntries(file, trimmed)
+      if (!written) resetQueueStateLocked()
+      if (written) {
+        pendingEntryCount = trimmed.size
+        pendingNeedsCompaction = false
+        pendingDedupeKeys.clear()
+        oldestPendingReceivedAtMillis =
+          trimmed.minOfOrNull { entry -> entry.optLong("receivedAtMillis", 0L) }
+        for (entry in trimmed) entry.dedupeKeyValue()?.let { pendingDedupeKeys.add(it) }
+      }
+      return written
     }
   }
 
   /** Drains the queue and returns the contract JSON array consumed by JS. */
   fun takeCapturedMessages(context: Context): String {
+    val file = pendingFile(context)
+    // JS drains the queue on every resume; with nothing captured that must
+    // not contend on lock in the common case.
+    if (!file.exists() && !hasSeenIds) return "[]"
     synchronized(lock) {
-      val file = pendingFile(context)
+      if (!file.exists()) {
+        seenIds.clear()
+        hasSeenIds = false
+        resetQueueStateLocked()
+        return "[]"
+      }
       val cutoff = System.currentTimeMillis() - MAX_PENDING_AGE_MILLIS
       val messages = JSONArray()
       for (entry in readEntries(file)) {
@@ -122,6 +221,8 @@ object MessageInboxBridge {
       }
       runCatching { file.delete() }
       seenIds.clear()
+      hasSeenIds = false
+      resetQueueStateLocked()
       return messages.toString()
     }
   }
@@ -130,11 +231,14 @@ object MessageInboxBridge {
     synchronized(lock) {
       runCatching { pendingFile(context).delete() }
       seenIds.clear()
+      hasSeenIds = false
+      resetQueueStateLocked()
     }
   }
 
   private fun markSeen(dedupeKey: String): Boolean {
     val added = seenIds.add(dedupeKey)
+    if (added) hasSeenIds = true
     if (seenIds.size > MAX_SEEN_IDS) {
       val iterator = seenIds.iterator()
       if (iterator.hasNext()) {
@@ -143,6 +247,36 @@ object MessageInboxBridge {
       }
     }
     return added
+  }
+
+  private fun ensureQueueScannedLocked(file: File, cutoff: Long) {
+    if (pendingEntryCount >= 0) return
+    val entries = readEntries(file)
+    pendingDedupeKeys.clear()
+    for (entry in entries) entry.dedupeKeyValue()?.let { pendingDedupeKeys.add(it) }
+    pendingEntryCount = entries.size
+    oldestPendingReceivedAtMillis =
+      entries.minOfOrNull { entry -> entry.optLong("receivedAtMillis", 0L) }
+    pendingNeedsCompaction =
+      entries.any { it.optLong("receivedAtMillis", 0L) < cutoff }
+  }
+
+  private fun appendDirectLocked(file: File, message: CapturedMessage): Boolean {
+    val directory = file.parentFile ?: return false
+    if (!directory.isDirectory && !directory.mkdirs()) return false
+    return runCatching {
+      FileOutputStream(file, true).use { out ->
+        out.write((message.toQueueJson().toString() + "\n").toByteArray(Charsets.UTF_8))
+      }
+      true
+    }.getOrDefault(false)
+  }
+
+  private fun resetQueueStateLocked() {
+    pendingEntryCount = -1
+    pendingNeedsCompaction = false
+    oldestPendingReceivedAtMillis = null
+    pendingDedupeKeys.clear()
   }
 
   private fun pendingFile(context: Context): File =
@@ -219,6 +353,9 @@ data class CapturedMessage(
       .put("body", body)
       .put("receivedAtMillis", receivedAtMillis)
 }
+
+private fun JSONObject.dedupeKeyValue(): String? =
+  if (isNull("dedupeKey")) null else optString("dedupeKey").takeIf { it.isNotEmpty() }
 
 /** Converts one queue line into the frozen `MessageEnvelope`-shaped contract. */
 private fun JSONObject.toOutputJson(): JSONObject {

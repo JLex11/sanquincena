@@ -110,12 +110,18 @@ function isMovementStyle(spec: QuerySpec): boolean {
  * ordered most recent first. Only exact reference phrases match: a period
  * comparison such as «compáralo con el mes anterior» belongs to followUp.
  */
+export interface ResolveQueryReferenceOptions {
+  /** The text already went through normalizeText + segmentGluedText. */
+  alreadyNormalized?: boolean
+}
+
 export function resolveQueryReference(
   text: string,
   history: readonly QuerySpec[],
   _todayISO: string,
+  options?: ResolveQueryReferenceOptions,
 ): QueryReference | null {
-  const normalized = normalizeReference(text)
+  const normalized = options?.alreadyNormalized ? text : normalizeReference(text)
   if (normalized === '') return null
   if (parseAmounts(normalized).length > 0) return null
   if (hasRegistrationVerb(normalized)) return null

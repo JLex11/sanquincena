@@ -1,4 +1,5 @@
 import type { IssuerId, MessageEnvelope } from '../types'
+import { foldIssuerEnvelope } from './shared'
 import { bancolombiaProfile } from './bancolombia'
 import { bbvaProfile } from './bbva'
 import { bogotaProfile } from './bogota'
@@ -27,6 +28,8 @@ const PROFILES: readonly IssuerProfile[] = [
 ]
 
 export function detectIssuer(envelope: MessageEnvelope, folded: string): IssuerProfile {
+  // Fold issuerHint/title once for every profile instead of once per profile.
+  foldIssuerEnvelope(envelope)
   return PROFILES.find((profile) => profile.matches(envelope, folded)) ?? genericProfile
 }
 

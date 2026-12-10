@@ -76,6 +76,8 @@ interface SimulationDebt {
   balance: number
   interest: number
   months: number | null
+  /** Monthly rate precomputed once, instead of a fractional power per month. */
+  monthlyRate: number
 }
 
 interface SimulationResult {
@@ -91,6 +93,7 @@ function simulate(ordered: readonly Debt[], monthlyBudget: number): SimulationRe
     balance: Math.max(0, debt.balance),
     interest: 0,
     months: debt.balance <= EPSILON ? 0 : null,
+    monthlyRate: eaToMonthlyRate(debt.annualRateEA),
   }))
   let months = 0
   let totalInterest = 0
@@ -101,7 +104,7 @@ function simulate(ordered: readonly Debt[], monthlyBudget: number): SimulationRe
     months += 1
 
     for (const item of active) {
-      const interest = item.balance * eaToMonthlyRate(item.debt.annualRateEA)
+      const interest = item.balance * item.monthlyRate
       item.balance += interest
       item.interest += interest
       totalInterest += interest

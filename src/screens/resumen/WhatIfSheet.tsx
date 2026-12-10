@@ -696,14 +696,23 @@ export function WhatIfSheet() {
   )
   const totals = monthlyRecurringTotals(state)
 
+  // Typing a new amount must not re-project on every keystroke: the preview
+  // follows the draft after a short pause, while apply/save below keep
+  // reading draftRef.current so the latest keystrokes are never lost.
+  const [debouncedDraft, setDebouncedDraft] = useState(draft)
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedDraft(draft), 90)
+    return () => clearTimeout(timer)
+  }, [draft])
+
   const preview = useMemo(
     () =>
       projectCashFlow(state, {
         startDateISO: todayISO,
         horizonDays: projectionHorizonDays,
-        simulation: { ...draft, enabled: true },
+        simulation: { ...debouncedDraft, enabled: true },
       }),
-    [draft, projectionHorizonDays, state, todayISO],
+    [debouncedDraft, projectionHorizonDays, state, todayISO],
   )
 
   const insight = useMemo(
@@ -712,11 +721,11 @@ export function WhatIfSheet() {
         state,
         base: projection,
         scenario: preview,
-        patch: draft,
+        patch: debouncedDraft,
         todayISO,
         horizonDays: projectionHorizonDays,
       }),
-    [draft, preview, projection, projectionHorizonDays, state, todayISO],
+    [debouncedDraft, preview, projection, projectionHorizonDays, state, todayISO],
   )
 
   const savedInsights = useMemo(
@@ -726,6 +735,7 @@ export function WhatIfSheet() {
           startDateISO: todayISO,
           horizonDays: projectionHorizonDays,
           simulation: { ...saved.patch, enabled: true },
+          includeTimelineEvents: false,
         })
         return buildScenarioInsight({
           state,
@@ -1020,7 +1030,18 @@ export function WhatIfSheet() {
 
   const apply = () => {
     const latest = draftRef.current
-    if (!hasScenarioChanges(latest) || preview.error !== undefined) return
+    if (!hasScenarioChanges(latest)) return
+    // The debounced preview may lag the latest keystrokes; only then is the
+    // error checked against a fresh projection of the exact draft applied.
+    const previewError =
+      debouncedDraft !== latest
+        ? projectCashFlow(state, {
+            startDateISO: todayISO,
+            horizonDays: projectionHorizonDays,
+            simulation: { ...latest, enabled: true },
+          }).error
+        : preview.error
+    if (previewError !== undefined) return
     replaceSimulation({ ...latest, enabled: true })
     setActiveScenarioName(scenarioNameRef.current)
     navigation.goBack()

@@ -1,9 +1,10 @@
 import { Reminders } from 'app-reminders'
 import { useNavigation } from 'nitro-ui-navigation'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReminderAction } from '../domain/reminders'
 import { markExplicitSubPageNavigation } from '../navigation/tabReset'
 import type { RootStackParamList, StackNavigationProp } from '../navigation/types'
+import { afterFirstPaint } from './afterFirstPaint'
 import { useReminderPlan, useTodayISO } from './financialSelectors'
 
 const LINK_DELAY_MS = 180
@@ -98,17 +99,36 @@ export function ReminderSync() {
     }
   }, [handleOpened, reminders])
 
+  const lastSentPlanRef = useRef<string | null>(null)
+  const syncedOnceRef = useRef(false)
   useEffect(() => {
-    try {
-      if (!reminders.isSupported()) return
-      if (!plan.enabled) {
-        reminders.cancelAll()
-        return
+    const syncPlan = () => {
+      try {
+        if (!reminders.isSupported()) return
+        const key = plan.enabled ? JSON.stringify(plan.reminders) : ''
+        // Dedupe by content: state commits that leave the plan untouched
+        // must not re-cross the bridge (native cancelAll + reschedule).
+        if (key === lastSentPlanRef.current) return
+        if (!plan.enabled) {
+          reminders.cancelAll()
+        } else {
+          reminders.sync(key)
+        }
+        lastSentPlanRef.current = key
+      } catch {
+        // A missing native build must not break the JS screen.
       }
-      reminders.sync(JSON.stringify(plan.reminders))
-    } catch {
-      // A missing native build must not break the JS screen.
     }
+    if (syncedOnceRef.current) {
+      syncPlan()
+      return
+    }
+    // Defer the first native sync until after the first paint so it does
+    // not compete with the frame that leaves the splash screen.
+    return afterFirstPaint(() => {
+      syncedOnceRef.current = true
+      syncPlan()
+    })
   }, [plan.enabled, plan.reminders, reminders])
 
   return null

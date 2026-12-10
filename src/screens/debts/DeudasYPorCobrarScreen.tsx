@@ -1,15 +1,17 @@
 import { SharedElement, useNavigation } from 'nitro-ui-navigation'
 import {
   AnimationCurve,
-  ScrollView,
-  ScrollViewContent,
+  createListDataSource,
+  List,
+  type ListItem,
+  type ListRenderers,
   TapGestureRecognizer,
   Text,
   useSafeAreaInsets,
   View,
   type ViewRef,
 } from 'nitro-ui-renderer'
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../assets/icons'
 import {
   Badge,
@@ -43,6 +45,24 @@ export interface DeudasYPorCobrarScreenProps {
 }
 
 type SegmentTab = 'debts' | 'receivables'
+
+type DebtListSection =
+  | 'segmented'
+  | 'debtsEmpty'
+  | 'addDebt'
+  | 'receivablesEmpty'
+  | 'receivables'
+  | 'addReceivable'
+
+interface DebtCardListData {
+  debt: Debt
+  scheduleAnchorISO: string
+}
+
+type DebtListTypes = {
+  section: { key: DebtListSection }
+  debt: DebtCardListData
+}
 
 function formatRateEA(rateEA: number): string {
   const pct = Number.isFinite(rateEA) ? Math.max(0, rateEA * 100) : 0
@@ -475,65 +495,104 @@ export function DeudasYPorCobrarScreen({
     [totalDebtBalance, totalPendingReceivables],
   )
 
-  return (
-    <View layout={{ flex: 1 }} style={{ background: colors.background }}>
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentInsetAdjustmentBehavior="never"
-        layout={{ flex: 1 }}
-      >
-        <ScrollViewContent
-          layout={{
-            paddingHorizontal: spacing.pageMargin,
-            paddingTop: getFloatingHeaderContentOffset(insets.top),
-            paddingBottom: getFloatingBottomContentOffset(insets.bottom) + QUICK_ADD_CONTENT_INSET,
-            gap: spacing.lg,
-          }}
-        >
-          <SegmentedControl
-            fullWidth
-            options={segmentOptions}
-            value={segment}
-            onChange={setSegment}
-          />
+  const listItems = useMemo<ListItem<DebtListTypes>[]>(() => {
+    const items: ListItem<DebtListTypes>[] = [
+      { type: 'section', key: 'segmented', data: { key: 'segmented' } },
+    ]
+    if (segment === 'debts') {
+      if (state.debts.length === 0) {
+        items.push({ type: 'section', key: 'debtsEmpty', data: { key: 'debtsEmpty' } })
+      } else {
+        state.debts.forEach((debt) => {
+          items.push({
+            type: 'debt',
+            key: `debt-${debt.id}`,
+            data: {
+              debt,
+              scheduleAnchorISO: debt.scheduleStartDateISO ?? state.anchorDateISO,
+            },
+          })
+        })
+        items.push({ type: 'section', key: 'addDebt', data: { key: 'addDebt' } })
+      }
+    } else if (state.receivables.length === 0) {
+      items.push({
+        type: 'section',
+        key: 'receivablesEmpty',
+        data: { key: 'receivablesEmpty' },
+      })
+    } else {
+      items.push({ type: 'section', key: 'receivables', data: { key: 'receivables' } })
+      items.push({ type: 'section', key: 'addReceivable', data: { key: 'addReceivable' } })
+    }
+    return items
+  }, [segment, state.anchorDateISO, state.debts, state.receivables])
 
-          {segment === 'debts' ? (
-            state.debts.length === 0 ? (
-              <EmptyStateCard
-                title="Sin deudas registradas"
-                description="Agrega tus tarjetas de crédito o préstamos para calcular capital vs. intereses E.A., detener cuotas al llegar a $0 y simular abonos extra."
-                icon={
-                  <Icon
-                    name="debts"
-                    layout={{ width: 22, height: 22 }}
-                    style={{ tintColor: colors.primary }}
-                  />
-                }
-                primaryAction={{
-                  label: 'Agregar deuda',
-                  onPress: () => rootNavigation.navigate('DeudaFormSheet', {}),
-                }}
+  const [dataSource] = useState(() =>
+    createListDataSource<DebtListTypes>({
+      isContentEqualByType: {
+        section: () => false,
+        debt: (oldItem, newItem) =>
+          oldItem.data.debt === newItem.data.debt &&
+          oldItem.data.scheduleAnchorISO === newItem.data.scheduleAnchorISO,
+      },
+    }),
+  )
+  useLayoutEffect(() => {
+    dataSource.replaceData(listItems, false)
+  }, [dataSource, listItems])
+  useEffect(() => {
+    return () => {
+      dataSource.release()
+    }
+  }, [dataSource])
+
+  const renderers: ListRenderers<DebtListTypes> = {
+    section: ({ item }) => {
+      switch (item.data.key) {
+        case 'segmented':
+          return (
+            <View layout={{ paddingBottom: spacing.lg }}>
+              <SegmentedControl
+                fullWidth
+                options={segmentOptions}
+                value={segment}
+                onChange={setSegment}
               />
-            ) : (
-              <>
-                {state.debts.map((debt) => (
-                  <DebtCardItem
-                    key={debt.id}
-                    debt={debt}
-                    todayISO={debt.scheduleStartDateISO ?? state.anchorDateISO}
-                    onOpenDetail={openDebtDetail}
-                    onOpenSimulator={openDebtSimulator}
-                  />
-                ))}
-                <Button
-                  title="Agregar otra deuda"
-                  variant="secondary"
-                  fullWidth
-                  onPress={() => rootNavigation.navigate('DeudaFormSheet', {})}
+            </View>
+          )
+
+        case 'debtsEmpty':
+          return (
+            <EmptyStateCard
+              title="Sin deudas registradas"
+              description="Agrega tus tarjetas de crédito o préstamos para calcular capital vs. intereses E.A., detener cuotas al llegar a $0 y simular abonos extra."
+              icon={
+                <Icon
+                  name="debts"
+                  layout={{ width: 22, height: 22 }}
+                  style={{ tintColor: colors.primary }}
                 />
-              </>
-            )
-          ) : state.receivables.length === 0 ? (
+              }
+              primaryAction={{
+                label: 'Agregar deuda',
+                onPress: () => rootNavigation.navigate('DeudaFormSheet', {}),
+              }}
+            />
+          )
+
+        case 'addDebt':
+          return (
+            <Button
+              title="Agregar otra deuda"
+              variant="secondary"
+              fullWidth
+              onPress={() => rootNavigation.navigate('DeudaFormSheet', {})}
+            />
+          )
+
+        case 'receivablesEmpty':
+          return (
             <EmptyStateCard
               title="Sin cuentas por cobrar"
               description="Registra préstamos a terceros o cobros pendientes con fecha estimada."
@@ -549,8 +608,11 @@ export function DeudasYPorCobrarScreen({
                 onPress: () => rootNavigation.navigate('PorCobrarFormSheet', {}),
               }}
             />
-          ) : (
-            <>
+          )
+
+        case 'receivables':
+          return (
+            <View layout={{ paddingBottom: spacing.lg }}>
               <Card variant="surface" padding={0}>
                 {state.receivables.map((rec, index) => (
                   <View key={rec.id}>
@@ -568,17 +630,50 @@ export function DeudasYPorCobrarScreen({
                   </View>
                 ))}
               </Card>
+            </View>
+          )
 
-              <Button
-                title="Agregar cuenta por cobrar"
-                variant="secondary"
-                fullWidth
-                onPress={() => rootNavigation.navigate('PorCobrarFormSheet', {})}
-              />
-            </>
-          )}
-        </ScrollViewContent>
-      </ScrollView>
+        case 'addReceivable':
+          return (
+            <Button
+              title="Agregar cuenta por cobrar"
+              variant="secondary"
+              fullWidth
+              onPress={() => rootNavigation.navigate('PorCobrarFormSheet', {})}
+            />
+          )
+
+        default:
+          return null
+      }
+    },
+    debt: ({ item }) => (
+      <View layout={{ paddingBottom: spacing.lg }}>
+        <DebtCardItem
+          debt={item.data.debt}
+          todayISO={item.data.scheduleAnchorISO}
+          onOpenDetail={openDebtDetail}
+          onOpenSimulator={openDebtSimulator}
+        />
+      </View>
+    ),
+  }
+
+  return (
+    <View layout={{ flex: 1 }} style={{ background: colors.background }}>
+      <List
+        dataSource={dataSource}
+        renderers={renderers}
+        estimatedItemSize={280}
+        showsVerticalScrollIndicator={false}
+        contentPadding={{
+          top: getFloatingHeaderContentOffset(insets.top),
+          bottom: getFloatingBottomContentOffset(insets.bottom) + QUICK_ADD_CONTENT_INSET,
+          left: spacing.pageMargin,
+          right: spacing.pageMargin,
+        }}
+        layout={{ flex: 1 }}
+      />
 
       <QuickAddFab />
 

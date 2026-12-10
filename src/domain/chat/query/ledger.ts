@@ -1,7 +1,7 @@
-import { daysBetweenISO } from '../../format'
-import { ledgerPrimaryPocketId } from '../../ledger'
+import { daysBetweenISO, daysInMonth } from '../../format'
+import { ledgerEntriesOverlappingRange, ledgerPrimaryPocketId } from '../../ledger'
 import { projectCashFlow } from '../../projection'
-import type { FinancialState, LedgerEntry } from '../../types'
+import type { FinancialState, LedgerEntry, ProjectionResult } from '../../types'
 import type { QueryLedger, QueryLedgerEntry, QueryLedgerOmissions, QueryScope } from './types'
 
 const EMPTY_OMISSIONS: QueryLedgerOmissions = {
@@ -27,32 +27,48 @@ function isRealISODate(value: unknown): value is string {
   const day = Number(value.slice(8, 10))
   if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return false
   if (year < 1 || month < 1 || month > 12 || day < 1) return false
-  const date = new Date(0)
-  date.setUTCFullYear(year, month - 1, day)
-  return (
-    date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
-  )
+  try {
+    return day <= daysInMonth(year, month)
+  } catch {
+    return false
+  }
+}
+
+interface ScheduledLookup {
+  debtsById: ReadonlyMap<string, FinancialState['debts'][number]>
+  receivablesById: ReadonlyMap<string, FinancialState['receivables'][number]>
 }
 
 /** Only expose a planned date when it is known, valid and differs from the effective one. */
-function scheduledDateFor(state: FinancialState, entry: LedgerEntry): string | undefined {
+function scheduledDateFor(
+  state: FinancialState,
+  entry: LedgerEntry,
+  lookup: ScheduledLookup,
+): string | undefined {
   let candidate: string | undefined
   if (entry.kind.startsWith('rule_payment')) {
     candidate = entry.occurrenceKey
       ? state.paidOccurrenceSnapshots?.[entry.occurrenceKey]?.scheduledDateISO
       : undefined
   } else if (entry.kind.startsWith('debt_payment')) {
-    const debt = state.debts.find((item) => item.id === entry.sourceId)
+    const debt = entry.sourceId !== undefined ? lookup.debtsById.get(entry.sourceId) : undefined
     candidate = debt?.payments?.find((payment) => payment.id === entry.sourceRecordId)?.dueDateISO
   } else if (entry.kind.startsWith('receivable_collection')) {
-    candidate = state.receivables.find((item) => item.id === entry.sourceId)?.expectedDateISO
+    candidate =
+      entry.sourceId !== undefined
+        ? lookup.receivablesById.get(entry.sourceId)?.expectedDateISO
+        : undefined
   }
   if (!isRealISODate(candidate)) return undefined
   if (candidate === entry.effectiveDateISO) return undefined
   return candidate
 }
 
-function paidEntry(state: FinancialState, entry: LedgerEntry): QueryLedgerEntry | null {
+function paidEntry(
+  state: FinancialState,
+  entry: LedgerEntry,
+  lookup: ScheduledLookup,
+): QueryLedgerEntry | null {
   if (
     entry.kind === 'opening_balance' ||
     entry.kind === 'balance_adjustment' ||
@@ -87,7 +103,7 @@ function paidEntry(state: FinancialState, entry: LedgerEntry): QueryLedgerEntry 
     ledgerEntryId: entry.id,
   }
   if (pocketId) result.pocketId = pocketId
-  const scheduledDateISO = scheduledDateFor(state, entry)
+  const scheduledDateISO = scheduledDateFor(state, entry, lookup)
   if (scheduledDateISO) result.scheduledDateISO = scheduledDateISO
   if (entry.estimatedDate) result.estimatedDate = true
   if (entry.kind.endsWith('_reversal')) {
@@ -100,9 +116,12 @@ function paidEntry(state: FinancialState, entry: LedgerEntry): QueryLedgerEntry 
 function buildPaid(state: FinancialState, startISO: string, endISO: string): QueryLedger {
   const entries: QueryLedgerEntry[] = []
   const omissions: QueryLedgerOmissions = { ...EMPTY_OMISSIONS }
+  const lookup: ScheduledLookup = {
+    debtsById: new Map(state.debts.map((debt) => [debt.id, debt])),
+    receivablesById: new Map(state.receivables.map((receivable) => [receivable.id, receivable])),
+  }
 
-  for (const entry of state.ledger ?? []) {
-    if (entry.effectiveDateISO < startISO || entry.effectiveDateISO > endISO) continue
+  for (const entry of ledgerEntriesOverlappingRange(state, startISO, endISO)) {
     if (entry.kind === 'pocket_transfer') {
       omissions.transfers += 1
       continue
@@ -113,11 +132,30 @@ function buildPaid(state: FinancialState, startISO: string, endISO: string): Que
     }
     if (entry.kind === 'opening_balance' || entry.kind === 'balance_adjustment') continue
     if (entry.estimatedDate) omissions.estimatedDates += 1
-    const row = paidEntry(state, entry)
+    const row = paidEntry(state, entry, lookup)
     if (row) entries.push(row)
   }
 
   return { startISO, endISO, scope: 'paid', entries, omissions }
+}
+
+/**
+ * A projection computed by the caller (starting on or before startISO, which
+ * itself is not before today) already contains every event buildRegistered
+ * reads, as long as its daily points reach endISO.
+ */
+function canReuseProjection(
+  projection: ProjectionResult,
+  startISO: string,
+  endISO: string,
+  todayISO: string,
+): boolean {
+  if (projection.error !== undefined) return false
+  if (startISO < todayISO) return false
+  const points = projection.points ?? []
+  if (points.length === 0) return false
+  if (points[0]!.dateISO > startISO) return false
+  return points[points.length - 1]!.dateISO >= endISO
 }
 
 function buildRegistered(
@@ -125,17 +163,22 @@ function buildRegistered(
   startISO: string,
   endISO: string,
   todayISO: string,
+  projection?: ProjectionResult,
 ): QueryLedger {
   if (endISO < startISO) {
     return { startISO, endISO, scope: 'registered', entries: [], omissions: { ...EMPTY_OMISSIONS } }
   }
 
   const horizonDays = daysBetweenISO(startISO, endISO) + 1
-  const projection = projectCashFlow(state, { startDateISO: startISO, horizonDays })
+  // Only timelineEvents are read here, so a fresh projection skips daily points.
+  const effectiveProjection =
+    projection !== undefined && canReuseProjection(projection, startISO, endISO, todayISO)
+      ? projection
+      : projectCashFlow(state, { startDateISO: startISO, horizonDays, includePoints: false })
   const entries: QueryLedgerEntry[] = []
   const omissions: QueryLedgerOmissions = { ...EMPTY_OMISSIONS }
 
-  for (const event of projection.timelineEvents) {
+  for (const event of effectiveProjection.timelineEvents) {
     if (event.scheduledDateISO < startISO || event.scheduledDateISO > endISO) continue
     if (event.source === 'transfer') {
       omissions.transfers += 1
@@ -184,16 +227,17 @@ export function buildQueryLedger(
   endISO: string,
   scope: QueryScope,
   todayISO: string,
+  projection?: ProjectionResult,
 ): QueryLedger {
   if (endISO < startISO) {
     return { startISO, endISO, scope, entries: [], omissions: { ...EMPTY_OMISSIONS } }
   }
 
   if (scope === 'paid') return buildPaid(state, startISO, endISO)
-  if (scope === 'registered') return buildRegistered(state, startISO, endISO, todayISO)
+  if (scope === 'registered') return buildRegistered(state, startISO, endISO, todayISO, projection)
 
   const paid = buildPaid(state, startISO, endISO)
-  const registered = buildRegistered(state, startISO, endISO, todayISO)
+  const registered = buildRegistered(state, startISO, endISO, todayISO, projection)
   return {
     startISO,
     endISO,

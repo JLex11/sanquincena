@@ -1,6 +1,7 @@
 import { MessageInbox } from 'app-messageinbox'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import type { MessageEnvelope } from '../domain/inbox/types'
+import { afterFirstPaint } from './afterFirstPaint'
 import { useInbox } from './InboxStore'
 
 function isMessageEnvelope(value: unknown): value is MessageEnvelope {
@@ -79,9 +80,19 @@ export function MessageInboxSync() {
     }
   }, [drain, inbox, supported])
 
+  const drainedOnceRef = useRef(false)
   useEffect(() => {
     if (!supported || !loaded) return
-    drain()
+    if (drainedOnceRef.current) {
+      drain()
+      return
+    }
+    // Defer the startup drain until after the first paint; live callbacks
+    // above still drain immediately when new messages arrive.
+    return afterFirstPaint(() => {
+      drainedOnceRef.current = true
+      drain()
+    })
   }, [drain, loaded, supported])
 
   return null

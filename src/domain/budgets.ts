@@ -1,4 +1,5 @@
 import { daysInMonth } from './format'
+import { ledgerEntriesOverlappingRange } from './ledger'
 import type { Budget, FinancialState, LedgerEntryKind } from './types'
 
 export interface BudgetProgress {
@@ -79,10 +80,9 @@ export function monthlyExpensesByCategory(
   const endISO = monthEndISO(todayISO)
   const byCategory: Record<string, number> = {}
 
-  for (const entry of state.ledger ?? []) {
+  for (const entry of ledgerEntriesOverlappingRange(state, startISO, endISO)) {
     if (!entry.cashAffected) continue
     if (IGNORED_KINDS.has(entry.kind)) continue
-    if (entry.effectiveDateISO < startISO || entry.effectiveDateISO > endISO) continue
     if (entry.amount >= 0) continue
     const amount = -entry.amount
     byCategory[entry.category] = (byCategory[entry.category] ?? 0) + amount
@@ -97,33 +97,44 @@ export function buildBudgetOverview(
   todayISO: string,
 ): BudgetOverview {
   const spent = monthlyExpensesByCategory(state, todayISO)
-  const budgeted = new Set(budgets.map((budget) => budget.category))
-  const items: BudgetProgress[] = budgets.map((budget) => {
+  const budgeted = new Set<string>()
+  const items: BudgetProgress[] = []
+  let totalLimit = 0
+  let totalSpent = 0
+  let totalRemaining = 0
+  let overCount = 0
+  for (const budget of budgets) {
+    budgeted.add(budget.category)
     const limit = Math.max(0, budget.monthlyLimit)
     const categorySpent = spent[budget.category] ?? 0
     const remaining = limit - categorySpent
-    return {
+    const over = limit > 0 && categorySpent > limit
+    items.push({
       category: budget.category,
       limit,
       spent: categorySpent,
       remaining,
       progress: limit > 0 ? Math.min(1, categorySpent / limit) : categorySpent > 0 ? 1 : 0,
-      over: limit > 0 && categorySpent > limit,
-    }
-  })
-  const unbudgeted = Object.entries(spent)
-    .filter(([category]) => !budgeted.has(category))
-    .map(([category, amount]) => ({ category, amount }))
-    .sort((a, b) => b.amount - a.amount)
-    .slice(0, 3)
+      over,
+    })
+    totalLimit += limit
+    totalSpent += categorySpent
+    totalRemaining += remaining
+    if (over) overCount += 1
+  }
+  const unbudgeted: { category: string; amount: number }[] = []
+  for (const [category, amount] of Object.entries(spent)) {
+    if (!budgeted.has(category)) unbudgeted.push({ category, amount })
+  }
+  unbudgeted.sort((a, b) => b.amount - a.amount)
 
   return {
     items,
-    totalLimit: items.reduce((sum, item) => sum + item.limit, 0),
-    totalSpent: items.reduce((sum, item) => sum + item.spent, 0),
-    totalRemaining: items.reduce((sum, item) => sum + item.remaining, 0),
-    overCount: items.filter((item) => item.over).length,
-    unbudgeted,
+    totalLimit,
+    totalSpent,
+    totalRemaining,
+    overCount,
+    unbudgeted: unbudgeted.slice(0, 3),
   }
 }
 
@@ -136,23 +147,22 @@ export function suggestBudgets(state: FinancialState, todayISO: string): Budget[
   const endISO = monthStartISO(todayISO, 0)
   const totals = new Map<string, number>()
 
-  for (const entry of state.ledger ?? []) {
+  for (const entry of ledgerEntriesOverlappingRange(state, startISO, endISO)) {
     if (!entry.cashAffected) continue
     if (IGNORED_KINDS.has(entry.kind)) continue
-    if (entry.effectiveDateISO < startISO || entry.effectiveDateISO >= endISO) continue
+    if (entry.effectiveDateISO >= endISO) continue
     if (entry.amount >= 0) continue
     totals.set(entry.category, (totals.get(entry.category) ?? 0) + -entry.amount)
   }
 
-  const suggestions = [...totals.entries()]
-    .map(([category, total]) => ({
-      category,
-      monthlyLimit: Math.max(0, Math.round(total / 3 / 10_000) * 10_000),
-    }))
-    .filter((budget) => budget.monthlyLimit > 0)
-    .sort((a, b) => b.monthlyLimit - a.monthlyLimit)
-    .slice(0, 5)
+  const suggestions: Budget[] = []
+  for (const [category, total] of totals) {
+    const monthlyLimit = Math.max(0, Math.round(total / 3 / 10_000) * 10_000)
+    if (monthlyLimit > 0) suggestions.push({ category, monthlyLimit })
+  }
+  suggestions.sort((a, b) => b.monthlyLimit - a.monthlyLimit)
+  const topSuggestions = suggestions.slice(0, 5)
 
-  if (suggestions.length > 0) return suggestions
+  if (topSuggestions.length > 0) return topSuggestions
   return DEFAULT_BUDGET_CATEGORIES.map((category) => ({ category, monthlyLimit: 0 }))
 }

@@ -1,6 +1,6 @@
 import { addDaysISO, daysInMonth } from '../../format'
 import { hasAnyPhrase } from '../lexicon'
-import { normalizeText, tokenizeNormalized } from '../normalize'
+import { normalizeText, tokenizeNormalized, type NormalizedToken } from '../normalize'
 import { segmentGluedText } from '../segment'
 import type { ParsedEntities } from '../types'
 import { parseQueryPeriod } from './period'
@@ -358,6 +358,13 @@ function normalizeQueryText(text: string): string {
   return segmentGluedText(normalizeText(text).text)
 }
 
+export interface ParseQuerySpecOptions {
+  /** The text already went through normalizeText + segmentGluedText. */
+  alreadyNormalized?: boolean
+  /** Tokens of the normalized text, shared with the caller. */
+  tokens?: readonly NormalizedToken[]
+}
+
 function isBarePaymentCommitment(text: string): boolean {
   return (
     hasAnyPhrase(text, PAYMENT_COMMITMENT_MARKERS) && !hasAnyPhrase(text, PAYMENT_QUERY_MARKERS)
@@ -383,10 +390,11 @@ function detectKind(text: string): QueryKind {
 function detectMovementKind(
   text: string,
   entities: ParsedEntities,
+  tokenTexts?: ReadonlySet<string>,
 ): 'income' | 'expense' | undefined {
   if (entities.kind !== undefined) return entities.kind.kind
 
-  const tokens = new Set(tokenizeNormalized(text).map((token) => token.text))
+  const tokens = tokenTexts ?? new Set(tokenizeNormalized(text).map((token) => token.text))
   const hasReceiptNoun = tokens.has('recibo') || tokens.has('recibos')
   if (
     hasReceiptNoun &&
@@ -482,7 +490,8 @@ function resolvePeriod(
   if (kind === 'balance' || kind === 'debts' || kind === 'receivables') return undefined
 
   const defaultDirection = kind === 'upcoming' ? 'future' : 'current'
-  const parsed = parseQueryPeriod(text, todayISO, defaultDirection)
+  // Callers pass text that normalizeQueryText already produced.
+  const parsed = parseQueryPeriod(text, todayISO, defaultDirection, true)
 
   // A projection looks forward to the end of the month. Period parsing clamps
   // "este mes" to today for spending queries, so extend that one case.
@@ -517,8 +526,13 @@ export function parseQuerySpec(
   entities: ParsedEntities,
   todayISO: string,
   defaultScope: QueryScope = 'paid',
+  options?: ParseQuerySpecOptions,
 ): QuerySpec | null {
-  const normalized = normalizeQueryText(text)
+  const normalized = options?.alreadyNormalized ? text : normalizeQueryText(text)
+  const tokenTexts =
+    options?.tokens !== undefined
+      ? new Set(options.tokens.map((token) => token.text))
+      : undefined
 
   // "debo pagar el arriendo" is a movement, not a query. Only an explicit
   // interrogative ("cuánto tengo que pagar") turns it into one.
@@ -533,7 +547,7 @@ export function parseQuerySpec(
 
   const kind = detectKind(normalized)
   const horizonDays = detectHorizonDays(normalized)
-  const movementKind = detectMovementKind(normalized, entities)
+  const movementKind = detectMovementKind(normalized, entities, tokenTexts)
   const category = entities.categories[0]?.category
   const pocketId = entities.pockets[0]?.pocketId
   const scope = detectScope(kind, normalized, defaultScope)

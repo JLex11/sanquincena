@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
   <uses-permission android:name="android.permission.INTERNET" />
   <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -18,7 +18,7 @@
       <data android:scheme="sms" />
     </intent>
   </queries>
-  <application android:label="@string/app_name" android:theme="@style/NitroUITheme">
+  <application android:name=".SanQuincenaApplication" android:label="@string/app_name" android:theme="@style/NitroUITheme">
     <activity android:name=".MainActivity" android:enableOnBackInvokedCallback="true" android:exported="true" android:launchMode="singleTask">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
@@ -73,6 +73,26 @@
         <action android:name="android.intent.action.QUICKBOOT_POWERON" />
       </intent-filter>
     </receiver>
+
+    <!-- OPT-17: NitroUI draws text natively and never initializes EmojiCompat;
+         the platform emoji font handles emoji without the startup initializer. -->
+    <provider
+      android:name="androidx.startup.InitializationProvider"
+      android:authorities="${applicationId}.androidx-startup"
+      android:exported="false">
+      <meta-data
+        android:name="androidx.emoji2.text.EmojiCompatInitializer"
+        tools:node="remove" />
+    </provider>
+
+    <!-- OPT-17: defer ML Kit init to first OCR/scanner use (MlKit.initialize in
+         ReceiptOcr / ReceiptScannerFragment) instead of a ContentProvider that
+         runs before Application.onCreate on every cold start. -->
+    <provider
+      android:name="com.google.mlkit.common.internal.MlKitInitProvider"
+      android:authorities="${applicationId}.mlkitinitprovider"
+      android:exported="false"
+      tools:node="remove" />
 
     <provider
       android:name="androidx.core.content.FileProvider"

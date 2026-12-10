@@ -22,7 +22,7 @@ import type {
   StackNavigationProp,
   TimelineStackParamList,
 } from '../../navigation/types'
-import { useFinancialStore } from '../../state/FinancialStore'
+import { useFinancialActions, useFinancialState, useTodayISO } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
 
 export interface ExcepcionPuntualSheetProps {
@@ -44,7 +44,9 @@ export function ExcepcionPuntualSheet({
   const exceptionKey = `${ruleId}:${originalDateISO}`
 
   const { colors, spacing, typography } = useTheme()
-  const { state, todayISO, setOccurrenceException, removeOccurrenceException } = useFinancialStore()
+  const state = useFinancialState()
+  const todayISO = useTodayISO()
+  const { setOccurrenceException, removeOccurrenceException } = useFinancialActions()
 
   const rule = state.rules.find((r) => r.id === ruleId)
   const existingException = state.exceptions[exceptionKey]

@@ -70,6 +70,118 @@ index 7567282bbf03850211f07537d65cbe02e24c97d8..e8045d2ec705f56c768e60975faf4292
    func velocity(inParent: any HybridViewSpec) throws -> Point {
      let velocity = gestureRecognizer.velocity(in: inParent.view)
      return Point(velocity)
+diff --git a/android/src/main/java/com/margelo/nitro/renderer/BoxShadowRenderer.kt b/android/src/main/java/com/margelo/nitro/renderer/BoxShadowRenderer.kt
+index 808df1ae4aa5b4dca1daedc4923f04c10b89429e..cd3c73171ef9905679fd45edc717319faacf4935 100644
+--- a/android/src/main/java/com/margelo/nitro/renderer/BoxShadowRenderer.kt
++++ b/android/src/main/java/com/margelo/nitro/renderer/BoxShadowRenderer.kt
+@@ -12,6 +12,7 @@ import android.view.View
+ import android.view.ViewGroup
+ import androidx.annotation.RequiresApi
+ import kotlin.math.ceil
++import kotlin.math.roundToInt
+ 
+ @RequiresApi(31)
+ internal class BoxShadowRenderer(private val options: Array<BoxShadowOptions>) {
+@@ -95,10 +96,7 @@ internal class BoxShadowRenderer(private val options: Array<BoxShadowOptions>) {
+     val node = RenderNode("Box shadow")
+     node.setPosition(pixels)
+     val blur = androidBlurRadius(sigma)
+-    if (blur > 0) {
+-      val effect = RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.DECAL)
+-      node.setRenderEffect(effect)
+-    }
++    if (blur > 0) node.setRenderEffect(blurEffect(blur))
+     val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+     paint.color = ViewState.colorToArgb(shadow.color)
+     val canvas = node.beginRecording()
+@@ -158,4 +156,30 @@ internal class BoxShadowRenderer(private val options: Array<BoxShadowOptions>) {
+     for (node in insets) canvas.drawRenderNode(node)
+     canvas.restoreToCount(save)
+   }
++
++  private companion object {
++    const val MAX_BLUR_EFFECTS = 32
++
++    // RenderEffects are immutable and shareable across RenderNodes. Blur radii
++    // are quantized to 0.5px steps and the cache is capped (LRU) so animated
++    // radii cannot grow it without bound.
++    val blurEffects =
++      object : LinkedHashMap<Float, RenderEffect>(MAX_BLUR_EFFECTS, 0.75f, true) {
++        override fun removeEldestEntry(
++          eldest: MutableMap.MutableEntry<Float, RenderEffect>
++        ): Boolean = size > MAX_BLUR_EFFECTS
++      }
++
++    fun blurEffect(blur: Float): RenderEffect {
++      val quantized = (blur * 2f).roundToInt() / 2f
++      if (quantized <= 0f) {
++        return RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.DECAL)
++      }
++      return synchronized(blurEffects) {
++        blurEffects.getOrPut(quantized) {
++          RenderEffect.createBlurEffect(quantized, quantized, Shader.TileMode.DECAL)
++        }
++      }
++    }
++  }
+ }
+diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridListView.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridListView.kt
+index e0e8bc31b66e9a6494dc6d9c4e5f993fc0770987..02f9998c605053b9ae97cd44a23bcc7a64a81954 100644
+--- a/android/src/main/java/com/margelo/nitro/renderer/HybridListView.kt
++++ b/android/src/main/java/com/margelo/nitro/renderer/HybridListView.kt
+@@ -297,7 +297,12 @@ class HybridListView private constructor(
+       val viewType = viewTypes.getOrPut(descriptor.type) { viewTypes.size }
+       CellItem(descriptor, stableId, viewType)
+     }
+-    val difference = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
++    // Pure appends (the chat pattern) keep every existing cell's position,
++    // stable id and contents, so the Myers diff can be skipped entirely and
++    // only the new tail needs an insertion notification. Descriptor equality
++    // covers id, type, version and size.
++    val appendedCount = appendedCount(previous, next)
++    val difference = if (appendedCount >= 0) null else DiffUtil.calculateDiff(object : DiffUtil.Callback() {
+       override fun getOldListSize(): Int = previous.size
+       override fun getNewListSize(): Int = next.size
+ 
+@@ -308,6 +313,8 @@ class HybridListView private constructor(
+       override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean {
+         val oldItem = previous[oldItemPosition].descriptor
+         val newItem = next[newItemPosition].descriptor
++        // Position must match: a moved cell rebinds because the index passed
++        // to the renderer changes with it. Only pure appends keep positions.
+         return oldItem.version == newItem.version && oldItemPosition == newItemPosition
+       }
+     })
+@@ -321,7 +328,28 @@ class HybridListView private constructor(
+     updateAnchorPosition()
+     cellRenderer = snapshot.renderer
+     snapshotCompletion = snapshot.onApplied
+-    difference.dispatchUpdatesTo(adapter)
++    if (difference != null) {
++      difference.dispatchUpdatesTo(adapter)
++    } else if (appendedCount > 0) {
++      adapter.notifyItemRangeInserted(previous.size, appendedCount)
++    }
++  }
++
++  /** Number of appended items when [next] is a pure append of [previous], or -1 otherwise. */
++  private fun appendedCount(previous: List<CellItem>, next: List<CellItem>): Int {
++    if (next.size < previous.size) return -1
++    for (index in previous.indices) {
++      val oldItem = previous[index]
++      val newItem = next[index]
++      if (
++        newItem.descriptor != oldItem.descriptor ||
++          newItem.stableId != oldItem.stableId ||
++          newItem.viewType != oldItem.viewType
++      ) {
++        return -1
++      }
++    }
++    return next.size - previous.size
+   }
+ 
+   private fun completeSnapshot(generation: Long) {
 diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridPanGestureRecognizer.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridPanGestureRecognizer.kt
 index 740cc70ac72acfc878dde915553bd6d3da00301b..778bd853245e6809dc236bb96c802f39192e0eb3 100644
 --- a/android/src/main/java/com/margelo/nitro/renderer/HybridPanGestureRecognizer.kt
@@ -102,7 +214,106 @@ index 740cc70ac72acfc878dde915553bd6d3da00301b..778bd853245e6809dc236bb96c802f39
      when (event.actionMasked) {
        MotionEvent.ACTION_DOWN -> {
          tracker?.recycle()
+diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridTextInput.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridTextInput.kt
+index 2fce484c7c009b127135e2fa33ce62a3fbb423a4..1d261377aee7ab73278fbccfdac331ea4dfd254f 100644
+--- a/android/src/main/java/com/margelo/nitro/renderer/HybridTextInput.kt
++++ b/android/src/main/java/com/margelo/nitro/renderer/HybridTextInput.kt
+@@ -1,6 +1,5 @@
+ package com.margelo.nitro.renderer
+ 
+-import android.graphics.Color
+ import android.text.InputType
+ import android.view.Gravity
+ import android.view.inputmethod.InputMethodManager
+@@ -162,8 +161,6 @@ private constructor(
+   companion object : HybridTextInputSpec.Companion {
+     fun create(multiline: Boolean): HybridTextInput {
+       val editor = NativeTextInputView(AndroidHost.context)
+-      editor.setTextColor(Color.BLACK)
+-      editor.setHintTextColor(Color.GRAY)
+       editor.textSize = 17f
+       editor.includeFontPadding = false
+       editor.minWidth = 0
+diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridViewController.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridViewController.kt
+index 0b230f0fe6b88ff2fae3830f334e3affc6bf7723..e911add18d139f1916c44dc2c5b876b3b1644c45 100644
+--- a/android/src/main/java/com/margelo/nitro/renderer/HybridViewController.kt
++++ b/android/src/main/java/com/margelo/nitro/renderer/HybridViewController.kt
+@@ -80,6 +80,19 @@ class HybridViewController : HybridViewControllerSpec(), ActivityAttachment {
+   override fun onActivityAttached(activity: androidx.fragment.app.FragmentActivity) {
+     val configuration = activity.resources.configuration
+     nativeView.dispatchConfigurationChanged(configuration)
++    // Requests made while detached may not reach the new parent. Mark their ancestor paths for measurement.
++    fun invalidateLayout(view: android.view.View): Boolean {
++      if (view.visibility == android.view.View.GONE) return false
++      var pending = view.isLayoutRequested
++      if (view is ViewGroup) {
++        for (index in 0 until view.childCount) {
++          if (invalidateLayout(view.getChildAt(index))) pending = true
++        }
++      }
++      if (pending) view.forceLayout()
++      return pending
++    }
++    invalidateLayout(nativeView)
+   }
+ 
+   override fun onActivityDetached() {
+diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridWindow.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridWindow.kt
+index af9c2606c0fcecf35d4631ece96585a928b5faf7..0a6f5d15dcf949f889d38ecc1da90df38735a23a 100644
+--- a/android/src/main/java/com/margelo/nitro/renderer/HybridWindow.kt
++++ b/android/src/main/java/com/margelo/nitro/renderer/HybridWindow.kt
+@@ -30,12 +30,14 @@ private constructor(
+     if (isSplashScreenHeld) return true
+     val view = controller.rootState.view
+     if (view.isAttachedToWindow == false || view.isLaidOut == false) return true
++    // requestLayout() flags every ancestor, so a layout the next pass will run shows on the root. A descendant's
++    // own flag stays set when its parent never lays it out (Compose's frame-rate view on API 35+).
++    if (view.visibility != View.GONE && view.isLayoutRequested) return true
+     return hasPendingLayout(view)
+   }
+ 
+   private fun hasPendingLayout(view: View): Boolean {
+     if (view.visibility == View.GONE) return false
+-    if (view.isLayoutRequested) return true
+     if (view is NitroViewGroup && view.hasPendingLayout) return true
+     if (view is ViewGroup) {
+       for (index in 0 until view.childCount) {
+diff --git a/android/src/main/java/com/margelo/nitro/renderer/ImageDecoding.kt b/android/src/main/java/com/margelo/nitro/renderer/ImageDecoding.kt
+index 6e951968a8a963eb7680e5bf51a2f117c86b74a6..b20889f82ac08e694eb5aafb7f4213d46e40bbf2 100644
+--- a/android/src/main/java/com/margelo/nitro/renderer/ImageDecoding.kt
++++ b/android/src/main/java/com/margelo/nitro/renderer/ImageDecoding.kt
+@@ -11,10 +11,15 @@ import androidx.exifinterface.media.ExifInterface
+ import java.io.File
+ import java.io.InputStream
+ import java.nio.ByteBuffer
++import java.util.concurrent.ConcurrentHashMap
+ 
+ internal data class ImageDecodeTarget(val width: Int, val height: Int, val contain: Boolean)
+ 
+ internal object ImageDecoding {
++  // getIdentifier walks the resource table on every call; ids are stable for
++  // the process lifetime, so resolve each (package, name) pair only once.
++  private val resourceIds = ConcurrentHashMap<String, Int>()
++
+   fun encoded(buffer: ByteBuffer, target: ImageDecodeTarget? = null): Bitmap = decode(target) {
+     val source = buffer.duplicate()
+     ByteBufferInputStream(source)
+@@ -122,8 +127,12 @@ internal object ImageDecoding {
+   }
+ 
+   private fun resourceId(context: Context, name: String): Int {
+-    val id = context.resources.getIdentifier(name, "drawable", context.packageName)
++    val packageName = context.packageName
++    val key = "$packageName/$name"
++    resourceIds[key]?.let { return it }
++    val id = context.resources.getIdentifier(name, "drawable", packageName)
+     require(id != 0) { "No Android drawable named $name exists." }
++    resourceIds.putIfAbsent(key, id)
+     return id
+   }
+ }
 diff --git a/android/src/main/java/com/margelo/nitro/renderer/NativeTextInputView.kt b/android/src/main/java/com/margelo/nitro/renderer/NativeTextInputView.kt
+index dddd9caf2c9c9981fb8ea73f9e1edef44eea9aa6..99199b0d1a078f48f4cb98cb37b834d149444a9e 100644
 --- a/android/src/main/java/com/margelo/nitro/renderer/NativeTextInputView.kt
 +++ b/android/src/main/java/com/margelo/nitro/renderer/NativeTextInputView.kt
 @@ -1,6 +1,7 @@
@@ -113,7 +324,7 @@ diff --git a/android/src/main/java/com/margelo/nitro/renderer/NativeTextInputVie
  import android.text.Editable
  import android.text.Selection
  import android.text.SpannableStringBuilder
-@@ -8,6 +9,7 @@
+@@ -8,6 +9,7 @@ import android.text.TextWatcher
  import android.view.inputmethod.BaseInputConnection
  import android.view.inputmethod.EditorInfo
  import android.view.inputmethod.InputConnection
@@ -121,7 +332,7 @@ diff --git a/android/src/main/java/com/margelo/nitro/renderer/NativeTextInputVie
  import android.widget.EditText
  import android.widget.TextView
  
-@@ -17,8 +19,10 @@
+@@ -17,8 +19,10 @@ internal class NativeTextInputView(context: Context) : EditText(context) {
    var applyingText = false
    private var mutationDepth = 0
    private var compositionStart: String? = null
@@ -132,7 +343,7 @@ diff --git a/android/src/main/java/com/margelo/nitro/renderer/NativeTextInputVie
      val factory =
        object : Editable.Factory() {
          override fun newEditable(source: CharSequence): Editable =
-@@ -36,6 +40,21 @@
+@@ -36,6 +40,21 @@ internal class NativeTextInputView(context: Context) : EditText(context) {
      )
    }
  
@@ -154,7 +365,7 @@ diff --git a/android/src/main/java/com/margelo/nitro/renderer/NativeTextInputVie
    val markedRange: TextRange?
      get() {
        val editable = text ?: return null
-@@ -81,6 +100,24 @@
+@@ -81,6 +100,24 @@ internal class NativeTextInputView(context: Context) : EditText(context) {
      changed()
    }
  
@@ -179,7 +390,7 @@ diff --git a/android/src/main/java/com/margelo/nitro/renderer/NativeTextInputVie
    internal fun acceptedText(current: String, proposed: String): String {
      if (applyingText || compositionStart != null || markedRange != null) return proposed
      return decideEdit?.invoke(current, proposed) ?: proposed
-@@ -128,13 +165,28 @@
+@@ -128,13 +165,28 @@ private class DecisionEditable(source: CharSequence, private val editor: NativeT
      try {
        if (accepted == proposed) return super.replace(start, end, source, sourceStart, sourceEnd)
        super.replace(0, length, accepted, 0, accepted.length)
@@ -222,6 +433,81 @@ index 6970ad139745fe5cddb1ff1b2ef0561688d12e23..cc867e69b3d46d2eb190a4fbffd9134d
        editor.endMutation()
      }
    }
+diff --git a/android/src/main/java/com/margelo/nitro/renderer/VisibleImageView.kt b/android/src/main/java/com/margelo/nitro/renderer/VisibleImageView.kt
+index 4f2fbccc95e69a4c6bd74996388b1dfc46f5dc87..36904f3b2d0421d5823511b65ed6a1bb7cc18bbf 100644
+--- a/android/src/main/java/com/margelo/nitro/renderer/VisibleImageView.kt
++++ b/android/src/main/java/com/margelo/nitro/renderer/VisibleImageView.kt
+@@ -64,23 +64,50 @@ internal class VisibleImageView(context: Context) :
+ 
+   var onSizeChange: (() -> Unit)? = null
+   var onVisibility: ((Boolean) -> Unit)? = null
++    set(value) {
++      val wasTracking = field != null
++      field = value
++      if (isAttachedToWindow == false) return
++      if (value != null && wasTracking == false) {
++        attachVisibilityListeners()
++        // The new listener has no state yet: deliver the current visibility
++        // even if it was being tracked silently without a callback.
++        visible = false
++        updateVisibility()
++      } else if (value == null && wasTracking) {
++        detachVisibilityListeners()
++      }
++    }
+   private val visibleRect = Rect()
+   private var visible = false
++  private var visibilityListenersAttached = false
+ 
+   override fun onAttachedToWindow() {
+     super.onAttachedToWindow()
+-    viewTreeObserver.addOnScrollChangedListener(this)
+-    viewTreeObserver.addOnGlobalLayoutListener(this)
++    if (onVisibility != null) attachVisibilityListeners()
+     updateVisibility()
+   }
+ 
+   override fun onDetachedFromWindow() {
+-    viewTreeObserver.removeOnScrollChangedListener(this)
+-    viewTreeObserver.removeOnGlobalLayoutListener(this)
++    detachVisibilityListeners()
+     setVisible(false)
+     super.onDetachedFromWindow()
+   }
+ 
++  private fun attachVisibilityListeners() {
++    if (visibilityListenersAttached) return
++    visibilityListenersAttached = true
++    viewTreeObserver.addOnScrollChangedListener(this)
++    viewTreeObserver.addOnGlobalLayoutListener(this)
++  }
++
++  private fun detachVisibilityListeners() {
++    if (visibilityListenersAttached == false) return
++    visibilityListenersAttached = false
++    viewTreeObserver.removeOnScrollChangedListener(this)
++    viewTreeObserver.removeOnGlobalLayoutListener(this)
++  }
++
+   override fun onVisibilityChanged(changedView: View, visibility: Int) {
+     super.onVisibilityChanged(changedView, visibility)
+     if (onVisibility != null) updateVisibility()
+@@ -96,9 +123,13 @@ internal class VisibleImageView(context: Context) :
+     onSizeChange?.invoke()
+   }
+ 
+-  override fun onScrollChanged() = updateVisibility()
++  override fun onScrollChanged() {
++    if (onVisibility != null) updateVisibility()
++  }
+ 
+-  override fun onGlobalLayout() = updateVisibility()
++  override fun onGlobalLayout() {
++    if (onVisibility != null) updateVisibility()
++  }
+ 
+   private fun updateVisibility() {
+     val next =
 diff --git a/nitrogen/generated/android/c++/JHybridPanGestureRecognizerSpec.cpp b/nitrogen/generated/android/c++/JHybridPanGestureRecognizerSpec.cpp
 index 5abae57b55cfc9b19cb70456ab7584d3e1d0aa42..2200bca0ee7ab8ff724a2a2a6df4a27ffeb075ae 100644
 --- a/nitrogen/generated/android/c++/JHybridPanGestureRecognizerSpec.cpp
@@ -363,63 +649,3 @@ index b1ae24be66a86ed9ede6a051f64e6bfc7f59293a..5935058f09c2b85f9664bd009afb4690
      /**
       * Interprets the velocity of the pan gesture in the coordinate system of the specified view.
       */
-diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridViewController.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridViewController.kt
---- a/android/src/main/java/com/margelo/nitro/renderer/HybridViewController.kt
-+++ b/android/src/main/java/com/margelo/nitro/renderer/HybridViewController.kt
-@@ -80,6 +80,19 @@
-   override fun onActivityAttached(activity: androidx.fragment.app.FragmentActivity) {
-     val configuration = activity.resources.configuration
-     nativeView.dispatchConfigurationChanged(configuration)
-+    // Requests made while detached may not reach the new parent. Mark their ancestor paths for measurement.
-+    fun invalidateLayout(view: android.view.View): Boolean {
-+      if (view.visibility == android.view.View.GONE) return false
-+      var pending = view.isLayoutRequested
-+      if (view is ViewGroup) {
-+        for (index in 0 until view.childCount) {
-+          if (invalidateLayout(view.getChildAt(index))) pending = true
-+        }
-+      }
-+      if (pending) view.forceLayout()
-+      return pending
-+    }
-+    invalidateLayout(nativeView)
-   }
- 
-   override fun onActivityDetached() {
-diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridTextInput.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridTextInput.kt
---- a/android/src/main/java/com/margelo/nitro/renderer/HybridTextInput.kt
-+++ b/android/src/main/java/com/margelo/nitro/renderer/HybridTextInput.kt
-@@ -1,6 +1,5 @@
- package com.margelo.nitro.renderer
- 
--import android.graphics.Color
- import android.text.InputType
- import android.view.Gravity
- import android.view.inputmethod.InputMethodManager
-@@ -162,8 +161,6 @@
-   companion object : HybridTextInputSpec.Companion {
-     fun create(multiline: Boolean): HybridTextInput {
-       val editor = NativeTextInputView(AndroidHost.context)
--      editor.setTextColor(Color.BLACK)
--      editor.setHintTextColor(Color.GRAY)
-       editor.textSize = 17f
-       editor.includeFontPadding = false
-       editor.minWidth = 0
-diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridWindow.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridWindow.kt
---- a/android/src/main/java/com/margelo/nitro/renderer/HybridWindow.kt
-+++ b/android/src/main/java/com/margelo/nitro/renderer/HybridWindow.kt
-@@ -30,5 +30,8 @@
-     if (isSplashScreenHeld) return true
-     val view = controller.rootState.view
-     if (view.isAttachedToWindow == false || view.isLaidOut == false) return true
-+    // requestLayout() flags every ancestor, so a layout the next pass will run shows on the root. A descendant's
-+    // own flag stays set when its parent never lays it out (Compose's frame-rate view on API 35+).
-+    if (view.visibility != View.GONE && view.isLayoutRequested) return true
-     return hasPendingLayout(view)
-   }
-@@ -36,5 +39,4 @@
-   private fun hasPendingLayout(view: View): Boolean {
-     if (view.visibility == View.GONE) return false
--    if (view.isLayoutRequested) return true
-     if (view is NitroViewGroup && view.hasPendingLayout) return true
-     if (view is ViewGroup) {

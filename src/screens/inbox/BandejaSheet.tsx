@@ -3,7 +3,7 @@ import { Icon } from '../../assets/icons'
 import { EmptyStateCard, SheetFormLayout } from '../../components/ui'
 import { isOpenInboxItem } from '../../domain/inbox/inboxItem'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
-import { useFinancialStore } from '../../state/FinancialStore'
+import { useFinancialState } from '../../state/financialSelectors'
 import { useInbox } from '../../state/InboxStore'
 import { useTheme } from '../../theme/tokens'
 import { BandejaItemCard } from './BandejaItemCard'
@@ -14,7 +14,7 @@ export interface BandejaSheetProps {
 
 export function BandejaSheet({ navigation }: BandejaSheetProps) {
   const { items, settings, pendingCount, confirm, ignore, undo } = useInbox()
-  const { state } = useFinancialStore()
+  const state = useFinancialState()
   const { colors, spacing, typography } = useTheme()
 
   const openItems = items.filter(isOpenInboxItem)

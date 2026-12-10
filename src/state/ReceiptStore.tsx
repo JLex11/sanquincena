@@ -298,11 +298,17 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
       storeRef.current!.set(RECEIPT_RECOVERY_KEY, loadedResult.raw)
     }
     const recovered = pruneReceiptItems(
-      loadedDocument.items.map((item) =>
-        item.status === 'processing'
-          ? { ...item, status: 'queued' as const, error: undefined }
-          : item,
-      ),
+      loadedDocument.items.map((item) => {
+        const base =
+          item.status === 'processing'
+            ? { ...item, status: 'queued' as const, error: undefined }
+            : item
+        // Registered receipts no longer need their OCR text; drop it so it
+        // is not retained (and persisted) for the whole retention window.
+        return base.status === 'registered' && base.ocrText !== undefined
+          ? { ...base, ocrText: undefined }
+          : base
+      }),
       new Date().toISOString(),
     )
     setItems(recovered)
@@ -336,20 +342,22 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
 
   useEffect(() => {
     if (!loaded || corruptedRef.current) return
-    try {
-      const prune =
-        typeof scanner.pruneFilesKeeping === 'function'
-          ? scanner.pruneFilesKeeping(
-              settings.imageRetentionDays,
-              keepFileNamesForOpenReceipts(itemsRef.current),
-            )
-          : scanner.pruneFiles(settings.imageRetentionDays)
-      void prune.catch(() => {
-        // Pruning is best-effort; a locked file is retried on the next launch.
-      })
-    } catch {
-      // A JS reload can run ahead of an older native binary.
-    }
+    return afterFirstPaint(() => {
+      try {
+        const prune =
+          typeof scanner.pruneFilesKeeping === 'function'
+            ? scanner.pruneFilesKeeping(
+                settings.imageRetentionDays,
+                keepFileNamesForOpenReceipts(itemsRef.current),
+              )
+            : scanner.pruneFiles(settings.imageRetentionDays)
+        void prune.catch(() => {
+          // Pruning is best-effort; a locked file is retried on the next launch.
+        })
+      } catch {
+        // A JS reload can run ahead of an older native binary.
+      }
+    })
   }, [loaded, scanner, settings.imageRetentionDays])
 
   const findDuplicate = useCallback(
@@ -438,7 +446,7 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
             patchItem(item.id, {
               status: 'registered',
               analysis,
-              ocrText: text,
+              ocrText: undefined,
               ocrDurationMs: duration,
               registration: registrationFromReceipt(outcome.receipt),
               processedAtISO: new Date().toISOString(),
@@ -495,7 +503,13 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
     // If no worker is active, requeue it instead of waiting for a restart.
     const stale = itemsRef.current.filter((item) => item.status === 'processing')
     if (stale.length > 0) {
-      for (const item of stale) patchItem(item.id, { status: 'queued', error: undefined })
+      const staleIds = new Set(stale.map((item) => item.id))
+      persist(
+        itemsRef.current.map((item) =>
+          staleIds.has(item.id) ? { ...item, status: 'queued' as const, error: undefined } : item,
+        ),
+        settingsRef.current,
+      )
       return
     }
     processingRef.current = true
@@ -508,7 +522,7 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
     } finally {
       processingRef.current = false
     }
-  }, [loaded, patchItem, processItem])
+  }, [loaded, persist, processItem])
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a newly persisted item must wake the queue.
   useEffect(() => {
@@ -518,13 +532,17 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
 
   // The native picker can pause JS while an item is queued. The watchdog
   // restarts the queue on return without needing a native resume callback.
+  // It is armed only while receipts are actually queued/processing.
+  const hasProcessingReceipts = items.some(
+    (item) => item.status === 'queued' || item.status === 'processing',
+  )
   useEffect(() => {
-    if (!loaded) return
+    if (!loaded || !hasProcessingReceipts) return
     const timer = setInterval(() => {
       void processQueue()
     }, QUEUE_WATCHDOG_MS)
     return () => clearInterval(timer)
-  }, [loaded, processQueue])
+  }, [hasProcessingReceipts, loaded, processQueue])
 
   const addSession = useCallback(
     (session: ScanSession, options?: { combine?: boolean }): ReceiptAddSummary => {
@@ -694,6 +712,7 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
       patchItem(id, {
         status: 'registered',
         analysis: persistedAnalysis,
+        ocrText: undefined,
         registration: registrationFromReceipt(outcome.receipt),
         resolvedAtISO: new Date().toISOString(),
         duplicateOf: undefined,

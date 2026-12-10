@@ -107,11 +107,23 @@ function buildExceptionStressState(): FinancialState {
 function buildStressState(): FinancialState {
   const state = createEmptyFinancialState(TODAY)
   state.initialized = true
-  state.pockets = {
-    operatingBalance: 4_500_000,
-    remuneratedBalance: 2_400_000,
-    remuneratedRateEA: 0.12,
-  }
+  state.pockets = [
+    {
+      id: 'operating',
+      name: 'Cuenta operativa',
+      balance: 4_500_000,
+      rateEA: 0,
+      system: true,
+      createdAtISO: TODAY,
+    },
+    {
+      id: 'remunerated',
+      name: 'Bolsillo remunerado',
+      balance: 2_400_000,
+      rateEA: 0.12,
+      createdAtISO: TODAY,
+    },
+  ]
   state.liquidityFloor = 800_000
 
   state.rules = Array.from({ length: 67 }, (_, index) => monthlyRule(index))
@@ -201,7 +213,23 @@ function indexFrequency(rule: MovementRule): MovementRule['frequency'] {
 function buildRecurrenceState(): FinancialState {
   const state = createEmptyFinancialState(TODAY)
   state.initialized = true
-  state.pockets = { operatingBalance: 1_000_000, remuneratedBalance: 0, remuneratedRateEA: 0 }
+  state.pockets = [
+    {
+      id: 'operating',
+      name: 'Cuenta operativa',
+      balance: 1_000_000,
+      rateEA: 0,
+      system: true,
+      createdAtISO: TODAY,
+    },
+    {
+      id: 'remunerated',
+      name: 'Bolsillo remunerado',
+      balance: 0,
+      rateEA: 0,
+      createdAtISO: TODAY,
+    },
+  ]
   state.ledger = []
   // Mostly one-off titles (as real history tends to be) plus a short stable
   // series, matching the 2,000-entry baseline used for the commit benchmark.

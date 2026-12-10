@@ -1,4 +1,4 @@
-import { daysBetweenISO, daysInMonth } from '../format'
+import { daysInMonth } from '../format'
 import type { PayrollPayoutConcept, PayrollPeriod } from './types'
 
 export function yearFromISO(dateISO: string): number {
@@ -29,15 +29,6 @@ function minISO(a: string, b: string): string {
   return a < b ? a : b
 }
 
-function monthStartISO(year: number, month: number): string {
-  return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-01`
-}
-
-function monthEndISO(year: number, month: number): string {
-  const day = daysInMonth(year, month)
-  return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
-}
-
 /**
  * Labor days with the Colombian 360-day convention: every full month counts as
  * 30 days. A partial month counts its calendar days, capped at 30. This avoids
@@ -47,28 +38,25 @@ function laborDaysBetween(startISO: string, endISO: string): number {
   if (startISO > endISO) return 0
   const startYear = Number(startISO.slice(0, 4))
   const startMonth = Number(startISO.slice(5, 7))
+  const startDay = Number(startISO.slice(8, 10))
   const endYear = Number(endISO.slice(0, 4))
   const endMonth = Number(endISO.slice(5, 7))
-  let total = 0
-  let year = startYear
-  let month = startMonth
-  while (year * 12 + month <= endYear * 12 + endMonth) {
-    const monthStart = monthStartISO(year, month)
-    const monthEnd = monthEndISO(year, month)
-    const segmentStart = maxISO(startISO, monthStart)
-    const segmentEnd = minISO(endISO, monthEnd)
-    if (segmentStart <= segmentEnd) {
-      const isFullMonth = segmentStart === monthStart && segmentEnd === monthEnd
-      const days = daysBetweenISO(segmentStart, segmentEnd) + 1
-      total += isFullMonth ? 30 : Math.min(30, days)
-    }
-    month += 1
-    if (month > 12) {
-      month = 1
-      year += 1
-    }
+  const endDay = Number(endISO.slice(8, 10))
+
+  // Closed form of the month loop: a partial first month, then every full
+  // intermediate month counts exactly 30, then a partial last month.
+  const startMonthDays = daysInMonth(startYear, startMonth)
+  const endMonthDays = daysInMonth(endYear, endMonth)
+  const monthSpan = (endYear - startYear) * 12 + (endMonth - startMonth)
+
+  if (monthSpan === 0) {
+    const isFullMonth = startDay === 1 && endDay === startMonthDays
+    return isFullMonth ? 30 : Math.min(30, endDay - startDay + 1)
   }
-  return total
+
+  const firstMonthDays = startDay === 1 ? 30 : Math.min(30, startMonthDays - startDay + 1)
+  const lastMonthDays = endDay === endMonthDays ? 30 : Math.min(30, endDay)
+  return firstMonthDays + (monthSpan - 1) * 30 + lastMonthDays
 }
 
 export function workedDays(input: {

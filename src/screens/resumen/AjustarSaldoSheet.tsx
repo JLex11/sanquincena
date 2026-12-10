@@ -19,7 +19,7 @@ import {
 } from '../../domain/pockets'
 import type { PocketId } from '../../domain/types'
 import type { ResumenStackParamList, StackNavigationProp } from '../../navigation/types'
-import { useFinancialStore } from '../../state/FinancialStore'
+import { useFinancialActions, useFinancialState, useTodayISO } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
 
 type ReconcileMode = 'total' | 'pockets'
@@ -30,7 +30,9 @@ const MODE_OPTIONS: ReadonlyArray<SegmentedOption<ReconcileMode>> = [
 ]
 
 export function AjustarSaldoSheet() {
-  const { state, todayISO, reconcileBalanceToday } = useFinancialStore()
+  const state = useFinancialState()
+  const todayISO = useTodayISO()
+  const { reconcileBalanceToday } = useFinancialActions()
   const { colors, fonts, spacing, typography } = useTheme()
   const insets = useSafeAreaInsets()
   const keyboardInset = useKeyboardInset()

@@ -84,10 +84,13 @@ import type {
 import { createMMKVStore, type SyncKeyValueStore } from '../storage/kv'
 import {
   DEFAULT_PREFERENCES,
+  FINANCIAL_STATE_KEY,
   loadFinancialState,
   loadPreferences,
   loadProfileName,
   normalizeLoadedFinancialState,
+  PREFERENCES_KEY,
+  PROFILE_NAME_KEY,
   RECOVERY_STATE_KEY,
   resetRepository,
   saveFinancialState,
@@ -98,6 +101,7 @@ import {
   clearScenarioLibrary,
   loadScenarioLibrary,
   MAX_SAVED_SCENARIOS,
+  SCENARIOS_KEY as STORED_SCENARIOS_KEY,
   saveScenarioLibrary,
 } from '../storage/scenarioRepository'
 import {
@@ -107,6 +111,7 @@ import {
   type CreateGoalInput,
   type CreatePocketResult,
   EMPTY_LEDGER,
+  EMPTY_PROJECTION,
   FinancialActionsContext,
   FinancialStateContext,
   type FinancialStoreActions,
@@ -121,7 +126,6 @@ import {
   ProfileNameContext,
   ProjectionContext,
   ProjectionHorizonDaysContext,
-  resolveProjectionError,
   resolveProjectionHorizonDays,
   resolveYearHorizonDays,
   SavedScenariosContext,
@@ -137,6 +141,15 @@ import {
 } from './financialSelectors'
 
 const DEFAULT_MMKV_STORE_ID = 'sanquincena.main'
+
+/** Keys whose last raw string is remembered so reloadFromStorage can skip no-op reloads. */
+const RELOAD_TRACKED_KEYS = [
+  FINANCIAL_STATE_KEY,
+  PREFERENCES_KEY,
+  PROFILE_NAME_KEY,
+  RECOVERY_STATE_KEY,
+  STORED_SCENARIOS_KEY,
+] as const
 
 const DEFAULT_SIMULATION: SimulationPatch = {
   enabled: false,
@@ -187,18 +200,51 @@ export interface FinancialStoreProviderProps {
   children: ReactNode
   store?: SyncKeyValueStore
   todayISO?: string
+  /**
+   * False in the :quickadd overlay process: skip both projectCashFlow runs
+   * (forms there work from state only) and serve an empty projection.
+   */
+  computeProjections?: boolean
 }
 
 export function FinancialStoreProvider({
   children,
   store: propStore,
   todayISO: propTodayISO,
+  computeProjections = true,
 }: FinancialStoreProviderProps) {
+  const lastRawRef = useRef<Map<string, string | undefined>>(new Map())
   const storeRef = useRef<SyncKeyValueStore | null>(null)
   if (storeRef.current === null) {
-    storeRef.current = propStore ?? createMMKVStore(DEFAULT_MMKV_STORE_ID)
+    const baseStore = propStore ?? createMMKVStore(DEFAULT_MMKV_STORE_ID)
+    const knownRaw = lastRawRef.current
+    // Wrap the store so every write through this provider updates the
+    // remembered raw string; writes from :quickadd bypass it and therefore
+    // look "changed" to reloadFromStorage, as they should.
+    const trackedStore: SyncKeyValueStore = {
+      getString: (key) => baseStore.getString(key),
+      set: (key, value) => {
+        baseStore.set(key, value)
+        knownRaw.set(key, value)
+      },
+      remove: (key) => {
+        baseStore.remove(key)
+        knownRaw.set(key, undefined)
+      },
+      clearAll: () => {
+        baseStore.clearAll()
+        knownRaw.clear()
+        for (const key of RELOAD_TRACKED_KEYS) knownRaw.set(key, undefined)
+      },
+    }
+    for (const key of RELOAD_TRACKED_KEYS) knownRaw.set(key, baseStore.getString(key))
+    storeRef.current = trackedStore
   }
   const getStore = useCallback((): SyncKeyValueStore => storeRef.current!, [])
+  const readRecoveryRawJson = useCallback(
+    (): string | undefined => getStore().getString(RECOVERY_STATE_KEY),
+    [getStore],
+  )
 
   const [todayISO, setTodayISO] = useState<string>(() => propTodayISO ?? todayISODate())
   useEffect(() => {
@@ -220,8 +266,8 @@ export function FinancialStoreProvider({
   })
   const [preferences, setPreferences] = useState<AppPreferences>(() => loadPreferences(getStore()))
   const [profileName, setProfileNameState] = useState<string>(() => loadProfileName(getStore()))
-  const [recoveryRawJson, setRecoveryRawJson] = useState<string | undefined>(() =>
-    getStore().getString(RECOVERY_STATE_KEY),
+  const [hasRecoveryDocument, setHasRecoveryDocument] = useState<boolean>(
+    () => getStore().getString(RECOVERY_STATE_KEY) !== undefined,
   )
   const [numericError, setNumericError] = useState<string | undefined>()
   const [initialScenarioLibrary] = useState(() => loadScenarioLibrary(getStore()))
@@ -251,14 +297,16 @@ export function FinancialStoreProvider({
     (
       updater: (prev: FinancialState) => FinancialState,
       allowFutureReplacement = false,
+      alreadyAccrued = false,
     ): FinancialState => {
       if (!allowFutureReplacement && futureFinancialDate(stateRef.current, todayISO)) {
         throw new RangeError('La fecha del dispositivo es anterior a la fecha del saldo guardado.')
       }
       try {
-        const base = allowFutureReplacement
-          ? stateRef.current
-          : accruePastPocketYield(stateRef.current, todayISO)
+        const base =
+          allowFutureReplacement || alreadyAccrued
+            ? stateRef.current
+            : accruePastPocketYield(stateRef.current, todayISO)
         const next = updater(base)
         saveFinancialState(getStore(), next)
         stateRef.current = next
@@ -273,39 +321,79 @@ export function FinancialStoreProvider({
     [getStore, todayISO],
   )
 
+  /**
+   * Commits a state the caller already built from an accrued base, so the
+   * yield accrual runs once instead of being discarded and re-run here.
+   */
+  const commitAccruedAction = useCallback(
+    (next: FinancialState): FinancialState => commitState(() => next, false, true),
+    [commitState],
+  )
+
   const reloadFromStorage = useCallback(() => {
     try {
-      const store = storeRef.current!
-      const loaded = loadFinancialState(store, todayISO)
-      const normalized = normalizeLoadedFinancialState(loaded, todayISO)
-      // Resume must not rewrite a document that loaded without normalization.
-      if (normalized.changed) saveFinancialState(store, normalized.state)
-      stateRef.current = normalized.state
-      setState(normalized.state)
-      setStateRevision((value) => value + 1)
-      const nextPreferences = loadPreferences(store)
-      prefsRef.current = nextPreferences
-      setPreferences(nextPreferences)
-      setProfileNameState(loadProfileName(store))
-      setRecoveryRawJson(store.getString(RECOVERY_STATE_KEY))
-      const library = loadScenarioLibrary(store)
-      const nextSimulation = {
-        ...DEFAULT_SIMULATION,
-        ...(library.active ?? {}),
-        enabled: library.active?.enabled ?? false,
+      const store = getStore()
+      const knownRaw = lastRawRef.current
+      const rawChanged = (key: string, raw: string | undefined): boolean =>
+        !knownRaw.has(key) || knownRaw.get(key) !== raw
+      const financialChanged = rawChanged(FINANCIAL_STATE_KEY, store.getString(FINANCIAL_STATE_KEY))
+      const preferencesChanged = rawChanged(PREFERENCES_KEY, store.getString(PREFERENCES_KEY))
+      const profileNameChanged = rawChanged(PROFILE_NAME_KEY, store.getString(PROFILE_NAME_KEY))
+      const scenariosChanged = rawChanged(
+        STORED_SCENARIOS_KEY,
+        store.getString(STORED_SCENARIOS_KEY),
+      )
+      if (
+        !financialChanged &&
+        !preferencesChanged &&
+        !profileNameChanged &&
+        !scenariosChanged &&
+        knownRaw.get(RECOVERY_STATE_KEY) === store.getString(RECOVERY_STATE_KEY)
+      ) {
+        // Nothing changed in MMKV (e.g. :quickadd opened and closed without
+        // saving): skip JSON.parse, setState and the revision bump entirely.
+        return
       }
-      simulationRef.current = nextSimulation
-      setSimulationState(nextSimulation)
-      activeScenarioNameRef.current = library.activeName ?? null
-      setActiveScenarioNameState(library.activeName ?? null)
-      savedScenariosRef.current = library.saved
-      setSavedScenarios(library.saved)
-      setNumericError(undefined)
+      if (financialChanged) {
+        const loaded = loadFinancialState(store, todayISO)
+        const normalized = normalizeLoadedFinancialState(loaded, todayISO)
+        // Resume must not rewrite a document that loaded without normalization.
+        if (normalized.changed) saveFinancialState(store, normalized.state)
+        stateRef.current = normalized.state
+        setState(normalized.state)
+        setStateRevision((value) => value + 1)
+        setNumericError(undefined)
+      }
+      if (preferencesChanged) {
+        const nextPreferences = loadPreferences(store)
+        prefsRef.current = nextPreferences
+        setPreferences(nextPreferences)
+      }
+      if (profileNameChanged) {
+        setProfileNameState(loadProfileName(store))
+      }
+      if (scenariosChanged) {
+        const library = loadScenarioLibrary(store)
+        const nextSimulation = {
+          ...DEFAULT_SIMULATION,
+          ...(library.active ?? {}),
+          enabled: library.active?.enabled ?? false,
+        }
+        simulationRef.current = nextSimulation
+        setSimulationState(nextSimulation)
+        activeScenarioNameRef.current = library.activeName ?? null
+        setActiveScenarioNameState(library.activeName ?? null)
+        savedScenariosRef.current = library.saved
+        setSavedScenarios(library.saved)
+      }
+      // A financial load may have preserved a recovery document; read it fresh.
+      setHasRecoveryDocument(store.getString(RECOVERY_STATE_KEY) !== undefined)
+      for (const key of RELOAD_TRACKED_KEYS) knownRaw.set(key, store.getString(key))
     } catch (error) {
       if (error instanceof RangeError) setNumericError(error.message)
       else throw error
     }
-  }, [todayISO])
+  }, [getStore, todayISO])
 
   useEffect(() => {
     try {
@@ -595,7 +683,7 @@ export function FinancialStoreProvider({
     prefsRef.current = resetPrefs
     setPreferences(resetPrefs)
     setProfileNameState('')
-    setRecoveryRawJson(undefined)
+    setHasRecoveryDocument(false)
 
     resetScenarios()
   }, [getStore, resetScenarios, todayISO])
@@ -630,14 +718,14 @@ export function FinancialStoreProvider({
             ? effectiveDateISO
             : todayISO
         const event = nextPaid
-          ? (projectCashFlow(prev, {
+          ? (ruleOccurrenceEventFor(prev, occurrenceKey) ??
+            projectCashFlow(prev, {
               startDateISO: projectionStartISO,
               horizonDays: daysInTwelveMonthHorizon(projectionStartISO),
               includePoints: false,
             }).timelineEvents.find(
               (item) => item.source === 'rule' && item.key === occurrenceKey,
             ) ??
-            ruleOccurrenceEventFor(prev, occurrenceKey) ??
             undefined)
           : undefined
         return setOccurrencePaid(
@@ -802,10 +890,10 @@ export function FinancialStoreProvider({
         customAmount,
       )
       if (!result.ok) return result
-      commitState(() => result.state)
+      commitAccruedAction(result.state)
       return { ok: true }
     },
-    [commitState, todayISO],
+    [commitAccruedAction, todayISO],
   )
 
   const undoDebtInstallment = useCallback(
@@ -816,10 +904,10 @@ export function FinancialStoreProvider({
         todayISO,
       )
       if (!result.ok) return result
-      commitState(() => result.state)
+      commitAccruedAction(result.state)
       return { ok: true }
     },
-    [commitState, todayISO],
+    [commitAccruedAction, todayISO],
   )
 
   const recordCardPurchase = useCallback(
@@ -833,10 +921,10 @@ export function FinancialStoreProvider({
         todayISO,
       )
       if (!result.ok) return result
-      commitState(() => result.state)
+      commitAccruedAction(result.state)
       return { ok: true, plan: result.plan }
     },
-    [commitState, todayISO],
+    [commitAccruedAction, todayISO],
   )
 
   const reverseCardPurchase = useCallback(
@@ -848,10 +936,10 @@ export function FinancialStoreProvider({
         todayISO,
       )
       if (!result.ok) return result
-      commitState(() => result.state)
+      commitAccruedAction(result.state)
       return { ok: true }
     },
-    [commitState, todayISO],
+    [commitAccruedAction, todayISO],
   )
 
   const setDebtStatementOverride = useCallback(
@@ -1519,16 +1607,16 @@ export function FinancialStoreProvider({
         }
       }
 
-      commitState(() => ({
+      commitAccruedAction({
         ...next,
         initialized: true,
         pockets: next.pockets.map((item) =>
           item.id === pocketId ? { ...item, archived: true } : item,
         ),
-      }))
+      })
       return { ok: true }
     },
-    [commitState, todayISO],
+    [commitAccruedAction, todayISO],
   )
 
   const restorePocket = useCallback(
@@ -1734,10 +1822,10 @@ export function FinancialStoreProvider({
       const current = accruePastPocketYield(stateRef.current, todayISO)
       const result = confirmPocketTransferInState(current, transferId, todayISO)
       if (!result.ok) return { ok: false, error: result.error }
-      commitState(() => result.state)
+      commitAccruedAction(result.state)
       return { ok: true }
     },
-    [commitState, todayISO],
+    [commitAccruedAction, todayISO],
   )
 
   const horizonDays = preferences.defaultHorizonDays
@@ -1746,34 +1834,74 @@ export function FinancialStoreProvider({
 
   const projection = useMemo<ProjectionResult>(
     () =>
-      projectCashFlow(state, {
-        startDateISO: todayISO,
-        horizonDays: projectionHorizonDays,
-      }),
-    [state, todayISO, projectionHorizonDays],
+      computeProjections
+        ? projectCashFlow(state, {
+            startDateISO: todayISO,
+            horizonDays: projectionHorizonDays,
+          })
+        : EMPTY_PROJECTION,
+    [computeProjections, state, todayISO, projectionHorizonDays],
   )
 
-  const fullYearProjection = useMemo<ProjectionResult>(
-    () =>
-      horizonDays === 365
-        ? projection
-        : projectCashFlow(state, {
-            startDateISO: todayISO,
-            horizonDays: yearHorizonDays,
-          }),
-    [horizonDays, projection, state, todayISO, yearHorizonDays],
-  )
+  const yearProjectionCacheRef = useRef<{
+    state: FinancialState
+    todayISO: string
+    yearHorizonDays: number
+    value: ProjectionResult
+  } | null>(null)
+  const resolveFullYearProjection = (): ProjectionResult => {
+    if (!computeProjections || horizonDays === 365) return projection
+    const cache = yearProjectionCacheRef.current
+    if (
+      cache?.state === state &&
+      cache.todayISO === todayISO &&
+      cache.yearHorizonDays === yearHorizonDays
+    ) {
+      return cache.value
+    }
+    const value = projectCashFlow(state, {
+      startDateISO: todayISO,
+      horizonDays: yearHorizonDays,
+    })
+    yearProjectionCacheRef.current = { state, todayISO, yearHorizonDays, value }
+    return value
+  }
+  // The 365-day projection is lazy: its facade only runs projectCashFlow the
+  // first time a field is read (LineaTemporal, assistant, legacy consumers),
+  // instead of on every commit for the whole session.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: resolveFullYearProjection intentionally captures this render's inputs
+  const fullYearProjection = useMemo<ProjectionResult>(() => {
+    if (!computeProjections || horizonDays === 365) return projection
+    const lazy = {} as ProjectionResult
+    const fields = [
+      'error',
+      'points',
+      'timelineEvents',
+      'floorBreaches',
+      'lowestPoint',
+      'projectedEndTotal',
+      'projectedTotalInterestEarned',
+      'debtOutcomes',
+    ] as const
+    for (const field of fields) {
+      Object.defineProperty(lazy, field, {
+        enumerable: true,
+        get: () => resolveFullYearProjection()[field],
+      })
+    }
+    return lazy
+  }, [computeProjections, horizonDays, projection, state, todayISO, yearHorizonDays])
 
   const simulatedProjection = useMemo<ProjectionResult | null>(
     () =>
-      simulation.enabled
+      computeProjections && simulation.enabled
         ? projectCashFlow(state, {
             startDateISO: todayISO,
             horizonDays: projectionHorizonDays,
             simulation,
           })
         : null,
-    [state, todayISO, projectionHorizonDays, simulation],
+    [computeProjections, simulation.enabled, state, todayISO, projectionHorizonDays, simulation],
   )
 
   // Actions never depend on the committed state object, so their identity stays
@@ -1908,18 +2036,30 @@ export function FinancialStoreProvider({
   )
 
   const futureStateDateISO = useMemo(() => futureFinancialDate(state, todayISO), [state, todayISO])
-  const projectionError = useMemo(
-    () => resolveProjectionError(projection, fullYearProjection),
-    [projection, fullYearProjection],
-  )
+  const projectionError = useMemo(() => {
+    if (projection.error !== undefined) return projection.error
+    if (horizonDays === 365) return undefined
+    const cache = yearProjectionCacheRef.current
+    if (
+      cache?.state === state &&
+      cache.todayISO === todayISO &&
+      cache.yearHorizonDays === yearHorizonDays
+    ) {
+      return cache.value.error
+    }
+    return undefined
+  }, [horizonDays, projection, state, todayISO, yearHorizonDays])
   const flags = useMemo<FinancialStoreFlags>(
     () => ({
       numericError,
       projectionError,
-      recoveryRawJson,
+      hasRecoveryDocument,
+      get recoveryRawJson() {
+        return readRecoveryRawJson()
+      },
       futureStateDateISO,
     }),
-    [numericError, projectionError, recoveryRawJson, futureStateDateISO],
+    [numericError, projectionError, hasRecoveryDocument, futureStateDateISO, readRecoveryRawJson],
   )
   const anchorDateISO = state.anchorDateISO
   const stateLedger = state.ledger
@@ -1927,6 +2067,7 @@ export function FinancialStoreProvider({
 
   // Compatibility value for the existing useFinancialStore() consumers.
   // New code should consume the granular contexts directly.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: hasRecoveryDocument is the identity trigger for the recoveryRawJson getter
   const value = useMemo<FinancialStoreContextValue>(
     () => ({
       state,
@@ -1942,7 +2083,9 @@ export function FinancialStoreProvider({
       savedScenarios,
       activeScenarioName,
       simulatedProjection,
-      recoveryRawJson,
+      get recoveryRawJson() {
+        return readRecoveryRawJson()
+      },
       futureStateDateISO,
       numericError,
       projectionError,
@@ -1962,11 +2105,12 @@ export function FinancialStoreProvider({
       savedScenarios,
       activeScenarioName,
       simulatedProjection,
-      recoveryRawJson,
+      hasRecoveryDocument,
       futureStateDateISO,
       numericError,
       projectionError,
       actions,
+      readRecoveryRawJson,
     ],
   )
 

@@ -4,11 +4,13 @@ import android.graphics.BitmapFactory
 import android.graphics.Rect
 import android.os.SystemClock
 import com.google.android.gms.tasks.Tasks
+import com.google.mlkit.common.MlKit
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.TextRecognizer
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.margelo.nitro.renderer.AndroidHost
 import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
@@ -22,6 +24,14 @@ object ReceiptOcr {
   private const val TIMEOUT_SECONDS = 20L
 
   private val recognizer: TextRecognizer by lazy {
+    // MlKitInitProvider is removed from the manifest (OPT-17), so initialize
+    // ML Kit lazily on the io thread that runs recognize(), only when OCR is
+    // actually used. MlKit.initialize is a synchronized singleton no-op after
+    // the first call, and the unbundled client also initializes via Play
+    // services, so this stays safe if the host context is unavailable.
+    runCatching { AndroidHost.context?.applicationContext }.getOrNull()?.let { appContext ->
+      MlKit.initialize(appContext)
+    }
     TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
   }
 
@@ -65,16 +75,26 @@ object ReceiptOcr {
     val median = heights.sorted().getOrNull(heights.size / 2) ?: 1
     val tolerance = (median * 0.6).coerceAtLeast(6.0)
 
+    // Incremental row-top average: recomputing it from the whole row on every
+    // line made ordering O(lines^2) when a receipt collapses into few rows.
     val rows = mutableListOf<MutableList<Text.Line>>()
+    var rowTopSum = 0.0
+    var rowTopCount = 0
     for (line in sorted) {
-      val top = (line.boundingBox?.top ?: 0).toDouble()
+      val boxTop = line.boundingBox?.top
+      val top = (boxTop ?: 0).toDouble()
       val current = rows.lastOrNull()
-      val currentTop =
-        current?.mapNotNull { it.boundingBox?.top }?.average() ?: Double.NaN
+      val currentTop = if (rowTopCount > 0) rowTopSum / rowTopCount else Double.NaN
       if (current == null || currentTop.isNaN() || abs(top - currentTop) > tolerance) {
         rows.add(mutableListOf(line))
+        rowTopSum = boxTop?.toDouble() ?: 0.0
+        rowTopCount = if (boxTop != null) 1 else 0
       } else {
         current.add(line)
+        if (boxTop != null) {
+          rowTopSum += boxTop.toDouble()
+          rowTopCount += 1
+        }
       }
     }
 

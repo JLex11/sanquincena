@@ -626,7 +626,7 @@ function forEachFuzzyCandidate<T>(
       const secondBucket = same.get(second)
       if (secondBucket !== undefined) for (const entry of secondBucket) visit(entry)
     }
-    for (const partner of CONFUSABLE_PARTNERS.get(first) ?? EMPTY_STRINGS) {
+    for (const partner of getConfusablePartners().get(first) ?? EMPTY_STRINGS) {
       const partnerBucket = same.get(partner)
       if (partnerBucket !== undefined) for (const entry of partnerBucket) visit(entry)
     }
@@ -732,28 +732,44 @@ function selectLongest<T>(matches: ReadonlyArray<PhraseMatch<T>>): PhraseMatch<T
   return selected
 }
 
-const KIND_ENTRY_INDEX = buildEntryIndex(
-  KIND_MARKERS.map((marker) => ({ phrase: marker.phrase, value: marker.kind })),
-)
+// Entry indexes are built on first use instead of at module load: importing
+// the chat graph (cold start) should not pay to index every marker, because
+// most sessions never open the assistant.
+let kindEntryIndex: EntryIndex<MovementKind> | undefined
+let categoryEntryIndex: EntryIndex<string> | undefined
+let frequencyEntryIndex: EntryIndex<MovementFrequency> | undefined
+let pocketEntryIndex: EntryIndex<PocketId> | undefined
 
-const CATEGORY_ENTRY_INDEX = buildEntryIndex(
-  CATEGORY_ALIASES.map((entry) => ({ phrase: entry.alias, value: entry.category })),
-)
+function getKindEntryIndex(): EntryIndex<MovementKind> {
+  return (kindEntryIndex ??= buildEntryIndex(
+    KIND_MARKERS.map((marker) => ({ phrase: marker.phrase, value: marker.kind })),
+  ))
+}
 
-const FREQUENCY_ENTRY_INDEX = buildEntryIndex(
-  FREQUENCY_MARKERS.map((marker) => ({ phrase: marker.phrase, value: marker.frequency })),
-)
+function getCategoryEntryIndex(): EntryIndex<string> {
+  return (categoryEntryIndex ??= buildEntryIndex(
+    CATEGORY_ALIASES.map((entry) => ({ phrase: entry.alias, value: entry.category })),
+  ))
+}
 
-const POCKET_ENTRY_INDEX = buildEntryIndex(
-  POCKET_MARKERS.map((marker) => ({ phrase: marker.phrase, value: marker.pocketId })),
-)
+function getFrequencyEntryIndex(): EntryIndex<MovementFrequency> {
+  return (frequencyEntryIndex ??= buildEntryIndex(
+    FREQUENCY_MARKERS.map((marker) => ({ phrase: marker.phrase, value: marker.frequency })),
+  ))
+}
+
+function getPocketEntryIndex(): EntryIndex<PocketId> {
+  return (pocketEntryIndex ??= buildEntryIndex(
+    POCKET_MARKERS.map((marker) => ({ phrase: marker.phrase, value: marker.pocketId })),
+  ))
+}
 
 export function findKind(text: string): KindEntity | undefined {
   let best: PhraseMatch<MovementKind> | undefined
   let bestLength = 0
   let bestOrder = Number.POSITIVE_INFINITY
 
-  for (const match of collectMatches(text, KIND_ENTRY_INDEX)) {
+  for (const match of collectMatches(text, getKindEntryIndex())) {
     const length = match.end - match.start
     // Ties keep the earliest declared marker, exactly like the legacy scan.
     if (length > bestLength || (length === bestLength && match.order < bestOrder)) {
@@ -767,8 +783,6 @@ export function findKind(text: string): KindEntity | undefined {
   return { start: best.start, end: best.end, kind: best.value }
 }
 
-const SINGLE_WORD_KINDS = KIND_MARKERS.filter((marker) => !marker.phrase.includes(' '))
-
 // Explicit verb words from multi-word kind markers so nouns like "recibo" or
 // "nomina" never leak into fuzzy verb detection.
 const MULTI_WORD_FUZZY_VERBS: ReadonlyArray<{ phrase: string; kind: MovementKind }> = [
@@ -779,11 +793,6 @@ const MULTI_WORD_FUZZY_VERBS: ReadonlyArray<{ phrase: string; kind: MovementKind
   { phrase: 'cobraron', kind: 'expense' },
   { phrase: 'descontaron', kind: 'expense' },
   { phrase: 'debitaron', kind: 'expense' },
-]
-
-const FUZZY_KIND_MARKERS: ReadonlyArray<{ phrase: string; kind: MovementKind }> = [
-  ...SINGLE_WORD_KINDS,
-  ...MULTI_WORD_FUZZY_VERBS,
 ]
 
 const FUZZY_KIND_BLOCKLIST: ReadonlySet<string> = new Set([
@@ -811,22 +820,37 @@ const RECEIPT_BILL_CONTEXT: ReadonlyArray<string> = [
   'administracion',
 ]
 
-const FUZZY_KIND_EXACT: ReadonlyMap<string, MovementKind> = (() => {
+interface FuzzyKindTables {
+  exact: ReadonlyMap<string, MovementKind>
+  index: FuzzyIndex<{ phrase: string; kind: MovementKind }>
+}
+
+let fuzzyKindTables: FuzzyKindTables | undefined
+let knownContent: ReadonlySet<string> | undefined
+
+function getFuzzyKindTables(): FuzzyKindTables {
+  if (fuzzyKindTables !== undefined) return fuzzyKindTables
+  const singleWordKinds = KIND_MARKERS.filter((marker) => !marker.phrase.includes(' '))
+  const markers: ReadonlyArray<{ phrase: string; kind: MovementKind }> = [
+    ...singleWordKinds,
+    ...MULTI_WORD_FUZZY_VERBS,
+  ]
   const exact = new Map<string, MovementKind>()
-  for (const marker of FUZZY_KIND_MARKERS) {
+  for (const marker of markers) {
     if (!exact.has(marker.phrase)) exact.set(marker.phrase, marker.kind)
   }
-  return exact
-})()
+  fuzzyKindTables = { exact, index: buildFuzzyIndex(markers, (marker) => marker.phrase) }
+  return fuzzyKindTables
+}
 
-const FUZZY_KIND_INDEX = buildFuzzyIndex(FUZZY_KIND_MARKERS, (marker) => marker.phrase)
-
-const KNOWN_CONTENT = new Set<string>([
-  ...CATEGORY_ALIASES.map((entry) => entry.alias),
-  ...FREQUENCY_MARKERS.map((marker) => marker.phrase),
-  ...POCKET_MARKERS.map((marker) => marker.phrase),
-  ...STOPWORDS,
-])
+function getKnownContent(): ReadonlySet<string> {
+  return (knownContent ??= new Set<string>([
+    ...CATEGORY_ALIASES.map((entry) => entry.alias),
+    ...FREQUENCY_MARKERS.map((marker) => marker.phrase),
+    ...POCKET_MARKERS.map((marker) => marker.phrase),
+    ...STOPWORDS,
+  ]))
+}
 
 type FuzzyEdit = 'insertion' | 'transposition' | 'substitution'
 
@@ -837,7 +861,10 @@ const CONFUSABLE_BASE_PAIRS = ['bv', 'cs', 'cz', 'gh', 'gj', 'iy', 'sc', 'sz', '
 const CONFUSABLE_PAIRS: ReadonlySet<string> = new Set(
   CONFUSABLE_BASE_PAIRS.flatMap((pair) => [pair, pair[1]! + pair[0]!]),
 )
-const CONFUSABLE_PARTNERS: ReadonlyMap<string, readonly string[]> = (() => {
+let confusablePartners: ReadonlyMap<string, readonly string[]> | undefined
+
+function getConfusablePartners(): ReadonlyMap<string, readonly string[]> {
+  if (confusablePartners !== undefined) return confusablePartners
   const partners = new Map<string, string[]>()
   for (const pair of CONFUSABLE_BASE_PAIRS) {
     const left = pair[0]!
@@ -849,8 +876,9 @@ const CONFUSABLE_PARTNERS: ReadonlyMap<string, readonly string[]> = (() => {
     if (rightPartners === undefined) partners.set(right, [left])
     else rightPartners.push(left)
   }
+  confusablePartners = partners
   return partners
-})()
+}
 const EMPTY_STRINGS: readonly string[] = []
 
 function isConfusablePair(left: string, right: string): boolean {
@@ -918,11 +946,13 @@ export function findFuzzyKind(
   text: string,
   tokens?: readonly NormalizedToken[],
 ): KindEntity | undefined {
+  const { exact: fuzzyKindExact, index: fuzzyKindIndex } = getFuzzyKindTables()
+  const knownContentSet = getKnownContent()
   for (const token of tokens ?? tokenizeNormalized(text)) {
     const word = token.text
-    if (word.length < 4 || KNOWN_CONTENT.has(word) || FUZZY_KIND_BLOCKLIST.has(word)) continue
+    if (word.length < 4 || knownContentSet.has(word) || FUZZY_KIND_BLOCKLIST.has(word)) continue
 
-    const exactKind = FUZZY_KIND_EXACT.get(word)
+    const exactKind = fuzzyKindExact.get(word)
     if (exactKind !== undefined) {
       return { start: token.start, end: token.end, kind: exactKind }
     }
@@ -933,7 +963,7 @@ export function findFuzzyKind(
 
     // Only aliases one edit away in length/initial can match.
     forEachFuzzyCandidate(
-      FUZZY_KIND_INDEX,
+      fuzzyKindIndex,
       word,
       (marker) => marker.phrase,
       (marker) => {
@@ -969,7 +999,7 @@ export function findFuzzyKind(
 }
 
 export function findCategories(text: string): CategoryEntity[] {
-  const matches = collectMatches(text, CATEGORY_ENTRY_INDEX)
+  const matches = collectMatches(text, getCategoryEntryIndex())
   return selectLongest(matches).map((match) => ({
     start: match.start,
     end: match.end,
@@ -978,11 +1008,16 @@ export function findCategories(text: string): CategoryEntity[] {
   }))
 }
 
-const FUZZY_CATEGORY_ALIASES = CATEGORY_ALIASES.filter(
-  (entry) => !entry.alias.includes(' ') && entry.alias.length >= 6,
-)
+let fuzzyCategoryIndex:
+  | FuzzyIndex<{ alias: string; category: string }>
+  | undefined
 
-const FUZZY_CATEGORY_INDEX = buildFuzzyIndex(FUZZY_CATEGORY_ALIASES, (entry) => entry.alias)
+function getFuzzyCategoryIndex(): FuzzyIndex<{ alias: string; category: string }> {
+  return (fuzzyCategoryIndex ??= buildFuzzyIndex(
+    CATEGORY_ALIASES.filter((entry) => !entry.alias.includes(' ') && entry.alias.length >= 6),
+    (entry) => entry.alias,
+  ))
+}
 
 /**
  * Recovers long category typos ("almuerso", "restaurnte") without touching
@@ -994,10 +1029,12 @@ export function findFuzzyCategories(
   tokens?: readonly NormalizedToken[],
 ): CategoryEntity[] {
   const categories: CategoryEntity[] = []
+  const knownContentSet = getKnownContent()
+  const fuzzyCategoryIndex = getFuzzyCategoryIndex()
 
   for (const token of tokens ?? tokenizeNormalized(text)) {
     const word = token.text
-    if (word.length < 6 || KNOWN_CONTENT.has(word)) continue
+    if (word.length < 6 || knownContentSet.has(word)) continue
     if (occupied.some((span) => token.start < span.end && span.start < token.end)) continue
 
     let matchedCategory: string | undefined
@@ -1005,7 +1042,7 @@ export function findFuzzyCategories(
     let ambiguous = false
 
     forEachFuzzyCandidate(
-      FUZZY_CATEGORY_INDEX,
+      fuzzyCategoryIndex,
       word,
       (entry) => entry.alias,
       (entry) => {
@@ -1039,7 +1076,7 @@ export function findFuzzyCategories(
 }
 
 export function findFrequencies(text: string): FrequencyEntity[] {
-  const matches = collectMatches(text, FREQUENCY_ENTRY_INDEX)
+  const matches = collectMatches(text, getFrequencyEntryIndex())
   return selectLongest(matches).map((match) => ({
     start: match.start,
     end: match.end,
@@ -1095,8 +1132,8 @@ export function findPockets(text: string, pockets?: readonly Pocket[]): PocketEn
   const dynamic = dynamicPocketIndex(pockets)
   const matches =
     dynamic === null
-      ? collectMatches(text, POCKET_ENTRY_INDEX)
-      : [...collectMatches(text, dynamic), ...collectMatches(text, POCKET_ENTRY_INDEX)]
+      ? collectMatches(text, getPocketEntryIndex())
+      : [...collectMatches(text, dynamic), ...collectMatches(text, getPocketEntryIndex())]
   return selectLongest(matches).map((match) => ({
     start: match.start,
     end: match.end,

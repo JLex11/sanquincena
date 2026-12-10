@@ -6,25 +6,28 @@ import type { FinancialState } from './types'
  * normalized when loaded or imported.
  */
 export function includeAllInProjection(state: FinancialState): FinancialState {
-  let changed = false
+  const rulesChanged = state.rules.some((rule) => !rule.active)
+  const debtsChanged = state.debts.some((debt) => !debt.active)
+  const receivablesChanged = state.receivables.some(
+    (receivable) => !receivable.includedInProjection,
+  )
 
-  const rules = state.rules.map((rule) => {
-    if (rule.active) return rule
-    changed = true
-    return { ...rule, active: true }
-  })
+  if (!rulesChanged && !debtsChanged && !receivablesChanged) return state
 
-  const debts = state.debts.map((debt) => {
-    if (debt.active) return debt
-    changed = true
-    return { ...debt, active: true }
-  })
-
-  const receivables = state.receivables.map((receivable) => {
-    if (receivable.includedInProjection) return receivable
-    changed = true
-    return { ...receivable, includedInProjection: true }
-  })
-
-  return changed ? { ...state, rules, debts, receivables } : state
+  return {
+    ...state,
+    rules: rulesChanged
+      ? state.rules.map((rule) => (rule.active ? rule : { ...rule, active: true }))
+      : state.rules,
+    debts: debtsChanged
+      ? state.debts.map((debt) => (debt.active ? debt : { ...debt, active: true }))
+      : state.debts,
+    receivables: receivablesChanged
+      ? state.receivables.map((receivable) =>
+          receivable.includedInProjection
+            ? receivable
+            : { ...receivable, includedInProjection: true },
+        )
+      : state.receivables,
+  }
 }

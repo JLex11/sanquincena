@@ -4,49 +4,13 @@ import {
   defaultBackTransition,
   NavigationContainer,
 } from 'nitro-ui-navigation'
-import { memo, useState } from 'react'
+import { type ComponentType, memo, useLayoutEffect, useState } from 'react'
 import { getTabIcon } from '../assets/icons'
 import { AppSidebarProvider } from '../components/ui'
-import { AssistantScreen } from '../screens/assistant'
-import {
-  DeudaDetalleScreen,
-  DeudaFormSheet,
-  DeudasYPorCobrarScreen,
-  PorCobrarFormSheet,
-  SimularAbonoSheet,
-} from '../screens/debts'
-import { MetaFormSheet } from '../screens/goals'
-import { HoyScreen, MarcarPagoSheet, PlanPrimaSheet } from '../screens/hoy'
-import { CierreQuincenaSheet } from '../screens/hoy/CierreQuincenaSheet'
-import { AnalizarMensajeSheet } from '../screens/inbox/AnalizarMensajeSheet'
-import { BandejaSheet } from '../screens/inbox/BandejaSheet'
-import { ConfigurarBolsilloSheet } from '../screens/movements/ConfigurarBolsilloSheet'
-import { ControlSheet } from '../screens/movements/ControlSheet'
-import { MovimientoFormSheet } from '../screens/movements/MovimientoFormSheet'
+import { HoyScreen } from '../screens/hoy/HoyScreen'
 import { MovimientosYBolsillosScreen } from '../screens/movements/MovimientosYBolsillosScreen'
-import { RespaldoJsonSheet } from '../screens/movements/RespaldoJsonSheet'
-import { TransferirBolsillosSheet } from '../screens/movements/TransferirBolsillosSheet'
-import { OnboardingScreen } from '../screens/onboarding'
-import {
-  HorasExtraSheet,
-  LiquidacionSheet,
-  PayrollConfigSheet,
-  PrestacionDetalleSheet,
-  PrestacionesScreen,
-  SalarioNetoSheet,
-  VacacionesSheet,
-} from '../screens/payroll'
-import { CreditSimulatorSheet, DeudaPlanSheet, MetasScreen, PlanScreen } from '../screens/plan'
-import { PerfilConfigScreen, RecordatoriosSheet } from '../screens/profile'
-import { ComprobanteReviewScreen } from '../screens/receipts/ComprobanteReviewScreen'
-import { ComprobantesScreen } from '../screens/receipts/ComprobantesScreen'
-import { EscanearComprobanteScreen } from '../screens/receipts/EscanearComprobanteScreen'
-import { AjustarSaldoSheet, EditarPisoSheet, WhatIfSheet } from '../screens/resumen'
-import {
-  ExcepcionPuntualSheet,
-  LineaTemporalScreen,
-  MovimientoDetalleScreen,
-} from '../screens/timeline'
+import { OnboardingScreen } from '../screens/onboarding/OnboardingScreen'
+import { PlanScreen } from '../screens/plan/PlanScreen'
 import { useFinancialPreferences, useFinancialState } from '../state/financialSelectors'
 import { ReceiptShareSync } from '../state/ReceiptShareSync'
 import { ReminderSync } from '../state/ReminderSync'
@@ -58,6 +22,8 @@ import type {
   RootStackParamList,
   RootTabParamList,
 } from './types'
+
+declare const require: (specifier: string) => Record<string, unknown>
 
 const Root = createStackNavigator<RootStackParamList>()
 const Tab = createBottomTabNavigator<RootTabParamList>()
@@ -77,6 +43,172 @@ const sheetOptions = {
   sheetGrabberVisible: true,
   sheetCornerRadius: radii['2xl'],
 }
+
+// Secondary screens and sheets are required on first mount instead of at
+// startup: the bundler turns each literal require() into lazy module init,
+// so their module graphs evaluate on first navigation, not on cold start.
+// Resumen sheets import their files directly (never the dead ResumenScreen
+// barrel). Wrapper names keep the exact symbols the navigation contracts use.
+type DeferredScreenProps = Record<string, unknown>
+type DeferredScreenComponent = ComponentType<DeferredScreenProps>
+
+function deferredScreen(load: () => DeferredScreenComponent): DeferredScreenComponent {
+  let CachedComponent: DeferredScreenComponent | undefined
+  // biome-ignore lint/correctness/noComponentHookFactories: wrappers are created once at module scope, keeping stable screen identities for the navigators
+  return function DeferredScreen(props: DeferredScreenProps) {
+    if (!CachedComponent) CachedComponent = load()
+    const Component = CachedComponent
+    return <Component {...props} />
+  }
+}
+
+const CierreQuincenaSheet = deferredScreen(
+  () =>
+    require('../screens/hoy/CierreQuincenaSheet').CierreQuincenaSheet as DeferredScreenComponent,
+)
+const MarcarPagoSheet = deferredScreen(
+  () => require('../screens/hoy/MarcarPagoSheet').MarcarPagoSheet as DeferredScreenComponent,
+)
+const PlanPrimaSheet = deferredScreen(
+  () => require('../screens/hoy/PlanPrimaSheet').PlanPrimaSheet as DeferredScreenComponent,
+)
+const AjustarSaldoSheet = deferredScreen(
+  () =>
+    require('../screens/resumen/AjustarSaldoSheet').AjustarSaldoSheet as DeferredScreenComponent,
+)
+const EditarPisoSheet = deferredScreen(
+  () => require('../screens/resumen/EditarPisoSheet').EditarPisoSheet as DeferredScreenComponent,
+)
+const WhatIfSheet = deferredScreen(
+  () => require('../screens/resumen/WhatIfSheet').WhatIfSheet as DeferredScreenComponent,
+)
+const CreditSimulatorSheet = deferredScreen(
+  () =>
+    require('../screens/plan/CreditSimulatorSheet').CreditSimulatorSheet as DeferredScreenComponent,
+)
+const DeudaPlanSheet = deferredScreen(
+  () => require('../screens/plan/DeudaPlanSheet').DeudaPlanSheet as DeferredScreenComponent,
+)
+const MetasScreen = deferredScreen(
+  () => require('../screens/plan/MetasScreen').MetasScreen as DeferredScreenComponent,
+)
+const ExcepcionPuntualSheet = deferredScreen(
+  () =>
+    require('../screens/timeline/ExcepcionPuntualSheet')
+      .ExcepcionPuntualSheet as DeferredScreenComponent,
+)
+const LineaTemporalScreen = deferredScreen(
+  () =>
+    require('../screens/timeline/LineaTemporalScreen')
+      .LineaTemporalScreen as DeferredScreenComponent,
+)
+const MovimientoDetalleScreen = deferredScreen(
+  () =>
+    require('../screens/timeline/MovimientoDetalleScreen')
+      .MovimientoDetalleScreen as DeferredScreenComponent,
+)
+const DeudaDetalleScreen = deferredScreen(
+  () =>
+    require('../screens/debts/DeudaDetalleScreen').DeudaDetalleScreen as DeferredScreenComponent,
+)
+const DeudaFormSheet = deferredScreen(
+  () => require('../screens/debts/DeudaFormSheet').DeudaFormSheet as DeferredScreenComponent,
+)
+const DeudasYPorCobrarScreen = deferredScreen(
+  () =>
+    require('../screens/debts/DeudasYPorCobrarScreen')
+      .DeudasYPorCobrarScreen as DeferredScreenComponent,
+)
+const PorCobrarFormSheet = deferredScreen(
+  () =>
+    require('../screens/debts/PorCobrarFormSheet').PorCobrarFormSheet as DeferredScreenComponent,
+)
+const SimularAbonoSheet = deferredScreen(
+  () => require('../screens/debts/SimularAbonoSheet').SimularAbonoSheet as DeferredScreenComponent,
+)
+const ConfigurarBolsilloSheet = deferredScreen(
+  () =>
+    require('../screens/movements/ConfigurarBolsilloSheet')
+      .ConfigurarBolsilloSheet as DeferredScreenComponent,
+)
+const ControlSheet = deferredScreen(
+  () => require('../screens/movements/ControlSheet').ControlSheet as DeferredScreenComponent,
+)
+const MovimientoFormSheet = deferredScreen(
+  () =>
+    require('../screens/movements/MovimientoFormSheet')
+      .MovimientoFormSheet as DeferredScreenComponent,
+)
+const RespaldoJsonSheet = deferredScreen(
+  () =>
+    require('../screens/movements/RespaldoJsonSheet').RespaldoJsonSheet as DeferredScreenComponent,
+)
+const TransferirBolsillosSheet = deferredScreen(
+  () =>
+    require('../screens/movements/TransferirBolsillosSheet')
+      .TransferirBolsillosSheet as DeferredScreenComponent,
+)
+const HorasExtraSheet = deferredScreen(
+  () => require('../screens/payroll/HorasExtraSheet').HorasExtraSheet as DeferredScreenComponent,
+)
+const LiquidacionSheet = deferredScreen(
+  () => require('../screens/payroll/LiquidacionSheet').LiquidacionSheet as DeferredScreenComponent,
+)
+const PayrollConfigSheet = deferredScreen(
+  () =>
+    require('../screens/payroll/PayrollConfigSheet').PayrollConfigSheet as DeferredScreenComponent,
+)
+const PrestacionDetalleSheet = deferredScreen(
+  () =>
+    require('../screens/payroll/PrestacionDetalleSheet')
+      .PrestacionDetalleSheet as DeferredScreenComponent,
+)
+const PrestacionesScreen = deferredScreen(
+  () =>
+    require('../screens/payroll/PrestacionesScreen').PrestacionesScreen as DeferredScreenComponent,
+)
+const SalarioNetoSheet = deferredScreen(
+  () => require('../screens/payroll/SalarioNetoSheet').SalarioNetoSheet as DeferredScreenComponent,
+)
+const VacacionesSheet = deferredScreen(
+  () => require('../screens/payroll/VacacionesSheet').VacacionesSheet as DeferredScreenComponent,
+)
+const PerfilConfigScreen = deferredScreen(
+  () =>
+    require('../screens/profile/PerfilConfigScreen').PerfilConfigScreen as DeferredScreenComponent,
+)
+const RecordatoriosSheet = deferredScreen(
+  () =>
+    require('../screens/profile/RecordatoriosSheet').RecordatoriosSheet as DeferredScreenComponent,
+)
+const AssistantScreen = deferredScreen(
+  () => require('../screens/assistant/AssistantScreen').AssistantScreen as DeferredScreenComponent,
+)
+const AnalizarMensajeSheet = deferredScreen(
+  () =>
+    require('../screens/inbox/AnalizarMensajeSheet')
+      .AnalizarMensajeSheet as DeferredScreenComponent,
+)
+const BandejaSheet = deferredScreen(
+  () => require('../screens/inbox/BandejaSheet').BandejaSheet as DeferredScreenComponent,
+)
+const ComprobanteReviewScreen = deferredScreen(
+  () =>
+    require('../screens/receipts/ComprobanteReviewScreen')
+      .ComprobanteReviewScreen as DeferredScreenComponent,
+)
+const ComprobantesScreen = deferredScreen(
+  () =>
+    require('../screens/receipts/ComprobantesScreen').ComprobantesScreen as DeferredScreenComponent,
+)
+const EscanearComprobanteScreen = deferredScreen(
+  () =>
+    require('../screens/receipts/EscanearComprobanteScreen')
+      .EscanearComprobanteScreen as DeferredScreenComponent,
+)
+const MetaFormSheet = deferredScreen(
+  () => require('../screens/goals/MetaFormSheet').MetaFormSheet as DeferredScreenComponent,
+)
 
 function HoyStack() {
   return (
@@ -370,11 +502,24 @@ const RootNavigatorContent = memo(function RootNavigatorContent({
   )
 })
 
-export function RootNavigator() {
+// Ephemeral reader: reports the initial route once (in the layout effect,
+// before paint) and unmounts, so RootNavigator itself never stays subscribed
+// to the financial state/preferences just to pick the first route.
+function InitialRouteReader({ onRoute }: { onRoute: (route: 'Onboarding' | 'MainTabs') => void }) {
   const state = useFinancialState()
   const preferences = useFinancialPreferences()
-  const [initialRouteName] = useState<'Onboarding' | 'MainTabs'>(() =>
-    !state.initialized && !preferences.onboardingDismissed ? 'Onboarding' : 'MainTabs',
-  )
+  const initialRouteName: 'Onboarding' | 'MainTabs' =
+    !state.initialized && !preferences.onboardingDismissed ? 'Onboarding' : 'MainTabs'
+  useLayoutEffect(() => {
+    onRoute(initialRouteName)
+  }, [initialRouteName, onRoute])
+  return null
+}
+
+export function RootNavigator() {
+  const [initialRouteName, setInitialRouteName] = useState<'Onboarding' | 'MainTabs' | null>(null)
+  if (initialRouteName === null) {
+    return <InitialRouteReader onRoute={setInitialRouteName} />
+  }
   return <RootNavigatorContent initialRouteName={initialRouteName} />
 }

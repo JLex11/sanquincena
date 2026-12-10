@@ -16,7 +16,7 @@ import type {
   ScreenRouteProp,
   StackNavigationProp,
 } from '../../navigation/types'
-import { useFinancialStore } from '../../state/FinancialStore'
+import { useFinancialState, useTodayISO } from '../../state/financialSelectors'
 import { type InboxReceipt, useInboxActions } from '../../state/inboxActions'
 import {
   findRegisteredDuplicate,
@@ -112,7 +112,8 @@ export function AnalizarMensajeSheet({
   navigation: StackNavigationProp<RootStackParamList, 'AnalizarMensajeSheet'>
   route: ScreenRouteProp<RootStackParamList, 'AnalizarMensajeSheet'>
 }) {
-  const { state, todayISO } = useFinancialStore()
+  const state = useFinancialState()
+  const todayISO = useTodayISO()
   const { confirm, confirmCardPurchase, confirmCardPayment, undo } = useInboxActions()
   const { colors, spacing, typography, fonts } = useTheme()
 

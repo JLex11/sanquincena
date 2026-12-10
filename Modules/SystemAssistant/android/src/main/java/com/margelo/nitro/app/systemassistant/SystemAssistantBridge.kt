@@ -87,6 +87,10 @@ object SystemAssistantBridge {
     return File(dir, PENDING_FILE_NAME)
   }
 
+  /** Path of the pending queue without creating the directory (read fast-paths). */
+  private fun pendingFilePath(context: Context): File =
+    File(File(context.filesDir, DIRECTORY_NAME), PENDING_FILE_NAME)
+
   fun publishSnapshotJson(context: Context, snapshotJson: String) {
     preferences(context).edit().putString(KEY_SNAPSHOT_JSON, snapshotJson).apply()
   }
@@ -186,6 +190,9 @@ object SystemAssistantBridge {
   }
 
   fun takePendingCommandsJson(context: Context): String {
+    // The common case (JS polls on every resume) has no queue file at all:
+    // skip mkdirs() and the lock instead of touching the filesystem.
+    if (!pendingFilePath(context).exists()) return "[]"
     synchronized(lock) {
       val file = pendingFile(context)
       val items = prunePending(readPendingObjectsLocked(file))

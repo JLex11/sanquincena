@@ -7,6 +7,11 @@ import type { ChatCandidate, DraftCandidate, MarkPaidCandidate, MovementDraft } 
 const RULE_MATCH_THRESHOLD = 0.6
 const PAST_WINDOW_DAYS = 31
 const FUTURE_WINDOW_DAYS = 15
+// Occurrences are generated over a wider span than the search windows above
+// so an exception override near the window edge still resolves, without
+// materializing a full year of schedule per rule.
+const GENERATION_PAST_DAYS = 120
+const GENERATION_FUTURE_DAYS = 90
 
 const TITLE_STOPWORDS = new Set([
   'de',
@@ -65,23 +70,56 @@ export interface ResolveContext {
   todayISO: string
 }
 
-function normalizeWords(value: string): string[] {
-  return tokenizeNormalized(normalizeText(value).text)
+function wordsFromNormalizedText(text: string): string[] {
+  return tokenizeNormalized(text)
     .map((token) => token.text)
     .filter((token) => token.length > 2 && !TITLE_STOPWORDS.has(token))
 }
 
-function sameTitle(a: string, b: string): boolean {
-  return normalizeText(a).text === normalizeText(b).text
+function normalizeWords(value: string): string[] {
+  return wordsFromNormalizedText(normalizeText(value).text)
+}
+
+interface NormalizedRuleTitle {
+  title: string
+  category: string
+  text: string
+  categoryText: string
+  words: ReadonlySet<string>
+}
+
+/**
+ * Normalized rule titles/categories are reused across candidates and
+ * keystrokes. Keyed by the rule object; the raw title/category are part of
+ * the entry so an in-place mutation simply rebuilds it.
+ */
+const normalizedRuleTitleCache = new WeakMap<MovementRule, NormalizedRuleTitle>()
+
+function normalizedRuleTitle(rule: MovementRule): NormalizedRuleTitle {
+  const cached = normalizedRuleTitleCache.get(rule)
+  if (cached !== undefined && cached.title === rule.title && cached.category === rule.category) {
+    return cached
+  }
+  const text = normalizeText(rule.title).text
+  const entry: NormalizedRuleTitle = {
+    title: rule.title,
+    category: rule.category,
+    text,
+    categoryText: normalizeText(rule.category).text,
+    words: new Set(wordsFromNormalizedText(text)),
+  }
+  normalizedRuleTitleCache.set(rule, entry)
+  return entry
 }
 
 /**
  * Containment-style overlap: "arriendo" vs "arriendo apartamento" counts as a
  * strong match, while a shared generic token does not dominate a longer title.
  */
-function titleOverlap(a: string, b: string): number {
-  const left = new Set(normalizeWords(a))
-  const right = new Set(normalizeWords(b))
+function titleOverlapWords(
+  left: ReadonlySet<string>,
+  right: ReadonlySet<string>,
+): number {
   if (left.size === 0 || right.size === 0) return 0
   let shared = 0
   for (const token of left) {
@@ -91,9 +129,13 @@ function titleOverlap(a: string, b: string): number {
 }
 
 function ruleDatesAround(rule: MovementRule, todayISO: string): string[] {
-  // A broad window is filtered by findNearestOccurrence; sharing the schedule
-  // keeps weekly, biweekly, monthly and semiannual rules on the same calendar.
-  return ruleOccurrenceDatesBetween(rule, addDaysISO(todayISO, -366), addDaysISO(todayISO, 366))
+  // Sharing the schedule keeps weekly, biweekly, monthly and semiannual rules
+  // on the same calendar; findNearestOccurrence only keeps [-31, +15] days.
+  return ruleOccurrenceDatesBetween(
+    rule,
+    addDaysISO(todayISO, -GENERATION_PAST_DAYS),
+    addDaysISO(todayISO, GENERATION_FUTURE_DAYS),
+  )
 }
 
 interface Occurrence {
@@ -107,33 +149,29 @@ export function findNearestOccurrence(
   state: FinancialState,
   todayISO: string,
 ): Occurrence | null {
-  const occurrences: Occurrence[] = []
+  // Single pass tracking the closest past and future candidates; ISO dates
+  // compare correctly as strings, and strict comparisons keep the first
+  // occurrence when two share the same effective date.
+  let bestPast: Occurrence | undefined
+  let bestFuture: Occurrence | undefined
   for (const originalDateISO of ruleDatesAround(rule, todayISO)) {
     const key = `${rule.id}:${originalDateISO}`
     if (state.paidOccurrenceKeys[key] === true) continue
     const exception = state.exceptions[key]
     if (exception?.skipped) continue
     const dateISO = exception?.overrideDateISO ?? originalDateISO
-    occurrences.push({ key, dateISO })
+    const days = daysBetweenISO(todayISO, dateISO)
+    if (days <= 0 && days >= -PAST_WINDOW_DAYS) {
+      if (bestPast === undefined || dateISO > bestPast.dateISO) {
+        bestPast = { key, dateISO }
+      }
+    } else if (days > 0 && days <= FUTURE_WINDOW_DAYS) {
+      if (bestFuture === undefined || dateISO < bestFuture.dateISO) {
+        bestFuture = { key, dateISO }
+      }
+    }
   }
-
-  const past = occurrences
-    .filter((item) => {
-      const days = daysBetweenISO(todayISO, item.dateISO)
-      return days <= 0 && days >= -PAST_WINDOW_DAYS
-    })
-    .sort((a, b) => b.dateISO.localeCompare(a.dateISO))
-
-  if (past.length > 0) return past[0]!
-
-  const future = occurrences
-    .filter((item) => {
-      const days = daysBetweenISO(todayISO, item.dateISO)
-      return days > 0 && days <= FUTURE_WINDOW_DAYS
-    })
-    .sort((a, b) => a.dateISO.localeCompare(b.dateISO))
-
-  return future[0] ?? null
+  return bestPast ?? bestFuture ?? null
 }
 
 interface RuleMatch {
@@ -143,6 +181,8 @@ interface RuleMatch {
 
 export function matchRule(draft: MovementDraft, rules: readonly MovementRule[]): RuleMatch | null {
   if (!draft.title) return null
+  const draftWords = new Set(normalizeWords(draft.title))
+  const draftCategoryText = draft.category ? normalizeText(draft.category).text : undefined
   let best: RuleMatch | null = null
 
   for (const rule of rules) {
@@ -150,16 +190,13 @@ export function matchRule(draft: MovementDraft, rules: readonly MovementRule[]):
     // A different explicit amount is a new movement, not the scheduled bill.
     // Without an amount, the title match is enough to offer "mark as paid".
     if (draft.amount !== undefined && draft.amount !== rule.amount) continue
-    const overlap = titleOverlap(draft.title, rule.title)
+    const ruleTitle = normalizedRuleTitle(rule)
+    const overlap = titleOverlapWords(draftWords, ruleTitle.words)
     if (overlap < RULE_MATCH_THRESHOLD) continue
 
     let score = overlap * 0.65
     if (draft.amount !== undefined && draft.amount === rule.amount) score += 0.25
-    if (
-      draft.category &&
-      rule.category &&
-      normalizeText(draft.category).text === normalizeText(rule.category).text
-    ) {
+    if (draftCategoryText !== undefined && rule.category && draftCategoryText === ruleTitle.categoryText) {
       score += 0.1
     }
 
@@ -176,8 +213,9 @@ function inferCategoryFromHistory(draft: MovementDraft, state: FinancialState): 
   const title = draft.title?.trim()
   if (!title) return undefined
 
+  const titleText = normalizeText(title).text
   const exact = state.rules.find(
-    (rule) => rule.active && rule.category && sameTitle(rule.title, title),
+    (rule) => rule.active && rule.category && normalizedRuleTitle(rule).text === titleText,
   )
   if (exact?.category) return exact.category
 
@@ -187,7 +225,13 @@ function inferCategoryFromHistory(draft: MovementDraft, state: FinancialState): 
   const counts = new Map<string, number>()
   for (const rule of state.rules) {
     if (!rule.active || !rule.category) continue
-    const shared = normalizeWords(rule.title).some((token) => words.has(token))
+    let shared = false
+    for (const token of normalizedRuleTitle(rule).words) {
+      if (words.has(token)) {
+        shared = true
+        break
+      }
+    }
     if (!shared) continue
     counts.set(rule.category, (counts.get(rule.category) ?? 0) + 1)
   }
@@ -206,14 +250,17 @@ function inferCategoryFromHistory(draft: MovementDraft, state: FinancialState): 
 function findDuplicate(draft: MovementDraft, state: FinancialState): MovementRule | undefined {
   const title = draft.title?.trim()
   if (!title || draft.amount === undefined || !draft.startDateISO) return undefined
+  const titleText = normalizeText(title).text
+  const titleWords = new Set(normalizeWords(title))
   return state.rules.find((rule) => {
     if (!rule.active || rule.kind !== draft.kind || rule.amount !== draft.amount) return false
-    if (rule.startDateISO === draft.startDateISO && sameTitle(rule.title, title)) return true
+    const ruleTitle = normalizedRuleTitle(rule)
+    if (rule.startDateISO === draft.startDateISO && ruleTitle.text === titleText) return true
     if (draft.frequency === 'once' || rule.frequency === 'once') return false
     return (
-      sameTitle(rule.title, title) ||
+      ruleTitle.text === titleText ||
       (rule.frequency === draft.frequency &&
-        titleOverlap(rule.title, title) >= RULE_MATCH_THRESHOLD)
+        titleOverlapWords(ruleTitle.words, titleWords) >= RULE_MATCH_THRESHOLD)
     )
   })
 }

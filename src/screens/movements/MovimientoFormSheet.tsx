@@ -38,7 +38,7 @@ import type {
   ScreenRouteProp,
   StackNavigationProp,
 } from '../../navigation/types'
-import { useFinancialStore } from '../../state/FinancialStore'
+import { useFinancialActions, useFinancialState, useTodayISO } from '../../state/financialSelectors'
 import { useRecurrence } from '../../state/RecurrenceStore'
 import { useTheme } from '../../theme/tokens'
 import {
@@ -92,7 +92,9 @@ function isValidPaymentDay(value: number): boolean {
 }
 
 export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetProps) {
-  const { state, todayISO, upsertRule, deleteRule, recordCardPurchase } = useFinancialStore()
+  const state = useFinancialState()
+  const todayISO = useTodayISO()
+  const { upsertRule, deleteRule, recordCardPurchase } = useFinancialActions()
   const { colors, fonts, radii, spacing, typography } = useTheme()
   const existing = state.rules.find((item) => item.id === route.params?.ruleId)
   const draft: MovementDraft | undefined = route.params?.draft
@@ -188,7 +190,7 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
     return () => navigation.setOptions({ onAndroidBackPress: undefined })
   }, [context, navigation, pickerEnabled, showTemplatePicker])
 
-  const { draftFor, accept } = useRecurrence()
+  const { draftFor, accept } = useRecurrence({ enabled: false })
   const hasMatchingRecurringRule = useMemo(
     () =>
       existing === undefined &&

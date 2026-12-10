@@ -1,6 +1,5 @@
 package com.sanquincena
 
-import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
@@ -11,59 +10,21 @@ import com.margelo.nitro.app.quickaddoverlay.QuickAddOverlayService
 import com.margelo.nitro.app.reminders.ReminderResumeBridge
 import com.margelo.nitro.app.receiptscanner.ReceiptShareBridge
 import com.margelo.nitro.app.systemassistant.SystemAssistantResumeBridge
-import com.margelo.nitro.storage.StorageModule
 import com.margelo.nitroui.runtime.NitroActivity
-import com.tencent.mmkv.MMKV
-import com.tencent.mmkv.MMKVLogLevel
-import org.json.JSONObject
-import java.security.MessageDigest
 
 class MainActivity : NitroActivity() {
   companion object {
     /** NitroUI's launch extra that tells the overlay process where the dev server is. */
     private const val DEV_SERVER_URL_EXTRA = "NitroUIDevServerURL"
-
-    /** The JavaScript store that holds `AppPreferences` (see `src/storage/kv.ts`). */
-    private const val MAIN_STORE_ID = "sanquincena.main"
-    private const val PREFERENCES_KEY = "sanquincena:preferences"
-    private const val THEME_MODE_KEY = "themeMode"
-
-    /**
-     * Nitro's MMKV wrapper names its files after the SHA-256 of the JavaScript
-     * store id, so the native side can open the same file before JavaScript runs.
-     */
-    private val mainStoreFile: String by lazy {
-      val digest = MessageDigest.getInstance("SHA-256")
-        .digest(MAIN_STORE_ID.toByteArray())
-        .joinToString("") { byte -> "%02x".format(byte) }
-      "nitro-ui-storage-" + digest
-    }
-
-    private fun storedThemeMode(context: Context): String = runCatching {
-      StorageModule.initialize(context)
-      // MMKV logs dozens of lines per launch; they are useful in development
-      // but pure I/O on the main thread in production. The level resets when
-      // the native library initializes, so it has to be set afterwards.
-      MMKV.setLogLevel(MMKVLogLevel.LevelNone)
-      val store = MMKV.mmkvWithID(mainStoreFile, MMKV.MULTI_PROCESS_MODE)
-        ?: return@runCatching "auto"
-      val raw = store.getString(PREFERENCES_KEY, null) ?: return@runCatching "auto"
-      JSONObject(raw).optString(THEME_MODE_KEY, "auto")
-    }.getOrDefault("auto")
-
-    private fun nightModeFor(themeMode: String): Int = when (themeMode) {
-      "light" -> AppCompatDelegate.MODE_NIGHT_NO
-      "dark" -> AppCompatDelegate.MODE_NIGHT_YES
-      else -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
-    }
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
-    // AppCompat recreates the Activity when the night mode changes after the
-    // Activity exists. The app stores the user's choice, so apply it first:
-    // the Window, the splash screen and the first layout are already themed
-    // and JavaScript never has to recreate the Activity on a cold start.
-    AppCompatDelegate.setDefaultNightMode(nightModeFor(storedThemeMode(this)))
+    // SanQuincenaApplication.onCreate() already sets the night mode before
+    // attachBaseContext() runs; re-sync here in case preferences changed while
+    // the process stayed alive without an Activity.
+    AppCompatDelegate.setDefaultNightMode(
+      SanQuincenaApplication.nightModeFor(SanQuincenaApplication.storedThemeMode(this)),
+    )
     super.onCreate(savedInstanceState)
     // The share sheet opens SanQuincena here; the bridge imports the images off
     // the main thread and queues them for JS.
@@ -109,6 +70,7 @@ class MainActivity : NitroActivity() {
 
   override fun onStop() {
     QuickAddOverlayService.broadcastAppForeground(this, false)
+    SanQuincenaApplication.syncSystemNightMode(this)
     super.onStop()
   }
 }

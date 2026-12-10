@@ -29,42 +29,48 @@ export function HomeWidgetSync() {
   const todayISO = useTodayISO()
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: todayISO is a deliberate clock trigger so "Actualizado" refreshes even when the amounts did not change.
-  const payload = useMemo(
-    () =>
-      JSON.stringify(
-        buildHomeWidgetSnapshot({
-          perDay: safe.perDay,
-          totalBalance: safe.totalBalance,
-          daysUntilNextPayday: safe.daysUntilNextPayday,
-          nextPaydayISO: safe.nextPaydayISO,
-          status: safe.status,
-        }),
-      ),
-    [
-      safe.daysUntilNextPayday,
-      safe.nextPaydayISO,
-      safe.perDay,
-      safe.status,
-      safe.totalBalance,
-      todayISO,
-    ],
-  )
+  const payloadInfo = useMemo(() => {
+    const snapshot = buildHomeWidgetSnapshot({
+      perDay: safe.perDay,
+      totalBalance: safe.totalBalance,
+      daysUntilNextPayday: safe.daysUntilNextPayday,
+      nextPaydayISO: safe.nextPaydayISO,
+      status: safe.status,
+    })
+    return {
+      json: JSON.stringify(snapshot),
+      // Content key excludes the "Actualizado hh:mm" stamp: commits that
+      // leave every displayed amount untouched must not re-cross the bridge.
+      key: JSON.stringify({ ...snapshot, updatedAtText: '' }),
+    }
+  }, [
+    safe.daysUntilNextPayday,
+    safe.nextPaydayISO,
+    safe.perDay,
+    safe.status,
+    safe.totalBalance,
+    todayISO,
+  ])
 
   const initialized = state.initialized
   const publishedOnce = useRef(false)
+  const lastPublishedKeyRef = useRef<string | null>(null)
   useEffect(() => {
     if (!supported) return
     // Touch the revision so it stays the explicit "state changed" signal.
     if (stateRevision < 0) return
     const publish = () => {
+      const key = initialized ? payloadInfo.key : ''
+      if (key === lastPublishedKeyRef.current) return
       try {
         if (initialized) {
-          widget.update(payload)
+          widget.update(payloadInfo.json)
         } else {
           // Before onboarding there is no real available: show the widget's
           // empty state instead of publishing misleading zeros.
           widget.clear()
         }
+        lastPublishedKeyRef.current = key
       } catch {
         // A stale native build should never break the UI.
       }
@@ -77,7 +83,7 @@ export function HomeWidgetSync() {
       publishedOnce.current = true
       publish()
     })
-  }, [initialized, payload, stateRevision, supported, widget])
+  }, [initialized, payloadInfo, stateRevision, supported, widget])
 
   return null
 }

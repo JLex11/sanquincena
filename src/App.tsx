@@ -1,8 +1,8 @@
 import { BackupFiles } from 'app-backupfiles'
 import { QuickAddOverlay } from 'app-quickaddoverlay'
 import { Platform } from 'nitro-ui-core'
-import { Appearance, Text, useColorScheme, useSafeAreaInsets, View } from 'nitro-ui-renderer'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
+import { useEffect, useMemo, useState } from 'react'
 import { describeBackupFileError } from './components/backupError'
 import { AppKeyboardInsetProvider, Button, Card } from './components/ui'
 import { formatSpanishDate } from './domain/format'
@@ -21,35 +21,10 @@ import { clearMovementRegistry } from './state/movementRegistry'
 import { ReceiptProvider, useReceipts } from './state/ReceiptStore'
 import { RecurrenceProvider } from './state/RecurrenceStore'
 import { SystemAssistantSync } from './state/SystemAssistantSync'
+import { ApplyTheme } from './theme/ApplyTheme'
 import { useTheme } from './theme/tokens'
 
-export function ApplyTheme() {
-  const preferences = useFinancialPreferences()
-  const scheme = useColorScheme()
-  const appliedMode = useRef(preferences.themeMode)
-
-  // iOS applies the override from JavaScript, so it must run on every mount.
-  useLayoutEffect(() => {
-    if (Platform.OS !== 'ios') return
-    Appearance.setColorScheme(preferences.themeMode)
-  }, [preferences.themeMode])
-
-  // Android applies the stored mode natively in MainActivity before the
-  // Activity exists, so a cold start never recreates it. Only a mode the
-  // native side did not see (a failed read or a user change) is applied here.
-  useLayoutEffect(() => {
-    if (Platform.OS !== 'android') return
-    const mode = preferences.themeMode
-    if (appliedMode.current === mode) {
-      if (mode !== 'auto' && scheme !== mode) Appearance.setColorScheme(mode)
-      return
-    }
-    appliedMode.current = mode
-    Appearance.setColorScheme(mode)
-  }, [preferences.themeMode, scheme])
-
-  return null
-}
+export { ApplyTheme } from './theme/ApplyTheme'
 
 function QuickAddDataSync() {
   const { reloadFromStorage } = useFinancialActions()

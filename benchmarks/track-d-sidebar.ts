@@ -17,7 +17,10 @@
  * `stressState.budgets` are undefined; `FinancialState.budgets` is
  * optional), so case 1 uses the small local sample list below. Case 2 uses
  * a stable empty array, which exercises the `budgets.length === 0` gate in
- * `buildSidebarSummary` (EMPTY_BUDGET_OVERVIEW, no budget sweep).
+ * `buildSidebarSummary` (EMPTY_BUDGET_OVERVIEW, no budget sweep). Case 3
+ * runs over the 10k ledger with a monthly salary rule added, so
+ * `resolvePayCycle` yields previous paydays and the closing sweep is
+ * active alongside 5 budgets.
  *
  * Self-contained harness in the track-b/track-c style (no benchmarks/lib.ts).
  * Run with: bun benchmarks/track-d-sidebar.ts
@@ -29,7 +32,7 @@ import { daysInTwelveMonthHorizon } from '../src/domain/format'
 import { resolvePayCycle } from '../src/domain/payCycle'
 import { projectCashFlow } from '../src/domain/projection'
 import { computeSafeToSpend } from '../src/domain/safeToSpend'
-import type { Budget } from '../src/domain/types'
+import type { Budget, FinancialState } from '../src/domain/types'
 import { buildSidebarSummary, type SidebarSummaryInputs } from '../src/state/sidebarSummary'
 import { buildLedgerState, stressState, TODAY_ISO } from './fixtures'
 
@@ -53,6 +56,33 @@ const SAMPLE_BUDGETS: readonly Budget[] = [
 // Stable empty reference: SidebarSummaryInputs compare budgets by identity,
 // and the app passes a stable list, never a fresh literal per call.
 const EMPTY_BUDGETS: readonly Budget[] = []
+
+const ACTIVE_BUDGETS: readonly Budget[] = [
+  ...SAMPLE_BUDGETS,
+  { category: 'Salud', monthlyLimit: 250_000 },
+]
+
+/** Adds a monthly salary rule so the cycle has previous paydays (closing). */
+function stateWithSalaryCycle(base: FinancialState): FinancialState {
+  return {
+    ...base,
+    rules: [
+      ...base.rules,
+      {
+        id: 'bench-salary',
+        title: 'Salario',
+        kind: 'income',
+        amount: 2_600_000,
+        frequency: 'monthly',
+        startDateISO: '2025-01-15',
+        dayOfMonth: 15,
+        pocketId: 'operating',
+        category: 'Ingresos',
+        active: true,
+      },
+    ],
+  }
+}
 
 function makeInputs(
   state: SidebarSummaryInputs['state'],
@@ -110,6 +140,10 @@ function measure(run: () => unknown): Stats {
 
 const stressInputs = makeInputs(stressState, SAMPLE_BUDGETS)
 const ledgerInputs = makeInputs(buildLedgerState(LEDGER_ENTRIES), EMPTY_BUDGETS)
+const ledgerClosingInputs = makeInputs(
+  stateWithSalaryCycle(buildLedgerState(LEDGER_ENTRIES)),
+  ACTIVE_BUDGETS,
+)
 
 // Old separate combo on the same stress inputs: each derivation rebuilds
 // commitments from events on its own (no prebuilt list), plus the budget
@@ -148,6 +182,11 @@ const cases: Case[] = [
     run: () => buildSidebarSummary(ledgerInputs),
   },
   {
+    name: 'buildSidebarSummary · ledger 10k · closing+budgets (sweeps)',
+    path: 'closing sweep + budgets sweep on 10k ledger',
+    run: () => buildSidebarSummary(ledgerClosingInputs),
+  },
+  {
     name: 'old separate combo · stress (no prebuilt)',
     path: 'buildCommitments + computeSafeToSpend + buildClosingSummary + buildBudgetOverview',
     run: () => oldSeparateCombo(stressInputs),
@@ -182,8 +221,9 @@ console.log(
 )
 describe('case 1 path', stressInputs)
 describe('case 2 path', ledgerInputs)
+describe('case 3 path', ledgerClosingInputs)
 console.log(
-  'note: closing=null on both fixtures (the detected cycle yields no previous paydays, so the closing ledger sweep is skipped) — case 2 times the budgets=[] gate, not a 10k ledger sweep',
+  'note: closing=null on cases 1-2 (the detected cycle yields no previous paydays, so the closing ledger sweep is skipped) — case 2 times the budgets=[] gate; case 3 forces a salary cycle so the closing sweep runs over the 10k ledger next to 5 budgets',
 )
 console.log('')
 

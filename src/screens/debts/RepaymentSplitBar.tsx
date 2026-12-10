@@ -1,5 +1,5 @@
 import { View } from 'nitro-ui-renderer'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { memo } from 'react'
 import { useTheme } from '../../theme/tokens'
 
 export interface RepaymentSplitBarProps {
@@ -10,57 +10,22 @@ export interface RepaymentSplitBarProps {
 }
 
 const BAR_HEIGHT = 6
-const SHARE_EPSILON = 0.0005
-
-function easeOutCubic(progress: number): number {
-  return 1 - (1 - progress) ** 3
-}
 
 /**
- * Split of the next installment between principal and interest. The share grows
- * on mount and retargets after a payment; only this bar re-renders per frame.
+ * Split of the next installment between principal and interest. The bar paints
+ * its final share directly: mounting one bar per debt used to schedule a
+ * parallel rAF + setState loop per bar (60 commits/s each), and the split is a
+ * plain proportion, so there is no motion worth animating per frame.
  */
-export function RepaymentSplitBar({ capitalShare, negative = false }: RepaymentSplitBarProps) {
-  const { colors, motion, radii } = useTheme()
+export const RepaymentSplitBar = memo(function RepaymentSplitBar({
+  capitalShare,
+  negative = false,
+}: RepaymentSplitBarProps) {
+  const { colors, radii } = useTheme()
   const target = Number.isFinite(capitalShare) ? Math.min(1, Math.max(0, capitalShare)) : 0
 
-  const [share, setShare] = useState(0)
-  const shareRef = useRef(0)
-  const frameRef = useRef<number | null>(null)
-  const hasAnimatedRef = useRef(false)
-
-  useLayoutEffect(() => {
-    const from = shareRef.current
-    if (Math.abs(target - from) < SHARE_EPSILON) return
-    if (frameRef.current !== null) cancelAnimationFrame(frameRef.current)
-    const initial = !hasAnimatedRef.current
-    hasAnimatedRef.current = true
-    const durationMs = Math.max(1, (initial ? motion.surfaceEnter : motion.stateChange) * 1000)
-    const start = Date.now()
-    const step = () => {
-      const progress = Math.min(1, (Date.now() - start) / durationMs)
-      const next = from + (target - from) * easeOutCubic(progress)
-      shareRef.current = next
-      setShare(next)
-      if (progress < 1) {
-        frameRef.current = requestAnimationFrame(step)
-        return
-      }
-      frameRef.current = null
-      shareRef.current = target
-      setShare(target)
-    }
-    frameRef.current = requestAnimationFrame(step)
-  }, [motion.stateChange, motion.surfaceEnter, target])
-
-  useEffect(() => {
-    return () => {
-      if (frameRef.current !== null) cancelAnimationFrame(frameRef.current)
-    }
-  }, [])
-
-  // Rounded to two decimals so the layout string stays stable between frames.
-  const capitalWidth = `${Math.round(share * 10000) / 100}%` as const
+  // Rounded to two decimals so the layout string stays stable between renders.
+  const capitalWidth = `${Math.round(target * 10000) / 100}%` as const
 
   return (
     <View
@@ -82,4 +47,4 @@ export function RepaymentSplitBar({ capitalShare, negative = false }: RepaymentS
       />
     </View>
   )
-}
+})

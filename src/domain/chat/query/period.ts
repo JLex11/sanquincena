@@ -407,11 +407,12 @@ export function parseQueryPeriod(
   text: string,
   todayISO: string,
   defaultDirection: QueryDirection = 'current',
+  alreadyNormalized = false,
 ): QueryPeriod | null {
   const today = parseISODate(todayISO)
   if (!today) return null
 
-  const normalized = normalizeText(text)
+  const normalized = alreadyNormalized ? text : normalizeText(text)
   if (normalized === '') return null
 
   const explicit = parseExplicitRange(normalized, today, todayISO, defaultDirection)

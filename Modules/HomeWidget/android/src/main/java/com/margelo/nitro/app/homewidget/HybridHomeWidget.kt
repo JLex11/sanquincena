@@ -38,10 +38,11 @@ class HybridHomeWidget : HybridHomeWidgetSpec() {
   override fun isSupported(): Boolean = true
 
   override fun update(snapshotJson: String) {
-    HomeWidgetContract.prefs(context)
-      .edit()
-      .putString(HomeWidgetContract.KEY_SNAPSHOT, snapshotJson)
-      .apply()
+    val prefs = HomeWidgetContract.prefs(context)
+    // JS publishes after every state revision; an identical snapshot needs no
+    // SharedPreferences write and no AppWidgetManager update broadcast.
+    if (prefs.getString(HomeWidgetContract.KEY_SNAPSHOT, null) == snapshotJson) return
+    prefs.edit().putString(HomeWidgetContract.KEY_SNAPSHOT, snapshotJson).apply()
     HomeWidgetContract.refresh(context)
   }
 

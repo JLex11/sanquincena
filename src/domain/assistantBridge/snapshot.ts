@@ -45,11 +45,15 @@ function roundCOP(value: number): number {
 
 function collectCategories(state: FinancialState): string[] {
   const seen = new Set<string>()
+  // Exact duplicates are common in a long ledger; skip the case fold for them.
+  const rawSeen = new Set<string>()
   const result: string[] = []
   const add = (raw: string | undefined) => {
     const trimmed = raw?.trim()
     if (!trimmed) return
-    const key = trimmed.toLocaleLowerCase()
+    if (rawSeen.has(trimmed)) return
+    rawSeen.add(trimmed)
+    const key = trimmed.toLowerCase()
     if (seen.has(key)) return
     seen.add(key)
     result.push(trimmed)

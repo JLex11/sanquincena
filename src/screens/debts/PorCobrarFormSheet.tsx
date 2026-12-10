@@ -20,7 +20,7 @@ import type {
   ScreenRouteProp,
   StackNavigationProp,
 } from '../../navigation/types'
-import { useFinancialStore } from '../../state/FinancialStore'
+import { useFinancialActions, useFinancialState, useTodayISO } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
 import {
   MovementCalendar,
@@ -123,8 +123,9 @@ function CollectionChoice({
 }
 
 export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProps) {
-  const { state, todayISO, upsertReceivable, deleteReceivable, markReceivableCollected } =
-    useFinancialStore()
+  const state = useFinancialState()
+  const todayISO = useTodayISO()
+  const { upsertReceivable, deleteReceivable, markReceivableCollected } = useFinancialActions()
   const { colors, spacing, typography } = useTheme()
   const existing = state.receivables.find((item) => item.id === route.params?.receivableId)
   const prefill = route.params?.prefill

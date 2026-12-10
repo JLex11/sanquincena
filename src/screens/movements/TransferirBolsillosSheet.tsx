@@ -25,7 +25,7 @@ import type {
   ScreenRouteProp,
   StackNavigationProp,
 } from '../../navigation/types'
-import { useFinancialStore } from '../../state/FinancialStore'
+import { useFinancialActions, useFinancialState } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
 import { FrequencyPicker } from './MovementPickers'
 
@@ -143,7 +143,8 @@ function PocketRow({
 }
 
 export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsillosSheetProps) {
-  const { state, transferBetweenPockets } = useFinancialStore()
+  const state = useFinancialState()
+  const { transferBetweenPockets } = useFinancialActions()
   const { colors, radii, spacing, typography, fonts } = useTheme()
   const prefill = route.params?.prefill
   const active = activePockets(state)

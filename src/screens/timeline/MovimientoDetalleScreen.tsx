@@ -17,7 +17,11 @@ import type {
   StackNavigationProp,
   TimelineStackParamList,
 } from '../../navigation/types'
-import { useFinancialStore } from '../../state/FinancialStore'
+import {
+  useFinancialActions,
+  useFinancialState,
+  useProjection,
+} from '../../state/financialSelectors'
 import { hairlineBorderLayout, hairlineBorderStyle, useTheme } from '../../theme/tokens'
 
 export interface MovimientoDetalleScreenProps {
@@ -129,15 +133,15 @@ export function MovimientoDetalleScreen({
   const insets = useSafeAreaInsets()
   const { colors, radii, spacing, typography, fonts } = useTheme()
   const [operationError, setOperationError] = useState<string | undefined>()
+  const state = useFinancialState()
+  const fullYearProjection = useProjection('year')
+  const projection = useProjection()
   const {
-    state,
-    fullYearProjection,
-    projection,
     toggleOccurrencePaid,
     setOccurrenceException,
     removeOccurrenceException,
     markReceivableCollected,
-  } = useFinancialStore()
+  } = useFinancialActions()
 
   const event =
     fullYearProjection.timelineEvents.find((e) => e.key === occurrenceKey) ??

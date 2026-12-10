@@ -3,13 +3,14 @@ import {
   type ReactNode,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useRef,
   useState,
   useSyncExternalStore,
 } from 'react'
 import type { MovementDraft } from '../domain/chat/types'
-import { addDaysISO } from '../domain/format'
+import { addDaysISO, todayISODate } from '../domain/format'
 import { detectRecurrencePatterns } from '../domain/recurrence/detect'
 import { draftFromPattern, matchRecurrencePatterns } from '../domain/recurrence/suggest'
 import {
@@ -52,6 +53,8 @@ export interface RecurrenceCache {
   getSnapshot: () => RecurrenceView
   subscribe: (listener: () => void) => () => void
   notify: () => void
+  /** Latest todayISO fed by the provider, without subscribing the caller. */
+  getTodayISO: () => string
 }
 
 /**
@@ -118,6 +121,9 @@ export function createRecurrenceCache(
     },
     notify(): void {
       for (const listener of listeners) listener()
+    },
+    getTodayISO(): string {
+      return inputs?.todayISO ?? todayISODate()
     },
   }
 }
@@ -219,6 +225,14 @@ export function RecurrenceProvider({ children, store: propStore }: RecurrencePro
     [recordDecision, todayISO],
   )
 
+  // Consumers subscribe to the cache, not to the financial revision/day:
+  // after each commit we publish the new inputs here and React re-reads the
+  // snapshot, which re-detects only when its key actually changed.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the listed inputs are the publication trigger; notify() reads them from the cache
+  useEffect(() => {
+    cache.notify()
+  }, [cache, state, stateRevision, todayISO, decisions])
+
   const value = useMemo<RecurrenceStoreContextValue>(
     () => ({ cache, snooze, dismiss, accept }),
     [cache, snooze, dismiss, accept],
@@ -233,6 +247,12 @@ function emptyRecurrenceView(): RecurrenceView {
   return EMPTY_RECURRENCE_VIEW
 }
 
+function emptySubscribe(): () => void {
+  return () => {}
+}
+
+function noopAction(): void {}
+
 export interface UseRecurrenceOptions {
   /**
    * False while the owner screen is hidden. Detection is skipped entirely
@@ -242,26 +262,71 @@ export interface UseRecurrenceOptions {
   enabled?: boolean
 }
 
+export interface RecurrenceActions {
+  matchDraft: (query: DraftQuery) => RecurrenceMatch[]
+  draftFor: (pattern: RecurrencePattern) => MovementDraft
+  snooze: (patternKey: string) => void
+  dismiss: (patternKey: string) => void
+  accept: (patternKey: string, ruleId: string) => void
+}
+
+function draftForPattern(
+  context: RecurrenceStoreContextValue | null,
+  pattern: RecurrencePattern,
+): MovementDraft {
+  return draftFromPattern(pattern, context?.cache.getTodayISO() ?? todayISODate())
+}
+
+/**
+ * Actions-only access: never subscribes to the snapshot, the revision or the
+ * day, so form sheets that only need draftFor/accept cost no detection and
+ * no re-renders. Safe (no-op) outside a RecurrenceProvider, which is what
+ * lets the :quickadd overlay omit the provider entirely.
+ */
+export function useRecurrenceActions(): RecurrenceActions {
+  const context = useContext(RecurrenceContext)
+
+  const matchDraft = useCallback(
+    (query: DraftQuery) =>
+      matchRecurrencePatterns(query, context?.cache.getSnapshot().suggestions ?? []),
+    [context],
+  )
+  const draftFor = useCallback(
+    (pattern: RecurrencePattern) => draftForPattern(context, pattern),
+    [context],
+  )
+
+  return useMemo<RecurrenceActions>(
+    () => ({
+      matchDraft,
+      draftFor,
+      snooze: context?.snooze ?? noopAction,
+      dismiss: context?.dismiss ?? noopAction,
+      accept: context?.accept ?? noopAction,
+    }),
+    [matchDraft, draftFor, context],
+  )
+}
+
 export function useRecurrence(options: UseRecurrenceOptions = {}): RecurrenceContextValue {
   const { enabled = true } = options
   const context = useContext(RecurrenceContext)
-  if (context === null) {
-    throw new Error('useRecurrence debe utilizarse dentro de un RecurrenceProvider.')
-  }
-  // Subscribing to the revision re-renders recurrence consumers when the
-  // committed state changes; getSnapshot then decides whether to re-detect.
-  useStateRevision()
-  const todayISO = useTodayISO()
-  const getSnapshot = enabled ? context.cache.getSnapshot : emptyRecurrenceView
-  const view = useSyncExternalStore(context.cache.subscribe, getSnapshot, getSnapshot)
+  // Disabled (or provider-less) consumers subscribe to nothing: the provider
+  // publishes new inputs through cache.notify(), and enabled consumers then
+  // re-read the snapshot. No revision/day subscription lives here, so a
+  // hidden tab no longer re-renders on unrelated commits.
+  const subscribed = enabled && context !== null
+  const subscribe = subscribed ? context.cache.subscribe : emptySubscribe
+  const getSnapshot = subscribed ? context.cache.getSnapshot : emptyRecurrenceView
+  const view = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
 
   const matchDraft = useCallback(
     (query: DraftQuery) => matchRecurrencePatterns(query, view.suggestions),
     [view.suggestions],
   )
   const draftFor = useCallback(
-    (pattern: RecurrencePattern) => draftFromPattern(pattern, todayISO),
-    [todayISO],
+    (pattern: RecurrencePattern) => draftForPattern(context, pattern),
+    [context],
   )
 
   return useMemo<RecurrenceContextValue>(
@@ -270,18 +335,10 @@ export function useRecurrence(options: UseRecurrenceOptions = {}): RecurrenceCon
       suggestions: view.suggestions,
       matchDraft,
       draftFor,
-      snooze: context.snooze,
-      dismiss: context.dismiss,
-      accept: context.accept,
+      snooze: context?.snooze ?? noopAction,
+      dismiss: context?.dismiss ?? noopAction,
+      accept: context?.accept ?? noopAction,
     }),
-    [
-      view.patterns,
-      view.suggestions,
-      matchDraft,
-      draftFor,
-      context.snooze,
-      context.dismiss,
-      context.accept,
-    ],
+    [view.patterns, view.suggestions, matchDraft, draftFor, context],
   )
 }

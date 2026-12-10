@@ -119,35 +119,51 @@ function isMovementRecord(value: unknown): value is MovementRecord {
   return true
 }
 
-function emptyDocument(): MovementRegistryDocument {
-  return { schemaVersion: MOVEMENT_REGISTRY_SCHEMA_VERSION, records: [] }
+interface MovementRegistryCacheEntry {
+  raw: string | undefined
+  records: MovementRecord[]
 }
 
-function loadDocument(store: SyncKeyValueStore): MovementRegistryDocument {
-  const raw = store.getString(MOVEMENT_REGISTRY_KEY)
-  if (raw === undefined) return emptyDocument()
+const registryCaches = new WeakMap<SyncKeyValueStore, MovementRegistryCacheEntry>()
+
+function parseDocument(raw: string | undefined): MovementRecord[] {
+  if (raw === undefined) return []
   try {
     const parsed = JSON.parse(raw) as Partial<MovementRegistryDocument>
     if (
       parsed.schemaVersion !== MOVEMENT_REGISTRY_SCHEMA_VERSION ||
       !Array.isArray(parsed.records)
     ) {
-      return emptyDocument()
+      return []
     }
-    return {
-      schemaVersion: MOVEMENT_REGISTRY_SCHEMA_VERSION,
-      records: parsed.records.filter(isMovementRecord),
-    }
+    return parsed.records.filter(isMovementRecord)
   } catch {
-    return emptyDocument()
+    return []
   }
 }
 
+/**
+ * Reads the validated records, reusing the RAM cache while the stored raw
+ * string is unchanged. External writes (another instance over the same
+ * store) change the raw string and therefore miss the cache.
+ */
+function loadRecords(store: SyncKeyValueStore): MovementRecord[] {
+  const raw = store.getString(MOVEMENT_REGISTRY_KEY)
+  const cached = registryCaches.get(store)
+  if (cached !== undefined && cached.raw === raw) return cached.records
+  const records = parseDocument(raw)
+  registryCaches.set(store, { raw, records })
+  return records
+}
+
+function loadDocument(store: SyncKeyValueStore): MovementRegistryDocument {
+  return { schemaVersion: MOVEMENT_REGISTRY_SCHEMA_VERSION, records: loadRecords(store) }
+}
+
 function saveDocument(store: SyncKeyValueStore, records: readonly MovementRecord[]): void {
-  store.set(
-    MOVEMENT_REGISTRY_KEY,
-    JSON.stringify({ schemaVersion: MOVEMENT_REGISTRY_SCHEMA_VERSION, records }),
-  )
+  const raw = JSON.stringify({ schemaVersion: MOVEMENT_REGISTRY_SCHEMA_VERSION, records })
+  store.set(MOVEMENT_REGISTRY_KEY, raw)
+  registryCaches.set(store, { raw, records: [...records] })
 }
 
 /**
@@ -163,14 +179,15 @@ function pruneRecords(
 ): MovementRecord[] {
   const nowMs = now.getTime()
   const maxAge = Math.max(1, maxAgeDays) * DAY_MS
-  const kept = records.filter((record) => {
+  const timed: Array<{ record: MovementRecord; recordedAt: number }> = []
+  for (const record of records) {
     const recordedAt = Date.parse(record.recordedAtISO)
-    return Number.isFinite(recordedAt) && nowMs - recordedAt <= maxAge
-  })
-  const sorted = [...kept].sort(
-    (left, right) => Date.parse(right.recordedAtISO) - Date.parse(left.recordedAtISO),
-  )
-  return sorted.slice(0, Math.max(1, maxEntries))
+    if (Number.isFinite(recordedAt) && nowMs - recordedAt <= maxAge) {
+      timed.push({ record, recordedAt })
+    }
+  }
+  timed.sort((left, right) => right.recordedAt - left.recordedAt)
+  return timed.slice(0, Math.max(1, maxEntries)).map((entry) => entry.record)
 }
 
 function readRecords(deps?: MovementRegistryDeps): MovementRecord[] {

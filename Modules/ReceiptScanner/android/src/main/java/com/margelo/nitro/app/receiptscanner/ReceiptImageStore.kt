@@ -8,6 +8,7 @@ import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
 import java.io.File
 import java.io.FileOutputStream
+import java.security.DigestOutputStream
 import java.security.MessageDigest
 import java.util.UUID
 import kotlin.math.max
@@ -110,11 +111,15 @@ class ReceiptImageStore(private val context: Context) {
     val thumbnailFile = File(directory, thumbnailFileName)
 
     try {
-      FileOutputStream(original).use { out ->
+      // Hash while the JPEG bytes are written instead of re-reading the whole
+      // file afterwards for SHA-256.
+      val digest = MessageDigest.getInstance("SHA-256")
+      DigestOutputStream(FileOutputStream(original), digest).use { out ->
         if (!bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)) {
           throw IllegalStateException("No se pudo guardar la imagen.")
         }
       }
+      val contentHash = digest.digest().toHex()
 
       val thumbnail = thumbnailFor(bitmap)
       try {
@@ -130,7 +135,7 @@ class ReceiptImageStore(private val context: Context) {
       return ScanPage(
         fileName = fileName,
         thumbnailFileName = thumbnailFileName,
-        contentHash = sha256(original),
+        contentHash = contentHash,
         width = bitmap.width.toDouble(),
         height = bitmap.height.toDouble(),
       )
@@ -164,23 +169,30 @@ class ReceiptImageStore(private val context: Context) {
    * review never loses the image it still needs for "Reintentar".
    */
   fun prune(maxAgeDays: Int, keepFileNames: Set<String> = emptySet()): Int {
-    if (!directory.isDirectory) return 0
+    val dir = directory
+    if (!dir.isDirectory) return 0
     val protectedNames = keepFileNames.toHashSet()
     val cutoff = System.currentTimeMillis() - maxAgeDays.coerceAtLeast(1) * 86_400_000L
+    // One listing for the whole prune; the name set tracks deletions below so
+    // the orphan sweep sees the same state the old re-listings produced.
+    val files = dir.listFiles().orEmpty()
+    val names = files.map { it.name }.toHashSet()
     var removed = 0
-    for (file in directory.listFiles().orEmpty()) {
+    for (file in files) {
       if (!file.isFile) continue
       if (file.name.contains(THUMBNAIL_SUFFIX)) continue
       if (protectedNames.contains(file.name)) continue
       if (file.lastModified() < cutoff) {
-        val thumbnail = File(directory, thumbnailNameFor(file.name))
-        if (file.delete()) removed += 1
-        thumbnail.delete()
+        val thumbnail = File(dir, thumbnailNameFor(file.name))
+        if (file.delete()) {
+          removed += 1
+          names.remove(file.name)
+        }
+        if (thumbnail.delete()) names.remove(thumbnail.name)
       }
     }
     // Remove thumbnails whose original disappeared outside the app.
-    val names = directory.listFiles().orEmpty().map { it.name }.toHashSet()
-    for (file in directory.listFiles().orEmpty()) {
+    for (file in files) {
       if (!file.isFile || !file.name.contains(THUMBNAIL_SUFFIX)) continue
       val originalName = file.name.replace(THUMBNAIL_SUFFIX, "")
       // A protected page keeps its thumbnail even if the JPEG is already gone.
@@ -251,17 +263,14 @@ class ReceiptImageStore(private val context: Context) {
     }
   }
 
-  private fun sha256(file: File): String {
-    val digest = MessageDigest.getInstance("SHA-256")
-    file.inputStream().use { input ->
-      val buffer = ByteArray(8192)
-      while (true) {
-        val read = input.read(buffer)
-        if (read < 0) break
-        digest.update(buffer, 0, read)
-      }
+  private fun ByteArray.toHex(): String {
+    val digits = "0123456789abcdef"
+    val result = StringBuilder(size * 2)
+    for (byte in this) {
+      val value = byte.toInt() and 0xFF
+      result.append(digits[value ushr 4]).append(digits[value and 0x0F])
     }
-    return digest.digest().joinToString("") { byte -> "%02x".format(byte) }
+    return result.toString()
   }
 
   private fun validateFileName(fileName: String) {

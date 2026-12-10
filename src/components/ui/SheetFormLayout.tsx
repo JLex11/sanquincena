@@ -35,7 +35,14 @@ export interface SheetFormLayoutProps {
   keyboardInset?: number
   /** Sizes the native sheet to this content instead of opening at full height. */
   fitToContent?: boolean
-  /** Kept for compatibility; native layout observation handles dynamic height automatically. */
+  /**
+   * Kept for compatibility as an explicit re-measure trigger. Dynamic height
+   * changes (validation errors, hints, expandable sections) are also picked
+   * up automatically: NitroUI's View has no onLayout prop (its props are only
+   * layout/style/gestureRecognizers/isUserInteractionEnabled), so the layout
+   * re-measures on a 120ms debounce after commits and only updates the sheet
+   * detent when the measured height actually changed.
+   */
   remeasureKey?: string
   children: ReactNode
 }
@@ -87,6 +94,7 @@ function SheetFormLayoutInner({
   bottomInset: propBottomInset,
   keyboardInset,
   fitToContent,
+  remeasureKey,
   children,
 }: Omit<SheetFormLayoutProps, 'keyboardInset' | 'fitToContent'> & {
   keyboardInset: number
@@ -103,6 +111,7 @@ function SheetFormLayoutInner({
   const contentRef = useRef<ViewRef | null>(null)
   const footerRef = useRef<ViewRef | null>(null)
   const lastDetentRef = useRef(0)
+  const lastMeasuredTotalRef = useRef(0)
 
   useLayoutEffect(() => {
     if (fitToContent) return
@@ -111,37 +120,48 @@ function SheetFormLayoutInner({
 
   // iOS updates its UISheetPresentationController detent via sheet.animateChanges.
   // Android auto-fit sheets are measured and animated natively inside ModalSheet.
+  const measureSheet = () => {
+    const rootHeight = rootContext.view.getFrame().height
+    if (rootHeight <= 0) return
+
+    const headerHeight = headerRef.current?.getFrame().height ?? 0
+    const contentHeight = contentRef.current?.getFrame().height ?? 0
+    const footerHeight =
+      footerPlacement === 'fixed' ? (footerRef.current?.getFrame().height ?? 0) : 0
+    if (contentHeight <= 0) return
+
+    const total = headerHeight + contentHeight + footerHeight
+    if (total <= 0) return
+
+    const fraction = Math.min(1, Math.max(0.25, total / rootHeight))
+    // Height guard: re-commits that leave the content height unchanged (most
+    // keystrokes) must not push a new detent or churn the native sheet.
+    const heightUnchanged =
+      Math.abs(total - lastMeasuredTotalRef.current) < 0.5 &&
+      Math.abs(fraction - lastDetentRef.current) < 0.004
+    lastMeasuredTotalRef.current = total
+    if (heightUnchanged || Math.abs(fraction - lastDetentRef.current) < 0.004) return
+
+    lastDetentRef.current = fraction
+    const detents = [fraction]
+    navigation.setOptions({
+      sheetAllowedDetents: detents,
+      sheetInitialDetentIndex: 0,
+    })
+  }
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: remeasureKey, keyboardInset and footer presence are deliberate re-measurement triggers, not values read by measure
   useEffect(() => {
     if (!fitToContent || Platform.OS === 'android') return
     let cancelled = false
 
     const measure = () => {
-      if (cancelled) return
-      const rootHeight = rootContext.view.getFrame().height
-      if (rootHeight <= 0) return
-
-      const headerHeight = headerRef.current?.getFrame().height ?? 0
-      const contentHeight = contentRef.current?.getFrame().height ?? 0
-      const footerHeight =
-        footerPlacement === 'fixed' ? (footerRef.current?.getFrame().height ?? 0) : 0
-      if (contentHeight <= 0) return
-
-      const total = headerHeight + contentHeight + footerHeight
-      if (total <= 0) return
-
-      const fraction = Math.min(1, Math.max(0.25, total / rootHeight))
-      if (Math.abs(fraction - lastDetentRef.current) < 0.004) return
-
-      lastDetentRef.current = fraction
-      const detents = [fraction]
-      navigation.setOptions({
-        sheetAllowedDetents: detents,
-        sheetInitialDetentIndex: 0,
-      })
+      if (!cancelled) measureSheet()
     }
 
+    let innerTimer: ReturnType<typeof setTimeout> | undefined
     const frame = requestAnimationFrame(() => {
-      setTimeout(measure, 0)
+      innerTimer = setTimeout(measure, 0)
     })
     const afterTransition = setTimeout(measure, 200)
 
@@ -149,7 +169,29 @@ function SheetFormLayoutInner({
       cancelled = true
       cancelAnimationFrame(frame)
       clearTimeout(afterTransition)
+      if (innerTimer !== undefined) clearTimeout(innerTimer)
     }
+  }, [
+    fitToContent,
+    footerPlacement,
+    navigation,
+    rootContext,
+    remeasureKey,
+    Boolean(footer),
+    keyboardInset,
+  ])
+
+  // Dynamic content height (validation errors, hints, expandable sections)
+  // changes without any of the inputs above changing, and NitroUI's View has
+  // no onLayout callback to observe it. This effect intentionally runs after
+  // every commit (no dependency array) but debounces the measurement by
+  // 120ms: a burst of keystrokes coalesces into a single getFrame() round
+  // after typing pauses, and measureSheet's height guard then skips the
+  // detent update entirely when the height did not change.
+  useEffect(() => {
+    if (!fitToContent || Platform.OS === 'android') return
+    const timer = setTimeout(measureSheet, 120)
+    return () => clearTimeout(timer)
   })
 
   return (

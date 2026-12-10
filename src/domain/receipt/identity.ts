@@ -31,9 +31,10 @@ export function findLedgerDuplicate(
   if (amount === undefined || amount <= 0) return undefined
   const signed = observation.direction === 'income' ? amount : -amount
 
-  const reversed = new Set(
-    entries.map((entry) => entry.reversesId).filter((id): id is string => id !== undefined),
-  )
+  const reversed = new Set<string>()
+  for (const entry of entries) {
+    if (entry.reversesId !== undefined) reversed.add(entry.reversesId)
+  }
 
   return entries.find((entry) => {
     if (entry.reversesId !== undefined) return false

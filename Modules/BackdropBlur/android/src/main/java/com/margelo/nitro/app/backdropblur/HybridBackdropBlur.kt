@@ -44,22 +44,30 @@ class HybridBackdropBlur : HybridBackdropBlurSpec() {
           promise.resolve("")
           return@post
         }
-        val full = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        // Ask PixelCopy for the already-downscaled bitmap (API 26+ scales the
+        // composited frame): allocating a full-screen ARGB bitmap only to
+        // shrink it to 144px on the io thread wastes 10-18 MiB per capture.
+        val targetWidth = 144
+        val scale = targetWidth.toFloat() / width
+        val smallWidth = max(1, targetWidth.coerceAtMost(width))
+        val smallHeight = max(1, (height * scale).roundToInt())
+        val small = Bitmap.createBitmap(smallWidth, smallHeight, Bitmap.Config.ARGB_8888)
         val density = activity.resources.displayMetrics.density
         val radiusPx = (radius * density).toFloat()
         PixelCopy.request(
           activity.window,
-          full,
+          small,
           { result ->
             if (result != PixelCopy.SUCCESS) {
-              full.recycle()
+              small.recycle()
               promise.resolve("")
               return@request
             }
             io.execute {
+              var blurred: Bitmap? = null
               try {
-                val blurred = downscaleAndBlur(full, radiusPx)
-                full.recycle()
+                blurred = boxBlur(small, max(1.5f, radiusPx * scale))
+                small.recycle()
                 val dir = File(activity.cacheDir, "backdrop-blur").apply { mkdirs() }
                 val out = File(dir, "backdrop.jpg")
                 FileOutputStream(out).use { stream ->
@@ -68,6 +76,8 @@ class HybridBackdropBlur : HybridBackdropBlurSpec() {
                 blurred.recycle()
                 promise.resolve(out.absolutePath)
               } catch (_: Throwable) {
+                runCatching { small.recycle() }
+                blurred?.let { runCatching { it.recycle() } }
                 promise.resolve("")
               }
             }
@@ -79,16 +89,6 @@ class HybridBackdropBlur : HybridBackdropBlurSpec() {
       }
     }
     return promise
-  }
-
-  private fun downscaleAndBlur(source: Bitmap, radiusPx: Float): Bitmap {
-    val targetWidth = 144
-    val scale = targetWidth.toFloat() / source.width
-    val smallWidth = max(1, targetWidth.coerceAtMost(source.width))
-    val smallHeight = max(1, (source.height * scale).roundToInt())
-    val scaled = Bitmap.createScaledBitmap(source, smallWidth, smallHeight, true)
-    val radius = max(1.5f, radiusPx * scale)
-    return boxBlur(scaled, radius)
   }
 
   /** Separable box blur (3 passes) over packed ARGB pixels. */

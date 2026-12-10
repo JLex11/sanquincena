@@ -5,13 +5,19 @@ import { MoneyInput } from '../../components/MoneyInput'
 import { Button, Card, type FieldQuickAction, SheetFormLayout } from '../../components/ui'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import type { ResumenStackParamList, StackNavigationProp } from '../../navigation/types'
-import { useFinancialStore } from '../../state/FinancialStore'
+import {
+  useFinancialActions,
+  useFinancialState,
+  useProjection,
+} from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
 
 const FLOOR_PRESETS = [0, 500_000, 1_000_000, 2_000_000, 5_000_000] as const
 
 export function EditarPisoSheet() {
-  const { state, projection, setLiquidityFloor } = useFinancialStore()
+  const state = useFinancialState()
+  const projection = useProjection()
+  const { setLiquidityFloor } = useFinancialActions()
   const { colors, fonts, spacing, typography } = useTheme()
   const navigation = useNavigation<StackNavigationProp<ResumenStackParamList, 'EditarPisoSheet'>>()
 

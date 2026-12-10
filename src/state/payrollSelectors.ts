@@ -41,11 +41,22 @@ function buildStatuses(input: {
   rules: ReadonlyArray<MovementRule>
   paidOccurrenceKeys: Record<string, boolean>
 }): PayrollPayoutStatus[] {
+  // Index once instead of find() per payout: O(P + S + R).
+  const scheduledByPeriod = new Map<string, PayrollScheduledRule>()
+  for (const entry of input.profile.scheduled) {
+    if (!scheduledByPeriod.has(entry.periodKey)) scheduledByPeriod.set(entry.periodKey, entry)
+  }
+  const rulesById = new Map<string, MovementRule>()
+  for (const rule of input.rules) {
+    if (!rulesById.has(rule.id)) rulesById.set(rule.id, rule)
+  }
+  const dismissed = new Set(input.profile.dismissedPeriodKeys)
+
   const byPeriod = new Map<string, PayrollPayoutStatus>()
   for (const payout of input.payouts) {
     if (byPeriod.has(payout.periodKey)) continue
-    const scheduled = input.profile.scheduled.find((entry) => entry.periodKey === payout.periodKey)
-    const rule = scheduled ? input.rules.find((item) => item.id === scheduled.ruleId) : undefined
+    const scheduled = scheduledByPeriod.get(payout.periodKey)
+    const rule = scheduled ? rulesById.get(scheduled.ruleId) : undefined
     const paid =
       payout.concept === 'cesantias'
         ? input.profile.cesantiasAcknowledged[payout.periodKey] !== undefined
@@ -59,7 +70,7 @@ function buildStatuses(input: {
       paid,
       missingRule: scheduled !== undefined && rule === undefined,
       manualOverride: scheduled?.manualOverride === true,
-      dismissed: input.profile.dismissedPeriodKeys.includes(payout.periodKey),
+      dismissed: dismissed.has(payout.periodKey),
       ...(payout.concept === 'cesantias' &&
       input.profile.cesantiasAcknowledged[payout.periodKey] !== undefined
         ? { cesantiasAcknowledgedAt: input.profile.cesantiasAcknowledged[payout.periodKey] }
@@ -69,11 +80,29 @@ function buildStatuses(input: {
   return [...byPeriod.values()]
 }
 
+interface PayrollBaseView {
+  profile: PayrollProfile | undefined
+  resolution: PayrollSalaryResolution | null
+  calculation: PayrollCalculation | null
+  detectedSources: DetectedSalarySource[]
+  detectedMonthly: number
+  selectedSources: DetectedSalarySource[]
+  payouts: PayrollPayout[]
+  isConfigured: boolean
+  hasDetectedSalary: boolean
+  warnings: PayrollWarning[]
+}
+
+const EMPTY_STATUSES: PayrollPayoutStatus[] = []
+
 export function usePayrollView(): PayrollView {
   const state = useFinancialState()
   const todayISO = useTodayISO()
 
-  return useMemo(() => {
+  // Base calculation: depends only on the profile, the rules and the day.
+  // Paying any occurrence (paidOccurrenceKeys change) must not re-run the
+  // prestaciones math; only the cheap status derivation below re-runs.
+  const base = useMemo<PayrollBaseView>(() => {
     const profile = state.payroll
     const detectedSources = detectSalarySources(state.rules)
     const defaultDetected = selectDetectedSalary(detectedSources)
@@ -86,7 +115,7 @@ export function usePayrollView(): PayrollView {
         detectedSources,
         detectedMonthly,
         selectedSources: defaultDetected,
-        statuses: [],
+        payouts: [],
         isConfigured: false,
         hasDetectedSalary: detectedMonthly > 0,
         warnings: [],
@@ -101,19 +130,13 @@ export function usePayrollView(): PayrollView {
     const calculation = calculatePayroll(inputs)
     const selected = new Set(resolution.selectedRuleIds)
     const selectedSources = resolution.sources.filter((source) => selected.has(source.ruleId))
-    const currentPayouts = [
+    const payouts = [
       calculation.current.primaJunio,
       calculation.current.primaDiciembre,
       calculation.current.cesantias,
       calculation.current.intereses,
+      ...calculation.upcoming,
     ]
-    const statuses = buildStatuses({
-      profile,
-      payouts: [...currentPayouts, ...calculation.upcoming],
-      rules: state.rules,
-      paidOccurrenceKeys: state.paidOccurrenceKeys,
-    })
-    const warnings = [...resolution.warnings, ...calculation.warnings]
     return {
       profile,
       resolution,
@@ -121,10 +144,37 @@ export function usePayrollView(): PayrollView {
       detectedSources,
       detectedMonthly,
       selectedSources,
-      statuses,
+      payouts,
       isConfigured: true,
       hasDetectedSalary: detectedMonthly > 0,
-      warnings,
+      warnings: [...resolution.warnings, ...calculation.warnings],
     }
-  }, [state.payroll, state.rules, state.paidOccurrenceKeys, todayISO])
+  }, [state.payroll, state.rules, todayISO])
+
+  const paidOccurrenceKeys = state.paidOccurrenceKeys
+  const statuses = useMemo<PayrollPayoutStatus[]>(() => {
+    if (base.profile === undefined) return EMPTY_STATUSES
+    return buildStatuses({
+      profile: base.profile,
+      payouts: base.payouts,
+      rules: state.rules,
+      paidOccurrenceKeys,
+    })
+  }, [base, paidOccurrenceKeys, state.rules])
+
+  return useMemo<PayrollView>(
+    () => ({
+      profile: base.profile,
+      resolution: base.resolution,
+      calculation: base.calculation,
+      detectedSources: base.detectedSources,
+      detectedMonthly: base.detectedMonthly,
+      selectedSources: base.selectedSources,
+      statuses,
+      isConfigured: base.isConfigured,
+      hasDetectedSalary: base.hasDetectedSalary,
+      warnings: base.warnings,
+    }),
+    [base, statuses],
+  )
 }

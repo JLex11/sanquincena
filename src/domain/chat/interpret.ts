@@ -1,7 +1,7 @@
 import { daysInTwelveMonthHorizon } from '../format'
 import { projectCashFlow } from '../projection'
 import type { FinancialState, ProjectionResult } from '../types'
-import { splitChainedClauses } from './clauses'
+import { splitChainedClausesDetailed } from './clauses'
 import { type ParseOptions, parseChatMessage } from './parse'
 import { buildAnswer, buildSpecComparison } from './query/engine'
 import { parseFollowUp } from './query/followUp'
@@ -43,11 +43,17 @@ export interface Interpretation {
   steps?: Interpretation[]
 }
 
-function interpretSingleMessage(input: string, options: InterpretOptions): Interpretation {
-  const parsed = parseChatMessage(input, {
-    todayISO: options.todayISO,
-    pockets: options.state.pockets,
-  })
+function interpretSingleMessage(
+  input: string,
+  options: InterpretOptions,
+  preParsed?: ParseResult,
+): Interpretation {
+  const parsed =
+    preParsed ??
+    parseChatMessage(input, {
+      todayISO: options.todayISO,
+      pockets: options.state.pockets,
+    })
   const projection = () =>
     options.projection ??
     projectCashFlow(options.state, {
@@ -59,7 +65,9 @@ function interpretSingleMessage(input: string, options: InterpretOptions): Inter
   // must never be read as a patch of the current query. Both run before
   // candidates so fragments never become a half-filled movement draft.
   const queryHistory = options.queryHistory ?? (options.lastQuery ? [options.lastQuery] : [])
-  const reference = resolveQueryReference(input, queryHistory, options.todayISO)
+  const reference = resolveQueryReference(parsed.normalized, queryHistory, options.todayISO, {
+    alreadyNormalized: true,
+  })
   if (reference) {
     if (reference.kind === 'recall' || reference.kind === 'events') {
       const query = reference.query
@@ -84,7 +92,9 @@ function interpretSingleMessage(input: string, options: InterpretOptions): Inter
   }
 
   const followUp = options.lastQuery
-    ? parseFollowUp(input, options.lastQuery, options.todayISO, options.state.pockets)
+    ? parseFollowUp(parsed.normalized, options.lastQuery, options.todayISO, options.state.pockets, {
+        alreadyNormalized: true,
+      })
     : null
   if (options.lastQuery && followUp) {
     const query: QuerySpec = { ...options.lastQuery, ...followUp }
@@ -110,9 +120,19 @@ function interpretSingleMessage(input: string, options: InterpretOptions): Inter
  * keystroke.
  */
 export function interpretChatMessage(input: string, options: InterpretOptions): Interpretation {
-  const clauses = splitChainedClauses(input, options.todayISO)
-  if (clauses !== null) {
-    const steps = clauses.map((clause) => interpretSingleMessage(clause, options))
+  const split = splitChainedClausesDetailed(
+    input,
+    options.todayISO,
+    options.state.pockets,
+  )
+  if (split !== null) {
+    const steps = split.clauses.map((clause, index) =>
+      interpretSingleMessage(
+        clause,
+        options,
+        clause === split.rawClauses[index] ? split.parsedClauses[index] : undefined,
+      ),
+    )
     const primary = steps[0]!
     const candidates: ChatCandidate[] = []
     for (let index = 0; index < steps.length; index += 1) {

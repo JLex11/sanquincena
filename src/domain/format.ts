@@ -5,8 +5,6 @@ export interface FormatCopOptions {
 
 export type SpanishDateStyle = 'short' | 'medium' | 'monthYear'
 
-const MS_PER_DAY = 86_400_000
-const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/
 
 const SHORT_MONTHS_ES = [
   'Ene',
@@ -49,10 +47,46 @@ function pad4(n: number): string {
   return String(n)
 }
 
-function utcDateFromParts(year: number, month1to12: number, day: number): Date {
-  const d = new Date(0)
-  d.setUTCFullYear(year, month1to12 - 1, day)
-  return d
+function isLeapYear(year: number): boolean {
+  return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)
+}
+
+function daysInMonthValue(year: number, month1to12: number): number {
+  if (month1to12 === 2) return isLeapYear(year) ? 29 : 28
+  if (month1to12 === 4 || month1to12 === 6 || month1to12 === 9 || month1to12 === 11) return 30
+  return 31
+}
+
+/** Days since 1970-01-01 in the proleptic Gregorian calendar (Howard Hinnant's algorithm). */
+function isoDayNumber(year: number, month1to12: number, day: number): number {
+  const adjustedYear = month1to12 <= 2 ? year - 1 : year
+  const era = Math.floor(adjustedYear / 400)
+  const yearOfEra = adjustedYear - era * 400
+  const dayOfYear =
+    Math.floor((153 * (month1to12 + (month1to12 > 2 ? -3 : 9)) + 2) / 5) + day - 1
+  const dayOfEra =
+    yearOfEra * 365 + Math.floor(yearOfEra / 4) - Math.floor(yearOfEra / 100) + dayOfYear
+  return era * 146097 + dayOfEra - 719468
+}
+
+function isoPartsFromDayNumber(value: number): { year: number; month: number; day: number } {
+  const shifted = value + 719468
+  const era = Math.floor(shifted / 146097)
+  const dayOfEra = shifted - era * 146097
+  const yearOfEra = Math.floor(
+    (dayOfEra -
+      Math.floor(dayOfEra / 1460) +
+      Math.floor(dayOfEra / 36524) -
+      Math.floor(dayOfEra / 146096)) /
+      365,
+  )
+  const year = yearOfEra + era * 400
+  const dayOfYear =
+    dayOfEra - (365 * yearOfEra + Math.floor(yearOfEra / 4) - Math.floor(yearOfEra / 100))
+  const monthPart = Math.floor((5 * dayOfYear + 2) / 153)
+  const day = dayOfYear - Math.floor((153 * monthPart + 2) / 5) + 1
+  const month = monthPart + (monthPart < 10 ? 3 : -9)
+  return { year: year + (month <= 2 ? 1 : 0), month, day }
 }
 
 function formatThousandsDigits(digits: string): string {
@@ -157,9 +191,7 @@ export function daysInMonth(year: number, month1to12: number): number {
   if (!Number.isInteger(month1to12) || month1to12 < 1 || month1to12 > 12) {
     throw new RangeError(`Invalid month (1-12): ${month1to12}`)
   }
-  const d = new Date(0)
-  d.setUTCFullYear(year, month1to12, 0)
-  return d.getUTCDate()
+  return daysInMonthValue(year, month1to12)
 }
 
 function parseISOParts(dateISO: string): {
@@ -167,13 +199,21 @@ function parseISOParts(dateISO: string): {
   month: number
   day: number
 } {
-  const match = ISO_DATE_RE.exec(dateISO)
-  if (!match) {
+  // ASCII shape check (YYYY-MM-DD) without a RegExp: four digits, dash, two
+  // digits, dash, two digits.
+  const invalidFormat = () => {
     throw new RangeError(`Invalid ISO date "${dateISO}". Expected YYYY-MM-DD.`)
   }
-  const year = Number.parseInt(match[1], 10)
-  const month = Number.parseInt(match[2], 10)
-  const day = Number.parseInt(match[3], 10)
+  if (typeof dateISO !== 'string' || dateISO.length !== 10) invalidFormat()
+  if (dateISO.charCodeAt(4) !== 45 || dateISO.charCodeAt(7) !== 45) invalidFormat()
+  for (const position of [0, 1, 2, 3, 5, 6, 8, 9]) {
+    const code = dateISO.charCodeAt(position)
+    if (code < 48 || code > 57) invalidFormat()
+  }
+  const digit = (position: number) => dateISO.charCodeAt(position) - 48
+  const year = digit(0) * 1000 + digit(1) * 100 + digit(2) * 10 + digit(3)
+  const month = digit(5) * 10 + digit(6)
+  const day = digit(8) * 10 + digit(9)
 
   if (month < 1 || month > 12) {
     throw new RangeError(`Invalid month in ISO date "${dateISO}".`)
@@ -197,17 +237,14 @@ export function addDaysISO(dateISO: string, days: number): string {
     throw new RangeError(`Invalid days delta: ${days}`)
   }
   const { year, month, day } = parseISOParts(dateISO)
-  const d = utcDateFromParts(year, month, day + Math.trunc(days))
-  return `${pad4(d.getUTCFullYear())}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`
+  const next = isoPartsFromDayNumber(isoDayNumber(year, month, day) + Math.trunc(days))
+  return `${pad4(next.year)}-${pad2(next.month)}-${pad2(next.day)}`
 }
 
 export function daysBetweenISO(startISO: string, endISO: string): number {
   const start = parseISOParts(startISO)
   const end = parseISOParts(endISO)
-  const startMs = utcDateFromParts(start.year, start.month, start.day).getTime()
-  const endMs = utcDateFromParts(end.year, end.month, end.day).getTime()
-  const diff = Math.round((endMs - startMs) / MS_PER_DAY)
-  return Object.is(diff, -0) ? 0 : diff
+  return isoDayNumber(end.year, end.month, end.day) - isoDayNumber(start.year, start.month, start.day)
 }
 
 export function clampDayOfMonth(year: number, month1to12: number, day: number): string {

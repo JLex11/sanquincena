@@ -8,6 +8,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
 import androidx.fragment.app.Fragment
+import com.google.mlkit.common.MlKit
 import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
@@ -116,6 +117,9 @@ class ReceiptScannerFragment : Fragment() {
         .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_BASE_WITH_FILTER)
         .build()
 
+    // Same lazy ML Kit init as ReceiptOcr (the manifest provider is removed):
+    // covers scanning as the first ML Kit use in a process. Idempotent.
+    MlKit.initialize(requireContext().applicationContext)
     GmsDocumentScanning.getClient(options)
       .getStartScanIntent(requireActivity())
       .addOnSuccessListener { intentSender ->

@@ -4,7 +4,7 @@ import { Badge, Button, Card, ToggleSwitch } from '../../../components/ui'
 import { formatCOP, formatSpanishDate } from '../../../domain/format'
 import { matchCreditCardForObservation } from '../../../domain/inbox/cardMatch'
 import type { EngineResult } from '../../../domain/inbox/types'
-import { useFinancialStore } from '../../../state/FinancialStore'
+import { useFinancialState } from '../../../state/financialSelectors'
 import { type InboxReceipt, useInboxActions } from '../../../state/inboxActions'
 import {
   findRegisteredDuplicate,
@@ -54,7 +54,7 @@ function duplicateCopy(record: MovementRecord): string {
  * the conversation so the user does not have to leave the chat.
  */
 export function BankMessageCard({ result, input, onOpenSheet }: BankMessageCardProps) {
-  const { state } = useFinancialStore()
+  const state = useFinancialState()
   const { confirm, confirmCardPurchase, confirmCardPayment, undo } = useInboxActions()
   const { colors, spacing, typography, fonts } = useTheme()
 

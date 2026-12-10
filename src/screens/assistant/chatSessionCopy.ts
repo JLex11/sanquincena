@@ -28,7 +28,7 @@ export function queryPatchLabel(patch: Partial<QuerySpec>): string {
   if (patch.scope === 'registered') return 'Solo lo registrado'
   if (patch.period) return patch.period.label
   if (patch.horizonDays !== undefined) return `Próximos ${patch.horizonDays} días`
-  if (patch.category) return `Solo ${patch.category.toLocaleLowerCase('es')}`
+  if (patch.category) return `Solo ${patch.category.toLowerCase()}`
   if (patch.movementKind === 'income') return 'Solo ingresos'
   if (patch.movementKind === 'expense') return 'Solo gastos'
   return 'Ajustar consulta'

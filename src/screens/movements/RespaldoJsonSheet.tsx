@@ -5,7 +5,12 @@ import { describeBackupFileError } from '../../components/backupError'
 import { Button, Card, SheetFormLayout, TextField } from '../../components/ui'
 import { exportBackupJson, importBackupJson } from '../../domain/backup'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
-import { useFinancialStore } from '../../state/FinancialStore'
+import {
+  useFinancialActions,
+  useFinancialFlags,
+  useFinancialPreferences,
+  useFinancialState,
+} from '../../state/financialSelectors'
 import { clearMovementRegistry } from '../../state/movementRegistry'
 import { useReceipts } from '../../state/ReceiptStore'
 import { useTheme } from '../../theme/tokens'
@@ -15,8 +20,10 @@ export function RespaldoJsonSheet({
 }: {
   navigation: StackNavigationProp<RootStackParamList, 'RespaldoJsonSheet'>
 }) {
-  const { state, preferences, importBackup, resetAllData, loadSampleData, recoveryRawJson } =
-    useFinancialStore()
+  const state = useFinancialState()
+  const preferences = useFinancialPreferences()
+  const { recoveryRawJson } = useFinancialFlags()
+  const { importBackup, resetAllData, loadSampleData } = useFinancialActions()
   const { clearAll: clearReceipts } = useReceipts()
   const { colors, spacing, typography } = useTheme()
   const files = useRef<BackupFiles | null>(null)

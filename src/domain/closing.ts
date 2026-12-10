@@ -1,5 +1,6 @@
 import { buildCommitments, type Commitment } from './commitments'
 import { addDaysISO, formatCOP } from './format'
+import { ledgerEntriesOverlappingRange } from './ledger'
 import { payCycleCopy, type ResolvedPayCycle } from './payCycle'
 import type { FinancialState, LedgerEntryKind, TimelineEvent } from './types'
 
@@ -61,10 +62,10 @@ export function buildClosingSummary(
   let movementCount = 0
   const byCategory = new Map<string, number>()
 
-  for (const entry of state.ledger ?? []) {
+  for (const entry of ledgerEntriesOverlappingRange(state, startISO, endISO)) {
     if (!entry.cashAffected) continue
-    if (IGNORED_KINDS.has(entry.kind)) continue
     if (entry.effectiveDateISO < startISO || entry.effectiveDateISO > endISO) continue
+    if (IGNORED_KINDS.has(entry.kind)) continue
     if (entry.amount === 0) continue
     movementCount += 1
     if (entry.amount > 0) {
@@ -76,21 +77,23 @@ export function buildClosingSummary(
     }
   }
 
-  const pending = (prebuiltCommitments ?? buildCommitments(events, todayISO)).filter(
-    (commitment) =>
-      commitment.direction === 'out' &&
-      commitment.source !== 'card_purchase' &&
-      (commitment.status === 'pending' || commitment.status === 'overdue') &&
-      commitment.scheduledDateISO >= startISO &&
-      commitment.scheduledDateISO <= endISO,
-  )
-  const pendingAmount = pending.reduce((sum, item) => sum + item.amount, 0)
+  let pendingCount = 0
+  let pendingAmount = 0
+  for (const commitment of prebuiltCommitments ?? buildCommitments(events, todayISO)) {
+    if (commitment.direction !== 'out') continue
+    if (commitment.source === 'card_purchase') continue
+    if (commitment.status !== 'pending' && commitment.status !== 'overdue') continue
+    if (commitment.scheduledDateISO < startISO || commitment.scheduledDateISO > endISO) continue
+    pendingCount += 1
+    pendingAmount += commitment.amount
+  }
 
-  const topCategories = [...byCategory.entries()]
-    .map(([category, amount]) => ({ category, amount }))
-    .filter((item) => item.amount > 0)
-    .sort((a, b) => b.amount - a.amount)
-    .slice(0, 3)
+  const topCategories: ClosingCategory[] = []
+  for (const [category, amount] of byCategory) {
+    if (amount > 0) topCategories.push({ category, amount })
+  }
+  topCategories.sort((a, b) => b.amount - a.amount)
+  topCategories.length = Math.min(topCategories.length, 3)
 
   const notes: string[] = []
   const net = income - expenses
@@ -104,9 +107,9 @@ export function buildClosingSummary(
   if (biggest !== undefined && expenses > 0 && biggest.amount / expenses >= 0.35) {
     notes.push(`La mayor parte se fue en ${biggest.category}: ${formatCOP(biggest.amount)}.`)
   }
-  if (pending.length > 0) {
+  if (pendingCount > 0) {
     notes.push(
-      `Quedaron ${pending.length} pago${pending.length === 1 ? '' : 's'} pendiente${pending.length === 1 ? '' : 's'} por ${formatCOP(pendingAmount)}.`,
+      `Quedaron ${pendingCount} pago${pendingCount === 1 ? '' : 's'} pendiente${pendingCount === 1 ? '' : 's'} por ${formatCOP(pendingAmount)}.`,
     )
   }
 
@@ -119,9 +122,9 @@ export function buildClosingSummary(
     net,
     movementCount,
     topCategories,
-    pendingCount: pending.length,
+    pendingCount,
     pendingAmount,
-    hasActivity: movementCount > 0 || pending.length > 0,
+    hasActivity: movementCount > 0 || pendingCount > 0,
     notes: notes.slice(0, 3),
   }
 }

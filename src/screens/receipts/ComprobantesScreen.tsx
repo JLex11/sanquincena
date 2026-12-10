@@ -1,8 +1,18 @@
 import { useNavigation, useRoute } from 'nitro-ui-navigation'
-import { ScrollView, ScrollViewContent, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
-import { useEffect, useState } from 'react'
+import {
+  createListDataSource,
+  List,
+  type ListItem,
+  type ListRenderers,
+  ScrollView,
+  ScrollViewContent,
+  Text,
+  useSafeAreaInsets,
+  View,
+} from 'nitro-ui-renderer'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { Icon } from '../../assets/icons'
-import { Button, EnteringView } from '../../components/ui'
+import { Button } from '../../components/ui'
 import type {
   RootStackParamList,
   ScreenRouteProp,
@@ -12,6 +22,11 @@ import { useReceipts } from '../../state/ReceiptStore'
 import type { ReceiptItem } from '../../storage/receiptRepository'
 import { useTheme } from '../../theme/tokens'
 import { ComprobanteRow } from './ComprobanteRow'
+
+type ReceiptListTypes = {
+  label: { text: string }
+  receipt: { item: ReceiptItem; isLast: boolean }
+}
 
 export function ComprobantesScreen() {
   const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
@@ -36,11 +51,15 @@ export function ComprobantesScreen() {
     setMessage(notice)
   }, [notice, noticeKind])
 
-  const openItems = items.filter(
-    (item) => item.status !== 'ignored' && item.status !== 'registered',
+  const openItems = useMemo(
+    () => items.filter((item) => item.status !== 'ignored' && item.status !== 'registered'),
+    [items],
   )
   const failedCount = items.filter((item) => item.status === 'failed').length
-  const registeredItems = items.filter((item) => item.status === 'registered').slice(0, 10)
+  const registeredItems = useMemo(
+    () => items.filter((item) => item.status === 'registered').slice(0, 10),
+    [items],
+  )
 
   const addFromGallery = async () => {
     setBusy(true)
@@ -62,9 +81,12 @@ export function ComprobantesScreen() {
     }
   }
 
-  const openItem = (item: ReceiptItem) => {
-    navigation.navigate('ComprobanteReview', { itemId: item.id })
-  }
+  const openItem = useCallback(
+    (item: ReceiptItem) => {
+      navigation.navigate('ComprobanteReview', { itemId: item.id })
+    },
+    [navigation],
+  )
 
   const subtitle =
     processingCount > 0
@@ -76,6 +98,69 @@ export function ComprobantesScreen() {
           : 'Escanea una tirilla o sube una captura.'
 
   const empty = openItems.length === 0 && registeredItems.length === 0
+  const listItems = useMemo<ListItem<ReceiptListTypes>[]>(() => {
+    const list: ListItem<ReceiptListTypes>[] = []
+    if (openItems.length > 0) {
+      list.push({ type: 'label', key: 'label-pending', data: { text: 'Pendientes' } })
+      openItems.forEach((item, index) => {
+        list.push({
+          type: 'receipt',
+          key: `receipt-${item.id}`,
+          data: { item, isLast: index === openItems.length - 1 },
+        })
+      })
+    }
+    if (registeredItems.length > 0) {
+      list.push({ type: 'label', key: 'label-recent', data: { text: 'Recientes' } })
+      registeredItems.forEach((item, index) => {
+        list.push({
+          type: 'receipt',
+          key: `receipt-${item.id}`,
+          data: { item, isLast: index === registeredItems.length - 1 },
+        })
+      })
+    }
+    return list
+  }, [openItems, registeredItems])
+
+  const [dataSource] = useState(() =>
+    createListDataSource<ReceiptListTypes>({
+      isContentEqualByType: {
+        label: (oldItem, newItem) => oldItem.data.text === newItem.data.text,
+        receipt: (oldItem, newItem) =>
+          oldItem.data.item === newItem.data.item && oldItem.data.isLast === newItem.data.isLast,
+      },
+    }),
+  )
+  useLayoutEffect(() => {
+    dataSource.replaceData(listItems, false)
+  }, [dataSource, listItems])
+  useEffect(() => {
+    return () => {
+      dataSource.release()
+    }
+  }, [dataSource])
+
+  const renderers: ListRenderers<ReceiptListTypes> = {
+    label: ({ item }) => (
+      <Text
+        color={colors.onSurfaceVariant}
+        fontSize={typography.labelMd.fontSize}
+        lineHeight={typography.labelMd.lineHeight}
+        fontWeight={typography.labelMd.fontWeight}
+        layout={{
+          paddingHorizontal: spacing.pageMargin,
+          paddingTop: spacing.lg,
+          paddingBottom: spacing.xs,
+        }}
+      >
+        {item.data.text}
+      </Text>
+    ),
+    receipt: ({ item }) => (
+      <ComprobanteRow item={item.data.item} isLast={item.data.isLast} onOpen={openItem} />
+    ),
+  }
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.background }}>
@@ -171,18 +256,15 @@ export function ComprobantesScreen() {
         ) : null}
       </View>
 
-      <ScrollView
-        layout={{ flex: 1 }}
-        showsVerticalScrollIndicator={false}
-        contentInsetAdjustmentBehavior="never"
-      >
-        <ScrollViewContent
-          layout={{
-            paddingBottom: spacing.lg,
-            ...(empty ? ({ flexGrow: 1, justifyContent: 'center' } as const) : {}),
-          }}
+      {empty ? (
+        <ScrollView
+          layout={{ flex: 1 }}
+          showsVerticalScrollIndicator={false}
+          contentInsetAdjustmentBehavior="never"
         >
-          {empty ? (
+          <ScrollViewContent
+            layout={{ paddingBottom: spacing.lg, flexGrow: 1, justifyContent: 'center' }}
+          >
             <View
               layout={{
                 alignItems: 'center',
@@ -222,63 +304,18 @@ export function ComprobantesScreen() {
                 </Text>
               </View>
             </View>
-          ) : null}
-
-          {openItems.length > 0 ? (
-            <View>
-              <Text
-                color={colors.onSurfaceVariant}
-                fontSize={typography.labelMd.fontSize}
-                lineHeight={typography.labelMd.lineHeight}
-                fontWeight={typography.labelMd.fontWeight}
-                layout={{
-                  paddingHorizontal: spacing.pageMargin,
-                  paddingTop: spacing.lg,
-                  paddingBottom: spacing.xs,
-                }}
-              >
-                Pendientes
-              </Text>
-              {openItems.map((item, index) => (
-                <EnteringView key={item.id}>
-                  <ComprobanteRow
-                    item={item}
-                    isLast={index === openItems.length - 1}
-                    onOpen={openItem}
-                  />
-                </EnteringView>
-              ))}
-            </View>
-          ) : null}
-
-          {registeredItems.length > 0 ? (
-            <View>
-              <Text
-                color={colors.onSurfaceVariant}
-                fontSize={typography.labelMd.fontSize}
-                lineHeight={typography.labelMd.lineHeight}
-                fontWeight={typography.labelMd.fontWeight}
-                layout={{
-                  paddingHorizontal: spacing.pageMargin,
-                  paddingTop: spacing.lg,
-                  paddingBottom: spacing.xs,
-                }}
-              >
-                Recientes
-              </Text>
-              {registeredItems.map((item, index) => (
-                <EnteringView key={item.id}>
-                  <ComprobanteRow
-                    item={item}
-                    isLast={index === registeredItems.length - 1}
-                    onOpen={openItem}
-                  />
-                </EnteringView>
-              ))}
-            </View>
-          ) : null}
-        </ScrollViewContent>
-      </ScrollView>
+          </ScrollViewContent>
+        </ScrollView>
+      ) : (
+        <List
+          dataSource={dataSource}
+          renderers={renderers}
+          estimatedItemSize={104}
+          showsVerticalScrollIndicator={false}
+          contentPadding={{ bottom: spacing.lg }}
+          layout={{ flex: 1 }}
+        />
+      )}
 
       <View
         layout={{

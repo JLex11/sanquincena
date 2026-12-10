@@ -28,7 +28,13 @@ import { useAccessibility } from '../../components/ui/useAccessibility'
 import { describePaymentDays, paymentDaysFromInput } from '../../domain/frequency'
 import type { ExperienceMode, ThemeMode } from '../../domain/types'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
-import { useFinancialStore } from '../../state/FinancialStore'
+import {
+  useFinancialActions,
+  useFinancialFlags,
+  useFinancialPreferences,
+  useFinancialState,
+  useProfileName,
+} from '../../state/financialSelectors'
 import { useInbox } from '../../state/InboxStore'
 import { useReceipts } from '../../state/ReceiptStore'
 import { useReminderPermission } from '../../state/useReminderPermission'
@@ -188,11 +194,11 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
   const hookNavigation = useNavigation<StackNavigationProp<RootStackParamList, 'PerfilConfig'>>()
   const navigation = propNavigation ?? hookNavigation
 
+  const state = useFinancialState()
+  const preferences = useFinancialPreferences()
+  const profileName = useProfileName()
+  const { recoveryRawJson } = useFinancialFlags()
   const {
-    state,
-    preferences,
-    profileName,
-    recoveryRawJson,
     setThemeMode,
     setHorizonDays,
     setProfileName,
@@ -200,7 +206,7 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
     setExperienceMode,
     setPayCycleDays,
     setReminderSettings,
-  } = useFinancialStore()
+  } = useFinancialActions()
   const reminderPermission = useReminderPermission()
   const { colors, spacing, typography } = useTheme()
   const insets = useSafeAreaInsets()

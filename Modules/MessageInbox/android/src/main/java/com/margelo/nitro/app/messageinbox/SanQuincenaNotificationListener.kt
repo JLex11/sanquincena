@@ -8,6 +8,7 @@ import android.service.notification.StatusBarNotification
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Captures bank notifications for the in-app inbox.
@@ -17,6 +18,15 @@ import java.util.UUID
  * before this service is ever bound, so capture keeps working with the app closed.
  */
 class SanQuincenaNotificationListener : NotificationListenerService() {
+  companion object {
+    private const val HEX_DIGITS = "0123456789abcdef"
+    private const val MAX_CACHED_LABELS = 512
+  }
+
+  // PackageManager lookups are Binder IPC; the label of an installed app does
+  // not change in practice, and the whitelist this service resolves is small.
+  private val appLabelCache = ConcurrentHashMap<String, String>()
+
   override fun onNotificationPosted(sbn: StatusBarNotification?) {
     val statusBarNotification = sbn ?: return
     if (!MessageInboxBridge.isCaptureEnabled(this)) return
@@ -98,20 +108,31 @@ class SanQuincenaNotificationListener : NotificationListenerService() {
     return (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
   }
 
-  private fun appLabel(packageName: String): String? =
-    try {
-      val info = packageManager.getApplicationInfo(packageName, 0)
-      packageManager.getApplicationLabel(info).toString().trim().takeIf { it.isNotEmpty() }
-    } catch (_: Exception) {
-      null
+  private fun appLabel(packageName: String): String? {
+    appLabelCache[packageName]?.let { return it }
+    val label =
+      try {
+        val info = packageManager.getApplicationInfo(packageName, 0)
+        packageManager.getApplicationLabel(info).toString().trim().takeIf { it.isNotEmpty() }
+      } catch (_: Exception) {
+        null
+      }
+    if (label != null) {
+      if (appLabelCache.size >= MAX_CACHED_LABELS) appLabelCache.clear()
+      appLabelCache[packageName] = label
     }
+    return label
+  }
 
   private fun buildDedupeKey(key: String, title: String?, body: String, postTime: Long): String {
     val digest = MessageDigest.getInstance("SHA-1")
-    val hash =
-      digest
-        .digest("${title.orEmpty()}\n$body".toByteArray(StandardCharsets.UTF_8))
-        .joinToString("") { byte -> "%02x".format(byte) }
+    val hashBytes =
+      digest.digest("${title.orEmpty()}\n$body".toByteArray(StandardCharsets.UTF_8))
+    val hash = StringBuilder(hashBytes.size * 2)
+    for (byte in hashBytes) {
+      val value = byte.toInt() and 0xFF
+      hash.append(HEX_DIGITS[value ushr 4]).append(HEX_DIGITS[value and 0x0F])
+    }
     return "$key|$hash|$postTime"
   }
 

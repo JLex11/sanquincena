@@ -99,63 +99,78 @@ function wordsOf(phrases: readonly string[]): string[] {
     .filter((word) => word.length > 1 && !STOPWORDS.has(word))
 }
 
-const KIND_WORDS = new Set(
-  KIND_MARKERS.map((marker) => marker.phrase).filter((phrase) => !phrase.includes(' ')),
-)
-
-const KIND_PHRASE_WORDS_ANY = new Set(
-  KIND_MARKERS.flatMap((marker) => marker.phrase.split(/\s+/)).filter(
-    (word) =>
-      word.length > 1 && (!STOPWORDS.has(word) || word === 'me' || word === 'se' || word === 'fue'),
-  ),
-)
-
 const FINANCE_WORDS = ['plata', 'dinero', 'cuenta', 'tiene'] as const
 
-const CONTENT_WORDS = new Set([
-  ...KIND_WORDS,
-  ...wordsOf(KIND_MARKERS.map((marker) => marker.phrase)),
-  ...CATEGORY_ALIASES.map((entry) => entry.alias).filter((alias) => !alias.includes(' ')),
-  ...wordsOf(FREQUENCY_MARKERS.map((marker) => marker.phrase)),
-  ...wordsOf(POCKET_MARKERS.map((marker) => marker.phrase)),
-  ...wordsOf(UNSUPPORTED_FREQUENCY_MARKERS),
-  ...wordsOf(QUERY_MARKERS),
-  ...NUMBER_WORDS,
-  ...MONTH_WORDS,
-  ...WEEKDAY_WORDS,
-  ...FINANCE_WORDS,
-])
+// Derived word tables and prefix buckets are built on the first segmentation
+// instead of at module load, so importing the chat graph stays cheap when the
+// assistant is never opened.
+let contentWords: ReadonlySet<string>
+let strongWords: ReadonlySet<string>
+let weakWords: ReadonlySet<string>
+let kindPhraseWordsAny: ReadonlySet<string>
+let prefixBuckets: ReadonlyMap<string, readonly string[]>
+let kindPrefixBuckets: ReadonlyMap<string, readonly string[]>
+let segmentTablesReady = false
 
-const STRONG_WORDS = new Set<string>([
-  ...KIND_WORDS,
-  ...wordsOf(KIND_MARKERS.map((marker) => marker.phrase)),
-  ...NUMBER_WORDS,
-  'cada',
-  'todos',
-  'todas',
-  'mensual',
-  'mensualmente',
-  'semanal',
-  'semanalmente',
-  'semestral',
-  'semestralmente',
-  'quincenal',
-  'quincenalmente',
-])
+function ensureSegmentTables(): void {
+  if (segmentTablesReady) return
 
-const WEAK_WORDS = new Set<string>(
-  [...STOPWORDS].filter((word) => word.length > 1 && !CONTENT_WORDS.has(word)),
-)
+  const kindWords = new Set(
+    KIND_MARKERS.map((marker) => marker.phrase).filter((phrase) => !phrase.includes(' ')),
+  )
+  kindPhraseWordsAny = new Set(
+    KIND_MARKERS.flatMap((marker) => marker.phrase.split(/\s+/)).filter(
+      (word) =>
+        word.length > 1 &&
+        (!STOPWORDS.has(word) || word === 'me' || word === 'se' || word === 'fue'),
+    ),
+  )
+  contentWords = new Set([
+    ...kindWords,
+    ...wordsOf(KIND_MARKERS.map((marker) => marker.phrase)),
+    ...CATEGORY_ALIASES.map((entry) => entry.alias).filter((alias) => !alias.includes(' ')),
+    ...wordsOf(FREQUENCY_MARKERS.map((marker) => marker.phrase)),
+    ...wordsOf(POCKET_MARKERS.map((marker) => marker.phrase)),
+    ...wordsOf(UNSUPPORTED_FREQUENCY_MARKERS),
+    ...wordsOf(QUERY_MARKERS),
+    ...NUMBER_WORDS,
+    ...MONTH_WORDS,
+    ...WEEKDAY_WORDS,
+    ...FINANCE_WORDS,
+  ])
+  strongWords = new Set<string>([
+    ...kindWords,
+    ...wordsOf(KIND_MARKERS.map((marker) => marker.phrase)),
+    ...NUMBER_WORDS,
+    'cada',
+    'todos',
+    'todas',
+    'mensual',
+    'mensualmente',
+    'semanal',
+    'semanalmente',
+    'semestral',
+    'semestralmente',
+    'quincenal',
+    'quincenalmente',
+  ])
+  weakWords = new Set<string>(
+    [...STOPWORDS].filter((word) => word.length > 1 && !contentWords.has(word)),
+  )
 
-const PREFIXES = [...new Set([...STRONG_WORDS, ...WEAK_WORDS, ...CONTENT_WORDS])]
-  .filter((word) => word.length >= 2)
-  .sort((left, right) => right.length - left.length)
+  const prefixes = [...new Set([...strongWords, ...weakWords, ...contentWords])]
+    .filter((word) => word.length >= 2)
+    .sort((left, right) => right.length - left.length)
+  const kindPrefixWords = [
+    ...new Set([...kindWords, ...KIND_MARKERS.flatMap((marker) => marker.phrase.split(/\s+/))]),
+  ]
+    .filter((word) => word.length >= 4)
+    .sort((left, right) => right.length - left.length)
 
-const KIND_PREFIX_WORDS = [
-  ...new Set([...KIND_WORDS, ...KIND_MARKERS.flatMap((marker) => marker.phrase.split(/\s+/))]),
-]
-  .filter((word) => word.length >= 4)
-  .sort((left, right) => right.length - left.length)
+  prefixBuckets = bucketByFirstChar(prefixes)
+  kindPrefixBuckets = bucketByFirstChar(kindPrefixWords)
+  segmentTablesReady = true
+}
 
 function bucketByFirstChar(words: readonly string[]): Map<string, readonly string[]> {
   const buckets = new Map<string, string[]>()
@@ -169,8 +184,6 @@ function bucketByFirstChar(words: readonly string[]): Map<string, readonly strin
   return buckets
 }
 
-const PREFIX_BUCKETS = bucketByFirstChar(PREFIXES)
-const KIND_PREFIX_BUCKETS = bucketByFirstChar(KIND_PREFIX_WORDS)
 const EMPTY_WORDS: readonly string[] = []
 
 const KIND_REST_ARTICLES = [
@@ -210,11 +223,11 @@ const NON_GLUED_TRAILING_WEAK = new Set([
 ])
 
 function isKnownWord(token: string): boolean {
-  if (CONTENT_WORDS.has(token) || WEAK_WORDS.has(token)) return true
-  if (token.length >= 5 && token.endsWith('s') && CONTENT_WORDS.has(token.slice(0, -1))) {
+  if (contentWords.has(token) || weakWords.has(token)) return true
+  if (token.length >= 5 && token.endsWith('s') && contentWords.has(token.slice(0, -1))) {
     return true
   }
-  if (token.length >= 6 && token.endsWith('es') && CONTENT_WORDS.has(token.slice(0, -2))) {
+  if (token.length >= 6 && token.endsWith('es') && contentWords.has(token.slice(0, -2))) {
     return true
   }
   return false
@@ -239,7 +252,7 @@ function segmentToken(token: string, depth = 0): string[] | null {
   if (isKnownWord(token)) return [token]
   if (depth >= 6 || token.length < 5) return null
 
-  for (const prefix of PREFIX_BUCKETS.get(token[0] ?? '') ?? EMPTY_WORDS) {
+  for (const prefix of prefixBuckets.get(token[0] ?? '') ?? EMPTY_WORDS) {
     if (!token.startsWith(prefix)) continue
     if (NON_GLUED_WEAK_PREFIXES.has(prefix)) continue
     const rest = token.slice(prefix.length)
@@ -249,10 +262,10 @@ function segmentToken(token: string, depth = 0): string[] | null {
     if (!remainder) continue
     if (remainder.length === 1 && NON_GLUED_TRAILING_WEAK.has(remainder[0]!)) continue
 
-    const strong = STRONG_WORDS.has(prefix)
-    const prefixIsContent = CONTENT_WORDS.has(prefix)
+    const strong = strongWords.has(prefix)
+    const prefixIsContent = contentWords.has(prefix)
     const remainderHasContent = remainder.some(
-      (part) => CONTENT_WORDS.has(part) || KIND_PHRASE_WORDS_ANY.has(part),
+      (part) => contentWords.has(part) || kindPhraseWordsAny.has(part),
     )
     if (strong || prefixIsContent || remainderHasContent) {
       return [prefix, ...remainder]
@@ -282,7 +295,7 @@ function segmentRestAfterKind(rest: string, depth: number): string[] | null {
 function segmentAfterKind(token: string, depth: number): string[] | null {
   if (depth >= 6 || token.length < 5) return null
 
-  const kindPrefixes = KIND_PREFIX_BUCKETS.get(token[0] ?? '') ?? EMPTY_WORDS
+  const kindPrefixes = kindPrefixBuckets.get(token[0] ?? '') ?? EMPTY_WORDS
   for (const kind of kindPrefixes) {
     if (!token.startsWith(kind)) continue
     const rest = token.slice(kind.length)
@@ -312,6 +325,7 @@ function segmentAfterKind(token: string, depth: number): string[] | null {
  */
 export function segmentGluedText(text: string): string {
   if (text === '') return text
+  ensureSegmentTables()
 
   return insertDigitBoundaries(text)
     .split(' ')

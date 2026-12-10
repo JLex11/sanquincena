@@ -7,7 +7,7 @@ import { findLastRecordedAmount, suggestedTemplateAmount } from '../../domain/mo
 import { type MovementTemplate, movementTemplateDefaults } from '../../domain/movementTemplates'
 import { nextRuleOccurrence } from '../../domain/ruleSchedule'
 import type { MovementFrequency, MovementRule } from '../../domain/types'
-import { useFinancialStore } from '../../state/FinancialStore'
+import { useFinancialActions, useFinancialState, useTodayISO } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
 
 const DAY_PRESETS: ReadonlyArray<number> = [1, 5, 10, 15, 20, 25, 31]
@@ -79,7 +79,9 @@ export function MovementTemplateForm({
   template: MovementTemplate
   onSaved: () => void
 }) {
-  const { state, todayISO, upsertRule } = useFinancialStore()
+  const state = useFinancialState()
+  const todayISO = useTodayISO()
+  const { upsertRule } = useFinancialActions()
   const { colors, spacing, typography } = useTheme()
   const defaults = useMemo(() => movementTemplateDefaults(template), [template])
   const yesterdayISO = useMemo(() => addDaysISO(todayISO, -1), [todayISO])

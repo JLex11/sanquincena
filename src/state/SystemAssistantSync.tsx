@@ -140,6 +140,7 @@ export function SystemAssistantSync() {
   }, [drain, supported])
 
   const publishedOnce = useRef(false)
+  const lastPublishedKeyRef = useRef<string | null>(null)
   useEffect(() => {
     if (!supported) return
     // Touch stateRevision so Biome/React keep it as the explicit change signal.
@@ -147,7 +148,12 @@ export function SystemAssistantSync() {
     const publish = () => {
       try {
         const snapshot = buildAssistantSnapshot(state, projection, todayISO)
+        // Dedupe by content excluding generatedAtISO: commits that leave the
+        // read model untouched must not re-cross the bridge.
+        const key = JSON.stringify({ ...snapshot, generatedAtISO: '' })
+        if (key === lastPublishedKeyRef.current) return
         assistant.publishSnapshotJson(JSON.stringify(snapshot))
+        lastPublishedKeyRef.current = key
       } catch {
         // Snapshot publishing is best-effort and must never break UI rendering.
       }

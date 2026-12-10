@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo } from 'react'
+import { createContext, useContext } from 'react'
 import type { CardPurchaseInput } from '../domain/cardPurchase'
 import { buildClosingSummary, type ClosingSummary } from '../domain/closing'
 import { buildCommitments, type Commitment } from '../domain/commitments'
@@ -31,6 +31,7 @@ import type {
   SavedScenario,
   SimulationPatch,
   ThemeMode,
+  TimelineEvent,
 } from '../domain/types'
 
 export const EMPTY_LEDGER: readonly LedgerEntry[] = []
@@ -226,8 +227,21 @@ export interface FinancialStoreActions {
 export interface FinancialStoreFlags {
   numericError?: string
   projectionError?: string
+  /** Compat: reading it resolves the stored document on demand (provider getter). */
   recoveryRawJson?: string
+  /** True when an unreadable stored document was preserved for recovery. */
+  hasRecoveryDocument?: boolean
   futureStateDateISO?: string
+}
+
+/** Shared empty projection for providers that skip projection work (:quickadd). */
+export const EMPTY_PROJECTION: ProjectionResult = {
+  points: [],
+  timelineEvents: [],
+  floorBreaches: [],
+  lowestPoint: null,
+  projectedEndTotal: 0,
+  projectedTotalInterestEarned: 0,
 }
 
 /**
@@ -331,11 +345,16 @@ export function useActiveScenarioName(): string | null {
   return value
 }
 
+/**
+ * Subscribes to exactly the requested horizon: most consumers only need the
+ * preference projection and must not re-render (or retain) the 365-day one.
+ * The horizon argument is a per-call-site constant in this app, and passing
+ * the context itself keeps this a single unconditional hook call.
+ */
 export function useProjection(horizon: 'preference' | 'year' = 'preference'): ProjectionResult {
-  const preferenceProjection = useContext(ProjectionContext)
-  const yearProjection = useContext(YearProjectionContext)
-  if (preferenceProjection === null || yearProjection === null) missingContext('useProjection')
-  return horizon === 'year' ? yearProjection : preferenceProjection
+  const projection = useContext(horizon === 'year' ? YearProjectionContext : ProjectionContext)
+  if (projection === null) missingContext('useProjection')
+  return projection
 }
 
 export function useSimulatedProjection(): ProjectionResult | null {
@@ -364,48 +383,225 @@ export function useExperience(): ExperienceMode {
   return preferences.experience
 }
 
+/**
+ * Shared one-entry derivation caches, keyed by input identity. Screens and
+ * syncs render side by side in the same commit, so resolvePayCycle /
+ * buildCommitments / computeSafeToSpend run once per commit instead of once
+ * per call site. Identity keys are safe because state, events and cycles
+ * are immutable snapshots: a new commit always brings new references.
+ */
+interface PayCycleCacheEntry {
+  state: FinancialState
+  payCycleDays: AppPreferences['payCycleDays']
+  todayISO: string
+  value: ResolvedPayCycle
+}
+let payCycleCache: PayCycleCacheEntry | undefined
+
+function getPayCycle(
+  state: FinancialState,
+  payCycleDays: AppPreferences['payCycleDays'],
+  todayISO: string,
+): ResolvedPayCycle {
+  if (
+    payCycleCache?.state === state &&
+    payCycleCache.payCycleDays === payCycleDays &&
+    payCycleCache.todayISO === todayISO
+  ) {
+    return payCycleCache.value
+  }
+  const value = resolvePayCycle(state, payCycleDays, todayISO)
+  payCycleCache = { state, payCycleDays, todayISO, value }
+  return value
+}
+
+interface CommitmentsCacheEntry {
+  events: readonly TimelineEvent[]
+  todayISO: string
+  fromISO: string | undefined
+  toISO: string | undefined
+  value: Commitment[]
+}
+let commitmentsCache: CommitmentsCacheEntry | undefined
+
+function getCommitments(
+  events: readonly TimelineEvent[],
+  todayISO: string,
+  fromISO?: string,
+  toISO?: string,
+): Commitment[] {
+  if (
+    commitmentsCache?.events === events &&
+    commitmentsCache.todayISO === todayISO &&
+    commitmentsCache.fromISO === fromISO &&
+    commitmentsCache.toISO === toISO
+  ) {
+    return commitmentsCache.value
+  }
+  const value = buildCommitments(events, todayISO, {
+    ...(fromISO !== undefined ? { fromISO } : {}),
+    ...(toISO !== undefined ? { toISO } : {}),
+  })
+  commitmentsCache = { events, todayISO, fromISO, toISO, value }
+  return value
+}
+
+interface SafeToSpendCacheEntry {
+  state: FinancialState
+  events: readonly TimelineEvent[]
+  commitments: Commitment[]
+  cycle: ResolvedPayCycle
+  todayISO: string
+  value: SafeToSpendResult
+}
+let safeToSpendCache: SafeToSpendCacheEntry | undefined
+
+function getSafeToSpend(
+  state: FinancialState,
+  events: readonly TimelineEvent[],
+  cycle: ResolvedPayCycle,
+  todayISO: string,
+): SafeToSpendResult {
+  const commitments = getCommitments(events, todayISO)
+  if (
+    safeToSpendCache?.state === state &&
+    safeToSpendCache.events === events &&
+    safeToSpendCache.commitments === commitments &&
+    safeToSpendCache.cycle === cycle &&
+    safeToSpendCache.todayISO === todayISO
+  ) {
+    return safeToSpendCache.value
+  }
+  const value = computeSafeToSpend({
+    state,
+    events,
+    goals: state.goals ?? [],
+    cycle,
+    todayISO,
+    commitments,
+  })
+  safeToSpendCache = { state, events, commitments, cycle, todayISO, value }
+  return value
+}
+
+/** Period key the closing summary would use, from cycle dates alone. */
+function closingPeriodKey(cycle: ResolvedPayCycle, todayISO: string): string | null {
+  const paydayToday = cycle.nextPaydayISO === todayISO
+  const endBoundary = paydayToday ? todayISO : cycle.previousPaydaysISO[0]
+  const start = paydayToday ? cycle.previousPaydaysISO[0] : cycle.previousPaydaysISO[1]
+  return start !== undefined && endBoundary !== undefined ? `${start}:${endBoundary}` : null
+}
+
+interface ClosingCacheEntry {
+  state: FinancialState
+  cycle: ResolvedPayCycle
+  events: readonly TimelineEvent[]
+  commitments: Commitment[]
+  todayISO: string
+  summary: ClosingSummary | null
+  // The last view handed out, kept apart from the summary cache above:
+  // dismissing a closing only flips `pending`, it must not drop the summary
+  // (CierreQuincenaSheet would flash its empty state during the exit
+  // animation while it is still mounted).
+  viewClosingsSeen: AppPreferences['closingsSeen']
+  value: ClosingView
+}
+let closingCache: ClosingCacheEntry | undefined
+
+function getClosingView(
+  state: FinancialState,
+  cycle: ResolvedPayCycle,
+  events: readonly TimelineEvent[],
+  todayISO: string,
+  closingsSeen: AppPreferences['closingsSeen'],
+): ClosingView {
+  const commitments = getCommitments(events, todayISO)
+  if (
+    closingCache?.state === state &&
+    closingCache.cycle === cycle &&
+    closingCache.events === events &&
+    closingCache.commitments === commitments &&
+    closingCache.todayISO === todayISO
+  ) {
+    if (closingCache.viewClosingsSeen === closingsSeen) return closingCache.value
+    // Only the reviewed flag changed: reuse the cached summary and flip
+    // pending instead of rebuilding (or dropping) it.
+    const { summary } = closingCache
+    const pending =
+      summary?.hasActivity === true && !(closingsSeen ?? []).includes(summary.periodKey)
+    const value: ClosingView = { summary, pending }
+    closingCache.viewClosingsSeen = closingsSeen
+    closingCache.value = value
+    return value
+  }
+  // The summary is always built (the shared cache amortizes it): callers
+  // such as CierreQuincenaSheet stay mounted for their exit animation after
+  // `dismissClosing`, so a reviewed period must keep its summary and only
+  // lose `pending`, never flash the empty state.
+  const periodKey = closingPeriodKey(cycle, todayISO)
+  const summary =
+    periodKey === null ? null : buildClosingSummary(state, cycle, events, todayISO, commitments)
+  const pending = summary?.hasActivity === true && !(closingsSeen ?? []).includes(summary.periodKey)
+  const value: ClosingView = { summary, pending }
+  closingCache = {
+    state,
+    cycle,
+    events,
+    commitments,
+    todayISO,
+    summary,
+    viewClosingsSeen: closingsSeen,
+    value,
+  }
+  return value
+}
+
+const EMPTY_REMINDERS: Reminder[] = []
+const DISABLED_REMINDER_PLAN: ReminderPlanView = {
+  reminders: EMPTY_REMINDERS,
+  enabled: false,
+  hideAmounts: false,
+}
+const DISABLED_REMINDER_PLAN_HIDDEN: ReminderPlanView = {
+  reminders: EMPTY_REMINDERS,
+  enabled: false,
+  hideAmounts: true,
+}
+
+interface ReminderPlanCacheEntry {
+  state: FinancialState
+  cycle: ResolvedPayCycle
+  commitments: Commitment[]
+  projection: ProjectionResult
+  todayISO: string
+  hideAmounts: boolean
+  value: ReminderPlanView
+}
+let reminderPlanCache: ReminderPlanCacheEntry | undefined
+
 /** Resolves the pay cycle from a salary rule, onboarding days or the fallback. */
 export function usePayCycle(): ResolvedPayCycle {
   const state = useFinancialState()
   const preferences = useFinancialPreferences()
   const todayISO = useTodayISO()
-  return useMemo(
-    () => resolvePayCycle(state, preferences.payCycleDays, todayISO),
-    [state, preferences.payCycleDays, todayISO],
-  )
+  return getPayCycle(state, preferences.payCycleDays, todayISO)
 }
 
 /** One number for Hoy, the assistant and notifications. */
 export function useSafeToSpend(): SafeToSpendResult {
   const state = useFinancialState()
   const projection = useProjection()
-  const cycle = usePayCycle()
+  const preferences = useFinancialPreferences()
   const todayISO = useTodayISO()
-  return useMemo(
-    () =>
-      computeSafeToSpend({
-        state,
-        events: projection.timelineEvents,
-        goals: state.goals ?? [],
-        cycle,
-        todayISO,
-      }),
-    [state, projection.timelineEvents, cycle, todayISO],
-  )
+  const cycle = getPayCycle(state, preferences.payCycleDays, todayISO)
+  return getSafeToSpend(state, projection.timelineEvents, cycle, todayISO)
 }
 
 /** Sorted, decision-ready commitments inside a date range. */
 export function useCommitments(fromISO?: string, toISO?: string): Commitment[] {
   const projection = useProjection()
   const todayISO = useTodayISO()
-  return useMemo(
-    () =>
-      buildCommitments(projection.timelineEvents, todayISO, {
-        ...(fromISO !== undefined ? { fromISO } : {}),
-        ...(toISO !== undefined ? { toISO } : {}),
-      }),
-    [projection.timelineEvents, todayISO, fromISO, toISO],
-  )
+  return getCommitments(projection.timelineEvents, todayISO, fromISO, toISO)
 }
 
 const EMPTY_GOALS: readonly Goal[] = []
@@ -427,7 +623,7 @@ export interface ClosingView {
   pending: boolean
 }
 
-/** Last closed pay period, ready for the Hoy card and the closing sheet. */
+/** The in-app reminder plan; the native scheduler will consume the same list. */
 export interface ReminderPlanView {
   reminders: Reminder[]
   enabled: boolean
@@ -438,50 +634,78 @@ export interface ReminderPlanView {
 export function useReminderPlan(): ReminderPlanView {
   const state = useFinancialState()
   const projection = useProjection()
-  const cycle = usePayCycle()
-  const commitments = useCommitments()
   const todayISO = useTodayISO()
   const preferences = useFinancialPreferences()
   const enabled = preferences.remindersEnabled ?? false
   const hideAmounts = preferences.hideAmountsInNotifications ?? false
-  return useMemo(
-    () => ({
-      reminders: buildReminderPlan({
-        state,
-        cycle,
-        commitments,
-        projection,
-        todayISO,
-        enabled,
-        hideAmounts,
-      }),
+  if (!enabled) {
+    // Nothing to plan: return the shared empty singleton without resolving
+    // the pay cycle or building commitments at all.
+    return hideAmounts ? DISABLED_REMINDER_PLAN_HIDDEN : DISABLED_REMINDER_PLAN
+  }
+  const cycle = getPayCycle(state, preferences.payCycleDays, todayISO)
+  const commitments = getCommitments(projection.timelineEvents, todayISO)
+  if (
+    reminderPlanCache?.state === state &&
+    reminderPlanCache.cycle === cycle &&
+    reminderPlanCache.commitments === commitments &&
+    reminderPlanCache.projection === projection &&
+    reminderPlanCache.todayISO === todayISO &&
+    reminderPlanCache.hideAmounts === hideAmounts
+  ) {
+    return reminderPlanCache.value
+  }
+  const value: ReminderPlanView = {
+    reminders: buildReminderPlan({
+      state,
+      cycle,
+      commitments,
+      projection,
+      todayISO,
       enabled,
       hideAmounts,
     }),
-    [state, cycle, commitments, projection, todayISO, enabled, hideAmounts],
-  )
+    enabled,
+    hideAmounts,
+  }
+  reminderPlanCache = { state, cycle, commitments, projection, todayISO, hideAmounts, value }
+  return value
 }
 
 export function useClosingSummary(): ClosingView {
   const state = useFinancialState()
   const projection = useProjection()
-  const cycle = usePayCycle()
   const todayISO = useTodayISO()
   const preferences = useFinancialPreferences()
-  return useMemo(() => {
-    const summary = buildClosingSummary(state, cycle, projection.timelineEvents, todayISO)
-    const pending =
-      summary?.hasActivity === true && !(preferences.closingsSeen ?? []).includes(summary.periodKey)
-    return { summary, pending }
-  }, [state, cycle, projection.timelineEvents, todayISO, preferences.closingsSeen])
+  const cycle = getPayCycle(state, preferences.payCycleDays, todayISO)
+  return getClosingView(state, cycle, projection.timelineEvents, todayISO, preferences.closingsSeen)
 }
+
+interface GoalProgressCacheEntry {
+  goals: FinancialState['goals']
+  pockets: FinancialState['pockets']
+  cycle: ResolvedPayCycle
+  todayISO: string
+  value: GoalProgress[]
+}
+let goalProgressCache: GoalProgressCacheEntry | undefined
 
 export function useGoalProgress(): GoalProgress[] {
   const state = useFinancialState()
-  const cycle = usePayCycle()
+  const preferences = useFinancialPreferences()
   const todayISO = useTodayISO()
-  return useMemo(
-    () => buildGoalProgress(state.goals ?? [], state.pockets, cycle, todayISO),
-    [state.goals, state.pockets, cycle, todayISO],
-  )
+  const cycle = getPayCycle(state, preferences.payCycleDays, todayISO)
+  const cachedGoalProgress = goalProgressCache
+  if (
+    cachedGoalProgress !== undefined &&
+    cachedGoalProgress.goals === state.goals &&
+    cachedGoalProgress.pockets === state.pockets &&
+    cachedGoalProgress.cycle === cycle &&
+    cachedGoalProgress.todayISO === todayISO
+  ) {
+    return cachedGoalProgress.value
+  }
+  const value = buildGoalProgress(state.goals ?? [], state.pockets, cycle, todayISO)
+  goalProgressCache = { goals: state.goals, pockets: state.pockets, cycle, todayISO, value }
+  return value
 }

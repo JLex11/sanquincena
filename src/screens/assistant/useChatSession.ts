@@ -22,7 +22,13 @@ import { activePockets, OPERATING_POCKET_ID, pocketName } from '../../domain/poc
 import type { PocketId } from '../../domain/types'
 import { useChatActions } from '../../state/chatActions'
 import { useChatHistory } from '../../state/chatHistory'
-import { useFinancialStore } from '../../state/FinancialStore'
+import {
+  useFinancialActions,
+  useFinancialState,
+  useProjection,
+  useStateRevision,
+  useTodayISO,
+} from '../../state/financialSelectors'
 import {
   createTurnPrefix,
   fromStoredTurns,
@@ -112,16 +118,24 @@ function occurrenceKeyForUndo(undo: ChatUndo): string | undefined {
 }
 
 export function useChatSession(): ChatSession {
+  const state = useFinancialState()
+  const todayISO = useTodayISO()
+  const fullYearProjection = useProjection('year')
+  const stateRevision = useStateRevision()
   const {
-    state,
-    todayISO,
-    fullYearProjection,
     toggleOccurrencePaid,
     markReceivableCollected,
     payDebtInstallment,
     transferBetweenPockets,
-    stateRevision,
-  } = useFinancialStore()
+  } = useFinancialActions()
+  // Callbacks read the latest store values through refs so their identities stay
+  // stable across commits and keystrokes; only the values they read change.
+  const stateRef = useRef(state)
+  stateRef.current = state
+  const todayISORef = useRef(todayISO)
+  todayISORef.current = todayISO
+  const fullYearProjectionRef = useRef(fullYearProjection)
+  fullYearProjectionRef.current = fullYearProjection
   const { execute, undo: undoReceipt } = useChatActions()
 
   const chatHistory = useChatHistory()
@@ -164,6 +178,7 @@ export function useChatSession(): ChatSession {
   const inputValueRef = useRef('')
   const interpretationRef = useRef<Interpretation | null>(null)
   const stateRevisionRef = useRef(stateRevision)
+  const topCandidateRef = useRef<ChatCandidate | undefined>(undefined)
   const committedTextRef = useRef<string | null>(null)
   /** Skips the mount save and the save that follows a conversation load. */
   const skipNextSaveRef = useRef(false)
@@ -199,13 +214,13 @@ export function useChatSession(): ChatSession {
   const interpretNow = useCallback(
     (text: string) =>
       interpretChatMessage(text, {
-        state,
-        todayISO,
-        projection: fullYearProjection,
+        state: stateRef.current,
+        todayISO: todayISORef.current,
+        projection: fullYearProjectionRef.current,
         lastQuery: lastQueryRef.current ?? undefined,
         queryHistory: queryHistoryRef.current.length > 0 ? queryHistoryRef.current : undefined,
       }),
-    [fullYearProjection, state, todayISO],
+    [],
   )
 
   useEffect(() => {
@@ -216,6 +231,7 @@ export function useChatSession(): ChatSession {
     }
 
     const timer = setTimeout(() => {
+      const currentTodayISO = todayISORef.current
       setInterpretation(interpretNow(input))
       setBankResult(
         looksLikeBankMessage(input)
@@ -224,16 +240,16 @@ export function useChatSession(): ChatSession {
                 id: 'assistant-bank',
                 source: 'paste',
                 body: input,
-                receivedAtISO: `${todayISO}T12:00:00`,
+                receivedAtISO: `${currentTodayISO}T12:00:00`,
               },
-              { todayISO },
+              { todayISO: currentTodayISO },
             )
           : null,
       )
     }, PARSE_DEBOUNCE_MS)
 
     return () => clearTimeout(timer)
-  }, [input, interpretNow, todayISO])
+  }, [input, interpretNow])
 
   const isChained = (interpretation?.steps?.length ?? 0) >= 2
   const batchCandidates: ChatCandidate[] = isChained
@@ -244,6 +260,7 @@ export function useChatSession(): ChatSession {
     : []
   const hasBatch = batchCandidates.length >= 2
   const topCandidate: ChatCandidate | undefined = interpretation?.candidates[0]
+  topCandidateRef.current = topCandidate
   const alternatives = hasBatch ? [] : (interpretation?.candidates.slice(1) ?? [])
   const missing = topCandidate?.missing ?? []
   const canCommit =
@@ -345,19 +362,23 @@ export function useChatSession(): ChatSession {
     )
   }, [state, stateRevision, todayISO, fullYearProjection])
 
-  const refreshAnswer = useCallback(
-    (turnId: string) => {
-      const turn = turnsRef.current.find((item) => item.id === turnId)
-      if (turn?.kind !== 'answer') return
-      const answer = buildAnswer(turn.query, state, todayISO, fullYearProjection)
-      setTurns((prev) =>
-        prev.map((item) =>
-          item.id === turnId && item.kind === 'answer' ? { ...item, answer, stateRevision } : item,
-        ),
-      )
-    },
-    [state, stateRevision, todayISO, fullYearProjection],
-  )
+  const refreshAnswer = useCallback((turnId: string) => {
+    const turn = turnsRef.current.find((item) => item.id === turnId)
+    if (turn?.kind !== 'answer') return
+    const answer = buildAnswer(
+      turn.query,
+      stateRef.current,
+      todayISORef.current,
+      fullYearProjectionRef.current,
+    )
+    setTurns((prev) =>
+      prev.map((item) =>
+        item.id === turnId && item.kind === 'answer'
+          ? { ...item, answer, stateRevision: stateRevisionRef.current }
+          : item,
+      ),
+    )
+  }, [])
 
   const focusInput = useCallback(() => {
     inputRef.current?.focus()
@@ -374,7 +395,7 @@ export function useChatSession(): ChatSession {
       },
     ) => {
       if (candidates.length === 0) return
-      const text = (options?.userText ?? input).trim()
+      const text = (options?.userText ?? inputValueRef.current).trim()
       if (text !== '' && committedTextRef.current === text) return
       if (text !== '') committedTextRef.current = text
 
@@ -402,7 +423,7 @@ export function useChatSession(): ChatSession {
             receipt: result.receipt,
             label: effective.label,
             undone: false,
-            movement: movementCardModel(effective, todayISO),
+            movement: movementCardModel(effective, todayISORef.current),
           })
         } else {
           nextTurns.push({
@@ -437,12 +458,12 @@ export function useChatSession(): ChatSession {
       }
       focusInput()
     },
-    [execute, focusInput, input, nextTurnId, rememberQuery, todayISO],
+    [execute, focusInput, nextTurnId, rememberQuery],
   )
 
   const commit = useCallback(
     (candidate?: ChatCandidate, enterFrom?: ChatCardFlight) => {
-      const text = input.trim()
+      const text = inputValueRef.current.trim()
       if (text === '' && !candidate) return
 
       const current = candidate ? null : interpretNow(text)
@@ -460,8 +481,8 @@ export function useChatSession(): ChatSession {
         }
       }
 
-      const parsed = current?.parsed ?? interpretation?.parsed
-      const chosen = candidate ?? current?.candidates[0] ?? topCandidate
+      const parsed = current?.parsed ?? interpretationRef.current?.parsed
+      const chosen = candidate ?? current?.candidates[0] ?? topCandidateRef.current
 
       if (!chosen) {
         if (current?.answer && current.query) {
@@ -519,7 +540,7 @@ export function useChatSession(): ChatSession {
           receipt,
           label: chosen.label,
           undone: false,
-          movement: movementCardModel(chosen, todayISO),
+          movement: movementCardModel(chosen, todayISORef.current),
           ...(enterFrom !== undefined ? { enterFrom } : {}),
         }))
         setRawInput('')
@@ -538,19 +559,7 @@ export function useChatSession(): ChatSession {
       }))
       setRawInput('')
     },
-    [
-      appendAnswerPair,
-      appendPair,
-      commitBatch,
-      execute,
-      focusInput,
-      input,
-      interpretation,
-      interpretNow,
-      setInput,
-      todayISO,
-      topCandidate,
-    ],
+    [appendAnswerPair, appendPair, commitBatch, execute, focusInput, interpretNow, setInput],
   )
 
   const respond = useCallback(
@@ -561,7 +570,12 @@ export function useChatSession(): ChatSession {
       if (!source) return
 
       const query = patch ? { ...source, ...patch } : source
-      const answer = buildAnswer(query, state, todayISO, fullYearProjection)
+      const answer = buildAnswer(
+        query,
+        stateRef.current,
+        todayISORef.current,
+        fullYearProjectionRef.current,
+      )
       const typed = inputValueRef.current.trim()
       const typedLabel = typed || 'Consulta'
       let label = typedLabel
@@ -578,7 +592,7 @@ export function useChatSession(): ChatSession {
       setInterpretation(null)
       focusInput()
     },
-    [appendAnswerPair, focusInput, fullYearProjection, setInput, state, todayISO],
+    [appendAnswerPair, focusInput, setInput],
   )
 
   const markPaid = useCallback(
@@ -672,9 +686,9 @@ export function useChatSession(): ChatSession {
 
   const payDebt = useCallback(
     (turnId: string, debtId: string, dateISO: string) => {
-      const debt = state.debts.find((item) => item.id === debtId)
+      const debt = stateRef.current.debts.find((item) => item.id === debtId)
       const debtName = debt?.name ?? 'Deuda'
-      const installment = fullYearProjection.timelineEvents.find(
+      const installment = fullYearProjectionRef.current.timelineEvents.find(
         (event) =>
           event.source === 'debt' &&
           event.debtId === debtId &&
@@ -710,7 +724,7 @@ export function useChatSession(): ChatSession {
         turnId,
       )
     },
-    [appendNote, appendReceipt, fullYearProjection, payDebtInstallment, state.debts],
+    [appendNote, appendReceipt, payDebtInstallment],
   )
 
   const transferFromHandoff = useCallback(
@@ -726,7 +740,7 @@ export function useChatSession(): ChatSession {
       }
 
       const from: PocketId = prefill.from ?? OPERATING_POCKET_ID
-      const active = activePockets(state)
+      const active = activePockets(stateRef.current)
       const to: PocketId =
         prefill.to ??
         (from === OPERATING_POCKET_ID
@@ -744,7 +758,7 @@ export function useChatSession(): ChatSession {
 
       setInput('')
       setInterpretation(null)
-      const direction = `${pocketName(state, from)} → ${pocketName(state, to)}`
+      const direction = `${pocketName(stateRef.current, from)} → ${pocketName(stateRef.current, to)}`
       appendReceipt(
         {
           summary: `Transferencia · ${direction}`,
@@ -753,7 +767,7 @@ export function useChatSession(): ChatSession {
         `${formatCOP(amount)} · ${direction}`,
       )
     },
-    [appendNote, appendReceipt, setInput, state, transferBetweenPockets],
+    [appendNote, appendReceipt, setInput, transferBetweenPockets],
   )
 
   const undo = useCallback(
@@ -806,8 +820,9 @@ export function useChatSession(): ChatSession {
     if (conversation === null) return false
     const rebuilt = fromStoredTurns(
       conversation.turns,
-      (query) => buildAnswer(query, state, todayISO, fullYearProjection),
-      stateRevision,
+      (query) =>
+        buildAnswer(query, stateRef.current, todayISORef.current, fullYearProjectionRef.current),
+      stateRevisionRef.current,
       { historical: true },
     )
     setHistoryBlocks((prev) => [
@@ -818,14 +833,7 @@ export function useChatSession(): ChatSession {
     shownHistoryIdsRef.current = nextShown
     setShownHistoryIds(nextShown)
     return true
-  }, [
-    chatHistory.entries,
-    chatHistory.getArchived,
-    fullYearProjection,
-    state,
-    stateRevision,
-    todayISO,
-  ])
+  }, [chatHistory.entries, chatHistory.getArchived])
 
   const clear = useCallback(() => {
     chatHistory.archiveActive(toStoredTurns(turnsRef.current))

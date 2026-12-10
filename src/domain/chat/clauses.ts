@@ -1,3 +1,4 @@
+import type { Pocket } from '../types'
 import { normalizeText } from './normalize'
 import { parseChatMessage } from './parse'
 import type { ParseResult } from './types'
@@ -85,13 +86,37 @@ function leadingKindVerb(parsed: ParseResult): string | undefined {
  *
  * Returns `null` for single-operation messages so callers keep the fast path.
  */
-export function splitChainedClauses(input: string, todayISO: string): string[] | null {
+export interface ChainedClauseSplit {
+  /** Final clause texts, after any inherited-verb rewrite. */
+  clauses: string[]
+  /** Clause texts before the inherited-verb rewrite. */
+  rawClauses: string[]
+  /** Parse of each raw clause, aligned with rawClauses. */
+  parsedClauses: ParseResult[]
+}
+
+/**
+ * Like splitChainedClauses, but also returns the per-clause parses so callers
+ * that interpret every clause can reuse them instead of parsing twice. A
+ * clause whose final text differs from its raw text (inherited verb) still
+ * needs its own parse.
+ */
+export function splitChainedClausesDetailed(
+  input: string,
+  todayISO: string,
+  pockets?: readonly Pocket[],
+): ChainedClauseSplit | null {
   if (!HAS_DELIMITER_RE.test(input)) return null
 
   const rawClauses = splitRawClauses(input)
   if (rawClauses.length < 2) return null
 
-  const parsedClauses = rawClauses.map((clause) => parseChatMessage(clause, { todayISO }))
+  const parsedClauses = rawClauses.map((clause) =>
+    parseChatMessage(clause, {
+      todayISO,
+      ...(pockets !== undefined ? { pockets } : {}),
+    }),
+  )
   if (!parsedClauses.every(isIndependentClause)) return null
 
   // Require at least two distinct amounts OR two distinct intents/verbs so a
@@ -103,7 +128,7 @@ export function splitChainedClauses(input: string, todayISO: string): string[] |
   // Inherit the leading movement verb for subsequent bare items in a list
   // ("gaste 20 mil en almuerzo y 15 mil en uber" -> "gaste 15 mil en uber").
   const inheritedVerb = leadingKindVerb(parsedClauses[0]!)
-  return rawClauses.map((clause, index) => {
+  const clauses = rawClauses.map((clause, index) => {
     if (index === 0 || inheritedVerb === undefined) return clause
     const parsed = parsedClauses[index]!
     if (
@@ -119,4 +144,9 @@ export function splitChainedClauses(input: string, todayISO: string): string[] |
     }
     return clause
   })
+  return { clauses, rawClauses, parsedClauses }
+}
+
+export function splitChainedClauses(input: string, todayISO: string): string[] | null {
+  return splitChainedClausesDetailed(input, todayISO)?.clauses ?? null
 }

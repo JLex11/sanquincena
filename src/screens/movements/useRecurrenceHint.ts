@@ -40,13 +40,13 @@ export function useRecurrenceHint({
   category,
   pocketId,
 }: UseRecurrenceHintOptions): RecurrenceHint {
-  const { matchDraft } = useRecurrence()
   const [match, setMatch] = useState<RecurrenceMatch | null>(null)
   const [hidden, setHidden] = useState(false)
   const [detectedFrequency, setDetectedFrequency] = useState<MovementFrequency | null>(null)
 
   const queryTitle = title.trim()
   const ready = enabled && !hidden && queryTitle.length >= MIN_TITLE_LENGTH
+  const { matchDraft } = useRecurrence({ enabled: ready })
 
   useEffect(() => {
     if (!ready) {

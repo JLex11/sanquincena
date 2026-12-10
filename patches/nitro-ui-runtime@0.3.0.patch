@@ -1,7 +1,182 @@
+diff --git a/android/CMakeLists.txt b/android/CMakeLists.txt
+index ea491dd2fcdb5ad9a616c115eefeb6a9cba74312..d22d2033ea730034e6099a1eef0aaed207da14bf 100644
+--- a/android/CMakeLists.txt
++++ b/android/CMakeLists.txt
+@@ -9,7 +9,7 @@ find_package(fbjni REQUIRED CONFIG)
+ set(HERMES_ENABLE_NAPI OFF CACHE BOOL "" FORCE)
+ set(HERMES_ENABLE_TOOLS OFF CACHE BOOL "" FORCE)
+ set(HERMES_ENABLE_TEST_SUITE OFF CACHE BOOL "" FORCE)
+-set(HERMES_ENABLE_INTL ON CACHE BOOL "" FORCE)
++set(HERMES_ENABLE_INTL OFF CACHE BOOL "" FORCE)
+ set(HERMES_ENABLE_DEBUGGER OFF CACHE BOOL "" FORCE)
+ set(HERMES_ALLOW_BOOST_CONTEXT 0 CACHE STRING "" FORCE)
+ set(HERMESVM_ALLOW_JIT 0 CACHE STRING "" FORCE)
+diff --git a/android/build.gradle.kts b/android/build.gradle.kts
+index b76908c5ba4a83238bfbb17730b04c8e48015f91..739924ea507cccc28c43aab41b8960d3f9f8f41c 100644
+--- a/android/build.gradle.kts
++++ b/android/build.gradle.kts
+@@ -106,8 +106,7 @@ android {
+     val nitroSources = nitroCore.resolve("native/android/src/main/java")
+     srcDir(nitroSources)
+     val hermes = packageDirectory("nitro-hermes")
+-    val intlSources = hermes.resolve("hermes/lib/Platform/Intl/java")
+-    srcDir(intlSources)
++    // The Intl Java sources are omitted: Hermes builds with HERMES_ENABLE_INTL=OFF.
+     val unicodeSources = hermes.resolve("hermes/lib/Platform/Unicode/java")
+     srcDir(unicodeSources)
+     for (name in hybridPackages) {
+diff --git a/android/consumer-rules.pro b/android/consumer-rules.pro
+index 0d43f8b132f56306ab2c455e01572d361988ff51..1fd07ae84f3b15cec1b11f909c9666021c15c16d 100644
+--- a/android/consumer-rules.pro
++++ b/android/consumer-rules.pro
+@@ -1,6 +1,5 @@
+ -keep @com.facebook.proguard.annotations.DoNotStrip class * { *; }
+ -keepclassmembers class * { @com.facebook.proguard.annotations.DoNotStrip *; }
+--keep class com.facebook.hermes.intl.** { *; }
+ -keep class com.margelo.nitroui.runtime.** { *; }
+ 
+ # fbjni resolves its annotated classes and members from native code.
+diff --git a/android/src/main/cpp/AndroidRuntime.cpp b/android/src/main/cpp/AndroidRuntime.cpp
+index b948c1814200243829d1e9965d18a8f1b31d118a..ec6addc111620511f7a6746c4f75d380924f1bac 100644
+--- a/android/src/main/cpp/AndroidRuntime.cpp
++++ b/android/src/main/cpp/AndroidRuntime.cpp
+@@ -11,13 +11,14 @@ extern "C" SHUnit* sh_export_nitro_framework(void);
+ 
+ namespace margelo::nitro::runtime {
+ using namespace facebook::jni;
+-AndroidRuntime::AndroidRuntime() {
++AndroidRuntime::AndroidRuntime(alias_ref<jhybridobject> thiz) : _javaSelf(make_weak(thiz)) {
+   auto config = ::hermes::vm::RuntimeConfig::Builder()
+                     .withES6BlockScoping(true)
+                     .withES6Proxy(true)
+                     .withEnableGenerator(true)
+                     .withEnableAsyncGenerators(true)
+-                    .withIntl(true)
++                    // The app uses no Intl APIs and Hermes builds without them.
++                    .withIntl(false)
+                     .withMicrotaskQueue(true)
+                     .build();
+   _runtime = facebook::hermes::makeHermesRuntime(config);
+@@ -27,6 +28,26 @@ AndroidRuntime::AndroidRuntime() {
+       layout::installHermesBindings(*_runtime);
+       install(*_runtime, _dispatcher);
+       networking::WebSocketRuntime::install(_dispatcher);
++      // Lets JS load Cronet on its first fetch instead of at startup:
++      // installGlobals wraps `fetch` and calls this trigger before delegating.
++      _runtime->global().setProperty(
++          *_runtime,
++          "__nitroUIEnsureNetworking",
++          facebook::jsi::Function::createFromHostFunction(
++              *_runtime,
++              facebook::jsi::PropNameID::forAscii(*_runtime, "__nitroUIEnsureNetworking"),
++              0,
++              [javaSelf = _javaSelf](facebook::jsi::Runtime &, const facebook::jsi::Value &,
++                                     const facebook::jsi::Value *, size_t) {
++                auto thiz = javaSelf.lockLocal();
++                if (thiz == nullptr) return facebook::jsi::Value::undefined();
++                JNIEnv *env = Environment::ensureCurrentThreadIsAttached();
++                jclass cls = env->GetObjectClass(thiz.get());
++                jmethodID method = env->GetMethodID(cls, "ensureNetworkingInitialized", "()V");
++                if (method != nullptr) env->CallVoidMethod(thiz.get(), method);
++                if (env->ExceptionCheck() == JNI_TRUE) env->ExceptionClear();
++                return facebook::jsi::Value::undefined();
++              }));
+ #ifdef NITRO_UI_STATIC_FRAMEWORK
+       _runtime->evaluateSHUnit(sh_export_nitro_framework);
+ #endif
+@@ -40,8 +61,8 @@ AndroidRuntime::~AndroidRuntime() {
+   networking::WebSocketRuntime::close();
+   _dispatcher->invalidate();
+ }
+-local_ref<AndroidRuntime::jhybriddata> AndroidRuntime::initHybrid(alias_ref<jhybridobject>) {
+-  return makeCxxInstance();
++local_ref<AndroidRuntime::jhybriddata> AndroidRuntime::initHybrid(alias_ref<jhybridobject> thiz) {
++  return makeCxxInstance(thiz);
+ }
+ std::string AndroidRuntime::evaluateFileNative(const std::string& path, const std::string& sourceURL) {
+   auto source = std::make_shared<MappedFileBuffer>(path);
+diff --git a/android/src/main/cpp/AndroidRuntime.hpp b/android/src/main/cpp/AndroidRuntime.hpp
+index d85b66966f9107cd449a85bce583f9384e87fb2d..311054ffed350f56253a3d0d9deec7ab4e7bf00a 100644
+--- a/android/src/main/cpp/AndroidRuntime.hpp
++++ b/android/src/main/cpp/AndroidRuntime.hpp
+@@ -12,11 +12,12 @@ public:
+ 
+ private:
+   friend HybridBase;
+-  AndroidRuntime();
++  explicit AndroidRuntime(facebook::jni::alias_ref<jhybridobject> thiz);
+   static facebook::jni::local_ref<jhybriddata> initHybrid(facebook::jni::alias_ref<jhybridobject>);
+   void setActiveNative(bool active);
+   void handleMemoryPressureNative();
+   std::string evaluateFileNative(const std::string& path, const std::string& sourceURL);
++  facebook::jni::weak_ref<jhybridobject> _javaSelf;
+   std::unique_ptr<facebook::hermes::HermesRuntime> _runtime;
+   std::shared_ptr<AndroidDispatcher> _dispatcher;
+ };
+diff --git a/android/src/main/java/com/margelo/nitroui/runtime/JSRuntime.kt b/android/src/main/java/com/margelo/nitroui/runtime/JSRuntime.kt
+index 076b0a4412f9eb8220cd201e48ad6e52593ac52e..bc869005da33d141eb8cf82353f677347619bfb4 100644
+--- a/android/src/main/java/com/margelo/nitroui/runtime/JSRuntime.kt
++++ b/android/src/main/java/com/margelo/nitroui/runtime/JSRuntime.kt
+@@ -16,12 +16,19 @@ class JSRuntime(context: Context) : AutoCloseable {
+ 
+   init {
+     checkMainThread()
+-    HybridNetworking.initialize(context)
++    // Cronet (libcronet, its worker pool, the connectivity request) loads
++    // lazily on the first fetch; startup only registers the context.
++    LazyNetworking.register(context)
+     HybridLinking.initialize(context)
+     mHybridData = initHybrid()
+     RuntimeResources.setActive(true)
+   }
+ 
++  /** Initializes networking on demand. Invoked from JS by the native `__nitroUIEnsureNetworking` trigger. */
++  fun ensureNetworkingInitialized() {
++    LazyNetworking.ensureInitialized()
++  }
++
+   /** Runs the file at [path], naming it [sourceURL] in stack traces. */
+   fun evaluateFile(path: String, sourceURL: String = path): String {
+     checkMainThread()
+@@ -70,6 +77,33 @@ class JSRuntime(context: Context) : AutoCloseable {
+   }
+ }
+ 
++/**
++ * Defers [HybridNetworking] initialization from startup to the first real
++ * `fetch`. Creating a [JSRuntime] only registers the application context
++ * here; the JSI `__nitroUIEnsureNetworking` trigger installed by the native
++ * runtime calls [ensureInitialized] when JS first uses the network.
++ * WebSocket never needed this initialization: it runs entirely in C++ over
++ * libwebsockets, whose dispatcher is installed with the VM.
++ */
++internal object LazyNetworking {
++  @Volatile private var applicationContext: Context? = null
++  @Volatile private var initialized = false
++
++  fun register(context: Context) {
++    applicationContext = context.applicationContext
++  }
++
++  fun ensureInitialized() {
++    if (initialized) return
++    synchronized(this) {
++      if (initialized) return
++      val context = applicationContext ?: return
++      HybridNetworking.initialize(context)
++      initialized = true
++    }
++  }
++}
++
+ /** Loads the native runtime once. A failed load is retried, so the runtime's creator sees its error. */
+ internal object RuntimeLibrary {
+   private val library = lazy {
 diff --git a/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt b/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt
+index 33461cb97e2c1076bf875c0edaf46cd4c0bd42f5..eef3253149fa25561060e402b44ab185470c9adc 100644
 --- a/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt
 +++ b/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt
-@@ -13,6 +13,7 @@
+@@ -13,6 +13,7 @@ import androidx.lifecycle.LifecycleEventObserver
  import androidx.lifecycle.ViewModelProvider
  import com.margelo.nitro.renderer.AndroidHost
  import com.margelo.nitro.renderer.HybridApplication
@@ -9,7 +184,7 @@ diff --git a/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt 
  
  /** Hosts a JS application whose runtime survives Activity recreation. */
  open class NitroActivity : AppCompatActivity() {
-@@ -58,10 +59,7 @@
+@@ -58,10 +59,7 @@ open class NitroActivity : AppCompatActivity() {
  
    private fun startBundled() {
      session.close()
@@ -21,7 +196,7 @@ diff --git a/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt 
      val runtime = JSRuntime(this)
      session.runtime = runtime
      runtime.evaluateFile(source.absolutePath)
-@@ -70,6 +68,34 @@
+@@ -70,6 +68,34 @@ open class NitroActivity : AppCompatActivity() {
      window.makeKeyAndVisible()
    }
  
@@ -56,3 +231,28 @@ diff --git a/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt 
    private fun reload() {
      // Fragments can't change once the Activity has saved its state, so a reload in the background waits for its next start.
      if (supportFragmentManager.isStateSaved) {
+diff --git a/src/installGlobals.ts b/src/installGlobals.ts
+index fd8ebe5a43e537d3493cdcaecee703ce563bbc3a..b67a7dbd592e0d4074722951f346aa6c1af787b8 100644
+--- a/src/installGlobals.ts
++++ b/src/installGlobals.ts
+@@ -47,6 +47,20 @@ globalThis.URLSearchParams = URLSearchParams
+ 
+ installNetworkingGlobals()
+ 
++// Native networking (Cronet) initializes lazily on the first real fetch: the
++// Android runtime installs this trigger and otherwise stays out of startup.
++// Where no trigger exists (iOS initializes networking eagerly), this is a no-op.
++const ensureNetworking = (
++  globalThis as unknown as { __nitroUIEnsureNetworking?: () => void }
++).__nitroUIEnsureNetworking
++if (ensureNetworking) {
++  const runningFetch = globalThis.fetch
++  globalThis.fetch = (...args: Parameters<typeof runningFetch>) => {
++    ensureNetworking()
++    return runningFetch(...args)
++  }
++}
++
+ const animationFrameScheduler = new AnimationFrameScheduler()
+ globalThis.requestAnimationFrame = (callback) => {
+   return animationFrameScheduler.requestAnimationFrame(callback)

@@ -77,52 +77,89 @@ function uniqueDays(days: readonly number[] | undefined): number[] {
   return Array.from(new Set(valid)).sort((a, b) => a - b)
 }
 
+function monthDatesForDays(
+  safeDays: readonly number[],
+  year: number,
+  month: number,
+): string[] {
+  const dates = safeDays.map((day) => clampDayOfMonth(year, month, day))
+  dates.sort()
+  return dates
+}
+
 function datesForDays(days: readonly number[], todayISO: string, direction: 1 | -1): string[] {
   const safeDays = uniqueDays(days.length > 0 ? days : [30])
   const { year, month } = parseISODate(todayISO)
-  const dates: string[] = []
-  for (let delta = -3; delta <= 3; delta++) {
+  // Only the current month and its immediate neighbour can hold the nearest
+  // payday in each direction, so there is no need to build ±3 months first.
+  const deltas = direction === 1 ? [0, 1] : [0, -1]
+  for (const delta of deltas) {
     const shifted = shiftMonth(year, month, delta)
-    for (const day of safeDays) {
-      dates.push(clampDayOfMonth(shifted.year, shifted.month, day))
+    const dates = monthDatesForDays(safeDays, shifted.year, shifted.month)
+    if (direction === 1) {
+      const next = dates.find((dateISO) => dateISO >= todayISO)
+      if (next !== undefined) return [next]
+    } else {
+      for (let index = dates.length - 1; index >= 0; index -= 1) {
+        if (dates[index]! < todayISO) return [dates[index]!]
+      }
     }
   }
-  dates.sort()
-  if (direction === 1) {
-    const next = dates.find((dateISO) => dateISO >= todayISO)
-    return next !== undefined ? [next] : []
-  }
-  const previous = [...dates].reverse().find((dateISO) => dateISO < todayISO)
-  return previous !== undefined ? [previous] : []
+  return []
 }
 
-function previousForDaysList(days: readonly number[], todayISO: string): string[] {
+function previousForDaysList(
+  days: readonly number[],
+  todayISO: string,
+  minISO?: string,
+): string[] {
   const safeDays = uniqueDays(days.length > 0 ? days : [30])
   const { year, month } = parseISODate(todayISO)
-  const dates: string[] = []
-  for (let delta = -60; delta <= 1; delta++) {
+  // Walk months backwards collecting most-recent-first, stopping at the cap
+  // (and at minISO) instead of building, deduplicating and sorting ~62 months.
+  const result: string[] = []
+  const seen = new Set<string>()
+  for (let delta = 0; delta >= -60; delta--) {
     const shifted = shiftMonth(year, month, delta)
-    for (const day of safeDays) {
-      const dateISO = clampDayOfMonth(shifted.year, shifted.month, day)
-      if (dateISO < todayISO) dates.push(dateISO)
+    for (let index = safeDays.length - 1; index >= 0; index -= 1) {
+      const dateISO = clampDayOfMonth(shifted.year, shifted.month, safeDays[index]!)
+      if (dateISO >= todayISO) continue
+      if (minISO !== undefined && dateISO < minISO) continue
+      if (seen.has(dateISO)) continue
+      seen.add(dateISO)
+      result.push(dateISO)
+      if (result.length >= MAX_UPCOMING_PAYDAYS) return result
+    }
+    if (minISO !== undefined && clampDayOfMonth(shifted.year, shifted.month, 31) < minISO) {
+      break
     }
   }
-  return Array.from(new Set(dates)).sort().reverse().slice(0, MAX_UPCOMING_PAYDAYS)
+  return result
 }
 
-function upcomingForDays(days: readonly number[], todayISO: string): string[] {
+function upcomingForDays(days: readonly number[], todayISO: string, maxISO?: string): string[] {
   const safeDays = uniqueDays(days.length > 0 ? days : [30])
   const { year, month } = parseISODate(todayISO)
-  const dates: string[] = []
+  // Walk months forwards collecting soonest-first, stopping at the cap (and
+  // at maxISO) instead of building and sorting the whole 61-month window.
+  const result: string[] = []
+  const seen = new Set<string>()
   for (let delta = 0; delta <= 60; delta++) {
     const shifted = shiftMonth(year, month, delta)
+    if (maxISO !== undefined && clampDayOfMonth(shifted.year, shifted.month, 1) > maxISO) {
+      break
+    }
     for (const day of safeDays) {
       const dateISO = clampDayOfMonth(shifted.year, shifted.month, day)
-      if (dateISO >= todayISO) dates.push(dateISO)
+      if (dateISO < todayISO) continue
+      if (maxISO !== undefined && dateISO > maxISO) continue
+      if (seen.has(dateISO)) continue
+      seen.add(dateISO)
+      result.push(dateISO)
+      if (result.length >= MAX_UPCOMING_PAYDAYS) return result
     }
   }
-  const unique = Array.from(new Set(dates)).sort()
-  return unique.slice(0, MAX_UPCOMING_PAYDAYS)
+  return result
 }
 
 function salaryRuleScore(rule: MovementRule): number {
@@ -205,14 +242,10 @@ function resolveFromRule(rule: MovementRule, todayISO: string): ResolvedPayCycle
     nextPaydayISO,
     previousPaydayISO,
     daysUntilNextPayday: Math.max(0, daysBetweenISO(todayISO, nextPaydayISO)),
-    upcomingPaydaysISO: upcomingForDays(days, todayISO).filter(
-      (dateISO) =>
-        dateISO >= rule.startDateISO &&
-        (rule.endDateISO === undefined || dateISO <= rule.endDateISO),
-    ),
-    previousPaydaysISO: previousForDaysList(days, todayISO).filter(
+    upcomingPaydaysISO: upcomingForDays(days, todayISO, rule.endDateISO).filter(
       (dateISO) => dateISO >= rule.startDateISO,
     ),
+    previousPaydaysISO: previousForDaysList(days, todayISO, rule.startDateISO),
     ruleId: rule.id,
   }
 }
@@ -268,6 +301,9 @@ export function countPaydaysBetween(
   untilISO: string,
 ): number {
   if (untilISO <= afterISO) return 0
-  return cycle.upcomingPaydaysISO.filter((dateISO) => dateISO > afterISO && dateISO <= untilISO)
-    .length
+  let count = 0
+  for (const dateISO of cycle.upcomingPaydaysISO) {
+    if (dateISO > afterISO && dateISO <= untilISO) count += 1
+  }
+  return count
 }

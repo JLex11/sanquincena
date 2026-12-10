@@ -951,12 +951,17 @@ export function projectCashFlow(
     const dayEvents = eventsByDate.get(dateISO)
     if (dayEvents) {
       if (dayEvents.length > 1) {
-        dayEvents.sort(
-          (a, b) =>
-            a.scheduledDateISO.localeCompare(b.scheduledDateISO) ||
-            a.orderPriority - b.orderPriority ||
-            a.originalDateISO.localeCompare(b.originalDateISO),
-        )
+        dayEvents.sort((a, b) => {
+          // ISO dates order correctly as plain ASCII strings.
+          if (a.scheduledDateISO !== b.scheduledDateISO) {
+            return a.scheduledDateISO < b.scheduledDateISO ? -1 : 1
+          }
+          if (a.orderPriority !== b.orderPriority) return a.orderPriority - b.orderPriority
+          if (a.originalDateISO !== b.originalDateISO) {
+            return a.originalDateISO < b.originalDateISO ? -1 : 1
+          }
+          return 0
+        })
       }
 
       for (const ev of dayEvents) {
@@ -1055,28 +1060,35 @@ export function projectCashFlow(
       }
     }
 
-    const pocketBalanceSnapshot: Record<PocketId, number> = {}
+    // The per-pocket snapshot record is only materialized when points are
+    // collected (or for the single lowest point); with includePoints off the
+    // loop below keeps plain scalars instead of allocating a record per day.
+    const pocketBalanceSnapshot: Record<PocketId, number> | undefined = includePoints ? {} : undefined
     let total = 0
+    let operatingOut = 0
     for (const pocketId of activePocketIds) {
       const rounded = Math.round(pocketBalances.get(pocketId) ?? 0)
       const normalized = Object.is(rounded, -0) ? 0 : rounded
-      pocketBalanceSnapshot[pocketId] = normalized
+      if (pocketBalanceSnapshot !== undefined) pocketBalanceSnapshot[pocketId] = normalized
+      if (pocketId === OPERATING_POCKET_ID) operatingOut = normalized
       total += normalized
     }
-    const operatingOut = pocketBalanceSnapshot[OPERATING_POCKET_ID] ?? 0
     const remuneratedOut = Object.is(total - operatingOut, -0) ? 0 : total - operatingOut
     if (!safeFinancialValue(total)) return unsafeProjection()
     const belowFloor = total < floor
 
-    const point: DailyProjectionPoint = {
-      dateISO,
-      operatingBalance: operatingOut,
-      remuneratedBalance: remuneratedOut,
-      pocketBalances: pocketBalanceSnapshot,
-      total,
-      belowFloor,
-    }
-    if (includePoints) points.push(point)
+    const point: DailyProjectionPoint | null =
+      pocketBalanceSnapshot !== undefined
+        ? {
+            dateISO,
+            operatingBalance: operatingOut,
+            remuneratedBalance: remuneratedOut,
+            pocketBalances: pocketBalanceSnapshot,
+            total,
+            belowFloor,
+          }
+        : null
+    if (point !== null) points.push(point)
     lastTotal = total
 
     if (belowFloor) {
@@ -1088,8 +1100,24 @@ export function projectCashFlow(
       })
     }
 
-    if (lowestPoint === null || point.total < lowestPoint.total) {
-      lowestPoint = point
+    if (lowestPoint === null || total < lowestPoint.total) {
+      if (point !== null) {
+        lowestPoint = point
+      } else {
+        const snapshot: Record<PocketId, number> = {}
+        for (const pocketId of activePocketIds) {
+          const rounded = Math.round(pocketBalances.get(pocketId) ?? 0)
+          snapshot[pocketId] = Object.is(rounded, -0) ? 0 : rounded
+        }
+        lowestPoint = {
+          dateISO,
+          operatingBalance: operatingOut,
+          remuneratedBalance: remuneratedOut,
+          pocketBalances: snapshot,
+          total,
+          belowFloor,
+        }
+      }
     }
 
     cursorDay += 1

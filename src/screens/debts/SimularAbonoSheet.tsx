@@ -23,7 +23,7 @@ import type {
   ScreenRouteProp,
   StackNavigationProp,
 } from '../../navigation/types'
-import { useFinancialStore } from '../../state/FinancialStore'
+import { useFinancialActions, useFinancialState, useTodayISO } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
 
 export interface SimularAbonoSheetProps {
@@ -41,7 +41,9 @@ export function SimularAbonoSheet({
   const navigation = propNavigation ?? hookNavigation
   const route = propRoute ?? hookRoute
   const { debtId } = route.params
-  const { state, todayISO, recordExtraDebtPayment } = useFinancialStore()
+  const state = useFinancialState()
+  const todayISO = useTodayISO()
+  const { recordExtraDebtPayment } = useFinancialActions()
   const { colors, spacing, typography, fonts } = useTheme()
   const keyboardInset = useKeyboardInset()
 

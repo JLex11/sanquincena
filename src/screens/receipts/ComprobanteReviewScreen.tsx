@@ -32,7 +32,7 @@ import type {
   ScreenRouteProp,
   StackNavigationProp,
 } from '../../navigation/types'
-import { useFinancialStore } from '../../state/FinancialStore'
+import { useFinancialState, useTodayISO } from '../../state/financialSelectors'
 import { useReceipts } from '../../state/ReceiptStore'
 import type { ReceiptItem } from '../../storage/receiptRepository'
 import { useTheme } from '../../theme/tokens'
@@ -75,7 +75,8 @@ function statusTitle(item: ReceiptItem): string {
 
 export function ComprobanteReviewScreen({ navigation, route }: ComprobanteReviewScreenProps) {
   const { items, confirm, ignore, undo, retry } = useReceipts()
-  const { state, todayISO } = useFinancialStore()
+  const state = useFinancialState()
+  const todayISO = useTodayISO()
   const { colors, fonts, radii, spacing, typography } = useTheme()
   const insets = useSafeAreaInsets()
   const measuredKeyboard = useKeyboardInset()

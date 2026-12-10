@@ -170,15 +170,15 @@ export function findInboxDuplicate(
   }
 
   if (candidate.softKey !== undefined) {
-    const now = Date.parse(nowISO)
+    const nowMs = Date.parse(nowISO)
     const soft = items.find((item) => {
       if (item.softKey !== candidate.softKey) return false
       if (!isOpenInboxItem(item)) return false
       const created = Date.parse(item.createdAtISO)
       return (
-        Number.isFinite(now) &&
+        Number.isFinite(nowMs) &&
         Number.isFinite(created) &&
-        Math.abs(now - created) <= SOFT_DUPLICATE_WINDOW_MS
+        Math.abs(nowMs - created) <= SOFT_DUPLICATE_WINDOW_MS
       )
     })
     if (soft) return { item: soft, kind: 'soft' }
@@ -189,16 +189,24 @@ export function findInboxDuplicate(
   const hasIdentityKeys = candidate.strongKey !== undefined || candidate.softKey !== undefined
   const candidateLoose = hasIdentityKeys ? looseIdentityOf(candidate) : undefined
   if (isOpenInboxItem(candidate) && candidateLoose !== undefined) {
-    const now = Date.parse(nowISO)
+    const nowMs = Date.parse(nowISO)
     const loose = items.find((item) => {
       if (!isOpenInboxItem(item)) return false
+      // Cheap pre-filter on raw observation fields before paying for the
+      // folded loose identity (merchant folding) of every inbox item.
+      if (item.result.status === 'rejected') return false
+      const observation = item.result.observation
+      if (observation === undefined) return false
+      if (observation.type !== candidateLoose.type) return false
+      if (observation.amount !== candidateLoose.amount) return false
+      if (observation.occurredAtISO !== candidateLoose.occurredAtISO) return false
       const itemLoose = looseIdentityOf(item)
       if (itemLoose === undefined || !isSameLooseMovement(candidateLoose, itemLoose)) return false
       const created = Date.parse(item.createdAtISO)
       return (
-        Number.isFinite(now) &&
+        Number.isFinite(nowMs) &&
         Number.isFinite(created) &&
-        Math.abs(now - created) <= SOFT_DUPLICATE_WINDOW_MS
+        Math.abs(nowMs - created) <= SOFT_DUPLICATE_WINDOW_MS
       )
     })
     if (loose) return { item: loose, kind: 'soft' }

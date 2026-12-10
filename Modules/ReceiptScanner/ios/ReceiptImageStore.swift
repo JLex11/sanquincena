@@ -50,7 +50,9 @@ final class ReceiptImageStore {
     do {
       try data.write(to: originalURL, options: .atomic)
 
-      let thumbnail = try normalizedImage(image, maxEdge: Self.thumbnailEdge)
+      // Scale the thumbnail from the already-normalized image instead of
+      // reducing the full-resolution original a second time.
+      let thumbnail = try normalizedImage(normalized, maxEdge: Self.thumbnailEdge)
       guard let thumbnailData = thumbnail.jpegData(compressionQuality: Self.thumbnailQuality) else {
         throw RuntimeError("No se pudo guardar la miniatura.")
       }

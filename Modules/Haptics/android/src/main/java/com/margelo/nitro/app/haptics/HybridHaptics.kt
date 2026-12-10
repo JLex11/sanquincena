@@ -3,48 +3,88 @@ package com.margelo.nitro.app.haptics
 import android.content.Context
 import android.os.Build
 import android.os.VibrationEffect
+import android.os.SystemClock
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.provider.Settings
 import com.margelo.nitro.renderer.AndroidHost
+import java.util.concurrent.ConcurrentHashMap
 
 class HybridHaptics : HybridHapticsSpec() {
   companion object : HybridHapticsSpec.Companion {
     private val appContext: Context? get() = AndroidHost.context
 
+    // A haptic tick can fire many times per second (e.g. scrubbing), and each
+    // uncached call resolved the VibratorManager, created a VibrationEffect
+    // and crossed Binder IPC to SettingsProvider. The vibrator, the predefined
+    // effects and the system toggle are effectively static per device/boot, so
+    // resolve them once; the toggle is re-read after a short TTL so turning
+    // system haptics off in Settings still takes effect almost immediately.
+    private const val HAPTIC_SETTING_TTL_MS = 2_000L
+
+    private val vibratorLock = Any()
+    @Volatile private var cachedVibrator: Vibrator? = null
+    @Volatile private var vibratorResolved = false
+
+    private val predefinedEffects = ConcurrentHashMap<Int, VibrationEffect>()
+
+    @Volatile private var cachedTactileFeedback: Boolean? = null
+    @Volatile private var tactileFeedbackAtMs = 0L
+
     private fun vibrator(): Vibrator? {
+      if (vibratorResolved) return cachedVibrator
       val context = appContext ?: return null
-      val service =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-          (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)
-            ?.defaultVibrator
-        } else {
-          @Suppress("DEPRECATION")
-          context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+      synchronized(vibratorLock) {
+        if (!vibratorResolved) {
+          val service =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+              (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)
+                ?.defaultVibrator
+            } else {
+              @Suppress("DEPRECATION")
+              context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            }
+          cachedVibrator = service?.takeIf { it.hasVibrator() }
+          // Only latch the resolution when the service actually resolved:
+          // a transient null must be retried on the next call.
+          vibratorResolved = service != null
         }
-      return service?.takeIf { it.hasVibrator() }
+        return cachedVibrator
+      }
     }
 
     /** Mirrors the OS touch-feedback preference instead of adding an app setting. */
     private fun tactileFeedbackEnabled(): Boolean {
-      val context = appContext ?: return false
-      return try {
-        @Suppress("DEPRECATION")
-        Settings.System.getInt(
-          context.contentResolver,
-          Settings.System.HAPTIC_FEEDBACK_ENABLED,
-          1,
-        ) != 0
-      } catch (_: Exception) {
-        true
+      val cached = cachedTactileFeedback
+      if (cached != null &&
+        SystemClock.elapsedRealtime() - tactileFeedbackAtMs < HAPTIC_SETTING_TTL_MS) {
+        return cached
       }
+      val context = appContext ?: return false
+      val enabled =
+        try {
+          @Suppress("DEPRECATION")
+          Settings.System.getInt(
+            context.contentResolver,
+            Settings.System.HAPTIC_FEEDBACK_ENABLED,
+            1,
+          ) != 0
+        } catch (_: Exception) {
+          true
+        }
+      cachedTactileFeedback = enabled
+      tactileFeedbackAtMs = SystemClock.elapsedRealtime()
+      return enabled
     }
+
+    private fun predefinedEffect(effect: Int): VibrationEffect =
+      predefinedEffects.getOrPut(effect) { VibrationEffect.createPredefined(effect) }
 
     private fun play(effect: Int, fallbackMilliseconds: Long) {
       val target = vibrator() ?: return
       if (!tactileFeedbackEnabled()) return
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-        target.vibrate(VibrationEffect.createPredefined(effect))
+        target.vibrate(predefinedEffect(effect))
         return
       }
       @Suppress("DEPRECATION")

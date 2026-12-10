@@ -635,7 +635,8 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
 
   test('F16-T1-04: ConfigurarBolsilloSheet.tsx creates, edits & archives pockets with a per-pocket rate', () => {
     const code = readProjectFile('src/screens/movements/ConfigurarBolsilloSheet.tsx')
-    expect(code).toContain('useFinancialStore')
+    expect(code).toContain('useFinancialActions')
+    expect(code).toContain('useFinancialState')
     expect(code).toContain('createPocket')
     expect(code).toContain('updatePocket')
     expect(code).toContain('archivePocket')

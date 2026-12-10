@@ -18,7 +18,7 @@ import type {
   ScreenRouteProp,
   StackNavigationProp,
 } from '../../navigation/types'
-import { useFinancialStore } from '../../state/FinancialStore'
+import { useFinancialActions, useFinancialState, useTodayISO } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
 import { MovementContextRow } from '../movements/MovementPickers'
 
@@ -39,7 +39,9 @@ interface FormErrors {
 export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
   const debtId = route.params?.debtId
   const prefill = route.params?.prefill
-  const { state, todayISO, upsertDebt, deleteDebt } = useFinancialStore()
+  const state = useFinancialState()
+  const todayISO = useTodayISO()
+  const { upsertDebt, deleteDebt } = useFinancialActions()
   const { colors, fonts, spacing, typography, radii } = useTheme()
 
   const existing = useMemo(

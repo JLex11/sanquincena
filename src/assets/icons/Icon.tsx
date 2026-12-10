@@ -27,10 +27,11 @@ export interface IconProps extends Omit<ImageProps, 'image'> {
 }
 
 export function Icon({ name, ...props }: IconProps) {
-  const image = Platform.select({
-    ios: getSymbolLoader(iconCatalog[name].sfSymbol),
-    android: phosphorImages[name],
-  })
+  // Direct platform branch: evaluating a Platform.select literal on Android
+  // would still build every SF Symbol loader (and the literal object) on
+  // each render even though only the Phosphor image is ever used there.
+  const image =
+    Platform.OS === 'ios' ? getSymbolLoader(iconCatalog[name].sfSymbol) : phosphorImages[name]
   return <Image {...props} image={image} />
 }
 

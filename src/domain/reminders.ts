@@ -68,11 +68,15 @@ function shiftMonth(year: number, month: number, delta: number): { year: number;
   return { year: Math.floor(zeroBased / 12), month: (zeroBased % 12) + 1 }
 }
 
-function nextDayOfMonth(day: number, todayISO: string): string {
-  const [year, month] = todayISO.split('-').map(Number)
-  const thisMonth = clampDayOfMonth(year!, month!, day)
+function nextDayOfMonth(
+  day: number,
+  todayYear: number,
+  todayMonth: number,
+  todayISO: string,
+): string {
+  const thisMonth = clampDayOfMonth(todayYear, todayMonth, day)
   if (thisMonth >= todayISO) return thisMonth
-  const next = shiftMonth(year!, month!, 1)
+  const next = shiftMonth(todayYear, todayMonth, 1)
   return clampDayOfMonth(next.year, next.month, day)
 }
 
@@ -96,6 +100,10 @@ export function buildReminderPlan(input: ReminderPlanInput): Reminder[] {
   const { state, cycle, commitments, projection, todayISO, hideAmounts } = input
   const reminders: Reminder[] = []
   const cycleCopy = payCycleCopy(cycle)
+  // Hoisted out of the loops below: these depend only on todayISO.
+  const windowEndISO = addDaysISO(todayISO, 7)
+  const breachEndISO = addDaysISO(todayISO, 30)
+  const [todayYear, todayMonth] = todayISO.split('-').map(Number)
 
   const nextPayday = cycle.nextPaydayISO
   const daysToPayday = daysBetweenISO(todayISO, nextPayday)
@@ -109,8 +117,9 @@ export function buildReminderPlan(input: ReminderPlanInput): Reminder[] {
           commitment.dateISO === nextPayday,
       )
       .reduce((sum, commitment) => sum + commitment.amount, 0)
+    const dayBeforePayday = addDaysISO(nextPayday, -1)
     // biome-ignore lint/complexity/useMathMinMax: ISO dates compare as strings; Math.max would coerce them to NaN
-    const dateISO = addDaysISO(nextPayday, -1) >= todayISO ? addDaysISO(nextPayday, -1) : todayISO
+    const dateISO = dayBeforePayday >= todayISO ? dayBeforePayday : todayISO
     reminders.push({
       id: `payday:${nextPayday}`,
       kind: 'payday',
@@ -130,7 +139,7 @@ export function buildReminderPlan(input: ReminderPlanInput): Reminder[] {
     if (commitment.direction !== 'out') continue
     if (commitment.source === 'card_purchase' || commitment.source === 'scenario') continue
     if (commitment.status !== 'pending' && commitment.status !== 'overdue') continue
-    if (commitment.dateISO < todayISO || commitment.dateISO > addDaysISO(todayISO, 7)) continue
+    if (commitment.dateISO < todayISO || commitment.dateISO > windowEndISO) continue
     const group = dueGroups.get(commitment.dateISO) ?? []
     group.push(commitment)
     dueGroups.set(commitment.dateISO, group)
@@ -165,7 +174,7 @@ export function buildReminderPlan(input: ReminderPlanInput): Reminder[] {
 
   for (const debt of state.debts) {
     if (!debt.active || debt.kind !== 'credit_card' || debt.balance <= 0) continue
-    const cutoffISO = nextDayOfMonth(debt.cutoffDay, todayISO)
+    const cutoffISO = nextDayOfMonth(debt.cutoffDay, todayYear!, todayMonth!, todayISO)
     const reminderISO = addDaysISO(cutoffISO, -3)
     if (reminderISO < todayISO) continue
     if (daysBetweenISO(todayISO, cutoffISO) > 14) continue
@@ -180,7 +189,7 @@ export function buildReminderPlan(input: ReminderPlanInput): Reminder[] {
   }
 
   const breach = projection.floorBreaches.find(
-    (item) => item.dateISO >= todayISO && item.dateISO <= addDaysISO(todayISO, 30),
+    (item) => item.dateISO >= todayISO && item.dateISO <= breachEndISO,
   )
   if (breach !== undefined) {
     const reminderISO = addDaysISO(breach.dateISO, -2)

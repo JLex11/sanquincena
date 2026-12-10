@@ -50,10 +50,11 @@ function statusFor(event: TimelineEvent, todayISO: string): CommitmentStatus {
   return 'pending'
 }
 
+const DIRECTION_ORDER: Record<CommitmentDirection, number> = { out: 0, move: 1, in: 2 }
+
 function compareCommitments(a: Commitment, b: Commitment): number {
   if (a.dateISO !== b.dateISO) return a.dateISO < b.dateISO ? -1 : 1
-  const order: Record<CommitmentDirection, number> = { out: 0, move: 1, in: 2 }
-  return order[a.direction] - order[b.direction]
+  return DIRECTION_ORDER[a.direction] - DIRECTION_ORDER[b.direction]
 }
 
 /** Normalizes projection events into a sorted, decision-ready list. */

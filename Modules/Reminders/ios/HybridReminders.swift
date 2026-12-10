@@ -12,6 +12,21 @@ final class ReminderCenter: NSObject, UNUserNotificationCenterDelegate {
   private var pendingAction: String?
   var onOpen: (() -> Void)?
 
+  // Every sync()/cancelAll() takes a new generation. getPendingNotificationRequests
+  // callbacks from an older generation are stale (a newer sync/cancelAll already
+  // superseded them) and must not remove or add requests. The lock makes the
+  // generation check + remove/add sequence atomic against a newer generation
+  // being taken while an older callback runs.
+  private let syncStateLock = NSLock()
+  private var syncGeneration = 0
+
+  private func nextSyncGeneration() -> Int {
+    syncStateLock.lock()
+    defer { syncStateLock.unlock() }
+    syncGeneration += 1
+    return syncGeneration
+  }
+
   func installDelegate() {
     guard !installed else { return }
     installed = true
@@ -31,18 +46,19 @@ final class ReminderCenter: NSObject, UNUserNotificationCenterDelegate {
   }
 
   func sync(_ planJson: String) {
+    let generation = nextSyncGeneration()
     installDelegate()
     guard
       let data = planJson.data(using: .utf8),
       let items = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]
     else { return }
-    cancelAll()
 
     let formatter = DateFormatter()
     formatter.locale = Locale(identifier: "en_US_POSIX")
     formatter.dateFormat = "yyyy-MM-dd"
     let calendar = Calendar.current
 
+    var requests: [UNNotificationRequest] = []
     for item in items {
       guard
         let id = item["id"] as? String, !id.isEmpty,
@@ -62,20 +78,46 @@ final class ReminderCenter: NSObject, UNUserNotificationCenterDelegate {
         from: fireDate
       )
       let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
-      let request = UNNotificationRequest(
-        identifier: identifierPrefix + id,
-        content: content,
-        trigger: trigger
+      requests.append(
+        UNNotificationRequest(
+          identifier: identifierPrefix + id,
+          content: content,
+          trigger: trigger
+        )
       )
-      center.add(request)
+    }
+
+    // Chain the adds after removing the pending reminders: cancelAll() is
+    // asynchronous, so adding first races its removal and can delete the
+    // requests that were just scheduled (same identifiers).
+    center.getPendingNotificationRequests { [weak self] pending in
+      guard let self else { return }
+      self.syncStateLock.lock()
+      guard generation == self.syncGeneration else {
+        self.syncStateLock.unlock()
+        return
+      }
+      let staleIds = pending.map(\.identifier).filter { $0.hasPrefix(self.identifierPrefix) }
+      self.center.removePendingNotificationRequests(withIdentifiers: staleIds)
+      for request in requests {
+        self.center.add(request)
+      }
+      self.syncStateLock.unlock()
     }
   }
 
   func cancelAll() {
+    let generation = nextSyncGeneration()
     center.getPendingNotificationRequests { [weak self] requests in
       guard let self else { return }
+      self.syncStateLock.lock()
+      guard generation == self.syncGeneration else {
+        self.syncStateLock.unlock()
+        return
+      }
       let ids = requests.map(\.identifier).filter { $0.hasPrefix(self.identifierPrefix) }
       self.center.removePendingNotificationRequests(withIdentifiers: ids)
+      self.syncStateLock.unlock()
     }
   }
 

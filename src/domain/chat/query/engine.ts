@@ -427,7 +427,65 @@ function noRowsBody(
   return `No hay ${movementNoun(movementKind)} pagados ni registrados ${suffix}.`
 }
 
-function buildMovements(spec: QuerySpec, state: FinancialState, todayISO: string): ChatAnswer {
+interface ClosedPeriodRegisteredScan {
+  /** True when the passed projection holds a registered entry for this closed period. */
+  applicable: boolean
+  omissions: QueryLedger['omissions']
+}
+
+/**
+ * For a completely closed period (endISO before today) with scope 'paid', the
+ * registered series can only contribute overdue entries. Scanning the already
+ * computed projection for those (plus the omission counters buildRegistered
+ * would report) lets the caller skip a second projection when none apply.
+ */
+function scanRegisteredInClosedPeriod(
+  projection: ProjectionResult,
+  period: QueryPeriod,
+  spec: QuerySpec,
+  todayISO: string,
+  bucket: MovementBucket | undefined,
+): ClosedPeriodRegisteredScan {
+  const omissions: QueryLedger['omissions'] = {
+    transfers: 0,
+    yields: 0,
+    estimatedDates: 0,
+    unknownAmounts: 0,
+  }
+  let applicable = false
+  const category = spec.category?.trim().toLowerCase()
+  for (const event of projection.timelineEvents ?? []) {
+    const scheduledISO = event.scheduledDateISO
+    if (scheduledISO < period.startISO || scheduledISO > period.endISO) continue
+    if (event.source === 'transfer') {
+      omissions.transfers += 1
+      continue
+    }
+    if (event.source === 'yield') {
+      omissions.yields += 1
+      continue
+    }
+    if (event.source === 'card_purchase' || event.source === 'scenario') continue
+    if (event.skipped || event.paid) continue
+    if (event.source === 'debt' && scheduledISO < todayISO) continue
+    if (event.historicalAmountUnknown) {
+      omissions.unknownAmounts += 1
+      continue
+    }
+    if (category && event.category.trim().toLowerCase() !== category) continue
+    if (spec.pocketId && event.pocketId !== spec.pocketId) continue
+    if (bucket && (event.amount >= 0 ? 'income' : 'expense') !== bucket) continue
+    applicable = true
+  }
+  return { applicable, omissions }
+}
+
+function buildMovements(
+  spec: QuerySpec,
+  state: FinancialState,
+  todayISO: string,
+  projection: ProjectionResult,
+): ChatAnswer {
   const period = resolvePeriod(spec, state, todayISO)
   const scope = spec.scope ?? 'paid'
   const movementKind = spec.movementKind
@@ -436,10 +494,40 @@ function buildMovements(spec: QuerySpec, state: FinancialState, todayISO: string
     scope === 'registered'
       ? undefined
       : buildQueryLedger(state, period.startISO, period.endISO, 'paid', todayISO)
-  const registeredLedger =
-    scope === 'paid' && movementKind === 'income'
-      ? undefined
-      : buildQueryLedger(state, period.startISO, period.endISO, 'registered', todayISO)
+  let skippedRegisteredOmissions: QueryLedger['omissions'] | undefined
+  let registeredLedger: QueryLedger | undefined
+  if (!(scope === 'paid' && movementKind === 'income')) {
+    if (scope === 'paid' && period.endISO < todayISO) {
+      const scan = scanRegisteredInClosedPeriod(
+        projection,
+        period,
+        spec,
+        todayISO,
+        movementKind === 'expense' ? 'expense' : undefined,
+      )
+      if (scan.applicable) {
+        registeredLedger = buildQueryLedger(
+          state,
+          period.startISO,
+          period.endISO,
+          'registered',
+          todayISO,
+          projection,
+        )
+      } else {
+        skippedRegisteredOmissions = scan.omissions
+      }
+    } else {
+      registeredLedger = buildQueryLedger(
+        state,
+        period.startISO,
+        period.endISO,
+        'registered',
+        todayISO,
+        projection,
+      )
+    }
+  }
 
   const paidEntries = (paidLedger?.entries ?? []).filter(
     (entry) => matchesCategory(entry, spec.category) && matchesPocket(entry, spec.pocketId),
@@ -497,7 +585,7 @@ function buildMovements(spec: QuerySpec, state: FinancialState, todayISO: string
   }
 
   const footnote = omissionsFootnote(
-    mergeOmissions(paidLedger?.omissions, registeredLedger?.omissions),
+    mergeOmissions(paidLedger?.omissions, registeredLedger?.omissions ?? skippedRegisteredOmissions),
   )
 
   const answer: ChatAnswer = {
@@ -519,12 +607,17 @@ function buildMovements(spec: QuerySpec, state: FinancialState, todayISO: string
  * projection. Scope 'all' keeps the paid series only and notes it, matching
  * the trend policy: never sum paid and registered together.
  */
-function buildMovementEvents(spec: QuerySpec, state: FinancialState, todayISO: string): ChatAnswer {
+function buildMovementEvents(
+  spec: QuerySpec,
+  state: FinancialState,
+  todayISO: string,
+  projection: ProjectionResult,
+): ChatAnswer {
   const period = resolvePeriod(spec, state, todayISO)
   const scope = spec.scope ?? 'paid'
   const movementKind: MovementBucket = spec.movementKind === 'income' ? 'income' : 'expense'
   const dataScope: 'paid' | 'registered' = scope === 'registered' ? 'registered' : 'paid'
-  const ledger = buildQueryLedger(state, period.startISO, period.endISO, dataScope, todayISO)
+  const ledger = buildQueryLedger(state, period.startISO, period.endISO, dataScope, todayISO, projection)
 
   const rows = ledger.entries
     .filter((entry) => matchesCategory(entry, spec.category) && matchesPocket(entry, spec.pocketId))
@@ -660,7 +753,12 @@ function breakdownCaption(grouped: GroupedBreakdown, period: QueryPeriod): strin
   return `${plural(grouped.categoryCount, 'categoría', 'categorías')} · ${period.label}`
 }
 
-function buildBreakdown(spec: QuerySpec, state: FinancialState, todayISO: string): ChatAnswer {
+function buildBreakdown(
+  spec: QuerySpec,
+  state: FinancialState,
+  todayISO: string,
+  projection: ProjectionResult,
+): ChatAnswer {
   const period = resolvePeriod(spec, state, todayISO)
   const scope = spec.scope ?? 'paid'
   const movementKind: MovementBucket = spec.movementKind === 'income' ? 'income' : 'expense'
@@ -674,6 +772,7 @@ function buildBreakdown(spec: QuerySpec, state: FinancialState, todayISO: string
       period.endISO,
       'registered',
       todayISO,
+      projection,
     )
     const paidGrouped = groupLedgerByCategory(paidLedger.entries, spec, movementKind)
     const registeredGrouped = groupLedgerByCategory(registeredLedger.entries, spec, movementKind)
@@ -717,14 +816,25 @@ function buildBreakdown(spec: QuerySpec, state: FinancialState, todayISO: string
   if (scope === 'paid') {
     const paidLedger = buildQueryLedger(state, period.startISO, period.endISO, 'paid', todayISO)
     const paidGrouped = groupLedgerByCategory(paidLedger.entries, spec, movementKind)
-    const registeredLedger = buildQueryLedger(
-      state,
-      period.startISO,
-      period.endISO,
-      'registered',
-      todayISO,
-    )
-    const registeredGrouped = groupLedgerByCategory(registeredLedger.entries, spec, movementKind)
+    const closedScan =
+      period.endISO < todayISO
+        ? scanRegisteredInClosedPeriod(projection, period, spec, todayISO, movementKind)
+        : undefined
+    const registeredLedger =
+      closedScan !== undefined && !closedScan.applicable
+        ? undefined
+        : buildQueryLedger(
+            state,
+            period.startISO,
+            period.endISO,
+            'registered',
+            todayISO,
+            projection,
+          )
+    const registeredGrouped =
+      registeredLedger !== undefined
+        ? groupLedgerByCategory(registeredLedger.entries, spec, movementKind)
+        : null
 
     if (paidGrouped === null && registeredGrouped === null) {
       return breakdownClarify(scope, movementKind, period, todayISO)
@@ -733,7 +843,7 @@ function buildBreakdown(spec: QuerySpec, state: FinancialState, todayISO: string
     const paidSafe = paidGrouped ?? { rows: [], total: 0, categoryCount: 0 }
     const notes: string[] = []
     const omissionNote = omissionsFootnote(
-      mergeOmissions(paidLedger.omissions, registeredLedger.omissions),
+      mergeOmissions(paidLedger.omissions, registeredLedger?.omissions ?? closedScan?.omissions),
     )
     if (omissionNote) notes.push(omissionNote)
 
@@ -761,7 +871,7 @@ function buildBreakdown(spec: QuerySpec, state: FinancialState, todayISO: string
     return answer
   }
 
-  const ledger = buildQueryLedger(state, period.startISO, period.endISO, scope, todayISO)
+  const ledger = buildQueryLedger(state, period.startISO, period.endISO, scope, todayISO, projection)
   const grouped = groupLedgerByCategory(ledger.entries, spec, movementKind)
   if (grouped === null) {
     return breakdownClarify(scope, movementKind, period, todayISO)
@@ -1094,7 +1204,12 @@ function trendClarify(): ChatAnswer {
   }
 }
 
-function buildTrend(spec: QuerySpec, state: FinancialState, todayISO: string): ChatAnswer {
+function buildTrend(
+  spec: QuerySpec,
+  state: FinancialState,
+  todayISO: string,
+  projection: ProjectionResult,
+): ChatAnswer {
   const period =
     spec.period !== undefined ? resolvePeriod(spec, state, todayISO) : trendDefaultPeriod(todayISO)
   if (period.startISO > period.endISO) return trendClarify()
@@ -1104,7 +1219,7 @@ function buildTrend(spec: QuerySpec, state: FinancialState, todayISO: string): C
   // 'all' means "both sources" for other cards; a trend is a single series.
   // Keep paid as the displayed series and say registered is left out.
   const dataScope: 'paid' | 'registered' = spec.scope === 'registered' ? 'registered' : 'paid'
-  const ledger = buildQueryLedger(state, period.startISO, period.endISO, dataScope, todayISO)
+  const ledger = buildQueryLedger(state, period.startISO, period.endISO, dataScope, todayISO, projection)
 
   const buckets = new Map<string, { income: number; expense: number }>()
   for (const slot of monthSlots) {
@@ -1263,10 +1378,10 @@ function buildBaseAnswer(
   todayISO: string,
   projection: ProjectionResult,
 ): ChatAnswer {
-  if (spec.kind === 'movements') return buildMovements(spec, state, todayISO)
-  if (spec.kind === 'trend') return buildTrend(spec, state, todayISO)
-  if (spec.kind === 'breakdown') return buildBreakdown(spec, state, todayISO)
-  if (spec.kind === 'events') return buildMovementEvents(spec, state, todayISO)
+  if (spec.kind === 'movements') return buildMovements(spec, state, todayISO, projection)
+  if (spec.kind === 'trend') return buildTrend(spec, state, todayISO, projection)
+  if (spec.kind === 'breakdown') return buildBreakdown(spec, state, todayISO, projection)
+  if (spec.kind === 'events') return buildMovementEvents(spec, state, todayISO, projection)
   if (spec.kind === 'balance') return buildBalance(state)
   if (spec.kind === 'debts') return buildDebts(state, todayISO, projection)
   if (spec.kind === 'receivables') return buildReceivables(state)

@@ -106,6 +106,25 @@ function normalizePreferences(raw: unknown): AppPreferences {
   }
 }
 
+/** Structural equality for the plain JSON-shaped payroll profile. */
+function jsonValuesEqual(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) return true
+  if (typeof left !== 'object' || typeof right !== 'object' || left === null || right === null) {
+    return false
+  }
+  if (Array.isArray(left) || Array.isArray(right)) {
+    if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) return false
+    return left.every((item, index) => jsonValuesEqual(item, right[index]))
+  }
+  const leftRecord = left as Record<string, unknown>
+  const rightRecord = right as Record<string, unknown>
+  const leftKeys = Object.keys(leftRecord)
+  if (leftKeys.length !== Object.keys(rightRecord).length) return false
+  return leftKeys.every(
+    (key) => Object.hasOwn(rightRecord, key) && jsonValuesEqual(leftRecord[key], rightRecord[key]),
+  )
+}
+
 function preserveRecoveryDocument(store: SyncKeyValueStore, raw: string): void {
   // Preserve unreadable data before a later write can replace the main key.
   if (store.getString(RECOVERY_STATE_KEY) === undefined) {
@@ -212,7 +231,7 @@ export function normalizeLoadedFinancialState(
     const { payroll: _discarded, ...rest } = included
     return { state: rest, changed: true }
   }
-  const payrollChanged = JSON.stringify(normalizedPayroll) !== JSON.stringify(included.payroll)
+  const payrollChanged = !jsonValuesEqual(normalizedPayroll, included.payroll)
   if (!payrollChanged) {
     return { state: included, changed: included !== state }
   }

@@ -329,10 +329,13 @@ export function parseChatMessage(input: string, options: ParseOptions): ParseRes
     contentTokens,
   }
 
-  const decision = classifyIntent(text, entities)
+  const decision = classifyIntent(text, entities, tokens)
   if (decision.intent !== 'create_movement') {
     const query = decision.intent.startsWith('query_')
-      ? (parseQuerySpec(text, entities, todayISO) ?? undefined)
+      ? (parseQuerySpec(text, entities, todayISO, undefined, {
+          alreadyNormalized: true,
+          tokens,
+        }) ?? undefined)
       : undefined
     const handoff = buildChatHandoff({
       intent: decision.intent,

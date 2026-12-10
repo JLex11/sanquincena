@@ -111,8 +111,14 @@ function isFiniteNumber(value: unknown): value is number {
 
 function amountsAgree(actual: number, expected: number, ...operands: number[]): boolean {
   if (actual === expected) return true
-  if ([actual, expected, ...operands].every(Number.isInteger)) return false
-  const scale = Math.max(1, Math.abs(actual), Math.abs(expected), ...operands.map(Math.abs))
+  let allIntegers = Number.isInteger(actual) && Number.isInteger(expected)
+  let scale = Math.max(1, Math.abs(actual), Math.abs(expected))
+  for (const operand of operands) {
+    if (!Number.isInteger(operand)) allIntegers = false
+    const magnitude = Math.abs(operand)
+    if (magnitude > scale) scale = magnitude
+  }
+  if (allIntegers) return false
   const tolerance = Math.min(0.01, Math.max(1e-9, Number.EPSILON * scale * 4))
   return Math.abs(actual - expected) <= tolerance
 }
@@ -144,7 +150,8 @@ function isFastPocket(value: unknown): value is Pocket {
 /** Per-pocket deltas must be a plain object with finite amounts for known pockets. */
 function isFastPocketDeltas(value: unknown, pocketIds: ReadonlySet<string>): value is PocketDeltas {
   if (!isPlainObject(value)) return false
-  for (const key of Object.keys(value)) {
+  for (const key in value) {
+    if (!Object.hasOwn(value, key)) continue
     if (FORBIDDEN_RECORD_KEYS.has(key) || !pocketIds.has(key)) return false
     if (!isFiniteNumber(value[key])) return false
   }
@@ -305,7 +312,8 @@ function isFastAdjustment(value: unknown, pocketIds: ReadonlySet<string>): boole
 }
 
 function hasOnlyBooleanValues(record: Record<string, unknown>): boolean {
-  for (const key of Object.keys(record)) {
+  for (const key in record) {
+    if (!Object.hasOwn(record, key)) continue
     if (typeof record[key] !== 'boolean') return false
   }
   return true
@@ -355,11 +363,14 @@ export function parseStoredFinancialState(rawJson: string): FinancialState | und
   }
   if (!hasOperatingPocket) return undefined
   if (!isFiniteNumber(parsed.liquidityFloor) || parsed.liquidityFloor < 0) return undefined
-  if (!Array.isArray(parsed.rules) || !parsed.rules.every((rule) => isFastRule(rule, pocketIds))) {
-    return undefined
+  if (!Array.isArray(parsed.rules)) return undefined
+  for (const rule of parsed.rules) {
+    if (!isFastRule(rule, pocketIds)) return undefined
   }
   if (!isPlainObject(parsed.exceptions)) return undefined
-  for (const [key, exception] of Object.entries(parsed.exceptions)) {
+  for (const key in parsed.exceptions) {
+    if (!Object.hasOwn(parsed.exceptions, key)) continue
+    const exception = parsed.exceptions[key]
     if (!isFastException(exception)) return undefined
     if (exception.key !== key || key !== `${exception.ruleId}:${exception.originalDateISO}`) {
       return undefined
@@ -369,39 +380,39 @@ export function parseStoredFinancialState(rawJson: string): FinancialState | und
   if (!hasOnlyBooleanValues(parsed.paidOccurrenceKeys)) return undefined
   if (parsed.paidOccurrenceAdjustments !== undefined) {
     if (!isPlainObject(parsed.paidOccurrenceAdjustments)) return undefined
-    for (const adjustment of Object.values(parsed.paidOccurrenceAdjustments)) {
-      if (!isFastAdjustment(adjustment, pocketIds)) return undefined
+    for (const key in parsed.paidOccurrenceAdjustments) {
+      if (!Object.hasOwn(parsed.paidOccurrenceAdjustments, key)) continue
+      if (!isFastAdjustment(parsed.paidOccurrenceAdjustments[key], pocketIds)) return undefined
     }
   }
   if (parsed.paidOccurrenceSnapshots !== undefined) {
     if (!isPlainObject(parsed.paidOccurrenceSnapshots)) return undefined
-    for (const [key, snapshot] of Object.entries(parsed.paidOccurrenceSnapshots)) {
-      if (!isFastSnapshot(snapshot, pocketIds)) return undefined
+    for (const key in parsed.paidOccurrenceSnapshots) {
+      if (!Object.hasOwn(parsed.paidOccurrenceSnapshots, key)) continue
+      if (!isFastSnapshot(parsed.paidOccurrenceSnapshots[key], pocketIds)) return undefined
       if (parsed.paidOccurrenceKeys[key] !== true) return undefined
     }
   }
-  if (
-    !Array.isArray(parsed.ledger) ||
-    !parsed.ledger.every((entry) => isFastLedgerEntry(entry, pocketIds))
-  ) {
-    return undefined
+  if (!Array.isArray(parsed.ledger)) return undefined
+  for (const entry of parsed.ledger) {
+    if (!isFastLedgerEntry(entry, pocketIds)) return undefined
   }
-  if (
-    !Array.isArray(parsed.transfers) ||
-    !parsed.transfers.every((transfer) => isFastTransfer(transfer, pocketIds))
-  ) {
-    return undefined
+  if (!Array.isArray(parsed.transfers)) return undefined
+  for (const transfer of parsed.transfers) {
+    if (!isFastTransfer(transfer, pocketIds)) return undefined
   }
-  if (!Array.isArray(parsed.debts) || !parsed.debts.every(isFastDebt)) return undefined
-  if (!Array.isArray(parsed.receivables) || !parsed.receivables.every(isFastReceivable)) {
-    return undefined
+  if (!Array.isArray(parsed.debts)) return undefined
+  for (const debt of parsed.debts) {
+    if (!isFastDebt(debt)) return undefined
+  }
+  if (!Array.isArray(parsed.receivables)) return undefined
+  for (const receivable of parsed.receivables) {
+    if (!isFastReceivable(receivable)) return undefined
   }
   if (parsed.goals !== undefined) {
-    if (
-      !Array.isArray(parsed.goals) ||
-      !parsed.goals.every((goal) => isFastGoal(goal, pocketIds))
-    ) {
-      return undefined
+    if (!Array.isArray(parsed.goals)) return undefined
+    for (const goal of parsed.goals) {
+      if (!isFastGoal(goal, pocketIds)) return undefined
     }
   }
   return parsed as unknown as FinancialState
@@ -1288,7 +1299,9 @@ function validateLedgerEntry(
     return { ok: false, error: `Deltas por bolsillo inválidos en asiento "${id}".` }
   }
   const pocketDeltas: PocketDeltas = {}
-  for (const pocketId of Object.keys(pocketDeltasRaw)) {
+  let pocketDeltaTotal = 0
+  for (const pocketId in pocketDeltasRaw) {
+    if (!Object.hasOwn(pocketDeltasRaw, pocketId)) continue
     if (FORBIDDEN_RECORD_KEYS.has(pocketId) || !pocketIds.has(pocketId)) {
       return { ok: false, error: `Bolsillo inválido en los deltas del asiento "${id}".` }
     }
@@ -1297,6 +1310,7 @@ function validateLedgerEntry(
       return { ok: false, error: `Monto por bolsillo inválido en asiento "${id}".` }
     }
     pocketDeltas[pocketId] = delta
+    pocketDeltaTotal += delta
   }
   if (typeof cashAffected !== 'boolean') {
     return { ok: false, error: `Indicador de caja inválido en asiento "${id}".` }
@@ -1343,8 +1357,6 @@ function validateLedgerEntry(
   ) {
     return { ok: false, error: `Capital cubierto inválido en asiento "${id}".` }
   }
-  let pocketDeltaTotal = 0
-  for (const delta of Object.values(pocketDeltas)) pocketDeltaTotal += delta
   if (kind === 'pocket_transfer' && (Math.abs(pocketDeltaTotal) > 0.000001 || amount !== 0)) {
     return {
       ok: false,
@@ -1560,7 +1572,8 @@ function validateFinancialStateObject(
     return { ok: false, error: 'El mapa de excepciones puntuales es inválido.' }
   }
   const exceptions: Record<string, OccurrenceException> = {}
-  for (const key of Object.keys(exceptionsRaw)) {
+  for (const key in exceptionsRaw) {
+    if (!Object.hasOwn(exceptionsRaw, key)) continue
     if (FORBIDDEN_RECORD_KEYS.has(key)) continue
     const item = exceptionsRaw[key]
     if (!isPlainObject(item)) {
@@ -1616,7 +1629,8 @@ function validateFinancialStateObject(
     return { ok: false, error: 'El registro de ocurrencias pagadas es inválido.' }
   }
   const paidOccurrenceKeys: Record<string, boolean> = {}
-  for (const key of Object.keys(paidRaw)) {
+  for (const key in paidRaw) {
+    if (!Object.hasOwn(paidRaw, key)) continue
     if (FORBIDDEN_RECORD_KEYS.has(key)) continue
     const val = paidRaw[key]
     if (typeof val !== 'boolean') {
@@ -1629,8 +1643,10 @@ function validateFinancialStateObject(
   if (adjustmentsRaw !== undefined) {
     if (!isPlainObject(adjustmentsRaw))
       return { ok: false, error: 'El registro de ajustes de pagos es inválido.' }
-    for (const [key, value] of Object.entries(adjustmentsRaw)) {
+    for (const key in adjustmentsRaw) {
+      if (!Object.hasOwn(adjustmentsRaw, key)) continue
       if (FORBIDDEN_RECORD_KEYS.has(key)) continue
+      const value = adjustmentsRaw[key]
       if (
         !isPlainObject(value) ||
         typeof value.pocketId !== 'string' ||
@@ -1650,8 +1666,10 @@ function validateFinancialStateObject(
   if (snapshotsRaw !== undefined) {
     if (!isPlainObject(snapshotsRaw))
       return { ok: false, error: 'El historial de pagos es inválido.' }
-    for (const [key, value] of Object.entries(snapshotsRaw)) {
+    for (const key in snapshotsRaw) {
+      if (!Object.hasOwn(snapshotsRaw, key)) continue
       if (FORBIDDEN_RECORD_KEYS.has(key)) continue
+      const value = snapshotsRaw[key]
       if (!isPlainObject(value)) {
         return { ok: false, error: `Historial de pago inválido para "${key}".` }
       }
@@ -1875,11 +1893,17 @@ function validatePreferences(
   }
   let closingsSeen: string[] | undefined
   if (closingsSeenRaw !== undefined) {
-    if (
-      !Array.isArray(closingsSeenRaw) ||
-      closingsSeenRaw.length > 12 ||
-      !closingsSeenRaw.every((key) => typeof key === 'string' && key.trim().length > 0)
-    ) {
+    if (!Array.isArray(closingsSeenRaw) || closingsSeenRaw.length > 12) {
+      return { ok: false, error: 'Los cierres vistos son inválidos.' }
+    }
+    let closingsValid = true
+    for (const key of closingsSeenRaw) {
+      if (typeof key !== 'string' || key.trim().length === 0) {
+        closingsValid = false
+        break
+      }
+    }
+    if (!closingsValid) {
       return { ok: false, error: 'Los cierres vistos son inválidos.' }
     }
     closingsSeen = Array.from(new Set(closingsSeenRaw))
@@ -1889,9 +1913,18 @@ function validatePreferences(
     if (
       !Array.isArray(payCycleDaysRaw) ||
       payCycleDaysRaw.length === 0 ||
-      payCycleDaysRaw.length > 4 ||
-      !payCycleDaysRaw.every((day) => isIntInRange(day, 1, 31))
+      payCycleDaysRaw.length > 4
     ) {
+      return { ok: false, error: 'Los días de pago son inválidos.' }
+    }
+    let payCycleDaysValid = true
+    for (const day of payCycleDaysRaw) {
+      if (!isIntInRange(day, 1, 31)) {
+        payCycleDaysValid = false
+        break
+      }
+    }
+    if (!payCycleDaysValid) {
       return { ok: false, error: 'Los días de pago son inválidos.' }
     }
     payCycleDays = Array.from(new Set(payCycleDaysRaw)).sort((a, b) => a - b)

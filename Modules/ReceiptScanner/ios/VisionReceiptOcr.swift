@@ -55,17 +55,25 @@ enum VisionReceiptOcr {
     let median = heights.isEmpty ? 0.01 : heights[heights.count / 2]
     let tolerance = max(median * 0.6, 0.008)
 
+    // Incremental row-top average: the previous version recomputed it from
+    // the whole row on every line, which is O(lines^2) for receipts that
+    // collapse into a few rows.
     var rows: [[OcrLine]] = []
+    var rowTopSum = 0.0
+    var rowTopCount = 0
     for line in sorted {
-      if var row = rows.last {
-        let rowTop = row.map(\.y).reduce(0, +) / Double(row.count)
+      if rowTopCount > 0, !rows.isEmpty {
+        let rowTop = rowTopSum / Double(rowTopCount)
         if abs(line.y - rowTop) <= tolerance {
-          row.append(line)
-          rows[rows.count - 1] = row
+          rows[rows.count - 1].append(line)
+          rowTopSum += line.y
+          rowTopCount += 1
           continue
         }
       }
       rows.append([line])
+      rowTopSum = line.y
+      rowTopCount = 1
     }
 
     return rows.flatMap { row in row.sorted { $0.x < $1.x } }

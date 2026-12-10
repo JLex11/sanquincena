@@ -7,6 +7,8 @@ export interface RecordedAmountSuggestion {
   title: string
 }
 
+const WORD_CHAR_RE = /[a-z0-9]/
+
 function normalize(value: string): string {
   return value.trim().toLowerCase()
 }
@@ -20,8 +22,8 @@ function containsWholeWord(haystack: string, needle: string): boolean {
     if (index === -1) return false
     const before = index === 0 ? '' : haystack[index - 1]
     const after = haystack[index + needle.length] ?? ''
-    const startsWord = before === '' || !/[a-z0-9]/.test(before)
-    const endsWord = after === '' || !/[a-z0-9]/.test(after)
+    const startsWord = before === '' || !WORD_CHAR_RE.test(before)
+    const endsWord = after === '' || !WORD_CHAR_RE.test(after)
     if (startsWord && endsWord) return true
     from = index + 1
   }

@@ -28,6 +28,13 @@ object ReminderScheduler {
   private const val KEY_PLAN = "plan_json"
   private const val REMINDER_HOUR = 9
 
+  // In-memory copy of the last plan this process armed. It deliberately does
+  // not compare against KEY_PLAN: that persisted value survives force-stop
+  // and time-zone changes, which would wrongly skip re-arming after the
+  // system dropped the alarms. A fresh process starts with null, so the
+  // first JS sync always re-arms; reschedule() still forces via KEY_PLAN.
+  @Volatile private var lastSyncedPlan: String? = null
+
   private fun prefs(context: Context) =
     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -63,10 +70,16 @@ object ReminderScheduler {
         pending.cancel()
       }
     }
+    lastSyncedPlan = null
     prefs(context).edit().remove(KEY_IDS).remove(KEY_PLAN).apply()
   }
 
-  fun sync(context: Context, planJson: String) {
+  fun sync(context: Context, planJson: String, force: Boolean = false) {
+    // JS re-syncs the whole plan after almost every commit; re-arming every
+    // AlarmManager alarm (N Binder IPCs on the main thread) for an identical
+    // plan is pure waste. Boot/update restores pass force = true because the
+    // system dropped the alarms even though the persisted plan is unchanged.
+    if (!force && lastSyncedPlan == planJson) return
     cancelAll(context)
     ensureChannel(context)
     val array = runCatching { JSONArray(planJson) }.getOrNull() ?: return
@@ -118,6 +131,7 @@ object ReminderScheduler {
       scheduled.add(id)
     }
     prefs(context).edit().putStringSet(KEY_IDS, scheduled).putString(KEY_PLAN, planJson).apply()
+    lastSyncedPlan = planJson
   }
 
   /**
@@ -128,6 +142,6 @@ object ReminderScheduler {
   fun reschedule(context: Context) {
     val planJson = prefs(context).getString(KEY_PLAN, null) ?: return
     if (planJson.isBlank()) return
-    sync(context, planJson)
+    sync(context, planJson, force = true)
   }
 }

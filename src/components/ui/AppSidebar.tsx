@@ -1,3 +1,4 @@
+import { Platform } from 'nitro-ui-core'
 import { isLiquidGlassSupported, LiquidGlassView } from 'nitro-ui-glass'
 import { useNavigation } from 'nitro-ui-navigation'
 import {
@@ -366,11 +367,22 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
     if (mounted) setPanelWarmed(true)
   }, [mounted])
 
+  // Once the panel has been shown its own rows load the icons, so the
+  // warmup strip has done its job and can unmount.
+  useEffect(() => {
+    if (panelWarmed) setIconsWarmed(false)
+  }, [panelWarmed])
+
   // Mount the hidden warmup strip after the first frame: its on-screen
   // images make the native loader decode every row icon into cache while
-  // the user is still on the tab content.
+  // the user is still on the tab content. Unmount it once warmed (or when
+  // the panel first opens) instead of keeping its views forever; iOS
+  // resolves SF Symbols natively and needs no SVG warmup.
   useEffect(() => {
+    if (Platform.OS === 'ios') return
     setIconsWarmed(true)
+    const timer = setTimeout(() => setIconsWarmed(false), 1500)
+    return () => clearTimeout(timer)
   }, [])
 
   useEffect(() => {
@@ -472,6 +484,7 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
     closeTimerRef.current = setTimeout(
       () => {
         closeTimerRef.current = null
+        setBackdropImage(undefined)
         setMounted(false)
         // Warm panels keep their decoded icons; only a panel that was
         // never visible still needs the reset on its next enter.
@@ -581,6 +594,7 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
             dragTimerRef.current = null
             draggingRef.current = false
             needsEnterResetRef.current = !hasBeenVisibleRef.current
+            setBackdropImage(undefined)
             setMounted(false)
           },
           surfaceExit * 1000 + UNMOUNT_GRACE_MS,
@@ -746,7 +760,7 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
       {/* Icon warmup strip: mounted on-screen under the host (the opaque
           tab screens cover it) so every row icon loads into the image
           cache at startup; the first sidebar open then hits cache. */}
-      {iconsWarmed ? (
+      {iconsWarmed && Platform.OS !== 'ios' ? (
         <View
           isUserInteractionEnabled={false}
           layout={{ position: 'absolute', top: 0, left: 0, flexDirection: 'row' }}

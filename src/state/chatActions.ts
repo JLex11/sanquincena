@@ -7,10 +7,10 @@ import {
   EXECUTION_SCORE_THRESHOLD,
   type MovementDraft,
 } from '../domain/chat/types'
-import { daysInTwelveMonthHorizon, formatSpanishDate } from '../domain/format'
-import { projectCashFlow } from '../domain/projection'
+import { addDaysISO, daysInTwelveMonthHorizon, formatSpanishDate } from '../domain/format'
+import { ruleOccurrenceDatesBetween } from '../domain/ruleSchedule'
 import type { FinancialState, MovementRule, PocketId } from '../domain/types'
-import { useFinancialStore } from './FinancialStore'
+import { useFinancialActions, useTodayISO } from './financialSelectors'
 
 export type { ChatReceipt, ChatUndo } from '../domain/chat/receipt'
 
@@ -84,18 +84,20 @@ export function applyChatUndo(undo: ChatUndo, handlers: ChatUndoHandlers): void 
  * so a recurring draft must pay this key instead of assuming the start date is
  * an occurrence.
  */
+function firstOccurrenceKeyForRule(rule: MovementRule, todayISO: string): string | undefined {
+  if (!rule.active) return undefined
+  const endISO = addDaysISO(todayISO, daysInTwelveMonthHorizon(todayISO) - 1)
+  const firstDate = ruleOccurrenceDatesBetween(rule, todayISO, endISO)[0]
+  return firstDate !== undefined ? `${rule.id}:${firstDate}` : undefined
+}
+
 export function firstProjectedOccurrenceKey(
   state: FinancialState,
   ruleId: string,
   todayISO: string,
 ): string | undefined {
-  const projection = projectCashFlow(state, {
-    startDateISO: todayISO,
-    horizonDays: daysInTwelveMonthHorizon(todayISO),
-  })
-  return projection.timelineEvents.find(
-    (event) => event.source === 'rule' && event.ruleId === ruleId,
-  )?.key
+  const rule = state.rules.find((item) => item.id === ruleId)
+  return rule !== undefined ? firstOccurrenceKeyForRule(rule, todayISO) : undefined
 }
 
 /**
@@ -127,8 +129,8 @@ export function registrationOccurrenceKey(
  * the freshly registered rule; no extra state hand-off is needed.
  */
 export function useChatActions() {
+  const todayISO = useTodayISO()
   const {
-    state,
     upsertRule,
     deleteRule,
     toggleOccurrencePaid,
@@ -136,8 +138,7 @@ export function useChatActions() {
     markReceivableCollected,
     undoDebtInstallment,
     transferBetweenPockets,
-    todayISO,
-  } = useFinancialStore()
+  } = useFinancialActions()
 
   const execute = useCallback(
     (candidate: ChatCandidate): ChatExecuteResult => {
@@ -175,13 +176,7 @@ export function useChatActions() {
       const draft = candidate.draft
       const rule = upsertRule(toRuleInput(draft, todayISO))
       const projectedKey =
-        draft.frequency === 'once'
-          ? undefined
-          : firstProjectedOccurrenceKey(
-              { ...state, rules: [...state.rules, rule] },
-              rule.id,
-              todayISO,
-            )
+        draft.frequency === 'once' ? undefined : firstOccurrenceKeyForRule(rule, todayISO)
       const occurrenceKey = registrationOccurrenceKey(rule, draft, projectedKey)
 
       if (candidate.registrationMode !== 'register_and_pay') {
@@ -215,7 +210,7 @@ export function useChatActions() {
         },
       }
     },
-    [deleteRule, payRuleOccurrence, state, todayISO, toggleOccurrencePaid, upsertRule],
+    [deleteRule, payRuleOccurrence, todayISO, toggleOccurrencePaid, upsertRule],
   )
 
   const undo = useCallback(

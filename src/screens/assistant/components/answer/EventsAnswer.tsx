@@ -1,5 +1,5 @@
 import { Text, View, type ViewRef } from 'nitro-ui-renderer'
-import { memo, useRef, useState } from 'react'
+import { memo, useCallback, useMemo, useRef, useState } from 'react'
 import { Badge, Button, Card } from '../../../../components/ui'
 import { useAccessibility } from '../../../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../../../components/ui/usePressFeedback'
@@ -44,10 +44,16 @@ const EventRow = memo(function EventRow({
   const statusLabel = eventStatusLabel(event)
   const scheduledLabel = eventScheduledLabel(event)
   const showMarkPaid = onMarkPaid !== undefined && canMarkEventPaid(event)
-  const filter = eventFilter(event, baseFilter)
+  const filter = useMemo(() => eventFilter(event, baseFilter), [event, baseFilter])
+  const handlePress = useCallback(() => {
+    onOpenFilter?.(filter)
+  }, [filter, onOpenFilter])
+  const handleMarkPaid = useCallback(() => {
+    onMarkPaid?.(event)
+  }, [event, onMarkPaid])
   const { viewRef, gestureRecognizers } = usePressFeedback({
     enabled: Boolean(onOpenFilter),
-    onPress: () => onOpenFilter?.(filter),
+    onPress: handlePress,
     pressedScale: 0.985,
   })
 
@@ -73,7 +79,7 @@ const EventRow = memo(function EventRow({
     onOpenFilter ? 'button' : 'text',
     Boolean(onOpenFilter),
     false,
-    () => onOpenFilter?.(filter),
+    handlePress,
   )
 
   return (
@@ -153,7 +159,7 @@ const EventRow = memo(function EventRow({
           size="sm"
           title="Marcar pagado"
           accessibilityLabel={`Marcar como pagado: ${event.title}, ${formatSpanishDate(event.dateISO, 'short')}`}
-          onPress={() => onMarkPaid?.(event)}
+          onPress={handleMarkPaid}
           layout={{ alignSelf: 'flex-end' }}
         />
       ) : null}
@@ -182,13 +188,13 @@ export function EventsAnswer({ answer, onOpenFilter, onMarkPaid }: EventsAnswerP
     () => {},
   )
 
-  const toggleExpanded = () => {
+  const toggleExpanded = useCallback(() => {
     if (canExpand) {
       setExpanded((value) => !value)
       return
     }
     onOpenFilter?.(answer.filter)
-  }
+  }, [answer.filter, canExpand, onOpenFilter])
 
   return (
     <Card variant="surface" layout={{ gap: spacing.md }}>

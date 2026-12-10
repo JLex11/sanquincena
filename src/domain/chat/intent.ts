@@ -1,6 +1,6 @@
 import { OPERATING_POCKET_ID } from '../pockets'
 import { hasAnyPhrase } from './lexicon'
-import { normalizeText, tokenizeNormalized } from './normalize'
+import { normalizeText, tokenizeNormalized, type NormalizedToken } from './normalize'
 import type { ChatIntent, ParsedEntities } from './types'
 
 export type IntentReason =
@@ -202,8 +202,11 @@ const BARE_QUERIES: Record<string, ChatIntent> = {
   cobrar: 'query_receivables',
 }
 
-function bareQueryIntent(text: string): ChatIntent | null {
-  const bare = tokenizeNormalized(normalizeText(text).text)
+function bareQueryIntent(
+  text: string,
+  tokens?: readonly NormalizedToken[],
+): ChatIntent | null {
+  const bare = (tokens ?? tokenizeNormalized(normalizeText(text).text))
     .map((token) => token.text)
     .filter((word) => !BARE_IGNORE.has(word))
     .join(' ')
@@ -376,7 +379,11 @@ function isPocketTransfer(text: string, entities: ParsedEntities): boolean {
  * deterministic and conservative: when in doubt it prefers creating a draft
  * the user can confirm, and never starts a money mutation on its own.
  */
-export function classifyIntent(text: string, entities: ParsedEntities): IntentDecision {
+export function classifyIntent(
+  text: string,
+  entities: ParsedEntities,
+  tokens?: readonly NormalizedToken[],
+): IntentDecision {
   if (text.trim() === '') {
     return { intent: 'unknown', confidence: 0, reason: 'empty' }
   }
@@ -389,7 +396,7 @@ export function classifyIntent(text: string, entities: ParsedEntities): IntentDe
   const hasKind = entities.kind !== undefined
 
   if (!hasAmount) {
-    const bareQuery = bareQueryIntent(text)
+    const bareQuery = bareQueryIntent(text, tokens)
     if (bareQuery) {
       return { intent: bareQuery, confidence: 0.75, reason: 'bare_query' }
     }

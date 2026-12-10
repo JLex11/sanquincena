@@ -154,14 +154,88 @@ export function findOpenDebtPayment(
   return undefined
 }
 
+interface LedgerMonthBucketEntry {
+  index: number
+  entry: LedgerEntry
+}
+
+interface LedgerMonthIndex {
+  length: number
+  byMonth: Map<string, LedgerMonthBucketEntry[]>
+}
+
+/**
+ * Monthly index over the ledger, cached by array identity. The ledger is
+ * append-only and treated immutably by callers (a new array per commit), so
+ * the index is built once per array; the length check rebuilds it if the
+ * same array ever grows in place.
+ */
+const ledgerMonthIndexCache = new WeakMap<readonly LedgerEntry[], LedgerMonthIndex>()
+
+function ledgerMonthIndex(entries: readonly LedgerEntry[]): LedgerMonthIndex {
+  const cached = ledgerMonthIndexCache.get(entries)
+  if (cached !== undefined && cached.length === entries.length) return cached
+  const byMonth = new Map<string, LedgerMonthBucketEntry[]>()
+  for (let index = 0; index < entries.length; index += 1) {
+    const entry = entries[index]!
+    const month = entry.effectiveDateISO.slice(0, 7)
+    const bucket = byMonth.get(month)
+    if (bucket === undefined) byMonth.set(month, [{ index, entry }])
+    else bucket.push({ index, entry })
+  }
+  const built: LedgerMonthIndex = { length: entries.length, byMonth }
+  ledgerMonthIndexCache.set(entries, built)
+  return built
+}
+
+/**
+ * Entries whose effective date falls in [startISO, endISO], in ledger order,
+ * selected through the monthly index instead of scanning the whole ledger.
+ */
+export function ledgerEntriesOverlappingRange(
+  state: FinancialState,
+  startISO: string,
+  endISO: string,
+): LedgerEntry[] {
+  if (endISO < startISO) return []
+  const entries = state.ledger ?? []
+  if (entries.length === 0) return []
+  const { byMonth } = ledgerMonthIndex(entries)
+  const startMonth = startISO.slice(0, 7)
+  const endMonth = endISO.slice(0, 7)
+
+  const inRange = (entry: LedgerEntry) =>
+    entry.effectiveDateISO >= startISO && entry.effectiveDateISO <= endISO
+
+  if (startMonth === endMonth) {
+    const bucket = byMonth.get(startMonth)
+    if (bucket === undefined) return []
+    const result: LedgerEntry[] = []
+    for (const { entry } of bucket) {
+      if (inRange(entry)) result.push(entry)
+    }
+    return result
+  }
+
+  const collected: LedgerMonthBucketEntry[] = []
+  for (const [month, bucket] of byMonth) {
+    if (month < startMonth || month > endMonth) continue
+    for (const item of bucket) collected.push(item)
+  }
+  collected.sort((left, right) => left.index - right.index)
+  const result: LedgerEntry[] = []
+  for (const { entry } of collected) {
+    if (inRange(entry)) result.push(entry)
+  }
+  return result
+}
+
 export function ledgerEntriesInRange(
   state: FinancialState,
   startISO: string,
   endISO: string,
 ): LedgerEntry[] {
-  return (state.ledger ?? []).filter(
-    (entry) => entry.effectiveDateISO >= startISO && entry.effectiveDateISO <= endISO,
-  )
+  return ledgerEntriesOverlappingRange(state, startISO, endISO)
 }
 
 function findOpenEntryBySource(
@@ -231,7 +305,7 @@ export function summarizeLedger(
   let transferCount = 0
   let entryCount = 0
 
-  for (const entry of ledgerEntriesInRange(state, startISO, endISO)) {
+  for (const entry of ledgerEntriesOverlappingRange(state, startISO, endISO)) {
     if (entry.kind === 'yield_accrual') {
       yields += entry.amount
       entryCount += 1

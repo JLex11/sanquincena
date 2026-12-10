@@ -3,8 +3,10 @@ import { useNavigation } from 'nitro-ui-navigation'
 import {
   createListDataSource,
   List,
+  type ListDataSource,
   type ListItem,
   type ListRenderers,
+  type RefreshControl,
   Text,
   useKeyboardInset,
   useSafeAreaInsets,
@@ -151,6 +153,35 @@ const TurnRow = memo(function TurnRow({
   const handleReceiptEntered = useCallback(() => {
     onReceiptEntered(turn.id)
   }, [onReceiptEntered, turn.id])
+  const answerQuery = turn.kind === 'answer' ? turn.query : null
+  const handleSuggestion = useCallback(
+    (patch: Partial<QuerySpec>) => {
+      if (answerQuery) onSuggestion(answerQuery, patch)
+    },
+    [answerQuery, onSuggestion],
+  )
+  const handleMarkPaid = useCallback(
+    (event: AnswerEvent) => onMarkPaid(turn.id, event),
+    [onMarkPaid, turn.id],
+  )
+  const handleCollectReceivable = useCallback(
+    (row: AnswerReceivableRow) => onCollectReceivable(turn.id, row),
+    [onCollectReceivable, turn.id],
+  )
+  const handlePayDebt = useCallback(
+    (debtId: string, dateISO: string) => onPayDebt(turn.id, debtId, dateISO),
+    [onPayDebt, turn.id],
+  )
+  const handleUndo = useCallback(() => onUndo(turn.id), [onUndo, turn.id])
+  const handleMarkReceiptPaid = useCallback(
+    () => onMarkReceiptPaid(turn.id),
+    [onMarkReceiptPaid, turn.id],
+  )
+  const receiptRuleId = turn.kind === 'receipt' ? turn.receipt.ruleId : undefined
+  const handleEditReceipt = useCallback(() => {
+    if (receiptRuleId) onEditReceipt(receiptRuleId)
+  }, [onEditReceipt, receiptRuleId])
+  const handleRefresh = useCallback(() => onRefresh(turn.id), [onRefresh, turn.id])
 
   return (
     <View
@@ -176,13 +207,11 @@ const TurnRow = memo(function TurnRow({
           ) : null}
           <AnswerCard
             answer={turn.answer}
-            onSuggestion={readOnly ? undefined : (patch) => onSuggestion(turn.query, patch)}
+            onSuggestion={readOnly ? undefined : handleSuggestion}
             onOpenFilter={onOpenFilter}
-            onMarkPaid={readOnly ? undefined : (event) => onMarkPaid(turn.id, event)}
-            onCollectReceivable={readOnly ? undefined : (row) => onCollectReceivable(turn.id, row)}
-            onPayDebt={
-              readOnly ? undefined : (debtId, dateISO) => onPayDebt(turn.id, debtId, dateISO)
-            }
+            onMarkPaid={readOnly ? undefined : handleMarkPaid}
+            onCollectReceivable={readOnly ? undefined : handleCollectReceivable}
+            onPayDebt={readOnly ? undefined : handlePayDebt}
           />
           {stale && !readOnly ? (
             <Button
@@ -190,7 +219,7 @@ const TurnRow = memo(function TurnRow({
               size="sm"
               title="Actualizar respuesta"
               accessibilityLabel="Actualizar respuesta"
-              onPress={() => onRefresh(turn.id)}
+              onPress={handleRefresh}
               layout={{ alignSelf: 'flex-start', marginTop: spacing.xs }}
             />
           ) : null}
@@ -203,9 +232,9 @@ const TurnRow = memo(function TurnRow({
           movement={turn.movement}
           undone={turn.undone}
           historical={readOnly || turn.historical === true}
-          onUndo={() => onUndo(turn.id)}
-          onMarkPaid={() => onMarkReceiptPaid(turn.id)}
-          onEdit={turn.receipt.ruleId ? () => onEditReceipt(turn.receipt.ruleId!) : undefined}
+          onUndo={handleUndo}
+          onMarkPaid={handleMarkReceiptPaid}
+          onEdit={receiptRuleId ? handleEditReceipt : undefined}
           enterFrom={turn.enterFrom}
           onEntered={handleReceiptEntered}
         />
@@ -216,6 +245,35 @@ const TurnRow = memo(function TurnRow({
       {turn.kind === 'receipts' ? (
         <ReceiptStackCard key={turn.id} itemIds={turn.itemIds} onOpen={onOpenReceipt} />
       ) : null}
+    </View>
+  )
+})
+
+const AssistantTurnList = memo(function AssistantTurnList({
+  dataSource,
+  renderers,
+  anchorItem,
+  contentPadding,
+  refreshControl,
+}: {
+  dataSource: ListDataSource<AssistantListTypes>
+  renderers: ListRenderers<AssistantListTypes>
+  anchorItem?: Pick<ListItem<AssistantListTypes>, 'type' | 'key'> & { alignment?: number }
+  contentPadding: { top: number; bottom: number }
+  refreshControl: RefreshControl
+}) {
+  return (
+    <View layout={{ flex: 1 }}>
+      <List
+        dataSource={dataSource}
+        renderers={renderers}
+        estimatedItemSize={96}
+        anchorItem={anchorItem}
+        contentPadding={contentPadding}
+        showsVerticalScrollIndicator={false}
+        refreshControl={refreshControl}
+        layout={{ flex: 1 }}
+      />
     </View>
   )
 })
@@ -356,7 +414,10 @@ export function AssistantScreen() {
   const latestTurn = turns[turns.length - 1]
   const liveAnswer = interpretation?.answer
   const liveQuery = interpretation?.query
-  const livePreview = liveAnswer ? livePreviewModel(liveAnswer) : null
+  const livePreview = useMemo(
+    () => (liveAnswer ? livePreviewModel(liveAnswer) : null),
+    [liveAnswer],
+  )
 
   const historyItems = useMemo<ListItem<AssistantListTypes>[]>(() => {
     const items: ListItem<AssistantListTypes>[] = []
@@ -485,6 +546,11 @@ export function AssistantScreen() {
     [navigation],
   )
 
+  const handleSuggestion = useCallback(
+    (query: QuerySpec, patch: Partial<QuerySpec>) => respond(patch, query),
+    [respond],
+  )
+
   const renderers = useMemo<ListRenderers<AssistantListTypes>>(
     () => ({
       turn: ({ item }) => (
@@ -493,7 +559,7 @@ export function AssistantScreen() {
           stale={item.data.stale}
           readOnly={item.data.readOnly === true}
           onUndo={undo}
-          onSuggestion={(query, patch) => respond(patch, query)}
+          onSuggestion={handleSuggestion}
           onOpenFilter={openFilter}
           onMarkPaid={markPaid}
           onMarkReceiptPaid={markReceiptPaid}
@@ -522,6 +588,7 @@ export function AssistantScreen() {
     [
       collectReceivable,
       handlePick,
+      handleSuggestion,
       markPaid,
       markReceiptPaid,
       openFilter,
@@ -530,11 +597,40 @@ export function AssistantScreen() {
       openReceipt,
       payDebt,
       refreshAnswer,
-      respond,
       spacing.lg,
       spacing.pageMargin,
       undo,
     ],
+  )
+
+  const anchorItem = useMemo(() => {
+    if (focusHistory && firstHistoryItem) {
+      return { type: firstHistoryItem.type, key: firstHistoryItem.key, alignment: 0 }
+    }
+    if (latestTurn) {
+      return { type: 'turn' as const, key: latestTurn.id, alignment: 1 }
+    }
+    return undefined
+  }, [firstHistoryItem, focusHistory, latestTurn])
+  const listContentPadding = useMemo(
+    () => ({
+      top: getFloatingHeaderContentOffset(insets.top),
+      bottom: spacing.sm,
+    }),
+    [insets.top, spacing.sm],
+  )
+  // Blend the native spinner with the canvas: the themed history icon in the
+  // divider is the visible pull indicator. On Android the SwipeRefreshLayout
+  // draws a white circle that cannot be recolored from JS, so push it
+  // offscreen; the pull gesture still works.
+  const refreshControl = useMemo<RefreshControl>(
+    () => ({
+      onRefresh: loadHistoryFromPull,
+      refreshing,
+      tintColor: colors.background,
+      progressViewOffset: Platform.OS === 'android' ? -80 : 0,
+    }),
+    [colors.background, loadHistoryFromPull, refreshing],
   )
 
   const recurrenceMatch = useMemo(() => {
@@ -597,40 +693,13 @@ export function AssistantScreen() {
     <View layout={{ flex: 1 }} style={{ background: colors.background }}>
       {glowVisible ? <AssistantGlow /> : null}
 
-      <View layout={{ flex: 1 }}>
-        <List
-          dataSource={dataSource}
-          renderers={renderers}
-          estimatedItemSize={96}
-          anchorItem={
-            focusHistory && firstHistoryItem
-              ? {
-                  type: firstHistoryItem.type,
-                  key: firstHistoryItem.key,
-                  alignment: 0,
-                }
-              : latestTurn
-                ? { type: 'turn', key: latestTurn.id, alignment: 1 }
-                : undefined
-          }
-          contentPadding={{
-            top: getFloatingHeaderContentOffset(insets.top),
-            bottom: spacing.sm,
-          }}
-          showsVerticalScrollIndicator={false}
-          refreshControl={{
-            onRefresh: loadHistoryFromPull,
-            refreshing,
-            // Blend the native spinner with the canvas: the themed history icon
-            // in the divider is the visible pull indicator. On Android the
-            // SwipeRefreshLayout draws a white circle that cannot be recolored
-            // from JS, so push it offscreen; the pull gesture still works.
-            tintColor: colors.background,
-            progressViewOffset: Platform.OS === 'android' ? -80 : 0,
-          }}
-          layout={{ flex: 1 }}
-        />
-      </View>
+      <AssistantTurnList
+        dataSource={dataSource}
+        renderers={renderers}
+        anchorItem={anchorItem}
+        contentPadding={listContentPadding}
+        refreshControl={refreshControl}
+      />
 
       <View
         layout={{

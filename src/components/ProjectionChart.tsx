@@ -91,22 +91,32 @@ function createTapGestures(): TapGestureRecognizer[] {
   return Array.from({ length: STRIP_COUNT }, () => new TapGestureRecognizer())
 }
 
-function AccessibleChartStrip({
+// Memoized: during the horizon zoom the chart re-renders per rAF frame,
+// but a strip's point/simulated point only change with the series, so the
+// a11y label is formatted once per [points, simulatedPoints] change.
+const AccessibleChartStrip = memo(function AccessibleChartStrip({
   recognizers,
   point,
   simulatedPoint,
+  index,
   onSelect,
 }: {
   recognizers: TapGestureRecognizer[]
   point: DailyProjectionPoint | undefined
   simulatedPoint: DailyProjectionPoint | undefined
-  onSelect: () => void
+  index: number
+  onSelect: (index: number) => void
 }) {
   const viewRef = useRef<ViewRef | null>(null)
-  const label = point
-    ? `${formatSpanishDate(point.dateISO, 'medium')}, saldo proyectado ${formatCOP(point.total)}${simulatedPoint ? `, simulado ${formatCOP(simulatedPoint.total)}` : ''}`
-    : undefined
-  useAccessibility(viewRef, label, 'button', Boolean(point), false, onSelect)
+  const label = useMemo(
+    () =>
+      point
+        ? `${formatSpanishDate(point.dateISO, 'medium')}, saldo proyectado ${formatCOP(point.total)}${simulatedPoint ? `, simulado ${formatCOP(simulatedPoint.total)}` : ''}`
+        : undefined,
+    [point, simulatedPoint],
+  )
+  const handleSelect = useCallback(() => onSelect(index), [index, onSelect])
+  useAccessibility(viewRef, label, 'button', Boolean(point), false, handleSelect)
   return (
     <View
       ref={viewRef}
@@ -115,10 +125,38 @@ function AccessibleChartStrip({
       layout={{ flex: 1, height: '100%' }}
     />
   )
-}
+})
 
 function clampNumber(val: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, val))
+}
+
+// When the series is denser than the plot is wide, points sharing a 1px X
+// column are pixel-collinear: keep only each column's first and last point
+// for the SVG path. The full coordinate arrays stay untouched for scrub
+// index mapping; the first and last points overall are always kept.
+function decimateCoordsByXColumn(
+  coords: readonly { x: number; y: number }[],
+  plotW: number,
+): readonly { x: number; y: number }[] {
+  if (coords.length <= plotW) return coords
+  const decimated: { x: number; y: number }[] = []
+  let lastColumn: number | undefined
+  let columnLastIndex = -1
+  for (const pt of coords) {
+    const column = Math.round(pt.x)
+    if (column !== lastColumn) {
+      lastColumn = column
+      columnLastIndex = -1
+      decimated.push(pt)
+    } else if (columnLastIndex === -1) {
+      decimated.push(pt)
+      columnLastIndex = decimated.length - 1
+    } else {
+      decimated[columnLastIndex] = pt
+    }
+  }
+  return decimated
 }
 
 function buildPolylinePath(pts: readonly { x: number; y: number }[]): string {
@@ -264,7 +302,7 @@ export const ProjectionChart = memo(function ProjectionChart({
         ? `M ${PAD_X.toFixed(1)} ${(PAD_TOP + plotH / 2).toFixed(1)} L ${(PAD_X + plotW).toFixed(1)} ${(PAD_TOP + plotH / 2).toFixed(1)}`
         : realCoords.length === 1
           ? `M ${PAD_X.toFixed(1)} ${realCoords[0]!.y.toFixed(1)} L ${(PAD_X + plotW).toFixed(1)} ${realCoords[0]!.y.toFixed(1)}`
-          : buildPolylinePath(realCoords)
+          : buildPolylinePath(decimateCoordsByXColumn(realCoords, plotW))
 
     const areaBaselineY = clampNumber(
       minVal < 0 && maxVal > 0 ? yAt(0) : PAD_TOP + plotH,
@@ -290,7 +328,7 @@ export const ProjectionChart = memo(function ProjectionChart({
       simLinePath =
         simCoords.length === 1
           ? `M ${PAD_X.toFixed(1)} ${simCoords[0]!.y.toFixed(1)} L ${(PAD_X + plotW).toFixed(1)} ${simCoords[0]!.y.toFixed(1)}`
-          : buildPolylinePath(simCoords)
+          : buildPolylinePath(decimateCoordsByXColumn(simCoords, plotW))
     }
 
     const showZeroLine = minVal < 0 && maxVal > 0
@@ -494,6 +532,10 @@ export const ProjectionChart = memo(function ProjectionChart({
   const [stripRecognizers, setStripRecognizers] = useState(createTapGestures)
   const stripRecreateRef = useRef(0)
   const stripGestureLists = useMemo(() => stripRecognizers.map((rec) => [rec]), [stripRecognizers])
+  const handleStripSelect = useCallback(
+    (pointIndex: number) => applyScrubIndex(pointIndex),
+    [applyScrubIndex],
+  )
 
   useEffect(() => {
     const recreatePan = () => {
@@ -595,12 +637,21 @@ export const ProjectionChart = memo(function ProjectionChart({
       }
     }
   }, [stripRecognizers])
+  const xAxisLabelsSource = zoomFrame?.sourcePoints ?? points
+  const isZooming = zoomFrame !== null
+  const rawLabelWindowDays = zoomFrame?.windowDays ?? Math.max(0, xAxisLabelsSource.length - 1)
+  // Bucket the zoom window (10-day steps) so the axis labels only recompute
+  // a few times during the horizon animation instead of formatting dates on
+  // every rAF frame; outside a zoom the window is exact, as before.
+  const labelWindowDays = isZooming
+    ? Math.max(1, Math.round(rawLabelWindowDays / 10) * 10)
+    : rawLabelWindowDays
   const xAxisLabels = useMemo(() => {
-    const sourcePoints = zoomFrame?.sourcePoints ?? points
+    const sourcePoints = xAxisLabelsSource
     if (sourcePoints.length === 0) return []
-    const windowDays = zoomFrame?.windowDays ?? Math.max(0, sourcePoints.length - 1)
+    const windowDays = labelWindowDays
     const targetCount = windowDays < 180 ? 4 : 5
-    if (sourcePoints.length <= targetCount && !zoomFrame) {
+    if (sourcePoints.length <= targetCount && !isZooming) {
       return sourcePoints.map((p) => formatSpanishDate(p.dateISO, 'short'))
     }
     const labels: string[] = []
@@ -617,7 +668,7 @@ export const ProjectionChart = memo(function ProjectionChart({
       }
     }
     return labels
-  }, [points, zoomFrame])
+  }, [xAxisLabelsSource, labelWindowDays, isZooming])
 
   return (
     <View layout={{ gap: spacing.xs }}>
@@ -771,7 +822,8 @@ export const ProjectionChart = memo(function ProjectionChart({
                 recognizers={recognizers}
                 point={points[pointIndex]}
                 simulatedPoint={simulatedPoints?.[pointIndex]}
-                onSelect={() => applyScrubIndex(pointIndex)}
+                index={pointIndex}
+                onSelect={handleStripSelect}
               />
             )
           })}

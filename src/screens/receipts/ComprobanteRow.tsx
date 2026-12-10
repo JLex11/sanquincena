@@ -1,5 +1,5 @@
 import { Image, Text, View, type ViewRef } from 'nitro-ui-renderer'
-import { useLayoutEffect, useRef } from 'react'
+import { memo, useLayoutEffect, useRef } from 'react'
 import { Icon } from '../../assets/icons'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
@@ -36,7 +36,11 @@ function statusColor(item: ReceiptItem, colors: ThemePalette): string {
   }
 }
 
-export function ComprobanteRow({ item, isLast = false, onOpen }: ComprobanteRowProps) {
+export const ComprobanteRow = memo(function ComprobanteRow({
+  item,
+  isLast = false,
+  onOpen,
+}: ComprobanteRowProps) {
   const { colors, fonts, motion, radii, spacing, typography } = useTheme()
   const todayISO = useTodayISO()
   const thumbnail = useReceiptImage(item.thumbnailFileNames[0])
@@ -235,4 +239,4 @@ export function ComprobanteRow({ item, isLast = false, onOpen }: ComprobanteRowP
       ) : null}
     </View>
   )
-}
+})

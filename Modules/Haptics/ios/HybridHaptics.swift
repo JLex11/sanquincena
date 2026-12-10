@@ -2,6 +2,18 @@ internal import NitroModules
 internal import UIKit
 
 final class HybridHaptics: HybridHapticsSpec {
+  // Reused generators: a tick can fire many times per second during scrubbing,
+  // and allocating + preparing a fresh generator per tick is wasted work.
+  // prepare() is still called before every use, which re-arms the same
+  // instance the Taptic Engine already has loaded.
+  private static let lightGenerator = UIImpactFeedbackGenerator(style: .light)
+  private static let mediumGenerator = UIImpactFeedbackGenerator(style: .medium)
+  private static let heavyGenerator = UIImpactFeedbackGenerator(style: .heavy)
+  private static let rigidGenerator = UIImpactFeedbackGenerator(style: .rigid)
+  private static let softGenerator = UIImpactFeedbackGenerator(style: .soft)
+  private static let notificationGenerator = UINotificationFeedbackGenerator()
+  private static let selectionGenerator = UISelectionFeedbackGenerator()
+
   static func isSupported() throws -> Bool {
     // iOS advertises haptics through the Taptic Engine; the system mutes the
     // generators on its own when the user turns off system haptics.
@@ -9,15 +21,14 @@ final class HybridHaptics: HybridHapticsSpec {
   }
 
   static func impact(kind: String) throws {
-    let style: UIImpactFeedbackGenerator.FeedbackStyle
+    let generator: UIImpactFeedbackGenerator
     switch kind {
-    case "medium": style = .medium
-    case "heavy": style = .heavy
-    case "rigid": style = .rigid
-    case "soft": style = .soft
-    default: style = .light
+    case "medium": generator = Self.mediumGenerator
+    case "heavy": generator = Self.heavyGenerator
+    case "rigid": generator = Self.rigidGenerator
+    case "soft": generator = Self.softGenerator
+    default: generator = Self.lightGenerator
     }
-    let generator = UIImpactFeedbackGenerator(style: style)
     generator.prepare()
     generator.impactOccurred()
   }
@@ -29,14 +40,12 @@ final class HybridHaptics: HybridHapticsSpec {
     case "error": type = .error
     default: type = .success
     }
-    let generator = UINotificationFeedbackGenerator()
-    generator.prepare()
-    generator.notificationOccurred(type)
+    Self.notificationGenerator.prepare()
+    Self.notificationGenerator.notificationOccurred(type)
   }
 
   static func selection() throws {
-    let generator = UISelectionFeedbackGenerator()
-    generator.prepare()
-    generator.selectionChanged()
+    Self.selectionGenerator.prepare()
+    Self.selectionGenerator.selectionChanged()
   }
 }

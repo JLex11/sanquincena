@@ -11,7 +11,16 @@ import {
   View,
   type ViewRef,
 } from 'nitro-ui-renderer'
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  memo,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { Icon } from '../../assets/icons'
 import {
   Badge,
@@ -40,11 +49,42 @@ import type {
 } from '../../navigation/types'
 import { useScreenFocused } from '../../navigation/useScreenFocused'
 import {
+  useActiveScenarioName,
+  useAnchorDateISO,
   useBudgets,
   useExperience,
   useFinancialActions,
+  useFinancialFlags,
+  useFinancialPreferences,
+  useFinancialSimulation,
   useFinancialState,
+  useHorizonDays,
+  useLedger,
+  useProfileName,
+  useProjection,
+  useProjectionHorizonDays,
+  useSavedScenarios,
+  useSimulatedProjection,
+  useStateRevision,
   useTodayISO,
+} from '../../state/financialSelectors'
+import {
+  ActiveScenarioNameContext,
+  AnchorDateISOContext,
+  FinancialStateContext,
+  FlagsContext,
+  HorizonDaysContext,
+  LedgerContext,
+  PreferencesContext,
+  ProfileNameContext,
+  ProjectionContext,
+  ProjectionHorizonDaysContext,
+  SavedScenariosContext,
+  SimulatedProjectionContext,
+  SimulationContext,
+  StateRevisionContext,
+  TodayISOContext,
+  YearProjectionContext,
 } from '../../state/financialSelectors'
 import { useInbox } from '../../state/InboxStore'
 import { useReceipts } from '../../state/ReceiptStore'
@@ -189,20 +229,132 @@ const RuleRow = memo(function RuleRow({ rule, pocketLabel, isLast, onEdit }: Rul
   )
 })
 
-type MovementSection = 'bolsillos' | 'rules' | 'control' | 'capture'
+type MovementSection =
+  | 'bolsillos'
+  | 'rulesHeader'
+  | 'rulesEmpty'
+  | 'rulesFilteredEmpty'
+  | 'suggestions'
+  | 'control'
+  | 'capture'
+
+interface RuleListData {
+  rule: MovementRule
+  pocketLabel: string
+  isFirst: boolean
+  isLast: boolean
+}
 
 type MovementListTypes = {
   section: { key: MovementSection }
+  rule: RuleListData
 }
 
-const MOVEMENT_SECTION_ITEMS: readonly ListItem<MovementListTypes>[] = [
-  { type: 'section', key: 'bolsillos', data: { key: 'bolsillos' } },
-  { type: 'section', key: 'rules', data: { key: 'rules' } },
-  { type: 'section', key: 'control', data: { key: 'control' } },
-  { type: 'section', key: 'capture', data: { key: 'capture' } },
-]
+interface FinancialSnapshot {
+  state: ReturnType<typeof useFinancialState>
+  stateRevision: ReturnType<typeof useStateRevision>
+  todayISO: ReturnType<typeof useTodayISO>
+  preferences: ReturnType<typeof useFinancialPreferences>
+  profileName: ReturnType<typeof useProfileName>
+  horizonDays: ReturnType<typeof useHorizonDays>
+  projectionHorizonDays: ReturnType<typeof useProjectionHorizonDays>
+  projection: ReturnType<typeof useProjection>
+  fullYearProjection: ReturnType<typeof useProjection>
+  simulation: ReturnType<typeof useFinancialSimulation>
+  savedScenarios: ReturnType<typeof useSavedScenarios>
+  activeScenarioName: ReturnType<typeof useActiveScenarioName>
+  simulatedProjection: ReturnType<typeof useSimulatedProjection>
+  flags: ReturnType<typeof useFinancialFlags>
+  anchorDateISO: ReturnType<typeof useAnchorDateISO>
+  ledger: ReturnType<typeof useLedger>
+}
 
-export function MovimientosYBolsillosScreen({
+/**
+ * Tabs stay mounted after their first visit, so a hidden Plata would otherwise
+ * re-render its sections on each store commit. While blurred this boundary
+ * re-provides the last focused snapshot, so the mounted list keeps its views
+ * and scroll but stops re-rendering; on focus the live providers above apply
+ * again in the same commit, with no stale flash.
+ */
+function FocusedFinancialFreeze({ children }: { children: ReactNode }) {
+  const focused = useScreenFocused()
+  const state = useFinancialState()
+  const stateRevision = useStateRevision()
+  const todayISO = useTodayISO()
+  const preferences = useFinancialPreferences()
+  const profileName = useProfileName()
+  const horizonDays = useHorizonDays()
+  const projectionHorizonDays = useProjectionHorizonDays()
+  const projection = useProjection()
+  const fullYearProjection = useProjection('year')
+  const simulation = useFinancialSimulation()
+  const savedScenarios = useSavedScenarios()
+  const activeScenarioName = useActiveScenarioName()
+  const simulatedProjection = useSimulatedProjection()
+  const flags = useFinancialFlags()
+  const anchorDateISO = useAnchorDateISO()
+  const ledger = useLedger()
+
+  const frozenRef = useRef<FinancialSnapshot | null>(null)
+  if (focused) {
+    frozenRef.current = {
+      state,
+      stateRevision,
+      todayISO,
+      preferences,
+      profileName,
+      horizonDays,
+      projectionHorizonDays,
+      projection,
+      fullYearProjection,
+      simulation,
+      savedScenarios,
+      activeScenarioName,
+      simulatedProjection,
+      flags,
+      anchorDateISO,
+      ledger,
+    }
+  }
+  const frozen = focused ? null : frozenRef.current
+  if (!frozen) return <>{children}</>
+  return (
+    <FinancialStateContext.Provider value={frozen.state}>
+      <StateRevisionContext.Provider value={frozen.stateRevision}>
+        <TodayISOContext.Provider value={frozen.todayISO}>
+          <PreferencesContext.Provider value={frozen.preferences}>
+            <ProfileNameContext.Provider value={frozen.profileName}>
+              <HorizonDaysContext.Provider value={frozen.horizonDays}>
+                <ProjectionHorizonDaysContext.Provider value={frozen.projectionHorizonDays}>
+                  <ProjectionContext.Provider value={frozen.projection}>
+                    <YearProjectionContext.Provider value={frozen.fullYearProjection}>
+                      <SimulationContext.Provider value={frozen.simulation}>
+                        <SavedScenariosContext.Provider value={frozen.savedScenarios}>
+                          <ActiveScenarioNameContext.Provider value={frozen.activeScenarioName}>
+                            <SimulatedProjectionContext.Provider value={frozen.simulatedProjection}>
+                              <FlagsContext.Provider value={frozen.flags}>
+                                <AnchorDateISOContext.Provider value={frozen.anchorDateISO}>
+                                  <LedgerContext.Provider value={frozen.ledger}>
+                                    {children}
+                                  </LedgerContext.Provider>
+                                </AnchorDateISOContext.Provider>
+                              </FlagsContext.Provider>
+                            </SimulatedProjectionContext.Provider>
+                          </ActiveScenarioNameContext.Provider>
+                        </SavedScenariosContext.Provider>
+                      </SimulationContext.Provider>
+                    </YearProjectionContext.Provider>
+                  </ProjectionContext.Provider>
+                </ProjectionHorizonDaysContext.Provider>
+              </HorizonDaysContext.Provider>
+            </ProfileNameContext.Provider>
+          </PreferencesContext.Provider>
+        </TodayISOContext.Provider>
+      </StateRevisionContext.Provider>
+    </FinancialStateContext.Provider>
+  )
+}
+function MovimientosYBolsillosScreenContent({
   navigation: propNavigation,
 }: MovimientosYBolsillosScreenProps) {
   const hookNavigation =
@@ -221,16 +373,68 @@ export function MovimientosYBolsillosScreen({
   const { patterns, suggestions, draftFor, snooze, dismiss } = useRecurrence({
     enabled: screenFocused,
   })
-  const { colors, fonts, spacing, typography } = useTheme()
+  const { colors, fonts, radii, spacing, typography } = useTheme()
   const insets = useSafeAreaInsets()
 
   const [ruleFilter, setRuleFilter] = useState<RuleFilter>('all')
   const [recurrenceExpanded, setRecurrenceExpanded] = useState(false)
 
-  const [dataSource] = useState(() => createListDataSource<MovementListTypes>())
+  const filteredRules = useMemo(() => {
+    if (ruleFilter === 'all') return state.rules
+    return state.rules.filter((rule) => rule.kind === ruleFilter)
+  }, [state.rules, ruleFilter])
+
+  const listItems = useMemo<ListItem<MovementListTypes>[]>(() => {
+    const items: ListItem<MovementListTypes>[] = [
+      { type: 'section', key: 'bolsillos', data: { key: 'bolsillos' } },
+      { type: 'section', key: 'rulesHeader', data: { key: 'rulesHeader' } },
+    ]
+    if (state.rules.length === 0) {
+      items.push({ type: 'section', key: 'rulesEmpty', data: { key: 'rulesEmpty' } })
+    } else if (filteredRules.length === 0) {
+      items.push({
+        type: 'section',
+        key: 'rulesFilteredEmpty',
+        data: { key: 'rulesFilteredEmpty' },
+      })
+    } else {
+      filteredRules.forEach((rule, index) => {
+        items.push({
+          type: 'rule',
+          key: `rule-${rule.id}`,
+          data: {
+            rule,
+            pocketLabel: pocketName(state, rule.pocketId),
+            isFirst: index === 0,
+            isLast: index === filteredRules.length - 1,
+          },
+        })
+      })
+    }
+    if (suggestions.length > 0) {
+      items.push({ type: 'section', key: 'suggestions', data: { key: 'suggestions' } })
+    }
+    items.push({ type: 'section', key: 'control', data: { key: 'control' } })
+    items.push({ type: 'section', key: 'capture', data: { key: 'capture' } })
+    return items
+  }, [filteredRules, state, suggestions])
+
+  const [dataSource] = useState(() =>
+    createListDataSource<MovementListTypes>({
+      isContentEqualByType: {
+        section: () => false,
+        rule: (oldItem, newItem) =>
+          oldItem.data === newItem.data ||
+          (oldItem.data.rule === newItem.data.rule &&
+            oldItem.data.pocketLabel === newItem.data.pocketLabel &&
+            oldItem.data.isFirst === newItem.data.isFirst &&
+            oldItem.data.isLast === newItem.data.isLast),
+      },
+    }),
+  )
   useLayoutEffect(() => {
-    dataSource.replaceData(MOVEMENT_SECTION_ITEMS, false)
-  }, [dataSource])
+    dataSource.replaceData(listItems, false)
+  }, [dataSource, listItems])
   useEffect(() => {
     return () => {
       dataSource.release()
@@ -261,16 +465,16 @@ export function MovimientosYBolsillosScreen({
 
   const pendingTransfers = state.transfers.filter((transfer) => !transfer.completedAtISO)
 
-  const filteredRules = useMemo(() => {
-    if (ruleFilter === 'all') return state.rules
-    return state.rules.filter((rule) => rule.kind === ruleFilter)
-  }, [state.rules, ruleFilter])
-
   const totalLiquidity = totalPocketBalance(state)
-  const budgetOverview = useMemo(
-    () => buildBudgetOverview(state, budgets, todayISO),
-    [state, budgets, todayISO],
-  )
+  // A hidden tab keeps the last focused overview instead of sweeping the
+  // ledger on every commit; focusing re-derives it in the same render.
+  const budgetOverviewRef = useRef<ReturnType<typeof buildBudgetOverview> | null>(null)
+  const budgetOverview = useMemo(() => {
+    if (!screenFocused && budgetOverviewRef.current !== null) return budgetOverviewRef.current
+    const overview = buildBudgetOverview(state, budgets, todayISO)
+    budgetOverviewRef.current = overview
+    return overview
+  }, [screenFocused, state, budgets, todayISO])
   const subscriptions = useMemo(
     () =>
       patterns.filter(
@@ -366,9 +570,9 @@ export function MovimientosYBolsillosScreen({
             </View>
           )
 
-        case 'rules':
+        case 'rulesHeader':
           return (
-            <View layout={{ gap: spacing.md, paddingBottom: spacing.lg }}>
+            <View layout={{ gap: spacing.md, paddingBottom: spacing.md }}>
               <View
                 layout={{
                   flexDirection: 'row',
@@ -412,122 +616,122 @@ export function MovimientosYBolsillosScreen({
                   fullWidth
                 />
               ) : null}
+            </View>
+          )
 
-              {state.rules.length === 0 ? (
-                <EmptyStateCard
-                  title="Sin movimientos configurados"
-                  description="Registra tus ingresos, arriendo, primas semestrales o colchón mensual de gastos variables."
-                  icon={
-                    <Icon
-                      name="movements"
-                      layout={{ width: 22, height: 22 }}
-                      style={{ tintColor: colors.primary }}
-                    />
-                  }
-                  primaryAction={{
-                    label: 'Nuevo movimiento',
-                    onPress: () => rootNavigation.navigate('MovimientoFormSheet', {}),
-                  }}
-                  secondaryAction={{
-                    label: 'Cargar datos de ejemplo',
-                    onPress: () => rootNavigation.navigate('RespaldoJsonSheet'),
-                  }}
-                />
-              ) : filteredRules.length === 0 ? (
-                <Card variant="low" padding={spacing.lg}>
-                  <Text
-                    color={colors.onSurfaceVariant}
-                    fontSize={typography.bodyMd.fontSize}
-                    lineHeight={typography.bodyMd.lineHeight}
-                    fontWeight={typography.bodyMd.fontWeight}
-                    textAlign="center"
-                  >
-                    No hay reglas en esta categoría.
-                  </Text>
-                </Card>
-              ) : (
-                <Card variant="surface" padding={0}>
-                  {filteredRules.map((rule, index) => (
-                    <RuleRow
-                      key={rule.id}
-                      rule={rule}
-                      pocketLabel={pocketName(state, rule.pocketId)}
-                      isLast={index === filteredRules.length - 1}
-                      onEdit={editRule}
-                    />
-                  ))}
-                </Card>
-              )}
-              {suggestions.length > 0 ? (
-                <View layout={{ gap: spacing.sm }}>
-                  <Card variant="low" padding={0}>
-                    <Button
-                      variant="ghost"
-                      fullWidth
-                      title={`${suggestions.length} ${suggestions.length === 1 ? 'patrón detectado' : 'patrones detectados'}`}
-                      accessibilityLabel={
-                        suggestions.length === 1
-                          ? `1 patrón detectado. ${recurrenceExpanded ? 'Ocultar' : 'Ver'} sugerencias`
-                          : `${suggestions.length} patrones detectados. ${recurrenceExpanded ? 'Ocultar' : 'Ver'} sugerencias`
-                      }
-                      leftIcon={
-                        <Icon
-                          name="sparkle"
-                          resizeMode="contain"
-                          layout={{ width: 16, height: 16 }}
-                          style={{ tintColor: colors.primary }}
-                        />
-                      }
-                      rightIcon={
-                        <Icon
-                          name="arrow"
-                          resizeMode="contain"
-                          layout={{ width: 14, height: 14 }}
-                          style={{
-                            tintColor: colors.onSurfaceVariant,
-                            rotate: recurrenceExpanded ? -90 : 90,
-                          }}
-                        />
-                      }
-                      onPress={() => setRecurrenceExpanded((prev) => !prev)}
-                      layout={{
-                        justifyContent: 'space-between',
-                        paddingHorizontal: spacing.md,
-                      }}
-                    />
-                  </Card>
+        case 'rulesEmpty':
+          return (
+            <View layout={{ paddingBottom: spacing.lg }}>
+              <EmptyStateCard
+                title="Sin movimientos configurados"
+                description="Registra tus ingresos, arriendo, primas semestrales o colchón mensual de gastos variables."
+                icon={
+                  <Icon
+                    name="movements"
+                    layout={{ width: 22, height: 22 }}
+                    style={{ tintColor: colors.primary }}
+                  />
+                }
+                primaryAction={{
+                  label: 'Nuevo movimiento',
+                  onPress: () => rootNavigation.navigate('MovimientoFormSheet', {}),
+                }}
+                secondaryAction={{
+                  label: 'Cargar datos de ejemplo',
+                  onPress: () => rootNavigation.navigate('RespaldoJsonSheet'),
+                }}
+              />
+            </View>
+          )
 
-                  {recurrenceExpanded ? (
-                    <View layout={{ gap: spacing.sm }}>
-                      {suggestions.map((pattern) => (
-                        <View key={pattern.key} layout={{ gap: spacing.xs }}>
-                          <RecurrenceSuggestionRow
-                            title={pattern.title}
-                            detail={`${formatCOP(pattern.amount)} · ${recurrenceCadenceLabel(pattern.cadence)} · ${pattern.evidence.count} pagos`}
-                            actionLabel="Crear"
-                            onAction={() =>
-                              rootNavigation.navigate('MovimientoFormSheet', {
-                                draft: draftFor(pattern),
-                                recurrencePatternKey: pattern.key,
-                              })
-                            }
-                            onDismiss={() => snooze(pattern.key)}
-                            dismissLabel={`Posponer ${pattern.title} por 7 días`}
-                          />
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            title="No volver a sugerir"
-                            accessibilityLabel={`No volver a sugerir ${pattern.title}`}
-                            onPress={() => dismiss(pattern.key)}
-                            layout={{ alignSelf: 'flex-start' }}
-                          />
-                        </View>
-                      ))}
-                    </View>
-                  ) : null}
-                </View>
-              ) : null}
+        case 'rulesFilteredEmpty':
+          return (
+            <View layout={{ paddingBottom: spacing.lg }}>
+              <Card variant="low" padding={spacing.lg}>
+                <Text
+                  color={colors.onSurfaceVariant}
+                  fontSize={typography.bodyMd.fontSize}
+                  lineHeight={typography.bodyMd.lineHeight}
+                  fontWeight={typography.bodyMd.fontWeight}
+                  textAlign="center"
+                >
+                  No hay reglas en esta categoría.
+                </Text>
+              </Card>
+            </View>
+          )
+
+        case 'suggestions':
+          return (
+            <View layout={{ paddingTop: spacing.md, paddingBottom: spacing.lg }}>
+              <View layout={{ gap: spacing.sm }}>
+                <Card variant="low" padding={0}>
+                  <Button
+                    variant="ghost"
+                    fullWidth
+                    title={`${suggestions.length} ${suggestions.length === 1 ? 'patrón detectado' : 'patrones detectados'}`}
+                    accessibilityLabel={
+                      suggestions.length === 1
+                        ? `1 patrón detectado. ${recurrenceExpanded ? 'Ocultar' : 'Ver'} sugerencias`
+                        : `${suggestions.length} patrones detectados. ${recurrenceExpanded ? 'Ocultar' : 'Ver'} sugerencias`
+                    }
+                    leftIcon={
+                      <Icon
+                        name="sparkle"
+                        resizeMode="contain"
+                        layout={{ width: 16, height: 16 }}
+                        style={{ tintColor: colors.primary }}
+                      />
+                    }
+                    rightIcon={
+                      <Icon
+                        name="arrow"
+                        resizeMode="contain"
+                        layout={{ width: 14, height: 14 }}
+                        style={{
+                          tintColor: colors.onSurfaceVariant,
+                          rotate: recurrenceExpanded ? -90 : 90,
+                        }}
+                      />
+                    }
+                    onPress={() => setRecurrenceExpanded((prev) => !prev)}
+                    layout={{
+                      justifyContent: 'space-between',
+                      paddingHorizontal: spacing.md,
+                    }}
+                  />
+                </Card>
+
+                {recurrenceExpanded ? (
+                  <View layout={{ gap: spacing.sm }}>
+                    {suggestions.map((pattern) => (
+                      <View key={pattern.key} layout={{ gap: spacing.xs }}>
+                        <RecurrenceSuggestionRow
+                          title={pattern.title}
+                          detail={`${formatCOP(pattern.amount)} · ${recurrenceCadenceLabel(pattern.cadence)} · ${pattern.evidence.count} pagos`}
+                          actionLabel="Crear"
+                          onAction={() =>
+                            rootNavigation.navigate('MovimientoFormSheet', {
+                              draft: draftFor(pattern),
+                              recurrencePatternKey: pattern.key,
+                            })
+                          }
+                          onDismiss={() => snooze(pattern.key)}
+                          dismissLabel={`Posponer ${pattern.title} por 7 días`}
+                        />
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          title="No volver a sugerir"
+                          accessibilityLabel={`No volver a sugerir ${pattern.title}`}
+                          onPress={() => dismiss(pattern.key)}
+                          layout={{ alignSelf: 'flex-start' }}
+                        />
+                      </View>
+                    ))}
+                  </View>
+                ) : null}
+              </View>
             </View>
           )
 
@@ -631,6 +835,84 @@ export function MovimientosYBolsillosScreen({
           return null
       }
     },
+    rule: ({ item }) => {
+      const maskedCorners: Array<'topLeft' | 'topRight' | 'bottomLeft' | 'bottomRight'> =
+        item.data.isFirst && item.data.isLast
+          ? ['topLeft', 'topRight', 'bottomLeft', 'bottomRight']
+          : item.data.isFirst
+            ? ['topLeft', 'topRight']
+            : item.data.isLast
+              ? ['bottomLeft', 'bottomRight']
+              : []
+      const edgeTop = item.data.isFirst ? radii.lg : 0
+      const edgeBottom = item.data.isLast ? radii.lg : 0
+      return (
+        <View
+          layout={{
+            paddingBottom: item.data.isLast && suggestions.length === 0 ? spacing.lg : 0,
+          }}
+        >
+          <View
+            style={{
+              background: colors.surface,
+              cornerRadius: radii.lg,
+              maskedCorners,
+            }}
+          >
+            <RuleRow
+              rule={item.data.rule}
+              pocketLabel={item.data.pocketLabel}
+              isLast={item.data.isLast}
+              onEdit={editRule}
+            />
+            <View
+              layout={{
+                position: 'absolute',
+                left: 0,
+                top: edgeTop,
+                bottom: edgeBottom,
+                width: 1,
+              }}
+              style={{ background: colors.outlineVariant }}
+            />
+            <View
+              layout={{
+                position: 'absolute',
+                right: 0,
+                top: edgeTop,
+                bottom: edgeBottom,
+                width: 1,
+              }}
+              style={{ background: colors.outlineVariant }}
+            />
+            {item.data.isFirst ? (
+              <View
+                layout={{
+                  position: 'absolute',
+                  top: 0,
+                  left: radii.lg,
+                  right: radii.lg,
+                  height: 1,
+                }}
+                style={{ background: colors.outlineVariant }}
+              />
+            ) : null}
+            {item.data.isLast ? (
+              <View
+                layout={{
+                  position: 'absolute',
+                  bottom: 0,
+                  left: radii.lg,
+                  right: radii.lg,
+                  height: 1,
+                }}
+                style={{ background: colors.outlineVariant }}
+              />
+            ) : null}
+          </View>
+        </View>
+      )
+    },
   }
 
   return (
@@ -653,5 +935,13 @@ export function MovimientosYBolsillosScreen({
 
       <FloatingHeader title="Plata" />
     </View>
+  )
+}
+
+export function MovimientosYBolsillosScreen(props: MovimientosYBolsillosScreenProps) {
+  return (
+    <FocusedFinancialFreeze>
+      <MovimientosYBolsillosScreenContent {...props} />
+    </FocusedFinancialFreeze>
   )
 }

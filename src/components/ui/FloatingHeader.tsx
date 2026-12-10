@@ -82,14 +82,17 @@ export function FloatingPill({
   })
 
   const fallbackBackground = isDark ? '#2A2A2AE8' : '#FFFFFFEB'
-  const pillShadow = safeBoxShadow([
-    {
-      offsetX: 0,
-      offsetY: 3,
-      blurRadius: 12,
-      color: isDark ? '#00000050' : '#00000014',
-    },
-  ])
+  const pillShadow =
+    surface && shadow
+      ? safeBoxShadow([
+          {
+            offsetX: 0,
+            offsetY: 3,
+            blurRadius: 12,
+            color: isDark ? '#00000050' : '#00000014',
+          },
+        ])
+      : undefined
 
   if (surface && isLiquidGlassSupported) {
     return (
@@ -139,7 +142,7 @@ export function FloatingPill({
         background: surface ? fallbackBackground : undefined,
         cornerRadius: radii.full,
         opacity: disabled ? 0.45 : 1,
-        ...(shadow && pillShadow ? { boxShadow: pillShadow } : {}),
+        ...(surface && shadow && pillShadow ? { boxShadow: pillShadow } : {}),
       }}
     >
       {children}
@@ -358,6 +361,27 @@ function DropdownMenuRow({
   )
 }
 
+// Reads themeMode inside the (only while-open) avatar menu subtree, so
+// preference changes no longer re-render every mounted FloatingHeader.
+function AvatarThemeModeRows({ onSelectTheme }: { onSelectTheme: (mode: ThemeMode) => void }) {
+  const themeMode = useFinancialPreferences().themeMode
+  return (
+    <>
+      {THEME_MENU_OPTIONS.map((option, index) => (
+        <DropdownMenuRow
+          key={option.mode}
+          label={option.label}
+          icon={option.icon}
+          selected={themeMode === option.mode}
+          accessibilityLabel={`Modo ${option.label}`}
+          index={index + 1}
+          onPress={() => onSelectTheme(option.mode)}
+        />
+      ))}
+    </>
+  )
+}
+
 interface ProfileMenuHeaderRowProps {
   profileName: string
   index: number
@@ -489,7 +513,6 @@ export function FloatingHeader({
 }: FloatingHeaderProps) {
   const { colors, radii, spacing, typography } = useTheme()
   const profileName = useProfileName()
-  const preferences = useFinancialPreferences()
   const { setThemeMode } = useFinancialActions()
   const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const sidebar = useAppSidebar()
@@ -696,6 +719,7 @@ export function FloatingHeader({
               accessibilityLabel="Menú de perfil y modos de color"
               layout={{ width: FLOATING_HEADER_BAR_HEIGHT }}
               surface={false}
+              shadow={false}
             >
               <AvatarBadge name={profileName} size={FLOATING_HEADER_BAR_HEIGHT} />
             </FloatingPill>
@@ -814,17 +838,7 @@ export function FloatingHeader({
             </Text>
           </View>
 
-          {THEME_MENU_OPTIONS.map((option, index) => (
-            <DropdownMenuRow
-              key={option.mode}
-              label={option.label}
-              icon={option.icon}
-              selected={preferences.themeMode === option.mode}
-              accessibilityLabel={`Modo ${option.label}`}
-              index={index + 1}
-              onPress={() => handleSelectTheme(option.mode)}
-            />
-          ))}
+          <AvatarThemeModeRows onSelectTheme={handleSelectTheme} />
         </PopupMenu>
       ) : null}
     </>

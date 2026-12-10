@@ -1,10 +1,11 @@
+import { useCallback, useMemo } from 'react'
 import { toRuleInput, validateDraft } from '../domain/chat/draft'
 import type { ChatCandidate, MovementDraft } from '../domain/chat/types'
 import { formatSpanishDate } from '../domain/format'
 import type { InboxRegistration } from '../domain/inbox/inboxItem'
 import type { ChatReceipt } from './chatActions'
 import { useChatActions } from './chatActions'
-import { useFinancialStore } from './FinancialStore'
+import { useFinancialActions, useTodayISO } from './financialSelectors'
 
 export interface InboxConfirmOptions {
   affectsCash: boolean
@@ -44,6 +45,7 @@ export interface InboxConfirmResult {
  * affectBalance=false, so the balance is not debited twice.
  */
 export function useInboxActions() {
+  const todayISO = useTodayISO()
   const {
     upsertRule,
     deleteRule,
@@ -52,138 +54,148 @@ export function useInboxActions() {
     reverseCardPurchase,
     payDebtInstallment,
     undoDebtInstallment,
-    todayISO,
-  } = useFinancialStore()
+  } = useFinancialActions()
   const { execute, undo: undoChat } = useChatActions()
 
-  const confirm = (draft: MovementDraft, options: InboxConfirmOptions): InboxConfirmResult => {
-    const missing = validateDraft(draft)
-    if (missing.length > 0) {
-      return { ok: false, error: 'Falta completar el movimiento.' }
-    }
-
-    if (options.affectsCash) {
-      const candidate: ChatCandidate = {
-        id: 'inbox-confirm',
-        intent: 'create_movement',
-        draft,
-        label: `${draft.kind === 'income' ? 'Ingreso' : 'Gasto'} ${draft.title ?? ''}`.trim(),
-        score: 1,
-        missing: [],
-        registrationMode: 'register_and_pay',
+  const confirm = useCallback(
+    (draft: MovementDraft, options: InboxConfirmOptions): InboxConfirmResult => {
+      const missing = validateDraft(draft)
+      if (missing.length > 0) {
+        return { ok: false, error: 'Falta completar el movimiento.' }
       }
-      const result = execute(candidate)
-      if (!result.ok || !result.receipt) {
-        return { ok: false, error: result.error ?? 'No se pudo registrar el movimiento.' }
+
+      if (options.affectsCash) {
+        const candidate: ChatCandidate = {
+          id: 'inbox-confirm',
+          intent: 'create_movement',
+          draft,
+          label: `${draft.kind === 'income' ? 'Ingreso' : 'Gasto'} ${draft.title ?? ''}`.trim(),
+          score: 1,
+          missing: [],
+          registrationMode: 'register_and_pay',
+        }
+        const result = execute(candidate)
+        if (!result.ok || !result.receipt) {
+          return { ok: false, error: result.error ?? 'No se pudo registrar el movimiento.' }
+        }
+        return {
+          ok: true,
+          receipt: { kind: 'chat', summary: result.receipt.summary, chat: result.receipt },
+        }
+      }
+
+      const rule = upsertRule(toRuleInput(draft, todayISO))
+      const effectiveDateISO = draft.startDateISO ?? rule.startDateISO
+      const occurrenceKey = `${rule.id}:${effectiveDateISO}`
+      toggleOccurrencePaid(occurrenceKey, true, false, effectiveDateISO)
+      const dateLabel = formatSpanishDate(effectiveDateISO, 'short')
+
+      return {
+        ok: true,
+        receipt: {
+          kind: 'history',
+          summary: `Registrado · ${draft.title ?? 'Movimiento'} · ${dateLabel}`,
+          ruleId: rule.id,
+          occurrenceKey,
+          effectiveDateISO,
+        },
+      }
+    },
+    [execute, todayISO, toggleOccurrencePaid, upsertRule],
+  )
+
+  const confirmCardPurchase = useCallback(
+    (
+      debtId: string,
+      draft: MovementDraft,
+      installmentsTotal: number,
+      interestFree?: boolean,
+    ): InboxConfirmResult => {
+      const missing = validateDraft(draft)
+      if (missing.length > 0) {
+        return { ok: false, error: 'Falta completar el movimiento.' }
+      }
+
+      const purchaseDateISO = draft.startDateISO ?? todayISO
+      const title = draft.title?.trim() || 'Compra con tarjeta'
+      const amount = draft.amount ?? 0
+      const category = draft.category?.trim() ?? ''
+      const result = recordCardPurchase({
+        debtId,
+        title,
+        amount,
+        category,
+        purchaseDateISO,
+        installmentsTotal,
+        ...(interestFree !== undefined ? { interestFree } : {}),
+      })
+      if (!result.ok) {
+        return { ok: false, error: result.error }
+      }
+
+      const installmentsLabel = installmentsTotal === 1 ? '1 cuota' : `${installmentsTotal} cuotas`
+      const dateLabel = formatSpanishDate(purchaseDateISO, 'short')
+      return {
+        ok: true,
+        receipt: {
+          kind: 'card_purchase',
+          summary: `Compra a tarjeta · ${title} · ${installmentsLabel} · ${dateLabel}`,
+          debtId,
+          planId: result.plan.id,
+        },
+      }
+    },
+    [recordCardPurchase, todayISO],
+  )
+
+  const confirmCardPayment = useCallback(
+    (debtId: string, amount: number, affectsCash: boolean): InboxConfirmResult => {
+      if (!Number.isFinite(amount) || amount <= 0) {
+        return { ok: false, error: 'El monto debe ser mayor a $0.' }
+      }
+      const result = payDebtInstallment(debtId, undefined, affectsCash, amount)
+      if (!result.ok) {
+        return { ok: false, error: result.error ?? 'No se pudo registrar el pago de tarjeta.' }
       }
       return {
         ok: true,
-        receipt: { kind: 'chat', summary: result.receipt.summary, chat: result.receipt },
+        receipt: {
+          kind: 'card_payment',
+          summary: affectsCash
+            ? 'Pago de tarjeta registrado · descontado del bolsillo operativo'
+            : 'Pago de tarjeta registrado · solo historial',
+          debtId,
+          affectsCash,
+        },
       }
-    }
+    },
+    [payDebtInstallment],
+  )
 
-    const rule = upsertRule(toRuleInput(draft, todayISO))
-    const effectiveDateISO = draft.startDateISO ?? rule.startDateISO
-    const occurrenceKey = `${rule.id}:${effectiveDateISO}`
-    toggleOccurrencePaid(occurrenceKey, true, false, effectiveDateISO)
-    const dateLabel = formatSpanishDate(effectiveDateISO, 'short')
+  const undo = useCallback(
+    (receipt: InboxReceipt) => {
+      if (receipt.kind === 'chat') {
+        undoChat(receipt.chat)
+        return
+      }
+      if (receipt.kind === 'card_purchase') {
+        reverseCardPurchase(receipt.debtId, receipt.planId)
+        return
+      }
+      if (receipt.kind === 'card_payment') {
+        undoDebtInstallment(receipt.debtId)
+        return
+      }
+      toggleOccurrencePaid(receipt.occurrenceKey, false, false, receipt.effectiveDateISO)
+      deleteRule(receipt.ruleId)
+    },
+    [deleteRule, reverseCardPurchase, toggleOccurrencePaid, undoChat, undoDebtInstallment],
+  )
 
-    return {
-      ok: true,
-      receipt: {
-        kind: 'history',
-        summary: `Registrado · ${draft.title ?? 'Movimiento'} · ${dateLabel}`,
-        ruleId: rule.id,
-        occurrenceKey,
-        effectiveDateISO,
-      },
-    }
-  }
-
-  const confirmCardPurchase = (
-    debtId: string,
-    draft: MovementDraft,
-    installmentsTotal: number,
-    interestFree?: boolean,
-  ): InboxConfirmResult => {
-    const missing = validateDraft(draft)
-    if (missing.length > 0) {
-      return { ok: false, error: 'Falta completar el movimiento.' }
-    }
-
-    const purchaseDateISO = draft.startDateISO ?? todayISO
-    const title = draft.title?.trim() || 'Compra con tarjeta'
-    const amount = draft.amount ?? 0
-    const category = draft.category?.trim() ?? ''
-    const result = recordCardPurchase({
-      debtId,
-      title,
-      amount,
-      category,
-      purchaseDateISO,
-      installmentsTotal,
-      ...(interestFree !== undefined ? { interestFree } : {}),
-    })
-    if (!result.ok) {
-      return { ok: false, error: result.error }
-    }
-
-    const installmentsLabel = installmentsTotal === 1 ? '1 cuota' : `${installmentsTotal} cuotas`
-    const dateLabel = formatSpanishDate(purchaseDateISO, 'short')
-    return {
-      ok: true,
-      receipt: {
-        kind: 'card_purchase',
-        summary: `Compra a tarjeta · ${title} · ${installmentsLabel} · ${dateLabel}`,
-        debtId,
-        planId: result.plan.id,
-      },
-    }
-  }
-
-  const confirmCardPayment = (
-    debtId: string,
-    amount: number,
-    affectsCash: boolean,
-  ): InboxConfirmResult => {
-    if (!Number.isFinite(amount) || amount <= 0) {
-      return { ok: false, error: 'El monto debe ser mayor a $0.' }
-    }
-    const result = payDebtInstallment(debtId, undefined, affectsCash, amount)
-    if (!result.ok) {
-      return { ok: false, error: result.error ?? 'No se pudo registrar el pago de tarjeta.' }
-    }
-    return {
-      ok: true,
-      receipt: {
-        kind: 'card_payment',
-        summary: affectsCash
-          ? 'Pago de tarjeta registrado · descontado del bolsillo operativo'
-          : 'Pago de tarjeta registrado · solo historial',
-        debtId,
-        affectsCash,
-      },
-    }
-  }
-
-  const undo = (receipt: InboxReceipt) => {
-    if (receipt.kind === 'chat') {
-      undoChat(receipt.chat)
-      return
-    }
-    if (receipt.kind === 'card_purchase') {
-      reverseCardPurchase(receipt.debtId, receipt.planId)
-      return
-    }
-    if (receipt.kind === 'card_payment') {
-      undoDebtInstallment(receipt.debtId)
-      return
-    }
-    toggleOccurrencePaid(receipt.occurrenceKey, false, false, receipt.effectiveDateISO)
-    deleteRule(receipt.ruleId)
-  }
-
-  return { confirm, confirmCardPurchase, confirmCardPayment, undo }
+  return useMemo(
+    () => ({ confirm, confirmCardPurchase, confirmCardPayment, undo }),
+    [confirm, confirmCardPayment, confirmCardPurchase, undo],
+  )
 }
 
 /**

@@ -127,6 +127,7 @@ class QuickAddOverlayService : Service() {
 
   private lateinit var windowManager: WindowManager
   private var bubble: FrameLayout? = null
+  private var bubbleCircle: TextView? = null
   private var bubbleParams: WindowManager.LayoutParams? = null
   private var bubbleAdded = false
   private var appForeground = false
@@ -356,9 +357,13 @@ class QuickAddOverlayService : Service() {
           val dy = event.rawY - downRawY
           if (!dragging && hypot(dx.toDouble(), dy.toDouble()) > slop) dragging = true
           if (dragging) {
-            params.x = (startX + dx.toInt()).coerceIn(0, (screen.x - windowSize).coerceAtLeast(0))
-            params.y = (startY + dy.toInt()).coerceIn(0, (screen.y - windowSize).coerceAtLeast(0))
-            runCatching { windowManager.updateViewLayout(frame, params) }
+            val nextX = (startX + dx.toInt()).coerceIn(0, (screen.x - windowSize).coerceAtLeast(0))
+            val nextY = (startY + dy.toInt()).coerceIn(0, (screen.y - windowSize).coerceAtLeast(0))
+            if (nextX != params.x || nextY != params.y) {
+              params.x = nextX
+              params.y = nextY
+              runCatching { windowManager.updateViewLayout(frame, params) }
+            }
           }
           true
         }
@@ -379,6 +384,7 @@ class QuickAddOverlayService : Service() {
     try {
       windowManager.addView(frame, params)
       bubble = frame
+      bubbleCircle = circle
       bubbleParams = params
       bubbleAdded = true
     } catch (_: Exception) {
@@ -388,9 +394,13 @@ class QuickAddOverlayService : Service() {
   }
 
   private fun snapToEdge(params: WindowManager.LayoutParams, screen: Point, windowSize: Int) {
-    params.x = if (params.x + windowSize / 2 < screen.x / 2) 0 else screen.x - windowSize
-    params.y = params.y.coerceIn(0, (screen.y - windowSize).coerceAtLeast(0))
-    runCatching { windowManager.updateViewLayout(bubble, params) }
+    val nextX = if (params.x + windowSize / 2 < screen.x / 2) 0 else screen.x - windowSize
+    val nextY = params.y.coerceIn(0, (screen.y - windowSize).coerceAtLeast(0))
+    if (nextX != params.x || nextY != params.y) {
+      params.x = nextX
+      params.y = nextY
+      runCatching { windowManager.updateViewLayout(bubble, params) }
+    }
   }
 
   private fun clampBubble() {
@@ -398,9 +408,13 @@ class QuickAddOverlayService : Service() {
     val frame = bubble ?: return
     val screen = screenSize()
     val size = params.width
-    params.x = params.x.coerceIn(0, (screen.x - size).coerceAtLeast(0))
-    params.y = params.y.coerceIn(0, (screen.y - size).coerceAtLeast(0))
-    runCatching { windowManager.updateViewLayout(frame, params) }
+    val nextX = params.x.coerceIn(0, (screen.x - size).coerceAtLeast(0))
+    val nextY = params.y.coerceIn(0, (screen.y - size).coerceAtLeast(0))
+    if (nextX != params.x || nextY != params.y) {
+      params.x = nextX
+      params.y = nextY
+      runCatching { windowManager.updateViewLayout(frame, params) }
+    }
   }
 
   private fun hideBubble() {
@@ -412,6 +426,7 @@ class QuickAddOverlayService : Service() {
     if (bubbleAdded) runCatching { windowManager.removeView(frame) }
     bubbleAdded = false
     bubble = null
+    bubbleCircle = null
   }
 
   private fun openOverlay() {
@@ -469,11 +484,31 @@ class QuickAddOverlayService : Service() {
   }
 
   private fun applyBubbleTheme(isDark: Boolean, background: String?, foreground: String?) {
-    bubbleBackground = background ?: if (isDark) "#19C37D" else "#006950"
-    bubbleForeground = foreground ?: if (isDark) "#052E1E" else "#FFFFFF"
+    val defaultBackground = if (isDark) "#19C37D" else "#006950"
+    val defaultForeground = if (isDark) "#052E1E" else "#FFFFFF"
+    bubbleBackground = background ?: defaultBackground
+    bubbleForeground = foreground ?: defaultForeground
+    // Update the attached bubble in place: destroying and recreating the view
+    // on every theme broadcast churns the window and loses the touch state.
+    val circle = bubbleCircle ?: return
     if (!bubbleAdded) return
-    removeBubble()
-    maybeShowBubble()
+    val backgroundColor =
+      runCatching { Color.parseColor(bubbleBackground) }
+        .getOrDefault(Color.parseColor(defaultBackground))
+    val foregroundColor =
+      runCatching { Color.parseColor(bubbleForeground) }
+        .getOrDefault(Color.parseColor(defaultForeground))
+    circle.setTextColor(foregroundColor)
+    val drawable = circle.background as? GradientDrawable
+    if (drawable != null) {
+      drawable.setColor(backgroundColor)
+    } else {
+      circle.background =
+        GradientDrawable().apply {
+          shape = GradientDrawable.OVAL
+          setColor(backgroundColor)
+        }
+    }
   }
 
   private fun screenSize(): Point {

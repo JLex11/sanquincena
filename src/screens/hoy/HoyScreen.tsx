@@ -1,6 +1,6 @@
 import { useNavigation } from 'nitro-ui-navigation'
 import { ScrollView, ScrollViewContent, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
-import { useState } from 'react'
+import { type ReactNode, useRef, useState } from 'react'
 import { Icon } from '../../assets/icons'
 import {
   Badge,
@@ -25,17 +25,48 @@ import type {
   StackNavigationProp,
 } from '../../navigation/types'
 import {
+  useActiveScenarioName,
+  useAnchorDateISO,
   useClosingSummary,
   useCommitments,
   useFinancialActions,
+  useFinancialFlags,
+  useFinancialPreferences,
+  useFinancialSimulation,
   useFinancialState,
   useGoalProgress,
+  useHorizonDays,
+  useLedger,
   usePayCycle,
+  useProfileName,
   useProjection,
+  useProjectionHorizonDays,
   useReminderPlan,
   useSafeToSpend,
+  useSavedScenarios,
+  useSimulatedProjection,
+  useStateRevision,
   useTodayISO,
 } from '../../state/financialSelectors'
+import {
+  ActiveScenarioNameContext,
+  AnchorDateISOContext,
+  FinancialStateContext,
+  FlagsContext,
+  HorizonDaysContext,
+  LedgerContext,
+  PreferencesContext,
+  ProfileNameContext,
+  ProjectionContext,
+  ProjectionHorizonDaysContext,
+  SavedScenariosContext,
+  SimulatedProjectionContext,
+  SimulationContext,
+  StateRevisionContext,
+  TodayISOContext,
+  YearProjectionContext,
+} from '../../state/financialSelectors'
+import { useScreenFocused } from '../../navigation/useScreenFocused'
 import { useTheme } from '../../theme/tokens'
 
 function paydayCopy(daysUntil: number, nextPaydayISO: string): string {
@@ -640,7 +671,111 @@ function AssistantPill({ onPress }: { onPress: () => void }) {
   )
 }
 
-export function HoyScreen() {
+interface FinancialSnapshot {
+  state: ReturnType<typeof useFinancialState>
+  stateRevision: ReturnType<typeof useStateRevision>
+  todayISO: ReturnType<typeof useTodayISO>
+  preferences: ReturnType<typeof useFinancialPreferences>
+  profileName: ReturnType<typeof useProfileName>
+  horizonDays: ReturnType<typeof useHorizonDays>
+  projectionHorizonDays: ReturnType<typeof useProjectionHorizonDays>
+  projection: ReturnType<typeof useProjection>
+  fullYearProjection: ReturnType<typeof useProjection>
+  simulation: ReturnType<typeof useFinancialSimulation>
+  savedScenarios: ReturnType<typeof useSavedScenarios>
+  activeScenarioName: ReturnType<typeof useActiveScenarioName>
+  simulatedProjection: ReturnType<typeof useSimulatedProjection>
+  flags: ReturnType<typeof useFinancialFlags>
+  anchorDateISO: ReturnType<typeof useAnchorDateISO>
+  ledger: ReturnType<typeof useLedger>
+}
+
+/**
+ * Tabs stay mounted after their first visit, so a hidden Hoy would otherwise
+ * recompute every card on each store commit. While blurred this boundary
+ * re-provides the last focused snapshot, so the mounted subtree keeps its
+ * views, scroll and local state but stops re-rendering; on focus the live
+ * providers above apply again in the same commit, with no stale flash.
+ */
+function FocusedFinancialFreeze({ children }: { children: ReactNode }) {
+  const focused = useScreenFocused()
+  const state = useFinancialState()
+  const stateRevision = useStateRevision()
+  const todayISO = useTodayISO()
+  const preferences = useFinancialPreferences()
+  const profileName = useProfileName()
+  const horizonDays = useHorizonDays()
+  const projectionHorizonDays = useProjectionHorizonDays()
+  const projection = useProjection()
+  const fullYearProjection = useProjection('year')
+  const simulation = useFinancialSimulation()
+  const savedScenarios = useSavedScenarios()
+  const activeScenarioName = useActiveScenarioName()
+  const simulatedProjection = useSimulatedProjection()
+  const flags = useFinancialFlags()
+  const anchorDateISO = useAnchorDateISO()
+  const ledger = useLedger()
+
+  const frozenRef = useRef<FinancialSnapshot | null>(null)
+  if (focused) {
+    frozenRef.current = {
+      state,
+      stateRevision,
+      todayISO,
+      preferences,
+      profileName,
+      horizonDays,
+      projectionHorizonDays,
+      projection,
+      fullYearProjection,
+      simulation,
+      savedScenarios,
+      activeScenarioName,
+      simulatedProjection,
+      flags,
+      anchorDateISO,
+      ledger,
+    }
+  }
+  const frozen = focused ? null : frozenRef.current
+  if (!frozen) return <>{children}</>
+  return (
+    <FinancialStateContext.Provider value={frozen.state}>
+      <StateRevisionContext.Provider value={frozen.stateRevision}>
+        <TodayISOContext.Provider value={frozen.todayISO}>
+          <PreferencesContext.Provider value={frozen.preferences}>
+            <ProfileNameContext.Provider value={frozen.profileName}>
+              <HorizonDaysContext.Provider value={frozen.horizonDays}>
+                <ProjectionHorizonDaysContext.Provider value={frozen.projectionHorizonDays}>
+                  <ProjectionContext.Provider value={frozen.projection}>
+                    <YearProjectionContext.Provider value={frozen.fullYearProjection}>
+                      <SimulationContext.Provider value={frozen.simulation}>
+                        <SavedScenariosContext.Provider value={frozen.savedScenarios}>
+                          <ActiveScenarioNameContext.Provider value={frozen.activeScenarioName}>
+                            <SimulatedProjectionContext.Provider value={frozen.simulatedProjection}>
+                              <FlagsContext.Provider value={frozen.flags}>
+                                <AnchorDateISOContext.Provider value={frozen.anchorDateISO}>
+                                  <LedgerContext.Provider value={frozen.ledger}>
+                                    {children}
+                                  </LedgerContext.Provider>
+                                </AnchorDateISOContext.Provider>
+                              </FlagsContext.Provider>
+                            </SimulatedProjectionContext.Provider>
+                          </ActiveScenarioNameContext.Provider>
+                        </SavedScenariosContext.Provider>
+                      </SimulationContext.Provider>
+                    </YearProjectionContext.Provider>
+                  </ProjectionContext.Provider>
+                </ProjectionHorizonDaysContext.Provider>
+              </HorizonDaysContext.Provider>
+            </ProfileNameContext.Provider>
+          </PreferencesContext.Provider>
+        </TodayISOContext.Provider>
+      </StateRevisionContext.Provider>
+    </FinancialStateContext.Provider>
+  )
+}
+function HoyScreenContent() {
   const navigation = useNavigation<StackNavigationProp<HoyStackParamList, 'HoyHome'>>()
   const rootNavigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const state = useFinancialState()
@@ -744,5 +879,13 @@ export function HoyScreen() {
       <QuickAddFab />
       <FloatingHeader title="Hoy" />
     </View>
+  )
+}
+
+export function HoyScreen() {
+  return (
+    <FocusedFinancialFreeze>
+      <HoyScreenContent />
+    </FocusedFinancialFreeze>
   )
 }
