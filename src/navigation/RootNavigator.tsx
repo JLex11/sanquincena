@@ -233,6 +233,26 @@ function HoyStack() {
   return (
     <Hoy.Navigator screenOptions={stackOptions}>
       <Hoy.Screen name="HoyHome" component={HoyScreen} />
+      {/* Same detail as Plan's: Hoy's upcoming card pushes it here so back
+          returns to Hoy; its exception/partial sheets come along. */}
+      <Hoy.Screen
+        name="MovimientoDetalle"
+        component={MovimientoDetalleScreen}
+        options={({ route }) => ({
+          headerShown: true,
+          sharedElementId: `event-${route.params.occurrenceKey}`,
+        })}
+      />
+      <Hoy.Screen
+        name="ExcepcionPuntualSheet"
+        component={ExcepcionPuntualSheet}
+        options={{ ...sheetOptions, presentation: 'modal' }}
+      />
+      <Hoy.Screen
+        name="PagoParcialSheet"
+        component={PagoParcialSheet}
+        options={{ ...sheetOptions, presentation: 'modal' }}
+      />
       <Hoy.Screen
         name="CierreQuincenaSheet"
         component={CierreQuincenaSheet}

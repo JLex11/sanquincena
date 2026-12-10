@@ -81,6 +81,9 @@ export type RootTabParamList = {
 
 export type HoyStackParamList = {
   HoyHome: undefined
+  MovimientoDetalle: { occurrenceKey: string }
+  ExcepcionPuntualSheet: { ruleId: string; originalDateISO: string }
+  PagoParcialSheet: { occurrenceKey: string }
   CierreQuincenaSheet: { periodKey: string }
   AjustarSaldoSheet: undefined
   EditarPisoSheet: undefined

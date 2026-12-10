@@ -1,4 +1,4 @@
-import { useNavigation } from 'nitro-ui-navigation'
+import { SharedElement, useNavigation } from 'nitro-ui-navigation'
 import {
   ScrollView,
   ScrollViewContent,
@@ -7,7 +7,7 @@ import {
   View,
   type ViewRef,
 } from 'nitro-ui-renderer'
-import { type ReactNode, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../assets/icons'
 import {
   AnimatedHeight,
@@ -25,6 +25,8 @@ import {
 } from '../../components/ui'
 import { HeroChartBackground } from '../../components/HeroChartBackground'
 import { ProgressBar } from '../../components/ui/ProgressBar'
+import { useAccessibility } from '../../components/ui/useAccessibility'
+import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import type { ClosingSummary } from '../../domain/closing'
 import type { Commitment } from '../../domain/commitments'
 import { addDaysISO, formatCOP, formatSpanishDate } from '../../domain/format'
@@ -192,16 +194,17 @@ function SafeToSpendCard() {
     : safe.status === 'tight'
       ? colors.warning
       : colors.primary
-  // The wave is anchored from the card top so its band ends flush with the
-  // bottom of the amount row (padding + title + gaps + half the amount line
-  // height here, the other half in plotHeight below). Fill closes to the
-  // hero section bottom; the chart's own horizontal padding is near zero.
+  // The wave band sits at the bottom of the amount row: it starts at 75% of
+  // the amount line height (near the digits' baseline — the user asked for
+  // the wave flush with the bottom of the balance, not crossing mid-glyph)
+  // and ends just below the row, inside the gap above the body copy. Fill
+  // closes to the hero section bottom; chart padding is near zero.
   const chartPlotTop =
     spacing.xl +
     typography.labelMd.lineHeight +
     spacing.xxs +
     spacing.xxs +
-    typography.displayLg.lineHeight * 0.5
+    typography.displayLg.lineHeight * 0.75
   const chartPlotHeight = Math.max(16, typography.displayLg.lineHeight * 0.45)
 
   return (
@@ -344,12 +347,104 @@ function SafeToSpendCard() {
   )
 }
 
+function UpcomingRow({
+  commitment,
+  todayISO,
+  onOpen,
+}: {
+  commitment: Commitment
+  todayISO: string
+  onOpen: (occurrenceKey: string) => void
+}) {
+  const { colors, spacing, typography } = useTheme()
+  const handleOpen = useCallback(() => onOpen(commitment.key), [commitment.key, onOpen])
+  const { viewRef, gestureRecognizers } = usePressFeedback({
+    onPress: handleOpen,
+    pressedScale: 0.985,
+  })
+  useAccessibility(
+    viewRef,
+    [
+      commitment.title,
+      commitmentDateLabel(commitment.dateISO, todayISO),
+      commitment.category,
+      signedCommitmentAmount(commitment),
+      commitment.status === 'overdue' ? 'Atrasado' : undefined,
+    ]
+      .filter((part): part is string => Boolean(part))
+      .join('. '),
+    'button',
+    true,
+    false,
+    handleOpen,
+  )
+
+  return (
+    <SharedElement id={`event-${commitment.key}`}>
+      <View
+        ref={viewRef}
+        gestureRecognizers={gestureRecognizers}
+        isUserInteractionEnabled
+        layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 44 }}
+      >
+        <View layout={{ width: 64 }}>
+          <Text
+            color={colors.onSurfaceVariant}
+            fontSize={typography.labelSm.fontSize}
+            lineHeight={typography.labelSm.lineHeight}
+            fontWeight={typography.labelSm.fontWeight}
+            numberOfLines={1}
+          >
+            {commitmentDateLabel(commitment.dateISO, todayISO)}
+          </Text>
+        </View>
+        <View layout={{ flex: 1, gap: spacing.xxs }}>
+          <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
+            <Text
+              color={colors.onSurface}
+              fontSize={typography.titleMd.fontSize}
+              lineHeight={typography.titleMd.lineHeight}
+              fontWeight={typography.titleMd.fontWeight}
+              numberOfLines={1}
+              layout={{ flexShrink: 1 }}
+            >
+              {commitment.title}
+            </Text>
+            {commitment.status === 'overdue' ? (
+              <Badge label="Atrasado" tone="error" size="sm" />
+            ) : null}
+          </View>
+          <Text
+            color={colors.onSurfaceVariant}
+            fontSize={typography.bodySm.fontSize}
+            lineHeight={typography.bodySm.lineHeight}
+            numberOfLines={1}
+          >
+            {commitment.category}
+          </Text>
+        </View>
+        <Text
+          color={commitment.direction === 'in' ? colors.primary : colors.onSurface}
+          fontSize={typography.titleMd.fontSize}
+          lineHeight={typography.titleMd.lineHeight}
+          fontWeight={typography.titleMd.fontWeight}
+          numberOfLines={1}
+        >
+          {signedCommitmentAmount(commitment)}
+        </Text>
+      </View>
+    </SharedElement>
+  )
+}
+
 function UpcomingCard({
   onOpenPlan,
   onShareIncome,
+  onOpenCommitment,
 }: {
   onOpenPlan: () => void
   onShareIncome: () => void
+  onOpenCommitment: (occurrenceKey: string) => void
 }) {
   const commitments = useCommitments()
   const todayISO = useTodayISO()
@@ -399,53 +494,7 @@ function UpcomingCard({
         <View layout={{ gap: spacing.sm }}>
           {upcoming.map((commitment, index) => (
             <View key={commitment.key}>
-              <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
-                <View layout={{ width: 64 }}>
-                  <Text
-                    color={colors.onSurfaceVariant}
-                    fontSize={typography.labelSm.fontSize}
-                    lineHeight={typography.labelSm.lineHeight}
-                    fontWeight={typography.labelSm.fontWeight}
-                    numberOfLines={1}
-                  >
-                    {commitmentDateLabel(commitment.dateISO, todayISO)}
-                  </Text>
-                </View>
-                <View layout={{ flex: 1, gap: spacing.xxs }}>
-                  <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
-                    <Text
-                      color={colors.onSurface}
-                      fontSize={typography.titleMd.fontSize}
-                      lineHeight={typography.titleMd.lineHeight}
-                      fontWeight={typography.titleMd.fontWeight}
-                      numberOfLines={1}
-                      layout={{ flexShrink: 1 }}
-                    >
-                      {commitment.title}
-                    </Text>
-                    {commitment.status === 'overdue' ? (
-                      <Badge label="Atrasado" tone="error" size="sm" />
-                    ) : null}
-                  </View>
-                  <Text
-                    color={colors.onSurfaceVariant}
-                    fontSize={typography.bodySm.fontSize}
-                    lineHeight={typography.bodySm.lineHeight}
-                    numberOfLines={1}
-                  >
-                    {commitment.category}
-                  </Text>
-                </View>
-                <Text
-                  color={commitment.direction === 'in' ? colors.primary : colors.onSurface}
-                  fontSize={typography.titleMd.fontSize}
-                  lineHeight={typography.titleMd.lineHeight}
-                  fontWeight={typography.titleMd.fontWeight}
-                  numberOfLines={1}
-                >
-                  {signedCommitmentAmount(commitment)}
-                </Text>
-              </View>
+              <UpcomingRow commitment={commitment} todayISO={todayISO} onOpen={onOpenCommitment} />
               {index < upcoming.length - 1 ? (
                 <View
                   layout={{ height: 1, marginVertical: spacing.sm }}
@@ -943,6 +992,9 @@ function HoyScreenContent() {
               <UpcomingCard
                 onOpenPlan={openPlan}
                 onShareIncome={() => rootNavigation.navigate('PlanPrimaSheet')}
+                onOpenCommitment={(occurrenceKey) =>
+                  navigation.navigate('MovimientoDetalle', { occurrenceKey })
+                }
               />
               {closing.pending && closing.summary !== null ? (
                 <ClosingCard
