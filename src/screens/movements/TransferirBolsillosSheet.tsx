@@ -15,8 +15,10 @@ import { formatCOP } from '../../domain/format'
 import {
   activePockets,
   getPocket,
+  maskedPocketAccountRef,
   OPERATING_POCKET_ID,
   pocketBalance,
+  pocketDisplayLabelById,
   pocketName,
 } from '../../domain/pockets'
 import type { Pocket, PocketId } from '../../domain/types'
@@ -28,6 +30,7 @@ import type {
 import { useFinancialActions, useFinancialState } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
 import { FrequencyPicker } from './MovementPickers'
+import { PocketQrViewerButton } from './PocketQrSection'
 
 export interface TransferirBolsillosSheetProps {
   navigation: StackNavigationProp<RootStackParamList, 'TransferirBolsillosSheet'>
@@ -59,6 +62,7 @@ function pickInitialTo(
 function PocketRow({
   name,
   balance,
+  accountLabel,
   source,
   isYield,
   disabled = false,
@@ -66,6 +70,7 @@ function PocketRow({
 }: {
   name: string
   balance: number
+  accountLabel?: string
   source: boolean
   isYield: boolean
   disabled?: boolean
@@ -73,10 +78,11 @@ function PocketRow({
 }) {
   const { colors, radii, spacing, typography } = useTheme()
   const { viewRef, gestureRecognizers } = usePressFeedback({ onPress, enabled: !disabled })
-  const detail =
+  const baseDetail =
     source && balance >= 0
       ? `Disponible ${formatCOP(balance)}`
       : `Saldo actual ${formatCOP(balance)}`
+  const detail = accountLabel ? `${baseDetail} · ${accountLabel}` : baseDetail
 
   useAccessibility(
     viewRef,
@@ -217,11 +223,16 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
 
   const pickerOptions: ReadonlyArray<SelectOption<PocketId>> = active
     .filter((pocket) => pocket.id !== (picker === 'from' ? to : from))
-    .map((pocket) => ({
-      value: pocket.id,
-      label: pocket.name,
-      detail: `Saldo ${formatCOP(pocket.balance)}`,
-    }))
+    .map((pocket) => {
+      const masked = maskedPocketAccountRef(pocket)
+      return {
+        value: pocket.id,
+        label: pocket.name,
+        detail: masked
+          ? `${masked} · Saldo ${formatCOP(pocket.balance)}`
+          : `Saldo ${formatCOP(pocket.balance)}`,
+      }
+    })
 
   const applyPickedPocket = (pocketId: PocketId) => {
     if (picker === 'from') {
@@ -345,7 +356,8 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
                 fontWeight={typography.bodySm.fontWeight}
                 numberOfLines={2}
               >
-                {`${pocketName(state, completed.from)} → ${pocketName(state, completed.to)}`} · Hoy
+                {`${pocketDisplayLabelById(state, completed.from)} → ${pocketDisplayLabelById(state, completed.to)}`}{' '}
+                · Hoy
               </Text>
             </View>
           </View>
@@ -412,6 +424,7 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
             <PocketRow
               name={sourceName}
               balance={sourceBalance}
+              accountLabel={fromPocket ? maskedPocketAccountRef(fromPocket) : undefined}
               source
               isYield={(fromPocket?.rateEA ?? 0) > 0}
               disabled={active.length < 2}
@@ -429,6 +442,7 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
               <PocketRow
                 name={destinationName}
                 balance={destinationBalance}
+                accountLabel={toPocket ? maskedPocketAccountRef(toPocket) : undefined}
                 source={false}
                 isYield={(toPocket?.rateEA ?? 0) > 0}
                 onPress={() => setPicker('to')}
@@ -448,6 +462,7 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
                 </Text>
               </View>
             )}
+            {hasDestination && toPocket ? <PocketQrViewerButton pocket={toPocket} /> : null}
           </View>
           <MoneyInput
             label="Monto a transferir"
@@ -505,12 +520,12 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
               </Text>
               {(
                 [
-                  [sourceName, nextSourceBalance],
-                  [destinationName, nextDestinationBalance],
+                  [from, pocketDisplayLabelById(state, from), nextSourceBalance],
+                  [to, pocketDisplayLabelById(state, to), nextDestinationBalance],
                 ] as const
-              ).map(([name, balance]) => (
+              ).map(([id, name, balance]) => (
                 <View
-                  key={name}
+                  key={id}
                   layout={{
                     flexDirection: 'row',
                     justifyContent: 'space-between',

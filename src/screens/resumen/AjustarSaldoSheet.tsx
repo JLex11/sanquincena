@@ -14,7 +14,7 @@ import {
   activePockets,
   isOperatingPocket,
   OPERATING_POCKET_ID,
-  pocketName,
+  pocketDisplayLabel,
   totalPocketBalance,
 } from '../../domain/pockets'
 import type { PocketId } from '../../domain/types'
@@ -159,7 +159,7 @@ export function AjustarSaldoSheet() {
           {pockets.map((pocket) => (
             <MoneyInput
               key={pocket.id}
-              label={pocketName(state, pocket.id)}
+              label={pocketDisplayLabel(pocket)}
               value={amounts[pocket.id] ?? 0}
               onChangeValue={(value) =>
                 setAmounts((previous) => ({ ...previous, [pocket.id]: value }))

@@ -9,8 +9,11 @@ const COUNTERPARTY_RE = /a\s+la\s+cuenta\s*\*?\s*(\d{4,})\b/
 const ACCOUNT_MASK_RE = /\*\s*\d{4,}/g
 const FALLBACK_CARD_RE = /\*\s*(\d{4})\b/
 
+export type AccountLast4Provenance = 'credit' | 'debit' | 'account' | 'masked'
+
 export interface AccountExtraction {
   accountLast4?: string
+  accountLast4Provenance?: AccountLast4Provenance
   counterpartyAccount?: string
   cardKind?: 'debit' | 'credit'
   masks: TextSpan[]
@@ -34,25 +37,32 @@ export function extractAccounts(text: string): AccountExtraction {
 
   let cardKind: 'debit' | 'credit' | undefined
   let accountLast4: string | undefined
+  let accountLast4Provenance: AccountLast4Provenance | undefined
 
   if (credit?.[1]) {
     cardKind = 'credit'
     accountLast4 = credit[1]
+    accountLast4Provenance = 'credit'
     masks.push(spanForMatch(credit, credit[1]))
   } else if (debit?.[1]) {
     cardKind = 'debit'
     accountLast4 = debit[1]
+    accountLast4Provenance = 'debit'
     masks.push(spanForMatch(debit, debit[1]))
   }
 
   if (source?.[1]) {
     accountLast4 = source[1].slice(-4)
+    accountLast4Provenance = 'account'
     masks.push(spanForMatch(source, source[1]))
   }
 
   if (!accountLast4) {
     const fallback = FALLBACK_CARD_RE.exec(text)
-    if (fallback?.[1]) accountLast4 = fallback[1]
+    if (fallback?.[1]) {
+      accountLast4 = fallback[1]
+      accountLast4Provenance = 'masked'
+    }
   }
 
   if (counterparty?.[1]) {
@@ -61,6 +71,7 @@ export function extractAccounts(text: string): AccountExtraction {
 
   return {
     ...(accountLast4 !== undefined ? { accountLast4 } : {}),
+    ...(accountLast4Provenance !== undefined ? { accountLast4Provenance } : {}),
     ...(counterparty?.[1] !== undefined ? { counterpartyAccount: counterparty[1] } : {}),
     ...(cardKind !== undefined ? { cardKind } : {}),
     masks,

@@ -53,6 +53,7 @@ export function BandejaSheet({ navigation }: BandejaSheetProps) {
               item={item}
               anchorDateISO={state.anchorDateISO}
               debts={state.debts}
+              pockets={state.pockets}
               onConfirm={(itemId, options) => confirm(itemId, options)}
               onIgnore={ignore}
               onUndo={undo}
@@ -78,6 +79,7 @@ export function BandejaSheet({ navigation }: BandejaSheetProps) {
               item={item}
               anchorDateISO={state.anchorDateISO}
               debts={state.debts}
+              pockets={state.pockets}
               onConfirm={(itemId, options) => confirm(itemId, options)}
               onIgnore={ignore}
               onUndo={undo}

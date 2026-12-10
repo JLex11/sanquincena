@@ -25,7 +25,7 @@ import {
 } from '../../components/ui'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { formatSpanishDate } from '../../domain/format'
-import { pocketName } from '../../domain/pockets'
+import { pocketDisplayLabelById } from '../../domain/pockets'
 import type { PocketId } from '../../domain/types'
 import { hapticImpact } from '../../native/haptics'
 import type {
@@ -816,7 +816,10 @@ export function LineaTemporalScreen({
 
   const allEvents = fullYearProjection.timelineEvents
 
-  const resolvePocketName = useCallback((id: PocketId) => pocketName(state, id), [state])
+  const resolvePocketName = useCallback(
+    (id: PocketId) => pocketDisplayLabelById(state, id),
+    [state],
+  )
 
   const [buildCache] = useState(() => createTimelineBuildCache())
 

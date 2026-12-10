@@ -27,7 +27,12 @@ import {
   type MovementTemplate,
   type MovementTemplateId,
 } from '../../domain/movementTemplates'
-import { activePockets, OPERATING_POCKET_ID, pocketName } from '../../domain/pockets'
+import {
+  activePockets,
+  maskedPocketAccountRef,
+  OPERATING_POCKET_ID,
+  pocketName,
+} from '../../domain/pockets'
 import { recurrenceCadenceLabel } from '../../domain/recurrence/cadence'
 import { hasActiveRecurringRuleMatch } from '../../domain/recurrence/suggest'
 import type { RecurrencePattern } from '../../domain/recurrence/types'
@@ -586,14 +591,16 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
         <FrequencyPicker<string>
           key="paymentMethod"
           options={[
-            ...pocketOptions.map((pocket) => ({
-              value: `pocket:${pocket.id}`,
-              label: pocket.name,
-              detail:
-                pocket.id === OPERATING_POCKET_ID
-                  ? 'Descuenta saldo hoy'
-                  : 'Descuenta del bolsillo',
-            })),
+            ...pocketOptions.map((pocket) => {
+              const masked = maskedPocketAccountRef(pocket)
+              const baseDetail =
+                pocket.id === OPERATING_POCKET_ID ? 'Descuenta saldo hoy' : 'Descuenta del bolsillo'
+              return {
+                value: `pocket:${pocket.id}`,
+                label: pocket.name,
+                detail: masked ? `${masked} · ${baseDetail}` : baseDetail,
+              }
+            }),
             ...creditCards.map((card) => ({
               value: `card:${card.id}`,
               label: `Tarjeta · ${card.name}`,
@@ -614,12 +621,16 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
       ) : context === 'pocket' ? (
         <FrequencyPicker<PocketId>
           key="pocket"
-          options={pocketOptions.map((pocket) => ({
-            value: pocket.id,
-            label: pocket.name,
-            detail:
-              pocket.id === OPERATING_POCKET_ID ? 'Descuenta saldo hoy' : 'Descuenta del bolsillo',
-          }))}
+          options={pocketOptions.map((pocket) => {
+            const masked = maskedPocketAccountRef(pocket)
+            const baseDetail =
+              pocket.id === OPERATING_POCKET_ID ? 'Descuenta saldo hoy' : 'Descuenta del bolsillo'
+            return {
+              value: pocket.id,
+              label: pocket.name,
+              detail: masked ? `${masked} · ${baseDetail}` : baseDetail,
+            }
+          })}
           value={effectivePocketId}
           onSelect={(nextPocketId) => {
             setPocketId(nextPocketId)

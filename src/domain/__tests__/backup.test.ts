@@ -389,6 +389,73 @@ describe('backup', () => {
     }, 'deltas')
   })
 
+  test('round-trips pocket accountRef and qrFileName, and tolerates their absence', () => {
+    const state = createDynamicPocketState()
+    state.pockets = state.pockets.map((item) =>
+      item.id === 'pk-1' ? { ...item, accountRef: '3001234567', qrFileName: 'qr-viaje.png' } : item,
+    )
+    const result = importBackupJson(exportBackupJson(state))
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    const restored = result.state.pockets.find((item) => item.id === 'pk-1')
+    expect(restored?.accountRef).toBe('3001234567')
+    expect(restored?.qrFileName).toBe('qr-viaje.png')
+    expect(
+      result.state.pockets.find((item) => item.id === OPERATING_POCKET_ID)?.accountRef,
+    ).toBeUndefined()
+  })
+
+  test('rejects invalid pocket accountRef and qrFileName on import', () => {
+    const state = createDynamicPocketState()
+    const invalidRef = importBackupJson(
+      exportBackupJson({
+        ...state,
+        pockets: state.pockets.map((item) =>
+          item.id === 'pk-1' ? { ...item, accountRef: 'no válido!!' } : item,
+        ),
+      }),
+    )
+    expect(invalidRef.ok).toBe(false)
+
+    const invalidQr = importBackupJson(
+      exportBackupJson({
+        ...state,
+        pockets: state.pockets.map((item) =>
+          item.id === 'pk-1' ? { ...item, qrFileName: '../fuera.png' } : item,
+        ),
+      }),
+    )
+    expect(invalidQr.ok).toBe(false)
+  })
+
+  test('rejects a qrFileName shared by two pockets but tolerates an empty one', () => {
+    const state = createDynamicPocketState()
+    const duplicated = importBackupJson(
+      exportBackupJson({
+        ...state,
+        pockets: state.pockets.map((item) =>
+          item.id === 'pk-1' || item.id === 'remunerated'
+            ? { ...item, qrFileName: 'qr-compartido.png' }
+            : item,
+        ),
+      }),
+    )
+    expect(duplicated.ok).toBe(false)
+
+    const emptyQr = importBackupJson(
+      exportBackupJson({
+        ...state,
+        pockets: state.pockets.map((item) =>
+          item.id === 'pk-1' ? { ...item, qrFileName: '  ' } : item,
+        ),
+      }),
+    )
+    expect(emptyQr.ok).toBe(true)
+    if (emptyQr.ok) {
+      expect(emptyQr.state.pockets.find((item) => item.id === 'pk-1')?.qrFileName).toBeUndefined()
+    }
+  })
+
   test('createEmptyFinancialState creates uninitialized state with zeroed default pockets', () => {
     const empty = createEmptyFinancialState(TODAY)
     expect(empty.schemaVersion).toBe(SCHEMA_VERSION)

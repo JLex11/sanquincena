@@ -25,7 +25,8 @@ import type { MovementDraft } from '../../domain/chat/types'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { matchCreditCardForObservation } from '../../domain/inbox/cardMatch'
 import { isValidISODate } from '../../domain/inbox/dates'
-import { activePockets, OPERATING_POCKET_ID } from '../../domain/pockets'
+import { matchPocketForObservation } from '../../domain/inbox/pocketMatch'
+import { activePockets, maskedPocketAccountRef, OPERATING_POCKET_ID } from '../../domain/pockets'
 import type { MovementKind, PocketId } from '../../domain/types'
 import type {
   RootStackParamList,
@@ -90,30 +91,6 @@ export function ComprobanteReviewScreen({ navigation, route }: ComprobanteReview
       : undefined
   const draft =
     analysis?.status === 'accepted' || analysis?.status === 'review' ? analysis.draft : undefined
-  const preview = useReceiptImage(item?.pageFileNames[0])
-  const pageCount = item?.pageFileNames.length ?? 0
-  const reason =
-    item?.status === 'review' && analysis?.status === 'review' ? analysis.reason : undefined
-
-  const [kind, setKind] = useState<MovementKind>(
-    () => draft?.kind ?? (observation?.direction === 'income' ? 'income' : 'expense'),
-  )
-  const [title, setTitle] = useState(() => draft?.title ?? observation?.merchant ?? '')
-  const [amount, setAmount] = useState(() => draft?.amount ?? observation?.amount ?? 0)
-  const [date, setDate] = useState(
-    () => draft?.startDateISO ?? observation?.occurredAtISO ?? todayISO,
-  )
-  const [category, setCategory] = useState(() => draft?.category ?? observation?.category ?? '')
-  const [pocketId, setPocketId] = useState<PocketId>(() => draft?.pocketId ?? OPERATING_POCKET_ID)
-  const [affectsCash, setAffectsCash] = useState(() =>
-    observation !== undefined ? observation.occurredAtISO >= state.anchorDateISO : true,
-  )
-  const [affectsCashTouched, setAffectsCashTouched] = useState(false)
-  const [useMatchedCard, setUseMatchedCard] = useState(true)
-  const [errors, setErrors] = useState<FormErrors>({})
-  const syncedAnalysisRef = useRef<unknown>(undefined)
-  const titleInputRef = useRef<TextInputRef | null>(null)
-
   const receiptCardKind =
     observation?.paymentMethod === 'Tarjeta crédito'
       ? 'credit'
@@ -128,6 +105,47 @@ export function ComprobanteReviewScreen({ navigation, route }: ComprobanteReview
           type: observation.kind,
         })
       : undefined
+  // Receipts map the account ending to cardLast4. A matched pocket only
+  // applies outside card flows: card payments and credit-card purchases keep
+  // their card handling (canUseCardPurchase/canUseCardPayment below).
+  const matchedPocket =
+    observation?.kind !== 'card_payment' &&
+    !(
+      observation?.kind === 'purchase' &&
+      observation?.paymentMethod === 'Tarjeta crédito' &&
+      matchedCard !== undefined
+    )
+      ? matchPocketForObservation(state.pockets, {
+          accountLast4: observation?.accountLast4,
+          accountLast4Provenance: 'account',
+        })
+      : undefined
+  const preview = useReceiptImage(item?.pageFileNames[0])
+  const pageCount = item?.pageFileNames.length ?? 0
+  const reason =
+    item?.status === 'review' && analysis?.status === 'review' ? analysis.reason : undefined
+
+  const [kind, setKind] = useState<MovementKind>(
+    () => draft?.kind ?? (observation?.direction === 'income' ? 'income' : 'expense'),
+  )
+  const [title, setTitle] = useState(() => draft?.title ?? observation?.merchant ?? '')
+  const [amount, setAmount] = useState(() => draft?.amount ?? observation?.amount ?? 0)
+  const [date, setDate] = useState(
+    () => draft?.startDateISO ?? observation?.occurredAtISO ?? todayISO,
+  )
+  const [category, setCategory] = useState(() => draft?.category ?? observation?.category ?? '')
+  const [pocketId, setPocketId] = useState<PocketId>(
+    () => matchedPocket?.id ?? draft?.pocketId ?? OPERATING_POCKET_ID,
+  )
+  const [affectsCash, setAffectsCash] = useState(() =>
+    observation !== undefined ? observation.occurredAtISO >= state.anchorDateISO : true,
+  )
+  const [affectsCashTouched, setAffectsCashTouched] = useState(false)
+  const [useMatchedCard, setUseMatchedCard] = useState(true)
+  const [errors, setErrors] = useState<FormErrors>({})
+  const syncedAnalysisRef = useRef<unknown>(undefined)
+  const titleInputRef = useRef<TextInputRef | null>(null)
+
   const canUseCardPayment = observation?.kind === 'card_payment' && matchedCard !== undefined
   const canUseCardPurchase =
     observation?.kind !== 'card_payment' &&
@@ -164,15 +182,17 @@ export function ComprobanteReviewScreen({ navigation, route }: ComprobanteReview
     setAmount(nextDraft?.amount ?? nextObservation?.amount ?? 0)
     setDate(nextDraft?.startDateISO ?? nextObservation?.occurredAtISO ?? todayISO)
     setCategory(nextDraft?.category ?? nextObservation?.category ?? '')
-    setPocketId(nextDraft?.pocketId ?? OPERATING_POCKET_ID)
+    setPocketId(matchedPocket?.id ?? nextDraft?.pocketId ?? OPERATING_POCKET_ID)
     setAffectsCash(
       nextObservation !== undefined ? nextObservation.occurredAtISO >= state.anchorDateISO : true,
     )
     setAffectsCashTouched(false)
     setUseMatchedCard(true)
     setErrors({})
-    // The analysis is the source of truth; rehydrate only when it changes for this item.
-  }, [analysis, item, state.anchorDateISO, todayISO])
+    // The analysis is the source of truth; rehydrate only when it changes for
+    // this item. matchedPocket is derived from that analysis observation, and
+    // the ref guard above keeps pocket-only changes from rehydrating again.
+  }, [analysis, item, matchedPocket, state.anchorDateISO, todayISO])
 
   const keyboardOpen = measuredKeyboard > 0 || appKeyboard > 0
   // On iOS the keyboard inset is real; on Android adjustResize reports 0.
@@ -571,10 +591,13 @@ export function ComprobanteReviewScreen({ navigation, route }: ComprobanteReview
                 Bolsillo
               </Text>
               <SegmentedControl<PocketId>
-                options={pocketOptions.map((pocket) => ({
-                  value: pocket.id,
-                  label: pocket.name,
-                }))}
+                options={pocketOptions.map((pocket) => {
+                  const masked = maskedPocketAccountRef(pocket)
+                  return {
+                    value: pocket.id,
+                    label: masked !== undefined ? `${pocket.name} ${masked}` : pocket.name,
+                  }
+                })}
                 value={effectivePocketId}
                 onChange={setPocketId}
                 fullWidth

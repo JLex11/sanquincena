@@ -4,7 +4,9 @@ import { AnimatedBadge, Badge, Button, Card, EnteringView, ToggleSwitch } from '
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { matchCreditCardForObservation } from '../../domain/inbox/cardMatch'
 import type { InboxItem } from '../../domain/inbox/inboxItem'
-import type { Debt } from '../../domain/types'
+import { matchPocketForObservation } from '../../domain/inbox/pocketMatch'
+import { pocketDisplayLabel } from '../../domain/pockets'
+import type { Debt, Pocket } from '../../domain/types'
 import type { InboxConfirmOptions } from '../../state/InboxStore'
 import { useTheme } from '../../theme/tokens'
 import {
@@ -24,6 +26,8 @@ export interface BandejaItemCardProps {
   item: InboxItem
   anchorDateISO: string
   debts: readonly Debt[]
+  /** Pockets for account matching, passed by the parent sheet. */
+  pockets: readonly Pocket[]
   onConfirm: (itemId: string, options: InboxConfirmOptions) => void
   onIgnore: (itemId: string) => void
   onUndo: (itemId: string) => void
@@ -44,6 +48,7 @@ export function BandejaItemCard({
   item,
   anchorDateISO,
   debts,
+  pockets,
   onConfirm,
   onIgnore,
   onUndo,
@@ -76,6 +81,8 @@ export function BandejaItemCard({
     matchedCard !== undefined &&
     draft !== undefined
   const isCardPayment = observation !== undefined && observation.type === 'card_payment'
+  const matchedPocket =
+    !isCardPurchase && !isCardPayment ? matchPocketForObservation(pockets, observation) : undefined
   const installmentsTotal = observation?.installmentsCount ?? 1
 
   const title =
@@ -94,7 +101,9 @@ export function BandejaItemCard({
     matchedCard !== undefined
       ? `${matchedCard.name}${matchedCard.cardLast4 !== undefined ? ` (*${matchedCard.cardLast4})` : ''}`
       : observation !== undefined
-        ? accountLabel(observation)
+        ? matchedPocket !== undefined
+          ? pocketDisplayLabel(matchedPocket)
+          : accountLabel(observation)
         : undefined,
     isCardPurchase ? installmentsLabel(installmentsTotal) : undefined,
     observation?.counterpartyAccount !== undefined
@@ -195,7 +204,11 @@ export function BandejaItemCard({
         },
       }
     }
-    return { affectsCash, allowDuplicate }
+    return {
+      affectsCash,
+      allowDuplicate,
+      ...(matchedPocket !== undefined ? { pocketId: matchedPocket.id } : {}),
+    }
   }
 
   const confirmButtonTitle =

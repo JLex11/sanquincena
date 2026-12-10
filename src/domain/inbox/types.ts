@@ -84,6 +84,13 @@ export interface TransactionObservation {
   payer?: string
   location?: string
   accountLast4?: string
+  /**
+   * Where `accountLast4` came from: a credit/debit CARD ending, the user's
+   * own ACCOUNT ending ("desde tu cuenta"), or a bare masked number with no
+   * label. Only 'account' may identify a pocket; card endings are not
+   * account numbers and a bare mask may belong to the counterparty.
+   */
+  accountLast4Provenance?: 'credit' | 'debit' | 'account' | 'masked'
   counterpartyAccount?: string
   cardKind?: 'debit' | 'credit'
   balanceAfter?: number

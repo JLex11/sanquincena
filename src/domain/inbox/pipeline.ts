@@ -132,6 +132,9 @@ export function analyzeMessage(
     ...(merchant.payer !== undefined ? { payer: merchant.payer } : {}),
     ...(merchant.location !== undefined ? { location: merchant.location } : {}),
     ...(accounts.accountLast4 !== undefined ? { accountLast4: accounts.accountLast4 } : {}),
+    ...(accounts.accountLast4Provenance !== undefined
+      ? { accountLast4Provenance: accounts.accountLast4Provenance }
+      : {}),
     ...(accounts.counterpartyAccount !== undefined
       ? { counterpartyAccount: accounts.counterpartyAccount }
       : {}),

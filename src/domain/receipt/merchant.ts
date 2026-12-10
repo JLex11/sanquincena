@@ -107,6 +107,18 @@ export function extractPaymentMethod(text: string, foldedText?: string): string 
   return undefined
 }
 
+/**
+ * Last 4 digits explicitly labelled as an account ("cuenta/cta …") on the
+ * receipt. Unlike `extractCardLast4`, a bare masked number or a card label
+ * does not count: only an account label may identify a pocket.
+ */
+export function extractAccountLast4(text: string, foldedText?: string): string | undefined {
+  const folded = foldedText ?? foldLine(text)
+  const labelled =
+    /\b(?:cuenta|cta)\b[^\n]{0,40}?\b(?:n[uú]mero|no\.?|#)?\s*[*x#]*\s*(\d{4})\b/.exec(folded)
+  return labelled?.[1]
+}
+
 export function extractCardLast4(text: string, foldedText?: string): string | undefined {
   const folded = foldedText ?? foldLine(text)
   const masked = /\*{2,}\s*(\d{4})\b/.exec(folded)

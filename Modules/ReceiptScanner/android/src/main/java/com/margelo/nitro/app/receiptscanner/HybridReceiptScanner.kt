@@ -1,6 +1,7 @@
 package com.margelo.nitro.app.receiptscanner
 
 import android.app.ActivityManager
+import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Handler
@@ -8,6 +9,7 @@ import android.os.Looper
 import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.GoogleApiAvailability
 import com.margelo.nitro.core.Callback
+import com.margelo.nitro.core.NullType
 import com.margelo.nitro.core.Promise
 import com.margelo.nitro.renderer.AndroidHost
 import java.util.concurrent.Executors
@@ -197,6 +199,63 @@ class HybridReceiptScanner : HybridReceiptScannerSpec() {
     return promise
   }
 
+  override fun pickPocketQrImage(): Promise<Variant_NullType_String> {
+    val promise = Promise<Variant_NullType_String>()
+    startPocketQrSession(promise)
+    return promise
+  }
+
+  override fun pocketQrAbsolutePath(fileName: String): String =
+    pocketQrStore().absolutePath(fileName)
+
+  override fun deletePocketQrFile(fileName: String): Promise<Boolean> {
+    val promise = Promise<Boolean>()
+    io.execute {
+      try {
+        promise.resolve(pocketQrStore().delete(fileName))
+      } catch (error: Throwable) {
+        promise.reject(error)
+      }
+    }
+    return promise
+  }
+
+  override fun clearPocketQrFiles(): Promise<Boolean> {
+    val promise = Promise<Boolean>()
+    io.execute {
+      try {
+        pocketQrStore().clear()
+        promise.resolve(true)
+      } catch (error: Throwable) {
+        promise.reject(error)
+      }
+    }
+    return promise
+  }
+
+  override fun copyTextToClipboard(text: String): Promise<Boolean> {
+    val promise = Promise<Boolean>()
+    if (text.isEmpty()) {
+      promise.resolve(false)
+      return promise
+    }
+    main.post {
+      try {
+        val context =
+          runCatching { AndroidHost.activity }.getOrNull()?.applicationContext
+            ?: AndroidHost.context
+        val clipboard =
+          context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            ?: throw IllegalStateException("No se pudo acceder al portapapeles.")
+        clipboard.setPrimaryClip(ClipData.newPlainText("SanQuincena", text))
+        promise.resolve(true)
+      } catch (error: Throwable) {
+        promise.reject(error)
+      }
+    }
+    return promise
+  }
+
   private fun startSession(
     promise: Promise<ScanSession>,
     mode: String,
@@ -255,6 +314,60 @@ class HybridReceiptScanner : HybridReceiptScannerSpec() {
     } finally {
       sessionActive = false
     }
+  }
+
+  private fun startPocketQrSession(promise: Promise<Variant_NullType_String>) {
+    if (sessionActive) {
+      promise.reject(IllegalStateException("Ya hay un selector abierto."))
+      return
+    }
+    sessionActive = true
+    main.post {
+      try {
+        val activity = AndroidHost.activity
+        val fragment = ReceiptScannerFragment.newInstance(ReceiptScannerFragment.MODE_PICKER, 1)
+        fragment.begin(
+          onUris = { uris -> io.execute { completePocketQrSession(promise, uris) } },
+          onError = { error ->
+            sessionActive = false
+            promise.reject(error)
+          },
+        )
+        activity.supportFragmentManager.beginTransaction().add(fragment, TAG).commitNow()
+        fragment.launch()
+      } catch (error: Throwable) {
+        sessionActive = false
+        promise.reject(error)
+      }
+    }
+  }
+
+  private fun completePocketQrSession(
+    promise: Promise<Variant_NullType_String>,
+    uris: List<android.net.Uri>,
+  ) {
+    try {
+      val uri = uris.firstOrNull()
+      if (uri == null) {
+        promise.resolve(Variant_NullType_String.create(NullType.NULL))
+        return
+      }
+      // Limit is 1, so a failed save has no earlier page to clean up;
+      // PocketQrStore.save deletes its partial file on failure.
+      val fileName = pocketQrStore().save(uri)
+      promise.resolve(Variant_NullType_String.create(fileName))
+    } catch (error: Throwable) {
+      promise.reject(error)
+    } finally {
+      sessionActive = false
+    }
+  }
+
+  private fun pocketQrStore(): PocketQrStore {
+    val context =
+      AndroidHost.activity?.applicationContext
+        ?: throw IllegalStateException("No hay una ventana disponible.")
+    return PocketQrStore(context)
   }
 
   private fun store(): ReceiptImageStore {

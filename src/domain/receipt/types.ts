@@ -51,6 +51,12 @@ export interface ReceiptObservation {
   nit?: string
   paymentMethod?: string
   cardLast4?: string
+  /**
+   * Last 4 digits explicitly labelled as the user's ACCOUNT ("cuenta/cta …")
+   * on the receipt — the only ending allowed to preselect a pocket. A bare
+   * masked number or a card ending does not fill this field.
+   */
+  accountLast4?: string
   category?: string
   confidence: number
   evidence: {

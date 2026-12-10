@@ -202,10 +202,14 @@ export interface FinancialStoreActions {
   transferBetweenPockets: (input: TransferInput) => { ok: boolean; error?: string }
   confirmPocketTransfer: (transferId: string) => { ok: boolean; error?: string }
 
-  createPocket: (input: { name: string; rateEA?: number }) => CreatePocketResult
+  createPocket: (input: {
+    name: string
+    rateEA?: number
+    accountRef?: string
+  }) => CreatePocketResult
   updatePocket: (
     pocketId: PocketId,
-    input: { name?: string; rateEA?: number },
+    input: { name?: string; rateEA?: number; accountRef?: string; qrFileName?: string },
   ) => PocketActionResult
   archivePocket: (
     pocketId: PocketId,

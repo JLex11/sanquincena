@@ -4,6 +4,7 @@ internal import NitroModules
 
 final class HybridReceiptScanner: HybridReceiptScannerSpec {
   private let store = ReceiptImageStore()
+  private let pocketQrStore = PocketQrStore()
   private let workQueue = DispatchQueue(
     label: "com.sanquincena.receipts.work",
     qos: .userInitiated
@@ -139,6 +140,63 @@ final class HybridReceiptScanner: HybridReceiptScannerSpec {
       } catch {
         promise.reject(error: error)
       }
+    }
+    return promise
+  }
+
+  func pickPocketQrImage() throws -> any Promise<Variant_NullType_String> {
+    let promise = Promise___ReceiptScanner__Variant_NullType_String_cxx.pending()
+    DispatchQueue.main.async {
+      guard self.coordinator == nil else {
+        promise.reject(error: RuntimeError("Ya hay un selector abierto."))
+        return
+      }
+      let coordinator = ReceiptScannerCoordinator { [weak self] in
+        self?.coordinator = nil
+      }
+      self.coordinator = coordinator
+      coordinator.pickPocketQrImage(result: promise)
+    }
+    return promise
+  }
+
+  func pocketQrAbsolutePath(fileName: String) throws -> String {
+    try pocketQrStore.fileURL(for: fileName).path
+  }
+
+  func deletePocketQrFile(fileName: String) throws -> any Promise<Bool> {
+    let promise = Promise_bool.pending()
+    workQueue.async {
+      do {
+        promise.resolve(result: try self.pocketQrStore.delete(fileName: fileName))
+      } catch {
+        promise.reject(error: error)
+      }
+    }
+    return promise
+  }
+
+  func clearPocketQrFiles() throws -> any Promise<Bool> {
+    let promise = Promise_bool.pending()
+    workQueue.async {
+      do {
+        promise.resolve(result: try self.pocketQrStore.clear())
+      } catch {
+        promise.reject(error: error)
+      }
+    }
+    return promise
+  }
+
+  func copyTextToClipboard(text: String) throws -> any Promise<Bool> {
+    let promise = Promise_bool.pending()
+    guard !text.isEmpty else {
+      promise.resolve(result: false)
+      return promise
+    }
+    DispatchQueue.main.async {
+      UIPasteboard.general.string = text
+      promise.resolve(result: true)
     }
     return promise
   }

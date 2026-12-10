@@ -3,7 +3,9 @@ import { useEffect, useState } from 'react'
 import { Badge, Button, Card, ToggleSwitch } from '../../../components/ui'
 import { formatCOP, formatSpanishDate } from '../../../domain/format'
 import { matchCreditCardForObservation } from '../../../domain/inbox/cardMatch'
+import { matchPocketForObservation } from '../../../domain/inbox/pocketMatch'
 import type { EngineResult } from '../../../domain/inbox/types'
+import { pocketDisplayLabel } from '../../../domain/pockets'
 import { useFinancialState } from '../../../state/financialSelectors'
 import { type InboxReceipt, useInboxActions } from '../../../state/inboxActions'
 import {
@@ -98,6 +100,10 @@ export function BankMessageCard({ result, input, onOpenSheet }: BankMessageCardP
     matchedCard !== undefined &&
     draft !== undefined
   const isCardPayment = observation.type === 'card_payment'
+  const matchedPocket =
+    !isCardPurchase && !isCardPayment
+      ? matchPocketForObservation(state.pockets, observation)
+      : undefined
   const installmentsTotal = observation.installmentsCount ?? 1
   const canConfirm =
     (isCardPayment && matchedCard !== undefined) || (!isCardPayment && draft !== undefined)
@@ -106,7 +112,9 @@ export function BankMessageCard({ result, input, onOpenSheet }: BankMessageCardP
     draft?.category !== undefined && draft.category !== '' ? draft.category : undefined,
     matchedCard !== undefined
       ? `${matchedCard.name}${matchedCard.cardLast4 !== undefined ? ` (*${matchedCard.cardLast4})` : ''}`
-      : accountLabel(observation),
+      : matchedPocket !== undefined
+        ? pocketDisplayLabel(matchedPocket)
+        : accountLabel(observation),
     isCardPurchase ? installmentsLabel(installmentsTotal) : undefined,
     observation.counterpartyAccount !== undefined
       ? `a cuenta *${observation.counterpartyAccount}`
@@ -156,7 +164,10 @@ export function BankMessageCard({ result, input, onOpenSheet }: BankMessageCardP
         ? confirmCardPurchase(matchedCard.id, draft, installmentsTotal)
         : isCardPayment && matchedCard !== undefined
           ? confirmCardPayment(matchedCard.id, observation.amount, affectsCash)
-          : confirm(draft!, { affectsCash })
+          : confirm(
+              matchedPocket !== undefined ? { ...draft!, pocketId: matchedPocket.id } : draft!,
+              { affectsCash },
+            )
     if (!outcome.ok) {
       setError(outcome.error ?? 'No se pudo registrar el movimiento.')
       return

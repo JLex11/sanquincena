@@ -9,6 +9,19 @@ export interface Pocket {
   balance: number
   /** Effective annual rate. 0 disables daily yield. */
   rateEA: number
+  /**
+   * Full identifier others use to send money to the real account behind this
+   * pocket: account number, Nequi/Daviplata number or Bre-B key. Normalized
+   * (no whitespace) by `normalizePocketAccountRef`. Optional metadata only:
+   * it never moves money by itself. Shown masked outside the pocket editor.
+   */
+  accountRef?: string
+  /**
+   * File name (never a path) of the receiving-QR image stored in the native
+   * module's private pocket-QR directory. The image itself does not travel
+   * in the JSON backup, so the name may dangle after an import elsewhere.
+   */
+  qrFileName?: string
   /** System pockets (operating) cannot be archived. */
   system?: boolean
   archived?: boolean

@@ -100,4 +100,23 @@ export declare class ReceiptScanner extends HybridObject {
    * were removed.
    */
   pruneFilesKeeping(maxAgeDays: number, keepFileNames: string[]): Promise<number>
+
+  /**
+   * Pick one QR image, stored as PNG in the PocketQr directory (separate from
+   * receipts so receipt pruning never deletes it). Resolves the stored file
+   * name, or null when the user cancels.
+   */
+  pickPocketQrImage(): Promise<string | null>
+
+  /** Absolute path for a PocketQr file name, for renderer Image loading. */
+  pocketQrAbsolutePath(fileName: string): string
+
+  /** Delete a stored PocketQr file. */
+  deletePocketQrFile(fileName: string): Promise<boolean>
+
+  /** Delete every stored PocketQr file. */
+  clearPocketQrFiles(): Promise<boolean>
+
+  /** Copy plain text to the system clipboard. Resolves false for empty text. */
+  copyTextToClipboard(text: string): Promise<boolean>
 }

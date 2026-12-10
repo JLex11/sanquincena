@@ -19,12 +19,16 @@ import {
  * - chat: the query lane no longer attaches movementKind to non-movement
  *   kinds (debts/balance/...) and an explicit future-dated registration no
  *   longer promotes a mark_paid candidate (registro-futuro).
+ * - inbox: observations carry `accountLast4Provenance` (credit/debit/account/
+ *   masked) so only an own-account ending may identify a pocket; the golden
+ *   was regenerated from the baseline snapshot plus that provenance patch.
  * Every other golden still must match.
  */
 const APPROVED_DIVERGENT_GOLDENS = new Set<string>([
   GOLDEN_FILES.storage,
   GOLDEN_FILES.receipt,
   GOLDEN_FILES.chat,
+  GOLDEN_FILES.inbox,
 ])
 
 /**

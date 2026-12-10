@@ -31,6 +31,7 @@ const APPROVED_DIVERGENT_GOLDENS = new Set<string>([
   GOLDEN_FILES.storage,
   GOLDEN_FILES.receipt,
   GOLDEN_FILES.chat,
+  GOLDEN_FILES.inbox,
 ])
 
 if (!baselineSnapshotExists()) {

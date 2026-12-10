@@ -39,7 +39,7 @@ import {
 import { buildBudgetOverview } from '../../domain/budgets'
 import { formatCOP } from '../../domain/format'
 import { describeRuleSchedule } from '../../domain/frequency'
-import { pocketName, totalPocketBalance } from '../../domain/pockets'
+import { pocketDisplayLabelById, pocketName, totalPocketBalance } from '../../domain/pockets'
 import { recurrenceCadenceLabel } from '../../domain/recurrence/cadence'
 import type { MovementRule, PocketId } from '../../domain/types'
 import type {
@@ -49,6 +49,21 @@ import type {
 } from '../../navigation/types'
 import { useScreenFocused } from '../../navigation/useScreenFocused'
 import {
+  ActiveScenarioNameContext,
+  AnchorDateISOContext,
+  FinancialStateContext,
+  FlagsContext,
+  HorizonDaysContext,
+  LedgerContext,
+  PreferencesContext,
+  ProfileNameContext,
+  ProjectionContext,
+  ProjectionHorizonDaysContext,
+  SavedScenariosContext,
+  SimulatedProjectionContext,
+  SimulationContext,
+  StateRevisionContext,
+  TodayISOContext,
   useActiveScenarioName,
   useAnchorDateISO,
   useBudgets,
@@ -67,23 +82,6 @@ import {
   useSimulatedProjection,
   useStateRevision,
   useTodayISO,
-} from '../../state/financialSelectors'
-import {
-  ActiveScenarioNameContext,
-  AnchorDateISOContext,
-  FinancialStateContext,
-  FlagsContext,
-  HorizonDaysContext,
-  LedgerContext,
-  PreferencesContext,
-  ProfileNameContext,
-  ProjectionContext,
-  ProjectionHorizonDaysContext,
-  SavedScenariosContext,
-  SimulatedProjectionContext,
-  SimulationContext,
-  StateRevisionContext,
-  TodayISOContext,
   YearProjectionContext,
 } from '../../state/financialSelectors'
 import { useInbox } from '../../state/InboxStore'
@@ -490,7 +488,7 @@ function MovimientosYBolsillosScreenContent({
     (sum, pattern) => sum + (pattern.cadence === 'monthly' ? pattern.amount : pattern.amount / 6),
     0,
   )
-  const pocketNameFor = useCallback((id: PocketId) => pocketName(state, id), [state])
+  const pocketNameFor = useCallback((id: PocketId) => pocketDisplayLabelById(state, id), [state])
 
   const renderers: ListRenderers<MovementListTypes> = {
     section: ({ item }) => {

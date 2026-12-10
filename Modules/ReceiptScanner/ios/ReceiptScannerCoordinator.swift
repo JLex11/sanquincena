@@ -8,11 +8,13 @@ internal import NitroModules
 /// pages. One coordinator handles one request at a time.
 final class ReceiptScannerCoordinator: NSObject {
   private let store = ReceiptImageStore()
+  private let pocketQrStore = PocketQrStore()
   private let workQueue = DispatchQueue(
     label: "com.sanquincena.receipts.save",
     qos: .userInitiated
   )
   private var promise: (any Promise<ScanSession>)?
+  private var pocketQrPromise: (any Promise<Variant_NullType_String>)?
   private var keepAlive: ReceiptScannerCoordinator?
   private var finished = false
   private var pendingPageLimit = 20
@@ -60,6 +62,29 @@ final class ReceiptScannerCoordinator: NSObject {
 
     keepAlive = self
     promise = result
+    presenter.present(picker, animated: true)
+  }
+
+  func pickPocketQrImage(result: any Promise<Variant_NullType_String>) {
+    guard promise == nil, pocketQrPromise == nil else {
+      result.reject(error: RuntimeError("Ya hay un selector abierto."))
+      return
+    }
+    guard let presenter = presenter() else {
+      result.reject(error: RuntimeError("No hay una ventana disponible."))
+      onFinish()
+      return
+    }
+
+    var configuration = PHPickerConfiguration()
+    configuration.filter = .images
+    configuration.selectionLimit = 1
+    configuration.preferredAssetRepresentationMode = .current
+    let picker = PHPickerViewController(configuration: configuration)
+    picker.delegate = self
+
+    keepAlive = self
+    pocketQrPromise = result
     presenter.present(picker, animated: true)
   }
 
@@ -127,6 +152,42 @@ final class ReceiptScannerCoordinator: NSObject {
     }
   }
 
+  private func persistPocketQr(image: UIImage) {
+    workQueue.async { [weak self] in
+      guard let self else { return }
+      do {
+        let fileName = try self.pocketQrStore.save(image: image)
+        DispatchQueue.main.async { self.finishPocketQr(fileName: fileName) }
+      } catch {
+        DispatchQueue.main.async { self.failPocketQr(error) }
+      }
+    }
+  }
+
+  private func finishPocketQr(fileName: String?) {
+    guard !finished else { return }
+    finished = true
+    let pending = pocketQrPromise
+    pocketQrPromise = nil
+    if let fileName {
+      pending?.resolve(result: .second(fileName))
+    } else {
+      pending?.resolve(result: .first(NullType()))
+    }
+    onFinish()
+    keepAlive = nil
+  }
+
+  private func failPocketQr(_ error: Error) {
+    guard !finished else { return }
+    finished = true
+    let pending = pocketQrPromise
+    pocketQrPromise = nil
+    pending?.reject(error: error)
+    onFinish()
+    keepAlive = nil
+  }
+
   private func finish(cancelled source: String) {
     finish(session: ScanSession(cancelled: true, source: source, pages: []))
   }
@@ -184,6 +245,32 @@ extension ReceiptScannerCoordinator: VNDocumentCameraViewControllerDelegate {
 extension ReceiptScannerCoordinator: PHPickerViewControllerDelegate {
   func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
     picker.dismiss(animated: true)
+    if pocketQrPromise != nil {
+      guard let first = results.first else {
+        finishPocketQr(fileName: nil)
+        return
+      }
+      let loaded = LoadedImages(count: 1)
+      let group = DispatchGroup()
+      group.enter()
+      first.itemProvider.loadObject(ofClass: UIImage.self) { object, _ in
+        if let image = object as? UIImage {
+          loaded.set(image, at: 0)
+        }
+        group.leave()
+      }
+      group.notify(queue: .main) { [weak self] in
+        guard let self else { return }
+        if let image = loaded.images.first {
+          self.persistPocketQr(image: image)
+        } else {
+          // The user picked something, but it could not be read as an image:
+          // report it instead of looking like a silent cancellation.
+          self.failPocketQr(RuntimeError("No se pudo leer la imagen seleccionada."))
+        }
+      }
+      return
+    }
     guard !results.isEmpty else {
       finish(cancelled: "photo_picker")
       return

@@ -38,7 +38,7 @@ import { useAccessibility } from '../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import { generateDebtSchedule } from '../../domain/amortization'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
-import { activePockets, pocketName, totalPocketBalance } from '../../domain/pockets'
+import { activePockets, pocketDisplayLabel, totalPocketBalance } from '../../domain/pockets'
 import { hapticImpact } from '../../native/haptics'
 import type { ResumenStackParamList, StackNavigationProp } from '../../navigation/types'
 import {
@@ -544,7 +544,7 @@ export function ResumenScreen() {
     const firstYieldId = pockets.find((pocket) => pocket.rateEA > 0)?.id ?? null
     return pockets.map((pocket) => ({
       id: pocket.id,
-      name: pocketName(state, pocket.id),
+      name: pocketDisplayLabel(pocket),
       rateEA: pocket.rateEA,
       balance: pocket.balance,
       showProjectedYield: pocket.id === firstYieldId,

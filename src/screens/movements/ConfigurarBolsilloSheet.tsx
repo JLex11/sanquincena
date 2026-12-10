@@ -10,7 +10,14 @@ import {
   TextField,
 } from '../../components/ui'
 import { formatCOP } from '../../domain/format'
-import { activePockets, MAX_POCKET_NAME_LENGTH, OPERATING_POCKET_ID } from '../../domain/pockets'
+import {
+  activePockets,
+  MAX_POCKET_NAME_LENGTH,
+  maskedPocketAccountRef,
+  normalizePocketAccountRef,
+  OPERATING_POCKET_ID,
+  validatePocketAccountRef,
+} from '../../domain/pockets'
 import type { PocketId } from '../../domain/types'
 import type {
   MovementsStackParamList,
@@ -18,7 +25,9 @@ import type {
   StackNavigationProp,
 } from '../../navigation/types'
 import { useFinancialActions, useFinancialState } from '../../state/financialSelectors'
+import { deletePocketQrFile } from '../../state/pocketQrFiles'
 import { useTheme } from '../../theme/tokens'
+import { PocketQrReceiveSection } from './PocketQrSection'
 
 const RATE_PRESETS = ['0', '8', '10', '12'] as const
 
@@ -59,10 +68,13 @@ export function ConfigurarBolsilloSheet({
   const isSystem = pocket?.system === true
   const initialName = pocket?.name ?? ''
   const initialRate = isSystem ? '0' : rateAsPercent(pocket?.rateEA ?? 0)
+  const initialAccountRef = pocket?.accountRef ?? ''
 
   const [name, setName] = useState(initialName)
   const [rate, setRate] = useState(initialRate)
   const [rateError, setRateError] = useState('')
+  const [accountRef, setAccountRef] = useState(initialAccountRef)
+  const [accountRefError, setAccountRefError] = useState('')
   const [saveError, setSaveError] = useState('')
   const [archiveError, setArchiveError] = useState('')
   const [, setQuickOpen] = useState(false)
@@ -77,9 +89,22 @@ export function ConfigurarBolsilloSheet({
   const nameDirty = name !== initialName
   const rateDirty =
     !isSystem && (parsedRate === null ? rate !== initialRate : parsedRate !== initialParsedRate)
-  const dirty = isEdit ? nameDirty || rateDirty : name.trim() !== '' || rate !== '0'
+  const normalizedAccountRef = normalizePocketAccountRef(accountRef)
+  const accountRefDirty = isEdit
+    ? normalizedAccountRef !== normalizePocketAccountRef(initialAccountRef)
+    : normalizedAccountRef !== ''
+  const dirty = isEdit
+    ? nameDirty || rateDirty || accountRefDirty
+    : name.trim() !== '' || rate !== '0' || accountRefDirty
+  // The stored QR encodes the previous reference: changing the number makes
+  // it unsafe to keep showing/using the QR, so saving clears it (with the
+  // warning rendered under the field).
+  const qrWillBeCleared =
+    isEdit && accountRefDirty && pocket !== undefined && (pocket.qrFileName ?? '') !== ''
 
   const balance = pocket?.balance ?? 0
+  const maskedAccountRef = pocket ? maskedPocketAccountRef(pocket) : undefined
+  const balanceLine = `Saldo actual ${formatCOP(balance)}${maskedAccountRef !== undefined ? ` · ${maskedAccountRef}` : ''}`
   const estimatedAnnualYield =
     parsedRate === null ? null : Math.round(Math.max(0, balance) * (parsedRate / 100))
   const activeRules = pocket
@@ -136,19 +161,35 @@ export function ConfigurarBolsilloSheet({
       setRateError('Ingresa una tasa entre 0 y 1.000 %.')
       return
     }
+    if (normalizedAccountRef !== '') {
+      const validationError = validatePocketAccountRef(normalizedAccountRef)
+      if (validationError !== null) {
+        setAccountRefError(validationError)
+        return
+      }
+    }
     saving.current = true
     try {
       const result =
         isEdit && pocket
           ? updatePocket(pocket.id, {
               name,
+              accountRef: normalizedAccountRef,
               ...(isSystem ? {} : { rateEA: parsedRate / 100 }),
             })
-          : createPocket({ name, rateEA: parsedRate / 100 })
+          : createPocket({
+              name,
+              rateEA: parsedRate / 100,
+              accountRef: normalizedAccountRef,
+            })
       if (!result.ok) {
         setSaveError(result.error)
         saving.current = false
         return
+      }
+      if (qrWillBeCleared && pocket?.qrFileName) {
+        updatePocket(pocket.id, { qrFileName: '' })
+        void deletePocketQrFile(pocket.qrFileName)
       }
       navigation.goBack()
     } catch {
@@ -382,9 +423,7 @@ export function ConfigurarBolsilloSheet({
                 fontWeight={typography.bodySm.fontWeight}
                 numberOfLines={2}
               >
-                {isEdit
-                  ? `Saldo actual ${formatCOP(balance)}`
-                  : 'Empieza sin saldo; luego puedes transferirle dinero.'}
+                {isEdit ? balanceLine : 'Empieza sin saldo; luego puedes transferirle dinero.'}
               </Text>
             </View>
           </View>
@@ -402,6 +441,31 @@ export function ConfigurarBolsilloSheet({
               setSaveError('')
             }}
           />
+
+          <TextField
+            label="Cuenta, número Nequi o llave"
+            value={accountRef}
+            placeholder="Ej. 03012345678, 3001234567 o tu llave Bre-B"
+            accessibilityLabel="Cuenta, número Nequi o llave"
+            hint="Opcional. Sirve para identificar tus movimientos y copiarlo al transferir entre tus cuentas. Se guarda completo y se muestra enmascarado."
+            error={accountRefError}
+            onChangeText={(value) => {
+              setAccountRef(value)
+              setAccountRefError('')
+              setSaveError('')
+            }}
+          />
+          {qrWillBeCleared ? (
+            <Text
+              color={colors.onSurfaceVariant}
+              fontSize={typography.bodySm.fontSize}
+              lineHeight={typography.bodySm.lineHeight}
+              fontWeight={typography.bodySm.fontWeight}
+            >
+              Al guardar el nuevo número se quitará el QR guardado, porque puede corresponder a la
+              referencia anterior.
+            </Text>
+          ) : null}
 
           {isSystem ? (
             <>
@@ -472,6 +536,8 @@ export function ConfigurarBolsilloSheet({
               </Text>
             </>
           )}
+
+          {isEdit && pocket ? <PocketQrReceiveSection pocket={pocket} /> : null}
 
           {isEdit && !isSystem && estimatedAnnualYield !== null ? (
             <View

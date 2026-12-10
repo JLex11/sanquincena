@@ -10,7 +10,7 @@ import {
 } from '../../components/ui'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { frequencyLabel } from '../../domain/frequency'
-import { OPERATING_POCKET_ID, pocketName } from '../../domain/pockets'
+import { OPERATING_POCKET_ID, pocketDisplayLabelById, pocketName } from '../../domain/pockets'
 import type { OccurrenceException, TimelineEvent } from '../../domain/types'
 import type {
   ScreenRouteProp,
@@ -288,10 +288,13 @@ export function MovimientoDetalleScreen({
         : colors.onSurface
 
   const fromPocketName = pocketName(state, event.pocketId)
-  const toPocketName = event.toPocketId ? pocketName(state, event.toPocketId) : undefined
+  const transferFromPocketLabel = pocketDisplayLabelById(state, event.pocketId)
+  const transferToPocketLabel = event.toPocketId
+    ? pocketDisplayLabelById(state, event.toPocketId)
+    : undefined
   const pocketValue =
-    event.source === 'transfer' && toPocketName
-      ? `${fromPocketName} → ${toPocketName}`
+    event.source === 'transfer' && transferToPocketLabel
+      ? `${transferFromPocketLabel} → ${transferToPocketLabel}`
       : fromPocketName
 
   const isDeferred = event.scheduledDateISO !== event.dateISO
@@ -663,7 +666,7 @@ export function MovimientoDetalleScreen({
               lineHeight={typography.bodyMd.lineHeight}
               fontWeight={typography.bodyMd.fontWeight}
             >
-              {`Transferencia interna entre «${fromPocketName}» y «${toPocketName ?? 'otro bolsillo'}». Mueve liquidez entre bolsillos sin alterar tu saldo neto total.`}
+              {`Transferencia interna entre «${transferFromPocketLabel}» y «${transferToPocketLabel ?? 'otro bolsillo'}». Mueve liquidez entre bolsillos sin alterar tu saldo neto total.`}
             </Text>
           </Card>
         ) : null}

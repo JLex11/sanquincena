@@ -4,6 +4,7 @@ import { Button, Card, SheetFormLayout, TextField, ToggleSwitch } from '../../co
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { matchCreditCardForObservation } from '../../domain/inbox/cardMatch'
 import { analyzeMessage } from '../../domain/inbox/pipeline'
+import { matchPocketForObservation } from '../../domain/inbox/pocketMatch'
 import type {
   EngineResult,
   RejectReason,
@@ -11,6 +12,7 @@ import type {
   TransactionObservation,
   TransactionType,
 } from '../../domain/inbox/types'
+import { pocketDisplayLabel } from '../../domain/pockets'
 import type {
   RootStackParamList,
   ScreenRouteProp,
@@ -148,6 +150,10 @@ export function AnalizarMensajeSheet({
     matchedCard !== undefined &&
     draft !== undefined
   const isCardPayment = observation !== undefined && observation.type === 'card_payment'
+  const matchedPocket =
+    !isCardPurchase && !isCardPayment
+      ? matchPocketForObservation(state.pockets, observation)
+      : undefined
   const installmentsTotal = observation?.installmentsCount ?? 1
   const canConfirm =
     receipt === null &&
@@ -238,7 +244,10 @@ export function AnalizarMensajeSheet({
         ? confirmCardPurchase(matchedCard.id, draft, installmentsTotal)
         : isCardPayment && matchedCard !== undefined
           ? confirmCardPayment(matchedCard.id, observation.amount, affectsCash)
-          : confirm(draft!, { affectsCash })
+          : confirm(
+              matchedPocket !== undefined ? { ...draft!, pocketId: matchedPocket.id } : draft!,
+              { affectsCash },
+            )
     if (!outcome.ok) {
       setError(true)
       setMessage(outcome.error ?? 'No se pudo registrar el movimiento.')
@@ -386,7 +395,9 @@ export function AnalizarMensajeSheet({
               draft?.category !== undefined && draft.category !== '' ? draft.category : undefined,
               matchedCard !== undefined
                 ? `${matchedCard.name}${matchedCard.cardLast4 !== undefined ? ` (*${matchedCard.cardLast4})` : ''}`
-                : accountLabel(observation),
+                : matchedPocket !== undefined
+                  ? pocketDisplayLabel(matchedPocket)
+                  : accountLabel(observation),
               isCardPurchase ? installmentsLabel(installmentsTotal) : undefined,
               observation.counterpartyAccount !== undefined
                 ? `a cuenta *${observation.counterpartyAccount}`

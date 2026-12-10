@@ -19,7 +19,7 @@ import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { looksLikeBankMessage } from '../../domain/inbox/looksLike'
 import { analyzeMessage } from '../../domain/inbox/pipeline'
 import type { EngineResult } from '../../domain/inbox/types'
-import { activePockets, OPERATING_POCKET_ID, pocketName } from '../../domain/pockets'
+import { activePockets, OPERATING_POCKET_ID, pocketDisplayLabelById } from '../../domain/pockets'
 import type { PocketId } from '../../domain/types'
 import { useChatActions } from '../../state/chatActions'
 import { useChatHistory } from '../../state/chatHistory'
@@ -336,8 +336,8 @@ export function useChatSession(options?: {
   )
 
   const isChained = (interpretation?.steps?.length ?? 0) >= 2
-  const visibleCandidates: ChatCandidate[] = (interpretation?.candidates ?? []).map(
-    (candidate) => withInlineOverride(candidate, input),
+  const visibleCandidates: ChatCandidate[] = (interpretation?.candidates ?? []).map((candidate) =>
+    withInlineOverride(candidate, input),
   )
   const batchCandidates: ChatCandidate[] = isChained
     ? visibleCandidates.filter(
@@ -462,26 +462,29 @@ export function useChatSession(options?: {
     )
   }, [buildAnswerWithBudgets, state, stateRevision, todayISO, fullYearProjection])
 
-  const refreshAnswer = useCallback((turnId: string) => {
-    const turn = turnsRef.current.find((item) => item.id === turnId)
-    if (turn?.kind !== 'answer') return
-    const answer = buildAnswerWithBudgets(turn.query)
-    setTurns((prev) =>
-      prev.map((item) =>
-        item.id === turnId && item.kind === 'answer'
-          ? {
-            ...item,
-            answer,
-            stateRevision: stateRevisionRef.current,
-            ...((item.query.kind === 'inbox' || item.query.kind === 'receipts') &&
-            triageRevisionRef.current !== undefined
-              ? { triageRevision: triageRevisionRef.current }
-              : {}),
-          }
-          : item,
-      ),
-    )
-  }, [buildAnswerWithBudgets])
+  const refreshAnswer = useCallback(
+    (turnId: string) => {
+      const turn = turnsRef.current.find((item) => item.id === turnId)
+      if (turn?.kind !== 'answer') return
+      const answer = buildAnswerWithBudgets(turn.query)
+      setTurns((prev) =>
+        prev.map((item) =>
+          item.id === turnId && item.kind === 'answer'
+            ? {
+                ...item,
+                answer,
+                stateRevision: stateRevisionRef.current,
+                ...((item.query.kind === 'inbox' || item.query.kind === 'receipts') &&
+                triageRevisionRef.current !== undefined
+                  ? { triageRevision: triageRevisionRef.current }
+                  : {}),
+              }
+            : item,
+        ),
+      )
+    },
+    [buildAnswerWithBudgets],
+  )
 
   const focusInput = useCallback(() => {
     inputRef.current?.focus()
@@ -593,9 +596,7 @@ export function useChatSession(options?: {
       if (!candidate && (current?.steps?.length ?? 0) >= 2) {
         const executable = (current?.candidates ?? [])
           .map((item) => withInlineOverride(item, text))
-          .filter(
-            (item) => item.score >= EXECUTION_SCORE_THRESHOLD && item.missing.length === 0,
-          )
+          .filter((item) => item.score >= EXECUTION_SCORE_THRESHOLD && item.missing.length === 0)
         if (executable.length >= 2) {
           commitBatch(executable, {
             userText: text,
@@ -678,11 +679,7 @@ export function useChatSession(options?: {
           receipt,
           label: chosen.label,
           undone: false,
-          movement: movementCardModel(
-            chosen,
-            todayISORef.current,
-            activePockets(stateRef.current),
-          ),
+          movement: movementCardModel(chosen, todayISORef.current, activePockets(stateRef.current)),
           ...(enterFrom !== undefined ? { enterFrom } : {}),
         }))
         setRawInput('')
@@ -701,7 +698,17 @@ export function useChatSession(options?: {
       }))
       setRawInput('')
     },
-    [appendAnswerPair, appendPair, commitBatch, execute, focusInput, interpretNow, removeInlineOverrides, setInput, withInlineOverride],
+    [
+      appendAnswerPair,
+      appendPair,
+      commitBatch,
+      execute,
+      focusInput,
+      interpretNow,
+      removeInlineOverrides,
+      setInput,
+      withInlineOverride,
+    ],
   )
 
   const respond = useCallback(
@@ -908,7 +915,7 @@ export function useChatSession(options?: {
 
       setInput('')
       setInterpretation(null)
-      const direction = `${pocketName(stateRef.current, from)} → ${pocketName(stateRef.current, to)}`
+      const direction = `${pocketDisplayLabelById(stateRef.current, from)} → ${pocketDisplayLabelById(stateRef.current, to)}`
       appendReceipt(
         {
           summary: `Transferencia · ${direction}`,

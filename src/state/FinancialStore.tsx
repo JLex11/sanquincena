@@ -40,9 +40,13 @@ import {
   applyPocketDeltas,
   getPocket,
   isPocketNameTaken,
+  isPocketQrFileNameTaken,
   nextPocketId,
+  normalizePocketAccountRef,
   OPERATING_POCKET_ID,
+  validatePocketAccountRef,
   validatePocketName,
+  validatePocketQrFileName,
 } from '../domain/pockets'
 import {
   confirmPocketTransfer as confirmPocketTransferInState,
@@ -1473,7 +1477,7 @@ export function FinancialStoreProvider({
   )
 
   const createPocket = useCallback(
-    (input: { name: string; rateEA?: number }): CreatePocketResult => {
+    (input: { name: string; rateEA?: number; accountRef?: string }): CreatePocketResult => {
       const name = input.name.trim()
       const nameError = validatePocketName(name)
       if (nameError !== null) return { ok: false, error: nameError }
@@ -1484,11 +1488,18 @@ export function FinancialStoreProvider({
       if (!Number.isFinite(rateEA) || rateEA < 0 || rateEA > 10) {
         return { ok: false, error: 'La tasa debe estar entre 0 % y 1.000 % E.A.' }
       }
+      const accountRef =
+        input.accountRef !== undefined ? normalizePocketAccountRef(input.accountRef) : undefined
+      if (accountRef !== undefined && accountRef !== '') {
+        const accountRefError = validatePocketAccountRef(accountRef)
+        if (accountRefError !== null) return { ok: false, error: accountRefError }
+      }
       const pocket: Pocket = {
         id: nextPocketId(stateRef.current.pockets),
         name,
         balance: 0,
         rateEA,
+        ...(accountRef !== undefined && accountRef !== '' ? { accountRef } : {}),
         createdAtISO: todayISO,
       }
       commitState((prev) => ({
@@ -1502,7 +1513,10 @@ export function FinancialStoreProvider({
   )
 
   const updatePocket = useCallback(
-    (pocketId: PocketId, input: { name?: string; rateEA?: number }): PocketActionResult => {
+    (
+      pocketId: PocketId,
+      input: { name?: string; rateEA?: number; accountRef?: string; qrFileName?: string },
+    ): PocketActionResult => {
       const pocket = getPocket(stateRef.current, pocketId)
       if (!pocket) return { ok: false, error: 'El bolsillo no existe.' }
 
@@ -1524,18 +1538,41 @@ export function FinancialStoreProvider({
         }
       }
 
+      const nextAccountRef =
+        input.accountRef !== undefined ? normalizePocketAccountRef(input.accountRef) : undefined
+      if (nextAccountRef !== undefined && nextAccountRef !== '') {
+        const accountRefError = validatePocketAccountRef(nextAccountRef)
+        if (accountRefError !== null) return { ok: false, error: accountRefError }
+      }
+      const nextQrFileName = input.qrFileName?.trim()
+      if (nextQrFileName !== undefined && nextQrFileName !== '') {
+        const qrError = validatePocketQrFileName(nextQrFileName)
+        if (qrError !== null) return { ok: false, error: qrError }
+        if (isPocketQrFileNameTaken(stateRef.current.pockets, nextQrFileName, pocketId)) {
+          return { ok: false, error: 'Ese QR ya está guardado en otro bolsillo.' }
+        }
+      }
+
       commitState((prev) => ({
         ...prev,
         initialized: true,
-        pockets: prev.pockets.map((item) =>
-          item.id === pocketId
-            ? {
-                ...item,
-                ...(name !== undefined ? { name } : {}),
-                ...(input.rateEA !== undefined ? { rateEA: input.rateEA } : {}),
-              }
-            : item,
-        ),
+        pockets: prev.pockets.map((item) => {
+          if (item.id !== pocketId) return item
+          const next: Pocket = {
+            ...item,
+            ...(name !== undefined ? { name } : {}),
+            ...(input.rateEA !== undefined ? { rateEA: input.rateEA } : {}),
+          }
+          if (nextAccountRef !== undefined) {
+            if (nextAccountRef === '') delete next.accountRef
+            else next.accountRef = nextAccountRef
+          }
+          if (nextQrFileName !== undefined) {
+            if (nextQrFileName === '') delete next.qrFileName
+            else next.qrFileName = nextQrFileName
+          }
+          return next
+        }),
       }))
       return { ok: true }
     },

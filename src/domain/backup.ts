@@ -2,9 +2,12 @@ import { addDaysISO, daysBetweenISO, todayISODate } from './format'
 import { normalizePayrollProfile } from './payroll/normalize'
 import {
   createDefaultPockets,
+  normalizePocketAccountRef,
   normalizePocketName,
   OPERATING_POCKET_ID,
+  validatePocketAccountRef,
   validatePocketName,
+  validatePocketQrFileName,
 } from './pockets'
 import {
   type AppliedPlanInstallment,
@@ -645,6 +648,8 @@ function validatePocket(
   const rateEA = hasOwn(raw, 'rateEA') ? raw.rateEA : undefined
   const system = hasOwn(raw, 'system') ? raw.system : undefined
   const archived = hasOwn(raw, 'archived') ? raw.archived : undefined
+  const accountRefRaw = hasOwn(raw, 'accountRef') ? raw.accountRef : undefined
+  const qrFileNameRaw = hasOwn(raw, 'qrFileName') ? raw.qrFileName : undefined
   const createdAtISO = hasOwn(raw, 'createdAtISO') ? raw.createdAtISO : undefined
 
   if (
@@ -677,6 +682,33 @@ function validatePocket(
   if (!isValidISODate(createdAtISO)) {
     return { ok: false, error: `Fecha de creación inválida en bolsillo "${id}".` }
   }
+  let accountRef: string | undefined
+  if (accountRefRaw !== undefined) {
+    if (typeof accountRefRaw !== 'string') {
+      return { ok: false, error: `El número de cuenta del bolsillo "${id}" no es válido.` }
+    }
+    accountRef = normalizePocketAccountRef(accountRefRaw)
+    if (accountRef === '') accountRef = undefined
+  }
+  if (accountRef !== undefined) {
+    const accountRefError = validatePocketAccountRef(accountRef)
+    if (accountRefError !== null) {
+      return { ok: false, error: `El número de cuenta del bolsillo "${id}" no es válido.` }
+    }
+  }
+  let qrFileName: string | undefined
+  if (qrFileNameRaw !== undefined) {
+    if (typeof qrFileNameRaw !== 'string') {
+      return { ok: false, error: `El archivo QR del bolsillo "${id}" no es válido.` }
+    }
+    const trimmedQr = qrFileNameRaw.trim()
+    if (trimmedQr !== '') {
+      if (validatePocketQrFileName(trimmedQr) !== null) {
+        return { ok: false, error: `El archivo QR del bolsillo "${id}" no es válido.` }
+      }
+      qrFileName = trimmedQr
+    }
+  }
 
   return {
     ok: true,
@@ -686,6 +718,8 @@ function validatePocket(
       balance,
       rateEA,
       createdAtISO,
+      ...(accountRef !== undefined ? { accountRef } : {}),
+      ...(qrFileName !== undefined ? { qrFileName } : {}),
       ...(system !== undefined ? { system } : {}),
       ...(archived !== undefined ? { archived } : {}),
     },
@@ -1517,6 +1551,7 @@ function validateFinancialStateObject(
   const pockets: Pocket[] = []
   const pocketIds = new Set<string>()
   const pocketNameKeys = new Set<string>()
+  const pocketQrFileNames = new Set<string>()
   for (let i = 0; i < pocketsRaw.length; i++) {
     const parsedPocket = validatePocket(pocketsRaw[i], i)
     if (!parsedPocket.ok) return parsedPocket
@@ -1527,6 +1562,12 @@ function validateFinancialStateObject(
     const nameKey = normalizePocketName(pocket.name)
     if (pocketNameKeys.has(nameKey)) {
       return { ok: false, error: `Nombre de bolsillo duplicado: "${pocket.name}".` }
+    }
+    if (pocket.qrFileName !== undefined && pocketQrFileNames.has(pocket.qrFileName)) {
+      return {
+        ok: false,
+        error: `Archivo QR duplicado entre bolsillos: "${pocket.qrFileName}".`,
+      }
     }
     if (pocket.archived === true && pocket.balance !== 0) {
       return {
@@ -1539,6 +1580,7 @@ function validateFinancialStateObject(
     }
     pocketIds.add(pocket.id)
     pocketNameKeys.add(nameKey)
+    if (pocket.qrFileName !== undefined) pocketQrFileNames.add(pocket.qrFileName)
     pockets.push(pocket)
   }
 

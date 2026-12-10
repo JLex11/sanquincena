@@ -12,6 +12,7 @@ import {
   useFinancialState,
 } from '../../state/financialSelectors'
 import { clearMovementRegistry } from '../../state/movementRegistry'
+import { clearPocketQrFiles, deletePocketQrFile } from '../../state/pocketQrFiles'
 import { useReceipts } from '../../state/ReceiptStore'
 import { useTheme } from '../../theme/tokens'
 
@@ -128,6 +129,9 @@ export function RespaldoJsonSheet({
       return
     }
     if (action === 'import') {
+      const replacedQrNames = state.pockets.flatMap((pocket) =>
+        pocket.qrFileName ? [pocket.qrFileName] : [],
+      )
       const result = importBackup(json)
       if (!result.ok) {
         setError(true)
@@ -137,14 +141,27 @@ export function RespaldoJsonSheet({
       }
       clearReceipts()
       clearMovementRegistry()
+      // Keep QR files the restored state references (they still resolve on
+      // this device); sweep the ones only the replaced state pointed to.
+      const parsed = importBackupJson(json)
+      if (parsed.ok) {
+        const keptQrNames = new Set(
+          parsed.state.pockets.flatMap((pocket) => (pocket.qrFileName ? [pocket.qrFileName] : [])),
+        )
+        for (const fileName of replacedQrNames) {
+          if (!keptQrNames.has(fileName)) void deletePocketQrFile(fileName)
+        }
+      }
     } else if (action === 'reset') {
       resetAllData()
       clearReceipts()
       clearMovementRegistry()
+      void clearPocketQrFiles()
     } else {
       loadSampleData()
       clearReceipts()
       clearMovementRegistry()
+      void clearPocketQrFiles()
     }
     setConfirmation(null)
     setError(false)
@@ -208,6 +225,15 @@ export function RespaldoJsonSheet({
         >
           Guarda un archivo JSON o selecciona uno para restaurarlo (máximo 10 MB, codificación
           UTF-8).
+        </Text>
+        <Text
+          color={colors.onSurfaceVariant}
+          fontSize={typography.bodySm.fontSize}
+          lineHeight={typography.bodySm.lineHeight}
+          fontWeight={typography.bodySm.fontWeight}
+        >
+          El respaldo incluye los números de cuenta guardados en cada bolsillo, pero no las imágenes
+          QR: tras restaurar en otro dispositivo deberás adjuntarlas de nuevo.
         </Text>
         <Button
           title="Guardar archivo JSON"

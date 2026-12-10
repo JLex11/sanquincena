@@ -15,7 +15,13 @@ import { classifyDocument } from './classify'
 import { extractDocumentDate, isFutureDate } from './dates'
 import { identityFor } from './identity'
 import { looksLikeTransactionList } from './list'
-import { extractCardLast4, extractMerchant, extractNit, extractPaymentMethod } from './merchant'
+import {
+  extractAccountLast4,
+  extractCardLast4,
+  extractMerchant,
+  extractNit,
+  extractPaymentMethod,
+} from './merchant'
 import { foldLine, looksLikeOcrNoise, repairSplitMonth, splitLines } from './text'
 import type {
   ReceiptAnalysis,
@@ -130,6 +136,7 @@ function analyzePurchase(
   const merchant = extractMerchant(lines, total?.lineIndex)
   const paymentMethod = extractPaymentMethod(text, foldedText)
   const cardLast4 = extractCardLast4(text, foldedText)
+  const accountLast4 = extractAccountLast4(text, foldedText)
   const kind = detectReceiptKind(foldedText)
   const warnings: ReceiptWarning[] = []
   const noise = looksLikeOcrNoise(lines)
@@ -165,6 +172,7 @@ function analyzePurchase(
     ...(nit !== undefined ? { nit } : {}),
     ...(paymentMethod !== undefined ? { paymentMethod } : {}),
     ...(cardLast4 !== undefined ? { cardLast4 } : {}),
+    ...(accountLast4 !== undefined ? { accountLast4 } : {}),
     category: categoryForType(inboxTypeFor(kind), merchant.merchant),
     confidence,
     evidence: {
@@ -368,6 +376,9 @@ function analyzeBankScreenshot(
     dateSource: source.dateSource === 'message' ? 'document' : 'received',
     ...(party !== undefined ? { merchant: party } : {}),
     ...(source.accountLast4 !== undefined ? { cardLast4: source.accountLast4 } : {}),
+    ...(source.accountLast4Provenance === 'account' && source.accountLast4 !== undefined
+      ? { accountLast4: source.accountLast4 }
+      : {}),
     ...(paymentMethod !== undefined ? { paymentMethod } : {}),
     category: result.status === 'accepted' ? result.draft.category : '',
     confidence: result.confidence,

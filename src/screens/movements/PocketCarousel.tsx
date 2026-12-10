@@ -11,7 +11,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Card } from '../../components/ui'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { formatCOP } from '../../domain/format'
-import { isOperatingPocket } from '../../domain/pockets'
+import { isOperatingPocket, maskedPocketAccountRef } from '../../domain/pockets'
 import type { Pocket, PocketId } from '../../domain/types'
 import { useTheme } from '../../theme/tokens'
 
@@ -30,6 +30,7 @@ interface PocketCardData {
   pocketId: PocketId
   title: string
   caption: string
+  accountLabel?: string
   balance: number
   footer: string
   isYield: boolean
@@ -210,6 +211,7 @@ function isPocketCardContentEqual(oldItem: PocketCardItem, newItem: PocketCardIt
     oldItem.pocketId === newItem.pocketId &&
     oldItem.title === newItem.title &&
     oldItem.caption === newItem.caption &&
+    oldItem.accountLabel === newItem.accountLabel &&
     oldItem.balance === newItem.balance &&
     oldItem.footer === newItem.footer &&
     oldItem.isYield === newItem.isYield &&
@@ -256,6 +258,7 @@ export function PocketCarousel({
     const cards: ListItem<PocketListTypes, 'pocket'>[] = visiblePockets.map((pocket) => {
       const isOperating = isOperatingPocket(pocket)
       const isYield = !isOperating && pocket.rateEA > 0
+      const accountLabel = maskedPocketAccountRef(pocket)
       return {
         type: 'pocket',
         key: pocket.id,
@@ -264,17 +267,26 @@ export function PocketCarousel({
           kind: 'pocket',
           pocketId: pocket.id,
           title: pocket.name,
-          caption: showRate
-            ? isOperating
-              ? '0% E.A.'
-              : pocket.rateEA > 0
-                ? `${ratePercentLabel(pocket.rateEA)}% E.A.`
-                : 'Sin rendimiento'
-            : isOperating
-              ? 'Gastos del día a día'
-              : 'Ahorro',
+          accountLabel,
+          caption:
+            accountLabel ??
+            (showRate
+              ? isOperating
+                ? '0% E.A.'
+                : pocket.rateEA > 0
+                  ? `${ratePercentLabel(pocket.rateEA)}% E.A.`
+                  : 'Sin rendimiento'
+              : isOperating
+                ? 'Gastos del día a día'
+                : 'Ahorro'),
           balance: pocket.balance,
-          footer: isOperating ? 'Gastos del día a día' : 'Saldo disponible',
+          // With an account label the caption shows it instead of the rate,
+          // so a yielding pocket keeps its rate visible in the footer.
+          footer: isOperating
+            ? 'Gastos del día a día'
+            : accountLabel !== undefined && showRate && pocket.rateEA > 0
+              ? `${ratePercentLabel(pocket.rateEA)}% E.A.`
+              : 'Saldo disponible',
           isYield,
           isLast: false,
         },

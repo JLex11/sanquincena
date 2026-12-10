@@ -5,15 +5,22 @@ import {
   createDefaultPockets,
   DEFAULT_REMUNERATED_POCKET_ID,
   isPocketNameTaken,
+  isPocketQrFileNameTaken,
+  maskedPocketAccountRef,
   nextPocketId,
+  normalizePocketAccountRef,
   normalizePocketDeltas,
   normalizePocketName,
   OPERATING_POCKET_ID,
   operatingPocket,
+  pocketAccountLast4,
+  pocketDisplayLabel,
   primaryYieldPocket,
   sumPocketDeltas,
   totalPocketBalance,
+  validatePocketAccountRef,
   validatePocketName,
+  validatePocketQrFileName,
 } from '../pockets'
 import type { FinancialState, Pocket } from '../types'
 
@@ -80,6 +87,61 @@ describe('identificadores y nombres', () => {
     expect(validatePocketName('x'.repeat(33))).not.toBeNull()
     expect(validatePocketName('Ahorro\u0000')).not.toBeNull()
     expect(validatePocketName('Ahorro emergencia')).toBeNull()
+  })
+})
+
+describe('referencia de cuenta', () => {
+  test('normaliza quitando espacios y valida formato', () => {
+    expect(normalizePocketAccountRef('  0300 123 4567 ')).toBe('03001234567')
+    expect(validatePocketAccountRef('03001234567')).toBeNull()
+    expect(validatePocketAccountRef('3001234567')).toBeNull()
+    expect(validatePocketAccountRef('llave@bancolombia.com')).toBeNull()
+    expect(validatePocketAccountRef('123')).not.toBeNull()
+    expect(validatePocketAccountRef('cuenta con espacios')).not.toBeNull()
+    expect(validatePocketAccountRef('x'.repeat(41))).not.toBeNull()
+  })
+
+  test('deriva los últimos 4 dígitos y enmascara cuentas/teléfonos', () => {
+    const nequi = pocket({ id: 'pk-1', name: 'Nequi', accountRef: '3001234567' })
+    expect(pocketAccountLast4(nequi)).toBe('4567')
+    expect(maskedPocketAccountRef(nequi)).toBe('••••4567')
+    expect(pocketDisplayLabel(nequi)).toBe('Nequi ••••4567')
+
+    const bancolombia = pocket({ id: 'pk-2', name: 'Bancolombia', accountRef: '030098765432' })
+    expect(maskedPocketAccountRef(bancolombia)).toBe('••••5432')
+  })
+
+  test('enmascara llaves Bre-B conservando el dominio y alias sin dígitos', () => {
+    const llave = pocket({ id: 'pk-1', name: 'Bre-B', accountRef: 'alex@nequi.com' })
+    expect(maskedPocketAccountRef(llave)).toBe('a•••@nequi.com')
+    expect(pocketAccountLast4(llave)).toBeUndefined()
+
+    const alias = pocket({ id: 'pk-2', name: 'Alias', accountRef: 'ahorroalex' })
+    expect(maskedPocketAccountRef(alias)).toBe('ah•••ex')
+  })
+
+  test('sin referencia no hay máscara ni últimos 4', () => {
+    const plain = pocket({ id: 'pk-1', name: 'Ahorro' })
+    expect(pocketAccountLast4(plain)).toBeUndefined()
+    expect(maskedPocketAccountRef(plain)).toBeUndefined()
+    expect(pocketDisplayLabel(plain)).toBe('Ahorro')
+  })
+
+  test('detecta QR ya asignado a otro bolsillo', () => {
+    const pockets = [
+      pocket({ id: 'pk-1', name: 'Nequi', qrFileName: 'qr-1.png' }),
+      pocket({ id: 'pk-2', name: 'Ahorro' }),
+    ]
+    expect(isPocketQrFileNameTaken(pockets, 'qr-1.png')).toBe(true)
+    expect(isPocketQrFileNameTaken(pockets, 'qr-1.png', 'pk-1')).toBe(false)
+    expect(isPocketQrFileNameTaken(pockets, 'otro.png', 'pk-2')).toBe(false)
+  })
+
+  test('valida nombres de archivo QR sin rutas', () => {
+    expect(validatePocketQrFileName('qr-1.png')).toBeNull()
+    expect(validatePocketQrFileName('../qr.png')).not.toBeNull()
+    expect(validatePocketQrFileName('carpeta/qr.png')).not.toBeNull()
+    expect(validatePocketQrFileName('')).not.toBeNull()
   })
 })
 

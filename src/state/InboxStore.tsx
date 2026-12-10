@@ -43,6 +43,12 @@ export interface IngestSummary {
 
 export interface InboxConfirmOptions {
   affectsCash?: boolean
+  /**
+   * Pocket resolved by the UI from the message's account ending
+   * (`matchPocketForObservation`); overrides the draft's default pocket for
+   * plain movements. Ignored for card purchases/payments.
+   */
+  pocketId?: string
   /** Re-registers a movement flagged as a duplicate after an explicit override. */
   allowDuplicate?: boolean
   cardPurchase?: {
@@ -273,7 +279,12 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
                 options.cardPurchase.installmentsTotal,
                 options.cardPurchase.interestFree,
               )
-            : confirmDraft(draft!, { affectsCash })
+            : confirmDraft(
+                options?.pocketId !== undefined
+                  ? { ...draft!, pocketId: options.pocketId }
+                  : draft!,
+                { affectsCash },
+              )
       if (!outcome.ok) {
         persist(
           itemsRef.current.map((entry) =>

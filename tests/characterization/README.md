@@ -8,6 +8,13 @@
 > identidad usa el emisor. El golden `receipt.json` se regeneró desde el repo para ese
 > cambio aprobado y `baseline.test.ts` lo excluye, igual que `storage.json`.
 
+> **Re-baseline de inbox (procedencia de cuenta):** las observaciones de la bandeja
+> llevan `accountLast4Provenance` (`credit`/`debit`/`account`/`masked`) para que solo el
+> último-4 de la cuenta propia («desde tu cuenta») identifique un bolsillo; los finales de
+> tarjeta o enmascarados sin etiqueta ya no preseleccionan bolsillo. El golden `inbox.json`
+> se regeneró desde el snapshot del baseline más el parche de procedencia (diff aditivo de
+> tres líneas) y `baseline.test.ts` lo excluye, igual que `chat.json`.
+
 > **Re-baseline v3 (bolsillos dinámicos):** el contrato de datos cambió a propósito
 > (`SCHEMA_VERSION = 3`, `pockets: Pocket[]` y `LedgerEntry.pocketDeltas`). Los goldens se
 > regeneraron desde un snapshot v3 del árbol en `/tmp/opencode/sanquincena-baseline`. El snapshot v2

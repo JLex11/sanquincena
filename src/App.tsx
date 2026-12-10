@@ -5,6 +5,7 @@ import { Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import { useEffect, useMemo, useState } from 'react'
 import { describeBackupFileError } from './components/backupError'
 import { AppKeyboardInsetProvider, Button, Card } from './components/ui'
+import { importBackupJson } from './domain/backup'
 import { formatSpanishDate } from './domain/format'
 import { RootNavigator } from './navigation/RootNavigator'
 import { clearChatHistory } from './state/chatHistory'
@@ -13,12 +14,14 @@ import {
   useFinancialActions,
   useFinancialFlags,
   useFinancialPreferences,
+  useFinancialState,
 } from './state/financialSelectors'
 import { HomeWidgetSync } from './state/HomeWidgetSync'
 import { InboxProvider } from './state/InboxStore'
 import { LiveActivitySync } from './state/LiveActivitySync'
 import { MessageInboxSync } from './state/MessageInboxSync'
 import { clearMovementRegistry } from './state/movementRegistry'
+import { clearPocketQrFiles, deletePocketQrFile } from './state/pocketQrFiles'
 import { ReceiptProvider, useReceipts } from './state/ReceiptStore'
 import { RecurrenceProvider } from './state/RecurrenceStore'
 import { SystemAssistantSync } from './state/SystemAssistantSync'
@@ -67,6 +70,7 @@ function QuickAddOverlaySync() {
 
 function AppContent() {
   const { futureStateDateISO, numericError, projectionError } = useFinancialFlags()
+  const financialState = useFinancialState()
   const { exportBackup, importBackup, resetAllData } = useFinancialActions()
   const { clearAll: clearReceipts } = useReceipts()
   const { colors, spacing, typography } = useTheme()
@@ -154,11 +158,25 @@ function AppContent() {
                 void chooseBackup()
                 return
               }
+              const replacedQrNames = financialState.pockets.flatMap((pocket) =>
+                pocket.qrFileName ? [pocket.qrFileName] : [],
+              )
               const result = importBackup(pendingImport)
               if (result.ok) {
                 clearChatHistory()
                 clearReceipts()
                 clearMovementRegistry()
+                const parsed = importBackupJson(pendingImport)
+                if (parsed.ok) {
+                  const keptQrNames = new Set(
+                    parsed.state.pockets.flatMap((pocket) =>
+                      pocket.qrFileName ? [pocket.qrFileName] : [],
+                    ),
+                  )
+                  for (const fileName of replacedQrNames) {
+                    if (!keptQrNames.has(fileName)) void deletePocketQrFile(fileName)
+                  }
+                }
               }
               setPendingImport(undefined)
               setMessage(result.ok ? 'Respaldo restaurado.' : result.error)
@@ -181,6 +199,7 @@ function AppContent() {
               clearChatHistory()
               clearReceipts()
               clearMovementRegistry()
+              void clearPocketQrFiles()
               setConfirmReset(false)
             }}
           />
