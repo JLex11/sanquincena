@@ -405,6 +405,29 @@ describe('cross-issuer duplicates', () => {
     })
   })
 
+  test('merges a Google Wallet candidate into an open bank item for the same purchase', () => {
+    const existing = makeItem({
+      id: 'existing-bancolombia',
+      createdAtISO: isoAgo(5 * MINUTE_MS),
+      status: 'pending',
+      result: acceptedResult(),
+    })
+    const incoming = candidateItem({
+      result: acceptedResult({
+        observation: observation({ issuerId: 'google_wallet' }),
+        identity: {
+          strongKey: 'google_wallet:purchase:3200:1234::2026-09-02:NOVAVENTA',
+          softKey: 'google_wallet:purchase:3200:1234::2026-09-02',
+        },
+      }),
+    })
+
+    expect(findInboxDuplicate([existing], incoming, NOW)).toEqual({
+      item: existing,
+      kind: 'soft',
+    })
+  })
+
   test('does not merge two different bank issuers', () => {
     const existing = makeItem({
       id: 'existing-bancolombia',

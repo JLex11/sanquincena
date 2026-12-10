@@ -117,15 +117,22 @@ function optionalFieldMatches(left: string | undefined, right: string | undefine
   return left === undefined || right === undefined || left === right
 }
 
+/** Generic and Wallet notices are proxies: neither names the account holder. */
+function issuerCompatible(candidate: IssuerId, item: IssuerId): boolean {
+  return (
+    candidate === item ||
+    candidate === 'generic' ||
+    item === 'generic' ||
+    candidate === 'google_wallet' ||
+    item === 'google_wallet'
+  )
+}
+
 function isSameLooseMovement(candidate: LooseIdentity, item: LooseIdentity): boolean {
   if (candidate.type !== item.type) return false
   if (candidate.amount !== item.amount) return false
   if (candidate.occurredAtISO !== item.occurredAtISO) return false
-  if (
-    candidate.issuerId !== item.issuerId &&
-    candidate.issuerId !== 'generic' &&
-    item.issuerId !== 'generic'
-  ) {
+  if (!issuerCompatible(candidate.issuerId, item.issuerId)) {
     return false
   }
   if (!optionalFieldMatches(candidate.accountLast4, item.accountLast4)) return false

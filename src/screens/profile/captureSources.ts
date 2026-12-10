@@ -13,6 +13,17 @@ export const BANK_APPS = [
   { packageName: 'com.sistecredito.credinet.personas', label: 'Sistecrédito' },
 ] as const
 
+/**
+ * Google Wallet posts tap-to-pay purchase notices under its own package since
+ * the 2024 direct-notifications rollout; older builds used the legacy package.
+ * Play services (`com.google.android.gms`) is deliberately excluded: it posts
+ * many unrelated notifications besides payment summaries.
+ */
+export const GOOGLE_WALLET_PACKAGE_NAMES = [
+  'com.google.android.apps.walletnfcrel',
+  'com.google.android.apps.wallet',
+] as const
+
 /** Adds or removes one package without duplicates, preserving the rest. */
 export function toggleAllowedPackage(
   current: readonly string[],
@@ -21,6 +32,21 @@ export function toggleAllowedPackage(
 ): readonly string[] {
   if (!enabled) return current.filter((entry) => entry !== packageName)
   return current.includes(packageName) ? current : [...current, packageName]
+}
+
+export function isGoogleWalletEnabled(allowedPackages: readonly string[]): boolean {
+  return GOOGLE_WALLET_PACKAGE_NAMES.some((packageName) => allowedPackages.includes(packageName))
+}
+
+/** Wallet ships under two package names; one switch toggles both together. */
+export function toggleGoogleWallet(
+  current: readonly string[],
+  enabled: boolean,
+): readonly string[] {
+  return GOOGLE_WALLET_PACKAGE_NAMES.reduce(
+    (accumulated, packageName) => toggleAllowedPackage(accumulated, packageName, enabled),
+    current,
+  )
 }
 
 export function countActiveBanks(allowedPackages: readonly string[]): number {

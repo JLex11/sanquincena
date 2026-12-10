@@ -31,6 +31,18 @@ describe('detectIssuer', () => {
     expect(issuerIdFor('Compraste $10.000 en TIENDA.', 'Banco de Bogotá')).toBe('bogota')
   })
 
+  it('detects Google Wallet by hint, title or body', () => {
+    expect(issuerIdFor('Pagaste $45.000 en TERPEL.', 'Google Wallet')).toBe('google_wallet')
+    expect(issuerIdFor('You paid $45,000.00 at TERPEL.', 'Google Pay')).toBe('google_wallet')
+    expect(issuerIdFor('Google Wallet: Pagaste $45.000 en TERPEL.')).toBe('google_wallet')
+  })
+
+  it('keeps the bank profile when a bank message only mentions Wallet', () => {
+    expect(
+      issuerIdFor('Bancolombia: Pagaste $45.000 en TERPEL con Google Wallet.', 'Bancolombia'),
+    ).toBe('bancolombia')
+  })
+
   it('keeps unknown banks on the generic profile', () => {
     expect(issuerIdFor('Banco X: Compraste $10.000 en TIENDA.')).toBe('generic')
   })
@@ -176,5 +188,75 @@ describe('remaining bank profiles', () => {
       expect(falabella.observation.issuerId).toBe('falabella')
       expect(falabella.observation.amount).toBe(60_000)
     }
+  })
+})
+
+describe('Google Wallet notices', () => {
+  it('accepts a Spanish tap-to-pay purchase with a bullet card mask', () => {
+    const result = analyzeMessage(
+      envelope(
+        'Pagaste $45.000 en TERPEL con Mastercard \u2022\u2022\u2022\u2022 1234.',
+        'Google Wallet',
+      ),
+    )
+    expect(result.status).toBe('accepted')
+    if (result.status !== 'accepted') return
+    expect(result.observation.issuerId).toBe('google_wallet')
+    expect(result.observation.type).toBe('purchase')
+    expect(result.observation.amount).toBe(45_000)
+    expect(result.observation.merchant).toBe('TERPEL')
+    expect(result.observation.accountLast4).toBe('1234')
+    expect(result.observation.accountLast4Provenance).toBe('masked')
+  })
+
+  it('accepts an English purchase with US amount separators', () => {
+    const result = analyzeMessage(
+      envelope('You paid $45,000.00 at TERPEL using Visa ending in 1234.', 'Google Wallet'),
+    )
+    expect(result.status).toBe('accepted')
+    if (result.status !== 'accepted') return
+    expect(result.observation.issuerId).toBe('google_wallet')
+    expect(result.observation.amount).toBe(45_000)
+    expect(result.observation.merchant).toBe('TERPEL')
+    expect(result.observation.accountLast4).toBe('1234')
+  })
+
+  it('keeps a foreign-currency Wallet purchase for review', () => {
+    const result = analyzeMessage(
+      envelope('You paid US$12.34 at STORE using Visa \u2022\u2022 9999.', 'Google Wallet'),
+    )
+    expect(result.status).toBe('review')
+    if (result.status !== 'review') return
+    expect(result.reason).toBe('foreign_currency')
+    expect(result.observation?.issuerId).toBe('google_wallet')
+  })
+
+  it('keeps a terse Wallet summary for review instead of guessing', () => {
+    const result = analyzeMessage(envelope('$45.000 at TERPEL', 'Google Wallet'))
+    expect(result.status).toBe('review')
+    if (result.status !== 'review') return
+    expect(result.reason).toBe('low_confidence')
+    expect(result.observation?.amount).toBe(45_000)
+    expect(result.observation?.merchant).toBe('TERPEL')
+  })
+
+  it('keeps an English credit-card payment for review', () => {
+    const result = analyzeMessage(
+      envelope('Payment made to your credit card: $500.000.', 'Google Wallet'),
+    )
+    expect(result.status).toBe('review')
+    if (result.status !== 'review') return
+    expect(result.reason).toBe('card_payment')
+  })
+
+  it('rejects Wallet passes and promotions', () => {
+    expect(
+      analyzeMessage(envelope('Your boarding pass to Bogota is ready.', 'Google Wallet')).status,
+    ).toBe('rejected')
+    expect(
+      analyzeMessage(
+        envelope('Get 20% off at your favorite stores with Google Wallet offers.', 'Google Wallet'),
+      ).status,
+    ).toBe('rejected')
   })
 })

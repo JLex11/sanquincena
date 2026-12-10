@@ -1,9 +1,12 @@
 import { describe, expect, test } from 'bun:test'
 import {
   countActiveBanks,
+  GOOGLE_WALLET_PACKAGE_NAMES,
+  isGoogleWalletEnabled,
   summarizeBanks,
   summarizeMessaging,
   toggleAllowedPackage,
+  toggleGoogleWallet,
 } from '../captureSources'
 
 const NEQUI = 'com.nequi.MobileApp'
@@ -19,6 +22,29 @@ describe('toggleAllowedPackage', () => {
   test('removes only the target package', () => {
     expect(toggleAllowedPackage([NEQUI, NU], NEQUI, false)).toEqual([NU])
     expect(toggleAllowedPackage([NU], NEQUI, false)).toEqual([NU])
+  })
+})
+
+describe('Google Wallet toggle', () => {
+  test('enabling adds every Wallet package without duplicating or dropping banks', () => {
+    const enabled = toggleGoogleWallet([NEQUI], true)
+    for (const packageName of GOOGLE_WALLET_PACKAGE_NAMES) {
+      expect(enabled).toContain(packageName)
+    }
+    expect(enabled).toContain(NEQUI)
+    expect(toggleGoogleWallet(enabled, true)).toEqual(enabled)
+    expect(isGoogleWalletEnabled(enabled)).toBe(true)
+  })
+
+  test('disabling removes every Wallet package and keeps the rest', () => {
+    const current = [NEQUI, ...GOOGLE_WALLET_PACKAGE_NAMES]
+    expect(toggleGoogleWallet(current, false)).toEqual([NEQUI])
+    expect(isGoogleWalletEnabled([NEQUI])).toBe(false)
+    expect(isGoogleWalletEnabled([GOOGLE_WALLET_PACKAGE_NAMES[0]])).toBe(true)
+  })
+
+  test('Wallet packages never count as banks', () => {
+    expect(countActiveBanks([...GOOGLE_WALLET_PACKAGE_NAMES])).toBe(0)
   })
 })
 

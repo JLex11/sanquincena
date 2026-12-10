@@ -11,6 +11,7 @@ export type IssuerId =
   | 'colpatria'
   | 'falabella'
   | 'sistecredito'
+  | 'google_wallet'
   | 'generic'
 export type MessageSource = 'notification' | 'paste'
 export type TransactionDirection = 'expense' | 'income'

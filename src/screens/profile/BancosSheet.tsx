@@ -5,7 +5,12 @@ import type { RootStackParamList, StackNavigationProp } from '../../navigation/t
 import { useInbox } from '../../state/InboxStore'
 import { useMessageInboxPermissions } from '../../state/useMessageInboxPermissions'
 import { useTheme } from '../../theme/tokens'
-import { BANK_APPS, toggleAllowedPackage } from './captureSources'
+import {
+  BANK_APPS,
+  isGoogleWalletEnabled,
+  toggleAllowedPackage,
+  toggleGoogleWallet,
+} from './captureSources'
 
 export function BancosSheet() {
   const navigation = useNavigation<StackNavigationProp<RootStackParamList, 'BancosSheet'>>()
@@ -66,6 +71,36 @@ export function BancosSheet() {
                 isLast={index === BANK_APPS.length - 1}
               />
             ))}
+          </Card>
+          <View layout={{ gap: spacing.xs }}>
+            <Text
+              color={colors.onSurface}
+              fontSize={typography.titleMd.fontSize}
+              lineHeight={typography.titleMd.lineHeight}
+              fontWeight={typography.titleMd.fontWeight}
+            >
+              Billetera del teléfono
+            </Text>
+            <Text
+              color={colors.onSurfaceVariant}
+              fontSize={typography.bodySm.fontSize}
+              lineHeight={typography.bodySm.lineHeight}
+              numberOfLines={2}
+            >
+              Avisos de pagos tap to pay. Si tu banco también avisa la misma compra, se unifica en
+              la bandeja.
+            </Text>
+          </View>
+          <Card variant="surface" padding={0}>
+            <SettingsRow
+              title="Google Wallet"
+              switchValue={isGoogleWalletEnabled(settings.allowedPackages)}
+              onSwitchChange={(enabled) =>
+                setAllowedPackages(toggleGoogleWallet(settings.allowedPackages, enabled))
+              }
+              switchAccessibilityLabel="Detectar pagos de Google Wallet"
+              isLast
+            />
           </Card>
           <Text
             color={colors.onSurfaceVariant}

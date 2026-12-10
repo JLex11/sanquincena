@@ -16,7 +16,7 @@ export interface AmountSelection {
 
 const AMOUNT_RE = /(?:(cop)\s?|(\$)\s?)?(\d[\d.,]*)/gi
 const ANCHOR_RE =
-  /\b(por|valor|monto|total|compraste|compra|pagaste|pago|enviaste|envio|recibiste|retiro|retiraste|abono|consignacion|transferencia|transferiste|nomina|salario)\b/g
+  /\b(por|valor|monto|total|compraste|compra|pagaste|pago|enviaste|envio|recibiste|retiro|retiraste|abono|consignacion|transferencia|transferiste|nomina|salario|paid|payment)\b/g
 
 /**
  * Parses a COP amount that may use either Colombian (1.234.567,89) or US

@@ -6,11 +6,11 @@ export type Classification =
 
 // Strong verbs describe a completed movement by themselves.
 const STRONG_TRANSACTION_RE =
-  /\b(compraste|pagaste|retiraste|enviaste|transferiste|recibiste un pago|recibiste|te consignaron|consignacion|abono|reverso|reversion|devolucion|anulacion|reembolso|nomina|salario|recarga|suscripcion|pago recibido|envio realizado|enviado a|transferencia exitosa|pago exitoso)\b/
+  /\b(compraste|pagaste|retiraste|enviaste|transferiste|recibiste un pago|recibiste|te consignaron|consignacion|abono|reverso|reversion|devolucion|anulacion|reembolso|nomina|salario|recarga|suscripcion|pago recibido|envio realizado|enviado a|transferencia exitosa|pago exitoso|you paid|paid|payment made|refund)\b/
 // Weak nouns need a visible amount: "compra por $45.000" is a transaction,
 // "aprovecha tu proxima compra" is not.
 const WEAK_TRANSACTION_RE =
-  /\b(compra|pago|retiro|transferencia|consumo|envio|movimiento|transacciones?)\b/
+  /\b(compra|pago|retiro|transferencia|consumo|envio|movimiento|transacciones?|payment|purchase)\b/
 const AMOUNT_LIKE_RE = /(?:cop|\$)\s?\d|\b\d{1,3}(?:[.,]\d{3})+\b/
 const OTP_RE = /\b(codigo|clave|token|otp|verificacion)\b/
 const OTP_CODE_RE = /\b\d{4,8}\b/
@@ -54,6 +54,12 @@ export function classifyMessage(text: string): Classification {
   }
   if (BALANCE_ONLY_RE.test(text)) {
     return { kind: 'rejected', reason: 'balance_only', confidence: 0.85 }
+  }
+
+  // Terse purchase summaries ("$45.000 en TERPEL", "$45,000.00 at STORE") carry
+  // no verb; they only reach here after the marketing and balance-only guards.
+  if (hasAmount && /\b(en|at)\s+[a-z0-9]/.test(text)) {
+    return { kind: 'transaction', confidence: 0.7 }
   }
 
   return { kind: 'rejected', reason: 'not_transaction', confidence: 0.8 }

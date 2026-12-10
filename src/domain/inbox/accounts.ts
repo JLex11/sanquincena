@@ -6,8 +6,9 @@ const DEBIT_RE = /(?:t\.?\s*deb(?:ito)?|tarjeta\s+de\s+debito|td)\b[^\d*]{0,20}\
 const SOURCE_RE =
   /(?:desde\s+tu\s+cuenta|con\s+tu\s+cuenta|en\s+tu\s+cuenta|tu\s+cuenta)\s*\*?\s*(\d{4,})\b/
 const COUNTERPARTY_RE = /a\s+la\s+cuenta\s*\*?\s*(\d{4,})\b/
-const ACCOUNT_MASK_RE = /\*\s*\d{4,}/g
-const FALLBACK_CARD_RE = /\*\s*(\d{4})\b/
+// Wallet-style masks use bullets ("•••• 1234") instead of asterisks.
+const ACCOUNT_MASK_RE = /[•·●*]+\s*\d{4,}/g
+const FALLBACK_CARD_RE = /(?:[•·●*]+\s*|(?:ending|terminada?|termina)\s+(?:in|en)\s+)(\d{4})\b/
 
 export type AccountLast4Provenance = 'credit' | 'debit' | 'account' | 'masked'
 
@@ -62,6 +63,7 @@ export function extractAccounts(text: string): AccountExtraction {
     if (fallback?.[1]) {
       accountLast4 = fallback[1]
       accountLast4Provenance = 'masked'
+      masks.push(spanForMatch(fallback, fallback[1]))
     }
   }
 

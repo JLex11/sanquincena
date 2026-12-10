@@ -10,7 +10,7 @@ export interface MerchantExtraction {
 }
 
 const PURCHASE_RE =
-  /\ben\s+([^\n]+?)(?=\s+con\s+|\s+el\s+|\s+por\b|\s+ref\b|\s+saldo\b|\s+cupo\b|[.,;]|$)/i
+  /\b(?:en|at)\s+([^\n]+?)(?=\s+con\s+|\s+using\s+|\s+with\s+|\s+el\s+|\s+por\b|\s+ref\b|\s+saldo\b|\s+cupo\b|[.,;]|$)/i
 const INCOME_RE = /\brecibiste un pago de\s+(.+?)\s+de\s+(.+?)\s+por\b/i
 const INCOME_FALLBACK_RE =
   /\brecibiste .*?\bde\s+(.+?)(?=\s+por\b|\s+el\s+|\s+del\s+|\s+\d{1,2}[/-]|[.,;]|$)/i

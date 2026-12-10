@@ -1,5 +1,4 @@
 import type { IssuerId, MessageEnvelope } from '../types'
-import { foldIssuerEnvelope } from './shared'
 import { bancolombiaProfile } from './bancolombia'
 import { bbvaProfile } from './bbva'
 import { bogotaProfile } from './bogota'
@@ -8,8 +7,10 @@ import { daviplataProfile } from './daviplata'
 import { daviviendaProfile } from './davivienda'
 import { falabellaProfile } from './falabella'
 import { genericProfile } from './generic'
+import { googleWalletProfile } from './googleWallet'
 import { nequiProfile } from './nequi'
 import { nuProfile } from './nu'
+import { foldIssuerEnvelope } from './shared'
 import { sistecreditoProfile } from './sistecredito'
 import type { IssuerProfile } from './types'
 
@@ -25,6 +26,9 @@ const PROFILES: readonly IssuerProfile[] = [
   colpatriaProfile,
   falabellaProfile,
   sistecreditoProfile,
+  // Wallet is a payment proxy, not the account holder: it goes last so a bank
+  // message that merely mentions Wallet keeps the bank's profile.
+  googleWalletProfile,
 ]
 
 export function detectIssuer(envelope: MessageEnvelope, folded: string): IssuerProfile {
@@ -44,6 +48,7 @@ export const ISSUER_LABELS: Record<IssuerId, string> = {
   colpatria: 'Scotiabank Colpatria',
   falabella: 'Falabella',
   sistecredito: 'Sistecrédito',
+  google_wallet: 'Google Wallet',
   generic: 'Banco',
 }
 
@@ -57,6 +62,7 @@ export {
   daviviendaProfile,
   falabellaProfile,
   genericProfile,
+  googleWalletProfile,
   nequiProfile,
   nuProfile,
   sistecreditoProfile,
