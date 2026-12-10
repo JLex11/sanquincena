@@ -7,8 +7,17 @@ import {
   View,
   type ViewRef,
 } from 'nitro-ui-renderer'
-import { type Ref, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
+import {
+  type Ref,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import { applyCopTextEdit, parseCopDigits } from '../domain/format'
+import { applyFieldKeyboardType } from '../native/keyboardType'
 import {
   hairlineBorderLayout,
   hairlineBorderStyle,
@@ -83,6 +92,11 @@ export function MoneyInput({
   const nativeRef = useRef<TextInputRef | null>(null)
   useAccessibility(nativeRef, label, 'text', true, false, () => {}, accessibilityIdentifier)
 
+  // Amounts are integer COP: always open the numeric keyboard.
+  useLayoutEffect(() => {
+    applyFieldKeyboardType(nativeRef.current, 'numeric')
+  }, [nativeRef])
+
   const [initialDefaultValue] = useState(() =>
     formatAmountForInput(value, maxDigits, initialEmptyIfZero),
   )
@@ -134,11 +148,17 @@ export function MoneyInput({
     }
     pendingValuesRef.current = []
     latestValueRef.current = normalized
-    const currentDigits = parseCopDigits(lastSyncedTextRef.current)
-    if (normalized === currentDigits) {
+    const nextText = formatAmountForInput(normalized, maxDigits, initialEmptyIfZero)
+    if (lastSyncedTextRef.current === nextText) {
       return
     }
-    const nextText = formatAmountForInput(normalized, maxDigits, initialEmptyIfZero)
+    // A zero typed down to nothing stays empty (placeholder shows the hint).
+    if (normalized === 0 && lastSyncedTextRef.current === '') {
+      return
+    }
+    // Numeric keyboards can bypass the renderer's edit transform (key-down
+    // edits under a composing span), leaving raw digits on screen. Re-apply
+    // the formatted text; the native setText defers while composing.
     lastSyncedTextRef.current = nextText
     nativeRef.current?.setText(nextText)
   }, [value, maxDigits, initialEmptyIfZero])

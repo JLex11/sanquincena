@@ -395,6 +395,7 @@ export function MovementTemplateForm({
             <TextField
               label="Día exacto (1-31)"
               value={day === 0 ? '' : String(day)}
+              keyboardType="numeric"
               placeholder="12"
               accessibilityLabel="Día exacto, entre 1 y 31"
               onBeforeTextChange={(edit) => sanitizeDayInput(edit.proposedText)}

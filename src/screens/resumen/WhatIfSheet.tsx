@@ -14,6 +14,7 @@ import {
   type SegmentedOption,
   SelectField,
   SheetFormLayout,
+  sanitizeDecimalInput,
   TextField,
   useDisclosureChevron,
 } from '../../components/ui'
@@ -643,6 +644,9 @@ export function WhatIfSheet() {
   draftRef.current = draft
   const scenarioNameRef = useRef(scenarioName)
   scenarioNameRef.current = scenarioName
+  // Local text for the financing rate: deriving it from the numeric draft
+  // would snap trailing dots/decimals away while typing (syncFromProp).
+  const [newDebtRateText, setNewDebtRateText] = useState<string | null>(null)
   const [savedNotice, setSavedNotice] = useState<string | null>(null)
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
   const [editingActive, setEditingActive] = useState(
@@ -767,6 +771,7 @@ export function WhatIfSheet() {
     setEditingActive(active)
     setIntent(nextIntent)
     setDraft({ ...patch })
+    setNewDebtRateText(null)
     setScenarioName(name ?? INTENT_LABELS[nextIntent])
     setSavedNotice(null)
     setConfirmDeleteId(null)
@@ -848,6 +853,7 @@ export function WhatIfSheet() {
           }
         : suggestedScenario(next, { state, todayISO }),
     )
+    setNewDebtRateText(null)
     if (next === 'debt') setSelectedDebtId(undefined)
   }
 
@@ -1596,8 +1602,14 @@ export function WhatIfSheet() {
               />
               <TextField
                 label="Tasa E.A. (%)"
-                value={String(Math.round((draft.newDebt?.annualRateEA ?? 0.24) * 1000) / 10)}
+                value={
+                  newDebtRateText ??
+                  String(Math.round((draft.newDebt?.annualRateEA ?? 0.24) * 1000) / 10)
+                }
+                keyboardType="decimal"
+                onBeforeTextChange={(edit) => sanitizeDecimalInput(edit.text, edit.proposedText)}
                 onChangeText={(text) => {
+                  setNewDebtRateText(text)
                   const parsed = Number(text.replace(',', '.'))
                   const rate = Number.isFinite(parsed)
                     ? Math.min(100, Math.max(0, parsed)) / 100

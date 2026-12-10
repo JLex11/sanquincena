@@ -104,6 +104,7 @@ export function VacacionesSheet() {
       <TextField
         label="Días hábiles tomados este año"
         value={daysText}
+        keyboardType="numeric"
         onChangeText={(value) => {
           setDaysText(value.replace(/[^0-9]/g, ''))
           setSaved(false)

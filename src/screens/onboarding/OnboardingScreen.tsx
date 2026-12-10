@@ -271,6 +271,7 @@ export function OnboardingScreen() {
                     <TextField
                       label={payFrequency === 'monthly' ? 'Día del mes' : 'Día 1'}
                       value={customDayOne}
+                      keyboardType="numeric"
                       onChangeText={setCustomDayOne}
                       onBeforeTextChange={(edit) =>
                         edit.proposedText.replace(/[^0-9]/g, '').slice(0, 2)
@@ -281,6 +282,7 @@ export function OnboardingScreen() {
                       <TextField
                         label="Día 2"
                         value={customDayTwo}
+                        keyboardType="numeric"
                         onChangeText={setCustomDayTwo}
                         onBeforeTextChange={(edit) =>
                           edit.proposedText.replace(/[^0-9]/g, '').slice(0, 2)

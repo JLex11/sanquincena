@@ -272,6 +272,7 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
             <TextField
               label="Día de corte"
               value={draftCutoff}
+              keyboardType="numeric"
               placeholder="15"
               accessibilityLabel="Día de corte, entre 1 y 31"
               onBeforeTextChange={handleBeforeDayChange}
@@ -285,6 +286,7 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
             <TextField
               label="Día de pago"
               value={draftPayment}
+              keyboardType="numeric"
               placeholder="28"
               accessibilityLabel="Día de pago, entre 1 y 31"
               onBeforeTextChange={handleBeforeDayChange}
@@ -424,6 +426,7 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
             <TextField
               label="Últimos 4 dígitos (opcional)"
               value={cardLast4Text}
+              keyboardType="numeric"
               placeholder="Ej. 1234"
               accessibilityLabel="Últimos 4 dígitos de la tarjeta"
               onBeforeTextChange={(edit) => edit.proposedText.replace(/[^\d]/g, '').slice(0, 4)}
@@ -434,6 +437,7 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
           <TextField
             label="Tasa efectiva anual"
             value={annualRateText}
+            keyboardType="decimal"
             placeholder="Ej. 26.8"
             suffix="% E.A."
             accessibilityLabel="Tasa efectiva anual en porcentaje"

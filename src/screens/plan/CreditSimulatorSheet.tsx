@@ -132,6 +132,7 @@ function OfferCard({
         label="Tasa efectiva anual"
         value={rateText}
         placeholder="Ej. 26.8"
+        keyboardType="decimal"
         suffix="% E.A."
         accessibilityLabel={`Tasa efectiva anual de la ${title.toLowerCase()}`}
         onBeforeTextChange={(edit) => sanitizeDecimalInput(edit.text, edit.proposedText)}

@@ -9,8 +9,9 @@ import {
   type ViewRef,
 } from 'nitro-ui-renderer'
 import type { RefObject } from 'react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { IconName } from '../../assets/icons'
+import { applyFieldKeyboardType, type FieldKeyboardType } from '../../native/keyboardType'
 import {
   hairlineBorderLayout,
   hairlineBorderStyle,
@@ -21,12 +22,15 @@ import { Button } from './Button'
 import { type FieldQuickAction, QuickActionMenu, QuickActionTrigger } from './FieldQuickSelect'
 import { useAccessibility } from './useAccessibility'
 
+export type { FieldKeyboardType } from '../../native/keyboardType'
 export type { FieldQuickAction } from './FieldQuickSelect'
 
 export interface TextFieldProps {
   label?: string
   value: string
   onChangeText: (text: string) => void
+  /** Software keyboard to open. `'numeric'` for integer entry, `'decimal'` for rates/hours. */
+  keyboardType?: FieldKeyboardType
   onBeforeTextChange?: (edit: TextInputEdit) => string
   placeholder?: string
   error?: string
@@ -51,6 +55,7 @@ export function TextField({
   label,
   value,
   onChangeText,
+  keyboardType = 'default',
   onBeforeTextChange,
   placeholder,
   error,
@@ -81,7 +86,19 @@ export function TextField({
   const triggerRef = useRef<ViewRef | null>(null)
   const [quickActionsOpen, setQuickActionsOpen] = useState(false)
 
-  useAccessibility(inputRef, accessibilityLabel ?? label, 'text', true, false, () => {}, accessibilityIdentifier)
+  useAccessibility(
+    inputRef,
+    accessibilityLabel ?? label,
+    'text',
+    true,
+    false,
+    () => {},
+    accessibilityIdentifier,
+  )
+
+  useLayoutEffect(() => {
+    applyFieldKeyboardType(inputRef.current, keyboardType)
+  }, [inputRef, keyboardType])
 
   useEffect(() => {
     if (!syncFromProp) return

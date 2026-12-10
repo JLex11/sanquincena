@@ -585,7 +585,9 @@ export function PayrollConfigSheet() {
             />
             <TextField
               label="Vacaciones de años anteriores (días hábiles)"
-              value={asNumber(vacationCarryover)}
+              value={vacationCarryover === 0 ? '' : asNumber(vacationCarryover)}
+              keyboardType="numeric"
+              onBeforeTextChange={(edit) => edit.proposedText.replace(/[^\d]/g, '').slice(0, 3)}
               onChangeText={(value) =>
                 setVacationCarryover(Math.max(0, Number.parseInt(value, 10) || 0))
               }

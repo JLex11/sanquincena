@@ -82,7 +82,7 @@ export { SelectField, type SelectFieldProps, type SelectOption } from './SelectF
 export { SettingsRow, type SettingsRowProps } from './SettingsRow'
 export { SheetFormLayout, type SheetFormLayoutProps } from './SheetFormLayout'
 export { SheetHeader, type SheetHeaderProps } from './SheetHeader'
-export { TextField, type TextFieldProps } from './TextField'
+export { type FieldKeyboardType, TextField, type TextFieldProps } from './TextField'
 export { ToggleSwitch, type ToggleSwitchProps } from './ToggleSwitch'
 export { useDisclosureChevron } from './useDisclosureChevron'
 export { useValuePulse, type ValuePulseOptions } from './useValuePulse'

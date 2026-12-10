@@ -62,6 +62,7 @@ export function DiasPagoSheet() {
             <TextField
               label="Día 1"
               value={customDayOne}
+              keyboardType="numeric"
               onChangeText={(text) => {
                 setCustomDayOne(text)
                 setPayCycleDays(paymentDaysFromInput(text, customDayTwo))
@@ -72,6 +73,7 @@ export function DiasPagoSheet() {
             <TextField
               label="Día 2 (opcional)"
               value={customDayTwo}
+              keyboardType="numeric"
               onChangeText={(text) => {
                 setCustomDayTwo(text)
                 setPayCycleDays(paymentDaysFromInput(customDayOne, text))

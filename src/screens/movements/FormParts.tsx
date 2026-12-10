@@ -1,6 +1,6 @@
 import { Text, View } from 'nitro-ui-renderer'
 import type { ReactNode } from 'react'
-import { SheetFormLayout, TextField } from '../../components/ui'
+import { type FieldKeyboardType, SheetFormLayout, TextField } from '../../components/ui'
 import { useTheme } from '../../theme/tokens'
 
 export function FormLayout({
@@ -28,6 +28,7 @@ export function Field({
   value,
   onChange,
   placeholder,
+  keyboardType,
   multiline = false,
   error,
   hint,
@@ -37,6 +38,7 @@ export function Field({
   value: string
   onChange: (value: string) => void
   placeholder?: string
+  keyboardType?: FieldKeyboardType
   multiline?: boolean
   error?: string
   hint?: string
@@ -46,6 +48,7 @@ export function Field({
     <TextField
       label={label}
       value={value}
+      keyboardType={keyboardType}
       onChangeText={onChange}
       placeholder={placeholder}
       multiline={multiline}

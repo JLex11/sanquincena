@@ -1,0 +1,22 @@
+{
+  "environment": "bare",
+  "cxxNamespace": [
+    "app",
+    "textinputkeyboard"
+  ],
+  "apple": {
+    "moduleName": "TextInputKeyboard"
+  },
+  "android": {
+    "namespace": [
+      "app",
+      "textinputkeyboard"
+    ],
+    "cxxLibName": "TextInputKeyboard"
+  },
+  "ignorePaths": [
+    "**/node_modules",
+    "**/.build",
+    "**/.swiftpm"
+  ]
+}

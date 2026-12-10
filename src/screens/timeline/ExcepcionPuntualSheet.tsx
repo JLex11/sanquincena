@@ -1,21 +1,19 @@
 import { useNavigation, useRoute } from 'nitro-ui-navigation'
 import { Text, View } from 'nitro-ui-renderer'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useLayoutEffect, useState } from 'react'
 import { MoneyInput } from '../../components/MoneyInput'
 import {
   AdvancedOptions,
   Button,
   Card,
   EmptyStateCard,
-  type FieldQuickAction,
-  formatIsoDateBeforeChange,
   isValidISODateInput,
   SheetFormLayout,
   SheetHeader,
   TextField,
   ToggleSwitch,
 } from '../../components/ui'
-import { addDaysISO, formatSpanishDate } from '../../domain/format'
+import { formatSpanishDate } from '../../domain/format'
 import type { OccurrenceException } from '../../domain/types'
 import type {
   ScreenRouteProp,
@@ -24,6 +22,7 @@ import type {
 } from '../../navigation/types'
 import { useFinancialActions, useFinancialState, useTodayISO } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
+import { BackToMovement, MovementCalendar, MovementDateField } from '../movements/MovementPickers'
 
 export interface ExcepcionPuntualSheetProps {
   navigation?: StackNavigationProp<TimelineStackParamList, 'ExcepcionPuntualSheet'>
@@ -67,54 +66,27 @@ export function ExcepcionPuntualSheet({
   const [amountError, setAmountError] = useState<string | undefined>()
   const [dateError, setDateError] = useState<string | undefined>()
   const [operationError, setOperationError] = useState<string | undefined>()
+  const [context, setContext] = useState<'form' | 'calendar'>('form')
+  const [advancedOpen, setAdvancedOpen] = useState(
+    Boolean(existingException?.overrideDateISO || existingException?.overrideTitle),
+  )
+  const [, setCalendarRevision] = useState(0)
 
   const handleClose = useCallback(() => {
     navigation.goBack()
   }, [navigation])
 
-  const handleDateBeforeChange = useCallback(
-    (edit: { text: string; proposedText: string }) =>
-      formatIsoDateBeforeChange(edit.text, edit.proposedText),
-    [],
-  )
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      onAndroidBackPress: context === 'form' ? undefined : () => setContext('form'),
+    })
+    return () => navigation.setOptions({ onAndroidBackPress: undefined })
+  }, [context, navigation])
 
   const handleAmountChanged = useCallback((nextAmount: number) => {
     setAmount(nextAmount)
     setAmountError(undefined)
   }, [])
-
-  const dateQuickActions: ReadonlyArray<FieldQuickAction> = useMemo(() => {
-    const plus7 = addDaysISO(originalDateISO, 7)
-    const items: FieldQuickAction[] = [
-      {
-        label: 'Original',
-        active: dateText === originalDateISO,
-        onPress: () => {
-          setDateText(originalDateISO)
-          setDateError(undefined)
-        },
-      },
-    ]
-    if (todayISO !== originalDateISO) {
-      items.push({
-        label: 'Hoy',
-        active: dateText === todayISO,
-        onPress: () => {
-          setDateText(todayISO)
-          setDateError(undefined)
-        },
-      })
-    }
-    items.push({
-      label: '+7 días',
-      active: dateText === plus7,
-      onPress: () => {
-        setDateText(plus7)
-        setDateError(undefined)
-      },
-    })
-    return items
-  }, [dateText, originalDateISO, todayISO])
 
   const handleSave = useCallback(() => {
     if (!rule || isPaid) return
@@ -215,140 +187,168 @@ export function ExcepcionPuntualSheet({
 
   return (
     <SheetFormLayout
-      title="Excepción puntual"
-      subtitle={`${rule.title} · ${formatSpanishDate(originalDateISO, 'short')}`}
-      onClose={handleClose}
+      title={context === 'calendar' ? 'Elegir fecha' : 'Excepción puntual'}
+      subtitle={
+        context === 'calendar'
+          ? undefined
+          : `${rule.title} · ${formatSpanishDate(originalDateISO, 'short')}`
+      }
+      onClose={() => (context === 'calendar' ? setContext('form') : handleClose())}
+      rightAction={
+        context === 'calendar' ? (
+          <BackToMovement label="Volver a la excepción" onPress={() => setContext('form')} />
+        ) : undefined
+      }
       footer={
-        <View layout={{ gap: spacing.xs }}>
-          {operationError ? (
-            <Text
-              color={colors.error}
-              fontSize={typography.bodySm.fontSize}
-              lineHeight={typography.bodySm.lineHeight}
-              fontWeight={typography.bodySm.fontWeight}
-            >
-              {operationError}
-            </Text>
-          ) : null}
-          {isPaid ? (
-            <Text
-              color={colors.error}
-              fontSize={typography.bodySm.fontSize}
-              lineHeight={typography.bodySm.lineHeight}
-              fontWeight={typography.bodySm.fontWeight}
-            >
-              Marca esta ocurrencia como pendiente antes de editarla u omitirla.
-            </Text>
-          ) : null}
-          <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
-            {existingException ? (
+        context === 'calendar' ? undefined : (
+          <View layout={{ gap: spacing.xs }}>
+            {operationError ? (
+              <Text
+                color={colors.error}
+                fontSize={typography.bodySm.fontSize}
+                lineHeight={typography.bodySm.lineHeight}
+                fontWeight={typography.bodySm.fontWeight}
+              >
+                {operationError}
+              </Text>
+            ) : null}
+            {isPaid ? (
+              <Text
+                color={colors.error}
+                fontSize={typography.bodySm.fontSize}
+                lineHeight={typography.bodySm.lineHeight}
+                fontWeight={typography.bodySm.fontWeight}
+              >
+                Marca esta ocurrencia como pendiente antes de editarla u omitirla.
+              </Text>
+            ) : null}
+            <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+              {existingException ? (
+                <Button
+                  title="Restaurar regla"
+                  variant="secondary"
+                  layout={{ flex: 1 }}
+                  disabled={isPaid}
+                  onPress={handleRestoreRule}
+                />
+              ) : (
+                <Button
+                  title="Cancelar"
+                  variant="secondary"
+                  layout={{ flex: 1 }}
+                  onPress={handleClose}
+                />
+              )}
               <Button
-                title="Restaurar regla"
-                variant="secondary"
+                title={skipped ? 'Omitir ocurrencia' : 'Guardar excepción'}
+                variant="primary"
                 layout={{ flex: 1 }}
                 disabled={isPaid}
-                onPress={handleRestoreRule}
+                onPress={handleSave}
               />
-            ) : (
-              <Button
-                title="Cancelar"
-                variant="secondary"
-                layout={{ flex: 1 }}
-                onPress={handleClose}
-              />
-            )}
-            <Button
-              title={skipped ? 'Omitir ocurrencia' : 'Guardar excepción'}
-              variant="primary"
-              layout={{ flex: 1 }}
-              disabled={isPaid}
-              onPress={handleSave}
-            />
+            </View>
           </View>
-        </View>
+        )
       }
     >
-      <Card variant="low" padding={spacing.md}>
-        <Text
-          color={colors.onSurfaceVariant}
-          fontSize={typography.bodySm.fontSize}
-          lineHeight={typography.bodySm.lineHeight}
-          fontWeight={typography.bodySm.fontWeight}
-        >
-          Solo aplica a esta ocurrencia. La regla recurrente mensual o semestral no se modificará.
-        </Text>
-      </Card>
-
-      <Card variant="surface" padding={spacing.md}>
-        <ToggleSwitch
-          value={skipped}
-          onValueChange={(nextSkipped) => {
-            setSkipped(nextSkipped)
-            if (nextSkipped) {
-              setTitleError(undefined)
-              setAmountError(undefined)
-            }
+      {context === 'calendar' ? (
+        <MovementCalendar
+          value={isValidISODateInput(dateText) ? dateText : todayISO}
+          today={todayISO}
+          onMonthChange={() => setCalendarRevision((revision) => revision + 1)}
+          onSelect={(date) => {
+            setDateText(date)
+            setDateError(undefined)
+            setContext('form')
           }}
-          label="Omitir esta vez"
         />
-      </Card>
+      ) : (
+        <>
+          <Card variant="low" padding={spacing.md}>
+            <Text
+              color={colors.onSurfaceVariant}
+              fontSize={typography.bodySm.fontSize}
+              lineHeight={typography.bodySm.lineHeight}
+              fontWeight={typography.bodySm.fontWeight}
+            >
+              Solo aplica a esta ocurrencia. La regla recurrente mensual o semestral no se
+              modificará.
+            </Text>
+          </Card>
 
-      {skipped ? (
-        <Card variant="warning" padding={spacing.md}>
-          <Text
-            color={colors.onWarningContainer}
-            fontSize={typography.bodySm.fontSize}
-            lineHeight={typography.bodySm.lineHeight}
-            fontWeight={typography.bodySm.fontWeight}
+          <Card variant="surface" padding={spacing.md}>
+            <ToggleSwitch
+              value={skipped}
+              onValueChange={(nextSkipped) => {
+                setSkipped(nextSkipped)
+                if (nextSkipped) {
+                  setTitleError(undefined)
+                  setAmountError(undefined)
+                }
+              }}
+              label="Omitir esta vez"
+            />
+          </Card>
+
+          {skipped ? (
+            <Card variant="warning" padding={spacing.md}>
+              <Text
+                color={colors.onWarningContainer}
+                fontSize={typography.bodySm.fontSize}
+                lineHeight={typography.bodySm.lineHeight}
+                fontWeight={typography.bodySm.fontWeight}
+              >
+                Ocurrencia marcada como omitida: no sumará ni restará dinero en tu proyección.
+                Puedes desactivar "Omitir esta vez" para editar monto o fecha.
+              </Text>
+            </Card>
+          ) : null}
+
+          <MoneyInput
+            value={amount}
+            onChangeValue={handleAmountChanged}
+            label="Monto para esta ocurrencia"
+            dimmed={skipped}
+            hint={skipped ? 'Inactivo mientras la ocurrencia esté omitida.' : undefined}
+            error={skipped ? undefined : amountError}
+          />
+
+          <AdvancedOptions
+            defaultOpen={advancedOpen}
+            openWhen={Boolean(dateError || titleError)}
+            onExpandedChange={(isOpen) => {
+              setAdvancedOpen(isOpen)
+              setCalendarRevision((revision) => revision + 1)
+            }}
           >
-            Ocurrencia marcada como omitida: no sumará ni restará dinero en tu proyección. Puedes
-            desactivar "Omitir esta vez" para editar monto o fecha.
-          </Text>
-        </Card>
-      ) : null}
+            <MovementDateField
+              label="Fecha de esta ocurrencia"
+              value={dateText}
+              dimmed={skipped}
+              error={skipped ? undefined : dateError}
+              actions={[]}
+              open={false}
+              onToggle={() => {}}
+              onCalendar={() => {
+                setAdvancedOpen(true)
+                setContext('calendar')
+              }}
+            />
 
-      <MoneyInput
-        value={amount}
-        onChangeValue={handleAmountChanged}
-        label="Monto para esta ocurrencia"
-        dimmed={skipped}
-        hint={skipped ? 'Inactivo mientras la ocurrencia esté omitida.' : undefined}
-        error={skipped ? undefined : amountError}
-      />
-
-      <AdvancedOptions
-        defaultOpen={Boolean(
-          existingException?.overrideDateISO || existingException?.overrideTitle,
-        )}
-        openWhen={Boolean(dateError || titleError)}
-      >
-        <TextField
-          label="Fecha de esta ocurrencia"
-          value={dateText}
-          placeholder="AAAA-MM-DD"
-          accessibilityLabel="Fecha de esta ocurrencia, AAAA-MM-DD"
-          dimmed={skipped}
-          onBeforeTextChange={handleDateBeforeChange}
-          onChangeText={(nextText) => {
-            setDateText(nextText)
-            if (dateError) setDateError(undefined)
-          }}
-          quickActions={skipped ? undefined : dateQuickActions}
-          error={dateError}
-        />
-
-        <TextField
-          label="Nombre para esta ocurrencia"
-          value={titleText}
-          placeholder={rule.title}
-          dimmed={skipped}
-          onChangeText={(nextText) => {
-            setTitleText(nextText)
-            if (titleError) setTitleError(undefined)
-          }}
-          error={skipped ? undefined : titleError}
-        />
-      </AdvancedOptions>
+            <TextField
+              label="Nombre para esta ocurrencia"
+              value={titleText}
+              placeholder={rule.title}
+              dimmed={skipped}
+              onChangeText={(nextText) => {
+                setTitleText(nextText)
+                if (titleError) setTitleError(undefined)
+              }}
+              error={skipped ? undefined : titleError}
+            />
+          </AdvancedOptions>
+        </>
+      )}
     </SheetFormLayout>
   )
 }

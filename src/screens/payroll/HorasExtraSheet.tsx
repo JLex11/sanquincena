@@ -100,6 +100,7 @@ function HourField({
         label={`${SHORT_LABEL[kind]} · ${percent}%`}
         value={value}
         placeholder="0"
+        keyboardType="decimal"
         accessibilityLabel={`Horas de ${SHORT_LABEL[kind].toLowerCase()}`}
         onBeforeTextChange={(edit) => sanitizeDecimalInput(edit.text, edit.proposedText)}
         onChangeText={onChange}

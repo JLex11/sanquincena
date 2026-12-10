@@ -510,7 +510,8 @@ export function ConfigurarBolsilloSheet({
               <TextField
                 label="Tasa efectiva anual"
                 value={rate}
-                placeholder="Ej. 10,5"
+                placeholder="Ej. 10.5"
+                keyboardType="decimal"
                 suffix="% E.A."
                 accessibilityLabel="Tasa efectiva anual en porcentaje"
                 onBeforeTextChange={(edit) =>

@@ -22,6 +22,8 @@ export function MovementDateField({
   value,
   placeholder,
   error,
+  hint,
+  dimmed = false,
   actions,
   open,
   onToggle,
@@ -32,6 +34,8 @@ export function MovementDateField({
   value: string
   placeholder?: string
   error?: string
+  hint?: string
+  dimmed?: boolean
   actions: ReadonlyArray<FieldQuickAction>
   open: boolean
   onToggle: () => void
@@ -52,7 +56,7 @@ export function MovementDateField({
     onCalendar,
   )
   return (
-    <View layout={{ gap: spacing.xs }}>
+    <View layout={{ gap: spacing.xs }} style={{ opacity: dimmed ? 0.55 : 1 }}>
       <Text
         color={colors.onSurface}
         fontSize={typography.labelMd.fontSize}
@@ -143,6 +147,15 @@ export function MovementDateField({
           lineHeight={typography.bodySm.lineHeight}
         >
           {error}
+        </Text>
+      ) : hint ? (
+        <Text
+          color={colors.onSurfaceVariant}
+          fontSize={typography.bodySm.fontSize}
+          fontWeight={typography.bodySm.fontWeight}
+          lineHeight={typography.bodySm.lineHeight}
+        >
+          {hint}
         </Text>
       ) : null}
     </View>

@@ -8,13 +8,12 @@ import {
   useSafeAreaInsets,
   View,
 } from 'nitro-ui-renderer'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../assets/icons'
 import { MoneyInput } from '../../components/MoneyInput'
 import {
   AdvancedOptions,
   Button,
-  formatIsoDateBeforeChange,
   isValidISODateInput,
   SegmentedControl,
   TextField,
@@ -38,6 +37,7 @@ import { useReceipts } from '../../state/ReceiptStore'
 import type { ReceiptItem } from '../../storage/receiptRepository'
 import { useTheme } from '../../theme/tokens'
 import { cardPaymentEffectCopy, cardPurchaseEffectCopy } from '../inbox/bankCopy'
+import { BackToMovement, MovementCalendar, MovementDateField } from '../movements/MovementPickers'
 import { DetectedAmounts } from './DetectedAmounts'
 import { receiptReasonCopy } from './receiptCopy'
 import { useReceiptImage } from './useReceiptImage'
@@ -143,6 +143,14 @@ export function ComprobanteReviewScreen({ navigation, route }: ComprobanteReview
   const [affectsCashTouched, setAffectsCashTouched] = useState(false)
   const [useMatchedCard, setUseMatchedCard] = useState(true)
   const [errors, setErrors] = useState<FormErrors>({})
+  const [showCalendar, setShowCalendar] = useState(false)
+
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      onAndroidBackPress: showCalendar ? () => setShowCalendar(false) : undefined,
+    })
+    return () => navigation.setOptions({ onAndroidBackPress: undefined })
+  }, [navigation, showCalendar])
   const syncedAnalysisRef = useRef<unknown>(undefined)
   const titleInputRef = useRef<TextInputRef | null>(null)
 
@@ -189,6 +197,7 @@ export function ComprobanteReviewScreen({ navigation, route }: ComprobanteReview
     setAffectsCashTouched(false)
     setUseMatchedCard(true)
     setErrors({})
+    setShowCalendar(false)
     // The analysis is the source of truth; rehydrate only when it changes for
     // this item. matchedPocket is derived from that analysis observation, and
     // the ref guard above keeps pocket-only changes from rehydrating again.
@@ -531,20 +540,17 @@ export function ComprobanteReviewScreen({ navigation, route }: ComprobanteReview
             }}
           />
 
-          <TextField
+          <MovementDateField
             label="Fecha"
             value={date}
-            placeholder="AAAA-MM-DD"
-            accessibilityLabel="Fecha del comprobante, AAAA-MM-DD"
-            onBeforeTextChange={(edit) => formatIsoDateBeforeChange(edit.text, edit.proposedText)}
-            onChangeText={(nextText) => {
-              setDate(nextText)
-              if (!affectsCashTouched && isValidISODateInput(nextText)) {
-                setAffectsCash(nextText >= state.anchorDateISO)
-              }
-              if (errors.date) setErrors((prev) => ({ ...prev, date: undefined }))
-            }}
             error={errors.date}
+            actions={[]}
+            open={false}
+            onToggle={() => {}}
+            onCalendar={() => {
+              titleInputRef.current?.blur()
+              setShowCalendar(true)
+            }}
           />
 
           <TextField
@@ -748,7 +754,39 @@ export function ComprobanteReviewScreen({ navigation, route }: ComprobanteReview
                 gap: spacing.md,
               }}
             >
-              {panelContent}
+              {showCalendar ? (
+                <View layout={{ gap: spacing.md }}>
+                  <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
+                    <BackToMovement
+                      label="Volver a la revisión"
+                      onPress={() => setShowCalendar(false)}
+                    />
+                    <Text
+                      color={colors.onSurface}
+                      fontSize={typography.titleMd.fontSize}
+                      lineHeight={typography.titleMd.lineHeight}
+                      fontWeight={typography.titleMd.fontWeight}
+                    >
+                      Elegir fecha
+                    </Text>
+                  </View>
+                  <MovementCalendar
+                    value={isValidISODateInput(date) ? date : todayISO}
+                    today={todayISO}
+                    onMonthChange={() => {}}
+                    onSelect={(nextDate) => {
+                      setDate(nextDate)
+                      if (!affectsCashTouched && isValidISODateInput(nextDate)) {
+                        setAffectsCash(nextDate >= state.anchorDateISO)
+                      }
+                      if (errors.date) setErrors((prev) => ({ ...prev, date: undefined }))
+                      setShowCalendar(false)
+                    }}
+                  />
+                </View>
+              ) : (
+                panelContent
+              )}
             </ScrollViewContent>
           </ScrollView>
         ) : (
@@ -763,7 +801,7 @@ export function ComprobanteReviewScreen({ navigation, route }: ComprobanteReview
           </View>
         )}
 
-        {item.status === 'review' ? (
+        {item.status === 'review' && !showCalendar ? (
           <View style={{ background: colors.surface }}>
             <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
             <View

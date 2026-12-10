@@ -738,6 +738,7 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
               <TextField
                 label="Cuotas"
                 value={installmentsText}
+                keyboardType="numeric"
                 placeholder="1"
                 accessibilityLabel="Número de cuotas, entre 1 y 120"
                 onBeforeTextChange={(edit) => edit.proposedText.replace(/[^\d]/g, '').slice(0, 3)}
@@ -834,6 +835,7 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
                   <TextField
                     label="Primer pago"
                     value={semimonthlyDayA}
+                    keyboardType="numeric"
                     placeholder="15"
                     accessibilityLabel="Día del primer pago, entre 1 y 31"
                     onBeforeTextChange={handleBeforeDayChange}
@@ -857,6 +859,7 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
                   <TextField
                     label="Segundo pago"
                     value={semimonthlyDayB}
+                    keyboardType="numeric"
                     placeholder="30"
                     accessibilityLabel="Día del segundo pago, entre 1 y 31"
                     onBeforeTextChange={handleBeforeDayChange}
@@ -896,6 +899,7 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
                 <TextField
                   label="Día del mes"
                   value={day}
+                  keyboardType="numeric"
                   placeholder="15"
                   accessibilityLabel="Día del mes, entre 1 y 31"
                   onBeforeTextChange={handleBeforeDayChange}

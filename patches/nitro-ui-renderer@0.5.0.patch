@@ -440,7 +440,7 @@ index dddd9caf2c9c9981fb8ea73f9e1edef44eea9aa6..99199b0d1a078f48f4cb98cb37b834d1
    internal fun acceptedText(current: String, proposed: String): String {
      if (applyingText || compositionStart != null || markedRange != null) return proposed
      return decideEdit?.invoke(current, proposed) ?: proposed
-@@ -128,13 +165,28 @@ private class DecisionEditable(source: CharSequence, private val editor: NativeT
+@@ -128,13 +165,32 @@ private class DecisionEditable(source: CharSequence, private val editor: NativeT
      try {
        if (accepted == proposed) return super.replace(start, end, source, sourceStart, sourceEnd)
        super.replace(0, length, accepted, 0, accepted.length)
@@ -448,8 +448,13 @@ index dddd9caf2c9c9981fb8ea73f9e1edef44eea9aa6..99199b0d1a078f48f4cb98cb37b834d1
        val editEnd = start + sourceEnd - sourceStart
 -      val caret = (editEnd + lengthChange).coerceIn(0, accepted.length)
 +      val caret = mapCaret(proposed, accepted, editEnd)
-       Selection.setSelection(this, caret)
-+      editor.preserveTransformedCaret(caret)
+-      Selection.setSelection(this, caret)
++      // NumberKeyListener (numeric/decimal input types) drives edits through
++      // replace() on key-down and can shrink the text again before this runs;
++      // never ask Selection for a caret past the current end.
++      val clampedCaret = caret.coerceAtMost(length)
++      Selection.setSelection(this, clampedCaret)
++      editor.preserveTransformedCaret(clampedCaret)
        return this
      } finally {
        editor.endMutation()

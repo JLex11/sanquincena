@@ -1,8 +1,14 @@
 import { useNavigation } from 'nitro-ui-navigation'
 import { Text, View } from 'nitro-ui-renderer'
 import { useState } from 'react'
-import { MoneyInput } from '../../components/MoneyInput'
-import { Button, Card, EmptyStateCard, SheetFormLayout, ToggleSwitch } from '../../components/ui'
+import {
+  Button,
+  Card,
+  EmptyStateCard,
+  SheetFormLayout,
+  TextField,
+  ToggleSwitch,
+} from '../../components/ui'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { calculateFinalSettlement } from '../../domain/payroll/calculate'
 import { buildPayrollInputs } from '../../domain/payroll/resolve'
@@ -137,11 +143,14 @@ export function LiquidacionSheet() {
             onValueChange={setIncludePending}
           />
           {includePending ? (
-            <MoneyInput
+            <TextField
               label="Días de salario pendientes"
-              value={pendingDays}
-              onChangeValue={setPendingDays}
+              value={pendingDays === 0 ? '' : String(pendingDays)}
+              placeholder="0"
+              keyboardType="numeric"
+              onBeforeTextChange={(edit) => edit.proposedText.replace(/[^\d]/g, '').slice(0, 3)}
               hint="Se calcula con el salario mensual ÷ 30."
+              onChangeText={(value) => setPendingDays(Math.max(0, Number.parseInt(value, 10) || 0))}
             />
           ) : null}
 

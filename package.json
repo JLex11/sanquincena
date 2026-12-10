@@ -19,7 +19,8 @@
     "app-haptics": "workspace:*",
     "app-homewidget": "workspace:*",
     "app-reminders": "workspace:*",
-    "app-backdropblur": "workspace:*"
+    "app-backdropblur": "workspace:*",
+    "app-textinputkeyboard": "workspace:*"
   },
   "workspaces": [
     "Modules/*"
