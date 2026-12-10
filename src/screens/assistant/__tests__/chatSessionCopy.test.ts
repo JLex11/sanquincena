@@ -1,6 +1,12 @@
 import { describe, expect, test } from 'bun:test'
 import { parseChatMessage } from '../../../domain/chat/parse'
-import { hasUsefulParse, missingSlotCopy } from '../chatSessionCopy'
+import {
+  clarifyChipOptions,
+  clarifySlotPlaceholder,
+  hasUsefulParse,
+  missingSlotCopy,
+  unavailableIntentCopy,
+} from '../chatSessionCopy'
 
 const options = { todayISO: '2026-12-04' }
 
@@ -18,6 +24,44 @@ describe('hasUsefulParse', () => {
   test('falls back to a minimum length for unknown titles', () => {
     expect(hasUsefulParse(parseChatMessage('abcdefg', options), 'abcdefg')).toBe(false)
     expect(hasUsefulParse(parseChatMessage('abcdefgh', options), 'abcdefgh')).toBe(true)
+  })
+})
+
+describe('clarifyChipOptions', () => {
+  test('offers relative dates for a missing start date', () => {
+    expect(clarifyChipOptions('startDate').map((chip) => chip.label)).toEqual([
+      'Hoy',
+      'Ayer',
+      'Mañana',
+    ])
+    expect(clarifyChipOptions('startDate').map((chip) => chip.insertText)).toEqual([
+      'hoy',
+      'ayer',
+      'mañana',
+    ])
+  })
+
+  test('offers a one-off, monthly and semimonthly choice for frequency', () => {
+    expect(clarifyChipOptions('frequency').map((chip) => chip.label)).toEqual([
+      'Una vez',
+      'Cada mes',
+      'Quincenal',
+    ])
+  })
+
+  test('amount and title focus the composer with a slot placeholder', () => {
+    expect(clarifyChipOptions('amount')[0]?.insertText).toBeUndefined()
+    expect(clarifyChipOptions('amount')[0]?.placeholder).toBe('Ej.: 45 mil')
+    expect(clarifyChipOptions('title')[0]?.placeholder).toBe('Ej.: almuerzo')
+    expect(clarifySlotPlaceholder('amount')).toContain('45')
+  })
+})
+
+describe('unavailableIntentCopy', () => {
+  test('does not contradict the transfer handoff card', () => {
+    const copy = unavailableIntentCopy('transfer_pockets')
+    expect(copy.title).not.toContain('Todavía no puedo transferir')
+    expect(copy.body).toContain('cuánto')
   })
 })
 

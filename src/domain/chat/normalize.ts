@@ -123,6 +123,33 @@ export function hasWordAt(text: string, word: string, index: number): boolean {
   return !/[a-z0-9]/.test(before) && !/[a-z0-9]/.test(after)
 }
 
+/**
+ * Affirmative "sí" vs conditional "si". Normalization strips the accent and
+ * the comma, so the raw text carries the evidence: an accented "sí" is
+ * always affirmative, and a leading unaccented "si" followed by a past-tense
+ * recording verb ("si gasté 20 mil…") reads as that same affirmation once
+ * the input is normalized. Either reading is vetoed by a question mark or a
+ * hypothetical consequence ("¿cuánto me queda libre?"), which keeps a real
+ * conditional ("si gasto 200 mil… cuánto me queda") a what-if.
+ */
+const AFFIRMATIVE_PAST_RE =
+  /\bsi\s+(?:me\s+)?(?:gaste|pague|compre|recibi|ingrese|cobre|vendi|gane|saque|abone|merque|tanquee|recargue|solte|mecatie|corone|pagaron|consignaron|cobraron|pasaron|llego)\b/
+const HYPOTHETICAL_CONSEQUENCE_RE =
+  /\b(?:cuanto|cuanta|cuantos|cuantas|me\s+alcanza|me\s+queda|podre|podras|podria|voy\s+a\s+poder|que\s+pasa\s+si|en\s+caso\s+de|como\s+quedo|como\s+quedaria)\b/
+
+export function isAffirmativeSi(rawInput: string, normalizedText?: string): boolean {
+  const normalized = (normalizedText ?? normalizeText(rawInput).text).trim()
+  const leadingSi =
+    /^(?:y\s+)?si\b/.test(normalized) ||
+    /^(?:oye|hola|bueno|ah)\s+(?:y\s+)?si\b/.test(normalized)
+  if (!leadingSi) return false
+  if (/[?¿]/.test(rawInput)) return false
+  if (HYPOTHETICAL_CONSEQUENCE_RE.test(normalized)) return false
+  const decomposed = rawInput.normalize('NFD')
+  if (/\bsi\u0301/.test(decomposed) || /\bsí\b/i.test(rawInput)) return true
+  return AFFIRMATIVE_PAST_RE.test(normalized)
+}
+
 /** Fast path for phrases that are already lowercase and accent-free. */
 export function normalizePhrase(phrase: string): string {
   if (NORMALIZED_PHRASE_RE.test(phrase)) return phrase.trim()

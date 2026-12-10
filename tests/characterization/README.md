@@ -1,5 +1,7 @@
 # Pruebas de caracterización (red de seguridad)
 
+> **Re-baseline de chat (query lane):** el golden `chat.json` se regeneró desde el repo para el nuevo contrato de consultas: `movementKind` ya no se adjunta a kinds que no lo consumen (debts, balance, yields…; un verbo de gasto como «debo» no debe filtrarse a esas specs) y un registro con fecha futura explícita («anota arriendo… el 5 de enero») ya no promueve el candidato `mark_paid` contra la ocurrencia futura de la regla. `baseline.test.ts` lo excluye, igual que `receipt.json` y `storage.json`.
+
 > **Re-baseline de receipts (perfiles de banco):** los perfiles Nequi, Nu, Daviplata,
 > Davivienda, Banco de Bogotá y Sistecrédito identifican capturas que antes caían en
 > `generic`. La confianza de esas capturas sube (p. ej. 0,54 → 0,84) y la clave de

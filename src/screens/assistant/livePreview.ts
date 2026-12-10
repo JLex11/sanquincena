@@ -76,6 +76,18 @@ export function livePreviewModel(answer: ChatAnswer): LivePreviewModel | null {
         amount: answer.total,
         caption: plural(answer.rows.length, 'cuenta por cobrar', 'cuentas por cobrar'),
       }
+    case 'inbox':
+      return {
+        title: answer.title,
+        overline: answer.caption,
+        caption: plural(answer.total, 'mensaje', 'mensajes'),
+      }
+    case 'receipts':
+      return {
+        title: answer.title,
+        overline: answer.caption,
+        caption: plural(answer.total, 'comprobante', 'comprobantes'),
+      }
     case 'projection':
       return {
         title: answer.title,

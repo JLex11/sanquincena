@@ -1,10 +1,78 @@
 import { addDaysISO, daysInMonth } from '../../format'
 import { hasAnyPhrase } from '../lexicon'
-import { normalizeText, tokenizeNormalized, type NormalizedToken } from '../normalize'
+import { isAffirmativeSi, normalizeText, tokenizeNormalized, type NormalizedToken } from '../normalize'
 import { segmentGluedText } from '../segment'
 import type { ParsedEntities } from '../types'
+import { previousPeriodFor } from './comparison'
 import { parseQueryPeriod } from './period'
 import type { QueryKind, QueryPeriod, QueryScope, QuerySpec } from './types'
+
+const SAFE_TO_SPEND_MARKERS = [
+  'cuanto me queda libre',
+  'me queda libre',
+  'queda libre',
+  'cuanto me queda pa gastar',
+  'me queda pa gastar',
+  'pa gastar',
+  'cuanto puedo gastar',
+  'puedo gastar hoy',
+  'puedo gastar',
+  'plata libre',
+  'disponible hoy',
+  'disponible para gastar',
+  'disponible esta quincena',
+  'libre para gastar',
+] as const
+
+const PAYDAY_MARKERS = [
+  'cuando me pagan',
+  'cuando pagan',
+  'cuando me llega',
+  'cuando me llega la plata',
+  'cuando recibo',
+  'cuando me consignan',
+  'cuando consignan',
+] as const
+
+const NET_MARKERS = ['neto', 'diferencia', 'flujo'] as const
+
+const SAVINGS_MARKERS = ['ahorre', 'ahorrado', 'ahorrando', 'ahorro este mes', 'cuanto ahorre', 'cuanto he ahorrado', 'guarde en ahorros', 'ahorros del mes'] as const
+
+const AVERAGE_DAILY_MARKERS = ['promedio diario', 'promedio por dia', 'promedio al dia'] as const
+
+const LARGEST_EXPENSE_MARKERS = [
+  'gasto mas grande',
+  'mayor gasto',
+  'compra mas grande',
+  'gasto mas costoso',
+  'compra mas costosa',
+] as const
+
+const EXTRA_QUERY_SIGNALS = [
+  ...SAFE_TO_SPEND_MARKERS,
+  'cuando me pagan',
+  'cuando pagan',
+  ...SAVINGS_MARKERS,
+  ...AVERAGE_DAILY_MARKERS,
+  ...LARGEST_EXPENSE_MARKERS,
+  'promedio',
+] as const
+
+const TYPO_FIXES: ReadonlyArray<readonly [RegExp, string]> = [
+  [/\bcunto\b/g, 'cuanto'],
+  [/\bcuato\b/g, 'cuanto'],
+  [/\bcmo\b/g, 'como'],
+  [/\bdevo\b/g, 'debo'],
+  [/\bqe\b/g, 'que'],
+  [/\bq\b/g, 'que'],
+]
+
+/** Tolerates the common aborted-keystroke spellings of the query markers. */
+export function fixQueryTypos(text: string): string {
+  let result = text
+  for (const [pattern, replacement] of TYPO_FIXES) result = result.replace(pattern, replacement)
+  return result
+}
 
 const BREAKDOWN_MARKERS = [
   'en que',
@@ -51,6 +119,10 @@ const UPCOMING_MARKERS = [
   'que vienen',
   'pagos vienen',
   'que se viene',
+  'sigue pendiente',
+  'siguen pendientes',
+  'queda pendiente',
+  'quedan pendientes',
   'proximos pagos',
   'proximo pago',
 ] as const
@@ -97,6 +169,51 @@ const YIELD_MARKERS = [
   'cuanto gane por rendimiento',
 ] as const
 
+// Copilot briefing: a quincena/month status read, not a raw projection.
+const BRIEFING_MARKERS = [
+  'briefing',
+  'resumen de la quincena',
+  'resumen de quincena',
+  'resumen quincena',
+  'como voy esta quincena',
+  'como voy en esta quincena',
+  'como voy en la quincena',
+  'como voy este mes',
+  'como voy en el mes',
+  'como va esta quincena',
+  'como va la quincena',
+  'como va mi quincena',
+  'resumen de mi quincena',
+] as const
+
+// Payroll benefits. A bare "prima" with an amount is an income draft, so only
+// interrogative prima/prestaciones phrases become payroll queries.
+const PAYROLL_MARKERS = [
+  'prestaciones',
+  'cuando me llega la prima',
+  'cuando llega la prima',
+  'cuando me llega la prima de',
+  'cuanto me llega de prima',
+  'cuanto llega de prima',
+  'cuanto es mi prima',
+  'cuanto es la prima',
+  'prima de junio',
+  'prima de diciembre',
+] as const
+
+const GOAL_MARKERS = [
+  'mi meta',
+  'la meta',
+  'metas',
+  'meta de ahorro',
+  'progreso de la meta',
+  'cuanto me falta para la meta',
+  'como va mi meta',
+  'como va la meta',
+] as const
+
+const BUDGET_MARKERS = ['presupuesto', 'presupuestos'] as const
+
 const PENDING_PAYMENT_MARKERS = [
   'tengo que pagar',
   'que tengo que pagar',
@@ -113,6 +230,38 @@ const PAYMENT_COMMITMENT_MARKERS = [
   'deberia pagar',
   'deberia de pagar',
   'hay que pagar',
+] as const
+
+const INBOX_MARKERS = [
+  'bandeja',
+  'mensajes pendientes',
+  'mensaje pendiente',
+  'notificaciones pendientes',
+  'notificacion pendiente',
+  'mensajes por revisar',
+  'bandeja de entrada',
+  'mensaje sigue',
+  'mensajes siguen',
+  'mensaje queda',
+  'mensajes quedan',
+  'notificacion sigue',
+] as const
+
+const RECEIPT_MARKERS = [
+  'comprobantes por revisar',
+  'comprobante por revisar',
+  'comprobantes pendientes',
+  'comprobante pendiente',
+  'comprobantes tengo',
+  'que comprobantes',
+  'recibos por revisar',
+  'facturas por revisar',
+  'comprobante sigue',
+  'comprobantes siguen',
+  'comprobante queda',
+  'comprobantes quedan',
+  'recibo sigue',
+  'recibos siguen',
 ] as const
 
 const PAYMENT_QUERY_MARKERS = [
@@ -304,6 +453,12 @@ const EXPENSE_VERBS = [
   'gastar',
   'me costo',
   'se me fue',
+  'llevo gastado',
+  'llevo',
+  'me falta',
+  'falta',
+  'debo',
+  'devo',
 ] as const
 
 const INCOME_VERBS = [
@@ -324,6 +479,8 @@ const INCOME_VERBS = [
   'consigne',
   'vendi',
   'gane',
+  'me pagan',
+  'me consignan',
 ] as const
 
 const RECEIPT_EXPENSE_CONTEXT = [
@@ -363,6 +520,11 @@ export interface ParseQuerySpecOptions {
   alreadyNormalized?: boolean
   /** Tokens of the normalized text, shared with the caller. */
   tokens?: readonly NormalizedToken[]
+  /**
+   * Raw user text, when the normalized text alone lost evidence the query
+   * lane needs (the accent/comma of an affirmative "sí gasté…").
+   */
+  rawText?: string
 }
 
 function isBarePaymentCommitment(text: string): boolean {
@@ -372,6 +534,20 @@ function isBarePaymentCommitment(text: string): boolean {
 }
 
 function detectKind(text: string): QueryKind {
+  // A bare "bolsillos" asks for the pocket balances, not movements.
+  if (/^\s*bolsillos?\s*$/.test(text)) return 'balance'
+  if (hasAnyPhrase(text, INBOX_MARKERS)) return 'inbox'
+  if (hasAnyPhrase(text, RECEIPT_MARKERS)) return 'receipts'
+  // Copilot kinds first: a briefing beats projection/trend, payroll beats
+  // the generic payday reading, and goals/budgets beat movement fallbacks.
+  if (hasAnyPhrase(text, BRIEFING_MARKERS)) return 'briefing'
+  if (hasAnyPhrase(text, PAYROLL_MARKERS)) return 'payroll'
+  if (hasAnyPhrase(text, BUDGET_MARKERS)) return 'budgets'
+  if (hasAnyPhrase(text, GOAL_MARKERS) || /\bmetas?\b/.test(text)) return 'goals'
+  // Safe-to-spend must win over balance ("cuánto me queda libre" contains
+  // the balance marker "cuanto me queda").
+  if (hasAnyPhrase(text, SAFE_TO_SPEND_MARKERS)) return 'safe_to_spend'
+  if (hasAnyPhrase(text, PAYDAY_MARKERS)) return 'upcoming'
   if (hasAnyPhrase(text, TREND_MARKERS)) return 'trend'
   if (hasAnyPhrase(text, YIELD_MARKERS)) return 'yields'
   if (hasAnyPhrase(text, BREAKDOWN_MARKERS)) return 'breakdown'
@@ -404,6 +580,12 @@ function detectMovementKind(
     return 'expense'
   }
 
+  // "¿cuándo me pagan?" is payday income unless an expense noun says otherwise.
+  if (hasAnyPhrase(text, PAYDAY_MARKERS)) {
+    const expenseContext = ['arriendo', 'renta', 'servicios', 'factura', 'luz', 'agua', 'internet']
+    return expenseContext.some((word) => tokens.has(word)) ? 'expense' : 'income'
+  }
+
   if (hasAnyPhrase(text, INCOME_VERBS)) return 'income'
   if (hasAnyPhrase(text, EXPENSE_VERBS)) return 'expense'
   return undefined
@@ -414,7 +596,18 @@ function detectScope(
   text: string,
   defaultScope: QueryScope,
 ): QueryScope | undefined {
-  if (kind === 'balance' || kind === 'debts' || kind === 'receivables' || kind === 'yields') {
+  if (
+    kind === 'balance' ||
+    kind === 'safe_to_spend' ||
+    kind === 'debts' ||
+    kind === 'receivables' ||
+    kind === 'yields' ||
+    kind === 'briefing' ||
+    kind === 'what_if' ||
+    kind === 'goals' ||
+    kind === 'payroll' ||
+    kind === 'budgets'
+  ) {
     return undefined
   }
   if (hasAnyPhrase(text, PAID_MARKERS)) return 'paid'
@@ -487,11 +680,30 @@ function resolvePeriod(
   todayISO: string,
   horizonDays: number | undefined,
 ): QueryPeriod | undefined {
-  if (kind === 'balance' || kind === 'debts' || kind === 'receivables') return undefined
+  if (
+    kind === 'balance' ||
+    kind === 'safe_to_spend' ||
+    kind === 'debts' ||
+    kind === 'receivables' ||
+    kind === 'what_if' ||
+    kind === 'goals' ||
+    kind === 'payroll' ||
+    kind === 'budgets'
+  )
+    return undefined
 
   const defaultDirection = kind === 'upcoming' ? 'future' : 'current'
   // Callers pass text that normalizeQueryText already produced.
   const parsed = parseQueryPeriod(text, todayISO, defaultDirection, true)
+
+  // A briefing over "este mes" keeps the projection convention: the full
+  // month period, extended past today (the answer itself is period-free).
+  if (kind === 'briefing') {
+    if (parsed === null || isCurrentMonthToDate(parsed, todayISO)) {
+      return fullMonthPeriod(todayISO)
+    }
+    return parsed
+  }
 
   // A projection looks forward to the end of the month. Period parsing clamps
   // "este mes" to today for spending queries, so extend that one case.
@@ -505,6 +717,21 @@ function resolvePeriod(
   if (kind === 'upcoming') {
     if (parsed === null) return nextDaysPeriod(todayISO, horizonDays ?? 30)
     if (isCurrentMonthToDate(parsed, todayISO)) return fullMonthPeriod(todayISO)
+    // Never truncate a future-facing period at today: extend current windows
+    // (week, quincena, year) to their full span.
+    if (parsed.id === 'this_week') {
+      return { ...parsed, endISO: addDaysISO(parsed.startISO, 6) }
+    }
+    if (parsed.id === 'this_semimonth') {
+      const year = Number.parseInt(parsed.startISO.slice(0, 4), 10)
+      const month = Number.parseInt(parsed.startISO.slice(5, 7), 10)
+      const startDay = Number.parseInt(parsed.startISO.slice(8, 10), 10)
+      const endDay = startDay === 1 ? 15 : daysInMonth(year, month)
+      return { ...parsed, endISO: parsed.startISO.slice(0, 8) + String(endDay).padStart(2, '0') }
+    }
+    if (parsed.id === 'this_year') {
+      return { ...parsed, endISO: parsed.startISO.slice(0, 4) + '-12-31' }
+    }
     return parsed
   }
   if (parsed !== null) return parsed
@@ -520,6 +747,97 @@ function detectGrouping(text: string, kind: QueryKind): QuerySpec['grouping'] {
   return 'none'
 }
 
+function barePreviousReference(text: string): boolean {
+  return /^(?:la\s+|el\s+)?(?:pasada|anterior|previa)$/.test(text.trim())
+}
+
+/** Parses an explicit "X vs Y" comparison before the single-period default. */
+function explicitComparisonPeriods(
+  text: string,
+  todayISO: string,
+): { period?: QueryPeriod; comparePeriod?: QueryPeriod } {
+  const match = /\b(?:vs\.?|versus)\b/.exec(text)
+  if (match === null) return {}
+  const left = text.slice(0, match.index).trim()
+  const right = text.slice(match.index + match[0].length).trim()
+  if (left === '' || right === '') return {}
+
+  const leftPeriod = parseQueryPeriod(left, todayISO, 'current', true)
+  let rightPeriod = parseQueryPeriod(right, todayISO, 'past', true)
+  // "esta quincena vs la pasada": the bare shorthand borrows its unit from the left side.
+  if (rightPeriod === null && barePreviousReference(right) && leftPeriod !== null) {
+    rightPeriod = previousPeriodFor(leftPeriod, todayISO)
+  }
+  if (rightPeriod === null) {
+    return leftPeriod !== null ? { period: leftPeriod } : {}
+  }
+  return {
+    ...(leftPeriod !== null ? { period: leftPeriod } : {}),
+    comparePeriod: rightPeriod,
+  }
+}
+
+function detectMeasure(text: string): QuerySpec['measure'] | undefined {
+  if (hasAnyPhrase(text, AVERAGE_DAILY_MARKERS)) return 'average_daily'
+  if (hasAnyPhrase(text, LARGEST_EXPENSE_MARKERS)) return 'largest_expense'
+  if (hasAnyPhrase(text, SAVINGS_MARKERS)) return 'savings'
+  return undefined
+}
+interface WhatIfDetection {
+  amount: number
+  mode: 'expense' | 'income' | 'debt_payment'
+  debtName?: string
+}
+
+/**
+ * Hypothetical spend/pay phrasing with an amount («si gasto 200 mil…»,
+ * «y si pago 300k a la tarjeta», «me alcanza si pago 120k…»). Without an
+ * amount there is nothing to simulate, so detection returns null and the
+ * phrase keeps its previous hypothetical/unknown reading.
+ */
+function detectWhatIf(
+  text: string,
+  entities: ParsedEntities,
+  affirmativeSi = false,
+): WhatIfDetection | null {
+  // "sí, gasté 20 mil…" registers an expense; it is not a simulation.
+  if (affirmativeSi) return null
+  const hypothetical =
+    /^\s*(?:y\s+)?si\b/.test(text) ||
+    /\bsi\s+(?:gasto|gastas|gastaste|pago|pagas|pague|compro|compras|compre|recibo|recibes|llego|me\s+llega|me\s+queda|tengo|ahorro|ahorras|abono|abonas|gano)\b/.test(
+      text,
+    ) ||
+    /\bme\s+alcanza\s+si\b/.test(text) ||
+    /\bque\s+pasa\s+si\b/.test(text) ||
+    /\by\s+si\b/.test(text)
+  if (!hypothetical) return null
+
+  const amountEntity =
+    entities.amounts.find((item) => !item.ambiguous) ?? entities.amounts[0]
+  if (amountEntity === undefined) return null
+  const amount = Math.round(amountEntity.ambiguous ? amountEntity.value * 1_000 : amountEntity.value)
+  if (!Number.isFinite(amount) || amount <= 0) return null
+
+  const paysDebt =
+    /\b(?:pago|pagas|pague|abono|abonas|abone)\b/.test(text) &&
+    /\b(?:tarjeta|deuda|credito|prestamo)\b/.test(text)
+  if (paysDebt) {
+    const debtWord = /\b(tarjeta|credito|deuda|prestamo)\b/.exec(text)?.[1]
+    return {
+      amount,
+      mode: 'debt_payment',
+      ...(debtWord !== undefined ? { debtName: debtWord } : {}),
+    }
+  }
+
+  const receives =
+    /\b(?:recibo|recibes|gano|ganas|me\s+llega|me\s+pagan|me\s+consignan)\b/.test(text) &&
+    !/\b(?:gasto|gastas|pago|pagas|compro|compras)\b/.test(text)
+  if (receives) return { amount, mode: 'income' }
+
+  return { amount, mode: 'expense' }
+}
+
 /** Converts a query intent plus its entities into an executable query spec. */
 export function parseQuerySpec(
   text: string,
@@ -528,40 +846,156 @@ export function parseQuerySpec(
   defaultScope: QueryScope = 'paid',
   options?: ParseQuerySpecOptions,
 ): QuerySpec | null {
-  const normalized = options?.alreadyNormalized ? text : normalizeQueryText(text)
+  const baseNormalized = options?.alreadyNormalized ? text : normalizeQueryText(text)
+  const normalized = fixQueryTypos(baseNormalized)
   const tokenTexts =
-    options?.tokens !== undefined
+    options?.tokens !== undefined && normalized === baseNormalized
       ? new Set(options.tokens.map((token) => token.text))
       : undefined
 
-  // "debo pagar el arriendo" is a movement, not a query. Only an explicit
-  // interrogative ("cuánto tengo que pagar") turns it into one.
-  if (isBarePaymentCommitment(normalized)) return null
+  const affirmativeSi = isAffirmativeSi(options?.rawText ?? text, normalized)
+  const whatIf = detectWhatIf(normalized, entities, affirmativeSi)
 
-  // A sentence that carries an amount and no query marker is a registration.
-  if (entities.amounts.length > 0 && !hasAnyPhrase(normalized, STRICT_QUERY_MARKERS)) {
-    return null
+  // A single-token input naming a category, a pocket or a goal ("comida",
+  // "transporte", "meta", "bolsillos") is already classified as a query by
+  // intent.ts; it must yield a valid spec here instead of a dead null.
+  const bareToken = tokenizeNormalized(normalized)[0]?.text ?? ''
+  const isSingleToken = tokenizeNormalized(normalized).length === 1
+  const isBareEntityQuery =
+    isSingleToken &&
+    (entities.categories.length > 0 ||
+      entities.pockets.length > 0 ||
+      bareToken === 'meta' ||
+      bareToken === 'metas' ||
+      bareToken === 'bolsillo' ||
+      bareToken === 'bolsillos')
+
+  // Pending-triage questions carry no financial signal, so they resolve
+  // before the guards below; the engine reads them from the triage snapshot.
+  if (whatIf === null) {
+    if (hasAnyPhrase(normalized, INBOX_MARKERS)) return { kind: 'inbox' }
+    if (hasAnyPhrase(normalized, RECEIPT_MARKERS)) return { kind: 'receipts' }
   }
 
-  if (!hasAnyPhrase(normalized, QUERY_SIGNALS)) return null
+  // A what-if carries its own signal (conditional verb + amount), so it must
+  // not be rejected by the registration/query-marker guards below.
+  if (whatIf === null) {
+    // "debo pagar el arriendo" is a movement, not a query. Only an explicit
+    // interrogative ("cuánto tengo que pagar") turns it into one.
+    if (isBarePaymentCommitment(normalized)) return null
 
-  const kind = detectKind(normalized)
+    // A sentence that carries an amount and no query marker is a registration.
+    if (
+      entities.amounts.length > 0 &&
+      !hasAnyPhrase(normalized, STRICT_QUERY_MARKERS) &&
+      !hasAnyPhrase(normalized, EXTRA_QUERY_SIGNALS)
+    ) {
+      return null
+    }
+
+    if (
+      !isBareEntityQuery &&
+      !hasAnyPhrase(normalized, QUERY_SIGNALS) &&
+      !hasAnyPhrase(normalized, EXTRA_QUERY_SIGNALS) &&
+      !hasAnyPhrase(normalized, BRIEFING_MARKERS) &&
+      !hasAnyPhrase(normalized, PAYROLL_MARKERS) &&
+      !hasAnyPhrase(normalized, BUDGET_MARKERS) &&
+      !hasAnyPhrase(normalized, GOAL_MARKERS) &&
+      // A pending-payment phrase («qué sigue pendiente», «qué tengo
+      // pendiente») is itself the signal; detectKind maps it to upcoming.
+      !hasAnyPhrase(normalized, PENDING_PAYMENT_MARKERS)
+    ) {
+      return null
+    }
+  }
+
+  let kind: QueryKind = whatIf !== null ? 'what_if' : detectKind(normalized)
+  const measure = detectMeasure(normalized)
+  if (
+    measure !== undefined &&
+    (kind === 'movements' || kind === 'breakdown' || kind === 'events')
+  ) {
+    kind = 'movements'
+  }
   const horizonDays = detectHorizonDays(normalized)
-  const movementKind = detectMovementKind(normalized, entities, tokenTexts)
-  const category = entities.categories[0]?.category
+  const detectedMovementKind = detectMovementKind(normalized, entities, tokenTexts)
+  // A goals query can name its goal in words ("mi meta de carro"); carry
+  // that name as the spec category so buildGoals can partial-match it
+  // against real titles (or clarify listing them) instead of guessing.
+  const goalNameCategory = (() => {
+    if (kind !== 'goals') return undefined
+    const words = tokenizeNormalized(normalized).map((token) => token.text)
+    const metaIndex = words.lastIndexOf('meta') !== -1 ? words.lastIndexOf('meta') : words.lastIndexOf('metas')
+    if (metaIndex === -1) return undefined
+    let cursor = metaIndex + 1
+    if (words[cursor] === 'de' || words[cursor] === 'del') cursor += 1
+    const stopWords = new Set(['este', 'esta', 'hoy', 'mes', 'quincena', 'actual'])
+    const collected: string[] = []
+    while (
+      cursor < words.length &&
+      collected.length < 3 &&
+      !stopWords.has(words[cursor]!)
+    ) {
+      collected.push(words[cursor]!)
+      cursor += 1
+    }
+    if (collected.length === 0) return undefined
+    const name = collected.join(' ')
+    return name.charAt(0).toUpperCase() + name.slice(1)
+  })()
+  const category = goalNameCategory ?? entities.categories[0]?.category
+  // A bare category noun ("comida") names expense movements of that
+  // category (or income for the Ingresos category), never a net clarify.
+  const bareCategoryMovementKind =
+    isBareEntityQuery && kind === 'movements' && category !== undefined
+      ? category.toLowerCase() === 'ingresos'
+        ? ('income' as const)
+        : ('expense' as const)
+      : undefined
+  const movementKind =
+    measure === 'largest_expense'
+      ? 'expense'
+      : (detectedMovementKind ?? bareCategoryMovementKind)
+  // movementKind only feeds movement-consuming builders (movements,
+  // breakdown, trend, events, upcoming). Carrying it on debts/balance/
+  // yields/... specs would leak an expense verb ("debo", "llevo") into
+  // answers that ignore it and change their serialized query.
+  const movementKindApplies =
+    kind === 'movements' ||
+    kind === 'breakdown' ||
+    kind === 'trend' ||
+    kind === 'events' ||
+    kind === 'upcoming'
   const pocketId = entities.pockets[0]?.pocketId
   const scope = detectScope(kind, normalized, defaultScope)
-  const period = resolvePeriod(kind, normalized, todayISO, horizonDays)
+  const comparison = explicitComparisonPeriods(normalized, todayISO)
+  const period =
+    comparison.period ?? resolvePeriod(kind, normalized, todayISO, horizonDays)
   const grouping = detectGrouping(normalized, kind)
+  const explicitNet = hasAnyPhrase(normalized, NET_MARKERS) ? true : undefined
 
   return {
     kind,
     ...(period !== undefined ? { period } : {}),
-    ...(movementKind !== undefined ? { movementKind } : {}),
+    ...(movementKind !== undefined && movementKindApplies ? { movementKind } : {}),
     ...(category !== undefined ? { category } : {}),
     ...(pocketId !== undefined ? { pocketId } : {}),
     ...(horizonDays !== undefined || kind === 'upcoming' ? { horizonDays: horizonDays ?? 30 } : {}),
     grouping,
     ...(scope !== undefined ? { scope } : {}),
+    ...(explicitNet !== undefined ? { explicitNet } : {}),
+    ...(measure !== undefined ? { measure } : {}),
+    ...(comparison.comparePeriod !== undefined
+      ? { comparePeriod: comparison.comparePeriod }
+      : {}),
+    ...(whatIf !== null
+      ? {
+          whatIfAmount: whatIf.amount,
+          hypotheticalAmount: whatIf.amount,
+          whatIfMode: whatIf.mode,
+          hypotheticalMode: whatIf.mode,
+          ...(whatIf.debtName !== undefined ? { debtName: whatIf.debtName } : {}),
+        }
+      : {}),
   }
 }

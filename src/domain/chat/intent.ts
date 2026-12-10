@@ -1,6 +1,6 @@
 import { OPERATING_POCKET_ID } from '../pockets'
 import { hasAnyPhrase } from './lexicon'
-import { normalizeText, tokenizeNormalized, type NormalizedToken } from './normalize'
+import { isAffirmativeSi, normalizeText, tokenizeNormalized, type NormalizedToken } from './normalize'
 import type { ChatIntent, ParsedEntities } from './types'
 
 export type IntentReason =
@@ -11,6 +11,8 @@ export type IntentReason =
   | 'query_projection'
   | 'query_debts'
   | 'query_receivables'
+  | 'query_inbox'
+  | 'query_receipts'
   | 'query_upcoming'
   | 'query_movements'
   | 'transfer'
@@ -19,6 +21,9 @@ export type IntentReason =
   | 'amount_without_kind'
   | 'content_only'
   | 'negated'
+  | 'hypothetical'
+  | 'hypothetical_query'
+  | 'copilot_query'
   | 'empty'
 
 export interface IntentDecision {
@@ -92,6 +97,24 @@ const INTERROGATIVE_MARKERS = [
   'intereses generados',
   'cuanto gane de rendimiento',
   'cuanto gane por rendimiento',
+  'cuanto vale',
+  'cuanto cuesta',
+  'que vale',
+  'que cuesta',
+  'en que categoria',
+  'que categoria',
+  'en que va',
+  'en que estado va',
+  'cmo voy',
+  'cmo ando',
+  'en q se me fue',
+  'en q gaste',
+  'q tengo q pagar',
+  'q debo pagar',
+  'q me queda',
+  'que me queda',
+  'cuanto puedo gastar',
+  'puedo gastar',
 ] as const
 
 const BALANCE_MARKERS = [
@@ -101,9 +124,15 @@ const BALANCE_MARKERS = [
   'cuanta plata me queda',
   'cuanto me queda',
   'saldo',
+  'plata libre',
+  'cuanto puedo gastar',
+  'puedo gastar',
+  'q me queda',
+  'que me queda',
 ] as const
 const PROJECTION_MARKERS = [
   'como voy',
+  'cmo voy',
   'como ando',
   'como quedo',
   'como quedaria',
@@ -145,6 +174,10 @@ const UPCOMING_MARKERS = [
   'que vienen',
   'pagos vienen',
   'que se viene',
+  'sigue pendiente',
+  'siguen pendientes',
+  'queda pendiente',
+  'quedan pendientes',
 ] as const
 
 // A bare noun is a query, not a half-filled movement. "gastos" asks for the
@@ -194,12 +227,24 @@ const BARE_QUERIES: Record<string, ChatIntent> = {
   proyeccion: 'query_projection',
   grafica: 'query_projection',
   resumen: 'query_projection',
+  // Copilot bare nouns: briefing/status reads, not movement drafts.
+  briefing: 'query_projection',
+  'resumen quincena': 'query_projection',
+  prestaciones: 'query_projection',
+  meta: 'query_projection',
+  metas: 'query_projection',
   pagos: 'query_upcoming',
   deben: 'query_receivables',
   debes: 'query_receivables',
   'quien debe': 'query_receivables',
   'quien tiene': 'query_receivables',
   cobrar: 'query_receivables',
+  comida: 'query_movements',
+  transporte: 'query_movements',
+  bolsillos: 'query_balance',
+  bolsillo: 'query_balance',
+  'plata libre': 'query_balance',
+  categoria: 'query_movements',
 }
 
 function bareQueryIntent(
@@ -245,13 +290,35 @@ const RECEIVABLE_QUESTION_MARKERS = INTERROGATIVE_MARKERS.filter(
 const RECEIVABLE_STATEMENT_RE = /\bme\s+(?:deben?|quedo\s+debiendo|quedaron\s+debiendo)\b/
 
 const NEGATED_MOVEMENT_RE =
-  /\b(?:no\s+(?:me\s+)?(?:gaste|gasto|pague|pago|compre|compro|recibi|cobre|vendi|gane|ingrese|saque|abone|transferi|pase|preste|debo)|no\s+(?:los|las|lo|la)\s+(?:compre|pague|gaste)|casi\s+(?:me\s+)?(?:gasto|compro|pago|pierdo))\b/
+  /\b(?:no\s+(?:me\s+)?(?:(?:han|hayan)\s+)?(?:gaste|gasto|pague|pago|compre|compro|recibi|cobre|vendi|gane|ingrese|saque|abone|transferi|pase|preste|debo|consignaron|pasaron|transfirieron|devolvieron|giraron|reembolsaron|debieron|acreditaron|pagaron|consignado|pasado|transferido|devuelto|girado|reembolsado|acreditado|pagado)|no\s+(?:los|las|lo|la)\s+(?:compre|pague|gaste)|casi\s+(?:me\s+)?(?:gasto|compro|pago|pierdo))\b/
+
+// "3 cuotas de 100k de la tarjeta" states a debt in installments, not a movement.
+const CUOTA_DEBT_RE = /\b\d+\s+cuotas?\s+de\b/
+
+// Hypotheticals never execute: "si gasto ...", "voy a poder pagar ...",
+// "tengo plata para ..." describe a scenario, not a recorded movement.
+const HYPOTHETICAL_RE =
+  /\b(?:si\s+(?:me\s+)?(?:puedo\s+)?(?:gasto|gaste|pago|pague|pagar|compro|compre|comprar|tengo|recibo)|voy\s+a\s+poder\s+(?:pagar|gastar|comprar)|tengo\s+(?:(?:plata|dinero)\s+para|con\s+que\b))\b/
+
+// Copilot status reads that are not interrogative enough for the generic
+// query lane ("como va mi meta", "como va mi presupuesto de comida").
+const COPILOT_QUERY_RE =
+  /\b(?:como\s+va\s+(?:mi\s+|la\s+|el\s+|esta\s+|este\s+)?(?:meta|presupuesto|quincena|mes)|cuanto\s+me\s+falta\s+para\s+la\s+meta|progreso\s+de\s+(?:mi\s+|la\s+)?meta)\b/
+
+// Hypothetical phrasing that carries an amount the copilot can simulate.
+const HYPOTHETICAL_QUERY_RE =
+  /\b(?:si\s+(?:me\s+)?(?:puedo\s+)?(?:gasto|gaste|pago|pagas|pague|pagar|compro|compras|compre|tengo|recibo|recibes|abono|abonas)|me\s+alcanza\s+si|que\s+pasa\s+si|y\s+si\s+(?:gasto|pago|compro|recibo|abono))\b/
+
+// "me pagaron ya" without an amount asks whether the payment landed.
+const PAID_ALREADY_QUESTION_RE = /(?:^|\s)(?:me\s+pagaron\s+ya|ya\s+me\s+pagaron)\s*$/
 
 const NON_POCKET_TRANSFER_RE =
   /\b(?:le\s+(?:pase|pasa|transferi|transfiero|transfiere)|pase\s+por|comprando|gastando|pagando|(?:por|en)\s+(?:nequi|daviplata|breb|pse|efecty))\b/
 
+// Only an article followed by a pocket word is a pocket destination; "a la
+// mamá" (a person with an article) must read as a person transfer.
 const PERSON_TRANSFER_TARGET_RE =
-  /\b(?:pase|pasa|pasar|transferi|transfiere|transferir|transfiero|movi)\b[\s\S]*\ba\s+(?!la\b|el\b|mi\b|mis\b|ahorros?\b|remunerad[ao]\b|operativ[ao]\b|alcancia\b)[a-z]+/
+  /\b(?:pase|pasa|pasar|transferi|transfiere|transferir|transfiero|movi)\b[\s\S]*\ba\s+(?!(?:la|el|las|los|mi|mis)\s+(?:cuenta\s+)?(?:remunerad[ao]|operativ[ao]|ahorros?|alcancia)\b|ahorros?\b|remunerad[ao]\b|operativ[ao]\b|alcancia\b)[a-z]+/
 
 // "tengo que pagar el arriendo" describes a movement, not a query. Only an
 // explicit interrogative ("cuánto tengo que pagar") is a query.
@@ -276,6 +343,11 @@ const PAYMENT_QUERY_MARKERS = [
   'que tengo que pagar',
   'cuanto tengo que pagar',
   'cuanta tengo que pagar',
+  'que debo pagar',
+  'cuanto debo pagar',
+  'cuanta debo pagar',
+  'q debo pagar',
+  'q tengo q pagar',
 ] as const
 
 const PAYMENT_PENDING_MARKERS = [
@@ -286,6 +358,43 @@ const PAYMENT_PENDING_MARKERS = [
   'por pagar',
   'pendiente',
   'pendientes',
+  'que debo pagar',
+  'cuanto debo pagar',
+  'cuanta debo pagar',
+  'q tengo q pagar',
+  'q debo pagar',
+] as const
+
+const INBOX_MARKERS = [
+  'bandeja',
+  'mensajes pendientes',
+  'mensaje pendiente',
+  'notificaciones pendientes',
+  'notificacion pendiente',
+  'mensajes por revisar',
+  'bandeja de entrada',
+  'mensaje sigue',
+  'mensajes siguen',
+  'mensaje queda',
+  'mensajes quedan',
+  'notificacion sigue',
+] as const
+
+const RECEIPT_MARKERS = [
+  'comprobantes por revisar',
+  'comprobante por revisar',
+  'comprobantes pendientes',
+  'comprobante pendiente',
+  'comprobantes tengo',
+  'que comprobantes',
+  'recibos por revisar',
+  'facturas por revisar',
+  'comprobante sigue',
+  'comprobantes siguen',
+  'comprobante queda',
+  'comprobantes quedan',
+  'recibo sigue',
+  'recibos siguen',
 ] as const
 
 const TRANSFER_MARKERS = [
@@ -314,6 +423,14 @@ const TRANSFER_MARKERS = [
 ] as const
 
 function firstQueryIntent(text: string): IntentDecision | null {
+  // Pending-triage nouns win over money markers: "mensaje pendiente" is the
+  // inbox, not a pending payment.
+  if (hasAnyPhrase(text, INBOX_MARKERS)) {
+    return { intent: 'query_inbox', confidence: 0.85, reason: 'query_inbox' }
+  }
+  if (hasAnyPhrase(text, RECEIPT_MARKERS)) {
+    return { intent: 'query_receipts', confidence: 0.85, reason: 'query_receipts' }
+  }
   // "cuánto tengo que pagar" contains "cuánto tengo" but asks about payments,
   // so the balance marker must not swallow it.
   if (hasAnyPhrase(text, BALANCE_MARKERS) && !hasAnyPhrase(text, PAYMENT_PENDING_MARKERS)) {
@@ -374,6 +491,20 @@ function isPocketTransfer(text: string, entities: ParsedEntities): boolean {
   return true
 }
 
+export interface ClassifyIntentOptions {
+  /** Raw input ended in "?" (or opened with "¿"): a question, never a draft. */
+  isQuestion?: boolean
+  /** Raw user text, used to recover the "?" that normalization strips. */
+  rawText?: string
+}
+
+function hasQuestionMark(text: string, options?: ClassifyIntentOptions): boolean {
+  if (options?.isQuestion === true) return true
+  const raw = options?.rawText ?? text
+  const trimmed = raw.trim()
+  return trimmed.endsWith('?') || raw.includes('¿')
+}
+
 /**
  * Classifies the sentence from already-extracted entities. It is intentionally
  * deterministic and conservative: when in doubt it prefers creating a draft
@@ -383,9 +514,20 @@ export function classifyIntent(
   text: string,
   entities: ParsedEntities,
   tokens?: readonly NormalizedToken[],
+  options?: ClassifyIntentOptions,
 ): IntentDecision {
-  if (text.trim() === '') {
+  if (text.trim() === '' || text.replace(/[?¿]/g, '').trim() === '') {
     return { intent: 'unknown', confidence: 0, reason: 'empty' }
+  }
+
+  // A trailing "?" in the raw input turns even a payment verb into a question
+  // ("pagué el arriendo?" asks; "pagué el arriendo" pays). Normalization
+  // strips the mark, so parse.ts forwards it through options.
+  const isQuestion = hasQuestionMark(text, options)
+  if (isQuestion) {
+    const query = firstQueryIntent(text)
+    if (query) return query
+    return { intent: 'query_movements', confidence: 0.75, reason: 'query_movements' }
   }
 
   if (!isInterrogative(text) && NEGATED_MOVEMENT_RE.test(text)) {
@@ -406,6 +548,9 @@ export function classifyIntent(
   // not a query. "debo pagar el arriendo" has no amount, so it never reaches
   // here and keeps falling through to a movement draft.
   if (hasAmount && !hasKind) {
+    if (CUOTA_DEBT_RE.test(text) && !hasAnyPhrase(text, DEBT_QUESTION_MARKERS)) {
+      return { intent: 'create_debt', confidence: 0.7, reason: 'debt' }
+    }
     if (RECEIVABLE_STATEMENT_RE.test(text) && !hasAnyPhrase(text, RECEIVABLE_QUESTION_MARKERS)) {
       return { intent: 'create_receivable', confidence: 0.7, reason: 'receivable' }
     }
@@ -418,6 +563,30 @@ export function classifyIntent(
     const query = firstQueryIntent(text)
     if (query) return query
     return { intent: 'query_movements', confidence: 0.75, reason: 'query_movements' }
+  }
+
+  if (COPILOT_QUERY_RE.test(text)) {
+    return { intent: 'query_projection', confidence: 0.8, reason: 'copilot_query' }
+  }
+
+  if (!hasAmount && PAID_ALREADY_QUESTION_RE.test(text)) {
+    return { intent: 'query_movements', confidence: 0.75, reason: 'query_movements' }
+  }
+
+  // Affirmative "sí gasté…" (tilde in the raw text, or a past-tense
+  // recording verb right after a leading "si" with no question/consequence)
+  // registers the movement; only a real conditional is a what-if.
+  const affirmativeSi = isAffirmativeSi(options?.rawText ?? text, text)
+
+  // A hypothetical WITH an amount is answerable (what-if simulation), so it
+  // routes to the query lane where parseQuerySpec builds the simulation.
+  // Amount-less hypotheticals keep the unknown reading below.
+  if (hasAmount && !affirmativeSi && HYPOTHETICAL_QUERY_RE.test(text)) {
+    return { intent: 'query_projection', confidence: 0.8, reason: 'hypothetical_query' }
+  }
+
+  if (!affirmativeSi && HYPOTHETICAL_RE.test(text)) {
+    return { intent: 'unknown', confidence: 0, reason: 'hypothetical' }
   }
 
   if (hasAmount && isPocketTransfer(text, entities)) {

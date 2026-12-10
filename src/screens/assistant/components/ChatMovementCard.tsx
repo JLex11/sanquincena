@@ -3,15 +3,20 @@ import { type ReactNode, type RefObject, useRef } from 'react'
 import { Icon } from '../../../assets/icons'
 import { Card } from '../../../components/ui'
 import { useAccessibility } from '../../../components/ui/useAccessibility'
+import { usePressFeedback } from '../../../components/ui/usePressFeedback'
 import { useTheme } from '../../../theme/tokens'
-import type { MovementCardMetaPart, MovementCardModel } from './movementCard'
+import type {
+  MovementCardMetaPart,
+  MovementCardModel,
+  AssistantMovementCardModel,
+} from './movementCard'
 
 export type ChatCardTone = 'pending' | 'done' | 'muted'
 
 export interface ChatMovementCardProps {
   /** State line above the amount: «Registrar y pagar», «Registrado y pagado»… */
   overline: string
-  model: MovementCardModel
+  model: AssistantMovementCardModel | MovementCardModel
   tone: ChatCardTone
   viewRef?: RefObject<ViewRef | null>
   onPress?: () => void
@@ -37,7 +42,7 @@ function MetaLine({ parts }: { parts: readonly MovementCardMetaPart[] }) {
       fontSize={typography.bodySm.fontSize}
       lineHeight={typography.bodySm.lineHeight}
       fontWeight={typography.bodySm.fontWeight}
-      numberOfLines={1}
+      numberOfLines={2}
     >
       {label}
     </Text>
@@ -100,7 +105,12 @@ export function ChatMovementCard({
   const { colors, fonts, radii, spacing, typography } = useTheme()
   const fallbackRef = useRef<ViewRef | null>(null)
   const cardRef = viewRef ?? fallbackRef
-  useAccessibility(cardRef, accessibilityLabel, 'button', Boolean(onPress), false, () =>
+  const { viewRef: summaryRef, gestureRecognizers } = usePressFeedback({
+    enabled: Boolean(onPress),
+    onPress: () => onPress?.(),
+    pressedScale: 0.99,
+  })
+  useAccessibility(summaryRef, accessibilityLabel, 'button', Boolean(onPress), false, () =>
     onPress?.(),
   )
 
@@ -114,16 +124,38 @@ export function ChatMovementCard({
   const glyphColor =
     tone === 'muted' || model.kindAssumed ? colors.onSurfaceVariant : colors.primary
 
+  // Models built with the active pockets carry the pocket in metaParts; a
+  // model that only carries pocketLabel (built by older callers) still shows
+  // it, assumed pockets included, instead of dropping it silently.
+  const pocketFields = model as AssistantMovementCardModel
+  const pocketText = pocketFields.pocketLabel
+    ? pocketFields.pocketAssumed
+      ? `${pocketFields.pocketLabel} · asumido`
+      : pocketFields.pocketLabel
+    : undefined
+  const hasPocketPart =
+    pocketText !== undefined &&
+    model.metaParts.some(
+      (part) => part.text === pocketFields.pocketLabel || part.text === pocketText,
+    )
+  const visibleMetaParts: MovementCardMetaPart[] =
+    pocketText !== undefined && !hasPocketPart
+      ? [{ text: pocketText, muted: pocketFields.pocketAssumed === true }, ...model.metaParts]
+      : model.metaParts
+
   return (
     <Card
       variant="surface"
       padding={spacing.lg}
-      onPress={onPress}
       viewRef={cardRef}
       layout={{ flexDirection: 'column', gap: spacing.sm }}
       style={dimmed ? { opacity: 0.55 } : undefined}
     >
-      <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+      <View
+        ref={summaryRef}
+        gestureRecognizers={gestureRecognizers}
+        layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}
+      >
         <View layout={{ flex: 1, gap: spacing.xs }}>
           <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
             {tone === 'muted' ? null : (
@@ -164,7 +196,7 @@ export function ChatMovementCard({
             {model.title}
           </Text>
 
-          <MetaLine parts={model.metaParts} />
+          <MetaLine parts={visibleMetaParts} />
 
           {hint ? (
             <Text

@@ -173,7 +173,7 @@ describe('buildAnswer · movements', () => {
     state = addExpense(state, 80_000, '2026-12-03')
     state = addIncome(state, 500_000)
     const answer = buildAnswer(
-      movementsSpec({ movementKind: undefined }),
+      movementsSpec({ movementKind: undefined, explicitNet: true }),
       state,
       TODAY,
       projectionFor(state),
@@ -252,7 +252,7 @@ describe('buildAnswer · movements', () => {
       projectionFor(state),
     )
     const net = buildAnswer(
-      movementsSpec({ movementKind: undefined }),
+      movementsSpec({ movementKind: undefined, explicitNet: true }),
       state,
       TODAY,
       projectionFor(state),

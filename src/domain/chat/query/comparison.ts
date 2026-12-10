@@ -157,6 +157,40 @@ export function previousPeriodFor(period: QueryPeriod, todayISO: string): QueryP
       startISO = shiftYear(period.startISO, -1)
       endISO = shiftYear(period.endISO, -1)
       break
+    case 'this_semimonth':
+    case 'last_semimonth': {
+      // Mirror the adjacent half-month: 1-15 <-> previous 16-end and back.
+      if (start.day === 1) {
+        const previousStart = shiftMonth(period.startISO, -1)
+        startISO = previousStart === null ? null : previousStart.slice(0, 7) + '-16'
+        endISO = previousStart === null ? null : endOfMonthISO(previousStart)
+      } else {
+        startISO = period.startISO.slice(0, 7) + '-01'
+        endISO = period.startISO.slice(0, 7) + '-15'
+      }
+      break
+    }
+    case 'month_before_last': {
+      const previousStart = shiftMonth(period.startISO, -1)
+      startISO = previousStart === null ? null : previousStart.slice(0, 7) + '-01'
+      endISO = previousStart === null ? null : endOfMonthISO(previousStart)
+      break
+    }
+    case 'weekend':
+    case 'last_weekend':
+      startISO = addDaysISO(period.startISO, -7)
+      endISO = addDaysISO(period.endISO, -7)
+      break
+    case 'next_month': {
+      const previousStart = shiftMonth(period.startISO, -1)
+      startISO = previousStart === null ? null : previousStart.slice(0, 7) + '-01'
+      endISO = previousStart === null ? null : endOfMonthISO(previousStart)
+      break
+    }
+    case 'next_week':
+      startISO = addDaysISO(period.startISO, -7)
+      endISO = addDaysISO(period.endISO, -7)
+      break
     default: {
       // Custom, next_7_days, next_30_days and any future window: mirror the
       // same length right before the range starts.

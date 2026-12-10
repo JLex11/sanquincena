@@ -65,7 +65,7 @@ describe('buildChatHandoff', () => {
     })
   })
 
-  test('falls back to the first amount when every amount is ambiguous', () => {
+  test('falls back to the first amount scaled x1000 when every amount is ambiguous', () => {
     const handoff = buildChatHandoff({
       intent: 'create_debt',
       text: 'deuda 50 y 80',
@@ -74,7 +74,7 @@ describe('buildChatHandoff', () => {
     })
 
     if (handoff?.intent !== 'create_debt') throw new Error('expected a debt handoff')
-    expect(handoff.prefill.balance).toBe(50)
+    expect(handoff.prefill.balance).toBe(50_000)
   })
 
   test('allows a name-only debt handoff but drops an empty one', () => {

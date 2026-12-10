@@ -177,7 +177,7 @@ function ReceiptStackRow({
         ref={thumbPress.viewRef}
         gestureRecognizers={thumbPress.gestureRecognizers}
         isUserInteractionEnabled
-        layout={{ width: 40, height: 52, overflow: 'hidden', ...hairlineBorderLayout(1) }}
+        layout={{ width: 44, height: 52, overflow: 'hidden', ...hairlineBorderLayout(1) }}
         style={{
           background: colors.surfaceContainer,
           cornerRadius: radii.md,
@@ -185,7 +185,7 @@ function ReceiptStackRow({
         }}
       >
         {thumbnail !== undefined ? (
-          <Image image={thumbnail} resizeMode="cover" layout={{ width: 40, height: 52 }} />
+          <Image image={thumbnail} resizeMode="cover" layout={{ width: 44, height: 52 }} />
         ) : (
           <View layout={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
             <Icon
@@ -418,7 +418,7 @@ export function ReceiptStackCard({ itemIds, onOpen }: ReceiptStackCardProps) {
             )}
             {index < visible.length - 1 ? (
               <View
-                layout={{ height: 1, marginLeft: 48 }}
+                layout={{ height: 1, marginLeft: 52 }}
                 style={{ background: colors.outlineVariant }}
               />
             ) : null}

@@ -62,11 +62,18 @@ const KIND_MARKER_SOURCE: ReadonlyArray<readonly [string, MovementKind]> = [
   ['le gire', 'expense'],
   ['recargue', 'expense'],
   ['consigne', 'income'],
+  ['consignaciones', 'income'],
+  ['consignacion', 'income'],
+  ['depositos', 'income'],
+  ['deposito', 'income'],
+  ['giros', 'income'],
+  ['giro', 'income'],
   ['mecatie', 'expense'],
   ['tanquee', 'expense'],
   ['compre', 'expense'],
   ['recibi', 'income'],
   ['merque', 'expense'],
+  ['mercar', 'expense'],
   ['corone', 'income'],
   ['solte', 'expense'],
   ['mande', 'expense'],
@@ -96,6 +103,7 @@ const KIND_MARKER_SOURCE: ReadonlyArray<readonly [string, MovementKind]> = [
   ['abono', 'expense'],
   ['saque', 'expense'],
   ['costo', 'expense'],
+  ['salieron', 'expense'],
   ['salio', 'expense'],
   ['perdi', 'expense'],
   ['cobre', 'income'],
@@ -117,6 +125,7 @@ const CATEGORY_ALIAS_SOURCE: ReadonlyArray<readonly [string, string]> = [
   ['cena', 'Comida'],
   ['desayuno', 'Comida'],
   ['mercado', 'Comida'],
+  ['mercar', 'Comida'],
   ['supermercado', 'Comida'],
   ['rappi', 'Comida'],
   ['domicilio', 'Comida'],
@@ -322,6 +331,10 @@ const FREQUENCY_MARKER_SOURCE: ReadonlyArray<readonly [string, MovementFrequency
   ['cada 14 dias', 'biweekly'],
   ['cada quincena', 'semimonthly'],
   ['cada 15 dias', 'semimonthly'],
+  ['todos los 15 y 30', 'semimonthly'],
+  ['el 15 y 30', 'semimonthly'],
+  ['los 15 y 30', 'semimonthly'],
+  ['cada 15 y 30', 'semimonthly'],
   ['quincenalmente', 'semimonthly'],
   ['quincenal', 'semimonthly'],
   ['todos los meses', 'monthly'],
@@ -487,6 +500,13 @@ const QUERY_MARKER_SOURCE: ReadonlyArray<string> = [
   'ultimas',
   'total',
   'cuando',
+  'plata libre',
+  'cuanto puedo gastar',
+  'puedo gastar',
+  'en que categoria',
+  'cuanto vale',
+  'cuanto cuesta',
+  'cmo voy',
 ]
 
 export const QUERY_MARKERS: ReadonlyArray<string> = QUERY_MARKER_SOURCE.map(normalizePhrase)
@@ -616,6 +636,12 @@ function forEachFuzzyCandidate<T>(
       const secondBucket = shorter.get(second)
       if (secondBucket !== undefined) for (const entry of secondBucket) visit(entry)
     }
+    // Phonetic first letters can change the length too ("quincena" -> "kincena",
+    // "llantas" -> "yantas"): visit partner-initial buckets of the shorter length.
+    for (const partner of getConfusablePartners().get(first) ?? EMPTY_STRINGS) {
+      const partnerBucket = shorter.get(partner)
+      if (partnerBucket !== undefined) for (const entry of partnerBucket) visit(entry)
+    }
   }
 
   const same = index.firstByLength.get(word.length)
@@ -636,6 +662,10 @@ function forEachFuzzyCandidate<T>(
   if (longerFirst !== undefined) {
     const firstBucket = longerFirst.get(first)
     if (firstBucket !== undefined) for (const entry of firstBucket) visit(entry)
+    for (const partner of getConfusablePartners().get(first) ?? EMPTY_STRINGS) {
+      const partnerBucket = longerFirst.get(partner)
+      if (partnerBucket !== undefined) for (const entry of partnerBucket) visit(entry)
+    }
   }
   const longerSecond = index.secondByLength.get(word.length + 1)
   if (longerSecond !== undefined) {
@@ -857,7 +887,7 @@ type FuzzyEdit = 'insertion' | 'transposition' | 'substitution'
 // Spanish spellings that sound alike. A substitution is only accepted when the
 // two letters are in this set; otherwise a real noun such as "venda" would be
 // read as the verb "vendi".
-const CONFUSABLE_BASE_PAIRS = ['bv', 'cs', 'cz', 'gh', 'gj', 'iy', 'sc', 'sz', 'yi', 'zc', 'zs']
+const CONFUSABLE_BASE_PAIRS = ['bv', 'cs', 'cz', 'gh', 'gj', 'iy', 'kq', 'sc', 'sz', 'yi', 'zc', 'zs']
 const CONFUSABLE_PAIRS: ReadonlySet<string> = new Set(
   CONFUSABLE_BASE_PAIRS.flatMap((pair) => [pair, pair[1]! + pair[0]!]),
 )
@@ -876,6 +906,15 @@ function getConfusablePartners(): ReadonlyMap<string, readonly string[]> {
     if (rightPartners === undefined) partners.set(right, [left])
     else rightPartners.push(left)
   }
+  // "ll" (llantas) can be typed "y" (yantas) at the start of a word. This is
+  // only a candidate-visiting hint; fuzzyEdit still decides the match.
+  const addPartner = (from: string, to: string): void => {
+    const list = partners.get(from)
+    if (list === undefined) partners.set(from, [to])
+    else if (!list.includes(to)) list.push(to)
+  }
+  addPartner('y', 'l')
+  addPartner('l', 'y')
   confusablePartners = partners
   return partners
 }
@@ -885,7 +924,7 @@ function isConfusablePair(left: string, right: string): boolean {
   return CONFUSABLE_PAIRS.has(left + right)
 }
 
-function fuzzyEdit(left: string, right: string): FuzzyEdit | null {
+function fuzzyEditBase(left: string, right: string): FuzzyEdit | null {
   if (left === right) return null
   const lengthDelta = left.length - right.length
   if (lengthDelta > 1 || lengthDelta < -1) return null
@@ -931,6 +970,42 @@ function fuzzyEdit(left: string, right: string): FuzzyEdit | null {
   }
 
   return 'insertion'
+}
+
+// Spanish digraphs that sound like a single letter. Replacing exactly one
+// occurrence of a digraph by its single-letter twin counts as one bounded
+// substitution ("quincena" -> "kincena", "llantas" -> "yantas"); anything
+// needing more than that still fails fuzzyEditBase and stays rejected by the
+// uniqueness checks in the fuzzy finders.
+const PHONETIC_DIGRAPHS: ReadonlyArray<readonly [string, string]> = [
+  ['qu', 'k'],
+  ['ll', 'y'],
+]
+
+function phoneticDigraphMatch(left: string, right: string): boolean {
+  for (const [long, short] of PHONETIC_DIGRAPHS) {
+    for (const [source, target] of [
+      [left, right],
+      [right, left],
+    ] as const) {
+      let from = 0
+      while (from <= source.length - long.length) {
+        const at = source.indexOf(long, from)
+        if (at === -1) break
+        const variant = source.slice(0, at) + short + source.slice(at + long.length)
+        if (variant === target || fuzzyEditBase(variant, target) !== null) return true
+        from = at + 1
+      }
+    }
+  }
+  return false
+}
+
+function fuzzyEdit(left: string, right: string): FuzzyEdit | null {
+  const base = fuzzyEditBase(left, right)
+  if (base !== null) return base
+  if (left === right) return null
+  return phoneticDigraphMatch(left, right) ? 'substitution' : null
 }
 
 export function isOneEditMatch(left: string, right: string): boolean {
@@ -1209,9 +1284,18 @@ export function scanCategoryEntities(
   const fuzzyCategories = preliminaryFuzzyCategories.filter(
     (category) => !(kind !== undefined && spansOverlap(category, kind)),
   )
-  const categories = [...exactCategories, ...fuzzyCategories].sort(
+  const sortedCategories = [...exactCategories, ...fuzzyCategories].sort(
     (left, right) => left.start - right.start,
   )
+  // "gaste en la quincena pasada": "quincena" names the period, not an income
+  // category, when the explicit verb is an expense. Keep Ingresos only for
+  // income-led phrases such as "me pagaron la quincena".
+  const categories =
+    kind?.kind === 'expense'
+      ? sortedCategories.filter(
+          (category) => !(category.alias === 'quincena' && category.category === 'Ingresos'),
+        )
+      : sortedCategories
 
   return { ...(kind !== undefined ? { kind } : {}), frequencies, unsupportedSpans, categories }
 }

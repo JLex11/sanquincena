@@ -74,6 +74,74 @@ export function missingSlotCopy(slot: ChatSlot): { title: string; body: string }
   }
 }
 
+export interface ClarifyChipOption {
+  label: string
+  /** Text appended to the composer input; omitted when the slot needs typing. */
+  insertText?: string
+  /** Composer placeholder shown when the slot needs a typed answer. */
+  placeholder?: string
+}
+
+/** Placeholder suggested in the composer for slots that must be typed. */
+export function clarifySlotPlaceholder(slot: ChatSlot): string {
+  switch (slot) {
+    case 'amount':
+      return 'Ej.: 45 mil'
+    case 'title':
+      return 'Ej.: almuerzo'
+    case 'category':
+      return 'Ej.: comida'
+    case 'pocket':
+      return 'Ej.: desde la cuenta operativa'
+    case 'kind':
+      return 'Ej.: gasto'
+    case 'startDate':
+      return 'Ej.: hoy'
+    case 'frequency':
+      return 'Ej.: cada mes'
+  }
+}
+
+/** Actionable chips for one missing slot, shown by ClarifyCard. */
+export function clarifyChipOptions(slot: ChatSlot): ClarifyChipOption[] {
+  switch (slot) {
+    case 'startDate':
+      return [
+        { label: 'Hoy', insertText: 'hoy' },
+        { label: 'Ayer', insertText: 'ayer' },
+        { label: 'Mañana', insertText: 'mañana' },
+      ]
+    case 'frequency':
+      return [
+        { label: 'Una vez', insertText: 'una vez' },
+        { label: 'Cada mes', insertText: 'cada mes' },
+        { label: 'Quincenal', insertText: 'quincenal' },
+      ]
+    case 'kind':
+      return [
+        { label: 'Gasto', insertText: 'gasto' },
+        { label: 'Ingreso', insertText: 'ingreso' },
+      ]
+    case 'amount':
+    case 'title':
+    case 'category':
+    case 'pocket':
+      return [
+        {
+          label:
+            slot === 'amount'
+              ? 'Escribir el monto'
+              : slot === 'title'
+                ? 'Escribir el nombre'
+                : slot === 'category'
+                  ? 'Escribir la categoría'
+                  : 'Escribir el bolsillo',
+          placeholder: clarifySlotPlaceholder(slot),
+        },
+      ]
+  }
+}
+
 export function unavailableIntentCopy(intent: ChatIntent | undefined): {
   title: string
   body: string
@@ -97,9 +165,11 @@ export function unavailableIntentCopy(intent: ChatIntent | undefined): {
     }
   }
   if (intent === 'transfer_pockets') {
+    // Transfers confirm from the handoff card (or the send arrow); this copy
+    // only covers a transfer still missing its amount or pockets.
     return {
-      title: 'Todavía no puedo transferir',
-      body: 'Puedes mover dinero entre bolsillos desde la pestaña Movimientos.',
+      title: 'Falta un dato para transferir',
+      body: 'Dime cuánto quieres mover y de qué bolsillo a cuál.',
     }
   }
   return {

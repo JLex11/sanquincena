@@ -1,0 +1,247 @@
+import { buildClosingSummary } from '../../closing'
+import { buildCommitments, committedOutflows, type Commitment } from '../../commitments'
+import { buildDebtPlan } from '../../debtPlan'
+import { formatCOP } from '../../format'
+import { resolvePayCycle, type ResolvedPayCycle } from '../../payCycle'
+import { computeSafeToSpend, type SafeToSpendResult } from '../../safeToSpend'
+import type { FinancialState, ProjectionResult } from '../../types'
+import type { ChatAnswer, QuerySpec, WhatIfMode } from './types'
+
+/**
+ * Copilot answers composed from the existing domain modules (safe-to-spend,
+ * pay cycle, commitments, closing and the debt plan). Everything here is
+ * local and read-only: a briefing only reads the current cycle, and a
+ * what-if simulates in memory without registering any movement.
+ */
+
+function finiteOrZero(value: number | undefined): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : 0
+}
+
+function roundCop(value: number): number {
+  return Math.round(finiteOrZero(value))
+}
+
+interface CycleContext {
+  cycle: ResolvedPayCycle
+  commitments: Commitment[]
+  safe: SafeToSpendResult
+  events: readonly ProjectionResult['timelineEvents'][number][]
+}
+
+/** The one safe-to-spend computation shared by briefing and what-if. */
+function cycleContext(
+  state: FinancialState,
+  todayISO: string,
+  projection: ProjectionResult,
+): CycleContext {
+  const cycle = resolvePayCycle(state, undefined, todayISO)
+  const events = projection.timelineEvents ?? []
+  const commitments = buildCommitments(events, todayISO)
+  const safe = computeSafeToSpend({
+    state,
+    events,
+    goals: state.goals ?? [],
+    cycle,
+    todayISO,
+    commitments,
+  })
+  return { cycle, commitments, safe, events }
+}
+
+function daysCaption(days: number): string {
+  return days === 1 ? 'Falta 1 día al próximo pago' : `Faltan ${days} días al próximo pago`
+}
+
+function perDayOf(amount: number, days: number): number {
+  return roundCop(days > 0 ? amount / days : amount)
+}
+
+/** Pending outflows that land on or before the next payday (the cutoff). */
+function pendingBeforeCutoff(
+  state: FinancialState,
+  ctx: CycleContext,
+  todayISO: string,
+): Commitment[] {
+  const goalPocketIds = new Set(
+    (state.goals ?? []).filter((goal) => goal.status === 'active').map((goal) => goal.pocketId),
+  )
+  return committedOutflows(ctx.commitments, {
+    todayISO,
+    untilISO: ctx.cycle.nextPaydayISO,
+    excludedPocketIds: goalPocketIds,
+  })
+}
+
+/**
+ * «Cómo voy esta quincena»: available money from computeSafeToSpend, the
+ * per-day pace until the next payday, pending commitments before the cutoff
+ * and the closing note of the previous cycle when there is one.
+ */
+export function buildBriefingAnswer(
+  state: FinancialState,
+  todayISO: string,
+  projection: ProjectionResult,
+): ChatAnswer {
+  const ctx = cycleContext(state, todayISO, projection)
+  const pending = pendingBeforeCutoff(state, ctx, todayISO)
+  const pendingTotal = pending.reduce((sum, item) => sum + finiteOrZero(item.amount), 0)
+
+  let closingNote: string | undefined
+  try {
+    closingNote = buildClosingSummary(state, ctx.cycle, ctx.events, todayISO, ctx.commitments)
+      ?.notes[0]
+  } catch {
+    closingNote = undefined
+  }
+
+  const statusWord =
+    ctx.safe.status === 'ok' ? 'Vas bien' : ctx.safe.status === 'tight' ? 'Vas justo' : 'Vas corto'
+  const captionParts = [
+    `${statusWord} esta quincena.`,
+    pending.length > 0
+      ? `Tienes ${pending.length} compromiso${pending.length === 1 ? '' : 's'} pendiente${pending.length === 1 ? '' : 's'} por ${formatCOP(roundCop(pendingTotal))} antes del corte.`
+      : 'Sin compromisos pendientes antes del corte.',
+    closingNote,
+  ].filter((part): part is string => typeof part === 'string' && part.length > 0)
+
+  return {
+    kind: 'metric',
+    title: 'Cómo vas esta quincena',
+    overline: 'Resumen de quincena',
+    amount: roundCop(ctx.safe.available),
+    caption: captionParts.join(' '),
+    secondary: {
+      label: 'Por día',
+      amount: roundCop(ctx.safe.perDay),
+      caption: daysCaption(ctx.safe.daysUntilNextPayday),
+    },
+    filter: {},
+  }
+}
+
+function whatIfModeOf(spec: QuerySpec): WhatIfMode {
+  const mode = spec.whatIfMode ?? spec.hypotheticalMode
+  if (mode === 'debt_payment' || mode === 'income' || mode === 'expense') return mode
+  return spec.movementKind === 'income' ? 'income' : 'expense'
+}
+
+function matchesDebtName(name: string, needle: string | undefined): boolean {
+  if (needle === undefined || needle.trim() === '') return false
+  const normalize = (value: string) =>
+    value
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .trim()
+  const haystack = normalize(name)
+  const target = normalize(needle)
+  return haystack.includes(target) || target.includes(haystack)
+}
+
+/**
+ * «Y si pago 300k a la tarjeta»: simulates the payment in memory. Debt
+ * phrasing runs the avalanche plan (months and interest saved); anything
+ * else just subtracts (or adds) the amount from the safe-to-spend figure.
+ * A what-if answer is a metric card with no confirmable candidates behind it.
+ */
+export function buildWhatIfAnswer(
+  spec: QuerySpec,
+  state: FinancialState,
+  todayISO: string,
+  projection: ProjectionResult,
+): ChatAnswer {
+  const rawAmount = spec.whatIfAmount ?? spec.hypotheticalAmount
+  const ctx = cycleContext(state, todayISO, projection)
+  const mode = whatIfModeOf(spec)
+
+  if (rawAmount === undefined || !Number.isFinite(rawAmount) || rawAmount <= 0) {
+    return {
+      kind: 'clarify',
+      title: 'Simulación sin monto',
+      body: 'Dime el monto hipotético, por ejemplo: si gasto 200 mil en comida, ¿cuánto me queda libre?',
+      suggestions: [],
+    }
+  }
+  const amount = Math.round(rawAmount)
+
+  if (mode === 'debt_payment') {
+    const activeDebts = state.debts.filter((debt) => debt.active && debt.balance > 0)
+    if (activeDebts.length > 0) {
+      // A debt the user named ("si pago 300k a la tarjeta") gets a plan
+      // restricted to that debt alone, so its months/interest saved are
+      // never borrowed from the global avalanche target. Without a named
+      // debt, the global plan names whichever debt it accelerates.
+      const namedTarget =
+        activeDebts.find((debt) => matchesDebtName(debt.name, spec.debtName)) ??
+        activeDebts.find((debt) => matchesDebtName(debt.name, spec.category))
+      const plan = buildDebtPlan(namedTarget !== undefined ? [namedTarget] : state.debts, {
+        strategy: 'avalanche',
+        extraMonthly: amount,
+        todayISO,
+      })
+      const target =
+        namedTarget ??
+        activeDebts.find((debt) => debt.id === plan.targetDebtId) ??
+        activeDebts[0]!
+      const remaining = roundCop(ctx.safe.available) - amount
+      const monthsText =
+        plan.months !== null
+          ? `terminarías en ${plan.months} meses`
+          : 'con ese pago no terminarías de pagarla'
+      const monthsSaved =
+        plan.monthsSaved !== null && plan.monthsSaved > 0
+          ? ` (${plan.monthsSaved} meses menos)`
+          : ''
+      const interestSaved = roundCop(Math.max(0, plan.interestSaved))
+      const caption =
+        `Si pagas ${formatCOP(amount)} extra a ${target.name}, ${monthsText}${monthsSaved}` +
+        (interestSaved > 0 ? ` y ahorrarías ${formatCOP(interestSaved)} en intereses` : '') +
+        `.` +
+        ` Te quedarían ${formatCOP(remaining)} libres.`
+      return {
+        kind: 'metric',
+        title: 'Si pagas eso a tu deuda',
+        overline: 'Simulación',
+        amount: remaining,
+        caption,
+        secondary: {
+          label: 'Interés ahorrado',
+          amount: interestSaved,
+          caption: monthsText,
+        },
+        filter: {},
+      }
+    }
+    // No active debt to pay down: fall through to the plain subtraction.
+  }
+
+  const signed = mode === 'income' ? amount : -amount
+  const remaining = roundCop(ctx.safe.available) + signed
+  const categorySuffix =
+    mode === 'expense' && spec.category ? ` en ${spec.category.toLowerCase()}` : ''
+  let caption: string
+  if (mode === 'income') {
+    caption = `Si recibes ${formatCOP(amount)}, te quedarían ${formatCOP(remaining)} libres.`
+  } else if (remaining >= 0) {
+    caption = `Si gastas ${formatCOP(amount)}${categorySuffix}, te quedarían ${formatCOP(remaining)} libres.`
+  } else {
+    caption =
+      `Si gastas ${formatCOP(amount)}${categorySuffix}, no te alcanza: ` +
+      `te faltarían ${formatCOP(-remaining)} y te quedarían ${formatCOP(remaining)} libres.`
+  }
+
+  return {
+    kind: 'metric',
+    title: mode === 'income' ? 'Si recibes eso' : 'Si gastas eso',
+    overline: 'Simulación',
+    amount: remaining,
+    caption,
+    secondary: {
+      label: 'Por día',
+      amount: perDayOf(remaining, ctx.safe.daysUntilNextPayday),
+      caption: daysCaption(ctx.safe.daysUntilNextPayday),
+    },
+    filter: {},
+  }
+}

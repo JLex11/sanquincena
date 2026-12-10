@@ -19,6 +19,7 @@ import {
   useTheme,
 } from '../../theme/tokens'
 import { useAppSidebar } from './AppSidebar'
+import { countFloatingHeaderActions, getFloatingHeaderTitleInsets } from './floatingHeaderLayout'
 import { PopupMenu, PopupScrim, useMenuRowEntrance } from './PopupMenu'
 import { useAccessibility } from './useAccessibility'
 import { usePressFeedback } from './usePressFeedback'
@@ -494,6 +495,8 @@ export interface FloatingHeaderTitleMenu {
 
 export interface FloatingHeaderProps {
   title: string
+  /** Actions at the top-left, rendered after the sidebar button when shown. */
+  leftContent?: ReactNode
   rightContent?: ReactNode
   secondaryRow?: ReactNode
   showAvatarMenu?: boolean
@@ -505,6 +508,7 @@ export interface FloatingHeaderProps {
 
 export function FloatingHeader({
   title,
+  leftContent,
   rightContent,
   secondaryRow,
   showAvatarMenu = true,
@@ -612,38 +616,44 @@ export function FloatingHeader({
 
   const hasRightActions = Boolean(rightContent) || showAvatarMenu
 
-  // The title sits centered between the sidebar button and the right actions,
-  // with no surface of its own.
-  const leftInset =
-    spacing.pageMargin + (hasSidebarButton ? FLOATING_HEADER_BAR_HEIGHT + spacing.sm : 0)
-  // rightContent counts as one icon button, or two (the assistant's new+close
-  // pair) when no avatar sits beside it.
-  const rightButtonSlots = (showAvatarMenu ? 1 : 0) + (rightContent ? (showAvatarMenu ? 1 : 2) : 0)
-  const rightInset =
-    spacing.pageMargin +
-    rightButtonSlots * FLOATING_HEADER_BAR_HEIGHT +
-    Math.max(0, rightButtonSlots - 1) * spacing.sm +
-    (rightButtonSlots > 0 ? spacing.sm : 0)
+  // The title has no surface of its own and stays centered on the screen:
+  // both sides reserve the larger action cluster's inset, so adding a button
+  // to either side never shifts it (see floatingHeaderLayout).
+  const leftActions = (hasSidebarButton ? 1 : 0) + countFloatingHeaderActions(leftContent)
+  const rightActions = (showAvatarMenu ? 1 : 0) + countFloatingHeaderActions(rightContent)
+  const { sideInset } = getFloatingHeaderTitleInsets({
+    leftActions,
+    rightActions,
+    pageMargin: spacing.pageMargin,
+    gap: spacing.sm,
+    barHeight: FLOATING_HEADER_BAR_HEIGHT,
+  })
 
   return (
     <>
       {/* Top atmospheric fade so scrolled content glides behind status bar & floating pills */}
       <FloatingHeaderFade height={fadeHeight} />
 
-      {/* Sidebar button (top-left) */}
-      {hasSidebarButton ? (
+      {/* Sidebar button and any left actions (top-left) */}
+      {hasSidebarButton || leftContent ? (
         <View
           layout={{
             position: 'absolute',
             top: topY,
             left: spacing.pageMargin,
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: spacing.sm,
           }}
         >
-          <FloatingIconButton
-            icon="menu"
-            accessibilityLabel="Abrir menú de páginas"
-            onPress={() => sidebar?.openSidebar()}
-          />
+          {hasSidebarButton ? (
+            <FloatingIconButton
+              icon="menu"
+              accessibilityLabel="Abrir menú de páginas"
+              onPress={() => sidebar?.openSidebar()}
+            />
+          ) : null}
+          {leftContent}
         </View>
       ) : null}
 
@@ -652,8 +662,8 @@ export function FloatingHeader({
         layout={{
           position: 'absolute',
           top: topY,
-          left: leftInset,
-          right: rightInset,
+          left: sideInset,
+          right: sideInset,
           height: FLOATING_HEADER_BAR_HEIGHT,
           alignItems: 'center',
           justifyContent: 'center',
@@ -759,7 +769,7 @@ export function FloatingHeader({
           layout={{
             position: 'absolute',
             top: topY + FLOATING_HEADER_BAR_HEIGHT + 8,
-            left: leftInset,
+            left: sideInset,
             width: 248,
             padding: spacing.xs,
             gap: spacing.xs,

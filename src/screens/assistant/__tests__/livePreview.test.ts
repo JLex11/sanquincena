@@ -241,4 +241,29 @@ describe('livePreviewModel', () => {
     expect(livePreviewModel(clarify)).toBeNull()
     expect(livePreviewModel(comparison)).toBeNull()
   })
+
+  test('summarizes triage answers with their pending counts', () => {
+    const inbox: ChatAnswer = {
+      kind: 'inbox',
+      title: 'Bandeja',
+      total: 2,
+      items: [{ id: 'i1', title: 'Bancolombia', amount: 45_000, dateISO: '2026-12-08', status: 'review' }],
+      hasMore: false,
+      caption: '2 mensajes por revisar · 1 requiere revisión',
+    }
+    expect(livePreviewModel(inbox)).toEqual({
+      title: 'Bandeja',
+      overline: '2 mensajes por revisar · 1 requiere revisión',
+      caption: '2 mensajes',
+    })
+    const receipts: ChatAnswer = {
+      kind: 'receipts',
+      title: 'Comprobantes por revisar',
+      total: 1,
+      items: [],
+      hasMore: false,
+      caption: '1 comprobante por revisar · 1 requiere revisión',
+    }
+    expect(livePreviewModel(receipts)?.caption).toBe('1 comprobante')
+  })
 })

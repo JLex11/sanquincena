@@ -1,12 +1,12 @@
 import { Text, View, type ViewRef } from 'nitro-ui-renderer'
 import { memo, useRef, useState } from 'react'
-import { Card, SegmentedControl } from '../../../../components/ui'
+import { Button, Card, SegmentedControl } from '../../../../components/ui'
 import { useAccessibility } from '../../../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../../../components/ui/usePressFeedback'
 import type { ChatAnswer, QueryScope } from '../../../../domain/chat/query/types'
 import { formatCOP } from '../../../../domain/format'
 import { useTheme } from '../../../../theme/tokens'
-import { shareBarWidth, sharePercent } from './answerLabels'
+import { EVENT_PREVIEW_COUNT, shareBarWidth, sharePercent } from './answerLabels'
 import { AnswerDivider, ScopeBadge } from './answerParts'
 import type { AnswerFilterHandler, AnswerHandlers } from './types'
 
@@ -21,6 +21,11 @@ const SCOPE_TABS = [
 
 export interface BreakdownAnswerProps extends AnswerHandlers {
   answer: BreakdownAnswerData
+}
+
+/** Rows rendered before the inline "Ver todas" control expands the list. */
+export function visibleBreakdownRows<T>(rows: readonly T[], expanded: boolean): readonly T[] {
+  return expanded ? rows : rows.slice(0, EVENT_PREVIEW_COUNT)
 }
 
 interface BreakdownRowProps {
@@ -108,6 +113,7 @@ export function BreakdownAnswer({ answer, onOpenFilter }: BreakdownAnswerProps) 
   const { colors, fonts, spacing, typography } = useTheme()
   const totalRef = useRef<ViewRef | null>(null)
   const [scopeTab, setScopeTab] = useState<BreakdownScopeTab>('paid')
+  const [expanded, setExpanded] = useState(false)
 
   const secondary = answer.secondary
   const activeSet = secondary && scopeTab === 'registered' ? secondary : undefined
@@ -120,6 +126,8 @@ export function BreakdownAnswer({ answer, onOpenFilter }: BreakdownAnswerProps) 
       ? secondary.scope
       : 'paid'
     : answer.scope
+  const canCollapse = activeRows.length > EVENT_PREVIEW_COUNT
+  const visibleRows = visibleBreakdownRows(activeRows, expanded)
   const totalLabel = formatCOP(activeTotal)
 
   useAccessibility(totalRef, `Total ${totalLabel}`, 'text', true, false, () => {})
@@ -142,42 +150,41 @@ export function BreakdownAnswer({ answer, onOpenFilter }: BreakdownAnswerProps) 
             fontSize={typography.bodySm.fontSize}
             lineHeight={typography.bodySm.lineHeight}
             fontWeight={typography.bodySm.fontWeight}
-            numberOfLines={2}
+            numberOfLines={1}
           >
             {activeCaption}
           </Text>
         </View>
-        <ScopeBadge scope={activeScope} />
+        <View ref={totalRef} layout={{ alignItems: 'flex-end', gap: spacing.xs, flexShrink: 0 }}>
+          <Text
+            color={colors.onSurfaceVariant}
+            fontSize={typography.labelSm.fontSize}
+            lineHeight={typography.labelSm.lineHeight}
+            fontWeight={typography.labelSm.fontWeight}
+            numberOfLines={1}
+          >
+            Total
+          </Text>
+          <Text
+            color={activeTotal < 0 ? colors.error : colors.onSurface}
+            font={fonts.tabularBold}
+            fontSize={typography.titleMd.fontSize}
+            lineHeight={typography.titleMd.lineHeight}
+            numberOfLines={1}
+          >
+            {totalLabel}
+          </Text>
+          <ScopeBadge scope={activeScope} />
+        </View>
       </View>
 
       {secondary ? (
         <SegmentedControl options={SCOPE_TABS} value={scopeTab} onChange={setScopeTab} fullWidth />
       ) : null}
 
-      <View ref={totalRef} layout={{ gap: spacing.xs }}>
-        <Text
-          color={colors.onSurfaceVariant}
-          fontSize={typography.labelMd.fontSize}
-          lineHeight={typography.labelMd.lineHeight}
-          fontWeight={typography.labelMd.fontWeight}
-          numberOfLines={1}
-        >
-          Total
-        </Text>
-        <Text
-          color={activeTotal < 0 ? colors.error : colors.onSurface}
-          font={fonts.tabularBold}
-          fontSize={typography.headlineLg.fontSize}
-          lineHeight={typography.headlineLg.lineHeight}
-          numberOfLines={1}
-        >
-          {totalLabel}
-        </Text>
-      </View>
-
-      {activeRows.length > 0 ? (
+      {visibleRows.length > 0 ? (
         <View layout={{ gap: 0 }}>
-          {activeRows.map((row, index) => (
+          {visibleRows.map((row, index) => (
             <View
               key={`${row.label}-${row.amount}-${row.filter.period?.startISO ?? ''}-${row.filter.period?.endISO ?? ''}`}
               layout={{ gap: 0 }}
@@ -195,10 +202,23 @@ export function BreakdownAnswer({ answer, onOpenFilter }: BreakdownAnswerProps) 
           fontSize={typography.bodySm.fontSize}
           lineHeight={typography.bodySm.lineHeight}
           fontWeight={typography.bodySm.fontWeight}
-          numberOfLines={3}
+          numberOfLines={2}
         >
           {activeFootnote}
         </Text>
+      ) : null}
+
+      {canCollapse ? (
+        <Button
+          variant="ghost"
+          size="sm"
+          title={expanded ? 'Ver menos' : `Ver todas (${activeRows.length})`}
+          accessibilityLabel={
+            expanded ? 'Ver menos categorías' : `Ver todas las categorías: ${activeRows.length}`
+          }
+          onPress={() => setExpanded((value) => !value)}
+          layout={{ alignSelf: 'flex-start' }}
+        />
       ) : null}
     </Card>
   )

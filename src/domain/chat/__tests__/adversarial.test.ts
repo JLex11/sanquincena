@@ -167,7 +167,7 @@ describe('adversarial: glued words', () => {
 })
 
 describe('adversarial: keyword-only input', () => {
-  test('turns single keywords into partial drafts or rule payments', () => {
+  test('turns single keywords into partial drafts, never rule payments', () => {
     const salary = first('salario')
     expect(salary?.draft).toMatchObject({ kind: 'income', category: 'Ingresos' })
     expect(salary?.draft.amount).toBeUndefined()
@@ -176,15 +176,19 @@ describe('adversarial: keyword-only input', () => {
     expect(market?.draft).toMatchObject({ kind: 'expense', category: 'Comida' })
     expect(market?.draft.amount).toBeUndefined()
 
-    expect(first('arriendo')?.intent).toBe('mark_paid')
-    expect(first('internet')?.intent).toBe('mark_paid')
+    // A bare noun is not proof of payment: it stays a partial create draft
+    // without an amount ("pague el arriendo" is what promotes mark_paid).
+    expect(first('arriendo')?.intent).toBe('create_movement')
+    expect(first('arriendo')?.draft.amount).toBeUndefined()
+    expect(first('internet')?.intent).toBe('create_movement')
+    expect(first('internet')?.draft.amount).toBeUndefined()
   })
 
-  test('takes the amount from the rule for a bare rule keyword', () => {
+  test('does not take the amount from the rule for a bare rule keyword', () => {
     const rent = first('arriendo')
-    expect(rent?.intent).toBe('mark_paid')
-    expect(rent?.draft.amount).toBe(1_550_000)
-    expect(rent?.missing).toEqual([])
+    expect(rent?.intent).toBe('create_movement')
+    expect(rent?.draft.amount).toBeUndefined()
+    expect(rent?.missing).toContain('amount')
     expect(first('salario')?.missing).toContain('amount')
   })
 

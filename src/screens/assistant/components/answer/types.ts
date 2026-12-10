@@ -10,6 +10,9 @@ export type AnswerFilterHandler = (filter: AnswerFilter) => void
 export type AnswerMarkPaidHandler = (event: AnswerEvent) => void
 export type AnswerCollectReceivableHandler = (row: AnswerReceivableRow) => void
 export type AnswerPayDebtHandler = (debtId: string, dateISO: string) => void
+export type AnswerOpenInboxHandler = () => void
+export type AnswerOpenReceiptsHandler = () => void
+export type AnswerOpenReceiptHandler = (itemId: string) => void
 
 export interface AnswerHandlers {
   onSuggestion?: AnswerSuggestionHandler
@@ -17,4 +20,7 @@ export interface AnswerHandlers {
   onMarkPaid?: AnswerMarkPaidHandler
   onCollectReceivable?: AnswerCollectReceivableHandler
   onPayDebt?: AnswerPayDebtHandler
+  onOpenInbox?: AnswerOpenInboxHandler
+  onOpenReceipts?: AnswerOpenReceiptsHandler
+  onOpenReceipt?: AnswerOpenReceiptHandler
 }

@@ -82,21 +82,34 @@ const EventRow = memo(function EventRow({
     handlePress,
   )
 
+  const metaLabel = event.category
+    ? `${eventDateLabel(event)} · ${event.category}`
+    : eventDateLabel(event)
+
   return (
-    <View layout={{ gap: spacing.xs }}>
-      <View
-        ref={viewRef}
-        gestureRecognizers={gestureRecognizers}
-        isUserInteractionEnabled={Boolean(onOpenFilter)}
-        layout={{
-          minHeight: 44,
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: spacing.md,
-          paddingVertical: spacing.sm,
-        }}
-      >
-        <View layout={{ flex: 1, gap: spacing.xxs }}>
+    <View
+      ref={viewRef}
+      gestureRecognizers={gestureRecognizers}
+      isUserInteractionEnabled={Boolean(onOpenFilter)}
+      layout={{
+        minHeight: 44,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: spacing.md,
+        paddingVertical: spacing.xs,
+      }}
+    >
+      <View layout={{ flex: 1, gap: spacing.xxs }}>
+        <Text
+          color={colors.onSurfaceVariant}
+          fontSize={typography.labelSm.fontSize}
+          lineHeight={typography.labelSm.lineHeight}
+          fontWeight={typography.labelSm.fontWeight}
+          numberOfLines={1}
+        >
+          {metaLabel}
+        </Text>
+        {scheduledLabel ? (
           <Text
             color={colors.onSurfaceVariant}
             fontSize={typography.labelSm.fontSize}
@@ -104,65 +117,42 @@ const EventRow = memo(function EventRow({
             fontWeight={typography.labelSm.fontWeight}
             numberOfLines={1}
           >
-            {eventDateLabel(event)}
+            {scheduledLabel}
           </Text>
-          {scheduledLabel ? (
-            <Text
-              color={colors.onSurfaceVariant}
-              fontSize={typography.labelSm.fontSize}
-              lineHeight={typography.labelSm.lineHeight}
-              fontWeight={typography.labelSm.fontWeight}
-              numberOfLines={1}
-            >
-              {scheduledLabel}
-            </Text>
-          ) : null}
-          <Text
-            color={colors.onSurface}
-            fontSize={typography.titleMd.fontSize}
-            lineHeight={typography.titleMd.lineHeight}
-            fontWeight={typography.titleMd.fontWeight}
-            numberOfLines={1}
-          >
-            {event.title}
-          </Text>
-          {event.category ? (
-            <Text
-              color={colors.onSurfaceVariant}
-              fontSize={typography.bodySm.fontSize}
-              lineHeight={typography.bodySm.lineHeight}
-              fontWeight={typography.bodySm.fontWeight}
-              numberOfLines={1}
-            >
-              {event.category}
-            </Text>
-          ) : null}
-        </View>
-
-        <View layout={{ alignItems: 'flex-end', gap: spacing.xs, flexShrink: 0 }}>
-          <Text
-            color={amountColor}
-            font={fonts.tabularBold}
-            fontSize={typography.bodyMd.fontSize}
-            lineHeight={typography.bodyMd.lineHeight}
-            numberOfLines={1}
-          >
-            {amountLabel}
-          </Text>
-          <Badge label={statusLabel} tone={eventStatusBadgeTone(event)} size="sm" />
-        </View>
+        ) : null}
+        <Text
+          color={colors.onSurface}
+          fontSize={typography.titleMd.fontSize}
+          lineHeight={typography.titleMd.lineHeight}
+          fontWeight={typography.titleMd.fontWeight}
+          numberOfLines={1}
+        >
+          {event.title}
+        </Text>
       </View>
 
-      {showMarkPaid ? (
-        <Button
-          variant="ghost"
-          size="sm"
-          title="Marcar pagado"
-          accessibilityLabel={`Marcar como pagado: ${event.title}, ${formatSpanishDate(event.dateISO, 'short')}`}
-          onPress={handleMarkPaid}
-          layout={{ alignSelf: 'flex-end' }}
-        />
-      ) : null}
+      <View layout={{ alignItems: 'flex-end', gap: spacing.xs, flexShrink: 0 }}>
+        <Text
+          color={amountColor}
+          font={fonts.tabularBold}
+          fontSize={typography.bodyMd.fontSize}
+          lineHeight={typography.bodyMd.lineHeight}
+          numberOfLines={1}
+        >
+          {amountLabel}
+        </Text>
+        <Badge label={statusLabel} tone={eventStatusBadgeTone(event)} size="sm" />
+        {showMarkPaid ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            title="Marcar pagado"
+            accessibilityLabel={`Marcar como pagado: ${event.title}, ${formatSpanishDate(event.dateISO, 'short')}`}
+            onPress={handleMarkPaid}
+            layout={{ alignSelf: 'flex-end' }}
+          />
+        ) : null}
+      </View>
     </View>
   )
 })

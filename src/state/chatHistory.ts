@@ -106,6 +106,8 @@ export interface ChatHistory {
   saveActive: (turns: readonly ChatStoredTurn[]) => void
   archiveActive: (turns: readonly ChatStoredTurn[]) => void
   getArchived: (id: string) => ChatStoredConversation | null
+  resumeArchived: (id: string) => ChatStoredConversation | null
+  clearArchived: () => void
 }
 
 export function useChatHistory(store?: SyncKeyValueStore): ChatHistory {
@@ -147,6 +149,20 @@ export function useChatHistory(store?: SyncKeyValueStore): ChatHistory {
     [],
   )
 
+  const resumeArchived = useCallback(
+    (id: string) => {
+      const { document, conversation } = loadArchivedConversation(docRef.current, id)
+      if (conversation === null) return null
+      commit(document)
+      return conversation
+    },
+    [commit],
+  )
+
+  const clearArchived = useCallback(() => {
+    commit(deleteArchivedConversations(docRef.current))
+  }, [commit])
+
   const entries = useMemo<ChatHistoryEntry[]>(
     () =>
       doc.archived.map((conversation) => ({
@@ -164,5 +180,7 @@ export function useChatHistory(store?: SyncKeyValueStore): ChatHistory {
     saveActive,
     archiveActive,
     getArchived,
+    resumeArchived,
+    clearArchived,
   }
 }

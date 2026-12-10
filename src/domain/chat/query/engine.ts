@@ -1,10 +1,24 @@
 import { generateDebtSchedule } from '../../amortization'
+import { buildBudgetOverview } from '../../budgets'
 import { addDaysISO, daysBetweenISO, daysInMonth, formatCOP, formatSpanishDate } from '../../format'
+import { buildGoalProgress } from '../../goals'
+import { calculatePayroll } from '../../payroll/calculate'
+import {
+  detectSalarySources,
+  salaryStartDate,
+  selectDetectedSalary,
+  sumSalarySources,
+} from '../../payroll/detect'
+import { buildPayrollInputs } from '../../payroll/resolve'
+import { resolvePayCycle } from '../../payCycle'
 import { activePockets } from '../../pockets'
+import { computeSafeToSpend } from '../../safeToSpend'
 import { projectCashFlow } from '../../projection'
-import type { FinancialState, ProjectionResult } from '../../types'
+import type { Budget, FinancialState, ProjectionResult } from '../../types'
+import { buildBriefingAnswer, buildWhatIfAnswer } from './briefing'
+import { buildInboxAnswer, buildReceiptsAnswer } from './triage'
 import { comparisonPeriodFor, rangeLabel } from './comparison'
-import { buildQueryLedger } from './ledger'
+import { buildQueryLedger, timelineEventsInRange } from './ledger'
 import { parseQueryPeriod } from './period'
 import type {
   AnswerBreakdownRow,
@@ -17,6 +31,7 @@ import type {
   QueryPeriod,
   QueryScope,
   QuerySpec,
+  TriageSnapshot,
 } from './types'
 
 const MONTH_NAMES_ES = [
@@ -454,9 +469,8 @@ function scanRegisteredInClosedPeriod(
   }
   let applicable = false
   const category = spec.category?.trim().toLowerCase()
-  for (const event of projection.timelineEvents ?? []) {
+  for (const event of timelineEventsInRange(projection, period.startISO, period.endISO)) {
     const scheduledISO = event.scheduledDateISO
-    if (scheduledISO < period.startISO || scheduledISO > period.endISO) continue
     if (event.source === 'transfer') {
       omissions.transfers += 1
       continue
@@ -480,6 +494,66 @@ function scanRegisteredInClosedPeriod(
   return { applicable, omissions }
 }
 
+/** Savings are transfers into goal-linked (or savings-named) pockets, read from the ledger. */
+function buildSavings(
+  spec: QuerySpec,
+  state: FinancialState,
+  todayISO: string,
+): ChatAnswer {
+  const period = resolvePeriod(spec, state, todayISO)
+  const savingsPocketIds = new Set<string>()
+  for (const goal of state.goals ?? []) {
+    if (goal.status !== 'archived') savingsPocketIds.add(goal.pocketId)
+  }
+  for (const pocket of state.pockets) {
+    const normalizedName = pocket.name
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+    if (normalizedName.includes('ahorro') || normalizedName.includes('meta')) {
+      savingsPocketIds.add(pocket.id)
+    }
+  }
+
+  let total = 0
+  let count = 0
+  for (const entry of state.ledger ?? []) {
+    if (entry.kind !== 'pocket_transfer') continue
+    if (entry.effectiveDateISO < period.startISO || entry.effectiveDateISO > period.endISO) {
+      continue
+    }
+    let moved = 0
+    for (const [pocketId, delta] of Object.entries(entry.pocketDeltas ?? {})) {
+      if (savingsPocketIds.has(pocketId) && delta > 0) moved += delta
+    }
+    if (moved > 0) {
+      total += moved
+      count += 1
+    }
+  }
+
+  if (count === 0) {
+    return {
+      kind: 'clarify',
+      title: 'Sin ahorro en el período',
+      body: periodSuffixBody(period.label),
+      suggestions: [],
+    }
+  }
+
+  return {
+    kind: 'metric',
+    title: 'Ahorro',
+    overline: period.label + ' · Transferencias a metas',
+    amount: total,
+    caption: plural(count, 'transferencia a ahorro', 'transferencias a ahorro'),
+    filter: { period: { startISO: period.startISO, endISO: period.endISO }, source: 'ledger' },
+  }
+}
+
+function periodSuffixBody(label: string): string {
+  return 'No hay transferencias a bolsillos de ahorro en ' + label + '.'
+}
 function buildMovements(
   spec: QuerySpec,
   state: FinancialState,
@@ -489,6 +563,24 @@ function buildMovements(
   const period = resolvePeriod(spec, state, todayISO)
   const scope = spec.scope ?? 'paid'
   const movementKind = spec.movementKind
+
+  if (spec.measure === 'savings') return buildSavings(spec, state, todayISO)
+
+  // A bare "movimientos" question with no direction would silently net
+  // income against expenses and can surface a misleading negative figure.
+  // Ask instead, unless the user explicitly requested the net.
+  if (movementKind === undefined && spec.explicitNet !== true) {
+    return {
+      kind: 'clarify',
+      title: '¿Gastos o ingresos?',
+      body: 'Puedo mostrarte los gastos o los ingresos del período por separado. El neto los resta y puede dar negativo.',
+      suggestions: [
+        { label: 'Gastos', patch: { movementKind: 'expense' } },
+        { label: 'Ingresos', patch: { movementKind: 'income' } },
+        { label: 'Ver neto', patch: { explicitNet: true } },
+      ],
+    }
+  }
 
   const paidLedger =
     scope === 'registered'
@@ -557,17 +649,49 @@ function buildMovements(
     }
   }
 
-  const caption = movementCaption(
+  let caption = movementCaption(
     primaryCountRows.length,
     scope === 'registered' ? 'registered' : 'paid',
   )
-  const title =
+  let title =
     movementKind === 'income' ? 'Ingresos' : movementKind === 'expense' ? 'Gastos' : 'Movimientos'
+  let amount = primaryAmount
   const scopeLabel =
     scope === 'paid' ? 'Pagado' : scope === 'registered' ? 'Registrado' : 'Pagado + registrado'
 
   let secondary: { label: string; amount: number; caption?: string } | undefined
-  if (scope === 'paid' && movementKind !== 'income') {
+  if (spec.measure === 'average_daily') {
+    const days = Math.max(1, daysBetweenISO(period.startISO, period.endISO) + 1)
+    amount = Math.round(primaryAmount / days)
+    title = 'Promedio diario'
+    caption = days + ' días · ' + period.label
+    secondary = {
+      label: 'Total del período',
+      amount: primaryAmount,
+      caption: plural(primaryCountRows.length, 'movimiento', 'movimientos'),
+    }
+  } else if (spec.measure === 'largest_expense') {
+    let largest: QueryLedgerEntry | undefined
+    for (const entry of activeCountRows(entriesForKind(primaryRows, 'expense'))) {
+      if (
+        largest === undefined ||
+        entryMagnitude(entry) > entryMagnitude(largest)
+      ) {
+        largest = entry
+      }
+    }
+    if (largest !== undefined) {
+      amount = entryMagnitude(largest)
+      title = 'Gasto más grande'
+      caption =
+        largest.title +
+        ' · ' +
+        formatSpanishDate(largest.dateISO, 'short') +
+        ' · ' +
+        largest.category
+    }
+  }
+  if (spec.measure === undefined && scope === 'paid' && movementKind !== 'income') {
     const pendingExpenses = registeredEntries.filter((entry) => bucketOf(entry) === 'expense')
     if (pendingExpenses.length > 0) {
       secondary = {
@@ -576,7 +700,7 @@ function buildMovements(
         caption: plural(pendingExpenses.length, 'movimiento', 'movimientos'),
       }
     }
-  } else if (scope === 'all' && registeredRows.length > 0) {
+  } else if (spec.measure === undefined && scope === 'all' && registeredRows.length > 0) {
     secondary = {
       label: 'Registrado',
       amount: amountFor(registeredRows, movementKind),
@@ -592,7 +716,7 @@ function buildMovements(
     kind: 'metric',
     title,
     overline: `${period.label} · ${scopeLabel}`,
-    amount: primaryAmount,
+    amount,
     caption,
     filter: baseFilter(spec, period, scope, movementKind),
     scope,
@@ -893,7 +1017,27 @@ function buildBreakdown(
   return answer
 }
 
-function buildBalance(state: FinancialState): ChatAnswer {
+function buildBalance(spec: QuerySpec, state: FinancialState): ChatAnswer {
+  if (spec.pocketId !== undefined) {
+    const pocket = state.pockets.find((item) => item.id === spec.pocketId)
+    if (pocket === undefined) {
+      return {
+        kind: 'clarify',
+        title: 'Saldo real',
+        body: 'No encontré ese bolsillo.',
+        suggestions: [],
+      }
+    }
+    const balance = finiteOrZero(pocket.balance)
+    return {
+      kind: 'metric',
+      title: 'Saldo real',
+      overline: 'Hoy',
+      amount: balance,
+      caption: pocket.name + ' ' + formatCOP(balance),
+      filter: { pocketId: spec.pocketId },
+    }
+  }
   const pockets = activePockets(state)
   const total = safeSum(pockets.map((pocket) => finiteOrZero(pocket.balance)))
   const caption =
@@ -912,6 +1056,49 @@ function buildBalance(state: FinancialState): ChatAnswer {
   }
 }
 
+/** Real safe-to-spend: balance minus goals, floor and commitments until payday. */
+function buildSafeToSpend(
+  state: FinancialState,
+  todayISO: string,
+  projection: ProjectionResult,
+): ChatAnswer {
+  const cycle = resolvePayCycle(state, undefined, todayISO)
+  const safe = computeSafeToSpend({
+    state,
+    events: projection.timelineEvents ?? [],
+    goals: state.goals ?? [],
+    cycle,
+    todayISO,
+  })
+  const perDay = Math.round(finiteOrZero(safe.perDay))
+  const daysLabel =
+    safe.daysUntilNextPayday === 1
+      ? '1 día hasta el próximo pago'
+      : safe.daysUntilNextPayday + ' días hasta el próximo pago'
+  return {
+    kind: 'metric',
+    title: 'Disponible para gastar',
+    overline: 'Hoy',
+    amount: finiteOrZero(safe.available),
+    caption:
+      'Saldo ' +
+      formatCOP(safe.totalBalance) +
+      ' menos metas ' +
+      formatCOP(safe.goalReserved) +
+      ', colchón ' +
+      formatCOP(safe.floor) +
+      ' y compromisos ' +
+      formatCOP(safe.committed) +
+      ' hasta el ' +
+      formatSpanishDate(safe.nextPaydayISO, 'short'),
+    secondary: {
+      label: 'Por día',
+      amount: perDay,
+      caption: daysLabel + ' (' + formatSpanishDate(safe.nextPaydayISO, 'short') + ')',
+    },
+    filter: {},
+  }
+}
 function findNextDebtPayment(
   projection: ProjectionResult,
   state: FinancialState,
@@ -1074,7 +1261,7 @@ function buildUpcoming(
         })
       : projection
 
-  const events = (sourceProjection.timelineEvents ?? [])
+  const events = timelineEventsInRange(sourceProjection, startISO, endISO)
     .filter((event) => event.source === 'rule' || event.source === 'debt')
     .filter((event) => !event.paid && !event.skipped)
     .filter((event) => event.scheduledDateISO >= startISO && event.scheduledDateISO <= endISO)
@@ -1278,8 +1465,8 @@ const MOVEMENT_STYLE_KINDS: ReadonlySet<QuerySpec['kind']> = new Set([
 
 /** Base answers must never see 'compare' and try to resolve a comparison again. */
 function withoutCompare(spec: QuerySpec): QuerySpec {
-  if (spec.compare === undefined) return spec
-  const { compare: _compare, ...rest } = spec
+  if (spec.compare === undefined && spec.comparePeriod === undefined) return spec
+  const { compare: _compare, comparePeriod: _comparePeriod, ...rest } = spec
   return rest
 }
 
@@ -1372,21 +1559,275 @@ function comparisonScope(answer: ChatAnswer, spec: QuerySpec): QueryScope {
   }
 }
 
+function normalizeCategoryKey(value: string): string {
+  return [...value.normalize('NFD')]
+    .filter((ch) => {
+      const code = ch.codePointAt(0) ?? 0
+      return code < 0x300 || code > 0x36f
+    })
+    .join('')
+    .toLowerCase()
+    .trim()
+}
+
+/** «Como va mi meta»: saved vs target of an active goal, plus the pace needed. */
+function buildGoals(spec: QuerySpec, state: FinancialState, todayISO: string): ChatAnswer {
+  const cycle = resolvePayCycle(state, undefined, todayISO)
+  const progress = buildGoalProgress(state.goals ?? [], state.pockets, cycle, todayISO)
+  if (progress.length === 0) {
+    return {
+      kind: 'clarify',
+      title: 'Sin metas activas',
+      body: 'No tienes metas activas. Crea una en Plan para ver cuánto te falta.',
+      suggestions: [],
+    }
+  }
+  const wanted = spec.category ? normalizeCategoryKey(spec.category) : ''
+  const isGenericGoalAsk =
+    wanted === '' ||
+    wanted === 'meta' ||
+    wanted === 'metas' ||
+    wanted === 'mi meta' ||
+    wanted === 'la meta' ||
+    wanted === 'ahorro' ||
+    wanted === 'ahorros' ||
+    wanted === 'meta de ahorro' ||
+    wanted === 'metas de ahorro'
+  let chosen =
+    spec.pocketId !== undefined
+      ? progress.find((item) => item.goal.pocketId === spec.pocketId)
+      : undefined
+  if (chosen === undefined && !isGenericGoalAsk) {
+    // Partial, case/accent-insensitive match against the goal title:
+    // exact first, then either side containing the other ("via" ~ "Viaje").
+    chosen =
+      progress.find((item) => normalizeCategoryKey(item.goal.title) === wanted) ??
+      progress.find((item) => {
+        const titleKey = normalizeCategoryKey(item.goal.title)
+        return titleKey !== '' && (titleKey.includes(wanted) || wanted.includes(titleKey))
+      })
+    if (chosen === undefined) {
+      return {
+        kind: 'clarify',
+        title: 'Meta no encontrada',
+        body:
+          'No encontré una meta llamada «' + String(spec.category) + '». ' +
+          'Tus metas son: ' + progress.map((item) => item.goal.title).join(', ') + '.',
+        suggestions: progress.map((item) => ({
+          label: item.goal.title,
+          patch: { category: item.goal.title },
+        })),
+      }
+    }
+  }
+  chosen ??= progress[0]!
+  const pct = Math.round(chosen.progress * 100)
+  const pace =
+    chosen.requiredPerPayday !== null && chosen.requiredPerPayday > 0
+      ? ` Guarda ${formatCOP(Math.round(chosen.requiredPerPayday))} en cada pago para llegar a tiempo.`
+      : ''
+  const paceState = chosen.remaining === 0 ? ' Meta cumplida.' : chosen.onTrack ? ' Vas al día.' : ' Vas atrasado.'
+  return {
+    kind: 'metric',
+    title: chosen.goal.title || 'Tu meta',
+    overline: 'Meta',
+    amount: Math.round(finiteOrZero(chosen.remaining)),
+    caption:
+      `Has ahorrado ${formatCOP(Math.round(finiteOrZero(chosen.saved)))} de ` +
+      `${formatCOP(Math.round(finiteOrZero(chosen.target)))} (${pct}%). ` +
+      `Te faltan ${formatCOP(Math.round(finiteOrZero(chosen.remaining)))}.${pace}${paceState}`,
+    secondary: {
+      label: 'Ahorrado',
+      amount: Math.round(finiteOrZero(chosen.saved)),
+      caption: `${pct}% de la meta`,
+    },
+    filter: {},
+  }
+}
+
+/** «Cuando me llega la prima»: next prima (June/December) via the payroll module. */
+function buildPayroll(state: FinancialState, todayISO: string): ChatAnswer {
+  let monthlySalary = 0
+  let calculation: ReturnType<typeof calculatePayroll> | undefined
+
+  if (state.payroll) {
+    const { inputs, resolution } = buildPayrollInputs({
+      profile: state.payroll,
+      rules: state.rules,
+      todayISO,
+    })
+    monthlySalary = resolution.monthlySalary
+    if (monthlySalary > 0) calculation = calculatePayroll(inputs)
+  } else {
+    const sources = detectSalarySources(state.rules)
+    const selected = selectDetectedSalary(sources)
+    const chosen = selected.length > 0 ? selected : sources
+    monthlySalary = sumSalarySources(chosen)
+    if (monthlySalary > 0) {
+      const selectedIds = chosen.map((source) => source.ruleId)
+      const startISO =
+        salaryStartDate(state.rules, selectedIds) ?? `${todayISO.slice(0, 4)}-01-01`
+      calculation = calculatePayroll({
+        monthlySalary,
+        variableMonthlyPay: 0,
+        employmentStartISO: startISO,
+        asOfISO: todayISO,
+        transportAllowanceMode: 'auto',
+        vacationTakenDays: 0,
+        vacationCarryoverDays: 0,
+      })
+    }
+  }
+
+  if (calculation === undefined || monthlySalary <= 0) {
+    return {
+      kind: 'clarify',
+      title: 'Prima sin salario registrado',
+      body: 'No encontré una regla de salario para estimar tu prima. Registra tu salario en Movimientos o en Prestaciones.',
+      suggestions: [],
+    }
+  }
+
+  const year = todayISO.slice(0, 4)
+  const nextPrima =
+    calculation.upcoming.find(
+      (payout) => payout.concept.startsWith('prima') && payout.payDateISO >= todayISO,
+    ) ??
+    (todayISO <= `${year}-06-30` ? calculation.current.primaJunio : calculation.current.primaDiciembre)
+  const cesantias =
+    calculation.upcoming.find((payout) => payout.concept === 'cesantias') ??
+    calculation.current.cesantias
+
+  return {
+    kind: 'metric',
+    title: 'Prima estimada',
+    overline: 'Prestaciones',
+    amount: Math.round(finiteOrZero(nextPrima.amount)),
+    caption:
+      `${nextPrima.periodLabel}: te llega el ${formatSpanishDate(nextPrima.payDateISO, 'short')}. ` +
+      `Salario mensual ${formatCOP(Math.round(monthlySalary))}.`,
+    secondary: {
+      label: 'Cesantías',
+      amount: Math.round(finiteOrZero(cesantias.amount)),
+      caption: formatSpanishDate(cesantias.payDateISO, 'short'),
+    },
+    filter: {},
+  }
+}
+
+const BUDGET_CATEGORY_ALIASES: Record<string, string[]> = {
+  comida: ['alimentacion'],
+  alimentacion: ['comida'],
+}
+
+function findBudgetItem(
+  items: ReturnType<typeof buildBudgetOverview>['items'],
+  category: string | undefined,
+) {
+  if (category === undefined || category.trim() === '') return undefined
+  const wanted = normalizeCategoryKey(category)
+  const exact = items.find((item) => normalizeCategoryKey(item.category) === wanted)
+  if (exact !== undefined) return exact
+  for (const alias of BUDGET_CATEGORY_ALIASES[wanted] ?? []) {
+    const aliased = items.find((item) => normalizeCategoryKey(item.category) === alias)
+    if (aliased !== undefined) return aliased
+  }
+  return undefined
+}
+
+/** «Como va mi presupuesto de comida»: month-to-date spend vs the envelope limit. */
+function buildBudgets(
+  spec: QuerySpec,
+  state: FinancialState,
+  todayISO: string,
+  budgets: readonly Budget[] | undefined,
+): ChatAnswer {
+  const list = budgets ?? []
+  if (list.length === 0) {
+    return {
+      kind: 'clarify',
+      title: 'Sin presupuestos',
+      body: 'No tienes presupuestos configurados. Crea uno en Plan para ver cómo vas en cada categoría.',
+      suggestions: [],
+    }
+  }
+  const overview = buildBudgetOverview(state, list, todayISO)
+  const item = findBudgetItem(overview.items, spec.category)
+
+  if (spec.category && item === undefined) {
+    return {
+      kind: 'clarify',
+      title: 'Presupuesto no encontrado',
+      body:
+        `No tienes un presupuesto para ${spec.category}. ` +
+        `Tus presupuestos: ${overview.items.map((entry) => entry.category).join(', ')}.`,
+      suggestions: [],
+    }
+  }
+
+  if (item === undefined) {
+    return {
+      kind: 'metric',
+      title: 'Presupuestos',
+      overline: 'Este mes',
+      amount: Math.round(finiteOrZero(overview.totalRemaining)),
+      caption:
+        `Gastaste ${formatCOP(Math.round(finiteOrZero(overview.totalSpent)))} de ` +
+        `${formatCOP(Math.round(finiteOrZero(overview.totalLimit)))} este mes.`,
+      secondary: {
+        label: 'Gastado',
+        amount: Math.round(finiteOrZero(overview.totalSpent)),
+        caption: `Límite total ${formatCOP(Math.round(finiteOrZero(overview.totalLimit)))}`,
+      },
+      filter: {},
+    }
+  }
+
+  const pct = item.limit > 0 ? Math.round((finiteOrZero(item.spent) / item.limit) * 100) : 0
+  return {
+    kind: 'metric',
+    title: `Presupuesto de ${item.category}`,
+    overline: 'Este mes',
+    amount: Math.round(finiteOrZero(item.remaining)),
+    caption: item.over
+      ? `Te pasaste por ${formatCOP(Math.round(-finiteOrZero(item.remaining)))}: ` +
+        `gastaste ${formatCOP(Math.round(finiteOrZero(item.spent)))} de ${formatCOP(Math.round(finiteOrZero(item.limit)))}.`
+      : `Gastaste ${formatCOP(Math.round(finiteOrZero(item.spent)))} de ` +
+        `${formatCOP(Math.round(finiteOrZero(item.limit)))} este mes. ` +
+        `Te quedan ${formatCOP(Math.round(finiteOrZero(item.remaining)))}.`,
+    secondary: {
+      label: 'Gastado',
+      amount: Math.round(finiteOrZero(item.spent)),
+      caption: `${pct}% del límite`,
+    },
+    filter: { category: item.category },
+  }
+}
 function buildBaseAnswer(
   spec: QuerySpec,
   state: FinancialState,
   todayISO: string,
   projection: ProjectionResult,
+  budgets?: readonly Budget[],
+  triage?: TriageSnapshot,
 ): ChatAnswer {
+  if (spec.kind === 'inbox') return buildInboxAnswer(triage)
+  if (spec.kind === 'receipts') return buildReceiptsAnswer(triage)
   if (spec.kind === 'movements') return buildMovements(spec, state, todayISO, projection)
   if (spec.kind === 'trend') return buildTrend(spec, state, todayISO, projection)
   if (spec.kind === 'breakdown') return buildBreakdown(spec, state, todayISO, projection)
   if (spec.kind === 'events') return buildMovementEvents(spec, state, todayISO, projection)
-  if (spec.kind === 'balance') return buildBalance(state)
+  if (spec.kind === 'balance') return buildBalance(spec, state)
+  if (spec.kind === 'safe_to_spend') return buildSafeToSpend(state, todayISO, projection)
   if (spec.kind === 'debts') return buildDebts(state, todayISO, projection)
   if (spec.kind === 'receivables') return buildReceivables(state)
   if (spec.kind === 'yields') return buildYields(spec, state, todayISO)
   if (spec.kind === 'upcoming') return buildUpcoming(spec, state, todayISO, projection)
+  if (spec.kind === 'briefing') return buildBriefingAnswer(state, todayISO, projection)
+  if (spec.kind === 'what_if') return buildWhatIfAnswer(spec, state, todayISO, projection)
+  if (spec.kind === 'goals') return buildGoals(spec, state, todayISO)
+  if (spec.kind === 'payroll') return buildPayroll(state, todayISO)
+  if (spec.kind === 'budgets') return buildBudgets(spec, state, todayISO, budgets)
   return buildProjection(spec, todayISO, projection)
 }
 
@@ -1405,10 +1846,24 @@ function buildComparisonAnswer(
   state: FinancialState,
   todayISO: string,
   projection: ProjectionResult,
-): Extract<ChatAnswer, { kind: 'comparison' }> {
+  budgets?: readonly Budget[],
+): ChatAnswer {
   const { current, previous, currentPeriod, previousPeriod } = specs
-  const currentAnswer = buildBaseAnswer(current, state, todayISO, projection)
-  const previousAnswer = buildBaseAnswer(previous, state, todayISO, projection)
+  const currentAnswer = buildBaseAnswer(current, state, todayISO, projection, budgets)
+  const previousAnswer = buildBaseAnswer(previous, state, todayISO, projection, budgets)
+
+  // An ambiguity clarify ("¿Gastos o ingresos?" from a bare "movimientos"
+  // with no direction on either side) must win over a fabricated "0 vs 0"
+  // ("cuanto fue en movimientos este mes vs el mes pasado"). The same goes
+  // when both sides only clarify. A one-sided empty-period clarify still
+  // compares as a real zero against the side that has data.
+  const isAmbiguityClarify = (answer: ChatAnswer): boolean =>
+    answer.kind === 'clarify' && answer.title === '¿Gastos o ingresos?'
+  if (isAmbiguityClarify(currentAnswer)) return currentAnswer
+  if (isAmbiguityClarify(previousAnswer)) return previousAnswer
+  if (currentAnswer.kind === 'clarify' && previousAnswer.kind === 'clarify') {
+    return currentAnswer
+  }
 
   const currentValue = comparisonValue(currentAnswer, current)
   const previousValue = comparisonValue(previousAnswer, previous)
@@ -1455,21 +1910,66 @@ function buildComparisonAnswer(
   return answer
 }
 
+/** Optional extras for buildAnswer; budgets live in app preferences, not in state. */
+export interface BuildAnswerOptions {
+  budgets?: readonly Budget[]
+  /** Pending inbox/receipt items for triage queries; absent in pure money tests. */
+  triage?: TriageSnapshot
+}
+
+function resolveBudgetsArg(
+  arg: readonly Budget[] | BuildAnswerOptions | undefined,
+): readonly Budget[] | undefined {
+  if (arg === undefined) return undefined
+  return Array.isArray(arg) ? arg : (arg as BuildAnswerOptions).budgets
+}
+
+function resolveTriageArg(
+  arg: readonly Budget[] | BuildAnswerOptions | undefined,
+): TriageSnapshot | undefined {
+  if (arg === undefined || Array.isArray(arg)) return undefined
+  return (arg as BuildAnswerOptions).triage
+}
+
 /** Builds a frozen answer from a query contract. Pure and deterministic. */
 export function buildAnswer(
   spec: QuerySpec,
   state: FinancialState,
   todayISO: string,
   projection: ProjectionResult,
+  budgetsOrOptions?: readonly Budget[] | BuildAnswerOptions,
 ): ChatAnswer {
+  const budgets = resolveBudgetsArg(budgetsOrOptions)
+  const triage = resolveTriageArg(budgetsOrOptions)
   const baseSpec = withoutCompare(spec)
+  // Explicit target period ("X vs Y", named-month follow-up) wins over the
+  // derived previous-period comparison.
+  if (spec.comparePeriod !== undefined && COMPARABLE_KINDS.has(spec.kind)) {
+    const currentPeriod =
+      baseSpec.period ?? comparisonCurrentPeriod(baseSpec, state, todayISO)
+    const notes: string[] = []
+    if (spec.scope === 'all') notes.push('Solo pagado; el registrado no está incluido.')
+    return buildComparisonAnswer(
+      {
+        current: baseSpec,
+        previous: { ...baseSpec, period: spec.comparePeriod },
+        currentPeriod,
+        previousPeriod: spec.comparePeriod,
+        notes,
+      },
+      state,
+      todayISO,
+      projection,
+      budgets,
+    )
+  }
   if (!spec.compare || !COMPARABLE_KINDS.has(spec.kind)) {
-    return buildBaseAnswer(baseSpec, state, todayISO, projection)
+    return buildBaseAnswer(baseSpec, state, todayISO, projection, budgets, triage)
   }
 
   const currentPeriod = comparisonCurrentPeriod(baseSpec, state, todayISO)
   const previousPeriod = comparisonPeriodFor(currentPeriod, todayISO, spec.compare)
-  if (previousPeriod === null) return buildBaseAnswer(baseSpec, state, todayISO, projection)
+  if (previousPeriod === null) return buildBaseAnswer(baseSpec, state, todayISO, projection, budgets, triage)
 
   const notes: string[] = []
   if (spec.scope === 'all') notes.push('Solo pagado; el registrado no está incluido.')
@@ -1485,6 +1985,7 @@ export function buildAnswer(
     state,
     todayISO,
     projection,
+    budgets,
   )
 }
 

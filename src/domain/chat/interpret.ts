@@ -1,12 +1,14 @@
 import { daysInTwelveMonthHorizon } from '../format'
 import { projectCashFlow } from '../projection'
-import type { FinancialState, ProjectionResult } from '../types'
+import type { Budget, FinancialState, ProjectionResult } from '../types'
 import { splitChainedClausesDetailed } from './clauses'
 import { type ParseOptions, parseChatMessage } from './parse'
+import { isAffirmativeSi, normalizeText } from './normalize'
 import { buildAnswer, buildSpecComparison } from './query/engine'
+import { parseQueryPeriod } from './query/period'
 import { parseFollowUp } from './query/followUp'
 import { resolveQueryReference } from './query/reference'
-import type { ChatAnswer, QueryReferenceKind, QuerySpec } from './query/types'
+import type { ChatAnswer, QueryReferenceKind, QuerySpec, TriageSnapshot } from './query/types'
 import { resolveCandidates } from './resolve'
 import type { ChatCandidate, ParseResult } from './types'
 
@@ -21,6 +23,10 @@ export interface InterpretOptions extends ParseOptions {
   lastQuery?: QuerySpec
   /** Most recent queries first; enables «la anterior», «eso» and comparisons. */
   queryHistory?: readonly QuerySpec[]
+  /** Monthly budgets (app preferences) for «cómo va mi presupuesto…» queries. */
+  budgets?: readonly Budget[]
+  /** Pending inbox/receipt items for «mensajes en la bandeja» / «comprobantes por revisar». */
+  triage?: TriageSnapshot
 }
 
 export interface Interpretation {
@@ -43,10 +49,117 @@ export interface Interpretation {
   steps?: Interpretation[]
 }
 
+/**
+ * Hypothetical/conditional phrasing («si gasto…», «si pago…», «voy a poder…»)
+ * must never emit a confirmable candidate: the user is asking about a
+ * scenario, not registering a movement.
+ */
+export function isConditionalStepText(input: string): boolean {
+  // "sí, gasté 20 mil…" / "sí gasté 20 mil…" register; only a real
+  // conditional ("si gasto 200 mil… cuánto me queda") stays hypothetical.
+  if (isAffirmativeSi(input)) return false
+  const text = normalizeText(input).text
+  return (
+    /^\s*(y\s+)?si\b/.test(text) ||
+    /\bsi\s+(gasto|gastas|gastaste|pago|pagas|pague|compro|compras|ahorro|ahorras|tengo|me\s+queda|recibo|llego)\b/.test(text) ||
+    /\b(voy\s+a\s+poder|podre|podras|podria\s+llegar|que\s+pasa\s+si|en\s+caso\s+de)\b/.test(text)
+  )
+}
+
+interface StepDedupeKey {
+  /** Intent + amounts: the operation skeleton that must also match. */
+  base: string
+  /**
+   * Normalized specific name (debt name, receivable debtor+title, or
+   * transfer from>to). Empty when the phrasing names nothing specific
+   * ("me prestaron 500k" leaks only the verb), which reaffirms any other
+   * phrasing of the same amount.
+   */
+  name: string
+}
+
+// Verb forms the debt handoff can leak as a pseudo-name; they name no
+// concrete debt, so they must not distinguish two handoffs.
+const NON_SPECIFIC_NAME_TOKENS: ReadonlySet<string> = new Set([
+  'me',
+  'le',
+  'se',
+  'su',
+  'debo',
+  'debe',
+  'deben',
+  'deuda',
+  'deudas',
+  'debiendo',
+  'quede',
+  'quedo',
+  'prestaron',
+  'presto',
+  'prestaba',
+  'prestado',
+  'prestada',
+  'fiaron',
+  'fio',
+  'encime',
+])
+
+function normalizeDedupeName(value: string): string {
+  return normalizeText(value)
+    .text.split(/\s+/)
+    .filter((token) => token.length > 0 && !NON_SPECIFIC_NAME_TOKENS.has(token))
+    .join(' ')
+}
+
+function stepDedupeKey(step: Interpretation): StepDedupeKey | null {
+  const handoff = step.parsed.handoff
+  if (handoff !== undefined) {
+    // Equivalent handoffs reaffirm each other only when they name the same
+    // operation: same intent, same amount and the same normalized specific
+    // name ("debo 500 mil de la tarjeta y debo 500 mil al banco" names two
+    // different debts, so both survive; "me prestaron 500k y le debo 500k
+    // al banco" says one debt twice because the first naming is generic).
+    const prefill = handoff.prefill as unknown as Record<string, unknown>
+    const amountKey = [prefill.balance ?? prefill.amount ?? '', prefill.monthlyPayment ?? ''].join(
+      ':',
+    )
+    let name = ''
+    if (handoff.intent === 'create_debt') {
+      name = normalizeDedupeName(String(prefill.name ?? ''))
+    } else if (handoff.intent === 'create_receivable') {
+      name = normalizeDedupeName(
+        `${String(prefill.debtor ?? '')} ${String(prefill.title ?? '')}`,
+      )
+    } else if (handoff.intent === 'transfer_pockets') {
+      name = `${String(prefill.from ?? '')}>${String(prefill.to ?? '')}`
+    }
+    return { base: 'handoff:' + handoff.intent + ':' + amountKey, name }
+  }
+  // Repeated movements written out twice by the user ("gaste 20 mil en
+  // almuerzo y gaste 20 mil en almuerzo") are two legitimate steps and are
+  // never deduplicated here.
+  const top = step.candidates[0]
+  if (top !== undefined && top.intent === 'mark_paid') {
+    return { base: top.intent + ':' + top.ruleId + ':' + top.occurrenceKey, name: '' }
+  }
+  if (step.query !== undefined) {
+    return {
+      base:
+        'query:' +
+        step.query.kind +
+        ':' +
+        (step.query.period?.label ?? '') +
+        ':' +
+        (step.query.movementKind ?? ''),
+      name: '',
+    }
+  }
+  return null
+}
 function interpretSingleMessage(
   input: string,
   options: InterpretOptions,
   preParsed?: ParseResult,
+  sharedProjection?: () => ProjectionResult,
 ): Interpretation {
   const parsed =
     preParsed ??
@@ -54,12 +167,16 @@ function interpretSingleMessage(
       todayISO: options.todayISO,
       pockets: options.state.pockets,
     })
-  const projection = () =>
-    options.projection ??
-    projectCashFlow(options.state, {
-      startDateISO: options.todayISO,
-      horizonDays: daysInTwelveMonthHorizon(options.todayISO),
-    })
+  // The 12-month projection is computed at most once per interpret call,
+  // even when a chained input is interpreted step by step.
+  const projection =
+    sharedProjection ??
+    (() =>
+      options.projection ??
+      projectCashFlow(options.state, {
+        startDateISO: options.todayISO,
+        horizonDays: daysInTwelveMonthHorizon(options.todayISO),
+      }))
 
   // A short reference to an earlier turn wins over a follow-up: «la anterior»
   // must never be read as a patch of the current query. Both run before
@@ -71,7 +188,10 @@ function interpretSingleMessage(
   if (reference) {
     if (reference.kind === 'recall' || reference.kind === 'events') {
       const query = reference.query
-      const answer = buildAnswer(query, options.state, options.todayISO, projection())
+      const answer = buildAnswer(query, options.state, options.todayISO, projection(), {
+        budgets: options.budgets,
+        triage: options.triage,
+      })
       parsed.query = query
       return { parsed, candidates: [], query, answer, reference: reference.kind }
     }
@@ -98,19 +218,27 @@ function interpretSingleMessage(
     : null
   if (options.lastQuery && followUp) {
     const query: QuerySpec = { ...options.lastQuery, ...followUp }
-    const answer = buildAnswer(query, options.state, options.todayISO, projection())
+    const answer = buildAnswer(query, options.state, options.todayISO, projection(), {
+        budgets: options.budgets,
+        triage: options.triage,
+      })
     parsed.query = query
     return { parsed, candidates: [], query, answer, followUp }
   }
 
-  const candidates = resolveCandidates(parsed.candidates, {
-    state: options.state,
-    todayISO: options.todayISO,
-  })
+  const candidates = isConditionalStepText(input)
+    ? []
+    : resolveCandidates(parsed.candidates, {
+        state: options.state,
+        todayISO: options.todayISO,
+      })
 
   if (!parsed.query) return { parsed, candidates }
 
-  const answer = buildAnswer(parsed.query, options.state, options.todayISO, projection())
+  const answer = buildAnswer(parsed.query, options.state, options.todayISO, projection(), {
+    budgets: options.budgets,
+    triage: options.triage,
+  })
   return { parsed, candidates, query: parsed.query, answer }
 }
 
@@ -126,18 +254,50 @@ export function interpretChatMessage(input: string, options: InterpretOptions): 
     options.state.pockets,
   )
   if (split !== null) {
+    let sharedProjectionCache: ProjectionResult | undefined
+    const sharedProjection = (): ProjectionResult =>
+      (sharedProjectionCache ??=
+        options.projection ??
+        projectCashFlow(options.state, {
+          startDateISO: options.todayISO,
+          horizonDays: daysInTwelveMonthHorizon(options.todayISO),
+        }))
     const steps = split.clauses.map((clause, index) =>
       interpretSingleMessage(
         clause,
         options,
         clause === split.rawClauses[index] ? split.parsedClauses[index] : undefined,
+        sharedProjection,
       ),
     )
+    // Drop duplicate steps (same intent/amount/label or repeated handoff) and
+    // any conditional step, so they never surface as confirmable candidates.
+    const seenStepKeys: StepDedupeKey[] = []
+    for (let index = 0; index < steps.length; index += 1) {
+      const step = steps[index]!
+      if (isConditionalStepText(split.clauses[index] ?? '')) step.candidates = []
+      const key = stepDedupeKey(step)
+      if (key !== null) {
+        // Duplicate only when intent+amount match and the specific names
+        // match too — or when either side names nothing specific.
+        const duplicate = seenStepKeys.some(
+          (seen) =>
+            seen.base === key.base &&
+            (seen.name === '' || key.name === '' || seen.name === key.name),
+        )
+        if (duplicate) {
+          step.candidates = []
+          delete step.parsed.handoff
+        } else {
+          seenStepKeys.push(key)
+        }
+      }
+    }
     const primary = steps[0]!
     const candidates: ChatCandidate[] = []
     for (let index = 0; index < steps.length; index += 1) {
       const top = steps[index]?.candidates[0]
-      if (top) candidates.push({ ...top, id: `s${index + 1}-${top.id}` })
+      if (top) candidates.push({ ...top, id: 's' + String(index + 1) + '-' + top.id })
     }
     const queryStep = steps.find((step) => step.query !== undefined && step.answer !== undefined)
     return {
@@ -150,4 +310,32 @@ export function interpretChatMessage(input: string, options: InterpretOptions): 
   }
 
   return interpretSingleMessage(input, options)
+}
+/**
+ * Pre-warms the lazy tables behind the first chat keystroke (lexicon scans,
+ * glued-word segmentation, query period/kind detection) so the first real
+ * message does not pay the cold-start cost. Safe to call repeatedly.
+ */
+export function warmChatEngine(todayISO?: string): void {
+  try {
+    const today = todayISO ?? new Date().toISOString().slice(0, 10)
+    const samples = [
+      'cuanto gaste en comida este mes',
+      'gaste 50000 en supermercado hoy',
+      'cuanto tengo en ahorros',
+      'en que gaste la semana pasada',
+      'cuantogasteeste mes',
+      'cuanto me queda libre hoy',
+      'que pagos vienen la proxima semana',
+    ]
+    for (const sample of samples) {
+      parseChatMessage(sample, { todayISO: today })
+    }
+    normalizeText('Cuánto gasté en el supermercado')
+    parseQueryPeriod('esta quincena', today)
+    parseQueryPeriod('el mes pasado', today)
+    parseQueryPeriod('desde el lunes', today)
+  } catch {
+    // Warming is best-effort; a failure here must never break the chat.
+  }
 }

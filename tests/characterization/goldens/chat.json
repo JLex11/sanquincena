@@ -256,37 +256,6 @@
         },
         "candidates": [
           {
-            "id": "c1-paid",
-            "intent": "mark_paid",
-            "draft": {
-              "kind": "expense",
-              "title": "Arriendo vivienda",
-              "amount": 1550000,
-              "frequency": "monthly",
-              "startDateISO": "2026-12-05",
-              "dayOfMonth": 5,
-              "category": "Vivienda",
-              "pocketId": "operating",
-              "provenance": {
-                "kind": "matched_rule",
-                "title": "matched_rule",
-                "amount": "matched_rule",
-                "frequency": "matched_rule",
-                "startDate": "matched_rule",
-                "category": "matched_rule",
-                "pocket": "matched_rule"
-              },
-              "ambiguousAmount": false
-            },
-            "label": "Marcar pagado · Arriendo vivienda · $1.550.000 · hoy",
-            "score": 0.9000000000000001,
-            "missing": [],
-            "ruleId": "sample-arriendo",
-            "ruleTitle": "Arriendo vivienda",
-            "occurrenceKey": "sample-arriendo:2026-12-05",
-            "occurrenceDateISO": "2026-12-05"
-          },
-          {
             "id": "c1",
             "intent": "create_movement",
             "draft": {

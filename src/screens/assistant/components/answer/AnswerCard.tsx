@@ -1,4 +1,5 @@
 import type { ChatAnswer } from '../../../../domain/chat/query/types'
+import type { Debt } from '../../../../domain/types'
 import { BreakdownAnswer } from './BreakdownAnswer'
 import { ClarifyAnswer } from './ClarifyAnswer'
 import { ComparisonAnswer } from './ComparisonAnswer'
@@ -8,10 +9,15 @@ import { MetricAnswer } from './MetricAnswer'
 import { ProjectionAnswer } from './ProjectionAnswer'
 import { ReceivablesAnswer } from './ReceivablesAnswer'
 import { TrendAnswer } from './TrendAnswer'
+import { InboxAnswer, ReceiptsAnswer } from './TriageAnswers'
 import type { AnswerHandlers } from './types'
 
 export interface AnswerCardProps extends AnswerHandlers {
   answer: ChatAnswer
+  /** Full debt records for the inline extra-payment estimate, when available. */
+  debts?: readonly Debt[]
+  /** Reference date for the extra-payment estimate. Defaults to today. */
+  todayISO?: string
 }
 
 /** Pure presentational card for every ChatAnswer kind. */
@@ -22,6 +28,11 @@ export function AnswerCard({
   onMarkPaid,
   onCollectReceivable,
   onPayDebt,
+  onOpenInbox,
+  onOpenReceipts,
+  onOpenReceipt,
+  debts,
+  todayISO,
 }: AnswerCardProps) {
   switch (answer.kind) {
     case 'metric':
@@ -31,7 +42,7 @@ export function AnswerCard({
     case 'breakdown':
       return <BreakdownAnswer answer={answer} onOpenFilter={onOpenFilter} />
     case 'trend':
-      return <TrendAnswer answer={answer} />
+      return <TrendAnswer answer={answer} onOpenFilter={onOpenFilter} />
     case 'comparison':
       return (
         <ComparisonAnswer answer={answer} onSuggestion={onSuggestion} onOpenFilter={onOpenFilter} />
@@ -41,9 +52,15 @@ export function AnswerCard({
     case 'projection':
       return <ProjectionAnswer answer={answer} />
     case 'debts':
-      return <DebtsAnswer answer={answer} onPayDebt={onPayDebt} />
+      return <DebtsAnswer answer={answer} onPayDebt={onPayDebt} debts={debts} todayISO={todayISO} />
     case 'receivables':
       return <ReceivablesAnswer answer={answer} onCollectReceivable={onCollectReceivable} />
+    case 'inbox':
+      return <InboxAnswer answer={answer} onOpenInbox={onOpenInbox} />
+    case 'receipts':
+      return (
+        <ReceiptsAnswer answer={answer} onOpenReceipts={onOpenReceipts} onOpenReceipt={onOpenReceipt} />
+      )
     case 'clarify':
       return <ClarifyAnswer answer={answer} onSuggestion={onSuggestion} />
   }

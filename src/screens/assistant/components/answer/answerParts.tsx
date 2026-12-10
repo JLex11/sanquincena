@@ -1,4 +1,4 @@
-import { View } from 'nitro-ui-renderer'
+import { Text, View } from 'nitro-ui-renderer'
 import { Badge } from '../../../../components/ui'
 import type { QueryScope } from '../../../../domain/chat/query/types'
 import { useTheme } from '../../../../theme/tokens'
@@ -18,4 +18,54 @@ export function ScopeBadge({ scope }: ScopeBadgeProps) {
 export function AnswerDivider() {
   const { colors } = useTheme()
   return <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+}
+
+export interface MetaChipProps {
+  /** Short passive fact (date, count, quota, totals). Keep it to one short line. */
+  label: string
+  /** Optional 8dp status dot before the label; the label still carries the meaning. */
+  dotColor?: string
+  /** Amount-bearing chips use tabular figures so digits do not reflow. */
+  tabular?: boolean
+}
+
+/**
+ * Passive meta pill for short extra facts inside an answer card.
+ * Not pressable and without its own accessibility role: it is visual
+ * compression only, and the surrounding summary already announces the data.
+ */
+export function MetaChip({ label, dotColor, tabular = false }: MetaChipProps) {
+  const { colors, fonts, radii, spacing, typography } = useTheme()
+  return (
+    <View
+      layout={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: spacing.xs,
+        alignSelf: 'flex-start',
+        flexShrink: 1,
+        paddingHorizontal: spacing.sm,
+        paddingVertical: spacing.xs,
+      }}
+      style={{ background: colors.surfaceContainerLow, cornerRadius: radii.full }}
+    >
+      {dotColor ? (
+        <View
+          layout={{ width: spacing.sm, height: spacing.sm, flexShrink: 0 }}
+          style={{ background: dotColor, cornerRadius: radii.full }}
+        />
+      ) : null}
+      <Text
+        color={colors.onSurfaceVariant}
+        font={tabular ? fonts.tabularBold : undefined}
+        fontSize={typography.labelMd.fontSize}
+        lineHeight={typography.labelMd.lineHeight}
+        fontWeight={tabular ? undefined : typography.labelMd.fontWeight}
+        numberOfLines={1}
+        layout={{ flexShrink: 1 }}
+      >
+        {label}
+      </Text>
+    </View>
+  )
 }

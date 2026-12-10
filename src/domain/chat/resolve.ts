@@ -2,6 +2,7 @@ import { addDaysISO, daysBetweenISO, formatCOP, formatSpanishDate } from '../for
 import { ruleOccurrenceDatesBetween } from '../ruleSchedule'
 import type { FinancialState, MovementRule } from '../types'
 import { normalizeText, tokenizeNormalized } from './normalize'
+import { EXECUTION_SCORE_THRESHOLD } from './types'
 import type { ChatCandidate, DraftCandidate, MarkPaidCandidate, MovementDraft } from './types'
 
 const RULE_MATCH_THRESHOLD = 0.6
@@ -68,6 +69,12 @@ const TITLE_STOPWORDS = new Set([
 export interface ResolveContext {
   state: FinancialState
   todayISO: string
+  /**
+   * True when the raw phrase was a question ("pagué el arriendo?"). A
+   * question must never promote a "mark as paid" candidate. parse.ts already
+   * withholds candidates for questions; direct callers can pass this too.
+   */
+  isQuestion?: boolean
 }
 
 function wordsFromNormalizedText(text: string): string[] {
@@ -302,7 +309,12 @@ function markPaidCandidate(
     intent: 'mark_paid',
     draft: draftFromRule(match.rule),
     label: `Marcar pagado · ${match.rule.title} · ${formatCOP(match.rule.amount)} · ${dateLabel}`,
-    score: Math.min(1, Math.max(base.score, 0.7) + 0.2),
+    // A base draft already below the execution threshold (e.g. capped by a
+    // doubt marker in parse.ts) must never be promoted above it.
+    score:
+      base.score < EXECUTION_SCORE_THRESHOLD
+        ? base.score
+        : Math.min(1, Math.max(base.score, 0.7) + 0.2),
     missing: [],
     ruleId: match.rule.id,
     ruleTitle: match.rule.title,
@@ -332,10 +344,41 @@ export function resolveCandidates(
         }
       : candidate.draft
 
-    const match = matchRule(draft, context.state.rules)
+    // Promoting "mark as paid" needs a payment verb (explicit kind) or an
+    // explicit amount: a bare noun ("arriendo") is a draft/query, not proof
+    // a scheduled occurrence was paid. An explicit future date ("el 15",
+    // "mañana pago ...") also blocks promotion, as does a question phrase.
+    const hasPaymentVerb =
+      candidate.draft.provenance?.kind === 'explicit' ||
+      candidate.draft.provenance?.kind === 'matched_rule'
+    const hasExplicitAmount = candidate.draft.amount !== undefined
+    const explicitDate =
+      candidate.draft.provenance?.startDate === 'explicit'
+        ? candidate.draft.startDateISO
+        : undefined
+    const explicitFutureDate =
+      explicitDate !== undefined && explicitDate > context.todayISO
+    // Doubt-capped drafts (score below the execution threshold) keep their
+    // register-only candidate and must never surface an executable mark_paid.
+    const belowExecutionThreshold = candidate.score < EXECUTION_SCORE_THRESHOLD
+    const canPromote =
+      !belowExecutionThreshold &&
+      (hasPaymentVerb || hasExplicitAmount) &&
+      !explicitFutureDate &&
+      context.isQuestion !== true
+
+    const match = canPromote ? matchRule(draft, context.state.rules) : null
     if (match) {
       const occurrence = findNearestOccurrence(match.rule, context.state, context.todayISO)
-      if (occurrence) {
+      // An explicit date before the occurrence it would pay ("arriendo el 15
+      // de noviembre" vs the December occurrence) is a different payment, not
+      // proof this occurrence was settled. Past relative dates on/after the
+      // occurrence ("pagué el arriendo ayer") still promote.
+      const explicitBeforeOccurrence =
+        explicitDate !== undefined &&
+        occurrence !== null &&
+        explicitDate < occurrence.dateISO
+      if (occurrence && !explicitBeforeOccurrence) {
         resolved.push(markPaidCandidate(candidate, match, occurrence, context.todayISO))
       }
     }

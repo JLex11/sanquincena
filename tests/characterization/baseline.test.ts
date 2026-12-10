@@ -16,9 +16,16 @@ import {
  * - storage: the v4 schema adds goals and bumps the version.
  * - receipt: bank profiles now identify Nequi captures, so their confidence
  *   rises and the identity key uses the issuer instead of "generic".
+ * - chat: the query lane no longer attaches movementKind to non-movement
+ *   kinds (debts/balance/...) and an explicit future-dated registration no
+ *   longer promotes a mark_paid candidate (registro-futuro).
  * Every other golden still must match.
  */
-const APPROVED_DIVERGENT_GOLDENS = new Set<string>([GOLDEN_FILES.storage, GOLDEN_FILES.receipt])
+const APPROVED_DIVERGENT_GOLDENS = new Set<string>([
+  GOLDEN_FILES.storage,
+  GOLDEN_FILES.receipt,
+  GOLDEN_FILES.chat,
+])
 
 /**
  * Proves that every committed golden really comes from the baseline snapshot.

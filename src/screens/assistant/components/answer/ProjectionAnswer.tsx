@@ -6,6 +6,7 @@ import { useAccessibility } from '../../../../components/ui/useAccessibility'
 import type { ChatAnswer } from '../../../../domain/chat/query/types'
 import { formatCOP, formatSpanishDate } from '../../../../domain/format'
 import { useTheme } from '../../../../theme/tokens'
+import { AnswerDivider } from './answerParts'
 import { ProjectionSparkline } from './ProjectionSparkline'
 
 type ProjectionAnswerData = Extract<ChatAnswer, { kind: 'projection' }>
@@ -62,49 +63,60 @@ export function ProjectionAnswer({ answer }: ProjectionAnswerProps) {
         >
           {endBalanceLabel}
         </Text>
+        <Text
+          color={colors.onSurfaceVariant}
+          fontSize={typography.bodySm.fontSize}
+          lineHeight={typography.bodySm.lineHeight}
+          fontWeight={typography.bodySm.fontWeight}
+          numberOfLines={2}
+        >
+          {answer.caption}
+        </Text>
       </View>
 
       <ProjectionSparkline points={answer.points} />
 
-      <View
-        layout={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: spacing.md,
-          padding: spacing.md,
-        }}
-        style={{ background: colors.surfaceContainerLow, cornerRadius: radii.md }}
-      >
-        <View layout={{ flex: 1, gap: spacing.xxs }}>
+      <View layout={{ gap: 0 }}>
+        <AnswerDivider />
+        <View
+          layout={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: spacing.md,
+            paddingVertical: spacing.sm,
+          }}
+        >
+          <View layout={{ flex: 1, gap: spacing.xxs }}>
+            <Text
+              color={colors.onSurfaceVariant}
+              fontSize={typography.labelMd.fontSize}
+              lineHeight={typography.labelMd.lineHeight}
+              fontWeight={typography.labelMd.fontWeight}
+              numberOfLines={1}
+            >
+              Punto más bajo
+            </Text>
+            <Text
+              color={colors.onSurfaceVariant}
+              fontSize={typography.bodySm.fontSize}
+              lineHeight={typography.bodySm.lineHeight}
+              fontWeight={typography.bodySm.fontWeight}
+              numberOfLines={1}
+            >
+              {lowestDateLabel}
+            </Text>
+          </View>
           <Text
-            color={colors.onSurfaceVariant}
-            fontSize={typography.labelMd.fontSize}
-            lineHeight={typography.labelMd.lineHeight}
-            fontWeight={typography.labelMd.fontWeight}
+            color={answer.lowest.total < 0 ? colors.error : colors.onSurface}
+            font={fonts.tabularBold}
+            fontSize={typography.titleMd.fontSize}
+            lineHeight={typography.titleMd.lineHeight}
             numberOfLines={1}
           >
-            Punto más bajo
-          </Text>
-          <Text
-            color={colors.onSurfaceVariant}
-            fontSize={typography.bodySm.fontSize}
-            lineHeight={typography.bodySm.lineHeight}
-            fontWeight={typography.bodySm.fontWeight}
-            numberOfLines={1}
-          >
-            {lowestDateLabel}
+            {lowestLabel}
           </Text>
         </View>
-        <Text
-          color={answer.lowest.total < 0 ? colors.error : colors.onSurface}
-          font={fonts.tabularBold}
-          fontSize={typography.titleMd.fontSize}
-          lineHeight={typography.titleMd.lineHeight}
-          numberOfLines={1}
-        >
-          {lowestLabel}
-        </Text>
       </View>
 
       {answer.breaches > 0 ? (
@@ -137,16 +149,6 @@ export function ProjectionAnswer({ answer }: ProjectionAnswerProps) {
           </Text>
         </View>
       ) : null}
-
-      <Text
-        color={colors.onSurfaceVariant}
-        fontSize={typography.bodySm.fontSize}
-        lineHeight={typography.bodySm.lineHeight}
-        fontWeight={typography.bodySm.fontWeight}
-        numberOfLines={3}
-      >
-        {answer.caption}
-      </Text>
     </Card>
   )
 }

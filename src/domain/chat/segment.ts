@@ -235,16 +235,67 @@ function isKnownWord(token: string): boolean {
 
 const SHORT_ALPHANUMERIC_TOKEN_RE = /^(?:[a-z]{1,2}\d|\d[a-z]|mp[34]|b2b)$/
 
+const AMOUNT_SUFFIXES_GLUE = [
+  'millones',
+  'millon',
+  'luquitas',
+  'luquita',
+  'lucas',
+  'palos',
+  'luca',
+  'palo',
+  'mil',
+  'mm',
+  'k',
+  'm',
+] as const
+
+function amountSuffixRemainderValid(remainder: string): boolean {
+  if (remainder.length < 3) return false
+  if (isKnownWord(remainder)) return true
+  if (segmentToken(remainder) !== null) return true
+  return segmentArticleGlued(remainder) !== null
+}
+
+/**
+ * "200kalamama" is "200k" + "alamama", not "200" + "kalamama": when a digit
+ * chunk carries an amount suffix glued to a following word, keep the suffix
+ * attached to the digits and split before that word.
+ */
+function splitGluedAmountSuffix(chunk: string): string | null {
+  const match = /^(\d+(?:[.,]\d+)*)([a-z]+)$/.exec(chunk)
+  if (match === null) return null
+  const digits = match[1]!
+  const letters = match[2]!
+  for (const suffix of AMOUNT_SUFFIXES_GLUE) {
+    if (!letters.startsWith(suffix)) continue
+    const remainder = letters.slice(suffix.length)
+    if (!amountSuffixRemainderValid(remainder)) continue
+    // Single-letter suffixes stay glued to the amount ("200k"), longer ones
+    // are written out as their own token ("45 mil"), matching prior output.
+    return suffix.length === 1 ? `${digits}${suffix} ${remainder}` : `${digits} ${suffix} ${remainder}`
+  }
+  return null
+}
+
 function insertDigitBoundaries(text: string): string {
   // Keep short alphanumeric identifiers intact ("d1", "ps5", "4k", "5g", "mp3")
   // while still splitting glued words/amounts ("gaste45mil", "3millones", "a1b2c").
   return text
     .split(' ')
-    .map((token) =>
-      SHORT_ALPHANUMERIC_TOKEN_RE.test(token)
-        ? token
-        : token.replace(/([a-z])(?=[0-9])|([0-9])(?=[a-z])/g, '$& '),
-    )
+    .map((token) => {
+      if (SHORT_ALPHANUMERIC_TOKEN_RE.test(token)) return token
+      // Split letter|digit first, keeping digit+letters glued so an amount
+      // suffix can be separated from the word that follows it.
+      const chunks = token.replace(/([a-z])(?=[0-9])/g, '$1 ').split(' ')
+      return chunks
+        .map((chunk) => {
+          const glued = splitGluedAmountSuffix(chunk)
+          if (glued !== null) return glued
+          return chunk.replace(/([0-9])(?=[a-z])/g, '$1 ')
+        })
+        .join(' ')
+    })
     .join(' ')
 }
 
@@ -318,6 +369,30 @@ function segmentAfterKind(token: string, depth: number): string[] | null {
   return null
 }
 
+const ARTICLE_GLUED_PREFIXES = ['para', 'con', 'por', 'del', 'de', 'en', 'a', 'al', 'y'] as const
+
+/**
+ * Repairs article glued to a noun ("alamama" -> "a la mama"). Only fires when
+ * the remainder segments into known content words, so ordinary unknown words
+ * starting with "a"/"en"/"de" are left untouched.
+ */
+function segmentArticleGlued(token: string): string[] | null {
+  if (token.length < 5) return null
+  for (const first of ARTICLE_GLUED_PREFIXES) {
+    if (!token.startsWith(first)) continue
+    const rest = token.slice(first.length)
+    if (rest.length < 3) continue
+    const parts = segmentToken(rest) ?? segmentArticleGlued(rest)
+    if (parts === null) continue
+    if (
+      parts.some((part) => contentWords.has(part) || kindPhraseWordsAny.has(part))
+    ) {
+      return [first, ...parts]
+    }
+  }
+  return null
+}
+
 /**
  * Repairs the two glued-word patterns people type on mobile: words joined to
  * numbers ("gaste45mil") and function words joined to the next word
@@ -331,7 +406,7 @@ export function segmentGluedText(text: string): string {
     .split(' ')
     .map((token) => {
       if (token.length < 5) return token
-      const parts = segmentToken(token)
+      const parts = segmentToken(token) ?? segmentArticleGlued(token)
       return parts ? parts.join(' ') : token
     })
     .join(' ')

@@ -7,27 +7,23 @@ import {
   View,
   type ViewRef,
 } from 'nitro-ui-renderer'
-import {
-  type RefObject,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react'
+import { type RefObject, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '../../../components/ui'
 import type { ChatCandidate } from '../../../domain/chat/types'
 import { formatCOP } from '../../../domain/format'
 import { useTheme } from '../../../theme/tokens'
 import { SuggestionCard } from './SuggestionCard'
+import { carouselEdges } from './chatLayout'
+import type { MovementCardPocketsInput } from './movementCard'
 
 const CAROUSEL_CARD_WIDTH = 304
-const CAROUSEL_HEIGHT_WITH_ACTIONS = 192
-const CAROUSEL_HEIGHT_COMPACT = 148
+// Base heights at fontScale 1; scaled by the system font scale below so
+// two-line titles/meta and the action row are never clipped at larger text.
+const CAROUSEL_HEIGHT_WITH_ACTIONS = 244
+const CAROUSEL_HEIGHT_COMPACT = 188
 const EDGE_FADE_WIDTH = 28
 const EDGE_THRESHOLD_DP = 4
-const EDGE_POLL_MS = 100
+const EDGE_MEASURE_ATTEMPTS = 10
 
 type BatchCardItem = {
   candidate: ChatCandidate
@@ -47,6 +43,7 @@ export interface BatchSuggestionCardProps {
   onCommitOneOnly?: (candidate: ChatCandidate) => void
   onEditOne?: (candidate: ChatCandidate) => void
   viewRef?: RefObject<ViewRef | null>
+  pockets?: MovementCardPocketsInput
 }
 
 /**
@@ -62,8 +59,9 @@ export function BatchSuggestionCard({
   onCommitOneOnly,
   onEditOne,
   viewRef,
+  pockets,
 }: BatchSuggestionCardProps) {
-  const { colors, fonts, spacing, typography } = useTheme()
+  const { colors, fontScale, fonts, spacing, typography } = useTheme()
   const [dataSource] = useState(() => createListDataSource<BatchListTypes>())
   const carouselRef = useRef<ViewRef | null>(null)
   const firstCardRef = useRef<ViewRef | null>(null)
@@ -83,35 +81,39 @@ export function BatchSuggestionCard({
       candidate.intent === 'create_movement' &&
       (candidate.registrationMode === 'register_and_pay' || onEditOne !== undefined),
   )
-  const carouselHeight = hasActions ? CAROUSEL_HEIGHT_WITH_ACTIONS : CAROUSEL_HEIGHT_COMPACT
+  const baseHeight = hasActions ? CAROUSEL_HEIGHT_WITH_ACTIONS : CAROUSEL_HEIGHT_COMPACT
+  const carouselHeight = Math.ceil(baseHeight * (fontScale > 0 ? fontScale : 1))
 
-  const measureEdges = useCallback(() => {
+  // NitroUI's List exposes no scroll or layout event, so the edge fades are
+  // measured once when the carousel lays out (retrying a few frames until the
+  // first/last cells report frames) instead of polling while mounted.
+  const measureEdges = useCallback((): boolean => {
     const container = carouselRef.current?.getFrameInWindow()
-    if (!container || container.width <= 0) return
-
+    if (!container || container.width <= 0) return false
     const first = firstCardRef.current?.getFrameInWindow()
     const last = lastCardRef.current?.getFrameInWindow()
-
-    // If the first/last cell is recycled off-screen (frame missing or width 0),
-    // there is definitely more content in that direction.
-    const canScrollLeft = !first || first.width <= 0 || first.x < container.x - EDGE_THRESHOLD_DP
-    const canScrollRight =
-      !last ||
-      last.width <= 0 ||
-      last.x + last.width > container.x + container.width + EDGE_THRESHOLD_DP
-
-    setEdges((prev) =>
-      prev.left === canScrollLeft && prev.right === canScrollRight
-        ? prev
-        : { left: canScrollLeft, right: canScrollRight },
-    )
+    if (!first || first.width <= 0 || !last || last.width <= 0) return false
+    const next = carouselEdges(container, first, last, EDGE_THRESHOLD_DP)
+    setEdges((prev) => (prev.left === next.left && prev.right === next.right ? prev : next))
+    return true
   }, [])
 
-  useEffect(() => {
-    measureEdges()
-    const timer = setInterval(measureEdges, EDGE_POLL_MS)
-    return () => clearInterval(timer)
-  }, [measureEdges])
+  useLayoutEffect(() => {
+    let cancelled = false
+    let frameId = 0
+    let attempts = 0
+    const attempt = () => {
+      if (cancelled) return
+      attempts += 1
+      if (measureEdges() || attempts >= EDGE_MEASURE_ATTEMPTS) return
+      frameId = requestAnimationFrame(attempt)
+    }
+    frameId = requestAnimationFrame(attempt)
+    return () => {
+      cancelled = true
+      cancelAnimationFrame(frameId)
+    }
+  }, [measureEdges, candidates, fontScale])
 
   const items = useMemo<ListItem<BatchListTypes, 'card'>[]>(
     () =>
@@ -150,10 +152,11 @@ export function BatchSuggestionCard({
               candidate={candidate}
               todayISO={todayISO}
               canCommit
-              onCommit={() => onCommitOne(candidate)}
+              pockets={pockets}
+              onCommit={(variant) => onCommitOne(variant ?? candidate)}
               onCommitOnly={
                 candidate.intent === 'create_movement' && onCommitOneOnly
-                  ? () => onCommitOneOnly(candidate)
+                  ? (variant) => onCommitOneOnly(variant ?? candidate)
                   : undefined
               }
               onEdit={
@@ -166,7 +169,7 @@ export function BatchSuggestionCard({
         )
       },
     }),
-    [onCommitOne, onCommitOneOnly, onEditOne, spacing.sm, todayISO],
+    [onCommitOne, onCommitOneOnly, onEditOne, pockets, spacing.sm, todayISO],
   )
 
   return (

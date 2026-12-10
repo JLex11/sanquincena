@@ -82,7 +82,7 @@ export function fromStoredTurns(
   turns: readonly ChatStoredTurn[],
   rebuild: RebuildAnswer,
   stateRevision: number,
-  options?: { historical?: boolean },
+  options?: { historical?: boolean; triageRevision?: string },
 ): AssistantTurn[] {
   const result: AssistantTurn[] = []
   for (const turn of turns) {
@@ -95,6 +95,10 @@ export function fromStoredTurns(
           query: turn.query,
           queryText: turn.queryText,
           stateRevision,
+          ...((turn.query.kind === 'inbox' || turn.query.kind === 'receipts') &&
+          options?.triageRevision !== undefined
+            ? { triageRevision: options.triageRevision }
+            : {}),
           ...(turn.reference !== undefined ? { reference: turn.reference } : {}),
         })
       } catch {

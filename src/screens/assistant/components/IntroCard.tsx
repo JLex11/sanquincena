@@ -2,18 +2,12 @@ import { Text, View } from 'nitro-ui-renderer'
 import { Icon } from '../../../assets/icons'
 import { useAccessibility } from '../../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../../components/ui/usePressFeedback'
+import { INTRO_PROMPTS } from './chatLayout'
 import { hairlineBorderLayout, hairlineBorderStyle, useTheme } from '../../../theme/tokens'
 
 export interface IntroCardProps {
   onPick: (prompt: string) => void
 }
-
-const PROMPTS = [
-  'Gasté 45.000 en almuerzo',
-  'Me llegó el salario',
-  'Pagué el arriendo',
-  'Cada mes pago internet',
-] as const
 
 interface IntroRowProps {
   prompt: string
@@ -104,7 +98,7 @@ export function IntroCard({ onPick }: IntroCardProps) {
       </View>
 
       <View layout={{ gap: spacing.sm }}>
-        {PROMPTS.map((prompt) => (
+        {INTRO_PROMPTS.map((prompt) => (
           <IntroRow key={prompt} prompt={prompt} onPick={onPick} />
         ))}
       </View>

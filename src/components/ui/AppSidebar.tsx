@@ -436,18 +436,21 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
         })
         .startAnimation()
     }
-    if (freshMount || fromDrag || warm) {
-      // animateSpring's callback runs at animation start, so defer: images
-      // mounted while the panel was off-screen never load, and parked warm
-      // views lose their bitmaps. Remounting the rows once the panel is
-      // visible (spring nearly settled) makes them reload — from the image
-      // cache after the first open, so the pop-in hides in the tail of the
-      // entrance animation.
+    if (freshMount || (!fromDrag && warm)) {
+      // Images parked off-screen drop their drawables via VisibleImageView;
+      // on a tap open, animateSpring moves translationX on the RenderThread
+      // without a layout pass, so bump contentEpoch early in the spring once
+      // the icon column has crossed on-screen (~35% of surfaceEnter) instead
+      // of waiting until after the panel stops moving. On a drag open, the
+      // panel layout already ran while sliding on-screen.
       if (enterTimerRef.current) clearTimeout(enterTimerRef.current)
-      enterTimerRef.current = setTimeout(() => {
-        enterTimerRef.current = null
-        setContentEpoch((epoch) => epoch + 1)
-      }, motion.surfaceEnter * 1000)
+      enterTimerRef.current = setTimeout(
+        () => {
+          enterTimerRef.current = null
+          setContentEpoch((epoch) => epoch + 1)
+        },
+        Math.round(motion.surfaceEnter * 350),
+      )
     }
   }, [mounted, open, motion.surfaceEnter])
 

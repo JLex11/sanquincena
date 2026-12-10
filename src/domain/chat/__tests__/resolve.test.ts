@@ -53,10 +53,17 @@ describe('resolveCandidates', () => {
   test('promotes mark as paid when the text matches an existing rule', () => {
     const state = makeState()
     state.rules = [rule()]
-    const result = resolveCandidates([candidate({ draft: draft({ title: 'arriendo' }) })], {
-      state,
-      todayISO: '2026-12-04',
-    })
+    const result = resolveCandidates(
+      [
+        candidate({
+          draft: draft({ title: 'arriendo', provenance: { kind: 'explicit' } }),
+        }),
+      ],
+      {
+        state,
+        todayISO: '2026-12-04',
+      },
+    )
 
     const paid = result.find((item) => item.intent === 'mark_paid')
     expect(paid).toBeDefined()
@@ -250,10 +257,14 @@ describe('resolveCandidates', () => {
         category: 'Servicios',
       }),
     ]
-    const result = resolveCandidates([candidate({ draft: draft({ title: 'internet' }) })], {
-      state,
-      todayISO: '2026-12-04',
-    })
+    // An explicit payment verb (provenance kind) promotes even without amount.
+    const result = resolveCandidates(
+      [candidate({ draft: draft({ title: 'internet', provenance: { kind: 'explicit' } }) })],
+      {
+        state,
+        todayISO: '2026-12-04',
+      },
+    )
     expect(result.filter((item) => item.intent === 'mark_paid')).toHaveLength(1)
   })
 
@@ -262,8 +273,14 @@ describe('resolveCandidates', () => {
     state.rules = [rule()]
     const result = resolveCandidates(
       [
-        candidate({ id: 'a', draft: draft({ title: 'arriendo', frequency: 'once' }) }),
-        candidate({ id: 'b', draft: draft({ title: 'arriendo', frequency: 'monthly' }) }),
+        candidate({
+          id: 'a',
+          draft: draft({ title: 'arriendo', frequency: 'once', provenance: { kind: 'explicit' } }),
+        }),
+        candidate({
+          id: 'b',
+          draft: draft({ title: 'arriendo', frequency: 'monthly', provenance: { kind: 'explicit' } }),
+        }),
       ],
       { state, todayISO: '2026-12-04' },
     )

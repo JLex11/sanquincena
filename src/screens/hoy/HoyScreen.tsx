@@ -716,46 +716,48 @@ function FocusedFinancialFreeze({ children }: { children: ReactNode }) {
   const anchorDateISO = useAnchorDateISO()
   const ledger = useLedger()
 
-  const frozenRef = useRef<FinancialSnapshot | null>(null)
-  if (focused) {
-    frozenRef.current = {
-      state,
-      stateRevision,
-      todayISO,
-      preferences,
-      profileName,
-      horizonDays,
-      projectionHorizonDays,
-      projection,
-      fullYearProjection,
-      simulation,
-      savedScenarios,
-      activeScenarioName,
-      simulatedProjection,
-      flags,
-      anchorDateISO,
-      ledger,
-    }
+  const live: FinancialSnapshot = {
+    state,
+    stateRevision,
+    todayISO,
+    preferences,
+    profileName,
+    horizonDays,
+    projectionHorizonDays,
+    projection,
+    fullYearProjection,
+    simulation,
+    savedScenarios,
+    activeScenarioName,
+    simulatedProjection,
+    flags,
+    anchorDateISO,
+    ledger,
   }
-  const frozen = focused ? null : frozenRef.current
-  if (!frozen) return <>{children}</>
+  const frozenRef = useRef<FinancialSnapshot>(live)
+  if (focused) {
+    frozenRef.current = live
+  }
+  // Always keep the same provider tree shape so React never unmounts and
+  // remounts the tab subtree when focus changes.
+  const active = focused ? live : frozenRef.current
   return (
-    <FinancialStateContext.Provider value={frozen.state}>
-      <StateRevisionContext.Provider value={frozen.stateRevision}>
-        <TodayISOContext.Provider value={frozen.todayISO}>
-          <PreferencesContext.Provider value={frozen.preferences}>
-            <ProfileNameContext.Provider value={frozen.profileName}>
-              <HorizonDaysContext.Provider value={frozen.horizonDays}>
-                <ProjectionHorizonDaysContext.Provider value={frozen.projectionHorizonDays}>
-                  <ProjectionContext.Provider value={frozen.projection}>
-                    <YearProjectionContext.Provider value={frozen.fullYearProjection}>
-                      <SimulationContext.Provider value={frozen.simulation}>
-                        <SavedScenariosContext.Provider value={frozen.savedScenarios}>
-                          <ActiveScenarioNameContext.Provider value={frozen.activeScenarioName}>
-                            <SimulatedProjectionContext.Provider value={frozen.simulatedProjection}>
-                              <FlagsContext.Provider value={frozen.flags}>
-                                <AnchorDateISOContext.Provider value={frozen.anchorDateISO}>
-                                  <LedgerContext.Provider value={frozen.ledger}>
+    <FinancialStateContext.Provider value={active.state}>
+      <StateRevisionContext.Provider value={active.stateRevision}>
+        <TodayISOContext.Provider value={active.todayISO}>
+          <PreferencesContext.Provider value={active.preferences}>
+            <ProfileNameContext.Provider value={active.profileName}>
+              <HorizonDaysContext.Provider value={active.horizonDays}>
+                <ProjectionHorizonDaysContext.Provider value={active.projectionHorizonDays}>
+                  <ProjectionContext.Provider value={active.projection}>
+                    <YearProjectionContext.Provider value={active.fullYearProjection}>
+                      <SimulationContext.Provider value={active.simulation}>
+                        <SavedScenariosContext.Provider value={active.savedScenarios}>
+                          <ActiveScenarioNameContext.Provider value={active.activeScenarioName}>
+                            <SimulatedProjectionContext.Provider value={active.simulatedProjection}>
+                              <FlagsContext.Provider value={active.flags}>
+                                <AnchorDateISOContext.Provider value={active.anchorDateISO}>
+                                  <LedgerContext.Provider value={active.ledger}>
                                     {children}
                                   </LedgerContext.Provider>
                                 </AnchorDateISOContext.Provider>

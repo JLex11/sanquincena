@@ -101,6 +101,8 @@ export type ChatIntent =
   | 'query_upcoming'
   | 'query_debts'
   | 'query_receivables'
+  | 'query_inbox'
+  | 'query_receipts'
   | 'transfer_pockets'
   | 'collect_receivable'
   | 'unknown'

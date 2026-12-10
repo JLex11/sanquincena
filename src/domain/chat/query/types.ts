@@ -15,6 +15,13 @@ export type QueryPeriodId =
   | 'last_month'
   | 'this_year'
   | 'last_year'
+  | 'this_semimonth'
+  | 'last_semimonth'
+  | 'weekend'
+  | 'last_weekend'
+  | 'month_before_last'
+  | 'next_month'
+  | 'next_week'
   | 'next_7_days'
   | 'next_30_days'
   | 'all_time'
@@ -29,6 +36,9 @@ export interface QueryPeriod {
   direction: QueryDirection
 }
 
+/** How a hypothetical ('what-if') amount would move the available money. */
+export type WhatIfMode = 'expense' | 'income' | 'debt_payment'
+
 export type QueryKind =
   | 'movements'
   | 'breakdown'
@@ -36,10 +46,18 @@ export type QueryKind =
   | 'events'
   | 'yields'
   | 'balance'
+  | 'safe_to_spend'
   | 'projection'
   | 'upcoming'
   | 'debts'
   | 'receivables'
+  | 'briefing'
+  | 'what_if'
+  | 'goals'
+  | 'payroll'
+  | 'budgets'
+  | 'inbox'
+  | 'receipts'
 
 export interface QuerySpec {
   kind: QueryKind
@@ -55,6 +73,22 @@ export interface QuerySpec {
    */
   scope?: QueryScope
   compare?: 'previous_period' | 'same_period_last_year'
+  /** Explicit comparison target parsed from "X vs Y" or a named-month follow-up. */
+  comparePeriod?: QueryPeriod
+  /** The user explicitly asked for a net figure ("neto", "diferencia", "flujo"). */
+  explicitNet?: boolean
+  /** Derived measures that reuse the movements pipeline. Savings sums transfers to goal/savings pockets. */
+  measure?: 'average_daily' | 'largest_expense' | 'savings'
+  /** Hypothetical amount for 'what_if' queries (never registered as a movement). */
+  whatIfAmount?: number
+  /** Alias of whatIfAmount, accepted for callers that build specs by hand. */
+  hypotheticalAmount?: number
+  /** How the hypothetical amount moves the money. */
+  whatIfMode?: WhatIfMode
+  /** Alias of whatIfMode, accepted for callers that build specs by hand. */
+  hypotheticalMode?: WhatIfMode
+  /** Debt the hypothetical payment targets, e.g. 'tarjeta' (matched loosely against debt names). */
+  debtName?: string
 }
 
 export interface AnswerFilter {
@@ -109,6 +143,27 @@ export interface AnswerReceivableRow {
   title: string
   amount: number
   expectedDateISO: string
+}
+
+/** One pending-triage row (inbox message or receipt scan) shown by a triage answer. */
+export interface AnswerTriageRow {
+  id: string
+  title: string
+  amount?: number
+  dateISO: string
+  status: string
+}
+
+/**
+ * Pending message-inbox and receipt-scan items fed into the query engine.
+ * The pure engine never reads the inbox/receipt stores; the screen adapter
+ * maps their open items into this snapshot.
+ */
+export interface TriageSnapshot {
+  inboxLoaded: boolean
+  receiptsLoaded: boolean
+  inbox: readonly AnswerTriageRow[]
+  receipts: readonly AnswerTriageRow[]
 }
 
 export interface AnswerClarifySuggestion {
@@ -228,6 +283,22 @@ export type ChatAnswer =
       title: string
       total: number
       rows: AnswerReceivableRow[]
+      caption: string
+    }
+  | {
+      kind: 'inbox'
+      title: string
+      total: number
+      items: AnswerTriageRow[]
+      hasMore: boolean
+      caption: string
+    }
+  | {
+      kind: 'receipts'
+      title: string
+      total: number
+      items: AnswerTriageRow[]
+      hasMore: boolean
       caption: string
     }
   | {

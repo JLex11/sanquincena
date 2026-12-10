@@ -244,7 +244,14 @@ function parseNamedMonth(text: string, today: ISODateParts): PeriodMatch {
   if (month === undefined) return NO_MATCH
 
   const explicitYear = match[2] ? Number.parseInt(match[2], 10) : null
-  const year = explicitYear ?? (month <= today.month ? today.year : today.year - 1)
+  // «marzo del año pasado»: the generic heuristic would keep the current year
+  // for any month already seen, so honour the explicit "last year" suffix.
+  const monthAt = text.indexOf(monthName)
+  const afterMonth = monthAt >= 0 ? text.slice(monthAt + monthName.length) : ''
+  const lastYearSuffix = /^\s+(?:del\s+)?(?:el\s+)?ano\s+(?:pasado|anterior|previo)\b/.test(afterMonth)
+  const year =
+    explicitYear ??
+    (lastYearSuffix ? today.year - 1 : month <= today.month ? today.year : today.year - 1)
   const startISO = makeISO(year, month, 1)
   if (!startISO) return { matched: true, period: null }
 
@@ -305,7 +312,191 @@ function parseNumberedDays(text: string, todayISO: string): PeriodMatch {
   return NO_MATCH
 }
 
-function parseFixedPeriod(text: string, today: ISODateParts, todayISO: string): PeriodMatch {
+const WEEKDAY_NUMBERS: Record<string, number> = {
+  lunes: 1,
+  martes: 2,
+  miercoles: 3,
+  jueves: 4,
+  viernes: 5,
+  sabado: 6,
+  domingo: 7,
+}
+
+function isoWeekdayNumber(dateISO: string): number {
+  const parts = parseISODate(dateISO)
+  if (!parts) return 1
+  const date = new Date(0)
+  date.setUTCFullYear(parts.year, parts.month - 1, parts.day)
+  return ((date.getUTCDay() + 6) % 7) + 1
+}
+
+function semimonthPeriod(
+  today: ISODateParts,
+  _todayISO: string,
+  which: 'this' | 'last',
+  defaultDirection: QueryDirection,
+): PeriodMatch {
+  const future = defaultDirection === 'future'
+  let year = today.year
+  let month = today.month
+  let firstHalf: boolean
+  if (which === 'this') {
+    firstHalf = today.day <= 15
+  } else if (today.day <= 15) {
+    month = today.month === 1 ? 12 : today.month - 1
+    year = today.month === 1 ? today.year - 1 : today.year
+    firstHalf = false
+  } else {
+    firstHalf = true
+  }
+  const startDay = firstHalf ? 1 : 16
+  const monthLastDay = daysInMonth(year, month)
+  const endDay = firstHalf
+    ? future || which === 'last'
+      ? 15
+      : today.day
+    : future || which === 'last'
+      ? monthLastDay
+      : today.day
+  const startISO = makeISO(year, month, startDay)
+  const endISO = makeISO(year, month, which === 'this' && !future ? today.day : endDay)
+  if (!startISO || !endISO) return { matched: true, period: null }
+  return {
+    matched: true,
+    period: buildPeriod(
+      which === 'this' ? 'this_semimonth' : 'last_semimonth',
+      startISO,
+      endISO,
+      which === 'this' ? 'Esta quincena' : 'Quincena pasada',
+      which === 'this' ? 'current' : 'past',
+    ),
+  }
+}
+
+function weekendPeriod(
+  todayISO: string,
+  which: 'this' | 'last',
+  defaultDirection: QueryDirection,
+): PeriodMatch {
+  const mondayISO = startOfWeekISO(todayISO)
+  const shift = which === 'last' ? -7 : 0
+  const saturdayISO = addDaysISO(mondayISO, 5 + shift)
+  const sundayISO = addDaysISO(mondayISO, 6 + shift)
+  if (which === 'last') {
+    return {
+      matched: true,
+      period: buildPeriod('last_weekend', saturdayISO, sundayISO, 'Fin de semana pasado', 'past'),
+    }
+  }
+  if (todayISO < saturdayISO) {
+    // Before this week's Saturday, a bare "el fin de semana" asks about the
+    // weekend that already passed — the next one is only future when the
+    // caller explicitly faces forward (defaultDirection === 'future').
+    if (defaultDirection === 'future') {
+      return {
+        matched: true,
+        period: buildPeriod('weekend', saturdayISO, sundayISO, 'Fin de semana', 'future'),
+      }
+    }
+    return {
+      matched: true,
+      period: buildPeriod(
+        'last_weekend',
+        addDaysISO(saturdayISO, -7),
+        addDaysISO(sundayISO, -7),
+        'Fin de semana pasado',
+        'past',
+      ),
+    }
+  }
+  const endISO = defaultDirection === 'future' ? sundayISO : todayISO
+  return {
+    matched: true,
+    period: buildPeriod('weekend', saturdayISO, endISO, 'Fin de semana', 'current'),
+  }
+}
+
+function sinceWeekdayPeriod(
+  text: string,
+  todayISO: string,
+): PeriodMatch {
+  const match = /desde\s+(?:el\s+)?(lunes|martes|miercoles|jueves|viernes|sabado|domingo)\b(\s+pasado)?/.exec(text)
+  if (!match) return NO_MATCH
+  const targetName = match[1] ?? ''
+  const target = WEEKDAY_NUMBERS[targetName]
+  if (target === undefined) return NO_MATCH
+  const todayNumber = isoWeekdayNumber(todayISO)
+  let delta = (todayNumber - target + 7) % 7
+  if (delta === 0 && match[2] !== undefined) delta = 7
+  const startISO = addDaysISO(todayISO, -delta)
+  const label = targetName.charAt(0).toUpperCase() + targetName.slice(1)
+  return {
+    matched: true,
+    period: buildPeriod(
+      'custom',
+      startISO,
+      todayISO,
+      'Desde el ' + label.toLowerCase(),
+      delta === 0 ? 'current' : 'past',
+    ),
+  }
+}
+function parseFixedPeriod(text: string, today: ISODateParts, todayISO: string, defaultDirection: QueryDirection = 'current'): PeriodMatch {
+  if (/\besta\s+quincena\b/.test(text)) {
+    return semimonthPeriod(today, todayISO, 'this', defaultDirection)
+  }
+
+  if (/\b(?:la\s+)?quincena\s+(?:pasada|anterior|previa)\b/.test(text)) {
+    return semimonthPeriod(today, todayISO, 'last', defaultDirection)
+  }
+
+  if (/\bfin\s+de\s+semana\b/.test(text)) {
+    const lastWeekend = /\bfin\s+de\s+semana\s+(?:pasado|anterior|previo)\b/.test(text)
+    return weekendPeriod(todayISO, lastWeekend ? 'last' : 'this', defaultDirection)
+  }
+
+  const sinceWeekday = sinceWeekdayPeriod(text, todayISO)
+  if (sinceWeekday.matched) return sinceWeekday
+
+  if (/\bmes\s+antepasado\b/.test(text) || /\bhace\s+dos\s+meses\b/.test(text)) {
+    const year = today.month <= 2 ? today.year - 1 : today.year
+    const month = today.month <= 2 ? today.month + 10 : today.month - 2
+    const startISO = makeISO(year, month, 1)
+    if (!startISO) return { matched: true, period: null }
+    const endISO = clampDayOfMonth(year, month, 31)
+    return {
+      matched: true,
+      period: buildPeriod('month_before_last', startISO, endISO, 'Mes antepasado', 'past'),
+    }
+  }
+
+  if (
+    /\b(?:el\s+)?(?:proximo|siguiente)\s+mes\b/.test(text) ||
+    /\bmes\s+que\s+viene\b/.test(text)
+  ) {
+    const year = today.month === 12 ? today.year + 1 : today.year
+    const month = today.month === 12 ? 1 : today.month + 1
+    const startISO = makeISO(year, month, 1)
+    if (!startISO) return { matched: true, period: null }
+    const endISO = clampDayOfMonth(year, month, 31)
+    return {
+      matched: true,
+      period: buildPeriod('next_month', startISO, endISO, 'Próximo mes', 'future'),
+    }
+  }
+
+  if (
+    /\b(?:la\s+)?(?:proxima|siguiente)\s+semana\b/.test(text) ||
+    /\bsemana\s+que\s+viene\b/.test(text)
+  ) {
+    const mondayISO = startOfWeekISO(todayISO)
+    const startISO = addDaysISO(mondayISO, 7)
+    const endISO = addDaysISO(mondayISO, 13)
+    return {
+      matched: true,
+      period: buildPeriod('next_week', startISO, endISO, 'Próxima semana', 'future'),
+    }
+  }
   if (/\bayer\b/.test(text)) {
     const yesterdayISO = addDaysISO(todayISO, -1)
     return {
@@ -336,9 +527,12 @@ function parseFixedPeriod(text: string, today: ISODateParts, todayISO: string): 
 
   if (/\besta\s+semana\b/.test(text)) {
     const startISO = startOfWeekISO(todayISO)
+    // Future-facing queries ("qué pagos vienen esta semana") keep the whole
+    // week instead of truncating it at today.
+    const endISO = defaultDirection === 'future' ? addDaysISO(startISO, 6) : todayISO
     return {
       matched: true,
-      period: buildPeriod('this_week', startISO, todayISO, 'Esta semana', 'current'),
+      period: buildPeriod('this_week', startISO, endISO, 'Esta semana', 'current'),
     }
   }
 
@@ -424,7 +618,7 @@ export function parseQueryPeriod(
   const numberedDays = parseNumberedDays(normalized, todayISO)
   if (numberedDays.matched) return numberedDays.period
 
-  const fixed = parseFixedPeriod(normalized, today, todayISO)
+  const fixed = parseFixedPeriod(normalized, today, todayISO, defaultDirection)
   if (fixed.matched) return fixed.period
 
   return null

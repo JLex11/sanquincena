@@ -1,5 +1,6 @@
+export { buildBriefingAnswer, buildWhatIfAnswer } from './briefing'
 export { buildAnswer } from './engine'
-export { buildQueryLedger } from './ledger'
+export { buildQueryLedger, timelineEventsByMonth, timelineEventsInRange } from './ledger'
 export { parseQuerySpec } from './parseQuery'
 export { parseQueryPeriod } from './period'
 export * from './types'

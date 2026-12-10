@@ -33,6 +33,8 @@ const DEBT_NOISE: ReadonlySet<string> = new Set([
   'prestamos',
   'credito',
   'creditos',
+  'cuota',
+  'cuotas',
   'nueva',
   'nuevo',
 ])
@@ -60,6 +62,20 @@ const RECEIVABLE_INLINE_DEBTOR_RE = /\bme\s+deben?\s+([a-z]+)\b/
 // The inline form can catch the action verb right before the amount
 // ("me debe pagar 200 mil"); those words are not people.
 const DEBTOR_REJECT: ReadonlySet<string> = new Set([
+  'mil',
+  'k',
+  'm',
+  'mm',
+  'millon',
+  'millones',
+  'luca',
+  'lucas',
+  'luquita',
+  'luquitas',
+  'palo',
+  'palos',
+  'peso',
+  'pesos',
   'pagar',
   'pagarme',
   'devolver',
@@ -72,12 +88,14 @@ const DEBTOR_REJECT: ReadonlySet<string> = new Set([
 
 /**
  * Pick the amount a handoff should start with: the largest one whose scale is
- * unambiguous, or the first mention when every amount is ambiguous.
+ * unambiguous, or the first mention when every amount is ambiguous. A bare
+ * small number is scaled x1000 first, exactly like parse.ts amount variants
+ * ("le debo 80" starts at $80.000 in COP, not $80).
  */
 function handoffAmount(amounts: readonly AmountEntity[]): number | undefined {
   if (amounts.length === 0) return undefined
   const unambiguous = amounts.filter((amount) => !amount.ambiguous)
-  if (unambiguous.length === 0) return amounts[0]?.value
+  if (unambiguous.length === 0) return amounts[0]!.value * 1_000
   return unambiguous.reduce((best, amount) => (amount.value > best.value ? amount : best)).value
 }
 
@@ -123,7 +141,11 @@ function isDebtorToken(token: string, start: number, dates: readonly DateEntity[
  * are considered and stopwords are rejected, so "a la cena" does not become a
  * person.
  */
-function extractDebtor(text: string, dates: readonly DateEntity[]): string | undefined {
+function extractDebtor(
+  text: string,
+  dates: readonly DateEntity[],
+  amounts: readonly AmountEntity[] = [],
+): string | undefined {
   const ending = RECEIVABLE_DEBTOR_RE.exec(text)
   if (ending) {
     const token = ending[1]!
@@ -136,6 +158,26 @@ function extractDebtor(text: string, dates: readonly DateEntity[]): string | und
     const token = inline[1]!
     const tokenStart = (inline.index ?? 0) + inline[0].lastIndexOf(token)
     if (isDebtorToken(token, tokenStart, dates)) return capitalizeFirst(token)
+  }
+
+  // "me debe 100 pedro": the debtor closes the sentence right after the amount.
+  const trailing = /([a-z]+)$/.exec(text.trimEnd())
+  if (trailing) {
+    const token = trailing[1]!
+    const tokenStart = text.trimEnd().length - token.length
+    const afterAmount = amounts.some(
+      (amount) => amount.end <= tokenStart && text.slice(amount.end, tokenStart).trim() === '',
+    )
+    const afterNumeric =
+      /(?:\d|\b(?:mil|millones|millon|lucas|luca|palos|palo|k|m|mm)\b)\s*$/.test(
+        text.slice(0, tokenStart),
+      )
+    if (
+      (afterAmount || afterNumeric) &&
+      isDebtorToken(token, tokenStart, dates)
+    ) {
+      return capitalizeFirst(token)
+    }
   }
 
   return undefined
@@ -196,6 +238,13 @@ function isSourceMention(text: string, start: number): boolean {
 const LEGACY_REMUNERATED_SOURCE_RE =
   /\b(?:desde|de|del)\s+(?:la\s+)?remunerad[ao]\b|\bsaca\b[\s\S]*\bremunerad[ao]\b/
 
+// A destination pocket is only assumed when the phrase actually names one
+// ("a la remunerada", "a ahorros") or uses a savings verb ("ahorra 200 mil").
+// A generic "pase 200 mil" must not invent the remunerated pocket.
+const LEGACY_DESTINATION_RE =
+  /\b(?:a|para|hacia)\s+(?:(?:la|el|mi|mis)\s+)?(?:cuenta\s+)?(?:remunerad[ao]|ahorros?|alcancia)\b/
+const SAVINGS_DESTINATION_RE = /\b(?:ahorra|ahorre|ahorrar)\b/
+
 function transferPocketLabel(id: PocketId, active: readonly Pocket[]): string {
   const pocket = active.find((item) => item.id === id)
   if (pocket !== undefined) return pocket.name
@@ -228,39 +277,126 @@ function buildTransferHandoff(
         ? resolveTransferPocketId(DEFAULT_REMUNERATED_POCKET_ID, active, hasPockets)
         : operatingId
 
-  let to = operatingId
+  let to: PocketId | undefined = operatingId
   if (from === operatingId) {
     const destination = mentions
       .filter((mention) => mention !== sourceMention)
       .map((mention) => resolveTransferPocketId(mention.pocketId, active, hasPockets))
       .find((id) => id !== operatingId)
-    to =
-      destination ??
-      primaryYieldPocketId(active) ??
-      active.find((pocket) => pocket.id === DEFAULT_REMUNERATED_POCKET_ID)?.id ??
-      active.find((pocket) => pocket.id !== operatingId)?.id ??
-      DEFAULT_REMUNERATED_POCKET_ID
+    const hasDestination =
+      destination !== undefined ||
+      LEGACY_DESTINATION_RE.test(input.text) ||
+      SAVINGS_DESTINATION_RE.test(input.text)
+    to = hasDestination
+      ? (destination ??
+        primaryYieldPocketId(active) ??
+        active.find((pocket) => pocket.id === DEFAULT_REMUNERATED_POCKET_ID)?.id ??
+        active.find((pocket) => pocket.id !== operatingId)?.id ??
+        DEFAULT_REMUNERATED_POCKET_ID)
+      : undefined
   }
 
-  const direction = `${transferPocketLabel(from, active)} → ${transferPocketLabel(to, active)}`
+  const fromLabel = transferPocketLabel(from, active)
+  const direction =
+    to !== undefined ? `${fromLabel} → ${transferPocketLabel(to, active)}` : fromLabel
   return {
     intent: 'transfer_pockets',
     label: `Transferencia ${formatCOP(amount)} · ${direction}`,
-    prefill: { from, to, amount },
+    prefill: { from, ...(to !== undefined ? { to } : {}), amount },
   }
 }
 
+const CUOTA_DEBT_RE = /\b(\d+)\s+cuotas?\s+de\b/
+const CUOTA_SUFFIX_MULTIPLIERS: Record<string, number> = {
+  k: 1_000,
+  mil: 1_000,
+  luca: 1_000,
+  lucas: 1_000,
+  luquita: 1_000,
+  luquitas: 1_000,
+  m: 1_000_000,
+  millon: 1_000_000,
+  millones: 1_000_000,
+  palo: 1_000_000,
+  palos: 1_000_000,
+  mm: 1_000_000_000,
+}
+
+/** Unit installment value read from an amount entity raw ("100 k" -> 100000). Tolerates a trailing "cada una"/"c/u" so "100k cada una" still reads as the 100000 unit. */
+function rawAmountValue(raw: string): number | undefined {
+  const match = /^\$?\s*([\d.,]+)\s*(millones|millon|mil|palos|palo|luquitas|luquita|lucas|luca|mm|m|k)?(?:\s+(?:cada\s+un[oa]|c\/u))?\s*$/.exec(
+    raw.trim(),
+  )
+  if (match === null) return undefined
+  const body = match[1]!
+  let base: number | undefined
+  if (/^\d{1,3}(\.\d{3})+$/.test(body)) base = Number(body.replaceAll('.', ''))
+  else if (/^\d+(\.\d+)?$/.test(body)) base = Number(body)
+  else if (/^\d+,\d+$/.test(body)) base = Number(body.replace(',', '.'))
+  if (base === undefined || !Number.isFinite(base)) return undefined
+  const suffix = match[2]
+  return Math.round(base * (suffix === undefined ? 1 : (CUOTA_SUFFIX_MULTIPLIERS[suffix] ?? 1)))
+}
+
 function buildDebtHandoff(input: ChatHandoffInput, amount: number | undefined): ChatHandoff | null {
-  const name = cleanTitle(input.title, DEBT_NOISE)
+  let name = cleanTitle(input.title, DEBT_NOISE)
   if (amount === undefined && name === undefined) return null
 
-  const amountLabel = amount !== undefined ? `Deuda ${formatCOP(amount)}` : 'Deuda'
+  // "3 cuotas de 100k de la tarjeta": the count is not part of the debt name,
+  // and the installment amount becomes monthlyPayment with balance = n * cuota.
+  const cuotaMatch = CUOTA_DEBT_RE.exec(input.text)
+  let monthlyPayment: number | undefined
+  let balance = amount
+  if (cuotaMatch !== null && amount !== undefined) {
+    const installments = Number.parseInt(cuotaMatch[1]!, 10)
+    if (installments >= 1) {
+      // Skip the installment count itself: in "3 cuotas de 100" the leading
+      // "3" is an ambiguous amount entity that would otherwise win as the
+      // unit (3000/9000 instead of 100000/300000).
+      const postCuotaStart = (cuotaMatch.index ?? 0) + cuotaMatch[0].length
+      const postAmount = input.entities.amounts.find((item) => item.start >= postCuotaStart)
+      const unit = postAmount !== undefined ? rawAmountValue(postAmount.raw) : undefined
+      if (postAmount?.ambiguous === true) {
+        // Bare unit amounts scale x1000, exactly like parse.ts variants.
+        monthlyPayment = postAmount.value * 1_000
+        balance = monthlyPayment * installments
+      } else if (
+        unit !== undefined &&
+        postAmount !== undefined &&
+        Math.abs(unit * installments - postAmount.value) < 1
+      ) {
+        // parse.ts unit multiplication already stored the full balance.
+        monthlyPayment = unit
+        balance = postAmount.value
+      } else if (unit !== undefined) {
+        monthlyPayment = unit
+        balance = unit * installments
+      } else if (postAmount !== undefined) {
+        monthlyPayment = amount ?? postAmount.value
+        balance = monthlyPayment * installments
+      } else {
+        monthlyPayment = amount
+        balance = amount !== undefined ? amount * installments : undefined
+      }
+      if (name !== undefined) {
+        const cleaned = name
+          .split(/\s+/)
+          .filter((token) => !/^\d+$/.test(token))
+          .join(' ')
+          .trim()
+        name = cleaned.length > 0 ? capitalizeFirst(cleaned) : undefined
+      }
+    }
+  }
+
+  const amountLabel = balance !== undefined ? `Deuda ${formatCOP(balance)}` : 'Deuda'
   return {
     intent: 'create_debt',
     label: `${amountLabel}${name !== undefined ? ` · ${name}` : ''}`,
     prefill: {
       ...(name !== undefined ? { name } : {}),
-      ...(amount !== undefined ? { balance: amount } : {}),
+      ...(balance !== undefined ? { balance } : {}),
+      ...(monthlyPayment !== undefined ? { monthlyPayment } : {}),
     },
   }
 }
@@ -269,7 +405,7 @@ function buildReceivableHandoff(
   input: ChatHandoffInput,
   amount: number | undefined,
 ): ChatHandoff | null {
-  const debtor = extractDebtor(input.text, input.entities.dates)
+  const debtor = extractDebtor(input.text, input.entities.dates, input.entities.amounts)
   const title = cleanTitle(
     input.title,
     RECEIVABLE_NOISE,

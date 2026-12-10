@@ -9,6 +9,7 @@ import type {
   ChatAnswer,
   QueryReferenceKind,
   QuerySpec,
+  TriageSnapshot,
 } from '../../domain/chat/query/types'
 import type { ChatReceipt, ChatUndo } from '../../domain/chat/receipt'
 import { MAX_CONVERSATION_TURNS } from '../../domain/chat/session'
@@ -24,6 +25,7 @@ import { useChatActions } from '../../state/chatActions'
 import { useChatHistory } from '../../state/chatHistory'
 import {
   useFinancialActions,
+  useFinancialPreferences,
   useFinancialState,
   useProjection,
   useStateRevision,
@@ -44,7 +46,11 @@ import {
   unavailableIntentCopy,
 } from './chatSessionCopy'
 import type { AssistantTurn, ChatHistoryBlock } from './chatSessionTypes'
-import type { ChatCardFlight } from './components/chatLayout'
+import {
+  applyInlineOverrideToCandidate,
+  type ChatCardFlight,
+  type InlineDraftOverride,
+} from './components/chatLayout'
 import { movementCardModel } from './components/movementCard'
 
 export { hasUsefulParse, missingSlotCopy } from './chatSessionCopy'
@@ -79,15 +85,25 @@ export interface ChatSession {
   collectReceivable: (turnId: string, row: AnswerReceivableRow) => void
   payDebt: (turnId: string, debtId: string, dateISO: string) => void
   transferFromHandoff: (prefill: TransferHandoffPrefill) => void
+  /** Stores an inline-editor override for a candidate; survives the 80ms reparse. */
+  setInlineOverrideForCandidate: (candidate: ChatCandidate, override: InlineDraftOverride) => void
+  /** Clears input and preview after the movement was saved from the form. */
+  dismissPreviewAfterFormSave: () => void
   refreshAnswer: (turnId: string) => void
   undo: (turnId: string) => void
   clear: () => void
   clearReceiptFlight: (turnId: string) => void
   appendReceipts: (itemIds: string[]) => void
+  /** Archived conversations available to resume from the history sheet. */
+  historyEntries: ReturnType<typeof useChatHistory>['entries']
   /** Read-only archived messages shown above the active conversation. */
   historyBlocks: ChatHistoryBlock[]
   /** Loads the next older archived conversation; false when none remain. */
   loadPreviousHistory: () => boolean
+  /** Reopens a specific archived conversation as the active one. */
+  resumeHistory: (id: string) => boolean
+  /** Clears all archived conversations while keeping the active one. */
+  clearArchivedHistory: () => void
   hasMoreHistory: boolean
   inputRef: RefObject<TextInputRef | null>
   focusInput: () => void
@@ -117,8 +133,22 @@ function occurrenceKeyForUndo(undo: ChatUndo): string | undefined {
   return undefined
 }
 
-export function useChatSession(): ChatSession {
+/**
+ * Override key derived from the stable base identity (intent|amount|title)
+ * plus the typed text. Inline adjustments never change those fields, so the
+ * same key resolves for both the base and the overridden candidate without
+ * mutating any ref map during render.
+ */
+function baseInlineOverrideKey(candidate: ChatCandidate, text: string): string {
+  return `${candidate.intent}|${candidate.draft.amount ?? ''}|${candidate.draft.title ?? ''}::${text.trim()}`
+}
+
+export function useChatSession(options?: {
+  triage?: TriageSnapshot
+  triageRevision?: string
+}): ChatSession {
   const state = useFinancialState()
+  const preferences = useFinancialPreferences()
   const todayISO = useTodayISO()
   const fullYearProjection = useProjection('year')
   const stateRevision = useStateRevision()
@@ -132,10 +162,25 @@ export function useChatSession(): ChatSession {
   // stable across commits and keystrokes; only the values they read change.
   const stateRef = useRef(state)
   stateRef.current = state
+  const preferencesRef = useRef(preferences)
+  preferencesRef.current = preferences
+  const triageRef = useRef(options?.triage)
+  triageRef.current = options?.triage
+  const triageRevisionRef = useRef(options?.triageRevision)
+  triageRevisionRef.current = options?.triageRevision
   const todayISORef = useRef(todayISO)
   todayISORef.current = todayISO
   const fullYearProjectionRef = useRef(fullYearProjection)
   fullYearProjectionRef.current = fullYearProjection
+  /** buildAnswer against the latest store/projection and preference budgets. */
+  const buildAnswerWithBudgets = useCallback(
+    (query: QuerySpec) =>
+      buildAnswer(query, stateRef.current, todayISORef.current, fullYearProjectionRef.current, {
+        budgets: preferencesRef.current.budgets,
+        triage: triageRef.current,
+      }),
+    [],
+  )
   const { execute, undo: undoReceipt } = useChatActions()
 
   const chatHistory = useChatHistory()
@@ -147,8 +192,13 @@ export function useChatSession(): ChatSession {
     initialTurnsRef.current = chatHistory.active
       ? fromStoredTurns(
           chatHistory.active.turns,
-          (query) => buildAnswer(query, state, todayISO, fullYearProjection),
+          (query) =>
+            buildAnswer(query, state, todayISO, fullYearProjection, {
+              budgets: preferences.budgets,
+              triage: options?.triage,
+            }),
           stateRevision,
+          { triageRevision: options?.triageRevision },
         )
       : []
   }
@@ -160,6 +210,7 @@ export function useChatSession(): ChatSession {
   }
 
   const [rawInput, setRawInput] = useState('')
+  const [inlineOverrides, setInlineOverrides] = useState<Record<string, InlineDraftOverride>>({})
   const [turns, setTurns] = useState<AssistantTurn[]>(() => initialTurnsRef.current ?? [])
   const [interpretation, setInterpretation] = useState<Interpretation | null>(null)
   const [bankResult, setBankResult] = useState<EngineResult | null>(null)
@@ -179,6 +230,9 @@ export function useChatSession(): ChatSession {
   const interpretationRef = useRef<Interpretation | null>(null)
   const stateRevisionRef = useRef(stateRevision)
   const topCandidateRef = useRef<ChatCandidate | undefined>(undefined)
+  const transferFromHandoffRef = useRef<ChatSession['transferFromHandoff'] | null>(null)
+  const inlineOverridesRef = useRef(inlineOverrides)
+  inlineOverridesRef.current = inlineOverrides
   const committedTextRef = useRef<string | null>(null)
   /** Skips the mount save and the save that follows a conversation load. */
   const skipNextSaveRef = useRef(false)
@@ -217,6 +271,8 @@ export function useChatSession(): ChatSession {
         state: stateRef.current,
         todayISO: todayISORef.current,
         projection: fullYearProjectionRef.current,
+        budgets: preferencesRef.current.budgets,
+        triage: triageRef.current,
         lastQuery: lastQueryRef.current ?? undefined,
         queryHistory: queryHistoryRef.current.length > 0 ? queryHistoryRef.current : undefined,
       }),
@@ -251,18 +307,50 @@ export function useChatSession(): ChatSession {
     return () => clearTimeout(timer)
   }, [input, interpretNow])
 
+  /** Applies the stored override for a freshly parsed candidate, if any. */
+  const withInlineOverride = useCallback((candidate: ChatCandidate, text: string) => {
+    const key = baseInlineOverrideKey(candidate, text)
+    return applyInlineOverrideToCandidate(candidate, inlineOverridesRef.current[key])
+  }, [])
+
+  /** Removes stored overrides by key (after a successful commit). */
+  const removeInlineOverrides = useCallback((keys: Iterable<string>) => {
+    const removals = [...keys]
+    if (removals.length === 0) return
+    const next = { ...inlineOverridesRef.current }
+    for (const key of removals) delete next[key]
+    inlineOverridesRef.current = next
+    setInlineOverrides(next)
+  }, [])
+
+  const setInlineOverrideForCandidate = useCallback(
+    (candidate: ChatCandidate, override: InlineDraftOverride) => {
+      const key = baseInlineOverrideKey(candidate, inputValueRef.current)
+      setInlineOverrides((prev) => {
+        const next = { ...prev, [key]: { ...prev[key], ...override } }
+        inlineOverridesRef.current = next
+        return next
+      })
+    },
+    [],
+  )
+
   const isChained = (interpretation?.steps?.length ?? 0) >= 2
+  const visibleCandidates: ChatCandidate[] = (interpretation?.candidates ?? []).map(
+    (candidate) => withInlineOverride(candidate, input),
+  )
   const batchCandidates: ChatCandidate[] = isChained
-    ? (interpretation?.candidates ?? []).filter(
+    ? visibleCandidates.filter(
         (candidate) =>
           candidate.score >= EXECUTION_SCORE_THRESHOLD && candidate.missing.length === 0,
       )
     : []
   const hasBatch = batchCandidates.length >= 2
-  const topCandidate: ChatCandidate | undefined = interpretation?.candidates[0]
+  const topCandidate: ChatCandidate | undefined = visibleCandidates[0]
   topCandidateRef.current = topCandidate
-  const alternatives = hasBatch ? [] : (interpretation?.candidates.slice(1) ?? [])
-  const missing = topCandidate?.missing ?? []
+  const alternatives = hasBatch ? [] : visibleCandidates.slice(1)
+  // Without a candidate the parsed slots are the real missing ones.
+  const missing = topCandidate?.missing ?? interpretation?.parsed.missing ?? []
   const canCommit =
     hasBatch ||
     Boolean(topCandidate && topCandidate.score >= EXECUTION_SCORE_THRESHOLD && missing.length === 0)
@@ -298,6 +386,10 @@ export function useChatSession(): ChatSession {
         query,
         queryText: text,
         stateRevision: stateRevisionRef.current,
+        ...((query.kind === 'inbox' || query.kind === 'receipts') &&
+        triageRevisionRef.current !== undefined
+          ? { triageRevision: triageRevisionRef.current }
+          : {}),
         ...(reference !== undefined ? { reference } : {}),
       }))
     },
@@ -352,36 +444,56 @@ export function useChatSession(): ChatSession {
     const pending = pendingRefreshRef.current
     if (!pending) return
     pendingRefreshRef.current = null
-    const answer = buildAnswer(pending.query, state, todayISO, fullYearProjection)
+    const answer = buildAnswerWithBudgets(pending.query)
     setTurns((prev) =>
       prev.map((turn) =>
         turn.id === pending.turnId && turn.kind === 'answer'
-          ? { ...turn, answer, stateRevision }
+          ? {
+              ...turn,
+              answer,
+              stateRevision,
+              ...((pending.query.kind === 'inbox' || pending.query.kind === 'receipts') &&
+              triageRevisionRef.current !== undefined
+                ? { triageRevision: triageRevisionRef.current }
+                : {}),
+            }
           : turn,
       ),
     )
-  }, [state, stateRevision, todayISO, fullYearProjection])
+  }, [buildAnswerWithBudgets, state, stateRevision, todayISO, fullYearProjection])
 
   const refreshAnswer = useCallback((turnId: string) => {
     const turn = turnsRef.current.find((item) => item.id === turnId)
     if (turn?.kind !== 'answer') return
-    const answer = buildAnswer(
-      turn.query,
-      stateRef.current,
-      todayISORef.current,
-      fullYearProjectionRef.current,
-    )
+    const answer = buildAnswerWithBudgets(turn.query)
     setTurns((prev) =>
       prev.map((item) =>
         item.id === turnId && item.kind === 'answer'
-          ? { ...item, answer, stateRevision: stateRevisionRef.current }
+          ? {
+            ...item,
+            answer,
+            stateRevision: stateRevisionRef.current,
+            ...((item.query.kind === 'inbox' || item.query.kind === 'receipts') &&
+            triageRevisionRef.current !== undefined
+              ? { triageRevision: triageRevisionRef.current }
+              : {}),
+          }
           : item,
       ),
     )
-  }, [])
+  }, [buildAnswerWithBudgets])
 
   const focusInput = useCallback(() => {
     inputRef.current?.focus()
+  }, [])
+
+  const dismissPreviewAfterFormSave = useCallback(() => {
+    committedTextRef.current = null
+    setRawInput('')
+    setInterpretation(null)
+    setBankResult(null)
+    setInlineOverrides({})
+    inlineOverridesRef.current = {}
   }, [])
 
   const commitBatch = useCallback(
@@ -409,6 +521,7 @@ export function useChatSession(): ChatSession {
       }
 
       let anySucceeded = false
+      const consumedOverrideKeys: string[] = []
       for (const item of candidates) {
         const effective: ChatCandidate =
           options?.registerOnly && item.intent === 'create_movement'
@@ -417,13 +530,18 @@ export function useChatSession(): ChatSession {
         const result = execute(effective)
         if (result.ok && result.receipt) {
           anySucceeded = true
+          consumedOverrideKeys.push(baseInlineOverrideKey(item, text))
           nextTurns.push({
             id: nextTurnId(),
             kind: 'receipt',
             receipt: result.receipt,
             label: effective.label,
             undone: false,
-            movement: movementCardModel(effective, todayISORef.current),
+            movement: movementCardModel(
+              effective,
+              todayISORef.current,
+              activePockets(stateRef.current),
+            ),
           })
         } else {
           nextTurns.push({
@@ -446,6 +564,10 @@ export function useChatSession(): ChatSession {
           query: options.query,
           queryText: text,
           stateRevision: stateRevisionRef.current,
+          ...((options.query.kind === 'inbox' || options.query.kind === 'receipts') &&
+          triageRevisionRef.current !== undefined
+            ? { triageRevision: triageRevisionRef.current }
+            : {}),
         })
       } else if (anySucceeded) {
         lastQueryRef.current = null
@@ -453,12 +575,13 @@ export function useChatSession(): ChatSession {
 
       setTurns((prev) => [...prev, ...nextTurns].slice(-MAX_CONVERSATION_TURNS))
       if (anySucceeded) {
+        removeInlineOverrides(consumedOverrideKeys)
         setRawInput('')
         setInterpretation(null)
       }
       focusInput()
     },
-    [execute, focusInput, nextTurnId, rememberQuery],
+    [execute, focusInput, nextTurnId, removeInlineOverrides, rememberQuery],
   )
 
   const commit = useCallback(
@@ -468,9 +591,11 @@ export function useChatSession(): ChatSession {
 
       const current = candidate ? null : interpretNow(text)
       if (!candidate && (current?.steps?.length ?? 0) >= 2) {
-        const executable = (current?.candidates ?? []).filter(
-          (item) => item.score >= EXECUTION_SCORE_THRESHOLD && item.missing.length === 0,
-        )
+        const executable = (current?.candidates ?? [])
+          .map((item) => withInlineOverride(item, text))
+          .filter(
+            (item) => item.score >= EXECUTION_SCORE_THRESHOLD && item.missing.length === 0,
+          )
         if (executable.length >= 2) {
           commitBatch(executable, {
             userText: text,
@@ -482,7 +607,12 @@ export function useChatSession(): ChatSession {
       }
 
       const parsed = current?.parsed ?? interpretationRef.current?.parsed
-      const chosen = candidate ?? current?.candidates[0] ?? topCandidateRef.current
+      const freshTop = current?.candidates[0]
+        ? withInlineOverride(current.candidates[0], text)
+        : undefined
+      const chosen = candidate
+        ? withInlineOverride(candidate, text)
+        : (freshTop ?? topCandidateRef.current)
 
       if (!chosen) {
         if (current?.answer && current.query) {
@@ -490,6 +620,13 @@ export function useChatSession(): ChatSession {
           setInput('')
           setInterpretation(null)
           focusInput()
+          return
+        }
+
+        // The send arrow executes a transfer handoff like its card does,
+        // instead of answering that transfers are unavailable.
+        if (parsed?.handoff?.intent === 'transfer_pockets') {
+          transferFromHandoffRef.current?.(parsed.handoff.prefill)
           return
         }
 
@@ -533,6 +670,7 @@ export function useChatSession(): ChatSession {
       const receipt = result.receipt
 
       if (result.ok && receipt) {
+        removeInlineOverrides([baseInlineOverrideKey(chosen, text)])
         lastQueryRef.current = null
         appendPair(text, (id) => ({
           id,
@@ -540,7 +678,11 @@ export function useChatSession(): ChatSession {
           receipt,
           label: chosen.label,
           undone: false,
-          movement: movementCardModel(chosen, todayISORef.current),
+          movement: movementCardModel(
+            chosen,
+            todayISORef.current,
+            activePockets(stateRef.current),
+          ),
           ...(enterFrom !== undefined ? { enterFrom } : {}),
         }))
         setRawInput('')
@@ -559,7 +701,7 @@ export function useChatSession(): ChatSession {
       }))
       setRawInput('')
     },
-    [appendAnswerPair, appendPair, commitBatch, execute, focusInput, interpretNow, setInput],
+    [appendAnswerPair, appendPair, commitBatch, execute, focusInput, interpretNow, removeInlineOverrides, setInput, withInlineOverride],
   )
 
   const respond = useCallback(
@@ -570,12 +712,7 @@ export function useChatSession(): ChatSession {
       if (!source) return
 
       const query = patch ? { ...source, ...patch } : source
-      const answer = buildAnswer(
-        query,
-        stateRef.current,
-        todayISORef.current,
-        fullYearProjectionRef.current,
-      )
+      const answer = buildAnswerWithBudgets(query)
       const typed = inputValueRef.current.trim()
       const typedLabel = typed || 'Consulta'
       let label = typedLabel
@@ -592,7 +729,7 @@ export function useChatSession(): ChatSession {
       setInterpretation(null)
       focusInput()
     },
-    [appendAnswerPair, focusInput, setInput],
+    [appendAnswerPair, buildAnswerWithBudgets, focusInput, setInput],
   )
 
   const markPaid = useCallback(
@@ -739,13 +876,26 @@ export function useChatSession(): ChatSession {
         return
       }
 
+      // A destination is never invented: without one the user picks it in
+      // the handoff card or completes the transfer in the form.
+      if (prefill.to === undefined) {
+        appendNote({
+          tone: 'warning',
+          title: 'Falta el bolsillo destino',
+          body: 'Elige el bolsillo de destino o abre el formulario para completar la transferencia.',
+        })
+        return
+      }
       const from: PocketId = prefill.from ?? OPERATING_POCKET_ID
-      const active = activePockets(stateRef.current)
-      const to: PocketId =
-        prefill.to ??
-        (from === OPERATING_POCKET_ID
-          ? (active.find((pocket) => pocket.id !== from)?.id ?? OPERATING_POCKET_ID)
-          : OPERATING_POCKET_ID)
+      const to: PocketId = prefill.to
+      if (to === from) {
+        appendNote({
+          tone: 'warning',
+          title: 'Elige otro destino',
+          body: 'El bolsillo destino debe ser distinto al de origen.',
+        })
+        return
+      }
       const result = transferBetweenPockets({ from, to, amount })
       if (!result.ok) {
         appendNote({
@@ -769,6 +919,8 @@ export function useChatSession(): ChatSession {
     },
     [appendNote, appendReceipt, setInput, transferBetweenPockets],
   )
+
+  transferFromHandoffRef.current = transferFromHandoff
 
   const undo = useCallback(
     (turnId: string) => {
@@ -820,10 +972,9 @@ export function useChatSession(): ChatSession {
     if (conversation === null) return false
     const rebuilt = fromStoredTurns(
       conversation.turns,
-      (query) =>
-        buildAnswer(query, stateRef.current, todayISORef.current, fullYearProjectionRef.current),
+      (query) => buildAnswerWithBudgets(query),
       stateRevisionRef.current,
-      { historical: true },
+      { historical: true, triageRevision: triageRevisionRef.current },
     )
     setHistoryBlocks((prev) => [
       { id: conversation.id, updatedAtISO: conversation.updatedAtISO, turns: rebuilt },
@@ -833,7 +984,7 @@ export function useChatSession(): ChatSession {
     shownHistoryIdsRef.current = nextShown
     setShownHistoryIds(nextShown)
     return true
-  }, [chatHistory.entries, chatHistory.getArchived])
+  }, [buildAnswerWithBudgets, chatHistory.entries, chatHistory.getArchived])
 
   const clear = useCallback(() => {
     chatHistory.archiveActive(toStoredTurns(turnsRef.current))
@@ -851,8 +1002,49 @@ export function useChatSession(): ChatSession {
     queryHistoryRef.current = []
     pendingRefreshRef.current = null
     committedTextRef.current = null
+    setInlineOverrides({})
+    inlineOverridesRef.current = {}
     inputRef.current?.blur()
   }, [chatHistory.archiveActive, setInput])
+
+  const resumeHistory = useCallback(
+    (id: string) => {
+      const conversation = chatHistory.resumeArchived(id)
+      if (conversation === null) return false
+      const rebuilt = fromStoredTurns(
+        conversation.turns,
+        (query) => buildAnswerWithBudgets(query),
+        stateRevisionRef.current,
+        { triageRevision: triageRevisionRef.current },
+      )
+      const restored = restoreQueryContext(rebuilt)
+      skipNextSaveRef.current = true
+      turnPrefixRef.current = createTurnPrefix()
+      turnCounter.current = 0
+      setTurns(rebuilt)
+      setHistoryBlocks([])
+      shownHistoryIdsRef.current = []
+      setShownHistoryIds([])
+      setInput('')
+      setInterpretation(null)
+      setBankResult(null)
+      lastQueryRef.current = restored.lastQuery
+      queryHistoryRef.current = restored.history
+      pendingRefreshRef.current = null
+      committedTextRef.current = null
+      setInlineOverrides({})
+      inlineOverridesRef.current = {}
+      return true
+    },
+    [buildAnswerWithBudgets, chatHistory.resumeArchived, setInput],
+  )
+
+  const clearArchivedHistory = useCallback(() => {
+    chatHistory.clearArchived()
+    setHistoryBlocks([])
+    shownHistoryIdsRef.current = []
+    setShownHistoryIds([])
+  }, [chatHistory.clearArchived])
 
   return {
     turns,
@@ -874,13 +1066,18 @@ export function useChatSession(): ChatSession {
     collectReceivable,
     payDebt,
     transferFromHandoff,
+    setInlineOverrideForCandidate,
+    dismissPreviewAfterFormSave,
     refreshAnswer,
     undo,
     clear,
     clearReceiptFlight,
     appendReceipts,
+    historyEntries: chatHistory.entries,
     historyBlocks,
     loadPreviousHistory,
+    resumeHistory,
+    clearArchivedHistory,
     hasMoreHistory,
     inputRef,
     focusInput,

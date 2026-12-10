@@ -1,44 +1,23 @@
 import { Text, View, type ViewRef } from 'nitro-ui-renderer'
 import { useRef } from 'react'
-import { Card } from '../../../../components/ui'
+import { Button, Card } from '../../../../components/ui'
 import { useAccessibility } from '../../../../components/ui/useAccessibility'
 import type { ChatAnswer } from '../../../../domain/chat/query/types'
 import { formatCOP } from '../../../../domain/format'
 import { useTheme } from '../../../../theme/tokens'
 import { scopeLabel, trendTotals } from './answerLabels'
-import { ScopeBadge } from './answerParts'
+import { MetaChip, ScopeBadge } from './answerParts'
 import { ChatBarChart } from './ChatBarChart'
+import type { AnswerHandlers } from './types'
 
 type TrendAnswerData = Extract<ChatAnswer, { kind: 'trend' }>
 
-export interface TrendAnswerProps {
+export interface TrendAnswerProps extends AnswerHandlers {
   answer: TrendAnswerData
 }
 
-function LegendItem({ color, label }: { color: string; label: string }) {
-  const { colors, radii, spacing, typography } = useTheme()
-
-  return (
-    <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
-      <View
-        layout={{ width: spacing.sm, height: spacing.sm }}
-        style={{ background: color, cornerRadius: radii.sm }}
-      />
-      <Text
-        color={colors.onSurfaceVariant}
-        fontSize={typography.labelMd.fontSize}
-        lineHeight={typography.labelMd.lineHeight}
-        fontWeight={typography.labelMd.fontWeight}
-        numberOfLines={1}
-      >
-        {label}
-      </Text>
-    </View>
-  )
-}
-
 /** Monthly expense/income trend with native bars and per-month labels. */
-export function TrendAnswer({ answer }: TrendAnswerProps) {
+export function TrendAnswer({ answer, onOpenFilter }: TrendAnswerProps) {
   const { colors, spacing, typography } = useTheme()
   const summaryRef = useRef<ViewRef | null>(null)
   const totals = trendTotals(answer.months)
@@ -83,7 +62,7 @@ export function TrendAnswer({ answer }: TrendAnswerProps) {
             fontSize={typography.bodySm.fontSize}
             lineHeight={typography.bodySm.lineHeight}
             fontWeight={typography.bodySm.fontWeight}
-            numberOfLines={2}
+            numberOfLines={1}
           >
             {answer.caption}
           </Text>
@@ -94,9 +73,17 @@ export function TrendAnswer({ answer }: TrendAnswerProps) {
       <ChatBarChart months={answer.months} />
 
       {answer.months.length > 0 ? (
-        <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.lg }}>
-          <LegendItem color={colors.onSurfaceVariant} label="Gasto" />
-          <LegendItem color={colors.primary} label="Ingreso" />
+        <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+          <MetaChip
+            dotColor={colors.primary}
+            tabular
+            label={`Ingreso ${formatCOP(totals.income)}`}
+          />
+          <MetaChip
+            dotColor={colors.onSurfaceVariant}
+            tabular
+            label={`Gasto ${formatCOP(totals.expense)}`}
+          />
         </View>
       ) : null}
 
@@ -110,6 +97,17 @@ export function TrendAnswer({ answer }: TrendAnswerProps) {
         >
           {answer.footnote}
         </Text>
+      ) : null}
+
+      {onOpenFilter ? (
+        <Button
+          variant="ghost"
+          size="sm"
+          title="Ver detalle"
+          accessibilityLabel={`Ver detalle de ${answer.title}`}
+          onPress={() => onOpenFilter(answer.filter)}
+          layout={{ alignSelf: 'flex-start' }}
+        />
       ) : null}
     </Card>
   )

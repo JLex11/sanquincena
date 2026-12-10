@@ -27,7 +27,11 @@ const goldensDir = join(here, 'goldens')
 // Approved divergences (see baseline.test.ts): these goldens were regenerated
 // from the newer contract tree, not from the frozen baseline, so this script
 // must never overwrite them with baseline output.
-const APPROVED_DIVERGENT_GOLDENS = new Set<string>([GOLDEN_FILES.storage, GOLDEN_FILES.receipt])
+const APPROVED_DIVERGENT_GOLDENS = new Set<string>([
+  GOLDEN_FILES.storage,
+  GOLDEN_FILES.receipt,
+  GOLDEN_FILES.chat,
+])
 
 if (!baselineSnapshotExists()) {
   throw new Error(

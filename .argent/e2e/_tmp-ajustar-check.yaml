@@ -1,0 +1,15 @@
+version: 2
+requires:
+  platform: android
+steps:
+  - launch: com.sanquincena
+  - await: { visible: { text: 'Lo que viene' } }
+  - run: fragments/open-assistant.yaml
+  - tap: { text: 'Mensaje para el asistente' }
+  - tool: paste
+    args:
+      text: "gaste 20 mil en Frisby"
+  - await: { visible: { text: 'Solo registrar' } }
+  - tap: { text: 'Ajustar' }
+  - await: { visible: { text: 'Fecha' } }
+  - await: { idle: true }

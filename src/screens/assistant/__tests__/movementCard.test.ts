@@ -54,6 +54,56 @@ describe('movementCardModel', () => {
     expect(model.amountTone).toBe('positive')
   })
 
+  test('names the pocket and marks it assumed when it was not stated', () => {
+    const pockets = [
+      { id: 'operating', name: 'Operativa' },
+      { id: 'remunerated', name: 'Remunerado' },
+    ]
+    const model = movementCardModel(
+      candidate({
+        draft: draft({
+          amount: 45000,
+          title: 'Almuerzo',
+          provenance: { kind: 'explicit', startDate: 'explicit', frequency: 'default', pocket: 'default' },
+        }),
+      }),
+      TODAY,
+      pockets,
+    )
+    expect(model.pocketLabel).toBe('Bolsillo Operativa')
+    expect(model.pocketAssumed).toBe(true)
+    expect(model.metaParts.map((part) => part.text)).toEqual([
+      'Sin categoría',
+      'hoy',
+      'única',
+      'Bolsillo Operativa',
+      'asumido',
+    ])
+    expect(model.metaParts.at(-2)?.muted).toBe(true)
+  })
+
+  test('names an explicit pocket without the assumed marker', () => {
+    const model = movementCardModel(
+      candidate({
+        draft: draft({
+          pocketId: 'remunerated',
+          provenance: { kind: 'explicit', startDate: 'explicit', pocket: 'explicit' },
+        }),
+      }),
+      TODAY,
+      { pockets: [{ id: 'remunerated', name: 'Remunerado' }] },
+    )
+    expect(model.pocketLabel).toBe('Bolsillo Remunerado')
+    expect(model.pocketAssumed).toBe(false)
+    expect(model.metaParts.map((part) => part.text)).not.toContain('asumido')
+  })
+
+  test('omits the pocket when the active pockets are not provided', () => {
+    const model = movementCardModel(candidate(), TODAY)
+    expect(model.pocketLabel).toBeUndefined()
+    expect(model.metaParts.map((part) => part.text)).toEqual(['Comida', 'hoy', 'única'])
+  })
+
   test('keeps placeholders when the draft is incomplete', () => {
     const model = movementCardModel(
       candidate({ draft: draft({ amount: undefined, title: undefined }) }),

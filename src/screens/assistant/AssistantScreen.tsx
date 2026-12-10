@@ -31,15 +31,35 @@ import {
   type ChatCandidate,
   type ChatHandoff,
   type ChatIntent,
+  type ChatSlot,
   EXECUTION_SCORE_THRESHOLD,
+  type MovementDraft,
 } from '../../domain/chat/types'
+import { activePockets } from '../../domain/pockets'
 import { hasActiveRecurringRuleMatch } from '../../domain/recurrence/suggest'
 import { markExplicitSubPageNavigation } from '../../navigation/tabReset'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
-import { useFinancialState, useStateRevision, useTodayISO } from '../../state/financialSelectors'
+import { warmChatEngine } from '../../domain/chat/interpret'
+import { resolvePayCycle } from '../../domain/payCycle'
+import { computeSafeToSpend } from '../../domain/safeToSpend'
+import type { Debt, PocketId } from '../../domain/types'
+import {
+  useCommitments,
+  useFinancialPreferences,
+  useFinancialState,
+  useProjection,
+  useReminderPlan,
+  useStateRevision,
+  useTodayISO,
+} from '../../state/financialSelectors'
+import { useInbox } from '../../state/InboxStore'
+import { useReceipts } from '../../state/ReceiptStore'
+import { buildTriageSnapshot, triageRevisionOf } from './triageSnapshot'
+import { afterFirstPaint } from '../../state/afterFirstPaint'
 import { useRecurrence } from '../../state/RecurrenceStore'
 import { useTheme } from '../../theme/tokens'
 import { answerFilterToTimelineParams } from './assistantFilterLink'
+import { clarifySlotPlaceholder, type ClarifyChipOption } from './chatSessionCopy'
 import { AlternativeChip } from './components/AlternativeChip'
 import { AssistantGlow } from './components/AssistantGlow'
 import { AnswerCard } from './components/answer'
@@ -47,10 +67,20 @@ import { BankMessageCard } from './components/BankMessageCard'
 import { BatchSuggestionCard } from './components/BatchSuggestionCard'
 import { ChatComposer } from './components/ChatComposer'
 import { ChatHeader } from './components/ChatHeader'
+import { ConversationHistorySheet } from './components/ConversationHistorySheet'
 import { ChatHistoryDivider, historyDividerLabel } from './components/ChatHistoryDivider'
 import { ClarifyCard } from './components/ClarifyCard'
-import { type ChatCardFlight, candidateIdentity } from './components/chatLayout'
+import {
+  type ChatCardFlight,
+  buildContextChips,
+  buildNextStepChips,
+  candidateIdentity,
+  findNewSavedRule,
+  rankCategories,
+} from './components/chatLayout'
+import { ContextBar } from './components/ContextBar'
 import { HandoffCard } from './components/HandoffCard'
+import { NextStepBar } from './components/NextStepBar'
 import { IntroCard } from './components/IntroCard'
 import { LiveAnswerPreview } from './components/LiveAnswerPreview'
 import { NoteCard } from './components/NoteCard'
@@ -109,8 +139,8 @@ function liveNoteCopy(intent: ChatIntent): { title: string; body: string } | nul
   }
   if (intent === 'transfer_pockets') {
     return {
-      title: 'Todavía no puedo transferir',
-      body: 'Puedes mover dinero entre bolsillos desde la pestaña Movimientos.',
+      title: 'Falta un dato para transferir',
+      body: 'Dime cuánto quieres mover y de qué bolsillo a cuál.',
     }
   }
   return null
@@ -118,6 +148,8 @@ function liveNoteCopy(intent: ChatIntent): { title: string; body: string } | nul
 
 const TurnRow = memo(function TurnRow({
   turn,
+  debts,
+  todayISO,
   onUndo,
   onSuggestion,
   onOpenFilter,
@@ -127,12 +159,16 @@ const TurnRow = memo(function TurnRow({
   onPayDebt,
   onEditReceipt,
   onOpenReceipt,
+  onOpenInbox,
+  onOpenReceipts,
   stale,
   readOnly = false,
   onRefresh,
   onReceiptEntered,
 }: {
   turn: AssistantTurn
+  debts: readonly Debt[]
+  todayISO: string
   onUndo: (turnId: string) => void
   onSuggestion: (query: QuerySpec, patch: Partial<QuerySpec>) => void
   onOpenFilter: (filter: AnswerFilter) => void
@@ -142,6 +178,8 @@ const TurnRow = memo(function TurnRow({
   onPayDebt: (turnId: string, debtId: string, dateISO: string) => void
   onEditReceipt: (ruleId: string) => void
   onOpenReceipt: (itemId: string) => void
+  onOpenInbox: () => void
+  onOpenReceipts: () => void
   /** Frozen answer is older than the current store revision. */
   stale: boolean
   /** Archived block: answer and receipt actions are hidden. */
@@ -207,11 +245,16 @@ const TurnRow = memo(function TurnRow({
           ) : null}
           <AnswerCard
             answer={turn.answer}
+            debts={debts}
+            todayISO={todayISO}
             onSuggestion={readOnly ? undefined : handleSuggestion}
             onOpenFilter={onOpenFilter}
             onMarkPaid={readOnly ? undefined : handleMarkPaid}
             onCollectReceivable={readOnly ? undefined : handleCollectReceivable}
             onPayDebt={readOnly ? undefined : handlePayDebt}
+            onOpenInbox={readOnly ? undefined : onOpenInbox}
+            onOpenReceipts={readOnly ? undefined : onOpenReceipts}
+            onOpenReceipt={readOnly ? undefined : onOpenReceipt}
           />
           {stale && !readOnly ? (
             <Button
@@ -280,7 +323,7 @@ const AssistantTurnList = memo(function AssistantTurnList({
 
 export function AssistantScreen() {
   const navigation = useNavigation<AssistantNavigation>()
-  const { colors, spacing } = useTheme()
+  const { colors, spacing, typography } = useTheme()
   const insets = useSafeAreaInsets()
   const measuredKeyboard = useKeyboardInset()
   const appKeyboard = useAppKeyboardInset()
@@ -293,6 +336,29 @@ export function AssistantScreen() {
   const state = useFinancialState()
   const todayISO = useTodayISO()
   const stateRevision = useStateRevision()
+  const preferences = useFinancialPreferences()
+  const projection = useProjection()
+  const commitments = useCommitments()
+  const { reminders } = useReminderPlan()
+  const receiptsContext = useReceipts()
+  const inboxContext = useInbox()
+  const openReceipts = receiptsContext.openCount
+  const pendingInbox = inboxContext.pendingCount
+  const triageSnapshot = useMemo(
+    () =>
+      buildTriageSnapshot({
+        inboxLoaded: inboxContext.loaded,
+        inboxItems: inboxContext.items,
+        receiptsLoaded: receiptsContext.loaded,
+        receiptItems: receiptsContext.items,
+      }),
+    [inboxContext.loaded, inboxContext.items, receiptsContext.loaded, receiptsContext.items],
+  )
+  const triageRevision = useMemo(() => triageRevisionOf(triageSnapshot), [triageSnapshot])
+
+  // Warm the chat engine after the first paint so the first keystroke does
+  // not pay the lexicon/query cold-start cost.
+  useEffect(() => afterFirstPaint(() => warmChatEngine(todayISO)), [todayISO])
 
   const {
     turns,
@@ -314,23 +380,39 @@ export function AssistantScreen() {
     collectReceivable,
     payDebt,
     transferFromHandoff,
+    setInlineOverrideForCandidate,
+    dismissPreviewAfterFormSave,
     refreshAnswer,
     undo,
     clear,
     clearReceiptFlight,
     appendReceipts,
+    historyEntries,
     historyBlocks,
     loadPreviousHistory,
+    resumeHistory,
+    clearArchivedHistory,
     inputRef,
     focusInput,
-  } = useChatSession()
+  } = useChatSession({ triage: triageSnapshot, triageRevision })
   const { matchDraft, draftFor } = useRecurrence()
 
   const attachments = useReceiptAttachments(appendReceipts)
 
   const [refreshing, setRefreshing] = useState(false)
+  const [historyOpen, setHistoryOpen] = useState(false)
   const [historyNotice, setHistoryNotice] = useState<'none' | 'empty'>('none')
   const [focusHistory, setFocusHistory] = useState(false)
+  const [composerPlaceholder, setComposerPlaceholder] = useState<string | undefined>(undefined)
+  const [formSavedNote, setFormSavedNote] = useState(false)
+  // Destination picked in the handoff card; a transfer never invents one.
+  const [handoffDestination, setHandoffDestination] = useState<PocketId | undefined>(undefined)
+  // Snapshot taken when a suggestion opens the movement form: if a matching
+  // new rule exists on return, the form already saved this movement.
+  const formWatchRef = useRef<{
+    draft: MovementDraft
+    knownRuleIds: ReadonlySet<string>
+  } | null>(null)
   const previousTurnCountRef = useRef(turns.length)
 
   useEffect(() => {
@@ -360,10 +442,23 @@ export function AssistantScreen() {
 
   const handlePick = useCallback(
     (prompt: string) => {
+      setComposerPlaceholder(undefined)
+      setFormSavedNote(false)
+      setHandoffDestination(undefined)
       setInput(prompt)
       focusInput()
     },
     [focusInput, setInput],
+  )
+
+  const handleChangeText = useCallback(
+    (text: string) => {
+      setComposerPlaceholder(undefined)
+      setFormSavedNote(false)
+      setHandoffDestination(undefined)
+      setInput(text)
+    },
+    [setInput],
   )
 
   const loadHistoryFromPull = useCallback(() => {
@@ -384,6 +479,9 @@ export function AssistantScreen() {
     setRefreshing(false)
     setHistoryNotice('none')
     setFocusHistory(false)
+    setComposerPlaceholder(undefined)
+    setFormSavedNote(false)
+    formWatchRef.current = null
   }, [clear])
 
   const showIntro = turns.length === 0 && input.trim() === ''
@@ -395,6 +493,13 @@ export function AssistantScreen() {
     bankResult.status !== 'rejected' &&
     (bankResult.status === 'accepted' || bankResult.observation !== undefined)
   const handoff = interpretation?.parsed.handoff
+  useEffect(() => {
+    if (!handoff) setHandoffDestination(undefined)
+  }, [handoff])
+  const handoffTo =
+    handoff?.intent === 'transfer_pockets'
+      ? (handoffDestination ?? handoff.prefill.to)
+      : undefined
   const liveNote =
     topCandidate || interpretation?.answer || handoff
       ? null
@@ -412,6 +517,43 @@ export function AssistantScreen() {
   )
   const alternativesKey = executableAlternatives.map(candidateIdentity).join('|')
   const latestTurn = turns[turns.length - 1]
+  const paymentReminders = reminders.filter((reminder) => reminder.kind === 'payment_due')
+  const paymentReminder =
+    paymentReminders.find((reminder) => reminder.dateISO === todayISO) ??
+    [...paymentReminders]
+      .filter((reminder) => reminder.dateISO >= todayISO)
+      .sort((a, b) => (a.dateISO < b.dateISO ? -1 : 1))[0] ??
+    paymentReminders[0]
+  const nextCommitment = [...commitments]
+    .filter(
+      (commitment) =>
+        commitment.direction === 'out' &&
+        commitment.status !== 'paid' &&
+        commitment.dateISO >= todayISO,
+    )
+    .sort((a, b) => (a.dateISO < b.dateISO ? -1 : 1))[0]
+  const paymentLabel =
+    paymentReminder?.title ??
+    (nextCommitment
+      ? nextCommitment.dateISO === todayISO
+        ? `Hoy pagas ${nextCommitment.title}`
+        : `Próximo pago: ${nextCommitment.title}`
+      : undefined)
+  const contextChips = buildContextChips({
+    paymentLabel,
+    pendingReceipts: openReceipts,
+    pendingInbox,
+  })
+  const nextStepChips = buildNextStepChips(
+    latestTurn
+      ? {
+          turnKind: latestTurn.kind,
+          undoKind: latestTurn.kind === 'receipt' ? latestTurn.receipt.undo.kind : undefined,
+          queryKind: latestTurn.kind === 'answer' ? latestTurn.query.kind : undefined,
+          answerKind: latestTurn.kind === 'answer' ? latestTurn.answer.kind : undefined,
+        }
+      : undefined,
+  )
   const liveAnswer = interpretation?.answer
   const liveQuery = interpretation?.query
   const livePreview = useMemo(
@@ -444,7 +586,7 @@ export function AssistantScreen() {
       })
     }
     for (const block of historyBlocks) {
-      const turns = buildAssistantTurnItems(block.turns, stateRevision, true).map((item) => ({
+      const turns = buildAssistantTurnItems(block.turns, stateRevision, true, triageRevision).map((item) => ({
         ...item,
         key: `history-${block.id}-${item.key}`,
       }))
@@ -456,7 +598,7 @@ export function AssistantScreen() {
       })
     }
     return items
-  }, [historyBlocks, historyNotice, refreshing, stateRevision, todayISO])
+  }, [historyBlocks, historyNotice, refreshing, stateRevision, todayISO, triageRevision])
 
   const firstHistoryItem = historyItems[0]
 
@@ -476,9 +618,9 @@ export function AssistantScreen() {
   const listItems = useMemo<ListItem<AssistantListTypes>[]>(() => {
     const items: ListItem<AssistantListTypes>[] = [...historyItems]
     if (showIntro) items.push({ key: 'intro', type: 'intro', data: EMPTY_INTRO_DATA })
-    items.push(...buildAssistantTurnItems(turns, stateRevision))
+    items.push(...buildAssistantTurnItems(turns, stateRevision, false, triageRevision))
     return items
-  }, [historyItems, showIntro, turns, stateRevision])
+  }, [historyItems, showIntro, turns, stateRevision, triageRevision])
 
   const previousItemsRef = useRef<readonly ListItem<AssistantListTypes>[]>([])
   useLayoutEffect(() => {
@@ -546,6 +688,14 @@ export function AssistantScreen() {
     [navigation],
   )
 
+  const openInbox = useCallback(() => {
+    navigation.navigate('BandejaSheet')
+  }, [navigation])
+
+  const openComprobantes = useCallback(() => {
+    navigation.navigate('Comprobantes')
+  }, [navigation])
+
   const handleSuggestion = useCallback(
     (query: QuerySpec, patch: Partial<QuerySpec>) => respond(patch, query),
     [respond],
@@ -556,6 +706,8 @@ export function AssistantScreen() {
       turn: ({ item }) => (
         <TurnRow
           turn={item.data.turn}
+          debts={state.debts}
+          todayISO={todayISO}
           stale={item.data.stale}
           readOnly={item.data.readOnly === true}
           onUndo={undo}
@@ -567,6 +719,8 @@ export function AssistantScreen() {
           onPayDebt={payDebt}
           onEditReceipt={openMovementEdit}
           onOpenReceipt={openReceipt}
+          onOpenInbox={openInbox}
+          onOpenReceipts={openComprobantes}
           onRefresh={refreshAnswer}
           onReceiptEntered={clearReceiptFlight}
         />
@@ -599,6 +753,8 @@ export function AssistantScreen() {
       refreshAnswer,
       spacing.lg,
       spacing.pageMargin,
+      state.debts,
+      todayISO,
       undo,
     ],
   )
@@ -612,12 +768,25 @@ export function AssistantScreen() {
     }
     return undefined
   }, [firstHistoryItem, focusHistory, latestTurn])
+  const bottomPadding =
+    keyboardInset > 0
+      ? keyboardInset + Math.max(insets.bottom, spacing.lg) + spacing.sm
+      : keyboardOpen
+        ? Math.max(insets.bottom, spacing.lg) + spacing.md
+        : Math.max(insets.bottom, spacing.md)
+  const hasFloatingChips =
+    input.trim() === '' && !showLive && (contextChips.length > 0 || nextStepChips.length > 0)
+  const floatingChipRows =
+    (input.trim() === '' && !showLive && nextStepChips.length > 0 ? 1 : 0) +
+    (input.trim() === '' && !showLive && contextChips.length > 0 ? 1 : 0)
+  const floatingDockHeight =
+    bottomPadding + 68 + floatingChipRows * 56 + (showLive ? 196 : 0) + (hasFloatingChips ? 8 : 0)
   const listContentPadding = useMemo(
     () => ({
       top: getFloatingHeaderContentOffset(insets.top),
-      bottom: spacing.sm,
+      bottom: floatingDockHeight,
     }),
-    [insets.top, spacing.sm],
+    [floatingDockHeight, insets.top],
   )
   // Blend the native spinner with the canvas: the themed history icon in the
   // divider is the visible pull indicator. On Android the SwipeRefreshLayout
@@ -631,6 +800,72 @@ export function AssistantScreen() {
       progressViewOffset: Platform.OS === 'android' ? -80 : 0,
     }),
     [colors.background, loadHistoryFromPull, refreshing],
+  )
+
+  const pockets = useMemo(() => activePockets(state), [state])
+
+  const payCycle = useMemo(
+    () => resolvePayCycle(state, preferences.payCycleDays, todayISO),
+    [preferences.payCycleDays, state, todayISO],
+  )
+  const safeToSpend = useMemo(
+    () =>
+      computeSafeToSpend({
+        state,
+        events: projection.timelineEvents,
+        goals: state.goals ?? [],
+        cycle: payCycle,
+        todayISO,
+        commitments,
+      }),
+    [commitments, payCycle, projection, state, todayISO],
+  )
+
+  const editorCategories = useMemo<readonly string[]>(() => {
+    if (topCandidate?.intent !== 'create_movement') return []
+    const kind = topCandidate.draft.kind
+    const entries: { category: string; kind: typeof kind }[] = [
+      ...state.rules.map((rule) => ({ category: rule.category, kind: rule.kind })),
+      ...(state.ledger ?? [])
+        .filter((entry) => entry.amount !== 0)
+        .map((entry) => ({
+          category: entry.category,
+          kind: (entry.amount > 0 ? 'income' : 'expense') as typeof kind,
+        })),
+    ]
+    return rankCategories(entries, kind, 6)
+  }, [state, topCandidate])
+
+  // Same suggestion at the other ambiguous amount scales, so the card's
+  // scale chips switch to a real candidate instead of a synthetic draft.
+  const amountVariantCandidates = useMemo<readonly ChatCandidate[]>(() => {
+    if (topCandidate?.intent !== 'create_movement') return []
+    const draft = topCandidate.draft
+    // Visible (override-applied) candidates: a real variant only matches when
+    // it still agrees with the adjusted draft, otherwise the card falls back
+    // to a synthetic amount variant built from the adjusted top candidate.
+    return [topCandidate, ...alternatives].filter(
+      (candidate) =>
+        candidate.intent === 'create_movement' &&
+        candidate.draft.kind === draft.kind &&
+        candidate.draft.frequency === draft.frequency &&
+        candidate.draft.title === draft.title &&
+        candidate.draft.category === draft.category &&
+        candidate.draft.startDateISO === draft.startDateISO &&
+        candidate.draft.pocketId === draft.pocketId,
+    )
+  }, [alternatives, topCandidate])
+
+  const handleClarifyPick = useCallback(
+    (slot: ChatSlot, option: ClarifyChipOption) => {
+      if (option.insertText) {
+        const next = input.trim() ? `${input.trim()} ${option.insertText}` : option.insertText
+        setInput(next)
+      }
+      setComposerPlaceholder(option.placeholder ?? clarifySlotPlaceholder(slot))
+      focusInput()
+    },
+    [focusInput, input, setInput],
   )
 
   const recurrenceMatch = useMemo(() => {
@@ -652,8 +887,13 @@ export function AssistantScreen() {
 
   const openForm = useCallback(() => {
     const draft = topCandidate?.intent === 'create_movement' ? topCandidate.draft : undefined
+    // Remember the rules that existed before opening: a matching new rule on
+    // return means the form already registered this movement (Q5).
+    formWatchRef.current = draft
+      ? { draft: { ...draft }, knownRuleIds: new Set(state.rules.map((rule) => rule.id)) }
+      : null
     navigation.navigate('MovimientoFormSheet', draft ? { draft } : {})
-  }, [navigation, topCandidate])
+  }, [navigation, state.rules, topCandidate])
 
   const openRecurrenceForm = useCallback(() => {
     if (recurrenceMatch === null) return
@@ -680,14 +920,58 @@ export function AssistantScreen() {
     [navigation, setInput],
   )
 
+  // Returning from the movement form with a matching new rule means the
+  // preview movement is already saved: clear it instead of offering it again.
+  // The revision-driven check only consumes the watch on a match; regaining
+  // focus always clears it, so a cancelled form cannot leave a stale watch.
+  const checkFormSaveWatch = useCallback(() => {
+    const watch = formWatchRef.current
+    if (!watch) return
+    if (!findNewSavedRule(watch.draft, state.rules, watch.knownRuleIds)) return
+    formWatchRef.current = null
+    dismissPreviewAfterFormSave()
+    setFormSavedNote(true)
+  }, [dismissPreviewAfterFormSave, state.rules])
+
+  const clearFormWatchOnFocus = useCallback(() => {
+    const watch = formWatchRef.current
+    formWatchRef.current = null
+    if (!watch) return
+    if (!findNewSavedRule(watch.draft, state.rules, watch.knownRuleIds)) return
+    dismissPreviewAfterFormSave()
+    setFormSavedNote(true)
+  }, [dismissPreviewAfterFormSave, state.rules])
+
+  useEffect(() => {
+    checkFormSaveWatch()
+  }, [checkFormSaveWatch, stateRevision])
+
+  useEffect(() => {
+    const unsubscribe = navigation.addListener('focus', clearFormWatchOnFocus)
+    return unsubscribe
+  }, [clearFormWatchOnFocus, navigation])
+
+  // The send arrow executes the current handoff — opening its form, or the
+  // transfer itself — instead of committing a movement that does not exist.
+  const handleSend = useCallback(() => {
+    if (handoff && !topCandidate && !bankActive) {
+      if (handoff.intent === 'transfer_pockets') {
+        const to = handoffDestination ?? handoff.prefill.to
+        if (to === undefined) {
+          openHandoff(handoff)
+        } else {
+          transferFromHandoff({ ...handoff.prefill, to })
+        }
+      } else {
+        openHandoff(handoff)
+      }
+      return
+    }
+    commitWithFlight()
+  }, [bankActive, commitWithFlight, handoff, handoffDestination, openHandoff, topCandidate, transferFromHandoff])
+
   const sendDisabled =
     input.trim().length === 0 || bankActive || (topCandidate !== undefined && !canCommit)
-  const bottomPadding =
-    keyboardInset > 0
-      ? keyboardInset + Math.max(insets.bottom, spacing.lg) + spacing.sm
-      : keyboardOpen
-        ? Math.max(insets.bottom, spacing.lg) + spacing.md
-        : Math.max(insets.bottom, spacing.md)
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.background }}>
@@ -701,16 +985,39 @@ export function AssistantScreen() {
         refreshControl={refreshControl}
       />
 
+      {!glowVisible ? (
+        <View
+          isUserInteractionEnabled={false}
+          layout={{
+            position: 'absolute',
+            bottom: 0,
+            left: 0,
+            right: 0,
+            height: bottomPadding + 96 + floatingChipRows * 48,
+          }}
+          style={{
+            background: {
+              type: 'linear-gradient',
+              colors: [`${colors.background}00`, `${colors.background}CC`, `${colors.background}FA`],
+              locations: [0, 0.55, 1],
+              start: { x: 0.5, y: 0 },
+              end: { x: 0.5, y: 1 },
+            },
+          }}
+        />
+      ) : null}
+
       <View
         layout={{
+          position: 'absolute',
+          bottom: 0,
+          left: 0,
+          right: 0,
           paddingHorizontal: spacing.pageMargin,
           paddingTop: spacing.sm,
           paddingBottom: bottomPadding,
           gap: spacing.sm,
         }}
-        // Transparent while the bloom is up so the glow reaches the bottom
-        // edge; the column layout keeps the conversation from sliding behind it.
-        style={glowVisible ? undefined : { background: colors.background }}
       >
         {bankActive && bankResult ? (
           <EnteringView>
@@ -727,6 +1034,7 @@ export function AssistantScreen() {
             <BatchSuggestionCard
               candidates={batchCandidates}
               todayISO={todayISO}
+              pockets={pockets}
               viewRef={previewRef}
               onCommitAll={() =>
                 commitBatch(batchCandidates, {
@@ -751,12 +1059,21 @@ export function AssistantScreen() {
               <SuggestionCard
                 candidate={topCandidate}
                 todayISO={todayISO}
+                pockets={pockets}
+                amountVariantCandidates={amountVariantCandidates}
                 canCommit={canCommit}
                 viewRef={previewRef}
-                onCommit={() => commitWithFlight(topCandidate)}
+                onCommit={(variant) => commitWithFlight(variant ?? topCandidate)}
                 onCommitOnly={
                   topCandidate.intent === 'create_movement'
-                    ? () => commitWithFlight({ ...topCandidate, registrationMode: 'register' })
+                    ? (variant) => {
+                        const target = variant ?? topCandidate
+                        commitWithFlight(
+                          target.intent === 'create_movement'
+                            ? { ...target, registrationMode: 'register' }
+                            : target,
+                        )
+                      }
                     : undefined
                 }
                 onIncompletePress={focusInput}
@@ -765,6 +1082,13 @@ export function AssistantScreen() {
                   topCandidate.intent === 'create_movement' && canCommit ? openForm : undefined
                 }
                 onOpenForm={missing.length > 0 ? openForm : undefined}
+                categories={editorCategories}
+                availableToSpend={safeToSpend.available}
+                onAdjustOverride={
+                  topCandidate.intent === 'create_movement'
+                    ? (candidate, override) => setInlineOverrideForCandidate(candidate, override)
+                    : undefined
+                }
               />
             </View>
           </EnteringView>
@@ -774,7 +1098,7 @@ export function AssistantScreen() {
         !topCandidate &&
         interpretation?.answer === undefined &&
         interpretation?.parsed.intent === 'create_movement' ? (
-          <ClarifyCard missing={[]} onOpenForm={openForm} />
+          <ClarifyCard missing={missing} onOpenForm={openForm} onPickOption={handleClarifyPick} />
         ) : null}
 
         {showLive && !topCandidate && handoff ? (
@@ -783,11 +1107,14 @@ export function AssistantScreen() {
               handoff={handoff}
               onOpen={() => openHandoff(handoff)}
               onConfirm={
-                handoff.intent === 'transfer_pockets'
-                  ? () => transferFromHandoff(handoff.prefill)
+                handoff.intent === 'transfer_pockets' && handoffTo !== undefined
+                  ? () => transferFromHandoff({ ...handoff.prefill, to: handoffTo })
                   : undefined
               }
               confirmLabel={handoff.intent === 'transfer_pockets' ? 'Transferir ahora' : undefined}
+              pockets={pockets}
+              destinationPocketId={handoffDestination}
+              onSelectDestination={(pocketId) => setHandoffDestination(pocketId)}
             />
           </EnteringView>
         ) : null}
@@ -827,10 +1154,32 @@ export function AssistantScreen() {
           </EnteringView>
         ) : null}
 
+        {formSavedNote && input.trim() === '' ? (
+          <Text
+            color={colors.onSurfaceVariant}
+            fontSize={typography.bodySm.fontSize}
+            lineHeight={typography.bodySm.lineHeight}
+            fontWeight={typography.bodySm.fontWeight}
+            numberOfLines={1}
+            layout={{ paddingHorizontal: spacing.sm }}
+          >
+            Registrado desde el formulario
+          </Text>
+        ) : null}
+
+        {input.trim() === '' && !showLive && nextStepChips.length > 0 ? (
+          <NextStepBar chips={nextStepChips} onPick={handlePick} />
+        ) : null}
+
+        {input.trim() === '' && !showLive ? (
+          <ContextBar chips={contextChips} onPick={handlePick} />
+        ) : null}
+
         <ChatComposer
           value={input}
-          onChangeText={setInput}
-          onSend={() => commitWithFlight()}
+          onChangeText={handleChangeText}
+          onSend={handleSend}
+          placeholder={composerPlaceholder}
           onOpenForm={openForm}
           onLoadHistory={loadHistoryFromMenu}
           onClear={handleClear}
@@ -848,6 +1197,19 @@ export function AssistantScreen() {
         onClose={() => navigation.goBack()}
         onNew={handleClear}
         canReset={turns.length > 0 || input.trim() !== ''}
+        archivedCount={historyEntries.length}
+        onOpenHistory={() => setHistoryOpen(true)}
+      />
+
+      <ConversationHistorySheet
+        visible={historyOpen}
+        entries={historyEntries}
+        onSelect={(id) => {
+          resumeHistory(id)
+          setHistoryOpen(false)
+        }}
+        onClearAll={clearArchivedHistory}
+        onClose={() => setHistoryOpen(false)}
       />
     </View>
   )

@@ -19,7 +19,7 @@ import {
   safeBoxShadow,
   useTheme,
 } from '../../../theme/tokens'
-import { CHAT_BUTTON_SIZE, CHAT_INPUT_LINE_HEIGHT, CHAT_INPUT_MAX_LINES } from './chatLayout'
+import { CHAT_BUTTON_SIZE, composerInputHeight } from './chatLayout'
 
 export interface ChatComposerProps {
   value: string
@@ -35,6 +35,8 @@ export interface ChatComposerProps {
   attachmentHint: string
   sendDisabled: boolean
   inputRef: RefObject<TextInputRef | null>
+  /** Placeholder shown in the input; defaults to the movement hint. */
+  placeholder?: string
 }
 
 interface ComposerMenuRowProps {
@@ -116,8 +118,9 @@ export function ChatComposer({
   attachmentHint,
   sendDisabled,
   inputRef,
+  placeholder = 'Escribe un movimiento…',
 }: ChatComposerProps) {
-  const { colors, isDark, motion, radii, spacing, typography } = useTheme()
+  const { colors, fontScale, isDark, motion, radii, spacing, typography } = useTheme()
   const [menuOpen, setMenuOpen] = useState(false)
   const [mounted, setMounted] = useState(false)
   const menuRef = useRef<ViewRef | null>(null)
@@ -152,11 +155,9 @@ export function ChatComposer({
     [onChangeText],
   )
 
-  const lines = Math.min(
-    CHAT_INPUT_MAX_LINES,
-    Math.max(1, value.split('\n').length, Math.ceil(value.length / 32)),
-  )
-  const inputHeight = lines * CHAT_INPUT_LINE_HEIGHT
+  // The box grows with wrapped lines and with the system font scale (bigger
+  // text also fits fewer characters per line), capped at the max line count.
+  const inputHeight = composerInputHeight(value, fontScale)
 
   // The menu survives its exit: it stays mounted while it animates out and is
   // removed by the close timer below. Reopening cancels that timer.
@@ -233,6 +234,21 @@ export function ChatComposer({
     hapticImpact('light')
   }, [inputRef, menuOpen])
 
+  const closeMenu = useCallback(() => {
+    setMenuOpen(false)
+  }, [])
+
+  // Tapping outside the menu (back on the text field) closes it instead of
+  // leaving it floating over the conversation.
+  const handleInputSelection = useCallback(() => {
+    closeMenu()
+  }, [closeMenu])
+
+  const handleSend = useCallback(() => {
+    closeMenu()
+    onSend()
+  }, [closeMenu, onSend])
+
   const { viewRef: plusRef, gestureRecognizers: plusRecognizers } = usePressFeedback({
     onPress: toggleMenu,
     pressedScale: 0.96,
@@ -241,10 +257,10 @@ export function ChatComposer({
 
   const { viewRef: sendRef, gestureRecognizers: sendRecognizers } = usePressFeedback({
     enabled: !sendDisabled,
-    onPress: onSend,
+    onPress: handleSend,
     pressedScale: 0.96,
   })
-  useAccessibility(sendRef, 'Enviar mensaje', 'button', !sendDisabled, false, onSend)
+  useAccessibility(sendRef, 'Enviar mensaje', 'button', !sendDisabled, false, handleSend)
 
   const shadow = safeBoxShadow([
     {
@@ -405,8 +421,9 @@ export function ChatComposer({
             ref={inputRef}
             multiline
             defaultValue=""
-            placeholder="Escribe un movimiento…"
+            placeholder={placeholder}
             onTextChanged={handleTextChanged}
+            onSelectionChanged={handleInputSelection}
             layout={{ height: inputHeight }}
           />
         </View>

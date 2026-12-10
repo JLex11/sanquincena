@@ -36,6 +36,8 @@ export type AssistantTurn =
       queryText: string
       /** Store revision used to compute this frozen answer. */
       stateRevision: number
+      /** Triage snapshot revision for inbox/receipts answers; absent for money answers. */
+      triageRevision?: string
       /** How this answer referred to an earlier query, when it did. */
       reference?: QueryReferenceKind
     }

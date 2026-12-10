@@ -52,6 +52,23 @@ describe('buildAssistantTurnItems', () => {
     expect(items.map((item) => item.data.turn)).toEqual(turns)
   })
 
+  test('triage answers go stale when the triage revision moves, money answers do not', () => {
+    const triageTurn: AssistantTurn = {
+      id: 't1',
+      kind: 'answer',
+      answer: answerStub,
+      query: { kind: 'inbox' } as QuerySpec,
+      queryText: '¿Qué mensajes tengo en la bandeja?',
+      stateRevision: 3,
+      triageRevision: 'rev-1',
+    }
+    expect(isAnswerTurnStale(triageTurn, 3, 'rev-1')).toBe(false)
+    expect(isAnswerTurnStale(triageTurn, 3, 'rev-2')).toBe(true)
+    expect(isAnswerTurnStale(answerTurn('a1', 3), 3, 'rev-2')).toBe(false)
+    const items = buildAssistantTurnItems([triageTurn], 3, false, 'rev-2')
+    expect(items[0]?.data.stale).toBe(true)
+  })
+
   test('a later revision flips only the rows whose answer was refreshed', () => {
     const turns = [answerTurn('a1', 1), answerTurn('a2', 2)]
     const before = buildAssistantTurnItems(turns, 2)

@@ -18,21 +18,29 @@ export interface AssistantTurnListItem {
   data: AssistantTurnItemData
 }
 
-export function isAnswerTurnStale(turn: AssistantTurn, stateRevision: number): boolean {
-  return turn.kind === 'answer' && turn.stateRevision !== stateRevision
+export function isAnswerTurnStale(
+  turn: AssistantTurn,
+  stateRevision: number,
+  triageRevision?: string,
+): boolean {
+  if (turn.kind !== 'answer') return false
+  if (turn.stateRevision !== stateRevision) return true
+  const isTriage = turn.query.kind === 'inbox' || turn.query.kind === 'receipts'
+  return isTriage && turn.triageRevision !== triageRevision
 }
 
 export function buildAssistantTurnItems(
   turns: readonly AssistantTurn[],
   stateRevision: number,
   readOnly = false,
+  triageRevision?: string,
 ): AssistantTurnListItem[] {
   return turns.map((turn) => ({
     key: turn.id,
     type: 'turn',
     data: {
       turn,
-      stale: isAnswerTurnStale(turn, stateRevision),
+      stale: isAnswerTurnStale(turn, stateRevision, triageRevision),
       ...(readOnly ? { readOnly: true } : {}),
     },
   }))

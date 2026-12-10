@@ -1,7 +1,7 @@
 import { daysBetweenISO, daysInMonth } from '../../format'
 import { ledgerEntriesOverlappingRange, ledgerPrimaryPocketId } from '../../ledger'
 import { projectCashFlow } from '../../projection'
-import type { FinancialState, LedgerEntry, ProjectionResult } from '../../types'
+import type { FinancialState, LedgerEntry, ProjectionResult, TimelineEvent } from '../../types'
 import type { QueryLedger, QueryLedgerEntry, QueryLedgerOmissions, QueryScope } from './types'
 
 const EMPTY_OMISSIONS: QueryLedgerOmissions = {
@@ -113,6 +113,57 @@ function paidEntry(
   return result
 }
 
+
+/**
+ * Lazy month index over a projection's timeline events (YYYY-MM -> events).
+ * A 12-month projection can hold 3.000+ events; queries read one or two
+ * months, so bucketing once per ProjectionResult (WeakMap keyed, no leak)
+ * avoids rescanning the whole year on every question.
+ */
+const timelineIndexByProjection = new WeakMap<ProjectionResult, Map<string, TimelineEvent[]>>()
+
+export function timelineEventsByMonth(
+  projection: ProjectionResult,
+): ReadonlyMap<string, readonly TimelineEvent[]> {
+  const cached = timelineIndexByProjection.get(projection)
+  if (cached !== undefined) return cached
+  const byMonth = new Map<string, TimelineEvent[]>()
+  for (const event of projection.timelineEvents ?? []) {
+    const dateISO = event.scheduledDateISO ?? event.dateISO
+    if (typeof dateISO !== 'string' || dateISO.length < 7) continue
+    const monthISO = dateISO.slice(0, 7)
+    const bucket = byMonth.get(monthISO)
+    if (bucket) bucket.push(event)
+    else byMonth.set(monthISO, [event])
+  }
+  timelineIndexByProjection.set(projection, byMonth)
+  return byMonth
+}
+
+/** Timeline events whose scheduled date falls inside [startISO, endISO], via the month index. */
+export function timelineEventsInRange(
+  projection: ProjectionResult,
+  startISO: string,
+  endISO: string,
+): TimelineEvent[] {
+  if (endISO < startISO) return []
+  const byMonth = timelineEventsByMonth(projection)
+  const startIndex = Number(startISO.slice(0, 4)) * 12 + (Number(startISO.slice(5, 7)) - 1)
+  const endIndex = Number(endISO.slice(0, 4)) * 12 + (Number(endISO.slice(5, 7)) - 1)
+  if (!Number.isInteger(startIndex) || !Number.isInteger(endIndex)) return []
+  const events: TimelineEvent[] = []
+  for (let index = startIndex; index <= endIndex; index += 1) {
+    const monthISO = String(Math.floor(index / 12)).padStart(4, '0') + '-' + String((index % 12) + 1).padStart(2, '0')
+    const bucket = byMonth.get(monthISO)
+    if (!bucket) continue
+    for (const event of bucket) {
+      const dateISO = event.scheduledDateISO ?? event.dateISO
+      if (dateISO >= startISO && dateISO <= endISO) events.push(event)
+    }
+  }
+  return events
+}
+
 function buildPaid(state: FinancialState, startISO: string, endISO: string): QueryLedger {
   const entries: QueryLedgerEntry[] = []
   const omissions: QueryLedgerOmissions = { ...EMPTY_OMISSIONS }
@@ -178,8 +229,7 @@ function buildRegistered(
   const entries: QueryLedgerEntry[] = []
   const omissions: QueryLedgerOmissions = { ...EMPTY_OMISSIONS }
 
-  for (const event of effectiveProjection.timelineEvents) {
-    if (event.scheduledDateISO < startISO || event.scheduledDateISO > endISO) continue
+  for (const event of timelineEventsInRange(effectiveProjection, startISO, endISO)) {
     if (event.source === 'transfer') {
       omissions.transfers += 1
       continue

@@ -5,10 +5,16 @@ import { parseDates } from './dates'
 import { buildDraftLabel, validateDraft } from './draft'
 import { buildChatHandoff } from './handoff'
 import { classifyIntent } from './intent'
-import { findPockets, isStopword, scanCategoryEntities } from './lexicon'
-import { type NormalizedToken, normalizeText, tokenizeNormalized } from './normalize'
+import { findPockets, hasAnyPhrase, isStopword, scanCategoryEntities } from './lexicon'
+import {
+  hasWordAt,
+  type NormalizedToken,
+  normalizeText,
+  tokenizeNormalized,
+} from './normalize'
 import { parseQuerySpec } from './query/parseQuery'
 import { segmentGluedText } from './segment'
+import { EXECUTION_SCORE_THRESHOLD } from './types'
 import type {
   AmountEntity,
   ChatSlot,
@@ -57,6 +63,17 @@ const NOISE_WORDS: ReadonlySet<string> = new Set([
   'ey',
   'uy',
   'ahi',
+  'pero',
+  'sino',
+  'fui',
+  'tal',
+  'vez',
+  'creo',
+  'quizas',
+  'capaz',
+  'estoy',
+  'seguro',
+  'segura',
 ])
 
 const INCOME_TITLE_WORDS: ReadonlySet<string> = new Set([
@@ -86,6 +103,53 @@ const PAST_TENSE_REGISTRATION_RE =
 
 function registrationModeFor(text: string): 'register' | 'register_and_pay' {
   return PAST_TENSE_REGISTRATION_RE.test(text) ? 'register_and_pay' : 'register'
+}
+
+const DOUBT_MARKERS = [
+  'tal vez',
+  'creo que',
+  'no estoy seguro',
+  'no estoy segura',
+  'quizas',
+  'capaz',
+] as const
+
+function doubtSpans(text: string): TextSpan[] {
+  const spans: TextSpan[] = []
+  for (const marker of DOUBT_MARKERS) {
+    let from = 0
+    while (from <= text.length - marker.length) {
+      const start = text.indexOf(marker, from)
+      if (start === -1) break
+      if (hasWordAt(text, marker, start)) spans.push({ start, end: start + marker.length })
+      from = start + 1
+    }
+  }
+  return spans
+}
+
+const SINO_CORRECTION_RE = /\bno\s+(?:eran|fue|fueron|es|son|era)\b[\s\S]*?\bsino\b/
+const AMOUNT_SUFFIX_MULTIPLIERS: Record<string, number> = {
+  k: 1_000,
+  mil: 1_000,
+  luca: 1_000,
+  lucas: 1_000,
+  luquita: 1_000,
+  luquitas: 1_000,
+  m: 1_000_000,
+  millon: 1_000_000,
+  millones: 1_000_000,
+  palo: 1_000_000,
+  palos: 1_000_000,
+  mm: 1_000_000_000,
+}
+
+function amountSuffixMultiplier(raw: string): number {
+  const match = /(millones|millon|mil|palos|palo|luquitas|luquita|lucas|luca|mm|m|k)\s*$/.exec(
+    raw.trim(),
+  )
+  if (match === null) return 1
+  return AMOUNT_SUFFIX_MULTIPLIERS[match[1]!] ?? 1
 }
 
 function overlaps(span: TextSpan, spans: readonly TextSpan[]): boolean {
@@ -275,7 +339,7 @@ export function parseChatMessage(input: string, options: ParseOptions): ParseRes
   const tokens = tokenizeNormalized(text)
   const todayISO = safeTodayISO(options.todayISO)
 
-  const dates = parseDates(text, todayISO)
+  const allDates = parseDates(text, todayISO)
   const rawAmounts = parseAmounts(text)
   const pockets = findPockets(text, options.pockets)
   // Frequency markers, kind markers and category aliases share one precedence
@@ -286,6 +350,46 @@ export function parseChatMessage(input: string, options: ParseOptions): ParseRes
   const unsupportedFrequency = unsupportedSpans.length > 0
   const kind = scan.kind
   const categories = scan.categories
+  // "todos los 15 y 30" is a frequency, not two dates or two amounts.
+  const dates = allDates.filter((date) => !overlaps(date, frequencies))
+
+  // Correction "no eran 50 mil ... sino 65": keep only the post-"sino" amount,
+  // inheriting the scale of the first amount when the correction is bare.
+  let correctedAmounts = rawAmounts
+  let correctionSpans: TextSpan[] = []
+  const sinoMatch = SINO_CORRECTION_RE.exec(text)
+  if (sinoMatch !== null) {
+    const sinoEnd = sinoMatch.index + sinoMatch[0].length
+    const sinoStart = sinoMatch.index + sinoMatch[0].lastIndexOf('sino')
+    const beforeSino = rawAmounts.filter((amount) => amount.end <= sinoStart)
+    const afterSino = rawAmounts.filter((amount) => amount.start >= sinoEnd)
+    const firstAmount = beforeSino[beforeSino.length - 1]
+    const postAmount = afterSino[0]
+    if (firstAmount !== undefined && postAmount !== undefined) {
+      let adjusted = postAmount
+      if (postAmount.ambiguous && !firstAmount.ambiguous) {
+        const multiplier = amountSuffixMultiplier(firstAmount.raw)
+        if (multiplier > 1) {
+          adjusted = {
+            ...postAmount,
+            value: Math.round(postAmount.value * multiplier),
+            ambiguous: false,
+          }
+        }
+      } else if (postAmount.ambiguous && firstAmount.ambiguous) {
+        // Both bare: amountVariants still offers the x1000 scale first.
+        adjusted = postAmount
+      }
+      correctedAmounts = [adjusted]
+      correctionSpans = [
+        ...beforeSino,
+        { start: sinoMatch.index, end: postAmount.start },
+      ]
+    }
+  }
+
+  const doubt = doubtSpans(text)
+  const hasDoubt = doubt.length > 0 || hasAnyPhrase(text, DOUBT_MARKERS)
 
   const amountBlockers: TextSpan[] = [
     ...dates,
@@ -294,7 +398,7 @@ export function parseChatMessage(input: string, options: ParseOptions): ParseRes
     ...unsupportedSpans,
     ...(kind !== undefined ? [kind] : []),
   ]
-  const amounts = rawAmounts.filter((amount) => !overlaps(amount, amountBlockers))
+  const amounts = correctedAmounts.filter((amount) => !overlaps(amount, amountBlockers))
 
   const consumedForTitle: TextSpan[] = [
     ...amounts,
@@ -302,6 +406,8 @@ export function parseChatMessage(input: string, options: ParseOptions): ParseRes
     ...frequencies,
     ...pockets,
     ...unsupportedSpans,
+    ...correctionSpans,
+    ...doubt,
     ...(kind !== undefined ? [kind] : []),
   ]
   const titleTokens = extractTitleTokens(text, consumedForTitle, tokens)
@@ -329,14 +435,28 @@ export function parseChatMessage(input: string, options: ParseOptions): ParseRes
     contentTokens,
   }
 
-  const decision = classifyIntent(text, entities, tokens)
+  const rawQuestion =
+    input.trim().endsWith('?') || input.includes('¿') || text.trim().endsWith('?')
+  const decision = classifyIntent(text, entities, tokens, {
+    isQuestion: rawQuestion,
+    rawText: input,
+  })
   if (decision.intent !== 'create_movement') {
-    const query = decision.intent.startsWith('query_')
+    const parsedQuery = decision.intent.startsWith('query_')
       ? (parseQuerySpec(text, entities, todayISO, undefined, {
           alreadyNormalized: true,
           tokens,
+          rawText: input,
         }) ?? undefined)
       : undefined
+    // "cuánto moví este mes" explicitly asks for the net flow, unlike a bare
+    // "movimientos" noun which should clarify gastos vs ingresos first.
+    const query =
+      parsedQuery?.kind === 'movements' &&
+      parsedQuery.movementKind === undefined &&
+      /\bmovi(?:do)?\b/.test(text)
+        ? { ...parsedQuery, explicitNet: true }
+        : parsedQuery
     const handoff = buildChatHandoff({
       intent: decision.intent,
       text,
@@ -365,7 +485,7 @@ export function parseChatMessage(input: string, options: ParseOptions): ParseRes
   const pocketId = pocket?.pocketId ?? 'operating'
   const pocketSource: SlotSource = pocket !== undefined ? 'explicit' : 'default'
   const category = categories[0]?.category
-  const registrationMode = registrationModeFor(text)
+  const registrationMode = hasDoubt ? 'register' : registrationModeFor(text)
 
   const candidates: DraftCandidate[] = []
   const seen = new Set<string>()
@@ -426,6 +546,9 @@ export function parseChatMessage(input: string, options: ParseOptions): ParseRes
         if (draft.category !== undefined) score += CATEGORY_SCORE_BONUS
         if (startDate !== undefined) score += EXPLICIT_DATE_SCORE_BONUS
         if (title === undefined) score -= MISSING_TITLE_SCORE_PENALTY
+        // Doubt ("tal vez", "creo que", "no estoy seguro") must never execute
+        // in one tap: cap below the execution threshold and only register.
+        if (hasDoubt) score = Math.min(score, EXECUTION_SCORE_THRESHOLD - 0.05)
 
         candidates.push({
           id: `c${candidates.length + 1}`,

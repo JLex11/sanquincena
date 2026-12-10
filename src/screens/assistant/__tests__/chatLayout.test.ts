@@ -1,6 +1,16 @@
 import { describe, expect, test } from 'bun:test'
 import type { DraftCandidate, MovementDraft } from '../../../domain/chat/types'
-import { candidateIdentity } from '../components/chatLayout'
+import {
+  amountScaleVariantAmounts,
+  candidateIdentity,
+  carouselEdges,
+  CHAT_INPUT_LINE_HEIGHT,
+  CHAT_INPUT_MAX_LINES,
+  composerInputHeight,
+  estimateComposerLines,
+  findNewSavedRule,
+  hasDuplicateWarning,
+} from '../components/chatLayout'
 
 function draft(overrides: Partial<MovementDraft> = {}): MovementDraft {
   return {
@@ -25,6 +35,152 @@ function candidate(overrides: Partial<DraftCandidate> = {}): DraftCandidate {
     ...overrides,
   }
 }
+
+
+describe('composerInputHeight', () => {
+  test('counts explicit newlines and wrapped lines', () => {
+    expect(estimateComposerLines('')).toBe(1)
+    expect(estimateComposerLines('hola\n', 32)).toBe(2)
+    expect(estimateComposerLines('a'.repeat(70), 32)).toBe(3)
+    expect(composerInputHeight('hola')).toBe(CHAT_INPUT_LINE_HEIGHT)
+  })
+
+  test('grows with the font scale and caps at the max lines', () => {
+    expect(composerInputHeight('hola', 1.3)).toBeCloseTo(CHAT_INPUT_LINE_HEIGHT * 1.3)
+    expect(composerInputHeight('a'.repeat(500), 1)).toBe(
+      CHAT_INPUT_MAX_LINES * CHAT_INPUT_LINE_HEIGHT,
+    )
+    // Larger text fits fewer characters per line.
+    expect(estimateComposerLines('a'.repeat(64), 16)).toBe(4)
+  })
+})
+
+describe('amountScaleVariantAmounts', () => {
+  test('offers both scales for an ambiguous bare amount', () => {
+    expect(amountScaleVariantAmounts(draft({ amount: 45000, ambiguousAmount: true }))).toEqual([
+      45000, 45,
+    ])
+    expect(amountScaleVariantAmounts(draft({ amount: 45, ambiguousAmount: true }))).toEqual([
+      45000, 45,
+    ])
+  })
+
+  test('is empty when the amount is not ambiguous', () => {
+    expect(amountScaleVariantAmounts(draft({ amount: 45000 }))).toEqual([])
+    expect(amountScaleVariantAmounts(draft({ amount: undefined, ambiguousAmount: true }))).toEqual(
+      [],
+    )
+  })
+})
+
+describe('hasDuplicateWarning', () => {
+  test('detects duplicate warnings on movement candidates', () => {
+    expect(
+      hasDuplicateWarning(candidate({ warning: 'Ya existe «Almuerzo» con ese monto y fecha.' })),
+    ).toBe(true)
+    expect(hasDuplicateWarning(candidate({ warning: 'Ponle un nombre para encontrarlo.' }))).toBe(
+      false,
+    )
+    expect(hasDuplicateWarning(candidate())).toBe(false)
+  })
+})
+
+describe('carouselEdges', () => {
+  const container = { x: 0, width: 400 }
+  test('reports content beyond each edge from the card frames', () => {
+    expect(carouselEdges(container, { x: 0, width: 304 }, { x: 304, width: 304 })).toEqual({
+      left: false,
+      right: true,
+    })
+    expect(carouselEdges(container, { x: -200, width: 304 }, { x: 96, width: 304 })).toEqual({
+      left: true,
+      right: false,
+    })
+  })
+
+  test('treats missing frames as more content off-screen', () => {
+    expect(carouselEdges(container, undefined, undefined)).toEqual({ left: true, right: true })
+    expect(carouselEdges(null, { x: 0, width: 10 }, { x: 0, width: 10 })).toEqual({
+      left: false,
+      right: true,
+    })
+  })
+})
+
+describe('findNewSavedRule', () => {
+  const saved = {
+    id: 'r-new',
+    active: true,
+    kind: 'expense',
+    amount: 45000,
+    pocketId: 'operating',
+    title: 'Almuerzo',
+    startDateISO: '2026-12-04',
+  }
+
+  test('finds a matching rule created after the form opened', () => {
+    const rule = findNewSavedRule(
+      draft({ amount: 45000, title: 'Almuerzo' }),
+      [saved],
+      new Set(['r-old']),
+    )
+    expect(rule?.id).toBe('r-new')
+  })
+
+  test('ignores rules that already existed and inactive matches', () => {
+    const found = findNewSavedRule(draft({ amount: 45000, title: 'Almuerzo' }), [saved], new Set(['r-new']))
+    expect(found).toBeUndefined()
+    expect(
+      findNewSavedRule(draft({}), [{ ...saved, active: false }], new Set()),
+    ).toBeUndefined()
+  })
+
+  test('requires the same kind and pocket', () => {
+    // draft() defaults to 2026-12-04 / operating / expense; change pocket.
+    expect(
+      findNewSavedRule(draft({ amount: 45000, title: 'Almuerzo', pocketId: 'other' }), [saved], new Set()),
+    ).toBeUndefined()
+  })
+
+  test('rejects a different amount even with the same title', () => {
+    expect(
+      findNewSavedRule(draft({ amount: 50000, title: 'Almuerzo' }), [saved], new Set()),
+    ).toBeUndefined()
+  })
+
+  test('does not match on date alone when title and category differ', () => {
+    expect(
+      findNewSavedRule(
+        draft({ amount: 45000, title: 'Cena', category: 'Restaurantes' }),
+        [{ ...saved, category: 'Comida' }],
+        new Set(),
+      ),
+    ).toBeUndefined()
+  })
+
+  test('matches on category when the title differs but the amount agrees', () => {
+    const rule = findNewSavedRule(
+      draft({ amount: 45000, title: 'Cena', category: 'comida' }),
+      [{ ...saved, category: 'Comida' }],
+      new Set(),
+    )
+    expect(rule?.id).toBe('r-new')
+  })
+
+  test('matches a contained similar title with the same amount', () => {
+    const rule = findNewSavedRule(
+      draft({ amount: 45000, title: 'Almuerzo con amigos' }),
+      [saved],
+      new Set(),
+    )
+    expect(rule?.id).toBe('r-new')
+  })
+
+  test('matches by title when the draft had no amount', () => {
+    const rule = findNewSavedRule(draft({ title: 'Almuerzo' }), [saved], new Set())
+    expect(rule?.id).toBe('r-new')
+  })
+})
 
 describe('candidateIdentity', () => {
   test('is stable for the same semantic suggestion', () => {

@@ -6,7 +6,7 @@ import { normalizeText, tokenizeNormalized } from '../normalize'
 import { segmentGluedText } from '../segment'
 import type { CategoryEntity, PocketEntity, TextSpan } from '../types'
 import { parseQueryPeriod } from './period'
-import type { QueryKind, QueryScope, QuerySpec } from './types'
+import type { QueryKind, QueryPeriod, QueryScope, QuerySpec } from './types'
 
 const FOLLOW_UP_KINDS: ReadonlySet<QueryKind> = new Set<QueryKind>([
   'movements',
@@ -272,6 +272,30 @@ const FOLLOW_UP_WORDS: ReadonlySet<string> = new Set<string>([
   ...MONTH_WORDS,
 ])
 
+/**
+ * Explicit comparison target against a named month: «compáralo con enero»,
+ * «vs marzo», «comparado con marzo del año pasado». Returns the target
+ * period plus the text with the whole target removed, so the month is not
+ * also read as the new current period.
+ */
+function namedMonthComparisonTarget(
+  text: string,
+  todayISO: string,
+): { period: QueryPeriod; strippedText: string } | null {
+  const marker = /\b(?:comparalo|compara\s+lo|comparar|compara|versus|vs|contra|frente\s+(?:al|a))\b/.exec(text)
+  if (marker === null) return null
+  const afterMarker = marker.index + marker[0].length
+  const rest = text.slice(afterMarker)
+  const monthMatch = new RegExp('\\b(' + MONTH_WORDS.join('|') + ')\\b').exec(rest)
+  if (monthMatch === null) return null
+  const phrase = rest.slice(monthMatch.index).trim()
+  const period = parseQueryPeriod(phrase, todayISO, 'past', true)
+  if (period === null) return null
+  // Everything from the comparison marker onward is the target; dropping it
+  // keeps markers such as «compara lo» out of the vocabulary guard.
+  const strippedText = text.slice(0, marker.index).replace(/\s+/g, ' ').trim()
+  return { period, strippedText }
+}
 function normalizeFollowUp(text: string): string {
   return segmentGluedText(normalizeText(text).text)
 }
@@ -447,7 +471,12 @@ export function parseFollowUp(
 
   // Strip the comparison target before reading a period, so "compáralo con
   // el mes pasado" compares instead of replacing the current period.
-  const stripped = hasComparison ? stripComparisonPhrases(normalized) : normalized
+  const namedTarget = hasComparison ? namedMonthComparisonTarget(normalized, todayISO) : null
+  const stripped = namedTarget
+    ? namedTarget.strippedText.replace(/\b(?:con|contra|versus|vs)\b/g, ' ')
+    : hasComparison
+      ? stripComparisonPhrases(normalized)
+      : normalized
 
   const tokens = stripped === normalized ? normalizedTokens : tokenizeNormalized(stripped)
   const period =
@@ -470,6 +499,7 @@ export function parseFollowUp(
   }
 
   const patch: Partial<QuerySpec> = {}
+  if (namedTarget !== null) patch.comparePeriod = namedTarget.period
   if (compare !== undefined) patch.compare = compare
   // Switching to a list or a chart leaves comparison mode: the user wants the
   // new view for the period, not two views compared.
