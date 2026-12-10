@@ -425,6 +425,7 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
           />
           <MoneyInput
             label="Monto"
+            accessibilityIdentifier="movement-amount"
             value={amount}
             onChangeValue={(value) => {
               setAmount(value)

@@ -53,6 +53,7 @@ export interface FloatingPillProps {
   children: ReactNode
   onPress?: () => void
   accessibilityLabel?: string
+  accessibilityIdentifier?: string
   layout?: LayoutProps
   /** Draws the translucent pill surface (background or glass). Defaults to true. */
   surface?: boolean
@@ -66,6 +67,7 @@ export function FloatingPill({
   children,
   onPress,
   accessibilityLabel,
+  accessibilityIdentifier,
   layout,
   surface = true,
   shadow = true,
@@ -80,7 +82,7 @@ export function FloatingPill({
   })
   useAccessibility(viewRef, accessibilityLabel, 'button', interactive, false, () => {
     if (!disabled) onPress?.()
-  })
+  }, accessibilityIdentifier)
 
   const fallbackBackground = isDark ? '#2A2A2AE8' : '#FFFFFFEB'
   const pillShadow =
@@ -154,6 +156,7 @@ export function FloatingPill({
 export interface FloatingIconButtonProps {
   icon: IconName
   accessibilityLabel: string
+  accessibilityIdentifier?: string
   onPress: () => void
   tintColor?: string
   disabled?: boolean
@@ -162,6 +165,7 @@ export interface FloatingIconButtonProps {
 export function FloatingIconButton({
   icon,
   accessibilityLabel,
+  accessibilityIdentifier,
   onPress,
   tintColor,
   disabled = false,
@@ -171,6 +175,7 @@ export function FloatingIconButton({
     <FloatingPill
       onPress={onPress}
       accessibilityLabel={accessibilityLabel}
+      accessibilityIdentifier={accessibilityIdentifier}
       disabled={disabled}
       layout={{ width: FLOATING_HEADER_BAR_HEIGHT }}
     >

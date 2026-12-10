@@ -173,6 +173,7 @@ function QuickAddOverlayHome({ anchorRaw, hidden, onClose, onSelect }: QuickAddO
         {QUICK_ADD_ACTIONS.map((action, index) => (
           <QuickAddRow
             key={action.id}
+            accessibilityIdentifier={`quick-add-${action.id}`}
             label={action.label}
             icon={action.icon}
             index={index}

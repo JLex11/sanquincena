@@ -9,12 +9,18 @@ import com.margelo.nitro.renderer.HybridViewSpec
 import com.margelo.nitro.renderer.NativeView
 
 class HybridAccessibilityControl : HybridAccessibilityControlSpec() {
-  override fun configure(view: HybridViewSpec, label: String, role: String, enabled: Boolean, checked: Boolean, onActivate: Callback<() -> Unit>) {
+  override fun configure(view: HybridViewSpec, label: String, role: String, enabled: Boolean, checked: Boolean, identifier: String, onActivate: Callback<() -> Unit>) {
     val native = (view as NativeView).nativeState.view
     native.contentDescription = label
-    if (role == "text") return
+    if (role == "text") {
+      // Solo exponer el resource-id; el resto de la info del campo la pone la vista.
+      if (identifier.isNotEmpty()) {
+        native.setAccessibilityDelegate(textIdentifierDelegate(identifier))
+      }
+      return
+    }
     native.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
-    val delegate = delegateFor(role, enabled, checked)
+    val delegate = delegateFor(role, enabled, checked, identifier)
     native.setAccessibilityDelegate(delegate)
   }
 
@@ -32,7 +38,16 @@ class HybridAccessibilityControl : HybridAccessibilityControlSpec() {
   override fun getFontScale(): Double = Resources.getSystem().configuration.fontScale.toDouble()
 
   companion object : HybridAccessibilityControlSpec.Companion {
-    private fun createDelegate(role: String, enabled: Boolean, checked: Boolean): View.AccessibilityDelegate {
+    private fun textIdentifierDelegate(identifier: String): View.AccessibilityDelegate {
+      return object : View.AccessibilityDelegate() {
+        override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+          super.onInitializeAccessibilityNodeInfo(host, info)
+          info.setViewIdResourceName("com.sanquincena:id/$identifier")
+        }
+      }
+    }
+
+    private fun createDelegate(role: String, enabled: Boolean, checked: Boolean, identifier: String = ""): View.AccessibilityDelegate {
       val isSwitch = role == "switch"
       val className = if (isSwitch) "android.widget.Switch" else "android.widget.Button"
       return object : View.AccessibilityDelegate() {
@@ -40,6 +55,9 @@ class HybridAccessibilityControl : HybridAccessibilityControlSpec() {
           super.onInitializeAccessibilityNodeInfo(host, info)
           info.className = className
           info.isEnabled = enabled
+          if (identifier.isNotEmpty()) {
+            info.setViewIdResourceName("com.sanquincena:id/$identifier")
+          }
           if (isSwitch) {
             info.isCheckable = true
             info.isChecked = checked
@@ -55,7 +73,11 @@ class HybridAccessibilityControl : HybridAccessibilityControlSpec() {
     private val switchDisabledCheckedDelegate = createDelegate("switch", enabled = false, checked = true)
     private val switchDisabledUncheckedDelegate = createDelegate("switch", enabled = false, checked = false)
 
-    private fun delegateFor(role: String, enabled: Boolean, checked: Boolean): View.AccessibilityDelegate {
+    private fun delegateFor(role: String, enabled: Boolean, checked: Boolean, identifier: String): View.AccessibilityDelegate {
+      // Con identifier el delegate no se puede compartir: captura el id por vista.
+      if (identifier.isNotEmpty()) {
+        return createDelegate(role, enabled, checked, identifier)
+      }
       if (role == "switch") {
         return when {
           enabled && checked -> switchEnabledCheckedDelegate

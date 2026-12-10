@@ -676,6 +676,7 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
 
           <MoneyInput
             label="Monto"
+            accessibilityIdentifier="movement-amount"
             value={amount}
             onChangeValue={(value) => {
               setAmount(value)

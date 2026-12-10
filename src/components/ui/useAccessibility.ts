@@ -11,6 +11,7 @@ export function useAccessibility(
   enabled: boolean,
   checked: boolean,
   onActivate: () => void,
+  identifier?: string,
 ) {
   const actionRef = useRef(onActivate)
   actionRef.current = onActivate
@@ -30,9 +31,9 @@ export function useAccessibility(
       return
     }
     if (!control) control = new AccessibilityControl()
-    control.configure(view, label, role, enabled, checked, stableActivate)
+    control.configure(view, label, role, enabled, checked, identifier ?? '', stableActivate)
     configuredRef.current = true
-  }, [viewRef, label, role, enabled, checked, stableActivate])
+  }, [viewRef, label, role, enabled, checked, stableActivate, identifier])
 
   useEffect(() => {
     return () => {

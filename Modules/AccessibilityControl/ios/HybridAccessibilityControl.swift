@@ -3,9 +3,10 @@ internal import NitroUIRenderer
 internal import UIKit
 
 final class HybridAccessibilityControl: HybridAccessibilityControlSpec {
-  func configure(view: any HybridViewSpec, label: String, role: String, enabled: Bool, checked: Bool, onActivate: any Callback<(), Void>) throws {
+  func configure(view: any HybridViewSpec, label: String, role: String, enabled: Bool, checked: Bool, identifier: String, onActivate: any Callback<(), Void>) throws {
     let nativeView = view.view
     nativeView.accessibilityLabel = label
+    nativeView.accessibilityIdentifier = identifier.isEmpty ? nil : identifier
     if role == "text" { return }
     nativeView.isAccessibilityElement = true
     nativeView.accessibilityValue = role == "switch" ? (checked ? "Activado" : "Desactivado") : nil
@@ -28,6 +29,7 @@ final class HybridAccessibilityControl: HybridAccessibilityControlSpec {
     let nativeView = view.view
     if nativeView is UITextField || nativeView is UITextView {
       nativeView.accessibilityLabel = nil
+      nativeView.accessibilityIdentifier = nil
       return
     }
     if let host = nativeView as? any AccessibilityActivationHost {
@@ -35,6 +37,7 @@ final class HybridAccessibilityControl: HybridAccessibilityControlSpec {
     }
     nativeView.isAccessibilityElement = false
     nativeView.accessibilityLabel = nil
+    nativeView.accessibilityIdentifier = nil
     nativeView.accessibilityValue = nil
     nativeView.accessibilityTraits = []
   }

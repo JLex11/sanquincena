@@ -31,6 +31,7 @@ export interface MoneyInputProps {
   value: number
   onChangeValue: (amount: number) => void
   label?: string
+  accessibilityIdentifier?: string
   hint?: string
   error?: string
   placeholder?: string
@@ -62,6 +63,7 @@ export function MoneyInput({
   value,
   onChangeValue,
   label,
+  accessibilityIdentifier,
   hint,
   error,
   placeholder = '0',
@@ -79,7 +81,7 @@ export function MoneyInput({
 }: MoneyInputProps) {
   const { colors, radii, spacing, typography, fonts } = useTheme()
   const nativeRef = useRef<TextInputRef | null>(null)
-  useAccessibility(nativeRef, label, 'text', true, false, () => {})
+  useAccessibility(nativeRef, label, 'text', true, false, () => {}, accessibilityIdentifier)
 
   const [initialDefaultValue] = useState(() =>
     formatAmountForInput(value, maxDigits, initialEmptyIfZero),

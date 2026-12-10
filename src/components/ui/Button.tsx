@@ -25,6 +25,7 @@ export type ButtonSize = 'sm' | 'md' | 'lg'
 export interface ButtonProps {
   title?: string
   accessibilityLabel?: string
+  accessibilityIdentifier?: string
   onPress: () => void
   variant?: ButtonVariant
   size?: ButtonSize
@@ -39,6 +40,7 @@ export interface ButtonProps {
 export function Button({
   title,
   accessibilityLabel,
+  accessibilityIdentifier,
   onPress,
   variant = 'primary',
   size = 'md',
@@ -59,9 +61,17 @@ export function Button({
     onPress: () => onPressRef.current(),
     pressedScale: 0.96,
   })
-  useAccessibility(viewRef, accessibilityLabel ?? title, 'button', !disabled, false, () => {
-    if (!disabledRef.current) onPressRef.current()
-  })
+  useAccessibility(
+    viewRef,
+    accessibilityLabel ?? title,
+    'button',
+    !disabled,
+    false,
+    () => {
+      if (!disabledRef.current) onPressRef.current()
+    },
+    accessibilityIdentifier,
+  )
 
   let background: string | undefined = colors.primary
   let textColor = colors.onPrimary

@@ -128,7 +128,7 @@ export function ChatComposer({
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const lastSyncedRef = useRef(value)
 
-  useAccessibility(inputRef, 'Mensaje para el asistente', 'text', true, false, () => {})
+  useAccessibility(inputRef, 'Mensaje para el asistente', 'text', true, false, () => {}, 'assistant-composer')
 
   useEffect(() => {
     if (value === lastSyncedRef.current) return
@@ -260,7 +260,7 @@ export function ChatComposer({
     onPress: handleSend,
     pressedScale: 0.96,
   })
-  useAccessibility(sendRef, 'Enviar mensaje', 'button', !sendDisabled, false, handleSend)
+  useAccessibility(sendRef, 'Enviar mensaje', 'button', !sendDisabled, false, handleSend, 'assistant-send')
 
   const shadow = safeBoxShadow([
     {

@@ -49,6 +49,7 @@ export function ChatHeader({
           <FloatingIconButton
             icon="plus"
             accessibilityLabel="Nueva conversación"
+            accessibilityIdentifier="assistant-new-conversation"
             disabled={!canReset}
             onPress={onNew}
           />
@@ -62,7 +63,12 @@ export function ChatHeader({
         </>
       }
       rightContent={
-        <FloatingIconButton icon="close" accessibilityLabel="Cerrar asistente" onPress={onClose} />
+        <FloatingIconButton
+          icon="close"
+          accessibilityLabel="Cerrar asistente"
+          accessibilityIdentifier="assistant-close"
+          onPress={onClose}
+        />
       }
     />
   )

@@ -289,7 +289,13 @@ export function AnalizarMensajeSheet({
           minHeight={160}
           placeholder="Bancolombia: Compraste COP45.000 en EXITO..."
         />
-        <Button title="Analizar mensaje" variant="primary" fullWidth onPress={analyze} />
+        <Button
+          title="Analizar mensaje"
+          accessibilityIdentifier="analyze-submit"
+          variant="primary"
+          fullWidth
+          onPress={analyze}
+        />
       </Card>
 
       {message !== '' ? (

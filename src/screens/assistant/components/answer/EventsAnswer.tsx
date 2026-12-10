@@ -89,7 +89,6 @@ const EventRow = memo(function EventRow({
   return (
     <View
       ref={viewRef}
-      gestureRecognizers={gestureRecognizers}
       isUserInteractionEnabled={Boolean(onOpenFilter)}
       layout={{
         minHeight: 44,
@@ -99,7 +98,10 @@ const EventRow = memo(function EventRow({
         paddingVertical: spacing.xs,
       }}
     >
-      <View layout={{ flex: 1, gap: spacing.xxs }}>
+      {/* El gesto de abrir el filtro vive solo en el área de texto: si cubre
+          toda la fila, gana sobre el botón «Marcar pagado» anidado y pagar
+          navega al filtro en vez de pagar. */}
+      <View gestureRecognizers={gestureRecognizers} layout={{ flex: 1, gap: spacing.xxs }}>
         <Text
           color={colors.onSurfaceVariant}
           fontSize={typography.labelSm.fontSize}

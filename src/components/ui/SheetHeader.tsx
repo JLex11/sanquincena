@@ -96,6 +96,7 @@ export function SheetHeader({
             <Button
               variant="icon"
               accessibilityLabel={closeLabel}
+              accessibilityIdentifier="sheet-close"
               layout={{ width: 38, height: 38 }}
               leftIcon={
                 <Icon

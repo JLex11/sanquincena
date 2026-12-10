@@ -60,17 +60,18 @@ interface QuickAddRowProps {
   icon: IconName
   index: number
   onPress: () => void
+  accessibilityIdentifier?: string
 }
 
 const ROW_ENTRANCE_STAGGER = 0.018
 
-export function QuickAddRow({ label, icon, index, onPress }: QuickAddRowProps) {
+export function QuickAddRow({ label, icon, index, onPress, accessibilityIdentifier }: QuickAddRowProps) {
   const { colors, motion, radii, spacing, typography } = useTheme()
   const { viewRef: rowRef, gestureRecognizers } = usePressFeedback({
     onPress,
     pressedScale: 0.985,
   })
-  useAccessibility(rowRef, label, 'button', true, false, onPress)
+  useAccessibility(rowRef, label, 'button', true, false, onPress, accessibilityIdentifier)
 
   useLayoutEffect(() => {
     const view = rowRef.current
@@ -306,6 +307,7 @@ export function QuickAddFab() {
           {actions.map((action, index) => (
             <QuickAddRow
               key={action.label}
+              accessibilityIdentifier={`quick-add-${action.id}`}
               label={action.label}
               icon={action.icon}
               index={index}
@@ -328,6 +330,7 @@ export function QuickAddFab() {
       >
         <Button
           accessibilityLabel={open ? 'Cerrar menú de acciones' : 'Abrir acciones rápidas'}
+          accessibilityIdentifier="quick-add-fab"
           variant={open ? 'subtle' : 'primary'}
           layout={{ width: QUICK_ADD_FAB_SIZE, height: QUICK_ADD_FAB_SIZE }}
           style={

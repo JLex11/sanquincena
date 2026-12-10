@@ -7,7 +7,7 @@ export * from '#nitro/AccessibilityControl'
 @Android({ language: 'kotlin', implementation: { className: 'HybridAccessibilityControl' } })
 export declare class AccessibilityControl extends HybridObject {
   public constructor()
-  configure(view: View, label: string, role: string, enabled: boolean, checked: boolean, onActivate: () => void): void
+  configure(view: View, label: string, role: string, enabled: boolean, checked: boolean, identifier: string, onActivate: () => void): void
   clear(view: View): void
   getFontScale(): number
 }

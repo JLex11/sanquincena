@@ -451,6 +451,7 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
           </View>
           <MoneyInput
             label="Monto a transferir"
+            accessibilityIdentifier="transfer-amount"
             value={amount}
             onChangeValue={(value) => {
               setAmount(value)

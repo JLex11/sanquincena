@@ -35,6 +35,7 @@ export interface TextFieldProps {
   multiline?: boolean
   minHeight?: number
   accessibilityLabel?: string
+  accessibilityIdentifier?: string
   syncFromProp?: boolean
   dimmed?: boolean
   quickActions?: ReadonlyArray<FieldQuickAction>
@@ -58,6 +59,7 @@ export function TextField({
   multiline = false,
   minHeight,
   accessibilityLabel,
+  accessibilityIdentifier,
   syncFromProp = true,
   dimmed = false,
   quickActions,
@@ -79,7 +81,7 @@ export function TextField({
   const triggerRef = useRef<ViewRef | null>(null)
   const [quickActionsOpen, setQuickActionsOpen] = useState(false)
 
-  useAccessibility(inputRef, accessibilityLabel ?? label, 'text', true, false, () => {})
+  useAccessibility(inputRef, accessibilityLabel ?? label, 'text', true, false, () => {}, accessibilityIdentifier)
 
   useEffect(() => {
     if (!syncFromProp) return

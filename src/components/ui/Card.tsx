@@ -88,7 +88,9 @@ export function Card({
   return (
     <View
       ref={viewRef}
-      gestureRecognizers={gestureRecognizers}
+      // Sin onPress no se adjunta el recognizer: uno deshabilitado igual gana
+      // el gesto sobre botones hijos (p. ej. Deshacer en ChatStatusCard).
+      gestureRecognizers={onPress ? gestureRecognizers : undefined}
       isUserInteractionEnabled
       layout={{
         padding: padding ?? spacing.lg,
