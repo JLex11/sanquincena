@@ -210,6 +210,7 @@ del layout sí cambia.
   inmediato y el último día se publica al pausar o soltar. El héroe sigue actualizándose cada
   frame de forma imperativa; la lista no se re-renderiza por frame.
 - Cancela el `requestAnimationFrame` al desmontar y al cambiar de objetivo.
+- El primitivo vive en `src/components/ui/AnimatedHeight.tsx` (compartido) y también lo usa el desglose de la tarjeta héroe de Hoy, de estructura fija (divisor + cinco filas) y alto calculable desde tokens; allí el espacio superior viaja dentro del alto animado y un `marginTop` negativo cancela el `gap` de la card para que no aparezca de golpe al montar/desmontar.
 
 ### 4.8 Segmento deslizante (SegmentedControl)
 

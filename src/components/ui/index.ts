@@ -17,6 +17,7 @@ export {
   EmptyStateCard,
   type EmptyStateCardProps,
 } from './EmptyStateCard'
+export { AnimatedHeight, type AnimatedHeightProps } from './AnimatedHeight'
 export { EnteringView, type EnteringViewProps } from './EnteringView'
 export {
   type FieldQuickAction,

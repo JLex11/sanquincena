@@ -10,10 +10,7 @@ import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.LinearGradient
 import android.graphics.Path
-import android.graphics.RectF
-import android.graphics.Shader
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -326,7 +323,7 @@ class SanQuincenaHoyWidgetProvider : AppWidgetProvider() {
 
     @Synchronized
     private fun chartBitmap(values: IntArray, toneInt: Int): Bitmap? {
-      val key = toneInt.toString() + "/v3/" + values.contentToString()
+      val key = toneInt.toString() + "/v4/" + values.contentToString()
       if (key == cachedChartKey) return cachedChartBitmap
       val widthPx = 480
       val heightPx = 128
@@ -368,8 +365,7 @@ class SanQuincenaHoyWidgetProvider : AppWidgetProvider() {
         val drop = values[i - 1] - values[i]
         if (drop > maxDrop) {
           maxDrop = drop
-          // Último punto alto antes de la caída: la barra nace ahí y tiene
-          // altura hasta la base (en el punto bajo ya estaría en el suelo).
+          // Último punto alto antes de la caída: ahí va el punto marcador.
           markerIndex = i - 1
         }
       }
@@ -396,27 +392,6 @@ class SanQuincenaHoyWidgetProvider : AppWidgetProvider() {
         style = Paint.Style.FILL
       }
       canvas.drawPath(fillPath, fillPaint)
-      // Marcador en el punto alto justo antes de la mayor bajada (el pago fuerte
-      // que viene): barra con degradado vertical desde la onda hasta la base,
-      // como en la tarjeta de referencia.
-      val markerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        shader = LinearGradient(
-          xs[markerIndex],
-          ys[markerIndex],
-          xs[markerIndex],
-          yAt(0),
-          intArrayOf(withAlpha(215), withAlpha(95)),
-          null,
-          Shader.TileMode.CLAMP,
-        )
-        style = Paint.Style.FILL
-      }
-      canvas.drawRoundRect(
-        RectF(xs[markerIndex] - 15f, ys[markerIndex], xs[markerIndex] + 15f, yAt(0)),
-        15f,
-        15f,
-        markerPaint,
-      )
       val strokeWidth = 2.5f
       val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = toneInt
@@ -433,7 +408,9 @@ class SanQuincenaHoyWidgetProvider : AppWidgetProvider() {
         style = Paint.Style.FILL
       }
       canvas.drawCircle(xAt(n - 1), yAt(values[n - 1]), strokeWidth * 1.1f, dotPaint)
-      // Punto brillante sobre la onda en el marcador: lo distingue de la rejilla.
+      // Único marcador: punto brillante sobre la onda en el punto alto justo
+      // antes de la mayor bajada (el pago fuerte que viene). Nada de barra
+      // hasta la base: a este tamaño se leía como un artefacto del gráfico.
       val markerDotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = withAlpha(255)
         style = Paint.Style.FILL

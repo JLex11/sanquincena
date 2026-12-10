@@ -397,8 +397,11 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     expect(panel).toContain('font={fonts.tabularBold}')
     expect(panel).toContain('{ signed: true }')
     expect(panel).toContain('EnteringView')
-    expect(panel).toContain('requestAnimationFrame')
-    expect(panel).toContain("overflow: 'hidden'")
+    // The height tween lives in the shared AnimatedHeight primitive (extracted
+    // from this panel; also used by the Hoy hero breakdown, motion.md §4.7).
+    const animatedHeight = readProjectFile('src/components/ui/AnimatedHeight.tsx')
+    expect(animatedHeight).toContain('requestAnimationFrame')
+    expect(animatedHeight).toContain("overflow: 'hidden'")
     // The height target is deterministic: measuring a collapsed child is what
     // left the panel invisible on the emulator.
     expect(panel).toContain('targetHeight')

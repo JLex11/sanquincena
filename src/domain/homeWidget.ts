@@ -229,23 +229,33 @@ function buildDayContent(input: DayContentInput): HomeWidgetDaySnapshot {
   }
 }
 
+/**
+ * Daily projected totals from fromISO (inclusive) to untilISO (exclusive),
+ * min-max normalized to 0-100 for a background chart. The payday point is
+ * excluded: it is end-of-day balance (already includes the incoming salary)
+ * and would flatten the whole series. Shared by the home-screen widget
+ * snapshot and the Hoy hero card so both draw the same wave from the same
+ * projection points.
+ */
+export function projectedChartSeries(
+  points: readonly DailyProjectionPoint[],
+  fromISO: string,
+  untilISO: string,
+): number[] {
+  if (untilISO <= fromISO) return []
+  const values = points
+    .filter((point) => point.dateISO >= fromISO && point.dateISO < untilISO)
+    .sort((a, b) => (a.dateISO < b.dateISO ? -1 : a.dateISO > b.dateISO ? 1 : 0))
+    .map((point) => point.total)
+  return normalizedChartSeries(values)
+}
+
 function chartSeriesFor(
   pointsByDate: ReadonlyMap<string, DailyProjectionPoint>,
   fromISO: string,
   untilISO: string,
 ): number[] {
-  if (untilISO <= fromISO) return []
-  const values: number[] = []
-  // Walk the days before payday only: the payday point is end-of-day balance
-  // (already includes the incoming salary) and would flatten the whole series.
-  // The iteration cap is a fuse even when points have gaps.
-  let cursor = fromISO
-  for (let guard = 0; guard < 400 && cursor < untilISO; guard += 1) {
-    const point = pointsByDate.get(cursor)
-    if (point !== undefined) values.push(point.total)
-    cursor = addDaysISO(cursor, 1)
-  }
-  return normalizedChartSeries(values)
+  return projectedChartSeries([...pointsByDate.values()], fromISO, untilISO)
 }
 
 function committedBetween(

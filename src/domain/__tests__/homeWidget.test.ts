@@ -4,6 +4,7 @@ import {
   buildHomeWidgetSnapshot,
   HOME_WIDGET_SCHEMA_VERSION,
   normalizedChartSeries,
+  projectedChartSeries,
   type HomeWidgetSnapshotInput,
 } from '../homeWidget'
 import type { SafeToSpendStatus } from '../safeToSpend'
@@ -206,6 +207,20 @@ describe('buildHomeWidgetSnapshot', () => {
     const snapshot = buildHomeWidgetSnapshot(input({ points, nextPaydayISO: '2026-12-13' }))
     // The payday point itself (end-of-day, salary already in) is excluded.
     expect(snapshot.chart).toEqual([100, 100, 50, 50, 0])
+  })
+
+  test('projectedChartSeries draws the same wave for the Hoy hero card', () => {
+    const points = [
+      point('2026-12-09', 999999),
+      point('2026-12-10', 700000),
+      point('2026-12-11', 1000000),
+      point('2026-12-12', 400000),
+      point('2026-12-13', 4000000),
+    ]
+    // Excludes before-today and the payday (salary-in) points, sorts by date.
+    expect(projectedChartSeries(points, '2026-12-10', '2026-12-13')).toEqual([50, 100, 0])
+    expect(projectedChartSeries(points, '2026-12-13', '2026-12-10')).toEqual([])
+    expect(projectedChartSeries(points.slice(0, 2), '2026-12-10', '2026-12-13')).toEqual([])
   })
 
   test('lists the next payments soonest first, skipping non-cash and paid ones', () => {

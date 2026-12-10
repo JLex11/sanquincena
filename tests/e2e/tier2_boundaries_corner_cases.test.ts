@@ -1611,14 +1611,20 @@ describe('Tier 2 — F13: ProjectionChart & Resumen Tab Static Boundaries', () =
     }
   })
 
-  test('F13-T2-05: Only ProjectionChart.tsx renders <Canvas (zero <Canvas inside LineaTemporalScreen or List rows)', () => {
+  test('F13-T2-05: Only ProjectionChart and the static HeroChartBackground render <Canvas (zero <Canvas inside LineaTemporalScreen or List rows)', () => {
     const allUi = getUiFiles()
     const canvasFiles = allUi
       .filter((f) => extractJsxOpeningTags(stripComments(readProjectFile(f)), 'Canvas').length > 0)
       .map((f) =>
         path.relative(PROJECT_ROOT, path.isAbsolute(f) ? f : path.resolve(PROJECT_ROOT, f)),
       )
-    expect(canvasFiles).toEqual(['src/components/ProjectionChart.tsx'])
+    expect(canvasFiles).toEqual([
+      'src/components/HeroChartBackground.tsx',
+      'src/components/ProjectionChart.tsx',
+    ])
+    // The hero wave is decorative only: static drawing, never a gesture surface.
+    const heroSrc = stripComments(readProjectFile('src/components/HeroChartBackground.tsx'))
+    expect(heroSrc).not.toContain('GestureRecognizer')
   })
 })
 

@@ -1,23 +1,35 @@
 import { useNavigation } from 'nitro-ui-navigation'
-import { ScrollView, ScrollViewContent, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
-import { type ReactNode, useRef, useState } from 'react'
+import {
+  ScrollView,
+  ScrollViewContent,
+  Text,
+  useSafeAreaInsets,
+  View,
+  type ViewRef,
+} from 'nitro-ui-renderer'
+import { type ReactNode, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../assets/icons'
 import {
+  AnimatedHeight,
   Badge,
   Button,
   Card,
   EmptyStateCard,
+  EnteringView,
   FloatingHeader,
   getFloatingBottomContentOffset,
   getFloatingHeaderContentOffset,
   QUICK_ADD_CONTENT_INSET,
   QuickAddFab,
+  useDisclosureChevron,
 } from '../../components/ui'
+import { HeroChartBackground } from '../../components/HeroChartBackground'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import type { ClosingSummary } from '../../domain/closing'
 import type { Commitment } from '../../domain/commitments'
 import { addDaysISO, formatCOP, formatSpanishDate } from '../../domain/format'
 import type { GoalProgress } from '../../domain/goals'
+import { projectedChartSeries } from '../../domain/homeWidget'
 import { payCycleCopy } from '../../domain/payCycle'
 import type {
   HoyStackParamList,
@@ -148,95 +160,185 @@ function HeroBreakdown({
 function SafeToSpendCard() {
   const safe = useSafeToSpend()
   const payCycle = usePayCycle()
+  const projection = useProjection()
+  const todayISO = useTodayISO()
   const { colors, fonts, spacing, typography } = useTheme()
   const [showBreakdown, setShowBreakdown] = useState(false)
+  const [breakdownMounted, setBreakdownMounted] = useState(false)
+  const chevronRef = useRef<ViewRef | null>(null)
+  useDisclosureChevron(chevronRef, showBreakdown)
+  // HeroBreakdown is fixed-structure (divider + five single-line rows), so its
+  // height is deterministic from tokens (§4.7 AnimatedHeight): top padding,
+  // the divider, container gaps and rows at bodySm line height, plus one
+  // spacing.md spacer that travels inside the animated height (the render
+  // below cancels the card gap with a negative margin so it never pops).
+  // Keep the row count in sync with the rows array in HeroBreakdown.
+  const breakdownHeight =
+    spacing.md + 1 + 5 * spacing.sm + 5 * typography.bodySm.lineHeight + spacing.md
+  const toggleBreakdown = () => {
+    const next = !showBreakdown
+    setShowBreakdown(next)
+    if (next) setBreakdownMounted(true)
+  }
   const isShort = safe.status === 'short'
   const title = paydayCopy(safe.daysUntilNextPayday, payCycle.nextPaydayISO)
+  // Same wave the home-screen widget draws: projected totals today -> payday.
+  const chartValues = useMemo(
+    () => projectedChartSeries(projection.points, todayISO, payCycle.nextPaydayISO),
+    [projection.points, todayISO, payCycle.nextPaydayISO],
+  )
+  const chartTone = isShort
+    ? colors.error
+    : safe.status === 'tight'
+      ? colors.warning
+      : colors.primary
+  // The wave is anchored from the card top so its band ends flush with the
+  // bottom of the amount row (padding + title + gaps + half the amount line
+  // height here, the other half in plotHeight below). Fill closes to the
+  // hero section bottom; the chart's own horizontal padding is near zero.
+  const chartPlotTop =
+    spacing.xl +
+    typography.labelMd.lineHeight +
+    spacing.xxs +
+    spacing.xxs +
+    typography.displayLg.lineHeight * 0.5
+  const chartPlotHeight = Math.max(16, typography.displayLg.lineHeight * 0.45)
 
   return (
     <Card
       variant={isShort ? 'warning' : 'surface'}
       padding={spacing.xl}
-      layout={{ gap: spacing.md }}
+      layout={{ gap: spacing.md, paddingBottom: spacing.md }}
     >
-      <View layout={{ gap: spacing.xxs }}>
-        <Text
-          color={isShort ? colors.onWarningContainer : colors.onSurfaceVariant}
-          fontSize={typography.labelMd.fontSize}
-          lineHeight={typography.labelMd.lineHeight}
-          fontWeight={typography.labelMd.fontWeight}
-          numberOfLines={1}
+      <View layout={{ gap: spacing.md, position: 'relative' }}>
+        {/* The chart backgrounds the hero section only (amount, copy, chips,
+            button): it bleeds to the card edges on top/sides and its fill
+            closes below the button — at the card bottom (reduced bottom
+            padding) when collapsed, right at the breakdown divider when
+            expanded. The breakdown stays outside the chart on purpose. */}
+        <View
+          isUserInteractionEnabled={false}
+          layout={{
+            position: 'absolute',
+            top: -spacing.xl,
+            left: -spacing.xl,
+            right: -spacing.xl,
+            bottom: showBreakdown ? -spacing.xl : -spacing.md,
+          }}
         >
-          {title}
-        </Text>
-        <View layout={{ flexDirection: 'row', alignItems: 'flex-end', gap: spacing.sm }}>
-          <Text
-            color={isShort ? colors.onWarningContainer : colors.onSurface}
-            font={fonts.tabularBold}
-            fontSize={typography.displayLg.fontSize}
-            lineHeight={typography.displayLg.lineHeight}
-            numberOfLines={1}
-          >
-            {formatCOP(Math.max(0, safe.perDay))}
-          </Text>
+          <HeroChartBackground
+            values={chartValues}
+            tone={chartTone}
+            plotTop={chartPlotTop}
+            plotHeight={chartPlotHeight}
+          />
+        </View>
+        <View layout={{ gap: spacing.xxs }}>
           <Text
             color={isShort ? colors.onWarningContainer : colors.onSurfaceVariant}
-            fontSize={typography.bodySm.fontSize}
-            lineHeight={typography.bodySm.lineHeight}
-            layout={{ paddingBottom: 4 }}
+            fontSize={typography.labelMd.fontSize}
+            lineHeight={typography.labelMd.lineHeight}
+            fontWeight={typography.labelMd.fontWeight}
+            numberOfLines={1}
           >
-            /día
+            {title}
           </Text>
+          <View layout={{ flexDirection: 'row', alignItems: 'flex-end', gap: spacing.sm }}>
+            <Text
+              color={isShort ? colors.onWarningContainer : colors.onSurface}
+              font={fonts.tabularBold}
+              fontSize={typography.displayLg.fontSize}
+              lineHeight={typography.displayLg.lineHeight}
+              numberOfLines={1}
+            >
+              {formatCOP(Math.max(0, safe.perDay))}
+            </Text>
+            <Text
+              color={isShort ? colors.onWarningContainer : colors.onSurfaceVariant}
+              fontSize={typography.bodySm.fontSize}
+              lineHeight={typography.bodySm.lineHeight}
+              layout={{ paddingBottom: 4 }}
+            >
+              /día
+            </Text>
+          </View>
         </View>
-      </View>
 
-      <Text
-        color={isShort ? colors.onWarningContainer : colors.onSurface}
-        fontSize={typography.bodyMd.fontSize}
-        lineHeight={typography.bodyMd.lineHeight}
-      >
-        {isShort
-          ? `Te faltan ${formatCOP(Math.abs(safe.available))} para cubrir tus pagos y tu colchón.`
-          : 'Es lo que puedes gastar sin comprometer tus pagos ni tu colchón.'}
-      </Text>
+        <Text
+          color={isShort ? colors.onWarningContainer : colors.onSurface}
+          fontSize={typography.bodyMd.fontSize}
+          lineHeight={typography.bodyMd.lineHeight}
+        >
+          {isShort
+            ? `Te faltan ${formatCOP(Math.abs(safe.available))} para cubrir tus pagos y tu colchón.`
+            : 'Es lo que puedes gastar sin comprometer tus pagos ni tu colchón.'}
+        </Text>
 
-      <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-        <Badge
-          label={`Total ${formatCOP(safe.totalBalance, { compact: true })}`}
-          tone="neutral"
+        <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+          <Badge
+            label={`Total ${formatCOP(safe.totalBalance, { compact: true })}`}
+            tone="neutral"
+            size="sm"
+          />
+          {safe.goalReserved > 0 ? (
+            <Badge
+              label={`Apartado ${formatCOP(safe.goalReserved, { compact: true })}`}
+              tone="primary"
+              size="sm"
+            />
+          ) : null}
+          {safe.committed > 0 ? (
+            <Badge
+              label={`Pagos ${formatCOP(safe.committed, { compact: true })}`}
+              tone={isShort ? 'error' : 'neutral'}
+              size="sm"
+            />
+          ) : null}
+        </View>
+
+        <Button
+          accessibilityLabel={showBreakdown ? 'Ocultar desglose' : 'Ver desglose'}
+          variant="ghost"
           size="sm"
+          leftIcon={
+            <View ref={chevronRef} layout={{ width: 18, height: 18 }}>
+              <Icon
+                name="arrow"
+                resizeMode="contain"
+                layout={{ width: 18, height: 18 }}
+                style={{ tintColor: colors.primary }}
+              />
+            </View>
+          }
+          onPress={toggleBreakdown}
+          layout={{ minHeight: 32, paddingVertical: 2 }}
         />
-        {safe.goalReserved > 0 ? (
-          <Badge
-            label={`Apartado ${formatCOP(safe.goalReserved, { compact: true })}`}
-            tone="primary"
-            size="sm"
-          />
-        ) : null}
-        {safe.committed > 0 ? (
-          <Badge
-            label={`Pagos ${formatCOP(safe.committed, { compact: true })}`}
-            tone={isShort ? 'error' : 'neutral'}
-            size="sm"
-          />
-        ) : null}
       </View>
 
-      <Button
-        title={showBreakdown ? 'Ocultar desglose' : 'Ver desglose'}
-        variant="ghost"
-        size="sm"
-        onPress={() => setShowBreakdown((open) => !open)}
-      />
-
-      {showBreakdown ? (
-        <HeroBreakdown
-          totalBalance={safe.totalBalance}
-          goalReserved={safe.goalReserved}
-          floor={safe.floor}
-          committed={safe.committed}
-          available={safe.available}
-        />
+      {/* marginTop cancels the card gap while mounted so it never pops in
+          or out; the top spacing travels inside the animated height (§4.7). */}
+      {breakdownMounted ? (
+        <View layout={{ marginTop: -spacing.md }}>
+          <AnimatedHeight
+            targetHeight={showBreakdown ? breakdownHeight : 0}
+            closing={!showBreakdown}
+            onSettled={() => {
+              if (!showBreakdown) setBreakdownMounted(false)
+            }}
+          >
+            <EnteringView>
+              <View layout={{ paddingTop: spacing.md }}>
+                <HeroBreakdown
+                  totalBalance={safe.totalBalance}
+                  goalReserved={safe.goalReserved}
+                  floor={safe.floor}
+                  committed={safe.committed}
+                  available={safe.available}
+                />
+              </View>
+            </EnteringView>
+          </AnimatedHeight>
+        </View>
       ) : null}
     </Card>
   )
