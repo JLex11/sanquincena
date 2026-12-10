@@ -19,6 +19,7 @@ import {
 } from 'react'
 import { useTheme } from '../../theme/tokens'
 import {
+  isInsidePagerGestureZone,
   pagerIndexForOffset,
   resolvePagerTarget,
   rubberBandOffset,
@@ -50,9 +51,10 @@ export interface PerfilPagerProps {
  * this renderer use layout frames and ignore ancestor translation
  * (verified on device: pages resting under a translation receive no
  * touches and vanish from the accessibility tree), so once a settle
- * spring lands the offset is baked into the row's marginLeft and the row
- * remounts with translation 0 — the settled page's layout frame is then
- * the one on screen.
+ * spring lands the offset is baked into the row's marginLeft and its
+ * translation is reset to 0 (without remounting the row, so each page's
+ * ScrollView keeps its scroll position) — the settled page's layout
+ * frame is then the one on screen.
  */
 export function PerfilPager({
   pages,
@@ -84,7 +86,6 @@ export function PerfilPager({
   onIndexChangeRef.current = onIndexChange
 
   const [settledBase, setSettledBase] = useState(activeIndex)
-  const [rowEpoch, setRowEpoch] = useState(0)
   const settledBaseRef = useRef(activeIndex)
   settledBaseRef.current = settledBase
   const pendingBaseRef = useRef(activeIndex)
@@ -97,16 +98,33 @@ export function PerfilPager({
   const offsetRef = useRef(-activeIndex * initialWidth)
   const animatorRef = useRef<Animator | null>(null)
 
+  // The pan recognizer lives on the container (the row's parent), so it
+  // keeps receiving the gesture while the row itself is non-interactive.
+  // Guarded because the native view may already be released on unmount.
+  const setRowInteractionEnabled = useCallback((enabled: boolean) => {
+    try {
+      const row = rowRef.current
+      if (!row) return
+      if (enabled) {
+        row.isUserInteractionEnabled = true
+      } else {
+        row.isUserInteractionEnabled = false
+      }
+    } catch {
+      // Already released by the renderer.
+    }
+  }, [])
+
   const animateToTarget = useCallback(
     (index: number) => {
       const pageWidth = widthRef.current
       const row = rowRef.current
+      settledRef.current = index
+      pendingBaseRef.current = index
+      if (pageWidth > 0) offsetRef.current = -index * pageWidth
       if (pageWidth <= 0 || !row) return
       // Visual offset is marginLeft (baked settled page) + translation.
       const targetTranslation = (settledBaseRef.current - index) * pageWidth
-      settledRef.current = index
-      offsetRef.current = -index * pageWidth
-      pendingBaseRef.current = index
       if (bakeTimerRef.current) {
         clearTimeout(bakeTimerRef.current)
         bakeTimerRef.current = null
@@ -128,15 +146,21 @@ export function PerfilPager({
       // Bake the settled offset into layout once the spring lands: this
       // renderer's touch hit-testing and accessibility use layout frames
       // and ignore ancestor translation, so a page resting under a
-      // translation is unreachable (verified on device). Remounting the
-      // row with marginLeft baked and translation 0 puts the settled
-      // page's layout frame on screen.
+      // translation is unreachable (verified on device). Baking the
+      // settled page into marginLeft and resetting translation to 0 (see
+      // the settledBase layout effect) puts its layout frame on screen
+      // without remounting the row, so page scroll positions survive.
       bakeTimerRef.current = setTimeout(
         () => {
           bakeTimerRef.current = null
+          if (draggingRef.current) return
           if (pendingBaseRef.current !== settledBaseRef.current) {
+            try {
+              animatorRef.current?.stopAnimation(true)
+            } catch {
+              // Already released by the renderer.
+            }
             setSettledBase(pendingBaseRef.current)
-            setRowEpoch((epoch) => epoch + 1)
           }
         },
         motion.surfaceEnter * 1000 + 80,
@@ -144,6 +168,20 @@ export function PerfilPager({
     },
     [motion.surfaceEnter],
   )
+  // Once marginLeft is re-baked for the new settledBase, sync the row
+  // translation in the same layout pass: the visual offset is marginLeft
+  // (-settledBase * width) plus translation, so when settledRef matches
+  // settledBase this is 0 and the settled page rests at translation 0
+  // with its exact layout frame on screen — no remount, so its
+  // ScrollView keeps its vertical scroll position.
+  useLayoutEffect(() => {
+    try {
+      rowRef.current?.setTranslation(offsetRef.current + settledBase * widthRef.current, 0, 0)
+    } catch {
+      // Already released by the renderer.
+    }
+  }, [settledBase])
+
   // Measure after every commit (the SegmentedControl remeasure pattern):
   // View has no layout-change listener, and the measured width snaps the row
   // back onto the settled page when it changes (rotation, first layout).
@@ -182,8 +220,11 @@ export function PerfilPager({
   })
 
   // Programmatic changes (segmented tap, deep link) spring to the page;
-  // index reports from an ongoing drag are ignored here via draggingRef.
+  // changes arriving mid-drag are ignored here via draggingRef, but
+  // reportedRef still tracks the programmatic index so the Ended guard
+  // does not re-notify that same index.
   useEffect(() => {
+    reportedRef.current = activeIndex
     if (draggingRef.current) return
     if (settledRef.current !== activeIndex) animateToTarget(activeIndex)
   }, [activeIndex, animateToTarget])
@@ -205,8 +246,8 @@ export function PerfilPager({
         const pageWidth = widthRef.current
         if (pageWidth <= 0) return false
         const location = recognizer.locationInAttachedView()
-        if (location.x < 24 || location.x > pageWidth - 24) return false
         const translation = recognizer.translation(view)
+        if (!isInsidePagerGestureZone(location.x, translation.x, pageWidth)) return false
         const velocity = recognizer.velocity(view)
         return shouldBeginTabSwipe(translation.x, translation.y, velocity.x, velocity.y)
       }
@@ -214,7 +255,17 @@ export function PerfilPager({
         const pageWidth = widthRef.current
         const count = countRef.current
         const row = rowRef.current
-        if (pageWidth <= 0 || !row) return
+        if (pageWidth <= 0 || !row) {
+          if (
+            recognizer.state === GestureRecognizerState.Ended ||
+            recognizer.state === GestureRecognizerState.Cancelled ||
+            recognizer.state === GestureRecognizerState.Failed
+          ) {
+            draggingRef.current = false
+            setRowInteractionEnabled(true)
+          }
+          return
+        }
 
         if (recognizer.state === GestureRecognizerState.Began) {
           if (bakeTimerRef.current) {
@@ -232,8 +283,26 @@ export function PerfilPager({
           baseOffsetRef.current = liveOffset
           offsetRef.current = liveOffset
           grabIndexRef.current = pagerIndexForOffset(liveOffset, pageWidth, count)
-          reportedRef.current = grabIndexRef.current
           draggingRef.current = true
+          // Keep child ScrollViews/controls from receiving ACTION_MOVE
+          // while the pager (on the container, above the row) drags.
+          setRowInteractionEnabled(false)
+          // Apply the Began translation immediately so the first Changed
+          // does not jump and a Began -> Ended flick settles from the
+          // real offset.
+          try {
+            const translation = recognizer.translation(view)
+            const damped = rubberBandOffset(
+              baseOffsetRef.current + translation.x,
+              -(count - 1) * pageWidth,
+              0,
+            )
+            offsetRef.current = damped
+            row.setTranslation(damped + settledBaseRef.current * pageWidth, 0, 0)
+          } catch {
+            draggingRef.current = false
+            setRowInteractionEnabled(true)
+          }
           return
         }
 
@@ -246,26 +315,33 @@ export function PerfilPager({
           )
           offsetRef.current = damped
           row.setTranslation(damped + settledBaseRef.current * pageWidth, 0, 0)
-          const nearby = pagerIndexForOffset(damped, pageWidth, count)
-          if (nearby !== reportedRef.current) {
-            reportedRef.current = nearby
-            onIndexChangeRef.current(nearby)
-          }
+          // Do not report the current index here: notifying mid-drag
+          // re-rendered the parent and raced the programmatic
+          // activeIndex effect on release. Ended reports the target.
           return
         }
 
         if (recognizer.state === GestureRecognizerState.Ended) {
-          const velocity = recognizer.velocity(view)
-          const target = resolvePagerTarget({
-            offsetX: offsetRef.current,
-            velocityX: velocity.x,
-            width: pageWidth,
-            count,
-          })
-          draggingRef.current = false
-          reportedRef.current = target
-          onIndexChangeRef.current(target)
-          animateToTarget(target)
+          try {
+            const velocity = recognizer.velocity(view)
+            const target = resolvePagerTarget({
+              offsetX: offsetRef.current,
+              velocityX: velocity.x,
+              width: pageWidth,
+              count,
+              originIndex: grabIndexRef.current,
+            })
+            draggingRef.current = false
+            setRowInteractionEnabled(true)
+            if (target !== reportedRef.current) {
+              onIndexChangeRef.current(target)
+            }
+            reportedRef.current = target
+            animateToTarget(target)
+          } finally {
+            draggingRef.current = false
+            setRowInteractionEnabled(true)
+          }
           return
         }
 
@@ -273,24 +349,38 @@ export function PerfilPager({
           recognizer.state === GestureRecognizerState.Cancelled ||
           recognizer.state === GestureRecognizerState.Failed
         ) {
-          const target = grabIndexRef.current
-          draggingRef.current = false
-          reportedRef.current = target
-          onIndexChangeRef.current(target)
-          animateToTarget(target)
+          try {
+            const target = grabIndexRef.current
+            draggingRef.current = false
+            setRowInteractionEnabled(true)
+            if (target !== reportedRef.current) {
+              reportedRef.current = target
+              onIndexChangeRef.current(target)
+            }
+            animateToTarget(target)
+          } finally {
+            draggingRef.current = false
+            setRowInteractionEnabled(true)
+          }
         }
       }
       panRecreateRef.current = 0
     } catch {
       recreate()
     }
-  }, [animateToTarget, pan])
+  }, [animateToTarget, pan, setRowInteractionEnabled])
 
   useEffect(() => {
     return () => {
       if (bakeTimerRef.current) clearTimeout(bakeTimerRef.current)
+      try {
+        animatorRef.current?.stopAnimation(true)
+      } catch {
+        // Already released by the renderer.
+      }
+      setRowInteractionEnabled(true)
     }
-  }, [])
+  }, [setRowInteractionEnabled])
 
   useEffect(() => {
     return () => {
@@ -312,7 +402,6 @@ export function PerfilPager({
       isUserInteractionEnabled
     >
       <View
-        key={rowEpoch}
         ref={rowRef}
         layout={{
           flex: 1,

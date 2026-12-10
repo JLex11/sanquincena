@@ -30,10 +30,29 @@ export function shouldBeginTabSwipe(
   velocityY: number,
 ): boolean {
   const distanceDominant =
-    Math.abs(translationX) >= 16 && Math.abs(translationX) > Math.abs(translationY) * 1.4
+    Math.abs(translationX) >= 4 && Math.abs(translationX) > Math.abs(translationY) * 1.25
   const velocityDominant =
-    Math.abs(translationX) >= 16 && Math.abs(velocityX) > Math.abs(velocityY) * 1.5
+    Math.abs(translationX) >= 4 &&
+    Math.abs(velocityX) >= 120 &&
+    Math.abs(velocityX) > Math.abs(velocityY) * 1.35 &&
+    Math.sign(velocityX) === Math.sign(translationX)
   return distanceDominant || velocityDominant
+}
+
+/**
+ * Whether a touch started inside the pager area (away from the screen
+ * edges). In Android, locationInAttachedView() returns the current
+ * ACTION_MOVE position, so reconstruct the start from translation.
+ */
+export function isInsidePagerGestureZone(
+  locationX: number,
+  translationX: number,
+  pageWidth: number,
+  edgeInset = 16,
+): boolean {
+  if (pageWidth <= edgeInset * 2) return false
+  const startX = locationX - translationX
+  return startX >= edgeInset && startX <= pageWidth - edgeInset
 }
 
 /**
@@ -89,11 +108,18 @@ export function resolvePagerTarget(input: {
   velocityX: number
   width: number
   count: number
+  originIndex?: number
   projectionSeconds?: number
 }): number {
-  const { offsetX, velocityX, width, count } = input
+  const { offsetX, velocityX, width, count, originIndex } = input
   const projection = input.projectionSeconds ?? 0.18
-  return pagerIndexForOffset(offsetX + velocityX * projection, width, count)
+  const projected = pagerIndexForOffset(offsetX + velocityX * projection, width, count)
+  if (originIndex !== undefined) {
+    const minIndex = Math.max(0, originIndex - 1)
+    const maxIndex = Math.min(count - 1, originIndex + 1)
+    return Math.min(maxIndex, Math.max(minIndex, projected))
+  }
+  return projected
 }
 
 export type PaydayChoice = '15/30' | '30' | '15' | 'custom'
