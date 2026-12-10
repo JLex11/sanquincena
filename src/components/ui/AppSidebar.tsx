@@ -1092,7 +1092,10 @@ function SidebarResumenRow({
         alignItems: 'center',
         gap: spacing.lg,
         minHeight: 48,
-        paddingHorizontal: spacing.lg,
+        paddingLeft: spacing.lg,
+        // Extra right padding widens the touch target past the text
+        // without claiming the panel's free tap-to-close area.
+        paddingRight: spacing.lg + spacing.xl,
         paddingVertical: spacing.md,
       }}
     >
@@ -1139,7 +1142,8 @@ function SidebarPendingRow({ item, onPress }: { item: SidebarPendingItem; onPres
         alignItems: 'center',
         gap: spacing.lg,
         minHeight: 56,
-        paddingHorizontal: spacing.lg,
+        paddingLeft: spacing.lg,
+        paddingRight: spacing.lg + spacing.xl,
         paddingVertical: spacing.md,
       }}
     >
@@ -1212,7 +1216,8 @@ function SidebarRow({ destination, selected, checked, onPress }: SidebarRowProps
         alignItems: 'center',
         gap: spacing.lg,
         minHeight: 60,
-        paddingHorizontal: spacing.lg,
+        paddingLeft: spacing.lg,
+        paddingRight: spacing.lg + spacing.xl,
         paddingVertical: spacing.md,
       }}
     >

@@ -7,6 +7,13 @@ export type ReminderKind = 'payday' | 'payment_due' | 'card_cutoff' | 'floor_bre
 
 export type ReminderDeepLink = 'hoy' | 'plan' | 'deudas'
 
+/**
+ * Native delivery priority. Only today's and overdue payments are `high`:
+ * they ride the urgent notification channel on Android. Anything else (or a
+ * missing field in a plan persisted by an older build) stays `default`.
+ */
+export type ReminderUrgency = 'default' | 'high'
+
 export interface ReminderAction {
   type: 'mark_paid'
   /** Stable occurrence identity: normally `ruleId:originalDateISO`. */
@@ -27,6 +34,7 @@ export interface Reminder {
   body: string
   deepLink: ReminderDeepLink
   amount?: number
+  urgency?: ReminderUrgency
   /** Only for a payment_due reminder with one payable rule occurrence. */
   action?: ReminderAction
 }
@@ -168,6 +176,7 @@ export function buildReminderPlan(input: ReminderPlanInput): Reminder[] {
         : `Total ${formatCOP(total)}. Revisa tu plan.`,
       deepLink: 'plan',
       amount: total,
+      ...(when === 'late' || when === 'today' ? { urgency: 'high' as const } : {}),
       ...(action !== undefined ? { action } : {}),
     })
   }

@@ -14,6 +14,7 @@ class ReminderReceiver : BroadcastReceiver() {
     val body = intent.getStringExtra(ReminderScheduler.EXTRA_BODY) ?: ""
     val deepLink = intent.getStringExtra(ReminderScheduler.EXTRA_DEEP_LINK) ?: "hoy"
     val actionJson = intent.getStringExtra(ReminderScheduler.EXTRA_ACTION) ?: ""
+    val urgent = intent.getBooleanExtra(ReminderScheduler.EXTRA_URGENT, false)
 
     val launchIntent =
       context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return
@@ -62,19 +63,29 @@ class ReminderReceiver : BroadcastReceiver() {
       context.applicationInfo.icon.takeIf { it != 0 } ?: android.R.drawable.ic_dialog_info
 
     ReminderScheduler.ensureChannel(context)
+    val channelId =
+      if (urgent) ReminderScheduler.CHANNEL_URGENT_ID else ReminderScheduler.CHANNEL_ID
     val builder =
-      NotificationCompat.Builder(context, ReminderScheduler.CHANNEL_ID)
+      NotificationCompat.Builder(context, channelId)
         .setSmallIcon(icon)
         .setContentTitle(title)
         .setContentText(body)
         .setStyle(NotificationCompat.BigTextStyle().bigText(body))
         .setAutoCancel(true)
         .setContentIntent(contentIntent)
-        .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+        .setPriority(
+          if (urgent) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT
+        )
     if (payIntent != null) {
       builder.addAction(android.R.drawable.checkbox_on_background, "Marcar pagado", payIntent)
     }
-    builder.addAction(android.R.drawable.ic_menu_view, "Ver plan", viewPending)
+    val viewTitle =
+      when (deepLink) {
+        "deudas" -> "Ver deuda"
+        "hoy" -> "Ver hoy"
+        else -> "Ver plan"
+      }
+    builder.addAction(android.R.drawable.ic_menu_view, viewTitle, viewPending)
     val notification = builder.build()
     runCatching {
       NotificationManagerCompat.from(context).notify(id.hashCode(), notification)

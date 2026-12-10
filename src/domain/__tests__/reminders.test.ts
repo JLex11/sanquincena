@@ -201,6 +201,37 @@ describe('reminders', () => {
     expect(anonymousPlan.find((item) => item.kind === 'payment_due')?.action).toBeUndefined()
   })
 
+  test('marks today and overdue payments as high urgency only', () => {
+    const dueToday = buildReminderPlan({
+      ...base,
+      commitments: [commitment({ dateISO: '2026-03-15', scheduledDateISO: '2026-03-15' })],
+    })
+    expect(dueToday.find((item) => item.kind === 'payment_due')?.urgency).toBe('high')
+
+    const overdue = buildReminderPlan({
+      ...base,
+      commitments: [
+        commitment({ dateISO: '2026-03-15', scheduledDateISO: '2026-03-14', status: 'overdue' }),
+      ],
+    })
+    const overdueReminder = overdue.find((item) => item.kind === 'payment_due')
+    expect(overdueReminder?.title).toContain('atrasados')
+    expect(overdueReminder?.urgency).toBe('high')
+
+    const dueTomorrow = buildReminderPlan({
+      ...base,
+      commitments: [commitment({ dateISO: '2026-03-16', scheduledDateISO: '2026-03-16' })],
+    })
+    expect(dueTomorrow.find((item) => item.kind === 'payment_due')?.urgency).toBeUndefined()
+  })
+
+  test('keeps urgency on payday and closing reminders default', () => {
+    const plan = buildReminderPlan({ ...base })
+    for (const kind of ['payday', 'closing'] as const) {
+      expect(plan.find((item) => item.kind === kind)?.urgency).toBeUndefined()
+    }
+  })
+
   test('hides amounts when requested', () => {
     const plan = buildReminderPlan({
       ...base,

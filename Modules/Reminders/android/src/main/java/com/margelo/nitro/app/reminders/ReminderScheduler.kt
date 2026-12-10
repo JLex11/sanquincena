@@ -18,11 +18,13 @@ import java.util.Locale
  */
 object ReminderScheduler {
   const val CHANNEL_ID = "sanquincena.reminders"
+  const val CHANNEL_URGENT_ID = "sanquincena.reminders.urgent"
   const val EXTRA_ID = "sanquincena.reminder.id"
   const val EXTRA_TITLE = "sanquincena.reminder.title"
   const val EXTRA_BODY = "sanquincena.reminder.body"
   const val EXTRA_DEEP_LINK = "sanquincena.reminder.deepLink"
   const val EXTRA_ACTION = "sanquincena.reminder.action"
+  const val EXTRA_URGENT = "sanquincena.reminder.urgent"
   private const val PREFS = "sanquincena.reminders"
   private const val KEY_IDS = "scheduled_ids"
   private const val KEY_PLAN = "plan_json"
@@ -41,16 +43,39 @@ object ReminderScheduler {
   fun ensureChannel(context: Context) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
     val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-    if (manager.getNotificationChannel(CHANNEL_ID) != null) return
-    val channel =
-      NotificationChannel(
-        CHANNEL_ID,
-        "Recordatorios",
-        NotificationManager.IMPORTANCE_DEFAULT,
-      ).apply {
-        description = "Pagos, corte de tarjeta, colchón y cierre de quincena."
-      }
-    manager.createNotificationChannel(channel)
+    // Channels are immutable once created, so each one is created on its own:
+    // existing installs already have CHANNEL_ID and must still get the urgent one.
+    createChannelIfMissing(
+      manager,
+      CHANNEL_ID,
+      "Recordatorios",
+      NotificationManager.IMPORTANCE_DEFAULT,
+      "Pagos, corte de tarjeta, colchón y cierre de quincena.",
+    )
+    val remindersSilenced =
+      manager.getNotificationChannel(CHANNEL_ID)?.importance ==
+        NotificationManager.IMPORTANCE_NONE
+    createChannelIfMissing(
+      manager,
+      CHANNEL_URGENT_ID,
+      "Pagos de hoy y atrasados",
+      if (remindersSilenced) NotificationManager.IMPORTANCE_NONE
+      else NotificationManager.IMPORTANCE_HIGH,
+      "Pagos que vencen hoy o ya están atrasados.",
+    )
+  }
+
+  private fun createChannelIfMissing(
+    manager: NotificationManager,
+    id: String,
+    name: String,
+    importance: Int,
+    description: String,
+  ) {
+    if (manager.getNotificationChannel(id) != null) return
+    manager.createNotificationChannel(
+      NotificationChannel(id, name, importance).apply { this.description = description }
+    )
   }
 
   fun cancelAll(context: Context) {
@@ -111,6 +136,7 @@ object ReminderScheduler {
           putExtra(EXTRA_BODY, item.optString("body"))
           putExtra(EXTRA_DEEP_LINK, item.optString("deepLink"))
           putExtra(EXTRA_ACTION, item.optJSONObject("action")?.toString() ?: "")
+          putExtra(EXTRA_URGENT, item.optString("urgency") == "high")
         }
       val pending =
         PendingIntent.getBroadcast(

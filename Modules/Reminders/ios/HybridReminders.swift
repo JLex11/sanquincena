@@ -6,6 +6,12 @@ final class ReminderCenter: NSObject, UNUserNotificationCenterDelegate {
   static let shared = ReminderCenter()
   private let center = UNUserNotificationCenter.current()
   private let identifierPrefix = "sanquincena.reminder."
+  private static let categoryPayment = "sanquincena.payment"
+  private static let categoryGeneric = "sanquincena.generic"
+  private static let categoryGenericHoy = "sanquincena.generic.hoy"
+  private static let categoryGenericDeudas = "sanquincena.generic.deudas"
+  private static let actionMarkPaid = "sanquincena.mark_paid"
+  private static let actionViewPlan = "sanquincena.view_plan"
   private var installed = false
   private(set) var authorized = false
   private var pendingDeepLink: String?
@@ -31,11 +37,62 @@ final class ReminderCenter: NSObject, UNUserNotificationCenterDelegate {
     guard !installed else { return }
     installed = true
     center.delegate = self
+    registerCategories()
     center.getNotificationSettings { [weak self] settings in
       self?.authorized =
         settings.authorizationStatus == .authorized ||
         settings.authorizationStatus == .provisional
     }
+  }
+
+  /// Notification actions mirror Android: "Marcar pagado" only when the plan
+  /// item carries a mark_paid action; every reminder gets "Ver plan".
+  private func registerCategories() {
+    let markPaid = UNNotificationAction(
+      identifier: Self.actionMarkPaid,
+      title: "Marcar pagado",
+      options: [.foreground]
+    )
+    let viewPlan = UNNotificationAction(
+      identifier: Self.actionViewPlan,
+      title: "Ver plan",
+      options: [.foreground]
+    )
+    let viewHoy = UNNotificationAction(
+      identifier: Self.actionViewPlan,
+      title: "Ver hoy",
+      options: [.foreground]
+    )
+    let viewDeudas = UNNotificationAction(
+      identifier: Self.actionViewPlan,
+      title: "Ver deuda",
+      options: [.foreground]
+    )
+    let payment = UNNotificationCategory(
+      identifier: Self.categoryPayment,
+      actions: [markPaid, viewPlan],
+      intentIdentifiers: [],
+      options: []
+    )
+    let generic = UNNotificationCategory(
+      identifier: Self.categoryGeneric,
+      actions: [viewPlan],
+      intentIdentifiers: [],
+      options: []
+    )
+    let genericHoy = UNNotificationCategory(
+      identifier: Self.categoryGenericHoy,
+      actions: [viewHoy],
+      intentIdentifiers: [],
+      options: []
+    )
+    let genericDeudas = UNNotificationCategory(
+      identifier: Self.categoryGenericDeudas,
+      actions: [viewDeudas],
+      intentIdentifiers: [],
+      options: []
+    )
+    center.setNotificationCategories([payment, generic, genericHoy, genericDeudas])
   }
 
   func requestPermission() {
@@ -72,7 +129,28 @@ final class ReminderCenter: NSObject, UNUserNotificationCenterDelegate {
       content.title = item["title"] as? String ?? "SanQuincena"
       content.body = item["body"] as? String ?? ""
       content.sound = .default
-      content.userInfo = ["deepLink": item["deepLink"] as? String ?? "hoy"]
+      let actionObject = item["action"] as? [String: Any]
+      let actionJson: String = {
+        guard let actionObject,
+          let data = try? JSONSerialization.data(withJSONObject: actionObject),
+          let text = String(data: data, encoding: .utf8)
+        else { return "" }
+        return text
+      }()
+      let deepLink = item["deepLink"] as? String ?? "hoy"
+      if actionObject != nil {
+        content.categoryIdentifier = Self.categoryPayment
+      } else if deepLink == "deudas" {
+        content.categoryIdentifier = Self.categoryGenericDeudas
+      } else if deepLink == "hoy" {
+        content.categoryIdentifier = Self.categoryGenericHoy
+      } else {
+        content.categoryIdentifier = Self.categoryGeneric
+      }
+      content.userInfo = [
+        "deepLink": item["deepLink"] as? String ?? "hoy",
+        "action": actionJson,
+      ]
       let components = calendar.dateComponents(
         [.year, .month, .day, .hour, .minute],
         from: fireDate
@@ -138,11 +216,27 @@ final class ReminderCenter: NSObject, UNUserNotificationCenterDelegate {
     didReceive response: UNNotificationResponse,
     withCompletionHandler completionHandler: @escaping () -> Void
   ) {
-    if let link = response.notification.request.content.userInfo["deepLink"] as? String {
-      pendingDeepLink = link
-    }
-    if let action = response.notification.request.content.userInfo["action"] as? String {
-      pendingAction = action
+    let userInfo = response.notification.request.content.userInfo
+    switch response.actionIdentifier {
+    case UNNotificationDismissActionIdentifier:
+      // The user discarded the notification: drop any queued payload and do
+      // not wake JS, or it would navigate for a reminder already dismissed.
+      pendingDeepLink = nil
+      pendingAction = nil
+      completionHandler()
+      return
+    case Self.actionMarkPaid:
+      // Android's pay intent strips the deep link extra for the same reason:
+      // JS consumes the action first and must not find a residual link later.
+      pendingAction = userInfo["action"] as? String
+      pendingDeepLink = nil
+    default:
+      // A plain tap or the view action routes by deep link only, like
+      // Android's content intent: never leak a stale mark_paid payload.
+      if let link = userInfo["deepLink"] as? String {
+        pendingDeepLink = link
+      }
+      pendingAction = nil
     }
     onOpen?()
     completionHandler()
