@@ -36,4 +36,9 @@ export declare class QuickAddOverlay extends HybridObject {
   /** Registers a callback fired when the main app resumes, to reload its store. */
   setOnMainAppResumed(callback: () => void): void
   clearOnMainAppResumed(): void
+  /** Drains launcher shortcut ids queued for JS. JSON array of strings. */
+  takePendingShortcutAction(): string
+  /** Fired when a launcher shortcut is tapped while JS is alive. */
+  setOnShortcutFired(callback: () => void): void
+  clearOnShortcutFired(): void
 }

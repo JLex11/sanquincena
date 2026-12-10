@@ -5,7 +5,9 @@ import android.os.Bundle
 import android.provider.Settings
 import androidx.appcompat.app.AppCompatDelegate
 import com.margelo.nitro.app.messageinbox.MessageInboxResumeBridge
+import com.margelo.nitro.app.messageinbox.TextShareBridge
 import com.margelo.nitro.app.quickaddoverlay.QuickAddOverlayResumeBridge
+import com.margelo.nitro.app.quickaddoverlay.ShortcutBridge
 import com.margelo.nitro.app.quickaddoverlay.QuickAddOverlayService
 import com.margelo.nitro.app.reminders.ReminderResumeBridge
 import com.margelo.nitro.app.receiptscanner.ReceiptShareBridge
@@ -27,7 +29,10 @@ class MainActivity : NitroActivity() {
     )
     super.onCreate(savedInstanceState)
     // The share sheet opens SanQuincena here; the bridge imports the images off
-    // the main thread and queues them for JS.
+    // the main thread and queues them for JS. Text/shortcut bridges run first:
+    // ReceiptShareBridge consumes (clears) the intent action when it handles it.
+    TextShareBridge.handleIntent(this, intent)
+    ShortcutBridge.handleIntent(this, intent)
     ReceiptShareBridge.handleIntent(this, intent)
   }
 
@@ -41,6 +46,8 @@ class MainActivity : NitroActivity() {
       }
     }
     setIntent(intent)
+    TextShareBridge.handleIntent(this, intent)
+    ShortcutBridge.handleIntent(this, intent)
     ReceiptShareBridge.handleIntent(this, intent)
   }
 
@@ -52,6 +59,8 @@ class MainActivity : NitroActivity() {
     MessageInboxResumeBridge.notifyMainAppResumed()
     // A share imported before JS subscribed still waits in the native queue.
     ReceiptShareBridge.notifyIfPending(applicationContext)
+    TextShareBridge.notifyIfPending(applicationContext)
+    ShortcutBridge.notifyIfPending(applicationContext)
     // Drain system assistant commands queued while the app was in the background.
     SystemAssistantResumeBridge.notifyMainAppResumed()
     // A reminder notification may have opened the app; let JS read its deep link.

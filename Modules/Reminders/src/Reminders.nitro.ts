@@ -34,4 +34,14 @@ export declare class Reminders extends HybridObject {
   /** Fired when the app resumes, so JS can drain the opened deep link. */
   setOnReminderOpened(callback: () => void): void
   clearOnReminderOpened(): void
+  /** True when the platform can show live/pinned surfaces (Android 16+, iOS 16.1+). */
+  isLiveSupported(): boolean
+  /** Whether the system allows this app to post promoted live notifications. */
+  canPostLiveUpdates(): boolean
+  /** Opens the system screen where live-update promotion is allowed. */
+  openLiveUpdateSettings(): void
+  /** Publishes or replaces the live surface from the JSON state (LiveStateV1). */
+  publishLive(stateJson: string): void
+  /** Removes the live surface and any refresh alarms. */
+  clearLive(): void
 }

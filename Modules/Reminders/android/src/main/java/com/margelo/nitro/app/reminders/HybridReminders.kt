@@ -93,6 +93,22 @@ class HybridReminders : HybridRemindersSpec() {
     ReminderResumeBridge.clear()
   }
 
+  override fun isLiveSupported(): Boolean = ReminderLive.isSupported()
+
+  override fun canPostLiveUpdates(): Boolean = ReminderLive.canPost(context)
+
+  override fun openLiveUpdateSettings() {
+    ReminderLive.openSettings(context)
+  }
+
+  override fun publishLive(stateJson: String) {
+    ReminderLive.publish(context, stateJson)
+  }
+
+  override fun clearLive() {
+    ReminderLive.clear(context)
+  }
+
   companion object : HybridRemindersSpec.Companion {
     private const val PERMISSION_REQUEST_CODE = 7401
     private const val PREFS = "sanquincena.reminders"

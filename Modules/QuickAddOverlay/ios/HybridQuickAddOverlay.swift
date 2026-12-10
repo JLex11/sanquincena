@@ -18,4 +18,7 @@ final class HybridQuickAddOverlay: HybridQuickAddOverlaySpec {
   func showToast(message: String) {}
   func setOnMainAppResumed(callback: @escaping () -> Void) {}
   func clearOnMainAppResumed() {}
+  func takePendingShortcutAction() -> String { "[]" }
+  func setOnShortcutFired(callback: @escaping () -> Void) {}
+  func clearOnShortcutFired() {}
 }

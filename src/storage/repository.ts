@@ -30,6 +30,7 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   onboardingDismissed: false,
   remindersEnabled: false,
   hideAmountsInNotifications: false,
+  liveActivitiesEnabled: false,
 }
 
 function isValidThemeMode(value: unknown): value is ThemeMode {
@@ -74,6 +75,10 @@ function normalizePreferences(raw: unknown): AppPreferences {
     typeof obj.hideAmountsInNotifications === 'boolean'
       ? obj.hideAmountsInNotifications
       : DEFAULT_PREFERENCES.hideAmountsInNotifications
+  const liveActivitiesEnabled =
+    typeof obj.liveActivitiesEnabled === 'boolean'
+      ? obj.liveActivitiesEnabled
+      : DEFAULT_PREFERENCES.liveActivitiesEnabled
   const rawClosingsSeen = obj.closingsSeen
   const closingsSeen =
     Array.isArray(rawClosingsSeen) &&
@@ -103,6 +108,7 @@ function normalizePreferences(raw: unknown): AppPreferences {
     ...(budgets !== undefined ? { budgets } : {}),
     remindersEnabled,
     hideAmountsInNotifications,
+    liveActivitiesEnabled,
   }
 }
 

@@ -2,6 +2,13 @@ import { Android, iOS, type HybridObject } from 'nitro-core'
 
 export * from '#nitro/MessageInbox'
 
+/** Text shared into the app from the Android share sheet. */
+export interface SharedText {
+  text: string
+  /** ISO timestamp of when the share happened. */
+  sharedAtISO: string
+}
+
 /** An installed Android app that can receive SMS (for example Google Messages). */
 export interface MessagingApp {
   /** Package name, used as the capture source identifier. */
@@ -50,4 +57,9 @@ export declare class MessageInbox extends HybridObject {
   requestSmsPermission(): void
   /** Enables or disables the native SMS receiver; persisted for the broadcast. */
   setSmsCaptureEnabled(enabled: boolean): void
+  /** Drains texts shared via ACTION_SEND text/plain. JSON array of SharedText. */
+  takeSharedTexts(): string
+  /** Fired when a text is shared while JS is alive. */
+  setOnSharedTextsAvailable(callback: () => void): void
+  clearOnSharedTextsAvailable(): void
 }

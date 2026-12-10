@@ -493,6 +493,7 @@ describe('Tier 3 — Cross-Feature Pairwise Combinations (T3-01 .. T3-20)', () =
       onboardingDismissed: false,
       remindersEnabled: false,
       hideAmountsInNotifications: false,
+      liveActivitiesEnabled: false,
     }
 
     const baseProjection = projectCashFlow(state, { startDateISO: '2026-01-01', horizonDays: 365 })
@@ -717,6 +718,7 @@ describe('Tier 3 — Cross-Feature Pairwise Combinations (T3-01 .. T3-20)', () =
       onboardingDismissed: false,
       remindersEnabled: false,
       hideAmountsInNotifications: false,
+      liveActivitiesEnabled: false,
     })
 
     const sample1 = createSampleFinancialState('2026-01-01')
@@ -747,6 +749,7 @@ describe('Tier 3 — Cross-Feature Pairwise Combinations (T3-01 .. T3-20)', () =
       onboardingDismissed: false,
       remindersEnabled: false,
       hideAmountsInNotifications: false,
+      liveActivitiesEnabled: false,
     })
 
     const proj = projectCashFlow(reloadedState, {

@@ -236,7 +236,8 @@ function isFastReceivable(value: unknown): value is Receivable {
     isFiniteNumber(value.amount) &&
     isFastISODate(value.expectedDateISO) &&
     typeof value.includedInProjection === 'boolean' &&
-    typeof value.collected === 'boolean'
+    typeof value.collected === 'boolean' &&
+    (value.contactPhone === undefined || typeof value.contactPhone === 'string')
   )
 }
 
@@ -1138,6 +1139,7 @@ function validateReceivable(
     : undefined
   const disbursementDebit = hasOwn(raw, 'disbursementDebit') ? raw.disbursementDebit : undefined
   const disbursedAtISO = hasOwn(raw, 'disbursedAtISO') ? raw.disbursedAtISO : undefined
+  const contactPhone = hasOwn(raw, 'contactPhone') ? raw.contactPhone : undefined
 
   if (typeof id !== 'string' || id.trim() === '') {
     return { ok: false, error: `Cuenta por cobrar #${index + 1} sin identificador.` }
@@ -1181,6 +1183,9 @@ function validateReceivable(
   if (disbursedAtISO !== undefined && !isValidISODate(disbursedAtISO)) {
     return { ok: false, error: `Fecha de desembolso inválida en cuenta por cobrar "${id}".` }
   }
+  if (contactPhone !== undefined && typeof contactPhone !== 'string') {
+    return { ok: false, error: `Teléfono de contacto inválido en cuenta por cobrar "${id}".` }
+  }
 
   return {
     ok: true,
@@ -1197,6 +1202,7 @@ function validateReceivable(
       ...(collectedDateEstimated !== undefined ? { collectedDateEstimated } : {}),
       ...(disbursementDebit !== undefined ? { disbursementDebit } : {}),
       ...(disbursedAtISO !== undefined ? { disbursedAtISO } : {}),
+      ...(contactPhone !== undefined && contactPhone.trim() !== '' ? { contactPhone } : {}),
     },
   }
 }
@@ -1847,6 +1853,7 @@ function validatePreferences(
   const hideAmountsRaw = hasOwn(raw, 'hideAmountsInNotifications')
     ? raw.hideAmountsInNotifications
     : false
+  const liveActivitiesRaw = hasOwn(raw, 'liveActivitiesEnabled') ? raw.liveActivitiesEnabled : false
 
   if (typeof themeMode !== 'string' || !VALID_THEME_MODES.has(themeMode)) {
     return { ok: false, error: 'El modo de tema en preferencias es inválido.' }
@@ -1865,6 +1872,9 @@ function validatePreferences(
   }
   if (typeof remindersEnabledRaw !== 'boolean' || typeof hideAmountsRaw !== 'boolean') {
     return { ok: false, error: 'Las preferencias de recordatorios son inválidas.' }
+  }
+  if (typeof liveActivitiesRaw !== 'boolean') {
+    return { ok: false, error: 'La preferencia de avisos fijados es inválida.' }
   }
   let budgets: Budget[] | undefined
   if (budgetsRaw !== undefined) {
@@ -1944,6 +1954,7 @@ function validatePreferences(
       ...(budgets !== undefined ? { budgets } : {}),
       remindersEnabled: remindersEnabledRaw,
       hideAmountsInNotifications: hideAmountsRaw,
+      liveActivitiesEnabled: liveActivitiesRaw,
     },
   }
 }

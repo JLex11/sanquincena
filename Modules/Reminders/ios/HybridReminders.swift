@@ -293,4 +293,12 @@ final class HybridReminders: HybridRemindersSpec {
   func clearOnReminderOpened() {
     ReminderCenter.shared.onOpen = nil
   }
+
+  // Live Activities land with the widget extension target; until then iOS
+  // reports unsupported and every live call is a no-op (Android pilots alone).
+  func isLiveSupported() -> Bool { false }
+  func canPostLiveUpdates() -> Bool { false }
+  func openLiveUpdateSettings() {}
+  func publishLive(stateJson: String) {}
+  func clearLive() {}
 }

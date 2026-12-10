@@ -147,6 +147,7 @@ describe('Tier 1 — COP Formatting, Calendar Math, Storage & Backup (F2, F11, F
       onboardingDismissed: false,
       remindersEnabled: false,
       hideAmountsInNotifications: false,
+      liveActivitiesEnabled: false,
     }
 
     const repo = require('../../src/storage/repository') as Record<string, unknown>
@@ -317,6 +318,7 @@ describe('Tier 1 — COP Formatting, Calendar Math, Storage & Backup (F2, F11, F
       onboardingDismissed: false,
       remindersEnabled: false,
       hideAmountsInNotifications: false,
+      liveActivitiesEnabled: false,
     }
 
     const json = exportBackupJson(state, prefs)

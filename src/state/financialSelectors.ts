@@ -121,6 +121,7 @@ export interface FinancialStoreActions {
   setPayCycleDays: (days: number[]) => void
   setBudgets: (budgets: Budget[]) => void
   setReminderSettings: (settings: { enabled?: boolean; hideAmounts?: boolean }) => void
+  setLiveActivitiesEnabled: (enabled: boolean) => void
   dismissOnboarding: () => void
   dismissClosing: (periodKey: string) => void
   /** Creates the salary, fixed payments, debts and goal in one commit. */
@@ -621,6 +622,10 @@ export interface ClosingView {
   summary: ClosingSummary | null
   /** True when the period has activity and was not reviewed yet. */
   pending: boolean
+}
+
+export function useLiveActivitiesEnabled(): boolean {
+  return useFinancialPreferences().liveActivitiesEnabled ?? false
 }
 
 /** The in-app reminder plan; the native scheduler will consume the same list. */

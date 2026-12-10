@@ -49,7 +49,7 @@ export interface ReminderPlanInput {
   hideAmounts: boolean
 }
 
-function paymentActionFor(group: readonly Commitment[]): ReminderAction | undefined {
+export function paymentActionFor(group: readonly Commitment[]): ReminderAction | undefined {
   if (group.length !== 1) return undefined
   const item = group[0]
   if (item === undefined || item.source !== 'rule' || item.ruleId === undefined) return undefined

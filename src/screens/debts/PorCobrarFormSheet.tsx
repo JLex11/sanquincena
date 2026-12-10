@@ -1,3 +1,4 @@
+import { ContactPicker } from 'app-contactpicker'
 import { Text, View } from 'nitro-ui-renderer'
 import { useCallback, useLayoutEffect, useMemo, useState } from 'react'
 import { Icon } from '../../assets/icons'
@@ -130,6 +131,26 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
   const existing = state.receivables.find((item) => item.id === route.params?.receivableId)
   const prefill = route.params?.prefill
   const [debtor, setDebtor] = useState(existing?.debtor ?? prefill?.debtor ?? '')
+  const [contactPhone, setContactPhone] = useState(existing?.contactPhone ?? '')
+  const contactPicker = useMemo(() => {
+    try {
+      return new ContactPicker()
+    } catch {
+      return null
+    }
+  }, [])
+  const pickContact = useCallback(async () => {
+    if (contactPicker === null) return
+    try {
+      const picked = await contactPicker.pickContact()
+      if (picked === null) return
+      setDebtor(picked.displayName)
+      setContactPhone(picked.phoneNumber)
+      setErrors((previous) => ({ ...previous, debtor: undefined }))
+    } catch {
+      // Picker unavailable on this build: manual entry still works.
+    }
+  }, [contactPicker])
   const [title, setTitle] = useState(existing?.title ?? prefill?.title ?? '')
   const [amount, setAmount] = useState(existing?.amount ?? prefill?.amount ?? 0)
   const [date, setDate] = useState(
@@ -180,6 +201,7 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
   const dirty = Boolean(
     existing &&
       (debtor !== existing.debtor ||
+        contactPhone.trim() !== (existing.contactPhone ?? '') ||
         title !== existing.title ||
         amount !== existing.amount ||
         date !== existing.expectedDateISO),
@@ -199,6 +221,7 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
     upsertReceivable({
       ...(existing ? { id: existing.id } : {}),
       debtor: name,
+      contactPhone: contactPhone.replace(/[\s()-]/g, '') || undefined,
       title: title.trim() || `Préstamo a ${name}`,
       amount,
       expectedDateISO: date,
@@ -416,6 +439,25 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
             }}
             error={errors.debtor}
           />
+          {contactPicker !== null ? (
+            <View layout={{ gap: spacing.xxs }}>
+              <Button
+                title="Elegir de contactos"
+                variant="tonal"
+                size="sm"
+                onPress={() => void pickContact()}
+              />
+              {contactPhone.trim() !== '' ? (
+                <Text
+                  color={colors.onSurfaceVariant}
+                  fontSize={typography.bodySm.fontSize}
+                  lineHeight={typography.bodySm.lineHeight}
+                >
+                  Teléfono guardado: {contactPhone}
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
           <TextField
             label="Concepto (opcional)"
             accessibilityLabel="Concepto del cobro, opcional"

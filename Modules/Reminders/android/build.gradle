@@ -1,0 +1,6 @@
+// Applied by the NitroUI runtime project. Reminders pins AndroidX Core 1.17+:
+// the live-update APIs (promoted ongoing notifications, short critical text)
+// live in NotificationCompat from that version.
+dependencies {
+  implementation("androidx.core:core:1.17.0")
+}

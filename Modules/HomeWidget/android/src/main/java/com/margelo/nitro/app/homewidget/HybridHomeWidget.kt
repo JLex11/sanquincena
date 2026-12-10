@@ -4,6 +4,7 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.service.quicksettings.TileService
 import com.margelo.nitro.renderer.AndroidHost
 
 /**
@@ -15,11 +16,20 @@ object HomeWidgetContract {
   const val PREFS = "sanquincena.homewidget"
   const val KEY_SNAPSHOT = "snapshot_json"
   const val PROVIDER = "com.sanquincena.widget.SanQuincenaHoyWidgetProvider"
+  const val TILE_PROVIDER = "com.sanquincena.tile.SanQuincenaTileService"
 
   fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
   /** Asks every placed widget to re-read the stored snapshot. */
   fun refresh(context: Context) {
+    // The QS tile reads the same snapshot; keep it fresh even when no widget
+    // is placed on the home screen (the early return below would skip it).
+    runCatching {
+      TileService.requestListeningState(
+        context,
+        ComponentName(context.packageName, TILE_PROVIDER),
+      )
+    }
     val manager = AppWidgetManager.getInstance(context)
     val component = ComponentName(context.packageName, PROVIDER)
     val ids = manager.getAppWidgetIds(component)

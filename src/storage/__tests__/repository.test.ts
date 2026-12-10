@@ -170,6 +170,7 @@ describe('storage/kv & repository', () => {
       onboardingDismissed: false,
       remindersEnabled: false,
       hideAmountsInNotifications: false,
+      liveActivitiesEnabled: false,
     }
     savePreferences(store, prefs)
     expect(loadPreferences(store)).toEqual(prefs)

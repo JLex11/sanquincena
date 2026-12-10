@@ -37,4 +37,12 @@
   <string name="sq_widget_preview_breakdown_1">Metas apartadas −$1,2M</string>
   <string name="sq_widget_preview_breakdown_2">Tu colchón −$200K</string>
   <string name="sq_widget_preview_breakdown_3">Pagos antes del pago −$900K</string>
+  <string name="sq_shortcut_gasto">Registrar gasto</string>
+  <string name="sq_shortcut_gasto_long">Registrar un gasto en SanQuincena</string>
+  <string name="sq_shortcut_ingreso">Registrar ingreso</string>
+  <string name="sq_shortcut_ingreso_long">Registrar un ingreso en SanQuincena</string>
+  <string name="sq_shortcut_escanear">Escanear comprobante</string>
+  <string name="sq_shortcut_escanear_long">Escanear un comprobante con la cámara</string>
+  <string name="sq_shortcut_cierre">Cierre de quincena</string>
+  <string name="sq_shortcut_cierre_long">Abrir el cierre de la quincena actual</string>
 </resources>

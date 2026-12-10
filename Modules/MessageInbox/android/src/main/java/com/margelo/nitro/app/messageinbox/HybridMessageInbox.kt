@@ -87,6 +87,16 @@ class HybridMessageInbox : HybridMessageInboxSpec() {
     MessageInboxBridge.setSmsCaptureEnabled(context, enabled)
   }
 
+  override fun takeSharedTexts(): String = TextShareBridge.takeSharedTexts(context)
+
+  override fun setOnSharedTextsAvailable(callback: Callback<() -> Unit>) {
+    TextShareBridge.addCallback(callback)
+  }
+
+  override fun clearOnSharedTextsAvailable() {
+    TextShareBridge.clearCallbacks()
+  }
+
   private fun openAppSettings() {
     val intent =
       Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))

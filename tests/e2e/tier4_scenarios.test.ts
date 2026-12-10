@@ -646,6 +646,7 @@ describe('Tier 4 — Real-World 12-Month Colombian User Scenarios (Scenarios 1..
       onboardingDismissed: false,
       remindersEnabled: false,
       hideAmountsInNotifications: false,
+      liveActivitiesEnabled: false,
     }
 
     const kvA = createMemoryStore()

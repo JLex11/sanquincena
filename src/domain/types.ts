@@ -159,6 +159,8 @@ export interface DebtPaymentRecord {
 export interface Receivable {
   id: string
   debtor: string
+  /** Phone captured from the system contact picker. Optional metadata. */
+  contactPhone?: string
   title: string
   amount: number
   expectedDateISO: string
@@ -394,6 +396,8 @@ export interface AppPreferences {
   remindersEnabled?: boolean
   /** Hide COP amounts from reminder bodies. */
   hideAmountsInNotifications?: boolean
+  /** Opt-in pinned/promoted live surfaces (Android Live Updates, iOS Live Activities). */
+  liveActivitiesEnabled?: boolean
 }
 
 /** Legal parameters a user can override for one calendar year. */

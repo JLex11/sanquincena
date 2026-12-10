@@ -14,6 +14,8 @@ import { PlanScreen } from '../screens/plan/PlanScreen'
 import { useFinancialPreferences, useFinancialState } from '../state/financialSelectors'
 import { ReceiptShareSync } from '../state/ReceiptShareSync'
 import { ReminderSync } from '../state/ReminderSync'
+import { ShortcutSync } from '../state/ShortcutSync'
+import { TextShareSync } from '../state/TextShareSync'
 import { radii } from '../theme/tokens'
 import type {
   HoyStackParamList,
@@ -353,6 +355,8 @@ function MainTabsWithShare() {
       </AppSidebarProvider>
       <ReceiptShareSync />
       <ReminderSync />
+      <TextShareSync />
+      <ShortcutSync />
     </>
   )
 }

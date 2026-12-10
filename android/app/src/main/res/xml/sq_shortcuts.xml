@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+  <shortcut
+      android:shortcutId="gasto"
+      android:enabled="true"
+      android:icon="@drawable/sq_shortcut_gasto"
+      android:shortcutShortLabel="@string/sq_shortcut_gasto"
+      android:shortcutLongLabel="@string/sq_shortcut_gasto_long">
+    <intent
+        android:action="android.intent.action.VIEW"
+        android:data="sanquincena://shortcut/gasto"
+        android:targetPackage="com.sanquincena"
+        android:targetClass="com.sanquincena.MainActivity" />
+    <categories android:name="android.shortcut.conversation" />
+  </shortcut>
+  <shortcut
+      android:shortcutId="ingreso"
+      android:enabled="true"
+      android:icon="@drawable/sq_shortcut_ingreso"
+      android:shortcutShortLabel="@string/sq_shortcut_ingreso"
+      android:shortcutLongLabel="@string/sq_shortcut_ingreso_long">
+    <intent
+        android:action="android.intent.action.VIEW"
+        android:data="sanquincena://shortcut/ingreso"
+        android:targetPackage="com.sanquincena"
+        android:targetClass="com.sanquincena.MainActivity" />
+    <categories android:name="android.shortcut.conversation" />
+  </shortcut>
+  <shortcut
+      android:shortcutId="escanear"
+      android:enabled="true"
+      android:icon="@drawable/sq_shortcut_escanear"
+      android:shortcutShortLabel="@string/sq_shortcut_escanear"
+      android:shortcutLongLabel="@string/sq_shortcut_escanear_long">
+    <intent
+        android:action="android.intent.action.VIEW"
+        android:data="sanquincena://shortcut/escanear"
+        android:targetPackage="com.sanquincena"
+        android:targetClass="com.sanquincena.MainActivity" />
+    <categories android:name="android.shortcut.conversation" />
+  </shortcut>
+  <shortcut
+      android:shortcutId="cierre"
+      android:enabled="true"
+      android:icon="@drawable/sq_shortcut_cierre"
+      android:shortcutShortLabel="@string/sq_shortcut_cierre"
+      android:shortcutLongLabel="@string/sq_shortcut_cierre_long">
+    <intent
+        android:action="android.intent.action.VIEW"
+        android:data="sanquincena://shortcut/cierre"
+        android:targetPackage="com.sanquincena"
+        android:targetClass="com.sanquincena.MainActivity" />
+    <categories android:name="android.shortcut.conversation" />
+  </shortcut>
+</shortcuts>

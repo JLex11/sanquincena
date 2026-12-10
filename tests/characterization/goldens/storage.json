@@ -258,7 +258,8 @@
       "experienceChosen": false,
       "onboardingDismissed": false,
       "remindersEnabled": false,
-      "hideAmountsInNotifications": false
+      "hideAmountsInNotifications": false,
+      "liveActivitiesEnabled": false
     },
     "preferencesInvalid": {
       "themeMode": "auto",
@@ -268,7 +269,8 @@
       "experienceChosen": false,
       "onboardingDismissed": false,
       "remindersEnabled": false,
-      "hideAmountsInNotifications": false
+      "hideAmountsInNotifications": false,
+      "liveActivitiesEnabled": false
     },
     "preferencesRoundTrip": {
       "themeMode": "dark",
@@ -278,7 +280,8 @@
       "experienceChosen": true,
       "onboardingDismissed": false,
       "remindersEnabled": false,
-      "hideAmountsInNotifications": false
+      "hideAmountsInNotifications": false,
+      "liveActivitiesEnabled": false
     },
     "profileName": {
       "saved": "Nombre Nombre Nombre Nombre Nombre Nombre Nombre",

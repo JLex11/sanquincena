@@ -490,6 +490,13 @@ export function FinancialStoreProvider({
     [commitPreferences],
   )
 
+  const setLiveActivitiesEnabled = useCallback(
+    (enabled: boolean) => {
+      commitPreferences((prev) => ({ ...prev, liveActivitiesEnabled: enabled }))
+    },
+    [commitPreferences],
+  )
+
   const dismissOnboarding = useCallback(() => {
     commitPreferences((prev) => ({ ...prev, onboardingDismissed: true }))
   }, [commitPreferences])
@@ -1923,6 +1930,7 @@ export function FinancialStoreProvider({
       setPayCycleDays,
       setBudgets,
       setReminderSettings,
+      setLiveActivitiesEnabled,
       dismissOnboarding,
       dismissClosing,
       completeOnboarding,
@@ -1988,6 +1996,7 @@ export function FinancialStoreProvider({
       setPayCycleDays,
       setBudgets,
       setReminderSettings,
+      setLiveActivitiesEnabled,
       dismissOnboarding,
       dismissClosing,
       completeOnboarding,

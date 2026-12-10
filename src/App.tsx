@@ -16,6 +16,7 @@ import {
 } from './state/financialSelectors'
 import { HomeWidgetSync } from './state/HomeWidgetSync'
 import { InboxProvider } from './state/InboxStore'
+import { LiveActivitySync } from './state/LiveActivitySync'
 import { MessageInboxSync } from './state/MessageInboxSync'
 import { clearMovementRegistry } from './state/movementRegistry'
 import { ReceiptProvider, useReceipts } from './state/ReceiptStore'
@@ -212,6 +213,7 @@ export function App() {
               <MessageInboxSync />
               <SystemAssistantSync />
               <HomeWidgetSync />
+              <LiveActivitySync />
               <AppContent />
             </AppKeyboardInsetProvider>
           </ReceiptProvider>

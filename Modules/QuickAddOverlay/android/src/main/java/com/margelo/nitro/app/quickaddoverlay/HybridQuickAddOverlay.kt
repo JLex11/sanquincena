@@ -118,6 +118,16 @@ class HybridQuickAddOverlay : HybridQuickAddOverlaySpec() {
     QuickAddOverlayResumeBridge.clear()
   }
 
+  override fun takePendingShortcutAction(): String = ShortcutBridge.takePending(context)
+
+  override fun setOnShortcutFired(callback: Callback<() -> Unit>) {
+    ShortcutBridge.addCallback(callback)
+  }
+
+  override fun clearOnShortcutFired() {
+    ShortcutBridge.clearCallbacks()
+  }
+
   companion object : HybridQuickAddOverlaySpec.Companion {
     override fun constructor() = HybridQuickAddOverlay()
   }

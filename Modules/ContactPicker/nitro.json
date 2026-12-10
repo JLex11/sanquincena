@@ -1,0 +1,12 @@
+{
+  "environment": "bare",
+  "cxxNamespace": ["app", "contactpicker"],
+  "apple": {
+    "moduleName": "ContactPicker"
+  },
+  "android": {
+    "namespace": ["app", "contactpicker"],
+    "cxxLibName": "ContactPicker"
+  },
+  "ignorePaths": ["**/node_modules", "**/.build", "**/.swiftpm"]
+}

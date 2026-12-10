@@ -1,10 +1,16 @@
+import { Reminders } from 'app-reminders'
 import { useNavigation } from 'nitro-ui-navigation'
 import { Text, View } from 'nitro-ui-renderer'
+import { useEffect, useMemo, useState } from 'react'
 import { Badge, Button, Card, SheetFormLayout, ToggleSwitch } from '../../components/ui'
 import { formatSpanishDate } from '../../domain/format'
 import type { ReminderKind } from '../../domain/reminders'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
-import { useFinancialActions, useReminderPlan } from '../../state/financialSelectors'
+import {
+  useFinancialActions,
+  useLiveActivitiesEnabled,
+  useReminderPlan,
+} from '../../state/financialSelectors'
 import { useReminderPermission } from '../../state/useReminderPermission'
 import { useTheme } from '../../theme/tokens'
 
@@ -26,7 +32,28 @@ function kindTone(kind: ReminderKind): 'primary' | 'warning' | 'neutral' | 'erro
 export function RecordatoriosSheet() {
   const navigation = useNavigation<StackNavigationProp<RootStackParamList, 'RecordatoriosSheet'>>()
   const { reminders, enabled, hideAmounts } = useReminderPlan()
-  const { setReminderSettings } = useFinancialActions()
+  const { setReminderSettings, setLiveActivitiesEnabled } = useFinancialActions()
+  const liveEnabled = useLiveActivitiesEnabled()
+  const [liveState, setLiveState] = useState({ supported: false, canPost: false })
+  const liveReminders = useMemo(() => {
+    try {
+      return new Reminders()
+    } catch {
+      return null
+    }
+  }, [])
+  const refreshLiveState = () => {
+    if (liveReminders === null) return
+    try {
+      setLiveState({
+        supported: liveReminders.isSupported() && liveReminders.isLiveSupported(),
+        canPost: liveReminders.canPostLiveUpdates(),
+      })
+    } catch {
+      setLiveState({ supported: false, canPost: false })
+    }
+  }
+  useEffect(refreshLiveState, [liveReminders])
   const { permission, request, openSettings } = useReminderPermission()
   const { colors, spacing, typography } = useTheme()
 
@@ -143,6 +170,70 @@ export function RecordatoriosSheet() {
               accessibilityLabel="Ocultar montos en recordatorios"
             />
           </View>
+
+          {liveState.supported ? (
+            <View layout={{ gap: spacing.xs }}>
+              <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+              <View
+                layout={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: spacing.md,
+                }}
+              >
+                <View layout={{ flex: 1, gap: spacing.xxs }}>
+                  <Text
+                    color={colors.onSurface}
+                    fontSize={typography.titleMd.fontSize}
+                    lineHeight={typography.titleMd.lineHeight}
+                    fontWeight={typography.titleMd.fontWeight}
+                  >
+                    Avisos fijados en pantalla
+                  </Text>
+                  <Text
+                    color={colors.onSurfaceVariant}
+                    fontSize={typography.bodySm.fontSize}
+                    lineHeight={typography.bodySm.lineHeight}
+                  >
+                    Cuenta regresiva del pago de hoy y progreso del cierre, visibles sin abrir la
+                    app.
+                  </Text>
+                </View>
+                <ToggleSwitch
+                  value={liveEnabled}
+                  onValueChange={(value) => {
+                    setLiveActivitiesEnabled(value)
+                    refreshLiveState()
+                  }}
+                  accessibilityLabel="Avisos fijados en pantalla"
+                />
+              </View>
+              {liveEnabled && !liveState.canPost ? (
+                <View layout={{ gap: spacing.xs }}>
+                  <Text
+                    color={colors.onSurfaceVariant}
+                    fontSize={typography.bodySm.fontSize}
+                    lineHeight={typography.bodySm.lineHeight}
+                  >
+                    El sistema tiene desactivados los avisos fijados para SanQuincena.
+                  </Text>
+                  <Button
+                    title="Permitir en ajustes"
+                    variant="tonal"
+                    size="sm"
+                    onPress={() => {
+                      try {
+                        liveReminders?.openLiveUpdateSettings()
+                      } catch {
+                        // Older native build: nothing to open.
+                      }
+                    }}
+                  />
+                </View>
+              ) : null}
+            </View>
+          ) : null}
         </Card>
 
         {!enabled ? (

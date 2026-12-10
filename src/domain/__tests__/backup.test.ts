@@ -296,6 +296,7 @@ describe('backup', () => {
       onboardingDismissed: false,
       remindersEnabled: false,
       hideAmountsInNotifications: false,
+      liveActivitiesEnabled: true,
     }
     const result = importBackupJson(exportBackupJson(state, prefs))
 

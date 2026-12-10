@@ -8,6 +8,7 @@
         "app-accessibilitycontrol": "workspace:*",
         "app-backdropblur": "workspace:*",
         "app-backupfiles": "workspace:*",
+        "app-contactpicker": "workspace:*",
         "app-haptics": "workspace:*",
         "app-homewidget": "workspace:*",
         "app-messageinbox": "workspace:*",
@@ -49,6 +50,13 @@
     },
     "Modules/BackupFiles": {
       "name": "app-backupfiles",
+      "version": "0.0.0",
+      "dependencies": {
+        "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
+      },
+    },
+    "Modules/ContactPicker": {
+      "name": "app-contactpicker",
       "version": "0.0.0",
       "dependencies": {
         "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
@@ -296,6 +304,8 @@
     "app-backdropblur": ["app-backdropblur@workspace:Modules/BackdropBlur"],
 
     "app-backupfiles": ["app-backupfiles@workspace:Modules/BackupFiles"],
+
+    "app-contactpicker": ["app-contactpicker@workspace:Modules/ContactPicker"],
 
     "app-haptics": ["app-haptics@workspace:Modules/Haptics"],
 

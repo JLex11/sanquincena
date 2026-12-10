@@ -8,10 +8,14 @@ import type { FinancialState, Receivable } from './types'
 
 export function saveReceivableDetails(
   id: string,
-  input: Pick<Receivable, 'debtor' | 'title' | 'amount' | 'expectedDateISO' | 'collected'>,
+  input: Pick<
+    Receivable,
+    'debtor' | 'contactPhone' | 'title' | 'amount' | 'expectedDateISO' | 'collected'
+  >,
   existing?: Receivable,
 ): Receivable {
-  return {
+  const contactPhone = input.contactPhone?.trim()
+  const saved: Receivable = {
     ...existing,
     id,
     debtor: input.debtor,
@@ -21,12 +25,20 @@ export function saveReceivableDetails(
     includedInProjection: true,
     collected: input.collected,
   }
+  // An empty phone clears a previously captured one instead of leaking it
+  // through the ...existing spread above.
+  if (contactPhone) saved.contactPhone = contactPhone
+  else delete saved.contactPhone
+  return saved
 }
 
 export function upsertReceivableInState(
   state: FinancialState,
   id: string,
-  input: Pick<Receivable, 'debtor' | 'title' | 'amount' | 'expectedDateISO' | 'collected'>,
+  input: Pick<
+    Receivable,
+    'debtor' | 'contactPhone' | 'title' | 'amount' | 'expectedDateISO' | 'collected'
+  >,
   options?: { deductFromOperating?: boolean; todayISO?: string },
 ): { state: FinancialState; receivable: Receivable } {
   const existing = state.receivables.find((receivable) => receivable.id === id)

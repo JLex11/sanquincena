@@ -14,7 +14,12 @@ class ReminderBootReceiver : BroadcastReceiver() {
       Intent.ACTION_BOOT_COMPLETED,
       Intent.ACTION_MY_PACKAGE_REPLACED,
       "android.intent.action.QUICKBOOT_POWERON",
-      -> ReminderScheduler.reschedule(context)
+      -> {
+        ReminderScheduler.reschedule(context)
+        // Live surfaces do not survive reboot either: re-post today's state
+        // (if any) and re-arm its refresh/end alarms from persisted prefs.
+        ReminderLive.restore(context)
+      }
     }
   }
 }

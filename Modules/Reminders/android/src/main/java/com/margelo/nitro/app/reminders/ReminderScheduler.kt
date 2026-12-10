@@ -65,7 +65,7 @@ object ReminderScheduler {
     )
   }
 
-  private fun createChannelIfMissing(
+  fun createChannelIfMissing(
     manager: NotificationManager,
     id: String,
     name: String,

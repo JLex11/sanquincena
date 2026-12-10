@@ -21,4 +21,7 @@ final class HybridMessageInbox: HybridMessageInboxSpec {
   func requestSmsPermission() {}
 
   func setSmsCaptureEnabled(enabled: Bool) {}
+  func takeSharedTexts() -> String { "[]" }
+  func setOnSharedTextsAvailable(callback: @escaping () -> Void) {}
+  func clearOnSharedTextsAvailable() {}
 }

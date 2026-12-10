@@ -1,5 +1,6 @@
 import { useNavigation, useRoute } from 'nitro-ui-navigation'
 import { Text, View } from 'nitro-ui-renderer'
+import { useEffect, useRef } from 'react'
 import { Badge, Button, Card, SheetFormLayout } from '../../components/ui'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { payCycleCopy } from '../../domain/payCycle'
@@ -11,6 +12,9 @@ import type {
   StackNavigationProp,
 } from '../../navigation/types'
 import { useClosingSummary, useFinancialActions, usePayCycle } from '../../state/financialSelectors'
+import { useInbox } from '../../state/InboxStore'
+import { clearClosingLiveSession, setClosingLiveSession } from '../../state/liveSession'
+import { useReceipts } from '../../state/ReceiptStore'
 import { useTheme } from '../../theme/tokens'
 
 const DEEP_LINK_DELAY_MS = 180
@@ -61,6 +65,41 @@ export function CierreQuincenaSheet() {
   const { dismissClosing } = useFinancialActions()
   const { colors, spacing, typography } = useTheme()
   const summary = closing.summary
+  const { pendingCount: inboxPending } = useInbox()
+  const { openCount: receiptsOpen } = useReceipts()
+  const liveTotalRef = useRef<number | null>(null)
+  const liveActivePeriodRef = useRef<string | null>(null)
+  const summaryReady = summary !== null && summary.periodKey === route.params.periodKey
+  const liveCountsRef = useRef({ inboxPending, receiptsOpen })
+  liveCountsRef.current = { inboxPending, receiptsOpen }
+  const liveSummaryRef = useRef(summary)
+  liveSummaryRef.current = summary
+
+  // Opt-in live surface: capture the pending total when this closing session
+  // starts so LiveActivitySync can publish draining progress until unmount.
+  // Counts keep flowing through the sync's own hooks; this effect only marks
+  // the session window.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: summaryReady is a deliberate activation trigger when the summary arrives after mount.
+  useEffect(() => {
+    const current = liveSummaryRef.current
+    if (current === null || current.periodKey !== route.params.periodKey) return
+    // Recapture the total when the period changes under a mounted sheet, and
+    // activate also when the summary only becomes ready after first mount
+    // (summaryReady flips the dependency).
+    if (liveActivePeriodRef.current !== current.periodKey) {
+      liveActivePeriodRef.current = current.periodKey
+      liveTotalRef.current =
+        liveCountsRef.current.inboxPending +
+        liveCountsRef.current.receiptsOpen +
+        current.pendingCount
+    }
+    setClosingLiveSession({
+      active: true,
+      periodKey: current.periodKey,
+      totalAtMount: liveTotalRef.current ?? 0,
+    })
+    return () => clearClosingLiveSession(current.periodKey)
+  }, [route.params.periodKey, summaryReady])
 
   const close = () => navigation.goBack()
 
