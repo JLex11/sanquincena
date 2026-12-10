@@ -28,6 +28,11 @@ export interface SafeToSpendResult {
 
 export const TIGHT_AVAILABLE_COP = 50_000
 
+/** Canonical status bands for an available amount; Hoy, the widget and future days share this. */
+export function statusForAvailable(available: number): SafeToSpendStatus {
+  return available < 0 ? 'short' : available < TIGHT_AVAILABLE_COP ? 'tight' : 'ok'
+}
+
 export interface SafeToSpendInput {
   state: FinancialState
   events: readonly TimelineEvent[]
@@ -69,8 +74,7 @@ export function computeSafeToSpend(input: SafeToSpendInput): SafeToSpendResult {
   const committed = outflows.reduce((sum, item) => sum + item.amount, 0)
   const available = totalBalance - goalReserved - floor - committed
   const perDay = cycle.daysUntilNextPayday > 0 ? available / cycle.daysUntilNextPayday : available
-  const status: SafeToSpendStatus =
-    available < 0 ? 'short' : available < TIGHT_AVAILABLE_COP ? 'tight' : 'ok'
+  const status = statusForAvailable(available)
 
   return {
     totalBalance,

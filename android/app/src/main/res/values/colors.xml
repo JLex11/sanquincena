@@ -1,17 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <!-- Superficie oscura del widget: se lee igual sobre fondos claros y oscuros. -->
-  <color name="sq_widget_surface">#F41C2421</color>
-  <color name="sq_widget_surface_end">#F4111715</color>
-  <color name="sq_widget_outline">#29FFFFFF</color>
-  <color name="sq_widget_divider">#1FFFFFFF</color>
+  <!-- Superficie clara del widget (modo día); values-night/colors.xml trae la oscura.
+       El proveedor lee estos colores por recurso, así el gráfico sigue el tema solo. -->
+  <color name="sq_widget_surface">#F6FFFFFF</color>
+  <color name="sq_widget_surface_end">#F0F6F1</color>
+  <color name="sq_widget_outline">#1A10231B</color>
+  <color name="sq_widget_divider">#1410231B</color>
 
-  <color name="sq_widget_text_primary">#FFFFFFFF</color>
-  <color name="sq_widget_text_secondary">#B3FFFFFF</color>
-  <color name="sq_widget_text_muted">#80FFFFFF</color>
+  <color name="sq_widget_text_primary">#FF0F1B15</color>
+  <color name="sq_widget_text_secondary">#B34A5D55</color>
+  <color name="sq_widget_text_muted">#804A5D55</color>
 
-  <color name="sq_widget_status_ok">#3DDC97</color>
-  <color name="sq_widget_status_tight">#F5A524</color>
-  <color name="sq_widget_status_short">#FF6B6B</color>
-  <color name="sq_widget_status_none">#8C9A94</color>
+  <color name="sq_widget_status_ok">#0B8A5F</color>
+  <color name="sq_widget_status_tight">#B45309</color>
+  <color name="sq_widget_status_short">#D92D20</color>
+  <color name="sq_widget_status_none">#718079</color>
 </resources>

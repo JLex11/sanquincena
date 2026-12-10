@@ -144,10 +144,21 @@ index 44988961e12071ae61d2d0ecf7f1a077c1dc3af8..a5ff08d5fcf958b54694aa08bfba6b84
 +  }
  }
 diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridImageLoader.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridImageLoader.kt
-index 67be641dc73cf6a3f6942ca5813f5de2caefb05b..06f2ea98697b1bf94c378d3ebd71c6a12ae0cec9 100644
+index 67be641dc73cf6a3f6942ca5813f5de2caefb05b..0b291aff148dcc884d5748a51366dd770cd197d9 100644
 --- a/android/src/main/java/com/margelo/nitro/renderer/HybridImageLoader.kt
 +++ b/android/src/main/java/com/margelo/nitro/renderer/HybridImageLoader.kt
-@@ -166,7 +166,13 @@ private constructor(
+@@ -118,6 +118,10 @@ private constructor(
+   }
+ 
+   internal fun requestImage(forView: HybridImageViewSpec, clearOnMiss: Boolean) {
++    // During Activity recreation (e.g. a system theme change) the retained
++    // runtime is inactive while old fragments tear down; asking it for an
++    // image then throws instead of loading. The new session re-requests.
++    if (!RuntimeResources.isActive) return
+     val size = if (forView.decodeSize != ImageDecodeSize.ORIGINAL && forView.resizeMode != ResizeMode.CENTER) {
+       val view = forView.nativeState.view
+       if (view.width <= 0 || view.height <= 0) {
+@@ -166,7 +170,13 @@ private constructor(
  
    override fun dropImage(forView: HybridImageViewSpec) {
      cancelRequest(forView)

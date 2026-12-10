@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- Superficie oscura del widget en modo noche: se lee igual sobre fondos claros y oscuros. -->
+  <color name="sq_widget_surface">#F41C2421</color>
+  <color name="sq_widget_surface_end">#F4111715</color>
+  <color name="sq_widget_outline">#29FFFFFF</color>
+  <color name="sq_widget_divider">#1FFFFFFF</color>
+
+  <color name="sq_widget_text_primary">#FFFFFFFF</color>
+  <color name="sq_widget_text_secondary">#B3FFFFFF</color>
+  <color name="sq_widget_text_muted">#80FFFFFF</color>
+
+  <color name="sq_widget_status_ok">#3DDC97</color>
+  <color name="sq_widget_status_tight">#F5A524</color>
+  <color name="sq_widget_status_short">#FF6B6B</color>
+  <color name="sq_widget_status_none">#8C9A94</color>
+</resources>

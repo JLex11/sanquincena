@@ -3,7 +3,11 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { buildHomeWidgetSnapshot } from '../domain/homeWidget'
 import { afterFirstPaint } from './afterFirstPaint'
 import {
+  useCommitments,
+  useFinancialPreferences,
   useFinancialState,
+  usePayCycle,
+  useProjection,
   useSafeToSpend,
   useStateRevision,
   useTodayISO,
@@ -27,6 +31,10 @@ export function HomeWidgetSync() {
   const safe = useSafeToSpend()
   const stateRevision = useStateRevision()
   const todayISO = useTodayISO()
+  const preferences = useFinancialPreferences()
+  const projection = useProjection()
+  const commitments = useCommitments()
+  const cycle = usePayCycle()
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: todayISO is a deliberate clock trigger so "Actualizado" refreshes even when the amounts did not change.
   const payloadInfo = useMemo(() => {
@@ -36,6 +44,17 @@ export function HomeWidgetSync() {
       daysUntilNextPayday: safe.daysUntilNextPayday,
       nextPaydayISO: safe.nextPaydayISO,
       status: safe.status,
+      hideAmounts: preferences.hideAmountsInNotifications ?? false,
+      todayISO,
+      points: projection.points,
+      commitments,
+      goalPocketIds: (state.goals ?? []).filter((goal) => goal.status === 'active').map((goal) => goal.pocketId),
+      goalReserved: safe.goalReserved,
+      floor: safe.floor,
+      committed: safe.committed,
+      previousPaydayISO: cycle.previousPaydayISO,
+      upcomingPaydaysISO: cycle.upcomingPaydaysISO,
+      previousPaydaysISO: cycle.previousPaydaysISO,
     })
     return {
       json: JSON.stringify(snapshot),
@@ -44,11 +63,22 @@ export function HomeWidgetSync() {
       key: JSON.stringify({ ...snapshot, updatedAtText: '' }),
     }
   }, [
+    commitments,
+    cycle.nextPaydayISO,
+    cycle.previousPaydayISO,
+    cycle.previousPaydaysISO,
+    cycle.upcomingPaydaysISO,
+    preferences.hideAmountsInNotifications,
+    projection.points,
+    safe.committed,
     safe.daysUntilNextPayday,
+    safe.floor,
+    safe.goalReserved,
     safe.nextPaydayISO,
     safe.perDay,
     safe.status,
     safe.totalBalance,
+    state.goals,
     todayISO,
   ])
 

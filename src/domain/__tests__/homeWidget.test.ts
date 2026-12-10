@@ -1,10 +1,13 @@
 import { describe, expect, test } from 'bun:test'
+import type { Commitment } from '../commitments'
 import {
   buildHomeWidgetSnapshot,
   HOME_WIDGET_SCHEMA_VERSION,
+  normalizedChartSeries,
   type HomeWidgetSnapshotInput,
 } from '../homeWidget'
 import type { SafeToSpendStatus } from '../safeToSpend'
+import type { DailyProjectionPoint } from '../types'
 
 const NOW = new Date(2026, 11, 8, 9, 5)
 
@@ -21,9 +24,9 @@ function input(overrides: Partial<HomeWidgetSnapshotInput> = {}): HomeWidgetSnap
 }
 
 describe('buildHomeWidgetSnapshot', () => {
-  test('builds the frozen V1 payload used by Kotlin', () => {
+  test('builds the frozen V2 payload used by Kotlin', () => {
     expect(buildHomeWidgetSnapshot(input())).toEqual({
-      schemaVersion: 1,
+      schemaVersion: 2,
       perDayText: '$12.345',
       perDayCaption: 'por día',
       totalText: '$4,8M',
@@ -33,6 +36,11 @@ describe('buildHomeWidgetSnapshot', () => {
       statusTone: 'ok',
       updatedAtText: 'Actualizado 09:05',
       hideAmounts: false,
+      chart: [],
+      cycleProgressPct: 0,
+      nextPayments: [],
+      breakdownLines: [],
+      future: [],
     })
   })
 
@@ -49,6 +57,11 @@ describe('buildHomeWidgetSnapshot', () => {
         'statusTone',
         'updatedAtText',
         'hideAmounts',
+        'chart',
+        'cycleProgressPct',
+        'nextPayments',
+        'breakdownLines',
+        'future',
       ].sort(),
     )
   })
@@ -147,9 +160,129 @@ describe('buildHomeWidgetSnapshot', () => {
     )
   })
 
-  test('stamps the V1 schema version', () => {
-    expect(HOME_WIDGET_SCHEMA_VERSION).toBe(1)
+  function point(dateISO: string, total: number, pocketBalances: Record<string, number> = {}): DailyProjectionPoint {
+    return { dateISO, operatingBalance: total, remuneratedBalance: 0, pocketBalances, total, belowFloor: false }
+  }
+
+  function commitment(overrides: Partial<Commitment> = {}): Commitment {
+    return {
+      id: 'c1',
+      key: 'k1',
+      dateISO: '2026-12-18',
+      scheduledDateISO: '2026-12-18',
+      title: 'Arriendo',
+      category: 'Vivienda',
+      amount: 900000,
+      direction: 'out',
+      source: 'rule',
+      status: 'pending',
+      pocketId: 'operating',
+      ...overrides,
+    }
+  }
+
+  test('stamps the V2 schema version', () => {
+    expect(HOME_WIDGET_SCHEMA_VERSION).toBe(2)
     expect(buildHomeWidgetSnapshot(input()).schemaVersion).toBe(HOME_WIDGET_SCHEMA_VERSION)
-    expect(JSON.parse(JSON.stringify(buildHomeWidgetSnapshot(input()))).schemaVersion).toBe(1)
+    expect(JSON.parse(JSON.stringify(buildHomeWidgetSnapshot(input()))).schemaVersion).toBe(2)
+  })
+
+  test('normalizes the chart series and rejects flat or short ones', () => {
+    expect(normalizedChartSeries([100, 50, 80, 20])).toEqual([100, 38, 75, 0])
+    expect(normalizedChartSeries([5, 5, 5])).toEqual([])
+    expect(normalizedChartSeries([1, 2])).toEqual([])
+    expect(normalizedChartSeries([100, Number.NaN, 20, 60])).toEqual([100, 0, 50])
+  })
+
+  test('builds the chart from projected totals until the next payday', () => {
+    const points = [
+      point('2026-12-08', 1000000),
+      point('2026-12-09', 1000000),
+      point('2026-12-10', 700000),
+      point('2026-12-11', 700000),
+      point('2026-12-12', 400000),
+      point('2026-12-13', 400000),
+    ]
+    const snapshot = buildHomeWidgetSnapshot(input({ points, nextPaydayISO: '2026-12-13' }))
+    // The payday point itself (end-of-day, salary already in) is excluded.
+    expect(snapshot.chart).toEqual([100, 100, 50, 50, 0])
+  })
+
+  test('lists the next payments soonest first, skipping non-cash and paid ones', () => {
+    const snapshot = buildHomeWidgetSnapshot(
+      input({
+        commitments: [
+          commitment({ id: 'a', title: 'Arriendo', amount: 900000, dateISO: '2026-12-18', scheduledDateISO: '2026-12-18' }),
+          commitment({ id: 'b', title: 'Salario', direction: 'in', amount: 3000000 }),
+          commitment({ id: 'c', title: 'Luz', amount: 120000, dateISO: '2026-12-10', scheduledDateISO: '2026-12-10' }),
+          commitment({ id: 'd', title: 'Pagado', status: 'paid', dateISO: '2026-12-09', scheduledDateISO: '2026-12-09' }),
+          commitment({ id: 'e', title: 'Compra', source: 'card_purchase', dateISO: '2026-12-08', scheduledDateISO: '2026-12-08' }),
+          commitment({ id: 'f', title: 'Meta', pocketId: 'goal-pocket', dateISO: '2026-12-09', scheduledDateISO: '2026-12-09' }),
+        ],
+        goalPocketIds: ['goal-pocket'],
+      }),
+    )
+    expect(snapshot.nextPayments).toEqual([
+      { amountText: '$120K', detailText: 'Luz · 10 Dic' },
+      { amountText: '$900K', detailText: 'Arriendo · 18 Dic' },
+    ])
+  })
+
+  test('computes cycle progress and breakdown lines', () => {
+    const snapshot = buildHomeWidgetSnapshot(
+      input({ previousPaydayISO: '2026-12-01', goalReserved: 1200000, floor: 200000, committed: 900000 }),
+    )
+    expect(snapshot.cycleProgressPct).toBe(24)
+    expect(snapshot.breakdownLines).toEqual([
+      'Metas apartadas −$1,2M',
+      'Tu colchón −$200K',
+      'Pagos antes del pago −$900K',
+    ])
+  })
+
+  test('precomputes future days across a payday without new movements', () => {
+    const points: DailyProjectionPoint[] = []
+    for (let day = 11; day <= 20; day += 1) {
+      points.push(point(`2026-12-${String(day).padStart(2, '0')}`, day >= 16 ? 2000000 : 1000000, { goal: 100000 }))
+    }
+    const snapshot = buildHomeWidgetSnapshot(
+      input({
+        now: new Date(2026, 11, 11, 9, 0),
+        todayISO: '2026-12-11',
+        nextPaydayISO: '2026-12-15',
+        points,
+        commitments: [
+          commitment({ title: 'Arriendo', amount: 250000, dateISO: '2026-12-20', scheduledDateISO: '2026-12-20' }),
+        ],
+        goalPocketIds: ['goal'],
+        floor: 100000,
+        upcomingPaydaysISO: ['2026-12-15', '2026-12-30'],
+        previousPaydaysISO: ['2026-12-01'],
+      }),
+    )
+    expect(snapshot.future).toHaveLength(6)
+    const afterPayday = snapshot.future.find((day) => day.dateISO === '2026-12-16')
+    expect(afterPayday?.paydayText).toBe('Próximo pago: 30 Dic')
+    expect(afterPayday?.daysText).toBe('14 días')
+    expect(afterPayday?.perDayText).toBe('$110.714')
+    expect(afterPayday?.statusTone).toBe('ok')
+  })
+
+  test('hiding amounts drops the chart and masks payments and breakdown', () => {
+    const snapshot = buildHomeWidgetSnapshot(
+      input({
+        hideAmounts: true,
+        points: [point('2026-12-08', 1000000), point('2026-12-09', 500000), point('2026-12-10', 100000)],
+        nextPaydayISO: '2026-12-10',
+        commitments: [commitment()],
+        goalReserved: 100000,
+        floor: 50000,
+        committed: 200000,
+      }),
+    )
+    expect(snapshot.chart).toEqual([])
+    expect(snapshot.nextPayments[0]?.amountText).toBe('•••••')
+    expect(snapshot.nextPayments[0]?.detailText).toContain('Arriendo')
+    expect(snapshot.breakdownLines[0]).toContain('•••••')
   })
 })
