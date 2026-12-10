@@ -51,7 +51,7 @@ No cargues skills de Argent para trabajo que no toca la UI. “Por si acaso” c
 
 ## Protocolo mínimo
 
-1. `list-devices` una vez; prefiere `HUQ8TK8DKZJBAQTW` y usa `emulator-5554` como fallback.
+1. `list-devices` una vez (solo lectura, sin lock). Usa **solo el serial asignado en tu encargo**; si no te asignaron uno, elige uno libre y adquiere su lock antes de tocar la UI: `bun run device:lock acquire --serial <serial>`. Si sale `BLOQUEADO` (exit 3), no toques ese dispositivo —ni por Argent ni por `adb`— y reporta `blocked` con la sesión dueña. No hay dispositivo "preferido" por defecto: dos agentes con el mismo serial se pisan siempre.
 2. Carga `argent-device-interact` antes de la primera acción de UI (y solo si vas a tocar UI).
 3. Abre o relanza con `launch-app` / `restart-app`; no uses `home`/`back` en bucle ni `adb shell am`.
 4. Las acciones ya devuelven árbol: no llames `describe` después de cada toque.
@@ -59,7 +59,7 @@ No cargues skills de Argent para trabajo que no toca la UI. “Por si acaso” c
 6. Toca el campo antes de escribir; `keyboard` por defecto. `paste` solo para OTP/textos largos o para el composer del asistente, que pierde caracteres con `keyboard` (verifica el valor).
 7. Capturas: `includeImageInContext:false` + `out`; compara con `screenshot-diff` o `snapshot:`.
 8. Si repites 3+ pasos, graba; si el flujo es estable, conviértelo en fragmento `run:`.
-9. Un solo agente usa el dispositivo a la vez.
+9. Un solo agente por serial, con lock: el heartbeat lo renueva cada `argent:guard` (antes de cada bloque de UI); si caduca (TTL 300 s) y otro agente adquiere el lock, tu siguiente guard fallará y debes parar. Pasa el serial explícito (`--device`/`deviceId`/`adb -s`) en cada llamada. Al terminar: `release-device` de Argent + `bun run device:lock release`. Para paralelizar QA, un serial por agente (emulador, POCO `HUQ8TK8DKZJBAQTW` o un AVD clonado).
 10. No detengas el tool-server, el emulador ni un dev server del usuario.
 11. Antes de cada bloque de UI, `bun run argent:guard`; si falla, para y corrige el flujo.
 

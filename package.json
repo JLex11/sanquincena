@@ -41,7 +41,8 @@
     "bench": "bun benchmarks/run-all.ts",
     "icons:sync": "bun scripts/sync-icons.ts",
     "icons:check": "bun scripts/sync-icons.ts --check",
-    "argent:guard": "bun scripts/argent-guard.mjs"
+    "argent:guard": "bun scripts/argent-guard.mjs",
+    "device:lock": "bun scripts/device-lock.mjs"
   },
   "patchedDependencies": {
     "nitro-mmkv@0.5.0": "patches/nitro-mmkv@0.5.0.patch",

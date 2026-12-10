@@ -10,8 +10,18 @@
 | `sleep` explícito | Warning (error con `--strict`) | Debe ser `await-ui-element` o `await-screen-idle`. |
 | `adb shell input tap/swipe` | Warning | Debe ser `gesture-tap`/`gesture-swipe` con frames del árbol. |
 | `describe` inmediatamente después de una acción con árbol | Warning | Probablemente estás releyendo lo que ya tienes. |
+| Llamadas Argent/`adb` a un serial sin `device-lock` propio (o con el serial equivocado) | **Error** | Dos sesiones sobre el mismo dispositivo se pisan: taps perdidos, pantallas ajenas y evidencia inválida. Cada agente usa un único serial asignado y con lock. |
 
 ## Uso
+
+```sh
+# Lock del dispositivo ANTES de la primera acción de UI (un serial por agente)
+bun run device:lock acquire --serial emulator-5554
+bun run device:lock status          # quién tiene cada serial
+bun run device:lock release         # al terminar (tras release-device de Argent)
+```
+
+El lock vive en `/tmp/opencode/device-locks/<serial>/owner.json` (directorio atómico por serial, compartido entre sesiones). TTL por defecto 300 s: cada `argent:guard` renueva el heartbeat de los locks de tu sesión. Si tu lock caduca y otra sesión lo adquiere, tu guard empieza a fallar y debes parar. Si `acquire` sale `BLOQUEADO` (exit 3), reporta `blocked` con la sesión dueña y no toques ese dispositivo ni por `adb`.
 
 ```sh
 # Antes de cada bloque de UI: solo lo nuevo desde el último chequeo
@@ -40,6 +50,7 @@ Si hay errores, el watermark **no avanza**: el mismo rango se vuelve a auditar h
 - **Warning de `sleep`**: cámbialo por una espera de elemento. Si es una animación sin elemento estable, usa `screen-recording` o un `snapshot` de estado, no una pausa fija.
 - **Warning de gesto crudo**: usa `gesture-tap`/`gesture-swipe` con el frame del árbol. Si no hay árbol, es una excepción documentada.
 - **Warning de `describe` tras acción**: normalmente sobra. Si de verdad necesitas el árbol completo, hazlo una vez y sigue.
+- **Error de device-lock**: o no adquiriste el lock (haz `acquire` del serial asignado antes de seguir) o estás usando un serial que no es el tuyo. Nunca "tomo prestado" el emulador de otra sesión: reporta `blocked` y deja que el Lead reencole tu QA.
 
 ## Cuándo no aplica
 

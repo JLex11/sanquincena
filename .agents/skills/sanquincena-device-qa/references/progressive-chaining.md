@@ -25,7 +25,7 @@ No grabes para un chequeo de una sola vez; usa `run-sequence` o la interacción 
 
 ## Fase 1: primera vez manual
 
-1. `list-devices` una vez y elige el dispositivo.
+1. `list-devices` una vez, usa el serial asignado en el encargo y adquiere su lock: `bun run device:lock acquire --serial <serial>` (si está bloqueado, reporta blocked sin tocar el dispositivo).
 2. `launch-app` o `restart-app`; espera la primera pantalla real.
 3. Descubre con `describe` solo cuando no tengas árbol fresco.
 4. Toca el campo antes de `keyboard`; verifica el resultado con el árbol que devuelve la acción.
