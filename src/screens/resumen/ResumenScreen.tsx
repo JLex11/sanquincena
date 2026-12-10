@@ -1,6 +1,5 @@
 import { useNavigation } from 'nitro-ui-navigation'
 import {
-  Image,
   processColor,
   ScrollView,
   ScrollViewContent,
@@ -19,7 +18,7 @@ import {
   useRef,
   useState,
 } from 'react'
-import { icons } from '../../assets/icons'
+import { Icon } from '../../assets/icons'
 import { type ChartScrubReadout, ProjectionChart } from '../../components/ProjectionChart'
 import {
   Badge,
@@ -223,8 +222,8 @@ function HeroBalanceCard({
                 </Text>
               </View>
             ) : (
-              <Image
-                image={icons.edit}
+              <Icon
+                name="edit"
                 resizeMode="contain"
                 layout={{ width: 14, height: 14 }}
                 style={{ tintColor: colors.primary }}
@@ -598,8 +597,8 @@ export function ResumenScreen() {
               title="Comienza tu proyección financiera"
               description="Inicia con tu saldo bancario real de hoy o carga datos de ejemplo para explorar tu liquidez proyectada a 12 meses."
               icon={
-                <Image
-                  image={icons.resumen}
+                <Icon
+                  name="resumen"
                   layout={{ width: 22, height: 22 }}
                   style={{ tintColor: colors.primary }}
                 />
@@ -859,8 +858,8 @@ export function ResumenScreen() {
                 <View
                   layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flex: 1 }}
                 >
-                  <Image
-                    image={icons.alert}
+                  <Icon
+                    name="alert"
                     layout={{ width: 18, height: 18 }}
                     style={{ tintColor: colors.onWarningContainer }}
                   />
@@ -912,8 +911,8 @@ export function ResumenScreen() {
                 }}
               >
                 <View layout={{ flex: 1, flexDirection: 'row', gap: spacing.xs }}>
-                  <Image
-                    image={icons.check}
+                  <Icon
+                    name="check"
                     layout={{ width: 16, height: 16, marginTop: 3 }}
                     style={{ tintColor: colors.primary }}
                   />

@@ -1,5 +1,5 @@
-import { Image, Text, View } from 'nitro-ui-renderer'
-import { icons } from '../../../assets/icons'
+import { Text, View } from 'nitro-ui-renderer'
+import { Icon } from '../../../assets/icons'
 import { addDaysISO, formatSpanishDate } from '../../../domain/format'
 import { useTheme } from '../../../theme/tokens'
 
@@ -58,8 +58,8 @@ export function ChatHistoryDivider({ label, hint, empty = false }: ChatHistoryDi
         <View
           layout={{ flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}
         >
-          <Image
-            image={icons.timeline}
+          <Icon
+            name="timeline"
             resizeMode="contain"
             layout={{ width: 14, height: 14 }}
             style={{ tintColor: empty ? colors.onSurfaceVariant : colors.primary }}

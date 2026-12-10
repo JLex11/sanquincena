@@ -1,14 +1,7 @@
 import { useNavigation, useRoute } from 'nitro-ui-navigation'
-import {
-  Image,
-  ScrollView,
-  ScrollViewContent,
-  Text,
-  useSafeAreaInsets,
-  View,
-} from 'nitro-ui-renderer'
+import { ScrollView, ScrollViewContent, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import { useEffect, useState } from 'react'
-import { icons } from '../../assets/icons'
+import { Icon } from '../../assets/icons'
 import { Button, EnteringView } from '../../components/ui'
 import type {
   RootStackParamList,
@@ -106,8 +99,8 @@ export function ComprobantesScreen() {
             variant="icon"
             accessibilityLabel="Cerrar comprobantes"
             leftIcon={
-              <Image
-                image={icons.close}
+              <Icon
+                name="close"
                 resizeMode="contain"
                 layout={{ width: 18, height: 18 }}
                 style={{ tintColor: colors.onSurface }}
@@ -201,8 +194,8 @@ export function ComprobantesScreen() {
                 layout={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}
                 style={{ background: colors.primaryContainer, cornerRadius: radii.full }}
               >
-                <Image
-                  image={icons.camera}
+                <Icon
+                  name="camera"
                   resizeMode="contain"
                   layout={{ width: 22, height: 22 }}
                   style={{ tintColor: colors.primary }}

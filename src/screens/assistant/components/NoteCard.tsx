@@ -1,5 +1,5 @@
-import { Image, Text, View } from 'nitro-ui-renderer'
-import { icons } from '../../../assets/icons'
+import { Text, View } from 'nitro-ui-renderer'
+import { Icon } from '../../../assets/icons'
 import { Button } from '../../../components/ui'
 import { hairlineBorderLayout, hairlineBorderStyle, useTheme } from '../../../theme/tokens'
 
@@ -43,8 +43,8 @@ export function NoteCard({ tone = 'neutral', title, body, actionLabel, onAction 
         ...(borderColor ? hairlineBorderStyle(colors, borderColor) : {}),
       }}
     >
-      <Image
-        image={icons.alert}
+      <Icon
+        name="alert"
         resizeMode="contain"
         layout={{ width: 18, height: 18, marginTop: 1 }}
         style={{ tintColor: foreground }}

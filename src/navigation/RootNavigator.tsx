@@ -1,4 +1,3 @@
-import { Platform } from 'nitro-ui-core'
 import {
   createBottomTabNavigator,
   createStackNavigator,
@@ -6,7 +5,7 @@ import {
   NavigationContainer,
 } from 'nitro-ui-navigation'
 import { memo, useState } from 'react'
-import { icons } from '../assets/icons'
+import { getTabIcon } from '../assets/icons'
 import { AppSidebarProvider } from '../components/ui'
 import { AssistantScreen } from '../screens/assistant'
 import {
@@ -190,10 +189,7 @@ function MainTabs() {
         component={HoyStack}
         options={{
           title: 'Hoy',
-          tabBarIcon: Platform.select({
-            ios: { sfSymbol: 'sun.max' },
-            android: icons.resumen,
-          }),
+          tabBarIcon: getTabIcon('hoyTab'),
         }}
       />
       <Tab.Screen
@@ -201,7 +197,7 @@ function MainTabs() {
         component={PlanStack}
         options={{
           title: 'Plan',
-          tabBarIcon: Platform.select({ ios: { sfSymbol: 'calendar' }, android: icons.timeline }),
+          tabBarIcon: getTabIcon('planTab'),
         }}
       />
       <Tab.Screen
@@ -209,10 +205,7 @@ function MainTabs() {
         component={PlataStack}
         options={{
           title: 'Plata',
-          tabBarIcon: Platform.select({
-            ios: { sfSymbol: 'wallet.pass' },
-            android: icons.movements,
-          }),
+          tabBarIcon: getTabIcon('plataTab'),
         }}
       />
     </Tab.Navigator>

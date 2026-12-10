@@ -38,10 +38,13 @@
     "lint": "biome lint .",
     "check": "biome check .",
     "bench": "bun benchmarks/run-all.ts",
+    "icons:sync": "bun scripts/sync-icons.ts",
+    "icons:check": "bun scripts/sync-icons.ts --check",
     "argent:guard": "bun scripts/argent-guard.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",
+    "@phosphor-icons/core": "2.1.1",
     "@types/react": "19.3.0",
     "typescript": "7.0.2"
   },

@@ -1,4 +1,3 @@
-import { icons } from '../../../assets/icons'
 import { FloatingHeader, FloatingIconButton } from '../../../components/ui'
 
 export interface ChatHeaderProps {
@@ -20,13 +19,13 @@ export function ChatHeader({ onClose, onNew, canReset }: ChatHeaderProps) {
       rightContent={
         <>
           <FloatingIconButton
-            icon={icons.plus}
+            icon="plus"
             accessibilityLabel="Nueva conversación"
             disabled={!canReset}
             onPress={onNew}
           />
           <FloatingIconButton
-            icon={icons.close}
+            icon="close"
             accessibilityLabel="Cerrar asistente"
             onPress={onClose}
           />

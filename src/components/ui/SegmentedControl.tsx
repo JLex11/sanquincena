@@ -1,6 +1,6 @@
-import { Image, Text, View, type ViewRef } from 'nitro-ui-renderer'
+import { Text, View, type ViewRef } from 'nitro-ui-renderer'
 import { useLayoutEffect, useRef, useState } from 'react'
-import type { icons } from '../../assets/icons'
+import { Icon, type IconName } from '../../assets/icons'
 import {
   hairlineBorderLayout,
   hairlineBorderStyle,
@@ -15,7 +15,7 @@ import { usePressFeedback } from './usePressFeedback'
 export interface SegmentedOption<T extends string> {
   readonly value: T
   readonly label: string
-  readonly icon?: (typeof icons)[keyof typeof icons]
+  readonly icon?: IconName
 }
 
 export interface SegmentedControlProps<T extends string> {
@@ -102,8 +102,8 @@ function SegmentItem<T extends string>({
       }}
     >
       {option.icon ? (
-        <Image
-          image={option.icon}
+        <Icon
+          name={option.icon}
           resizeMode="contain"
           layout={{ width: 16, height: 16 }}
           style={{ tintColor: selected ? colors.primary : colors.onSurfaceVariant }}

@@ -1,6 +1,6 @@
-import { Image, View, type ViewRef } from 'nitro-ui-renderer'
+import { View, type ViewRef } from 'nitro-ui-renderer'
 import type { RefObject } from 'react'
-import { icons } from '../../../assets/icons'
+import { Icon } from '../../../assets/icons'
 import { Button } from '../../../components/ui'
 import type { ChatCandidate, ChatSlot } from '../../../domain/chat/types'
 import { useTheme } from '../../../theme/tokens'
@@ -121,8 +121,8 @@ export function SuggestionCard({
             cornerRadius: radii.full,
           }}
         >
-          <Image
-            image={icons.check}
+          <Icon
+            name="check"
             resizeMode="contain"
             layout={{ width: 20, height: 20 }}
             style={{ tintColor: canCommit ? colors.onPrimary : colors.onSurfaceVariant }}

@@ -1,6 +1,6 @@
 import { useNavigation } from 'nitro-ui-navigation'
-import { Image, Text, View } from 'nitro-ui-renderer'
-import { icons } from '../../assets/icons'
+import { Text, View } from 'nitro-ui-renderer'
+import { Icon } from '../../assets/icons'
 import { Badge, Button, Card } from '../../components/ui'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
@@ -57,8 +57,8 @@ export function PayrollSummaryCard({ compact = false }: { compact?: boolean }) {
     return (
       <Card variant="low" padding={spacing.lg} layout={{ gap: spacing.sm }}>
         <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-          <Image
-            image={icons.sparkle}
+          <Icon
+            name="sparkle"
             resizeMode="contain"
             layout={{ width: 18, height: 18 }}
             style={{ tintColor: colors.primary }}
@@ -166,16 +166,16 @@ export function PayrollSummaryCard({ compact = false }: { compact?: boolean }) {
           title={`Prestaciones · ${next ? `Próximo ${formatCOP(nextAmount)}` : 'Ver detalle'}`}
           accessibilityLabel={`Prestaciones. ${nextLabel}. Abrir detalle`}
           leftIcon={
-            <Image
-              image={icons.wallet}
+            <Icon
+              name="wallet"
               resizeMode="contain"
               layout={{ width: 16, height: 16 }}
               style={{ tintColor: colors.primary }}
             />
           }
           rightIcon={
-            <Image
-              image={icons.arrow}
+            <Icon
+              name="arrow"
               resizeMode="contain"
               layout={{ width: 14, height: 14 }}
               style={{ tintColor: colors.onSurfaceVariant }}
@@ -199,8 +199,8 @@ export function PayrollSummaryCard({ compact = false }: { compact?: boolean }) {
         }}
       >
         <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flex: 1 }}>
-          <Image
-            image={icons.wallet}
+          <Icon
+            name="wallet"
             resizeMode="contain"
             layout={{ width: 18, height: 18 }}
             style={{ tintColor: colors.primary }}

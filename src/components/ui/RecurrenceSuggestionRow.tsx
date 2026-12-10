@@ -1,5 +1,5 @@
-import { Image, Text, View } from 'nitro-ui-renderer'
-import { icons } from '../../assets/icons'
+import { Text, View } from 'nitro-ui-renderer'
+import { Icon } from '../../assets/icons'
 import { useTheme } from '../../theme/tokens'
 import { Button } from './Button'
 import { Card } from './Card'
@@ -46,8 +46,8 @@ export function RecurrenceSuggestionRow({
         }}
         style={{ background: colors.primaryContainer, cornerRadius: radii.full }}
       >
-        <Image
-          image={icons.sparkle}
+        <Icon
+          name="sparkle"
           resizeMode="contain"
           layout={{ width: 16, height: 16 }}
           style={{ tintColor: colors.primary }}
@@ -87,8 +87,8 @@ export function RecurrenceSuggestionRow({
           <Button
             variant="icon"
             leftIcon={
-              <Image
-                image={icons.close}
+              <Icon
+                name="close"
                 resizeMode="contain"
                 layout={{ width: 16, height: 16 }}
                 style={{ tintColor: colors.onSurfaceVariant }}

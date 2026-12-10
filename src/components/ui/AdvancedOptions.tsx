@@ -1,6 +1,6 @@
-import { Image, Text, View, type ViewRef } from 'nitro-ui-renderer'
+import { Text, View, type ViewRef } from 'nitro-ui-renderer'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { icons } from '../../assets/icons'
+import { Icon } from '../../assets/icons'
 import { useTheme } from '../../theme/tokens'
 import { EnteringView } from './EnteringView'
 import { useAccessibility } from './useAccessibility'
@@ -97,8 +97,8 @@ export function AdvancedOptions({
           ) : null}
         </View>
         <View ref={chevronRef} layout={{ width: 14, height: 14 }}>
-          <Image
-            image={icons.arrow}
+          <Icon
+            name="arrow"
             resizeMode="contain"
             layout={{ width: 14, height: 14 }}
             style={{ tintColor: colors.onSurfaceVariant }}

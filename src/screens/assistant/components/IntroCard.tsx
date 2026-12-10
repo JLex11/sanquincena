@@ -1,5 +1,5 @@
-import { Image, Text, View } from 'nitro-ui-renderer'
-import { icons } from '../../../assets/icons'
+import { Text, View } from 'nitro-ui-renderer'
+import { Icon } from '../../../assets/icons'
 import { useAccessibility } from '../../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../../components/ui/usePressFeedback'
 import { hairlineBorderLayout, hairlineBorderStyle, useTheme } from '../../../theme/tokens'
@@ -56,8 +56,8 @@ function IntroRow({ prompt, onPick }: IntroRowProps) {
       >
         {prompt}
       </Text>
-      <Image
-        image={icons.arrow}
+      <Icon
+        name="arrow"
         resizeMode="contain"
         layout={{ width: 18, height: 18 }}
         style={{ tintColor: colors.onSurfaceVariant }}
@@ -76,8 +76,8 @@ export function IntroCard({ onPick }: IntroCardProps) {
           layout={{ width: 56, height: 56, alignItems: 'center', justifyContent: 'center' }}
           style={{ background: colors.primaryContainer, cornerRadius: radii.full }}
         >
-          <Image
-            image={icons.sparkle}
+          <Icon
+            name="sparkle"
             resizeMode="contain"
             layout={{ width: 26, height: 26 }}
             style={{ tintColor: colors.primary }}

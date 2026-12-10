@@ -1,7 +1,7 @@
 import { useNavigation, useRoute } from 'nitro-ui-navigation'
-import { Image, Text, View } from 'nitro-ui-renderer'
+import { Text, View } from 'nitro-ui-renderer'
 import { useMemo, useState } from 'react'
-import { icons } from '../../assets/icons'
+import { Icon } from '../../assets/icons'
 import { MoneyInput } from '../../components/MoneyInput'
 import {
   AdvancedOptions,
@@ -677,8 +677,8 @@ export function PayrollConfigSheet() {
           </Card>
 
           <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-            <Image
-              image={icons.alert}
+            <Icon
+              name="alert"
               resizeMode="contain"
               layout={{ width: 14, height: 14 }}
               style={{ tintColor: colors.onSurfaceVariant }}

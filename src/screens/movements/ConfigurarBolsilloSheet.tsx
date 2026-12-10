@@ -1,6 +1,6 @@
-import { Image, Text, View } from 'nitro-ui-renderer'
+import { Text, View } from 'nitro-ui-renderer'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { icons } from '../../assets/icons'
+import { Icon } from '../../assets/icons'
 import {
   Button,
   type FieldQuickAction,
@@ -211,8 +211,8 @@ export function ConfigurarBolsilloSheet({
             accessibilityLabel="Atrás"
             onPress={close}
             leftIcon={
-              <Image
-                image={icons.arrow}
+              <Icon
+                name="arrow"
                 resizeMode="contain"
                 layout={{ width: 18, height: 18 }}
                 style={{ tintColor: colors.onSurface, rotate: 180 }}
@@ -357,8 +357,8 @@ export function ConfigurarBolsilloSheet({
               layout={{ width: 34, height: 34, alignItems: 'center', justifyContent: 'center' }}
               style={{ background: colors.primaryContainer, cornerRadius: radii.full }}
             >
-              <Image
-                image={isEdit ? (pocket?.rateEA ? icons.loan : icons.wallet) : icons.plus}
+              <Icon
+                name={isEdit ? (pocket?.rateEA ? 'loan' : 'wallet') : 'plus'}
                 resizeMode="contain"
                 layout={{ width: 17, height: 17 }}
                 style={{ tintColor: colors.primary }}

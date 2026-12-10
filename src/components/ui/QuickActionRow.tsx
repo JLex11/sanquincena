@@ -1,5 +1,5 @@
-import { Image, Text, View } from 'nitro-ui-renderer'
-import { icons } from '../../assets/icons'
+import { Text, View } from 'nitro-ui-renderer'
+import { Icon } from '../../assets/icons'
 import { useTheme } from '../../theme/tokens'
 import { useMenuRowEntrance } from './PopupMenu'
 import { useAccessibility } from './useAccessibility'
@@ -75,8 +75,8 @@ export function QuickActionRow({ action, index, onSelect }: QuickActionRowProps)
         ) : null}
       </View>
       {action.active ? (
-        <Image
-          image={icons.check}
+        <Icon
+          name="check"
           resizeMode="contain"
           layout={{ width: 14, height: 14 }}
           style={{ tintColor: colors.primary }}

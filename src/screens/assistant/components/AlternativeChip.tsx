@@ -1,5 +1,5 @@
-import { Image, Text, View } from 'nitro-ui-renderer'
-import { icons } from '../../../assets/icons'
+import { Text, View } from 'nitro-ui-renderer'
+import { Icon } from '../../../assets/icons'
 import { useAccessibility } from '../../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../../components/ui/usePressFeedback'
 import type { ChatCandidate } from '../../../domain/chat/types'
@@ -41,8 +41,8 @@ export function AlternativeChip({ candidate, onPress, exiting = false }: Alterna
         ...hairlineBorderStyle(colors, colors.outlineVariant),
       }}
     >
-      <Image
-        image={icons.plus}
+      <Icon
+        name="plus"
         resizeMode="contain"
         layout={{ width: 14, height: 14 }}
         style={{ tintColor: colors.onSurfaceVariant }}

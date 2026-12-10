@@ -1,6 +1,6 @@
 import { Image, Text, View, type ViewRef } from 'nitro-ui-renderer'
 import { useLayoutEffect, useRef, useState } from 'react'
-import { icons } from '../../../assets/icons'
+import { Icon } from '../../../assets/icons'
 import { Button, Card, EnteringView } from '../../../components/ui'
 import { useAccessibility } from '../../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../../components/ui/usePressFeedback'
@@ -59,8 +59,8 @@ function StackThumb({ item, index }: { item: ReceiptItem; index: number }) {
         <Image image={thumbnail} resizeMode="cover" layout={{ width: 34, height: 42 }} />
       ) : (
         <View layout={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-          <Image
-            image={icons.receipt}
+          <Icon
+            name="receipt"
             resizeMode="contain"
             layout={{ width: 16, height: 16 }}
             style={{ tintColor: colors.onSurfaceVariant }}
@@ -188,8 +188,8 @@ function ReceiptStackRow({
           <Image image={thumbnail} resizeMode="cover" layout={{ width: 40, height: 52 }} />
         ) : (
           <View layout={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-            <Image
-              image={icons.receipt}
+            <Icon
+              name="receipt"
               resizeMode="contain"
               layout={{ width: 18, height: 18 }}
               style={{ tintColor: colors.onSurfaceVariant }}
@@ -313,8 +313,8 @@ function ReceiptStackRow({
         ) : null}
 
         {item.status === 'review' ? (
-          <Image
-            image={icons.arrow}
+          <Icon
+            name="arrow"
             resizeMode="contain"
             layout={{ width: 16, height: 16 }}
             style={{ tintColor: colors.onSurfaceVariant }}

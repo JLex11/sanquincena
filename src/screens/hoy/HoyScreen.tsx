@@ -1,14 +1,7 @@
 import { useNavigation } from 'nitro-ui-navigation'
-import {
-  Image,
-  ScrollView,
-  ScrollViewContent,
-  Text,
-  useSafeAreaInsets,
-  View,
-} from 'nitro-ui-renderer'
+import { ScrollView, ScrollViewContent, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import { useState } from 'react'
-import { icons } from '../../assets/icons'
+import { Icon } from '../../assets/icons'
 import {
   Badge,
   Button,
@@ -690,8 +683,8 @@ export function HoyScreen() {
               title="Empieza con tus pagos"
               description="Dinos cuándo te pagan y cuánto tienes hoy. En menos de un minuto verás cuánto puedes gastar."
               icon={
-                <Image
-                  image={icons.resumen}
+                <Icon
+                  name="resumen"
                   layout={{ width: 22, height: 22 }}
                   style={{ tintColor: colors.primary }}
                 />

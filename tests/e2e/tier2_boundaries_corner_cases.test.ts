@@ -1842,11 +1842,15 @@ describe('Tier 2 — F17: Native Navigation & Sheet Layout Boundaries', () => {
     expect(navSrc).toContain('sharedElementId')
   })
 
-  test('F17-T2-03: Tab icons configure both iOS sfSymbol and Android assets via Platform.select', () => {
+  test('F17-T2-03: All tabs use the platform-specific icon catalog', () => {
     const navSrc = stripComments(readProjectFile('src/navigation/RootNavigator.tsx'))
-    expect(navSrc).toContain('Platform.select')
-    expect(navSrc).toContain('sfSymbol')
-    expect(navSrc).toContain('android')
+    const iconSrc = stripComments(readProjectFile('src/assets/icons/Icon.tsx'))
+    expect(navSrc).toContain("tabBarIcon: getTabIcon('hoyTab')")
+    expect(navSrc).toContain("tabBarIcon: getTabIcon('planTab')")
+    expect(navSrc).toContain("tabBarIcon: getTabIcon('plataTab')")
+    const tabResolver = iconSrc.slice(iconSrc.indexOf('export function getTabIcon'))
+    expect(tabResolver).toContain('ios: { sfSymbol: iconCatalog[name].sfSymbol }')
+    expect(tabResolver).toContain('android: phosphorImages[name]')
   })
 
   test('F17-T2-04: Modal form sheets use ScrollView + useKeyboardInset() + useSafeAreaInsets()', () => {

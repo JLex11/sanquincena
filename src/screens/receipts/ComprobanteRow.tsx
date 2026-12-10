@@ -1,6 +1,6 @@
 import { Image, Text, View, type ViewRef } from 'nitro-ui-renderer'
 import { useLayoutEffect, useRef } from 'react'
-import { icons } from '../../assets/icons'
+import { Icon } from '../../assets/icons'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
@@ -120,8 +120,8 @@ export function ComprobanteRow({ item, isLast = false, onOpen }: ComprobanteRowP
             <Image image={thumbnail} resizeMode="cover" layout={{ width: 56, height: 72 }} />
           ) : (
             <View layout={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-              <Image
-                image={icons.receipt}
+              <Icon
+                name="receipt"
                 resizeMode="contain"
                 layout={{ width: 22, height: 22 }}
                 style={{ tintColor: colors.onSurfaceVariant }}

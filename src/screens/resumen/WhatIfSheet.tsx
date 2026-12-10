@@ -1,7 +1,7 @@
 import { useNavigation, useRoute } from 'nitro-ui-navigation'
-import { Image, Text, View, type ViewRef } from 'nitro-ui-renderer'
+import { Text, View, type ViewRef } from 'nitro-ui-renderer'
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { icons } from '../../assets/icons'
+import { Icon, type IconName } from '../../assets/icons'
 import { MoneyInput } from '../../components/MoneyInput'
 import { ProjectionChart } from '../../components/ProjectionChart'
 import {
@@ -141,7 +141,7 @@ function PickerCard({
   description,
   onPress,
 }: {
-  icon: (typeof icons)[keyof typeof icons]
+  icon: IconName
   title: string
   description: string
   onPress: () => void
@@ -155,8 +155,8 @@ function PickerCard({
           layout={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}
           style={{ background: colors.surfaceContainer, cornerRadius: radii.full }}
         >
-          <Image
-            image={icon}
+          <Icon
+            name={icon}
             resizeMode="contain"
             layout={{ width: 18, height: 18 }}
             style={{ tintColor: colors.primary }}
@@ -173,8 +173,8 @@ function PickerCard({
           </Text>
           <Text {...body}>{description}</Text>
         </View>
-        <Image
-          image={icons.arrow}
+        <Icon
+          name="arrow"
           resizeMode="contain"
           layout={{ width: 16, height: 16 }}
           style={{ tintColor: colors.outline }}
@@ -286,8 +286,8 @@ function ScenarioDateSelector({
           ...hairlineBorderStyle(colors, colors.outlineVariant),
         }}
       >
-        <Image
-          image={icons.calendar}
+        <Icon
+          name="calendar"
           resizeMode="contain"
           layout={{ width: 17, height: 17 }}
           style={{ tintColor: colors.primary }}
@@ -303,8 +303,8 @@ function ScenarioDateSelector({
           {formatSpanishDate(value, 'medium')}
         </Text>
         <View ref={chevronRef} layout={{ width: 14, height: 14 }}>
-          <Image
-            image={icons.arrow}
+          <Icon
+            name="arrow"
             resizeMode="contain"
             layout={{ width: 14, height: 14 }}
             style={{ tintColor: colors.onSurfaceVariant }}
@@ -1163,26 +1163,26 @@ export function WhatIfSheet() {
             Los montos son ejemplos basados en tus datos; puedes cambiarlos antes de comparar.
           </Text>
           <PickerCard
-            icon={icons.receipt}
+            icon="receipt"
             title="¿Puedo hacer esta compra?"
             description="Monto y fecha; tu máximo sin bajar del piso."
             onPress={() => selectIntent('purchase')}
           />
           <PickerCard
-            icon={icons.arrowUp}
+            icon="arrowUp"
             title="¿Y si mi ingreso cambia?"
             description="Ingreso extra, aumento o reducción mensual."
             onPress={() => selectIntent('income')}
           />
           <PickerCard
-            icon={icons.wallet}
+            icon="wallet"
             title="¿Y si mis gastos cambian?"
             description="Aumenta o recorta un gasto mensual."
             onPress={() => selectIntent('expense')}
           />
           {adjustableRules.length > 0 ? (
             <PickerCard
-              icon={icons.edit}
+              icon="edit"
               title="¿Y si ajusto un gasto fijo?"
               description="Cancela, reduce o termina una regla real."
               onPress={() => selectIntent('adjust-rule')}
@@ -1190,28 +1190,28 @@ export function WhatIfSheet() {
           ) : null}
           {activeDebts.length > 0 ? (
             <PickerCard
-              icon={icons.debts}
+              icon="debts"
               title="¿Y si pago deudas?"
               description="Abono mensual o único; libertad e intereses."
               onPress={() => selectIntent('debt')}
             />
           ) : null}
           <PickerCard
-            icon={icons.loan}
+            icon="loan"
             title="¿Y si financio una compra?"
             description="Cuota, intereses y efecto en la curva."
             onPress={() => selectIntent('financing')}
           />
           {incomeRules.length > 0 ? (
             <PickerCard
-              icon={icons.calendar}
+              icon="calendar"
               title="¿Y si se retrasa un pago?"
               description="Mueve una ocurrencia y mira el hueco."
               onPress={() => selectIntent('income-delay')}
             />
           ) : null}
           <PickerCard
-            icon={icons.sparkle}
+            icon="sparkle"
             title="Escenario personalizado"
             description="Combina varios cambios a la vez."
             onPress={() => selectIntent('custom')}

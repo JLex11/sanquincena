@@ -1,6 +1,6 @@
-import { Image, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
+import { Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { icons } from '../../assets/icons'
+import { Icon } from '../../assets/icons'
 import { Button } from '../../components/ui'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
 import { useReceipts } from '../../state/ReceiptStore'
@@ -99,8 +99,8 @@ export function EscanearComprobanteScreen({ navigation }: EscanearComprobanteScr
           variant="icon"
           accessibilityLabel="Cerrar escáner"
           leftIcon={
-            <Image
-              image={icons.close}
+            <Icon
+              name="close"
               resizeMode="contain"
               layout={{ width: 18, height: 18 }}
               style={{ tintColor: colors.onSurface }}
@@ -124,8 +124,8 @@ export function EscanearComprobanteScreen({ navigation }: EscanearComprobanteScr
             layout={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}
             style={{ background: colors.primaryContainer, cornerRadius: radii.full }}
           >
-            <Image
-              image={icons.camera}
+            <Icon
+              name="camera"
               resizeMode="contain"
               layout={{ width: 22, height: 22 }}
               style={{ tintColor: colors.primary }}
@@ -167,8 +167,8 @@ export function EscanearComprobanteScreen({ navigation }: EscanearComprobanteScr
               cornerRadius: radii.full,
             }}
           >
-            <Image
-              image={phase === 'duplicate' ? icons.check : icons.camera}
+            <Icon
+              name={phase === 'duplicate' ? 'check' : 'camera'}
               resizeMode="contain"
               layout={{ width: 22, height: 22 }}
               style={{

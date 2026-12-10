@@ -2,7 +2,6 @@ import { SharedElement, useNavigation, useRoute } from 'nitro-ui-navigation'
 import {
   AnimationCurve,
   createListDataSource,
-  Image,
   List,
   type ListRenderers,
   TapGestureRecognizer,
@@ -12,7 +11,7 @@ import {
   type ViewRef,
 } from 'nitro-ui-renderer'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { icons } from '../../assets/icons'
+import { Icon } from '../../assets/icons'
 import {
   Badge,
   EmptyStateCard,
@@ -77,11 +76,11 @@ interface FilterOption {
 }
 
 const FILTER_OPTIONS: readonly FilterOption[] = [
-  { id: 'all', label: 'Todos', icon: icons.timeline },
-  { id: 'income', label: 'Ingresos', icon: icons.arrowUp },
-  { id: 'expense', label: 'Gastos', icon: icons.receipt },
-  { id: 'pending', label: 'Pendientes', icon: icons.calendar },
-  { id: 'yield', label: 'Rendimientos', icon: icons.sparkle },
+  { id: 'all', label: 'Todos', icon: 'timeline' },
+  { id: 'income', label: 'Ingresos', icon: 'arrowUp' },
+  { id: 'expense', label: 'Gastos', icon: 'receipt' },
+  { id: 'pending', label: 'Pendientes', icon: 'calendar' },
+  { id: 'yield', label: 'Rendimientos', icon: 'sparkle' },
 ]
 
 const MONTH_KEY_RE = /^\d{4}-(0[1-9]|1[0-2])$/
@@ -487,7 +486,7 @@ const TimelineEventRow = memo(function TimelineEventRow({
         : colors.onSurfaceVariant
 
   const nonRuleIcon =
-    data.source === 'debt' ? icons.debts : data.source === 'transfer' ? icons.arrow : icons.plus
+    data.source === 'debt' ? 'debts' : data.source === 'transfer' ? 'arrow' : 'plus'
 
   const nonRuleCircleStyle = data.skipped
     ? rowStyles.nonRuleSkipped
@@ -535,8 +534,8 @@ const TimelineEventRow = memo(function TimelineEventRow({
                 : nonRuleCircleStyle
             }
           >
-            <Image
-              image={data.canTogglePaid ? icons.check : nonRuleIcon}
+            <Icon
+              name={data.canTogglePaid ? 'check' : nonRuleIcon}
               resizeMode="contain"
               layout={data.canTogglePaid ? CHECK_ICON_LAYOUT : NON_RULE_ICON_LAYOUT}
               style={
@@ -965,8 +964,8 @@ export function LineaTemporalScreen({
                 : 'Agrega ingresos, gastos o deudas para ver tu cronograma de caja a 12 meses, o carga datos de ejemplo.'
             }
             icon={
-              <Image
-                image={icons.timeline}
+              <Icon
+                name="timeline"
                 resizeMode="contain"
                 layout={{ width: 22, height: 22 }}
                 style={{ tintColor: colors.primary }}

@@ -1,6 +1,6 @@
-import { Image, Text, View, type ViewRef } from 'nitro-ui-renderer'
+import { Text, View, type ViewRef } from 'nitro-ui-renderer'
 import { type ReactNode, type RefObject, useRef } from 'react'
-import { icons } from '../../../assets/icons'
+import { Icon } from '../../../assets/icons'
 import { Card } from '../../../components/ui'
 import { useAccessibility } from '../../../components/ui/useAccessibility'
 import { useTheme } from '../../../theme/tokens'
@@ -79,8 +79,8 @@ export function ChatStatusCard({
           layout={{ width: 32, height: 32, alignItems: 'center', justifyContent: 'center' }}
           style={{ background: statusBackground, cornerRadius: radii.full }}
         >
-          <Image
-            image={icons.check}
+          <Icon
+            name="check"
             resizeMode="contain"
             layout={{ width: 16, height: 16 }}
             style={{ tintColor: statusColor }}

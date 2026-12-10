@@ -1,6 +1,6 @@
-import { Image, type ImageProps, Text, View, type ViewRef } from 'nitro-ui-renderer'
+import { Text, View, type ViewRef } from 'nitro-ui-renderer'
 import { useRef, useState } from 'react'
-import { icons } from '../../assets/icons'
+import { Icon, type IconName } from '../../assets/icons'
 import {
   Button,
   EnteringView,
@@ -163,8 +163,8 @@ export function BackToMovement({
       accessibilityLabel={label}
       onPress={onPress}
       leftIcon={
-        <Image
-          image={icons.arrow}
+        <Icon
+          name="arrow"
           resizeMode="contain"
           layout={{ width: 16, height: 16 }}
           style={{ tintColor: colors.onSurface, rotate: 180 }}
@@ -183,7 +183,7 @@ export function MovementContextRow({
 }: {
   label: string
   value: string
-  icon: (typeof icons)[keyof typeof icons]
+  icon: IconName
   onPress: () => void
   labelColor?: string
 }) {
@@ -197,8 +197,8 @@ export function MovementContextRow({
       isUserInteractionEnabled
       layout={{ flexDirection: 'row', alignItems: 'center', minHeight: 44, gap: spacing.sm }}
     >
-      <Image
-        image={icon}
+      <Icon
+        name={icon}
         resizeMode="contain"
         layout={{ width: 18, height: 18 }}
         style={{ tintColor: colors.onSurfaceVariant }}
@@ -230,8 +230,8 @@ export function MovementContextRow({
         >
           {value}
         </Text>
-        <Image
-          image={icons.arrow}
+        <Icon
+          name="arrow"
           resizeMode="contain"
           layout={{ width: 14, height: 14 }}
           style={{ tintColor: colors.onSurfaceVariant }}
@@ -290,8 +290,8 @@ function Choice({
         ) : null}
       </View>
       {selected ? (
-        <Image
-          image={icons.check}
+        <Icon
+          name="check"
           resizeMode="contain"
           layout={{ width: 18, height: 18 }}
           style={{ tintColor: colors.primary }}
@@ -328,16 +328,16 @@ export function FrequencyPicker<T extends string>({
   )
 }
 
-const TEMPLATE_ICONS: Record<MovementTemplateId, ImageProps['image']> = {
-  salary: icons.wallet,
-  extra_income: icons.sparkle,
-  rent_income: icons.receivable,
-  rent: icons.resumen,
-  utilities: icons.system,
-  subscriptions: icons.repeat,
-  groceries: icons.movements,
-  health: icons.check,
-  education: icons.edit,
+const TEMPLATE_ICONS: Record<MovementTemplateId, IconName> = {
+  salary: 'wallet',
+  extra_income: 'sparkle',
+  rent_income: 'receivable',
+  rent: 'resumen',
+  utilities: 'system',
+  subscriptions: 'repeat',
+  groceries: 'movements',
+  health: 'check',
+  education: 'edit',
 }
 
 const TEMPLATE_GROUPS = [
@@ -376,8 +376,8 @@ function TemplateRow({ template, onPress }: { template: MovementTemplate; onPres
         layout={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}
         style={{ background: colors.surfaceContainer, cornerRadius: radii.full }}
       >
-        <Image
-          image={TEMPLATE_ICONS[template.id]}
+        <Icon
+          name={TEMPLATE_ICONS[template.id]}
           resizeMode="contain"
           layout={{ width: 18, height: 18 }}
           style={{ tintColor: colors.onSurface }}
@@ -403,8 +403,8 @@ function TemplateRow({ template, onPress }: { template: MovementTemplate; onPres
           {template.detail}
         </Text>
       </View>
-      <Image
-        image={icons.arrow}
+      <Icon
+        name="arrow"
         resizeMode="contain"
         layout={{ width: 14, height: 14 }}
         style={{ tintColor: colors.onSurfaceVariant }}
@@ -614,8 +614,8 @@ export function MovementCalendar({
             onMonthChange()
           }}
           leftIcon={
-            <Image
-              image={icons.arrow}
+            <Icon
+              name="arrow"
               resizeMode="contain"
               layout={{ width: 16, height: 16 }}
               style={{ tintColor: colors.onSurface, rotate: 180 }}
@@ -638,8 +638,8 @@ export function MovementCalendar({
             onMonthChange()
           }}
           leftIcon={
-            <Image
-              image={icons.arrow}
+            <Icon
+              name="arrow"
               resizeMode="contain"
               layout={{ width: 16, height: 16 }}
               style={{ tintColor: colors.onSurface }}

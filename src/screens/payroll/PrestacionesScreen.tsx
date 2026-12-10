@@ -1,14 +1,7 @@
 import { useNavigation } from 'nitro-ui-navigation'
-import {
-  Image,
-  ScrollView,
-  ScrollViewContent,
-  Text,
-  useSafeAreaInsets,
-  View,
-} from 'nitro-ui-renderer'
+import { ScrollView, ScrollViewContent, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import { useState } from 'react'
-import { icons } from '../../assets/icons'
+import { Icon } from '../../assets/icons'
 import { Badge, Button, Card, EmptyStateCard, ToggleSwitch } from '../../components/ui'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import type { PayrollPayout } from '../../domain/payroll/types'
@@ -199,8 +192,8 @@ export function PrestacionesScreen() {
               : 'Registra tu salario en Movimientos o escríbelo para estimar tus prestaciones sociales.'
           }
           icon={
-            <Image
-              image={icons.wallet}
+            <Icon
+              name="wallet"
               layout={{ width: 22, height: 22 }}
               style={{ tintColor: colors.primary }}
             />

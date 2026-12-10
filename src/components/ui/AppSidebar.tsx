@@ -3,7 +3,6 @@ import { useNavigation } from 'nitro-ui-navigation'
 import {
   GestureRecognizerState,
   Image,
-  type ImageProps,
   PanGestureRecognizer,
   ScrollView,
   ScrollViewContent,
@@ -25,7 +24,7 @@ import {
   useRef,
   useState,
 } from 'react'
-import { icons } from '../../assets/icons'
+import { Icon, type IconName } from '../../assets/icons'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { captureBlurredBackdrop } from '../../native/backdropBlur'
 import {
@@ -84,47 +83,29 @@ export function useAppSidebar(): AppSidebarContextValue | null {
   return useContext(AppSidebarContext)
 }
 
-// Literal references only: a dynamic icons[name] lookup leaves the SVG
-// resource unregistered in the native bundle and the image renders blank.
-const ICON_BY_NAME: Record<string, ImageProps['image']> = {
-  resumen: icons.resumen,
-  timeline: icons.timeline,
-  movements: icons.movements,
-  debts: icons.debts,
-  target: icons.target,
-  calendar: icons.calendar,
-  receipt: icons.receipt,
-  sparkle: icons.sparkle,
-  wallet: icons.wallet,
-  repeat: icons.repeat,
-  arrowUp: icons.arrowUp,
-  alert: icons.alert,
-  clipboard: icons.clipboard,
-  camera: icons.camera,
-  clock: icons.clock,
-  check: icons.check,
-  chart: icons.chart,
+const PENDING_ICON_BY_KIND: Record<SidebarPendingKind, IconName> = {
+  overdue: 'alert',
+  inbox: 'clipboard',
+  receipts: 'camera',
+  due_today: 'clock',
+  closing: 'check',
+  budgets: 'chart',
 }
 
-// Unique row icons, preloaded into the image cache at provider mount (see
-// the warmup strip in AppSidebarProvider) so even the first sidebar open
-// does not pay the cold SVG decode in the middle of its entrance.
+const RESUMEN_ICON_BY_ID: Record<'spend' | 'next' | 'payday', IconName> = {
+  spend: 'wallet',
+  next: 'repeat',
+  payday: 'arrowUp',
+}
+
+// The warmup strip loads each row icon before the first sidebar open.
 const SIDEBAR_ICON_NAMES = [
   ...new Set([
-    ...SIDEBAR_DESTINATIONS.map((d) => d.icon),
-    // Resumen/Pendientes rows use their own icons (never destination ones,
-    // so a row never repeats the glyph of the page it sits among).
-    'wallet',
-    'repeat',
-    'arrowUp',
-    'alert',
-    'clipboard',
-    'camera',
-    'clock',
-    'check',
-    'chart',
+    ...SIDEBAR_DESTINATIONS.map((destination) => destination.icon),
+    ...Object.values(RESUMEN_ICON_BY_ID),
+    ...Object.values(PENDING_ICON_BY_KIND),
   ]),
-] as const
+]
 
 // The panel spans the full width; this only covers the brief moment before
 // the host view has been laid out and measured.
@@ -154,12 +135,12 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
   const [open, setOpen] = useState(false)
   const [mounted, setMounted] = useState(false)
   // Once shown, the panel stays mounted (parked off-screen while closed) so
-  // its SVG icons remain decoded across opens; only the backdrop unmounts.
+  // its icons remain loaded across opens; only the backdrop unmounts.
   const [panelWarmed, setPanelWarmed] = useState(false)
   const [iconsWarmed, setIconsWarmed] = useState(false)
   const [activeRoute, setActiveRoute] = useState<string | null>(null)
   // Bumped when the enter spring finishes on a fresh mount: rows remount
-  // on-screen so their SVG images load (see enter effect).
+  // on-screen so their images load (see enter effect).
   const [contentEpoch, setContentEpoch] = useState(0)
   const [backdropImage, setBackdropImage] = useState<LoadedImage | undefined>(undefined)
   const [openPan] = useState(() => new PanGestureRecognizer())
@@ -763,7 +744,7 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
     <AppSidebarContext.Provider value={contextValue}>
       <SidebarSummaryBridge inputsRef={summaryInputsRef} />
       {/* Icon warmup strip: mounted on-screen under the host (the opaque
-          tab screens cover it) so every row SVG decodes into the image
+          tab screens cover it) so every row icon loads into the image
           cache at startup; the first sidebar open then hits cache. */}
       {iconsWarmed ? (
         <View
@@ -771,12 +752,7 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
           layout={{ position: 'absolute', top: 0, left: 0, flexDirection: 'row' }}
         >
           {SIDEBAR_ICON_NAMES.map((name) => (
-            <Image
-              key={name}
-              image={ICON_BY_NAME[name]}
-              resizeMode="contain"
-              layout={{ width: 26, height: 26 }}
-            />
+            <Icon key={name} name={name} resizeMode="contain" layout={{ width: 26, height: 26 }} />
           ))}
         </View>
       ) : null}
@@ -941,21 +917,6 @@ function destinationForTarget(target: SidebarDestinationTarget): SidebarDestinat
   }
 }
 
-const PENDING_ICON_BY_KIND: Record<SidebarPendingKind, ImageProps['image']> = {
-  overdue: icons.alert,
-  inbox: icons.clipboard,
-  receipts: icons.camera,
-  due_today: icons.clock,
-  closing: icons.check,
-  budgets: icons.chart,
-}
-
-const RESUMEN_ICON_BY_ID: Record<'spend' | 'next' | 'payday', ImageProps['image']> = {
-  spend: icons.wallet,
-  next: icons.repeat,
-  payday: icons.arrowUp,
-}
-
 /**
  * Summary lines and actionable pending rows at the foot of the panel. The
  * provider mounts this only while the panel is up (`mounted`), so parked
@@ -1066,7 +1027,7 @@ function SidebarResumenRow({
   alert,
   onPress,
 }: {
-  icon: ImageProps['image']
+  icon: IconName
   text: string
   emphasis: boolean
   tint: string
@@ -1092,8 +1053,8 @@ function SidebarResumenRow({
         paddingVertical: spacing.md,
       }}
     >
-      <Image
-        image={icon}
+      <Icon
+        name={icon}
         resizeMode="contain"
         layout={{ width: 26, height: 26 }}
         style={{ tintColor: tint }}
@@ -1139,8 +1100,8 @@ function SidebarPendingRow({ item, onPress }: { item: SidebarPendingItem; onPres
         paddingVertical: spacing.md,
       }}
     >
-      <Image
-        image={PENDING_ICON_BY_KIND[item.kind]}
+      <Icon
+        name={PENDING_ICON_BY_KIND[item.kind]}
         resizeMode="contain"
         layout={{ width: 26, height: 26 }}
         style={{ tintColor: alert ? colors.error : colors.onSurfaceVariant }}
@@ -1212,8 +1173,8 @@ function SidebarRow({ destination, selected, checked, onPress }: SidebarRowProps
         paddingVertical: spacing.md,
       }}
     >
-      <Image
-        image={ICON_BY_NAME[destination.icon]}
+      <Icon
+        name={destination.icon}
         resizeMode="contain"
         layout={{ width: 26, height: 26 }}
         style={{ tintColor: selected ? colors.primary : colors.onSurfaceVariant }}

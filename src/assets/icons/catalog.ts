@@ -1,0 +1,51 @@
+import type { TabBarSymbol } from 'nitro-ui-navigation'
+
+type PhosphorWeight = 'thin' | 'light' | 'regular' | 'bold' | 'fill' | 'duotone'
+type IconDefinition = {
+  sfSymbol: TabBarSymbol['sfSymbol']
+  phosphor: string
+  weight: PhosphorWeight
+}
+
+export const iconCatalog = {
+  alert: { sfSymbol: 'exclamationmark.triangle', phosphor: 'warning', weight: 'regular' },
+  arrow: { sfSymbol: 'chevron.right', phosphor: 'caret-right', weight: 'regular' },
+  arrowUp: { sfSymbol: 'arrow.up', phosphor: 'arrow-up', weight: 'regular' },
+  calendar: { sfSymbol: 'calendar', phosphor: 'calendar', weight: 'regular' },
+  camera: { sfSymbol: 'camera', phosphor: 'camera', weight: 'regular' },
+  chart: { sfSymbol: 'chart.pie', phosphor: 'chart-pie', weight: 'regular' },
+  check: { sfSymbol: 'checkmark', phosphor: 'check', weight: 'regular' },
+  clipboard: { sfSymbol: 'clipboard', phosphor: 'clipboard', weight: 'regular' },
+  clock: { sfSymbol: 'clock', phosphor: 'clock', weight: 'regular' },
+  close: { sfSymbol: 'xmark', phosphor: 'x', weight: 'regular' },
+  debts: { sfSymbol: 'creditcard', phosphor: 'credit-card', weight: 'regular' },
+  edit: { sfSymbol: 'pencil', phosphor: 'pencil', weight: 'regular' },
+  hoyTab: { sfSymbol: 'sun.max', phosphor: 'sun', weight: 'regular' },
+  image: { sfSymbol: 'photo', phosphor: 'image', weight: 'regular' },
+  loan: { sfSymbol: 'banknote', phosphor: 'hand-coins', weight: 'regular' },
+  menu: { sfSymbol: 'line.3.horizontal', phosphor: 'list', weight: 'regular' },
+  moon: { sfSymbol: 'moon', phosphor: 'moon', weight: 'regular' },
+  movements: { sfSymbol: 'arrow.left.arrow.right', phosphor: 'swap', weight: 'regular' },
+  planTab: { sfSymbol: 'calendar', phosphor: 'calendar', weight: 'regular' },
+  plataTab: { sfSymbol: 'wallet.pass', phosphor: 'wallet', weight: 'regular' },
+  plus: { sfSymbol: 'plus', phosphor: 'plus', weight: 'regular' },
+  receipt: { sfSymbol: 'doc.text', phosphor: 'receipt', weight: 'regular' },
+  receivable: { sfSymbol: 'banknote', phosphor: 'money', weight: 'regular' },
+  repeat: { sfSymbol: 'repeat', phosphor: 'repeat', weight: 'regular' },
+  resumen: { sfSymbol: 'chart.line.uptrend.xyaxis', phosphor: 'trend-up', weight: 'regular' },
+  sparkle: { sfSymbol: 'sparkles', phosphor: 'sparkle', weight: 'regular' },
+  sun: { sfSymbol: 'sun.max', phosphor: 'sun', weight: 'regular' },
+  system: { sfSymbol: 'display', phosphor: 'monitor', weight: 'regular' },
+  target: { sfSymbol: 'scope', phosphor: 'target', weight: 'regular' },
+  timeline: { sfSymbol: 'list.bullet', phosphor: 'list-bullets', weight: 'regular' },
+  transfer: {
+    sfSymbol: 'arrow.left.arrow.right.circle',
+    phosphor: 'arrows-left-right',
+    weight: 'regular',
+  },
+  trash: { sfSymbol: 'trash', phosphor: 'trash', weight: 'regular' },
+  user: { sfSymbol: 'person', phosphor: 'user', weight: 'regular' },
+  wallet: { sfSymbol: 'wallet.pass', phosphor: 'wallet', weight: 'regular' },
+} as const satisfies Record<string, IconDefinition>
+
+export type IconName = keyof typeof iconCatalog

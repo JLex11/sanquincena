@@ -9,7 +9,7 @@ import {
   View,
 } from 'nitro-ui-renderer'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { icons } from '../../assets/icons'
+import { Icon } from '../../assets/icons'
 import { MoneyInput } from '../../components/MoneyInput'
 import {
   AdvancedOptions,
@@ -272,8 +272,8 @@ export function ComprobanteReviewScreen({ navigation, route }: ComprobanteReview
             variant="icon"
             accessibilityLabel="Cerrar comprobante"
             leftIcon={
-              <Image
-                image={icons.close}
+              <Icon
+                name="close"
                 resizeMode="contain"
                 layout={{ width: 18, height: 18 }}
                 style={{ tintColor: colors.onSurface }}
@@ -396,8 +396,8 @@ export function ComprobanteReviewScreen({ navigation, route }: ComprobanteReview
               }}
               style={{ background: colors.primaryContainer, cornerRadius: radii.full }}
             >
-              <Image
-                image={icons.check}
+              <Icon
+                name="check"
                 resizeMode="contain"
                 layout={{ width: 20, height: 20 }}
                 style={{ tintColor: colors.primary }}
@@ -630,8 +630,8 @@ export function ComprobanteReviewScreen({ navigation, route }: ComprobanteReview
           <View
             layout={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.sm }}
           >
-            <Image
-              image={icons.receipt}
+            <Icon
+              name="receipt"
               resizeMode="contain"
               layout={{ width: 30, height: 30 }}
               style={{ tintColor: colors.onSurfaceVariant }}
@@ -658,8 +658,8 @@ export function ComprobanteReviewScreen({ navigation, route }: ComprobanteReview
             variant="icon"
             accessibilityLabel="Cerrar comprobante"
             leftIcon={
-              <Image
-                image={icons.close}
+              <Icon
+                name="close"
                 resizeMode="contain"
                 layout={{ width: 18, height: 18 }}
                 style={{ tintColor: colors.onSurface }}

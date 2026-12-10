@@ -1,6 +1,6 @@
-import { Image, Text, View, type ViewRef } from 'nitro-ui-renderer'
+import { Text, View, type ViewRef } from 'nitro-ui-renderer'
 import { type RefObject, useEffect, useRef } from 'react'
-import { icons } from '../../assets/icons'
+import { Icon, type IconName } from '../../assets/icons'
 import {
   hairlineBorderLayout,
   hairlineBorderStyle,
@@ -23,7 +23,7 @@ export interface QuickActionTriggerProps {
   accessibilityLabel?: string
   /** Uses the primary tone when an action is active. Select fields keep it neutral. */
   highlightActive?: boolean
-  icon?: (typeof icons)[keyof typeof icons]
+  icon?: IconName
   inline?: boolean
   showActiveLabel?: boolean
   /** Lets the menu anchor to this trigger when a sheet host is available. */
@@ -84,8 +84,8 @@ export function QuickActionTrigger({
       }}
     >
       {icon ? (
-        <Image
-          image={icon}
+        <Icon
+          name={icon}
           resizeMode="contain"
           layout={{ width: 16, height: 16 }}
           style={{ tintColor: highlighted ? colors.onPrimaryContainer : colors.onSurfaceVariant }}
@@ -107,8 +107,8 @@ export function QuickActionTrigger({
         {(showActiveLabel ? active?.label : undefined) ?? 'Atajos'}
       </Text>
       <View ref={arrowRef} layout={{ width: 12, height: 12 }}>
-        <Image
-          image={icons.arrow}
+        <Icon
+          name="arrow"
           resizeMode="contain"
           layout={{ width: 12, height: 12 }}
           style={{

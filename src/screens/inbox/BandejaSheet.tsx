@@ -1,5 +1,5 @@
-import { Image, Text, View } from 'nitro-ui-renderer'
-import { icons } from '../../assets/icons'
+import { Text, View } from 'nitro-ui-renderer'
+import { Icon } from '../../assets/icons'
 import { EmptyStateCard, SheetFormLayout } from '../../components/ui'
 import { isOpenInboxItem } from '../../domain/inbox/inboxItem'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
@@ -36,8 +36,8 @@ export function BandejaSheet({ navigation }: BandejaSheetProps) {
               : 'Activa la detección de transacciones en Perfil para capturar las notificaciones de tus bancos o los SMS del sistema.'
           }
           icon={
-            <Image
-              image={icons.movements}
+            <Icon
+              name="movements"
               layout={{ width: 22, height: 22 }}
               style={{ tintColor: colors.primary }}
             />

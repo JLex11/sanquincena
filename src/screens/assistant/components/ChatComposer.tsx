@@ -1,7 +1,5 @@
 import { Platform } from 'nitro-ui-core'
 import {
-  Image,
-  type ImageProps,
   Text,
   TextInput,
   type TextInputChange,
@@ -10,7 +8,7 @@ import {
   type ViewRef,
 } from 'nitro-ui-renderer'
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { icons } from '../../../assets/icons'
+import { Icon, type IconName } from '../../../assets/icons'
 import { useMenuRowEntrance } from '../../../components/ui'
 import { useAccessibility } from '../../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../../components/ui/usePressFeedback'
@@ -41,7 +39,7 @@ export interface ChatComposerProps {
 
 interface ComposerMenuRowProps {
   label: string
-  icon: ImageProps['image']
+  icon: IconName
   /** Stable position in the menu; it drives the entrance stagger. */
   index: number
   onPress: () => void
@@ -83,8 +81,8 @@ function ComposerMenuRow({ label, icon, index, onPress, disabled = false }: Comp
         }}
         style={{ opacity: disabled ? 0.45 : 1 }}
       >
-        <Image
-          image={icon}
+        <Icon
+          name={icon}
           resizeMode="contain"
           layout={{ width: 18, height: 18 }}
           style={{ tintColor: colors.onSurfaceVariant }}
@@ -290,21 +288,21 @@ export function ChatComposer({
           <ComposerMenuRow
             label="Escanear con cámara"
             index={0}
-            icon={icons.camera}
+            icon="camera"
             disabled={attachmentsBusy}
             onPress={() => handleMenuAction(onScanReceipt)}
           />
           <ComposerMenuRow
             label="Pegar imagen"
             index={1}
-            icon={icons.clipboard}
+            icon="clipboard"
             disabled={attachmentsBusy}
             onPress={() => handleMenuAction(onPasteImage)}
           />
           <ComposerMenuRow
             label="Subir imágenes"
             index={2}
-            icon={icons.image}
+            icon="image"
             disabled={attachmentsBusy}
             onPress={() => handleMenuAction(onPickImages)}
           />
@@ -326,19 +324,19 @@ export function ChatComposer({
           <ComposerMenuRow
             label="Cargar mensajes anteriores"
             index={3}
-            icon={icons.timeline}
+            icon="timeline"
             onPress={() => handleMenuAction(onLoadHistory)}
           />
           <ComposerMenuRow
             label="Abrir formulario"
             index={4}
-            icon={icons.movements}
+            icon="movements"
             onPress={() => handleMenuAction(onOpenForm)}
           />
           <ComposerMenuRow
             label="Nueva conversación"
             index={5}
-            icon={icons.plus}
+            icon="plus"
             onPress={() => handleMenuAction(onClear)}
           />
         </View>
@@ -393,8 +391,8 @@ export function ChatComposer({
               justifyContent: 'center',
             }}
           >
-            <Image
-              image={icons.plus}
+            <Icon
+              name="plus"
               resizeMode="contain"
               layout={{ width: 20, height: 20 }}
               style={{ tintColor: colors.onSurface }}
@@ -428,8 +426,8 @@ export function ChatComposer({
             cornerRadius: radii.full,
           }}
         >
-          <Image
-            image={icons.arrowUp}
+          <Icon
+            name="arrowUp"
             resizeMode="contain"
             layout={{ width: 20, height: 20 }}
             style={{ tintColor: sendDisabled ? colors.onSurfaceVariant : colors.onPrimary }}

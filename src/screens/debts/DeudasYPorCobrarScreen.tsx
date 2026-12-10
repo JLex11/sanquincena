@@ -1,7 +1,6 @@
 import { SharedElement, useNavigation } from 'nitro-ui-navigation'
 import {
   AnimationCurve,
-  Image,
   ScrollView,
   ScrollViewContent,
   TapGestureRecognizer,
@@ -11,7 +10,7 @@ import {
   type ViewRef,
 } from 'nitro-ui-renderer'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { icons } from '../../assets/icons'
+import { Icon } from '../../assets/icons'
 import {
   Badge,
   Button,
@@ -504,8 +503,8 @@ export function DeudasYPorCobrarScreen({
                 title="Sin deudas registradas"
                 description="Agrega tus tarjetas de crédito o préstamos para calcular capital vs. intereses E.A., detener cuotas al llegar a $0 y simular abonos extra."
                 icon={
-                  <Image
-                    image={icons.debts}
+                  <Icon
+                    name="debts"
                     layout={{ width: 22, height: 22 }}
                     style={{ tintColor: colors.primary }}
                   />
@@ -539,8 +538,8 @@ export function DeudasYPorCobrarScreen({
               title="Sin cuentas por cobrar"
               description="Registra préstamos a terceros o cobros pendientes con fecha estimada."
               icon={
-                <Image
-                  image={icons.plus}
+                <Icon
+                  name="plus"
                   layout={{ width: 22, height: 22 }}
                   style={{ tintColor: colors.primary }}
                 />

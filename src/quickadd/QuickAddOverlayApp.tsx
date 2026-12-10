@@ -1,7 +1,6 @@
 import { QuickAddOverlay } from 'app-quickaddoverlay'
 import { createStackNavigator, NavigationContainer } from 'nitro-ui-navigation'
 import {
-  Image,
   TapGestureRecognizer,
   useRootContext,
   useSafeAreaInsets,
@@ -10,7 +9,7 @@ import {
 } from 'nitro-ui-renderer'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ApplyTheme } from '../App'
-import { icons } from '../assets/icons'
+import { Icon } from '../assets/icons'
 import { AppKeyboardInsetProvider, Button } from '../components/ui'
 import { QUICK_ADD_ACTIONS, type QuickAddActionId, QuickAddRow } from '../components/ui/QuickAddFab'
 import type { RootStackParamList } from '../navigation/types'
@@ -193,8 +192,8 @@ function QuickAddOverlayHome({ anchorRaw, hidden, onClose, onSelect }: QuickAddO
             borderColor: colors.surfaceContainer,
           }}
           leftIcon={
-            <Image
-              image={icons.close}
+            <Icon
+              name="close"
               resizeMode="contain"
               layout={{ width: 20, height: 20 }}
               style={{ tintColor: colors.onSurface }}

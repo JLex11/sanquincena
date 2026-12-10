@@ -1,9 +1,9 @@
 import { Platform } from 'nitro-ui-core'
 import { isLiquidGlassSupported, LiquidGlassView } from 'nitro-ui-glass'
 import { useNavigation, useRoute } from 'nitro-ui-navigation'
-import { Image, type ImageProps, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
+import { Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { icons } from '../../assets/icons'
+import { Icon, type IconName } from '../../assets/icons'
 import type { ThemeMode } from '../../domain/types'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
 import {
@@ -148,7 +148,7 @@ export function FloatingPill({
 }
 
 export interface FloatingIconButtonProps {
-  icon: ImageProps['image']
+  icon: IconName
   accessibilityLabel: string
   onPress: () => void
   tintColor?: string
@@ -178,8 +178,8 @@ export function FloatingIconButton({
           justifyContent: 'center',
         }}
       >
-        <Image
-          image={icon}
+        <Icon
+          name={icon}
           resizeMode="contain"
           layout={{ width: 18, height: 18 }}
           style={{ tintColor: tintColor ?? colors.onSurface }}
@@ -247,8 +247,8 @@ export function AvatarBadge({ name, size = 30 }: AvatarBadgeProps) {
           {initials}
         </Text>
       ) : (
-        <Image
-          image={icons.user}
+        <Icon
+          name="user"
           resizeMode="contain"
           layout={{ width: iconSize, height: iconSize }}
           style={{ tintColor: colors.primary }}
@@ -261,16 +261,16 @@ export function AvatarBadge({ name, size = 30 }: AvatarBadgeProps) {
 const THEME_MENU_OPTIONS: ReadonlyArray<{
   mode: ThemeMode
   label: string
-  icon: ImageProps['image']
+  icon: IconName
 }> = [
-  { mode: 'light', label: 'Claro', icon: icons.sun },
-  { mode: 'dark', label: 'Oscuro', icon: icons.moon },
-  { mode: 'auto', label: 'Sistema', icon: icons.system },
+  { mode: 'light', label: 'Claro', icon: 'sun' },
+  { mode: 'dark', label: 'Oscuro', icon: 'moon' },
+  { mode: 'auto', label: 'Sistema', icon: 'system' },
 ]
 
 interface DropdownMenuRowProps {
   label: string
-  icon?: ImageProps['image']
+  icon?: IconName
   selected?: boolean
   accessibilityLabel: string
   index: number
@@ -328,8 +328,8 @@ function DropdownMenuRow({
         }}
       >
         {icon ? (
-          <Image
-            image={icon}
+          <Icon
+            name={icon}
             resizeMode="contain"
             layout={{ width: 16, height: 16 }}
             style={{ tintColor: selected ? colors.primary : colors.onSurfaceVariant }}
@@ -347,8 +347,8 @@ function DropdownMenuRow({
       </View>
 
       {selected ? (
-        <Image
-          image={icons.check}
+        <Icon
+          name="check"
           resizeMode="contain"
           layout={{ width: 14, height: 14 }}
           style={{ tintColor: colors.primary }}
@@ -454,7 +454,7 @@ function FloatingHeaderFade({ height }: FloatingHeaderFadeProps) {
 export interface FloatingHeaderMenuItem {
   id: string
   label: string
-  icon?: ImageProps['image']
+  icon?: IconName
   selected?: boolean
 }
 
@@ -617,7 +617,7 @@ export function FloatingHeader({
           }}
         >
           <FloatingIconButton
-            icon={icons.menu}
+            icon="menu"
             accessibilityLabel="Abrir menú de páginas"
             onPress={() => sidebar?.openSidebar()}
           />
@@ -663,8 +663,8 @@ export function FloatingHeader({
               {title}
             </Text>
             {titleMenu ? (
-              <Image
-                image={icons.arrow}
+              <Icon
+                name="arrow"
                 resizeMode="contain"
                 layout={{ width: 12, height: 12 }}
                 style={{

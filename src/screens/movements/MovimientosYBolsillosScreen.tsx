@@ -2,7 +2,6 @@ import { useNavigation } from 'nitro-ui-navigation'
 import {
   AnimationCurve,
   createListDataSource,
-  Image,
   List,
   type ListItem,
   type ListRenderers,
@@ -13,7 +12,7 @@ import {
   type ViewRef,
 } from 'nitro-ui-renderer'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { icons } from '../../assets/icons'
+import { Icon } from '../../assets/icons'
 import {
   Badge,
   Button,
@@ -328,8 +327,8 @@ export function MovimientosYBolsillosScreen({
                     variant="secondary"
                     size="sm"
                     leftIcon={
-                      <Image
-                        image={icons.plus}
+                      <Icon
+                        name="plus"
                         layout={{ width: 14, height: 14 }}
                         style={{ tintColor: colors.onSurface }}
                       />
@@ -341,8 +340,8 @@ export function MovimientosYBolsillosScreen({
                     variant="primary"
                     size="sm"
                     leftIcon={
-                      <Image
-                        image={icons.arrow}
+                      <Icon
+                        name="arrow"
                         layout={{ width: 14, height: 14 }}
                         style={{ tintColor: colors.onPrimary }}
                       />
@@ -393,8 +392,8 @@ export function MovimientosYBolsillosScreen({
                   variant="primary"
                   size="sm"
                   leftIcon={
-                    <Image
-                      image={icons.plus}
+                    <Icon
+                      name="plus"
                       layout={{ width: 14, height: 14 }}
                       style={{ tintColor: colors.onPrimary }}
                     />
@@ -419,8 +418,8 @@ export function MovimientosYBolsillosScreen({
                   title="Sin movimientos configurados"
                   description="Registra tus ingresos, arriendo, primas semestrales o colchón mensual de gastos variables."
                   icon={
-                    <Image
-                      image={icons.movements}
+                    <Icon
+                      name="movements"
                       layout={{ width: 22, height: 22 }}
                       style={{ tintColor: colors.primary }}
                     />
@@ -472,16 +471,16 @@ export function MovimientosYBolsillosScreen({
                           : `${suggestions.length} patrones detectados. ${recurrenceExpanded ? 'Ocultar' : 'Ver'} sugerencias`
                       }
                       leftIcon={
-                        <Image
-                          image={icons.sparkle}
+                        <Icon
+                          name="sparkle"
                           resizeMode="contain"
                           layout={{ width: 16, height: 16 }}
                           style={{ tintColor: colors.primary }}
                         />
                       }
                       rightIcon={
-                        <Image
-                          image={icons.arrow}
+                        <Icon
+                          name="arrow"
                           resizeMode="contain"
                           layout={{ width: 14, height: 14 }}
                           style={{

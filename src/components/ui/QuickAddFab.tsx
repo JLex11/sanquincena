@@ -1,7 +1,5 @@
 import { useNavigation } from 'nitro-ui-navigation'
 import {
-  Image,
-  type ImageProps,
   TapGestureRecognizer,
   Text,
   useSafeAreaInsets,
@@ -9,7 +7,7 @@ import {
   type ViewRef,
 } from 'nitro-ui-renderer'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { icons } from '../../assets/icons'
+import { Icon, type IconName } from '../../assets/icons'
 import { hapticImpact } from '../../native/haptics'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
 import { hairlineBorderLayout, hairlineBorderStyle, useTheme } from '../../theme/tokens'
@@ -32,34 +30,34 @@ export type QuickAddActionId =
 export interface QuickAddActionDefinition {
   id: QuickAddActionId
   label: string
-  icon: ImageProps['image']
+  icon: IconName
 }
 
 /** The Android bubble keeps the four capture flows it was designed for. */
 export const QUICK_ADD_ACTIONS: ReadonlyArray<QuickAddActionDefinition> = [
-  { id: 'movement', label: 'Registrar movimiento', icon: icons.movements },
-  { id: 'debt', label: 'Nueva deuda', icon: icons.debts },
-  { id: 'receivable', label: 'Cuenta por cobrar', icon: icons.receivable },
-  { id: 'transfer', label: 'Transferir entre bolsillos', icon: icons.transfer },
+  { id: 'movement', label: 'Registrar movimiento', icon: 'movements' },
+  { id: 'debt', label: 'Nueva deuda', icon: 'debts' },
+  { id: 'receivable', label: 'Cuenta por cobrar', icon: 'receivable' },
+  { id: 'transfer', label: 'Transferir entre bolsillos', icon: 'transfer' },
 ]
 
 /** In-app FAB: the three actions a decision screen needs, not a data menu. */
 export const QUICK_ADD_FAB_ACTIONS: ReadonlyArray<QuickAddActionDefinition> = [
-  { id: 'movement', label: 'Registrar gasto o ingreso', icon: icons.movements },
-  { id: 'receipt', label: 'Escanear comprobante', icon: icons.camera },
-  { id: 'assistant', label: 'Pregúntale a tu plata', icon: icons.sparkle },
+  { id: 'movement', label: 'Registrar gasto o ingreso', icon: 'movements' },
+  { id: 'receipt', label: 'Escanear comprobante', icon: 'camera' },
+  { id: 'assistant', label: 'Pregúntale a tu plata', icon: 'sparkle' },
 ]
 
 interface QuickAddAction {
   id: string
   label: string
-  icon: ImageProps['image']
+  icon: IconName
   onPress: () => void
 }
 
 interface QuickAddRowProps {
   label: string
-  icon: ImageProps['image']
+  icon: IconName
   index: number
   onPress: () => void
 }
@@ -105,8 +103,8 @@ export function QuickAddRow({ label, icon, index, onPress }: QuickAddRowProps) {
         layout={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}
         style={{ background: colors.surfaceContainer, cornerRadius: radii.full }}
       >
-        <Image
-          image={icon}
+        <Icon
+          name={icon}
           resizeMode="contain"
           layout={{ width: 18, height: 18 }}
           style={{ tintColor: colors.onSurface }}
@@ -342,8 +340,8 @@ export function QuickAddFab() {
           }
           leftIcon={
             <View ref={iconRef} layout={{ width: 22, height: 22 }}>
-              <Image
-                image={icons.plus}
+              <Icon
+                name="plus"
                 resizeMode="contain"
                 layout={{ width: 22, height: 22 }}
                 style={{ tintColor: open ? colors.onSurface : colors.onPrimary }}

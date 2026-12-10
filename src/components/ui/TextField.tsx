@@ -10,7 +10,7 @@ import {
 } from 'nitro-ui-renderer'
 import type { RefObject } from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { icons } from '../../assets/icons'
+import type { IconName } from '../../assets/icons'
 import {
   hairlineBorderLayout,
   hairlineBorderStyle,
@@ -38,7 +38,7 @@ export interface TextFieldProps {
   syncFromProp?: boolean
   dimmed?: boolean
   quickActions?: ReadonlyArray<FieldQuickAction>
-  quickActionIcon?: (typeof icons)[keyof typeof icons]
+  quickActionIcon?: IconName
   compactQuickActions?: boolean
   onQuickActionsOpenChange?: (open: boolean) => void
   layout?: LayoutProps

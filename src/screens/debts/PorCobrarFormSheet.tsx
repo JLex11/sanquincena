@@ -1,6 +1,6 @@
-import { Image, Text, View } from 'nitro-ui-renderer'
+import { Text, View } from 'nitro-ui-renderer'
 import { useCallback, useLayoutEffect, useMemo, useState } from 'react'
-import { icons } from '../../assets/icons'
+import { Icon } from '../../assets/icons'
 import { MoneyInput } from '../../components/MoneyInput'
 import {
   Button,
@@ -246,8 +246,8 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
             accessibilityLabel="Volver a la cuenta por cobrar"
             onPress={returnToForm}
             leftIcon={
-              <Image
-                image={icons.arrow}
+              <Icon
+                name="arrow"
                 resizeMode="contain"
                 layout={{ width: 16, height: 16 }}
                 style={{ tintColor: colors.onSurface, rotate: 180 }}
@@ -450,7 +450,7 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
                 label={status}
                 labelColor={status === 'Vencida' ? colors.error : undefined}
                 value={existing.collected ? 'Revertir cobro' : 'Registrar cobro'}
-                icon={icons.check}
+                icon="check"
                 onPress={openCollection}
               />
               <Button
@@ -458,8 +458,8 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
                 variant="destructiveGhost"
                 layout={{ alignSelf: 'flex-start', paddingHorizontal: 0 }}
                 leftIcon={
-                  <Image
-                    image={icons.trash}
+                  <Icon
+                    name="trash"
                     resizeMode="contain"
                     layout={{ width: 18, height: 18 }}
                     style={{ tintColor: colors.error }}

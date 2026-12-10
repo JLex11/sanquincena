@@ -1,6 +1,6 @@
-import { Image, Text, View, type ViewRef } from 'nitro-ui-renderer'
+import { Text, View, type ViewRef } from 'nitro-ui-renderer'
 import { type ReactNode, type RefObject, useRef } from 'react'
-import { icons } from '../../../assets/icons'
+import { Icon } from '../../../assets/icons'
 import { Card } from '../../../components/ui'
 import { useAccessibility } from '../../../components/ui/useAccessibility'
 import { useTheme } from '../../../theme/tokens'
@@ -59,8 +59,8 @@ function WarningPill({ text }: { text: string }) {
       }}
       style={{ background: colors.warningContainer, cornerRadius: radii.md }}
     >
-      <Image
-        image={icons.alert}
+      <Icon
+        name="alert"
         resizeMode="contain"
         layout={{ width: 14, height: 14 }}
         style={{ tintColor: colors.onWarningContainer }}

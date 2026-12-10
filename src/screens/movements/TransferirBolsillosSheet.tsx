@@ -1,6 +1,6 @@
-import { Image, Text, View } from 'nitro-ui-renderer'
+import { Text, View } from 'nitro-ui-renderer'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { icons } from '../../assets/icons'
+import { Icon } from '../../assets/icons'
 import { MoneyInput } from '../../components/MoneyInput'
 import {
   Button,
@@ -105,8 +105,8 @@ function PocketRow({
         layout={{ width: 34, height: 34, alignItems: 'center', justifyContent: 'center' }}
         style={{ background: colors.primaryContainer, cornerRadius: radii.full }}
       >
-        <Image
-          image={isYield ? icons.loan : icons.wallet}
+        <Icon
+          name={isYield ? 'loan' : 'wallet'}
           resizeMode="contain"
           layout={{ width: 17, height: 17 }}
           style={{ tintColor: colors.primary }}
@@ -132,8 +132,8 @@ function PocketRow({
           {detail}
         </Text>
       </View>
-      <Image
-        image={icons.arrow}
+      <Icon
+        name="arrow"
         resizeMode="contain"
         layout={{ width: 14, height: 14 }}
         style={{ tintColor: colors.onSurfaceVariant, rotate: 90 }}
@@ -303,8 +303,8 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
             accessibilityLabel="Volver"
             onPress={() => setPicker(null)}
             leftIcon={
-              <Image
-                image={icons.arrow}
+              <Icon
+                name="arrow"
                 resizeMode="contain"
                 layout={{ width: 18, height: 18 }}
                 style={{ tintColor: colors.onSurface, rotate: 180 }}
@@ -321,8 +321,8 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
               layout={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}
               style={{ background: colors.primaryContainer, cornerRadius: radii.full }}
             >
-              <Image
-                image={icons.check}
+              <Icon
+                name="check"
                 resizeMode="contain"
                 layout={{ width: 18, height: 18 }}
                 style={{ tintColor: colors.primary }}
@@ -399,8 +399,8 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
                 disabled={!hasDestination}
                 onPress={swap}
                 leftIcon={
-                  <Image
-                    image={icons.transfer}
+                  <Icon
+                    name="transfer"
                     resizeMode="contain"
                     layout={{ width: 18, height: 18 }}
                     style={{ tintColor: colors.primary }}

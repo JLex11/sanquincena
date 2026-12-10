@@ -1,6 +1,6 @@
-import { Image, Text, useSafeAreaInsets, View, type ViewRef } from 'nitro-ui-renderer'
+import { Text, useSafeAreaInsets, View, type ViewRef } from 'nitro-ui-renderer'
 import type { ReactNode, Ref } from 'react'
-import { icons } from '../../assets/icons'
+import { Icon } from '../../assets/icons'
 import { type LayoutProps, useTheme } from '../../theme/tokens'
 import { Button } from './Button'
 
@@ -98,8 +98,8 @@ export function SheetHeader({
               accessibilityLabel={closeLabel}
               layout={{ width: 38, height: 38 }}
               leftIcon={
-                <Image
-                  image={icons.close}
+                <Icon
+                  name="close"
                   resizeMode="contain"
                   layout={{ width: 16, height: 16 }}
                   style={{ tintColor: colors.onSurface }}

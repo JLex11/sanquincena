@@ -1,6 +1,6 @@
-import { Image, Text, View } from 'nitro-ui-renderer'
+import { Text, View } from 'nitro-ui-renderer'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { icons } from '../../assets/icons'
+import { Icon } from '../../assets/icons'
 import { MoneyInput } from '../../components/MoneyInput'
 import {
   AdvancedOptions,
@@ -517,8 +517,8 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
                 layout={{ width: 38, height: 38 }}
                 onPress={() => navigation.goBack()}
                 leftIcon={
-                  <Image
-                    image={icons.close}
+                  <Icon
+                    name="close"
                     resizeMode="contain"
                     layout={{ width: 16, height: 16 }}
                     style={{ tintColor: colors.onSurface }}
@@ -714,7 +714,7 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
                   ? `Tarjeta · ${selectedCard.name}`
                   : pocketName(state, effectivePocketId)
               }
-              icon={icons.debts}
+              icon="debts"
               onPress={() => setContext('paymentMethod')}
             />
           ) : null}
@@ -808,7 +808,7 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
             <MovementContextRow
               label="Repetición"
               value={FREQUENCY_OPTIONS.find((option) => option.value === frequency)?.label ?? ''}
-              icon={icons.repeat}
+              icon="repeat"
               onPress={() => setContext('frequency')}
             />
           )}
@@ -933,7 +933,7 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
               <MovementContextRow
                 label="Bolsillo"
                 value={pocketName(state, effectivePocketId)}
-                icon={icons.wallet}
+                icon="wallet"
                 onPress={() => setContext('pocket')}
               />
             ) : null}

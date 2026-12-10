@@ -1,6 +1,6 @@
-import { Image, type ImageProps, Text, View } from 'nitro-ui-renderer'
+import { Text, View } from 'nitro-ui-renderer'
 import { useMemo } from 'react'
-import { icons } from '../../assets/icons'
+import { Icon, type IconName } from '../../assets/icons'
 import { AnimatedBadge, Card } from '../../components/ui'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
@@ -16,7 +16,7 @@ export interface CaptureSectionProps {
 
 interface CaptureRowData {
   key: string
-  icon: ImageProps['image']
+  icon: IconName
   title: string
   caption: string
   count: number
@@ -50,8 +50,8 @@ function CaptureRow({ row, isLast }: { row: CaptureRowData; isLast: boolean }) {
           layout={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}
           style={{ background: colors.surfaceContainer, cornerRadius: radii.full }}
         >
-          <Image
-            image={row.icon}
+          <Icon
+            name={row.icon}
             resizeMode="contain"
             layout={{ width: 18, height: 18 }}
             style={{ tintColor: colors.onSurface }}
@@ -87,8 +87,8 @@ function CaptureRow({ row, isLast }: { row: CaptureRowData; isLast: boolean }) {
           pulseValue={row.count}
         />
 
-        <Image
-          image={icons.arrow}
+        <Icon
+          name="arrow"
           resizeMode="contain"
           layout={{ width: 16, height: 16 }}
           style={{ tintColor: colors.onSurfaceVariant, rotate: 90 }}
@@ -119,7 +119,7 @@ export function CaptureSection({
     () => [
       {
         key: 'comprobantes',
-        icon: icons.receipt,
+        icon: 'receipt',
         title: 'Comprobantes',
         caption: 'Escanear o revisar capturas',
         count: receiptOpenCount,
@@ -131,7 +131,7 @@ export function CaptureSection({
       },
       {
         key: 'analizar',
-        icon: icons.clipboard,
+        icon: 'clipboard',
         title: 'Analizar mensaje',
         caption: 'Convierte un mensaje en movimiento',
         count: 0,
@@ -140,7 +140,7 @@ export function CaptureSection({
       },
       {
         key: 'bandeja',
-        icon: icons.wallet,
+        icon: 'wallet',
         title: 'Abrir bandeja',
         caption: 'Movimientos detectados en tus bancos',
         count: inboxPendingCount,

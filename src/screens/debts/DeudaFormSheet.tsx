@@ -1,6 +1,6 @@
-import { Image, Text, View } from 'nitro-ui-renderer'
+import { Text, View } from 'nitro-ui-renderer'
 import { useCallback, useLayoutEffect, useMemo, useState } from 'react'
-import { icons } from '../../assets/icons'
+import { Icon } from '../../assets/icons'
 import { MoneyInput } from '../../components/MoneyInput'
 import {
   Button,
@@ -245,8 +245,8 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
             accessibilityLabel="Volver a la deuda"
             onPress={returnToForm}
             leftIcon={
-              <Image
-                image={icons.arrow}
+              <Icon
+                name="arrow"
                 resizeMode="contain"
                 layout={{ width: 16, height: 16 }}
                 style={{ tintColor: colors.onSurface, rotate: 180 }}
@@ -331,8 +331,8 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
           <SegmentedControl<DebtKind>
             fullWidth
             options={[
-              { value: 'credit_card', label: 'Tarjeta', icon: icons.debts },
-              { value: 'loan', label: 'Préstamo', icon: icons.loan },
+              { value: 'credit_card', label: 'Tarjeta', icon: 'debts' },
+              { value: 'loan', label: 'Préstamo', icon: 'loan' },
             ]}
             value={kind}
             onChange={setKind}
@@ -512,7 +512,7 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
           <MovementContextRow
             label="Días de pago"
             value={`Corte ${cutoffDayText} · Pago ${paymentDayText}`}
-            icon={icons.calendar}
+            icon="calendar"
             onPress={openDays}
           />
 
@@ -522,8 +522,8 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
               variant="destructiveGhost"
               layout={{ alignSelf: 'flex-start', paddingHorizontal: 0 }}
               leftIcon={
-                <Image
-                  image={icons.trash}
+                <Icon
+                  name="trash"
                   resizeMode="contain"
                   layout={{ width: 18, height: 18 }}
                   style={{ tintColor: colors.error }}
