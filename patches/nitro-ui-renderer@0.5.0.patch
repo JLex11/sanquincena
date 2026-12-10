@@ -1,23 +1,17 @@
-diff --git a/node_modules/nitro-ui-renderer/.bun-tag-ccdccf2c8403bca5 b/.bun-tag-ccdccf2c8403bca5
-new file mode 100644
-index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
-diff --git a/node_modules/nitro-ui-renderer/.bun-tag-e71a097e2a4529e5 b/.bun-tag-e71a097e2a4529e5
-new file mode 100644
-index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
 diff --git a/Sources/NitroUIRenderer/Components/Image/HybridImageLoader.swift b/Sources/NitroUIRenderer/Components/Image/HybridImageLoader.swift
-index e3df4ec7f3291c59c5234de1329bb4c473cd08c4..d3875f088b4a3dabe89dd0cd332b7f32e084b9d0 100644
+index a9f3627daabc305f491fbbfdeb4e07b44c6068e3..c73fac31f64079607aa2c0af10c9017dbbfadbe6 100644
 --- a/Sources/NitroUIRenderer/Components/Image/HybridImageLoader.swift
 +++ b/Sources/NitroUIRenderer/Components/Image/HybridImageLoader.swift
-@@ -176,7 +176,12 @@ final class HybridImageLoader: HybridImageLoaderSpec {
+@@ -206,7 +206,12 @@ final class HybridImageLoader: HybridImageLoaderSpec {
+ 
    func dropImage(forView view: any HybridImageViewSpec) throws {
-     let imageView = view.view
-     requests.removeObject(forKey: imageView)
--    imageView.image = nil
+     cancelRequest(forView: view)
+-    view.view.image = nil
 +    // Keep the loaded image when the loader retains it in its cache (see
 +    // the Android HybridImageLoader): views parked off-screen would
 +    // otherwise lose it and only reload on a later visibility pass.
-+    if (cached == nil) {
-+      imageView.image = nil
++    if cached == nil {
++      view.view.image = nil
 +    }
    }
  }
@@ -45,10 +39,10 @@ index 61ea3c786a46c30fcac7496cf5656a7b0ab6505c..5f8c27c08d3528926ff27c112be52b72
    private var shadows: [NativeBoxShadow] = []
    private var shadowGeometry: BoxShadowGeometry?
 diff --git a/Sources/NitroUIRenderer/Components/TextInput/HybridTextInput.swift b/Sources/NitroUIRenderer/Components/TextInput/HybridTextInput.swift
-index edebe69e2cb526c9875b52378b84704e6a03b10b..30afa7c1e11e99d0d51375e1cf98af9eeea5cbc4 100644
+index 488f9a524a938d3a452fba0e9b4253ba7b8a9249..cb1c5ec375177aae4e5f3e60b2ef77fc82b92880 100644
 --- a/Sources/NitroUIRenderer/Components/TextInput/HybridTextInput.swift
 +++ b/Sources/NitroUIRenderer/Components/TextInput/HybridTextInput.swift
-@@ -120,14 +120,28 @@ final class HybridTextInput<InputView: UIView & NativeTextInput>: HybridTextInpu
+@@ -119,14 +119,28 @@ final class HybridTextInput<InputView: UIView & NativeTextInput>: HybridTextInpu
      if acceptedText == proposedText { return true }
      if acceptedText == currentText { return false }
  
@@ -95,30 +89,30 @@ index 7567282bbf03850211f07537d65cbe02e24c97d8..e8045d2ec705f56c768e60975faf4292
      let velocity = gestureRecognizer.velocity(in: inParent.view)
      return Point(velocity)
 diff --git a/android/src/main/java/com/margelo/nitro/renderer/BoxShadowRenderer.kt b/android/src/main/java/com/margelo/nitro/renderer/BoxShadowRenderer.kt
-index 808df1ae4aa5b4dca1daedc4923f04c10b89429e..cd3c73171ef9905679fd45edc717319faacf4935 100644
+index 44988961e12071ae61d2d0ecf7f1a077c1dc3af8..a5ff08d5fcf958b54694aa08bfba6b844a5a49f8 100644
 --- a/android/src/main/java/com/margelo/nitro/renderer/BoxShadowRenderer.kt
 +++ b/android/src/main/java/com/margelo/nitro/renderer/BoxShadowRenderer.kt
-@@ -12,6 +12,7 @@ import android.view.View
- import android.view.ViewGroup
+@@ -13,6 +13,7 @@ import android.view.ViewGroup
  import androidx.annotation.RequiresApi
+ import java.lang.ref.WeakReference
  import kotlin.math.ceil
 +import kotlin.math.roundToInt
  
  @RequiresApi(31)
- internal class BoxShadowRenderer(private val options: Array<BoxShadowOptions>) {
-@@ -95,10 +96,7 @@ internal class BoxShadowRenderer(private val options: Array<BoxShadowOptions>) {
-     val node = RenderNode("Box shadow")
-     node.setPosition(pixels)
-     val blur = androidBlurRadius(sigma)
+ internal class BoxShadowRenderer(
+@@ -130,10 +131,7 @@ internal class BoxShadowRenderer(
+       return
+     }
+ 
 -    if (blur > 0) {
 -      val effect = RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.DECAL)
 -      node.setRenderEffect(effect)
 -    }
 +    if (blur > 0) node.setRenderEffect(blurEffect(blur))
+     val shape = roundedPath(silhouette, expandedRadii)
      val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-     paint.color = ViewState.colorToArgb(shadow.color)
-     val canvas = node.beginRecording()
-@@ -158,4 +156,30 @@ internal class BoxShadowRenderer(private val options: Array<BoxShadowOptions>) {
+     paint.color = color
+@@ -195,4 +193,30 @@ internal class BoxShadowRenderer(
      for (node in insets) canvas.drawRenderNode(node)
      canvas.restoreToCount(save)
    }
@@ -150,13 +144,13 @@ index 808df1ae4aa5b4dca1daedc4923f04c10b89429e..cd3c73171ef9905679fd45edc717319f
 +  }
  }
 diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridImageLoader.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridImageLoader.kt
-index 8c3d3672a02f8e2b8358146bd9e0ab2b9f5163da..fb95b76a76509991f2363eeb2e9ea029e8cedf63 100644
+index 67be641dc73cf6a3f6942ca5813f5de2caefb05b..06f2ea98697b1bf94c378d3ebd71c6a12ae0cec9 100644
 --- a/android/src/main/java/com/margelo/nitro/renderer/HybridImageLoader.kt
 +++ b/android/src/main/java/com/margelo/nitro/renderer/HybridImageLoader.kt
-@@ -144,7 +144,13 @@ private constructor(
+@@ -166,7 +166,13 @@ private constructor(
  
    override fun dropImage(forView: HybridImageViewSpec) {
-     requests.remove(forView)
+     cancelRequest(forView)
 -    forView.setLoadedImage(null)
 +    // Keep the loaded drawable when the loader retains the bitmap in its
 +    // cache: clearing it only frees memory when the bitmap would die with
@@ -169,10 +163,10 @@ index 8c3d3672a02f8e2b8358146bd9e0ab2b9f5163da..fb95b76a76509991f2363eeb2e9ea029
  
    override fun close() {
 diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridListView.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridListView.kt
-index e0e8bc31b66e9a6494dc6d9c4e5f993fc0770987..02f9998c605053b9ae97cd44a23bcc7a64a81954 100644
+index 945081000bda76cb86de3c93b04c544d1a8550e6..76f3fa3d3308ce623e21c27cbb46b335bc980d71 100644
 --- a/android/src/main/java/com/margelo/nitro/renderer/HybridListView.kt
 +++ b/android/src/main/java/com/margelo/nitro/renderer/HybridListView.kt
-@@ -297,7 +297,12 @@ class HybridListView private constructor(
+@@ -390,7 +390,12 @@ class HybridListView private constructor(
        val viewType = viewTypes.getOrPut(descriptor.type) { viewTypes.size }
        CellItem(descriptor, stableId, viewType)
      }
@@ -186,7 +180,7 @@ index e0e8bc31b66e9a6494dc6d9c4e5f993fc0770987..02f9998c605053b9ae97cd44a23bcc7a
        override fun getOldListSize(): Int = previous.size
        override fun getNewListSize(): Int = next.size
  
-@@ -308,6 +313,8 @@ class HybridListView private constructor(
+@@ -401,6 +406,8 @@ class HybridListView private constructor(
        override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean {
          val oldItem = previous[oldItemPosition].descriptor
          val newItem = next[newItemPosition].descriptor
@@ -195,7 +189,7 @@ index e0e8bc31b66e9a6494dc6d9c4e5f993fc0770987..02f9998c605053b9ae97cd44a23bcc7a
          return oldItem.version == newItem.version && oldItemPosition == newItemPosition
        }
      })
-@@ -321,7 +328,28 @@ class HybridListView private constructor(
+@@ -414,7 +421,28 @@ class HybridListView private constructor(
      updateAnchorPosition()
      cellRenderer = snapshot.renderer
      snapshotCompletion = snapshot.onApplied
@@ -302,10 +296,10 @@ index 0b230f0fe6b88ff2fae3830f334e3affc6bf7723..e911add18d139f1916c44dc2c5b876b3
  
    override fun onActivityDetached() {
 diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridWindow.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridWindow.kt
-index af9c2606c0fcecf35d4631ece96585a928b5faf7..0a6f5d15dcf949f889d38ecc1da90df38735a23a 100644
+index 1f9ceeb09832a67bfcd6a40796f15c5355492e49..4cd6de77d64a3e53fdc4048cbfbec87f48377998 100644
 --- a/android/src/main/java/com/margelo/nitro/renderer/HybridWindow.kt
 +++ b/android/src/main/java/com/margelo/nitro/renderer/HybridWindow.kt
-@@ -30,12 +30,14 @@ private constructor(
+@@ -32,12 +32,14 @@ private constructor(
      if (isSplashScreenHeld) return true
      val view = controller.rootState.view
      if (view.isAttachedToWindow == false || view.isLaidOut == false) return true
@@ -322,16 +316,18 @@ index af9c2606c0fcecf35d4631ece96585a928b5faf7..0a6f5d15dcf949f889d38ecc1da90df3
      if (view is ViewGroup) {
        for (index in 0 until view.childCount) {
 diff --git a/android/src/main/java/com/margelo/nitro/renderer/ImageDecoding.kt b/android/src/main/java/com/margelo/nitro/renderer/ImageDecoding.kt
-index 6e951968a8a963eb7680e5bf51a2f117c86b74a6..b20889f82ac08e694eb5aafb7f4213d46e40bbf2 100644
+index 6af3c6fef4938b93e11461a57b7ee79b4d6e4405..1a2fca36bf6646b35fcfa4c245b6927098566ca6 100644
 --- a/android/src/main/java/com/margelo/nitro/renderer/ImageDecoding.kt
 +++ b/android/src/main/java/com/margelo/nitro/renderer/ImageDecoding.kt
-@@ -11,10 +11,15 @@ import androidx.exifinterface.media.ExifInterface
+@@ -11,12 +11,17 @@ import androidx.exifinterface.media.ExifInterface
  import java.io.File
  import java.io.InputStream
  import java.nio.ByteBuffer
 +import java.util.concurrent.ConcurrentHashMap
+ import kotlin.math.ceil
  
- internal data class ImageDecodeTarget(val width: Int, val height: Int, val contain: Boolean)
+ /** The view an image is decoded for. With [hardware] the decode ends up in a graphics buffer where it can. */
+ internal data class ImageDecodeTarget(val width: Int, val height: Int, val contain: Boolean, val hardware: Boolean)
  
  internal object ImageDecoding {
 +  // getIdentifier walks the resource table on every call; ids are stable for
@@ -341,7 +337,7 @@ index 6e951968a8a963eb7680e5bf51a2f117c86b74a6..b20889f82ac08e694eb5aafb7f4213d4
    fun encoded(buffer: ByteBuffer, target: ImageDecodeTarget? = null): Bitmap = decode(target) {
      val source = buffer.duplicate()
      ByteBufferInputStream(source)
-@@ -122,8 +127,12 @@ internal object ImageDecoding {
+@@ -162,8 +167,12 @@ internal object ImageDecoding {
    }
  
    private fun resourceId(context: Context, name: String): Int {

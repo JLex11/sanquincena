@@ -4,13 +4,13 @@
     "app-backupfiles": "workspace:*",
     "app-messageinbox": "workspace:*",
     "app-quickaddoverlay": "workspace:*",
-    "nitro-mmkv": "0.3.0",
-    "nitro-ui-cli": "0.3.0",
-    "nitro-ui-core": "0.3.0",
-    "nitro-ui-glass": "0.3.0",
-    "nitro-ui-navigation": "0.3.0",
-    "nitro-ui-renderer": "0.3.0",
-    "nitro-ui-runtime": "0.3.0",
+    "nitro-mmkv": "0.5.0",
+    "nitro-ui-cli": "0.5.0",
+    "nitro-ui-core": "0.5.0",
+    "nitro-ui-glass": "0.5.0",
+    "nitro-ui-navigation": "0.5.0",
+    "nitro-ui-renderer": "0.5.0",
+    "nitro-ui-runtime": "0.5.0",
     "nitro-ui-tgfx": "0.4.0",
     "react": "19.3.0",
     "app-receiptscanner": "workspace:*",
@@ -42,16 +42,16 @@
     "icons:check": "bun scripts/sync-icons.ts --check",
     "argent:guard": "bun scripts/argent-guard.mjs"
   },
+  "patchedDependencies": {
+    "nitro-mmkv@0.5.0": "patches/nitro-mmkv@0.5.0.patch",
+    "nitro-ui-navigation@0.5.0": "patches/nitro-ui-navigation@0.5.0.patch",
+    "nitro-ui-renderer@0.5.0": "patches/nitro-ui-renderer@0.5.0.patch",
+    "nitro-ui-runtime@0.5.0": "patches/nitro-ui-runtime@0.5.0.patch"
+  },
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",
     "@phosphor-icons/core": "2.1.1",
     "@types/react": "19.3.0",
     "typescript": "7.0.2"
-  },
-  "patchedDependencies": {
-    "nitro-ui-renderer@0.3.0": "patches/nitro-ui-renderer@0.3.0.patch",
-    "nitro-ui-navigation@0.3.0": "patches/nitro-ui-navigation@0.3.0.patch",
-    "nitro-mmkv@0.3.0": "patches/nitro-mmkv@0.3.0.patch",
-    "nitro-ui-runtime@0.3.0": "patches/nitro-ui-runtime@0.3.0.patch"
   }
 }

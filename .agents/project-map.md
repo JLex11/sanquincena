@@ -11,12 +11,12 @@
 > (UI y tokens), [motion.md](motion.md) (animaciones y recetas), [docs/patches.md](../docs/patches.md)
 > (parches de NitroUI), [README.md](../README.md) (producto).
 >
-> Revisión: 2026-12-08 · NitroUI 0.3.0 · 1.611 pruebas en 140 archivos.
+> Revisión: 2026-12-10 · NitroUI 0.5.0 · 1.822 pruebas en 154 archivos.
 
 ## 1. En 30 segundos
 
 SanQuincena es una app **nativa** de finanzas personales en COP para Android e iOS. Usa
-**NitroUI 0.3.0 + Bun**, no React Native ni Expo. Todo se guarda localmente con MMKV; no hay
+**NitroUI 0.5.0 + Bun**, no React Native ni Expo. Todo se guarda localmente con MMKV; no hay
 backend. La app tiene tres pestañas que responden tres preguntas: **Hoy** (¿cuánto puedo gastar?),
 **Plan** (¿qué viene y cómo voy?) y **Plata** (¿dónde está mi plata y qué pasó?). Los detalles
 usan _shared elements_ y los formularios viven en _bottom sheets_.
@@ -37,7 +37,7 @@ src/index.tsx
 
 En Android, `src/index.tsx` elige entre `App` y `src/quickadd/QuickAddOverlayApp.tsx` según el
 proceso. La burbuja flotante y su Activity viven en el proceso `:quickadd`; no las muevas al
-proceso principal (NitroUI 0.3.0 solo permite una Activity por proceso).
+proceso principal (NitroUI 0.5.0 solo permite una Activity por proceso).
 
 Regla de oro: **no empieces con `find .`**. Busca la tarea en la tabla de la sección 3, abre los
 archivos en el orden indicado y solo después explora vecinos.

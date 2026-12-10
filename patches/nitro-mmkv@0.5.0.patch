@@ -1,7 +1,8 @@
 diff --git a/cpp/HybridMMKV.cpp b/cpp/HybridMMKV.cpp
+index ea0d86a6376a9a6c282f9e8578fb1af27a655916..5325914b5730e668cbddc5a2d5bb46d4a75e2b11 100644
 --- a/cpp/HybridMMKV.cpp
 +++ b/cpp/HybridMMKV.cpp
-@@ -23,7 +23,12 @@
+@@ -23,7 +23,12 @@ namespace {
        identifier.push_back(hex[byte & 0x0f]);
      }
  
