@@ -12,7 +12,7 @@ export type SidebarTabName = keyof RootTabParamList
 export type SidebarDestinationTarget =
   | { kind: 'tab'; tab: SidebarTabName }
   | { kind: 'nested'; tab: SidebarTabName; screen: string }
-  | { kind: 'root'; route: 'Prestaciones' | 'Comprobantes' | 'Asistente' }
+  | { kind: 'root'; route: 'Prestaciones' | 'Comprobantes' | 'Asistente' | 'BandejaSheet' }
 
 export interface SidebarDestination {
   id: string

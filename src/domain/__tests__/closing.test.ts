@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { createEmptyFinancialState } from '../backup'
 import { buildClosingSummary } from '../closing'
+import { buildCommitments } from '../commitments'
 import { resolvePayCycle } from '../payCycle'
 import type { FinancialState, LedgerEntry, MovementRule, TimelineEvent } from '../types'
 
@@ -133,6 +134,19 @@ describe('closing', () => {
       event({ id: 'future', scheduledDateISO: '2026-04-20' }),
     ]
     const summary = buildClosingSummary(s, cycle, events, '2026-04-02')
+    expect(summary?.pendingCount).toBe(1)
+    expect(summary?.pendingAmount).toBe(50_000)
+  })
+
+  test('reuses prebuilt commitments for the pending scan', () => {
+    const s = state()
+    s.rules = [salary()]
+    const cycle = resolvePayCycle(s, undefined, '2026-04-02')
+    const prebuilt = buildCommitments(
+      [event({ id: 'pending', scheduledDateISO: '2026-03-20', amount: -50_000 })],
+      '2026-04-02',
+    )
+    const summary = buildClosingSummary(s, cycle, [], '2026-04-02', prebuilt)
     expect(summary?.pendingCount).toBe(1)
     expect(summary?.pendingAmount).toBe(50_000)
   })

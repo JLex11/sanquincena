@@ -3,15 +3,17 @@ import arrowIcon from './arrow.svg'
 import arrowUpIcon from './arrow-up.svg'
 import calendarIcon from './calendar.svg'
 import cameraIcon from './camera.svg'
+import chartIcon from './chart.svg'
 import checkIcon from './check.svg'
 import clipboardIcon from './clipboard.svg'
+import clockIcon from './clock.svg'
 import closeIcon from './close.svg'
 import debtsIcon from './debts.svg'
 import editIcon from './edit.svg'
 import imageIcon from './image.svg'
 import loanIcon from './loan.svg'
-import moonIcon from './moon.svg'
 import menuIcon from './menu.svg'
+import moonIcon from './moon.svg'
 import movementsIcon from './movements.svg'
 import plusIcon from './plus.svg'
 import receiptIcon from './receipt.svg'
@@ -21,8 +23,8 @@ import resumenIcon from './resumen.svg'
 import sparkleIcon from './sparkle.svg'
 import sunIcon from './sun.svg'
 import systemIcon from './system.svg'
-import timelineIcon from './timeline.svg'
 import targetIcon from './target.svg'
+import timelineIcon from './timeline.svg'
 import transferIcon from './transfer.svg'
 import trashIcon from './trash.svg'
 import userIcon from './user.svg'
@@ -47,6 +49,8 @@ export const icons = {
   system: systemIcon,
   user: userIcon,
   wallet: walletIcon,
+  clock: clockIcon,
+  chart: chartIcon,
   arrow: arrowIcon,
   arrowUp: arrowUpIcon,
   calendar: calendarIcon,

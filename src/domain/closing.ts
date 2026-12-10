@@ -1,4 +1,4 @@
-import { buildCommitments } from './commitments'
+import { buildCommitments, type Commitment } from './commitments'
 import { addDaysISO, formatCOP } from './format'
 import { payCycleCopy, type ResolvedPayCycle } from './payCycle'
 import type { FinancialState, LedgerEntryKind, TimelineEvent } from './types'
@@ -42,6 +42,11 @@ export function buildClosingSummary(
   cycle: ResolvedPayCycle,
   events: readonly TimelineEvent[],
   todayISO: string,
+  /**
+   * Commitments already built from `events`. When provided, the pending
+   * scan reuses them instead of rebuilding from `events`.
+   */
+  prebuiltCommitments?: readonly Commitment[],
 ): ClosingSummary | null {
   const paydayToday = cycle.nextPaydayISO === todayISO
   const endBoundaryISO = paydayToday ? todayISO : cycle.previousPaydaysISO[0]
@@ -71,7 +76,7 @@ export function buildClosingSummary(
     }
   }
 
-  const pending = buildCommitments(events, todayISO).filter(
+  const pending = (prebuiltCommitments ?? buildCommitments(events, todayISO)).filter(
     (commitment) =>
       commitment.direction === 'out' &&
       commitment.source !== 'card_purchase' &&

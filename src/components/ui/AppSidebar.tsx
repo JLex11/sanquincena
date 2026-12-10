@@ -26,6 +26,7 @@ import {
   useState,
 } from 'react'
 import { icons } from '../../assets/icons'
+import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { captureBlurredBackdrop } from '../../native/backdropBlur'
 import {
   SIDEBAR_DESTINATIONS,
@@ -33,6 +34,7 @@ import {
   SIDEBAR_PAGE_DESTINATIONS,
   SIDEBAR_TAB_DESTINATIONS,
   type SidebarDestination,
+  type SidebarDestinationTarget,
   tabForRoute,
 } from '../../navigation/sidebarDestinations'
 import {
@@ -43,6 +45,24 @@ import {
   TAB_HOME_ROUTES,
 } from '../../navigation/tabReset'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
+import {
+  useBudgets,
+  useFinancialPreferences,
+  useFinancialState,
+  usePayCycle,
+  useProjection,
+  useTodayISO,
+} from '../../state/financialSelectors'
+import { useInbox } from '../../state/InboxStore'
+import { useReceipts } from '../../state/ReceiptStore'
+import {
+  resolveSidebarSummary,
+  type SidebarPendingItem,
+  type SidebarPendingKind,
+  type SidebarSummary,
+  type SidebarSummaryCacheEntry,
+  type SidebarSummaryInputs,
+} from '../../state/sidebarSummary'
 import { useTheme } from '../../theme/tokens'
 import { useAccessibility } from './useAccessibility'
 import { usePressFeedback } from './usePressFeedback'
@@ -75,12 +95,36 @@ const ICON_BY_NAME: Record<string, ImageProps['image']> = {
   calendar: icons.calendar,
   receipt: icons.receipt,
   sparkle: icons.sparkle,
+  wallet: icons.wallet,
+  repeat: icons.repeat,
+  arrowUp: icons.arrowUp,
+  alert: icons.alert,
+  clipboard: icons.clipboard,
+  camera: icons.camera,
+  clock: icons.clock,
+  check: icons.check,
+  chart: icons.chart,
 }
 
 // Unique row icons, preloaded into the image cache at provider mount (see
 // the warmup strip in AppSidebarProvider) so even the first sidebar open
 // does not pay the cold SVG decode in the middle of its entrance.
-const SIDEBAR_ICON_NAMES = [...new Set(SIDEBAR_DESTINATIONS.map((d) => d.icon))]
+const SIDEBAR_ICON_NAMES = [
+  ...new Set([
+    ...SIDEBAR_DESTINATIONS.map((d) => d.icon),
+    // Resumen/Pendientes rows use their own icons (never destination ones,
+    // so a row never repeats the glyph of the page it sits among).
+    'wallet',
+    'repeat',
+    'arrowUp',
+    'alert',
+    'clipboard',
+    'camera',
+    'clock',
+    'check',
+    'chart',
+  ]),
+] as const
 
 // The panel spans the full width; this only covers the brief moment before
 // the host view has been laid out and measured.
@@ -148,6 +192,18 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
   const dragStartXRef = useRef(0)
   const hasBeenVisibleRef = useRef(false)
   const dragTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // Sidebar summary inputs/cache live here, outside the remounted panel
+  // content: `ScrollViewContent` remounts on every open via `contentEpoch`,
+  // so any memo inside it would rebuild the summary per open. The bridge
+  // below publishes the latest inputs; the cache serves repeat reads and
+  // only rebuilds when an input identity changes (see sidebarSummary.ts).
+  const summaryInputsRef = useRef<SidebarSummaryInputs | null>(null)
+  const summaryCacheRef = useRef<SidebarSummaryCacheEntry | null>(null)
+  const getSidebarSummary = useCallback((): SidebarSummary | null => {
+    const inputs = summaryInputsRef.current
+    if (inputs === null) return null
+    return resolveSidebarSummary(summaryCacheRef, inputs)
+  }, [])
 
   const openRecognizers = useMemo(() => [openPan], [openPan])
   // The tap-to-close recognizer only attaches once the panel is open:
@@ -302,6 +358,14 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
       setOpen(false)
     },
     [navigation],
+  )
+
+  const openTarget = useCallback(
+    (target: SidebarDestinationTarget) => {
+      const destination = destinationForTarget(target)
+      if (destination !== undefined) navigateTo(destination)
+    },
+    [navigateTo],
   )
 
   // Keep the surface mounted while it animates out, then unmount it (and run
@@ -697,6 +761,7 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
 
   return (
     <AppSidebarContext.Provider value={contextValue}>
+      <SidebarSummaryBridge inputsRef={summaryInputsRef} />
       {/* Icon warmup strip: mounted on-screen under the host (the opaque
           tab screens cover it) so every row SVG decodes into the image
           cache at startup; the first sidebar open then hits cache. */}
@@ -783,6 +848,11 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
                   onPress={() => navigateTo(destination)}
                 />
               ))}
+              {/* Mounted only while the panel is up (drag, open or exiting):
+                  parked warm, the section must not subscribe or derive. */}
+              {mounted ? (
+                <SidebarSummarySection getSummary={getSidebarSummary} onNavigate={openTarget} />
+              ) : null}
               <View layout={{ paddingHorizontal: spacing.lg, paddingTop: spacing.xl }}>
                 <Text
                   color={colors.onSurfaceVariant}
@@ -807,6 +877,295 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
         </View>
       ) : null}
     </AppSidebarContext.Provider>
+  )
+}
+
+/**
+ * Publishes the latest summary inputs into the provider ref. Kept as its
+ * own subscribed component so `AppSidebarProvider` itself does not
+ * re-render on every financial state change — only this leaf does, and it
+ * renders nothing. This hard-couples the provider to `FinancialStoreProvider`,
+ * `InboxProvider` and `ReceiptProvider` (the selectors throw without
+ * them); the only mount site, in `RootNavigator`, is always inside all
+ * three. Publishing only refreshes the ref object — the derivations run
+ * lazily in `resolveSidebarSummary` when the mounted section reads them.
+ */
+function SidebarSummaryBridge({
+  inputsRef,
+}: {
+  inputsRef: { current: SidebarSummaryInputs | null }
+}) {
+  const state = useFinancialState()
+  const projection = useProjection()
+  const cycle = usePayCycle()
+  const todayISO = useTodayISO()
+  const preferences = useFinancialPreferences()
+  const budgets = useBudgets()
+  const inbox = useInbox()
+  const receipts = useReceipts()
+  inputsRef.current = state.initialized
+    ? {
+        state,
+        events: projection.timelineEvents,
+        cycle,
+        todayISO,
+        budgets,
+        closingsSeen: preferences.closingsSeen,
+        inboxPendingCount: inbox.pendingCount,
+        receiptsOpenCount: receipts.openCount,
+      }
+    : null
+  return null
+}
+
+/** Resolves a summary target to an existing sidebar destination when one matches. */
+function destinationForTarget(target: SidebarDestinationTarget): SidebarDestination | undefined {
+  switch (target.kind) {
+    case 'tab':
+      return SIDEBAR_DESTINATIONS.find(
+        (destination) => destination.target.kind === 'tab' && destination.target.tab === target.tab,
+      )
+    case 'nested':
+      return SIDEBAR_DESTINATIONS.find((destination) => destination.activeRoute === target.screen)
+    case 'root':
+      return (
+        SIDEBAR_DESTINATIONS.find((destination) => destination.activeRoute === target.route) ?? {
+          id: 'inbox',
+          label: 'Bandeja',
+          icon: 'movements',
+          target,
+          activeRoute: target.route,
+          activeTab: 'PlataTab',
+        }
+      )
+  }
+}
+
+const PENDING_ICON_BY_KIND: Record<SidebarPendingKind, ImageProps['image']> = {
+  overdue: icons.alert,
+  inbox: icons.clipboard,
+  receipts: icons.camera,
+  due_today: icons.clock,
+  closing: icons.check,
+  budgets: icons.chart,
+}
+
+const RESUMEN_ICON_BY_ID: Record<'spend' | 'next' | 'payday', ImageProps['image']> = {
+  spend: icons.wallet,
+  next: icons.repeat,
+  payday: icons.arrowUp,
+}
+
+/**
+ * Summary lines and actionable pending rows at the foot of the panel. The
+ * provider mounts this only while the panel is up (`mounted`), so parked
+ * warm it neither subscribes nor derives; while up it reads the provider
+ * cache (`resolveSidebarSummary`), which rebuilds only when an input
+ * identity changed. It deliberately does not subscribe itself: freshness
+ * at open comes from the bridge ref, and the content remounts per open.
+ * Resumen rows share the destination rows' icon column and rhythm; the
+ * spend line carries the hierarchy (semibold, state tint) and the rest
+ * stay secondary metadata.
+ */
+function SidebarSummarySection({
+  getSummary,
+  onNavigate,
+}: {
+  getSummary: () => SidebarSummary | null
+  onNavigate: (target: SidebarDestinationTarget) => void
+}) {
+  const { colors, spacing, typography } = useTheme()
+  const summary = getSummary()
+  if (summary === null) return null
+  const { safe, nextCommitment: next, payday, pendingItems } = summary
+  const paydayAmount = payday.amount > 0 ? ` · ${formatCOP(payday.amount)}` : ''
+  const lines: {
+    id: 'spend' | 'next' | 'payday'
+    text: string
+    target: SidebarDestinationTarget
+  }[] = [
+    {
+      id: 'spend',
+      text:
+        safe.status === 'short'
+          ? `Te faltan ${formatCOP(Math.abs(safe.available))} para cubrir tus pagos`
+          : `Puedes gastar ${formatCOP(Math.max(0, safe.perDay))} al día`,
+      target: { kind: 'tab', tab: 'HoyTab' },
+    },
+  ]
+  if (next !== null) {
+    lines.push({
+      id: 'next',
+      text: `Próximo: ${next.title} · ${formatCOP(next.amount)} · ${formatSpanishDate(next.dateISO, 'short')}`,
+      target: { kind: 'nested', tab: 'PlanTab', screen: 'LineaTemporalHome' },
+    })
+  }
+  lines.push({
+    id: 'payday',
+    text:
+      payday.daysUntil <= 0
+        ? `Hoy te pagan${paydayAmount}`
+        : `Te pagan en ${payday.daysUntil}${payday.daysUntil === 1 ? ' día' : ' días'}${paydayAmount}`,
+    target: { kind: 'tab', tab: 'HoyTab' },
+  })
+  const spendTint =
+    safe.status === 'short'
+      ? colors.error
+      : safe.status === 'tight'
+        ? colors.warning
+        : colors.primary
+  return (
+    <View layout={{ gap: spacing.sm }}>
+      <View layout={{ paddingHorizontal: spacing.lg, paddingTop: spacing.xl }}>
+        <Text
+          color={colors.onSurfaceVariant}
+          fontSize={typography.labelMd.fontSize}
+          lineHeight={typography.labelMd.lineHeight}
+          fontWeight={typography.labelMd.fontWeight}
+        >
+          Resumen
+        </Text>
+      </View>
+      {lines.map((line) => (
+        <SidebarResumenRow
+          key={line.id}
+          icon={RESUMEN_ICON_BY_ID[line.id]}
+          text={line.text}
+          emphasis={line.id === 'spend'}
+          tint={line.id === 'spend' ? spendTint : colors.onSurfaceVariant}
+          alert={line.id === 'spend' && safe.status === 'short'}
+          onPress={() => onNavigate(line.target)}
+        />
+      ))}
+      {pendingItems.length > 0 ? (
+        <View layout={{ gap: spacing.sm }}>
+          <View layout={{ paddingHorizontal: spacing.lg, paddingTop: spacing.xl }}>
+            <Text
+              color={colors.onSurfaceVariant}
+              fontSize={typography.labelMd.fontSize}
+              lineHeight={typography.labelMd.lineHeight}
+              fontWeight={typography.labelMd.fontWeight}
+            >
+              Pendientes
+            </Text>
+          </View>
+          {pendingItems.map((item) => (
+            <SidebarPendingRow key={item.id} item={item} onPress={() => onNavigate(item.target)} />
+          ))}
+        </View>
+      ) : null}
+    </View>
+  )
+}
+
+function SidebarResumenRow({
+  icon,
+  text,
+  emphasis,
+  tint,
+  alert,
+  onPress,
+}: {
+  icon: ImageProps['image']
+  text: string
+  emphasis: boolean
+  tint: string
+  alert: boolean
+  onPress: () => void
+}) {
+  const { colors, spacing, typography } = useTheme()
+  const sidebarOpen = useAppSidebar()?.open ?? true
+  const { viewRef, gestureRecognizers } = usePressFeedback({ onPress, pressedScale: 0.985 })
+  useAccessibility(viewRef, text, 'button', sidebarOpen, false, onPress)
+  return (
+    <View
+      ref={viewRef}
+      gestureRecognizers={gestureRecognizers}
+      isUserInteractionEnabled
+      layout={{
+        alignSelf: 'flex-start',
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: spacing.lg,
+        minHeight: 48,
+        paddingHorizontal: spacing.lg,
+        paddingVertical: spacing.md,
+      }}
+    >
+      <Image
+        image={icon}
+        resizeMode="contain"
+        layout={{ width: 26, height: 26 }}
+        style={{ tintColor: tint }}
+      />
+      <Text
+        color={alert ? colors.error : emphasis ? colors.onSurface : colors.onSurfaceVariant}
+        fontSize={emphasis ? typography.titleMd.fontSize : typography.bodyMd.fontSize}
+        lineHeight={emphasis ? typography.titleMd.lineHeight : typography.bodyMd.lineHeight}
+        fontWeight={emphasis ? 'semibold' : typography.bodyMd.fontWeight}
+        numberOfLines={2}
+      >
+        {text}
+      </Text>
+    </View>
+  )
+}
+
+function SidebarPendingRow({ item, onPress }: { item: SidebarPendingItem; onPress: () => void }) {
+  const { colors, spacing, typography } = useTheme()
+  const sidebarOpen = useAppSidebar()?.open ?? true
+  const { viewRef, gestureRecognizers } = usePressFeedback({ onPress, pressedScale: 0.985 })
+  useAccessibility(
+    viewRef,
+    `${item.title}. ${item.subtitle}`,
+    'button',
+    sidebarOpen,
+    false,
+    onPress,
+  )
+  const alert = item.kind === 'overdue'
+  return (
+    <View
+      ref={viewRef}
+      gestureRecognizers={gestureRecognizers}
+      isUserInteractionEnabled
+      layout={{
+        alignSelf: 'flex-start',
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: spacing.lg,
+        minHeight: 56,
+        paddingHorizontal: spacing.lg,
+        paddingVertical: spacing.md,
+      }}
+    >
+      <Image
+        image={PENDING_ICON_BY_KIND[item.kind]}
+        resizeMode="contain"
+        layout={{ width: 26, height: 26 }}
+        style={{ tintColor: alert ? colors.error : colors.onSurfaceVariant }}
+      />
+      <View layout={{ gap: spacing.xs }}>
+        <Text
+          color={alert ? colors.error : colors.onSurface}
+          fontSize={typography.bodyMd.fontSize}
+          lineHeight={typography.bodyMd.lineHeight}
+          fontWeight="semibold"
+          numberOfLines={1}
+        >
+          {item.title}
+        </Text>
+        <Text
+          color={colors.onSurfaceVariant}
+          fontSize={typography.bodySm.fontSize}
+          lineHeight={typography.bodySm.lineHeight}
+          fontWeight={typography.bodySm.fontWeight}
+          numberOfLines={1}
+        >
+          {item.subtitle}
+        </Text>
+      </View>
+    </View>
   )
 }
 

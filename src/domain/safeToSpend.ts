@@ -36,6 +36,12 @@ export interface SafeToSpendInput {
   todayISO: string
   /** Overrides state.liquidityFloor when the caller already resolved it. */
   floor?: number
+  /**
+   * Commitments already built from `events` (same `buildCommitments` output
+   * the caller used for other derivations). When provided, they are used
+   * as-is instead of rebuilding them from `events`.
+   */
+  commitments?: readonly Commitment[]
 }
 
 /**
@@ -54,7 +60,7 @@ export function computeSafeToSpend(input: SafeToSpendInput): SafeToSpendResult {
   }
 
   const floor = input.floor ?? state.liquidityFloor
-  const commitments = buildCommitments(events, todayISO)
+  const commitments = input.commitments ?? buildCommitments(events, todayISO)
   const outflows = committedOutflows(commitments, {
     todayISO,
     untilISO: cycle.nextPaydayISO,

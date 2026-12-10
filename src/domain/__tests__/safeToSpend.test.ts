@@ -146,6 +146,27 @@ describe('safeToSpend', () => {
     expect(result.perDay).toBe(500_000)
   })
 
+  test('reuses prebuilt commitments instead of rebuilding from events', () => {
+    const s = state()
+    s.rules = [salary()]
+    const cycle = resolvePayCycle(s, undefined, '2026-03-10')
+    const custom = buildCommitments(
+      [event({ id: 'custom', amount: -50_000, dateISO: '2026-03-12' })],
+      '2026-03-10',
+    )
+    const result = computeSafeToSpend({
+      state: s,
+      events: [event({ id: 'rent', amount: -200_000 })],
+      goals: [],
+      cycle,
+      todayISO: '2026-03-10',
+      commitments: custom,
+    })
+    // Only the prebuilt list counts; the -200_000 event is not rebuilt in.
+    expect(result.committed).toBe(50_000)
+    expect(result.topCommitments.map((item) => item.id)).toEqual(['custom'])
+  })
+
   test('buildCommitments is the same source the result uses', () => {
     const events = [event({ id: 'one' })]
     const list = buildCommitments(events, '2026-03-10')
