@@ -4,11 +4,7 @@ requires:
 steps:
   - run: fragments/go-hoy.yaml
   - run: fragments/open-assistant.yaml
-  - tap: { id: 'com.sanquincena:id/assistant-composer' }
-  # En emulador paste conserva el mensaje exacto; en físico Argent no soporta
-  # paste y el composer controlado pierde caracteres con keyboard.
-  - tool: keyboard
-    args: { text: '', clear: true }
+  - run: fragments/prepare-composer.yaml
   - tool: paste
     args:
       text: "Bancolombia: Compraste COP3.200,00 en NOVAVENTA."
@@ -16,14 +12,24 @@ steps:
   - assert: { visible: { text: '3.200' } }
   - tap: { text: 'Registrar y pagar' }
   - await: { visible: { text: 'Registrado y pagado' } }
-  # El botón de deshacer queda fuera de pantalla tras registrar: se baja con
-  # swipes hasta el final del chat (scroll-to sería no-op con el nodo en árbol).
-  - swipe: { from: { x: 0.5, y: 0.8 }, by: { y: -0.6 }, duration: 400 }
-  - swipe: { from: { x: 0.5, y: 0.8 }, by: { y: -0.6 }, duration: 400 }
+  # El botón de deshacer queda fuera de pantalla tras registrar: se baja
+  # hasta el final del chat con swipes desde y=0.5 (desde y=0.8 agarran las
+  # chips y el chat ni se mueve; scroll-to sería no-op con el nodo en árbol).
+  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
+  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
+  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
+  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
+  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
+  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
+  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
+  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
+  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
+  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
+  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
+  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
   - await: { idle: true }
   # BankMessageCard: botón título-only, su label es «Deshacer» (no «registro»,
   # eso es de ReceiptCard); el rol distingue el botón del texto del título.
   - tap: { role: Button, text: 'Deshacer' }
   - await: { visible: { text: 'Registrar y pagar' } }
-  - tap: { id: 'com.sanquincena:id/assistant-close' }
-  - await: { visible: { text: 'Hoy' } }
+  - run: fragments/close-assistant.yaml

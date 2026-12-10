@@ -1,0 +1,10 @@
+version: 2
+requires:
+  platform: android
+executionPrerequisite: Assistant chat open with the target card below the fold
+steps:
+  # scroll-to es no-op si el nodo existe en el árbol aunque esté fuera de
+  # pantalla; dos swipes bajan hasta el final del chat de forma fiable.
+  - swipe: { from: { x: 0.5, y: 0.8 }, by: { y: -0.6 }, duration: 400 }
+  - swipe: { from: { x: 0.5, y: 0.8 }, by: { y: -0.6 }, duration: 400 }
+  - await: { idle: true }

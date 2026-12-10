@@ -11,10 +11,12 @@ steps:
   - await: { visible: { text: 'Analizar mensaje bancario.' } }
   - tap: { text: 'Analizar mensaje bancario.' }
   - await: { visible: { text: 'Mensaje del banco' } }
-  # El campo abre enfocado y con el IME visible; no lo toques de nuevo.
+  # El campo abre sin foco en esta build: el tap al label no lo enfoca, el
+  # tap al placeholder sí. Sin foco, el clear de abajo errora.
   # En emulador paste conserva el mensaje exacto; en un Android físico Argent
   # no soporta paste y el campo controlado pierde caracteres con keyboard.
   # Clear previo: un paste sin submit anterior se concatenaría a cualquier borrador.
+  - tap: { text: 'Bancolombia: Compraste COP45.000 en EXITO...' }
   - tool: keyboard
     args: { text: '', clear: true }
   - tool: paste

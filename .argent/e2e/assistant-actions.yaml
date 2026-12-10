@@ -5,39 +5,58 @@ steps:
   - run: fragments/go-hoy.yaml
   - run: fragments/open-assistant.yaml
   # Cobrar una cuenta por cobrar del ejemplo.
-  - tap: { id: 'com.sanquincena:id/assistant-composer' }
-  - tool: keyboard
-    args: { text: '', clear: true }
+  - run: fragments/prepare-composer.yaml
   - tool: paste
     args:
       text: "cuanto me deben"
   - tap: { id: 'com.sanquincena:id/assistant-send' }
   - await: { visible: { text: 'Marcar cobrado' } }
-  # La tarjeta de respuesta queda bajo el fold: se baja al final del chat
-  # antes de tocarla (el tap directo caía fuera de pantalla).
-  - swipe: { from: { x: 0.5, y: 0.8 }, by: { y: -0.6 }, duration: 400 }
-  - swipe: { from: { x: 0.5, y: 0.8 }, by: { y: -0.6 }, duration: 400 }
+  # La tarjeta queda bajo el fold y el scrollback conserva conversaciones
+  # anteriores: el swipe desde y=0.8 agarra las chips y no baja; desde
+  # y=0.5 repetido llega al fondo (el exceso se frena solo).
+  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
+  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
+  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
+  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
+  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
+  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
+  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
+  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
+  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
+  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
+  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
+  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
   - await: { idle: true }
   # accessibilityLabel dinámico («Marcar como cobrado: …»): fragmento estable único del label, no el título.
-  - tap: { text: 'Marcar como cobrado:' }
+  - tap: { text: 'Marcar como cobrado:', after: { text: 'cuanto me deben' } }
   - await: { visible: { text: 'Cobrado' } }
   - assert: { visible: { text: 'Sin cobros pendientes' } }
   # Pagar la cuota de la deuda del ejemplo.
-  - tap: { id: 'com.sanquincena:id/assistant-composer' }
+  - run: fragments/prepare-composer.yaml
   - tool: paste
     args:
       text: "cuanto debo"
   - tap: { id: 'com.sanquincena:id/assistant-send' }
   - await: { visible: { text: 'Pagar cuota' } }
-  - swipe: { from: { x: 0.5, y: 0.8 }, by: { y: -0.6 }, duration: 400 }
-  - swipe: { from: { x: 0.5, y: 0.8 }, by: { y: -0.6 }, duration: 400 }
+  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
+  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
+  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
+  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
+  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
+  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
+  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
+  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
+  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
+  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
+  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
+  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
   - await: { idle: true }
   # accessibilityLabel dinámico («Pagar cuota: …»): fragmento estable único del label, no el título.
-  - tap: { text: 'Pagar cuota:' }
+  - tap: { text: 'Pagar cuota:', after: { text: 'cuanto debo' } }
   - await: { visible: { text: 'Cuota pagada' } }
   - assert: { visible: { text: 'Próximo pago' } }
   # Editar el movimiento recién registrado desde su recibo.
-  - tap: { id: 'com.sanquincena:id/assistant-composer' }
+  - run: fragments/prepare-composer.yaml
   - tool: paste
     args:
       text: "gaste 20 mil en edicion"
@@ -52,5 +71,4 @@ steps:
   - tool: button
     args: { button: back }
   - await: { visible: { text: 'Cerrar asistente' } }
-  - tap: { id: 'com.sanquincena:id/assistant-close' }
-  - await: { visible: { text: 'Hoy' } }
+  - run: fragments/close-assistant.yaml

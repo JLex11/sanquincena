@@ -39,8 +39,8 @@ No grabes para un chequeo de una sola vez; usa `run-sequence` o la interacción 
 e2e-start-recording { TEST, requires: { platform: "android" } }
 e2e-add-step { TEST, command: "restart-app", args: "{\"udid\":\"HUQ8TK8DKZJBAQTW\",\"bundleId\":\"com.sanquincena\"}" }
 # se graba como: - launch: com.sanquincena
-e2e-add-step { TEST, command: "await-ui-element", args: "{\"udid\":\"HUQ8TK8DKZJBAQTW\",\"condition\":\"visible\",\"selector\":{\"text\":\"Resumen\"}}" }
-e2e-add-echo { TEST, message: "En Resumen; abrir asistente" }
+e2e-add-step { TEST, command: "await-ui-element", args: "{\"udid\":\"HUQ8TK8DKZJBAQTW\",\"condition\":\"visible\",\"selector\":{\"text\":\"Lo que viene\"}}" }
+e2e-add-echo { TEST, message: "En Hoy; abrir asistente" }
 e2e-add-step { TEST, command: "gesture-tap", args: "{\"udid\":\"HUQ8TK8DKZJBAQTW\",\"x\":0.91,\"y\":0.92}" }
 # el recorder lo convierte en: - tap: { text: "Abrir acciones rápidas" }
 ...
@@ -62,56 +62,47 @@ Los prefijos estables se vuelven fragmentos. La cola es lo que suele cambiar.
 
 ```text
 .argent/e2e/
-  fragments/
-    open-assistant.yaml      # FAB → Asistente, termina en el composer
-    ask-assistant.yaml       # escribe la consulta, termina en sugerencias
-    open-quick-add.yaml      # FAB → menú, sin elegir acción
-  flows/
-    assistant-query.yaml     # run open-assistant + run ask-assistant + cola
-    quick-add-expense.yaml   # run open-quick-add + elegir Gasto + guardar
+  fragments/                 # prefijos y colas reutilizables, sin launch
+    go-hoy.yaml / go-plan.yaml / go-plata.yaml
+    open-assistant.yaml      # FAB → Asistente + nueva conversación
+    prepare-composer.yaml    # tap + clear del composer (el paste literal va en el flujo)
+    close-assistant.yaml     # cerrar el asistente y volver a Hoy
+    scroll-chat-end.yaml     # doble swipe al final del chat + idle
+    open-movement-form.yaml
+  assistant-query.yaml       # flujo plano: run de fragmentos + su cola
+  smoke-tabs.yaml
+  suite.config.yaml          # orden y estado compartido de la suite
   __baselines__/
 ```
 
 ```yaml
-# fragments/open-assistant.yaml
+# fragments/prepare-composer.yaml — foco + clear; el texto del paste queda
+# en el flujo porque las vars de un archivo son estáticas (un flujo con
+# varias consultas no puede variar QUERY entre run:).
 version: 2
-executionPrerequisite: App installed and showing one of the four main tabs
+executionPrerequisite: Assistant open with the composer visible
 steps:
-  - tap: { text: 'Abrir acciones rápidas' }
-  - await: { visible: { text: 'Asistente' } }
-  - tap: { text: 'Asistente' }
-  - await: { visible: { text: 'Cerrar asistente' } }
-  - await: { idle: true }
+  - tap: { id: 'com.sanquincena:id/assistant-composer' }
+  - tool: keyboard
+    args: { text: '', clear: true }
 ```
 
 ```yaml
-# fragments/ask-assistant.yaml
+# assistant-query.yaml (extracto, estructura plana en .argent/e2e/)
 version: 2
-executionPrerequisite: Assistant screen open and composer visible
-vars:
-  QUERY: cuanto gaste este mes
 steps:
-  # `type` reemplaza el tap de foco + keyboard; ajusta el await al texto real de la card.
-  - type: { into: { text: 'Escribe un movimiento…' }, text: '{{var:QUERY}}', submit: true }
-  - await: { visible: { text: 'Este mes' } }
-  - await: { idle: true }
+  - run: fragments/go-hoy.yaml
+  - run: fragments/open-assistant.yaml
+  - run: fragments/prepare-composer.yaml
+  - tool: paste
+    args:
+      text: "cuanto gaste este mes"
+  - await: { visible: { text: 'Este mes · Pagado' } }
+  # ... cola propia del escenario ...
+  - run: fragments/close-assistant.yaml
 ```
 
-```yaml
-# flows/assistant-query.yaml
-version: 2
-vars:
-  QUERY: cuanto gaste este mes
-steps:
-  - launch: com.sanquincena
-  - await: { visible: { text: 'Resumen' } }
-  - await: { idle: true }
-  - run: ../fragments/open-assistant.yaml
-  - run: ../fragments/ask-assistant.yaml
-  - snapshot: assistant-query
-```
-
-Si mañana cambia la tarjeta de sugerencia, editas solo `ask-assistant.yaml` o la cola de `assistant-query.yaml`; no vuelves a grabar el launch, las pestañas ni el FAB.
+Si mañana cambia el composer o el cierre, editas solo el fragmento dueño y todos los flujos lo heredan; si cambia la tarjeta de sugerencia, editas solo la cola de `assistant-query.yaml`. No vuelves a grabar el launch, las pestañas ni el FAB.
 
 ## Fase 4: actualizar sin rehacer
 

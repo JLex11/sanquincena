@@ -5,14 +5,14 @@ steps:
   - run: fragments/go-hoy.yaml
   - run: fragments/open-assistant.yaml
   # Consulta congelada antes de cambiar el estado.
-  - tap: { id: 'com.sanquincena:id/assistant-composer' }
+  - run: fragments/prepare-composer.yaml
   - tool: paste
     args:
       text: "cuanto tengo"
   - tap: { id: 'com.sanquincena:id/assistant-send' }
   - await: { visible: { text: 'Saldo real' } }
   # La transferencia se confirma desde el handoff, sin abrir el formulario.
-  - tap: { id: 'com.sanquincena:id/assistant-composer' }
+  - run: fragments/prepare-composer.yaml
   - tool: paste
     args:
       text: "pasa 100 mil a la remunerada"
@@ -30,9 +30,7 @@ steps:
   # scroll-to es no-op si el nodo existe en el árbol aunque esté fuera de
   # pantalla, y el tap caía sobre otra tarjeta. Se baja con swipes hasta el
   # final del chat, donde vive la tarjeta de la transferencia.
-  - swipe: { from: { x: 0.5, y: 0.8 }, by: { y: -0.6 }, duration: 400 }
-  - swipe: { from: { x: 0.5, y: 0.8 }, by: { y: -0.6 }, duration: 400 }
-  - await: { idle: true }
+  - run: fragments/scroll-chat-end.yaml
   - tap: { text: 'Deshacer registro', after: { text: 'Transferencia' } }
   - await: { visible: { text: 'Deshecho' }, timeout: 20000 }
   - scroll-to:
@@ -40,5 +38,4 @@ steps:
   - tap: { text: 'Actualizar respuesta' }
   - await: { visible: { text: '1.810.000' } }
   - assert: { visible: { text: '4.200.000' } }
-  - tap: { id: 'com.sanquincena:id/assistant-close' }
-  - await: { visible: { text: 'Hoy' } }
+  - run: fragments/close-assistant.yaml

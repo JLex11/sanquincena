@@ -68,7 +68,7 @@ Los labels son la fuente actual; si agregas un identificador estable, actualiza 
 | `quick-add-form` | `.argent/e2e/quick-add-form.yaml` | `go-hoy` + `open-movement-form` → monto 45.000 → Cerrar. |
 | `movimiento-plantillas` | `.argent/e2e/movimiento-plantillas.yaml` | FAB → catálogo de plantillas → Salario 15/último día → volver → Cerrar. En la suite. |
 | `assistant-query` | `.argent/e2e/assistant-query.yaml` | `run:` del fragmento → pegar consulta → “Este mes · Pagado” → cerrar. |
-| `open-assistant` (fragmento) | `.argent/e2e/fragments/open-assistant.yaml` | Prefijo FAB → Asistente + nueva conversación; lo reutilizan los flujos `assistant-*`. `go-hoy`/`go-plan`/`go-plata` y `open-movement-form` son los otros fragmentos compartidos. |
+| `open-assistant` (fragmento) | `.argent/e2e/fragments/open-assistant.yaml` | Prefijo FAB → Asistente + nueva conversación; lo reutilizan los flujos `assistant-*`. `go-hoy`/`go-plan`/`go-plata`, `open-movement-form`, `prepare-composer` (tap + clear del composer; el `paste` con texto literal queda en el flujo), `close-assistant` y `scroll-chat-end` (doble swipe al final del chat) son los otros fragmentos compartidos. |
 
 Suite: `.argent/e2e/suite.config.yaml`.
 
@@ -80,7 +80,7 @@ Notas de implementación:
 
 - Las coordenadas de la barra de tabs viven SOLO en `fragments/go-hoy.yaml`, `go-plan.yaml` y `go-plata.yaml` (3 columnas iguales, y=0.9455); el resto de flujos navega con `run:`. Como identidad de llegada a cada tab se usa `Lo que viene` en Hoy (identidad fuerte, propia de esa pantalla), la fila `Ingresos y gastos futuros` en Plan y `Bolsillos` en Plata; los títulos antiguos «Tu quincena»/«Tu futuro» ya no existen.
 - `quick-add-form` usa el frame del campo Monto porque el label `Monto` y el campo comparten texto; es una excepción de coordenada documentada.
-- `assistant-query` usa `paste` porque el composer controlado pierde caracteres con `keyboard` en Android. Verifica el valor antes de enviar.
+- Los flujos `assistant-*` escriben con `paste` vía `fragments/prepare-composer.yaml` (tap + clear) porque el composer controlado pierde caracteres con `keyboard` en Android. El texto literal del `paste` queda en cada flujo. Verifica el valor antes de enviar.
 - La suite tiene 20 tests en orden (`suite.config.yaml`): comparten proceso y estado, y solo `seed-sample`/`smoke-tabs`/`analyze-message` relanzan la app. Un test suelto de la suite necesita la app abierta en una tab principal y el seed ya cargado.
 - **`seed-sample` reemplaza TODOS los datos por el ejemplo**: corre la suite en el emulador, no en el POCO con datos reales, salvo que pongas el ejemplo a propósito.
 - Si el bundle está roto, no sigas grabando UI: primero resuelve el error de build ajeno.

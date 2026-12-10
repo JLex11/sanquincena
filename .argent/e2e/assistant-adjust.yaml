@@ -6,7 +6,7 @@ steps:
   - launch: com.sanquincena
   - run: fragments/go-hoy.yaml
   - run: fragments/open-assistant.yaml
-  - tap: { id: 'com.sanquincena:id/assistant-composer' }
+  - run: fragments/prepare-composer.yaml
   - tool: paste
     args:
       text: "gaste 20 mil en Frisby"

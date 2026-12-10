@@ -4,9 +4,7 @@ requires:
 steps:
   - run: fragments/go-hoy.yaml
   - run: fragments/open-assistant.yaml
-  - tap: { id: 'com.sanquincena:id/assistant-composer' }
-  - tool: keyboard
-    args: { text: '', clear: true }
+  - run: fragments/prepare-composer.yaml
   - tool: paste
     args:
       text: "cuanto rendi este mes"

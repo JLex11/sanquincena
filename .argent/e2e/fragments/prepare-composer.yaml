@@ -1,0 +1,11 @@
+version: 2
+requires:
+  platform: android
+executionPrerequisite: Assistant open with the composer visible
+steps:
+  - tap: { id: 'com.sanquincena:id/assistant-composer' }
+  # El composer controlado pierde caracteres con keyboard en Android: el
+  # paste del flujo conserva el texto exacto. El clear previo evita que ese
+  # paste se concatene a un borrador de un preview en vivo sin enviar.
+  - tool: keyboard
+    args: { text: '', clear: true }

@@ -1,0 +1,7 @@
+version: 2
+requires:
+  platform: android
+executionPrerequisite: Assistant open (Cerrar asistente visible), opened from Hoy
+steps:
+  - tap: { id: 'com.sanquincena:id/assistant-close' }
+  - await: { visible: { text: 'Hoy' } }

@@ -6,7 +6,7 @@ steps:
   - await: { visible: { text: 'Hoy' } }
   - run: fragments/open-assistant.yaml
   # La métrica de gastos ofrece el chip para ampliar el alcance.
-  - tap: { id: 'com.sanquincena:id/assistant-composer' }
+  - run: fragments/prepare-composer.yaml
   - tool: paste
     args:
       text: "cuanto gaste este mes"
@@ -15,5 +15,4 @@ steps:
   - await: { visible: { text: 'Incluir pendientes' } }
   - tap: { text: 'Incluir pendientes' }
   - await: { visible: { text: 'Pagado + registrado' } }
-  - tap: { id: 'com.sanquincena:id/assistant-close' }
-  - await: { visible: { text: 'Hoy' } }
+  - run: fragments/close-assistant.yaml

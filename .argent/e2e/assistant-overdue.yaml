@@ -5,7 +5,7 @@ steps:
   - launch: com.sanquincena
   - await: { visible: { text: 'Hoy' } }
   - run: fragments/open-assistant.yaml
-  - tap: { id: 'com.sanquincena:id/assistant-composer' }
+  - run: fragments/prepare-composer.yaml
   - tool: paste
     args:
       text: "cuanto tengo que pagar este mes"
@@ -14,5 +14,4 @@ steps:
   # El pendiente de ayer debe aparecer, ordenado primero y con badge propio.
   - await: { visible: { text: 'Atrasado' } }
   - assert: { visible: { text: 'Marcar como pagado: Taxi, 03 Dic' } }
-  - tap: { id: 'com.sanquincena:id/assistant-close' }
-  - await: { visible: { text: 'Hoy' } }
+  - run: fragments/close-assistant.yaml

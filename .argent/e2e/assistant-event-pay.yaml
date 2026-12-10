@@ -4,9 +4,7 @@ requires:
 steps:
   - run: fragments/go-hoy.yaml
   - run: fragments/open-assistant.yaml
-  - tap: { id: 'com.sanquincena:id/assistant-composer' }
-  - tool: keyboard
-    args: { text: '', clear: true }
+  - run: fragments/prepare-composer.yaml
   - tool: paste
     args:
       text: "cuanto tengo que pagar este mes"
@@ -15,12 +13,25 @@ steps:
   - await: { visible: { text: 'Marcar pagado' } }
   # Paga y deshace un pendiente existente; no crea fixtures nuevos.
   # Depende del pendiente del seed (12 Dic); si cambia el seed, ajustar este texto.
-  # Al final del chat: la conversación archivada tiene otra instancia del
-  # mismo botón (readOnly) y el tap sin scroll elegía esa, que navega al filtro.
-  - swipe: { from: { x: 0.5, y: 0.8 }, by: { y: -0.6 }, duration: 400 }
-  - swipe: { from: { x: 0.5, y: 0.8 }, by: { y: -0.6 }, duration: 400 }
+  # Al final del chat: el scrollback conserva las conversaciones anteriores
+  # y hay otra instancia del mismo botón (readOnly) que navega al filtro.
+  # El swipe desde y=0.8 agarra las chips de sugerencia y el chat ni se
+  # mueve; desde y=0.5 sí baja, y repetido llega al fondo (el exceso se
+  # frena solo). El after ancla el tap a la instancia de esta consulta.
+  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
+  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
+  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
+  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
+  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
+  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
+  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
+  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
+  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
+  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
+  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
+  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
   - await: { idle: true }
-  - tap: { text: 'Marcar como pagado: Servicios e internet, 12 Dic' }
+  - tap: { text: 'Marcar como pagado: Servicios e internet, 12 Dic', after: { text: 'cuanto tengo que pagar este mes' } }
   - await: { visible: { text: 'Deshacer registro' } }
   # El recibo queda al fondo y las chips de sugerencia tapan el botón: se sube
   # el chat hasta el final antes de tocarlo. El swipe sale desde mitad de
@@ -30,5 +41,4 @@ steps:
   - await: { idle: true }
   - tap: { text: 'Deshacer registro' }
   - await: { visible: { text: 'Deshecho' } }
-  - tap: { id: 'com.sanquincena:id/assistant-close' }
-  - await: { visible: { text: 'Hoy' } }
+  - run: fragments/close-assistant.yaml

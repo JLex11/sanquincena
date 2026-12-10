@@ -5,7 +5,7 @@ steps:
   - launch: com.sanquincena
   - run: fragments/go-hoy.yaml
   - run: fragments/open-assistant.yaml
-  - tap: { id: 'com.sanquincena:id/assistant-composer' }
+  - run: fragments/prepare-composer.yaml
   - tool: paste
     args:
       text: "gaste 41 mil en mercado de prueba el 2 de diciembre"
@@ -17,17 +17,16 @@ steps:
   - await: { visible: { text: 'Registrado y pagado' } }
   # La consulta pagada y la lista deben mostrar la fecha efectiva de hoy y la
   # fecha programada original.
-  - tap: { id: 'com.sanquincena:id/assistant-composer' }
+  - run: fragments/prepare-composer.yaml
   - tool: paste
     args:
       text: "cuanto gaste este mes"
   - tap: { id: 'com.sanquincena:id/assistant-send' }
   - await: { visible: { text: 'Este mes · Pagado' } }
-  - tap: { id: 'com.sanquincena:id/assistant-composer' }
+  - run: fragments/prepare-composer.yaml
   - tool: paste
     args:
       text: "muestrame los movimientos"
   - tap: { id: 'com.sanquincena:id/assistant-send' }
   - await: { visible: { text: 'Programado 02 Dic' } }
-  - tap: { id: 'com.sanquincena:id/assistant-close' }
-  - await: { visible: { text: 'Hoy' } }
+  - run: fragments/close-assistant.yaml

@@ -5,11 +5,7 @@ steps:
   - run: fragments/go-hoy.yaml
   - run: fragments/open-assistant.yaml
   # Deuda: nombre y saldo inferidos; el formulario pide el resto.
-  - tap: { id: 'com.sanquincena:id/assistant-composer' }
-  # Los previews en vivo no envían ni limpian el borrador: sin este clear el
-  # paste se concatena al texto del handoff anterior.
-  - tool: keyboard
-    args: { text: '', clear: true }
+  - run: fragments/prepare-composer.yaml
   - tool: paste
     args:
       text: "deuda 2 millones de la tarjeta Nu"
@@ -21,11 +17,7 @@ steps:
     args: { button: back }
   - await: { visible: { text: 'Cerrar asistente' } }
   # Por cobrar: deudor, monto y fecha.
-  - tap: { id: 'com.sanquincena:id/assistant-composer' }
-  # Los previews en vivo no envían ni limpian el borrador: sin este clear el
-  # paste se concatena al texto del handoff anterior.
-  - tool: keyboard
-    args: { text: '', clear: true }
+  - run: fragments/prepare-composer.yaml
   - tool: paste
     args:
       text: "presté 350 mil a Laura"
@@ -38,11 +30,7 @@ steps:
     args: { button: back }
   - await: { visible: { text: 'Cerrar asistente' } }
   # Transferencia: monto y origen operativa.
-  - tap: { id: 'com.sanquincena:id/assistant-composer' }
-  # Los previews en vivo no envían ni limpian el borrador: sin este clear el
-  # paste se concatena al texto del handoff anterior.
-  - tool: keyboard
-    args: { text: '', clear: true }
+  - run: fragments/prepare-composer.yaml
   - tool: paste
     args:
       text: "pasa 200 mil a la remunerada"
@@ -57,5 +45,4 @@ steps:
   - tool: button
     args: { button: back }
   - await: { visible: { text: 'Cerrar asistente' } }
-  - tap: { id: 'com.sanquincena:id/assistant-close' }
-  - await: { visible: { text: 'Hoy' } }
+  - run: fragments/close-assistant.yaml
