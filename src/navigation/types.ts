@@ -36,6 +36,7 @@ export type RootStackParamList = {
   BancosSheet: undefined
   MensajesSheet: undefined
   DiasPagoSheet: undefined
+  AjustarSaldoSheet: undefined
   PerfilConfig: { tab?: PerfilTabId } | undefined
   RespaldoJsonSheet: undefined
   Asistente: undefined

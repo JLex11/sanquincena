@@ -554,6 +554,11 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     expect(screen).toMatch(/title="Transferir"/)
     expect(screen).toContain("rootNavigation.navigate('TransferirBolsillosSheet')")
 
+    // Saldo inicial: desde Plata se abre la reconciliación sin registrarlo como ingreso.
+    expect(screen).toContain('title="Saldo inicial"')
+    expect(screen).toContain("rootNavigation.navigate('AjustarSaldoSheet')")
+    expect(screen).toContain('sin registrarlo como ingreso')
+
     // The carousel renders one card per active pocket plus the "Nuevo bolsillo" card.
     expect(carousel).toContain('pockets: readonly Pocket[]')
     expect(carousel).toContain('pocket.archived !== true')

@@ -452,6 +452,11 @@ const RootNavigatorContent = memo(function RootNavigatorContent({
           options={{ ...sheetOptions, presentation: 'modal' }}
         />
         <Root.Screen
+          name="AjustarSaldoSheet"
+          component={AjustarSaldoSheet}
+          options={{ ...sheetOptions, presentation: 'modal' }}
+        />
+        <Root.Screen
           name="MetaFormSheet"
           component={MetaFormSheet}
           options={{ ...sheetOptions, presentation: 'modal' }}

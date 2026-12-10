@@ -171,6 +171,7 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
             nameInputRef={nameInputRef}
             recoveryRawJson={recoveryRawJson}
             onOpenPrestaciones={() => navigation.navigate('Prestaciones')}
+            onOpenSaldoInicial={() => navigation.navigate('AjustarSaldoSheet')}
             onOpenRespaldo={() => navigation.navigate('RespaldoJsonSheet')}
           />,
           <PreferenciasTab

@@ -10,6 +10,7 @@ export interface PerfilTabProps {
   nameInputRef?: RefObject<TextInputRef | null>
   recoveryRawJson: string | undefined
   onOpenPrestaciones: () => void
+  onOpenSaldoInicial: () => void
   onOpenRespaldo: () => void
 }
 
@@ -20,6 +21,7 @@ export function PerfilTab({
   nameInputRef,
   recoveryRawJson,
   onOpenPrestaciones,
+  onOpenSaldoInicial,
   onOpenRespaldo,
 }: PerfilTabProps) {
   const { colors, spacing, typography } = useTheme()
@@ -84,6 +86,12 @@ export function PerfilTab({
 
       <Card variant="surface" padding={0}>
         <SettingsRow title="Prestaciones sociales" icon="briefcase" onPress={onOpenPrestaciones} />
+        <SettingsRow
+          title="Saldo inicial"
+          subtitle="Ajusta tu saldo real hoy, sin registrarlo como ingreso"
+          icon="wallet"
+          onPress={onOpenSaldoInicial}
+        />
         <SettingsRow title="Respaldo y datos" icon="clipboard" isLast onPress={onOpenRespaldo} />
       </Card>
     </View>

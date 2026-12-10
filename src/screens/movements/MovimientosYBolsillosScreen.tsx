@@ -35,6 +35,7 @@ import {
   RecurrenceSuggestionRow,
   SegmentedControl,
   type SegmentedOption,
+  SettingsRow,
 } from '../../components/ui'
 import { buildBudgetOverview } from '../../domain/budgets'
 import { formatCOP } from '../../domain/format'
@@ -561,6 +562,16 @@ function MovimientosYBolsillosScreenContent({
                 onCreate={createPocket}
                 showRate={experience === 'advanced'}
               />
+
+              <Card variant="surface" padding={0}>
+                <SettingsRow
+                  title="Saldo inicial"
+                  subtitle="Ajusta tu saldo real hoy, sin registrarlo como ingreso"
+                  icon="wallet"
+                  isLast
+                  onPress={() => rootNavigation.navigate('AjustarSaldoSheet')}
+                />
+              </Card>
 
               <PendingTransfersCard
                 transfers={pendingTransfers}

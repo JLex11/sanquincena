@@ -118,7 +118,7 @@ export function AjustarSaldoSheet() {
   return (
     <SheetFormLayout
       title="Ajustar saldo real hoy"
-      subtitle={`Reconcilia tu punto de partida (${formatSpanishDate(todayISO, 'medium')}) sin borrar movimientos futuros.`}
+      subtitle={`Ajusta tu saldo inicial y reconcilia tu punto de partida (${formatSpanishDate(todayISO, 'medium')}) sin registrarlo como ingreso y sin borrar movimientos futuros.`}
       bottomInset={insets.bottom}
       keyboardInset={keyboardInset}
       onClose={() => navigation.goBack()}
