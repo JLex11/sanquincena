@@ -19,6 +19,8 @@ import type {
 import type { MovementTemplateId } from '../domain/movementTemplates'
 import type { PocketId, SimulationPatch } from '../domain/types'
 
+export type PerfilTabId = 'perfil' | 'preferencias' | 'captura'
+
 export type RootStackParamList = {
   MainTabs: undefined
   Onboarding: undefined
@@ -31,7 +33,10 @@ export type RootStackParamList = {
     fallbackDateISO: string
   }
   RecordatoriosSheet: undefined
-  PerfilConfig: undefined
+  BancosSheet: undefined
+  MensajesSheet: undefined
+  DiasPagoSheet: undefined
+  PerfilConfig: { tab?: PerfilTabId } | undefined
   RespaldoJsonSheet: undefined
   Asistente: undefined
   AnalizarMensajeSheet: { prefill?: string } | undefined

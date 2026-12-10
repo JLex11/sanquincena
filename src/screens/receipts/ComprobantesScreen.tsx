@@ -211,7 +211,7 @@ export function ComprobantesScreen() {
                 }}
               />
             }
-            onPress={() => navigation.navigate('PerfilConfig')}
+            onPress={() => navigation.navigate('PerfilConfig', { tab: 'captura' })}
           />
         </View>
 

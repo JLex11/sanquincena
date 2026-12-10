@@ -3,6 +3,7 @@ export {
   AnimatedBadge,
   type AnimatedBadgeProps,
 } from './AnimatedBadge'
+export { AppSidebarProvider, useAppSidebar } from './AppSidebar'
 export { Badge, type BadgeProps, type BadgeSize, type BadgeTone } from './Badge'
 export {
   Button,
@@ -49,7 +50,6 @@ export {
   sanitizeDayInput,
   sanitizeDecimalInput,
 } from './formSanitizers'
-export { AppSidebarProvider, useAppSidebar } from './AppSidebar'
 export {
   AppKeyboardInsetProvider,
   useAppKeyboardInset,
@@ -79,6 +79,7 @@ export {
   type SegmentedOption,
 } from './SegmentedControl'
 export { SelectField, type SelectFieldProps, type SelectOption } from './SelectField'
+export { SettingsRow, type SettingsRowProps } from './SettingsRow'
 export { SheetFormLayout, type SheetFormLayoutProps } from './SheetFormLayout'
 export { SheetHeader, type SheetHeaderProps } from './SheetHeader'
 export { TextField, type TextFieldProps } from './TextField'

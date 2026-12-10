@@ -4,10 +4,14 @@ import type { ImageLoader } from 'nitro-ui-renderer/hybrids'
 import type { IconName } from '../catalog'
 import arrow_up_regular from './arrow-up-regular.svg'
 import arrows_left_right_regular from './arrows-left-right-regular.svg'
+import bank_regular from './bank-regular.svg'
+import bell_regular from './bell-regular.svg'
+import briefcase_regular from './briefcase-regular.svg'
 import calendar_regular from './calendar-regular.svg'
 import camera_regular from './camera-regular.svg'
 import caret_right_regular from './caret-right-regular.svg'
 import chart_pie_regular from './chart-pie-regular.svg'
+import chat_circle_regular from './chat-circle-regular.svg'
 import check_regular from './check-regular.svg'
 import clipboard_regular from './clipboard-regular.svg'
 import clock_regular from './clock-regular.svg'
@@ -38,9 +42,13 @@ export const phosphorImages = {
   alert: warning_regular,
   arrow: caret_right_regular,
   arrowUp: arrow_up_regular,
+  bank: bank_regular,
+  bell: bell_regular,
+  briefcase: briefcase_regular,
   calendar: calendar_regular,
   camera: camera_regular,
   chart: chart_pie_regular,
+  chat: chat_circle_regular,
   check: check_regular,
   clipboard: clipboard_regular,
   clock: clock_regular,

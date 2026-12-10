@@ -183,6 +183,15 @@ const RecordatoriosSheet = deferredScreen(
   () =>
     require('../screens/profile/RecordatoriosSheet').RecordatoriosSheet as DeferredScreenComponent,
 )
+const BancosSheet = deferredScreen(
+  () => require('../screens/profile/BancosSheet').BancosSheet as DeferredScreenComponent,
+)
+const MensajesSheet = deferredScreen(
+  () => require('../screens/profile/MensajesSheet').MensajesSheet as DeferredScreenComponent,
+)
+const DiasPagoSheet = deferredScreen(
+  () => require('../screens/profile/DiasPagoSheet').DiasPagoSheet as DeferredScreenComponent,
+)
 const AssistantScreen = deferredScreen(
   () => require('../screens/assistant/AssistantScreen').AssistantScreen as DeferredScreenComponent,
 )
@@ -385,6 +394,21 @@ const RootNavigatorContent = memo(function RootNavigatorContent({
         <Root.Screen
           name="RecordatoriosSheet"
           component={RecordatoriosSheet}
+          options={{ ...sheetOptions, presentation: 'modal' }}
+        />
+        <Root.Screen
+          name="BancosSheet"
+          component={BancosSheet}
+          options={{ ...sheetOptions, presentation: 'modal' }}
+        />
+        <Root.Screen
+          name="MensajesSheet"
+          component={MensajesSheet}
+          options={{ ...sheetOptions, presentation: 'modal' }}
+        />
+        <Root.Screen
+          name="DiasPagoSheet"
+          component={DiasPagoSheet}
           options={{ ...sheetOptions, presentation: 'modal' }}
         />
         <Root.Screen
