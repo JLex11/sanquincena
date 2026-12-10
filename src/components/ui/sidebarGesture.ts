@@ -75,3 +75,22 @@ export function sidebarCloseProgress(translationX: number, startX: number, width
   const clampedStart = Math.max(startX, width * 0.3)
   return clamp01((-translationX * SIDEBAR_DRAG_GAIN) / Math.max(clampedStart, 1))
 }
+
+/** Furthest the panel slides left while the close drag is still previewing,
+ * as a fraction of the width — the predictive-back peek (the stack's
+ * zoomBackTransition travels ~28% of the width over the full gesture). */
+export const SIDEBAR_CLOSE_PREVIEW_FRACTION = 0.25
+
+/**
+ * Panel translation during a close drag: eased (same curve as the stack's
+ * back transitions) toward at most the preview fraction of the width, so
+ * the finger's full travel reads as transition progress instead of hauling
+ * the panel off-screen. The content un-zooms with the raw progress; the
+ * commit on release (progress or velocity) animates the rest of the way.
+ */
+export function sidebarClosePreviewTranslationX(progress: number, width: number): number {
+  const clamped = clamp01(progress)
+  const eased = 1 - (1 - clamped) ** 2
+  const peek = -SIDEBAR_CLOSE_PREVIEW_FRACTION * width * eased
+  return peek === 0 ? 0 : peek
+}

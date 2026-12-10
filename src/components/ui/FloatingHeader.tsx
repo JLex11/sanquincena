@@ -28,8 +28,7 @@ export const FLOATING_HEADER_BAR_HEIGHT = 44
 export const FLOATING_HEADER_TOP_GAP = 6
 export const FLOATING_HEADER_SECONDARY_HEIGHT = 40
 export const FLOATING_HEADER_SECONDARY_GAP = 8
-// Material 3's default bottom navigation height; the labels stay hidden but the
-// bar keeps its original footprint.
+// Material 3's default bottom navigation height, labels included.
 export const TAB_BAR_HEIGHT = 80
 export const TAB_BAR_FADE_HEIGHT = 28
 

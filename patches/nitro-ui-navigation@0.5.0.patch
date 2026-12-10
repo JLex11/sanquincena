@@ -30,20 +30,19 @@ index 51580e66246f5ea95e3b413670181c6a99f0ae7e..e25893e3ad5c93c26f4010a1786d2d51
  
    func attachTo(parent: any HybridViewControllerSpec) throws {
 diff --git a/Sources/NitroUINavigation/HybridNavigationTabs.swift b/Sources/NitroUINavigation/HybridNavigationTabs.swift
-index 261bc62209f17ba4ab25d13182aa0fde731b2ac1..4384a82b3a681ccc2a6258087fdd1bae0fbe65c6 100644
+index 261bc62209f17ba4ab25d13182aa0fde731b2ac1..ff5ac56c754b02e15d8389a528e006d0d17c0775 100644
 --- a/Sources/NitroUINavigation/HybridNavigationTabs.swift
 +++ b/Sources/NitroUINavigation/HybridNavigationTabs.swift
-@@ -82,6 +82,15 @@ final class HybridNavigationTabs: HybridNavigationTabsSpec {
- 
+@@ -82,6 +82,14 @@ final class HybridNavigationTabs: HybridNavigationTabsSpec {
+
    private func updateControllers() {
      let controllers = screens.map { $0.viewController.viewController }
 +    for controller in controllers {
 +      if let label = controller.tabBarItem.accessibilityLabel ?? controller.title, !label.isEmpty {
 +        controller.tabBarItem.accessibilityLabel = label
 +      }
-+      controller.tabBarItem.title = ""
-+      if #unavailable(iOS 26) {
-+        controller.tabBarItem.imageInsets = UIEdgeInsets(top: 6, left: 0, bottom: -6, right: 0)
++      if let title = controller.title, !title.isEmpty {
++        controller.tabBarItem.title = title
 +      }
 +    }
      tabBarController.setViewControllers(controllers, animated: false)
@@ -152,7 +151,7 @@ index 55b13fcb840b4628175df882ef69dc7fa9d548c5..843914d64e26337ab8c068e898b841c8
      val transform = ChangeTransform()
      transition.addTransition(bounds)
 diff --git a/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationTabs.kt b/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationTabs.kt
-index 800bdfacee8b0420eda6e148b4ebd39a4ac08869..3b00882f8c6fa8877dd22265880d4e96f3907bfd 100644
+index 800bdfacee8b0420eda6e148b4ebd39a4ac08869..02f9c86327e41cc898c52affec7d9a8358eb3273 100644
 --- a/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationTabs.kt
 +++ b/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationTabs.kt
 @@ -1,24 +1,33 @@
@@ -295,7 +294,7 @@ index 800bdfacee8b0420eda6e148b4ebd39a4ac08869..3b00882f8c6fa8877dd22265880d4e96
 -      return BottomNavigationView(ContextThemeWrapper(context, theme))
 +      val themedContext = ContextThemeWrapper(context, theme)
 +      return BottomNavigationView(themedContext).apply {
-+        labelVisibilityMode = NavigationBarView.LABEL_VISIBILITY_UNLABELED
++        labelVisibilityMode = NavigationBarView.LABEL_VISIBILITY_LABELED
 +        isItemHorizontalTranslationEnabled = false
 +        elevation = 0f
 +        setBackgroundColor(navColor)

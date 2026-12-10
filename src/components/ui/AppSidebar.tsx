@@ -68,6 +68,7 @@ import { useTheme } from '../../theme/tokens'
 import {
   shouldBeginSidebarClose,
   shouldBeginSidebarOpen,
+  sidebarClosePreviewTranslationX,
   sidebarCloseProgress,
   sidebarOpenProgress,
 } from './sidebarGesture'
@@ -695,7 +696,12 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
             dragStartXRef.current = recognizer.locationInAttachedView().x
           }
           const progress = closeProgress(translation.x)
-          const x = -progress * widthRef.current
+          // Predictive-back style preview: while the finger is down the
+          // panel only peeks out (max 25% of the width, eased); releasing
+          // past the commit threshold animates the rest of the way out,
+          // otherwise it springs back. The content un-zoom below follows
+          // the raw finger progress, not the peek.
+          const x = sidebarClosePreviewTranslationX(progress, widthRef.current)
           panel.setTranslation(x, 0, SIDEBAR_Z)
           const host = hostRef.current
           const backdrop = backdropRef.current

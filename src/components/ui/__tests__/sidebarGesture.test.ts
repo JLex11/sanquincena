@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import {
   shouldBeginSidebarClose,
   shouldBeginSidebarOpen,
+  sidebarClosePreviewTranslationX,
   sidebarCloseProgress,
   sidebarOpenProgress,
 } from '../sidebarGesture'
@@ -71,5 +72,19 @@ describe('sidebarCloseProgress', () => {
 
   test('clamps a near-edge grab to 30% of the width', () => {
     expect(sidebarCloseProgress(-60, 40, 400)).toBeCloseTo((60 * 1.35) / 120)
+  })
+})
+
+describe('sidebarClosePreviewTranslationX', () => {
+  test('peeks at most 25% of the width, eased like the back transitions', () => {
+    expect(sidebarClosePreviewTranslationX(0, 400)).toBe(0)
+    // eased(0.5) = 0.75 -> -0.25 * 400 * 0.75
+    expect(sidebarClosePreviewTranslationX(0.5, 400)).toBeCloseTo(-75)
+    expect(sidebarClosePreviewTranslationX(1, 400)).toBeCloseTo(-100)
+  })
+
+  test('clamps out-of-range progress', () => {
+    expect(sidebarClosePreviewTranslationX(2, 400)).toBeCloseTo(-100)
+    expect(sidebarClosePreviewTranslationX(-1, 400)).toBe(0)
   })
 })
