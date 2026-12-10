@@ -678,7 +678,6 @@ export function MovementCalendar({
       </View>
       {showQuickDays ? (
         <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
-          <Button title="Hoy" variant="secondary" size="sm" onPress={() => choose(today)} />
           <Button
             title="Día 1"
             variant="secondary"
@@ -692,10 +691,16 @@ export function MovementCalendar({
             onPress={() => choose(`${month}-15`)}
           />
         </View>
-      ) : (
-        <Button title="Hoy" variant="secondary" size="sm" onPress={() => choose(today)} />
-      )}
-      <Button title="Usar esta fecha" fullWidth onPress={() => onSelect(selected)} />
+      ) : null}
+      <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+        <Button
+          title="Hoy"
+          variant="secondary"
+          layout={{ flex: 2 }}
+          onPress={() => choose(today)}
+        />
+        <Button title="Usar esta fecha" layout={{ flex: 3 }} onPress={() => onSelect(selected)} />
+      </View>
     </View>
   )
 }
