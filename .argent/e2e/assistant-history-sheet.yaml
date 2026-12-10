@@ -1,0 +1,55 @@
+version: 2
+requires:
+  platform: android
+# Requiere al menos una conversacion archivada (la pildora de historial solo
+# aparece con archivedCount > 0). En una instalacion fresca, correr antes
+# assistant-query y abrir el asistente una vez para archivar ese turno.
+# El segmento de reanudar mueve la primera conversacion archivada a activa y
+# la vuelve a archivar con «Nueva conversación»: estado neto neutro.
+steps:
+  - launch: com.sanquincena
+  - run: fragments/go-hoy.yaml
+  - tap: { id: 'com.sanquincena:id/quick-add-fab' }
+  - await: { visible: { text: 'Pregúntale a tu plata' } }
+  - tap: { id: 'com.sanquincena:id/quick-add-assistant' }
+  - await: { visible: { text: 'Cerrar asistente' } }
+  - await: { idle: true }
+  - echo: 'Titulo del asistente con historial archivado (no debe truncar)'
+  - tool: screenshot
+    args: { out: /tmp/opencode/sq-assistant-title.png, scale: 1.0, includeImageInContext: false }
+  # Grabacion de la apertura en tiempo real: el sheet nativo sube con su
+  # animacion y esquinas redondeadas. Extraer fotogramas del mp4.
+  - tool: screen-recording-start
+    args: { trimStatic: false }
+  - tap: { text: 'Historial,' }
+  - wait: 700
+  - tool: screen-recording-stop
+    args: {}
+  - await: { visible: { text: 'conversaciones guardadas' } }
+  - await: { idle: true }
+  - echo: 'Sheet de historial abierto (esquinas superiores redondeadas)'
+  - tool: screenshot
+    args: { out: /tmp/opencode/sq-history-open.png, scale: 1.0, includeImageInContext: false }
+  # El borrado es de dos pasos: armar y cancelar no toca ningun dato.
+  - tap: { text: 'Borrar historial' }
+  - await: { visible: { text: 'Confirmar borrado' } }
+  - tap: { text: 'Cancelar' }
+  - await: { visible: { text: 'Borrar historial' } }
+  # Reanudar la primera conversacion: vuelve al asistente con sus turnos y
+  # el sheet se cierra. Al archivar de nuevo, la pildora regresa.
+  - tap: { text: 'Reanudar' }
+  - await: { hidden: { text: 'conversaciones guardadas' }, timeout: 8000 }
+  - await: { visible: { text: 'Cerrar asistente' } }
+  - tap: { id: 'com.sanquincena:id/assistant-new-conversation' }
+  - await: { visible: { text: 'Historial,' } }
+  # Grabacion del cierre en tiempo real (animacion nativa de salida).
+  - tap: { text: 'Historial,' }
+  - await: { visible: { text: 'conversaciones guardadas' } }
+  - tool: screen-recording-start
+    args: { trimStatic: false }
+  - tap: { id: 'com.sanquincena:id/sheet-close' }
+  - wait: 600
+  - tool: screen-recording-stop
+    args: {}
+  - await: { hidden: { text: 'conversaciones guardadas' }, timeout: 8000 }
+  - run: fragments/close-assistant.yaml

@@ -662,7 +662,11 @@ export function FloatingHeader({
         </View>
       ) : null}
 
-      {/* Centered title with no surface, optionally a dropdown trigger */}
+      {/* Centered title with no surface, optionally a dropdown trigger.
+          The pill stretches to the full title container and the inner row
+          grows with flex: 1 (no percent widths, which do not resolve along
+          this chain) so the text truncates against the real available width
+          between the side insets instead of a measured-content width. */}
       <View
         layout={{
           position: 'absolute',
@@ -670,7 +674,6 @@ export function FloatingHeader({
           left: sideInset,
           right: sideInset,
           height: FLOATING_HEADER_BAR_HEIGHT,
-          alignItems: 'center',
           justifyContent: 'center',
         }}
       >
@@ -679,15 +682,16 @@ export function FloatingHeader({
           accessibilityLabel={titleMenuLabel}
           surface={false}
           shadow={false}
-          layout={{ maxWidth: '100%' }}
+          layout={{ alignSelf: 'stretch' }}
         >
           <View
             layout={{
+              flex: 1,
               flexDirection: 'row',
               alignItems: 'center',
+              justifyContent: 'center',
               paddingHorizontal: spacing.md,
               gap: spacing.sm,
-              maxWidth: '100%',
             }}
           >
             <Text

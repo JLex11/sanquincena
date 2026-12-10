@@ -1,18 +1,16 @@
-import {
-  ScrollView,
-  ScrollViewContent,
-  Text,
-  useSafeAreaInsets,
-  View,
-  type ViewRef,
-} from 'nitro-ui-renderer'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useNavigation, useRoute } from 'nitro-ui-navigation'
+import { Text, View, type ViewRef } from 'nitro-ui-renderer'
+import { useCallback, useRef, useState } from 'react'
 import { Icon } from '../../../assets/icons'
-import { Button, EmptyStateCard, SheetHeader } from '../../../components/ui'
+import { Button, EmptyStateCard, SheetFormLayout } from '../../../components/ui'
 import { useAccessibility } from '../../../components/ui/useAccessibility'
-import { usePressFeedback } from '../../../components/ui/usePressFeedback'
 import type { ChatHistoryEntry } from '../../../domain/chat/session'
 import { formatSpanishDate } from '../../../domain/format'
+import type {
+  RootStackParamList,
+  ScreenRouteProp,
+  StackNavigationProp,
+} from '../../../navigation/types'
 import { useTheme } from '../../../theme/tokens'
 
 const ISO_DAY_RE = /^\d{4}-\d{2}-\d{2}$/
@@ -49,14 +47,6 @@ export function historyEntryAccessibilityLabel(entry: ChatHistoryEntry): string 
   return `${entry.title}. ${historyEntryDateLabel(entry.updatedAtISO)}. ${historyTurnCountLabel(entry.turnCount)}. Reanudar.`
 }
 
-export interface ConversationHistorySheetProps {
-  visible: boolean
-  entries: ChatHistoryEntry[]
-  onSelect: (id: string) => void
-  onClearAll?: () => void
-  onClose: () => void
-}
-
 interface HistoryRowProps {
   entry: ChatHistoryEntry
   onResume: (id: string) => void
@@ -79,10 +69,11 @@ function HistoryRow({ entry, onResume }: HistoryRowProps) {
           minHeight: 44,
           flexDirection: 'row',
           alignItems: 'center',
+          justifyContent: 'space-between',
           gap: spacing.md,
         }}
       >
-        <View layout={{ flex: 1, gap: spacing.xxs }}>
+        <View layout={{ flexShrink: 1, gap: spacing.xxs }}>
           <Text
             color={colors.onSurface}
             fontSize={typography.titleMd.fontSize}
@@ -108,7 +99,9 @@ function HistoryRow({ entry, onResume }: HistoryRowProps) {
           title="Reanudar"
           accessibilityLabel={`Reanudar conversación: ${entry.title}`}
           onPress={() => onResume(entry.id)}
-          layout={{ flexShrink: 0 }}
+          // Scroll-content measure leaves this label ~2dp short and it
+          // ellipsizes to "Reanud..."; the floor keeps the full word.
+          layout={{ flexShrink: 0, minWidth: spacing.xl * 3 + spacing.lg }}
         />
       </View>
     </View>
@@ -116,36 +109,28 @@ function HistoryRow({ entry, onResume }: HistoryRowProps) {
 }
 
 /**
- * Resumable conversation history. It is an in-screen overlay rather than a
- * navigation sheet, so it can be mounted from the assistant screen with a
- * simple `visible` flag while staying inside the design system shell.
+ * Native modal sheet with the resumable conversations. The assistant screen
+ * owns the chat session, so the entries snapshot and the resume/clear
+ * callbacks travel as route params (in-memory navigation) instead of a second
+ * session instance. Entries are mirrored locally only so confirming the
+ * clear-all empties the list in the same commit that delegates to the session.
  */
-export function ConversationHistorySheet({
-  visible,
-  entries,
-  onSelect,
-  onClearAll,
-  onClose,
-}: ConversationHistorySheetProps) {
-  const { colors, radii, spacing } = useTheme()
-  const insets = useSafeAreaInsets()
+export function ConversationHistorySheet() {
+  const { colors, spacing } = useTheme()
+  const navigation =
+    useNavigation<StackNavigationProp<RootStackParamList, 'HistorialAsistenteSheet'>>()
+  const route = useRoute<ScreenRouteProp<RootStackParamList, 'HistorialAsistenteSheet'>>()
+  const params = route.params
+  const [entries, setEntries] = useState<ChatHistoryEntry[]>(params.entries)
   const [clearArmed, setClearArmed] = useState(false)
-  const scrim = usePressFeedback({
-    enabled: visible,
-    onPress: onClose,
-    pressedScale: 1,
-  })
-
-  useEffect(() => {
-    if (!visible) setClearArmed(false)
-  }, [visible])
 
   const handleResume = useCallback(
     (id: string) => {
       setClearArmed(false)
-      onSelect(id)
+      params.onResume(id)
+      navigation.goBack()
     },
-    [onSelect],
+    [navigation, params],
   )
 
   const handleClear = useCallback(() => {
@@ -154,133 +139,75 @@ export function ConversationHistorySheet({
 
   const handleConfirmClear = useCallback(() => {
     setClearArmed(false)
-    onClearAll?.()
-  }, [onClearAll])
-
-  if (!visible) return null
+    params.onClearAll?.()
+    setEntries([])
+  }, [params])
 
   const empty = entries.length === 0
-  const bottomInset = Math.max(insets.bottom, spacing.lg)
 
   return (
-    <View layout={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
-      <View
-        ref={scrim.viewRef}
-        gestureRecognizers={scrim.gestureRecognizers}
-        isUserInteractionEnabled
-        layout={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
-        style={{ background: colors.scrim }}
-      />
-
-      <View
-        layout={{
-          position: 'absolute',
-          left: 0,
-          right: 0,
-          bottom: 0,
-          maxHeight: '88%',
-        }}
-        style={{
-          background: colors.background,
-          cornerRadius: radii['2xl'],
-          maskedCorners: ['topLeft', 'topRight'],
-        }}
-      >
-        <SheetHeader
-          title="Historial"
-          subtitle={empty ? 'Sin conversaciones guardadas.' : historyCountLabel(entries.length)}
-          onClose={onClose}
-          closeLabel="Cerrar historial"
-          showGrabber
-          respectSafeAreaTop={false}
-        />
-
-        {empty ? (
-          <View layout={{ padding: spacing.lg, paddingBottom: bottomInset }}>
-            <EmptyStateCard
-              title="Sin conversaciones guardadas"
-              description="Cuando cierres una conversación aparecerá aquí para reanudarla con todo su contexto."
-              icon={
-                <Icon
-                  name="clock"
-                  layout={{ width: 22, height: 22 }}
-                  style={{ tintColor: colors.primary }}
-                />
-              }
+    <SheetFormLayout
+      title="Historial"
+      subtitle={empty ? 'Sin conversaciones guardadas.' : historyCountLabel(entries.length)}
+      onClose={() => navigation.goBack()}
+      closeLabel="Cerrar historial"
+      footerPlacement="fixed"
+      remeasureKey={entries.length > 0 ? 'history-entries' : 'history-empty'}
+      footer={
+        !empty && params.onClearAll ? (
+          clearArmed ? (
+            <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+              <Button
+                variant="secondary"
+                title="Cancelar"
+                accessibilityLabel="Cancelar borrado del historial"
+                onPress={() => setClearArmed(false)}
+                layout={{ flex: 1 }}
+              />
+              <Button
+                variant="destructive"
+                title="Confirmar borrado"
+                accessibilityLabel="Confirmar borrado de todo el historial"
+                onPress={handleConfirmClear}
+                layout={{ flex: 1 }}
+              />
+            </View>
+          ) : (
+            <Button
+              variant="destructiveGhost"
+              title="Borrar historial"
+              accessibilityLabel="Borrar todo el historial de conversaciones"
+              onPress={handleClear}
+              fullWidth
             />
-          </View>
-        ) : (
-          <>
-            <ScrollView
-              layout={{ flex: 0, flexShrink: 1 }}
-              showsVerticalScrollIndicator={false}
-              isNestedScrollingEnabled
-              contentInsetAdjustmentBehavior="never"
-            >
-              <ScrollViewContent layout={{ flexShrink: 0 }}>
-                <View
-                  layout={{
-                    paddingHorizontal: spacing.pageMargin,
-                    paddingBottom: spacing.md,
-                  }}
-                >
-                  {entries.map((entry, index) => (
-                    <View key={entry.id} layout={{ gap: 0 }}>
-                      {index > 0 ? (
-                        <View
-                          layout={{ height: 1 }}
-                          style={{ background: colors.outlineVariant }}
-                        />
-                      ) : null}
-                      <HistoryRow entry={entry} onResume={handleResume} />
-                    </View>
-                  ))}
-                </View>
-              </ScrollViewContent>
-            </ScrollView>
-
-            {onClearAll ? (
-              <View layout={{ gap: spacing.sm }}>
+          )
+        ) : undefined
+      }
+    >
+      {empty ? (
+        <EmptyStateCard
+          title="Sin conversaciones guardadas"
+          description="Cuando cierres una conversación aparecerá aquí para reanudarla con todo su contexto."
+          icon={
+            <Icon
+              name="clock"
+              layout={{ width: 22, height: 22 }}
+              style={{ tintColor: colors.primary }}
+            />
+          }
+        />
+      ) : (
+        <View layout={{ gap: 0 }}>
+          {entries.map((entry, index) => (
+            <View key={entry.id} layout={{ gap: 0 }}>
+              {index > 0 ? (
                 <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
-                <View
-                  layout={{
-                    paddingHorizontal: spacing.lg,
-                    paddingTop: spacing.sm,
-                    paddingBottom: bottomInset,
-                  }}
-                >
-                  {clearArmed ? (
-                    <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
-                      <Button
-                        variant="secondary"
-                        title="Cancelar"
-                        accessibilityLabel="Cancelar borrado del historial"
-                        onPress={() => setClearArmed(false)}
-                        layout={{ flex: 1 }}
-                      />
-                      <Button
-                        variant="destructive"
-                        title="Confirmar borrado"
-                        accessibilityLabel="Confirmar borrado de todo el historial"
-                        onPress={handleConfirmClear}
-                        layout={{ flex: 1 }}
-                      />
-                    </View>
-                  ) : (
-                    <Button
-                      variant="destructiveGhost"
-                      title="Borrar historial"
-                      accessibilityLabel="Borrar todo el historial de conversaciones"
-                      onPress={handleClear}
-                      fullWidth
-                    />
-                  )}
-                </View>
-              </View>
-            ) : null}
-          </>
-        )}
-      </View>
-    </View>
+              ) : null}
+              <HistoryRow entry={entry} onResume={handleResume} />
+            </View>
+          ))}
+        </View>
+      )}
+    </SheetFormLayout>
   )
 }

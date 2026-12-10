@@ -67,7 +67,6 @@ import { BankMessageCard } from './components/BankMessageCard'
 import { BatchSuggestionCard } from './components/BatchSuggestionCard'
 import { ChatComposer } from './components/ChatComposer'
 import { ChatHeader } from './components/ChatHeader'
-import { ConversationHistorySheet } from './components/ConversationHistorySheet'
 import { ChatHistoryDivider, historyDividerLabel } from './components/ChatHistoryDivider'
 import { ClarifyCard } from './components/ClarifyCard'
 import {
@@ -400,7 +399,6 @@ export function AssistantScreen() {
   const attachments = useReceiptAttachments(appendReceipts)
 
   const [refreshing, setRefreshing] = useState(false)
-  const [historyOpen, setHistoryOpen] = useState(false)
   const [historyNotice, setHistoryNotice] = useState<'none' | 'empty'>('none')
   const [focusHistory, setFocusHistory] = useState(false)
   const [composerPlaceholder, setComposerPlaceholder] = useState<string | undefined>(undefined)
@@ -1198,18 +1196,13 @@ export function AssistantScreen() {
         onNew={handleClear}
         canReset={turns.length > 0 || input.trim() !== ''}
         archivedCount={historyEntries.length}
-        onOpenHistory={() => setHistoryOpen(true)}
-      />
-
-      <ConversationHistorySheet
-        visible={historyOpen}
-        entries={historyEntries}
-        onSelect={(id) => {
-          resumeHistory(id)
-          setHistoryOpen(false)
-        }}
-        onClearAll={clearArchivedHistory}
-        onClose={() => setHistoryOpen(false)}
+        onOpenHistory={() =>
+          navigation.navigate('HistorialAsistenteSheet', {
+            entries: historyEntries,
+            onResume: resumeHistory,
+            onClearAll: clearArchivedHistory,
+          })
+        }
       />
     </View>
   )

@@ -28,6 +28,7 @@ mock.module('../../../../../components/ui', () => ({
   EnteringView: () => null,
   SegmentedControl: () => null,
   SheetHeader: () => null,
+  SheetFormLayout: () => null,
 }))
 
 mock.module('../../../../../components/ui/useAccessibility', () => ({
@@ -74,3 +75,8 @@ mock.module('../../../../../theme/tokens', () => ({
 }))
 
 mock.module('../../../../../assets/icons', () => ({ Icon: () => null }))
+
+mock.module('nitro-ui-navigation', () => ({
+  useNavigation: () => ({}),
+  useRoute: () => ({ params: { entries: [] } }),
+}))
