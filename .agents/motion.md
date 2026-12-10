@@ -40,6 +40,7 @@
 | `PopupMenu`                   | Superficie flotante anclada: montaje durante la salida, spring desde el ancla, `origin`, `translateZ`, `onClosed`. | `src/components/ui/PopupMenu.tsx`           |
 | `PopupScrim`                  | Velo que aparece/desaparece con el menú y lo cierra al tocar.                                                      | `src/components/ui/PopupMenu.tsx`           |
 | `AppSidebar`                  | Panel lateral global de ancho completo con backdrop translúcido estático, entrada/salida y swipe de cierre; backdrop exit-mount y panel warm tras la primera apertura.                    | `src/components/ui/AppSidebar.tsx`          |
+| `sidebarGesture`              | Matemática pura del pan del sidebar: umbrales de `shouldBegin` a nivel touchslop y progreso con ganancia 1.35 (el panel lidera al dedo). Probada en `__tests__/sidebarGesture.test.ts`.       | `src/components/ui/sidebarGesture.ts`       |
 | `useMenuRowEntrance`          | Fade + lift de una fila, con delay por índice (18 ms).                                                             | `src/components/ui/PopupMenu.tsx`           |
 | `usePressFeedback`            | Scale al mantener pulsado + spring al soltar.                                                                      | `src/components/ui/usePressFeedback.ts`     |
 | `QuickAddFab` / `QuickAddRow` | Referencia canónica del menú del FAB (scrim, filas, rotación del icono).                                           | `src/components/ui/QuickAddFab.tsx`         |
@@ -275,6 +276,16 @@ Las tabs de Perfil se desplazan siguiendo el dedo con un pan manual, no con un s
 - Agarrar la fila a mitad de spring detiene el `Animator` (`stopAnimation(true)`) y lee la `translation` viva como base del nuevo drag: sin salto. Tocar el segmented a mitad de camino reutiliza la misma vía.
 - El hit-testing de toques y el árbol de accesibilidad de este renderer usan los frames de **layout** e ignoran la traducción de ancestros (verificado en dispositivo: una página bajo traducción no recibe toques ni aparece en el árbol, aunque esté habilitada). Por eso, al asentar, el offset se **hornea en el layout**: tras el spring, la fila se remonta con `marginLeft` en la página asentada y traducción 0, y el frame de layout de esa página es el que está en pantalla. Durante el drag manda la traducción; el scroll de las páginas se reinicia en cada bake.
 - El ancho de página se mide del contenedor tras cada commit (sin listener de layout en `View`); un cambio de ancho hace snap a la página asentada.
+
+### 4.14 Haptics: cuándo sí, cuándo no
+
+Un solo módulo (`src/native/haptics.ts`, best-effort: se auto-apaga sin soporte o con el feedback táctil del sistema desactivado). Tres verbos, tres momentos:
+
+- **`hapticImpact('light')`** — una superficie se abre: FAB de alta rápida, menú del composer, sidebar (`openSidebar`, al confirmar el gesto o el toque, antes de la captura del backdrop). `medium` solo en confirmar acciones con consecuencia (pagar cuota, marcar pagada en la línea temporal).
+- **`hapticSelection()`** — cambia un valor discreto ya seleccionado: segmento distinto en `SegmentedControl`, `ToggleSwitch`, página nueva al soltar el `PerfilPager`, punto nuevo durante el scrub del Resumen (el inicio del scrub ya disparó `light`), y al cerrar el sidebar (`closeSidebar`: swipe, fondo o back; navegar desde una fila no suena, la navegación es el feedback).
+- **`hapticNotification`** — resultado, no intención: `success` al guardar/pagar/borrar confirmado, `error` si la operación falla, `warning` al armar una acción destructiva.
+
+No suenan: botones genéricos (`usePressFeedback` no lleva haptic a propósito), tabs principales, ni `PopupMenu` genérico (sus aperturas concretas —FAB, composer— ya suenan; un haptic en la primitiva duplicaría). Re-tocar el segmento ya activo tampoco suena. Si una primitiva nueva se abre con frecuencia, decide si es superficie (light) o valor (selection) y documéntalo aquí en vez de disparar desde cada pantalla.
 
 ## 5. Trampas conocidas
 

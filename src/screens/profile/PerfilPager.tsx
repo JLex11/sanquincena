@@ -17,6 +17,7 @@ import {
   useRef,
   useState,
 } from 'react'
+import { hapticSelection } from '../../native/haptics'
 import { useTheme } from '../../theme/tokens'
 import {
   isInsidePagerGestureZone,
@@ -334,6 +335,7 @@ export function PerfilPager({
             draggingRef.current = false
             setRowInteractionEnabled(true)
             if (target !== reportedRef.current) {
+              hapticSelection()
               onIndexChangeRef.current(target)
             }
             reportedRef.current = target
@@ -354,6 +356,7 @@ export function PerfilPager({
             draggingRef.current = false
             setRowInteractionEnabled(true)
             if (target !== reportedRef.current) {
+              hapticSelection()
               reportedRef.current = target
               onIndexChangeRef.current(target)
             }

@@ -1,6 +1,7 @@
 import { Text, View, type ViewRef } from 'nitro-ui-renderer'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Icon, type IconName } from '../../assets/icons'
+import { hapticSelection } from '../../native/haptics'
 import {
   hairlineBorderLayout,
   hairlineBorderStyle,
@@ -136,6 +137,11 @@ export function SegmentedControl<T extends string>({
   const [indicatorWidth, setIndicatorWidth] = useState(0)
   const placementRef = useRef<{ width: number; index: number } | null>(null)
 
+  const handleSelect = (next: T) => {
+    if (next !== value) hapticSelection()
+    onChange(next)
+  }
+
   // A single travelling pill only makes sense when every segment shares a width.
   const sliding = fullWidth && options.length > 1
   const selectedIndex = options.findIndex((option) => option.value === value)
@@ -256,7 +262,7 @@ export function SegmentedControl<T extends string>({
             selected={option.value === value}
             fullWidth={fullWidth}
             standalone={!sliding}
-            onSelect={onChange}
+            onSelect={handleSelect}
           />
         ))}
       </View>

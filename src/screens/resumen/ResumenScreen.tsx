@@ -39,7 +39,7 @@ import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import { generateDebtSchedule } from '../../domain/amortization'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { activePockets, pocketDisplayLabel, totalPocketBalance } from '../../domain/pockets'
-import { hapticImpact } from '../../native/haptics'
+import { hapticImpact, hapticSelection } from '../../native/haptics'
 import type { ResumenStackParamList, StackNavigationProp } from '../../navigation/types'
 import {
   useActiveScenarioName,
@@ -381,6 +381,7 @@ export function ResumenScreen() {
   const handleScrubChange = useCallback(
     (readout: ChartScrubReadout | null) => {
       const wasScrubbing = scrubRef.current !== null
+      const previousIndex = scrubRef.current?.index ?? null
       scrubRef.current = readout
       if (readout !== null) cancelTotalTween()
       updateScrubLabels(readout)
@@ -392,6 +393,9 @@ export function ResumenScreen() {
       if (wasScrubbing !== (readout !== null)) {
         setScrub(readout)
         if (readout !== null) hapticImpact('light')
+      } else if (readout !== null && readout.index !== previousIndex) {
+        // Tick per point while scrubbing; the start already fired 'light'.
+        hapticSelection()
       }
     },
     [cancelTotalTween, clearScrubIndex, publishScrubIndex, updateScrubLabels],

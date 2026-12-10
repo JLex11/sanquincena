@@ -28,6 +28,7 @@ import {
 import { Icon, type IconName } from '../../assets/icons'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { captureBlurredBackdrop } from '../../native/backdropBlur'
+import { hapticImpact, hapticSelection } from '../../native/haptics'
 import {
   SIDEBAR_DESTINATIONS,
   SIDEBAR_GESTURE_ROUTES,
@@ -64,6 +65,12 @@ import {
   type SidebarSummaryInputs,
 } from '../../state/sidebarSummary'
 import { useTheme } from '../../theme/tokens'
+import {
+  shouldBeginSidebarClose,
+  shouldBeginSidebarOpen,
+  sidebarCloseProgress,
+  sidebarOpenProgress,
+} from './sidebarGesture'
 import { useAccessibility } from './useAccessibility'
 import { usePressFeedback } from './usePressFeedback'
 
@@ -225,6 +232,9 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
 
   const openSidebar = useCallback(() => {
     if (openRef.current) return
+    // Fires at commit intent (header tap, or a drag released past the
+    // threshold), before the backdrop snapshot delays the panel.
+    hapticImpact('light')
     if (isLiquidGlassSupported || draggingRef.current) {
       setOpen(true)
       return
@@ -259,6 +269,7 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
     setMounted(true)
   }, [startBackdropCapture])
   const closeSidebar = useCallback(() => {
+    hapticSelection()
     backdropTokenRef.current++
     setOpen(false)
   }, [])
@@ -534,31 +545,22 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
     if (!mounted) return
     navigation.setOptions({
       onAndroidBackPress: () => {
-        setOpen(false)
+        closeSidebar()
         return true
       },
     })
     return () => navigation.setOptions({ onAndroidBackPress: undefined })
-  }, [mounted, navigation])
+  }, [mounted, navigation, closeSidebar])
 
   // Swipe right anywhere on a FloatingHeader screen opens the sidebar; swipe
   // left on the panel itself closes it, following the finger.
   useEffect(() => {
-    const clamp01 = (value: number) => Math.min(1, Math.max(0, value))
-    // Progress is measured against the distance left to the edge, not the
-    // full width: a swipe starting mid-screen would otherwise have to reach
-    // the edge to open. The start is clamped so the panel gain (panel
-    // travel per finger travel) stays bounded.
-    const openProgress = (translationX: number) => {
-      const width = widthRef.current
-      const startX = Math.min(dragStartXRef.current, width * 0.7)
-      return clamp01(translationX / Math.max(width - startX, 1))
-    }
-    const closeProgress = (translationX: number) => {
-      const width = widthRef.current
-      const startX = Math.max(dragStartXRef.current, width * 0.3)
-      return clamp01(-translationX / startX)
-    }
+    // Progress math (edge-relative denominator, drag gain) lives in
+    // sidebarGesture.ts so the thresholds stay unit-testable.
+    const openProgress = (translationX: number) =>
+      sidebarOpenProgress(translationX, dragStartXRef.current, widthRef.current)
+    const closeProgress = (translationX: number) =>
+      sidebarCloseProgress(translationX, dragStartXRef.current, widthRef.current)
     try {
       openPan.minimumNumberOfTouches = 1
       openPan.maximumNumberOfTouches = 1
@@ -576,8 +578,7 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
           return false
         const translation = recognizer.translation(view)
         const velocity = recognizer.velocity(view)
-        if (velocity.x > 0 && Math.abs(velocity.x) > Math.abs(velocity.y)) return true
-        return translation.x > 10 && Math.abs(translation.x) > Math.abs(translation.y)
+        return shouldBeginSidebarOpen(translation.x, translation.y, velocity.x, velocity.y)
       }
       const cancelDrag = () => {
         lastDragEndAtRef.current = Date.now()
@@ -680,8 +681,7 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
         if (!openRef.current) return false
         const translation = recognizer.translation(view)
         const velocity = recognizer.velocity(view)
-        if (velocity.x < 0 && Math.abs(velocity.x) > Math.abs(velocity.y)) return true
-        return translation.x < -10 && Math.abs(translation.x) > Math.abs(translation.y)
+        return shouldBeginSidebarClose(translation.x, translation.y, velocity.x, velocity.y)
       }
       closePan.onPan = (recognizer, view) => {
         const panel = panelRef.current
@@ -710,7 +710,7 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
           lastDragEndAtRef.current = Date.now()
           const velocity = recognizer.velocity(view)
           if (closeProgress(translation.x) > 0.35 || velocity.x < CLOSE_VELOCITY_X) {
-            setOpen(false)
+            closeSidebar()
           } else {
             panel
               .animateSpring(motionRef.current.surfaceEnter, 0.82, () => {
@@ -776,7 +776,7 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
         // Already released by the renderer.
       }
     }
-  }, [openPan, closePan, openSidebar, tapClose, beginDrag])
+  }, [openPan, closePan, openSidebar, tapClose, beginDrag, closeSidebar])
 
   const activeTab = tabForRoute(activeRoute)
   const activePage = SIDEBAR_PAGE_DESTINATIONS.some(

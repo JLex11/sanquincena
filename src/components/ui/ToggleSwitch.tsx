@@ -1,5 +1,6 @@
 import { TapGestureRecognizer, Text, View, type ViewRef } from 'nitro-ui-renderer'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { hapticSelection } from '../../native/haptics'
 import {
   hairlineBorderLayout,
   hairlineBorderStyle,
@@ -39,20 +40,20 @@ export function ToggleSwitch({
   valueRef.current = value
   disabledRef.current = disabled
   onValueChangeRef.current = onValueChange
-  useAccessibility(controlRef, accessibilityLabel ?? label, 'switch', !disabled, value, () => {
-    if (!disabledRef.current) onValueChangeRef.current(!valueRef.current)
-  })
+  const toggleValue = useCallback(() => {
+    if (disabledRef.current) return
+    hapticSelection()
+    onValueChangeRef.current(!valueRef.current)
+  }, [])
+  useAccessibility(controlRef, accessibilityLabel ?? label, 'switch', !disabled, value, toggleValue)
 
   const [tapGesture] = useState(() => new TapGestureRecognizer())
   const gestureRecognizers = useMemo(() => [tapGesture], [tapGesture])
 
   useEffect(() => {
     tapGesture.isEnabled = !disabled
-    tapGesture.onTap = () => {
-      if (disabledRef.current) return
-      onValueChangeRef.current(!valueRef.current)
-    }
-  }, [disabled, tapGesture])
+    tapGesture.onTap = toggleValue
+  }, [disabled, tapGesture, toggleValue])
 
   useEffect(() => {
     return () => {
