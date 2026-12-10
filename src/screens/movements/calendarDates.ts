@@ -1,6 +1,11 @@
-import { addDaysISO, daysInMonth } from '../../domain/format'
+import { addDaysISO } from '../../domain/format'
 
-/** Monday-first calendar; empty cells keep dates outside the supported ISO range out. */
+/**
+ * Monday-first calendar with a fixed six-week grid, so hosts sized to content
+ * (fit-to-content sheets) keep a stable height when switching months. Days
+ * from adjacent months fill the extra row(s); empty cells keep dates outside
+ * the supported ISO range out.
+ */
 export function calendarDays(monthISO: string): Array<string | null> {
   const year = Number(monthISO.slice(0, 4))
   const month = Number(monthISO.slice(5, 7))
@@ -9,8 +14,7 @@ export function calendarDays(monthISO: string): Array<string | null> {
   date.setUTCFullYear(year, month - 1, 1)
   date.setUTCHours(0, 0, 0, 0)
   const offset = (date.getUTCDay() + 6) % 7
-  const count = Math.ceil((offset + daysInMonth(year, month)) / 7) * 7
-  return Array.from({ length: count }, (_, index) => {
+  return Array.from({ length: 42 }, (_, index) => {
     const next = addDaysISO(first, index - offset)
     return /^\d{4}-\d{2}-\d{2}$/.test(next) && next >= '0001-01-01' ? next : null
   })
