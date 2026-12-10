@@ -117,6 +117,10 @@ const CLOSE_VELOCITY_X = -400
 // Subtle content zoom while the sidebar is open (ChatGPT-style).
 const SUBTLE_CONTENT_ZOOM = 0.96
 const UNMOUNT_GRACE_MS = 30
+// Open-drag progress at which the row icon column (offset xs+lg, 26dp wide:
+// right edge at 46dp) starts intersecting the window — see the crossing
+// bump in openPan.onPan.
+const DRAG_ICON_CROSSING_PROGRESS = 0.9
 
 interface AppSidebarProviderProps {
   children: ReactNode
@@ -140,8 +144,9 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
   const [panelWarmed, setPanelWarmed] = useState(false)
   const [iconsWarmed, setIconsWarmed] = useState(false)
   const [activeRoute, setActiveRoute] = useState<string | null>(null)
-  // Bumped when the enter spring finishes on a fresh mount: rows remount
-  // on-screen so their images load (see enter effect).
+  // Bumped early in the enter spring (tap) or as the open drag crosses the
+  // icon column (gesture): rows remount on-screen so their images load
+  // (see enter effect and openPan.onPan).
   const [contentEpoch, setContentEpoch] = useState(0)
   const [backdropImage, setBackdropImage] = useState<LoadedImage | undefined>(undefined)
   const [openPan] = useState(() => new PanGestureRecognizer())
@@ -173,6 +178,9 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
   const wasDragRef = useRef(false)
   const dragStartXRef = useRef(0)
   const hasBeenVisibleRef = useRef(false)
+  // Set when the current open drag already remounted the rows at the icon
+  // crossing, so the enter effect does not bump again after the release.
+  const dragEpochBumpedRef = useRef(false)
   const dragTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   // Sidebar summary inputs/cache live here, outside the remounted panel
   // content: `ScrollViewContent` remounts on every open via `contentEpoch`,
@@ -246,6 +254,7 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
       dragTimerRef.current = null
     }
     needsEnterResetRef.current = false
+    dragEpochBumpedRef.current = false
     startBackdropCapture()
     setMounted(true)
   }, [startBackdropCapture])
@@ -404,7 +413,6 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
     const freshMount = needsEnterResetRef.current
     const fromDrag = wasDragRef.current
     wasDragRef.current = false
-    const warm = hasBeenVisibleRef.current
     hasBeenVisibleRef.current = true
     if (freshMount) {
       view.opacity = 0
@@ -436,14 +444,21 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
         })
         .startAnimation()
     }
-    if (freshMount || (!fromDrag && warm)) {
-      // Images parked off-screen drop their drawables via VisibleImageView;
-      // on a tap open, animateSpring moves translationX on the RenderThread
-      // without a layout pass, so bump contentEpoch early in the spring once
-      // the icon column has crossed on-screen (~35% of surfaceEnter) instead
-      // of waiting until after the panel stops moving. On a drag open, the
-      // panel layout already ran while sliding on-screen.
-      if (enterTimerRef.current) clearTimeout(enterTimerRef.current)
+    // Images mounted off-screen never load and parked views lose their
+    // drawables (VisibleImageView): moving the panel only sets translationX
+    // on the RenderThread, with no layout pass to re-evaluate visibility.
+    // Remounting the rows once the icon column has crossed on-screen makes
+    // the fresh views attach visible and request their (cached) images.
+    // On a tap/fresh open that is ~35% into the spring (front-loaded travel:
+    // the panel is already ~93% across). On a drag open the pan handler
+    // bumps at the crossing instead; this timer is the fallback for drags
+    // released (or flung) before crossing — the spring front-loads the
+    // remaining travel the same way, so 35% still lands just past it.
+    if (enterTimerRef.current) {
+      clearTimeout(enterTimerRef.current)
+      enterTimerRef.current = null
+    }
+    if (!fromDrag || !dragEpochBumpedRef.current) {
       enterTimerRef.current = setTimeout(
         () => {
           enterTimerRef.current = null
@@ -452,6 +467,7 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
         Math.round(motion.surfaceEnter * 350),
       )
     }
+    dragEpochBumpedRef.current = false
   }, [mounted, open, motion.surfaceEnter])
 
   useLayoutEffect(() => {
@@ -624,6 +640,16 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
           const scale = 1 - (1 - SUBTLE_CONTENT_ZOOM) * progress
           view.setScale(scale, scale, 1)
           if (backdrop) backdrop.setScale(scale, scale, 1)
+          // The summary section mounted at drag start (and, on the first
+          // drag ever, the destination rows) attached off-screen, so their
+          // images never requested; translation-only movement never
+          // re-evaluates visibility. Remount once the icon column crosses
+          // into the window so the fresh views attach visible and load
+          // from cache while the finger is still down.
+          if (progress >= DRAG_ICON_CROSSING_PROGRESS && !dragEpochBumpedRef.current) {
+            dragEpochBumpedRef.current = true
+            setContentEpoch((epoch) => epoch + 1)
+          }
           return
         }
         if (recognizer.state === GestureRecognizerState.Ended) {

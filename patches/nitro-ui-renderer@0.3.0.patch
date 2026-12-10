@@ -1,3 +1,27 @@
+diff --git a/node_modules/nitro-ui-renderer/.bun-tag-ccdccf2c8403bca5 b/.bun-tag-ccdccf2c8403bca5
+new file mode 100644
+index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+diff --git a/node_modules/nitro-ui-renderer/.bun-tag-e71a097e2a4529e5 b/.bun-tag-e71a097e2a4529e5
+new file mode 100644
+index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+diff --git a/Sources/NitroUIRenderer/Components/Image/HybridImageLoader.swift b/Sources/NitroUIRenderer/Components/Image/HybridImageLoader.swift
+index e3df4ec7f3291c59c5234de1329bb4c473cd08c4..d3875f088b4a3dabe89dd0cd332b7f32e084b9d0 100644
+--- a/Sources/NitroUIRenderer/Components/Image/HybridImageLoader.swift
++++ b/Sources/NitroUIRenderer/Components/Image/HybridImageLoader.swift
+@@ -176,7 +176,12 @@ final class HybridImageLoader: HybridImageLoaderSpec {
+   func dropImage(forView view: any HybridImageViewSpec) throws {
+     let imageView = view.view
+     requests.removeObject(forKey: imageView)
+-    imageView.image = nil
++    // Keep the loaded image when the loader retains it in its cache (see
++    // the Android HybridImageLoader): views parked off-screen would
++    // otherwise lose it and only reload on a later visibility pass.
++    if (cached == nil) {
++      imageView.image = nil
++    }
+   }
+ }
+ 
 diff --git a/Sources/NitroUIRenderer/Components/NativeContainerView.swift b/Sources/NitroUIRenderer/Components/NativeContainerView.swift
 index 61ea3c786a46c30fcac7496cf5656a7b0ab6505c..5f8c27c08d3528926ff27c112be52b7266160ba8 100644
 --- a/Sources/NitroUIRenderer/Components/NativeContainerView.swift
@@ -125,6 +149,25 @@ index 808df1ae4aa5b4dca1daedc4923f04c10b89429e..cd3c73171ef9905679fd45edc717319f
 +    }
 +  }
  }
+diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridImageLoader.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridImageLoader.kt
+index 8c3d3672a02f8e2b8358146bd9e0ab2b9f5163da..fb95b76a76509991f2363eeb2e9ea029e8cedf63 100644
+--- a/android/src/main/java/com/margelo/nitro/renderer/HybridImageLoader.kt
++++ b/android/src/main/java/com/margelo/nitro/renderer/HybridImageLoader.kt
+@@ -144,7 +144,13 @@ private constructor(
+ 
+   override fun dropImage(forView: HybridImageViewSpec) {
+     requests.remove(forView)
+-    forView.setLoadedImage(null)
++    // Keep the loaded drawable when the loader retains the bitmap in its
++    // cache: clearing it only frees memory when the bitmap would die with
++    // the view, but a caching loader already holds it. Views parked
++    // off-screen (e.g. the warm sidebar panel, moved by translationX only)
++    // would otherwise lose their image and never reload it — translation
++    // animation fires no layout/attach pass to re-evaluate visibility.
++    if (cached == null) forView.setLoadedImage(null)
+   }
+ 
+   override fun close() {
 diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridListView.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridListView.kt
 index e0e8bc31b66e9a6494dc6d9c4e5f993fc0770987..02f9998c605053b9ae97cd44a23bcc7a64a81954 100644
 --- a/android/src/main/java/com/margelo/nitro/renderer/HybridListView.kt
@@ -434,10 +477,10 @@ index 6970ad139745fe5cddb1ff1b2ef0561688d12e23..cc867e69b3d46d2eb190a4fbffd9134d
      }
    }
 diff --git a/android/src/main/java/com/margelo/nitro/renderer/VisibleImageView.kt b/android/src/main/java/com/margelo/nitro/renderer/VisibleImageView.kt
-index 4f2fbccc95e69a4c6bd74996388b1dfc46f5dc87..36904f3b2d0421d5823511b65ed6a1bb7cc18bbf 100644
+index 4f2fbccc95e69a4c6bd74996388b1dfc46f5dc87..9e7db92fdfdbf3940d42768154991bdc4bd63197 100644
 --- a/android/src/main/java/com/margelo/nitro/renderer/VisibleImageView.kt
 +++ b/android/src/main/java/com/margelo/nitro/renderer/VisibleImageView.kt
-@@ -64,23 +64,50 @@ internal class VisibleImageView(context: Context) :
+@@ -64,23 +64,63 @@ internal class VisibleImageView(context: Context) :
  
    var onSizeChange: (() -> Unit)? = null
    var onVisibility: ((Boolean) -> Unit)? = null
@@ -475,11 +518,23 @@ index 4f2fbccc95e69a4c6bd74996388b1dfc46f5dc87..36904f3b2d0421d5823511b65ed6a1bb
      super.onDetachedFromWindow()
    }
  
++  // Translation/scale animation moves views without layout or scroll
++  // events, so visibility must also be re-evaluated on draw frames:
++  // otherwise an image that crosses into the window during a slide (e.g.
++  // the sidebar panel) is never requested until an unrelated layout pass.
++  // Only attached while visibility is tracked (same gate as the scroll and
++  // layout listeners), and pre-draw only fires when a frame is drawn.
++  private val preDrawListener = ViewTreeObserver.OnPreDrawListener {
++    updateVisibility()
++    true
++  }
++
 +  private fun attachVisibilityListeners() {
 +    if (visibilityListenersAttached) return
 +    visibilityListenersAttached = true
 +    viewTreeObserver.addOnScrollChangedListener(this)
 +    viewTreeObserver.addOnGlobalLayoutListener(this)
++    viewTreeObserver.addOnPreDrawListener(preDrawListener)
 +  }
 +
 +  private fun detachVisibilityListeners() {
@@ -487,12 +542,13 @@ index 4f2fbccc95e69a4c6bd74996388b1dfc46f5dc87..36904f3b2d0421d5823511b65ed6a1bb
 +    visibilityListenersAttached = false
 +    viewTreeObserver.removeOnScrollChangedListener(this)
 +    viewTreeObserver.removeOnGlobalLayoutListener(this)
++    viewTreeObserver.removeOnPreDrawListener(preDrawListener)
 +  }
 +
    override fun onVisibilityChanged(changedView: View, visibility: Int) {
      super.onVisibilityChanged(changedView, visibility)
      if (onVisibility != null) updateVisibility()
-@@ -96,9 +123,13 @@ internal class VisibleImageView(context: Context) :
+@@ -96,9 +136,13 @@ internal class VisibleImageView(context: Context) :
      onSizeChange?.invoke()
    }
  

@@ -10,7 +10,7 @@ import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { Button } from '../../../components/ui'
 import type { MovementDraft } from '../../../domain/chat/types'
 import type { MovementFrequency, MovementKind, PocketId } from '../../../domain/types'
-import { useTheme } from '../../../theme/tokens'
+import { hairlineBorderLayout, hairlineBorderStyle, useTheme } from '../../../theme/tokens'
 import { INLINE_FREQUENCY_OPTIONS, quickDateOptions, type InlineDraftOverride } from './chatLayout'
 import type { PocketLike } from './movementCard'
 
@@ -71,10 +71,15 @@ export function nextInlineStep(
 }
 
 /**
- * Single floating horizontal rail of side-by-side sections (no outer card):
+ * Horizontal rail of side-by-side sections inside a translucent card:
  *   Bolsillo                         Categoría                              Fecha
  *   [ Cuenta operativa ] [ Remun. ]  [ Comida ] [ Servicios ] [ Transp. ]   [ Hoy ] [ Ayer ] ...
  *
+ * The card spans the full width of its container (the same width as the
+ * movement card above it and the composer below) and its inner padding puts
+ * the chips under the movement card's text column, keeping the stack aligned.
+ * The semi-transparent `surface` background keeps titles and dividers
+ * readable over the floating conversation instead of showing through.
  * Sections are measured from their rendered chips and separated by a subtle
  * vertical divider, so options always follow one another at a fixed distance
  * instead of leaving estimate-sized voids. Selecting any chip applies the
@@ -88,7 +93,7 @@ export function InlineDraftEditor({
   categories,
   onChange,
 }: InlineDraftEditorProps) {
-  const { colors, fontScale, spacing, typography } = useTheme()
+  const { colors, fontScale, radii, spacing, typography } = useTheme()
   const [fields, setFields] = useState<EditorFields>(() => ({
     kind: draft.kind,
     startDateISO: draft.startDateISO ?? todayISO,
@@ -315,15 +320,29 @@ export function InlineDraftEditor({
   )
 
   return (
-    <List
-      horizontal
-      estimatedItemSize={220}
-      showsHorizontalScrollIndicator={false}
-      showsVerticalScrollIndicator={false}
-      dataSource={dataSource}
-      renderers={renderers}
-      anchorItem={anchorItem}
-      layout={{ flex: 0, flexShrink: 0, width: '100%', height: railHeight }}
-    />
+    <View
+      layout={{
+        width: '100%',
+        paddingHorizontal: spacing.lg,
+        paddingVertical: spacing.md,
+        ...hairlineBorderLayout(1),
+      }}
+      style={{
+        background: `${colors.surface}E6`,
+        cornerRadius: radii.lg,
+        ...hairlineBorderStyle(colors, colors.outlineVariant),
+      }}
+    >
+      <List
+        horizontal
+        estimatedItemSize={220}
+        showsHorizontalScrollIndicator={false}
+        showsVerticalScrollIndicator={false}
+        dataSource={dataSource}
+        renderers={renderers}
+        anchorItem={anchorItem}
+        layout={{ flex: 0, flexShrink: 0, width: '100%', height: railHeight }}
+      />
+    </View>
   )
 }
