@@ -49,6 +49,7 @@
 | `EnteringView`                | Fade + lift de contenido que entra una vez (disclosure, asistente).                                                | `src/components/ui/EnteringView.tsx`        |
 | `useValuePulse`               | Pulso de escala cuando un valor cambia en el lugar, nunca en el primer render.                                     | `src/components/ui/useValuePulse.ts`        |
 | `AnimatedBadge`               | Badge con entrada, salida que sobrevive un render y pulso de valor.                                                | `src/components/ui/AnimatedBadge.tsx`       |
+| `PerfilPager`                 | Pager continuo de las tabs de Perfil: pan que sigue el dedo, rubber-band y settle con spring, sin scroll nativo horizontal. | `src/screens/profile/PerfilPager.tsx`       |
 
 ## 4. Recetas
 
@@ -263,6 +264,17 @@ conteo del héroe, y el grosor de línea se mantiene.
 - El scrub se ignora durante el zoom: sus índices apuntan a la serie destino, aún no dibujada.
 - La matemática pura vive en `chartGeometry.ts` (`zoomWindowDays`, `lerpChartRange`,
   `chartRangeFor`) y se prueba en `tests/chartGeometry.test.ts`.
+
+### 4.13 Pager continuo de Perfil (`PerfilPager`)
+
+Las tabs de Perfil se desplazan siguiendo el dedo con un pan manual, no con un scroll nativo: el `ScrollView` de NitroUI no tiene eje horizontal y la `List` horizontal no expone snap ni scroll programático, además de reciclar celdas (perdería foco y scroll de cada página). La fila de páginas se traduce con `setTranslation` por frame, sin re-render.
+
+- El pan solo se reclama con dominancia horizontal clara (`shouldBeginTabSwipe`: ≥16 dp y velocidad/traslación horizontales dominantes), lejos de los bordes (24 dp protegen el back predictivo); el scroll vertical de cada página conserva su gesto. Con el teclado abierto el pan se reclama igual y el host cierra el teclado al cambiar de página (`blur()` del campo): `MainActivity` no usa `adjustResize` y el inset de IME no es confiable ahí.
+- Pasarse de los extremos amortigua (`rubberBandOffset`, factor 0.35); el segmented cambia cuando la página cruza el 50 % (`pagerIndexForOffset`).
+- Al soltar, `resolvePagerTarget` proyecta el offset con la velocidad (0.18 s) y el spring lleva la fila al índice destino con `animateSpring(motion.surfaceEnter, 0.9)`. La matemática pura vive en `perfilTabs.ts` y se prueba en `__tests__/perfilTabs.test.ts`.
+- Agarrar la fila a mitad de spring detiene el `Animator` (`stopAnimation(true)`) y lee la `translation` viva como base del nuevo drag: sin salto. Tocar el segmented a mitad de camino reutiliza la misma vía.
+- El hit-testing de toques y el árbol de accesibilidad de este renderer usan los frames de **layout** e ignoran la traducción de ancestros (verificado en dispositivo: una página bajo traducción no recibe toques ni aparece en el árbol, aunque esté habilitada). Por eso, al asentar, el offset se **hornea en el layout**: tras el spring, la fila se remonta con `marginLeft` en la página asentada y traducción 0, y el frame de layout de esa página es el que está en pantalla. Durante el drag manda la traducción; el scroll de las páginas se reinicia en cada bake.
+- El ancho de página se mide del contenedor tras cada commit (sin listener de layout en `View`); un cambio de ancho hace snap a la página asentada.
 
 ## 5. Trampas conocidas
 

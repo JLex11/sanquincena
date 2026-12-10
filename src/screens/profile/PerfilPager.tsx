@@ -1,0 +1,344 @@
+import {
+  type Animator,
+  GestureRecognizerState,
+  PanGestureRecognizer,
+  ScrollView,
+  ScrollViewContent,
+  useRootContext,
+  View,
+  type ViewRef,
+} from 'nitro-ui-renderer'
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
+import { useTheme } from '../../theme/tokens'
+import {
+  pagerIndexForOffset,
+  resolvePagerTarget,
+  rubberBandOffset,
+  shouldBeginTabSwipe,
+} from './perfilTabs'
+
+export interface PerfilPagerProps {
+  /** One full tab page per entry, each in its own vertical ScrollView. */
+  pages: readonly ReactNode[]
+  activeIndex: number
+  onIndexChange: (index: number) => void
+  /** Blocks the horizontal pan (e.g. while the keyboard is open). */
+  gesturesDisabled?: boolean
+  /** Bottom padding applied inside every page's scroll content. */
+  bottomInset: number
+}
+
+/**
+ * Continuous horizontal pager built on a pan gesture and native translation
+ * (the AppSidebar pattern): the row of pages follows the finger, then
+ * springs to the settle target on release. NitroUI's ScrollView has no
+ * horizontal axis and its List has no snap, so the pager is manual by
+ * necessity — no native code involved.
+ *
+ * The pan is only claimed on clearly horizontal motion away from the screen
+ * edges, so vertical page scrolls, taps and the predictive-back gesture
+ * keep priority. Grabbing the row mid-settle reads the live translation,
+ * so interruptions do not jump. Touch hit-testing and accessibility in
+ * this renderer use layout frames and ignore ancestor translation
+ * (verified on device: pages resting under a translation receive no
+ * touches and vanish from the accessibility tree), so once a settle
+ * spring lands the offset is baked into the row's marginLeft and the row
+ * remounts with translation 0 — the settled page's layout frame is then
+ * the one on screen.
+ */
+export function PerfilPager({
+  pages,
+  activeIndex,
+  onIndexChange,
+  gesturesDisabled = false,
+  bottomInset,
+}: PerfilPagerProps) {
+  const { motion, spacing } = useTheme()
+  const rootContext = useRootContext()
+  const [initialWidth] = useState(() => {
+    try {
+      return rootContext.view.getFrame().width
+    } catch {
+      return 0
+    }
+  })
+  const [width, setWidth] = useState(initialWidth)
+
+  const containerRef = useRef<ViewRef | null>(null)
+  const rowRef = useRef<ViewRef | null>(null)
+  const widthRef = useRef(initialWidth)
+  widthRef.current = width
+  const countRef = useRef(pages.length)
+  countRef.current = pages.length
+  const gesturesDisabledRef = useRef(gesturesDisabled)
+  gesturesDisabledRef.current = gesturesDisabled
+  const onIndexChangeRef = useRef(onIndexChange)
+  onIndexChangeRef.current = onIndexChange
+
+  const [settledBase, setSettledBase] = useState(activeIndex)
+  const [rowEpoch, setRowEpoch] = useState(0)
+  const settledBaseRef = useRef(activeIndex)
+  settledBaseRef.current = settledBase
+  const pendingBaseRef = useRef(activeIndex)
+  const bakeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const settledRef = useRef(activeIndex)
+  const draggingRef = useRef(false)
+  const grabIndexRef = useRef(activeIndex)
+  const reportedRef = useRef(activeIndex)
+  const baseOffsetRef = useRef(-activeIndex * initialWidth)
+  const offsetRef = useRef(-activeIndex * initialWidth)
+  const animatorRef = useRef<Animator | null>(null)
+
+  const animateToTarget = useCallback(
+    (index: number) => {
+      const pageWidth = widthRef.current
+      const row = rowRef.current
+      if (pageWidth <= 0 || !row) return
+      // Visual offset is marginLeft (baked settled page) + translation.
+      const targetTranslation = (settledBaseRef.current - index) * pageWidth
+      settledRef.current = index
+      offsetRef.current = -index * pageWidth
+      pendingBaseRef.current = index
+      if (bakeTimerRef.current) {
+        clearTimeout(bakeTimerRef.current)
+        bakeTimerRef.current = null
+      }
+      try {
+        animatorRef.current?.stopAnimation(true)
+      } catch {
+        // Already released by the renderer.
+      }
+      try {
+        const animator = row.animateSpring(motion.surfaceEnter, 0.9, () => {
+          row.setTranslation(targetTranslation, 0, 0)
+        })
+        animatorRef.current = animator
+        animator.startAnimation()
+      } catch {
+        row.setTranslation(targetTranslation, 0, 0)
+      }
+      // Bake the settled offset into layout once the spring lands: this
+      // renderer's touch hit-testing and accessibility use layout frames
+      // and ignore ancestor translation, so a page resting under a
+      // translation is unreachable (verified on device). Remounting the
+      // row with marginLeft baked and translation 0 puts the settled
+      // page's layout frame on screen.
+      bakeTimerRef.current = setTimeout(
+        () => {
+          bakeTimerRef.current = null
+          if (pendingBaseRef.current !== settledBaseRef.current) {
+            setSettledBase(pendingBaseRef.current)
+            setRowEpoch((epoch) => epoch + 1)
+          }
+        },
+        motion.surfaceEnter * 1000 + 80,
+      )
+    },
+    [motion.surfaceEnter],
+  )
+  // Measure after every commit (the SegmentedControl remeasure pattern):
+  // View has no layout-change listener, and the measured width snaps the row
+  // back onto the settled page when it changes (rotation, first layout).
+  const measuredWidthRef = useRef(0)
+  useLayoutEffect(() => {
+    const view = containerRef.current
+    if (!view) return
+    let frame: number | null = null
+    let attempts = 0
+    const measure = () => {
+      const measured = view.getFrame().width
+      if (measured > 0) {
+        if (measured !== measuredWidthRef.current) {
+          measuredWidthRef.current = measured
+          widthRef.current = measured
+          setWidth(measured)
+          offsetRef.current = -settledRef.current * measured
+          baseOffsetRef.current = offsetRef.current
+          rowRef.current?.setTranslation(
+            offsetRef.current + settledBaseRef.current * measured,
+            0,
+            0,
+          )
+        }
+        return
+      }
+      if (attempts < 2) {
+        attempts += 1
+        frame = requestAnimationFrame(measure)
+      }
+    }
+    measure()
+    return () => {
+      if (frame !== null) cancelAnimationFrame(frame)
+    }
+  })
+
+  // Programmatic changes (segmented tap, deep link) spring to the page;
+  // index reports from an ongoing drag are ignored here via draggingRef.
+  useEffect(() => {
+    if (draggingRef.current) return
+    if (settledRef.current !== activeIndex) animateToTarget(activeIndex)
+  }, [activeIndex, animateToTarget])
+
+  const [pan, setPan] = useState(() => new PanGestureRecognizer())
+  const panRecreateRef = useRef(0)
+
+  useEffect(() => {
+    const recreate = () => {
+      if (panRecreateRef.current >= 3) return
+      panRecreateRef.current += 1
+      setPan(new PanGestureRecognizer())
+    }
+    try {
+      pan.minimumNumberOfTouches = 1
+      pan.maximumNumberOfTouches = 1
+      pan.gestureRecognizerShouldBegin = (recognizer, view) => {
+        if (gesturesDisabledRef.current) return false
+        const pageWidth = widthRef.current
+        if (pageWidth <= 0) return false
+        const location = recognizer.locationInAttachedView()
+        if (location.x < 24 || location.x > pageWidth - 24) return false
+        const translation = recognizer.translation(view)
+        const velocity = recognizer.velocity(view)
+        return shouldBeginTabSwipe(translation.x, translation.y, velocity.x, velocity.y)
+      }
+      pan.onPan = (recognizer, view) => {
+        const pageWidth = widthRef.current
+        const count = countRef.current
+        const row = rowRef.current
+        if (pageWidth <= 0 || !row) return
+
+        if (recognizer.state === GestureRecognizerState.Began) {
+          if (bakeTimerRef.current) {
+            clearTimeout(bakeTimerRef.current)
+            bakeTimerRef.current = null
+          }
+          try {
+            animatorRef.current?.stopAnimation(true)
+          } catch {
+            // Already released by the renderer.
+          }
+          const liveOffset =
+            (row.translation?.x ?? offsetRef.current + settledBaseRef.current * pageWidth) -
+            settledBaseRef.current * pageWidth
+          baseOffsetRef.current = liveOffset
+          offsetRef.current = liveOffset
+          grabIndexRef.current = pagerIndexForOffset(liveOffset, pageWidth, count)
+          reportedRef.current = grabIndexRef.current
+          draggingRef.current = true
+          return
+        }
+
+        if (recognizer.state === GestureRecognizerState.Changed) {
+          const translation = recognizer.translation(view)
+          const damped = rubberBandOffset(
+            baseOffsetRef.current + translation.x,
+            -(count - 1) * pageWidth,
+            0,
+          )
+          offsetRef.current = damped
+          row.setTranslation(damped + settledBaseRef.current * pageWidth, 0, 0)
+          const nearby = pagerIndexForOffset(damped, pageWidth, count)
+          if (nearby !== reportedRef.current) {
+            reportedRef.current = nearby
+            onIndexChangeRef.current(nearby)
+          }
+          return
+        }
+
+        if (recognizer.state === GestureRecognizerState.Ended) {
+          const velocity = recognizer.velocity(view)
+          const target = resolvePagerTarget({
+            offsetX: offsetRef.current,
+            velocityX: velocity.x,
+            width: pageWidth,
+            count,
+          })
+          draggingRef.current = false
+          reportedRef.current = target
+          onIndexChangeRef.current(target)
+          animateToTarget(target)
+          return
+        }
+
+        if (
+          recognizer.state === GestureRecognizerState.Cancelled ||
+          recognizer.state === GestureRecognizerState.Failed
+        ) {
+          const target = grabIndexRef.current
+          draggingRef.current = false
+          reportedRef.current = target
+          onIndexChangeRef.current(target)
+          animateToTarget(target)
+        }
+      }
+      panRecreateRef.current = 0
+    } catch {
+      recreate()
+    }
+  }, [animateToTarget, pan])
+
+  useEffect(() => {
+    return () => {
+      if (bakeTimerRef.current) clearTimeout(bakeTimerRef.current)
+    }
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      try {
+        pan.dispose()
+      } catch {
+        // Already released by the renderer.
+      }
+    }
+  }, [pan])
+
+  const gestureRecognizers = useMemo(() => [pan], [pan])
+
+  return (
+    <View
+      ref={containerRef}
+      layout={{ flex: 1 }}
+      gestureRecognizers={gestureRecognizers}
+      isUserInteractionEnabled
+    >
+      <View
+        key={rowEpoch}
+        ref={rowRef}
+        layout={{
+          flex: 1,
+          flexDirection: 'row',
+          marginLeft: width > 0 ? -settledBase * width : undefined,
+        }}
+      >
+        {pages.map((page, index) => (
+          <View
+            // biome-ignore lint/suspicious/noArrayIndexKey: tab pages are identified by position and never reorder
+            key={index}
+            layout={{ width: width > 0 ? width : undefined, height: '100%' }}
+          >
+            <ScrollView layout={{ flex: 1 }} showsVerticalScrollIndicator={false}>
+              <ScrollViewContent
+                layout={{
+                  paddingHorizontal: spacing.pageMargin,
+                  paddingBottom: bottomInset,
+                }}
+              >
+                {page}
+              </ScrollViewContent>
+            </ScrollView>
+          </View>
+        ))}
+      </View>
+    </View>
+  )
+}

@@ -58,6 +58,44 @@ export function decideSwipeTab(input: {
   return Math.min(tabCount - 1, Math.max(0, currentIndex + delta))
 }
 
+/**
+ * Continuous pager math. Offsets are row translations in points: page i
+ * rests at -i * width, so valid resting offsets run from
+ * -(count - 1) * width to 0.
+ */
+export function rubberBandOffset(
+  offsetX: number,
+  minOffsetX: number,
+  maxOffsetX: number,
+  factor = 0.35,
+): number {
+  if (offsetX > maxOffsetX) return maxOffsetX + (offsetX - maxOffsetX) * factor
+  if (offsetX < minOffsetX) return minOffsetX + (offsetX - minOffsetX) * factor
+  return offsetX
+}
+
+export function pagerIndexForOffset(offsetX: number, width: number, count: number): number {
+  if (width <= 0 || count <= 0) return 0
+  const index = Math.round(-offsetX / width)
+  return Math.min(count - 1, Math.max(0, index))
+}
+
+/**
+ * Settle target when a drag ends: project the release offset by the fling
+ * velocity (points/second) and snap to the nearest page.
+ */
+export function resolvePagerTarget(input: {
+  offsetX: number
+  velocityX: number
+  width: number
+  count: number
+  projectionSeconds?: number
+}): number {
+  const { offsetX, velocityX, width, count } = input
+  const projection = input.projectionSeconds ?? 0.18
+  return pagerIndexForOffset(offsetX + velocityX * projection, width, count)
+}
+
 export type PaydayChoice = '15/30' | '30' | '15' | 'custom'
 
 export function paydayChoiceForDays(days: readonly number[]): PaydayChoice {

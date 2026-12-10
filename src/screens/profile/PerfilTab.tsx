@@ -1,4 +1,5 @@
-import { Text, View } from 'nitro-ui-renderer'
+import { Text, type TextInputRef, View } from 'nitro-ui-renderer'
+import type { RefObject } from 'react'
 import { AvatarBadge, Button, Card, SettingsRow, TextField } from '../../components/ui'
 import { useTheme } from '../../theme/tokens'
 
@@ -6,6 +7,7 @@ export interface PerfilTabProps {
   profileName: string
   statusSummary: string
   onChangeName: (next: string) => void
+  nameInputRef?: RefObject<TextInputRef | null>
   recoveryRawJson: string | undefined
   onOpenPrestaciones: () => void
   onOpenRespaldo: () => void
@@ -15,6 +17,7 @@ export function PerfilTab({
   profileName,
   statusSummary,
   onChangeName,
+  nameInputRef,
   recoveryRawJson,
   onOpenPrestaciones,
   onOpenRespaldo,
@@ -55,6 +58,7 @@ export function PerfilTab({
           accessibilityLabel="Nombre visible opcional"
           syncFromProp={profileName === ''}
           onChangeText={onChangeName}
+          inputRef={nameInputRef}
           hint="Solo personaliza tu avatar en este teléfono."
         />
       </Card>
