@@ -302,7 +302,25 @@ function isFastSnapshot(value: unknown, pocketIds: ReadonlySet<string>): boolean
     pocketIds.has(value.pocketId) &&
     isFastISODate(value.scheduledDateISO) &&
     (value.paidAtISO === undefined || isFastISODate(value.paidAtISO)) &&
-    (value.paidDateEstimated === undefined || typeof value.paidDateEstimated === 'boolean')
+    (value.paidDateEstimated === undefined || typeof value.paidDateEstimated === 'boolean') &&
+    (value.expectedAmount === undefined || isFiniteNumber(value.expectedAmount)) &&
+    (value.programmedAmount === undefined || isFiniteNumber(value.programmedAmount)) &&
+    (value.remainingExpectedDateISO === undefined || isFastISODate(value.remainingExpectedDateISO))
+  )
+}
+
+function isFastPartial(value: unknown, pocketIds: ReadonlySet<string>): boolean {
+  if (!isPlainObject(value)) return false
+  return (
+    typeof value.id === 'string' &&
+    value.id.length > 0 &&
+    isFiniteNumber(value.amount) &&
+    value.amount > 0 &&
+    typeof value.pocketId === 'string' &&
+    pocketIds.has(value.pocketId) &&
+    isFastISODate(value.dateISO) &&
+    typeof value.cashAffected === 'boolean' &&
+    (value.closedWithAmount === undefined || typeof value.closedWithAmount === 'boolean')
   )
 }
 
@@ -389,12 +407,41 @@ export function parseStoredFinancialState(rawJson: string): FinancialState | und
       if (!isFastAdjustment(parsed.paidOccurrenceAdjustments[key], pocketIds)) return undefined
     }
   }
+  if (parsed.paidOccurrencePartials !== undefined) {
+    if (!isPlainObject(parsed.paidOccurrencePartials)) return undefined
+    for (const key in parsed.paidOccurrencePartials) {
+      if (!Object.hasOwn(parsed.paidOccurrencePartials, key)) continue
+      const partials = parsed.paidOccurrencePartials[key]
+      if (!Array.isArray(partials) || partials.length === 0) return undefined
+      for (const partial of partials) {
+        if (!isFastPartial(partial, pocketIds)) return undefined
+      }
+    }
+  }
   if (parsed.paidOccurrenceSnapshots !== undefined) {
     if (!isPlainObject(parsed.paidOccurrenceSnapshots)) return undefined
     for (const key in parsed.paidOccurrenceSnapshots) {
       if (!Object.hasOwn(parsed.paidOccurrenceSnapshots, key)) continue
       if (!isFastSnapshot(parsed.paidOccurrenceSnapshots[key], pocketIds)) return undefined
-      if (parsed.paidOccurrenceKeys[key] !== true) return undefined
+      const partialsForKey = parsed.paidOccurrencePartials?.[key]
+      if (
+        parsed.paidOccurrenceKeys[key] !== true &&
+        !(Array.isArray(partialsForKey) && partialsForKey.length > 0)
+      )
+        return undefined
+      // A snapshot backing partial payments must carry a usable frozen total;
+      // without it the occurrence could never accept another installment.
+      if (Array.isArray(partialsForKey) && partialsForKey.length > 0) {
+        const snap = parsed.paidOccurrenceSnapshots[key] as Record<string, unknown>
+        const expected = snap.expectedAmount
+        if (
+          !isFiniteNumber(expected) ||
+          expected === 0 ||
+          (snap.kind === 'income' && (expected as number) < 0) ||
+          (snap.kind === 'expense' && (expected as number) > 0)
+        )
+          return undefined
+      }
     }
   }
   if (!Array.isArray(parsed.ledger)) return undefined
@@ -1523,6 +1570,7 @@ function validateFinancialStateObject(
   const snapshotsRaw = hasOwn(raw, 'paidOccurrenceSnapshots')
     ? raw.paidOccurrenceSnapshots
     : undefined
+  const partialsRaw = hasOwn(raw, 'paidOccurrencePartials') ? raw.paidOccurrencePartials : undefined
   const ledgerRaw = hasOwn(raw, 'ledger') ? raw.ledger : undefined
   const transfersRaw = hasOwn(raw, 'transfers') ? raw.transfers : undefined
   const debtsRaw = hasOwn(raw, 'debts') ? raw.debts : undefined
@@ -1710,6 +1758,48 @@ function validateFinancialStateObject(
     }
   }
 
+  const paidOccurrencePartials: NonNullable<FinancialState['paidOccurrencePartials']> = {}
+  if (partialsRaw !== undefined) {
+    if (!isPlainObject(partialsRaw))
+      return { ok: false, error: 'El registro de pagos parciales es inválido.' }
+    for (const key in partialsRaw) {
+      if (!Object.hasOwn(partialsRaw, key)) continue
+      if (FORBIDDEN_RECORD_KEYS.has(key)) continue
+      const value = partialsRaw[key]
+      if (!Array.isArray(value) || value.length === 0) {
+        return { ok: false, error: `Pago parcial inválido para "${key}".` }
+      }
+      const partials = []
+      for (const entry of value) {
+        if (
+          !isPlainObject(entry) ||
+          typeof entry.id !== 'string' ||
+          entry.id.length === 0 ||
+          !isFiniteNumber(entry.amount) ||
+          entry.amount <= 0 ||
+          typeof entry.pocketId !== 'string' ||
+          !pocketIds.has(entry.pocketId) ||
+          !isValidISODate(entry.dateISO) ||
+          typeof entry.cashAffected !== 'boolean' ||
+          (entry.closedWithAmount !== undefined && typeof entry.closedWithAmount !== 'boolean')
+        ) {
+          return { ok: false, error: `Pago parcial inválido para "${key}".` }
+        }
+        partials.push({
+          id: entry.id,
+          amount: entry.amount,
+          pocketId: entry.pocketId as PocketId,
+          dateISO: entry.dateISO,
+          cashAffected: entry.cashAffected,
+          ...(entry.closedWithAmount !== undefined
+            ? { closedWithAmount: entry.closedWithAmount }
+            : {}),
+        })
+      }
+      paidOccurrencePartials[key] = partials
+    }
+  }
+
   const paidOccurrenceSnapshots: NonNullable<FinancialState['paidOccurrenceSnapshots']> = {}
   if (snapshotsRaw !== undefined) {
     if (!isPlainObject(snapshotsRaw))
@@ -1725,8 +1815,15 @@ function validateFinancialStateObject(
       const paidDateEstimated = hasOwn(value, 'paidDateEstimated')
         ? value.paidDateEstimated
         : undefined
+      const expectedAmount = hasOwn(value, 'expectedAmount') ? value.expectedAmount : undefined
+      const programmedAmount = hasOwn(value, 'programmedAmount')
+        ? value.programmedAmount
+        : undefined
+      const remainingExpectedDateISO = hasOwn(value, 'remainingExpectedDateISO')
+        ? value.remainingExpectedDateISO
+        : undefined
       if (
-        paidOccurrenceKeys[key] !== true ||
+        (paidOccurrenceKeys[key] !== true && (paidOccurrencePartials[key]?.length ?? 0) === 0) ||
         typeof value.title !== 'string' ||
         typeof value.category !== 'string' ||
         (value.kind !== 'income' && value.kind !== 'expense') ||
@@ -1737,7 +1834,19 @@ function validateFinancialStateObject(
         !pocketIds.has(value.pocketId) ||
         !isValidISODate(value.scheduledDateISO) ||
         (paidAtISO !== undefined && !isValidISODate(paidAtISO)) ||
-        (paidDateEstimated !== undefined && typeof paidDateEstimated !== 'boolean')
+        (paidDateEstimated !== undefined && typeof paidDateEstimated !== 'boolean') ||
+        (expectedAmount !== undefined &&
+          (!isFiniteNumber(expectedAmount) ||
+            expectedAmount === 0 ||
+            (value.kind === 'income' && expectedAmount < 0) ||
+            (value.kind === 'expense' && expectedAmount > 0))) ||
+        ((paidOccurrencePartials[key]?.length ?? 0) > 0 && expectedAmount === undefined) ||
+        (programmedAmount !== undefined &&
+          (!isFiniteNumber(programmedAmount) ||
+            programmedAmount === 0 ||
+            (value.kind === 'income' && programmedAmount < 0) ||
+            (value.kind === 'expense' && programmedAmount > 0))) ||
+        (remainingExpectedDateISO !== undefined && !isValidISODate(remainingExpectedDateISO))
       ) {
         return { ok: false, error: `Historial de pago inválido para "${key}".` }
       }
@@ -1750,6 +1859,9 @@ function validateFinancialStateObject(
         scheduledDateISO: value.scheduledDateISO,
         ...(paidAtISO !== undefined ? { paidAtISO } : {}),
         ...(paidDateEstimated !== undefined ? { paidDateEstimated } : {}),
+        ...(expectedAmount !== undefined ? { expectedAmount } : {}),
+        ...(programmedAmount !== undefined ? { programmedAmount } : {}),
+        ...(remainingExpectedDateISO !== undefined ? { remainingExpectedDateISO } : {}),
       }
     }
   }
@@ -1854,6 +1966,7 @@ function validateFinancialStateObject(
     paidOccurrenceKeys,
     ...(adjustmentsRaw !== undefined ? { paidOccurrenceAdjustments } : {}),
     ...(snapshotsRaw !== undefined ? { paidOccurrenceSnapshots } : {}),
+    ...(partialsRaw !== undefined ? { paidOccurrencePartials } : {}),
     ...(ledger !== undefined ? { ledger } : {}),
     transfers,
     debts,

@@ -10,6 +10,7 @@ export type ScreenRouteProp<
   ? { readonly params?: ParamList[RouteName] }
   : { readonly params: ParamList[RouteName] })
 
+import type { ChatHistoryEntry } from '../domain/chat/session'
 import type {
   DebtHandoffPrefill,
   MovementDraft,
@@ -32,6 +33,7 @@ export type RootStackParamList = {
     fallbackAmount: number
     fallbackDateISO: string
   }
+  PagoParcialSheet: { occurrenceKey: string }
   RecordatoriosSheet: undefined
   BancosSheet: undefined
   MensajesSheet: undefined
@@ -42,6 +44,11 @@ export type RootStackParamList = {
   Asistente: undefined
   AnalizarMensajeSheet: { prefill?: string } | undefined
   BandejaSheet: undefined
+  HistorialAsistenteSheet: {
+    entries: ChatHistoryEntry[]
+    onResume: (id: string) => void
+    onClearAll?: () => void
+  }
   Comprobantes: { notice?: string; noticeKind?: 'info' | 'error' } | undefined
   EscanearComprobante: undefined
   ComprobanteReview: { itemId: string }
@@ -90,6 +97,7 @@ export type PlanStackParamList = {
   LineaTemporalHome: TimelineFilterParams | undefined
   MovimientoDetalle: { occurrenceKey: string }
   ExcepcionPuntualSheet: { ruleId: string; originalDateISO: string }
+  PagoParcialSheet: { occurrenceKey: string }
   DeudasHome: undefined
   DeudaDetalle: { debtId: string }
   SimularAbonoSheet: { debtId: string }
@@ -147,6 +155,7 @@ export type TimelineStackParamList = {
   LineaTemporalHome: TimelineFilterParams | undefined
   MovimientoDetalle: { occurrenceKey: string }
   ExcepcionPuntualSheet: { ruleId: string; originalDateISO: string }
+  PagoParcialSheet: { occurrenceKey: string }
 }
 
 export type DebtsStackParamList = {

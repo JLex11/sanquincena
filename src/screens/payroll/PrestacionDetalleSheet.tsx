@@ -107,8 +107,14 @@ export function PrestacionDetalleSheet() {
   const isPast = payout.payDateISO < todayISO
   const conceptKey = payout.concept === 'intereses' ? 'intereses' : 'prima'
   const conceptEnabled = profile.schedule[conceptKey]
+  // Once money moved, the frozen snapshot total is the truth (it survives
+  // later salary/rule edits); before that, manual override or calculation.
   const displayAmount =
-    status.manualOverride && status.scheduled ? status.scheduled.amount : payout.amount
+    status.receivedAmount > 0 || status.paid
+      ? status.programmedAmount
+      : status.manualOverride && status.scheduled
+        ? status.scheduled.amount
+        : payout.amount
   const displayDateISO = status.scheduled?.dateISO ?? payout.payDateISO
   const pocketId = state.pockets.some(
     (pocket) => pocket.id === profile.schedule.pocketId && pocket.archived !== true,
@@ -144,11 +150,13 @@ export function PrestacionDetalleSheet() {
       : 'Pendiente'
     : isPaid
       ? 'Recibido'
-      : status.missingRule || status.dismissed
-        ? 'Falta agendar'
-        : status.scheduled
-          ? 'Agendado'
-          : 'Sin agendar'
+      : status.receivedAmount > 0
+        ? 'Recibido parcial'
+        : status.missingRule || status.dismissed
+          ? 'Falta agendar'
+          : status.scheduled
+            ? 'Agendado'
+            : 'Sin agendar'
 
   return (
     <SheetFormLayout
@@ -166,6 +174,28 @@ export function PrestacionDetalleSheet() {
                 setPayrollCesantiaAcknowledged(payout.periodKey, !isPaid)
               }}
             />
+          ) : status.rule && status.scheduled && !isPaid ? (
+            <View layout={{ gap: spacing.sm }}>
+              <Button
+                title={status.receivedAmount > 0 ? 'Registrar resto' : 'Registrar pago parcial'}
+                variant="primary"
+                fullWidth
+                onPress={() =>
+                  navigation.navigate('PagoParcialSheet', {
+                    occurrenceKey: `${status.rule!.id}:${status.rule!.startDateISO}`,
+                  })
+                }
+              />
+              <Button
+                title="Actualizar agenda"
+                variant="secondary"
+                fullWidth
+                onPress={() => {
+                  if (!conceptEnabled) patchPayrollSchedule({ [conceptKey]: true })
+                  syncPayrollSchedule()
+                }}
+              />
+            </View>
           ) : status.missingRule || status.dismissed ? (
             <Button
               title={isPast ? 'Registrar ingreso' : 'Reagendar este pago'}
@@ -221,7 +251,11 @@ export function PrestacionDetalleSheet() {
           <Badge
             label={statusText}
             tone={
-              isPaid ? 'primary' : status.missingRule || status.dismissed ? 'warning' : 'neutral'
+              isPaid
+                ? 'primary'
+                : status.receivedAmount > 0 || status.missingRule || status.dismissed
+                  ? 'warning'
+                  : 'neutral'
             }
             size="sm"
           />
@@ -237,6 +271,18 @@ export function PrestacionDetalleSheet() {
           label={isCesantias ? 'Consignación' : 'Fecha de pago'}
           value={formatSpanishDate(displayDateISO, 'medium')}
         />
+        {status.receivedAmount > 0 ? (
+          <Row label="Recibido" value={formatCOP(status.receivedAmount)} />
+        ) : null}
+        {status.receivedAmount > 0 ? (
+          <Row label="Falta" value={formatCOP(status.missingAmount)} />
+        ) : null}
+        {status.missingDateISO && status.missingDateISO !== displayDateISO ? (
+          <Row
+            label="Corrección esperada"
+            value={formatSpanishDate(status.missingDateISO, 'medium')}
+          />
+        ) : null}
         <Row label="Fórmula" value={copy.formula} />
         {status.rule ? (
           <Row

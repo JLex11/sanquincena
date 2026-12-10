@@ -64,6 +64,9 @@ interface QueuedEvent {
   interestAmount?: number
   principalAmount?: number
   scenarioExtraAmount?: number
+  expectedAmount?: number
+  paidAmount?: number
+  remainingAmount?: number
 }
 
 function dayOfMonthFromISO(dateISO: string): number {
@@ -258,7 +261,18 @@ export function projectCashFlow(
   // Payment keys retain their original occurrence identity even if the user
   // later changes the recurrence or deactivates the rule.
   const paidDatesByRule = new Map<string, string[]>()
-  for (const [key, paid] of Object.entries(state.paidOccurrenceKeys)) {
+  // Partially paid occurrences keep their candidate date too: the remaining
+  // balance is still a projected event until the occurrence completes.
+  const paymentKeys = [
+    ...Object.entries(state.paidOccurrenceKeys)
+      .filter(([, paid]) => paid)
+      .map(([key]) => key),
+    ...Object.entries(state.paidOccurrencePartials ?? {})
+      .filter(([, partials]) => partials.length > 0)
+      .map(([key]) => key),
+  ]
+  for (const key of paymentKeys) {
+    const paid = true
     if (!paid || key.length < 12 || key[key.length - 11] !== ':') continue
     const ruleId = key.slice(0, -11)
     const dateISO = key.slice(-10)
@@ -338,14 +352,22 @@ export function projectCashFlow(
       const origKey = `${rule.id}:${originalDateISO}`
       const exc = state.exceptions[origKey]
       const paid = state.paidOccurrenceKeys[origKey] === true
-      const snapshot = paid ? state.paidOccurrenceSnapshots?.[origKey] : undefined
+      const partials = state.paidOccurrencePartials?.[origKey] ?? []
+      const hasPartials = partials.length > 0
+      const snapshot = paid || hasPartials ? state.paidOccurrenceSnapshots?.[origKey] : undefined
       let scheduledDateISO = snapshot?.scheduledDateISO ?? exc?.overrideDateISO ?? originalDateISO
+      // The still-missing balance is promised for the correction date when one
+      // was recorded; the original programmed date stays in originalDateISO.
+      if (hasPartials && !paid && snapshot?.remainingExpectedDateISO !== undefined) {
+        scheduledDateISO = snapshot.remainingExpectedDateISO
+      }
       let delayed = false
       if (
         incomeDelay !== undefined &&
         incomeDelay.ruleId === rule.id &&
         incomeDelay.originalDateISO === originalDateISO &&
-        !paid
+        !paid &&
+        !hasPartials
       ) {
         const delayDays = Math.trunc(incomeDelay.delayDays)
         if (Number.isFinite(delayDays) && delayDays !== 0) {
@@ -353,7 +375,7 @@ export function projectCashFlow(
           delayed = true
         }
       }
-      if (scheduledDateISO < oldestPendingISO && !paid) continue
+      if (scheduledDateISO < oldestPendingISO && !paid && !hasPartials) continue
       const effectiveDateISO = latestISO(scheduledDateISO, startDateISO)
 
       if (effectiveDateISO < startDateISO || effectiveDateISO > endDateISO) {
@@ -362,19 +384,37 @@ export function projectCashFlow(
 
       const skipped = Boolean(exc?.skipped)
       const effectiveTitle = exc?.overrideTitle ?? rule.title
+      // A snapshot freezes the programmed total at the first installment, so
+      // later rule edits never change what this occurrence still owes.
+      const frozenExpectedAmount = snapshot?.expectedAmount
       const effectiveAmount =
-        exc?.overrideAmount !== undefined && Number.isFinite(exc.overrideAmount)
-          ? exc.overrideAmount
-          : adjustedAmount
+        frozenExpectedAmount !== undefined
+          ? Math.abs(frozenExpectedAmount)
+          : exc?.overrideAmount !== undefined && Number.isFinite(exc.overrideAmount)
+            ? exc.overrideAmount
+            : adjustedAmount
       if (scheduledDateISO < startDateISO && skipped && !paid) continue
 
-      const rawSigned = rule.kind === 'income' ? effectiveAmount : -effectiveAmount
+      const rawSigned =
+        frozenExpectedAmount ?? (rule.kind === 'income' ? effectiveAmount : -effectiveAmount)
       const recordedAdjustment = state.paidOccurrenceAdjustments?.[origKey]
       const historicalAmountUnknown =
         paid && !snapshot && (!recordedAdjustment || recordedAdjustment.amount === 0)
       const recordedAmount = paid
         ? (snapshot?.amount ?? recordedAdjustment?.amount ?? 0)
         : rawSigned
+      const partialPaidSigned = hasPartials
+        ? (snapshot?.kind ?? rule.kind) === 'income'
+          ? partials.reduce((sum, item) => sum + item.amount, 0)
+          : -partials.reduce((sum, item) => sum + item.amount, 0)
+        : 0
+      const remainingSigned = rawSigned - partialPaidSigned
+      const futureSignedAmount = hasPartials ? remainingSigned : rawSigned
+      const displaySignedAmount = paid
+        ? recordedAmount
+        : hasPartials
+          ? remainingSigned
+          : recordedAmount
       const uniqueKey = claimUniqueKey(origKey)
       const baseTitle = snapshot?.title ?? effectiveTitle
       const eventTitle = delayed ? `${baseTitle} (retrasado)` : baseTitle
@@ -392,8 +432,8 @@ export function projectCashFlow(
           (paid && recordedAmount !== 0 ? (recordedAmount > 0 ? 'income' : 'expense') : rule.kind),
         title: eventTitle,
         category: snapshot?.category ?? rule.category,
-        signedAmount: skipped || paid ? 0 : rawSigned,
-        displayAmount: skipped && !paid ? 0 : recordedAmount,
+        signedAmount: skipped || paid ? 0 : futureSignedAmount,
+        displayAmount: skipped && !paid ? 0 : displaySignedAmount,
         pocketId:
           snapshot?.pocketId ??
           (paid && recordedAdjustment ? recordedAdjustment.pocketId : rule.pocketId),
@@ -403,6 +443,13 @@ export function projectCashFlow(
         isException: Boolean(exc),
         ...(historicalAmountUnknown ? { historicalAmountUnknown: true } : {}),
         ...(paid && !snapshot ? { historicalDetailsUnknown: true } : {}),
+        ...(hasPartials
+          ? {
+              expectedAmount: rawSigned,
+              paidAmount: partialPaidSigned,
+              remainingAmount: remainingSigned,
+            }
+          : {}),
       })
     }
   }
@@ -414,9 +461,15 @@ export function projectCashFlow(
     if (key.length < 12 || key[key.length - 11] !== ':') continue
     const ruleId = key.slice(0, -11)
     if (activeRuleIds.has(ruleId)) continue
-    if (snapshot.scheduledDateISO > endDateISO) continue
+    const orphanPartials = state.paidOccurrencePartials?.[key] ?? []
+    const orphanPartial = orphanPartials.length > 0 && state.paidOccurrenceKeys[key] !== true
+    const orphanScheduledDateISO =
+      orphanPartial && snapshot.remainingExpectedDateISO !== undefined
+        ? snapshot.remainingExpectedDateISO
+        : snapshot.scheduledDateISO
+    if (orphanScheduledDateISO > endDateISO) continue
 
-    const effectiveDateISO = latestISO(snapshot.scheduledDateISO, startDateISO)
+    const effectiveDateISO = latestISO(orphanScheduledDateISO, startDateISO)
     const uniqueKey = claimUniqueKey(key)
     addQueuedEvent(eventsByDate, effectiveDateISO, {
       source: 'rule',
@@ -424,18 +477,33 @@ export function projectCashFlow(
       id: uniqueKey,
       key: uniqueKey,
       dateISO: effectiveDateISO,
-      scheduledDateISO: snapshot.scheduledDateISO,
+      scheduledDateISO: orphanScheduledDateISO,
       originalDateISO: snapshot.scheduledDateISO,
       kind: snapshot.kind,
       title: snapshot.title,
       category: snapshot.category,
-      signedAmount: 0,
-      displayAmount: snapshot.amount,
+      // An incomplete partial from a deleted rule still owes its missing
+      // balance: project the remainder (already-received cash is in pockets).
+      signedAmount: orphanPartial
+        ? (snapshot.expectedAmount ?? snapshot.programmedAmount ?? snapshot.amount) -
+          snapshot.amount
+        : 0,
+      displayAmount: orphanPartial
+        ? (snapshot.expectedAmount ?? snapshot.programmedAmount ?? snapshot.amount) -
+          snapshot.amount
+        : snapshot.amount,
       pocketId: snapshot.pocketId,
       ruleId,
-      paid: true,
+      paid: !orphanPartial,
       skipped: false,
       isException: false,
+      ...(orphanPartials.length > 0
+        ? {
+            expectedAmount: snapshot.expectedAmount ?? snapshot.amount,
+            paidAmount: snapshot.amount,
+            remainingAmount: (snapshot.expectedAmount ?? snapshot.amount) - snapshot.amount,
+          }
+        : {}),
     })
   }
 
@@ -1015,6 +1083,9 @@ export function projectCashFlow(
           if (ev.scenarioExtraAmount !== undefined) {
             timelineEvent.scenarioExtraAmount = ev.scenarioExtraAmount
           }
+          if (ev.expectedAmount !== undefined) timelineEvent.expectedAmount = ev.expectedAmount
+          if (ev.paidAmount !== undefined) timelineEvent.paidAmount = ev.paidAmount
+          if (ev.remainingAmount !== undefined) timelineEvent.remainingAmount = ev.remainingAmount
           if (ev.historicalAmountUnknown) timelineEvent.historicalAmountUnknown = true
           if (ev.historicalDetailsUnknown) timelineEvent.historicalDetailsUnknown = true
           timelineEvents.push(timelineEvent)
@@ -1063,7 +1134,9 @@ export function projectCashFlow(
     // The per-pocket snapshot record is only materialized when points are
     // collected (or for the single lowest point); with includePoints off the
     // loop below keeps plain scalars instead of allocating a record per day.
-    const pocketBalanceSnapshot: Record<PocketId, number> | undefined = includePoints ? {} : undefined
+    const pocketBalanceSnapshot: Record<PocketId, number> | undefined = includePoints
+      ? {}
+      : undefined
     let total = 0
     let operatingOut = 0
     for (const pocketId of activePocketIds) {

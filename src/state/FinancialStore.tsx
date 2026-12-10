@@ -32,7 +32,11 @@ import {
 } from '../domain/incomeAllocation'
 import { appendLedgerEntry } from '../domain/ledger'
 import { updateOccurrenceException } from '../domain/occurrenceException'
-import { setOccurrencePaid } from '../domain/occurrencePayment'
+import {
+  registerOccurrencePartialPayment as registerOccurrencePartial,
+  reverseLastOccurrencePartialPayment as reverseLastOccurrencePartial,
+  setOccurrencePaid,
+} from '../domain/occurrencePayment'
 import { isPayrollRule, normalizePayrollProfile } from '../domain/payroll/normalize'
 import { buildPayrollInputs } from '../domain/payroll/resolve'
 import { buildPayrollSchedulePlan } from '../domain/payroll/schedule'
@@ -784,6 +788,64 @@ export function FinancialStoreProvider({
     [commitState, todayISO],
   )
 
+  const registerOccurrencePartialPayment = useCallback(
+    (
+      occurrenceKey: string,
+      input: {
+        amount: number
+        dateISO: string
+        affectBalance?: boolean
+        remainingDateISO?: string | null
+        closeWithAmount?: boolean
+      },
+    ): { ok: boolean; error?: string } => {
+      let failure: string | undefined
+      commitState((prev) => {
+        // With prior installments the projected event carries the frozen
+        // snapshot totals; resolve it first. First installments prefer the
+        // cheap rule rebuild (same values, no projection).
+        const hasPartials = (prev.paidOccurrencePartials?.[occurrenceKey]?.length ?? 0) > 0
+        const projectedEvent = () =>
+          projectCashFlow(prev, {
+            startDateISO: todayISO,
+            horizonDays: daysInTwelveMonthHorizon(todayISO),
+            includePoints: false,
+          }).timelineEvents.find((item) => item.source === 'rule' && item.key === occurrenceKey)
+        const event = hasPartials
+          ? (projectedEvent() ?? ruleOccurrenceEventFor(prev, occurrenceKey) ?? undefined)
+          : (ruleOccurrenceEventFor(prev, occurrenceKey) ?? projectedEvent() ?? undefined)
+        if (!event) {
+          failure = 'No se encontró el movimiento sobre el que registrar el pago parcial.'
+          return prev
+        }
+        const result = registerOccurrencePartial(prev, occurrenceKey, event, input, todayISO)
+        if (!result.ok) {
+          failure = result.error
+          return prev
+        }
+        return result.state
+      })
+      return failure ? { ok: false, error: failure } : { ok: true }
+    },
+    [commitState, todayISO],
+  )
+
+  const reverseLastOccurrencePartialPayment = useCallback(
+    (occurrenceKey: string): { ok: boolean; error?: string } => {
+      let failure: string | undefined
+      commitState((prev) => {
+        const result = reverseLastOccurrencePartial(prev, occurrenceKey, todayISO)
+        if (!result.ok) {
+          failure = result.error
+          return prev
+        }
+        return result.state
+      })
+      return failure ? { ok: false, error: failure } : { ok: true }
+    },
+    [commitState, todayISO],
+  )
+
   const setOccurrenceException = useCallback(
     (exception: OccurrenceException) => {
       const result = updateOccurrenceException(stateRef.current, exception.key, exception)
@@ -1048,13 +1110,23 @@ export function FinancialStoreProvider({
         )
           ? input.pocketId
           : OPERATING_POCKET_ID
+        // Occurrence keys are ruleId+date: moving the start date of a rule
+        // with partial installments would orphan them under the old key.
+        // Freeze the identity date while partials exist (amount/title/pocket
+        // stay editable; the snapshot protects the frozen total).
+        const existingRule = prev.rules.find((r) => r.id === id)
+        const ruleHasPartials =
+          existingRule !== undefined &&
+          Object.entries(prev.paidOccurrencePartials ?? {}).some(
+            ([key, partials]) => key.startsWith(`${id}:`) && partials.length > 0,
+          )
         savedRule = {
           id,
           title: input.title,
           kind: input.kind,
           amount: Math.max(0, Math.round(input.amount)),
           frequency: input.frequency,
-          startDateISO: input.startDateISO,
+          startDateISO: ruleHasPartials ? existingRule.startDateISO : input.startDateISO,
           pocketId,
           category: input.category,
           active: true,
@@ -1094,7 +1166,18 @@ export function FinancialStoreProvider({
 
   const deleteRule = useCallback(
     (ruleId: string) => {
-      commitState((prev) => deleteRuleFromState(prev, ruleId))
+      commitState((prev) => {
+        // Refuse to delete while an installment is still missing: the
+        // remainder would lose its rule (the projection keeps orphaned
+        // partials visible, but completing them needs the rule).
+        const hasIncompletePartial = Object.entries(prev.paidOccurrencePartials ?? {}).some(
+          ([key, partials]) =>
+            key.startsWith(`${ruleId}:`) &&
+            partials.length > 0 &&
+            prev.paidOccurrenceKeys[key] !== true,
+        )
+        return hasIncompletePartial ? prev : deleteRuleFromState(prev, ruleId)
+      })
     },
     [commitState],
   )
@@ -1745,6 +1828,7 @@ export function FinancialStoreProvider({
       skippedPast: 0,
       skippedPaid: 0,
       skippedDeleted: 0,
+      skippedPartial: 0,
     }
     commitState((prev) => {
       const profile = prev.payroll
@@ -1767,6 +1851,7 @@ export function FinancialStoreProvider({
         profile: safeProfile,
         rules: prev.rules,
         paidOccurrenceKeys: prev.paidOccurrenceKeys,
+        paidOccurrencePartials: prev.paidOccurrencePartials,
         todayISO,
         inputs,
       })
@@ -1790,6 +1875,7 @@ export function FinancialStoreProvider({
       result.skippedPast = plan.skippedPast
       result.skippedPaid = plan.skippedPaid
       result.skippedDeleted = plan.skippedDeleted
+      result.skippedPartial = plan.skippedPartial
       return {
         ...next,
         initialized: true,
@@ -1813,6 +1899,9 @@ export function FinancialStoreProvider({
         const rule = next.rules.find((item) => item.id === entry.ruleId)
         if (!rule || !isPayrollRule(rule)) continue
         if (prev.paidOccurrenceKeys[`${rule.id}:${rule.startDateISO}`] === true) continue
+        if ((prev.paidOccurrencePartials?.[`${rule.id}:${rule.startDateISO}`]?.length ?? 0) > 0) {
+          continue
+        }
         next = deleteRuleFromState(next, rule.id)
       }
       const { payroll: _payroll, ...rest } = next
@@ -1982,6 +2071,8 @@ export function FinancialStoreProvider({
 
       toggleOccurrencePaid,
       payRuleOccurrence,
+      registerOccurrencePartialPayment,
+      reverseLastOccurrencePartialPayment,
       setOccurrenceException,
       removeOccurrenceException,
 
@@ -2046,6 +2137,8 @@ export function FinancialStoreProvider({
       setLiquidityFloor,
       toggleOccurrencePaid,
       payRuleOccurrence,
+      registerOccurrencePartialPayment,
+      reverseLastOccurrencePartialPayment,
       setOccurrenceException,
       removeOccurrenceException,
       upsertDebt,

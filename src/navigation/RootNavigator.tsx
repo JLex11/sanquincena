@@ -99,6 +99,9 @@ const ExcepcionPuntualSheet = deferredScreen(
     require('../screens/timeline/ExcepcionPuntualSheet')
       .ExcepcionPuntualSheet as DeferredScreenComponent,
 )
+const PagoParcialSheet = deferredScreen(
+  () => require('../screens/timeline/PagoParcialSheet').PagoParcialSheet as DeferredScreenComponent,
+)
 const LineaTemporalScreen = deferredScreen(
   () =>
     require('../screens/timeline/LineaTemporalScreen')
@@ -203,6 +206,11 @@ const AnalizarMensajeSheet = deferredScreen(
 const BandejaSheet = deferredScreen(
   () => require('../screens/inbox/BandejaSheet').BandejaSheet as DeferredScreenComponent,
 )
+const HistorialAsistenteSheet = deferredScreen(
+  () =>
+    require('../screens/assistant/components/ConversationHistorySheet')
+      .ConversationHistorySheet as DeferredScreenComponent,
+)
 const ComprobanteReviewScreen = deferredScreen(
   () =>
     require('../screens/receipts/ComprobanteReviewScreen')
@@ -265,6 +273,11 @@ function PlanStack() {
       <Plan.Screen
         name="ExcepcionPuntualSheet"
         component={ExcepcionPuntualSheet}
+        options={{ ...sheetOptions, presentation: 'modal' }}
+      />
+      <Plan.Screen
+        name="PagoParcialSheet"
+        component={PagoParcialSheet}
         options={{ ...sheetOptions, presentation: 'modal' }}
       />
       <Plan.Screen name="DeudasHome" component={DeudasYPorCobrarScreen} />
@@ -472,6 +485,11 @@ const RootNavigatorContent = memo(function RootNavigatorContent({
           options={{ ...sheetOptions, presentation: 'modal' }}
         />
         <Root.Screen
+          name="PagoParcialSheet"
+          component={PagoParcialSheet}
+          options={{ ...sheetOptions, presentation: 'modal' }}
+        />
+        <Root.Screen
           name="Asistente"
           component={AssistantScreen}
           // Full-screen card instead of a sheet: the sheet host insets the dialog
@@ -487,6 +505,11 @@ const RootNavigatorContent = memo(function RootNavigatorContent({
         <Root.Screen
           name="BandejaSheet"
           component={BandejaSheet}
+          options={{ ...sheetOptions, presentation: 'modal' }}
+        />
+        <Root.Screen
+          name="HistorialAsistenteSheet"
+          component={HistorialAsistenteSheet}
           options={{ ...sheetOptions, presentation: 'modal' }}
         />
         <Root.Screen name="Comprobantes" component={ComprobantesScreen} options={stackOptions} />

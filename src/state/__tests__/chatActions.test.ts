@@ -144,6 +144,53 @@ describe('applyChatUndo', () => {
     expect(calls).toEqual(['pay:rule-1:2026-12-04:false'])
   })
 
+  test('undoes only the newest installment when partial payments exist', () => {
+    const calls: string[] = []
+    applyChatUndo(
+      { kind: 'unpay_occurrence', occurrenceKey: 'rule-1:2026-12-04' },
+      {
+        deleteRule: (ruleId) => calls.push(`delete:${ruleId}`),
+        toggleOccurrencePaid: (key, paid) => calls.push(`pay:${key}:${String(paid)}`),
+        reverseLastOccurrencePartialPayment: (key) => {
+          calls.push(`reverseLast:${key}`)
+          return { ok: true }
+        },
+        markReceivableCollected: (receivableId, collected) =>
+          calls.push(`collect:${receivableId}:${String(collected)}`),
+        undoDebtInstallment: (debtId) => calls.push(`undoDebt:${debtId}`),
+        transferBetweenPockets: ({ from, to, amount }) => {
+          calls.push(`transfer:${from}:${to}:${amount}`)
+          return { ok: true }
+        },
+      },
+    )
+    // The chat added only the newest installment; manual partials survive.
+    expect(calls).toEqual(['reverseLast:rule-1:2026-12-04'])
+  })
+
+  test('falls back to unpaying when no partial installment exists', () => {
+    const calls: string[] = []
+    applyChatUndo(
+      { kind: 'unpay_occurrence', occurrenceKey: 'rule-1:2026-12-04' },
+      {
+        deleteRule: (ruleId) => calls.push(`delete:${ruleId}`),
+        toggleOccurrencePaid: (key, paid) => calls.push(`pay:${key}:${String(paid)}`),
+        reverseLastOccurrencePartialPayment: (key) => {
+          calls.push(`reverseLast:${key}`)
+          return { ok: false, error: 'none' }
+        },
+        markReceivableCollected: (receivableId, collected) =>
+          calls.push(`collect:${receivableId}:${String(collected)}`),
+        undoDebtInstallment: (debtId) => calls.push(`undoDebt:${debtId}`),
+        transferBetweenPockets: ({ from, to, amount }) => {
+          calls.push(`transfer:${from}:${to}:${amount}`)
+          return { ok: true }
+        },
+      },
+    )
+    expect(calls).toEqual(['reverseLast:rule-1:2026-12-04', 'pay:rule-1:2026-12-04:false'])
+  })
+
   test('a combined registration unpaids first and then deletes the rule', () => {
     const undo: ChatUndo = {
       kind: 'register_and_pay',

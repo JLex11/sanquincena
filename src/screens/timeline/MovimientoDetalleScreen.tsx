@@ -59,6 +59,14 @@ function getSourceBadgeLabel(event: TimelineEvent): string {
   }
 }
 
+function hasPartialFields(event: TimelineEvent): boolean {
+  return (
+    event.expectedAmount !== undefined ||
+    event.paidAmount !== undefined ||
+    event.remainingAmount !== undefined
+  )
+}
+
 interface DetailRowProps {
   label: string
   value: string
@@ -141,6 +149,7 @@ export function MovimientoDetalleScreen({
     setOccurrenceException,
     removeOccurrenceException,
     markReceivableCollected,
+    reverseLastOccurrencePartialPayment,
   } = useFinancialActions()
 
   const event =
@@ -171,6 +180,9 @@ export function MovimientoDetalleScreen({
 
   const handleToggleSkipped = useCallback(() => {
     if (event?.source !== 'rule' || !event.ruleId || !exceptionKey || event.paid) {
+      return
+    }
+    if (hasPartialFields(event)) {
       return
     }
     if (event.skipped) {
@@ -226,11 +238,33 @@ export function MovimientoDetalleScreen({
     if (event?.source !== 'rule' || !event.ruleId || event.paid) {
       return
     }
+    if (hasPartialFields(event)) {
+      return
+    }
     navigation.navigate('ExcepcionPuntualSheet', {
       ruleId: event.ruleId,
       originalDateISO: event.originalDateISO,
     })
   }, [event, navigation])
+
+  const handleRegisterPartial = useCallback(() => {
+    if (event?.source !== 'rule' || !event.ruleId || event.paid) {
+      return
+    }
+    navigation.navigate('PagoParcialSheet', {
+      occurrenceKey: `${event.ruleId}:${event.originalDateISO}`,
+    })
+  }, [event, navigation])
+
+  const handleReverseLastPartial = useCallback(() => {
+    if (event?.source !== 'rule' || !event.ruleId) {
+      return
+    }
+    const result = reverseLastOccurrencePartialPayment(`${event.ruleId}:${event.originalDateISO}`)
+    setOperationError(
+      result.ok ? undefined : (result.error ?? 'No se pudo deshacer el último pago parcial.'),
+    )
+  }, [event, reverseLastOccurrencePartialPayment])
 
   const handleRestoreRule = useCallback(() => {
     if (!exceptionKey || event?.paid) return
@@ -274,6 +308,10 @@ export function MovimientoDetalleScreen({
     )
   }
 
+  const eventHasPartials = hasPartialFields(event)
+  const hasIncompletePartials = eventHasPartials && !event.paid
+  const hasReceivedPartial = Math.abs(event.paidAmount ?? 0) > 0
+
   const kindBadge = getKindBadge(event)
   const formattedAmount = event.historicalAmountUnknown
     ? 'Monto anterior no disponible'
@@ -308,6 +346,7 @@ export function MovimientoDetalleScreen({
     rule !== undefined &&
     !event.historicalAmountUnknown &&
     baseRuleSignedAmount !== undefined &&
+    !eventHasPartials &&
     (event.skipped || Math.round(event.amount) !== Math.round(baseRuleSignedAmount))
 
   const detailRows: DetailRowProps[] = [
@@ -345,6 +384,29 @@ export function MovimientoDetalleScreen({
       value: formatCOP(baseRuleSignedAmount, { signed: true }),
       tabular: true,
     })
+  }
+
+  if (eventHasPartials) {
+    const expectedSigned = event.expectedAmount ?? event.amount
+    const receivedSigned = event.paidAmount ?? 0
+    const remainingSigned = event.remainingAmount ?? expectedSigned - receivedSigned
+    detailRows.push(
+      {
+        label: 'Monto programado',
+        value: formatCOP(expectedSigned, { signed: true }),
+        tabular: true,
+      },
+      {
+        label: 'Recibido',
+        value: formatCOP(receivedSigned, { signed: true }),
+        tabular: true,
+      },
+      {
+        label: 'Falta',
+        value: formatCOP(remainingSigned, { signed: true }),
+        tabular: true,
+      },
+    )
   }
 
   if (event.source === 'card_purchase') {
@@ -420,6 +482,8 @@ export function MovimientoDetalleScreen({
                 />
               ) : event.paid ? (
                 <Badge label="Pagado" tone="primary" />
+              ) : hasIncompletePartials ? (
+                <Badge label="Pago parcial" tone="warning" />
               ) : event.source === 'rule' ? (
                 <Badge label="Pendiente" tone="neutral" />
               ) : null}
@@ -535,7 +599,17 @@ export function MovimientoDetalleScreen({
                   pueden corresponder a la regla actual.
                 </Text>
               ) : null}
-              {!event.paid ? (
+              {hasIncompletePartials ? (
+                <Text
+                  color={colors.onSurfaceVariant}
+                  fontSize={typography.bodySm.fontSize}
+                  lineHeight={typography.bodySm.lineHeight}
+                  fontWeight={typography.bodySm.fontWeight}
+                >
+                  Puedes registrar otro pago parcial o deshacer el último. Para editar u omitir esta
+                  ocurrencia, primero revierte los pagos parciales.
+                </Text>
+              ) : !event.paid ? (
                 <Text
                   color={colors.onSurfaceVariant}
                   fontSize={typography.bodySm.fontSize}
@@ -552,18 +626,26 @@ export function MovimientoDetalleScreen({
                   lineHeight={typography.bodySm.lineHeight}
                   fontWeight={typography.bodySm.fontWeight}
                 >
-                  Para editar u omitir esta ocurrencia, primero márcala como pendiente.
+                  {eventHasPartials
+                    ? 'Marcar como pendiente revierte todas las cuotas registradas de esta ocurrencia.'
+                    : 'Para editar u omitir esta ocurrencia, primero márcala como pendiente.'}
                 </Text>
               )}
 
               <Button
-                title={event.paid ? 'Marcar como pendiente' : 'Marcar como pagado'}
+                title={
+                  event.paid
+                    ? 'Marcar como pendiente'
+                    : eventHasPartials
+                      ? 'Registrar pago parcial'
+                      : 'Marcar como pagado'
+                }
                 variant="primary"
                 fullWidth
                 disabled={event.skipped && !event.paid}
-                onPress={handleTogglePaid}
+                onPress={event.paid || !eventHasPartials ? handleTogglePaid : handleRegisterPartial}
               />
-              {!event.paid && !event.skipped ? (
+              {!event.paid && !event.skipped && !eventHasPartials ? (
                 <Button
                   title="Ya incluido en mi saldo"
                   variant="secondary"
@@ -574,11 +656,29 @@ export function MovimientoDetalleScreen({
                 />
               ) : null}
 
+              {!event.paid && !event.skipped && !eventHasPartials ? (
+                <Button
+                  title="Registrar pago parcial"
+                  variant="secondary"
+                  fullWidth
+                  onPress={handleRegisterPartial}
+                />
+              ) : null}
+
+              {hasReceivedPartial ? (
+                <Button
+                  title="Deshacer último pago parcial"
+                  variant="subtle"
+                  fullWidth
+                  onPress={handleReverseLastPartial}
+                />
+              ) : null}
+
               <Button
                 title="Editar solo esta ocurrencia"
                 variant="secondary"
                 fullWidth
-                disabled={event.paid}
+                disabled={event.paid || hasIncompletePartials}
                 onPress={handleEditOccurrence}
               />
 
@@ -586,7 +686,7 @@ export function MovimientoDetalleScreen({
                 title={event.skipped ? 'Incluir esta vez' : 'Omitir esta vez'}
                 variant="subtle"
                 fullWidth
-                disabled={event.paid}
+                disabled={event.paid || hasIncompletePartials}
                 onPress={handleToggleSkipped}
               />
 
@@ -595,7 +695,7 @@ export function MovimientoDetalleScreen({
                   title="Restaurar regla"
                   variant="ghost"
                   fullWidth
-                  disabled={event.paid}
+                  disabled={event.paid || hasIncompletePartials}
                   onPress={handleRestoreRule}
                 />
               ) : null}

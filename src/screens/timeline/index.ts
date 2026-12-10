@@ -10,3 +10,4 @@ export {
   MovimientoDetalleScreen,
   type MovimientoDetalleScreenProps,
 } from './MovimientoDetalleScreen'
+export { PagoParcialSheet, type PagoParcialSheetProps } from './PagoParcialSheet'

@@ -5,6 +5,7 @@ import { buildCommitments, type Commitment } from '../domain/commitments'
 import { daysInTwelveMonthHorizon } from '../domain/format'
 import { buildGoalProgress, type GoalProgress } from '../domain/goals'
 import type { IncomeAllocationApplied, IncomeAllocationInput } from '../domain/incomeAllocation'
+import type { OccurrencePartialPaymentInput } from '../domain/occurrencePayment'
 import { type ResolvedPayCycle, resolvePayCycle } from '../domain/payCycle'
 import { buildReminderPlan, type Reminder } from '../domain/reminders'
 import { computeSafeToSpend, type SafeToSpendResult } from '../domain/safeToSpend'
@@ -99,6 +100,7 @@ export interface PayrollSyncResult {
   skippedPast: number
   skippedPaid: number
   skippedDeleted: number
+  skippedPartial: number
 }
 
 /** Every mutation exposed by the financial store. Identity is stable per commit. */
@@ -150,6 +152,13 @@ export interface FinancialStoreActions {
     dateISO: string,
     effectiveDateISO?: string,
   ) => { ok: boolean; error?: string }
+  /** Records one installment against an occurrence; completes it when the programmed total is reached. */
+  registerOccurrencePartialPayment: (
+    occurrenceKey: string,
+    input: OccurrencePartialPaymentInput,
+  ) => { ok: boolean; error?: string }
+  /** Reverses only the most recent installment of an occurrence. */
+  reverseLastOccurrencePartialPayment: (occurrenceKey: string) => { ok: boolean; error?: string }
   setOccurrenceException: (
     exception: OccurrenceException,
   ) => { ok: true } | { ok: false; error: string }

@@ -18,6 +18,9 @@ function statusLabel(
     return status?.paid ? 'Consignada' : 'Pendiente de consignar'
   }
   if (status?.paid) return 'Recibido'
+  if (status?.receivedAmount !== undefined && status.receivedAmount > 0 && !status.paid) {
+    return 'Recibido parcial'
+  }
   if (status?.missingRule || status?.dismissed) return 'Falta agendar'
   if (status?.scheduled) return 'Agendado'
   return 'Sin agendar'
@@ -29,6 +32,9 @@ function statusTone(
 ): 'neutral' | 'primary' | 'warning' | 'error' {
   if (payout.concept === 'cesantias') return status?.paid ? 'primary' : 'neutral'
   if (status?.paid) return 'primary'
+  if (status?.receivedAmount !== undefined && status.receivedAmount > 0 && !status.paid) {
+    return 'warning'
+  }
   if (status?.missingRule || status?.dismissed) return 'warning'
   if (status?.scheduled) return 'primary'
   return 'neutral'
@@ -218,18 +224,18 @@ export function PrestacionesScreen() {
   ].filter((payout) => payout.amount > 0)
   const statusFor = (payout: PayrollPayout) =>
     view.statuses.find((status) => status.payout.periodKey === payout.periodKey)
+  const isPartial = (status: (typeof view.statuses)[number]) =>
+    status.receivedAmount > 0 && !status.paid
+  const nextDateFor = (status: (typeof view.statuses)[number]) =>
+    status.missingDateISO ?? status.scheduled?.dateISO ?? status.payout.payDateISO
   const next = view.statuses
     .filter(
       (status) =>
         status.payout.affectsCash &&
         !status.paid &&
-        (status.scheduled?.dateISO ?? status.payout.payDateISO) >= calculation.asOfISO,
+        (isPartial(status) || nextDateFor(status) >= calculation.asOfISO),
     )
-    .sort((a, b) =>
-      (a.scheduled?.dateISO ?? a.payout.payDateISO).localeCompare(
-        b.scheduled?.dateISO ?? b.payout.payDateISO,
-      ),
-    )[0]
+    .sort((a, b) => nextDateFor(a).localeCompare(nextDateFor(b)))[0]
 
   const sync = () => {
     const result = syncPayrollSchedule()
@@ -362,18 +368,22 @@ export function PrestacionesScreen() {
                 </Text>
                 <Badge
                   label={
-                    next.scheduled
-                      ? 'Agendado'
-                      : next.missingRule || next.dismissed
-                        ? 'Falta agendar'
-                        : 'Sin agendar'
+                    isPartial(next)
+                      ? 'Recibido parcial'
+                      : next.scheduled
+                        ? 'Agendado'
+                        : next.missingRule || next.dismissed
+                          ? 'Falta agendar'
+                          : 'Sin agendar'
                   }
                   tone={
-                    next.scheduled
-                      ? 'primary'
-                      : next.missingRule || next.dismissed
-                        ? 'warning'
-                        : 'neutral'
+                    isPartial(next)
+                      ? 'warning'
+                      : next.scheduled
+                        ? 'primary'
+                        : next.missingRule || next.dismissed
+                          ? 'warning'
+                          : 'neutral'
                   }
                   size="sm"
                 />
@@ -392,7 +402,7 @@ export function PrestacionesScreen() {
                 lineHeight={typography.bodySm.lineHeight}
                 fontWeight={typography.bodySm.fontWeight}
               >
-                {`${formatCOP(next.scheduled?.manualOverride ? next.scheduled.amount : next.payout.amount)} · ${formatSpanishDate(next.scheduled?.dateISO ?? next.payout.payDateISO, 'medium')}`}
+                {`${formatCOP(isPartial(next) ? next.missingAmount : next.scheduled?.manualOverride ? next.scheduled.amount : next.payout.amount)} · ${formatSpanishDate(nextDateFor(next), 'medium')}`}
               </Text>
             </Card>
           ) : null}

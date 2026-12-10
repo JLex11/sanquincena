@@ -8,7 +8,13 @@ import {
 } from '../domain/payroll/detect'
 import { buildPayrollInputs, type PayrollSalaryResolution } from '../domain/payroll/resolve'
 import type { PayrollCalculation, PayrollPayout, PayrollWarning } from '../domain/payroll/types'
-import type { MovementRule, PayrollProfile, PayrollScheduledRule } from '../domain/types'
+import type {
+  FinancialState,
+  MovementRule,
+  OccurrencePartialPayment,
+  PayrollProfile,
+  PayrollScheduledRule,
+} from '../domain/types'
 import { useFinancialState, useTodayISO } from './financialSelectors'
 
 export interface PayrollPayoutStatus {
@@ -19,6 +25,14 @@ export interface PayrollPayoutStatus {
   missingRule: boolean
   manualOverride: boolean
   dismissed: boolean
+  /** Absolute COP amount already received via partial payments (0 when none). */
+  receivedAmount: number
+  /** Absolute programmed total; the frozen snapshot wins over rule/scheduled/calculated amounts. */
+  programmedAmount: number
+  /** Programmed minus received, never negative; 0 once fully paid. */
+  missingAmount: number
+  /** Expected date for the remaining balance; only set while partials exist. */
+  missingDateISO?: string
   cesantiasAcknowledgedAt?: string
 }
 
@@ -40,6 +54,8 @@ function buildStatuses(input: {
   payouts: PayrollPayout[]
   rules: ReadonlyArray<MovementRule>
   paidOccurrenceKeys: Record<string, boolean>
+  paidOccurrencePartials?: Record<string, OccurrencePartialPayment[]>
+  paidOccurrenceSnapshots?: FinancialState['paidOccurrenceSnapshots']
 }): PayrollPayoutStatus[] {
   // Index once instead of find() per payout: O(P + S + R).
   const scheduledByPeriod = new Map<string, PayrollScheduledRule>()
@@ -63,11 +79,34 @@ function buildStatuses(input: {
         : rule
           ? input.paidOccurrenceKeys[`${rule.id}:${rule.startDateISO}`] === true
           : false
+    const occurrenceKey = rule
+      ? `${rule.id}:${rule.startDateISO}`
+      : scheduled
+        ? `${scheduled.ruleId}:${scheduled.dateISO}`
+        : undefined
+    const partials = occurrenceKey ? (input.paidOccurrencePartials?.[occurrenceKey] ?? []) : []
+    const receivedAmount = partials.reduce((sum, item) => sum + Math.abs(item.amount), 0)
+    const snapshot = occurrenceKey ? input.paidOccurrenceSnapshots?.[occurrenceKey] : undefined
+    const programmedAmount =
+      snapshot?.expectedAmount !== undefined
+        ? Math.abs(snapshot.expectedAmount)
+        : paid && snapshot
+          ? Math.abs(snapshot.amount)
+          : (scheduled?.amount ?? rule?.amount ?? payout.amount)
+    const missingAmount = paid ? 0 : Math.max(0, programmedAmount - receivedAmount)
+    const missingDateISO =
+      partials.length > 0 && !paid
+        ? (snapshot?.remainingExpectedDateISO ?? scheduled?.dateISO ?? payout.payDateISO)
+        : undefined
     byPeriod.set(payout.periodKey, {
       payout,
       ...(scheduled ? { scheduled } : {}),
       ...(rule ? { rule } : {}),
       paid,
+      receivedAmount,
+      programmedAmount,
+      missingAmount,
+      ...(missingDateISO !== undefined ? { missingDateISO } : {}),
       missingRule: scheduled !== undefined && rule === undefined,
       manualOverride: scheduled?.manualOverride === true,
       dismissed: dismissed.has(payout.periodKey),
@@ -152,6 +191,8 @@ export function usePayrollView(): PayrollView {
   }, [state.payroll, state.rules, todayISO])
 
   const paidOccurrenceKeys = state.paidOccurrenceKeys
+  const paidOccurrencePartials = state.paidOccurrencePartials
+  const paidOccurrenceSnapshots = state.paidOccurrenceSnapshots
   const statuses = useMemo<PayrollPayoutStatus[]>(() => {
     if (base.profile === undefined) return EMPTY_STATUSES
     return buildStatuses({
@@ -159,8 +200,10 @@ export function usePayrollView(): PayrollView {
       payouts: base.payouts,
       rules: state.rules,
       paidOccurrenceKeys,
+      paidOccurrencePartials,
+      paidOccurrenceSnapshots,
     })
-  }, [base, paidOccurrenceKeys, state.rules])
+  }, [base, paidOccurrenceKeys, paidOccurrencePartials, paidOccurrenceSnapshots, state.rules])
 
   return useMemo<PayrollView>(
     () => ({

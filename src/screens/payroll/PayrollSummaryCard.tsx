@@ -126,32 +126,37 @@ export function PayrollSummaryCard({ compact = false }: { compact?: boolean }) {
     )
   }
 
+  const isPartial = (status: (typeof view.statuses)[number]) =>
+    status.receivedAmount > 0 && !status.paid
+  const nextDateFor = (status: (typeof view.statuses)[number]) =>
+    status.missingDateISO ?? status.scheduled?.dateISO ?? status.payout.payDateISO
   const next = view.statuses
     .filter(
       (status) =>
         status.payout.affectsCash &&
         !status.paid &&
-        (status.scheduled?.dateISO ?? status.payout.payDateISO) >= calculation.asOfISO,
+        (isPartial(status) || nextDateFor(status) >= calculation.asOfISO),
     )
-    .sort((a, b) =>
-      (a.scheduled?.dateISO ?? a.payout.payDateISO).localeCompare(
-        b.scheduled?.dateISO ?? b.payout.payDateISO,
-      ),
-    )[0]
+    .sort((a, b) => nextDateFor(a).localeCompare(nextDateFor(b)))[0]
   const nextAmount =
-    next?.scheduled?.manualOverride && next.scheduled
-      ? next.scheduled.amount
-      : (next?.payout.amount ?? 0)
-  const nextDateISO = next?.scheduled?.dateISO ?? next?.payout.payDateISO
+    next && isPartial(next)
+      ? next.missingAmount
+      : next?.scheduled?.manualOverride && next.scheduled
+        ? next.scheduled.amount
+        : (next?.payout.amount ?? 0)
+  const nextDateISO = next ? nextDateFor(next) : undefined
   const nextLabel = next
     ? `${next.payout.periodLabel} · ${formatSpanishDate(nextDateISO ?? calculation.asOfISO, 'short')}`
     : 'Sin pagos pendientes en el horizonte'
-  const nextBadge =
-    next?.missingRule || next?.dismissed
-      ? 'Falta agendar'
-      : next?.scheduled
-        ? 'Agendado'
-        : undefined
+  const nextBadge = next
+    ? isPartial(next)
+      ? 'Recibido parcial'
+      : next.missingRule || next.dismissed
+        ? 'Falta agendar'
+        : next.scheduled
+          ? 'Agendado'
+          : undefined
+    : undefined
   const amountFor = (payout: typeof calculation.current.primaJunio) => {
     const status = view.statuses.find((item) => item.payout.periodKey === payout.periodKey)
     return status?.manualOverride && status.scheduled ? status.scheduled.amount : payout.amount
@@ -217,7 +222,11 @@ export function PayrollSummaryCard({ compact = false }: { compact?: boolean }) {
           {nextBadge ? (
             <Badge
               label={nextBadge}
-              tone={nextBadge === 'Falta agendar' ? 'warning' : 'primary'}
+              tone={
+                nextBadge === 'Falta agendar' || nextBadge === 'Recibido parcial'
+                  ? 'warning'
+                  : 'primary'
+              }
               size="sm"
             />
           ) : null}

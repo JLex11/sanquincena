@@ -1,5 +1,10 @@
 import { addDaysISO } from '../format'
-import type { MovementRule, PayrollProfile, PayrollScheduledRule } from '../types'
+import type {
+  MovementRule,
+  OccurrencePartialPayment,
+  PayrollProfile,
+  PayrollScheduledRule,
+} from '../types'
 import { payoutsBetween } from './calculate'
 import { isPayrollRule } from './normalize'
 import type { PayrollInputs, PayrollPayout } from './types'
@@ -15,6 +20,7 @@ export interface PayrollSchedulePlan {
   skippedPast: number
   skippedPaid: number
   skippedDeleted: number
+  skippedPartial: number
 }
 
 function ruleTitle(payout: PayrollPayout): string {
@@ -77,10 +83,11 @@ export function buildPayrollSchedulePlan(input: {
   profile: PayrollProfile
   rules: ReadonlyArray<MovementRule>
   paidOccurrenceKeys: Record<string, boolean>
+  paidOccurrencePartials?: Record<string, OccurrencePartialPayment[]>
   todayISO: string
   inputs: PayrollInputs
 }): PayrollSchedulePlan {
-  const { profile, rules, paidOccurrenceKeys, todayISO, inputs } = input
+  const { profile, rules, paidOccurrenceKeys, paidOccurrencePartials, todayISO, inputs } = input
   const horizonEndISO = addDaysISO(todayISO, SCHEDULE_HORIZON_DAYS)
   type ScheduledPayout = PayrollPayout & { concept: PayrollScheduledRule['concept'] }
   const payouts = payoutsBetween({ ...inputs, asOfISO: todayISO }, todayISO, horizonEndISO).filter(
@@ -99,9 +106,13 @@ export function buildPayrollSchedulePlan(input: {
   let skippedPast = 0
   let skippedPaid = 0
   let skippedDeleted = 0
+  let skippedPartial = 0
 
   const isPaid = (rule: MovementRule): boolean =>
     paidOccurrenceKeys[`${rule.id}:${rule.startDateISO}`] === true
+
+  const hasPartials = (rule: MovementRule): boolean =>
+    (paidOccurrencePartials?.[`${rule.id}:${rule.startDateISO}`]?.length ?? 0) > 0
 
   for (const payout of payouts) {
     if (!isEnabled(profile, payout)) continue
@@ -113,6 +124,16 @@ export function buildPayrollSchedulePlan(input: {
     if (existingRule && isPaid(existingRule)) {
       skippedPaid += 1
       scheduled.push(existing!)
+      continue
+    }
+
+    if (existingRule && existing && hasPartials(existingRule)) {
+      // A partially paid occurrence keeps its frozen scheduled entry: no
+      // upsert and no manualOverride rewrite while money is still missing.
+      // (A partial occurrence is not in paidOccurrenceKeys, so it must never
+      // be treated as paid/deleted here.)
+      skippedPartial += 1
+      scheduled.push(existing)
       continue
     }
 
@@ -218,6 +239,10 @@ export function buildPayrollSchedulePlan(input: {
   for (const entry of profile.scheduled) {
     if (keptByPeriod.has(entry.periodKey)) continue
     const rule = rules.find((item) => item.id === entry.ruleId)
+    if (rule && hasPartials(rule)) {
+      keptByPeriod.set(entry.periodKey, entry)
+      continue
+    }
     if (rule && isPaid(rule)) {
       keptByPeriod.set(entry.periodKey, entry)
       continue
@@ -254,6 +279,7 @@ export function buildPayrollSchedulePlan(input: {
     skippedPast,
     skippedPaid,
     skippedDeleted,
+    skippedPartial,
   }
 }
 

@@ -772,9 +772,16 @@ export function LineaTemporalScreen({
       }
       if (!item.ruleId) return
       const origKey = `${item.ruleId}:${item.originalDateISO}`
+      const event = fullYearProjection.timelineEvents.find(
+        (timelineEvent) => timelineEvent.key === item.eventKey,
+      )
+      if (!item.paid && (item.partialPending === true || event?.remainingAmount !== undefined)) {
+        navigation.navigate('MovimientoDetalle', { occurrenceKey: item.eventKey })
+        return
+      }
       toggleOccurrencePaid(origKey, !item.paid)
     },
-    [toggleOccurrencePaid, payDebtInstallment],
+    [toggleOccurrencePaid, payDebtInstallment, fullYearProjection, navigation],
   )
 
   const handleOpenDetail = useCallback(

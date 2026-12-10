@@ -28,6 +28,10 @@ export interface Commitment {
   receivableId?: string
   transferId?: string
   installmentsTotal?: number
+  /** Present on partially paid rule occurrences; amounts below are SIGNED (like TimelineEvent), unlike the absolute amount above. */
+  expectedAmount?: number
+  paidAmount?: number
+  remainingAmount?: number
 }
 
 export interface BuildCommitmentsOptions {
@@ -94,6 +98,9 @@ export function buildCommitments(
     if (event.installmentsTotal !== undefined) {
       commitment.installmentsTotal = event.installmentsTotal
     }
+    if (event.expectedAmount !== undefined) commitment.expectedAmount = event.expectedAmount
+    if (event.paidAmount !== undefined) commitment.paidAmount = event.paidAmount
+    if (event.remainingAmount !== undefined) commitment.remainingAmount = event.remainingAmount
     list.push(commitment)
   }
 

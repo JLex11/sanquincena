@@ -1,16 +1,344 @@
+import { daysBetweenISO } from './format'
 import { appendLedgerEntry, findOpenOccurrencePayment } from './ledger'
 import { applyPocketDeltas } from './pockets'
-import type { FinancialState, PocketDeltas, PocketId, TimelineEvent } from './types'
+import type {
+  FinancialState,
+  OccurrencePartialPayment,
+  PocketDeltas,
+  PocketId,
+  TimelineEvent,
+} from './types'
 
 function ruleIdFromOccurrenceKey(key: string): string | undefined {
   if (key.length < 12 || key[key.length - 11] !== ':') return undefined
   return key.slice(0, -11)
 }
 
+function isValidISODate(value: string): boolean {
+  try {
+    daysBetweenISO(value, value)
+    return true
+  } catch {
+    return false
+  }
+}
+
+function signedFor(kind: 'income' | 'expense', unsigned: number): number {
+  return kind === 'income' ? unsigned : -unsigned
+}
+
+/** Partial payments recorded against one occurrence (empty when none). */
+export function occurrencePartialPayments(
+  state: FinancialState,
+  key: string,
+): readonly OccurrencePartialPayment[] {
+  return state.paidOccurrencePartials?.[key] ?? []
+}
+
+export interface OccurrencePaymentSummary {
+  partials: readonly OccurrencePartialPayment[]
+  /** Signed cumulative already received/recorded against the occurrence. */
+  paidAmount: number
+  /** Signed programmed total, when known (frozen snapshot or caller-provided). */
+  expectedAmount?: number
+  /** Signed still missing (expected - paid). Undefined when the expected total is unknown. */
+  remainingAmount?: number
+  isPartial: boolean
+  isComplete: boolean
+}
+
+export function summarizeOccurrencePayments(
+  state: FinancialState,
+  key: string,
+  expectedSignedAmount?: number,
+): OccurrencePaymentSummary {
+  const partials = occurrencePartialPayments(state, key)
+  const snapshot = state.paidOccurrenceSnapshots?.[key]
+  const paidAmount =
+    partials.length > 0
+      ? signedFor(
+          snapshot?.kind ?? 'income',
+          partials.reduce((sum, item) => sum + item.amount, 0),
+        )
+      : (snapshot?.amount ?? 0)
+  const expectedAmount =
+    expectedSignedAmount ??
+    snapshot?.expectedAmount ??
+    (partials.length > 0 ? snapshot?.amount : undefined)
+  const isComplete = state.paidOccurrenceKeys[key] === true
+  return {
+    partials,
+    paidAmount,
+    ...(expectedAmount !== undefined ? { expectedAmount } : {}),
+    ...(expectedAmount !== undefined ? { remainingAmount: expectedAmount - paidAmount } : {}),
+    isPartial: partials.length > 0 && !isComplete,
+    isComplete,
+  }
+}
+
+export interface OccurrencePartialPaymentInput {
+  /** Unsigned COP amount of this installment. */
+  amount: number
+  dateISO: string
+  affectBalance?: boolean
+  /** Promised date for the remaining balance. Only stored while still incomplete. `undefined` keeps the previously recorded date; `null` clears it. */
+  remainingDateISO?: string | null
+  /** Close the occurrence with the cumulative total even if it differs from the programmed amount. */
+  closeWithAmount?: boolean
+}
+
+export type OccurrencePartialResult =
+  | { ok: true; state: FinancialState }
+  | { ok: false; error: string }
+
+function adjustmentFromPartials(
+  partials: readonly OccurrencePartialPayment[],
+  kind: 'income' | 'expense',
+  pocketId: PocketId,
+): { pocketId: PocketId; amount: number } {
+  const amount = partials.reduce(
+    (sum, item) => sum + (item.cashAffected ? signedFor(kind, item.amount) : 0),
+    0,
+  )
+  return { pocketId, amount }
+}
+
+/**
+ * Records one installment against a rule occurrence without marking it paid
+ * until the cumulative received reaches the programmed total (or the caller
+ * explicitly closes it with a different total). The programmed total is
+ * frozen in the snapshot at the first installment, so later rule edits never
+ * move the goalposts. Each installment appends its own ledger entry, so
+ * closing summaries and queries see the real cash dates.
+ */
+export function registerOccurrencePartialPayment(
+  state: FinancialState,
+  key: string,
+  event: TimelineEvent,
+  input: OccurrencePartialPaymentInput,
+  todayISO: string = input.dateISO,
+): OccurrencePartialResult {
+  if (event.source !== 'rule' || event.skipped) {
+    return { ok: false, error: 'Solo puedes registrar pagos parciales de una ocurrencia activa.' }
+  }
+  if (state.paidOccurrenceKeys[key] === true) {
+    return { ok: false, error: 'Esta ocurrencia ya está pagada por completo.' }
+  }
+  const amount = Math.round(input.amount)
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return { ok: false, error: 'Ingresa un monto mayor a $0.' }
+  }
+  if (!isValidISODate(input.dateISO)) {
+    return { ok: false, error: 'La fecha del pago no es válida.' }
+  }
+  if (
+    input.remainingDateISO !== undefined &&
+    input.remainingDateISO !== null &&
+    !isValidISODate(input.remainingDateISO)
+  ) {
+    return { ok: false, error: 'La fecha esperada de la corrección no es válida.' }
+  }
+
+  const existingPartials = occurrencePartialPayments(state, key)
+  const snapshot = state.paidOccurrenceSnapshots?.[key]
+  const kind = snapshot?.kind ?? (event.kind === 'income' ? 'income' : 'expense')
+  const pocketId = snapshot?.pocketId ?? event.pocketId
+  const expectedSigned =
+    snapshot?.expectedAmount ?? event.expectedAmount ?? snapshot?.amount ?? event.amount
+  if (!Number.isFinite(expectedSigned) || expectedSigned === 0) {
+    return { ok: false, error: 'No se conoce el monto programado de esta ocurrencia.' }
+  }
+  const expectedAbs = Math.abs(Math.round(expectedSigned))
+  const paidAbs =
+    existingPartials.length > 0 ? existingPartials.reduce((sum, item) => sum + item.amount, 0) : 0
+  const newAbs = paidAbs + amount
+  const closeWithAmount = input.closeWithAmount === true
+  if (newAbs > expectedAbs && !closeWithAmount) {
+    return {
+      ok: false,
+      error: `El pago supera el faltante de ${formatAbs(expectedAbs - paidAbs)}.`,
+    }
+  }
+  const completes = closeWithAmount || newAbs >= expectedAbs
+  const cashAffected = input.affectBalance ?? true
+  const signedPayment = signedFor(kind, amount)
+  const newPaidSigned = signedFor(kind, newAbs)
+  const finalExpectedSigned =
+    completes && closeWithAmount ? newPaidSigned : Math.round(expectedSigned)
+
+  const programmedSigned = Math.round(snapshot?.programmedAmount ?? expectedSigned)
+  const partial: OccurrencePartialPayment = {
+    id: `pp-${existingPartials.length + 1}`,
+    amount,
+    pocketId,
+    dateISO: input.dateISO,
+    cashAffected,
+    ...(completes && closeWithAmount ? { closedWithAmount: true } : {}),
+  }
+  const nextPartials = [...existingPartials, partial]
+
+  const paidOccurrenceKeys = { ...state.paidOccurrenceKeys }
+  if (completes) {
+    paidOccurrenceKeys[key] = true
+  } else {
+    delete paidOccurrenceKeys[key]
+  }
+
+  const paidOccurrencePartials = { ...state.paidOccurrencePartials }
+  paidOccurrencePartials[key] = nextPartials
+
+  const paidOccurrenceAdjustments = { ...state.paidOccurrenceAdjustments }
+  paidOccurrenceAdjustments[key] = adjustmentFromPartials(nextPartials, kind, pocketId)
+
+  const remainingDateISO = completes
+    ? undefined
+    : input.remainingDateISO === null
+      ? undefined
+      : (input.remainingDateISO ?? snapshot?.remainingExpectedDateISO)
+  const paidOccurrenceSnapshots = { ...state.paidOccurrenceSnapshots }
+  paidOccurrenceSnapshots[key] = {
+    title: snapshot?.title ?? event.title,
+    category: snapshot?.category ?? event.category,
+    kind,
+    amount: newPaidSigned,
+    pocketId,
+    scheduledDateISO: snapshot?.scheduledDateISO ?? event.scheduledDateISO,
+    paidAtISO: input.dateISO,
+    expectedAmount: finalExpectedSigned,
+    programmedAmount: programmedSigned,
+    ...(remainingDateISO !== undefined ? { remainingExpectedDateISO: remainingDateISO } : {}),
+  }
+
+  const ruleId = ruleIdFromOccurrenceKey(key)
+  const deltas: PocketDeltas = cashAffected ? { [pocketId]: signedPayment } : {}
+  const next: FinancialState = {
+    ...state,
+    paidOccurrenceKeys,
+    paidOccurrencePartials,
+    paidOccurrenceAdjustments,
+    paidOccurrenceSnapshots,
+    pockets: applyPocketDeltas(state.pockets, deltas),
+  }
+
+  return {
+    ok: true,
+    state: appendLedgerEntry(next, {
+      kind: 'rule_payment',
+      effectiveDateISO: input.dateISO,
+      recordedDateISO: todayISO,
+      amount: signedPayment,
+      pocketDeltas: deltas,
+      cashAffected: cashAffected && signedPayment !== 0,
+      title: snapshot?.title ?? event.title,
+      category: snapshot?.category ?? event.category,
+      ...(ruleId !== undefined ? { sourceId: ruleId } : {}),
+      occurrenceKey: key,
+    }),
+  }
+}
+
+function formatAbs(value: number): string {
+  return `$${Math.abs(Math.round(value)).toLocaleString('es-CO')}`
+}
+
+/**
+ * Reverses only the most recent installment. The pocket is restored unless
+ * the installment was recorded as already-included or a later balance
+ * reconciliation already absorbed it (cashAffected flipped to false there).
+ */
+export function reverseLastOccurrencePartialPayment(
+  state: FinancialState,
+  key: string,
+  todayISO: string = state.anchorDateISO,
+): OccurrencePartialResult {
+  const partials = occurrencePartialPayments(state, key)
+  if (partials.length === 0) {
+    return { ok: false, error: 'Esta ocurrencia no tiene pagos parciales para revertir.' }
+  }
+  const snapshot = state.paidOccurrenceSnapshots?.[key]
+  if (!snapshot) {
+    return { ok: false, error: 'No se encontró el detalle de los pagos parciales.' }
+  }
+  const last = partials[partials.length - 1]!
+  const signedLast = signedFor(snapshot.kind, last.amount)
+  const cashSigned = last.cashAffected ? signedLast : 0
+  const remainingPartials = partials.slice(0, -1)
+  const open = findOpenOccurrencePayment(state, key)
+
+  const paidOccurrenceKeys = { ...state.paidOccurrenceKeys }
+  delete paidOccurrenceKeys[key]
+
+  const paidOccurrencePartials = { ...state.paidOccurrencePartials }
+  if (remainingPartials.length > 0) {
+    paidOccurrencePartials[key] = remainingPartials
+  } else {
+    delete paidOccurrencePartials[key]
+  }
+
+  const paidOccurrenceSnapshots = { ...state.paidOccurrenceSnapshots }
+  const paidOccurrenceAdjustments = { ...state.paidOccurrenceAdjustments }
+  if (remainingPartials.length > 0) {
+    const cumulativeSigned = signedFor(
+      snapshot.kind,
+      remainingPartials.reduce((sum, item) => sum + item.amount, 0),
+    )
+    paidOccurrenceSnapshots[key] = {
+      ...snapshot,
+      amount: cumulativeSigned,
+      // Reverting the installment that closed with a different total brings
+      // back the originally programmed amount.
+      ...(last.closedWithAmount === true && snapshot.programmedAmount !== undefined
+        ? { expectedAmount: snapshot.programmedAmount }
+        : {}),
+      paidAtISO: remainingPartials[remainingPartials.length - 1]!.dateISO,
+    }
+    paidOccurrenceAdjustments[key] = adjustmentFromPartials(
+      remainingPartials,
+      snapshot.kind,
+      snapshot.pocketId,
+    )
+  } else {
+    delete paidOccurrenceSnapshots[key]
+    delete paidOccurrenceAdjustments[key]
+  }
+
+  const ruleId = ruleIdFromOccurrenceKey(key)
+  const deltas: PocketDeltas = cashSigned !== 0 ? { [last.pocketId]: -cashSigned } : {}
+  const next: FinancialState = {
+    ...state,
+    paidOccurrenceKeys,
+    paidOccurrencePartials,
+    paidOccurrenceAdjustments,
+    paidOccurrenceSnapshots,
+    pockets: applyPocketDeltas(state.pockets, deltas),
+  }
+
+  return {
+    ok: true,
+    state: appendLedgerEntry(next, {
+      kind: 'rule_payment_reversal',
+      effectiveDateISO: todayISO,
+      recordedDateISO: todayISO,
+      amount: -signedLast,
+      pocketDeltas: deltas,
+      cashAffected: cashSigned !== 0,
+      title: snapshot.title,
+      category: snapshot.category,
+      ...(ruleId !== undefined ? { sourceId: ruleId } : {}),
+      occurrenceKey: key,
+      ...(open ? { reversesId: open.id } : {}),
+    }),
+  }
+}
+
 /**
  * Changes the cash balance only for payments recorded since reconciliation.
  * Every transition also appends an immutable ledger entry, so deleting the
  * rule later never erases what actually moved.
+ *
+ * Occurrences with partial payments keep their own semantics here: paying
+ * registers only the missing remainder, and unmarking reverses every
+ * installment (one reversal entry each, newest first).
  */
 export function setOccurrencePaid(
   state: FinancialState,
@@ -22,6 +350,33 @@ export function setOccurrencePaid(
 ): FinancialState {
   const wasPaid = state.paidOccurrenceKeys[key] === true
   if (paid === wasPaid) return state
+
+  const partials = occurrencePartialPayments(state, key)
+  if (partials.length > 0) {
+    if (paid) {
+      if (!event || event.source !== 'rule' || event.skipped) return state
+      const summary = summarizeOccurrencePayments(state, key)
+      if (summary.remainingAmount === undefined) return state
+      const remainingAbs = Math.abs(Math.round(summary.remainingAmount))
+      if (remainingAbs <= 0) return state
+      const result = registerOccurrencePartialPayment(
+        state,
+        key,
+        event,
+        { amount: remainingAbs, dateISO: todayISO, affectBalance },
+        todayISO,
+      )
+      return result.ok ? result.state : state
+    }
+    let next = state
+    while (occurrencePartialPayments(next, key).length > 0) {
+      const reversed = reverseLastOccurrencePartialPayment(next, key, todayISO)
+      if (!reversed.ok) break
+      next = reversed.state
+    }
+    return next
+  }
+
   if (paid && (event?.source !== 'rule' || event.skipped)) return state
 
   const paidOccurrenceKeys = { ...state.paidOccurrenceKeys }
@@ -44,6 +399,7 @@ export function setOccurrencePaid(
       pocketId: event.pocketId,
       scheduledDateISO: event.scheduledDateISO,
       paidAtISO: todayISO,
+      ...(event.expectedAmount !== undefined ? { expectedAmount: event.expectedAmount } : {}),
     }
   } else {
     const recorded = paidOccurrenceAdjustments[key]

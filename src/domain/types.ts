@@ -336,6 +336,19 @@ export interface Goal {
   archivedAtISO?: string
 }
 
+/** One money movement recorded against a rule occurrence before it is fully paid. */
+export interface OccurrencePartialPayment {
+  id: string
+  /** Unsigned COP amount; the sign comes from the occurrence kind. */
+  amount: number
+  pocketId: PocketId
+  dateISO: string
+  /** False when the cash was already in the reconciled balance (or absorbed by a later reconciliation); undoing this payment must not touch the pocket. */
+  cashAffected: boolean
+  /** True when this installment closed the occurrence with a total different from the programmed one. */
+  closedWithAmount?: boolean
+}
+
 export interface FinancialState {
   schemaVersion: typeof SCHEMA_VERSION
   initialized: boolean
@@ -364,8 +377,16 @@ export interface FinancialState {
       paidAtISO?: string
       /** True when paidAtISO was reconstructed from scheduledDateISO. */
       paidDateEstimated?: boolean
+      /** Signed programmed total frozen at the first partial payment. Legacy snapshots omit it and imply expectedAmount === amount. */
+      expectedAmount?: number
+      /** Original programmed total frozen at the first partial, preserved even when a later closeWithAmount changes expectedAmount. */
+      programmedAmount?: number
+      /** Promised date for the remaining balance while the occurrence is partially paid. */
+      remainingExpectedDateISO?: string
     }
   >
+  /** Partial payments per occurrence key. Present only while/after an occurrence receives money in installments; full payments keep using the snapshot/adjustment pair above. */
+  paidOccurrencePartials?: Record<string, OccurrencePartialPayment[]>
   /** Actual cash movements. Optional so older in-memory fixtures keep working. */
   ledger?: LedgerEntry[]
   transfers: PocketTransfer[]
@@ -529,6 +550,12 @@ export interface TimelineEvent {
   paid: boolean
   skipped: boolean
   isException: boolean
+  /** Signed programmed total. Present on partially paid occurrences. */
+  expectedAmount?: number
+  /** Signed amount already received/recorded against this occurrence. Present on partially paid occurrences. */
+  paidAmount?: number
+  /** Signed amount still missing (expectedAmount - paidAmount). Present on partially paid occurrences. */
+  remainingAmount?: number
   historicalAmountUnknown?: boolean
   historicalDetailsUnknown?: boolean
   interestAmount?: number

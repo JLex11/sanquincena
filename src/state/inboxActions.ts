@@ -50,6 +50,7 @@ export function useInboxActions() {
     upsertRule,
     deleteRule,
     toggleOccurrencePaid,
+    reverseLastOccurrencePartialPayment,
     recordCardPurchase,
     reverseCardPurchase,
     payDebtInstallment,
@@ -186,10 +187,22 @@ export function useInboxActions() {
         undoDebtInstallment(receipt.debtId)
         return
       }
-      toggleOccurrencePaid(receipt.occurrenceKey, false, false, receipt.effectiveDateISO)
+      // Same rule as chat undo: reverse only the newest installment; the
+      // confirmation may have completed an occurrence with manual partials.
+      const reversed = reverseLastOccurrencePartialPayment(receipt.occurrenceKey)
+      if (!reversed.ok) {
+        toggleOccurrencePaid(receipt.occurrenceKey, false, false, receipt.effectiveDateISO)
+      }
       deleteRule(receipt.ruleId)
     },
-    [deleteRule, reverseCardPurchase, toggleOccurrencePaid, undoChat, undoDebtInstallment],
+    [
+      deleteRule,
+      reverseCardPurchase,
+      reverseLastOccurrencePartialPayment,
+      toggleOccurrencePaid,
+      undoChat,
+      undoDebtInstallment,
+    ],
   )
 
   return useMemo(

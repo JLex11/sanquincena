@@ -35,6 +35,8 @@ export interface EventRowItemData {
   amount: number
   balanceAfter: number
   paid: boolean
+  /** True while the occurrence still owes a balance after partial payments. */
+  partialPending?: boolean
   skipped: boolean
   isException: boolean
   canTogglePaid: boolean
@@ -282,6 +284,7 @@ function buildRowData(
     amount: event.amount,
     balanceAfter: event.balanceAfter,
     paid: event.paid,
+    ...(event.remainingAmount !== undefined && !event.paid ? { partialPending: true } : {}),
     skipped: event.skipped,
     isException: event.isException,
     canTogglePaid,

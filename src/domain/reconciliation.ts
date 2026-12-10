@@ -75,6 +75,22 @@ export function reconcileRealBalanceToday(
         ([, entry]) => !reconciled.has(entry.pocketId),
       ),
     ),
+    // Partial installments sitting in a reconciled pocket are now part of the
+    // real balance: flag them so reversing one later does not touch the pocket.
+    ...(state.paidOccurrencePartials !== undefined
+      ? {
+          paidOccurrencePartials: Object.fromEntries(
+            Object.entries(state.paidOccurrencePartials).map(([key, partials]) => [
+              key,
+              partials.map((partial) =>
+                partial.cashAffected && reconciled.has(partial.pocketId)
+                  ? { ...partial, cashAffected: false }
+                  : partial,
+              ),
+            ]),
+          ),
+        }
+      : {}),
     receivables: state.receivables.map((receivable) => {
       if (!operatingReconciled) return receivable
       const resetCollection = receivable.collectionCredit !== undefined

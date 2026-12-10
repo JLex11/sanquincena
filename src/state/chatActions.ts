@@ -17,6 +17,8 @@ export type { ChatReceipt, ChatUndo } from '../domain/chat/receipt'
 export interface ChatUndoHandlers {
   deleteRule: (ruleId: string) => void
   toggleOccurrencePaid: (occurrenceKey: string, paid?: boolean) => void
+  /** Reverses only the newest installment; undo uses it so pre-existing manual partials survive. Optional for legacy/test handlers. */
+  reverseLastOccurrencePartialPayment?: (occurrenceKey: string) => { ok: boolean; error?: string }
   markReceivableCollected: (
     receivableId: string,
     collected: boolean,
@@ -51,16 +53,25 @@ const SLOT_LABELS: Record<ChatSlot, string> = {
  * occurrence event and the cash is restored. Unpaying without a recorded
  * payment is a no-op; deleting the rule still happens.
  */
+function undoOccurrencePayment(occurrenceKey: string, handlers: ChatUndoHandlers): void {
+  // If installments exist, the chat only added the newest one (completing an
+  // occurrence that already had manual partials): reverse just that one.
+  // toggleOccurrencePaid(false) would erase partials the chat never created.
+  const reversed = handlers.reverseLastOccurrencePartialPayment?.(occurrenceKey)
+  if (reversed?.ok) return
+  handlers.toggleOccurrencePaid(occurrenceKey, false)
+}
+
 export function applyChatUndo(undo: ChatUndo, handlers: ChatUndoHandlers): void {
   switch (undo.kind) {
     case 'delete_rule':
       handlers.deleteRule(undo.ruleId)
       return
     case 'unpay_occurrence':
-      handlers.toggleOccurrencePaid(undo.occurrenceKey, false)
+      undoOccurrencePayment(undo.occurrenceKey, handlers)
       return
     case 'register_and_pay':
-      handlers.toggleOccurrencePaid(undo.occurrenceKey, false)
+      undoOccurrencePayment(undo.occurrenceKey, handlers)
       handlers.deleteRule(undo.ruleId)
       return
     case 'uncollect_receivable':
@@ -135,6 +146,7 @@ export function useChatActions() {
     deleteRule,
     toggleOccurrencePaid,
     payRuleOccurrence,
+    reverseLastOccurrencePartialPayment,
     markReceivableCollected,
     undoDebtInstallment,
     transferBetweenPockets,
@@ -218,6 +230,7 @@ export function useChatActions() {
       applyChatUndo(receipt.undo, {
         deleteRule,
         toggleOccurrencePaid,
+        reverseLastOccurrencePartialPayment,
         markReceivableCollected,
         undoDebtInstallment,
         transferBetweenPockets,
@@ -226,6 +239,7 @@ export function useChatActions() {
     [
       deleteRule,
       markReceivableCollected,
+      reverseLastOccurrencePartialPayment,
       toggleOccurrencePaid,
       transferBetweenPockets,
       undoDebtInstallment,
