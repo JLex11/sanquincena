@@ -1,14 +1,12 @@
 version: 2
 requires:
   platform: android
+executionPrerequisite: Formulario Nueva deuda abierto con nombre A, cuota de
+  40.000 y días por defecto.
 steps:
   - tap:
       text: Días de pago, Corte 15 · Pago 28. Abrir opciones
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: Aplicar
+  - await: { visible: { text: 'Aplicar' } }
   - tap:
       text: Día de corte, entre 1 y 31
   - tool: keyboard
@@ -17,31 +15,13 @@ steps:
       clear: true
   - tap:
       text: Aplicar
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: Día entre 1 y 31.
+  - await: { visible: { text: 'Día entre 1 y 31.' } }
   - tool: keyboard
     args:
       text: "10"
       clear: true
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: "10"
+  - await: { visible: { text: '10' } }
   - tap:
       text: Aplicar
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: Días de pago, Corte 10 · Pago 28. Abrir opciones
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: "40.000"
-executionPrerequisite: Formulario Nueva deuda abierto con nombre A, cuota de
-  40.000 y días por defecto.
+  - await: { visible: { text: 'Días de pago, Corte 10 · Pago 28. Abrir opciones' } }
+  - await: { visible: { text: '40.000' } }

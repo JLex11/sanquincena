@@ -2,77 +2,28 @@ version: 2
 requires:
   platform: android
 steps:
-  - launch: com.sanquincena
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: Movimientos
-      timeoutMs: 20000
-  - tap:
-      text: Movimientos
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: Bolsillos
-      timeoutMs: 10000
+  - run: fragments/go-plata.yaml
   - swipe: { from: { x: 0.85, y: 0.3 }, by: { x: -0.6 }, duration: 400, momentum: false }
   - tap:
       text: Bolsillo remunerado
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: Configurar bolsillo
-      timeoutMs: 10000
+  - await: { visible: { text: 'Configurar bolsillo' } }
   - tap:
       text: Atajos
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: 12 %
-      timeoutMs: 10000
+  - await: { visible: { text: '12 %' } }
   - tap:
       text: 12 %
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: Estimado en un año
-      timeoutMs: 10000
+  - await: { visible: { text: 'Estimado en un año' } }
   - tool: button
     args:
       button: back
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: Descartar cambios
-      timeoutMs: 10000
+  - await: { visible: { text: 'Descartar cambios' } }
   - tap:
       text: Seguir editando
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: Estimado en un año
-      timeoutMs: 10000
+  - await: { visible: { text: 'Estimado en un año' } }
   - tool: button
     args:
       button: back
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: Descartar cambios
-      timeoutMs: 10000
+  - await: { visible: { text: 'Descartar cambios' } }
   - tap:
       text: Descartar cambios
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: Bolsillo remunerado
-      timeoutMs: 10000
+  - await: { visible: { text: 'Bolsillo remunerado' } }

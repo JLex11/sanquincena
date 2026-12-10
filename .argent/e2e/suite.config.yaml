@@ -1,14 +1,22 @@
+# Suite: orden importa (estado compartido). seed-sample, smoke-tabs y
+# analyze-message relanzan la app; el resto arranca con los fragmentos go-* sobre el proceso
+# ya abierto, así que un test suelto necesita la app en una tab principal y
+# el seed de seed-sample ya cargado.
 continueOnFailure: false
 tests:
   - seed-sample
   - smoke-tabs
   - assistant-live-refresh
   - assistant-handoffs
+  # configurar-bolsillo-compacto va antes que movimientos-carrusel: su swipe
+  # del carrusel asume la posición inicial de las tarjetas.
+  - configurar-bolsillo-compacto
   - movimientos-carrusel
   - timeline-filter-menu
   - quick-add-form
+  - movimiento-plantillas
   - movimiento-compacto
-  # movimiento-atras depende del foco de Monto con el teclado abierto; se corre aparte.
+  # movimiento-atras depende del foco de Monto con el teclado abierto; aparte.
   - movimiento-fecha
   - deuda-contexto
   - analyze-message
@@ -22,3 +30,8 @@ tests:
   - assistant-yields-link
   # assistant-receipt-pay requiere un comprobante en la cola.
   - assistant-event-pay
+# Fuera de la suite (manuales): movimiento-atras, assistant-contextual-chip,
+# assistant-overdue, assistant-receipt-pay, assistant-adjust (termina con el
+# formulario abierto), notification-inbox (build debug + dispositivo
+# preparado), por-cobrar-calendario (fechas absolutas dic 2026) y
+# transferencia-compacta (montos exactos del seed).

@@ -2,18 +2,17 @@ version: 2
 requires:
   platform: android
 steps:
-  - launch: com.sanquincena
-  - await: { visible: { text: 'Tu quincena' } }
+  - run: fragments/go-hoy.yaml
   - run: fragments/open-assistant.yaml
   # Consulta congelada antes de cambiar el estado.
-  - tap: { text: 'Mensaje para el asistente' }
+  - tap: { id: 'com.sanquincena:id/assistant-composer' }
   - tool: paste
     args:
       text: "cuanto tengo"
-  - tap: { text: 'Enviar mensaje' }
+  - tap: { id: 'com.sanquincena:id/assistant-send' }
   - await: { visible: { text: 'Saldo real' } }
   # La transferencia se confirma desde el handoff, sin abrir el formulario.
-  - tap: { text: 'Mensaje para el asistente' }
+  - tap: { id: 'com.sanquincena:id/assistant-composer' }
   - tool: paste
     args:
       text: "pasa 100 mil a la remunerada"
@@ -28,15 +27,18 @@ steps:
   - await: { visible: { text: '1.710.000' } }
   - assert: { visible: { text: '4.300.000' } }
   # Deshacer crea la transferencia inversa y la tarjeta vuelve a quedar vieja.
-  - scroll-to:
-      target: { text: 'Deshacer' }
-  - tap: { text: 'Deshacer' }
-  - await: { visible: { text: 'Deshecho' } }
+  # scroll-to es no-op si el nodo existe en el árbol aunque esté fuera de
+  # pantalla, y el tap caía sobre otra tarjeta. Se baja con swipes hasta el
+  # final del chat, donde vive la tarjeta de la transferencia.
+  - swipe: { from: { x: 0.5, y: 0.8 }, by: { y: -0.6 }, duration: 400 }
+  - swipe: { from: { x: 0.5, y: 0.8 }, by: { y: -0.6 }, duration: 400 }
+  - await: { idle: true }
+  - tap: { text: 'Deshacer registro', after: { text: 'Transferencia' } }
+  - await: { visible: { text: 'Deshecho' }, timeout: 20000 }
   - scroll-to:
       target: { text: 'Actualizar respuesta' }
   - tap: { text: 'Actualizar respuesta' }
   - await: { visible: { text: '1.810.000' } }
   - assert: { visible: { text: '4.200.000' } }
-  - tap: { text: 'Cerrar asistente' }
-  - await: { visible: { text: 'Tu quincena' } }
-  - await: { idle: true }
+  - tap: { id: 'com.sanquincena:id/assistant-close' }
+  - await: { visible: { text: 'Hoy' } }

@@ -2,22 +2,13 @@ version: 2
 requires:
   platform: android
 steps:
-  - launch: com.sanquincena
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: Tu quincena
-      timeoutMs: 20000
-  # La app puede abrir en cualquier pestaña; Plata es la tercera tab.
-  - tap: { x: 0.833, y: 0.9455 }
-  - await: { visible: { text: 'Bolsillos' } }
+  - run: fragments/go-plata.yaml
   - await: { visible: { text: 'Cuenta operativa' } }
-  # El carrusel asoma la segunda tarjeta; el swipe la centra para poder tocarla.
-  - swipe: { from: { x: 0.85, y: 0.3 }, by: { x: -0.6 }, duration: 400, momentum: false }
-  - await: { visible: { text: 'Bolsillo remunerado' } }
+  # scroll-to centra la segunda tarjeta sin asumir en qué posición quedó el
+  # carrusel tras el test anterior (configurar-bolsillo-compacto ya lo movió).
+  - scroll-to:
+      target: { text: 'Bolsillo remunerado' }
   - tap: { text: 'Bolsillo remunerado' }
   - await: { visible: { text: 'Configurar bolsillo' } }
   - tap: { text: 'Cerrar' }
   - await: { visible: { text: 'Bolsillos' } }
-  - await: { idle: true }

@@ -1,6 +1,7 @@
 version: 2
 requires:
   platform: android
+executionPrerequisite: Formulario Nueva deuda abierto con nombre A y días por defecto.
 steps:
   - tap:
       text: Saldo actual
@@ -9,13 +10,9 @@ steps:
     args:
       text: "3000000"
       clear: true
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: 3.000.000
-  - scroll-to:
-      target: { text: Cuota base mensual }
+  - await: { visible: { text: '3.000.000' } }
+  # «Cuota base mensual» queda bajo el bloque de cálculo y el IME: scroll-to es no-op si el nodo existe fuera de pantalla; se baja con swipe suave desde mitad de pantalla (sobre el teclado un swipe largo haría glide).
+  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
   - tap:
       text: Cuota base mensual
       role: TextField
@@ -23,22 +20,16 @@ steps:
     args:
       text: "300000"
       clear: true
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: "300.000"
+  - await: { visible: { text: '300.000' } }
+  # «Tasa efectiva anual» va tras Cuota y últimos 4 dígitos, bajo el IME: mismo swipe suave antes de tocarlo.
+  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
   - tap:
       text: Tasa efectiva anual en porcentaje
   - tool: keyboard
     args:
       text: "24"
       clear: true
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: Estimación de pago
+  - await: { visible: { text: 'Estimación de pago' } }
   - tap:
       text: Cuota base mensual
       role: TextField
@@ -46,9 +37,4 @@ steps:
     args:
       text: "40000"
       clear: true
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: La deuda puede aumentar
-executionPrerequisite: Formulario Nueva deuda abierto con nombre A y días por defecto.
+  - await: { visible: { text: 'La deuda puede aumentar' } }

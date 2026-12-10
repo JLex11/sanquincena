@@ -2,22 +2,11 @@ version: 2
 requires:
   platform: android
 steps:
-  - launch: com.sanquincena
-  # En frío el dev server tarda en servir el bundle en el dispositivo físico.
-  - await: { visible: { text: 'Tu quincena' }, timeout: 60000 }
-  - await: { visible: { text: 'Tu quincena' } }
+  - run: fragments/go-hoy.yaml
+  - run: fragments/open-movement-form.yaml
+  # «Hoy» es solo el texto del trigger de atajos; su accessibilityLabel es «Fecha: abrir opciones rápidas».
   - tap:
-      text: Abrir acciones rápidas
-  - await: { visible: { text: 'Registrar gasto o ingreso' } }
-  - tap:
-      text: Registrar gasto o ingreso
-  - await: { visible: { text: '¿Qué vas a registrar?' } }
-  - tap:
-      text: Otro movimiento
-  - await: { visible: { text: 'Nuevo movimiento' } }
-  - await: { idle: true }
-  - tap:
-      text: Hoy
+      text: 'Fecha: abrir opciones rápidas'
   - await: { visible: { text: 'Día 15' } }
   - tap:
       text: Día 15
@@ -29,7 +18,6 @@ steps:
     args:
       button: back
   - await: { visible: { text: 'Nuevo movimiento' } }
-  - await: { idle: true }
   - tap:
       text: Repetición, Única. Abrir opciones
   - await: { visible: { text: 'Aplicar' } }
@@ -46,4 +34,4 @@ steps:
   - tool: button
     args:
       button: back
-  - await: { visible: { text: 'Tu quincena' } }
+  - await: { visible: { text: 'Hoy' } }

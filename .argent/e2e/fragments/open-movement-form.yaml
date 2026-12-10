@@ -1,0 +1,12 @@
+version: 2
+requires:
+  platform: android
+executionPrerequisite: App abierta en una tab principal con el FAB visible
+steps:
+  - tap: { id: 'com.sanquincena:id/quick-add-fab' }
+  - await: { visible: { text: 'Registrar gasto o ingreso' } }
+  - tap: { id: 'com.sanquincena:id/quick-add-movement' }
+  - await: { visible: { text: '¿Qué vas a registrar?' } }
+  - tap: { text: 'Otro movimiento' }
+  - await: { visible: { text: 'Nuevo movimiento' } }
+  - await: { idle: true }

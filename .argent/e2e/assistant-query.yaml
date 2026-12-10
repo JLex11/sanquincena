@@ -2,15 +2,13 @@ version: 2
 requires:
   platform: android
 steps:
-  - launch: com.sanquincena
-  - tap: { x: 0.167, y: 0.9455 }
-  - await: { visible: { text: 'Tu quincena' } }
-  # Prefijo reutilizable: FAB → Asistente. Si cambia esa entrada, se actualiza
-  # solo este fragmento y todos los flujos que lo usan lo heredan.
+  - run: fragments/go-hoy.yaml
   - run: fragments/open-assistant.yaml
-  - tap: { text: 'Mensaje para el asistente' }
+  - tap: { id: 'com.sanquincena:id/assistant-composer' }
   # El composer controlado pierde caracteres con keyboard en este emulador;
   # paste conserva el texto exacto y dispara las sugerencias en vivo.
+  - tool: keyboard
+    args: { text: '', clear: true }
   - tool: paste
     args:
       text: "cuanto gaste este mes"
@@ -18,8 +16,8 @@ steps:
   - assert: { visible: { text: 'Gastos' } }
   # La vista previa compacta se confirma con «Responder».
   - assert: { visible: { text: 'Responder' } }
-  - tap: { text: 'Responder' }
+  # El título visible es «Responder», pero el accessibilityLabel del botón es «Responder consulta».
+  - tap: { text: 'Responder consulta' }
   - await: { visible: { text: '1 movimiento pagado' } }
-  - tap: { text: 'Cerrar asistente' }
-  - await: { visible: { text: 'Tu quincena' } }
-  - await: { idle: true }
+  - tap: { id: 'com.sanquincena:id/assistant-close' }
+  - await: { visible: { text: 'Hoy' } }

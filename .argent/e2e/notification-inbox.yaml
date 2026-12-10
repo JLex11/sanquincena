@@ -8,17 +8,11 @@ requires:
 #   argent e2e run notification-inbox --device <serial>
 steps:
   - launch: com.sanquincena
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: Movimientos
-      timeoutMs: 20000
+  - await: { visible: { text: 'Hoy' }, timeout: 20000 }
   # Publica una notificación de com.android.shell con un monto único; el
   # listener solo acepta ese paquete en builds debug.
   - script: { path: ../../scripts/e2e/post-bank-notification.mjs }
-  - tap: { x: 0.833, y: 0.9455 }
-  - await: { visible: { text: 'Bolsillos' } }
+  - run: fragments/go-plata.yaml
   # La captura vive al final de la lista, después de las reglas.
   - scroll-to:
       target: { text: 'Abrir bandeja. Movimientos detectados en tus bancos.' }
@@ -30,4 +24,3 @@ steps:
   - await: { hidden: { text: '{{output:amount}}' } }
   - tap: { text: 'Cerrar' }
   - await: { visible: { text: 'Bolsillos' } }
-  - await: { idle: true }

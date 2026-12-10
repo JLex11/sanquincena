@@ -2,26 +2,25 @@ version: 2
 requires:
   platform: android
 steps:
-  - launch: com.sanquincena
-  - tap: { x: 0.167, y: 0.9455 }
-  - await: { visible: { text: 'Tu quincena' } }
+  - run: fragments/go-hoy.yaml
   - run: fragments/open-assistant.yaml
-  - tap: { text: 'Mensaje para el asistente' }
+  - tap: { id: 'com.sanquincena:id/assistant-composer' }
+  - tool: keyboard
+    args: { text: '', clear: true }
   - tool: paste
     args:
       text: "cuanto gaste este mes"
-  - tap: { text: 'Enviar mensaje' }
+  - tap: { id: 'com.sanquincena:id/assistant-send' }
   - await: { visible: { text: 'Comparar con el mes anterior' } }
   # El follow-up reutiliza la consulta anterior y lista sus movimientos.
-  - tap: { text: 'Mensaje para el asistente' }
+  - tap: { id: 'com.sanquincena:id/assistant-composer' }
   # Follow-up sobre la comparación: debe salir de modo comparación y listar
   # los movimientos del mismo período.
   - tool: paste
     args:
       text: "muestrame los movimientos"
-  - tap: { text: 'Enviar mensaje' }
+  - tap: { id: 'com.sanquincena:id/assistant-send' }
   - await: { visible: { text: 'Total' } }
   - assert: { visible: { text: 'Pagado' } }
-  - tap: { text: 'Cerrar asistente' }
-  - await: { visible: { text: 'Tu quincena' } }
-  - await: { idle: true }
+  - tap: { id: 'com.sanquincena:id/assistant-close' }
+  - await: { visible: { text: 'Hoy' } }

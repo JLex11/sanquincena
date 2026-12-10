@@ -2,25 +2,13 @@ version: 2
 requires:
   platform: android
 steps:
-  - launch: com.sanquincena
-  # En frío el dev server tarda en servir el bundle en el dispositivo físico.
-  - await: { visible: { text: 'Tu quincena' }, timeout: 60000 }
-  - tap: { x: 0.167, y: 0.9455 }
-  - await: { visible: { text: 'Tu quincena' } }
-  - tap: { text: 'Abrir acciones rápidas' }
-  - await: { visible: { text: 'Registrar gasto o ingreso' } }
-  - tap: { text: 'Registrar gasto o ingreso' }
-  - await: { visible: { text: '¿Qué vas a registrar?' } }
-  # El alta rápida abre el selector de plantillas; este flujo usa el formulario completo.
-  - tap: { text: 'Otro movimiento' }
-  - await: { visible: { text: 'Nuevo movimiento' } }
-  - await: { idle: true }
-  - tap: { text: '0' }
+  - run: fragments/go-hoy.yaml
+  - run: fragments/open-movement-form.yaml
+  - tap: { id: 'com.sanquincena:id/movement-amount' }
   - tool: keyboard
     args:
       text: "45000"
       clear: true
   - assert: { visible: { text: '45.000' } }
   - tap: { text: 'Cerrar' }
-  - await: { visible: { text: 'Tu quincena' } }
-  - await: { idle: true }
+  - await: { visible: { text: 'Hoy' } }

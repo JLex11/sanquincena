@@ -1,133 +1,64 @@
 version: 2
 requires:
   platform: android
+executionPrerequisite: Nuevo por cobrar con nombre A y fecha +30 días, sin guardar.
 steps:
   - tap:
       text: Guardar por cobrar
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: El monto por cobrar debe ser mayor a $0.
+  - await: { visible: { text: 'El monto por cobrar debe ser mayor a $0.' } }
   - tap:
-      text: Monto
-      role: TextField
+      id: 'com.sanquincena:id/movement-amount'
   - tool: keyboard
     args:
       text: "1000"
       clear: true
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: "1.000"
+  - await: { visible: { text: '1.000' } }
   - tap:
       text: Guardar por cobrar
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: Abrir acciones rápidas
-  - tap:
-      text: Deudas
-      role: FrameLayout
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: Me deben
+  - await: { visible: { text: 'Abrir acciones rápidas' } }
+  # Dentro de fragments/, run: se resuelve relativo a esta carpeta.
+  - run: go-plan.yaml
+  - tap: { text: 'Deudas y por cobrar. Cuotas, abonos y cobros' }
+  - await: { visible: { text: 'Deudas y por cobrar' } }
+  - await: { visible: { text: 'Me deben' } }
   - tap:
       text: Me deben
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: Préstamo a A
+  - await: { visible: { text: 'Préstamo a A' } }
   - tap:
       text: Préstamo a A
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: Guardar cambios
+  - await: { visible: { text: 'Guardar cambios' } }
   - tap:
-      text: Monto
-      role: TextField
+      id: 'com.sanquincena:id/movement-amount'
   - tool: keyboard
     args:
       text: "2000"
       clear: true
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: "2.000"
+  - await: { visible: { text: '2.000' } }
   - tap:
       text: Pendiente, Registrar cobro. Abrir opciones
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: Cambios sin guardar
+  - await: { visible: { text: 'Cambios sin guardar' } }
   - tap:
       text: Guardar cambios
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: ¿Este dinero ya está incluido en tu saldo real?
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: Sumar $2.000
+  - await: { visible: { text: '¿Este dinero ya está incluido en tu saldo real?' } }
+  - await: { visible: { text: 'Sumar $2.000' } }
   - tap:
       text: Sí, ya está incluido, Marcar cobrado sin volver a sumarlo.
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: Sí, ya está incluido, Marcar cobrado sin volver a sumarlo., seleccionado
+  - await: { visible: { text: 'Sí, ya está incluido, Marcar cobrado sin volver a sumarlo., seleccionado' } }
   - tap:
       text: Volver a la cuenta por cobrar
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: Eliminar por cobrar
+  - await: { visible: { text: 'Eliminar por cobrar' } }
   - tap:
       text: Eliminar por cobrar
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: Conservar cuenta
+  - await: { visible: { text: 'Conservar cuenta' } }
   - tap:
       text: Eliminar por cobrar
-  - tool: await-ui-element
-    args:
-      condition: hidden
-      selector:
-        text: Préstamo a A
+  - await: { hidden: { text: 'Préstamo a A' } }
   - tap:
       text: Reembolso compartido
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: Cobrado, Revertir cobro. Abrir opciones
+  - await: { visible: { text: 'Cobrado, Revertir cobro. Abrir opciones' } }
   - tap:
       text: Cobrado, Revertir cobro. Abrir opciones
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: Volver a pendiente
+  - await: { visible: { text: 'Volver a pendiente' } }
   - tap:
       text: Conservar cobrado
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: Cobrado, Revertir cobro. Abrir opciones
-executionPrerequisite: Nuevo por cobrar con nombre A y fecha +30 días, sin guardar.
+  - await: { visible: { text: 'Cobrado, Revertir cobro. Abrir opciones' } }

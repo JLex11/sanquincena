@@ -2,11 +2,14 @@ version: 2
 requires:
   platform: android
 steps:
-  - launch: com.sanquincena
-  - await: { visible: { text: 'Tu quincena' } }
+  - run: fragments/go-hoy.yaml
   - run: fragments/open-assistant.yaml
   # Deuda: nombre y saldo inferidos; el formulario pide el resto.
-  - tap: { text: 'Mensaje para el asistente' }
+  - tap: { id: 'com.sanquincena:id/assistant-composer' }
+  # Los previews en vivo no envían ni limpian el borrador: sin este clear el
+  # paste se concatena al texto del handoff anterior.
+  - tool: keyboard
+    args: { text: '', clear: true }
   - tool: paste
     args:
       text: "deuda 2 millones de la tarjeta Nu"
@@ -18,7 +21,11 @@ steps:
     args: { button: back }
   - await: { visible: { text: 'Cerrar asistente' } }
   # Por cobrar: deudor, monto y fecha.
-  - tap: { text: 'Mensaje para el asistente' }
+  - tap: { id: 'com.sanquincena:id/assistant-composer' }
+  # Los previews en vivo no envían ni limpian el borrador: sin este clear el
+  # paste se concatena al texto del handoff anterior.
+  - tool: keyboard
+    args: { text: '', clear: true }
   - tool: paste
     args:
       text: "presté 350 mil a Laura"
@@ -31,21 +38,24 @@ steps:
     args: { button: back }
   - await: { visible: { text: 'Cerrar asistente' } }
   # Transferencia: monto y origen operativa.
-  - tap: { text: 'Mensaje para el asistente' }
+  - tap: { id: 'com.sanquincena:id/assistant-composer' }
+  # Los previews en vivo no envían ni limpian el borrador: sin este clear el
+  # paste se concatena al texto del handoff anterior.
+  - tool: keyboard
+    args: { text: '', clear: true }
   - tool: paste
     args:
       text: "pasa 200 mil a la remunerada"
   - await: { visible: { text: 'Transferir ahora' } }
+  # La tarjeta entra con animación: sin esta pausa el tap cae en la tarjeta
+  # mientras el botón aún se mueve y el formulario no abre.
   - await: { idle: true }
-  - tap:
-      role: Button
-      text: 'Abrir formulario'
-      after: { text: 'Transferencia $200.000' }
+  # Label completo: el tap con after anclado elegía otro botón del historial.
+  - tap: { text: 'Abrir formulario: Transferencia $200.000' }
   - await: { visible: { text: 'Transferir entre bolsillos' } }
   - assert: { visible: { text: '200.000' } }
   - tool: button
     args: { button: back }
   - await: { visible: { text: 'Cerrar asistente' } }
-  - tap: { text: 'Cerrar asistente' }
-  - await: { visible: { text: 'Tu quincena' } }
-  - await: { idle: true }
+  - tap: { id: 'com.sanquincena:id/assistant-close' }
+  - await: { visible: { text: 'Hoy' } }

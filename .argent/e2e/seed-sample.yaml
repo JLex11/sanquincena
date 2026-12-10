@@ -3,7 +3,9 @@ requires:
   platform: android
 steps:
   - launch: com.sanquincena
-  - await: { visible: { text: 'Tu quincena' }, timeout: 20000 }
+  - await: { visible: { text: 'Hoy' }, timeout: 20000 }
+  # Prerrequisito en instalación fresca: saltar el onboarding («Saltar por
+  # ahora») una vez; si no, el wizard tapa el avatar y este tap falla.
   # Abrir Perfil desde el avatar de Hoy.
   - tap: { text: 'Menú de perfil y modos de color' }
   # La fila muestra el nombre del perfil cuando existe: el label accesible es estable.
@@ -27,9 +29,9 @@ steps:
   # Hecho pagado conocido: las consultas de la suite necesitan al menos un
   # movimiento en el ledger, no solo reglas del escenario de ejemplo.
   - launch: com.sanquincena
-  - await: { visible: { text: 'Tu quincena' }, timeout: 20000 }
+  - await: { visible: { text: 'Hoy' }, timeout: 20000 }
   - run: fragments/open-assistant.yaml
-  - tap: { text: 'Mensaje para el asistente' }
+  - tap: { id: 'com.sanquincena:id/assistant-composer' }
   - tool: paste
     args:
       text: "gaste 40 mil en mercado el 2 de diciembre"
@@ -42,3 +44,5 @@ steps:
   - tap: { text: 'Registrar y pagar' }
   - await: { visible: { text: 'Registrado y pagado' } }
   - await: { idle: true }
+  - tap: { id: 'com.sanquincena:id/assistant-close' }
+  - await: { visible: { text: 'Hoy' } }

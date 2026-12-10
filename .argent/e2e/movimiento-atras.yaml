@@ -4,30 +4,8 @@ requires:
 steps:
   - launch: com.sanquincena
   # En frío el dev server tarda en servir el bundle en el dispositivo físico.
-  - await: { visible: { text: 'Tu quincena' }, timeout: 60000 }
-  - await: { visible: { text: 'Tu quincena' } }
-  - tap:
-      text: Abrir acciones rápidas
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: Registrar gasto o ingreso
-  - tap:
-      text: Registrar gasto o ingreso
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: ¿Qué vas a registrar?
-  - tap:
-      text: Otro movimiento
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: Nuevo movimiento
-  - await: { idle: true }
+  - await: { visible: { text: 'Hoy' }, timeout: 60000 }
+  - run: fragments/open-movement-form.yaml
   # El árbol del runner no distingue los campos de sus etiquetas; puntos verificados en el emulador.
   - tap:
       text: 'Ej. Arriendo o salario'
@@ -37,8 +15,7 @@ steps:
       text: A
       clear: true
   - tap:
-      text: Monto
-      role: TextField
+      id: 'com.sanquincena:id/movement-amount'
   - tool: keyboard
     args:
       text: "45000"
@@ -46,70 +23,30 @@ steps:
   - tool: button
     args:
       button: back
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: "45.000"
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: Repetición, Única. Abrir opciones
+  - await: { visible: { text: "45.000" } }
+  - await: { visible: { text: 'Repetición, Única. Abrir opciones' } }
   - tap:
       text: Repetición, Única. Abrir opciones
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: Aplicar
+  - await: { visible: { text: 'Aplicar' } }
   - tool: button
     args:
       button: back
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: Nuevo movimiento
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: "45.000"
+  - await: { visible: { text: 'Nuevo movimiento' } }
+  - await: { visible: { text: "45.000" } }
   - tap:
       text: Abrir calendario
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: Usar esta fecha
+  - await: { visible: { text: 'Usar esta fecha' } }
   - tool: button
     args:
       button: back
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: Nuevo movimiento
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: "45.000"
+  - await: { visible: { text: 'Nuevo movimiento' } }
+  - await: { visible: { text: "45.000" } }
   - tap:
       text: Repetición, Única. Abrir opciones
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: Volver al movimiento
+  - await: { visible: { text: 'Volver al movimiento' } }
   - tap:
       text: Volver al movimiento
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: "45.000"
+  - await: { visible: { text: "45.000" } }
   - tool: button
     args:
       button: back
@@ -117,8 +54,4 @@ steps:
   - tool: button
     args:
       button: back
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: Tu quincena
+  - await: { visible: { text: 'Hoy' } }

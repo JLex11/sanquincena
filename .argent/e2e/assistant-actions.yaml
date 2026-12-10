@@ -2,43 +2,55 @@ version: 2
 requires:
   platform: android
 steps:
-  - launch: com.sanquincena
-  - await: { visible: { text: 'Tu quincena' } }
+  - run: fragments/go-hoy.yaml
   - run: fragments/open-assistant.yaml
   # Cobrar una cuenta por cobrar del ejemplo.
-  - tap: { text: 'Mensaje para el asistente' }
+  - tap: { id: 'com.sanquincena:id/assistant-composer' }
+  - tool: keyboard
+    args: { text: '', clear: true }
   - tool: paste
     args:
       text: "cuanto me deben"
-  - tap: { text: 'Enviar mensaje' }
+  - tap: { id: 'com.sanquincena:id/assistant-send' }
   - await: { visible: { text: 'Marcar cobrado' } }
-  - tap: { text: 'Marcar cobrado' }
+  # La tarjeta de respuesta queda bajo el fold: se baja al final del chat
+  # antes de tocarla (el tap directo caía fuera de pantalla).
+  - swipe: { from: { x: 0.5, y: 0.8 }, by: { y: -0.6 }, duration: 400 }
+  - swipe: { from: { x: 0.5, y: 0.8 }, by: { y: -0.6 }, duration: 400 }
+  - await: { idle: true }
+  # accessibilityLabel dinámico («Marcar como cobrado: …»): fragmento estable único del label, no el título.
+  - tap: { text: 'Marcar como cobrado:' }
   - await: { visible: { text: 'Cobrado' } }
   - assert: { visible: { text: 'Sin cobros pendientes' } }
   # Pagar la cuota de la deuda del ejemplo.
-  - tap: { text: 'Mensaje para el asistente' }
+  - tap: { id: 'com.sanquincena:id/assistant-composer' }
   - tool: paste
     args:
       text: "cuanto debo"
-  - tap: { text: 'Enviar mensaje' }
+  - tap: { id: 'com.sanquincena:id/assistant-send' }
   - await: { visible: { text: 'Pagar cuota' } }
-  - tap: { text: 'Pagar cuota' }
+  - swipe: { from: { x: 0.5, y: 0.8 }, by: { y: -0.6 }, duration: 400 }
+  - swipe: { from: { x: 0.5, y: 0.8 }, by: { y: -0.6 }, duration: 400 }
+  - await: { idle: true }
+  # accessibilityLabel dinámico («Pagar cuota: …»): fragmento estable único del label, no el título.
+  - tap: { text: 'Pagar cuota:' }
   - await: { visible: { text: 'Cuota pagada' } }
   - assert: { visible: { text: 'Próximo pago' } }
   # Editar el movimiento recién registrado desde su recibo.
-  - tap: { text: 'Mensaje para el asistente' }
+  - tap: { id: 'com.sanquincena:id/assistant-composer' }
   - tool: paste
     args:
       text: "gaste 20 mil en edicion"
   - await: { visible: { text: 'Solo registrar' } }
-  - tap: { text: 'Solo registrar' }
+  # accessibilityLabel «Solo registrar … sin pagar»: el sufijo «sin pagar» solo existe en el label.
+  - tap: { text: 'sin pagar' }
   - await: { visible: { text: 'Editar' } }
-  - tap: { text: 'Editar' }
+  # El title es «Editar» pero el accessibilityLabel de la tarjeta es «Editar movimiento».
+  - tap: { text: 'Editar movimiento' }
   - await: { visible: { text: 'Editar movimiento' } }
   - assert: { visible: { text: '20.000' } }
   - tool: button
     args: { button: back }
   - await: { visible: { text: 'Cerrar asistente' } }
-  - tap: { text: 'Cerrar asistente' }
-  - await: { visible: { text: 'Tu quincena' } }
-  - await: { idle: true }
+  - tap: { id: 'com.sanquincena:id/assistant-close' }
+  - await: { visible: { text: 'Hoy' } }

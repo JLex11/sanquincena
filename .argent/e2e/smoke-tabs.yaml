@@ -3,15 +3,7 @@ requires:
   platform: android
 steps:
   - launch: com.sanquincena
-  # Tres tabs de igual ancho: Hoy, Plan y Plata.
-  - await: { visible: { text: 'Tu quincena' } }
-  - await: { idle: true }
-  - tap: { x: 0.5, y: 0.9455 }
-  - await: { visible: { text: 'Tu futuro' } }
-  - await: { idle: true }
-  - tap: { x: 0.833, y: 0.9455 }
-  - await: { visible: { text: 'Bolsillos' } }
-  - await: { idle: true }
-  - tap: { x: 0.167, y: 0.9455 }
-  - await: { visible: { text: 'Tu quincena' } }
-  - await: { idle: true }
+  - await: { visible: { text: 'Hoy' } }
+  - run: fragments/go-plan.yaml
+  - run: fragments/go-plata.yaml
+  - run: fragments/go-hoy.yaml

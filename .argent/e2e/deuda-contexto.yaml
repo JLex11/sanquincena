@@ -2,18 +2,12 @@ version: 2
 requires:
   platform: android
 steps:
-  - launch: com.sanquincena
-  - await: { visible: { text: 'Tu quincena' } }
-  - tap: { x: 0.5, y: 0.9455 }
-  - await: { visible: { text: 'Tu futuro' } }
+  # Termina con el formulario de deuda abierto; analyze-message (siguiente en la suite) relanza la app para resetear.
+  - run: fragments/go-plan.yaml
   - tap: { text: 'Deudas y por cobrar. Cuotas, abonos y cobros' }
   - await: { visible: { text: 'Deudas y por cobrar' } }
   - tap: { text: 'Agregar otra deuda' }
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: Guardar deuda
+  - await: { visible: { text: 'Guardar deuda' } }
   - tap:
       text: Nombre
       role: TextField
@@ -21,43 +15,23 @@ steps:
     args:
       text: A
       clear: true
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: A
+  - await: { visible: { text: 'A' } }
   - tap:
       text: Días de pago, Corte 15 · Pago 28. Abrir opciones
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: Aplicar
+  - await: { visible: { text: 'Aplicar' } }
   - tap:
       text: Día de corte, entre 1 y 31
   - tool: keyboard
     args:
       text: "10"
       clear: true
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: "10"
+  - await: { visible: { text: '10' } }
   - tool: button
     args:
       button: back
   - tap:
       text: Volver a la deuda
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: Días de pago, Corte 15 · Pago 28. Abrir opciones
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: A
-  - run: deuda-estimacion
-  - run: deuda-dias
+  - await: { visible: { text: 'Días de pago, Corte 15 · Pago 28. Abrir opciones' } }
+  - await: { visible: { text: 'A' } }
+  - run: fragments/deuda-estimacion.yaml
+  - run: fragments/deuda-dias.yaml

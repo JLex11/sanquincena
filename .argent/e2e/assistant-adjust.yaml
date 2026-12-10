@@ -2,14 +2,14 @@ version: 2
 requires:
   platform: android
 steps:
+  # Manual: progresa el handoff Ajustar y termina con el formulario abierto a propósito; cerrar a mano.
   - launch: com.sanquincena
-  - await: { visible: { text: 'Lo que viene' } }
+  - run: fragments/go-hoy.yaml
   - run: fragments/open-assistant.yaml
-  - tap: { text: 'Mensaje para el asistente' }
+  - tap: { id: 'com.sanquincena:id/assistant-composer' }
   - tool: paste
     args:
       text: "gaste 20 mil en Frisby"
   - await: { visible: { text: 'Solo registrar' } }
   - tap: { text: 'Ajustar' }
   - await: { visible: { text: 'Fecha' } }
-  - await: { idle: true }

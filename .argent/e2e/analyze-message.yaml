@@ -3,47 +3,37 @@ requires:
   platform: android
 steps:
   - launch: com.sanquincena
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: Tu quincena
-      timeoutMs: 20000
-  # La app puede abrir en cualquier pestaña; Plata es la tercera tab.
-  - tap: { x: 0.833, y: 0.9455 }
-  - await: { visible: { text: 'Bolsillos' } }
+  - await: { visible: { text: 'Hoy' }, timeout: 20000 }
+  - run: fragments/go-plata.yaml
   # La captura vive al final de la lista: baja hasta el fondo.
   - swipe: { from: { x: 0.5, y: 0.8 }, by: { y: -0.6 }, duration: 400 }
   - swipe: { from: { x: 0.5, y: 0.8 }, by: { y: -0.6 }, duration: 400 }
   - await: { visible: { text: 'Analizar mensaje bancario.' } }
-  - await: { idle: true }
   - tap: { text: 'Analizar mensaje bancario.' }
   - await: { visible: { text: 'Mensaje del banco' } }
   # El campo abre enfocado y con el IME visible; no lo toques de nuevo.
   # En emulador paste conserva el mensaje exacto; en un Android físico Argent
   # no soporta paste y el campo controlado pierde caracteres con keyboard.
+  # Clear previo: un paste sin submit anterior se concatenaría a cualquier borrador.
+  - tool: keyboard
+    args: { text: '', clear: true }
   - tool: paste
     args:
       text: "Bancolombia: Compraste COP3.200,00 en NOVAVENTA."
-  # El botón del sheet comparte texto con el título y con la tarjeta de fondo.
-  # "after" el campo lo limita al sheet; desplázalo por encima del IME.
-  - scroll-to:
-      target: { role: Button, text: 'Analizar mensaje', after: { text: 'Mensaje del banco' } }
-  - tap: { role: Button, text: 'Analizar mensaje', after: { text: 'Mensaje del banco' } }
-  # La vista previa y el botón quedan debajo del campo: baja dentro del sheet.
-  - scroll-to:
-      target: { text: 'Registrar y pagar' }
+  # El botón comparte texto con el título y con la tarjeta de fondo: se toca
+  # por id. Sin swipe previo: uno desde mitad de pantalla agarra el backdrop
+  # del sheet y lo cierra. El botón ya está en pantalla bajo el campo.
+  - tap: { id: 'com.sanquincena:id/analyze-submit' }
+  # La vista previa y el botón quedan debajo del campo: baja dentro del sheet con swipes.
+  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
+  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
   - await: { visible: { text: 'NOVAVENTA' } }
   - assert: { visible: { text: '3.200' } }
   - tap: { text: 'Registrar y pagar' }
   - await: { visible: { text: 'Registrado y pagado' } }
-  - scroll-to:
-      target: { text: 'Deshacer' }
-  - tap: { text: 'Deshacer' }
+  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
+  - tap: { role: Button, text: 'Deshacer' }
   - await: { visible: { text: 'Movimiento deshecho.' } }
-  - scroll-to:
-      target: { text: 'Cerrar' }
-      direction: up
-  - tap: { text: 'Cerrar' }
+  # El header vive fuera del ScrollView del sheet: Cerrar siempre está visible, sin scroll-to.
+  - tap: { id: 'com.sanquincena:id/sheet-close' }
   - await: { visible: { text: 'Plata' } }
-  - await: { idle: true }

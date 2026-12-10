@@ -46,12 +46,12 @@ No uses `home`/`back` en bucle para llegar a la app. `home` solo es correcto par
 
 | Pantalla / control | Cómo llegar | Label / selector |
 | --- | --- | --- |
-| Tabs | `launch:` | `Resumen`, `Línea temporal`, `Deudas`, `Movimientos` |
-| Perfil | Tab Resumen → header | `Ver perfil y configuración` |
-| FAB | Cualquiera de las 4 tabs | `Abrir acciones rápidas` / `Cerrar menú de acciones` |
-| Menú del FAB | Tocar FAB | `Asistente`, `Registrar movimiento`, `Nueva deuda`, `Cuenta por cobrar`, `Transferir entre bolsillos` |
-| Selector de plantillas | `Registrar movimiento` | `¿Qué vas a registrar?`, `Ingreso quincenal` (Salario), `Servicios públicos`, `Mercado`, `Otro movimiento` |
-| Asistente | FAB → `Asistente` | header `Cerrar asistente`; composer `Escribe un movimiento…`; enviar `Enviar mensaje`; más `Más opciones del asistente` |
+| Tabs | `launch:` | `Hoy`, `Plan`, `Plata` (3 tabs; navegación e2e por los fragmentos `go-hoy`/`go-plan`/`go-plata`) |
+| Perfil | Tab Hoy → header | `Ver perfil y configuración` |
+| FAB | Cualquiera de las 3 tabs | `Abrir acciones rápidas` / `Cerrar menú de acciones` |
+| Menú del FAB (app) | Tocar FAB | `Registrar gasto o ingreso`, `Escanear comprobante`, `Pregúntale a tu plata` (la burbuja overlay conserva sus 4 flujos: `Registrar movimiento`, `Nueva deuda`, `Cuenta por cobrar`, `Transferir entre bolsillos`) |
+| Selector de plantillas | `Registrar gasto o ingreso` | `¿Qué vas a registrar?`, `Ingreso quincenal` (Salario), `Servicios públicos`, `Mercado`, `Otro movimiento` |
+| Asistente | FAB → `Pregúntale a tu plata` | header `Cerrar asistente`; composer `Escribe un movimiento…`; enviar `Enviar mensaje`; más `Más opciones del asistente` |
 | Menú del composer | `Más opciones del asistente` | `Abrir formulario`, `Limpiar conversación` |
 | Cerrar sheet | Sheet abierto | `Cerrar` |
 | Formulario de plantilla | Elegir una plantilla | Monto con pregunta propia (`¿Cuánto te pagan?`), chips de día/pago y CTA propio (`Registrar salario`, `Registrar servicio`) |
@@ -64,11 +64,11 @@ Los labels son la fuente actual; si agregas un identificador estable, actualiza 
 
 | Flujo | Archivo | Qué cubre |
 | --- | --- | --- |
-| `smoke-tabs` | `.argent/e2e/smoke-tabs.yaml` | launch → Resumen → Línea temporal → Deudas → Movimientos. |
-| `quick-add-form` | `.argent/e2e/quick-add-form.yaml` | FAB → Registrar movimiento → Otro movimiento → monto 45.000 → Cerrar. |
-| `movimiento-plantillas` | `.argent/e2e/movimiento-plantillas.yaml` | FAB → Registrar movimiento → catálogo → Salario con días 15/30 → Cerrar. |
+| `smoke-tabs` | `.argent/e2e/smoke-tabs.yaml` | launch → Hoy → Plan → Plata → Hoy (vía fragmentos `go-*`). |
+| `quick-add-form` | `.argent/e2e/quick-add-form.yaml` | `go-hoy` + `open-movement-form` → monto 45.000 → Cerrar. |
+| `movimiento-plantillas` | `.argent/e2e/movimiento-plantillas.yaml` | FAB → catálogo de plantillas → Salario 15/último día → volver → Cerrar. En la suite. |
 | `assistant-query` | `.argent/e2e/assistant-query.yaml` | `run:` del fragmento → pegar consulta → “Este mes · Pagado” → cerrar. |
-| `open-assistant` (fragmento) | `.argent/e2e/fragments/open-assistant.yaml` | Prefijo FAB → Asistente; lo reutiliza `assistant-query`. |
+| `open-assistant` (fragmento) | `.argent/e2e/fragments/open-assistant.yaml` | Prefijo FAB → Asistente + nueva conversación; lo reutilizan los flujos `assistant-*`. `go-hoy`/`go-plan`/`go-plata` y `open-movement-form` son los otros fragmentos compartidos. |
 
 Suite: `.argent/e2e/suite.config.yaml`.
 
@@ -78,10 +78,11 @@ argent e2e run .argent/e2e --device emulator-5554
 
 Notas de implementación:
 
-- `smoke-tabs` usa coordenadas normalizadas de la barra de tabs (4 columnas iguales) para esquivar el pill de warnings de desarrollo, que se superpone al centro de las tabs.
+- Las coordenadas de la barra de tabs viven SOLO en `fragments/go-hoy.yaml`, `go-plan.yaml` y `go-plata.yaml` (3 columnas iguales, y=0.9455); el resto de flujos navega con `run:`. Como identidad de llegada a cada tab se usa `Lo que viene` en Hoy (identidad fuerte, propia de esa pantalla), la fila `Ingresos y gastos futuros` en Plan y `Bolsillos` en Plata; los títulos antiguos «Tu quincena»/«Tu futuro» ya no existen.
 - `quick-add-form` usa el frame del campo Monto porque el label `Monto` y el campo comparten texto; es una excepción de coordenada documentada.
 - `assistant-query` usa `paste` porque el composer controlado pierde caracteres con `keyboard` en Android. Verifica el valor antes de enviar.
-- `smoke-tabs` y `quick-add-form` se reprodujeron dos veces; la suite pasó limpia en ~1 min antes de que un cambio ajeno en `src/domain/chat/*` rompiera el bundle (`./query/followUp` no existe). El prefijo `open-assistant` quedó extraído; falta el replay final de `assistant-query` cuando ese árbol compile.
+- La suite tiene 20 tests en orden (`suite.config.yaml`): comparten proceso y estado, y solo `seed-sample`/`smoke-tabs`/`analyze-message` relanzan la app. Un test suelto de la suite necesita la app abierta en una tab principal y el seed ya cargado.
+- **`seed-sample` reemplaza TODOS los datos por el ejemplo**: corre la suite en el emulador, no en el POCO con datos reales, salvo que pongas el ejemplo a propósito.
 - Si el bundle está roto, no sigas grabando UI: primero resuelve el error de build ajeno.
 
 ### Overlay

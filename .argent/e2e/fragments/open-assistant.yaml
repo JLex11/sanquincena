@@ -3,10 +3,10 @@ requires:
   platform: android
 executionPrerequisite: App installed and showing Hoy with the quick-add FAB
 steps:
-  - tap: { text: 'Abrir acciones rápidas' }
+  - tap: { id: 'com.sanquincena:id/quick-add-fab' }
   - await: { visible: { text: 'Pregúntale a tu plata' } }
-  - tap: { text: 'Pregúntale a tu plata' }
+  - tap: { id: 'com.sanquincena:id/quick-add-assistant' }
   - await: { visible: { text: 'Cerrar asistente' } }
   # Cada flujo arranca sin la historia de los anteriores.
-  - tap: { text: 'Nueva conversación' }
+  - tap: { id: 'com.sanquincena:id/assistant-new-conversation' }
   - await: { idle: true }

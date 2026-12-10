@@ -2,27 +2,14 @@ version: 2
 requires:
   platform: android
 steps:
+  # MANUAL: las fechas son absolutas (dic 2026, mes de grabación). Ajustar al mes corriente antes de re-correr; por eso no está en la suite.
+  # Entrada por Plan → Deudas y por cobrar: el FAB in-app ya no trae «Cuenta por cobrar» (quedó en la burbuja overlay).
   - launch: com.sanquincena
-  - tool: await-ui-element
-    args:
-      condition: visible
-      timeoutMs: 15000
-      selector:
-        text: Abrir acciones rápidas
-  - tap:
-      text: Abrir acciones rápidas
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: Cuenta por cobrar
-  - tap:
-      text: Cuenta por cobrar
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: Guardar por cobrar
+  - run: fragments/go-plan.yaml
+  - tap: { text: 'Deudas y por cobrar. Cuotas, abonos y cobros' }
+  - await: { visible: { text: 'Deudas y por cobrar' } }
+  - tap: { text: 'Agregar cuenta por cobrar' }
+  - await: { visible: { text: 'Guardar por cobrar' } }
   - tap:
       text: ¿Quién te debe?
       role: TextField
@@ -30,36 +17,16 @@ steps:
     args:
       text: A
       clear: true
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: A
+  - await: { visible: { text: 'A' } }
   - tap:
       text: 20 dic 2026
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: Usar esta fecha
+  - await: { visible: { text: 'Usar esta fecha' } }
   - tap:
       text: "15"
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: 15 Dic 2026, seleccionado
+  - await: { visible: { text: '15 Dic 2026, seleccionado' } }
   - tap:
       text: Volver a la cuenta por cobrar
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: 20 dic 2026
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: A
-  - run: por-cobrar-atajos
-  - run: por-cobrar-estado
+  - await: { visible: { text: '20 dic 2026' } }
+  - await: { visible: { text: 'A' } }
+  - run: fragments/por-cobrar-atajos.yaml
+  - run: fragments/por-cobrar-estado.yaml

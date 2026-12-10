@@ -2,72 +2,28 @@ version: 2
 requires:
   platform: android
 steps:
+  # MANUAL: montos exactos derivados del saldo del seed; fuera de la suite a propósito.
+  # Entrada por Plata → «Transferir»: el FAB in-app ya no trae «Transferir entre bolsillos» (quedó en la burbuja overlay).
   - launch: com.sanquincena
-  - tool: await-ui-element
-    args:
-      condition: visible
-      timeoutMs: 15000
-      selector:
-        text: Abrir acciones rápidas
-  - tap:
-      text: Abrir acciones rápidas
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: Transferir entre bolsillos
-  - tap:
-      text: Transferir entre bolsillos
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: Invertir origen y destino
+  - run: fragments/go-plata.yaml
+  - tap: { role: Button, text: 'Transferir' }
+  - await: { visible: { text: 'Invertir origen y destino' } }
   - tap:
       text: Atajos
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: 25%
+  - await: { visible: { text: '25%' } }
   - tap:
       text: 25%
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: "417.250"
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: Así quedarán tus saldos
+  - await: { visible: { text: '417.250' } }
+  - await: { visible: { text: 'Así quedarán tus saldos' } }
   - tap:
       text: Invertir origen y destino
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: Disponible $4.201.201
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: "417.250"
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: $3.783.951
+  - await: { visible: { text: 'Disponible $4.201.201' } }
+  - await: { visible: { text: '417.250' } }
+  - await: { visible: { text: '$3.783.951' } }
   - tap:
-      text: Monto a transferir
-      role: TextField
+      id: 'com.sanquincena:id/transfer-amount'
   - tool: keyboard
     args:
       text: "5000000"
       clear: true
-  - tool: await-ui-element
-    args:
-      condition: visible
-      selector:
-        text: Supera el saldo disponible
+  - await: { visible: { text: 'Supera el saldo disponible' } }

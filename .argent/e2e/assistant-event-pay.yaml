@@ -2,22 +2,33 @@ version: 2
 requires:
   platform: android
 steps:
-  - launch: com.sanquincena
-  - tap: { x: 0.167, y: 0.9455 }
-  - await: { visible: { text: 'Tu quincena' } }
+  - run: fragments/go-hoy.yaml
   - run: fragments/open-assistant.yaml
-  - tap: { text: 'Mensaje para el asistente' }
+  - tap: { id: 'com.sanquincena:id/assistant-composer' }
+  - tool: keyboard
+    args: { text: '', clear: true }
   - tool: paste
     args:
       text: "cuanto tengo que pagar este mes"
-  - tap: { text: 'Enviar mensaje' }
+  - tap: { id: 'com.sanquincena:id/assistant-send' }
   - await: { visible: { text: 'Próximos pagos' } }
   - await: { visible: { text: 'Marcar pagado' } }
   # Paga y deshace un pendiente existente; no crea fixtures nuevos.
-  - tap: { text: 'Marcar como pagado: Servicios e internet, 12 Dic' }
-  - await: { visible: { text: 'Deshacer' } }
-  - tap: { text: 'Deshacer' }
-  - await: { visible: { text: 'Deshecho' } }
-  - tap: { text: 'Cerrar asistente' }
-  - await: { visible: { text: 'Tu quincena' } }
+  # Depende del pendiente del seed (12 Dic); si cambia el seed, ajustar este texto.
+  # Al final del chat: la conversación archivada tiene otra instancia del
+  # mismo botón (readOnly) y el tap sin scroll elegía esa, que navega al filtro.
+  - swipe: { from: { x: 0.5, y: 0.8 }, by: { y: -0.6 }, duration: 400 }
+  - swipe: { from: { x: 0.5, y: 0.8 }, by: { y: -0.6 }, duration: 400 }
   - await: { idle: true }
+  - tap: { text: 'Marcar como pagado: Servicios e internet, 12 Dic' }
+  - await: { visible: { text: 'Deshacer registro' } }
+  # El recibo queda al fondo y las chips de sugerencia tapan el botón: se sube
+  # el chat hasta el final antes de tocarlo. El swipe sale desde mitad de
+  # pantalla: desde y=0.8 agarra las chips y el chat ni se mueve.
+  - swipe: { from: { x: 0.5, y: 0.6 }, by: { y: -0.5 }, duration: 400 }
+  - swipe: { from: { x: 0.5, y: 0.6 }, by: { y: -0.5 }, duration: 400 }
+  - await: { idle: true }
+  - tap: { text: 'Deshacer registro' }
+  - await: { visible: { text: 'Deshecho' } }
+  - tap: { id: 'com.sanquincena:id/assistant-close' }
+  - await: { visible: { text: 'Hoy' } }

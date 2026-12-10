@@ -2,14 +2,15 @@ version: 2
 requires:
   platform: android
 steps:
-  - launch: com.sanquincena
-  - await: { visible: { text: 'Tu quincena' } }
+  - run: fragments/go-hoy.yaml
   - run: fragments/open-assistant.yaml
-  - tap: { text: 'Mensaje para el asistente' }
+  - tap: { id: 'com.sanquincena:id/assistant-composer' }
+  - tool: keyboard
+    args: { text: '', clear: true }
   - tool: paste
     args:
       text: "cuanto rendi este mes"
-  - tap: { text: 'Enviar mensaje' }
+  - tap: { id: 'com.sanquincena:id/assistant-send' }
   - await: { visible: { text: 'Rendimientos' } }
   - assert: { visible: { text: '12.345' } }
   # El detalle cierra el asistente y abre Línea temporal con el filtro yield.
@@ -19,4 +20,5 @@ steps:
   # el período del asistente queda como criterio extra en la píldora Limpiar.
   - await: { visible: { text: 'Filtro de la línea temporal: Rendimientos' } }
   - assert: { visible: { text: 'Filtros activos:' } }
-  - await: { idle: true }
+  # Sin back de cierre: el deep-link resetea el stack de Plan y back sale de la
+  # app. El siguiente test (assistant-event-pay) entra con go-hoy desde aquí.
