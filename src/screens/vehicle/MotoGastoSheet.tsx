@@ -1,20 +1,22 @@
 import { useNavigation, useRoute } from 'nitro-ui-navigation'
 import { Text, View } from 'nitro-ui-renderer'
 import { useLayoutEffect, useRef, useState } from 'react'
+import { Icon, type IconName } from '../../assets/icons'
 import { MoneyInput } from '../../components/MoneyInput'
 import {
-  Badge,
   Button,
   Card,
   isValidISODateInput,
+  SegmentedControl,
   SheetFormLayout,
   sanitizeDayInput,
   TextField,
 } from '../../components/ui'
-import { clampDayOfMonth, formatSpanishDate } from '../../domain/format'
+import { clampDayOfMonth, formatCOP, formatSpanishDate } from '../../domain/format'
 import {
   getVehicleExpensePreset,
   VEHICLE_EXPENSE_PRESETS,
+  type VehicleExpensePreset,
   type VehiclePresetId,
   vehicleRuleDraft,
 } from '../../domain/vehiclePresets'
@@ -33,6 +35,18 @@ import {
 import { useTheme } from '../../theme/tokens'
 import { BackToMovement, MovementCalendar, MovementDateField } from '../movements/MovementPickers'
 
+const PRESET_ICONS: Record<VehiclePresetId, IconName> = {
+  soat: 'shield',
+  tecno: 'wrench',
+  impuesto: 'receipt',
+  gasolina: 'fuel',
+  mantenimiento: 'wrench',
+  seguro: 'shield',
+  parqueadero: 'receipt',
+}
+
+type SeguroFrequency = 'annual' | 'monthly'
+
 export function MotoGastoSheet() {
   const navigation = useNavigation<StackNavigationProp<PlanStackParamList, 'MotoGastoSheet'>>()
   const route = useRoute<ScreenRouteProp<PlanStackParamList, 'MotoGastoSheet'>>()
@@ -41,11 +55,12 @@ export function MotoGastoSheet() {
   const { upsertRule } = useFinancialActions()
   const savingRef = useRef(false)
   const todayISO = useTodayISO()
-  const { colors, spacing, typography } = useTheme()
+  const { colors, radii, spacing, typography } = useTheme()
 
   const [selectedPresetId, setSelectedPresetId] = useState<VehiclePresetId>(
     route.params?.presetId ?? 'soat',
   )
+  const [seguroFrequency, setSeguroFrequency] = useState<SeguroFrequency>('annual')
   const [amount, setAmount] = useState(0)
   const [title, setTitle] = useState('')
   const [dueDate, setDueDate] = useState('')
@@ -55,16 +70,53 @@ export function MotoGastoSheet() {
   const [, setCalendarRevision] = useState(0)
 
   const preset = getVehicleExpensePreset(selectedPresetId) ?? VEHICLE_EXPENSE_PRESETS[0]!
+  const isSeguroMonthly = preset.id === 'seguro' && seguroFrequency === 'monthly'
   const duplicateRule =
     vehicle !== undefined
       ? state.rules.find(
           (rule) =>
             rule.active &&
             rule.vehicleId === vehicle.id &&
-            rule.vehicleExpenseKind === preset.expenseKind &&
-            rule.frequency === preset.frequency,
+            rule.vehicleExpenseKind === preset.expenseKind,
         )
       : undefined
+
+  const dueDay = isValidISODateInput(dueDate)
+    ? Number.parseInt(dueDate.slice(8, 10), 10)
+    : undefined
+  const contextText = preset.documentDue
+    ? isSeguroMonthly
+      ? dueDay !== undefined
+        ? `Se repetirá cada mes el día ${dueDay}.`
+        : 'Se repetirá cada mes el día de la fecha elegida.'
+      : 'Se repetirá cada año en esta fecha.'
+    : 'Quedará como estimado mensual de tu moto.'
+
+  const validDayOfMonth = (() => {
+    const day = Number.parseInt(dayOfMonthText.trim(), 10)
+    return Number.isInteger(day) && day >= 1 && day <= 31 ? day : undefined
+  })()
+  const hasValidAmount = Number.isFinite(amount) && amount > 0
+  const liveSummary = (() => {
+    if (preset.documentDue) {
+      if (!hasValidAmount || !isValidISODateInput(dueDate)) {
+        return 'Escribe el monto y la fecha para ver el resumen.'
+      }
+      const fecha = formatSpanishDate(dueDate, 'medium')
+      return isSeguroMonthly
+        ? `${preset.label} · ${formatCOP(amount)} · vence ${fecha} y se repite cada mes`
+        : `${preset.label} · ${formatCOP(amount)} · vence ${fecha} y se repite cada año`
+    }
+    if (!hasValidAmount || validDayOfMonth === undefined) {
+      return 'Escribe el monto y la fecha para ver el resumen.'
+    }
+    return `${preset.label} · ${formatCOP(amount)} · estimado mensual desde el día ${validDayOfMonth}`
+  })()
+
+  const presetRows: VehicleExpensePreset[][] = []
+  for (let index = 0; index < VEHICLE_EXPENSE_PRESETS.length; index += 2) {
+    presetRows.push(VEHICLE_EXPENSE_PRESETS.slice(index, index + 2))
+  }
 
   useLayoutEffect(() => {
     navigation.setOptions({
@@ -116,8 +168,6 @@ export function MotoGastoSheet() {
       let year = Number(todayISO.slice(0, 4))
       let month = Number(todayISO.slice(5, 7))
       startDateISO = clampDayOfMonth(year, month, day)
-      // Anchor on the next occurrence: a day already past this month would
-      // create this month's estimate as already overdue.
       if (startDateISO < todayISO) {
         month += 1
         if (month > 12) {
@@ -136,7 +186,7 @@ export function MotoGastoSheet() {
       startDateISO,
       ...(title.trim() !== '' ? { title: title.trim() } : {}),
     })
-    upsertRule({ ...draft })
+    upsertRule(isSeguroMonthly ? { ...draft, frequency: 'monthly' as const } : { ...draft })
     hapticNotification('success')
     navigation.goBack()
   }
@@ -156,6 +206,15 @@ export function MotoGastoSheet() {
       footer={
         inCalendar ? undefined : (
           <View layout={{ gap: spacing.sm }}>
+            <Card variant="low" padding={spacing.md}>
+              <Text
+                color={colors.onSurfaceVariant}
+                fontSize={typography.bodySm.fontSize}
+                lineHeight={typography.bodySm.lineHeight}
+              >
+                {liveSummary}
+              </Text>
+            </Card>
             {error !== null ? (
               <Text
                 color={colors.error}
@@ -199,47 +258,82 @@ export function MotoGastoSheet() {
             >
               Tipo de gasto
             </Text>
-            {VEHICLE_EXPENSE_PRESETS.map((item) => {
-              const selected = item.id === preset.id
-              return (
-                <Card
-                  key={item.id}
-                  variant={selected ? 'container' : 'surface'}
-                  padding={spacing.md}
-                  layout={{ gap: spacing.xxs }}
-                  accessibilityLabel={`${item.label}. ${item.detail}${selected ? ', seleccionado' : ''}`}
-                  onPress={() => setSelectedPresetId(item.id)}
-                >
-                  <View
-                    layout={{
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: spacing.sm,
-                    }}
-                  >
-                    <Text
-                      color={colors.onSurface}
-                      fontSize={typography.titleMd.fontSize}
-                      lineHeight={typography.titleMd.lineHeight}
-                      fontWeight={typography.titleMd.fontWeight}
-                      numberOfLines={1}
+            {presetRows.map((row) => (
+              <View
+                key={row.map((item) => item.id).join('-')}
+                layout={{ flexDirection: 'row', gap: spacing.sm }}
+              >
+                {row.map((item) => {
+                  const selected = item.id === preset.id
+                  return (
+                    <Card
+                      key={item.id}
+                      variant={selected ? 'container' : 'surface'}
+                      padding={spacing.md}
                       layout={{ flex: 1 }}
+                      accessibilityLabel={`${item.label}. ${item.detail}${selected ? ', seleccionado' : ''}`}
+                      onPress={() => setSelectedPresetId(item.id)}
                     >
-                      {item.label}
-                    </Text>
-                    {selected ? <Badge label="Seleccionado" tone="primary" size="sm" /> : null}
-                  </View>
-                  <Text
-                    color={colors.onSurfaceVariant}
-                    fontSize={typography.bodySm.fontSize}
-                    lineHeight={typography.bodySm.lineHeight}
-                  >
-                    {item.detail}
-                  </Text>
-                </Card>
-              )
-            })}
+                      <View
+                        layout={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          gap: spacing.sm,
+                        }}
+                      >
+                        <View
+                          layout={{
+                            width: 32,
+                            height: 32,
+                            flexShrink: 0,
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          }}
+                          style={{
+                            background: selected
+                              ? colors.primaryContainer
+                              : colors.surfaceContainerLow,
+                            cornerRadius: radii.full,
+                          }}
+                        >
+                          <Icon
+                            name={PRESET_ICONS[item.id]}
+                            resizeMode="contain"
+                            layout={{ width: 18, height: 18 }}
+                            style={{
+                              tintColor: selected
+                                ? colors.onPrimaryContainer
+                                : colors.onSurfaceVariant,
+                            }}
+                          />
+                        </View>
+                        <Text
+                          color={colors.onSurface}
+                          fontSize={typography.titleMd.fontSize}
+                          lineHeight={typography.titleMd.lineHeight}
+                          fontWeight={typography.titleMd.fontWeight}
+                          layout={{ flex: 1 }}
+                        >
+                          {item.label}
+                        </Text>
+                      </View>
+                    </Card>
+                  )
+                })}
+                {row.length === 1 ? <View layout={{ flex: 1 }} /> : null}
+              </View>
+            ))}
+            {preset.id === 'seguro' ? (
+              <SegmentedControl
+                options={[
+                  { value: 'annual', label: 'Anual' },
+                  { value: 'monthly', label: 'Mensual' },
+                ]}
+                value={seguroFrequency}
+                onChange={setSeguroFrequency}
+                fullWidth
+              />
+            ) : null}
           </View>
 
           <MoneyInput label="Monto" value={amount} onChangeValue={setAmount} />
@@ -276,9 +370,7 @@ export function MotoGastoSheet() {
             fontSize={typography.bodySm.fontSize}
             lineHeight={typography.bodySm.lineHeight}
           >
-            {preset.documentDue
-              ? 'Se repetirá cada año en esta fecha.'
-              : 'Quedará como estimado mensual de tu moto.'}
+            {contextText}
           </Text>
           {duplicateRule !== undefined ? (
             <Text

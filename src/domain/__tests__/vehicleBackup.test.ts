@@ -124,3 +124,45 @@ describe('vehicle backup round-trip', () => {
     expect(result.state.vehicles).toEqual([])
   })
 })
+
+describe('vehicle photo and odometer backup fields', () => {
+  test('round-trips photoFileName and currentKm alongside the SOAT rule', () => {
+    const state = stateWithVehicle()
+    state.vehicles = [{ ...validVehicle(), photoFileName: 'moto-abc.png', currentKm: 18250 }]
+    const result = importBackupJson(exportBackupJson(state))
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.state.vehicles).toHaveLength(1)
+    expect(result.state.vehicles?.[0]?.photoFileName).toBe('moto-abc.png')
+    expect(result.state.vehicles?.[0]?.currentKm).toBe(18250)
+    const rule = result.state.rules.find((item) => item.id === 'rule-soat')
+    expect(rule?.vehicleId).toBe('veh-1')
+    expect(rule?.vehicleExpenseKind).toBe('soat')
+  })
+
+  test('tolerates corrupt photoFileName and currentKm without rejecting the document', () => {
+    const parsed = JSON.parse(exportBackupJson(stateWithVehicle())) as {
+      state: { vehicles: Array<Record<string, unknown>> }
+    }
+    const original = parsed.state.vehicles[0] ?? {}
+    parsed.state.vehicles = [{ ...original, photoFileName: 123, currentKm: -9 }]
+    const result = importBackupJson(JSON.stringify(parsed))
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.state.vehicles).toHaveLength(1)
+    const vehicle = result.state.vehicles?.[0]
+    expect(vehicle?.id).toBe('veh-1')
+    expect(vehicle?.alias).toBe('Mi moto')
+    expect(vehicle?.plate).toBe('ABC12D')
+    expect(vehicle?.photoFileName).toBeUndefined()
+    expect(vehicle?.currentKm).toBeUndefined()
+    expect('photoFileName' in (vehicle ?? {})).toBe(false)
+    expect('currentKm' in (vehicle ?? {})).toBe(false)
+    const rule = result.state.rules.find((item) => item.id === 'rule-soat')
+    expect(rule?.vehicleId).toBe('veh-1')
+    expect(rule?.vehicleExpenseKind).toBe('soat')
+    expect(rule?.amount).toBe(800_000)
+    const entry = result.state.ledger?.find((item) => item.id === 'le-soat-1')
+    expect(entry?.amount).toBe(-800_000)
+  })
+})

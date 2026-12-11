@@ -95,6 +95,10 @@ export interface Vehicle {
   year?: number
   /** Normalized plate (no spaces/dashes, uppercase), e.g. "ABC12D". */
   plate?: string
+  /** File name (never a path) of the moto photo in the native image store. */
+  photoFileName?: string
+  /** Odometer reading in km, as last reported by the user. */
+  currentKm?: number
   engineCc?: number
   color?: string
   purchaseDateISO?: string

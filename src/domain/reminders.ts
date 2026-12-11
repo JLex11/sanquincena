@@ -222,7 +222,7 @@ export function buildReminderPlan(input: ReminderPlanInput): Reminder[] {
       }
     }
     let cursorISO = todayISO
-    for (let attempt = 0; attempt < 4 && resolved === undefined; attempt += 1) {
+    for (let attempt = 0; attempt < 24 && resolved === undefined; attempt += 1) {
       const next = nextRuleOccurrence(rule, cursorISO)
       if (next === undefined) break
       const exception = state.exceptions[keyFor(next)]

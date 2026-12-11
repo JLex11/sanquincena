@@ -145,9 +145,15 @@ export function RespaldoJsonSheet({
       // this device); sweep the ones only the replaced state pointed to.
       const parsed = importBackupJson(json)
       if (parsed.ok) {
-        const keptQrNames = new Set(
-          parsed.state.pockets.flatMap((pocket) => (pocket.qrFileName ? [pocket.qrFileName] : [])),
-        )
+        const keptQrNames = new Set([
+          ...parsed.state.pockets.flatMap((pocket) =>
+            pocket.qrFileName ? [pocket.qrFileName] : [],
+          ),
+          // Moto photos share the same native store; keep referenced ones.
+          ...(parsed.state.vehicles ?? []).flatMap((vehicle) =>
+            vehicle.photoFileName ? [vehicle.photoFileName] : [],
+          ),
+        ])
         for (const fileName of replacedQrNames) {
           if (!keptQrNames.has(fileName)) void deletePocketQrFile(fileName)
         }

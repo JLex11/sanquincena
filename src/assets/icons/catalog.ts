@@ -30,6 +30,12 @@ export const iconCatalog = {
   menu: { sfSymbol: 'line.3.horizontal', phosphor: 'list', weight: 'regular' },
   moon: { sfSymbol: 'moon', phosphor: 'moon', weight: 'regular' },
   movements: { sfSymbol: 'arrow.left.arrow.right', phosphor: 'swap', weight: 'regular' },
+  // 'motorcycle' needs iOS 17; the deployment target is iOS 16, so iOS uses
+  // the vehicle glyph available there (Android renders Phosphor).
+  moto: { sfSymbol: 'bicycle', phosphor: 'motorcycle', weight: 'regular' },
+  fuel: { sfSymbol: 'fuelpump', phosphor: 'gas-can', weight: 'regular' },
+  wrench: { sfSymbol: 'wrench.and.screwdriver', phosphor: 'wrench', weight: 'regular' },
+  shield: { sfSymbol: 'shield', phosphor: 'shield', weight: 'regular' },
   planTab: { sfSymbol: 'calendar', phosphor: 'calendar', weight: 'regular' },
   plataTab: { sfSymbol: 'wallet.pass', phosphor: 'wallet', weight: 'regular' },
   plus: { sfSymbol: 'plus', phosphor: 'plus', weight: 'regular' },

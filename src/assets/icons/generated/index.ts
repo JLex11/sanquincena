@@ -16,6 +16,7 @@ import check_regular from './check-regular.svg'
 import clipboard_regular from './clipboard-regular.svg'
 import clock_regular from './clock-regular.svg'
 import credit_card_regular from './credit-card-regular.svg'
+import gas_can_regular from './gas-can-regular.svg'
 import hand_coins_regular from './hand-coins-regular.svg'
 import image_regular from './image-regular.svg'
 import list_bullets_regular from './list-bullets-regular.svg'
@@ -23,10 +24,12 @@ import list_regular from './list-regular.svg'
 import money_regular from './money-regular.svg'
 import monitor_regular from './monitor-regular.svg'
 import moon_regular from './moon-regular.svg'
+import motorcycle_regular from './motorcycle-regular.svg'
 import pencil_regular from './pencil-regular.svg'
 import plus_regular from './plus-regular.svg'
 import receipt_regular from './receipt-regular.svg'
 import repeat_regular from './repeat-regular.svg'
+import shield_regular from './shield-regular.svg'
 import sparkle_regular from './sparkle-regular.svg'
 import sun_regular from './sun-regular.svg'
 import swap_regular from './swap-regular.svg'
@@ -36,6 +39,7 @@ import trend_up_regular from './trend-up-regular.svg'
 import user_regular from './user-regular.svg'
 import wallet_regular from './wallet-regular.svg'
 import warning_regular from './warning-regular.svg'
+import wrench_regular from './wrench-regular.svg'
 import x_regular from './x-regular.svg'
 
 export const phosphorImages = {
@@ -55,11 +59,13 @@ export const phosphorImages = {
   close: x_regular,
   debts: credit_card_regular,
   edit: pencil_regular,
+  fuel: gas_can_regular,
   hoyTab: sun_regular,
   image: image_regular,
   loan: hand_coins_regular,
   menu: list_regular,
   moon: moon_regular,
+  moto: motorcycle_regular,
   movements: swap_regular,
   planTab: calendar_regular,
   plataTab: wallet_regular,
@@ -68,6 +74,7 @@ export const phosphorImages = {
   receivable: money_regular,
   repeat: repeat_regular,
   resumen: trend_up_regular,
+  shield: shield_regular,
   sparkle: sparkle_regular,
   sun: sun_regular,
   system: monitor_regular,
@@ -77,4 +84,5 @@ export const phosphorImages = {
   trash: trash_regular,
   user: user_regular,
   wallet: wallet_regular,
+  wrench: wrench_regular,
 } satisfies Record<IconName, ImageLoader>

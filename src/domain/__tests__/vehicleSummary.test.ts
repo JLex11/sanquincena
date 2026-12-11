@@ -352,3 +352,41 @@ describe('vehicle helpers', () => {
     expect(cleaned[0]?.engineCc).toBeUndefined()
   })
 })
+
+describe('sanitizeVehicles photo and odometer fields', () => {
+  test('keeps only the basename of a photo path', () => {
+    const cleaned = sanitizeVehicles([
+      { id: 'veh-1', createdAtISO: '2026-01-01', photoFileName: '../secretos/foto.png' },
+    ])
+    expect(cleaned[0]?.photoFileName).toBe('foto.png')
+  })
+
+  test('drops a non-string photoFileName', () => {
+    const cleaned = sanitizeVehicles([
+      { id: 'veh-1', createdAtISO: '2026-01-01', photoFileName: 42 },
+    ])
+    expect(cleaned[0]?.photoFileName).toBeUndefined()
+    expect('photoFileName' in (cleaned[0] ?? {})).toBe(false)
+  })
+
+  test('drops a negative currentKm', () => {
+    const cleaned = sanitizeVehicles([{ id: 'veh-1', createdAtISO: '2026-01-01', currentKm: -5 }])
+    expect(cleaned[0]?.currentKm).toBeUndefined()
+    expect('currentKm' in (cleaned[0] ?? {})).toBe(false)
+  })
+
+  test('rounds a valid fractional currentKm', () => {
+    const cleaned = sanitizeVehicles([
+      { id: 'veh-1', createdAtISO: '2026-01-01', currentKm: 12400.6 },
+    ])
+    expect(cleaned[0]?.currentKm).toBe(12401)
+  })
+
+  test('drops a non-numeric currentKm', () => {
+    const cleaned = sanitizeVehicles([
+      { id: 'veh-1', createdAtISO: '2026-01-01', currentKm: 'mucho' },
+    ])
+    expect(cleaned[0]?.currentKm).toBeUndefined()
+    expect('currentKm' in (cleaned[0] ?? {})).toBe(false)
+  })
+})

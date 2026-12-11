@@ -9,7 +9,7 @@ import type {
   VehicleExpenseKind,
   VehicleKind,
 } from './types'
-import { isVehicleDocumentKind } from './vehiclePresets'
+import { isVehicleDocumentKind, VEHICLE_EXPENSE_KIND_LABELS } from './vehiclePresets'
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 
@@ -94,6 +94,17 @@ export function sanitizeVehicles(raw: unknown): Vehicle[] {
         : undefined
     const plate =
       typeof record.plate === 'string' ? normalizePlate(record.plate) || undefined : undefined
+    const photoFileName =
+      typeof record.photoFileName === 'string' && record.photoFileName.trim() !== ''
+        ? record.photoFileName.trim().split(/[\\/]/).pop()?.slice(0, 80)
+        : undefined
+    const currentKm =
+      typeof record.currentKm === 'number' &&
+      Number.isFinite(record.currentKm) &&
+      record.currentKm >= 0 &&
+      record.currentKm <= 2_000_000
+        ? Math.round(record.currentKm)
+        : undefined
     const vehicle: Vehicle = {
       id,
       kind,
@@ -106,6 +117,8 @@ export function sanitizeVehicles(raw: unknown): Vehicle[] {
         : {}),
       ...(year !== undefined ? { year } : {}),
       ...(plate !== undefined ? { plate } : {}),
+      ...(photoFileName !== undefined && photoFileName !== '' ? { photoFileName } : {}),
+      ...(currentKm !== undefined ? { currentKm } : {}),
       ...(engineCc !== undefined ? { engineCc } : {}),
       ...(optionalString(record.color) !== undefined
         ? { color: optionalString(record.color) }
@@ -146,10 +159,42 @@ export interface VehicleDue {
   overdue: boolean
 }
 
+export interface VehicleYearHit {
+  expenseKind: VehicleExpenseKind
+  label: string
+  amount: number
+  dateISO: string
+  day: number
+}
+
+export interface VehicleYearMonth {
+  monthISO: string
+  label: string
+  total: number
+  hits: VehicleYearHit[]
+}
+
+const MONTH_LABELS = [
+  'Ene',
+  'Feb',
+  'Mar',
+  'Abr',
+  'May',
+  'Jun',
+  'Jul',
+  'Ago',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dic',
+] as const
+
 export interface VehicleSummary {
   vehicle: Vehicle
   /** Unpaid document obligations (SOAT, tecno, impuesto), soonest first. */
   documentDues: VehicleDue[]
+  /** Next 12 months of document dues bucketed by month (the year strip). */
+  yearStrip: VehicleYearMonth[]
   /** What to set aside each month so annual payments never surprise. */
   monthlyProvision: number
   spentThisMonth: number
@@ -235,7 +280,7 @@ export function buildVehicleSummary(input: VehicleSummaryInput): VehicleSummary 
       }
     }
     let cursorISO = todayISO
-    for (let attempt = 0; attempt < 4 && due === undefined; attempt += 1) {
+    for (let attempt = 0; attempt < 24 && due === undefined; attempt += 1) {
       const next = nextRuleOccurrence(rule, cursorISO)
       if (next === undefined) break
       const exception = exceptions[keyFor(next)]
@@ -255,6 +300,69 @@ export function buildVehicleSummary(input: VehicleSummaryInput): VehicleSummary 
   documentDues.sort((a, b) => {
     if (a.overdue !== b.overdue) return a.overdue ? -1 : 1
     return a.dueDateISO < b.dueDateISO ? -1 : a.dueDateISO > b.dueDateISO ? 1 : 0
+  })
+
+  // Year strip: the next twelve months bucketed by document due month.
+  const stripMonths: Array<{ year: number; month: number }> = []
+  {
+    let year = Number(todayISO.slice(0, 4))
+    let month = Number(todayISO.slice(5, 7))
+    for (let i = 0; i < 12; i += 1) {
+      stripMonths.push({ year, month })
+      month += 1
+      if (month > 12) {
+        month = 1
+        year += 1
+      }
+    }
+  }
+  const hitsByMonth = new Map<string, VehicleYearHit[]>()
+  for (const rule of rules) {
+    if (!isVehicleDocumentKind(rule.vehicleExpenseKind)) continue
+    const kind = rule.vehicleExpenseKind
+    // Window starts a year back so an occurrence already past but moved by
+    // exception into the future still lands in its effective month below.
+    for (const dateISO of ruleOccurrenceDatesBetween(
+      rule,
+      addDaysISO(todayISO, -370),
+      addDaysISO(todayISO, 366),
+    )) {
+      const key = `${rule.id}:${dateISO}`
+      const exception = exceptions[key]
+      if (exception?.skipped === true || paidKeys[key] === true) continue
+      const remaining = Math.max(
+        0,
+        rule.amount -
+          (input.paidOccurrencePartials?.[key] ?? []).reduce(
+            (sum, partial) => sum + partial.amount,
+            0,
+          ),
+      )
+      if (remaining <= 0) continue
+      const effectiveISO = exception?.overrideDateISO ?? dateISO
+      if (effectiveISO < todayISO) continue
+      const monthISO = effectiveISO.slice(0, 7)
+      const bucket = hitsByMonth.get(monthISO)
+      const hit: VehicleYearHit = {
+        expenseKind: kind,
+        label: VEHICLE_EXPENSE_KIND_LABELS[kind],
+        amount: remaining,
+        dateISO: effectiveISO,
+        day: Number(effectiveISO.slice(8, 10)),
+      }
+      if (bucket !== undefined) bucket.push(hit)
+      else hitsByMonth.set(monthISO, [hit])
+    }
+  }
+  const yearStrip: VehicleYearMonth[] = stripMonths.map(({ year, month }) => {
+    const monthISO = `${year}-${String(month).padStart(2, '0')}`
+    const hits = (hitsByMonth.get(monthISO) ?? []).sort((a, b) => (a.dateISO < b.dateISO ? -1 : 1))
+    return {
+      monthISO,
+      label: MONTH_LABELS[month - 1]!,
+      total: hits.reduce((sum, hit) => sum + hit.amount, 0),
+      hits,
+    }
   })
 
   const monthlyProvision = Math.round(
@@ -278,6 +386,7 @@ export function buildVehicleSummary(input: VehicleSummaryInput): VehicleSummary 
   return {
     vehicle,
     documentDues,
+    yearStrip,
     monthlyProvision,
     spentThisMonth: Math.max(0, netSpent(monthStartISO, todayISO)),
     spentLast12Months: Math.max(0, netSpent(addDaysISO(todayISO, -365), todayISO)),

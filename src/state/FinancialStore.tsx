@@ -1234,6 +1234,12 @@ export function FinancialStoreProvider({
       ) {
         return { ok: false, error: 'El cilindraje no es válido.' }
       }
+      if (
+        input.currentKm !== undefined &&
+        (!Number.isFinite(input.currentKm) || input.currentKm < 0 || input.currentKm > 2_000_000)
+      ) {
+        return { ok: false, error: 'El kilometraje no es válido.' }
+      }
       for (const dateISO of [input.purchaseDateISO, input.licenseExpiryISO]) {
         if (dateISO !== undefined) {
           try {
@@ -1262,6 +1268,10 @@ export function FinancialStoreProvider({
           return prev
         }
         const plate = input.plate !== undefined ? normalizePlate(input.plate) : ''
+        const photoFileName =
+          input.photoFileName !== undefined
+            ? (input.photoFileName.trim().split(/[\\/]/).pop()?.slice(0, 80) ?? '')
+            : ''
         const clean = (value: string | undefined) => (value?.trim() ? { value: value.trim() } : {})
         const vehicle: Vehicle = {
           id: existing?.id ?? generateEntityId('veh'),
@@ -1271,6 +1281,8 @@ export function FinancialStoreProvider({
           ...(clean(input.model).value !== undefined ? { model: clean(input.model).value } : {}),
           ...(input.year !== undefined ? { year: input.year } : {}),
           ...(plate !== '' ? { plate } : {}),
+          ...(photoFileName !== '' ? { photoFileName } : {}),
+          ...(input.currentKm !== undefined ? { currentKm: Math.round(input.currentKm) } : {}),
           ...(input.engineCc !== undefined ? { engineCc: Math.round(input.engineCc) } : {}),
           ...(clean(input.color).value !== undefined ? { color: clean(input.color).value } : {}),
           ...(input.purchaseDateISO !== undefined
