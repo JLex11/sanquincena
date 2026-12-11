@@ -7,7 +7,8 @@
 ## 1. Principios
 
 - **Imperativo y nativo.** Se usa `view.animate` / `view.animateSpring`. No hay `Animated`,
-  `requestAnimationFrame`, CSS ni librerías de animación.
+  CSS ni librerías de animación. Excepciones puntuales con `requestAnimationFrame`: tweens que
+  escriben propiedades imperativamente (`AnimatedHeight` y el total del Resumen).
 - **Solo tokens.** Duraciones y curvas salen de `useTheme().motion`; nunca números sueltos.
 - **Entrar con spring, salir corto.** La entrada frena con spring; la salida es un ease-out breve.
   Se siente vivo al abrir y rápido al cerrar.
@@ -51,7 +52,7 @@
 | `useValuePulse`               | Pulso de escala cuando un valor cambia en el lugar, nunca en el primer render.                                     | `src/components/ui/useValuePulse.ts`        |
 | `AnimatedBadge`               | Badge con entrada, salida que sobrevive un render y pulso de valor.                                                | `src/components/ui/AnimatedBadge.tsx`       |
 | `PerfilPager`                 | Pager continuo de las tabs de Perfil: pan que sigue el dedo, rubber-band y settle con spring, sin scroll nativo horizontal. | `src/screens/profile/PerfilPager.tsx`       |
-| `DebtCardPager` | Wallet vertical de tarjetas de deuda: pan que sigue el dedo, vecinas con peek interpoladas y settle con spring; matemática pura en `debtPagerGesture.ts`. La frontal asentada queda en layout real (top horneado) para que tap, shared element y accesibilidad funcionen. |
+| `DebtCardPager` | Wallet vertical de tarjetas de deuda: pan que sigue el dedo, vecinas apiladas debajo interpoladas y settle nativo en dos fases con flip de z-order en el punto medio; matemática pura en `debtPagerGesture.ts`. La frontal asentada queda en layout real (anclada arriba) para que tap, shared element y accesibilidad funcionen. |
 
 ## 4. Recetas
 

@@ -1,0 +1,54 @@
+> Parte del mapa del proyecto SanQuincena (skill `sanquincena-project-map`). Índice: `../SKILL.md`. Si el código y este texto difieren, gana el código.
+
+## 4. Mapa de navegación
+
+### 4.1 Árbol
+
+```text
+NavigationContainer
+└─ RootStack
+   ├─ Onboarding          ← solo si !initialized && !onboardingDismissed
+   ├─ MainTabs
+   │  ├─ HoyTab    → HoyStack:    HoyHome + ajustes
+   │  ├─ PlanTab   → PlanStack:   PlanHome + línea temporal + deudas + metas + escenarios
+   │  └─ PlataTab  → PlataStack:  MovimientosHome (cuentas, reglas y captura)
+   ├─ PerfilConfig
+   ├─ Prestaciones
+   ├─ PrestacionesConfigSheet
+   ├─ PrestacionDetalleSheet
+   ├─ SalarioNetoSheet
+   ├─ VacacionesSheet
+   ├─ LiquidacionSheet
+   ├─ RespaldoJsonSheet
+   ├─ MetaFormSheet
+   ├─ Asistente
+   ├─ HistorialAsistenteSheet
+   ├─ MovimientoFormSheet
+   ├─ DeudaFormSheet
+   ├─ PorCobrarFormSheet
+   └─ TransferirBolsillosSheet
+```
+
+**Hoy / Plan / Plata.** La app se organiza por pregunta, no por tipo de dato. `ResumenScreen`
+queda como referencia histórica y no se monta: su gráfico se compone en `PlanScreen` y su héroe
+se reemplazó por el disponible de `HoyScreen`. `LineaTemporalScreen` y `DeudasYPorCobrarScreen`
+se reutilizan dentro de `PlanStack`. El `QuickAddFab` de la app tiene tres acciones (registrar,
+escanear, preguntar); la burbuja Android conserva sus cuatro flujos de captura.
+
+Los formularios de alta rápida viven en la **pila raíz** a propósito: el `QuickAddFab` los abre
+desde cualquier pestaña. No los muevas a la pila de una tab.
+
+El overlay Android tiene su propio árbol en el proceso `:quickadd`:
+
+```text
+NavigationContainer
+└─ RootStack
+   ├─ QuickAddOverlayHome   ← menú anclado a la burbuja
+   ├─ MovimientoFormSheet
+   ├─ DeudaFormSheet
+   ├─ PorCobrarFormSheet
+   └─ TransferirBolsillosSheet
+```
+
+Las cuatro hojas son las mismas que usa la app; solo cambia el navigator que las presenta.
+
