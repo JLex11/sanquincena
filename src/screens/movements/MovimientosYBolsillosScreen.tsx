@@ -110,15 +110,15 @@ interface RuleRowProps {
   rule: MovementRule
   pocketLabel: string
   isLast: boolean
-  onEdit: (ruleId: string) => void
+  onOpen: (ruleId: string) => void
 }
 
-const RuleRow = memo(function RuleRow({ rule, pocketLabel, isLast, onEdit }: RuleRowProps) {
+const RuleRow = memo(function RuleRow({ rule, pocketLabel, isLast, onOpen }: RuleRowProps) {
   const { colors, fonts, motion, spacing, typography } = useTheme()
   const rowRef = useRef<ViewRef | null>(null)
-  const onEditRef = useRef(onEdit)
+  const onOpenRef = useRef(onOpen)
   const ruleIdRef = useRef(rule.id)
-  onEditRef.current = onEdit
+  onOpenRef.current = onOpen
   ruleIdRef.current = rule.id
 
   const [tapGesture] = useState(() => new TapGestureRecognizer())
@@ -139,7 +139,7 @@ const RuleRow = memo(function RuleRow({ rule, pocketLabel, isLast, onEdit }: Rul
           })
           .startAnimation(motion.stateChange * 0.45)
       }
-      onEditRef.current(ruleIdRef.current)
+      onOpenRef.current(ruleIdRef.current)
     }
   }, [tapGesture, motion.stateChange])
 
@@ -442,9 +442,9 @@ function MovimientosYBolsillosScreenContent({
     }
   }, [dataSource])
 
-  const editRule = useCallback(
-    (ruleId: string) => rootNavigation.navigate('MovimientoFormSheet', { ruleId }),
-    [rootNavigation],
+  const openRuleDetail = useCallback(
+    (ruleId: string) => navigation.navigate('ReglaDetalle', { ruleId }),
+    [navigation],
   )
   const createPocket = useCallback(
     () => navigation.navigate('ConfigurarBolsilloSheet', undefined),
@@ -873,7 +873,7 @@ function MovimientosYBolsillosScreenContent({
               rule={item.data.rule}
               pocketLabel={item.data.pocketLabel}
               isLast={item.data.isLast}
-              onEdit={editRule}
+              onOpen={openRuleDetail}
             />
             {/* Borde real: sigue el arco exterior; en las uniones se extiende
                 fuera del contenedor y overflow hidden lo recorta. */}

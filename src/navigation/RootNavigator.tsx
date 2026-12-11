@@ -144,6 +144,11 @@ const MovimientoFormSheet = deferredScreen(
     require('../screens/movements/MovimientoFormSheet')
       .MovimientoFormSheet as DeferredScreenComponent,
 )
+const ReglaDetalleScreen = deferredScreen(
+  () =>
+    require('../screens/movements/ReglaDetalleScreen')
+      .ReglaDetalleScreen as DeferredScreenComponent,
+)
 const RespaldoJsonSheet = deferredScreen(
   () =>
     require('../screens/movements/RespaldoJsonSheet').RespaldoJsonSheet as DeferredScreenComponent,
@@ -343,6 +348,11 @@ function PlataStack() {
   return (
     <Plata.Navigator screenOptions={stackOptions}>
       <Plata.Screen name="MovimientosHome" component={MovimientosYBolsillosScreen} />
+      <Plata.Screen
+        name="ReglaDetalle"
+        component={ReglaDetalleScreen}
+        options={{ headerShown: true }}
+      />
       <Plata.Screen
         name="ConfigurarBolsilloSheet"
         component={ConfigurarBolsilloSheet}
