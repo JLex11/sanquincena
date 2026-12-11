@@ -1013,10 +1013,9 @@ export function DeudaDetalleScreen({
             : item.data.isLast
               ? ['bottomLeft', 'bottomRight']
               : []
-      const edgeTop = item.data.isFirst ? radii.lg : 0
-      const edgeBottom = item.data.isLast ? radii.lg : 0
       return (
         <View
+          layout={{ overflow: 'hidden' }}
           style={{
             background: colors.surface,
             cornerRadius: radii.lg,
@@ -1038,6 +1037,7 @@ export function DeudaDetalleScreen({
                 flexDirection: 'row',
                 alignItems: 'center',
                 justifyContent: 'space-between',
+                flexWrap: 'wrap',
                 gap: spacing.sm,
               }}
             >
@@ -1064,7 +1064,8 @@ export function DeudaDetalleScreen({
                 flexDirection: 'row',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                gap: spacing.sm,
+                flexWrap: 'wrap',
+                gap: spacing.xs,
               }}
             >
               <Text
@@ -1073,7 +1074,7 @@ export function DeudaDetalleScreen({
                 fontSize={typography.labelSm.fontSize}
                 lineHeight={typography.labelSm.lineHeight}
               >
-                {`Capital: ${formatCOP(row.principal)}`}
+                {`Cap.: ${formatCOP(row.principal)}`}
               </Text>
               <Text
                 color={row.principal <= 0 ? colors.error : colors.onSurfaceVariant}
@@ -1081,7 +1082,7 @@ export function DeudaDetalleScreen({
                 fontSize={typography.labelSm.fontSize}
                 lineHeight={typography.labelSm.lineHeight}
               >
-                {`Interés: ${formatCOP(row.interest)}`}
+                {`Int.: ${formatCOP(row.interest)}`}
               </Text>
               <Text
                 color={colors.onSurfaceVariant}
@@ -1093,50 +1094,24 @@ export function DeudaDetalleScreen({
               </Text>
             </View>
           </View>
+          {/* Borde real: sigue el arco exterior; en las uniones se extiende
+              fuera del contenedor y overflow hidden lo recorta. */}
           <View
+            isUserInteractionEnabled={false}
             layout={{
               position: 'absolute',
               left: 0,
-              top: edgeTop,
-              bottom: edgeBottom,
-              width: 1,
-            }}
-            style={{ background: colors.outlineVariant }}
-          />
-          <View
-            layout={{
-              position: 'absolute',
               right: 0,
-              top: edgeTop,
-              bottom: edgeBottom,
-              width: 1,
+              top: item.data.isFirst ? 0 : -radii.lg,
+              bottom: item.data.isLast ? 0 : -radii.lg,
+              ...hairlineBorderLayout(1),
             }}
-            style={{ background: colors.outlineVariant }}
+            style={{
+              cornerRadius: radii.lg,
+              maskedCorners,
+              ...hairlineBorderStyle(colors, colors.outlineVariant),
+            }}
           />
-          {item.data.isFirst ? (
-            <View
-              layout={{
-                position: 'absolute',
-                top: 0,
-                left: radii.lg,
-                right: radii.lg,
-                height: 1,
-              }}
-              style={{ background: colors.outlineVariant }}
-            />
-          ) : null}
-          {item.data.isLast ? (
-            <View
-              layout={{
-                position: 'absolute',
-                bottom: 0,
-                left: radii.lg,
-                right: radii.lg,
-                height: 1,
-              }}
-              style={{ background: colors.outlineVariant }}
-            />
-          ) : null}
         </View>
       )
     },

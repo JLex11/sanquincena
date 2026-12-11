@@ -88,7 +88,7 @@ import {
 import { useInbox } from '../../state/InboxStore'
 import { useReceipts } from '../../state/ReceiptStore'
 import { useRecurrence } from '../../state/RecurrenceStore'
-import { useTheme } from '../../theme/tokens'
+import { hairlineBorderLayout, hairlineBorderStyle, useTheme } from '../../theme/tokens'
 import { PayrollSummaryCard } from '../payroll'
 import { CaptureSection } from './CaptureSection'
 import { PendingTransfersCard } from './PendingTransfersCard'
@@ -855,8 +855,6 @@ function MovimientosYBolsillosScreenContent({
             : item.data.isLast
               ? ['bottomLeft', 'bottomRight']
               : []
-      const edgeTop = item.data.isFirst ? radii.lg : 0
-      const edgeBottom = item.data.isLast ? radii.lg : 0
       return (
         <View
           layout={{
@@ -864,6 +862,7 @@ function MovimientosYBolsillosScreenContent({
           }}
         >
           <View
+            layout={{ overflow: 'hidden' }}
             style={{
               background: colors.surface,
               cornerRadius: radii.lg,
@@ -876,50 +875,24 @@ function MovimientosYBolsillosScreenContent({
               isLast={item.data.isLast}
               onEdit={editRule}
             />
+            {/* Borde real: sigue el arco exterior; en las uniones se extiende
+                fuera del contenedor y overflow hidden lo recorta. */}
             <View
+              isUserInteractionEnabled={false}
               layout={{
                 position: 'absolute',
                 left: 0,
-                top: edgeTop,
-                bottom: edgeBottom,
-                width: 1,
-              }}
-              style={{ background: colors.outlineVariant }}
-            />
-            <View
-              layout={{
-                position: 'absolute',
                 right: 0,
-                top: edgeTop,
-                bottom: edgeBottom,
-                width: 1,
+                top: item.data.isFirst ? 0 : -radii.lg,
+                bottom: item.data.isLast ? 0 : -radii.lg,
+                ...hairlineBorderLayout(1),
               }}
-              style={{ background: colors.outlineVariant }}
+              style={{
+                cornerRadius: radii.lg,
+                maskedCorners,
+                ...hairlineBorderStyle(colors, colors.outlineVariant),
+              }}
             />
-            {item.data.isFirst ? (
-              <View
-                layout={{
-                  position: 'absolute',
-                  top: 0,
-                  left: radii.lg,
-                  right: radii.lg,
-                  height: 1,
-                }}
-                style={{ background: colors.outlineVariant }}
-              />
-            ) : null}
-            {item.data.isLast ? (
-              <View
-                layout={{
-                  position: 'absolute',
-                  bottom: 0,
-                  left: radii.lg,
-                  right: radii.lg,
-                  height: 1,
-                }}
-                style={{ background: colors.outlineVariant }}
-              />
-            ) : null}
           </View>
         </View>
       )
