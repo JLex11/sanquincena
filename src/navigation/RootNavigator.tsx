@@ -167,6 +167,11 @@ const TransferirBolsillosSheet = deferredScreen(
     require('../screens/movements/TransferirBolsillosSheet')
       .TransferirBolsillosSheet as DeferredScreenComponent,
 )
+const HistorialSalarialSheet = deferredScreen(
+  () =>
+    require('../screens/payroll/HistorialSalarialSheet')
+      .HistorialSalarialSheet as DeferredScreenComponent,
+)
 const HorasExtraSheet = deferredScreen(
   () => require('../screens/payroll/HorasExtraSheet').HorasExtraSheet as DeferredScreenComponent,
 )
@@ -485,6 +490,11 @@ const RootNavigatorContent = memo(function RootNavigatorContent({
         <Root.Screen
           name="PrestacionesConfigSheet"
           component={PayrollConfigSheet}
+          options={{ ...sheetOptions, presentation: 'modal' }}
+        />
+        <Root.Screen
+          name="HistorialSalarialSheet"
+          component={HistorialSalarialSheet}
           options={{ ...sheetOptions, presentation: 'modal' }}
         />
         <Root.Screen

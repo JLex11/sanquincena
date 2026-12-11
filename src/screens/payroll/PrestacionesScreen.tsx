@@ -215,6 +215,13 @@ export function PrestacionesScreen() {
 
   const profile = view.profile!
   const calculation = view.calculation
+  const historyEntries = view.resolution?.historyEntries ?? []
+  const currentChange = view.resolution?.currentChange
+  const lastHistoryChange = historyEntries[historyEntries.length - 1]
+  const historySubtitle =
+    historyEntries.length === 0 || !lastHistoryChange
+      ? 'Sin registrar'
+      : `${historyEntries.length} ${historyEntries.length === 1 ? 'salario' : 'salarios'} · último desde ${formatSpanishDate(lastHistoryChange.effectiveFromISO, 'short')}`
   const schedule = profile.schedule
   const currentPayments = [
     calculation.current.primaJunio,
@@ -298,7 +305,7 @@ export function PrestacionesScreen() {
                   fontWeight={typography.bodySm.fontWeight}
                   numberOfLines={2}
                 >
-                  {`Salario bruto ${formatCOP(calculation.base.monthlySalary)} · Auxilio ${formatCOP(calculation.base.transportAllowance)}`}
+                  {`Salario bruto ${formatCOP(calculation.base.monthlySalary)} · Auxilio ${formatCOP(calculation.base.transportAllowance)}${currentChange ? ` · desde ${formatSpanishDate(currentChange.effectiveFromISO, 'short')}` : ''}`}
                 </Text>
               </View>
               <Button
@@ -346,6 +353,12 @@ export function PrestacionesScreen() {
                 </Text>
               </View>
             </View>
+            <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+            <OtherCalculationRow
+              title="Historial de salario"
+              detail={historySubtitle}
+              onPress={() => navigation.navigate('HistorialSalarialSheet')}
+            />
           </Card>
 
           {next ? (

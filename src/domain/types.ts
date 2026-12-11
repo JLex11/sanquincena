@@ -530,6 +530,16 @@ export interface PayrollScheduleSettings {
  * optional so documents written before this feature keep loading unchanged.
  * The salary is always resolved to a gross monthly amount before calculating.
  */
+/**
+ * One stretch of the salary history: from `effectiveFromISO` (inclusive) the
+ * monthly salary is `monthlyAmount`, expressed in the profile's
+ * `salaryInputMode` units (gross or net) like `manualMonthlySalary`.
+ */
+export interface PayrollSalaryChange {
+  effectiveFromISO: string
+  monthlyAmount: number
+}
+
 export interface PayrollProfile {
   version: 1
   enabled: boolean
@@ -541,6 +551,13 @@ export interface PayrollProfile {
   manualMonthlySalary?: number
   /** Whether the typed or detected salary is gross or net (take-home). */
   salaryInputMode: 'gross' | 'net'
+  /**
+   * Dated salary stretches, ascending by `effectiveFromISO`. When present
+   * (and non-empty) this is the source of truth for benefits calculations and
+   * each accrual period is prorated across the stretches it spans. Absent or
+   * empty keeps the legacy single-salary behaviour.
+   */
+  salaryHistory?: PayrollSalaryChange[]
   employmentStartISO: string
   employmentStartSource: 'salary' | 'manual'
   /** Average commissions, overtime or habitual bonuses included in the base. */

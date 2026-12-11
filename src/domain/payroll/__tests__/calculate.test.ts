@@ -245,3 +245,170 @@ describe('calculateFinalSettlement', () => {
     expect(result.total).toBe(6_704_310)
   })
 })
+
+describe('salary segments (historial de salario)', () => {
+  const segments = [
+    { fromISO: '2026-01-01', inputAmount: 3_000_000, monthlySalary: 3_000_000 },
+    { fromISO: '2026-04-01', inputAmount: 3_600_000, monthlySalary: 3_600_000 },
+  ]
+
+  test('prorates the June prima across the salary change on 2026-04-01', () => {
+    const result = calculatePayroll(
+      inputs({
+        monthlySalary: 3_600_000,
+        salarySegments: segments,
+        transportAllowanceMode: 'none',
+        asOfISO: '2026-12-31',
+      }),
+    )
+    expect(result.current.primaJunio.daysWorked).toBe(180)
+    expect(result.current.primaJunio.base).toBe(3_300_000)
+    expect(result.current.primaJunio.amount).toBe(1_650_000)
+  })
+
+  test('prorates cesantías and their interest across the salary change', () => {
+    const result = calculatePayroll(
+      inputs({
+        monthlySalary: 3_600_000,
+        salarySegments: segments,
+        transportAllowanceMode: 'none',
+        asOfISO: '2026-12-31',
+      }),
+    )
+    expect(result.current.cesantias.daysWorked).toBe(360)
+    expect(result.current.cesantias.amount).toBe(3_450_000)
+    expect(result.current.intereses.amount).toBe(414_000)
+  })
+
+  test('does not let a future stretch contaminate the amount accrued to date', () => {
+    const result = calculatePayroll(
+      inputs({
+        monthlySalary: 3_000_000,
+        salarySegments: segments,
+        transportAllowanceMode: 'none',
+        asOfISO: '2026-02-28',
+      }),
+    )
+    expect(result.current.primaJunio.accruedToDate).toBe(500_000)
+  })
+
+  test('a single segment equal to monthlySalary reproduces the no-segments result', () => {
+    const withSegment = calculatePayroll(
+      inputs({
+        monthlySalary: 3_000_000,
+        salarySegments: [
+          { fromISO: '2026-01-01', inputAmount: 3_000_000, monthlySalary: 3_000_000 },
+        ],
+        transportAllowanceMode: 'none',
+        asOfISO: '2026-12-31',
+      }),
+    )
+    const withoutSegments = calculatePayroll(
+      inputs({
+        monthlySalary: 3_000_000,
+        transportAllowanceMode: 'none',
+        asOfISO: '2026-12-31',
+      }),
+    )
+    expect(withSegment).toEqual(withoutSegments)
+  })
+
+  test('turns off the transport allowance mid-year when the new salary crosses 2 SMMLV', () => {
+    const result = calculatePayroll(
+      inputs({
+        monthlySalary: 4_000_000,
+        salarySegments: [
+          { fromISO: '2026-01-01', inputAmount: 3_000_000, monthlySalary: 3_000_000 },
+          { fromISO: '2026-07-01', inputAmount: 4_000_000, monthlySalary: 4_000_000 },
+        ],
+        transportAllowanceMode: 'auto',
+        asOfISO: '2026-12-31',
+      }),
+    )
+    // First half at 3,000,000 (≤ 2 SMMLV = 3,501,810 in 2026) keeps the
+    // 249,095 allowance; the second half at 4,000,000 loses it.
+    expect(result.current.primaJunio.base).toBe(3_249_095)
+    expect(result.current.primaJunio.amount).toBe(1_624_548)
+    expect(result.current.primaDiciembre.base).toBe(4_000_000)
+    expect(result.current.primaDiciembre.amount).toBe(2_000_000)
+    expect(result.current.cesantias.amount).toBe(3_624_548)
+    expect(result.current.intereses.amount).toBe(434_946)
+    expect(result.base.transportAllowance).toBe(0)
+  })
+})
+
+describe('calculateFinalSettlement with salary segments', () => {
+  test('prorates prima, cesantías and interest when a change falls inside the period', () => {
+    const result = calculateFinalSettlement({
+      ...inputs({
+        monthlySalary: 3_600_000,
+        salarySegments: [
+          { fromISO: '2026-01-01', inputAmount: 3_000_000, monthlySalary: 3_000_000 },
+          { fromISO: '2026-04-01', inputAmount: 3_600_000, monthlySalary: 3_600_000 },
+        ],
+        transportAllowanceMode: 'none',
+        asOfISO: '2026-06-30',
+      }),
+      endDateISO: '2026-06-30',
+    })
+    expect(result.prima.daysWorked).toBe(180)
+    expect(result.prima.base).toBe(3_300_000)
+    expect(result.prima.amount).toBe(1_650_000)
+    expect(result.cesantias.amount).toBe(1_650_000)
+    expect(result.intereses.amount).toBe(99_000)
+    expect(result.vacations.amount).toBe(900_000)
+    expect(result.total).toBe(4_299_000)
+  })
+})
+
+describe('salary segments: gap and net-year fixes', () => {
+  test('extends the first stretch backwards over the gap before its start', () => {
+    const result = calculatePayroll(
+      inputs({
+        monthlySalary: 3_600_000,
+        salarySegments: [
+          { fromISO: '2026-04-01', inputAmount: 3_000_000, monthlySalary: 3_000_000 },
+          { fromISO: '2026-06-01', inputAmount: 3_600_000, monthlySalary: 3_600_000 },
+        ],
+        transportAllowanceMode: 'none',
+        employmentStartISO: '2026-01-01',
+        asOfISO: '2026-12-31',
+      }),
+    )
+    // Jan–May at the first recorded salary (150 days), June at the second (30).
+    expect(result.current.primaJunio.daysWorked).toBe(180)
+    expect(result.current.primaJunio.base).toBe(3_100_000)
+    expect(result.current.primaJunio.amount).toBe(1_550_000)
+  })
+
+  test('grosses up net stretches with the accrual year parameters, not the stretch start year', () => {
+    const netAmount = 2_800_000
+    const gross2026 = estimateGrossFromNet({
+      netAmount,
+      variableMonthlyPay: 0,
+      parameters: params2026,
+      transportAllowanceMode: 'auto',
+    })
+    const gross2025 = estimateGrossFromNet({
+      netAmount,
+      variableMonthlyPay: 0,
+      parameters: resolvePayrollParameters(2025).parameters,
+      transportAllowanceMode: 'auto',
+    })
+    expect(gross2026).not.toBe(gross2025)
+    const result = calculatePayroll(
+      inputs({
+        monthlySalary: gross2026,
+        salaryInputMode: 'net',
+        salarySegments: [
+          { fromISO: '2025-04-01', inputAmount: netAmount, monthlySalary: gross2025 },
+        ],
+        transportAllowanceMode: 'auto',
+        employmentStartISO: '2025-04-01',
+        asOfISO: '2026-12-31',
+      }),
+    )
+    // Full 2026 at the 2026 gross-up (plus 2026 transport allowance).
+    expect(result.current.cesantias.base).toBe(gross2026 + params2026.transportAllowance)
+  })
+})

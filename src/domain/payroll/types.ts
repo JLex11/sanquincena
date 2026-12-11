@@ -118,9 +118,33 @@ export interface PayrollCalculation {
   warnings: PayrollWarning[]
 }
 
-export interface PayrollInputs {
-  /** Gross ordinary monthly salary, before deductions. */
+/**
+ * One dated stretch of gross monthly salary handed to the calculator. Past
+ * accrual periods are prorated across the segments they overlap; the segment
+ * active at `asOfISO` must match `PayrollInputs.monthlySalary`.
+ */
+export interface PayrollSalarySegment {
+  fromISO: string
+  /** Amount in the profile's input units (gross or net), as typed/detected. */
+  inputAmount: number
+  /** Gross monthly salary for this stretch. */
   monthlySalary: number
+}
+
+export interface PayrollInputs {
+  /** Gross ordinary monthly salary, before deductions (the stretch active at asOfISO). */
+  monthlySalary: number
+  /**
+   * Dated gross stretches. Optional for backwards compatibility: single-salary
+   * callers (chat fallback, tests) omit it and get one stretch.
+   */
+  salarySegments?: PayrollSalarySegment[]
+  /**
+   * Units of `salarySegments[].inputAmount`. When 'net', each stretch is
+   * grossed up with the parameters of the accrual year being calculated;
+   * defaults to 'gross' for callers that only carry gross stretches.
+   */
+  salaryInputMode?: 'gross' | 'net'
   /** Average commissions, overtime or habitual bonuses included in the base. */
   variableMonthlyPay: number
   employmentStartISO: string

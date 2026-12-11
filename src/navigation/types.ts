@@ -72,6 +72,7 @@ export type RootStackParamList = {
   TransferirBolsillosSheet: { prefill?: TransferHandoffPrefill } | undefined
   Prestaciones: undefined
   PrestacionesConfigSheet: { firstRun?: boolean } | undefined
+  HistorialSalarialSheet: { prefillAmount?: number; prefillFromISO?: string } | undefined
   PrestacionDetalleSheet: { periodKey: string }
   SalarioNetoSheet: undefined
   VacacionesSheet: undefined

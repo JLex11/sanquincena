@@ -125,4 +125,50 @@ describe('normalizePayrollProfile', () => {
     })
     expect(normalized?.scheduled).toEqual([])
   })
+
+  test('keeps a valid salary history sorted ascending', () => {
+    const normalized = normalizePayrollProfile({
+      ...validProfile(),
+      salaryHistory: [
+        { effectiveFromISO: '2026-04-01', monthlyAmount: 3_600_000 },
+        { effectiveFromISO: '2026-01-01', monthlyAmount: 3_000_000 },
+      ],
+    })
+    expect(normalized?.salaryHistory).toEqual([
+      { effectiveFromISO: '2026-01-01', monthlyAmount: 3_000_000 },
+      { effectiveFromISO: '2026-04-01', monthlyAmount: 3_600_000 },
+    ])
+  })
+
+  test('filters corrupt salary history entries without losing the profile', () => {
+    const normalized = normalizePayrollProfile({
+      ...validProfile(),
+      salaryHistory: [
+        { effectiveFromISO: 'not-a-date', monthlyAmount: 3_000_000 },
+        { effectiveFromISO: '2026-02-01', monthlyAmount: 0 },
+        { effectiveFromISO: '2026-03-01', monthlyAmount: -100 },
+        'junk',
+        { effectiveFromISO: '2026-01-01', monthlyAmount: 3_000_000 },
+      ],
+    })
+    expect(normalized).not.toBeUndefined()
+    expect(normalized?.employmentStartISO).toBe('2026-01-01')
+    expect(normalized?.salaryHistory).toEqual([
+      { effectiveFromISO: '2026-01-01', monthlyAmount: 3_000_000 },
+    ])
+  })
+
+  test('omits the salary history when every entry is corrupt', () => {
+    const normalized = normalizePayrollProfile({
+      ...validProfile(),
+      salaryHistory: [{ effectiveFromISO: '2026-02-31', monthlyAmount: 0 }],
+    })
+    expect(normalized).not.toBeUndefined()
+    expect(normalized?.salaryHistory).toBeUndefined()
+  })
+
+  test('leaves salaryHistory undefined when the profile has none', () => {
+    const normalized = normalizePayrollProfile(validProfile())
+    expect(normalized?.salaryHistory).toBeUndefined()
+  })
 })

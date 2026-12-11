@@ -24,6 +24,7 @@ import type {
   MovementRule,
   OccurrenceException,
   PayrollProfile,
+  PayrollSalaryChange,
   Pocket,
   PocketId,
   ProjectionResult,
@@ -236,6 +237,8 @@ export interface FinancialStoreActions {
 
   /** Creates or updates the local employment profile. */
   savePayroll: (patch: Partial<PayrollProfile>) => PayrollProfile | null
+  /** Replaces the dated salary history; mirrors the current stretch into manualMonthlySalary. */
+  saveSalaryHistory: (entries: ReadonlyArray<PayrollSalaryChange>) => void
   /** Merges one schedule toggle against the latest profile (avoids stale closures). */
   patchPayrollSchedule: (patch: Partial<PayrollProfile['schedule']>) => void
   /** Creates, updates or removes the prima/intereses rules for the next months. */

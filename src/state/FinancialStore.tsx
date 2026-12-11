@@ -40,6 +40,7 @@ import {
 } from '../domain/occurrencePayment'
 import { isPayrollRule, normalizePayrollProfile } from '../domain/payroll/normalize'
 import { buildPayrollInputs } from '../domain/payroll/resolve'
+import { salaryChangeAt, sanitizeSalaryChanges } from '../domain/payroll/salaryHistory'
 import { buildPayrollSchedulePlan } from '../domain/payroll/schedule'
 import {
   applyPocketDeltas,
@@ -81,6 +82,7 @@ import type {
   MovementRule,
   OccurrenceException,
   PayrollProfile,
+  PayrollSalaryChange,
   Pocket,
   PocketId,
   ProjectionResult,
@@ -1908,6 +1910,7 @@ export function FinancialStoreProvider({
           salaryMode: 'manual',
           salaryRuleIds: [],
           salaryInputMode: 'gross',
+          salaryHistory: [],
           employmentStartISO: todayISO,
           employmentStartSource: 'manual',
           variableMonthlyPay: 0,
@@ -1936,6 +1939,33 @@ export function FinancialStoreProvider({
         return { ...prev, initialized: true, payroll: merged }
       })
       return saved
+    },
+    [commitState, todayISO],
+  )
+
+  /**
+   * Replaces the dated salary history against the latest profile. The manual
+   * salary mirror follows the stretch in force today so legacy readers (chat
+   * fallback, older backups) keep seeing the current salary.
+   */
+  const saveSalaryHistory = useCallback(
+    (entries: ReadonlyArray<PayrollSalaryChange>): void => {
+      commitState((prev) => {
+        if (!prev.payroll) return prev
+        const clean = sanitizeSalaryChanges([...entries])
+        const current = salaryChangeAt(clean, todayISO) ?? clean[0]
+        const merged = normalizePayrollProfile(
+          {
+            ...prev.payroll,
+            salaryHistory: clean.length > 0 ? clean : [],
+            manualMonthlySalary: current?.monthlyAmount ?? prev.payroll.manualMonthlySalary,
+            updatedAtISO: todayISO,
+          },
+          todayISO,
+        )
+        if (!merged) return prev
+        return { ...prev, payroll: merged }
+      })
     },
     [commitState, todayISO],
   )
@@ -2242,6 +2272,7 @@ export function FinancialStoreProvider({
       archivePocket,
       restorePocket,
       savePayroll,
+      saveSalaryHistory,
       patchPayrollSchedule,
       syncPayrollSchedule,
       clearPayroll,
@@ -2307,6 +2338,7 @@ export function FinancialStoreProvider({
       archivePocket,
       restorePocket,
       savePayroll,
+      saveSalaryHistory,
       patchPayrollSchedule,
       syncPayrollSchedule,
       clearPayroll,

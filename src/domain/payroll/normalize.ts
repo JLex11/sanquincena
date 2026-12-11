@@ -5,6 +5,7 @@ import type {
   PayrollProfile,
   PayrollScheduledRule,
 } from '../types'
+import { sanitizeSalaryChanges } from './salaryHistory'
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 const YEAR_KEY = /^\d{4}$/
@@ -132,6 +133,16 @@ function normalizeScheduled(raw: unknown): PayrollScheduledRule[] {
   return [...byPeriod.values()].sort((a, b) => a.dateISO.localeCompare(b.dateISO))
 }
 
+function normalizeSalaryHistory(raw: unknown): PayrollProfile['salaryHistory'] {
+  if (!Array.isArray(raw)) return undefined
+  const candidates = raw.filter(isRecord).map((entry) => ({
+    effectiveFromISO: entry.effectiveFromISO as string,
+    monthlyAmount: entry.monthlyAmount as number,
+  }))
+  const clean = sanitizeSalaryChanges(candidates)
+  return clean.length > 0 ? clean : undefined
+}
+
 function normalizeScheduleSettings(raw: unknown): PayrollProfile['schedule'] {
   const record = isRecord(raw) ? raw : {}
   return {
@@ -166,6 +177,7 @@ export function normalizePayrollProfile(
         ),
       ]
     : []
+  const salaryHistory = normalizeSalaryHistory(raw.salaryHistory)
   const transportMode =
     raw.transportAllowanceMode === 'manual' || raw.transportAllowanceMode === 'none'
       ? raw.transportAllowanceMode
@@ -180,6 +192,7 @@ export function normalizePayrollProfile(
       ? { manualMonthlySalary: optionalNonNegative(raw.manualMonthlySalary) }
       : {}),
     salaryInputMode,
+    ...(salaryHistory !== undefined ? { salaryHistory } : {}),
     employmentStartISO: raw.employmentStartISO,
     employmentStartSource: raw.employmentStartSource === 'salary' ? 'salary' : 'manual',
     variableMonthlyPay: nonNegative(raw.variableMonthlyPay),

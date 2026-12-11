@@ -34,7 +34,7 @@ function minISO(a: string, b: string): string {
  * 30 days. A partial month counts its calendar days, capped at 30. This avoids
  * overstating benefits for mid-month or mid-semester hires in 31-day months.
  */
-function laborDaysBetween(startISO: string, endISO: string): number {
+export function laborDaysBetween(startISO: string, endISO: string): number {
   if (startISO > endISO) return 0
   const startYear = Number(startISO.slice(0, 4))
   const startMonth = Number(startISO.slice(5, 7))

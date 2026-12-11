@@ -285,6 +285,49 @@ describe('backup', () => {
     }
   })
 
+  test('round-trips payroll salaryHistory stretches through export/import', () => {
+    const state = createEmptyFinancialState(TODAY)
+    state.initialized = true
+    state.payroll = {
+      version: 1,
+      enabled: true,
+      salaryMode: 'manual',
+      salaryRuleIds: [],
+      manualMonthlySalary: 3_000_000,
+      salaryInputMode: 'gross',
+      salaryHistory: [
+        { effectiveFromISO: '2026-01-01', monthlyAmount: 3_000_000 },
+        { effectiveFromISO: '2026-04-01', monthlyAmount: 3_600_000 },
+      ],
+      employmentStartISO: '2026-01-01',
+      employmentStartSource: 'manual',
+      variableMonthlyPay: 0,
+      transportAllowanceMode: 'none',
+      vacationTakenByYear: {},
+      vacationCarryoverDays: 0,
+      parametersOverrides: {},
+      cesantiasAcknowledged: {},
+      dismissedPeriodKeys: [],
+      schedule: {
+        prima: true,
+        intereses: true,
+        cesantiasReminder: true,
+        pocketId: OPERATING_POCKET_ID,
+      },
+      scheduled: [],
+      createdAtISO: TODAY,
+      updatedAtISO: TODAY,
+    }
+    const roundTrip = importBackupJson(exportBackupJson(state))
+    expect(roundTrip.ok).toBe(true)
+    if (roundTrip.ok) {
+      expect(roundTrip.state.payroll?.salaryHistory).toEqual([
+        { effectiveFromISO: '2026-01-01', monthlyAmount: 3_000_000 },
+        { effectiveFromISO: '2026-04-01', monthlyAmount: 3_600_000 },
+      ])
+    }
+  })
+
   test('round-trips a v3 state with dynamic pockets, per-pocket deltas and preferences', () => {
     const state = createDynamicPocketState()
     const prefs: AppPreferences = {

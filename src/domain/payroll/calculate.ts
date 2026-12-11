@@ -2,6 +2,7 @@ import { addDaysISO } from '../format'
 import type { PayrollParametersOverride } from '../types'
 import { fspRateForIbc, resolvePayrollParameters, transportAllowanceFor } from './parameters'
 import {
+  laborDaysBetween,
   payoutPeriodFor,
   semesterForDate,
   semesterPeriod,
@@ -19,6 +20,8 @@ import type {
   PayrollLegalParameters,
   PayrollPayout,
   PayrollPayoutConcept,
+  PayrollPeriod,
+  PayrollSalarySegment,
   PayrollWarning,
   PayrollWarningCode,
   VacationAccrual,
@@ -31,7 +34,11 @@ function safeAmount(value: number | undefined): number {
   return value !== undefined && Number.isFinite(value) ? Math.max(0, value) : 0
 }
 
-function resolvedTransport(inputs: PayrollInputs, parameters: PayrollLegalParameters): number {
+function resolvedTransport(
+  inputs: PayrollInputs,
+  parameters: PayrollLegalParameters,
+  monthlySalary: number = inputs.monthlySalary,
+): number {
   switch (inputs.transportAllowanceMode) {
     case 'none':
       return 0
@@ -39,9 +46,130 @@ function resolvedTransport(inputs: PayrollInputs, parameters: PayrollLegalParame
       return safeAmount(inputs.manualTransportAllowance)
     case 'auto':
       return transportAllowanceFor(
-        safeAmount(inputs.monthlySalary) + safeAmount(inputs.variableMonthlyPay),
+        safeAmount(monthlySalary) + safeAmount(inputs.variableMonthlyPay),
         parameters,
       )
+  }
+}
+
+/** Prestaciones base (salary + variable + transport) for one gross salary stretch. */
+function baseForSalary(
+  monthlySalary: number,
+  inputs: PayrollInputs,
+  parameters: PayrollLegalParameters,
+): number {
+  return (
+    safeAmount(monthlySalary) +
+    safeAmount(inputs.variableMonthlyPay) +
+    resolvedTransport(inputs, parameters, monthlySalary)
+  )
+}
+
+/**
+ * Gross salary of one stretch for the accrual year being calculated. In net
+ * mode the typed amount is grossed up with THAT year's parameters (not the
+ * year the stretch started), so a stretch crossing a year boundary uses each
+ * year's legal values for its own accrual.
+ */
+function grossSegmentSalary(
+  segment: PayrollSalarySegment,
+  inputs: PayrollInputs,
+  parameters: PayrollLegalParameters,
+): number {
+  if (inputs.salaryInputMode !== 'net') return segment.monthlySalary
+  return estimateGrossFromNet({
+    netAmount: segment.inputAmount,
+    variableMonthlyPay: inputs.variableMonthlyPay,
+    monthlyWithholding: inputs.monthlyWithholding,
+    parameters,
+    transportAllowanceMode: inputs.transportAllowanceMode,
+    manualTransportAllowance: inputs.manualTransportAllowance,
+  })
+}
+
+function salarySegmentsOf(inputs: PayrollInputs): PayrollSalarySegment[] {
+  const segments = (inputs.salarySegments ?? [])
+    .filter((segment) => segment.inputAmount > 0 || segment.monthlySalary > 0)
+    .sort((a, b) => a.fromISO.localeCompare(b.fromISO))
+  if (segments.length > 0) return segments
+  return [
+    {
+      fromISO: '0001-01-01',
+      inputAmount: inputs.monthlySalary,
+      monthlySalary: inputs.monthlySalary,
+    },
+  ]
+}
+
+interface AccrualSlice {
+  /** Labor days inside the period up to the cutoff, across salary stretches. */
+  days: number
+  /** Sum of base × days over the stretches (divide by 360 to accrue). */
+  weightedSum: number
+  /** Time-weighted average base over the worked days. */
+  weightedBase: number
+}
+
+/**
+ * Accrues a period up to `cutoffISO`, prorating across salary stretches
+ * (the first stretch covers any gap before its start).
+ * Labor days come from the same 360-day convention as `workedDays`; the
+ * slice total is reconciled to it so a single stretch reproduces the legacy
+ * `base × days / 360` exactly.
+ */
+function accrueWithin(
+  inputs: PayrollInputs,
+  period: PayrollPeriod,
+  cutoffISO: string,
+  parameters: PayrollLegalParameters,
+): AccrualSlice {
+  const currentBase = baseForSalary(inputs.monthlySalary, inputs, parameters)
+  const startBound =
+    period.startISO > inputs.employmentStartISO ? period.startISO : inputs.employmentStartISO
+  const endBound = period.endISO < cutoffISO ? period.endISO : cutoffISO
+  if (startBound > endBound) return { days: 0, weightedSum: 0, weightedBase: currentBase }
+
+  const segments = salarySegmentsOf(inputs)
+  const parts: { days: number; base: number }[] = []
+  for (let i = 0; i < segments.length; i += 1) {
+    const segment = segments[i]!
+    const next = segments[i + 1]
+    // The first stretch extends backwards to the period start: days before
+    // the earliest recorded change accrue at that first recorded salary.
+    const segStart =
+      i === 0 ? startBound : segment.fromISO > startBound ? segment.fromISO : startBound
+    let segEnd = endBound
+    if (next) {
+      const dayBeforeNext = addDaysISO(next.fromISO, -1)
+      if (dayBeforeNext < segEnd) segEnd = dayBeforeNext
+    }
+    if (segStart > segEnd) continue
+    parts.push({
+      days: laborDaysBetween(segStart, segEnd),
+      base: baseForSalary(grossSegmentSalary(segment, inputs, parameters), inputs, parameters),
+    })
+  }
+  if (parts.length === 0) return { days: 0, weightedSum: 0, weightedBase: currentBase }
+
+  const totalWorked = workedDays({
+    period,
+    employmentStartISO: inputs.employmentStartISO,
+    asOfISO: cutoffISO,
+  })
+  let diff = totalWorked - parts.reduce((sum, part) => sum + part.days, 0)
+  for (let i = parts.length - 1; i >= 0 && diff !== 0; i -= 1) {
+    const part = parts[i]!
+    const adjust = diff > 0 ? diff : Math.max(diff, -part.days)
+    part.days += adjust
+    diff -= adjust
+  }
+
+  const days = parts.reduce((sum, part) => sum + part.days, 0)
+  const weightedSum = parts.reduce((sum, part) => sum + part.base * part.days, 0)
+  return {
+    days,
+    weightedSum,
+    weightedBase: days > 0 ? Math.round(weightedSum / days) : currentBase,
   }
 }
 
@@ -52,30 +180,20 @@ function payoutFor(
 ): PayrollPayout {
   const periodInfo = payoutPeriodFor(concept, year)
   const { parameters } = resolvePayrollParameters(year, inputs.parametersOverrides)
-  const base =
-    safeAmount(inputs.monthlySalary) +
-    safeAmount(inputs.variableMonthlyPay) +
-    resolvedTransport(inputs, parameters)
-  const projectedDays = workedDays({
-    period: periodInfo.accrual,
-    employmentStartISO: inputs.employmentStartISO,
-    asOfISO: periodInfo.accrual.endISO,
-  })
-  const accruedDays = workedDays({
-    period: periodInfo.accrual,
-    employmentStartISO: inputs.employmentStartISO,
-    asOfISO: inputs.asOfISO,
-  })
+  const projected = accrueWithin(inputs, periodInfo.accrual, periodInfo.accrual.endISO, parameters)
+  const accrued = accrueWithin(inputs, periodInfo.accrual, inputs.asOfISO, parameters)
+  const base = projected.weightedBase
+  const projectedDays = projected.days
   const rate = parameters.cesantiasInterestRate
 
   let amount = 0
   let accruedToDate = 0
   if (concept === 'intereses') {
-    amount = Math.round(((base * projectedDays) / 360) * ((projectedDays * rate) / 360))
-    accruedToDate = Math.round(((base * accruedDays) / 360) * ((accruedDays * rate) / 360))
+    amount = Math.round(((projected.weightedSum / 360) * (projectedDays * rate)) / 360)
+    accruedToDate = Math.round(((accrued.weightedSum / 360) * (accrued.days * rate)) / 360)
   } else {
-    amount = Math.round((base * projectedDays) / 360)
-    accruedToDate = Math.round((base * accruedDays) / 360)
+    amount = Math.round(projected.weightedSum / 360)
+    accruedToDate = Math.round(accrued.weightedSum / 360)
   }
 
   return {
@@ -366,17 +484,10 @@ export function calculateFinalSettlement(inputs: FinalSettlementInput): FinalSet
   const endYear = yearFromISO(endDateISO)
   const resolved = resolvePayrollParameters(endYear, inputs.parametersOverrides)
   const parameters = resolved.parameters
-  const base =
-    safeAmount(inputs.monthlySalary) +
-    safeAmount(inputs.variableMonthlyPay) +
-    resolvedTransport(inputs, parameters)
 
   const primaPeriod = semesterPeriod(endYear, semesterForDate(endDateISO))
-  const primaDays = workedDays({
-    period: primaPeriod,
-    employmentStartISO: inputs.employmentStartISO,
-    asOfISO: endDateISO,
-  })
+  const primaSlice = accrueWithin(inputs, primaPeriod, endDateISO, parameters)
+  const primaDays = primaSlice.days
   const prima: PayrollPayout = {
     concept: 'prima_junio',
     periodKey: `liquidacion-prima-${endDateISO}`,
@@ -386,21 +497,18 @@ export function calculateFinalSettlement(inputs: FinalSettlementInput): FinalSet
     payDateISO: endDateISO,
     daysWorked: primaDays,
     totalDays: primaPeriod.totalDays,
-    base,
-    amount: Math.round((base * primaDays) / 360),
-    accruedToDate: Math.round((base * primaDays) / 360),
+    base: primaSlice.weightedBase,
+    amount: Math.round(primaSlice.weightedSum / 360),
+    accruedToDate: Math.round(primaSlice.weightedSum / 360),
     affectsCash: true,
   }
 
   const cesantiasPeriod = yearPeriod(endYear)
-  const cesantiasDays = workedDays({
-    period: cesantiasPeriod,
-    employmentStartISO: inputs.employmentStartISO,
-    asOfISO: endDateISO,
-  })
-  const cesantiasAmount = Math.round((base * cesantiasDays) / 360)
+  const cesantiasSlice = accrueWithin(inputs, cesantiasPeriod, endDateISO, parameters)
+  const cesantiasDays = cesantiasSlice.days
+  const cesantiasAmount = Math.round(cesantiasSlice.weightedSum / 360)
   const interesesAmount = Math.round(
-    ((base * cesantiasDays) / 360) * ((cesantiasDays * parameters.cesantiasInterestRate) / 360),
+    ((cesantiasSlice.weightedSum / 360) * (cesantiasDays * parameters.cesantiasInterestRate)) / 360,
   )
   const cesantias: PayrollPayout = {
     concept: 'cesantias',
@@ -411,7 +519,7 @@ export function calculateFinalSettlement(inputs: FinalSettlementInput): FinalSet
     payDateISO: endDateISO,
     daysWorked: cesantiasDays,
     totalDays: cesantiasPeriod.totalDays,
-    base,
+    base: cesantiasSlice.weightedBase,
     amount: cesantiasAmount,
     accruedToDate: cesantiasAmount,
     affectsCash: true,
@@ -425,7 +533,7 @@ export function calculateFinalSettlement(inputs: FinalSettlementInput): FinalSet
     payDateISO: endDateISO,
     daysWorked: cesantiasDays,
     totalDays: cesantiasPeriod.totalDays,
-    base,
+    base: cesantiasSlice.weightedBase,
     amount: interesesAmount,
     accruedToDate: interesesAmount,
     affectsCash: true,
