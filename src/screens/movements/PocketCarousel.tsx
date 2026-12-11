@@ -7,15 +7,22 @@ import {
   View,
   type ViewRef,
 } from 'nitro-ui-renderer'
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Icon, type IconName } from '../../assets/icons'
 import { Card } from '../../components/ui'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { formatCOP } from '../../domain/format'
 import { isOperatingPocket, maskedPocketAccountRef } from '../../domain/pockets'
 import type { Pocket, PocketId } from '../../domain/types'
-import { useTheme } from '../../theme/tokens'
+import { hairlineBorderLayout, hairlineBorderStyle, useTheme } from '../../theme/tokens'
 
 const CARD_WIDTH = 272
+/** Decorative circle at the panel footer; the whole card stays the press target. */
+const CIRCLE_SIZE = 28
+/** Pill inner padding, like Badge sm: control geometry, not layout spacing. */
+const PILL_VERTICAL_PADDING = 3
+/** Hairline frame between the full-bleed panel and the outer card border. */
+const PANEL_EDGE_INSET = 1
 
 export interface PocketCarouselProps {
   pockets: readonly Pocket[]
@@ -25,15 +32,20 @@ export interface PocketCarouselProps {
   showRate?: boolean
 }
 
+type PocketTone = 'operating' | 'neutral'
+
 interface PocketCardData {
   kind: 'pocket'
   pocketId: PocketId
   title: string
-  caption: string
+  headerLabel: string
+  headerIcon: IconName
+  pillLabel?: string
+  /** Masked account reference shown under the title (advanced mode only). */
   accountLabel?: string
   balance: number
   footer: string
-  isYield: boolean
+  tone: PocketTone
   isLast: boolean
 }
 
@@ -52,6 +64,121 @@ function ratePercentLabel(rateEA: number): string {
   return Number((rateEA * 100).toFixed(2)).toString()
 }
 
+/**
+ * Outline pill on the header strip: the pocket rate in advanced mode (or the
+ * masked account reference in simple mode, where rates stay hidden).
+ */
+function RatePill({ label }: { label: string }) {
+  const { colors, fonts, radii, spacing, typography } = useTheme()
+  return (
+    <View
+      layout={{
+        ...hairlineBorderLayout(1),
+        paddingHorizontal: spacing.sm,
+        paddingVertical: PILL_VERTICAL_PADDING,
+      }}
+      style={{
+        background: 'transparent',
+        cornerRadius: radii.full,
+        ...hairlineBorderStyle(colors, colors.outlineVariant),
+      }}
+    >
+      <Text
+        color={colors.onSurfaceVariant}
+        font={label.includes('%') ? fonts.tabularBold : undefined}
+        fontSize={typography.labelSm.fontSize}
+        lineHeight={typography.labelSm.lineHeight}
+        fontWeight={typography.labelSm.fontWeight}
+        numberOfLines={1}
+      >
+        {label}
+      </Text>
+    </View>
+  )
+}
+
+function CardHeader({
+  icon,
+  label,
+  pillLabel,
+}: {
+  icon: IconName
+  label: string
+  pillLabel?: string
+}) {
+  const { colors, spacing, typography } = useTheme()
+  return (
+    <View
+      layout={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: spacing.md,
+        paddingHorizontal: spacing.md,
+      }}
+    >
+      <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
+        <Icon
+          name={icon}
+          layout={{ width: 16, height: 16 }}
+          style={{ tintColor: colors.onSurfaceVariant }}
+        />
+        <Text
+          color={colors.onSurface}
+          fontSize={typography.labelMd.fontSize}
+          lineHeight={typography.labelMd.lineHeight}
+          fontWeight={typography.labelMd.fontWeight}
+          numberOfLines={1}
+        >
+          {label}
+        </Text>
+      </View>
+      {pillLabel !== undefined ? <RatePill label={pillLabel} /> : null}
+    </View>
+  )
+}
+
+/**
+ * Folder-style inner panel, full-bleed: its sides and bottom meet the outer
+ * card edges, so it shares the card radius; its content keeps its own inset.
+ */
+function PocketPanel({ background, children }: { background: string; children: ReactNode }) {
+  const { radii, spacing } = useTheme()
+  return (
+    <View
+      layout={{
+        flex: 1,
+        paddingVertical: spacing.md,
+        paddingHorizontal: spacing.lg,
+        justifyContent: 'space-between',
+      }}
+      style={{ background, cornerRadius: radii.lg }}
+    >
+      {children}
+    </View>
+  )
+}
+
+/** Visual affordance only: never a press target of its own. */
+function PanelCircle({ icon, tint }: { icon: IconName; tint: string }) {
+  const { colors, radii } = useTheme()
+  return (
+    <View
+      isUserInteractionEnabled={false}
+      layout={{
+        ...hairlineBorderLayout(1),
+        width: CIRCLE_SIZE,
+        height: CIRCLE_SIZE,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+      style={{ cornerRadius: radii.full, ...hairlineBorderStyle(colors, tint) }}
+    >
+      <Icon name={icon} layout={{ width: 14, height: 14 }} style={{ tintColor: tint }} />
+    </View>
+  )
+}
+
 function PocketCard({
   data,
   width,
@@ -67,15 +194,38 @@ function PocketCard({
 }) {
   const { colors, fonts, spacing, typography } = useTheme()
   const cardRef = useRef<ViewRef | null>(null)
-  const balanceColor = data.isYield
-    ? colors.primary
-    : data.balance < 0
-      ? colors.error
+  // A negative balance is a real warning state: it overrides the tonal panel.
+  const isNegative = data.balance < 0
+  const panelBackground = isNegative
+    ? colors.errorContainer
+    : data.tone === 'operating'
+      ? colors.primaryContainer
+      : colors.surfaceContainerLow
+  const panelText = isNegative
+    ? colors.onErrorContainer
+    : data.tone === 'operating'
+      ? colors.onPrimaryContainer
       : colors.onSurface
+  const panelMeta = isNegative
+    ? colors.onErrorContainer
+    : data.tone === 'operating'
+      ? colors.onPrimaryContainer
+      : colors.onSurfaceVariant
+
+  const accessibilityLabel = [
+    `Bolsillo ${data.title}`,
+    formatCOP(data.balance),
+    data.headerLabel,
+    data.pillLabel,
+    data.accountLabel,
+    data.footer,
+  ]
+    .filter(Boolean)
+    .join('. ')
 
   useAccessibility(
     cardRef,
-    `Bolsillo ${data.title}. ${formatCOP(data.balance)}. ${data.caption}. ${data.footer}. Configurar bolsillo.`,
+    `${accessibilityLabel}. Configurar bolsillo.`,
     'button',
     true,
     false,
@@ -85,51 +235,67 @@ function PocketCard({
   return (
     <Card
       variant="surface"
-      padding={spacing.lg}
+      padding={PANEL_EDGE_INSET}
       onPress={() => onSelect(data.pocketId)}
       viewRef={cardRef}
-      layout={{ width, height, justifyContent: 'space-between', marginRight }}
+      layout={{ width, height, marginRight, gap: spacing.sm, paddingTop: spacing.md }}
     >
-      <View layout={{ gap: spacing.xxs }}>
+      <CardHeader icon={data.headerIcon} label={data.headerLabel} pillLabel={data.pillLabel} />
+
+      <PocketPanel background={panelBackground}>
+        <View layout={{ gap: spacing.xxs }}>
+          <Text
+            color={panelText}
+            fontSize={typography.titleMd.fontSize}
+            lineHeight={typography.titleMd.lineHeight}
+            fontWeight={typography.titleMd.fontWeight}
+            numberOfLines={1}
+          >
+            {data.title}
+          </Text>
+          {data.accountLabel !== undefined ? (
+            <Text
+              color={panelMeta}
+              fontSize={typography.bodySm.fontSize}
+              lineHeight={typography.bodySm.lineHeight}
+              fontWeight={typography.bodySm.fontWeight}
+              numberOfLines={1}
+            >
+              {data.accountLabel}
+            </Text>
+          ) : null}
+        </View>
+
         <Text
-          color={colors.onSurface}
-          fontSize={typography.titleMd.fontSize}
-          lineHeight={typography.titleMd.lineHeight}
-          fontWeight={typography.titleMd.fontWeight}
+          color={panelText}
+          font={fonts.tabularBold}
+          fontSize={typography.headlineLg.fontSize}
+          lineHeight={typography.headlineLg.lineHeight}
           numberOfLines={1}
         >
-          {data.title}
+          {formatCOP(data.balance)}
         </Text>
-        <Text
-          color={colors.onSurfaceVariant}
-          fontSize={typography.bodySm.fontSize}
-          lineHeight={typography.bodySm.lineHeight}
-          fontWeight={typography.bodySm.fontWeight}
-          numberOfLines={1}
+
+        <View
+          layout={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: spacing.md,
+          }}
         >
-          {data.caption}
-        </Text>
-      </View>
-
-      <Text
-        color={balanceColor}
-        font={fonts.tabularBold}
-        fontSize={typography.titleLg.fontSize}
-        lineHeight={typography.titleLg.lineHeight}
-        numberOfLines={1}
-      >
-        {formatCOP(data.balance)}
-      </Text>
-
-      <Text
-        color={data.isYield ? colors.primary : colors.onSurfaceVariant}
-        fontSize={typography.bodySm.fontSize}
-        lineHeight={typography.bodySm.lineHeight}
-        fontWeight={typography.bodySm.fontWeight}
-        numberOfLines={1}
-      >
-        {`${data.footer} ›`}
-      </Text>
+          <Text
+            color={panelMeta}
+            fontSize={typography.bodySm.fontSize}
+            lineHeight={typography.bodySm.lineHeight}
+            fontWeight={typography.bodySm.fontWeight}
+            numberOfLines={1}
+          >
+            {data.footer}
+          </Text>
+          <PanelCircle icon="arrow" tint={panelMeta} />
+        </View>
+      </PocketPanel>
     </Card>
   )
 }
@@ -145,59 +311,73 @@ function CreatePocketCard({
   marginRight: number
   onCreate: () => void
 }) {
-  const { colors, spacing, typography } = useTheme()
+  const { colors, fonts, spacing, typography } = useTheme()
   const cardRef = useRef<ViewRef | null>(null)
 
   useAccessibility(cardRef, 'Nuevo bolsillo. Crear bolsillo', 'button', true, false, onCreate)
 
   return (
     <Card
-      variant="low"
-      padding={spacing.lg}
+      variant="surface"
+      padding={PANEL_EDGE_INSET}
       onPress={onCreate}
       viewRef={cardRef}
-      layout={{ width, height, justifyContent: 'space-between', marginRight }}
+      layout={{ width, height, marginRight, gap: spacing.sm, paddingTop: spacing.md }}
     >
-      <View layout={{ gap: spacing.xxs }}>
+      <CardHeader icon="plus" label="Nuevo" />
+
+      <PocketPanel background={colors.surfaceContainerLow}>
+        <View layout={{ gap: spacing.xxs }}>
+          <Text
+            color={colors.onSurface}
+            fontSize={typography.titleMd.fontSize}
+            lineHeight={typography.titleMd.lineHeight}
+            fontWeight={typography.titleMd.fontWeight}
+            numberOfLines={1}
+          >
+            Nuevo bolsillo
+          </Text>
+          <Text
+            color={colors.onSurfaceVariant}
+            fontSize={typography.bodySm.fontSize}
+            lineHeight={typography.bodySm.lineHeight}
+            fontWeight={typography.bodySm.fontWeight}
+            numberOfLines={1}
+          >
+            Separa tu dinero por objetivo
+          </Text>
+        </View>
+
         <Text
-          color={colors.onSurface}
-          fontSize={typography.titleMd.fontSize}
-          lineHeight={typography.titleMd.lineHeight}
-          fontWeight={typography.titleMd.fontWeight}
+          color={colors.primary}
+          font={fonts.tabularBold}
+          fontSize={typography.headlineLg.fontSize}
+          lineHeight={typography.headlineLg.lineHeight}
           numberOfLines={1}
         >
-          Nuevo bolsillo
+          +
         </Text>
-        <Text
-          color={colors.onSurfaceVariant}
-          fontSize={typography.bodySm.fontSize}
-          lineHeight={typography.bodySm.lineHeight}
-          fontWeight={typography.bodySm.fontWeight}
-          numberOfLines={1}
+
+        <View
+          layout={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: spacing.md,
+          }}
         >
-          Separa tu dinero por objetivo
-        </Text>
-      </View>
-
-      <Text
-        color={colors.primary}
-        fontSize={typography.titleMd.fontSize}
-        lineHeight={typography.titleLg.lineHeight}
-        fontWeight={typography.titleMd.fontWeight}
-        numberOfLines={1}
-      >
-        Crear bolsillo +
-      </Text>
-
-      <Text
-        color={colors.onSurfaceVariant}
-        fontSize={typography.bodySm.fontSize}
-        lineHeight={typography.bodySm.lineHeight}
-        fontWeight={typography.bodySm.fontWeight}
-        numberOfLines={1}
-      >
-        Toca para empezar
-      </Text>
+          <Text
+            color={colors.onSurfaceVariant}
+            fontSize={typography.bodySm.fontSize}
+            lineHeight={typography.bodySm.lineHeight}
+            fontWeight={typography.bodySm.fontWeight}
+            numberOfLines={1}
+          >
+            Toca para empezar
+          </Text>
+          <PanelCircle icon="plus" tint={colors.onSurfaceVariant} />
+        </View>
+      </PocketPanel>
     </Card>
   )
 }
@@ -210,11 +390,13 @@ function isPocketCardContentEqual(oldItem: PocketCardItem, newItem: PocketCardIt
   return (
     oldItem.pocketId === newItem.pocketId &&
     oldItem.title === newItem.title &&
-    oldItem.caption === newItem.caption &&
+    oldItem.headerLabel === newItem.headerLabel &&
+    oldItem.headerIcon === newItem.headerIcon &&
+    oldItem.pillLabel === newItem.pillLabel &&
     oldItem.accountLabel === newItem.accountLabel &&
     oldItem.balance === newItem.balance &&
     oldItem.footer === newItem.footer &&
-    oldItem.isYield === newItem.isYield &&
+    oldItem.tone === newItem.tone &&
     oldItem.isLast === newItem.isLast
   )
 }
@@ -241,24 +423,43 @@ export function PocketCarousel({
     }),
   )
   const gap = spacing.md
+  // Budget for the tallest card: the account line under the title is always
+  // reserved (advanced mode), so every card shares one height and the panel
+  // just spreads the slack when a pocket has no masked reference. The header
+  // is as tall as its pill; the footer row, as tall as its circle. Only the
+  // outer top padding plus the 1px edge inset count: the panel bleeds to
+  // the sides and bottom.
+  const headerHeight = Math.max(
+    typography.labelSm.lineHeight + PILL_VERTICAL_PADDING * 2 + 2,
+    typography.labelMd.lineHeight,
+  )
+  const footerHeight = Math.max(CIRCLE_SIZE, typography.bodySm.lineHeight)
   const cardHeight =
     Math.ceil(
-      spacing.lg * 2 +
+      PANEL_EDGE_INSET +
+        spacing.md +
+        headerHeight +
+        spacing.sm +
+        spacing.md * 2 +
         typography.titleMd.lineHeight +
         spacing.xxs +
         typography.bodySm.lineHeight +
-        spacing.md +
-        typography.titleLg.lineHeight +
         spacing.sm +
-        typography.bodySm.lineHeight,
+        typography.headlineLg.lineHeight +
+        spacing.sm +
+        footerHeight,
     ) + spacing.xs
 
   const items = useMemo<ListItem<PocketListTypes, 'pocket'>[]>(() => {
     const visiblePockets = pockets.filter((pocket) => pocket.archived !== true)
     const cards: ListItem<PocketListTypes, 'pocket'>[] = visiblePockets.map((pocket) => {
       const isOperating = isOperatingPocket(pocket)
-      const isYield = !isOperating && pocket.rateEA > 0
       const accountLabel = maskedPocketAccountRef(pocket)
+      const rateLabel = isOperating
+        ? '0% E.A.'
+        : pocket.rateEA > 0
+          ? `${ratePercentLabel(pocket.rateEA)}% E.A.`
+          : 'Sin rendimiento'
       return {
         type: 'pocket',
         key: pocket.id,
@@ -267,27 +468,16 @@ export function PocketCarousel({
           kind: 'pocket',
           pocketId: pocket.id,
           title: pocket.name,
-          accountLabel,
-          caption:
-            accountLabel ??
-            (showRate
-              ? isOperating
-                ? '0% E.A.'
-                : pocket.rateEA > 0
-                  ? `${ratePercentLabel(pocket.rateEA)}% E.A.`
-                  : 'Sin rendimiento'
-              : isOperating
-                ? 'Gastos del día a día'
-                : 'Ahorro'),
+          headerLabel: isOperating ? 'Uso diario' : 'Personal',
+          headerIcon: isOperating ? 'wallet' : 'user',
+          // Advanced mode puts the rate on the pill and the masked reference
+          // under the title; simple mode hides rates, so the pill carries the
+          // reference instead and the panel keeps no extra line.
+          pillLabel: showRate ? rateLabel : accountLabel,
+          accountLabel: showRate ? accountLabel : undefined,
           balance: pocket.balance,
-          // With an account label the caption shows it instead of the rate,
-          // so a yielding pocket keeps its rate visible in the footer.
-          footer: isOperating
-            ? 'Gastos del día a día'
-            : accountLabel !== undefined && showRate && pocket.rateEA > 0
-              ? `${ratePercentLabel(pocket.rateEA)}% E.A.`
-              : 'Saldo disponible',
-          isYield,
+          footer: isOperating ? 'Gastos del día a día' : 'Saldo disponible',
+          tone: isOperating ? 'operating' : 'neutral',
           isLast: false,
         },
       }
