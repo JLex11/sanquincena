@@ -1,7 +1,6 @@
 import { SharedElement, useNavigation, useRoute } from 'nitro-ui-navigation'
 import {
   createListDataSource,
-  Image,
   List,
   type ListItem,
   type ListRenderers,
@@ -10,14 +9,12 @@ import {
   View,
 } from 'nitro-ui-renderer'
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
-import { Icon } from '../../assets/icons'
 import { MoneyInput } from '../../components/MoneyInput'
 import {
   Button,
   Card,
   EmptyStateCard,
   EnteringView,
-  FloatingPill,
   getFloatingBottomContentOffset,
   ProgressBar,
   SegmentedControl,
@@ -41,7 +38,7 @@ import type {
 } from '../../navigation/types'
 import { useFinancialActions, useFinancialState } from '../../state/financialSelectors'
 import { hairlineBorderLayout, hairlineBorderStyle, useTheme } from '../../theme/tokens'
-import { DEBT_CARD_BACKDROP_IMAGES, DebtCard, type DebtCardStatus } from './DebtCard'
+import { DebtCard, type DebtCardStatus } from './DebtCard'
 
 export interface DeudaDetalleScreenProps {
   navigation?: StackNavigationProp<DebtsStackParamList, 'DeudaDetalle'>
@@ -119,9 +116,10 @@ export function DeudaDetalleScreen({
   const debt = useMemo(() => state.debts.find((d) => d.id === debtId), [state.debts, debtId])
   useLayoutEffect(() => {
     navigation.setOptions({
+      title: debt?.name ?? 'Detalle de la deuda',
       sharedElementId: `debt-${debtId}`,
     })
-  }, [navigation, debtId])
+  }, [navigation, debtId, debt?.name])
 
   const schedule = useMemo(
     () =>
@@ -1061,43 +1059,17 @@ export function DeudaDetalleScreen({
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.background }}>
-      {/* Full-bleed hero: the preset gradient paints the whole top edge,
-          under the status bar and behind the floating back row. The whole
-          hero block is the shared element target so the flight mirrors the
-          wallet card (backdrop included). */}
+      {/* Contained preset card under the native header (standard back
+          button, like the other details). The card is the shared element
+          target so the flight mirrors the wallet front card. */}
       <SharedElement id={`debt-${debt.id}`}>
-        <View layout={{ overflow: 'hidden' }} style={{ background: cardPreset.base }}>
-          <Image
-            image={DEBT_CARD_BACKDROP_IMAGES[cardPreset.id]}
-            resizeMode="cover"
-            isUserInteractionEnabled={false}
-            layout={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
-          />
-          <View
-            layout={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              paddingTop: insets.top + spacing.sm,
-              paddingBottom: spacing.xs,
-              paddingHorizontal: spacing.pageMargin,
-            }}
-          >
-            <FloatingPill
-              accessibilityLabel="Volver"
-              onPress={() => navigation.goBack()}
-              layout={{ paddingHorizontal: spacing.sm }}
-            >
-              <Icon
-                name="arrow"
-                resizeMode="contain"
-                layout={{ width: 18, height: 18 }}
-                style={{ tintColor: colors.onSurface, rotate: 180 }}
-              />
-            </FloatingPill>
-          </View>
+        <View
+          layout={{
+            marginHorizontal: spacing.pageMargin,
+            marginTop: spacing.lg,
+          }}
+        >
           <DebtCard
-            bleed
-            showBackground={false}
             name={debt.name}
             kind={debt.kind}
             balance={debt.balance}

@@ -420,6 +420,9 @@ export function DeudasYPorCobrarScreen({
                 onOpenDetail={openDebtDetail}
                 anchorISO={state.anchorDateISO}
               />
+              {/* Flexible spacer: indicator, hint and add button anchor to
+                  the bottom, leaving the area under the cards open. */}
+              <View layout={{ flex: 1 }} />
               {state.debts.length > 1 ? (
                 <View
                   layout={{

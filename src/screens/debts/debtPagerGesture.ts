@@ -13,6 +13,11 @@
 /** Visible strip (px) of the neighbouring card above/below the front card. */
 export const DEBT_CARD_PEEK = 60
 
+/** Extra transparent gesture height below the stack slots: the pan and the
+ * peek tap zones extend this far below the visible strips so the lower
+ * area under the cards stays easy to swipe/tap. */
+export const DEBT_CARD_BOTTOM_GESTURE_HEIGHT = 96
+
 /** Drag fraction of one card travel that commits to the neighbour on release. */
 export const DEBT_CARD_SWIPE_PROGRESS_THRESHOLD = 0.35
 

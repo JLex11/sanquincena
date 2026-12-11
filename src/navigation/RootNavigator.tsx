@@ -309,10 +309,11 @@ function PlanStack() {
       <Plan.Screen
         name="DeudaDetalle"
         component={DeudaDetalleScreen}
-        // No native header: the screen paints its own floating back row over
-        // the full-bleed colored hero (under the status bar).
+        // Native header with the standard back button, like the other
+        // details; the preset card sits contained below it (title set by
+        // the screen).
         options={({ route }) => ({
-          headerShown: false,
+          headerShown: true,
           sharedElementId: `debt-${route.params.debtId}`,
         })}
       />

@@ -22,6 +22,7 @@ import {
   type DebtCardStatus,
 } from './DebtCard'
 import {
+  DEBT_CARD_BOTTOM_GESTURE_HEIGHT,
   DEBT_CARD_PEEK,
   debtCardNextSettleIndex,
   debtCardStackTransform,
@@ -650,7 +651,7 @@ export function DebtCardPager({
   // entering card crosses over the sinking front card mid-drag.
   windowIndices.sort((a, b) => Math.abs(b - zFront) - Math.abs(a - zFront))
 
-  const containerHeight = DEBT_CARD_HEIGHT + DEBT_CARD_PEEK * 2
+  const containerHeight = DEBT_CARD_HEIGHT + DEBT_CARD_PEEK * 2 + DEBT_CARD_BOTTOM_GESTURE_HEIGHT
 
   return (
     <View
@@ -702,7 +703,9 @@ export function DebtCardPager({
             top: DEBT_CARD_HEIGHT,
             left: 0,
             right: 0,
-            height: DEBT_CARD_PEEK,
+            // Without a second strip below, this zone also covers the
+            // extra bottom gesture area.
+            height: DEBT_CARD_PEEK + (secondBelowDebt ? 0 : DEBT_CARD_BOTTOM_GESTURE_HEIGHT),
           }}
         />
       ) : null}
@@ -716,7 +719,7 @@ export function DebtCardPager({
             top: DEBT_CARD_HEIGHT + DEBT_CARD_PEEK,
             left: 0,
             right: 0,
-            height: DEBT_CARD_PEEK,
+            height: DEBT_CARD_PEEK + DEBT_CARD_BOTTOM_GESTURE_HEIGHT,
           }}
         />
       ) : null}
