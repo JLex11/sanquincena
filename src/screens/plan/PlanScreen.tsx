@@ -18,7 +18,8 @@ import {
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
-import { formatCOP } from '../../domain/format'
+import { formatCOP, formatSpanishDate } from '../../domain/format'
+import type { TimelineEvent } from '../../domain/types'
 import { activeVehicle } from '../../domain/vehicles'
 import type {
   PlanStackParamList,
@@ -26,6 +27,7 @@ import type {
   StackNavigationProp,
 } from '../../navigation/types'
 import { useScreenFocused } from '../../navigation/useScreenFocused'
+import { nextTimelineEvents } from './timelinePreview'
 import {
   ActiveScenarioNameContext,
   AnchorDateISOContext,
@@ -140,6 +142,159 @@ function PlanLink({
   )
 }
 
+/**
+ * Línea temporal as its own card: header, the next movements at a glance in
+ * compact rows, and a bottom fade carrying the call to open the full
+ * timeline. The whole card navigates (Card's press feedback + button role).
+ * The last row intentionally slides underneath the gradient and CTA — this
+ * is a preview, not a complete list. The gradient carries the card radius
+ * so its square corners never cover the card's bottom border.
+ */
+function TimelinePreviewCard({ onPress }: { onPress: () => void }) {
+  const { colors, radii, spacing, typography } = useTheme()
+  const projection = useProjection()
+  const todayISO = useTodayISO()
+  const events = nextTimelineEvents(projection.timelineEvents, todayISO, 3)
+
+  return (
+    <Card
+      variant="surface"
+      padding={0}
+      layout={{ overflow: 'hidden' }}
+      onPress={onPress}
+      accessibilityLabel="Línea temporal. Ver movimientos próximos"
+    >
+      <View layout={{ padding: spacing.lg, gap: spacing.md }}>
+        <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+          <Icon
+            name="timeline"
+            resizeMode="contain"
+            layout={{ width: 26, height: 26 }}
+            style={{ tintColor: colors.onSurfaceVariant }}
+          />
+          <Text
+            color={colors.onSurface}
+            fontSize={typography.titleLg.fontSize}
+            lineHeight={typography.titleLg.lineHeight}
+            fontWeight="semibold"
+            numberOfLines={1}
+          >
+            Línea temporal
+          </Text>
+        </View>
+        {events.length > 0 ? (
+          events.map((event) => <TimelinePreviewRow key={event.key} event={event} />)
+        ) : (
+          <Text
+            color={colors.onSurfaceVariant}
+            fontSize={typography.bodyMd.fontSize}
+            lineHeight={typography.bodyMd.lineHeight}
+            numberOfLines={1}
+          >
+            Sin movimientos próximos
+          </Text>
+        )}
+      </View>
+      <View
+        isUserInteractionEnabled={false}
+        layout={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 56 }}
+        style={{
+          cornerRadius: radii.lg,
+          background: {
+            type: 'linear-gradient',
+            colors: [
+              `${colors.surface}00`,
+              `${colors.surface}CC`,
+              `${colors.surface}E6`,
+              colors.surface,
+            ],
+            locations: [0, 0.5, 0.7, 1],
+            start: { x: 0.5, y: 0 },
+            end: { x: 0.5, y: 1 },
+          },
+        }}
+      />
+      <View
+        isUserInteractionEnabled={false}
+        layout={{
+          position: 'absolute',
+          left: 0,
+          right: 0,
+          bottom: spacing.md,
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: spacing.xs,
+        }}
+      >
+        <Text
+          color={colors.onSurface}
+          fontSize={typography.bodyMd.fontSize}
+          lineHeight={typography.bodyMd.lineHeight}
+          fontWeight="semibold"
+          numberOfLines={1}
+        >
+          Ver línea temporal
+        </Text>
+        <Icon
+          name="arrow"
+          resizeMode="contain"
+          layout={{ width: 16, height: 16 }}
+          style={{ tintColor: colors.onSurface }}
+        />
+      </View>
+    </Card>
+  )
+}
+
+/** Compact preview row: short date, title, and the signed amount by tone. */
+function TimelinePreviewRow({ event }: { event: TimelineEvent }) {
+  const { colors, spacing, typography, fonts } = useTheme()
+  const amount =
+    event.kind === 'transfer' ? formatCOP(event.amount) : formatCOP(event.amount, { signed: true })
+  const amountColor =
+    event.kind === 'income'
+      ? colors.primary
+      : event.kind === 'expense'
+        ? colors.onSurface
+        : colors.onSurfaceVariant
+
+  return (
+    <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+      <View layout={{ width: 72 }}>
+        <Text
+          color={colors.onSurfaceVariant}
+          fontSize={typography.bodySm.fontSize}
+          lineHeight={typography.bodySm.lineHeight}
+          numberOfLines={1}
+        >
+          {formatSpanishDate(event.scheduledDateISO, 'short')}
+        </Text>
+      </View>
+      <View layout={{ flex: 1 }}>
+        <Text
+          color={colors.onSurface}
+          fontSize={typography.bodyMd.fontSize}
+          lineHeight={typography.bodyMd.lineHeight}
+          fontWeight="medium"
+          numberOfLines={1}
+        >
+          {event.title}
+        </Text>
+      </View>
+      <Text
+        color={amountColor}
+        font={fonts.tabularBold}
+        fontSize={typography.bodyMd.fontSize}
+        lineHeight={typography.bodyMd.lineHeight}
+        textAlign="end"
+        numberOfLines={1}
+      >
+        {amount}
+      </Text>
+    </View>
+  )
+}
 function ProjectionCard({
   onOpenScenarios,
   advanced,
@@ -568,14 +723,9 @@ function PlanScreenContent() {
             onOpenScenarios={() => navigation.navigate('WhatIfSheet')}
           />
 
+          <TimelinePreviewCard onPress={() => navigation.navigate('LineaTemporalHome')} />
+
           <Card variant="surface" padding={spacing.lg}>
-            <PlanLink
-              icon="timeline"
-              title="Línea temporal"
-              subtitle="Ingresos y gastos futuros"
-              onPress={() => navigation.navigate('LineaTemporalHome')}
-            />
-            <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
             <PlanLink
               icon="debts"
               title="Deudas y por cobrar"
