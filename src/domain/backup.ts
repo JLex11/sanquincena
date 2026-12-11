@@ -1,3 +1,4 @@
+import { isDebtCardPreset } from './debtCardPresets'
 import { addDaysISO, daysBetweenISO, todayISODate } from './format'
 import { normalizePayrollProfile } from './payroll/normalize'
 import {
@@ -226,7 +227,11 @@ function isFastDebt(value: unknown): value is Debt {
     (value.minimumTermMonths === undefined || isIntInRange(value.minimumTermMonths, 1, 120)) &&
     (value.cardLast4 === undefined || typeof value.cardLast4 === 'string') &&
     (value.installmentPlans === undefined || Array.isArray(value.installmentPlans)) &&
-    (value.currentStatementOverride === undefined || isPlainObject(value.currentStatementOverride))
+    (value.currentStatementOverride === undefined ||
+      isPlainObject(value.currentStatementOverride)) &&
+    // Cosmetic field: any string passes the fast path (unknown preset ids
+    // resolve by index in the UI); a non-string is malformed data.
+    (value.colorPreset === undefined || typeof value.colorPreset === 'string')
   )
 }
 
@@ -1164,6 +1169,11 @@ function validateDebt(
     }
   }
 
+  // Cosmetic only: an unknown preset (e.g. from a newer backup) is dropped
+  // instead of rejecting the whole document; resolution falls back by index.
+  const colorPresetRaw = hasOwn(raw, 'colorPreset') ? raw.colorPreset : undefined
+  const colorPreset = isDebtCardPreset(colorPresetRaw) ? colorPresetRaw : undefined
+
   const extraPayments: ExtraPaymentRecord[] = []
   for (let i = 0; i < extraPaymentsRaw.length; i++) {
     const ep = validateExtraPayment(extraPaymentsRaw[i], id, i)
@@ -1193,6 +1203,7 @@ function validateDebt(
       ...(cardLast4 !== undefined ? { cardLast4 } : {}),
       ...(installmentPlans !== undefined ? { installmentPlans } : {}),
       ...(currentStatementOverride !== undefined ? { currentStatementOverride } : {}),
+      ...(colorPreset !== undefined ? { colorPreset } : {}),
     },
   }
 }

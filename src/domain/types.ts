@@ -124,6 +124,15 @@ export interface AppliedPlanInstallment {
   extraPrincipal?: number
 }
 
+/** Visual preset of the wallet-style debt card. Purely cosmetic: never affects projection. */
+export type DebtColorPreset =
+  | 'violeta'
+  | 'azul_noche'
+  | 'pino'
+  | 'terracota'
+  | 'grafito'
+  | 'teal'
+
 export interface Debt {
   id: string
   name: string
@@ -147,6 +156,11 @@ export interface Debt {
   installmentPlans?: CardInstallmentPlan[]
   /** One-time statement amount override for the next billing cycle. */
   currentStatementOverride?: DebtStatementOverride
+  /**
+   * Wallet-card color preset (see `debtCardPresets`). Optional: legacy debts
+   * without it resolve a preset by list index and only persist it on edit.
+   */
+  colorPreset?: DebtColorPreset
 }
 
 export interface DebtPaymentRecord {

@@ -51,6 +51,7 @@
 | `useValuePulse`               | Pulso de escala cuando un valor cambia en el lugar, nunca en el primer render.                                     | `src/components/ui/useValuePulse.ts`        |
 | `AnimatedBadge`               | Badge con entrada, salida que sobrevive un render y pulso de valor.                                                | `src/components/ui/AnimatedBadge.tsx`       |
 | `PerfilPager`                 | Pager continuo de las tabs de Perfil: pan que sigue el dedo, rubber-band y settle con spring, sin scroll nativo horizontal. | `src/screens/profile/PerfilPager.tsx`       |
+| `DebtCardPager` | Wallet vertical de tarjetas de deuda: pan que sigue el dedo, vecinas con peek interpoladas y settle con spring; matemática pura en `debtPagerGesture.ts`. La frontal asentada queda en layout real (top horneado) para que tap, shared element y accesibilidad funcionen. |
 
 ## 4. Recetas
 

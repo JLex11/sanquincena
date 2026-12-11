@@ -10,17 +10,27 @@ import {
   sanitizeDecimalInput,
   TextField,
 } from '../../components/ui'
+import { useAccessibility } from '../../components/ui/useAccessibility'
+import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import { generateDebtSchedule } from '../../domain/amortization'
+import {
+  DEBT_CARD_PRESETS,
+  type DebtCardPreset,
+  debtCardPresetForIndex,
+  resolveDebtCardPreset,
+  resolveDebtCardPresetId,
+} from '../../domain/debtCardPresets'
 import { formatCOP } from '../../domain/format'
-import type { CardPaymentStrategy, Debt, DebtKind } from '../../domain/types'
+import type { CardPaymentStrategy, Debt, DebtColorPreset, DebtKind } from '../../domain/types'
 import type {
   RootStackParamList,
   ScreenRouteProp,
   StackNavigationProp,
 } from '../../navigation/types'
 import { useFinancialActions, useFinancialState, useTodayISO } from '../../state/financialSelectors'
-import { useTheme } from '../../theme/tokens'
+import { hairlineBorderLayout, hairlineBorderStyle, useTheme } from '../../theme/tokens'
 import { MovementContextRow } from '../movements/MovementPickers'
+import { DebtCard } from './DebtCard'
 
 export interface DeudaFormSheetProps {
   navigation: StackNavigationProp<RootStackParamList, 'DeudaFormSheet'>
@@ -36,6 +46,46 @@ interface FormErrors {
   paymentDay?: string
 }
 
+function ColorSwatch({
+  preset,
+  selected,
+  onSelect,
+}: {
+  preset: DebtCardPreset
+  selected: boolean
+  onSelect: () => void
+}) {
+  const { colors, radii } = useTheme()
+  const { viewRef, gestureRecognizers } = usePressFeedback({ onPress: onSelect })
+  useAccessibility(viewRef, `Color ${preset.label}`, 'button', true, selected, onSelect)
+  return (
+    <View
+      ref={viewRef}
+      gestureRecognizers={gestureRecognizers}
+      layout={{
+        width: 52,
+        height: 40,
+        alignItems: 'center',
+        justifyContent: 'center',
+        ...hairlineBorderLayout(2),
+      }}
+      style={{
+        background: preset.base,
+        cornerRadius: radii.md,
+        ...hairlineBorderStyle(colors, selected ? colors.primary : 'transparent'),
+      }}
+    >
+      {selected ? (
+        <Icon
+          name="check"
+          resizeMode="contain"
+          layout={{ width: 18, height: 18 }}
+          style={{ tintColor: '#FFFFFF' }}
+        />
+      ) : null}
+    </View>
+  )
+}
 export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
   const debtId = route.params?.debtId
   const prefill = route.params?.prefill
@@ -51,6 +101,13 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
 
   const [name, setName] = useState<string>(() => existing?.name ?? prefill?.name ?? '')
   const [kind, setKind] = useState<DebtKind>(() => existing?.kind ?? 'credit_card')
+  const [colorPresetId, setColorPresetId] = useState<DebtColorPreset>(() => {
+    if (existing) {
+      const existingIndex = state.debts.findIndex((d) => d.id === existing.id)
+      return resolveDebtCardPresetId(existing, existingIndex >= 0 ? existingIndex : undefined)
+    }
+    return debtCardPresetForIndex(state.debts.length).id
+  })
   const [paymentStrategy, setPaymentStrategy] = useState<CardPaymentStrategy>(
     () => existing?.paymentStrategy ?? 'fixed',
   )
@@ -196,6 +253,7 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
       annualRateEA: parsedRate / 100,
       cutoffDay,
       paymentDay,
+      colorPreset: colorPresetId,
       ...(kind === 'credit_card' ? { paymentStrategy } : {}),
       ...(kind === 'credit_card' && /^\d{4}$/.test(trimmedLast4)
         ? { cardLast4: trimmedLast4 }
@@ -203,6 +261,19 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
     })
     navigation.goBack()
   }
+
+  const parsedPreviewCutoff = Number.parseInt(cutoffDayText, 10)
+  const previewCutoffDay =
+    Number.isInteger(parsedPreviewCutoff) && parsedPreviewCutoff >= 1 && parsedPreviewCutoff <= 31
+      ? parsedPreviewCutoff
+      : 15
+  const parsedPreviewPayment = Number.parseInt(paymentDayText, 10)
+  const previewPaymentDay =
+    Number.isInteger(parsedPreviewPayment) &&
+    parsedPreviewPayment >= 1 &&
+    parsedPreviewPayment <= 31
+      ? parsedPreviewPayment
+      : 28
 
   const firstMonthRow = schedulePreview?.rows[0]
   const openDays = () => {
@@ -353,6 +424,36 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
             }}
             error={errors.name}
           />
+          <View layout={{ gap: spacing.sm }}>
+            <Text
+              color={colors.onSurface}
+              fontSize={typography.labelMd.fontSize}
+              lineHeight={typography.labelMd.lineHeight}
+              fontWeight="semibold"
+            >
+              Color de la tarjeta
+            </Text>
+            <DebtCard
+              compact
+              name={name.trim() || 'Deuda'}
+              kind={kind}
+              balance={balance}
+              cutoffDay={previewCutoffDay}
+              paymentDay={previewPaymentDay}
+              status={existing && existing.balance <= 0 ? 'saldada' : 'activa'}
+              preset={resolveDebtCardPreset({ colorPreset: colorPresetId })}
+            />
+            <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+              {DEBT_CARD_PRESETS.map((preset) => (
+                <ColorSwatch
+                  key={preset.id}
+                  preset={preset}
+                  selected={preset.id === colorPresetId}
+                  onSelect={() => setColorPresetId(preset.id)}
+                />
+              ))}
+            </View>
+          </View>
 
           <MoneyInput
             label="Saldo actual"

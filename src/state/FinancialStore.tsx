@@ -16,6 +16,7 @@ import {
   recordCardPurchaseInState,
   reverseCardPurchaseInState,
 } from '../domain/cardPurchase'
+import { debtCardPresetForIndex, isDebtCardPreset } from '../domain/debtCardPresets'
 import {
   blockPreviousDebtPaymentReversals,
   recordDebtInstallment,
@@ -878,6 +879,15 @@ export function FinancialStoreProvider({
       commitState((prev) => {
         const id = input.id?.trim() || generateEntityId('debt')
         const existing = prev.debts.find((d) => d.id === id)
+        const existingIndex = existing ? prev.debts.findIndex((d) => d.id === id) : -1
+        // Color is cosmetic only: it never counts as a terms change (no
+        // reversal blocking). Legacy debts resolve by list index and the
+        // resolved preset is persisted from the first edit onwards.
+        const nextColorPreset = isDebtCardPreset(input.colorPreset)
+          ? input.colorPreset
+          : existing && isDebtCardPreset(existing.colorPreset)
+            ? existing.colorPreset
+            : debtCardPresetForIndex(existing ? existingIndex : prev.debts.length).id
         const normalizedLast4 =
           input.cardLast4 !== undefined && /^\d{4}$/.test(input.cardLast4.trim())
             ? input.cardLast4.trim()
@@ -913,6 +923,7 @@ export function FinancialStoreProvider({
             : todayISO,
           ...(nextStrategy !== undefined ? { paymentStrategy: nextStrategy } : {}),
           ...(nextMinTerm !== undefined ? { minimumTermMonths: nextMinTerm } : {}),
+          colorPreset: nextColorPreset,
           ...(input.kind === 'credit_card' && normalizedLast4 !== undefined
             ? { cardLast4: normalizedLast4 }
             : {}),
@@ -1472,6 +1483,7 @@ export function FinancialStoreProvider({
             extraPayments: [],
             active: true,
             scheduleStartDateISO: todayISO,
+            colorPreset: debtCardPresetForIndex(debts.length).id,
           })
         }
 

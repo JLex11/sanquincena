@@ -159,6 +159,10 @@ Superficie base con borde de 1 px, radio 16 y padding 16 por defecto. Variantes:
 - `onPress` solo para navegación secundaria; una acción principal o destructiva va en `Button`.
 - No anidar más de dos niveles de tarjeta; para el nivel interno usar `low` o `container`.
 
+### Tarjeta wallet de deuda (`DebtCard`)
+
+Excepción documentada a `Card`: en Deudas, la tarjeta frontal es una wallet de altura fija (252) sin sombra (escala durante el swipe; ver motion.md), con fondo raster WebP por preset (~40 KiB, degradado diagonal + contornos horneados por `scripts/generate-debt-card-assets.ts`; un bitmap cacheado sobrevive el reordenamiento de la pila sin parpadeos en gama baja) recortado al radio — y todo el texto en el `onColor` del preset. Contenido mínimo: estado (ícono/tipo, píldora Activa/Saldada/No amortiza), «Saldo actual» y un dato de fecha (corte o pago); cuota, split capital/interés y simulador viven en el detalle. Las vecinas usan la variante compacta `neighbor` (saldo + chevron en la fila superior, sin bloque central) y la pila se reordena por slots de un peek — no es un scroll de columna: la frontal baja un poco al fondo y la que entra toma su slot, con flip de z-order al cruzar el punto medio del arrastre. Los presets son siempre oscuros con texto blanco (6, en `domain/debtCardPresets.ts`); el usuario solo elige preset, nunca colores libres. En el detalle, el mismo fondo sube a sangre completa bajo la status bar (hero fijo, header nativo oculto solo en esa pantalla, back en `FloatingPill`) y todo el hero es el shared element `debt-<id>` (en Android el vuelo se manifiesta como corte directo, igual que `event-<key>` en Línea temporal; verificado en POCO, no es regresión del wallet).
+
 ### Button
 
 Acción táctil con radio full, altura mínima 44 (`lg` 48) y presión animada. Variantes: `primary`, `secondary`, `subtle`, `tonal`, `destructive`, `ghost`, `icon`. Tamaños: `sm`, `md`, `lg`. Props: `title`, `accessibilityLabel`, `disabled`, `leftIcon`, `rightIcon`, `fullWidth`, `layout`, `style`.

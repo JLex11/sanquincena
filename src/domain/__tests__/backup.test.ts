@@ -534,3 +534,47 @@ describe('backup', () => {
     expect(pollutedRes.ok).toBe(true)
   })
 })
+
+describe('debt colorPreset (wallet card)', () => {
+  function stateWithDebt(colorPreset?: string): FinancialState {
+    const state = createDynamicPocketState()
+    state.debts = [
+      {
+        id: 'debt-1',
+        name: 'Tarjeta Nu',
+        kind: 'credit_card',
+        balance: 3_200_000,
+        monthlyPayment: 400_000,
+        annualRateEA: 0.268,
+        cutoffDay: 10,
+        paymentDay: 28,
+        extraPayments: [],
+        active: true,
+        ...(colorPreset !== undefined ? { colorPreset: colorPreset as never } : {}),
+      },
+    ]
+    return state
+  }
+
+  test('round-trips a valid preset', () => {
+    const result = importBackupJson(exportBackupJson(stateWithDebt('terracota')))
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.state.debts[0]?.colorPreset).toBe('terracota')
+  })
+
+  test('tolerates absence (legacy debts)', () => {
+    const result = importBackupJson(exportBackupJson(stateWithDebt()))
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.state.debts[0]?.colorPreset).toBeUndefined()
+  })
+
+  test('drops an unknown preset instead of rejecting the whole document', () => {
+    const result = importBackupJson(exportBackupJson(stateWithDebt('preset_del_futuro')))
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.state.debts[0]?.colorPreset).toBeUndefined()
+    expect(result.state.debts[0]?.name).toBe('Tarjeta Nu')
+  })
+})

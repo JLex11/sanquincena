@@ -1,6 +1,5 @@
-import { SharedElement, useNavigation } from 'nitro-ui-navigation'
+import { useNavigation } from 'nitro-ui-navigation'
 import {
-  AnimationCurve,
   createListDataSource,
   List,
   type ListItem,
@@ -25,10 +24,9 @@ import {
   QuickAddFab,
   SegmentedControl,
 } from '../../components/ui'
-import { generateDebtSchedule } from '../../domain/amortization'
-import { activeCardPlans } from '../../domain/cardBilling'
+import { useAccessibility } from '../../components/ui/useAccessibility'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
-import type { Debt, Receivable } from '../../domain/types'
+import type { Receivable } from '../../domain/types'
 import type {
   DebtsStackParamList,
   RootStackParamList,
@@ -37,7 +35,7 @@ import type {
 } from '../../navigation/types'
 import { useFinancialState, useTodayISO } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
-import { RepaymentSplitBar } from './RepaymentSplitBar'
+import { DebtCardPager } from './DebtCardPager'
 
 export interface DeudasYPorCobrarScreenProps {
   navigation?: StackNavigationProp<DebtsStackParamList, 'DeudasHome'>
@@ -46,27 +44,10 @@ export interface DeudasYPorCobrarScreenProps {
 
 type SegmentTab = 'debts' | 'receivables'
 
-type DebtListSection =
-  | 'segmented'
-  | 'debtsEmpty'
-  | 'addDebt'
-  | 'receivablesEmpty'
-  | 'receivables'
-  | 'addReceivable'
+type ReceivableListSection = 'receivablesEmpty' | 'receivables' | 'addReceivable'
 
-interface DebtCardListData {
-  debt: Debt
-  scheduleAnchorISO: string
-}
-
-type DebtListTypes = {
-  section: { key: DebtListSection }
-  debt: DebtCardListData
-}
-
-function formatRateEA(rateEA: number): string {
-  const pct = Number.isFinite(rateEA) ? Math.max(0, rateEA * 100) : 0
-  return Number(pct.toFixed(2)).toString()
+type ReceivableListTypes = {
+  section: { key: ReceivableListSection }
 }
 
 function safeFormatSpanishDate(dateISO: string): string {
@@ -77,250 +58,57 @@ function safeFormatSpanishDate(dateISO: string): string {
   }
 }
 
-interface DebtCardItemProps {
-  debt: Debt
-  todayISO: string
-  onOpenDetail: (debtId: string) => void
-  onOpenSimulator: (debtId: string) => void
+interface DebtDotProps {
+  index: number
+  debtName: string
+  active: boolean
+  onSelect: (index: number) => void
 }
 
-const DebtCardItem = memo(function DebtCardItem({
-  debt,
-  todayISO,
-  onOpenDetail,
-  onOpenSimulator,
-}: DebtCardItemProps) {
-  const { colors, spacing, typography, motion, fonts } = useTheme()
-  const detailViewRef = useRef<ViewRef | null>(null)
-  const onOpenDetailRef = useRef(onOpenDetail)
-  const debtIdRef = useRef(debt.id)
-  onOpenDetailRef.current = onOpenDetail
-  debtIdRef.current = debt.id
-
-  const [tapGesture] = useState(() => new TapGestureRecognizer())
-  const gestureRecognizers = useMemo(() => [tapGesture], [tapGesture])
+const DebtDot = memo(function DebtDot({ index, debtName, active, onSelect }: DebtDotProps) {
+  const { colors, radii, spacing } = useTheme()
+  const viewRef = useRef<ViewRef | null>(null)
+  const onSelectRef = useRef(onSelect)
+  const indexRef = useRef(index)
+  onSelectRef.current = onSelect
+  indexRef.current = index
+  const [tap] = useState(() => new TapGestureRecognizer())
 
   useEffect(() => {
-    tapGesture.onTap = () => {
-      const view = detailViewRef.current
-      if (view) {
-        view
-          .animate(motion.stateChange * 0.5, AnimationCurve.EaseOut, () => {
-            view.setScale(0.985, 0.985, 1)
-          })
-          .startAnimation()
-        view
-          .animateSpring(motion.stateChange, 0.85, () => {
-            view.setScale(1, 1, 1)
-          })
-          .startAnimation(motion.stateChange * 0.45)
-      }
-      onOpenDetailRef.current(debtIdRef.current)
-    }
-  }, [tapGesture, motion.stateChange])
-
-  useEffect(() => {
+    tap.onTap = () => onSelectRef.current(indexRef.current)
     return () => {
-      tapGesture.dispose()
+      try {
+        tap.dispose()
+      } catch {
+        // Already released by the renderer.
+      }
     }
-  }, [tapGesture])
+  }, [tap])
 
-  const schedule = useMemo(
-    () => generateDebtSchedule(debt, debt.scheduleStartDateISO ?? todayISO),
-    [debt, todayISO],
+  useAccessibility(viewRef, `${debtName}, tarjeta ${index + 1}`, 'button', true, active, () =>
+    onSelectRef.current(indexRef.current),
   )
-  const activePlansCount = useMemo(() => activeCardPlans(debt).length, [debt])
-  const nextPaymentAmount = schedule.rows[0]?.payment ?? debt.monthlyPayment
 
-  const isSettled = debt.balance <= 0
-  const firstRow = schedule.rows[0]
-  const isNegAmort = !isSettled && schedule.negativeAmortization
-
-  const capitalPart = isSettled ? 0 : isNegAmort ? 0 : Math.max(0, firstRow?.principal ?? 0)
-  const interestPart = isSettled ? 0 : Math.max(0, firstRow?.interest ?? 0)
-  const totalSplit = Math.max(1, capitalPart + interestPart)
-  const capitalWeight = isSettled
-    ? 1000
-    : isNegAmort
-      ? 0
-      : Math.round((capitalPart / totalSplit) * 1000)
-
-  const remainingLabel = isSettled
-    ? 'Saldada · $0'
-    : isNegAmort || schedule.payoffMonths === null
-      ? 'Cuota no cubre intereses'
-      : `${schedule.payoffMonths} ${schedule.payoffMonths === 1 ? 'cuota restante' : 'cuotas restantes'}`
-
+  const gestureRecognizers = useMemo(() => [tap], [tap])
   return (
-    <SharedElement id={`debt-${debt.id}`}>
-      <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.md }}>
-        <View
-          ref={detailViewRef}
-          gestureRecognizers={gestureRecognizers}
-          isUserInteractionEnabled
-          layout={{ gap: spacing.md }}
-        >
-          <View
-            layout={{
-              flexDirection: 'row',
-              alignItems: 'flex-start',
-              justifyContent: 'space-between',
-              gap: spacing.md,
-            }}
-          >
-            <View layout={{ flex: 1, gap: spacing.xs }}>
-              <View
-                layout={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  flexWrap: 'wrap',
-                  gap: spacing.xs,
-                }}
-              >
-                <Text
-                  color={colors.onSurface}
-                  fontSize={typography.titleLg.fontSize}
-                  lineHeight={typography.titleLg.lineHeight}
-                  fontWeight={typography.titleLg.fontWeight}
-                  numberOfLines={2}
-                  layout={{ flexShrink: 1 }}
-                >
-                  {debt.name}
-                </Text>
-              </View>
-
-              <Text
-                color={colors.onSurfaceVariant}
-                fontSize={typography.bodySm.fontSize}
-                lineHeight={typography.bodySm.lineHeight}
-                fontWeight={typography.bodySm.fontWeight}
-                numberOfLines={1}
-              >
-                {`${debt.kind === 'credit_card' ? 'Tarjeta' : 'Préstamo'} · ${formatRateEA(debt.annualRateEA)}% E.A. · Corte ${debt.cutoffDay} · Pago ${debt.paymentDay}`}
-              </Text>
-            </View>
-
-            <View layout={{ alignItems: 'flex-end', gap: spacing.xxs }}>
-              <Text
-                color={isSettled ? colors.primary : colors.onSurface}
-                font={fonts.tabularBold}
-                fontSize={typography.titleLg.fontSize}
-                lineHeight={typography.titleLg.lineHeight}
-                numberOfLines={1}
-              >
-                {formatCOP(debt.balance)}
-              </Text>
-              <Text
-                color={colors.onSurfaceVariant}
-                fontSize={typography.labelSm.fontSize}
-                lineHeight={typography.labelSm.lineHeight}
-                fontWeight={typography.labelSm.fontWeight}
-              >
-                {isSettled ? 'Saldada' : 'Saldo actual'}
-              </Text>
-            </View>
-          </View>
-
-          <View layout={{ gap: spacing.xs }}>
-            <View
-              layout={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: spacing.sm,
-              }}
-            >
-              <Text
-                color={colors.onSurfaceVariant}
-                fontSize={typography.bodySm.fontSize}
-                lineHeight={typography.bodySm.lineHeight}
-                fontWeight={typography.bodySm.fontWeight}
-              >
-                {debt.kind === 'credit_card'
-                  ? `Próxima cuota: ${formatCOP(nextPaymentAmount)}${activePlansCount > 0 ? ` · ${activePlansCount} ${activePlansCount === 1 ? 'compra' : 'compras'}` : ''}`
-                  : `Cuota: ${formatCOP(nextPaymentAmount)}`}
-              </Text>
-              <Text
-                color={isNegAmort ? colors.error : colors.primary}
-                fontSize={typography.labelMd.fontSize}
-                lineHeight={typography.labelMd.lineHeight}
-                fontWeight="semibold"
-                numberOfLines={1}
-              >
-                {remainingLabel}
-              </Text>
-            </View>
-
-            <RepaymentSplitBar capitalShare={capitalWeight / 1000} negative={isNegAmort} />
-
-            <View
-              layout={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: spacing.sm,
-              }}
-            >
-              <Text
-                color={colors.onSurfaceVariant}
-                font={fonts.tabularRegular}
-                fontSize={typography.labelSm.fontSize}
-                lineHeight={typography.labelSm.lineHeight}
-              >
-                {`Capital: ${formatCOP(capitalPart)}`}
-              </Text>
-              <Text
-                color={isNegAmort ? colors.error : colors.onSurfaceVariant}
-                font={fonts.tabularRegular}
-                fontSize={typography.labelSm.fontSize}
-                lineHeight={typography.labelSm.lineHeight}
-              >
-                {`Interés: ${formatCOP(interestPart)}`}
-              </Text>
-            </View>
-          </View>
-
-          {isNegAmort ? (
-            <Text
-              color={colors.error}
-              fontSize={typography.bodySm.fontSize}
-              lineHeight={typography.bodySm.lineHeight}
-              fontWeight={typography.bodySm.fontWeight}
-            >
-              La cuota mensual no cubre los intereses; aumenta la cuota o haz un abono extra.
-            </Text>
-          ) : null}
-        </View>
-
-        <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
-
-        <View
-          layout={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: spacing.sm,
-          }}
-        >
-          <Text
-            color={colors.onSurfaceVariant}
-            fontSize={typography.labelSm.fontSize}
-            lineHeight={typography.labelSm.lineHeight}
-            fontWeight={typography.labelSm.fontWeight}
-            layout={{ flexShrink: 1 }}
-          >
-            Se detiene al llegar a $0
-          </Text>
-          <Button
-            title="Simular abono extra"
-            variant="tonal"
-            size="sm"
-            disabled={isSettled}
-            onPress={() => onOpenSimulator(debt.id)}
-          />
-        </View>
-      </Card>
-    </SharedElement>
+    <View
+      ref={viewRef}
+      gestureRecognizers={gestureRecognizers}
+      isUserInteractionEnabled
+      layout={{
+        height: spacing.xl,
+        justifyContent: 'center',
+        paddingHorizontal: spacing.xxs,
+      }}
+    >
+      <View
+        layout={{ width: active ? spacing.lg + 8 : spacing.sm, height: spacing.sm }}
+        style={{
+          background: active ? colors.primary : colors.outlineVariant,
+          cornerRadius: radii.full,
+        }}
+      />
+    </View>
   )
 })
 
@@ -449,17 +237,14 @@ export function DeudasYPorCobrarScreen({
   const navigation = propNavigation ?? hookNavigation
   const state = useFinancialState()
   const todayISO = useTodayISO()
-  const { colors, spacing } = useTheme()
+  const { colors, spacing, typography } = useTheme()
   const insets = useSafeAreaInsets()
   const rootNavigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const [segment, setSegment] = useState<SegmentTab>('debts')
+  const [activeDebtIndex, setActiveDebtIndex] = useState(0)
 
   const openDebtDetail = useCallback(
     (debtId: string) => navigation.navigate('DeudaDetalle', { debtId }),
-    [navigation],
-  )
-  const openDebtSimulator = useCallback(
-    (debtId: string) => navigation.navigate('SimularAbonoSheet', { debtId }),
     [navigation],
   )
   const editReceivable = useCallback(
@@ -495,46 +280,27 @@ export function DeudasYPorCobrarScreen({
     [totalDebtBalance, totalPendingReceivables],
   )
 
-  const listItems = useMemo<ListItem<DebtListTypes>[]>(() => {
-    const items: ListItem<DebtListTypes>[] = [
-      { type: 'section', key: 'segmented', data: { key: 'segmented' } },
-    ]
-    if (segment === 'debts') {
-      if (state.debts.length === 0) {
-        items.push({ type: 'section', key: 'debtsEmpty', data: { key: 'debtsEmpty' } })
-      } else {
-        state.debts.forEach((debt) => {
-          items.push({
-            type: 'debt',
-            key: `debt-${debt.id}`,
-            data: {
-              debt,
-              scheduleAnchorISO: debt.scheduleStartDateISO ?? state.anchorDateISO,
-            },
-          })
-        })
-        items.push({ type: 'section', key: 'addDebt', data: { key: 'addDebt' } })
-      }
-    } else if (state.receivables.length === 0) {
-      items.push({
-        type: 'section',
-        key: 'receivablesEmpty',
-        data: { key: 'receivablesEmpty' },
-      })
-    } else {
-      items.push({ type: 'section', key: 'receivables', data: { key: 'receivables' } })
-      items.push({ type: 'section', key: 'addReceivable', data: { key: 'addReceivable' } })
+  const safeActiveDebtIndex =
+    state.debts.length > 0 ? Math.min(activeDebtIndex, state.debts.length - 1) : 0
+
+  const selectDebtIndex = useCallback((index: number) => {
+    setActiveDebtIndex(index)
+  }, [])
+
+  const listItems = useMemo<ListItem<ReceivableListTypes>[]>(() => {
+    if (state.receivables.length === 0) {
+      return [{ type: 'section', key: 'receivablesEmpty', data: { key: 'receivablesEmpty' } }]
     }
-    return items
-  }, [segment, state.anchorDateISO, state.debts, state.receivables])
+    return [
+      { type: 'section', key: 'receivables', data: { key: 'receivables' } },
+      { type: 'section', key: 'addReceivable', data: { key: 'addReceivable' } },
+    ]
+  }, [state.receivables])
 
   const [dataSource] = useState(() =>
-    createListDataSource<DebtListTypes>({
+    createListDataSource<ReceivableListTypes>({
       isContentEqualByType: {
         section: () => false,
-        debt: (oldItem, newItem) =>
-          oldItem.data.debt === newItem.data.debt &&
-          oldItem.data.scheduleAnchorISO === newItem.data.scheduleAnchorISO,
       },
     }),
   )
@@ -547,50 +313,9 @@ export function DeudasYPorCobrarScreen({
     }
   }, [dataSource])
 
-  const renderers: ListRenderers<DebtListTypes> = {
+  const renderers: ListRenderers<ReceivableListTypes> = {
     section: ({ item }) => {
       switch (item.data.key) {
-        case 'segmented':
-          return (
-            <View layout={{ paddingBottom: spacing.lg }}>
-              <SegmentedControl
-                fullWidth
-                options={segmentOptions}
-                value={segment}
-                onChange={setSegment}
-              />
-            </View>
-          )
-
-        case 'debtsEmpty':
-          return (
-            <EmptyStateCard
-              title="Sin deudas registradas"
-              description="Agrega tus tarjetas de crédito o préstamos para calcular capital vs. intereses E.A., detener cuotas al llegar a $0 y simular abonos extra."
-              icon={
-                <Icon
-                  name="debts"
-                  layout={{ width: 22, height: 22 }}
-                  style={{ tintColor: colors.primary }}
-                />
-              }
-              primaryAction={{
-                label: 'Agregar deuda',
-                onPress: () => rootNavigation.navigate('DeudaFormSheet', {}),
-              }}
-            />
-          )
-
-        case 'addDebt':
-          return (
-            <Button
-              title="Agregar otra deuda"
-              variant="secondary"
-              fullWidth
-              onPress={() => rootNavigation.navigate('DeudaFormSheet', {})}
-            />
-          )
-
         case 'receivablesEmpty':
           return (
             <EmptyStateCard
@@ -614,8 +339,8 @@ export function DeudasYPorCobrarScreen({
           return (
             <View layout={{ paddingBottom: spacing.lg }}>
               <Card variant="surface" padding={0}>
-                {state.receivables.map((rec, index) => (
-                  <View key={rec.id}>
+                {state.receivables.map((receivable, index) => (
+                  <View key={receivable.id}>
                     {index > 0 ? (
                       <View
                         layout={{ height: 1, marginHorizontal: spacing.lg }}
@@ -623,7 +348,7 @@ export function DeudasYPorCobrarScreen({
                       />
                     ) : null}
                     <ReceivableRowItem
-                      receivable={rec}
+                      receivable={receivable}
                       todayISO={todayISO}
                       onEdit={editReceivable}
                     />
@@ -647,33 +372,118 @@ export function DeudasYPorCobrarScreen({
           return null
       }
     },
-    debt: ({ item }) => (
-      <View layout={{ paddingBottom: spacing.lg }}>
-        <DebtCardItem
-          debt={item.data.debt}
-          todayISO={item.data.scheduleAnchorISO}
-          onOpenDetail={openDebtDetail}
-          onOpenSimulator={openDebtSimulator}
-        />
-      </View>
-    ),
   }
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.background }}>
-      <List
-        dataSource={dataSource}
-        renderers={renderers}
-        estimatedItemSize={280}
-        showsVerticalScrollIndicator={false}
-        contentPadding={{
-          top: getFloatingHeaderContentOffset(insets.top),
-          bottom: getFloatingBottomContentOffset(insets.bottom) + QUICK_ADD_CONTENT_INSET,
-          left: spacing.pageMargin,
-          right: spacing.pageMargin,
+      <View
+        layout={{
+          paddingTop: getFloatingHeaderContentOffset(insets.top),
+          paddingHorizontal: spacing.pageMargin,
+          paddingBottom: spacing.sm,
         }}
-        layout={{ flex: 1 }}
-      />
+      >
+        <SegmentedControl
+          fullWidth
+          options={segmentOptions}
+          value={segment}
+          onChange={setSegment}
+        />
+      </View>
+
+      {segment === 'debts' ? (
+        <View layout={{ flex: 1 }}>
+          {state.debts.length === 0 ? (
+            <View layout={{ paddingTop: spacing.lg, paddingHorizontal: spacing.pageMargin }}>
+              <EmptyStateCard
+                title="Sin deudas registradas"
+                description="Agrega tus tarjetas de crédito o préstamos para calcular capital vs. intereses E.A., detener cuotas al llegar a $0 y simular abonos extra."
+                icon={
+                  <Icon
+                    name="debts"
+                    layout={{ width: 22, height: 22 }}
+                    style={{ tintColor: colors.primary }}
+                  />
+                }
+                primaryAction={{
+                  label: 'Agregar deuda',
+                  onPress: () => rootNavigation.navigate('DeudaFormSheet', {}),
+                }}
+              />
+            </View>
+          ) : (
+            <>
+              <DebtCardPager
+                debts={state.debts}
+                activeIndex={safeActiveDebtIndex}
+                onActiveIndexChange={setActiveDebtIndex}
+                onOpenDetail={openDebtDetail}
+                anchorISO={state.anchorDateISO}
+              />
+              {state.debts.length > 1 ? (
+                <View
+                  layout={{
+                    flexDirection: 'row',
+                    justifyContent: 'center',
+                    paddingTop: spacing.sm,
+                  }}
+                >
+                  {state.debts.map((debt, index) => (
+                    <DebtDot
+                      key={debt.id}
+                      index={index}
+                      debtName={debt.name}
+                      active={index === safeActiveDebtIndex}
+                      onSelect={selectDebtIndex}
+                    />
+                  ))}
+                </View>
+              ) : null}
+              <Text
+                color={colors.onSurfaceVariant}
+                fontSize={typography.labelSm.fontSize}
+                lineHeight={typography.labelSm.lineHeight}
+                fontWeight={typography.labelSm.fontWeight}
+                textAlign="center"
+                layout={{ paddingTop: spacing.xs }}
+              >
+                {state.debts.length > 1
+                  ? 'Desliza entre tarjetas y toca para ver el detalle.'
+                  : 'Toca la tarjeta para ver su detalle.'}
+              </Text>
+              <View
+                layout={{
+                  paddingHorizontal: spacing.pageMargin,
+                  paddingTop: spacing.lg,
+                  paddingBottom:
+                    getFloatingBottomContentOffset(insets.bottom) + QUICK_ADD_CONTENT_INSET,
+                }}
+              >
+                <Button
+                  title="Agregar otra deuda"
+                  variant="secondary"
+                  fullWidth
+                  onPress={() => rootNavigation.navigate('DeudaFormSheet', {})}
+                />
+              </View>
+            </>
+          )}
+        </View>
+      ) : (
+        <List
+          dataSource={dataSource}
+          renderers={renderers}
+          estimatedItemSize={280}
+          showsVerticalScrollIndicator={false}
+          contentPadding={{
+            top: spacing.lg,
+            bottom: getFloatingBottomContentOffset(insets.bottom) + QUICK_ADD_CONTENT_INSET,
+            left: spacing.pageMargin,
+            right: spacing.pageMargin,
+          }}
+          layout={{ flex: 1 }}
+        />
+      )}
 
       <QuickAddFab />
 

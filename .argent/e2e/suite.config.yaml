@@ -19,6 +19,7 @@ tests:
   # movimiento-atras depende del foco de Monto con el teclado abierto; aparte.
   - movimiento-fecha
   - deuda-contexto
+  - deudas-wallet
   - analyze-message
   - assistant-query
   - assistant-bank-message

@@ -1840,11 +1840,11 @@ describe('Tier 2 — F17: Native Navigation & Sheet Layout Boundaries', () => {
     const timelineSrc = stripComments(
       readProjectFile('src/screens/timeline/LineaTemporalScreen.tsx'),
     )
-    const debtsSrc = stripComments(readProjectFile('src/screens/debts/DeudasYPorCobrarScreen.tsx'))
+    const debtsPagerSrc = stripComments(readProjectFile('src/screens/debts/DebtCardPager.tsx'))
     const navSrc = stripComments(readProjectFile('src/navigation/RootNavigator.tsx'))
 
     expect(extractJsxOpeningTags(timelineSrc, 'SharedElement').length).toBeGreaterThanOrEqual(1)
-    expect(extractJsxOpeningTags(debtsSrc, 'SharedElement').length).toBeGreaterThanOrEqual(1)
+    expect(extractJsxOpeningTags(debtsPagerSrc, 'SharedElement').length).toBeGreaterThanOrEqual(1)
     expect(navSrc).toContain('sharedElementId')
   })
 

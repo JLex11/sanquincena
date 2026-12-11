@@ -493,19 +493,25 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     expect(code).toContain('SegmentedControl')
   })
 
-  test('F15-T1-02: DeudasYPorCobrarScreen.tsx renders E.A., cutoff/payment days, $0 stop, and Capital vs Interés bar', () => {
-    const code = readProjectFile('src/screens/debts/DeudasYPorCobrarScreen.tsx')
-    expect(code).toContain('E.A.')
-    expect(code).toMatch(/cutoffDay|Corte/)
-    expect(code).toMatch(/paymentDay|Pago/)
-    expect(code).toContain('$0')
-    expect(code).toContain('generateDebtSchedule')
+  test('F15-T1-02: wallet DebtCard renders cutoff/payment days; pager derives status; detail keeps E.A. and $0 stop', () => {
+    const screen = readProjectFile('src/screens/debts/DeudasYPorCobrarScreen.tsx')
+    const pager = readProjectFile('src/screens/debts/DebtCardPager.tsx')
+    const card = readProjectFile('src/screens/debts/DebtCard.tsx')
+    const detail = readProjectFile('src/screens/debts/DeudaDetalleScreen.tsx')
+    expect(screen).toContain('DebtCardPager')
+    expect(pager).toContain('generateDebtSchedule')
+    expect(card).toContain('Saldo actual')
+    expect(card).toMatch(/cutoffDay|Corte/)
+    expect(card).toMatch(/paymentDay|Pago/)
+    expect(detail).toContain('E.A.')
+    expect(detail).toContain('$0')
   })
 
   test('F15-T1-03: Debt detail flow connects SharedElement -> DeudaDetalleScreen with schedule & extraPayments', () => {
     const listCode = readProjectFile('src/screens/debts/DeudasYPorCobrarScreen.tsx')
+    const pagerCode = readProjectFile('src/screens/debts/DebtCardPager.tsx')
     const detailCode = readProjectFile('src/screens/debts/DeudaDetalleScreen.tsx')
-    expect(listCode).toContain('SharedElement')
+    expect(pagerCode).toContain('SharedElement')
     expect(listCode).toContain('DeudaDetalle')
     expect(detailCode).toContain('SharedElement')
     expect(detailCode).toContain('generateDebtSchedule')

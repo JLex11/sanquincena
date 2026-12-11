@@ -1,0 +1,45 @@
+version: 2
+requires:
+  platform: android
+steps:
+  - launch: com.sanquincena
+  - await: { visible: { text: 'Lo que viene' } }
+  - run: fragments/go-plan.yaml
+  - tap: { text: 'Deudas y por cobrar. Cuotas, abonos y cobros' }
+  # Identidad del wallet: botón de alta bajo las tarjetas (segmento Deudas).
+  - await: { visible: { text: 'Agregar otra deuda' } }
+  - await: { idle: true }
+  # Swipe vertical a la siguiente tarjeta: al quedar frontal, la franja
+  # superior es el botón de peek «Tarjeta anterior: …».
+  - swipe: { from: { x: 0.5, y: 0.58 }, by: { y: -0.26 }, duration: 450 }
+  - await: { visible: { text: 'Tarjeta anterior:' } }
+  - await: { idle: true }
+  # Peek superior: vuelve a la primera tarjeta (abajo asoma «Tarjeta siguiente:»).
+  - tap: { text: 'Tarjeta anterior:' }
+  - await: { visible: { text: 'Tarjeta siguiente:' } }
+  - await: { idle: true }
+  # Segmento «Me deben» ida y vuelta x2 (regresión del crash SIGSEGV por
+  # doble-dispose de recognizer al desmontar el pager).
+  - tap: { text: 'Me deben (' }
+  - await: { visible: { text: 'Agregar cuenta por cobrar' } }
+  - tap: { text: 'Deudas (' }
+  - await: { visible: { text: 'Agregar otra deuda' } }
+  - tap: { text: 'Me deben (' }
+  - await: { visible: { text: 'Agregar cuenta por cobrar' } }
+  - tap: { text: 'Deudas (' }
+  - await: { visible: { text: 'Agregar otra deuda' } }
+  - await: { idle: true }
+  # Tap en la frontal -> detalle y volver. Excepción de coordenada documentada:
+  # la frontal expone label accesible con datos del usuario (nombre + saldo),
+  # sin id estable; el centro @(0.5, 0.443) es el frame de la primera tarjeta.
+  - tap: { x: 0.5, y: 0.443 }
+  - await: { visible: { text: 'Volver' } }
+  - await: { idle: true }
+  - tap: { text: 'Volver' }
+  - await: { visible: { text: 'Agregar otra deuda' } }
+  # Formulario «Nueva deuda»: se abre y se cierra sin guardar.
+  - tap: { text: 'Agregar otra deuda' }
+  - await: { visible: { text: 'Color de la tarjeta' } }
+  - tap: { id: 'com.sanquincena:id/sheet-close' }
+  - await: { visible: { text: 'Agregar otra deuda' } }
+  - run: fragments/go-hoy.yaml

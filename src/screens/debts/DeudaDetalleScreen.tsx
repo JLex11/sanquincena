@@ -1,27 +1,27 @@
 import { SharedElement, useNavigation, useRoute } from 'nitro-ui-navigation'
 import {
   createListDataSource,
+  Image,
   List,
   type ListItem,
   type ListRenderers,
   Text,
   useSafeAreaInsets,
   View,
-  type ViewRef,
 } from 'nitro-ui-renderer'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { Icon } from '../../assets/icons'
 import { MoneyInput } from '../../components/MoneyInput'
 import {
-  Badge,
   Button,
   Card,
   EmptyStateCard,
   EnteringView,
+  FloatingPill,
   getFloatingBottomContentOffset,
   ProgressBar,
   SegmentedControl,
   ToggleSwitch,
-  useValuePulse,
 } from '../../components/ui'
 import { generateDebtSchedule } from '../../domain/amortization'
 import {
@@ -30,6 +30,7 @@ import {
   planLastDueDateISO,
   planMonthlyRate,
 } from '../../domain/cardBilling'
+import { resolveDebtCardPreset } from '../../domain/debtCardPresets'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { hapticImpact, hapticNotification } from '../../native/haptics'
 import type {
@@ -40,6 +41,7 @@ import type {
 } from '../../navigation/types'
 import { useFinancialActions, useFinancialState } from '../../state/financialSelectors'
 import { hairlineBorderLayout, hairlineBorderStyle, useTheme } from '../../theme/tokens'
+import { DEBT_CARD_BACKDROP_IMAGES, DebtCard, type DebtCardStatus } from './DebtCard'
 
 export interface DeudaDetalleScreenProps {
   navigation?: StackNavigationProp<DebtsStackParamList, 'DeudaDetalle'>
@@ -51,7 +53,7 @@ const INITIAL_SCHEDULE_LIMIT = 60
 type ScheduleRow = ReturnType<typeof generateDebtSchedule>['rows'][number]
 
 type DebtDetailSection =
-  | 'header'
+  | 'summary'
   | 'payment'
   | 'actions'
   | 'plans'
@@ -115,15 +117,11 @@ export function DeudaDetalleScreen({
   const [statementAmount, setStatementAmount] = useState(0)
 
   const debt = useMemo(() => state.debts.find((d) => d.id === debtId), [state.debts, debtId])
-  const balanceRef = useRef<ViewRef | null>(null)
-  useValuePulse(balanceRef, { value: debt?.balance, peakScale: 1.03 })
-
   useLayoutEffect(() => {
     navigation.setOptions({
       sharedElementId: `debt-${debtId}`,
-      title: debt ? debt.name : 'Detalle de deuda',
     })
-  }, [navigation, debtId, debt])
+  }, [navigation, debtId])
 
   const schedule = useMemo(
     () =>
@@ -135,7 +133,7 @@ export function DeudaDetalleScreen({
   const listItems = useMemo<ListItem<DebtDetailListTypes>[]>(() => {
     if (!debt || !schedule) return []
     const items: ListItem<DebtDetailListTypes>[] = [
-      { type: 'section', key: 'header', data: { key: 'header' } },
+      { type: 'section', key: 'summary', data: { key: 'summary' } },
       { type: 'section', key: 'payment', data: { key: 'payment' } },
       { type: 'section', key: 'actions', data: { key: 'actions' } },
     ]
@@ -238,6 +236,9 @@ export function DeudaDetalleScreen({
   const isSettled = debt.balance <= 0
   const isCreditCard = debt.kind === 'credit_card'
   const isNegAmort = !isSettled && schedule.negativeAmortization
+  const debtIndex = state.debts.findIndex((d) => d.id === debt.id)
+  const cardPreset = resolveDebtCardPreset(debt, debtIndex)
+  const cardStatus: DebtCardStatus = isSettled ? 'saldada' : isNegAmort ? 'no_amortiza' : 'activa'
   const reversedExtraPayments = [...debt.extraPayments].reverse()
   const activePlans = activeCardPlans(debt)
   const activePlanRows = activePlans.map((plan) => {
@@ -300,179 +301,120 @@ export function DeudaDetalleScreen({
   const renderers: ListRenderers<DebtDetailListTypes> = {
     section: ({ item }) => {
       switch (item.data.key) {
-        case 'header':
+        case 'summary':
           return (
             <View layout={{ paddingBottom: spacing.lg }}>
-              <SharedElement id={`debt-${debt.id}`}>
-                <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.md }}>
-                  <View
-                    layout={{
-                      flexDirection: 'row',
-                      alignItems: 'flex-start',
-                      justifyContent: 'space-between',
-                      gap: spacing.md,
-                    }}
-                  >
-                    <View layout={{ flex: 1, gap: spacing.xs }}>
-                      <View
-                        layout={{
-                          flexDirection: 'row',
-                          alignItems: 'center',
-                          flexWrap: 'wrap',
-                          gap: spacing.xs,
-                        }}
-                      >
-                        <Text
-                          color={colors.onSurface}
-                          fontSize={typography.headlineMd.fontSize}
-                          lineHeight={typography.headlineMd.lineHeight}
-                          fontWeight={typography.headlineMd.fontWeight}
-                          layout={{ flexShrink: 1 }}
-                        >
-                          {debt.name}
-                        </Text>
-                        <Badge
-                          label={debt.kind === 'credit_card' ? 'Tarjeta' : 'Préstamo'}
-                          tone="neutral"
-                        />
-                      </View>
+              <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.md }}>
+                <Text
+                  color={colors.onSurfaceVariant}
+                  fontSize={typography.bodySm.fontSize}
+                  lineHeight={typography.bodySm.lineHeight}
+                  fontWeight={typography.bodySm.fontWeight}
+                >
+                  {`Tasa ${formatRateEA(debt.annualRateEA)}% E.A. · Corte día ${debt.cutoffDay} · Pago día ${debt.paymentDay}`}
+                </Text>
 
-                      <Text
-                        color={colors.onSurfaceVariant}
-                        fontSize={typography.bodySm.fontSize}
-                        lineHeight={typography.bodySm.lineHeight}
-                        fontWeight={typography.bodySm.fontWeight}
-                      >
-                        {`Tasa ${formatRateEA(debt.annualRateEA)}% E.A. · Corte día ${debt.cutoffDay} · Pago día ${debt.paymentDay}`}
-                      </Text>
-                    </View>
-                  </View>
-
-                  <View layout={{ gap: spacing.xxs }}>
+                <View
+                  layout={{
+                    flexDirection: 'row',
+                    gap: spacing.md,
+                  }}
+                >
+                  <View layout={{ flex: 1, gap: spacing.xxs }}>
                     <Text
                       color={colors.onSurfaceVariant}
-                      fontSize={typography.labelMd.fontSize}
-                      lineHeight={typography.labelMd.lineHeight}
-                      fontWeight={typography.labelMd.fontWeight}
+                      fontSize={typography.labelSm.fontSize}
+                      lineHeight={typography.labelSm.lineHeight}
+                      fontWeight={typography.labelSm.fontWeight}
                     >
-                      Saldo pendiente
+                      {isCreditCard ? 'Próxima cuota' : 'Cuota mensual'}
                     </Text>
-                    <View ref={balanceRef}>
-                      <Text
-                        color={isSettled ? colors.primary : colors.onSurface}
-                        font={fonts.tabularBold}
-                        fontSize={typography.displayLgMobile.fontSize}
-                        lineHeight={typography.displayLgMobile.lineHeight}
-                      >
-                        {formatCOP(debt.balance)}
-                      </Text>
-                    </View>
+                    <Text
+                      color={colors.onSurface}
+                      font={fonts.tabularBold}
+                      fontSize={typography.titleMd.fontSize}
+                      lineHeight={typography.titleMd.lineHeight}
+                    >
+                      {formatCOP(nextInstallment?.payment ?? debt.monthlyPayment)}
+                    </Text>
                   </View>
 
-                  <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+                  <View layout={{ flex: 1, gap: spacing.xxs }}>
+                    <Text
+                      color={colors.onSurfaceVariant}
+                      fontSize={typography.labelSm.fontSize}
+                      lineHeight={typography.labelSm.lineHeight}
+                      fontWeight={typography.labelSm.fontWeight}
+                    >
+                      Plazo restante
+                    </Text>
+                    <Text
+                      color={isNegAmort ? colors.error : colors.primary}
+                      fontSize={typography.titleMd.fontSize}
+                      lineHeight={typography.titleMd.lineHeight}
+                      fontWeight="semibold"
+                    >
+                      {isSettled
+                        ? 'Saldada'
+                        : isNegAmort || schedule.payoffMonths === null
+                          ? 'No amortiza'
+                          : `${schedule.payoffMonths} ${schedule.payoffMonths === 1 ? 'mes' : 'meses'}`}
+                    </Text>
+                  </View>
 
+                  <View layout={{ flex: 1, gap: spacing.xxs }}>
+                    <Text
+                      color={colors.onSurfaceVariant}
+                      fontSize={typography.labelSm.fontSize}
+                      lineHeight={typography.labelSm.lineHeight}
+                      fontWeight={typography.labelSm.fontWeight}
+                    >
+                      Interés total
+                    </Text>
+                    <Text
+                      color={colors.onSurface}
+                      font={fonts.tabularBold}
+                      fontSize={typography.titleMd.fontSize}
+                      lineHeight={typography.titleMd.lineHeight}
+                    >
+                      {formatCOP(schedule.totalInterest)}
+                    </Text>
+                  </View>
+                </View>
+
+                <Text
+                  color={colors.onSurfaceVariant}
+                  fontSize={typography.labelSm.fontSize}
+                  lineHeight={typography.labelSm.lineHeight}
+                  fontWeight={typography.labelSm.fontWeight}
+                >
+                  Las cuotas se detienen automáticamente al llegar a $0.
+                </Text>
+
+                {isNegAmort ? (
                   <View
                     layout={{
-                      flexDirection: 'row',
-                      gap: spacing.md,
+                      padding: spacing.sm,
+                      ...hairlineBorderLayout(1),
+                    }}
+                    style={{
+                      background: colors.errorContainer,
+                      cornerRadius: radii.sm,
+                      ...hairlineBorderStyle(colors, colors.error),
                     }}
                   >
-                    <View layout={{ flex: 1, gap: spacing.xxs }}>
-                      <Text
-                        color={colors.onSurfaceVariant}
-                        fontSize={typography.labelSm.fontSize}
-                        lineHeight={typography.labelSm.lineHeight}
-                        fontWeight={typography.labelSm.fontWeight}
-                      >
-                        {isCreditCard ? 'Próxima cuota' : 'Cuota mensual'}
-                      </Text>
-                      <Text
-                        color={colors.onSurface}
-                        font={fonts.tabularBold}
-                        fontSize={typography.titleMd.fontSize}
-                        lineHeight={typography.titleMd.lineHeight}
-                      >
-                        {formatCOP(nextInstallment?.payment ?? debt.monthlyPayment)}
-                      </Text>
-                    </View>
-
-                    <View layout={{ flex: 1, gap: spacing.xxs }}>
-                      <Text
-                        color={colors.onSurfaceVariant}
-                        fontSize={typography.labelSm.fontSize}
-                        lineHeight={typography.labelSm.lineHeight}
-                        fontWeight={typography.labelSm.fontWeight}
-                      >
-                        Plazo restante
-                      </Text>
-                      <Text
-                        color={isNegAmort ? colors.error : colors.primary}
-                        fontSize={typography.titleMd.fontSize}
-                        lineHeight={typography.titleMd.lineHeight}
-                        fontWeight="semibold"
-                      >
-                        {isSettled
-                          ? 'Saldada'
-                          : isNegAmort || schedule.payoffMonths === null
-                            ? 'No amortiza'
-                            : `${schedule.payoffMonths} ${schedule.payoffMonths === 1 ? 'mes' : 'meses'}`}
-                      </Text>
-                    </View>
-
-                    <View layout={{ flex: 1, gap: spacing.xxs }}>
-                      <Text
-                        color={colors.onSurfaceVariant}
-                        fontSize={typography.labelSm.fontSize}
-                        lineHeight={typography.labelSm.lineHeight}
-                        fontWeight={typography.labelSm.fontWeight}
-                      >
-                        Interés total
-                      </Text>
-                      <Text
-                        color={colors.onSurface}
-                        font={fonts.tabularBold}
-                        fontSize={typography.titleMd.fontSize}
-                        lineHeight={typography.titleMd.lineHeight}
-                      >
-                        {formatCOP(schedule.totalInterest)}
-                      </Text>
-                    </View>
-                  </View>
-
-                  <Text
-                    color={colors.onSurfaceVariant}
-                    fontSize={typography.labelSm.fontSize}
-                    lineHeight={typography.labelSm.lineHeight}
-                    fontWeight={typography.labelSm.fontWeight}
-                  >
-                    Las cuotas se detienen automáticamente al llegar a $0.
-                  </Text>
-
-                  {isNegAmort ? (
-                    <View
-                      layout={{
-                        padding: spacing.sm,
-                        ...hairlineBorderLayout(1),
-                      }}
-                      style={{
-                        background: colors.errorContainer,
-                        cornerRadius: radii.sm,
-                        ...hairlineBorderStyle(colors, colors.error),
-                      }}
+                    <Text
+                      color={colors.onErrorContainer}
+                      fontSize={typography.bodySm.fontSize}
+                      lineHeight={typography.bodySm.lineHeight}
+                      fontWeight={typography.bodySm.fontWeight}
                     >
-                      <Text
-                        color={colors.onErrorContainer}
-                        fontSize={typography.bodySm.fontSize}
-                        lineHeight={typography.bodySm.lineHeight}
-                        fontWeight={typography.bodySm.fontWeight}
-                      >
-                        Advertencia: la cuota actual no cubre los intereses mensuales generados por
-                        la tasa E.A., por lo que el capital no disminuye.
-                      </Text>
-                    </View>
-                  ) : null}
-                </Card>
-              </SharedElement>
+                      Advertencia: la cuota actual no cubre los intereses mensuales generados por la
+                      tasa E.A., por lo que el capital no disminuye.
+                    </Text>
+                  </View>
+                ) : null}
+              </Card>
             </View>
           )
 
@@ -1118,19 +1060,69 @@ export function DeudaDetalleScreen({
   }
 
   return (
-    <List
-      dataSource={dataSource}
-      renderers={renderers}
-      estimatedItemSize={160}
-      showsVerticalScrollIndicator={false}
-      contentPadding={{
-        top: spacing.lg,
-        bottom: getFloatingBottomContentOffset(insets.bottom),
-        left: spacing.pageMargin,
-        right: spacing.pageMargin,
-      }}
-      layout={{ flex: 1 }}
-      style={{ background: colors.background }}
-    />
+    <View layout={{ flex: 1 }} style={{ background: colors.background }}>
+      {/* Full-bleed hero: the preset gradient paints the whole top edge,
+          under the status bar and behind the floating back row. The whole
+          hero block is the shared element target so the flight mirrors the
+          wallet card (backdrop included). */}
+      <SharedElement id={`debt-${debt.id}`}>
+        <View layout={{ overflow: 'hidden' }} style={{ background: cardPreset.base }}>
+          <Image
+            image={DEBT_CARD_BACKDROP_IMAGES[cardPreset.id]}
+            resizeMode="cover"
+            isUserInteractionEnabled={false}
+            layout={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
+          />
+          <View
+            layout={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              paddingTop: insets.top + spacing.sm,
+              paddingBottom: spacing.xs,
+              paddingHorizontal: spacing.pageMargin,
+            }}
+          >
+            <FloatingPill
+              accessibilityLabel="Volver"
+              onPress={() => navigation.goBack()}
+              layout={{ paddingHorizontal: spacing.sm }}
+            >
+              <Icon
+                name="arrow"
+                resizeMode="contain"
+                layout={{ width: 18, height: 18 }}
+                style={{ tintColor: colors.onSurface, rotate: 180 }}
+              />
+            </FloatingPill>
+          </View>
+          <DebtCard
+            bleed
+            showBackground={false}
+            name={debt.name}
+            kind={debt.kind}
+            balance={debt.balance}
+            cutoffDay={debt.cutoffDay}
+            paymentDay={debt.paymentDay}
+            status={cardStatus}
+            preset={cardPreset}
+          />
+        </View>
+      </SharedElement>
+
+      <List
+        dataSource={dataSource}
+        renderers={renderers}
+        estimatedItemSize={160}
+        showsVerticalScrollIndicator={false}
+        contentPadding={{
+          top: spacing.lg,
+          bottom: getFloatingBottomContentOffset(insets.bottom),
+          left: spacing.pageMargin,
+          right: spacing.pageMargin,
+        }}
+        layout={{ flex: 1 }}
+        style={{ background: colors.background }}
+      />
+    </View>
   )
 }
