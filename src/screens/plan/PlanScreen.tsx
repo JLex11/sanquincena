@@ -23,27 +23,7 @@ import type {
   RootStackParamList,
   StackNavigationProp,
 } from '../../navigation/types'
-import {
-  useActiveScenarioName,
-  useAnchorDateISO,
-  useExperience,
-  useFinancialActions,
-  useFinancialFlags,
-  useFinancialPreferences,
-  useFinancialSimulation,
-  useFinancialState,
-  useGoalProgress,
-  useHorizonDays,
-  useLedger,
-  useProfileName,
-  useProjection,
-  useProjectionHorizonDays,
-  useSafeToSpend,
-  useSavedScenarios,
-  useSimulatedProjection,
-  useStateRevision,
-  useTodayISO,
-} from '../../state/financialSelectors'
+import { useScreenFocused } from '../../navigation/useScreenFocused'
 import {
   ActiveScenarioNameContext,
   AnchorDateISOContext,
@@ -60,9 +40,26 @@ import {
   SimulationContext,
   StateRevisionContext,
   TodayISOContext,
+  useActiveScenarioName,
+  useAnchorDateISO,
+  useExperience,
+  useFinancialActions,
+  useFinancialFlags,
+  useFinancialPreferences,
+  useFinancialSimulation,
+  useFinancialState,
+  useGoalProgress,
+  useHorizonDays,
+  useLedger,
+  useProfileName,
+  useProjection,
+  useProjectionHorizonDays,
+  useSavedScenarios,
+  useSimulatedProjection,
+  useStateRevision,
+  useTodayISO,
   YearProjectionContext,
 } from '../../state/financialSelectors'
-import { useScreenFocused } from '../../navigation/useScreenFocused'
 import { useTheme } from '../../theme/tokens'
 
 type HorizonOption = '90' | '365'
@@ -146,8 +143,6 @@ function ProjectionCard({
   const horizon = useHorizonDays()
   const { setHorizonDays } = useFinancialActions()
   const state = useFinancialState()
-  const todayISO = useTodayISO()
-  const safe = useSafeToSpend()
   const { colors, spacing, typography } = useTheme()
 
   return (
@@ -156,31 +151,28 @@ function ProjectionCard({
         layout={{
           flexDirection: 'row',
           alignItems: 'center',
-          justifyContent: 'space-between',
           gap: spacing.sm,
         }}
       >
-        <View layout={{ flex: 1, gap: spacing.xxs }}>
-          <Text
-            color={colors.onSurface}
-            fontSize={typography.titleLg.fontSize}
-            lineHeight={typography.titleLg.lineHeight}
-            fontWeight={typography.titleLg.fontWeight}
-          >
-            Proyección
-          </Text>
-          <Text
-            color={colors.onSurfaceVariant}
-            fontSize={typography.bodySm.fontSize}
-            lineHeight={typography.bodySm.lineHeight}
-            numberOfLines={1}
-          >
-            {safe.source === 'estimated'
-              ? 'Con una fecha de pago estimada'
-              : 'Con tus pagos y tu fecha de pago'}
-          </Text>
-        </View>
+        <Text
+          color={colors.onSurface}
+          fontSize={typography.titleLg.fontSize}
+          lineHeight={typography.titleLg.lineHeight}
+          fontWeight={typography.titleLg.fontWeight}
+          layout={{ flex: 1 }}
+        >
+          Proyección
+        </Text>
         {simulation.enabled ? <Badge label="Escenario" tone="neutral" size="sm" /> : null}
+        {advanced ? (
+          <Button
+            title="Simular"
+            accessibilityLabel={simulation.enabled ? 'Editar escenario' : 'Simular un cambio'}
+            variant="secondary"
+            size="sm"
+            onPress={onOpenScenarios}
+          />
+        ) : null}
       </View>
 
       <SegmentedControl<HorizonOption>
@@ -195,14 +187,16 @@ function ProjectionCard({
         simulatedPoints={simulation.enabled ? (simulated?.points ?? null) : null}
         liquidityFloor={state.liquidityFloor}
         horizonDays={horizon}
+        height={140}
       />
 
       <View layout={{ flexDirection: 'row', gap: spacing.md }}>
-        <View layout={{ flex: 1, gap: spacing.xxs }}>
+        <View layout={{ flex: 1, alignItems: 'center', gap: spacing.xxs }}>
           <Text
             color={colors.onSurfaceVariant}
             fontSize={typography.labelSm.fontSize}
             lineHeight={typography.labelSm.lineHeight}
+            textAlign="center"
           >
             Al final del periodo
           </Text>
@@ -212,15 +206,17 @@ function ProjectionCard({
             lineHeight={typography.titleLg.lineHeight}
             fontWeight={typography.titleLg.fontWeight}
             numberOfLines={1}
+            textAlign="center"
           >
             {formatCOP(projection.projectedEndTotal, { compact: true })}
           </Text>
         </View>
-        <View layout={{ flex: 1, gap: spacing.xxs }}>
+        <View layout={{ flex: 1, alignItems: 'center', gap: spacing.xxs }}>
           <Text
             color={colors.onSurfaceVariant}
             fontSize={typography.labelSm.fontSize}
             lineHeight={typography.labelSm.lineHeight}
+            textAlign="center"
           >
             Punto más bajo
           </Text>
@@ -234,30 +230,12 @@ function ProjectionCard({
             lineHeight={typography.titleLg.lineHeight}
             fontWeight={typography.titleLg.fontWeight}
             numberOfLines={1}
+            textAlign="center"
           >
             {formatCOP(projection.lowestPoint?.total ?? 0, { compact: true })}
           </Text>
         </View>
       </View>
-
-      <Text
-        color={colors.onSurfaceVariant}
-        fontSize={typography.bodySm.fontSize}
-        lineHeight={typography.bodySm.lineHeight}
-      >
-        {todayISO === safe.nextPaydayISO
-          ? 'Hoy es tu día de pago: el disponible ya incluye lo que te llega.'
-          : `Tu próximo pago es el ${safe.nextPaydayISO.slice(8, 10)}/${safe.nextPaydayISO.slice(5, 7)}.`}
-      </Text>
-
-      {advanced ? (
-        <Button
-          title={simulation.enabled ? 'Editar escenario' : 'Simular un cambio'}
-          variant="secondary"
-          size="sm"
-          onPress={onOpenScenarios}
-        />
-      ) : null}
     </Card>
   )
 }
