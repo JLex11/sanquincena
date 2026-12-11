@@ -269,7 +269,10 @@ export function QuickAddFab() {
     action.onPress()
   }
 
-  const fabBottom = getFloatingBottomContentOffset(insets.bottom)
+  // A touch lower than the shared floating offset, closer to the tab bar.
+  // Screens keep sizing their bottom padding from the shared offset, so
+  // their clearance above the FAB only grows by this amount.
+  const fabBottom = getFloatingBottomContentOffset(insets.bottom) - spacing.lg
 
   return (
     <>

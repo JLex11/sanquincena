@@ -204,8 +204,8 @@ function TimelinePreviewCard({ onPress }: { onPress: () => void }) {
             type: 'linear-gradient',
             colors: [
               `${colors.surface}00`,
-              `${colors.surface}CC`,
-              `${colors.surface}E6`,
+              `${colors.surface}D9`,
+              `${colors.surface}F2`,
               colors.surface,
             ],
             locations: [0, 0.5, 0.7, 1],
