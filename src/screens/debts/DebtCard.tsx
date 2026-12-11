@@ -14,7 +14,7 @@ import { hairlineBorderLayout, hairlineBorderStyle, useTheme } from '../../theme
 
 export type DebtCardStatus = 'activa' | 'saldada' | 'no_amortiza'
 
-export const DEBT_CARD_HEIGHT = 252
+export const DEBT_CARD_HEIGHT = 204
 export const DEBT_CARD_COMPACT_HEIGHT = 176
 
 /**
@@ -152,7 +152,7 @@ export function DebtCard({
             style={{ tintColor: onColor }}
           />
         </View>
-        <View layout={{ flexShrink: 1, gap: spacing.xxs }}>
+        <View layout={{ flex: 1, gap: spacing.xxs }}>
           <Text
             color={onColor}
             fontSize={typography.titleLg.fontSize}

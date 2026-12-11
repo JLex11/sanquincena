@@ -12,7 +12,7 @@ import {
 
 describe('constants', () => {
   test('exposes the frozen pager thresholds', () => {
-    expect(DEBT_CARD_PEEK).toBe(80)
+    expect(DEBT_CARD_PEEK).toBe(60)
     expect(DEBT_CARD_SWIPE_PROGRESS_THRESHOLD).toBe(0.35)
     expect(DEBT_CARD_SWIPE_VELOCITY_THRESHOLD).toBe(400)
   })
@@ -142,69 +142,44 @@ describe('debtCardTargetIndex', () => {
 })
 
 describe('debtCardStackTransform', () => {
-  const cardHeight = 252
+  const at = (index: number, activeIndex: number, targetIndex: number, progress01: number) =>
+    debtCardStackTransform({ index, activeIndex, targetIndex, progress01 })
 
-  test('settled front card rests one peek from the top, unscaled', () => {
-    const front = debtCardStackTransform({ index: 1, activeIndex: 1, progress: 0, cardHeight })
-    expect(front.distance).toBe(0)
-    expect(front.translateY).toBeCloseTo(80)
-    expect(front.scale).toBeCloseTo(1)
+  test('resting deck: front flush top, prev below it, next below prev, far cards parked', () => {
+    expect(at(2, 2, 2, 0).translateY).toBe(0)
+    expect(at(1, 2, 2, 0).translateY).toBe(60)
+    expect(at(3, 2, 2, 0).translateY).toBe(120)
+    expect(at(0, 2, 2, 0).translateY).toBe(180)
+    expect(at(4, 2, 2, 0).translateY).toBe(180)
+    expect(at(1, 2, 2, 0).distance).toBe(-1)
   })
 
-  test('previous card peeks above, shrunk 4%', () => {
-    const prev = debtCardStackTransform({ index: 0, activeIndex: 1, progress: 0, cardHeight })
-    expect(prev.distance).toBe(-1)
-    // front (80) - peek (80)
-    expect(prev.translateY).toBeCloseTo(0)
-    expect(prev.scale).toBeCloseTo(0.96)
+  test('first card: next card takes the immediate below slot', () => {
+    expect(at(0, 0, 0, 0).translateY).toBe(0)
+    expect(at(1, 0, 0, 0).translateY).toBe(60)
+    expect(at(2, 0, 0, 0).translateY).toBe(180)
   })
 
-  test('next card peeks below, shrunk 4%', () => {
-    const next = debtCardStackTransform({ index: 2, activeIndex: 1, progress: 0, cardHeight })
-    expect(next.distance).toBe(1)
-    // 80 + 80
-    expect(next.translateY).toBeCloseTo(160)
-    expect(next.scale).toBeCloseTo(0.96)
+  test('swipe to next: front sinks to the below slot, next rises to front, prev exits down', () => {
+    expect(at(2, 2, 3, 1).translateY).toBe(60)
+    expect(at(3, 2, 3, 1).translateY).toBe(0)
+    expect(at(1, 2, 3, 1).translateY).toBe(180)
+    expect(at(4, 2, 3, 1).translateY).toBe(120)
+    expect(at(2, 2, 3, 0.5).translateY).toBe(30)
+    expect(at(3, 2, 3, 0.5).translateY).toBe(60)
   })
 
-  test('halfway to the next card, both cards sit mid-travel', () => {
-    const next = debtCardStackTransform({ index: 2, activeIndex: 1, progress: 0.5, cardHeight })
-    expect(next.distance).toBeCloseTo(0.5)
-    // 80 + 0.5 * 80, between the next (160) and front (80) anchors
-    expect(next.translateY).toBeCloseTo(120)
-    expect(next.scale).toBeCloseTo(0.98)
-
-    const front = debtCardStackTransform({ index: 1, activeIndex: 1, progress: 0.5, cardHeight })
-    expect(front.distance).toBeCloseTo(-0.5)
-    // 80 - 0.5 * 80
-    expect(front.translateY).toBeCloseTo(40)
-    expect(front.scale).toBeCloseTo(0.98)
+  test('swipe to prev: prev rises to front, front sinks toward the next slot', () => {
+    expect(at(1, 2, 1, 1).translateY).toBe(0)
+    expect(at(2, 2, 1, 1).translateY).toBe(120)
+    expect(at(3, 2, 1, 1).translateY).toBe(180)
+    expect(at(0, 2, 1, 1).translateY).toBe(60)
   })
 
-  test('at progress 1 the next card IS the front card', () => {
-    const next = debtCardStackTransform({ index: 2, activeIndex: 1, progress: 1, cardHeight })
-    expect(next.distance).toBeCloseTo(0)
-    expect(next.translateY).toBeCloseTo(80)
-    expect(next.scale).toBeCloseTo(1)
-  })
-
-  test('at progress -1 the previous card becomes the front card', () => {
-    const prev = debtCardStackTransform({ index: 0, activeIndex: 1, progress: -1, cardHeight })
-    expect(prev.distance).toBeCloseTo(0)
-    expect(prev.translateY).toBeCloseTo(80)
-    expect(prev.scale).toBeCloseTo(1)
-  })
-
-  test('far cards clamp their distance to the neighbour slots', () => {
-    const farNext = debtCardStackTransform({ index: 5, activeIndex: 1, progress: 0, cardHeight })
-    expect(farNext.distance).toBe(1)
-    expect(farNext.translateY).toBeCloseTo(160)
-    expect(farNext.scale).toBeCloseTo(0.96)
-
-    const farPrev = debtCardStackTransform({ index: 0, activeIndex: 2, progress: 0, cardHeight })
-    expect(farPrev.distance).toBe(-1)
-    expect(farPrev.translateY).toBeCloseTo(0)
-    expect(farPrev.scale).toBeCloseTo(0.96)
+  test('scale shrinks with slot depth', () => {
+    expect(at(2, 2, 2, 0).scale).toBeCloseTo(1)
+    expect(at(1, 2, 2, 0).scale).toBeCloseTo(0.965)
+    expect(at(3, 2, 2, 0).scale).toBeCloseTo(0.93)
   })
 })
 

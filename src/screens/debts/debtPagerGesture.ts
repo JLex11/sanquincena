@@ -11,7 +11,7 @@
  */
 
 /** Visible strip (px) of the neighbouring card above/below the front card. */
-export const DEBT_CARD_PEEK = 80
+export const DEBT_CARD_PEEK = 60
 
 /** Drag fraction of one card travel that commits to the neighbour on release. */
 export const DEBT_CARD_SWIPE_PROGRESS_THRESHOLD = 0.35
@@ -98,35 +98,46 @@ export function debtCardTargetIndex(
 export interface DebtCardStackTransform {
   readonly translateY: number
   readonly scale: number
-  /** 0 = front, settled card (the only interactive one); ±1 = neighbours. */
+  /** Signed index distance from the active card. */
   readonly distance: number
 }
 
 /**
- * Wallet-stack geometry (deck reorder, not a scrolling column). Slots are
- * spaced one peek apart inside a container of cardHeight + 2 * DEBT_CARD_PEEK:
- * previous card at the top slot, front card in the middle, next card at the
- * bottom slot. A swipe reorders the slots (front sinks one peek toward the
- * back, the entering card takes the front slot) instead of translating the
- * whole column by a full card, so the front card barely moves.
- *
- * Effective distance is (index - activeIndex) - progress, clamped to
- * [-1, 1] for translate/scale. Anchors (cardHeight=252, peek=80):
- * previous (-1) at 0, front (0) at DEBT_CARD_PEEK, next (+1) at
- * 2 * DEBT_CARD_PEEK. Neighbours shrink slightly: 1 - |distance| * 0.04.
+ * Anchored deck geometry: the front card sits flush at the container top
+ * (no reserved space above it) and neighbours stack BELOW it in peek-sized
+ * slots: previous card immediately under the front, next card under that
+ * one; at the first card the next card takes the immediate below slot.
+ * Cards two steps away park below the container (clipped by its overflow)
+ * and enter from there. A transition lerps every card between its rest slot
+ * under the old active index and its rest slot under the target index, so
+ * swiping to the next card sinks the front card DOWN into the back slot
+ * (where it becomes the previous-card peek) instead of translating the
+ * whole column up: a reorder, not a scroll.
+ * Rest anchors (peek=60): front 0, below slots 60/120, parked 180.
+ * Scale shrinks with slot depth: 1 / 0.965 / 0.93.
  */
+function restSlotOffset(relative: number, activeIndex: number): number {
+  if (relative === 0) return 0
+  if (relative === -1) return DEBT_CARD_PEEK
+  if (relative === 1) return activeIndex === 0 ? DEBT_CARD_PEEK : DEBT_CARD_PEEK * 2
+  return DEBT_CARD_PEEK * 3
+}
+
 export function debtCardStackTransform(args: {
   index: number
   activeIndex: number
-  progress: number
-  cardHeight: number
+  targetIndex: number
+  progress01: number
 }): DebtCardStackTransform {
-  const { index, activeIndex, progress } = args
-  const distance = Math.min(1, Math.max(-1, index - activeIndex - progress))
+  const { index, activeIndex, targetIndex, progress01 } = args
+  const from = restSlotOffset(index - activeIndex, activeIndex)
+  const to = restSlotOffset(index - targetIndex, targetIndex)
+  const t = Math.min(1, Math.max(0, progress01))
+  const offset = from + (to - from) * t
   return {
-    translateY: DEBT_CARD_PEEK + distance * DEBT_CARD_PEEK,
-    scale: 1 - Math.abs(distance) * 0.04,
-    distance,
+    translateY: offset,
+    scale: 1 - Math.min(Math.abs(offset) / (DEBT_CARD_PEEK * 2), 1) * 0.07,
+    distance: index - activeIndex,
   }
 }
 

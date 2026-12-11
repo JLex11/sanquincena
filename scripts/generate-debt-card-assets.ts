@@ -1,7 +1,7 @@
 /**
  * Generates the wallet debt-card backdrop images (one per color preset):
  * diagonal gradient + topographic contour lines, baked to WebP at 4x
- * (1440x1008 for the 360x252 dp design size). Geometry source of truth is
+ * (1440x816 for the 360x204 dp design size). Geometry source of truth is
  * `debtCardContourLines`; preset colors come from `DEBT_CARD_PRESETS`.
  *
  * Run: bun run scripts/generate-debt-card-assets.ts
@@ -16,9 +16,9 @@ import { DEBT_CARD_PRESETS } from '../src/domain/debtCardPresets'
 import { debtCardContourLines } from '../src/screens/debts/debtCardContour'
 
 const DESIGN_WIDTH = 360
-const DESIGN_HEIGHT = 252
+const DESIGN_HEIGHT = 204
 const PIXEL_WIDTH = 1440
-const PIXEL_HEIGHT = 1008
+const PIXEL_HEIGHT = 816
 const WEBP_QUALITY = 88
 
 const outputDir = join(import.meta.dir, '../src/assets/debt-cards')

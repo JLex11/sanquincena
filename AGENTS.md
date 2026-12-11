@@ -1,6 +1,6 @@
 # NitroUI app
 
-Before exploring the codebase, read the [project map and glossary](.agents/project-map.md): annotated files, task routes, navigation routes, domain glossary, invariants and known rework traps. Use it to jump straight to the right files, and update it when you move routes, store actions or primitives.
+Before exploring the codebase, load the `sanquincena-project-map` skill (`.agents/skills/sanquincena-project-map/SKILL.md`) and read only the reference(s) for your task area — do not read the whole map (`.agents/project-map.md` is now a small index stub): annotated files, task routes, navigation routes, domain glossary, invariants and known rework traps. Use it to jump straight to the right files, and update the corresponding reference when you move routes, store actions or primitives.
 
 ## Orchestration gate
 
