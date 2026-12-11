@@ -20,6 +20,7 @@ import {
   getFloatingHeaderContentOffset,
   useAppKeyboardInset,
 } from '../../components/ui'
+import { warmChatEngine } from '../../domain/chat/interpret'
 import type {
   AnswerEvent,
   AnswerFilter,
@@ -35,14 +36,14 @@ import {
   EXECUTION_SCORE_THRESHOLD,
   type MovementDraft,
 } from '../../domain/chat/types'
+import { resolvePayCycle } from '../../domain/payCycle'
 import { activePockets } from '../../domain/pockets'
 import { hasActiveRecurringRuleMatch } from '../../domain/recurrence/suggest'
-import { markExplicitSubPageNavigation } from '../../navigation/tabReset'
-import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
-import { warmChatEngine } from '../../domain/chat/interpret'
-import { resolvePayCycle } from '../../domain/payCycle'
 import { computeSafeToSpend } from '../../domain/safeToSpend'
 import type { Debt, PocketId } from '../../domain/types'
+import { markExplicitSubPageNavigation } from '../../navigation/tabReset'
+import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
+import { afterFirstPaint } from '../../state/afterFirstPaint'
 import {
   useCommitments,
   useFinancialPreferences,
@@ -53,13 +54,12 @@ import {
   useTodayISO,
 } from '../../state/financialSelectors'
 import { useInbox } from '../../state/InboxStore'
+import { useLocalModel } from '../../state/LocalModelStore'
 import { useReceipts } from '../../state/ReceiptStore'
-import { buildTriageSnapshot, triageRevisionOf } from './triageSnapshot'
-import { afterFirstPaint } from '../../state/afterFirstPaint'
 import { useRecurrence } from '../../state/RecurrenceStore'
 import { useTheme } from '../../theme/tokens'
 import { answerFilterToTimelineParams } from './assistantFilterLink'
-import { clarifySlotPlaceholder, type ClarifyChipOption } from './chatSessionCopy'
+import { type ClarifyChipOption, clarifySlotPlaceholder } from './chatSessionCopy'
 import { AlternativeChip } from './components/AlternativeChip'
 import { AssistantGlow } from './components/AssistantGlow'
 import { AnswerCard } from './components/answer'
@@ -69,19 +69,19 @@ import { ChatComposer } from './components/ChatComposer'
 import { ChatHeader } from './components/ChatHeader'
 import { ChatHistoryDivider, historyDividerLabel } from './components/ChatHistoryDivider'
 import { ClarifyCard } from './components/ClarifyCard'
+import { ContextBar } from './components/ContextBar'
 import {
-  type ChatCardFlight,
   buildContextChips,
   buildNextStepChips,
+  type ChatCardFlight,
   candidateIdentity,
   findNewSavedRule,
   rankCategories,
 } from './components/chatLayout'
-import { ContextBar } from './components/ContextBar'
 import { HandoffCard } from './components/HandoffCard'
-import { NextStepBar } from './components/NextStepBar'
 import { IntroCard } from './components/IntroCard'
 import { LiveAnswerPreview } from './components/LiveAnswerPreview'
+import { NextStepBar } from './components/NextStepBar'
 import { NoteCard } from './components/NoteCard'
 import { ReceiptCard } from './components/ReceiptCard'
 import { ReceiptStackCard } from './components/ReceiptStackCard'
@@ -95,6 +95,7 @@ import {
 } from './components/turnStaleness'
 import { UserBubble } from './components/UserBubble'
 import { livePreviewModel } from './livePreview'
+import { buildTriageSnapshot, triageRevisionOf } from './triageSnapshot'
 import { type AssistantTurn, useChatSession } from './useChatSession'
 import { useReceiptAttachments } from './useReceiptAttachments'
 
@@ -495,9 +496,7 @@ export function AssistantScreen() {
     if (!handoff) setHandoffDestination(undefined)
   }, [handoff])
   const handoffTo =
-    handoff?.intent === 'transfer_pockets'
-      ? (handoffDestination ?? handoff.prefill.to)
-      : undefined
+    handoff?.intent === 'transfer_pockets' ? (handoffDestination ?? handoff.prefill.to) : undefined
   const liveNote =
     topCandidate || interpretation?.answer || handoff
       ? null
@@ -584,10 +583,12 @@ export function AssistantScreen() {
       })
     }
     for (const block of historyBlocks) {
-      const turns = buildAssistantTurnItems(block.turns, stateRevision, true, triageRevision).map((item) => ({
-        ...item,
-        key: `history-${block.id}-${item.key}`,
-      }))
+      const turns = buildAssistantTurnItems(block.turns, stateRevision, true, triageRevision).map(
+        (item) => ({
+          ...item,
+          key: `history-${block.id}-${item.key}`,
+        }),
+      )
       items.push(...turns)
       items.push({
         key: `history-divider-${block.id}`,
@@ -966,10 +967,22 @@ export function AssistantScreen() {
       return
     }
     commitWithFlight()
-  }, [bankActive, commitWithFlight, handoff, handoffDestination, openHandoff, topCandidate, transferFromHandoff])
+  }, [
+    bankActive,
+    commitWithFlight,
+    handoff,
+    handoffDestination,
+    openHandoff,
+    topCandidate,
+    transferFromHandoff,
+  ])
 
+  const localModel = useLocalModel()
+  const localFallbackReady = localModel.enabled && localModel.status.installed
   const sendDisabled =
-    input.trim().length === 0 || bankActive || (topCandidate !== undefined && !canCommit)
+    input.trim().length === 0 ||
+    bankActive ||
+    (!localFallbackReady && topCandidate !== undefined && !canCommit)
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.background }}>
@@ -996,7 +1009,11 @@ export function AssistantScreen() {
           style={{
             background: {
               type: 'linear-gradient',
-              colors: [`${colors.background}00`, `${colors.background}CC`, `${colors.background}FA`],
+              colors: [
+                `${colors.background}00`,
+                `${colors.background}CC`,
+                `${colors.background}FA`,
+              ],
               locations: [0, 0.55, 1],
               start: { x: 0.5, y: 0 },
               end: { x: 0.5, y: 1 },

@@ -21,7 +21,8 @@
     "app-reminders": "workspace:*",
     "app-backdropblur": "workspace:*",
     "app-textinputkeyboard": "workspace:*",
-    "app-sidebarback": "workspace:*"
+    "app-sidebarback": "workspace:*",
+    "app-localassistantmodel": "workspace:*"
   },
   "workspaces": [
     "Modules/*"

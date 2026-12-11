@@ -1,6 +1,11 @@
 import { addDaysISO, daysInMonth } from '../../format'
 import { hasAnyPhrase } from '../lexicon'
-import { isAffirmativeSi, normalizeText, tokenizeNormalized, type NormalizedToken } from '../normalize'
+import {
+  isAffirmativeSi,
+  type NormalizedToken,
+  normalizeText,
+  tokenizeNormalized,
+} from '../normalize'
 import { segmentGluedText } from '../segment'
 import type { ParsedEntities } from '../types'
 import { previousPeriodFor } from './comparison'
@@ -36,7 +41,16 @@ const PAYDAY_MARKERS = [
 
 const NET_MARKERS = ['neto', 'diferencia', 'flujo'] as const
 
-const SAVINGS_MARKERS = ['ahorre', 'ahorrado', 'ahorrando', 'ahorro este mes', 'cuanto ahorre', 'cuanto he ahorrado', 'guarde en ahorros', 'ahorros del mes'] as const
+const SAVINGS_MARKERS = [
+  'ahorre',
+  'ahorrado',
+  'ahorrando',
+  'ahorro este mes',
+  'cuanto ahorre',
+  'cuanto he ahorrado',
+  'guarde en ahorros',
+  'ahorros del mes',
+] as const
 
 const AVERAGE_DAILY_MARKERS = ['promedio diario', 'promedio por dia', 'promedio al dia'] as const
 
@@ -812,10 +826,11 @@ function detectWhatIf(
     /\by\s+si\b/.test(text)
   if (!hypothetical) return null
 
-  const amountEntity =
-    entities.amounts.find((item) => !item.ambiguous) ?? entities.amounts[0]
+  const amountEntity = entities.amounts.find((item) => !item.ambiguous) ?? entities.amounts[0]
   if (amountEntity === undefined) return null
-  const amount = Math.round(amountEntity.ambiguous ? amountEntity.value * 1_000 : amountEntity.value)
+  const amount = Math.round(
+    amountEntity.ambiguous ? amountEntity.value * 1_000 : amountEntity.value,
+  )
   if (!Number.isFinite(amount) || amount <= 0) return null
 
   const paysDebt =
@@ -901,9 +916,10 @@ export function parseQuerySpec(
       !hasAnyPhrase(normalized, PAYROLL_MARKERS) &&
       !hasAnyPhrase(normalized, BUDGET_MARKERS) &&
       !hasAnyPhrase(normalized, GOAL_MARKERS) &&
-      // A pending-payment phrase («qué sigue pendiente», «qué tengo
-      // pendiente») is itself the signal; detectKind maps it to upcoming.
-      !hasAnyPhrase(normalized, PENDING_PAYMENT_MARKERS)
+      // A pending-payment or projection phrase («qué sigue pendiente»,
+      // «voy a llegar a fin de mes») is itself the signal; detectKind maps it.
+      !hasAnyPhrase(normalized, PENDING_PAYMENT_MARKERS) &&
+      !hasAnyPhrase(normalized, PROJECTION_MARKERS)
     ) {
       return null
     }
@@ -925,17 +941,14 @@ export function parseQuerySpec(
   const goalNameCategory = (() => {
     if (kind !== 'goals') return undefined
     const words = tokenizeNormalized(normalized).map((token) => token.text)
-    const metaIndex = words.lastIndexOf('meta') !== -1 ? words.lastIndexOf('meta') : words.lastIndexOf('metas')
+    const metaIndex =
+      words.lastIndexOf('meta') !== -1 ? words.lastIndexOf('meta') : words.lastIndexOf('metas')
     if (metaIndex === -1) return undefined
     let cursor = metaIndex + 1
     if (words[cursor] === 'de' || words[cursor] === 'del') cursor += 1
     const stopWords = new Set(['este', 'esta', 'hoy', 'mes', 'quincena', 'actual'])
     const collected: string[] = []
-    while (
-      cursor < words.length &&
-      collected.length < 3 &&
-      !stopWords.has(words[cursor]!)
-    ) {
+    while (cursor < words.length && collected.length < 3 && !stopWords.has(words[cursor]!)) {
       collected.push(words[cursor]!)
       cursor += 1
     }
@@ -953,9 +966,7 @@ export function parseQuerySpec(
         : ('expense' as const)
       : undefined
   const movementKind =
-    measure === 'largest_expense'
-      ? 'expense'
-      : (detectedMovementKind ?? bareCategoryMovementKind)
+    measure === 'largest_expense' ? 'expense' : (detectedMovementKind ?? bareCategoryMovementKind)
   // movementKind only feeds movement-consuming builders (movements,
   // breakdown, trend, events, upcoming). Carrying it on debts/balance/
   // yields/... specs would leak an expense verb ("debo", "llevo") into
@@ -969,8 +980,7 @@ export function parseQuerySpec(
   const pocketId = entities.pockets[0]?.pocketId
   const scope = detectScope(kind, normalized, defaultScope)
   const comparison = explicitComparisonPeriods(normalized, todayISO)
-  const period =
-    comparison.period ?? resolvePeriod(kind, normalized, todayISO, horizonDays)
+  const period = comparison.period ?? resolvePeriod(kind, normalized, todayISO, horizonDays)
   const grouping = detectGrouping(normalized, kind)
   const explicitNet = hasAnyPhrase(normalized, NET_MARKERS) ? true : undefined
 
@@ -985,9 +995,7 @@ export function parseQuerySpec(
     ...(scope !== undefined ? { scope } : {}),
     ...(explicitNet !== undefined ? { explicitNet } : {}),
     ...(measure !== undefined ? { measure } : {}),
-    ...(comparison.comparePeriod !== undefined
-      ? { comparePeriod: comparison.comparePeriod }
-      : {}),
+    ...(comparison.comparePeriod !== undefined ? { comparePeriod: comparison.comparePeriod } : {}),
     ...(whatIf !== null
       ? {
           whatIfAmount: whatIf.amount,

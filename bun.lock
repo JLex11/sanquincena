@@ -11,6 +11,7 @@
         "app-contactpicker": "workspace:*",
         "app-haptics": "workspace:*",
         "app-homewidget": "workspace:*",
+        "app-localassistantmodel": "workspace:*",
         "app-messageinbox": "workspace:*",
         "app-quickaddoverlay": "workspace:*",
         "app-receiptscanner": "workspace:*",
@@ -73,6 +74,13 @@
     },
     "Modules/HomeWidget": {
       "name": "app-homewidget",
+      "version": "0.0.0",
+      "dependencies": {
+        "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
+      },
+    },
+    "Modules/LocalAssistantModel": {
+      "name": "app-localassistantmodel",
       "version": "0.0.0",
       "dependencies": {
         "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
@@ -327,6 +335,8 @@
     "app-haptics": ["app-haptics@workspace:Modules/Haptics"],
 
     "app-homewidget": ["app-homewidget@workspace:Modules/HomeWidget"],
+
+    "app-localassistantmodel": ["app-localassistantmodel@workspace:Modules/LocalAssistantModel"],
 
     "app-messageinbox": ["app-messageinbox@workspace:Modules/MessageInbox"],
 

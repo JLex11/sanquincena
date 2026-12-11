@@ -19,6 +19,7 @@ import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { looksLikeBankMessage } from '../../domain/inbox/looksLike'
 import { analyzeMessage } from '../../domain/inbox/pipeline'
 import type { EngineResult } from '../../domain/inbox/types'
+import { applyChatFallback, shouldFallbackChat } from '../../domain/localModel'
 import { activePockets, OPERATING_POCKET_ID, pocketDisplayLabelById } from '../../domain/pockets'
 import type { PocketId } from '../../domain/types'
 import { useChatActions } from '../../state/chatActions'
@@ -31,6 +32,7 @@ import {
   useStateRevision,
   useTodayISO,
 } from '../../state/financialSelectors'
+import { useLocalModel } from '../../state/LocalModelStore'
 import {
   createTurnPrefix,
   fromStoredTurns,
@@ -143,6 +145,24 @@ function baseInlineOverrideKey(candidate: ChatCandidate, text: string): string {
   return `${candidate.intent}|${candidate.draft.amount ?? ''}|${candidate.draft.title ?? ''}::${text.trim()}`
 }
 
+/** A local-model candidate only replaces the lexical turn when it can execute. */
+function isExecutableChatCandidate(
+  candidate: ChatCandidate | undefined,
+): candidate is ChatCandidate {
+  return (
+    candidate !== undefined &&
+    candidate.score >= EXECUTION_SCORE_THRESHOLD &&
+    candidate.missing.length === 0
+  )
+}
+
+/** The minimal local interpretation the chat can actually render as a turn. */
+function isUsefulLocalInterpretation(interpretation: Interpretation): boolean {
+  if (isExecutableChatCandidate(interpretation.candidates[0])) return true
+  if (interpretation.answer !== undefined && interpretation.query !== undefined) return true
+  return interpretation.parsed.handoff !== undefined
+}
+
 export function useChatSession(options?: {
   triage?: TriageSnapshot
   triageRevision?: string
@@ -182,6 +202,22 @@ export function useChatSession(options?: {
     [],
   )
   const { execute, undo: undoReceipt } = useChatActions()
+
+  const localModel = useLocalModel()
+  // Async inference reads the latest model availability without making every
+  // callback depend on download/status churn.
+  const localModelRef = useRef(localModel)
+  localModelRef.current = localModel
+  const mountedRef = useRef(true)
+  /** Invalidates an in-flight local inference after clear/unmount/new send. */
+  const localRequestRef = useRef(0)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      localRequestRef.current += 1
+    }
+  }, [])
 
   const chatHistory = useChatHistory()
 
@@ -369,6 +405,15 @@ export function useChatSession(options?: {
     [nextTurnId],
   )
 
+  /** User message only; the result turn arrives later (async local fallback). */
+  const appendUserTurn = useCallback(
+    (text: string) => {
+      const turn: AssistantTurn = { id: nextTurnId(), kind: 'user', text }
+      setTurns((prev) => [...prev, turn].slice(-MAX_CONVERSATION_TURNS))
+    },
+    [nextTurnId],
+  )
+
   const rememberQuery = useCallback((query: QuerySpec) => {
     const key = queryHistoryKey(query)
     const rest = queryHistoryRef.current.filter((item) => queryHistoryKey(item) !== key)
@@ -438,6 +483,191 @@ export function useChatSession(options?: {
     [nextTurnId],
   )
 
+  const focusInput = useCallback(() => {
+    inputRef.current?.focus()
+  }, [])
+
+  /**
+   * Renders a validated local-model interpretation with the same turn shapes
+   * as the lexical send flow. Returns false when there is nothing to show.
+   */
+  const applyLocalInterpretation = useCallback(
+    (text: string, fallback: Interpretation): boolean => {
+      const top = fallback.candidates[0]
+      if (isExecutableChatCandidate(top)) {
+        const chosen = withInlineOverride(top, text)
+        if (committedTextRef.current === text) return true
+        committedTextRef.current = text
+
+        const result = execute(chosen)
+        const receipt = result.receipt
+        if (result.ok && receipt) {
+          removeInlineOverrides([baseInlineOverrideKey(chosen, text)])
+          lastQueryRef.current = null
+          appendPair(text, (id) => ({
+            id,
+            kind: 'receipt',
+            receipt,
+            label: chosen.label,
+            undone: false,
+            movement: movementCardModel(
+              chosen,
+              todayISORef.current,
+              activePockets(stateRef.current),
+            ),
+          }))
+        } else {
+          lastQueryRef.current = null
+          appendPair(text, (id) => ({
+            id,
+            kind: 'note',
+            tone: 'error',
+            title: 'No se pudo registrar',
+            body: result.error ?? 'Revisa los datos e inténtalo de nuevo.',
+          }))
+        }
+        setRawInput('')
+        setInterpretation(null)
+        focusInput()
+        return true
+      }
+
+      if (fallback.answer !== undefined && fallback.query !== undefined) {
+        appendAnswerPair(text, fallback.answer, fallback.query, fallback.reference)
+        setInput('')
+        setInterpretation(null)
+        focusInput()
+        return true
+      }
+
+      const handoff = fallback.parsed.handoff
+      if (handoff === undefined) return false
+
+      // A transfer with both endpoints is executable, exactly like the send
+      // arrow does for a lexical transfer handoff.
+      const transfer = transferFromHandoffRef.current
+      if (
+        handoff.intent === 'transfer_pockets' &&
+        transfer !== null &&
+        handoff.prefill.amount !== undefined &&
+        handoff.prefill.amount > 0 &&
+        handoff.prefill.to !== undefined
+      ) {
+        appendUserTurn(text)
+        transfer(handoff.prefill)
+        setInput('')
+        setInterpretation(null)
+        focusInput()
+        return true
+      }
+
+      const copy =
+        handoff.intent === 'create_debt'
+          ? {
+              title: 'Deuda detectada',
+              body: `${handoff.label}. Ábrela desde Deudas para completarla.`,
+            }
+          : handoff.intent === 'create_receivable'
+            ? {
+                title: 'Por cobrar detectado',
+                body: `${handoff.label}. Ábrelo desde Deudas → Por cobrar para completarlo.`,
+              }
+            : {
+                title: 'Transferencia detectada',
+                body: `${handoff.label}. Indica el monto y los bolsillos para transferir.`,
+              }
+      appendPair(text, (id) => ({ id, kind: 'note', title: copy.title, body: copy.body }))
+      setInput('')
+      setInterpretation(null)
+      focusInput()
+      return true
+    },
+    [
+      appendAnswerPair,
+      appendPair,
+      appendUserTurn,
+      execute,
+      focusInput,
+      removeInlineOverrides,
+      setInput,
+      withInlineOverride,
+    ],
+  )
+
+  const localPendingTextRef = useRef<string | null>(null)
+
+  /**
+   * Opt-in last resort: asks the on-device model only when the lexical engine
+   * produced nothing executable, and only on send. Never on keystrokes.
+   */
+  const startLocalFallback = useCallback(
+    (text: string, current: Interpretation, onLexicalFallback: () => void): boolean => {
+      const model = localModelRef.current
+      if (text === '' || !model.enabled || !model.status.installed) return false
+      if (!shouldFallbackChat(current)) return false
+      // Deduplicate rapid double-taps on Send while an inference for the same
+      // text is already queued/running on the single native FIFO thread.
+      if (localPendingTextRef.current === text) return true
+
+      const requestId = localRequestRef.current + 1
+      localRequestRef.current = requestId
+      localPendingTextRef.current = text
+      const pocketNames = activePockets(stateRef.current).map((pocket) => pocket.name)
+
+      let request: Promise<string | null>
+      try {
+        request = model.inferChat(text, todayISORef.current, pocketNames)
+      } catch {
+        localPendingTextRef.current = null
+        return false
+      }
+
+      void request
+        .then((rawJson) => {
+          if (requestId === localRequestRef.current) localPendingTextRef.current = null
+          if (!mountedRef.current || requestId !== localRequestRef.current) return
+          // The user edited or cleared the message: the live preview belongs
+          // to the new text, so a stale answer must not land in the chat.
+          if (inputValueRef.current.trim() !== text) return
+          const fallback =
+            rawJson === null || rawJson.trim() === ''
+              ? null
+              : applyChatFallback(rawJson, current, {
+                  state: stateRef.current,
+                  todayISO: todayISORef.current,
+                  projection: fullYearProjectionRef.current,
+                })
+          if (fallback === null || !isUsefulLocalInterpretation(fallback)) {
+            model.recordMiss({
+              task: 'CHAT',
+              text,
+              lexicalIntent: current.parsed.intent,
+              modelOutput: rawJson ?? 'null',
+              todayISO: todayISORef.current,
+            })
+            onLexicalFallback()
+            return
+          }
+          if (!applyLocalInterpretation(text, fallback)) onLexicalFallback()
+        })
+        .catch(() => {
+          if (requestId === localRequestRef.current) localPendingTextRef.current = null
+          if (!mountedRef.current || requestId !== localRequestRef.current) return
+          if (inputValueRef.current.trim() !== text) return
+          model.recordMiss({
+            task: 'CHAT',
+            text,
+            lexicalIntent: current.parsed.intent,
+            modelOutput: 'error',
+            todayISO: todayISORef.current,
+          })
+          onLexicalFallback()
+        })
+      return true
+    },
+    [applyLocalInterpretation],
+  )
+
   // A payment updates the store asynchronously. Recompute the frozen answer on
   // the next state pass so the card reflects the new paid/registered reality.
   useEffect(() => {
@@ -485,10 +715,6 @@ export function useChatSession(options?: {
     },
     [buildAnswerWithBudgets],
   )
-
-  const focusInput = useCallback(() => {
-    inputRef.current?.focus()
-  }, [])
 
   const dismissPreviewAfterFormSave = useCallback(() => {
     committedTextRef.current = null
@@ -631,36 +857,46 @@ export function useChatSession(options?: {
           return
         }
 
-        const copy = unavailableIntentCopy(parsed?.intent)
-        lastQueryRef.current = null
-        appendPair(text, (id) => ({
-          id,
-          kind: 'note',
-          title: copy.title,
-          body: copy.body,
-        }))
-        setInput('')
-        setInterpretation(null)
-        focusInput()
+        const finishUnavailable = () => {
+          const copy = unavailableIntentCopy(parsed?.intent)
+          lastQueryRef.current = null
+          appendPair(text, (id) => ({
+            id,
+            kind: 'note',
+            title: copy.title,
+            body: copy.body,
+          }))
+          setInput('')
+          setInterpretation(null)
+          focusInput()
+        }
+        // Sending is the only inference point: the opt-in local model gets a
+        // chance when the lexical engine understood nothing usable.
+        if (current !== null && startLocalFallback(text, current, finishUnavailable)) return
+        finishUnavailable()
         return
       }
 
       if (chosen.score < EXECUTION_SCORE_THRESHOLD || chosen.missing.length > 0) {
-        const slot = chosen.missing[0]
-        const copy = slot
-          ? missingSlotCopy(slot)
-          : {
-              title: 'Falta un dato',
-              body: 'Ajusta el texto e inténtalo de nuevo.',
-            }
-        appendPair(text, (id) => ({
-          id,
-          kind: 'note',
-          tone: 'warning',
-          title: copy.title,
-          body: copy.body,
-        }))
-        focusInput()
+        const finishMissing = () => {
+          const slot = chosen.missing[0]
+          const copy = slot
+            ? missingSlotCopy(slot)
+            : {
+                title: 'Falta un dato',
+                body: 'Ajusta el texto e inténtalo de nuevo.',
+              }
+          appendPair(text, (id) => ({
+            id,
+            kind: 'note',
+            tone: 'warning',
+            title: copy.title,
+            body: copy.body,
+          }))
+          focusInput()
+        }
+        if (current !== null && startLocalFallback(text, current, finishMissing)) return
+        finishMissing()
         return
       }
 
@@ -707,11 +943,12 @@ export function useChatSession(options?: {
       interpretNow,
       removeInlineOverrides,
       setInput,
+      startLocalFallback,
       withInlineOverride,
     ],
   )
 
-  const respond = useCallback(
+  const respondSync = useCallback(
     (patch?: Partial<QuerySpec>, sourceQuery?: QuerySpec) => {
       // A frozen card passes the query that produced it, so its chips patch
       // that query even after newer ones replaced lastQueryRef.
@@ -737,6 +974,28 @@ export function useChatSession(options?: {
       focusInput()
     },
     [appendAnswerPair, buildAnswerWithBudgets, focusInput, setInput],
+  )
+
+  /**
+   * Sending a weak lexical message can use the opt-in on-device model; the
+   * synchronous lexical path stays untouched when no model is installed.
+   */
+  const respond = useCallback(
+    (patch?: Partial<QuerySpec>, sourceQuery?: QuerySpec) => {
+      if (patch === undefined) {
+        const typed = inputValueRef.current.trim()
+        const current = typed !== '' ? interpretNow(typed) : interpretationRef.current
+        if (
+          typed !== '' &&
+          current !== null &&
+          startLocalFallback(typed, current, () => respondSync(undefined, sourceQuery))
+        ) {
+          return
+        }
+      }
+      respondSync(patch, sourceQuery)
+    },
+    [interpretNow, respondSync, startLocalFallback],
   )
 
   const markPaid = useCallback(
@@ -994,6 +1253,8 @@ export function useChatSession(options?: {
   }, [buildAnswerWithBudgets, chatHistory.entries, chatHistory.getArchived])
 
   const clear = useCallback(() => {
+    // A model answer for the cleared conversation must never land later.
+    localRequestRef.current += 1
     chatHistory.archiveActive(toStoredTurns(turnsRef.current))
     skipNextSaveRef.current = true
     turnPrefixRef.current = createTurnPrefix()
@@ -1018,6 +1279,7 @@ export function useChatSession(options?: {
     (id: string) => {
       const conversation = chatHistory.resumeArchived(id)
       if (conversation === null) return false
+      localRequestRef.current += 1
       const rebuilt = fromStoredTurns(
         conversation.turns,
         (query) => buildAnswerWithBudgets(query),

@@ -10,3 +10,7 @@ android/**/build/
 android/**/.cxx/
 .dsh-tmp/
 .argent/recordings/
+ml/assistant-model/models/
+ml/assistant-model/.llama-bin/
+ml/assistant-model/data/
+*.gguf

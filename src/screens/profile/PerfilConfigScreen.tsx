@@ -1,9 +1,24 @@
 import { QuickAddOverlay } from 'app-quickaddoverlay'
+import { ReceiptScanner } from 'app-receiptscanner'
 import { Platform } from 'nitro-ui-core'
 import { useNavigation, useRoute } from 'nitro-ui-navigation'
-import { type TextInputRef, useKeyboardInset, useSafeAreaInsets, View } from 'nitro-ui-renderer'
+import {
+  Text,
+  type TextInputRef,
+  useKeyboardInset,
+  useSafeAreaInsets,
+  View,
+} from 'nitro-ui-renderer'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { SegmentedControl } from '../../components/ui'
+import {
+  Badge,
+  Button,
+  Card,
+  ProgressBar,
+  SegmentedControl,
+  TextField,
+  ToggleSwitch,
+} from '../../components/ui'
 import type {
   PerfilTabId,
   RootStackParamList,
@@ -18,6 +33,7 @@ import {
   useProfileName,
 } from '../../state/financialSelectors'
 import { useInbox } from '../../state/InboxStore'
+import { type LocalModelDownloadProgress, useLocalModel } from '../../state/LocalModelStore'
 import { useReceipts } from '../../state/ReceiptStore'
 import { useMessageInboxPermissions } from '../../state/useMessageInboxPermissions'
 import { useReminderPermission } from '../../state/useReminderPermission'
@@ -28,6 +44,269 @@ import { PerfilPager } from './PerfilPager'
 import { PerfilTab } from './PerfilTab'
 import { PreferenciasTab } from './PreferenciasTab'
 import { PERFIL_TABS, perfilTabIndex, TAB_OPTIONS, tabFromRouteParam } from './perfilTabs'
+
+function formatModelMegabytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 MB'
+  const megabytes = bytes / (1024 * 1024)
+  return `${megabytes >= 100 ? Math.round(megabytes) : megabytes.toFixed(1)} MB`
+}
+
+function formatRamGigabytes(totalRamMb: number): string {
+  if (!Number.isFinite(totalRamMb) || totalRamMb <= 0) return 'RAM desconocida'
+  const gigabytes = totalRamMb / 1024
+  return `${Number.isInteger(gigabytes) ? gigabytes.toFixed(0) : gigabytes.toFixed(1)} GB`
+}
+
+function downloadFraction(progress: LocalModelDownloadProgress | null): number {
+  if (progress === null) return 0
+  if (progress.progress >= 0) return Math.min(1, progress.progress)
+  if (progress.totalBytes > 0) {
+    return Math.min(1, Math.max(0, progress.bytesDownloaded / progress.totalBytes))
+  }
+  return 0
+}
+
+/**
+ * Opt-in on-device model used only when the lexical assistant cannot
+ * understand a sent message. Kept sober: the device gate, the download state
+ * and one URL override are enough to operate it.
+ */
+function LocalAssistantSection() {
+  const {
+    enabled,
+    setEnabled,
+    deviceProfile,
+    status,
+    downloadProgress,
+    isDownloading,
+    downloadError,
+    modelUrl,
+    expectedSha256,
+    setModelConfig,
+    downloadModel,
+    cancelDownload,
+    deleteModel,
+    misses,
+    clearMisses,
+    exportMissesJsonl,
+  } = useLocalModel()
+  const { colors, spacing, typography } = useTheme()
+  const [urlDraft, setUrlDraft] = useState(modelUrl)
+  const [copiedMisses, setCopiedMisses] = useState(false)
+  const totalMissOccurrences = useMemo(
+    () => misses.reduce((sum, item) => sum + item.count, 0),
+    [misses],
+  )
+
+  const handleCopyMisses = () => {
+    const payload = exportMissesJsonl()
+    if (payload === '') return
+    try {
+      const scanner = new ReceiptScanner()
+      void scanner.copyTextToClipboard(payload).then((ok) => {
+        if (ok) setCopiedMisses(true)
+      })
+    } catch {
+      // Clipboard unavailable outside native runtime.
+    }
+  }
+
+  const trimmedUrl = urlDraft.trim()
+  const trimmedSha = expectedSha256.trim()
+  const canDownload = deviceProfile.supported && trimmedUrl !== '' && !isDownloading
+  const fraction = downloadFraction(downloadProgress)
+  const downloadedMb =
+    downloadProgress !== null ? downloadProgress.bytesDownloaded / (1024 * 1024) : 0
+  const totalMb =
+    downloadProgress !== null && downloadProgress.totalBytes > 0
+      ? downloadProgress.totalBytes / (1024 * 1024)
+      : 0
+
+  const handleDownload = () => {
+    if (!canDownload) return
+    setModelConfig(trimmedUrl, trimmedSha)
+    void downloadModel(trimmedUrl, trimmedSha)
+  }
+
+  return (
+    <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.md }}>
+      <Text
+        color={colors.onSurface}
+        fontSize={typography.titleMd.fontSize}
+        lineHeight={typography.titleMd.lineHeight}
+        fontWeight={typography.titleMd.fontWeight}
+      >
+        Asistente local (Beta)
+      </Text>
+
+      <Text
+        color={colors.onSurfaceVariant}
+        fontSize={typography.bodySm.fontSize}
+        lineHeight={typography.bodySm.lineHeight}
+        fontWeight={typography.bodySm.fontWeight}
+      >
+        Entiende mensajes que el asistente no reconoce. Corre en tu teléfono y nunca envía tus
+        datos.
+      </Text>
+
+      <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+        <Badge
+          label={deviceProfile.supported ? 'Compatible' : 'No compatible'}
+          tone={deviceProfile.supported ? 'primary' : 'warning'}
+        />
+        <Badge
+          label={status.installed ? 'Instalado' : 'No instalado'}
+          tone={status.installed ? 'primary' : 'neutral'}
+        />
+      </View>
+
+      <Text
+        color={colors.onSurfaceVariant}
+        fontSize={typography.bodySm.fontSize}
+        lineHeight={typography.bodySm.lineHeight}
+        fontWeight={typography.bodySm.fontWeight}
+      >
+        {deviceProfile.supported
+          ? `${formatRamGigabytes(deviceProfile.totalRamMb)} de RAM · ${deviceProfile.recommendedThreads} hilos recomendados`
+          : deviceProfile.reason ||
+            'Este dispositivo no tiene recursos suficientes para el modelo.'}
+      </Text>
+
+      {status.installed ? (
+        <Text
+          color={colors.onSurfaceVariant}
+          fontSize={typography.bodySm.fontSize}
+          lineHeight={typography.bodySm.lineHeight}
+          fontWeight={typography.bodySm.fontWeight}
+        >
+          Ocupa {formatModelMegabytes(status.sizeBytes)} en el teléfono.
+        </Text>
+      ) : null}
+
+      {isDownloading ? (
+        <View layout={{ gap: spacing.xs }}>
+          <ProgressBar value={fraction} />
+          <Text
+            color={colors.onSurfaceVariant}
+            fontSize={typography.bodySm.fontSize}
+            lineHeight={typography.bodySm.lineHeight}
+            fontWeight={typography.bodySm.fontWeight}
+          >
+            {totalMb > 0
+              ? `${Math.round(fraction * 100)}% · ${downloadedMb.toFixed(1)} de ${totalMb.toFixed(1)} MB`
+              : 'Descargando…'}
+          </Text>
+        </View>
+      ) : null}
+
+      {downloadError !== null ? (
+        <Text
+          color={colors.error}
+          fontSize={typography.bodySm.fontSize}
+          lineHeight={typography.bodySm.lineHeight}
+          fontWeight={typography.bodySm.fontWeight}
+        >
+          {downloadError}
+        </Text>
+      ) : null}
+
+      <ToggleSwitch
+        value={enabled}
+        onValueChange={setEnabled}
+        disabled={!deviceProfile.supported}
+        label="Activar respaldo local"
+        accessibilityLabel="Activar respaldo local del asistente"
+      />
+      <Text
+        color={colors.onSurfaceVariant}
+        fontSize={typography.bodySm.fontSize}
+        lineHeight={typography.bodySm.lineHeight}
+        fontWeight={typography.bodySm.fontWeight}
+      >
+        Se consulta solo al enviar y solo cuando el asistente no entiende el mensaje.
+      </Text>
+
+      <TextField
+        label="URL del archivo .gguf"
+        value={urlDraft}
+        onChangeText={setUrlDraft}
+        placeholder="https://…/modelo.gguf"
+        hint={
+          trimmedSha !== ''
+            ? 'Se verificará el SHA-256 del archivo.'
+            : 'Sin SHA-256 configurado: el archivo se acepta sin verificar.'
+        }
+        accessibilityLabel="URL del archivo del modelo local"
+      />
+
+      {isDownloading ? (
+        <Button title="Cancelar descarga" variant="secondary" fullWidth onPress={cancelDownload} />
+      ) : (
+        <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+          <Button
+            title="Descargar"
+            variant="tonal"
+            disabled={!canDownload}
+            onPress={handleDownload}
+            layout={{ flex: 1 }}
+          />
+          {status.installed ? (
+            <Button
+              title="Eliminar"
+              variant="destructive"
+              onPress={() => {
+                setEnabled(false)
+                void deleteModel()
+              }}
+              layout={{ flex: 1 }}
+            />
+          ) : null}
+        </View>
+      )}
+
+      <Text
+        color={colors.onSurfaceVariant}
+        fontSize={typography.bodySm.fontSize}
+        lineHeight={typography.bodySm.lineHeight}
+        fontWeight={typography.bodySm.fontWeight}
+      >
+        La descarga puede tardar unos minutos. Después funciona sin conexión.
+      </Text>
+
+      <View layout={{ gap: spacing.xs }}>
+        <Text
+          color={colors.onSurfaceVariant}
+          fontSize={typography.bodySm.fontSize}
+          lineHeight={typography.bodySm.lineHeight}
+          fontWeight={typography.bodySm.fontWeight}
+        >
+          {misses.length === 0
+            ? 'Consultas sin resolver guardadas: 0 (solo en este teléfono).'
+            : `Consultas sin resolver: ${misses.length} únicas (${totalMissOccurrences} en total).`}
+        </Text>
+        {misses.length > 0 ? (
+          <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+            <Button
+              title={copiedMisses ? 'Copiado JSONL' : 'Copiar JSONL'}
+              variant="secondary"
+              onPress={handleCopyMisses}
+              layout={{ flex: 1 }}
+            />
+            <Button
+              title="Limpiar"
+              variant="secondary"
+              onPress={() => {
+                setCopiedMisses(false)
+                clearMisses()
+              }}
+              layout={{ flex: 1 }}
+            />
+          </View>
+        ) : null}
+      </View>
+    </Card>
+  )
+}
 
 export interface PerfilConfigScreenProps {
   navigation?: StackNavigationProp<RootStackParamList, 'PerfilConfig'>
@@ -174,33 +453,35 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
             onOpenSaldoInicial={() => navigation.navigate('AjustarSaldoSheet')}
             onOpenRespaldo={() => navigation.navigate('RespaldoJsonSheet')}
           />,
-          <PreferenciasTab
-            key="preferencias"
-            themeMode={preferences.themeMode}
-            onThemeChange={setThemeMode}
-            horizonDays={preferences.defaultHorizonDays}
-            onHorizonChange={setHorizonDays}
-            experience={preferences.experience}
-            onExperienceChange={setExperienceMode}
-            remindersEnabled={preferences.remindersEnabled ?? false}
-            onRemindersToggle={(value) => {
-              setReminderSettings({ enabled: value })
-              if (value) reminderPermission.request()
-            }}
-            reminderPermissionMissing={
-              (preferences.remindersEnabled ?? false) && !reminderPermission.permission
-            }
-            onRequestReminderPermission={reminderPermission.request}
-            onOpenRecordatorios={() => navigation.navigate('RecordatoriosSheet')}
-            payCycleDays={preferences.payCycleDays ?? []}
-            onOpenDiasPago={() => navigation.navigate('DiasPagoSheet')}
-            showOverlay={Platform.OS === 'android'}
-            overlayEnabled={overlayEnabled}
-            overlaySubtitle={overlaySubtitle}
-            overlayPermission={overlayPermission}
-            onOverlayToggle={handleOverlayToggle}
-            onOverlayGrantPermission={handleOverlayGrantPermission}
-          />,
+          <View key="preferencias" layout={{ gap: spacing.lg }}>
+            <PreferenciasTab
+              themeMode={preferences.themeMode}
+              onThemeChange={setThemeMode}
+              horizonDays={preferences.defaultHorizonDays}
+              onHorizonChange={setHorizonDays}
+              experience={preferences.experience}
+              onExperienceChange={setExperienceMode}
+              remindersEnabled={preferences.remindersEnabled ?? false}
+              onRemindersToggle={(value) => {
+                setReminderSettings({ enabled: value })
+                if (value) reminderPermission.request()
+              }}
+              reminderPermissionMissing={
+                (preferences.remindersEnabled ?? false) && !reminderPermission.permission
+              }
+              onRequestReminderPermission={reminderPermission.request}
+              onOpenRecordatorios={() => navigation.navigate('RecordatoriosSheet')}
+              payCycleDays={preferences.payCycleDays ?? []}
+              onOpenDiasPago={() => navigation.navigate('DiasPagoSheet')}
+              showOverlay={Platform.OS === 'android'}
+              overlayEnabled={overlayEnabled}
+              overlaySubtitle={overlaySubtitle}
+              overlayPermission={overlayPermission}
+              onOverlayToggle={handleOverlayToggle}
+              onOverlayGrantPermission={handleOverlayGrantPermission}
+            />
+            <LocalAssistantSection />
+          </View>,
           <CapturaTab
             key="captura"
             inboxSupported={capturePermissions.supported}

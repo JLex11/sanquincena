@@ -293,6 +293,9 @@ describe('parseQuerySpec: intent integration', () => {
   test('classifies upcoming and projection questions', () => {
     expect(intentOf('qué pagos vienen')).toBe('query_upcoming')
     expect(intentOf('cómo termino el mes')).toBe('query_projection')
+    expect(parseChatMessage('voy a llegar a fin de mes?', { todayISO: TODAY }).query?.kind).toBe(
+      'projection',
+    )
   })
 
   test('parseChatMessage attaches the query spec', () => {

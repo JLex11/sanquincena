@@ -19,6 +19,7 @@ import {
 import { HomeWidgetSync } from './state/HomeWidgetSync'
 import { InboxProvider } from './state/InboxStore'
 import { LiveActivitySync } from './state/LiveActivitySync'
+import { LocalModelProvider } from './state/LocalModelStore'
 import { MessageInboxSync } from './state/MessageInboxSync'
 import { clearMovementRegistry } from './state/movementRegistry'
 import { clearPocketQrFiles, deletePocketQrFile } from './state/pocketQrFiles'
@@ -225,16 +226,18 @@ export function App() {
       <RecurrenceProvider>
         <InboxProvider>
           <ReceiptProvider>
-            <AppKeyboardInsetProvider>
-              <ApplyTheme />
-              <QuickAddDataSync />
-              <QuickAddOverlaySync />
-              <MessageInboxSync />
-              <SystemAssistantSync />
-              <HomeWidgetSync />
-              <LiveActivitySync />
-              <AppContent />
-            </AppKeyboardInsetProvider>
+            <LocalModelProvider>
+              <AppKeyboardInsetProvider>
+                <ApplyTheme />
+                <QuickAddDataSync />
+                <QuickAddOverlaySync />
+                <MessageInboxSync />
+                <SystemAssistantSync />
+                <HomeWidgetSync />
+                <LiveActivitySync />
+                <AppContent />
+              </AppKeyboardInsetProvider>
+            </LocalModelProvider>
           </ReceiptProvider>
         </InboxProvider>
       </RecurrenceProvider>

@@ -1,0 +1,22 @@
+{
+  "environment": "bare",
+  "cxxNamespace": [
+    "app",
+    "localassistantmodel"
+  ],
+  "apple": {
+    "moduleName": "LocalAssistantModel"
+  },
+  "android": {
+    "namespace": [
+      "app",
+      "localassistantmodel"
+    ],
+    "cxxLibName": "LocalAssistantModel"
+  },
+  "ignorePaths": [
+    "**/node_modules",
+    "**/.build",
+    "**/.swiftpm"
+  ]
+}
