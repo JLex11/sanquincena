@@ -33,12 +33,10 @@ import {
   type ChatHandoff,
   type ChatIntent,
   type ChatSlot,
-  EXECUTION_SCORE_THRESHOLD,
   type MovementDraft,
 } from '../../domain/chat/types'
 import { resolvePayCycle } from '../../domain/payCycle'
 import { activePockets } from '../../domain/pockets'
-import { hasActiveRecurringRuleMatch } from '../../domain/recurrence/suggest'
 import { computeSafeToSpend } from '../../domain/safeToSpend'
 import type { Debt, PocketId } from '../../domain/types'
 import { markExplicitSubPageNavigation } from '../../navigation/tabReset'
@@ -56,27 +54,25 @@ import {
 import { useInbox } from '../../state/InboxStore'
 import { useLocalModel } from '../../state/LocalModelStore'
 import { useReceipts } from '../../state/ReceiptStore'
-import { useRecurrence } from '../../state/RecurrenceStore'
 import { useTheme } from '../../theme/tokens'
 import { answerFilterToTimelineParams } from './assistantFilterLink'
 import { type ClarifyChipOption, clarifySlotPlaceholder } from './chatSessionCopy'
-import { AlternativeChip } from './components/AlternativeChip'
 import { AssistantGlow } from './components/AssistantGlow'
 import { AnswerCard } from './components/answer'
 import { BankMessageCard } from './components/BankMessageCard'
-import { BatchSuggestionCard } from './components/BatchSuggestionCard'
+import { BatchSuggestionCard, batchCarouselHeight } from './components/BatchSuggestionCard'
 import { ChatComposer } from './components/ChatComposer'
 import { ChatHeader } from './components/ChatHeader'
 import { ChatHistoryDivider, historyDividerLabel } from './components/ChatHistoryDivider'
 import { ClarifyCard } from './components/ClarifyCard'
 import { ContextBar } from './components/ContextBar'
 import {
+  amountScaleVariantAmounts,
   buildContextChips,
   buildNextStepChips,
   type ChatCardFlight,
-  candidateIdentity,
   findNewSavedRule,
-  rankCategories,
+  hasDuplicateWarning,
 } from './components/chatLayout'
 import { HandoffCard } from './components/HandoffCard'
 import { IntroCard } from './components/IntroCard'
@@ -323,7 +319,7 @@ const AssistantTurnList = memo(function AssistantTurnList({
 
 export function AssistantScreen() {
   const navigation = useNavigation<AssistantNavigation>()
-  const { colors, spacing, typography } = useTheme()
+  const { colors, fontScale, spacing, typography } = useTheme()
   const insets = useSafeAreaInsets()
   const measuredKeyboard = useKeyboardInset()
   const appKeyboard = useAppKeyboardInset()
@@ -380,7 +376,6 @@ export function AssistantScreen() {
     collectReceivable,
     payDebt,
     transferFromHandoff,
-    setInlineOverrideForCandidate,
     dismissPreviewAfterFormSave,
     refreshAnswer,
     undo,
@@ -395,8 +390,6 @@ export function AssistantScreen() {
     inputRef,
     focusInput,
   } = useChatSession({ triage: triageSnapshot, triageRevision })
-  const { matchDraft, draftFor } = useRecurrence()
-
   const attachments = useReceiptAttachments(appendReceipts)
 
   const [refreshing, setRefreshing] = useState(false)
@@ -509,10 +502,6 @@ export function AssistantScreen() {
       interpretation.answer !== undefined ||
       handoff !== undefined ||
       liveNote !== null)
-  const executableAlternatives = alternatives.filter(
-    (candidate) => candidate.score >= EXECUTION_SCORE_THRESHOLD && candidate.missing.length === 0,
-  )
-  const alternativesKey = executableAlternatives.map(candidateIdentity).join('|')
   const latestTurn = turns[turns.length - 1]
   const paymentReminders = reminders.filter((reminder) => reminder.kind === 'payment_due')
   const paymentReminder =
@@ -557,7 +546,6 @@ export function AssistantScreen() {
     () => (liveAnswer ? livePreviewModel(liveAnswer) : null),
     [liveAnswer],
   )
-
   const historyItems = useMemo<ListItem<AssistantListTypes>[]>(() => {
     const items: ListItem<AssistantListTypes>[] = []
     if (refreshing) {
@@ -773,13 +761,62 @@ export function AssistantScreen() {
       : keyboardOpen
         ? Math.max(insets.bottom, spacing.lg) + spacing.md
         : Math.max(insets.bottom, spacing.md)
+  // Bottom reserve for the live dock, per visible state, so the list padding
+  // tracks the compact preview heights instead of one flat allowance. The
+  // full clarify/comparison cards keep the generous reserve: they are
+  // interactive and out of scope for compaction.
+  const livePreviewReserve = (() => {
+    if (!showLive) return 0
+    const scale = fontScale > 0 ? fontScale : 1
+    if (batchCandidates.length >= 2) {
+      // Header row (44) + gap (4) + carousel track.
+      return 48 + batchCarouselHeight(batchCandidates, scale, true)
+    }
+    if (topCandidate) {
+      const registerOnly =
+        canCommit &&
+        topCandidate.intent === 'create_movement' &&
+        topCandidate.registrationMode === 'register_and_pay'
+      const amountChips = amountScaleVariantAmounts(topCandidate.draft).length > 1
+      const duplicate = hasDuplicateWarning(topCandidate)
+      // Amount chips plus «Solo registrar» can wrap the actions row to two.
+      const actionRows =
+        registerOnly && amountChips ? 2 : registerOnly || amountChips || duplicate ? 1 : 0
+      const hasCandidateWarning =
+        topCandidate.intent === 'create_movement' && topCandidate.warning !== undefined
+      // The safe-to-spend pill computes inside the card from the available
+      // amount (defined below); any expense with an amount can grow it, so
+      // reserve the pill row for those instead of under-reserving.
+      const mayShowSafeWarning =
+        topCandidate.intent === 'create_movement' &&
+        topCandidate.draft.kind === 'expense' &&
+        topCandidate.draft.amount !== undefined
+      const base =
+        92 +
+        actionRows * 48 +
+        (!canCommit ? 20 : 0) +
+        (hasCandidateWarning || mayShowSafeWarning ? 30 : 0)
+      return Math.ceil(base * scale)
+    }
+    if (liveAnswer) return Math.ceil((livePreview ? 84 : 196) * scale)
+    if (handoff) return Math.ceil(196 * scale)
+    if (liveNote) return Math.ceil(116 * scale)
+    return Math.ceil(196 * scale)
+  })()
   const hasFloatingChips =
     input.trim() === '' && !showLive && (contextChips.length > 0 || nextStepChips.length > 0)
   const floatingChipRows =
     (input.trim() === '' && !showLive && nextStepChips.length > 0 ? 1 : 0) +
     (input.trim() === '' && !showLive && contextChips.length > 0 ? 1 : 0)
+  // The dock also adds its own top padding and the gap above the composer;
+  // both count towards the space the last turn must stay clear of.
   const floatingDockHeight =
-    bottomPadding + 68 + floatingChipRows * 56 + (showLive ? 196 : 0) + (hasFloatingChips ? 8 : 0)
+    bottomPadding +
+    68 +
+    floatingChipRows * 56 +
+    livePreviewReserve +
+    (showLive ? spacing.sm * 2 : 0) +
+    (hasFloatingChips ? 8 : 0)
   const listContentPadding = useMemo(
     () => ({
       top: getFloatingHeaderContentOffset(insets.top),
@@ -820,21 +857,6 @@ export function AssistantScreen() {
     [commitments, payCycle, projection, state, todayISO],
   )
 
-  const editorCategories = useMemo<readonly string[]>(() => {
-    if (topCandidate?.intent !== 'create_movement') return []
-    const kind = topCandidate.draft.kind
-    const entries: { category: string; kind: typeof kind }[] = [
-      ...state.rules.map((rule) => ({ category: rule.category, kind: rule.kind })),
-      ...(state.ledger ?? [])
-        .filter((entry) => entry.amount !== 0)
-        .map((entry) => ({
-          category: entry.category,
-          kind: (entry.amount > 0 ? 'income' : 'expense') as typeof kind,
-        })),
-    ]
-    return rankCategories(entries, kind, 6)
-  }, [state, topCandidate])
-
   // Same suggestion at the other ambiguous amount scales, so the card's
   // scale chips switch to a real candidate instead of a synthetic draft.
   const amountVariantCandidates = useMemo<readonly ChatCandidate[]>(() => {
@@ -867,23 +889,6 @@ export function AssistantScreen() {
     [focusInput, input, setInput],
   )
 
-  const recurrenceMatch = useMemo(() => {
-    if (topCandidate?.intent !== 'create_movement') return null
-    const draft = topCandidate.draft
-    const title = draft.title?.trim()
-    if (!title || title.length < 3) return null
-    if (hasActiveRecurringRuleMatch(state.rules, { title, kind: draft.kind })) return null
-    return (
-      matchDraft({
-        title,
-        kind: draft.kind,
-        amount: draft.amount,
-        category: draft.category,
-        pocketId: draft.pocketId,
-      })[0] ?? null
-    )
-  }, [matchDraft, state.rules, topCandidate])
-
   const openForm = useCallback(() => {
     const draft = topCandidate?.intent === 'create_movement' ? topCandidate.draft : undefined
     // Remember the rules that existed before opening: a matching new rule on
@@ -893,15 +898,6 @@ export function AssistantScreen() {
       : null
     navigation.navigate('MovimientoFormSheet', draft ? { draft } : {})
   }, [navigation, state.rules, topCandidate])
-
-  const openRecurrenceForm = useCallback(() => {
-    if (recurrenceMatch === null) return
-    setInput('')
-    navigation.navigate('MovimientoFormSheet', {
-      draft: draftFor(recurrenceMatch.pattern),
-      recurrencePatternKey: recurrenceMatch.pattern.key,
-    })
-  }, [draftFor, navigation, recurrenceMatch, setInput])
 
   const openHandoff = useCallback(
     (next: ChatHandoff) => {
@@ -1051,8 +1047,8 @@ export function AssistantScreen() {
               todayISO={todayISO}
               pockets={pockets}
               viewRef={previewRef}
-              onCommitAll={() =>
-                commitBatch(batchCandidates, {
+              onCommitAll={(effective) =>
+                commitBatch([...effective], {
                   answer: interpretation?.answer,
                   query: interpretation?.query,
                 })
@@ -1063,9 +1059,6 @@ export function AssistantScreen() {
                   commitWithFlight({ ...candidate, registrationMode: 'register' })
                 }
               }}
-              onEditOne={(candidate) =>
-                navigation.navigate('MovimientoFormSheet', { draft: candidate.draft })
-              }
             />
           </EnteringView>
         ) : showLive && topCandidate ? (
@@ -1092,18 +1085,7 @@ export function AssistantScreen() {
                     : undefined
                 }
                 onIncompletePress={focusInput}
-                onUseRecurrence={recurrenceMatch !== null ? openRecurrenceForm : undefined}
-                onEdit={
-                  topCandidate.intent === 'create_movement' && canCommit ? openForm : undefined
-                }
-                onOpenForm={missing.length > 0 ? openForm : undefined}
-                categories={editorCategories}
                 availableToSpend={safeToSpend.available}
-                onAdjustOverride={
-                  topCandidate.intent === 'create_movement'
-                    ? (candidate, override) => setInlineOverrideForCandidate(candidate, override)
-                    : undefined
-                }
               />
             </View>
           </EnteringView>
@@ -1139,7 +1121,6 @@ export function AssistantScreen() {
             {livePreview ? (
               <LiveAnswerPreview
                 answer={liveAnswer}
-                compact={keyboardOpen}
                 onRespond={() => respond(undefined, liveQuery)}
               />
             ) : (
@@ -1153,20 +1134,6 @@ export function AssistantScreen() {
 
         {showLive && liveNote ? (
           <NoteCard tone="neutral" title={liveNote.title} body={liveNote.body} />
-        ) : null}
-
-        {showLive && executableAlternatives.length > 0 ? (
-          <EnteringView key={alternativesKey}>
-            <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-              {executableAlternatives.map((candidate) => (
-                <AlternativeChip
-                  key={candidateIdentity(candidate)}
-                  candidate={candidate}
-                  onPress={() => commit(candidate)}
-                />
-              ))}
-            </View>
-          </EnteringView>
         ) : null}
 
         {formSavedNote && input.trim() === '' ? (

@@ -7,20 +7,72 @@ import {
   View,
   type ViewRef,
 } from 'nitro-ui-renderer'
-import { type RefObject, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { Button } from '../../../components/ui'
 import type { ChatCandidate } from '../../../domain/chat/types'
 import { formatCOP } from '../../../domain/format'
 import { useTheme } from '../../../theme/tokens'
 import { SuggestionCard } from './SuggestionCard'
-import { carouselEdges } from './chatLayout'
+import {
+  amountScaleVariantAmounts,
+  applyAmountVariantSelections,
+  carouselEdges,
+  hasDuplicateWarning,
+} from './chatLayout'
 import type { MovementCardPocketsInput } from './movementCard'
 
 const CAROUSEL_CARD_WIDTH = 304
-// Base heights at fontScale 1; scaled by the system font scale below so
-// two-line titles/meta and the action row are never clipped at larger text.
-const CAROUSEL_HEIGHT_WITH_ACTIONS = 244
-const CAROUSEL_HEIGHT_COMPACT = 188
+// Base heights at fontScale 1 for the compact preview cards; scaled by the
+// system font scale below so the single-line title/meta and the anomaly
+// action row are never clipped at larger text.
+const CAROUSEL_HEIGHT_COMPACT = 96
+const CAROUSEL_HEIGHT_ACTION_ROW = 48
+const CAROUSEL_HEIGHT_WARNING_ROW = 30
+// Unscaled slack: card padding and the 44dp buttons do not shrink with
+// fontScale, so a purely proportional height can miss by a few dp below 1.
+const CAROUSEL_HEIGHT_SLACK = 8
+
+/**
+ * Carousel track height for a batch, shared with the dock's bottom-padding
+ * reserve so the list never hides the last turn behind the dock. The track
+ * reserves a row for every anomaly action a cell can grow on its own —
+ * ambiguous-amount chips, the armed duplicate confirmation and
+ * «Solo registrar» can each appear per candidate — plus the warning pill.
+ */
+export function batchCarouselHeight(
+  candidates: readonly ChatCandidate[],
+  fontScale: number,
+  hasCommitOnlyAction: boolean,
+): number {
+  let actionRows = 0
+  let needsWarningRow = false
+  for (const candidate of candidates) {
+    const registerOnly =
+      hasCommitOnlyAction &&
+      candidate.intent === 'create_movement' &&
+      candidate.registrationMode === 'register_and_pay'
+    const amountChips = amountScaleVariantAmounts(candidate.draft).length > 1
+    const duplicate = hasDuplicateWarning(candidate)
+    const rows = registerOnly && amountChips ? 2 : registerOnly || amountChips || duplicate ? 1 : 0
+    actionRows = Math.max(actionRows, rows)
+    if (candidate.intent === 'create_movement' && candidate.warning !== undefined) {
+      needsWarningRow = true
+    }
+  }
+  const baseHeight =
+    CAROUSEL_HEIGHT_COMPACT +
+    actionRows * CAROUSEL_HEIGHT_ACTION_ROW +
+    (needsWarningRow ? CAROUSEL_HEIGHT_WARNING_ROW : 0)
+  return Math.ceil(baseHeight * (fontScale > 0 ? fontScale : 1)) + CAROUSEL_HEIGHT_SLACK
+}
 const EDGE_FADE_WIDTH = 28
 const EDGE_THRESHOLD_DP = 4
 const EDGE_MEASURE_ATTEMPTS = 10
@@ -38,10 +90,10 @@ type BatchListTypes = {
 export interface BatchSuggestionCardProps {
   candidates: readonly ChatCandidate[]
   todayISO: string
-  onCommitAll: () => void
+  /** Receives the candidates with each card's amount-scale pick applied. */
+  onCommitAll: (candidates: readonly ChatCandidate[]) => void
   onCommitOne: (candidate: ChatCandidate) => void
   onCommitOneOnly?: (candidate: ChatCandidate) => void
-  onEditOne?: (candidate: ChatCandidate) => void
   viewRef?: RefObject<ViewRef | null>
   pockets?: MovementCardPocketsInput
 }
@@ -57,7 +109,6 @@ export function BatchSuggestionCard({
   onCommitAll,
   onCommitOne,
   onCommitOneOnly,
-  onEditOne,
   viewRef,
   pockets,
 }: BatchSuggestionCardProps) {
@@ -67,8 +118,23 @@ export function BatchSuggestionCard({
   const firstCardRef = useRef<ViewRef | null>(null)
   const lastCardRef = useRef<ViewRef | null>(null)
   const [edges, setEdges] = useState({ left: false, right: true })
+  // Per-card amount-scale picks live here so «Registrar todos» and the header
+  // total commit exactly what each card shows. A new batch (different
+  // candidate ids) starts from the parser's preferred scales again.
+  const [amountSelections, setAmountSelections] = useState<Record<string, number>>({})
+  const batchKey = candidates.map((candidate) => candidate.id).join('|')
+  useEffect(() => {
+    setAmountSelections({})
+  }, [batchKey])
+  const effectiveCandidates = useMemo(
+    () => applyAmountVariantSelections(candidates, amountSelections),
+    [candidates, amountSelections],
+  )
 
-  const totalAmount = candidates.reduce((sum, candidate) => sum + (candidate.draft.amount ?? 0), 0)
+  const totalAmount = effectiveCandidates.reduce(
+    (sum, candidate) => sum + (candidate.draft.amount ?? 0),
+    0,
+  )
   const allSameKind = candidates.every((c) => c.draft.kind === candidates[0]?.draft.kind)
   const headerText =
     allSameKind && totalAmount > 0
@@ -76,13 +142,7 @@ export function BatchSuggestionCard({
       : `${candidates.length} movimientos`
   const primaryTitle = `Registrar todos (${candidates.length})`
 
-  const hasActions = candidates.some(
-    (candidate) =>
-      candidate.intent === 'create_movement' &&
-      (candidate.registrationMode === 'register_and_pay' || onEditOne !== undefined),
-  )
-  const baseHeight = hasActions ? CAROUSEL_HEIGHT_WITH_ACTIONS : CAROUSEL_HEIGHT_COMPACT
-  const carouselHeight = Math.ceil(baseHeight * (fontScale > 0 ? fontScale : 1))
+  const carouselHeight = batchCarouselHeight(candidates, fontScale, onCommitOneOnly !== undefined)
 
   // NitroUI's List exposes no scroll or layout event, so the edge fades are
   // measured once when the carousel lays out (retrying a few frames until the
@@ -153,15 +213,14 @@ export function BatchSuggestionCard({
               todayISO={todayISO}
               canCommit
               pockets={pockets}
+              selectedAmount={amountSelections[candidate.id]}
+              onSelectedAmountChange={(amount) =>
+                setAmountSelections((prev) => ({ ...prev, [candidate.id]: amount }))
+              }
               onCommit={(variant) => onCommitOne(variant ?? candidate)}
               onCommitOnly={
                 candidate.intent === 'create_movement' && onCommitOneOnly
                   ? (variant) => onCommitOneOnly(variant ?? candidate)
-                  : undefined
-              }
-              onEdit={
-                candidate.intent === 'create_movement' && onEditOne
-                  ? () => onEditOne(candidate)
                   : undefined
               }
             />
@@ -169,7 +228,7 @@ export function BatchSuggestionCard({
         )
       },
     }),
-    [onCommitOne, onCommitOneOnly, onEditOne, pockets, spacing.sm, todayISO],
+    [amountSelections, onCommitOne, onCommitOneOnly, pockets, spacing.sm, todayISO],
   )
 
   return (
@@ -198,7 +257,7 @@ export function BatchSuggestionCard({
           size="sm"
           title={primaryTitle}
           accessibilityLabel={primaryTitle}
-          onPress={onCommitAll}
+          onPress={() => onCommitAll(effectiveCandidates)}
         />
       </View>
 

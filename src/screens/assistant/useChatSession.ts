@@ -48,11 +48,7 @@ import {
   unavailableIntentCopy,
 } from './chatSessionCopy'
 import type { AssistantTurn, ChatHistoryBlock } from './chatSessionTypes'
-import {
-  applyInlineOverrideToCandidate,
-  type ChatCardFlight,
-  type InlineDraftOverride,
-} from './components/chatLayout'
+import { type ChatCardFlight } from './components/chatLayout'
 import { movementCardModel } from './components/movementCard'
 
 export { hasUsefulParse, missingSlotCopy } from './chatSessionCopy'
@@ -87,8 +83,6 @@ export interface ChatSession {
   collectReceivable: (turnId: string, row: AnswerReceivableRow) => void
   payDebt: (turnId: string, debtId: string, dateISO: string) => void
   transferFromHandoff: (prefill: TransferHandoffPrefill) => void
-  /** Stores an inline-editor override for a candidate; survives the 80ms reparse. */
-  setInlineOverrideForCandidate: (candidate: ChatCandidate, override: InlineDraftOverride) => void
   /** Clears input and preview after the movement was saved from the form. */
   dismissPreviewAfterFormSave: () => void
   refreshAnswer: (turnId: string) => void
@@ -133,16 +127,6 @@ function occurrenceKeyForUndo(undo: ChatUndo): string | undefined {
   if (undo.kind === 'unpay_occurrence' || undo.kind === 'register_and_pay')
     return undo.occurrenceKey
   return undefined
-}
-
-/**
- * Override key derived from the stable base identity (intent|amount|title)
- * plus the typed text. Inline adjustments never change those fields, so the
- * same key resolves for both the base and the overridden candidate without
- * mutating any ref map during render.
- */
-function baseInlineOverrideKey(candidate: ChatCandidate, text: string): string {
-  return `${candidate.intent}|${candidate.draft.amount ?? ''}|${candidate.draft.title ?? ''}::${text.trim()}`
 }
 
 /** A local-model candidate only replaces the lexical turn when it can execute. */
@@ -246,7 +230,6 @@ export function useChatSession(options?: {
   }
 
   const [rawInput, setRawInput] = useState('')
-  const [inlineOverrides, setInlineOverrides] = useState<Record<string, InlineDraftOverride>>({})
   const [turns, setTurns] = useState<AssistantTurn[]>(() => initialTurnsRef.current ?? [])
   const [interpretation, setInterpretation] = useState<Interpretation | null>(null)
   const [bankResult, setBankResult] = useState<EngineResult | null>(null)
@@ -267,8 +250,6 @@ export function useChatSession(options?: {
   const stateRevisionRef = useRef(stateRevision)
   const topCandidateRef = useRef<ChatCandidate | undefined>(undefined)
   const transferFromHandoffRef = useRef<ChatSession['transferFromHandoff'] | null>(null)
-  const inlineOverridesRef = useRef(inlineOverrides)
-  inlineOverridesRef.current = inlineOverrides
   const committedTextRef = useRef<string | null>(null)
   /** Skips the mount save and the save that follows a conversation load. */
   const skipNextSaveRef = useRef(false)
@@ -343,38 +324,8 @@ export function useChatSession(options?: {
     return () => clearTimeout(timer)
   }, [input, interpretNow])
 
-  /** Applies the stored override for a freshly parsed candidate, if any. */
-  const withInlineOverride = useCallback((candidate: ChatCandidate, text: string) => {
-    const key = baseInlineOverrideKey(candidate, text)
-    return applyInlineOverrideToCandidate(candidate, inlineOverridesRef.current[key])
-  }, [])
-
-  /** Removes stored overrides by key (after a successful commit). */
-  const removeInlineOverrides = useCallback((keys: Iterable<string>) => {
-    const removals = [...keys]
-    if (removals.length === 0) return
-    const next = { ...inlineOverridesRef.current }
-    for (const key of removals) delete next[key]
-    inlineOverridesRef.current = next
-    setInlineOverrides(next)
-  }, [])
-
-  const setInlineOverrideForCandidate = useCallback(
-    (candidate: ChatCandidate, override: InlineDraftOverride) => {
-      const key = baseInlineOverrideKey(candidate, inputValueRef.current)
-      setInlineOverrides((prev) => {
-        const next = { ...prev, [key]: { ...prev[key], ...override } }
-        inlineOverridesRef.current = next
-        return next
-      })
-    },
-    [],
-  )
-
   const isChained = (interpretation?.steps?.length ?? 0) >= 2
-  const visibleCandidates: ChatCandidate[] = (interpretation?.candidates ?? []).map((candidate) =>
-    withInlineOverride(candidate, input),
-  )
+  const visibleCandidates: ChatCandidate[] = interpretation?.candidates ?? []
   const batchCandidates: ChatCandidate[] = isChained
     ? visibleCandidates.filter(
         (candidate) =>
@@ -495,14 +446,13 @@ export function useChatSession(options?: {
     (text: string, fallback: Interpretation): boolean => {
       const top = fallback.candidates[0]
       if (isExecutableChatCandidate(top)) {
-        const chosen = withInlineOverride(top, text)
+        const chosen = top
         if (committedTextRef.current === text) return true
         committedTextRef.current = text
 
         const result = execute(chosen)
         const receipt = result.receipt
         if (result.ok && receipt) {
-          removeInlineOverrides([baseInlineOverrideKey(chosen, text)])
           lastQueryRef.current = null
           appendPair(text, (id) => ({
             id,
@@ -582,16 +532,7 @@ export function useChatSession(options?: {
       focusInput()
       return true
     },
-    [
-      appendAnswerPair,
-      appendPair,
-      appendUserTurn,
-      execute,
-      focusInput,
-      removeInlineOverrides,
-      setInput,
-      withInlineOverride,
-    ],
+    [appendAnswerPair, appendPair, appendUserTurn, execute, focusInput, setInput],
   )
 
   const localPendingTextRef = useRef<string | null>(null)
@@ -721,8 +662,6 @@ export function useChatSession(options?: {
     setRawInput('')
     setInterpretation(null)
     setBankResult(null)
-    setInlineOverrides({})
-    inlineOverridesRef.current = {}
   }, [])
 
   const commitBatch = useCallback(
@@ -750,7 +689,6 @@ export function useChatSession(options?: {
       }
 
       let anySucceeded = false
-      const consumedOverrideKeys: string[] = []
       for (const item of candidates) {
         const effective: ChatCandidate =
           options?.registerOnly && item.intent === 'create_movement'
@@ -759,7 +697,6 @@ export function useChatSession(options?: {
         const result = execute(effective)
         if (result.ok && result.receipt) {
           anySucceeded = true
-          consumedOverrideKeys.push(baseInlineOverrideKey(item, text))
           nextTurns.push({
             id: nextTurnId(),
             kind: 'receipt',
@@ -804,13 +741,12 @@ export function useChatSession(options?: {
 
       setTurns((prev) => [...prev, ...nextTurns].slice(-MAX_CONVERSATION_TURNS))
       if (anySucceeded) {
-        removeInlineOverrides(consumedOverrideKeys)
         setRawInput('')
         setInterpretation(null)
       }
       focusInput()
     },
-    [execute, focusInput, nextTurnId, removeInlineOverrides, rememberQuery],
+    [execute, focusInput, nextTurnId, rememberQuery],
   )
 
   const commit = useCallback(
@@ -820,9 +756,9 @@ export function useChatSession(options?: {
 
       const current = candidate ? null : interpretNow(text)
       if (!candidate && (current?.steps?.length ?? 0) >= 2) {
-        const executable = (current?.candidates ?? [])
-          .map((item) => withInlineOverride(item, text))
-          .filter((item) => item.score >= EXECUTION_SCORE_THRESHOLD && item.missing.length === 0)
+        const executable = (current?.candidates ?? []).filter(
+          (item) => item.score >= EXECUTION_SCORE_THRESHOLD && item.missing.length === 0,
+        )
         if (executable.length >= 2) {
           commitBatch(executable, {
             userText: text,
@@ -834,12 +770,7 @@ export function useChatSession(options?: {
       }
 
       const parsed = current?.parsed ?? interpretationRef.current?.parsed
-      const freshTop = current?.candidates[0]
-        ? withInlineOverride(current.candidates[0], text)
-        : undefined
-      const chosen = candidate
-        ? withInlineOverride(candidate, text)
-        : (freshTop ?? topCandidateRef.current)
+      const chosen = candidate ?? current?.candidates[0] ?? topCandidateRef.current
 
       if (!chosen) {
         if (current?.answer && current.query) {
@@ -907,7 +838,6 @@ export function useChatSession(options?: {
       const receipt = result.receipt
 
       if (result.ok && receipt) {
-        removeInlineOverrides([baseInlineOverrideKey(chosen, text)])
         lastQueryRef.current = null
         appendPair(text, (id) => ({
           id,
@@ -941,10 +871,8 @@ export function useChatSession(options?: {
       execute,
       focusInput,
       interpretNow,
-      removeInlineOverrides,
       setInput,
       startLocalFallback,
-      withInlineOverride,
     ],
   )
 
@@ -1270,8 +1198,6 @@ export function useChatSession(options?: {
     queryHistoryRef.current = []
     pendingRefreshRef.current = null
     committedTextRef.current = null
-    setInlineOverrides({})
-    inlineOverridesRef.current = {}
     inputRef.current?.blur()
   }, [chatHistory.archiveActive, setInput])
 
@@ -1301,8 +1227,6 @@ export function useChatSession(options?: {
       queryHistoryRef.current = restored.history
       pendingRefreshRef.current = null
       committedTextRef.current = null
-      setInlineOverrides({})
-      inlineOverridesRef.current = {}
       return true
     },
     [buildAnswerWithBudgets, chatHistory.resumeArchived, setInput],
@@ -1335,7 +1259,6 @@ export function useChatSession(options?: {
     collectReceivable,
     payDebt,
     transferFromHandoff,
-    setInlineOverrideForCandidate,
     dismissPreviewAfterFormSave,
     refreshAnswer,
     undo,

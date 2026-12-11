@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import type { DraftCandidate, MovementDraft } from '../../../domain/chat/types'
 import {
   amountScaleVariantAmounts,
+  applyAmountVariantSelections,
   candidateIdentity,
   carouselEdges,
   CHAT_INPUT_LINE_HEIGHT,
@@ -35,7 +36,6 @@ function candidate(overrides: Partial<DraftCandidate> = {}): DraftCandidate {
     ...overrides,
   }
 }
-
 
 describe('composerInputHeight', () => {
   test('counts explicit newlines and wrapped lines', () => {
@@ -128,17 +128,23 @@ describe('findNewSavedRule', () => {
   })
 
   test('ignores rules that already existed and inactive matches', () => {
-    const found = findNewSavedRule(draft({ amount: 45000, title: 'Almuerzo' }), [saved], new Set(['r-new']))
+    const found = findNewSavedRule(
+      draft({ amount: 45000, title: 'Almuerzo' }),
+      [saved],
+      new Set(['r-new']),
+    )
     expect(found).toBeUndefined()
-    expect(
-      findNewSavedRule(draft({}), [{ ...saved, active: false }], new Set()),
-    ).toBeUndefined()
+    expect(findNewSavedRule(draft({}), [{ ...saved, active: false }], new Set())).toBeUndefined()
   })
 
   test('requires the same kind and pocket', () => {
     // draft() defaults to 2026-12-04 / operating / expense; change pocket.
     expect(
-      findNewSavedRule(draft({ amount: 45000, title: 'Almuerzo', pocketId: 'other' }), [saved], new Set()),
+      findNewSavedRule(
+        draft({ amount: 45000, title: 'Almuerzo', pocketId: 'other' }),
+        [saved],
+        new Set(),
+      ),
     ).toBeUndefined()
   })
 
@@ -205,5 +211,24 @@ describe('candidateIdentity', () => {
     expect(
       candidateIdentity(candidate({ draft: draft({ amount: 45000, title: 'Cena' }) })),
     ).not.toBe(base)
+  })
+})
+
+describe('applyAmountVariantSelections', () => {
+  test('applies the picked scale per candidate id and leaves the rest untouched', () => {
+    const taxis = candidate({ draft: draft({ amount: 30000, ambiguousAmount: true }) })
+    const bus = candidate({
+      id: 'c2',
+      draft: draft({ amount: 9000, title: 'Bus', ambiguousAmount: false }),
+    })
+    const effective = applyAmountVariantSelections([taxis, bus], { c1: 30 })
+    expect(effective[0]?.draft.amount).toBe(30)
+    expect(effective[1]).toBe(bus)
+  })
+
+  test('is a no-op when the pick already matches the draft amount', () => {
+    const item = candidate({ draft: draft({ amount: 30000, ambiguousAmount: true }) })
+    expect(applyAmountVariantSelections([item], { c1: 30000 })[0]).toBe(item)
+    expect(applyAmountVariantSelections([item], {})[0]).toBe(item)
   })
 })

@@ -5,10 +5,11 @@ import { Card } from '../../../components/ui'
 import { useAccessibility } from '../../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../../components/ui/usePressFeedback'
 import { useTheme } from '../../../theme/tokens'
-import type {
-  MovementCardMetaPart,
-  MovementCardModel,
-  AssistantMovementCardModel,
+import {
+  compactMetaParts,
+  type MovementCardMetaPart,
+  type MovementCardModel,
+  type AssistantMovementCardModel,
 } from './movementCard'
 
 export type ChatCardTone = 'pending' | 'done' | 'muted'
@@ -28,6 +29,12 @@ export interface ChatMovementCardProps {
   hint?: string
   warning?: string
   dimmed?: boolean
+  /**
+   * Dock-preview rendering: overline + amount on one row, title and meta on
+   * single truncated lines. The committed receipt keeps the full layout;
+   * the preview is transient and sits above the composer + keyboard.
+   */
+  compact?: boolean
 }
 
 function MetaLine({ parts }: { parts: readonly MovementCardMetaPart[] }) {
@@ -49,7 +56,7 @@ function MetaLine({ parts }: { parts: readonly MovementCardMetaPart[] }) {
   )
 }
 
-function WarningPill({ text }: { text: string }) {
+function WarningPill({ text, compact = false }: { text: string; compact?: boolean }) {
   const { colors, radii, spacing, typography } = useTheme()
 
   return (
@@ -75,7 +82,7 @@ function WarningPill({ text }: { text: string }) {
         fontSize={typography.bodySm.fontSize}
         lineHeight={typography.bodySm.lineHeight}
         fontWeight={typography.bodySm.fontWeight}
-        numberOfLines={2}
+        numberOfLines={compact ? 1 : 2}
         layout={{ flexShrink: 1 }}
       >
         {text}
@@ -101,6 +108,7 @@ export function ChatMovementCard({
   hint,
   warning,
   dimmed = false,
+  compact = false,
 }: ChatMovementCardProps) {
   const { colors, fonts, radii, spacing, typography } = useTheme()
   const fallbackRef = useRef<ViewRef | null>(null)
@@ -142,6 +150,105 @@ export function ChatMovementCard({
     pocketText !== undefined && !hasPocketPart
       ? [{ text: pocketText, muted: pocketFields.pocketAssumed === true }, ...model.metaParts]
       : model.metaParts
+
+  const actionsRow = actions ? (
+    <View
+      layout={{
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        justifyContent: 'flex-end',
+        alignItems: 'center',
+        gap: spacing.sm,
+      }}
+    >
+      {actions}
+    </View>
+  ) : null
+
+  if (compact) {
+    const metaText = compactMetaParts(visibleMetaParts)
+      .map((part) => part.text)
+      .join(' · ')
+    return (
+      <Card
+        variant="surface"
+        padding={spacing.md}
+        viewRef={cardRef}
+        layout={{ flexDirection: 'column', gap: spacing.xxs }}
+        style={dimmed ? { opacity: 0.55 } : undefined}
+      >
+        <View
+          ref={summaryRef}
+          gestureRecognizers={gestureRecognizers}
+          layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}
+        >
+          <View layout={{ flex: 1, gap: spacing.xxs }}>
+            <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+              <Text
+                color={colors.onSurfaceVariant}
+                fontSize={typography.labelMd.fontSize}
+                lineHeight={typography.labelMd.lineHeight}
+                fontWeight={typography.labelMd.fontWeight}
+                numberOfLines={1}
+                layout={{ flexShrink: 1 }}
+              >
+                {overline}
+              </Text>
+              <Text
+                color={amountColor}
+                font={fonts.tabularBold}
+                fontSize={typography.headlineMd.fontSize}
+                lineHeight={typography.headlineMd.lineHeight}
+                numberOfLines={1}
+              >
+                {model.amountLabel}
+              </Text>
+            </View>
+
+            <Text
+              color={titleColor}
+              fontSize={typography.titleMd.fontSize}
+              lineHeight={typography.titleMd.lineHeight}
+              fontWeight={typography.titleMd.fontWeight}
+              numberOfLines={1}
+            >
+              {model.title}
+            </Text>
+
+            {metaText ? (
+              <Text
+                color={colors.onSurfaceVariant}
+                fontSize={typography.bodySm.fontSize}
+                lineHeight={typography.bodySm.lineHeight}
+                fontWeight={typography.bodySm.fontWeight}
+                numberOfLines={1}
+              >
+                {metaText}
+              </Text>
+            ) : null}
+
+            {hint ? (
+              <Text
+                color={colors.onSurfaceVariant}
+                fontSize={typography.bodySm.fontSize}
+                lineHeight={typography.bodySm.lineHeight}
+                fontWeight={typography.bodySm.fontWeight}
+                numberOfLines={1}
+              >
+                {hint}
+              </Text>
+            ) : null}
+
+            {warning ? <WarningPill text={warning} compact /> : null}
+          </View>
+
+          {trailing}
+        </View>
+
+        {actionsRow}
+      </Card>
+    )
+  }
 
   return (
     <Card
@@ -216,19 +323,7 @@ export function ChatMovementCard({
         {trailing}
       </View>
 
-      {actions ? (
-        <View
-          layout={{
-            flexDirection: 'row',
-            flexWrap: 'wrap',
-            justifyContent: 'flex-end',
-            alignItems: 'center',
-            gap: spacing.sm,
-          }}
-        >
-          {actions}
-        </View>
-      ) : null}
+      {actionsRow}
     </Card>
   )
 }

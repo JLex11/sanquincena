@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { DraftCandidate, MovementDraft } from '../../../domain/chat/types'
-import { movementCardModel } from '../components/movementCard'
+import { compactMetaParts, movementCardModel } from '../components/movementCard'
 
 const TODAY = '2026-12-05'
 
@@ -64,7 +64,12 @@ describe('movementCardModel', () => {
         draft: draft({
           amount: 45000,
           title: 'Almuerzo',
-          provenance: { kind: 'explicit', startDate: 'explicit', frequency: 'default', pocket: 'default' },
+          provenance: {
+            kind: 'explicit',
+            startDate: 'explicit',
+            frequency: 'default',
+            pocket: 'default',
+          },
         }),
       }),
       TODAY,
@@ -114,5 +119,64 @@ describe('movementCardModel', () => {
     expect(model.title).toBe('Sin nombre')
     expect(model.titleMuted).toBe(true)
     expect(model.metaParts[0]).toEqual({ text: 'Sin categoría', muted: true })
+  })
+})
+describe('compactMetaParts', () => {
+  test('drops the muted filler defaults for the single-line preview', () => {
+    const model = movementCardModel(candidate(), TODAY)
+    expect(compactMetaParts(model.metaParts).map((part) => part.text)).toEqual(['Comida', 'hoy'])
+  })
+
+  test('keeps the assumed pocket pair when the cap would drop it', () => {
+    const pockets = [{ id: 'operating', name: 'Operativa' }]
+    const model = movementCardModel(
+      candidate({
+        draft: draft({
+          provenance: {
+            kind: 'explicit',
+            startDate: 'explicit',
+            frequency: 'default',
+            pocket: 'default',
+          },
+        }),
+      }),
+      TODAY,
+      pockets,
+    )
+    // Full meta: Sin categoría · hoy · única · Bolsillo Operativa · asumido.
+    expect(compactMetaParts(model.metaParts).map((part) => part.text)).toEqual([
+      'hoy',
+      'Bolsillo Operativa',
+      'asumido',
+    ])
+  })
+
+  test('caps at three parts but never drops the assumed pocket pair', () => {
+    const parts = [
+      { text: 'Comida', muted: false },
+      { text: 'hoy', muted: false },
+      { text: 'Cada mes', muted: false },
+      { text: 'Bolsillo Operativa', muted: true },
+      { text: 'asumido', muted: true },
+    ]
+    expect(compactMetaParts(parts).map((part) => part.text)).toEqual([
+      'Comida',
+      'Bolsillo Operativa',
+      'asumido',
+    ])
+  })
+
+  test('keeps «asumido» when the pocket starts inside the first three parts', () => {
+    const parts = [
+      { text: 'Comida', muted: false },
+      { text: 'hoy', muted: false },
+      { text: 'Bolsillo Operativa', muted: true },
+      { text: 'asumido', muted: true },
+    ]
+    expect(compactMetaParts(parts).map((part) => part.text)).toEqual([
+      'Comida',
+      'Bolsillo Operativa',
+      'asumido',
+    ])
   })
 })

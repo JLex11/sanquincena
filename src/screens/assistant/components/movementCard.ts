@@ -14,9 +14,7 @@ export type {
 export type PocketLike = Pick<Pocket, 'id' | 'name'>
 
 /** Active pockets, or a state-like object carrying them. */
-export type MovementCardPocketsInput =
-  | readonly PocketLike[]
-  | { pockets: readonly PocketLike[] }
+export type MovementCardPocketsInput = readonly PocketLike[] | { pockets: readonly PocketLike[] }
 
 /**
  * Movement card content plus the pocket it moves money in. The pocket fields
@@ -30,7 +28,9 @@ export interface AssistantMovementCardModel extends MovementCardModel {
   pocketAssumed?: boolean
 }
 
-function pocketList(pockets: MovementCardPocketsInput | undefined): readonly PocketLike[] | undefined {
+function pocketList(
+  pockets: MovementCardPocketsInput | undefined,
+): readonly PocketLike[] | undefined {
   if (pockets === undefined) return undefined
   return 'pockets' in pockets ? pockets.pockets : pockets
 }
@@ -105,7 +105,9 @@ export function movementCardModel(
 
   // A mark-paid candidate carries no pocket of the rule, so only a fresh
   // movement draft can label its pocket honestly.
-  const knownPocket = isPaid ? undefined : pocketList(pockets)?.find((pocket) => pocket.id === draft.pocketId)
+  const knownPocket = isPaid
+    ? undefined
+    : pocketList(pockets)?.find((pocket) => pocket.id === draft.pocketId)
   const pocketLabel = knownPocket ? `Bolsillo ${knownPocket.name}` : undefined
   const pocketAssumed = pocketLabel !== undefined && draft.provenance.pocket === 'default'
 
@@ -119,4 +121,30 @@ export function movementCardModel(
     kindAssumed: !isPaid && draft.provenance.kind === 'default',
     ...(pocketLabel !== undefined ? { pocketLabel, pocketAssumed } : {}),
   }
+}
+
+const COMPACT_META_FILLER = new Set(['Sin categoría', 'única'])
+
+/**
+ * Meta reduced for the compact preview's single line: the muted filler
+ * defaults («Sin categoría», «única») carry no information and drop out,
+ * the rest is capped at three parts — except the pocket pair («Bolsillo X»
+ * plus its «asumido»), which always survives the cap because an assumed
+ * pocket is a trust signal, not decoration.
+ */
+export function compactMetaParts(parts: readonly MovementCardMetaPart[]): MovementCardMetaPart[] {
+  const meaningful = parts.filter((part) => {
+    const text = part.text.trim()
+    return text !== '' && !COMPACT_META_FILLER.has(text)
+  })
+  if (meaningful.length <= 3) return meaningful
+  const pocketIndex = meaningful.findIndex(
+    (part) => part.text.startsWith('Bolsillo ') || part.text === 'asumido',
+  )
+  if (pocketIndex === -1) return meaningful.slice(0, 3)
+  // The pocket pair (label + its «asumido») always survives the cap, even
+  // when the pocket starts inside the first three and only «asumido» would
+  // fall off the end.
+  const pocketTail = meaningful.slice(pocketIndex, pocketIndex + 2)
+  return [...meaningful.slice(0, Math.max(0, 3 - pocketTail.length)), ...pocketTail]
 }

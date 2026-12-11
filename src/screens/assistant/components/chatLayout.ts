@@ -1,7 +1,6 @@
 import type { ChatCandidate, MovementDraft } from '../../../domain/chat/types'
-import { addDaysISO, formatCOP } from '../../../domain/format'
+import { formatCOP } from '../../../domain/format'
 import { TIGHT_AVAILABLE_COP } from '../../../domain/safeToSpend'
-import type { MovementFrequency, MovementKind, PocketId } from '../../../domain/types'
 
 export const CHAT_MAX_BUBBLE_WIDTH = '86%'
 
@@ -76,6 +75,23 @@ export function amountScaleVariantAmounts(draft: MovementDraft): number[] {
   return [...new Set([bare * 1000, bare])]
 }
 
+/**
+ * Applies per-candidate amount-scale picks (keyed by candidate id) to a
+ * batch, so «Registrar todos» commits the amounts the person actually
+ * picked on each card instead of the parser's preferred scale. Candidates
+ * without a pick — or already carrying it — pass through untouched.
+ */
+export function applyAmountVariantSelections(
+  candidates: readonly ChatCandidate[],
+  selections: Readonly<Record<string, number>>,
+): ChatCandidate[] {
+  return candidates.map((candidate) => {
+    const amount = selections[candidate.id]
+    if (amount === undefined || candidate.draft.amount === amount) return candidate
+    return { ...candidate, draft: { ...candidate.draft, amount } }
+  })
+}
+
 export interface CarouselFrameLike {
   x: number
   width: number
@@ -142,14 +158,12 @@ export function findNewSavedRule(
   rules: readonly SavedRuleLike[],
   knownRuleIds: ReadonlySet<string>,
 ): SavedRuleLike | undefined {
-  const draftCategory =
-    draft.category !== undefined ? normalizeForMatch(draft.category) : ''
+  const draftCategory = draft.category !== undefined ? normalizeForMatch(draft.category) : ''
   return rules.find((rule) => {
     if (knownRuleIds.has(rule.id) || !rule.active) return false
     if (rule.kind !== draft.kind || rule.pocketId !== draft.pocketId) return false
     if (draft.amount !== undefined && rule.amount !== draft.amount) return false
-    const titleMatches =
-      draft.title !== undefined && titlesAreSimilar(draft.title, rule.title)
+    const titleMatches = draft.title !== undefined && titlesAreSimilar(draft.title, rule.title)
     const ruleCategory = rule.category !== undefined ? normalizeForMatch(rule.category) : ''
     const categoryMatches = draftCategory !== '' && ruleCategory === draftCategory
     return titleMatches || categoryMatches
@@ -258,9 +272,7 @@ const COMPARE_CHIP: ContextChip = {
  * ask what is safe to spend, after paying an occurrence ask what is pending,
  * and after a movements/breakdown answer offer the previous-month comparison.
  */
-export function buildNextStepChips(
-  info: NextStepTurnInfo | null | undefined,
-): ContextChip[] {
+export function buildNextStepChips(info: NextStepTurnInfo | null | undefined): ContextChip[] {
   if (!info) return []
   if (info.turnKind === 'receipt') {
     if (info.undoKind === 'unpay_occurrence') return [PENDING_CHIP]
@@ -277,106 +289,6 @@ export function buildNextStepChips(
     return isMovements ? [COMPARE_CHIP] : []
   }
   return []
-}
-
-/** Fields the inline draft editor can override without opening the full form. */
-export interface InlineDraftOverride {
-  kind?: MovementKind
-  startDateISO?: string
-  frequency?: MovementFrequency
-  pocketId?: PocketId
-  category?: string
-}
-
-/** The three frequencies offered inline; full recurrence stays in the form. */
-export const INLINE_FREQUENCY_OPTIONS: readonly {
-  value: MovementFrequency
-  label: string
-}[] = [
-  { value: 'once', label: 'Una vez' },
-  { value: 'monthly', label: 'Cada mes' },
-  { value: 'semimonthly', label: 'Quincenal' },
-]
-
-export interface QuickDateOption {
-  id: 'today' | 'yesterday' | 'tomorrow'
-  label: string
-  dateISO: string
-}
-
-/** Hoy / Ayer / Mañana relative to the given today. */
-export function quickDateOptions(todayISO: string): QuickDateOption[] {
-  return [
-    { id: 'today', label: 'Hoy', dateISO: todayISO },
-    { id: 'yesterday', label: 'Ayer', dateISO: addDaysISO(todayISO, -1) },
-    { id: 'tomorrow', label: 'Mañana', dateISO: addDaysISO(todayISO, 1) },
-  ]
-}
-
-function dayOfMonthOf(dateISO: string | undefined): number | undefined {
-  if (!dateISO) return undefined
-  const day = Number(dateISO.slice(8, 10))
-  return Number.isInteger(day) && day >= 1 && day <= 31 ? day : undefined
-}
-
-/**
- * Applies an inline override to a draft. Overridden slots become explicit so
- * the card stops calling them assumed, and a recurring frequency gains or
- * refreshes its day of month from the (possibly overridden) start date.
- */
-export function applyInlineOverride(
-  draft: MovementDraft,
-  override: InlineDraftOverride | undefined,
-): MovementDraft {
-  if (!override) return draft
-  const next: MovementDraft = { ...draft, provenance: { ...draft.provenance } }
-  if (override.kind !== undefined) {
-    next.kind = override.kind
-    next.provenance.kind = 'explicit'
-  }
-  if (override.startDateISO !== undefined) {
-    next.startDateISO = override.startDateISO
-    next.provenance.startDate = 'explicit'
-  }
-  if (override.frequency !== undefined) {
-    next.frequency = override.frequency
-    next.provenance.frequency = 'explicit'
-  }
-  if (override.pocketId !== undefined) {
-    next.pocketId = override.pocketId
-    next.provenance.pocket = 'explicit'
-  }
-  if (override.category !== undefined) {
-    next.category = override.category
-    next.provenance.category = 'explicit'
-  }
-  if (next.frequency === 'once') {
-    next.dayOfMonth = undefined
-  } else if (
-    (override.frequency !== undefined && override.frequency !== draft.frequency) ||
-    override.startDateISO !== undefined
-  ) {
-    const day = dayOfMonthOf(next.startDateISO)
-    if (day !== undefined) next.dayOfMonth = day
-  } else if (next.dayOfMonth === undefined) {
-    const day = dayOfMonthOf(next.startDateISO)
-    if (day !== undefined) next.dayOfMonth = day
-  }
-  return next
-}
-
-/** Applies an inline override to a movement candidate; mark-paid is untouched. */
-export function applyInlineOverrideToCandidate(
-  candidate: ChatCandidate,
-  override: InlineDraftOverride | undefined,
-): ChatCandidate {
-  if (!override || candidate.intent !== 'create_movement') return candidate
-  return { ...candidate, draft: applyInlineOverride(candidate.draft, override) }
-}
-
-/** Session key for an override: the base candidate identity plus the typed text. */
-export function inlineOverrideKey(candidate: ChatCandidate, text: string): string {
-  return `${candidateIdentity(candidate)}::${text.trim()}`
 }
 
 /**
@@ -403,32 +315,4 @@ export function safeToSpendWarningForExpense(args: {
     return `Deja tu disponible en ${formatCOP(remaining)}`
   }
   return undefined
-}
-
-/** A category with the kind it was seen with, counted by {@link rankCategories}. */
-export interface CategoryEntryLike {
-  category: string
-  kind: MovementKind
-}
-
-/** Most used categories for a kind, most frequent first, capped at the limit. */
-export function rankCategories(
-  entries: readonly CategoryEntryLike[],
-  kind: MovementKind,
-  limit = 6,
-): string[] {
-  const counts = new Map<string, { label: string; count: number }>()
-  for (const entry of entries) {
-    if (entry.kind !== kind) continue
-    const label = entry.category.trim()
-    if (label === '') continue
-    const key = normalizeForMatch(label)
-    const current = counts.get(key)
-    if (current) current.count += 1
-    else counts.set(key, { label, count: 1 })
-  }
-  return [...counts.values()]
-    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
-    .slice(0, Math.max(0, limit))
-    .map((item) => item.label)
 }

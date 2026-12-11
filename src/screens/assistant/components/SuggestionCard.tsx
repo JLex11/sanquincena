@@ -10,9 +10,7 @@ import {
   amountScaleVariantAmounts,
   hasDuplicateWarning,
   safeToSpendWarningForExpense,
-  type InlineDraftOverride,
 } from './chatLayout'
-import { InlineDraftEditor } from './InlineDraftEditor'
 import { movementCardModel, type MovementCardPocketsInput } from './movementCard'
 
 export interface SuggestionCardProps {
@@ -22,21 +20,20 @@ export interface SuggestionCardProps {
   onCommit: (candidate?: ChatCandidate) => void
   /** Optional secondary action for past-tense drafts: register without paying. */
   onCommitOnly?: (candidate?: ChatCandidate) => void
-  /** Opens the form prefilled with a detected recurring pattern. */
-  onUseRecurrence?: () => void
-  onEdit?: () => void
   canCommit?: boolean
   onIncompletePress?: () => void
-  onOpenForm?: () => void
   viewRef?: RefObject<ViewRef | null>
   /** Active pockets so the card can name the movement's pocket. */
   pockets?: MovementCardPocketsInput
   /** Real candidates carrying the other ambiguous amount scales, if known. */
   amountVariantCandidates?: readonly ChatCandidate[]
-  /** Applies an inline editor override for the base candidate. */
-  onAdjustOverride?: (candidate: ChatCandidate, override: InlineDraftOverride) => void
-  /** Most used categories offered by the inline editor. */
-  categories?: readonly string[]
+  /**
+   * Controlled amount-scale pick (batch cards): the parent owns the
+   * selection so «Registrar todos» can commit it. Uncontrolled
+   * (single preview) when omitted.
+   */
+  selectedAmount?: number
+  onSelectedAmountChange?: (amount: number) => void
   /** Real safe-to-spend available amount; gates the warning pill only. */
   availableToSpend?: number
 }
@@ -56,38 +53,43 @@ function getIncompleteHint(slot: ChatSlot | undefined): string {
   }
 }
 
-/** Live preview of the movement the current text would register. */
+/**
+ * Compact live preview of the movement the current text would register.
+ * It renders in the dock above the composer, so it stays to two truncated
+ * lines and only surfaces anomaly actions (ambiguous amount scales, a
+ * possible duplicate, register-without-paying). Editing paths live in the
+ * full form, reachable from the composer menu with this draft prefilled.
+ */
 export function SuggestionCard({
   candidate,
   todayISO,
   onCommit,
   onCommitOnly,
-  onUseRecurrence,
-  onEdit,
   canCommit = true,
   onIncompletePress,
-  onOpenForm,
   viewRef,
   pockets,
   amountVariantCandidates,
-  onAdjustOverride,
-  categories,
+  selectedAmount: controlledSelectedAmount,
+  onSelectedAmountChange,
   availableToSpend,
 }: SuggestionCardProps) {
-  const { colors, radii, spacing } = useTheme()
+  const { colors, radii } = useTheme()
   const [duplicateArmed, setDuplicateArmed] = useState(false)
-  const [selectedAmount, setSelectedAmount] = useState<number | undefined>(undefined)
-  const [adjustOpen, setAdjustOpen] = useState(false)
+  const [internalSelectedAmount, setInternalSelectedAmount] = useState<number | undefined>(
+    undefined,
+  )
+  const selectedAmount = controlledSelectedAmount ?? internalSelectedAmount
 
-  // Base identity (intent|amount|title, i.e. editorKey) derived from the base
-  // candidate: stable across inline overrides (pocket/date/category/kind/
-  // frequency) and across amount-scale picks, so a picked scale survives an
-  // inline adjustment. Only a new base suggestion resets to its preferred scale.
-  const editorKey = `${candidate.intent}|${candidate.draft.amount ?? ''}|${candidate.draft.title ?? ''}`
+  // Base identity (intent|amount|title) derived from the base candidate:
+  // stable across amount-scale picks, so a picked scale survives while the
+  // text keeps refining the same suggestion. A new base suggestion resets
+  // to its preferred scale and disarms the duplicate confirmation.
+  const suggestionKey = `${candidate.intent}|${candidate.draft.amount ?? ''}|${candidate.draft.title ?? ''}`
   useEffect(() => {
     setDuplicateArmed(false)
-    setSelectedAmount(undefined)
-  }, [editorKey])
+    setInternalSelectedAmount(undefined)
+  }, [suggestionKey])
 
   const draft = candidate.draft
   const variantAmounts = amountScaleVariantAmounts(draft)
@@ -183,30 +185,23 @@ export function SuggestionCard({
             ? 'frequency'
             : undefined)
   const hint = !canCommit ? getIncompleteHint(firstMissing) : undefined
-  const showFormAction = !canCommit && onOpenForm !== undefined
+  // Hint and warning truncate to one visual line in the compact card; keep
+  // them in the spoken label so they are never lost to screen readers.
+  const fullAccessibilityLabel =
+    [accessibilityLabel, hint, warning].filter(Boolean).join('. ') || undefined
   const showRegisterOnly = canCommit && registerAndPay && onCommitOnly !== undefined
-  const showRecurrenceAction = onUseRecurrence !== undefined
-  const showEditAction = onEdit !== undefined
-  const showAdjustAction =
-    candidate.intent === 'create_movement' && onAdjustOverride !== undefined
   const showAmountChips = variantAmounts.length > 1
   const activeAmount = selectedCandidate.draft.amount
-  const pocketOptions =
-    pockets === undefined
-      ? undefined
-      : 'pockets' in pockets
-        ? pockets.pockets
-        : pockets
 
   return (
-    <View layout={{ gap: spacing.sm }}>
     <ChatMovementCard
       overline={microLabel}
       model={model}
       tone="pending"
+      compact
       viewRef={viewRef}
       onPress={onCardPress}
-      accessibilityLabel={accessibilityLabel}
+      accessibilityLabel={fullAccessibilityLabel}
       hint={hint}
       warning={warning}
       trailing={
@@ -232,7 +227,7 @@ export function SuggestionCard({
         </View>
       }
       actions={
-        showAmountChips || duplicateArmed || showFormAction || showRegisterOnly || showRecurrenceAction || showEditAction || showAdjustAction ? (
+        showAmountChips || duplicateArmed || showRegisterOnly ? (
           <>
             {showAmountChips
               ? variantAmounts.map((amount) => (
@@ -243,7 +238,8 @@ export function SuggestionCard({
                     title={formatCOP(amount)}
                     accessibilityLabel={`Usar monto ${formatCOP(amount)}`}
                     onPress={() => {
-                      setSelectedAmount(amount)
+                      setInternalSelectedAmount(amount)
+                      onSelectedAmountChange?.(amount)
                       setDuplicateArmed(false)
                     }}
                   />
@@ -267,52 +263,9 @@ export function SuggestionCard({
                 onPress={handleCommitOnly}
               />
             ) : null}
-            {showRecurrenceAction ? (
-              <Button
-                variant="ghost"
-                size="sm"
-                title="Crear recurrente"
-                accessibilityLabel={`Crear movimiento recurrente ${
-                  selectedCandidate.draft.title?.trim() || selectedCandidate.label
-                }`}
-                onPress={onUseRecurrence}
-              />
-            ) : null}
-            {showFormAction ? (
-              <Button variant="ghost" size="sm" title="Abrir formulario" onPress={onOpenForm} />
-            ) : null}
-            {showAdjustAction ? (
-              <Button
-                variant={adjustOpen ? 'tonal' : 'ghost'}
-                size="sm"
-                title={adjustOpen ? 'Listo' : 'Ajustar'}
-                accessibilityLabel={adjustOpen ? 'Cerrar ajustes' : 'Ajustar sugerencia'}
-                onPress={() => setAdjustOpen((open) => !open)}
-              />
-            ) : null}
-            {showEditAction ? (
-              <Button
-                variant="ghost"
-                size="sm"
-                title="Formulario"
-                accessibilityLabel="Abrir formulario completo"
-                onPress={onEdit}
-              />
-            ) : null}
           </>
         ) : undefined
       }
     />
-    {adjustOpen && showAdjustAction ? (
-      <InlineDraftEditor
-        key={editorKey}
-        draft={selectedCandidate.draft}
-        todayISO={todayISO}
-        pockets={pocketOptions}
-        categories={categories}
-        onChange={(override) => onAdjustOverride?.(candidate, override)}
-      />
-    ) : null}
-    </View>
   )
 }
