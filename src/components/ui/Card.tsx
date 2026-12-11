@@ -1,5 +1,5 @@
 import { View, type ViewRef } from 'nitro-ui-renderer'
-import { type ReactNode, type RefObject, useCallback } from 'react'
+import { type ReactNode, type RefObject, useCallback, useRef } from 'react'
 import {
   hairlineBorderLayout,
   hairlineBorderStyle,
@@ -8,6 +8,7 @@ import {
   useTheme,
   type ViewStyleProps,
 } from '../../theme/tokens'
+import { useAccessibility } from './useAccessibility'
 import { usePressFeedback } from './usePressFeedback'
 
 export type CardVariant = 'surface' | 'low' | 'container' | 'warning' | 'error'
@@ -18,6 +19,8 @@ export interface CardProps {
   padding?: number
   elevated?: boolean
   onPress?: () => void
+  /** Screen-reader label when the card is pressable (button role). */
+  accessibilityLabel?: string
   layout?: LayoutProps
   style?: ViewStyleProps
   /** Native view, for measuring or accessibility outside the card. */
@@ -30,6 +33,7 @@ export function Card({
   padding,
   elevated = false,
   onPress,
+  accessibilityLabel,
   layout,
   style,
   viewRef: externalViewRef,
@@ -40,9 +44,19 @@ export function Card({
     onPress: () => onPress?.(),
     pressedScale: 0.985,
   })
+  const a11yViewRef = useRef<ViewRef | null>(null)
+  useAccessibility(
+    a11yViewRef,
+    onPress ? accessibilityLabel : undefined,
+    'button',
+    Boolean(onPress),
+    false,
+    () => onPress?.(),
+  )
   const viewRef = useCallback(
     (node: ViewRef | null) => {
       pressedViewRef.current = node
+      a11yViewRef.current = node
       if (externalViewRef) externalViewRef.current = node
     },
     [externalViewRef, pressedViewRef],

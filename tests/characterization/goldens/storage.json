@@ -120,10 +120,7 @@
             "effectiveDateISO": "2026-12-05",
             "recordedDateISO": "2026-12-05",
             "amount": 6050000,
-            "pocketDeltas": {
-              "operating": 1850000,
-              "remunerated": 4200000
-            },
+            "pocketDeltas": { "operating": 1850000, "remunerated": 4200000 },
             "cashAffected": true,
             "title": "Saldo inicial",
             "category": "Apertura"
@@ -208,7 +205,8 @@
         "transfers": [],
         "debts": [],
         "receivables": [],
-        "goals": []
+        "goals": [],
+        "vehicles": []
       },
       "recovery": "{ not valid json"
     },
@@ -246,7 +244,8 @@
         "transfers": [],
         "debts": [],
         "receivables": [],
-        "goals": []
+        "goals": [],
+        "vehicles": []
       }
     },
     "recoveryPreserved": "{\"previous\":true}",
@@ -318,7 +317,8 @@
       "transfers": [],
       "debts": [],
       "receivables": [],
-      "goals": []
+      "goals": [],
+      "vehicles": []
     }
   }
 }

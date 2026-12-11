@@ -38,6 +38,7 @@ export type MovementFrequency =
   | 'semimonthly'
   | 'monthly'
   | 'semiannual'
+  | 'annual'
   | 'monthly_buffer'
 
 export type MovementKind = 'income' | 'expense'
@@ -61,6 +62,46 @@ export interface MovementRule {
   pocketId: PocketId
   category: string
   active: boolean
+  /** Vehicle this rule belongs to ('Mi moto'); absent for ordinary rules. */
+  vehicleId?: string
+  vehicleExpenseKind?: VehicleExpenseKind
+}
+
+export type VehicleKind = 'moto' | 'carro'
+
+/** What kind of motorcycle expense a rule/ledger entry pays for. */
+export type VehicleExpenseKind =
+  | 'soat'
+  | 'tecno'
+  | 'impuesto'
+  | 'gasolina'
+  | 'mantenimiento'
+  | 'seguro'
+  | 'parqueadero'
+  | 'otro'
+
+/**
+ * A registered vehicle (today: the motorcycle). The vehicle itself never
+ * moves money: it groups ordinary MovementRules and ledger entries so the
+ * "Mi moto" space can show dues, spending and the monthly provision.
+ */
+export interface Vehicle {
+  id: string
+  kind: VehicleKind
+  /** Display name, e.g. "La Poderosa" or "Mi moto". */
+  alias: string
+  brand?: string
+  model?: string
+  year?: number
+  /** Normalized plate (no spaces/dashes, uppercase), e.g. "ABC12D". */
+  plate?: string
+  engineCc?: number
+  color?: string
+  purchaseDateISO?: string
+  /** Driving-license expiry (A1/A2); informational only, it creates no rule. */
+  licenseExpiryISO?: string
+  archived?: boolean
+  createdAtISO: string
 }
 
 export interface OccurrenceException {
@@ -125,13 +166,7 @@ export interface AppliedPlanInstallment {
 }
 
 /** Visual preset of the wallet-style debt card. Purely cosmetic: never affects projection. */
-export type DebtColorPreset =
-  | 'violeta'
-  | 'azul_noche'
-  | 'pino'
-  | 'terracota'
-  | 'grafito'
-  | 'teal'
+export type DebtColorPreset = 'violeta' | 'azul_noche' | 'pino' | 'terracota' | 'grafito' | 'teal'
 
 export interface Debt {
   id: string
@@ -245,6 +280,9 @@ export interface LedgerEntry {
   cashAffected: boolean
   title: string
   category: string
+  /** Frozen at payment time so history survives archiving the vehicle. */
+  vehicleId?: string
+  vehicleExpenseKind?: VehicleExpenseKind
   sourceId?: string
   /** Payment id inside a debt's payment list, when applicable. */
   sourceRecordId?: string
@@ -397,6 +435,8 @@ export interface FinancialState {
       programmedAmount?: number
       /** Promised date for the remaining balance while the occurrence is partially paid. */
       remainingExpectedDateISO?: string
+      vehicleId?: string
+      vehicleExpenseKind?: VehicleExpenseKind
     }
   >
   /** Partial payments per occurrence key. Present only while/after an occurrence receives money in installments; full payments keep using the snapshot/adjustment pair above. */
@@ -408,6 +448,8 @@ export interface FinancialState {
   receivables: Receivable[]
   /** Savings goals. Optional so v3 documents normalize without a rebuild. */
   goals?: Goal[]
+  /** Registered vehicles. Optional so older documents load unchanged. */
+  vehicles?: Vehicle[]
   /** Optional employment profile for Colombian social benefits. */
   payroll?: PayrollProfile
 }

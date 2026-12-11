@@ -7,7 +7,33 @@ import type {
   PocketDeltas,
   PocketId,
   TimelineEvent,
+  VehicleExpenseKind,
 } from './types'
+
+/** Vehicle attribution frozen into snapshots/ledger at payment time. */
+function vehicleFieldsFor(
+  state: FinancialState,
+  key: string,
+  snapshot?: { vehicleId?: string; vehicleExpenseKind?: VehicleExpenseKind },
+): { vehicleId?: string; vehicleExpenseKind?: VehicleExpenseKind } {
+  if (snapshot?.vehicleId !== undefined) {
+    return {
+      vehicleId: snapshot.vehicleId,
+      ...(snapshot.vehicleExpenseKind !== undefined
+        ? { vehicleExpenseKind: snapshot.vehicleExpenseKind }
+        : {}),
+    }
+  }
+  const ruleId = ruleIdFromOccurrenceKey(key)
+  const rule = ruleId !== undefined ? state.rules.find((item) => item.id === ruleId) : undefined
+  if (rule?.vehicleId === undefined) return {}
+  return {
+    vehicleId: rule.vehicleId,
+    ...(rule.vehicleExpenseKind !== undefined
+      ? { vehicleExpenseKind: rule.vehicleExpenseKind }
+      : {}),
+  }
+}
 
 function ruleIdFromOccurrenceKey(key: string): string | undefined {
   if (key.length < 12 || key[key.length - 11] !== ':') return undefined
@@ -207,6 +233,7 @@ export function registerOccurrencePartialPayment(
     expectedAmount: finalExpectedSigned,
     programmedAmount: programmedSigned,
     ...(remainingDateISO !== undefined ? { remainingExpectedDateISO: remainingDateISO } : {}),
+    ...vehicleFieldsFor(state, key, snapshot),
   }
 
   const ruleId = ruleIdFromOccurrenceKey(key)
@@ -231,6 +258,7 @@ export function registerOccurrencePartialPayment(
       cashAffected: cashAffected && signedPayment !== 0,
       title: snapshot?.title ?? event.title,
       category: snapshot?.category ?? event.category,
+      ...vehicleFieldsFor(state, key, snapshot),
       ...(ruleId !== undefined ? { sourceId: ruleId } : {}),
       occurrenceKey: key,
     }),
@@ -324,6 +352,7 @@ export function reverseLastOccurrencePartialPayment(
       cashAffected: cashSigned !== 0,
       title: snapshot.title,
       category: snapshot.category,
+      ...vehicleFieldsFor(state, key, snapshot),
       ...(ruleId !== undefined ? { sourceId: ruleId } : {}),
       occurrenceKey: key,
       ...(open ? { reversesId: open.id } : {}),
@@ -400,6 +429,7 @@ export function setOccurrencePaid(
       scheduledDateISO: event.scheduledDateISO,
       paidAtISO: todayISO,
       ...(event.expectedAmount !== undefined ? { expectedAmount: event.expectedAmount } : {}),
+      ...vehicleFieldsFor(state, key),
     }
   } else {
     const recorded = paidOccurrenceAdjustments[key]
@@ -433,6 +463,7 @@ export function setOccurrencePaid(
         cashAffected: adjustment !== 0,
         title: snapshot?.title ?? 'Pago revertido',
         category: snapshot?.category ?? 'Movimientos',
+        ...vehicleFieldsFor(state, key, snapshot),
         ...(ruleId !== undefined ? { sourceId: ruleId } : {}),
         occurrenceKey: key,
         ...(reversal ? { reversesId: reversal.id } : {}),
@@ -467,6 +498,7 @@ export function setOccurrencePaid(
     cashAffected: affectBalance && adjustment !== 0,
     title: event.title,
     category: event.category,
+    ...vehicleFieldsFor(state, key),
     ...(ruleId !== undefined ? { sourceId: ruleId } : {}),
     occurrenceKey: key,
   })

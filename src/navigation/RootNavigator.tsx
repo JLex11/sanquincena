@@ -94,6 +94,15 @@ const DeudaPlanSheet = deferredScreen(
 const MetasScreen = deferredScreen(
   () => require('../screens/plan/MetasScreen').MetasScreen as DeferredScreenComponent,
 )
+const MiMotoScreen = deferredScreen(
+  () => require('../screens/vehicle/MiMotoScreen').MiMotoScreen as DeferredScreenComponent,
+)
+const MotoFormSheet = deferredScreen(
+  () => require('../screens/vehicle/MotoFormSheet').MotoFormSheet as DeferredScreenComponent,
+)
+const MotoGastoSheet = deferredScreen(
+  () => require('../screens/vehicle/MotoGastoSheet').MotoGastoSheet as DeferredScreenComponent,
+)
 const ExcepcionPuntualSheet = deferredScreen(
   () =>
     require('../screens/timeline/ExcepcionPuntualSheet')
@@ -333,6 +342,17 @@ function PlanStack() {
         options={{ ...sheetOptions, presentation: 'modal' }}
       />
       <Plan.Screen name="MetasHome" component={MetasScreen} />
+      <Plan.Screen name="MiMotoHome" component={MiMotoScreen} />
+      <Plan.Screen
+        name="MotoFormSheet"
+        component={MotoFormSheet}
+        options={{ ...sheetOptions, presentation: 'modal' }}
+      />
+      <Plan.Screen
+        name="MotoGastoSheet"
+        component={MotoGastoSheet}
+        options={{ ...sheetOptions, presentation: 'modal' }}
+      />
       <Plan.Screen
         name="DeudaPlanSheet"
         component={DeudaPlanSheet}

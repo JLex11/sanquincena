@@ -19,13 +19,19 @@ import type {
 } from '../domain/chat/types'
 import type { MovementTemplateId } from '../domain/movementTemplates'
 import type { PocketId, SimulationPatch } from '../domain/types'
+import type { VehiclePresetId } from '../domain/vehiclePresets'
 
 export type PerfilTabId = 'perfil' | 'preferencias' | 'captura'
 
 export type RootStackParamList = {
   MainTabs: undefined
   Onboarding: undefined
-  MetaFormSheet: { goalId?: string } | undefined
+  MetaFormSheet:
+    | {
+        goalId?: string
+        prefill?: { title?: string; targetAmount?: number; targetDateISO?: string }
+      }
+    | undefined
   PlanPrimaSheet: { amount?: number } | undefined
   MarcarPagoSheet: {
     occurrenceKey: string
@@ -112,6 +118,9 @@ export type PlanStackParamList = {
     | undefined
   EditarPisoSheet: undefined
   MetasHome: undefined
+  MiMotoHome: undefined
+  MotoFormSheet: undefined
+  MotoGastoSheet: { presetId?: VehiclePresetId } | undefined
   DeudaPlanSheet: { debtId?: string } | undefined
   CreditSimulatorSheet: undefined
 }

@@ -1,7 +1,9 @@
 import type { Commitment } from './commitments'
 import { addDaysISO, clampDayOfMonth, daysBetweenISO, formatCOP, formatSpanishDate } from './format'
 import { payCycleCopy, type ResolvedPayCycle } from './payCycle'
+import { nextRuleOccurrence, ruleOccurrenceDatesBetween } from './ruleSchedule'
 import type { FinancialState, ProjectionResult } from './types'
+import { isVehicleDocumentKind, VEHICLE_EXPENSE_KIND_LABELS } from './vehiclePresets'
 
 export type ReminderKind = 'payday' | 'payment_due' | 'card_cutoff' | 'floor_breach' | 'closing'
 
@@ -178,6 +180,79 @@ export function buildReminderPlan(input: ReminderPlanInput): Reminder[] {
       amount: total,
       ...(when === 'late' || when === 'today' ? { urgency: 'high' as const } : {}),
       ...(action !== undefined ? { action } : {}),
+    })
+  }
+
+  // Motorcycle documents (SOAT, tecno, impuesto) must be paid BEFORE they
+  // expire, so they get an advance warning 30 days ahead on top of the
+  // day-of payment reminder above.
+  const archivedVehicleIds = new Set(
+    (state.vehicles ?? []).filter((vehicle) => vehicle.archived === true).map((v) => v.id),
+  )
+  for (const rule of state.rules) {
+    if (!rule.active || rule.vehicleId === undefined) continue
+    if (archivedVehicleIds.has(rule.vehicleId)) continue
+    if (!isVehicleDocumentKind(rule.vehicleExpenseKind)) continue
+    const keyFor = (dateISO: string) => `${rule.id}:${dateISO}`
+    const remainingFor = (dateISO: string) =>
+      Math.max(
+        0,
+        rule.amount -
+          (state.paidOccurrencePartials?.[keyFor(dateISO)] ?? []).reduce(
+            (sum, partial) => sum + partial.amount,
+            0,
+          ),
+      )
+    // Resolve the nearest unpaid occurrence (same exception rules as the
+    // projection): a skipped one never warns, a moved one warns on its new
+    // date, and an already-expired one warns today instead of going silent
+    // until next year's occurrence.
+    let resolved: { effectiveDateISO: string; remaining: number } | undefined
+    const pastDates = ruleOccurrenceDatesBetween(rule, rule.startDateISO, addDaysISO(todayISO, -1))
+    const lastPast = pastDates[pastDates.length - 1]
+    if (lastPast !== undefined) {
+      const exception = state.exceptions[keyFor(lastPast)]
+      const remaining = remainingFor(lastPast)
+      if (
+        exception?.skipped !== true &&
+        state.paidOccurrenceKeys[keyFor(lastPast)] !== true &&
+        remaining > 0
+      ) {
+        resolved = { effectiveDateISO: exception?.overrideDateISO ?? lastPast, remaining }
+      }
+    }
+    let cursorISO = todayISO
+    for (let attempt = 0; attempt < 4 && resolved === undefined; attempt += 1) {
+      const next = nextRuleOccurrence(rule, cursorISO)
+      if (next === undefined) break
+      const exception = state.exceptions[keyFor(next)]
+      if (exception?.skipped === true || state.paidOccurrenceKeys[keyFor(next)] === true) {
+        cursorISO = addDaysISO(next, 1)
+        continue
+      }
+      const remaining = remainingFor(next)
+      if (remaining <= 0) {
+        cursorISO = addDaysISO(next, 1)
+        continue
+      }
+      resolved = { effectiveDateISO: exception?.overrideDateISO ?? next, remaining }
+    }
+    if (resolved === undefined) continue
+    const { effectiveDateISO, remaining } = resolved
+    const daysUntilDue = daysBetweenISO(todayISO, effectiveDateISO)
+    if (daysUntilDue > 45) continue
+    const overdue = daysUntilDue < 0
+    const warnDateISO = addDaysISO(effectiveDateISO, -30)
+    reminders.push({
+      id: `vehicle_due:${rule.id}:${effectiveDateISO}`,
+      kind: 'payment_due',
+      dateISO: overdue || warnDateISO < todayISO ? todayISO : warnDateISO,
+      title: overdue ? `Documento vencido: ${rule.title}` : `Vence pronto: ${rule.title}`,
+      body: overdue
+        ? `${VEHICLE_EXPENSE_KIND_LABELS[rule.vehicleExpenseKind]} de tu moto venció el ${formatSpanishDate(effectiveDateISO, 'medium')}. Págalo cuanto antes para poder circular.`
+        : `${VEHICLE_EXPENSE_KIND_LABELS[rule.vehicleExpenseKind]} de tu moto vence el ${formatSpanishDate(effectiveDateISO, 'medium')}. Págala antes para circular tranquilo.`,
+      deepLink: 'plan',
+      ...(hideAmounts ? {} : { amount: remaining }),
     })
   }
 

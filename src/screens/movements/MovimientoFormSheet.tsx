@@ -81,6 +81,7 @@ const FREQUENCY_ORDER: ReadonlyArray<MovementFrequency> = [
   'biweekly',
   'monthly',
   'semiannual',
+  'annual',
   'monthly_buffer',
 ]
 
@@ -339,7 +340,10 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
 
   const usesDayOfMonth =
     !isCardPurchase &&
-    (frequency === 'monthly' || frequency === 'semiannual' || frequency === 'monthly_buffer')
+    (frequency === 'monthly' ||
+      frequency === 'semiannual' ||
+      frequency === 'annual' ||
+      frequency === 'monthly_buffer')
   const usesSemimonthly = !isCardPurchase && frequency === 'semimonthly'
   const advancedCount = [
     !isCardPurchase && effectivePocketId !== OPERATING_POCKET_ID,

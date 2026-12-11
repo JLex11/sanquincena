@@ -26,8 +26,19 @@ function usesDayOfMonth(rule: MovementRule): boolean {
   return (
     rule.frequency === 'monthly' ||
     rule.frequency === 'semiannual' ||
+    rule.frequency === 'annual' ||
     rule.frequency === 'monthly_buffer'
   )
+}
+
+/** Months a day-anchored rule fires in: annual only its start month. */
+function restrictedMonthsFor(
+  rule: MovementRule,
+  startMonth: number,
+): readonly number[] | undefined {
+  if (rule.frequency === 'annual') return [startMonth]
+  if (rule.frequency === 'semiannual') return semiannualMonthsFor(rule, startMonth)
+  return undefined
 }
 
 /**
@@ -58,8 +69,9 @@ export function isRuleOccurrence(rule: MovementRule, dateISO: string): boolean {
   const day = rule.dayOfMonth ?? start.day
   if (dateISO !== clampDayOfMonth(date.year, date.month, day)) return false
 
-  if (rule.frequency === 'semiannual') {
-    return semiannualMonthsFor(rule, start.month).includes(date.month)
+  const restrictedMonths = restrictedMonthsFor(rule, start.month)
+  if (restrictedMonths !== undefined) {
+    return restrictedMonths.includes(date.month)
   }
 
   return true
@@ -125,8 +137,7 @@ export function ruleOccurrenceDatesBetween(
   const end = parseISODate(rangeEnd)
   const ruleStart = parseISODate(rule.startDateISO)
   const day = rule.dayOfMonth ?? ruleStart.day
-  const months =
-    rule.frequency === 'semiannual' ? semiannualMonthsFor(rule, ruleStart.month) : undefined
+  const months = restrictedMonthsFor(rule, ruleStart.month)
   const endMonthIndex = end.year * 12 + (end.month - 1)
   const dates: string[] = []
   let cursor = { year: start.year, month: start.month }
@@ -182,8 +193,7 @@ export function nextRuleOccurrence(rule: MovementRule, fromISO: string): string 
   const from = parseISODate(fromISO)
   const ruleStart = parseISODate(rule.startDateISO)
   const day = rule.dayOfMonth ?? ruleStart.day
-  const months =
-    rule.frequency === 'semiannual' ? semiannualMonthsFor(rule, ruleStart.month) : undefined
+  const months = restrictedMonthsFor(rule, ruleStart.month)
 
   for (let offset = 0; offset < 24; offset += 1) {
     const month = addMonths(from.year, from.month, offset)

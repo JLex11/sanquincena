@@ -1,4 +1,4 @@
-import { createContext, useContext } from 'react'
+import { createContext, useContext, useMemo } from 'react'
 import type { CardPurchaseInput } from '../domain/cardPurchase'
 import { buildClosingSummary, type ClosingSummary } from '../domain/closing'
 import { buildCommitments, type Commitment } from '../domain/commitments'
@@ -33,11 +33,16 @@ import type {
   SimulationPatch,
   ThemeMode,
   TimelineEvent,
+  Vehicle,
 } from '../domain/types'
+import { activeVehicle, buildVehicleSummary, type VehicleSummary } from '../domain/vehicles'
 
 export const EMPTY_LEDGER: readonly LedgerEntry[] = []
 
 export type UpsertRuleInput = Omit<MovementRule, 'id' | 'active'> & { id?: string }
+export type UpsertVehicleInput = Omit<Vehicle, 'id' | 'createdAtISO' | 'archived'> & {
+  id?: string
+}
 export type UpsertDebtInput = Omit<Debt, 'id' | 'extraPayments' | 'active'> & {
   id?: string
   extraPayments?: ExtraPaymentRecord[]
@@ -67,6 +72,7 @@ export interface CreateGoalInput {
 }
 
 export type GoalActionResult = { ok: true; goal: Goal } | { ok: false; error: string }
+export type VehicleActionResult = { ok: true; vehicle: Vehicle } | { ok: false; error: string }
 
 export interface OnboardingFixedItem {
   title: string
@@ -197,6 +203,8 @@ export interface FinancialStoreActions {
 
   upsertRule: (input: UpsertRuleInput) => MovementRule
   deleteRule: (ruleId: string) => void
+  upsertVehicle: (input: UpsertVehicleInput) => VehicleActionResult
+  archiveVehicle: (vehicleId: string) => void
   createGoal: (input: CreateGoalInput) => GoalActionResult
   updateGoal: (
     goalId: string,
@@ -629,6 +637,36 @@ export function useBudgets(): readonly Budget[] {
 export function useGoals(): readonly Goal[] {
   const state = useFinancialState()
   return state.goals ?? EMPTY_GOALS
+}
+
+const EMPTY_VEHICLES: readonly Vehicle[] = []
+
+export function useVehicles(): readonly Vehicle[] {
+  const state = useFinancialState()
+  return state.vehicles ?? EMPTY_VEHICLES
+}
+
+/** The single registered motorcycle shown in "Mi moto" (v1). */
+export function useActiveVehicle(): Vehicle | undefined {
+  return activeVehicle(useVehicles())
+}
+
+export function useVehicleSummary(): VehicleSummary | null {
+  const state = useFinancialState()
+  const todayISO = useTodayISO()
+  return useMemo(() => {
+    const vehicle = activeVehicle(state.vehicles)
+    if (vehicle === undefined) return null
+    return buildVehicleSummary({
+      vehicle,
+      rules: state.rules,
+      ledger: state.ledger,
+      paidOccurrenceKeys: state.paidOccurrenceKeys,
+      paidOccurrencePartials: state.paidOccurrencePartials,
+      exceptions: state.exceptions,
+      todayISO,
+    })
+  }, [state, todayISO])
 }
 
 export interface ClosingView {

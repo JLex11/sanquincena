@@ -32,6 +32,8 @@ export function monthlyEquivalent(rule: Pick<MovementRule, 'frequency' | 'amount
       return Math.round(amount)
     case 'semiannual':
       return Math.round(amount / 6)
+    case 'annual':
+      return Math.round(amount / 12)
     case 'monthly_buffer':
       return 0
   }

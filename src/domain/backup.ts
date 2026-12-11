@@ -36,7 +36,9 @@ import {
   type Receivable,
   SCHEMA_VERSION,
   type ThemeMode,
+  type VehicleExpenseKind,
 } from './types'
+import { sanitizeVehicles } from './vehicles'
 
 const VALID_KINDS: ReadonlySet<string> = new Set<MovementKind>(['income', 'expense'])
 const VALID_FREQUENCIES: ReadonlySet<string> = new Set<MovementFrequency>([
@@ -46,7 +48,18 @@ const VALID_FREQUENCIES: ReadonlySet<string> = new Set<MovementFrequency>([
   'semimonthly',
   'monthly',
   'semiannual',
+  'annual',
   'monthly_buffer',
+])
+const VALID_VEHICLE_EXPENSE_KINDS: ReadonlySet<string> = new Set([
+  'soat',
+  'tecno',
+  'impuesto',
+  'gasolina',
+  'mantenimiento',
+  'seguro',
+  'parqueadero',
+  'otro',
 ])
 const VALID_DEBT_KINDS: ReadonlySet<string> = new Set<DebtKind>(['credit_card', 'loan'])
 const VALID_CARD_STRATEGIES: ReadonlySet<string> = new Set<CardPaymentStrategy>([
@@ -184,7 +197,12 @@ function isFastRule(value: unknown, pocketIds: ReadonlySet<string>): value is Mo
     typeof value.pocketId === 'string' &&
     pocketIds.has(value.pocketId) &&
     typeof value.category === 'string' &&
-    typeof value.active === 'boolean'
+    typeof value.active === 'boolean' &&
+    (value.vehicleId === undefined ||
+      (typeof value.vehicleId === 'string' && value.vehicleId.trim() !== '')) &&
+    (value.vehicleExpenseKind === undefined ||
+      (typeof value.vehicleExpenseKind === 'string' &&
+        VALID_VEHICLE_EXPENSE_KINDS.has(value.vehicleExpenseKind)))
   )
 }
 
@@ -201,7 +219,12 @@ function isFastLedgerEntry(value: unknown, pocketIds: ReadonlySet<string>): valu
     isFastPocketDeltas(value.pocketDeltas, pocketIds) &&
     typeof value.cashAffected === 'boolean' &&
     typeof value.title === 'string' &&
-    typeof value.category === 'string'
+    typeof value.category === 'string' &&
+    (value.vehicleId === undefined ||
+      (typeof value.vehicleId === 'string' && value.vehicleId.trim() !== '')) &&
+    (value.vehicleExpenseKind === undefined ||
+      (typeof value.vehicleExpenseKind === 'string' &&
+        VALID_VEHICLE_EXPENSE_KINDS.has(value.vehicleExpenseKind)))
   )
 }
 
@@ -310,7 +333,13 @@ function isFastSnapshot(value: unknown, pocketIds: ReadonlySet<string>): boolean
     (value.paidDateEstimated === undefined || typeof value.paidDateEstimated === 'boolean') &&
     (value.expectedAmount === undefined || isFiniteNumber(value.expectedAmount)) &&
     (value.programmedAmount === undefined || isFiniteNumber(value.programmedAmount)) &&
-    (value.remainingExpectedDateISO === undefined || isFastISODate(value.remainingExpectedDateISO))
+    (value.remainingExpectedDateISO === undefined ||
+      isFastISODate(value.remainingExpectedDateISO)) &&
+    (value.vehicleId === undefined ||
+      (typeof value.vehicleId === 'string' && value.vehicleId.trim() !== '')) &&
+    (value.vehicleExpenseKind === undefined ||
+      (typeof value.vehicleExpenseKind === 'string' &&
+        VALID_VEHICLE_EXPENSE_KINDS.has(value.vehicleExpenseKind)))
   )
 }
 
@@ -465,6 +494,8 @@ export function parseStoredFinancialState(rawJson: string): FinancialState | und
   for (const receivable of parsed.receivables) {
     if (!isFastReceivable(receivable)) return undefined
   }
+  if (parsed.vehicles !== undefined && !Array.isArray(parsed.vehicles)) return undefined
+  if (parsed.vehicles !== undefined) parsed.vehicles = sanitizeVehicles(parsed.vehicles)
   if (parsed.goals !== undefined) {
     if (!Array.isArray(parsed.goals)) return undefined
     for (const goal of parsed.goals) {
@@ -490,6 +521,7 @@ export function createEmptyFinancialState(todayISO: string = todayISODate()): Fi
     debts: [],
     receivables: [],
     goals: [],
+    vehicles: [],
   }
 }
 
@@ -782,6 +814,7 @@ function validateRule(
   raw: unknown,
   index: number,
   pocketIds: ReadonlySet<string>,
+  vehicleIds: ReadonlySet<string> = new Set(),
 ): { ok: true; value: MovementRule } | { ok: false; error: string } {
   if (!isPlainObject(raw)) {
     return { ok: false, error: `Regla #${index + 1} inválida.` }
@@ -799,6 +832,8 @@ function validateRule(
   const pocketId = hasOwn(raw, 'pocketId') ? raw.pocketId : undefined
   const category = hasOwn(raw, 'category') ? raw.category : undefined
   const active = hasOwn(raw, 'active') ? raw.active : undefined
+  const vehicleId = hasOwn(raw, 'vehicleId') ? raw.vehicleId : undefined
+  const vehicleExpenseKind = hasOwn(raw, 'vehicleExpenseKind') ? raw.vehicleExpenseKind : undefined
 
   if (typeof id !== 'string' || id.trim() === '') {
     return { ok: false, error: `La regla #${index + 1} no tiene identificador válido.` }
@@ -873,6 +908,16 @@ function validateRule(
   if (dayOfMonth !== undefined) rule.dayOfMonth = dayOfMonth
   if (validSemimonthly !== undefined) rule.semimonthlyDays = validSemimonthly
   if (validSemiannual !== undefined) rule.semiannualMonths = validSemiannual
+  // A dangling vehicle link is dropped, never a reason to reject the rule.
+  if (typeof vehicleId === 'string' && vehicleId.trim() !== '' && vehicleIds.has(vehicleId)) {
+    rule.vehicleId = vehicleId
+    if (
+      typeof vehicleExpenseKind === 'string' &&
+      VALID_VEHICLE_EXPENSE_KINDS.has(vehicleExpenseKind)
+    ) {
+      rule.vehicleExpenseKind = vehicleExpenseKind as VehicleExpenseKind
+    }
+  }
 
   return { ok: true, value: rule }
 }
@@ -1380,6 +1425,10 @@ function validateLedgerEntry(
   const coveredPurchasePrincipal = hasOwn(raw, 'coveredPurchasePrincipal')
     ? raw.coveredPurchasePrincipal
     : undefined
+  const ledgerVehicleId = hasOwn(raw, 'vehicleId') ? raw.vehicleId : undefined
+  const ledgerVehicleExpenseKind = hasOwn(raw, 'vehicleExpenseKind')
+    ? raw.vehicleExpenseKind
+    : undefined
 
   if (typeof id !== 'string' || id.trim() === '') {
     return { ok: false, error: `Asiento de historial #${index + 1} sin identificador.` }
@@ -1455,6 +1504,8 @@ function validateLedgerEntry(
   ) {
     return { ok: false, error: `Capital cubierto inválido en asiento "${id}".` }
   }
+  // Invalid vehicle attribution is dropped (cosmetic field): it must never
+  // reject an otherwise restorable ledger entry.
   if (kind === 'pocket_transfer' && (Math.abs(pocketDeltaTotal) > 0.000001 || amount !== 0)) {
     return {
       ok: false,
@@ -1484,6 +1535,15 @@ function validateLedgerEntry(
   if (installmentsTotal !== undefined) entry.installmentsTotal = installmentsTotal
   if (coveredPurchasePrincipal !== undefined) {
     entry.coveredPurchasePrincipal = coveredPurchasePrincipal
+  }
+  if (typeof ledgerVehicleId === 'string' && ledgerVehicleId.trim() !== '') {
+    entry.vehicleId = ledgerVehicleId
+  }
+  if (
+    typeof ledgerVehicleExpenseKind === 'string' &&
+    VALID_VEHICLE_EXPENSE_KINDS.has(ledgerVehicleExpenseKind)
+  ) {
+    entry.vehicleExpenseKind = ledgerVehicleExpenseKind as VehicleExpenseKind
   }
   return { ok: true, value: entry }
 }
@@ -1664,10 +1724,14 @@ function validateFinancialStateObject(
   if (!Array.isArray(rulesRaw)) {
     return { ok: false, error: 'Falta la lista de reglas de movimientos.' }
   }
+  // Vehicles are auxiliary like payroll: corrupt entries are dropped by
+  // sanitizeVehicles instead of blocking the restore.
+  const vehicles = sanitizeVehicles(hasOwn(raw, 'vehicles') ? raw.vehicles : undefined)
+  const vehicleIds = new Set(vehicles.map((vehicle) => vehicle.id))
   const rules: MovementRule[] = []
   const ruleIds = new Set<string>()
   for (let i = 0; i < rulesRaw.length; i++) {
-    const r = validateRule(rulesRaw[i], i, pocketIds)
+    const r = validateRule(rulesRaw[i], i, pocketIds, vehicleIds)
     if (!r.ok) return r
     if (ruleIds.has(r.value.id))
       return { ok: false, error: `Identificador de movimiento duplicado: "${r.value.id}".` }
@@ -1833,6 +1897,10 @@ function validateFinancialStateObject(
       const remainingExpectedDateISO = hasOwn(value, 'remainingExpectedDateISO')
         ? value.remainingExpectedDateISO
         : undefined
+      const snapVehicleId = hasOwn(value, 'vehicleId') ? value.vehicleId : undefined
+      const snapVehicleExpenseKind = hasOwn(value, 'vehicleExpenseKind')
+        ? value.vehicleExpenseKind
+        : undefined
       if (
         (paidOccurrenceKeys[key] !== true && (paidOccurrencePartials[key]?.length ?? 0) === 0) ||
         typeof value.title !== 'string' ||
@@ -1873,6 +1941,13 @@ function validateFinancialStateObject(
         ...(expectedAmount !== undefined ? { expectedAmount } : {}),
         ...(programmedAmount !== undefined ? { programmedAmount } : {}),
         ...(remainingExpectedDateISO !== undefined ? { remainingExpectedDateISO } : {}),
+        ...(typeof snapVehicleId === 'string' && snapVehicleId.trim() !== ''
+          ? { vehicleId: snapVehicleId }
+          : {}),
+        ...(typeof snapVehicleExpenseKind === 'string' &&
+        VALID_VEHICLE_EXPENSE_KINDS.has(snapVehicleExpenseKind)
+          ? { vehicleExpenseKind: snapVehicleExpenseKind as VehicleExpenseKind }
+          : {}),
       }
     }
   }
@@ -1983,6 +2058,7 @@ function validateFinancialStateObject(
     debts,
     receivables,
     goals,
+    ...(hasOwn(raw, 'vehicles') ? { vehicles } : {}),
   }
   if (lastReconciledAt !== undefined) {
     state.lastReconciledAt = lastReconciledAt

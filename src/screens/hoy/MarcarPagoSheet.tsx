@@ -3,12 +3,18 @@ import { Text, View } from 'nitro-ui-renderer'
 import { useState } from 'react'
 import { Button, Card, SheetFormLayout, ToggleSwitch } from '../../components/ui'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
+import { summarizeOccurrencePayments } from '../../domain/occurrencePayment'
+import { ruleOccurrenceEventFor } from '../../domain/ruleOccurrence'
 import type {
   RootStackParamList,
   ScreenRouteProp,
   StackNavigationProp,
 } from '../../navigation/types'
-import { useCommitments, useFinancialActions } from '../../state/financialSelectors'
+import {
+  useCommitments,
+  useFinancialActions,
+  useFinancialState,
+} from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
 
 export function MarcarPagoSheet({
@@ -19,17 +25,38 @@ export function MarcarPagoSheet({
   const navigation = useNavigation<StackNavigationProp<RootStackParamList, 'MarcarPagoSheet'>>()
   const { toggleOccurrencePaid } = useFinancialActions()
   const commitments = useCommitments()
+  const state = useFinancialState()
   const { colors, spacing, typography } = useTheme()
   const [alreadyIncluded, setAlreadyIncluded] = useState(false)
 
   const commitment = commitments.find((item) => item.key === route.params.occurrenceKey)
+  // Occurrences before the projection anchor (e.g. a document registered
+  // already expired) never become commitments, but they are still payable:
+  // resolve them straight from their rule, like the store does when paying.
+  const fallbackEvent =
+    commitment === undefined ? ruleOccurrenceEventFor(state, route.params.occurrenceKey) : null
+  const fallbackSummary =
+    fallbackEvent !== null && !fallbackEvent.skipped
+      ? summarizeOccurrencePayments(state, route.params.occurrenceKey, fallbackEvent.amount)
+      : null
   const payable =
-    commitment !== undefined &&
-    commitment.direction === 'out' &&
-    (commitment.status === 'pending' || commitment.status === 'overdue')
-  const title = commitment?.title ?? route.params.fallbackTitle
-  const amount = commitment?.amount ?? route.params.fallbackAmount
-  const dateISO = commitment?.scheduledDateISO ?? route.params.fallbackDateISO
+    commitment !== undefined
+      ? commitment.direction === 'out' &&
+        (commitment.status === 'pending' || commitment.status === 'overdue')
+      : fallbackEvent !== null &&
+        !fallbackEvent.skipped &&
+        fallbackEvent.kind === 'expense' &&
+        state.paidOccurrenceKeys[route.params.occurrenceKey] !== true
+  const title = commitment?.title ?? fallbackEvent?.title ?? route.params.fallbackTitle
+  const amount =
+    commitment?.amount ??
+    (fallbackSummary?.remainingAmount !== undefined
+      ? Math.abs(fallbackSummary.remainingAmount)
+      : fallbackEvent !== null
+        ? Math.abs(fallbackEvent.amount)
+        : route.params.fallbackAmount)
+  const dateISO =
+    commitment?.scheduledDateISO ?? fallbackEvent?.scheduledDateISO ?? route.params.fallbackDateISO
 
   const handleConfirm = () => {
     if (!payable) return

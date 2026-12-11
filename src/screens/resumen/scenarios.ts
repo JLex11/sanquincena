@@ -30,6 +30,8 @@ function monthlyAmount(rule: MovementRule): number {
       return rule.amount * 2
     case 'semiannual':
       return rule.amount / 6
+    case 'annual':
+      return rule.amount / 12
     case 'once':
       return 0
     case 'monthly':

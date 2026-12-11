@@ -1,5 +1,12 @@
 import { normalizePocketDeltas, sumPocketDeltas } from './pockets'
-import type { FinancialState, LedgerEntry, LedgerEntryKind, PocketDeltas, PocketId } from './types'
+import type {
+  FinancialState,
+  LedgerEntry,
+  LedgerEntryKind,
+  PocketDeltas,
+  PocketId,
+  VehicleExpenseKind,
+} from './types'
 
 export interface AppendLedgerInput {
   kind: LedgerEntryKind
@@ -21,6 +28,8 @@ export interface AppendLedgerInput {
   cardDebtId?: string
   installmentsTotal?: number
   coveredPurchasePrincipal?: number
+  vehicleId?: string
+  vehicleExpenseKind?: VehicleExpenseKind
 }
 
 export interface LedgerRangeSummary {
@@ -82,6 +91,10 @@ export function appendLedgerEntry(state: FinancialState, input: AppendLedgerInpu
   if (input.installmentsTotal !== undefined) entry.installmentsTotal = input.installmentsTotal
   if (input.coveredPurchasePrincipal !== undefined) {
     entry.coveredPurchasePrincipal = normalizeAmount(input.coveredPurchasePrincipal)
+  }
+  if (input.vehicleId !== undefined) entry.vehicleId = input.vehicleId
+  if (input.vehicleExpenseKind !== undefined) {
+    entry.vehicleExpenseKind = input.vehicleExpenseKind
   }
   return { ...state, ledger: [...entries, entry] }
 }

@@ -25,10 +25,15 @@ export function MetaFormSheet() {
   const { colors, spacing, typography } = useTheme()
   const goalId = route.params?.goalId
   const existing = goalId !== undefined ? goals.find((item) => item.goal.id === goalId) : undefined
+  const prefill = existing === undefined ? route.params?.prefill : undefined
 
-  const [title, setTitle] = useState(existing?.goal.title ?? '')
-  const [targetAmount, setTargetAmount] = useState(existing?.goal.targetAmount ?? 0)
-  const [targetDate, setTargetDate] = useState(existing?.goal.targetDateISO ?? '')
+  const [title, setTitle] = useState(existing?.goal.title ?? prefill?.title ?? '')
+  const [targetAmount, setTargetAmount] = useState(
+    existing?.goal.targetAmount ?? prefill?.targetAmount ?? 0,
+  )
+  const [targetDate, setTargetDate] = useState(
+    existing?.goal.targetDateISO ?? prefill?.targetDateISO ?? '',
+  )
   const [contribution, setContribution] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [context, setContext] = useState<'form' | 'calendar'>('form')

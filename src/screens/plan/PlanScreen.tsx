@@ -18,6 +18,7 @@ import { ProgressBar } from '../../components/ui/ProgressBar'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import { formatCOP } from '../../domain/format'
+import { activeVehicle } from '../../domain/vehicles'
 import type {
   PlanStackParamList,
   RootStackParamList,
@@ -540,6 +541,7 @@ function PlanScreenContent() {
   const insets = useSafeAreaInsets()
   const { colors, spacing } = useTheme()
   const advanced = experience === 'advanced'
+  const moto = activeVehicle(state.vehicles)
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.background }}>
@@ -580,6 +582,18 @@ function PlanScreenContent() {
               title="Horas extra"
               subtitle="Recargos nocturnos, domingos y festivos"
               onPress={() => rootNavigation.navigate('HorasExtraSheet')}
+            />
+            <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+            <PlanLink
+              title="Mi moto"
+              subtitle={
+                moto !== undefined
+                  ? moto.plate !== undefined
+                    ? `${moto.plate} · ${moto.alias}`
+                    : moto.alias
+                  : 'SOAT, tecno, impuesto y gasolina'
+              }
+              onPress={() => navigation.navigate('MiMotoHome')}
             />
             <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
             <PlanLink

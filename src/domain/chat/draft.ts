@@ -13,6 +13,7 @@ const FREQUENCY_LABELS: Record<MovementDraft['frequency'], string> = {
   biweekly: 'cada 14 días',
   monthly: 'mensual',
   semiannual: 'semestral',
+  annual: 'anual',
   monthly_buffer: 'colchón mensual',
 }
 
@@ -48,6 +49,7 @@ export function validateDraft(draft: MovementDraft): ChatSlot[] {
   if (
     draft.frequency === 'monthly' ||
     draft.frequency === 'semiannual' ||
+    draft.frequency === 'annual' ||
     draft.frequency === 'monthly_buffer'
   ) {
     const day = draft.dayOfMonth
@@ -69,6 +71,7 @@ export function toRuleInput(draft: MovementDraft, todayISO: string): RuleDraft {
   const usesDayOfMonth =
     draft.frequency === 'monthly' ||
     draft.frequency === 'semiannual' ||
+    draft.frequency === 'annual' ||
     draft.frequency === 'monthly_buffer'
   const dayOfMonth = usesDayOfMonth
     ? Math.min(Math.max(Math.trunc(draft.dayOfMonth ?? startDay(startDateISO)), 1), 31)

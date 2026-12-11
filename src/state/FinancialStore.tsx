@@ -89,7 +89,9 @@ import type {
   SavedScenario,
   SimulationPatch,
   ThemeMode,
+  Vehicle,
 } from '../domain/types'
+import { activeVehicle, archiveVehicleFromState, normalizePlate } from '../domain/vehicles'
 import { createMMKVStore, type SyncKeyValueStore } from '../storage/kv'
 import {
   DEFAULT_PREFERENCES,
@@ -146,6 +148,8 @@ import {
   type UpsertDebtInput,
   type UpsertReceivableInput,
   type UpsertRuleInput,
+  type UpsertVehicleInput,
+  type VehicleActionResult,
   YearProjectionContext,
 } from './financialSelectors'
 
@@ -1157,6 +1161,25 @@ export function FinancialStoreProvider({
         if (input.semiannualMonths !== undefined) {
           savedRule.semiannualMonths = input.semiannualMonths
         }
+        if (
+          input.vehicleId !== undefined &&
+          (prev.vehicles ?? []).some((vehicle) => vehicle.id === input.vehicleId)
+        ) {
+          savedRule.vehicleId = input.vehicleId
+          if (input.vehicleExpenseKind !== undefined) {
+            savedRule.vehicleExpenseKind = input.vehicleExpenseKind
+          }
+        } else if (
+          // Editors that do not know about vehicles (generic movement form)
+          // must not silently unlink a motorcycle rule when editing it.
+          existingRule?.vehicleId !== undefined &&
+          (prev.vehicles ?? []).some((vehicle) => vehicle.id === existingRule.vehicleId)
+        ) {
+          savedRule.vehicleId = existingRule.vehicleId
+          if (existingRule.vehicleExpenseKind !== undefined) {
+            savedRule.vehicleExpenseKind = existingRule.vehicleExpenseKind
+          }
+        }
 
         const existsIdx = prev.rules.findIndex((r) => r.id === id)
         const nextRules =
@@ -1193,6 +1216,96 @@ export function FinancialStoreProvider({
     [commitState],
   )
 
+  const upsertVehicle = useCallback(
+    (input: UpsertVehicleInput): VehicleActionResult => {
+      const alias = input.alias.trim() || 'Mi moto'
+      if (alias.length > 40) {
+        return { ok: false, error: 'El nombre de la moto es muy largo.' }
+      }
+      if (
+        input.year !== undefined &&
+        (!Number.isInteger(input.year) || input.year < 1980 || input.year > 2100)
+      ) {
+        return { ok: false, error: 'El año debe estar entre 1980 y 2100.' }
+      }
+      if (
+        input.engineCc !== undefined &&
+        (!Number.isFinite(input.engineCc) || input.engineCc <= 0 || input.engineCc > 10000)
+      ) {
+        return { ok: false, error: 'El cilindraje no es válido.' }
+      }
+      for (const dateISO of [input.purchaseDateISO, input.licenseExpiryISO]) {
+        if (dateISO !== undefined) {
+          try {
+            daysBetweenISO(dateISO, dateISO)
+          } catch {
+            return { ok: false, error: 'Una de las fechas no es válida.' }
+          }
+        }
+      }
+
+      let result: VehicleActionResult = { ok: false, error: 'No se pudo guardar la moto.' }
+      commitState((prev) => {
+        const vehicles = prev.vehicles ?? []
+        const existing =
+          input.id !== undefined ? vehicles.find((item) => item.id === input.id) : undefined
+        if (input.id !== undefined && existing === undefined) {
+          result = { ok: false, error: 'No encontramos esa moto.' }
+          return prev
+        }
+        // v1 keeps a single active vehicle; archiving frees the slot.
+        if (existing === undefined && activeVehicle(vehicles) !== undefined) {
+          result = {
+            ok: false,
+            error: 'Ya tienes una moto registrada. Archiva la actual para registrar otra.',
+          }
+          return prev
+        }
+        const plate = input.plate !== undefined ? normalizePlate(input.plate) : ''
+        const clean = (value: string | undefined) => (value?.trim() ? { value: value.trim() } : {})
+        const vehicle: Vehicle = {
+          id: existing?.id ?? generateEntityId('veh'),
+          kind: input.kind,
+          alias,
+          ...(clean(input.brand).value !== undefined ? { brand: clean(input.brand).value } : {}),
+          ...(clean(input.model).value !== undefined ? { model: clean(input.model).value } : {}),
+          ...(input.year !== undefined ? { year: input.year } : {}),
+          ...(plate !== '' ? { plate } : {}),
+          ...(input.engineCc !== undefined ? { engineCc: Math.round(input.engineCc) } : {}),
+          ...(clean(input.color).value !== undefined ? { color: clean(input.color).value } : {}),
+          ...(input.purchaseDateISO !== undefined
+            ? { purchaseDateISO: input.purchaseDateISO }
+            : {}),
+          ...(input.licenseExpiryISO !== undefined
+            ? { licenseExpiryISO: input.licenseExpiryISO }
+            : {}),
+          ...(existing?.archived === true ? { archived: true } : {}),
+          createdAtISO: existing?.createdAtISO ?? todayISO,
+        }
+        result = { ok: true, vehicle }
+        return {
+          ...prev,
+          initialized: true,
+          vehicles:
+            existing !== undefined
+              ? vehicles.map((item) => (item.id === vehicle.id ? vehicle : item))
+              : [...vehicles, vehicle],
+        }
+      })
+      return result
+    },
+    [commitState, todayISO],
+  )
+
+  const archiveVehicle = useCallback(
+    (vehicleId: string) => {
+      // Removes the vehicle's future rules (paid history stays in the
+      // ledger); merely deactivating would be undone on load, which forces
+      // every rule active again.
+      commitState((prev) => archiveVehicleFromState(prev, vehicleId))
+    },
+    [commitState],
+  )
   const createGoal = useCallback(
     (input: CreateGoalInput): GoalActionResult => {
       const title = input.title.trim()
@@ -2103,6 +2216,8 @@ export function FinancialStoreProvider({
 
       upsertRule,
       deleteRule,
+      upsertVehicle,
+      archiveVehicle,
       createGoal,
       updateGoal,
       archiveGoal,
@@ -2166,6 +2281,8 @@ export function FinancialStoreProvider({
       markReceivableCollected,
       upsertRule,
       deleteRule,
+      upsertVehicle,
+      archiveVehicle,
       createGoal,
       updateGoal,
       archiveGoal,

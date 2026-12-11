@@ -1,4 +1,4 @@
-import { formatSpanishDate } from './format'
+import { clampDayOfMonth, formatSpanishDate } from './format'
 import type { MovementFrequency, MovementRule } from './types'
 
 /** Payment days used by a semimonthly rule when the user has not set them. */
@@ -103,6 +103,7 @@ export const FREQUENCY_LABELS: Record<MovementFrequency, string> = {
   biweekly: 'Cada 14 días',
   monthly: 'Mensual',
   semiannual: 'Semestral',
+  annual: 'Anual',
   monthly_buffer: 'Colchón mensual',
 }
 
@@ -114,6 +115,7 @@ export const FREQUENCY_SHORT_LABELS: Record<MovementFrequency, string> = {
   biweekly: 'cada 14 días',
   monthly: 'mensual',
   semiannual: 'semestral',
+  annual: 'anual',
   monthly_buffer: 'colchón',
 }
 
@@ -125,6 +127,7 @@ export const FREQUENCY_DETAILS: Record<MovementFrequency, string> = {
   biweekly: 'Cada 14 días',
   monthly: 'Cada mes',
   semiannual: 'Cada 6 meses',
+  annual: 'Cada año',
   monthly_buffer: 'Gasto variable',
 }
 
@@ -166,6 +169,11 @@ export function describeRuleSchedule(rule: MovementRule): string {
       const firstName = SHORT_MONTHS[first - 1] ?? 'Jun'
       const secondName = SHORT_MONTHS[second - 1] ?? 'Dic'
       return `Semestral · ${firstName} y ${secondName}`
+    }
+    case 'annual': {
+      const [year, month, day] = rule.startDateISO.split('-').map(Number)
+      const effectiveISO = clampDayOfMonth(year!, month!, rule.dayOfMonth ?? day!)
+      return `Anual · ${formatSpanishDate(effectiveISO, 'short')}`
     }
     case 'monthly_buffer':
       return `Colchón mensual · Día ${rule.dayOfMonth ?? 20}`
