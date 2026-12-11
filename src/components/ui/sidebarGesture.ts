@@ -72,6 +72,7 @@ export function sidebarGestureStartY(locationY: number, translationY: number): n
 
 /** Line heights the pocket-carousel zone derivation needs (structural subset of the theme typography). */
 export interface CarouselZoneTypography {
+  readonly displayLg: { readonly lineHeight: number }
   readonly headlineMd: { readonly lineHeight: number }
   readonly headlineLg: { readonly lineHeight: number }
   readonly titleMd: { readonly lineHeight: number }
@@ -103,23 +104,26 @@ const CAROUSEL_ZONE_BOTTOM_MARGIN = 16
 
 /**
  * Bottom offset (from the FloatingHeader content top) of the MovimientosHome
- * pocket-carousel exclusion zone: the "Bolsillos" header row + section gap
- * + carousel height (card + sm padding top/bottom), plus a bottom margin.
- * Derived from the live typography because both the header row and the
- * card budget scale with the device font scale (clamped to 1.3): at scale
- * 1.0 the bottom is 269, at 1.3 it is 302 — a fixed 269 left the last
- * ~17dp of every card uncovered at large font scales. The card-budget
- * half mirrors PocketCarousel's `cardHeight` computation: if that budget
+ * pocket-carousel exclusion zone: the liquidity hero (label + amount) +
+ * section gap + the "Bolsillos" header row + section gap + carousel height
+ * (card + sm padding top/bottom), plus a bottom margin.
+ * Derived from the live typography because the hero, the header row and
+ * the card budget scale with the device font scale (clamped to 1.3): at
+ * scale 1.0 the bottom is 357, at 1.3 it is 398. The card-budget half
+ * mirrors PocketCarousel's `cardHeight` computation: if that budget
  * changes, mirror it here too.
  */
 export function movimientosCarouselExclusionBottom(
   typography: CarouselZoneTypography,
   spacing: CarouselZoneSpacing,
 ): number {
-  const headerRowHeight = Math.max(
-    BUTTON_SM_MIN_HEIGHT,
-    typography.headlineMd.lineHeight + spacing.xxs + typography.bodySm.lineHeight,
-  )
+  const liquidityHeroHeight =
+    spacing.sm +
+    typography.labelMd.lineHeight +
+    spacing.xxs +
+    typography.displayLg.lineHeight +
+    spacing.sm
+  const headerRowHeight = Math.max(BUTTON_SM_MIN_HEIGHT, typography.headlineMd.lineHeight)
   const headerHeight = Math.max(
     typography.labelSm.lineHeight + PILL_VERTICAL_PADDING * 2 + 2,
     typography.labelMd.lineHeight,
@@ -141,7 +145,14 @@ export function movimientosCarouselExclusionBottom(
         footerHeight,
     ) + spacing.xs
   const carouselHeight = cardHeight + spacing.sm * 2
-  return headerRowHeight + spacing.md + carouselHeight + CAROUSEL_ZONE_BOTTOM_MARGIN
+  return (
+    liquidityHeroHeight +
+    spacing.md +
+    headerRowHeight +
+    spacing.md +
+    carouselHeight +
+    CAROUSEL_ZONE_BOTTOM_MARGIN
+  )
 }
 
 /**

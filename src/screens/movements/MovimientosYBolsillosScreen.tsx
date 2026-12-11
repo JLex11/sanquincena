@@ -35,8 +35,9 @@ import {
   RecurrenceSuggestionRow,
   SegmentedControl,
   type SegmentedOption,
-  SettingsRow,
 } from '../../components/ui'
+import { useAccessibility } from '../../components/ui/useAccessibility'
+import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import { buildBudgetOverview } from '../../domain/budgets'
 import { formatCOP } from '../../domain/format'
 import { describeRuleSchedule } from '../../domain/frequency'
@@ -355,6 +356,63 @@ function FocusedFinancialFreeze({ children }: { children: ReactNode }) {
     </FinancialStateContext.Provider>
   )
 }
+// Extracted (like PocketCard) so the press/accessibility hooks remount with
+// the recycled list cell instead of applying to a stale native view. Tapping
+// the amount (pencil affordance included) opens the initial-balance sheet.
+function LiquidityHero({
+  totalLiquidity,
+  onPress,
+}: {
+  totalLiquidity: number
+  onPress: () => void
+}) {
+  const { colors, fonts, spacing, typography } = useTheme()
+  const { viewRef, gestureRecognizers } = usePressFeedback({ onPress, pressedScale: 0.985 })
+  useAccessibility(
+    viewRef,
+    `Liquidez total ${formatCOP(totalLiquidity)}. Ajustar saldo inicial`,
+    'button',
+    true,
+    false,
+    onPress,
+  )
+  return (
+    <View
+      ref={viewRef}
+      gestureRecognizers={gestureRecognizers}
+      isUserInteractionEnabled
+      layout={{ gap: spacing.xxs, paddingTop: spacing.sm, paddingBottom: spacing.sm }}
+    >
+      <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
+        <Text
+          color={colors.onSurfaceVariant}
+          fontSize={typography.labelMd.fontSize}
+          lineHeight={typography.labelMd.lineHeight}
+          fontWeight={typography.labelMd.fontWeight}
+          numberOfLines={1}
+        >
+          Liquidez total
+        </Text>
+        <Icon
+          name="edit"
+          resizeMode="contain"
+          layout={{ width: 14, height: 14 }}
+          style={{ tintColor: colors.primary }}
+        />
+      </View>
+      <Text
+        color={totalLiquidity < 0 ? colors.error : colors.onSurface}
+        font={fonts.tabularBold}
+        fontSize={typography.displayLg.fontSize}
+        lineHeight={typography.displayLg.lineHeight}
+        numberOfLines={1}
+      >
+        {formatCOP(totalLiquidity)}
+      </Text>
+    </View>
+  )
+}
+
 function MovimientosYBolsillosScreenContent({
   navigation: propNavigation,
 }: MovimientosYBolsillosScreenProps) {
@@ -374,7 +432,7 @@ function MovimientosYBolsillosScreenContent({
   const { patterns, suggestions, draftFor, snooze, dismiss } = useRecurrence({
     enabled: screenFocused,
   })
-  const { colors, fonts, radii, spacing, typography } = useTheme()
+  const { colors, radii, spacing, typography } = useTheme()
   const insets = useSafeAreaInsets()
 
   const [ruleFilter, setRuleFilter] = useState<RuleFilter>('all')
@@ -491,12 +549,19 @@ function MovimientosYBolsillosScreenContent({
   )
   const pocketNameFor = useCallback((id: PocketId) => pocketDisplayLabelById(state, id), [state])
 
+  const openSaldoInicial = useCallback(
+    () => rootNavigation.navigate('AjustarSaldoSheet'),
+    [rootNavigation],
+  )
+
   const renderers: ListRenderers<MovementListTypes> = {
     section: ({ item }) => {
       switch (item.data.key) {
         case 'bolsillos':
           return (
             <View layout={{ gap: spacing.md, paddingBottom: spacing.lg }}>
+              <LiquidityHero totalLiquidity={totalLiquidity} onPress={openSaldoInicial} />
+
               <View
                 layout={{
                   flexDirection: 'row',
@@ -505,26 +570,15 @@ function MovimientosYBolsillosScreenContent({
                   gap: spacing.md,
                 }}
               >
-                <View layout={{ flex: 1, gap: spacing.xxs }}>
-                  <Text
-                    color={colors.onSurface}
-                    fontSize={typography.headlineMd.fontSize}
-                    lineHeight={typography.headlineMd.lineHeight}
-                    fontWeight={typography.headlineMd.fontWeight}
-                    numberOfLines={1}
-                  >
-                    Bolsillos
-                  </Text>
-                  <Text
-                    color={colors.onSurfaceVariant}
-                    font={fonts.tabularRegular}
-                    fontSize={typography.bodySm.fontSize}
-                    lineHeight={typography.bodySm.lineHeight}
-                    numberOfLines={1}
-                  >
-                    {`Liquidez total: ${formatCOP(totalLiquidity, { compact: true })}`}
-                  </Text>
-                </View>
+                <Text
+                  color={colors.onSurface}
+                  fontSize={typography.headlineMd.fontSize}
+                  lineHeight={typography.headlineMd.lineHeight}
+                  fontWeight={typography.headlineMd.fontWeight}
+                  numberOfLines={1}
+                >
+                  Bolsillos
+                </Text>
 
                 <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
                   <Button
@@ -562,16 +616,6 @@ function MovimientosYBolsillosScreenContent({
                 onCreate={createPocket}
                 showRate={experience === 'advanced'}
               />
-
-              <Card variant="surface" padding={0}>
-                <SettingsRow
-                  title="Saldo inicial"
-                  subtitle="Ajusta tu saldo real hoy, sin registrarlo como ingreso"
-                  icon="wallet"
-                  isLast
-                  onPress={() => rootNavigation.navigate('AjustarSaldoSheet')}
-                />
-              </Card>
 
               <PendingTransfersCard
                 transfers={pendingTransfers}

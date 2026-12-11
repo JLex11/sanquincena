@@ -63,6 +63,7 @@ describe('movimientosCarouselExclusionBottom', () => {
   const typographyAtScale = (scale: number) => {
     const lh = (lineHeight: number) => ({ lineHeight: Math.round(lineHeight * scale) })
     return {
+      displayLg: lh(42),
       labelSm: lh(14),
       labelMd: lh(16),
       titleMd: lh(20),
@@ -74,16 +75,17 @@ describe('movimientosCarouselExclusionBottom', () => {
   const spacing = { xxs: 2, xs: 4, sm: 8, md: 12, lg: 16 }
 
   test('derives the zone bottom from the scaled typography', () => {
-    // Scale 1.0: header row 44 + gap 12 + carousel 197 (card 181 + padding
-    // 16) + 16 margin = 269.
-    expect(movimientosCarouselExclusionBottom(typographyAtScale(1), spacing)).toBe(269)
-    // Scale 1.2: header row 50 + gap 12 + carousel 213 (card 197 + padding
-    // 16) + 16 margin = 291. A fixed 269 would leave the last ~6dp of the
-    // cards (real bottom 275) outside the zone.
-    expect(movimientosCarouselExclusionBottom(typographyAtScale(1.2), spacing)).toBe(291)
-    // Scale 1.3 (the clamp ceiling): header row 54 + gap 12 + carousel 220
-    // (card 204 + padding 16) + 16 margin = 302.
-    expect(movimientosCarouselExclusionBottom(typographyAtScale(1.3), spacing)).toBe(302)
+    // Scale 1.0: liquidity hero 76 (sm 8 + labelMd 16 + xxs 2 + displayLg
+    // 42 + sm 8) + gap 12 + header row 44 + gap 12 + carousel 197 (card 181
+    // + padding 16) + 16 margin = 357.
+    expect(movimientosCarouselExclusionBottom(typographyAtScale(1), spacing)).toBe(357)
+    // Scale 1.2: hero 87 (8 + 19 + 2 + 50 + 8) + gap 12 + header row 44 +
+    // gap 12 + carousel 213 (card 197 + padding 16) + 16 margin = 384.
+    expect(movimientosCarouselExclusionBottom(typographyAtScale(1.2), spacing)).toBe(384)
+    // Scale 1.3 (the clamp ceiling): hero 94 (8 + 21 + 2 + 55 + 8) + gap 12 +
+    // header row 44 + gap 12 + carousel 220 (card 204 + padding 16) +
+    // 16 margin = 398.
+    expect(movimientosCarouselExclusionBottom(typographyAtScale(1.3), spacing)).toBe(398)
   })
 })
 
@@ -91,21 +93,21 @@ describe('isInSidebarGestureExclusion', () => {
   // contentTop = safe-area inset + 64 (FloatingHeader content offset).
   const contentTop = 88
   // Zone bottom at font scale 1.0 (see movimientosCarouselExclusionBottom).
-  const carouselBottom = 269
+  const carouselBottom = 357
 
   test('covers the full pocket carousel on MovimientosHome, edges included', () => {
-    // Carousel bottom at rest is contentTop + 253; the zone adds 16dp below.
+    // Carousel bottom at rest is contentTop + 341; the zone adds 16dp below.
     expect(
       isInSidebarGestureExclusion('MovimientosHome', contentTop, contentTop, carouselBottom),
     ).toBe(true)
     expect(
-      isInSidebarGestureExclusion('MovimientosHome', contentTop + 253, contentTop, carouselBottom),
+      isInSidebarGestureExclusion('MovimientosHome', contentTop + 341, contentTop, carouselBottom),
     ).toBe(true)
     expect(
-      isInSidebarGestureExclusion('MovimientosHome', contentTop + 269, contentTop, carouselBottom),
+      isInSidebarGestureExclusion('MovimientosHome', contentTop + 357, contentTop, carouselBottom),
     ).toBe(true)
     expect(
-      isInSidebarGestureExclusion('MovimientosHome', contentTop + 270, contentTop, carouselBottom),
+      isInSidebarGestureExclusion('MovimientosHome', contentTop + 358, contentTop, carouselBottom),
     ).toBe(false)
     expect(
       isInSidebarGestureExclusion('MovimientosHome', contentTop - 1, contentTop, carouselBottom),
@@ -116,7 +118,7 @@ describe('isInSidebarGestureExclusion', () => {
     // Swipe starts just inside the carousel bottom edge but the finger has
     // drifted 10dp further down by the time shouldBegin is asked: the raw
     // location is past the zone, the reconstructed start is not.
-    const startY = sidebarGestureStartY(contentTop + 275, 10)
+    const startY = sidebarGestureStartY(contentTop + 363, 10)
     expect(isInSidebarGestureExclusion('MovimientosHome', startY, contentTop, carouselBottom)).toBe(
       true,
     )
