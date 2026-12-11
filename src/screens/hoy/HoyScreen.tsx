@@ -385,9 +385,9 @@ function UpcomingRow({
         ref={viewRef}
         gestureRecognizers={gestureRecognizers}
         isUserInteractionEnabled
-        layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 44 }}
+        layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44 }}
       >
-        <View layout={{ width: 64 }}>
+        <View layout={{ width: 48 }}>
           <Text
             color={colors.onSurfaceVariant}
             fontSize={typography.labelSm.fontSize}
@@ -462,7 +462,7 @@ function UpcomingCard({
     .slice(0, 5)
 
   return (
-    <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.md }}>
+    <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.md, paddingTop: spacing.md }}>
       <View
         layout={{
           flexDirection: 'row',
@@ -491,13 +491,13 @@ function UpcomingCard({
           Nada pendiente por ahora. Buen momento para adelantar una meta.
         </Text>
       ) : (
-        <View layout={{ gap: spacing.sm }}>
+        <View layout={{ gap: spacing.xs }}>
           {upcoming.map((commitment, index) => (
             <View key={commitment.key}>
               <UpcomingRow commitment={commitment} todayISO={todayISO} onOpen={onOpenCommitment} />
               {index < upcoming.length - 1 ? (
                 <View
-                  layout={{ height: 1, marginVertical: spacing.sm }}
+                  layout={{ height: 1, marginVertical: spacing.xs }}
                   style={{ background: colors.outlineVariant }}
                 />
               ) : null}
