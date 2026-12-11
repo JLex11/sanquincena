@@ -30,7 +30,7 @@ export function BandejaSheet({ navigation }: BandejaSheetProps) {
 
   const subtitle =
     pendingCount > 0
-      ? `${pendingCount} ${pendingCount === 1 ? 'mensaje por revisar' : 'mensajes por revisar'}. Confirma o ignora cada uno.`
+      ? `${pendingCount} ${pendingCount === 1 ? 'mensaje' : 'mensajes'} por revisar`
       : 'Movimientos detectados en tus mensajes bancarios.'
 
   return (

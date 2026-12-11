@@ -1,10 +1,15 @@
-import { Text, View } from 'nitro-ui-renderer'
-import { useEffect, useState } from 'react'
-import { AnimatedBadge, Badge, Button, Card, EnteringView, ToggleSwitch } from '../../components/ui'
+import { Text, View, type ViewRef } from 'nitro-ui-renderer'
+import { useEffect, useRef, useState } from 'react'
+import { Icon, type IconName } from '../../assets/icons'
+import { Button, Card, EnteringView, ToggleSwitch } from '../../components/ui'
+import { useAccessibility } from '../../components/ui/useAccessibility'
+import { useDisclosureChevron } from '../../components/ui/useDisclosureChevron'
+import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { matchCreditCardForObservation } from '../../domain/inbox/cardMatch'
 import type { InboxItem } from '../../domain/inbox/inboxItem'
 import { matchPocketForObservation } from '../../domain/inbox/pocketMatch'
+import type { TransactionObservation } from '../../domain/inbox/types'
 import { pocketDisplayLabel } from '../../domain/pockets'
 import type { Debt, Pocket } from '../../domain/types'
 import type { InboxConfirmOptions } from '../../state/InboxStore'
@@ -17,7 +22,9 @@ import {
   installmentsLabel,
   issuerLabel,
   registeredCashCopy,
+  registeredEffectLabel,
   reviewCopy,
+  reviewLabel,
   typeLabel,
   unmatchedCardPaymentCopy,
 } from './bankCopy'
@@ -44,6 +51,153 @@ function duplicateCopy(duplicate: NonNullable<InboxItem['duplicateOf']>): string
   return `Este movimiento ya se registró desde ${origin}${detail}. Revísalo para no contarlo dos veces.`
 }
 
+type TileTone = 'income' | 'debt' | 'neutral'
+
+/** Icon tile by transaction type, following the Hoy inbox card: the glyph
+ * carries the type so the header needs no type label. */
+function TypeTile({ icon, tone }: { icon: IconName; tone: TileTone }) {
+  const { colors, radii } = useTheme()
+  const background =
+    tone === 'income'
+      ? colors.primaryContainer
+      : tone === 'debt'
+        ? colors.tertiaryContainer
+        : colors.surfaceContainer
+  const tint =
+    tone === 'income' ? colors.primary : tone === 'debt' ? colors.tertiary : colors.onSurfaceVariant
+  return (
+    <View
+      layout={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
+      style={{ background, cornerRadius: radii.lg }}
+    >
+      <Icon name={icon} layout={{ width: 22, height: 22 }} style={{ tintColor: tint }} />
+    </View>
+  )
+}
+
+/** Tile + one-line caption (issuer · date) on the left, amount protagonist on the right. */
+function ItemHeader({
+  observation,
+  icon,
+  tone,
+}: {
+  observation: TransactionObservation | undefined
+  icon: IconName
+  tone: TileTone
+}) {
+  const { colors, fonts, spacing, typography } = useTheme()
+  const caption =
+    observation !== undefined
+      ? `${issuerLabel(observation.issuerId)} · ${formatSpanishDate(observation.occurredAtISO, 'medium')}`
+      : 'Mensaje bancario'
+  return (
+    <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+      <TypeTile icon={icon} tone={tone} />
+      <Text
+        color={colors.onSurfaceVariant}
+        fontSize={typography.bodySm.fontSize}
+        fontWeight={typography.bodySm.fontWeight}
+        lineHeight={typography.bodySm.lineHeight}
+        numberOfLines={1}
+        layout={{ flexShrink: 1 }}
+      >
+        {caption}
+      </Text>
+      {observation !== undefined ? (
+        <Text
+          color={observation.direction === 'income' ? colors.primary : colors.onSurface}
+          font={fonts.tabularBold}
+          fontSize={typography.headlineMd.fontSize}
+          lineHeight={typography.headlineMd.lineHeight}
+          fontWeight={typography.headlineMd.fontWeight}
+          numberOfLines={1}
+        >
+          {formatCOP(observation.amount)}
+        </Text>
+      ) : null}
+    </View>
+  )
+}
+
+/** Short warning chip; the full review copy expands in place like AdvancedOptions. */
+function ReviewChip({ label, detail }: { label: string; detail: string }) {
+  const { colors, radii, spacing, typography } = useTheme()
+  const [expanded, setExpanded] = useState(false)
+  const chevronRef = useRef<ViewRef | null>(null)
+  const toggle = () => setExpanded((value) => !value)
+  const { viewRef, gestureRecognizers } = usePressFeedback({ onPress: toggle, pressedScale: 0.96 })
+  useAccessibility(
+    viewRef,
+    `${label}. ${detail} ${expanded ? 'Contraer detalle.' : 'Ver detalle.'}`,
+    'button',
+    true,
+    expanded,
+    toggle,
+  )
+  useDisclosureChevron(chevronRef, expanded)
+
+  return (
+    <View layout={{ gap: spacing.xs }}>
+      <View
+        ref={viewRef}
+        gestureRecognizers={gestureRecognizers}
+        isUserInteractionEnabled
+        layout={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: spacing.xs,
+          alignSelf: 'flex-start',
+          minHeight: 44,
+          paddingHorizontal: spacing.sm,
+          paddingVertical: spacing.xs,
+        }}
+        style={{ background: colors.warningContainer, cornerRadius: radii.full }}
+      >
+        <Icon
+          name="alert"
+          layout={{ width: 14, height: 14 }}
+          style={{ tintColor: colors.onWarningContainer }}
+        />
+        <Text
+          color={colors.onWarningContainer}
+          fontSize={typography.labelSm.fontSize}
+          lineHeight={typography.labelSm.lineHeight}
+          fontWeight={typography.labelSm.fontWeight}
+          numberOfLines={1}
+        >
+          {label}
+        </Text>
+        <View ref={chevronRef} layout={{ width: 12, height: 12 }}>
+          <Icon
+            name="arrow"
+            resizeMode="contain"
+            layout={{ width: 12, height: 12 }}
+            style={{ tintColor: colors.onWarningContainer }}
+          />
+        </View>
+      </View>
+
+      {expanded ? (
+        <EnteringView>
+          <View
+            layout={{ padding: spacing.md }}
+            style={{ background: colors.warningContainer, cornerRadius: radii.md }}
+          >
+            <Text
+              color={colors.onWarningContainer}
+              fontSize={typography.bodySm.fontSize}
+              fontWeight={typography.bodySm.fontWeight}
+              lineHeight={typography.bodySm.lineHeight}
+            >
+              {detail}
+            </Text>
+          </View>
+        </EnteringView>
+      ) : null}
+    </View>
+  )
+}
+
 export function BandejaItemCard({
   item,
   anchorDateISO,
@@ -53,7 +207,7 @@ export function BandejaItemCard({
   onIgnore,
   onUndo,
 }: BandejaItemCardProps) {
-  const { colors, fonts, spacing, typography } = useTheme()
+  const { colors, radii, spacing, typography } = useTheme()
   const result = item.result
   const observation =
     result.status === 'accepted' || result.status === 'review' ? result.observation : undefined
@@ -94,10 +248,33 @@ export function BandejaItemCard({
         ? typeLabel(observation.type)
         : 'Mensaje bancario')
 
+  const tileIcon: IconName =
+    observation === undefined
+      ? 'mail'
+      : observation.type === 'income' || observation.type === 'refund'
+        ? 'arrowUp'
+        : observation.type === 'card_payment'
+          ? 'debts'
+          : observation.type === 'transfer_in' || observation.type === 'transfer_out'
+            ? 'transfer'
+            : observation.type === 'withdrawal'
+              ? 'bank'
+              : isCardPurchase
+                ? 'debts'
+                : 'receipt'
+  const tileTone: TileTone =
+    observation?.direction === 'income'
+      ? 'income'
+      : isCardPurchase || isCardPayment
+        ? 'debt'
+        : 'neutral'
+
+  // Issuer and date live in the header caption; the meta line keeps only what
+  // the title does not already say (counterparty included).
+  const counterpartyAccount = observation?.counterpartyAccount
+  // Account/card first, then installments and counterparty; category last so
+  // truncation drops it before the identifying data.
   const meta = [
-    observation !== undefined ? issuerLabel(observation.issuerId) : undefined,
-    observation !== undefined ? formatSpanishDate(observation.occurredAtISO, 'medium') : undefined,
-    draft?.category !== undefined && draft.category !== '' ? draft.category : undefined,
     matchedCard !== undefined
       ? `${matchedCard.name}${matchedCard.cardLast4 !== undefined ? ` (*${matchedCard.cardLast4})` : ''}`
       : observation !== undefined
@@ -106,38 +283,17 @@ export function BandejaItemCard({
           : accountLabel(observation)
         : undefined,
     isCardPurchase ? installmentsLabel(installmentsTotal) : undefined,
-    observation?.counterpartyAccount !== undefined
-      ? `a cuenta *${observation.counterpartyAccount}`
+    counterpartyAccount !== undefined && !title.includes(`*${counterpartyAccount}`)
+      ? `a cuenta *${counterpartyAccount}`
       : undefined,
+    draft?.category !== undefined && draft.category !== '' ? draft.category : undefined,
   ].filter((part): part is string => part !== undefined)
 
   if (item.status === 'registered') {
     return (
       <EnteringView key={item.status}>
         <Card variant="low" padding={spacing.md} layout={{ gap: spacing.sm }}>
-          <View
-            layout={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: spacing.sm,
-            }}
-          >
-            <AnimatedBadge enterOnMount={false} label="Registrado" tone="primary" size="sm" />
-            {observation !== undefined ? (
-              <Text
-                color={
-                  observation.direction === 'income' ? colors.primary : colors.onSurfaceVariant
-                }
-                font={fonts.tabularRegular}
-                fontSize={typography.bodySm.fontSize}
-                lineHeight={typography.bodySm.lineHeight}
-                numberOfLines={1}
-              >
-                {formatCOP(observation.amount)}
-              </Text>
-            ) : null}
-          </View>
+          <ItemHeader observation={observation} icon={tileIcon} tone={tileTone} />
 
           <Text
             color={colors.onSurface}
@@ -161,20 +317,50 @@ export function BandejaItemCard({
             </Text>
           ) : null}
 
-          <Text
-            color={colors.onSurfaceVariant}
-            fontSize={typography.bodySm.fontSize}
-            fontWeight={typography.bodySm.fontWeight}
-            lineHeight={typography.bodySm.lineHeight}
+          <View
+            layout={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: spacing.sm,
+            }}
           >
-            {registeredCashCopy(
-              observation?.direction,
-              item.registration?.affectsCash,
-              item.registration?.kind,
-            )}
-          </Text>
-
-          <Button title="Deshacer" variant="secondary" fullWidth onPress={() => onUndo(item.id)} />
+            <View
+              layout={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: spacing.xs,
+                flexShrink: 1,
+              }}
+            >
+              <Icon
+                name="check"
+                layout={{ width: 14, height: 14 }}
+                style={{ tintColor: colors.primary }}
+              />
+              <Text
+                color={colors.onSurfaceVariant}
+                fontSize={typography.bodySm.fontSize}
+                fontWeight={typography.bodySm.fontWeight}
+                lineHeight={typography.bodySm.lineHeight}
+                numberOfLines={1}
+              >
+                {registeredEffectLabel(
+                  observation?.direction,
+                  item.registration?.affectsCash,
+                  item.registration?.kind,
+                  matchedPocket?.name,
+                )}
+              </Text>
+            </View>
+            <Button
+              title="Deshacer"
+              variant="ghost"
+              size="sm"
+              accessibilityLabel={`Deshacer ${title}. ${registeredCashCopy(observation?.direction, item.registration?.affectsCash, item.registration?.kind, matchedPocket?.name)}`}
+              onPress={() => onUndo(item.id)}
+            />
+          </View>
         </Card>
       </EnteringView>
     )
@@ -222,59 +408,35 @@ export function BandejaItemCard({
           ? 'Registrar y pagar'
           : 'Registrar solo historial'
 
+  // The long effect copy stays available to assistive tech; visually the
+  // affect row shows only the destination/state subtitle.
+  const effectLongCopy =
+    isCardPurchase && matchedCard !== undefined
+      ? cardPurchaseEffectCopy(matchedCard.name, installmentsTotal)
+      : isCardPayment && matchedCard !== undefined
+        ? cardPaymentEffectCopy(matchedCard.name, affectsCash)
+        : cashEffectCopy(observation?.direction, affectsCash, matchedPocket?.name)
+  const affectSubtitle = !affectsCash
+    ? 'Solo historial'
+    : isCardPayment
+      ? 'Descuenta del operativo'
+      : matchedPocket !== undefined
+        ? pocketDisplayLabel(matchedPocket)
+        : 'Bolsillo operativo'
+
   const showReviewWarning =
     reviewReason !== undefined && !(reviewReason === 'card_payment' && matchedCard !== undefined)
+  const unmatchedCard = reviewReason === 'card_payment' && matchedCard === undefined
+  const reviewDetail = unmatchedCard
+    ? unmatchedCardPaymentCopy()
+    : reviewReason !== undefined
+      ? reviewCopy(reviewReason)
+      : ''
 
   return (
     <EnteringView key={item.status}>
       <Card variant="surface" padding={spacing.md} layout={{ gap: spacing.sm }}>
-        <View
-          layout={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: spacing.sm,
-          }}
-        >
-          <View
-            layout={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              flexWrap: 'wrap',
-              gap: spacing.xs,
-            }}
-          >
-            <Text
-              color={colors.onSurfaceVariant}
-              fontSize={typography.labelMd.fontSize}
-              lineHeight={typography.labelMd.lineHeight}
-              fontWeight={typography.labelMd.fontWeight}
-              numberOfLines={1}
-            >
-              {observation !== undefined ? typeLabel(observation.type) : 'Mensaje'}
-            </Text>
-            <AnimatedBadge
-              visible={reviewReason !== undefined}
-              enterOnMount={false}
-              label="Revisar"
-              tone="warning"
-              size="sm"
-            />
-          </View>
-
-          {observation !== undefined ? (
-            <Text
-              color={observation.direction === 'income' ? colors.primary : colors.onSurface}
-              font={fonts.tabularRegular}
-              fontSize={typography.headlineMd.fontSize}
-              lineHeight={typography.headlineMd.lineHeight}
-              fontWeight={typography.headlineMd.fontWeight}
-              numberOfLines={1}
-            >
-              {formatCOP(observation.amount)}
-            </Text>
-          ) : null}
-        </View>
+        <ItemHeader observation={observation} icon={tileIcon} tone={tileTone} />
 
         <Text
           color={colors.onSurface}
@@ -292,23 +454,17 @@ export function BandejaItemCard({
             fontSize={typography.bodySm.fontSize}
             fontWeight={typography.bodySm.fontWeight}
             lineHeight={typography.bodySm.lineHeight}
-            numberOfLines={2}
+            numberOfLines={1}
           >
             {meta.join(' · ')}
           </Text>
         ) : null}
 
         {showReviewWarning ? (
-          <Text
-            color={colors.error}
-            fontSize={typography.bodySm.fontSize}
-            fontWeight={typography.bodySm.fontWeight}
-            lineHeight={typography.bodySm.lineHeight}
-          >
-            {reviewReason === 'card_payment' && matchedCard === undefined
-              ? unmatchedCardPaymentCopy()
-              : reviewCopy(reviewReason)}
-          </Text>
+          <ReviewChip
+            label={unmatchedCard ? 'Tarjeta no encontrada' : reviewLabel(reviewReason)}
+            detail={reviewDetail}
+          />
         ) : null}
 
         {item.error !== undefined ? (
@@ -323,10 +479,28 @@ export function BandejaItemCard({
         ) : null}
 
         {item.duplicateOf !== undefined ? (
-          <View layout={{ gap: spacing.xs }}>
-            <Badge label="Posible duplicado" tone="warning" size="sm" />
+          <View
+            layout={{ gap: spacing.xxs, padding: spacing.md }}
+            style={{ background: colors.warningContainer, cornerRadius: radii.md }}
+          >
+            <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
+              <Icon
+                name="alert"
+                layout={{ width: 14, height: 14 }}
+                style={{ tintColor: colors.onWarningContainer }}
+              />
+              <Text
+                color={colors.onWarningContainer}
+                fontSize={typography.labelMd.fontSize}
+                lineHeight={typography.labelMd.lineHeight}
+                fontWeight={typography.labelMd.fontWeight}
+                numberOfLines={1}
+              >
+                Posible duplicado
+              </Text>
+            </View>
             <Text
-              color={colors.error}
+              color={colors.onWarningContainer}
               fontSize={typography.bodySm.fontSize}
               fontWeight={typography.bodySm.fontWeight}
               lineHeight={typography.bodySm.lineHeight}
@@ -336,46 +510,64 @@ export function BandejaItemCard({
           </View>
         ) : null}
 
-        {canConfirm ? (
-          <View layout={{ gap: spacing.sm }}>
-            {!isCardPurchase ? (
-              <ToggleSwitch
-                value={affectsCash}
-                onValueChange={setAffectsCash}
-                label="Afectar saldo"
-                accessibilityLabel={`Afectar saldo al registrar ${title}`}
-              />
-            ) : null}
-            <Text
-              color={colors.onSurfaceVariant}
-              fontSize={typography.bodySm.fontSize}
-              fontWeight={typography.bodySm.fontWeight}
-              lineHeight={typography.bodySm.lineHeight}
-            >
-              {isCardPurchase && matchedCard !== undefined
-                ? cardPurchaseEffectCopy(matchedCard.name, installmentsTotal)
-                : isCardPayment && matchedCard !== undefined
-                  ? cardPaymentEffectCopy(matchedCard.name, affectsCash)
-                  : cashEffectCopy(observation?.direction, affectsCash)}
-            </Text>
-            <Button
-              title={confirmButtonTitle}
-              variant="primary"
-              fullWidth
-              onPress={() => onConfirm(item.id, confirmOptions(false))}
-            />
-            {item.duplicateOf !== undefined ? (
-              <Button
-                title="Registrar de todos modos"
-                variant="secondary"
-                fullWidth
-                onPress={() => onConfirm(item.id, confirmOptions(true))}
-              />
-            ) : null}
-          </View>
-        ) : null}
+        <View layout={{ gap: spacing.sm }}>
+          {canConfirm && !isCardPurchase ? (
+            <View layout={{ gap: spacing.sm }}>
+              <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+              <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+                <Icon
+                  name="wallet"
+                  layout={{ width: 20, height: 20 }}
+                  style={{ tintColor: colors.onSurfaceVariant }}
+                />
+                <View layout={{ flex: 1, gap: spacing.xxs }}>
+                  <ToggleSwitch
+                    value={affectsCash}
+                    onValueChange={setAffectsCash}
+                    label="Afectar saldo"
+                    accessibilityLabel={`Afectar saldo. ${effectLongCopy}`}
+                  />
+                  <Text
+                    color={colors.onSurfaceVariant}
+                    fontSize={typography.bodySm.fontSize}
+                    fontWeight={typography.bodySm.fontWeight}
+                    lineHeight={typography.bodySm.lineHeight}
+                    numberOfLines={1}
+                  >
+                    {affectSubtitle}
+                  </Text>
+                </View>
+              </View>
+            </View>
+          ) : null}
 
-        <Button title="Ignorar" variant="secondary" fullWidth onPress={() => onIgnore(item.id)} />
+          <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+            {canConfirm ? (
+              <Button
+                title={confirmButtonTitle}
+                accessibilityLabel={`${confirmButtonTitle}. ${effectLongCopy}`}
+                variant="primary"
+                layout={{ flex: 3 }}
+                onPress={() => onConfirm(item.id, confirmOptions(false))}
+              />
+            ) : null}
+            <Button
+              title="Ignorar"
+              variant="secondary"
+              layout={canConfirm ? undefined : { flex: 1 }}
+              onPress={() => onIgnore(item.id)}
+            />
+          </View>
+
+          {canConfirm && item.duplicateOf !== undefined ? (
+            <Button
+              title="Registrar de todos modos"
+              variant="secondary"
+              fullWidth
+              onPress={() => onConfirm(item.id, confirmOptions(true))}
+            />
+          ) : null}
+        </View>
       </Card>
     </EnteringView>
   )

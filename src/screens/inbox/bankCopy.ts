@@ -76,14 +76,38 @@ export function reviewCopy(reason: ReviewReason): string {
   }
 }
 
+/** Short chip label for a review reason; reviewCopy keeps the full sentence. */
+export function reviewLabel(reason: ReviewReason): string {
+  switch (reason) {
+    case 'ambiguous_amount':
+      return 'Monto ambiguo'
+    case 'direction_unknown':
+      return 'Dirección poco clara'
+    case 'card_payment':
+      return 'Pago de tarjeta'
+    case 'foreign_currency':
+      return 'Otra moneda'
+    case 'missing_merchant':
+      return 'Falta el comercio'
+    case 'installment_amount':
+      return 'Monto de cuota'
+    case 'low_confidence':
+      return 'Lectura poco clara'
+    case 'external_transfer':
+      return 'Cuenta externa'
+    case 'future_date':
+      return 'Fecha futura'
+  }
+}
+
 export function cashEffectCopy(
   direction: TransactionDirection | undefined,
   affectsCash: boolean,
+  pocketName?: string,
 ): string {
   if (affectsCash) {
-    return direction === 'income'
-      ? 'Se sumará al bolsillo operativo.'
-      : 'Se descontará del bolsillo operativo.'
+    const destination = pocketName !== undefined ? `a «${pocketName}»` : 'al bolsillo operativo'
+    return direction === 'income' ? `Se sumará ${destination}.` : `Se descontará ${destination}.`
   }
   return direction === 'income'
     ? 'Solo historial: tu saldo ya está conciliado y no se suma otra vez.'
@@ -112,6 +136,7 @@ export function registeredCashCopy(
   direction: TransactionDirection | undefined,
   affectsCash: boolean | undefined,
   registrationKind?: InboxRegistration['kind'],
+  pocketName?: string,
 ): string {
   if (registrationKind === 'card_purchase') {
     return 'Registrado en tarjeta de crédito. El saldo operativo no cambió.'
@@ -122,9 +147,26 @@ export function registeredCashCopy(
       : 'Pago aplicado a la tarjeta y descontado del bolsillo operativo.'
   }
   if (affectsCash === false) return 'Solo historial: el saldo no cambió.'
-  return direction === 'income'
-    ? 'Se sumó al bolsillo operativo.'
-    : 'Se descontó del bolsillo operativo.'
+  const destination = pocketName !== undefined ? `a «${pocketName}»` : 'al bolsillo operativo'
+  return direction === 'income' ? `Se sumó ${destination}.` : `Se descontó ${destination}.`
+}
+
+/** Short registered-state caption; registeredCashCopy keeps the full sentence. */
+export function registeredEffectLabel(
+  direction: TransactionDirection | undefined,
+  affectsCash: boolean | undefined,
+  registrationKind?: InboxRegistration['kind'],
+  pocketName?: string,
+): string {
+  if (registrationKind === 'card_purchase') return 'Cargado a la tarjeta'
+  if (registrationKind === 'card_payment') {
+    return affectsCash === false ? 'Pago aplicado · solo historial' : 'Pago aplicado'
+  }
+  if (affectsCash === false) return 'Solo historial'
+  if (pocketName !== undefined) {
+    return direction === 'income' ? `Sumado a ${pocketName}` : `Descontado de ${pocketName}`
+  }
+  return direction === 'income' ? 'Sumado al operativo' : 'Descontado del operativo'
 }
 
 export function accountLabel(observation: TransactionObservation): string | undefined {
