@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'bun:test'
 import type { ReceiptItem } from '../../storage/receiptRepository'
 
-// The app-receiptscanner module needs native bindings; this test only exercises
-// the pure queue selector behind it.
+// The queue selector can run without the scanner and model native bindings.
 const { mock } = (await import('bun:test')) as unknown as {
   mock: { module: (specifier: string, factory: () => unknown) => void }
 }
 mock.module('app-receiptscanner', () => ({ ReceiptScanner: class {} }))
+mock.module('app-localassistantmodel', () => ({ LocalAssistantModel: class {} }))
 
 const { nextQueuedReceipt } = await import('../ReceiptStore')
 

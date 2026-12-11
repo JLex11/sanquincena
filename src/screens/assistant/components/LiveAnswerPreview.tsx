@@ -1,6 +1,6 @@
 import { Text, View, type ViewRef } from 'nitro-ui-renderer'
 import { useRef } from 'react'
-import { Button, Card } from '../../../components/ui'
+import { Card } from '../../../components/ui'
 import { useAccessibility } from '../../../components/ui/useAccessibility'
 import type { ChatAnswer } from '../../../domain/chat/query/types'
 import { formatCOP } from '../../../domain/format'
@@ -10,18 +10,18 @@ import { ScopeBadge } from './answer/answerParts'
 
 export interface LiveAnswerPreviewProps {
   answer: ChatAnswer
-  onRespond: () => void
 }
 
 /**
  * Compact preview of the answer the current text would produce. It lives in
  * the dock above the composer, so it is always a single row — overline and
- * title/meta on the left, amount and «Responder» on the right — and never
- * stacks caption lines under the keyboard. «Responder» commits it and turns
- * it into a frozen answer card in the conversation, where the full detail
- * (caption, secondary, breakdowns) is shown.
+ * title/meta on the left, amount on the right — and never stacks caption
+ * lines under the keyboard. Sending with the composer arrow commits it and
+ * turns it into a frozen answer card in the conversation, where the full
+ * detail (caption, secondary, breakdowns) is shown. No button of its own:
+ * the send arrow is the single commit gesture, like every other preview.
  */
-export function LiveAnswerPreview({ answer, onRespond }: LiveAnswerPreviewProps) {
+export function LiveAnswerPreview({ answer }: LiveAnswerPreviewProps) {
   const { colors, fonts, spacing, typography } = useTheme()
   const summaryRef = useRef<ViewRef | null>(null)
   const model = livePreviewModel(answer)
@@ -98,14 +98,6 @@ export function LiveAnswerPreview({ answer, onRespond }: LiveAnswerPreviewProps)
             </Text>
           ) : null}
         </View>
-
-        <Button
-          variant="primary"
-          size="sm"
-          title="Responder"
-          accessibilityLabel="Responder consulta"
-          onPress={onRespond}
-        />
       </View>
     </Card>
   )

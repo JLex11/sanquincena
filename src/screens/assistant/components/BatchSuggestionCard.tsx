@@ -94,6 +94,8 @@ export interface BatchSuggestionCardProps {
   onCommitAll: (candidates: readonly ChatCandidate[]) => void
   onCommitOne: (candidate: ChatCandidate) => void
   onCommitOneOnly?: (candidate: ChatCandidate) => void
+  /** Reports a chip pick to the session so the send arrow honours it too. */
+  onPickAmount?: (candidate: ChatCandidate, amount: number) => void
   viewRef?: RefObject<ViewRef | null>
   pockets?: MovementCardPocketsInput
 }
@@ -109,6 +111,7 @@ export function BatchSuggestionCard({
   onCommitAll,
   onCommitOne,
   onCommitOneOnly,
+  onPickAmount,
   viewRef,
   pockets,
 }: BatchSuggestionCardProps) {
@@ -127,7 +130,12 @@ export function BatchSuggestionCard({
     setAmountSelections({})
   }, [batchKey])
   const effectiveCandidates = useMemo(
-    () => applyAmountVariantSelections(candidates, amountSelections),
+    () =>
+      applyAmountVariantSelections(candidates, amountSelections).map((candidate) =>
+        amountSelections[candidate.id] !== undefined
+          ? { ...candidate, draft: { ...candidate.draft, ambiguousAmount: false } }
+          : candidate,
+      ),
     [candidates, amountSelections],
   )
 
@@ -214,9 +222,10 @@ export function BatchSuggestionCard({
               canCommit
               pockets={pockets}
               selectedAmount={amountSelections[candidate.id]}
-              onSelectedAmountChange={(amount) =>
+              onSelectedAmountChange={(amount) => {
                 setAmountSelections((prev) => ({ ...prev, [candidate.id]: amount }))
-              }
+                onPickAmount?.(candidate, amount)
+              }}
               onCommit={(variant) => onCommitOne(variant ?? candidate)}
               onCommitOnly={
                 candidate.intent === 'create_movement' && onCommitOneOnly
@@ -228,7 +237,7 @@ export function BatchSuggestionCard({
         )
       },
     }),
-    [amountSelections, onCommitOne, onCommitOneOnly, pockets, spacing.sm, todayISO],
+    [amountSelections, onCommitOne, onCommitOneOnly, onPickAmount, pockets, spacing.sm, todayISO],
   )
 
   return (

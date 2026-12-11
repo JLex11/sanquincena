@@ -161,6 +161,7 @@ const TurnRow = memo(function TurnRow({
   readOnly = false,
   onRefresh,
   onReceiptEntered,
+  onRetryNote,
 }: {
   turn: AssistantTurn
   debts: readonly Debt[]
@@ -182,6 +183,7 @@ const TurnRow = memo(function TurnRow({
   readOnly?: boolean
   onRefresh: (turnId: string) => void
   onReceiptEntered: (turnId: string) => void
+  onRetryNote: (turnId: string) => void
 }) {
   const { colors, spacing, typography } = useTheme()
   const handleReceiptEntered = useCallback(() => {
@@ -216,6 +218,7 @@ const TurnRow = memo(function TurnRow({
     if (receiptRuleId) onEditReceipt(receiptRuleId)
   }, [onEditReceipt, receiptRuleId])
   const handleRefresh = useCallback(() => onRefresh(turn.id), [onRefresh, turn.id])
+  const handleRetryNote = useCallback(() => onRetryNote(turn.id), [onRetryNote, turn.id])
 
   return (
     <View
@@ -279,7 +282,13 @@ const TurnRow = memo(function TurnRow({
         />
       ) : null}
       {turn.kind === 'note' ? (
-        <NoteCard tone={turn.tone} title={turn.title} body={turn.body} />
+        <NoteCard
+          tone={turn.tone}
+          title={turn.title}
+          body={turn.body}
+          actionLabel={!readOnly && turn.retryable ? 'Reintentar' : undefined}
+          onAction={!readOnly && turn.retryable ? handleRetryNote : undefined}
+        />
       ) : null}
       {turn.kind === 'receipts' ? (
         <ReceiptStackCard key={turn.id} itemIds={turn.itemIds} onOpen={onOpenReceipt} />
@@ -367,6 +376,13 @@ export function AssistantScreen() {
     alternatives,
     canCommit,
     missing,
+    localInferring,
+    localOrigin,
+    gateNotice,
+    foreignCurrency,
+    retryNote,
+    pickAmount,
+    amountPickFor,
     hasUsefulParse,
     commit,
     commitBatch,
@@ -496,7 +512,7 @@ export function AssistantScreen() {
       : liveNoteCopy(interpretation?.parsed.intent ?? 'unknown')
   const showLive =
     !bankActive &&
-    (hasUsefulParse || handoff !== undefined) &&
+    (hasUsefulParse || handoff !== undefined || localOrigin) &&
     interpretation !== null &&
     (topCandidate !== undefined ||
       interpretation.answer !== undefined ||
@@ -710,6 +726,7 @@ export function AssistantScreen() {
           onOpenReceipts={openComprobantes}
           onRefresh={refreshAnswer}
           onReceiptEntered={clearReceiptFlight}
+          onRetryNote={retryNote}
         />
       ),
       intro: () => (
@@ -738,6 +755,7 @@ export function AssistantScreen() {
       openReceipt,
       payDebt,
       refreshAnswer,
+      retryNote,
       spacing.lg,
       spacing.pageMargin,
       state.debts,
@@ -813,8 +831,9 @@ export function AssistantScreen() {
   const floatingDockHeight =
     bottomPadding +
     68 +
-    floatingChipRows * 56 +
+    floatingChipRows * 48 +
     livePreviewReserve +
+    (gateNotice ? Math.ceil(84 * (fontScale > 0 ? fontScale : 1)) : 0) +
     (showLive ? spacing.sm * 2 : 0) +
     (hasFloatingChips ? 8 : 0)
   const listContentPadding = useMemo(
@@ -890,14 +909,18 @@ export function AssistantScreen() {
   )
 
   const openForm = useCallback(() => {
-    const draft = topCandidate?.intent === 'create_movement' ? topCandidate.draft : undefined
+    // A foreign-currency amount must not prefill the COP form silently.
+    const draft =
+      !foreignCurrency && topCandidate?.intent === 'create_movement'
+        ? topCandidate.draft
+        : undefined
     // Remember the rules that existed before opening: a matching new rule on
     // return means the form already registered this movement (Q5).
     formWatchRef.current = draft
       ? { draft: { ...draft }, knownRuleIds: new Set(state.rules.map((rule) => rule.id)) }
       : null
     navigation.navigate('MovimientoFormSheet', draft ? { draft } : {})
-  }, [navigation, state.rules, topCandidate])
+  }, [foreignCurrency, navigation, state.rules, topCandidate])
 
   const openHandoff = useCallback(
     (next: ChatHandoff) => {
@@ -975,7 +998,24 @@ export function AssistantScreen() {
 
   const localModel = useLocalModel()
   const localFallbackReady = localModel.enabled && localModel.status.installed
+  // Warm the on-device model once per visit so the first fallback send pays
+  // mmap+prefill here (after first paint cost already paid) instead of
+  // inside the user's first inference.
+  const warmupRequestedRef = useRef(false)
+  useEffect(() => {
+    if (warmupRequestedRef.current) return
+    if (localModel.enabled && localModel.status.installed && !localModel.status.loaded) {
+      warmupRequestedRef.current = true
+      void localModel.warmup().then((ok) => {
+        if (!ok) warmupRequestedRef.current = false
+      })
+    }
+  }, [localModel])
+  // Foreign currency blocks registration (candidate/handoff), not queries.
+  const foreignBlocksSend = foreignCurrency && (topCandidate !== undefined || handoff !== undefined)
   const sendDisabled =
+    localInferring ||
+    foreignBlocksSend ||
     input.trim().length === 0 ||
     bankActive ||
     (!localFallbackReady && topCandidate !== undefined && !canCommit)
@@ -1027,7 +1067,7 @@ export function AssistantScreen() {
           paddingHorizontal: spacing.pageMargin,
           paddingTop: spacing.sm,
           paddingBottom: bottomPadding,
-          gap: spacing.sm,
+          gap: spacing.xs,
         }}
       >
         {bankActive && bankResult ? (
@@ -1040,9 +1080,20 @@ export function AssistantScreen() {
           </EnteringView>
         ) : null}
 
-        {showLive && batchCandidates.length >= 2 ? (
+        {!bankActive && foreignBlocksSend ? (
+          <EnteringView>
+            <NoteCard
+              tone="warning"
+              title="Otra moneda"
+              body="Esto parece una cantidad en otra moneda y SanQuincena registra en COP. Escríbelo en pesos colombianos para registrarlo."
+            />
+          </EnteringView>
+        ) : null}
+
+        {showLive && !foreignBlocksSend && batchCandidates.length >= 2 ? (
           <EnteringView>
             <BatchSuggestionCard
+              onPickAmount={pickAmount}
               candidates={batchCandidates}
               todayISO={todayISO}
               pockets={pockets}
@@ -1061,10 +1112,14 @@ export function AssistantScreen() {
               }}
             />
           </EnteringView>
-        ) : showLive && topCandidate ? (
+        ) : showLive && !foreignBlocksSend && topCandidate ? (
           <EnteringView>
             <View layout={{ gap: spacing.xs }}>
               <SuggestionCard
+                selectedAmount={amountPickFor(topCandidate)}
+                onSelectedAmountChange={(amount) => {
+                  if (topCandidate) pickAmount(topCandidate, amount)
+                }}
                 candidate={topCandidate}
                 todayISO={todayISO}
                 pockets={pockets}
@@ -1092,13 +1147,14 @@ export function AssistantScreen() {
         ) : null}
 
         {showLive &&
+        !foreignBlocksSend &&
         !topCandidate &&
         interpretation?.answer === undefined &&
         interpretation?.parsed.intent === 'create_movement' ? (
           <ClarifyCard missing={missing} onOpenForm={openForm} onPickOption={handleClarifyPick} />
         ) : null}
 
-        {showLive && !topCandidate && handoff ? (
+        {showLive && !foreignBlocksSend && !topCandidate && handoff ? (
           <EnteringView>
             <HandoffCard
               handoff={handoff}
@@ -1119,10 +1175,7 @@ export function AssistantScreen() {
         {showLive && !topCandidate && liveAnswer ? (
           <EnteringView>
             {livePreview ? (
-              <LiveAnswerPreview
-                answer={liveAnswer}
-                onRespond={() => respond(undefined, liveQuery)}
-              />
+              <LiveAnswerPreview answer={liveAnswer} />
             ) : (
               <AnswerCard
                 answer={liveAnswer}
@@ -1134,6 +1187,10 @@ export function AssistantScreen() {
 
         {showLive && liveNote ? (
           <NoteCard tone="neutral" title={liveNote.title} body={liveNote.body} />
+        ) : null}
+
+        {gateNotice ? (
+          <NoteCard tone="warning" title={gateNotice.title} body={gateNotice.body} />
         ) : null}
 
         {formSavedNote && input.trim() === '' ? (
@@ -1170,6 +1227,7 @@ export function AssistantScreen() {
           onPickImages={attachments.pickImages}
           attachmentsBusy={attachments.busy}
           attachmentHint={attachments.hint}
+          inferring={localInferring}
           sendDisabled={sendDisabled}
           inputRef={inputRef}
         />

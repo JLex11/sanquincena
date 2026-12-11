@@ -20,7 +20,7 @@ export interface ContextBarProps {
 type ContextListTypes = { chip: ContextChip }
 
 const FLOATING_CHIP_HEIGHT = 40
-const FLOATING_RAIL_HEIGHT = 48
+const FLOATING_RAIL_HEIGHT = 44
 
 /**
  * Floating horizontal suggestion pills above the composer while the input is empty.
@@ -49,7 +49,9 @@ export function ContextBar({ chips, onPick }: ContextBarProps) {
   const renderers = useMemo<ListRenderers<ContextListTypes>>(
     () => ({
       chip: ({ item }) => (
-        <View layout={{ paddingRight: spacing.sm, justifyContent: 'center', alignItems: 'flex-start' }}>
+        <View
+          layout={{ paddingRight: spacing.sm, justifyContent: 'center', alignItems: 'flex-start' }}
+        >
           <FloatingPill
             onPress={() => onPick(item.data.prompt)}
             accessibilityLabel={`Usar sugerencia: ${item.data.label}`}

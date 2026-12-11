@@ -13,7 +13,9 @@ import { validateDraft } from '../domain/chat/draft'
 import type { MovementDraft } from '../domain/chat/types'
 import { daysBetweenISO } from '../domain/format'
 import type { InboxItem } from '../domain/inbox/inboxItem'
+import { applyReceiptFallback, shouldFallbackReceipt } from '../domain/localModel/receiptFallback'
 import { withConfirmedDraft } from '../domain/receipt/confirm'
+import { isFutureDate } from '../domain/receipt/dates'
 import { findLedgerDuplicate } from '../domain/receipt/identity'
 import { analyzeReceipt } from '../domain/receipt/pipeline'
 import { merchantKey } from '../domain/receipt/text'
@@ -33,6 +35,7 @@ import { afterFirstPaint } from './afterFirstPaint'
 import { useAnchorDateISO, useLedger, useTodayISO } from './financialSelectors'
 import { useInbox } from './InboxStore'
 import { type InboxConfirmResult, registrationFromReceipt, useInboxActions } from './inboxActions'
+import { useLocalModel } from './LocalModelStore'
 import {
   clearRegisteredMovementsByKind,
   recordRegisteredMovement,
@@ -231,6 +234,7 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
   const anchorDateISO = useAnchorDateISO()
   const ledger = useLedger()
   const { items: inboxItems } = useInbox()
+  const localModel = useLocalModel()
   const {
     confirm: confirmDraft,
     confirmCardPurchase,
@@ -257,6 +261,7 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
   const inboxItemsRef = useRef(inboxItems)
   const ledgerRef = useRef(ledger)
   const confirmDraftRef = useRef(confirmDraft)
+  const localModelRef = useRef(localModel)
 
   itemsRef.current = items
   settingsRef.current = settings
@@ -265,6 +270,7 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
   inboxItemsRef.current = inboxItems
   ledgerRef.current = ledger
   confirmDraftRef.current = confirmDraft
+  localModelRef.current = localModel
 
   const persist = useCallback((nextItems: ReceiptItem[], nextSettings: ReceiptSettings) => {
     const pruned = pruneReceiptItems(nextItems, new Date().toISOString())
@@ -410,24 +416,84 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
   const processItem = useCallback(
     async (item: ReceiptItem) => {
       patchItem(item.id, { status: 'processing', error: undefined })
+      const processingItem = itemsRef.current.find((entry) => entry.id === item.id)
+      const isCurrent = () =>
+        mountedRef.current &&
+        processingItem !== undefined &&
+        itemsRef.current.includes(processingItem)
 
       try {
         let text = ''
         let duration = 0
         for (const fileName of item.pageFileNames) {
           const result = await withTimeout(scanner.recognize(fileName), OCR_TIMEOUT_MS)
+          if (!isCurrent()) return
           text = text === '' ? result.text : `${text}\n${result.text}`
           duration += result.durationMs
         }
 
-        let analysis = analyzeReceipt({
+        const input = {
           text,
           receivedAtISO: new Date().toISOString(),
           todayISO: todayRef.current,
           source: item.source,
-        })
+        }
+        const lexical = analyzeReceipt(input)
+        let analysis = lexical
+        let duplicate = findDuplicate(item, lexical)
+        const model = localModelRef.current
+        if (
+          duplicate === undefined &&
+          lexical.status === 'review' &&
+          shouldFallbackReceipt(lexical) &&
+          model.enabled &&
+          model.status.installed
+        ) {
+          let rawJson: string | null
+          try {
+            rawJson = await model.inferReceipt(text, input.todayISO)
+          } catch {
+            rawJson = 'error'
+          }
+          if (!isCurrent()) return
+          duplicate = findDuplicate(item, lexical)
+          if (
+            duplicate === undefined &&
+            localModelRef.current.enabled &&
+            localModelRef.current.status.installed
+          ) {
+            const fallback = rawJson === null ? null : applyReceiptFallback(rawJson, input, lexical)
+            const base = lexical.observation
+            const observation = fallback?.status === 'review' ? fallback.observation : undefined
+            if (
+              fallback?.status === 'review' &&
+              fallback.draft !== undefined &&
+              observation !== undefined &&
+              observation.currency === 'COP' &&
+              !isFutureDate(observation.occurredAtISO, input.todayISO) &&
+              (lexical.reason !== 'merchant_missing' || observation.merchant !== undefined) &&
+              (base === undefined || base.currency === 'COP') &&
+              ((base?.kind !== 'card_payment' && base?.kind !== 'transfer_out') ||
+                base.kind === observation.kind)
+            ) {
+              analysis = fallback
+              duplicate = findDuplicate(item, fallback)
+            } else {
+              try {
+                model.recordMiss({
+                  task: 'RECEIPT',
+                  text,
+                  lexicalIntent: lexical.reason,
+                  modelOutput: rawJson ?? 'null',
+                  todayISO: input.todayISO,
+                })
+              } catch {
+                // A collector write failure must not retry OCR or discard its result.
+              }
+            }
+          }
+        }
 
-        const duplicate = findDuplicate(item, analysis)
         if (duplicate !== undefined) {
           analysis = duplicateAnalysis(analysis)
         }
@@ -477,6 +543,7 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
           duplicateOf: duplicate,
         })
       } catch (error) {
+        if (!isCurrent()) return
         const attempts = item.attempts + 1
         if (attempts < 3) {
           patchItem(item.id, {

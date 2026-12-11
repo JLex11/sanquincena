@@ -76,6 +76,7 @@ export function SuggestionCard({
 }: SuggestionCardProps) {
   const { colors, radii } = useTheme()
   const [duplicateArmed, setDuplicateArmed] = useState(false)
+  const [amountArmed, setAmountArmed] = useState(false)
   const [internalSelectedAmount, setInternalSelectedAmount] = useState<number | undefined>(
     undefined,
   )
@@ -88,6 +89,7 @@ export function SuggestionCard({
   const suggestionKey = `${candidate.intent}|${candidate.draft.amount ?? ''}|${candidate.draft.title ?? ''}`
   useEffect(() => {
     setDuplicateArmed(false)
+    setAmountArmed(false)
     setInternalSelectedAmount(undefined)
   }, [suggestionKey])
 
@@ -108,10 +110,23 @@ export function SuggestionCard({
 
   const duplicate =
     canCommit && (hasDuplicateWarning(selectedCandidate) || hasDuplicateWarning(candidate))
+  const needsAmountPick = variantAmounts.length > 1 && selectedAmount === undefined
+  // An explicitly picked chip marks the amount as no longer ambiguous; the
+  // session gate keys off this flag.
+  const explicitCandidate: ChatCandidate =
+    selectedAmount !== undefined
+      ? { ...selectedCandidate, draft: { ...selectedCandidate.draft, ambiguousAmount: false } }
+      : selectedCandidate
 
   const handleCommit = () => {
     if (!canCommit) {
       onIncompletePress?.()
+      return
+    }
+    // An ambiguous amount must be picked explicitly before registering;
+    // even a second tap only arms the hint, it never commits.
+    if (needsAmountPick) {
+      setAmountArmed(true)
       return
     }
     // Possible duplicates take a second explicit tap, like BankMessageCard:
@@ -120,14 +135,18 @@ export function SuggestionCard({
       setDuplicateArmed(true)
       return
     }
-    onCommit(selectedCandidate)
+    onCommit(explicitCandidate)
   }
   const handleCommitOnly = () => {
+    if (needsAmountPick) {
+      setAmountArmed(true)
+      return
+    }
     if (duplicate && !duplicateArmed) {
       setDuplicateArmed(true)
       return
     }
-    onCommitOnly?.(selectedCandidate)
+    onCommitOnly?.(explicitCandidate)
   }
 
   const onCardPress = canCommit ? handleCommit : onIncompletePress
@@ -184,7 +203,11 @@ export function SuggestionCard({
               selectedCandidate.draft.dayOfMonth === undefined
             ? 'frequency'
             : undefined)
-  const hint = !canCommit ? getIncompleteHint(firstMissing) : undefined
+  const hint = !canCommit
+    ? getIncompleteHint(firstMissing)
+    : amountArmed && needsAmountPick
+      ? `Elige el monto: toca ${variantAmounts.map((amount) => formatCOP(amount)).join(' o ')} para registrarlo`
+      : undefined
   // Hint and warning truncate to one visual line in the compact card; keep
   // them in the spoken label so they are never lost to screen readers.
   const fullAccessibilityLabel =
@@ -251,7 +274,7 @@ export function SuggestionCard({
                 size="sm"
                 title="Registrar de todos modos"
                 accessibilityLabel="Registrar de todos modos, es un posible duplicado"
-                onPress={() => onCommit(selectedCandidate)}
+                onPress={() => onCommit(explicitCandidate)}
               />
             ) : null}
             {showRegisterOnly ? (

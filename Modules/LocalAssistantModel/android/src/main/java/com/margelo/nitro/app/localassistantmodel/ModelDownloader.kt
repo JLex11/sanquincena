@@ -3,10 +3,10 @@ package com.margelo.nitro.app.localassistantmodel
 import android.content.Context
 import java.io.File
 import java.io.IOException
-import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 import java.util.Locale
+import javax.net.ssl.HttpsURLConnection
 
 /**
  * Owns the on-disk GGUF file under files/local-model/:
@@ -14,7 +14,7 @@ import java.util.Locale
  *   model.gguf.part                      (in-flight download/import)
  *   sanquincena-gemma3-270m-v2-q8_0.gguf (installed model)
  *
- * Downloads stream with HttpURLConnection into the .part file, verify
+ * Downloads stream with HttpsURLConnection into the .part file, verify
  * SHA-256 when the caller supplies one, and finish with an atomic
  * rename within the same directory, so a cancelled or corrupt transfer
  * can never clobber a previously installed model. A fresh instance is
@@ -26,7 +26,7 @@ class ModelDownloader(context: Context) {
   private val appContext: Context = context.applicationContext
 
   @Volatile private var cancelled = false
-  @Volatile private var connection: HttpURLConnection? = null
+  @Volatile private var connection: HttpsURLConnection? = null
 
   val modelDir: File
     get() {
@@ -47,9 +47,8 @@ class ModelDownloader(context: Context) {
 
   /**
    * Signal the copy loop (if any) to abort, drop the HTTP connection so
-   * a blocked read() wakes up, and remove the in-flight .part file.
-   * The download loop also deletes .part on its way out, so this is
-   * safe to call more than once.
+   * a blocked read() wakes up. The download loop cleans up the
+   * in-flight file before the next disk operation begins.
    */
   fun cancel() {
     cancelled = true
@@ -57,11 +56,6 @@ class ModelDownloader(context: Context) {
       connection?.disconnect()
     } catch (_: Throwable) {
       // Disconnect is best-effort; the flag alone stops the loop.
-    }
-    try {
-      partFile.delete()
-    } catch (_: Throwable) {
-      // The download loop removes the .part file again when it exits.
     }
   }
 
@@ -89,12 +83,6 @@ class ModelDownloader(context: Context) {
       } catch (error: Throwable) {
         throw IOException("invalid_url", error)
       }
-    val protocol = parsedUrl.protocol.lowercase(Locale.US)
-    if (protocol != "http" && protocol != "https") {
-      throw IOException("unsupported_protocol")
-    }
-
-    cancelled = false
     val part = partFile
     val dest = modelFile
     if (part.exists()) {
@@ -109,25 +97,10 @@ class ModelDownloader(context: Context) {
       }
 
     var downloaded = 0L
-    var total = -1L
     var lastEmitMs = 0L
-    var conn: HttpURLConnection? = null
     try {
-      val opened =
-        parsedUrl.openConnection() as? HttpURLConnection
-          ?: throw IOException("unsupported_protocol")
-      conn = opened
-      connection = opened
-      opened.instanceFollowRedirects = true
-      opened.connectTimeout = 15_000
-      opened.readTimeout = 60_000
-      opened.setRequestProperty("Accept", "application/octet-stream")
-
-      val code = opened.responseCode
-      if (code !in 200..299) {
-        throw IOException("http_" + code)
-      }
-      total = opened.contentLength.toLong()
+      val opened = openDownloadConnection(parsedUrl)
+      val total = opened.contentLength.toLong()
       if (total > 0L) {
         lastEmitMs = System.currentTimeMillis()
         onProgress(progressOf(downloaded, total))
@@ -193,13 +166,43 @@ class ModelDownloader(context: Context) {
       }
       throw error
     } finally {
-      connection = null
       try {
-        conn?.disconnect()
+        connection?.disconnect()
       } catch (_: Throwable) {
         // Already disconnected by cancel() or by the stack.
+      } finally {
+        connection = null
       }
     }
+  }
+
+  private fun openDownloadConnection(initialUrl: URL): HttpsURLConnection {
+    var url = initialUrl
+    for (redirects in 0..MAX_REDIRECTS) {
+      if (url.protocol != "https") {
+        throw IOException("unsupported_protocol")
+      }
+      val opened = url.openConnection() as HttpsURLConnection
+      connection = opened
+      if (cancelled) {
+        throw IOException("download_cancelled")
+      }
+      opened.instanceFollowRedirects = false
+      opened.connectTimeout = 15_000
+      opened.readTimeout = 60_000
+      opened.setRequestProperty("Accept", "application/octet-stream")
+
+      val code = opened.responseCode
+      if (code in 200..299) return opened
+      if (code !in REDIRECT_CODES) throw IOException("http_" + code)
+      if (redirects == MAX_REDIRECTS) throw IOException("too_many_redirects")
+      val location = opened.getHeaderField("Location")?.takeIf { it.isNotBlank() }
+        ?: throw IOException("redirect_location_missing")
+      url = URL(url, location)
+      opened.disconnect()
+      connection = null
+    }
+    throw IOException("too_many_redirects")
   }
 
   /**
@@ -234,7 +237,6 @@ class ModelDownloader(context: Context) {
       // Canonicalisation is only an optimisation; the copy still works.
     }
 
-    cancelled = false
     val tmp = File(modelDir, IMPORT_TMP_FILE_NAME)
     if (tmp.exists()) {
       tmp.delete()
@@ -332,6 +334,8 @@ class ModelDownloader(context: Context) {
   }
 
   companion object {
+    private const val MAX_REDIRECTS = 5
+    private val REDIRECT_CODES = setOf(301, 302, 303, 307, 308)
     const val MODEL_DIR_NAME = "local-model"
     const val MODEL_FILE_NAME = "sanquincena-gemma3-270m-v2-q8_0.gguf"
     const val PART_FILE_NAME = "model.gguf.part"

@@ -37,6 +37,10 @@ import { type LocalModelDownloadProgress, useLocalModel } from '../../state/Loca
 import { useReceipts } from '../../state/ReceiptStore'
 import { useMessageInboxPermissions } from '../../state/useMessageInboxPermissions'
 import { useReminderPermission } from '../../state/useReminderPermission'
+import {
+  DEFAULT_LOCAL_MODEL_SHA256,
+  DEFAULT_LOCAL_MODEL_URL,
+} from '../../storage/localModelRepository'
 import { useTheme } from '../../theme/tokens'
 import { CapturaTab } from './CapturaTab'
 import { summarizeBanks, summarizeMessaging } from './captureSources'
@@ -67,9 +71,7 @@ function downloadFraction(progress: LocalModelDownloadProgress | null): number {
 }
 
 /**
- * Opt-in on-device model used only when the lexical assistant cannot
- * understand a sent message. Kept sober: the device gate, the download state
- * and one URL override are enough to operate it.
+ * Settings for the opt-in model shared by the assistant, inbox and receipts.
  */
 function LocalAssistantSection() {
   const {
@@ -82,7 +84,6 @@ function LocalAssistantSection() {
     downloadError,
     modelUrl,
     expectedSha256,
-    setModelConfig,
     downloadModel,
     cancelDownload,
     deleteModel,
@@ -112,7 +113,12 @@ function LocalAssistantSection() {
   }
 
   const trimmedUrl = urlDraft.trim()
-  const trimmedSha = expectedSha256.trim()
+  const trimmedSha =
+    trimmedUrl === DEFAULT_LOCAL_MODEL_URL
+      ? DEFAULT_LOCAL_MODEL_SHA256
+      : trimmedUrl === modelUrl
+        ? expectedSha256
+        : ''
   const canDownload = deviceProfile.supported && trimmedUrl !== '' && !isDownloading
   const fraction = downloadFraction(downloadProgress)
   const downloadedMb =
@@ -124,7 +130,6 @@ function LocalAssistantSection() {
 
   const handleDownload = () => {
     if (!canDownload) return
-    setModelConfig(trimmedUrl, trimmedSha)
     void downloadModel(trimmedUrl, trimmedSha)
   }
 
@@ -145,8 +150,7 @@ function LocalAssistantSection() {
         lineHeight={typography.bodySm.lineHeight}
         fontWeight={typography.bodySm.fontWeight}
       >
-        Entiende mensajes que el asistente no reconoce. Corre en tu teléfono y nunca envía tus
-        datos.
+        Ayuda a interpretar mensajes del Asistente, avisos del Buzón y comprobantes en tu teléfono.
       </Text>
 
       <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
@@ -223,7 +227,8 @@ function LocalAssistantSection() {
         lineHeight={typography.bodySm.lineHeight}
         fontWeight={typography.bodySm.fontWeight}
       >
-        Se consulta solo al enviar y solo cuando el asistente no entiende el mensaje.
+        En el Asistente se usa al enviar. En Buzón y Comprobantes puede completar sugerencias que
+        requieren revisión.
       </Text>
 
       <TextField
@@ -270,7 +275,8 @@ function LocalAssistantSection() {
         lineHeight={typography.bodySm.lineHeight}
         fontWeight={typography.bodySm.fontWeight}
       >
-        La descarga puede tardar unos minutos. Después funciona sin conexión.
+        La descarga puede tardar unos minutos. Después funciona sin conexión. El modelo v2 está
+        sujeto a los Términos de uso de Gemma en gemma.ai/resources/terms.
       </Text>
 
       <View layout={{ gap: spacing.xs }}>
@@ -281,8 +287,8 @@ function LocalAssistantSection() {
           fontWeight={typography.bodySm.fontWeight}
         >
           {misses.length === 0
-            ? 'Consultas sin resolver guardadas: 0 (solo en este teléfono).'
-            : `Consultas sin resolver: ${misses.length} únicas (${totalMissOccurrences} en total).`}
+            ? 'Casos sin resolver: 0 (solo en este teléfono).'
+            : `Casos sin resolver: ${misses.length} únicos (${totalMissOccurrences} en total).`}
         </Text>
         {misses.length > 0 ? (
           <View layout={{ flexDirection: 'row', gap: spacing.sm }}>

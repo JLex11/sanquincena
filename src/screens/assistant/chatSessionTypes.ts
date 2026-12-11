@@ -47,6 +47,8 @@ export type AssistantTurn =
       tone?: 'neutral' | 'warning' | 'error'
       title: string
       body: string
+      /** A failed registration can be retried from this note (in-memory only). */
+      retryable?: boolean
     }
   | {
       id: string

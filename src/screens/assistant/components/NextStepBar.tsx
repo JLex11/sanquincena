@@ -20,7 +20,7 @@ export interface NextStepBarProps {
 type NextStepListTypes = { chip: ContextChip }
 
 const FLOATING_CHIP_HEIGHT = 40
-const FLOATING_RAIL_HEIGHT = 48
+const FLOATING_RAIL_HEIGHT = 44
 
 /**
  * Floating horizontal follow-up chips above the composer after a turn.
@@ -49,7 +49,9 @@ export function NextStepBar({ chips, onPick }: NextStepBarProps) {
   const renderers = useMemo<ListRenderers<NextStepListTypes>>(
     () => ({
       chip: ({ item }) => (
-        <View layout={{ paddingRight: spacing.sm, justifyContent: 'center', alignItems: 'flex-start' }}>
+        <View
+          layout={{ paddingRight: spacing.sm, justifyContent: 'center', alignItems: 'flex-start' }}
+        >
           <FloatingPill
             onPress={() => onPick(item.data.prompt)}
             accessibilityLabel={`Siguiente paso: ${item.data.label}`}

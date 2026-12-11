@@ -3,6 +3,8 @@ import { createMemoryStore } from '../kv'
 import {
   clearLocalModelMisses,
   createDefaultLocalModelSettings,
+  DEFAULT_LOCAL_MODEL_SHA256,
+  DEFAULT_LOCAL_MODEL_URL,
   emptyLocalModelDocument,
   formatLocalModelMissesJsonl,
   LOCAL_MODEL_KEY,
@@ -32,7 +34,11 @@ describe('localModelRepository', () => {
     expect(loadLocalModelDocument(store)).toEqual(emptyLocalModelDocument())
     expect(loadLocalModelDocument(store)).toEqual({
       schemaVersion: 1,
-      settings: { enabled: false, modelUrl: '', expectedSha256: '' },
+      settings: {
+        enabled: false,
+        modelUrl: DEFAULT_LOCAL_MODEL_URL,
+        expectedSha256: DEFAULT_LOCAL_MODEL_SHA256,
+      },
     })
     expect(loadLocalModelSettings(store)).toEqual(createDefaultLocalModelSettings())
   })
@@ -91,11 +97,25 @@ describe('localModelRepository', () => {
       }),
     })
 
-    expect(loadLocalModelSettings(store)).toEqual({
-      enabled: false,
-      modelUrl: '',
-      expectedSha256: '',
+    expect(loadLocalModelSettings(store)).toEqual(createDefaultLocalModelSettings())
+  })
+
+  test('fills the default source for existing users and preserves their opt-in', () => {
+    const store = createMemoryStore({
+      [LOCAL_MODEL_KEY]: JSON.stringify({
+        schemaVersion: 1,
+        settings: { enabled: true, modelUrl: '', expectedSha256: '' },
+      }),
     })
+
+    expect(loadLocalModelSettings(store)).toEqual({
+      ...createDefaultLocalModelSettings(),
+      enabled: true,
+    })
+    expect(
+      normalizeLocalModelSettings({ modelUrl: DEFAULT_LOCAL_MODEL_URL, expectedSha256: SHA })
+        .expectedSha256,
+    ).toBe(DEFAULT_LOCAL_MODEL_SHA256)
   })
 
   test('trims the URL and SHA-256 on save and on load', () => {

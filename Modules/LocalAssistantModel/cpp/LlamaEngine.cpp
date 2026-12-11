@@ -317,7 +317,7 @@ bool LlamaEngine::Impl::evalPrefixLocked(
   }
   // Any previously evaluated sequence (prefix+suffix+generation of a
   // past call) is dropped before the prefix is rebuilt at position 0.
-  llama_memory_seq_rm(llama_get_memory(ctx), 0, 0, -1);
+  llama_memory_clear(llama_get_memory(ctx), true);
   if (!decodeTokens(
           ctx, tokens.data(), static_cast<std::int32_t>(tokens.size()), 0)) {
     cachedSystemPrompt.clear();
@@ -480,9 +480,10 @@ LlamaInferenceResult LlamaEngine::infer(
       n_prefix_tokens > 0) {
     // Keep [0, n_prefix_tokens) in the KV cache, drop everything the
     // previous call left behind (its suffix and generated tokens).
-    llama_memory_seq_rm(llama_get_memory(ctx), 0, n_prefix_tokens, -1);
-    prefixCacheHit = true;
-  } else {
+    prefixCacheHit =
+        llama_memory_seq_rm(llama_get_memory(ctx), 0, n_prefix_tokens, -1);
+  }
+  if (!prefixCacheHit) {
     std::string error;
     if (!impl_->evalPrefixLocked(systemPrompt, error)) {
       result.error = error.empty() ? "prefix_failed" : error;

@@ -11,7 +11,6 @@ import com.margelo.nitro.renderer.AndroidHost
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.ThreadFactory
-import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Android implementation of the LocalAssistantModel HybridObject.
@@ -19,11 +18,11 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Threading model: warmup/infer/unload/deleteModel all run on one
  * shared FIFO single-thread executor (the native engine is a process
  * singleton, so every Hybrid instance queues on the same thread);
- * download/import run on a second single-thread IO executor so a long
- * transfer never blocks inference. Progress callbacks are invoked with
- * callAndForget from the IO thread. The application context is taken
- * from AndroidHost (same pattern as HybridReceiptScanner) and held
- * only for the process lifetime through ComponentCallbacks2.
+ * Download, import and deletion of model files serialize on a second
+ * single-thread IO executor so a long transfer never blocks inference.
+ * Progress callbacks use callAndForget from the IO thread. The application
+ * context comes from AndroidHost (same pattern as HybridReceiptScanner) and
+ * is held only for the process lifetime through ComponentCallbacks2.
  */
 class HybridLocalAssistantModel : HybridLocalAssistantModelSpec() {
 
@@ -41,9 +40,11 @@ class HybridLocalAssistantModel : HybridLocalAssistantModelSpec() {
     private val engineExecutor =
       Executors.newSingleThreadExecutor(daemonThreadFactory("LocalAssistantModel"))
 
-    // Downloads/imports serialize here, never on the engine queue.
+    // All instances share the same model and temporary files.
     private val downloadExecutor =
       Executors.newSingleThreadExecutor(daemonThreadFactory("LocalModelDownload"))
+    private val downloadLock = Any()
+    private var activeDownloader: ModelDownloader? = null
 
     @Volatile private var memoryCallbackRegistered = false
     private val memoryCallbackLock = Any()
@@ -189,9 +190,6 @@ class HybridLocalAssistantModel : HybridLocalAssistantModelSpec() {
   private var progressCallback: Callback<(progress: LocalModelDownloadProgress) -> Unit>? =
     null
 
-  @Volatile private var activeDownloader: ModelDownloader? = null
-  private val downloadInProgress = AtomicBoolean(false)
-
   // Fingerprint (path:length:lastModified) of the GGUF file the native
   // engine currently has loaded; touched only on the engine thread.
   @Volatile private var loadedFingerprint: String? = null
@@ -274,52 +272,48 @@ class HybridLocalAssistantModel : HybridLocalAssistantModelSpec() {
       promise.reject(IllegalStateException("No hay una ventana disponible."))
       return promise
     }
-    if (!downloadInProgress.compareAndSet(false, true)) {
-      promise.reject(IllegalStateException("download_already_in_progress"))
-      return promise
-    }
-    val downloader = ModelDownloader(context)
-    activeDownloader = downloader
-    try {
-      downloadExecutor.execute {
-        try {
-          val ok =
+    synchronized(downloadLock) {
+      if (activeDownloader != null) {
+        promise.reject(IllegalStateException("download_already_in_progress"))
+        return promise
+      }
+      val downloader = ModelDownloader(context)
+      activeDownloader = downloader
+      try {
+        downloadExecutor.execute {
+          val outcome = runCatching {
             downloader.download(url, expectedSha256) { progress ->
               progressCallback?.callAndForget(progress)
             }
-          promise.resolve(ok)
-        } catch (error: Throwable) {
-          promise.reject(error)
-        } finally {
-          downloadInProgress.set(false)
-          if (activeDownloader === downloader) {
+          }
+          synchronized(downloadLock) {
             activeDownloader = null
           }
+          outcome.fold({ promise.resolve(it) }, { promise.reject(it) })
         }
-      }
-    } catch (error: Throwable) {
-      downloadInProgress.set(false)
-      if (activeDownloader === downloader) {
+      } catch (error: Throwable) {
         activeDownloader = null
+        promise.reject(error)
       }
-      promise.reject(error)
     }
     return promise
   }
 
   override fun cancelDownload() {
     ensureMemoryCallbacksRegistered()
-    val active = activeDownloader
-    if (active != null) {
-      active.cancel()
-    } else {
-      // No transfer running on this instance: still remove any stale
-      // .part left behind by an interrupted previous attempt.
-      val context = currentApplicationContext()
-      if (context != null) {
-        ModelDownloader(context).cancel()
+    val downloader = synchronized(downloadLock) {
+      val active = activeDownloader
+      if (active == null) {
+        currentApplicationContext()?.let { context ->
+          // Clean up stale partial files before accepting a new download.
+          downloadExecutor.execute {
+            runCatching { ModelDownloader.partFile(context).delete() }
+          }
+        }
       }
+      active
     }
+    downloader?.cancel()
   }
 
   override fun setOnDownloadProgress(
@@ -363,25 +357,29 @@ class HybridLocalAssistantModel : HybridLocalAssistantModelSpec() {
       return promise
     }
     try {
-      engineExecutor.execute {
-        try {
-          // Unload first (same FIFO thread), then remove the file.
+      val downloadToCancel = synchronized(downloadLock) {
+        downloadExecutor.execute {
           try {
-            LlamaNativeBridge.nativeUnload()
-          } catch (_: Throwable) {
-            // Nothing loaded / library stub: deletion still proceeds.
-          }
-          loadedFingerprint = null
-          val deleted = ModelDownloader(context).deleteModelFiles()
-          if (deleted) {
+            // Prior writers have finished. Keep later writes queued until
+            // the engine releases its model and the files are removed.
+            val deleted = engineExecutor.submit<Boolean> {
+              try {
+                LlamaNativeBridge.nativeUnload()
+              } catch (_: Throwable) {
+                // Nothing loaded / library stub: deletion still proceeds.
+              }
+              loadedFingerprint = null
+              ModelDownloader(context).deleteModelFiles()
+            }.get()
+            if (!deleted) throw IllegalStateException("model_delete_failed")
             promise.resolve(true)
-          } else {
-            promise.reject(IllegalStateException("model_delete_failed"))
+          } catch (error: Throwable) {
+            promise.reject(error)
           }
-        } catch (error: Throwable) {
-          promise.reject(error)
         }
+        activeDownloader
       }
+      downloadToCancel?.cancel()
     } catch (error: Throwable) {
       promise.reject(error)
     }

@@ -3,6 +3,7 @@ import { createEmptyFinancialState } from '../../backup'
 import { type Interpretation, interpretChatMessage } from '../../chat/interpret'
 import type { MovementDraft } from '../../chat/types'
 import { draftFor } from '../../inbox/interpret'
+import { analyzeMessage } from '../../inbox/pipeline'
 import type { EngineResult, MessageEnvelope, TransactionObservation } from '../../inbox/types'
 import { identityFor as receiptIdentityFor } from '../../receipt/identity'
 import type { ReceiptAnalysis, ReceiptAnalyzeInput, ReceiptObservation } from '../../receipt/types'
@@ -394,6 +395,8 @@ function baseObservation(): TransactionObservation {
 }
 
 describe('shouldFallbackInbox', () => {
+  const purchase = { ...envelope, body: 'Compraste en LA TIENDA.' }
+
   test('is true only for the four rescue review reasons', () => {
     for (const reason of [
       'low_confidence',
@@ -402,15 +405,20 @@ describe('shouldFallbackInbox', () => {
       'ambiguous_amount',
     ] as const) {
       const result: EngineResult = { status: 'review', reason, confidence: 0.5 }
-      expect(shouldFallbackInbox(result)).toBe(true)
+      expect(shouldFallbackInbox(result, purchase)).toBe(true)
     }
-    expect(shouldFallbackInbox({ status: 'review', reason: 'card_payment', confidence: 0.5 })).toBe(
-      false,
-    )
     expect(
-      shouldFallbackInbox({ status: 'review', reason: 'foreign_currency', confidence: 0.5 }),
+      shouldFallbackInbox({ status: 'review', reason: 'card_payment', confidence: 0.5 }, purchase),
     ).toBe(false)
-    expect(shouldFallbackInbox({ status: 'rejected', reason: 'otp', confidence: 0.9 })).toBe(false)
+    expect(
+      shouldFallbackInbox(
+        { status: 'review', reason: 'foreign_currency', confidence: 0.5 },
+        purchase,
+      ),
+    ).toBe(false)
+    expect(
+      shouldFallbackInbox({ status: 'rejected', reason: 'otp', confidence: 0.9 }, purchase),
+    ).toBe(false)
   })
 
   test('is false for accepted results', () => {
@@ -422,7 +430,18 @@ describe('shouldFallbackInbox', () => {
       confidence: 0.9,
       identity: { strongKey: 's', softKey: 'w' },
     }
-    expect(shouldFallbackInbox(accepted)).toBe(false)
+    expect(shouldFallbackInbox(accepted, purchase)).toBe(false)
+  })
+
+  test.each([
+    'Pagaste tu tarjeta de credito.',
+    'Transferiste a tu contacto.',
+    'Compraste en LA TIENDA en USD.',
+  ])('keeps special transactions in lexical review when amount is missing: %s', (body) => {
+    const message = { ...envelope, body }
+    const result = analyzeMessage(message)
+    expect(result).toMatchObject({ status: 'review', reason: 'ambiguous_amount' })
+    expect(shouldFallbackInbox(result, message)).toBe(false)
   })
 })
 
@@ -430,6 +449,18 @@ describe('applyInboxFallback', () => {
   test('returns null for invalid JSON', () => {
     const base: EngineResult = { status: 'review', reason: 'low_confidence', confidence: 0.5 }
     expect(applyInboxFallback('nope', envelope, base)).toBeNull()
+  })
+
+  test('a card payment inferred by the model has no generic expense draft', () => {
+    const base: EngineResult = { status: 'review', reason: 'direction_unknown', confidence: 0.5 }
+    const result = applyInboxFallback(
+      '{"status":"tx","type":"card_payment","direction":"expense","amount":64500,"currency":"COP"}',
+      envelope,
+      base,
+    )
+    expect(result).toMatchObject({ status: 'review', reason: 'card_payment' })
+    if (result?.status !== 'review') throw new Error('expected review')
+    expect(result.draft).toBeUndefined()
   })
 
   test('turns a valid tx into a review with a prefilled draft, never accepted', () => {

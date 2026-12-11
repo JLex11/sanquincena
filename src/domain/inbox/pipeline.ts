@@ -29,7 +29,7 @@ function receivedISO(envelope: MessageEnvelope, options: AnalyzeOptions): string
   return '1970-01-01'
 }
 
-function currencyFor(text: string): Currency {
+export function currencyForBankMessage(text: string): Currency {
   if (/\busd\b|\bus\$/.test(text)) return 'USD'
   if (/\beur\b|€/.test(text)) return 'EUR'
   return 'COP'
@@ -85,7 +85,7 @@ export function analyzeMessage(
   }
 
   const merchant = extractMerchant(body, folded, direction.type)
-  const currency = currencyFor(folded)
+  const currency = currencyForBankMessage(folded)
   const amount = selection.token.value
   const party = merchant.merchant ?? merchant.payer ?? merchant.location
   const warnings: EngineWarning[] = []

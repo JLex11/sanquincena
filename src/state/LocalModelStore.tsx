@@ -25,6 +25,7 @@ import {
   type LocalModelSettings,
   loadLocalModelDocument,
   loadLocalModelMisses,
+  normalizeLocalModelSettings,
   type RecordLocalModelMissInput,
   recordLocalModelMiss,
   saveLocalModelDocument,
@@ -237,11 +238,7 @@ export function LocalModelProvider({ children, store: propStore }: LocalModelPro
   const cancelRequestedRef = useRef(false)
 
   const persistSettings = useCallback((next: LocalModelSettings) => {
-    const normalized: LocalModelSettings = {
-      enabled: next.enabled === true,
-      modelUrl: next.modelUrl.trim(),
-      expectedSha256: next.expectedSha256.trim(),
-    }
+    const normalized = normalizeLocalModelSettings(next)
     saveLocalModelDocument(storeRef.current!, {
       schemaVersion: LOCAL_MODEL_SCHEMA_VERSION,
       settings: normalized,
@@ -309,12 +306,26 @@ export function LocalModelProvider({ children, store: propStore }: LocalModelPro
     }
   }, [getNative])
 
+  const warmup = useCallback(async (): Promise<boolean> => {
+    if (!settingsRef.current.enabled) return false
+    const native = getNative()
+    if (native === null) return false
+    try {
+      const ok = await native.warmup(LOCAL_MODEL_SYSTEM_PROMPT)
+      refreshStatus()
+      return ok
+    } catch {
+      return false
+    }
+  }, [getNative, refreshStatus])
+
   const setEnabled = useCallback(
     (enabled: boolean) => {
       persistSettings({ ...settingsRef.current, enabled })
       if (!enabled) unload()
+      else if (statusRef.current.installed) void warmup()
     },
-    [persistSettings, unload],
+    [persistSettings, unload, warmup],
   )
 
   const setModelConfig = useCallback(
@@ -326,14 +337,16 @@ export function LocalModelProvider({ children, store: propStore }: LocalModelPro
 
   const downloadModel = useCallback(
     async (url?: string, sha256?: string): Promise<boolean> => {
-      const targetUrl = (url ?? settingsRef.current.modelUrl).trim()
-      const targetSha256 = (sha256 ?? settingsRef.current.expectedSha256).trim()
+      const current = settingsRef.current
+      const modelUrl = (url ?? current.modelUrl).trim()
+      const next = normalizeLocalModelSettings({
+        ...current,
+        modelUrl,
+        expectedSha256: sha256 ?? (modelUrl === current.modelUrl ? current.expectedSha256 : ''),
+      })
+      const { modelUrl: targetUrl, expectedSha256: targetSha256 } = next
       if (url !== undefined || sha256 !== undefined) {
-        persistSettings({
-          ...settingsRef.current,
-          ...(url !== undefined ? { modelUrl: targetUrl } : {}),
-          ...(sha256 !== undefined ? { expectedSha256: targetSha256 } : {}),
-        })
+        persistSettings(next)
       }
       if (targetUrl === '') {
         setDownloadError('Falta la URL del modelo.')
@@ -360,6 +373,7 @@ export function LocalModelProvider({ children, store: propStore }: LocalModelPro
         if (!ok && !cancelRequestedRef.current) {
           setDownloadError('No se pudo descargar el modelo. Verifica la URL e inténtalo de nuevo.')
         }
+        if (ok) void warmup()
         return ok
       } catch (error) {
         if (!cancelRequestedRef.current) {
@@ -375,7 +389,7 @@ export function LocalModelProvider({ children, store: propStore }: LocalModelPro
         }
       }
     },
-    [getNative, persistSettings, refreshStatus],
+    [getNative, persistSettings, refreshStatus, warmup],
   )
 
   const cancelDownload = useCallback(() => {
@@ -409,6 +423,7 @@ export function LocalModelProvider({ children, store: propStore }: LocalModelPro
           setDownloadError(null)
           setDownloadProgress(null)
         }
+        if (ok) void warmup()
         return ok
       } catch (error) {
         setDownloadError(errorMessage(error, 'No se pudo importar el archivo del modelo.'))
@@ -416,7 +431,7 @@ export function LocalModelProvider({ children, store: propStore }: LocalModelPro
         return false
       }
     },
-    [getNative, refreshStatus],
+    [getNative, refreshStatus, warmup],
   )
 
   const deleteModel = useCallback(async (): Promise<boolean> => {
@@ -438,18 +453,6 @@ export function LocalModelProvider({ children, store: propStore }: LocalModelPro
     } catch (error) {
       setDownloadError(errorMessage(error, 'No se pudo eliminar el modelo.'))
       refreshStatus()
-      return false
-    }
-  }, [getNative, refreshStatus])
-
-  const warmup = useCallback(async (): Promise<boolean> => {
-    const native = getNative()
-    if (native === null) return false
-    try {
-      const ok = await native.warmup(LOCAL_MODEL_SYSTEM_PROMPT)
-      refreshStatus()
-      return ok
-    } catch {
       return false
     }
   }, [getNative, refreshStatus])

@@ -10,9 +10,7 @@ steps:
       text: "cuanto gaste este mes"
   - await: { visible: { text: 'Este mes · Pagado' } }
   - assert: { visible: { text: 'Gastos' } }
-  # La vista previa compacta se confirma con «Responder».
-  - assert: { visible: { text: 'Responder' } }
-  # El título visible es «Responder», pero el accessibilityLabel del botón es «Responder consulta».
-  - tap: { text: 'Responder consulta' }
+  # La vista previa compacta ya no tiene botón propio: se confirma enviando.
+  - tap: { id: 'com.sanquincena:id/assistant-send' }
   - await: { visible: { text: '1 movimiento pagado' } }
   - run: fragments/close-assistant.yaml

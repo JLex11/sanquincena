@@ -37,6 +37,8 @@ export interface ChatComposerProps {
   inputRef: RefObject<TextInputRef | null>
   /** Placeholder shown in the input; defaults to the movement hint. */
   placeholder?: string
+  /** Local-model inference in progress; disables send and drives the busy indicator. */
+  inferring?: boolean
 }
 
 interface ComposerMenuRowProps {
@@ -119,6 +121,7 @@ export function ChatComposer({
   sendDisabled,
   inputRef,
   placeholder = 'Escribe un movimiento…',
+  inferring = false,
 }: ChatComposerProps) {
   const { colors, fontScale, isDark, motion, radii, spacing, typography } = useTheme()
   const [menuOpen, setMenuOpen] = useState(false)
@@ -127,8 +130,24 @@ export function ChatComposer({
   const plusIconRef = useRef<ViewRef | null>(null)
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const lastSyncedRef = useRef(value)
+  const [showBusy, setShowBusy] = useState(false)
+  const busyShowTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const busyHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const busyShownAtRef = useRef<number | null>(null)
+  const busyIconRef = useRef<ViewRef | null>(null)
+  // Busy covers the anti-flicker tail too: while the sparkle is still
+  // visible after inference ended, send stays disabled and labelled busy.
+  const busy = inferring || showBusy
 
-  useAccessibility(inputRef, 'Mensaje para el asistente', 'text', true, false, () => {}, 'assistant-composer')
+  useAccessibility(
+    inputRef,
+    'Mensaje para el asistente',
+    'text',
+    true,
+    false,
+    () => {},
+    'assistant-composer',
+  )
 
   useEffect(() => {
     if (value === lastSyncedRef.current) return
@@ -142,6 +161,78 @@ export function ChatComposer({
     const timer = setTimeout(() => inputRef.current?.blur(), 60)
     return () => clearTimeout(timer)
   }, [inputRef])
+
+  // Anti-flicker for the inference indicator: appear only after 150 ms of
+  // continuous inferring, then stay visible at least 350 ms from appearing.
+  useEffect(() => {
+    if (inferring) {
+      if (busyHideTimerRef.current) {
+        clearTimeout(busyHideTimerRef.current)
+        busyHideTimerRef.current = null
+      }
+      // Already visible (re-triggered before the pending hide fired): keep
+      // the original shown-at timestamp so the 350 ms minimum is unchanged.
+      if (busyShownAtRef.current !== null) return
+      busyShowTimerRef.current = setTimeout(() => {
+        busyShowTimerRef.current = null
+        busyShownAtRef.current = Date.now()
+        setShowBusy(true)
+      }, 150)
+      return () => {
+        if (busyShowTimerRef.current) {
+          clearTimeout(busyShowTimerRef.current)
+          busyShowTimerRef.current = null
+        }
+      }
+    }
+    if (busyShowTimerRef.current) {
+      clearTimeout(busyShowTimerRef.current)
+      busyShowTimerRef.current = null
+    }
+    if (busyShownAtRef.current === null) return
+    const remaining = Math.max(0, 350 - (Date.now() - busyShownAtRef.current))
+    if (remaining === 0) {
+      busyShownAtRef.current = null
+      setShowBusy(false)
+      return
+    }
+    busyHideTimerRef.current = setTimeout(() => {
+      busyHideTimerRef.current = null
+      busyShownAtRef.current = null
+      setShowBusy(false)
+    }, remaining)
+    return () => {
+      if (busyHideTimerRef.current) {
+        clearTimeout(busyHideTimerRef.current)
+        busyHideTimerRef.current = null
+      }
+    }
+  }, [inferring])
+
+  useEffect(() => {
+    return () => {
+      if (busyShowTimerRef.current) clearTimeout(busyShowTimerRef.current)
+      if (busyHideTimerRef.current) clearTimeout(busyHideTimerRef.current)
+    }
+  }, [])
+
+  // Slow continuous rotation of the busy sparkle while visible: imperative
+  // rAF writes (motion.md §1), one turn every 1.2 s, reset on hide.
+  useEffect(() => {
+    if (!showBusy) return
+    let frame = 0
+    let start: number | null = null
+    const tick = (now: number) => {
+      if (start === null) start = now
+      busyIconRef.current?.setRotation((((now - start) / 1200) * 360) % 360)
+      frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => {
+      cancelAnimationFrame(frame)
+      busyIconRef.current?.setRotation(0)
+    }
+  }, [showBusy])
 
   const handleTextChanged = useCallback(
     (change: TextInputChange) => {
@@ -256,11 +347,19 @@ export function ChatComposer({
   useAccessibility(plusRef, 'Más opciones del asistente', 'button', true, false, toggleMenu)
 
   const { viewRef: sendRef, gestureRecognizers: sendRecognizers } = usePressFeedback({
-    enabled: !sendDisabled,
+    enabled: !sendDisabled && !busy,
     onPress: handleSend,
     pressedScale: 0.96,
   })
-  useAccessibility(sendRef, 'Enviar mensaje', 'button', !sendDisabled, false, handleSend, 'assistant-send')
+  useAccessibility(
+    sendRef,
+    busy ? 'Analizando con el modelo local' : 'Enviar mensaje',
+    'button',
+    !sendDisabled && !busy,
+    false,
+    handleSend,
+    'assistant-send',
+  )
 
   const shadow = safeBoxShadow([
     {
@@ -431,7 +530,7 @@ export function ChatComposer({
         <View
           ref={sendRef}
           gestureRecognizers={sendRecognizers}
-          isUserInteractionEnabled={!sendDisabled}
+          isUserInteractionEnabled={!sendDisabled && !busy}
           layout={{
             width: CHAT_BUTTON_SIZE,
             height: CHAT_BUTTON_SIZE,
@@ -439,16 +538,36 @@ export function ChatComposer({
             justifyContent: 'center',
           }}
           style={{
-            background: sendDisabled ? colors.surfaceContainer : colors.primary,
+            background: showBusy
+              ? colors.primary
+              : sendDisabled
+                ? colors.surfaceContainer
+                : colors.primary,
             cornerRadius: radii.full,
           }}
         >
-          <Icon
-            name="arrowUp"
-            resizeMode="contain"
-            layout={{ width: 20, height: 20 }}
-            style={{ tintColor: sendDisabled ? colors.onSurfaceVariant : colors.onPrimary }}
-          />
+          {showBusy ? (
+            <View
+              ref={busyIconRef}
+              layout={{ width: 20, height: 20, alignItems: 'center', justifyContent: 'center' }}
+            >
+              <Icon
+                name="sparkle"
+                resizeMode="contain"
+                layout={{ width: 20, height: 20 }}
+                style={{ tintColor: colors.onPrimary }}
+              />
+            </View>
+          ) : (
+            <Icon
+              name="arrowUp"
+              resizeMode="contain"
+              layout={{ width: 20, height: 20 }}
+              style={{
+                tintColor: sendDisabled ? colors.onSurfaceVariant : colors.onPrimary,
+              }}
+            />
+          )}
         </View>
       </View>
     </View>

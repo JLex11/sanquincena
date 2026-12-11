@@ -224,9 +224,9 @@ export function App() {
   return (
     <FinancialStoreProvider>
       <RecurrenceProvider>
-        <InboxProvider>
-          <ReceiptProvider>
-            <LocalModelProvider>
+        <LocalModelProvider>
+          <InboxProvider>
+            <ReceiptProvider>
               <AppKeyboardInsetProvider>
                 <ApplyTheme />
                 <QuickAddDataSync />
@@ -237,9 +237,9 @@ export function App() {
                 <LiveActivitySync />
                 <AppContent />
               </AppKeyboardInsetProvider>
-            </LocalModelProvider>
-          </ReceiptProvider>
-        </InboxProvider>
+            </ReceiptProvider>
+          </InboxProvider>
+        </LocalModelProvider>
       </RecurrenceProvider>
     </FinancialStoreProvider>
   )

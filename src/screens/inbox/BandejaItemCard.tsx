@@ -375,6 +375,7 @@ export function BandejaItemCard({
       return {
         affectsCash: false,
         allowDuplicate,
+        displayedResult: result,
         cardPurchase: {
           debtId: matchedCard.id,
           installmentsTotal,
@@ -385,6 +386,7 @@ export function BandejaItemCard({
       return {
         affectsCash,
         allowDuplicate,
+        displayedResult: result,
         cardPayment: {
           debtId: matchedCard.id,
         },
@@ -393,6 +395,7 @@ export function BandejaItemCard({
     return {
       affectsCash,
       allowDuplicate,
+      displayedResult: result,
       ...(matchedPocket !== undefined ? { pocketId: matchedPocket.id } : {}),
     }
   }

@@ -23,11 +23,13 @@ import {
   pruneInboxItems,
 } from '../domain/inbox/inboxItem'
 import { analyzeMessage } from '../domain/inbox/pipeline'
-import type { MessageEnvelope } from '../domain/inbox/types'
+import type { EngineResult, MessageEnvelope } from '../domain/inbox/types'
+import { applyInboxFallback, shouldFallbackInbox } from '../domain/localModel/inboxFallback'
 import { loadInboxDocument, saveInboxDocument } from '../storage/inboxRepository'
 import { createMMKVStore, type SyncKeyValueStore } from '../storage/kv'
 import { useAnchorDateISO, useTodayISO } from './financialSelectors'
 import { type InboxConfirmResult, registrationFromReceipt, useInboxActions } from './inboxActions'
+import { useLocalModel } from './LocalModelStore'
 import {
   findRegisteredDuplicate,
   type MovementRecord,
@@ -45,6 +47,8 @@ export interface IngestSummary {
 
 export interface InboxConfirmOptions {
   affectsCash?: boolean
+  /** Proposal displayed when the user pressed the confirmation button. */
+  displayedResult?: EngineResult
   /**
    * Pocket resolved by the UI from the message's account ending
    * (`matchPocketForObservation`); overrides the draft's default pocket for
@@ -136,6 +140,10 @@ function duplicateLabel(record: MovementRecord): string {
 export function InboxProvider({ children, store: propStore }: InboxProviderProps) {
   const todayISO = useTodayISO()
   const anchorDateISO = useAnchorDateISO()
+  const localModel = useLocalModel()
+  const localModelRef = useRef(localModel)
+  localModelRef.current = localModel
+  const fallbackQueueRef = useRef(Promise.resolve())
   const {
     confirm: confirmDraft,
     confirmCardPurchase,
@@ -155,16 +163,21 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
   const itemsRef = useRef<InboxItem[]>(items)
   const settingsRef = useRef<InboxSettings>(settings)
   const lastSeenRef = useRef<string | undefined>(lastSeenAtISO)
+  const mountedRef = useRef(false)
   itemsRef.current = items
   settingsRef.current = settings
   lastSeenRef.current = lastSeenAtISO
 
   useEffect(() => {
+    mountedRef.current = true
     const loadedDocument = loadInboxDocument(storeRef.current!)
     setItems(loadedDocument.items)
     setSettings(loadedDocument.settings)
     setLastSeenAtISO(loadedDocument.lastSeenAtISO)
     setLoaded(true)
+    return () => {
+      mountedRef.current = false
+    }
   }, [])
 
   const persist = useCallback(
@@ -190,11 +203,73 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
     [],
   )
 
+  const enrichReview = useCallback(
+    async (item: InboxItem, envelope: MessageEnvelope, todayISO: string) => {
+      const base = item.result
+      const model = localModelRef.current
+      if (
+        base.status !== 'review' ||
+        !mountedRef.current ||
+        !model.enabled ||
+        !model.status.installed ||
+        !itemsRef.current.includes(item)
+      ) {
+        return
+      }
+
+      const issuerHint =
+        typeof envelope.issuerHint === 'string' ? envelope.issuerHint : base.observation?.issuerId
+      const raw = await model.inferInbox(envelope.body, todayISO, issuerHint).catch(() => 'error')
+      if (
+        !mountedRef.current ||
+        !localModelRef.current.enabled ||
+        !localModelRef.current.status.installed ||
+        !itemsRef.current.includes(item)
+      ) {
+        return
+      }
+
+      const result = raw === null ? null : applyInboxFallback(raw, envelope, base)
+      if (
+        result?.status !== 'review' ||
+        result.observation?.currency !== 'COP' ||
+        (base.reason === 'missing_merchant' && result.observation.merchant === undefined)
+      ) {
+        model.recordMiss({
+          task: 'INBOX',
+          text: envelope.body,
+          lexicalIntent: base.reason,
+          modelOutput: raw ?? 'null',
+          todayISO,
+        })
+        return
+      }
+
+      const enriched: InboxItem = {
+        ...item,
+        result,
+        strongKey: result.identity?.strongKey,
+        softKey: result.identity?.softKey,
+      }
+      const others = itemsRef.current.filter((entry) => entry !== item)
+      // A guessed identity alone must not merge or hide a captured message.
+      if (findInboxDuplicate(others, enriched, new Date().toISOString()) !== null) return
+      persist(
+        itemsRef.current.map((entry) => (entry === item ? enriched : entry)),
+        settingsRef.current,
+      )
+    },
+    [persist],
+  )
+
   const ingestEnvelopes = useCallback(
     (envelopes: readonly MessageEnvelope[]): IngestSummary => {
       const summary: IngestSummary = { added: 0, merged: 0, duplicates: 0, rejected: 0 }
       const createdAtISO = new Date().toISOString()
       let next = itemsRef.current
+      const model = localModelRef.current
+      const canInfer = model.enabled && model.status.installed
+      const reviews: { item: InboxItem; envelope: MessageEnvelope }[] = []
 
       for (const envelope of envelopes) {
         const result = analyzeMessage(envelope, { todayISO })
@@ -212,9 +287,11 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
         const duplicate = findInboxDuplicate(next, candidate, createdAtISO)
         if (duplicate !== null) {
           if (isOpenInboxItem(duplicate.item)) {
-            next = next.map((item) =>
-              item.id === duplicate.item.id ? mergeInboxItems(item, candidate) : item,
-            )
+            const merged = mergeInboxItems(duplicate.item, candidate)
+            next = next.map((item) => (item.id === duplicate.item.id ? merged : item))
+            if (canInfer && merged.result === result && shouldFallbackInbox(result, envelope)) {
+              reviews.push({ item: merged, envelope })
+            }
             summary.merged += 1
           } else {
             summary.duplicates += 1
@@ -223,15 +300,27 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
         }
 
         next = [candidate, ...next]
+        if (canInfer && shouldFallbackInbox(result, envelope)) {
+          reviews.push({ item: candidate, envelope })
+        }
         summary.added += 1
       }
 
       if (summary.added > 0 || summary.merged > 0) {
         persist(next, settingsRef.current)
       }
+      // Native intake drains its queue immediately. Persist the lexical review
+      // first, then infer one at a time so a burst does not exhaust the native timeout.
+      for (const { item, envelope } of reviews) {
+        fallbackQueueRef.current = fallbackQueueRef.current
+          .then(() => enrichReview(item, envelope, todayISO))
+          .catch(() => {
+            // Keep the saved lexical review if optional enrichment fails.
+          })
+      }
       return summary
     },
-    [persist, todayISO],
+    [enrichReview, persist, todayISO],
   )
 
   const confirm = useCallback(
@@ -239,6 +328,14 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
       const item = itemsRef.current.find((entry) => entry.id === itemId)
       if (item === undefined || !isOpenInboxItem(item)) {
         return { ok: false, error: 'Este mensaje ya no está pendiente.' }
+      }
+      if (options?.displayedResult !== undefined && options.displayedResult !== item.result) {
+        const error = 'La sugerencia cambió. Revísala y vuelve a confirmar.'
+        persist(
+          itemsRef.current.map((entry) => (entry === item ? { ...entry, error } : entry)),
+          settingsRef.current,
+        )
+        return { ok: false, error }
       }
 
       const details = movementDetailsFor(item)

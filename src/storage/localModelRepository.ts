@@ -3,6 +3,10 @@ import type { SyncKeyValueStore } from './kv'
 export const LOCAL_MODEL_KEY = 'sanquincena:local_model'
 export const LOCAL_MODEL_MMKV_ID = 'sanquincena.localmodel'
 export const LOCAL_MODEL_SCHEMA_VERSION = 1 as const
+export const DEFAULT_LOCAL_MODEL_URL =
+  'https://github.com/JLex11/sanquincena/releases/download/local-model-v2/sanquincena-gemma3-270m-v2-q8_0.gguf'
+export const DEFAULT_LOCAL_MODEL_SHA256 =
+  'a041484d33352c5c751e4ea597d6ba2e0192a1ceec6e15fb2f15e1000cb4ba11'
 
 export interface LocalModelSettings {
   enabled: boolean
@@ -20,8 +24,8 @@ export interface LocalModelDocument {
 export function createDefaultLocalModelSettings(): LocalModelSettings {
   return {
     enabled: false,
-    modelUrl: '',
-    expectedSha256: '',
+    modelUrl: DEFAULT_LOCAL_MODEL_URL,
+    expectedSha256: DEFAULT_LOCAL_MODEL_SHA256,
   }
 }
 
@@ -39,10 +43,16 @@ function normalizeString(value: unknown): string {
 export function normalizeLocalModelSettings(value: unknown): LocalModelSettings {
   if (value === null || typeof value !== 'object') return createDefaultLocalModelSettings()
   const settings = value as Record<string, unknown>
+  const modelUrl = normalizeString(settings.modelUrl)
+  const expectedSha256 = normalizeString(settings.expectedSha256)
+  if (modelUrl === '' && expectedSha256 === '') {
+    return { ...createDefaultLocalModelSettings(), enabled: settings.enabled === true }
+  }
   return {
     enabled: settings.enabled === true,
-    modelUrl: normalizeString(settings.modelUrl),
-    expectedSha256: normalizeString(settings.expectedSha256),
+    modelUrl,
+    expectedSha256:
+      modelUrl === DEFAULT_LOCAL_MODEL_URL ? DEFAULT_LOCAL_MODEL_SHA256 : expectedSha256,
   }
 }
 

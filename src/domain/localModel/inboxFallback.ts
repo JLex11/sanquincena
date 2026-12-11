@@ -1,7 +1,9 @@
 import { identityFor } from '../inbox/dedupe'
+import { detectDirection } from '../inbox/direction'
 import { foldMessage } from '../inbox/fold'
 import { draftFor } from '../inbox/interpret'
 import { detectIssuer } from '../inbox/issuers/index'
+import { currencyForBankMessage } from '../inbox/pipeline'
 import type {
   EngineResult,
   EngineWarning,
@@ -19,8 +21,13 @@ const FALLBACK_REASONS: ReadonlySet<ReviewReason> = new Set<ReviewReason>([
 ])
 
 /** True only for review results the local model is meant to rescue. */
-export function shouldFallbackInbox(result: EngineResult): boolean {
-  return result.status === 'review' && FALLBACK_REASONS.has(result.reason)
+export function shouldFallbackInbox(result: EngineResult, envelope: MessageEnvelope): boolean {
+  if (result.status !== 'review' || !FALLBACK_REASONS.has(result.reason)) return false
+  // The lexical pipeline can return an incomplete review before building its observation.
+  const text = foldMessage(envelope.body)
+  const type = result.observation?.type ?? detectDirection(text)?.type
+  const currency = result.observation?.currency ?? currencyForBankMessage(text)
+  return type !== 'card_payment' && type !== 'transfer_out' && currency === 'COP'
 }
 
 function receivedDate(envelope: MessageEnvelope, fallback?: string): string {
@@ -38,6 +45,8 @@ function fallbackReason(
   merchant: string | undefined,
   type: string,
 ): ReviewReason {
+  if (type === 'card_payment') return 'card_payment'
+  if (type === 'transfer_out') return 'external_transfer'
   if (baseResult.status === 'review') return baseResult.reason
   if (merchant === undefined && (type === 'purchase' || type === 'refund')) {
     return 'missing_merchant'
@@ -147,7 +156,7 @@ export function applyInboxFallback(
   return {
     status: 'review',
     observation,
-    draft,
+    ...(data.type !== 'card_payment' ? { draft } : {}),
     reason: fallbackReason(baseResult, merchant, data.type),
     confidence: LOCAL_MODEL_FALLBACK_CONFIDENCE,
     identity,

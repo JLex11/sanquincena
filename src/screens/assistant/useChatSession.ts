@@ -1,6 +1,7 @@
 import type { TextInputRef } from 'nitro-ui-renderer'
 import type { RefObject } from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { detectForeignCurrency } from '../../domain/chat/foreignCurrency'
 import { type Interpretation, interpretChatMessage } from '../../domain/chat/interpret'
 import { buildAnswer } from '../../domain/chat/query/engine'
 import type {
@@ -48,7 +49,11 @@ import {
   unavailableIntentCopy,
 } from './chatSessionCopy'
 import type { AssistantTurn, ChatHistoryBlock } from './chatSessionTypes'
-import { type ChatCardFlight } from './components/chatLayout'
+import {
+  amountScaleVariantAmounts,
+  type ChatCardFlight,
+  hasDuplicateWarning,
+} from './components/chatLayout'
 import { movementCardModel } from './components/movementCard'
 
 export { hasUsefulParse, missingSlotCopy } from './chatSessionCopy'
@@ -66,6 +71,20 @@ export interface ChatSession {
   alternatives: ChatCandidate[]
   canCommit: boolean
   missing: ChatSlot[]
+  /** True while the on-device model is inferring after send. */
+  localInferring: boolean
+  /** The current preview was produced by the on-device model. */
+  localOrigin: boolean
+  /** Live warning after the send arrow hit a duplicate/amount gate. */
+  gateNotice: GateNotice | null
+  /** Input mentions a foreign currency; the chat only registers COP. */
+  foreignCurrency: boolean
+  /** Retries the failed registration behind an error note turn. */
+  retryNote: (turnId: string) => void
+  /** Records an explicit amount-scale chip pick for a candidate. */
+  pickAmount: (candidate: ChatCandidate, amount: number) => void
+  /** The chip amount picked for this candidate, if any. */
+  amountPickFor: (candidate: ChatCandidate) => number | undefined
   hasUsefulParse: boolean
   commit: (candidate?: ChatCandidate, enterFrom?: ChatCardFlight) => void
   commitBatch: (
@@ -145,6 +164,69 @@ function isUsefulLocalInterpretation(interpretation: Interpretation): boolean {
   if (isExecutableChatCandidate(interpretation.candidates[0])) return true
   if (interpretation.answer !== undefined && interpretation.query !== undefined) return true
   return interpretation.parsed.handoff !== undefined
+}
+
+/** Live dock warning after the send arrow hit a commit gate. */
+export interface GateNotice {
+  kind: 'duplicate' | 'ambiguous'
+  title: string
+  body: string
+}
+
+/** Why a candidate must not execute on a bare send, per independent gate. */
+function gateKindsFor(candidate: ChatCandidate): GateNotice['kind'][] {
+  const kinds: GateNotice['kind'][] = []
+  if (hasDuplicateWarning(candidate)) kinds.push('duplicate')
+  if (
+    candidate.intent === 'create_movement' &&
+    candidate.draft.ambiguousAmount &&
+    candidate.draft.amount !== undefined
+  ) {
+    kinds.push('ambiguous')
+  }
+  return kinds
+}
+
+/** Stable suggestion identity shared with SuggestionCard's reset key. */
+function suggestionKeyFor(candidate: ChatCandidate): string {
+  return (
+    candidate.intent + '|' + (candidate.draft.amount ?? '') + '|' + (candidate.draft.title ?? '')
+  )
+}
+
+/** A candidate carrying an explicit chip pick: amount is no longer ambiguous. */
+function applyAmountPick(candidate: ChatCandidate, pick: number): ChatCandidate {
+  return { ...candidate, draft: { ...candidate.draft, amount: pick, ambiguousAmount: false } }
+}
+
+/** Identity of a gate arming: same text + candidate + kind cannot re-arm. */
+function gateKeyFor(text: string, candidate: ChatCandidate, kind: GateNotice['kind']): string {
+  return suggestionKeyFor(candidate) + '|' + text + '|' + kind
+}
+
+/** Dock copy for a first bare-send tap stopped by a gate. */
+function noticeForGate(kind: GateNotice['kind'], candidate: ChatCandidate): GateNotice {
+  if (kind === 'duplicate') {
+    return {
+      kind,
+      title: 'Posible duplicado',
+      body: 'Ya existe un movimiento igual. Toca Enviar de nuevo para registrarlo de todos modos.',
+    }
+  }
+  const amounts = amountScaleVariantAmounts(candidate.draft)
+  const preferred = candidate.draft.amount ?? 0
+  return {
+    kind,
+    title: 'Monto ambiguo',
+    body:
+      amounts.length > 1
+        ? 'Elige el monto en la tarjeta: ' +
+          amounts.map((amount) => formatCOP(amount)).join(' o ') +
+          '. Toca Enviar de nuevo para usar ' +
+          formatCOP(preferred) +
+          '.'
+        : 'Toca Enviar de nuevo para registrarlo de todos modos.',
+  }
 }
 
 export function useChatSession(options?: {
@@ -233,6 +315,13 @@ export function useChatSession(options?: {
   const [turns, setTurns] = useState<AssistantTurn[]>(() => initialTurnsRef.current ?? [])
   const [interpretation, setInterpretation] = useState<Interpretation | null>(null)
   const [bankResult, setBankResult] = useState<EngineResult | null>(null)
+  const [localInferring, setLocalInferring] = useState(false)
+  const [localPreview, setLocalPreview] = useState<{
+    text: string
+    interpretation: Interpretation
+  } | null>(null)
+  const [gateNotice, setGateNotice] = useState<GateNotice | null>(null)
+  const [amountPicks, setAmountPicks] = useState<Record<string, number>>({})
   const [historyBlocks, setHistoryBlocks] = useState<ChatHistoryBlock[]>([])
   const [shownHistoryIds, setShownHistoryIds] = useState<string[]>([])
   const shownHistoryIdsRef = useRef<string[]>([])
@@ -251,17 +340,66 @@ export function useChatSession(options?: {
   const topCandidateRef = useRef<ChatCandidate | undefined>(undefined)
   const transferFromHandoffRef = useRef<ChatSession['transferFromHandoff'] | null>(null)
   const committedTextRef = useRef<string | null>(null)
+  /** In-flight local inference text; editing the input invalidates it. */
+  const localPendingTextRef = useRef<string | null>(null)
+  const localPreviewRef = useRef<{ text: string; interpretation: Interpretation } | null>(null)
+  /** Gate keys already armed by a first bare-send tap (duplicate/ambiguous). */
+  const armedGateKeysRef = useRef<Set<string>>(new Set())
+  /** Failed registrations that an error note can retry, by note turn id. */
+  const retryByTurnRef = useRef<Map<string, { candidate: ChatCandidate; text: string }>>(new Map())
+  /** Amount-scale picks by suggestion key, shared by cards and bare send. */
+  const amountPicksRef = useRef<Record<string, number>>({})
   /** Skips the mount save and the save that follows a conversation load. */
   const skipNextSaveRef = useRef(false)
   const savedTurnsRef = useRef<AssistantTurn[] | null>(null)
   const input = rawInput
   const setInput = useCallback((nextText: string) => {
     committedTextRef.current = null
+    armedGateKeysRef.current.clear()
+    setGateNotice(null)
+    if (localPreviewRef.current !== null) {
+      localPreviewRef.current = null
+      setLocalPreview(null)
+    }
+    // Editing away from the inferred text cancels the pending answer: the
+    // spinner stops now instead of landing silently when it resolves.
+    if (localPendingTextRef.current !== null && localPendingTextRef.current !== nextText) {
+      localRequestRef.current += 1
+      localPendingTextRef.current = null
+      setLocalInferring(false)
+    }
     setRawInput(nextText)
   }, [])
+
+  /** Local-model preview kept in state + ref so stable callbacks can read it. */
+  const setLocalPreviewState = useCallback(
+    (next: { text: string; interpretation: Interpretation } | null) => {
+      localPreviewRef.current = next
+      setLocalPreview(next)
+    },
+    [],
+  )
+
+  /**
+   * Records an explicit amount-scale pick so the card, the send arrow and
+   * «Registrar todos» all commit the amount the person actually chose.
+   */
+  const pickAmount = useCallback((candidate: ChatCandidate, amount: number) => {
+    const key = suggestionKeyFor(candidate)
+    amountPicksRef.current = { ...amountPicksRef.current, [key]: amount }
+    setAmountPicks(amountPicksRef.current)
+    setGateNotice(null)
+    for (const armedKey of [...armedGateKeysRef.current]) {
+      if (armedKey.endsWith('|ambiguous')) armedGateKeysRef.current.delete(armedKey)
+    }
+  }, [])
+
+  const amountPickFor = useCallback(
+    (candidate: ChatCandidate) => amountPicksRef.current[suggestionKeyFor(candidate)],
+    [],
+  )
   turnsRef.current = turns
   inputValueRef.current = input
-  interpretationRef.current = interpretation
   stateRevisionRef.current = stateRevision
 
   const nextTurnId = useCallback(() => `turn-${turnPrefixRef.current}-${++turnCounter.current}`, [])
@@ -324,8 +462,14 @@ export function useChatSession(options?: {
     return () => clearTimeout(timer)
   }, [input, interpretNow])
 
-  const isChained = (interpretation?.steps?.length ?? 0) >= 2
-  const visibleCandidates: ChatCandidate[] = interpretation?.candidates ?? []
+  // A local-model preview for the current text wins over the lexical
+  // interpretation: the dock must confirm it like any other candidate.
+  const localPreviewValid =
+    localPreview !== null && localPreview.text === input.trim() ? localPreview : null
+  const effectiveInterpretation = localPreviewValid?.interpretation ?? interpretation
+  interpretationRef.current = effectiveInterpretation
+  const isChained = (effectiveInterpretation?.steps?.length ?? 0) >= 2
+  const visibleCandidates: ChatCandidate[] = effectiveInterpretation?.candidates ?? []
   const batchCandidates: ChatCandidate[] = isChained
     ? visibleCandidates.filter(
         (candidate) =>
@@ -337,30 +481,32 @@ export function useChatSession(options?: {
   topCandidateRef.current = topCandidate
   const alternatives = hasBatch ? [] : visibleCandidates.slice(1)
   // Without a candidate the parsed slots are the real missing ones.
-  const missing = topCandidate?.missing ?? interpretation?.parsed.missing ?? []
+  const missing = topCandidate?.missing ?? effectiveInterpretation?.parsed.missing ?? []
   const canCommit =
     hasBatch ||
     Boolean(topCandidate && topCandidate.score >= EXECUTION_SCORE_THRESHOLD && missing.length === 0)
-  const usefulParse = interpretation ? hasUsefulParse(interpretation.parsed, input) : false
+  const usefulParse = effectiveInterpretation
+    ? hasUsefulParse(effectiveInterpretation.parsed, input)
+    : false
+  const foreignCurrency = detectForeignCurrency(input)
 
   const appendPair = useCallback(
-    (userText: string, toResultTurn: (id: string) => AssistantTurn) => {
+    (
+      userText: string,
+      toResultTurn: (id: string) => AssistantTurn,
+      retryCandidate?: ChatCandidate,
+    ) => {
       const userTurn: AssistantTurn = {
         id: nextTurnId(),
         kind: 'user',
         text: userText,
       }
-      const resultTurn = toResultTurn(nextTurnId())
+      let resultTurn = toResultTurn(nextTurnId())
+      if (retryCandidate !== undefined && resultTurn.kind === 'note') {
+        retryByTurnRef.current.set(resultTurn.id, { candidate: retryCandidate, text: userText })
+        resultTurn = { ...resultTurn, retryable: true }
+      }
       setTurns((prev) => [...prev, userTurn, resultTurn].slice(-MAX_CONVERSATION_TURNS))
-    },
-    [nextTurnId],
-  )
-
-  /** User message only; the result turn arrives later (async local fallback). */
-  const appendUserTurn = useCallback(
-    (text: string) => {
-      const turn: AssistantTurn = { id: nextTurnId(), kind: 'user', text }
-      setTurns((prev) => [...prev, turn].slice(-MAX_CONVERSATION_TURNS))
     },
     [nextTurnId],
   )
@@ -439,45 +585,17 @@ export function useChatSession(options?: {
   }, [])
 
   /**
-   * Renders a validated local-model interpretation with the same turn shapes
-   * as the lexical send flow. Returns false when there is nothing to show.
+   * Applies a validated local-model interpretation. Money-moving results
+   * (new movement, mark-paid, transfer/debt handoffs) become a dock preview
+   * awaiting explicit confirmation — never an auto-registration. Queries
+   * answer directly, exactly like the lexical path. Returns false when
+   * there is nothing to show.
    */
   const applyLocalInterpretation = useCallback(
     (text: string, fallback: Interpretation): boolean => {
       const top = fallback.candidates[0]
       if (isExecutableChatCandidate(top)) {
-        const chosen = top
-        if (committedTextRef.current === text) return true
-        committedTextRef.current = text
-
-        const result = execute(chosen)
-        const receipt = result.receipt
-        if (result.ok && receipt) {
-          lastQueryRef.current = null
-          appendPair(text, (id) => ({
-            id,
-            kind: 'receipt',
-            receipt,
-            label: chosen.label,
-            undone: false,
-            movement: movementCardModel(
-              chosen,
-              todayISORef.current,
-              activePockets(stateRef.current),
-            ),
-          }))
-        } else {
-          lastQueryRef.current = null
-          appendPair(text, (id) => ({
-            id,
-            kind: 'note',
-            tone: 'error',
-            title: 'No se pudo registrar',
-            body: result.error ?? 'Revisa los datos e inténtalo de nuevo.',
-          }))
-        }
-        setRawInput('')
-        setInterpretation(null)
+        setLocalPreviewState({ text, interpretation: fallback })
         focusInput()
         return true
       }
@@ -490,53 +608,15 @@ export function useChatSession(options?: {
         return true
       }
 
-      const handoff = fallback.parsed.handoff
-      if (handoff === undefined) return false
-
-      // A transfer with both endpoints is executable, exactly like the send
-      // arrow does for a lexical transfer handoff.
-      const transfer = transferFromHandoffRef.current
-      if (
-        handoff.intent === 'transfer_pockets' &&
-        transfer !== null &&
-        handoff.prefill.amount !== undefined &&
-        handoff.prefill.amount > 0 &&
-        handoff.prefill.to !== undefined
-      ) {
-        appendUserTurn(text)
-        transfer(handoff.prefill)
-        setInput('')
-        setInterpretation(null)
-        focusInput()
-        return true
-      }
-
-      const copy =
-        handoff.intent === 'create_debt'
-          ? {
-              title: 'Deuda detectada',
-              body: `${handoff.label}. Ábrela desde Deudas para completarla.`,
-            }
-          : handoff.intent === 'create_receivable'
-            ? {
-                title: 'Por cobrar detectado',
-                body: `${handoff.label}. Ábrelo desde Deudas → Por cobrar para completarlo.`,
-              }
-            : {
-                title: 'Transferencia detectada',
-                body: `${handoff.label}. Indica el monto y los bolsillos para transferir.`,
-              }
-      appendPair(text, (id) => ({ id, kind: 'note', title: copy.title, body: copy.body }))
-      setInput('')
-      setInterpretation(null)
+      if (fallback.parsed.handoff === undefined) return false
+      // Debt, receivable and transfer handoffs render the same HandoffCard
+      // as lexical ones, so the form prefill and destination pickers apply.
+      setLocalPreviewState({ text, interpretation: fallback })
       focusInput()
       return true
     },
-    [appendAnswerPair, appendPair, appendUserTurn, execute, focusInput, setInput],
+    [appendAnswerPair, focusInput, setInput, setLocalPreviewState],
   )
-
-  const localPendingTextRef = useRef<string | null>(null)
-
   /**
    * Opt-in last resort: asks the on-device model only when the lexical engine
    * produced nothing executable, and only on send. Never on keystrokes.
@@ -545,6 +625,8 @@ export function useChatSession(options?: {
     (text: string, current: Interpretation, onLexicalFallback: () => void): boolean => {
       const model = localModelRef.current
       if (text === '' || !model.enabled || !model.status.installed) return false
+      // A foreign-currency amount must never become a COP movement draft.
+      if (detectForeignCurrency(text)) return false
       if (!shouldFallbackChat(current)) return false
       // Deduplicate rapid double-taps on Send while an inference for the same
       // text is already queued/running on the single native FIFO thread.
@@ -553,6 +635,8 @@ export function useChatSession(options?: {
       const requestId = localRequestRef.current + 1
       localRequestRef.current = requestId
       localPendingTextRef.current = text
+      setLocalPreviewState(null)
+      setLocalInferring(true)
       const pocketNames = activePockets(stateRef.current).map((pocket) => pocket.name)
 
       let request: Promise<string | null>
@@ -560,12 +644,16 @@ export function useChatSession(options?: {
         request = model.inferChat(text, todayISORef.current, pocketNames)
       } catch {
         localPendingTextRef.current = null
+        setLocalInferring(false)
         return false
       }
 
       void request
         .then((rawJson) => {
-          if (requestId === localRequestRef.current) localPendingTextRef.current = null
+          if (requestId === localRequestRef.current) {
+            localPendingTextRef.current = null
+            if (mountedRef.current) setLocalInferring(false)
+          }
           if (!mountedRef.current || requestId !== localRequestRef.current) return
           // The user edited or cleared the message: the live preview belongs
           // to the new text, so a stale answer must not land in the chat.
@@ -592,7 +680,10 @@ export function useChatSession(options?: {
           if (!applyLocalInterpretation(text, fallback)) onLexicalFallback()
         })
         .catch(() => {
-          if (requestId === localRequestRef.current) localPendingTextRef.current = null
+          if (requestId === localRequestRef.current) {
+            localPendingTextRef.current = null
+            if (mountedRef.current) setLocalInferring(false)
+          }
           if (!mountedRef.current || requestId !== localRequestRef.current) return
           if (inputValueRef.current.trim() !== text) return
           model.recordMiss({
@@ -606,7 +697,7 @@ export function useChatSession(options?: {
         })
       return true
     },
-    [applyLocalInterpretation],
+    [applyLocalInterpretation, setLocalPreviewState],
   )
 
   // A payment updates the store asynchronously. Recompute the frozen answer on
@@ -662,7 +753,10 @@ export function useChatSession(options?: {
     setRawInput('')
     setInterpretation(null)
     setBankResult(null)
-  }, [])
+    setLocalPreviewState(null)
+    armedGateKeysRef.current.clear()
+    setGateNotice(null)
+  }, [setLocalPreviewState])
 
   const commitBatch = useCallback(
     (
@@ -676,7 +770,44 @@ export function useChatSession(options?: {
     ) => {
       if (candidates.length === 0) return
       const text = (options?.userText ?? inputValueRef.current).trim()
+      if (detectForeignCurrency(inputValueRef.current)) {
+        appendNote({
+          tone: 'warning',
+          title: 'Otra moneda',
+          body: 'Esto parece una cantidad en otra moneda y SanQuincena registra en COP. Escríbelo en pesos colombianos para registrarlo.',
+        })
+        focusInput()
+        return
+      }
       if (text !== '' && committedTextRef.current === text) return
+      const pickedItems = candidates.map((item) => {
+        const pick = amountPicksRef.current[suggestionKeyFor(item)]
+        return pick !== undefined && item.intent === 'create_movement'
+          ? applyAmountPick(item, pick)
+          : item
+      })
+      const gatedItem = pickedItems.find((item) =>
+        gateKindsFor(item).some(
+          (kind) => !armedGateKeysRef.current.has(gateKeyFor(text, item, kind)),
+        ),
+      )
+      if (gatedItem !== undefined) {
+        const kind =
+          gateKindsFor(gatedItem).find(
+            (candidateKind) =>
+              !armedGateKeysRef.current.has(gateKeyFor(text, gatedItem, candidateKind)),
+          ) ?? 'duplicate'
+        armedGateKeysRef.current.add(gateKeyFor(text, gatedItem, kind))
+        setGateNotice(noticeForGate(kind, gatedItem))
+        focusInput()
+        return
+      }
+      for (const item of pickedItems) {
+        for (const kind of gateKindsFor(item)) {
+          armedGateKeysRef.current.delete(gateKeyFor(text, item, kind))
+        }
+      }
+      setGateNotice(null)
       if (text !== '') committedTextRef.current = text
 
       const nextTurns: AssistantTurn[] = []
@@ -690,10 +821,15 @@ export function useChatSession(options?: {
 
       let anySucceeded = false
       for (const item of candidates) {
-        const effective: ChatCandidate =
-          options?.registerOnly && item.intent === 'create_movement'
-            ? { ...item, registrationMode: 'register' }
+        const pick = amountPicksRef.current[suggestionKeyFor(item)]
+        const picked =
+          pick !== undefined && item.intent === 'create_movement'
+            ? applyAmountPick(item, pick)
             : item
+        const effective: ChatCandidate =
+          options?.registerOnly && picked.intent === 'create_movement'
+            ? { ...picked, registrationMode: 'register' }
+            : picked
         const result = execute(effective)
         if (result.ok && result.receipt) {
           anySucceeded = true
@@ -710,12 +846,15 @@ export function useChatSession(options?: {
             ),
           })
         } else {
+          const noteId = nextTurnId()
+          retryByTurnRef.current.set(noteId, { candidate: effective, text })
           nextTurns.push({
-            id: nextTurnId(),
+            id: noteId,
             kind: 'note',
             tone: 'error',
             title: 'No se pudo registrar',
             body: result.error ?? 'Revisa los datos e inténtalo de nuevo.',
+            retryable: true,
           })
         }
       }
@@ -738,23 +877,36 @@ export function useChatSession(options?: {
       } else if (anySucceeded) {
         lastQueryRef.current = null
       }
+      if (!anySucceeded) {
+        // Nothing registered: the preserved text must stay retryable.
+        committedTextRef.current = null
+        armedGateKeysRef.current.clear()
+        setGateNotice(null)
+      }
 
       setTurns((prev) => [...prev, ...nextTurns].slice(-MAX_CONVERSATION_TURNS))
       if (anySucceeded) {
         setRawInput('')
         setInterpretation(null)
+        setLocalPreviewState(null)
+        armedGateKeysRef.current.clear()
       }
       focusInput()
     },
-    [execute, focusInput, nextTurnId, rememberQuery],
+    [appendNote, execute, focusInput, nextTurnId, rememberQuery, setLocalPreviewState],
   )
 
   const commit = useCallback(
     (candidate?: ChatCandidate, enterFrom?: ChatCardFlight) => {
       const text = inputValueRef.current.trim()
       if (text === '' && !candidate) return
+      if (localPendingTextRef.current !== null) return
 
-      const current = candidate ? null : interpretNow(text)
+      const preview =
+        localPreviewRef.current !== null && localPreviewRef.current.text === text
+          ? localPreviewRef.current
+          : null
+      const current = candidate ? null : (preview?.interpretation ?? interpretNow(text))
       if (!candidate && (current?.steps?.length ?? 0) >= 2) {
         const executable = (current?.candidates ?? []).filter(
           (item) => item.score >= EXECUTION_SCORE_THRESHOLD && item.missing.length === 0,
@@ -770,7 +922,19 @@ export function useChatSession(options?: {
       }
 
       const parsed = current?.parsed ?? interpretationRef.current?.parsed
-      const chosen = candidate ?? current?.candidates[0] ?? topCandidateRef.current
+      let chosen = candidate ?? current?.candidates[0] ?? topCandidateRef.current
+      // Foreign amounts may be queried, but never registered as COP.
+      const finishForeign = () => {
+        appendPair(text, (id) => ({
+          id,
+          kind: 'note',
+          tone: 'warning',
+          title: 'Otra moneda',
+          body: 'Esto parece una cantidad en otra moneda y SanQuincena registra en COP. Escríbelo en pesos colombianos para registrarlo.',
+        }))
+        focusInput()
+      }
+      const foreign = detectForeignCurrency(inputValueRef.current)
 
       if (!chosen) {
         if (current?.answer && current.query) {
@@ -778,6 +942,11 @@ export function useChatSession(options?: {
           setInput('')
           setInterpretation(null)
           focusInput()
+          return
+        }
+
+        if (foreign) {
+          finishForeign()
           return
         }
 
@@ -808,9 +977,11 @@ export function useChatSession(options?: {
         return
       }
 
-      if (chosen.score < EXECUTION_SCORE_THRESHOLD || chosen.missing.length > 0) {
+      const chosenReady = chosen
+      if (chosenReady === undefined) return
+      if (chosenReady.score < EXECUTION_SCORE_THRESHOLD || chosenReady.missing.length > 0) {
         const finishMissing = () => {
-          const slot = chosen.missing[0]
+          const slot = chosenReady.missing[0]
           const copy = slot
             ? missingSlotCopy(slot)
             : {
@@ -826,15 +997,64 @@ export function useChatSession(options?: {
           }))
           focusInput()
         }
+        if (foreign) {
+          finishForeign()
+          return
+        }
         if (current !== null && startLocalFallback(text, current, finishMissing)) return
         finishMissing()
         return
       }
 
       if (text !== '' && committedTextRef.current === text) return
+      if (foreign) {
+        finishForeign()
+        return
+      }
+
+      if (candidate === undefined && chosenReady.intent === 'create_movement') {
+        const pick = amountPicksRef.current[suggestionKeyFor(chosenReady)]
+        if (pick !== undefined) {
+          const variant = (interpretationRef.current?.candidates ?? []).find(
+            (item) =>
+              item.intent === 'create_movement' &&
+              item.draft.amount === pick &&
+              item.draft.kind === chosenReady.draft.kind &&
+              item.draft.frequency === chosenReady.draft.frequency &&
+              item.draft.title === chosenReady.draft.title &&
+              item.draft.category === chosenReady.draft.category &&
+              item.draft.startDateISO === chosenReady.draft.startDateISO &&
+              item.draft.pocketId === chosenReady.draft.pocketId,
+          )
+          chosen =
+            variant !== undefined
+              ? { ...variant, draft: { ...variant.draft, ambiguousAmount: false } }
+              : applyAmountPick(chosenReady, pick)
+        }
+      }
+
+      const executableChosen: ChatCandidate = chosenReady
+
+      // The card arms these gates itself; the bare send arrow must too.
+      // Duplicate and amount are independent gates: each arms separately.
+      if (candidate === undefined) {
+        for (const kind of gateKindsFor(executableChosen)) {
+          const key = gateKeyFor(text, executableChosen, kind)
+          if (!armedGateKeysRef.current.has(key)) {
+            armedGateKeysRef.current.add(key)
+            setGateNotice(noticeForGate(kind, executableChosen))
+            focusInput()
+            return
+          }
+        }
+        for (const kind of gateKindsFor(executableChosen)) {
+          armedGateKeysRef.current.delete(gateKeyFor(text, executableChosen, kind))
+        }
+      }
+      setGateNotice(null)
       committedTextRef.current = text
 
-      const result = execute(chosen)
+      const result = execute(executableChosen)
       const receipt = result.receipt
 
       if (result.ok && receipt) {
@@ -843,26 +1063,39 @@ export function useChatSession(options?: {
           id,
           kind: 'receipt',
           receipt,
-          label: chosen.label,
+          label: executableChosen.label,
           undone: false,
-          movement: movementCardModel(chosen, todayISORef.current, activePockets(stateRef.current)),
+          movement: movementCardModel(
+            executableChosen,
+            todayISORef.current,
+            activePockets(stateRef.current),
+          ),
           ...(enterFrom !== undefined ? { enterFrom } : {}),
         }))
         setRawInput('')
         setInterpretation(null)
+        setLocalPreviewState(null)
+        armedGateKeysRef.current.clear()
         focusInput()
         return
       }
 
       lastQueryRef.current = null
-      appendPair(text, (id) => ({
-        id,
-        kind: 'note',
-        tone: 'error',
-        title: 'No se pudo registrar',
-        body: result.error ?? 'Inténtalo de nuevo.',
-      }))
-      setRawInput('')
+      // Keep the typed text (and any local preview) so it can be fixed and
+      // retried from the card or the error note's Reintentar action.
+      committedTextRef.current = null
+      appendPair(
+        text,
+        (id) => ({
+          id,
+          kind: 'note',
+          tone: 'error',
+          title: 'No se pudo registrar',
+          body: result.error ?? 'Inténtalo de nuevo.',
+        }),
+        executableChosen,
+      )
+      focusInput()
     },
     [
       appendAnswerPair,
@@ -872,8 +1105,60 @@ export function useChatSession(options?: {
       focusInput,
       interpretNow,
       setInput,
+      setLocalPreviewState,
       startLocalFallback,
     ],
+  )
+
+  /**
+   * Re-executes the candidate behind a failed-registration note without
+   * touching the current draft: the new attempt appends its own turn pair.
+   */
+  const retryNote = useCallback(
+    (turnId: string) => {
+      const failed = retryByTurnRef.current.get(turnId)
+      if (failed === undefined) return
+      // Never clobber an in-flight inference or the draft behind it; the
+      // retry stays available once the pending answer lands.
+      if (localPendingTextRef.current !== null) return
+      retryByTurnRef.current.delete(turnId)
+      setTurns((prev) =>
+        prev.map((turn) =>
+          turn.id === turnId && turn.kind === 'note' ? { ...turn, retryable: false } : turn,
+        ),
+      )
+      committedTextRef.current = null
+      const result = execute(failed.candidate)
+      const receipt = result.receipt
+      lastQueryRef.current = null
+      if (result.ok && receipt) {
+        appendPair(failed.text, (id) => ({
+          id,
+          kind: 'receipt',
+          receipt,
+          label: failed.candidate.label,
+          undone: false,
+          movement: movementCardModel(
+            failed.candidate,
+            todayISORef.current,
+            activePockets(stateRef.current),
+          ),
+        }))
+      } else {
+        appendPair(
+          failed.text,
+          (id) => ({
+            id,
+            kind: 'note',
+            tone: 'error',
+            title: 'No se pudo registrar',
+            body: result.error ?? 'Inténtalo de nuevo.',
+          }),
+          failed.candidate,
+        )
+      }
+    },
+    [appendPair, execute],
   )
 
   const respondSync = useCallback(
@@ -910,6 +1195,7 @@ export function useChatSession(options?: {
    */
   const respond = useCallback(
     (patch?: Partial<QuerySpec>, sourceQuery?: QuerySpec) => {
+      if (localPendingTextRef.current !== null) return
       if (patch === undefined) {
         const typed = inputValueRef.current.trim()
         const current = typed !== '' ? interpretNow(typed) : interpretationRef.current
@@ -1198,6 +1484,9 @@ export function useChatSession(options?: {
     queryHistoryRef.current = []
     pendingRefreshRef.current = null
     committedTextRef.current = null
+    retryByTurnRef.current.clear()
+    amountPicksRef.current = {}
+    setAmountPicks({})
     inputRef.current?.blur()
   }, [chatHistory.archiveActive, setInput])
 
@@ -1227,6 +1516,9 @@ export function useChatSession(options?: {
       queryHistoryRef.current = restored.history
       pendingRefreshRef.current = null
       committedTextRef.current = null
+      retryByTurnRef.current.clear()
+      amountPicksRef.current = {}
+      setAmountPicks({})
       return true
     },
     [buildAnswerWithBudgets, chatHistory.resumeArchived, setInput],
@@ -1243,13 +1535,20 @@ export function useChatSession(options?: {
     turns,
     input,
     setInput,
-    interpretation,
+    interpretation: effectiveInterpretation,
     bankResult,
     topCandidate,
     batchCandidates,
     alternatives,
     canCommit,
     missing,
+    localInferring,
+    localOrigin: localPreviewValid !== null,
+    gateNotice,
+    foreignCurrency,
+    retryNote,
+    pickAmount,
+    amountPickFor,
     hasUsefulParse: usefulParse,
     commit,
     commitBatch,
