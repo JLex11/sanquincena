@@ -81,6 +81,7 @@ import {
   YearProjectionContext,
 } from '../../state/financialSelectors'
 import { useScreenFocused } from '../../navigation/useScreenFocused'
+import { useInbox } from '../../state/InboxStore'
 import { useTheme } from '../../theme/tokens'
 
 function paydayCopy(daysUntil: number, nextPaydayISO: string): string {
@@ -754,6 +755,82 @@ function AlertCard({ onOpenPlan }: { onOpenPlan: () => void }) {
   )
 }
 
+function BandejaCard({ onOpen }: { onOpen: () => void }) {
+  const { unseenCount } = useInbox()
+  const { colors, radii, spacing, typography } = useTheme()
+  if (unseenCount <= 0) return null
+
+  const statusCopy =
+    unseenCount === 1 ? '1 mensaje sin leer' : `${unseenCount} mensajes sin leer`
+
+  return (
+    <Card
+      variant="surface"
+      padding={spacing.lg}
+      onPress={onOpen}
+      accessibilityLabel={`Bandeja. ${statusCopy}. Revisar mensajes.`}
+    >
+      <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+        <View
+          layout={{
+            width: 44,
+            height: 44,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+          style={{ background: colors.primaryContainer, cornerRadius: radii.lg }}
+        >
+          <Icon
+            name="mail"
+            layout={{ width: 22, height: 22 }}
+            style={{ tintColor: colors.primary }}
+          />
+        </View>
+        <View layout={{ flex: 1, gap: spacing.xxs }}>
+          <Text
+            color={colors.onSurface}
+            fontSize={typography.titleMd.fontSize}
+            lineHeight={typography.titleMd.lineHeight}
+            fontWeight={typography.titleMd.fontWeight}
+            numberOfLines={1}
+          >
+            Bandeja
+          </Text>
+          <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
+            <View
+              layout={{ width: 7, height: 7 }}
+              style={{ background: colors.primary, cornerRadius: radii.full }}
+            />
+            <Text
+              color={colors.onSurfaceVariant}
+              fontSize={typography.bodySm.fontSize}
+              lineHeight={typography.bodySm.lineHeight}
+            >
+              {statusCopy}
+            </Text>
+          </View>
+        </View>
+        <View
+          layout={{
+            width: 36,
+            height: 36,
+            alignItems: 'center',
+            justifyContent: 'center',
+            borderWidth: 1,
+          }}
+          style={{ cornerRadius: radii.full, borderColor: colors.outlineVariant }}
+        >
+          <Icon
+            name="arrow"
+            layout={{ width: 18, height: 18 }}
+            style={{ tintColor: colors.onSurfaceVariant }}
+          />
+        </View>
+      </View>
+    </Card>
+  )
+}
+
 function ReminderCard() {
   const rootNavigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const todayISO = useTodayISO()
@@ -989,6 +1066,7 @@ function HoyScreenContent() {
           ) : (
             <>
               <SafeToSpendCard />
+              <BandejaCard onOpen={() => rootNavigation.navigate('BandejaSheet')} />
               <UpcomingCard
                 onOpenPlan={openPlan}
                 onShareIncome={() => rootNavigation.navigate('PlanPrimaSheet')}

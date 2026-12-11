@@ -1,4 +1,5 @@
 import { Text, View } from 'nitro-ui-renderer'
+import { useEffect } from 'react'
 import { Icon } from '../../assets/icons'
 import { EmptyStateCard, SheetFormLayout } from '../../components/ui'
 import { isOpenInboxItem } from '../../domain/inbox/inboxItem'
@@ -13,7 +14,14 @@ export interface BandejaSheetProps {
 }
 
 export function BandejaSheet({ navigation }: BandejaSheetProps) {
-  const { items, settings, pendingCount, confirm, ignore, undo } = useInbox()
+  const { items, settings, pendingCount, unseenCount, markInboxSeen, confirm, ignore, undo } =
+    useInbox()
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: unseenCount is the deliberate trigger so arrivals while this sheet is open also mark seen; markInboxSeen itself is a no-op without new items.
+  useEffect(() => {
+    markInboxSeen()
+  }, [markInboxSeen, unseenCount])
+
   const state = useFinancialState()
   const { colors, spacing, typography } = useTheme()
 

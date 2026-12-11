@@ -16,6 +16,7 @@ import check_regular from './check-regular.svg'
 import clipboard_regular from './clipboard-regular.svg'
 import clock_regular from './clock-regular.svg'
 import credit_card_regular from './credit-card-regular.svg'
+import envelope_regular from './envelope-regular.svg'
 import gas_can_regular from './gas-can-regular.svg'
 import hand_coins_regular from './hand-coins-regular.svg'
 import image_regular from './image-regular.svg'
@@ -63,6 +64,7 @@ export const phosphorImages = {
   hoyTab: sun_regular,
   image: image_regular,
   loan: hand_coins_regular,
+  mail: envelope_regular,
   menu: list_regular,
   moon: moon_regular,
   moto: motorcycle_regular,

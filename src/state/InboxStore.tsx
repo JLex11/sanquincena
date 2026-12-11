@@ -10,6 +10,7 @@ import {
 } from 'react'
 import { formatCOP, formatSpanishDate } from '../domain/format'
 import {
+  countUnseenInboxItems,
   createDefaultInboxSettings,
   createInboxItem,
   findInboxDuplicate,
@@ -17,6 +18,7 @@ import {
   type InboxItem,
   type InboxSettings,
   isOpenInboxItem,
+  latestUnseenInboxItem,
   mergeInboxItems,
   pruneInboxItems,
 } from '../domain/inbox/inboxItem'
@@ -66,6 +68,12 @@ export interface InboxContextValue {
   settings: InboxSettings
   loaded: boolean
   pendingCount: number
+  /** Open items that arrived after the inbox was last opened. */
+  unseenCount: number
+  /** Newest unseen open item, for ambient surfaces like the Hoy card. */
+  latestUnseenItem: InboxItem | null
+  /** Marks every currently open item as seen (called when the inbox opens). */
+  markInboxSeen: () => void
   ingestEnvelopes: (envelopes: readonly MessageEnvelope[]) => IngestSummary
   confirm: (itemId: string, options?: InboxConfirmOptions) => InboxConfirmResult
   ignore: (itemId: string) => void
@@ -143,30 +151,44 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
   const [items, setItems] = useState<InboxItem[]>([])
   const [settings, setSettings] = useState<InboxSettings>(createDefaultInboxSettings)
   const [loaded, setLoaded] = useState(false)
+  const [lastSeenAtISO, setLastSeenAtISO] = useState<string | undefined>(undefined)
   const itemsRef = useRef<InboxItem[]>(items)
   const settingsRef = useRef<InboxSettings>(settings)
+  const lastSeenRef = useRef<string | undefined>(lastSeenAtISO)
   itemsRef.current = items
   settingsRef.current = settings
+  lastSeenRef.current = lastSeenAtISO
 
   useEffect(() => {
     const loadedDocument = loadInboxDocument(storeRef.current!)
     setItems(loadedDocument.items)
     setSettings(loadedDocument.settings)
+    setLastSeenAtISO(loadedDocument.lastSeenAtISO)
     setLoaded(true)
   }, [])
 
-  const persist = useCallback((nextItems: InboxItem[], nextSettings: InboxSettings) => {
-    const pruned = pruneInboxItems(nextItems, new Date().toISOString())
-    saveInboxDocument(storeRef.current!, {
-      schemaVersion: INBOX_SCHEMA_VERSION,
-      items: pruned,
-      settings: nextSettings,
-    })
-    itemsRef.current = pruned
-    settingsRef.current = nextSettings
-    setItems(pruned)
-    setSettings(nextSettings)
-  }, [])
+  const persist = useCallback(
+    (
+      nextItems: InboxItem[],
+      nextSettings: InboxSettings,
+      nextLastSeenAtISO: string | undefined = lastSeenRef.current,
+    ) => {
+      const pruned = pruneInboxItems(nextItems, new Date().toISOString())
+      saveInboxDocument(storeRef.current!, {
+        schemaVersion: INBOX_SCHEMA_VERSION,
+        items: pruned,
+        settings: nextSettings,
+        ...(nextLastSeenAtISO !== undefined ? { lastSeenAtISO: nextLastSeenAtISO } : {}),
+      })
+      itemsRef.current = pruned
+      settingsRef.current = nextSettings
+      lastSeenRef.current = nextLastSeenAtISO
+      setItems(pruned)
+      setSettings(nextSettings)
+      setLastSeenAtISO(nextLastSeenAtISO)
+    },
+    [],
+  )
 
   const ingestEnvelopes = useCallback(
     (envelopes: readonly MessageEnvelope[]): IngestSummary => {
@@ -455,12 +477,33 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
 
   const pendingCount = items.filter(isOpenInboxItem).length
 
+  const unseenCount = countUnseenInboxItems(items, lastSeenAtISO)
+  const latestUnseenItem = latestUnseenInboxItem(items, lastSeenAtISO)
+
+  const markInboxSeen = useCallback(() => {
+    // Advance the mark to the newest open item (not wall-clock now) so an
+    // item ingested in the same beat is never skipped unseen.
+    let newestOpenAtISO: string | undefined
+    for (const item of itemsRef.current) {
+      if (!isOpenInboxItem(item)) continue
+      if (newestOpenAtISO === undefined || item.createdAtISO > newestOpenAtISO) {
+        newestOpenAtISO = item.createdAtISO
+      }
+    }
+    if (newestOpenAtISO === undefined) return
+    if (lastSeenRef.current !== undefined && newestOpenAtISO <= lastSeenRef.current) return
+    persist(itemsRef.current, settingsRef.current, newestOpenAtISO)
+  }, [persist])
+
   const value = useMemo<InboxContextValue>(
     () => ({
       items,
       settings,
       loaded,
       pendingCount,
+      unseenCount,
+      latestUnseenItem,
+      markInboxSeen,
       ingestEnvelopes,
       confirm,
       ignore,
@@ -474,6 +517,9 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
       settings,
       loaded,
       pendingCount,
+      unseenCount,
+      latestUnseenItem,
+      markInboxSeen,
       ingestEnvelopes,
       confirm,
       ignore,
@@ -493,4 +539,9 @@ export function useInbox(): InboxContextValue {
     throw new Error('useInbox debe utilizarse dentro de un InboxProvider.')
   }
   return context
+}
+
+/** Nullable variant for ambient surfaces (the floating header dot) that may render without the provider. */
+export function useInboxOptional(): InboxContextValue | null {
+  return useContext(InboxContext)
 }

@@ -13,6 +13,8 @@ export interface InboxDocument {
   schemaVersion: 1
   items: InboxItem[]
   settings: InboxSettings
+  /** Newest inbox item the user has seen; absent until the inbox is opened. */
+  lastSeenAtISO?: string
 }
 
 export function emptyInboxDocument(): InboxDocument {
@@ -89,6 +91,11 @@ export function loadInboxDocument(store: SyncKeyValueStore): InboxDocument {
       schemaVersion: INBOX_SCHEMA_VERSION,
       items: parsed.items.filter(isInboxItem).map(normalizeItem),
       settings: normalizeSettings(parsed.settings),
+      ...(typeof parsed.lastSeenAtISO === 'string' &&
+      parsed.lastSeenAtISO !== '' &&
+      !Number.isNaN(Date.parse(parsed.lastSeenAtISO))
+        ? { lastSeenAtISO: parsed.lastSeenAtISO }
+        : {}),
     }
   } catch {
     return emptyInboxDocument()

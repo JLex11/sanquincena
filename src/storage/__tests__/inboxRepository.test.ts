@@ -367,4 +367,44 @@ describe('inboxRepository', () => {
       smsCaptureEnabled: false,
     })
   })
+
+  test('round-trips the last-seen mark and tolerates legacy documents without it', () => {
+    const store = createMemoryStore()
+    saveInboxDocument(store, {
+      schemaVersion: INBOX_SCHEMA_VERSION,
+      items: [],
+      settings: createDefaultInboxSettings(),
+      lastSeenAtISO: '2026-12-05T12:00:00.000Z',
+    })
+    expect(loadInboxDocument(store).lastSeenAtISO).toBe('2026-12-05T12:00:00.000Z')
+
+    const legacy = createMemoryStore({
+      [INBOX_KEY]: JSON.stringify({
+        schemaVersion: INBOX_SCHEMA_VERSION,
+        items: [],
+        settings: createDefaultInboxSettings(),
+      }),
+    })
+    expect(loadInboxDocument(legacy).lastSeenAtISO).toBeUndefined()
+
+    const blank = createMemoryStore({
+      [INBOX_KEY]: JSON.stringify({
+        schemaVersion: INBOX_SCHEMA_VERSION,
+        items: [],
+        settings: createDefaultInboxSettings(),
+        lastSeenAtISO: '',
+      }),
+    })
+    expect(loadInboxDocument(blank).lastSeenAtISO).toBeUndefined()
+
+    const garbage = createMemoryStore({
+      [INBOX_KEY]: JSON.stringify({
+        schemaVersion: INBOX_SCHEMA_VERSION,
+        items: [],
+        settings: createDefaultInboxSettings(),
+        lastSeenAtISO: 'not-a-date',
+      }),
+    })
+    expect(loadInboxDocument(garbage).lastSeenAtISO).toBeUndefined()
+  })
 })

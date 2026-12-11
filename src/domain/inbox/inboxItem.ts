@@ -64,6 +64,43 @@ export function isOpenInboxItem(item: InboxItem): boolean {
   return item.status === 'pending' || item.status === 'review'
 }
 
+/**
+ * An open item is unseen when it arrived after the user last opened the
+ * inbox. Without a seen mark every open item counts as unseen, so the
+ * attention dot appears once right after this ships and clears on the
+ * first inbox visit. Merged items keep the original `createdAtISO`, so a
+ * duplicate arriving later never resurrects an already-seen item.
+ */
+export function isUnseenInboxItem(
+  item: InboxItem,
+  lastSeenAtISO: string | undefined,
+): boolean {
+  return (
+    isOpenInboxItem(item) &&
+    (lastSeenAtISO === undefined || item.createdAtISO > lastSeenAtISO)
+  )
+}
+
+export function countUnseenInboxItems(
+  items: readonly InboxItem[],
+  lastSeenAtISO: string | undefined,
+): number {
+  return items.filter((item) => isUnseenInboxItem(item, lastSeenAtISO)).length
+}
+
+/** Most recent unseen open item, or null when nothing is unseen. */
+export function latestUnseenInboxItem(
+  items: readonly InboxItem[],
+  lastSeenAtISO: string | undefined,
+): InboxItem | null {
+  let latest: InboxItem | null = null
+  for (const item of items) {
+    if (!isUnseenInboxItem(item, lastSeenAtISO)) continue
+    if (latest === null || item.createdAtISO > latest.createdAtISO) latest = item
+  }
+  return latest
+}
+
 function confidenceOf(item: InboxItem): number {
   return item.result.status === 'rejected' ? 0 : item.result.confidence
 }

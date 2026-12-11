@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { MovementDraft } from '../../chat/types'
 import {
+  countUnseenInboxItems,
   createInboxItem,
   findInboxDuplicate,
   INBOX_MAX_AGE_DAYS,
@@ -8,6 +9,8 @@ import {
   type InboxItem,
   type InboxStatus,
   isOpenInboxItem,
+  isUnseenInboxItem,
+  latestUnseenInboxItem,
   mergeInboxItems,
   previewFor,
   pruneInboxItems,
@@ -917,3 +920,34 @@ describe('pruneInboxItems', () => {
     expect(pruned.every(isOpenInboxItem)).toBe(true)
   })
 })
+
+describe('unseen inbox items', () => {
+  const seenAt = isoAgo(2 * DAY_MS)
+
+  test('counts every open item as unseen before the first inbox visit', () => {
+    const items = [
+      openItem('pending', isoAgo(DAY_MS)),
+      openItem('review', isoAgo(3 * DAY_MS), 'review'),
+      resolvedItem('registered', isoAgo(MINUTE_MS), isoAgo(MINUTE_MS)),
+    ]
+    expect(countUnseenInboxItems(items, undefined)).toBe(2)
+    expect(isUnseenInboxItem(items[2]!, undefined)).toBe(false)
+  })
+
+  test('only counts open items created after the seen mark', () => {
+    const items = [
+      openItem('before', isoAgo(3 * DAY_MS)),
+      openItem('at-mark', seenAt),
+      openItem('after', isoAgo(DAY_MS)),
+      openItem('after-review', isoAgo(MINUTE_MS), 'review'),
+    ]
+    expect(countUnseenInboxItems(items, seenAt)).toBe(2)
+    expect(latestUnseenInboxItem(items, seenAt)?.id).toBe('after-review')
+  })
+
+  test('returns null when nothing is unseen', () => {
+    const items = [openItem('before', isoAgo(3 * DAY_MS))]
+    expect(latestUnseenInboxItem(items, seenAt)).toBeNull()
+    expect(countUnseenInboxItems([], undefined)).toBe(0)
+  })
+});

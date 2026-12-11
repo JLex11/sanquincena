@@ -27,6 +27,7 @@ export const iconCatalog = {
   hoyTab: { sfSymbol: 'sun.max', phosphor: 'sun', weight: 'regular' },
   image: { sfSymbol: 'photo', phosphor: 'image', weight: 'regular' },
   loan: { sfSymbol: 'banknote', phosphor: 'hand-coins', weight: 'regular' },
+  mail: { sfSymbol: 'envelope', phosphor: 'envelope', weight: 'regular' },
   menu: { sfSymbol: 'line.3.horizontal', phosphor: 'list', weight: 'regular' },
   moon: { sfSymbol: 'moon', phosphor: 'moon', weight: 'regular' },
   movements: { sfSymbol: 'arrow.left.arrow.right', phosphor: 'swap', weight: 'regular' },

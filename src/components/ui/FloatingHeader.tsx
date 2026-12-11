@@ -1,8 +1,8 @@
 import { Platform } from 'nitro-ui-core'
 import { isLiquidGlassSupported, LiquidGlassView } from 'nitro-ui-glass'
 import { useNavigation, useRoute } from 'nitro-ui-navigation'
-import { Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { Text, useSafeAreaInsets, View, type ViewRef } from 'nitro-ui-renderer'
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Icon, type IconName } from '../../assets/icons'
 import type { ThemeMode } from '../../domain/types'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
@@ -11,6 +11,7 @@ import {
   useFinancialPreferences,
   useProfileName,
 } from '../../state/financialSelectors'
+import { useInboxOptional } from '../../state/InboxStore'
 import {
   hairlineBorderLayout,
   hairlineBorderStyle,
@@ -23,6 +24,7 @@ import { countFloatingHeaderActions, getFloatingHeaderTitleInsets } from './floa
 import { PopupMenu, PopupScrim, useMenuRowEntrance } from './PopupMenu'
 import { useAccessibility } from './useAccessibility'
 import { usePressFeedback } from './usePressFeedback'
+import { useValuePulse } from './useValuePulse'
 
 export const FLOATING_HEADER_BAR_HEIGHT = 44
 export const FLOATING_HEADER_TOP_GAP = 6
@@ -497,6 +499,126 @@ export interface FloatingHeaderTitleMenu {
   onSelect: (id: string) => void
 }
 
+const UNSEEN_DOT_SIZE = 8
+const UNSEEN_DOT_ENTER_SCALE = 0.82
+const UNSEEN_DOT_EXIT_SCALE = 0.8
+const UNSEEN_DOT_PULSE_SCALE = 1.12
+/** Animation plus one frame, matching the surface exit convention. */
+const UNSEEN_DOT_EXIT_MARGIN_MS = 30
+
+interface AnimatedUnseenDotProps {
+  visible: boolean
+  pulseValue: number
+}
+
+/**
+ * Decorative unread dot for the sidebar button: short spring entrance, one
+ * pulse when the count changes, and a short exit before unmounting.
+ * Absolutely positioned, so it never contributes layout.
+ */
+function AnimatedUnseenDot({ visible, pulseValue }: AnimatedUnseenDotProps) {
+  const { colors, radii, spacing, motion } = useTheme()
+  const [mounted, setMounted] = useState(visible)
+  const viewRef = useRef<ViewRef | null>(null)
+  const enteredRef = useRef(false)
+  const exitingRef = useRef(false)
+  const appearingRef = useRef(false)
+  const exitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useValuePulse(viewRef, {
+    value: pulseValue,
+    peakScale: UNSEEN_DOT_PULSE_SCALE,
+    enabled: mounted && visible && enteredRef.current,
+  })
+
+  useEffect(() => {
+    return () => {
+      if (exitTimerRef.current !== null) clearTimeout(exitTimerRef.current)
+    }
+  }, [])
+
+  useLayoutEffect(() => {
+    const view = viewRef.current
+
+    if (!visible) {
+      if (!mounted || !view) return
+      exitingRef.current = true
+      enteredRef.current = false
+      view
+        .animate(motion.surfaceExit, motion.curve, () => {
+          view.setScale(UNSEEN_DOT_EXIT_SCALE, UNSEEN_DOT_EXIT_SCALE, 1)
+          view.opacity = 0
+        })
+        .startAnimation()
+      exitTimerRef.current = setTimeout(
+        () => {
+          exitTimerRef.current = null
+          exitingRef.current = false
+          setMounted(false)
+        },
+        motion.surfaceExit * 1000 + UNSEEN_DOT_EXIT_MARGIN_MS,
+      )
+      return
+    }
+
+    if (exitTimerRef.current !== null) {
+      clearTimeout(exitTimerRef.current)
+      exitTimerRef.current = null
+    }
+
+    if (!mounted) {
+      appearingRef.current = true
+      setMounted(true)
+      return
+    }
+
+    if (!view) return
+
+    if (!enteredRef.current) {
+      enteredRef.current = true
+      // A re-entry while the exit runs must continue from the current state.
+      if (exitingRef.current) {
+        exitingRef.current = false
+        view
+          .animateSpring(motion.stateChange, 0.85, () => {
+            view.setScale(1, 1, 1)
+            view.opacity = 1
+          })
+          .startAnimation()
+        return
+      }
+      // First paint at rest stays quiet; only a later appearance springs in.
+      if (!appearingRef.current) return
+      appearingRef.current = false
+      view.opacity = 0
+      view.setScale(UNSEEN_DOT_ENTER_SCALE, UNSEEN_DOT_ENTER_SCALE, 1)
+      view
+        .animateSpring(motion.stateChange, 0.85, () => {
+          view.setScale(1, 1, 1)
+          view.opacity = 1
+        })
+        .startAnimation()
+    }
+  }, [mounted, motion.curve, motion.stateChange, motion.surfaceExit, visible])
+
+  if (!mounted) return null
+
+  return (
+    <View
+      ref={viewRef}
+      isUserInteractionEnabled={false}
+      layout={{
+        position: 'absolute',
+        top: spacing.xxs,
+        right: spacing.xxs,
+        width: UNSEEN_DOT_SIZE,
+        height: UNSEEN_DOT_SIZE,
+      }}
+      style={{ background: colors.primary, cornerRadius: radii.full }}
+    />
+  )
+}
+
 export interface FloatingHeaderProps {
   title: string
   /** Actions at the top-left, rendered after the sidebar button when shown. */
@@ -524,6 +646,7 @@ export function FloatingHeader({
   const { setThemeMode } = useFinancialActions()
   const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const sidebar = useAppSidebar()
+  const unseenCount = useInboxOptional()?.unseenCount ?? 0
   const route = useRoute()
   const routeName = route.name
   // Without the provider there is nothing to open: hide the button entirely.
@@ -614,6 +737,13 @@ export function FloatingHeader({
     titleMenu?.onSelect(id)
   }
 
+  const unseenMessageLabel =
+    unseenCount === 1
+      ? '1 mensaje de bancos sin leer'
+      : `${unseenCount} mensajes de bancos sin leer`
+  const sidebarButtonLabel =
+    unseenCount > 0 ? `Abrir menú de páginas. ${unseenMessageLabel}` : 'Abrir menú de páginas'
+
   const titleMenuLabel = titleMenu
     ? `${titleMenu.accessibilityLabel}, ${titleMenuOpen ? 'menú abierto' : 'menú cerrado'}`
     : undefined
@@ -651,11 +781,20 @@ export function FloatingHeader({
           }}
         >
           {hasSidebarButton ? (
-            <FloatingIconButton
-              icon="menu"
-              accessibilityLabel="Abrir menú de páginas"
-              onPress={() => sidebar?.openSidebar()}
-            />
+            <View
+              layout={{
+                position: 'relative',
+                width: FLOATING_HEADER_BAR_HEIGHT,
+                height: FLOATING_HEADER_BAR_HEIGHT,
+              }}
+            >
+              <FloatingIconButton
+                icon="menu"
+                accessibilityLabel={sidebarButtonLabel}
+                onPress={() => sidebar?.openSidebar()}
+              />
+              <AnimatedUnseenDot visible={unseenCount > 0} pulseValue={unseenCount} />
+            </View>
           ) : null}
           {leftContent}
         </View>
