@@ -73,6 +73,46 @@ index 488f9a524a938d3a452fba0e9b4253ba7b8a9249..cb1c5ec375177aae4e5f3e60b2ef77fc
    private func finishCompositionIfNeeded(previousText: String) {
      if view.markedTextRange != nil {
        if compositionStartText == nil {
+@@ -83,9 +83,12 @@
+     isApplyingText = true
+     defer { isApplyingText = false }
+ 
++    let oldText = view.inputText
+     let selection = view.selectedTextRange
+-    let startOffset = caretOffset ?? selection.map { view.offset(from: view.beginningOfDocument, to: $0.start) }
+-    let endOffset = caretOffset ?? selection.map { view.offset(from: view.beginningOfDocument, to: $0.end) }
++    let rawStart = selection.map { view.offset(from: view.beginningOfDocument, to: $0.start) }
++    let rawEnd = selection.map { view.offset(from: view.beginningOfDocument, to: $0.end) }
++    let startOffset = caretOffset ?? rawStart.map { mapDigitCaret(oldText: oldText, newText: text, caretOffset: $0) }
++    let endOffset = caretOffset ?? rawEnd.map { mapDigitCaret(oldText: oldText, newText: text, caretOffset: $0) }
+     view.inputText = text
+     if let startOffset, let endOffset {
+       let length = text.utf16.count
+@@ -99,6 +102,24 @@
+     view.updatePlaceholder()
+   }
+ 
++  // Same digit-preserving caret remap as Android's replaceText: programmatic
++  // reformatting must keep the caret after the same digits, not the same index.
++  private func mapDigitCaret(oldText: String, newText: String, caretOffset: Int) -> Int {
++    guard caretOffset >= 0 else { return caretOffset }
++    let isDigit = { (ch: Character) in ch.isASCII && ch.isNumber }
++    let digitsOnly = { (s: String) in s.allSatisfy { isDigit($0) || $0 == "." } }
++    guard digitsOnly(oldText), digitsOnly(newText) else { return min(caretOffset, newText.utf16.count) }
++    let oldChars = Array(oldText)
++    let digitsBefore = oldChars.prefix(min(caretOffset, oldChars.count)).filter(isDigit).count
++    if digitsBefore == 0 { return 0 }
++    var seen = 0
++    for (index, ch) in newText.enumerated() where isDigit(ch) {
++      seen += 1
++      if seen == digitsBefore { return index + 1 }
++    }
++    return newText.utf16.count
++  }
++
+   private func acceptedText(text: String, proposedText: String) -> String {
+     guard let beforeTextChange else { return proposedText }
+     let edit = TextInputEdit(text: text, proposedText: proposedText)
 diff --git a/Sources/NitroUIRenderer/Gestures/HybridPanGestureRecognizer.swift b/Sources/NitroUIRenderer/Gestures/HybridPanGestureRecognizer.swift
 index 7567282bbf03850211f07537d65cbe02e24c97d8..e8045d2ec705f56c768e60975faf4292f94489e5 100644
 --- a/Sources/NitroUIRenderer/Gestures/HybridPanGestureRecognizer.swift
@@ -476,6 +516,57 @@ index dddd9caf2c9c9981fb8ea73f9e1edef44eea9aa6..99199b0d1a078f48f4cb98cb37b834d1
 +    else -> prefix + minOf(position - prefix, accepted.length - prefix - suffix)
 +  }.coerceIn(0, accepted.length)
 +}
+@@ -124,16 +124,17 @@
+   }
+ 
+   fun replaceText(value: String, caret: Int? = null) {
++    val previousText = text?.toString() ?: ""
+     val previousStart = selectionStart
+     val previousEnd = selectionEnd
+     applyingText = true
+     try {
+       setText(value)
+-      val start = caret ?: previousStart
+-      val end = caret ?: previousEnd
++      val start = caret ?: mapDigitCaret(previousText, value, previousStart)
++      val end = caret ?: mapDigitCaret(previousText, value, previousEnd)
+       if (start >= 0 && end >= 0) {
+-        val first = start.coerceAtMost(value.length)
+-        val last = end.coerceAtMost(value.length)
++        val first = minOf(start, end).coerceAtMost(value.length)
++        val last = maxOf(start, end).coerceAtMost(value.length)
+         setSelection(first, last)
+       }
+     } finally {
+@@ -141,6 +142,28 @@
+     }
+   }
+ 
++  // Programmatic reformatting (e.g. MoneyInput inserting thousands separators
++  // from JS) must keep the caret after the same digits, not at the same
++  // numeric index: preserving the index strands it before the last digit.
++  // Only digit/dot texts take this path; everything else keeps the index.
++  private fun mapDigitCaret(oldText: String, newText: String, caret: Int): Int {
++    if (caret < 0) return caret
++    val digitsOnly = { s: String -> s.all { it.isDigit() || it == '.' } }
++    if (!digitsOnly(oldText) || !digitsOnly(newText)) {
++      return caret.coerceAtMost(newText.length)
++    }
++    val digitsBefore = oldText.take(caret.coerceAtMost(oldText.length)).count { it.isDigit() }
++    if (digitsBefore == 0) return 0
++    var seen = 0
++    for ((index, ch) in newText.withIndex()) {
++      if (ch.isDigit()) {
++        seen++
++        if (seen == digitsBefore) return index + 1
++      }
++    }
++    return newText.length
++  }
++
+   override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection? {
+     val connection = super.onCreateInputConnection(outAttrs) ?: return null
+     return TextInputConnection(connection, this)
 diff --git a/android/src/main/java/com/margelo/nitro/renderer/TextInputConnection.kt b/android/src/main/java/com/margelo/nitro/renderer/TextInputConnection.kt
 index 6970ad139745fe5cddb1ff1b2ef0561688d12e23..cc867e69b3d46d2eb190a4fbffd9134d11520e27 100644
 --- a/android/src/main/java/com/margelo/nitro/renderer/TextInputConnection.kt
