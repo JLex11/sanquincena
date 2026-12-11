@@ -1,9 +1,12 @@
 import { describe, expect, test } from 'bun:test'
 import {
+  isInSidebarGestureExclusion,
+  movimientosCarouselExclusionBottom,
   shouldBeginSidebarClose,
   shouldBeginSidebarOpen,
   sidebarClosePreviewTranslationX,
   sidebarCloseProgress,
+  sidebarGestureStartY,
   sidebarOpenProgress,
 } from '../sidebarGesture'
 
@@ -41,6 +44,108 @@ describe('shouldBeginSidebarClose', () => {
   test('does not claim rightward motion or vertical scrolls', () => {
     expect(shouldBeginSidebarClose(12, 0, 400, 0)).toBe(false)
     expect(shouldBeginSidebarClose(-2, 9, 0, 300)).toBe(false)
+  })
+})
+
+describe('sidebarGestureStartY', () => {
+  test('reconstructs the touch start from the current MOVE location', () => {
+    // Android reports the current position: finger began at 200 and has
+    // since drifted up 12dp while moving right.
+    expect(sidebarGestureStartY(188, -12)).toBe(200)
+    expect(sidebarGestureStartY(212, 12)).toBe(200)
+    expect(sidebarGestureStartY(200, 0)).toBe(200)
+  })
+})
+
+describe('movimientosCarouselExclusionBottom', () => {
+  // Base lineHeights from theme/tokens.ts; scaling mirrors scaleTypography
+  // (rounded lineHeight * factor). Spacing mirrors the spacing tokens.
+  const typographyAtScale = (scale: number) => {
+    const lh = (lineHeight: number) => ({ lineHeight: Math.round(lineHeight * scale) })
+    return {
+      labelSm: lh(14),
+      labelMd: lh(16),
+      titleMd: lh(20),
+      bodySm: lh(16),
+      headlineMd: lh(24),
+      headlineLg: lh(28),
+    }
+  }
+  const spacing = { xxs: 2, xs: 4, sm: 8, md: 12, lg: 16 }
+
+  test('derives the zone bottom from the scaled typography', () => {
+    // Scale 1.0: header row 44 + gap 12 + carousel 197 (card 181 + padding
+    // 16) + 16 margin = 269.
+    expect(movimientosCarouselExclusionBottom(typographyAtScale(1), spacing)).toBe(269)
+    // Scale 1.2: header row 50 + gap 12 + carousel 213 (card 197 + padding
+    // 16) + 16 margin = 291. A fixed 269 would leave the last ~6dp of the
+    // cards (real bottom 275) outside the zone.
+    expect(movimientosCarouselExclusionBottom(typographyAtScale(1.2), spacing)).toBe(291)
+    // Scale 1.3 (the clamp ceiling): header row 54 + gap 12 + carousel 220
+    // (card 204 + padding 16) + 16 margin = 302.
+    expect(movimientosCarouselExclusionBottom(typographyAtScale(1.3), spacing)).toBe(302)
+  })
+})
+
+describe('isInSidebarGestureExclusion', () => {
+  // contentTop = safe-area inset + 64 (FloatingHeader content offset).
+  const contentTop = 88
+  // Zone bottom at font scale 1.0 (see movimientosCarouselExclusionBottom).
+  const carouselBottom = 269
+
+  test('covers the full pocket carousel on MovimientosHome, edges included', () => {
+    // Carousel bottom at rest is contentTop + 253; the zone adds 16dp below.
+    expect(
+      isInSidebarGestureExclusion('MovimientosHome', contentTop, contentTop, carouselBottom),
+    ).toBe(true)
+    expect(
+      isInSidebarGestureExclusion('MovimientosHome', contentTop + 253, contentTop, carouselBottom),
+    ).toBe(true)
+    expect(
+      isInSidebarGestureExclusion('MovimientosHome', contentTop + 269, contentTop, carouselBottom),
+    ).toBe(true)
+    expect(
+      isInSidebarGestureExclusion('MovimientosHome', contentTop + 270, contentTop, carouselBottom),
+    ).toBe(false)
+    expect(
+      isInSidebarGestureExclusion('MovimientosHome', contentTop - 1, contentTop, carouselBottom),
+    ).toBe(false)
+  })
+
+  test('keeps finger drift from carrying an in-zone start out of the zone', () => {
+    // Swipe starts just inside the carousel bottom edge but the finger has
+    // drifted 10dp further down by the time shouldBegin is asked: the raw
+    // location is past the zone, the reconstructed start is not.
+    const startY = sidebarGestureStartY(contentTop + 275, 10)
+    expect(isInSidebarGestureExclusion('MovimientosHome', startY, contentTop, carouselBottom)).toBe(
+      true,
+    )
+    // Same at the top edge: started at the zone top, drifted above it.
+    const topStartY = sidebarGestureStartY(contentTop - 8, -8)
+    expect(
+      isInSidebarGestureExclusion('MovimientosHome', topStartY, contentTop, carouselBottom),
+    ).toBe(true)
+  })
+
+  test('keeps the Plan chart zone unchanged', () => {
+    expect(
+      isInSidebarGestureExclusion('PlanHome', contentTop + 340, contentTop, carouselBottom),
+    ).toBe(true)
+    expect(
+      isInSidebarGestureExclusion('PlanHome', contentTop + 341, contentTop, carouselBottom),
+    ).toBe(false)
+  })
+
+  test('does not exclude other routes or unknown routes', () => {
+    expect(
+      isInSidebarGestureExclusion('HoyHome', contentTop + 100, contentTop, carouselBottom),
+    ).toBe(false)
+    expect(isInSidebarGestureExclusion(null, contentTop + 100, contentTop, carouselBottom)).toBe(
+      false,
+    )
+    expect(
+      isInSidebarGestureExclusion(undefined, contentTop + 100, contentTop, carouselBottom),
+    ).toBe(false)
   })
 })
 

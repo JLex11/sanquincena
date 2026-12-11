@@ -57,6 +57,123 @@ export function shouldBeginSidebarClose(
   return shouldBeginHorizontal(translationX, translationY, velocityX, velocityY, -1)
 }
 
+/**
+ * Start Y of the touch, reconstructed from the recognizer's current
+ * location minus its translation. On Android `locationInAttachedView()`
+ * returns the current ACTION_MOVE position, not where the finger went
+ * down, so a swipe that arcs upward/downward while crossing touchSlop
+ * reads a start displaced by that drift — enough to exit a gesture
+ * exclusion zone that the touch actually began inside (same trick as
+ * the Perfil pager's `isInsidePagerGestureZone`).
+ */
+export function sidebarGestureStartY(locationY: number, translationY: number): number {
+  return locationY - translationY
+}
+
+/** Line heights the pocket-carousel zone derivation needs (structural subset of the theme typography). */
+export interface CarouselZoneTypography {
+  readonly headlineMd: { readonly lineHeight: number }
+  readonly headlineLg: { readonly lineHeight: number }
+  readonly titleMd: { readonly lineHeight: number }
+  readonly bodySm: { readonly lineHeight: number }
+  readonly labelMd: { readonly lineHeight: number }
+  readonly labelSm: { readonly lineHeight: number }
+}
+
+/** Spacing steps the pocket-carousel zone derivation needs (structural subset of the theme spacing). */
+export interface CarouselZoneSpacing {
+  readonly xxs: number
+  readonly xs: number
+  readonly sm: number
+  readonly md: number
+  readonly lg: number
+}
+
+// Mirrors of the fixed geometry the derivation reads from other files —
+// keep in sync: Button sm minHeight (components/ui/Button.tsx), and the
+// pocket card budget constants (screens/movements/PocketCarousel.tsx:
+// PANEL_EDGE_INSET, PILL_VERTICAL_PADDING, CIRCLE_SIZE).
+const BUTTON_SM_MIN_HEIGHT = 44
+const PANEL_EDGE_INSET = 1
+const PILL_VERTICAL_PADDING = 3
+const CIRCLE_SIZE = 28
+/** Margin below the carousel included in its zone, so a swipe starting in
+ * the gap right under the cards still belongs to the carousel area. */
+const CAROUSEL_ZONE_BOTTOM_MARGIN = 16
+
+/**
+ * Bottom offset (from the FloatingHeader content top) of the MovimientosHome
+ * pocket-carousel exclusion zone: the "Bolsillos" header row + section gap
+ * + carousel height (card + sm padding top/bottom), plus a bottom margin.
+ * Derived from the live typography because both the header row and the
+ * card budget scale with the device font scale (clamped to 1.3): at scale
+ * 1.0 the bottom is 269, at 1.3 it is 302 — a fixed 269 left the last
+ * ~17dp of every card uncovered at large font scales. The card-budget
+ * half mirrors PocketCarousel's `cardHeight` computation: if that budget
+ * changes, mirror it here too.
+ */
+export function movimientosCarouselExclusionBottom(
+  typography: CarouselZoneTypography,
+  spacing: CarouselZoneSpacing,
+): number {
+  const headerRowHeight = Math.max(
+    BUTTON_SM_MIN_HEIGHT,
+    typography.headlineMd.lineHeight + spacing.xxs + typography.bodySm.lineHeight,
+  )
+  const headerHeight = Math.max(
+    typography.labelSm.lineHeight + PILL_VERTICAL_PADDING * 2 + 2,
+    typography.labelMd.lineHeight,
+  )
+  const footerHeight = Math.max(CIRCLE_SIZE, typography.bodySm.lineHeight)
+  const cardHeight =
+    Math.ceil(
+      PANEL_EDGE_INSET +
+        spacing.md +
+        headerHeight +
+        spacing.sm +
+        spacing.md * 2 +
+        typography.titleMd.lineHeight +
+        spacing.xxs +
+        typography.bodySm.lineHeight +
+        spacing.sm +
+        typography.headlineLg.lineHeight +
+        spacing.sm +
+        footerHeight,
+    ) + spacing.xs
+  const carouselHeight = cardHeight + spacing.sm * 2
+  return headerRowHeight + spacing.md + carouselHeight + CAROUSEL_ZONE_BOTTOM_MARGIN
+}
+
+/**
+ * Screen areas (offsets from the FloatingHeader content top) where a
+ * horizontal child owns the swipe and the sidebar open gesture must not
+ * claim it: the ancestor recognizer otherwise wins over horizontal
+ * children, so these zones are carved out in `gestureRecognizerShouldBegin`.
+ * PlanHome's chart block is a fixed 340dp zone; MovimientosHome's pocket
+ * carousel bottom is derived (see above) because it scales with font size.
+ *
+ * Known tradeoff: the zones are anchored to the screen, not to the
+ * (externally scrolling) lists that host the children. At rest they cover
+ * the child plus its margin exactly; once the outer list scrolls, the
+ * strip below the relocated child stays unarmed for the sidebar until the
+ * finger starts lower — the sidebar button always remains available.
+ */
+const PLAN_CHART_ZONE_BOTTOM = 340
+
+/** Whether a sidebar-open swipe starts inside a child-owned exclusion zone. */
+export function isInSidebarGestureExclusion(
+  route: string | null | undefined,
+  startY: number,
+  contentTop: number,
+  movimientosCarouselBottom: number,
+): boolean {
+  if (!route) return false
+  const offset = startY - contentTop
+  if (route === 'PlanHome') return offset >= 0 && offset <= PLAN_CHART_ZONE_BOTTOM
+  if (route === 'MovimientosHome') return offset >= 0 && offset <= movimientosCarouselBottom
+  return false
+}
+
 const clamp01 = (value: number) => Math.min(1, Math.max(0, value))
 
 /**

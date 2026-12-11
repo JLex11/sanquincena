@@ -530,16 +530,31 @@ export function PocketCarousel({
     dataSource.replaceData(items, pocketsChanged)
   }, [dataSource, items])
 
+  // A little breathing room inside the scroll area: cards never sit flush
+  // against the viewport edges (or the section gaps around them), and the
+  // padded strip above/below each card is still part of the carousel, so a
+  // swipe starting right at a card edge keeps scrolling it instead of
+  // falling through to whatever gesture owns the gaps. The container grows
+  // by the vertical padding so the cards keep their full height.
+  const carouselPadding = spacing.sm
+  const carouselHeight = cardHeight + carouselPadding * 2
+
   return (
-    <View layout={{ width: '100%', height: cardHeight }}>
+    <View layout={{ width: '100%', height: carouselHeight }}>
       <List
         dataSource={dataSource}
         renderers={renderers}
         horizontal
         estimatedItemSize={CARD_WIDTH + gap}
+        contentPadding={{
+          top: carouselPadding,
+          bottom: carouselPadding,
+          left: carouselPadding,
+          right: carouselPadding,
+        }}
         showsHorizontalScrollIndicator={false}
         showsVerticalScrollIndicator={false}
-        layout={{ flex: 0, flexShrink: 0, width: '100%', height: cardHeight }}
+        layout={{ flex: 0, flexShrink: 0, width: '100%', height: carouselHeight }}
       />
     </View>
   )

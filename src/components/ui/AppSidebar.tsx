@@ -66,10 +66,13 @@ import {
 } from '../../state/sidebarSummary'
 import { useTheme } from '../../theme/tokens'
 import {
+  isInSidebarGestureExclusion,
+  movimientosCarouselExclusionBottom,
   shouldBeginSidebarClose,
   shouldBeginSidebarOpen,
   sidebarClosePreviewTranslationX,
   sidebarCloseProgress,
+  sidebarGestureStartY,
   sidebarOpenProgress,
 } from './sidebarGesture'
 import { useAccessibility } from './useAccessibility'
@@ -172,6 +175,13 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
   motionRef.current = motion
   const insetsTopRef = useRef(insets.top)
   insetsTopRef.current = insets.top
+  // Live typography/spacing for gesture-zone math (the pocket carousel zone
+  // scales with the device font size); refs so the recognizer callback,
+  // registered once, always reads the current tokens.
+  const typographyRef = useRef(typography)
+  typographyRef.current = typography
+  const spacingRef = useRef(spacing)
+  spacingRef.current = spacing
   const panelRef = useRef<ViewRef | null>(null)
   const hostRef = useRef<ViewRef | null>(null)
   const backdropRef = useRef<ViewRef | null>(null)
@@ -571,13 +581,18 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
         if (!route || !SIDEBAR_GESTURE_ROUTES.includes(route)) return false
         // The ancestor recognizer wins over horizontal children, so swipes
         // starting on the chart (Plan) or the pocket carousel (Plata) belong
-        // to them. Everywhere else the gesture stays armed.
-        const startY = recognizer.locationInAttachedView().y
-        const contentTop = insetsTopRef.current + 64
-        if (route === 'PlanHome' && startY >= contentTop && startY <= contentTop + 340) return false
-        if (route === 'MovimientosHome' && startY >= contentTop && startY <= contentTop + 190)
-          return false
+        // to them. Everywhere else the gesture stays armed. The zone test
+        // runs on the reconstructed touch start: Android reports the
+        // current MOVE location here, and its drift could carry a swipe
+        // that began inside the zone past its top/bottom edge.
         const translation = recognizer.translation(view)
+        const startY = sidebarGestureStartY(recognizer.locationInAttachedView().y, translation.y)
+        const contentTop = insetsTopRef.current + 64
+        const carouselBottom = movimientosCarouselExclusionBottom(
+          typographyRef.current,
+          spacingRef.current,
+        )
+        if (isInSidebarGestureExclusion(route, startY, contentTop, carouselBottom)) return false
         const velocity = recognizer.velocity(view)
         return shouldBeginSidebarOpen(translation.x, translation.y, velocity.x, velocity.y)
       }
