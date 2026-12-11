@@ -11,6 +11,7 @@ import {
   Text,
   useSafeAreaInsets,
   View,
+  type Animator,
   type ViewRef,
 } from 'nitro-ui-renderer'
 import { ImageFactory, type Image as LoadedImage } from 'nitro-ui-renderer/hybrids'
@@ -29,6 +30,7 @@ import { Icon, type IconName } from '../../assets/icons'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { captureBlurredBackdrop } from '../../native/backdropBlur'
 import { hapticImpact, hapticSelection } from '../../native/haptics'
+import { registerSidebarBackHandlers, setSidebarBackEnabled } from '../../native/sidebarBack'
 import {
   SIDEBAR_DESTINATIONS,
   SIDEBAR_GESTURE_ROUTES,
@@ -199,6 +201,16 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
   // Set when the current open drag already remounted the rows at the icon
   // crossing, so the enter effect does not bump again after the release.
   const dragEpochBumpedRef = useRef(false)
+  // Live surface animators (enter spring, spring-back) so a predictive-back
+  // drive or a fresh pan grab can stop them instead of fighting the
+  // imperative setTranslation/setScale calls.
+  const panelAnimatorRef = useRef<Animator | null>(null)
+  const hostAnimatorRef = useRef<Animator | null>(null)
+  const backdropAnimatorRef = useRef<Animator | null>(null)
+  // True while the system predictive-back gesture drives the close preview.
+  // The panel's own close pan must stay out of the way then: the edge touch
+  // reaches it as ACTION_CANCEL, whose spring-back would fight the drive.
+  const predictiveActiveRef = useRef(false)
   const dragTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   // Sidebar summary inputs/cache live here, outside the remounted panel
   // content: `ScrollViewContent` remounts on every open via `contentEpoch`,
@@ -284,6 +296,74 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
     backdropTokenRef.current++
     setOpen(false)
   }, [])
+
+  /** Stops the tracked surface animators so imperative drives own the views. */
+  const stopSurfaceAnimators = useCallback(() => {
+    for (const ref of [panelAnimatorRef, hostAnimatorRef, backdropAnimatorRef]) {
+      try {
+        // withoutFinishing: freeze at the current state instead of jumping
+        // to the animation's end state (matches DebtCardPager/PerfilPager).
+        ref.current?.stopAnimation(true)
+      } catch {
+        // Already released by the renderer.
+      }
+      ref.current = null
+    }
+  }, [])
+
+  /**
+   * Close-preview drive shared by the panel pan and the system predictive
+   * back gesture: the panel peeks (max 25% of the width, eased) while the
+   * host and backdrop un-zoom with the raw progress.
+   */
+  const applySidebarCloseProgress = useCallback((progress: number) => {
+    const panel = panelRef.current
+    if (!panel) return
+    panel.setTranslation(
+      sidebarClosePreviewTranslationX(progress, widthRef.current),
+      0,
+      SIDEBAR_Z,
+    )
+    const host = hostRef.current
+    const backdrop = backdropRef.current
+    if (host) {
+      const scale = SUBTLE_CONTENT_ZOOM + (1 - SUBTLE_CONTENT_ZOOM) * progress
+      host.setScale(scale, scale, 1)
+      if (backdrop) backdrop.setScale(scale, scale, 1)
+    }
+  }, [])
+
+  /**
+   * Springs panel/host/backdrop back to the open rest state. Shared by the
+   * close pan's release/cancel paths and a cancelled predictive gesture.
+   */
+  const springSidebarBack = useCallback(() => {
+    // Never leave a previous spring fighting the views it also targets
+    // (e.g. a late pan-cancel re-springing after a predictive cancel).
+    stopSurfaceAnimators()
+    const panel = panelRef.current
+    const host = hostRef.current
+    const backdrop = backdropRef.current
+    const duration = motionRef.current.surfaceEnter
+    if (panel) {
+      panelAnimatorRef.current = panel.animateSpring(duration, 0.82, () => {
+        panel.setTranslation(0, 0, SIDEBAR_Z)
+      })
+      panelAnimatorRef.current.startAnimation()
+    }
+    if (host) {
+      hostAnimatorRef.current = host.animateSpring(duration, 0.82, () => {
+        host.setScale(SUBTLE_CONTENT_ZOOM, SUBTLE_CONTENT_ZOOM, 1)
+      })
+      hostAnimatorRef.current.startAnimation()
+    }
+    if (backdrop) {
+      backdropAnimatorRef.current = backdrop.animateSpring(duration, 0.82, () => {
+        backdrop.setScale(SUBTLE_CONTENT_ZOOM, SUBTLE_CONTENT_ZOOM, 1)
+      })
+      backdropAnimatorRef.current.startAnimation()
+    }
+  }, [stopSurfaceAnimators])
   // Tap on the panel's free area (below the rows) closes the sidebar;
   // row taps still navigate via their own recognizers.
   useEffect(() => {
@@ -442,29 +522,27 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
       view.setTranslation(-widthRef.current, 0, SIDEBAR_Z)
       needsEnterResetRef.current = false
     }
-    view
-      .animateSpring(motion.surfaceEnter, 0.82, () => {
-        view.setTranslation(0, 0, SIDEBAR_Z)
-        view.opacity = 1
-        if (backdrop) backdrop.opacity = 1
-      })
-      .startAnimation()
+    stopSurfaceAnimators()
+    panelAnimatorRef.current = view.animateSpring(motion.surfaceEnter, 0.82, () => {
+      view.setTranslation(0, 0, SIDEBAR_Z)
+      view.opacity = 1
+      if (backdrop) backdrop.opacity = 1
+    })
+    panelAnimatorRef.current.startAnimation()
     // Content zooms out subtly in sync with the panel (own animators). The
     // backdrop scales with it so the zoom stays visible over the opaque
     // blurred snapshot on Android.
     if (host) {
-      host
-        .animateSpring(motion.surfaceEnter, 0.82, () => {
-          host.setScale(SUBTLE_CONTENT_ZOOM, SUBTLE_CONTENT_ZOOM, 1)
-        })
-        .startAnimation()
+      hostAnimatorRef.current = host.animateSpring(motion.surfaceEnter, 0.82, () => {
+        host.setScale(SUBTLE_CONTENT_ZOOM, SUBTLE_CONTENT_ZOOM, 1)
+      })
+      hostAnimatorRef.current.startAnimation()
     }
     if (backdrop) {
-      backdrop
-        .animateSpring(motion.surfaceEnter, 0.82, () => {
-          backdrop.setScale(SUBTLE_CONTENT_ZOOM, SUBTLE_CONTENT_ZOOM, 1)
-        })
-        .startAnimation()
+      backdropAnimatorRef.current = backdrop.animateSpring(motion.surfaceEnter, 0.82, () => {
+        backdrop.setScale(SUBTLE_CONTENT_ZOOM, SUBTLE_CONTENT_ZOOM, 1)
+      })
+      backdropAnimatorRef.current.startAnimation()
     }
     // Images mounted off-screen never load and parked views lose their
     // drawables (VisibleImageView): moving the panel only sets translationX
@@ -490,7 +568,7 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
       )
     }
     dragEpochBumpedRef.current = false
-  }, [mounted, open, motion.surfaceEnter])
+  }, [mounted, open, motion.surfaceEnter, stopSurfaceAnimators])
 
   useLayoutEffect(() => {
     // While a drag has the panel mounted but not yet open, the drag itself
@@ -552,16 +630,57 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
 
   // Android back closes the sidebar while it is up (mounted covers the exit
   // animation too, so a back press mid-exit cannot pop the stack underneath).
+  // While open, the predictive-back bridge below is the primary path (it
+  // wins dispatcher arbitration and forwards gesture progress); this handler
+  // remains the fallback during the exit and where the bridge cannot run.
   useLayoutEffect(() => {
     if (!mounted) return
     navigation.setOptions({
       onAndroidBackPress: () => {
-        closeSidebar()
+        // Consume without re-closing during the exit animation.
+        if (openRef.current) closeSidebar()
         return true
       },
     })
     return () => navigation.setOptions({ onAndroidBackPress: undefined })
   }, [mounted, navigation, closeSidebar])
+
+  // System predictive back (Android): while the sidebar is open, the native
+  // bridge callback wins back arbitration over the navigation stacks and
+  // forwards the edge gesture's progress here, so the panel follows the
+  // finger (peek + content un-zoom) instead of staying put until commit.
+  // Cancelling springs back; committing closes through the normal exit.
+  useEffect(() => {
+    registerSidebarBackHandlers({
+      onProgress: (progress) => {
+        if (!openRef.current) return
+        if (!predictiveActiveRef.current) {
+          predictiveActiveRef.current = true
+          stopSurfaceAnimators()
+        }
+        applySidebarCloseProgress(progress)
+      },
+      onCancelled: () => {
+        if (!predictiveActiveRef.current) return
+        predictiveActiveRef.current = false
+        springSidebarBack()
+      },
+      onCommitted: () => {
+        predictiveActiveRef.current = false
+        if (!openRef.current) return
+        closeSidebar()
+      },
+    })
+    return () => {
+      predictiveActiveRef.current = false
+      setSidebarBackEnabled(false)
+      registerSidebarBackHandlers(null)
+    }
+  }, [applySidebarCloseProgress, springSidebarBack, stopSurfaceAnimators, closeSidebar])
+
+  useEffect(() => {
+    setSidebarBackEnabled(open)
+  }, [open])
 
   // Swipe right anywhere on a FloatingHeader screen opens the sidebar; swipe
   // left on the panel itself closes it, following the finger.
@@ -702,6 +821,9 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
       closePan.onPan = (recognizer, view) => {
         const panel = panelRef.current
         if (!panel) return
+        // The system predictive-back drive owns the panel while its gesture
+        // is in flight; this pan only sees the edge touch as a cancel.
+        if (predictiveActiveRef.current) return
         const translation = recognizer.translation(view)
         if (
           recognizer.state === GestureRecognizerState.Began ||
@@ -709,22 +831,11 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
         ) {
           if (recognizer.state === GestureRecognizerState.Began) {
             dragStartXRef.current = recognizer.locationInAttachedView().x
+            stopSurfaceAnimators()
           }
-          const progress = closeProgress(translation.x)
-          // Predictive-back style preview: while the finger is down the
-          // panel only peeks out (max 25% of the width, eased); releasing
-          // past the commit threshold animates the rest of the way out,
-          // otherwise it springs back. The content un-zoom below follows
-          // the raw finger progress, not the peek.
-          const x = sidebarClosePreviewTranslationX(progress, widthRef.current)
-          panel.setTranslation(x, 0, SIDEBAR_Z)
-          const host = hostRef.current
-          const backdrop = backdropRef.current
-          if (host) {
-            const scale = SUBTLE_CONTENT_ZOOM + (1 - SUBTLE_CONTENT_ZOOM) * progress
-            host.setScale(scale, scale, 1)
-            if (backdrop) backdrop.setScale(scale, scale, 1)
-          }
+          // Preview drive (peek max 25% eased, content follows raw progress);
+          // shared with the system predictive-back path above.
+          applySidebarCloseProgress(closeProgress(translation.x))
           return
         }
         if (recognizer.state === GestureRecognizerState.Ended) {
@@ -733,27 +844,7 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
           if (closeProgress(translation.x) > 0.35 || velocity.x < CLOSE_VELOCITY_X) {
             closeSidebar()
           } else {
-            panel
-              .animateSpring(motionRef.current.surfaceEnter, 0.82, () => {
-                panel.setTranslation(0, 0, SIDEBAR_Z)
-              })
-              .startAnimation()
-            const host = hostRef.current
-            if (host) {
-              host
-                .animateSpring(motionRef.current.surfaceEnter, 0.82, () => {
-                  host.setScale(SUBTLE_CONTENT_ZOOM, SUBTLE_CONTENT_ZOOM, 1)
-                })
-                .startAnimation()
-            }
-            const backdrop = backdropRef.current
-            if (backdrop) {
-              backdrop
-                .animateSpring(motionRef.current.surfaceEnter, 0.82, () => {
-                  backdrop.setScale(SUBTLE_CONTENT_ZOOM, SUBTLE_CONTENT_ZOOM, 1)
-                })
-                .startAnimation()
-            }
+            springSidebarBack()
           }
           return
         }
@@ -762,19 +853,7 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
           recognizer.state === GestureRecognizerState.Failed
         ) {
           lastDragEndAtRef.current = Date.now()
-          panel
-            .animateSpring(motionRef.current.surfaceEnter, 0.82, () => {
-              panel.setTranslation(0, 0, SIDEBAR_Z)
-            })
-            .startAnimation()
-          const host = hostRef.current
-          if (host) {
-            host
-              .animateSpring(motionRef.current.surfaceEnter, 0.82, () => {
-                host.setScale(SUBTLE_CONTENT_ZOOM, SUBTLE_CONTENT_ZOOM, 1)
-              })
-              .startAnimation()
-          }
+          springSidebarBack()
         }
       }
     } catch {
@@ -797,7 +876,17 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
         // Already released by the renderer.
       }
     }
-  }, [openPan, closePan, openSidebar, tapClose, beginDrag, closeSidebar])
+  }, [
+    openPan,
+    closePan,
+    openSidebar,
+    tapClose,
+    beginDrag,
+    closeSidebar,
+    applySidebarCloseProgress,
+    springSidebarBack,
+    stopSurfaceAnimators,
+  ])
 
   const activeTab = tabForRoute(activeRoute)
   const activePage = SIDEBAR_PAGE_DESTINATIONS.some(
@@ -1114,9 +1203,9 @@ function SidebarResumenRow({
         gap: spacing.lg,
         minHeight: 48,
         paddingLeft: spacing.lg,
-        // Extra right padding widens the touch target past the text
-        // without claiming the panel's free tap-to-close area.
-        paddingRight: spacing.lg + spacing.xl,
+        // Extra right padding widens the touch target well past the text;
+        // the outline debug flag shows how far the row actually reaches.
+        paddingRight: spacing.lg + spacing.xl * 4,
         paddingVertical: spacing.md,
       }}
     >
@@ -1164,7 +1253,7 @@ function SidebarPendingRow({ item, onPress }: { item: SidebarPendingItem; onPres
         gap: spacing.lg,
         minHeight: 56,
         paddingLeft: spacing.lg,
-        paddingRight: spacing.lg + spacing.xl,
+        paddingRight: spacing.lg + spacing.xl * 4,
         paddingVertical: spacing.md,
       }}
     >
@@ -1238,7 +1327,7 @@ function SidebarRow({ destination, selected, checked, onPress }: SidebarRowProps
         gap: spacing.lg,
         minHeight: 60,
         paddingLeft: spacing.lg,
-        paddingRight: spacing.lg + spacing.xl,
+        paddingRight: spacing.lg + spacing.xl * 4,
         paddingVertical: spacing.md,
       }}
     >

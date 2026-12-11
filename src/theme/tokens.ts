@@ -139,8 +139,8 @@ export const radii = {
   sm: 6,
   default: 10,
   md: 12,
-  lg: 16,
-  xl: 20,
+  lg: 20,
+  xl: 24,
   '2xl': 24,
   full: 9999,
 } as const

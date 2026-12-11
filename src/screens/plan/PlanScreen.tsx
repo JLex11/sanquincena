@@ -1,6 +1,7 @@
 import { useNavigation } from 'nitro-ui-navigation'
 import { ScrollView, ScrollViewContent, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import { type ReactNode, useRef } from 'react'
+import { Icon, type IconName } from '../../assets/icons'
 import { ProjectionChart } from '../../components/ProjectionChart'
 import {
   Badge,
@@ -71,11 +72,13 @@ const HORIZON_OPTIONS: ReadonlyArray<SegmentedOption<HorizonOption>> = [
 ]
 
 function PlanLink({
+  icon,
   title,
   subtitle,
   value,
   onPress,
 }: {
+  icon: IconName
   title: string
   subtitle: string
   value?: string
@@ -97,6 +100,12 @@ function PlanLink({
         paddingVertical: spacing.md,
       }}
     >
+      <Icon
+        name={icon}
+        resizeMode="contain"
+        layout={{ width: 26, height: 26 }}
+        style={{ tintColor: colors.onSurfaceVariant }}
+      />
       <View layout={{ flex: 1, gap: spacing.xxs }}>
         <Text
           color={colors.onSurface}
@@ -561,30 +570,35 @@ function PlanScreenContent() {
 
           <Card variant="surface" padding={spacing.lg}>
             <PlanLink
+              icon="timeline"
               title="Línea temporal"
               subtitle="Ingresos y gastos futuros"
               onPress={() => navigation.navigate('LineaTemporalHome')}
             />
             <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
             <PlanLink
+              icon="debts"
               title="Deudas y por cobrar"
               subtitle="Cuotas, abonos y cobros"
               onPress={() => navigation.navigate('DeudasHome')}
             />
             <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
             <PlanLink
+              icon="briefcase"
               title="Trabajo"
               subtitle="Salario, prestaciones y otros cálculos"
               onPress={() => rootNavigation.navigate('Prestaciones')}
             />
             <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
             <PlanLink
+              icon="clock"
               title="Horas extra"
               subtitle="Recargos nocturnos, domingos y festivos"
               onPress={() => rootNavigation.navigate('HorasExtraSheet')}
             />
             <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
             <PlanLink
+              icon="moto"
               title="Mi moto"
               subtitle={
                 moto !== undefined
@@ -597,6 +611,7 @@ function PlanScreenContent() {
             />
             <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
             <PlanLink
+              icon="shield"
               title="Colchón"
               subtitle="El saldo que quieres proteger"
               value={formatCOP(state.liquidityFloor, { compact: true })}

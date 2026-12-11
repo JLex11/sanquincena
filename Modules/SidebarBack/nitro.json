@@ -1,0 +1,22 @@
+{
+  "environment": "bare",
+  "cxxNamespace": [
+    "app",
+    "sidebarback"
+  ],
+  "apple": {
+    "moduleName": "SidebarBack"
+  },
+  "android": {
+    "namespace": [
+      "app",
+      "sidebarback"
+    ],
+    "cxxLibName": "SidebarBack"
+  },
+  "ignorePaths": [
+    "**/node_modules",
+    "**/.build",
+    "**/.swiftpm"
+  ]
+}

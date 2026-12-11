@@ -15,6 +15,7 @@
         "app-quickaddoverlay": "workspace:*",
         "app-receiptscanner": "workspace:*",
         "app-reminders": "workspace:*",
+        "app-sidebarback": "workspace:*",
         "app-systemassistant": "workspace:*",
         "app-textinputkeyboard": "workspace:*",
         "nitro-mmkv": "0.5.0",
@@ -100,6 +101,13 @@
     },
     "Modules/Reminders": {
       "name": "app-reminders",
+      "version": "0.0.0",
+      "dependencies": {
+        "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
+      },
+    },
+    "Modules/SidebarBack": {
+      "name": "app-sidebarback",
       "version": "0.0.0",
       "dependencies": {
         "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
@@ -327,6 +335,8 @@
     "app-receiptscanner": ["app-receiptscanner@workspace:Modules/ReceiptScanner"],
 
     "app-reminders": ["app-reminders@workspace:Modules/Reminders"],
+
+    "app-sidebarback": ["app-sidebarback@workspace:Modules/SidebarBack"],
 
     "app-systemassistant": ["app-systemassistant@workspace:Modules/SystemAssistant"],
 

@@ -86,9 +86,9 @@ El margen horizontal de toda pantalla y sheet es `spacing.pageMargin`. Las panta
 | Token                        | Valor   | Uso                                            |
 | ---------------------------- | ------- | ---------------------------------------------- |
 | `radii.sm`                   | 6       | Badges                                         |
-| `radii.default` / `radii.xl` | 10 / 20 | Reservados; no usar en UI nueva                |
+| `radii.default` / `radii.xl` | 10 / 24 | Reservados; no usar en UI nueva                |
 | `radii.md`                   | 12      | Inputs, contenedores de campo y filas de lista |
-| `radii.lg`                   | 16      | Tarjetas, sheets                               |
+| `radii.lg`                   | 20      | Tarjetas, sheets                               |
 | `radii.2xl`                  | 24      | Menú flotante de alta rápida                   |
 | `radii.full`                 | 9999    | Botones, píldoras, switch, avatares            |
 

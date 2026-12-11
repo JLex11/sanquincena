@@ -10,6 +10,7 @@ import com.margelo.nitro.app.quickaddoverlay.QuickAddOverlayResumeBridge
 import com.margelo.nitro.app.quickaddoverlay.ShortcutBridge
 import com.margelo.nitro.app.quickaddoverlay.QuickAddOverlayService
 import com.margelo.nitro.app.reminders.ReminderResumeBridge
+import com.margelo.nitro.app.sidebarback.SidebarBackBridge
 import com.margelo.nitro.app.receiptscanner.ReceiptShareBridge
 import com.margelo.nitro.app.systemassistant.SystemAssistantResumeBridge
 import com.margelo.nitroui.runtime.NitroActivity
@@ -65,6 +66,9 @@ class MainActivity : NitroActivity() {
     SystemAssistantResumeBridge.notifyMainAppResumed()
     // A reminder notification may have opened the app; let JS read its deep link.
     ReminderResumeBridge.notifyMainAppResumed()
+    // Fragments re-register their back callbacks on every ON_START; if the
+    // sidebar is up, re-win predictive-back arbitration for this Activity.
+    SidebarBackBridge.reassertForActivity(this)
     QuickAddOverlayService.broadcastAppForeground(this, true)
     // Starting here (instead of from JS before the window is focused) is always a
     // foreground start and survives app restarts.
