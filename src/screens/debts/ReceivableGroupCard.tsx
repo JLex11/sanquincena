@@ -214,9 +214,9 @@ export const ReceivableGroupCard = memo(function ReceivableGroupCard({
           <View layout={{ flex: 1, gap: spacing.xxs }}>
             <Text
               color={colors.onSurface}
-              fontSize={typography.headlineMd.fontSize}
-              lineHeight={typography.headlineMd.lineHeight}
-              fontWeight={typography.headlineMd.fontWeight}
+              fontSize={typography.titleMd.fontSize}
+              lineHeight={typography.titleMd.lineHeight}
+              fontWeight={typography.titleMd.fontWeight}
               numberOfLines={1}
               layout={{ flexShrink: 1 }}
             >
@@ -258,8 +258,8 @@ export const ReceivableGroupCard = memo(function ReceivableGroupCard({
         <Text
           color={group.heroKind === 'pending' ? colors.onSurface : colors.onSurfaceVariant}
           font={fonts.tabularBold}
-          fontSize={typography.headlineLg.fontSize}
-          lineHeight={typography.headlineLg.lineHeight}
+          fontSize={typography.headlineMd.fontSize}
+          lineHeight={typography.headlineMd.lineHeight}
           numberOfLines={1}
         >
           {formatCOP(group.heroTotal)}
@@ -289,9 +289,9 @@ export const ReceivableGroupCard = memo(function ReceivableGroupCard({
           />
           <Text
             color={toggleColor}
-            fontSize={typography.labelLg.fontSize}
-            lineHeight={typography.labelLg.lineHeight}
-            fontWeight={typography.labelLg.fontWeight}
+            fontSize={typography.labelMd.fontSize}
+            lineHeight={typography.labelMd.lineHeight}
+            fontWeight={typography.labelMd.fontWeight}
             numberOfLines={1}
           >
             {toggleText}
