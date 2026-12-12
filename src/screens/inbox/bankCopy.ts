@@ -1,6 +1,8 @@
+import { formatCOP, formatSpanishDate } from '../../domain/format'
 import type { InboxRegistration } from '../../domain/inbox/inboxItem'
 import { ISSUER_LABELS } from '../../domain/inbox/issuers'
 import type {
+  EngineResult,
   IssuerId,
   RejectReason,
   ReviewReason,
@@ -8,6 +10,28 @@ import type {
   TransactionObservation,
   TransactionType,
 } from '../../domain/inbox/types'
+import type { MovementRecord } from '../../state/movementRegistry'
+
+/** The inbox and chat can send an ambiguous amount to the editor, never submit it directly. */
+export function bankReviewState(result: EngineResult | null | undefined, hasCard: boolean) {
+  if (!result || result.status === 'rejected' || result.observation?.currency !== 'COP')
+    return 'blocked'
+  if (result.observation.type === 'card_payment' ? !hasCard : !result.draft) return 'blocked'
+  return result.observation.warnings?.includes('amount_ambiguous') ||
+    (result.status === 'review' && result.reason === 'ambiguous_amount')
+    ? 'chooseAmount'
+    : 'ready'
+}
+
+export function duplicateCopy(record: MovementRecord): string {
+  const source =
+    record.sourceKind === 'receipt'
+      ? 'un comprobante'
+      : record.sourceKind === 'assistant'
+        ? 'el asistente'
+        : 'un mensaje bancario'
+  return `Ya registraste ${formatCOP(Math.abs(record.amount))} el ${formatSpanishDate(record.occurredAtISO, 'short')} desde ${source}. Regístralo solo si es otro movimiento.`
+}
 
 export function issuerLabel(issuerId: IssuerId): string {
   return ISSUER_LABELS[issuerId] ?? 'Banco'
@@ -56,9 +80,9 @@ export function rejectCopy(reason: RejectReason): string {
 export function reviewCopy(reason: ReviewReason): string {
   switch (reason) {
     case 'ambiguous_amount':
-      return 'Hay más de un monto posible. Revisa el mensaje antes de registrar.'
+      return 'Hay varios montos. Elige el correcto.'
     case 'direction_unknown':
-      return 'No pude determinar si es gasto o ingreso.'
+      return 'Revisa si es gasto o ingreso.'
     case 'card_payment':
       return 'Pago de tarjeta de crédito: no se registra como gasto para evitar doble conteo.'
     case 'foreign_currency':
@@ -68,11 +92,11 @@ export function reviewCopy(reason: ReviewReason): string {
     case 'installment_amount':
       return 'El monto parece una cuota, no el total de la compra.'
     case 'low_confidence':
-      return 'La lectura no es clara. Revisa los datos antes de registrar.'
+      return 'Comprueba los datos con el mensaje.'
     case 'external_transfer':
       return 'Transferencia a una cuenta externa. Si es entre tus cuentas, ignórala.'
     case 'future_date':
-      return 'La fecha del mensaje es futura. Revísala antes de registrar.'
+      return 'Revisa la fecha futura.'
   }
 }
 
@@ -80,9 +104,9 @@ export function reviewCopy(reason: ReviewReason): string {
 export function reviewLabel(reason: ReviewReason): string {
   switch (reason) {
     case 'ambiguous_amount':
-      return 'Monto ambiguo'
+      return 'Revisa el monto'
     case 'direction_unknown':
-      return 'Dirección poco clara'
+      return '¿Gasto o ingreso?'
     case 'card_payment':
       return 'Pago de tarjeta'
     case 'foreign_currency':
@@ -92,7 +116,7 @@ export function reviewLabel(reason: ReviewReason): string {
     case 'installment_amount':
       return 'Monto de cuota'
     case 'low_confidence':
-      return 'Lectura poco clara'
+      return 'Revisa los datos'
     case 'external_transfer':
       return 'Cuenta externa'
     case 'future_date':
@@ -103,15 +127,30 @@ export function reviewLabel(reason: ReviewReason): string {
 export function cashEffectCopy(
   direction: TransactionDirection | undefined,
   affectsCash: boolean,
+  amount: number,
   pocketName?: string,
 ): string {
   if (affectsCash) {
-    const destination = pocketName !== undefined ? `a «${pocketName}»` : 'al bolsillo operativo'
-    return direction === 'income' ? `Se sumará ${destination}.` : `Se descontará ${destination}.`
+    if (!Number.isFinite(amount) || amount <= 0)
+      return 'Escribe un monto para ver el efecto en tu saldo.'
+    const destination = pocketName ? `«${pocketName}»` : undefined
+    return direction === 'income'
+      ? `Se sumarán ${formatCOP(amount)} ${destination ? `a ${destination}` : 'al bolsillo operativo'}.`
+      : `Se descontarán ${formatCOP(amount)} ${destination ? `de ${destination}` : 'del bolsillo operativo'}.`
   }
-  return direction === 'income'
-    ? 'Solo historial: tu saldo ya está conciliado y no se suma otra vez.'
-    : 'Solo historial: tu saldo ya está conciliado y no se descuenta otra vez.'
+  return 'Solo se guardará en el historial. Tu saldo no cambiará.'
+}
+
+export function registerLabel(
+  direction: TransactionDirection | undefined,
+  affectsCash: boolean,
+  cardPurchase: boolean,
+  cardPayment: boolean,
+) {
+  if (cardPurchase) return 'Cargar a tarjeta'
+  if (cardPayment) return 'Registrar pago'
+  if (!affectsCash) return 'Solo historial'
+  return direction === 'income' ? 'Registrar ingreso' : 'Registrar y pagar'
 }
 
 export function installmentsLabel(count: number): string {

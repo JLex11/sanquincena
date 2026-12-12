@@ -1,5 +1,5 @@
 import { Text, View, type ViewRef } from 'nitro-ui-renderer'
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { Icon, type IconName } from '../../assets/icons'
 import { Button, Card, EnteringView, ToggleSwitch } from '../../components/ui'
 import { useAccessibility } from '../../components/ui/useAccessibility'
@@ -16,6 +16,7 @@ import type { InboxConfirmOptions } from '../../state/InboxStore'
 import { useTheme } from '../../theme/tokens'
 import {
   accountLabel,
+  bankReviewState,
   cardPaymentEffectCopy,
   cardPurchaseEffectCopy,
   cashEffectCopy,
@@ -23,6 +24,7 @@ import {
   issuerLabel,
   registeredCashCopy,
   registeredEffectLabel,
+  registerLabel,
   reviewCopy,
   reviewLabel,
   typeLabel,
@@ -36,6 +38,7 @@ export interface BandejaItemCardProps {
   /** Pockets for account matching, passed by the parent sheet. */
   pockets: readonly Pocket[]
   onConfirm: (itemId: string, options: InboxConfirmOptions) => void
+  onEdit?: () => void
   onIgnore: (itemId: string) => void
   onUndo: (itemId: string) => void
 }
@@ -98,8 +101,8 @@ function ItemHeader({
         fontSize={typography.bodySm.fontSize}
         fontWeight={typography.bodySm.fontWeight}
         lineHeight={typography.bodySm.lineHeight}
-        numberOfLines={1}
-        layout={{ flexShrink: 1 }}
+        numberOfLines={2}
+        layout={{ flex: 1 }}
       >
         {caption}
       </Text>
@@ -112,7 +115,7 @@ function ItemHeader({
           fontWeight={typography.headlineMd.fontWeight}
           numberOfLines={1}
         >
-          {formatCOP(observation.amount)}
+          {observation.currency === 'COP' ? formatCOP(observation.amount) : 'Otra moneda'}
         </Text>
       ) : null}
     </View>
@@ -204,6 +207,7 @@ export function BandejaItemCard({
   debts,
   pockets,
   onConfirm,
+  onEdit,
   onIgnore,
   onUndo,
 }: BandejaItemCardProps) {
@@ -213,19 +217,15 @@ export function BandejaItemCard({
     result.status === 'accepted' || result.status === 'review' ? result.observation : undefined
   const draft =
     result.status === 'accepted' || result.status === 'review' ? result.draft : undefined
-  const reviewReason = result.status === 'review' ? result.reason : undefined
-  const [affectsCash, setAffectsCash] = useState(
-    () => observation === undefined || observation.occurredAtISO >= anchorDateISO,
-  )
-  const occurredAtISO = observation?.occurredAtISO
-
-  // A merged message can change its date, and reconciling moves the anchor.
-  // Keep the suggested cash effect in sync without discarding a manual choice
-  // when nothing about the item changed.
-  useEffect(() => {
-    if (occurredAtISO === undefined) return
-    setAffectsCash(occurredAtISO >= anchorDateISO)
-  }, [anchorDateISO, occurredAtISO])
+  const reviewReason =
+    observation && observation.currency !== 'COP'
+      ? 'foreign_currency'
+      : result.status === 'review'
+        ? result.reason
+        : undefined
+  const [cashChoice, setCashChoice] = useState<boolean>()
+  const affectsCash =
+    cashChoice ?? (observation === undefined || observation.occurredAtISO >= anchorDateISO)
 
   const matchedCard = matchCreditCardForObservation(debts, observation)
   const isCardPurchase =
@@ -366,9 +366,9 @@ export function BandejaItemCard({
     )
   }
 
-  const canConfirm =
-    observation !== undefined &&
-    ((isCardPayment && matchedCard !== undefined) || (!isCardPayment && draft !== undefined))
+  const reviewState = bankReviewState(result, matchedCard !== undefined)
+  const needsAmount = reviewState === 'chooseAmount'
+  const canConfirm = reviewState === 'ready'
 
   const confirmOptions = (allowDuplicate: boolean): InboxConfirmOptions => {
     if (isCardPurchase && matchedCard !== undefined) {
@@ -400,16 +400,12 @@ export function BandejaItemCard({
     }
   }
 
-  const confirmButtonTitle =
-    isCardPurchase && matchedCard !== undefined
-      ? `Registrar en ${matchedCard.name} · ${installmentsLabel(installmentsTotal)}`
-      : isCardPayment && matchedCard !== undefined
-        ? affectsCash
-          ? `Registrar pago a ${matchedCard.name}`
-          : 'Registrar pago (historial)'
-        : affectsCash
-          ? 'Registrar y pagar'
-          : 'Registrar solo historial'
+  const confirmButtonTitle = registerLabel(
+    observation?.direction,
+    affectsCash,
+    isCardPurchase,
+    isCardPayment,
+  )
 
   // The long effect copy stays available to assistive tech; visually the
   // affect row shows only the destination/state subtitle.
@@ -418,14 +414,19 @@ export function BandejaItemCard({
       ? cardPurchaseEffectCopy(matchedCard.name, installmentsTotal)
       : isCardPayment && matchedCard !== undefined
         ? cardPaymentEffectCopy(matchedCard.name, affectsCash)
-        : cashEffectCopy(observation?.direction, affectsCash, matchedPocket?.name)
-  const affectSubtitle = !affectsCash
-    ? 'Solo historial'
-    : isCardPayment
-      ? 'Descuenta del operativo'
-      : matchedPocket !== undefined
-        ? pocketDisplayLabel(matchedPocket)
-        : 'Bolsillo operativo'
+        : cashEffectCopy(
+            observation?.direction,
+            affectsCash,
+            observation?.amount ?? 0,
+            matchedPocket?.name,
+          )
+  const destination = matchedPocket ? `«${matchedPocket.name}»` : 'tu bolsillo operativo'
+  const affectSubtitle =
+    !affectsCash || !observation
+      ? 'Solo historial · tu saldo no cambia'
+      : observation.direction === 'income'
+        ? `Suma ${formatCOP(observation.amount)} a ${destination}`
+        : `Descuenta ${formatCOP(observation.amount)} de ${destination}`
 
   const showReviewWarning =
     reviewReason !== undefined && !(reviewReason === 'card_payment' && matchedCard !== undefined)
@@ -526,7 +527,7 @@ export function BandejaItemCard({
                 <View layout={{ flex: 1, gap: spacing.xxs }}>
                   <ToggleSwitch
                     value={affectsCash}
-                    onValueChange={setAffectsCash}
+                    onValueChange={setCashChoice}
                     label="Afectar saldo"
                     accessibilityLabel={`Afectar saldo. ${effectLongCopy}`}
                   />
@@ -535,7 +536,7 @@ export function BandejaItemCard({
                     fontSize={typography.bodySm.fontSize}
                     fontWeight={typography.bodySm.fontWeight}
                     lineHeight={typography.bodySm.lineHeight}
-                    numberOfLines={1}
+                    numberOfLines={2}
                   >
                     {affectSubtitle}
                   </Text>
@@ -544,22 +545,31 @@ export function BandejaItemCard({
             </View>
           ) : null}
 
+          {reviewState !== 'blocked' && onEdit ? (
+            <Button
+              title={needsAmount ? 'Elegir monto' : 'Editar datos'}
+              variant={needsAmount ? 'primary' : 'ghost'}
+              fullWidth
+              onPress={onEdit}
+            />
+          ) : null}
           <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-            {canConfirm ? (
+            <Button
+              title="Ignorar"
+              variant="secondary"
+              layout={canConfirm && !item.duplicateOf ? undefined : { flex: 1 }}
+              onPress={() => onIgnore(item.id)}
+            />
+            {canConfirm && !item.duplicateOf ? (
               <Button
                 title={confirmButtonTitle}
                 accessibilityLabel={`${confirmButtonTitle}. ${effectLongCopy}`}
                 variant="primary"
+                size="sm"
                 layout={{ flex: 3 }}
                 onPress={() => onConfirm(item.id, confirmOptions(false))}
               />
             ) : null}
-            <Button
-              title="Ignorar"
-              variant="secondary"
-              layout={canConfirm ? undefined : { flex: 1 }}
-              onPress={() => onIgnore(item.id)}
-            />
           </View>
 
           {canConfirm && item.duplicateOf !== undefined ? (

@@ -300,7 +300,7 @@ export function ComprobantesScreen() {
                   lineHeight={typography.bodyMd.lineHeight}
                   textAlign="center"
                 >
-                  Detectamos el total, la fecha y el comercio por ti. Nada sale de tu teléfono.
+                  Tus comprobantes se guardan en este teléfono.
                 </Text>
               </View>
             </View>

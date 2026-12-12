@@ -10,6 +10,7 @@ import { useTheme } from '../../theme/tokens'
 export interface DetectedAmountsProps {
   text: string | undefined
   current: number
+  edited: boolean
   onSelect: (value: number) => void
 }
 
@@ -82,22 +83,26 @@ function AmountChip({ candidate, selected, onSelect }: AmountChipProps) {
  * Amounts found by the OCR, best candidate first. Collapsed by default: the
  * manual field stays the primary path and nothing is selected automatically.
  */
-export function DetectedAmounts({ text, current, onSelect }: DetectedAmountsProps) {
+export function DetectedAmounts({ text, current, edited, onSelect }: DetectedAmountsProps) {
   const { spacing } = useTheme()
   const candidates = useMemo(() => amountCandidates(text), [text])
 
-  if (candidates.length === 0) return null
+  if (
+    candidates.length === 0 ||
+    (!edited && candidates.length === 1 && candidates[0]?.value === current)
+  )
+    return null
 
   const summary = `${candidates.length} ${candidates.length === 1 ? 'opción' : 'opciones'}`
 
   return (
-    <AdvancedOptions title="Montos detectados" summary={summary} defaultOpen={false}>
+    <AdvancedOptions title="Montos del comprobante" summary={summary} defaultOpen={false}>
       <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
         {candidates.map((candidate) => (
           <AmountChip
             key={candidate.value}
             candidate={candidate}
-            selected={candidate.value === current}
+            selected={edited && candidate.value === current}
             onSelect={onSelect}
           />
         ))}

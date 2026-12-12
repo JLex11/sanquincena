@@ -1,3 +1,4 @@
+import type { MovementDraft } from '../chat/types'
 import { addDaysISO } from '../format'
 import { extractAccounts } from './accounts'
 import { findAmountTokens, selectAmount } from './amounts'
@@ -30,9 +31,75 @@ function receivedISO(envelope: MessageEnvelope, options: AnalyzeOptions): string
 }
 
 export function currencyForBankMessage(text: string): Currency {
-  if (/\busd\b|\bus\$/.test(text)) return 'USD'
-  if (/\beur\b|€/.test(text)) return 'EUR'
+  if (/\busd(?=\b|\d)|\bus\$/.test(text)) return 'USD'
+  if (/\beur(?=\b|\d)|€/.test(text)) return 'EUR'
   return 'COP'
+}
+
+/** Corrections can change the transaction, never the issuing bank or the card-payment path. */
+export function reviewedBankResult(
+  result: EngineResult,
+  draft: MovementDraft,
+): EngineResult | undefined {
+  if (result.status === 'rejected' || !result.observation || result.observation.currency !== 'COP')
+    return
+  const original = result.observation
+  if (!draft.amount || !Number.isFinite(draft.amount) || draft.amount <= 0 || draft.ambiguousAmount)
+    return
+  if (original.warnings?.includes('amount_ambiguous') && draft.provenance.amount !== 'explicit')
+    return
+  if (original.type === 'card_payment') {
+    if (result.status !== 'review') return
+    const observation = { ...original, amount: draft.amount }
+    return { ...result, observation, identity: identityFor(observation) }
+  }
+  if (
+    !result.draft ||
+    !draft.title?.trim() ||
+    draft.frequency !== 'once' ||
+    !draft.startDateISO ||
+    !isValidISODate(draft.startDateISO)
+  )
+    return
+  const observation: TransactionObservation = {
+    ...original,
+    amount: draft.amount,
+    direction: draft.kind,
+    occurredAtISO: draft.startDateISO,
+    type:
+      draft.kind === original.direction
+        ? original.type
+        : draft.kind === 'income'
+          ? 'income'
+          : 'purchase',
+    ...(draft.provenance.title === 'explicit' ? { merchant: draft.title.trim() } : {}),
+  }
+  return { ...result, observation, draft, identity: identityFor(observation) }
+}
+
+function readAmounts(folded: string, received: string) {
+  const dates = extractMessageDate(folded, received)
+  const accounts = extractAccounts(folded)
+  const balance = extractBalance(folded)
+  const reference = extractReference(folded)
+  const tokens = findAmountTokens(folded, [
+    ...dates.masks,
+    ...accounts.masks,
+    ...balance.masks,
+    ...reference.masks,
+    ...findPhoneMasks(folded),
+  ])
+  return { dates, accounts, balance, reference, tokens }
+}
+
+export function bankAmountOptions(body: string, received: string) {
+  const folded = foldMessage(body.trim())
+  const { tokens } = readAmounts(folded, received)
+  return [
+    ...new Set(
+      tokens.filter((token) => selectAmount([token], folded) !== null).map((token) => token.value),
+    ),
+  ].slice(0, 5)
 }
 
 /**
@@ -61,19 +128,7 @@ export function analyzeMessage(
   }
 
   const received = receivedISO(envelope, options)
-  const dates = extractMessageDate(folded, received)
-  const accounts = extractAccounts(folded)
-  const balance = extractBalance(folded)
-  const reference = extractReference(folded)
-  const masks = [
-    ...dates.masks,
-    ...accounts.masks,
-    ...balance.masks,
-    ...reference.masks,
-    ...findPhoneMasks(folded),
-  ]
-
-  const tokens = findAmountTokens(folded, masks)
+  const { dates, accounts, balance, reference, tokens } = readAmounts(folded, received)
   const selection = selectAmount(tokens, folded)
   if (selection === null) {
     return { status: 'review', reason: 'ambiguous_amount', confidence: 0.5 }

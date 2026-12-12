@@ -53,7 +53,7 @@ export const ComprobanteRow = memo(function ComprobanteRow({
     analysis?.status === 'accepted' || analysis?.status === 'review' ? analysis.draft : undefined
   const amount = observation?.amount ?? draft?.amount
   const title = draft?.title ?? observation?.merchant ?? 'Comprobante'
-  const dateISO = observation?.occurredAtISO ?? todayISO
+  const dateISO = draft?.startDateISO ?? observation?.occurredAtISO ?? todayISO
   const busy = item.status === 'queued' || item.status === 'processing'
   const statusLabel = receiptStatusLabel(item.status)
   const color = statusColor(item, colors)
@@ -72,7 +72,7 @@ export const ComprobanteRow = memo(function ComprobanteRow({
   })
   useAccessibility(
     viewRef,
-    `${title}. ${amount !== undefined ? formatCOP(amount) : 'Sin monto'}. ${statusLabel}.`,
+    `${title}. ${amount !== undefined ? formatCOP(amount) : 'Sin monto'}. ${meta}. ${statusLabel}.${item.duplicateOf ? ' Posible duplicado.' : ''}`,
     'button',
     true,
     false,
@@ -163,7 +163,11 @@ export const ComprobanteRow = memo(function ComprobanteRow({
 
             {!busy && amount !== undefined ? (
               <Text
-                color={observation?.direction === 'income' ? colors.primary : colors.onSurface}
+                color={
+                  (draft?.kind ?? observation?.direction) === 'income'
+                    ? colors.primary
+                    : colors.onSurface
+                }
                 font={fonts.tabularBold}
                 fontSize={typography.titleMd.fontSize}
                 lineHeight={typography.titleMd.lineHeight}
@@ -179,22 +183,16 @@ export const ComprobanteRow = memo(function ComprobanteRow({
               layout={{ width: '68%', height: 10 }}
               style={{ background: colors.surfaceContainer, cornerRadius: radii.sm }}
             />
-          ) : (
-            <Text
-              color={colors.onSurfaceVariant}
-              fontSize={typography.bodySm.fontSize}
-              fontWeight={typography.bodySm.fontWeight}
-              lineHeight={typography.bodySm.lineHeight}
-              numberOfLines={1}
-            >
-              {meta}
-            </Text>
-          )}
+          ) : null}
+          <Text {...typography.bodySm} color={colors.onSurfaceVariant} numberOfLines={2}>
+            {meta}
+          </Text>
 
           <View
             ref={statusRef}
             layout={{
               flexDirection: 'row',
+              flexWrap: 'wrap',
               alignItems: 'center',
               gap: spacing.xs,
             }}
@@ -210,7 +208,7 @@ export const ComprobanteRow = memo(function ComprobanteRow({
               fontWeight={typography.labelSm.fontWeight}
               numberOfLines={1}
             >
-              {busy ? 'Leyendo comprobante…' : statusLabel}
+              {statusLabel}
             </Text>
             {item.duplicateOf !== undefined ? (
               <Text

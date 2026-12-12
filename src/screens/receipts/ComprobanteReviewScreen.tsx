@@ -3,30 +3,24 @@ import {
   ScrollView,
   ScrollViewContent,
   Text,
-  type TextInputRef,
   useKeyboardInset,
   useSafeAreaInsets,
   View,
 } from 'nitro-ui-renderer'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo } from 'react'
 import { Icon } from '../../assets/icons'
-import { MoneyInput } from '../../components/MoneyInput'
 import {
   AdvancedOptions,
   Button,
-  isValidISODateInput,
   SegmentedControl,
-  TextField,
   ToggleSwitch,
   useAppKeyboardInset,
 } from '../../components/ui'
-import type { MovementDraft } from '../../domain/chat/types'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { matchCreditCardForObservation } from '../../domain/inbox/cardMatch'
-import { isValidISODate } from '../../domain/inbox/dates'
 import { matchPocketForObservation } from '../../domain/inbox/pocketMatch'
 import { activePockets, maskedPocketAccountRef, OPERATING_POCKET_ID } from '../../domain/pockets'
-import type { MovementKind, PocketId } from '../../domain/types'
+import type { PocketId } from '../../domain/types'
 import type {
   RootStackParamList,
   ScreenRouteProp,
@@ -36,22 +30,15 @@ import { useFinancialState, useTodayISO } from '../../state/financialSelectors'
 import { useReceipts } from '../../state/ReceiptStore'
 import type { ReceiptItem } from '../../storage/receiptRepository'
 import { useTheme } from '../../theme/tokens'
-import { cardPaymentEffectCopy, cardPurchaseEffectCopy } from '../inbox/bankCopy'
-import { BackToMovement, MovementCalendar, MovementDateField } from '../movements/MovementPickers'
-import { DetectedAmounts } from './DetectedAmounts'
+import { cardPaymentEffectCopy, cardPurchaseEffectCopy, cashEffectCopy } from '../inbox/bankCopy'
+import { ReviewCalendar, ReviewFields, useReview } from './ReviewFields'
 import { receiptReasonCopy } from './receiptCopy'
+import { confirmedDraft } from './reviewValues'
 import { useReceiptImage } from './useReceiptImage'
 
 export interface ComprobanteReviewScreenProps {
   navigation: StackNavigationProp<RootStackParamList>
   route: ScreenRouteProp<RootStackParamList, 'ComprobanteReview' | 'ComprobanteReviewSheet'>
-}
-
-interface FormErrors {
-  title?: string
-  amount?: string
-  date?: string
-  confirm?: string
 }
 
 function amountLabel(amount: number | undefined): string {
@@ -75,6 +62,10 @@ function statusTitle(item: ReceiptItem): string {
 }
 
 export function ComprobanteReviewScreen({ navigation, route }: ComprobanteReviewScreenProps) {
+  return <ReviewItem key={route.params.itemId} navigation={navigation} route={route} />
+}
+
+function ReviewItem({ navigation, route }: ComprobanteReviewScreenProps) {
   const { items, confirm, ignore, undo, retry } = useReceipts()
   const state = useFinancialState()
   const todayISO = useTodayISO()
@@ -125,34 +116,37 @@ export function ComprobanteReviewScreen({ navigation, route }: ComprobanteReview
   const reason =
     item?.status === 'review' && analysis?.status === 'review' ? analysis.reason : undefined
 
-  const [kind, setKind] = useState<MovementKind>(
-    () => draft?.kind ?? (observation?.direction === 'income' ? 'income' : 'expense'),
+  const review = useReview(
+    {
+      kind: draft?.kind ?? (observation?.direction === 'income' ? 'income' : 'expense'),
+      title: draft?.title ?? observation?.merchant ?? '',
+      amount: draft?.amount ?? observation?.amount ?? 0,
+      date: draft?.startDateISO ?? observation?.occurredAtISO ?? todayISO,
+      category: draft?.category ?? observation?.category ?? '',
+      pocketId: matchedPocket?.id ?? draft?.pocketId ?? OPERATING_POCKET_ID,
+    },
+    state.anchorDateISO,
   )
-  const [title, setTitle] = useState(() => draft?.title ?? observation?.merchant ?? '')
-  const [amount, setAmount] = useState(() => draft?.amount ?? observation?.amount ?? 0)
-  const [date, setDate] = useState(
-    () => draft?.startDateISO ?? observation?.occurredAtISO ?? todayISO,
-  )
-  const [category, setCategory] = useState(() => draft?.category ?? observation?.category ?? '')
-  const [pocketId, setPocketId] = useState<PocketId>(
-    () => matchedPocket?.id ?? draft?.pocketId ?? OPERATING_POCKET_ID,
-  )
-  const [affectsCash, setAffectsCash] = useState(() =>
-    observation !== undefined ? observation.occurredAtISO >= state.anchorDateISO : true,
-  )
-  const [affectsCashTouched, setAffectsCashTouched] = useState(false)
-  const [useMatchedCard, setUseMatchedCard] = useState(true)
-  const [errors, setErrors] = useState<FormErrors>({})
-  const [showCalendar, setShowCalendar] = useState(false)
+  const { values, edits, edit, errors, setErrors, showCalendar, setShowCalendar, titleInputRef } =
+    review
+  const { kind, title, amount, date, category, pocketId, affectsCash, useMatchedCard } = values
+  const resolved =
+    (reason === 'duplicate_suspected' && item?.duplicateOf) ||
+    (reason === 'merchant_missing' && edits.title?.trim()) ||
+    (reason === 'direction_unknown' && edits.kind) ||
+    (reason === 'future_date' && edits.date && edits.date <= todayISO) ||
+    ((reason === 'total_ambiguous' ||
+      reason === 'ambiguous_amount' ||
+      reason === 'total_missing') &&
+      edits.amount &&
+      edits.amount > 0)
 
   useLayoutEffect(() => {
     navigation.setOptions({
       onAndroidBackPress: showCalendar ? () => setShowCalendar(false) : undefined,
     })
     return () => navigation.setOptions({ onAndroidBackPress: undefined })
-  }, [navigation, showCalendar])
-  const syncedAnalysisRef = useRef<unknown>(undefined)
-  const titleInputRef = useRef<TextInputRef | null>(null)
+  }, [navigation, showCalendar, setShowCalendar])
 
   const canUseCardPayment = observation?.kind === 'card_payment' && matchedCard !== undefined
   const canUseCardPurchase =
@@ -174,34 +168,6 @@ export function ComprobanteReviewScreen({ navigation, route }: ComprobanteReview
   const effectivePocketId = pocketOptions.some((pocket) => pocket.id === pocketId)
     ? pocketId
     : OPERATING_POCKET_ID
-
-  useEffect(() => {
-    if (item === undefined || analysis === undefined || analysis.status === 'rejected') return
-    if (syncedAnalysisRef.current === analysis) return
-    syncedAnalysisRef.current = analysis
-    const nextObservation =
-      analysis.status === 'accepted' || analysis.status === 'review'
-        ? analysis.observation
-        : undefined
-    const nextDraft =
-      analysis.status === 'accepted' || analysis.status === 'review' ? analysis.draft : undefined
-    setKind(nextDraft?.kind ?? (nextObservation?.direction === 'income' ? 'income' : 'expense'))
-    setTitle(nextDraft?.title ?? nextObservation?.merchant ?? '')
-    setAmount(nextDraft?.amount ?? nextObservation?.amount ?? 0)
-    setDate(nextDraft?.startDateISO ?? nextObservation?.occurredAtISO ?? todayISO)
-    setCategory(nextDraft?.category ?? nextObservation?.category ?? '')
-    setPocketId(matchedPocket?.id ?? nextDraft?.pocketId ?? OPERATING_POCKET_ID)
-    setAffectsCash(
-      nextObservation !== undefined ? nextObservation.occurredAtISO >= state.anchorDateISO : true,
-    )
-    setAffectsCashTouched(false)
-    setUseMatchedCard(true)
-    setErrors({})
-    setShowCalendar(false)
-    // The analysis is the source of truth; rehydrate only when it changes for
-    // this item. matchedPocket is derived from that analysis observation, and
-    // the ref guard above keeps pocket-only changes from rehydrating again.
-  }, [analysis, item, matchedPocket, state.anchorDateISO, todayISO])
 
   const keyboardOpen = measuredKeyboard > 0 || appKeyboard > 0
   // On iOS the keyboard inset is real; on Android adjustResize reports 0.
@@ -230,40 +196,12 @@ export function ComprobanteReviewScreen({ navigation, route }: ComprobanteReview
     if (!embedded) return
     const timer = setTimeout(() => titleInputRef.current?.blur(), 80)
     return () => clearTimeout(timer)
-  }, [embedded])
+  }, [embedded, titleInputRef])
 
   const save = () => {
     if (item === undefined) return
-    const nextErrors: FormErrors = {}
-    if (title.trim() === '') nextErrors.title = 'Escribe un nombre para el movimiento.'
-    if (!Number.isFinite(amount) || amount <= 0) nextErrors.amount = 'El monto debe ser mayor a $0.'
-    if (!isValidISODateInput(date) || !isValidISODate(date)) {
-      nextErrors.date = 'Usa una fecha válida en formato AAAA-MM-DD.'
-    }
-    if (Object.keys(nextErrors).length > 0) {
-      setErrors(nextErrors)
-      return
-    }
-
-    const nextDraft: MovementDraft = {
-      kind,
-      title: title.trim(),
-      amount,
-      frequency: 'once',
-      startDateISO: date,
-      category: category.trim(),
-      pocketId: effectivePocketId,
-      provenance: {
-        kind: 'explicit',
-        title: 'explicit',
-        amount: 'explicit',
-        frequency: 'default',
-        startDate: 'explicit',
-        category: category.trim() !== '' ? 'explicit' : 'default',
-        pocket: 'explicit',
-      },
-      ambiguousAmount: false,
-    }
+    if (!review.validate()) return
+    const nextDraft = confirmedDraft({ ...values, pocketId: effectivePocketId }, edits)
 
     const confirmOptions =
       canUseCardPayment && useMatchedCard && matchedCard !== undefined
@@ -359,11 +297,11 @@ export function ComprobanteReviewScreen({ navigation, route }: ComprobanteReview
           fontSize={typography.headlineMd.fontSize}
           lineHeight={typography.headlineMd.lineHeight}
           fontWeight={typography.headlineMd.fontWeight}
-          numberOfLines={1}
+          numberOfLines={2}
         >
           {statusTitle(item)}
         </Text>
-        {reason !== undefined ? (
+        {reason && !resolved && reason !== 'date_missing' ? (
           <Text
             color={colors.onSurfaceVariant}
             fontSize={typography.bodySm.fontSize}
@@ -396,7 +334,7 @@ export function ComprobanteReviewScreen({ navigation, route }: ComprobanteReview
             fontWeight={typography.bodyMd.fontWeight}
             lineHeight={typography.bodyMd.lineHeight}
           >
-            Estamos detectando el total, la fecha y el comercio. Esto toma unos segundos.
+            Buscando el total, la fecha y el comercio…
           </Text>
         </View>
       ) : null}
@@ -473,16 +411,6 @@ export function ComprobanteReviewScreen({ navigation, route }: ComprobanteReview
 
       {item.status === 'review' ? (
         <>
-          <Text
-            color={colors.onSurface}
-            font={fonts.tabularBold}
-            fontSize={typography.displayLgMobile.fontSize}
-            lineHeight={typography.displayLgMobile.lineHeight}
-            numberOfLines={1}
-          >
-            {amountLabel(amount)}
-          </Text>
-
           {item.duplicateOf !== undefined ? (
             <View
               layout={{ padding: spacing.md }}
@@ -499,90 +427,23 @@ export function ComprobanteReviewScreen({ navigation, route }: ComprobanteReview
             </View>
           ) : null}
 
-          <SegmentedControl<MovementKind>
-            options={[
-              { value: 'expense', label: 'Gasto' },
-              { value: 'income', label: 'Ingreso' },
-            ]}
-            value={kind}
-            onChange={setKind}
-            fullWidth
-          />
-
-          <TextField
-            inputRef={titleInputRef}
-            label="Nombre"
-            value={title}
-            placeholder="Ej. Éxito, Uber, transferencia"
-            onChangeText={(nextText) => {
-              setTitle(nextText)
-              if (errors.title) setErrors((prev) => ({ ...prev, title: undefined }))
-            }}
-            error={errors.title}
-          />
-
-          <MoneyInput
-            label="Monto"
-            value={amount}
-            onChangeValue={(nextAmount) => {
-              setAmount(nextAmount)
-              if (errors.amount) setErrors((prev) => ({ ...prev, amount: undefined }))
-            }}
-            error={errors.amount}
-          />
-
-          <DetectedAmounts
-            text={item.ocrText}
-            current={amount}
-            onSelect={(nextAmount) => {
-              setAmount(nextAmount)
-              if (errors.amount) setErrors((prev) => ({ ...prev, amount: undefined }))
-            }}
-          />
-
-          <MovementDateField
-            label="Fecha"
-            value={date}
-            error={errors.date}
-            actions={[]}
-            open={false}
-            onToggle={() => {}}
-            onCalendar={() => {
-              titleInputRef.current?.blur()
-              setShowCalendar(true)
-            }}
-          />
-
-          <TextField
-            label="Categoría"
-            value={category}
-            placeholder="Ej. Comida, Transporte"
-            onChangeText={setCategory}
+          <ReviewFields
+            review={review}
+            ocrText={item.ocrText}
+            dateHint={reason === 'date_missing' ? receiptReasonCopy(reason) : undefined}
           />
 
           {(canUseCardPayment || canUseCardPurchase) && matchedCard !== undefined ? (
             <View layout={{ gap: spacing.xs }}>
               <ToggleSwitch
                 value={useMatchedCard}
-                onValueChange={setUseMatchedCard}
+                onValueChange={(useMatchedCard) => edit({ useMatchedCard })}
                 label={
                   canUseCardPayment
                     ? `Aplicar pago a ${matchedCard.name}`
                     : `Cargar a ${matchedCard.name}`
                 }
               />
-              {useMatchedCard ? (
-                <Text
-                  color={colors.onSurfaceVariant}
-                  fontSize={typography.bodySm.fontSize}
-                  fontWeight={typography.bodySm.fontWeight}
-                  lineHeight={typography.bodySm.lineHeight}
-                >
-                  {canUseCardPayment
-                    ? cardPaymentEffectCopy(matchedCard.name, affectsCash)
-                    : cardPurchaseEffectCopy(matchedCard.name, 1)}
-                </Text>
-              ) : null}
             </View>
           ) : null}
 
@@ -605,7 +466,7 @@ export function ComprobanteReviewScreen({ navigation, route }: ComprobanteReview
                   }
                 })}
                 value={effectivePocketId}
-                onChange={setPocketId}
+                onChange={(pocketId) => edit({ pocketId })}
                 fullWidth
               />
             </View>
@@ -614,17 +475,25 @@ export function ComprobanteReviewScreen({ navigation, route }: ComprobanteReview
           {!(canUseCardPurchase && useMatchedCard) ? (
             <ToggleSwitch
               value={affectsCash}
-              onValueChange={(next) => {
-                setAffectsCashTouched(true)
-                setAffectsCash(next)
-              }}
+              onValueChange={(affectsCash) => edit({ affectsCash })}
               label="Afectar saldo"
-              accessibilityLabel={`Afectar saldo al registrar ${title}`}
             />
           ) : null}
+          <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+            {matchedCard && useMatchedCard && canUseCardPayment
+              ? cardPaymentEffectCopy(matchedCard.name, affectsCash)
+              : matchedCard && useMatchedCard && canUseCardPurchase
+                ? cardPurchaseEffectCopy(matchedCard.name, 1)
+                : cashEffectCopy(
+                    kind,
+                    affectsCash,
+                    amount,
+                    pocketOptions.find((option) => option.id === effectivePocketId)?.name,
+                  )}
+          </Text>
 
           {ocrPreview !== undefined ? (
-            <AdvancedOptions title="Texto detectado" summary="OCR">
+            <AdvancedOptions title="Texto del comprobante">
               <Text
                 color={colors.onSurfaceVariant}
                 fontSize={typography.bodySm.fontSize}
@@ -671,6 +540,8 @@ export function ComprobanteReviewScreen({ navigation, route }: ComprobanteReview
               fontSize={typography.bodySm.fontSize}
               fontWeight={typography.bodySm.fontWeight}
               lineHeight={typography.bodySm.lineHeight}
+              layout={{ width: '100%' }}
+              textAlign="center"
             >
               Vista previa no disponible
             </Text>
@@ -754,39 +625,7 @@ export function ComprobanteReviewScreen({ navigation, route }: ComprobanteReview
                 gap: spacing.md,
               }}
             >
-              {showCalendar ? (
-                <View layout={{ gap: spacing.md }}>
-                  <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
-                    <BackToMovement
-                      label="Volver a la revisión"
-                      onPress={() => setShowCalendar(false)}
-                    />
-                    <Text
-                      color={colors.onSurface}
-                      fontSize={typography.titleMd.fontSize}
-                      lineHeight={typography.titleMd.lineHeight}
-                      fontWeight={typography.titleMd.fontWeight}
-                    >
-                      Elegir fecha
-                    </Text>
-                  </View>
-                  <MovementCalendar
-                    value={isValidISODateInput(date) ? date : todayISO}
-                    today={todayISO}
-                    onMonthChange={() => {}}
-                    onSelect={(nextDate) => {
-                      setDate(nextDate)
-                      if (!affectsCashTouched && isValidISODateInput(nextDate)) {
-                        setAffectsCash(nextDate >= state.anchorDateISO)
-                      }
-                      if (errors.date) setErrors((prev) => ({ ...prev, date: undefined }))
-                      setShowCalendar(false)
-                    }}
-                  />
-                </View>
-              ) : (
-                panelContent
-              )}
+              {showCalendar ? <ReviewCalendar review={review} today={todayISO} /> : panelContent}
             </ScrollViewContent>
           </ScrollView>
         ) : (
@@ -814,6 +653,12 @@ export function ComprobanteReviewScreen({ navigation, route }: ComprobanteReview
               }}
             >
               <Button
+                title="Ignorar"
+                variant="secondary"
+                layout={{ flex: 1 }}
+                onPress={ignoreAndClose}
+              />
+              <Button
                 title={
                   canUseCardPayment && useMatchedCard
                     ? 'Registrar pago'
@@ -824,12 +669,6 @@ export function ComprobanteReviewScreen({ navigation, route }: ComprobanteReview
                 variant="primary"
                 layout={{ flex: 2 }}
                 onPress={save}
-              />
-              <Button
-                title="Ignorar"
-                variant="secondary"
-                layout={{ flex: 1 }}
-                onPress={ignoreAndClose}
               />
             </View>
           </View>

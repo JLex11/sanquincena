@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from 'react'
+import type { MovementDraft } from '../domain/chat/types'
 import { formatCOP, formatSpanishDate } from '../domain/format'
 import {
   countUnseenInboxItems,
@@ -22,7 +23,7 @@ import {
   mergeInboxItems,
   pruneInboxItems,
 } from '../domain/inbox/inboxItem'
-import { analyzeMessage } from '../domain/inbox/pipeline'
+import { analyzeMessage, reviewedBankResult } from '../domain/inbox/pipeline'
 import type { EngineResult, MessageEnvelope } from '../domain/inbox/types'
 import { applyInboxFallback, shouldFallbackInbox } from '../domain/localModel/inboxFallback'
 import { loadInboxDocument, saveInboxDocument } from '../storage/inboxRepository'
@@ -50,6 +51,7 @@ export interface InboxConfirmOptions {
   affectsCash?: boolean
   /** Proposal displayed when the user pressed the confirmation button. */
   displayedResult?: EngineResult
+  reviewedDraft?: MovementDraft
   /**
    * Pocket resolved by the UI from the message's account ending
    * (`matchPocketForObservation`); overrides the draft's default pocket for
@@ -348,25 +350,24 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
         return { ok: false, error }
       }
 
-      const details = movementDetailsFor(item)
-      const result = item.result
-      const observation =
-        result.status === 'accepted'
-          ? result.observation
-          : result.status === 'review'
-            ? result.observation
-            : undefined
-      const draft =
-        result.status === 'accepted'
-          ? result.draft
-          : result.status === 'review'
-            ? result.draft
-            : undefined
+      const result = options?.reviewedDraft
+        ? reviewedBankResult(item.result, options.reviewedDraft)
+        : item.result
+      if (
+        !result ||
+        result.status === 'rejected' ||
+        result.observation?.currency !== 'COP' ||
+        (result.observation.type === 'card_payment') !== Boolean(options?.cardPayment)
+      ) {
+        return { ok: false, error: 'Revisa el mensaje antes de registrarlo.' }
+      }
+      // Keep the original envelope keys for repeated notifications. The movement
+      // registry matches the corrected transaction against other sources.
+      const details = movementDetailsFor({ ...item, result, ...result.identity })
+      const observation = result.observation
+      const draft = result.draft
       const isCardPayment = options?.cardPayment !== undefined
       if (!isCardPayment && draft === undefined) {
-        return { ok: false, error: 'Este mensaje necesita revisión antes de registrarse.' }
-      }
-      if (isCardPayment && observation === undefined) {
         return { ok: false, error: 'Este mensaje necesita revisión antes de registrarse.' }
       }
 
@@ -394,12 +395,10 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
         return { ok: false, error: duplicateErrorCopy(duplicate) }
       }
 
-      const affectsCash =
-        options?.affectsCash ??
-        (observation !== undefined ? observation.occurredAtISO >= anchorDateISO : true)
+      const affectsCash = options?.affectsCash ?? observation.occurredAtISO >= anchorDateISO
 
       const outcome =
-        options?.cardPayment !== undefined && observation !== undefined
+        options?.cardPayment !== undefined
           ? confirmCardPayment(options.cardPayment.debtId, observation.amount, affectsCash)
           : options?.cardPurchase !== undefined && draft !== undefined
             ? confirmCardPurchase(
@@ -444,6 +443,7 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
             ? {
                 ...entry,
                 status: 'registered',
+                result,
                 registration,
                 duplicateOf: undefined,
                 rawBody: undefined,

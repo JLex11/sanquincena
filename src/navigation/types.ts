@@ -48,7 +48,7 @@ export type RootStackParamList = {
   PerfilConfig: { tab?: PerfilTabId } | undefined
   RespaldoJsonSheet: undefined
   Asistente: undefined
-  AnalizarMensajeSheet: { prefill?: string } | undefined
+  AnalizarMensajeSheet: { prefill?: string; inboxItemId?: string } | undefined
   BandejaSheet: undefined
   HistorialAsistenteSheet: {
     entries: ChatHistoryEntry[]

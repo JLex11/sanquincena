@@ -85,7 +85,7 @@ export function EscanearComprobanteScreen({ navigation }: EscanearComprobanteScr
       ? 'Puedes volver a la bandeja o subir otra captura.'
       : message !== ''
         ? message
-        : 'Puedes subir una imagen de la galería y procesarla igual.'
+        : 'Puedes elegir una imagen de tu galería.'
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.background }}>
@@ -147,7 +147,7 @@ export function EscanearComprobanteScreen({ navigation }: EscanearComprobanteScr
             lineHeight={typography.bodyMd.lineHeight}
             textAlign="center"
           >
-            Apunta al comprobante. El escáner detecta los bordes y lo recorta por ti.
+            Apunta al comprobante. Puedes tomar hasta 10 fotos.
           </Text>
         </View>
       ) : (
@@ -198,14 +198,14 @@ export function EscanearComprobanteScreen({ navigation }: EscanearComprobanteScr
           </View>
           <View layout={{ width: '100%', gap: spacing.sm, marginTop: spacing.xs }}>
             <Button
-              title="Subir captura"
+              title={phase === 'duplicate' ? 'Subir otra' : 'Subir captura'}
               variant="primary"
               fullWidth
               onPress={() => void addFromGallery()}
             />
             {phase === 'fallback' && supportsCamera ? (
               <Button
-                title="Intentar de nuevo"
+                title="Reintentar"
                 variant="secondary"
                 fullWidth
                 onPress={() => void runScanner()}

@@ -36,33 +36,33 @@ export function receiptStatusLabel(status: ReceiptStatus): string {
 export function receiptReasonCopy(reason: ReceiptReviewReason | undefined): string {
   switch (reason) {
     case 'total_missing':
-      return 'No encontramos el total. Escribe el monto antes de registrar.'
+      return 'Escribe el total del comprobante.'
     case 'total_ambiguous':
-      return 'Hay varios totales posibles. Revisa el monto.'
+      return 'Hay varios montos. Elige el total.'
     case 'ambiguous_amount':
-      return 'El monto no es claro. Confírmalo antes de registrar.'
+      return 'Confirma el monto.'
     case 'date_missing':
-      return 'No encontramos la fecha. Usamos la fecha de la captura; corrígela si hace falta.'
+      return 'Usamos la fecha de la captura.'
     case 'merchant_missing':
-      return 'No encontramos el comercio. Escribe un nombre para el movimiento.'
+      return 'Escribe el nombre del comercio.'
     case 'low_confidence':
-      return 'La lectura no es suficientemente clara. Revisa los datos.'
+      return 'Comprueba los datos con el original.'
     case 'foreign_currency':
-      return 'El comprobante parece estar en otra moneda. Revísalo antes de registrar.'
+      return 'Revisa la moneda y escribe el monto en pesos.'
     case 'direction_unknown':
-      return 'No sabemos si es un gasto o un ingreso. Elige el tipo.'
+      return 'Elige si es gasto o ingreso.'
     case 'card_payment':
-      return 'Es un pago de tarjeta. Confírmalo antes de registrar.'
+      return 'Confirma el pago de la tarjeta.'
     case 'external_transfer':
-      return 'Es una transferencia a otra cuenta. Revísala antes de registrar.'
+      return 'Revisa la cuenta de destino.'
     case 'future_date':
-      return 'La fecha está en el futuro. Corrígela antes de registrar.'
+      return 'Cambia la fecha futura.'
     case 'not_receipt':
       return 'No parece un comprobante de compra o de transferencia.'
     case 'duplicate_suspected':
-      return 'Podría estar duplicado con otro movimiento. Revísalo antes de registrar.'
+      return 'Posible duplicado. Revisa si ya lo registraste.'
     case 'multiple_transactions':
-      return 'Parece una lista de movimientos. Abre el comprobante de una sola transacción o ajusta el monto.'
+      return 'Hay varios movimientos. Revisa cuál quieres registrar.'
     case undefined:
       return 'Revisa los datos antes de registrar.'
   }

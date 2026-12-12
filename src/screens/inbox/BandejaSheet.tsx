@@ -40,8 +40,8 @@ export function BandejaSheet({ navigation }: BandejaSheetProps) {
           title="Bandeja vacía"
           description={
             settings.captureEnabled || settings.smsCaptureEnabled
-              ? 'Cuando tu banco envíe un aviso de compra o ingreso, aparecerá aquí para registrarlo.'
-              : 'Activa la detección de transacciones en Perfil para capturar las notificaciones de tus bancos o los SMS del sistema.'
+              ? 'Aquí aparecerán los avisos de tu banco.'
+              : 'Activa las notificaciones bancarias o los SMS en Perfil → Captura.'
           }
           icon={
             <Icon
@@ -63,6 +63,7 @@ export function BandejaSheet({ navigation }: BandejaSheetProps) {
               debts={state.debts}
               pockets={state.pockets}
               onConfirm={(itemId, options) => confirm(itemId, options)}
+              onEdit={() => navigation.navigate('AnalizarMensajeSheet', { inboxItemId: item.id })}
               onIgnore={ignore}
               onUndo={undo}
             />
