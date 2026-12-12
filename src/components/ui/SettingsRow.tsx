@@ -103,7 +103,7 @@ export function SettingsRow({
                 fontSize={typography.bodySm.fontSize}
                 lineHeight={typography.bodySm.lineHeight}
                 fontWeight={typography.bodySm.fontWeight}
-                numberOfLines={1}
+                numberOfLines={2}
               >
                 {subtitle}
               </Text>

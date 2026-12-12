@@ -44,6 +44,8 @@ export interface SheetFormLayoutProps {
    * detent when the measured height actually changed.
    */
   remeasureKey?: string
+  /** Keep a separate mounted scroll viewport per step in full-height sheets. */
+  stepPages?: { active: number; pages: readonly ReactNode[] }
   children: ReactNode
 }
 
@@ -95,6 +97,7 @@ function SheetFormLayoutInner({
   keyboardInset,
   fitToContent,
   remeasureKey,
+  stepPages,
   children,
 }: Omit<SheetFormLayoutProps, 'keyboardInset' | 'fitToContent'> & {
   keyboardInset: number
@@ -102,8 +105,9 @@ function SheetFormLayoutInner({
 }) {
   const { colors, spacing } = useTheme()
   const safeAreaInsets = useSafeAreaInsets()
-  const bottomInset = propBottomInset ?? safeAreaInsets.bottom
   const isAndroidAutoFit = Platform.OS === 'android' && fitToContent
+  // ModalSheet handles system bars. During its slide, the local inset includes the translation.
+  const bottomInset = isAndroidAutoFit ? 0 : (propBottomInset ?? safeAreaInsets.bottom)
   const keyboardOpen = !isAndroidAutoFit && compactWhenKeyboardOpen && keyboardInset > 0
   const navigation = useNavigation<{ setOptions: (options: StackNavigationOptions) => void }>()
   const rootContext = useRootContext()
@@ -208,37 +212,47 @@ function SheetFormLayoutInner({
           rightAction={rightAction}
         />
 
-        <ScrollView
-          layout={{ flex: 1 }}
-          showsVerticalScrollIndicator={false}
-          isNestedScrollingEnabled
-          contentInsetAdjustmentBehavior="never"
-        >
-          <ScrollViewContent layout={{ flexShrink: 0 }}>
-            <View
-              ref={contentRef}
-              layout={{
-                paddingHorizontal: spacing.pageMargin,
-                paddingTop: keyboardOpen ? spacing.md : spacing.lg,
-                paddingBottom:
-                  footerPlacement === 'fixed' && footer
-                    ? spacing.md
-                    : Math.max(bottomInset, spacing.lg) +
-                      (isAndroidAutoFit ? 0 : keyboardInset) +
-                      spacing.lg,
-                gap: keyboardOpen ? spacing.md : spacing.lg,
-              }}
-            >
-              {children}
-              {footer && footerPlacement === 'inline' ? (
-                <View layout={{ gap: spacing.sm, paddingTop: spacing.xs }}>
-                  <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
-                  {footer}
-                </View>
-              ) : null}
-            </View>
-          </ScrollViewContent>
-        </ScrollView>
+        {(stepPages?.pages ?? [children]).map((page, index) => (
+          <ScrollView
+            // Step order is fixed and keyed by position so drafts survive changes to their labels.
+            // biome-ignore lint/suspicious/noArrayIndexKey: A step never moves within the sheet.
+            key={index}
+            isUserInteractionEnabled={!stepPages || index === stepPages.active}
+            layout={
+              !stepPages || index === stepPages.active
+                ? { flex: 1 }
+                : { flex: 0, height: 0, overflow: 'hidden' }
+            }
+            showsVerticalScrollIndicator={false}
+            isNestedScrollingEnabled={!stepPages || index === stepPages.active}
+            contentInsetAdjustmentBehavior="never"
+          >
+            <ScrollViewContent layout={{ flexShrink: 0 }}>
+              <View
+                ref={stepPages ? undefined : contentRef}
+                layout={{
+                  paddingHorizontal: spacing.pageMargin,
+                  paddingTop: keyboardOpen ? spacing.md : spacing.lg,
+                  paddingBottom:
+                    footerPlacement === 'fixed' && footer
+                      ? spacing.md
+                      : Math.max(bottomInset, spacing.lg) +
+                        (isAndroidAutoFit ? 0 : keyboardInset) +
+                        spacing.lg,
+                  gap: keyboardOpen ? spacing.md : spacing.lg,
+                }}
+              >
+                {page}
+                {footer && footerPlacement === 'inline' ? (
+                  <View layout={{ gap: spacing.sm, paddingTop: spacing.xs }}>
+                    <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+                    {footer}
+                  </View>
+                ) : null}
+              </View>
+            </ScrollViewContent>
+          </ScrollView>
+        ))}
 
         {footer && footerPlacement === 'fixed' ? (
           <View ref={footerRef} style={{ background: colors.background }}>

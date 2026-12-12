@@ -3,6 +3,7 @@ export {
   AnimatedBadge,
   type AnimatedBadgeProps,
 } from './AnimatedBadge'
+export { AnimatedHeight, type AnimatedHeightProps } from './AnimatedHeight'
 export { AppSidebarProvider, useAppSidebar } from './AppSidebar'
 export { Badge, type BadgeProps, type BadgeSize, type BadgeTone } from './Badge'
 export {
@@ -17,7 +18,6 @@ export {
   EmptyStateCard,
   type EmptyStateCardProps,
 } from './EmptyStateCard'
-export { AnimatedHeight, type AnimatedHeightProps } from './AnimatedHeight'
 export { EnteringView, type EnteringViewProps } from './EnteringView'
 export {
   type FieldQuickAction,
@@ -45,6 +45,7 @@ export {
   TAB_BAR_FADE_HEIGHT,
   TAB_BAR_HEIGHT,
 } from './FloatingHeader'
+export { DangerAction, FormChapter, useDiscardGuard } from './FormActions'
 export {
   formatIsoDateBeforeChange,
   isValidISODateInput,
@@ -83,6 +84,7 @@ export { SelectField, type SelectFieldProps, type SelectOption } from './SelectF
 export { SettingsRow, type SettingsRowProps } from './SettingsRow'
 export { SheetFormLayout, type SheetFormLayoutProps } from './SheetFormLayout'
 export { SheetHeader, type SheetHeaderProps } from './SheetHeader'
+export { SheetStepper, StepPage } from './SheetStepper'
 export { type FieldKeyboardType, TextField, type TextFieldProps } from './TextField'
 export { ToggleSwitch, type ToggleSwitchProps } from './ToggleSwitch'
 export { useDisclosureChevron } from './useDisclosureChevron'

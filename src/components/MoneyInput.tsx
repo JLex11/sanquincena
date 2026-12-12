@@ -39,7 +39,9 @@ export interface MoneyInputHandle {
 export interface MoneyInputProps {
   value: number
   onChangeValue: (amount: number) => void
+  onEmptyChange?: (empty: boolean) => void
   label?: string
+  accessibilityLabel?: string
   accessibilityIdentifier?: string
   hint?: string
   error?: string
@@ -71,7 +73,9 @@ function formatAmountForInput(
 export function MoneyInput({
   value,
   onChangeValue,
+  onEmptyChange,
   label,
+  accessibilityLabel,
   accessibilityIdentifier,
   hint,
   error,
@@ -90,12 +94,20 @@ export function MoneyInput({
 }: MoneyInputProps) {
   const { colors, radii, spacing, typography, fonts } = useTheme()
   const nativeRef = useRef<TextInputRef | null>(null)
-  useAccessibility(nativeRef, label, 'text', true, false, () => {}, accessibilityIdentifier)
+  useAccessibility(
+    nativeRef,
+    accessibilityLabel ?? label,
+    'text',
+    true,
+    false,
+    () => {},
+    accessibilityIdentifier,
+  )
 
   // Amounts are integer COP: always open the numeric keyboard.
   useLayoutEffect(() => {
     applyFieldKeyboardType(nativeRef.current, 'numeric')
-  }, [nativeRef])
+  }, [])
 
   const [initialDefaultValue] = useState(() =>
     formatAmountForInput(value, maxDigits, initialEmptyIfZero),
@@ -107,6 +119,8 @@ export function MoneyInput({
   const pendingValuesRef = useRef<number[]>([])
   const onChangeValueRef = useRef(onChangeValue)
   onChangeValueRef.current = onChangeValue
+  const onEmptyChangeRef = useRef(onEmptyChange)
+  onEmptyChangeRef.current = onEmptyChange
   const onQuickActionsOpenChangeRef = useRef(onQuickActionsOpenChange)
   onQuickActionsOpenChangeRef.current = onQuickActionsOpenChange
   const previousQuickActionsResetKey = useRef(quickActionsResetKey)
@@ -132,6 +146,7 @@ export function MoneyInput({
     setQuickActionsOpen(false)
     onQuickActionsOpenChangeRef.current?.(false)
     const parsed = parseCopDigits(change.text)
+    onEmptyChangeRef.current?.(change.text === '')
     if (parsed !== latestValueRef.current) {
       latestValueRef.current = parsed
       pendingValuesRef.current.push(parsed)
@@ -200,6 +215,7 @@ export function MoneyInput({
     pendingValuesRef.current = [0]
     nativeRef.current?.setText(nextText)
     onChangeValueRef.current(0)
+    onEmptyChangeRef.current?.(nextText === '')
   }, [initialEmptyIfZero])
 
   const showClear = !hideClear && !dimmed && Number.isFinite(value) && value > 0
