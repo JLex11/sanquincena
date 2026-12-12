@@ -1,4 +1,5 @@
 #include "LlamaEngine.hpp"
+#include "V31Grammar.hpp"
 
 #if defined(__has_include)
 #  if __has_include("llama.h")
@@ -13,11 +14,16 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <mutex>
 #include <string>
 #include <utility>
 #include <vector>
+#ifdef SQ_ARM_DISPATCH
+#include <android/log.h>
+#include "ggml-feats.h"
+#endif
 
 namespace margelo::nitro::app::localassistantmodel {
 namespace {
@@ -25,6 +31,28 @@ namespace {
 using Clock = std::chrono::steady_clock;
 
 #if LOCAL_ASSISTANT_MODEL_HAS_LLAMA
+// llama.cpp keeps the callback pointer on the context across calls.
+struct DecodeDeadline {
+  llama_context* ctx;
+  Clock::time_point end;
+  const std::atomic<bool>& cancelled;
+
+  bool expired() const { return cancelled.load() || Clock::now() >= end; }
+  std::string failure(const std::string& fallback) const {
+    if (cancelled.load()) return "cancelled";
+    return Clock::now() >= end ? "inference_timeout" : fallback;
+  }
+
+  DecodeDeadline(llama_context* context, Clock::time_point deadline,
+                 const std::atomic<bool>& cancel)
+      : ctx(context), end(deadline), cancelled(cancel) {
+    llama_set_abort_callback(ctx, [](void* data) {
+      return static_cast<DecodeDeadline*>(data)->expired();
+    }, this);
+  }
+  ~DecodeDeadline() { llama_set_abort_callback(ctx, nullptr, nullptr); }
+};
+
 constexpr std::int32_t kContextSize = 512;
 constexpr std::int32_t kBatchSize = 256;
 constexpr std::int32_t kMinMaxTokens = 16;
@@ -47,23 +75,11 @@ std::string trimCopy(const std::string& text) {
   return text.substr(first, last - first + 1);
 }
 
-// Any JSON object (the upstream llama.cpp json.gbnf, root pinned to an
-// object). Kept verbatim because it is known to parse with
-// llama_sampler_init_grammar on current llama.cpp.
-const char* const JSON_OBJECT_GBNF = R"GBNF(root   ::= object
-value  ::= object | array | string | number | ("true" | "false" | "null") ws
-object ::= "{" ws (string ":" ws value ("," ws string ":" ws value)*)? "}" ws
-array  ::= "[" ws (value ("," ws value)*)? "]" ws
-string ::= "\"" ([^"\\\x7F\x00-\x1F] | "\\" (["\\bfnrt] | "u" [0-9a-fA-F]{4}))* "\"" ws
-number ::= ("-"? ([0-9] | [1-9] [0-9]{0,15})) ("." [0-9]+)? ([eE] [-+]? [0-9] [1-9]{0,15})? ws
-ws     ::= | " " | "\n" [ \t]{0,20}
-)GBNF";
 
 // Incremental scanner over generated pieces: tracks string/escape state
-// and {} depth so inference can stop the moment the outer object closes
-// (a `}` that brings depth back to 0), instead of burning tokens on the
-// trailing EOG / whitespace the grammar would still allow.
-struct JsonObjectScanner {
+// and both container types. TypeScript validates the complete JSON, including
+// the expected root type for the model version.
+struct JsonContainerScanner {
   bool inString = false;
   bool escaped = false;
   bool seenOpen = false;
@@ -71,8 +87,7 @@ struct JsonObjectScanner {
   std::int32_t depth = 0;
 
   // Consumes `piece`; sets `consumed` to the byte count up to and
-  // including the closing brace when the object closes mid-piece.
-  // Returns true exactly when this piece closed the outer object.
+  // including the last delimiter when the root closes mid-piece.
   bool consume(const std::string& piece, std::int32_t& consumed) {
     consumed = static_cast<std::int32_t>(piece.size());
     if (closed) {
@@ -92,10 +107,10 @@ struct JsonObjectScanner {
       }
       if (c == '"') {
         inString = true;
-      } else if (c == '{') {
+      } else if (c == '{' || c == '[') {
         ++depth;
         seenOpen = true;
-      } else if (c == '}') {
+      } else if (c == '}' || c == ']') {
         if (depth > 0) {
           --depth;
         }
@@ -168,7 +183,22 @@ auto applyMmapParams(Params& params, ...)
 
 void ensureBackendInit() {
   static std::once_flag once;
-  std::call_once(once, []() { llama_backend_init(); });
+  std::call_once(once, []() {
+#ifdef SQ_ARM_DISPATCH
+    // Probe HWCAP before dlopen: even a library initializer may use its ISA.
+    const auto cpu = ggml_feats_get_arch64_runtime();
+    const auto load = [](const char* library) {
+      if (ggml_backend_load(library) == nullptr) return false;
+      __android_log_print(ANDROID_LOG_INFO, "LocalAssistantModel", "CPU backend %s", library);
+      return true;
+    };
+    if (!(cpu.has_dotprod && cpu.has_i8mm && load("libsq-i8mm.so")) &&
+        !(cpu.has_dotprod && load("libsq-dotprod.so"))) {
+      load("libggml-cpu.so");
+    }
+#endif
+    llama_backend_init();
+  });
 }
 
 // llama_tokenize with add_special=false always: <bos>/<start_of_turn>/
@@ -217,6 +247,45 @@ std::string tokenToPiece(const llama_vocab* vocab, llama_token token) {
     return "";
   }
   return std::string(buffer, static_cast<std::size_t>(n));
+}
+
+// Most tokens are already legal. Check the greedy winner alone so the common
+// path never decodes all 65,536 vocabulary pieces through the grammar.
+llama_token constrainedToken(llama_sampler* grammar, const llama_vocab* vocab,
+                             const float* logits, int size, llama_token best,
+                             const std::string& output) {
+  llama_token_data winner{best, logits[best], 0};
+  llama_token_data_array single{&winner, 1, -1, true};
+  llama_sampler_apply(grammar, &single);
+  if (std::isfinite(winner.logit)) return best;
+
+  // A forced change to an amount, a date or transaction code could turn an
+  // invalid suggestion into a plausible but wrong one. Only repair query
+  // labels or delimiters, and fail closed when the model has no close match.
+  const auto safe = [&](llama_token id) {
+    if (llama_vocab_is_eog(vocab, id)) return false;
+    const auto piece = tokenToPiece(vocab, id);
+    if (piece.empty() || piece.find_first_of("0123456789") != std::string::npos) return false;
+    return output.starts_with("[9,") || piece.find_first_not_of("[],\" \t\r\n") == std::string::npos;
+  };
+  if (!safe(best)) return LLAMA_TOKEN_NULL;
+  std::vector<llama_token_data> ranked;
+  ranked.reserve(size);
+  for (int i = 0; i < size; ++i) {
+    if (std::isfinite(logits[i])) ranked.push_back({i, logits[i], 0});
+  }
+  const auto count = std::min<std::size_t>(32, ranked.size());
+  std::partial_sort(ranked.begin(), ranked.begin() + count, ranked.end(),
+                    [](const auto& a, const auto& b) {
+                      return a.logit == b.logit ? a.id < b.id : a.logit > b.logit;
+                    });
+  llama_token_data_array options{ranked.data(), count, -1, true};
+  llama_sampler_apply(grammar, &options);
+  for (std::size_t i = 0; i < options.size; ++i) {
+    const auto& candidate = options.data[i];
+    if (std::isfinite(candidate.logit) && safe(candidate.id)) return candidate.id;
+  }
+  return LLAMA_TOKEN_NULL;
 }
 
 #if defined(__clang__)
@@ -427,11 +496,13 @@ bool LlamaEngine::load(
 #endif
 }
 
-bool LlamaEngine::warmup(const std::string& systemPrompt, std::string& error) {
+bool LlamaEngine::warmup(const std::string& systemPrompt, std::string& error,
+                         std::int32_t batchThreads) {
   std::lock_guard<std::mutex> lock(impl_->mutex);
   error.clear();
 #if !LOCAL_ASSISTANT_MODEL_HAS_LLAMA
   (void) systemPrompt;
+  (void) batchThreads;
   error = "llama_not_available";
   return false;
 #else
@@ -442,6 +513,9 @@ bool LlamaEngine::warmup(const std::string& systemPrompt, std::string& error) {
   if (impl_->prefixCached && impl_->cachedSystemPrompt == systemPrompt) {
     return true;
   }
+  const auto threads = impl_->activeThreads;
+  llama_set_n_threads(impl_->ctx, threads,
+                      batchThreads > 0 ? std::clamp(batchThreads, 1, 6) : threads);
   return impl_->evalPrefixLocked(systemPrompt, error);
 #endif
 }
@@ -449,7 +523,9 @@ bool LlamaEngine::warmup(const std::string& systemPrompt, std::string& error) {
 LlamaInferenceResult LlamaEngine::infer(
     const std::string& systemPrompt,
     const std::string& userPrompt,
-    std::int32_t maxTokens) {
+    std::int32_t maxTokens,
+    std::int64_t remainingMs,
+    std::int32_t batchThreads) {
   LlamaInferenceResult result;
   const Clock::time_point start = Clock::now();
   std::lock_guard<std::mutex> lock(impl_->mutex);
@@ -458,6 +534,8 @@ LlamaInferenceResult LlamaEngine::infer(
   (void) systemPrompt;
   (void) userPrompt;
   (void) maxTokens;
+  (void) remainingMs;
+  (void) batchThreads;
   result.error = "llama_not_available";
   result.durationMs = elapsedMs(start, Clock::now());
   return result;
@@ -472,6 +550,10 @@ LlamaInferenceResult LlamaEngine::infer(
       std::clamp(maxTokens, kMinMaxTokens, kMaxMaxTokens);
   llama_context* ctx = impl_->ctx;
   const llama_vocab* vocab = impl_->vocab;
+  cancelRequested_.store(false);
+  DecodeDeadline deadline(ctx, start + std::chrono::milliseconds(remainingMs), cancelRequested_);
+  const auto threads = impl_->activeThreads;
+  llama_set_n_threads(ctx, threads, batchThreads > 0 ? std::clamp(batchThreads, 1, 6) : threads);
 
   // --- Prefill: reuse the cached system prefix when it matches. ---
   bool prefixCacheHit = false;
@@ -486,7 +568,7 @@ LlamaInferenceResult LlamaEngine::infer(
   if (!prefixCacheHit) {
     std::string error;
     if (!impl_->evalPrefixLocked(systemPrompt, error)) {
-      result.error = error.empty() ? "prefix_failed" : error;
+      result.error = deadline.failure(error.empty() ? "prefix_failed" : error);
       result.durationMs = elapsedMs(start, Clock::now());
       return result;
     }
@@ -496,11 +578,23 @@ LlamaInferenceResult LlamaEngine::infer(
 
   const std::string suffixText =
       userPrompt + "<end_of_turn>\n<start_of_turn>model\n";
-  const std::vector<llama_token> suffixTokens = tokenizeText(vocab, suffixText);
+  std::vector<llama_token> suffixTokens = tokenizeText(vocab, suffixText);
   if (suffixTokens.empty()) {
     result.error = "user_tokenize_failed";
     result.durationMs = elapsedMs(start, Clock::now());
     return result;
+  }
+  // Preserve the receipt header, merchant and final totals including the turn marker.
+  const auto budget = impl_->contextSize - n_prefix_tokens - limitedMaxTokens;
+  if (userPrompt.starts_with("[RECEIPT]") && budget >= 96 &&
+      suffixTokens.size() > static_cast<std::size_t>(budget)) {
+    const auto separator = tokenizeText(vocab, "\n...\n");
+    const auto head = budget / 3;
+    const auto tail = budget - head - static_cast<int>(separator.size());
+    if (tail > 0) {
+      suffixTokens.erase(suffixTokens.begin() + head, suffixTokens.end() - tail);
+      suffixTokens.insert(suffixTokens.begin() + head, separator.begin(), separator.end());
+    }
   }
   const std::int32_t promptTokens =
       n_prefix_tokens + static_cast<std::int32_t>(suffixTokens.size());
@@ -514,38 +608,55 @@ LlamaInferenceResult LlamaEngine::infer(
           suffixTokens.data(),
           static_cast<std::int32_t>(suffixTokens.size()),
           n_prefix_tokens)) {
-    result.error = "prefill_decode_failed";
+    result.error = deadline.failure("prefill_decode_failed");
     result.durationMs = elapsedMs(start, Clock::now());
     return result;
   }
   result.prefillMs = elapsedMs(start, Clock::now());
   const Clock::time_point decodeStart = Clock::now();
 
-  // --- Sampling: pure greedy decoding. ---
-  // Gemma 3 has a 262,144-token vocabulary; running a GBNF grammar sampler
-  // over all 262k tokens on a single mobile CPU thread adds ~150 ms/token,
-  // whereas our fine-tuned Q8_0 model already produces 100% valid JSON under
-  // greedy decoding and both JsonObjectScanner and TypeScript validate output.
-  llama_sampler_chain_params chainParams = llama_sampler_chain_default_params();
-  chainParams.no_perf = true;
-  llama_sampler* chain = llama_sampler_chain_init(chainParams);
-  if (chain == nullptr) {
-    result.error = "sampler_init_failed";
-    result.decodeMs = elapsedMs(decodeStart, Clock::now());
-    result.durationMs = elapsedMs(start, Clock::now());
-    return result;
+  // Samplers carry the current parse stack. Never reuse it with a cached KV prefix.
+  std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)> grammar(nullptr, llama_sampler_free);
+  if (systemPrompt.starts_with("SanQuincena v3.1 ")) {
+    const auto end = userPrompt.find("] ");
+    const char* rules = userPrompt.starts_with("[") && end != std::string::npos
+        ? v31Grammar(std::string_view(userPrompt).substr(1, end - 1)) : nullptr;
+    if (rules) grammar.reset(llama_sampler_init_grammar(vocab, rules, "root"));
+    if (!grammar) {
+      result.error = "grammar_init_failed";
+      result.durationMs = elapsedMs(start, Clock::now());
+      return result;
+    }
   }
-  llama_sampler_chain_add(chain, llama_sampler_init_greedy());
+  const auto vocabSize = llama_vocab_n_tokens(vocab);
 
   std::string output;
   output.reserve(static_cast<std::size_t>(limitedMaxTokens) * 8);
-  JsonObjectScanner scanner;
+  JsonContainerScanner scanner;
   std::int32_t pos = promptTokens;
   bool stopEndOfTurn = false;
   bool stopMaxTokens = false;
 
   for (std::int32_t i = 0; i < limitedMaxTokens; ++i) {
-    const llama_token token = llama_sampler_sample(chain, ctx, -1);
+    if (deadline.expired()) {
+      result.error = cancelRequested_.load() ? "cancelled" : "inference_timeout";
+      break;
+    }
+    const float* logits = llama_get_logits_ith(ctx, -1);
+    if (logits == nullptr || vocabSize <= 0) {
+      result.error = "missing_logits";
+      break;
+    }
+    auto token = static_cast<llama_token>(
+        std::max_element(logits, logits + vocabSize) - logits);
+    if (grammar) {
+      token = constrainedToken(grammar.get(), vocab, logits, vocabSize, token, output);
+      if (token == LLAMA_TOKEN_NULL) {
+        result.error = "grammar_rejected";
+        break;
+      }
+      llama_sampler_accept(grammar.get(), token);
+    }
     if (token < 0 || llama_vocab_is_eog(vocab, token)) {
       break; // EOG: <eos>/<end_of_turn> as far as the vocab is concerned
     }
@@ -560,12 +671,12 @@ LlamaInferenceResult LlamaEngine::infer(
     }
 
     std::int32_t consumed = 0;
-    const bool objectClosed = scanner.consume(piece, consumed);
+    const bool closed = scanner.consume(piece, consumed);
     if (consumed > 0) {
       output.append(piece.substr(0, static_cast<std::size_t>(consumed)));
     }
-    if (objectClosed) {
-      break; // `}` brought depth == 0: the JSON object is complete
+    if (closed) {
+      break;
     }
     if (i + 1 >= limitedMaxTokens) {
       stopMaxTokens = true;
@@ -576,14 +687,11 @@ LlamaInferenceResult LlamaEngine::infer(
       break;
     }
     if (!decodeTokens(ctx, &token, 1, pos)) {
-      result.error = "decode_failed";
+      result.error = deadline.failure("decode_failed");
       break;
     }
     ++pos;
   }
-
-  // Freeing the chain also frees the samplers added to it.
-  llama_sampler_free(chain);
 
   result.decodeMs = elapsedMs(decodeStart, Clock::now());
   result.durationMs = elapsedMs(start, Clock::now());

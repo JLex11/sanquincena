@@ -12,7 +12,8 @@ import javax.net.ssl.HttpsURLConnection
  * Owns the on-disk GGUF file under files/local-model/:
  *
  *   model.gguf.part                      (in-flight download/import)
- *   sanquincena-gemma3-270m-v2-q8_0.gguf (installed model)
+ *   sanquincena-gemma3-270m-v2-q8_0.gguf (legacy or custom model)
+ *   sanquincena-gemma3-270m-v31-q8_0.gguf (verified v3.1)
  *
  * Downloads stream with HttpsURLConnection into the .part file, verify
  * SHA-256 when the caller supplies one, and finish with an atomic
@@ -22,7 +23,10 @@ import javax.net.ssl.HttpsURLConnection
  * live connection are volatile because cancelDownload() is invoked
  * from the JS thread while the copy loop runs on an IO thread.
  */
-class ModelDownloader(context: Context) {
+class ModelDownloader(
+  context: Context,
+  private val commitOnEngine: (() -> Unit) -> Unit = { it() },
+) {
   private val appContext: Context = context.applicationContext
 
   @Volatile private var cancelled = false
@@ -36,9 +40,6 @@ class ModelDownloader(context: Context) {
       }
       return dir
     }
-
-  val modelFile: File
-    get() = File(modelDir, MODEL_FILE_NAME)
 
   val partFile: File
     get() = File(modelDir, PART_FILE_NAME)
@@ -84,17 +85,11 @@ class ModelDownloader(context: Context) {
         throw IOException("invalid_url", error)
       }
     val part = partFile
-    val dest = modelFile
     if (part.exists()) {
       part.delete()
     }
 
-    val digest =
-      if (expectedSha256.isNotBlank()) {
-        MessageDigest.getInstance("SHA-256")
-      } else {
-        null
-      }
+    val digest = MessageDigest.getInstance("SHA-256")
 
     var downloaded = 0L
     var lastEmitMs = 0L
@@ -121,7 +116,7 @@ class ModelDownloader(context: Context) {
               continue
             }
             output.write(buffer, 0, read)
-            digest?.update(buffer, 0, read)
+            digest.update(buffer, 0, read)
             downloaded += read.toLong()
             val now = System.currentTimeMillis()
             if (now - lastEmitMs >= 100L) {
@@ -139,23 +134,7 @@ class ModelDownloader(context: Context) {
       if (total > 0L && downloaded != total) {
         throw IOException("download_size_mismatch")
       }
-      if (digest != null) {
-        val actual = toHex(digest.digest())
-        val expected = expectedSha256.trim().lowercase(Locale.US)
-        if (actual != expected) {
-          throw IOException("sha256_mismatch")
-        }
-      }
-
-      // Same-directory rename(2) replaces the destination atomically.
-      if (!part.renameTo(dest)) {
-        if (dest.exists()) {
-          dest.delete()
-        }
-        if (!part.renameTo(dest)) {
-          throw IOException("model_rename_failed")
-        }
-      }
+      install(part, digest, expectedSha256)
       onProgress(progressOf(downloaded, total))
       return true
     } catch (error: Throwable) {
@@ -228,20 +207,11 @@ class ModelDownloader(context: Context) {
     if (!source.name.lowercase(Locale.US).endsWith(".gguf")) {
       throw IOException("invalid_model_extension")
     }
-    val dest = modelFile
-    try {
-      if (source.canonicalFile == dest.canonicalFile) {
-        return true
-      }
-    } catch (_: Throwable) {
-      // Canonicalisation is only an optimisation; the copy still works.
-    }
-
+    val digest = MessageDigest.getInstance("SHA-256")
     val tmp = File(modelDir, IMPORT_TMP_FILE_NAME)
     if (tmp.exists()) {
       tmp.delete()
     }
-    var copied = 0L
     try {
       source.inputStream().use { input ->
         tmp.outputStream().use { output ->
@@ -258,11 +228,13 @@ class ModelDownloader(context: Context) {
               continue
             }
             output.write(buffer, 0, read)
-            copied += read.toLong()
+            digest.update(buffer, 0, read)
           }
           output.flush()
         }
       }
+      install(tmp, digest, "")
+      return true
     } catch (error: Throwable) {
       try {
         tmp.delete()
@@ -271,41 +243,37 @@ class ModelDownloader(context: Context) {
       }
       throw error
     }
-    if (copied <= 0L) {
-      tmp.delete()
-      throw IOException("local_model_empty")
-    }
-    if (!tmp.renameTo(dest)) {
-      if (dest.exists()) {
-        dest.delete()
-      }
-      if (!tmp.renameTo(dest)) {
-        tmp.delete()
-        throw IOException("model_rename_failed")
-      }
-    }
-    return dest.isFile && dest.length() > 0L
   }
 
-  /** Deletes the installed model and any in-flight .part file. */
+  private fun install(tmp: File, digest: MessageDigest, expectedSha256: String) {
+    if (tmp.length() <= 0L) throw IOException("local_model_empty")
+    val actual = toHex(digest.digest())
+    if (expectedSha256.isNotBlank() && !actual.equals(expectedSha256.trim(), ignoreCase = true)) {
+      throw IOException("sha256_mismatch")
+    }
+    val legacy = File(modelDir, LEGACY_FILE_NAME)
+    val v31 = File(modelDir, V31_FILE_NAME)
+    commitOnEngine {
+      if (cancelled) throw IOException("download_cancelled")
+      // v3.1 takes precedence if the process dies between rename and cleanup.
+      // Switching back to a custom model commits only when v3.1 is removed.
+      val isV31 = actual == V31_SHA256
+      val dest = if (isV31) v31 else legacy
+      if (!tmp.renameTo(dest)) throw IOException("model_rename_failed")
+      if (isV31) {
+        legacy.delete()
+      } else if (v31.exists() && !v31.delete()) {
+        legacy.delete()
+        throw IOException("model_replace_failed")
+      }
+    }
+  }
+
   fun deleteModelFiles(): Boolean {
-    try {
-      val part = partFile
-      if (part.exists()) {
-        part.delete()
-      }
-    } catch (_: Throwable) {
-      // Fall through to the final existence check below.
-    }
-    try {
-      val dest = modelFile
-      if (dest.exists()) {
-        dest.delete()
-      }
-    } catch (_: Throwable) {
-      // Fall through to the final existence check below.
-    }
-    return !modelFile.exists() && !partFile.exists()
+    val files = listOf(PART_FILE_NAME, IMPORT_TMP_FILE_NAME, LEGACY_FILE_NAME, V31_FILE_NAME)
+      .map { File(modelDir, it) }
+    files.forEach { it.delete() }
+    return files.none { it.exists() }
   }
 
   private fun progressOf(
@@ -337,22 +305,24 @@ class ModelDownloader(context: Context) {
     private const val MAX_REDIRECTS = 5
     private val REDIRECT_CODES = setOf(301, 302, 303, 307, 308)
     const val MODEL_DIR_NAME = "local-model"
-    const val MODEL_FILE_NAME = "sanquincena-gemma3-270m-v2-q8_0.gguf"
+    private const val LEGACY_FILE_NAME = "sanquincena-gemma3-270m-v2-q8_0.gguf"
+    internal const val V31_FILE_NAME = "sanquincena-gemma3-270m-v31-q8_0.gguf"
+    private const val V31_SHA256 = "80f43ff3af2b43418429c2be82b8b7fd32597dbf51c2897369c75333ae5e9f44"
     const val PART_FILE_NAME = "model.gguf.part"
     const val IMPORT_TMP_FILE_NAME = "sanquincena-gemma3-270m-v2-q8_0.gguf.import.tmp"
 
     fun modelDir(context: Context): File =
       File(context.applicationContext.filesDir, MODEL_DIR_NAME)
 
-    fun modelFile(context: Context): File =
-      File(modelDir(context), MODEL_FILE_NAME)
-
     fun partFile(context: Context): File =
       File(modelDir(context), PART_FILE_NAME)
 
     /** The installed model file, or null when nothing usable is stored. */
     fun installedModelFile(context: Context): File? {
-      val file = modelFile(context)
+      val dir = modelDir(context)
+      val v31 = File(dir, V31_FILE_NAME)
+      if (v31.isFile && v31.length() > 0L) return v31
+      val file = File(dir, LEGACY_FILE_NAME)
       return if (file.isFile && file.length() > 0L) file else null
     }
   }

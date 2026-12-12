@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <atomic>
 #include <memory>
 #include <string>
 
@@ -69,26 +70,31 @@ class LlamaEngine {
    * keep it in the KV cache (see LlamaEngine.cpp for the exact format).
    * Requires a loaded model.
    */
-  bool warmup(const std::string& systemPrompt, std::string& error);
+  bool warmup(const std::string& systemPrompt, std::string& error,
+              std::int32_t batchThreads = 0);
 
   /**
-   * Run one GBNF-constrained JSON inference. `maxTokens` is clamped to
+   * Run one greedy JSON inference. `maxTokens` is clamped to
    * [16, 96]. Never throws across the JNI boundary: failures are
    * reported as ok=false plus a diagnostic `error` code.
    */
   LlamaInferenceResult infer(
       const std::string& systemPrompt,
       const std::string& userPrompt,
-      std::int32_t maxTokens);
+      std::int32_t maxTokens,
+      std::int64_t remainingMs = 12000,
+      std::int32_t batchThreads = 0);
 
   /** Free the context and model and drop the cached prefix. */
   void unload();
+  void cancelInference() { cancelRequested_.store(true); }
 
   LlamaModelStatus status() const;
   bool isLoaded() const;
   bool hasPrefixCache() const;
 
  private:
+  std::atomic<bool> cancelRequested_{false};
   struct Impl;
   std::unique_ptr<Impl> impl_;
 };

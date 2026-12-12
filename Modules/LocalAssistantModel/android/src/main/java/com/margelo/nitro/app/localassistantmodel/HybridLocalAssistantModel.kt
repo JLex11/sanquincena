@@ -4,6 +4,9 @@ import android.app.ActivityManager
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.res.Configuration
+import android.os.Build
+import android.os.PowerManager
+import android.os.SystemClock
 import com.margelo.nitro.core.Callback
 import com.margelo.nitro.core.Promise
 import com.margelo.nitro.core.callAndForget
@@ -28,6 +31,10 @@ class HybridLocalAssistantModel : HybridLocalAssistantModelSpec() {
 
   companion object : HybridLocalAssistantModelSpec.Companion {
     private const val TAG = "LocalAssistantModel"
+    private const val INFERENCE_MIN_MIB = 512
+    // Reserve the native working set in addition to the normal inference floor.
+    // The mapped weights are reclaimable, the context and repacked CPU buffers aren't.
+    private const val WARMUP_RESERVE_MIB = 192
 
     override fun constructor() = HybridLocalAssistantModel()
 
@@ -39,6 +46,10 @@ class HybridLocalAssistantModel : HybridLocalAssistantModelSpec() {
     // FIFO queue for every native engine operation.
     private val engineExecutor =
       Executors.newSingleThreadExecutor(daemonThreadFactory("LocalAssistantModel"))
+
+    @Volatile private var loadedFingerprint: String? = null
+    // Engine FIFO only. A send queued during a cold warmup still pays that load.
+    private var lastColdWarmupEndMs = 0L
 
     // All instances share the same model and temporary files.
     private val downloadExecutor =
@@ -66,6 +77,7 @@ class HybridLocalAssistantModel : HybridLocalAssistantModelSpec() {
 
     /** Queues a native unload on the engine FIFO (never runs inline). */
     fun enqueueUnload() {
+      runCatching { LlamaNativeBridge.nativeCancelInference() }
       try {
         engineExecutor.execute {
           try {
@@ -190,10 +202,6 @@ class HybridLocalAssistantModel : HybridLocalAssistantModelSpec() {
   private var progressCallback: Callback<(progress: LocalModelDownloadProgress) -> Unit>? =
     null
 
-  // Fingerprint (path:length:lastModified) of the GGUF file the native
-  // engine currently has loaded; touched only on the engine thread.
-  @Volatile private var loadedFingerprint: String? = null
-
   init {
     ensureMemoryCallbacksRegistered()
   }
@@ -207,7 +215,7 @@ class HybridLocalAssistantModel : HybridLocalAssistantModelSpec() {
     ensureMemoryCallbacksRegistered()
     val cpuCoresInt = Runtime.getRuntime().availableProcessors()
     val bigCores = estimateBigCores(cpuCoresInt)
-    val recommendedThreads = minOf(4, maxOf(2, bigCores)).toDouble()
+    val recommendedThreads = bigCores.coerceIn(2, 4).toDouble()
 
     val context = currentApplicationContext()
     val manager =
@@ -227,18 +235,19 @@ class HybridLocalAssistantModel : HybridLocalAssistantModelSpec() {
     manager.getMemoryInfo(memoryInfo)
     val totalRamMb = memoryInfo.totalMem.toDouble() / (1024.0 * 1024.0)
     val availableRamMb = memoryInfo.availMem.toDouble() / (1024.0 * 1024.0)
-    val supported = totalRamMb >= 3072.0
+    // Android reports usable memory after hardware reservations on nominal 3 GB devices.
+    val supported = totalRamMb >= 2560.0
     return LocalModelDeviceProfile(
       totalRamMb = totalRamMb,
       availableRamMb = availableRamMb,
       cpuCores = cpuCoresInt.toDouble(),
-      recommendedThreads = recommendedThreads,
+      recommendedThreads = if (totalRamMb < 4096) 2.0 else recommendedThreads,
       supported = supported,
       reason =
         if (supported) {
           ""
         } else {
-          "RAM insuficiente: se requieren al menos 3072 MB."
+          "RAM insuficiente: se requieren al menos 2560 MiB disponibles para el sistema."
         },
     )
   }
@@ -257,12 +266,22 @@ class HybridLocalAssistantModel : HybridLocalAssistantModelSpec() {
     return LocalModelStatus(
       installed = installedFile != null,
       loaded = nativeStatus?.loaded ?: false,
-      modelFileName = ModelDownloader.MODEL_FILE_NAME,
+      modelFileName = installedFile?.name.orEmpty(),
       sizeBytes = installedFile?.length()?.toDouble() ?: 0.0,
       activeThreads = nativeStatus?.activeThreads?.toDouble() ?: 0.0,
       contextSize = nativeStatus?.contextSize?.toDouble() ?: 0.0,
       prefixCached = nativeStatus?.prefixCached ?: false,
     )
+  }
+
+  // Only the final rename and the release of the previous mmap need to
+  // serialize with inference. Hashing and copying stay on the IO thread.
+  private fun installer(context: Context) = ModelDownloader(context) { commit ->
+    engineExecutor.submit {
+      commit()
+      loadedFingerprint = null
+      runCatching { LlamaNativeBridge.nativeUnload() }
+    }.get()
   }
 
   override fun downloadModel(url: String, expectedSha256: String): Promise<Boolean> {
@@ -277,7 +296,7 @@ class HybridLocalAssistantModel : HybridLocalAssistantModelSpec() {
         promise.reject(IllegalStateException("download_already_in_progress"))
         return promise
       }
-      val downloader = ModelDownloader(context)
+      val downloader = installer(context)
       activeDownloader = downloader
       try {
         downloadExecutor.execute {
@@ -334,7 +353,7 @@ class HybridLocalAssistantModel : HybridLocalAssistantModelSpec() {
       promise.reject(IllegalStateException("No hay una ventana disponible."))
       return promise
     }
-    val downloader = ModelDownloader(context)
+    val downloader = installer(context)
     try {
       downloadExecutor.execute {
         try {
@@ -396,20 +415,7 @@ class HybridLocalAssistantModel : HybridLocalAssistantModelSpec() {
     try {
       engineExecutor.execute {
         try {
-          val file = ModelDownloader.installedModelFile(context)
-          if (file == null) {
-            promise.resolve(false)
-          } else {
-            val loaded = ensureLoadedOnEngineThread(file)
-            val ok =
-              loaded &&
-                try {
-                  LlamaNativeBridge.nativeWarmup(systemPrompt)
-                } catch (_: Throwable) {
-                  false
-                }
-            promise.resolve(ok)
-          }
+          promise.resolve(warmupOnEngineThread(context, systemPrompt))
         } catch (error: Throwable) {
           promise.reject(error)
         }
@@ -418,6 +424,37 @@ class HybridLocalAssistantModel : HybridLocalAssistantModelSpec() {
       promise.reject(error)
     }
     return promise
+  }
+
+  private fun warmupOnEngineThread(context: Context, systemPrompt: String): Boolean {
+    val file = ModelDownloader.installedModelFile(context) ?: return false
+    val profile = getDeviceProfile()
+    if (!profile.supported || constrained(context)) return false
+    val lowRam = profile.totalRamMb < 4096
+    if (lowRam && file.name != ModelDownloader.V31_FILE_NAME) return false
+    val started = SystemClock.elapsedRealtime()
+    val status = LlamaNativeBridge.nativeGetStatus()
+    if (lowRam && !status.loaded && profile.availableRamMb < INFERENCE_MIN_MIB + WARMUP_RESERVE_MIB) {
+      android.util.Log.i(TAG, "warmup skipped availableMiB=${profile.availableRamMb.toInt()}")
+      return false
+    }
+    if (!ensureLoadedOnEngineThread(file, profile.recommendedThreads.toInt())) return false
+    val ready = SystemClock.elapsedRealtime()
+    val batch = prefillThreads(profile, file)
+    val ok = runCatching { LlamaNativeBridge.nativeWarmup(systemPrompt, batch) }.getOrDefault(false)
+    if (!status.loaded) {
+      lastColdWarmupEndMs = SystemClock.elapsedRealtime()
+      val underPressure = lowRam &&
+        (constrained(context) || getDeviceProfile().availableRamMb < INFERENCE_MIN_MIB)
+      if (!ok || underPressure) {
+        LlamaNativeBridge.nativeUnload()
+        loadedFingerprint = null
+        return false
+      }
+    }
+    android.util.Log.i(TAG, "warmup ok=$ok setup=${ready - started}ms " +
+      "prefix=${SystemClock.elapsedRealtime() - ready}ms batch=$batch availableMiB=${profile.availableRamMb.toInt()}")
+    return ok
   }
 
   override fun unload() {
@@ -432,11 +469,12 @@ class HybridLocalAssistantModel : HybridLocalAssistantModelSpec() {
   ): Promise<LocalInferenceResult> {
     val promise = Promise<LocalInferenceResult>()
     val context = appContextOrNull()
+    val queuedAt = SystemClock.elapsedRealtime()
     try {
       engineExecutor.execute {
         val result =
           try {
-            inferOnEngineThread(context, systemPrompt, userPrompt, maxTokens)
+            inferOnEngineThread(context, systemPrompt, userPrompt, maxTokens, queuedAt)
           } catch (_: Throwable) {
             inferenceFailure("native_infer_failed")
           }
@@ -449,6 +487,27 @@ class HybridLocalAssistantModel : HybridLocalAssistantModelSpec() {
   }
 
   // ---- Engine-thread helpers (only called from engineExecutor) ----
+
+  private fun constrained(context: Context): Boolean {
+    val manager = context.getSystemService(ActivityManager::class.java) ?: return true
+    val memory = ActivityManager.MemoryInfo()
+    manager.getMemoryInfo(memory)
+    if (memory.lowMemory || memory.availMem - memory.threshold < 384L * 1024 * 1024) return true
+    val power = context.getSystemService(PowerManager::class.java) ?: return false
+    return power.isPowerSaveMode ||
+      (Build.VERSION.SDK_INT >= 29 && power.currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE)
+  }
+
+  private val tuning = DecodeTuning()
+
+  private fun prefillThreads(profile: LocalModelDeviceProfile, file: File): Int {
+    val cores = profile.cpuCores.toInt()
+    if (profile.totalRamMb < 4096) {
+      // The A20 benefits from parallel prompt evaluation but decodes with two workers.
+      return if (cores >= 8 && file.name == ModelDownloader.V31_FILE_NAME) 6 else 2
+    }
+    return minOf(6, cores, estimateBigCores(cores) + 1)
+  }
 
   private fun fingerprintOf(file: File): String =
     file.absolutePath + ":" + file.length().toString() + ":" +
@@ -470,7 +529,10 @@ class HybridLocalAssistantModel : HybridLocalAssistantModelSpec() {
    * different fingerprint and forces an unload+reload, because the
    * mmap of the old inode would otherwise keep serving stale weights.
    */
-  private fun ensureLoadedOnEngineThread(file: File): Boolean {
+  private fun ensureLoadedOnEngineThread(
+    file: File,
+    threads: Int = getDeviceProfile().recommendedThreads.toInt(),
+  ): Boolean {
     val fingerprint = fingerprintOf(file)
     val status =
       try {
@@ -486,7 +548,6 @@ class HybridLocalAssistantModel : HybridLocalAssistantModelSpec() {
       }
       loadedFingerprint = null
     }
-    val threads = getDeviceProfile().recommendedThreads.toInt()
     val ok =
       try {
         LlamaNativeBridge.nativeLoad(file.absolutePath, threads)
@@ -514,44 +575,52 @@ class HybridLocalAssistantModel : HybridLocalAssistantModelSpec() {
     systemPrompt: String,
     userPrompt: String,
     maxTokens: Double,
+    queuedAt: Long,
   ): LocalInferenceResult {
     if (context == null) {
       return inferenceFailure("context_unavailable")
     }
-    android.util.Log.i("LocalAssistantModel", "infer start maxTokens=${maxTokens.toInt()} promptLen=${userPrompt.length}")
-    val file = ModelDownloader.installedModelFile(context)
-    if (file != null) {
-      if (!ensureLoadedOnEngineThread(file)) {
-        val loadErr = nativeErrorOr("model_load_failed")
-        android.util.Log.e("LocalAssistantModel", "load failed: $loadErr")
-        return inferenceFailure(loadErr)
-      }
-    } else {
-      val status =
-        try {
-          LlamaNativeBridge.nativeGetStatus()
-        } catch (_: Throwable) {
-          null
-        }
-      if (status?.loaded != true) {
-        return inferenceFailure("model_not_found")
-      }
+    val started = SystemClock.elapsedRealtime()
+    val warm = LlamaNativeBridge.nativeGetStatus().loaded
+    val deadline = queuedAt + if (warm && queuedAt > lastColdWarmupEndMs) 4500L else 12000L
+    if (started >= deadline) return inferenceFailure("queue_timeout")
+    val profile = getDeviceProfile()
+    if (!profile.supported) return inferenceFailure("unsupported_device")
+    val limited = constrained(context)
+    if (limited && !userPrompt.startsWith("[CHAT]")) return inferenceFailure("resource_pressure")
+    if (profile.availableRamMb < INFERENCE_MIN_MIB) return inferenceFailure("memory_pressure")
+    val maxThreads = profile.recommendedThreads.toInt()
+    val threads = if (limited) 2 else tuning.select(maxThreads)
+    val file = ModelDownloader.installedModelFile(context) ?: return inferenceFailure("model_not_found")
+    val batchThreads = if (limited) 2 else prefillThreads(profile, file)
+    if (!ensureLoadedOnEngineThread(file, threads)) {
+      val loadErr = nativeErrorOr("model_load_failed")
+      android.util.Log.e("LocalAssistantModel", "load failed: $loadErr")
+      return inferenceFailure(loadErr)
     }
 
+    val ready = SystemClock.elapsedRealtime()
+    if (ready >= deadline) return inferenceFailure("load_timeout")
     val native =
       try {
         LlamaNativeBridge.nativeInfer(
           systemPrompt,
           userPrompt,
           maxTokens.toInt(),
+          deadline - ready,
+          batchThreads,
         )
       } catch (error: Throwable) {
         return inferenceFailure(
           error.message?.takeIf { it.isNotBlank() } ?: "native_infer_failed")
       }
+    if (!limited && native.ok && native.prefixCacheHit && native.tokensGenerated >= 16) {
+      tuning.observe(threads, native.decodeMs / (native.tokensGenerated - 1))
+    }
     android.util.Log.i(
       "LocalAssistantModel",
-      "infer ok=${native.ok} dur=${native.durationMs.toInt()}ms prefill=${native.prefillMs.toInt()}ms decode=${native.decodeMs.toInt()}ms tok=${native.tokensGenerated} cacheHit=${native.prefixCacheHit} err=${native.error}",
+      "queue=${started - queuedAt}ms setup=${ready - started}ms threads=$threads batch=$batchThreads " +
+        "infer ok=${native.ok} dur=${native.durationMs.toInt()}ms prefill=${native.prefillMs.toInt()}ms decode=${native.decodeMs.toInt()}ms tok=${native.tokensGenerated} cacheHit=${native.prefixCacheHit} err=${native.error}",
     )
     return LocalInferenceResult(
       ok = native.ok,

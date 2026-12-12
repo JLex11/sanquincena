@@ -23,7 +23,7 @@ object LlamaNativeBridge {
 
   @Keep
   @JvmStatic
-  external fun nativeWarmup(systemPrompt: String): Boolean
+  external fun nativeWarmup(systemPrompt: String, batchThreads: Int): Boolean
 
   @Keep
   @JvmStatic
@@ -31,7 +31,13 @@ object LlamaNativeBridge {
     systemPrompt: String,
     userPrompt: String,
     maxTokens: Int,
+    remainingMs: Long,
+    batchThreads: Int,
   ): NativeInferResult
+
+  @Keep
+  @JvmStatic
+  external fun nativeCancelInference()
 
   @Keep
   @JvmStatic

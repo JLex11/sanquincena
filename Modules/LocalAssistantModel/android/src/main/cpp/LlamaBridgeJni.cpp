@@ -1,6 +1,6 @@
 // JNI bridge between LlamaNativeBridge (Kotlin) and LlamaEngine (C++).
 //
-// Every entry point is serialized by g_engineMutex in this translation
+// Except for the atomic cancellation signal, entries use g_engineMutex in this translation
 // unit; LlamaEngine additionally serializes on its own internal mutex,
 // so a stray caller thread can never race a load/unload against an
 // in-flight decode. The Kotlin layer also queues engine work FIFO on a
@@ -149,6 +149,12 @@ jobject makeStatusResult(
 
 extern "C" {
 
+JNIEXPORT void JNICALL
+Java_com_margelo_nitro_app_localassistantmodel_LlamaNativeBridge_nativeCancelInference(
+    JNIEnv*, jclass) {
+  g_engine.cancelInference();
+}
+
 JNIEXPORT jboolean JNICALL
 Java_com_margelo_nitro_app_localassistantmodel_LlamaNativeBridge_nativeLoad(
     JNIEnv* env,
@@ -175,12 +181,13 @@ JNIEXPORT jboolean JNICALL
 Java_com_margelo_nitro_app_localassistantmodel_LlamaNativeBridge_nativeWarmup(
     JNIEnv* env,
     jclass /*clazz*/,
-    jstring systemPrompt) {
+    jstring systemPrompt,
+    jint batchThreads) {
   std::lock_guard<std::mutex> lock(g_engineMutex);
   try {
     std::string error;
     const bool ok =
-        g_engine.warmup(jstringToString(env, systemPrompt), error);
+        g_engine.warmup(jstringToString(env, systemPrompt), error, batchThreads);
     g_lastError = error;
     return ok ? JNI_TRUE : JNI_FALSE;
   } catch (const std::exception& e) {
@@ -198,13 +205,15 @@ Java_com_margelo_nitro_app_localassistantmodel_LlamaNativeBridge_nativeInfer(
     jclass clazz,
     jstring systemPrompt,
     jstring userPrompt,
-    jint maxTokens) {
+    jint maxTokens,
+    jlong remainingMs,
+    jint batchThreads) {
   std::lock_guard<std::mutex> lock(g_engineMutex);
   try {
     const LlamaInferenceResult result = g_engine.infer(
         jstringToString(env, systemPrompt),
         jstringToString(env, userPrompt),
-        static_cast<int>(maxTokens));
+        static_cast<int>(maxTokens), remainingMs, batchThreads);
     g_lastError = result.error;
     jobject object = makeInferResult(env, clazz, result);
     if (object == nullptr) {
