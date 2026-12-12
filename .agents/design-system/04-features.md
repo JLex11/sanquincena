@@ -99,7 +99,7 @@ Cómo leer: **DEUDA** = la feature diverge del sistema y queda registrada tal cu
 
 ### Detalle y shared element
 
-- En `DeudaDetalleScreen.tsx` la **misma card se muestra contenida** (márgenes `pageMargin`/`spacing.lg`) bajo el header nativo, con back estándar como los demás detalles, dentro de `SharedElement id` = `debt-<id>` (el destino lleva el mismo `sharedElementId` en `RootNavigator.tsx`).
+- En `DeudaDetalleScreen.tsx` la **misma card se muestra contenida** bajo el header nativo, con back estándar como los demás detalles, dentro de `SharedElement id` = `debt-<id>` (el destino lleva el mismo `sharedElementId` en `RootNavigator.tsx`). Es la **primera sección de la `List`** y se desplaza con el scroll (antes vivía fuera de la lista, fija sobre ella); la pila nativa degrada a la transición estándar si la celda ya se recicló cuando busca el destino al volver.
 - La primitiva expone además una variante `bleed` (a sangre, sin altura ni radio propios, para que el padre pinte el fondo), pero **el detalle actual no la usa**: monta la card estándar contenida.
 - En Android, el vuelo del shared element se manifiesta como corte directo (igual que `event-<key>` en Línea temporal). Verificado en POCO: no es regresión del wallet.
 

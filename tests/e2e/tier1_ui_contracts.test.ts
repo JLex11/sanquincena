@@ -516,6 +516,9 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     expect(detailCode).toContain('SharedElement')
     expect(detailCode).toContain('generateDebtSchedule')
     expect(detailCode).toContain('extraPayments')
+    // The preset card is the first List section so it scrolls with the
+    // content instead of staying pinned above the list.
+    expect(detailCode).toContain("key: 'card'")
   })
 
   test('F15-T1-04: SimularAbonoSheet.tsx uses MoneyInput and simulateExtraDebtPayment with Registrar abono', () => {

@@ -38,7 +38,7 @@ import type {
 } from '../../navigation/types'
 import { useFinancialActions, useFinancialState } from '../../state/financialSelectors'
 import { hairlineBorderLayout, hairlineBorderStyle, useTheme } from '../../theme/tokens'
-import { DebtCard, type DebtCardStatus } from './DebtCard'
+import { DEBT_CARD_HEIGHT, DebtCard, type DebtCardStatus } from './DebtCard'
 
 export interface DeudaDetalleScreenProps {
   navigation?: StackNavigationProp<DebtsStackParamList, 'DeudaDetalle'>
@@ -50,6 +50,7 @@ const INITIAL_SCHEDULE_LIMIT = 60
 type ScheduleRow = ReturnType<typeof generateDebtSchedule>['rows'][number]
 
 type DebtDetailSection =
+  | 'card'
   | 'summary'
   | 'payment'
   | 'actions'
@@ -131,6 +132,14 @@ export function DeudaDetalleScreen({
   const listItems = useMemo<ListItem<DebtDetailListTypes>[]>(() => {
     if (!debt || !schedule) return []
     const items: ListItem<DebtDetailListTypes>[] = [
+      {
+        type: 'section',
+        key: 'card',
+        data: { key: 'card' },
+        // Exact cell height (card + bottom padding) so the first row does
+        // not start from the global estimatedItemSize on iOS.
+        height: DEBT_CARD_HEIGHT + spacing.lg,
+      },
       { type: 'section', key: 'summary', data: { key: 'summary' } },
       { type: 'section', key: 'payment', data: { key: 'payment' } },
       { type: 'section', key: 'actions', data: { key: 'actions' } },
@@ -299,6 +308,31 @@ export function DeudaDetalleScreen({
   const renderers: ListRenderers<DebtDetailListTypes> = {
     section: ({ item }) => {
       switch (item.data.key) {
+        case 'card':
+          // The preset card is the first row of the scrolling List (not a
+          // sibling pinned above it), so it scrolls away with the content.
+          // It stays the shared element target so the flight mirrors the
+          // wallet front card; the native stack degrades to a standard
+          // transition if this cell is recycled by the time it looks it up.
+          // The padding lives OUTSIDE the SharedElement: the flight
+          // animates the marker's child, which must measure exactly the
+          // wallet card (DEBT_CARD_HEIGHT), not the row height.
+          return (
+            <View layout={{ paddingBottom: spacing.lg }}>
+              <SharedElement id={`debt-${debt.id}`}>
+                <DebtCard
+                  name={debt.name}
+                  kind={debt.kind}
+                  balance={debt.balance}
+                  cutoffDay={debt.cutoffDay}
+                  paymentDay={debt.paymentDay}
+                  status={cardStatus}
+                  preset={cardPreset}
+                />
+              </SharedElement>
+            </View>
+          )
+
         case 'summary':
           return (
             <View layout={{ paddingBottom: spacing.lg }}>
@@ -1059,28 +1093,6 @@ export function DeudaDetalleScreen({
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.background }}>
-      {/* Contained preset card under the native header (standard back
-          button, like the other details). The card is the shared element
-          target so the flight mirrors the wallet front card. */}
-      <SharedElement id={`debt-${debt.id}`}>
-        <View
-          layout={{
-            marginHorizontal: spacing.pageMargin,
-            marginTop: spacing.lg,
-          }}
-        >
-          <DebtCard
-            name={debt.name}
-            kind={debt.kind}
-            balance={debt.balance}
-            cutoffDay={debt.cutoffDay}
-            paymentDay={debt.paymentDay}
-            status={cardStatus}
-            preset={cardPreset}
-          />
-        </View>
-      </SharedElement>
-
       <List
         dataSource={dataSource}
         renderers={renderers}
