@@ -2,8 +2,8 @@ import { Text, View } from 'nitro-ui-renderer'
 import { Icon } from '../../../assets/icons'
 import { useAccessibility } from '../../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../../components/ui/usePressFeedback'
-import { INTRO_PROMPTS } from './chatLayout'
 import { hairlineBorderLayout, hairlineBorderStyle, useTheme } from '../../../theme/tokens'
+import { INTRO_PROMPTS } from './chatLayout'
 
 export interface IntroCardProps {
   onPick: (prompt: string) => void

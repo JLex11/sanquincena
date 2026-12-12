@@ -113,7 +113,6 @@ function paidEntry(
   return result
 }
 
-
 /**
  * Lazy month index over a projection's timeline events (YYYY-MM -> events).
  * A 12-month projection can hold 3.000+ events; queries read one or two
@@ -153,7 +152,10 @@ export function timelineEventsInRange(
   if (!Number.isInteger(startIndex) || !Number.isInteger(endIndex)) return []
   const events: TimelineEvent[] = []
   for (let index = startIndex; index <= endIndex; index += 1) {
-    const monthISO = String(Math.floor(index / 12)).padStart(4, '0') + '-' + String((index % 12) + 1).padStart(2, '0')
+    const monthISO =
+      String(Math.floor(index / 12)).padStart(4, '0') +
+      '-' +
+      String((index % 12) + 1).padStart(2, '0')
     const bucket = byMonth.get(monthISO)
     if (!bucket) continue
     for (const event of bucket) {

@@ -81,9 +81,17 @@ export function FloatingPill({
     onPress: () => onPress?.(),
     pressedScale: 0.95,
   })
-  useAccessibility(viewRef, accessibilityLabel, 'button', interactive, false, () => {
-    if (!disabled) onPress?.()
-  }, accessibilityIdentifier)
+  useAccessibility(
+    viewRef,
+    accessibilityLabel,
+    'button',
+    interactive,
+    false,
+    () => {
+      if (!disabled) onPress?.()
+    },
+    accessibilityIdentifier,
+  )
 
   const fallbackBackground = isDark ? '#2A2A2AE8' : '#FFFFFFEB'
   const pillShadow =

@@ -1,6 +1,11 @@
 import { OPERATING_POCKET_ID } from '../pockets'
 import { hasAnyPhrase } from './lexicon'
-import { isAffirmativeSi, normalizeText, tokenizeNormalized, type NormalizedToken } from './normalize'
+import {
+  isAffirmativeSi,
+  type NormalizedToken,
+  normalizeText,
+  tokenizeNormalized,
+} from './normalize'
 import { isFutureProjection } from './query/projectionText'
 import type { ChatIntent, ParsedEntities } from './types'
 
@@ -248,10 +253,7 @@ const BARE_QUERIES: Record<string, ChatIntent> = {
   categoria: 'query_movements',
 }
 
-function bareQueryIntent(
-  text: string,
-  tokens?: readonly NormalizedToken[],
-): ChatIntent | null {
+function bareQueryIntent(text: string, tokens?: readonly NormalizedToken[]): ChatIntent | null {
   const bare = (tokens ?? tokenizeNormalized(normalizeText(text).text))
     .map((token) => token.text)
     .filter((word) => !BARE_IGNORE.has(word))

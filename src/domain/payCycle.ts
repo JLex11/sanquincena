@@ -77,11 +77,7 @@ function uniqueDays(days: readonly number[] | undefined): number[] {
   return Array.from(new Set(valid)).sort((a, b) => a - b)
 }
 
-function monthDatesForDays(
-  safeDays: readonly number[],
-  year: number,
-  month: number,
-): string[] {
+function monthDatesForDays(safeDays: readonly number[], year: number, month: number): string[] {
   const dates = safeDays.map((day) => clampDayOfMonth(year, month, day))
   dates.sort()
   return dates
@@ -108,11 +104,7 @@ function datesForDays(days: readonly number[], todayISO: string, direction: 1 | 
   return []
 }
 
-function previousForDaysList(
-  days: readonly number[],
-  todayISO: string,
-  minISO?: string,
-): string[] {
+function previousForDaysList(days: readonly number[], todayISO: string, minISO?: string): string[] {
   const safeDays = uniqueDays(days.length > 0 ? days : [30])
   const { year, month } = parseISODate(todayISO)
   // Walk months backwards collecting most-recent-first, stopping at the cap

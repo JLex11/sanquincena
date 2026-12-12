@@ -3,12 +3,12 @@ import { createEmptyFinancialState } from '../../backup'
 import { appendLedgerEntry } from '../../ledger'
 import { projectCashFlow } from '../../projection'
 import type { FinancialState, MovementRule } from '../../types'
-import { interpretChatMessage, type InterpretOptions } from '../interpret'
+import { type InterpretOptions, interpretChatMessage } from '../interpret'
 import { parseChatMessage } from '../parse'
-import { parseQueryPeriod } from '../query/period'
 import { buildAnswer, buildSpecComparison } from '../query/engine'
+import { parseQueryPeriod } from '../query/period'
 import { resolveCandidates } from '../resolve'
-import { EXECUTION_SCORE_THRESHOLD, type DraftCandidate } from '../types'
+import { type DraftCandidate, EXECUTION_SCORE_THRESHOLD } from '../types'
 
 const TODAY = '2026-12-09' // Wednesday
 
@@ -83,7 +83,11 @@ function makeState(): FinancialState {
   return state
 }
 
-function interpret(text: string, state: FinancialState = makeState(), extra: Partial<InterpretOptions> = {}) {
+function interpret(
+  text: string,
+  state: FinancialState = makeState(),
+  extra: Partial<InterpretOptions> = {},
+) {
   return interpretChatMessage(text, { state, todayISO: TODAY, ...extra })
 }
 
@@ -172,9 +176,7 @@ describe('W2 fix 3: shared parses and step dedupe', () => {
   test('explicitly repeated movements keep both steps', () => {
     const result = interpret('gaste 20 mil en almuerzo y gaste 20 mil en almuerzo')
     expect(result.steps).toHaveLength(2)
-    expect(result.steps?.map((step) => step.candidates[0]?.draft.amount)).toEqual([
-      20_000, 20_000,
-    ])
+    expect(result.steps?.map((step) => step.candidates[0]?.draft.amount)).toEqual([20_000, 20_000])
     expect(result.candidates.map((candidate) => candidate.draft.amount)).toEqual([20_000, 20_000])
   })
 
@@ -259,17 +261,13 @@ describe('W2 fix 5: a "total" clause with its own verb is a real movement', () =
   test('"total gaste … y …" splits into both movements', () => {
     const result = interpret('total gaste 50 mil en almuerzo y 30 mil en uber')
     expect(result.steps).toHaveLength(2)
-    expect(result.steps?.map((step) => step.candidates[0]?.draft.amount)).toEqual([
-      50_000, 30_000,
-    ])
+    expect(result.steps?.map((step) => step.candidates[0]?.draft.amount)).toEqual([50_000, 30_000])
   })
 
   test('a bare summary tail is still dropped', () => {
     const result = interpret('gaste 50 mil en uber y 30 mil en taxi, en total 80k')
     expect(result.steps).toHaveLength(2)
-    expect(result.steps?.map((step) => step.candidates[0]?.draft.amount)).toEqual([
-      50_000, 30_000,
-    ])
+    expect(result.steps?.map((step) => step.candidates[0]?.draft.amount)).toEqual([50_000, 30_000])
   })
 })
 
@@ -469,7 +467,9 @@ describe('Review final polish: handoff dedupe keeps differently named debts', ()
   })
 
   test('transfers in opposite directions at the same amount both survive', () => {
-    const result = interpret('pase 100 mil a la remunerada y pase 100 mil de la remunerada a la operativa')
+    const result = interpret(
+      'pase 100 mil a la remunerada y pase 100 mil de la remunerada a la operativa',
+    )
     const directions = result.steps?.map((step) => {
       const prefill = step.parsed.handoff?.prefill as { from?: string; to?: string } | undefined
       return prefill === undefined ? undefined : prefill.from + '>' + prefill.to
@@ -547,11 +547,23 @@ describe('Review final polish: a clarify side wins over a fabricated comparison'
     const answer = buildSpecComparison(
       {
         kind: 'movements',
-        period: { id: 'this_month', startISO: '2026-12-01', endISO: '2026-12-09', label: 'Este mes', direction: 'current' },
+        period: {
+          id: 'this_month',
+          startISO: '2026-12-01',
+          endISO: '2026-12-09',
+          label: 'Este mes',
+          direction: 'current',
+        },
       },
       {
         kind: 'movements',
-        period: { id: 'last_month', startISO: '2026-11-01', endISO: '2026-11-30', label: 'Mes pasado', direction: 'past' },
+        period: {
+          id: 'last_month',
+          startISO: '2026-11-01',
+          endISO: '2026-11-30',
+          label: 'Mes pasado',
+          direction: 'past',
+        },
       },
       state,
       TODAY,

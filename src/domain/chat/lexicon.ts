@@ -887,7 +887,20 @@ type FuzzyEdit = 'insertion' | 'transposition' | 'substitution'
 // Spanish spellings that sound alike. A substitution is only accepted when the
 // two letters are in this set; otherwise a real noun such as "venda" would be
 // read as the verb "vendi".
-const CONFUSABLE_BASE_PAIRS = ['bv', 'cs', 'cz', 'gh', 'gj', 'iy', 'kq', 'sc', 'sz', 'yi', 'zc', 'zs']
+const CONFUSABLE_BASE_PAIRS = [
+  'bv',
+  'cs',
+  'cz',
+  'gh',
+  'gj',
+  'iy',
+  'kq',
+  'sc',
+  'sz',
+  'yi',
+  'zc',
+  'zs',
+]
 const CONFUSABLE_PAIRS: ReadonlySet<string> = new Set(
   CONFUSABLE_BASE_PAIRS.flatMap((pair) => [pair, pair[1]! + pair[0]!]),
 )
@@ -1083,9 +1096,7 @@ export function findCategories(text: string): CategoryEntity[] {
   }))
 }
 
-let fuzzyCategoryIndex:
-  | FuzzyIndex<{ alias: string; category: string }>
-  | undefined
+let fuzzyCategoryIndex: FuzzyIndex<{ alias: string; category: string }> | undefined
 
 function getFuzzyCategoryIndex(): FuzzyIndex<{ alias: string; category: string }> {
   return (fuzzyCategoryIndex ??= buildFuzzyIndex(

@@ -41,7 +41,7 @@ Si un label cambia, actualiza esta tabla y los fragmentos que lo usan.
 - `useAccessibility` ya acepta `identifier` (ver sección siguiente), pero solo los componentes cableados lo exponen. El resto sigue dependiendo de labels visibles; un cambio de copy o un label repetido rompe el selector. Cablea id en componentes nuevos que sean target de e2e.
 - El composer del asistente ya expone el label `Mensaje para el asistente`, pero el `TextInput` controlado pierde caracteres con `keyboard` en Android. Para e2e se usa `paste` y se verifica el valor; no es un atajo, es una limitación del entorno.
 - El campo Monto comparte el texto `Monto` con su label; usa el identifier `movement-amount` (ya cableado en los sheets de movimiento, transferencia y por cobrar) en vez de `tap: { text: 'Monto' }`.
-- Las tabs comparten texto con los títulos de header (`Hoy`, `Plan`): un `await` por ese texto prueba presencia de la tab/barra, no identidad fuerte de pantalla. Para identidad fuerte usa un elemento propio de la pantalla (p. ej. en Plan, la fila `Línea temporal. Ingresos y gastos futuros`). Las coordenadas de tab viven solo en los fragmentos `fragments/go-*.yaml`.
+- Las tabs comparten texto con los títulos de header (`Hoy`, `Plan`): un `await` por ese texto prueba presencia de la tab/barra, no identidad fuerte de pantalla. Para identidad fuerte usa un elemento propio de la pantalla (p. ej. en Plan, la fila `Línea temporal. Ver movimientos próximos`). Las coordenadas de tab viven solo en los fragmentos `fragments/go-*.yaml`.
 
 ## Identificadores estables (implementado)
 

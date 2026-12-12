@@ -2,8 +2,8 @@ import { addDaysISO, daysBetweenISO, formatCOP, formatSpanishDate } from '../for
 import { ruleOccurrenceDatesBetween } from '../ruleSchedule'
 import type { FinancialState, MovementRule } from '../types'
 import { normalizeText, tokenizeNormalized } from './normalize'
-import { EXECUTION_SCORE_THRESHOLD } from './types'
 import type { ChatCandidate, DraftCandidate, MarkPaidCandidate, MovementDraft } from './types'
+import { EXECUTION_SCORE_THRESHOLD } from './types'
 
 const RULE_MATCH_THRESHOLD = 0.6
 const PAST_WINDOW_DAYS = 31
@@ -123,10 +123,7 @@ function normalizedRuleTitle(rule: MovementRule): NormalizedRuleTitle {
  * Containment-style overlap: "arriendo" vs "arriendo apartamento" counts as a
  * strong match, while a shared generic token does not dominate a longer title.
  */
-function titleOverlapWords(
-  left: ReadonlySet<string>,
-  right: ReadonlySet<string>,
-): number {
+function titleOverlapWords(left: ReadonlySet<string>, right: ReadonlySet<string>): number {
   if (left.size === 0 || right.size === 0) return 0
   let shared = 0
   for (const token of left) {
@@ -203,7 +200,11 @@ export function matchRule(draft: MovementDraft, rules: readonly MovementRule[]):
 
     let score = overlap * 0.65
     if (draft.amount !== undefined && draft.amount === rule.amount) score += 0.25
-    if (draftCategoryText !== undefined && rule.category && draftCategoryText === ruleTitle.categoryText) {
+    if (
+      draftCategoryText !== undefined &&
+      rule.category &&
+      draftCategoryText === ruleTitle.categoryText
+    ) {
       score += 0.1
     }
 
@@ -356,8 +357,7 @@ export function resolveCandidates(
       candidate.draft.provenance?.startDate === 'explicit'
         ? candidate.draft.startDateISO
         : undefined
-    const explicitFutureDate =
-      explicitDate !== undefined && explicitDate > context.todayISO
+    const explicitFutureDate = explicitDate !== undefined && explicitDate > context.todayISO
     // Doubt-capped drafts (score below the execution threshold) keep their
     // register-only candidate and must never surface an executable mark_paid.
     const belowExecutionThreshold = candidate.score < EXECUTION_SCORE_THRESHOLD
@@ -375,9 +375,7 @@ export function resolveCandidates(
       // proof this occurrence was settled. Past relative dates on/after the
       // occurrence ("pagué el arriendo ayer") still promote.
       const explicitBeforeOccurrence =
-        explicitDate !== undefined &&
-        occurrence !== null &&
-        explicitDate < occurrence.dateISO
+        explicitDate !== undefined && occurrence !== null && explicitDate < occurrence.dateISO
       if (occurrence && !explicitBeforeOccurrence) {
         resolved.push(markPaidCandidate(candidate, match, occurrence, context.todayISO))
       }

@@ -63,9 +63,7 @@ export function heroChartGeometry(
   const clampValue = (value: number): number =>
     Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : 0
   const xs = values.map((_, i) => xPad + (i / (n - 1)) * (width - 2 * xPad))
-  const ys = values.map(
-    (value) => plotTop + (1 - clampValue(value) / 100) * plotHeight,
-  )
+  const ys = values.map((value) => plotTop + (1 - clampValue(value) / 100) * plotHeight)
 
   let linePath = `M ${fmt(xs[0]!)} ${fmt(ys[0]!)}`
   for (let i = 0; i < n - 1; i += 1) {
@@ -86,8 +84,7 @@ export function heroChartGeometry(
       markerIndex = i - 1
     }
   }
-  const marker =
-    markerIndex === null ? null : { x: xs[markerIndex]!, y: ys[markerIndex]! }
+  const marker = markerIndex === null ? null : { x: xs[markerIndex]!, y: ys[markerIndex]! }
 
   const gridSkipPx = (GRID_SKIP_REF_PX / GRID_SKIP_REF_WIDTH) * width
   const gridXs = GRID_FRACTIONS.map((fraction) => fraction * width).filter(

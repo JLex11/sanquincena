@@ -2,11 +2,11 @@ import { daysInTwelveMonthHorizon } from '../format'
 import { projectCashFlow } from '../projection'
 import type { Budget, FinancialState, ProjectionResult } from '../types'
 import { splitChainedClausesDetailed } from './clauses'
-import { type ParseOptions, parseChatMessage } from './parse'
 import { isAffirmativeSi, normalizeText } from './normalize'
+import { type ParseOptions, parseChatMessage } from './parse'
 import { buildAnswer, buildSpecComparison } from './query/engine'
-import { parseQueryPeriod } from './query/period'
 import { parseFollowUp } from './query/followUp'
+import { parseQueryPeriod } from './query/period'
 import { resolveQueryReference } from './query/reference'
 import type { ChatAnswer, QueryReferenceKind, QuerySpec, TriageSnapshot } from './query/types'
 import { resolveCandidates } from './resolve'
@@ -61,7 +61,9 @@ export function isConditionalStepText(input: string): boolean {
   const text = normalizeText(input).text
   return (
     /^\s*(y\s+)?si\b/.test(text) ||
-    /\bsi\s+(gasto|gastas|gastaste|pago|pagas|pague|compro|compras|ahorro|ahorras|tengo|me\s+queda|recibo|llego)\b/.test(text) ||
+    /\bsi\s+(gasto|gastas|gastaste|pago|pagas|pague|compro|compras|ahorro|ahorras|tengo|me\s+queda|recibo|llego)\b/.test(
+      text,
+    ) ||
     /\b(voy\s+a\s+poder|podre|podras|podria\s+llegar|que\s+pasa\s+si|en\s+caso\s+de)\b/.test(text)
   )
 }
@@ -126,9 +128,7 @@ function stepDedupeKey(step: Interpretation): StepDedupeKey | null {
     if (handoff.intent === 'create_debt') {
       name = normalizeDedupeName(String(prefill.name ?? ''))
     } else if (handoff.intent === 'create_receivable') {
-      name = normalizeDedupeName(
-        `${String(prefill.debtor ?? '')} ${String(prefill.title ?? '')}`,
-      )
+      name = normalizeDedupeName(`${String(prefill.debtor ?? '')} ${String(prefill.title ?? '')}`)
     } else if (handoff.intent === 'transfer_pockets') {
       name = `${String(prefill.from ?? '')}>${String(prefill.to ?? '')}`
     }
@@ -219,9 +219,9 @@ function interpretSingleMessage(
   if (options.lastQuery && followUp) {
     const query: QuerySpec = { ...options.lastQuery, ...followUp }
     const answer = buildAnswer(query, options.state, options.todayISO, projection(), {
-        budgets: options.budgets,
-        triage: options.triage,
-      })
+      budgets: options.budgets,
+      triage: options.triage,
+    })
     parsed.query = query
     return { parsed, candidates: [], query, answer, followUp }
   }
@@ -248,11 +248,7 @@ function interpretSingleMessage(
  * keystroke.
  */
 export function interpretChatMessage(input: string, options: InterpretOptions): Interpretation {
-  const split = splitChainedClausesDetailed(
-    input,
-    options.todayISO,
-    options.state.pockets,
-  )
+  const split = splitChainedClausesDetailed(input, options.todayISO, options.state.pockets)
   if (split !== null) {
     let sharedProjectionCache: ProjectionResult | undefined
     const sharedProjection = (): ProjectionResult =>

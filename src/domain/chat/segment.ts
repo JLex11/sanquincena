@@ -273,7 +273,9 @@ function splitGluedAmountSuffix(chunk: string): string | null {
     if (!amountSuffixRemainderValid(remainder)) continue
     // Single-letter suffixes stay glued to the amount ("200k"), longer ones
     // are written out as their own token ("45 mil"), matching prior output.
-    return suffix.length === 1 ? `${digits}${suffix} ${remainder}` : `${digits} ${suffix} ${remainder}`
+    return suffix.length === 1
+      ? `${digits}${suffix} ${remainder}`
+      : `${digits} ${suffix} ${remainder}`
   }
   return null
 }
@@ -384,9 +386,7 @@ function segmentArticleGlued(token: string): string[] | null {
     if (rest.length < 3) continue
     const parts = segmentToken(rest) ?? segmentArticleGlued(rest)
     if (parts === null) continue
-    if (
-      parts.some((part) => contentWords.has(part) || kindPhraseWordsAny.has(part))
-    ) {
+    if (parts.some((part) => contentWords.has(part) || kindPhraseWordsAny.has(part))) {
       return [first, ...parts]
     }
   }

@@ -2,8 +2,8 @@ import { describe, expect, test } from 'bun:test'
 import { createEmptyFinancialState } from '../../../backup'
 import { daysInTwelveMonthHorizon } from '../../../format'
 import { projectCashFlow } from '../../../projection'
-import type { TriageSnapshot } from '../types'
 import { interpretChatMessage } from '../../interpret'
+import type { TriageSnapshot } from '../types'
 
 const TODAY = '2026-12-09'
 

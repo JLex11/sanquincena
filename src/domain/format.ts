@@ -5,7 +5,6 @@ export interface FormatCopOptions {
 
 export type SpanishDateStyle = 'short' | 'medium' | 'monthYear'
 
-
 const SHORT_MONTHS_ES = [
   'Ene',
   'Feb',
@@ -62,8 +61,7 @@ function isoDayNumber(year: number, month1to12: number, day: number): number {
   const adjustedYear = month1to12 <= 2 ? year - 1 : year
   const era = Math.floor(adjustedYear / 400)
   const yearOfEra = adjustedYear - era * 400
-  const dayOfYear =
-    Math.floor((153 * (month1to12 + (month1to12 > 2 ? -3 : 9)) + 2) / 5) + day - 1
+  const dayOfYear = Math.floor((153 * (month1to12 + (month1to12 > 2 ? -3 : 9)) + 2) / 5) + day - 1
   const dayOfEra =
     yearOfEra * 365 + Math.floor(yearOfEra / 4) - Math.floor(yearOfEra / 100) + dayOfYear
   return era * 146097 + dayOfEra - 719468
@@ -244,7 +242,9 @@ export function addDaysISO(dateISO: string, days: number): string {
 export function daysBetweenISO(startISO: string, endISO: string): number {
   const start = parseISOParts(startISO)
   const end = parseISOParts(endISO)
-  return isoDayNumber(end.year, end.month, end.day) - isoDayNumber(start.year, start.month, start.day)
+  return (
+    isoDayNumber(end.year, end.month, end.day) - isoDayNumber(start.year, start.month, start.day)
+  )
 }
 
 export function clampDayOfMonth(year: number, month1to12: number, day: number): string {

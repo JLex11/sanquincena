@@ -1,6 +1,6 @@
-import { committedOutflows, type Commitment } from './commitments'
+import { type Commitment, committedOutflows } from './commitments'
 import { addDaysISO, daysBetweenISO, formatCOP, formatSpanishDate } from './format'
-import { statusForAvailable, type SafeToSpendStatus } from './safeToSpend'
+import { type SafeToSpendStatus, statusForAvailable } from './safeToSpend'
 import type { DailyProjectionPoint } from './types'
 
 export const HOME_WIDGET_SCHEMA_VERSION = 2 as const
@@ -109,7 +109,11 @@ export function normalizedChartSeries(values: readonly number[]): number[] {
   const finite = values.filter((value) => Number.isFinite(value))
   const sampled =
     finite.length > MAX_CHART_POINTS
-      ? finite.filter((_, index) => index % Math.ceil(finite.length / MAX_CHART_POINTS) === 0 || index === finite.length - 1)
+      ? finite.filter(
+          (_, index) =>
+            index % Math.ceil(finite.length / MAX_CHART_POINTS) === 0 ||
+            index === finite.length - 1,
+        )
       : finite
   if (sampled.length < 3) return []
   let min = Number.POSITIVE_INFINITY
@@ -143,25 +147,30 @@ function nextPaymentsFor(
     todayISO: fromISO,
     untilISO: '9999-12-31',
     excludedPocketIds: goalPocketIds,
-  })
-    .sort((a, b) =>
-      a.dateISO !== b.dateISO
-        ? a.dateISO < b.dateISO
+  }).sort((a, b) =>
+    a.dateISO !== b.dateISO
+      ? a.dateISO < b.dateISO
+        ? -1
+        : 1
+      : a.scheduledDateISO !== b.scheduledDateISO
+        ? a.scheduledDateISO < b.scheduledDateISO
           ? -1
           : 1
-        : a.scheduledDateISO !== b.scheduledDateISO
-          ? a.scheduledDateISO < b.scheduledDateISO
-            ? -1
-            : 1
-          : b.amount - a.amount,
-    )
+        : b.amount - a.amount,
+  )
   return upcoming.slice(0, 2).map((c) => ({
-    amountText: hideAmounts ? HIDDEN_AMOUNT : formatCOP(nonNegativeInteger(c.amount), { compact: true }),
+    amountText: hideAmounts
+      ? HIDDEN_AMOUNT
+      : formatCOP(nonNegativeInteger(c.amount), { compact: true }),
     detailText: `${c.title || 'Pago'} · ${whenLabel(c.dateISO, fromISO)}`,
   }))
 }
 
-function cycleProgressPct(dateISO: string, previousISO: string | undefined, nextISO: string): number {
+function cycleProgressPct(
+  dateISO: string,
+  previousISO: string | undefined,
+  nextISO: string,
+): number {
   if (previousISO === undefined || previousISO >= nextISO) return dateISO >= nextISO ? 100 : 0
   const span = daysBetweenISO(previousISO, nextISO)
   if (span <= 0) return 100

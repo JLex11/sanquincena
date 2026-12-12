@@ -61,9 +61,9 @@ describe('debtCardPresets', () => {
     expect(resolveDebtCardPresetId({ colorPreset: 'pino' }, 3)).toBe('pino')
     expect(resolveDebtCardPresetId({}, 2)).toBe(DEBT_CARD_PRESETS[2]!.id)
     expect(resolveDebtCardPresetId({})).toBe('violeta')
-    expect(
-      resolveDebtCardPresetId({ colorPreset: 'inexistente' as never }, 4),
-    ).toBe(DEBT_CARD_PRESETS[4]!.id)
+    expect(resolveDebtCardPresetId({ colorPreset: 'inexistente' as never }, 4)).toBe(
+      DEBT_CARD_PRESETS[4]!.id,
+    )
     expect(resolveDebtCardPreset({ colorPreset: 'grafito' }).id).toBe('grafito')
   })
 })

@@ -65,7 +65,13 @@ interface QuickAddRowProps {
 
 const ROW_ENTRANCE_STAGGER = 0.018
 
-export function QuickAddRow({ label, icon, index, onPress, accessibilityIdentifier }: QuickAddRowProps) {
+export function QuickAddRow({
+  label,
+  icon,
+  index,
+  onPress,
+  accessibilityIdentifier,
+}: QuickAddRowProps) {
   const { colors, motion, radii, spacing, typography } = useTheme()
   const { viewRef: rowRef, gestureRecognizers } = usePressFeedback({
     onPress,

@@ -4,7 +4,7 @@ import { interpretChatMessage } from '../../../domain/chat/interpret'
 import type { TriageSnapshot } from '../../../domain/chat/query/types'
 import { daysInTwelveMonthHorizon } from '../../../domain/format'
 import { projectCashFlow } from '../../../domain/projection'
-import { INTRO_PROMPTS, buildContextChips, buildNextStepChips } from '../components/chatLayout'
+import { buildContextChips, buildNextStepChips, INTRO_PROMPTS } from '../components/chatLayout'
 
 const TODAY = '2026-12-09'
 

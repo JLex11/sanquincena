@@ -282,7 +282,8 @@ function namedMonthComparisonTarget(
   text: string,
   todayISO: string,
 ): { period: QueryPeriod; strippedText: string } | null {
-  const marker = /\b(?:comparalo|compara\s+lo|comparar|compara|versus|vs|contra|frente\s+(?:al|a))\b/.exec(text)
+  const marker =
+    /\b(?:comparalo|compara\s+lo|comparar|compara|versus|vs|contra|frente\s+(?:al|a))\b/.exec(text)
   if (marker === null) return null
   const afterMarker = marker.index + marker[0].length
   const rest = text.slice(afterMarker)
@@ -327,10 +328,7 @@ function stripComparisonPhrases(text: string): string {
 const INCOME_KIND_SET: ReadonlySet<string> = new Set(INCOME_KIND_TOKENS)
 const EXPENSE_KIND_SET: ReadonlySet<string> = new Set(EXPENSE_KIND_TOKENS)
 
-function hasRegistrationVerb(
-  text: string,
-  tokens?: readonly NormalizedToken[],
-): boolean {
+function hasRegistrationVerb(text: string, tokens?: readonly NormalizedToken[]): boolean {
   for (const token of tokens ?? tokenizeNormalized(text)) {
     if (REGISTRATION_VERBS.has(token.text)) return true
   }

@@ -566,7 +566,9 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     // Saldo inicial: desde Plata el hero de liquidez (con lápiz) abre la
     // reconciliación; la sheet destino aclara que no se registra como ingreso.
     expect(screen).toContain('function LiquidityHero')
-    expect(screen).toContain('<LiquidityHero totalLiquidity={totalLiquidity} onPress={openSaldoInicial} />')
+    expect(screen).toContain(
+      '<LiquidityHero totalLiquidity={totalLiquidity} onPress={openSaldoInicial} />',
+    )
     expect(screen).toContain('Ajustar saldo inicial')
     expect(screen).toContain("rootNavigation.navigate('AjustarSaldoSheet')")
     const ajustarSaldo = readProjectFile('src/screens/resumen/AjustarSaldoSheet.tsx')

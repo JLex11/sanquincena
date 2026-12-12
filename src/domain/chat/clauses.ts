@@ -3,7 +3,8 @@ import { normalizeText } from './normalize'
 import { parseChatMessage } from './parse'
 import type { ParseResult } from './types'
 
-const HAS_DELIMITER_RE = /[,;\n]|\b(?:y|luego|despues|después|ademas|además|tambien|también|pero)\b/i
+const HAS_DELIMITER_RE =
+  /[,;\n]|\b(?:y|luego|despues|después|ademas|además|tambien|también|pero)\b/i
 
 const STRONG_SEP_RE =
   /(?:\r?\n+|;+|(?<!\d),(?!\d)|,\s+|\s+(?:y\s+)?\b(?:luego|despues|después|ademas(?:\s+de\s+(?:eso|esto))?|además(?:\s+de\s+(?:eso|esto))?|tambien|también)\b\s+)/i

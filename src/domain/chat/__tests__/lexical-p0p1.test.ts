@@ -457,8 +457,7 @@ describe('W1 lexical P0: doubt markers degrade candidates', () => {
   })
 
   test('doubt filler is cleaned from the title', () => {
-    const almuerzo = parse('creo que gasté 45 mil en almuerzo pero no estoy seguro')
-      .candidates[0]
+    const almuerzo = parse('creo que gasté 45 mil en almuerzo pero no estoy seguro').candidates[0]
     expect(almuerzo?.draft.title).toBe('Almuerzo')
 
     const talVez = parse('tal vez gaste 50k mañana').candidates[0]

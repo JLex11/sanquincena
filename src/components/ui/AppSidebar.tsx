@@ -2,6 +2,7 @@ import { Platform } from 'nitro-ui-core'
 import { isLiquidGlassSupported, LiquidGlassView } from 'nitro-ui-glass'
 import { useNavigation } from 'nitro-ui-navigation'
 import {
+  type Animator,
   GestureRecognizerState,
   Image,
   PanGestureRecognizer,
@@ -11,7 +12,6 @@ import {
   Text,
   useSafeAreaInsets,
   View,
-  type Animator,
   type ViewRef,
 } from 'nitro-ui-renderer'
 import { ImageFactory, type Image as LoadedImage } from 'nitro-ui-renderer/hybrids'
@@ -319,11 +319,7 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
   const applySidebarCloseProgress = useCallback((progress: number) => {
     const panel = panelRef.current
     if (!panel) return
-    panel.setTranslation(
-      sidebarClosePreviewTranslationX(progress, widthRef.current),
-      0,
-      SIDEBAR_Z,
-    )
+    panel.setTranslation(sidebarClosePreviewTranslationX(progress, widthRef.current), 0, SIDEBAR_Z)
     const host = hostRef.current
     const backdrop = backdropRef.current
     if (host) {

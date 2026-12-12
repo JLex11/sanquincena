@@ -6,15 +6,9 @@ import { buildDraftLabel, validateDraft } from './draft'
 import { buildChatHandoff } from './handoff'
 import { classifyIntent } from './intent'
 import { findPockets, hasAnyPhrase, isStopword, scanCategoryEntities } from './lexicon'
-import {
-  hasWordAt,
-  type NormalizedToken,
-  normalizeText,
-  tokenizeNormalized,
-} from './normalize'
+import { hasWordAt, type NormalizedToken, normalizeText, tokenizeNormalized } from './normalize'
 import { parseQuerySpec } from './query/parseQuery'
 import { segmentGluedText } from './segment'
-import { EXECUTION_SCORE_THRESHOLD } from './types'
 import type {
   AmountEntity,
   ChatSlot,
@@ -26,6 +20,7 @@ import type {
   SlotSource,
   TextSpan,
 } from './types'
+import { EXECUTION_SCORE_THRESHOLD } from './types'
 
 export interface ParseOptions {
   todayISO: string
@@ -381,10 +376,7 @@ export function parseChatMessage(input: string, options: ParseOptions): ParseRes
         adjusted = postAmount
       }
       correctedAmounts = [adjusted]
-      correctionSpans = [
-        ...beforeSino,
-        { start: sinoMatch.index, end: postAmount.start },
-      ]
+      correctionSpans = [...beforeSino, { start: sinoMatch.index, end: postAmount.start }]
     }
   }
 
@@ -435,8 +427,7 @@ export function parseChatMessage(input: string, options: ParseOptions): ParseRes
     contentTokens,
   }
 
-  const rawQuestion =
-    input.trim().endsWith('?') || input.includes('¿') || text.trim().endsWith('?')
+  const rawQuestion = input.trim().endsWith('?') || input.includes('¿') || text.trim().endsWith('?')
   const decision = classifyIntent(text, entities, tokens, {
     isQuestion: rawQuestion,
     rawText: input,

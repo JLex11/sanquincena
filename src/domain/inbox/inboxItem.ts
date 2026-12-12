@@ -71,14 +71,8 @@ export function isOpenInboxItem(item: InboxItem): boolean {
  * first inbox visit. Merged items keep the original `createdAtISO`, so a
  * duplicate arriving later never resurrects an already-seen item.
  */
-export function isUnseenInboxItem(
-  item: InboxItem,
-  lastSeenAtISO: string | undefined,
-): boolean {
-  return (
-    isOpenInboxItem(item) &&
-    (lastSeenAtISO === undefined || item.createdAtISO > lastSeenAtISO)
-  )
+export function isUnseenInboxItem(item: InboxItem, lastSeenAtISO: string | undefined): boolean {
+  return isOpenInboxItem(item) && (lastSeenAtISO === undefined || item.createdAtISO > lastSeenAtISO)
 }
 
 export function countUnseenInboxItems(

@@ -140,8 +140,7 @@ const HYPOTHETICAL_CONSEQUENCE_RE =
 export function isAffirmativeSi(rawInput: string, normalizedText?: string): boolean {
   const normalized = (normalizedText ?? normalizeText(rawInput).text).trim()
   const leadingSi =
-    /^(?:y\s+)?si\b/.test(normalized) ||
-    /^(?:oye|hola|bueno|ah)\s+(?:y\s+)?si\b/.test(normalized)
+    /^(?:y\s+)?si\b/.test(normalized) || /^(?:oye|hola|bueno|ah)\s+(?:y\s+)?si\b/.test(normalized)
   if (!leadingSi) return false
   if (/[?¿]/.test(rawInput)) return false
   if (HYPOTHETICAL_CONSEQUENCE_RE.test(normalized)) return false

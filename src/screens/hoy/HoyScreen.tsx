@@ -9,6 +9,7 @@ import {
 } from 'nitro-ui-renderer'
 import { type ReactNode, useCallback, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../assets/icons'
+import { HeroChartBackground } from '../../components/HeroChartBackground'
 import {
   AnimatedHeight,
   Badge,
@@ -23,7 +24,6 @@ import {
   QuickAddFab,
   useDisclosureChevron,
 } from '../../components/ui'
-import { HeroChartBackground } from '../../components/HeroChartBackground'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
@@ -38,7 +38,23 @@ import type {
   RootStackParamList,
   StackNavigationProp,
 } from '../../navigation/types'
+import { useScreenFocused } from '../../navigation/useScreenFocused'
 import {
+  ActiveScenarioNameContext,
+  AnchorDateISOContext,
+  FinancialStateContext,
+  FlagsContext,
+  HorizonDaysContext,
+  LedgerContext,
+  PreferencesContext,
+  ProfileNameContext,
+  ProjectionContext,
+  ProjectionHorizonDaysContext,
+  SavedScenariosContext,
+  SimulatedProjectionContext,
+  SimulationContext,
+  StateRevisionContext,
+  TodayISOContext,
   useActiveScenarioName,
   useAnchorDateISO,
   useClosingSummary,
@@ -61,26 +77,8 @@ import {
   useSimulatedProjection,
   useStateRevision,
   useTodayISO,
-} from '../../state/financialSelectors'
-import {
-  ActiveScenarioNameContext,
-  AnchorDateISOContext,
-  FinancialStateContext,
-  FlagsContext,
-  HorizonDaysContext,
-  LedgerContext,
-  PreferencesContext,
-  ProfileNameContext,
-  ProjectionContext,
-  ProjectionHorizonDaysContext,
-  SavedScenariosContext,
-  SimulatedProjectionContext,
-  SimulationContext,
-  StateRevisionContext,
-  TodayISOContext,
   YearProjectionContext,
 } from '../../state/financialSelectors'
-import { useScreenFocused } from '../../navigation/useScreenFocused'
 import { useInbox } from '../../state/InboxStore'
 import { useTheme } from '../../theme/tokens'
 
@@ -463,7 +461,11 @@ function UpcomingCard({
     .slice(0, 5)
 
   return (
-    <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.md, paddingTop: spacing.md }}>
+    <Card
+      variant="surface"
+      padding={spacing.lg}
+      layout={{ gap: spacing.md, paddingTop: spacing.md }}
+    >
       <View
         layout={{
           flexDirection: 'row',
@@ -760,8 +762,7 @@ function BandejaCard({ onOpen }: { onOpen: () => void }) {
   const { colors, radii, spacing, typography } = useTheme()
   if (unseenCount <= 0) return null
 
-  const statusCopy =
-    unseenCount === 1 ? '1 mensaje sin leer' : `${unseenCount} mensajes sin leer`
+  const statusCopy = unseenCount === 1 ? '1 mensaje sin leer' : `${unseenCount} mensajes sin leer`
 
   return (
     <Card

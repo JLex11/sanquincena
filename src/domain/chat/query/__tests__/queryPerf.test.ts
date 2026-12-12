@@ -28,7 +28,12 @@ function setBalance(state: FinancialState, pocketId: PocketId, balance: number):
   pocket.balance = balance
 }
 
-function addExpense(state: FinancialState, amount: number, dateISO = '2026-12-02', title = 'Gasto'): FinancialState {
+function addExpense(
+  state: FinancialState,
+  amount: number,
+  dateISO = '2026-12-02',
+  title = 'Gasto',
+): FinancialState {
   return appendLedgerEntry(state, {
     kind: 'rule_payment',
     effectiveDateISO: dateISO,
@@ -67,7 +72,13 @@ function specFor(text: string): QuerySpec {
 }
 
 function decemberPeriod(): QueryPeriod {
-  return { id: 'this_month', startISO: '2026-12-01', endISO: TODAY, label: 'Diciembre', direction: 'current' }
+  return {
+    id: 'this_month',
+    startISO: '2026-12-01',
+    endISO: TODAY,
+    label: 'Diciembre',
+    direction: 'current',
+  }
 }
 
 describe('safe_to_spend', () => {
@@ -106,7 +117,12 @@ describe('balance por bolsillo', () => {
     const state = emptyState()
     setBalance(state, 'operating', 800_000)
     setBalance(state, 'remunerated', 250_000)
-    const answer = buildAnswer({ kind: 'balance', pocketId: 'remunerated' }, state, TODAY, projectionFor(state))
+    const answer = buildAnswer(
+      { kind: 'balance', pocketId: 'remunerated' },
+      state,
+      TODAY,
+      projectionFor(state),
+    )
     expect(answer.kind).toBe('metric')
     if (answer.kind !== 'metric') return
     expect(answer.title).toBe('Saldo real')
@@ -265,7 +281,11 @@ describe('comparaciones y medidas', () => {
   })
 
   test('follow-up against a named month sets comparePeriod', () => {
-    const lastQuery: QuerySpec = { kind: 'movements', movementKind: 'expense', period: decemberPeriod() }
+    const lastQuery: QuerySpec = {
+      kind: 'movements',
+      movementKind: 'expense',
+      period: decemberPeriod(),
+    }
     const patch = parseFollowUp('comparalo con enero', lastQuery, TODAY)
     expect(patch?.comparePeriod?.startISO).toBe('2026-01-01')
     expect(patch?.comparePeriod?.endISO).toBe('2026-01-31')
@@ -276,7 +296,14 @@ describe('comparaciones y medidas', () => {
     let state = emptyState()
     setBalance(state, 'operating', 500_000)
     state.goals = [
-      { id: 'goal-1', title: 'Viaje', targetAmount: 1_000_000, pocketId: 'remunerated', createdAtISO: '2026-01-01', status: 'active' },
+      {
+        id: 'goal-1',
+        title: 'Viaje',
+        targetAmount: 1_000_000,
+        pocketId: 'remunerated',
+        createdAtISO: '2026-01-01',
+        status: 'active',
+      },
     ]
     const transfer = createPocketTransfer(
       state,
@@ -386,7 +413,14 @@ describe('indice WeakMap de timelineEvents', () => {
       },
     ]
     const projection = projectCashFlow(state, { startDateISO: TODAY, horizonDays: 120 })
-    const ledger = buildQueryLedger(state, '2026-12-01', '2026-12-31', 'registered', TODAY, projection)
+    const ledger = buildQueryLedger(
+      state,
+      '2026-12-01',
+      '2026-12-31',
+      'registered',
+      TODAY,
+      projection,
+    )
     expect(ledger.entries.length).toBeGreaterThan(0)
     for (const entry of ledger.entries) {
       expect(entry.dateISO >= '2026-12-01').toBe(true)
@@ -398,7 +432,7 @@ describe('indice WeakMap de timelineEvents', () => {
 describe('interpret: condicionales, dedupe y warmup', () => {
   test('conditional steps never emit confirmable candidates', () => {
     expect(isConditionalStepText('si gasto 50000 manana')).toBe(true)
-      expect(isConditionalStepText('si pago el arriendo')).toBe(true)
+    expect(isConditionalStepText('si pago el arriendo')).toBe(true)
     expect(isConditionalStepText('voy a poder pagar esto')).toBe(true)
     const state = emptyState()
     const result = interpretChatMessage('si gasto 50000 en comida manana que pasa', {
@@ -417,9 +451,7 @@ describe('interpret: condicionales, dedupe y warmup', () => {
     // Review Ola 1: a movement written out twice by the user is legitimate
     // and must not be deduplicated away.
     expect(result.steps).toHaveLength(2)
-    expect(result.candidates.map((candidate) => candidate.draft.amount)).toEqual([
-      50_000, 50_000,
-    ])
+    expect(result.candidates.map((candidate) => candidate.draft.amount)).toEqual([50_000, 50_000])
   })
 
   test('warmChatEngine does not throw cold or warm', () => {

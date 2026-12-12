@@ -248,7 +248,9 @@ function parseNamedMonth(text: string, today: ISODateParts): PeriodMatch {
   // for any month already seen, so honour the explicit "last year" suffix.
   const monthAt = text.indexOf(monthName)
   const afterMonth = monthAt >= 0 ? text.slice(monthAt + monthName.length) : ''
-  const lastYearSuffix = /^\s+(?:del\s+)?(?:el\s+)?ano\s+(?:pasado|anterior|previo)\b/.test(afterMonth)
+  const lastYearSuffix = /^\s+(?:del\s+)?(?:el\s+)?ano\s+(?:pasado|anterior|previo)\b/.test(
+    afterMonth,
+  )
   const year =
     explicitYear ??
     (lastYearSuffix ? today.year - 1 : month <= today.month ? today.year : today.year - 1)
@@ -416,11 +418,11 @@ function weekendPeriod(
   }
 }
 
-function sinceWeekdayPeriod(
-  text: string,
-  todayISO: string,
-): PeriodMatch {
-  const match = /desde\s+(?:el\s+)?(lunes|martes|miercoles|jueves|viernes|sabado|domingo)\b(\s+pasado)?/.exec(text)
+function sinceWeekdayPeriod(text: string, todayISO: string): PeriodMatch {
+  const match =
+    /desde\s+(?:el\s+)?(lunes|martes|miercoles|jueves|viernes|sabado|domingo)\b(\s+pasado)?/.exec(
+      text,
+    )
   if (!match) return NO_MATCH
   const targetName = match[1] ?? ''
   const target = WEEKDAY_NUMBERS[targetName]
@@ -441,7 +443,12 @@ function sinceWeekdayPeriod(
     ),
   }
 }
-function parseFixedPeriod(text: string, today: ISODateParts, todayISO: string, defaultDirection: QueryDirection = 'current'): PeriodMatch {
+function parseFixedPeriod(
+  text: string,
+  today: ISODateParts,
+  todayISO: string,
+  defaultDirection: QueryDirection = 'current',
+): PeriodMatch {
   if (/\besta\s+quincena\b/.test(text)) {
     return semimonthPeriod(today, todayISO, 'this', defaultDirection)
   }
@@ -451,9 +458,8 @@ function parseFixedPeriod(text: string, today: ISODateParts, todayISO: string, d
   }
 
   if (/\bfin\s+de\s+semana\b/.test(text)) {
-    const lastWeekend = /\b(?:fin de semana (?:pasado|anterior|previo)|ultimo fin de semana)\b/.test(
-      text,
-    )
+    const lastWeekend =
+      /\b(?:fin de semana (?:pasado|anterior|previo)|ultimo fin de semana)\b/.test(text)
     return weekendPeriod(todayISO, lastWeekend ? 'last' : 'this', defaultDirection)
   }
 

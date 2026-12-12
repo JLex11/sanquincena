@@ -27,7 +27,6 @@ import type {
   StackNavigationProp,
 } from '../../navigation/types'
 import { useScreenFocused } from '../../navigation/useScreenFocused'
-import { nextTimelineEvents } from './timelinePreview'
 import {
   ActiveScenarioNameContext,
   AnchorDateISOContext,
@@ -65,6 +64,7 @@ import {
   YearProjectionContext,
 } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
+import { nextTimelineEvents } from './timelinePreview'
 
 type HorizonOption = '90' | '365'
 
@@ -164,7 +164,9 @@ function TimelinePreviewCard({ onPress }: { onPress: () => void }) {
       onPress={onPress}
       accessibilityLabel="Línea temporal. Ver movimientos próximos"
     >
-      <View layout={{ padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.lg + spacing.xs }}>
+      <View
+        layout={{ padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.lg + spacing.xs }}
+      >
         <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
           <Icon
             name="timeline"

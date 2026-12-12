@@ -279,7 +279,11 @@ describe('resolveCandidates', () => {
         }),
         candidate({
           id: 'b',
-          draft: draft({ title: 'arriendo', frequency: 'monthly', provenance: { kind: 'explicit' } }),
+          draft: draft({
+            title: 'arriendo',
+            frequency: 'monthly',
+            provenance: { kind: 'explicit' },
+          }),
         }),
       ],
       { state, todayISO: '2026-12-04' },

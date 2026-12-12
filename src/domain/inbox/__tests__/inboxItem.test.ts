@@ -950,4 +950,4 @@ describe('unseen inbox items', () => {
     expect(latestUnseenInboxItem(items, seenAt)).toBeNull()
     expect(countUnseenInboxItems([], undefined)).toBe(0)
   })
-});
+})

@@ -48,7 +48,9 @@ export function HomeWidgetSync() {
       todayISO,
       points: projection.points,
       commitments,
-      goalPocketIds: (state.goals ?? []).filter((goal) => goal.status === 'active').map((goal) => goal.pocketId),
+      goalPocketIds: (state.goals ?? [])
+        .filter((goal) => goal.status === 'active')
+        .map((goal) => goal.pocketId),
       goalReserved: safe.goalReserved,
       floor: safe.floor,
       committed: safe.committed,

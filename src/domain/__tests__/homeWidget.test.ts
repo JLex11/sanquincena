@@ -3,9 +3,9 @@ import type { Commitment } from '../commitments'
 import {
   buildHomeWidgetSnapshot,
   HOME_WIDGET_SCHEMA_VERSION,
+  type HomeWidgetSnapshotInput,
   normalizedChartSeries,
   projectedChartSeries,
-  type HomeWidgetSnapshotInput,
 } from '../homeWidget'
 import type { SafeToSpendStatus } from '../safeToSpend'
 import type { DailyProjectionPoint } from '../types'
@@ -161,8 +161,19 @@ describe('buildHomeWidgetSnapshot', () => {
     )
   })
 
-  function point(dateISO: string, total: number, pocketBalances: Record<string, number> = {}): DailyProjectionPoint {
-    return { dateISO, operatingBalance: total, remuneratedBalance: 0, pocketBalances, total, belowFloor: false }
+  function point(
+    dateISO: string,
+    total: number,
+    pocketBalances: Record<string, number> = {},
+  ): DailyProjectionPoint {
+    return {
+      dateISO,
+      operatingBalance: total,
+      remuneratedBalance: 0,
+      pocketBalances,
+      total,
+      belowFloor: false,
+    }
   }
 
   function commitment(overrides: Partial<Commitment> = {}): Commitment {
@@ -227,12 +238,42 @@ describe('buildHomeWidgetSnapshot', () => {
     const snapshot = buildHomeWidgetSnapshot(
       input({
         commitments: [
-          commitment({ id: 'a', title: 'Arriendo', amount: 900000, dateISO: '2026-12-18', scheduledDateISO: '2026-12-18' }),
+          commitment({
+            id: 'a',
+            title: 'Arriendo',
+            amount: 900000,
+            dateISO: '2026-12-18',
+            scheduledDateISO: '2026-12-18',
+          }),
           commitment({ id: 'b', title: 'Salario', direction: 'in', amount: 3000000 }),
-          commitment({ id: 'c', title: 'Luz', amount: 120000, dateISO: '2026-12-10', scheduledDateISO: '2026-12-10' }),
-          commitment({ id: 'd', title: 'Pagado', status: 'paid', dateISO: '2026-12-09', scheduledDateISO: '2026-12-09' }),
-          commitment({ id: 'e', title: 'Compra', source: 'card_purchase', dateISO: '2026-12-08', scheduledDateISO: '2026-12-08' }),
-          commitment({ id: 'f', title: 'Meta', pocketId: 'goal-pocket', dateISO: '2026-12-09', scheduledDateISO: '2026-12-09' }),
+          commitment({
+            id: 'c',
+            title: 'Luz',
+            amount: 120000,
+            dateISO: '2026-12-10',
+            scheduledDateISO: '2026-12-10',
+          }),
+          commitment({
+            id: 'd',
+            title: 'Pagado',
+            status: 'paid',
+            dateISO: '2026-12-09',
+            scheduledDateISO: '2026-12-09',
+          }),
+          commitment({
+            id: 'e',
+            title: 'Compra',
+            source: 'card_purchase',
+            dateISO: '2026-12-08',
+            scheduledDateISO: '2026-12-08',
+          }),
+          commitment({
+            id: 'f',
+            title: 'Meta',
+            pocketId: 'goal-pocket',
+            dateISO: '2026-12-09',
+            scheduledDateISO: '2026-12-09',
+          }),
         ],
         goalPocketIds: ['goal-pocket'],
       }),
@@ -245,7 +286,12 @@ describe('buildHomeWidgetSnapshot', () => {
 
   test('computes cycle progress and breakdown lines', () => {
     const snapshot = buildHomeWidgetSnapshot(
-      input({ previousPaydayISO: '2026-12-01', goalReserved: 1200000, floor: 200000, committed: 900000 }),
+      input({
+        previousPaydayISO: '2026-12-01',
+        goalReserved: 1200000,
+        floor: 200000,
+        committed: 900000,
+      }),
     )
     expect(snapshot.cycleProgressPct).toBe(24)
     expect(snapshot.breakdownLines).toEqual([
@@ -258,7 +304,11 @@ describe('buildHomeWidgetSnapshot', () => {
   test('precomputes future days across a payday without new movements', () => {
     const points: DailyProjectionPoint[] = []
     for (let day = 11; day <= 20; day += 1) {
-      points.push(point(`2026-12-${String(day).padStart(2, '0')}`, day >= 16 ? 2000000 : 1000000, { goal: 100000 }))
+      points.push(
+        point(`2026-12-${String(day).padStart(2, '0')}`, day >= 16 ? 2000000 : 1000000, {
+          goal: 100000,
+        }),
+      )
     }
     const snapshot = buildHomeWidgetSnapshot(
       input({
@@ -267,7 +317,12 @@ describe('buildHomeWidgetSnapshot', () => {
         nextPaydayISO: '2026-12-15',
         points,
         commitments: [
-          commitment({ title: 'Arriendo', amount: 250000, dateISO: '2026-12-20', scheduledDateISO: '2026-12-20' }),
+          commitment({
+            title: 'Arriendo',
+            amount: 250000,
+            dateISO: '2026-12-20',
+            scheduledDateISO: '2026-12-20',
+          }),
         ],
         goalPocketIds: ['goal'],
         floor: 100000,
@@ -287,7 +342,11 @@ describe('buildHomeWidgetSnapshot', () => {
     const snapshot = buildHomeWidgetSnapshot(
       input({
         hideAmounts: true,
-        points: [point('2026-12-08', 1000000), point('2026-12-09', 500000), point('2026-12-10', 100000)],
+        points: [
+          point('2026-12-08', 1000000),
+          point('2026-12-09', 500000),
+          point('2026-12-10', 100000),
+        ],
         nextPaydayISO: '2026-12-10',
         commitments: [commitment()],
         goalReserved: 100000,
