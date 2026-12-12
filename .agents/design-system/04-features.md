@@ -274,14 +274,16 @@ Filas locales de la pantalla principal:
 
 ## 9. Calendario y pickers de movimiento
 
-> `src/screens/movements/MovementPickers.tsx` exporta `MovementDateField`, `BackToMovement`, `MovementContextRow`, `FrequencyPicker`, `TemplatePicker` y `MovementCalendar`.
+> `src/screens/movements/MovementPickers.tsx` exporta `MovementDateField`, `BackToMovement`, `MovementContextRow`, `FrequencyPicker`, `TemplatePicker` y `MovementCalendar`. Las fechas especiales se calculan en `src/domain/calendarEvents.ts` y el rail las combina con los días 1/15 en `src/screens/movements/calendarSuggestions.ts`.
 
 ### Anatomía
 
 | Pieza | Forma verificada |
 |---|---|
 | `MovementDateField` | Espejo del `TextField` (03 §formularios): label `labelMd`, caja `minHeight: 48` `surfaceContainerLow` `radii.md` hairline (`error` si hay error, si no `outlineVariant`), valor `bodyMd` con fecha en español a minúsculas, `QuickActionTrigger` inline para acciones rápidas y estado `dimmed` al 55 % de opacidad. La zona de texto abre el calendario (target ≥44) |
-| `MovementCalendar` | Banner de fecha seleccionada `primaryContainer` `radii.md` padding `md`: `labelSm` semibold «FECHA SELECCIONADA» (literal en mayúsculas) + `titleMd` semibold con la fecha; navegación de mes con botones icono (flecha 16, anterior rotada 180°) y título `titleMd` semibold; fila de días `L Ma X J V S D` en `labelSm` `onSurfaceVariant`; días rápidos («Día 1»…) en `secondary` sm |
+| `MovementCalendar` | Banner de fecha seleccionada `primaryContainer` `radii.md` padding `md`: `labelSm` semibold «FECHA SELECCIONADA» (literal en mayúsculas) + `titleMd` semibold con la fecha y, si el día tiene evento, una línea `bodySm` con el nombre; navegación de mes con botones icono (flecha 16, anterior rotada 180°) y título `titleMd` semibold; fila de días `L Ma X J V S D` en `labelSm` `onSurfaceVariant` |
+| `CalendarSuggestionRail` (en el mismo archivo) | `List horizontal` de chips `Button size="sm"`: «Día 1», eventos del mes («7 · Día de las Velitas») y «Día 15», siempre en orden cronológico; si un evento cae el 1 o el 15 la etiqueta se fusiona («Día 1 · Año Nuevo»). Chip seleccionado `tonal`, resto `secondary`; alto 44 escalado con `fontScale`, sin indicador y con `estimatedItemSize` 140. Rail, puntos y nombre del evento en el banner quedan gateados por `showQuickDays` |
+| Día con evento (en `CalendarDay`) | Punto de 5 dp absoluto al pie del círculo de 38: `primary` en el mes visible, `onPrimary` si está seleccionado y `outline` en días vecinos. El nombre del evento viaja en la etiqueta de accesibilidad; el punto es decorativo |
 | `TemplatePicker` (en el mismo archivo) | Grupos con título `labelSm` semibold `onSurfaceVariant` en `group.label.toUpperCase()` |
 
 ### Uso verificado
@@ -292,6 +294,8 @@ Filas locales de la pantalla principal:
 
 - **DEUDA registrada (no norma):** las mayúsculas sostenidas del calendario — «FECHA SELECCIONADA» literal y `group.label.toUpperCase()` en plantillas — son un dialecto local de este archivo. La norma del sistema escribe etiquetas en sentence case; no extender el recurso a otros pickers.
 - El estado seleccionado del calendario es estado local sincronizado desde el valor inicial; cambiar de mes no confirma nada (confirma `onSelect`).
+- Los eventos son un catálogo determinista (fijos + Ley Emiliani + Pascua + celebraciones móviles), no datos del usuario: no hay store ni persistencia. Un evento propio (cumpleaños) sería otra feature.
+- Al cambiar de mes, el `key={month}` del rail reinicia su scroll; el grid sigue en 6 semanas para que el alto del sheet no salte.
 
 ## 10. Gráficos / data-viz
 
