@@ -996,21 +996,14 @@ export function AssistantScreen() {
     transferFromHandoff,
   ])
 
-  const localModel = useLocalModel()
-  const localFallbackReady = localModel.enabled && localModel.status.installed
-  // Warm the on-device model once per visit so the first fallback send pays
-  // mmap+prefill here (after first paint cost already paid) instead of
-  // inside the user's first inference.
-  const warmupRequestedRef = useRef(false)
+  const { enabled: localEnabled, status: localStatus, warmup } = useLocalModel()
+  const localFallbackReady = localEnabled && localStatus.installed
+  // Android can evict the prefix without updating JS. Let native check it once
+  // per visit, even when the last status still says the model is loaded.
   useEffect(() => {
-    if (warmupRequestedRef.current) return
-    if (localModel.enabled && localModel.status.installed && !localModel.status.loaded) {
-      warmupRequestedRef.current = true
-      void localModel.warmup().then((ok) => {
-        if (!ok) warmupRequestedRef.current = false
-      })
-    }
-  }, [localModel])
+    if (!localFallbackReady) return
+    return afterFirstPaint(() => void warmup())
+  }, [localFallbackReady, warmup])
   // Foreign currency blocks registration (candidate/handoff), not queries.
   const foreignBlocksSend = foreignCurrency && (topCandidate !== undefined || handoff !== undefined)
   const sendDisabled =

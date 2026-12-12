@@ -38,6 +38,7 @@ import { useReceipts } from '../../state/ReceiptStore'
 import { useMessageInboxPermissions } from '../../state/useMessageInboxPermissions'
 import { useReminderPermission } from '../../state/useReminderPermission'
 import {
+  DEFAULT_LOCAL_MODEL_FILENAME,
   DEFAULT_LOCAL_MODEL_SHA256,
   DEFAULT_LOCAL_MODEL_URL,
 } from '../../storage/localModelRepository'
@@ -50,9 +51,9 @@ import { PreferenciasTab } from './PreferenciasTab'
 import { PERFIL_TABS, perfilTabIndex, TAB_OPTIONS, tabFromRouteParam } from './perfilTabs'
 
 function formatModelMegabytes(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return '0 MB'
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 MiB'
   const megabytes = bytes / (1024 * 1024)
-  return `${megabytes >= 100 ? Math.round(megabytes) : megabytes.toFixed(1)} MB`
+  return `${megabytes >= 100 ? Math.round(megabytes) : megabytes.toFixed(1)} MiB`
 }
 
 function formatRamGigabytes(totalRamMb: number): string {
@@ -113,12 +114,19 @@ function LocalAssistantSection() {
   }
 
   const trimmedUrl = urlDraft.trim()
-  const trimmedSha =
-    trimmedUrl === DEFAULT_LOCAL_MODEL_URL
-      ? DEFAULT_LOCAL_MODEL_SHA256
-      : trimmedUrl === modelUrl
-        ? expectedSha256
-        : ''
+  const defaultSelected = trimmedUrl === DEFAULT_LOCAL_MODEL_URL
+  const currentInstalled = status.installed && status.modelFileName === DEFAULT_LOCAL_MODEL_FILENAME
+  const trimmedSha = defaultSelected
+    ? DEFAULT_LOCAL_MODEL_SHA256
+    : trimmedUrl === modelUrl
+      ? expectedSha256
+      : ''
+  const downloadTitle =
+    defaultSelected && status.installed
+      ? currentInstalled
+        ? 'Reinstalar'
+        : 'Actualizar'
+      : 'Descargar'
   const canDownload = deviceProfile.supported && trimmedUrl !== '' && !isDownloading
   const fraction = downloadFraction(downloadProgress)
   const downloadedMb =
@@ -159,7 +167,9 @@ function LocalAssistantSection() {
           tone={deviceProfile.supported ? 'primary' : 'warning'}
         />
         <Badge
-          label={status.installed ? 'Instalado' : 'No instalado'}
+          label={
+            currentInstalled ? 'v3.1 instalado' : status.installed ? 'Instalado' : 'No instalado'
+          }
           tone={status.installed ? 'primary' : 'neutral'}
         />
       </View>
@@ -197,7 +207,7 @@ function LocalAssistantSection() {
             fontWeight={typography.bodySm.fontWeight}
           >
             {totalMb > 0
-              ? `${Math.round(fraction * 100)}% · ${downloadedMb.toFixed(1)} de ${totalMb.toFixed(1)} MB`
+              ? `${Math.round(fraction * 100)}% · ${downloadedMb.toFixed(1)} de ${totalMb.toFixed(1)} MiB`
               : 'Descargando…'}
           </Text>
         </View>
@@ -237,9 +247,11 @@ function LocalAssistantSection() {
         onChangeText={setUrlDraft}
         placeholder="https://…/modelo.gguf"
         hint={
-          trimmedSha !== ''
-            ? 'Se verificará el SHA-256 del archivo.'
-            : 'Sin SHA-256 configurado: el archivo se acepta sin verificar.'
+          defaultSelected
+            ? 'v3.1 · 146 MiB. Se verificará el SHA-256 del archivo.'
+            : trimmedSha !== ''
+              ? 'Se verificará el SHA-256 del archivo.'
+              : 'Sin SHA-256 configurado: el archivo se acepta sin verificar.'
         }
         accessibilityLabel="URL del archivo del modelo local"
       />
@@ -249,7 +261,7 @@ function LocalAssistantSection() {
       ) : (
         <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
           <Button
-            title="Descargar"
+            title={downloadTitle}
             variant="tonal"
             disabled={!canDownload}
             onPress={handleDownload}
@@ -275,7 +287,7 @@ function LocalAssistantSection() {
         lineHeight={typography.bodySm.lineHeight}
         fontWeight={typography.bodySm.fontWeight}
       >
-        La descarga puede tardar unos minutos. Después funciona sin conexión. El modelo v2 está
+        La descarga puede tardar unos minutos. Después funciona sin conexión. El modelo v3.1 está
         sujeto a los Términos de uso de Gemma en gemma.ai/resources/terms.
       </Text>
 
@@ -287,8 +299,8 @@ function LocalAssistantSection() {
           fontWeight={typography.bodySm.fontWeight}
         >
           {misses.length === 0
-            ? 'Casos sin resolver: 0 (solo en este teléfono).'
-            : `Casos sin resolver: ${misses.length} únicos (${totalMissOccurrences} en total).`}
+            ? 'Casos guardados para revisión: 0 (solo en este teléfono).'
+            : `Casos guardados para revisión: ${misses.length} únicos (${totalMissOccurrences} en total).`}
         </Text>
         {misses.length > 0 ? (
           <View layout={{ flexDirection: 'row', gap: spacing.sm }}>

@@ -21,6 +21,7 @@ import { analyzeReceipt } from '../domain/receipt/pipeline'
 import { merchantKey } from '../domain/receipt/text'
 import type { ReceiptAnalysis, ReceiptObservation } from '../domain/receipt/types'
 import { createMMKVStore, type SyncKeyValueStore } from '../storage/kv'
+import { finishModelReview, rememberModelReview } from '../storage/localModelRepository'
 import {
   createDefaultReceiptSettings,
   isOpenReceipt,
@@ -478,6 +479,13 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
             ) {
               analysis = fallback
               duplicate = findDuplicate(item, fallback)
+              if (duplicate === undefined && rawJson !== null) {
+                rememberModelReview(fallback, {
+                  task: 'RECEIPT',
+                  lexicalIntent: lexical.reason,
+                  modelOutput: rawJson,
+                })
+              }
             } else {
               try {
                 model.recordMiss({
@@ -785,6 +793,12 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
         duplicateOf: undefined,
         error: undefined,
       })
+      if (item.analysis?.status === 'review' && item.analysis.draft && !item.duplicateOf) {
+        finishModelReview(item.analysis, item.ocrText, todayRef.current, localModelRef.current, {
+          suggested: item.analysis.draft,
+          confirmed: draft,
+        })
+      }
       return outcome
     },
     [confirmCardPayment, confirmCardPurchase, confirmDraft, patchItem],
@@ -813,6 +827,15 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
         error: undefined,
         resolvedAtISO: new Date().toISOString(),
       })
+      if (isOpenReceipt(item) && !item.duplicateOf) {
+        finishModelReview(
+          item.analysis,
+          item.ocrText,
+          todayRef.current,
+          localModelRef.current,
+          'ignored',
+        )
+      }
     },
     [deleteFiles, patchItem],
   )

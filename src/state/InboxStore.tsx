@@ -27,6 +27,7 @@ import type { EngineResult, MessageEnvelope } from '../domain/inbox/types'
 import { applyInboxFallback, shouldFallbackInbox } from '../domain/localModel/inboxFallback'
 import { loadInboxDocument, saveInboxDocument } from '../storage/inboxRepository'
 import { createMMKVStore, type SyncKeyValueStore } from '../storage/kv'
+import { finishModelReview, rememberModelReview } from '../storage/localModelRepository'
 import { useAnchorDateISO, useTodayISO } from './financialSelectors'
 import { type InboxConfirmResult, registrationFromReceipt, useInboxActions } from './inboxActions'
 import { useLocalModel } from './LocalModelStore'
@@ -230,6 +231,8 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
       }
 
       const result = raw === null ? null : applyInboxFallback(raw, envelope, base)
+      if (result?.status === 'rejected' && (result.reason === 'otp' || result.reason === 'login'))
+        return
       if (
         result?.status !== 'review' ||
         result.observation?.currency !== 'COP' ||
@@ -254,6 +257,13 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
       const others = itemsRef.current.filter((entry) => entry !== item)
       // A guessed identity alone must not merge or hide a captured message.
       if (findInboxDuplicate(others, enriched, new Date().toISOString()) !== null) return
+      if (raw !== null) {
+        rememberModelReview(enriched, {
+          task: 'INBOX',
+          lexicalIntent: base.reason,
+          modelOutput: raw,
+        })
+      }
       persist(
         itemsRef.current.map((entry) => (entry === item ? enriched : entry)),
         settingsRef.current,
@@ -451,9 +461,11 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
 
   const ignore = useCallback(
     (itemId: string) => {
+      const item = itemsRef.current.find((entry) => entry.id === itemId)
+      if (!item || !isOpenInboxItem(item)) return
       persist(
         itemsRef.current.map((entry) =>
-          entry.id === itemId && isOpenInboxItem(entry)
+          entry === item
             ? {
                 ...entry,
                 status: 'ignored',
@@ -465,8 +477,11 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
         ),
         settingsRef.current,
       )
+      if (!item.duplicateOf) {
+        finishModelReview(item, item.rawBody, todayISO, localModelRef.current, 'ignored')
+      }
     },
-    [persist],
+    [persist, todayISO],
   )
 
   const undo = useCallback(

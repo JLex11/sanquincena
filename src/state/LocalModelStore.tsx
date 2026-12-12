@@ -13,7 +13,7 @@ import {
   buildChatPrompt,
   buildInboxPrompt,
   buildReceiptPrompt,
-  LOCAL_MODEL_SYSTEM_PROMPT,
+  type LocalModelTask,
 } from '../domain/localModel'
 import { createMemoryStore, createMMKVStore, type SyncKeyValueStore } from '../storage/kv'
 import {
@@ -30,8 +30,10 @@ import {
   recordLocalModelMiss,
   saveLocalModelDocument,
 } from '../storage/localModelRepository'
+import { LocalInferenceQueue } from './localInferenceQueue'
+import { installedModelRuntime } from './localModelRuntime'
 
-/** Hardware capability snapshot used to gate low-RAM devices (<3 GB) and tune thread count. */
+/** Hardware capability snapshot used for device eligibility and thread selection. */
 export interface LocalModelDeviceProfile {
   totalRamMb: number
   availableRamMb: number
@@ -64,7 +66,7 @@ export interface LocalModelDownloadProgress {
 /** One structured inference result from the native llama.cpp engine. */
 export interface LocalInferenceResult {
   ok: boolean
-  /** Raw JSON string produced by the model (constrained by GBNF grammar). */
+  /** Raw JSON string produced by the installed model. */
   json: string
   durationMs: number
   prefillMs: number
@@ -236,6 +238,9 @@ export function LocalModelProvider({ children, store: propStore }: LocalModelPro
   statusRef.current = status
   const mountedRef = useRef(true)
   const cancelRequestedRef = useRef(false)
+  const warmingRef = useRef(false)
+  const inferringRef = useRef(false)
+  const [inferenceQueue] = useState(() => new LocalInferenceQueue())
 
   const persistSettings = useCallback((next: LocalModelSettings) => {
     const normalized = normalizeLocalModelSettings(next)
@@ -290,6 +295,7 @@ export function LocalModelProvider({ children, store: propStore }: LocalModelPro
     }
     return () => {
       mountedRef.current = false
+      inferenceQueue.clear()
       const current = nativeRef.current
       if (current) {
         try {
@@ -304,28 +310,42 @@ export function LocalModelProvider({ children, store: propStore }: LocalModelPro
         }
       }
     }
-  }, [getNative])
+  }, [getNative, inferenceQueue])
 
   const warmup = useCallback(async (): Promise<boolean> => {
-    if (!settingsRef.current.enabled) return false
+    if (!mountedRef.current || !settingsRef.current.enabled || !statusRef.current.installed)
+      return false
+    if (warmingRef.current || inferringRef.current) return false
     const native = getNative()
     if (native === null) return false
+    warmingRef.current = true
     try {
-      const ok = await native.warmup(LOCAL_MODEL_SYSTEM_PROMPT)
-      refreshStatus()
+      const runtime = installedModelRuntime(statusRef.current.modelFileName)
+      const ok = await native.warmup(runtime.systemPrompt)
+      // A send can already be decoding on the native FIFO. Its mutex would
+      // block the JS thread if we read synchronous status during inference.
+      if (mountedRef.current && settingsRef.current.enabled && !inferringRef.current)
+        refreshStatus()
       return ok
     } catch {
       return false
+    } finally {
+      warmingRef.current = false
     }
   }, [getNative, refreshStatus])
+
+  // On low-RAM phones reserve speculative loading for an actual Assistant visit.
+  const warmupAfterSetup = deviceProfile.totalRamMb >= 4096 ? warmup : undefined
 
   const setEnabled = useCallback(
     (enabled: boolean) => {
       persistSettings({ ...settingsRef.current, enabled })
-      if (!enabled) unload()
-      else if (statusRef.current.installed) void warmup()
+      if (!enabled) {
+        inferenceQueue.clear()
+        unload()
+      } else void warmupAfterSetup?.()
     },
-    [persistSettings, unload, warmup],
+    [inferenceQueue, persistSettings, unload, warmupAfterSetup],
   )
 
   const setModelConfig = useCallback(
@@ -373,7 +393,7 @@ export function LocalModelProvider({ children, store: propStore }: LocalModelPro
         if (!ok && !cancelRequestedRef.current) {
           setDownloadError('No se pudo descargar el modelo. Verifica la URL e inténtalo de nuevo.')
         }
-        if (ok) void warmup()
+        if (ok) void warmupAfterSetup?.()
         return ok
       } catch (error) {
         if (!cancelRequestedRef.current) {
@@ -389,7 +409,7 @@ export function LocalModelProvider({ children, store: propStore }: LocalModelPro
         }
       }
     },
-    [getNative, persistSettings, refreshStatus, warmup],
+    [getNative, persistSettings, refreshStatus, warmupAfterSetup],
   )
 
   const cancelDownload = useCallback(() => {
@@ -423,7 +443,7 @@ export function LocalModelProvider({ children, store: propStore }: LocalModelPro
           setDownloadError(null)
           setDownloadProgress(null)
         }
-        if (ok) void warmup()
+        if (ok) void warmupAfterSetup?.()
         return ok
       } catch (error) {
         setDownloadError(errorMessage(error, 'No se pudo importar el archivo del modelo.'))
@@ -431,7 +451,7 @@ export function LocalModelProvider({ children, store: propStore }: LocalModelPro
         return false
       }
     },
-    [getNative, refreshStatus, warmup],
+    [getNative, refreshStatus, warmupAfterSetup],
   )
 
   const deleteModel = useCallback(async (): Promise<boolean> => {
@@ -457,19 +477,24 @@ export function LocalModelProvider({ children, store: propStore }: LocalModelPro
     }
   }, [getNative, refreshStatus])
 
-  const inferPrompt = useCallback(
-    async (prompt: string): Promise<string | null> => {
+  const runInference = useCallback(
+    async (task: LocalModelTask, prompt: string): Promise<string | null> => {
       if (!settingsRef.current.enabled || !statusRef.current.installed) return null
       const native = getNative()
       if (native === null) return null
-      // Allow a wider budget when the model still needs to mmap + prefill the
-      // system prompt prefix on cold start; warm calls complete well under 2s.
-      const timeoutMs = statusRef.current.loaded ? 4500 : 12000
+      // Native code enforces the compute deadline. Allow time for bridge delivery.
+      const timeoutMs = 12500
+      const runtime = installedModelRuntime(statusRef.current.modelFileName)
+      inferringRef.current = true
       try {
-        const result = await withTimeout(
-          native.infer(LOCAL_MODEL_SYSTEM_PROMPT, prompt, 96),
-          timeoutMs,
+        const input = runtime.preparePrompt(task, prompt)
+        const result = await withTimeout(native.infer(runtime.systemPrompt, input, 96), timeoutMs)
+        if (!mountedRef.current || !settingsRef.current.enabled) return null
+        if (
+          !statusRef.current.installed ||
+          installedModelRuntime(statusRef.current.modelFileName) !== runtime
         )
+          return null
         if (result.ok && !statusRef.current.loaded) {
           const next: LocalModelStatus = {
             ...statusRef.current,
@@ -479,29 +504,37 @@ export function LocalModelProvider({ children, store: propStore }: LocalModelPro
           statusRef.current = next
           if (mountedRef.current) setStatus(next)
         }
-        return result.ok ? result.json : null
+        return result.ok ? runtime.decode(task, result.json) : null
       } catch {
         return null
+      } finally {
+        inferringRef.current = false
       }
     },
     [getNative],
   )
 
+  const inferPrompt = useCallback(
+    (task: LocalModelTask, prompt: string) =>
+      inferenceQueue.enqueue(task === 'CHAT', () => runInference(task, prompt)),
+    [inferenceQueue, runInference],
+  )
+
   const inferChat = useCallback(
     (text: string, todayISO: string, pocketNames: readonly string[]): Promise<string | null> =>
-      inferPrompt(buildChatPrompt(text, todayISO, pocketNames)),
+      inferPrompt('CHAT', buildChatPrompt(text, todayISO, pocketNames)),
     [inferPrompt],
   )
 
   const inferInbox = useCallback(
     (text: string, todayISO: string, issuerHint?: string): Promise<string | null> =>
-      inferPrompt(buildInboxPrompt(text, todayISO, issuerHint)),
+      inferPrompt('INBOX', buildInboxPrompt(text, todayISO, issuerHint)),
     [inferPrompt],
   )
 
   const inferReceipt = useCallback(
     (text: string, todayISO: string): Promise<string | null> =>
-      inferPrompt(buildReceiptPrompt(text, todayISO)),
+      inferPrompt('RECEIPT', buildReceiptPrompt(text, todayISO)),
     [inferPrompt],
   )
 

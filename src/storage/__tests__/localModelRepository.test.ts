@@ -6,8 +6,10 @@ import {
   DEFAULT_LOCAL_MODEL_SHA256,
   DEFAULT_LOCAL_MODEL_URL,
   emptyLocalModelDocument,
+  finishModelReview,
   formatLocalModelMissesJsonl,
   LOCAL_MODEL_KEY,
+  LOCAL_MODEL_MISSES_KEY,
   LOCAL_MODEL_SCHEMA_VERSION,
   type LocalModelDocument,
   loadLocalModelDocument,
@@ -16,7 +18,9 @@ import {
   MAX_LOCAL_MODEL_MISSES,
   normalizeLocalModelSettings,
   normalizeMissKey,
+  type RecordLocalModelMissInput,
   recordLocalModelMiss,
+  rememberModelReview,
   saveLocalModelDocument,
   saveLocalModelSettings,
 } from '../localModelRepository'
@@ -28,6 +32,26 @@ function documentWith(settings: LocalModelDocument['settings']): LocalModelDocum
 }
 
 describe('localModelRepository', () => {
+  test('upgrades the official v2 download without changing consent or custom URLs', () => {
+    const modelUrl =
+      'https://github.com/JLex11/sanquincena/releases/download/local-model-v2/sanquincena-gemma3-270m-v2-q8_0.gguf'
+    const expectedSha256 = 'a041484d33352c5c751e4ea597d6ba2e0192a1ceec6e15fb2f15e1000cb4ba11'
+    for (const enabled of [false, true]) {
+      const store = createMemoryStore({
+        [LOCAL_MODEL_KEY]: JSON.stringify(documentWith({ enabled, modelUrl, expectedSha256 })),
+      })
+      expect(loadLocalModelSettings(store)).toEqual({
+        ...createDefaultLocalModelSettings(),
+        enabled,
+      })
+    }
+    const custom = { modelUrl: 'https://example.org/v2.gguf', expectedSha256, enabled: true }
+    expect(normalizeLocalModelSettings(custom)).toEqual(custom)
+    expect(DEFAULT_LOCAL_MODEL_URL).toBe(
+      'https://github.com/JLex11/sanquincena/releases/download/local-model-v3.1/sanquincena-gemma3-270m-v31-q8_0.gguf',
+    )
+  })
+
   test('loads defaults when the key is absent', () => {
     const store = createMemoryStore()
 
@@ -195,6 +219,112 @@ describe('localModelRepository', () => {
 })
 
 describe('localModelMisses', () => {
+  test('distinguishes valid lexical rejections from unknown and invalid predictions, including v2 history', () => {
+    const store = createMemoryStore()
+    const todayISO = '2026-12-11'
+    const offer = {
+      task: 'INBOX',
+      text: 'Uber: Genera hasta $90,000',
+      lexicalIntent: 'low_confidence',
+      modelOutput: '{"status":"reject","reason":"marketing"}',
+    } as const
+    store.set(
+      LOCAL_MODEL_MISSES_KEY,
+      JSON.stringify([
+        {
+          ...offer,
+          key: normalizeMissKey(offer.task, offer.text),
+          count: 2,
+          firstSeenISO: todayISO,
+          lastSeenISO: todayISO,
+        },
+      ]),
+    )
+    expect(loadLocalModelMisses(store)[0]).toMatchObject({
+      ...offer,
+      count: 2,
+      outcome: 'lexical_miss',
+    })
+    expect(recordLocalModelMiss(store, { ...offer, todayISO })[0]?.count).toBe(3)
+    recordLocalModelMiss(store, {
+      ...offer,
+      todayISO,
+      modelOutput: '{"status":"reject","reason":"invented"}',
+    })
+    recordLocalModelMiss(store, {
+      ...offer,
+      todayISO,
+      task: 'RECEIPT',
+      modelOutput: '{"status":"reject","reason":"not_receipt"}',
+    })
+    const entries = recordLocalModelMiss(store, {
+      ...offer,
+      todayISO,
+      task: 'CHAT',
+      text: 'llegó a finde?',
+      modelOutput: '{"intent":"unknown"}',
+    })
+    expect(entries.map((entry) => entry.outcome).sort()).toEqual([
+      'lexical_miss',
+      'lexical_miss',
+      'model_invalid',
+      'model_unknown',
+    ])
+  })
+
+  test('only records explicit feedback on current proposals, once, omitting unchanged fields', () => {
+    const store = createMemoryStore()
+    const model = {
+      enabled: true,
+      status: { installed: true },
+      recordMiss: (input: RecordLocalModelMissInput) => {
+        recordLocalModelMiss(store, input)
+      },
+    }
+    const source = {
+      task: 'RECEIPT',
+      lexicalIntent: 'merchant_missing',
+      modelOutput: '{"merchant":"Palestina"}',
+    } as const
+    const suggested = {
+      kind: 'expense',
+      frequency: 'once',
+      title: 'Palestina',
+      amount: 45000,
+      pocketId: 'operating',
+      provenance: {},
+      ambiguousAmount: false,
+    } as const
+    const text = 'El Fogón Paisa $45.000'
+    const date = '2026-12-11'
+    const proposal = {}
+    finishModelReview(proposal, text, date, model, 'ignored')
+    rememberModelReview(proposal, source)
+    finishModelReview(proposal, text, date, model, {
+      suggested,
+      confirmed: { ...suggested, pocketId: 'another' },
+    })
+    finishModelReview(proposal, text, date, model, 'ignored')
+    rememberModelReview(proposal, source)
+    finishModelReview(proposal, text, date, { ...model, enabled: false }, 'ignored')
+    expect(loadLocalModelMisses(store)).toHaveLength(0)
+    rememberModelReview(proposal, source)
+    finishModelReview(proposal, text, date, model, {
+      suggested,
+      confirmed: { ...suggested, title: 'El Fogón Paisa' },
+    })
+    const corrected = JSON.parse(formatLocalModelMissesJsonl(loadLocalModelMisses(store)))
+    expect(corrected.outcome).toBe('model_corrected')
+    expect(corrected.correction).toEqual({ title: 'El Fogón Paisa' })
+    rememberModelReview(proposal, source)
+    finishModelReview(proposal, text, date, model, 'ignored')
+    expect(
+      loadLocalModelMisses(store)
+        .map((entry) => entry.outcome)
+        .sort(),
+    ).toEqual(['model_corrected', 'model_rejected'])
+  })
+
   test('dedupes misses ignoring accents, case and extra whitespace', () => {
     const store = createMemoryStore()
     expect(normalizeMissKey('CHAT', '  ¿Voy a llegar a FIN de mes? ')).toBe(
