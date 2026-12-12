@@ -516,8 +516,10 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     expect(detailCode).toContain('SharedElement')
     expect(detailCode).toContain('generateDebtSchedule')
     expect(detailCode).toContain('extraPayments')
-    // The preset card is the first List section so it scrolls with the
-    // content instead of staying pinned above the list.
+    // The preset card is the first List row with its own 'card' type (own
+    // recycling pool + field-wise equality) so it scrolls with the content
+    // instead of staying pinned above the list.
+    expect(detailCode).toContain("type: 'card'")
     expect(detailCode).toContain("key: 'card'")
   })
 

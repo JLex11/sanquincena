@@ -27,8 +27,9 @@ import {
   planLastDueDateISO,
   planMonthlyRate,
 } from '../../domain/cardBilling'
-import { resolveDebtCardPreset } from '../../domain/debtCardPresets'
+import { type DebtCardPreset, resolveDebtCardPreset } from '../../domain/debtCardPresets'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
+import type { DebtKind } from '../../domain/types'
 import { hapticImpact, hapticNotification } from '../../native/haptics'
 import type {
   DebtsStackParamList,
@@ -50,7 +51,6 @@ const INITIAL_SCHEDULE_LIMIT = 60
 type ScheduleRow = ReturnType<typeof generateDebtSchedule>['rows'][number]
 
 type DebtDetailSection =
-  | 'card'
   | 'summary'
   | 'payment'
   | 'actions'
@@ -66,7 +66,20 @@ interface ScheduleRowData {
   isLast: boolean
 }
 
+/** Immutable snapshot rendered by the card row; compared field-wise. */
+interface DebtCardRowData {
+  id: string
+  name: string
+  kind: DebtKind
+  balance: number
+  cutoffDay: number
+  paymentDay: number
+  status: DebtCardStatus
+  preset: DebtCardPreset
+}
+
 type DebtDetailListTypes = {
+  card: DebtCardRowData
   section: { key: DebtDetailSection }
   scheduleRow: ScheduleRowData
 }
@@ -131,11 +144,28 @@ export function DeudaDetalleScreen({
   // biome-ignore lint/correctness/useExhaustiveDependencies: interactive form state is not read to build items, but a change must republish the sections so the payment form re-renders with fresh renderer closures.
   const listItems = useMemo<ListItem<DebtDetailListTypes>[]>(() => {
     if (!debt || !schedule) return []
+    const cardStatus: DebtCardStatus =
+      debt.balance <= 0 ? 'saldada' : schedule.negativeAmortization ? 'no_amortiza' : 'activa'
     const items: ListItem<DebtDetailListTypes>[] = [
       {
-        type: 'section',
+        type: 'card',
         key: 'card',
-        data: { key: 'card' },
+        // Snapshot of everything DebtCard renders: with the field-wise
+        // comparator below, unrelated form edits keep this row's version
+        // and its cell is not rebound.
+        data: {
+          id: debt.id,
+          name: debt.name,
+          kind: debt.kind,
+          balance: debt.balance,
+          cutoffDay: debt.cutoffDay,
+          paymentDay: debt.paymentDay,
+          status: cardStatus,
+          preset: resolveDebtCardPreset(
+            debt,
+            state.debts.findIndex((d) => d.id === debt.id),
+          ),
+        },
         // Exact cell height (card + bottom padding) so the first row does
         // not start from the global estimatedItemSize on iOS.
         height: DEBT_CARD_HEIGHT + spacing.lg,
@@ -183,6 +213,8 @@ export function DeudaDetalleScreen({
     operationMessage,
     payMode,
     schedule,
+    // The card snapshot embeds the preset resolved by debt index.
+    state.debts,
     showAllRows,
     statementAmount,
   ])
@@ -191,6 +223,22 @@ export function DeudaDetalleScreen({
     createListDataSource<DebtDetailListTypes>({
       isContentEqualByType: {
         section: () => false,
+        card: (oldItem, newItem) => {
+          const a = oldItem.data
+          const b = newItem.data
+          return (
+            a.id === b.id &&
+            a.name === b.name &&
+            a.kind === b.kind &&
+            a.balance === b.balance &&
+            a.cutoffDay === b.cutoffDay &&
+            a.paymentDay === b.paymentDay &&
+            a.status === b.status &&
+            // Canonical preset objects: reference equality is exact today
+            // and stays correct if presets ever gain per-id variants.
+            a.preset === b.preset
+          )
+        },
         scheduleRow: (oldItem, newItem) => {
           if (oldItem.data === newItem.data) return true
           const a = oldItem.data
@@ -243,9 +291,6 @@ export function DeudaDetalleScreen({
   const isSettled = debt.balance <= 0
   const isCreditCard = debt.kind === 'credit_card'
   const isNegAmort = !isSettled && schedule.negativeAmortization
-  const debtIndex = state.debts.findIndex((d) => d.id === debt.id)
-  const cardPreset = resolveDebtCardPreset(debt, debtIndex)
-  const cardStatus: DebtCardStatus = isSettled ? 'saldada' : isNegAmort ? 'no_amortiza' : 'activa'
   const reversedExtraPayments = [...debt.extraPayments].reverse()
   const activePlans = activeCardPlans(debt)
   const activePlanRows = activePlans.map((plan) => {
@@ -308,31 +353,6 @@ export function DeudaDetalleScreen({
   const renderers: ListRenderers<DebtDetailListTypes> = {
     section: ({ item }) => {
       switch (item.data.key) {
-        case 'card':
-          // The preset card is the first row of the scrolling List (not a
-          // sibling pinned above it), so it scrolls away with the content.
-          // It stays the shared element target so the flight mirrors the
-          // wallet front card; the native stack degrades to a standard
-          // transition if this cell is recycled by the time it looks it up.
-          // The padding lives OUTSIDE the SharedElement: the flight
-          // animates the marker's child, which must measure exactly the
-          // wallet card (DEBT_CARD_HEIGHT), not the row height.
-          return (
-            <View layout={{ paddingBottom: spacing.lg }}>
-              <SharedElement id={`debt-${debt.id}`}>
-                <DebtCard
-                  name={debt.name}
-                  kind={debt.kind}
-                  balance={debt.balance}
-                  cutoffDay={debt.cutoffDay}
-                  paymentDay={debt.paymentDay}
-                  status={cardStatus}
-                  preset={cardPreset}
-                />
-              </SharedElement>
-            </View>
-          )
-
         case 'summary':
           return (
             <View layout={{ paddingBottom: spacing.lg }}>
@@ -976,6 +996,31 @@ export function DeudaDetalleScreen({
         default:
           return null
       }
+    },
+    // Own row type (never recycled into a section cell) fed only by the
+    // item snapshot. The card scrolls away with the content and stays the
+    // shared element target; the native stack degrades to a standard
+    // transition if this cell is recycled by the time it looks the element
+    // up on the way back. The padding lives OUTSIDE the SharedElement: the
+    // flight animates the marker's child, which must measure exactly the
+    // wallet card (DEBT_CARD_HEIGHT), not the row height.
+    card: ({ item }) => {
+      const card = item.data
+      return (
+        <View layout={{ paddingBottom: spacing.lg }}>
+          <SharedElement id={`debt-${card.id}`}>
+            <DebtCard
+              name={card.name}
+              kind={card.kind}
+              balance={card.balance}
+              cutoffDay={card.cutoffDay}
+              paymentDay={card.paymentDay}
+              status={card.status}
+              preset={card.preset}
+            />
+          </SharedElement>
+        </View>
+      )
     },
     scheduleRow: ({ item }) => {
       const row = item.data.row
