@@ -109,6 +109,27 @@ Cómo leer: **DEUDA** = la feature diverge del sistema y queda registrada tal cu
 - **Sin colores libres:** los presets son siempre oscuros con texto blanco (6 en `domain/debtCardPresets.ts`: violeta, azul noche, pino, terracota, grafito, teal). El usuario solo elige preset (id persistido; si falta, rotación por índice y default violeta), nunca colores.
 - **DEUDA menor:** el punto de estado `no_amortiza` pinta `#F59E0B` literal en `DebtCard.tsx` en vez de un token semántico. Queda registrado; no usar ese hex fuera de esta píldora.
 
+### Cuentas por cobrar («Me deben»)
+
+> Una `Card` por deudor en la lista de cuentas por cobrar: `src/screens/debts/ReceivableGroupCard.tsx`, sobre la agrupación pura `groupReceivablesByDebtor(receivables, todayISO)` de `src/domain/receivable.ts`.
+
+| Pieza | Forma |
+|---|---|
+| Agrupación | `groupReceivablesByDebtor` (dominio puro). Clave normalizada con `normalizeDebtorKey`: NFC + trim + espacios colapsados + minúsculas, **sensible a acentos a propósito** («José» ≠ «Jose», para no fusionar personas distintas). Nombre visible = primera ocurrencia normalizada |
+| Contenedor | Una `Card surface` por deudor, dentro de la **única sección** de la `List` de receivables (sin ítem por tarjeta → sin reciclaje; el estado expandido vive en cada card por `key` de grupo) |
+| Cabecera | `AvatarBadge` 48 (iniciales, `primaryContainer` — primitiva reutilizada de `FloatingHeader`) + nombre en `headlineLg` a 1 línea + píldora full-radius con hairline `outlineVariant` y texto `N cuenta(s)` (conteo = cuentas del grupo) |
+| Héroe | Una cifra por card en `displayLgMobile` `tabularBold` (precedente `DebtCard`; **no** es el `displayLg` único de pantalla) con `formatCOP(heroTotal)`. `heroTotal` = suma de pendientes; si el grupo no tiene pendientes, suma de cobradas |
+| Subtítulo | `bodyLg`: título de la única cuenta si hay una sola; `Cuentas agrupadas` si hay varias con pendientes; `Cobrado` si `heroKind` es cobrado |
+| Disclosure | Colapsado por defecto, patrón motion §4.2 (`useDisclosureChevron` + `EnteringView`; alto instantáneo): fila ≥44 con icono `calendar`, texto `Próximo cobro · fecha` (fecha corta), `Cobro vencido · fecha` en `error` si el próximo cobro ya venció, o `Último cobro · fecha` en grupos solo-cobrados, y chevron `arrow` rotado. A11y: botón con estado expandido/contraído y resumen (deudor, monto por cobrar/cobrado, conteo, fecha) |
+| Desglose | Pendientes por fecha ascendente primero, cobradas después: badge `Cobrado` `primary` y fila atenuada a 0.65 si está cobrada; badge `Vencida` en `error` + fecha en `error` si venció. Monto en `titleLg` `tabularBold` `primary` (`variant` si cobrado). Tap en una fila → `PorCobrarFormSheet` de edición (comportamiento previo conservado). Fecha de fila: recaudo estimado en pendientes, fecha de cobro registrada (`collectedAtISO`) en cobradas; montos de fila acotados a ≥0 para cuadrar con el héroe |
+| Orden de tarjetas | Grupos con pendientes primero, por próximo cobro ascendente (las vencidas quedan primeras por fecha); grupos solo-cobrados al final, por cobro más reciente |
+
+**Reglas y excepciones**
+
+- **DEUDA menor:** la píldora outline full-radius del conteo es ad hoc y convive con `Badge` (`radii.sm`): es la única píldora outline full-radius del sistema. No usarla como píldora genérica sin revisar `Badge`.
+- **Decisión (sin reciclaje):** la lista entera va en una única sección, sin ítem por tarjeta → sin reciclaje, a propósito; el estado expandido persiste por `key` de grupo en cada card.
+- **Acentos sensibles a propósito:** `normalizeDebtorKey` no quita acentos («José» ≠ «Jose») para no fusionar personas distintas que solo difieren en la tilde.
+
 ## 4. Mi moto
 
 > Feature nueva en este DS. Ruta: `PlanTab → MiMotoHome` (`RootNavigator.tsx`, `Plan.Screen name="MiMotoHome"`).

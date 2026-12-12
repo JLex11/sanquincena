@@ -1722,8 +1722,13 @@ describe('Tier 2 — F15: Deudas y Por Cobrar UI & Domain Boundaries', () => {
   })
 
   test('F15-T2-03: DeudasYPorCobrarScreen flags overdue uncollected receivables in Spanish', () => {
-    const src = readProjectFile('src/screens/debts/DeudasYPorCobrarScreen.tsx')
+    // Las cards por deudor viven en ReceivableGroupCard desde la agrupación.
+    const src = [
+      readProjectFile('src/screens/debts/DeudasYPorCobrarScreen.tsx'),
+      readProjectFile('src/screens/debts/ReceivableGroupCard.tsx'),
+    ].join('\n')
     expect(src).toMatch(/Vencid|Fecha vencida/i)
+    expect(src).toMatch(/label="Vencida"/)
   })
 
   test('F15-T2-04: DeudaFormSheet validates debt name, positive amounts, non-negative rate, and day range 1..31', () => {

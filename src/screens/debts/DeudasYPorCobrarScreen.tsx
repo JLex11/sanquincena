@@ -13,9 +13,7 @@ import {
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../assets/icons'
 import {
-  Badge,
   Button,
-  Card,
   EmptyStateCard,
   FloatingHeader,
   getFloatingBottomContentOffset,
@@ -25,8 +23,8 @@ import {
   SegmentedControl,
 } from '../../components/ui'
 import { useAccessibility } from '../../components/ui/useAccessibility'
-import { formatCOP, formatSpanishDate } from '../../domain/format'
-import type { Receivable } from '../../domain/types'
+import { formatCOP } from '../../domain/format'
+import { groupReceivablesByDebtor } from '../../domain/receivable'
 import type {
   DebtsStackParamList,
   RootStackParamList,
@@ -36,6 +34,7 @@ import type {
 import { useFinancialState, useTodayISO } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
 import { DebtCardPager } from './DebtCardPager'
+import { ReceivableGroupCard } from './ReceivableGroupCard'
 
 export interface DeudasYPorCobrarScreenProps {
   navigation?: StackNavigationProp<DebtsStackParamList, 'DeudasHome'>
@@ -48,14 +47,6 @@ type ReceivableListSection = 'receivablesEmpty' | 'receivables' | 'addReceivable
 
 type ReceivableListTypes = {
   section: { key: ReceivableListSection }
-}
-
-function safeFormatSpanishDate(dateISO: string): string {
-  try {
-    return formatSpanishDate(dateISO, 'medium')
-  } catch {
-    return dateISO
-  }
 }
 
 interface DebtDotProps {
@@ -112,124 +103,6 @@ const DebtDot = memo(function DebtDot({ index, debtName, active, onSelect }: Deb
   )
 })
 
-interface ReceivableRowItemProps {
-  receivable: Receivable
-  todayISO: string
-  onEdit: (receivableId: string) => void
-}
-
-const ReceivableRowItem = memo(function ReceivableRowItem({
-  receivable,
-  todayISO,
-  onEdit,
-}: ReceivableRowItemProps) {
-  const { colors, spacing, typography, fonts } = useTheme()
-  const onEditRef = useRef(onEdit)
-  const recIdRef = useRef(receivable.id)
-  onEditRef.current = onEdit
-  recIdRef.current = receivable.id
-
-  const [tapGesture] = useState(() => new TapGestureRecognizer())
-  const gestureRecognizers = useMemo(() => [tapGesture], [tapGesture])
-
-  useEffect(() => {
-    tapGesture.onTap = () => {
-      onEditRef.current(recIdRef.current)
-    }
-  }, [tapGesture])
-
-  useEffect(() => {
-    return () => {
-      tapGesture.dispose()
-    }
-  }, [tapGesture])
-
-  const isOverdue = !receivable.collected && receivable.expectedDateISO < todayISO
-
-  return (
-    <View
-      layout={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        paddingHorizontal: spacing.lg,
-        paddingVertical: spacing.md,
-        gap: spacing.md,
-      }}
-      style={{
-        opacity: receivable.collected ? 0.65 : 1,
-      }}
-    >
-      <View
-        gestureRecognizers={gestureRecognizers}
-        isUserInteractionEnabled
-        layout={{ flex: 1, gap: spacing.xxs }}
-      >
-        <View
-          layout={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            flexWrap: 'wrap',
-            gap: spacing.xs,
-          }}
-        >
-          <Text
-            color={colors.onSurface}
-            fontSize={typography.titleMd.fontSize}
-            lineHeight={typography.titleMd.lineHeight}
-            fontWeight={typography.titleMd.fontWeight}
-            numberOfLines={1}
-            layout={{ flexShrink: 1 }}
-          >
-            {receivable.debtor}
-          </Text>
-          {receivable.collected ? (
-            <Badge label="Cobrado" tone="primary" />
-          ) : isOverdue ? (
-            <Badge label="Vencida" tone="error" />
-          ) : null}
-        </View>
-
-        <Text
-          color={colors.onSurfaceVariant}
-          fontSize={typography.bodySm.fontSize}
-          lineHeight={typography.bodySm.lineHeight}
-          fontWeight={typography.bodySm.fontWeight}
-          numberOfLines={1}
-        >
-          {receivable.title}
-        </Text>
-
-        <Text
-          color={isOverdue ? colors.error : colors.onSurfaceVariant}
-          fontSize={typography.labelSm.fontSize}
-          lineHeight={typography.labelSm.lineHeight}
-          fontWeight={typography.labelSm.fontWeight}
-        >
-          {`Recaudo estimado: ${safeFormatSpanishDate(receivable.expectedDateISO)}`}
-        </Text>
-      </View>
-
-      <View
-        layout={{
-          alignItems: 'flex-end',
-          gap: spacing.xs,
-        }}
-      >
-        <Text
-          color={receivable.collected ? colors.onSurfaceVariant : colors.primary}
-          font={fonts.tabularBold}
-          fontSize={typography.titleMd.fontSize}
-          lineHeight={typography.titleMd.lineHeight}
-          numberOfLines={1}
-        >
-          {formatCOP(receivable.amount)}
-        </Text>
-      </View>
-    </View>
-  )
-})
-
 export function DeudasYPorCobrarScreen({
   navigation: propNavigation,
 }: DeudasYPorCobrarScreenProps) {
@@ -264,6 +137,11 @@ export function DeudasYPorCobrarScreen({
         0,
       ),
     [state.receivables],
+  )
+
+  const receivableGroups = useMemo(
+    () => groupReceivablesByDebtor(state.receivables, todayISO),
+    [state.receivables, todayISO],
   )
 
   const segmentOptions = useMemo(
@@ -337,24 +215,15 @@ export function DeudasYPorCobrarScreen({
 
         case 'receivables':
           return (
-            <View layout={{ paddingBottom: spacing.lg }}>
-              <Card variant="surface" padding={0}>
-                {state.receivables.map((receivable, index) => (
-                  <View key={receivable.id}>
-                    {index > 0 ? (
-                      <View
-                        layout={{ height: 1, marginHorizontal: spacing.lg }}
-                        style={{ background: colors.outlineVariant }}
-                      />
-                    ) : null}
-                    <ReceivableRowItem
-                      receivable={receivable}
-                      todayISO={todayISO}
-                      onEdit={editReceivable}
-                    />
-                  </View>
-                ))}
-              </Card>
+            <View layout={{ gap: spacing.md, paddingBottom: spacing.lg }}>
+              {receivableGroups.map((group) => (
+                <ReceivableGroupCard
+                  key={group.key}
+                  group={group}
+                  todayISO={todayISO}
+                  onEdit={editReceivable}
+                />
+              ))}
             </View>
           )
 
