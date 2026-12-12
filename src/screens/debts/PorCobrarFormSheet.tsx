@@ -1,12 +1,13 @@
 import { ContactPicker } from 'app-contactpicker'
-import { Text, View } from 'nitro-ui-renderer'
-import { useCallback, useLayoutEffect, useMemo, useState } from 'react'
+import { Text, type TextInputRef, View } from 'nitro-ui-renderer'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../assets/icons'
-import { MoneyInput } from '../../components/MoneyInput'
+import { MoneyInput, type MoneyInputHandle } from '../../components/MoneyInput'
 import {
   Button,
   Card,
   type FieldQuickAction,
+  FormChapter,
   isValidISODateInput,
   SheetFormLayout,
   TextField,
@@ -15,7 +16,6 @@ import {
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import { addDaysISO, formatCOP } from '../../domain/format'
-import { operatingBalance } from '../../domain/pockets'
 import type {
   RootStackParamList,
   ScreenRouteProp,
@@ -28,6 +28,7 @@ import {
   MovementContextRow,
   MovementDateField,
 } from '../movements/MovementPickers'
+import { useDraftDismiss } from '../useDraftDismiss'
 
 export interface PorCobrarFormSheetProps {
   navigation: StackNavigationProp<RootStackParamList, 'PorCobrarFormSheet'>
@@ -39,7 +40,7 @@ interface FormErrors {
   amount?: string
   expectedDateISO?: string
 }
-type Context = 'form' | 'calendar' | 'collect' | 'reverse' | 'delete' | 'dirty'
+type Context = 'form' | 'calendar' | 'collect' | 'reverse' | 'delete'
 type CollectionContext = 'collect' | 'reverse'
 
 function CollectionChoice({
@@ -159,8 +160,10 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
   const [deductFromBalance, setDeductFromBalance] = useState(true)
   const [reverseOnDelete, setReverseOnDelete] = useState(true)
   const [errors, setErrors] = useState<FormErrors>({})
+  const debtorRef = useRef<TextInputRef>(null)
+  const amountRef = useRef<MoneyInputHandle>(null)
   const [context, setContext] = useState<Context>('form')
-  const [pendingAction, setPendingAction] = useState<CollectionContext>('collect')
+  const [pendingAction, setPendingAction] = useState<CollectionContext | null>(null)
   const [addToBalance, setAddToBalance] = useState(true)
   const [dateActionsOpen, setDateActionsOpen] = useState(false)
   const [, setCalendarRevision] = useState(0)
@@ -168,10 +171,6 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
   const returnToForm = useCallback(() => {
     setContext('form')
   }, [])
-  useLayoutEffect(() => {
-    navigation.setOptions({ onAndroidBackPress: context === 'form' ? undefined : returnToForm })
-    return () => navigation.setOptions({ onAndroidBackPress: undefined })
-  }, [context, navigation, returnToForm])
 
   const hasPendingDisbursement = Boolean(
     existing && !existing.collected && (existing.disbursementDebit ?? 0) > 0,
@@ -198,13 +197,17 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
     [date, todayISO, setSelectedDate],
   )
 
-  const dirty = Boolean(
-    existing &&
-      (debtor !== existing.debtor ||
-        contactPhone.trim() !== (existing.contactPhone ?? '') ||
-        title !== existing.title ||
-        amount !== existing.amount ||
-        date !== existing.expectedDateISO),
+  const dirty =
+    debtor !== (existing?.debtor ?? prefill?.debtor ?? '') ||
+    contactPhone.trim() !== (existing?.contactPhone ?? '') ||
+    title !== (existing?.title ?? prefill?.title ?? '') ||
+    amount !== (existing?.amount ?? prefill?.amount ?? 0) ||
+    date !== (existing?.expectedDateISO ?? prefill?.expectedDateISO ?? addDaysISO(todayISO, 15)) ||
+    (!existing && !deductFromBalance)
+  const { close, prompt } = useDraftDismiss(
+    navigation,
+    dirty,
+    context === 'form' ? undefined : returnToForm,
   )
   const save = (next?: CollectionContext) => {
     const nextErrors: FormErrors = {}
@@ -216,6 +219,8 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
     if (Object.keys(nextErrors).length) {
       setErrors(nextErrors)
       returnToForm()
+      if (nextErrors.debtor) debtorRef.current?.focus()
+      else if (nextErrors.amount) amountRef.current?.focus()
       return
     }
     upsertReceivable({
@@ -229,15 +234,16 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
       ...(!existing ? { affectBalance: deductFromBalance } : {}),
     })
     setErrors({})
+    setPendingAction(null)
     if (next) setContext(next)
     else navigation.goBack()
   }
   const openCollection = () => {
     if (!existing) return
     const next = existing.collected ? 'reverse' : 'collect'
-    setPendingAction(next)
     setAddToBalance(true)
-    setContext(dirty ? 'dirty' : next)
+    if (dirty) setPendingAction(next)
+    else setContext(next)
   }
   const status = existing?.collected
     ? 'Cobrado'
@@ -253,16 +259,25 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
           ? 'Revertir cobro'
           : context === 'delete'
             ? 'Eliminar por cobrar'
-            : context === 'dirty'
-              ? 'Cambios sin guardar'
-              : existing
-                ? 'Editar por cobrar'
-                : 'Nuevo por cobrar'
+            : existing
+              ? 'Editar por cobrar'
+              : 'Nuevo por cobrar'
 
   return (
     <SheetFormLayout
       title={contextTitle}
-      onClose={() => (context === 'form' ? navigation.goBack() : returnToForm())}
+      onClose={close}
+      footerPlacement={prompt ? 'fixed' : 'inline'}
+      footer={
+        prompt ??
+        (context === 'form' && !(pendingAction && dirty) ? (
+          <Button
+            title={existing ? 'Guardar cambios' : 'Guardar por cobrar'}
+            fullWidth
+            onPress={() => save()}
+          />
+        ) : null)
+      }
       rightAction={
         context === 'form' ? undefined : (
           <Button
@@ -412,25 +427,13 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
           />
           <Button title="Conservar cuenta" variant="ghost" fullWidth onPress={returnToForm} />
         </>
-      ) : context === 'dirty' ? (
-        <>
-          <Text
-            color={colors.onSurfaceVariant}
-            fontSize={typography.bodyMd.fontSize}
-            fontWeight={typography.bodyMd.fontWeight}
-            lineHeight={typography.bodyMd.lineHeight}
-          >
-            Guarda los cambios antes de{' '}
-            {pendingAction === 'collect' ? 'registrar el cobro' : 'revertir el cobro'}. Así se
-            usarán los datos que elegiste.
-          </Text>
-          <Button title="Guardar cambios" fullWidth onPress={() => save(pendingAction)} />
-          <Button title="Seguir editando" variant="ghost" fullWidth onPress={returnToForm} />
-        </>
       ) : (
         <>
+          <FormChapter title="¿A quién?" />
           <TextField
-            label="¿Quién te debe?"
+            label="¿Quién te debe? *"
+            accessibilityLabel="¿Quién te debe?"
+            inputRef={debtorRef}
             value={debtor}
             placeholder="Ej. Carlos Pérez"
             onChangeText={(value) => {
@@ -463,10 +466,13 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
             accessibilityLabel="Concepto del cobro, opcional"
             value={title}
             placeholder="Ej. Cena compartida"
+            hint={`Si lo dejas vacío, usaremos «Préstamo a ${debtor.trim() || 'nombre'}».`}
             onChangeText={setTitle}
           />
+          <FormChapter title="Monto y fecha" />
           <MoneyInput
-            label="Monto"
+            label="Monto *"
+            ref={amountRef}
             accessibilityIdentifier="movement-amount"
             value={amount}
             onChangeValue={(value) => {
@@ -476,7 +482,7 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
             error={errors.amount}
           />
           <MovementDateField
-            label="Fecha estimada"
+            label="Fecha estimada *"
             value={date}
             error={errors.expectedDateISO}
             actions={dateActions}
@@ -490,6 +496,7 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
           />
           {existing ? (
             <>
+              <FormChapter title="Estado" />
               <MovementContextRow
                 label={status}
                 labelColor={status === 'Vencida' ? colors.error : undefined}
@@ -497,6 +504,24 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
                 icon="check"
                 onPress={openCollection}
               />
+              {pendingAction && dirty ? (
+                <Card variant="low" padding={spacing.md} layout={{ gap: spacing.sm }}>
+                  <Text {...typography.titleMd} color={colors.onSurface}>
+                    Cambios sin guardar
+                  </Text>
+                  <Text {...typography.bodySm} color={colors.onSurface}>
+                    Guarda primero los cambios para{' '}
+                    {pendingAction === 'collect' ? 'registrar' : 'revertir'} el cobro.
+                  </Text>
+                  <Button title="Guardar cambios" fullWidth onPress={() => save(pendingAction)} />
+                  <Button
+                    title="Seguir editando"
+                    variant="ghost"
+                    fullWidth
+                    onPress={() => setPendingAction(null)}
+                  />
+                </Card>
+              ) : null}
               <Button
                 title="Eliminar por cobrar"
                 variant="destructiveGhost"
@@ -529,16 +554,11 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
                 lineHeight={typography.bodySm.lineHeight}
               >
                 {deductFromBalance
-                  ? `Sale hoy de tu saldo (${formatCOP(operatingBalance(state))}) y volverá al cobrar.`
+                  ? `Hoy salen ${formatCOP(amount)} de tu saldo y volverán al cobrar.`
                   : 'No mueve tu saldo actual; entra a la proyección en la fecha estimada.'}
               </Text>
             </Card>
           )}
-          <Button
-            title={existing ? 'Guardar cambios' : 'Guardar por cobrar'}
-            fullWidth
-            onPress={() => save()}
-          />
         </>
       )}
     </SheetFormLayout>

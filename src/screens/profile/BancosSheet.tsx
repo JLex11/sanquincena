@@ -1,6 +1,6 @@
 import { useNavigation } from 'nitro-ui-navigation'
 import { Text, View } from 'nitro-ui-renderer'
-import { Button, Card, SettingsRow, SheetFormLayout } from '../../components/ui'
+import { Button, Card, FormChapter, SettingsRow, SheetFormLayout } from '../../components/ui'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
 import { useInbox } from '../../state/InboxStore'
 import { useMessageInboxPermissions } from '../../state/useMessageInboxPermissions'
@@ -56,6 +56,7 @@ export function BancosSheet() {
               ) : null}
             </View>
           ) : null}
+          <FormChapter title="Aplicaciones bancarias" />
           <Card variant="surface" padding={0}>
             {BANK_APPS.map((bank, index) => (
               <SettingsRow
@@ -73,14 +74,7 @@ export function BancosSheet() {
             ))}
           </Card>
           <View layout={{ gap: spacing.xs }}>
-            <Text
-              color={colors.onSurface}
-              fontSize={typography.titleMd.fontSize}
-              lineHeight={typography.titleMd.lineHeight}
-              fontWeight={typography.titleMd.fontWeight}
-            >
-              Billetera del teléfono
-            </Text>
+            <FormChapter title="Billetera del teléfono" />
             <Text
               color={colors.onSurfaceVariant}
               fontSize={typography.bodySm.fontSize}

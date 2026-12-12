@@ -297,7 +297,7 @@ export function MovimientoDetalleScreen({
         >
           <EmptyStateCard
             title="Movimiento no encontrado"
-            description="Esta ocurrencia ya no está presente en la proyección actual."
+            description="Este movimiento ya no aparece en tu proyección."
             primaryAction={{
               label: 'Volver',
               onPress: () => navigation.goBack(),
@@ -351,7 +351,7 @@ export function MovimientoDetalleScreen({
 
   const detailRows: DetailRowProps[] = [
     {
-      label: event.historicalDetailsUnknown ? 'Categoría de regla actual' : 'Categoría',
+      label: event.historicalDetailsUnknown ? 'Categoría actual' : 'Categoría',
       value: event.category,
     },
     { label: 'Bolsillo', value: pocketValue },
@@ -359,7 +359,7 @@ export function MovimientoDetalleScreen({
 
   if (rule) {
     detailRows.push({
-      label: event.paid ? 'Frecuencia de la regla actual' : 'Frecuencia',
+      label: event.paid ? 'Frecuencia actual' : 'Frecuencia',
       value: frequencyLabel(rule.frequency),
     })
   }
@@ -380,7 +380,7 @@ export function MovimientoDetalleScreen({
 
   if (hasOverriddenAmount && baseRuleSignedAmount !== undefined) {
     detailRows.push({
-      label: 'Monto base de la regla',
+      label: 'Monto programado',
       value: formatCOP(baseRuleSignedAmount, { signed: true }),
       tabular: true,
     })
@@ -576,7 +576,7 @@ export function MovimientoDetalleScreen({
                 fontWeight={typography.titleMd.fontWeight}
                 layout={{ marginBottom: spacing.xs }}
               >
-                Acciones sobre esta ocurrencia
+                Este movimiento
               </Text>
               {operationError ? (
                 <Text
@@ -596,7 +596,7 @@ export function MovimientoDetalleScreen({
                   fontWeight={typography.bodySm.fontWeight}
                 >
                   Este pago antiguo no conserva todos sus detalles; la descripción y categoría
-                  pueden corresponder a la regla actual.
+                  pueden corresponder a la programación actual.
                 </Text>
               ) : null}
               {hasIncompletePartials ? (
@@ -606,8 +606,7 @@ export function MovimientoDetalleScreen({
                   lineHeight={typography.bodySm.lineHeight}
                   fontWeight={typography.bodySm.fontWeight}
                 >
-                  Puedes registrar otro pago parcial o deshacer el último. Para editar u omitir esta
-                  ocurrencia, primero revierte los pagos parciales.
+                  Para editar u omitir este movimiento, deshaz primero los pagos parciales.
                 </Text>
               ) : !event.paid ? (
                 <Text
@@ -627,8 +626,8 @@ export function MovimientoDetalleScreen({
                   fontWeight={typography.bodySm.fontWeight}
                 >
                   {eventHasPartials
-                    ? 'Marcar como pendiente revierte todas las cuotas registradas de esta ocurrencia.'
-                    : 'Para editar u omitir esta ocurrencia, primero márcala como pendiente.'}
+                    ? 'Marcar como pendiente deshace todos los pagos de este movimiento.'
+                    : 'Para editar u omitir el movimiento, márcalo como pendiente.'}
                 </Text>
               )}
 
@@ -675,7 +674,7 @@ export function MovimientoDetalleScreen({
               ) : null}
 
               <Button
-                title="Editar solo esta ocurrencia"
+                title="Editar solo esta vez"
                 variant="secondary"
                 fullWidth
                 disabled={event.paid || hasIncompletePartials}
@@ -692,7 +691,7 @@ export function MovimientoDetalleScreen({
 
               {event.isException ? (
                 <Button
-                  title="Restaurar regla"
+                  title="Restaurar original"
                   variant="ghost"
                   fullWidth
                   disabled={event.paid || hasIncompletePartials}

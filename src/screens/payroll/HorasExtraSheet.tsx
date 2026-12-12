@@ -5,6 +5,7 @@ import { MoneyInput } from '../../components/MoneyInput'
 import {
   Button,
   Card,
+  FormChapter,
   SegmentedControl,
   type SegmentedOption,
   SheetFormLayout,
@@ -178,8 +179,10 @@ export function HorasExtraSheet() {
       footerPlacement="fixed"
       onClose={() => navigation.goBack()}
       footer={
-        <View layout={{ gap: spacing.sm }}>
+        <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+          <Button title="Cerrar" variant="secondary" onPress={() => navigation.goBack()} />
           <Button
+            layout={{ flex: 1 }}
             title={
               result.total > 0 ? `Registrar ${formatCOP(result.total)}` : 'Registrar como ingreso'
             }
@@ -187,7 +190,6 @@ export function HorasExtraSheet() {
             disabled={result.total <= 0}
             onPress={handleRegister}
           />
-          <Button title="Cerrar" variant="secondary" onPress={() => navigation.goBack()} />
         </View>
       }
     >
@@ -231,14 +233,7 @@ export function HorasExtraSheet() {
             layout={{ gap: spacing.md }}
           >
             <View layout={{ gap: spacing.xxs }}>
-              <Text
-                color={colors.onSurface}
-                fontSize={typography.titleMd.fontSize}
-                lineHeight={typography.titleMd.lineHeight}
-                fontWeight={typography.titleMd.fontWeight}
-              >
-                {group.title}
-              </Text>
+              <FormChapter title={group.title} />
               <Text
                 color={colors.onSurfaceVariant}
                 fontSize={typography.labelSm.fontSize}
@@ -293,7 +288,9 @@ export function HorasExtraSheet() {
               lineHeight={typography.bodySm.lineHeight}
             >
               {result.totalHours === 0
-                ? 'Escribe las horas que trabajaste para ver el pago.'
+                ? salary <= 0
+                  ? 'Escribe tu salario para calcular el pago.'
+                  : 'Escribe las horas que trabajaste para ver el pago.'
                 : `${result.totalHours} horas en total. Se pagan en tu próximo pago.`}
             </Text>
           </View>

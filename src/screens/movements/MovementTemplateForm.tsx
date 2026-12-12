@@ -1,9 +1,9 @@
-import { Text, View } from 'nitro-ui-renderer'
-import { useMemo, useState } from 'react'
-import { MoneyInput } from '../../components/MoneyInput'
+import { Text, type TextInputRef, View } from 'nitro-ui-renderer'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { MoneyInput, type MoneyInputHandle } from '../../components/MoneyInput'
 import { Button, SegmentedControl, sanitizeDayInput, TextField } from '../../components/ui'
 import { addDaysISO, formatCOP, formatSpanishDate } from '../../domain/format'
-import { findLastRecordedAmount, suggestedTemplateAmount } from '../../domain/movementMemory'
+import { findLastRecordedAmount } from '../../domain/movementMemory'
 import { type MovementTemplate, movementTemplateDefaults } from '../../domain/movementTemplates'
 import { nextRuleOccurrence } from '../../domain/ruleSchedule'
 import type { MovementFrequency, MovementRule } from '../../domain/types'
@@ -45,6 +45,7 @@ function ChoiceChip({
     <Button
       title={label}
       size="sm"
+      layout={{ minHeight: 44, minWidth: 44 }}
       variant={selected ? 'tonal' : 'subtle'}
       accessibilityLabel={`${label}${selected ? ', seleccionado' : ''}`}
       onPress={onPress}
@@ -85,10 +86,11 @@ export function MovementTemplateForm({
   const { colors, spacing, typography } = useTheme()
   const defaults = useMemo(() => movementTemplateDefaults(template), [template])
   const yesterdayISO = useMemo(() => addDaysISO(todayISO, -1), [todayISO])
-  const [amount, setAmount] = useState(() =>
-    suggestedTemplateAmount(state, template, defaults.title),
-  )
-  const [amountTouched, setAmountTouched] = useState(false)
+  const [amount, setAmount] = useState(0)
+  const amountInput = useRef<MoneyInputHandle | null>(null)
+  const titleInput = useRef<TextInputRef | null>(null)
+  const dayInput = useRef<TextInputRef | null>(null)
+  const saving = useRef(false)
   const [title, setTitle] = useState(defaults.title)
   const [providerId, setProviderId] = useState<string | undefined>(undefined)
   const [day, setDay] = useState(defaults.dayOfMonth ?? (template.layout === 'salary' ? 15 : 1))
@@ -118,6 +120,9 @@ export function MovementTemplateForm({
     : !['groceries', 'extra_income'].includes(template.layout)
   const usesPayday = isSalary && frequency === 'semimonthly'
   const showsCustomDayField = usesDay && (customDayOpen || !DAY_PRESETS.includes(day))
+  useLayoutEffect(() => {
+    if (customDayOpen && usesDay) dayInput.current?.focus()
+  }, [customDayOpen, usesDay])
   const finalFrequency: MovementFrequency =
     template.layout === 'groceries' ? (monthlyBuffer ? 'monthly_buffer' : 'once') : frequency
   const amountLabel =
@@ -136,6 +141,7 @@ export function MovementTemplateForm({
     finalFrequency === 'semiannual' ? [startMonth, ((startMonth + 5) % 12) + 1] : undefined
 
   const nextDate = useMemo(() => {
+    if (usesDay && (day < 1 || day > 31)) return undefined
     const preview: MovementRule = {
       id: 'preview',
       title: 'Movimiento',
@@ -162,30 +168,22 @@ export function MovementTemplateForm({
     usesDay,
   ])
 
-  const paydayLabel = payday[1] === 31 ? 'último día' : String(payday[1])
-  let helper: string
-  if (template.layout === 'salary') {
-    helper =
-      finalFrequency === 'semimonthly'
-        ? `Se repite el ${payday[0]} y ${paydayLabel} de cada mes`
-        : `Se repite el día ${day === 31 ? 'último' : day} de cada mes`
-  } else if (template.layout === 'groceries' && monthlyBuffer) {
-    helper = 'Se contará como gasto mensual estimado'
-  } else if (isOneOff) {
-    helper =
-      date === todayISO
-        ? 'Se registrará hoy'
-        : `Se registrará el ${formatSpanishDate(date, 'short')}`
-  } else if (finalFrequency === 'semiannual') {
-    helper = `Se repite cada 6 meses el día ${day === 31 ? 'último' : day}`
-  } else {
-    helper = `Se repite el día ${day === 31 ? 'último' : day} de cada mes`
-  }
-  if (!isOneOff && !(template.layout === 'groceries' && monthlyBuffer) && nextDate) {
-    helper += ` · Próximo: ${formatSpanishDate(nextDate, 'short')}`
-  }
+  const cadence = usesPayday
+    ? 'Quincenal'
+    : finalFrequency === 'semiannual'
+      ? 'Semestral'
+      : 'Mensual'
+  const helper =
+    template.layout === 'groceries'
+      ? monthlyBuffer
+        ? 'Gasto mensual estimado'
+        : 'Se registra hoy'
+      : nextDate
+        ? `${cadence} · Próxima fecha: ${formatSpanishDate(nextDate, 'short')}`
+        : 'Elige un día para ver la próxima fecha.'
 
   const save = () => {
+    if (saving.current) return
     const nextErrors: FormErrors = {}
     if (!Number.isFinite(amount) || amount <= 0) {
       nextErrors.amount = 'Ingresa un monto mayor a $0.'
@@ -202,9 +200,13 @@ export function MovementTemplateForm({
     }
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors)
+      if (nextErrors.title) titleInput.current?.focus()
+      else if (nextErrors.amount) amountInput.current?.focus()
+      else dayInput.current?.focus()
       return
     }
 
+    saving.current = true
     upsertRule({
       title: ruleTitle,
       amount,
@@ -225,17 +227,27 @@ export function MovementTemplateForm({
     const nextTitle = provider?.title ?? ''
     setProviderId(nextId)
     setTitle(nextTitle)
-    if (!amountTouched) {
-      setAmount(nextTitle ? suggestedTemplateAmount(state, template, nextTitle) : 0)
-    }
     if (errors.title) setErrors((prev) => ({ ...prev, title: undefined }))
   }
 
   return (
     <View layout={{ gap: spacing.lg }}>
+      {template.layout === 'extra_income' ? (
+        <TextField
+          label="Descripción (opcional)"
+          value={note}
+          placeholder={template.notePlaceholder ?? 'Ej. Venta, bono o reembolso'}
+          onChangeText={setNote}
+          error={errors.title}
+        />
+      ) : null}
       {isProviderLayout ? (
         <View layout={{ gap: spacing.sm }}>
-          <QuestionLabel>{template.providersLabel ?? '¿Cuál?'}</QuestionLabel>
+          <QuestionLabel>
+            {template.layout === 'subscription'
+              ? '¿Qué suscripción pagas?'
+              : (template.providersLabel ?? '¿Qué servicio pagas?')}
+          </QuestionLabel>
           <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
             {template.providers?.map((provider) => (
               <ChoiceChip
@@ -254,6 +266,7 @@ export function MovementTemplateForm({
                   : 'Nombre del servicio'
               }
               value={title}
+              inputRef={titleInput}
               placeholder={template.titlePlaceholder ?? 'Escribe el nombre'}
               onChangeText={(nextText) => {
                 setTitle(nextText)
@@ -289,38 +302,6 @@ export function MovementTemplateForm({
         </View>
       ) : null}
 
-      <MoneyInput
-        label={amountLabel}
-        value={amount}
-        onChangeValue={(value) => {
-          setAmount(value)
-          setAmountTouched(true)
-          if (errors.amount) setErrors((prev) => ({ ...prev, amount: undefined }))
-        }}
-        error={errors.amount}
-      />
-
-      {suggestion ? (
-        suggestion.amount === amount ? (
-          <HelperText>
-            {`Último registro: ${formatCOP(suggestion.amount)} · ${formatSpanishDate(suggestion.dateISO, 'short')}`}
-          </HelperText>
-        ) : (
-          <Button
-            title={`Usar último: ${formatCOP(suggestion.amount)}`}
-            variant="subtle"
-            size="sm"
-            accessibilityLabel={`Usar el último monto registrado: ${formatCOP(suggestion.amount)}`}
-            layout={{ alignSelf: 'flex-start' }}
-            onPress={() => {
-              setAmount(suggestion.amount)
-              setAmountTouched(true)
-              if (errors.amount) setErrors((prev) => ({ ...prev, amount: undefined }))
-            }}
-          />
-        )
-      ) : null}
-
       {template.layout === 'education' && template.frequencyChoices ? (
         <View layout={{ gap: spacing.sm }}>
           <QuestionLabel>¿Cada cuánto pagas?</QuestionLabel>
@@ -351,99 +332,137 @@ export function MovementTemplateForm({
         </View>
       ) : null}
 
-      {usesPayday ? (
-        <View layout={{ gap: spacing.sm }}>
-          <QuestionLabel>¿Cuándo te pagan?</QuestionLabel>
-          <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-            <ChoiceChip
-              label="15 y 30"
-              selected={payday[0] === 15 && payday[1] === 30}
-              onPress={() => setPayday([15, 30])}
+      <View layout={{ gap: spacing.sm }}>
+        <MoneyInput
+          ref={amountInput}
+          label={amountLabel}
+          initialEmptyIfZero
+          value={amount}
+          onChangeValue={(value) => {
+            setAmount(value)
+            if (errors.amount) setErrors((prev) => ({ ...prev, amount: undefined }))
+          }}
+          error={errors.amount}
+        />
+        {suggestion ? (
+          suggestion.amount === amount ? (
+            <HelperText>
+              {`Último registro: ${formatCOP(suggestion.amount)} · ${formatSpanishDate(suggestion.dateISO, 'short')}`}
+            </HelperText>
+          ) : (
+            <Button
+              title={`Usar último: ${formatCOP(suggestion.amount)}`}
+              variant="subtle"
+              accessibilityLabel={`Usar el último monto registrado: ${formatCOP(suggestion.amount)}`}
+              layout={{ alignSelf: 'flex-start' }}
+              onPress={() => {
+                setAmount(suggestion.amount)
+                if (usesDay) {
+                  if (customDayOpen) dayInput.current?.focus()
+                  else setCustomDayOpen(true)
+                } else amountInput.current?.blur()
+                if (errors.amount) setErrors((prev) => ({ ...prev, amount: undefined }))
+              }}
             />
-            <ChoiceChip
-              label="15 y último día"
-              selected={payday[0] === 15 && payday[1] === 31}
-              onPress={() => setPayday([15, 31])}
-            />
-          </View>
-        </View>
-      ) : null}
+          )
+        ) : null}
+      </View>
 
-      {usesDay ? (
-        <View layout={{ gap: spacing.sm }}>
-          <QuestionLabel>{template.dayLabel ?? '¿Qué día?'}</QuestionLabel>
-          <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-            {DAY_PRESETS.map((preset) => (
+      <View layout={{ gap: spacing.sm }}>
+        {usesPayday ? (
+          <View layout={{ gap: spacing.sm }}>
+            <QuestionLabel>¿Cuándo te pagan?</QuestionLabel>
+            <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
               <ChoiceChip
-                key={preset}
-                label={preset === 31 ? 'Último' : String(preset)}
-                selected={!customDayOpen && day === preset}
-                onPress={() => {
-                  setDay(preset)
-                  setCustomDayOpen(false)
+                label="15 y 30"
+                selected={payday[0] === 15 && payday[1] === 30}
+                onPress={() => setPayday([15, 30])}
+              />
+              <ChoiceChip
+                label="15 y último día"
+                selected={payday[0] === 15 && payday[1] === 31}
+                onPress={() => setPayday([15, 31])}
+              />
+            </View>
+          </View>
+        ) : null}
+
+        {usesDay ? (
+          <View layout={{ gap: spacing.sm }}>
+            <QuestionLabel>
+              {isSalary ? '¿Qué día te pagan?' : (template.dayLabel ?? '¿Qué día pagas?')}
+            </QuestionLabel>
+            <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+              {DAY_PRESETS.map((preset) => (
+                <ChoiceChip
+                  key={preset}
+                  label={preset === 31 ? 'Último' : String(preset)}
+                  selected={!customDayOpen && day === preset}
+                  onPress={() => {
+                    setDay(preset)
+                    setCustomDayOpen(false)
+                    if (errors.day) setErrors((prev) => ({ ...prev, day: undefined }))
+                  }}
+                />
+              ))}
+              <ChoiceChip
+                label="Otro"
+                selected={customDayOpen}
+                onPress={() => setCustomDayOpen(true)}
+              />
+            </View>
+            {showsCustomDayField ? (
+              <TextField
+                label="Día exacto (1-31)"
+                inputRef={dayInput}
+                value={day === 0 ? '' : String(day)}
+                keyboardType="numeric"
+                placeholder="12"
+                accessibilityLabel="Día exacto, entre 1 y 31"
+                onBeforeTextChange={(edit) => sanitizeDayInput(edit.proposedText)}
+                onChangeText={(nextText) => {
+                  setDay(Number.parseInt(nextText, 10) || 0)
                   if (errors.day) setErrors((prev) => ({ ...prev, day: undefined }))
                 }}
+                error={errors.day}
               />
-            ))}
-            <ChoiceChip
-              label="Otro"
-              selected={customDayOpen}
-              onPress={() => setCustomDayOpen(true)}
-            />
+            ) : errors.day ? (
+              <Text
+                color={colors.error}
+                fontSize={typography.bodySm.fontSize}
+                fontWeight={typography.bodySm.fontWeight}
+                lineHeight={typography.bodySm.lineHeight}
+              >
+                {errors.day}
+              </Text>
+            ) : null}
           </View>
-          {showsCustomDayField ? (
-            <TextField
-              label="Día exacto (1-31)"
-              value={day === 0 ? '' : String(day)}
-              keyboardType="numeric"
-              placeholder="12"
-              accessibilityLabel="Día exacto, entre 1 y 31"
-              onBeforeTextChange={(edit) => sanitizeDayInput(edit.proposedText)}
-              onChangeText={(nextText) => {
-                setDay(Number.parseInt(nextText, 10) || 0)
-                if (errors.day) setErrors((prev) => ({ ...prev, day: undefined }))
-              }}
-              error={errors.day}
-            />
-          ) : errors.day ? (
-            <Text
-              color={colors.error}
-              fontSize={typography.bodySm.fontSize}
-              fontWeight={typography.bodySm.fontWeight}
-              lineHeight={typography.bodySm.lineHeight}
-            >
-              {errors.day}
-            </Text>
-          ) : null}
-        </View>
-      ) : null}
+        ) : null}
 
-      {template.layout === 'extra_income' ? (
-        <View layout={{ gap: spacing.sm }}>
-          <TextField
-            label="Descripción (opcional)"
-            value={note}
-            placeholder={template.notePlaceholder ?? 'Ej. Venta, bono o reembolso'}
-            onChangeText={setNote}
-            error={errors.title}
-          />
-          <QuestionLabel>¿Cuándo fue?</QuestionLabel>
-          <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-            <ChoiceChip
-              label="Hoy"
-              selected={date === todayISO}
-              onPress={() => setDate(todayISO)}
-            />
-            <ChoiceChip
-              label="Ayer"
-              selected={date === yesterdayISO}
-              onPress={() => setDate(yesterdayISO)}
-            />
+        {template.layout === 'extra_income' ? (
+          <View layout={{ gap: spacing.sm }}>
+            <QuestionLabel>¿Cuándo lo recibiste?</QuestionLabel>
+            <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+              <ChoiceChip
+                label="Hoy"
+                selected={date === todayISO}
+                onPress={() => setDate(todayISO)}
+              />
+              <ChoiceChip
+                label="Ayer"
+                selected={date === yesterdayISO}
+                onPress={() => setDate(yesterdayISO)}
+              />
+            </View>
           </View>
-        </View>
-      ) : null}
+        ) : null}
 
-      <HelperText>{helper}</HelperText>
+        {template.layout !== 'extra_income' ? (
+          <View layout={{ minHeight: typography.bodySm.lineHeight }}>
+            <HelperText>{helper}</HelperText>
+          </View>
+        ) : null}
+      </View>
 
       <Button title={ctaLabel} variant="primary" fullWidth onPress={save} />
     </View>

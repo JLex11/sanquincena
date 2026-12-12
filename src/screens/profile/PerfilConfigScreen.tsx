@@ -14,6 +14,7 @@ import {
   Badge,
   Button,
   Card,
+  DangerAction,
   ProgressBar,
   SegmentedControl,
   TextField,
@@ -247,11 +248,13 @@ function LocalAssistantSection() {
         onChangeText={setUrlDraft}
         placeholder="https://…/modelo.gguf"
         hint={
-          defaultSelected
-            ? 'v3.1 · 146 MiB. Se verificará el SHA-256 del archivo.'
-            : trimmedSha !== ''
-              ? 'Se verificará el SHA-256 del archivo.'
-              : 'Sin SHA-256 configurado: el archivo se acepta sin verificar.'
+          !trimmedUrl
+            ? 'Escribe la URL del modelo para habilitar la descarga.'
+            : defaultSelected
+              ? 'v3.1 · 146 MiB. Se verificará el SHA-256 del archivo.'
+              : trimmedSha !== ''
+                ? 'Se verificará el SHA-256 del archivo.'
+                : 'Sin SHA-256 configurado: el archivo se acepta sin verificar.'
         }
         accessibilityLabel="URL del archivo del modelo local"
       />
@@ -259,23 +262,21 @@ function LocalAssistantSection() {
       {isDownloading ? (
         <Button title="Cancelar descarga" variant="secondary" fullWidth onPress={cancelDownload} />
       ) : (
-        <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+        <View layout={{ gap: spacing.sm }}>
           <Button
             title={downloadTitle}
             variant="tonal"
             disabled={!canDownload}
             onPress={handleDownload}
-            layout={{ flex: 1 }}
+            fullWidth
           />
           {status.installed ? (
-            <Button
-              title="Eliminar"
-              variant="destructive"
-              onPress={() => {
+            <DangerAction
+              title="Eliminar modelo local"
+              onConfirm={() => {
                 setEnabled(false)
                 void deleteModel()
               }}
-              layout={{ flex: 1 }}
             />
           ) : null}
         </View>
@@ -303,21 +304,19 @@ function LocalAssistantSection() {
             : `Casos guardados para revisión: ${misses.length} únicos (${totalMissOccurrences} en total).`}
         </Text>
         {misses.length > 0 ? (
-          <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+          <View layout={{ gap: spacing.sm }}>
             <Button
               title={copiedMisses ? 'Copiado JSONL' : 'Copiar JSONL'}
               variant="secondary"
               onPress={handleCopyMisses}
-              layout={{ flex: 1 }}
+              fullWidth
             />
-            <Button
-              title="Limpiar"
-              variant="secondary"
-              onPress={() => {
+            <DangerAction
+              title="Limpiar casos de revisión"
+              onConfirm={() => {
                 setCopiedMisses(false)
                 clearMisses()
               }}
-              layout={{ flex: 1 }}
             />
           </View>
         ) : null}
@@ -498,28 +497,29 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
               onOverlayToggle={handleOverlayToggle}
               onOverlayGrantPermission={handleOverlayGrantPermission}
             />
+          </View>,
+          <View key="captura" layout={{ gap: spacing.lg }}>
+            <CapturaTab
+              inboxSupported={capturePermissions.supported}
+              captureEnabled={inboxSettings.captureEnabled}
+              onCaptureToggle={setCaptureEnabled}
+              hasNotificationAccess={capturePermissions.hasNotificationAccess}
+              pendingAccessRequest={capturePermissions.pendingAccessRequest}
+              onOpenNotificationAccess={capturePermissions.openNotificationAccessSettings}
+              banksValue={summarizeBanks(inboxSettings.allowedPackages)}
+              onOpenBancos={() => navigation.navigate('BancosSheet')}
+              messagingValue={summarizeMessaging(
+                inboxSettings.smsCaptureEnabled,
+                inboxSettings.allowedPackages,
+                capturePermissions.messagingApps,
+              )}
+              onOpenMensajes={() => navigation.navigate('MensajesSheet')}
+              autoRegister={receiptSettings.autoRegister}
+              onAutoRegisterChange={setAutoRegister}
+              imageRetentionDays={receiptSettings.imageRetentionDays}
+            />
             <LocalAssistantSection />
           </View>,
-          <CapturaTab
-            key="captura"
-            inboxSupported={capturePermissions.supported}
-            captureEnabled={inboxSettings.captureEnabled}
-            onCaptureToggle={setCaptureEnabled}
-            hasNotificationAccess={capturePermissions.hasNotificationAccess}
-            pendingAccessRequest={capturePermissions.pendingAccessRequest}
-            onOpenNotificationAccess={capturePermissions.openNotificationAccessSettings}
-            banksValue={summarizeBanks(inboxSettings.allowedPackages)}
-            onOpenBancos={() => navigation.navigate('BancosSheet')}
-            messagingValue={summarizeMessaging(
-              inboxSettings.smsCaptureEnabled,
-              inboxSettings.allowedPackages,
-              capturePermissions.messagingApps,
-            )}
-            onOpenMensajes={() => navigation.navigate('MensajesSheet')}
-            autoRegister={receiptSettings.autoRegister}
-            onAutoRegisterChange={setAutoRegister}
-            imageRetentionDays={receiptSettings.imageRetentionDays}
-          />,
         ]}
       />
     </View>

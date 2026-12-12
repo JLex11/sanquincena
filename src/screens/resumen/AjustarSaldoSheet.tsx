@@ -5,6 +5,7 @@ import { MoneyInput } from '../../components/MoneyInput'
 import {
   Button,
   Card,
+  FormChapter,
   SegmentedControl,
   type SegmentedOption,
   SheetFormLayout,
@@ -21,6 +22,7 @@ import type { PocketId } from '../../domain/types'
 import type { ResumenStackParamList, StackNavigationProp } from '../../navigation/types'
 import { useFinancialActions, useFinancialState, useTodayISO } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
+import { useDraftDismiss } from '../useDraftDismiss'
 
 type ReconcileMode = 'total' | 'pockets'
 
@@ -53,6 +55,9 @@ export function AjustarSaldoSheet() {
   )
 
   const [mode, setMode] = useState<ReconcileMode>('total')
+  const [emptyTotal, setEmptyTotal] = useState(false)
+  const [emptyPockets, setEmptyPockets] = useState<Record<string, boolean>>({})
+  const [submitted, setSubmitted] = useState(false)
   const [totalAmount, setTotalAmount] = useState<number>(() =>
     Math.max(0, Math.round(currentTotal)),
   )
@@ -62,6 +67,14 @@ export function AjustarSaldoSheet() {
     return initial
   })
 
+  const incomplete =
+    mode === 'total' ? emptyTotal : pockets.some((pocket) => emptyPockets[pocket.id])
+  const changed =
+    mode === 'total'
+      ? totalAmount !== Math.max(0, Math.round(currentTotal))
+      : pockets.some((pocket) => amounts[pocket.id] !== Math.max(0, Math.round(pocket.balance)))
+  const { close, prompt } = useDraftDismiss(navigation, incomplete || changed)
+
   const sumAmounts = (values: Record<PocketId, number>): number => {
     let total = 0
     for (const pocket of pockets) total += values[pocket.id] ?? 0
@@ -70,6 +83,11 @@ export function AjustarSaldoSheet() {
 
   const handleModeChange = (nextMode: ReconcileMode) => {
     if (nextMode === mode) return
+    if (incomplete) {
+      setSubmitted(true)
+      return
+    }
+    setSubmitted(false)
     if (nextMode === 'pockets') {
       const next: Record<PocketId, number> = {}
       for (const pocket of pockets) {
@@ -103,6 +121,10 @@ export function AjustarSaldoSheet() {
   }, [mode, totalAmount, amounts, pockets, otherPocketsTotal, currentTotal])
 
   const handleSave = () => {
+    if (incomplete) {
+      setSubmitted(true)
+      return
+    }
     if (mode === 'total') {
       reconcileBalanceToday({ totalBalance: totalAmount })
     } else {
@@ -112,33 +134,31 @@ export function AjustarSaldoSheet() {
   }
 
   const keyboardOpen = keyboardInset > 0
-  const summaryLabel = mode === 'total' ? 'Cuenta operativa resultante' : 'Saldo total resultante'
-  const summaryValue = mode === 'total' ? preview.nextOperating : preview.nextTotal
+  const emptyError = 'Escribe el saldo. Puedes ingresar $0.'
 
   return (
     <SheetFormLayout
       title="Ajustar saldo real hoy"
-      subtitle={`Ajusta tu saldo inicial y reconcilia tu punto de partida (${formatSpanishDate(todayISO, 'medium')}) sin registrarlo como ingreso y sin borrar movimientos futuros.`}
+      subtitle={`Actualiza tu saldo al ${formatSpanishDate(todayISO, 'medium')} sin registrarlo como ingreso ni borrar movimientos futuros.`}
       bottomInset={insets.bottom}
       keyboardInset={keyboardInset}
-      onClose={() => navigation.goBack()}
+      onClose={close}
+      footerPlacement={prompt ? 'fixed' : 'inline'}
       footer={
-        <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
-          <Button
-            title="Cancelar"
-            variant="secondary"
-            layout={{ flex: 1 }}
-            onPress={() => navigation.goBack()}
-          />
-          <Button
-            title="Guardar saldo"
-            variant="primary"
-            layout={{ flex: 1 }}
-            onPress={handleSave}
-          />
-        </View>
+        prompt ?? (
+          <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+            <Button title="Cancelar" variant="secondary" onPress={close} />
+            <Button
+              title="Guardar saldo"
+              variant="primary"
+              layout={{ flex: 1 }}
+              onPress={handleSave}
+            />
+          </View>
+        )
       }
     >
+      <FormChapter title="Cómo ajustar" />
       <SegmentedControl<ReconcileMode>
         options={MODE_OPTIONS}
         value={mode}
@@ -146,9 +166,12 @@ export function AjustarSaldoSheet() {
         fullWidth
       />
 
+      <FormChapter title={mode === 'total' ? 'Saldo real' : 'Saldos por bolsillo'} />
       {mode === 'total' ? (
         <MoneyInput
-          label="Saldo real total disponible hoy"
+          onEmptyChange={setEmptyTotal}
+          error={submitted && emptyTotal ? emptyError : undefined}
+          label="Saldo real total *"
           value={totalAmount}
           onChangeValue={setTotalAmount}
           initialEmptyIfZero={false}
@@ -159,7 +182,11 @@ export function AjustarSaldoSheet() {
           {pockets.map((pocket) => (
             <MoneyInput
               key={pocket.id}
-              label={pocketDisplayLabel(pocket)}
+              onEmptyChange={(empty) =>
+                setEmptyPockets((previous) => ({ ...previous, [pocket.id]: empty }))
+              }
+              error={submitted && emptyPockets[pocket.id] ? emptyError : undefined}
+              label={`${pocketDisplayLabel(pocket)} *`}
               value={amounts[pocket.id] ?? 0}
               onChangeValue={(value) =>
                 setAmounts((previous) => ({ ...previous, [pocket.id]: value }))
@@ -170,7 +197,7 @@ export function AjustarSaldoSheet() {
         </View>
       )}
 
-      {mode === 'total' && preview.nextOperating < 0 ? (
+      {!incomplete && mode === 'total' && preview.nextOperating < 0 ? (
         <Card variant="warning" padding={spacing.md}>
           <Text
             color={colors.onWarningContainer}
@@ -178,25 +205,51 @@ export function AjustarSaldoSheet() {
             lineHeight={typography.bodySm.lineHeight}
             fontWeight={typography.bodySm.fontWeight}
           >
-            Este saldo total es menor que la suma de tus otros bolsillos (
-            {formatCOP(otherPocketsTotal)}); tu Cuenta operativa quedará en sobregiro (
-            {formatCOP(preview.nextOperating)}). Si retiraste de otro bolsillo, usa "Por bolsillo".
+            Tu cuenta operativa quedará en sobregiro ({formatCOP(preview.nextOperating)}). Si
+            retiraste de otro bolsillo, usa «Por bolsillo».
           </Text>
         </Card>
       ) : null}
 
-      <Card variant="low" padding={keyboardOpen ? spacing.sm : spacing.md}>
-        <View layout={{ gap: keyboardOpen ? spacing.xs : spacing.sm }}>
-          <Text
-            color={colors.onSurface}
-            fontSize={typography.labelMd.fontSize}
-            lineHeight={typography.labelMd.lineHeight}
-            fontWeight={typography.labelMd.fontWeight}
-          >
-            Resumen de reconciliación
-          </Text>
+      {!incomplete ? (
+        <Card variant="low" padding={keyboardOpen ? spacing.sm : spacing.md}>
+          <View layout={{ gap: keyboardOpen ? spacing.xs : spacing.sm }}>
+            <Text
+              color={colors.onSurface}
+              fontSize={typography.labelMd.fontSize}
+              lineHeight={typography.labelMd.lineHeight}
+              fontWeight={typography.labelMd.fontWeight}
+            >
+              Resumen del ajuste
+            </Text>
 
-          {!keyboardOpen ? (
+            {!keyboardOpen ? (
+              <View
+                layout={{
+                  flexDirection: 'row',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                }}
+              >
+                <Text
+                  color={colors.onSurfaceVariant}
+                  fontSize={typography.bodySm.fontSize}
+                  lineHeight={typography.bodySm.lineHeight}
+                  fontWeight={typography.bodySm.fontWeight}
+                >
+                  Saldo actual
+                </Text>
+                <Text
+                  color={colors.onSurfaceVariant}
+                  font={fonts.tabularRegular}
+                  fontSize={typography.bodySm.fontSize}
+                  lineHeight={typography.bodySm.lineHeight}
+                >
+                  {formatCOP(currentTotal)}
+                </Text>
+              </View>
+            ) : null}
+
             <View
               layout={{
                 flexDirection: 'row',
@@ -210,70 +263,53 @@ export function AjustarSaldoSheet() {
                 lineHeight={typography.bodySm.lineHeight}
                 fontWeight={typography.bodySm.fontWeight}
               >
-                Saldo actual registrado
+                Saldo resultante
               </Text>
               <Text
-                color={colors.onSurfaceVariant}
-                font={fonts.tabularRegular}
-                fontSize={typography.bodySm.fontSize}
-                lineHeight={typography.bodySm.lineHeight}
+                color={colors.onSurface}
+                font={fonts.tabularBold}
+                fontSize={typography.titleLg.fontSize}
+                lineHeight={typography.titleLg.lineHeight}
               >
-                {formatCOP(currentTotal)}
+                {formatCOP(preview.nextTotal)}
               </Text>
             </View>
+
+            <View
+              layout={{
+                flexDirection: 'row',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+              }}
+            >
+              <Text
+                color={colors.onSurface}
+                fontSize={typography.labelMd.fontSize}
+                lineHeight={typography.labelMd.lineHeight}
+                fontWeight={typography.labelMd.fontWeight}
+              >
+                Diferencia
+              </Text>
+              <Text
+                color={preview.delta >= 0 ? colors.primary : colors.error}
+                font={fonts.tabularBold}
+                fontSize={typography.labelMd.fontSize}
+                lineHeight={typography.labelMd.lineHeight}
+              >
+                {formatCOP(preview.delta, { signed: true })}
+              </Text>
+            </View>
+          </View>
+          {mode === 'total' ? (
+            <Text
+              {...typography.bodySm}
+              color={preview.nextOperating < 0 ? colors.error : colors.onSurfaceVariant}
+            >
+              {`Cuenta operativa resultante: ${formatCOP(preview.nextOperating)}`}
+            </Text>
           ) : null}
-
-          <View
-            layout={{
-              flexDirection: 'row',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-            }}
-          >
-            <Text
-              color={colors.onSurfaceVariant}
-              fontSize={typography.bodySm.fontSize}
-              lineHeight={typography.bodySm.lineHeight}
-              fontWeight={typography.bodySm.fontWeight}
-            >
-              {summaryLabel}
-            </Text>
-            <Text
-              color={summaryValue < 0 ? colors.error : colors.onSurface}
-              font={fonts.tabularBold}
-              fontSize={typography.bodySm.fontSize}
-              lineHeight={typography.bodySm.lineHeight}
-            >
-              {formatCOP(summaryValue)}
-            </Text>
-          </View>
-
-          <View
-            layout={{
-              flexDirection: 'row',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-            }}
-          >
-            <Text
-              color={colors.onSurface}
-              fontSize={typography.labelMd.fontSize}
-              lineHeight={typography.labelMd.lineHeight}
-              fontWeight={typography.labelMd.fontWeight}
-            >
-              Diferencia neta hoy
-            </Text>
-            <Text
-              color={preview.delta >= 0 ? colors.primary : colors.error}
-              font={fonts.tabularBold}
-              fontSize={typography.labelMd.fontSize}
-              lineHeight={typography.labelMd.lineHeight}
-            >
-              {formatCOP(preview.delta, { signed: true })}
-            </Text>
-          </View>
-        </View>
-      </Card>
+        </Card>
+      ) : null}
     </SheetFormLayout>
   )
 }

@@ -1,6 +1,14 @@
 import { useNavigation, useRoute } from 'nitro-ui-navigation'
 import { Text, View, type ViewRef } from 'nitro-ui-renderer'
-import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { Icon, type IconName } from '../../assets/icons'
 import { MoneyInput } from '../../components/MoneyInput'
 import { ProjectionChart } from '../../components/ProjectionChart'
@@ -10,16 +18,14 @@ import {
   Card,
   EnteringView,
   type FieldQuickAction,
-  QuickActionMenu,
+  FormChapter,
   type SegmentedOption,
   SelectField,
   SheetFormLayout,
   sanitizeDecimalInput,
   TextField,
-  useDisclosureChevron,
+  useDiscardGuard,
 } from '../../components/ui'
-import { useAccessibility } from '../../components/ui/useAccessibility'
-import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import { estimateMonthlyPayment } from '../../domain/amortization'
 import type { MovementDraft } from '../../domain/chat/types'
 import { addDaysISO, formatCOP, formatSpanishDate } from '../../domain/format'
@@ -45,9 +51,10 @@ import {
   useSavedScenarios,
   useTodayISO,
 } from '../../state/financialSelectors'
-import { hairlineBorderLayout, hairlineBorderStyle, useTheme } from '../../theme/tokens'
-import { MovementCalendar } from '../movements/MovementPickers'
+import { useTheme } from '../../theme/tokens'
+import { MovementCalendar, MovementDateField } from '../movements/MovementPickers'
 import { buildScenarioInsight, type ScenarioInsight } from './scenarioAnalysis'
+import { type Duration, monthlyDuration, scenarioSaveStatus } from './scenarioEditor'
 import {
   addMonthsISO,
   maxMonthlyExpenseIncrease,
@@ -65,7 +72,6 @@ import {
   suggestedScenario,
 } from './scenarios'
 
-type Duration = 'indefinido' | '3' | '6' | '12'
 type MonthlySign = 'add' | 'sub'
 type RuleMode = 'cancel' | 'reduce' | 'end'
 type DelayOption = '7' | '15' | '30'
@@ -185,7 +191,7 @@ function PickerCard({
   )
 }
 
-function ScenarioDateSelector({
+function ScenarioDateField({
   label,
   value,
   today,
@@ -198,27 +204,18 @@ function ScenarioDateSelector({
   minISO?: string
   onChange: (dateISO: string) => void
 }) {
-  const { colors, radii, spacing, typography } = useTheme()
+  const { spacing } = useTheme()
   const [open, setOpen] = useState(false)
   const [calendarOpen, setCalendarOpen] = useState(false)
-  const fieldRef = useRef<ViewRef | null>(null)
-  const chevronRef = useRef<ViewRef | null>(null)
   const toggle = () => {
     setOpen((current) => !current)
     setCalendarOpen(false)
   }
-  const { viewRef, gestureRecognizers } = usePressFeedback({
-    onPress: toggle,
-    pressedScale: 0.99,
-    viewRef: fieldRef,
-  })
-  useDisclosureChevron(chevronRef, open)
 
   const oneMonth = addMonthsISO(today, 1)
   const threeMonths = addMonthsISO(today, 3)
   const select = (dateISO: string) => {
     onChange(minISO !== undefined && dateISO < minISO ? minISO : dateISO)
-    setOpen(false)
     setCalendarOpen(false)
   }
   const actions: FieldQuickAction[] = [
@@ -240,86 +237,20 @@ function ScenarioDateSelector({
       active: value === threeMonths,
       onPress: () => select(threeMonths),
     },
-    {
-      label: 'Elegir fecha…',
-      detail: 'Abrir calendario',
-      onPress: () => {
-        setOpen(false)
-        setCalendarOpen(true)
-      },
-    },
   ]
-
-  useAccessibility(
-    viewRef,
-    `${label}, ${formatSpanishDate(value, 'medium')}. Abrir opciones`,
-    'button',
-    true,
-    open,
-    toggle,
-  )
 
   return (
     <View layout={{ gap: spacing.xs }}>
-      <Text
-        color={colors.onSurface}
-        fontSize={typography.labelMd.fontSize}
-        lineHeight={typography.labelMd.lineHeight}
-        fontWeight={typography.labelMd.fontWeight}
-      >
-        {label}
-      </Text>
-      <View
-        ref={viewRef}
-        gestureRecognizers={gestureRecognizers}
-        isUserInteractionEnabled
-        layout={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          minHeight: 48,
-          paddingHorizontal: spacing.md,
-          gap: spacing.sm,
-          ...hairlineBorderLayout(1),
-        }}
-        style={{
-          background: colors.surfaceContainerLow,
-          cornerRadius: radii.md,
-          ...hairlineBorderStyle(colors, colors.outlineVariant),
-        }}
-      >
-        <Icon
-          name="calendar"
-          resizeMode="contain"
-          layout={{ width: 17, height: 17 }}
-          style={{ tintColor: colors.primary }}
-        />
-        <Text
-          color={colors.onSurface}
-          fontSize={typography.bodyMd.fontSize}
-          lineHeight={typography.bodyMd.lineHeight}
-          fontWeight={typography.bodyMd.fontWeight}
-          layout={{ flex: 1 }}
-          numberOfLines={1}
-        >
-          {formatSpanishDate(value, 'medium')}
-        </Text>
-        <View ref={chevronRef} layout={{ width: 14, height: 14 }}>
-          <Icon
-            name="arrow"
-            resizeMode="contain"
-            layout={{ width: 14, height: 14 }}
-            style={{ tintColor: colors.onSurfaceVariant }}
-          />
-        </View>
-      </View>
-      <QuickActionMenu
+      <MovementDateField
+        label={label}
+        value={value}
         actions={actions}
+        compactActions
         open={open}
-        anchorRef={fieldRef}
-        onDismiss={() => setOpen(false)}
-        onSelect={(action) => {
-          action.onPress()
+        onToggle={toggle}
+        onCalendar={() => {
           setOpen(false)
+          setCalendarOpen((current) => !current)
         }}
       />
       {calendarOpen ? (
@@ -644,6 +575,14 @@ export function WhatIfSheet() {
   draftRef.current = draft
   const scenarioNameRef = useRef(scenarioName)
   scenarioNameRef.current = scenarioName
+  // A suggested patch already differs from the projection before any user edit.
+  const snapshot = JSON.stringify([draft, scenarioName])
+  const [baseline, setBaseline] = useState(snapshot)
+  const startDraft = (patch: SimulationPatch, name: string) => {
+    setDraft(patch)
+    setScenarioName(name)
+    setBaseline(JSON.stringify([patch, name]))
+  }
   // Local text for the financing rate: deriving it from the numeric draft
   // would snap trailing dots/decimals away while typing (syncFromProp).
   const [newDebtRateText, setNewDebtRateText] = useState<string | null>(null)
@@ -666,7 +605,7 @@ export function WhatIfSheet() {
     simulation.extraDebtTargetId,
   )
   const [debtMonths, setDebtMonths] = useState<DebtMonths>('12')
-  const [duration, setDuration] = useState<Duration>('indefinido')
+  const [duration, setDuration] = useState<Duration>(() => monthlyDuration(draft, todayISO))
   const [monthlySign, setMonthlySign] = useState<MonthlySign>(
     simulation.extraMonthlyIncome < 0 || simulation.extraMonthlyExpense < 0 ? 'sub' : 'add',
   )
@@ -770,9 +709,9 @@ export function WhatIfSheet() {
     const nextIntent = scenarioKind(patch)
     setEditingActive(active)
     setIntent(nextIntent)
-    setDraft({ ...patch })
+    startDraft({ ...patch }, name ?? INTENT_LABELS[nextIntent])
+    setDuration(monthlyDuration(patch, todayISO))
     setNewDebtRateText(null)
-    setScenarioName(name ?? INTENT_LABELS[nextIntent])
     setSavedNotice(null)
     setConfirmDeleteId(null)
     setSelectedDebtId(patch.extraDebtTargetId)
@@ -806,14 +745,16 @@ export function WhatIfSheet() {
   const selectIntent = (next: ScenarioIntent) => {
     setIntent(next)
     setEditingActive(false)
-    setScenarioName(INTENT_LABELS[next])
+    const start = (patch: SimulationPatch) => startDraft(patch, INTENT_LABELS[next])
+    setDuration('indefinido')
+    setShowDebtOneTime(false)
     setSavedNotice(null)
     setConfirmDeleteId(null)
     setMonthlySign('add')
     if (next === 'adjust-rule') {
       const rule = adjustableRules[0]
       setSelectedRuleId(rule?.id ?? null)
-      setDraft({
+      start({
         ...suggestedScenario('adjust-rule', { state, todayISO }),
         ...(rule !== undefined ? { ruleAdjustments: { [rule.id]: { active: false } } } : {}),
       })
@@ -829,7 +770,7 @@ export function WhatIfSheet() {
       const occurrence = dates[0] ?? todayISO
       setSelectedIncomeRuleId(rule?.id ?? null)
       setDelayDateISO(occurrence)
-      setDraft({
+      start({
         ...suggestedScenario('income-delay', { state, todayISO }),
         ...(rule !== undefined
           ? {
@@ -844,7 +785,7 @@ export function WhatIfSheet() {
       setDelayOption('15')
       return
     }
-    setDraft(
+    start(
       next === 'debt'
         ? {
             ...suggestedScenario(next, { state, todayISO }),
@@ -1022,32 +963,36 @@ export function WhatIfSheet() {
     }
   }
 
-  const saveCurrent = () => {
+  // Preview is debounced. Save and apply both need the exact latest keystrokes.
+  const validatedDraft = () => {
     const latest = draftRef.current
     if (!hasScenarioChanges(latest)) return
-    if (savedScenarios.length >= 3) {
-      setSavedNotice('Ya tienes 3 escenarios guardados. Elimina uno para guardar otro.')
-      return
-    }
-    saveScenario(scenarioNameRef.current, { ...latest, enabled: true })
-    if (simulation.enabled) setActiveScenarioName(scenarioNameRef.current)
-    setSavedNotice('Escenario guardado en este dispositivo.')
-  }
-
-  const apply = () => {
-    const latest = draftRef.current
-    if (!hasScenarioChanges(latest)) return
-    // The debounced preview may lag the latest keystrokes; only then is the
-    // error checked against a fresh projection of the exact draft applied.
-    const previewError =
-      debouncedDraft !== latest
-        ? projectCashFlow(state, {
+    const error =
+      debouncedDraft === latest
+        ? preview.error
+        : projectCashFlow(state, {
             startDateISO: todayISO,
             horizonDays: projectionHorizonDays,
             simulation: { ...latest, enabled: true },
           }).error
-        : preview.error
-    if (previewError !== undefined) return
+    return error === undefined ? latest : undefined
+  }
+  const saveStatus = scenarioSaveStatus(savedScenarios, scenarioName)
+  const saveCurrent = () => {
+    const latest = validatedDraft()
+    if (!latest) return
+    if (scenarioSaveStatus(savedScenarios, scenarioNameRef.current) === 'full') {
+      setSavedNotice('Ya tienes 3 escenarios guardados. Elimina uno para guardar otro.')
+      return
+    }
+    saveScenario(scenarioNameRef.current, { ...latest, enabled: true })
+    setBaseline(JSON.stringify([latest, scenarioNameRef.current]))
+    setSavedNotice('Escenario guardado en este dispositivo.')
+  }
+
+  const apply = () => {
+    const latest = validatedDraft()
+    if (!latest) return
     replaceSimulation({ ...latest, enabled: true })
     setActiveScenarioName(scenarioNameRef.current)
     navigation.goBack()
@@ -1058,6 +1003,28 @@ export function WhatIfSheet() {
     setActiveScenarioName(null)
     navigation.goBack()
   }
+
+  const leaveEditor = useRef<() => void>(() => navigation.goBack())
+  const finishLeaving = useCallback(() => leaveEditor.current(), [])
+  const dirty = intent !== null && snapshot !== baseline
+  const { close: checkDiscard, prompt } = useDiscardGuard(dirty, finishLeaving)
+  const changeScenario = useCallback(() => {
+    leaveEditor.current = () => setIntent(null)
+    checkDiscard()
+  }, [checkDiscard])
+  const closeSheet = useCallback(() => {
+    leaveEditor.current = () => navigation.goBack()
+    checkDiscard()
+  }, [navigation, checkDiscard])
+  const editing = intent !== null
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      onAndroidBackPress: editing ? changeScenario : undefined,
+      onSheetDismissAttempt: dirty ? closeSheet : undefined,
+    })
+    return () =>
+      navigation.setOptions({ onAndroidBackPress: undefined, onSheetDismissAttempt: undefined })
+  }, [navigation, editing, dirty, changeScenario, closeSheet])
 
   const canConvertToPlan =
     hasChanges &&
@@ -1148,33 +1115,43 @@ export function WhatIfSheet() {
       : 'El veredicto usa tu piso y el peor momento de la curva.'
 
   const footer =
-    intent !== null ? (
+    prompt ??
+    (intent !== null ? (
       <View layout={{ gap: spacing.sm }}>
+        {!hasChanges ? (
+          <Text {...body}>
+            Cambia un valor para comparar el escenario con tu proyección actual.
+          </Text>
+        ) : preview.error !== undefined ? (
+          <Text {...body}>Corrige los datos del escenario para ver la proyección.</Text>
+        ) : saveStatus === 'full' ? (
+          <Text {...body}>Ya guardaste 3 escenarios. Borra uno para guardar otro.</Text>
+        ) : null}
         <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+          <Button
+            title="Guardar"
+            variant="secondary"
+            disabled={!canApply || saveStatus === 'full'}
+            onPress={saveCurrent}
+          />
           <Button
             title="Ver en mi proyección"
             variant="primary"
             disabled={!canApply}
             onPress={apply}
-            layout={{ flex: 1 }}
-          />
-          <Button
-            title="Guardar"
-            variant="secondary"
-            disabled={!hasChanges || savedScenarios.length >= 3}
-            onPress={saveCurrent}
+            layout={{ flex: 1, paddingHorizontal: spacing.sm }}
           />
         </View>
       </View>
-    ) : undefined
+    ) : undefined)
 
   return (
     <SheetFormLayout
       title={title}
       subtitle={subtitle}
-      onClose={() => navigation.goBack()}
+      onClose={closeSheet}
       footer={footer}
-      footerPlacement="fixed"
+      footerPlacement={editing ? 'fixed' : 'inline'}
     >
       {intent === null ? (
         <>
@@ -1385,17 +1362,21 @@ export function WhatIfSheet() {
               gap: spacing.sm,
             }}
           >
-            <Button
-              title="Cambiar escenario"
-              variant="ghost"
-              size="sm"
-              onPress={() => setIntent(null)}
-            />
+            <Button title="Cambiar escenario" variant="ghost" size="sm" onPress={changeScenario} />
             {editingActive ? (
-              <Button title="Quitar escenario" variant="ghost" size="sm" onPress={clearAndClose} />
+              <Button
+                title="Quitar escenario"
+                variant="ghost"
+                size="sm"
+                onPress={() => {
+                  leaveEditor.current = clearAndClose
+                  checkDiscard()
+                }}
+              />
             ) : null}
           </View>
 
+          <FormChapter title="Datos del escenario" />
           {intent === 'purchase' ? (
             <>
               <MoneyInput
@@ -1404,7 +1385,7 @@ export function WhatIfSheet() {
                 onChangeValue={(value) => update({ oneTimeDeltaToday: -value })}
                 hint="Se descuenta una sola vez en la fecha elegida."
               />
-              <ScenarioDateSelector
+              <ScenarioDateField
                 label="Fecha de la compra"
                 value={draft.oneTimeDeltaDateISO ?? todayISO}
                 today={todayISO}
@@ -1453,7 +1434,7 @@ export function WhatIfSheet() {
                     : `Gasto mensual total estimado: ${formatCOP(totals.expenses + totals.debt)}.`
                 }
               />
-              <ScenarioDateSelector
+              <ScenarioDateField
                 label="Desde cuándo"
                 value={draft.extraMonthlyStartISO ?? todayISO}
                 today={todayISO}
@@ -1554,7 +1535,7 @@ export function WhatIfSheet() {
                 />
               ) : null}
               {ruleMode === 'end' && selectedRuleId !== null ? (
-                <ScenarioDateSelector
+                <ScenarioDateField
                   label="Última fecha del movimiento"
                   value={draft.ruleAdjustments?.[selectedRuleId]?.endDateISO ?? todayISO}
                   today={todayISO}
@@ -1637,7 +1618,7 @@ export function WhatIfSheet() {
                   })
                 }
               />
-              <ScenarioDateSelector
+              <ScenarioDateField
                 label="Fecha de inicio"
                 value={draft.newDebt?.startDateISO ?? todayISO}
                 today={todayISO}
@@ -1668,7 +1649,7 @@ export function WhatIfSheet() {
                 selectedId={selectedIncomeRuleId}
                 onSelect={selectIncomeRule}
               />
-              <ScenarioDateSelector
+              <ScenarioDateField
                 label="Ocurrencia a mover"
                 value={delayDateISO}
                 today={todayISO}
@@ -1731,7 +1712,7 @@ export function WhatIfSheet() {
                   onPress={() => update({ oneTimeDeltaToday: -Math.abs(draft.oneTimeDeltaToday) })}
                 />
               </View>
-              <ScenarioDateSelector
+              <ScenarioDateField
                 label="Fecha del cambio único"
                 value={draft.oneTimeDeltaDateISO ?? todayISO}
                 today={todayISO}
@@ -1857,8 +1838,14 @@ export function WhatIfSheet() {
                 </Text>
                 <TextField
                   label="Nombre del escenario"
+                  hint={
+                    saveStatus === 'replace'
+                      ? 'Al guardar se reemplazará el escenario con este nombre.'
+                      : undefined
+                  }
                   value={scenarioName}
                   onChangeText={(name) => {
+                    setSavedNotice(null)
                     scenarioNameRef.current = name
                     setScenarioName(name)
                   }}

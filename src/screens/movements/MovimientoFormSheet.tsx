@@ -1,13 +1,14 @@
-import { Text, View } from 'nitro-ui-renderer'
+import { Text, type TextInputRef, View } from 'nitro-ui-renderer'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../assets/icons'
-import { MoneyInput } from '../../components/MoneyInput'
+import { MoneyInput, type MoneyInputHandle } from '../../components/MoneyInput'
 import {
   AdvancedOptions,
   Button,
   Card,
   EnteringView,
   type FieldQuickAction,
+  FormChapter,
   isValidISODateInput,
   RecurrenceSuggestionRow,
   SegmentedControl,
@@ -16,6 +17,7 @@ import {
   sanitizeDayInput,
   TextField,
   ToggleSwitch,
+  useDiscardGuard,
 } from '../../components/ui'
 import { previewCardPurchaseImpact } from '../../domain/cardPurchase'
 import type { MovementDraft } from '../../domain/chat/types'
@@ -55,6 +57,7 @@ import {
   TemplatePicker,
 } from './MovementPickers'
 import { MovementTemplateForm } from './MovementTemplateForm'
+import { isValidPaymentDay, reviewMovementSchedule } from './reviewMovementSchedule'
 import { useRecurrenceHint } from './useRecurrenceHint'
 
 export interface MovimientoFormSheetProps {
@@ -93,11 +96,23 @@ const FREQUENCY_OPTIONS: ReadonlyArray<SelectOption<MovementFrequency>> = FREQUE
   }),
 )
 
-function isValidPaymentDay(value: number): boolean {
-  return Number.isInteger(value) && value >= 1 && value <= 31
+export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetProps) {
+  const [revision, reset] = useState(0)
+  return (
+    <MovementEditor
+      key={revision}
+      route={route}
+      navigation={navigation}
+      onReset={() => reset((prev) => prev + 1)}
+    />
+  )
 }
 
-export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetProps) {
+function MovementEditor({
+  navigation,
+  route,
+  onReset,
+}: MovimientoFormSheetProps & { onReset: () => void }) {
   const state = useFinancialState()
   const todayISO = useTodayISO()
   const { upsertRule, deleteRule, recordCardPurchase } = useFinancialActions()
@@ -170,6 +185,12 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
   const [openDateActions, setOpenDateActions] = useState<'start' | 'end' | null>(null)
   const [, setCalendarRevision] = useState(0)
   const savingRef = useRef(false)
+  const titleInput = useRef<TextInputRef | null>(null)
+  const amountInput = useRef<MoneyInputHandle | null>(null)
+  const installmentsInput = useRef<TextInputRef | null>(null)
+  const dayInput = useRef<TextInputRef | null>(null)
+  const firstDayInput = useRef<TextInputRef | null>(null)
+  const secondDayInput = useRef<TextInputRef | null>(null)
   const acceptedPatternKeyRef = useRef<string | undefined>(route.params?.recurrencePatternKey)
   const isTemplate = activeTemplate !== undefined
 
@@ -183,18 +204,32 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
     setShowTemplatePicker(false)
   }
 
+  const toTemplates = useRef(false)
+  const dirty =
+    !isTemplate &&
+    !showTemplatePicker &&
+    (title !== (initial?.title ?? '') || amount !== (initial?.amount ?? 0))
+  const exit = useCallback(() => {
+    if (toTemplates.current) onReset()
+    else navigation.goBack()
+  }, [navigation, onReset])
+  const { close: requestClose, prompt } = useDiscardGuard(dirty, exit)
+  const close = useCallback(
+    (back: boolean) => {
+      if (context !== 'form') return setContext('form')
+      toTemplates.current = back && pickerEnabled && !showTemplatePicker
+      requestClose()
+    },
+    [context, pickerEnabled, showTemplatePicker, requestClose],
+  )
   useLayoutEffect(() => {
     navigation.setOptions({
-      onAndroidBackPress: showTemplatePicker
-        ? undefined
-        : context === 'form'
-          ? pickerEnabled
-            ? () => setShowTemplatePicker(true)
-            : undefined
-          : () => setContext('form'),
+      onAndroidBackPress: showTemplatePicker ? undefined : () => close(true),
+      onSheetDismissAttempt: dirty || context !== 'form' ? () => close(false) : undefined,
     })
-    return () => navigation.setOptions({ onAndroidBackPress: undefined })
-  }, [context, navigation, pickerEnabled, showTemplatePicker])
+    return () =>
+      navigation.setOptions({ onAndroidBackPress: undefined, onSheetDismissAttempt: undefined })
+  }, [context, navigation, close, dirty, showTemplatePicker])
 
   const { draftFor, accept } = useRecurrence({ enabled: false })
   const hasMatchingRecurringRule = useMemo(
@@ -224,7 +259,12 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
     (nextStart: string, fromUser = true) => {
       if (fromUser) setStartEditedManually(true)
       setStart(nextStart)
-      if (errors.start) setErrors((prev) => ({ ...prev, start: undefined }))
+      if (errors.start || errors.end)
+        setErrors((prev) => ({
+          ...prev,
+          start: undefined,
+          end: end && end >= nextStart && isValidISODateInput(end) ? undefined : prev.end,
+        }))
       if (!dayEditedManually && isValidISODateInput(nextStart)) {
         const parsedDay = Number(nextStart.slice(8, 10))
         if (parsedDay >= 1 && parsedDay <= 31) {
@@ -232,7 +272,7 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
         }
       }
     },
-    [dayEditedManually, errors.start],
+    [dayEditedManually, errors.start, errors.end, end],
   )
 
   const startQuickActions: ReadonlyArray<FieldQuickAction> = useMemo(() => {
@@ -345,18 +385,67 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
       frequency === 'annual' ||
       frequency === 'monthly_buffer')
   const usesSemimonthly = !isCardPurchase && frequency === 'semimonthly'
-  const advancedCount = [
-    !isCardPurchase && effectivePocketId !== OPERATING_POCKET_ID,
-    category.trim() !== '',
-  ].filter(Boolean).length
+  const schedule = useMemo(() => {
+    const month = Number(start.slice(5, 7))
+    return {
+      frequency,
+      startDateISO: start,
+      ...(frequency !== 'once' && end ? { endDateISO: end } : {}),
+      ...(usesDayOfMonth ? { dayOfMonth: Number(day) } : {}),
+      ...(usesSemimonthly
+        ? {
+            semimonthlyDays: [Number(semimonthlyDayA), Number(semimonthlyDayB)] as [number, number],
+          }
+        : {}),
+      ...(frequency === 'semiannual'
+        ? {
+            semiannualMonths:
+              existing?.frequency === 'semiannual' &&
+              existing.startDateISO.slice(5, 7) === start.slice(5, 7) &&
+              existing.semiannualMonths
+                ? existing.semiannualMonths
+                : ([month, ((month + 5) % 12) + 1] as [number, number]),
+          }
+        : {}),
+    }
+  }, [
+    frequency,
+    start,
+    end,
+    usesDayOfMonth,
+    day,
+    usesSemimonthly,
+    semimonthlyDayA,
+    semimonthlyDayB,
+    existing,
+  ])
+  const { issues: scheduleIssues, preview: recurrencePreview } = useMemo(
+    () =>
+      reviewMovementSchedule(
+        isCardPurchase ? { frequency: 'once', startDateISO: start } : schedule,
+        todayISO,
+      ),
+    [isCardPurchase, start, schedule, todayISO],
+  )
   const pocketSummary = pocketName(state, effectivePocketId)
   const advancedSummary = isCardPurchase
     ? category.trim() || 'Categoría opcional'
     : `${pocketSummary}${category.trim() ? ` · ${category.trim()}` : ''}`
 
+  const reportErrors = (issues: FormErrors) => {
+    setErrors(issues)
+    if (issues.title) titleInput.current?.focus()
+    else if (issues.amount) amountInput.current?.focus()
+    else if (issues.start) setContext('startCalendar')
+    else if (issues.installments) installmentsInput.current?.focus()
+    else if (issues.day) dayInput.current?.focus()
+    else if (issues.semimonthlyDays)
+      (isValidPaymentDay(Number(semimonthlyDayA)) ? secondDayInput : firstDayInput).current?.focus()
+    else if (issues.end) setContext('endCalendar')
+  }
   const save = () => {
     if (savingRef.current) return
-    const nextErrors: FormErrors = {}
+    const nextErrors: FormErrors = { ...scheduleIssues }
     const trimmedTitle = title.trim()
     if (trimmedTitle.length === 0) {
       nextErrors.title = 'Ingresa un nombre para el movimiento.'
@@ -364,15 +453,12 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
     if (!Number.isFinite(amount) || amount <= 0) {
       nextErrors.amount = 'El monto debe ser mayor a $0.'
     }
-    if (!isValidISODateInput(start)) {
-      nextErrors.start = 'Selecciona una fecha inicial válida.'
-    }
     if (isCardPurchase) {
       if (parsedInstallments === null) {
         nextErrors.installments = 'Ingresa un número de cuotas entre 1 y 120.'
       }
       if (Object.keys(nextErrors).length > 0) {
-        setErrors(nextErrors)
+        reportErrors(nextErrors)
         return
       }
       savingRef.current = true
@@ -387,66 +473,26 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
       })
       if (!result.ok) {
         savingRef.current = false
-        setErrors({ amount: result.error })
+        reportErrors({ amount: result.error })
         return
       }
       hapticNotification('success')
       navigation.goBack()
       return
     }
-    if (
-      frequency !== 'once' &&
-      end !== '' &&
-      (!isValidISODateInput(end) || (isValidISODateInput(start) && end < start))
-    ) {
-      nextErrors.end = 'La fecha final debe ser igual o posterior a la inicial.'
-    }
-    const dayNumber = Number(day)
-    if (usesDayOfMonth && (!Number.isInteger(dayNumber) || dayNumber < 1 || dayNumber > 31)) {
-      nextErrors.day = 'El día del mes debe estar entre 1 y 31.'
-    }
-    const firstPaymentDay = Number(semimonthlyDayA)
-    const secondPaymentDay = Number(semimonthlyDayB)
-    if (
-      usesSemimonthly &&
-      (!isValidPaymentDay(firstPaymentDay) ||
-        !isValidPaymentDay(secondPaymentDay) ||
-        firstPaymentDay === secondPaymentDay)
-    ) {
-      nextErrors.semimonthlyDays = 'Elige dos días distintos entre 1 y 31.'
-    }
-
     if (Object.keys(nextErrors).length > 0) {
-      setErrors(nextErrors)
+      reportErrors(nextErrors)
       return
     }
 
     savingRef.current = true
-    const originalMonth = Number(start.slice(5, 7))
-    const preserveMonths =
-      existing?.frequency === 'semiannual' &&
-      existing.startDateISO.slice(5, 7) === start.slice(5, 7)
-        ? existing.semiannualMonths
-        : undefined
-
     const savedRule = upsertRule({
       ...(existing ? { id: existing.id } : {}),
       title: trimmedTitle,
       amount,
       kind,
-      frequency,
       pocketId: effectivePocketId,
-      startDateISO: start,
-      ...(frequency !== 'once' && end ? { endDateISO: end } : {}),
-      ...(usesDayOfMonth ? { dayOfMonth: dayNumber } : {}),
-      ...(usesSemimonthly
-        ? { semimonthlyDays: [firstPaymentDay, secondPaymentDay] as [number, number] }
-        : {}),
-      ...(frequency === 'semiannual'
-        ? {
-            semiannualMonths: preserveMonths ?? [originalMonth, ((originalMonth + 5) % 12) + 1],
-          }
-        : {}),
+      ...schedule,
       category: category.trim(),
     })
     if (acceptedPatternKeyRef.current !== undefined && frequency !== 'once') {
@@ -461,6 +507,7 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
     acceptedPatternKeyRef.current = pattern.key
     setKind(suggestion.kind)
     setFrequency(suggestion.frequency)
+    setErrors((prev) => ({ ...prev, day: undefined, semimonthlyDays: undefined }))
     if (!startEditedManually && suggestion.startDateISO) {
       handleStartChange(suggestion.startDateISO, false)
     }
@@ -480,6 +527,7 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
       (amount === 0 || Math.abs(amount - suggestedAmount) <= amountTolerance)
     ) {
       setAmount(suggestedAmount)
+      setErrors((prev) => ({ ...prev, amount: undefined }))
     }
     if (category.trim() === '' && suggestion.category) {
       setCategory(suggestion.category)
@@ -510,23 +558,17 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
                     ? 'Bolsillo'
                     : 'Elegir fecha'
       }
-      onClose={() => {
-        if (showTemplatePicker || context === 'form') navigation.goBack()
-        else setContext('form')
-      }}
+      onClose={() => close(false)}
+      footerPlacement={prompt ? 'fixed' : 'inline'}
       rightAction={
         showTemplatePicker ? undefined : context === 'form' ? (
           pickerEnabled ? (
             <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
-              <BackToMovement
-                label="Volver a las plantillas"
-                onPress={() => setShowTemplatePicker(true)}
-              />
+              <BackToMovement label="Volver a las plantillas" onPress={() => close(true)} />
               <Button
                 variant="icon"
                 accessibilityLabel="Cerrar"
-                layout={{ width: 38, height: 38 }}
-                onPress={() => navigation.goBack()}
+                onPress={() => close(false)}
                 leftIcon={
                   <Icon
                     name="close"
@@ -543,22 +585,27 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
         )
       }
       footer={
-        context === 'form' && !showTemplatePicker && !isTemplate ? (
-          <View layout={{ gap: spacing.sm }}>
-            <Button
-              title={
-                existing
-                  ? 'Guardar cambios'
-                  : isCardPurchase
-                    ? 'Guardar compra en tarjeta'
-                    : 'Guardar movimiento'
-              }
-              variant="primary"
-              fullWidth
-              onPress={save}
-            />
-          </View>
-        ) : undefined
+        context === 'form' && !showTemplatePicker && !isTemplate
+          ? (prompt ?? (
+              <View layout={{ gap: spacing.sm }}>
+                <Button
+                  title={
+                    existing ? 'Guardar cambios' : isCardPurchase ? 'Guardar compra' : 'Guardar'
+                  }
+                  accessibilityLabel={
+                    existing
+                      ? 'Guardar cambios'
+                      : isCardPurchase
+                        ? 'Guardar compra en tarjeta'
+                        : 'Guardar movimiento'
+                  }
+                  variant="primary"
+                  fullWidth
+                  onPress={save}
+                />
+              </View>
+            ))
+          : undefined
       }
     >
       {showTemplatePicker ? (
@@ -587,6 +634,12 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
           value={frequency}
           onSelect={(nextFrequency) => {
             setFrequency(nextFrequency)
+            setErrors((prev) => ({
+              ...prev,
+              day: undefined,
+              semimonthlyDays: undefined,
+              end: undefined,
+            }))
             recurrenceHint.markFrequencyChanged()
             setContext('form')
           }}
@@ -597,8 +650,7 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
           options={[
             ...pocketOptions.map((pocket) => {
               const masked = maskedPocketAccountRef(pocket)
-              const baseDetail =
-                pocket.id === OPERATING_POCKET_ID ? 'Descuenta saldo hoy' : 'Descuenta del bolsillo'
+              const baseDetail = 'Se descuenta al marcar el pago'
               return {
                 value: `pocket:${pocket.id}`,
                 label: pocket.name,
@@ -628,7 +680,7 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
           options={pocketOptions.map((pocket) => {
             const masked = maskedPocketAccountRef(pocket)
             const baseDetail =
-              pocket.id === OPERATING_POCKET_ID ? 'Descuenta saldo hoy' : 'Descuenta del bolsillo'
+              kind === 'income' ? 'Recibe el ingreso' : 'Se descuenta al marcar el pago'
             return {
               value: pocket.id,
               label: pocket.name,
@@ -642,29 +694,37 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
           }}
         />
       ) : context === 'startCalendar' || context === 'endCalendar' ? (
-        <MovementCalendar
-          value={
-            isValidISODateInput(context === 'startCalendar' ? start : end)
-              ? context === 'startCalendar'
-                ? start
-                : end
-              : isValidISODateInput(start)
-                ? start
-                : todayISO
-          }
-          today={todayISO}
-          onMonthChange={() => setCalendarRevision((revision) => revision + 1)}
-          onSelect={(date) => {
-            if (context === 'startCalendar') handleStartChange(date)
-            else {
-              setEnd(date)
-              setErrors((prev) => ({ ...prev, end: undefined }))
+        <>
+          {(context === 'startCalendar' ? errors.start : errors.end) ? (
+            <Text color={colors.error} {...typography.bodySm}>
+              {context === 'startCalendar' ? errors.start : errors.end}
+            </Text>
+          ) : null}
+          <MovementCalendar
+            value={
+              isValidISODateInput(context === 'startCalendar' ? start : end)
+                ? context === 'startCalendar'
+                  ? start
+                  : end
+                : isValidISODateInput(start)
+                  ? start
+                  : todayISO
             }
-            setContext('form')
-          }}
-        />
+            today={todayISO}
+            onMonthChange={() => setCalendarRevision((revision) => revision + 1)}
+            onSelect={(date) => {
+              if (context === 'startCalendar') handleStartChange(date)
+              else {
+                setEnd(date)
+                setErrors((prev) => ({ ...prev, end: undefined }))
+              }
+              setContext('form')
+            }}
+          />
+        </>
       ) : (
         <>
+          <FormChapter title="Tipo y monto" />
           <SegmentedControl<MovementKind>
             options={[
               { value: 'expense', label: 'Gasto' },
@@ -680,6 +740,7 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
 
           <TextField
             label="Nombre"
+            inputRef={titleInput}
             value={title}
             placeholder="Ej. Arriendo o salario"
             onChangeText={(nextText) => {
@@ -691,6 +752,7 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
 
           <MoneyInput
             label="Monto"
+            ref={amountInput}
             accessibilityIdentifier="movement-amount"
             value={amount}
             onChangeValue={(value) => {
@@ -700,10 +762,11 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
             error={errors.amount}
           />
 
-          {hintMatch ? (
+          {hintMatch && !isCardPurchase ? (
             <RecurrenceSuggestionRow
               compact
-              title={hintMatch.pattern.title}
+              title={`Parece ${recurrenceCadenceLabel(hintMatch.pattern.cadence).toLowerCase()}`}
+              actionLabel="Usar repetición"
               detail={`${formatCOP(hintMatch.pattern.amount)} · ${recurrenceCadenceLabel(hintMatch.pattern.cadence)} · ${hintMatch.pattern.evidence.count} pagos`}
               onAction={() => applyRecurrenceSuggestion(hintMatch.pattern)}
               onDismiss={recurrenceHint.dismiss}
@@ -711,8 +774,15 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
             />
           ) : null}
 
+          <FormChapter
+            title={
+              !existing && kind === 'expense' && creditCards.length > 0
+                ? 'Fecha y medio de pago'
+                : 'Fecha y frecuencia'
+            }
+          />
           <MovementDateField
-            label={frequency === 'once' ? 'Fecha' : 'Primera fecha'}
+            label={isCardPurchase || frequency === 'once' ? 'Fecha' : 'Primera fecha'}
             value={start}
             actions={startQuickActions}
             open={openDateActions === 'start'}
@@ -739,8 +809,12 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
 
           {isCardPurchase ? (
             <View layout={{ gap: spacing.sm }}>
+              <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+                Para repetir este gasto, paga desde un bolsillo.
+              </Text>
               <TextField
                 label="Cuotas"
+                inputRef={installmentsInput}
                 value={installmentsText}
                 keyboardType="numeric"
                 placeholder="1"
@@ -757,7 +831,6 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
                   active: installmentsText === String(n),
                   onPress: () => {
                     setInstallmentsText(String(n))
-                    if (n === 1) setInterestFree(true)
                     setErrors((prev) => ({ ...prev, installments: undefined }))
                   },
                 }))}
@@ -766,7 +839,7 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
 
               {parsedInstallments !== null && parsedInstallments > 1 ? (
                 <ToggleSwitch
-                  label="Cuotas sin interés (0% E.A.)"
+                  label="Cuotas sin intereses"
                   value={interestFree}
                   onValueChange={setInterestFree}
                 />
@@ -793,8 +866,8 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
                     fontWeight={typography.labelMd.fontWeight}
                   >
                     {cardImpactPreview.breachesFloor
-                      ? 'Impacto en liquidez · Rompe tu piso'
-                      : 'Impacto proyectado'}
+                      ? 'Tu saldo bajaría del mínimo'
+                      : 'Así cambiaría tu pago'}
                   </Text>
                   <Text
                     color={
@@ -818,7 +891,7 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
                     fontSize={typography.bodySm.fontSize}
                     lineHeight={typography.bodySm.lineHeight}
                   >
-                    {`Saldo total proyectado ese día: ${formatCOP(cardImpactPreview.projectedTotalOnDueDate)}`}
+                    {`Saldo estimado ese día: ${formatCOP(cardImpactPreview.projectedTotalOnDueDate)}`}
                   </Text>
                 </View>
               ) : null}
@@ -838,6 +911,7 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
                 <View layout={{ flex: 1 }}>
                   <TextField
                     label="Primer pago"
+                    inputRef={firstDayInput}
                     value={semimonthlyDayA}
                     keyboardType="numeric"
                     placeholder="15"
@@ -862,6 +936,7 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
                 <View layout={{ flex: 1 }}>
                   <TextField
                     label="Segundo pago"
+                    inputRef={secondDayInput}
                     value={semimonthlyDayB}
                     keyboardType="numeric"
                     placeholder="30"
@@ -902,6 +977,7 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
               {usesDayOfMonth ? (
                 <TextField
                   label="Día del mes"
+                  inputRef={dayInput}
                   value={day}
                   keyboardType="numeric"
                   placeholder="15"
@@ -942,14 +1018,21 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
                 }}
                 error={errors.end}
               />
+              {recurrencePreview ? (
+                <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+                  {recurrencePreview}
+                </Text>
+              ) : null}
             </>
           ) : null}
 
           <AdvancedOptions
             title="Más detalles"
-            defaultOpen={Boolean(existing && advancedCount > 0)}
             summary={advancedSummary}
-            onExpandedChange={() => setCalendarRevision((revision) => revision + 1)}
+            onExpandedChange={(open) => {
+              if (!open) setConfirmDelete(false)
+              setCalendarRevision((revision) => revision + 1)
+            }}
           >
             {!isCardPurchase ? (
               <MovementContextRow
@@ -966,61 +1049,58 @@ export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetPr
               placeholder="Ej. Hogar, Nómina, Servicios"
               onChangeText={setCategory}
             />
+
+            {existing ? (
+              <View layout={{ gap: spacing.xs }}>
+                {confirmDelete ? (
+                  <Card variant="warning" padding={spacing.md} layout={{ gap: spacing.sm }}>
+                    <Text
+                      color={colors.onWarningContainer}
+                      fontSize={typography.bodySm.fontSize}
+                      fontWeight={typography.bodySm.fontWeight}
+                      lineHeight={typography.bodySm.lineHeight}
+                    >
+                      También se borrarán los ajustes puntuales y las marcas de pago.
+                    </Text>
+                    <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+                      <Button
+                        title="Cancelar"
+                        variant="secondary"
+                        size="sm"
+                        layout={{ flex: 1 }}
+                        onPress={() => setConfirmDelete(false)}
+                      />
+                      <Button
+                        title="Eliminar"
+                        accessibilityLabel="Confirmar eliminación"
+                        variant="destructive"
+                        size="sm"
+                        layout={{ flex: 1 }}
+                        onPress={() => {
+                          if (savingRef.current) return
+                          savingRef.current = true
+                          deleteRule(existing.id)
+                          navigation.goBack()
+                        }}
+                      />
+                    </View>
+                  </Card>
+                ) : (
+                  <Button
+                    title="Eliminar movimiento"
+                    variant="destructiveGhost"
+                    fullWidth
+                    onPress={() => setConfirmDelete(true)}
+                  />
+                )}
+              </View>
+            ) : null}
           </AdvancedOptions>
-
-          <Text
-            color={colors.onSurfaceVariant}
-            fontSize={typography.bodySm.fontSize}
-            fontWeight={typography.bodySm.fontWeight}
-            lineHeight={typography.bodySm.lineHeight}
-          >
+          <Text color={colors.onSurfaceVariant} {...typography.bodySm}>
             {isCardPurchase
-              ? 'No descuenta tu cuenta hoy: se suma a la tarjeta y entra en el pago según tu fecha de corte.'
-              : 'Se agrega a tu proyección como pendiente.'}
+              ? 'El cobro va a tu tarjeta. Tu saldo de hoy no cambia.'
+              : 'Quedará pendiente en tu proyección.'}
           </Text>
-
-          {existing ? (
-            <View layout={{ gap: spacing.xs }}>
-              {confirmDelete ? (
-                <Card variant="warning" padding={spacing.md} layout={{ gap: spacing.sm }}>
-                  <Text
-                    color={colors.onWarningContainer}
-                    fontSize={typography.bodySm.fontSize}
-                    fontWeight={typography.bodySm.fontWeight}
-                    lineHeight={typography.bodySm.lineHeight}
-                  >
-                    Se eliminarán también las excepciones y marcas de este movimiento.
-                  </Text>
-                  <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
-                    <Button
-                      title="Cancelar"
-                      variant="secondary"
-                      size="sm"
-                      layout={{ flex: 1 }}
-                      onPress={() => setConfirmDelete(false)}
-                    />
-                    <Button
-                      title="Confirmar eliminación"
-                      variant="destructive"
-                      size="sm"
-                      layout={{ flex: 1 }}
-                      onPress={() => {
-                        deleteRule(existing.id)
-                        navigation.goBack()
-                      }}
-                    />
-                  </View>
-                </Card>
-              ) : (
-                <Button
-                  title="Eliminar movimiento"
-                  variant="destructive"
-                  fullWidth
-                  onPress={() => setConfirmDelete(true)}
-                />
-              )}
-            </View>
-          ) : null}
         </>
       )}
     </SheetFormLayout>

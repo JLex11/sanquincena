@@ -103,7 +103,7 @@ export function CapturaTab(props: CapturaTabProps) {
         lineHeight={typography.bodySm.lineHeight}
         numberOfLines={3}
       >
-        {`Todo se procesa en este teléfono. El OCR guarda las imágenes ${props.imageRetentionDays} días y luego se eliminan.`}
+        {`Las imágenes se procesan en tu teléfono y se eliminan a los ${props.imageRetentionDays} días.`}
       </Text>
     </View>
   )

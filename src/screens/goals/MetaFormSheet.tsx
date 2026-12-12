@@ -1,8 +1,16 @@
 import { useNavigation, useRoute } from 'nitro-ui-navigation'
-import { Text, View } from 'nitro-ui-renderer'
-import { useLayoutEffect, useState } from 'react'
-import { MoneyInput } from '../../components/MoneyInput'
-import { Button, Card, isValidISODateInput, SheetFormLayout, TextField } from '../../components/ui'
+import { Text, type TextInputRef, View } from 'nitro-ui-renderer'
+import { useCallback, useRef, useState } from 'react'
+import { MoneyInput, type MoneyInputHandle } from '../../components/MoneyInput'
+import {
+  Button,
+  Card,
+  DangerAction,
+  FormChapter,
+  isValidISODateInput,
+  SheetFormLayout,
+  TextField,
+} from '../../components/ui'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { formatCOP } from '../../domain/format'
 import type {
@@ -14,7 +22,13 @@ import { useFinancialActions, useGoalProgress, useTodayISO } from '../../state/f
 import { useTheme } from '../../theme/tokens'
 import { BackToMovement, MovementCalendar, MovementDateField } from '../movements/MovementPickers'
 
-const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+import { useDraftDismiss } from '../useDraftDismiss'
+
+interface GoalErrors {
+  title?: string
+  amount?: string
+  date?: string
+}
 
 export function MetaFormSheet() {
   const navigation = useNavigation<StackNavigationProp<RootStackParamList, 'MetaFormSheet'>>()
@@ -35,31 +49,38 @@ export function MetaFormSheet() {
     existing?.goal.targetDateISO ?? prefill?.targetDateISO ?? '',
   )
   const [contribution, setContribution] = useState(0)
-  const [error, setError] = useState<string | null>(null)
+  const [errors, setErrors] = useState<GoalErrors>({})
+  const [contributionError, setContributionError] = useState<string>()
+  const [lastContribution, setLastContribution] = useState(0)
+  const titleRef = useRef<TextInputRef>(null)
+  const targetRef = useRef<MoneyInputHandle>(null)
+  const contributionRef = useRef<MoneyInputHandle>(null)
   const [context, setContext] = useState<'form' | 'calendar'>('form')
   const [dateActionsOpen, setDateActionsOpen] = useState(false)
   const [, setCalendarRevision] = useState(0)
 
-  useLayoutEffect(() => {
-    navigation.setOptions({
-      onAndroidBackPress: context === 'form' ? undefined : () => setContext('form'),
-    })
-    return () => navigation.setOptions({ onAndroidBackPress: undefined })
-  }, [context, navigation])
+  const returnToForm = useCallback(() => setContext('form'), [])
+  const dirty =
+    title !== (existing?.goal.title ?? prefill?.title ?? '') ||
+    targetAmount !== (existing?.goal.targetAmount ?? prefill?.targetAmount ?? 0) ||
+    targetDate !== (existing?.goal.targetDateISO ?? prefill?.targetDateISO ?? '')
+  const { close, prompt } = useDraftDismiss(
+    navigation,
+    dirty,
+    context === 'calendar' ? returnToForm : undefined,
+  )
 
   const handleSave = () => {
-    setError(null)
-    if (title.trim().length === 0) {
-      setError('Ponle un nombre a la meta.')
-      return
-    }
-    if (!Number.isFinite(targetAmount) || targetAmount <= 0) {
-      setError('El monto objetivo debe ser mayor a $0.')
-      return
-    }
     const trimmedDate = targetDate.trim()
-    if (trimmedDate.length > 0 && !ISO_DATE_RE.test(trimmedDate)) {
-      setError('La fecha debe tener el formato AAAA-MM-DD.')
+    const next: GoalErrors = {}
+    if (!title.trim()) next.title = 'Ponle un nombre a la meta.'
+    if (!Number.isFinite(targetAmount) || targetAmount <= 0)
+      next.amount = 'El monto objetivo debe ser mayor a $0.'
+    if (trimmedDate && !isValidISODateInput(trimmedDate)) next.date = 'Elige una fecha válida.'
+    setErrors(next)
+    if (next.title || next.amount || next.date) {
+      if (next.title) titleRef.current?.focus()
+      else if (next.amount) targetRef.current?.focus()
       return
     }
 
@@ -67,10 +88,10 @@ export function MetaFormSheet() {
       const result = updateGoal(existing.goal.id, {
         title,
         targetAmount,
-        ...(trimmedDate.length > 0 ? { targetDateISO: trimmedDate } : {}),
+        targetDateISO: trimmedDate || undefined,
       })
       if (!result.ok) {
-        setError(result.error)
+        setErrors({ title: result.error })
         return
       }
       navigation.goBack()
@@ -83,7 +104,7 @@ export function MetaFormSheet() {
       ...(trimmedDate.length > 0 ? { targetDateISO: trimmedDate } : {}),
     })
     if (!result.ok) {
-      setError(result.error)
+      setErrors({ title: result.error })
       return
     }
     navigation.goBack()
@@ -91,17 +112,21 @@ export function MetaFormSheet() {
 
   const handleContribute = () => {
     if (existing === undefined) return
-    setError(null)
+    setLastContribution(0)
     if (!Number.isFinite(contribution) || contribution <= 0) {
-      setError('El aporte debe ser mayor a $0.')
+      setContributionError('El aporte debe ser mayor a $0.')
+      contributionRef.current?.focus()
       return
     }
     const result = contributeToGoal(existing.goal.id, contribution)
     if (!result.ok) {
-      setError(result.error ?? 'No se pudo apartar el dinero.')
+      setContributionError(result.error ?? 'No se pudo apartar el dinero.')
       return
     }
-    navigation.goBack()
+    setContributionError(undefined)
+    setLastContribution(contribution)
+    setContribution(0)
+    contributionRef.current?.blur()
   }
 
   return (
@@ -116,40 +141,27 @@ export function MetaFormSheet() {
             ? 'Ajusta el objetivo o aparta dinero desde tu cuenta operativa.'
             : 'Define cuánto quieres ahorrar y para cuándo.'
       }
-      onClose={() => (context === 'calendar' ? setContext('form') : navigation.goBack())}
+      onClose={close}
       rightAction={
         context === 'calendar' ? (
           <BackToMovement label="Volver a la meta" onPress={() => setContext('form')} />
         ) : undefined
       }
+      footerPlacement={prompt ? 'fixed' : 'inline'}
       footer={
-        context === 'calendar' ? undefined : (
-          <View layout={{ gap: spacing.sm }}>
-            {error !== null ? (
-              <Text
-                color={colors.error}
-                fontSize={typography.bodySm.fontSize}
-                lineHeight={typography.bodySm.lineHeight}
-              >
-                {error}
-              </Text>
-            ) : null}
-            <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
-              <Button
-                title="Cancelar"
-                variant="secondary"
-                layout={{ flex: 1 }}
-                onPress={() => navigation.goBack()}
-              />
-              <Button
-                title={existing !== undefined ? 'Guardar cambios' : 'Crear meta'}
-                variant="primary"
-                layout={{ flex: 1 }}
-                onPress={handleSave}
-              />
-            </View>
-          </View>
-        )
+        context === 'calendar'
+          ? undefined
+          : (prompt ?? (
+              <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+                <Button title="Cancelar" variant="secondary" onPress={close} />
+                <Button
+                  title={existing !== undefined ? 'Guardar cambios' : 'Crear meta'}
+                  variant="primary"
+                  layout={{ flex: 1 }}
+                  onPress={handleSave}
+                />
+              </View>
+            ))
       }
     >
       {context === 'calendar' ? (
@@ -159,6 +171,7 @@ export function MetaFormSheet() {
           onMonthChange={() => setCalendarRevision((revision) => revision + 1)}
           onSelect={(date) => {
             setTargetDate(date)
+            setErrors((previous) => ({ ...previous, date: undefined }))
             setContext('form')
           }}
         />
@@ -176,6 +189,7 @@ export function MetaFormSheet() {
               >
                 <Text
                   color={colors.onSurface}
+                  layout={{ flexShrink: 1 }}
                   fontSize={typography.titleMd.fontSize}
                   lineHeight={typography.titleMd.lineHeight}
                   fontWeight={typography.titleMd.fontWeight}
@@ -208,26 +222,48 @@ export function MetaFormSheet() {
             </Card>
           ) : null}
 
+          <FormChapter title="Tu meta" />
           <TextField
-            label="Nombre de la meta"
+            inputRef={titleRef}
+            error={errors.title}
+            label="Nombre de la meta *"
             value={title}
-            onChangeText={setTitle}
+            onChangeText={(value) => {
+              setTitle(value)
+              setErrors((previous) => ({ ...previous, title: undefined }))
+            }}
             placeholder="Ej. Moto, viaje, fondo de emergencia"
           />
 
           <MoneyInput
-            label="¿Cuánto quieres ahorrar?"
+            label="¿Cuánto quieres ahorrar? *"
+            ref={targetRef}
+            error={errors.amount}
             value={targetAmount}
-            onChangeValue={setTargetAmount}
+            onChangeValue={(value) => {
+              setTargetAmount(value)
+              setErrors((previous) => ({ ...previous, amount: undefined }))
+            }}
           />
 
           <MovementDateField
             label="Fecha objetivo (opcional)"
             value={targetDate}
+            error={errors.date}
             placeholder="Sin fecha objetivo"
             hint="Si la dejas vacía, calculamos el aporte cuando definas una fecha."
             actions={
-              targetDate ? [{ label: 'Sin fecha objetivo', onPress: () => setTargetDate('') }] : []
+              targetDate
+                ? [
+                    {
+                      label: 'Sin fecha objetivo',
+                      onPress: () => {
+                        setTargetDate('')
+                        setErrors((previous) => ({ ...previous, date: undefined }))
+                      },
+                    },
+                  ]
+                : []
             }
             open={targetDate ? dateActionsOpen : false}
             onToggle={targetDate ? () => setDateActionsOpen((value) => !value) : () => {}}
@@ -239,18 +275,30 @@ export function MetaFormSheet() {
 
           {existing !== undefined ? (
             <>
-              <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+              <FormChapter title="Avance" />
               <MoneyInput
+                ref={contributionRef}
+                error={contributionError}
                 label="Apartar ahora"
                 value={contribution}
-                onChangeValue={setContribution}
-                hint="Se mueve de tu cuenta operativa al bolsillo de la meta."
+                onChangeValue={(value) => {
+                  setContribution(value)
+                  setContributionError(undefined)
+                  setLastContribution(0)
+                }}
+                hint="Sale de tu cuenta operativa al apartar. El aporte se conserva aunque descartes los cambios de la meta."
               />
               <Button title="Apartar en la meta" variant="tonal" onPress={handleContribute} />
-              <Button
+              {lastContribution > 0 ? (
+                <Text
+                  {...typography.bodySm}
+                  color={colors.primary}
+                >{`Apartaste ${formatCOP(lastContribution)} en la meta.`}</Text>
+              ) : null}
+              <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+              <DangerAction
                 title="Archivar meta"
-                variant="destructiveGhost"
-                onPress={() => {
+                onConfirm={() => {
                   archiveGoal(existing.goal.id)
                   navigation.goBack()
                 }}

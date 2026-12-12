@@ -49,24 +49,25 @@ function parseRatePercent(text: string): number | null {
   return parsed / 100
 }
 
-function Stat({ label, value, tone }: { label: string; value: string; tone?: 'primary' }) {
-  const { colors, spacing, typography } = useTheme()
+function Stat({ label, value }: { label: string; value: string }) {
+  const { colors, fonts, spacing, typography } = useTheme()
   return (
-    <View layout={{ flex: 1, gap: spacing.xxs }}>
-      <Text
-        color={colors.onSurfaceVariant}
-        fontSize={typography.labelSm.fontSize}
-        lineHeight={typography.labelSm.lineHeight}
-        numberOfLines={1}
-      >
+    <View
+      layout={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: spacing.sm,
+      }}
+    >
+      <Text color={colors.onSurfaceVariant} {...typography.bodySm} layout={{ flexShrink: 1 }}>
         {label}
       </Text>
       <Text
-        color={tone === 'primary' ? colors.primary : colors.onSurface}
+        color={colors.onSurface}
+        font={fonts.tabularBold}
         fontSize={typography.titleMd.fontSize}
         lineHeight={typography.titleMd.lineHeight}
-        fontWeight={typography.titleMd.fontWeight}
-        numberOfLines={1}
       >
         {value}
       </Text>
@@ -115,7 +116,7 @@ function OfferCard({
           numberOfLines={1}
           layout={{ flexShrink: 1 }}
         >
-          {name.trim() || title}
+          {title}
         </Text>
         {isCheapest ? <Badge label="Más barata" tone="primary" size="sm" /> : null}
       </View>
@@ -131,28 +132,30 @@ function OfferCard({
       <TextField
         label="Tasa efectiva anual"
         value={rateText}
-        placeholder="Ej. 26.8"
+        placeholder="Ej. 26,8"
         keyboardType="decimal"
         suffix="% E.A."
         accessibilityLabel={`Tasa efectiva anual de la ${title.toLowerCase()}`}
         onBeforeTextChange={(edit) => sanitizeDecimalInput(edit.text, edit.proposedText)}
         onChangeText={onChangeRate}
-        error={rateInvalid ? 'Ingresa una tasa E.A. válida.' : undefined}
+        error={rateInvalid ? 'Ingresa una tasa entre 0 y 1000% E.A.' : undefined}
       />
 
       {analysisEnabled && result !== undefined ? (
-        <View layout={{ flexDirection: 'row', gap: spacing.md }}>
+        <View layout={{ gap: spacing.xs }}>
           <Stat label="Cuota mensual" value={formatCOP(result.monthlyPayment)} />
           <Stat label="Total a pagar" value={formatCOP(result.totalPaid)} />
           <Stat label="Intereses" value={formatCOP(result.totalInterest)} />
         </View>
-      ) : analysisEnabled && rateMissing ? (
+      ) : !analysisEnabled || rateMissing ? (
         <Text
           color={colors.onSurfaceVariant}
           fontSize={typography.bodySm.fontSize}
           lineHeight={typography.bodySm.lineHeight}
         >
-          Ingresa la tasa E.A. para ver la cuota de esta oferta.
+          {analysisEnabled
+            ? 'Ingresa la tasa E.A. para ver la cuota de esta oferta.'
+            : 'Escribe el monto para ver la cuota.'}
         </Text>
       ) : null}
     </Card>
@@ -226,32 +229,44 @@ export function CreditSimulatorSheet() {
     <SheetFormLayout
       title="Simular crédito"
       subtitle="Compara dos ofertas y mira cuánto pagarías al mes."
-      footerPlacement="fixed"
       onClose={() => navigation.goBack()}
       footer={
         <View layout={{ gap: spacing.sm }}>
-          {!analysisEnabled ? (
+          {!canUseCheapest ? (
             <Text
               color={colors.onSurfaceVariant}
               fontSize={typography.bodySm.fontSize}
               lineHeight={typography.bodySm.lineHeight}
             >
-              Ingresa cuánto necesitas.
+              {analysisEnabled
+                ? 'Ingresa una tasa E.A. válida en al menos una oferta.'
+                : 'Ingresa cuánto necesitas.'}
             </Text>
           ) : null}
-          <Button
-            title="Usar oferta más barata"
-            variant="primary"
-            disabled={!canUseCheapest}
-            onPress={handleUseCheapest}
-          />
-          <Button title="Cerrar" variant="secondary" onPress={() => navigation.goBack()} />
+          <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+            <Button title="Cerrar" variant="secondary" onPress={() => navigation.goBack()} />
+            <Button
+              layout={{ flex: 1, paddingHorizontal: spacing.sm }}
+              title={
+                comparison.savings > 0
+                  ? 'Usar oferta más barata'
+                  : cheapestSlot === 'b'
+                    ? 'Usar oferta B'
+                    : cheapestSlot === 'a'
+                      ? 'Usar oferta A'
+                      : 'Usar oferta'
+              }
+              variant="primary"
+              disabled={!canUseCheapest}
+              onPress={handleUseCheapest}
+            />
+          </View>
         </View>
       }
     >
       <View layout={{ gap: spacing.lg }}>
         <MoneyInput
-          label="¿Cuánto necesitas?"
+          label="¿Cuánto necesitas? *"
           value={principal}
           onChangeValue={setPrincipal}
           hint="El monto que te prestarían, en pesos."
@@ -281,7 +296,7 @@ export function CreditSimulatorSheet() {
           onChangeName={setNameA}
           onChangeRate={setRateTextA}
           result={resultFor('a')}
-          isCheapest={analysisEnabled && cheapestSlot === 'a'}
+          isCheapest={comparison.savings > 0 && cheapestSlot === 'a'}
           analysisEnabled={analysisEnabled}
         />
 
@@ -292,7 +307,7 @@ export function CreditSimulatorSheet() {
           onChangeName={setNameB}
           onChangeRate={setRateTextB}
           result={resultFor('b')}
-          isCheapest={analysisEnabled && cheapestSlot === 'b'}
+          isCheapest={comparison.savings > 0 && cheapestSlot === 'b'}
           analysisEnabled={analysisEnabled}
         />
 
@@ -304,9 +319,13 @@ export function CreditSimulatorSheet() {
               lineHeight={typography.titleMd.lineHeight}
               fontWeight={typography.titleMd.fontWeight}
             >
-              {`Ahorras ${formatCOP(comparison.savings)} frente a la otra`}
+              {`Ahorras ${formatCOP(comparison.savings)} frente a la otra oferta.`}
             </Text>
           </Card>
+        ) : analysisEnabled && comparison.offers.length === 2 ? (
+          <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+            Las dos ofertas cuestan lo mismo.
+          </Text>
         ) : null}
 
         <Text
@@ -314,8 +333,8 @@ export function CreditSimulatorSheet() {
           fontSize={typography.bodySm.fontSize}
           lineHeight={typography.bodySm.lineHeight}
         >
-          La simulación usa cuota fija y no mueve tu dinero. Al elegir una oferta, la agregas como
-          deuda para seguir su pago.
+          La simulación usa cuota fija y no mueve tu dinero. Al elegir una oferta se abre el
+          formulario de deuda. Solo se registra cuando la guardas.
         </Text>
       </View>
     </SheetFormLayout>

@@ -1,12 +1,13 @@
 import { useNavigation, useRoute } from 'nitro-ui-navigation'
 import { Text, View } from 'nitro-ui-renderer'
-import { useCallback, useLayoutEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { MoneyInput } from '../../components/MoneyInput'
 import {
   AdvancedOptions,
   Button,
   Card,
   EmptyStateCard,
+  FormChapter,
   isValidISODateInput,
   SheetFormLayout,
   SheetHeader,
@@ -28,6 +29,7 @@ import {
 } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
 import { BackToMovement, MovementCalendar, MovementDateField } from '../movements/MovementPickers'
+import { useDraftDismiss } from '../useDraftDismiss'
 
 export interface PagoParcialSheetProps {
   navigation?: StackNavigationProp<TimelineStackParamList, 'PagoParcialSheet'>
@@ -127,25 +129,31 @@ export function PagoParcialSheet({
   const [advancedOpen, setAdvancedOpen] = useState(Boolean(snapshot?.remainingExpectedDateISO))
   const [, setCalendarRevision] = useState(0)
 
-  const handleClose = useCallback(() => {
-    navigation.goBack()
-  }, [navigation])
-
-  useLayoutEffect(() => {
-    navigation.setOptions({
-      onAndroidBackPress: context === 'form' ? undefined : () => setContext('form'),
-    })
-    return () => navigation.setOptions({ onAndroidBackPress: undefined })
-  }, [context, navigation])
+  const returnToForm = useCallback(() => setContext('form'), [])
+  const dirty = Boolean(
+    event &&
+      !isComplete &&
+      (amount !== remainingAbs ||
+        dateText !== todayISO ||
+        remainingDateText !== (snapshot?.remainingExpectedDateISO ?? '') ||
+        alreadyIncluded ||
+        closeWithAmount),
+  )
+  const { close: handleClose, prompt } = useDraftDismiss(
+    navigation,
+    dirty,
+    context === 'calendar' ? returnToForm : undefined,
+  )
 
   const handleAmountChanged = useCallback((nextAmount: number) => {
     setAmount(nextAmount)
     setAmountError(undefined)
+    setOperationError(undefined)
   }, [])
 
   const openCalendar = useCallback((target: CalendarTarget) => {
     setCalendarTarget(target)
-    setAdvancedOpen(true)
+    if (target === 'remaining') setAdvancedOpen(true)
     setContext('calendar')
   }, [])
 
@@ -155,20 +163,18 @@ export function PagoParcialSheet({
     const trimmedDate = dateText.trim()
     const trimmedRemaining = remainingDateText.trim()
 
-    if (!Number.isFinite(amount) || amount <= 0) {
-      setAmountError('Ingresa un monto mayor a $0.')
-      return
-    }
-
-    if (!isValidISODateInput(trimmedDate)) {
-      setDateError('Usa una fecha válida en formato AAAA-MM-DD.')
-      return
-    }
-
-    if (trimmedRemaining.length > 0 && !isValidISODateInput(trimmedRemaining)) {
-      setRemainingDateError('Usa una fecha válida en formato AAAA-MM-DD.')
-      return
-    }
+    const invalidAmount =
+      !Number.isFinite(amount) || amount <= 0
+        ? 'Ingresa un monto mayor a $0.'
+        : !closeWithAmount && amount > remainingAbs
+          ? `El pago supera lo que falta (${formatCOP(remainingAbs)}).`
+          : undefined
+    const invalidDate = !isValidISODateInput(trimmedDate)
+    const invalidRemaining = trimmedRemaining.length > 0 && !isValidISODateInput(trimmedRemaining)
+    setAmountError(invalidAmount)
+    setDateError(invalidDate ? 'Elige una fecha válida.' : undefined)
+    setRemainingDateError(invalidRemaining ? 'Elige una fecha válida.' : undefined)
+    if (invalidAmount || invalidDate || invalidRemaining) return
 
     const result = registerOccurrencePartialPayment(occurrenceKey, {
       amount: Math.round(amount),
@@ -188,6 +194,7 @@ export function PagoParcialSheet({
     navigation.goBack()
   }, [
     isComplete,
+    remainingAbs,
     amount,
     dateText,
     remainingDateText,
@@ -212,7 +219,7 @@ export function PagoParcialSheet({
         >
           <EmptyStateCard
             title="Movimiento no encontrado"
-            description="Esta ocurrencia ya no está presente en la proyección actual."
+            description="Este movimiento ya no aparece en tu proyección."
             primaryAction={{ label: 'Cerrar', onPress: handleClose }}
           />
         </View>
@@ -225,43 +232,28 @@ export function PagoParcialSheet({
   return (
     <SheetFormLayout
       title={context === 'calendar' ? 'Elegir fecha' : 'Pago parcial'}
-      subtitle={context === 'calendar' ? undefined : 'Registra un pago parcial de este movimiento.'}
       onClose={() => (context === 'calendar' ? setContext('form') : handleClose())}
       rightAction={
         context === 'calendar' ? (
           <BackToMovement label="Volver al pago parcial" onPress={() => setContext('form')} />
         ) : undefined
       }
+      footerPlacement={prompt ? 'fixed' : 'inline'}
       footer={
-        context === 'calendar' ? undefined : (
-          <View layout={{ gap: spacing.xs }}>
-            {operationError ? (
-              <Text
-                color={colors.error}
-                fontSize={typography.bodySm.fontSize}
-                lineHeight={typography.bodySm.lineHeight}
-                fontWeight={typography.bodySm.fontWeight}
-              >
-                {operationError}
-              </Text>
-            ) : null}
-            <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
-              <Button
-                title="Cancelar"
-                variant="secondary"
-                layout={{ flex: 1 }}
-                onPress={handleClose}
-              />
-              <Button
-                title="Registrar pago"
-                variant="primary"
-                layout={{ flex: 1 }}
-                disabled={isComplete}
-                onPress={handleSave}
-              />
-            </View>
-          </View>
-        )
+        context === 'calendar'
+          ? undefined
+          : (prompt ?? (
+              <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+                <Button title="Cancelar" variant="secondary" onPress={handleClose} />
+                <Button
+                  title="Registrar pago"
+                  variant="primary"
+                  layout={{ flex: 1 }}
+                  disabled={isComplete}
+                  onPress={handleSave}
+                />
+              </View>
+            ))
       }
     >
       {context === 'calendar' ? (
@@ -299,7 +291,10 @@ export function PagoParcialSheet({
               {formatSpanishDate(event.scheduledDateISO, 'medium')}
             </Text>
             <SummaryRow label="Programado" value={formatCOP(expectedAbs)} />
-            <SummaryRow label="Ya recibido" value={formatCOP(receivedAbs)} />
+            <SummaryRow
+              label={event.kind === 'income' ? 'Ya recibido' : 'Ya pagado'}
+              value={formatCOP(receivedAbs)}
+            />
             <SummaryRow label="Falta" value={formatCOP(remainingAbs)} />
           </Card>
 
@@ -311,99 +306,104 @@ export function PagoParcialSheet({
                 lineHeight={typography.bodySm.lineHeight}
                 fontWeight={typography.bodySm.fontWeight}
               >
-                Esta ocurrencia ya está pagada por completo: no puedes registrar más pagos
-                parciales.
+                Este movimiento ya está pagado.
               </Text>
             </Card>
           ) : null}
 
-          <MoneyInput
-            value={amount}
-            onChangeValue={handleAmountChanged}
-            label="Monto de este pago"
-            dimmed={isComplete}
-            error={amountError}
-          />
-
-          <MovementDateField
-            label="Fecha de este pago"
-            value={dateText}
-            dimmed={isComplete}
-            error={dateError}
-            actions={[]}
-            open={false}
-            onToggle={() => {}}
-            onCalendar={() => openCalendar('effective')}
-          />
-
-          <ToggleSwitch
-            value={alreadyIncluded}
-            onValueChange={setAlreadyIncluded}
-            disabled={isComplete}
-            label="Ya incluido en mi saldo"
-            accessibilityLabel="Ya incluido en mi saldo"
-          />
-          <Text
-            color={colors.onSurfaceVariant}
-            fontSize={typography.bodySm.fontSize}
-            lineHeight={typography.bodySm.lineHeight}
-          >
-            {alreadyIncluded
-              ? 'Solo se registrará en el historial: el saldo no cambia.'
-              : event.kind === 'income'
-                ? `Se sumará a «${pocketName(state, event.pocketId)}» al confirmar.`
-                : `Se descontará de «${pocketName(state, event.pocketId)}» al confirmar.`}
-          </Text>
-
-          <AdvancedOptions
-            defaultOpen={advancedOpen}
-            openWhen={Boolean(remainingDateError)}
-            onExpandedChange={(isOpen) => {
-              setAdvancedOpen(isOpen)
-              setCalendarRevision((revision) => revision + 1)
-            }}
-          >
-            <MovementDateField
-              label="Fecha esperada del resto"
-              value={remainingDateText}
-              placeholder="Sin fecha definida"
-              hint="Opcional. Con «Limpiar fecha esperada» se quita la fecha, si ya había una."
+          <View layout={{ gap: spacing.lg }} isUserInteractionEnabled={!isComplete}>
+            <FormChapter title="Este pago" />
+            <MoneyInput
+              value={amount}
+              onChangeValue={handleAmountChanged}
+              label="Monto de este pago *"
               dimmed={isComplete}
-              error={remainingDateError}
+              error={amountError ?? operationError}
+            />
+
+            <MovementDateField
+              label="Fecha de este pago *"
+              value={dateText}
+              dimmed={isComplete}
+              error={dateError}
               actions={[]}
               open={false}
               onToggle={() => {}}
-              onCalendar={() => openCalendar('remaining')}
+              onCalendar={() => openCalendar('effective')}
             />
 
-            {remainingDateText.trim().length > 0 ? (
-              <Button
-                title="Limpiar fecha esperada"
-                variant="subtle"
-                size="sm"
-                disabled={isComplete}
-                onPress={() => {
-                  setRemainingDateText('')
-                  setRemainingDateError(undefined)
-                }}
-              />
-            ) : null}
-          </AdvancedOptions>
+            <ToggleSwitch
+              value={alreadyIncluded}
+              onValueChange={setAlreadyIncluded}
+              disabled={isComplete}
+              label="Ya incluido en mi saldo"
+              accessibilityLabel="Ya incluido en mi saldo"
+            />
+            <Text
+              color={colors.onSurfaceVariant}
+              fontSize={typography.bodySm.fontSize}
+              lineHeight={typography.bodySm.lineHeight}
+            >
+              {alreadyIncluded
+                ? 'Solo se registrará en el historial: el saldo no cambia.'
+                : event.kind === 'income'
+                  ? `Se sumarán ${formatCOP(amount)} a «${pocketName(state, snapshot?.pocketId ?? event.pocketId)}» al confirmar.`
+                  : `Se descontarán ${formatCOP(amount)} de «${pocketName(state, snapshot?.pocketId ?? event.pocketId)}» al confirmar.`}
+            </Text>
 
-          <ToggleSwitch
-            value={closeWithAmount}
-            onValueChange={setCloseWithAmount}
-            disabled={isComplete}
-            label="Cerrar la ocurrencia con este monto como total"
-            accessibilityLabel="Cerrar la ocurrencia con este monto como total"
-          />
-          <Text
-            color={colors.onSurfaceVariant}
-            fontSize={typography.bodySm.fontSize}
-            lineHeight={typography.bodySm.lineHeight}
-          >
-            Úsalo cuando el total recibido debe quedar distinto al monto programado.
-          </Text>
+            <AdvancedOptions
+              title="Saldo pendiente"
+              defaultOpen={advancedOpen}
+              openWhen={Boolean(remainingDateError)}
+              onExpandedChange={(isOpen) => {
+                setAdvancedOpen(isOpen)
+                setCalendarRevision((revision) => revision + 1)
+              }}
+            >
+              <MovementDateField
+                label="Fecha del próximo pago"
+                value={remainingDateText}
+                placeholder="Sin fecha definida"
+                dimmed={isComplete}
+                error={remainingDateError}
+                actions={[]}
+                open={false}
+                onToggle={() => {}}
+                onCalendar={() => openCalendar('remaining')}
+              />
+
+              {remainingDateText.trim().length > 0 ? (
+                <Button
+                  title="Quitar fecha"
+                  variant="subtle"
+                  size="sm"
+                  disabled={isComplete}
+                  onPress={() => {
+                    setRemainingDateText('')
+                    setRemainingDateError(undefined)
+                  }}
+                />
+              ) : null}
+              <ToggleSwitch
+                value={closeWithAmount}
+                onValueChange={(value) => {
+                  setCloseWithAmount(value)
+                  if (amount > remainingAbs) setAmountError(undefined)
+                }}
+                disabled={isComplete}
+                label="Dar por pagado el total con este monto"
+                accessibilityLabel="Dar por pagado el total con este monto"
+              />
+              <Text
+                color={colors.onSurfaceVariant}
+                fontSize={typography.bodySm.fontSize}
+                lineHeight={typography.bodySm.lineHeight}
+              >
+                Úsalo si el total {event.kind === 'income' ? 'recibido' : 'pagado'} es distinto al
+                monto programado.
+              </Text>
+            </AdvancedOptions>
+          </View>
         </>
       )}
     </SheetFormLayout>

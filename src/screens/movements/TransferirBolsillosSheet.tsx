@@ -1,10 +1,11 @@
 import { Text, View } from 'nitro-ui-renderer'
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Icon } from '../../assets/icons'
 import { MoneyInput } from '../../components/MoneyInput'
 import {
   Button,
   type FieldQuickAction,
+  FormChapter,
   type SelectOption,
   SheetFormLayout,
 } from '../../components/ui'
@@ -29,6 +30,7 @@ import type {
 } from '../../navigation/types'
 import { useFinancialActions, useFinancialState } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
+import { useDraftDismiss } from '../useDraftDismiss'
 import { FrequencyPicker } from './MovementPickers'
 import { PocketQrViewerButton } from './PocketQrSection'
 
@@ -86,7 +88,7 @@ function PocketRow({
 
   useAccessibility(
     viewRef,
-    `${source ? 'Origen' : 'Destino'}: ${name}. ${detail}. Cambiar bolsillo`,
+    `${source ? 'Origen' : 'Destino'}: ${name}. ${detail}${disabled ? '' : '. Cambiar bolsillo'}`,
     'button',
     !disabled,
     false,
@@ -97,7 +99,7 @@ function PocketRow({
     <View
       ref={viewRef}
       gestureRecognizers={gestureRecognizers}
-      isUserInteractionEnabled
+      isUserInteractionEnabled={!disabled}
       layout={{
         flexDirection: 'row',
         alignItems: 'center',
@@ -133,17 +135,19 @@ function PocketRow({
           fontSize={typography.bodySm.fontSize}
           fontWeight={typography.bodySm.fontWeight}
           lineHeight={typography.bodySm.lineHeight}
-          numberOfLines={1}
+          numberOfLines={2}
         >
           {detail}
         </Text>
       </View>
-      <Icon
-        name="arrow"
-        resizeMode="contain"
-        layout={{ width: 14, height: 14 }}
-        style={{ tintColor: colors.onSurfaceVariant, rotate: 90 }}
-      />
+      {disabled ? null : (
+        <Icon
+          name="arrow"
+          resizeMode="contain"
+          layout={{ width: 14, height: 14 }}
+          style={{ tintColor: colors.onSurfaceVariant, rotate: 90 }}
+        />
+      )}
     </View>
   )
 }
@@ -164,7 +168,6 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
   const [amount, setAmount] = useState(prefill?.amount ?? 0)
   const [error, setError] = useState('')
   const [uncertain, setUncertain] = useState(false)
-  const [, setQuickOpen] = useState(false)
   const [picker, setPicker] = useState<PickerSide | null>(null)
   const [completed, setCompleted] = useState<{
     from: PocketId
@@ -189,15 +192,12 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
     !exceeds &&
     !uncertain
 
-  useLayoutEffect(() => {
-    if (!picker) return
-    navigation.setOptions({
-      onAndroidBackPress: () => {
-        setPicker(null)
-      },
-    })
-    return () => navigation.setOptions({ onAndroidBackPress: undefined })
-  }, [navigation, picker])
+  const dirty = !completed && !uncertain && amount > 0 && amount !== (prefill?.amount ?? 0)
+  const { close, prompt } = useDraftDismiss(
+    navigation,
+    dirty,
+    picker ? () => setPicker(null) : undefined,
+  )
 
   const quickActions: ReadonlyArray<FieldQuickAction> = useMemo(() => {
     if (sourceBalance <= 0) return []
@@ -246,7 +246,6 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
     }
     setPicker(null)
     setError('')
-    setQuickOpen(false)
   }
 
   const swap = () => {
@@ -254,7 +253,6 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
     setFrom(to)
     setTo(from)
     if (!uncertain) setError('')
-    setQuickOpen(false)
   }
 
   const save = () => {
@@ -270,10 +268,6 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
       setCompleted({ from, to, amount })
     } catch {
       setUncertain(true)
-      setError(
-        'No se pudo confirmar el resultado. Revisa tus movimientos antes de volver a intentarlo.',
-      )
-      saving.current = false
     }
   }
 
@@ -289,24 +283,36 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
         ? `No hay saldo disponible en ${sourceName}. Puedes invertir la dirección.`
         : 'Los bolsillos seleccionados están sin saldo disponible.'
 
-  const title = completed
-    ? 'Transferencia registrada'
-    : picker === 'from'
-      ? 'Bolsillo de origen'
-      : picker === 'to'
-        ? 'Bolsillo de destino'
-        : 'Transferir entre bolsillos'
-
-  const close = () => {
-    if (picker) setPicker(null)
-    else navigation.goBack()
-  }
+  const title = uncertain
+    ? 'Resultado sin confirmar'
+    : completed
+      ? 'Transferencia registrada'
+      : picker === 'from'
+        ? 'Bolsillo de origen'
+        : picker === 'to'
+          ? 'Bolsillo de destino'
+          : 'Transferir entre bolsillos'
 
   return (
     <SheetFormLayout
       title={title}
       subtitle={picker ? 'Elige uno de tus bolsillos activos' : undefined}
       onClose={close}
+      footerPlacement="fixed"
+      footer={
+        picker ? undefined : uncertain || completed ? (
+          <Button title={uncertain ? 'Entendido' : 'Listo'} fullWidth onPress={close} />
+        ) : (
+          (prompt ?? (
+            <Button
+              title="Transferir ahora"
+              fullWidth
+              disabled={!canTransfer || saving.current}
+              onPress={save}
+            />
+          ))
+        )
+      }
       closeLabel={picker ? 'Atrás' : 'Cerrar'}
       rightAction={
         picker ? (
@@ -326,7 +332,18 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
         ) : undefined
       }
     >
-      {completed ? (
+      {uncertain ? (
+        <>
+          <Text
+            {...typography.titleMd}
+            color={colors.onSurface}
+          >{`${formatCOP(amount)} · ${sourceName} → ${destinationName}`}</Text>
+          <Text {...typography.bodyMd} color={colors.onSurfaceVariant}>
+            La transferencia pudo haberse registrado. Revisa tus movimientos y los saldos de ambos
+            bolsillos antes de repetirla.
+          </Text>
+        </>
+      ) : completed ? (
         <>
           <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
             <View
@@ -354,7 +371,6 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
                 fontSize={typography.bodySm.fontSize}
                 lineHeight={typography.bodySm.lineHeight}
                 fontWeight={typography.bodySm.fontWeight}
-                numberOfLines={2}
               >
                 {`${pocketDisplayLabelById(state, completed.from)} → ${pocketDisplayLabelById(state, completed.to)}`}{' '}
                 · Hoy
@@ -369,7 +385,6 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
           >
             Tus saldos se actualizaron. El total de tu dinero no cambia.
           </Text>
-          <Button title="Listo" fullWidth onPress={() => navigation.goBack()} />
         </>
       ) : picker ? (
         <>
@@ -390,6 +405,7 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
         </>
       ) : (
         <>
+          <FormChapter title="Origen y destino" />
           <View layout={{ gap: spacing.xs }}>
             <View
               layout={{
@@ -407,7 +423,8 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
                 Desde
               </Text>
               <Button
-                variant="icon"
+                variant="tonal"
+                title="Intercambiar"
                 accessibilityLabel="Invertir origen y destino"
                 disabled={!hasDestination}
                 onPress={swap}
@@ -475,11 +492,10 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
             quickActions={quickActions}
             compactQuickActions
             quickActionsResetKey={from}
-            onQuickActionsOpenChange={setQuickOpen}
             hideClear
             error={
               exceeds && sourceBalance > 0
-                ? `Supera el saldo disponible de ${formatCOP(sourceBalance)}.`
+                ? `Faltan ${formatCOP(amount - sourceBalance)} en ${sourceName}.`
                 : undefined
             }
           />
@@ -554,7 +570,7 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
                 </View>
               ))}
             </View>
-          ) : (
+          ) : !hasDestination || sourceBalance <= 0 || exceeds ? (
             <Text
               color={colors.onSurfaceVariant}
               fontSize={typography.bodySm.fontSize}
@@ -563,17 +579,9 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
             >
               {!hasDestination || sourceBalance <= 0
                 ? noFundsMessage
-                : exceeds
-                  ? 'Reduce el monto o cambia el bolsillo de origen.'
-                  : 'Se registra hoy y mueve dinero entre tus bolsillos.'}
+                : 'Reduce el monto o cambia el bolsillo de origen.'}
             </Text>
-          )}
-          <Button
-            title="Transferir ahora"
-            fullWidth
-            disabled={!canTransfer || saving.current}
-            onPress={save}
-          />
+          ) : null}
         </>
       )}
     </SheetFormLayout>

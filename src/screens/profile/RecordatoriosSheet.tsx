@@ -160,7 +160,9 @@ export function RecordatoriosSheet() {
                 fontSize={typography.bodySm.fontSize}
                 lineHeight={typography.bodySm.lineHeight}
               >
-                Útil si alguien más puede ver tu pantalla.
+                {enabled
+                  ? 'Útil si alguien más puede ver tu pantalla.'
+                  : 'Activa los recordatorios para ocultar los montos.'}
               </Text>
             </View>
             <ToggleSwitch

@@ -28,6 +28,10 @@ export function DiasPagoSheet() {
   const { colors, spacing, typography } = useTheme()
 
   const savedPaydays = preferences.payCycleDays ?? []
+  function persistDays(first: string, second: string) {
+    const days = paymentDaysFromInput(first, second)
+    if (first && days.length === (second ? 2 : 1)) setPayCycleDays(days)
+  }
   const initialChoice = paydayChoiceForDays(savedPaydays)
   const savedPaydayChoice = paydayChoiceForDays(savedPaydays)
   const [customPaydays, setCustomPaydays] = useState(initialChoice === 'custom')
@@ -65,7 +69,7 @@ export function DiasPagoSheet() {
               keyboardType="numeric"
               onChangeText={(text) => {
                 setCustomDayOne(text)
-                setPayCycleDays(paymentDaysFromInput(text, customDayTwo))
+                persistDays(text, customDayTwo)
               }}
               onBeforeTextChange={(edit) => edit.proposedText.replace(/[^0-9]/g, '').slice(0, 2)}
               layout={{ flex: 1 }}
@@ -76,7 +80,7 @@ export function DiasPagoSheet() {
               keyboardType="numeric"
               onChangeText={(text) => {
                 setCustomDayTwo(text)
-                setPayCycleDays(paymentDaysFromInput(customDayOne, text))
+                persistDays(customDayOne, text)
               }}
               onBeforeTextChange={(edit) => edit.proposedText.replace(/[^0-9]/g, '').slice(0, 2)}
               layout={{ flex: 1 }}
@@ -90,7 +94,9 @@ export function DiasPagoSheet() {
             lineHeight={typography.labelSm.lineHeight}
             fontWeight={typography.labelSm.fontWeight}
           >
-            {describePaymentDays(paymentDaysFromInput(customDayOne, customDayTwo))}
+            {savedPaydays.length
+              ? `Te pagarán el ${savedPaydays.join(' y el ')} de cada mes.`
+              : describePaymentDays(savedPaydays)}
           </Text>
         ) : null}
       </View>

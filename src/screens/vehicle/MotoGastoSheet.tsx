@@ -1,11 +1,12 @@
 import { useNavigation, useRoute } from 'nitro-ui-navigation'
 import { Text, View } from 'nitro-ui-renderer'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { Icon, type IconName } from '../../assets/icons'
 import { MoneyInput } from '../../components/MoneyInput'
 import {
   Button,
   Card,
+  FormChapter,
   isValidISODateInput,
   SegmentedControl,
   SheetFormLayout,
@@ -34,6 +35,7 @@ import {
 } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
 import { BackToMovement, MovementCalendar, MovementDateField } from '../movements/MovementPickers'
+import { useDraftDismiss } from '../useDraftDismiss'
 
 const PRESET_ICONS: Record<VehiclePresetId, IconName> = {
   soat: 'shield',
@@ -65,7 +67,7 @@ export function MotoGastoSheet() {
   const [title, setTitle] = useState('')
   const [dueDate, setDueDate] = useState('')
   const [dayOfMonthText, setDayOfMonthText] = useState('20')
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<'amount' | 'date' | 'day' | null>(null)
   const [inCalendar, setInCalendar] = useState(false)
   const [, setCalendarRevision] = useState(0)
 
@@ -103,14 +105,12 @@ export function MotoGastoSheet() {
         return 'Escribe el monto y la fecha para ver el resumen.'
       }
       const fecha = formatSpanishDate(dueDate, 'medium')
-      return isSeguroMonthly
-        ? `${preset.label} · ${formatCOP(amount)} · vence ${fecha} y se repite cada mes`
-        : `${preset.label} · ${formatCOP(amount)} · vence ${fecha} y se repite cada año`
+      return `Registrarás ${title.trim() || preset.label} por ${formatCOP(amount)}. Vence el ${fecha} y se repetirá cada ${isSeguroMonthly ? 'mes' : 'año'}.`
     }
     if (!hasValidAmount || validDayOfMonth === undefined) {
       return 'Escribe el monto y la fecha para ver el resumen.'
     }
-    return `${preset.label} · ${formatCOP(amount)} · estimado mensual desde el día ${validDayOfMonth}`
+    return `Registrarás ${title.trim() || preset.label} por ${formatCOP(amount)} como estimado mensual el día ${validDayOfMonth}.`
   })()
 
   const presetRows: VehicleExpensePreset[][] = []
@@ -118,12 +118,20 @@ export function MotoGastoSheet() {
     presetRows.push(VEHICLE_EXPENSE_PRESETS.slice(index, index + 2))
   }
 
-  useLayoutEffect(() => {
-    navigation.setOptions({
-      onAndroidBackPress: inCalendar ? () => setInCalendar(false) : undefined,
-    })
-    return () => navigation.setOptions({ onAndroidBackPress: undefined })
-  }, [inCalendar, navigation])
+  const draft = JSON.stringify([
+    selectedPresetId,
+    seguroFrequency,
+    amount,
+    title,
+    dueDate,
+    dayOfMonthText,
+  ])
+  const initial = useRef(draft)
+  const { close, prompt } = useDraftDismiss(
+    navigation,
+    !!vehicle && initial.current !== draft,
+    inCalendar ? () => setInCalendar(false) : undefined,
+  )
 
   if (vehicle === undefined) {
     return (
@@ -148,21 +156,21 @@ export function MotoGastoSheet() {
     if (savingRef.current) return
     setError(null)
     if (!Number.isFinite(amount) || amount <= 0) {
-      setError('El monto debe ser mayor a $0.')
+      setError('amount')
       return
     }
 
     let startDateISO: string
     if (preset.documentDue) {
       if (!isValidISODateInput(dueDate)) {
-        setError('Elige cuándo vence la próxima vez.')
+        setError('date')
         return
       }
       startDateISO = dueDate
     } else {
       const day = Number.parseInt(dayOfMonthText.trim(), 10)
       if (!Number.isInteger(day) || day < 1 || day > 31) {
-        setError('El día del mes debe estar entre 1 y 31.')
+        setError('day')
         return
       }
       let year = Number(todayISO.slice(0, 4))
@@ -197,44 +205,43 @@ export function MotoGastoSheet() {
       subtitle={
         inCalendar ? undefined : `${vehicle.alias} · Elige el tipo y cuánto necesitas apartar.`
       }
-      onClose={() => (inCalendar ? setInCalendar(false) : navigation.goBack())}
+      onClose={close}
+      footerPlacement={prompt ? 'fixed' : 'inline'}
       rightAction={
         inCalendar ? (
           <BackToMovement label="Volver al gasto" onPress={() => setInCalendar(false)} />
         ) : undefined
       }
       footer={
-        inCalendar ? undefined : (
-          <View layout={{ gap: spacing.sm }}>
-            <Card variant="low" padding={spacing.md}>
-              <Text
-                color={colors.onSurfaceVariant}
-                fontSize={typography.bodySm.fontSize}
-                lineHeight={typography.bodySm.lineHeight}
-              >
-                {liveSummary}
-              </Text>
-            </Card>
-            {error !== null ? (
-              <Text
-                color={colors.error}
-                fontSize={typography.bodySm.fontSize}
-                lineHeight={typography.bodySm.lineHeight}
-              >
-                {error}
-              </Text>
-            ) : null}
-            <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
-              <Button
-                title="Cancelar"
-                variant="secondary"
-                layout={{ flex: 1 }}
-                onPress={() => navigation.goBack()}
-              />
-              <Button title="Guardar" variant="primary" layout={{ flex: 1 }} onPress={handleSave} />
-            </View>
-          </View>
-        )
+        inCalendar
+          ? undefined
+          : (prompt ?? (
+              <View layout={{ gap: spacing.sm }}>
+                <Card variant="low" padding={spacing.md}>
+                  <Text
+                    color={colors.onSurfaceVariant}
+                    fontSize={typography.bodySm.fontSize}
+                    lineHeight={typography.bodySm.lineHeight}
+                  >
+                    {liveSummary}
+                  </Text>
+                </Card>
+                <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+                  <Button
+                    title="Cancelar"
+                    variant="secondary"
+                    layout={{ flex: 1 }}
+                    onPress={close}
+                  />
+                  <Button
+                    title="Guardar"
+                    variant="primary"
+                    layout={{ flex: 1 }}
+                    onPress={handleSave}
+                  />
+                </View>
+              </View>
+            ))
       }
     >
       {inCalendar ? (
@@ -244,20 +251,14 @@ export function MotoGastoSheet() {
           onMonthChange={() => setCalendarRevision((revision) => revision + 1)}
           onSelect={(date) => {
             setDueDate(date)
+            if (error === 'date') setError(null)
             setInCalendar(false)
           }}
         />
       ) : (
         <View layout={{ gap: spacing.lg }}>
           <View layout={{ gap: spacing.sm }}>
-            <Text
-              color={colors.onSurface}
-              fontSize={typography.labelMd.fontSize}
-              lineHeight={typography.labelMd.lineHeight}
-              fontWeight={typography.labelMd.fontWeight}
-            >
-              Tipo de gasto
-            </Text>
+            <FormChapter title="Tipo de gasto" />
             {presetRows.map((row) => (
               <View
                 key={row.map((item) => item.id).join('-')}
@@ -272,7 +273,10 @@ export function MotoGastoSheet() {
                       padding={spacing.md}
                       layout={{ flex: 1 }}
                       accessibilityLabel={`${item.label}. ${item.detail}${selected ? ', seleccionado' : ''}`}
-                      onPress={() => setSelectedPresetId(item.id)}
+                      onPress={() => {
+                        setSelectedPresetId(item.id)
+                        if (error !== 'amount') setError(null)
+                      }}
                     >
                       <View
                         layout={{
@@ -297,7 +301,7 @@ export function MotoGastoSheet() {
                           }}
                         >
                           <Icon
-                            name={PRESET_ICONS[item.id]}
+                            name={selected ? 'check' : PRESET_ICONS[item.id]}
                             resizeMode="contain"
                             layout={{ width: 18, height: 18 }}
                             style={{
@@ -314,7 +318,7 @@ export function MotoGastoSheet() {
                           fontWeight={typography.titleMd.fontWeight}
                           layout={{ flex: 1 }}
                         >
-                          {item.label}
+                          {item.id === 'tecno' ? 'Tecnomecánica' : item.label}
                         </Text>
                       </View>
                     </Card>
@@ -336,7 +340,16 @@ export function MotoGastoSheet() {
             ) : null}
           </View>
 
-          <MoneyInput label="Monto" value={amount} onChangeValue={setAmount} />
+          <FormChapter title="Monto y título" />
+          <MoneyInput
+            label="Monto *"
+            value={amount}
+            onChangeValue={(v) => {
+              setAmount(v)
+              if (error === 'amount') setError(null)
+            }}
+            error={error === 'amount' ? 'El monto debe ser mayor a $0.' : undefined}
+          />
 
           <TextField
             label="Título (opcional)"
@@ -345,6 +358,7 @@ export function MotoGastoSheet() {
             placeholder={preset.defaultTitle}
           />
 
+          <FormChapter title="Periodicidad" />
           {preset.documentDue ? (
             <MovementDateField
               label="¿Cuándo vence la próxima vez?"
@@ -359,11 +373,20 @@ export function MotoGastoSheet() {
             <TextField
               label="Día del mes del estimado"
               value={dayOfMonthText}
-              onChangeText={(text) => setDayOfMonthText(sanitizeDayInput(text))}
+              onChangeText={(text) => {
+                setDayOfMonthText(sanitizeDayInput(text))
+                if (error === 'day') setError(null)
+              }}
+              error={error === 'day' ? 'El día debe estar entre 1 y 31.' : undefined}
               keyboardType="numeric"
               placeholder="20"
             />
           )}
+          {error === 'date' ? (
+            <Text {...typography.bodySm} color={colors.error}>
+              Elige cuándo vence la próxima vez.
+            </Text>
+          ) : null}
 
           <Text
             color={colors.onSurfaceVariant}

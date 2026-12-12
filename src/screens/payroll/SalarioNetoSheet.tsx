@@ -92,25 +92,24 @@ export function SalarioNetoSheet() {
         <Row label="Auxilio de transporte" value={formatCOP(net.transportAllowance)} />
         <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
         <Row label="IBC (salud y pensión)" value={formatCOP(net.ibc)} />
-        <Row label="Salud (4%)" value={`-${formatCOP(net.health)}`} negative />
-        <Row label="Pensión (4%)" value={`-${formatCOP(net.pension)}`} negative />
+        {net.cappedIbc ? <Badge label="IBC topado a 25 SMMLV" tone="neutral" size="sm" /> : null}
+        <Row label="Salud (4%)" value={formatCOP(-net.health)} negative={net.health > 0} />
+        <Row label="Pensión (4%)" value={formatCOP(-net.pension)} negative={net.pension > 0} />
         <Row
-          label={`FSP (${(net.fspRate * 100).toFixed(1)}%)`}
-          value={`-${formatCOP(net.fsp)}`}
-          negative
+          label={`FSP (${Number((net.fspRate * 100).toFixed(1))
+            .toString()
+            .replace('.', ',')}%)`}
+          value={formatCOP(-net.fsp)}
+          negative={net.fsp > 0}
         />
-        {net.withholding > 0 ? (
-          <Row label="Retención en la fuente" value={`-${formatCOP(net.withholding)}`} negative />
-        ) : null}
+        <Row
+          label="Retención en la fuente"
+          value={formatCOP(-net.withholding)}
+          negative={net.withholding > 0}
+        />
         <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
         <Row label="Neto estimado" value={formatCOP(net.net)} strong />
       </Card>
-
-      {net.cappedIbc ? (
-        <Card variant="low" padding={spacing.md}>
-          <Badge label="IBC topado a 25 SMMLV" tone="neutral" size="sm" />
-        </Card>
-      ) : null}
 
       {net.withholding === 0 ? (
         <Text

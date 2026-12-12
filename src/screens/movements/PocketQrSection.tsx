@@ -5,7 +5,7 @@ import { Icon } from '../../assets/icons'
 import { Button } from '../../components/ui'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
-import { maskedPocketAccountRef } from '../../domain/pockets'
+import { isPocketQrFileNameTaken, maskedPocketAccountRef } from '../../domain/pockets'
 import type { Pocket } from '../../domain/types'
 import { useFinancialActions, useFinancialState } from '../../state/financialSelectors'
 import {
@@ -157,14 +157,16 @@ function PocketQrExpanded({
 export function PocketQrReceiveSection({ pocket }: { pocket: Pocket }) {
   const { colors, radii, spacing, typography } = useTheme()
   const { updatePocket } = useFinancialActions()
-  const { pockets } = useFinancialState()
+  const { pockets, vehicles } = useFinancialState()
   const qrState = usePocketQrImageState(pocket.qrFileName)
   const qrStillUsedElsewhere = (fileName: string | undefined) =>
     fileName !== undefined &&
-    pockets.some((other) => other.id !== pocket.id && other.qrFileName === fileName)
+    (isPocketQrFileNameTaken(pockets, fileName, pocket.id) ||
+      vehicles?.some((vehicle) => vehicle.photoFileName === fileName))
   const [expanded, setExpanded] = useState(false)
   const [confirmRemove, setConfirmRemove] = useState(false)
   const [busy, setBusy] = useState(false)
+  const working = useRef(false)
   const [copied, setCopied] = useState(false)
   const [copyError, setCopyError] = useState('')
   const [qrError, setQrError] = useState('')
@@ -207,7 +209,8 @@ export function PocketQrReceiveSection({ pocket }: { pocket: Pocket }) {
   }
 
   const attachQr = async () => {
-    if (busy) return
+    if (working.current) return
+    working.current = true
     setQrError('')
     setBusy(true)
     let newFileName: string | null = null
@@ -237,13 +240,15 @@ export function PocketQrReceiveSection({ pocket }: { pocket: Pocket }) {
       if (newFileName !== null && !adopted) await deletePocketQrFile(newFileName)
       setQrError('No se pudo adjuntar el QR. Inténtalo de nuevo.')
     } finally {
+      working.current = false
       setBusy(false)
     }
   }
 
   const removeQr = async () => {
     const oldFileName = pocket.qrFileName
-    if (oldFileName === undefined || oldFileName === '' || busy) return
+    if (oldFileName === undefined || oldFileName === '' || working.current) return
+    working.current = true
     setQrError('')
     setBusy(true)
     try {
@@ -258,6 +263,7 @@ export function PocketQrReceiveSection({ pocket }: { pocket: Pocket }) {
     } catch {
       setQrError('No se pudo quitar el QR. Inténtalo de nuevo.')
     } finally {
+      working.current = false
       setBusy(false)
     }
   }
@@ -269,14 +275,6 @@ export function PocketQrReceiveSection({ pocket }: { pocket: Pocket }) {
       layout={{ gap: spacing.md, padding: spacing.md }}
       style={{ background: colors.surfaceContainerLow, cornerRadius: radii.md }}
     >
-      <Text
-        color={colors.onSurface}
-        fontSize={typography.labelLg.fontSize}
-        lineHeight={typography.labelLg.lineHeight}
-        fontWeight="semibold"
-      >
-        Recibir transferencias
-      </Text>
       <Text
         color={colors.onSurfaceVariant}
         fontSize={typography.bodySm.fontSize}
@@ -296,7 +294,7 @@ export function PocketQrReceiveSection({ pocket }: { pocket: Pocket }) {
               fontWeight={typography.bodyMd.fontWeight}
               layout={{ flex: 1 }}
             >
-              {pocket.accountRef}
+              {maskedPocketAccountRef(pocket)}
             </Text>
             <Button
               title={copied ? 'Copiado' : 'Copiar'}

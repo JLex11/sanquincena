@@ -3,6 +3,7 @@ import { Text, View } from 'nitro-ui-renderer'
 import { useState } from 'react'
 import { Button, Card, EmptyStateCard, SheetFormLayout, TextField } from '../../components/ui'
 import { formatCOP } from '../../domain/format'
+import { calculateVacations } from '../../domain/payroll/calculate'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
 import { useFinancialActions } from '../../state/financialSelectors'
 import { usePayrollView } from '../../state/payrollSelectors'
@@ -54,7 +55,8 @@ export function VacacionesSheet() {
   })
   const [saved, setSaved] = useState(false)
 
-  if (!view.isConfigured || !calculation) {
+  const [missing, setMissing] = useState(false)
+  if (!view.isConfigured || !calculation || !view.profile) {
     return (
       <View
         layout={{ flex: 1, justifyContent: 'center', paddingHorizontal: spacing.pageMargin }}
@@ -72,9 +74,21 @@ export function VacacionesSheet() {
     )
   }
 
-  const vacations = calculation.vacations
+  const days = Number(daysText)
+  const vacations = calculateVacations({
+    monthlySalary: calculation.base.monthlySalary,
+    employmentStartISO: view.profile.employmentStartISO,
+    asOfISO: calculation.asOfISO,
+    year: calculation.currentYear,
+    takenDays: days,
+    carryoverDays: view.profile.vacationCarryoverDays,
+    parametersOverrides: view.profile.parametersOverrides,
+  })
   const save = () => {
-    const days = Math.max(0, Number.parseInt(daysText, 10) || 0)
+    if (!daysText) {
+      setMissing(true)
+      return
+    }
     setPayrollVacationTaken(calculation.currentYear, days)
     setSaved(true)
   }
@@ -85,9 +99,14 @@ export function VacacionesSheet() {
       subtitle={`${calculation.currentYear} · ${vacations.balanceDays.toFixed(1)} días disponibles`}
       onClose={() => navigation.goBack()}
       footer={
-        <View layout={{ gap: spacing.sm }}>
-          <Button title="Guardar días tomados" fullWidth onPress={save} />
-          <Button title="Cerrar" variant="ghost" fullWidth onPress={() => navigation.goBack()} />
+        <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+          <Button
+            title="Cerrar"
+            variant="ghost"
+            layout={{ flex: 1 }}
+            onPress={() => navigation.goBack()}
+          />
+          <Button title="Guardar días" layout={{ flex: 2 }} onPress={save} />
         </View>
       }
     >
@@ -104,10 +123,13 @@ export function VacacionesSheet() {
       <TextField
         label="Días hábiles tomados este año"
         value={daysText}
+        error={missing ? 'Escribe los días tomados o 0 si no has tomado ninguno.' : undefined}
+        onBeforeTextChange={(edit) => edit.proposedText.replace(/\D/g, '').slice(0, 4)}
         keyboardType="numeric"
         onChangeText={(value) => {
           setDaysText(value.replace(/[^0-9]/g, ''))
           setSaved(false)
+          setMissing(false)
         }}
         placeholder="0"
         hint="Sirve para descontar los días que ya disfrutaste. El saldo de años anteriores se ajusta en la configuración."
@@ -120,7 +142,7 @@ export function VacacionesSheet() {
           lineHeight={typography.bodySm.lineHeight}
           fontWeight={typography.bodySm.fontWeight}
         >
-          Días actualizados.
+          ✓ Días actualizados.
         </Text>
       ) : null}
 

@@ -32,14 +32,15 @@ function SummaryCell({
   const color =
     tone === 'error' ? colors.error : tone === 'primary' ? colors.primary : colors.onSurface
   return (
-    <View layout={{ flex: 1, gap: spacing.xxs }}>
-      <Text
-        color={colors.onSurfaceVariant}
-        fontSize={typography.labelSm.fontSize}
-        lineHeight={typography.labelSm.lineHeight}
-        fontWeight={typography.labelSm.fontWeight}
-        numberOfLines={1}
-      >
+    <View
+      layout={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: spacing.sm,
+      }}
+    >
+      <Text color={colors.onSurfaceVariant} {...typography.bodySm}>
         {label}
       </Text>
       <Text
@@ -47,7 +48,8 @@ function SummaryCell({
         font={fonts.tabularBold}
         fontSize={typography.titleLg.fontSize}
         lineHeight={typography.titleLg.lineHeight}
-        numberOfLines={1}
+        layout={{ flexShrink: 1 }}
+        textAlign="end"
       >
         {formatCOP(value, { signed: value < 0 })}
       </Text>
@@ -179,18 +181,18 @@ export function CierreQuincenaSheet() {
               Cómo te fue
             </Text>
             <Badge
-              label={summary.net < 0 ? 'Déficit' : 'Superávit'}
-              tone={summary.net < 0 ? 'error' : 'primary'}
+              label={summary.net < 0 ? 'Déficit' : summary.net > 0 ? 'Superávit' : 'En equilibrio'}
+              tone={summary.net < 0 ? 'error' : summary.net > 0 ? 'primary' : 'neutral'}
               size="sm"
             />
           </View>
-          <View layout={{ flexDirection: 'row', gap: spacing.md }}>
+          <View layout={{ gap: spacing.xs }}>
             <SummaryCell label="Entró" value={summary.income} tone="primary" />
             <SummaryCell label="Salió" value={-summary.expenses} />
             <SummaryCell
               label="Quedó"
               value={summary.net}
-              tone={summary.net < 0 ? 'error' : 'primary'}
+              tone={summary.net < 0 ? 'error' : summary.net > 0 ? 'primary' : undefined}
             />
           </View>
         </Card>

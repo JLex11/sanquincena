@@ -1,8 +1,16 @@
 import { useNavigation, useRoute } from 'nitro-ui-navigation'
 import { Text, View } from 'nitro-ui-renderer'
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { MoneyInput } from '../../components/MoneyInput'
-import { Badge, Button, Card, EmptyStateCard, SheetFormLayout } from '../../components/ui'
+import {
+  Badge,
+  Button,
+  Card,
+  DangerAction,
+  EmptyStateCard,
+  FormChapter,
+  SheetFormLayout,
+} from '../../components/ui'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import {
   removeSalaryChange,
@@ -19,6 +27,7 @@ import { useFinancialActions, useTodayISO } from '../../state/financialSelectors
 import { usePayrollView } from '../../state/payrollSelectors'
 import { useTheme } from '../../theme/tokens'
 import { MovementCalendar, MovementDateField } from '../movements/MovementPickers'
+import { useDraftDismiss } from '../useDraftDismiss'
 
 export function HistorialSalarialSheet() {
   const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
@@ -47,7 +56,9 @@ export function HistorialSalarialSheet() {
   const [amount, setAmount] = useState(prefillAmount ?? initialDefaults.amount)
   const [fromISO, setFromISO] = useState(prefillFromISO ?? initialDefaults.fromISO)
   const [calendarOpen, setCalendarOpen] = useState(false)
-  const [error, setError] = useState<string | undefined>()
+  const closeCalendar = useCallback(() => setCalendarOpen(false), [])
+  const { close } = useDraftDismiss(navigation, false, calendarOpen ? closeCalendar : undefined)
+  const [error, setError] = useState<{ field: 'amount' | 'date'; message: string }>()
 
   const resetToAdd = (entries: ReadonlyArray<PayrollSalaryChange>) => {
     const defaults = defaultsFor(entries)
@@ -69,12 +80,15 @@ export function HistorialSalarialSheet() {
   const save = () => {
     if (!profile) return
     if (amount <= 0) {
-      setError('Escribe un salario mayor a $0.')
+      setError({ field: 'amount', message: 'Escribe un salario mayor a $0.' })
       return
     }
     const startISO = resolution?.startDateISO ?? profile.employmentStartISO
     if (fromISO < startISO) {
-      setError(`La fecha debe ser desde tu ingreso (${formatSpanishDate(startISO, 'medium')}).`)
+      setError({
+        field: 'date',
+        message: `La fecha debe ser desde tu ingreso (${formatSpanishDate(startISO, 'medium')}).`,
+      })
       return
     }
     let next = upsertSalaryChange(historyEntries, {
@@ -128,11 +142,7 @@ export function HistorialSalarialSheet() {
   )
 
   return (
-    <SheetFormLayout
-      title="Historial de salario"
-      onClose={() => navigation.goBack()}
-      footer={footer}
-    >
+    <SheetFormLayout title="Historial de salario" onClose={close} footer={footer}>
       {calendarOpen ? (
         <MovementCalendar
           value={fromISO}
@@ -142,31 +152,13 @@ export function HistorialSalarialSheet() {
           onSelect={(value) => {
             setFromISO(value)
             setCalendarOpen(false)
-            setError(undefined)
+            if (error?.field === 'date') setError(undefined)
           }}
         />
       ) : (
         <>
-          {error ? (
-            <Text
-              color={colors.error}
-              fontSize={typography.bodySm.fontSize}
-              lineHeight={typography.bodySm.lineHeight}
-              fontWeight={typography.bodySm.fontWeight}
-            >
-              {error}
-            </Text>
-          ) : null}
-
+          <FormChapter title="Salarios registrados" />
           <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.md }}>
-            <Text
-              color={colors.onSurface}
-              fontSize={typography.titleMd.fontSize}
-              lineHeight={typography.titleMd.lineHeight}
-              fontWeight={typography.titleMd.fontWeight}
-            >
-              Salarios registrados
-            </Text>
             {entriesDesc.length === 0 ? (
               <Text
                 color={colors.onSurfaceVariant}
@@ -228,21 +220,15 @@ export function HistorialSalarialSheet() {
             ))}
           </Card>
 
+          <FormChapter title={isEditing ? 'Editar salario' : 'Agregar salario'} />
           <Card variant="low" padding={spacing.lg} layout={{ gap: spacing.md }}>
-            <Text
-              color={colors.onSurface}
-              fontSize={typography.titleMd.fontSize}
-              lineHeight={typography.titleMd.lineHeight}
-              fontWeight={typography.titleMd.fontWeight}
-            >
-              {isEditing ? 'Editar salario' : 'Agregar salario'}
-            </Text>
             <MoneyInput
               label={`Salario mensual ${salaryModeLabel}`}
               value={amount}
+              error={error?.field === 'amount' ? error.message : undefined}
               onChangeValue={(value) => {
                 setAmount(value)
-                setError(undefined)
+                if (error?.field === 'amount') setError(undefined)
               }}
               hint="Usa el mismo modo (bruto o neto) en todos los periodos"
             />
@@ -254,6 +240,11 @@ export function HistorialSalarialSheet() {
               onToggle={() => {}}
               onCalendar={() => setCalendarOpen(true)}
             />
+            {error?.field === 'date' ? (
+              <Text {...typography.bodySm} color={colors.error}>
+                {error.message}
+              </Text>
+            ) : null}
             <Text
               color={colors.onSurfaceVariant}
               fontSize={typography.bodySm.fontSize}
@@ -271,17 +262,16 @@ export function HistorialSalarialSheet() {
             {isEditing ? (
               <>
                 <Button
-                  title="Eliminar este salario"
-                  variant="destructiveGhost"
-                  fullWidth
-                  onPress={deleteEditing}
-                />
-                <Button
                   title="Cancelar edición"
                   variant="subtle"
                   size="sm"
                   layout={{ alignSelf: 'flex-start' }}
                   onPress={() => resetToAdd(historyEntries)}
+                />
+                <DangerAction
+                  key={editingFromISO}
+                  title="Eliminar este salario"
+                  onConfirm={deleteEditing}
                 />
               </>
             ) : null}

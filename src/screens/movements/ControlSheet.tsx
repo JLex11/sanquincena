@@ -1,10 +1,11 @@
 import { useNavigation } from 'nitro-ui-navigation'
 import { Text, View } from 'nitro-ui-renderer'
-import { useMemo, useState } from 'react'
-import { MoneyInput } from '../../components/MoneyInput'
+import { useMemo, useRef, useState } from 'react'
+import { MoneyInput, type MoneyInputHandle } from '../../components/MoneyInput'
 import {
   Button,
   Card,
+  FormChapter,
   ProgressBar,
   SelectField,
   type SelectOption,
@@ -12,6 +13,7 @@ import {
 } from '../../components/ui'
 import {
   buildBudgetOverview,
+  DEFAULT_BUDGET_CATEGORIES,
   monthlyExpensesByCategory,
   suggestBudgets,
 } from '../../domain/budgets'
@@ -27,6 +29,8 @@ import {
 } from '../../state/financialSelectors'
 import { useRecurrence } from '../../state/RecurrenceStore'
 import { useTheme } from '../../theme/tokens'
+import { useDraftDismiss } from '../useDraftDismiss'
+import { mergeBudgetSuggestions } from './budgetSuggestions'
 
 export function ControlSheet() {
   const navigation = useNavigation<StackNavigationProp<PlataStackParamList, 'ControlSheet'>>()
@@ -38,11 +42,29 @@ export function ControlSheet() {
   const { colors, spacing, typography } = useTheme()
 
   const suggested = useMemo(() => suggestBudgets(state, todayISO), [state, todayISO])
-  const [drafts, setDrafts] = useState<Budget[]>(() =>
-    budgets.length > 0 ? budgets.map((budget) => ({ ...budget })) : suggested,
+  const history = suggested.filter((item) => item.monthlyLimit > 0)
+  const [rows, setRows] = useState<Budget[]>(() =>
+    budgets.length > 0 ? budgets.map((budget) => ({ ...budget })) : history,
   )
+  const initial = useRef(rows)
+  const [removed, setRemoved] = useState<string[]>([])
+  const drafts = useMemo(
+    () => rows.filter((row) => !removed.includes(row.category)),
+    [rows, removed],
+  )
+  const dirty =
+    drafts.length !== initial.current.length ||
+    drafts.some(
+      (item, index) =>
+        item.category !== initial.current[index]?.category ||
+        item.monthlyLimit !== initial.current[index]?.monthlyLimit,
+    )
+  const { close, prompt } = useDraftDismiss(navigation, dirty)
+  const fields = useRef(new Map<string, MoneyInputHandle>())
+  const pendingFocus = useRef<string | null>(null)
   const [newCategory, setNewCategory] = useState('')
-  const [error, setError] = useState<string | null>(null)
+  const [submitted, setSubmitted] = useState(false)
+  const saving = useRef(false)
 
   const spentByCategory = useMemo(
     () => monthlyExpensesByCategory(state, todayISO),
@@ -71,6 +93,7 @@ export function ControlSheet() {
     const all = new Set([
       ...Object.keys(spentByCategory),
       ...suggested.map((budget) => budget.category),
+      ...DEFAULT_BUDGET_CATEGORIES,
     ])
     return [...all].filter((category) => !used.has(category))
   }, [drafts, spentByCategory, suggested])
@@ -82,87 +105,107 @@ export function ControlSheet() {
   )
 
   const updateLimit = (category: string, monthlyLimit: number) => {
-    setDrafts((prev) =>
+    setRows((prev) =>
       prev.map((budget) => (budget.category === category ? { ...budget, monthlyLimit } : budget)),
     )
   }
 
-  const addCategory = () => {
-    if (selectedNewCategory.length === 0) return
-    setDrafts((prev) => [...prev, { category: selectedNewCategory, monthlyLimit: 0 }])
+  const full = drafts.length >= 20
+  const withSuggestions = mergeBudgetSuggestions(rows, removed, history)
+  const addCategory = (category: string, focus = true) => {
+    if (!category || full) return
+    if (focus) pendingFocus.current = category
+    setRemoved((prev) => prev.filter((name) => name !== category))
+    setRows((prev) =>
+      prev.some((item) => item.category === category)
+        ? prev
+        : [...prev, { category, monthlyLimit: 0 }],
+    )
     setNewCategory('')
   }
 
+  const missing = drafts.filter((item) => item.monthlyLimit <= 0)
+  const ratio = overview.totalLimit > 0 ? overview.totalSpent / overview.totalLimit : 0
   const save = () => {
-    setError(null)
-    const toSave = drafts.filter((budget) => budget.monthlyLimit > 0)
-    if (toSave.length === 0) {
-      setError('Ponle un límite a al menos un sobre.')
+    if (saving.current) return
+    setSubmitted(true)
+    if (missing[0]) {
+      fields.current.get(missing[0].category)?.focus()
       return
     }
-    setBudgets(toSave)
+    if (!drafts.length) return
+    saving.current = true
+    setBudgets(drafts)
     navigation.goBack()
   }
 
   return (
     <SheetFormLayout
       title="Sobres y suscripciones"
-      subtitle="Cuánto puedes gastar en cada categoría y qué cobros se repiten."
-      onClose={() => navigation.goBack()}
+      subtitle={
+        overview.totalLimit > 0
+          ? `Este mes · ${formatCOP(overview.totalSpent)} de ${formatCOP(overview.totalLimit)} · ${Math.round(100 * ratio)}%`
+          : 'Define cuánto quieres gastar al mes por categoría.'
+      }
+      onClose={close}
+      fitToContent={false}
+      footerPlacement="fixed"
       footer={
-        <View layout={{ gap: spacing.sm }}>
-          {error !== null ? (
-            <Text
-              color={colors.error}
-              fontSize={typography.bodySm.fontSize}
-              lineHeight={typography.bodySm.lineHeight}
-            >
-              {error}
-            </Text>
-          ) : null}
+        prompt ?? (
           <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
-            <Button
-              title="Cerrar"
-              variant="secondary"
-              layout={{ flex: 1 }}
-              onPress={() => navigation.goBack()}
-            />
+            <Button title="Cerrar" variant="secondary" onPress={close} />
             <Button title="Guardar sobres" variant="primary" layout={{ flex: 1 }} onPress={save} />
           </View>
-        </View>
+        )
       }
     >
       <View layout={{ gap: spacing.lg }}>
         <View layout={{ gap: spacing.sm }}>
-          <View
-            layout={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: spacing.sm,
-            }}
-          >
-            <Text
-              color={colors.onSurface}
-              fontSize={typography.titleLg.fontSize}
-              lineHeight={typography.titleLg.lineHeight}
-              fontWeight={typography.titleLg.fontWeight}
-            >
-              Sobres del mes
+          {overview.totalLimit > 0 ? (
+            <ProgressBar value={ratio} tone={ratio > 1 ? 'error' : 'primary'} />
+          ) : null}
+          {submitted && (!drafts.length || missing.length > 0) ? (
+            <Text {...typography.bodySm} color={colors.error}>
+              {!drafts.length
+                ? 'Agrega al menos un sobre.'
+                : `Falta definir el límite de ${missing.map((item) => item.category).join(', ')}.`}
             </Text>
+          ) : null}
+          <FormChapter title="Sobres del mes" />
+          {withSuggestions !== rows ? (
             <Button
               title="Sugerir desde mi historial"
               variant="ghost"
               size="sm"
-              onPress={() => {
-                setDrafts(suggestBudgets(state, todayISO))
-                setError(null)
-              }}
+              onPress={() => setRows(withSuggestions)}
             />
-          </View>
+          ) : history.length === 0 ? (
+            <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+              Con más historial de gastos podremos sugerirte límites.
+            </Text>
+          ) : null}
 
-          {drafts.map((budget, index) => {
-            const progress = overview.items[index]
+          {rows.map((budget) => {
+            if (removed.includes(budget.category))
+              return (
+                <Card
+                  key={budget.category}
+                  variant="low"
+                  padding={spacing.md}
+                  layout={{ flexDirection: 'row', gap: spacing.sm, alignItems: 'center' }}
+                >
+                  <Text {...typography.bodyMd} color={colors.onSurfaceVariant} layout={{ flex: 1 }}>
+                    {budget.category}
+                  </Text>
+                  <Button
+                    title="Deshacer"
+                    variant="ghost"
+                    disabled={full}
+                    onPress={() => addCategory(budget.category, false)}
+                  />
+                </Card>
+              )
+            const progress = overview.items.find((item) => item.category === budget.category)
             const limit = budget.monthlyLimit
             const spent = progress?.spent ?? 0
             const over = limit > 0 && spent > limit
@@ -195,9 +238,7 @@ export function ControlSheet() {
                     title="Quitar"
                     variant="ghost"
                     size="sm"
-                    onPress={() =>
-                      setDrafts((prev) => prev.filter((item) => item.category !== budget.category))
-                    }
+                    onPress={() => setRemoved((prev) => [...prev, budget.category])}
                   />
                 </View>
                 <ProgressBar
@@ -214,36 +255,52 @@ export function ControlSheet() {
                     : `Gastado ${formatCOP(spent)} · sin límite`}
                 </Text>
                 <MoneyInput
+                  ref={(input) => {
+                    if (!input) {
+                      fields.current.delete(budget.category)
+                      return
+                    }
+                    fields.current.set(budget.category, input)
+                    if (pendingFocus.current === budget.category) {
+                      pendingFocus.current = null
+                      input.focus()
+                    }
+                  }}
                   label={`Límite de ${budget.category}`}
                   value={budget.monthlyLimit}
+                  initialEmptyIfZero
+                  error={
+                    submitted && limit <= 0 ? `Ponle un límite a ${budget.category}.` : undefined
+                  }
                   onChangeValue={(value) => updateLimit(budget.category, value)}
                 />
               </Card>
             )
           })}
 
-          {categoryOptions.length > 0 ? (
+          {full ? (
+            <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+              Puedes tener hasta 20 sobres.
+            </Text>
+          ) : categoryOptions.length > 0 ? (
             <View layout={{ gap: spacing.sm }}>
               <SelectField
-                label="Agregar otra categoría"
+                label={drafts.length ? 'Agregar otra categoría' : 'Categoría'}
                 options={categoryOptions}
                 value={selectedNewCategory}
                 onChange={setNewCategory}
               />
-              <Button title="Agregar sobre" variant="secondary" size="sm" onPress={addCategory} />
+              <Button
+                title="Agregar sobre"
+                variant="secondary"
+                onPress={() => addCategory(selectedNewCategory)}
+              />
             </View>
           ) : null}
         </View>
 
         <View layout={{ gap: spacing.sm }}>
-          <Text
-            color={colors.onSurface}
-            fontSize={typography.titleLg.fontSize}
-            lineHeight={typography.titleLg.lineHeight}
-            fontWeight={typography.titleLg.fontWeight}
-          >
-            Suscripciones detectadas
-          </Text>
+          <FormChapter title="Suscripciones detectadas" />
           {subscriptions.length === 0 ? (
             <Card variant="low" padding={spacing.lg}>
               <Text
@@ -251,8 +308,7 @@ export function ControlSheet() {
                 fontSize={typography.bodySm.fontSize}
                 lineHeight={typography.bodySm.lineHeight}
               >
-                Aún no detectamos cobros recurrentes. Con más movimientos registrados aparecerán
-                aquí.
+                Aquí verás los cobros que se repiten.
               </Text>
             </Card>
           ) : (
@@ -312,7 +368,7 @@ export function ControlSheet() {
                 fontSize={typography.labelSm.fontSize}
                 lineHeight={typography.labelSm.lineHeight}
               >
-                Detectadas desde tus movimientos. Revisa si sigues usando cada una.
+                Revisa si aún usas estas suscripciones.
               </Text>
             </Card>
           )}
@@ -320,43 +376,16 @@ export function ControlSheet() {
 
         {overview.unbudgeted.length > 0 ? (
           <View layout={{ gap: spacing.sm }}>
-            <Text
-              color={colors.onSurface}
-              fontSize={typography.titleMd.fontSize}
-              lineHeight={typography.titleMd.lineHeight}
-              fontWeight={typography.titleMd.fontWeight}
-            >
-              Sin sobre
-            </Text>
+            <FormChapter title="Sin sobre" />
             {overview.unbudgeted.map((item) => (
-              <View
+              <Button
                 key={item.category}
-                layout={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: spacing.sm,
-                }}
-              >
-                <Text
-                  color={colors.onSurfaceVariant}
-                  fontSize={typography.bodySm.fontSize}
-                  lineHeight={typography.bodySm.lineHeight}
-                  numberOfLines={1}
-                  layout={{ flex: 1 }}
-                >
-                  {item.category}
-                </Text>
-                <Text
-                  color={colors.onSurface}
-                  fontSize={typography.bodySm.fontSize}
-                  lineHeight={typography.bodySm.lineHeight}
-                  fontWeight="semibold"
-                  numberOfLines={1}
-                >
-                  {formatCOP(item.amount)}
-                </Text>
-              </View>
+                variant="tonal"
+                title={`+ ${item.category} · ${formatCOP(item.amount)}`}
+                accessibilityLabel={`Agregar sobre de ${item.category}, gastado ${formatCOP(item.amount)}`}
+                disabled={full}
+                onPress={() => addCategory(item.category)}
+              />
             ))}
           </View>
         ) : null}

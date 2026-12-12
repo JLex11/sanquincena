@@ -1,9 +1,11 @@
-import { Text, View } from 'nitro-ui-renderer'
+import { Text, type TextInputRef, View } from 'nitro-ui-renderer'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../assets/icons'
 import {
   Button,
+  Card,
   type FieldQuickAction,
+  FormChapter,
   SelectField,
   SheetFormLayout,
   sanitizeDecimalInput,
@@ -12,11 +14,14 @@ import {
 import { formatCOP } from '../../domain/format'
 import {
   activePockets,
+  isPocketNameTaken,
+  isPocketQrFileNameTaken,
   MAX_POCKET_NAME_LENGTH,
   maskedPocketAccountRef,
   normalizePocketAccountRef,
   OPERATING_POCKET_ID,
   validatePocketAccountRef,
+  validatePocketName,
 } from '../../domain/pockets'
 import type { PocketId } from '../../domain/types'
 import type {
@@ -71,13 +76,16 @@ export function ConfigurarBolsilloSheet({
   const initialAccountRef = pocket?.accountRef ?? ''
 
   const [name, setName] = useState(initialName)
+  const nameInput = useRef<TextInputRef | null>(null)
+  const accountInput = useRef<TextInputRef | null>(null)
+  const rateInput = useRef<TextInputRef | null>(null)
+  const [nameTouched, setNameTouched] = useState(false)
   const [rate, setRate] = useState(initialRate)
   const [rateError, setRateError] = useState('')
   const [accountRef, setAccountRef] = useState(initialAccountRef)
   const [accountRefError, setAccountRefError] = useState('')
   const [saveError, setSaveError] = useState('')
   const [archiveError, setArchiveError] = useState('')
-  const [, setQuickOpen] = useState(false)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const [confirmArchive, setConfirmArchive] = useState(false)
   const [archiveBalanceTo, setArchiveBalanceTo] = useState<PocketId>(OPERATING_POCKET_ID)
@@ -87,6 +95,11 @@ export function ConfigurarBolsilloSheet({
   const parsedRate = parseRate(rate)
   const initialParsedRate = parseRate(initialRate)
   const nameDirty = name !== initialName
+  const nameError =
+    validatePocketName(name) ??
+    (isPocketNameTaken(state.pockets, name, pocketId)
+      ? 'Ya existe un bolsillo con ese nombre.'
+      : undefined)
   const rateDirty =
     !isSystem && (parsedRate === null ? rate !== initialRate : parsedRate !== initialParsedRate)
   const normalizedAccountRef = normalizePocketAccountRef(accountRef)
@@ -157,16 +170,23 @@ export function ConfigurarBolsilloSheet({
       setSaveError('El bolsillo ya no está disponible.')
       return
     }
-    if (parsedRate === null) {
-      setRateError('Ingresa una tasa entre 0 y 1.000 %.')
+    if (nameError) {
+      setNameTouched(true)
+      nameInput.current?.focus()
       return
     }
     if (normalizedAccountRef !== '') {
       const validationError = validatePocketAccountRef(normalizedAccountRef)
       if (validationError !== null) {
         setAccountRefError(validationError)
+        accountInput.current?.focus()
         return
       }
+    }
+    if (parsedRate === null) {
+      setRateError('Ingresa una tasa entre 0 y 1.000 %.')
+      rateInput.current?.focus()
+      return
     }
     saving.current = true
     try {
@@ -175,6 +195,7 @@ export function ConfigurarBolsilloSheet({
           ? updatePocket(pocket.id, {
               name,
               accountRef: normalizedAccountRef,
+              ...(qrWillBeCleared ? { qrFileName: '' } : {}),
               ...(isSystem ? {} : { rateEA: parsedRate / 100 }),
             })
           : createPocket({
@@ -187,8 +208,12 @@ export function ConfigurarBolsilloSheet({
         saving.current = false
         return
       }
-      if (qrWillBeCleared && pocket?.qrFileName) {
-        updatePocket(pocket.id, { qrFileName: '' })
+      if (
+        qrWillBeCleared &&
+        pocket?.qrFileName &&
+        !isPocketQrFileNameTaken(state.pockets, pocket.qrFileName, pocket.id) &&
+        !state.vehicles?.some((vehicle) => vehicle.photoFileName === pocket.qrFileName)
+      ) {
         void deletePocketQrFile(pocket.qrFileName)
       }
       navigation.goBack()
@@ -272,12 +297,14 @@ export function ConfigurarBolsilloSheet({
             lineHeight={typography.bodyMd.lineHeight}
             fontWeight={typography.bodyMd.fontWeight}
           >
-            Los cambios aún no se han guardado.
+            {isEdit
+              ? 'Se perderán tus cambios pendientes. Los cambios del QR ya guardados no se revierten.'
+              : 'Los cambios aún no se han guardado.'}
           </Text>
           <Button title="Seguir editando" fullWidth onPress={() => setConfirmDiscard(false)} />
           <Button
-            title="Descartar cambios"
-            variant="subtle"
+            title="Descartar"
+            variant="destructive"
             fullWidth
             onPress={() => navigation.goBack()}
           />
@@ -302,7 +329,7 @@ export function ConfigurarBolsilloSheet({
             lineHeight={typography.bodyMd.lineHeight}
             fontWeight={typography.bodyMd.fontWeight}
           >
-            {`${pocket.name} dejará de aparecer en tus bolsillos y en los selectores.`}
+            {`Ya no podrás elegir ${pocket.name} para nuevos movimientos.`}
           </Text>
 
           {pocket.balance !== 0 ? (
@@ -343,12 +370,12 @@ export function ConfigurarBolsilloSheet({
                 fontWeight={typography.bodyMd.fontWeight}
               >
                 {activeRules.length === 1
-                  ? '1 regla activa apunta a este bolsillo.'
-                  : `${activeRules.length} reglas activas apuntan a este bolsillo.`}
+                  ? 'Un movimiento usa este bolsillo.'
+                  : `${activeRules.length} movimientos usan este bolsillo.`}
               </Text>
               <SelectField<PocketId>
-                label="Reasignar reglas a"
-                accessibilityLabel="Bolsillo que recibe las reglas"
+                label="Nuevo bolsillo para estos movimientos"
+                accessibilityLabel="Bolsillo para estos movimientos"
                 options={otherPocketOptions}
                 value={archiveRulesTo}
                 onChange={setArchiveRulesTo}
@@ -428,26 +455,33 @@ export function ConfigurarBolsilloSheet({
             </View>
           </View>
 
+          <FormChapter title="Nombre y cuenta" />
           <TextField
             label="Nombre"
+            inputRef={nameInput}
+            error={nameTouched ? nameError : undefined}
+            hint={
+              name.trim().length === MAX_POCKET_NAME_LENGTH
+                ? `Máximo ${MAX_POCKET_NAME_LENGTH} caracteres.`
+                : undefined
+            }
             value={name}
             placeholder="Ej. Ahorro para viaje"
             accessibilityLabel="Nombre del bolsillo"
-            onBeforeTextChange={(edit) =>
-              edit.proposedText.length <= MAX_POCKET_NAME_LENGTH ? edit.proposedText : edit.text
-            }
             onChangeText={(value) => {
               setName(value)
+              setNameTouched(true)
               setSaveError('')
             }}
           />
 
           <TextField
             label="Cuenta, número Nequi o llave"
+            inputRef={accountInput}
             value={accountRef}
-            placeholder="Ej. 03012345678, 3001234567 o tu llave Bre-B"
+            placeholder="Ej. 3001234567 o tu llave Bre-B"
             accessibilityLabel="Cuenta, número Nequi o llave"
-            hint="Opcional. Sirve para identificar tus movimientos y copiarlo al transferir entre tus cuentas. Se guarda completo y se muestra enmascarado."
+            hint="Opcional. Se guarda completo, pero al transferir solo verás una parte."
             error={accountRefError}
             onChangeText={(value) => {
               setAccountRef(value)
@@ -456,17 +490,14 @@ export function ConfigurarBolsilloSheet({
             }}
           />
           {qrWillBeCleared ? (
-            <Text
-              color={colors.onSurfaceVariant}
-              fontSize={typography.bodySm.fontSize}
-              lineHeight={typography.bodySm.lineHeight}
-              fontWeight={typography.bodySm.fontWeight}
-            >
-              Al guardar el nuevo número se quitará el QR guardado, porque puede corresponder a la
-              referencia anterior.
-            </Text>
+            <Card variant="warning" padding={spacing.md}>
+              <Text {...typography.bodySm} color={colors.onWarningContainer}>
+                Al guardar se quitará el QR de la cuenta anterior.
+              </Text>
+            </Card>
           ) : null}
 
+          <FormChapter title="Rendimiento" />
           {isSystem ? (
             <>
               <View
@@ -509,8 +540,9 @@ export function ConfigurarBolsilloSheet({
             <>
               <TextField
                 label="Tasa efectiva anual"
+                inputRef={rateInput}
                 value={rate}
-                placeholder="Ej. 10.5"
+                placeholder="Ej. 10,5"
                 keyboardType="decimal"
                 suffix="% E.A."
                 accessibilityLabel="Tasa efectiva anual en porcentaje"
@@ -524,7 +556,6 @@ export function ConfigurarBolsilloSheet({
                 }}
                 quickActions={quickActions}
                 compactQuickActions
-                onQuickActionsOpenChange={setQuickOpen}
                 error={rateError}
               />
               <Text
@@ -537,8 +568,6 @@ export function ConfigurarBolsilloSheet({
               </Text>
             </>
           )}
-
-          {isEdit && pocket ? <PocketQrReceiveSection pocket={pocket} /> : null}
 
           {isEdit && !isSystem && estimatedAnnualYield !== null ? (
             <View
@@ -577,7 +606,7 @@ export function ConfigurarBolsilloSheet({
                 lineHeight={typography.bodySm.lineHeight}
                 fontWeight={typography.bodySm.fontWeight}
               >
-                Si mantienes este saldo durante un año.
+                Si mantienes este saldo.
               </Text>
               {balance <= 0 || parsedRate === 0 ? (
                 <Text
@@ -594,6 +623,22 @@ export function ConfigurarBolsilloSheet({
             </View>
           ) : null}
 
+          {isEdit && pocket ? (
+            <>
+              <FormChapter title="Recibir transferencias" />
+              <PocketQrReceiveSection pocket={pocket} />
+            </>
+          ) : null}
+          {isEdit && !isSystem ? (
+            <View layout={{ gap: spacing.sm }}>
+              <Button
+                title="Archivar bolsillo"
+                variant="destructiveGhost"
+                fullWidth
+                onPress={startArchive}
+              />
+            </View>
+          ) : null}
           {saveError ? (
             <Text
               color={colors.error}
@@ -611,15 +656,6 @@ export function ConfigurarBolsilloSheet({
             disabled={isEdit && !dirty}
             onPress={save}
           />
-
-          {isEdit && !isSystem ? (
-            <Button
-              title="Archivar bolsillo"
-              variant="destructiveGhost"
-              fullWidth
-              onPress={startArchive}
-            />
-          ) : null}
         </>
       )}
     </SheetFormLayout>

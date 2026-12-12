@@ -1,14 +1,21 @@
 import { useNavigation } from 'nitro-ui-navigation'
 import { Image, Text, View } from 'nitro-ui-renderer'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Icon } from '../../assets/icons'
-import { Button, isValidISODateInput, SheetFormLayout, TextField } from '../../components/ui'
+import {
+  Button,
+  FormChapter,
+  isValidISODateInput,
+  SheetFormLayout,
+  TextField,
+} from '../../components/ui'
 import { normalizePlate } from '../../domain/vehicles'
 import type { PlanStackParamList, StackNavigationProp } from '../../navigation/types'
 import { useActiveVehicle, useFinancialActions, useTodayISO } from '../../state/financialSelectors'
 import { deletePocketQrFile, pickPocketQrFileName } from '../../state/pocketQrFiles'
 import { useTheme } from '../../theme/tokens'
 import { BackToMovement, MovementCalendar, MovementDateField } from '../movements/MovementPickers'
+import { useDraftDismiss } from '../useDraftDismiss'
 import { useVehiclePhotoImageState } from './useVehiclePhotoImage'
 
 type CalendarField = 'purchase' | 'license'
@@ -34,7 +41,13 @@ export function MotoFormSheet() {
   const [photoError, setPhotoError] = useState<string | null>(null)
   const [pickingPhoto, setPickingPhoto] = useState(false)
   const [kmError, setKmError] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<{
+    field: 'year' | 'cc' | 'purchase' | 'license' | 'vehicle'
+    message: string
+  } | null>(null)
+  const clearError = (field: NonNullable<typeof error>['field']) => {
+    if (error?.field === field) setError(null)
+  }
   const [calendarField, setCalendarField] = useState<CalendarField | null>(null)
   const [openDateActions, setOpenDateActions] = useState<CalendarField | null>(null)
   const [, setCalendarRevision] = useState(0)
@@ -59,25 +72,26 @@ export function MotoFormSheet() {
     }
   }, [])
 
-  useLayoutEffect(() => {
-    const closeToForm = () => {
-      discardTransientPhoto()
-      navigation.goBack()
-    }
-    navigation.setOptions({
-      onAndroidBackPress: calendarField === null ? closeToForm : () => setCalendarField(null),
-      onSheetDismissAttempt: calendarField === null ? closeToForm : () => setCalendarField(null),
-    })
-    return () =>
-      navigation.setOptions({ onAndroidBackPress: undefined, onSheetDismissAttempt: undefined })
-  }, [calendarField, navigation, discardTransientPhoto])
-
+  const draft = JSON.stringify([
+    alias,
+    brand,
+    model,
+    yearText,
+    plate,
+    engineCcText,
+    currentKmText,
+    color,
+    purchaseDate,
+    licenseExpiry,
+    photoFileName,
+  ])
+  const initial = useRef(draft)
+  const { close, prompt } = useDraftDismiss(
+    navigation,
+    draft !== initial.current,
+    inCalendar ? () => setCalendarField(null) : undefined,
+  )
   useEffect(() => () => discardTransientPhoto(), [discardTransientPhoto])
-
-  const handleCancel = () => {
-    discardTransientPhoto()
-    navigation.goBack()
-  }
 
   const pickPhoto = async () => {
     if (pickingPhoto) return
@@ -117,12 +131,12 @@ export function MotoFormSheet() {
     let year: number | undefined
     if (trimmedYear !== '') {
       if (!/^\d+$/.test(trimmedYear)) {
-        setError('El año debe estar entre 1980 y 2100.')
+        setError({ field: 'year', message: 'El año debe estar entre 1980 y 2100.' })
         return
       }
       year = Number.parseInt(trimmedYear, 10)
       if (!Number.isInteger(year) || year < 1980 || year > 2100) {
-        setError('El año debe estar entre 1980 y 2100.')
+        setError({ field: 'year', message: 'El año debe estar entre 1980 y 2100.' })
         return
       }
     }
@@ -130,12 +144,12 @@ export function MotoFormSheet() {
     let engineCc: number | undefined
     if (trimmedCc !== '') {
       if (!/^\d+$/.test(trimmedCc)) {
-        setError('El cilindraje no es válido.')
+        setError({ field: 'cc', message: 'El cilindraje no es válido.' })
         return
       }
       engineCc = Number.parseInt(trimmedCc, 10)
       if (!Number.isFinite(engineCc) || engineCc <= 0 || engineCc > 10000) {
-        setError('El cilindraje no es válido.')
+        setError({ field: 'cc', message: 'El cilindraje no es válido.' })
         return
       }
     }
@@ -153,11 +167,17 @@ export function MotoFormSheet() {
       }
     }
     if (purchaseDate !== '' && !isValidISODateInput(purchaseDate)) {
-      setError('La fecha de compra debe tener el formato AAAA-MM-DD.')
+      setError({
+        field: 'purchase',
+        message: 'La fecha de compra debe tener el formato AAAA-MM-DD.',
+      })
       return
     }
     if (licenseExpiry !== '' && !isValidISODateInput(licenseExpiry)) {
-      setError('La fecha de vencimiento de la licencia debe tener el formato AAAA-MM-DD.')
+      setError({
+        field: 'license',
+        message: 'La fecha de vencimiento de la licencia debe tener el formato AAAA-MM-DD.',
+      })
       return
     }
 
@@ -179,7 +199,7 @@ export function MotoFormSheet() {
     })
     if (!result.ok) {
       savingRef.current = false
-      setError(result.error)
+      setError({ field: 'vehicle', message: result.error })
       return
     }
     if (existing?.photoFileName !== undefined && existing.photoFileName !== photoFileName) {
@@ -203,40 +223,35 @@ export function MotoFormSheet() {
             ? 'Ajusta los datos de tu moto.'
             : 'Cuéntanos lo básico de tu moto y luego agrega sus gastos.'
       }
-      onClose={() => (inCalendar ? setCalendarField(null) : handleCancel())}
+      onClose={close}
+      footerPlacement={prompt ? 'fixed' : 'inline'}
       rightAction={
         inCalendar ? (
           <BackToMovement label="Volver a la moto" onPress={() => setCalendarField(null)} />
         ) : undefined
       }
       footer={
-        inCalendar ? undefined : (
-          <View layout={{ gap: spacing.sm }}>
-            {error !== null ? (
-              <Text
-                color={colors.error}
-                fontSize={typography.bodySm.fontSize}
-                lineHeight={typography.bodySm.lineHeight}
-              >
-                {error}
-              </Text>
-            ) : null}
-            <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
-              <Button
-                title="Cancelar"
-                variant="secondary"
-                layout={{ flex: 1 }}
-                onPress={handleCancel}
-              />
-              <Button
-                title={existing !== undefined ? 'Guardar cambios' : 'Guardar'}
-                variant="primary"
-                layout={{ flex: 1 }}
-                onPress={handleSave}
-              />
-            </View>
-          </View>
-        )
+        inCalendar
+          ? undefined
+          : (prompt ?? (
+              <View layout={{ gap: spacing.sm }}>
+                <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+                  <Button
+                    title="Cancelar"
+                    variant="secondary"
+                    layout={{ flex: 1 }}
+                    onPress={close}
+                  />
+                  <Button
+                    title={existing !== undefined ? 'Guardar cambios' : 'Guardar'}
+                    variant="primary"
+                    layout={{ flex: 1 }}
+                    onPress={handleSave}
+                    disabled={pickingPhoto}
+                  />
+                </View>
+              </View>
+            ))
       }
     >
       {inCalendar ? (
@@ -245,6 +260,7 @@ export function MotoFormSheet() {
           today={todayISO}
           onMonthChange={() => setCalendarRevision((revision) => revision + 1)}
           onSelect={(date) => {
+            if (calendarField) clearError(calendarField)
             if (calendarField === 'license') {
               setLicenseExpiry(date)
             } else {
@@ -295,6 +311,11 @@ export function MotoFormSheet() {
                 />
               ) : null}
             </View>
+            {photoFileName && photoFileName !== existingPhotoRef.current ? (
+              <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+                Si descartas los cambios, se eliminará la foto nueva.
+              </Text>
+            ) : null}
             {photoError !== null ? (
               <Text
                 color={colors.error}
@@ -308,14 +329,12 @@ export function MotoFormSheet() {
           </View>
 
           <View layout={{ gap: spacing.md }}>
-            <Text
-              color={colors.onSurfaceVariant}
-              fontSize={typography.labelMd.fontSize}
-              lineHeight={typography.labelMd.lineHeight}
-              fontWeight={typography.labelMd.fontWeight}
-            >
-              Datos de la moto
-            </Text>
+            <FormChapter title="Datos de la moto" />
+            {error?.field === 'vehicle' ? (
+              <Text {...typography.bodySm} color={colors.error}>
+                {error.message}
+              </Text>
+            ) : null}
             <TextField
               label="Nombre"
               value={alias}
@@ -370,7 +389,11 @@ export function MotoFormSheet() {
               <TextField
                 label="Año"
                 value={yearText}
-                onChangeText={setYearText}
+                error={error?.field === 'year' ? error.message : undefined}
+                onChangeText={(v) => {
+                  clearError('year')
+                  setYearText(v)
+                }}
                 keyboardType="numeric"
                 placeholder="Ej. 2022"
                 layout={{ flex: 1 }}
@@ -380,7 +403,11 @@ export function MotoFormSheet() {
               <TextField
                 label="Cilindraje cc"
                 value={engineCcText}
-                onChangeText={setEngineCcText}
+                error={error?.field === 'cc' ? error.message : undefined}
+                onChangeText={(v) => {
+                  clearError('cc')
+                  setEngineCcText(v)
+                }}
                 keyboardType="numeric"
                 placeholder="Ej. 160"
                 layout={{ flex: 1 }}
@@ -407,18 +434,12 @@ export function MotoFormSheet() {
           </View>
 
           <View layout={{ gap: spacing.md }}>
-            <Text
-              color={colors.onSurfaceVariant}
-              fontSize={typography.labelMd.fontSize}
-              lineHeight={typography.labelMd.lineHeight}
-              fontWeight={typography.labelMd.fontWeight}
-            >
-              Fechas (opcional)
-            </Text>
+            <FormChapter title="Fechas (opcional)" />
             <MovementDateField
               label="Fecha de compra (opcional)"
               value={purchaseDate}
               placeholder="Sin fecha de compra"
+              error={error?.field === 'purchase' ? error.message : undefined}
               hint="Puedes dejarla vacía."
               actions={
                 purchaseDate
@@ -438,7 +459,8 @@ export function MotoFormSheet() {
               label="Vencimiento de la licencia (opcional)"
               value={licenseExpiry}
               placeholder="Sin fecha de licencia"
-              hint="Solo informativo: no crea ningún gasto."
+              error={error?.field === 'license' ? error.message : undefined}
+              hint="Solo informativo. No crea ningún gasto."
               actions={
                 licenseExpiry
                   ? [

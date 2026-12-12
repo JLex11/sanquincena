@@ -1,8 +1,8 @@
 import { BackupFiles } from 'app-backupfiles'
-import { Text, View } from 'nitro-ui-renderer'
-import { useRef, useState } from 'react'
+import { Text, type TextInputRef, View } from 'nitro-ui-renderer'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { describeBackupFileError } from '../../components/backupError'
-import { Button, Card, SheetFormLayout, TextField } from '../../components/ui'
+import { Button, Card, FormChapter, SheetFormLayout, TextField } from '../../components/ui'
 import { exportBackupJson, importBackupJson } from '../../domain/backup'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
 import {
@@ -32,9 +32,41 @@ export function RespaldoJsonSheet({
   const [json, setJson] = useState('')
   const [message, setMessage] = useState('')
   const [error, setError] = useState(false)
-  const [confirmation, setConfirmation] = useState<'import' | 'reset' | 'sample' | null>(null)
+  const [confirmation, setConfirmation] = useState<'import' | 'manual' | 'reset' | 'sample' | null>(
+    null,
+  )
+  const [selected, setSelected] = useState('')
+  const [edited, setEdited] = useState(false)
+  const [leaving, setLeaving] = useState(false)
+  const [section, setSection] = useState<'file' | 'manual' | 'recovery' | 'danger'>('file')
+  const inputRef = useRef<TextInputRef | null>(null)
+  const locked = useRef(false)
   const [showManualJson, setShowManualJson] = useState(false)
   const [busy, setBusy] = useState(false)
+  const close = useCallback(() => {
+    if (locked.current) return
+    if (edited) setLeaving((prev) => !prev)
+    else navigation.goBack()
+  }, [edited, navigation])
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      onAndroidBackPress: close,
+      onSheetDismissAttempt: edited || busy ? close : undefined,
+    })
+    return () =>
+      navigation.setOptions({ onAndroidBackPress: undefined, onSheetDismissAttempt: undefined })
+  }, [navigation, edited, busy, close])
+
+  const startFileAction = (source: 'file' | 'recovery') => {
+    if (locked.current) return false
+    locked.current = true
+    inputRef.current?.blur()
+    setMessage('')
+    setSection(source)
+    setBusy(true)
+    setConfirmation(null)
+    return true
+  }
 
   const getFiles = () => {
     if (files.current === null) files.current = new BackupFiles()
@@ -42,8 +74,7 @@ export function RespaldoJsonSheet({
   }
 
   const exportFile = async () => {
-    setBusy(true)
-    setConfirmation(null)
+    if (!startFileAction('file')) return
     try {
       const saved = await getFiles().exportJson(exportBackupJson(state, preferences))
       setError(false)
@@ -52,13 +83,14 @@ export function RespaldoJsonSheet({
       setError(true)
       setMessage(describeBackupFileError(cause, 'write'))
     } finally {
+      locked.current = false
       setBusy(false)
     }
   }
 
   const selectFile = async () => {
-    setBusy(true)
-    setConfirmation(null)
+    if (!startFileAction('file')) return
+    setSelected('')
     try {
       const content = await getFiles().importJson()
       if (content === '') {
@@ -72,21 +104,21 @@ export function RespaldoJsonSheet({
         setMessage(parsed.error)
         return
       }
-      setJson(content)
+      setSelected(content)
       setError(false)
-      setMessage('Archivo válido listo. Pulsa "Importar respaldo" para restaurarlo.')
+      setMessage('El archivo está listo para restaurar.')
     } catch (cause) {
       setError(true)
       setMessage(describeBackupFileError(cause, 'read'))
     } finally {
+      locked.current = false
       setBusy(false)
     }
   }
 
   const rescueFile = async () => {
     if (recoveryRawJson === undefined) return
-    setBusy(true)
-    setConfirmation(null)
+    if (!startFileAction('recovery')) return
     try {
       const saved = await getFiles().exportJson(recoveryRawJson)
       setError(false)
@@ -99,11 +131,13 @@ export function RespaldoJsonSheet({
       setError(true)
       setMessage(describeBackupFileError(cause, 'write'))
     } finally {
+      locked.current = false
       setBusy(false)
     }
   }
 
   const generate = () => {
+    setSection('manual')
     const output = exportBackupJson(state, preferences)
     setShowManualJson(true)
     setJson(output)
@@ -112,51 +146,50 @@ export function RespaldoJsonSheet({
     setConfirmation(null)
   }
 
-  const run = (action: 'import' | 'reset' | 'sample') => {
-    if (action === 'import') {
-      const valid = importBackupJson(json)
-      if (!valid.ok) {
-        setError(true)
-        setMessage(valid.error)
-        setConfirmation(null)
-        return
-      }
+  const run = (action: 'import' | 'manual' | 'reset' | 'sample') => {
+    if (locked.current) return
+    const importing = action === 'import' || action === 'manual'
+    const content = action === 'manual' ? json : selected
+    setSection(action === 'manual' ? 'manual' : action === 'import' ? 'file' : 'danger')
+    const parsed = importing ? importBackupJson(content) : undefined
+    if (parsed && !parsed.ok) {
+      setError(true)
+      setMessage(parsed.error)
+      setConfirmation(null)
+      return
     }
     if (confirmation !== action) {
       setConfirmation(action)
       setError(false)
-      setMessage('Esta acción reemplazará los datos actuales. Confirma para continuar.')
+      setMessage('')
       return
     }
-    if (action === 'import') {
+    if (parsed) {
       const replacedQrNames = state.pockets.flatMap((pocket) =>
         pocket.qrFileName ? [pocket.qrFileName] : [],
       )
-      const result = importBackup(json)
+      const result = importBackup(content)
       if (!result.ok) {
         setError(true)
         setMessage(result.error)
         setConfirmation(null)
         return
       }
+      if (action === 'manual') setEdited(false)
+      else setSelected('')
       clearReceipts()
       clearMovementRegistry()
       // Keep QR files the restored state references (they still resolve on
       // this device); sweep the ones only the replaced state pointed to.
-      const parsed = importBackupJson(json)
-      if (parsed.ok) {
-        const keptQrNames = new Set([
-          ...parsed.state.pockets.flatMap((pocket) =>
-            pocket.qrFileName ? [pocket.qrFileName] : [],
-          ),
-          // Moto photos share the same native store; keep referenced ones.
-          ...(parsed.state.vehicles ?? []).flatMap((vehicle) =>
-            vehicle.photoFileName ? [vehicle.photoFileName] : [],
-          ),
-        ])
-        for (const fileName of replacedQrNames) {
-          if (!keptQrNames.has(fileName)) void deletePocketQrFile(fileName)
-        }
+      const keptQrNames = new Set([
+        ...parsed.state.pockets.flatMap((pocket) => (pocket.qrFileName ? [pocket.qrFileName] : [])),
+        // Moto photos share the same native store; keep referenced ones.
+        ...(parsed.state.vehicles ?? []).flatMap((vehicle) =>
+          vehicle.photoFileName ? [vehicle.photoFileName] : [],
+        ),
+      ])
+      for (const fileName of replacedQrNames) {
+        if (!keptQrNames.has(fileName)) void deletePocketQrFile(fileName)
       }
     } else if (action === 'reset') {
       resetAllData()
@@ -172,7 +205,7 @@ export function RespaldoJsonSheet({
     setConfirmation(null)
     setError(false)
     setMessage(
-      action === 'import'
+      importing
         ? 'Respaldo restaurado correctamente.'
         : action === 'reset'
           ? 'Datos reiniciados.'
@@ -180,208 +213,232 @@ export function RespaldoJsonSheet({
     )
   }
 
+  const feedback = message ? (
+    <Text {...typography.bodySm} color={error ? colors.error : colors.onSurface}>
+      {message}
+    </Text>
+  ) : null
+  const confirmPanel = confirmation ? (
+    <View layout={{ gap: spacing.sm }}>
+      <Text {...typography.bodyMd} color={colors.onSurface}>
+        {confirmation === 'sample'
+          ? '¿Reemplazar tus datos por los de ejemplo? Se borrarán tus comprobantes y códigos QR.'
+          : confirmation === 'reset'
+            ? '¿Borrar todos los datos, incluidos los comprobantes y códigos QR, y volver al inicio guiado?'
+            : '¿Restaurar este respaldo? Se reemplazarán los datos actuales y se borrarán tus comprobantes.'}
+      </Text>
+      <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+        <Button
+          title="Cancelar"
+          variant="secondary"
+          layout={{ flex: 1 }}
+          disabled={busy}
+          onPress={() => setConfirmation(null)}
+        />
+        <Button
+          title="Confirmar"
+          variant="destructive"
+          layout={{ flex: 1 }}
+          disabled={busy}
+          onPress={() => run(confirmation)}
+        />
+      </View>
+    </View>
+  ) : null
+
+  if (leaving)
+    return (
+      <SheetFormLayout title="¿Salir sin importar?" onClose={close}>
+        <Text {...typography.bodyMd} color={colors.onSurfaceVariant}>
+          Se perderá el texto que pegaste.
+        </Text>
+        <Button title="Seguir editando" onPress={close} />
+        <Button
+          title="Salir sin importar"
+          variant="destructive"
+          onPress={() => navigation.goBack()}
+        />
+      </SheetFormLayout>
+    )
   return (
     <SheetFormLayout
       title="Respaldo y datos"
-      subtitle="Exporta, restaura o reinicia tu información local."
-      onClose={() => navigation.goBack()}
+      onClose={close}
+      footer={
+        <Button title="Cerrar" disabled={busy} variant="secondary" fullWidth onPress={close} />
+      }
     >
-      {recoveryRawJson !== undefined ? (
-        <Card variant="warning" padding={spacing.md} layout={{ gap: spacing.sm }}>
-          <Text
-            color={colors.onWarningContainer}
-            fontSize={typography.bodySm.fontSize}
-            fontWeight={typography.bodySm.fontWeight}
-            lineHeight={typography.bodySm.lineHeight}
-          >
-            Se conservó una copia original que la aplicación no pudo leer. Guárdala para recuperarla
-            antes de reiniciar los datos.
-          </Text>
-          <Button
-            title="Guardar archivo de recuperación"
-            variant="secondary"
-            fullWidth
-            disabled={busy}
-            onPress={() => {
-              void rescueFile()
-            }}
-          />
-          <Button
-            title="Mostrar recuperación para copiar"
-            variant="secondary"
-            fullWidth
-            disabled={busy}
-            onPress={() => {
-              setShowManualJson(true)
-              setJson(recoveryRawJson)
-              setConfirmation(null)
-              setError(false)
-              setMessage('Selecciona y copia el texto original sin modificar.')
-            }}
-          />
-        </Card>
-      ) : null}
-
-      <Card variant="surface" padding={spacing.md} layout={{ gap: spacing.sm }}>
-        <Text
-          color={colors.onSurfaceVariant}
-          fontSize={typography.bodySm.fontSize}
-          fontWeight={typography.bodySm.fontWeight}
-          lineHeight={typography.bodySm.lineHeight}
-        >
-          Guarda un archivo JSON o selecciona uno para restaurarlo (máximo 10 MB, codificación
-          UTF-8).
-        </Text>
-        <Text
-          color={colors.onSurfaceVariant}
-          fontSize={typography.bodySm.fontSize}
-          lineHeight={typography.bodySm.lineHeight}
-          fontWeight={typography.bodySm.fontWeight}
-        >
-          El respaldo incluye los números de cuenta guardados en cada bolsillo, pero no las imágenes
-          QR: tras restaurar en otro dispositivo deberás adjuntarlas de nuevo.
-        </Text>
-        <Button
-          title="Guardar archivo JSON"
-          variant="secondary"
-          fullWidth
-          disabled={busy}
-          onPress={() => {
-            void exportFile()
-          }}
-        />
-        <Button
-          title="Seleccionar archivo JSON"
-          variant="secondary"
-          fullWidth
-          disabled={busy}
-          onPress={() => {
-            void selectFile()
-          }}
-        />
-        {json.trim() !== '' && !showManualJson ? (
-          <Button
-            title="Importar respaldo seleccionado"
-            variant="primary"
-            fullWidth
-            disabled={busy}
-            onPress={() => run('import')}
-          />
-        ) : null}
-      </Card>
-
-      {message ? (
-        <Card variant={error ? 'warning' : 'low'} padding={spacing.md}>
-          <Text
-            color={error ? colors.error : colors.onSurface}
-            fontSize={typography.bodySm.fontSize}
-            fontWeight={typography.bodySm.fontWeight}
-            lineHeight={typography.bodySm.lineHeight}
-          >
-            {message}
-          </Text>
-        </Card>
-      ) : null}
-
-      <View layout={{ gap: spacing.sm }}>
-        <Button
-          title={showManualJson ? 'Ocultar texto JSON manual' : 'Texto JSON manual (avanzado)'}
-          variant="subtle"
-          fullWidth
-          onPress={() => setShowManualJson((prev) => !prev)}
-        />
-
-        {showManualJson ? (
-          <View layout={{ gap: spacing.sm }}>
-            <TextField
-              label="JSON del respaldo"
-              value={json}
-              multiline
-              minHeight={180}
-              placeholder="Pega aquí el contenido JSON del respaldo"
-              onChangeText={(nextText) => {
-                setJson(nextText)
-                setConfirmation(null)
-              }}
-            />
-            <Button
-              title="Generar JSON para copiar"
-              variant="secondary"
-              fullWidth
-              disabled={busy}
-              onPress={generate}
-            />
-            <Button
-              title="Importar JSON"
-              variant="primary"
-              fullWidth
-              disabled={busy || json.trim() === ''}
-              onPress={() => run('import')}
-            />
-          </View>
-        ) : null}
-      </View>
-
-      <Card variant="low" padding={spacing.md} layout={{ gap: spacing.sm }}>
-        {confirmation ? (
-          <View layout={{ gap: spacing.sm }}>
+      <View layout={{ gap: spacing.lg }} isUserInteractionEnabled={!busy}>
+        {recoveryRawJson !== undefined ? (
+          <Card variant="warning" padding={spacing.md} layout={{ gap: spacing.sm }}>
             <Text
-              color={colors.onSurface}
+              color={colors.onWarningContainer}
               fontSize={typography.bodySm.fontSize}
               fontWeight={typography.bodySm.fontWeight}
               lineHeight={typography.bodySm.lineHeight}
             >
-              {confirmation === 'import'
-                ? '¿Restaurar este respaldo y reemplazar todos los datos actuales?'
-                : confirmation === 'sample'
-                  ? '¿Reemplazar tu estado actual con los datos genéricos de ejemplo?'
-                  : '¿Borrar todos los datos y volver al inicio guiado?'}
+              No se pudo leer la copia original. Guárdala antes de reiniciar los datos.
             </Text>
-            <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
-              <Button
-                title="Cancelar"
-                variant="secondary"
-                layout={{ flex: 1 }}
-                disabled={busy}
-                onPress={() => {
+            <Button
+              title="Guardar archivo de recuperación"
+              variant="secondary"
+              fullWidth
+              disabled={busy}
+              onPress={() => {
+                void rescueFile()
+              }}
+            />
+            <Button
+              title="Mostrar recuperación para copiar"
+              variant="secondary"
+              fullWidth
+              disabled={busy || edited}
+              onPress={() => {
+                setSection('manual')
+                setShowManualJson(true)
+                setJson(recoveryRawJson)
+                setConfirmation(null)
+                setError(false)
+                setMessage('Selecciona y copia el texto original sin modificar.')
+              }}
+            />
+            {section === 'recovery' ? feedback : null}
+          </Card>
+        ) : null}
+
+        <FormChapter title="Archivo" />
+        <Card variant="surface" padding={spacing.md} layout={{ gap: spacing.sm }}>
+          <Text
+            color={colors.onSurfaceVariant}
+            fontSize={typography.bodySm.fontSize}
+            fontWeight={typography.bodySm.fontWeight}
+            lineHeight={typography.bodySm.lineHeight}
+          >
+            Para restaurar, elige un respaldo de hasta 10 MB.
+          </Text>
+          <Text
+            color={colors.onSurfaceVariant}
+            fontSize={typography.bodySm.fontSize}
+            lineHeight={typography.bodySm.lineHeight}
+            fontWeight={typography.bodySm.fontWeight}
+          >
+            La copia incluye tus números de cuenta. Si cambias de teléfono, vuelve a adjuntar los
+            QR.
+          </Text>
+          <Button
+            title="Guardar respaldo"
+            variant="secondary"
+            fullWidth
+            disabled={busy}
+            onPress={() => {
+              void exportFile()
+            }}
+          />
+          <Button
+            title="Elegir archivo"
+            variant="secondary"
+            fullWidth
+            disabled={busy}
+            onPress={() => {
+              void selectFile()
+            }}
+          />
+          {confirmation === 'import' ? (
+            confirmPanel
+          ) : selected ? (
+            <Button
+              title="Restaurar respaldo"
+              variant="primary"
+              fullWidth
+              disabled={busy}
+              onPress={() => run('import')}
+            />
+          ) : null}
+          {section === 'file' ? feedback : null}
+        </Card>
+
+        <View layout={{ gap: spacing.sm }}>
+          <Button
+            title={showManualJson ? 'Ocultar respaldo en texto' : 'Copiar o pegar respaldo'}
+            disabled={busy}
+            variant="subtle"
+            fullWidth
+            onPress={() => {
+              setShowManualJson((prev) => !prev)
+              setConfirmation(null)
+            }}
+          />
+
+          {showManualJson ? (
+            <Card variant="surface" padding={spacing.md} layout={{ gap: spacing.sm }}>
+              <TextField
+                label="Texto del respaldo (JSON)"
+                inputRef={inputRef}
+                syncFromProp
+                value={json}
+                multiline
+                minHeight={180}
+                placeholder="Pega aquí el respaldo"
+                onChangeText={(nextText) => {
+                  setEdited(nextText.trim().length > 0)
+                  if (section === 'manual') setMessage('')
+                  setJson(nextText)
                   setConfirmation(null)
-                  setMessage('')
                 }}
               />
+              {edited ? (
+                <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+                  Importa o borra el texto para generar un nuevo respaldo.
+                </Text>
+              ) : null}
               <Button
-                title={
-                  confirmation === 'import'
-                    ? 'Confirmar restauración'
-                    : confirmation === 'sample'
-                      ? 'Confirmar ejemplo'
-                      : 'Confirmar reinicio'
-                }
-                variant={confirmation === 'reset' ? 'destructive' : 'primary'}
-                layout={{ flex: 1 }}
-                disabled={busy}
-                onPress={() => run(confirmation)}
+                title="Generar texto para copiar"
+                variant="secondary"
+                fullWidth
+                disabled={busy || edited}
+                onPress={generate}
               />
-            </View>
-          </View>
-        ) : (
-          <>
-            <Button
-              title="Cargar datos de ejemplo"
-              variant="tonal"
-              fullWidth
-              disabled={busy}
-              onPress={() => run('sample')}
-            />
-            <Button
-              title="Reiniciar todos los datos"
-              variant="destructive"
-              fullWidth
-              disabled={busy}
-              onPress={() => run('reset')}
-            />
-          </>
-        )}
-      </Card>
+              {confirmation === 'manual' ? (
+                confirmPanel
+              ) : (
+                <Button
+                  title="Restaurar desde el texto"
+                  variant="primary"
+                  fullWidth
+                  disabled={busy || json.trim() === ''}
+                  onPress={() => run('manual')}
+                />
+              )}
+              {section === 'manual' ? feedback : null}
+            </Card>
+          ) : null}
+        </View>
+
+        <FormChapter title="Reemplazar datos" />
+        <Card variant="low" padding={spacing.md} layout={{ gap: spacing.sm }}>
+          {confirmation === 'sample' || confirmation === 'reset' ? (
+            confirmPanel
+          ) : (
+            <>
+              <Button
+                title="Cargar datos de ejemplo"
+                variant="tonal"
+                fullWidth
+                disabled={busy}
+                onPress={() => run('sample')}
+              />
+              <Button
+                title="Reiniciar todos los datos"
+                variant="destructive"
+                fullWidth
+                disabled={busy}
+                onPress={() => run('reset')}
+              />
+            </>
+          )}
+          {section === 'danger' ? feedback : null}
+        </Card>
+      </View>
     </SheetFormLayout>
   )
 }

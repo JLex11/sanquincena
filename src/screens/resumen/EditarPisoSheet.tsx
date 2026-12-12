@@ -1,8 +1,8 @@
 import { useNavigation } from 'nitro-ui-navigation'
 import { Text, View } from 'nitro-ui-renderer'
-import { useMemo, useState } from 'react'
-import { MoneyInput } from '../../components/MoneyInput'
-import { Button, Card, type FieldQuickAction, SheetFormLayout } from '../../components/ui'
+import { useMemo, useRef, useState } from 'react'
+import { MoneyInput, type MoneyInputHandle } from '../../components/MoneyInput'
+import { Button, Card, SheetFormLayout } from '../../components/ui'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import type { ResumenStackParamList, StackNavigationProp } from '../../navigation/types'
 import {
@@ -11,6 +11,7 @@ import {
   useProjection,
 } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
+import { useDraftDismiss } from '../useDraftDismiss'
 
 const FLOOR_PRESETS = [0, 500_000, 1_000_000, 2_000_000, 5_000_000] as const
 
@@ -24,15 +25,12 @@ export function EditarPisoSheet() {
   const [floorAmount, setFloorAmount] = useState<number>(() =>
     Math.max(0, Math.round(state.liquidityFloor)),
   )
-
-  const presetActions: ReadonlyArray<FieldQuickAction> = useMemo(
-    () =>
-      FLOOR_PRESETS.map((preset) => ({
-        label: preset === 0 ? 'Sin piso' : formatCOP(preset, { compact: true }),
-        active: floorAmount === preset,
-        onPress: () => setFloorAmount(preset),
-      })),
-    [floorAmount],
+  const floorRef = useRef<MoneyInputHandle>(null)
+  const [empty, setEmpty] = useState(false)
+  const [submitted, setSubmitted] = useState(false)
+  const { close, prompt } = useDraftDismiss(
+    navigation,
+    empty || floorAmount !== Math.max(0, Math.round(state.liquidityFloor)),
   )
 
   const impactPreview = useMemo(() => {
@@ -61,6 +59,11 @@ export function EditarPisoSheet() {
   }, [floorAmount, projection.points, projection.lowestPoint])
 
   const handleSave = () => {
+    if (empty) {
+      setSubmitted(true)
+      floorRef.current?.focus()
+      return
+    }
     setLiquidityFloor(Math.max(0, Math.round(floorAmount)))
     navigation.goBack()
   }
@@ -69,64 +72,89 @@ export function EditarPisoSheet() {
     <SheetFormLayout
       title="Piso mínimo de liquidez"
       subtitle="Define el saldo mínimo que quieres proteger durante tu proyección."
-      onClose={() => navigation.goBack()}
+      onClose={close}
+      footerPlacement={prompt ? 'fixed' : 'inline'}
       footer={
-        <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
-          <Button
-            title="Cancelar"
-            variant="secondary"
-            layout={{ flex: 1 }}
-            onPress={() => navigation.goBack()}
-          />
-          <Button
-            title="Guardar piso"
-            variant="primary"
-            layout={{ flex: 1 }}
-            onPress={handleSave}
-          />
-        </View>
+        prompt ?? (
+          <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+            <Button title="Cancelar" variant="secondary" layout={{ flex: 1 }} onPress={close} />
+            <Button
+              title="Guardar piso"
+              variant="primary"
+              layout={{ flex: 1 }}
+              onPress={handleSave}
+            />
+          </View>
+        )
       }
     >
-      <MoneyInput
-        label="Umbral mínimo de liquidez"
-        value={floorAmount}
-        onChangeValue={setFloorAmount}
-        initialEmptyIfZero={false}
-        quickActions={presetActions}
-        hint="Usa $0 para desactivar las alertas de piso mínimo."
-      />
-
-      <Card variant={impactPreview.breachDays > 0 ? 'warning' : 'low'} padding={spacing.md}>
-        <View layout={{ gap: spacing.xs }}>
-          <Text
-            color={impactPreview.breachDays > 0 ? colors.onWarningContainer : colors.onSurface}
-            fontSize={typography.labelMd.fontSize}
-            lineHeight={typography.labelMd.lineHeight}
-            fontWeight={typography.labelMd.fontWeight}
-          >
-            {floorAmount <= 0
-              ? 'Sin umbral de alerta activo'
-              : impactPreview.breachDays > 0
-                ? `${impactPreview.breachDays} día${impactPreview.breachDays > 1 ? 's' : ''} bajo este piso`
-                : 'Tu curva actual respeta este piso'}
-          </Text>
-
-          {impactPreview.lowest ? (
-            <Text
-              color={
-                impactPreview.breachDays > 0 ? colors.onWarningContainer : colors.onSurfaceVariant
-              }
-              font={fonts.tabularRegular}
-              fontSize={typography.bodySm.fontSize}
-              lineHeight={typography.bodySm.lineHeight}
-            >
-              {impactPreview.firstBreachDate
-                ? `Primer cruce: ${formatSpanishDate(impactPreview.firstBreachDate, 'medium')} · Mínimo: ${formatCOP(impactPreview.lowest.total)}`
-                : `Mínimo proyectado: ${formatCOP(impactPreview.lowest.total)} (${formatSpanishDate(impactPreview.lowest.dateISO, 'short')})`}
-            </Text>
-          ) : null}
+      <View layout={{ gap: spacing.sm }}>
+        <MoneyInput
+          ref={floorRef}
+          onEmptyChange={setEmpty}
+          error={submitted && empty ? 'Escribe el piso o elige «Sin piso».' : undefined}
+          label="Umbral mínimo de liquidez *"
+          value={floorAmount}
+          onChangeValue={setFloorAmount}
+          initialEmptyIfZero={false}
+          hint="Usa $0 para desactivar las alertas de piso mínimo."
+        />
+        <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs }}>
+          {FLOOR_PRESETS.map((preset) => {
+            const active = !empty && floorAmount === preset
+            const label = preset === 0 ? 'Sin piso' : formatCOP(preset, { compact: true })
+            return (
+              <Button
+                key={preset}
+                title={label}
+                size="sm"
+                layout={{ minWidth: 44, paddingHorizontal: spacing.sm }}
+                variant={active ? 'tonal' : 'subtle'}
+                accessibilityLabel={`${preset === 0 ? label : formatCOP(preset)}${active ? ', seleccionado' : ''}`}
+                onPress={() => {
+                  floorRef.current?.setAmount(preset)
+                  setEmpty(false)
+                  setFloorAmount(preset)
+                }}
+              />
+            )
+          })}
         </View>
-      </Card>
+      </View>
+
+      {!empty ? (
+        <Card variant={impactPreview.breachDays > 0 ? 'warning' : 'low'} padding={spacing.md}>
+          <View layout={{ gap: spacing.xs }}>
+            <Text
+              color={impactPreview.breachDays > 0 ? colors.onWarningContainer : colors.onSurface}
+              fontSize={typography.labelMd.fontSize}
+              lineHeight={typography.labelMd.lineHeight}
+              fontWeight={typography.labelMd.fontWeight}
+            >
+              {floorAmount <= 0
+                ? 'Sin piso: no se marca ningún día.'
+                : impactPreview.breachDays > 0
+                  ? `${impactPreview.breachDays} día${impactPreview.breachDays > 1 ? 's' : ''} bajo este piso`
+                  : 'Tu curva actual respeta este piso'}
+            </Text>
+
+            {floorAmount > 0 && impactPreview.lowest ? (
+              <Text
+                color={
+                  impactPreview.breachDays > 0 ? colors.onWarningContainer : colors.onSurfaceVariant
+                }
+                font={fonts.tabularRegular}
+                fontSize={typography.bodySm.fontSize}
+                lineHeight={typography.bodySm.lineHeight}
+              >
+                {impactPreview.firstBreachDate
+                  ? `Primer cruce: ${formatSpanishDate(impactPreview.firstBreachDate, 'medium')} · Mínimo: ${formatCOP(impactPreview.lowest.total)}`
+                  : `Mínimo proyectado: ${formatCOP(impactPreview.lowest.total)} (${formatSpanishDate(impactPreview.lowest.dateISO, 'short')})`}
+              </Text>
+            ) : null}
+          </View>
+        </Card>
+      ) : null}
     </SheetFormLayout>
   )
 }

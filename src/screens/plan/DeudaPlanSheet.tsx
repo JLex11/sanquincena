@@ -44,7 +44,7 @@ function Stat({
   detail?: string
   tone?: 'primary' | 'error'
 }) {
-  const { colors, spacing, typography } = useTheme()
+  const { colors, fonts, spacing, typography } = useTheme()
   return (
     <View layout={{ flex: 1, gap: spacing.xxs }}>
       <Text
@@ -52,7 +52,6 @@ function Stat({
         fontSize={typography.labelSm.fontSize}
         lineHeight={typography.labelSm.lineHeight}
         fontWeight={typography.labelSm.fontWeight}
-        numberOfLines={1}
       >
         {label}
       </Text>
@@ -62,8 +61,7 @@ function Stat({
         }
         fontSize={typography.titleLg.fontSize}
         lineHeight={typography.titleLg.lineHeight}
-        fontWeight={typography.titleLg.fontWeight}
-        numberOfLines={1}
+        font={fonts.tabularBold}
       >
         {value}
       </Text>
@@ -72,7 +70,6 @@ function Stat({
           color={colors.onSurfaceVariant}
           fontSize={typography.labelSm.fontSize}
           lineHeight={typography.labelSm.lineHeight}
-          numberOfLines={1}
         >
           {detail}
         </Text>
@@ -139,18 +136,20 @@ export function DeudaPlanSheet() {
   return (
     <SheetFormLayout
       title="Plan de deudas"
-      subtitle="Simula el orden y el abono extra. Nada de esto mueve tu dinero."
+      subtitle="Simula pagos sin mover tu dinero."
       onClose={() => navigation.goBack()}
       footer={
-        <View layout={{ gap: spacing.sm }}>
+        <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+          <Button title="Cerrar" variant="secondary" onPress={() => navigation.goBack()} />
           {target !== undefined ? (
             <Button
-              title={`Abonar a ${target.name}`}
+              layout={{ flex: 1, paddingHorizontal: spacing.sm }}
+              title={target.name.length > 16 ? 'Abonar a la primera' : `Abonar a ${target.name}`}
+              accessibilityLabel={`Abonar a ${target.name}`}
               variant="primary"
               onPress={() => navigation.navigate('SimularAbonoSheet', { debtId: target.debtId })}
             />
           ) : null}
-          <Button title="Cerrar" variant="secondary" onPress={() => navigation.goBack()} />
         </View>
       }
     >
@@ -213,11 +212,10 @@ export function DeudaPlanSheet() {
             fontSize={typography.headlineLg.fontSize}
             lineHeight={typography.headlineLg.lineHeight}
             fontWeight={typography.headlineLg.fontWeight}
-            numberOfLines={2}
           >
             {plan.debtFreeDateISO !== null
-              ? formatSpanishDate(plan.debtFreeDateISO, 'medium')
-              : 'La cuota actual no cubre los intereses'}
+              ? `${Number(plan.debtFreeDateISO.slice(-2))} de ${formatSpanishDate(plan.debtFreeDateISO, 'monthYear')}`
+              : 'Sin fecha de pago estimada'}
           </Text>
 
           <View layout={{ flexDirection: 'row', gap: spacing.md }}>
@@ -230,16 +228,23 @@ export function DeudaPlanSheet() {
                   : 'Configura tu salario'
               }
             />
-            <Stat label="Interés total" value={formatCOP(plan.totalInterest, { compact: true })} />
+            <Stat
+              label="Interés total"
+              value={plan.debtFreeDateISO ? formatCOP(plan.totalInterest, { compact: true }) : '—'}
+            />
             <Stat
               label="Ahorras"
-              value={formatCOP(Math.max(0, plan.interestSaved), { compact: true })}
+              value={
+                plan.monthsSaved !== null
+                  ? formatCOP(Math.max(0, plan.interestSaved), { compact: true })
+                  : '—'
+              }
               detail={
                 plan.monthsSaved !== null && plan.monthsSaved > 0
                   ? `${plan.monthsSaved} mes${plan.monthsSaved === 1 ? '' : 'es'}`
                   : undefined
               }
-              tone={plan.interestSaved > 0 ? 'primary' : undefined}
+              tone={plan.monthsSaved !== null && plan.interestSaved > 0 ? 'primary' : undefined}
             />
           </View>
 
@@ -249,7 +254,8 @@ export function DeudaPlanSheet() {
               fontSize={typography.bodySm.fontSize}
               lineHeight={typography.bodySm.lineHeight}
             >
-              Una deuda tiene una cuota menor a sus intereses. Súbele al pago o negocia la tasa.
+              Una o más deudas no se liquidan en el plazo simulado. Revisa si las cuotas cubren los
+              intereses o aumenta el abono.
             </Text>
           ) : null}
         </Card>
@@ -288,7 +294,7 @@ export function DeudaPlanSheet() {
                       numberOfLines={1}
                       layout={{ flexShrink: 1 }}
                     >
-                      {`${item.order}. ${item.name}`}
+                      {item.name}
                     </Text>
                     {item.debtId === plan.targetDebtId ? (
                       <Badge label="Primera" tone="primary" size="sm" />
@@ -313,7 +319,7 @@ export function DeudaPlanSheet() {
                   >
                     {item.payoffDateISO !== null
                       ? formatSpanishDate(item.payoffDateISO, 'short')
-                      : 'No se paga'}
+                      : 'Sin fecha'}
                   </Text>
                   <Text
                     color={colors.onSurfaceVariant}
@@ -321,7 +327,9 @@ export function DeudaPlanSheet() {
                     lineHeight={typography.labelSm.lineHeight}
                     numberOfLines={1}
                   >
-                    {`${formatCOP(item.interest, { compact: true })} interés`}
+                    {item.stuck
+                      ? 'Interés sin estimar'
+                      : `${formatCOP(item.interest, { compact: true })} interés`}
                   </Text>
                 </View>
               </View>
@@ -334,7 +342,7 @@ export function DeudaPlanSheet() {
           fontSize={typography.bodySm.fontSize}
           lineHeight={typography.bodySm.lineHeight}
         >
-          El abono real se registra al confirmar el pago. Esta hoja solo simula el camino.
+          Solo se registra el abono si confirmas el pago.
         </Text>
       </View>
     </SheetFormLayout>

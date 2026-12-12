@@ -1668,9 +1668,9 @@ describe('Tier 2 — F14: Línea Temporal List & Exception Boundaries', () => {
     expect(src).toMatch(/EmptyStateCard|Sin movimientos|sin eventos|no hay/i)
   })
 
-  test('F14-T2-03: ExcepcionPuntualSheet exposes "Restaurar regla" action to remove single-occurrence override', () => {
+  test('F14-T2-03: ExcepcionPuntualSheet exposes "Restaurar original" action to remove single-occurrence override', () => {
     const src = readProjectFile('src/screens/timeline/ExcepcionPuntualSheet.tsx')
-    expect(src).toContain('Restaurar regla')
+    expect(src).toContain('Restaurar original')
   })
 
   test('F14-T2-04: LineaTemporalScreen supplies isContentEqualByType to createListDataSource for 120 Hz diffing', () => {

@@ -6,7 +6,6 @@ import {
   Button,
   Card,
   EmptyStateCard,
-  type FieldQuickAction,
   SheetFormLayout,
   SheetHeader,
   ToggleSwitch,
@@ -74,39 +73,6 @@ export function SimularAbonoSheet({
     )
   }, [debt, cappedExtra, overdueDate, state.anchorDateISO])
 
-  const presetActions: ReadonlyArray<FieldQuickAction> = useMemo(() => {
-    if (!debt || debt.balance <= 0) return []
-    const q25 = Math.round(debt.balance * 0.25)
-    const q50 = Math.round(debt.balance * 0.5)
-    const full = Math.round(debt.balance)
-    return [
-      {
-        label: '25%',
-        active: extraAmount === q25,
-        onPress: () => {
-          setExtraAmount(q25)
-          setErrorMessage(undefined)
-        },
-      },
-      {
-        label: '50%',
-        active: extraAmount === q50,
-        onPress: () => {
-          setExtraAmount(q50)
-          setErrorMessage(undefined)
-        },
-      },
-      {
-        label: 'Liquidar todo',
-        active: extraAmount === full,
-        onPress: () => {
-          setExtraAmount(full)
-          setErrorMessage(undefined)
-        },
-      },
-    ]
-  }, [debt, extraAmount])
-
   if (!debt || overdueDate || !simulation) {
     return (
       <View layout={{ flex: 1 }} style={{ background: colors.background }}>
@@ -143,6 +109,15 @@ export function SimularAbonoSheet({
   const isSettled = debt.balance <= 0
   const remainingAfterExtra = Math.max(0, debt.balance - simulation.cappedExtraAmount)
   const compact = keyboardInset > 0
+  const presetActions = [
+    { label: '25%', value: Math.round(debt.balance * 0.25) },
+    { label: '50%', value: Math.round(debt.balance * 0.5) },
+    { label: 'Liquidar todo', value: Math.round(debt.balance) },
+  ]
+  const changeAmount = (amount: number) => {
+    setExtraAmount(amount)
+    setErrorMessage(undefined)
+  }
 
   const handleRegister = () => {
     if (isSettled || cappedExtra <= 0) {
@@ -167,12 +142,7 @@ export function SimularAbonoSheet({
       onClose={() => navigation.goBack()}
       footer={
         <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
-          <Button
-            title="Cerrar"
-            variant="secondary"
-            layout={{ flex: 1 }}
-            onPress={() => navigation.goBack()}
-          />
+          <Button title="Cerrar" variant="secondary" onPress={() => navigation.goBack()} />
           <Button
             title="Registrar abono"
             variant="primary"
@@ -183,30 +153,43 @@ export function SimularAbonoSheet({
         </View>
       }
     >
-      <MoneyInput
-        label="Abono extraordinario a capital"
-        value={extraAmount}
-        onChangeValue={(amount) => {
-          setExtraAmount(amount)
-          if (errorMessage) setErrorMessage(undefined)
-        }}
-        quickActions={presetActions}
-        error={errorMessage}
-        hint={
-          isCapped
-            ? `Abono ajustado al saldo pendiente (${formatCOP(debt.balance)}).`
-            : `Saldo actual: ${formatCOP(debt.balance)}`
-        }
-        autoFocus={!isSettled}
-      />
+      <View layout={{ gap: spacing.sm }} isUserInteractionEnabled={!isSettled}>
+        <MoneyInput
+          label="Abono extraordinario a capital *"
+          value={extraAmount}
+          dimmed={isSettled}
+          onChangeValue={changeAmount}
+          error={errorMessage}
+          hint={
+            isCapped
+              ? `Abono ajustado al saldo pendiente (${formatCOP(debt.balance)}).`
+              : `Puedes abonar hasta ${formatCOP(debt.balance)}.`
+          }
+          autoFocus={!isSettled}
+        />
+        {!isSettled ? (
+          <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+            {presetActions.map(({ label, value }) => (
+              <Button
+                key={label}
+                title={label}
+                size="sm"
+                variant={value === extraAmount ? 'tonal' : 'subtle'}
+                accessibilityLabel={`${label}, ${formatCOP(value)}${value === extraAmount ? ', seleccionado' : ''}`}
+                onPress={() => changeAmount(value)}
+              />
+            ))}
+          </View>
+        ) : null}
+      </View>
 
       <Card
         variant="container"
         padding={compact ? spacing.md : spacing.lg}
         layout={{ gap: compact ? spacing.sm : spacing.md }}
       >
-        <View layout={{ flexDirection: 'row', gap: spacing.md }}>
-          <View layout={{ flex: 1, gap: spacing.xs }}>
+        <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md }}>
+          <View layout={{ flexGrow: 1, gap: spacing.xs }}>
             <Text
               color={colors.onSurfaceVariant}
               fontSize={typography.labelMd.fontSize}
@@ -241,7 +224,7 @@ export function SimularAbonoSheet({
             ) : null}
           </View>
 
-          <View layout={{ flex: 1, gap: spacing.xs }}>
+          <View layout={{ flexGrow: 1, gap: spacing.xs }}>
             <Text
               color={colors.onSurfaceVariant}
               fontSize={typography.labelMd.fontSize}
@@ -274,6 +257,7 @@ export function SimularAbonoSheet({
 
       <Card variant="low" padding={spacing.md} layout={{ gap: spacing.xs }}>
         <ToggleSwitch
+          disabled={isSettled}
           label="Descontar de Cuenta operativa"
           value={deductFromOperating}
           onValueChange={setDeductFromOperating}
@@ -289,6 +273,13 @@ export function SimularAbonoSheet({
             : 'Solo reduce el saldo de la deuda sin mover tu Cuenta operativa.'}
         </Text>
       </Card>
+      {isSettled || cappedExtra <= 0 ? (
+        <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+          {isSettled
+            ? 'Esta deuda ya está pagada.'
+            : 'Ingresa un abono mayor a $0 para registrarlo.'}
+        </Text>
+      ) : null}
     </SheetFormLayout>
   )
 }

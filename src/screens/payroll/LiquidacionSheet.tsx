@@ -1,6 +1,6 @@
 import { useNavigation } from 'nitro-ui-navigation'
 import { Text, View } from 'nitro-ui-renderer'
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import {
   Button,
   Card,
@@ -17,6 +17,7 @@ import { useFinancialState, useTodayISO } from '../../state/financialSelectors'
 import { usePayrollView } from '../../state/payrollSelectors'
 import { useTheme } from '../../theme/tokens'
 import { MovementCalendar, MovementDateField } from '../movements/MovementPickers'
+import { useDraftDismiss } from '../useDraftDismiss'
 
 function Row({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
   const { colors, fonts, spacing, typography } = useTheme()
@@ -63,6 +64,8 @@ export function LiquidacionSheet() {
   const [calendarOpen, setCalendarOpen] = useState(false)
   const [includePending, setIncludePending] = useState(false)
   const [pendingDays, setPendingDays] = useState(0)
+  const closeCalendar = useCallback(() => setCalendarOpen(false), [])
+  const { close } = useDraftDismiss(navigation, false, calendarOpen ? closeCalendar : undefined)
 
   if (!view.isConfigured || !view.profile) {
     return (
@@ -98,9 +101,14 @@ export function LiquidacionSheet() {
     <SheetFormLayout
       title="Liquidación final"
       subtitle={`Estimación al ${formatSpanishDate(endDateISO, 'medium')}`}
-      onClose={() => navigation.goBack()}
+      onClose={close}
       footer={
-        <Button title="Cerrar" variant="secondary" fullWidth onPress={() => navigation.goBack()} />
+        <Button
+          title={calendarOpen ? 'Volver al cálculo' : 'Cerrar'}
+          variant="secondary"
+          fullWidth
+          onPress={close}
+        />
       }
     >
       {calendarOpen ? (
@@ -134,7 +142,11 @@ export function LiquidacionSheet() {
               <Row label="Salario pendiente" value={formatCOP(settlement.pendingSalary)} />
             ) : null}
             <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
-            <Row label="Total estimado" value={formatCOP(settlement.total)} strong />
+            <Row
+              label={includePending && !pendingDays ? 'Subtotal sin salario' : 'Total estimado'}
+              value={formatCOP(settlement.total)}
+              strong
+            />
           </Card>
 
           <ToggleSwitch
@@ -146,7 +158,12 @@ export function LiquidacionSheet() {
             <TextField
               label="Días de salario pendientes"
               value={pendingDays === 0 ? '' : String(pendingDays)}
-              placeholder="0"
+              placeholder="Ej. 5"
+              error={
+                pendingDays === 0
+                  ? 'Indica cuántos días te deben o desactiva la opción.'
+                  : undefined
+              }
               keyboardType="numeric"
               onBeforeTextChange={(edit) => edit.proposedText.replace(/[^\d]/g, '').slice(0, 3)}
               hint="Se calcula con el salario mensual ÷ 30."

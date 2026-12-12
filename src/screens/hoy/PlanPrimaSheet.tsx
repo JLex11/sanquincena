@@ -1,8 +1,16 @@
 import { useNavigation, useRoute } from 'nitro-ui-navigation'
 import { Text, View } from 'nitro-ui-renderer'
-import { useState } from 'react'
-import { MoneyInput } from '../../components/MoneyInput'
-import { Button, Card, SelectField, type SelectOption, SheetFormLayout } from '../../components/ui'
+import { useRef, useState } from 'react'
+import { MoneyInput, type MoneyInputHandle } from '../../components/MoneyInput'
+import {
+  Button,
+  Card,
+  FormChapter,
+  SelectField,
+  type SelectOption,
+  SheetFormLayout,
+} from '../../components/ui'
+import { hasOverdueDebtInstallment } from '../../domain/amortization'
 import { formatCOP } from '../../domain/format'
 import type {
   RootStackParamList,
@@ -11,6 +19,7 @@ import type {
 } from '../../navigation/types'
 import { useFinancialActions, useFinancialState, useTodayISO } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
+import { allocationPreview } from './allocationPreview'
 
 function SummaryRow({
   label,
@@ -21,7 +30,7 @@ function SummaryRow({
   value: number
   tone?: 'primary' | 'error'
 }) {
-  const { colors, spacing, typography } = useTheme()
+  const { colors, fonts, spacing, typography } = useTheme()
   return (
     <View
       layout={{
@@ -35,7 +44,7 @@ function SummaryRow({
         color={colors.onSurfaceVariant}
         fontSize={typography.bodySm.fontSize}
         lineHeight={typography.bodySm.lineHeight}
-        numberOfLines={1}
+        layout={{ flexShrink: 1 }}
       >
         {label}
       </Text>
@@ -45,8 +54,7 @@ function SummaryRow({
         }
         fontSize={typography.titleMd.fontSize}
         lineHeight={typography.titleMd.lineHeight}
-        fontWeight={typography.titleMd.fontWeight}
-        numberOfLines={1}
+        font={fonts.tabularBold}
       >
         {formatCOP(value)}
       </Text>
@@ -69,7 +77,13 @@ export function PlanPrimaSheet() {
   const [debtAmount, setDebtAmount] = useState(0)
   const [goalId, setGoalId] = useState(activeGoals[0]?.id ?? '')
   const [goalAmount, setGoalAmount] = useState(0)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<{
+    field: 'income' | 'debt' | 'goal' | 'total'
+    message: string
+  }>()
+  const incomeRef = useRef<MoneyInputHandle>(null)
+  const debtRef = useRef<MoneyInputHandle>(null)
+  const goalRef = useRef<MoneyInputHandle>(null)
 
   const selectedDebtId = activeDebts.some((debt) => debt.id === debtId)
     ? debtId
@@ -77,7 +91,16 @@ export function PlanPrimaSheet() {
   const selectedGoalId = activeGoals.some((goal) => goal.id === goalId)
     ? goalId
     : (activeGoals[0]?.id ?? '')
-  const remaining = amount - debtAmount - goalAmount
+  const debt = activeDebts.find((item) => item.id === selectedDebtId)
+  const { remaining, appliedDebt, overdrawnField } = allocationPreview(
+    amount,
+    debtAmount,
+    debt?.balance ?? 0,
+    goalAmount,
+  )
+  const clearError = (field: 'income' | 'debt' | 'goal') => {
+    if (error?.field === field || error?.field === 'total') setError(undefined)
+  }
 
   const debtOptions: ReadonlyArray<SelectOption<string>> = activeDebts.map((debt) => ({
     value: debt.id,
@@ -91,13 +114,24 @@ export function PlanPrimaSheet() {
   }))
 
   const confirm = () => {
-    setError(null)
     if (!Number.isFinite(amount) || amount <= 0) {
-      setError('Ingresa cuánto te llegó.')
+      setError({ field: 'income', message: 'Ingresa cuánto te llegó.' })
+      incomeRef.current?.focus()
       return
     }
-    if (remaining < 0) {
-      setError('Lo que quieres repartir supera el ingreso.')
+    if (overdrawnField) {
+      setError({ field: 'total', message: 'Lo que quieres repartir supera el ingreso.' })
+      const first = overdrawnField === 'debt' ? debtRef : goalRef
+      first.current?.focus()
+      return
+    }
+    if (
+      debtAmount > 0 &&
+      debt &&
+      hasOverdueDebtInstallment(debt, debt.scheduleStartDateISO ?? state.anchorDateISO, todayISO)
+    ) {
+      setError({ field: 'debt', message: 'Primero pon al día la cuota atrasada de esta deuda.' })
+      debtRef.current?.focus()
       return
     }
     const result = applyIncomeAllocation({
@@ -109,7 +143,10 @@ export function PlanPrimaSheet() {
       ...(goalAmount > 0 ? { goal: { goalId: selectedGoalId, amount: goalAmount } } : {}),
     })
     if (result.ok === false) {
-      setError(result.error)
+      setError({
+        field: goalAmount > 0 ? 'goal' : debtAmount > 0 ? 'debt' : 'income',
+        message: result.error,
+      })
       return
     }
     navigation.goBack()
@@ -122,22 +159,8 @@ export function PlanPrimaSheet() {
       onClose={() => navigation.goBack()}
       footer={
         <View layout={{ gap: spacing.sm }}>
-          {error !== null ? (
-            <Text
-              color={colors.error}
-              fontSize={typography.bodySm.fontSize}
-              lineHeight={typography.bodySm.lineHeight}
-            >
-              {error}
-            </Text>
-          ) : null}
           <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
-            <Button
-              title="Cancelar"
-              variant="secondary"
-              layout={{ flex: 1 }}
-              onPress={() => navigation.goBack()}
-            />
+            <Button title="Cancelar" variant="secondary" onPress={() => navigation.goBack()} />
             <Button
               title="Repartir ingreso"
               variant="primary"
@@ -149,13 +172,20 @@ export function PlanPrimaSheet() {
       }
     >
       <View layout={{ gap: spacing.lg }}>
+        <FormChapter title="Ingreso" />
         <MoneyInput
-          label="¿Cuánto te llegó?"
+          ref={incomeRef}
+          error={error?.field === 'income' ? error.message : undefined}
+          label="¿Cuánto te llegó? *"
           value={amount}
-          onChangeValue={setAmount}
+          onChangeValue={(value) => {
+            setAmount(value)
+            clearError('income')
+          }}
           hint="Prima, bono, venta o cualquier ingreso que no esté en tu plan."
         />
 
+        <FormChapter title="Reparto" />
         {activeDebts.length > 0 ? (
           <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.md }}>
             <Text
@@ -173,13 +203,23 @@ export function PlanPrimaSheet() {
               onChange={(value) => {
                 setDebtId(value)
                 setDebtAmount(0)
+                clearError('debt')
               }}
             />
             <MoneyInput
               label="Abono"
+              ref={debtRef}
+              error={error?.field === 'debt' ? error.message : undefined}
               value={debtAmount}
-              onChangeValue={setDebtAmount}
-              hint="Se descuenta del saldo y se registra en tu historial."
+              onChangeValue={(value) => {
+                setDebtAmount(value)
+                clearError('debt')
+              }}
+              hint={
+                debtAmount > appliedDebt
+                  ? `Solo se abonarán ${formatCOP(appliedDebt)}, el saldo pendiente.`
+                  : 'Se descuenta del saldo y se registra en tu historial.'
+              }
             />
           </Card>
         ) : null}
@@ -201,12 +241,18 @@ export function PlanPrimaSheet() {
               onChange={(value) => {
                 setGoalId(value)
                 setGoalAmount(0)
+                clearError('goal')
               }}
             />
             <MoneyInput
               label="Aporte"
+              ref={goalRef}
+              error={error?.field === 'goal' ? error.message : undefined}
               value={goalAmount}
-              onChangeValue={setGoalAmount}
+              onChangeValue={(value) => {
+                setGoalAmount(value)
+                clearError('goal')
+              }}
               hint="Se mueve a la cuenta de la meta y deja de contar como disponible."
             />
           </Card>
@@ -224,9 +270,15 @@ export function PlanPrimaSheet() {
           </Card>
         ) : null}
 
+        <FormChapter title="Resumen" />
         <Card variant="low" padding={spacing.lg} layout={{ gap: spacing.sm }}>
+          {error?.field === 'total' ? (
+            <Text {...typography.bodySm} color={colors.error}>
+              {error.message}
+            </Text>
+          ) : null}
           <SummaryRow label="Ingreso" value={amount} tone="primary" />
-          <SummaryRow label="A deuda" value={debtAmount} />
+          <SummaryRow label="A deuda" value={appliedDebt} />
           <SummaryRow label="A meta" value={goalAmount} />
           <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
           <SummaryRow

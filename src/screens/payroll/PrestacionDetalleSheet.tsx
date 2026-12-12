@@ -165,58 +165,59 @@ export function PrestacionDetalleSheet() {
       onClose={() => navigation.goBack()}
       footer={
         <View layout={{ gap: spacing.sm }}>
-          {isCesantias ? (
-            <Button
-              title={isPaid ? 'Desmarcar consignación' : 'Marcar como consignada'}
-              variant={isPaid ? 'secondary' : 'primary'}
-              fullWidth
-              onPress={() => {
-                setPayrollCesantiaAcknowledged(payout.periodKey, !isPaid)
-              }}
-            />
-          ) : status.rule && status.scheduled && !isPaid ? (
-            <View layout={{ gap: spacing.sm }}>
-              <Button
-                title={status.receivedAmount > 0 ? 'Registrar resto' : 'Registrar pago parcial'}
-                variant="primary"
-                fullWidth
-                onPress={() =>
-                  navigation.navigate('PagoParcialSheet', {
-                    occurrenceKey: `${status.rule!.id}:${status.rule!.startDateISO}`,
-                  })
-                }
-              />
-              <Button
-                title="Actualizar agenda"
-                variant="secondary"
-                fullWidth
-                onPress={() => {
-                  if (!conceptEnabled) patchPayrollSchedule({ [conceptKey]: true })
-                  syncPayrollSchedule()
-                }}
-              />
+          <View layout={{ flexDirection: 'row', gap: spacing.sm, alignItems: 'center' }}>
+            <Button title="Cerrar" variant="ghost" onPress={() => navigation.goBack()} />
+            <View layout={{ flex: 1 }}>
+              {isCesantias ? (
+                <Button
+                  title={isPaid ? 'Desmarcar consignación' : 'Marcar como consignada'}
+                  variant="primary"
+                  fullWidth
+                  onPress={() => {
+                    setPayrollCesantiaAcknowledged(payout.periodKey, !isPaid)
+                  }}
+                />
+              ) : status.rule && status.scheduled && !isPaid ? (
+                <View layout={{ gap: spacing.sm }}>
+                  <Button
+                    title={status.receivedAmount > 0 ? 'Registrar resto' : 'Registrar pago parcial'}
+                    variant="primary"
+                    fullWidth
+                    onPress={() =>
+                      navigation.navigate('PagoParcialSheet', {
+                        occurrenceKey: `${status.rule!.id}:${status.rule!.startDateISO}`,
+                      })
+                    }
+                  />
+                </View>
+              ) : status.missingRule || status.dismissed ? (
+                <Button
+                  title={isPast ? 'Registrar ingreso' : 'Reagendar este pago'}
+                  variant="primary"
+                  fullWidth
+                  onPress={isPast ? recordPast : reagendar}
+                />
+              ) : isPast && !status.scheduled && !isPaid ? (
+                <Button
+                  title="Registrar ingreso"
+                  variant="primary"
+                  fullWidth
+                  onPress={recordPast}
+                />
+              ) : (
+                <Button
+                  title={status.scheduled ? 'Actualizar agenda' : 'Agendar pagos'}
+                  variant="primary"
+                  fullWidth
+                  onPress={() => {
+                    if (!conceptEnabled) patchPayrollSchedule({ [conceptKey]: true })
+                    syncPayrollSchedule()
+                  }}
+                />
+              )}
             </View>
-          ) : status.missingRule || status.dismissed ? (
-            <Button
-              title={isPast ? 'Registrar ingreso' : 'Reagendar este pago'}
-              variant={isPast ? 'secondary' : 'primary'}
-              fullWidth
-              onPress={isPast ? recordPast : reagendar}
-            />
-          ) : isPast && !status.scheduled && !isPaid ? (
-            <Button title="Registrar ingreso" variant="secondary" fullWidth onPress={recordPast} />
-          ) : (
-            <Button
-              title={status.scheduled ? 'Actualizar agenda' : 'Agendar pagos'}
-              variant="primary"
-              fullWidth
-              onPress={() => {
-                if (!conceptEnabled) patchPayrollSchedule({ [conceptKey]: true })
-                syncPayrollSchedule()
-              }}
-            />
-          )}
-          {isPast && !status.scheduled && !isPaid ? (
+          </View>
+          {isPast && !status.scheduled && !isPaid && !isCesantias ? (
             <Text
               color={colors.onSurfaceVariant}
               fontSize={typography.labelSm.fontSize}
@@ -227,7 +228,6 @@ export function PrestacionDetalleSheet() {
               pasado.
             </Text>
           ) : null}
-          <Button title="Cerrar" variant="ghost" fullWidth onPress={() => navigation.goBack()} />
         </View>
       }
     >
@@ -286,7 +286,7 @@ export function PrestacionDetalleSheet() {
         <Row label="Fórmula" value={copy.formula} />
         {status.rule ? (
           <Row
-            label="Regla"
+            label="Movimiento programado"
             value={`${status.rule.title}${status.manualOverride ? ' · editada' : ''}`}
           />
         ) : null}

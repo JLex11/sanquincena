@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Button, Card, SheetFormLayout, ToggleSwitch } from '../../components/ui'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { summarizeOccurrencePayments } from '../../domain/occurrencePayment'
+import { OPERATING_POCKET_ID, pocketName } from '../../domain/pockets'
 import { ruleOccurrenceEventFor } from '../../domain/ruleOccurrence'
 import type {
   RootStackParamList,
@@ -68,17 +69,17 @@ export function MarcarPagoSheet({
     <SheetFormLayout
       title="Confirmar pago"
       subtitle="Revisa el movimiento antes de registrarlo."
-      footerPlacement="fixed"
       onClose={() => navigation.goBack()}
       footer={
-        <View layout={{ gap: spacing.sm }}>
+        <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+          <Button title="Cancelar" variant="secondary" onPress={() => navigation.goBack()} />
           <Button
+            layout={{ flex: 1 }}
             title="Confirmar pago"
             variant="primary"
             disabled={!payable}
             onPress={handleConfirm}
           />
-          <Button title="Cancelar" variant="secondary" onPress={() => navigation.goBack()} />
         </View>
       }
     >
@@ -125,8 +126,8 @@ export function MarcarPagoSheet({
               lineHeight={typography.bodySm.lineHeight}
             >
               {alreadyIncluded
-                ? 'Solo se registrará en el historial: el saldo no cambia.'
-                : 'Se descontará del bolsillo operativo al confirmar.'}
+                ? `Solo historial. Registraremos ${formatCOP(amount)} sin cambiar tu saldo.`
+                : `Se descontarán ${formatCOP(amount)} de «${pocketName(state, commitment?.pocketId ?? fallbackEvent?.pocketId ?? OPERATING_POCKET_ID)}» al confirmar.`}
             </Text>
           </>
         ) : (
@@ -135,8 +136,7 @@ export function MarcarPagoSheet({
             fontSize={typography.bodyMd.fontSize}
             lineHeight={typography.bodyMd.lineHeight}
           >
-            Este pago ya no está pendiente. Puede que lo hayas registrado o que la regla haya
-            cambiado.
+            Este pago ya no está pendiente.
           </Text>
         )}
       </View>

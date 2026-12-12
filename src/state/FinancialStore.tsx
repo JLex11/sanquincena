@@ -1445,6 +1445,7 @@ export function FinancialStoreProvider({
             targetAmount,
           }
           if (patch.targetDateISO !== undefined) nextGoal.targetDateISO = patch.targetDateISO
+          else if (Object.hasOwn(patch, 'targetDateISO')) delete nextGoal.targetDateISO
           if (patch.status !== undefined) {
             nextGoal.status = patch.status
             if (patch.status === 'archived') nextGoal.archivedAtISO = todayISO
