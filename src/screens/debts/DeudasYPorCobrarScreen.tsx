@@ -215,7 +215,7 @@ export function DeudasYPorCobrarScreen({
 
         case 'receivables':
           return (
-            <View layout={{ gap: spacing.md, paddingBottom: spacing.lg }}>
+            <View layout={{ gap: spacing.sm, paddingBottom: spacing.lg }}>
               {receivableGroups.map((group) => (
                 <ReceivableGroupCard
                   key={group.key}

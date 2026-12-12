@@ -80,7 +80,7 @@ const ReceivableBreakdownRow = memo(function ReceivableBreakdownRow({
         alignItems: 'center',
         justifyContent: 'space-between',
         gap: spacing.md,
-        paddingVertical: spacing.sm,
+        paddingVertical: spacing.xs,
         minHeight: 44,
       }}
       style={{
@@ -127,8 +127,8 @@ const ReceivableBreakdownRow = memo(function ReceivableBreakdownRow({
       <Text
         color={receivable.collected ? colors.onSurfaceVariant : colors.primary}
         font={fonts.tabularBold}
-        fontSize={typography.titleLg.fontSize}
-        lineHeight={typography.titleLg.lineHeight}
+        fontSize={typography.titleMd.fontSize}
+        lineHeight={typography.titleMd.lineHeight}
         numberOfLines={1}
       >
         {formatCOP(displayAmount)}
@@ -192,16 +192,16 @@ export const ReceivableGroupCard = memo(function ReceivableGroupCard({
         : 'Cuentas agrupadas'
 
   return (
-    <Card variant="surface">
-      <View layout={{ gap: spacing.md }}>
+    <Card variant="surface" padding={spacing.md}>
+      <View layout={{ gap: spacing.sm }}>
         <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
-          <AvatarBadge name={group.debtor} size={48} />
+          <AvatarBadge name={group.debtor} size={40} />
           <View layout={{ flex: 1 }}>
             <Text
               color={colors.onSurface}
-              fontSize={typography.headlineLg.fontSize}
-              lineHeight={typography.headlineLg.lineHeight}
-              fontWeight={typography.headlineLg.fontWeight}
+              fontSize={typography.headlineMd.fontSize}
+              lineHeight={typography.headlineMd.lineHeight}
+              fontWeight={typography.headlineMd.fontWeight}
               numberOfLines={1}
               layout={{ flexShrink: 1 }}
             >
@@ -211,8 +211,8 @@ export const ReceivableGroupCard = memo(function ReceivableGroupCard({
           <View
             layout={{
               flexShrink: 0,
-              paddingHorizontal: spacing.md,
-              paddingVertical: spacing.xs,
+              paddingHorizontal: spacing.sm,
+              paddingVertical: spacing.xxs,
               ...hairlineBorderLayout(1),
             }}
             style={{
@@ -222,9 +222,9 @@ export const ReceivableGroupCard = memo(function ReceivableGroupCard({
           >
             <Text
               color={colors.onSurfaceVariant}
-              fontSize={typography.labelLg.fontSize}
-              lineHeight={typography.labelLg.lineHeight}
-              fontWeight={typography.labelLg.fontWeight}
+              fontSize={typography.labelMd.fontSize}
+              lineHeight={typography.labelMd.lineHeight}
+              fontWeight={typography.labelMd.fontWeight}
               numberOfLines={1}
             >
               {pillText}
@@ -235,8 +235,8 @@ export const ReceivableGroupCard = memo(function ReceivableGroupCard({
         <Text
           color={group.heroKind === 'pending' ? colors.onSurface : colors.onSurfaceVariant}
           font={fonts.tabularBold}
-          fontSize={typography.displayLgMobile.fontSize}
-          lineHeight={typography.displayLgMobile.lineHeight}
+          fontSize={typography.headlineLg.fontSize}
+          lineHeight={typography.headlineLg.lineHeight}
           numberOfLines={1}
         >
           {formatCOP(group.heroTotal)}
@@ -244,8 +244,8 @@ export const ReceivableGroupCard = memo(function ReceivableGroupCard({
 
         <Text
           color={colors.onSurfaceVariant}
-          fontSize={typography.bodyLg.fontSize}
-          lineHeight={typography.bodyLg.lineHeight}
+          fontSize={typography.bodyMd.fontSize}
+          lineHeight={typography.bodyMd.lineHeight}
           fontWeight={typography.bodyLg.fontWeight}
           numberOfLines={1}
         >
@@ -271,7 +271,7 @@ export const ReceivableGroupCard = memo(function ReceivableGroupCard({
           <Icon
             name="calendar"
             resizeMode="contain"
-            layout={{ width: 18, height: 18 }}
+            layout={{ width: 16, height: 16 }}
             style={{ tintColor: toggleColor }}
           />
           <Text
