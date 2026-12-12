@@ -22,6 +22,7 @@ import { InboxProvider } from './state/InboxStore'
 import { LiveActivitySync } from './state/LiveActivitySync'
 import { LocalModelProvider } from './state/LocalModelStore'
 import { MessageInboxSync } from './state/MessageInboxSync'
+import { MotoWidgetSync } from './state/MotoWidgetSync'
 import { clearMovementRegistry } from './state/movementRegistry'
 import { clearPocketQrFiles, deletePocketQrFile } from './state/pocketQrFiles'
 import { ReceiptProvider, useReceipts } from './state/ReceiptStore'
@@ -243,6 +244,7 @@ export function App() {
                 <MessageInboxSync />
                 <SystemAssistantSync />
                 <HomeWidgetSync />
+                <MotoWidgetSync />
                 <LiveActivitySync />
                 <AppContent />
               </AppKeyboardInsetProvider>

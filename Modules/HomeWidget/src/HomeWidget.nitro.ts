@@ -15,4 +15,10 @@ export declare class HomeWidget extends HybridObject {
 
   /** Removes the snapshot and renders the empty state. */
   clear(): void
+
+  /** Saves the «Mi moto» display snapshot and refreshes every placed moto widget. */
+  updateMoto(snapshotJson: string): void
+
+  /** Removes the moto snapshot and renders its empty state. */
+  clearMoto(): void
 }

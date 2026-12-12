@@ -15,7 +15,9 @@ import com.margelo.nitro.renderer.AndroidHost
 object HomeWidgetContract {
   const val PREFS = "sanquincena.homewidget"
   const val KEY_SNAPSHOT = "snapshot_json"
+  const val KEY_MOTO_SNAPSHOT = "snapshot_moto_json"
   const val PROVIDER = "com.sanquincena.widget.SanQuincenaHoyWidgetProvider"
+  const val PROVIDER_MOTO = "com.sanquincena.widget.SanQuincenaMotoWidgetProvider"
   const val TILE_PROVIDER = "com.sanquincena.tile.SanQuincenaTileService"
 
   fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -31,14 +33,16 @@ object HomeWidgetContract {
       )
     }
     val manager = AppWidgetManager.getInstance(context)
-    val component = ComponentName(context.packageName, PROVIDER)
-    val ids = manager.getAppWidgetIds(component)
-    if (ids.isEmpty()) return
-    val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_UPDATE).apply {
-      this.component = component
-      putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+    for (provider in listOf(PROVIDER, PROVIDER_MOTO)) {
+      val component = ComponentName(context.packageName, provider)
+      val ids = manager.getAppWidgetIds(component)
+      if (ids.isEmpty()) continue
+      val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_UPDATE).apply {
+        this.component = component
+        putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+      }
+      context.sendBroadcast(intent)
     }
-    context.sendBroadcast(intent)
   }
 }
 
@@ -58,6 +62,18 @@ class HybridHomeWidget : HybridHomeWidgetSpec() {
 
   override fun clear() {
     HomeWidgetContract.prefs(context).edit().remove(HomeWidgetContract.KEY_SNAPSHOT).apply()
+    HomeWidgetContract.refresh(context)
+  }
+
+  override fun updateMoto(snapshotJson: String) {
+    val prefs = HomeWidgetContract.prefs(context)
+    if (prefs.getString(HomeWidgetContract.KEY_MOTO_SNAPSHOT, null) == snapshotJson) return
+    prefs.edit().putString(HomeWidgetContract.KEY_MOTO_SNAPSHOT, snapshotJson).apply()
+    HomeWidgetContract.refresh(context)
+  }
+
+  override fun clearMoto() {
+    HomeWidgetContract.prefs(context).edit().remove(HomeWidgetContract.KEY_MOTO_SNAPSHOT).apply()
     HomeWidgetContract.refresh(context)
   }
 

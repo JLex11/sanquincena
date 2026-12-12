@@ -132,6 +132,20 @@ Cómo leer: **DEUDA** = la feature diverge del sistema y queda registrada tal cu
 
 `Card`, `Button`, `Badge`, `EmptyStateCard`, `FloatingHeader`, `EnteringView`; `primaryContainer`/`onPrimaryContainer` para avatar y píldora de placa; montos siempre `tabularBold` + `formatCOP`.
 
+### Widget de pantalla de inicio «Mi moto» (Android)
+
+Gemelo visual del widget «Hoy»: reutiliza `sq_widget_bg`, `sq_widget_extra_bg`, los puntos de estado `sq_widget_dot_*` y los colores `sq_widget_*` día/noche. Anatomía de arriba abajo:
+
+| Pieza | Forma verificada |
+|---|---|
+| Cabecera | Punto 7dp + estado 11sp bold en tono (`ok`/`tight` ≤30 días/`short` vencido) + «Actualizado hh:mm» 10sp muted a la derecha; en compacto la derecha compone «placa · vencimiento» |
+| Héroe | Countdown 30sp `sans-serif-medium` (escala 24/22/18sp en angosto/compacto y ×0,72 si el texto es largo, como `perDaySize` de Hoy) sobre la onda Bitmap de los vencimientos de 12 meses (serie normalizada en JS, marcador en el mes del próximo vencimiento); caption 12sp «tipo · fecha · monto» (oculto en compacto) |
+| Documentos | Panel `sq_widget_extra_bg` con 4 celdas de igual peso: icono Phosphor 18dp (vectores `sq_moto_doc_*` derivados de `src/assets/icons/generated/`) + punto `dot_ok/none` + etiqueta 9sp bold (SOAT/TECNO/TARJ./LIC.); guardado en primario, sin guardar en muted |
+| Extra (expandido ≥200dp, más alto que el de Hoy porque la tira de documentos ya ocupa el alto de 2 filas) | Panel `sq_widget_extra_bg`: licencia y meta/km en 11sp secundarias, hairline y segundo vencimiento en 12sp bold con zona propia |
+| Métricas | Hairline + 3 columnas (pesos .85/1.1/1.1): TU MOTO o PLACA, APARTA AL MES, ESTE MES (detalle `12m: $…` solo en expandido: en 4×2 la fila quedaría cortada); etiquetas 9sp bold muted, valores 13sp bold tabular |
+
+Zonas: raíz → deep link `moto` (ficha) · héroe → `mark_paid` a `MarcarPagoSheet` si venció o `moto:due:<occurrenceKey>` a `MovimientoDetalle` · celda → `moto:doc:<tipo>` (visor) o `moto:add:<tipo>` (captura) · segundo vencimiento → su detalle. **Excepción de privacidad:** a diferencia de Hoy, este widget no respeta `hideAmounts` (decisión de producto: placa y montos siempre visibles).
+
 ### Excepciones y deuda
 
 - **DEUDA vs regla tabular:** la placa usa `tabularBold` + `monoMd` en un texto que **no es un monto** (la regla del sistema reserva tabular a cifras comparables). Se mantiene porque la placa se compara carácter a carácter; no extender a otros identificadores.

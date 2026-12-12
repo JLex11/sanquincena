@@ -40,6 +40,38 @@
   <string name="sq_widget_preview_breakdown_1">Metas apartadas −$1,2M</string>
   <string name="sq_widget_preview_breakdown_2">Tu colchón −$200K</string>
   <string name="sq_widget_preview_breakdown_3">Pagos antes del pago −$900K</string>
+  <!-- Widget de pantalla de inicio "Mi moto". Gemelo visual de Hoy; prefijo sq_moto_widget_. -->
+  <string name="sq_moto_widget_name">SanQuincena · Mi moto</string>
+  <string name="sq_moto_widget_description">Placa, próximo vencimiento de tu moto, provisión mensual y documentos a un toque.</string>
+
+  <string name="sq_moto_label_plate">PLACA</string>
+  <string name="sq_moto_label_moto">TU MOTO</string>
+  <string name="sq_moto_label_provision">APARTA AL MES</string>
+  <string name="sq_moto_label_spent">ESTE MES</string>
+  <string name="sq_moto_compact_format">%1$s · %2$s</string>
+  <string name="sq_moto_empty_status">Sin registrar</string>
+  <string name="sq_moto_empty_title">Registra tu moto</string>
+  <string name="sq_moto_empty_caption">SOAT, tecno, impuesto y gasolina en un solo lugar.</string>
+  <string name="sq_moto_a11y_empty">Sin moto registrada. Toca para registrar tu moto.</string>
+  <string name="sq_moto_empty_hint">Toca para registrar</string>
+
+  <!-- Valores de muestra: solo se ven en la vista previa del selector de widgets. -->
+  <string name="sq_moto_preview_status">Vence pronto</string>
+  <string name="sq_moto_preview_updated">Actualizado 9:41</string>
+  <string name="sq_moto_preview_hero">12 días</string>
+  <string name="sq_moto_preview_caption">SOAT · 18 Dic · $800.000</string>
+  <string name="sq_moto_preview_plate">ABC12D</string>
+  <string name="sq_moto_preview_provision">$42.500</string>
+  <string name="sq_moto_preview_spent_month">$18.000</string>
+  <string name="sq_moto_preview_spent_year">12m: $1.240.000</string>
+  <string name="sq_moto_preview_doc_soat">SOAT</string>
+  <string name="sq_moto_preview_doc_tecno">TECNO</string>
+  <string name="sq_moto_preview_doc_tarjeta">TARJ.</string>
+  <string name="sq_moto_preview_doc_licencia">LIC.</string>
+  <string name="sq_moto_preview_extra_1">Licencia · 12 Feb 2028 · En 429 días</string>
+  <string name="sq_moto_preview_extra_2">Yamaha FZ 150 · 2023 · 128.400 km</string>
+  <string name="sq_moto_preview_second_due">Siguiente: Tecno · 4 Ene · $320.000</string>
+
   <string name="sq_shortcut_gasto">Registrar gasto</string>
   <string name="sq_shortcut_gasto_long">Registrar un gasto en SanQuincena</string>
   <string name="sq_shortcut_ingreso">Registrar ingreso</string>

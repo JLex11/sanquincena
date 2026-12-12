@@ -96,6 +96,20 @@
         android:resource="@xml/sq_widget_hoy_info" />
     </receiver>
 
+    <!-- Mismo criterio de exportación que el widget Hoy: solo pinta el snapshot local. -->
+    <receiver
+      android:name=".widget.SanQuincenaMotoWidgetProvider"
+      android:exported="true"
+      android:label="@string/sq_moto_widget_name">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+        <action android:name="android.intent.action.CONFIGURATION_CHANGED" />
+      </intent-filter>
+      <meta-data
+        android:name="android.appwidget.provider"
+        android:resource="@xml/sq_moto_widget_info" />
+    </receiver>
+
     <receiver
       android:name="com.margelo.nitro.app.reminders.ReminderReceiver"
       android:exported="false" />

@@ -2,6 +2,7 @@ import { Reminders } from 'app-reminders'
 import { useNavigation } from 'nitro-ui-navigation'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReminderAction } from '../domain/reminders'
+import { isVehicleDocumentKind } from '../domain/vehicleDocuments'
 import { markExplicitSubPageNavigation } from '../navigation/tabReset'
 import type { RootStackParamList, StackNavigationProp } from '../navigation/types'
 import { afterFirstPaint } from './afterFirstPaint'
@@ -34,6 +35,38 @@ export function ReminderSync() {
             screen: 'PlanTab',
             params: { screen: 'DeudasHome' },
           })
+          return
+        }
+        if (link === 'moto' || link.startsWith('moto:')) {
+          markExplicitSubPageNavigation()
+          const navigatePlan = (screen: string, params?: unknown) => {
+            navigateNested('MainTabs', {
+              screen: 'PlanTab',
+              params: params !== undefined ? { screen, params } : { screen },
+            })
+          }
+          if (link.startsWith('moto:doc:')) {
+            const kind = link.slice('moto:doc:'.length)
+            if (isVehicleDocumentKind(kind)) {
+              navigatePlan('VehicleDocumentViewerSheet', { kind })
+              return
+            }
+          }
+          if (link.startsWith('moto:add:')) {
+            const kind = link.slice('moto:add:'.length)
+            if (isVehicleDocumentKind(kind)) {
+              navigatePlan('VehicleDocumentCaptureSheet', { kind })
+              return
+            }
+          }
+          if (link.startsWith('moto:due:')) {
+            const occurrenceKey = link.slice('moto:due:'.length)
+            if (occurrenceKey !== '') {
+              navigatePlan('MovimientoDetalle', { occurrenceKey })
+              return
+            }
+          }
+          navigatePlan('MiMotoHome')
           return
         }
         navigateNested('MainTabs', { screen: 'HoyTab', params: { screen: 'HoyHome' } })

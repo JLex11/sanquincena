@@ -15,5 +15,9 @@
   <color name="sq_widget_status_ok">#3DDC97</color>
   <color name="sq_widget_status_tight">#F5A524</color>
   <color name="sq_widget_status_short">#FF6B6B</color>
+  <!-- Tono translúcido para la moto de fondo del widget «Mi moto» (~15% sobre oscuro). -->
+  <color name="sq_widget_moto_bg_ok">#263DDC97</color>
+  <color name="sq_widget_moto_bg_tight">#26F5A524</color>
+  <color name="sq_widget_moto_bg_short">#26FF6B6B</color>
   <color name="sq_widget_status_none">#8C9A94</color>
 </resources>

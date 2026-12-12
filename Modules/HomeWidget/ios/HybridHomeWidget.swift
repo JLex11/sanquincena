@@ -8,4 +8,8 @@ final class HybridHomeWidget: HybridHomeWidgetSpec {
   func update(snapshotJson: String) {}
 
   func clear() {}
+
+  func updateMoto(snapshotJson: String) {}
+
+  func clearMoto() {}
 }
