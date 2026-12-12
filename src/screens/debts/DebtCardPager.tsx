@@ -13,7 +13,7 @@ import { generateDebtSchedule } from '../../domain/amortization'
 import { type DebtCardPreset, resolveDebtCardPreset } from '../../domain/debtCardPresets'
 import { formatCOP } from '../../domain/format'
 import type { Debt } from '../../domain/types'
-import { hapticImpact, hapticSelection } from '../../native/haptics'
+import { hapticSelection } from '../../native/haptics'
 import { useTheme } from '../../theme/tokens'
 import {
   DEBT_CARD_HEIGHT,
@@ -587,7 +587,7 @@ export function DebtCardPager({
     if (animatingRef.current || draggingRef.current) return
     const target = debtCardSlots(settledRef.current, countRef.current)[slot]
     if (target === undefined) return
-    hapticImpact('light')
+    hapticSelection()
     onActiveIndexChangeRef.current(target)
   }, [])
   useEffect(() => {

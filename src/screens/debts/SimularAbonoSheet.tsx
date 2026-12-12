@@ -17,6 +17,7 @@ import {
 } from '../../domain/amortization'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { operatingBalance } from '../../domain/pockets'
+import { hapticNotification } from '../../native/haptics'
 import type {
   DebtsStackParamList,
   ScreenRouteProp,
@@ -121,6 +122,7 @@ export function SimularAbonoSheet({
 
   const handleRegister = () => {
     if (isSettled || cappedExtra <= 0) {
+      hapticNotification('warning')
       setErrorMessage('Ingresa un monto mayor a $0 para registrar el abono.')
       return
     }
@@ -129,9 +131,11 @@ export function SimularAbonoSheet({
       deductFromOperating,
     })
     if (!record) {
+      hapticNotification('error')
       setErrorMessage('No se pudo registrar el abono en esta deuda.')
       return
     }
+    hapticNotification('success')
     navigation.goBack()
   }
 

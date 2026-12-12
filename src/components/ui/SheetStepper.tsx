@@ -1,6 +1,7 @@
 import { type StackNavigationOptions, useNavigation } from 'nitro-ui-navigation'
 import { View, type ViewRef } from 'nitro-ui-renderer'
 import { type ReactNode, useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { hapticNotification } from '../../native/haptics'
 import { useTheme } from '../../theme/tokens'
 import { Button } from './Button'
 import { useDiscardGuard } from './FormActions'
@@ -80,10 +81,12 @@ export function SheetStepper({
     if (saving.current) return
     if (!last) {
       if (validate(step)) setStep(step + 1)
+      else hapticNotification('warning')
       return
     }
     for (let i = 0; i < pages.length; i++) {
       if (!validate(i)) {
+        hapticNotification('warning')
         setStep(i)
         return
       }
@@ -91,6 +94,7 @@ export function SheetStepper({
     saving.current = true
     const invalid = onSave()
     if (typeof invalid === 'number') {
+      hapticNotification('warning')
       saving.current = false
       setStep(invalid)
     }

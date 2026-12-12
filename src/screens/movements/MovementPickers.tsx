@@ -24,6 +24,7 @@ import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import { type CalendarEvent, calendarEventsForMonth } from '../../domain/calendarEvents'
 import { formatSpanishDate } from '../../domain/format'
 import type { MovementTemplate, MovementTemplateId } from '../../domain/movementTemplates'
+import { hapticSelection } from '../../native/haptics'
 import { hairlineBorderLayout, hairlineBorderStyle, useTheme } from '../../theme/tokens'
 import { calendarDays, shiftCalendarMonth } from './calendarDates'
 import { type CalendarSuggestion, calendarSuggestions } from './calendarSuggestions'
@@ -768,6 +769,8 @@ export function MovementCalendar({
     return map
   }, [month, showQuickDays])
   const choose = (date: string) => {
+    // Discrete value change: retapping the selected day stays silent.
+    if (date !== selected) hapticSelection()
     setSelected(date)
     const selectedMonth = date.slice(0, 7)
     if (selectedMonth !== month) {

@@ -23,6 +23,7 @@ import {
   pocketName,
 } from '../../domain/pockets'
 import type { Pocket, PocketId } from '../../domain/types'
+import { hapticNotification } from '../../native/haptics'
 import type {
   RootStackParamList,
   ScreenRouteProp,
@@ -261,12 +262,15 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
     try {
       const result = transferBetweenPockets({ from, to, amount })
       if (!result.ok) {
+        hapticNotification('error')
         setError(result.error ?? 'No se pudo realizar la transferencia.')
         saving.current = false
         return
       }
+      hapticNotification('success')
       setCompleted({ from, to, amount })
     } catch {
+      hapticNotification('warning')
       setUncertain(true)
     }
   }

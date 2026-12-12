@@ -337,6 +337,7 @@ export function ChatComposer({
 
   const handleSend = useCallback(() => {
     closeMenu()
+    hapticImpact('light')
     onSend()
   }, [closeMenu, onSend])
 

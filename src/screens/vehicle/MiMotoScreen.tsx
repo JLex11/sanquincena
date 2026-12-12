@@ -817,10 +817,11 @@ export function MiMotoScreen() {
             variant="destructiveGhost"
             onPress={() => {
               if (!confirmArchive) {
+                hapticNotification('warning')
                 setConfirmArchive(true)
                 return
               }
-              hapticNotification('warning')
+              hapticNotification('success')
               archiveVehicle(vehicle.id)
               for (const fileName of vehicleStoredFileNames(vehicle)) {
                 void deletePocketQrFile(fileName)

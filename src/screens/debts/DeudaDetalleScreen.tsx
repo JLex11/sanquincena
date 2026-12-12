@@ -21,7 +21,7 @@ import {
 } from '../../domain/cardBilling'
 import { resolveDebtCardPreset } from '../../domain/debtCardPresets'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
-import { hapticImpact, hapticNotification } from '../../native/haptics'
+import { hapticNotification } from '../../native/haptics'
 import type {
   DebtsStackParamList,
   RootStackParamList,
@@ -459,7 +459,8 @@ export function DeudaDetalleScreen({
                   fullWidth
                   onPress={() => {
                     if (confirmation === 'pay') {
-                      hapticImpact('medium')
+                      // executePayment owns the result cue (success/error);
+                      // a confirm cue here would fire twice on Android.
                       executePayment('pay')
                       return
                     }
@@ -497,7 +498,6 @@ export function DeudaDetalleScreen({
                   fullWidth
                   onPress={() => {
                     if (confirmation === 'undo') {
-                      hapticImpact('medium')
                       executePayment('undo')
                       return
                     }
