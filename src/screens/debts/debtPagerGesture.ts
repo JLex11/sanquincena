@@ -1,6 +1,6 @@
 /**
  * Pure math for the vertical debt-card pager (wallet stack): when the pan
- * may claim the gesture, how overshoot is damped, where a release settles,
+ * may claim the gesture, where a release settles on the circular deck,
  * and the stack geometry while dragging. Kept out of the screen component
  * so the thresholds are unit-testable, mirroring perfilTabs.ts (the
  * horizontal Perfil pager) rotated to the Y axis.
@@ -57,33 +57,18 @@ export function shouldBeginDebtCardSwipe(
   return distanceDominant || velocityDominant
 }
 
-const RUBBER_BAND_FACTOR = 0.35
-
-/**
- * Amortizes drag past the valid range, mirroring rubberBandOffset in
- * perfilTabs.ts (factor 0.35) collapsed to a symmetric range: offsets
- * within [-maxOffset, maxOffset] pass through untouched; the overshoot
- * beyond either end is scaled by the factor, preserving the sign.
- *
- * 'maxOffset' defaults to 0 — the at-an-end case, where every nonzero
- * drag is overshoot. Mid-pager, pass the one-card travel bound so normal
- * drags stay 1:1 and only travel past the neighbouring card damps.
- */
-export function rubberBandDebtCardOffset(offset: number, maxOffset = 0): number {
-  const limit = Math.abs(maxOffset)
-  if (offset > limit) return limit + (offset - limit) * RUBBER_BAND_FACTOR
-  if (offset < -limit) return -limit + (offset + limit) * RUBBER_BAND_FACTOR
-  return offset
+/** Wrap a single step, including a backwards step from the first card. */
+export function debtCardIndex(index: number, count: number): number {
+  return count > 0 ? ((index % count) + count) % count : 0
 }
 
-/**
- * Target card index when the drag ends: a strong release velocity decides
- * first (flick up, velocityY < -threshold, goes to the next card; flick
- * down goes back), otherwise the drag progress past the threshold decides.
- * No wrap-around: the result clamps to [0, count - 1], and a degenerate
- * count settles on 0. An out-of-range activeIndex is clamped first, so the
- * one-step move always starts from a valid card.
- */
+/** Shortest signed distance around the deck. Keep index order on ties. */
+export function debtCardDistance(from: number, to: number, count: number): number {
+  const delta = to - from
+  return Math.abs(delta) > count / 2 ? delta - Math.sign(delta) * count : delta
+}
+
+/** A flick takes precedence over drag distance. Each gesture moves at most one card. */
 export function debtCardTargetIndex(
   activeIndex: number,
   count: number,
@@ -97,7 +82,7 @@ export function debtCardTargetIndex(
   else if (velocityY > DEBT_CARD_SWIPE_VELOCITY_THRESHOLD) delta = -1
   else if (progress > DEBT_CARD_SWIPE_PROGRESS_THRESHOLD) delta = 1
   else if (progress < -DEBT_CARD_SWIPE_PROGRESS_THRESHOLD) delta = -1
-  return Math.min(count - 1, Math.max(0, origin + delta))
+  return debtCardIndex(origin + delta, count)
 }
 
 export interface DebtCardStackTransform {
@@ -107,25 +92,36 @@ export interface DebtCardStackTransform {
   readonly distance: number
 }
 
-/**
- * Anchored deck geometry: the front card sits flush at the container top
- * (no reserved space above it) and neighbours stack BELOW it in peek-sized
- * slots: previous card immediately under the front, next card under that
- * one; at the first card the next card takes the immediate below slot.
- * Cards two steps away park below the container (clipped by its overflow)
- * and enter from there. A transition lerps every card between its rest slot
- * under the old active index and its rest slot under the target index, so
- * swiping to the next card sinks the front card DOWN into the back slot
- * (where it becomes the previous-card peek) instead of translating the
- * whole column up: a reorder, not a scroll.
- * Rest anchors (peek=60): front 0, below slots 60/120, parked 180.
- * Scale shrinks with slot depth: 1 / 0.965 / 0.93.
- */
-function restSlotOffset(relative: number, activeIndex: number): number {
-  if (relative === 0) return 0
-  if (relative === -1) return DEBT_CARD_PEEK
-  if (relative === 1) return activeIndex === 0 ? DEBT_CARD_PEEK : DEBT_CARD_PEEK * 2
-  return DEBT_CARD_PEEK * 3
+/** Front, previous, next. With two cards both directions share a strip. */
+export function debtCardSlots(active: number, count: number): number[] {
+  if (count <= 0) return []
+  return [active, debtCardIndex(active - 1, count), debtCardIndex(active + 1, count)].slice(
+    0,
+    count,
+  )
+}
+
+/** Union of the current deck and both possible next decks, without duplicate views. */
+export function debtCardWindow(active: number, count: number): number[] {
+  const indices: number[] = []
+  for (let offset = -2; offset <= 2 && indices.length < count; offset++) {
+    indices.push(debtCardIndex(active + offset, count))
+  }
+  return indices
+}
+
+/** Paint preloaded cards first, then the two strips, then the front. */
+export function debtCardPaintOrder(active: number, front: number, count: number): number[] {
+  const slots = debtCardSlots(front, count)
+  const order = debtCardWindow(active, count).filter((i) => !slots.includes(i))
+  return order.concat(slots.reverse())
+}
+
+function restDepth(index: number, active: number, count: number): number {
+  const slot = debtCardSlots(active, count).indexOf(index)
+  // Keep preloaded cards behind the first strip, inside the visible deck.
+  // The transparent gesture area below the deck does not clip them.
+  return slot < 0 ? 1 : slot
 }
 
 export function debtCardStackTransform(args: {
@@ -133,16 +129,17 @@ export function debtCardStackTransform(args: {
   activeIndex: number
   targetIndex: number
   progress01: number
+  count: number
 }): DebtCardStackTransform {
-  const { index, activeIndex, targetIndex, progress01 } = args
-  const from = restSlotOffset(index - activeIndex, activeIndex)
-  const to = restSlotOffset(index - targetIndex, targetIndex)
+  const { index, activeIndex, targetIndex, progress01, count } = args
+  const from = restDepth(index, activeIndex, count)
+  const to = restDepth(index, targetIndex, count)
   const t = Math.min(1, Math.max(0, progress01))
-  const offset = from + (to - from) * t
+  const depth = from + (to - from) * t
   return {
-    translateY: offset,
-    scale: 1 - Math.min(Math.abs(offset) / (DEBT_CARD_PEEK * 2), 1) * 0.07,
-    distance: index - activeIndex,
+    translateY: depth * DEBT_CARD_PEEK,
+    scale: 1 - depth * 0.035,
+    distance: debtCardDistance(activeIndex, index, count),
   }
 }
 
@@ -155,7 +152,5 @@ export function debtCardNextSettleIndex(settled: number, target: number, count: 
   if (count <= 0) return 0
   const from = Math.min(count - 1, Math.max(0, Math.trunc(settled)))
   const to = Math.min(count - 1, Math.max(0, Math.trunc(target)))
-  if (to > from) return from + 1
-  if (to < from) return from - 1
-  return from
+  return debtCardIndex(from + Math.sign(debtCardDistance(from, to, count)), count)
 }

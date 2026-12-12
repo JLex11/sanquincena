@@ -24,10 +24,14 @@ import {
 import {
   DEBT_CARD_BOTTOM_GESTURE_HEIGHT,
   DEBT_CARD_PEEK,
+  debtCardDistance,
+  debtCardIndex,
   debtCardNextSettleIndex,
+  debtCardPaintOrder,
+  debtCardSlots,
   debtCardStackTransform,
   debtCardTargetIndex,
-  rubberBandDebtCardOffset,
+  debtCardWindow,
   shouldBeginDebtCardSwipe,
 } from './debtPagerGesture'
 
@@ -142,7 +146,7 @@ const FrontDebtCard = memo(function FrontDebtCard({
  * Vertical wallet pager for debt cards, anchored at the top: the front card
  * sits flush at the container top (no reserved space above it) and neighbours
  * stack below it in peek slots (previous immediately below the front, next
- * below that; at the first card the next card takes the immediate slot). A
+ * below that, wrapping in both directions). A
  * vertical pan reorders the slots imperatively — the front card sinks to the
  * back slot instead of the column scrolling — then settles through an interpolated animation. External
  * index changes settle one card at a time (no teleporting) and are never
@@ -220,7 +224,7 @@ export function DebtCardPager({
   const windowStatusById = useMemo(() => {
     const map = new Map<string, DebtCardStatus>()
     const active = clampIndex(settledIndex, count)
-    for (const index of [active - 2, active - 1, active, active + 1, active + 2]) {
+    for (const index of debtCardWindow(active, count)) {
       const debt = debts[index]
       if (debt) map.set(debt.id, statusForDebt(debt, anchorISO))
     }
@@ -228,9 +232,10 @@ export function DebtCardPager({
   }, [debts, anchorISO, settledIndex, count])
 
   const transformFor = useCallback((index: number, progress: number, active: number) => {
-    const targetIndex = progress > 0 ? active + 1 : progress < 0 ? active - 1 : active
+    const targetIndex = debtCardIndex(active + Math.sign(progress), countRef.current)
     return debtCardStackTransform({
       index,
+      count: countRef.current,
       activeIndex: active,
       targetIndex,
       progress01: Math.abs(progress),
@@ -256,8 +261,7 @@ export function DebtCardPager({
 
   const applyWindow = useCallback(
     (progress: number, active: number) => {
-      for (let index = active - 2; index <= active + 2; index += 1) {
-        if (index < 0 || index >= countRef.current) continue
+      for (const index of debtCardWindow(active, countRef.current)) {
         applyTransform(index, progress, active)
       }
     },
@@ -284,8 +288,7 @@ export function DebtCardPager({
    */
   const animateWindowTo = useCallback(
     (progress: number, active: number, durationSec: number) => {
-      for (let index = active - 2; index <= active + 2; index += 1) {
-        if (index < 0 || index >= countRef.current) continue
+      for (const index of debtCardWindow(active, countRef.current)) {
         const debt = debtsRef.current[index]
         if (!debt) continue
         const view = wrapperRefs.current.get(debt.id)
@@ -313,24 +316,28 @@ export function DebtCardPager({
     [applyTransform, transformFor],
   )
 
-  const finishSettle = useCallback((stepIndex: number, generation: number) => {
-    if (generation !== animGenerationRef.current) return
-    settleTimerRef.current = null
-    phase2Ref.current = null
-    animatingRef.current = false
-    progressRef.current = 0
-    const reached = clampIndex(stepIndex, countRef.current)
-    const reachedTarget = reached === clampIndex(externalRef.current, countRef.current)
-    settledRef.current = reached
-    // Restore interactivity here, not only in the settled layout effect:
-    // on a snap-back setSettledIndex(reached) bails out with the same
-    // value, so that effect never re-runs to re-enable taps.
-    interactiveRef.current = reachedTarget
-    setSettledIndex(reached)
-    if (reachedTarget) {
-      onActiveIndexChangeRef.current(reached)
-    }
-  }, [])
+  const finishSettle = useCallback(
+    (stepIndex: number, generation: number) => {
+      if (generation !== animGenerationRef.current) return
+      settleTimerRef.current = null
+      phase2Ref.current = null
+      animatingRef.current = false
+      progressRef.current = 0
+      const reached = clampIndex(stepIndex, countRef.current)
+      const reachedTarget = reached === clampIndex(externalRef.current, countRef.current)
+      settledRef.current = reached
+      setZFront(reached)
+      // Restore interactivity here, not only in the settled layout effect:
+      // on a snap-back setSettledIndex(reached) bails out with the same
+      // value, so that effect never re-runs to re-enable taps.
+      interactiveRef.current = reachedTarget
+      setSettledIndex(reached)
+      if (reachedTarget) {
+        onActiveIndexChangeRef.current(reached)
+      }
+    },
+    [setZFront],
+  )
 
   /**
    * Animates ONE step toward `target` and settles there; the settled layout
@@ -350,8 +357,13 @@ export function DebtCardPager({
     (target: number) => {
       const active = settledRef.current
       const stepIndex = debtCardNextSettleIndex(active, target, countRef.current)
-      const endProgress = stepIndex - active
       const startProgress = progressRef.current
+      // With two cards either direction reveals the same neighbour. Preserve
+      // the drag sign so the animation continues from the current position.
+      const endProgress =
+        countRef.current === 2 && stepIndex !== active && startProgress !== 0
+          ? Math.sign(startProgress)
+          : debtCardDistance(active, stepIndex, countRef.current)
       animatingRef.current = true
       interactiveRef.current = false
       if (settleTimerRef.current) clearTimeout(settleTimerRef.current)
@@ -362,11 +374,7 @@ export function DebtCardPager({
       const generation = animGenerationRef.current
       const totalDurationSec = motion.surfaceEnter
       const crossingProgress =
-        startProgress < 0.5 && endProgress >= 0.5
-          ? 0.5
-          : startProgress > -0.5 && endProgress <= -0.5
-            ? -0.5
-            : null
+        endProgress !== 0 && zFrontRef.current !== stepIndex ? endProgress / 2 : null
       if (crossingProgress === null) {
         animateWindowTo(endProgress, active, totalDurationSec)
         progressRef.current = endProgress
@@ -392,7 +400,7 @@ export function DebtCardPager({
           durationSec: phase2Sec,
           generation,
         }
-        setZFront(crossingProgress > 0 ? active + 1 : active - 1)
+        setZFront(stepIndex)
       }, phase1Sec * 1000)
     },
     [animateWindowTo, finishSettle, motion.surfaceEnter, setZFront, stopAnimators],
@@ -490,6 +498,7 @@ export function DebtCardPager({
           recognizer.state === GestureRecognizerState.Cancelled ||
           recognizer.state === GestureRecognizerState.Failed
         ) {
+          if (!draggingRef.current) return
           draggingRef.current = false
           externalRef.current = settledRef.current
           settleTo(settledRef.current)
@@ -514,17 +523,14 @@ export function DebtCardPager({
           const translation = recognizer.translation(view)
           // Deck reorder: one full slot change per peek of finger travel.
           const travel = DEBT_CARD_PEEK
-          let progress = -translation.y / travel
-          progress = Math.min(Math.max(progress, -1), 1)
+          const progress = Math.min(Math.max(-translation.y / travel, -1), 1)
           const active = settledRef.current
-          const atStart = active <= 0 && progress < 0
-          const atEnd = active >= countRef.current - 1 && progress > 0
-          if (atStart || atEnd) progress = rubberBandDebtCardOffset(progress, 0)
           progressRef.current = progress
           applyWindow(progress, active)
           // Flip render order at the midpoint: the entering card comes to
           // the front of the stack while the old front sinks behind it.
-          setZFront(progress > 0.5 ? active + 1 : progress < -0.5 ? active - 1 : active)
+          const step = Math.abs(progress) > 0.5 ? Math.sign(progress) : 0
+          setZFront(debtCardIndex(active + step, countRef.current))
           return
         }
         if (recognizer.state === GestureRecognizerState.Ended) {
@@ -577,19 +583,16 @@ export function DebtCardPager({
   const [bottomTap] = useState(() => new TapGestureRecognizer())
   const topZoneRef = useRef<ViewRef | null>(null)
   const bottomZoneRef = useRef<ViewRef | null>(null)
+  const selectStrip = useCallback((slot: 1 | 2) => {
+    if (animatingRef.current || draggingRef.current) return
+    const target = debtCardSlots(settledRef.current, countRef.current)[slot]
+    if (target === undefined) return
+    hapticImpact('light')
+    onActiveIndexChangeRef.current(target)
+  }, [])
   useEffect(() => {
-    topTap.onTap = () => {
-      if (animatingRef.current || draggingRef.current) return
-      hapticImpact('light')
-      const settled = settledRef.current
-      const target = settled > 0 ? settled - 1 : settled + 1
-      onActiveIndexChangeRef.current(clampIndex(target, countRef.current))
-    }
-    bottomTap.onTap = () => {
-      if (animatingRef.current || draggingRef.current) return
-      hapticImpact('light')
-      onActiveIndexChangeRef.current(clampIndex(settledRef.current + 1, countRef.current))
-    }
+    topTap.onTap = () => selectStrip(1)
+    bottomTap.onTap = () => selectStrip(2)
     return () => {
       try {
         topTap.dispose()
@@ -598,33 +601,24 @@ export function DebtCardPager({
         // Already released by the renderer.
       }
     }
-  }, [topTap, bottomTap])
+  }, [topTap, bottomTap, selectStrip])
 
   const containerGestureRecognizers = useMemo(() => [pan], [pan])
   const topTapGestureRecognizers = useMemo(() => [topTap], [topTap])
   const bottomTapGestureRecognizers = useMemo(() => [bottomTap], [bottomTap])
 
   const active = clampIndex(settledIndex, count)
-  const nextDebt = active < count - 1 ? debts[active + 1] : undefined
-  // Immediate below-front strip occupant: previous card, or next at the first.
-  const belowDebt = active > 0 ? debts[active - 1] : nextDebt
-  const belowIndex = active > 0 ? active - 1 : active + 1
-  const secondBelowDebt = active > 0 ? nextDebt : undefined
+  const [, belowIndex, secondIndex] = debtCardSlots(active, count)
+  const belowDebt = belowIndex === undefined ? undefined : debts[belowIndex]
+  const secondBelowDebt = secondIndex === undefined ? undefined : debts[secondIndex]
 
   useAccessibility(
     topZoneRef,
-    belowDebt
-      ? `${belowIndex < active ? 'Tarjeta anterior' : 'Tarjeta siguiente'}: ${belowDebt.name}`
-      : undefined,
+    belowDebt ? `Tarjeta anterior: ${belowDebt.name}` : undefined,
     'button',
     true,
     false,
-    () => {
-      if (animatingRef.current || draggingRef.current) return
-      const settled = settledRef.current
-      const target = settled > 0 ? settled - 1 : settled + 1
-      onActiveIndexChangeRef.current(clampIndex(target, countRef.current))
-    },
+    () => selectStrip(1),
   )
   useAccessibility(
     bottomZoneRef,
@@ -632,24 +626,13 @@ export function DebtCardPager({
     'button',
     true,
     false,
-    () => {
-      if (animatingRef.current || draggingRef.current) return
-      onActiveIndexChangeRef.current(clampIndex(settledRef.current + 1, countRef.current))
-    },
+    () => selectStrip(2),
   )
 
   if (count === 0) return null
 
   const zFront = clampIndex(zFrontIndex, count)
-  const windowIndices: number[] = []
-  for (const index of [active - 2, active - 1, active + 1, active + 2, active]) {
-    if (index >= 0 && index < count && !windowIndices.includes(index)) {
-      windowIndices.push(index)
-    }
-  }
-  // Deck order (back -> front): farthest from the z-front card first, so the
-  // entering card crosses over the sinking front card mid-drag.
-  windowIndices.sort((a, b) => Math.abs(b - zFront) - Math.abs(a - zFront))
+  const windowIndices = debtCardPaintOrder(active, zFront, count)
 
   const containerHeight = DEBT_CARD_HEIGHT + DEBT_CARD_PEEK * 2 + DEBT_CARD_BOTTOM_GESTURE_HEIGHT
 
@@ -686,7 +669,7 @@ export function DebtCardPager({
               status={status}
               enabled={isFront}
               cardVariant={index === zFront ? 'full' : 'neighbor'}
-              neighborDirection={index < active ? 'up' : 'down'}
+              neighborDirection={index === belowIndex ? 'up' : 'down'}
               interactiveRef={interactiveRef}
               onOpenDetail={onOpenDetail}
             />

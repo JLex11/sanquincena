@@ -3,10 +3,13 @@ import {
   DEBT_CARD_PEEK,
   DEBT_CARD_SWIPE_PROGRESS_THRESHOLD,
   DEBT_CARD_SWIPE_VELOCITY_THRESHOLD,
+  debtCardDistance,
   debtCardNextSettleIndex,
+  debtCardPaintOrder,
+  debtCardSlots,
   debtCardStackTransform,
   debtCardTargetIndex,
-  rubberBandDebtCardOffset,
+  debtCardWindow,
   shouldBeginDebtCardSwipe,
 } from '../debtPagerGesture'
 
@@ -70,30 +73,24 @@ describe('shouldBeginDebtCardSwipe', () => {
   })
 })
 
-describe('rubberBandDebtCardOffset', () => {
-  test('passes offsets inside the range through untouched', () => {
-    expect(rubberBandDebtCardOffset(0, 100)).toBe(0)
-    expect(rubberBandDebtCardOffset(50, 100)).toBe(50)
-    expect(rubberBandDebtCardOffset(-50, 100)).toBe(-50)
-    // boundaries are inside
-    expect(rubberBandDebtCardOffset(100, 100)).toBe(100)
-    expect(rubberBandDebtCardOffset(-100, 100)).toBe(-100)
-  })
-
-  test('damps overshoot past either end (perfilTabs factor 0.35)', () => {
-    // 100 + 50 * 0.35
-    expect(rubberBandDebtCardOffset(150, 100)).toBeCloseTo(117.5)
-    expect(rubberBandDebtCardOffset(150, 100)).toBeLessThan(150)
-    expect(rubberBandDebtCardOffset(150, 100)).toBeGreaterThan(0)
-    // sign preserved, magnitude attenuated
-    expect(rubberBandDebtCardOffset(-150, 100)).toBeCloseTo(-117.5)
-    expect(rubberBandDebtCardOffset(-150, 100)).toBeGreaterThan(-150)
-  })
-
-  test('without maxOffset every nonzero drag damps (at-an-end bound 0)', () => {
-    expect(rubberBandDebtCardOffset(0)).toBe(0)
-    expect(rubberBandDebtCardOffset(100)).toBeCloseTo(35)
-    expect(rubberBandDebtCardOffset(-100)).toBeCloseTo(-35)
+describe('circular deck', () => {
+  test('repeated swipes wrap in either direction, one step at a time', () => {
+    for (const count of [2, 3, 4, 5, 8]) {
+      for (const direction of [-1, 1]) {
+        let active = 0
+        for (let i = 0; i < count * 3; i++) {
+          const next = debtCardTargetIndex(active, count, direction, 0)
+          expect(next).toBe((active + direction + count) % count)
+          expect(debtCardNextSettleIndex(active, next, count)).toBe(next)
+          if (count > 2) expect(debtCardDistance(active, next, count)).toBe(direction)
+          const window = debtCardWindow(active, count)
+          expect(new Set(window).size).toBe(Math.min(5, count))
+          for (const index of debtCardSlots(next, count)) expect(window).toContain(index)
+          active = next
+        }
+        expect(active).toBe(0)
+      }
+    }
   })
 })
 
@@ -120,11 +117,11 @@ describe('debtCardTargetIndex', () => {
     expect(debtCardTargetIndex(1, 3, 0, 500)).toBe(0)
   })
 
-  test('clamps at both ends, no wrap-around', () => {
-    expect(debtCardTargetIndex(0, 3, -0.5, 0)).toBe(0)
-    expect(debtCardTargetIndex(0, 3, 0, 500)).toBe(0)
-    expect(debtCardTargetIndex(2, 3, 0.5, 0)).toBe(2)
-    expect(debtCardTargetIndex(2, 3, 0, -500)).toBe(2)
+  test('wraps at both ends on a drag or flick', () => {
+    expect(debtCardTargetIndex(0, 3, -0.5, 0)).toBe(2)
+    expect(debtCardTargetIndex(0, 3, 0, 500)).toBe(2)
+    expect(debtCardTargetIndex(2, 3, 0.5, 0)).toBe(0)
+    expect(debtCardTargetIndex(2, 3, 0, -500)).toBe(0)
   })
 
   test('degenerate counts always settle on 0', () => {
@@ -143,27 +140,87 @@ describe('debtCardTargetIndex', () => {
 
 describe('debtCardStackTransform', () => {
   const at = (index: number, activeIndex: number, targetIndex: number, progress01: number) =>
-    debtCardStackTransform({ index, activeIndex, targetIndex, progress01 })
+    debtCardStackTransform({ index, activeIndex, targetIndex, progress01, count: 5 })
+
+  test('three debts: both tappable strips follow the visible order at every position', () => {
+    expect(debtCardSlots(0, 0)).toEqual([])
+    expect(debtCardSlots(0, 1)).toEqual([0])
+    expect(debtCardSlots(0, 2)).toEqual([0, 1])
+    expect(debtCardSlots(1, 2)).toEqual([1, 0])
+    for (const slots of [
+      [0, 2, 1],
+      [1, 0, 2],
+      [2, 1, 0],
+    ]) {
+      const activeIndex = slots[0]!
+      expect(debtCardSlots(activeIndex, 3)).toEqual(slots)
+      expect(debtCardPaintOrder(activeIndex, activeIndex, 3)).toEqual([...slots].reverse())
+      expect(
+        slots.map(
+          (index) =>
+            debtCardStackTransform({
+              index,
+              activeIndex,
+              targetIndex: activeIndex,
+              progress01: 0,
+              count: 3,
+            }).translateY,
+        ),
+      ).toEqual([0, 60, 120])
+    }
+  })
+
+  test('preloaded cards stay behind the strips through forward and reverse transitions', () => {
+    for (let active = 0; active < 5; active++) {
+      for (const target of debtCardSlots(active, 5).slice(1)) {
+        for (const progress of [0, 0.25, 0.5, 0.75, 1]) {
+          const front = progress > 0.5 ? target : active
+          const order = debtCardPaintOrder(active, front, 5)
+          expect(order.slice(-3).reverse()).toEqual(debtCardSlots(front, 5))
+          expect(new Set(order).size).toBe(order.length)
+          for (const index of order) {
+            const y = at(index, active, target, progress).translateY
+            expect(y).toBeGreaterThanOrEqual(0)
+            expect(y).toBeLessThanOrEqual(120)
+            expect(y).toBe(at(index, target, active, 1 - progress).translateY)
+          }
+        }
+      }
+    }
+  })
+
+  test('wrap transitions settle at the same geometry as the destination deck', () => {
+    for (const [active, target] of [
+      [0, 4],
+      [4, 0],
+    ] as const) {
+      for (const index of debtCardWindow(active, 5)) {
+        expect(at(index, active, target, 1).translateY).toBe(
+          at(index, target, target, 0).translateY,
+        )
+      }
+    }
+  })
 
   test('resting deck: front flush top, prev below it, next below prev, far cards parked', () => {
     expect(at(2, 2, 2, 0).translateY).toBe(0)
     expect(at(1, 2, 2, 0).translateY).toBe(60)
     expect(at(3, 2, 2, 0).translateY).toBe(120)
-    expect(at(0, 2, 2, 0).translateY).toBe(180)
-    expect(at(4, 2, 2, 0).translateY).toBe(180)
+    expect(at(0, 2, 2, 0).translateY).toBe(60)
+    expect(at(4, 2, 2, 0).translateY).toBe(60)
     expect(at(1, 2, 2, 0).distance).toBe(-1)
   })
 
-  test('first card: next card takes the immediate below slot', () => {
+  test('first card: last card is the previous strip', () => {
     expect(at(0, 0, 0, 0).translateY).toBe(0)
-    expect(at(1, 0, 0, 0).translateY).toBe(60)
-    expect(at(2, 0, 0, 0).translateY).toBe(180)
+    expect(at(4, 0, 0, 0).translateY).toBe(60)
+    expect(at(1, 0, 0, 0).translateY).toBe(120)
   })
 
-  test('swipe to next: front sinks to the below slot, next rises to front, prev exits down', () => {
+  test('swipe to next: front sinks to the below slot, next rises to front, prev hides', () => {
     expect(at(2, 2, 3, 1).translateY).toBe(60)
     expect(at(3, 2, 3, 1).translateY).toBe(0)
-    expect(at(1, 2, 3, 1).translateY).toBe(180)
+    expect(at(1, 2, 3, 1).translateY).toBe(60)
     expect(at(4, 2, 3, 1).translateY).toBe(120)
     expect(at(2, 2, 3, 0.5).translateY).toBe(30)
     expect(at(3, 2, 3, 0.5).translateY).toBe(60)
@@ -172,7 +229,7 @@ describe('debtCardStackTransform', () => {
   test('swipe to prev: prev rises to front, front sinks toward the next slot', () => {
     expect(at(1, 2, 1, 1).translateY).toBe(0)
     expect(at(2, 2, 1, 1).translateY).toBe(120)
-    expect(at(3, 2, 1, 1).translateY).toBe(180)
+    expect(at(3, 2, 1, 1).translateY).toBe(60)
     expect(at(0, 2, 1, 1).translateY).toBe(60)
   })
 
@@ -185,8 +242,8 @@ describe('debtCardStackTransform', () => {
 
 describe('debtCardNextSettleIndex', () => {
   test('steps one card toward the target in both directions', () => {
-    expect(debtCardNextSettleIndex(0, 3, 5)).toBe(1)
-    expect(debtCardNextSettleIndex(3, 0, 5)).toBe(2)
+    expect(debtCardNextSettleIndex(0, 3, 5)).toBe(4)
+    expect(debtCardNextSettleIndex(3, 0, 5)).toBe(4)
     expect(debtCardNextSettleIndex(2, 4, 5)).toBe(3)
     expect(debtCardNextSettleIndex(2, 1, 5)).toBe(1)
   })
@@ -199,8 +256,8 @@ describe('debtCardNextSettleIndex', () => {
   test('clamps out-of-range inputs to the list', () => {
     expect(debtCardNextSettleIndex(9, 12, 5)).toBe(4)
     expect(debtCardNextSettleIndex(-3, -9, 5)).toBe(0)
-    expect(debtCardNextSettleIndex(0, 9, 5)).toBe(1)
-    expect(debtCardNextSettleIndex(4, -9, 5)).toBe(3)
+    expect(debtCardNextSettleIndex(0, 9, 5)).toBe(4)
+    expect(debtCardNextSettleIndex(4, -9, 5)).toBe(0)
   })
 
   test('single-card and empty lists never move', () => {
