@@ -563,10 +563,14 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     expect(screen).toMatch(/title="Transferir"/)
     expect(screen).toContain("rootNavigation.navigate('TransferirBolsillosSheet')")
 
-    // Saldo inicial: desde Plata se abre la reconciliación sin registrarlo como ingreso.
-    expect(screen).toContain('title="Saldo inicial"')
+    // Saldo inicial: desde Plata el hero de liquidez (con lápiz) abre la
+    // reconciliación; la sheet destino aclara que no se registra como ingreso.
+    expect(screen).toContain('function LiquidityHero')
+    expect(screen).toContain('<LiquidityHero totalLiquidity={totalLiquidity} onPress={openSaldoInicial} />')
+    expect(screen).toContain('Ajustar saldo inicial')
     expect(screen).toContain("rootNavigation.navigate('AjustarSaldoSheet')")
-    expect(screen).toContain('sin registrarlo como ingreso')
+    const ajustarSaldo = readProjectFile('src/screens/resumen/AjustarSaldoSheet.tsx')
+    expect(ajustarSaldo).toContain('sin registrarlo como ingreso')
 
     // The carousel renders one card per active pocket plus the "Nuevo bolsillo" card.
     expect(carousel).toContain('pockets: readonly Pocket[]')
