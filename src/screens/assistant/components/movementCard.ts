@@ -1,5 +1,6 @@
+import type { ChatReceipt } from '../../../domain/chat/receipt'
 import type { MovementCardMetaPart, MovementCardModel } from '../../../domain/chat/session'
-import type { ChatCandidate, MovementDraft } from '../../../domain/chat/types'
+import type { ChatCandidate, MovementDraft, SlotSource } from '../../../domain/chat/types'
 import { formatCOP, formatSpanishDate } from '../../../domain/format'
 import { frequencyShortLabel } from '../../../domain/frequency'
 import type { Pocket } from '../../../domain/types'
@@ -16,18 +17,6 @@ export type PocketLike = Pick<Pocket, 'id' | 'name'>
 /** Active pockets, or a state-like object carrying them. */
 export type MovementCardPocketsInput = readonly PocketLike[] | { pockets: readonly PocketLike[] }
 
-/**
- * Movement card content plus the pocket it moves money in. The pocket fields
- * are optional so models built without the active pockets (older stored
- * turns) keep rendering exactly as before.
- */
-export interface AssistantMovementCardModel extends MovementCardModel {
-  /** «Bolsillo Operativa» when the active pocket is known. */
-  pocketLabel?: string
-  /** The pocket was not stated in the text and a default was assumed. */
-  pocketAssumed?: boolean
-}
-
 function pocketList(
   pockets: MovementCardPocketsInput | undefined,
 ): readonly PocketLike[] | undefined {
@@ -35,51 +24,29 @@ function pocketList(
   return 'pockets' in pockets ? pockets.pockets : pockets
 }
 
-function frequencyLabel(frequency: MovementDraft['frequency']): string | undefined {
-  // The card omits the meta part entirely when the movement does not repeat.
-  return frequency === 'once' ? undefined : frequencyShortLabel(frequency)
+function metaPart(text: string, source?: SlotSource): MovementCardMetaPart {
+  return source === 'default' || source === 'history'
+    ? { text, muted: true, assumed: true }
+    : { text, muted: false }
 }
 
 function metaParts(
   draft: MovementDraft,
   isPaid: boolean,
   dateLabel: string,
-  dateKnown: boolean,
-  pocketLabel?: string,
-  pocketAssumed = false,
+  pocketName?: string,
 ): MovementCardMetaPart[] {
-  if (isPaid) {
-    return [
-      { text: 'Pago programado', muted: false },
-      { text: dateLabel, muted: !dateKnown },
-    ]
-  }
-
-  const parts: MovementCardMetaPart[] = [
+  if (isPaid) return [metaPart('Pago programado'), metaPart(dateLabel)]
+  const parts = [
     draft.category
-      ? { text: draft.category, muted: false }
+      ? metaPart(draft.category, draft.provenance.category)
       : { text: 'Sin categoría', muted: true },
-    { text: dateLabel, muted: !dateKnown },
+    draft.startDateISO
+      ? metaPart(dateLabel, draft.provenance.startDate)
+      : { text: 'Sin fecha', muted: true },
+    metaPart(frequencyShortLabel(draft.frequency), draft.provenance.frequency),
   ]
-
-  if (draft.frequency === 'once') {
-    if (draft.provenance.frequency === 'default') {
-      parts.push({ text: 'única', muted: true })
-    }
-  } else {
-    const label = frequencyLabel(draft.frequency)
-    if (label) {
-      parts.push({ text: label, muted: draft.provenance.frequency !== 'explicit' })
-    }
-  }
-
-  // The pocket rides in metaParts so it survives stored turns; an assumed
-  // pocket says so explicitly instead of looking stated.
-  if (pocketLabel) {
-    parts.push({ text: pocketLabel, muted: pocketAssumed })
-    if (pocketAssumed) parts.push({ text: 'asumido', muted: true })
-  }
-
+  if (pocketName) parts.push(metaPart(pocketName, draft.provenance.pocket))
   return parts
 }
 
@@ -87,13 +54,12 @@ export function movementCardModel(
   candidate: ChatCandidate,
   todayISO: string,
   pockets?: MovementCardPocketsInput,
-): AssistantMovementCardModel {
+): MovementCardModel {
   const isPaid = candidate.intent === 'mark_paid'
   const draft = candidate.draft
   const amount = draft.amount
   const title = isPaid ? candidate.ruleTitle : draft.title?.trim() || 'Sin nombre'
   const dateISO = isPaid ? candidate.occurrenceDateISO : draft.startDateISO
-  const dateKnown = dateISO !== undefined && (isPaid || draft.provenance.startDate !== 'default')
   const dateLabel = dateISO
     ? dateISO === todayISO
       ? 'hoy'
@@ -108,43 +74,82 @@ export function movementCardModel(
   const knownPocket = isPaid
     ? undefined
     : pocketList(pockets)?.find((pocket) => pocket.id === draft.pocketId)
-  const pocketLabel = knownPocket ? `Bolsillo ${knownPocket.name}` : undefined
-  const pocketAssumed = pocketLabel !== undefined && draft.provenance.pocket === 'default'
 
   return {
-    amountLabel: amount === undefined ? '—' : formatCOP(amount),
+    amountLabel:
+      amount === undefined
+        ? 'Sin monto'
+        : formatCOP(amount, { signed: !isPaid && draft.kind === 'income' }),
     amountTone:
       amount === undefined ? 'muted' : !isPaid && draft.kind === 'income' ? 'positive' : 'neutral',
     title,
     titleMuted: isPaid ? candidate.ruleTitle.trim().length === 0 : !draft.title?.trim(),
-    metaParts: metaParts(draft, isPaid, dateLabel, dateKnown, pocketLabel, pocketAssumed),
-    kindAssumed: !isPaid && draft.provenance.kind === 'default',
-    ...(pocketLabel !== undefined ? { pocketLabel, pocketAssumed } : {}),
+    metaParts: metaParts(draft, isPaid, dateLabel, knownPocket?.name),
+    kindAssumed:
+      !isPaid && (draft.provenance.kind === 'default' || draft.provenance.kind === 'history'),
   }
 }
 
-const COMPACT_META_FILLER = new Set(['Sin categoría', 'única'])
+/** Older receipts may contain a separate «asumido» part. Keep their labels verbatim. */
+export function movementMetaLabel(parts: readonly MovementCardMetaPart[]): string {
+  return parts.map((part) => (part.assumed ? `${part.text}*` : part.text)).join(' · ')
+}
 
-/**
- * Meta reduced for the compact preview's single line: the muted filler
- * defaults («Sin categoría», «única») carry no information and drop out,
- * the rest is capped at three parts — except the pocket pair («Bolsillo X»
- * plus its «asumido»), which always survives the cap because an assumed
- * pocket is a trust signal, not decoration.
- */
-export function compactMetaParts(parts: readonly MovementCardMetaPart[]): MovementCardMetaPart[] {
-  const meaningful = parts.filter((part) => {
-    const text = part.text.trim()
-    return text !== '' && !COMPACT_META_FILLER.has(text)
-  })
-  if (meaningful.length <= 3) return meaningful
-  const pocketIndex = meaningful.findIndex(
-    (part) => part.text.startsWith('Bolsillo ') || part.text === 'asumido',
-  )
-  if (pocketIndex === -1) return meaningful.slice(0, 3)
-  // The pocket pair (label + its «asumido») always survives the cap, even
-  // when the pocket starts inside the first three and only «asumido» would
-  // fall off the end.
-  const pocketTail = meaningful.slice(pocketIndex, pocketIndex + 2)
-  return [...meaningful.slice(0, Math.max(0, 3 - pocketTail.length)), ...pocketTail]
+export function receiptTitle(receipt: ChatReceipt, movement?: MovementCardModel): string {
+  if (receipt.operation) return receipt.operation.label
+  const kind = `${movement?.amountTone === 'positive' ? 'Ingreso' : 'Gasto'}${movement?.kindAssumed ? '*' : ''}`
+  switch (receipt.undo.kind) {
+    case 'register_and_pay':
+      return movement ? `${kind} registrado y pagado` : 'Registrado y pagado'
+    case 'delete_rule':
+      return movement ? `${kind} registrado` : 'Registrado'
+    case 'uncollect_receivable':
+      return 'Cobrado'
+    case 'undo_debt_installment':
+      return 'Cuota pagada'
+    case 'unpay_occurrence':
+      return 'Pagado'
+    case 'reverse_transfer':
+      return 'Transferencia'
+  }
+}
+
+/** Keep each chip truthful: only one field changes. Scale choices have their own confirmation gate. */
+export function movementAlternatives(
+  selected: ChatCandidate,
+  alternatives: readonly ChatCandidate[],
+): { label: string; candidate: ChatCandidate }[] {
+  if (selected.intent !== 'create_movement') return []
+  const base = selected.draft
+  const choices: { label: string; candidate: ChatCandidate }[] = []
+  for (const candidate of alternatives) {
+    if (candidate.intent !== 'create_movement') continue
+    const draft = candidate.draft
+    if (
+      draft.title !== base.title ||
+      draft.category !== base.category ||
+      draft.startDateISO !== base.startDateISO ||
+      draft.pocketId !== base.pocketId ||
+      candidate.registrationMode !== selected.registrationMode
+    )
+      continue
+    const kind = draft.kind !== base.kind
+    const frequency = draft.frequency !== base.frequency
+    const amount = draft.amount !== base.amount
+    if ([kind, frequency, amount].filter(Boolean).length !== 1) continue
+    if (amount && (draft.ambiguousAmount || base.ambiguousAmount || draft.amount === undefined))
+      continue
+    const value = draft.amount === undefined ? '' : formatCOP(draft.amount)
+    const text = kind
+      ? [draft.kind === 'income' ? 'Ingreso' : 'Gasto', value].filter(Boolean).join(' de ')
+      : frequency
+        ? draft.frequency === 'monthly'
+          ? 'Cada mes'
+          : draft.frequency === 'once'
+            ? 'Una sola vez'
+            : frequencyShortLabel(draft.frequency)
+        : value
+    choices.push({ label: `¿${text}?`, candidate })
+  }
+  return choices
 }

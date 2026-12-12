@@ -37,7 +37,10 @@ const MOVEMENT: MovementCardModel = {
   amountTone: 'neutral',
   title: 'Almuerzo',
   titleMuted: false,
-  metaParts: [{ text: 'Comida', muted: false }],
+  metaParts: [
+    { text: 'Comida', muted: false },
+    { text: 'hoy', muted: true, assumed: true },
+  ],
   kindAssumed: false,
 }
 
@@ -89,6 +92,18 @@ describe('chatHistoryRepository', () => {
         body: 'Ajusta el texto.',
       },
       { id: 't5', kind: 'receipts', itemIds: ['a', 'b'] },
+      {
+        id: 't6',
+        kind: 'receipt',
+        receipt: {
+          summary: 'Pagado',
+          undo: { kind: 'unpay_occurrence', occurrenceKey: 'r1:2026-12-01' },
+          operation: { title: 'Almuerzo', label: 'Pagado', amount: 45000, detail: '1 dic' },
+          undoneDetail: 'También se revirtió el pago vinculado.',
+        },
+        label: 'Almuerzo',
+        undone: true,
+      },
     ]
     const doc = {
       schemaVersion: 1 as const,
@@ -98,6 +113,39 @@ describe('chatHistoryRepository', () => {
 
     saveChatHistoryDocument(store, doc)
     expect(loadChatHistoryDocument(store)).toEqual(doc)
+  })
+
+  test('keeps legacy receipts and ignores invalid optional snapshots', () => {
+    const receipt = { summary: 'Registrado', undo: { kind: 'delete_rule' as const, ruleId: 'r1' } }
+    const legacy: ChatStoredTurn = {
+      id: 'old',
+      kind: 'receipt',
+      receipt,
+      label: 'Almuerzo',
+      undone: false,
+      movement: { ...MOVEMENT, metaParts: [{ text: 'hoy', muted: true }] },
+    }
+    const active = conversation('c', STARTED, [legacy])
+    const store = createMemoryStore({
+      [CHAT_HISTORY_KEY]: JSON.stringify({
+        schemaVersion: 1,
+        active: {
+          ...active,
+          turns: [
+            {
+              ...legacy,
+              receipt: {
+                ...receipt,
+                operation: { amount: '45000', title: 'Almuerzo', label: 'Pagado' },
+                undoneDetail: null,
+              },
+            },
+          ],
+        },
+        archived: [],
+      }),
+    })
+    expect(loadChatHistoryDocument(store).active?.turns).toEqual([legacy])
   })
 
   test('starts empty when the doc is corrupt or uses another schema', () => {

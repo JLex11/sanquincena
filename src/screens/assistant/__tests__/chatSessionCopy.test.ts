@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { parseChatMessage } from '../../../domain/chat/parse'
 import {
   clarifyChipOptions,
+  clarifyProgress,
   clarifySlotPlaceholder,
   hasUsefulParse,
   missingSlotCopy,
@@ -9,6 +10,34 @@ import {
 } from '../chatSessionCopy'
 
 const options = { todayISO: '2026-12-04' }
+
+describe('clarifyProgress', () => {
+  test('counts only understood fields and the remaining slots', () => {
+    const draft = parseChatMessage('almuerzo 45 mil', options).candidates[0]!.draft
+    const progress = clarifyProgress(
+      {
+        ...draft,
+        title: 'Almuerzo',
+        provenance: {
+          title: 'explicit',
+          amount: 'explicit',
+          pocket: 'default',
+          category: 'history',
+        },
+      },
+      ['startDate', 'frequency'],
+      'Operativa',
+    )
+    expect(progress.completed).toBe(2)
+    expect(progress.total).toBe(4)
+    expect(progress.summary).toContain('Almuerzo')
+    expect(progress.summary).toContain('45.000')
+    expect(progress.summary).not.toContain('Operativa')
+  })
+  test('does not count a missing field as confirmed', () => {
+    expect(clarifyProgress(undefined, ['amount'])).toEqual({ summary: '', completed: 0, total: 1 })
+  })
+})
 
 describe('hasUsefulParse', () => {
   test('ignores a stray keystroke without entities', () => {

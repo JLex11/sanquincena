@@ -1,163 +1,215 @@
-import { Text, View } from 'nitro-ui-renderer'
+import { ScrollView, ScrollViewContent, Text, View } from 'nitro-ui-renderer'
+import { Icon } from '../../../assets/icons'
 import { Button, Card } from '../../../components/ui'
 import type { ChatHandoff } from '../../../domain/chat/types'
+import { formatCOP, formatSpanishDate } from '../../../domain/format'
 import { OPERATING_POCKET_ID } from '../../../domain/pockets'
-import type { PocketId } from '../../../domain/types'
+import type { Pocket, PocketId } from '../../../domain/types'
 import { useTheme } from '../../../theme/tokens'
-import type { PocketLike } from './movementCard'
+
+type Destination = Pick<Pocket, 'id' | 'name' | 'balance'>
 
 export interface HandoffCardProps {
   handoff: ChatHandoff
   onOpen: () => void
-  /**
-   * Confirms the transfer directly from the handoff. Only honoured once a
-   * destination pocket is known; callers must not pass it otherwise.
-   */
   onConfirm?: () => void
   confirmLabel?: string
-  /** Active pockets offered as transfer destinations (origin excluded). */
-  pockets?: readonly PocketLike[]
-  /** Destination chosen in this card; falls back to the parsed prefill. */
+  pockets?: readonly Destination[]
   destinationPocketId?: PocketId
   onSelectDestination?: (pocketId: PocketId) => void
 }
 
-/**
- * A parsed debt, receivable or transfer intent. Debt and receivable handoffs
- * only open the existing form; a transfer can be confirmed here directly with
- * an undoable receipt, or opened in the form when the user wants to edit it.
- */
+function TransferDestinations({
+  pockets,
+  selectedId,
+  onSelect,
+}: {
+  pockets: readonly Destination[]
+  selectedId?: PocketId
+  onSelect: (pocketId: PocketId) => void
+}) {
+  const { colors, fonts, radii, spacing, typography } = useTheme()
+  const height = typography.titleMd.lineHeight + typography.bodySm.lineHeight + 2 * spacing.md
+  return (
+    <ScrollView
+      showsHorizontalScrollIndicator={false}
+      layout={{ flex: 0, flexDirection: 'row', height }}
+    >
+      <ScrollViewContent
+        layout={{ flexDirection: 'row', flexShrink: 0, minWidth: '100%', gap: spacing.sm }}
+      >
+        {pockets.map((pocket) => {
+          const selected = selectedId === pocket.id
+          const balance = formatCOP(pocket.balance)
+          return (
+            <Card
+              key={pocket.id}
+              variant={selected ? 'low' : 'surface'}
+              padding={spacing.sm}
+              onPress={() => onSelect(pocket.id)}
+              accessibilityLabel={`Destino: ${pocket.name}. Saldo ${balance}.${selected ? ' Seleccionado.' : ''}`}
+              layout={{ minWidth: 132, flexGrow: 1, justifyContent: 'center', gap: spacing.xxs }}
+              style={{
+                cornerRadius: radii.md,
+                ...(selected
+                  ? { background: colors.primaryContainer, borderColor: colors.primary }
+                  : {}),
+              }}
+            >
+              <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
+                <Text
+                  {...typography.titleMd}
+                  color={selected ? colors.onPrimaryContainer : colors.onSurface}
+                  numberOfLines={1}
+                >
+                  {pocket.name}
+                </Text>
+                {selected ? (
+                  <Icon
+                    name="check"
+                    resizeMode="contain"
+                    layout={{ width: 16, height: 16 }}
+                    style={{ tintColor: colors.primary }}
+                  />
+                ) : null}
+              </View>
+              <Text
+                font={fonts.tabularBold}
+                color={selected ? colors.onPrimaryContainer : colors.onSurfaceVariant}
+                fontSize={typography.bodySm.fontSize}
+                lineHeight={typography.bodySm.lineHeight}
+              >
+                {balance}
+              </Text>
+            </Card>
+          )
+        })}
+      </ScrollViewContent>
+    </ScrollView>
+  )
+}
+
 export function HandoffCard({
   handoff,
   onOpen,
   onConfirm,
-  confirmLabel,
-  pockets,
+  confirmLabel = 'Transferir ahora',
+  pockets = [],
   destinationPocketId,
   onSelectDestination,
 }: HandoffCardProps) {
-  const { colors, radii, spacing, typography } = useTheme()
-  const isTransfer = handoff.intent === 'transfer_pockets'
-  const fromId: PocketId =
-    isTransfer && handoff.prefill.from !== undefined
-      ? handoff.prefill.from
-      : OPERATING_POCKET_ID
-  const destinations = (pockets ?? []).filter((pocket) => pocket.id !== fromId)
-  const effectiveDestination: PocketId | undefined =
-    destinationPocketId ??
-    (isTransfer ? handoff.prefill.to : undefined)
-  const canConfirmTransfer = isTransfer && effectiveDestination !== undefined && onConfirm !== undefined
-  const showDestinationChips =
-    isTransfer && destinations.length > 0 && onSelectDestination !== undefined
-  const subline = canConfirmTransfer
-    ? 'Confirma la transferencia o ábrela en el formulario.'
-    : isTransfer && effectiveDestination === undefined
-      ? 'Elige el bolsillo destino o abre el formulario.'
-      : onConfirm
-        ? 'Confirma la transferencia o ábrela en el formulario.'
-        : 'Se abre el formulario para confirmar.'
+  const { colors, fonts, spacing, typography } = useTheme()
+  const transfer = handoff.intent === 'transfer_pockets' ? handoff : undefined
+  const debt = handoff.intent === 'create_debt' ? handoff.prefill : undefined
+  const receivable = handoff.intent === 'create_receivable' ? handoff.prefill : undefined
+  const amount = debt?.balance ?? receivable?.amount ?? transfer?.prefill.amount
+  const from = transfer?.prefill.from ?? OPERATING_POCKET_ID
+  const fromLabel =
+    pockets.find((pocket) => pocket.id === from)?.name ??
+    (from === OPERATING_POCKET_ID ? 'Operativa' : 'Origen no disponible')
+  const destinations = pockets.filter((pocket) => pocket.id !== from)
+  const to = destinations.find(
+    (pocket) => pocket.id === (destinationPocketId ?? transfer?.prefill.to),
+  )
+  const assumed = transfer?.fromAssumed || transfer?.prefill.from === undefined
+  const canConfirm = transfer && to && amount !== undefined && amount > 0 && onConfirm
+  const direction = `${fromLabel}${assumed ? '*' : ''} → ${to?.name ?? 'Elige el destino'}`
+  const detail = debt
+    ? [
+        debt.name,
+        debt.monthlyPayment !== undefined ? `${formatCOP(debt.monthlyPayment)} al mes` : undefined,
+      ]
+    : [
+        receivable?.title,
+        receivable?.expectedDateISO
+          ? formatSpanishDate(receivable.expectedDateISO, 'medium')
+          : undefined,
+      ]
+  const caption = detail.filter(Boolean).join(' · ')
 
   return (
-    <Card variant="low" padding={spacing.lg} layout={{ gap: spacing.xs }}>
+    <Card variant="low" padding={spacing.sm} layout={{ gap: spacing.sm }}>
       <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-        <View
-          layout={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}
-          style={{ background: colors.primaryContainer, cornerRadius: radii.full }}
-        >
-          <Text
-            color={colors.onPrimaryContainer}
-            fontSize={typography.titleMd.fontSize}
-            lineHeight={typography.titleMd.lineHeight}
-            fontWeight={typography.titleMd.fontWeight}
-          >
-            →
-          </Text>
-        </View>
-
-        <Text
-          color={colors.onSurface}
-          fontSize={typography.titleMd.fontSize}
-          lineHeight={typography.titleMd.lineHeight}
-          fontWeight={typography.titleMd.fontWeight}
-          numberOfLines={2}
-          layout={{ flex: 1 }}
-        >
-          {handoff.label}
+        <Icon
+          name={transfer ? 'transfer' : debt ? 'loan' : 'receivable'}
+          layout={{ width: 18, height: 18 }}
+          resizeMode="contain"
+          style={{ tintColor: colors.primary }}
+        />
+        <Text {...typography.labelMd} color={colors.primary}>
+          {transfer ? 'TRANSFERENCIA' : debt ? 'DEUDA' : 'POR COBRAR'}
         </Text>
       </View>
-
-      <Text
-        color={colors.onSurfaceVariant}
-        fontSize={typography.bodySm.fontSize}
-        lineHeight={typography.bodySm.lineHeight}
-        fontWeight={typography.bodySm.fontWeight}
-        numberOfLines={2}
-      >
-        {subline}
-      </Text>
-
-      {showDestinationChips ? (
-        <View layout={{ gap: spacing.xs, marginTop: spacing.xs }}>
-          <Text
-            color={colors.onSurfaceVariant}
-            fontSize={typography.labelMd.fontSize}
-            lineHeight={typography.labelMd.lineHeight}
-            fontWeight={typography.labelMd.fontWeight}
-          >
-            Destino
+      {amount !== undefined ? (
+        <Text
+          color={colors.onSurface}
+          font={fonts.tabularBold}
+          fontSize={typography.displayLgMobile.fontSize}
+          lineHeight={typography.displayLgMobile.lineHeight}
+        >
+          {formatCOP(amount)}
+        </Text>
+      ) : (
+        <Text {...typography.titleMd} color={colors.onSurfaceVariant}>
+          Falta el monto
+        </Text>
+      )}
+      {transfer ? (
+        <>
+          <Text {...typography.titleLg} color={colors.onSurface}>
+            {direction}
           </Text>
-          <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-            {destinations.map((pocket) => {
-              const selected = effectiveDestination === pocket.id
-              return (
-                <Button
-                  key={pocket.id}
-                  variant={selected ? 'tonal' : 'subtle'}
-                  size="sm"
-                  title={pocket.name}
-                  accessibilityLabel={`Destino: ${pocket.name}${selected ? ' (seleccionado)' : ''}`}
-                  onPress={() => onSelectDestination?.(pocket.id)}
-                />
-              )
-            })}
-          </View>
+          {assumed ? (
+            <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+              * Origen asumido
+            </Text>
+          ) : null}
+          {destinations.length > 0 && onSelectDestination ? (
+            <TransferDestinations
+              pockets={destinations}
+              selectedId={to?.id}
+              onSelect={onSelectDestination}
+            />
+          ) : null}
+        </>
+      ) : null}
+      {receivable?.debtor ? (
+        <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+          <Text {...typography.bodyMd} color={colors.onSurfaceVariant}>
+            Te debe
+          </Text>
+          <Text
+            {...typography.titleMd}
+            layout={{ flex: 1 }}
+            textAlign="end"
+            color={colors.onSurface}
+          >
+            {receivable.debtor}
+          </Text>
         </View>
       ) : null}
-
-      {canConfirmTransfer || (!isTransfer && onConfirm) ? (
-        <View
-          layout={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: spacing.sm,
-            marginTop: spacing.xs,
-          }}
-        >
-          <Button
-            variant="primary"
-            size="sm"
-            title={confirmLabel ?? 'Transferir ahora'}
-            accessibilityLabel={`${confirmLabel ?? 'Transferir ahora'}: ${handoff.label}`}
-            onPress={() => onConfirm?.()}
-          />
-          <Button
-            variant="ghost"
-            size="sm"
-            title="Abrir formulario"
-            accessibilityLabel={`Abrir formulario: ${handoff.label}`}
-            onPress={onOpen}
-          />
-        </View>
-      ) : (
+      {caption ? (
+        <Text {...typography.titleMd} color={colors.onSurface}>
+          {caption}
+        </Text>
+      ) : null}
+      {canConfirm ? (
         <Button
-          variant="primary"
+          fullWidth
           size="sm"
-          title="Abrir formulario"
-          accessibilityLabel={`Abrir formulario: ${handoff.label}`}
-          onPress={onOpen}
-          layout={{ alignSelf: 'flex-start', marginTop: spacing.xs }}
+          title={confirmLabel}
+          accessibilityLabel={`${confirmLabel}: ${formatCOP(amount)} · ${direction}`}
+          onPress={onConfirm}
         />
-      )}
+      ) : null}
+      <Button
+        fullWidth
+        size="sm"
+        variant={canConfirm ? 'ghost' : 'primary'}
+        title="Abrir formulario"
+        accessibilityLabel={`Abrir formulario: ${transfer && amount !== undefined ? `Transferencia ${formatCOP(amount)} · ${direction}` : handoff.label}`}
+        onPress={onOpen}
+      />
     </Card>
   )
 }

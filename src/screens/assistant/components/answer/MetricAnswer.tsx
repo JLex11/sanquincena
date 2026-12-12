@@ -1,11 +1,12 @@
 import { Text, View, type ViewRef } from 'nitro-ui-renderer'
 import { useRef } from 'react'
+import { Icon } from '../../../../assets/icons'
 import { Button, Card } from '../../../../components/ui'
 import { useAccessibility } from '../../../../components/ui/useAccessibility'
 import type { ChatAnswer, QuerySpec } from '../../../../domain/chat/query/types'
-import { formatCOP } from '../../../../domain/format'
+import { formatCOP, formatSpanishDate } from '../../../../domain/format'
 import { useTheme } from '../../../../theme/tokens'
-import { scopeLabel } from './answerLabels'
+import { scopeLabel, shareBarWidth } from './answerLabels'
 import { AnswerDivider, ScopeBadge } from './answerParts'
 import type { AnswerHandlers } from './types'
 
@@ -20,6 +21,133 @@ interface SuggestionChip {
   patch: Partial<QuerySpec>
 }
 
+const icons = {
+  balance: 'wallet',
+  available: 'receivable',
+  briefing: 'resumen',
+  simulation: 'target',
+  movements: 'calendar',
+} as const
+
+function MetricRows({ answer }: MetricAnswerProps) {
+  const { colors, fonts, spacing, typography, radii } = useTheme()
+  const detail = answer.detail
+  if (!detail || !('rows' in detail) || !detail.rows.length) return null
+  const showShares =
+    detail.kind === 'balance' &&
+    detail.rows.length > 1 &&
+    answer.amount > 0 &&
+    detail.rows.every((row) => row.amount >= 0)
+  const palette = [colors.primary, colors.accent, colors.secondary, colors.onSurfaceVariant]
+  return (
+    <View layout={{ gap: spacing.md }}>
+      {showShares ? (
+        <View
+          layout={{ flexDirection: 'row', height: spacing.sm, overflow: 'hidden' }}
+          style={{ cornerRadius: radii.full }}
+        >
+          {detail.rows.map((row, index) => (
+            <View
+              key={row.id ?? row.label}
+              layout={{ width: shareBarWidth(row.amount / answer.amount) }}
+              style={{ background: palette[index % palette.length] }}
+            />
+          ))}
+        </View>
+      ) : (
+        <AnswerDivider />
+      )}
+      {detail.rows.map((row, index) => (
+        <View
+          key={row.id ?? row.label}
+          layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}
+        >
+          {showShares ? (
+            <View
+              layout={{ width: spacing.sm, height: spacing.sm }}
+              style={{ background: palette[index % palette.length], cornerRadius: radii.full }}
+            />
+          ) : null}
+          <Text {...typography.bodySm} layout={{ flex: 1 }} color={colors.onSurfaceVariant}>
+            {row.label}
+          </Text>
+          <Text
+            font={fonts.tabularBold}
+            fontSize={typography.titleMd.fontSize}
+            color={colors.onSurface}
+          >
+            {formatCOP(row.amount)}
+          </Text>
+        </View>
+      ))}
+      {detail.kind === 'available' ? (
+        <>
+          <AnswerDivider />
+          <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+            <Text {...typography.titleMd} layout={{ flex: 1 }} color={colors.onSurface}>
+              Disponible
+            </Text>
+            <Text
+              font={fonts.tabularBold}
+              fontSize={typography.titleMd.fontSize}
+              color={answer.amount < 0 ? colors.error : colors.primary}
+            >
+              {formatCOP(answer.amount)}
+            </Text>
+          </View>
+        </>
+      ) : null}
+    </View>
+  )
+}
+
+function BriefingPace({ answer }: MetricAnswerProps) {
+  const { colors, spacing, typography, radii } = useTheme()
+  const detail = answer.detail
+  if (detail?.kind !== 'briefing') return null
+  const ratio =
+    detail.expected > 0 && detail.spent >= 0 ? detail.spent / detail.expected : undefined
+  return (
+    <View layout={{ gap: spacing.sm }}>
+      {ratio !== undefined ? (
+        <>
+          <View
+            layout={{ height: spacing.md, overflow: 'hidden' }}
+            style={{ background: colors.surfaceContainer, cornerRadius: radii.full }}
+          >
+            <View
+              layout={{ width: shareBarWidth(ratio), height: spacing.md }}
+              style={{
+                background: ratio > 1 ? colors.warning : colors.primary,
+                cornerRadius: radii.full,
+              }}
+            />
+          </View>
+          <Text
+            {...typography.bodySm}
+            color={colors.onSurfaceVariant}
+          >{`${Math.round(100 * ratio)} % del ritmo uniforme estimado`}</Text>
+        </>
+      ) : null}
+      <AnswerDivider />
+      <Text {...typography.bodyMd} color={colors.onSurface}>
+        {detail.pendingCount === 0
+          ? 'Sin pagos pendientes antes del corte'
+          : `${detail.pendingCount === 1 ? '1 pago pendiente' : `${detail.pendingCount} pagos pendientes`} por ${formatCOP(detail.pendingTotal)} antes del corte`}
+      </Text>
+      <Text
+        {...typography.titleMd}
+        color={answer.amount < 0 ? colors.error : colors.primary}
+      >{`${detail.status} · Disponible ${formatCOP(answer.amount)}`}</Text>
+      {detail.closingNote ? (
+        <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+          {detail.closingNote}
+        </Text>
+      ) : null}
+    </View>
+  )
+}
+
 function getPendingChip(answer: MetricAnswerData): SuggestionChip | undefined {
   if (answer.scope === 'registered') {
     return { label: 'Ver solo pagados', patch: { scope: 'paid' } }
@@ -31,15 +159,54 @@ function getPendingChip(answer: MetricAnswerData): SuggestionChip | undefined {
   return { label: 'Incluir pendientes', patch: { scope: 'all' } }
 }
 
+function metricSummary(answer: MetricAnswerData) {
+  const { detail, amount, caption } = answer
+  switch (detail?.kind) {
+    case 'balance':
+      return {
+        heading: answer.filter.pocketId ? 'Saldo del bolsillo' : 'Saldo total',
+        amount,
+        caption: detail.rows.length ? undefined : caption,
+      }
+    case 'available':
+      return {
+        heading: 'Puedes gastar',
+        amount,
+        caption: `Hasta el ${formatSpanishDate(detail.untilISO, 'short')}`,
+      }
+    case 'briefing':
+      return {
+        heading: '¿Cómo voy?',
+        amount: detail.spent,
+        caption:
+          detail.expected > 0 && detail.spent >= 0
+            ? `Gastados de ${formatCOP(detail.expected)} estimados hasta hoy`
+            : 'Gasto neto del ciclo hasta hoy',
+      }
+    case 'simulation':
+      return {
+        heading: detail.scenario,
+        amount,
+        caption: `${detail.explanation} Esta simulación no cambia tu saldo.`,
+      }
+    case 'movements':
+      return { heading: `${answer.title} · ${detail.periodLabel}`, amount, caption }
+    default:
+      return { heading: answer.overline, amount, caption }
+  }
+}
+
 export function MetricAnswer({ answer, onSuggestion, onOpenFilter }: MetricAnswerProps) {
   const { colors, fonts, spacing, typography } = useTheme()
   const summaryRef = useRef<ViewRef | null>(null)
   const secondaryRef = useRef<ViewRef | null>(null)
 
-  const amountLabel = formatCOP(answer.amount)
+  const { detail } = answer
+  const { heading, amount, caption } = metricSummary(answer)
+  const amountLabel = formatCOP(amount)
   const secondaryAmountLabel = answer.secondary ? formatCOP(answer.secondary.amount) : ''
   const scope = scopeLabel(answer.scope)
-  const chip = getPendingChip(answer)
+  const chip = answer.scope ? getPendingChip(answer) : undefined
   const compareChip: SuggestionChip | undefined =
     answer.filter.period && answer.scope
       ? { label: 'Comparar con el mes anterior', patch: { compare: 'previous_period' } }
@@ -47,7 +214,7 @@ export function MetricAnswer({ answer, onSuggestion, onOpenFilter }: MetricAnswe
 
   useAccessibility(
     summaryRef,
-    [answer.title, amountLabel, scope, answer.caption].filter(Boolean).join('. '),
+    [heading, !detail && answer.title, amountLabel, scope, caption].filter(Boolean).join('. '),
     'text',
     true,
     false,
@@ -69,31 +236,47 @@ export function MetricAnswer({ answer, onSuggestion, onOpenFilter }: MetricAnswe
   return (
     <Card variant="surface" layout={{ gap: spacing.md }}>
       <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+        {detail ? (
+          <Icon
+            name={icons[detail.kind]}
+            layout={{ width: 18, height: 18 }}
+            resizeMode="contain"
+            style={{ tintColor: colors.primary }}
+          />
+        ) : null}
         <Text
-          color={colors.onSurfaceVariant}
+          color={detail ? colors.primary : colors.onSurfaceVariant}
           fontSize={typography.labelMd.fontSize}
           lineHeight={typography.labelMd.lineHeight}
           fontWeight={typography.labelMd.fontWeight}
-          numberOfLines={1}
+          numberOfLines={detail ? 3 : 1}
           layout={{ flexShrink: 1 }}
         >
-          {answer.overline}
+          {detail ? heading.toUpperCase() : heading}
         </Text>
         <ScopeBadge scope={answer.scope} />
       </View>
 
       <View ref={summaryRef} layout={{ gap: spacing.xs }}>
+        {!detail ? (
+          <Text
+            color={colors.onSurface}
+            fontSize={typography.titleLg.fontSize}
+            lineHeight={typography.titleLg.lineHeight}
+            fontWeight={typography.titleLg.fontWeight}
+            numberOfLines={2}
+          >
+            {answer.title}
+          </Text>
+        ) : null}
         <Text
-          color={colors.onSurface}
-          fontSize={typography.titleLg.fontSize}
-          lineHeight={typography.titleLg.lineHeight}
-          fontWeight={typography.titleLg.fontWeight}
-          numberOfLines={2}
-        >
-          {answer.title}
-        </Text>
-        <Text
-          color={answer.amount < 0 ? colors.error : colors.onSurface}
+          color={
+            amount < 0
+              ? colors.error
+              : detail?.kind === 'available'
+                ? colors.primary
+                : colors.onSurface
+          }
           font={fonts.tabularBold}
           fontSize={typography.headlineLg.fontSize}
           lineHeight={typography.headlineLg.lineHeight}
@@ -101,16 +284,19 @@ export function MetricAnswer({ answer, onSuggestion, onOpenFilter }: MetricAnswe
         >
           {amountLabel}
         </Text>
-        <Text
-          color={colors.onSurfaceVariant}
-          fontSize={typography.bodySm.fontSize}
-          lineHeight={typography.bodySm.lineHeight}
-          fontWeight={typography.bodySm.fontWeight}
-          numberOfLines={2}
-        >
-          {answer.caption}
-        </Text>
+        {caption ? (
+          <Text
+            color={colors.onSurfaceVariant}
+            fontSize={typography.bodySm.fontSize}
+            lineHeight={typography.bodySm.lineHeight}
+            fontWeight={typography.bodySm.fontWeight}
+          >
+            {caption}
+          </Text>
+        ) : null}
       </View>
+      <MetricRows answer={answer} />
+      <BriefingPace answer={answer} />
 
       {answer.secondary ? (
         <View layout={{ gap: 0 }}>
@@ -172,11 +358,12 @@ export function MetricAnswer({ answer, onSuggestion, onOpenFilter }: MetricAnswe
         </Text>
       ) : null}
 
-      {compareChip || chip || onOpenFilter ? (
+      {(onSuggestion && (compareChip || chip)) ||
+      (onOpenFilter && (!detail || detail.kind === 'movements')) ? (
         <View layout={{ gap: spacing.sm }}>
           <AnswerDivider />
           <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-            {compareChip ? (
+            {compareChip && onSuggestion ? (
               <Button
                 variant="subtle"
                 size="sm"
@@ -186,7 +373,7 @@ export function MetricAnswer({ answer, onSuggestion, onOpenFilter }: MetricAnswe
                 onPress={() => onSuggestion?.(compareChip.patch)}
               />
             ) : null}
-            {chip ? (
+            {chip && onSuggestion ? (
               <Button
                 variant="subtle"
                 size="sm"

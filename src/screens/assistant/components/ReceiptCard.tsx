@@ -6,7 +6,7 @@ import { useTheme } from '../../../theme/tokens'
 import { ChatMovementCard } from './ChatMovementCard'
 import { ChatStatusCard } from './ChatStatusCard'
 import { type ChatCardFlight, flightOffset } from './chatLayout'
-import type { MovementCardModel } from './movementCard'
+import { type MovementCardModel, receiptTitle } from './movementCard'
 
 export interface ReceiptCardProps {
   receipt: ChatReceipt
@@ -23,23 +23,6 @@ export interface ReceiptCardProps {
   enterFrom?: ChatCardFlight
   /** Runs once the entry animation finished, so the hint can be dropped. */
   onEntered?: () => void
-}
-
-function receiptTitle(receipt: ChatReceipt): string {
-  switch (receipt.undo.kind) {
-    case 'register_and_pay':
-      return 'Registrado y pagado'
-    case 'delete_rule':
-      return 'Registrado'
-    case 'uncollect_receivable':
-      return 'Cobrado'
-    case 'undo_debt_installment':
-      return 'Cuota pagada'
-    case 'unpay_occurrence':
-      return 'Pagado'
-    case 'reverse_transfer':
-      return 'Transferencia'
-  }
 }
 
 export function ReceiptCard({
@@ -101,7 +84,9 @@ export function ReceiptCard({
     }
   }, [enterFrom, motion.sharedElement, motion.sharedElementCurve, onEntered])
 
-  const trailingLabel = undone ? 'Deshecho' : readOnly ? 'Historial' : undefined
+  const overline = undone ? 'Deshecho' : receiptTitle(receipt, movement)
+  const trailingLabel = readOnly ? 'Historial' : undefined
+  const undoneDetail = undone ? (receipt.undoneDetail ?? 'Se revirtió el registro.') : undefined
   const trailing =
     trailingLabel !== undefined ? (
       <Text
@@ -147,29 +132,30 @@ export function ReceiptCard({
       </>
     )
 
-  if (movement) {
+  if (movement && !receipt.operation) {
     return (
       <ChatMovementCard
-        overline={receiptTitle(receipt)}
+        overline={overline}
         model={movement}
         tone={undone ? 'muted' : 'done'}
         viewRef={cardRef}
         trailing={trailing}
         actions={actions}
         dimmed={undone}
+        hint={undoneDetail}
       />
     )
   }
 
   return (
     <ChatStatusCard
-      overline={receiptTitle(receipt)}
+      overline={overline}
       label={label}
-      tone={undone ? 'muted' : 'done'}
+      operation={receipt.operation}
+      undoneDetail={undoneDetail}
       viewRef={cardRef}
       trailing={trailing}
       actions={actions}
-      dimmed={undone}
     />
   )
 }

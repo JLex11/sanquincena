@@ -1,12 +1,12 @@
 import { Text, View, type ViewRef } from 'nitro-ui-renderer'
 import { useRef } from 'react'
-import { Button, Card } from '../../../../components/ui'
+import { Badge, Button, Card } from '../../../../components/ui'
 import { useAccessibility } from '../../../../components/ui/useAccessibility'
 import type { ChatAnswer } from '../../../../domain/chat/query/types'
 import { formatCOP } from '../../../../domain/format'
 import { useTheme } from '../../../../theme/tokens'
-import { comparisonDeltaLabel, comparisonPercentLabel } from './answerLabels'
-import { AnswerDivider, MetaChip, ScopeBadge } from './answerParts'
+import { comparisonDeltaLabel, comparisonPercentLabel, shareBarWidth } from './answerLabels'
+import { ScopeBadge } from './answerParts'
 import type { AnswerHandlers } from './types'
 
 type ComparisonAnswerData = Extract<ChatAnswer, { kind: 'comparison' }>
@@ -15,17 +15,19 @@ export interface ComparisonAnswerProps extends AnswerHandlers {
   answer: ComparisonAnswerData
 }
 
-function safeAmount(value: number): number {
-  return Number.isFinite(value) ? Math.abs(value) : 0
-}
-
 /** Current vs. previous period comparison with a descriptive delta. */
 export function ComparisonAnswer({ answer, onSuggestion, onOpenFilter }: ComparisonAnswerProps) {
-  const { colors, fonts, spacing, typography } = useTheme()
+  const { colors, fonts, spacing, typography, radii } = useTheme()
   const summaryRef = useRef<ViewRef | null>(null)
 
-  const currentAmountLabel = formatCOP(safeAmount(answer.current.amount))
-  const previousAmountLabel = formatCOP(safeAmount(answer.previous.amount))
+  const currentAmountLabel = formatCOP(answer.current.amount)
+  const previousAmountLabel = formatCOP(answer.previous.amount)
+  const max = Math.max(Math.abs(answer.current.amount), Math.abs(answer.previous.amount), 1)
+  const direction = answer.direction
+  const neutral = direction === 'equal' || !answer.filter.kind
+  const warning =
+    !neutral && (answer.filter.kind === 'expense' ? direction === 'up' : direction === 'down')
+  const arrow = direction === 'up' ? '↑ ' : direction === 'down' ? '↓ ' : ''
   const deltaLabel = comparisonDeltaLabel(answer)
   const percentLabel = comparisonPercentLabel(answer)
 
@@ -37,6 +39,7 @@ export function ComparisonAnswer({ answer, onSuggestion, onOpenFilter }: Compari
       `Anterior: ${answer.previous.label}, ${previousAmountLabel}`,
       deltaLabel,
       percentLabel,
+      answer.caption,
     ].join('. '),
     'text',
     true,
@@ -48,119 +51,78 @@ export function ComparisonAnswer({ answer, onSuggestion, onOpenFilter }: Compari
     <Card variant="surface" layout={{ gap: spacing.md }}>
       <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
         <Text
-          color={colors.onSurfaceVariant}
+          color={colors.primary}
           fontSize={typography.labelMd.fontSize}
           lineHeight={typography.labelMd.lineHeight}
           fontWeight={typography.labelMd.fontWeight}
-          numberOfLines={1}
+          numberOfLines={2}
           layout={{ flexShrink: 1 }}
         >
-          {answer.overline}
+          {`${answer.overline} · ${answer.title}`.toUpperCase()}
         </Text>
         <ScopeBadge scope={answer.scope} />
       </View>
 
       <View ref={summaryRef} layout={{ gap: spacing.sm }}>
-        <Text
-          color={colors.onSurface}
-          fontSize={typography.titleLg.fontSize}
-          lineHeight={typography.titleLg.lineHeight}
-          fontWeight={typography.titleLg.fontWeight}
-          numberOfLines={2}
+        <View
+          layout={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm }}
         >
-          {answer.title}
-        </Text>
-
-        <View layout={{ gap: 0 }}>
-          <View
-            layout={{
-              minHeight: 44,
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: spacing.md,
-              paddingVertical: spacing.xs,
-            }}
+          <Text
+            color={
+              neutral ? colors.onSurface : warning ? colors.onWarningContainer : colors.primary
+            }
+            font={fonts.tabularBold}
+            fontSize={typography.headlineMd.fontSize}
+            lineHeight={typography.headlineMd.lineHeight}
           >
-            <View layout={{ flex: 1, flexShrink: 1, gap: spacing.xxs }}>
-              <Text
-                color={colors.onSurface}
-                fontSize={typography.titleMd.fontSize}
-                lineHeight={typography.titleMd.lineHeight}
-                fontWeight={typography.titleMd.fontWeight}
-                numberOfLines={1}
-              >
-                {answer.current.label}
-              </Text>
-              <Text
-                color={colors.onSurfaceVariant}
-                fontSize={typography.labelSm.fontSize}
-                lineHeight={typography.labelSm.lineHeight}
-                fontWeight={typography.labelSm.fontWeight}
-                numberOfLines={1}
-              >
-                {answer.current.caption}
-              </Text>
-            </View>
-            <Text
-              color={answer.current.amount < 0 ? colors.error : colors.onSurface}
-              font={fonts.tabularBold}
-              fontSize={typography.titleMd.fontSize}
-              lineHeight={typography.titleMd.lineHeight}
-              numberOfLines={1}
-              layout={{ flexShrink: 0 }}
-            >
-              {currentAmountLabel}
-            </Text>
-          </View>
-
-          <AnswerDivider />
-
-          <View
-            layout={{
-              minHeight: 44,
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: spacing.md,
-              paddingVertical: spacing.xs,
-            }}
-          >
-            <View layout={{ flex: 1, flexShrink: 1, gap: spacing.xxs }}>
-              <Text
-                color={colors.onSurface}
-                fontSize={typography.titleMd.fontSize}
-                lineHeight={typography.titleMd.lineHeight}
-                fontWeight={typography.titleMd.fontWeight}
-                numberOfLines={1}
-              >
-                {answer.previous.label}
-              </Text>
-              <Text
-                color={colors.onSurfaceVariant}
-                fontSize={typography.labelSm.fontSize}
-                lineHeight={typography.labelSm.lineHeight}
-                fontWeight={typography.labelSm.fontWeight}
-                numberOfLines={1}
-              >
-                {answer.previous.caption}
-              </Text>
-            </View>
-            <Text
-              color={answer.previous.amount < 0 ? colors.error : colors.onSurface}
-              font={fonts.tabularBold}
-              fontSize={typography.titleMd.fontSize}
-              lineHeight={typography.titleMd.lineHeight}
-              numberOfLines={1}
-              layout={{ flexShrink: 0 }}
-            >
-              {previousAmountLabel}
-            </Text>
-          </View>
+            {arrow + deltaLabel}
+          </Text>
+          {direction !== 'equal' ? (
+            <Badge
+              label={percentLabel}
+              tone={warning ? 'warning' : neutral ? 'neutral' : 'primary'}
+            />
+          ) : null}
         </View>
-
-        <MetaChip
-          tabular
-          label={answer.direction === 'equal' ? deltaLabel : `${deltaLabel} · ${percentLabel}`}
-        />
+        {[answer.current, answer.previous].map((side, index) => (
+          <View key={index === 0 ? 'current' : 'previous'} layout={{ gap: spacing.xs }}>
+            <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+              <Text {...typography.bodyMd} color={colors.onSurface} layout={{ flex: 1 }}>
+                {side.label}
+              </Text>
+              <Text
+                font={fonts.tabularBold}
+                fontSize={typography.titleMd.fontSize}
+                color={colors.onSurface}
+              >
+                {formatCOP(side.amount)}
+              </Text>
+            </View>
+            <View
+              layout={{ height: spacing.sm }}
+              style={{ background: colors.surfaceContainer, cornerRadius: radii.full }}
+            >
+              <View
+                layout={{ height: spacing.sm, width: shareBarWidth(Math.abs(side.amount) / max) }}
+                style={{
+                  background:
+                    index === 1 || neutral
+                      ? colors.outline
+                      : warning
+                        ? colors.warning
+                        : colors.primary,
+                  cornerRadius: radii.full,
+                }}
+              />
+            </View>
+            <Text {...typography.labelSm} color={colors.onSurfaceVariant}>
+              {side.caption}
+            </Text>
+          </View>
+        ))}
+        <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+          {answer.caption}
+        </Text>
       </View>
 
       {answer.footnote ? (
@@ -176,14 +138,15 @@ export function ComparisonAnswer({ answer, onSuggestion, onOpenFilter }: Compari
       ) : null}
 
       <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-        <Button
-          variant="subtle"
-          size="sm"
-          title="Ver período actual"
-          accessibilityLabel="Ver el período actual"
-          disabled={!onSuggestion}
-          onPress={() => onSuggestion?.({ compare: undefined })}
-        />
+        {onSuggestion ? (
+          <Button
+            variant="subtle"
+            size="sm"
+            title="Ver período actual"
+            accessibilityLabel="Ver el período actual"
+            onPress={() => onSuggestion({ compare: undefined, comparePeriod: undefined })}
+          />
+        ) : null}
         {onOpenFilter ? (
           <Button
             variant="ghost"

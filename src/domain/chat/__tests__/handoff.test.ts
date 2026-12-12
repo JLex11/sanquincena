@@ -163,6 +163,7 @@ describe('buildChatHandoff', () => {
 
     expect(handoff).toEqual({
       intent: 'transfer_pockets',
+      fromAssumed: true,
       label: 'Transferencia $200.000 · Operativa → Remunerado',
       prefill: { from: 'operating', to: 'remunerated', amount: 200_000 },
     })
@@ -182,6 +183,7 @@ describe('buildChatHandoff', () => {
       })
       if (handoff?.intent !== 'transfer_pockets') throw new Error('expected a transfer handoff')
       expect(handoff.prefill.from).toBe('remunerated')
+      expect(handoff.fromAssumed).toBeUndefined()
       expect(handoff.label).toBe('Transferencia $100.000 · Remunerado → Operativa')
     }
   })
@@ -257,6 +259,7 @@ describe('buildChatHandoff', () => {
 
     expect(handoff).toEqual({
       intent: 'transfer_pockets',
+      fromAssumed: true,
       label: 'Transferencia $200.000 · Operativa → Remunerado',
       prefill: { from: 'operating', to: 'remunerated', amount: 200_000 },
     })
@@ -290,6 +293,7 @@ describe('buildChatHandoff', () => {
 
     expect(handoff).toEqual({
       intent: 'transfer_pockets',
+      fromAssumed: true,
       label: 'Transferencia $200.000 · Cuenta operativa → Ahorro viaje',
       prefill: { from: 'operating', to: 'pk-1', amount: 200_000 },
     })

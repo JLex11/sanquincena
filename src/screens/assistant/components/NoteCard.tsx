@@ -43,12 +43,18 @@ export function NoteCard({ tone = 'neutral', title, body, actionLabel, onAction 
         ...(borderColor ? hairlineBorderStyle(colors, borderColor) : {}),
       }}
     >
-      <Icon
-        name="alert"
-        resizeMode="contain"
-        layout={{ width: 18, height: 18, marginTop: 1 }}
-        style={{ tintColor: foreground }}
-      />
+      {tone === 'neutral' ? (
+        <Text color={colors.primary} {...typography.titleLg}>
+          ⓘ
+        </Text>
+      ) : (
+        <Icon
+          name={tone === 'warning' ? 'alert' : 'close'}
+          resizeMode="contain"
+          layout={{ width: 18, height: 18, marginTop: 1 }}
+          style={{ tintColor: foreground }}
+        />
+      )}
 
       <View layout={{ flex: 1, gap: spacing.xxs }}>
         <Text

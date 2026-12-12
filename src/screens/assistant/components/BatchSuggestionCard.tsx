@@ -20,20 +20,21 @@ import { Button } from '../../../components/ui'
 import type { ChatCandidate } from '../../../domain/chat/types'
 import { formatCOP } from '../../../domain/format'
 import { useTheme } from '../../../theme/tokens'
-import { SuggestionCard } from './SuggestionCard'
 import {
   amountScaleVariantAmounts,
   applyAmountVariantSelections,
+  candidateIdentity,
   carouselEdges,
   hasDuplicateWarning,
 } from './chatLayout'
 import type { MovementCardPocketsInput } from './movementCard'
+import { SuggestionCard } from './SuggestionCard'
 
 const CAROUSEL_CARD_WIDTH = 304
 // Base heights at fontScale 1 for the compact preview cards; scaled by the
-// system font scale below so the single-line title/meta and the anomaly
+// system font scale below so the two-line meta, assumption key and the anomaly
 // action row are never clipped at larger text.
-const CAROUSEL_HEIGHT_COMPACT = 96
+const CAROUSEL_HEIGHT_COMPACT = 134
 const CAROUSEL_HEIGHT_ACTION_ROW = 48
 const CAROUSEL_HEIGHT_WARNING_ROW = 30
 // Unscaled slack: card padding and the 44dp buttons do not shrink with
@@ -41,8 +42,7 @@ const CAROUSEL_HEIGHT_WARNING_ROW = 30
 const CAROUSEL_HEIGHT_SLACK = 8
 
 /**
- * Carousel track height for a batch, shared with the dock's bottom-padding
- * reserve so the list never hides the last turn behind the dock. The track
+ * Carousel track height for a batch. The track
  * reserves a row for every anomaly action a cell can grow on its own —
  * ambiguous-amount chips, the armed duplicate confirmation and
  * «Solo registrar» can each appear per candidate — plus the warning pill.
@@ -61,7 +61,7 @@ export function batchCarouselHeight(
       candidate.registrationMode === 'register_and_pay'
     const amountChips = amountScaleVariantAmounts(candidate.draft).length > 1
     const duplicate = hasDuplicateWarning(candidate)
-    const rows = registerOnly && amountChips ? 2 : registerOnly || amountChips || duplicate ? 1 : 0
+    const rows = Number(registerOnly) + Number(amountChips) + Number(duplicate)
     actionRows = Math.max(actionRows, rows)
     if (candidate.intent === 'create_movement' && candidate.warning !== undefined) {
       needsWarningRow = true
@@ -69,9 +69,10 @@ export function batchCarouselHeight(
   }
   const baseHeight =
     CAROUSEL_HEIGHT_COMPACT +
-    actionRows * CAROUSEL_HEIGHT_ACTION_ROW +
+    (actionRows > 0 ? 9 + actionRows * CAROUSEL_HEIGHT_ACTION_ROW : 0) +
+    (candidates.some((item) => item.draft.ambiguousAmount) ? 18 : 0) +
     (needsWarningRow ? CAROUSEL_HEIGHT_WARNING_ROW : 0)
-  return Math.ceil(baseHeight * (fontScale > 0 ? fontScale : 1)) + CAROUSEL_HEIGHT_SLACK
+  return Math.ceil(baseHeight * Math.max(1, fontScale)) + CAROUSEL_HEIGHT_SLACK
 }
 const EDGE_FADE_WIDTH = 28
 const EDGE_THRESHOLD_DP = 4
@@ -125,7 +126,7 @@ export function BatchSuggestionCard({
   // total commit exactly what each card shows. A new batch (different
   // candidate ids) starts from the parser's preferred scales again.
   const [amountSelections, setAmountSelections] = useState<Record<string, number>>({})
-  const batchKey = candidates.map((candidate) => candidate.id).join('|')
+  const batchKey = candidates.map(candidateIdentity).join('|')
   useEffect(() => {
     setAmountSelections({})
   }, [batchKey])

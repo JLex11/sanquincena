@@ -15,6 +15,16 @@ export type ChatUndo =
 export interface ChatReceipt {
   summary: string
   undo: ChatUndo
+  /** Frozen when the action succeeds, including names that may later change. */
+  operation?: {
+    label: string
+    amount: number
+    title: string
+    detail?: string
+    positive?: boolean
+    destination?: string
+  }
+  undoneDetail?: string
   /** Rule behind the receipt, so it can offer an edit action while it stands. */
   ruleId?: string
   /** Present on a freshly registered plan that can still be paid from the receipt. */

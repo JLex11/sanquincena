@@ -1,5 +1,32 @@
 import type { QuerySpec } from '../../domain/chat/query/types'
-import type { ChatIntent, ChatSlot, ParseResult } from '../../domain/chat/types'
+import type { ChatIntent, ChatSlot, MovementDraft, ParseResult } from '../../domain/chat/types'
+import { formatCOP, formatSpanishDate } from '../../domain/format'
+import { frequencyShortLabel } from '../../domain/frequency'
+
+export function clarifyProgress(
+  draft: MovementDraft | undefined,
+  missing: readonly ChatSlot[],
+  pocket?: string,
+) {
+  const known: string[] = []
+  if (draft) {
+    const add = (slot: ChatSlot, text?: string) => {
+      if (text && !missing.includes(slot) && draft.provenance[slot] === 'explicit') known.push(text)
+    }
+    add('title', draft.title?.trim())
+    if (draft.amount !== undefined && draft.amount > 0) add('amount', formatCOP(draft.amount))
+    if (draft.startDateISO) add('startDate', formatSpanishDate(draft.startDateISO, 'short'))
+    add('kind', draft.kind === 'income' ? 'Ingreso' : 'Gasto')
+    add('frequency', frequencyShortLabel(draft.frequency))
+    if (draft.category !== draft.title) add('category', draft.category)
+    add('pocket', pocket)
+  }
+  return {
+    summary: known.join(' · '),
+    completed: known.length,
+    total: known.length + missing.length,
+  }
+}
 
 const MIN_INPUT_WITHOUT_ENTITIES = 8
 

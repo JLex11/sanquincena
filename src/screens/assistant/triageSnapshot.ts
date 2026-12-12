@@ -1,14 +1,29 @@
 import type { AnswerTriageRow, TriageSnapshot } from '../../domain/chat/query/types'
-import { isOpenInboxItem, type InboxItem } from '../../domain/inbox/inboxItem'
+import { isValidISODate } from '../../domain/inbox/dates'
+import { type InboxItem, isOpenInboxItem } from '../../domain/inbox/inboxItem'
 import { isOpenReceipt, type ReceiptItem } from '../../storage/receiptRepository'
+import { issuerLabel } from '../inbox/bankCopy'
 
-function datePart(iso: string | undefined, fallbackISO: string): string {
-  const value = iso ?? fallbackISO
-  return value.length >= 10 ? value.slice(0, 10) : value
+/** Only sum amounts actually shown, never the hidden tail or an unknown amount. */
+export function visibleInboxTotal(rows: readonly AnswerTriageRow[]): number | undefined {
+  let total: number | undefined
+  for (const row of rows) {
+    if (row.currency && row.currency !== 'COP') continue
+    if (row.amount !== undefined && Number.isFinite(row.amount)) total = (total ?? 0) + row.amount
+  }
+  return total
 }
 
-function shortTitle(title: string): string {
-  const compact = title.replace(/\s+/g, ' ').trim()
+function datePart(iso: string | undefined, fallbackISO: string): string {
+  const day = typeof iso === 'string' ? iso.slice(0, 10) : ''
+  if (isValidISODate(day)) return day
+  const fallback = fallbackISO.slice(0, 10)
+  return isValidISODate(fallback) ? fallback : ''
+}
+
+function shortTitle(title: string, fallback: string): string {
+  const compact = typeof title === 'string' ? title.replace(/\s+/g, ' ').trim() : ''
+  if (!compact) return fallback
   return compact.length > 48 ? `${compact.slice(0, 47)}…` : compact
 }
 
@@ -22,25 +37,34 @@ function inboxRow(item: InboxItem): AnswerTriageRow {
     observation?.payer ??
     observation?.location ??
     observation?.concept ??
-    observation?.issuerId ??
-    item.rawPreview
+    (observation ? issuerLabel(observation.issuerId) : item.rawPreview)
   return {
     id: item.id,
-    title: shortTitle(title || 'Mensaje'),
-    ...(observation ? { amount: observation.amount } : {}),
+    title: shortTitle(title, 'Mensaje'),
+    ...(observation?.currency ? { currency: observation.currency } : {}),
+    ...(observation && Number.isFinite(observation.amount) ? { amount: observation.amount } : {}),
     dateISO: datePart(observation?.occurredAtISO, item.createdAtISO),
     status: item.status,
+    ...(item.duplicateOf ? { possibleDuplicate: true } : {}),
   }
 }
 
 function receiptRow(item: ReceiptItem): AnswerTriageRow {
   const observation =
     item.analysis && item.analysis.status !== 'rejected' ? item.analysis.observation : undefined
-  const title = observation?.merchant ?? observation?.category ?? 'Comprobante'
+  const draft =
+    item.analysis && item.analysis.status !== 'rejected' ? item.analysis.draft : undefined
+  const title = observation?.merchant || draft?.title || observation?.category || 'Comprobante'
+  const amount = observation?.amount ?? draft?.amount
+  const confidence = item.analysis?.confidence
+  const thumbnailFileName = item.thumbnailFileNames[0]
   return {
     id: item.id,
-    title: shortTitle(title),
-    ...(observation?.amount !== undefined ? { amount: observation.amount } : {}),
+    title: shortTitle(title, 'Comprobante'),
+    ...(observation?.currency ? { currency: observation.currency } : {}),
+    ...(Number.isFinite(amount) ? { amount } : {}),
+    ...(thumbnailFileName ? { thumbnailFileName } : {}),
+    ...(typeof confidence === 'number' && confidence >= 0 && confidence <= 1 ? { confidence } : {}),
     dateISO: datePart(observation?.occurredAtISO, item.createdAtISO),
     status: item.status,
   }
@@ -70,7 +94,17 @@ export function buildTriageSnapshot(input: {
  */
 export function triageRevisionOf(snapshot: TriageSnapshot): string {
   const tuples = (rows: readonly AnswerTriageRow[]): unknown[] =>
-    rows.map((row) => [row.id, row.status, row.amount ?? null, row.dateISO, row.title])
+    rows.map((row) => [
+      row.id,
+      row.status,
+      row.amount ?? null,
+      row.dateISO,
+      row.title,
+      row.thumbnailFileName,
+      row.confidence,
+      row.possibleDuplicate,
+      row.currency,
+    ])
   return JSON.stringify([
     snapshot.inboxLoaded,
     snapshot.receiptsLoaded,

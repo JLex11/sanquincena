@@ -14,6 +14,8 @@ export type MovementCardAmountTone = 'neutral' | 'positive' | 'muted'
 export interface MovementCardMetaPart {
   text: string
   muted: boolean
+  /** Missing on older snapshots. Muted also covers missing data, not just assumptions. */
+  assumed?: boolean
 }
 
 /**

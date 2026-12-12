@@ -16,6 +16,11 @@ steps:
     args:
       text: "muestrame los movimientos"
   - tap: { id: 'com.sanquincena:id/assistant-send' }
+  # Si hay varios pagos, el teclado deja la cabecera fuera de la vista.
+  - when: { hidden: { text: 'Total' } }
+    steps:
+      - tool: button
+        args: { button: back }
   - await: { visible: { text: 'Total' } }
   - assert: { visible: { text: 'Pagado' } }
   - run: fragments/close-assistant.yaml

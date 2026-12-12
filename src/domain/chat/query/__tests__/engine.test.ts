@@ -138,6 +138,14 @@ describe('buildAnswer · movements', () => {
     expect(answer.overline).toBe('Diciembre · Pagado')
     expect(answer.amount).toBe(200_000)
     expect(answer.caption).toBe('2 movimientos pagados')
+    expect(answer.detail).toEqual({
+      kind: 'movements',
+      periodLabel: 'Diciembre',
+      rows: [
+        { label: 'Comida', amount: 120_000 },
+        { label: 'Transporte', amount: 80_000 },
+      ],
+    })
     expect(answer.scope).toBe('paid')
     expect(answer.filter).toMatchObject({
       kind: 'expense',
@@ -437,6 +445,50 @@ describe('buildAnswer · breakdown', () => {
 })
 
 describe('buildAnswer · balance, debts and receivables', () => {
+  test('the available waterfall reconciles even when the floor is above the balance', () => {
+    const state = emptyState()
+    state.liquidityFloor = 250_000
+    setPocketBalance(state, 'operating', 100_000)
+    const answer = buildAnswer({ kind: 'safe_to_spend' }, state, TODAY, projectionFor(state))
+    if (answer.kind !== 'metric' || answer.detail?.kind !== 'available')
+      throw new Error('Missing waterfall')
+    expect(answer.amount).toBe(-150_000)
+    expect(answer.detail.rows.reduce((sum, row) => sum + row.amount, 0)).toBe(answer.amount)
+  })
+
+  test('briefing pace uses paid expenses net of reversals while preserving available money', () => {
+    let state = emptyState('2026-11-01')
+    setPocketBalance(state, 'operating', 600_000)
+    state = addExpense(state, 50_000, TODAY)
+    state = addReversal(state, 10_000, TODAY)
+    state = addIncome(state, 100_000, TODAY)
+    const projection = projectionFor(state)
+    const answer = buildAnswer({ kind: 'briefing' }, state, TODAY, projection)
+    const safe = buildAnswer({ kind: 'safe_to_spend' }, state, TODAY, projection)
+    if (answer.kind !== 'metric' || answer.detail?.kind !== 'briefing' || safe.kind !== 'metric')
+      throw new Error('Missing pace')
+    expect(answer.detail.spent).toBe(40_000)
+    expect(answer.detail.expected).toBeGreaterThan(0)
+    expect(answer.amount).toBe(safe.amount)
+    expect(answer.detail.pendingCount).toBe(0)
+  })
+
+  test('what-if cards describe the hypothetical change without mutating balances', () => {
+    const state = emptyState()
+    setPocketBalance(state, 'operating', 100_000)
+    const answer = buildAnswer(
+      { kind: 'what_if', whatIfAmount: 150_000 },
+      state,
+      TODAY,
+      projectionFor(state),
+    )
+    if (answer.kind !== 'metric' || answer.detail?.kind !== 'simulation')
+      throw new Error('Missing scenario')
+    expect(answer.detail.scenario).toBe('Si gastas $150.000')
+    expect(answer.detail.explanation).toContain('$50.000')
+    expect(state.pockets.find((pocket) => pocket.id === 'operating')?.balance).toBe(100_000)
+  })
+
   test('returns the real balance split by pocket', () => {
     const state = createSampleFinancialState(TODAY)
     const answer = buildAnswer({ kind: 'balance' }, state, TODAY, projectionFor(state))
@@ -446,6 +498,13 @@ describe('buildAnswer · balance, debts and receivables', () => {
     expect(answer.title).toBe('Saldo real')
     expect(answer.overline).toBe('Hoy')
     expect(answer.amount).toBe(6_050_000)
+    expect(answer.detail).toMatchObject({
+      kind: 'balance',
+      rows: [
+        { label: 'Cuenta operativa', amount: 1_850_000 },
+        { label: 'Bolsillo remunerado', amount: 4_200_000 },
+      ],
+    })
     expect(answer.caption).toBe('Cuenta operativa $1.850.000 · Bolsillo remunerado $4.200.000')
     expect(answer.filter).toEqual({})
   })
@@ -841,6 +900,7 @@ describe('buildAnswer · trend', () => {
     expect(answer.kind).toBe('trend')
     if (answer.kind !== 'trend') return
     expect(answer.title).toBe('Tendencia')
+    expect(answer.filter.kind).toBe('expense')
     expect(answer.scope).toBe('paid')
     expect(answer.caption).toBe('Últimos 6 meses · Pagado')
     expect(answer.months.map((month) => month.monthISO)).toEqual([

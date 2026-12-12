@@ -175,7 +175,12 @@ export interface TransferHandoffPrefill {
 export type ChatHandoff =
   | { intent: 'create_debt'; label: string; prefill: DebtHandoffPrefill }
   | { intent: 'create_receivable'; label: string; prefill: ReceivableHandoffPrefill }
-  | { intent: 'transfer_pockets'; label: string; prefill: TransferHandoffPrefill }
+  | {
+      intent: 'transfer_pockets'
+      label: string
+      prefill: TransferHandoffPrefill
+      fromAssumed?: boolean
+    }
 
 export interface ParseResult {
   /** Normalized text used for spans; map them with normalize.ts helpers. */

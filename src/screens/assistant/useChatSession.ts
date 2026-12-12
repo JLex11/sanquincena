@@ -53,6 +53,7 @@ import {
   amountScaleVariantAmounts,
   type ChatCardFlight,
   hasDuplicateWarning,
+  candidateIdentity as suggestionKeyFor,
 } from './components/chatLayout'
 import { movementCardModel } from './components/movementCard'
 
@@ -69,6 +70,7 @@ export interface ChatSession {
   topCandidate: ChatCandidate | undefined
   batchCandidates: ChatCandidate[]
   alternatives: ChatCandidate[]
+  selectAlternative: (candidate: ChatCandidate) => void
   canCommit: boolean
   missing: ChatSlot[]
   /** True while the on-device model is inferring after send. */
@@ -185,13 +187,6 @@ function gateKindsFor(candidate: ChatCandidate): GateNotice['kind'][] {
     kinds.push('ambiguous')
   }
   return kinds
-}
-
-/** Stable suggestion identity shared with SuggestionCard's reset key. */
-function suggestionKeyFor(candidate: ChatCandidate): string {
-  return (
-    candidate.intent + '|' + (candidate.draft.amount ?? '') + '|' + (candidate.draft.title ?? '')
-  )
 }
 
 /** A candidate carrying an explicit chip pick: amount is no longer ambiguous. */
@@ -314,6 +309,8 @@ export function useChatSession(options?: {
   const [rawInput, setRawInput] = useState('')
   const [turns, setTurns] = useState<AssistantTurn[]>(() => initialTurnsRef.current ?? [])
   const [interpretation, setInterpretation] = useState<Interpretation | null>(null)
+  const parsedInputRef = useRef('')
+  const alternativeRef = useRef<ChatCandidate | undefined>(undefined)
   const [bankResult, setBankResult] = useState<EngineResult | null>(null)
   const [localInferring, setLocalInferring] = useState(false)
   const [localPreview, setLocalPreview] = useState<{
@@ -321,7 +318,7 @@ export function useChatSession(options?: {
     interpretation: Interpretation
   } | null>(null)
   const [gateNotice, setGateNotice] = useState<GateNotice | null>(null)
-  const [amountPicks, setAmountPicks] = useState<Record<string, number>>({})
+  const [, setAmountPicks] = useState<Record<string, number>>({})
   const [historyBlocks, setHistoryBlocks] = useState<ChatHistoryBlock[]>([])
   const [shownHistoryIds, setShownHistoryIds] = useState<string[]>([])
   const shownHistoryIdsRef = useRef<string[]>([])
@@ -337,7 +334,6 @@ export function useChatSession(options?: {
   const inputValueRef = useRef('')
   const interpretationRef = useRef<Interpretation | null>(null)
   const stateRevisionRef = useRef(stateRevision)
-  const topCandidateRef = useRef<ChatCandidate | undefined>(undefined)
   const transferFromHandoffRef = useRef<ChatSession['transferFromHandoff'] | null>(null)
   const committedTextRef = useRef<string | null>(null)
   /** In-flight local inference text; editing the input invalidates it. */
@@ -354,6 +350,8 @@ export function useChatSession(options?: {
   const savedTurnsRef = useRef<AssistantTurn[] | null>(null)
   const input = rawInput
   const setInput = useCallback((nextText: string) => {
+    alternativeRef.current = undefined
+    if (!nextText.trim()) amountPicksRef.current = {}
     committedTextRef.current = null
     armedGateKeysRef.current.clear()
     setGateNotice(null)
@@ -443,6 +441,7 @@ export function useChatSession(options?: {
 
     const timer = setTimeout(() => {
       const currentTodayISO = todayISORef.current
+      parsedInputRef.current = input
       setInterpretation(interpretNow(input))
       setBankResult(
         looksLikeBankMessage(input)
@@ -478,8 +477,42 @@ export function useChatSession(options?: {
     : []
   const hasBatch = batchCandidates.length >= 2
   const topCandidate: ChatCandidate | undefined = visibleCandidates[0]
-  topCandidateRef.current = topCandidate
-  const alternatives = hasBatch ? [] : visibleCandidates.slice(1)
+  const alternatives = isChained ? [] : visibleCandidates.slice(1)
+  const selectAlternative = useCallback(
+    (candidate: ChatCandidate) => {
+      if (
+        !effectiveInterpretation ||
+        (!localPreviewValid && parsedInputRef.current !== inputValueRef.current) ||
+        isChained ||
+        candidate.intent !== 'create_movement' ||
+        !effectiveInterpretation.candidates.includes(candidate) ||
+        topCandidate?.intent !== 'create_movement'
+      )
+        return
+      const provenance = { ...candidate.draft.provenance }
+      for (const field of ['kind', 'amount', 'frequency'] as const) {
+        if (
+          candidate.draft[field] !== topCandidate.draft[field] ||
+          topCandidate.draft.provenance[field] === 'explicit'
+        )
+          provenance[field] = 'explicit'
+      }
+      const selected = { ...candidate, draft: { ...candidate.draft, provenance } }
+      const next = {
+        ...effectiveInterpretation,
+        candidates: [
+          selected,
+          ...effectiveInterpretation.candidates.filter((item) => item !== candidate),
+        ],
+      }
+      alternativeRef.current = selected
+      armedGateKeysRef.current.clear()
+      setGateNotice(null)
+      if (localPreviewValid) setLocalPreviewState({ ...localPreviewValid, interpretation: next })
+      else setInterpretation(next)
+    },
+    [effectiveInterpretation, isChained, localPreviewValid, setLocalPreviewState, topCandidate],
+  )
   // Without a candidate the parsed slots are the real missing ones.
   const missing = topCandidate?.missing ?? effectiveInterpretation?.parsed.missing ?? []
   const canCommit =
@@ -923,7 +956,19 @@ export function useChatSession(options?: {
       }
 
       const parsed = current?.parsed ?? interpretationRef.current?.parsed
-      let chosen = candidate ?? current?.candidates[0] ?? topCandidateRef.current
+      const selected = alternativeRef.current
+      const chosen =
+        candidate ??
+        (selected
+          ? current?.candidates.find(
+              (item) => suggestionKeyFor(item) === suggestionKeyFor(selected),
+            )
+          : current?.candidates[0])
+      if (!candidate && selected && !chosen) {
+        alternativeRef.current = undefined
+        setInterpretation(current)
+        return
+      }
       // Foreign amounts may be queried, but never registered as COP.
       const finishForeign = () => {
         appendPair(text, (id) => ({
@@ -978,8 +1023,10 @@ export function useChatSession(options?: {
         return
       }
 
-      const chosenReady = chosen
-      if (chosenReady === undefined) return
+      let chosenReady =
+        !candidate && selected
+          ? { ...chosen, draft: { ...chosen.draft, provenance: selected.draft.provenance } }
+          : chosen
       if (chosenReady.score < EXECUTION_SCORE_THRESHOLD || chosenReady.missing.length > 0) {
         const finishMissing = () => {
           const slot = chosenReady.missing[0]
@@ -1027,7 +1074,7 @@ export function useChatSession(options?: {
               item.draft.startDateISO === chosenReady.draft.startDateISO &&
               item.draft.pocketId === chosenReady.draft.pocketId,
           )
-          chosen =
+          chosenReady =
             variant !== undefined
               ? { ...variant, draft: { ...variant.draft, ambiguousAmount: false } }
               : applyAmountPick(chosenReady, pick)
@@ -1076,6 +1123,8 @@ export function useChatSession(options?: {
         setRawInput('')
         setInterpretation(null)
         setLocalPreviewState(null)
+        alternativeRef.current = undefined
+        amountPicksRef.current = {}
         armedGateKeysRef.current.clear()
         focusInput()
         return
@@ -1243,6 +1292,12 @@ export function useChatSession(options?: {
       // receipt's edit action available while it still stands.
       const paymentReceipt: ChatReceipt = {
         summary: `Pagado · ${event.title}`,
+        operation: {
+          label: 'Pagado',
+          title: event.title,
+          amount: Math.abs(event.amount),
+          detail: formatSpanishDate(event.dateISO, 'short'),
+        },
         undo: { kind: 'unpay_occurrence', occurrenceKey: event.key },
       }
       const ruleId = event.key.slice(0, -11)
@@ -1293,6 +1348,13 @@ export function useChatSession(options?: {
       appendReceipt(
         {
           summary: `Cobrado · ${row.debtor} · ${row.title}`,
+          operation: {
+            label: 'Cobrado',
+            title: row.debtor,
+            amount: Math.abs(row.amount),
+            positive: true,
+            detail: row.title,
+          },
           undo: { kind: 'uncollect_receivable', receivableId: row.receivableId },
         },
         `${row.debtor} · ${row.title} · ${formatCOP(row.amount)}`,
@@ -1336,6 +1398,16 @@ export function useChatSession(options?: {
       appendReceipt(
         {
           summary: `Cuota · ${debtName}`,
+          ...(installment
+            ? {
+                operation: {
+                  label: 'Cuota pagada',
+                  title: dateLabel,
+                  amount: Math.abs(installment.amount),
+                  detail: debtName,
+                },
+              }
+            : {}),
           undo: { kind: 'undo_debt_installment', debtId },
         },
         label,
@@ -1389,10 +1461,13 @@ export function useChatSession(options?: {
 
       setInput('')
       setInterpretation(null)
-      const direction = `${pocketDisplayLabelById(stateRef.current, from)} → ${pocketDisplayLabelById(stateRef.current, to)}`
+      const title = pocketDisplayLabelById(stateRef.current, from)
+      const destination = pocketDisplayLabelById(stateRef.current, to)
+      const direction = `${title} → ${destination}`
       appendReceipt(
         {
           summary: `Transferencia · ${direction}`,
+          operation: { label: 'Transferencia', title, destination, amount },
           undo: { kind: 'reverse_transfer', from, to, amount },
         },
         `${formatCOP(amount)} · ${direction}`,
@@ -1427,7 +1502,11 @@ export function useChatSession(options?: {
             occurrenceKey !== undefined &&
             occurrenceKeyForUndo(item.receipt.undo) === occurrenceKey
           ) {
-            return { ...item, undone: true }
+            return {
+              ...item,
+              undone: true,
+              receipt: { ...item.receipt, undoneDetail: 'También se revirtió el pago vinculado.' },
+            }
           }
           return item
         }),
@@ -1541,6 +1620,7 @@ export function useChatSession(options?: {
     topCandidate,
     batchCandidates,
     alternatives,
+    selectAlternative,
     canCommit,
     missing,
     localInferring,

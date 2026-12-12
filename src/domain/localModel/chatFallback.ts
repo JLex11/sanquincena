@@ -296,7 +296,8 @@ function buildHandoff(
     }
   }
   if (domainIntent === 'transfer_pockets') {
-    const from = resolvePocketId(data.from, state) ?? OPERATING_POCKET_ID
+    const parsedFrom = resolvePocketId(data.from, state)
+    const from = parsedFrom ?? OPERATING_POCKET_ID
     const to = data.to !== undefined ? resolvePocketId(data.to, state) : undefined
     const fromLabel = pocketLabel(state, from, data.from)
     const direction =
@@ -304,6 +305,7 @@ function buildHandoff(
     const amountLabel = data.amount !== undefined ? ` ${formatCOP(data.amount)}` : ''
     return {
       intent: 'transfer_pockets',
+      ...(parsedFrom === undefined ? { fromAssumed: true } : {}),
       label: `Transferencia${amountLabel} · ${direction}`,
       prefill: {
         from,

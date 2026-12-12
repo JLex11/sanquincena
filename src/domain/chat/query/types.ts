@@ -1,3 +1,4 @@
+import type { Currency } from '../../inbox/types'
 import type { PocketId } from '../../types'
 
 export type QueryScope = 'paid' | 'registered' | 'all'
@@ -130,6 +131,27 @@ export interface AnswerMetricSecondary {
   caption?: string
 }
 
+interface MetricRow {
+  id?: string
+  label: string
+  amount: number
+}
+
+export type MetricDetail =
+  | { kind: 'balance'; rows: MetricRow[] }
+  | { kind: 'movements'; periodLabel: string; rows: MetricRow[] }
+  | { kind: 'available'; untilISO: string; rows: MetricRow[] }
+  | {
+      kind: 'briefing'
+      spent: number
+      expected: number
+      pendingCount: number
+      pendingTotal: number
+      status: string
+      closingNote?: string
+    }
+  | { kind: 'simulation'; scenario: string; explanation: string }
+
 export interface AnswerDebtRow {
   debtId: string
   name: string
@@ -147,6 +169,10 @@ export interface AnswerReceivableRow {
 
 /** One pending-triage row (inbox message or receipt scan) shown by a triage answer. */
 export interface AnswerTriageRow {
+  currency?: Currency
+  possibleDuplicate?: boolean
+  thumbnailFileName?: string
+  confidence?: number
   id: string
   title: string
   amount?: number
@@ -205,6 +231,7 @@ export interface AnswerBreakdownSet {
 export type ChatAnswer =
   | {
       kind: 'metric'
+      detail?: MetricDetail
       title: string
       overline: string
       amount: number

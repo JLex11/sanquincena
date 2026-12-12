@@ -168,14 +168,10 @@ function extractDebtor(
     const afterAmount = amounts.some(
       (amount) => amount.end <= tokenStart && text.slice(amount.end, tokenStart).trim() === '',
     )
-    const afterNumeric =
-      /(?:\d|\b(?:mil|millones|millon|lucas|luca|palos|palo|k|m|mm)\b)\s*$/.test(
-        text.slice(0, tokenStart),
-      )
-    if (
-      (afterAmount || afterNumeric) &&
-      isDebtorToken(token, tokenStart, dates)
-    ) {
+    const afterNumeric = /(?:\d|\b(?:mil|millones|millon|lucas|luca|palos|palo|k|m|mm)\b)\s*$/.test(
+      text.slice(0, tokenStart),
+    )
+    if ((afterAmount || afterNumeric) && isDebtorToken(token, tokenStart, dates)) {
       return capitalizeFirst(token)
     }
   }
@@ -270,12 +266,11 @@ function buildTransferHandoff(
   const sourceMention = mentions.find((mention) => isSourceMention(input.text, mention.start))
   const operatingId = operatingIdOf(active)
 
+  const sourceId =
+    sourceMention?.pocketId ??
+    (LEGACY_REMUNERATED_SOURCE_RE.test(input.text) ? DEFAULT_REMUNERATED_POCKET_ID : undefined)
   const from =
-    sourceMention !== undefined
-      ? resolveTransferPocketId(sourceMention.pocketId, active, hasPockets)
-      : LEGACY_REMUNERATED_SOURCE_RE.test(input.text)
-        ? resolveTransferPocketId(DEFAULT_REMUNERATED_POCKET_ID, active, hasPockets)
-        : operatingId
+    sourceId === undefined ? operatingId : resolveTransferPocketId(sourceId, active, hasPockets)
 
   let to: PocketId | undefined = operatingId
   if (from === operatingId) {
@@ -301,6 +296,7 @@ function buildTransferHandoff(
     to !== undefined ? `${fromLabel} → ${transferPocketLabel(to, active)}` : fromLabel
   return {
     intent: 'transfer_pockets',
+    ...(sourceId === undefined ? { fromAssumed: true } : {}),
     label: `Transferencia ${formatCOP(amount)} · ${direction}`,
     prefill: { from, ...(to !== undefined ? { to } : {}), amount },
   }
@@ -324,9 +320,10 @@ const CUOTA_SUFFIX_MULTIPLIERS: Record<string, number> = {
 
 /** Unit installment value read from an amount entity raw ("100 k" -> 100000). Tolerates a trailing "cada una"/"c/u" so "100k cada una" still reads as the 100000 unit. */
 function rawAmountValue(raw: string): number | undefined {
-  const match = /^\$?\s*([\d.,]+)\s*(millones|millon|mil|palos|palo|luquitas|luquita|lucas|luca|mm|m|k)?(?:\s+(?:cada\s+un[oa]|c\/u))?\s*$/.exec(
-    raw.trim(),
-  )
+  const match =
+    /^\$?\s*([\d.,]+)\s*(millones|millon|mil|palos|palo|luquitas|luquita|lucas|luca|mm|m|k)?(?:\s+(?:cada\s+un[oa]|c\/u))?\s*$/.exec(
+      raw.trim(),
+    )
   if (match === null) return undefined
   const body = match[1]!
   let base: number | undefined

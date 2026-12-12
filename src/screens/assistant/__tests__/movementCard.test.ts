@@ -1,6 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 import type { DraftCandidate, MovementDraft } from '../../../domain/chat/types'
-import { compactMetaParts, movementCardModel } from '../components/movementCard'
+import {
+  movementAlternatives,
+  movementCardModel,
+  movementMetaLabel,
+  receiptTitle,
+} from '../components/movementCard'
 
 const TODAY = '2026-12-05'
 
@@ -52,6 +57,7 @@ describe('movementCardModel', () => {
     )
     expect(model.kindAssumed).toBe(true)
     expect(model.amountTone).toBe('positive')
+    expect(model.amountLabel).toBe('+$2.300.000')
   })
 
   test('names the pocket and marks it assumed when it was not stated', () => {
@@ -75,16 +81,13 @@ describe('movementCardModel', () => {
       TODAY,
       pockets,
     )
-    expect(model.pocketLabel).toBe('Bolsillo Operativa')
-    expect(model.pocketAssumed).toBe(true)
     expect(model.metaParts.map((part) => part.text)).toEqual([
       'Sin categoría',
       'hoy',
       'única',
-      'Bolsillo Operativa',
-      'asumido',
+      'Operativa',
     ])
-    expect(model.metaParts.at(-2)?.muted).toBe(true)
+    expect(model.metaParts.at(-1)?.assumed).toBe(true)
   })
 
   test('names an explicit pocket without the assumed marker', () => {
@@ -98,14 +101,12 @@ describe('movementCardModel', () => {
       TODAY,
       { pockets: [{ id: 'remunerated', name: 'Remunerado' }] },
     )
-    expect(model.pocketLabel).toBe('Bolsillo Remunerado')
-    expect(model.pocketAssumed).toBe(false)
+    expect(model.metaParts.at(-1)).toEqual({ text: 'Remunerado', muted: false })
     expect(model.metaParts.map((part) => part.text)).not.toContain('asumido')
   })
 
   test('omits the pocket when the active pockets are not provided', () => {
     const model = movementCardModel(candidate(), TODAY)
-    expect(model.pocketLabel).toBeUndefined()
     expect(model.metaParts.map((part) => part.text)).toEqual(['Comida', 'hoy', 'única'])
   })
 
@@ -114,69 +115,118 @@ describe('movementCardModel', () => {
       candidate({ draft: draft({ amount: undefined, title: undefined }) }),
       TODAY,
     )
-    expect(model.amountLabel).toBe('—')
+    expect(model.amountLabel).toBe('Sin monto')
     expect(model.amountTone).toBe('muted')
     expect(model.title).toBe('Sin nombre')
     expect(model.titleMuted).toBe(true)
     expect(model.metaParts[0]).toEqual({ text: 'Sin categoría', muted: true })
   })
 })
-describe('compactMetaParts', () => {
-  test('drops the muted filler defaults for the single-line preview', () => {
-    const model = movementCardModel(candidate(), TODAY)
-    expect(compactMetaParts(model.metaParts).map((part) => part.text)).toEqual(['Comida', 'hoy'])
-  })
-
-  test('keeps the assumed pocket pair when the cap would drop it', () => {
-    const pockets = [{ id: 'operating', name: 'Operativa' }]
+describe('movementMetaLabel', () => {
+  test('preserves all four fields and marks only inferred values after a round trip', () => {
     const model = movementCardModel(
       candidate({
         draft: draft({
+          category: 'Comida',
           provenance: {
-            kind: 'explicit',
-            startDate: 'explicit',
-            frequency: 'default',
+            category: 'explicit',
+            startDate: 'default',
+            frequency: 'explicit',
             pocket: 'default',
           },
         }),
       }),
       TODAY,
-      pockets,
+      [{ id: 'operating', name: 'Operativa' }],
     )
-    // Full meta: Sin categoría · hoy · única · Bolsillo Operativa · asumido.
-    expect(compactMetaParts(model.metaParts).map((part) => part.text)).toEqual([
-      'hoy',
-      'Bolsillo Operativa',
-      'asumido',
-    ])
+    expect(movementMetaLabel(JSON.parse(JSON.stringify(model.metaParts)))).toBe(
+      'Comida · hoy* · única · Operativa*',
+    )
   })
 
-  test('caps at three parts but never drops the assumed pocket pair', () => {
-    const parts = [
-      { text: 'Comida', muted: false },
-      { text: 'hoy', muted: false },
-      { text: 'Cada mes', muted: false },
-      { text: 'Bolsillo Operativa', muted: true },
-      { text: 'asumido', muted: true },
-    ]
-    expect(compactMetaParts(parts).map((part) => part.text)).toEqual([
-      'Comida',
-      'Bolsillo Operativa',
-      'asumido',
-    ])
+  test('does not assume missing data and keeps a default frequency visible', () => {
+    const model = movementCardModel(candidate({ draft: draft({ startDateISO: undefined }) }), TODAY)
+    expect(movementMetaLabel(model.metaParts)).toBe('Sin categoría · Sin fecha · única*')
   })
 
-  test('keeps «asumido» when the pocket starts inside the first three parts', () => {
-    const parts = [
-      { text: 'Comida', muted: false },
-      { text: 'hoy', muted: false },
-      { text: 'Bolsillo Operativa', muted: true },
-      { text: 'asumido', muted: true },
-    ]
-    expect(compactMetaParts(parts).map((part) => part.text)).toEqual([
-      'Comida',
-      'Bolsillo Operativa',
-      'asumido',
+  test('keeps old labels without inferring provenance from muted', () => {
+    expect(
+      movementMetaLabel([
+        { text: 'Comida', muted: false },
+        { text: 'hoy', muted: true },
+        { text: 'Cada mes', muted: false },
+        { text: 'Bolsillo Operativa', muted: true },
+        { text: 'asumido', muted: true },
+      ]),
+    ).toBe('Comida · hoy · Cada mes · Bolsillo Operativa · asumido')
+  })
+})
+
+describe('receiptTitle', () => {
+  test('shows kind and payment effect without fabricating a kind for old receipts', () => {
+    const expense = movementCardModel(candidate(), TODAY)
+    const income = movementCardModel(
+      candidate({ draft: draft({ kind: 'income', amount: 10000 }) }),
+      TODAY,
+    )
+    const registered = {
+      summary: 'Registrado',
+      undo: { kind: 'delete_rule' as const, ruleId: 'r1' },
+    }
+    const paid = {
+      summary: 'Registrado y pagado',
+      undo: { kind: 'register_and_pay' as const, ruleId: 'r1', occurrenceKey: 'r1:2026-12-05' },
+    }
+    expect(receiptTitle(registered, expense)).toBe('Gasto registrado')
+    expect(receiptTitle(registered, { ...expense, kindAssumed: true })).toBe('Gasto* registrado')
+    expect(receiptTitle(paid, income)).toBe('Ingreso registrado y pagado')
+    expect(receiptTitle(paid)).toBe('Registrado y pagado')
+    expect(receiptTitle(registered)).toBe('Registrado')
+  })
+
+  test('falls back to the operation type when an old receipt lacks a snapshot', () => {
+    const receipt = {
+      summary: 'Pagado',
+      undo: { kind: 'unpay_occurrence' as const, occurrenceKey: 'r1:2026-12-05' },
+    }
+    expect(receiptTitle(receipt)).toBe('Pagado')
+    expect(
+      receiptTitle({
+        ...receipt,
+        operation: { label: 'Pago confirmado', amount: 50000, title: 'Luz' },
+      }),
+    ).toBe('Pago confirmado')
+  })
+})
+
+describe('movementAlternatives', () => {
+  const base = candidate()
+  function other(change: Partial<MovementDraft>): DraftCandidate {
+    return candidate({ id: 'c2', draft: { ...base.draft, ...change } })
+  }
+
+  test('keeps real candidates without modifying the suggested draft', () => {
+    const income = other({ kind: 'income' })
+    const monthly = other({ frequency: 'monthly', dayOfMonth: 5 })
+    const amount = other({ amount: 20000 })
+    const choices = movementAlternatives(base, [income, monthly, amount])
+    expect(choices.map((item) => item.label)).toEqual([
+      '¿Ingreso de $45.000?',
+      '¿Cada mes?',
+      '¿$20.000?',
     ])
+    expect(choices[0]?.candidate).toBe(income)
+    expect(base.draft.kind).toBe('expense')
+  })
+
+  test('excludes compound changes, duplicate options and ambiguous scales', () => {
+    expect(
+      movementAlternatives(base, [
+        base,
+        other({ amount: 45, ambiguousAmount: true }),
+        other({ kind: 'income', amount: 20000 }),
+        other({ frequency: 'monthly', title: 'Taxi' }),
+      ]),
+    ).toEqual([])
   })
 })

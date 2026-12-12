@@ -1,11 +1,11 @@
 import type { ChatAnswer, QueryScope } from '../../domain/chat/query/types'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
+import { comparisonDeltaLabel, comparisonPercentLabel } from './components/answer/answerLabels'
 
 /**
  * Compact, read-only summary of a live answer. The live preview only shows
  * what already lives in the answer; it never builds a new query or recalculates
- * money. Clarify and comparison answers keep the full card because their whole
- * point is the interactive detail.
+ * money. Only clarifications keep the interactive card in the dock.
  */
 export interface LivePreviewModel {
   title: string
@@ -31,8 +31,16 @@ function secondaryLine(
 export function livePreviewModel(answer: ChatAnswer): LivePreviewModel | null {
   switch (answer.kind) {
     case 'metric':
+      if (answer.detail?.kind === 'briefing') {
+        return {
+          title: 'Gasto del ciclo',
+          overline: answer.overline,
+          amount: answer.detail.spent,
+          caption: `Disponible ${formatCOP(answer.amount)}`,
+        }
+      }
       return {
-        title: answer.title,
+        title: answer.detail?.kind === 'simulation' ? answer.detail.scenario : answer.title,
         overline: answer.overline,
         amount: answer.amount,
         caption: answer.caption,
@@ -49,7 +57,12 @@ export function livePreviewModel(answer: ChatAnswer): LivePreviewModel | null {
       }
     case 'trend':
       return {
-        title: answer.title,
+        title:
+          answer.filter.kind === 'income'
+            ? 'Tendencia de ingresos'
+            : answer.filter.kind === 'expense'
+              ? 'Tendencia de gastos'
+              : answer.title,
         overline: answer.caption,
         caption: plural(answer.months.length, 'mes', 'meses'),
         scope: answer.scope,
@@ -96,6 +109,15 @@ export function livePreviewModel(answer: ChatAnswer): LivePreviewModel | null {
         caption: `Saldo al ${formatSpanishDate(answer.endDateISO, 'medium')}`,
       }
     case 'comparison':
+      return {
+        title: answer.title,
+        overline: answer.overline,
+        caption:
+          answer.direction === 'equal'
+            ? comparisonDeltaLabel(answer)
+            : `${comparisonDeltaLabel(answer)} · ${comparisonPercentLabel(answer)}`,
+        scope: answer.scope,
+      }
     case 'clarify':
       return null
   }

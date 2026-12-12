@@ -14,9 +14,9 @@ Cómo leer: **DEUDA** = la feature diverge del sistema y queda registrada tal cu
 | Pieza | Forma verificada |
 |---|---|
 | Respuesta | Tarjeta `surface`: overline + badge de alcance (`Pagado`/`Registrado`) + cifra héroe tabular. Etiqueta de contexto sobre la tarjeta cuando aplica: `Consulta anterior` / `Detalle de la consulta` / `Comparación con la anterior` (`AssistantScreen.tsx`) |
-| Preview en vivo | Tarjeta compacta `low`: overline, título, cifra, caption y un único «Responder». Aclaraciones y comparaciones conservan la tarjeta completa (sus chips son la interacción) |
-| Recibo | Misma anatomía que la preview de movimiento; añade acciones y conserva el ancho de página |
-| Handoffs (deuda, cobro, transferencia) | Tarjeta `low`, etiqueta inferida, un único botón «Abrir formulario» (`HandoffCard.tsx`) |
+| Preview en vivo | Tarjeta compacta `low` con cifra y contexto. Comparaciones y tendencias incluyen «Responder». Las aclaraciones muestran el primer dato pendiente y conservan los valores ya entendidos. |
+| Recibo | Tipo de operación, cifra tabular y acciones. Conserva la procedencia de los datos al confirmar. Los recibos antiguos sin detalles mantienen su descripción. |
+| Handoffs (deuda, cobro, transferencia) | Tarjeta `low` con monto, contraparte o bolsillos y «Abrir formulario». Las transferencias permiten elegir destino y confirmar desde el asistente. |
 | Historial | Turnos normales separados por `ChatHistoryDivider` (hairlines + icono temático); sin card ni header de historial. El intro del chat vacío sigue siendo una fila del `List` para que el gesto funcione sin mensajes |
 | Composer | Pegado al borde superior del teclado; padding inferior con el inset local de la pantalla (`bottomPadding` en `AssistantScreen.tsx`), nunca el inset global de la app (en Android se duplicaría) y al menos la última fila de la conversación queda visible sobre él |
 
@@ -30,12 +30,12 @@ Cómo leer: **DEUDA** = la feature diverge del sistema y queda registrada tal cu
 | «Marcar pagado» solo en eventos pendientes de una regla: mueve caja al instante, actualiza la respuesta congelada y deja recibo con `Deshacer` | Vigente |
 | Pendiente vencido → badge `Atrasado` en tono error; `Pendiente` se reserva para lo que aún no vence | Vigente |
 | Cobrar / pagar cuota: botones compactos dentro de su tarjeta; tras la acción la respuesta se refresca y aparece recibo con `Deshacer`; «Editar» en un recibo abre el formulario del movimiento | Vigente |
-| Si el estado cambió fuera de la conversación, la tarjeta antigua muestra «Actualizar respuesta» debajo; recalcula con el query original y desaparece al quedar al día | Vigente (`AssistantScreen.tsx`) |
+| Si cambió el estado, la respuesta atenuada muestra «Desactualizada» y «Actualizar» en la tarjeta. Actualizar repite la consulta original. | Vigente (`AssistantScreen.tsx`) |
 | Línea temporal incluye el chip `Rendimientos`; el deep link de su tarjeta abre ese filtro con su período | Vigente (`LineaTemporalScreen.tsx`) |
 | Tipografía escala con el ajuste del sistema (1–1.3); espaciado y radios no cambian; botones/tarjetas toleran el crecimiento sin recortar | Vigente (la escala se aplica solo a la tipografía en `tokens.ts`) |
 | Handoff de transferencia: «Transferir ahora» o abrir el formulario; la confirmación directa deja recibo con `Deshacer` (transferencia inversa) | Vigente |
-| Con el teclado abierto, la preview compacta oculta caption y línea secundaria para que «Responder» quede visible; la tarjeta congelada no se compacta | Vigente (`LiveAnswerPreview.tsx`) |
-| Tarjeta de movimiento preview = recibo: punto/estado + overline, monto en `headlineLg` tabular, título `titleLg`, meta `bodySm` | Vigente |
+| La vista previa y el compositor ocupan su altura natural en el flujo mientras haya una tarjeta activa. El compositor en reposo flota sobre el historial. | Vigente (`AssistantScreen.tsx`) |
+| La vista previa de movimiento alinea el monto con el tipo. Las alternativas cambian la propuesta y requieren confirmación. El recibo destaca la cifra en una línea propia. Ambos marcan con asterisco los campos asumidos. | Vigente |
 | Al confirmar, el recibo vuela desde la posición de la preview hasta su lugar en la lista: `motion.sharedElement` = **0.36 s ease-in-out** (`ReceiptCard.tsx` + `chatLayout.ts: flightOffset`) | Vigente y medido en tokens |
 | Comparación: dos períodos en filas iguales con montos a la derecha, `MetaChip` tabular con el delta (`$X más · +N %`) y nunca repite los montos en el resumen | Vigente |
 | Densidad: **un solo héroe por card** (la cifra `headlineLg`); caption corto como `MetaChip` pasivo o meta de una línea, nunca bloque de varias líneas; secundarios en filas separadas por `AnswerDivider`, no en cajas `surfaceContainerLow` anidadas (la caja interna queda solo para el simulador abierto y estados `warning`/`error`); acciones de una card en una única fila de footer tras el divisor (chips `subtle` + ghost); acciones por fila (pagar, marcar pagado/cobrado) dentro de la columna derecha de su fila, sin línea propia | Vigente |

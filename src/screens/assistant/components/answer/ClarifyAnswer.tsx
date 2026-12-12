@@ -12,7 +12,7 @@ export interface ClarifyAnswerProps extends AnswerHandlers {
   answer: ClarifyAnswerData
 }
 
-export function ClarifyAnswer({ answer, onSuggestion }: ClarifyAnswerProps) {
+export function ClarifyAnswer({ answer, onSuggestion, onOpenFilter }: ClarifyAnswerProps) {
   const { colors, spacing, typography } = useTheme()
   const summaryRef = useRef<ViewRef | null>(null)
 
@@ -35,7 +35,6 @@ export function ClarifyAnswer({ answer, onSuggestion }: ClarifyAnswerProps) {
           fontSize={typography.bodyMd.fontSize}
           lineHeight={typography.bodyMd.lineHeight}
           fontWeight={typography.bodyMd.fontWeight}
-          numberOfLines={3}
         >
           {answer.body}
         </Text>
@@ -55,6 +54,8 @@ export function ClarifyAnswer({ answer, onSuggestion }: ClarifyAnswerProps) {
             />
           ))}
         </View>
+      ) : onOpenFilter ? (
+        <Button variant="tonal" title="Ver movimientos" onPress={() => onOpenFilter({})} />
       ) : null}
     </Card>
   )

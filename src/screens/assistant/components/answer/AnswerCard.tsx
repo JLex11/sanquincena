@@ -59,9 +59,15 @@ export function AnswerCard({
       return <InboxAnswer answer={answer} onOpenInbox={onOpenInbox} />
     case 'receipts':
       return (
-        <ReceiptsAnswer answer={answer} onOpenReceipts={onOpenReceipts} onOpenReceipt={onOpenReceipt} />
+        <ReceiptsAnswer
+          answer={answer}
+          onOpenReceipts={onOpenReceipts}
+          onOpenReceipt={onOpenReceipt}
+        />
       )
     case 'clarify':
-      return <ClarifyAnswer answer={answer} onSuggestion={onSuggestion} />
+      return (
+        <ClarifyAnswer answer={answer} onSuggestion={onSuggestion} onOpenFilter={onOpenFilter} />
+      )
   }
 }

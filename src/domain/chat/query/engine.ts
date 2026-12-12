@@ -2,6 +2,7 @@ import { generateDebtSchedule } from '../../amortization'
 import { buildBudgetOverview } from '../../budgets'
 import { addDaysISO, daysBetweenISO, daysInMonth, formatCOP, formatSpanishDate } from '../../format'
 import { buildGoalProgress } from '../../goals'
+import { resolvePayCycle } from '../../payCycle'
 import { calculatePayroll } from '../../payroll/calculate'
 import {
   detectSalarySources,
@@ -10,16 +11,15 @@ import {
   sumSalarySources,
 } from '../../payroll/detect'
 import { buildPayrollInputs } from '../../payroll/resolve'
-import { resolvePayCycle } from '../../payCycle'
 import { activePockets } from '../../pockets'
-import { computeSafeToSpend } from '../../safeToSpend'
 import { projectCashFlow } from '../../projection'
+import { computeSafeToSpend } from '../../safeToSpend'
 import type { Budget, FinancialState, ProjectionResult } from '../../types'
 import { buildBriefingAnswer, buildWhatIfAnswer } from './briefing'
-import { buildInboxAnswer, buildReceiptsAnswer } from './triage'
 import { comparisonPeriodFor, rangeLabel } from './comparison'
 import { buildQueryLedger, timelineEventsInRange } from './ledger'
 import { parseQueryPeriod } from './period'
+import { buildInboxAnswer, buildReceiptsAnswer } from './triage'
 import type {
   AnswerBreakdownRow,
   AnswerClarifySuggestion,
@@ -495,11 +495,7 @@ function scanRegisteredInClosedPeriod(
 }
 
 /** Savings are transfers into goal-linked (or savings-named) pockets, read from the ledger. */
-function buildSavings(
-  spec: QuerySpec,
-  state: FinancialState,
-  todayISO: string,
-): ChatAnswer {
+function buildSavings(spec: QuerySpec, state: FinancialState, todayISO: string): ChatAnswer {
   const period = resolvePeriod(spec, state, todayISO)
   const savingsPocketIds = new Set<string>()
   for (const goal of state.goals ?? []) {
@@ -673,10 +669,7 @@ function buildMovements(
   } else if (spec.measure === 'largest_expense') {
     let largest: QueryLedgerEntry | undefined
     for (const entry of activeCountRows(entriesForKind(primaryRows, 'expense'))) {
-      if (
-        largest === undefined ||
-        entryMagnitude(entry) > entryMagnitude(largest)
-      ) {
+      if (largest === undefined || entryMagnitude(entry) > entryMagnitude(largest)) {
         largest = entry
       }
     }
@@ -709,7 +702,10 @@ function buildMovements(
   }
 
   const footnote = omissionsFootnote(
-    mergeOmissions(paidLedger?.omissions, registeredLedger?.omissions ?? skippedRegisteredOmissions),
+    mergeOmissions(
+      paidLedger?.omissions,
+      registeredLedger?.omissions ?? skippedRegisteredOmissions,
+    ),
   )
 
   const answer: ChatAnswer = {
@@ -720,6 +716,13 @@ function buildMovements(
     caption,
     filter: baseFilter(spec, period, scope, movementKind),
     scope,
+  }
+  if (movementKind && !spec.measure && !spec.category) {
+    const grouped = groupLedgerByCategory(primaryRows, spec, movementKind)
+    // A refund can make a category negative. Don't show a partial positive breakdown.
+    if (grouped && grouped.total === amount) {
+      answer.detail = { kind: 'movements', periodLabel: period.label, rows: grouped.rows }
+    }
   }
   if (secondary) answer.secondary = secondary
   if (footnote) answer.footnote = footnote
@@ -741,7 +744,14 @@ function buildMovementEvents(
   const scope = spec.scope ?? 'paid'
   const movementKind: MovementBucket = spec.movementKind === 'income' ? 'income' : 'expense'
   const dataScope: 'paid' | 'registered' = scope === 'registered' ? 'registered' : 'paid'
-  const ledger = buildQueryLedger(state, period.startISO, period.endISO, dataScope, todayISO, projection)
+  const ledger = buildQueryLedger(
+    state,
+    period.startISO,
+    period.endISO,
+    dataScope,
+    todayISO,
+    projection,
+  )
 
   const rows = ledger.entries
     .filter((entry) => matchesCategory(entry, spec.category) && matchesPocket(entry, spec.pocketId))
@@ -995,7 +1005,14 @@ function buildBreakdown(
     return answer
   }
 
-  const ledger = buildQueryLedger(state, period.startISO, period.endISO, scope, todayISO, projection)
+  const ledger = buildQueryLedger(
+    state,
+    period.startISO,
+    period.endISO,
+    scope,
+    todayISO,
+    projection,
+  )
   const grouped = groupLedgerByCategory(ledger.entries, spec, movementKind)
   if (grouped === null) {
     return breakdownClarify(scope, movementKind, period, todayISO)
@@ -1034,6 +1051,7 @@ function buildBalance(spec: QuerySpec, state: FinancialState): ChatAnswer {
       title: 'Saldo real',
       overline: 'Hoy',
       amount: balance,
+      detail: { kind: 'balance', rows: [{ label: pocket.name, amount: balance }] },
       caption: pocket.name + ' ' + formatCOP(balance),
       filter: { pocketId: spec.pocketId },
     }
@@ -1051,6 +1069,14 @@ function buildBalance(spec: QuerySpec, state: FinancialState): ChatAnswer {
     title: 'Saldo real',
     overline: 'Hoy',
     amount: total,
+    detail: {
+      kind: 'balance',
+      rows: pockets.map((pocket) => ({
+        id: pocket.id,
+        label: pocket.name,
+        amount: finiteOrZero(pocket.balance),
+      })),
+    },
     caption,
     filter: {},
   }
@@ -1080,6 +1106,16 @@ function buildSafeToSpend(
     title: 'Disponible para gastar',
     overline: 'Hoy',
     amount: finiteOrZero(safe.available),
+    detail: {
+      kind: 'available',
+      untilISO: safe.nextPaydayISO,
+      rows: [
+        { label: 'Saldo total', amount: finiteOrZero(safe.totalBalance) },
+        { label: 'Pagos pendientes', amount: -finiteOrZero(safe.committed) },
+        { label: 'Metas de ahorro', amount: -finiteOrZero(safe.goalReserved) },
+        { label: 'Colchón', amount: -finiteOrZero(safe.floor) },
+      ],
+    },
     caption:
       'Saldo ' +
       formatCOP(safe.totalBalance) +
@@ -1406,7 +1442,14 @@ function buildTrend(
   // 'all' means "both sources" for other cards; a trend is a single series.
   // Keep paid as the displayed series and say registered is left out.
   const dataScope: 'paid' | 'registered' = spec.scope === 'registered' ? 'registered' : 'paid'
-  const ledger = buildQueryLedger(state, period.startISO, period.endISO, dataScope, todayISO, projection)
+  const ledger = buildQueryLedger(
+    state,
+    period.startISO,
+    period.endISO,
+    dataScope,
+    todayISO,
+    projection,
+  )
 
   const buckets = new Map<string, { income: number; expense: number }>()
   for (const slot of monthSlots) {
@@ -1611,8 +1654,12 @@ function buildGoals(spec: QuerySpec, state: FinancialState, todayISO: string): C
         kind: 'clarify',
         title: 'Meta no encontrada',
         body:
-          'No encontré una meta llamada «' + String(spec.category) + '». ' +
-          'Tus metas son: ' + progress.map((item) => item.goal.title).join(', ') + '.',
+          'No encontré una meta llamada «' +
+          String(spec.category) +
+          '». ' +
+          'Tus metas son: ' +
+          progress.map((item) => item.goal.title).join(', ') +
+          '.',
         suggestions: progress.map((item) => ({
           label: item.goal.title,
           patch: { category: item.goal.title },
@@ -1626,7 +1673,8 @@ function buildGoals(spec: QuerySpec, state: FinancialState, todayISO: string): C
     chosen.requiredPerPayday !== null && chosen.requiredPerPayday > 0
       ? ` Guarda ${formatCOP(Math.round(chosen.requiredPerPayday))} en cada pago para llegar a tiempo.`
       : ''
-  const paceState = chosen.remaining === 0 ? ' Meta cumplida.' : chosen.onTrack ? ' Vas al día.' : ' Vas atrasado.'
+  const paceState =
+    chosen.remaining === 0 ? ' Meta cumplida.' : chosen.onTrack ? ' Vas al día.' : ' Vas atrasado.'
   return {
     kind: 'metric',
     title: chosen.goal.title || 'Tu meta',
@@ -1665,8 +1713,7 @@ function buildPayroll(state: FinancialState, todayISO: string): ChatAnswer {
     monthlySalary = sumSalarySources(chosen)
     if (monthlySalary > 0) {
       const selectedIds = chosen.map((source) => source.ruleId)
-      const startISO =
-        salaryStartDate(state.rules, selectedIds) ?? `${todayISO.slice(0, 4)}-01-01`
+      const startISO = salaryStartDate(state.rules, selectedIds) ?? `${todayISO.slice(0, 4)}-01-01`
       calculation = calculatePayroll({
         monthlySalary,
         variableMonthlyPay: 0,
@@ -1693,7 +1740,9 @@ function buildPayroll(state: FinancialState, todayISO: string): ChatAnswer {
     calculation.upcoming.find(
       (payout) => payout.concept.startsWith('prima') && payout.payDateISO >= todayISO,
     ) ??
-    (todayISO <= `${year}-06-30` ? calculation.current.primaJunio : calculation.current.primaDiciembre)
+    (todayISO <= `${year}-06-30`
+      ? calculation.current.primaJunio
+      : calculation.current.primaDiciembre)
   const cesantias =
     calculation.upcoming.find((payout) => payout.concept === 'cesantias') ??
     calculation.current.cesantias
@@ -1945,8 +1994,7 @@ export function buildAnswer(
   // Explicit target period ("X vs Y", named-month follow-up) wins over the
   // derived previous-period comparison.
   if (spec.comparePeriod !== undefined && COMPARABLE_KINDS.has(spec.kind)) {
-    const currentPeriod =
-      baseSpec.period ?? comparisonCurrentPeriod(baseSpec, state, todayISO)
+    const currentPeriod = baseSpec.period ?? comparisonCurrentPeriod(baseSpec, state, todayISO)
     const notes: string[] = []
     if (spec.scope === 'all') notes.push('Solo pagado; el registrado no está incluido.')
     return buildComparisonAnswer(
@@ -1969,7 +2017,8 @@ export function buildAnswer(
 
   const currentPeriod = comparisonCurrentPeriod(baseSpec, state, todayISO)
   const previousPeriod = comparisonPeriodFor(currentPeriod, todayISO, spec.compare)
-  if (previousPeriod === null) return buildBaseAnswer(baseSpec, state, todayISO, projection, budgets, triage)
+  if (previousPeriod === null)
+    return buildBaseAnswer(baseSpec, state, todayISO, projection, budgets, triage)
 
   const notes: string[] = []
   if (spec.scope === 'all') notes.push('Solo pagado; el registrado no está incluido.')

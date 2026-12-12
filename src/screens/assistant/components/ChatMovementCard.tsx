@@ -5,55 +5,31 @@ import { Card } from '../../../components/ui'
 import { useAccessibility } from '../../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../../components/ui/usePressFeedback'
 import { useTheme } from '../../../theme/tokens'
-import {
-  compactMetaParts,
-  type MovementCardMetaPart,
-  type MovementCardModel,
-  type AssistantMovementCardModel,
-} from './movementCard'
+import { type MovementCardModel, movementMetaLabel } from './movementCard'
 
 export type ChatCardTone = 'pending' | 'done' | 'muted'
 
 export interface ChatMovementCardProps {
   /** State line above the amount: «Registrar y pagar», «Registrado y pagado»… */
   overline: string
-  model: AssistantMovementCardModel | MovementCardModel
+  model: MovementCardModel
   tone: ChatCardTone
   viewRef?: RefObject<ViewRef | null>
   onPress?: () => void
   accessibilityLabel?: string
   /** Slot at the end of the summary row, such as the commit button. */
   trailing?: ReactNode
-  /** Secondary actions, aligned to the trailing edge under the summary. */
+  /** Secondary actions stay outside the summary's commit gesture. */
   actions?: ReactNode
   hint?: string
   warning?: string
   dimmed?: boolean
   /**
-   * Dock-preview rendering: overline + amount on one row, title and meta on
-   * single truncated lines. The committed receipt keeps the full layout;
+   * Dock-preview rendering: overline + amount on one row, single-line title
+   * and wrapping metadata. The committed receipt keeps the full layout;
    * the preview is transient and sits above the composer + keyboard.
    */
   compact?: boolean
-}
-
-function MetaLine({ parts }: { parts: readonly MovementCardMetaPart[] }) {
-  const { colors, typography } = useTheme()
-  // One Text instead of a View + separator + Text per part: this row is bound
-  // synchronously when a receipt is inserted.
-  const label = parts.map((part) => part.text).join(' · ')
-
-  return (
-    <Text
-      color={colors.onSurfaceVariant}
-      fontSize={typography.bodySm.fontSize}
-      lineHeight={typography.bodySm.lineHeight}
-      fontWeight={typography.bodySm.fontWeight}
-      numberOfLines={2}
-    >
-      {label}
-    </Text>
-  )
 }
 
 function WarningPill({ text, compact = false }: { text: string; compact?: boolean }) {
@@ -129,201 +105,104 @@ export function ChatMovementCard({
         ? colors.onSurfaceVariant
         : colors.onSurface
   const titleColor = model.titleMuted ? colors.onSurfaceVariant : colors.onSurface
-  const glyphColor =
-    tone === 'muted' || model.kindAssumed ? colors.onSurfaceVariant : colors.primary
-
-  // Models built with the active pockets carry the pocket in metaParts; a
-  // model that only carries pocketLabel (built by older callers) still shows
-  // it, assumed pockets included, instead of dropping it silently.
-  const pocketFields = model as AssistantMovementCardModel
-  const pocketText = pocketFields.pocketLabel
-    ? pocketFields.pocketAssumed
-      ? `${pocketFields.pocketLabel} · asumido`
-      : pocketFields.pocketLabel
-    : undefined
-  const hasPocketPart =
-    pocketText !== undefined &&
-    model.metaParts.some(
-      (part) => part.text === pocketFields.pocketLabel || part.text === pocketText,
-    )
-  const visibleMetaParts: MovementCardMetaPart[] =
-    pocketText !== undefined && !hasPocketPart
-      ? [{ text: pocketText, muted: pocketFields.pocketAssumed === true }, ...model.metaParts]
-      : model.metaParts
-
-  const actionsRow = actions ? (
-    <View
-      layout={{
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        justifyContent: 'flex-end',
-        alignItems: 'center',
-        gap: spacing.sm,
-      }}
+  const glyphColor = model.amountTone === 'positive' ? colors.primary : colors.tertiary
+  const meta = movementMetaLabel(model.metaParts)
+  const hasAssumptions =
+    (tone === 'done' && model.kindAssumed) || model.metaParts.some((part) => part.assumed)
+  const amountStyle = compact ? typography.headlineMd : typography.headlineLg
+  const titleStyle = compact ? typography.titleMd : typography.titleLg
+  const amount = (
+    <Text
+      color={amountColor}
+      font={fonts.tabularBold}
+      fontSize={amountStyle.fontSize}
+      lineHeight={amountStyle.lineHeight}
+      numberOfLines={1}
     >
-      {actions}
-    </View>
-  ) : null
-
-  if (compact) {
-    const metaText = compactMetaParts(visibleMetaParts)
-      .map((part) => part.text)
-      .join(' · ')
-    return (
-      <Card
-        variant="surface"
-        padding={spacing.md}
-        viewRef={cardRef}
-        layout={{ flexDirection: 'column', gap: spacing.xxs }}
-        style={dimmed ? { opacity: 0.55 } : undefined}
-      >
-        <View
-          ref={summaryRef}
-          gestureRecognizers={gestureRecognizers}
-          layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}
-        >
-          <View layout={{ flex: 1, gap: spacing.xxs }}>
-            <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-              <Text
-                color={colors.onSurfaceVariant}
-                fontSize={typography.labelMd.fontSize}
-                lineHeight={typography.labelMd.lineHeight}
-                fontWeight={typography.labelMd.fontWeight}
-                numberOfLines={1}
-                layout={{ flexShrink: 1 }}
-              >
-                {overline}
-              </Text>
-              <Text
-                color={amountColor}
-                font={fonts.tabularBold}
-                fontSize={typography.headlineMd.fontSize}
-                lineHeight={typography.headlineMd.lineHeight}
-                numberOfLines={1}
-              >
-                {model.amountLabel}
-              </Text>
-            </View>
-
-            <Text
-              color={titleColor}
-              fontSize={typography.titleMd.fontSize}
-              lineHeight={typography.titleMd.lineHeight}
-              fontWeight={typography.titleMd.fontWeight}
-              numberOfLines={1}
-            >
-              {model.title}
-            </Text>
-
-            {metaText ? (
-              <Text
-                color={colors.onSurfaceVariant}
-                fontSize={typography.bodySm.fontSize}
-                lineHeight={typography.bodySm.lineHeight}
-                fontWeight={typography.bodySm.fontWeight}
-                numberOfLines={1}
-              >
-                {metaText}
-              </Text>
-            ) : null}
-
-            {hint ? (
-              <Text
-                color={colors.onSurfaceVariant}
-                fontSize={typography.bodySm.fontSize}
-                lineHeight={typography.bodySm.lineHeight}
-                fontWeight={typography.bodySm.fontWeight}
-                numberOfLines={1}
-              >
-                {hint}
-              </Text>
-            ) : null}
-
-            {warning ? <WarningPill text={warning} compact /> : null}
-          </View>
-
-          {trailing}
-        </View>
-
-        {actionsRow}
-      </Card>
-    )
-  }
-
+      {model.amountLabel}
+    </Text>
+  )
   return (
     <Card
-      variant="surface"
-      padding={spacing.lg}
+      variant={compact ? 'low' : 'surface'}
+      padding={compact ? spacing.sm : spacing.lg}
       viewRef={cardRef}
-      layout={{ flexDirection: 'column', gap: spacing.sm }}
-      style={dimmed ? { opacity: 0.55 } : undefined}
+      layout={{ gap: spacing.sm }}
+      style={dimmed ? { opacity: 0.8 } : undefined}
     >
       <View
         ref={summaryRef}
         gestureRecognizers={gestureRecognizers}
-        layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}
+        layout={{ gap: compact ? spacing.xxs : spacing.sm }}
       >
-        <View layout={{ flex: 1, gap: spacing.xs }}>
-          <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-            {tone === 'muted' ? null : (
-              <View
-                layout={{ width: 6, height: 6 }}
-                style={{ background: glyphColor, cornerRadius: radii.full }}
-              />
-            )}
-            <Text
-              color={colors.onSurfaceVariant}
-              fontSize={typography.labelMd.fontSize}
-              lineHeight={typography.labelMd.lineHeight}
-              fontWeight={typography.labelMd.fontWeight}
-              numberOfLines={1}
-              layout={{ flexShrink: 1 }}
-            >
-              {overline}
-            </Text>
-          </View>
-
-          <Text
-            color={amountColor}
-            font={fonts.tabularBold}
-            fontSize={typography.headlineLg.fontSize}
-            lineHeight={typography.headlineLg.lineHeight}
-            numberOfLines={1}
-          >
-            {model.amountLabel}
-          </Text>
-
-          <Text
-            color={titleColor}
-            fontSize={typography.titleLg.fontSize}
-            lineHeight={typography.titleLg.lineHeight}
-            fontWeight={typography.titleLg.fontWeight}
-            numberOfLines={2}
-          >
-            {model.title}
-          </Text>
-
-          <MetaLine parts={visibleMetaParts} />
-
-          {hint ? (
-            <Text
-              color={colors.onSurfaceVariant}
-              fontSize={typography.bodySm.fontSize}
-              lineHeight={typography.bodySm.lineHeight}
-              fontWeight={typography.bodySm.fontWeight}
-              numberOfLines={2}
-            >
-              {hint}
-            </Text>
+        <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+          {tone !== 'muted' ? (
+            <View
+              layout={{ width: 8, height: 8 }}
+              style={{ background: glyphColor, cornerRadius: radii.full }}
+            />
           ) : null}
-
-          {warning ? <WarningPill text={warning} /> : null}
+          <Text
+            color={
+              model.amountTone === 'positive' && tone !== 'muted'
+                ? colors.primary
+                : colors.onSurfaceVariant
+            }
+            {...typography.labelMd}
+            numberOfLines={2}
+            layout={{ flex: 1 }}
+          >
+            {overline.toUpperCase()}
+          </Text>
+          {compact ? amount : null}
+          {trailing}
         </View>
-
-        {trailing}
+        {!compact ? amount : null}
+        <Text color={titleColor} {...titleStyle} numberOfLines={compact ? 1 : 2}>
+          {model.title}
+        </Text>
+        {meta ? (
+          <Text
+            color={colors.onSurfaceVariant}
+            {...typography.bodySm}
+            numberOfLines={compact ? 2 : undefined}
+          >
+            {meta}
+          </Text>
+        ) : null}
+        {hasAssumptions ? (
+          <Text color={colors.onSurfaceVariant} {...typography.labelSm}>
+            {compact ? '* Datos asumidos' : '* Datos asumidos al registrar'}
+          </Text>
+        ) : null}
+        {hint ? (
+          <Text
+            color={colors.onSurfaceVariant}
+            {...typography.bodySm}
+            numberOfLines={compact ? 1 : undefined}
+          >
+            {hint}
+          </Text>
+        ) : null}
+        {warning ? <WarningPill text={warning} compact={compact} /> : null}
       </View>
-
-      {actionsRow}
+      {actions ? (
+        <View
+          layout={{
+            flexDirection: 'row',
+            flexWrap: 'wrap',
+            justifyContent: compact ? 'flex-start' : 'space-between',
+            alignItems: 'center',
+            gap: spacing.xs,
+          }}
+        >
+          <View
+            layout={{ width: '100%', height: 1 }}
+            style={{ background: colors.outlineVariant }}
+          />
+          {actions}
+        </View>
+      ) : null}
     </Card>
   )
 }

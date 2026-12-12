@@ -16,6 +16,7 @@ import {
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   Button,
+  Card,
   EnteringView,
   getFloatingHeaderContentOffset,
   useAppKeyboardInset,
@@ -28,12 +29,12 @@ import type {
   QueryReferenceKind,
   QuerySpec,
 } from '../../domain/chat/query/types'
-import {
-  type ChatCandidate,
-  type ChatHandoff,
-  type ChatIntent,
-  type ChatSlot,
-  type MovementDraft,
+import type {
+  ChatCandidate,
+  ChatHandoff,
+  ChatIntent,
+  ChatSlot,
+  MovementDraft,
 } from '../../domain/chat/types'
 import { resolvePayCycle } from '../../domain/payCycle'
 import { activePockets } from '../../domain/pockets'
@@ -60,19 +61,17 @@ import { type ClarifyChipOption, clarifySlotPlaceholder } from './chatSessionCop
 import { AssistantGlow } from './components/AssistantGlow'
 import { AnswerCard } from './components/answer'
 import { BankMessageCard } from './components/BankMessageCard'
-import { BatchSuggestionCard, batchCarouselHeight } from './components/BatchSuggestionCard'
+import { BatchSuggestionCard } from './components/BatchSuggestionCard'
 import { ChatComposer } from './components/ChatComposer'
 import { ChatHeader } from './components/ChatHeader'
 import { ChatHistoryDivider, historyDividerLabel } from './components/ChatHistoryDivider'
 import { ClarifyCard } from './components/ClarifyCard'
 import { ContextBar } from './components/ContextBar'
 import {
-  amountScaleVariantAmounts,
   buildContextChips,
   buildNextStepChips,
   type ChatCardFlight,
   findNewSavedRule,
-  hasDuplicateWarning,
 } from './components/chatLayout'
 import { HandoffCard } from './components/HandoffCard'
 import { IntroCard } from './components/IntroCard'
@@ -185,7 +184,7 @@ const TurnRow = memo(function TurnRow({
   onReceiptEntered: (turnId: string) => void
   onRetryNote: (turnId: string) => void
 }) {
-  const { colors, spacing, typography } = useTheme()
+  const { colors, radii, spacing, typography } = useTheme()
   const handleReceiptEntered = useCallback(() => {
     onReceiptEntered(turn.id)
   }, [onReceiptEntered, turn.id])
@@ -242,29 +241,50 @@ const TurnRow = memo(function TurnRow({
               {REFERENCE_LABEL[turn.reference]}
             </Text>
           ) : null}
-          <AnswerCard
-            answer={turn.answer}
-            debts={debts}
-            todayISO={todayISO}
-            onSuggestion={readOnly ? undefined : handleSuggestion}
-            onOpenFilter={onOpenFilter}
-            onMarkPaid={readOnly ? undefined : handleMarkPaid}
-            onCollectReceivable={readOnly ? undefined : handleCollectReceivable}
-            onPayDebt={readOnly ? undefined : handlePayDebt}
-            onOpenInbox={readOnly ? undefined : onOpenInbox}
-            onOpenReceipts={readOnly ? undefined : onOpenReceipts}
-            onOpenReceipt={readOnly ? undefined : onOpenReceipt}
-          />
-          {stale && !readOnly ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              title="Actualizar respuesta"
-              accessibilityLabel="Actualizar respuesta"
-              onPress={handleRefresh}
-              layout={{ alignSelf: 'flex-start', marginTop: spacing.xs }}
-            />
-          ) : null}
+          <View style={{ background: colors.surface, cornerRadius: radii.lg }}>
+            {stale && !readOnly ? (
+              <Card
+                variant="warning"
+                padding={spacing.xs}
+                layout={{
+                  margin: spacing.sm,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  paddingHorizontal: spacing.md,
+                }}
+              >
+                <Text
+                  {...typography.titleMd}
+                  color={colors.onWarningContainer}
+                  layout={{ flex: 1 }}
+                >
+                  Desactualizada
+                </Text>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  title="Actualizar"
+                  accessibilityLabel="Actualizar respuesta"
+                  onPress={handleRefresh}
+                />
+              </Card>
+            ) : null}
+            <View style={{ opacity: stale && !readOnly ? 0.78 : 1 }}>
+              <AnswerCard
+                answer={turn.answer}
+                debts={debts}
+                todayISO={todayISO}
+                onSuggestion={readOnly ? undefined : handleSuggestion}
+                onOpenFilter={onOpenFilter}
+                onMarkPaid={readOnly ? undefined : handleMarkPaid}
+                onCollectReceivable={readOnly ? undefined : handleCollectReceivable}
+                onPayDebt={readOnly ? undefined : handlePayDebt}
+                onOpenInbox={readOnly ? undefined : onOpenInbox}
+                onOpenReceipts={readOnly ? undefined : onOpenReceipts}
+                onOpenReceipt={readOnly ? undefined : onOpenReceipt}
+              />
+            </View>
+          </View>
         </>
       ) : null}
       {turn.kind === 'receipt' ? (
@@ -328,7 +348,7 @@ const AssistantTurnList = memo(function AssistantTurnList({
 
 export function AssistantScreen() {
   const navigation = useNavigation<AssistantNavigation>()
-  const { colors, fontScale, spacing, typography } = useTheme()
+  const { colors, spacing, typography } = useTheme()
   const insets = useSafeAreaInsets()
   const measuredKeyboard = useKeyboardInset()
   const appKeyboard = useAppKeyboardInset()
@@ -374,6 +394,7 @@ export function AssistantScreen() {
     topCandidate,
     batchCandidates,
     alternatives,
+    selectAlternative,
     canCommit,
     missing,
     localInferring,
@@ -501,6 +522,18 @@ export function AssistantScreen() {
     bankResult.status !== 'rejected' &&
     (bankResult.status === 'accepted' || bankResult.observation !== undefined)
   const handoff = interpretation?.parsed.handoff
+  const clarifyDraft =
+    topCandidate?.intent === 'create_movement'
+      ? topCandidate.draft
+      : interpretation?.parsed.intent === 'create_movement'
+        ? interpretation.parsed.candidates[0]?.draft
+        : undefined
+  const needsClarification =
+    missing.length > 0 &&
+    !!clarifyDraft &&
+    !handoff &&
+    !interpretation?.answer &&
+    batchCandidates.length < 2
   useEffect(() => {
     if (!handoff) setHandoffDestination(undefined)
   }, [handoff])
@@ -514,7 +547,8 @@ export function AssistantScreen() {
     !bankActive &&
     (hasUsefulParse || handoff !== undefined || localOrigin) &&
     interpretation !== null &&
-    (topCandidate !== undefined ||
+    (needsClarification ||
+      topCandidate !== undefined ||
       interpretation.answer !== undefined ||
       handoff !== undefined ||
       liveNote !== null)
@@ -779,63 +813,15 @@ export function AssistantScreen() {
       : keyboardOpen
         ? Math.max(insets.bottom, spacing.lg) + spacing.md
         : Math.max(insets.bottom, spacing.md)
-  // Bottom reserve for the live dock, per visible state, so the list padding
-  // tracks the compact preview heights instead of one flat allowance. The
-  // full clarify/comparison cards keep the generous reserve: they are
-  // interactive and out of scope for compaction.
-  const livePreviewReserve = (() => {
-    if (!showLive) return 0
-    const scale = fontScale > 0 ? fontScale : 1
-    if (batchCandidates.length >= 2) {
-      // Header row (44) + gap (4) + carousel track.
-      return 48 + batchCarouselHeight(batchCandidates, scale, true)
-    }
-    if (topCandidate) {
-      const registerOnly =
-        canCommit &&
-        topCandidate.intent === 'create_movement' &&
-        topCandidate.registrationMode === 'register_and_pay'
-      const amountChips = amountScaleVariantAmounts(topCandidate.draft).length > 1
-      const duplicate = hasDuplicateWarning(topCandidate)
-      // Amount chips plus «Solo registrar» can wrap the actions row to two.
-      const actionRows =
-        registerOnly && amountChips ? 2 : registerOnly || amountChips || duplicate ? 1 : 0
-      const hasCandidateWarning =
-        topCandidate.intent === 'create_movement' && topCandidate.warning !== undefined
-      // The safe-to-spend pill computes inside the card from the available
-      // amount (defined below); any expense with an amount can grow it, so
-      // reserve the pill row for those instead of under-reserving.
-      const mayShowSafeWarning =
-        topCandidate.intent === 'create_movement' &&
-        topCandidate.draft.kind === 'expense' &&
-        topCandidate.draft.amount !== undefined
-      const base =
-        92 +
-        actionRows * 48 +
-        (!canCommit ? 20 : 0) +
-        (hasCandidateWarning || mayShowSafeWarning ? 30 : 0)
-      return Math.ceil(base * scale)
-    }
-    if (liveAnswer) return Math.ceil((livePreview ? 84 : 196) * scale)
-    if (handoff) return Math.ceil(196 * scale)
-    if (liveNote) return Math.ceil(116 * scale)
-    return Math.ceil(196 * scale)
-  })()
-  const hasFloatingChips =
-    input.trim() === '' && !showLive && (contextChips.length > 0 || nextStepChips.length > 0)
+  // Let native layout reserve the actual card height, including wrapped chips,
+  // bank warnings and scaled text. Only the idle composer floats over history.
+  const dockInFlow = showLive || bankActive || !!gateNotice
   const floatingChipRows =
     (input.trim() === '' && !showLive && nextStepChips.length > 0 ? 1 : 0) +
     (input.trim() === '' && !showLive && contextChips.length > 0 ? 1 : 0)
-  // The dock also adds its own top padding and the gap above the composer;
-  // both count towards the space the last turn must stay clear of.
-  const floatingDockHeight =
-    bottomPadding +
-    68 +
-    floatingChipRows * 48 +
-    livePreviewReserve +
-    (gateNotice ? Math.ceil(84 * (fontScale > 0 ? fontScale : 1)) : 0) +
-    (showLive ? spacing.sm * 2 : 0) +
-    (hasFloatingChips ? 8 : 0)
+  const floatingDockHeight = dockInFlow
+    ? spacing.sm
+    : bottomPadding + 68 + floatingChipRows * 48 + (floatingChipRows > 0 ? spacing.sm : 0)
   const listContentPadding = useMemo(
     () => ({
       top: getFloatingHeaderContentOffset(insets.top),
@@ -910,17 +896,20 @@ export function AssistantScreen() {
 
   const openForm = useCallback(() => {
     // A foreign-currency amount must not prefill the COP form silently.
+    const pick = topCandidate ? amountPickFor(topCandidate) : undefined
     const draft =
-      !foreignCurrency && topCandidate?.intent === 'create_movement'
-        ? topCandidate.draft
-        : undefined
+      foreignCurrency || !clarifyDraft
+        ? undefined
+        : pick === undefined
+          ? clarifyDraft
+          : { ...clarifyDraft, amount: pick, ambiguousAmount: false }
     // Remember the rules that existed before opening: a matching new rule on
     // return means the form already registered this movement (Q5).
     formWatchRef.current = draft
       ? { draft: { ...draft }, knownRuleIds: new Set(state.rules.map((rule) => rule.id)) }
       : null
     navigation.navigate('MovimientoFormSheet', draft ? { draft } : {})
-  }, [foreignCurrency, navigation, state.rules, topCandidate])
+  }, [amountPickFor, clarifyDraft, foreignCurrency, navigation, state.rules, topCandidate])
 
   const openHandoff = useCallback(
     (next: ChatHandoff) => {
@@ -1025,7 +1014,7 @@ export function AssistantScreen() {
         refreshControl={refreshControl}
       />
 
-      {!glowVisible ? (
+      {!glowVisible && !dockInFlow ? (
         <View
           isUserInteractionEnabled={false}
           layout={{
@@ -1053,10 +1042,7 @@ export function AssistantScreen() {
 
       <View
         layout={{
-          position: 'absolute',
-          bottom: 0,
-          left: 0,
-          right: 0,
+          ...(dockInFlow ? {} : { position: 'absolute' as const, bottom: 0, left: 0, right: 0 }),
           paddingHorizontal: spacing.pageMargin,
           paddingTop: spacing.sm,
           paddingBottom: bottomPadding,
@@ -1105,10 +1091,20 @@ export function AssistantScreen() {
               }}
             />
           </EnteringView>
+        ) : showLive && !foreignBlocksSend && needsClarification ? (
+          <ClarifyCard
+            draft={clarifyDraft}
+            pocket={pockets.find((p) => p.id === clarifyDraft?.pocketId)?.name}
+            missing={missing}
+            onOpenForm={openForm}
+            onPickOption={handleClarifyPick}
+          />
         ) : showLive && !foreignBlocksSend && topCandidate ? (
           <EnteringView>
             <View layout={{ gap: spacing.xs }}>
               <SuggestionCard
+                alternatives={alternatives}
+                onSelectAlternative={selectAlternative}
                 selectedAmount={amountPickFor(topCandidate)}
                 onSelectedAmountChange={(amount) => {
                   if (topCandidate) pickAmount(topCandidate, amount)
@@ -1139,19 +1135,17 @@ export function AssistantScreen() {
           </EnteringView>
         ) : null}
 
-        {showLive &&
-        !foreignBlocksSend &&
-        !topCandidate &&
-        interpretation?.answer === undefined &&
-        interpretation?.parsed.intent === 'create_movement' ? (
-          <ClarifyCard missing={missing} onOpenForm={openForm} onPickOption={handleClarifyPick} />
-        ) : null}
-
         {showLive && !foreignBlocksSend && !topCandidate && handoff ? (
           <EnteringView>
             <HandoffCard
               handoff={handoff}
-              onOpen={() => openHandoff(handoff)}
+              onOpen={() =>
+                openHandoff(
+                  handoff.intent === 'transfer_pockets' && handoffTo
+                    ? { ...handoff, prefill: { ...handoff.prefill, to: handoffTo } }
+                    : handoff,
+                )
+              }
               onConfirm={
                 handoff.intent === 'transfer_pockets' && handoffTo !== undefined
                   ? () => transferFromHandoff({ ...handoff.prefill, to: handoffTo })
@@ -1168,10 +1162,14 @@ export function AssistantScreen() {
         {showLive && !topCandidate && liveAnswer ? (
           <EnteringView>
             {livePreview ? (
-              <LiveAnswerPreview answer={liveAnswer} />
+              <LiveAnswerPreview
+                answer={liveAnswer}
+                onRespond={sendDisabled ? undefined : handleSend}
+              />
             ) : (
               <AnswerCard
                 answer={liveAnswer}
+                onOpenFilter={openFilter}
                 onSuggestion={(patch) => (liveQuery ? respond(patch, liveQuery) : respond(patch))}
               />
             )}

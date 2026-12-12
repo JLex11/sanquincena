@@ -5,8 +5,8 @@ import { useAccessibility } from '../../../../components/ui/useAccessibility'
 import type { ChatAnswer } from '../../../../domain/chat/query/types'
 import { formatCOP } from '../../../../domain/format'
 import { useTheme } from '../../../../theme/tokens'
-import { scopeLabel, trendTotals } from './answerLabels'
-import { MetaChip, ScopeBadge } from './answerParts'
+import { scopeLabel, trendMonthLabel, trendTotals } from './answerLabels'
+import { AnswerDivider, MetaChip, ScopeBadge } from './answerParts'
 import { ChatBarChart } from './ChatBarChart'
 import type { AnswerHandlers } from './types'
 
@@ -18,19 +18,29 @@ export interface TrendAnswerProps extends AnswerHandlers {
 
 /** Monthly expense/income trend with native bars and per-month labels. */
 export function TrendAnswer({ answer, onOpenFilter }: TrendAnswerProps) {
-  const { colors, spacing, typography } = useTheme()
+  const { colors, fonts, spacing, typography } = useTheme()
   const summaryRef = useRef<ViewRef | null>(null)
   const totals = trendTotals(answer.months)
   const monthWord = answer.months.length === 1 ? 'mes' : 'meses'
+  const mode = answer.filter.kind ?? 'both'
+  const series = mode === 'both' ? (['expense', 'income'] as const) : [mode]
+  const title =
+    mode === 'both'
+      ? answer.title
+      : mode === 'expense'
+        ? 'Tendencia de gastos'
+        : 'Tendencia de ingresos'
+  const first = answer.months[0]
+  const last = answer.months[answer.months.length - 1]
 
   useAccessibility(
     summaryRef,
     [
       'Tendencia mensual',
-      answer.title,
+      title,
       scopeLabel(answer.scope),
-      `Gasto ${formatCOP(totals.expense)}`,
-      `Ingreso ${formatCOP(totals.income)}`,
+      mode !== 'income' && `Gasto ${formatCOP(totals.expense)}`,
+      mode !== 'expense' && `Ingreso ${formatCOP(totals.income)}`,
       `en ${answer.months.length} ${monthWord}`,
     ]
       .filter(Boolean)
@@ -55,7 +65,7 @@ export function TrendAnswer({ answer, onOpenFilter }: TrendAnswerProps) {
             fontWeight={typography.titleLg.fontWeight}
             numberOfLines={2}
           >
-            {answer.title}
+            {title}
           </Text>
           <Text
             color={colors.onSurfaceVariant}
@@ -70,22 +80,60 @@ export function TrendAnswer({ answer, onOpenFilter }: TrendAnswerProps) {
         <ScopeBadge scope={answer.scope} />
       </View>
 
-      <ChatBarChart months={answer.months} />
+      <ChatBarChart months={answer.months} mode={mode} />
 
-      {answer.months.length > 0 ? (
-        <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-          <MetaChip
-            dotColor={colors.primary}
-            tabular
-            label={`Ingreso ${formatCOP(totals.income)}`}
-          />
-          <MetaChip
-            dotColor={colors.onSurfaceVariant}
-            tabular
-            label={`Gasto ${formatCOP(totals.expense)}`}
-          />
-        </View>
-      ) : null}
+      {first && last
+        ? series.map((kind) => {
+            const delta = Math.max(0, last[kind]) - Math.max(0, first[kind])
+            const unfavorable = kind === 'expense' ? delta > 0 : delta < 0
+            return (
+              <View key={kind} layout={{ gap: spacing.sm }}>
+                <AnswerDivider />
+                <MetaChip
+                  dotColor={
+                    mode === 'both' && kind === 'expense' ? colors.onSurfaceVariant : colors.primary
+                  }
+                  tabular
+                  label={`${kind === 'expense' ? 'Gasto' : 'Ingreso'} ${formatCOP(totals[kind])}`}
+                />
+                <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+                  <Text {...typography.bodySm} color={colors.onSurfaceVariant} layout={{ flex: 1 }}>
+                    Promedio mensual
+                  </Text>
+                  <Text
+                    font={fonts.tabularBold}
+                    fontSize={typography.titleMd.fontSize}
+                    color={colors.onSurface}
+                  >
+                    {formatCOP(totals[kind] / answer.months.length)}
+                  </Text>
+                </View>
+                {answer.months.length > 1 ? (
+                  <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+                    <Text
+                      {...typography.bodySm}
+                      color={colors.onSurfaceVariant}
+                      layout={{ flex: 1 }}
+                    >{`${trendMonthLabel(first)} a ${trendMonthLabel(last)}`}</Text>
+                    <Text
+                      font={fonts.tabularBold}
+                      fontSize={typography.titleMd.fontSize}
+                      color={
+                        delta === 0
+                          ? colors.onSurface
+                          : unfavorable
+                            ? colors.onWarningContainer
+                            : colors.primary
+                      }
+                    >
+                      {formatCOP(delta, { signed: true })}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+            )
+          })
+        : null}
 
       {answer.footnote ? (
         <Text

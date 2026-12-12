@@ -162,6 +162,25 @@ function normalizeReceipt(value: unknown): ChatReceipt | undefined {
   const undo = normalizeUndo(value.undo)
   if (undo === undefined) return undefined
   const receipt: ChatReceipt = { summary: value.summary, undo }
+  if (isNonEmptyString(value.undoneDetail)) receipt.undoneDetail = value.undoneDetail
+  const operation = value.operation
+  if (
+    isRecord(operation) &&
+    isNonEmptyString(operation.label) &&
+    isNonEmptyString(operation.title) &&
+    typeof operation.amount === 'number' &&
+    Number.isFinite(operation.amount) &&
+    operation.amount >= 0
+  ) {
+    receipt.operation = {
+      label: operation.label,
+      title: operation.title,
+      amount: operation.amount,
+      ...(isNonEmptyString(operation.detail) ? { detail: operation.detail } : {}),
+      ...(isNonEmptyString(operation.destination) ? { destination: operation.destination } : {}),
+      ...(operation.positive === true ? { positive: true } : {}),
+    }
+  }
   if (isNonEmptyString(value.ruleId)) receipt.ruleId = value.ruleId
   if (
     isRecord(value.markPaid) &&
@@ -189,7 +208,11 @@ function normalizeMovementCard(value: unknown): MovementCardModel | undefined {
     if (!isRecord(part) || typeof part.text !== 'string' || typeof part.muted !== 'boolean') {
       return undefined
     }
-    metaParts.push({ text: part.text, muted: part.muted })
+    metaParts.push({
+      text: part.text,
+      muted: part.muted,
+      ...(part.assumed === true ? { assumed: true } : {}),
+    })
   }
   return {
     amountLabel: value.amountLabel,

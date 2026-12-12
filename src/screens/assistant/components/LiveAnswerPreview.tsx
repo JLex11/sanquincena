@@ -1,6 +1,6 @@
 import { Text, View, type ViewRef } from 'nitro-ui-renderer'
 import { useRef } from 'react'
-import { Card } from '../../../components/ui'
+import { Button, Card } from '../../../components/ui'
 import { useAccessibility } from '../../../components/ui/useAccessibility'
 import type { ChatAnswer } from '../../../domain/chat/query/types'
 import { formatCOP } from '../../../domain/format'
@@ -10,6 +10,7 @@ import { ScopeBadge } from './answer/answerParts'
 
 export interface LiveAnswerPreviewProps {
   answer: ChatAnswer
+  onRespond?: () => void
 }
 
 /**
@@ -18,10 +19,9 @@ export interface LiveAnswerPreviewProps {
  * title/meta on the left, amount on the right — and never stacks caption
  * lines under the keyboard. Sending with the composer arrow commits it and
  * turns it into a frozen answer card in the conversation, where the full
- * detail (caption, secondary, breakdowns) is shown. No button of its own:
- * the send arrow is the single commit gesture, like every other preview.
+ * detail (caption, secondary, breakdowns) is shown.
  */
-export function LiveAnswerPreview({ answer }: LiveAnswerPreviewProps) {
+export function LiveAnswerPreview({ answer, onRespond }: LiveAnswerPreviewProps) {
   const { colors, fonts, spacing, typography } = useTheme()
   const summaryRef = useRef<ViewRef | null>(null)
   const model = livePreviewModel(answer)
@@ -98,6 +98,9 @@ export function LiveAnswerPreview({ answer }: LiveAnswerPreviewProps) {
             </Text>
           ) : null}
         </View>
+        {onRespond && (answer.kind === 'comparison' || answer.kind === 'trend') ? (
+          <Button title="Responder" size="sm" onPress={onRespond} />
+        ) : null}
       </View>
     </Card>
   )

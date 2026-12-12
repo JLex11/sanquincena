@@ -1,104 +1,104 @@
 import { Text, View } from 'nitro-ui-renderer'
 import { Button, Card } from '../../../components/ui'
-import type { ChatSlot } from '../../../domain/chat/types'
+import type { ChatSlot, MovementDraft } from '../../../domain/chat/types'
 import { useTheme } from '../../../theme/tokens'
 import {
-  clarifyChipOptions,
-  missingSlotCopy,
   type ClarifyChipOption,
+  clarifyChipOptions,
+  clarifyProgress,
+  missingSlotCopy,
 } from '../chatSessionCopy'
 
 export interface ClarifyCardProps {
   missing: readonly ChatSlot[]
+  draft?: MovementDraft
+  pocket?: string
   onOpenForm: () => void
-  /** Applies a slot chip: appends its text or focuses the composer to type it. */
   onPickOption?: (slot: ChatSlot, option: ClarifyChipOption) => void
 }
 
-export function ClarifyCard({ missing, onOpenForm, onPickOption }: ClarifyCardProps) {
+export function ClarifyCard({
+  missing,
+  draft,
+  pocket,
+  onOpenForm,
+  onPickOption,
+}: ClarifyCardProps) {
   const { colors, radii, spacing, typography } = useTheme()
   const slot = missing[0]
-  const copy = slot
-    ? missingSlotCopy(slot)
-    : { title: 'Falta un dato', body: 'Complétalo y lo registro.' }
-
+  const title = slot ? missingSlotCopy(slot).title : 'Falta un dato'
+  const { summary, completed, total } = clarifyProgress(draft, missing, pocket)
+  const remaining = missing.length - 1
   return (
-    <Card variant="low" padding={spacing.md} layout={{ gap: spacing.sm }}>
-      <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
-        <View
-          layout={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}
-          style={{ background: colors.surfaceContainer, cornerRadius: radii.full }}
-        >
-          <Text
-            color={colors.onSurface}
-            fontSize={typography.titleMd.fontSize}
-            lineHeight={typography.titleMd.lineHeight}
-            fontWeight={typography.titleMd.fontWeight}
-          >
-            ?
+    <Card variant="low" padding={spacing.sm} layout={{ gap: spacing.sm }}>
+      {summary ? (
+        <View layout={{ gap: spacing.xxs }}>
+          <Text {...typography.labelMd} color={colors.primary}>
+            YA ENTENDÍ
+          </Text>
+          <Text {...typography.titleLg} color={colors.onSurface}>
+            {summary}
           </Text>
         </View>
-
-        <View layout={{ flex: 1, gap: spacing.xxs }}>
+      ) : null}
+      <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+        <Text {...typography.titleMd} color={colors.onSurface} layout={{ flex: 1 }}>
+          {title}
+        </Text>
+        {total > 0 ? (
           <Text
-            color={colors.onSurface}
-            fontSize={typography.titleMd.fontSize}
-            lineHeight={typography.titleMd.lineHeight}
-            fontWeight={typography.titleMd.fontWeight}
-            numberOfLines={1}
-          >
-            {copy.title}
-          </Text>
-          <Text
+            {...typography.labelMd}
             color={colors.onSurfaceVariant}
-            fontSize={typography.bodySm.fontSize}
-            lineHeight={typography.bodySm.lineHeight}
-            fontWeight={typography.bodySm.fontWeight}
-            numberOfLines={2}
-          >
-            {copy.body}
-          </Text>
-        </View>
-
-        <Button
-          variant="tonal"
-          size="sm"
-          title="Abrir formulario"
-          accessibilityLabel="Abrir formulario para completar el dato"
-          onPress={onOpenForm}
-          layout={{ flexShrink: 0 }}
-        />
+          >{`${completed} de ${total} datos`}</Text>
+        ) : null}
       </View>
-
-      {onPickOption ? (
-        <View layout={{ gap: spacing.sm }}>
-          {missing.map((missingSlot) => (
-            <View key={missingSlot} layout={{ gap: spacing.xs }}>
-              <Text
-                color={colors.onSurfaceVariant}
-                fontSize={typography.labelMd.fontSize}
-                lineHeight={typography.labelMd.lineHeight}
-                fontWeight={typography.labelMd.fontWeight}
-                numberOfLines={1}
-              >
-                {missingSlotCopy(missingSlot).title}
-              </Text>
-              <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-                {clarifyChipOptions(missingSlot).map((option) => (
-                  <Button
-                    key={option.label}
-                    variant="subtle"
-                    size="sm"
-                    title={option.label}
-                    accessibilityLabel={`Completar ${missingSlotCopy(missingSlot).title}: ${option.label}`}
-                    onPress={() => onPickOption(missingSlot, option)}
-                  />
-                ))}
-              </View>
-            </View>
+      {total > 0 ? (
+        <View layout={{ flexDirection: 'row', gap: spacing.xs }}>
+          {Array.from({ length: total }, (_, i) => (
+            <View
+              // biome-ignore lint/suspicious/noArrayIndexKey: a segment represents its fixed position in the progress bar
+              key={i}
+              layout={{ height: spacing.xs, flex: 1 }}
+              style={{
+                background: i < completed ? colors.primary : colors.surfaceContainerHigh,
+                cornerRadius: radii.full,
+              }}
+            />
           ))}
         </View>
       ) : null}
+      {slot && onPickOption ? (
+        <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+          {clarifyChipOptions(slot).map((option) => (
+            <Button
+              key={option.label}
+              variant="tonal"
+              size="sm"
+              title={option.label}
+              accessibilityLabel={`Completar ${title}: ${option.label}`}
+              onPress={() => onPickOption(slot, option)}
+            />
+          ))}
+        </View>
+      ) : null}
+      <View
+        layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' }}
+      >
+        {remaining > 0 ? (
+          <Text
+            {...typography.bodySm}
+            color={colors.onSurfaceVariant}
+          >{`+${remaining} ${remaining === 1 ? 'dato' : 'datos'} más`}</Text>
+        ) : null}
+        <Button
+          variant="ghost"
+          size="sm"
+          title={
+            summary && remaining <= 0 ? 'Abrir formulario con estos datos' : 'Abrir formulario'
+          }
+          onPress={onOpenForm}
+        />
+      </View>
     </Card>
   )
 }

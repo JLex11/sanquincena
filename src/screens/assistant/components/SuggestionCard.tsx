@@ -1,4 +1,4 @@
-import { View, type ViewRef } from 'nitro-ui-renderer'
+import { ScrollView, ScrollViewContent, Text, View, type ViewRef } from 'nitro-ui-renderer'
 import { type RefObject, useEffect, useState } from 'react'
 import { Icon } from '../../../assets/icons'
 import { Button } from '../../../components/ui'
@@ -8,13 +8,20 @@ import { useTheme } from '../../../theme/tokens'
 import { ChatMovementCard } from './ChatMovementCard'
 import {
   amountScaleVariantAmounts,
+  candidateIdentity,
   hasDuplicateWarning,
   safeToSpendWarningForExpense,
 } from './chatLayout'
-import { movementCardModel, type MovementCardPocketsInput } from './movementCard'
+import {
+  type MovementCardPocketsInput,
+  movementAlternatives,
+  movementCardModel,
+} from './movementCard'
 
 export interface SuggestionCardProps {
   candidate: ChatCandidate
+  alternatives?: readonly ChatCandidate[]
+  onSelectAlternative?: (candidate: ChatCandidate) => void
   todayISO: string
   /** Commits the (possibly amount-variant) candidate shown on the card. */
   onCommit: (candidate?: ChatCandidate) => void
@@ -55,13 +62,13 @@ function getIncompleteHint(slot: ChatSlot | undefined): string {
 
 /**
  * Compact live preview of the movement the current text would register.
- * It renders in the dock above the composer, so it stays to two truncated
- * lines and only surfaces anomaly actions (ambiguous amount scales, a
- * possible duplicate, register-without-paying). Editing paths live in the
- * full form, reachable from the composer menu with this draft prefilled.
+ * Only the summary commits. Chips below it refine the draft without
+ * registering anything, even when the candidate is executable.
  */
 export function SuggestionCard({
   candidate,
+  alternatives = [],
+  onSelectAlternative,
   todayISO,
   onCommit,
   onCommitOnly,
@@ -74,7 +81,7 @@ export function SuggestionCard({
   onSelectedAmountChange,
   availableToSpend,
 }: SuggestionCardProps) {
-  const { colors, radii } = useTheme()
+  const { colors, radii, spacing, typography } = useTheme()
   const [duplicateArmed, setDuplicateArmed] = useState(false)
   const [amountArmed, setAmountArmed] = useState(false)
   const [internalSelectedAmount, setInternalSelectedAmount] = useState<number | undefined>(
@@ -82,11 +89,8 @@ export function SuggestionCard({
   )
   const selectedAmount = controlledSelectedAmount ?? internalSelectedAmount
 
-  // Base identity (intent|amount|title) derived from the base candidate:
-  // stable across amount-scale picks, so a picked scale survives while the
-  // text keeps refining the same suggestion. A new base suggestion resets
-  // to its preferred scale and disarms the duplicate confirmation.
-  const suggestionKey = `${candidate.intent}|${candidate.draft.amount ?? ''}|${candidate.draft.title ?? ''}`
+  // A candidate change disarms confirmations even when the amount and title match.
+  const suggestionKey = candidateIdentity(candidate)
   useEffect(() => {
     setDuplicateArmed(false)
     setAmountArmed(false)
@@ -162,21 +166,12 @@ export function SuggestionCard({
 
   const isPaid = selectedCandidate.intent === 'mark_paid'
   const model = movementCardModel(selectedCandidate, todayISO, pockets)
-  const baseMicroLabel = isPaid
-    ? 'Pagar'
-    : registerAndPay
-      ? 'Registrar y pagar'
-      : selectedCandidate.draft.kind === 'expense'
-        ? 'Gasto'
-        : 'Ingreso'
-  const microSuffix = isPaid
-    ? 'de tu regla'
-    : registerAndPay
-      ? ''
-      : model.kindAssumed
-        ? 'asumido'
-        : 'sugerido'
-  const microLabel = registerAndPay ? baseMicroLabel : `${baseMicroLabel} ${microSuffix}`
+  const kind = selectedCandidate.draft.kind === 'expense' ? 'Gasto' : 'Ingreso'
+  const microLabel = isPaid
+    ? 'Pagar regla'
+    : [kind, model.kindAssumed ? 'asumido' : '', registerAndPay ? 'Registrar y pagar' : '']
+        .filter(Boolean)
+        .join(' · ')
   const candidateWarning =
     canCommit && selectedCandidate.intent === 'create_movement'
       ? selectedCandidate.warning
@@ -215,6 +210,9 @@ export function SuggestionCard({
   const showRegisterOnly = canCommit && registerAndPay && onCommitOnly !== undefined
   const showAmountChips = variantAmounts.length > 1
   const activeAmount = selectedCandidate.draft.amount
+  const executable = canCommit && !needsAmountPick && (!duplicate || duplicateArmed)
+  const choices = movementAlternatives(selectedCandidate, alternatives)
+  const showChoices = onSelectAlternative !== undefined && choices.length > 0
 
   return (
     <ChatMovementCard
@@ -231,32 +229,66 @@ export function SuggestionCard({
         <View
           isUserInteractionEnabled={false}
           layout={{
-            width: 44,
-            height: 44,
+            width: 36,
+            height: 36,
             alignItems: 'center',
             justifyContent: 'center',
           }}
           style={{
-            background: canCommit ? colors.primary : colors.surfaceContainer,
+            background: executable ? colors.primary : colors.surfaceContainer,
             cornerRadius: radii.full,
           }}
         >
-          <Icon
-            name="check"
-            resizeMode="contain"
-            layout={{ width: 20, height: 20 }}
-            style={{ tintColor: canCommit ? colors.onPrimary : colors.onSurfaceVariant }}
-          />
+          {executable ? (
+            <Icon
+              name="check"
+              resizeMode="contain"
+              layout={{ width: 20, height: 20 }}
+              style={{ tintColor: colors.onPrimary }}
+            />
+          ) : (
+            <Text color={colors.onSurfaceVariant} {...typography.headlineMd}>
+              !
+            </Text>
+          )}
         </View>
       }
       actions={
-        showAmountChips || duplicateArmed || showRegisterOnly ? (
+        showChoices || showAmountChips || duplicateArmed || showRegisterOnly ? (
           <>
+            {showChoices ? (
+              <View layout={{ width: '100%', gap: spacing.xs }}>
+                <Text color={colors.onSurfaceVariant} {...typography.bodySm}>
+                  ¿Quisiste decir…?
+                </Text>
+                <ScrollView
+                  showsHorizontalScrollIndicator={false}
+                  layout={{ height: 44, flex: 0, flexDirection: 'row' }}
+                >
+                  <ScrollViewContent
+                    layout={{ flexDirection: 'row', flexShrink: 0, gap: spacing.sm }}
+                  >
+                    {choices.map(({ label, candidate: option }) => (
+                      <Button
+                        key={option.id}
+                        variant="tonal"
+                        size="sm"
+                        title={label}
+                        accessibilityLabel={`Cambiar vista previa a ${option.label}`}
+                        onPress={() => onSelectAlternative(option)}
+                      />
+                    ))}
+                  </ScrollViewContent>
+                </ScrollView>
+              </View>
+            ) : null}
             {showAmountChips
               ? variantAmounts.map((amount) => (
                   <Button
                     key={amount}
-                    variant={amount === activeAmount ? 'tonal' : 'subtle'}
+                    variant={
+                      selectedAmount !== undefined && amount === activeAmount ? 'tonal' : 'subtle'
+                    }
                     size="sm"
                     title={formatCOP(amount)}
                     accessibilityLabel={`Usar monto ${formatCOP(amount)}`}

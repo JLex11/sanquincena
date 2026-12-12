@@ -20,6 +20,32 @@ function makeEvent(overrides: Partial<AnswerEvent> = {}): AnswerEvent {
 }
 
 describe('livePreviewModel', () => {
+  test('previews cycle spending separately from available funds', () => {
+    expect(
+      livePreviewModel({
+        kind: 'metric',
+        title: 'Cómo voy',
+        overline: 'Resumen de quincena',
+        amount: 450_000,
+        caption: 'Resumen',
+        filter,
+        detail: {
+          kind: 'briefing',
+          spent: 80_000,
+          expected: 100_000,
+          pendingCount: 0,
+          pendingTotal: 0,
+          status: 'Vas bien',
+        },
+      }),
+    ).toEqual({
+      title: 'Gasto del ciclo',
+      overline: 'Resumen de quincena',
+      amount: 80_000,
+      caption: 'Disponible $450.000',
+    })
+  })
+
   test('summarizes a metric with overline, amount, caption and secondary', () => {
     const answer: ChatAnswer = {
       kind: 'metric',
@@ -205,9 +231,12 @@ describe('livePreviewModel', () => {
       caption: '2 meses',
       scope: 'paid',
     })
+    expect(
+      livePreviewModel({ ...answer, title: 'Tendencia', filter: { kind: 'income' } })?.title,
+    ).toBe('Tendencia de ingresos')
   })
 
-  test('keeps clarify and comparison answers on the full card', () => {
+  test('keeps clarify interactive and compacts comparisons with their delta', () => {
     const clarify: ChatAnswer = {
       kind: 'clarify',
       title: '¿Qué quieres ver?',
@@ -239,7 +268,18 @@ describe('livePreviewModel', () => {
     }
 
     expect(livePreviewModel(clarify)).toBeNull()
-    expect(livePreviewModel(comparison)).toBeNull()
+    expect(livePreviewModel(comparison)).toEqual({
+      title: comparison.title,
+      overline: comparison.overline,
+      caption: '$100 más · +13 %',
+      scope: 'paid',
+    })
+    expect(
+      livePreviewModel({ ...comparison, direction: 'equal', delta: 0, deltaPercent: 0 })?.caption,
+    ).toBe('Sin cambio')
+    expect(livePreviewModel({ ...comparison, deltaPercent: null })?.caption).toBe(
+      '$100 más · Sin base',
+    )
   })
 
   test('summarizes triage answers with their pending counts', () => {
@@ -247,7 +287,9 @@ describe('livePreviewModel', () => {
       kind: 'inbox',
       title: 'Bandeja',
       total: 2,
-      items: [{ id: 'i1', title: 'Bancolombia', amount: 45_000, dateISO: '2026-12-08', status: 'review' }],
+      items: [
+        { id: 'i1', title: 'Bancolombia', amount: 45_000, dateISO: '2026-12-08', status: 'review' },
+      ],
       hasMore: false,
       caption: '2 mensajes por revisar · 1 requiere revisión',
     }
