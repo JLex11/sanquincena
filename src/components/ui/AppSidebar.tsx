@@ -67,7 +67,7 @@ import {
   type SidebarSummaryCacheEntry,
   type SidebarSummaryInputs,
 } from '../../state/sidebarSummary'
-import { useTheme } from '../../theme/tokens'
+import { spacing as spacingScale, useTheme } from '../../theme/tokens'
 import {
   isInSidebarGestureExclusion,
   movimientosCarouselExclusionBottom,
@@ -138,6 +138,11 @@ const CLOSE_VELOCITY_X = -400
 // Subtle content zoom while the sidebar is open (ChatGPT-style).
 const SUBTLE_CONTENT_ZOOM = 0.96
 const UNMOUNT_GRACE_MS = 30
+// Rows and section labels start deeper than the panel edge: the panel spans
+// the full width, so a deeper inset brings the icon column and labels inside
+// a right-handed thumb's reach while the outer strip stays free for the
+// tap-to-close area. Keep the row inset and the section labels aligned.
+const SIDEBAR_ROW_INSET = spacingScale.xl + spacingScale.md
 
 interface AppSidebarProviderProps {
   children: ReactNode
@@ -1031,7 +1036,13 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
               {mounted ? (
                 <SidebarSummarySection getSummary={getSidebarSummary} onNavigate={openTarget} />
               ) : null}
-              <View layout={{ paddingHorizontal: spacing.lg, paddingTop: spacing.xl }}>
+              <View
+                layout={{
+                  paddingLeft: SIDEBAR_ROW_INSET,
+                  paddingRight: spacing.lg,
+                  paddingTop: spacing.xl,
+                }}
+              >
                 <Text
                   color={colors.onSurfaceVariant}
                   fontSize={typography.labelMd.fontSize}
@@ -1179,7 +1190,13 @@ function SidebarSummarySection({
         : colors.primary
   return (
     <View layout={{ gap: spacing.sm }}>
-      <View layout={{ paddingHorizontal: spacing.lg, paddingTop: spacing.xl }}>
+      <View
+        layout={{
+          paddingLeft: SIDEBAR_ROW_INSET,
+          paddingRight: spacing.lg,
+          paddingTop: spacing.xl,
+        }}
+      >
         <Text
           color={colors.onSurfaceVariant}
           fontSize={typography.labelMd.fontSize}
@@ -1202,7 +1219,13 @@ function SidebarSummarySection({
       ))}
       {pendingItems.length > 0 ? (
         <View layout={{ gap: spacing.sm }}>
-          <View layout={{ paddingHorizontal: spacing.lg, paddingTop: spacing.xl }}>
+          <View
+            layout={{
+              paddingLeft: SIDEBAR_ROW_INSET,
+              paddingRight: spacing.lg,
+              paddingTop: spacing.xl,
+            }}
+          >
             <Text
               color={colors.onSurfaceVariant}
               fontSize={typography.labelMd.fontSize}
@@ -1251,7 +1274,7 @@ function SidebarResumenRow({
         alignItems: 'center',
         gap: spacing.lg,
         minHeight: 48,
-        paddingLeft: spacing.lg,
+        paddingLeft: SIDEBAR_ROW_INSET,
         // Extra right padding widens the touch target well past the text;
         // the outline debug flag shows how far the row actually reaches.
         paddingRight: spacing.lg + spacing.xl * 4,
@@ -1301,7 +1324,7 @@ function SidebarPendingRow({ item, onPress }: { item: SidebarPendingItem; onPres
         alignItems: 'center',
         gap: spacing.lg,
         minHeight: 56,
-        paddingLeft: spacing.lg,
+        paddingLeft: SIDEBAR_ROW_INSET,
         paddingRight: spacing.lg + spacing.xl * 4,
         paddingVertical: spacing.md,
       }}
@@ -1375,7 +1398,7 @@ function SidebarRow({ destination, selected, checked, onPress }: SidebarRowProps
         alignItems: 'center',
         gap: spacing.lg,
         minHeight: 60,
-        paddingLeft: spacing.lg,
+        paddingLeft: SIDEBAR_ROW_INSET,
         paddingRight: spacing.lg + spacing.xl * 4,
         paddingVertical: spacing.md,
       }}

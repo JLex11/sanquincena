@@ -556,6 +556,7 @@
 - Fuera del provider, `useAppSidebar()` devuelve `null` (no lanza): `FloatingHeader` oculta su botón en ese caso.
 - Panel a ancho completo (absoluto `left/right 0`; el ancho 400 es solo respaldo pre-medida). Tras la primera apertura queda montado estacionado fuera de pantalla (íconos cargados).
 - Fondo translúcido: `LiquidGlassView` con tinte `surface` al 60 % si hay soporte; si no, `background` al ~95 % con respaldo rasterizado. Zoom de contenido `0.96` abierto. El gesto de apertura solo se arma en rutas reportadas con foco por `FloatingHeader`.
+- Filas y rótulos de sección comparten el inset izquierdo `SIDEBAR_ROW_INSET` (`spacing.xl + spacing.md` = 36 dp, más los 4 dp del `ScrollViewContent`): el panel ocupa el ancho completo y el inset deja la columna de íconos dentro del alcance del pulgar derecho; la franja exterior queda libre para cerrar con tap. No bajar el inset sin revisar esa ergonomía.
 
 ---
 
