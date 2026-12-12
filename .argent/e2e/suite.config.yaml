@@ -31,7 +31,8 @@ tests:
   - assistant-yields-link
   # assistant-receipt-pay requiere un comprobante en la cola.
   - assistant-event-pay
-# Fuera de la suite (manuales): movimiento-atras, assistant-contextual-chip,
+# Fuera de la suite (manuales): movimiento-atras, movimiento-atras-gesto,
+# assistant-contextual-chip,
 # assistant-overdue, assistant-receipt-pay, assistant-adjust (termina con el
 # formulario abierto), notification-inbox (build debug + dispositivo
 # preparado), por-cobrar-calendario (fechas absolutas dic 2026) y

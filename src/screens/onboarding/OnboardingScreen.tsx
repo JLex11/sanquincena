@@ -244,9 +244,11 @@ export function OnboardingScreen() {
     setStep(step - 1)
   }, [step, prompt, close])
   useLayoutEffect(() => {
-    navigation.setOptions({ onAndroidBackPress: back })
+    // Con el teclado abierto, el primer Back lo esconde; el handler de
+    // pasos solo recibe el gesto/back con el teclado ya cerrado.
+    navigation.setOptions({ onAndroidBackPress: compact ? undefined : back })
     return () => navigation.setOptions({ onAndroidBackPress: undefined })
-  }, [navigation, back])
+  }, [navigation, back, compact])
   const preview = (value: string) => (
     <Text {...typography.bodyMd} color={colors.primary}>
       {value}

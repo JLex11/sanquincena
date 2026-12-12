@@ -142,11 +142,16 @@ function ReviewItem({ navigation, route }: ComprobanteReviewScreenProps) {
       edits.amount > 0)
 
   useLayoutEffect(() => {
+    // Con el teclado abierto, el primer Back lo esconde (como en la sheet);
+    // el calendario solo recibe el gesto/back con el teclado ya cerrado.
     navigation.setOptions({
-      onAndroidBackPress: showCalendar ? () => setShowCalendar(false) : undefined,
+      onAndroidBackPress:
+        showCalendar && measuredKeyboard <= 0 && appKeyboard <= 0
+          ? () => setShowCalendar(false)
+          : undefined,
     })
     return () => navigation.setOptions({ onAndroidBackPress: undefined })
-  }, [navigation, showCalendar, setShowCalendar])
+  }, [navigation, showCalendar, setShowCalendar, measuredKeyboard, appKeyboard])
 
   const canUseCardPayment = observation?.kind === 'card_payment' && matchedCard !== undefined
   const canUseCardPurchase =

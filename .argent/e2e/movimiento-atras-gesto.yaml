@@ -1,0 +1,31 @@
+version: 2
+requires:
+  platform: android
+steps:
+  - launch: com.sanquincena
+  # En frío el dev server tarda en servir el bundle en el dispositivo físico.
+  - await: { visible: { text: 'Hoy' }, timeout: 60000 }
+  - run: fragments/open-movement-form.yaml
+  # El árbol del runner no distingue los campos de sus etiquetas; puntos verificados en el emulador.
+  - tap:
+      text: 'Ej. Arriendo o salario'
+  - await: { idle: true }
+  - tool: keyboard
+    args:
+      text: A
+      clear: true
+  # Gesto predictivo desde el borde con el teclado abierto: lo absorbe el IME
+  # (esconde el teclado) y el sheet sigue abierto, sin prompt de descarte.
+  - swipe: { from: { x: 0, y: 0.4 }, by: { x: 0.45 }, duration: 700 }
+  - await: { hidden: { text: '¿Descartar cambios?' }, timeout: 10000 }
+  - await: { visible: { text: 'Nuevo movimiento' } }
+  # Segundo gesto, ya sin teclado: la protección de descarte intercepta.
+  - swipe: { from: { x: 0, y: 0.4 }, by: { x: 0.45 }, duration: 700 }
+  - await: { visible: { text: '¿Descartar cambios?' } }
+  - tap: { text: 'Seguir editando' }
+  - await: { hidden: { text: '¿Descartar cambios?' } }
+  - tap: { text: 'Cerrar' }
+  - await: { visible: { text: '¿Descartar cambios?' } }
+  - tap: { text: 'Descartar' }
+  - await: { idle: true }
+  - await: { visible: { text: 'Hoy' } }
