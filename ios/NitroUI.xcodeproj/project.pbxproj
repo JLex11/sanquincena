@@ -177,6 +177,7 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = AABBCCDD0000000000000001;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
 				PRODUCT_BUNDLE_IDENTIFIER = com.sanquincena;
 				MARKETING_VERSION = 1.0.0;
@@ -207,6 +208,7 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = AABBCCDD0000000000000001;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
 				PRODUCT_BUNDLE_IDENTIFIER = com.sanquincena;
 				MARKETING_VERSION = 1.0.0;

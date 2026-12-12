@@ -20,7 +20,7 @@
       <data android:scheme="sms" />
     </intent>
   </queries>
-  <application android:name=".SanQuincenaApplication" android:label="@string/app_name" android:theme="@style/NitroUITheme">
+  <application android:name=".SanQuincenaApplication" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:label="@string/app_name" android:theme="@style/NitroUITheme">
     <activity android:name=".MainActivity" android:enableOnBackInvokedCallback="true" android:exported="true" android:launchMode="singleTask">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
