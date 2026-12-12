@@ -1,9 +1,11 @@
 ---
 name: apple-design
-description: Apple's approach to interface design and fluid, physical motion, translated for the web. Use when building or reviewing gesture-driven UI, spring animations, drag/swipe/sheet interactions, momentum and interruptible transitions, translucent materials and depth, typography (optical sizing, tracking, leading), reduced-motion, or the design foundations (feedback, spatial consistency, restraint) behind Apple-style interfaces.
+description: Apple-style fluid interface design for the web: gesture-driven UI, spring animations, drag/swipe/sheet interactions, momentum, interruptible transitions, translucent materials, typography, and reduced-motion.
 ---
 
 # Apple Design
+
+> **Nota (SanQuincena):** referencia web de inspiración (CSS, Pointer Events, Framer Motion). En SanQuincena (NitroUI, sin DOM/CSS), la guía canónica de movimiento es `.agents/motion.md`; no se aplican las APIs web de esta skill.
 
 ## Initial Response
 

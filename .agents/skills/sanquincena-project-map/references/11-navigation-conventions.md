@@ -2,8 +2,7 @@
 
 ### 4.3 Convenciones de navegación
 
-- `sheetOptions`: `presentation: 'modal'`, `sheetAllowedDetents: [0.9, 1]`, detent inicial completo,
-  `sheetGrabberVisible: false` (la píldora la dibuja `SheetHeader`).
+- `sheetOptions` (en `RootNavigator.tsx`): `presentation: 'modal'` en cada ruta sheet, `headerShown: false`, `sheetGrabberVisible: true` (grabber nativo visible) y `sheetCornerRadius: radii['2xl']`, sin detents base. `SheetFormLayout` fija los detents midiendo el contenido (`sheetAllowedDetents`/`sheetInitialDetentIndex` vía `navigation.setOptions`). La píldora propia de `SheetHeader.showGrabber` está OFF por defecto (`false`) y ninguna pantalla la activa: no la dupliques. Excepción registrada: `ComprobanteReviewSheet` usa `sheetGrabberVisible: false` y `sheetAllowedDetents: [1]`.
 - El back de Android no se intercepta: `stackOptions` deja `onAndroidBackPress: undefined`.
 - Los detalles usan `sharedElementId` (`event-<key>`, `debt-<id>`) para la transición.
 - Para editar, los formularios reciben el id; sin id crean. No agregues un parámetro `mode`.

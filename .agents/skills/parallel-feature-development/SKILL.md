@@ -1,6 +1,6 @@
 ---
 name: parallel-feature-development
-description: Coordinate parallel feature development with file ownership strategies, conflict avoidance rules, and integration patterns for multi-agent implementation. Use this skill when decomposing a large feature into independent work streams, when two or more agents need to implement different layers of the same system simultaneously, when establishing file ownership to prevent merge conflicts in a shared codebase, when designing interface contracts so parallel implementers can build against each other's APIs before they are ready, or when deciding whether to use vertical slices versus horizontal layers for a full-stack feature.
+description: Coordinate parallel feature development: decompose into independent work streams, assign file ownership, design interface contracts, and avoid merge conflicts for multi-agent implementation.
 version: 1.0.2
 ---
 
@@ -170,5 +170,5 @@ Interface contracts drifted: the implementer who owns the API changed a signatur
 
 ## Related Skills
 
-- [team-composition-patterns](../team-composition-patterns/SKILL.md) — Choose the right team size and agent types before decomposing work
-- [team-communication-protocols](../team-communication-protocols/SKILL.md) — Coordinate integration handoffs and plan approvals between implementers
+- team-composition-patterns — Choose the right team size and agent types before decomposing work
+- team-communication-protocols — Coordinate integration handoffs and plan approvals between implementers

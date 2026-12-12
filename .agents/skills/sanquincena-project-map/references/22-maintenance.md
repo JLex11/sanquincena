@@ -4,7 +4,7 @@
 
 ## 15. Mantenimiento de este documento
 
-Actualiza `project-map.md` en el mismo cambio cuando:
+Actualiza la referencia correspondiente de esta skill en el mismo cambio cuando:
 
 - agregues, muevas o renombres una ruta, pantalla, primitiva o módulo;
 - agregues o elimines una acción del store o una clave de almacenamiento;

@@ -28,7 +28,7 @@ Tabla de bolsillo. No es la referencia completa: para sintaxis profunda abre la 
 | `gesture-pinch` / `gesture-rotate` | Pellizco / rotación | Casos específicos. |
 | `button` | Home, back, power, volume, appSwitch | Para salir de la app o probar back. |
 | `keyboard` | Escribir texto o una tecla | **Default** para texto; requiere foco. |
-| `paste` | Pegar texto real | Solo OTP, tokens o probar pegado; no es un atajo de `keyboard`. |
+| `paste` | Pegar texto real | Solo OTP, tokens o probar pegado; excepción: el composer del asistente pierde caracteres con `keyboard`, ahí sí `paste` (y verificar el texto pegado); no es un atajo de `keyboard`. |
 | `rotate` / `shake` / `fold` | Orientación, shake, foldable | No son parte del flujo normal de SanQuincena. |
 
 Las herramientas de interacción ya devuelven una captura y un árbol. No encadenes un `describe` después de cada toque.

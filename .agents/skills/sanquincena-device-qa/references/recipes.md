@@ -81,7 +81,7 @@ Notas de implementación:
 - Las coordenadas de la barra de tabs viven SOLO en `fragments/go-hoy.yaml`, `go-plan.yaml` y `go-plata.yaml` (3 columnas iguales, y=0.9455); el resto de flujos navega con `run:`. Como identidad de llegada a cada tab se usa `Lo que viene` en Hoy (identidad fuerte, propia de esa pantalla), la fila `Ingresos y gastos futuros` en Plan y `Bolsillos` en Plata; los títulos antiguos «Tu quincena»/«Tu futuro» ya no existen.
 - `quick-add-form` usa el frame del campo Monto porque el label `Monto` y el campo comparten texto; es una excepción de coordenada documentada.
 - Los flujos `assistant-*` escriben con `paste` vía `fragments/prepare-composer.yaml` (tap + clear) porque el composer controlado pierde caracteres con `keyboard` en Android. El texto literal del `paste` queda en cada flujo. Verifica el valor antes de enviar.
-- La suite tiene 20 tests en orden (`suite.config.yaml`): comparten proceso y estado, y solo `seed-sample`/`smoke-tabs`/`analyze-message` relanzan la app. Un test suelto de la suite necesita la app abierta en una tab principal y el seed ya cargado.
+- La suite tiene 21 tests en orden (`suite.config.yaml`): comparten proceso y estado, y solo `seed-sample`/`smoke-tabs`/`analyze-message` relanzan la app. Un test suelto de la suite necesita la app abierta en una tab principal y el seed ya cargado.
 - **`seed-sample` reemplaza TODOS los datos por el ejemplo**: corre la suite en el emulador, no en el POCO con datos reales, salvo que pongas el ejemplo a propósito.
 - Si el bundle está roto, no sigas grabando UI: primero resuelve el error de build ajeno.
 

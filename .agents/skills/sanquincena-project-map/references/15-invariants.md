@@ -7,7 +7,7 @@
 2. **`src/domain` es puro.** Sin React, NitroUI, MMKV, storage, estado ni `fetch`.
 3. **Las pantallas no tocan MMKV.** Si necesitas persistir, agrega una acción al store.
 4. **Los formularios usan `SheetFormLayout`.** No reimplementes detents, teclado ni footer.
-5. **El sheet dibuja su propia píldora.** No actives el grabber nativo.
+5. **El grabber nativo está visible.** `sheetOptions` usa `sheetGrabberVisible: true`: no dibujes una píldora propia ni actives `SheetHeader.showGrabber` (OFF por defecto, sin pantallas que la activen). Excepción registrada: `ComprobanteReviewSheet` (`sheetGrabberVisible: false`).
 6. **Tokens y primitivas.** Sin hex, tamaños, sombras ni duraciones hardcodeadas; sin
    `react-native`, `expo`, DOM, Tailwind ni `StyleSheet`.
 7. **Montos:** `formatCOP` para mostrar, `MoneyInput` para editar, fuente tabular para cifras.

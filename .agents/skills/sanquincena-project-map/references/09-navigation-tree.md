@@ -10,19 +10,35 @@ NavigationContainer
    ├─ Onboarding          ← solo si !initialized && !onboardingDismissed
    ├─ MainTabs
    │  ├─ HoyTab    → HoyStack:    HoyHome + ajustes
-   │  ├─ PlanTab   → PlanStack:   PlanHome + línea temporal + deudas + metas + escenarios
-   │  └─ PlataTab  → PlataStack:  MovimientosHome (cuentas, reglas y captura)
+   │  ├─ PlanTab   → PlanStack:   PlanHome + línea temporal + deudas + metas + escenarios + MiMotoHome (+ MotoFormSheet/MotoGastoSheet) + DeudaPlanSheet/CreditSimulatorSheet
+   │  └─ PlataTab  → PlataStack:  MovimientosHome (cuentas, reglas y captura) + ReglaDetalle, ConfigurarBolsilloSheet, ControlSheet
    ├─ PerfilConfig
+   ├─ RecordatoriosSheet
+   ├─ BancosSheet
+   ├─ MensajesSheet
+   ├─ DiasPagoSheet
    ├─ Prestaciones
    ├─ PrestacionesConfigSheet
+   ├─ HistorialSalarialSheet
    ├─ PrestacionDetalleSheet
    ├─ SalarioNetoSheet
    ├─ VacacionesSheet
    ├─ LiquidacionSheet
+   ├─ HorasExtraSheet
    ├─ RespaldoJsonSheet
+   ├─ AjustarSaldoSheet
    ├─ MetaFormSheet
+   ├─ PlanPrimaSheet
+   ├─ MarcarPagoSheet
+   ├─ PagoParcialSheet
    ├─ Asistente
    ├─ HistorialAsistenteSheet
+   ├─ AnalizarMensajeSheet
+   ├─ BandejaSheet
+   ├─ Comprobantes
+   ├─ EscanearComprobante
+   ├─ ComprobanteReview
+   ├─ ComprobanteReviewSheet
    ├─ MovimientoFormSheet
    ├─ DeudaFormSheet
    ├─ PorCobrarFormSheet
