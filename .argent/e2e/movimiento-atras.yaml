@@ -50,6 +50,8 @@ steps:
   - tool: button
     args:
       button: back
+  - await: { visible: { text: '¿Descartar cambios?' } }
+  - tap: { text: 'Descartar' }
   - await: { idle: true }
   - tool: button
     args:

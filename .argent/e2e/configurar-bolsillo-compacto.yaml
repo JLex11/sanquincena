@@ -16,14 +16,14 @@ steps:
   - tool: button
     args:
       button: back
-  - await: { visible: { text: 'Descartar cambios' } }
+  - await: { visible: { text: '¿Descartar cambios?' } }
   - tap:
       text: Seguir editando
   - await: { visible: { text: 'Estimado en un año' } }
   - tool: button
     args:
       button: back
-  - await: { visible: { text: 'Descartar cambios' } }
+  - await: { visible: { text: '¿Descartar cambios?' } }
   - tap:
-      text: Descartar cambios
+      text: Descartar
   - await: { visible: { text: 'Bolsillo remunerado' } }

@@ -1,27 +1,29 @@
 version: 2
 requires:
   platform: android
-executionPrerequisite: Formulario Nueva deuda abierto con nombre A, cuota de
+executionPrerequisite: Nueva deuda en Saldo y costo con nombre Prueba, cuota de
   40.000 y días por defecto.
 steps:
-  - tap:
-      text: Días de pago, Corte 15 · Pago 28. Abrir opciones
-  - await: { visible: { text: 'Aplicar' } }
+  - tap: { text: Continuar }
+  - await: { visible: { text: 'Guardar deuda' } }
+  - await: { idle: true }
+  - assert: { visible: { text: Prueba } }
   - tap:
       text: Día de corte, entre 1 y 31
   - tool: keyboard
     args:
       text: "0"
       clear: true
-  - tap:
-      text: Aplicar
+  - await: { visible: { text: '0', role: TextField } }
+  - tap: { text: Guardar deuda }
   - await: { visible: { text: 'Día entre 1 y 31.' } }
   - tool: keyboard
     args:
       text: "10"
       clear: true
   - await: { visible: { text: '10' } }
-  - tap:
-      text: Aplicar
-  - await: { visible: { text: 'Días de pago, Corte 10 · Pago 28. Abrir opciones' } }
+  - await: { visible: { text: 'Corte el día 10' } }
+  - tap: { text: Atrás }
+  - await: { visible: { text: 'Paso 2 de 3 · Saldo y costo' } }
+  - await: { idle: true }
   - await: { visible: { text: '40.000' } }

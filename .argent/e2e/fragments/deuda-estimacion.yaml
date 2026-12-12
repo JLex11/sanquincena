@@ -1,18 +1,16 @@
 version: 2
 requires:
   platform: android
-executionPrerequisite: Formulario Nueva deuda abierto con nombre A y días por defecto.
+executionPrerequisite: Nueva deuda en Saldo y costo, con el nombre Prueba y días por defecto.
 steps:
   - tap:
-      text: Saldo actual
+      text: Saldo actual *
       role: TextField
   - tool: keyboard
     args:
       text: "3000000"
       clear: true
   - await: { visible: { text: '3.000.000' } }
-  # «Cuota base mensual» queda bajo el bloque de cálculo y el IME: scroll-to es no-op si el nodo existe fuera de pantalla; se baja con swipe suave desde mitad de pantalla (sobre el teclado un swipe largo haría glide).
-  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
   - tap:
       text: Cuota base mensual
       role: TextField
@@ -21,8 +19,6 @@ steps:
       text: "300000"
       clear: true
   - await: { visible: { text: '300.000' } }
-  # «Tasa efectiva anual» va tras Cuota y últimos 4 dígitos, bajo el IME: mismo swipe suave antes de tocarlo.
-  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
   - tap:
       text: Tasa efectiva anual en porcentaje
   - tool: keyboard

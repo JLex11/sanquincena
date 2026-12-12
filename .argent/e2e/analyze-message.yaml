@@ -6,8 +6,8 @@ steps:
   - await: { visible: { text: 'Hoy' }, timeout: 20000 }
   - run: fragments/go-plata.yaml
   # La captura vive al final de la lista: baja hasta el fondo.
-  - swipe: { from: { x: 0.5, y: 0.8 }, by: { y: -0.6 }, duration: 400 }
-  - swipe: { from: { x: 0.5, y: 0.8 }, by: { y: -0.6 }, duration: 400 }
+  - scroll-to:
+      target: { text: 'Analizar mensaje bancario.' }
   - await: { visible: { text: 'Analizar mensaje bancario.' } }
   - tap: { text: 'Analizar mensaje bancario.' }
   - await: { visible: { text: 'Mensaje del banco' } }
@@ -26,14 +26,16 @@ steps:
   # por id. Sin swipe previo: uno desde mitad de pantalla agarra el backdrop
   # del sheet y lo cierra. El botón ya está en pantalla bajo el campo.
   - tap: { id: 'com.sanquincena:id/analyze-submit' }
-  # La vista previa y el botón quedan debajo del campo: baja dentro del sheet con swipes.
-  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
-  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
+  - scroll-to:
+      target: { text: 'NOVAVENTA' }
   - await: { visible: { text: 'NOVAVENTA' } }
   - assert: { visible: { text: '3.200' } }
+  - scroll-to:
+      target: { text: 'Registrar y pagar' }
   - tap: { text: 'Registrar y pagar' }
   - await: { visible: { text: 'Registrado y pagado' } }
-  - swipe: { from: { x: 0.5, y: 0.5 }, by: { y: -0.4 }, duration: 400 }
+  - scroll-to:
+      target: { text: 'Deshacer' }
   - tap: { role: Button, text: 'Deshacer' }
   - await: { visible: { text: 'Movimiento deshecho.' } }
   # El header vive fuera del ScrollView del sheet: Cerrar siempre está visible, sin scroll-to.

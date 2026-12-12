@@ -12,7 +12,7 @@ steps:
   - await: { visible: { text: 'Abrir formulario: Deuda $2.000.000 · Tarjeta nu' } }
   - tap: { text: 'Abrir formulario: Deuda $2.000.000 · Tarjeta nu' }
   - await: { visible: { text: 'Nueva deuda' } }
-  - assert: { visible: { text: '2.000.000' } }
+  - assert: { visible: { text: '$2.000.000' } }
   - tool: button
     args: { button: back }
   - await: { visible: { text: 'Cerrar asistente' } }

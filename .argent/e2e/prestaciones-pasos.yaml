@@ -1,0 +1,44 @@
+version: 2
+requires:
+  platform: android
+# Con salario detectado y sin perfil de prestaciones. Termina sin guardar.
+steps:
+  - echo: Abrir la app y revisar el inicio
+  - launch: com.sanquincena
+  - await: { visible: { text: "Lo que viene" } }
+  - await: { idle: true }
+  - echo: Abrir menú para ir a Prestaciones
+  - tap:
+      text: Abrir menú de páginas
+  - await: { visible: { text: "Prestaciones" } }
+  - await: { idle: true }
+  - echo: Abrir Prestaciones
+  - tap:
+      text: Prestaciones
+  - await: { visible: { text: "Configurar prestaciones" } }
+  - await: { idle: true }
+  - echo: Paso 1 de 4 · Origen de tu salario
+  - tap:
+      text: Configurar prestaciones
+  - await: { visible: { text: "Paso 1 de 4 · Origen de tu salario" } }
+  - await: { idle: true }
+  - echo: Paso 2 de 4 · ¿Bruto o neto?
+  - tap:
+      text: Continuar
+  - await: { visible: { text: "Paso 2 de 4 · ¿Bruto o neto?" } }
+  - await: { idle: true }
+  - echo: Paso 3 de 4 · Fechas y auxilio
+  - tap:
+      text: Continuar
+  - await: { visible: { text: "Paso 3 de 4 · Fechas y auxilio" } }
+  - await: { idle: true }
+  - echo: Paso 4 de 4 · Agenda y más opciones
+  - tap:
+      text: Continuar
+  - await: { visible: { text: "Paso 4 de 4 · Agenda y más opciones" } }
+  - await: { idle: true }
+  - echo: Cerrar sin modificar ni crear prestaciones
+  - tap:
+      id: com.sanquincena:id/sheet-close
+  - await: { visible: { text: "Configurar prestaciones" } }
+  - await: { idle: true }

@@ -2,36 +2,48 @@ version: 2
 requires:
   platform: android
 steps:
-  # Termina con el formulario de deuda abierto; analyze-message (siguiente en la suite) relanza la app para resetear.
-  - run: fragments/go-plan.yaml
-  - tap: { text: 'Deudas y por cobrar. Cuotas, abonos y cobros' }
-  - await: { visible: { text: 'Deudas y por cobrar' } }
-  - tap: { text: 'Agregar otra deuda' }
-  - await: { visible: { text: 'Guardar deuda' } }
+  - echo: Abrir la app y revisar el inicio
+  - launch: com.sanquincena
+  - await: { visible: { text: "Lo que viene" } }
+  - await: { idle: true }
+  - echo: Abrir menú para ir a Deudas
   - tap:
-      text: Nombre
-      role: TextField
-  - tool: keyboard
-    args:
-      text: A
-      clear: true
-  - await: { visible: { text: 'A' } }
+      text: Abrir menú de páginas
+  - await: { visible: { text: "Deudas y por cobrar" } }
+  - await: { idle: true }
+  - echo: Abrir Deudas y por cobrar
   - tap:
-      text: Días de pago, Corte 15 · Pago 28. Abrir opciones
-  - await: { visible: { text: 'Aplicar' } }
+      text: Deudas y por cobrar
+  - await: { visible: { text: "Agregar otra deuda" } }
+  - await: { idle: true }
+  - echo: Abrir el primer paso de nueva deuda
   - tap:
-      text: Día de corte, entre 1 y 31
-  - tool: keyboard
-    args:
-      text: "10"
-      clear: true
-  - await: { visible: { text: '10' } }
-  - tool: button
-    args:
-      button: back
+      text: Agregar otra deuda
+  - await: { visible: { text: "Nueva deuda" } }
+  - await: { idle: true }
+  - echo: Validar nombre vacío en Identidad
   - tap:
-      text: Volver a la deuda
-  - await: { visible: { text: 'Días de pago, Corte 15 · Pago 28. Abrir opciones' } }
-  - await: { visible: { text: 'A' } }
+      text: Continuar
+  - await: { visible: { text: "Escribe el nombre de esta deuda." } }
+  - await: { idle: true }
+  - echo: Editar campo para validar el paso
+  - type: { into: { text: "Nombre *", role: TextField }, text: Prueba }
+  - await: { visible: { text: "Prueba" } }
+  - await: { idle: true }
+  - echo: Avanzar a saldo y costo
+  - tap:
+      text: Continuar
+  - await: { visible: { text: "Paso 2 de 3 · Saldo y costo" } }
+  - await: { idle: true }
   - run: fragments/deuda-estimacion.yaml
   - run: fragments/deuda-dias.yaml
+  - echo: Intentar cerrar el borrador
+  - tap:
+      id: com.sanquincena:id/sheet-close
+  - await: { visible: { text: "¿Descartar cambios?" } }
+  - await: { idle: true }
+  - echo: Descartar sin guardar
+  - tap:
+      text: Descartar
+  - await: { visible: { text: "Agregar otra deuda" } }
+  - await: { idle: true }
