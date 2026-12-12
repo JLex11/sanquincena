@@ -6,8 +6,8 @@
      (primer hijo de la raíz) va detrás de todo el contenido, se apoya en esa misma
      línea y escala con el tamaño del widget. El provider oculta piezas al encoger: en
      4x1 quedan cabecera y héroe (sin moto); en 2x2 solo la columna TU MOTO; el panel
-     extra solo con alto expandido. La tira de documentos va en un panel tenue como
-     sq_widget_extra_bg. -->
+     extra solo con alto expandido; con alto extra (≥180dp) la tira pasa a cuadrícula
+     2x2 de celdas grises. La tira va en un panel tenue como sq_widget_extra_bg. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
   android:id="@+id/sq_moto_root"
   android:layout_width="match_parent"
@@ -58,16 +58,48 @@
       android:contentDescription="@null"
       android:src="@drawable/sq_widget_dot_tight" />
 
-    <TextView
-      android:id="@+id/sq_moto_status"
+    <!-- Estado por tono como variantes apiladas: el color sale de @color en el
+         XML y el host lo re-resuelve en día/noche sin re-pintar (hornear el
+         entero con setTextColor dejaba el tono del modo anterior en el toggle).
+         El provider deja visible solo la variante del statusTone del snapshot.
+         En preview las tres comparten texto; tight va encima como en el dot. -->
+    <FrameLayout
       android:layout_width="wrap_content"
-      android:layout_height="wrap_content"
-      android:includeFontPadding="false"
-      android:maxLines="1"
-      android:text="@string/sq_moto_preview_status"
-      android:textColor="@color/sq_widget_status_tight"
-      android:textSize="11sp"
-      android:textStyle="bold" />
+      android:layout_height="wrap_content">
+
+      <TextView
+        android:id="@+id/sq_moto_status_ok"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:text="@string/sq_moto_preview_status"
+        android:textColor="@color/sq_widget_status_ok"
+        android:textSize="11sp"
+        android:textStyle="bold" />
+
+      <TextView
+        android:id="@+id/sq_moto_status_short"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:text="@string/sq_moto_preview_status"
+        android:textColor="@color/sq_widget_status_short"
+        android:textSize="11sp"
+        android:textStyle="bold" />
+
+      <TextView
+        android:id="@+id/sq_moto_status_tight"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:text="@string/sq_moto_preview_status"
+        android:textColor="@color/sq_widget_status_tight"
+        android:textSize="11sp"
+        android:textStyle="bold" />
+    </FrameLayout>
 
     <TextView
       android:id="@+id/sq_moto_updated"
@@ -231,6 +263,22 @@
           android:contentDescription="@null"
           android:src="@drawable/sq_widget_dot_ok" />
 
+        <FrameLayout
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content">
+
+        <TextView
+          android:id="@+id/sq_moto_doc_soat_label_muted"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:includeFontPadding="false"
+          android:maxLines="1"
+          android:text="@string/sq_moto_preview_doc_soat"
+          android:textColor="@color/sq_widget_text_muted"
+          android:textSize="9sp"
+          android:textStyle="bold"
+          android:visibility="gone" />
+
         <TextView
           android:id="@+id/sq_moto_doc_soat_label"
           android:layout_width="wrap_content"
@@ -241,6 +289,7 @@
           android:textColor="@color/sq_widget_text_primary"
           android:textSize="9sp"
           android:textStyle="bold" />
+        </FrameLayout>
       </LinearLayout>
     </LinearLayout>
 
@@ -276,6 +325,22 @@
           android:contentDescription="@null"
           android:src="@drawable/sq_widget_dot_ok" />
 
+        <FrameLayout
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content">
+
+        <TextView
+          android:id="@+id/sq_moto_doc_tecno_label_muted"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:includeFontPadding="false"
+          android:maxLines="1"
+          android:text="@string/sq_moto_preview_doc_tecno"
+          android:textColor="@color/sq_widget_text_muted"
+          android:textSize="9sp"
+          android:textStyle="bold"
+          android:visibility="gone" />
+
         <TextView
           android:id="@+id/sq_moto_doc_tecno_label"
           android:layout_width="wrap_content"
@@ -286,6 +351,7 @@
           android:textColor="@color/sq_widget_text_primary"
           android:textSize="9sp"
           android:textStyle="bold" />
+        </FrameLayout>
       </LinearLayout>
     </LinearLayout>
 
@@ -321,6 +387,22 @@
           android:contentDescription="@null"
           android:src="@drawable/sq_widget_dot_none" />
 
+        <FrameLayout
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content">
+
+        <TextView
+          android:id="@+id/sq_moto_doc_tarjeta_propiedad_label_muted"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:includeFontPadding="false"
+          android:maxLines="1"
+          android:text="@string/sq_moto_preview_doc_tarjeta"
+          android:textColor="@color/sq_widget_text_muted"
+          android:textSize="9sp"
+          android:textStyle="bold"
+          android:visibility="gone" />
+
         <TextView
           android:id="@+id/sq_moto_doc_tarjeta_propiedad_label"
           android:layout_width="wrap_content"
@@ -331,6 +413,7 @@
           android:textColor="@color/sq_widget_text_muted"
           android:textSize="9sp"
           android:textStyle="bold" />
+        </FrameLayout>
       </LinearLayout>
     </LinearLayout>
 
@@ -366,6 +449,22 @@
           android:contentDescription="@null"
           android:src="@drawable/sq_widget_dot_ok" />
 
+        <FrameLayout
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content">
+
+        <TextView
+          android:id="@+id/sq_moto_doc_licencia_label_muted"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:includeFontPadding="false"
+          android:maxLines="1"
+          android:text="@string/sq_moto_preview_doc_licencia"
+          android:textColor="@color/sq_widget_text_muted"
+          android:textSize="9sp"
+          android:textStyle="bold"
+          android:visibility="gone" />
+
         <TextView
           android:id="@+id/sq_moto_doc_licencia_label"
           android:layout_width="wrap_content"
@@ -376,6 +475,321 @@
           android:textColor="@color/sq_widget_text_primary"
           android:textSize="9sp"
           android:textStyle="bold" />
+        </FrameLayout>
+      </LinearLayout>
+    </LinearLayout>
+  </LinearLayout>
+
+
+  <!-- Cuadrícula de documentos (solo con alto extra, ≥180dp; el provider la
+       muestra en vez de la tira): 2x2 celdas grises con icono/punto/etiqueta
+       más grandes para aprovechar la altura. El panel extra va sobre ella. -->
+  <LinearLayout
+    android:id="@+id/sq_moto_docs_grid"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="5dp"
+    android:orientation="vertical"
+    android:visibility="gone">
+
+    <LinearLayout
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginBottom="6dp"
+      android:orientation="horizontal">
+      <LinearLayout
+        android:id="@+id/sq_moto_gdoc_soat"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginEnd="6dp"
+        android:layout_weight="1"
+        android:background="@drawable/sq_widget_extra_bg"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="8dp"
+        android:paddingTop="6dp"
+        android:paddingEnd="8dp"
+        android:paddingBottom="6dp">
+
+        <ImageView
+          android:layout_width="18dp"
+          android:layout_height="18dp"
+          android:layout_marginEnd="8dp"
+          android:contentDescription="@null"
+          android:src="@drawable/sq_moto_doc_soat" />
+
+        <LinearLayout
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:orientation="vertical">
+
+          <FrameLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content">
+
+          <TextView
+            android:id="@+id/sq_moto_gdoc_soat_label_muted"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:text="@string/sq_moto_preview_doc_soat"
+            android:textColor="@color/sq_widget_text_muted"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+          <TextView
+            android:id="@+id/sq_moto_gdoc_soat_label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:text="@string/sq_moto_preview_doc_soat"
+            android:textColor="@color/sq_widget_text_primary"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+          </FrameLayout>
+
+          <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView
+              android:id="@+id/sq_moto_gdoc_soat_dot"
+              android:layout_width="6dp"
+              android:layout_height="6dp"
+              android:layout_marginEnd="4dp"
+              android:contentDescription="@null"
+              android:src="@drawable/sq_widget_dot_ok" />
+
+          </LinearLayout>
+        </LinearLayout>
+      </LinearLayout>
+      <LinearLayout
+        android:id="@+id/sq_moto_gdoc_tecno"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginEnd="0dp"
+        android:layout_weight="1"
+        android:background="@drawable/sq_widget_extra_bg"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="8dp"
+        android:paddingTop="6dp"
+        android:paddingEnd="8dp"
+        android:paddingBottom="6dp">
+
+        <ImageView
+          android:layout_width="18dp"
+          android:layout_height="18dp"
+          android:layout_marginEnd="8dp"
+          android:contentDescription="@null"
+          android:src="@drawable/sq_moto_doc_tecno" />
+
+        <LinearLayout
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:orientation="vertical">
+
+          <FrameLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content">
+
+          <TextView
+            android:id="@+id/sq_moto_gdoc_tecno_label_muted"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:text="@string/sq_moto_preview_doc_tecno"
+            android:textColor="@color/sq_widget_text_muted"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+          <TextView
+            android:id="@+id/sq_moto_gdoc_tecno_label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:text="@string/sq_moto_preview_doc_tecno"
+            android:textColor="@color/sq_widget_text_primary"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+          </FrameLayout>
+
+          <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView
+              android:id="@+id/sq_moto_gdoc_tecno_dot"
+              android:layout_width="6dp"
+              android:layout_height="6dp"
+              android:layout_marginEnd="4dp"
+              android:contentDescription="@null"
+              android:src="@drawable/sq_widget_dot_ok" />
+
+          </LinearLayout>
+        </LinearLayout>
+      </LinearLayout>
+    </LinearLayout>
+
+    <LinearLayout
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:orientation="horizontal">
+      <LinearLayout
+        android:id="@+id/sq_moto_gdoc_tarjeta_propiedad"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginEnd="6dp"
+        android:layout_weight="1"
+        android:background="@drawable/sq_widget_extra_bg"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="8dp"
+        android:paddingTop="6dp"
+        android:paddingEnd="8dp"
+        android:paddingBottom="6dp">
+
+        <ImageView
+          android:layout_width="18dp"
+          android:layout_height="18dp"
+          android:layout_marginEnd="8dp"
+          android:contentDescription="@null"
+          android:src="@drawable/sq_moto_doc_tarjeta_propiedad" />
+
+        <LinearLayout
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:orientation="vertical">
+
+          <FrameLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content">
+
+          <TextView
+            android:id="@+id/sq_moto_gdoc_tarjeta_propiedad_label_muted"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:text="@string/sq_moto_preview_doc_tarjeta"
+            android:textColor="@color/sq_widget_text_muted"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+          <TextView
+            android:id="@+id/sq_moto_gdoc_tarjeta_propiedad_label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:text="@string/sq_moto_preview_doc_tarjeta"
+            android:textColor="@color/sq_widget_text_primary"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+          </FrameLayout>
+
+          <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView
+              android:id="@+id/sq_moto_gdoc_tarjeta_propiedad_dot"
+              android:layout_width="6dp"
+              android:layout_height="6dp"
+              android:layout_marginEnd="4dp"
+              android:contentDescription="@null"
+              android:src="@drawable/sq_widget_dot_none" />
+
+          </LinearLayout>
+        </LinearLayout>
+      </LinearLayout>
+      <LinearLayout
+        android:id="@+id/sq_moto_gdoc_licencia"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginEnd="0dp"
+        android:layout_weight="1"
+        android:background="@drawable/sq_widget_extra_bg"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="8dp"
+        android:paddingTop="6dp"
+        android:paddingEnd="8dp"
+        android:paddingBottom="6dp">
+
+        <ImageView
+          android:layout_width="18dp"
+          android:layout_height="18dp"
+          android:layout_marginEnd="8dp"
+          android:contentDescription="@null"
+          android:src="@drawable/sq_moto_doc_licencia" />
+
+        <LinearLayout
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:orientation="vertical">
+
+          <FrameLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content">
+
+          <TextView
+            android:id="@+id/sq_moto_gdoc_licencia_label_muted"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:text="@string/sq_moto_preview_doc_licencia"
+            android:textColor="@color/sq_widget_text_muted"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+          <TextView
+            android:id="@+id/sq_moto_gdoc_licencia_label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:text="@string/sq_moto_preview_doc_licencia"
+            android:textColor="@color/sq_widget_text_primary"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+          </FrameLayout>
+
+          <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView
+              android:id="@+id/sq_moto_gdoc_licencia_dot"
+              android:layout_width="6dp"
+              android:layout_height="6dp"
+              android:layout_marginEnd="4dp"
+              android:contentDescription="@null"
+              android:src="@drawable/sq_widget_dot_ok" />
+
+          </LinearLayout>
+        </LinearLayout>
       </LinearLayout>
     </LinearLayout>
   </LinearLayout>

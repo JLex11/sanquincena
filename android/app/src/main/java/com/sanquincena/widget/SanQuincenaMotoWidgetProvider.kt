@@ -6,8 +6,6 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.res.Configuration
-import android.content.res.Resources
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -48,10 +46,10 @@ class SanQuincenaMotoWidgetProvider : AppWidgetProvider() {
   }
 
   /**
-   * Al cambiar la configuración del sistema (p. ej. día/noche) se repinta todo:
-   * los colores que el provider hornea con setTextColor (etiquetas de documentos,
-   * estado) no se re-resuelven solos al re-inflar el layout, y quedaban con el
-   * tono del modo anterior hasta el siguiente update periódico.
+   * Al cambiar la configuración del sistema (p. ej. día/noche) se repinta todo
+   * cuando el broadcast llega: refresca textos derivados del snapshot sin
+   * esperar al update periódico. Los colores por recurso del layout (estado y
+   * etiquetas, por variantes apiladas) ya se re-resuelven solos al re-inflar.
    */
   override fun onReceive(context: Context, intent: Intent) {
     super.onReceive(context, intent)
@@ -122,6 +120,41 @@ class SanQuincenaMotoWidgetProvider : AppWidgetProvider() {
       R.id.sq_moto_doc_tarjeta_propiedad_label,
       R.id.sq_moto_doc_licencia_label,
     )
+    private val DOC_GRID_CELL_IDS = intArrayOf(
+      R.id.sq_moto_gdoc_soat,
+      R.id.sq_moto_gdoc_tecno,
+      R.id.sq_moto_gdoc_tarjeta_propiedad,
+      R.id.sq_moto_gdoc_licencia,
+    )
+    private val DOC_GRID_DOT_IDS = intArrayOf(
+      R.id.sq_moto_gdoc_soat_dot,
+      R.id.sq_moto_gdoc_tecno_dot,
+      R.id.sq_moto_gdoc_tarjeta_propiedad_dot,
+      R.id.sq_moto_gdoc_licencia_dot,
+    )
+    private val DOC_GRID_LABEL_IDS = intArrayOf(
+      R.id.sq_moto_gdoc_soat_label,
+      R.id.sq_moto_gdoc_tecno_label,
+      R.id.sq_moto_gdoc_tarjeta_propiedad_label,
+      R.id.sq_moto_gdoc_licencia_label,
+    )
+    private val DOC_MUTED_LABEL_IDS = intArrayOf(
+      R.id.sq_moto_doc_soat_label_muted,
+      R.id.sq_moto_doc_tecno_label_muted,
+      R.id.sq_moto_doc_tarjeta_propiedad_label_muted,
+      R.id.sq_moto_doc_licencia_label_muted,
+    )
+    private val DOC_GRID_MUTED_LABEL_IDS = intArrayOf(
+      R.id.sq_moto_gdoc_soat_label_muted,
+      R.id.sq_moto_gdoc_tecno_label_muted,
+      R.id.sq_moto_gdoc_tarjeta_propiedad_label_muted,
+      R.id.sq_moto_gdoc_licencia_label_muted,
+    )
+    private val STATUS_TEXT_IDS = intArrayOf(
+      R.id.sq_moto_status_ok,
+      R.id.sq_moto_status_tight,
+      R.id.sq_moto_status_short,
+    )
 
     fun render(
       context: Context,
@@ -144,7 +177,7 @@ class SanQuincenaMotoWidgetProvider : AppWidgetProvider() {
       if (snapshot == null) {
         renderEmpty(context, views, compact, narrow)
       } else {
-        renderSnapshot(context, views, snapshot, appWidgetId, compact, narrow, expanded, bgScale)
+        renderSnapshot(context, views, snapshot, appWidgetId, compact, narrow, expanded, bgScale, heightDp)
       }
 
       views.setOnClickPendingIntent(
@@ -193,18 +226,28 @@ class SanQuincenaMotoWidgetProvider : AppWidgetProvider() {
       narrow: Boolean,
       expanded: Boolean,
       bgScale: Float,
+      heightDp: Int,
     ) {
       val status = json.optString("statusLabel")
       val tone = json.optString("statusTone", "ok")
-      val toneInt = toneColor(context, tone)
       val updated = json.optString("updatedAtText")
       val plateText = json.optString("plateText")
       val dueCompact = json.optString("dueCompactText")
 
-      views.setTextViewText(R.id.sq_moto_status, status)
-      views.setTextColor(R.id.sq_moto_status, toneInt)
+      val activeStatusId =
+        when (tone) {
+          "tight" -> R.id.sq_moto_status_tight
+          "short" -> R.id.sq_moto_status_short
+          else -> R.id.sq_moto_status_ok
+        }
+      for (statusId in STATUS_TEXT_IDS) {
+        views.setViewVisibility(
+          statusId,
+          if (statusId == activeStatusId) View.VISIBLE else View.GONE,
+        )
+      }
+      views.setTextViewText(activeStatusId, status)
       views.setImageViewResource(R.id.sq_moto_status_dot, toneDot(tone))
-      views.setViewVisibility(R.id.sq_moto_status, View.VISIBLE)
       views.setViewVisibility(R.id.sq_moto_status_dot, View.VISIBLE)
 
       // En compacto la cabecera derecha lleva «placa · vencimiento» (como el
@@ -217,7 +260,6 @@ class SanQuincenaMotoWidgetProvider : AppWidgetProvider() {
           updated
         }
       views.setTextViewText(R.id.sq_moto_updated, headerRight)
-      views.setTextColor(R.id.sq_moto_updated, widgetColor(context, R.color.sq_widget_text_muted))
       views.setViewVisibility(
         R.id.sq_moto_updated,
         if (narrow && !compact) View.GONE else View.VISIBLE,
@@ -228,7 +270,7 @@ class SanQuincenaMotoWidgetProvider : AppWidgetProvider() {
       views.setTextViewTextSize(
         R.id.sq_moto_hero,
         TypedValue.COMPLEX_UNIT_SP,
-        heroSize(hero, compact, narrow),
+        heroSize(hero, compact, narrow, heightDp),
       )
       views.setViewVisibility(R.id.sq_moto_hero, View.VISIBLE)
 
@@ -268,8 +310,17 @@ class SanQuincenaMotoWidgetProvider : AppWidgetProvider() {
         views.setContentDescription(R.id.sq_moto_hero_block, dueA11y)
       }
 
-      applyDocs(context, views, json, appWidgetId, compact || narrow)
-      applyExtra(context, views, json, appWidgetId, expanded && !compact && !narrow)
+      // Rejilla desde 180dp (3+ filas en el launcher); el panel extra cede el
+      // hueco en ese rango para no desbordar, y vuelve con alto de sobra (≥250dp).
+      val showGrid = heightDp >= 180 && !compact && !narrow
+      applyDocs(context, views, json, appWidgetId, compact || narrow, showGrid)
+      applyExtra(
+        context,
+        views,
+        json,
+        appWidgetId,
+        expanded && !compact && !narrow && (!showGrid || heightDp >= 250),
+      )
 
       // Métricas en tres columnas, calcadas de «Hoy»: en angosto queda solo TU MOTO.
       views.setTextViewText(
@@ -306,12 +357,22 @@ class SanQuincenaMotoWidgetProvider : AppWidgetProvider() {
       json: JSONObject,
       appWidgetId: Int,
       hidden: Boolean,
+      showGrid: Boolean,
     ) {
-      if (hidden) {
-        views.setViewVisibility(R.id.sq_moto_docs, View.GONE)
-        return
-      }
-      views.setViewVisibility(R.id.sq_moto_docs, View.VISIBLE)
+      // Tira o cuadrícula: ambas visibilidades se fijan siempre (sin fiarse del XML).
+      views.setViewVisibility(
+        R.id.sq_moto_docs,
+        if (hidden || showGrid) View.GONE else View.VISIBLE,
+      )
+      views.setViewVisibility(
+        R.id.sq_moto_docs_grid,
+        if (hidden || !showGrid) View.GONE else View.VISIBLE,
+      )
+      if (hidden) return
+      val cellIds = if (showGrid) DOC_GRID_CELL_IDS else DOC_CELL_IDS
+      val dotIds = if (showGrid) DOC_GRID_DOT_IDS else DOC_DOT_IDS
+      val labelIds = if (showGrid) DOC_GRID_LABEL_IDS else DOC_LABEL_IDS
+      val mutedLabelIds = if (showGrid) DOC_GRID_MUTED_LABEL_IDS else DOC_MUTED_LABEL_IDS
       val docs = json.optJSONArray("documents")
       val byKind = mutableMapOf<String, JSONObject>()
       if (docs != null) {
@@ -321,7 +382,7 @@ class SanQuincenaMotoWidgetProvider : AppWidgetProvider() {
         }
       }
       for ((index, kind) in DOC_KINDS.withIndex()) {
-        val cellId = DOC_CELL_IDS[index]
+        val cellId = cellIds[index]
         val doc = byKind[kind]
         if (doc == null) {
           views.setViewVisibility(cellId, View.GONE)
@@ -329,20 +390,18 @@ class SanQuincenaMotoWidgetProvider : AppWidgetProvider() {
         }
         val saved = doc.optBoolean("saved")
         views.setViewVisibility(cellId, View.VISIBLE)
-        views.setTextViewText(DOC_LABEL_IDS[index], doc.optString("shortLabelText"))
-        views.setTextColor(
-          DOC_LABEL_IDS[index],
-          widgetColor(
-            context,
-            if (saved) R.color.sq_widget_text_primary else R.color.sq_widget_text_muted,
-          ),
-        )
-        views.setViewVisibility(DOC_LABEL_IDS[index], View.VISIBLE)
+        val labelText = doc.optString("shortLabelText")
+        views.setTextViewText(labelIds[index], labelText)
+        views.setTextViewText(mutedLabelIds[index], labelText)
+        // Guardado: etiqueta primaria; sin guardar: atenuada. Ambas por @color en
+        // el XML (variantes apiladas), re-resueltas en día/noche sin re-pintar.
+        views.setViewVisibility(labelIds[index], if (saved) View.VISIBLE else View.GONE)
+        views.setViewVisibility(mutedLabelIds[index], if (saved) View.GONE else View.VISIBLE)
         views.setImageViewResource(
-          DOC_DOT_IDS[index],
+          dotIds[index],
           if (saved) R.drawable.sq_widget_dot_ok else R.drawable.sq_widget_dot_none,
         )
-        views.setViewVisibility(DOC_DOT_IDS[index], View.VISIBLE)
+        views.setViewVisibility(dotIds[index], View.VISIBLE)
         val link = (if (saved) "moto:doc:" else "moto:add:") + kind
         views.setOnClickPendingIntent(
           cellId,
@@ -403,7 +462,9 @@ class SanQuincenaMotoWidgetProvider : AppWidgetProvider() {
      * ([motoBgScale]) pivotando en las ruedas (124dp, 100dp dentro de la caja de
      * 128dp: borde derecho y fondo del glifo), así crecer no mueve el apoyo ni
      * el borde derecho. Cuando se muestra el detalle 12m, la divisoria sube
-     * ~13dp y el pivot sube lo mismo para compensar.
+     * y se compensa con translationY (ese desplazamiento no depende de la
+     * escala, a diferencia de mover el pivot). −11dp medido en dispositivo:
+     * −13dp dejaba las ruedas flotando ~2dp sobre la línea.
      */
     private fun applyBgIcon(
       context: Context,
@@ -423,10 +484,11 @@ class SanQuincenaMotoWidgetProvider : AppWidgetProvider() {
       views.setFloat(R.id.sq_moto_bg_icon, "setScaleX", scale)
       views.setFloat(R.id.sq_moto_bg_icon, "setScaleY", scale)
       views.setFloat(R.id.sq_moto_bg_icon, "setPivotX", dp(context, 124).toFloat())
+      views.setFloat(R.id.sq_moto_bg_icon, "setPivotY", dp(context, 100).toFloat())
       views.setFloat(
         R.id.sq_moto_bg_icon,
-        "setPivotY",
-        (dp(context, 100) - if (spentYearShown) dp(context, 13) else 0).toFloat(),
+        "setTranslationY",
+        if (spentYearShown) -dp(context, 11).toFloat() else 0f,
       )
     }
 
@@ -438,7 +500,9 @@ class SanQuincenaMotoWidgetProvider : AppWidgetProvider() {
       narrow: Boolean,
     ) {
       views.setViewVisibility(R.id.sq_moto_status_dot, View.GONE)
-      views.setViewVisibility(R.id.sq_moto_status, View.GONE)
+      for (statusId in STATUS_TEXT_IDS) {
+        views.setViewVisibility(statusId, View.GONE)
+      }
       views.setViewVisibility(R.id.sq_moto_divider, View.GONE)
       views.setViewVisibility(R.id.sq_moto_metrics, View.GONE)
       views.setViewVisibility(R.id.sq_moto_docs, View.GONE)
@@ -461,7 +525,6 @@ class SanQuincenaMotoWidgetProvider : AppWidgetProvider() {
 
       views.setViewVisibility(R.id.sq_moto_updated, View.VISIBLE)
       views.setTextViewText(R.id.sq_moto_updated, context.getString(R.string.sq_moto_empty_hint))
-      views.setTextColor(R.id.sq_moto_updated, widgetColor(context, R.color.sq_widget_text_secondary))
 
       views.setContentDescription(
         R.id.sq_moto_root,
@@ -525,13 +588,19 @@ class SanQuincenaMotoWidgetProvider : AppWidgetProvider() {
       return root
     }
 
-    /** El héroe llega ya formateado; solo se reduce el tamaño cuando es largo. */
-    private fun heroSize(text: String, compact: Boolean, narrow: Boolean): Float {
+    /**
+     * El héroe llega ya formateado; solo se reduce el tamaño cuando es largo.
+     * Con alto disponible crece un poco (30sp en el mínimo → 34/37sp), sin tocar
+     * el tamaño en widgets bajos donde el contenido ya va justo.
+     */
+    private fun heroSize(text: String, compact: Boolean, narrow: Boolean, heightDp: Int): Float {
       val base =
         when {
           compact && narrow -> 18f
           compact -> 22f
-          narrow -> 24f
+          narrow -> if (heightDp >= 180) 27f else 24f
+          heightDp >= 180 -> 37f
+          heightDp >= 140 -> 34f
           else -> 30f
         }
       val scale =
@@ -543,21 +612,6 @@ class SanQuincenaMotoWidgetProvider : AppWidgetProvider() {
         }
       return base * scale
     }
-
-    private fun widgetColor(context: Context, resId: Int): Int {
-      val systemConfig = Configuration(Resources.getSystem().configuration)
-      return context.createConfigurationContext(systemConfig).getColor(resId)
-    }
-
-    private fun toneColor(context: Context, tone: String): Int =
-      widgetColor(
-        context,
-        when (tone) {
-          "tight" -> R.color.sq_widget_status_tight
-          "short" -> R.color.sq_widget_status_short
-          else -> R.color.sq_widget_status_ok
-        },
-      )
 
     private fun toneDot(tone: String): Int =
       when (tone) {
