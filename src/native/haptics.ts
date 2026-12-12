@@ -25,7 +25,8 @@ function run(play: () => void): void {
   try {
     play()
   } catch {
-    available = false
+    // Availability is decided once by isSupported(); a single failed tick
+    // (a transient native error) must not silence haptics for the session.
   }
 }
 

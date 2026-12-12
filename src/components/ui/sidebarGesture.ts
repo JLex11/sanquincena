@@ -12,8 +12,43 @@
  */
 
 /** Panel travel per unit of finger travel while dragging. >1 makes the
- * panel lead the finger slightly, so it visibly appears sooner. */
+ * panel lead the finger slightly, so it visibly appears sooner. Used by the
+ * close drag, whose short peek benefits from it. */
 export const SIDEBAR_DRAG_GAIN = 1.35
+
+/** Open drags map finger travel 1:1 so the 90% preview cap lands exactly when
+ * the finger reaches the right edge. With the leading gain the panel would
+ * stop ~26% of the width before the edge and the rest of the drag would be
+ * dead travel, which reads as an abrupt stop instead of building resistance.
+ * The ease-out still makes the panel lead early, so it does not feel sluggish. */
+export const SIDEBAR_OPEN_DRAG_GAIN = 1
+
+/** Finger progress at which both sidebar drags commit on release. */
+export const SIDEBAR_COMMIT_PROGRESS = 0.35
+
+/** Furthest the panel slides left while the close drag is still previewing,
+ * as a fraction of the width — the predictive-back peek. */
+export const SIDEBAR_CLOSE_PREVIEW_FRACTION = 0.25
+
+/** Cap for the open drag's visible fraction: the panel stops with 10% of the
+ * width still off-screen and the release spring covers the rest. Kept
+ * separate from the close peek (25%) because opening wants a tighter limit. */
+export const SIDEBAR_OPEN_PREVIEW_FRACTION = 0.9
+
+/** Longest travel, in points, over which the haptic ramp spreads its ticks
+ * before the commit point. `getFrame()` reports points (dp on Android), so
+ * this is roughly a quarter of a phone width, not a device pixel count; a
+ * grab closer to the commit point uses the shorter travel it actually has. */
+export const SIDEBAR_HAPTIC_RAMP_TRAVEL = 96
+
+/** Minimum separation between two ramp ticks and between the last tick and
+ * the detent, in points: a short approach drops bands instead of stacking
+ * them into a clump. */
+export const SIDEBAR_HAPTIC_RAMP_MIN_STEP = 6
+
+/** Backoff, in points, before a band or the detent re-arms: a finger resting
+ * on the edge must move this far back before it can tick again. */
+export const SIDEBAR_HAPTIC_RAMP_REARM = 3
 
 const MIN_BEGIN_TRANSLATION = 4
 const MIN_VELOCITY_TRANSLATION = 2
@@ -194,7 +229,7 @@ const clamp01 = (value: number) => Math.min(1, Math.max(0, value))
  */
 export function sidebarOpenProgress(translationX: number, startX: number, width: number): number {
   const clampedStart = Math.min(startX, width * 0.7)
-  return clamp01((translationX * SIDEBAR_DRAG_GAIN) / Math.max(width - clampedStart, 1))
+  return clamp01((translationX * SIDEBAR_OPEN_DRAG_GAIN) / Math.max(width - clampedStart, 1))
 }
 
 /** Close progress, mirrored: measured against how far the finger started
@@ -204,10 +239,96 @@ export function sidebarCloseProgress(translationX: number, startX: number, width
   return clamp01((-translationX * SIDEBAR_DRAG_GAIN) / Math.max(clampedStart, 1))
 }
 
-/** Furthest the panel slides left while the close drag is still previewing,
- * as a fraction of the width — the predictive-back peek (the stack's
- * zoomBackTransition travels ~28% of the width over the full gesture). */
-export const SIDEBAR_CLOSE_PREVIEW_FRACTION = 0.25
+/**
+ * Visible panel fraction during an open drag. The ease-out (`1 - (1 - p)^2`,
+ * the mirror of the close preview) decelerates into
+ * `SIDEBAR_OPEN_PREVIEW_FRACTION`: the panel stops with 10% of the width
+ * still off-screen however far the finger goes, so the last stretch reads as
+ * a magnetic limit and the release spring finishes the opening. Backdrop
+ * opacity and content scale follow this same fraction, keeping the three
+ * surfaces coherent.
+ */
+export function sidebarOpenPanelFraction(progress: number): number {
+  const clamped = clamp01(progress)
+  return SIDEBAR_OPEN_PREVIEW_FRACTION * (1 - (1 - clamped) ** 2)
+}
+
+/** Panel translation during an open drag: from `-width` to 10% of the width
+ * still off-screen. The release spring owns that last 10%; the close peek
+ * stays independent at 25%. */
+export function sidebarOpenPreviewTranslationX(progress: number, width: number): number {
+  return -width + sidebarOpenPanelFraction(progress) * width
+}
+
+/** Finger translation, in points, from an open grab to the commit point. */
+function openCommitTranslation(startX: number, width: number): number {
+  const clampedStart = Math.min(startX, width * 0.7)
+  return (SIDEBAR_COMMIT_PROGRESS * Math.max(width - clampedStart, 1)) / SIDEBAR_OPEN_DRAG_GAIN
+}
+
+/** Close mirror of `openCommitTranslation`. */
+function closeCommitTranslation(startX: number, width: number): number {
+  const clampedStart = Math.max(startX, width * 0.3)
+  return (SIDEBAR_COMMIT_PROGRESS * Math.max(clampedStart, 1)) / SIDEBAR_DRAG_GAIN
+}
+
+/** Normalized ramp tuning for one gesture. Both constants are real points
+ * divided by the travel to commit (the ramp input's 0..1 span): a short
+ * approach re-arms after the same few points of backoff as a long one, and
+ * bands that would sit closer than the minimum gap collapse instead of
+ * buzzing as a clump. */
+export interface SidebarRampTuning {
+  readonly minGap: number
+  readonly hysteresis: number
+}
+
+function rampTuning(travel: number): SidebarRampTuning {
+  const safeTravel = Math.max(travel, 1)
+  return {
+    minGap: SIDEBAR_HAPTIC_RAMP_MIN_STEP / safeTravel,
+    hysteresis: SIDEBAR_HAPTIC_RAMP_REARM / safeTravel,
+  }
+}
+
+/**
+ * Input for the haptic ramp during an open drag: 0 while the finger is still
+ * `SIDEBAR_HAPTIC_RAMP_TRAVEL` points (or the whole available travel, if
+ * shorter) away from the commit point, and 1 at the commit point and beyond.
+ * The window is a real distance in points, so a mid-screen grab never ticks
+ * at touch-down; the commit itself still uses `sidebarOpenProgress`.
+ */
+export function sidebarOpenRampProgress(
+  translationX: number,
+  startX: number,
+  width: number,
+): number {
+  const commitTranslation = openCommitTranslation(startX, width)
+  const travel = Math.min(SIDEBAR_HAPTIC_RAMP_TRAVEL, commitTranslation)
+  const remaining = Math.max(0, commitTranslation - translationX)
+  return clamp01(1 - remaining / Math.max(travel, 1))
+}
+
+/** Point-based tuning for the open ramp (see `SidebarRampTuning`). */
+export function sidebarOpenRampTuning(startX: number, width: number): SidebarRampTuning {
+  return rampTuning(Math.min(SIDEBAR_HAPTIC_RAMP_TRAVEL, openCommitTranslation(startX, width)))
+}
+
+/** Close mirror of `sidebarOpenRampProgress`. */
+export function sidebarCloseRampProgress(
+  translationX: number,
+  startX: number,
+  width: number,
+): number {
+  const commitTranslation = closeCommitTranslation(startX, width)
+  const travel = Math.min(SIDEBAR_HAPTIC_RAMP_TRAVEL, commitTranslation)
+  const remaining = Math.max(0, commitTranslation + translationX)
+  return clamp01(1 - remaining / Math.max(travel, 1))
+}
+
+/** Point-based tuning for the close ramp (see `SidebarRampTuning`). */
+export function sidebarCloseRampTuning(startX: number, width: number): SidebarRampTuning {
+  return rampTuning(Math.min(SIDEBAR_HAPTIC_RAMP_TRAVEL, closeCommitTranslation(startX, width)))
+}
 
 /**
  * Panel translation during a close drag: eased (same curve as the stack's

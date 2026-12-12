@@ -1,6 +1,8 @@
 package com.margelo.nitro.app.haptics
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.SystemClock
@@ -80,29 +82,48 @@ class HybridHaptics : HybridHapticsSpec() {
     private fun predefinedEffect(effect: Int): VibrationEffect =
       predefinedEffects.getOrPut(effect) { VibrationEffect.createPredefined(effect) }
 
+    /**
+     * `Vibrator.vibrate()` enforces android.permission.VIBRATE. Keep the check
+     * here so a missing permission surfaces as "unsupported" instead of as a
+     * SecurityException crossing the bridge.
+     */
+    private fun hasVibratePermission(): Boolean {
+      val context = appContext ?: return false
+      return context.checkSelfPermission(Manifest.permission.VIBRATE) ==
+        PackageManager.PERMISSION_GRANTED
+    }
+
     private fun play(effect: Int, fallbackMilliseconds: Long) {
       val target = vibrator() ?: return
       if (!tactileFeedbackEnabled()) return
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-        target.vibrate(predefinedEffect(effect))
-        return
+      try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+          target.vibrate(predefinedEffect(effect))
+          return
+        }
+        @Suppress("DEPRECATION")
+        target.vibrate(fallbackMilliseconds)
+      } catch (_: SecurityException) {
+        // The manifest must declare VIBRATE; never let a denied call escape.
       }
-      @Suppress("DEPRECATION")
-      target.vibrate(fallbackMilliseconds)
     }
 
     private fun playPattern(pattern: LongArray) {
       val target = vibrator() ?: return
       if (!tactileFeedbackEnabled()) return
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        target.vibrate(VibrationEffect.createWaveform(pattern, -1))
-        return
+      try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+          target.vibrate(VibrationEffect.createWaveform(pattern, -1))
+          return
+        }
+        @Suppress("DEPRECATION")
+        target.vibrate(pattern, -1)
+      } catch (_: SecurityException) {
+        // Same as play(): a denied call must stay silent, not crash JS.
       }
-      @Suppress("DEPRECATION")
-      target.vibrate(pattern, -1)
     }
 
-    override fun isSupported(): Boolean = vibrator() != null
+    override fun isSupported(): Boolean = vibrator() != null && hasVibratePermission()
 
     override fun impact(kind: String) {
       when (kind) {
