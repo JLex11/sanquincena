@@ -18,6 +18,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   type CanonicalCategory,
+  type ChatMLSample,
   type ChatOutput,
   type InboxOutput,
   type InboxRejectReason,
@@ -26,6 +27,7 @@ import {
   toChatML,
   validateModelOutput,
 } from './schema'
+import { buildV3Examples } from './v3-examples'
 
 // ── Seeded PRNG (Mulberry32) for 100% reproducible splits ──
 function createRng(seed: number) {
@@ -39,7 +41,7 @@ function createRng(seed: number) {
   }
 }
 
-const rng = createRng(20261212)
+let rng = createRng(20261212)
 
 function pick<T>(arr: readonly T[]): T {
   return arr[Math.floor(rng() * arr.length)]!
@@ -800,7 +802,7 @@ const POCKET_SETS = [
 
 // ── 1. CHAT GENERATOR ──
 
-function buildChatSamples(): TrainingSample[] {
+function buildChatSamples(version: 'v2' | 'v3'): TrainingSample[] {
   const samples: TrainingSample[] = []
   let idx = 0
   const nextId = () => `chat-${++idx}`
@@ -989,11 +991,12 @@ function buildChatSamples(): TrainingSample[] {
       `ya quedo pagado ${title.toLowerCase()}${amtObj ? ` (${amtObj.text})` : ''}`,
       `acabe de pagar el recibo de ${title.toLowerCase()}${amtObj ? ` de ${amtObj.text}` : ''}`,
     ]
+    const template = pick(templates)
     samples.push({
       id: nextId(),
       task: 'CHAT',
       source: 'synthetic',
-      user: `[CHAT] today=${today} pockets=${pockets.join(',')}\n${applyLightTypos(pick(templates))}`,
+      user: `[CHAT] today=${today} pockets=${pockets.join(',')}\n${applyLightTypos(template)}`,
       output: {
         intent: 'mark_paid',
         kind: 'expense',
@@ -1001,7 +1004,10 @@ function buildChatSamples(): TrainingSample[] {
         category,
         date: today,
         paid: true,
-        ...(amtObj ? { amount: amtObj.amount } : {}),
+        // Preserve v2's seed and labels, but never teach v3 an amount omitted by the template.
+        ...(amtObj && (version === 'v2' || template.includes(amtObj.text))
+          ? { amount: amtObj.amount }
+          : {}),
       },
     })
   }
@@ -1977,8 +1983,71 @@ function buildReceiptSamples(): TrainingSample[] {
 
 // ── Main build + strict validation + stratified 90/10 split ──
 
+function baseSamples(version: 'v2' | 'v3' = 'v2') {
+  rng = createRng(20261212)
+  return [...buildChatSamples(version), ...buildInboxSamples(), ...buildReceiptSamples()]
+}
+
+// Dates, pocket names and issuer hints alone do not make a held-out utterance new.
+function utteranceKey(sample: TrainingSample): string {
+  const body = sample.user.slice(sample.user.indexOf('\n') + 1)
+  return `${sample.task}:${body
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[¿?¡!]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()}`
+}
+
+export function buildV3Samples(): { train: ChatMLSample[]; eval: ChatMLSample[] } {
+  const base = baseSamples('v3')
+  const { examples, regression } = buildV3Examples(WRITTEN_AMOUNTS)
+  const reserved = new Set(regression.map(utteranceKey))
+  const groups = new Map<string, TrainingSample[]>()
+  // Some v2 template expansions share a prompt but disagree on a slot.
+  // Drop all ambiguous copies instead of letting their order pick a label.
+  const prompts = new Map<string, TrainingSample | null>()
+  for (const sample of [...regression, ...examples, ...base]) {
+    const errors = validateModelOutput(sample.task, sample.output)
+    if (errors.length) throw new Error(`Invalid sample ${sample.id}: ${errors.join('; ')}`)
+    const prompt = sample.user.trim().toLowerCase()
+    const previous = prompts.get(prompt)
+    if (previous === undefined) {
+      prompts.set(prompt, sample)
+    } else if (previous && JSON.stringify(previous.output) !== JSON.stringify(sample.output)) {
+      prompts.set(prompt, null)
+    }
+  }
+  for (const sample of prompts.values()) {
+    if (!sample) continue
+    const key = utteranceKey(sample)
+    if (reserved.has(key)) continue
+    const group = groups.get(key) ?? []
+    group.push(sample)
+    groups.set(key, group)
+  }
+
+  const train: TrainingSample[] = []
+  const heldOut: TrainingSample[] = [...regression]
+  for (const task of ['CHAT', 'INBOX', 'RECEIPT'] as const) {
+    const taskGroups = [...groups.values()].filter((group) => group[0]!.task === task)
+    const target = Math.round(taskGroups.reduce((sum, group) => sum + group.length, 0) * 0.1)
+    let count = 0
+    for (const group of shuffle(taskGroups)) {
+      if (count < target) {
+        heldOut.push(...group)
+        count += group.length
+      } else {
+        train.push(...group)
+      }
+    }
+  }
+  return { train: shuffle(train).map(toChatML), eval: shuffle(heldOut).map(toChatML) }
+}
+
 function main() {
-  const allRaw = [...buildChatSamples(), ...buildInboxSamples(), ...buildReceiptSamples()]
+  const allRaw = baseSamples()
 
   // Deduplicate by exact user prompt to guarantee zero train/eval leakage
   const seen = new Set<string>()
@@ -2046,4 +2115,4 @@ function main() {
   console.log(`         ${evalPath}`)
 }
 
-main()
+if (import.meta.main) main()

@@ -80,6 +80,8 @@ export const QUERY_PERIODS = [
   'yesterday',
   'this_week',
   'last_week',
+  'weekend',
+  'last_weekend',
   'this_month',
   'last_month',
   'this_year',
@@ -153,6 +155,7 @@ export interface ChatOutput {
   queryKind?: QueryKind
   movementKind?: 'income' | 'expense'
   period?: QueryPeriodId
+  horizonDays?: number
   scope?: 'paid' | 'registered' | 'all'
   compare?: 'previous_period' | 'same_period_last_year'
 }
@@ -298,6 +301,17 @@ export function validateModelOutput(task: TaskMode, raw: unknown): string[] {
     }
     if (obj.period !== undefined && !QUERY_PERIOD_SET.has(String(obj.period))) {
       errors.push(`invalid period: ${String(obj.period)}`)
+    }
+    if (
+      obj.horizonDays !== undefined &&
+      (obj.intent !== 'query_projection' ||
+        obj.period !== undefined ||
+        typeof obj.horizonDays !== 'number' ||
+        !Number.isInteger(obj.horizonDays) ||
+        obj.horizonDays < 1 ||
+        obj.horizonDays > 365)
+    ) {
+      errors.push('invalid projection horizon')
     }
     if (
       obj.scope !== undefined &&

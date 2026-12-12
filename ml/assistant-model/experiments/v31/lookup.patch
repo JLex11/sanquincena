@@ -1,0 +1,116 @@
+--- a/Modules/LocalAssistantModel/cpp/LlamaEngine.cpp
++++ b/Modules/LocalAssistantModel/cpp/LlamaEngine.cpp
+@@ -305,7 +305,7 @@
+     llama_context* ctx,
+     const llama_token* tokens,
+     std::int32_t nTokens,
+-    std::int32_t startPos) {
++    std::int32_t startPos, bool all = false) {
+   std::int32_t offset = 0;
+   while (offset < nTokens) {
+     const std::int32_t cur =
+@@ -320,7 +320,7 @@
+       batch.pos[i] = startPos + index;
+       batch.n_seq_id[i] = 1;
+       batch.seq_id[i][0] = 0;
+-      batch.logits[i] = (index == nTokens - 1) ? 1 : 0;
++      batch.logits[i] = all || index == nTokens - 1;
+     }
+     batch.n_tokens = cur;
+     const std::int32_t rc = llama_decode(ctx, batch);
+@@ -636,13 +636,29 @@
+   std::int32_t pos = promptTokens;
+   bool stopEndOfTurn = false;
+   bool stopMaxTokens = false;
++  const bool lookup =
++      grammar && (userPrompt.starts_with("[INBOX]") || userPrompt.starts_with("[RECEIPT]"));
++  std::vector<llama_token> draft;
++  int cursor = 0, proposed = 0, accepted = 0;
++  auto source = userPrompt;
++#ifndef SQ_LOOKUP_LITERAL
++  if (lookup && userPrompt.starts_with("[RECEIPT]")) {
++    const auto start = source.find('\n') + 1;
++    bool first = true;
++    for (auto j = start; j < source.size() && source[j] != '\n'; ++j) {
++      auto& c = source[j];
++      if (!first && c >= 'A' && c <= 'Z') c += 'a' - 'A';
++      first = c == ' ';
++    }
++  }
+
++#endif
+   for (std::int32_t i = 0; i < limitedMaxTokens; ++i) {
+     if (deadline.expired()) {
+       result.error = cancelRequested_.load() ? "cancelled" : "inference_timeout";
+       break;
+     }
+-    const float* logits = llama_get_logits_ith(ctx, -1);
++    const float* logits = llama_get_logits_ith(ctx, draft.empty() ? -1 : cursor);
+     if (logits == nullptr || vocabSize <= 0) {
+       result.error = "missing_logits";
+       break;
+@@ -686,7 +702,55 @@
+       result.error = "context_exceeded";
+       break;
+     }
+-    if (!decodeTokens(ctx, &token, 1, pos)) {
++    if (!draft.empty()) {
++      if (token == draft[cursor]) {
++        ++pos;
++        ++accepted;
++        if (++cursor == draft.size()) draft.clear();
++        continue;
++      }
++      if (!llama_memory_seq_rm(llama_get_memory(ctx), 0, pos, -1)) {
++        result.error = "lookup_rollback_failed";
++        break;
++      }
++      draft.clear();
++    }
++    if (lookup && !proposed && scanner.inString) {
++      // In v3.1 the second adjacent pair of quoted values starts the merchant.
++      const auto currency = output.find("\",\"");
++      const auto field =
++          currency == std::string::npos ? currency : output.find("\",\"", currency + 3);
++      if (field != std::string::npos) {
++        const auto name = output.substr(field + 3);
++        const auto at = source.find(name, source.find('\n') + 1);
++        if (!name.empty() && name.find('"') == std::string::npos && at != std::string::npos &&
++            source.find(name, at + 1) == std::string::npos) {
++          const auto end = source.find_first_of("\n\r.,:;$*0123456789", at);
++          auto span = source.substr(at, end - at);
++          while (!span.empty() && span.back() == ' ') span.pop_back();
++          auto ids = tokenizeText(vocab, span);
++          std::string prefix;
++          for (int j = 0; j < ids.size(); ++j) {
++            prefix += tokenToPiece(vocab, ids[j]);
++            if (prefix == name) {
++              int n = std::min({6, int(ids.size()) - j - 1, limitedMaxTokens - i - 2,
++                                impl_->contextSize - pos - 1});
++              if (n >= 2) draft.assign(ids.begin() + j + 1, ids.begin() + j + 1 + n);
++              break;
++            }
++          }
++        }
++      }
++    }
++    std::vector<llama_token> batch;
++    if (!draft.empty()) {
++      batch.push_back(token);
++      batch.insert(batch.end(), draft.begin(), draft.end());
++      cursor = 0;
++      proposed = draft.size();
++    }
++    if (draft.empty() ? !decodeTokens(ctx, &token, 1, pos)
++                      : !decodeTokens(ctx, batch.data(), batch.size(), pos, true)) {
+       result.error = deadline.failure("decode_failed");
+       break;
+     }
+@@ -694,6 +758,7 @@
+   }
+
+   result.decodeMs = elapsedMs(decodeStart, Clock::now());
++  fprintf(stderr,"LOOKUP %d %d\n",proposed,accepted);
+   result.durationMs = elapsedMs(start, Clock::now());
+   result.json = trimCopy(output);
+   if (result.error.empty() && scanner.closed && scanner.depth == 0) {

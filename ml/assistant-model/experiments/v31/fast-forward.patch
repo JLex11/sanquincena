@@ -1,0 +1,84 @@
+--- a/Modules/LocalAssistantModel/cpp/LlamaEngine.cpp
++++ b/Modules/LocalAssistantModel/cpp/LlamaEngine.cpp
+@@ -596,6 +596,10 @@
+       suffixTokens.insert(suffixTokens.begin() + head, separator.begin(), separator.end());
+     }
+   }
++  const bool fast = systemPrompt.starts_with("SanQuincena v3.1 ");
++  const auto opening = tokenizeText(vocab, "[");
++  const bool seed = fast && opening.size() == 1 && suffixTokens.size() + n_prefix_tokens < impl_->contextSize;
++  if (seed) suffixTokens.push_back(opening.front());
+   const std::int32_t promptTokens =
+       n_prefix_tokens + static_cast<std::int32_t>(suffixTokens.size());
+   if (promptTokens > impl_->contextSize) {
+@@ -637,7 +641,16 @@
+   bool stopEndOfTurn = false;
+   bool stopMaxTokens = false;
+
+-  for (std::int32_t i = 0; i < limitedMaxTokens; ++i) {
++  if (seed) {
++    llama_sampler_accept(grammar.get(), opening.front());
++    std::int32_t used;
++    scanner.consume("[", used);
++    output = "[";
++    ++result.tokensGenerated;
++  }
++  const bool tx = fast && (userPrompt.starts_with("[INBOX]") || userPrompt.starts_with("[RECEIPT]"));
++  int extra = 0;
++  for (std::int32_t i = seed; i < limitedMaxTokens; ++i) {
+     if (deadline.expired()) {
+       result.error = cancelRequested_.load() ? "cancelled" : "inference_timeout";
+       break;
+@@ -686,6 +699,44 @@
+       result.error = "context_exceeded";
+       break;
+     }
++    // Once the amount is closed, the v3.1 type code fixes the direction.
++    // The opening quote of the currency is fixed, but the currency itself is not.
++    if (tx && !extra && output.size() >= 5 && output[2] == ',' &&
++        output.find(',',3) != std::string::npos && output.find('"') == output.size()-1) {
++      const auto code = output[1];
++      const auto tail = output.substr(output.find(',',3));
++      const std::string forced = std::string("1456").find(code) != std::string::npos
++          ? ",\"expense\",\"" : std::string("237").find(code) != std::string::npos ? ",\"income\",\"" : "";
++      if (!forced.empty() && forced.starts_with(tail)) {
++        const auto rest = forced.substr(tail.size());
++        auto ids = tokenizeText(vocab,rest);
++        if (!ids.empty() && pos + ids.size() < impl_->contextSize && i + ids.size()+1 < limitedMaxTokens) {
++          std::string check;
++          for (auto id : ids) check += tokenToPiece(vocab,id);
++          if (check != rest) { result.error="ff_piece"; break; }
++          for (auto id : ids) {
++            llama_token_data item{id,0,0};
++            llama_token_data_array one{&item,1,-1,true};
++            llama_sampler_apply(grammar.get(),&one);
++            if (!std::isfinite(item.logit)) { result.error="ff_grammar"; break; }
++            llama_sampler_accept(grammar.get(),id);
++          }
++          if (!result.error.empty()) break;
++          extra = ids.size();
++          ids.insert(ids.begin(),token);
++          if (!decodeTokens(ctx,ids.data(),ids.size(),pos)) {
++            result.error=deadline.failure("ff_decode"); break;
++          }
++          std::int32_t used;
++          scanner.consume(rest,used);
++          output += rest;
++          pos += ids.size();
++          i += extra;
++          result.tokensGenerated += extra;
++          continue;
++        }
++      }
++    }
+     if (!decodeTokens(ctx, &token, 1, pos)) {
+       result.error = deadline.failure("decode_failed");
+       break;
+@@ -694,6 +745,7 @@
+   }
+
+   result.decodeMs = elapsedMs(decodeStart, Clock::now());
++  fprintf(stderr,"FAST %d %d\n",int(seed),extra);
+   result.durationMs = elapsedMs(start, Clock::now());
+   result.json = trimCopy(output);
+   if (result.error.empty() && scanner.closed && scanner.depth == 0) {
