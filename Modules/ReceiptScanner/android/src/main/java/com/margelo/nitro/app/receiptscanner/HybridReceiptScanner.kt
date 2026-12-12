@@ -217,6 +217,27 @@ class HybridReceiptScanner : HybridReceiptScannerSpec() {
     return promise
   }
 
+  override fun adoptReceiptPageAsVehicleDocument(
+    fileName: String,
+  ): Promise<Variant_NullType_String> {
+    val promise = Promise<Variant_NullType_String>()
+    io.execute {
+      try {
+        val file = store().fileFor(fileName)
+        if (!file.isFile) {
+          promise.resolve(Variant_NullType_String.create(NullType.NULL))
+        } else {
+          promise.resolve(
+            Variant_NullType_String.create(pocketQrStore().saveFromFile(file)),
+          )
+        }
+      } catch (error: Throwable) {
+        promise.reject(error)
+      }
+    }
+    return promise
+  }
+
   override fun pocketQrAbsolutePath(fileName: String): String =
     pocketQrStore().absolutePath(fileName)
 

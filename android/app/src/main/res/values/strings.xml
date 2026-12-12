@@ -1,6 +1,9 @@
 <resources>
   <string name="app_name">SanQuincena</string>
 
+  <!-- Destino "Documentos" del chooser de compartir (activity-alias de MainActivity). -->
+  <string name="sq_share_document_label">SanQuincena · Documentos</string>
+
   <!-- Widget de pantalla de inicio "Hoy". Todos los textos llevan prefijo sq_widget_. -->
   <string name="sq_widget_hoy_name">SanQuincena · Hoy</string>
   <string name="sq_widget_hoy_description">Tu disponible por día, la trayectoria hasta tu próximo pago y tus siguientes pagos.</string>

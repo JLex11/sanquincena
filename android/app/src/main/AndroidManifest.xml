@@ -53,6 +53,24 @@
       </intent-filter>
       <meta-data android:name="android.app.shortcuts" android:resource="@xml/sq_shortcuts" />
     </activity>
+    <activity-alias
+      android:name=".ShareDocumentActivity"
+      android:targetActivity=".MainActivity"
+      android:label="@string/sq_share_document_label"
+      android:icon="@mipmap/ic_launcher"
+      android:roundIcon="@mipmap/ic_launcher_round"
+      android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.SEND" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:mimeType="image/*" />
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.SEND_MULTIPLE" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:mimeType="image/*" />
+      </intent-filter>
+    </activity-alias>
 
     <service
       android:name="com.margelo.nitro.app.quickaddoverlay.QuickAddOverlayService"

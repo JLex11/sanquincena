@@ -93,6 +93,9 @@ class PocketQrStore(private val context: Context) {
     }
   }
 
+  /** Copies an existing image file (e.g. a receipt page) into the store as a new PNG. */
+  fun saveFromFile(source: File): String = save(Uri.fromFile(source))
+
   fun delete(fileName: String): Boolean = fileFor(fileName).delete()
 
   fun clear(): Boolean {

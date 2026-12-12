@@ -26,6 +26,12 @@ export interface SharedImagesResult {
   pages: ScanPage[]
   /** Empty unless nothing could be imported; user-facing copy otherwise. */
   error: string
+  /**
+   * '' for regular shares, 'vehicle_document' when the share arrived through
+   * the Documents activity-alias. Mixed queues without a single origin drain
+   * as '' (regular destination chooser).
+   */
+  destination: string
 }
 
 /** One OCR line with normalized top-left coordinates in [0, 1]. */
@@ -120,6 +126,14 @@ export declare class ReceiptScanner extends HybridObject {
    * directory. Used for vehicle documents. Resolves null on cancel.
    */
   takeVehicleDocumentPhoto(): Promise<string | null>
+
+  /**
+   * Copies one receipt-store page into the PocketQr directory (the vehicle
+   * document store) as a new PNG and resolves its file name, or null when
+   * the source page no longer exists. The receipt page itself is kept; JS
+   * deletes it once the adoption is saved.
+   */
+  adoptReceiptPageAsVehicleDocument(fileName: string): Promise<string | null>
 
   /** Absolute path for a PocketQr file name, for renderer Image loading. */
   pocketQrAbsolutePath(fileName: string): string

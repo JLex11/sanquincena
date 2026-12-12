@@ -93,7 +93,7 @@ final class HybridReceiptScanner: HybridReceiptScannerSpec {
 
   func takeSharedImages() throws -> any Promise<SharedImagesResult> {
     let promise = Promise___ReceiptScanner__SharedImagesResult.pending()
-    promise.resolve(result: SharedImagesResult(pages: [], error: ""))
+    promise.resolve(result: SharedImagesResult(pages: [], error: "", destination: ""))
     return promise
   }
 
@@ -188,6 +188,26 @@ final class HybridReceiptScanner: HybridReceiptScannerSpec {
       }
       self.coordinator = coordinator
       coordinator.takeVehicleDocumentPhoto(result: promise)
+    }
+    return promise
+  }
+
+  func adoptReceiptPageAsVehicleDocument(fileName: String) throws -> any Promise<Variant_NullType_String> {
+    let promise = Promise___ReceiptScanner__Variant_NullType_String_cxx.pending()
+    workQueue.async {
+      do {
+        let url = try self.store.fileURL(for: fileName)
+        guard FileManager.default.fileExists(atPath: url.path),
+          let image = UIImage(contentsOfFile: url.path)
+        else {
+          promise.resolve(result: .first(NullType()))
+          return
+        }
+        let adopted = try self.pocketQrStore.save(image: image)
+        promise.resolve(result: .second(adopted))
+      } catch {
+        promise.reject(error: error)
+      }
     }
     return promise
   }

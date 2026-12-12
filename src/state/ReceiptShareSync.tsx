@@ -2,6 +2,7 @@ import { ReceiptScanner } from 'app-receiptscanner'
 import { useNavigation } from 'nitro-ui-navigation'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import type { RootStackParamList, StackNavigationProp } from '../navigation/types'
+import { useActiveVehicle } from './financialSelectors'
 import { useReceipts } from './ReceiptStore'
 
 /**
@@ -26,6 +27,9 @@ export function ReceiptShareSync() {
   const mountedRef = useRef(true)
   const loadedRef = useRef(loaded)
   loadedRef.current = loaded
+  const vehicle = useActiveVehicle()
+  const vehicleRef = useRef(vehicle)
+  vehicleRef.current = vehicle
   const importRef = useRef(importSharedImages)
   importRef.current = importSharedImages
   const navigationRef = useRef(navigation)
@@ -46,8 +50,19 @@ export function ReceiptShareSync() {
     busyRef.current = true
     void (async () => {
       try {
-        const summary = await importRef.current()
+        // A single shared image with a registered vehicle waits for the
+        // destination chooser instead of going straight to OCR.
+        const summary = await importRef.current({
+          holdForDestination: vehicleRef.current !== undefined,
+        })
         if (!mountedRef.current) return
+        if (summary.heldItemId !== undefined) {
+          navigationRef.current.navigate('SharedImageDestinationSheet', {
+            itemId: summary.heldItemId,
+            preselectedDocument: summary.destination === 'vehicle_document',
+          })
+          return
+        }
         if (summary.added.length === 1) {
           const itemId = summary.added[0]
           if (itemId !== undefined) {

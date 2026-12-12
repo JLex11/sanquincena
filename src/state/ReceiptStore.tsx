@@ -49,6 +49,10 @@ export interface ReceiptAddSummary {
   duplicates: number
   /** User-facing copy when nothing could be imported. */
   error?: string
+  /** Shared-image destination preselected natively ('vehicle_document'), when any. */
+  destination?: string
+  /** Set when the single shared item was held for the destination chooser. */
+  heldItemId?: string
 }
 
 export interface ReceiptConfirmResult extends InboxConfirmResult {}
@@ -65,7 +69,7 @@ export interface ReceiptContextValue {
   pickImages: (maxImages: number) => Promise<ReceiptAddSummary>
   takePhoto: () => Promise<ReceiptAddSummary>
   pasteImage: () => Promise<ReceiptAddSummary>
-  importSharedImages: () => Promise<ReceiptAddSummary>
+  importSharedImages: (options?: { holdForDestination?: boolean }) => Promise<ReceiptAddSummary>
   confirm: (
     id: string,
     draft: MovementDraft,
@@ -84,6 +88,8 @@ export interface ReceiptContextValue {
   ignore: (id: string) => void
   undo: (id: string) => void
   retry: (id: string) => void
+  /** Releases a held shared image back to the receipt queue (destination chosen). */
+  releaseSharedDestination: (id: string) => void
   setAutoRegister: (enabled: boolean) => void
   setImageRetentionDays: (days: number) => void
   clearAll: () => void
@@ -225,6 +231,8 @@ export function nextQueuedReceipt(items: readonly ReceiptItem[]): ReceiptItem | 
   let next: ReceiptItem | undefined
   for (const item of items) {
     if (item.status !== 'queued') continue
+    // Held shared images wait for the destination chooser; never OCR them.
+    if (item.awaitingDestination === true) continue
     if (next === undefined || item.createdAtISO < next.createdAtISO) next = item
   }
   return next
@@ -620,7 +628,10 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
   }, [hasProcessingReceipts, loaded, processQueue])
 
   const addSession = useCallback(
-    (session: ScanSession, options?: { combine?: boolean }): ReceiptAddSummary => {
+    (
+      session: ScanSession,
+      options?: { combine?: boolean; holdForDestination?: boolean },
+    ): ReceiptAddSummary => {
       if (session.cancelled || session.pages.length === 0) {
         return { added: [], duplicates: 0 }
       }
@@ -667,6 +678,7 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
           status: 'queued',
           combined: combine,
           attempts: 0,
+          ...(options?.holdForDestination === true ? { awaitingDestination: true } : {}),
         }
         existingHashes.add(hash)
         next = [item, ...next]
@@ -715,22 +727,33 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
    * running through the normal OCR path, and each shared image becomes its own
    * receipt instead of being merged into one multi-page capture.
    */
-  const importSharedImages = useCallback(async (): Promise<ReceiptAddSummary> => {
-    if (!loaded) return { added: [], duplicates: 0 }
-    try {
-      const result = await scanner.takeSharedImages()
-      if (result.pages.length === 0) {
-        return { added: [], duplicates: 0, error: result.error || undefined }
+  const importSharedImages = useCallback(
+    async (options?: { holdForDestination?: boolean }): Promise<ReceiptAddSummary> => {
+      if (!loaded) return { added: [], duplicates: 0 }
+      try {
+        const result = await scanner.takeSharedImages()
+        if (result.pages.length === 0) {
+          return { added: [], duplicates: 0, error: result.error || undefined }
+        }
+        // Only a single shared image can become one vehicle document; batches
+        // keep the regular receipt flow untouched.
+        const hold = options?.holdForDestination === true && result.pages.length === 1
+        const summary = addSession(
+          { cancelled: false, source: 'share', pages: result.pages },
+          { combine: false, holdForDestination: hold },
+        )
+        return {
+          ...summary,
+          error: result.error || undefined,
+          destination: result.destination || undefined,
+          ...(hold && summary.added.length === 1 ? { heldItemId: summary.added[0] } : {}),
+        }
+      } catch {
+        return { added: [], duplicates: 0, error: 'No se pudo importar la imagen compartida.' }
       }
-      const summary = addSession(
-        { cancelled: false, source: 'share', pages: result.pages },
-        { combine: false },
-      )
-      return { ...summary, error: result.error || undefined }
-    } catch {
-      return { added: [], duplicates: 0, error: 'No se pudo importar la imagen compartida.' }
-    }
-  }, [addSession, loaded, scanner])
+    },
+    [addSession, loaded, scanner],
+  )
 
   const confirm = useCallback(
     (
@@ -926,6 +949,13 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
     [patchItem],
   )
 
+  const releaseSharedDestination = useCallback(
+    (id: string) => {
+      patchItem(id, { awaitingDestination: false })
+    },
+    [patchItem],
+  )
+
   const setAutoRegister = useCallback(
     (enabled: boolean) => {
       persist(itemsRef.current, { ...settingsRef.current, autoRegister: enabled })
@@ -985,6 +1015,7 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
       ignore,
       undo,
       retry,
+      releaseSharedDestination,
       setAutoRegister,
       setImageRetentionDays,
       clearAll,
@@ -1007,6 +1038,7 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
       ignore,
       undo,
       retry,
+      releaseSharedDestination,
       setAutoRegister,
       setImageRetentionDays,
       clearAll,

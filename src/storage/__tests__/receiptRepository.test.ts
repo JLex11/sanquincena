@@ -172,4 +172,22 @@ describe('receiptRepository', () => {
     expect(loaded.items[0]?.status).toBe('registered')
     expect(loaded.settings).toEqual({ autoRegister: false, imageRetentionDays: 14 })
   })
+
+  test('round-trips awaitingDestination and drops a non-boolean one', () => {
+    const store = createMemoryStore()
+    saveReceiptDocument(store, {
+      ...emptyReceiptDocument(),
+      items: [item({ awaitingDestination: true })],
+    })
+    expect(loadReceiptDocument(store).items[0]?.awaitingDestination).toBe(true)
+
+    const corrupt = createMemoryStore({
+      [RECEIPT_KEY]: JSON.stringify({
+        schemaVersion: RECEIPT_SCHEMA_VERSION,
+        items: [{ ...item(), awaitingDestination: 'yes' }],
+        settings: createDefaultReceiptSettings(),
+      }),
+    })
+    expect(loadReceiptDocument(corrupt).items).toEqual([])
+  })
 })

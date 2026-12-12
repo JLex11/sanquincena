@@ -29,6 +29,11 @@ export interface ReceiptItem {
   error?: string
   processedAtISO?: string
   resolvedAtISO?: string
+  /**
+   * True while a freshly shared image waits for its destination choice
+   * (receipt vs vehicle document). Held items never start OCR.
+   */
+  awaitingDestination?: boolean
 }
 
 export interface ReceiptSettings {
@@ -70,6 +75,8 @@ function isReceiptItem(value: unknown): value is ReceiptItem {
   if (!isStringArray(item.pageFileNames) || !isStringArray(item.thumbnailFileNames)) return false
   if (typeof item.contentHash !== 'string' || typeof item.combined !== 'boolean') return false
   if (typeof item.attempts !== 'number' || !Number.isFinite(item.attempts)) return false
+  if (item.awaitingDestination !== undefined && typeof item.awaitingDestination !== 'boolean')
+    return false
   if (item.analysis !== undefined) {
     if (item.analysis === null || typeof item.analysis !== 'object') return false
     const analysis = item.analysis as Record<string, unknown>

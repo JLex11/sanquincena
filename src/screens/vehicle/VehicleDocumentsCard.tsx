@@ -10,7 +10,7 @@ import type { PlanStackParamList, StackNavigationProp } from '../../navigation/t
 import { useTheme } from '../../theme/tokens'
 import { useVehiclePhotoImageState } from './useVehiclePhotoImage'
 
-const DOCUMENT_ICONS: Record<VehicleDocumentKind, IconName> = {
+export const VEHICLE_DOCUMENT_ICONS: Record<VehicleDocumentKind, IconName> = {
   soat: 'shield',
   tecno: 'wrench',
   tarjeta_propiedad: 'receipt',
@@ -66,7 +66,7 @@ function VehicleDocumentRow({
         style={{ background: colors.primaryContainer, cornerRadius: radii.full }}
       >
         <Icon
-          name={DOCUMENT_ICONS[kind]}
+          name={VEHICLE_DOCUMENT_ICONS[kind]}
           resizeMode="contain"
           layout={{ width: 20, height: 20 }}
           style={{ tintColor: colors.onPrimaryContainer }}

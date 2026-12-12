@@ -38,7 +38,7 @@ The floating bubble and its add-form sheets run in a dedicated `:quickadd` proce
 
 ## Share target (Android) — invariants
 
-Shared images (`ACTION_SEND`/`ACTION_SEND_MULTIPLE` `image/*`) are received by `MainActivity` and normalized in the main process — **do not move the intake to JS**. Full detail: [guides/share-target.md](.agents/guides/share-target.md).
+Shared images (`ACTION_SEND`/`ACTION_SEND_MULTIPLE` `image/*`) are received by `MainActivity` and normalized in the main process — **do not move the intake to JS**. The system sheet shows two entries: the regular one and the «SanQuincena · Documentos» activity-alias (`.ShareDocumentActivity` → `MainActivity`), which preselects the vehicle-document destination; a single shared image with a registered vehicle is held for the destination chooser instead of going straight to OCR. Full detail: [guides/share-target.md](.agents/guides/share-target.md).
 
 ## Argent (Android device control) — invariants
 

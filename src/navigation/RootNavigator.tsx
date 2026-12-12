@@ -245,6 +245,11 @@ const ComprobanteReviewScreen = deferredScreen(
     require('../screens/receipts/ComprobanteReviewScreen')
       .ComprobanteReviewScreen as DeferredScreenComponent,
 )
+const SharedImageDestinationSheet = deferredScreen(
+  () =>
+    require('../screens/receipts/SharedImageDestinationSheet')
+      .SharedImageDestinationSheet as DeferredScreenComponent,
+)
 const ComprobantesScreen = deferredScreen(
   () =>
     require('../screens/receipts/ComprobantesScreen').ComprobantesScreen as DeferredScreenComponent,
@@ -615,6 +620,11 @@ const RootNavigatorContent = memo(function RootNavigatorContent({
             sheetAllowedDetents: [1],
             sheetGrabberVisible: false,
           }}
+        />
+        <Root.Screen
+          name="SharedImageDestinationSheet"
+          component={SharedImageDestinationSheet}
+          options={{ ...sheetOptions, presentation: 'modal' }}
         />
         <Root.Screen
           name="MovimientoFormSheet"

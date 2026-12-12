@@ -78,6 +78,12 @@ object ReceiptShareBridge {
     }
 
     val appContext = context.applicationContext
+    val destination =
+      if (intent.component?.className == "${appContext.packageName}.ShareDocumentActivity") {
+        "vehicle_document"
+      } else {
+        ""
+      }
     executor.execute {
       val pages =
         try {
@@ -87,7 +93,7 @@ object ReceiptShareBridge {
           emptyList()
         }
       val error = if (pages.isEmpty()) NOTHING_IMPORTED else ""
-      persistPending(appContext, pages, error)
+      persistPending(appContext, pages, error, destination)
       notifyCallbacks()
     }
   }
@@ -173,7 +179,12 @@ object ReceiptShareBridge {
    * Appends freshly imported pages to the queue and publishes it atomically:
    * a share that arrives before the previous one is drained never loses images.
    */
-  private fun persistPending(context: Context, pages: List<ScanPage>, errorMessage: String) {
+  private fun persistPending(
+    context: Context,
+    pages: List<ScanPage>,
+    errorMessage: String,
+    destination: String,
+  ) {
     val file = pendingFile(context)
     val directory = file.parentFile
     if (directory == null || (!directory.isDirectory && !directory.mkdirs())) {
@@ -182,6 +193,11 @@ object ReceiptShareBridge {
     }
 
     val queued = readQueuedPages(file).toMutableList()
+    // A queue that already holds pages from a different origin drains as a
+    // regular share (""); only a single-origin queue keeps its destination.
+    // Computed before appending so `queued` still describes the old queue.
+    val finalDestination =
+      if (queued.isEmpty() || queuedDestination(file) == destination) destination else ""
     for (page in pages) queued.add(page.toJson())
     val overflow = (queued.size - MAX_QUEUED_PAGES).coerceAtLeast(0)
     val dropped = if (overflow > 0) queued.subList(0, overflow).toList() else emptyList()
@@ -190,6 +206,7 @@ object ReceiptShareBridge {
       JSONObject()
         .put("pages", JSONArray().apply { for (entry in kept) put(entry) })
         .put("error", if (kept.isEmpty()) errorMessage else "")
+        .put("destination", finalDestination)
 
     val temporary = File(directory, "${file.name}.tmp")
     try {
@@ -221,20 +238,22 @@ object ReceiptShareBridge {
 
   private fun drain(context: Context): SharedImagesResult {
     val file = pendingFile(context)
-    if (!file.isFile) return SharedImagesResult(pages = emptyArray(), error = "")
+    if (!file.isFile) return SharedImagesResult(pages = emptyArray(), error = "", destination = "")
 
     // The queue is removed after it is read. A crash in between can at most
     // re-deliver the same pages, and JS dedupes them by content hash.
     val raw = runCatching { file.readText(Charsets.UTF_8) }.getOrElse { "" }
     if (!file.delete()) Log.w(TAG, "No se pudo borrar la cola de comprobantes compartidos.")
-    if (raw.isBlank()) return SharedImagesResult(pages = emptyArray(), error = NOTHING_IMPORTED)
+    if (raw.isBlank()) {
+      return SharedImagesResult(pages = emptyArray(), error = NOTHING_IMPORTED, destination = "")
+    }
 
     val payload =
       try {
         JSONObject(raw)
       } catch (error: Throwable) {
         Log.w(TAG, "La cola de comprobantes compartidos estaba dañada.", error)
-        return SharedImagesResult(pages = emptyArray(), error = NOTHING_IMPORTED)
+        return SharedImagesResult(pages = emptyArray(), error = NOTHING_IMPORTED, destination = "")
       }
 
     val store = ReceiptImageStore(context)
@@ -247,7 +266,8 @@ object ReceiptShareBridge {
     }
     val error =
       if (pages.isEmpty()) payload.optString("error", "").ifBlank { NOTHING_IMPORTED } else ""
-    return SharedImagesResult(pages = pages.toTypedArray(), error = error)
+    val destination = payload.optString("destination", "")
+    return SharedImagesResult(pages = pages.toTypedArray(), error = error, destination = destination)
   }
 
   private fun readQueuedPages(file: File): List<JSONObject> {
@@ -259,6 +279,13 @@ object ReceiptShareBridge {
       array.optJSONObject(index)?.let { entries.add(it) }
     }
     return entries
+  }
+
+  /** Destination stored with the queued pages; "" when absent (legacy queues too). */
+  private fun queuedDestination(file: File): String {
+    if (!file.isFile) return ""
+    val raw = runCatching { file.readText(Charsets.UTF_8) }.getOrNull() ?: return ""
+    return runCatching { JSONObject(raw).optString("destination", "") }.getOrNull() ?: ""
   }
 
   private fun pendingFile(context: Context): File =

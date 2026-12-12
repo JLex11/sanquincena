@@ -59,6 +59,7 @@ export type RootStackParamList = {
   EscanearComprobante: undefined
   ComprobanteReview: { itemId: string }
   ComprobanteReviewSheet: { itemId: string }
+  SharedImageDestinationSheet: { itemId: string; preselectedDocument?: boolean }
   // Add forms live on the root stack so any tab can open them.
   MovimientoFormSheet: {
     ruleId?: string

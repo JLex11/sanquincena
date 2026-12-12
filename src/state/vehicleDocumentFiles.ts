@@ -36,6 +36,18 @@ export function supportsVehicleDocumentScanner(): boolean {
   }
 }
 
+/**
+ * Copies a receipt-store page (e.g. a freshly shared image held for its
+ * destination choice) into the vehicle document store and resolves the new
+ * file name, or null when the source page no longer exists. The receipt
+ * page is kept; delete it once the adoption is saved.
+ */
+export async function adoptVehicleDocumentFromReceiptPage(
+  fileName: string,
+): Promise<string | null> {
+  return scanner.adoptReceiptPageAsVehicleDocument(fileName)
+}
+
 /** Absolute path for renderer Image loading, or '' when unavailable/invalid. */
 export function vehicleDocumentAbsolutePath(fileName: string): string {
   return pocketQrAbsolutePath(fileName)

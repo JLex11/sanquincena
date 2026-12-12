@@ -44,6 +44,16 @@ describe('receipt OCR queue selection', () => {
     expect(nextQueuedReceipt(items)?.id).toBe('first')
   })
 
+  test('skips shared images held for the destination chooser', () => {
+    const held = {
+      ...item('held', 'queued', '2026-03-10T09:00:00.000Z'),
+      awaitingDestination: true,
+    }
+    const next = item('next', 'queued', '2026-03-10T10:00:00.000Z')
+    expect(nextQueuedReceipt([held, next])?.id).toBe('next')
+    expect(nextQueuedReceipt([held])).toBeUndefined()
+  })
+
   test('returns undefined when nothing is queued', () => {
     expect(nextQueuedReceipt([])).toBeUndefined()
     expect(
