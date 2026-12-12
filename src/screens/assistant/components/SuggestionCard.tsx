@@ -2,9 +2,10 @@ import { ScrollView, ScrollViewContent, Text, View, type ViewRef } from 'nitro-u
 import { type RefObject, useEffect, useState } from 'react'
 import { Icon } from '../../../assets/icons'
 import { Button } from '../../../components/ui'
-import type { ChatCandidate, ChatSlot } from '../../../domain/chat/types'
+import type { ChatCandidate } from '../../../domain/chat/types'
 import { formatCOP } from '../../../domain/format'
 import { useTheme } from '../../../theme/tokens'
+import { missingSlotCopy } from '../chatSessionCopy'
 import { ChatMovementCard } from './ChatMovementCard'
 import {
   amountScaleVariantAmounts,
@@ -16,6 +17,7 @@ import {
   type MovementCardPocketsInput,
   movementAlternatives,
   movementCardModel,
+  movementMetaLabel,
 } from './movementCard'
 
 export interface SuggestionCardProps {
@@ -45,21 +47,6 @@ export interface SuggestionCardProps {
   availableToSpend?: number
 }
 
-function getIncompleteHint(slot: ChatSlot | undefined): string {
-  switch (slot) {
-    case 'amount':
-      return 'Falta el monto para registrarlo'
-    case 'title':
-      return 'Falta el nombre para registrarlo'
-    case 'startDate':
-      return 'Falta la fecha para registrarlo'
-    case 'frequency':
-      return 'Falta la frecuencia para registrarlo'
-    default:
-      return 'Completa los datos para registrarlo'
-  }
-}
-
 /**
  * Compact live preview of the movement the current text would register.
  * Only the summary commits. Chips below it refine the draft without
@@ -82,7 +69,7 @@ export function SuggestionCard({
   availableToSpend,
 }: SuggestionCardProps) {
   const { colors, radii, spacing, typography } = useTheme()
-  const [duplicateArmed, setDuplicateArmed] = useState(false)
+  const [duplicateAction, setDuplicateAction] = useState<'primary' | 'registerOnly'>()
   const [amountArmed, setAmountArmed] = useState(false)
   const [internalSelectedAmount, setInternalSelectedAmount] = useState<number | undefined>(
     undefined,
@@ -91,8 +78,9 @@ export function SuggestionCard({
 
   // A candidate change disarms confirmations even when the amount and title match.
   const suggestionKey = candidateIdentity(candidate)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: changing candidate identity invalidates a prior confirmation.
   useEffect(() => {
-    setDuplicateArmed(false)
+    setDuplicateAction(undefined)
     setAmountArmed(false)
     setInternalSelectedAmount(undefined)
   }, [suggestionKey])
@@ -122,7 +110,7 @@ export function SuggestionCard({
       ? { ...selectedCandidate, draft: { ...selectedCandidate.draft, ambiguousAmount: false } }
       : selectedCandidate
 
-  const handleCommit = () => {
+  const handleCommit = (action: 'primary' | 'registerOnly') => {
     if (!canCommit) {
       onIncompletePress?.()
       return
@@ -135,43 +123,35 @@ export function SuggestionCard({
     }
     // Possible duplicates take a second explicit tap, like BankMessageCard:
     // the first tap only arms «Registrar de todos modos».
-    if (duplicate && !duplicateArmed) {
-      setDuplicateArmed(true)
+    if (duplicate && duplicateAction !== action) {
+      setDuplicateAction(action)
       return
     }
-    onCommit(explicitCandidate)
-  }
-  const handleCommitOnly = () => {
-    if (needsAmountPick) {
-      setAmountArmed(true)
-      return
-    }
-    if (duplicate && !duplicateArmed) {
-      setDuplicateArmed(true)
-      return
-    }
-    onCommitOnly?.(explicitCandidate)
+    if (action === 'registerOnly') onCommitOnly?.(explicitCandidate)
+    else onCommit(explicitCandidate)
   }
 
-  const onCardPress = canCommit ? handleCommit : onIncompletePress
+  const onCardPress = canCommit ? () => handleCommit('primary') : onIncompletePress
   const registerAndPay =
     selectedCandidate.intent === 'create_movement' &&
     selectedCandidate.registrationMode === 'register_and_pay'
+  const income = selectedCandidate.draft.kind === 'income'
+  const action = registerAndPay
+    ? income
+      ? 'Registrar y cobrar'
+      : 'Registrar y pagar'
+    : 'Registrar'
   const accessibilityLabel = canCommit
-    ? `${registerAndPay ? 'Registrar y pagar' : 'Registrar'} ${selectedCandidate.label}` +
-      (duplicateArmed ? '. Toca de nuevo para registrar de todos modos' : '')
+    ? `${action} ${selectedCandidate.label}` +
+      (duplicateAction === 'primary' ? '. Toca de nuevo para registrar de todos modos' : '')
     : onIncompletePress
       ? 'Completar registro'
       : undefined
 
   const isPaid = selectedCandidate.intent === 'mark_paid'
   const model = movementCardModel(selectedCandidate, todayISO, pockets)
-  const kind = selectedCandidate.draft.kind === 'expense' ? 'Gasto' : 'Ingreso'
-  const microLabel = isPaid
-    ? 'Pagar regla'
-    : [kind, model.kindAssumed ? 'asumido' : '', registerAndPay ? 'Registrar y pagar' : '']
-        .filter(Boolean)
-        .join(' · ')
+  const kind = income ? 'Ingreso' : 'Gasto'
+  const microLabel = isPaid ? 'Marcar como pagado' : registerAndPay ? `${kind} · ${action}` : kind
   const candidateWarning =
     canCommit && selectedCandidate.intent === 'create_movement'
       ? selectedCandidate.warning
@@ -199,18 +179,22 @@ export function SuggestionCard({
             ? 'frequency'
             : undefined)
   const hint = !canCommit
-    ? getIncompleteHint(firstMissing)
+    ? firstMissing
+      ? missingSlotCopy(firstMissing).title
+      : 'Completa los datos'
     : amountArmed && needsAmountPick
-      ? `Elige el monto: toca ${variantAmounts.map((amount) => formatCOP(amount)).join(' o ')} para registrarlo`
+      ? 'Elige el monto correcto'
       : undefined
   // Hint and warning truncate to one visual line in the compact card; keep
   // them in the spoken label so they are never lost to screen readers.
   const fullAccessibilityLabel =
-    [accessibilityLabel, hint, warning].filter(Boolean).join('. ') || undefined
+    [accessibilityLabel, movementMetaLabel(model.metaParts), hint, warning]
+      .filter(Boolean)
+      .join('. ') || undefined
   const showRegisterOnly = canCommit && registerAndPay && onCommitOnly !== undefined
   const showAmountChips = variantAmounts.length > 1
   const activeAmount = selectedCandidate.draft.amount
-  const executable = canCommit && !needsAmountPick && (!duplicate || duplicateArmed)
+  const executable = canCommit && !needsAmountPick && (!duplicate || duplicateAction === 'primary')
   const choices = movementAlternatives(selectedCandidate, alternatives)
   const showChoices = onSelectAlternative !== undefined && choices.length > 0
 
@@ -254,7 +238,7 @@ export function SuggestionCard({
         </View>
       }
       actions={
-        showChoices || showAmountChips || duplicateArmed || showRegisterOnly ? (
+        showChoices || showAmountChips || duplicateAction || showRegisterOnly ? (
           <>
             {showChoices ? (
               <View layout={{ width: '100%', gap: spacing.xs }}>
@@ -295,18 +279,22 @@ export function SuggestionCard({
                     onPress={() => {
                       setInternalSelectedAmount(amount)
                       onSelectedAmountChange?.(amount)
-                      setDuplicateArmed(false)
+                      setDuplicateAction(undefined)
                     }}
                   />
                 ))
               : null}
-            {duplicateArmed ? (
+            {duplicateAction ? (
               <Button
                 variant="secondary"
                 size="sm"
                 title="Registrar de todos modos"
-                accessibilityLabel="Registrar de todos modos, es un posible duplicado"
-                onPress={() => onCommit(explicitCandidate)}
+                accessibilityLabel={
+                  duplicateAction === 'registerOnly'
+                    ? 'Solo registrar de todos modos. Posible duplicado.'
+                    : 'Registrar de todos modos, es un posible duplicado'
+                }
+                onPress={() => handleCommit(duplicateAction)}
               />
             ) : null}
             {showRegisterOnly ? (
@@ -314,8 +302,8 @@ export function SuggestionCard({
                 variant="ghost"
                 size="sm"
                 title="Solo registrar"
-                accessibilityLabel={`Solo registrar ${selectedCandidate.label} sin pagar`}
-                onPress={handleCommitOnly}
+                accessibilityLabel={`Solo registrar ${selectedCandidate.label} ${income ? 'sin cobrar' : 'sin pagar'}`}
+                onPress={() => handleCommit('registerOnly')}
               />
             ) : null}
           </>

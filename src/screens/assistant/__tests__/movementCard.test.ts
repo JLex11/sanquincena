@@ -101,7 +101,7 @@ describe('movementCardModel', () => {
       TODAY,
       { pockets: [{ id: 'remunerated', name: 'Remunerado' }] },
     )
-    expect(model.metaParts.at(-1)).toEqual({ text: 'Remunerado', muted: false })
+    expect(model.metaParts.at(-1)).toEqual({ text: 'Remunerado', muted: false, assumed: false })
     expect(model.metaParts.map((part) => part.text)).not.toContain('asumido')
   })
 
@@ -123,7 +123,7 @@ describe('movementCardModel', () => {
   })
 })
 describe('movementMetaLabel', () => {
-  test('preserves all four fields and marks only inferred values after a round trip', () => {
+  test('preserves all four fields without showing their source after a round trip', () => {
     const model = movementCardModel(
       candidate({
         draft: draft({
@@ -140,13 +140,13 @@ describe('movementMetaLabel', () => {
       [{ id: 'operating', name: 'Operativa' }],
     )
     expect(movementMetaLabel(JSON.parse(JSON.stringify(model.metaParts)))).toBe(
-      'Comida · hoy* · única · Operativa*',
+      'Comida · hoy · única · Operativa',
     )
   })
 
   test('does not assume missing data and keeps a default frequency visible', () => {
     const model = movementCardModel(candidate({ draft: draft({ startDateISO: undefined }) }), TODAY)
-    expect(movementMetaLabel(model.metaParts)).toBe('Sin categoría · Sin fecha · única*')
+    expect(movementMetaLabel(model.metaParts)).toBe('Sin categoría · Sin fecha · única')
   })
 
   test('keeps old labels without inferring provenance from muted', () => {
@@ -178,8 +178,8 @@ describe('receiptTitle', () => {
       undo: { kind: 'register_and_pay' as const, ruleId: 'r1', occurrenceKey: 'r1:2026-12-05' },
     }
     expect(receiptTitle(registered, expense)).toBe('Gasto registrado')
-    expect(receiptTitle(registered, { ...expense, kindAssumed: true })).toBe('Gasto* registrado')
-    expect(receiptTitle(paid, income)).toBe('Ingreso registrado y pagado')
+    expect(receiptTitle(registered, { ...expense, kindAssumed: true })).toBe('Gasto registrado')
+    expect(receiptTitle(paid, income)).toBe('Ingreso recibido')
     expect(receiptTitle(paid)).toBe('Registrado y pagado')
     expect(receiptTitle(registered)).toBe('Registrado')
   })

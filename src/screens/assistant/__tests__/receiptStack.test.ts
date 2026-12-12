@@ -47,4 +47,31 @@ describe('receiptStack', () => {
     )
     expect(model.meta.startsWith('06 Dic')).toBe(true)
   })
+
+  test('respects the confirmed date and direction when the OCR had no observation', () => {
+    const model = receiptStackRowModel(
+      item({
+        status: 'registered',
+        analysis: {
+          status: 'review',
+          reason: 'multiple_transactions',
+          confidence: 0.2,
+          draft: {
+            title: 'Depósito',
+            pocketId: 'operating',
+            kind: 'income',
+            amount: 20000,
+            startDateISO: '2026-11-28',
+            frequency: 'once',
+            category: '',
+            provenance: { startDate: 'explicit', kind: 'explicit' },
+            ambiguousAmount: false,
+          },
+        },
+      }),
+      '2026-12-06',
+    )
+    expect(model.meta).toBe('28 Nov')
+    expect(model.amountIsIncome).toBe(true)
+  })
 })

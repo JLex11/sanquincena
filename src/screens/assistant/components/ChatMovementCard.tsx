@@ -107,8 +107,6 @@ export function ChatMovementCard({
   const titleColor = model.titleMuted ? colors.onSurfaceVariant : colors.onSurface
   const glyphColor = model.amountTone === 'positive' ? colors.primary : colors.tertiary
   const meta = movementMetaLabel(model.metaParts)
-  const hasAssumptions =
-    (tone === 'done' && model.kindAssumed) || model.metaParts.some((part) => part.assumed)
   const amountStyle = compact ? typography.headlineMd : typography.headlineLg
   const titleStyle = compact ? typography.titleMd : typography.titleLg
   const amount = (
@@ -168,11 +166,6 @@ export function ChatMovementCard({
             numberOfLines={compact ? 2 : undefined}
           >
             {meta}
-          </Text>
-        ) : null}
-        {hasAssumptions ? (
-          <Text color={colors.onSurfaceVariant} {...typography.labelSm}>
-            {compact ? '* Datos asumidos' : '* Datos asumidos al registrar'}
           </Text>
         ) : null}
         {hint ? (

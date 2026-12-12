@@ -2,7 +2,7 @@ import { Text, View } from 'nitro-ui-renderer'
 import { useEffect, useRef, useState } from 'react'
 import { Icon } from '../../../assets/icons'
 import { Badge, Button, Card, ToggleSwitch } from '../../../components/ui'
-import { formatCOP, formatSpanishDate } from '../../../domain/format'
+import { formatSpanishDate } from '../../../domain/format'
 import { matchCreditCardForObservation } from '../../../domain/inbox/cardMatch'
 import { matchPocketForObservation } from '../../../domain/inbox/pocketMatch'
 import type { EngineResult } from '../../../domain/inbox/types'
@@ -19,11 +19,14 @@ import {
 import { useTheme } from '../../../theme/tokens'
 import {
   accountLabel,
+  bankReviewState,
   cardPaymentEffectCopy,
   cardPurchaseEffectCopy,
   cashEffectCopy,
+  duplicateCopy,
   installmentsLabel,
   issuerLabel,
+  registerLabel,
   reviewCopy,
   typeLabel,
   unmatchedCardPaymentCopy,
@@ -42,14 +45,6 @@ function sourceIdFor(input: string): string {
     hash = (hash * 31 + input.charCodeAt(index)) | 0
   }
   return `assistant-bank-${Math.abs(hash)}`
-}
-
-function duplicateCopy(record: MovementRecord): string {
-  const origin =
-    record.sourceKind === 'receipt' ? 'desde un comprobante' : 'desde otro mensaje de la bandeja'
-  return `Este movimiento ya se registró ${origin} (${formatCOP(
-    Math.abs(record.amount),
-  )} · ${formatSpanishDate(record.occurredAtISO, 'short')}). Regístralo otra vez solo si es un movimiento distinto.`
 }
 
 /**
@@ -77,6 +72,7 @@ export function BankMessageCard({ result, input, onOpenSheet }: BankMessageCardP
         : undefined
 
   const [affectsCashOverride, setAffectsCashOverride] = useState<boolean | null>(null)
+  const [expanded, setExpanded] = useState(false)
   const [receipt, setReceipt] = useState<InboxReceipt | null>(null)
   const [duplicate, setDuplicate] = useState<MovementRecord | null>(null)
   const [error, setError] = useState('')
@@ -88,6 +84,7 @@ export function BankMessageCard({ result, input, onOpenSheet }: BankMessageCardP
   // biome-ignore lint/correctness/useExhaustiveDependencies: input is the reset trigger
   useEffect(() => {
     registered.current = false
+    setExpanded(false)
     setAffectsCashOverride(null)
     setReceipt(null)
     setDuplicate(null)
@@ -110,12 +107,12 @@ export function BankMessageCard({ result, input, onOpenSheet }: BankMessageCardP
       ? matchPocketForObservation(state.pockets, observation)
       : undefined
   const installmentsTotal = observation.installmentsCount ?? 1
-  const canConfirm =
-    (isCardPayment && matchedCard !== undefined) || (!isCardPayment && draft !== undefined)
+  const reviewState = bankReviewState(result, matchedCard !== undefined)
+  const canConfirm = reviewState === 'ready'
   const simple =
     canConfirm &&
     isSimpleBankPreview(result.status, observation, todayISO, state.anchorDateISO) &&
-    affectsCashOverride === null &&
+    !expanded &&
     receipt === null &&
     duplicate === null
   const income = observation.direction === 'income'
@@ -167,7 +164,7 @@ export function BankMessageCard({ result, input, onOpenSheet }: BankMessageCardP
   }
 
   const register = (allowDuplicate = false) => {
-    if (registered.current) return
+    if (registered.current || !canConfirm) return
     if (!isCardPayment && draft === undefined) return
     if (isCardPayment && matchedCard === undefined) return
     const details = movementDetails()
@@ -231,10 +228,12 @@ export function BankMessageCard({ result, input, onOpenSheet }: BankMessageCardP
             ? 'Ocurrió hoy. '
             : 'Usé la fecha de recepción de hoy. '
           : `Tu saldo inicial es del ${formatSpanishDate(state.anchorDateISO, 'medium')}. `
-  const cashCopy =
-    !affectsCash && defaultAffectsCash
-      ? 'Solo se guardará en el historial. Tu saldo no cambiará.'
-      : cashEffectCopy(observation.direction, affectsCash, matchedPocket?.name)
+  const cashCopy = cashEffectCopy(
+    observation.direction,
+    affectsCash,
+    observation.amount,
+    matchedPocket?.name,
+  )
 
   return (
     <Card variant="low" padding={spacing.sm} layout={{ gap: spacing.sm }}>
@@ -269,7 +268,7 @@ export function BankMessageCard({ result, input, onOpenSheet }: BankMessageCardP
             numberOfLines={2}
             layout={{ flex: 1 }}
           >
-            {issuer.toUpperCase()}
+            {issuer}
           </Text>
           <Text
             color={income ? colors.primary : colors.onSurface}
@@ -301,17 +300,20 @@ export function BankMessageCard({ result, input, onOpenSheet }: BankMessageCardP
         ) : null}
       </Card>
 
-      {result.status === 'review' &&
-      !(result.reason === 'card_payment' && matchedCard !== undefined) ? (
+      {result.status === 'review' && !(result.reason === 'card_payment' && canConfirm) ? (
         <Text
           color={colors.error}
           fontSize={typography.bodySm.fontSize}
           fontWeight={typography.bodySm.fontWeight}
           lineHeight={typography.bodySm.lineHeight}
         >
-          {result.reason === 'card_payment' && matchedCard === undefined
-            ? unmatchedCardPaymentCopy()
-            : reviewCopy(result.reason)}
+          {observation.currency !== 'COP'
+            ? reviewCopy('foreign_currency')
+            : reviewState === 'chooseAmount'
+              ? 'Elige el monto para continuar.'
+              : result.reason === 'card_payment' && matchedCard === undefined
+                ? unmatchedCardPaymentCopy()
+                : reviewCopy(result.reason)}
         </Text>
       ) : null}
 
@@ -363,19 +365,12 @@ export function BankMessageCard({ result, input, onOpenSheet }: BankMessageCardP
           </Text>
           {duplicate === null ? (
             <Button
-              title={
-                isCardPurchase && matchedCard !== undefined
-                  ? `Registrar en ${matchedCard.name} · ${installmentsLabel(installmentsTotal)}`
-                  : isCardPayment && matchedCard !== undefined
-                    ? affectsCash
-                      ? `Registrar pago a ${matchedCard.name}`
-                      : 'Registrar pago (historial)'
-                    : affectsCash
-                      ? income
-                        ? 'Registrar y sumar al saldo'
-                        : 'Registrar y descontar del saldo'
-                      : 'Registrar solo historial'
-              }
+              title={registerLabel(
+                observation.direction,
+                affectsCash,
+                isCardPurchase,
+                isCardPayment,
+              )}
               variant="primary"
               size="sm"
               fullWidth
@@ -407,32 +402,33 @@ export function BankMessageCard({ result, input, onOpenSheet }: BankMessageCardP
         </View>
       ) : null}
 
-      <View
-        layout={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-        }}
-      >
-        {simple ? (
+      {receipt === null ? (
+        <View
+          layout={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+          }}
+        >
+          {simple ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              title="Afecta tu saldo"
+              accessibilityLabel="Cambiar si afecta tu saldo"
+              onPress={() => setExpanded(true)}
+            />
+          ) : null}
           <Button
+            title={reviewState === 'chooseAmount' ? 'Elegir monto' : 'Editar datos'}
             variant="ghost"
             size="sm"
-            title="Afecta tu saldo"
-            accessibilityLabel="Cambiar si afecta tu saldo"
-            onPress={() => setAffectsCashOverride(affectsCash)}
+            onPress={onOpenSheet}
+            layout={{ alignSelf: 'flex-start' }}
           />
-        ) : null}
-        <Button
-          title="Editar en hoja"
-          variant="ghost"
-          size="sm"
-          accessibilityLabel="Editar mensaje en hoja"
-          onPress={onOpenSheet}
-          layout={{ alignSelf: 'flex-start' }}
-        />
-      </View>
+        </View>
+      ) : null}
     </Card>
   )
 }

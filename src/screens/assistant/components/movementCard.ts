@@ -25,9 +25,7 @@ function pocketList(
 }
 
 function metaPart(text: string, source?: SlotSource): MovementCardMetaPart {
-  return source === 'default' || source === 'history'
-    ? { text, muted: true, assumed: true }
-    : { text, muted: false }
+  return { text, muted: false, assumed: source !== 'explicit' }
 }
 
 function metaParts(
@@ -36,7 +34,11 @@ function metaParts(
   dateLabel: string,
   pocketName?: string,
 ): MovementCardMetaPart[] {
-  if (isPaid) return [metaPart('Pago programado'), metaPart(dateLabel)]
+  if (isPaid)
+    return [
+      metaPart('Pago programado', 'matched_rule'),
+      metaPart(dateLabel, draft.provenance.startDate),
+    ]
   const parts = [
     draft.category
       ? metaPart(draft.category, draft.provenance.category)
@@ -85,21 +87,20 @@ export function movementCardModel(
     title,
     titleMuted: isPaid ? candidate.ruleTitle.trim().length === 0 : !draft.title?.trim(),
     metaParts: metaParts(draft, isPaid, dateLabel, knownPocket?.name),
-    kindAssumed:
-      !isPaid && (draft.provenance.kind === 'default' || draft.provenance.kind === 'history'),
+    kindAssumed: !isPaid && draft.provenance.kind !== 'explicit',
   }
 }
 
-/** Older receipts may contain a separate «asumido» part. Keep their labels verbatim. */
 export function movementMetaLabel(parts: readonly MovementCardMetaPart[]): string {
-  return parts.map((part) => (part.assumed ? `${part.text}*` : part.text)).join(' · ')
+  return parts.map((part) => part.text).join(' · ')
 }
 
 export function receiptTitle(receipt: ChatReceipt, movement?: MovementCardModel): string {
   if (receipt.operation) return receipt.operation.label
-  const kind = `${movement?.amountTone === 'positive' ? 'Ingreso' : 'Gasto'}${movement?.kindAssumed ? '*' : ''}`
+  const kind = movement?.amountTone === 'positive' ? 'Ingreso' : 'Gasto'
   switch (receipt.undo.kind) {
     case 'register_and_pay':
+      if (movement?.amountTone === 'positive') return 'Ingreso recibido'
       return movement ? `${kind} registrado y pagado` : 'Registrado y pagado'
     case 'delete_rule':
       return movement ? `${kind} registrado` : 'Registrado'

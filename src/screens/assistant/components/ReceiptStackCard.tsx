@@ -138,7 +138,7 @@ function ReceiptStackRow({
   })
   useAccessibility(
     viewRef,
-    `${model.title}. ${model.amountLabel ?? model.statusLabel}. ${model.busy ? 'Leyendo comprobante.' : model.statusLabel}.`,
+    [model.title, model.amountLabel, model.statusLabel].filter(Boolean).join('. '),
     'button',
     true,
     false,
@@ -234,7 +234,7 @@ function ReceiptStackRow({
             numberOfLines={1}
             layout={{ flexShrink: 1 }}
           >
-            {model.busy ? 'Leyendo comprobante…' : model.statusLabel}
+            {model.statusLabel}
           </Text>
           {model.duplicate ? (
             <Text

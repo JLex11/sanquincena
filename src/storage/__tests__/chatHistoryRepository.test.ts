@@ -38,6 +38,7 @@ const MOVEMENT: MovementCardModel = {
   title: 'Almuerzo',
   titleMuted: false,
   metaParts: [
+    { text: 'Operativa', muted: false, assumed: false },
     { text: 'Comida', muted: false },
     { text: 'hoy', muted: true, assumed: true },
   ],

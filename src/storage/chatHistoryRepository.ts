@@ -211,7 +211,7 @@ function normalizeMovementCard(value: unknown): MovementCardModel | undefined {
     metaParts.push({
       text: part.text,
       muted: part.muted,
-      ...(part.assumed === true ? { assumed: true } : {}),
+      ...(typeof part.assumed === 'boolean' ? { assumed: part.assumed } : {}),
     })
   }
   return {

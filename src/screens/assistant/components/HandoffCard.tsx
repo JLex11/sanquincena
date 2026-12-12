@@ -111,9 +111,8 @@ export function HandoffCard({
   const to = destinations.find(
     (pocket) => pocket.id === (destinationPocketId ?? transfer?.prefill.to),
   )
-  const assumed = transfer?.fromAssumed || transfer?.prefill.from === undefined
   const canConfirm = transfer && to && amount !== undefined && amount > 0 && onConfirm
-  const direction = `${fromLabel}${assumed ? '*' : ''} → ${to?.name ?? 'Elige el destino'}`
+  const direction = `${fromLabel} → ${to?.name ?? 'Elige un destino'}`
   const detail = debt
     ? [
         debt.name,
@@ -159,11 +158,6 @@ export function HandoffCard({
           <Text {...typography.titleLg} color={colors.onSurface}>
             {direction}
           </Text>
-          {assumed ? (
-            <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
-              * Origen asumido
-            </Text>
-          ) : null}
           {destinations.length > 0 && onSelectDestination ? (
             <TransferDestinations
               pockets={destinations}

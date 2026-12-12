@@ -63,6 +63,13 @@ export function hasDuplicateWarning(candidate: ChatCandidate): boolean {
   return warning !== undefined && /ya existe|duplicad/i.test(warning)
 }
 
+/** Only an explicit scale choice resolves an ambiguous amount, even after a duplicate warning. */
+export function confirmationNeeded(candidate: ChatCandidate, duplicateApproved: boolean) {
+  if (candidate.intent === 'create_movement' && candidate.draft.ambiguousAmount) return 'ambiguous'
+  if (!duplicateApproved && hasDuplicateWarning(candidate)) return 'duplicate'
+  return undefined
+}
+
 /**
  * The two COP scales a bare ambiguous amount can mean («45» → $45.000 / $45),
  * preferred (×1000) scale first. Empty when the amount is not ambiguous.

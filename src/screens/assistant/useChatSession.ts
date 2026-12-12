@@ -52,7 +52,7 @@ import type { AssistantTurn, ChatHistoryBlock } from './chatSessionTypes'
 import {
   amountScaleVariantAmounts,
   type ChatCardFlight,
-  hasDuplicateWarning,
+  confirmationNeeded,
   candidateIdentity as suggestionKeyFor,
 } from './components/chatLayout'
 import { movementCardModel } from './components/movementCard'
@@ -175,28 +175,13 @@ export interface GateNotice {
   body: string
 }
 
-/** Why a candidate must not execute on a bare send, per independent gate. */
-function gateKindsFor(candidate: ChatCandidate): GateNotice['kind'][] {
-  const kinds: GateNotice['kind'][] = []
-  if (hasDuplicateWarning(candidate)) kinds.push('duplicate')
-  if (
-    candidate.intent === 'create_movement' &&
-    candidate.draft.ambiguousAmount &&
-    candidate.draft.amount !== undefined
-  ) {
-    kinds.push('ambiguous')
-  }
-  return kinds
-}
-
 /** A candidate carrying an explicit chip pick: amount is no longer ambiguous. */
 function applyAmountPick(candidate: ChatCandidate, pick: number): ChatCandidate {
   return { ...candidate, draft: { ...candidate.draft, amount: pick, ambiguousAmount: false } }
 }
 
-/** Identity of a gate arming: same text + candidate + kind cannot re-arm. */
-function gateKeyFor(text: string, candidate: ChatCandidate, kind: GateNotice['kind']): string {
-  return suggestionKeyFor(candidate) + '|' + text + '|' + kind
+function gateKeyFor(text: string, candidate: ChatCandidate): string {
+  return `${suggestionKeyFor(candidate)}|${text}`
 }
 
 /** Dock copy for a first bare-send tap stopped by a gate. */
@@ -205,22 +190,17 @@ function noticeForGate(kind: GateNotice['kind'], candidate: ChatCandidate): Gate
     return {
       kind,
       title: 'Posible duplicado',
-      body: 'Ya existe un movimiento igual. Toca Enviar de nuevo para registrarlo de todos modos.',
+      body: 'Si es otro movimiento, toca Enviar de nuevo.',
     }
   }
   const amounts = amountScaleVariantAmounts(candidate.draft)
-  const preferred = candidate.draft.amount ?? 0
   return {
     kind,
-    title: 'Monto ambiguo',
+    title: 'Confirma el monto',
     body:
       amounts.length > 1
-        ? 'Elige el monto en la tarjeta: ' +
-          amounts.map((amount) => formatCOP(amount)).join(' o ') +
-          '. Toca Enviar de nuevo para usar ' +
-          formatCOP(preferred) +
-          '.'
-        : 'Toca Enviar de nuevo para registrarlo de todos modos.',
+        ? `Elige ${amounts.map((amount) => formatCOP(amount)).join(' o ')}.`
+        : 'Escribe el monto completo en pesos.',
   }
 }
 
@@ -339,7 +319,7 @@ export function useChatSession(options?: {
   /** In-flight local inference text; editing the input invalidates it. */
   const localPendingTextRef = useRef<string | null>(null)
   const localPreviewRef = useRef<{ text: string; interpretation: Interpretation } | null>(null)
-  /** Gate keys already armed by a first bare-send tap (duplicate/ambiguous). */
+  /** Possible duplicates already shown on a first send. */
   const armedGateKeysRef = useRef<Set<string>>(new Set())
   /** Failed registrations that an error note can retry, by note turn id. */
   const retryByTurnRef = useRef<Map<string, { candidate: ChatCandidate; text: string }>>(new Map())
@@ -387,9 +367,7 @@ export function useChatSession(options?: {
     amountPicksRef.current = { ...amountPicksRef.current, [key]: amount }
     setAmountPicks(amountPicksRef.current)
     setGateNotice(null)
-    for (const armedKey of [...armedGateKeysRef.current]) {
-      if (armedKey.endsWith('|ambiguous')) armedGateKeysRef.current.delete(armedKey)
-    }
+    armedGateKeysRef.current.clear()
   }, [])
 
   const amountPickFor = useCallback(
@@ -808,7 +786,7 @@ export function useChatSession(options?: {
         appendNote({
           tone: 'warning',
           title: 'Otra moneda',
-          body: 'Esto parece una cantidad en otra moneda y SanQuincena registra en COP. Escríbelo en pesos colombianos para registrarlo.',
+          body: 'Escribe el monto en pesos colombianos.',
         })
         focusInput()
         return
@@ -820,27 +798,16 @@ export function useChatSession(options?: {
           ? applyAmountPick(item, pick)
           : item
       })
-      const gatedItem = pickedItems.find((item) =>
-        gateKindsFor(item).some(
-          (kind) => !armedGateKeysRef.current.has(gateKeyFor(text, item, kind)),
-        ),
-      )
-      if (gatedItem !== undefined) {
-        const kind =
-          gateKindsFor(gatedItem).find(
-            (candidateKind) =>
-              !armedGateKeysRef.current.has(gateKeyFor(text, gatedItem, candidateKind)),
-          ) ?? 'duplicate'
-        armedGateKeysRef.current.add(gateKeyFor(text, gatedItem, kind))
-        setGateNotice(noticeForGate(kind, gatedItem))
+      for (const item of pickedItems) {
+        const key = gateKeyFor(text, item)
+        const kind = confirmationNeeded(item, armedGateKeysRef.current.has(key))
+        if (!kind) continue
+        if (kind === 'duplicate') armedGateKeysRef.current.add(key)
+        setGateNotice(noticeForGate(kind, item))
         focusInput()
         return
       }
-      for (const item of pickedItems) {
-        for (const kind of gateKindsFor(item)) {
-          armedGateKeysRef.current.delete(gateKeyFor(text, item, kind))
-        }
-      }
+      armedGateKeysRef.current.clear()
       setGateNotice(null)
       if (text !== '') committedTextRef.current = text
 
@@ -854,12 +821,7 @@ export function useChatSession(options?: {
       }
 
       let anySucceeded = false
-      for (const item of candidates) {
-        const pick = amountPicksRef.current[suggestionKeyFor(item)]
-        const picked =
-          pick !== undefined && item.intent === 'create_movement'
-            ? applyAmountPick(item, pick)
-            : item
+      for (const picked of pickedItems) {
         const effective: ChatCandidate =
           options?.registerOnly && picked.intent === 'create_movement'
             ? { ...picked, registrationMode: 'register' }
@@ -920,6 +882,7 @@ export function useChatSession(options?: {
 
       setTurns((prev) => [...prev, ...nextTurns].slice(-MAX_CONVERSATION_TURNS))
       if (anySucceeded) {
+        amountPicksRef.current = {}
         setRawInput('')
         setInterpretation(null)
         setLocalPreviewState(null)
@@ -976,7 +939,7 @@ export function useChatSession(options?: {
           kind: 'note',
           tone: 'warning',
           title: 'Otra moneda',
-          body: 'Esto parece una cantidad en otra moneda y SanQuincena registra en COP. Escríbelo en pesos colombianos para registrarlo.',
+          body: 'Escribe el monto en pesos colombianos.',
         }))
         focusInput()
       }
@@ -1083,21 +1046,17 @@ export function useChatSession(options?: {
 
       const executableChosen: ChatCandidate = chosenReady
 
-      // The card arms these gates itself; the bare send arrow must too.
-      // Duplicate and amount are independent gates: each arms separately.
+      // The card confirms duplicate actions itself. Sending never chooses a scale.
       if (candidate === undefined) {
-        for (const kind of gateKindsFor(executableChosen)) {
-          const key = gateKeyFor(text, executableChosen, kind)
-          if (!armedGateKeysRef.current.has(key)) {
-            armedGateKeysRef.current.add(key)
-            setGateNotice(noticeForGate(kind, executableChosen))
-            focusInput()
-            return
-          }
+        const key = gateKeyFor(text, executableChosen)
+        const kind = confirmationNeeded(executableChosen, armedGateKeysRef.current.has(key))
+        if (kind) {
+          if (kind === 'duplicate') armedGateKeysRef.current.add(key)
+          setGateNotice(noticeForGate(kind, executableChosen))
+          focusInput()
+          return
         }
-        for (const kind of gateKindsFor(executableChosen)) {
-          armedGateKeysRef.current.delete(gateKeyFor(text, executableChosen, kind))
-        }
+        armedGateKeysRef.current.delete(key)
       }
       setGateNotice(null)
       committedTextRef.current = text
@@ -1424,7 +1383,7 @@ export function useChatSession(options?: {
         appendNote({
           tone: 'warning',
           title: 'Falta el monto',
-          body: 'Indica cuánto quieres transferir e inténtalo de nuevo.',
+          body: 'Indica cuánto quieres transferir.',
         })
         return
       }
@@ -1434,8 +1393,8 @@ export function useChatSession(options?: {
       if (prefill.to === undefined) {
         appendNote({
           tone: 'warning',
-          title: 'Falta el bolsillo destino',
-          body: 'Elige el bolsillo de destino o abre el formulario para completar la transferencia.',
+          title: 'Falta el destino',
+          body: 'Elige el bolsillo que recibirá el dinero.',
         })
         return
       }
@@ -1445,7 +1404,7 @@ export function useChatSession(options?: {
         appendNote({
           tone: 'warning',
           title: 'Elige otro destino',
-          body: 'El bolsillo destino debe ser distinto al de origen.',
+          body: 'Elige un bolsillo distinto al de origen.',
         })
         return
       }

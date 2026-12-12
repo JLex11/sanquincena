@@ -1,6 +1,6 @@
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import type { ReceiptItem } from '../../storage/receiptRepository'
-import { receiptSourceLabel, receiptStatusLabel } from '../receipts/receiptCopy'
+import { receiptStatusLabel } from '../receipts/receiptCopy'
 
 export interface ReceiptStackSummary {
   total: number
@@ -95,21 +95,18 @@ export function receiptStackRowModel(item: ReceiptItem, todayISO?: string): Rece
   const draft =
     analysis?.status === 'accepted' || analysis?.status === 'review' ? analysis.draft : undefined
   const amount = observation?.amount ?? draft?.amount
-  const dateISO = observation?.occurredAtISO ?? todayISO ?? item.createdAtISO.slice(0, 10)
+  const dateISO =
+    draft?.startDateISO ?? observation?.occurredAtISO ?? todayISO ?? item.createdAtISO.slice(0, 10)
   const pages = item.pageFileNames.length
   const busy = item.status === 'queued' || item.status === 'processing'
-  const meta = [
-    formatSpanishDate(dateISO, 'short'),
-    receiptSourceLabel(item.source),
-    pages > 1 ? `${pages} páginas` : undefined,
-  ]
+  const meta = [formatSpanishDate(dateISO, 'short'), pages > 1 ? `${pages} páginas` : undefined]
     .filter((value): value is string => value !== undefined)
     .join(' · ')
 
   return {
     title: draft?.title ?? observation?.merchant ?? 'Comprobante',
     ...(amount !== undefined && !busy ? { amountLabel: formatCOP(amount) } : {}),
-    amountIsIncome: observation?.direction === 'income',
+    amountIsIncome: (draft?.kind ?? observation?.direction) === 'income',
     meta,
     statusLabel: receiptStatusLabel(item.status),
     busy,

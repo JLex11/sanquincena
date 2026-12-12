@@ -3,11 +3,12 @@ import type { DraftCandidate, MovementDraft } from '../../../domain/chat/types'
 import {
   amountScaleVariantAmounts,
   applyAmountVariantSelections,
-  candidateIdentity,
-  carouselEdges,
   CHAT_INPUT_LINE_HEIGHT,
   CHAT_INPUT_MAX_LINES,
+  candidateIdentity,
+  carouselEdges,
   composerInputHeight,
+  confirmationNeeded,
   estimateComposerLines,
   findNewSavedRule,
   hasDuplicateWarning,
@@ -74,6 +75,16 @@ describe('amountScaleVariantAmounts', () => {
 })
 
 describe('hasDuplicateWarning', () => {
+  test('a second send cannot choose a scale, including when a duplicate is also flagged', () => {
+    const ambiguous = candidate({ draft: draft({ amount: 45000, ambiguousAmount: true }) })
+    expect(confirmationNeeded(ambiguous, false)).toBe('ambiguous')
+    expect(confirmationNeeded(ambiguous, true)).toBe('ambiguous')
+    const warning = 'Ya existe un gasto igual'
+    expect(confirmationNeeded({ ...ambiguous, warning }, true)).toBe('ambiguous')
+    expect(confirmationNeeded(candidate({ warning }), false)).toBe('duplicate')
+    expect(confirmationNeeded(candidate({ warning }), true)).toBeUndefined()
+    expect(confirmationNeeded(candidate(), false)).toBeUndefined()
+  })
   test('detects duplicate warnings on movement candidates', () => {
     expect(
       hasDuplicateWarning(candidate({ warning: 'Ya existe «Almuerzo» con ese monto y fecha.' })),

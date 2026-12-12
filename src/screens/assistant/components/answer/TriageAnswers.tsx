@@ -129,11 +129,7 @@ const ReceiptRow = memo(function ReceiptRow({
   const { colors, radii, spacing } = useTheme()
   const image = useReceiptImage(row.thumbnailFileName)
   const busy = row.status === 'processing' || row.status === 'queued'
-  const label = busy
-    ? 'En proceso'
-    : row.confidence === undefined
-      ? 'Por revisar'
-      : `OCR ${Math.round(row.confidence * 100)} %`
+  const label = busy ? 'En proceso' : row.status === 'failed' ? 'No se pudo leer' : 'Por revisar'
   return (
     <View layout={{ flexDirection: 'row', gap: spacing.md }}>
       <View
@@ -158,11 +154,7 @@ const ReceiptRow = memo(function ReceiptRow({
         )}
       </View>
       <View layout={{ flex: 1 }}>
-        <RowFacts
-          row={row}
-          status={label}
-          tone={busy ? 'neutral' : row.confidence !== undefined ? 'primary' : 'warning'}
-        />
+        <RowFacts row={row} status={label} tone={busy ? 'neutral' : 'warning'} />
         {!busy && onOpen ? (
           <Button
             variant="ghost"

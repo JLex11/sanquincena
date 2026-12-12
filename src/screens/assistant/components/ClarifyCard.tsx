@@ -32,14 +32,9 @@ export function ClarifyCard({
   return (
     <Card variant="low" padding={spacing.sm} layout={{ gap: spacing.sm }}>
       {summary ? (
-        <View layout={{ gap: spacing.xxs }}>
-          <Text {...typography.labelMd} color={colors.primary}>
-            YA ENTENDÍ
-          </Text>
-          <Text {...typography.titleLg} color={colors.onSurface}>
-            {summary}
-          </Text>
-        </View>
+        <Text {...typography.titleLg} color={colors.onSurface}>
+          {summary}
+        </Text>
       ) : null}
       <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
         <Text {...typography.titleMd} color={colors.onSurface} layout={{ flex: 1 }}>
@@ -75,7 +70,7 @@ export function ClarifyCard({
               variant="tonal"
               size="sm"
               title={option.label}
-              accessibilityLabel={`Completar ${title}: ${option.label}`}
+              accessibilityLabel={`${title}. Elegir ${option.label}`}
               onPress={() => onPickOption(slot, option)}
             />
           ))}
@@ -90,14 +85,7 @@ export function ClarifyCard({
             color={colors.onSurfaceVariant}
           >{`+${remaining} ${remaining === 1 ? 'dato' : 'datos'} más`}</Text>
         ) : null}
-        <Button
-          variant="ghost"
-          size="sm"
-          title={
-            summary && remaining <= 0 ? 'Abrir formulario con estos datos' : 'Abrir formulario'
-          }
-          onPress={onOpenForm}
-        />
+        <Button variant="ghost" size="sm" title="Abrir formulario" onPress={onOpenForm} />
       </View>
     </Card>
   )

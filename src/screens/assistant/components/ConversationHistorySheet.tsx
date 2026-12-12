@@ -148,7 +148,7 @@ export function ConversationHistorySheet() {
   return (
     <SheetFormLayout
       title="Historial"
-      subtitle={empty ? 'Sin conversaciones guardadas.' : historyCountLabel(entries.length)}
+      subtitle={empty ? undefined : historyCountLabel(entries.length)}
       onClose={() => navigation.goBack()}
       closeLabel="Cerrar historial"
       footerPlacement="fixed"
@@ -169,7 +169,7 @@ export function ConversationHistorySheet() {
                 title="Confirmar borrado"
                 accessibilityLabel="Confirmar borrado de todo el historial"
                 onPress={handleConfirmClear}
-                layout={{ flex: 1 }}
+                layout={{ flex: 1.5 }}
               />
             </View>
           ) : (

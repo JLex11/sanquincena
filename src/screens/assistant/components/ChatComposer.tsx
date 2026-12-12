@@ -353,7 +353,7 @@ export function ChatComposer({
   })
   useAccessibility(
     sendRef,
-    busy ? 'Analizando con el modelo local' : 'Enviar mensaje',
+    busy ? 'Leyendo mensaje' : 'Enviar mensaje',
     'button',
     !sendDisabled && !busy,
     false,
@@ -469,6 +469,15 @@ export function ChatComposer({
         </Text>
       ) : null}
 
+      {showBusy ? (
+        <Text
+          color={colors.onSurfaceVariant}
+          {...typography.bodySm}
+          layout={{ paddingHorizontal: spacing.sm }}
+        >
+          Interpretando…
+        </Text>
+      ) : null}
       <View
         layout={{
           minHeight: 56,
