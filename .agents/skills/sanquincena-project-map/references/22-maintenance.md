@@ -11,6 +11,6 @@ Actualiza `project-map.md` en el mismo cambio cuando:
 - descubras una trampa nueva (síntoma → causa → solución);
 - cambies la estrategia de pruebas, el build o el flujo de agentes.
 
-Mantén el mapa como **índice**: los detalles de UI van en `design-system.md`, los de parches en
+Mantén el mapa como **índice**: los detalles de UI van en el índice `design-system.md` y su carpeta `design-system/`, los de parches en
 `docs/patches.md` y las reglas de convivencia en `AGENTS.md`. Si este documento y el código
 difieren, corrige el documento en el mismo PR.

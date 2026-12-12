@@ -7,7 +7,7 @@ description: Locate SanQuincena files, routes, store actions, domain glossary, i
 
 > Lee solo la(s) referencia(s) de tu área. No cargues todo el mapa: son ~258 KB pensados para consulta por sección, no para pegarse enteros en contexto.
 > **Fuente de verdad:** el código y las pruebas. Este índice solo orienta; si algo no coincide, gana el código.
-> **Documentos hermanos:** [AGENTS.md](../../../AGENTS.md) (reglas), [design-system.md](../../design-system.md) (UI y tokens), [motion.md](../../motion.md) (animaciones), [docs/patches.md](../../../docs/patches.md) (parches NitroUI), [README.md](../../../README.md) (producto).
+> **Documentos hermanos:** [AGENTS.md](../../../AGENTS.md) (reglas), [design-system.md](../../design-system.md) (índice UI/tokens; detalle en `design-system/`), [motion.md](../../motion.md) (animaciones), [docs/patches.md](../../../docs/patches.md) (parches NitroUI), [README.md](../../../README.md) (producto).
 
 ## Lee solo lo que necesitas
 
@@ -33,4 +33,4 @@ No cargues todas: cada referencia es independiente y varias rondan las 15–35 K
 
 ## Mantenimiento
 
-Actualiza la referencia correspondiente en el mismo cambio cuando muevas rutas, pantallas, primitivas o acciones del store, o descubras una trampa nueva. El antiguo `.agents/project-map.md` quedó como stub índice que apunta aquí; los detalles de UI van en `design-system.md`, los de parches en `docs/patches.md` y las reglas en `AGENTS.md`.
+Actualiza la referencia correspondiente en el mismo cambio cuando muevas rutas, pantallas, primitivas o acciones del store, o descubras una trampa nueva. El antiguo `.agents/project-map.md` quedó como stub índice que apunta aquí; los detalles de UI van en el índice `design-system.md` y su carpeta `design-system/` (01–05), los de parches en `docs/patches.md` y las reglas en `AGENTS.md`.

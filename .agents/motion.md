@@ -1,7 +1,7 @@
 # Animaciones — guía del proyecto
 
 > Cómo se mueve SanQuincena y cómo agregar movimiento nuevo sin romper el sistema.
-> Documentos hermanos: [design-system.md](design-system.md) (tokens y componentes),
+> Documentos hermanos: [design-system.md](design-system.md) (índice del DS; detalle en `design-system/01–05`),
 > [project-map.md](project-map.md) (rutas de código). La fuente de verdad siempre es el código.
 
 ## 1. Principios
