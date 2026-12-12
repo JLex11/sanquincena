@@ -525,13 +525,13 @@ function CalendarDay({
   date,
   selected,
   currentMonth,
-  event,
+  events,
   onSelect,
 }: {
   date: string | null
   selected: boolean
   currentMonth: boolean
-  event?: CalendarEvent
+  events?: readonly CalendarEvent[]
   onSelect: (date: string) => void
 }) {
   const { colors, radii, typography } = useTheme()
@@ -542,16 +542,18 @@ function CalendarDay({
     enabled: date !== null,
     onPress: press,
   })
+  const eventNames = events?.map((event) => event.name).join(' y ')
   useAccessibility(
     viewRef,
     date
-      ? `${formatSpanishDate(date)}${event ? `, ${event.name}` : ''}, ${selected ? 'seleccionado' : 'elegir fecha'}`
+      ? `${formatSpanishDate(date)}${eventNames ? `, ${eventNames}` : ''}, ${selected ? 'seleccionado' : 'elegir fecha'}`
       : undefined,
     'button',
     date !== null,
     selected,
     press,
   )
+  const hasEvent = eventNames !== undefined && eventNames.length > 0
   const eventDotColor = selected ? colors.onPrimary : currentMonth ? colors.primary : colors.outline
   return (
     <View
@@ -576,7 +578,7 @@ function CalendarDay({
           >
             {String(Number(date.slice(8, 10)))}
           </Text>
-          {event ? (
+          {hasEvent ? (
             <View
               layout={{
                 position: 'absolute',
@@ -600,7 +602,7 @@ function CalendarDay({
 
 type SuggestionListTypes = { chip: CalendarSuggestion }
 
-/** Alto base del rail; escala con la fuente del sistema, como los demás chips. */
+/** Alto fijo del rail: el Button sm ya mide 44 y así el sheet no crece con la fuente. */
 const SUGGESTION_RAIL_HEIGHT = 44
 
 function CalendarSuggestionRail({
@@ -612,20 +614,19 @@ function CalendarSuggestionRail({
   selected: string
   onSelect: (date: string) => void
 }) {
-  const { fontScale, spacing } = useTheme()
+  const { spacing } = useTheme()
   const suggestions = useMemo(() => calendarSuggestions(month), [month])
   const [dataSource] = useState(() => createListDataSource<SuggestionListTypes>())
-  const railHeight = Math.ceil(SUGGESTION_RAIL_HEIGHT * (fontScale > 0 ? fontScale : 1))
 
   const items = useMemo<ListItem<SuggestionListTypes, 'chip'>[]>(
     () =>
       suggestions.map((chip) => ({
         key: chip.key,
         type: 'chip',
-        height: railHeight,
+        height: SUGGESTION_RAIL_HEIGHT,
         data: chip,
       })),
-    [suggestions, railHeight],
+    [suggestions],
   )
 
   useLayoutEffect(() => {
@@ -648,7 +649,7 @@ function CalendarSuggestionRail({
               title={item.data.label}
               size="sm"
               variant={active ? 'tonal' : 'secondary'}
-              accessibilityLabel={`${item.data.label}, ${formatSpanishDate(item.data.dateISO)}${active ? ', seleccionado' : ''}. Elegir fecha`}
+              accessibilityLabel={`${item.data.accessibilityLabel}, ${formatSpanishDate(item.data.dateISO)}${active ? ', seleccionado' : ''}. Elegir fecha`}
               onPress={() => onSelect(item.data.dateISO)}
             />
           </View>
@@ -666,7 +667,7 @@ function CalendarSuggestionRail({
       showsVerticalScrollIndicator={false}
       dataSource={dataSource}
       renderers={renderers}
-      layout={{ flex: 0, flexShrink: 0, width: '100%', height: railHeight }}
+      layout={{ flex: 0, flexShrink: 0, width: '100%', height: SUGGESTION_RAIL_HEIGHT }}
     />
   )
 }
@@ -689,11 +690,13 @@ export function MovementCalendar({
   const [month, setMonth] = useState(value.slice(0, 7))
   const dates = calendarDays(month)
   const eventsByDate = useMemo(() => {
-    if (!showQuickDays) return new Map<string, CalendarEvent>()
-    const map = new Map<string, CalendarEvent>()
+    if (!showQuickDays) return new Map<string, CalendarEvent[]>()
+    const map = new Map<string, CalendarEvent[]>()
     for (const monthISO of [shiftCalendarMonth(month, -1), month, shiftCalendarMonth(month, 1)]) {
       for (const event of calendarEventsForMonth(monthISO)) {
-        map.set(event.dateISO, event)
+        const current = map.get(event.dateISO)
+        if (current === undefined) map.set(event.dateISO, [event])
+        else current.push(event)
       }
     }
     return map
@@ -707,7 +710,7 @@ export function MovementCalendar({
     }
   }
   const monthLabel = formatSpanishDate(`${month}-01`, 'monthYear')
-  const selectedEvent = eventsByDate.get(selected)
+  const selectedEvents = eventsByDate.get(selected) ?? []
   return (
     <View layout={{ gap: spacing.lg }}>
       <View
@@ -730,15 +733,15 @@ export function MovementCalendar({
         >
           {formatSpanishDate(selected)}
         </Text>
-        {selectedEvent ? (
+        {selectedEvents.length > 0 ? (
           <Text
             color={colors.onPrimaryContainer}
             fontSize={typography.bodySm.fontSize}
             lineHeight={typography.bodySm.lineHeight}
             fontWeight={typography.bodySm.fontWeight}
-            numberOfLines={1}
+            numberOfLines={2}
           >
-            {selectedEvent.name}
+            {selectedEvents.map((event) => event.name).join(' y ')}
           </Text>
         ) : null}
       </View>
@@ -809,7 +812,7 @@ export function MovementCalendar({
                 date={date}
                 selected={date === selected}
                 currentMonth={date?.slice(0, 7) === month}
-                event={date ? eventsByDate.get(date) : undefined}
+                events={date ? eventsByDate.get(date) : undefined}
                 onSelect={choose}
               />
             ))}
