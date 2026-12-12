@@ -11,7 +11,7 @@
 | Afirmación | Estado real |
 | --- | --- |
 | WCAG AA: etiqueta en español + rol + estado en todo control | **Parcial.** Depende de la primitiva y de que el llamante pase etiqueta (ver tabla y trampas). |
-| Acciones ≥ 44×44 | **Parcial.** Hay excepciones existentes que no se reducen más: segmento y cierre de sheet (38). |
+| Acciones ≥ 44×44 | **Parcial.** Hay excepciones existentes que no se reducen más: segmento y cierre de sheet (38) y toggles de desglose en card (Hoy 32, «Me deben» 36). |
 | El color nunca es la única señal: texto, signo o ícono acompañan | **Afirmado en §1 viejo.** Sin auditoría de contraste por pantalla en este documento: los pares AA viven en los tokens de color (ver [01](01-foundations.md)); no se re-verifica aquí par a par. |
 | `warning` como texto no cumple AA en claro | **Vigente como regla** (§2.1 viejo): texto de advertencia con `onWarningContainer`/`onSurface`, nunca `warning`. |
 

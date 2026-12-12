@@ -1,7 +1,7 @@
 import { TapGestureRecognizer, Text, View, type ViewRef } from 'nitro-ui-renderer'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../assets/icons'
-import { AvatarBadge, Badge, Card, EnteringView } from '../../components/ui'
+import { AnimatedHeight, AvatarBadge, Badge, Card, EnteringView } from '../../components/ui'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { useDisclosureChevron } from '../../components/ui/useDisclosureChevron'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
@@ -151,9 +151,14 @@ export const ReceivableGroupCard = memo(function ReceivableGroupCard({
   const { colors, radii, spacing, typography, fonts } = useTheme()
   const chevronRef = useRef<ViewRef | null>(null)
   const [expanded, setExpanded] = useState(false)
+  const [breakdownMounted, setBreakdownMounted] = useState(false)
 
   const displayName = group.debtor ? group.debtor : 'Sin nombre'
-  const toggle = useCallback(() => setExpanded((prev) => !prev), [])
+  const toggle = useCallback(() => {
+    const next = !expanded
+    setExpanded(next)
+    if (next) setBreakdownMounted(true)
+  }, [expanded])
   const { viewRef, gestureRecognizers } = usePressFeedback({
     onPress: toggle,
     pressedScale: 0.99,
@@ -184,6 +189,16 @@ export const ReceivableGroupCard = memo(function ReceivableGroupCard({
     toggle,
   )
 
+  // Deterministic from tokens (§4.7): top spacing travels inside the animated
+  // height, rows are single-line (title + meta) and dividers/gaps are fixed.
+  // Keep in sync with ReceivableBreakdownRow layout.
+  const rowHeight =
+    typography.titleMd.lineHeight + spacing.xxs + typography.bodySm.lineHeight + spacing.xs * 2
+  const breakdownHeight =
+    spacing.sm +
+    group.receivables.length * rowHeight +
+    Math.max(0, group.receivables.length - 1) * (1 + spacing.sm)
+
   const subtitle =
     group.heroKind === 'collected'
       ? 'Cobrado'
@@ -196,7 +211,7 @@ export const ReceivableGroupCard = memo(function ReceivableGroupCard({
       <View layout={{ gap: spacing.sm }}>
         <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
           <AvatarBadge name={group.debtor} size={40} />
-          <View layout={{ flex: 1 }}>
+          <View layout={{ flex: 1, gap: spacing.xxs }}>
             <Text
               color={colors.onSurface}
               fontSize={typography.headlineMd.fontSize}
@@ -206,6 +221,14 @@ export const ReceivableGroupCard = memo(function ReceivableGroupCard({
               layout={{ flexShrink: 1 }}
             >
               {displayName}
+            </Text>
+            <Text
+              color={colors.onSurfaceVariant}
+              fontSize={typography.bodySm.fontSize}
+              lineHeight={typography.bodySm.lineHeight}
+              numberOfLines={1}
+            >
+              {subtitle}
             </Text>
           </View>
           <View
@@ -242,16 +265,6 @@ export const ReceivableGroupCard = memo(function ReceivableGroupCard({
           {formatCOP(group.heroTotal)}
         </Text>
 
-        <Text
-          color={colors.onSurfaceVariant}
-          fontSize={typography.bodyMd.fontSize}
-          lineHeight={typography.bodyMd.lineHeight}
-          fontWeight={typography.bodyLg.fontWeight}
-          numberOfLines={1}
-        >
-          {subtitle}
-        </Text>
-
         <View
           layout={{ height: 1 }}
           style={{ background: colors.outlineVariant }}
@@ -265,7 +278,7 @@ export const ReceivableGroupCard = memo(function ReceivableGroupCard({
             flexDirection: 'row',
             alignItems: 'center',
             gap: spacing.sm,
-            minHeight: 44,
+            minHeight: 36,
           }}
         >
           <Icon
@@ -294,24 +307,34 @@ export const ReceivableGroupCard = memo(function ReceivableGroupCard({
           </View>
         </View>
 
-        {expanded ? (
-          <EnteringView layout={{ gap: spacing.sm }}>
-            {group.receivables.map((receivable, index) => (
-              <View key={receivable.id}>
-                {index > 0 ? (
-                  <View
-                    layout={{ height: 1 }}
-                    style={{ background: colors.outlineVariant }}
-                  />
-                ) : null}
-                <ReceivableBreakdownRow
-                  receivable={receivable}
-                  todayISO={todayISO}
-                  onEdit={onEdit}
-                />
-              </View>
-            ))}
-          </EnteringView>
+        {breakdownMounted ? (
+          <View layout={{ marginTop: -spacing.sm }}>
+            <AnimatedHeight
+              targetHeight={expanded ? breakdownHeight : 0}
+              closing={!expanded}
+              onSettled={() => {
+                if (!expanded) setBreakdownMounted(false)
+              }}
+            >
+              <EnteringView layout={{ gap: spacing.sm, paddingTop: spacing.sm }}>
+                {group.receivables.map((receivable, index) => (
+                  <View key={receivable.id}>
+                    {index > 0 ? (
+                      <View
+                        layout={{ height: 1 }}
+                        style={{ background: colors.outlineVariant }}
+                      />
+                    ) : null}
+                    <ReceivableBreakdownRow
+                      receivable={receivable}
+                      todayISO={todayISO}
+                      onEdit={onEdit}
+                    />
+                  </View>
+                ))}
+              </EnteringView>
+            </AnimatedHeight>
+          </View>
         ) : null}
       </View>
     </Card>

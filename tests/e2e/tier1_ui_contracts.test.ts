@@ -516,11 +516,11 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     expect(detailCode).toContain('SharedElement')
     expect(detailCode).toContain('generateDebtSchedule')
     expect(detailCode).toContain('extraPayments')
-    // The preset card is the first List row with its own 'card' type (own
-    // recycling pool + field-wise equality) so it scrolls with the content
-    // instead of staying pinned above the list.
-    expect(detailCode).toContain("type: 'card'")
-    expect(detailCode).toContain("key: 'card'")
+    // The native stack needs the target before a recycled list binds its cells.
+    const content = detailCode.match(/<ScrollViewContent\b([\s\S]*?)<\/ScrollViewContent>/)?.[1]
+    expect(content).toMatch(/<SharedElement id=\{`debt-\$\{debtId\}`\}>\s*<DetailCard\b/)
+    expect(content).toContain('<AmortizationTable')
+    expect(detailCode).not.toContain('<List')
   })
 
   test('F15-T1-04: SimularAbonoSheet.tsx uses MoneyInput and simulateExtraDebtPayment with Registrar abono', () => {
