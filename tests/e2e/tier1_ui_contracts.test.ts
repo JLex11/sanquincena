@@ -600,6 +600,44 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     expect(code).toContain('pocketId')
   })
 
+  test('F16-T1-08: MovimientoFormSheet pairs payment method and recurrence as column cards, with paid status in Más detalles', () => {
+    const code = readProjectFile('src/screens/movements/MovimientoFormSheet.tsx')
+    const pickers = readProjectFile('src/screens/movements/MovementPickers.tsx')
+    expect(code).toContain('label="Medio de pago"')
+    expect(code).toContain('label="Repetición"')
+    expect(code).toContain('<MovementContextCard')
+    expect(pickers).toContain('export function MovementContextCard')
+    expect(pickers).toContain('variant="low"')
+    // Repetición solo se oculta en compras con tarjeta (bloque de cuotas).
+    const repetitionIndex = code.indexOf('label="Repetición"')
+    expect(repetitionIndex).toBeGreaterThan(-1)
+    expect(code.slice(Math.max(0, repetitionIndex - 200), repetitionIndex)).toContain(
+      '!isCardPurchase',
+    )
+    expect(code).toContain('Estado del pago')
+    // Gating del «Ya pagado»: nuevo, no-tarjeta, Única, fecha hoy o pasada.
+    expect(code).toContain('const canMarkPaid =')
+    expect(code).toContain('!existing &&')
+    expect(code).toContain('!isCardPurchase &&')
+    expect(code).toContain("frequency === 'once' &&")
+    expect(code).toContain('isValidISODateInput(start) &&')
+    expect(code).toContain('start <= todayISO')
+    expect(code).toContain("const markAsPaid = canMarkPaid && paymentStatus === 'paid'")
+    expect(code).toContain("{ value: 'pending', label: 'Pendiente', icon: 'clock' }")
+    expect(code).toContain("{ value: 'paid', label: paidStatusLabel, icon: 'check' }")
+    expect(code).toContain("'Ya recibido'")
+    expect(code).toContain("'Ya pagado'")
+    // Pago al guardar con rollback inmediato si el pago no se registra.
+    const payIndex = code.indexOf('payRuleOccurrence(')
+    expect(payIndex).toBeGreaterThan(-1)
+    const rollbackIndex = code.indexOf('deleteRule(savedRule.id)', payIndex)
+    expect(rollbackIndex).toBeGreaterThan(payIndex)
+    expect(rollbackIndex - payIndex).toBeLessThan(900)
+    expect(code).toContain('Quedará registrado como pagado en tu proyección.')
+    expect(code).toContain('Quedará registrado como recibido en tu proyección.')
+    expect(code).toContain('Quedará pendiente en tu proyección.')
+  })
+
   test('F16-T1-06: movement templates are data, not new rule types', () => {
     const domain = readProjectFile('src/domain/movementTemplates.ts')
     for (const templateId of [

@@ -11,6 +11,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Icon, type IconName } from '../../assets/icons'
 import {
   Button,
+  Card,
   EnteringView,
   type FieldQuickAction,
   isValidISODateInput,
@@ -261,6 +262,71 @@ export function MovementContextRow({
         />
       </View>
     </View>
+  )
+}
+
+/**
+ * Column variant of MovementContextRow: label on top, value below, inside a
+ * tappable low card. Used side by side (flex: 1 in a row) for the paired
+ * "Medio de pago" / "Repetición" triggers of the movement form.
+ */
+export function MovementContextCard({
+  label,
+  value,
+  icon,
+  onPress,
+}: {
+  label: string
+  value: string
+  icon: IconName
+  onPress: () => void
+}) {
+  const { colors, spacing, typography } = useTheme()
+  return (
+    <Card
+      variant="low"
+      padding={spacing.md}
+      layout={{ flex: 1, flexDirection: 'column', minHeight: 44, gap: spacing.xxs }}
+      accessibilityLabel={`${label}, ${value}. Abrir opciones`}
+      onPress={onPress}
+    >
+      <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+        <Icon
+          name={icon}
+          resizeMode="contain"
+          layout={{ width: 18, height: 18 }}
+          style={{ tintColor: colors.onSurfaceVariant }}
+        />
+        <Text
+          color={colors.onSurface}
+          fontSize={typography.labelMd.fontSize}
+          lineHeight={typography.labelMd.lineHeight}
+          fontWeight="semibold"
+          numberOfLines={1}
+          layout={{ flexShrink: 1 }}
+        >
+          {label}
+        </Text>
+      </View>
+      <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
+        <Text
+          color={colors.onSurfaceVariant}
+          fontSize={typography.labelMd.fontSize}
+          lineHeight={typography.labelMd.lineHeight}
+          fontWeight={typography.labelMd.fontWeight}
+          numberOfLines={1}
+          layout={{ flex: 1, flexShrink: 1 }}
+        >
+          {value}
+        </Text>
+        <Icon
+          name="arrow"
+          resizeMode="contain"
+          layout={{ width: 14, height: 14 }}
+          style={{ tintColor: colors.onSurfaceVariant }}
+        />
+      </View>
+    </Card>
   )
 }
 

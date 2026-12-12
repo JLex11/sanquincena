@@ -1,5 +1,5 @@
 import { Text, type TextInputRef, View } from 'nitro-ui-renderer'
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../assets/icons'
 import { MoneyInput, type MoneyInputHandle } from '../../components/MoneyInput'
 import {
@@ -52,6 +52,7 @@ import {
   BackToMovement,
   FrequencyPicker,
   MovementCalendar,
+  MovementContextCard,
   MovementContextRow,
   MovementDateField,
   TemplatePicker,
@@ -74,6 +75,8 @@ interface FormErrors {
   end?: string
   installments?: string
 }
+
+type PaymentStatus = 'pending' | 'paid'
 
 const INSTALLMENT_PRESETS = [1, 3, 6, 12] as const
 
@@ -115,7 +118,7 @@ function MovementEditor({
 }: MovimientoFormSheetProps & { onReset: () => void }) {
   const state = useFinancialState()
   const todayISO = useTodayISO()
-  const { upsertRule, deleteRule, recordCardPurchase } = useFinancialActions()
+  const { upsertRule, deleteRule, recordCardPurchase, payRuleOccurrence } = useFinancialActions()
   const { colors, fonts, radii, spacing, typography } = useTheme()
   const existing = state.rules.find((item) => item.id === route.params?.ruleId)
   const draft: MovementDraft | undefined = route.params?.draft
@@ -143,6 +146,7 @@ function MovementEditor({
   const [kind, setKind] = useState<MovementKind>(initial?.kind ?? 'expense')
   const [frequency, setFrequency] = useState<MovementFrequency>(initial?.frequency ?? 'once')
   const [pocketId, setPocketId] = useState<PocketId>(initial?.pocketId ?? OPERATING_POCKET_ID)
+  const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>('pending')
   // Active pockets stay selectable; a rule saved with a pocket that was later
   // archived keeps that pocket in the list so editing never loses it.
   const pocketOptions = useMemo(() => {
@@ -428,9 +432,25 @@ function MovementEditor({
     [isCardPurchase, start, schedule, todayISO],
   )
   const pocketSummary = pocketName(state, effectivePocketId)
+  const showPaymentMethod = !existing && kind === 'expense' && creditCards.length > 0
+  // "Ya pagado" only applies to a brand-new one-off movement dated today or
+  // earlier; its single occurrence is paid when the form saves.
+  const canMarkPaid =
+    !existing &&
+    !isCardPurchase &&
+    frequency === 'once' &&
+    isValidISODateInput(start) &&
+    start <= todayISO
+  const markAsPaid = canMarkPaid && paymentStatus === 'paid'
+  const paidStatusLabel = kind === 'income' ? 'Ya recibido' : 'Ya pagado'
+  useEffect(() => {
+    if (!canMarkPaid) setPaymentStatus('pending')
+  }, [canMarkPaid])
   const advancedSummary = isCardPurchase
     ? category.trim() || 'Categoría opcional'
-    : `${pocketSummary}${category.trim() ? ` · ${category.trim()}` : ''}`
+    : `${pocketSummary}${category.trim() ? ` · ${category.trim()}` : ''}${
+        canMarkPaid ? ` · ${markAsPaid ? paidStatusLabel : 'Pendiente'}` : ''
+      }`
 
   const reportErrors = (issues: FormErrors) => {
     setErrors(issues)
@@ -495,6 +515,27 @@ function MovementEditor({
       ...schedule,
       category: category.trim(),
     })
+    if (markAsPaid) {
+      let payment: ReturnType<typeof payRuleOccurrence>
+      try {
+        payment = payRuleOccurrence(savedRule.id, savedRule.startDateISO, savedRule.startDateISO)
+      } catch {
+        try {
+          deleteRule(savedRule.id)
+        } catch {
+          // Si el rollback también falla, la regla queda sin pagar y visible.
+        }
+        savingRef.current = false
+        reportErrors({ amount: 'No se pudo registrar el pago.' })
+        return
+      }
+      if (!payment.ok) {
+        deleteRule(savedRule.id)
+        savingRef.current = false
+        reportErrors({ amount: payment.error ?? 'No se pudo registrar el pago.' })
+        return
+      }
+    }
     if (acceptedPatternKeyRef.current !== undefined && frequency !== 'once') {
       accept(acceptedPatternKeyRef.current, savedRule.id)
     }
@@ -774,13 +815,7 @@ function MovementEditor({
             />
           ) : null}
 
-          <FormChapter
-            title={
-              !existing && kind === 'expense' && creditCards.length > 0
-                ? 'Fecha y medio de pago'
-                : 'Fecha y frecuencia'
-            }
-          />
+          <FormChapter title={showPaymentMethod ? 'Fecha y medio de pago' : 'Fecha y frecuencia'} />
           <MovementDateField
             label={isCardPurchase || frequency === 'once' ? 'Fecha' : 'Primera fecha'}
             value={start}
@@ -794,18 +829,29 @@ function MovementEditor({
             error={errors.start}
           />
 
-          {!existing && kind === 'expense' && creditCards.length > 0 ? (
-            <MovementContextRow
-              label="Medio de pago"
-              value={
-                selectedCard
-                  ? `Tarjeta · ${selectedCard.name}`
-                  : pocketName(state, effectivePocketId)
-              }
-              icon="debts"
-              onPress={() => setContext('paymentMethod')}
-            />
-          ) : null}
+          <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+            {showPaymentMethod ? (
+              <MovementContextCard
+                label="Medio de pago"
+                value={
+                  selectedCard
+                    ? `Tarjeta · ${selectedCard.name}`
+                    : pocketName(state, effectivePocketId)
+                }
+                icon="debts"
+                onPress={() => setContext('paymentMethod')}
+              />
+            ) : null}
+
+            {!isCardPurchase ? (
+              <MovementContextCard
+                label="Repetición"
+                value={FREQUENCY_OPTIONS.find((option) => option.value === frequency)?.label ?? ''}
+                icon="repeat"
+                onPress={() => setContext('frequency')}
+              />
+            ) : null}
+          </View>
 
           {isCardPurchase ? (
             <View layout={{ gap: spacing.sm }}>
@@ -896,14 +942,7 @@ function MovementEditor({
                 </View>
               ) : null}
             </View>
-          ) : (
-            <MovementContextRow
-              label="Repetición"
-              value={FREQUENCY_OPTIONS.find((option) => option.value === frequency)?.label ?? ''}
-              icon="repeat"
-              onPress={() => setContext('frequency')}
-            />
-          )}
+          ) : null}
 
           {usesSemimonthly ? (
             <View layout={{ gap: spacing.sm }}>
@@ -1034,6 +1073,28 @@ function MovementEditor({
               setCalendarRevision((revision) => revision + 1)
             }}
           >
+            {canMarkPaid ? (
+              <View layout={{ gap: spacing.xs }}>
+                <Text
+                  color={colors.onSurface}
+                  fontSize={typography.labelMd.fontSize}
+                  lineHeight={typography.labelMd.lineHeight}
+                  fontWeight="semibold"
+                >
+                  Estado del pago
+                </Text>
+                <SegmentedControl<PaymentStatus>
+                  options={[
+                    { value: 'pending', label: 'Pendiente', icon: 'clock' },
+                    { value: 'paid', label: paidStatusLabel, icon: 'check' },
+                  ]}
+                  value={paymentStatus}
+                  onChange={setPaymentStatus}
+                  fullWidth
+                />
+              </View>
+            ) : null}
+
             {!isCardPurchase ? (
               <MovementContextRow
                 label="Bolsillo"
@@ -1099,7 +1160,11 @@ function MovementEditor({
           <Text color={colors.onSurfaceVariant} {...typography.bodySm}>
             {isCardPurchase
               ? 'El cobro va a tu tarjeta. Tu saldo de hoy no cambia.'
-              : 'Quedará pendiente en tu proyección.'}
+              : markAsPaid
+                ? kind === 'income'
+                  ? 'Quedará registrado como recibido en tu proyección.'
+                  : 'Quedará registrado como pagado en tu proyección.'
+                : 'Quedará pendiente en tu proyección.'}
           </Text>
         </>
       )}
