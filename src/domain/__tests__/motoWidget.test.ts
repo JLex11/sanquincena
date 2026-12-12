@@ -207,22 +207,9 @@ describe('buildMotoWidgetSnapshot', () => {
     expect(snapshot.heroText).toBe(formatCOP(200_000))
     expect(snapshot.captionText).toBe('Aparta al mes · para tus documentos')
     expect(snapshot.dueOccurrenceKey).toBe('')
-    expect(snapshot.chart).toEqual([])
-    expect(snapshot.markerIndex).toBe(-1)
     expect(snapshot.provisionText).toBe(formatCOP(200_000))
     expect(snapshot.spentMonthText).toBe(formatCOP(50_000))
     expect(snapshot.spentYearDetailText).toBe(`12m: ${formatCOP(50_000)}`)
-  })
-
-  test('chart carries the next-12-months totals with the marker on the due month', () => {
-    const snapshot = buildMotoWidgetSnapshot({
-      summary: summaryFor({ rules: [soatDue20XX(), tecnoRule()] }),
-      todayISO: TODAY,
-      now: NOW,
-    })
-    expect(snapshot.chart).toHaveLength(12)
-    expect(snapshot.chart[0]).toBe(100)
-    expect(snapshot.markerIndex).toBe(0)
   })
 
   test('documents reflect saved metadata per kind in display order', () => {

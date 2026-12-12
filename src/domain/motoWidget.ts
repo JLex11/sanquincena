@@ -1,5 +1,4 @@
 import { addDaysISO, daysBetweenISO, formatCOP, formatSpanishDate } from './format'
-import { normalizedChartSeries } from './homeWidget'
 import type { ReminderAction } from './reminders'
 import type { VehicleDocumentKind } from './types'
 import { VEHICLE_DOCUMENT_KINDS, VEHICLE_DOCUMENT_META } from './vehicleDocuments'
@@ -53,10 +52,6 @@ export interface MotoWidgetDaySnapshot {
   payActionJson: string
   dueA11yText: string
   rootA11yText: string
-  /** Next-12-months document totals normalized to 0-100 for the background wave. */
-  chart: number[]
-  /** Month index (0 = this month) carrying the next due; -1 when the chart is empty. */
-  markerIndex: number
   aliasText: string
   plateText: string
   hasPlate: boolean
@@ -153,8 +148,6 @@ function payActionJsonFor(due: ShiftedDue): string {
 function buildDayContent(input: {
   summary: VehicleSummary
   dayISO: string
-  chart: number[]
-  markerIndex: number
   documents: MotoWidgetDocumentSnapshot[]
   staticTexts: {
     aliasText: string
@@ -241,8 +234,6 @@ function buildDayContent(input: {
           ? `Pagar ${dueLabel(next)}, ${amountText}. Toca para pagar.`
           : `Ver detalle de ${dueLabel(next)}, ${formatSpanishDate(next.dueDateISO, 'short')}, ${amountText}.`,
     rootA11yText: `${rootParts.join('. ')}.`,
-    chart: input.chart,
-    markerIndex: input.markerIndex,
     ...input.staticTexts,
     secondDueText:
       second !== undefined
@@ -294,10 +285,6 @@ export function buildMotoWidgetSnapshot(input: MotoWidgetSnapshotInput): MotoWid
     }
   })
 
-  const monthTotals = summary.yearStrip.map((month) => month.total)
-  const chart = normalizedChartSeries(monthTotals)
-  const markerIndex = chart.length > 0 ? monthTotals.findIndex((total) => total > 0) : -1
-
   const staticTexts = {
     aliasText: vehicle.alias,
     plateText: hasPlate ? (vehicle.plate ?? '') : vehicle.alias,
@@ -312,8 +299,6 @@ export function buildMotoWidgetSnapshot(input: MotoWidgetSnapshotInput): MotoWid
   const main = buildDayContent({
     summary,
     dayISO: todayISO,
-    chart,
-    markerIndex,
     documents,
     staticTexts,
   })
@@ -322,7 +307,7 @@ export function buildMotoWidgetSnapshot(input: MotoWidgetSnapshotInput): MotoWid
     const dateISO = addDaysISO(todayISO, offset)
     future.push({
       dateISO,
-      ...buildDayContent({ summary, dayISO: dateISO, chart, markerIndex, documents, staticTexts }),
+      ...buildDayContent({ summary, dayISO: dateISO, documents, staticTexts }),
     })
   }
 

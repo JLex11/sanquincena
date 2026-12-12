@@ -3,7 +3,6 @@ package com.sanquincena.widget
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -27,8 +26,7 @@ import java.util.Locale
  * [HomeWidgetContract]: no calcula countdowns ni montos. JS precalcula los
  * próximos 7 días y este proveedor elige el del día local. De fondo, una moto
  * translúcida en el tono de estado apoyada sobre la línea divisoria bajo los
- * documentos; el snapshot sigue trayendo chart/markerIndex, pero este widget
- * ya no los pinta (el reemplazo de la onda es solo visual, sin tocar Hoy).
+ * documentos. El reemplazo de la onda es solo del widget moto: «Hoy» conserva la suya.
  *
  * Zonas táctiles: raíz → Mi moto · bloque héroe → pagar el vencido (acción
  * mark_paid) o su detalle · cada documento → su visor o su captura · línea del
@@ -42,25 +40,6 @@ class SanQuincenaMotoWidgetProvider : AppWidgetProvider() {
   ) {
     for (appWidgetId in appWidgetIds) {
       render(context, appWidgetManager, appWidgetId)
-    }
-  }
-
-  /**
-   * Al cambiar la configuración del sistema (p. ej. día/noche) se repinta todo
-   * cuando el broadcast llega: refresca textos derivados del snapshot sin
-   * esperar al update periódico. Los colores por recurso del layout (estado y
-   * etiquetas, por variantes apiladas) ya se re-resuelven solos al re-inflar.
-   */
-  override fun onReceive(context: Context, intent: Intent) {
-    super.onReceive(context, intent)
-    if (intent.action == Intent.ACTION_CONFIGURATION_CHANGED) {
-      val manager = AppWidgetManager.getInstance(context)
-      val ids = manager.getAppWidgetIds(
-        ComponentName(context, SanQuincenaMotoWidgetProvider::class.java),
-      )
-      for (appWidgetId in ids) {
-        render(context, manager, appWidgetId)
-      }
     }
   }
 
@@ -168,7 +147,7 @@ class SanQuincenaMotoWidgetProvider : AppWidgetProvider() {
       val heightDp = options.sizeDp(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, FALLBACK_HEIGHT_DP)
       val compact = heightDp < COMPACT_HEIGHT_DP
       val narrow = widthDp < NARROW_WIDTH_DP
-      val expanded = heightDp >= EXPANDED_HEIGHT_DP && (!narrow || heightDp >= 200)
+      val expanded = heightDp >= EXPANDED_HEIGHT_DP
       val bgScale = motoBgScale(widthDp, heightDp)
 
       applyFrame(context, views, compact, expanded)
