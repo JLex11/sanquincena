@@ -662,6 +662,7 @@ export function useChatSession(options?: {
             rawJson === null || rawJson.trim() === ''
               ? null
               : applyChatFallback(rawJson, current, {
+                  rawText: text,
                   state: stateRef.current,
                   todayISO: todayISORef.current,
                   projection: fullYearProjectionRef.current,

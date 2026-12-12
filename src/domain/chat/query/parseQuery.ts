@@ -10,6 +10,7 @@ import { segmentGluedText } from '../segment'
 import type { ParsedEntities } from '../types'
 import { previousPeriodFor } from './comparison'
 import { parseQueryPeriod } from './period'
+import { detectHorizonDays, isFutureProjection } from './projectionText'
 import type { QueryKind, QueryPeriod, QueryScope, QuerySpec } from './types'
 
 const SAFE_TO_SPEND_MARKERS = [
@@ -632,20 +633,6 @@ function detectScope(
   return defaultScope
 }
 
-function detectHorizonDays(text: string): number | undefined {
-  const patterns = [
-    /\b(?:proximos?|siguientes?)\s+(\d{1,3})\s+dias?\b/,
-    /\b(?:en|dentro de)\s+(\d{1,3})\s+dias?\b/,
-  ]
-  for (const pattern of patterns) {
-    const match = pattern.exec(text)
-    if (match === null) continue
-    const days = Number.parseInt(match[1] ?? '', 10)
-    if (Number.isInteger(days) && days > 0 && days <= 366) return days
-  }
-  return undefined
-}
-
 function currentMonthPeriod(todayISO: string): QueryPeriod {
   const month = Number.parseInt(todayISO.slice(5, 7), 10)
   return {
@@ -706,7 +693,8 @@ function resolvePeriod(
   )
     return undefined
 
-  const defaultDirection = kind === 'upcoming' ? 'future' : 'current'
+  if (kind === 'projection' && horizonDays !== undefined) return undefined
+  const defaultDirection = kind === 'upcoming' || kind === 'projection' ? 'future' : 'current'
   // Callers pass text that normalizeQueryText already produced.
   const parsed = parseQueryPeriod(text, todayISO, defaultDirection, true)
 
@@ -870,6 +858,7 @@ export function parseQuerySpec(
 
   const affirmativeSi = isAffirmativeSi(options?.rawText ?? text, normalized)
   const whatIf = detectWhatIf(normalized, entities, affirmativeSi)
+  const futureProjection = isFutureProjection(normalized)
 
   // A single-token input naming a category, a pocket or a goal ("comida",
   // "transporte", "meta", "bolsillos") is already classified as a query by
@@ -894,7 +883,7 @@ export function parseQuerySpec(
 
   // A what-if carries its own signal (conditional verb + amount), so it must
   // not be rejected by the registration/query-marker guards below.
-  if (whatIf === null) {
+  if (whatIf === null && !futureProjection) {
     // "debo pagar el arriendo" is a movement, not a query. Only an explicit
     // interrogative ("cuánto tengo que pagar") turns it into one.
     if (isBarePaymentCommitment(normalized)) return null
@@ -925,7 +914,8 @@ export function parseQuerySpec(
     }
   }
 
-  let kind: QueryKind = whatIf !== null ? 'what_if' : detectKind(normalized)
+  let kind: QueryKind =
+    whatIf !== null ? 'what_if' : futureProjection ? 'projection' : detectKind(normalized)
   const measure = detectMeasure(normalized)
   if (
     measure !== undefined &&

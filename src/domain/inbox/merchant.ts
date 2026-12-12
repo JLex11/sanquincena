@@ -9,17 +9,24 @@ export interface MerchantExtraction {
   span?: TextSpan
 }
 
+// "El" and "del" also belong to names such as Café El Triángulo and María del Pilar.
 const PURCHASE_RE =
-  /\b(?:en|at)\s+([^\n]+?)(?=\s+con\s+|\s+using\s+|\s+with\s+|\s+el\s+|\s+por\b|\s+ref\b|\s+saldo\b|\s+cupo\b|[.,;]|$)/i
+  /\b(?:en|at)\s+([^\n]+?)(?=\s+con\s+|\s+using\s+|\s+with\s+|\s+el\s+(?:\d|dia\b|pasado\b|lunes|martes|miercoles|jueves|viernes|sabado|domingo)|\s+por\b|\s+ref\b|\s+saldo\b|\s+cupo\b|[.,;]|$)/i
 const INCOME_RE = /\brecibiste un pago de\s+(.+?)\s+de\s+(.+?)\s+por\b/i
 const INCOME_FALLBACK_RE =
-  /\brecibiste .*?\bde\s+(.+?)(?=\s+por\b|\s+el\s+|\s+del\s+|\s+\d{1,2}[/-]|[.,;]|$)/i
+  /\brecibiste .*?\bde\s+(.+?)(?=\s+por\b|\s+(?:el|del)\s+(?:\d|dia\b|pasado\b|lunes|martes|miercoles|jueves|viernes|sabado|domingo)|\s+en tu cuenta\b|\s+\d{1,2}[/-]|[.,;]|$)/i
 const WITHDRAWAL_RE = /\bcorresponsal\s+(.+?)(?=\s+en\s+[a-z]+\s*,|\s+el\s+|[.,;]|$)/i
 const TRANSFER_DESTINATION_RES = [
   /^\s*enviado a\s*\n\s*([^\n]+)/im,
   /^\s*producto destino\s*\n\s*([^\n]+)/im,
   /^\s*para\s*\n\s*([^\n]+)/im,
 ] as const
+
+// Keep the destination span separate from dates, account numbers and bank footers.
+const INLINE_DESTINATION =
+  /\b(?:enviaste|transferiste|transferencia exitosa por)[ \t]+(?:cop[ \t]*)?\$?[ \t]*\d[\d.,]*[ \t]+(?:a|hacia)[ \t]+([a-z][a-z'’ \t-]{1,79}?)(?=[.,;\r\n]|[ \t]+(?:el \d|a las |desde |saldo\b|ref\b|si no\b)|$)/g
+const ACCOUNT_DESTINATION =
+  /^(?:(?:la|tu|una|su|el) )?(?:cuenta|cta|celular|numero|llave|tarjeta|las)\b/
 
 function clean(value: string | undefined): string | undefined {
   if (value === undefined) return undefined
@@ -87,6 +94,14 @@ export function extractMerchant(
         const merchant = clean(original.slice(span.start, span.end))
         if (merchant) return { merchant, span }
       }
+    }
+    const matches = [...folded.matchAll(INLINE_DESTINATION)]
+    const match = matches[0]
+    if (matches.length === 1 && match?.[1] && !ACCOUNT_DESTINATION.test(match[1])) {
+      const end = match.index + match[0].length
+      const span = { start: end - match[1].length, end }
+      const merchant = clean(original.slice(span.start, span.end))
+      if (merchant) return { merchant, span }
     }
     return {}
   }

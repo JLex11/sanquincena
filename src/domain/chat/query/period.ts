@@ -451,7 +451,9 @@ function parseFixedPeriod(text: string, today: ISODateParts, todayISO: string, d
   }
 
   if (/\bfin\s+de\s+semana\b/.test(text)) {
-    const lastWeekend = /\bfin\s+de\s+semana\s+(?:pasado|anterior|previo)\b/.test(text)
+    const lastWeekend = /\b(?:fin de semana (?:pasado|anterior|previo)|ultimo fin de semana)\b/.test(
+      text,
+    )
     return weekendPeriod(todayISO, lastWeekend ? 'last' : 'this', defaultDirection)
   }
 
@@ -606,7 +608,12 @@ export function parseQueryPeriod(
   const today = parseISODate(todayISO)
   if (!today) return null
 
-  const normalized = alreadyNormalized ? text : normalizeText(text)
+  const normalized = (alreadyNormalized ? text : normalizeText(text))
+    .replace(/\bfinde (?:de )?mes\b/g, 'fin de mes')
+    .replace(/\bfinde\b/g, 'fin de semana')
+    .replace(/\bhasta (?:el |este )?domingo\b/g, (phrase) =>
+      defaultDirection === 'future' ? 'hasta el fin de semana' : phrase,
+    )
   if (normalized === '') return null
 
   const explicit = parseExplicitRange(normalized, today, todayISO, defaultDirection)

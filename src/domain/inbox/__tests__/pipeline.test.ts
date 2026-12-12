@@ -12,6 +12,49 @@ function envelope(body: string): MessageEnvelope {
 }
 
 describe('analyzeMessage', () => {
+  test('separates a preapproved credit offer from a disbursement', () => {
+    const options = { todayISO: '2026-12-05' }
+    for (const offer of [
+      'Tienes un credito preaprobado de hasta $20.000.000 con tasa especial. Solicitalo hoy!',
+      'Préstamo pre-aprobado por hasta $900.000. Simula tu pago.',
+    ]) {
+      expect(analyzeMessage(envelope(offer), options)).toMatchObject({
+        status: 'rejected',
+        reason: 'marketing',
+      })
+    }
+    expect(
+      analyzeMessage(envelope('Recibiste $900.000 por desembolso de tu crédito.'), options),
+    ).toMatchObject({ observation: { direction: 'income', amount: 900000 } })
+  })
+
+  test('separates promised driver bonuses from completed payouts and purchases', () => {
+    const options = { todayISO: '2026-12-05' }
+    for (const offer of [
+      'Uber: Genera hasta $90,000 adicionales este fin de semana con Uber Moto. Conoce más en tu app. Aplican T&CS: https://example.com/oferta',
+      'Completa 15 viajes y recibe $90.000 este finde.',
+      'Puedes ganar $90.000 con el pago de tu próximo viaje.',
+    ]) {
+      expect(analyzeMessage(envelope(offer), options)).toMatchObject({
+        status: 'rejected',
+        reason: 'marketing',
+      })
+    }
+    expect(analyzeMessage(envelope('Consulta $90.000 en tu app.'), options).status).toBe('rejected')
+    expect(
+      analyzeMessage(envelope('Si completas 15 viajes te abonamos $90.000.'), options).status,
+    ).toBe('rejected')
+    for (const verb of ['Te consignamos', 'Te abonamos', 'Te abonaron', 'Recibiste']) {
+      const message = envelope(`Uber: ${verb} $90.000 por tus viajes de esta semana.`)
+      expect(analyzeMessage(message, options)).toMatchObject({
+        observation: { direction: 'income', amount: 90000 },
+      })
+    }
+    expect(analyzeMessage(envelope('$90.000 en Uber Moto'), options)).toMatchObject({
+      observation: { direction: 'expense', amount: 90000 },
+    })
+  })
+
   test('rejects OTP', () => {
     const result = analyzeMessage(
       envelope('Tu codigo de verificacion es 123456. No lo compartas.'),

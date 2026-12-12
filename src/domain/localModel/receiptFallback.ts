@@ -11,6 +11,7 @@ import type {
   ReceiptWarning,
 } from '../receipt/types'
 import { LOCAL_MODEL_FALLBACK_CONFIDENCE, parseAndValidateLocalOutput } from './contract'
+import { literalName } from './literalName'
 
 const FALLBACK_REASONS: ReadonlySet<ReceiptReviewReason> = new Set<ReceiptReviewReason>([
   'total_ambiguous',
@@ -94,7 +95,7 @@ export function applyReceiptFallback(
   }
 
   const base = baseObservationOf(baseAnalysis)
-  const merchant = data.merchant ?? base?.merchant
+  const merchant = literalName('RECEIPT', input.text, data.kind, data.merchant, base?.merchant)
   const dateSource: ReceiptObservation['dateSource'] =
     data.date !== undefined ? 'document' : (base?.dateSource ?? 'received')
   const category =

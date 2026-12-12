@@ -1,6 +1,7 @@
 import { OPERATING_POCKET_ID } from '../pockets'
 import { hasAnyPhrase } from './lexicon'
 import { isAffirmativeSi, normalizeText, tokenizeNormalized, type NormalizedToken } from './normalize'
+import { isFutureProjection } from './query/projectionText'
 import type { ChatIntent, ParsedEntities } from './types'
 
 export type IntentReason =
@@ -292,6 +293,10 @@ const RECEIVABLE_STATEMENT_RE = /\bme\s+(?:deben?|quedo\s+debiendo|quedaron\s+de
 const NEGATED_MOVEMENT_RE =
   /\b(?:no\s+(?:me\s+)?(?:(?:han|hayan)\s+)?(?:gaste|gasto|pague|pago|compre|compro|recibi|cobre|vendi|gane|ingrese|saque|abone|transferi|pase|preste|debo|consignaron|pasaron|transfirieron|devolvieron|giraron|reembolsaron|debieron|acreditaron|pagaron|consignado|pasado|transferido|devuelto|girado|reembolsado|acreditado|pagado)|no\s+(?:los|las|lo|la)\s+(?:compre|pague|gaste)|casi\s+(?:me\s+)?(?:gasto|compro|pago|pierdo))\b/
 
+export function isNegatedMovement(text: string): boolean {
+  return NEGATED_MOVEMENT_RE.test(text) || /\bno (?:lo )?(?:registres|anotes|guardes)\b/.test(text)
+}
+
 // "3 cuotas de 100k de la tarjeta" states a debt in installments, not a movement.
 const CUOTA_DEBT_RE = /\b\d+\s+cuotas?\s+de\b/
 
@@ -520,6 +525,10 @@ export function classifyIntent(
     return { intent: 'unknown', confidence: 0, reason: 'empty' }
   }
 
+  if (isFutureProjection(text)) {
+    return { intent: 'query_projection', confidence: 0.8, reason: 'query_projection' }
+  }
+
   // A trailing "?" in the raw input turns even a payment verb into a question
   // ("pagué el arriendo?" asks; "pagué el arriendo" pays). Normalization
   // strips the mark, so parse.ts forwards it through options.
@@ -530,7 +539,7 @@ export function classifyIntent(
     return { intent: 'query_movements', confidence: 0.75, reason: 'query_movements' }
   }
 
-  if (!isInterrogative(text) && NEGATED_MOVEMENT_RE.test(text)) {
+  if (!isInterrogative(text) && isNegatedMovement(text)) {
     return { intent: 'unknown', confidence: 0, reason: 'negated' }
   }
 

@@ -78,6 +78,8 @@ export const QUERY_PERIODS = [
   'yesterday',
   'this_week',
   'last_week',
+  'weekend',
+  'last_weekend',
   'this_month',
   'last_month',
   'this_year',
@@ -150,6 +152,7 @@ export interface ChatOutput {
   queryKind?: QueryKind
   movementKind?: 'income' | 'expense'
   period?: QueryPeriodId
+  horizonDays?: number
   scope?: 'paid' | 'registered' | 'all'
   compare?: 'previous_period' | 'same_period_last_year'
 }
@@ -274,6 +277,7 @@ const CHAT_KEYS = new Set([
   'queryKind',
   'movementKind',
   'period',
+  'horizonDays',
   'scope',
   'compare',
 ])
@@ -384,6 +388,17 @@ function validateChatOutput(obj: Record<string, unknown>): string[] {
   }
   if (obj.period !== undefined && !QUERY_PERIOD_SET.has(String(obj.period))) {
     errors.push(`invalid period: ${String(obj.period)}`)
+  }
+  if (
+    obj.horizonDays !== undefined &&
+    (obj.intent !== 'query_projection' ||
+      obj.period !== undefined ||
+      typeof obj.horizonDays !== 'number' ||
+      !Number.isInteger(obj.horizonDays) ||
+      obj.horizonDays < 1 ||
+      obj.horizonDays > 365)
+  ) {
+    errors.push('invalid projection horizon')
   }
   if (
     obj.scope !== undefined &&
@@ -520,15 +535,10 @@ function parseJsonCandidate(rawJson: unknown): { value: unknown } | { error: str
   }
 }
 
-export function parseAndValidateLocalOutput(task: 'CHAT', rawJson: string): LocalParseResult<'CHAT'>
-export function parseAndValidateLocalOutput(
-  task: 'INBOX',
+export function parseAndValidateLocalOutput<T extends LocalModelTask>(
+  task: T,
   rawJson: string,
-): LocalParseResult<'INBOX'>
-export function parseAndValidateLocalOutput(
-  task: 'RECEIPT',
-  rawJson: string,
-): LocalParseResult<'RECEIPT'>
+): LocalParseResult<T>
 export function parseAndValidateLocalOutput(
   task: LocalModelTask,
   rawJson: string,

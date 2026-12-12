@@ -196,6 +196,40 @@ describe('W2 fix 3: shared parses and step dedupe', () => {
 })
 
 describe('W2 fix 4: weekend before Saturday means the past weekend', () => {
+  test('colloquial projections distinguish finde and finde mes', () => {
+    for (const text of ['llegó a finde?', 'llego al finde', '¿me alcanza hasta el finde?']) {
+      const result = interpret(text)
+      expect(result.parsed.intent).toBe('query_projection')
+      expect(result.query?.period).toMatchObject({ id: 'weekend', endISO: '2026-12-13' })
+      expect(result.answer).toBeDefined()
+      expect(result.candidates).toEqual([])
+    }
+    for (const text of ['llegó a finde mes?', 'llego al finde de mes']) {
+      expect(interpret(text).query?.period).toMatchObject({
+        id: 'this_month',
+        endISO: '2026-12-31',
+      })
+    }
+    expect(interpret('¿cuánto gasté el finde?').query?.period?.id).toBe('last_weekend')
+    expect(interpret('¿qué pagos vienen el finde?').query?.period?.id).toBe('weekend')
+    expect(interpret('me llegó 50000 el finde').parsed.intent).toBe('create_movement')
+  })
+
+  test('relative projection horizons take precedence over the default month', () => {
+    for (const text of [
+      '¿cómo voy dentro de 2 meses?',
+      'cómo estoy dentro de dos meses?',
+      'cuánto me queda en dos meses',
+    ]) {
+      const query = interpret(text).query
+      expect(query).toMatchObject({ kind: 'projection', horizonDays: 60 })
+      expect(query?.period).toBeUndefined()
+    }
+    expect(interpret('¿me aguanta la plata dos semanas?').query?.horizonDays).toBe(14)
+    expect(interpret('¿tengo pa sobrevivir una quincena?').query?.horizonDays).toBe(15)
+    expect(interpret('¿cómo voy dentro de 500 días?').query?.horizonDays).toBeUndefined()
+  })
+
   test('current/past directions resolve to the previous Sat–Sun', () => {
     for (const direction of ['current', 'past'] as const) {
       const period = parseQueryPeriod('cuanto gaste el fin de semana', TODAY, direction, false)

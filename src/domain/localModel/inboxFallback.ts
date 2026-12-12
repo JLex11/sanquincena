@@ -12,6 +12,7 @@ import type {
   TransactionObservation,
 } from '../inbox/types'
 import { LOCAL_MODEL_FALLBACK_CONFIDENCE, parseAndValidateLocalOutput } from './contract'
+import { literalName } from './literalName'
 
 const FALLBACK_REASONS: ReadonlySet<ReviewReason> = new Set<ReviewReason>([
   'low_confidence',
@@ -103,7 +104,13 @@ export function applyInboxFallback(
 
   const base = baseObservationOf(baseResult)
   const issuerId = detectIssuer(envelope, foldMessage(envelope.body)).id
-  const merchant = data.merchant ?? base?.merchant ?? base?.payer ?? base?.location
+  const merchant = literalName(
+    'INBOX',
+    envelope.body,
+    data.type,
+    data.merchant,
+    base?.merchant ?? base?.payer ?? base?.location,
+  )
   const isInstallment = data.isInstallment ?? base?.isInstallment ?? false
   const dateSource: TransactionObservation['dateSource'] =
     data.date !== undefined ? 'message' : (base?.dateSource ?? 'received')

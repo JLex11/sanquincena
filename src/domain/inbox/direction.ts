@@ -18,7 +18,7 @@ const TRANSFER_OUT_CONTEXT_RE = /\b(producto destino|valor de la transferencia)\
 const TRANSFER_IN_RE =
   /\b(transferencia recibida|recibiste\s+(?:una\s+)?transferencia|transferencia\s+exitosa[^\n]{0,80}\brecibiste\b|te\s+(?:envio|enviamos|transfirio|consignaron))\b/
 const INCOME_RE =
-  /\b(recibiste un pago|recibiste|te consignaron|consignacion|abono|nomina|salario|ingreso|pago recibido)\b/
+  /\b(recibiste un pago|recibiste|te (?:abonamos|abonaron|consignamos|consignaron)|consignacion|abono|nomina|salario|ingreso|pago recibido)\b/
 const PURCHASE_RE =
   /\b(compraste|compra|consumo|pagaste|pago en|pago de|pago exitoso|suscripcion|recarga|paid|payment|purchase)\b/
 const INSTALLMENT_RE = /\bcuotas?\b/

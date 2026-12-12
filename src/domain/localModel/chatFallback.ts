@@ -1,5 +1,7 @@
+import { parseAmounts } from '../chat/amounts'
 import { buildDraftLabel, validateDraft } from '../chat/draft'
-import type { Interpretation } from '../chat/interpret'
+import { isNegatedMovement } from '../chat/intent'
+import { type Interpretation, isConditionalStepText } from '../chat/interpret'
 import { normalizeText } from '../chat/normalize'
 import { buildAnswer } from '../chat/query/engine'
 import { parseQueryPeriod } from '../chat/query/period'
@@ -25,6 +27,7 @@ import {
 } from './contract'
 
 export interface ChatFallbackOptions {
+  rawText?: string
   state: FinancialState
   todayISO: string
   projection?: ProjectionResult
@@ -57,6 +60,8 @@ const PERIOD_PHRASES: Record<LocalQueryPeriodId, string> = {
   yesterday: 'ayer',
   this_week: 'esta semana',
   last_week: 'la semana pasada',
+  weekend: 'fin de semana',
+  last_weekend: 'fin de semana pasado',
   this_month: 'este mes',
   last_month: 'el mes pasado',
   this_year: 'este año',
@@ -128,11 +133,13 @@ function pocketLabel(state: FinancialState, id: PocketId, fallback?: string): st
   return fallback ?? id
 }
 
-function periodDirection(period: LocalQueryPeriodId): QueryDirection {
+function periodDirection(period: LocalQueryPeriodId, kind: QueryKind): QueryDirection {
+  if (period === 'weekend' && (kind === 'projection' || kind === 'upcoming')) return 'future'
   if (period === 'next_7_days' || period === 'next_30_days') return 'future'
   if (
     period === 'yesterday' ||
     period === 'last_week' ||
+    period === 'last_weekend' ||
     period === 'last_month' ||
     period === 'last_year'
   ) {
@@ -172,14 +179,18 @@ function buildQuerySpec(
   const period =
     data.period === undefined
       ? undefined
-      : (parseQueryPeriod(PERIOD_PHRASES[data.period], todayISO, periodDirection(data.period)) ??
-        undefined)
+      : (parseQueryPeriod(
+          PERIOD_PHRASES[data.period],
+          todayISO,
+          periodDirection(data.period, kind),
+        ) ?? undefined)
   const pocketId = resolvePocketId(data.pocket, state)
   const movementKind = data.movementKind ?? data.kind
 
   return {
     kind,
     ...(period !== undefined ? { period } : {}),
+    ...(data.horizonDays !== undefined ? { horizonDays: data.horizonDays } : {}),
     ...(movementKind !== undefined ? { movementKind } : {}),
     ...(data.category !== undefined ? { category: data.category } : {}),
     ...(pocketId !== undefined ? { pocketId } : {}),
@@ -304,6 +315,40 @@ function buildHandoff(
   return undefined
 }
 
+function supportsAction(data: ChatOutput, parsed: ParseResult, rawText: string): boolean {
+  if (
+    parsed.intent.startsWith('query_') ||
+    isConditionalStepText(rawText) ||
+    isNegatedMovement(parsed.normalized)
+  )
+    return false
+  if (
+    /\b(?:gana hasta|genera hasta|podria ganar|podria gastar|podria pagar|puedo pagar)\b/.test(
+      parsed.normalized,
+    )
+  )
+    return false
+  // Normalization joins the digits of "12/11/2026" and "18:30". Mask these
+  // before checking the original utterance against the lexical entities.
+  const masked = rawText.replace(/\b(?:\d{1,4}[-/]\d{1,2}(?:[-/]\d{1,4})?|\d{1,2}:\d{2})\b/g, ' ')
+  const maskedAmounts = masked === rawText ? undefined : parseAmounts(normalizeText(masked).text)
+  const duration = /^\s*(?:dias?|semanas?|quincenas?|mes(?:es)?|anos?|horas?|minutos?|cuotas)\b/
+  return [data.amount, data.monthlyPayment].every((value) => {
+    if (value === undefined) return true
+    if (
+      maskedAmounts &&
+      !maskedAmounts.some((amount) => !amount.ambiguous && amount.value === value)
+    )
+      return false
+    return parsed.entities.amounts.some(
+      (amount) =>
+        !amount.ambiguous &&
+        amount.value === value &&
+        !duration.test(parsed.normalized.slice(amount.end)),
+    )
+  })
+}
+
 function freshParsed(base: Interpretation, intent: DomainChatIntent): ParseResult {
   const parsed: ParseResult = {
     ...base.parsed,
@@ -357,6 +402,9 @@ export function applyChatFallback(
     parsed.query = query
     return { parsed, candidates: [], query, answer }
   }
+
+  const base = baseInterpretation.parsed
+  if (!supportsAction(data, base, options.rawText ?? base.normalized)) return null
 
   if (
     domainIntent === 'create_debt' ||

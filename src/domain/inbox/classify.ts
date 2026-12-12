@@ -16,6 +16,10 @@ const OTP_RE = /\b(codigo|clave|token|otp|verificacion)\b/
 const OTP_CODE_RE = /\b\d{4,8}\b/
 const LOGIN_RE = /\b(inicio de sesion|nuevo dispositivo|clave dinamica|ingreso a tu cuenta)\b/
 const REMINDER_RE = /\b(recuerda|vence|proximo pago|no olvides|pago programado)\b/
+// A promised payout is still an offer, even if it mentions a payment or "en tu app".
+const EARNINGS_OFFER_RE =
+  /\b(?:genera(?:r)? hasta|gana hasta|puedes (?:ganar|generar)|completa [^.!?\n]{1,65} (?:y|para) (?:gana|ganar|recibe|recibir))\b/
+const CREDIT_OFFER_RE = /\b(?:credito|prestamo|cupo) pre[ -]?aprobado (?:de |por )?hasta\b/
 const MARKETING_RE =
   /\b(descuento|promocion|aprovecha|beneficio|premio|sorteo|gana|exclusivo|cuotas sin interes)\b|%/
 const STATEMENT_RE = /\b(extracto|estado de cuenta)\b/
@@ -45,6 +49,12 @@ export function classifyMessage(text: string): Classification {
   }
 
   const hasAmount = AMOUNT_LIKE_RE.test(text)
+  if (hasAmount && /(?:^|[.!?:]\s*)(?:ya )?te (?:abonamos|abonaron|consignamos)\b/.test(text)) {
+    return { kind: 'transaction', confidence: 0.9 }
+  }
+  if (hasAmount && (EARNINGS_OFFER_RE.test(text) || CREDIT_OFFER_RE.test(text))) {
+    return { kind: 'rejected', reason: 'marketing', confidence: 0.85 }
+  }
   if (hasAmount && WEAK_TRANSACTION_RE.test(text)) {
     return { kind: 'transaction', confidence: 0.75 }
   }
@@ -58,7 +68,7 @@ export function classifyMessage(text: string): Classification {
 
   // Terse purchase summaries ("$45.000 en TERPEL", "$45,000.00 at STORE") carry
   // no verb; they only reach here after the marketing and balance-only guards.
-  if (hasAmount && /\b(en|at)\s+[a-z0-9]/.test(text)) {
+  if (hasAmount && /\b(en|at)\s+(?!(?:tu|la|nuestra) app\b)[a-z0-9]/.test(text)) {
     return { kind: 'transaction', confidence: 0.7 }
   }
 

@@ -126,6 +126,61 @@ describe('shouldFallbackChat', () => {
 })
 
 describe('applyChatFallback', () => {
+  test('requires unambiguous evidence for each amount and keeps scenarios read-only', () => {
+    const options = fallbackOptions(makeState())
+    for (const [rawText, amount] of [
+      ['gasté dos millones y medio', 2000000],
+      ['almuerzo', 45000],
+      ['el 12/11/2026', 12112026],
+      ['el 2026-12-04', 20261204],
+      ['dentro de 2 meses', 2],
+      ['en 1200 días', 1200],
+      ['si gasto 45 mil en almuerzo', 45000],
+      ['podría ganar 45 mil', 45000],
+      ['gana hasta 45 mil con Uber', 45000],
+      ['no registrés nada, solo estaba mirando un precio de 45 mil', 45000],
+      ['el precio era 45 mil pero no lo compré', 45000],
+      ['¿gasté 45 mil?', 45000],
+      ['pagué 45', 45000],
+    ] as const) {
+      const base = interpretChatMessage(rawText, options)
+      const output = JSON.stringify({
+        intent: 'create_movement',
+        amount,
+        title: 'Almuerzo',
+        kind: 'expense',
+      })
+      expect(applyChatFallback(output, base, { ...options, rawText })).toBeNull()
+    }
+    const debt = '{"intent":"create_debt","amount":2500000,"monthlyPayment":250000}'
+    expect(
+      applyChatFallback(debt, interpretChatMessage('debo dos millones y medio', options), options),
+    ).toBeNull()
+  })
+
+  test('keeps the requested weekend or horizon for local projections', () => {
+    const options = fallbackOptions(makeState())
+    const base = interpretChatMessage('consulta', options)
+    const weekend = applyChatFallback(
+      '{"intent":"query_projection","period":"weekend"}',
+      base,
+      options,
+    )
+    expect(weekend?.query?.period).toMatchObject({ id: 'weekend', endISO: '2026-12-06' })
+    const previous = applyChatFallback(
+      '{"intent":"query_movements","period":"last_weekend"}',
+      base,
+      options,
+    )
+    expect(previous?.query?.period).toMatchObject({ id: 'last_weekend', endISO: '2026-11-29' })
+    const horizon = applyChatFallback(
+      '{"intent":"query_projection","horizonDays":60}',
+      base,
+      options,
+    )
+    expect(horizon?.query).toEqual({ kind: 'projection', horizonDays: 60 })
+  })
+
   test('returns null for invalid JSON and for the unknown intent', () => {
     const state = makeState()
     const base = lexicalExpense(state)
@@ -138,7 +193,7 @@ describe('applyChatFallback', () => {
 
   test('converts a valid create_movement output into an executable candidate', () => {
     const state = makeState()
-    const base = lexicalExpense(state)
+    const base = interpretChatMessage('gasté 105 mil en almuerzo', fallbackOptions(state))
     const result = applyChatFallback(
       '```json\n{"intent":"create_movement","kind":"expense","title":"Bar","amount":105000,"category":"Ocio","date":"2026-12-04","paid":true}\n```',
       base,
@@ -176,7 +231,7 @@ describe('applyChatFallback', () => {
       { ...state.pockets[0]!, name: 'Principal' },
       pocket('pk-ahorro', 'Ahorro', 0.1),
     ]
-    const base = lexicalExpense(state)
+    const base = interpretChatMessage('me pagaron 1.500.000', fallbackOptions(state))
     const result = applyChatFallback(
       '{"intent":"create_movement","kind":"income","title":"Quincena","amount":1500000,"category":"Ingresos","date":"2026-12-04","pocket":"Ahorro"}',
       base,
@@ -189,7 +244,7 @@ describe('applyChatFallback', () => {
 
   test('marks recurring drafts with a derived day of month', () => {
     const state = makeState()
-    const base = lexicalExpense(state)
+    const base = interpretChatMessage('internet 90 mil', fallbackOptions(state))
     const result = applyChatFallback(
       '{"intent":"create_movement","kind":"expense","title":"Internet","amount":90000,"category":"Servicios","date":"2026-12-10","frequency":"monthly"}',
       base,
@@ -205,7 +260,7 @@ describe('applyChatFallback', () => {
   test('promotes mark_paid through resolveCandidates when a rule matches', () => {
     const state = makeState()
     state.rules = [rentRule()]
-    const base = lexicalExpense(state)
+    const base = interpretChatMessage('pagué arriendo 1200000', fallbackOptions(state))
     const result = applyChatFallback(
       '{"intent":"mark_paid","kind":"expense","title":"Arriendo","amount":1200000,"category":"Vivienda","date":"2026-12-04","paid":true}',
       base,
@@ -310,11 +365,9 @@ describe('applyChatFallback', () => {
       { ...state.pockets[0]!, name: 'Principal' },
       pocket('pk-ahorro', 'Ahorro', 0.1),
     ]
-    const base = lexicalExpense(state)
-
     const debt = applyChatFallback(
       '{"intent":"create_debt","title":"Tarjeta Nu","amount":2500000,"monthlyPayment":250000}',
-      base,
+      interpretChatMessage('deuda dos millones y medio cuota 250 mil', fallbackOptions(state)),
       fallbackOptions(state),
     )
     if (debt === null) throw new Error('expected an Interpretation')
@@ -327,7 +380,7 @@ describe('applyChatFallback', () => {
 
     const receivable = applyChatFallback(
       '{"intent":"create_receivable","debtor":"Laura","amount":350000,"date":"2026-12-20"}',
-      base,
+      interpretChatMessage('le presté 350 mil a Laura', fallbackOptions(state)),
       fallbackOptions(state),
     )
     if (receivable === null) throw new Error('expected an Interpretation')
@@ -338,7 +391,7 @@ describe('applyChatFallback', () => {
 
     const transfer = applyChatFallback(
       '{"intent":"transfer_pockets","from":"Principal","to":"Ahorro","amount":250000}',
-      base,
+      interpretChatMessage('transferí 250 mil', fallbackOptions(state)),
       fallbackOptions(state),
     )
     if (transfer === null) throw new Error('expected an Interpretation')
@@ -352,7 +405,7 @@ describe('applyChatFallback', () => {
 
   test('surfaces collect_receivable intent without executable surface', () => {
     const state = makeState()
-    const base = lexicalExpense(state)
+    const base = interpretChatMessage('recibí 100 mil', fallbackOptions(state))
     const result = applyChatFallback(
       '{"intent":"collect_receivable","debtor":"Andres","amount":100000}',
       base,
