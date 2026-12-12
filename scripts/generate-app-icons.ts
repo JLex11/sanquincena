@@ -26,6 +26,21 @@ import { join } from 'node:path'
  * metadata stripped). No JPEG re-encoding, no palette quantization.
  * iOS icons are opaque RGB PNGs (Apple rejects alpha); Android adaptive
  * layers keep alpha.
+ *
+ * Source cleanup: the cutout PNGs carry scattered alpha<=10% noise
+ * (stray pixels and a faint wash around the halo, with garbage RGB
+ * underneath). Left in, downscaling and dark backgrounds make it show
+ * as speckles and smudges, so each layer's alpha is despeckled and
+ * clipped below 10% before compositing. Core artwork alpha (edges,
+ * halo glow) is unaffected.
+ *
+ * Adaptive placement: no synthetic extension. The artwork is scaled
+ * and placed so its bottom edge (where the forearms bleed off in the
+ * original) aligns with the adaptive canvas bottom, exactly like the
+ * flat icon. The scale is the largest that keeps every core pixel
+ * (alpha>25%, excluding the bottom bleed zone) within a 76dp diameter
+ * circle around the canvas center, so halo, coin and fingers survive
+ * every launcher mask.
  */
 
 const root = join(import.meta.dir, '..')
@@ -38,7 +53,8 @@ const checkOnly = process.argv.includes('--check')
 
 const CANVAS = 2048 // source artwork size in px
 const ADAPTIVE_DP = 108 // Android adaptive-icon canvas
-const SAFE_DIAMETER_DP = 72 // target diameter for the core artwork (safe zone is 66dp)
+const CORE_RADIUS_DP = 44 // radius keeping core pixels inside typical masks (safe zone is 33dp)
+const BLEED_ZONE_Y = 1600 // source rows below this (lower coin, wrists, forearms) bleed off, not core art
 const LEGACY_DP = 48 // pre-adaptive launcher icon size
 const DENSITIES = [
   ['mdpi', 1],
@@ -51,6 +67,7 @@ const DENSITIES = [
 const backgroundJpeg = join(SRC, 'background.jpeg')
 const foregroundPng = join(SRC, 'foreground.png')
 const monochromePng = join(SRC, 'monochrome.png')
+const LAYER_NAMES = ['coin', 'halo', 'hands'] as const
 
 function magick(args: string[]): void {
   execFileSync('magick', args, { stdio: 'pipe', maxBuffer: 64 * 1024 * 1024 })
@@ -93,24 +110,51 @@ function alphaBBox(
 }
 
 /**
- * Farthest alpha>25% pixel from (cx, cy), measured on a 512px downscale
- * and reported back at full 2048px scale.
+ * Core-artwork sample points: pixels with alpha>25% measured on a 512px
+ * downscale, reported at full 2048px scale, excluding the bottom bleed
+ * zone. Used to fit the adaptive scale.
  */
-function maxAlphaRadius(file: string, cx: number, cy: number): number {
+function coreAlphaPoints(file: string): { x: number; y: number }[] {
   const small = 512
   const scale = CANVAS / small
   const txt = magickOut([file, '-alpha', 'extract', '-resize', `${small}x${small}`, 'txt:-'])
-  let max = 0
+  const points: { x: number; y: number }[] = []
   for (const line of txt.split('\n')) {
     const match = line.match(/^(\d+),(\d+): \((\d+),/)
     if (!match) continue
     const [, xs, ys, gray] = match
     if (Number(gray) < 64) continue
-    const dx = (Number(xs) + 0.5) * scale - cx
-    const dy = (Number(ys) + 0.5) * scale - cy
-    max = Math.max(max, Math.hypot(dx, dy))
+    const y = (Number(ys) + 0.5) * scale
+    if (y >= BLEED_ZONE_Y) continue
+    points.push({ x: (Number(xs) + 0.5) * scale, y })
   }
-  return max
+  return points
+}
+
+/** Largest scale whose placed core points all stay within the core radius. */
+function adaptiveScale(points: { x: number; y: number }[], centerX: number): number {
+  const radiusPx = (CANVAS * CORE_RADIUS_DP) / ADAPTIVE_DP
+  for (let scale = 1; scale >= 0.5; scale -= 0.005) {
+    const fits = points.every(({ x, y }) => {
+      const dx = (x - centerX) * scale
+      const dy = CANVAS - (CANVAS - y) * scale - CANVAS / 2
+      return dx * dx + dy * dy <= radiusPx * radiusPx
+    })
+    if (fits) return scale
+  }
+  throw new Error('No adaptive scale fits the core radius')
+}
+
+/**
+ * Removes low-alpha cutout noise: blur dilutes stray dots, despeckle
+ * erases them, and the level clip zeroes everything under 10% alpha
+ * (including the faint RGB wash under the halo). RGB is kept as-is;
+ * pixels that become transparent no longer contribute it.
+ */
+function cleanAlpha(source: string, output: string, tmp: string, tag: string): void {
+  const alpha = join(tmp, `alpha-${tag}.png`)
+  magick([source, '-alpha', 'extract', '-blur', '0x0.7', '-despeckle', '-level', '10%,100%', alpha])
+  magick([source, alpha, '-alpha', 'off', '-compose', 'CopyOpacity', '-composite', output])
 }
 
 type PngOptions = { opaque?: boolean; grayscale?: boolean }
@@ -131,12 +175,10 @@ function writePng(input: string, output: string, size: number, options: PngOptio
 }
 
 /**
- * Builds an Android adaptive layer on a 2048px (108dp) transparent canvas.
- * The core artwork is scaled so its farthest solid pixel fits the safe
- * diameter, centered on its alpha bbox center. The praying-hands forearms
- * bleed off the bottom edge in the artwork; to avoid a sliced wrist
- * mid-canvas after scaling, the final row is edge-replicated downward
- * before scaling so they still bleed off the adaptive edge.
+ * Builds an Android adaptive layer on a 2048px (108dp) transparent
+ * canvas: the cleaned artwork scaled by `scale`, horizontally centered
+ * on `centerX`, with its bottom edge on the canvas bottom so the
+ * forearms bleed off exactly as drawn in the flat icon.
  */
 function buildAdaptiveLayer(
   source: string,
@@ -144,22 +186,12 @@ function buildAdaptiveLayer(
   tmp: string,
   scale: number,
   centerX: number,
-  centerY: number,
 ): void {
-  const stripHeight = 1 // replicate only the last row: replaying a strip
-  const extHeight = 768 // would snap the diagonal forearms back inward
-  const strip = join(tmp, 'strip.png')
-  const stripExt = join(tmp, 'strip-ext.png')
-  const extended = join(tmp, 'extended.png')
-  const scaled = join(tmp, 'scaled.png')
-  magick([source, '-crop', `${CANVAS}x${stripHeight}+0+${CANVAS - stripHeight}`, '+repage', strip])
-  magick([strip, '-resize', `${CANVAS}x${extHeight}!`, stripExt])
-  magick([source, stripExt, '-append', extended])
-  const scaledW = Math.round(CANVAS * scale)
-  const scaledH = Math.round((CANVAS + extHeight) * scale)
-  magick([extended, '-resize', `${scaledW}x${scaledH}!`, scaled])
+  const scaled = join(tmp, `adaptive-scaled-${scale}.png`)
+  const size = Math.round(CANVAS * scale)
+  magick([source, '-resize', `${size}x${size}!`, scaled])
   const offsetX = Math.round(CANVAS / 2 - centerX * scale)
-  const offsetY = Math.round(CANVAS / 2 - centerY * scale)
+  const offsetY = CANVAS - size
   magick([
     '-size',
     `${CANVAS}x${CANVAS}`,
@@ -269,38 +301,50 @@ function validate(): void {
 function generate(): void {
   const tmp = mkdtempSync(join(tmpdir(), 'sanquincena-app-icons-'))
   try {
+    // Clean low-alpha cutout noise from every artwork layer first.
+    const cleaned = new Map<string, string>()
+    for (const [tag, source] of [
+      ['foreground', foregroundPng],
+      ['monochrome', monochromePng],
+      ...LAYER_NAMES.map((name) => [name, join(SRC, `${name}.png`)] as const),
+    ]) {
+      const output = join(tmp, `clean-${tag}.png`)
+      cleanAlpha(source, output, tmp, tag)
+      cleaned.set(tag, output)
+    }
+    const cleanForeground = cleaned.get('foreground')!
+    const cleanMonochrome = cleaned.get('monochrome')!
+
     // Flat master: dark background + foreground artwork, at source size.
     const flat2048 = join(tmp, 'flat-2048.png')
-    magick([backgroundJpeg, foregroundPng, '-composite', flat2048])
+    magick([backgroundJpeg, cleanForeground, '-composite', flat2048])
 
-    // Adaptive transform: fit the core artwork (alpha>50% bbox center,
-    // farthest alpha>25% pixel) inside the safe diameter.
-    const bbox = alphaBBox(foregroundPng, '50%')
+    // Adaptive transform: largest scale keeping all core pixels (halo,
+    // coin, fingers) within the core radius, bottom edge bleed-aligned.
+    const bbox = alphaBBox(cleanForeground, '50%')
     const centerX = bbox.x + bbox.w / 2
-    const centerY = bbox.y + bbox.h / 2
-    const maxRadius = maxAlphaRadius(foregroundPng, centerX, centerY)
-    const targetRadius = (CANVAS * SAFE_DIAMETER_DP) / ADAPTIVE_DP / 2
-    const scale = targetRadius / maxRadius
+    const points = coreAlphaPoints(cleanForeground)
+    const scale = adaptiveScale(points, centerX)
     console.log(
-      `adaptive: bbox ${bbox.w}x${bbox.h}+${bbox.x}+${bbox.y}, center (${centerX}, ${centerY}), ` +
-        `max radius ${Math.round(maxRadius)}px, scale ${scale.toFixed(3)} -> safe diameter ${SAFE_DIAMETER_DP}dp`,
+      `adaptive: bbox ${bbox.w}x${bbox.h}+${bbox.x}+${bbox.y}, centerX ${centerX}, ` +
+        `${points.length} core points, scale ${scale.toFixed(3)} -> core radius ${CORE_RADIUS_DP}dp, bottom bleed-aligned`,
     )
     const foregroundAdaptive = join(tmp, 'foreground-adaptive-2048.png')
     const monochromeAdaptive = join(tmp, 'monochrome-adaptive-2048.png')
-    buildAdaptiveLayer(foregroundPng, foregroundAdaptive, tmp, scale, centerX, centerY)
-    buildAdaptiveLayer(monochromePng, monochromeAdaptive, tmp, scale, centerX, centerY)
+    buildAdaptiveLayer(cleanForeground, foregroundAdaptive, tmp, scale, centerX)
+    buildAdaptiveLayer(cleanMonochrome, monochromeAdaptive, tmp, scale, centerX)
 
     // Optimized masters next to the (untouched) originals.
     mkdirSync(OPT, { recursive: true })
     writePng(flat2048, join(OPT, 'icon-1024.png'), 1024, { opaque: true })
     writePng(flat2048, join(OPT, 'play-store-512.png'), 512, { opaque: true })
-    writePng(foregroundPng, join(OPT, 'foreground-1024.png'), 1024)
+    writePng(cleanForeground, join(OPT, 'foreground-1024.png'), 1024)
     writePng(backgroundJpeg, join(OPT, 'background-1024.png'), 1024, { opaque: true })
-    writePng(monochromePng, join(OPT, 'monochrome-1024.png'), 1024)
+    writePng(cleanMonochrome, join(OPT, 'monochrome-1024.png'), 1024)
     writePng(foregroundAdaptive, join(OPT, 'foreground-adaptive-1024.png'), 1024)
     writePng(monochromeAdaptive, join(OPT, 'monochrome-adaptive-1024.png'), 1024)
-    for (const layer of ['coin', 'halo', 'hands']) {
-      writePng(join(SRC, `${layer}.png`), join(OPT, `${layer}-1024.png`), 1024)
+    for (const layer of LAYER_NAMES) {
+      writePng(cleaned.get(layer)!, join(OPT, `${layer}-1024.png`), 1024)
     }
 
     // Android: legacy launcher icons + adaptive layers per density.
