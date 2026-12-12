@@ -85,7 +85,12 @@ describe('inboxRepository', () => {
     expect(loadInboxDocument(store)).toEqual({
       schemaVersion: 1,
       items: [],
-      settings: { captureEnabled: false, allowedPackages: [], smsCaptureEnabled: false },
+      settings: {
+        captureEnabled: false,
+        allowedPackages: [],
+        smsCaptureEnabled: false,
+        promptOnCapture: true,
+      },
     })
   })
 
@@ -118,6 +123,7 @@ describe('inboxRepository', () => {
         captureEnabled: true,
         allowedPackages: ['com.bancolombia.app', 'com.nequi.MobileApp'],
         smsCaptureEnabled: true,
+        promptOnCapture: true,
       },
     }
 
@@ -211,6 +217,7 @@ describe('inboxRepository', () => {
       captureEnabled: true,
       allowedPackages: ['com.bancolombia.app'],
       smsCaptureEnabled: false,
+      promptOnCapture: true,
     })
   })
 
@@ -232,6 +239,7 @@ describe('inboxRepository', () => {
       captureEnabled: false,
       allowedPackages: ['com.bancolombia.app', 'com.nequi.MobileApp'],
       smsCaptureEnabled: false,
+      promptOnCapture: true,
     })
   })
 
@@ -365,6 +373,7 @@ describe('inboxRepository', () => {
       captureEnabled: true,
       allowedPackages: ['com.bancolombia.app'],
       smsCaptureEnabled: false,
+      promptOnCapture: true,
     })
   })
 

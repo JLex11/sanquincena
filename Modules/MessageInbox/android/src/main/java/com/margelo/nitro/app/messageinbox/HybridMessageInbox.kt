@@ -87,6 +87,74 @@ class HybridMessageInbox : HybridMessageInboxSpec() {
     MessageInboxBridge.setSmsCaptureEnabled(context, enabled)
   }
 
+  override fun isInboxActionLaunch(): Boolean = InboxActionActivity.isActionLaunch
+
+  override fun getInboxActionRequest(): String = InboxPromptBridge.actionRequestJson()
+
+  override fun finishInboxAction() {
+    // Only the :inboxaction process owns the sheet; this is a no-op elsewhere.
+    val host = activity
+    if (host is InboxActionActivity) {
+      host.resolveAndFinish()
+    } else {
+      host?.finish()
+    }
+  }
+
+  override fun openInbox() {
+    val intent =
+      Intent()
+        .setClassName(context.packageName, MAIN_ACTIVITY_CLASS)
+        .addFlags(
+          Intent.FLAG_ACTIVITY_NEW_TASK or
+            Intent.FLAG_ACTIVITY_SINGLE_TOP or
+            Intent.FLAG_ACTIVITY_CLEAR_TOP
+        )
+        .putExtra(InboxPromptBridge.EXTRA_OPEN_INBOX, true)
+    runCatching { context.startActivity(intent) }
+  }
+
+  override fun publishInboxPrompts(promptsJson: String, summaryJson: String) {
+    InboxPromptBridge.publish(context, promptsJson, summaryJson)
+  }
+
+  override fun cancelInboxPrompts(itemIdsJson: String) {
+    InboxPromptBridge.cancel(context, itemIdsJson)
+  }
+
+  override fun cancelAllInboxPrompts() {
+    InboxPromptBridge.cancelAll(context)
+  }
+
+  override fun takeInboxPromptActions(): String = InboxPromptBridge.takeActions(context)
+
+  override fun setOnInboxPromptActions(callback: Callback<() -> Unit>) {
+    InboxPromptBridge.addActionCallback(callback)
+  }
+
+  override fun clearOnInboxPromptActions() {
+    InboxPromptBridge.clearActionCallbacks()
+  }
+
+  override fun canPostInboxPrompts(): Boolean = InboxPromptBridge.canPost(context)
+
+  override fun requestInboxPromptPermission() {
+    val host = activity ?: return
+    InboxPromptBridge.requestPermission(host)
+  }
+
+  override fun areInboxPromptsBlocked(): Boolean = InboxPromptBridge.arePromptsBlocked(context)
+
+  override fun takeOpenInboxRequest(): Boolean = InboxPromptBridge.takeOpenInboxRequest()
+
+  override fun setOnOpenInboxRequested(callback: Callback<() -> Unit>) {
+    InboxPromptBridge.addOpenInboxCallback(callback)
+  }
+
+  override fun clearOnOpenInboxRequested() {
+    InboxPromptBridge.clearOpenInboxCallbacks()
+  }
+
   override fun takeSharedTexts(): String = TextShareBridge.takeSharedTexts(context)
 
   override fun setOnSharedTextsAvailable(callback: Callback<() -> Unit>) {
@@ -106,6 +174,7 @@ class HybridMessageInbox : HybridMessageInboxSpec() {
 
   companion object : HybridMessageInboxSpec.Companion {
     private const val SMS_PERMISSION_REQUEST_CODE = 4103
+    private const val MAIN_ACTIVITY_CLASS = "com.sanquincena.MainActivity"
 
     override fun constructor() = HybridMessageInbox()
   }

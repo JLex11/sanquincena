@@ -1,4 +1,5 @@
 import 'nitro-ui-runtime'
+import { MessageInbox } from 'app-messageinbox'
 import { QuickAddOverlay } from 'app-quickaddoverlay'
 import { Appearance, Application, renderRoot, ViewController, Window } from 'nitro-ui-renderer'
 import { type ComponentType, createElement } from 'react'
@@ -9,12 +10,15 @@ const LIGHT_BACKGROUND = 0xf9f9f9ff
 const DARK_BACKGROUND = 0x212121ff
 
 const quickAddOverlay = new QuickAddOverlay()
+const inboxAction = new MessageInbox()
 
 Application.registerRoot((scene) => {
+  const isAction = inboxAction.isInboxActionLaunch()
   const isOverlay = quickAddOverlay.isOverlayLaunch()
   const controller = new ViewController()
-  if (isOverlay) {
-    // The translucent quick-add Activity must let the app behind it show through.
+  if (isAction || isOverlay) {
+    // The translucent quick-add and confirmation Activities must let the app
+    // behind them show through.
     controller.view.setBackgroundColor(0x00000000)
   } else {
     const rootColorFor = (scheme: 'light' | 'dark') =>
@@ -27,12 +31,14 @@ Application.registerRoot((scene) => {
     })
   }
   // Conditional require: the bundler turns each branch into a lazy module
-  // init, so the :quickadd process never evaluates the main app graph (and
-  // vice versa). Keep both specifiers as string literals.
-  const RootComponent: ComponentType = isOverlay
-    ? (require('./quickadd/QuickAddOverlayApp') as { QuickAddOverlayApp: ComponentType })
-        .QuickAddOverlayApp
-    : (require('./App') as { App: ComponentType }).App
+  // init, so the :quickadd and :inboxaction processes never evaluate the main
+  // app graph (and vice versa). Keep the specifiers as string literals.
+  const RootComponent: ComponentType = isAction
+    ? (require('./inboxaction/InboxActionApp') as { InboxActionApp: ComponentType }).InboxActionApp
+    : isOverlay
+      ? (require('./quickadd/QuickAddOverlayApp') as { QuickAddOverlayApp: ComponentType })
+          .QuickAddOverlayApp
+      : (require('./App') as { App: ComponentType }).App
   renderRoot(createElement(RootComponent), controller)
   return new Window(scene, controller)
 })

@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
 import androidx.appcompat.app.AppCompatDelegate
+import com.margelo.nitro.app.messageinbox.InboxPromptBridge
 import com.margelo.nitro.app.messageinbox.MessageInboxResumeBridge
 import com.margelo.nitro.app.messageinbox.TextShareBridge
 import com.margelo.nitro.app.quickaddoverlay.QuickAddOverlayResumeBridge
@@ -19,6 +20,8 @@ class MainActivity : NitroActivity() {
   companion object {
     /** NitroUI's launch extra that tells the overlay process where the dev server is. */
     private const val DEV_SERVER_URL_EXTRA = "NitroUIDevServerURL"
+    /** Set by an inbox prompt body so JS opens the inbox instead of the home screen. */
+    private const val INBOX_OPEN_EXTRA = "com.sanquincena.inbox.OPEN"
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -35,6 +38,8 @@ class MainActivity : NitroActivity() {
     TextShareBridge.handleIntent(this, intent)
     ShortcutBridge.handleIntent(this, intent)
     ReceiptShareBridge.handleIntent(this, intent)
+    // A prompt body may have opened the app; leave the request for JS to drain.
+    handleInboxPromptIntent(intent)
   }
 
   override fun onNewIntent(intent: Intent) {
@@ -50,6 +55,7 @@ class MainActivity : NitroActivity() {
     TextShareBridge.handleIntent(this, intent)
     ShortcutBridge.handleIntent(this, intent)
     ReceiptShareBridge.handleIntent(this, intent)
+    handleInboxPromptIntent(intent)
   }
 
   override fun onResume() {
@@ -58,6 +64,9 @@ class MainActivity : NitroActivity() {
     QuickAddOverlayResumeBridge.notifyMainAppResumed()
     // Drain bank notifications captured while the app was in the background.
     MessageInboxResumeBridge.notifyMainAppResumed()
+    // Inbox prompts only exist while the app is off screen.
+    InboxPromptBridge.setAppForeground(this, true)
+    InboxPromptBridge.cancelAll(this)
     // A share imported before JS subscribed still waits in the native queue.
     ReceiptShareBridge.notifyIfPending(applicationContext)
     TextShareBridge.notifyIfPending(applicationContext)
@@ -82,8 +91,25 @@ class MainActivity : NitroActivity() {
   }
 
   override fun onStop() {
+    InboxPromptBridge.setAppForeground(this, false)
     QuickAddOverlayService.broadcastAppForeground(this, false)
     SanQuincenaApplication.syncSystemNightMode(this)
     super.onStop()
+  }
+
+  /**
+   * Reads what an inbox prompt left on the intent: the dev server URL for the
+   * overlay processes and the request to open the inbox instead of the home.
+   */
+  private fun handleInboxPromptIntent(intent: Intent?) {
+    if (intent == null) return
+    intent.getStringExtra(DEV_SERVER_URL_EXTRA)?.let { url ->
+      InboxPromptBridge.setDevServerUrl(this, url)
+    }
+    if (intent.getBooleanExtra(INBOX_OPEN_EXTRA, false)) {
+      intent.removeExtra(INBOX_OPEN_EXTRA)
+      InboxPromptBridge.markOpenInboxRequested()
+      InboxPromptBridge.notifyOpenInboxRequested()
+    }
   }
 }

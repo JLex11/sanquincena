@@ -44,10 +44,20 @@ export interface InboxSettings {
   allowedPackages: string[]
   /** Direct SMS capture through the system permission (Android only). */
   smsCaptureEnabled: boolean
+  /**
+   * Asks for confirmation from a system notification when a captured movement
+   * is ready to register. On by default: it only appears after capture is on.
+   */
+  promptOnCapture: boolean
 }
 
 export function createDefaultInboxSettings(): InboxSettings {
-  return { captureEnabled: false, allowedPackages: [], smsCaptureEnabled: false }
+  return {
+    captureEnabled: false,
+    allowedPackages: [],
+    smsCaptureEnabled: false,
+    promptOnCapture: true,
+  }
 }
 
 export const DEFAULT_INBOX_SETTINGS: InboxSettings = createDefaultInboxSettings()

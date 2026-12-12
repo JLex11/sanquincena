@@ -76,6 +76,9 @@ function normalizeSettings(value: unknown): InboxSettings {
       ? settings.allowedPackages.filter((entry): entry is string => typeof entry === 'string')
       : [],
     smsCaptureEnabled: settings.smsCaptureEnabled === true,
+    // Documents written before prompts existed default to on, matching the
+    // default for new installs.
+    promptOnCapture: settings.promptOnCapture !== false,
   }
 }
 

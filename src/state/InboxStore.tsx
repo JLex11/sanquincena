@@ -26,7 +26,7 @@ import {
 import { analyzeMessage, reviewedBankResult } from '../domain/inbox/pipeline'
 import type { EngineResult, MessageEnvelope } from '../domain/inbox/types'
 import { applyInboxFallback, shouldFallbackInbox } from '../domain/localModel/inboxFallback'
-import { loadInboxDocument, saveInboxDocument } from '../storage/inboxRepository'
+import { INBOX_KEY, loadInboxDocument, saveInboxDocument } from '../storage/inboxRepository'
 import { createMMKVStore, type SyncKeyValueStore } from '../storage/kv'
 import { finishModelReview, rememberModelReview } from '../storage/localModelRepository'
 import { useAnchorDateISO, useTodayISO } from './financialSelectors'
@@ -45,6 +45,11 @@ export interface IngestSummary {
   merged: number
   duplicates: number
   rejected: number
+  /**
+   * Items created or merged by this batch, so the sync can publish prompts
+   * without waiting for the next render. Rejected messages never appear.
+   */
+  promptCandidates: InboxItem[]
 }
 
 export interface InboxConfirmOptions {
@@ -81,6 +86,11 @@ export interface InboxContextValue {
   latestUnseenItem: InboxItem | null
   /** Marks every currently open item as seen (called when the inbox opens). */
   markInboxSeen: () => void
+  /**
+   * Re-reads the shared document when another process (:inboxaction) wrote
+   * it, so the main app never clobbers those changes with stale state.
+   */
+  reloadFromStorage: () => void
   ingestEnvelopes: (envelopes: readonly MessageEnvelope[]) => IngestSummary
   confirm: (itemId: string, options?: InboxConfirmOptions) => InboxConfirmResult
   ignore: (itemId: string) => void
@@ -88,6 +98,7 @@ export interface InboxContextValue {
   setCaptureEnabled: (enabled: boolean) => void
   setAllowedPackages: (packages: readonly string[]) => void
   setSmsCaptureEnabled: (enabled: boolean) => void
+  setPromptOnCapture: (enabled: boolean) => void
 }
 
 const InboxContext = createContext<InboxContextValue | null>(null)
@@ -154,9 +165,31 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
     undo: undoReceipt,
   } = useInboxActions()
 
+  const lastRawRef = useRef<string | undefined>(undefined)
   const storeRef = useRef<SyncKeyValueStore | null>(null)
   if (storeRef.current === null) {
-    storeRef.current = propStore ?? createMMKVStore('sanquincena.inbox')
+    const baseStore = propStore ?? createMMKVStore('sanquincena.inbox')
+    // Wrap the store like FinancialStore: every write through this provider
+    // updates the remembered raw string. The :inboxaction confirmation sheet
+    // writes the same MMKV document through its own store, so its changes
+    // stay distinguishable from ours and reloadFromStorage can see them.
+    const trackedStore: SyncKeyValueStore = {
+      getString: (key) => baseStore.getString(key),
+      set: (key, value) => {
+        baseStore.set(key, value)
+        if (key === INBOX_KEY) lastRawRef.current = value
+      },
+      remove: (key) => {
+        baseStore.remove(key)
+        if (key === INBOX_KEY) lastRawRef.current = undefined
+      },
+      clearAll: () => {
+        baseStore.clearAll()
+        lastRawRef.current = undefined
+      },
+    }
+    lastRawRef.current = baseStore.getString(INBOX_KEY)
+    storeRef.current = trackedStore
   }
 
   const [items, setItems] = useState<InboxItem[]>([])
@@ -183,6 +216,21 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
     }
   }, [])
 
+  const reloadFromStorage = useCallback(() => {
+    const raw = storeRef.current!.getString(INBOX_KEY)
+    // Most confirms/ignores happen without an external write: skip parsing,
+    // state updates and the re-render when the raw document is unchanged.
+    if (raw === lastRawRef.current) return
+    const reloaded = loadInboxDocument(storeRef.current!)
+    lastRawRef.current = raw
+    itemsRef.current = reloaded.items
+    settingsRef.current = reloaded.settings
+    lastSeenRef.current = reloaded.lastSeenAtISO
+    setItems(reloaded.items)
+    setSettings(reloaded.settings)
+    setLastSeenAtISO(reloaded.lastSeenAtISO)
+  }, [])
+
   const persist = useCallback(
     (
       nextItems: InboxItem[],
@@ -207,15 +255,21 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
   )
 
   const enrichReview = useCallback(
-    async (item: InboxItem, envelope: MessageEnvelope, todayISO: string) => {
-      const base = item.result
+    async (target: InboxItem, envelope: MessageEnvelope, todayISO: string) => {
+      // The confirmation sheet writes this same document from :inboxaction.
+      // Enrichment is slow, so read the newest version before deciding and
+      // before persisting; a stale snapshot would turn a registration the
+      // sheet just made back into a pending item.
+      reloadFromStorage()
       const model = localModelRef.current
+      const current = itemsRef.current.find((entry) => entry.id === target.id)
+      if (current === undefined) return
+      const base = current.result
       if (
         base.status !== 'review' ||
         !mountedRef.current ||
         !model.enabled ||
-        !model.status.installed ||
-        !itemsRef.current.includes(item)
+        !model.status.installed
       ) {
         return
       }
@@ -223,11 +277,13 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
       const issuerHint =
         typeof envelope.issuerHint === 'string' ? envelope.issuerHint : base.observation?.issuerId
       const raw = await model.inferInbox(envelope.body, todayISO, issuerHint).catch(() => 'error')
+      const latest = itemsRef.current.find((entry) => entry.id === target.id)
       if (
         !mountedRef.current ||
         !localModelRef.current.enabled ||
         !localModelRef.current.status.installed ||
-        !itemsRef.current.includes(item)
+        latest === undefined ||
+        latest.result.status !== 'review'
       ) {
         return
       }
@@ -251,12 +307,12 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
       }
 
       const enriched: InboxItem = {
-        ...item,
+        ...latest,
         result,
         strongKey: result.identity?.strongKey,
         softKey: result.identity?.softKey,
       }
-      const others = itemsRef.current.filter((entry) => entry !== item)
+      const others = itemsRef.current.filter((entry) => entry.id !== target.id)
       // A guessed identity alone must not merge or hide a captured message.
       if (findInboxDuplicate(others, enriched, new Date().toISOString()) !== null) return
       if (raw !== null) {
@@ -267,16 +323,26 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
         })
       }
       persist(
-        itemsRef.current.map((entry) => (entry === item ? enriched : entry)),
+        itemsRef.current.map((entry) => (entry.id === target.id ? enriched : entry)),
         settingsRef.current,
       )
     },
-    [persist],
+    [persist, reloadFromStorage],
   )
 
   const ingestEnvelopes = useCallback(
     (envelopes: readonly MessageEnvelope[]): IngestSummary => {
-      const summary: IngestSummary = { added: 0, merged: 0, duplicates: 0, rejected: 0 }
+      // The confirmation sheet may have resolved items while the app was
+      // backgrounded; pick those writes up before merging new messages.
+      reloadFromStorage()
+      const summary: IngestSummary = {
+        added: 0,
+        merged: 0,
+        duplicates: 0,
+        rejected: 0,
+        promptCandidates: [],
+      }
+      const promptCandidates = new Map<string, InboxItem>()
       const createdAtISO = new Date().toISOString()
       let next = itemsRef.current
       const model = localModelRef.current
@@ -304,6 +370,8 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
             if (canInfer && merged.result === result && shouldFallbackInbox(result, envelope)) {
               reviews.push({ item: merged, envelope })
             }
+            // Last merge wins for a repeated id inside one batch.
+            promptCandidates.set(merged.id, merged)
             summary.merged += 1
           } else {
             summary.duplicates += 1
@@ -315,6 +383,7 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
         if (canInfer && shouldFallbackInbox(result, envelope)) {
           reviews.push({ item: candidate, envelope })
         }
+        promptCandidates.set(candidate.id, candidate)
         summary.added += 1
       }
 
@@ -330,13 +399,14 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
             // Keep the saved lexical review if optional enrichment fails.
           })
       }
-      return summary
+      return { ...summary, promptCandidates: [...promptCandidates.values()] }
     },
-    [enrichReview, persist, todayISO],
+    [enrichReview, persist, reloadFromStorage, todayISO],
   )
 
   const confirm = useCallback(
     (itemId: string, options?: InboxConfirmOptions): InboxConfirmResult => {
+      reloadFromStorage()
       const item = itemsRef.current.find((entry) => entry.id === itemId)
       if (item === undefined || !isOpenInboxItem(item)) {
         return { ok: false, error: 'Este mensaje ya no está pendiente.' }
@@ -456,11 +526,19 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
       )
       return outcome
     },
-    [confirmCardPayment, confirmCardPurchase, confirmDraft, persist, anchorDateISO],
+    [
+      confirmCardPayment,
+      confirmCardPurchase,
+      confirmDraft,
+      persist,
+      reloadFromStorage,
+      anchorDateISO,
+    ],
   )
 
   const ignore = useCallback(
     (itemId: string) => {
+      reloadFromStorage()
       const item = itemsRef.current.find((entry) => entry.id === itemId)
       if (!item || !isOpenInboxItem(item)) return
       persist(
@@ -481,11 +559,12 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
         finishModelReview(item, item.rawBody, todayISO, localModelRef.current, 'ignored')
       }
     },
-    [persist, todayISO],
+    [persist, reloadFromStorage, todayISO],
   )
 
   const undo = useCallback(
     (itemId: string) => {
+      reloadFromStorage()
       const item = itemsRef.current.find((entry) => entry.id === itemId)
       if (item === undefined || item.status !== 'registered') return
       const registration = item.registration
@@ -560,7 +639,7 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
         settingsRef.current,
       )
     },
-    [persist, undoReceipt],
+    [persist, reloadFromStorage, undoReceipt],
   )
 
   const setCaptureEnabled = useCallback(
@@ -583,6 +662,13 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
   const setSmsCaptureEnabled = useCallback(
     (enabled: boolean) => {
       persist(itemsRef.current, { ...settingsRef.current, smsCaptureEnabled: enabled })
+    },
+    [persist],
+  )
+
+  const setPromptOnCapture = useCallback(
+    (enabled: boolean) => {
+      persist(itemsRef.current, { ...settingsRef.current, promptOnCapture: enabled })
     },
     [persist],
   )
@@ -616,6 +702,7 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
       unseenCount,
       latestUnseenItem,
       markInboxSeen,
+      reloadFromStorage,
       ingestEnvelopes,
       confirm,
       ignore,
@@ -623,6 +710,7 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
       setCaptureEnabled,
       setAllowedPackages,
       setSmsCaptureEnabled,
+      setPromptOnCapture,
     }),
     [
       items,
@@ -632,6 +720,7 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
       unseenCount,
       latestUnseenItem,
       markInboxSeen,
+      reloadFromStorage,
       ingestEnvelopes,
       confirm,
       ignore,
@@ -639,6 +728,7 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
       setCaptureEnabled,
       setAllowedPackages,
       setSmsCaptureEnabled,
+      setPromptOnCapture,
     ],
   )
 

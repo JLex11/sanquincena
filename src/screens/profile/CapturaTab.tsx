@@ -9,6 +9,11 @@ export interface CapturaTabProps {
   hasNotificationAccess: boolean
   pendingAccessRequest: boolean
   onOpenNotificationAccess: () => void
+  promptOnCapture: boolean
+  onPromptOnCaptureChange: (next: boolean) => void
+  canPrompt: boolean
+  promptsBlocked: boolean
+  onRequestPromptPermission: () => void
   banksValue: string
   onOpenBancos: () => void
   messagingValue: string
@@ -78,9 +83,47 @@ export function CapturaTab(props: CapturaTabProps) {
             title="Mensajes y SMS"
             icon="chat"
             value={props.messagingValue}
-            isLast
             onPress={props.onOpenMensajes}
           />
+          <Divider />
+          <SettingsRow
+            title="Pedir confirmación"
+            icon="bell"
+            subtitle="Aviso con Registrar/Ignorar; oculto mientras el teléfono está bloqueado"
+            switchValue={props.promptOnCapture}
+            onSwitchChange={props.onPromptOnCaptureChange}
+            switchAccessibilityLabel="Pedir confirmación al detectar un movimiento"
+            isLast
+          />
+          {props.captureEnabled && (!props.canPrompt || props.promptsBlocked) ? (
+            <View
+              layout={{
+                paddingHorizontal: spacing.lg,
+                paddingBottom: spacing.lg,
+                gap: spacing.sm,
+              }}
+            >
+              {!props.canPrompt ? (
+                <Button
+                  title="Activar avisos"
+                  accessibilityLabel="Activar avisos de confirmación"
+                  variant="secondary"
+                  fullWidth
+                  onPress={props.onRequestPromptPermission}
+                />
+              ) : null}
+              {props.canPrompt === false && props.promptsBlocked ? (
+                <Text
+                  color={colors.warning}
+                  fontSize={typography.bodySm.fontSize}
+                  fontWeight={typography.bodySm.fontWeight}
+                  lineHeight={typography.bodySm.lineHeight}
+                >
+                  Los avisos están bloqueados en los ajustes del sistema.
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
         </Card>
       ) : null}
 

@@ -116,6 +116,10 @@
       android:exported="false" />
 
     <receiver
+      android:name="com.margelo.nitro.app.messageinbox.InboxPromptReceiver"
+      android:exported="false" />
+
+    <receiver
       android:name="com.margelo.nitro.app.reminders.LiveRefreshReceiver"
       android:exported="false" />
 
@@ -196,6 +200,18 @@
         <action android:name="android.service.notification.NotificationListenerService" />
       </intent-filter>
     </service>
+
+    <activity
+      android:name="com.margelo.nitro.app.messageinbox.InboxActionActivity"
+      android:enableOnBackInvokedCallback="true"
+      android:excludeFromRecents="true"
+      android:exported="false"
+      android:launchMode="singleTop"
+      android:noHistory="true"
+      android:process=":inboxaction"
+      android:taskAffinity="com.sanquincena.inboxaction"
+      android:theme="@style/InboxActionTheme"
+      android:windowSoftInputMode="adjustResize" />
 
     <activity
       android:name="com.margelo.nitro.app.quickaddoverlay.QuickAddActivity"

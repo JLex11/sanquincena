@@ -57,6 +57,47 @@ export declare class MessageInbox extends HybridObject {
   requestSmsPermission(): void
   /** Enables or disables the native SMS receiver; persisted for the broadcast. */
   setSmsCaptureEnabled(enabled: boolean): void
+  /** True when this runtime belongs to the :inboxaction confirmation Activity. */
+  isInboxActionLaunch(): boolean
+  /** JSON `{ itemId, action }` that launched the confirmation sheet, or `{}`. */
+  getInboxActionRequest(): string
+  /** Finishes the :inboxaction confirmation sheet. No-op in the main process. */
+  finishInboxAction(): void
+  /** Opens SanQuincena on the inbox sheet. */
+  openInbox(): void
+  /**
+   * Posts one notification per registrable movement plus the grouped summary.
+   * Ignored while the app is on screen or the user turned the prompts off.
+   *
+   * Android owns the summary count and lines through its posted registry (the
+   * main process is the only writer), so summaryJson describes the batch for
+   * platforms that build the group themselves.
+   */
+  publishInboxPrompts(promptsJson: string, summaryJson: string): void
+  /**
+   * Removes the posted prompts for these item ids and rebuilds the group
+   * summary with what is still waiting. JSON array of strings.
+   */
+  cancelInboxPrompts(itemIdsJson: string): void
+  /** Removes every posted prompt. */
+  cancelAllInboxPrompts(): void
+  /** Drains queued prompt actions. JSON array of `{ itemId, action }`. */
+  takeInboxPromptActions(): string
+  /** Fired when a prompt action waits for the live runtime. */
+  setOnInboxPromptActions(callback: () => void): void
+  clearOnInboxPromptActions(): void
+  /** Whether Android will show the inbox prompts (permission and channel). */
+  canPostInboxPrompts(): boolean
+  /** Asks for the Android 13+ notification permission. */
+  requestInboxPromptPermission(): void
+  /** True when notifications or the prompts channel are blocked by the user. */
+  areInboxPromptsBlocked(): boolean
+  /** Consumes the inbox request left by tapping a prompt body. */
+  takeOpenInboxRequest(): boolean
+  /** Fired when a prompt body opened the app while the runtime is alive. */
+  setOnOpenInboxRequested(callback: () => void): void
+  clearOnOpenInboxRequested(): void
+
   /** Drains texts shared via ACTION_SEND text/plain. JSON array of SharedText. */
   takeSharedTexts(): string
   /** Fired when a text is shared while JS is alive. */

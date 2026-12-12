@@ -374,9 +374,16 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
   )
   const [pendingOverlayEnable, setPendingOverlayEnable] = useState(false)
 
-  const { settings: inboxSettings, setCaptureEnabled } = useInbox()
+  const { settings: inboxSettings, setCaptureEnabled, setPromptOnCapture } = useInbox()
   const { settings: receiptSettings, setAutoRegister } = useReceipts()
   const capturePermissions = useMessageInboxPermissions()
+
+  const handleCaptureToggle = (next: boolean) => {
+    setCaptureEnabled(next)
+    // Enabling capture is the moment prompts become useful; ask once here
+    // instead of waiting for the next failed post.
+    if (next && !capturePermissions.canPrompt) capturePermissions.requestPromptPermission()
+  }
 
   useEffect(() => {
     const unsubscribe = navigation.addListener('focus', () => {
@@ -502,10 +509,15 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
             <CapturaTab
               inboxSupported={capturePermissions.supported}
               captureEnabled={inboxSettings.captureEnabled}
-              onCaptureToggle={setCaptureEnabled}
+              onCaptureToggle={handleCaptureToggle}
               hasNotificationAccess={capturePermissions.hasNotificationAccess}
               pendingAccessRequest={capturePermissions.pendingAccessRequest}
               onOpenNotificationAccess={capturePermissions.openNotificationAccessSettings}
+              promptOnCapture={inboxSettings.promptOnCapture}
+              onPromptOnCaptureChange={setPromptOnCapture}
+              canPrompt={capturePermissions.canPrompt}
+              promptsBlocked={capturePermissions.promptsBlocked}
+              onRequestPromptPermission={capturePermissions.requestPromptPermission}
               banksValue={summarizeBanks(inboxSettings.allowedPackages)}
               onOpenBancos={() => navigation.navigate('BancosSheet')}
               messagingValue={summarizeMessaging(

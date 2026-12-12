@@ -13,6 +13,7 @@ import { MovimientosYBolsillosScreen } from '../screens/movements/MovimientosYBo
 import { OnboardingScreen } from '../screens/onboarding/OnboardingScreen'
 import { PlanScreen } from '../screens/plan/PlanScreen'
 import { useFinancialPreferences, useFinancialState } from '../state/financialSelectors'
+import { InboxPromptLinkSync } from '../state/InboxPromptLinkSync'
 import { ReceiptShareSync } from '../state/ReceiptShareSync'
 import { ReminderSync } from '../state/ReminderSync'
 import { ShortcutSync } from '../state/ShortcutSync'
@@ -485,6 +486,7 @@ function MainTabsWithShare() {
       <ReceiptShareSync />
       <ReminderSync />
       <TextShareSync />
+      <InboxPromptLinkSync />
       <ShortcutSync />
     </>
   )

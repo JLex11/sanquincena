@@ -16,7 +16,7 @@
 10. **No editar `.nitro/`.** Ejecuta `bun run nitro-ui prepare`.
 11. **Parches intactos.** No actualices NitroUI sin leer `docs/patches.md`.
 12. **Pruebas y formato antes de entregar.** `bun run typecheck`, `bun test` y Biome.
-13. **Una Activity por proceso.** La burbuja y `QuickAddActivity` viven en `:quickadd`; no las muevas al proceso principal. El estado compartido exige MMKV multiproceso y `reloadFromStorage` al reanudar.
+13. **Una Activity por proceso.** La burbuja y `QuickAddActivity` viven en `:quickadd`, y el sheet de confirmación (`InboxActionActivity`) en `:inboxaction`; no las muevas al proceso principal. El estado compartido exige MMKV multiproceso y `reloadFromStorage` al reanudar (el buzón también recarga antes de escribir). El resumen «N movimientos por confirmar» lo escribe solo el proceso principal desde su registro `posted`: el sheet solo manda `com.sanquincena.inbox.RESOLVED` al terminar (oculta el aviso y poda su línea; si muere antes, el aviso sobrevive); aviso y resumen van con `VISIBILITY_SECRET` porque un `PRIVATE` enseña el monto en el bloqueo con el ajuste por defecto; y JS publica solo el lote nuevo (republicar candidatos viejos resucita avisos ya resueltos o descartados con la app visible).
 14. **La burbuja se oculta dentro de SanQuincena.** El FAB in-app es el acceso rápido ahí; la burbuja aparece solo fuera de la app.
 15. **El ledger es append-only.** Cada acción que mueve caja agrega un asiento; no borres ni edites asientos. Los reversos son asientos nuevos con `reversesId`.
 16. **Borrar un plan no borra hechos.** `deleteRuleFromState` conserva `paidOccurrenceKeys`, ajustes, snapshots y ledger; la proyección muestra los pagos huérfanos con `signedAmount: 0`.
