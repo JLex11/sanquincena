@@ -18,7 +18,7 @@ import type {
   TransferHandoffPrefill,
 } from '../domain/chat/types'
 import type { MovementTemplateId } from '../domain/movementTemplates'
-import type { PocketId, SimulationPatch } from '../domain/types'
+import type { PocketId, SimulationPatch, VehicleDocumentKind } from '../domain/types'
 import type { VehiclePresetId } from '../domain/vehiclePresets'
 
 export type PerfilTabId = 'perfil' | 'preferencias' | 'captura'
@@ -122,6 +122,8 @@ export type PlanStackParamList = {
   MiMotoHome: undefined
   MotoFormSheet: undefined
   MotoGastoSheet: { presetId?: VehiclePresetId } | undefined
+  VehicleDocumentCaptureSheet: { kind: VehicleDocumentKind }
+  VehicleDocumentViewerSheet: { kind: VehicleDocumentKind }
   DeudaPlanSheet: { debtId?: string } | undefined
   CreditSimulatorSheet: undefined
 }

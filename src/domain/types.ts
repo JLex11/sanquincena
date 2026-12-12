@@ -69,6 +69,25 @@ export interface MovementRule {
 
 export type VehicleKind = 'moto' | 'carro'
 
+/**
+ * Document slots kept on the vehicle (Mi moto > Documentos). Deliberately
+ * separate from VehicleExpenseKind: SOAT/tecno are also expenses, but the
+ * property card and the driving licence are papers only, never payments.
+ */
+export type VehicleDocumentKind = 'soat' | 'tecno' | 'tarjeta_propiedad' | 'licencia'
+
+/**
+ * One stored document file. fileName is a bare file name (never a path) in
+ * the native private image store shared with the moto photo and pocket QRs.
+ * The bytes do not travel in the JSON backup (same caveat as photoFileName),
+ * so the name may dangle after an import on another device.
+ */
+export interface VehicleDocumentFile {
+  fileName: string
+  /** ISO date the user saved/replaced it; missing on legacy/imported data. */
+  addedAtISO?: string
+}
+
 /** What kind of motorcycle expense a rule/ledger entry pays for. */
 export type VehicleExpenseKind =
   | 'soat'
@@ -104,6 +123,8 @@ export interface Vehicle {
   purchaseDateISO?: string
   /** Driving-license expiry (A1/A2); informational only, it creates no rule. */
   licenseExpiryISO?: string
+  /** Saved papers (SOAT, tecno, propiedad, licencia); one current file each. */
+  documents?: Partial<Record<VehicleDocumentKind, VehicleDocumentFile>>
   archived?: boolean
   createdAtISO: string
 }

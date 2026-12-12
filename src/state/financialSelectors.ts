@@ -35,6 +35,8 @@ import type {
   ThemeMode,
   TimelineEvent,
   Vehicle,
+  VehicleDocumentFile,
+  VehicleDocumentKind,
 } from '../domain/types'
 import { activeVehicle, buildVehicleSummary, type VehicleSummary } from '../domain/vehicles'
 
@@ -205,6 +207,11 @@ export interface FinancialStoreActions {
   upsertRule: (input: UpsertRuleInput) => MovementRule
   deleteRule: (ruleId: string) => void
   upsertVehicle: (input: UpsertVehicleInput) => VehicleActionResult
+  setVehicleDocument: (
+    vehicleId: string,
+    kind: VehicleDocumentKind,
+    file: VehicleDocumentFile | null,
+  ) => { ok: boolean; error?: string }
   archiveVehicle: (vehicleId: string) => void
   createGoal: (input: CreateGoalInput) => GoalActionResult
   updateGoal: (

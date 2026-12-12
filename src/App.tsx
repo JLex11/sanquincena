@@ -7,6 +7,7 @@ import { describeBackupFileError } from './components/backupError'
 import { AppKeyboardInsetProvider, Button, Card } from './components/ui'
 import { importBackupJson } from './domain/backup'
 import { formatSpanishDate } from './domain/format'
+import { vehicleStoredFileNames } from './domain/vehicleDocuments'
 import { RootNavigator } from './navigation/RootNavigator'
 import { clearChatHistory } from './state/chatHistory'
 import { FinancialStoreProvider } from './state/FinancialStore'
@@ -159,9 +160,14 @@ function AppContent() {
                 void chooseBackup()
                 return
               }
-              const replacedQrNames = financialState.pockets.flatMap((pocket) =>
-                pocket.qrFileName ? [pocket.qrFileName] : [],
-              )
+              const replacedQrNames = [
+                ...financialState.pockets.flatMap((pocket) =>
+                  pocket.qrFileName ? [pocket.qrFileName] : [],
+                ),
+                ...(financialState.vehicles ?? []).flatMap((vehicle) =>
+                  vehicleStoredFileNames(vehicle),
+                ),
+              ]
               const result = importBackup(pendingImport)
               if (result.ok) {
                 clearChatHistory()
@@ -169,11 +175,14 @@ function AppContent() {
                 clearMovementRegistry()
                 const parsed = importBackupJson(pendingImport)
                 if (parsed.ok) {
-                  const keptQrNames = new Set(
-                    parsed.state.pockets.flatMap((pocket) =>
+                  const keptQrNames = new Set([
+                    ...parsed.state.pockets.flatMap((pocket) =>
                       pocket.qrFileName ? [pocket.qrFileName] : [],
                     ),
-                  )
+                    ...(parsed.state.vehicles ?? []).flatMap((vehicle) =>
+                      vehicleStoredFileNames(vehicle),
+                    ),
+                  ])
                   for (const fileName of replacedQrNames) {
                     if (!keptQrNames.has(fileName)) void deletePocketQrFile(fileName)
                   }

@@ -201,7 +201,19 @@ class HybridReceiptScanner : HybridReceiptScannerSpec() {
 
   override fun pickPocketQrImage(): Promise<Variant_NullType_String> {
     val promise = Promise<Variant_NullType_String>()
-    startPocketQrSession(promise)
+    startPocketQrSession(promise, ReceiptScannerFragment.MODE_PICKER)
+    return promise
+  }
+
+  override fun scanVehicleDocument(): Promise<Variant_NullType_String> {
+    val promise = Promise<Variant_NullType_String>()
+    startPocketQrSession(promise, ReceiptScannerFragment.MODE_SCANNER)
+    return promise
+  }
+
+  override fun takeVehicleDocumentPhoto(): Promise<Variant_NullType_String> {
+    val promise = Promise<Variant_NullType_String>()
+    startPocketQrSession(promise, ReceiptScannerFragment.MODE_CAMERA)
     return promise
   }
 
@@ -316,7 +328,7 @@ class HybridReceiptScanner : HybridReceiptScannerSpec() {
     }
   }
 
-  private fun startPocketQrSession(promise: Promise<Variant_NullType_String>) {
+  private fun startPocketQrSession(promise: Promise<Variant_NullType_String>, mode: String) {
     if (sessionActive) {
       promise.reject(IllegalStateException("Ya hay un selector abierto."))
       return
@@ -325,7 +337,7 @@ class HybridReceiptScanner : HybridReceiptScannerSpec() {
     main.post {
       try {
         val activity = AndroidHost.activity
-        val fragment = ReceiptScannerFragment.newInstance(ReceiptScannerFragment.MODE_PICKER, 1)
+        val fragment = ReceiptScannerFragment.newInstance(mode, 1)
         fragment.begin(
           onUris = { uris -> io.execute { completePocketQrSession(promise, uris) } },
           onError = { error ->

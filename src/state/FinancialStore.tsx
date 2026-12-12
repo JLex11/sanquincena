@@ -92,7 +92,14 @@ import type {
   SimulationPatch,
   ThemeMode,
   Vehicle,
+  VehicleDocumentFile,
+  VehicleDocumentKind,
 } from '../domain/types'
+import {
+  isVehicleDocumentKind,
+  sanitizeVehicleDocumentFileName,
+  sanitizeVehicleDocuments,
+} from '../domain/vehicleDocuments'
 import { activeVehicle, archiveVehicleFromState, normalizePlate } from '../domain/vehicles'
 import { createMMKVStore, type SyncKeyValueStore } from '../storage/kv'
 import {
@@ -1274,6 +1281,8 @@ export function FinancialStoreProvider({
           input.photoFileName !== undefined
             ? (input.photoFileName.trim().split(/[\\/]/).pop()?.slice(0, 80) ?? '')
             : ''
+        // The ficha form never edits documents: preserve the saved ones.
+        const documents = sanitizeVehicleDocuments(input.documents) ?? existing?.documents
         const clean = (value: string | undefined) => (value?.trim() ? { value: value.trim() } : {})
         const vehicle: Vehicle = {
           id: existing?.id ?? generateEntityId('veh'),
@@ -1284,6 +1293,7 @@ export function FinancialStoreProvider({
           ...(input.year !== undefined ? { year: input.year } : {}),
           ...(plate !== '' ? { plate } : {}),
           ...(photoFileName !== '' ? { photoFileName } : {}),
+          ...(documents !== undefined ? { documents } : {}),
           ...(input.currentKm !== undefined ? { currentKm: Math.round(input.currentKm) } : {}),
           ...(input.engineCc !== undefined ? { engineCc: Math.round(input.engineCc) } : {}),
           ...(clean(input.color).value !== undefined ? { color: clean(input.color).value } : {}),
@@ -1319,6 +1329,60 @@ export function FinancialStoreProvider({
       commitState((prev) => archiveVehicleFromState(prev, vehicleId))
     },
     [commitState],
+  )
+
+  const setVehicleDocument = useCallback(
+    (
+      vehicleId: string,
+      kind: VehicleDocumentKind,
+      file: VehicleDocumentFile | null,
+    ): { ok: boolean; error?: string } => {
+      if (!isVehicleDocumentKind(kind)) {
+        return { ok: false, error: 'Ese documento no es válido.' }
+      }
+      let result: { ok: boolean; error?: string } = {
+        ok: false,
+        error: 'No se pudo guardar el documento.',
+      }
+      commitState((prev) => {
+        const vehicles = prev.vehicles ?? []
+        const vehicle = vehicles.find((item) => item.id === vehicleId)
+        if (vehicle === undefined) {
+          result = { ok: false, error: 'No encontramos esa moto.' }
+          return prev
+        }
+        const documents = { ...(vehicle.documents ?? {}) }
+        if (file === null) {
+          delete documents[kind]
+        } else {
+          const fileName = sanitizeVehicleDocumentFileName(file.fileName)
+          if (fileName === undefined) {
+            result = { ok: false, error: 'El archivo del documento no es válido.' }
+            return prev
+          }
+          let addedAtISO = todayISO
+          if (file.addedAtISO !== undefined) {
+            try {
+              daysBetweenISO(file.addedAtISO, file.addedAtISO)
+              addedAtISO = file.addedAtISO
+            } catch {
+              // Keep todayISO: an unparseable stamp never blocks saving.
+            }
+          }
+          documents[kind] = { fileName, addedAtISO }
+        }
+        const nextVehicle: Vehicle = { ...vehicle }
+        if (Object.keys(documents).length > 0) nextVehicle.documents = documents
+        else delete nextVehicle.documents
+        result = { ok: true }
+        return {
+          ...prev,
+          vehicles: vehicles.map((item) => (item.id === vehicleId ? nextVehicle : item)),
+        }
+      })
+      return result
+    },
+    [commitState, todayISO],
   )
   const createGoal = useCallback(
     (input: CreateGoalInput): GoalActionResult => {
@@ -2260,6 +2324,7 @@ export function FinancialStoreProvider({
       upsertRule,
       deleteRule,
       upsertVehicle,
+      setVehicleDocument,
       archiveVehicle,
       createGoal,
       updateGoal,
@@ -2326,6 +2391,7 @@ export function FinancialStoreProvider({
       upsertRule,
       deleteRule,
       upsertVehicle,
+      setVehicleDocument,
       archiveVehicle,
       createGoal,
       updateGoal,

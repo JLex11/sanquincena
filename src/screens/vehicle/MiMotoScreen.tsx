@@ -24,6 +24,7 @@ import { useAccessibility } from '../../components/ui/useAccessibility'
 import { addDaysISO, daysBetweenISO, formatCOP, formatSpanishDate } from '../../domain/format'
 import { describeRuleSchedule } from '../../domain/frequency'
 import type { VehicleExpenseKind } from '../../domain/types'
+import { vehicleStoredFileNames } from '../../domain/vehicleDocuments'
 import { VEHICLE_CATEGORY, VEHICLE_EXPENSE_KIND_LABELS } from '../../domain/vehiclePresets'
 import { hapticNotification } from '../../native/haptics'
 import type {
@@ -40,6 +41,7 @@ import {
 import { deletePocketQrFile } from '../../state/pocketQrFiles'
 import { useTheme } from '../../theme/tokens'
 import { useVehiclePhotoImageState } from './useVehiclePhotoImage'
+import { VehicleDocumentsCard } from './VehicleDocumentsCard'
 
 const VEHICLE_KIND_ICONS: Record<VehicleExpenseKind, IconName> = {
   soat: 'shield',
@@ -485,6 +487,10 @@ export function MiMotoScreen() {
           </EnteringView>
 
           <EnteringView>
+            <VehicleDocumentsCard vehicle={vehicle} />
+          </EnteringView>
+
+          <EnteringView>
             <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.sm }}>
               <Text
                 color={colors.onSurfaceVariant}
@@ -816,8 +822,8 @@ export function MiMotoScreen() {
               }
               hapticNotification('warning')
               archiveVehicle(vehicle.id)
-              if (vehicle.photoFileName !== undefined && vehicle.photoFileName !== '') {
-                void deletePocketQrFile(vehicle.photoFileName)
+              for (const fileName of vehicleStoredFileNames(vehicle)) {
+                void deletePocketQrFile(fileName)
               }
               setConfirmArchive(false)
             }}

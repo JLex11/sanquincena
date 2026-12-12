@@ -9,6 +9,7 @@ import type {
   VehicleExpenseKind,
   VehicleKind,
 } from './types'
+import { sanitizeVehicleDocuments } from './vehicleDocuments'
 import { isVehicleDocumentKind, VEHICLE_EXPENSE_KIND_LABELS } from './vehiclePresets'
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
@@ -98,6 +99,7 @@ export function sanitizeVehicles(raw: unknown): Vehicle[] {
       typeof record.photoFileName === 'string' && record.photoFileName.trim() !== ''
         ? record.photoFileName.trim().split(/[\\/]/).pop()?.slice(0, 80)
         : undefined
+    const documents = sanitizeVehicleDocuments(record.documents)
     const currentKm =
       typeof record.currentKm === 'number' &&
       Number.isFinite(record.currentKm) &&
@@ -118,6 +120,7 @@ export function sanitizeVehicles(raw: unknown): Vehicle[] {
       ...(year !== undefined ? { year } : {}),
       ...(plate !== undefined ? { plate } : {}),
       ...(photoFileName !== undefined && photoFileName !== '' ? { photoFileName } : {}),
+      ...(documents !== undefined ? { documents } : {}),
       ...(currentKm !== undefined ? { currentKm } : {}),
       ...(engineCc !== undefined ? { engineCc } : {}),
       ...(optionalString(record.color) !== undefined

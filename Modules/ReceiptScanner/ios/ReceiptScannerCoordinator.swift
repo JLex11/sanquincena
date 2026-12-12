@@ -15,6 +15,7 @@ final class ReceiptScannerCoordinator: NSObject {
   )
   private var promise: (any Promise<ScanSession>)?
   private var pocketQrPromise: (any Promise<Variant_NullType_String>)?
+  private var vehicleDocumentPromise: (any Promise<Variant_NullType_String>)?
   private var keepAlive: ReceiptScannerCoordinator?
   private var finished = false
   private var pendingPageLimit = 20
@@ -26,7 +27,7 @@ final class ReceiptScannerCoordinator: NSObject {
 
   func scanDocument(maxPages: Int, result: any Promise<ScanSession>) {
     pendingPageLimit = max(1, min(20, maxPages))
-    guard promise == nil else {
+    guard promise == nil, pocketQrPromise == nil, vehicleDocumentPromise == nil else {
       result.reject(error: RuntimeError("Ya hay un selector abierto."))
       return
     }
@@ -42,8 +43,26 @@ final class ReceiptScannerCoordinator: NSObject {
     presenter.present(scanner, animated: true)
   }
 
+  func scanVehicleDocument(result: any Promise<Variant_NullType_String>) {
+    pendingPageLimit = 1
+    guard promise == nil, pocketQrPromise == nil, vehicleDocumentPromise == nil else {
+      result.reject(error: RuntimeError("Ya hay un selector abierto."))
+      return
+    }
+    guard let presenter = presenter() else {
+      result.reject(error: RuntimeError("No hay una ventana disponible."))
+      onFinish()
+      return
+    }
+    keepAlive = self
+    vehicleDocumentPromise = result
+    let scanner = VNDocumentCameraViewController()
+    scanner.delegate = self
+    presenter.present(scanner, animated: true)
+  }
+
   func pickImages(maxImages: Int, result: any Promise<ScanSession>) {
-    guard promise == nil else {
+    guard promise == nil, pocketQrPromise == nil, vehicleDocumentPromise == nil else {
       result.reject(error: RuntimeError("Ya hay un selector abierto."))
       return
     }
@@ -66,7 +85,7 @@ final class ReceiptScannerCoordinator: NSObject {
   }
 
   func pickPocketQrImage(result: any Promise<Variant_NullType_String>) {
-    guard promise == nil, pocketQrPromise == nil else {
+    guard promise == nil, pocketQrPromise == nil, vehicleDocumentPromise == nil else {
       result.reject(error: RuntimeError("Ya hay un selector abierto."))
       return
     }
@@ -89,7 +108,7 @@ final class ReceiptScannerCoordinator: NSObject {
   }
 
   func takePhoto(result: any Promise<ScanSession>) {
-    guard promise == nil else {
+    guard promise == nil, pocketQrPromise == nil, vehicleDocumentPromise == nil else {
       result.reject(error: RuntimeError("Ya hay un selector abierto."))
       return
     }
@@ -111,6 +130,32 @@ final class ReceiptScannerCoordinator: NSObject {
 
     keepAlive = self
     promise = result
+    presenter.present(picker, animated: true)
+  }
+
+  func takeVehicleDocumentPhoto(result: any Promise<Variant_NullType_String>) {
+    guard promise == nil, pocketQrPromise == nil, vehicleDocumentPromise == nil else {
+      result.reject(error: RuntimeError("Ya hay un selector abierto."))
+      return
+    }
+    guard UIImagePickerController.isSourceTypeAvailable(.camera) else {
+      result.reject(error: RuntimeError("La cámara no está disponible en este dispositivo."))
+      onFinish()
+      return
+    }
+    guard let presenter = presenter() else {
+      result.reject(error: RuntimeError("No hay una ventana disponible."))
+      onFinish()
+      return
+    }
+
+    let picker = UIImagePickerController()
+    picker.sourceType = .camera
+    picker.allowsEditing = false
+    picker.delegate = self
+
+    keepAlive = self
+    vehicleDocumentPromise = result
     presenter.present(picker, animated: true)
   }
 
@@ -188,6 +233,42 @@ final class ReceiptScannerCoordinator: NSObject {
     keepAlive = nil
   }
 
+  private func persistVehicleDocument(image: UIImage) {
+    workQueue.async { [weak self] in
+      guard let self else { return }
+      do {
+        let fileName = try self.pocketQrStore.save(image: image)
+        DispatchQueue.main.async { self.finishVehicleDocument(fileName: fileName) }
+      } catch {
+        DispatchQueue.main.async { self.failVehicleDocument(error) }
+      }
+    }
+  }
+
+  private func finishVehicleDocument(fileName: String?) {
+    guard !finished else { return }
+    finished = true
+    let pending = vehicleDocumentPromise
+    vehicleDocumentPromise = nil
+    if let fileName {
+      pending?.resolve(result: .second(fileName))
+    } else {
+      pending?.resolve(result: .first(NullType()))
+    }
+    onFinish()
+    keepAlive = nil
+  }
+
+  private func failVehicleDocument(_ error: Error) {
+    guard !finished else { return }
+    finished = true
+    let pending = vehicleDocumentPromise
+    vehicleDocumentPromise = nil
+    pending?.reject(error: error)
+    onFinish()
+    keepAlive = nil
+  }
+
   private func finish(cancelled source: String) {
     finish(session: ScanSession(cancelled: true, source: source, pages: []))
   }
@@ -219,6 +300,15 @@ extension ReceiptScannerCoordinator: VNDocumentCameraViewControllerDelegate {
     didFinishWith scan: VNDocumentCameraScan
   ) {
     controller.dismiss(animated: true)
+    if vehicleDocumentPromise != nil {
+      // Vehicle documents store a single page in PocketQr, never receipts.
+      if scan.pageCount > 0 {
+        persistVehicleDocument(image: scan.imageOfPage(at: 0))
+      } else {
+        finishVehicleDocument(fileName: nil)
+      }
+      return
+    }
     let pageCount = min(scan.pageCount, pendingPageLimit)
     let images = (0..<pageCount).map { scan.imageOfPage(at: $0) }
     if images.isEmpty {
@@ -230,6 +320,10 @@ extension ReceiptScannerCoordinator: VNDocumentCameraViewControllerDelegate {
 
   func documentCameraViewControllerDidCancel(_ controller: VNDocumentCameraViewController) {
     controller.dismiss(animated: true)
+    if vehicleDocumentPromise != nil {
+      finishVehicleDocument(fileName: nil)
+      return
+    }
     finish(cancelled: "document_scanner")
   }
 
@@ -238,6 +332,10 @@ extension ReceiptScannerCoordinator: VNDocumentCameraViewControllerDelegate {
     didFailWithError error: Error
   ) {
     controller.dismiss(animated: true)
+    if vehicleDocumentPromise != nil {
+      failVehicleDocument(error)
+      return
+    }
     fail(error)
   }
 }
@@ -306,6 +404,17 @@ extension ReceiptScannerCoordinator: UIImagePickerControllerDelegate, UINavigati
     didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
   ) {
     picker.dismiss(animated: true)
+    if vehicleDocumentPromise != nil {
+      guard
+        let image =
+          (info[.editedImage] as? UIImage) ?? (info[.originalImage] as? UIImage)
+      else {
+        finishVehicleDocument(fileName: nil)
+        return
+      }
+      persistVehicleDocument(image: image)
+      return
+    }
     guard
       let image =
         (info[.editedImage] as? UIImage) ?? (info[.originalImage] as? UIImage)
@@ -318,6 +427,10 @@ extension ReceiptScannerCoordinator: UIImagePickerControllerDelegate, UINavigati
 
   func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
     picker.dismiss(animated: true)
+    if vehicleDocumentPromise != nil {
+      finishVehicleDocument(fileName: nil)
+      return
+    }
     finish(cancelled: "camera")
   }
 }

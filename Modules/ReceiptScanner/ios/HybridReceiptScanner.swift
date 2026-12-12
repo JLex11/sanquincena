@@ -160,6 +160,38 @@ final class HybridReceiptScanner: HybridReceiptScannerSpec {
     return promise
   }
 
+  func scanVehicleDocument() throws -> any Promise<Variant_NullType_String> {
+    let promise = Promise___ReceiptScanner__Variant_NullType_String_cxx.pending()
+    DispatchQueue.main.async {
+      guard self.coordinator == nil else {
+        promise.reject(error: RuntimeError("Ya hay un selector abierto."))
+        return
+      }
+      let coordinator = ReceiptScannerCoordinator { [weak self] in
+        self?.coordinator = nil
+      }
+      self.coordinator = coordinator
+      coordinator.scanVehicleDocument(result: promise)
+    }
+    return promise
+  }
+
+  func takeVehicleDocumentPhoto() throws -> any Promise<Variant_NullType_String> {
+    let promise = Promise___ReceiptScanner__Variant_NullType_String_cxx.pending()
+    DispatchQueue.main.async {
+      guard self.coordinator == nil else {
+        promise.reject(error: RuntimeError("Ya hay un selector abierto."))
+        return
+      }
+      let coordinator = ReceiptScannerCoordinator { [weak self] in
+        self?.coordinator = nil
+      }
+      self.coordinator = coordinator
+      coordinator.takeVehicleDocumentPhoto(result: promise)
+    }
+    return promise
+  }
+
   func pocketQrAbsolutePath(fileName: String) throws -> String {
     try pocketQrStore.fileURL(for: fileName).path
   }

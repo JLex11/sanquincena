@@ -108,6 +108,19 @@ export declare class ReceiptScanner extends HybridObject {
    */
   pickPocketQrImage(): Promise<string | null>
 
+  /**
+   * Scan one page with the document scanner and store it in the PocketQr
+   * directory (same private store as pickPocketQrImage, never pruned with
+   * receipts). Used for vehicle documents. Resolves null on cancel.
+   */
+  scanVehicleDocument(): Promise<string | null>
+
+  /**
+   * Capture one photo with the system camera and store it in the PocketQr
+   * directory. Used for vehicle documents. Resolves null on cancel.
+   */
+  takeVehicleDocumentPhoto(): Promise<string | null>
+
   /** Absolute path for a PocketQr file name, for renderer Image loading. */
   pocketQrAbsolutePath(fileName: string): string
 

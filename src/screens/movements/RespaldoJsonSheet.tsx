@@ -4,6 +4,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { describeBackupFileError } from '../../components/backupError'
 import { Button, Card, FormChapter, SheetFormLayout, TextField } from '../../components/ui'
 import { exportBackupJson, importBackupJson } from '../../domain/backup'
+import { vehicleStoredFileNames } from '../../domain/vehicleDocuments'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
 import {
   useFinancialActions,
@@ -165,9 +166,10 @@ export function RespaldoJsonSheet({
       return
     }
     if (parsed) {
-      const replacedQrNames = state.pockets.flatMap((pocket) =>
-        pocket.qrFileName ? [pocket.qrFileName] : [],
-      )
+      const replacedQrNames = [
+        ...state.pockets.flatMap((pocket) => (pocket.qrFileName ? [pocket.qrFileName] : [])),
+        ...(state.vehicles ?? []).flatMap((vehicle) => vehicleStoredFileNames(vehicle)),
+      ]
       const result = importBackup(content)
       if (!result.ok) {
         setError(true)
@@ -183,10 +185,8 @@ export function RespaldoJsonSheet({
       // this device); sweep the ones only the replaced state pointed to.
       const keptQrNames = new Set([
         ...parsed.state.pockets.flatMap((pocket) => (pocket.qrFileName ? [pocket.qrFileName] : [])),
-        // Moto photos share the same native store; keep referenced ones.
-        ...(parsed.state.vehicles ?? []).flatMap((vehicle) =>
-          vehicle.photoFileName ? [vehicle.photoFileName] : [],
-        ),
+        // Moto photos and documents share the same native store; keep referenced ones.
+        ...(parsed.state.vehicles ?? []).flatMap((vehicle) => vehicleStoredFileNames(vehicle)),
       ])
       for (const fileName of replacedQrNames) {
         if (!keptQrNames.has(fileName)) void deletePocketQrFile(fileName)
