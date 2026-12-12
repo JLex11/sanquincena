@@ -58,6 +58,65 @@ function debt(): Debt {
 }
 
 describe('scenarioSolve', () => {
+  test('maxSafeOneTimeSpend counts income arriving before a future purchase', () => {
+    const next = state()
+    next.rules = [
+      rule({
+        id: 'salary',
+        title: 'Salario',
+        kind: 'income',
+        amount: 1_000_000,
+        frequency: 'monthly',
+        startDateISO: TODAY,
+        dayOfMonth: 20,
+      }),
+    ]
+    // Today's cash above the floor is 500K, but a 1M salary lands on the
+    // 20th, so a purchase on the 25th can safely reach 1.5M.
+    const result = maxSafeOneTimeSpend({
+      state: next,
+      todayISO: TODAY,
+      horizonDays: 60,
+      dateISO: '2026-01-25',
+    })
+    expect(result.feasible).toBe(true)
+    expect(result.amount).toBe(1_500_000)
+  })
+  test('minExtraDebtPayment solves long targets beyond the projection horizon', () => {
+    const next = state()
+    next.debts = [
+      {
+        ...debt(),
+        id: 'loan',
+        name: 'Préstamo',
+        kind: 'loan',
+        balance: 3_000_000,
+        monthlyPayment: 120_000,
+        annualRateEA: 0.28,
+        paymentDay: 5,
+      },
+    ]
+    const short = minExtraDebtPayment({
+      state: next,
+      todayISO: TODAY,
+      horizonDays: 90,
+      targetMonths: 24,
+      targetId: 'loan',
+    })
+    const long = minExtraDebtPayment({
+      state: next,
+      todayISO: TODAY,
+      horizonDays: 365,
+      targetMonths: 24,
+      targetId: 'loan',
+    })
+    // The 24-month target lies beyond a 90-day projection; the answer must
+    // not depend on the display horizon.
+    expect(short).toEqual(long)
+    expect(short.feasible).toBe(true)
+    expect(short.amount).toBeGreaterThan(0)
+    expect(short.amount).toBeLessThan(3_000_000)
+  })
   test('addMonthsISO clamps month-end dates', () => {
     expect(addMonthsISO('2026-01-31', 1)).toBe('2026-02-28')
     expect(addMonthsISO('2024-01-31', 1)).toBe('2024-02-29')

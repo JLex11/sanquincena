@@ -17,6 +17,234 @@ function debt(overrides: Partial<Debt> & Pick<Debt, 'id' | 'name'>): Debt {
 }
 
 describe('debtPlan', () => {
+  test('waits for the first scheduled quota instead of charging from today', () => {
+    const debts = [
+      debt({
+        id: 'card',
+        name: 'Tarjeta',
+        kind: 'credit_card',
+        balance: 3_100_000,
+        monthlyPayment: 0,
+        annualRateEA: 0.28,
+        paymentDay: 15,
+        scheduleStartDateISO: '2026-01-01',
+        paymentStrategy: 'minimum_estimated',
+        installmentPlans: [
+          {
+            id: 'plan-1',
+            title: 'Compra a cuotas',
+            category: 'Compras',
+            purchaseDateISO: '2025-12-20',
+            firstDueDateISO: '2026-04-15',
+            principalAmount: 3_100_000,
+            remainingPrincipal: 3_100_000,
+            installmentsTotal: 4,
+            installmentsPaid: 0,
+            interestFree: true,
+          },
+        ],
+      }),
+    ]
+    const plan = buildDebtPlan(debts, {
+      strategy: 'avalanche',
+      extraMonthly: 0,
+      todayISO: '2026-01-01',
+    })
+    // Three empty cycles (Jan–Mar), then four quotas: month 7, not month 4.
+    expect(plan.monthlyCommitted).toBe(775_000)
+    expect(plan.months).toBe(7)
+    expect(plan.debtFreeDateISO).toBe('2026-08-01')
+  })
+
+  test('simulates the schedule obligation when plan principal exceeds the balance', () => {
+    const debts = [
+      debt({
+        id: 'card',
+        name: 'Tarjeta inconsistente',
+        kind: 'credit_card',
+        balance: 2_000_000,
+        monthlyPayment: 0,
+        annualRateEA: 0,
+        paymentDay: 15,
+        scheduleStartDateISO: '2026-01-01',
+        paymentStrategy: 'minimum_estimated',
+        installmentPlans: [
+          {
+            id: 'plan-1',
+            title: 'Compra a cuotas',
+            category: 'Compras',
+            purchaseDateISO: '2025-12-20',
+            firstDueDateISO: '2026-01-15',
+            principalAmount: 3_000_000,
+            remainingPrincipal: 3_000_000,
+            installmentsTotal: 4,
+            installmentsPaid: 0,
+            interestFree: true,
+          },
+        ],
+      }),
+    ]
+    const plan = buildDebtPlan(debts, {
+      strategy: 'avalanche',
+      extraMonthly: 0,
+      todayISO: '2026-01-01',
+    })
+    expect(plan.totalPrincipal).toBe(3_000_000)
+    expect(plan.months).toBe(4)
+    expect(plan.items[0]?.balance).toBe(3_000_000)
+  })
+  test('does not treat a one-off statement override as the recurring minimum', () => {
+    const debts = [
+      debt({
+        id: 'card',
+        name: 'Tarjeta Nu',
+        kind: 'credit_card',
+        balance: 3_100_000,
+        monthlyPayment: 0,
+        annualRateEA: 0.28,
+        paymentDay: 15,
+        scheduleStartDateISO: '2026-01-01',
+        paymentStrategy: 'minimum_estimated',
+        currentStatementOverride: { amount: 0, dueDateISO: '2026-01-15' },
+        installmentPlans: [
+          {
+            id: 'plan-1',
+            title: 'Compra a cuotas',
+            category: 'Compras',
+            purchaseDateISO: '2025-12-20',
+            firstDueDateISO: '2026-01-15',
+            principalAmount: 3_100_000,
+            remainingPrincipal: 3_100_000,
+            installmentsTotal: 4,
+            installmentsPaid: 0,
+            interestFree: true,
+          },
+        ],
+      }),
+    ]
+    const plan = buildDebtPlan(debts, {
+      strategy: 'avalanche',
+      extraMonthly: 0,
+      todayISO: '2026-01-01',
+    })
+    // The override zeroes only the January cycle; February bills the plan
+    // quota again. The zero cycle still consumes January, so the four
+    // quotas land in Feb–May — neither stuck nor settled in 2 months.
+    expect(plan.monthlyCommitted).toBe(775_000)
+    expect(plan.months).toBe(5)
+    expect(plan.stuckDebtIds).toEqual([])
+  })
+
+  test('avalanche targets the highest effective rate, not the nominal EA', () => {
+    const debts = [
+      debt({
+        id: 'card',
+        name: 'Tarjeta sin interés',
+        kind: 'credit_card',
+        balance: 3_100_000,
+        monthlyPayment: 0,
+        annualRateEA: 0.28,
+        paymentDay: 15,
+        scheduleStartDateISO: '2026-01-01',
+        paymentStrategy: 'minimum_estimated',
+        installmentPlans: [
+          {
+            id: 'plan-1',
+            title: 'Compra a cuotas',
+            category: 'Compras',
+            purchaseDateISO: '2025-12-20',
+            firstDueDateISO: '2026-01-15',
+            principalAmount: 3_100_000,
+            remainingPrincipal: 3_100_000,
+            installmentsTotal: 4,
+            installmentsPaid: 0,
+            interestFree: true,
+          },
+        ],
+      }),
+      debt({
+        id: 'loan',
+        name: 'Préstamo',
+        kind: 'loan',
+        balance: 1_000_000,
+        monthlyPayment: 100_000,
+        annualRateEA: 0.24,
+      }),
+    ]
+    const plan = buildDebtPlan(debts, {
+      strategy: 'avalanche',
+      extraMonthly: 200_000,
+      todayISO: '2026-01-01',
+    })
+    // The card's nominal EA is higher, but its plan charges 0% — avalanche
+    // must target the loan that actually accrues interest.
+    expect(plan.targetDebtId).toBe('loan')
+    expect(plan.items.map((item) => item.debtId)).toEqual(['loan', 'card'])
+  })
+  test('does not claim interest savings against a stuck baseline', () => {
+    const debts = [
+      debt({
+        id: 'a',
+        name: 'Crédito',
+        balance: 1_000_000,
+        monthlyPayment: 10_000,
+        annualRateEA: 0.3,
+      }),
+    ]
+    // The 10K minimum does not cover the ~22K monthly interest: the baseline
+    // never pays off. With 300K extra it does — but comparing interest
+    // against 600 months of compounding baseline interest is meaningless.
+    const plan = buildDebtPlan(debts, {
+      strategy: 'avalanche',
+      extraMonthly: 300_000,
+      todayISO: '2026-01-01',
+    })
+    expect(plan.baselineInterest).toBeGreaterThan(0)
+    expect(plan.months).not.toBeNull()
+    expect(plan.monthsSaved).toBeNull()
+    expect(plan.interestSaved).toBe(0)
+  })
+  test('uses the scheduled quota and implied rate for a plans-only interest-free card', () => {
+    const debts = [
+      debt({
+        id: 'card',
+        name: 'Tarjeta Nu',
+        kind: 'credit_card',
+        balance: 3_100_000,
+        monthlyPayment: 0,
+        annualRateEA: 0.28,
+        paymentDay: 15,
+        scheduleStartDateISO: '2026-01-01',
+        paymentStrategy: 'minimum_estimated',
+        installmentPlans: [
+          {
+            id: 'plan-1',
+            title: 'Compra a cuotas',
+            category: 'Compras',
+            purchaseDateISO: '2025-12-20',
+            firstDueDateISO: '2026-01-15',
+            principalAmount: 3_100_000,
+            remainingPrincipal: 3_100_000,
+            installmentsTotal: 4,
+            installmentsPaid: 0,
+            interestFree: true,
+          },
+        ],
+      }),
+    ]
+    const plan = buildDebtPlan(debts, {
+      strategy: 'avalanche',
+      extraMonthly: 0,
+      todayISO: '2026-01-01',
+    })
+    // monthlyPayment is 0 on the record, but the plan quotas are real: the
+    // debt is neither stuck nor charged card-rate interest.
+    expect(plan.monthlyCommitted).toBe(775_000)
+    expect(plan.months).toBe(4)
+    expect(plan.totalInterest).toBe(0)
+    expect(plan.stuckDebtIds).toEqual([])
+    expect(plan.items[0]).toMatchObject({ monthlyPayment: 775_000, months: 4, stuck: false })
+  })
   test('adds months clamping the day', () => {
     expect(addMonthsClamped('2026-01-31', 1)).toBe('2026-02-28')
     expect(addMonthsClamped('2026-12-15', 1)).toBe('2027-01-15')

@@ -156,6 +156,38 @@ describe('simulateExtraDebtPayment', () => {
     expect(sim.interestSaved).toBe(sim.baselineInterest)
   })
 
+  test('applies the extra payment to installment plans, not only to the balance', () => {
+    const debt = makeTestDebt({
+      kind: 'credit_card',
+      balance: 3_300_000,
+      monthlyPayment: 200_000,
+      cutoffDay: 5,
+      paymentDay: 15,
+      scheduleStartDateISO: '2026-01-01',
+      installmentPlans: [
+        {
+          id: 'plan-1',
+          title: 'Compra a cuotas',
+          category: 'Compras',
+          purchaseDateISO: '2025-12-20',
+          firstDueDateISO: '2026-01-15',
+          principalAmount: 2_800_000,
+          remainingPrincipal: 2_800_000,
+          installmentsTotal: 12,
+          installmentsPaid: 0,
+        },
+      ],
+    })
+    const sim = simulateExtraDebtPayment(debt, 2_200_000, '2026-01-01')
+    expect(sim.cappedExtraAmount).toBe(2_200_000)
+    expect(sim.baselineInterest).not.toBeNull()
+    expect(sim.simulatedInterest).not.toBeNull()
+    // Reducing only `balance` would leave the plan quotas (and nearly all
+    // plan interest) untouched; the payment must reach the plan principal.
+    expect(sim.interestSaved ?? 0).toBeGreaterThan(100_000)
+    expect(sim.simulatedInterest!).toBeLessThan(sim.baselineInterest!)
+  })
+
   test('returns zero savings for non-positive or NaN extra payment', () => {
     const debt = makeTestDebt()
     for (const bad of [0, -100_000, Number.NaN]) {

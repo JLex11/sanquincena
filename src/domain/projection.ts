@@ -5,7 +5,7 @@ import {
   generateDebtSchedule,
   nextPaymentMonthStart,
 } from './amortization'
-import { usesVariableCardSchedule } from './cardBilling'
+import { applyPrincipalToDebt, debtScheduleTotal, usesVariableCardSchedule } from './cardBilling'
 import { addDaysISO, clampDayOfMonth, daysBetweenISO } from './format'
 import { DEFAULT_REMUNERATED_POCKET_ID, OPERATING_POCKET_ID } from './pockets'
 import { eaToDailyRate, eaToMonthlyRate } from './rates'
@@ -592,19 +592,16 @@ export function projectCashFlow(
   const oneTimeDebtApplied =
     oneTimeDebtTarget === undefined
       ? 0
-      : Math.min(extraDebtOneTime, Math.max(0, Math.round(oneTimeDebtTarget.balance)))
+      : Math.min(extraDebtOneTime, debtScheduleTotal(oneTimeDebtTarget))
 
   let projectionDebts = activeDebts
   if (oneTimeDebtTarget !== undefined && oneTimeDebtApplied > 0) {
     const targetId = oneTimeDebtTarget.id
-    projectionDebts = activeDebts.map((debt) =>
-      debt.id === targetId
-        ? { ...debt, balance: Math.max(0, debt.balance - oneTimeDebtApplied) }
-        : debt,
-    )
+    const appliedTarget = applyPrincipalToDebt(oneTimeDebtTarget, oneTimeDebtApplied)
+    projectionDebts = activeDebts.map((debt) => (debt.id === targetId ? appliedTarget : debt))
     const outcome = ensureDebtOutcome(oneTimeDebtTarget)
     outcome.totalPrincipal += oneTimeDebtApplied
-    if (oneTimeDebtApplied >= oneTimeDebtTarget.balance) {
+    if (appliedTarget.balance <= 0) {
       outcome.payoffDateISO = startDateISO
     }
     const uniqueKey = claimUniqueKey(`scenario:debt-one-time:${targetId}`)
@@ -710,7 +707,13 @@ export function projectCashFlow(
         const safeDay = clampPaymentDay(debt.paymentDay)
         const scheduleStart = debt.scheduleStartDateISO ?? state.anchorDateISO
         const startSlot = nextPaymentMonthStart(scheduleStart, safeDay)
-        let scheduledByDate: Map<string, number> | undefined
+        let scheduledByDate:
+          | Map<
+              string,
+              { payment: number; interest: number; principal: number; startingBalance: number }
+            >
+          | undefined
+        let lastScheduledDateISO: string | undefined
         if (usesVariableCardSchedule(debt)) {
           const elapsedMonths = Math.max(
             0,
@@ -723,17 +726,37 @@ export function projectCashFlow(
             scheduleStart,
             horizonMonths + elapsedMonths,
           )
-          scheduledByDate = new Map(baseSchedule.rows.map((r) => [r.dateISO, r.payment]))
+          scheduledByDate = new Map(
+            baseSchedule.rows.map((r) => [
+              r.dateISO,
+              {
+                payment: r.payment,
+                interest: r.interest,
+                principal: r.principal,
+                startingBalance: r.startingBalance,
+              },
+            ]),
+          )
+          // An empty map means the first obligation lies beyond the base
+          // schedule's iteration cap (e.g. a plan due in years): treat the
+          // whole horizon as "nothing scheduled yet" instead of falling
+          // back to card-rate interest the base projection never charges.
+          lastScheduledDateISO =
+            scheduledByDate.size > 0 ? [...scheduledByDate.keys()].sort().at(-1) : endDateISO
         }
         return {
           debt,
           index,
-          balance: Math.max(0, Math.round(debt.balance)),
+          // Track the schedule obligation, not the raw balance field: with
+          // inconsistent legacy data (plans above balance) starting from
+          // balance would scale every quota down and lose principal.
+          balance: debtScheduleTotal(debt),
           monthlyRate: eaToMonthlyRate(debt.annualRateEA),
           rawPayment: Number.isFinite(debt.monthlyPayment)
             ? Math.max(0, Math.round(debt.monthlyPayment))
             : 0,
           scheduledByDate,
+          lastScheduledDateISO,
           safeDay,
           curYear: startSlot.year,
           curMonth: startSlot.month,
@@ -760,8 +783,76 @@ export function projectCashFlow(
         if (runner.curYear * 12 + runner.curMonth - 1 !== month) continue
 
         const dateISO = clampDayOfMonth(runner.curYear, runner.curMonth, runner.safeDay)
-        const interest = Math.round(runner.balance * runner.monthlyRate)
-        const plannedPayment = runner.scheduledByDate?.get(dateISO) ?? runner.rawPayment
+        const scheduled = runner.scheduledByDate?.get(dateISO)
+        if (
+          scheduled === undefined &&
+          runner.lastScheduledDateISO !== undefined &&
+          dateISO <= runner.lastScheduledDateISO
+        ) {
+          // Variable card with no obligation this cycle in the base schedule
+          // (no due plans and no legacy balance): charge no quota this
+          // month, but a targeted extra payment still prepays principal —
+          // it must not silently vanish from the pool.
+          const targetEligible =
+            extraDebtTargetId === undefined || runner.debt.id === extraDebtTargetId
+          const prepaid =
+            dateISO < startDateISO || !targetEligible ? 0 : Math.min(extraPool, runner.balance)
+          if (prepaid > 0) {
+            extraPool -= prepaid
+            runner.balance -= prepaid
+            if (dateISO <= endDateISO) {
+              const outcome = ensureDebtOutcome(runner.debt)
+              outcome.totalPrincipal += prepaid
+              if (runner.balance <= 0 && outcome.payoffDateISO === null) {
+                outcome.payoffDateISO = dateISO
+              }
+              const eventDateISO = latestISO(dateISO, startDateISO)
+              const uniqueKey = claimUniqueKey(`debt:${runner.debt.id}:${dateISO}`)
+              addQueuedEvent(eventsByDate, eventDateISO, {
+                source: 'debt',
+                orderPriority: 2,
+                id: uniqueKey,
+                key: uniqueKey,
+                dateISO: eventDateISO,
+                scheduledDateISO: dateISO,
+                originalDateISO: dateISO,
+                kind: 'expense',
+                title: `Cuota ${runner.debt.name}`,
+                category: 'Deudas',
+                signedAmount: -prepaid,
+                displayAmount: -prepaid,
+                pocketId: 'operating',
+                debtId: runner.debt.id,
+                paid: false,
+                skipped: false,
+                isException: false,
+                interestAmount: 0,
+                principalAmount: prepaid,
+                scenarioExtraAmount: prepaid,
+              })
+            }
+          }
+          const nextYM = advanceYearMonth(runner.curYear, runner.curMonth, 1)
+          runner.curYear = nextYM.year
+          runner.curMonth = nextYM.month
+          continue
+        }
+        // For variable cards the interest follows the base schedule (plan
+        // rates, interest-free purchases, statement overrides), scaled by
+        // how much balance the extra payments have already removed. Charging
+        // the card rate on the whole balance would bill interest on
+        // interest-free plans and delay the simulated payoff.
+        let interest: number
+        let plannedPayment: number
+        if (scheduled !== undefined) {
+          const scale =
+            scheduled.startingBalance > 0 ? runner.balance / scheduled.startingBalance : 0
+          interest = Math.round(scheduled.interest * scale)
+          plannedPayment = Math.max(0, interest + Math.round(scheduled.principal * scale))
+        } else {
+          interest = Math.round(runner.balance * runner.monthlyRate)
+          plannedPayment = runner.rawPayment
+        }
         const basePay = Math.min(plannedPayment, runner.balance + interest)
         const remainingNeeded = Math.max(0, runner.balance + interest - basePay)
         const targetEligible =

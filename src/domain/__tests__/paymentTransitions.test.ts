@@ -1,9 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 import { accruePastPocketYield, futureFinancialDate } from '../advanceDate'
+import { generateDebtSchedule } from '../amortization'
 import { createEmptyFinancialState, exportBackupJson, importBackupJson } from '../backup'
 import {
   blockPreviousDebtPaymentReversals,
   recordDebtInstallment,
+  recordExtraDebtPaymentInState,
   reverseDebtInstallment,
 } from '../debtPayment'
 import { daysInTwelveMonthHorizon } from '../format'
@@ -589,5 +591,107 @@ describe('payment transitions', () => {
     expect(
       events.some((event) => event.debtId === 'd' && event.originalDateISO === '2026-01-15'),
     ).toBe(true)
+  })
+
+  test('applies a real extra payment to the installment plans backing the balance', () => {
+    const state = createEmptyFinancialState('2026-01-01')
+    setPocketBalance(state, 'operating', 10_000_000)
+    state.debts.push({
+      id: 'card',
+      name: 'Tarjeta Nu',
+      kind: 'credit_card',
+      balance: 3_100_000,
+      monthlyPayment: 0,
+      annualRateEA: 0.28,
+      cutoffDay: 5,
+      paymentDay: 15,
+      extraPayments: [],
+      active: true,
+      scheduleStartDateISO: '2026-01-01',
+      paymentStrategy: 'minimum_estimated',
+      installmentPlans: [
+        {
+          id: 'plan-1',
+          title: 'Compra a cuotas',
+          category: 'Compras',
+          purchaseDateISO: '2025-12-20',
+          firstDueDateISO: '2026-01-15',
+          principalAmount: 3_100_000,
+          remainingPrincipal: 3_100_000,
+          installmentsTotal: 4,
+          installmentsPaid: 0,
+          interestFree: true,
+        },
+      ],
+    })
+
+    const result = recordExtraDebtPaymentInState(state, 'card', 2_200_000, '2026-01-01', 'ep-1')
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    const debt = result.state.debts.find((item) => item.id === 'card')!
+    expect(debt.balance).toBe(900_000)
+    expect(debt.installmentPlans?.[0]?.remainingPrincipal).toBe(900_000)
+    // The recorded payment reaches the plan: quotas drop from 775K to 225K
+    // instead of the full original quotas surviving on top of the abono.
+    expect(generateDebtSchedule(debt, '2026-01-01', 6).rows.map((row) => row.payment)).toEqual([
+      225_000, 225_000, 225_000, 225_000,
+    ])
+
+    const settled = recordExtraDebtPaymentInState(state, 'card', 3_100_000, '2026-01-01', 'ep-2')
+    expect(settled.ok).toBe(true)
+    if (!settled.ok) return
+    const settledDebt = settled.state.debts.find((item) => item.id === 'card')!
+    expect(settledDebt.balance).toBe(0)
+    expect(settledDebt.installmentPlans?.[0]).toMatchObject({
+      remainingPrincipal: 0,
+      installmentsPaid: 4,
+    })
+    expect(generateDebtSchedule(settledDebt, '2026-01-01', 6).rows).toEqual([])
+  })
+
+  test('settles a card whose plan principal exceeds the recorded balance', () => {
+    const state = createEmptyFinancialState('2026-01-01')
+    setPocketBalance(state, 'operating', 10_000_000)
+    state.debts.push({
+      id: 'card',
+      name: 'Tarjeta inconsistente',
+      kind: 'credit_card',
+      balance: 2_000_000,
+      monthlyPayment: 0,
+      annualRateEA: 0,
+      cutoffDay: 5,
+      paymentDay: 15,
+      extraPayments: [],
+      active: true,
+      scheduleStartDateISO: '2026-01-01',
+      paymentStrategy: 'minimum_estimated',
+      installmentPlans: [
+        {
+          id: 'plan-1',
+          title: 'Compra a cuotas',
+          category: 'Compras',
+          purchaseDateISO: '2025-12-20',
+          firstDueDateISO: '2026-01-15',
+          principalAmount: 3_000_000,
+          remainingPrincipal: 3_000_000,
+          installmentsTotal: 4,
+          installmentsPaid: 0,
+          interestFree: true,
+        },
+      ],
+    })
+
+    // The schedule owes 3M (the plans), even though the balance field says
+    // 2M: paying the full scheduled obligation must settle the card.
+    const result = recordExtraDebtPaymentInState(state, 'card', 3_000_000, '2026-01-01', 'ep-3')
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.record.amount).toBe(3_000_000)
+    const debt = result.state.debts.find((item) => item.id === 'card')!
+    expect(debt.balance).toBe(0)
+    expect(debt.installmentPlans?.[0]).toMatchObject({
+      remainingPrincipal: 0,
+      installmentsPaid: 4,
+    })
   })
 })

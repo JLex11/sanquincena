@@ -233,6 +233,404 @@ describe('projectCashFlow scenario overlays', () => {
     expect(scenarioOutcome!.payoffDateISO! < baseOutcome!.payoffDateISO!).toBe(true)
   })
 
+  test('applies a one-time payment to installment plans instead of double-counting principal', () => {
+    const state = emptyState()
+    setBalances(state, 5_000_000)
+    state.debts = [
+      debt({
+        balance: 3_100_000,
+        monthlyPayment: 0,
+        annualRateEA: 0.28,
+        paymentDay: 15,
+        paymentStrategy: 'minimum_estimated',
+        installmentPlans: [
+          {
+            id: 'plan-1',
+            title: 'Compra a cuotas',
+            category: 'Compras',
+            purchaseDateISO: '2025-12-20',
+            firstDueDateISO: '2026-01-15',
+            principalAmount: 3_100_000,
+            remainingPrincipal: 3_100_000,
+            installmentsTotal: 4,
+            installmentsPaid: 0,
+            interestFree: true,
+          },
+        ],
+      }),
+    ]
+
+    const base = projectCashFlow(state, { startDateISO: TODAY, horizonDays: 365 })
+    const baseCuotas = base.timelineEvents.filter(
+      (item) => item.debtId === 'card' && item.source === 'debt',
+    )
+    expect(baseCuotas.map((item) => item.amount)).toEqual([-775_000, -775_000, -775_000, -775_000])
+
+    const result = projectCashFlow(state, {
+      startDateISO: TODAY,
+      horizonDays: 365,
+      simulation: patch({ extraDebtOneTimePayment: 2_200_000, extraDebtTargetId: 'card' }),
+    })
+    const cuotas = result.timelineEvents.filter(
+      (item) => item.debtId === 'card' && item.source === 'debt',
+    )
+    // The lump sum shrinks the plan principal, so the quotas drop instead of
+    // the full original cuotas being charged on top of the payment.
+    expect(cuotas.map((item) => item.amount)).toEqual([-225_000, -225_000, -225_000, -225_000])
+    const outcome = result.debtOutcomes?.find((item) => item.debtId === 'card')
+    expect(outcome).toMatchObject({
+      payoffDateISO: '2026-04-15',
+      totalInterest: 0,
+      // One-time payment + quota principal == the balance, never more.
+      totalPrincipal: 3_100_000,
+    })
+  })
+
+  test('a one-time payment covering the full balance stops every card quota', () => {
+    const state = emptyState()
+    setBalances(state, 5_000_000)
+    state.debts = [
+      debt({
+        balance: 3_100_000,
+        monthlyPayment: 0,
+        annualRateEA: 0.28,
+        paymentDay: 15,
+        paymentStrategy: 'minimum_estimated',
+        installmentPlans: [
+          {
+            id: 'plan-1',
+            title: 'Compra a cuotas',
+            category: 'Compras',
+            purchaseDateISO: '2025-12-20',
+            firstDueDateISO: '2026-01-15',
+            principalAmount: 3_100_000,
+            remainingPrincipal: 3_100_000,
+            installmentsTotal: 4,
+            installmentsPaid: 0,
+            interestFree: true,
+          },
+        ],
+      }),
+    ]
+
+    const result = projectCashFlow(state, {
+      startDateISO: TODAY,
+      horizonDays: 365,
+      simulation: patch({ extraDebtOneTimePayment: 3_100_000, extraDebtTargetId: 'card' }),
+    })
+
+    expect(
+      result.timelineEvents.filter((item) => item.debtId === 'card' && item.source === 'debt'),
+    ).toHaveLength(0)
+    expect(result.debtOutcomes?.find((item) => item.debtId === 'card')).toMatchObject({
+      payoffDateISO: TODAY,
+      totalPrincipal: 3_100_000,
+    })
+  })
+
+  test('a large monthly extra payment liquidates a plan card and stops its quotas', () => {
+    const state = emptyState()
+    setBalances(state, 5_000_000)
+    state.debts = [
+      debt({
+        balance: 3_100_000,
+        monthlyPayment: 0,
+        annualRateEA: 0.28,
+        paymentDay: 15,
+        paymentStrategy: 'minimum_estimated',
+        installmentPlans: [
+          {
+            id: 'plan-1',
+            title: 'Compra a cuotas',
+            category: 'Compras',
+            purchaseDateISO: '2025-12-20',
+            firstDueDateISO: '2026-01-15',
+            principalAmount: 3_100_000,
+            remainingPrincipal: 3_100_000,
+            installmentsTotal: 4,
+            installmentsPaid: 0,
+            interestFree: true,
+          },
+        ],
+      }),
+    ]
+
+    const result = projectCashFlow(state, {
+      startDateISO: TODAY,
+      horizonDays: 365,
+      simulation: patch({ extraDebtMonthlyPayment: 2_200_000, extraDebtTargetId: 'card' }),
+    })
+
+    const cuotas = result.timelineEvents.filter(
+      (item) => item.debtId === 'card' && item.source === 'debt',
+    )
+    // First quota (775K) + extra (2.2M) nearly clears the balance; only a
+    // small remainder is charged the following month, then quotas stop.
+    expect(cuotas.map((item) => item.dateISO)).toEqual(['2026-01-15', '2026-02-15'])
+    expect(cuotas[0]).toMatchObject({ amount: -2_975_000, scenarioExtraAmount: 2_200_000 })
+    const outcome = result.debtOutcomes?.find((item) => item.debtId === 'card')
+    expect(outcome?.payoffDateISO).toBe('2026-02-15')
+    expect(outcome?.totalPrincipal).toBe(3_100_000)
+  })
+
+  test('caps the first statement override at the post-payment balance without double-counting', () => {
+    const state = emptyState()
+    setBalances(state, 6_000_000)
+    state.debts = [
+      debt({
+        balance: 5_200_000,
+        monthlyPayment: 0,
+        annualRateEA: 0.28,
+        paymentDay: 15,
+        paymentStrategy: 'minimum_estimated',
+        currentStatementOverride: { amount: 3_100_000, dueDateISO: '2026-01-15' },
+      }),
+    ]
+
+    const result = projectCashFlow(state, {
+      startDateISO: TODAY,
+      horizonDays: 365,
+      simulation: patch({ extraDebtOneTimePayment: 2_200_000, extraDebtTargetId: 'card' }),
+    })
+
+    const cuotas = result.timelineEvents.filter(
+      (item) => item.debtId === 'card' && item.source === 'debt',
+    )
+    // The 2.2M lump sum plus the projected statement quota clears the card
+    // in the first cycle; the override payment is capped at what remains.
+    expect(cuotas).toHaveLength(1)
+    expect(cuotas[0]?.dateISO).toBe('2026-01-15')
+    expect(result.debtOutcomes?.find((item) => item.debtId === 'card')).toMatchObject({
+      payoffDateISO: '2026-01-15',
+      totalPrincipal: 5_200_000,
+    })
+  })
+
+  test('keeps principal accounting exact when plan principal exceeds the recorded balance', () => {
+    const state = emptyState()
+    setBalances(state, 6_000_000)
+    state.debts = [
+      debt({
+        // Inconsistent legacy data: the active plan owes more than the balance.
+        balance: 2_000_000,
+        monthlyPayment: 0,
+        annualRateEA: 0,
+        paymentDay: 15,
+        paymentStrategy: 'minimum_estimated',
+        installmentPlans: [
+          {
+            id: 'plan-1',
+            title: 'Compra a cuotas',
+            category: 'Compras',
+            purchaseDateISO: '2025-12-20',
+            firstDueDateISO: '2026-01-15',
+            principalAmount: 3_000_000,
+            remainingPrincipal: 3_000_000,
+            installmentsTotal: 4,
+            installmentsPaid: 0,
+            interestFree: true,
+          },
+        ],
+      }),
+    ]
+
+    const result = projectCashFlow(state, {
+      startDateISO: TODAY,
+      horizonDays: 365,
+      simulation: patch({ extraDebtOneTimePayment: 1_000_000, extraDebtTargetId: 'card' }),
+    })
+
+    const cuotas = result.timelineEvents.filter(
+      (item) => item.debtId === 'card' && item.source === 'debt',
+    )
+    expect(cuotas.map((item) => item.amount)).toEqual([-500_000, -500_000, -500_000, -500_000])
+    expect(result.debtOutcomes?.find((item) => item.debtId === 'card')).toMatchObject({
+      payoffDateISO: '2026-04-15',
+      totalPrincipal: 3_000_000,
+    })
+  })
+
+  test('does not charge card-rate interest on interest-free plans in the monthly-extra runner', () => {
+    const state = emptyState()
+    setBalances(state, 5_000_000)
+    state.debts = [
+      debt({
+        balance: 3_100_000,
+        monthlyPayment: 0,
+        annualRateEA: 0.28,
+        paymentDay: 15,
+        paymentStrategy: 'minimum_estimated',
+        installmentPlans: [
+          {
+            id: 'plan-1',
+            title: 'Compra a cuotas',
+            category: 'Compras',
+            purchaseDateISO: '2025-12-20',
+            firstDueDateISO: '2026-01-15',
+            principalAmount: 3_100_000,
+            remainingPrincipal: 3_100_000,
+            installmentsTotal: 4,
+            installmentsPaid: 0,
+            interestFree: true,
+          },
+        ],
+      }),
+    ]
+
+    const result = projectCashFlow(state, {
+      startDateISO: TODAY,
+      horizonDays: 365,
+      simulation: patch({ extraDebtMonthlyPayment: 100_000, extraDebtTargetId: 'card' }),
+    })
+
+    const cuotas = result.timelineEvents.filter(
+      (item) => item.debtId === 'card' && item.source === 'debt',
+    )
+    expect(cuotas.length).toBeGreaterThan(0)
+    expect(cuotas.every((item) => item.interestAmount === 0)).toBe(true)
+    expect(result.debtOutcomes?.find((item) => item.debtId === 'card')).toMatchObject({
+      payoffDateISO: '2026-04-15',
+      totalInterest: 0,
+      totalPrincipal: 3_100_000,
+    })
+  })
+
+  test('prepaid months without a scheduled quota still apply the extra payment', () => {
+    const state = emptyState()
+    setBalances(state, 5_000_000)
+    state.debts = [
+      debt({
+        balance: 3_100_000,
+        monthlyPayment: 0,
+        annualRateEA: 0.28,
+        paymentDay: 15,
+        paymentStrategy: 'minimum_estimated',
+        installmentPlans: [
+          {
+            id: 'plan-1',
+            title: 'Compra a cuotas',
+            category: 'Compras',
+            purchaseDateISO: '2025-12-20',
+            firstDueDateISO: '2026-04-15',
+            principalAmount: 3_100_000,
+            remainingPrincipal: 3_100_000,
+            installmentsTotal: 4,
+            installmentsPaid: 0,
+            interestFree: true,
+          },
+        ],
+      }),
+    ]
+
+    const result = projectCashFlow(state, {
+      startDateISO: TODAY,
+      horizonDays: 365,
+      simulation: patch({ extraDebtMonthlyPayment: 500_000, extraDebtTargetId: 'card' }),
+    })
+
+    const cuotas = result.timelineEvents.filter(
+      (item) => item.debtId === 'card' && item.source === 'debt',
+    )
+    // January–March have no scheduled quota, but the targeted extra prepays
+    // principal instead of vanishing until April.
+    expect(cuotas.slice(0, 3).map((item) => item.dateISO)).toEqual([
+      '2026-01-15',
+      '2026-02-15',
+      '2026-03-15',
+    ])
+    expect(cuotas.slice(0, 3).every((item) => item.scenarioExtraAmount === 500_000)).toBe(true)
+    expect(cuotas.every((item) => item.interestAmount === 0)).toBe(true)
+    expect(result.debtOutcomes?.find((item) => item.debtId === 'card')).toMatchObject({
+      payoffDateISO: '2026-05-15',
+      totalInterest: 0,
+      totalPrincipal: 3_100_000,
+    })
+  })
+
+  test('does not invent card-rate interest for a plan due beyond the schedule cap', () => {
+    const state = emptyState()
+    setBalances(state, 5_000_000)
+    state.debts = [
+      debt({
+        balance: 3_100_000,
+        monthlyPayment: 0,
+        annualRateEA: 0.28,
+        paymentDay: 15,
+        paymentStrategy: 'minimum_estimated',
+        installmentPlans: [
+          {
+            id: 'plan-1',
+            title: 'Compra futura',
+            category: 'Compras',
+            purchaseDateISO: '2025-12-20',
+            firstDueDateISO: '2030-01-15',
+            principalAmount: 3_100_000,
+            remainingPrincipal: 3_100_000,
+            installmentsTotal: 4,
+            installmentsPaid: 0,
+            interestFree: true,
+          },
+        ],
+      }),
+    ]
+
+    const result = projectCashFlow(state, {
+      startDateISO: TODAY,
+      horizonDays: 365,
+      simulation: patch({ extraDebtMonthlyPayment: 100_000, extraDebtTargetId: 'card' }),
+    })
+
+    const outcome = result.debtOutcomes?.find((item) => item.debtId === 'card')
+    expect(outcome?.totalInterest).toBe(0)
+    expect(outcome?.totalPrincipal).toBe(1_200_000)
+    expect(outcome?.payoffDateISO).toBeNull()
+  })
+
+  test('tracks the full schedule obligation in the monthly runner with inconsistent data', () => {
+    const state = emptyState()
+    setBalances(state, 5_000_000)
+    state.debts = [
+      debt({
+        // Plans owe 3.0M while the recorded balance says 2.0M.
+        balance: 2_000_000,
+        monthlyPayment: 0,
+        annualRateEA: 0,
+        paymentDay: 15,
+        paymentStrategy: 'minimum_estimated',
+        installmentPlans: [
+          {
+            id: 'plan-1',
+            title: 'Compra a cuotas',
+            category: 'Compras',
+            purchaseDateISO: '2025-12-20',
+            firstDueDateISO: '2026-01-15',
+            principalAmount: 3_000_000,
+            remainingPrincipal: 3_000_000,
+            installmentsTotal: 4,
+            installmentsPaid: 0,
+            interestFree: true,
+          },
+        ],
+      }),
+    ]
+
+    const withExtra = projectCashFlow(state, {
+      startDateISO: TODAY,
+      horizonDays: 365,
+      simulation: patch({ extraDebtMonthlyPayment: 100_000, extraDebtTargetId: 'card' }),
+    })
+    expect(withExtra.debtOutcomes?.find((item) => item.debtId === 'card')).toMatchObject({
+      payoffDateISO: '2026-04-15',
+      totalInterest: 0,
+      totalPrincipal: 3_000_000,
+    })
+
+    const base = projectCashFlow(state, { startDateISO: TODAY, horizonDays: 365 })
+    expect(base.debtOutcomes?.find((item) => item.debtId === 'card')?.totalPrincipal).toBe(
+      3_000_000,
+    )
+  })
+
   test('restricts the extra monthly pool to the chosen debt', () => {
     const state = emptyState()
     state.debts = [

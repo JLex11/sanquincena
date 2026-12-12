@@ -1,3 +1,5 @@
+import { generateDebtSchedule } from './amortization'
+import { debtScheduleTotal, usesVariableCardSchedule } from './cardBilling'
 import { daysInMonth } from './format'
 import { eaToMonthlyRate } from './rates'
 import type { Debt } from './types'
@@ -60,24 +62,83 @@ export function addMonthsClamped(dateISO: string, delta: number): string {
   return `${nextYear}-${pad(nextMonth)}-${pad(nextDay)}`
 }
 
-function orderDebts(debts: readonly Debt[], strategy: DebtStrategy): Debt[] {
+function orderDebts(
+  debts: readonly Debt[],
+  strategy: DebtStrategy,
+  effectiveRates: ReadonlyMap<string, number>,
+): Debt[] {
+  const rateOf = (debt: Debt) => effectiveRates.get(debt.id) ?? eaToMonthlyRate(debt.annualRateEA)
   return [...debts].sort((a, b) => {
     if (strategy === 'avalanche') {
-      if (b.annualRateEA !== a.annualRateEA) return b.annualRateEA - a.annualRateEA
+      // Order by the rate the simulation actually charges: an interest-free
+      // plan card is not an avalanche target just because its nominal EA
+      // is high.
+      if (rateOf(b) !== rateOf(a)) return rateOf(b) - rateOf(a)
       return a.balance - b.balance
     }
     if (a.balance !== b.balance) return a.balance - b.balance
-    return b.annualRateEA - a.annualRateEA
+    return rateOf(b) - rateOf(a)
   })
 }
 
 interface SimulationDebt {
   debt: Debt
+  /** Schedule obligation at simulation start (plans + legacy). */
+  principal: number
   balance: number
   interest: number
   months: number | null
   /** Monthly rate precomputed once, instead of a fractional power per month. */
   monthlyRate: number
+  /** Effective monthly minimum: the scheduled quota for variable cards. */
+  monthlyPayment: number
+  /** whole months until the first scheduled quota falls due. */
+  startOffsetMonths: number
+}
+
+interface PlannedCardTerms {
+  payment: number
+  monthlyRate: number
+  startOffsetMonths: number
+}
+
+function wholeMonthsBetween(fromISO: string, toISO: string): number {
+  if (toISO <= fromISO) return 0
+  const [fromYear, fromMonth, fromDay] = fromISO.split('-').map(Number)
+  const [toYear, toMonth, toDay] = toISO.split('-').map(Number)
+  const months = (toYear - fromYear) * 12 + (toMonth - fromMonth) - (toDay < fromDay ? 1 : 0)
+  return Math.max(0, months)
+}
+
+/**
+ * Monthly amount the debt is scheduled to charge right now, plus the
+ * effective monthly interest rate implied by that first scheduled quota. A
+ * card backed by installment plans often records monthlyPayment = 0 while
+ * its plan quotas are very real (using 0 would mark it "stuck" forever);
+ * conversely, charging the card rate on interest-free plan principal would
+ * invent interest the schedule does not have.
+ */
+function plannedCardTerms(debt: Debt, todayISO: string): PlannedCardTerms {
+  const fallback: PlannedCardTerms = {
+    payment: Math.max(0, debt.monthlyPayment),
+    monthlyRate: eaToMonthlyRate(debt.annualRateEA),
+    startOffsetMonths: 0,
+  }
+  if (!usesVariableCardSchedule(debt)) return fallback
+  const start = debt.scheduleStartDateISO ?? todayISO
+  const rows = generateDebtSchedule(debt, start, 3).rows
+  // A statement override is a one-off amount for a single cycle, not the
+  // recurring minimum: skip its row when deriving the recurring terms. If
+  // the override row is the only one within reach, fall back to the
+  // recorded payment instead of treating the override as perpetual.
+  const overrideDateISO = debt.currentStatementOverride?.dueDateISO
+  const first = rows.find((row) => row.dateISO !== overrideDateISO)
+  if (first === undefined) return fallback
+  return {
+    payment: first.payment,
+    monthlyRate: first.startingBalance > 0 ? first.interest / first.startingBalance : 0,
+    startOffsetMonths: wholeMonthsBetween(todayISO, first.dateISO),
+  }
 }
 
 interface SimulationResult {
@@ -87,21 +148,35 @@ interface SimulationResult {
   stuckDebtIds: string[]
 }
 
-function simulate(ordered: readonly Debt[], monthlyBudget: number): SimulationResult {
-  const debts: SimulationDebt[] = ordered.map((debt) => ({
-    debt,
-    balance: Math.max(0, debt.balance),
-    interest: 0,
-    months: debt.balance <= EPSILON ? 0 : null,
-    monthlyRate: eaToMonthlyRate(debt.annualRateEA),
-  }))
+function simulate(
+  ordered: readonly Debt[],
+  monthlyBudget: number,
+  plannedTerms: ReadonlyMap<string, PlannedCardTerms>,
+): SimulationResult {
+  const debts: SimulationDebt[] = ordered.map((debt) => {
+    const terms = plannedTerms.get(debt.id)
+    const principal = debtScheduleTotal(debt)
+    return {
+      debt,
+      principal,
+      balance: principal,
+      interest: 0,
+      months: principal <= EPSILON ? 0 : null,
+      monthlyRate: terms?.monthlyRate ?? eaToMonthlyRate(debt.annualRateEA),
+      monthlyPayment: terms?.payment ?? Math.max(0, debt.monthlyPayment),
+      startOffsetMonths: terms?.startOffsetMonths ?? 0,
+    }
+  })
   let months = 0
   let totalInterest = 0
 
   while (months < MAX_MONTHS) {
-    const active = debts.filter((item) => item.balance > EPSILON)
-    if (active.length === 0) break
+    const pending = debts.filter((item) => item.balance > EPSILON)
+    if (pending.length === 0) break
     months += 1
+    // Debts whose first scheduled quota is still ahead charge nothing yet:
+    // the base schedule skips those cycles entirely.
+    const active = pending.filter((item) => months > item.startOffsetMonths)
 
     for (const item of active) {
       const interest = item.balance * item.monthlyRate
@@ -113,7 +188,7 @@ function simulate(ordered: readonly Debt[], monthlyBudget: number): SimulationRe
     // Minimums first, so no debt is left behind while another gets all the cash.
     let available = monthlyBudget
     for (const item of active) {
-      const payment = Math.min(item.debt.monthlyPayment, item.balance)
+      const payment = Math.min(item.monthlyPayment, item.balance)
       item.balance -= payment
       available -= payment
       if (item.balance <= EPSILON) {
@@ -124,7 +199,7 @@ function simulate(ordered: readonly Debt[], monthlyBudget: number): SimulationRe
 
     // The extra (and any freed minimum) goes to the strategy target first.
     if (available > EPSILON) {
-      for (const item of debts) {
+      for (const item of active) {
         if (item.balance <= EPSILON) continue
         const payment = Math.min(available, item.balance)
         item.balance -= payment
@@ -157,20 +232,29 @@ function simulate(ordered: readonly Debt[], monthlyBudget: number): SimulationRe
  * monthly cadence, so the date is a target, not a promise.
  */
 export function buildDebtPlan(debts: readonly Debt[], options: DebtPlanOptions): DebtPlan {
-  const active = debts.filter((debt) => debt.active && debt.balance > EPSILON)
-  const ordered = orderDebts(active, options.strategy)
-  const monthlyCommitted = active.reduce((sum, debt) => sum + debt.monthlyPayment, 0)
+  const active = debts.filter((debt) => debt.active && debtScheduleTotal(debt) > EPSILON)
+  const plannedTerms = new Map(
+    active.map((debt) => [debt.id, plannedCardTerms(debt, options.todayISO)]),
+  )
+  const ordered = orderDebts(
+    active,
+    options.strategy,
+    new Map([...plannedTerms].map(([id, terms]) => [id, terms.monthlyRate])),
+  )
+  const monthlyCommitted = [...plannedTerms.values()].reduce((sum, terms) => sum + terms.payment, 0)
   const extraMonthly = Math.max(0, Math.round(options.extraMonthly))
   const monthlyBudget = monthlyCommitted + extraMonthly
-  const totalPrincipal = active.reduce((sum, debt) => sum + debt.balance, 0)
+  const totalPrincipal = active.reduce((sum, debt) => sum + debtScheduleTotal(debt), 0)
 
-  const baseline = simulate(ordered, monthlyCommitted)
-  const plan = simulate(ordered, monthlyBudget)
+  const baseline = simulate(ordered, monthlyCommitted, plannedTerms)
+  const plan = simulate(ordered, monthlyBudget, plannedTerms)
   const debtFreeDateISO =
     plan.months === null ? null : addMonthsClamped(options.todayISO, plan.months)
   const monthsSaved =
     plan.months !== null && baseline.months !== null ? baseline.months - plan.months : null
-  const interestSaved = baseline.totalInterest - plan.totalInterest
+  // A stuck baseline simulates 600 months of compounding interest, so the
+  // raw difference would claim an astronomical "saving" that means nothing.
+  const interestSaved = baseline.months !== null ? baseline.totalInterest - plan.totalInterest : 0
   const monthlyIncome = options.monthlyIncome ?? 0
 
   return {
@@ -185,13 +269,13 @@ export function buildDebtPlan(debts: readonly Debt[], options: DebtPlanOptions):
     monthsSaved,
     monthlyCommitted,
     debtToIncomeRatio: monthlyIncome > 0 ? Math.max(0, monthlyCommitted / monthlyIncome) : null,
-    targetDebtId: ordered.find((debt) => debt.balance > EPSILON)?.id ?? null,
+    targetDebtId: ordered.find((debt) => debtScheduleTotal(debt) > EPSILON)?.id ?? null,
     items: plan.debts.map((item, index) => ({
       debtId: item.debt.id,
       name: item.debt.name,
-      balance: item.debt.balance,
+      balance: item.principal,
       annualRateEA: item.debt.annualRateEA,
-      monthlyPayment: item.debt.monthlyPayment,
+      monthlyPayment: item.monthlyPayment,
       order: index + 1,
       payoffDateISO: item.months === null ? null : addMonthsClamped(options.todayISO, item.months),
       months: item.months,

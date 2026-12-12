@@ -1,4 +1,4 @@
-import { clampDayOfMonth } from '../../domain/format'
+import { clampDayOfMonth, daysBetweenISO } from '../../domain/format'
 import { totalPocketBalance } from '../../domain/pockets'
 import { projectCashFlow } from '../../domain/projection'
 import type { FinancialState, ProjectionResult, SimulationPatch } from '../../domain/types'
@@ -65,8 +65,9 @@ function basePatchFor(input: SolveInput, dateISO: string): SimulationPatch {
 
 /**
  * Largest purchase on a date that still keeps the whole path above the floor.
- * A purchase is capped by today's liquid cash, so the binary search upper bound
- * is the amount above the floor.
+ * Today's liquid cash above the floor is only the starting upper bound: a
+ * purchase dated after future income can safely exceed it, so the bound
+ * doubles while it stays feasible (the floor check rejects overspend).
  */
 export function maxSafeOneTimeSpend(input: SolveInput & { dateISO?: string }): SolveResult {
   const floor = floorOf(input.state)
@@ -93,9 +94,19 @@ export function maxSafeOneTimeSpend(input: SolveInput & { dateISO?: string }): S
     }
   }
 
+  const cap = 100_000_000
+  let bound = Math.min(Math.max(upper, 100_000), cap)
+  let boundFeasible = staysAboveFloor(withSpend(bound), floor)
+  while (bound < cap && boundFeasible) {
+    bound = Math.min(bound * 2, cap)
+    boundFeasible = staysAboveFloor(withSpend(bound), floor)
+  }
+  if (boundFeasible) return { amount: bound, feasible: true }
+
   let low = 0
-  let high = upper
+  let high = bound
   for (let i = 0; i < 32; i++) {
+    if (high - low <= 1) break
     // Ceiling keeps the search moving when only the upper bound is feasible.
     const mid = Math.ceil((low + high) / 2)
     if (staysAboveFloor(withSpend(mid), floor)) low = mid
@@ -141,6 +152,7 @@ export function maxMonthlyExpenseIncrease(input: SolveInput & { startISO?: strin
   let low = 0
   let high = Math.min(upper, cap)
   for (let i = 0; i < 32; i++) {
+    if (high - low <= 1) break
     const mid = Math.ceil((low + high) / 2)
     if (staysAboveFloor(withAmount(mid), floor)) low = mid
     else high = mid - 1
@@ -185,6 +197,7 @@ export function minMonthlyExtra(
   let low = 0
   let high = Math.min(upper, cap)
   for (let i = 0; i < 32; i++) {
+    if (high - low <= 1) break
     const mid = Math.floor((low + high) / 2)
     if (staysAboveFloor(withAmount(mid), floor)) high = mid
     else low = mid
@@ -210,9 +223,16 @@ export function minExtraDebtPayment(
 
   const targetDateISO = addMonthsISO(input.todayISO, Math.max(1, input.targetMonths))
   const totalBalance = debts.reduce((total, debt) => total + debt.balance, 0)
+  // The target window can exceed the projection horizon (e.g. liquidate in
+  // 24 months over a 90-day projection): payoff dates are only recorded
+  // inside the projected window, so the solve must look far enough ahead.
+  const solveHorizonDays = Math.max(
+    input.horizonDays,
+    daysBetweenISO(input.todayISO, targetDateISO) + 31,
+  )
   const basePatch = basePatchFor(input, input.todayISO)
   const withAmount = (amount: number) =>
-    run(input.state, input.todayISO, input.horizonDays, {
+    run(input.state, input.todayISO, solveHorizonDays, {
       ...basePatch,
       extraDebtMonthlyPayment: amount,
       ...(input.targetId !== undefined ? { extraDebtTargetId: input.targetId } : {}),
@@ -242,6 +262,7 @@ export function minExtraDebtPayment(
   let low = 0
   let high = Math.round(totalBalance)
   for (let i = 0; i < 32; i++) {
+    if (high - low <= 1) break
     const mid = Math.floor((low + high) / 2)
     if (paidByTarget(withAmount(mid))) high = mid
     else low = mid

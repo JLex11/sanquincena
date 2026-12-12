@@ -1,9 +1,11 @@
 import {
   activeCardPlans,
+  applyPrincipalToDebt,
   computeLegacyBaseBalance,
   computePlanInstallmentStep,
   DEFAULT_MIN_BASE_PRINCIPAL,
   DEFAULT_MINIMUM_TERM_MONTHS,
+  debtScheduleTotal,
   planMonthlyRate,
   usesVariableCardSchedule,
 } from './cardBilling'
@@ -345,7 +347,7 @@ export function simulateExtraDebtPayment(
       ? baseline.totalInterest
       : null
 
-  const safeBalance = Number.isFinite(debt.balance) ? Math.max(0, Math.round(debt.balance)) : 0
+  const safeBalance = debtScheduleTotal(debt)
 
   const cappedExtraAmount =
     !Number.isFinite(extraPrincipal) || extraPrincipal <= 0 || safeBalance <= 0
@@ -366,10 +368,7 @@ export function simulateExtraDebtPayment(
   }
 
   const simSchedule = generateDebtSchedule(
-    {
-      ...debt,
-      balance: safeBalance - cappedExtraAmount,
-    },
+    applyPrincipalToDebt(debt, cappedExtraAmount),
     startDateISO,
   )
 

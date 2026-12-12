@@ -323,16 +323,45 @@ export function buildScenarioInsight(input: BuildScenarioInsightInput): Scenario
       scenarioPayoffs.length > 0 && scenarioPayoffs.every((date): date is string => date !== null)
         ? ([...scenarioPayoffs].sort().at(-1) ?? null)
         : null
+    // The aggregate date requires every debt to pay off inside the horizon,
+    // so it masks a scenario that liquidates the targeted debt (e.g. a big
+    // extra payment plus the projected quota) while another debt remains
+    // beyond the horizon. Fall back to that debt so the payoff is visible
+    // instead of reading "Más allá" for both. The fallback is deliberately
+    // narrow: only the explicitly targeted debt, or — with no target — a
+    // real debt that newly liquidates, and never when the scenario adds a
+    // new debt (which would mask the worsened aggregate date).
+    const focusDebt =
+      scenarioPayoff === null && patch.newDebt === undefined
+        ? patch.extraDebtTargetId !== undefined
+          ? debts.find(
+              (debt) =>
+                debt.debtId === patch.extraDebtTargetId && debt.scenarioPayoffDateISO !== null,
+            )
+          : [...debts]
+              .filter(
+                (debt) =>
+                  debt.debtId !== 'scenario-new-debt' &&
+                  debt.scenarioPayoffDateISO !== null &&
+                  debt.basePayoffDateISO === null,
+              )
+              .sort((a, b) =>
+                (b.scenarioPayoffDateISO ?? '').localeCompare(a.scenarioPayoffDateISO ?? ''),
+              )[0]
+        : undefined
+    const shownBasePayoff = focusDebt !== undefined ? focusDebt.basePayoffDateISO : basePayoff
+    const shownScenarioPayoff =
+      focusDebt !== undefined ? focusDebt.scenarioPayoffDateISO : scenarioPayoff
     const payoffDelta =
-      basePayoff === null && scenarioPayoff === null
+      shownBasePayoff === null && shownScenarioPayoff === null
         ? '—'
-        : scenarioPayoff === null
+        : shownScenarioPayoff === null
           ? 'Más allá'
-          : basePayoff === null
+          : shownBasePayoff === null
             ? 'Dentro'
-            : scenarioPayoff < basePayoff
+            : shownScenarioPayoff < shownBasePayoff
               ? 'Antes'
-              : scenarioPayoff > basePayoff
+              : shownScenarioPayoff > shownBasePayoff
                 ? 'Después'
                 : 'Igual'
     metrics.push({
@@ -355,12 +384,15 @@ export function buildScenarioInsight(input: BuildScenarioInsightInput): Scenario
     })
     metrics.push({
       key: 'debt-payoff',
-      label: 'Deuda libre',
-      base: basePayoff === null ? 'Más allá del horizonte' : formatSpanishDate(basePayoff, 'short'),
-      scenario:
-        scenarioPayoff === null
+      label: focusDebt !== undefined ? `Deuda libre · ${focusDebt.name}` : 'Deuda libre',
+      base:
+        shownBasePayoff === null
           ? 'Más allá del horizonte'
-          : formatSpanishDate(scenarioPayoff, 'short'),
+          : formatSpanishDate(shownBasePayoff, 'short'),
+      scenario:
+        shownScenarioPayoff === null
+          ? 'Más allá del horizonte'
+          : formatSpanishDate(shownScenarioPayoff, 'short'),
       delta: payoffDelta,
       tone:
         payoffDelta === 'Antes' || payoffDelta === 'Dentro'

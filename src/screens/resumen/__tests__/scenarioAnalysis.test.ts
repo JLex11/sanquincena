@@ -158,6 +158,71 @@ describe('buildScenarioInsight', () => {
     expect(insight.metrics.some((metric) => metric.key === 'debt-payoff')).toBe(true)
   })
 
+  test('shows the targeted debt payoff even when another debt stays beyond the horizon', () => {
+    const next = state()
+    setOperatingBalance(next, 5_000_000)
+    next.debts = [
+      debt(),
+      {
+        id: 'loan',
+        name: 'Préstamo',
+        kind: 'loan',
+        balance: 5_000_000,
+        monthlyPayment: 50_000,
+        annualRateEA: 0.3,
+        cutoffDay: 1,
+        paymentDay: 10,
+        extraPayments: [],
+        active: true,
+        scheduleStartDateISO: TODAY,
+      },
+    ]
+    const insight = insightFor(
+      next,
+      patch({ extraDebtMonthlyPayment: 2_200_000, extraDebtTargetId: 'card' }),
+    )
+    const payoff = insight.metrics.find((metric) => metric.key === 'debt-payoff')
+    expect(payoff).toBeDefined()
+    // The card liquidates with the first quota + extra payment; the loan
+    // keeps the aggregate "all debts paid" date beyond the horizon, which
+    // must not mask the card payoff.
+    expect(payoff!.scenario).not.toBe('Más allá del horizonte')
+    expect(payoff!.delta).toBe('Dentro')
+    expect(payoff!.label).toContain('Tarjeta')
+    expect(insight.debts.find((item) => item.debtId === 'card')?.scenarioPayoffDateISO).toBe(
+      '2026-01-05',
+    )
+  })
+
+  test('does not use the focal payoff fallback when the scenario adds a new debt', () => {
+    const next = state()
+    setOperatingBalance(next, 5_000_000)
+    // Small enough that the base quota liquidates the card inside the
+    // horizon, so the aggregate base date exists for contrast.
+    next.debts = [{ ...debt(), balance: 90_000 }]
+    const insight = insightFor(
+      next,
+      patch({
+        extraDebtMonthlyPayment: 2_200_000,
+        extraDebtTargetId: 'card',
+        newDebt: {
+          name: 'Compra financiada',
+          principal: 5_000_000,
+          annualRateEA: 0.1,
+          termMonths: 60,
+          startDateISO: TODAY,
+        },
+      }),
+    )
+    const payoff = insight.metrics.find((metric) => metric.key === 'debt-payoff')
+    expect(payoff).toBeDefined()
+    // The card liquidates, but the scenario also adds a debt that stays
+    // beyond the horizon: the aggregate must not be masked by the card date.
+    expect(payoff!.label).toBe('Deuda libre')
+    expect(payoff!.scenario).toBe('Más allá del horizonte')
+    expect(payoff!.delta).toBe('—')
+  })
+
   test('lists the simulated purchase and the real rent as causes', () => {
     const next = state()
     setOperatingBalance(next, 1_500_000)

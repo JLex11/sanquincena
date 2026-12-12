@@ -1,8 +1,10 @@
 import { generateDebtSchedule, hasOverdueDebtInstallment } from './amortization'
 import {
   activeCardPlans,
+  applyPrincipalToDebt,
   computeLegacyBaseBalance,
   computePlanInstallmentStep,
+  debtScheduleTotal,
   planMonthlyRate,
 } from './cardBilling'
 import { addDaysISO, daysBetweenISO } from './format'
@@ -47,7 +49,11 @@ export function recordExtraDebtPaymentInState(
   if (!Number.isFinite(amount) || amount <= 0) {
     return { ok: false, error: 'El abono debe ser mayor a $0.' }
   }
-  const capped = Math.min(Math.round(amount), Math.round(debt.balance))
+  // Cap at the schedule obligation (plans + legacy), not the balance
+  // field: if recorded plan principal exceeds the balance (legacy imported
+  // data), a partial payment may leave the balance field unchanged while
+  // the plans — the actual obligation — drop by the paid amount.
+  const capped = Math.min(Math.round(amount), debtScheduleTotal(debt))
   if (capped <= 0) {
     return { ok: false, error: 'No queda saldo por abonar.' }
   }
@@ -58,18 +64,18 @@ export function recordExtraDebtPaymentInState(
     amount: capped,
     deductFromOperating,
   }
-  const nextDebts = state.debts.map((item) =>
-    item.id !== debtId
-      ? item
-      : {
-          ...item,
-          balance: Math.max(0, Math.round(item.balance) - capped),
-          extraPayments: [...item.extraPayments, record],
-          ...(item.payments !== undefined
-            ? { payments: blockPreviousDebtPaymentReversals(item) }
-            : {}),
-        },
-  )
+  const nextDebts = state.debts.map((item) => {
+    if (item.id !== debtId) return item
+    // A card backed by installment plans must receive the payment on the
+    // plans themselves: lowering only the balance would leave every plan
+    // quota untouched and resurrect the paid amount on the next schedule.
+    const applied = applyPrincipalToDebt(item, capped)
+    return {
+      ...applied,
+      extraPayments: [...item.extraPayments, record],
+      ...(item.payments !== undefined ? { payments: blockPreviousDebtPaymentReversals(item) } : {}),
+    }
+  })
   const next: FinancialState = {
     ...state,
     initialized: true,

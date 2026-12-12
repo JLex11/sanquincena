@@ -153,6 +153,91 @@ export function usesVariableCardSchedule(debt: Debt): boolean {
 }
 
 /**
+ * Applies a lump-sum principal payment to a debt for simulation purposes.
+ *
+ * A credit card whose balance is backed by installment plans must not only
+ * lower `balance`: the plans keep their own remaining principal and the
+ * variable schedule derives the quotas from them. Reducing only the balance
+ * would leave every plan quota untouched (and double-count principal), so
+ * the amount is allocated across the legacy/revolving portion and the
+ * active plans — highest monthly rate first, mirroring the avalanche order
+ * the monthly-extra runner uses. A plan fully covered is marked paid
+ * (installmentsPaid = installmentsTotal) so it stops billing quotas.
+ *
+ * The amount is capped at the schedule total (legacy + active plan
+ * principal), which equals `balance` for consistent debts but may exceed
+ * it when plan principal was recorded on top of the balance. The resulting
+ * balance is that schedule total minus the payment, so the lump sum plus
+ * the remaining quotas always add up to the amount actually owed.
+ */
+/**
+ * Total principal the variable schedule will actually charge: active plan
+ * principal plus the legacy portion. Equals `balance` for consistent
+ * debts; exceeds it when recorded plan principal sits on top of the balance.
+ * Lump-sum caps must use this total so a full settlement really settles.
+ */
+export function debtScheduleTotal(debt: Debt): number {
+  return sumActivePlanPrincipal(debt) + computeLegacyBaseBalance(debt)
+}
+
+export function applyPrincipalToDebt(debt: Debt, amount: number): Debt {
+  const legacyBalance = computeLegacyBaseBalance(debt)
+  const scheduleTotal = debtScheduleTotal(debt)
+  const safeAmount = Number.isFinite(amount)
+    ? Math.min(Math.max(0, Math.round(amount)), scheduleTotal)
+    : 0
+  if (safeAmount <= 0) return debt
+
+  const nextPlans = (debt.installmentPlans ?? []).map((plan) => ({ ...plan }))
+  const planById = new Map(nextPlans.map((plan) => [plan.id, plan]))
+
+  interface Component {
+    rate: number
+    capacity: number
+    planId?: string
+    firstDueDateISO?: string
+  }
+  const components: Component[] = activeCardPlans(debt).map((plan) => ({
+    rate: planMonthlyRate(plan, debt.annualRateEA),
+    capacity: Math.max(0, Math.round(plan.remainingPrincipal)),
+    planId: plan.id,
+    firstDueDateISO: plan.firstDueDateISO,
+  }))
+  if (legacyBalance > 0) {
+    components.push({ rate: eaToMonthlyRate(debt.annualRateEA), capacity: legacyBalance })
+  }
+  components.sort((a, b) => {
+    if (b.rate !== a.rate) return b.rate - a.rate
+    return (a.firstDueDateISO ?? '').localeCompare(b.firstDueDateISO ?? '')
+  })
+
+  let remainingToAllocate = safeAmount
+  for (const component of components) {
+    if (remainingToAllocate <= 0) break
+    const applied = Math.min(remainingToAllocate, component.capacity)
+    if (applied <= 0) continue
+    remainingToAllocate -= applied
+    if (component.planId !== undefined) {
+      const mutable = planById.get(component.planId)
+      if (mutable !== undefined) {
+        mutable.remainingPrincipal = Math.max(0, Math.round(mutable.remainingPrincipal) - applied)
+        if (mutable.remainingPrincipal === 0) {
+          mutable.installmentsPaid = mutable.installmentsTotal
+        }
+      }
+    }
+    // The legacy share has no per-plan state: it is covered by the balance
+    // reduction below (legacy = balance - sum of active plan principal).
+  }
+
+  return {
+    ...debt,
+    balance: Math.max(0, scheduleTotal - safeAmount),
+    ...(debt.installmentPlans !== undefined ? { installmentPlans: nextPlans } : {}),
+  }
+}
+
+/**
  * Estimates the final payment dateISO of an active installment plan.
  */
 export function planLastDueDateISO(plan: CardInstallmentPlan, paymentDay: number): string {

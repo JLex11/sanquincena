@@ -17,6 +17,13 @@ export interface CreditOfferResult {
   monthlyPayment: number
   totalPaid: number
   totalInterest: number
+  /**
+   * False when the quoted payment does not settle the loan within the term:
+   * either it never amortizes (payment at or below the monthly interest) or
+   * the balance left at term end exceeds one monthly payment. A rounding
+   * residual within one payment still counts as settling.
+   */
+  payoffWithinTerm: boolean
 }
 
 export interface CreditComparison {
@@ -66,7 +73,23 @@ export function evaluateCreditOffer(input: CreditOfferInput): CreditOfferResult 
     principal > 0 && termMonths > 0
       ? generateDebtSchedule(synthetic, '2026-01-01', termMonths)
       : null
-  const totalPaid = schedule ? schedule.rows.reduce((sum, row) => sum + row.payment, 0) : 0
+  // COP rounding of the French payment can leave a small residual balance
+  // when the term ends; the borrower still owes it, so it counts as paid.
+  // When the payment does not even cover interest (negative amortization)
+  // the residual is the whole loan, not rounding: totalPaid still reflects
+  // the true cost of clearing it, but payoffWithinTerm flags that the
+  // quoted term never settles the debt on its own.
+  const residual =
+    schedule && schedule.payoffMonths === null
+      ? (schedule.rows.at(-1)?.endingBalance ?? principal)
+      : 0
+  const payoffWithinTerm =
+    schedule !== null &&
+    !schedule.negativeAmortization &&
+    (schedule.payoffMonths !== null || residual <= monthlyPayment)
+  const totalPaid = schedule
+    ? schedule.rows.reduce((sum, row) => sum + row.payment, 0) + residual
+    : 0
   const totalInterest = Math.max(0, totalPaid - principal)
   return {
     name: input.name.trim() || 'Oferta',
@@ -76,6 +99,7 @@ export function evaluateCreditOffer(input: CreditOfferInput): CreditOfferResult 
     monthlyPayment,
     totalPaid,
     totalInterest,
+    payoffWithinTerm,
   }
 }
 
@@ -91,7 +115,10 @@ export function compareCreditOffers(offers: readonly CreditOfferInput[]): Credit
 
   for (let index = 0; index < results.length; index += 1) {
     const result = results[index]
-    if (result.principal <= 0 || result.termMonths <= 0) continue
+    // An offer that never amortizes within its term cannot win on total
+    // paid: its truncated total would beat real offers while leaving the
+    // borrower still owing the principal.
+    if (result.principal <= 0 || result.termMonths <= 0 || !result.payoffWithinTerm) continue
     if (cheapestIndex === null) {
       cheapestIndex = index
       cheapestTotal = result.totalPaid
