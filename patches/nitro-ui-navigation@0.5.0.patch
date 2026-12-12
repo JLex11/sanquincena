@@ -151,7 +151,7 @@ index 55b13fcb840b4628175df882ef69dc7fa9d548c5..843914d64e26337ab8c068e898b841c8
      val transform = ChangeTransform()
      transition.addTransition(bounds)
 diff --git a/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationTabs.kt b/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationTabs.kt
-index 800bdfacee8b0420eda6e148b4ebd39a4ac08869..02f9c86327e41cc898c52affec7d9a8358eb3273 100644
+index 800bdfa..fb6b886 100644
 --- a/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationTabs.kt
 +++ b/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationTabs.kt
 @@ -1,24 +1,33 @@
@@ -189,7 +189,25 @@ index 800bdfacee8b0420eda6e148b4ebd39a4ac08869..02f9c86327e41cc898c52affec7d9a83
    private var bar: BottomNavigationView,
    override val nativeState: ViewState,
  ) : HybridNavigationTabsSpec(), NativeView, ViewOperations by nativeState, ActivityAttachment {
-@@ -95,9 +104,11 @@ private constructor(
+@@ -72,6 +81,17 @@ private constructor(
+       }
+       true
+     }
++    // Re-pressing the focused item fires reselection, not selection:
++    // forward it like a selection so JS can emit `tabPress` (e.g. to pop
++    // the tab stack to its root).
++    bar.setOnItemReselectedListener { item ->
++      if (!selectingFromCode) {
++        selected = item.itemId
++        updateScreens()
++        val current = listeners.toList()
++        for (listener in current) listener.callOnUI(item.itemId.toDouble())
++      }
++    }
+   }
+ 
+   override fun attachTo(parent: HybridViewControllerSpec) {
+@@ -95,9 +115,11 @@ private constructor(
  
    // Switching dark mode recreates the Activity but keeps these tabs, so the bar is built again from the new theme.
    override fun onActivityAttached(activity: FragmentActivity) {
@@ -204,7 +222,7 @@ index 800bdfacee8b0420eda6e148b4ebd39a4ac08869..02f9c86327e41cc898c52affec7d9a83
      bar = replacement
      listenToBar()
      updateMenu()
-@@ -187,6 +198,9 @@ private constructor(
+@@ -187,6 +209,9 @@ private constructor(
        val title = screen.title ?: ""
        val item = menu.findItem(index) ?: menu.add(Menu.NONE, index, index, title)
        if (item.title != title) item.title = title
@@ -214,7 +232,7 @@ index 800bdfacee8b0420eda6e148b4ebd39a4ac08869..02f9c86327e41cc898c52affec7d9a83
        if (item.icon !== screen.tabBarIconDrawable) item.icon = screen.tabBarIconDrawable
        updateBadge(index, screen.tabBarBadge)
      }
-@@ -234,23 +248,87 @@ private constructor(
+@@ -234,23 +259,87 @@ private constructor(
    companion object : HybridNavigationTabsSpec.Companion {
      override fun constructor(): HybridNavigationTabs {
        val context = AndroidHost.context
@@ -309,7 +327,7 @@ index 800bdfacee8b0420eda6e148b4ebd39a4ac08869..02f9c86327e41cc898c52affec7d9a83
    }
  }
 diff --git a/android/src/main/java/com/margelo/nitro/navigation/ModalSheet.kt b/android/src/main/java/com/margelo/nitro/navigation/ModalSheet.kt
-index b9f79185701b9cc09c73b2583cc67bf3dceda556..94abbb691e52619afa3be7239f77692ff00edbc8 100644
+index b9f7918..c1fe91f 100644
 --- a/android/src/main/java/com/margelo/nitro/navigation/ModalSheet.kt
 +++ b/android/src/main/java/com/margelo/nitro/navigation/ModalSheet.kt
 @@ -1,5 +1,8 @@
@@ -440,7 +458,7 @@ index b9f79185701b9cc09c73b2583cc67bf3dceda556..94abbb691e52619afa3be7239f77692f
      val window = requireActivity().window.decorView
      val detents = screen.sheetDetents
      val heights = detents.map { (window.height * it).toInt() }
-@@ -137,12 +203,466 @@ class ModalSheet : BottomSheetDialogFragment() {
+@@ -137,12 +203,467 @@ class ModalSheet : BottomSheetDialogFragment() {
          behavior.expandedOffset = window.height - heights[2]
        }
      }
@@ -630,6 +648,7 @@ index b9f79185701b9cc09c73b2583cc67bf3dceda556..94abbb691e52619afa3be7239f77692f
 +    val nextImePadding = imeBottom.coerceAtLeast(0)
 +    val changed = nextImePadding != currentImePaddingPx
 +    currentImePaddingPx = nextImePadding
++    if (changed) syncBackEnabled()
 +    return changed
 +  }
 +
@@ -910,6 +929,25 @@ index b9f79185701b9cc09c73b2583cc67bf3dceda556..94abbb691e52619afa3be7239f77692f
      val count = screen.sheetDetents.size
      val index = screen.sheetInitialDetentIndex?.toInt() ?: 0
      val position = if (index == -1) count - 1 else index
+@@ -174,9 +695,17 @@ class ModalSheet : BottomSheetDialogFragment() {
+     onUserDismiss()
+   }
+ 
++  // While the IME is up, Back belongs to the keyboard: hiding it takes
++  // precedence over the screen handler, so the handler only receives Back
++  // once the IME is gone. Dismiss attempts (drag down, tap outside) are
++  // unaffected: they go through cancel(), not this callback.
++  private fun syncBackEnabled() {
++    back.isEnabled = screen.onAndroidBackPress != null && currentImePaddingPx <= 0
++  }
++
+   fun updateHeader() {
+     toolbar.title = screen.title ?: ""
+     toolbar.visibility = if (screen.headerShown) View.VISIBLE else View.GONE
+-    back.isEnabled = screen.onAndroidBackPress != null
++    syncBackEnabled()
+   }
+ }
 diff --git a/node_modules/nitro-ui-navigation/android/src/main/java/com/margelo/nitro/navigation/OverlayNavigationMode.kt b/android/src/main/java/com/margelo/nitro/navigation/OverlayNavigationMode.kt
 new file mode 100644
 index 0000000000000000000000000000000000000000..3f110248ccfaff4d04f10f4d87f3f18ac0d9a61c
@@ -1125,3 +1163,100 @@ index a159b886476e7025df44a3a4501dd12d22fc0fbb..435be560b483dc1aee6bd9b36727bd7c
    /** Computes the Android predictive back transition for this screen. */
    androidBackTransition?: AndroidBackTransition
    /** The native navigation bar title. */
+diff --git a/src/TabNavigationProp.ts b/src/TabNavigationProp.ts
+index bb1681c..7083132 100644
+--- a/src/TabNavigationProp.ts
++++ b/src/TabNavigationProp.ts
+@@ -2,7 +2,17 @@ import type { NavigationProp, ParamListBase } from '@react-navigation/core'
+ import type { TabActionHelpers, TabNavigationState } from '@react-navigation/routers'
+ import type { TabNavigationOptions } from './TabNavigationOptions'
+ 
++/**
++ * Emitted on the pressed tab route before the jump is applied; listeners may
++ * prevent it. Re-pressing the focused tab emits this too (Android
++ * reselection, iOS `didSelect`), which is how screens learn about a re-tap.
++ */
++export interface TabPressEvent {
++  data: undefined
++  canPreventDefault: true
++}
++
+ /** Navigation commands exposed to screens in a Nitro bottom tab navigator. */
+ export type TabNavigationProp<ParamList extends ParamListBase, RouteName extends keyof ParamList = keyof ParamList> = NavigationProp<
+-  ParamList, RouteName, undefined, TabNavigationState<ParamList>, TabNavigationOptions, {}
++  ParamList, RouteName, undefined, TabNavigationState<ParamList>, TabNavigationOptions, { tabPress: TabPressEvent }
+ > & TabActionHelpers<ParamList>
+diff --git a/src/createBottomTabNavigator.tsx b/src/createBottomTabNavigator.tsx
+index ea6b201..950d46a 100644
+--- a/src/createBottomTabNavigator.tsx
++++ b/src/createBottomTabNavigator.tsx
+@@ -13,17 +13,17 @@ import { StackScreen } from './StackScreen'
+ import type { TabBarImage } from './specs/NavigationScreen.nitro'
+ import { NavigationTabs } from './specs/NavigationTabs.nitro'
+ import type { TabNavigationOptions } from './TabNavigationOptions'
+-import type { TabNavigationProp } from './TabNavigationProp'
++import type { TabNavigationProp, TabPressEvent } from './TabNavigationProp'
+ 
+ type NavigatorProps = DefaultNavigatorOptions<
+   ParamListBase, undefined, TabNavigationState<ParamListBase>,
+-  TabNavigationOptions, {}, TabNavigationProp<ParamListBase>
++  TabNavigationOptions, { tabPress: TabPressEvent }, TabNavigationProp<ParamListBase>
+ > & TabRouterOptions
+ 
+ function BottomTabNavigator(props: NavigatorProps) {
+   const { state, navigation, descriptors, render } = useNavigationBuilder<
+     TabNavigationState<ParamListBase>, TabRouterOptions,
+-    TabActionHelpers<ParamListBase>, TabNavigationOptions, {}
++    TabActionHelpers<ParamListBase>, TabNavigationOptions, { tabPress: TabPressEvent }
+   >(TabRouter, props)
+   const parent = useRootContext()
+   const [tabs] = useState(() => new NavigationTabs())
+@@ -31,12 +31,25 @@ function BottomTabNavigator(props: NavigatorProps) {
+   useLayoutEffect(() => {
+     tabs.attachTo(parent)
+     const subscription = tabs.addOnTabSelectedListener((index) => {
++      // Native hosts also notify re-pressing the focused tab (Android
++      // reselection, iOS `didSelect`). Emit before jumping so listeners can
++      // prevent the switch, or pop to the tab root on a re-press.
++      const route = navigation.getState().routes[index]
++      if (route === undefined) {
++        throw new Error(`Missing route for tab ${index}`)
++      }
++      const event = navigation.emit({
++        type: 'tabPress',
++        target: route.key,
++        canPreventDefault: true,
++      })
++      if (event.defaultPrevented) return
+       navigation.dispatch((current) => {
+-        const route = current.routes[index]
+-        if (route === undefined) {
++        const currentRoute = current.routes[index]
++        if (currentRoute === undefined) {
+           throw new Error(`Missing route for tab ${index}`)
+         }
+-        return { ...TabActions.jumpTo(route.name), target: current.key }
++        return { ...TabActions.jumpTo(currentRoute.name), target: current.key }
+       })
+     })
+     return () => {
+@@ -83,7 +96,7 @@ type TabTypeBag<ParamList extends ParamListBase> = {
+   NavigatorID: undefined
+   State: TabNavigationState<ParamList>
+   ScreenOptions: TabNavigationOptions
+-  EventMap: {}
++  EventMap: { tabPress: TabPressEvent }
+   NavigationList: { [RouteName in keyof ParamList]: TabNavigationProp<ParamList, RouteName> }
+   Navigator: typeof BottomTabNavigator
+ }
+diff --git a/src/index.ts b/src/index.ts
+index 7172c64..3d1e101 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -18,5 +18,5 @@ export type { StackNavigationProp } from './StackNavigationProp'
+ export type { ScreenPresentation, TabBarImage } from './specs/NavigationScreen.nitro'
+ export type { SplitBehavior, SplitDisplayMode } from './specs/NavigationSplit.nitro'
+ export type { TabBarIcon, TabBarSymbol, TabNavigationOptions } from './TabNavigationOptions'
+-export type { TabNavigationProp } from './TabNavigationProp'
++export type { TabNavigationProp, TabPressEvent } from './TabNavigationProp'
+ export { useSplitView, type SplitView } from './useSplitView'

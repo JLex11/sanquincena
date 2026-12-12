@@ -3,6 +3,7 @@ import {
   createStackNavigator,
   defaultBackTransition,
   NavigationContainer,
+  useNavigation,
 } from 'nitro-ui-navigation'
 import { type ComponentType, memo, useLayoutEffect, useState } from 'react'
 import { getTabIcon } from '../assets/icons'
@@ -17,12 +18,14 @@ import { ReminderSync } from '../state/ReminderSync'
 import { ShortcutSync } from '../state/ShortcutSync'
 import { TextShareSync } from '../state/TextShareSync'
 import { radii } from '../theme/tokens'
+import { TAB_HOME_ROUTES } from './tabReset'
 import type {
   HoyStackParamList,
   PlanStackParamList,
   PlataStackParamList,
   RootStackParamList,
   RootTabParamList,
+  StackNavigationProp,
 } from './types'
 
 declare const require: (specifier: string) => Record<string, unknown>
@@ -421,8 +424,29 @@ function PlataStack() {
 }
 
 function MainTabs() {
+  // Root-stack navigation: the tabPress listener below pops a re-pressed
+  // tab via the same nested navigate the sidebar tab rows use.
+  const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   return (
-    <Tab.Navigator>
+    <Tab.Navigator
+      screenListeners={({ navigation: tabNavigation, route }) => ({
+        tabPress: () => {
+          // Re-pressing the already-focused tab (the native bar emits
+          // tabPress also on reselection) goes to that tab's home page,
+          // leaving any sub-page (Mi Moto, Deudas, Metas...) behind;
+          // pressing another tab just switches, as before.
+          if (!tabNavigation.isFocused()) return
+          const navigateNested = navigation.navigate as unknown as (
+            name: string,
+            params?: unknown,
+          ) => void
+          navigateNested('MainTabs', {
+            screen: route.name,
+            params: { screen: TAB_HOME_ROUTES[route.name] },
+          })
+        },
+      })}
+    >
       <Tab.Screen
         name="HoyTab"
         component={HoyStack}
