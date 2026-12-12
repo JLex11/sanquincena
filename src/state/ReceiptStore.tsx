@@ -105,6 +105,12 @@ export interface ReceiptProviderProps {
 
 const AUTO_REGISTER_CONFIDENCE = 0.85
 const OCR_TIMEOUT_MS = 20_000
+/**
+ * The local-model fallback has no native timeout of its own: without this
+ * guard a lost bridge promise (app backgrounded mid-inference) would leave
+ * the item in `processing` forever and stall the whole queue behind it.
+ */
+const RECEIPT_MODEL_TIMEOUT_MS = 30_000
 const QUEUE_WATCHDOG_MS = 10_000
 
 function delay(ms: number): Promise<void> {
@@ -460,7 +466,10 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
         ) {
           let rawJson: string | null
           try {
-            rawJson = await model.inferReceipt(text, input.todayISO)
+            rawJson = await withTimeout(
+              model.inferReceipt(text, input.todayISO),
+              RECEIPT_MODEL_TIMEOUT_MS,
+            )
           } catch {
             rawJson = 'error'
           }

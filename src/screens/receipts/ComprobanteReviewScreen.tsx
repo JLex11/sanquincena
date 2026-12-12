@@ -336,6 +336,8 @@ function ReviewItem({ navigation, route }: ComprobanteReviewScreenProps) {
           >
             Buscando el total, la fecha y el comercio…
           </Text>
+          {/* Escape hatch: a stuck scan must never dead-end the review. */}
+          <Button title="Ignorar" variant="ghost" onPress={ignoreAndClose} />
         </View>
       ) : null}
 
