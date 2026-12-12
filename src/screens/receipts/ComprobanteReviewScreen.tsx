@@ -21,6 +21,7 @@ import { matchCreditCardForObservation } from '../../domain/inbox/cardMatch'
 import { matchPocketForObservation } from '../../domain/inbox/pocketMatch'
 import { activePockets, maskedPocketAccountRef, OPERATING_POCKET_ID } from '../../domain/pockets'
 import type { PocketId } from '../../domain/types'
+import { hapticNotification } from '../../native/haptics'
 import type {
   RootStackParamList,
   ScreenRouteProp,
@@ -205,7 +206,10 @@ function ReviewItem({ navigation, route }: ComprobanteReviewScreenProps) {
 
   const save = () => {
     if (item === undefined) return
-    if (!review.validate()) return
+    if (!review.validate()) {
+      hapticNotification('warning')
+      return
+    }
     const nextDraft = confirmedDraft({ ...values, pocketId: effectivePocketId }, edits)
 
     const confirmOptions =
@@ -220,8 +224,11 @@ function ReviewItem({ navigation, route }: ComprobanteReviewScreenProps) {
 
     const result = confirm(item.id, nextDraft, confirmOptions)
     if (!result.ok) {
+      hapticNotification('error')
       setErrors({ confirm: result.error ?? 'No se pudo registrar el movimiento.' })
+      return
     }
+    hapticNotification('success')
   }
 
   const ignoreAndClose = () => {

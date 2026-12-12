@@ -1,5 +1,6 @@
 import { Text, View } from 'nitro-ui-renderer'
 import { useCallback, useEffect, useState } from 'react'
+import { hapticNotification } from '../../native/haptics'
 import { useTheme } from '../../theme/tokens'
 import { Button } from './Button'
 
@@ -60,9 +61,12 @@ export function useDiscardGuard(dirty: boolean, onClose: () => void, busy = fals
   }, [dirty])
   const close = useCallback(() => {
     if (busy) return
-    if (dirty) setAsking((value) => !value)
-    else onClose()
-  }, [dirty, onClose, busy])
+    if (dirty) {
+      // Arming the discard prompt; closing it again (asking) stays silent.
+      if (!asking) hapticNotification('warning')
+      setAsking((value) => !value)
+    } else onClose()
+  }, [dirty, onClose, busy, asking])
   const prompt =
     asking && dirty ? (
       <Confirmation
@@ -108,7 +112,10 @@ export function DangerAction({
       title={title}
       variant="destructiveGhost"
       disabled={disabled}
-      onPress={() => setAsking(true)}
+      onPress={() => {
+        hapticNotification('warning')
+        setAsking(true)
+      }}
     />
   )
 }

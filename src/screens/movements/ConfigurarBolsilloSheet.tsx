@@ -24,6 +24,7 @@ import {
   validatePocketName,
 } from '../../domain/pockets'
 import type { PocketId } from '../../domain/types'
+import { hapticNotification } from '../../native/haptics'
 import type {
   MovementsStackParamList,
   ScreenRouteProp,
@@ -234,6 +235,7 @@ export function ConfigurarBolsilloSheet({
       setArchiveBalanceTo(fallback)
       setArchiveRulesTo(fallback)
     }
+    hapticNotification('warning')
     setConfirmArchive(true)
   }
 
@@ -246,12 +248,15 @@ export function ConfigurarBolsilloSheet({
         reassignRulesTo: archiveRulesTo,
       })
       if (!result.ok) {
+        hapticNotification('error')
         setArchiveError(result.error)
         saving.current = false
         return
       }
+      hapticNotification('success')
       navigation.goBack()
     } catch {
+      hapticNotification('error')
       saving.current = false
       setArchiveError('No se pudo archivar el bolsillo. Inténtalo de nuevo.')
     }

@@ -16,6 +16,7 @@ import {
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import { addDaysISO, formatCOP } from '../../domain/format'
+import { hapticNotification, hapticSelection } from '../../native/haptics'
 import type {
   RootStackParamList,
   ScreenRouteProp,
@@ -342,6 +343,7 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
             fullWidth
             onPress={() => {
               markReceivableCollected(existing.id, true, addToBalance)
+              hapticNotification('success')
               navigation.goBack()
             }}
           />
@@ -371,6 +373,7 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
             fullWidth
             onPress={() => {
               markReceivableCollected(existing.id, false, true)
+              hapticSelection()
               navigation.goBack()
             }}
           />

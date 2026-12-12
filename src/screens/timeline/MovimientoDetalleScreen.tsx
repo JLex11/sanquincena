@@ -12,6 +12,7 @@ import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { frequencyLabel } from '../../domain/frequency'
 import { OPERATING_POCKET_ID, pocketDisplayLabelById, pocketName } from '../../domain/pockets'
 import type { OccurrenceException, TimelineEvent } from '../../domain/types'
+import { hapticImpact } from '../../native/haptics'
 import type {
   ScreenRouteProp,
   StackNavigationProp,
@@ -175,6 +176,7 @@ export function MovimientoDetalleScreen({
       return
     }
     const origKey = `${event.ruleId}:${event.originalDateISO}`
+    hapticImpact('medium')
     toggleOccurrencePaid(origKey, !event.paid)
   }, [event, toggleOccurrencePaid])
 
@@ -649,9 +651,10 @@ export function MovimientoDetalleScreen({
                   title="Ya incluido en mi saldo"
                   variant="secondary"
                   fullWidth
-                  onPress={() =>
+                  onPress={() => {
+                    hapticImpact('medium')
                     toggleOccurrencePaid(`${event.ruleId}:${event.originalDateISO}`, true, false)
-                  }
+                  }}
                 />
               ) : null}
 

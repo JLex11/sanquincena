@@ -23,6 +23,7 @@ import type { EngineResult } from '../../domain/inbox/types'
 import { applyChatFallback, shouldFallbackChat } from '../../domain/localModel'
 import { activePockets, OPERATING_POCKET_ID, pocketDisplayLabelById } from '../../domain/pockets'
 import type { PocketId } from '../../domain/types'
+import { hapticNotification } from '../../native/haptics'
 import { useChatActions } from '../../state/chatActions'
 import { useChatHistory } from '../../state/chatHistory'
 import {
@@ -1052,6 +1053,7 @@ export function useChatSession(options?: {
         const kind = confirmationNeeded(executableChosen, armedGateKeysRef.current.has(key))
         if (kind) {
           if (kind === 'duplicate') armedGateKeysRef.current.add(key)
+          hapticNotification('warning')
           setGateNotice(noticeForGate(kind, executableChosen))
           focusInput()
           return

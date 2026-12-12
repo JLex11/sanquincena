@@ -575,7 +575,10 @@ export function DeudaDetalleScreen({
               title="Eliminar"
               variant="destructive"
               layout={{ flex: 1 }}
-              onPress={() => setConfirmation('delete')}
+              onPress={() => {
+                hapticNotification('warning')
+                setConfirmation('delete')
+              }}
             />
           </View>
           {confirmation === 'delete' ? (
@@ -594,6 +597,7 @@ export function DeudaDetalleScreen({
                 fullWidth
                 onPress={() => {
                   deleteDebt(debt.id)
+                  hapticNotification('success')
                   navigation.goBack()
                 }}
               />

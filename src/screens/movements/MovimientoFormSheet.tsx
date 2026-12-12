@@ -478,6 +478,7 @@ function MovementEditor({
         nextErrors.installments = 'Ingresa un número de cuotas entre 1 y 120.'
       }
       if (Object.keys(nextErrors).length > 0) {
+        hapticNotification('warning')
         reportErrors(nextErrors)
         return
       }
@@ -492,6 +493,7 @@ function MovementEditor({
         interestFree: parsedInstallments === 1 ? true : interestFree,
       })
       if (!result.ok) {
+        hapticNotification('error')
         savingRef.current = false
         reportErrors({ amount: result.error })
         return
@@ -501,6 +503,7 @@ function MovementEditor({
       return
     }
     if (Object.keys(nextErrors).length > 0) {
+      hapticNotification('warning')
       reportErrors(nextErrors)
       return
     }
@@ -525,11 +528,13 @@ function MovementEditor({
         } catch {
           // Si el rollback también falla, la regla queda sin pagar y visible.
         }
+        hapticNotification('error')
         savingRef.current = false
         reportErrors({ amount: 'No se pudo registrar el pago.' })
         return
       }
       if (!payment.ok) {
+        hapticNotification('error')
         deleteRule(savedRule.id)
         savingRef.current = false
         reportErrors({ amount: payment.error ?? 'No se pudo registrar el pago.' })

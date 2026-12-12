@@ -6,6 +6,7 @@ import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { summarizeOccurrencePayments } from '../../domain/occurrencePayment'
 import { OPERATING_POCKET_ID, pocketName } from '../../domain/pockets'
 import { ruleOccurrenceEventFor } from '../../domain/ruleOccurrence'
+import { hapticNotification } from '../../native/haptics'
 import type {
   RootStackParamList,
   ScreenRouteProp,
@@ -62,6 +63,7 @@ export function MarcarPagoSheet({
   const handleConfirm = () => {
     if (!payable) return
     toggleOccurrencePaid(route.params.occurrenceKey, true, !alreadyIncluded)
+    hapticNotification('success')
     navigation.goBack()
   }
 

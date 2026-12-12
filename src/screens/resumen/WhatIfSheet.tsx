@@ -1771,6 +1771,7 @@ export function WhatIfSheet() {
                       liquidityFloor={state.liquidityFloor}
                       horizonDays={horizonDays}
                       height={140}
+                      hapticCues
                     />
                     <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md }}>
                       <View

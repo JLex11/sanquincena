@@ -27,7 +27,7 @@ import { useAccessibility } from '../../components/ui/useAccessibility'
 import { formatSpanishDate } from '../../domain/format'
 import { pocketDisplayLabelById } from '../../domain/pockets'
 import type { PocketId } from '../../domain/types'
-import { hapticImpact } from '../../native/haptics'
+import { hapticImpact, hapticNotification } from '../../native/haptics'
 import type {
   ScreenRouteProp,
   StackNavigationProp,
@@ -767,6 +767,7 @@ export function LineaTemporalScreen({
       if (!item.canTogglePaid) return
       if (item.source === 'debt' && item.debtId) {
         const result = payDebtInstallment(item.debtId, item.originalDateISO)
+        if (!result.ok) hapticNotification('error')
         setPaymentError(result.ok ? null : (result.error ?? 'No se pudo registrar la cuota.'))
         return
       }

@@ -25,6 +25,7 @@ import {
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { formatCOP } from '../../domain/format'
 import { groupReceivablesByDebtor } from '../../domain/receivable'
+import { hapticSelection } from '../../native/haptics'
 import type {
   DebtsStackParamList,
   RootStackParamList,
@@ -161,9 +162,14 @@ export function DeudasYPorCobrarScreen({
   const safeActiveDebtIndex =
     state.debts.length > 0 ? Math.min(activeDebtIndex, state.debts.length - 1) : 0
 
-  const selectDebtIndex = useCallback((index: number) => {
-    setActiveDebtIndex(index)
-  }, [])
+  const selectDebtIndex = useCallback(
+    (index: number) => {
+      if (index === activeDebtIndex) return
+      hapticSelection()
+      setActiveDebtIndex(index)
+    },
+    [activeDebtIndex],
+  )
 
   const listItems = useMemo<ListItem<ReceivableListTypes>[]>(() => {
     if (state.receivables.length === 0) {

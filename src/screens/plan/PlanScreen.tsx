@@ -355,6 +355,7 @@ function ProjectionCard({
         liquidityFloor={state.liquidityFloor}
         horizonDays={horizon}
         height={140}
+        hapticCues
       />
 
       <View layout={{ flexDirection: 'row', gap: spacing.md }}>

@@ -12,6 +12,7 @@ import {
 } from '../../components/ui'
 import { hasOverdueDebtInstallment } from '../../domain/amortization'
 import { formatCOP } from '../../domain/format'
+import { hapticNotification } from '../../native/haptics'
 import type {
   RootStackParamList,
   ScreenRouteProp,
@@ -115,11 +116,13 @@ export function PlanPrimaSheet() {
 
   const confirm = () => {
     if (!Number.isFinite(amount) || amount <= 0) {
+      hapticNotification('warning')
       setError({ field: 'income', message: 'Ingresa cuánto te llegó.' })
       incomeRef.current?.focus()
       return
     }
     if (overdrawnField) {
+      hapticNotification('warning')
       setError({ field: 'total', message: 'Lo que quieres repartir supera el ingreso.' })
       const first = overdrawnField === 'debt' ? debtRef : goalRef
       first.current?.focus()
@@ -130,6 +133,7 @@ export function PlanPrimaSheet() {
       debt &&
       hasOverdueDebtInstallment(debt, debt.scheduleStartDateISO ?? state.anchorDateISO, todayISO)
     ) {
+      hapticNotification('warning')
       setError({ field: 'debt', message: 'Primero pon al día la cuota atrasada de esta deuda.' })
       debtRef.current?.focus()
       return
@@ -143,12 +147,14 @@ export function PlanPrimaSheet() {
       ...(goalAmount > 0 ? { goal: { goalId: selectedGoalId, amount: goalAmount } } : {}),
     })
     if (result.ok === false) {
+      hapticNotification('error')
       setError({
         field: goalAmount > 0 ? 'goal' : debtAmount > 0 ? 'debt' : 'income',
         message: result.error,
       })
       return
     }
+    hapticNotification('success')
     navigation.goBack()
   }
 

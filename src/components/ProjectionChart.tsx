@@ -28,6 +28,7 @@ import {
 } from 'react'
 import { formatCOP, formatSpanishDate } from '../domain/format'
 import type { DailyProjectionPoint } from '../domain/types'
+import { hapticImpact, hapticSelection } from '../native/haptics'
 import { useTheme } from '../theme/tokens'
 import {
   type ChartRange,
@@ -52,6 +53,9 @@ export interface ProjectionChartProps {
   liquidityFloor: number
   horizonDays: 90 | 365
   onScrubChange?: (readout: ChartScrubReadout | null) => void
+  /** Fires the scrub policy (light on enter, selection per point) itself.
+   * Screens that already handle it through onScrubChange keep it off. */
+  hapticCues?: boolean
   scrubResetToken?: number
   width?: number
   height?: number
@@ -210,6 +214,7 @@ export const ProjectionChart = memo(function ProjectionChart({
   liquidityFloor,
   horizonDays,
   onScrubChange,
+  hapticCues = false,
   scrubResetToken = 0,
   width: propWidth,
   height = DEFAULT_HEIGHT,
@@ -370,12 +375,14 @@ export const ProjectionChart = memo(function ProjectionChart({
   const geometryRef = useRef(geometry)
   const plotWRef = useRef(plotW)
   const onScrubChangeRef = useRef(onScrubChange)
+  const hapticCuesRef = useRef(hapticCues)
   const targetRangeRef = useRef(targetRange)
   pointsRef.current = points
   simPointsRef.current = simulatedPoints
   geometryRef.current = geometry
   plotWRef.current = plotW
   onScrubChangeRef.current = onScrubChange
+  hapticCuesRef.current = hapticCues
   targetRangeRef.current = targetRange
 
   const activeIdxRef = useRef<number | null>(null)
@@ -401,6 +408,7 @@ export const ProjectionChart = memo(function ProjectionChart({
     const pt = pts[clamped]
     if (!coord || !pt) return
 
+    const previousIndex = activeIdxRef.current
     activeIdxRef.current = clamped
     scrubGuideRef.current?.setTranslation(coord.x, 0, 0)
     scrubDotRef.current?.setTranslation(coord.x - 6.5, coord.y - 6.5, 0)
@@ -423,6 +431,11 @@ export const ProjectionChart = memo(function ProjectionChart({
       total: pt.total,
       simulatedTotal: simPt?.total,
     })
+    if (hapticCuesRef.current) {
+      // Entering the scrub is one light cue; each new point is a selection.
+      if (previousIndex === null) hapticImpact('light')
+      else if (previousIndex !== clamped) hapticSelection()
+    }
   }, [])
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: these deps are deliberate reset triggers for the scrub state

@@ -16,6 +16,7 @@ import {
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { pocketName } from '../../domain/pockets'
 import { ruleOccurrenceEventFor } from '../../domain/ruleOccurrence'
+import { hapticNotification } from '../../native/haptics'
 import type {
   ScreenRouteProp,
   StackNavigationProp,
@@ -174,7 +175,10 @@ export function PagoParcialSheet({
     setAmountError(invalidAmount)
     setDateError(invalidDate ? 'Elige una fecha válida.' : undefined)
     setRemainingDateError(invalidRemaining ? 'Elige una fecha válida.' : undefined)
-    if (invalidAmount || invalidDate || invalidRemaining) return
+    if (invalidAmount || invalidDate || invalidRemaining) {
+      hapticNotification('warning')
+      return
+    }
 
     const result = registerOccurrencePartialPayment(occurrenceKey, {
       amount: Math.round(amount),
@@ -188,9 +192,11 @@ export function PagoParcialSheet({
       closeWithAmount,
     })
     if (!result.ok) {
+      hapticNotification('error')
       setOperationError(result.error ?? 'No se pudo registrar el pago parcial.')
       return
     }
+    hapticNotification('success')
     navigation.goBack()
   }, [
     isComplete,

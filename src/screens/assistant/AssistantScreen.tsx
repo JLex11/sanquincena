@@ -40,6 +40,7 @@ import { resolvePayCycle } from '../../domain/payCycle'
 import { activePockets } from '../../domain/pockets'
 import { computeSafeToSpend } from '../../domain/safeToSpend'
 import type { Debt, PocketId } from '../../domain/types'
+import { hapticSelection } from '../../native/haptics'
 import { markExplicitSubPageNavigation } from '../../navigation/tabReset'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
 import { afterFirstPaint } from '../../state/afterFirstPaint'
@@ -491,6 +492,8 @@ export function AssistantScreen() {
   )
 
   const loadHistoryFromPull = useCallback(() => {
+    // Android pushes the refresh spinner off-screen; this is the only cue.
+    hapticSelection()
     setRefreshing(true)
     setFocusHistory(true)
     const loaded = loadPreviousHistory()

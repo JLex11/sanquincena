@@ -5,6 +5,7 @@ import { describeBackupFileError } from '../../components/backupError'
 import { Button, Card, FormChapter, SheetFormLayout, TextField } from '../../components/ui'
 import { exportBackupJson, importBackupJson } from '../../domain/backup'
 import { vehicleStoredFileNames } from '../../domain/vehicleDocuments'
+import { hapticNotification } from '../../native/haptics'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
 import {
   useFinancialActions,
@@ -154,12 +155,14 @@ export function RespaldoJsonSheet({
     setSection(action === 'manual' ? 'manual' : action === 'import' ? 'file' : 'danger')
     const parsed = importing ? importBackupJson(content) : undefined
     if (parsed && !parsed.ok) {
+      hapticNotification('error')
       setError(true)
       setMessage(parsed.error)
       setConfirmation(null)
       return
     }
     if (confirmation !== action) {
+      hapticNotification('warning')
       setConfirmation(action)
       setError(false)
       setMessage('')
@@ -172,6 +175,7 @@ export function RespaldoJsonSheet({
       ]
       const result = importBackup(content)
       if (!result.ok) {
+        hapticNotification('error')
         setError(true)
         setMessage(result.error)
         setConfirmation(null)
@@ -211,6 +215,7 @@ export function RespaldoJsonSheet({
           ? 'Datos reiniciados.'
           : 'Datos de ejemplo cargados.',
     )
+    hapticNotification('success')
   }
 
   const feedback = message ? (

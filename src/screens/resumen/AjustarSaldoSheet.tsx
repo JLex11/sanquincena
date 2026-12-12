@@ -19,6 +19,7 @@ import {
   totalPocketBalance,
 } from '../../domain/pockets'
 import type { PocketId } from '../../domain/types'
+import { hapticNotification } from '../../native/haptics'
 import type { ResumenStackParamList, StackNavigationProp } from '../../navigation/types'
 import { useFinancialActions, useFinancialState, useTodayISO } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
@@ -122,6 +123,7 @@ export function AjustarSaldoSheet() {
 
   const handleSave = () => {
     if (incomplete) {
+      hapticNotification('warning')
       setSubmitted(true)
       return
     }
@@ -130,6 +132,7 @@ export function AjustarSaldoSheet() {
     } else {
       reconcileBalanceToday({ pocketBalances: amounts })
     }
+    hapticNotification('success')
     navigation.goBack()
   }
 
