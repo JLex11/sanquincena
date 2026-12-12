@@ -286,6 +286,7 @@ Filas locales de la pantalla principal:
 | Pieza | Forma verificada |
 |---|---|
 | Tabs | 3 páginas (`perfil`, `preferencias`, `captura` en `perfilTabs.ts`), selector `SegmentedControl` sobre el pager en `PerfilConfigScreen.tsx`; cada página lleva su propio scroll vertical |
+| Asistente local | En Captura, después de las opciones de OCR. Eliminar el modelo o limpiar los casos de revisión requiere confirmación en la tarjeta. |
 | Mecanismo | Pager manual por necesidad: el `ScrollView` de NitroUI no tiene eje horizontal y el `List` no tiene snap. Pan que sigue el dedo (solo se reclama si el gesto es claramente horizontal y nace lejos de los bordes: ≥4 dp y dominante ×1.25, o por velocidad), rubber-band y settle con spring |
 | Spring | `animateSpring(motion.surfaceEnter, 0.9)`: la **duración sí es token** (`surfaceEnter`), el **damping 0.9 es un literal sin token**. El sistema no define token de damping en `motion` (solo duraciones y curvas); otros componentes usan 0.82 (sidebar, PopupMenu, QuickAdd) u 0.85 (AnimatedBadge, FloatingHeader, SegmentedControl) también literales. Registrar la dispersión en motion.md, no crear un token aquí |
 | Medición | rAF solo para re-medir el ancho (≤2 reintentos tras commit, patrón SegmentedControl): medición, no animación |
@@ -314,9 +315,9 @@ Filas locales de la pantalla principal:
 | Paso 1 · Tus pagos fijos | Una `Card surface` por gasto fijo predefinido (Arriendo, Servicios, Celular, Internet, Mercado) con `titleMd` + «Día N» `bodySm` + `ToggleSwitch`; al activar, `MoneyInput` de monto |
 | Paso 2 · Tus deudas | Card con toggle «¿Tienes una deuda?»; si sí: `TextField` de nombre y dos `MoneyInput` (deuda y cuota). Placeholder con ejemplo: «Ej. Tarjeta, moto, un amigo» |
 | Paso 3 · Tu primera meta | Card con toggle «¿Quieres crear una meta?» + `TextField`/ `MoneyInput` (placeholder «Ej. Moto, viaje, fondo de emergencia») y card resumen `low` «Vas a crear / tu salario · N pagos fijos · …» |
-| Cierre | Validación por paso con texto de error; «Continuar» avanza y en el último paso `completeOnboarding` → `navigation.replace('MainTabs')`; «Saltar por ahora» → `dismissOnboarding` → `MainTabs`. Scroll con `paddingBottom: insets.bottom + keyboardInset + spacing.xl` |
+| Cierre | Errores junto al campo. «Siguiente» valida el paso y «Empezar» revisa el conjunto antes de `completeOnboarding`. «Saltar por ahora» llama a `dismissOnboarding` tras confirmar el descarte si corresponde. |
 
 ### Excepciones y deuda
 
 - **Corrección vs encargo previo:** onboarding **no usa `EmptyStateCard`** — usa Cards `surface`/`low` con placeholders de ejemplo («Ej. …»). La regla «datos de ejemplo en vacío» no se cumple aquí porque no hay vacío: hay formulario guiado. Si en el futuro se quiere `EmptyStateCard` con ejemplo, es cambio nuevo, no deuda existente.
-- El wizard es estado local (`useState step`) sin historial: no hay «Atrás» visible; se avanza o se salta. El alto 4 de `ProgressBar` es el único uso por debajo del default 6.
+- El pie fijo ofrece «Atrás» a partir del segundo paso. Las cuatro páginas se mantienen montadas. Onboarding, Deuda y Prestaciones comparten `StepPage` y barra de progreso de alto 4.

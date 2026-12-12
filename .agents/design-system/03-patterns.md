@@ -40,7 +40,7 @@ El doc anterior afirmaba detents `[0.9, 1]`. **El código no los declara.** `she
 const sheetOptions = { headerShown: false, sheetGrabberVisible: true, sheetCornerRadius: radii['2xl'] }
 ```
 
-Cada sheet añade `presentation: 'modal', ...sheetOptions`. Los detents los fija `SheetFormLayout` midiendo el contenido: `sheetAllowedDetents: [fraction]` con `fraction` acotado a `0.25…1` (`src/components/ui/SheetFormLayout.tsx:146`). Únicas excepciones declaradas en navegación: `ComprobanteReviewSheet` con `sheetAllowedDetents: [1]` y `sheetGrabberVisible: false` (`RootNavigator.tsx:590`), y cualquier sheet con `fitToContent={false}`, que fuerza `[1]` en `SheetFormLayout`.
+Cada sheet añade `presentation: 'modal', ...sheetOptions`. En Android el parche de `ModalSheet` mide el contenido y permite expandir los formularios largos antes de desplazarlos. En iOS `SheetFormLayout` calcula la altura. `sheetAllowedDetents: [fraction]` con `fraction` acotado a `0.25…1` (`src/components/ui/SheetFormLayout.tsx:146`). Únicas excepciones declaradas en navegación: `ComprobanteReviewSheet` con `sheetAllowedDetents: [1]` y `sheetGrabberVisible: false` (`RootNavigator.tsx:590`), y cualquier sheet con `fitToContent={false}`, que fuerza `[1]` en `SheetFormLayout`.
 
 ### 1.4 Asistente y back de Android
 
@@ -182,7 +182,9 @@ No existe token ni escala de tile en las primitivas: **hueco declarado**. La tab
 
 ## 12. Formularios
 
-Estado local en el sheet; los valores se guardan solo al confirmar. Validación al escribir (el error junto al campo se limpia en `onChangeText`/`onChangeValue`) y al guardar (p. ej. `ComprobanteReviewScreen.save`), footer con Cancelar/Guardar vía `SheetFormLayout`.
+Movimiento y los demás formularios continuos agrupan campos con `FormChapter`. Los únicos flujos por pasos son Deuda (3), Prestaciones (4) y Onboarding (4). Se avanza con botones. El pie permanece fijo y Atrás conserva el borrador.
+
+El error de cada campo se limpia al editarlo. Se confirma el descarte de borradores costosos y las acciones destructivas requieren una segunda pulsación. Las preferencias inmediatas y el QR ya guardado quedan fuera del descarte. En las revisiones del banco y del OCR, `ReviewFields` combina la lectura con las correcciones locales. La procedencia es interna. Solo se muestran avisos que ayudan a revisar o corregir un dato. Una relectura del mismo documento conserva cada valor editado, incluso un interruptor en falso.
 
 | Dato | Campo |
 | --- | --- |

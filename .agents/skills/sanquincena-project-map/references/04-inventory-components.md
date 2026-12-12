@@ -2,6 +2,8 @@
 
 ### 2.3 Componentes
 
+Formularios en `src/components/ui/` — `FormActions.tsx` (capítulos, descarte, confirmación), `SheetStepper.tsx` (pasos y transiciones) y `SheetFormLayout.tsx` (scroll y pie). `src/screens/useDraftDismiss.ts` coordina las salidas nativas. `FormChapter` muestra únicamente el título. La procedencia de una lectura se conserva internamente.
+
 | Ruta                                         | Rol                                                                                                                                                                                                                                                     |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/components/MoneyInput.tsx`              | Entrada de montos COP con caret y sanitización; abre siempre el teclado numérico (vía `Modules/TextInputKeyboard/`).                                                                                                                                                                                                         |

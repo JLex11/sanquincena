@@ -259,7 +259,7 @@
 |---|---|
 | `title` | `string` — **requerida** (2 líneas máx.) |
 | `icon` | `IconName` (20×20) |
-| `subtitle` | `string` (1 línea; explicaciones largas van al destino) |
+| `subtitle` | `string` (hasta 2 líneas para que se lea el efecto del ajuste) |
 | `value` | `string` — valor actual antes del chevron/switch, p. ej. `3 activos` |
 | `destructive` | `boolean` (default `false`) — ícono y título en `error` |
 | `isLast` | `boolean` (default `false`) — omite el divisor inferior |
@@ -380,6 +380,15 @@
 - Como máximo **una primaria + una secundaria** (la firma solo admite esos dos huecos), ambas `fullWidth` y apiladas (`primary`, luego `secondary`).
 - El texto explica qué falta y qué hacer, sin culpar al usuario.
 
+### Formularios y pasos
+
+- `FormChapter` recibe solo `title`, sin numeración. Agrupa campos consecutivos sin crear una pantalla por sección.
+- `useDiscardGuard(dirty, onClose, busy?)` devuelve `close` y `prompt`. El llamante sustituye las acciones del pie por el aviso mientras se decide. `useDraftDismiss` enlaza las salidas nativas con la misma decisión y da prioridad al calendario o selector activo.
+- `DangerAction` recibe `title`, `onConfirm` y `disabled?`. Sitúalo al final de la zona afectada. Solo el segundo toque confirma.
+- `SheetStepper` recibe `pages` con título y contenido, `dirty`, `validate(index)`, `onClose`, `saveLabel`, `onSave` y una `subview` opcional. Usa índices desde cero. Al guardar vuelve a validar en orden. Si falla el guardado, devuelve el índice que debe revisarse. `StepPage` anima la entrada vertical y conserva los campos montados. Con `fitToContent`, Prestaciones comparte un solo `ScrollView` y mide únicamente el paso activo. En altura fija, cada paso conserva su desplazamiento.
+- `MoneyInput.onEmptyChange` distingue un campo vacío de un cero escrito aunque ambos representen el mismo importe.
+- `MoneyInput.accessibilityLabel` permite aclarar el propósito del monto en el lector de pantalla. Si se omite, usa la etiqueta visible.
+
 ### SheetHeader + SheetFormLayout
 
 **Uso:** contenedor obligatorio de todo sheet modal (título, scroll, teclado, footer). Prohibido construir sheets con `View` + `ScrollView` propios.
@@ -399,6 +408,7 @@
 | `bottomInset`, `keyboardInset` | `number` (insets medidos si se omiten) |
 | `fitToContent` | `boolean` (default `true`: el sheet nativo se ajusta al contenido) |
 | `remeasureKey` | `string` — disparador explícito de re-medida del detent |
+| `stepPages` | `SheetStepper` mide la página activa cuando `fitToContent` está habilitado (Prestaciones). Una vista de desplazamiento por página. En las inactivas, `flex: 0` anula el 1 que trae el SDK. |
 | `children` | `ReactNode` — **requerido** |
 
 **Props clave — `SheetHeader`**: `title` (requerida), `subtitle?`, `onClose?`, `closeLabel` (def. `'Cerrar'`), `showGrabber` (def. `false`), `respectSafeAreaTop` (def. **`true`**), `rightAction?`, `layout?`, `ref?`.
