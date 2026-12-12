@@ -440,7 +440,7 @@ index b9f79185701b9cc09c73b2583cc67bf3dceda556..94abbb691e52619afa3be7239f77692f
      val window = requireActivity().window.decorView
      val detents = screen.sheetDetents
      val heights = detents.map { (window.height * it).toInt() }
-@@ -137,12 +203,433 @@ class ModalSheet : BottomSheetDialogFragment() {
+@@ -137,12 +203,466 @@ class ModalSheet : BottomSheetDialogFragment() {
          behavior.expandedOffset = window.height - heights[2]
        }
      }
@@ -673,9 +673,10 @@ index b9f79185701b9cc09c73b2583cc67bf3dceda556..94abbb691e52619afa3be7239f77692f
 +  private fun applyImeImmediate() {
 +    val dialog = dialog as? BottomSheetDialog ?: return
 +    val sheet = dialog.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet) ?: return
-+    if (sheet.paddingBottom != currentImePaddingPx) {
-+      sheet.setPadding(sheet.paddingLeft, sheet.paddingTop, sheet.paddingRight, currentImePaddingPx)
++    if (currentImePaddingPx > 0 && dialog.behavior.state == BottomSheetBehavior.STATE_COLLAPSED) {
++      dialog.behavior.state = BottomSheetBehavior.STATE_EXPANDED
 +    }
++    syncBottomPadding(sheet)
 +    val desired = measureDesiredContentHeightPx().takeIf { it > 0 } ?: lastDesiredContentPx
 +    if (desired <= 0) return
 +    lastDesiredContentPx = desired
@@ -696,12 +697,30 @@ index b9f79185701b9cc09c73b2583cc67bf3dceda556..94abbb691e52619afa3be7239f77692f
 +    if (targetPx <= 0) return false
 +    val changed = targetPx != lastLayoutHeightPx || sheet.height != targetPx
 +    lastTargetHeightPx = targetPx
-+    if (sheet.paddingBottom != currentImePaddingPx) {
-+      sheet.setPadding(sheet.paddingLeft, sheet.paddingTop, sheet.paddingRight, currentImePaddingPx)
-+    }
++    syncBottomPadding(sheet)
 +    sheet.translationY = 0f
 +    commitSheetLayoutHeight(sheet, dialog.behavior, targetPx)
++    // Let Material consume the first upward drag before the nested content scrolls.
++    // A pinned footer must remain on screen, so only stage edge-to-edge scroll views.
++    if (currentImePaddingPx == 0 && desiredContentPx > targetPx && hasInlineScroll(screen.nativeState.view)) {
++      val nav = ViewCompat.getRootWindowInsets(sheet)?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
++      dialog.behavior.peekHeight = (targetPx * 0.88f).roundToInt() - nav
++      dialog.behavior.state = BottomSheetBehavior.STATE_COLLAPSED
++    }
 +    return changed
++  }
++
++  private fun hasInlineScroll(view: View): Boolean {
++    if (view is ScrollView) {
++      val parent = view.parent as? View ?: return false
++      return view.isNestedScrollingEnabled && view.height > 0 && view.bottom >= parent.height - 1
++    }
++    if (view is ViewGroup) {
++      for (index in 0 until view.childCount) {
++        if (hasInlineScroll(view.getChildAt(index))) return true
++      }
++    }
++    return false
 +  }
 +
 +  private fun syncAutoFitHeight(animate: Boolean) {
@@ -807,6 +826,19 @@ index b9f79185701b9cc09c73b2583cc67bf3dceda556..94abbb691e52619afa3be7239f77692f
 +    return (160 * resources.displayMetrics.density).roundToInt()
 +  }
 +
++  // Material restores the gesture inset on relayout. Count it once, even after the IME closes.
++  private fun bottomPaddingPx(sheet: View): Int {
++    val nav = ViewCompat.getRootWindowInsets(sheet)?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
++    return maxOf(currentImePaddingPx, nav)
++  }
++
++  private fun syncBottomPadding(sheet: View) {
++    val bottom = bottomPaddingPx(sheet)
++    if (sheet.paddingBottom != bottom) {
++      sheet.setPadding(sheet.paddingLeft, sheet.paddingTop, sheet.paddingRight, bottom)
++    }
++  }
++
 +  private fun computeTargetSheetHeightPx(sheet: View, desiredContentPx: Int): Int {
 +    val parentHeight = (sheet.parent as? View)?.height?.takeIf { it > 0 }
 +      ?: requireActivity().window.decorView.height
@@ -816,10 +848,9 @@ index b9f79185701b9cc09c73b2583cc67bf3dceda556..94abbb691e52619afa3be7239f77692f
 +        ?.getInsets(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.displayCutout())
 +        ?.top
 +      ?: 0
-+    val topMargin = (12 * resources.displayMetrics.density).roundToInt()
 +    val minHeight = minSheetHeightPx()
-+    val maxHeight = (parentHeight - topInset - topMargin).coerceAtLeast(minHeight)
-+    return (desiredContentPx + currentImePaddingPx).coerceIn(minHeight, maxHeight)
++    val maxHeight = (parentHeight - topInset).coerceAtLeast(minHeight)
++    return (desiredContentPx + bottomPaddingPx(sheet)).coerceIn(minHeight, maxHeight)
 +  }
 +
 +  private fun measureDesiredContentHeightPx(): Int {
@@ -841,6 +872,8 @@ index b9f79185701b9cc09c73b2583cc67bf3dceda556..94abbb691e52619afa3be7239f77692f
 +  private fun measureDesiredHeightPx(view: View): Int {
 +    if (view.visibility == View.GONE) return 0
 +    if (view is ScrollView) {
++      // Mounted inactive step pages have no viewport but still have intrinsic content.
++      if (view.height == 0 && !view.isNestedScrollingEnabled) return 0
 +      val scrollContent = if (view.childCount > 0) view.getChildAt(0) else null
 +      val state = scrollContent?.tag as? ViewState
 +      if (state != null && state.layoutFrame.height > 0.0) {
