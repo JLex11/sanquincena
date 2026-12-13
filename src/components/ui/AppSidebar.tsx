@@ -144,6 +144,8 @@ const UNMOUNT_GRACE_MS = 30
 // a right-handed thumb's reach while the outer strip stays free for the
 // tap-to-close area. Keep the row inset and the section labels aligned.
 const SIDEBAR_ROW_INSET = spacingScale.xl + spacingScale.md
+const SIDEBAR_ROW_HEIGHT = 48
+const SIDEBAR_ROW_GAP = spacingScale.sm
 
 interface AppSidebarProviderProps {
   children: ReactNode
@@ -1044,19 +1046,15 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
             <ScrollViewContent
               key={contentEpoch}
               layout={{
-                paddingTop: insets.top + spacing.xl,
-                paddingBottom: insets.bottom + spacing.lg,
+                paddingTop: insets.top + 2 * (SIDEBAR_ROW_HEIGHT + SIDEBAR_ROW_GAP),
+                paddingBottom: insets.bottom + SIDEBAR_ROW_HEIGHT + 2 * spacing.lg,
                 paddingHorizontal: spacing.xs,
-                gap: spacing.xs,
+                gap: SIDEBAR_ROW_GAP,
               }}
             >
-              <SidebarRow
-                destination={SIDEBAR_PROFILE}
-                onPress={() => openTarget(SIDEBAR_PROFILE.target)}
-              />
               {summary ? <SidebarSummarySection summary={summary} onNavigate={openTarget} /> : null}
               {SIDEBAR_GROUPS.map((group) => (
-                <View key={group.title}>
+                <View key={group.title} layout={{ gap: SIDEBAR_ROW_GAP }}>
                   <SidebarHeading title={group.title} />
                   {group.destinations.map((destination) => (
                     <SidebarRow
@@ -1084,6 +1082,41 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
               ))}
             </ScrollViewContent>
           </ScrollView>
+          <View
+            isUserInteractionEnabled={false}
+            layout={{
+              position: 'absolute',
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: insets.bottom + SIDEBAR_ROW_HEIGHT + 2 * spacing.xl,
+            }}
+            style={{
+              background: {
+                type: 'linear-gradient',
+                colors: [
+                  `${colors.background}00`,
+                  `${colors.background}99`,
+                  `${colors.background}E6`,
+                ],
+                locations: [0, 0.62, 1],
+                start: { x: 0.5, y: 0 },
+                end: { x: 0.5, y: 1 },
+              },
+            }}
+          />
+          <View
+            layout={{
+              position: 'absolute',
+              right: insets.right + spacing.pageMargin,
+              bottom: insets.bottom + spacing.lg,
+            }}
+          >
+            <SidebarRow
+              destination={SIDEBAR_PROFILE}
+              onPress={() => openTarget(SIDEBAR_PROFILE.target)}
+            />
+          </View>
         </View>
       ) : null}
     </AppSidebarContext.Provider>
@@ -1193,7 +1226,7 @@ function SidebarSummarySection({
         ? colors.warning
         : colors.primary
   return (
-    <View>
+    <View layout={{ gap: SIDEBAR_ROW_GAP }}>
       {lines.map((line) => (
         <SidebarResumenRow
           key={line.id}
@@ -1327,7 +1360,8 @@ interface SidebarRowProps {
 }
 
 function SidebarRow({ destination, count = 0, onPress }: SidebarRowProps) {
-  const { colors, spacing, typography } = useTheme()
+  const { colors, radii, spacing, typography } = useTheme()
+  const isProfile = destination.id === SIDEBAR_PROFILE.id
   // The warm panel stays mounted while closed: rows must not be actionable
   // in accessibility traversal until the panel is actually open.
   const sidebarOpen = useAppSidebar()?.open ?? true
@@ -1349,27 +1383,30 @@ function SidebarRow({ destination, count = 0, onPress }: SidebarRowProps) {
       gestureRecognizers={gestureRecognizers}
       isUserInteractionEnabled
       layout={{
-        // Fit the row to its content: a full-width row would claim taps
-        // across the whole panel, leaving almost no free area to close.
-        alignSelf: 'flex-start',
+        // Give counted labels a bounded text column and keep the outer strip free to close.
+        alignSelf: count > 0 ? 'stretch' : 'flex-start',
+        marginRight: count > 0 ? SIDEBAR_ROW_INSET : 0,
         flexDirection: 'row',
         alignItems: 'center',
-        gap: spacing.lg,
-        minHeight: 48,
-        paddingLeft: SIDEBAR_ROW_INSET,
-        paddingRight: SIDEBAR_ROW_INSET,
+        gap: isProfile ? spacing.sm : spacing.lg,
+        minHeight: SIDEBAR_ROW_HEIGHT,
+        paddingLeft: isProfile ? spacing.lg : SIDEBAR_ROW_INSET,
+        paddingRight: count > 0 ? 0 : isProfile ? spacing.lg : SIDEBAR_ROW_INSET,
         paddingVertical: spacing.sm,
       }}
+      style={
+        isProfile ? { background: colors.primaryContainer, cornerRadius: radii.full } : undefined
+      }
     >
       <Icon
         name={destination.icon}
         resizeMode="contain"
         layout={{ width: 26, height: 26 }}
-        style={{ tintColor: colors.primary }}
+        style={{ tintColor: isProfile ? colors.onPrimaryContainer : colors.primary }}
       />
       <Text
-        layout={{ flexShrink: 1 }}
-        color={colors.onSurface}
+        layout={count > 0 ? { flex: 1 } : { flexShrink: 1 }}
+        color={isProfile ? colors.onPrimaryContainer : colors.onSurface}
         fontSize={typography.bodyLg.fontSize}
         lineHeight={typography.bodyLg.lineHeight}
         fontWeight="medium"

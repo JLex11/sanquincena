@@ -65,7 +65,7 @@ export const SIDEBAR_TAB_DESTINATIONS: readonly SidebarDestination[] = [
 
 export const SIDEBAR_PROFILE: SidebarDestination = {
   id: 'profile',
-  label: 'Perfil y configuración',
+  label: 'Perfil',
   icon: 'user',
   target: { kind: 'root', route: 'PerfilConfig' },
   activeRoute: 'PerfilConfig',

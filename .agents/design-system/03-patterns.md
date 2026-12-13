@@ -9,7 +9,7 @@ Cuatro pilas nativas comparten `MainTabBar`. Hoy y Plan quedan a la izquierda de
 
 ### 1.1 Navegación y descubrimiento
 
-La barra inferior da acceso a Hoy, Plan, Plata y Asistente. El botón «+» inicia operaciones. El lateral reúne Perfil y configuración, Planificación y Gestión en una superficie continua con títulos y separadores discretos.
+La barra inferior da acceso a Hoy, Plan, Plata y Asistente. El botón «+» inicia operaciones. El lateral separa las filas con `spacing.sm` y deja dos filas de espacio al inicio. «Perfil» flota abajo a la derecha sobre un degradado suave. El scroll ocupa toda la pantalla y pasa por debajo del botón. Solo el contenido lleva padding final para poder desplazar la última fila por encima de «Perfil».
 
 - Una fila individual abre su detalle. «Ver todos» abre la colección. Conserva la vista vacía al entrar por el nombre de la sección y usa verbos para abrir formularios.
 - Una alerta abre el elemento afectado o una lista con el filtro visible y fácil de quitar. Usa el mismo contador de pendientes que en el destino.
@@ -17,7 +17,7 @@ La barra inferior da acceso a Hoy, Plan, Plata y Asistente. El botón «+» inic
 
 | Destino (`id`) | Etiqueta | Tipo | Ruta real |
 | --- | --- | --- | --- |
-| `profile` | Perfil y configuración | root | `PerfilConfig` |
+| `profile` | Perfil | root | `PerfilConfig` |
 | `timeline` | Línea temporal | nested (PlanTab) | `LineaTemporalHome` |
 | `debts` | Deudas y por cobrar | nested (PlanTab) | `DeudasHome` |
 | `goals` | Metas | nested (PlanTab) | `MetasHome` |
@@ -253,6 +253,7 @@ Errores frecuentes: `backgroundColor` no existe (es `background`), `borderRadius
 | Degradado | Dónde |
 | --- | --- |
 | Velo atmosférico superior | `src/components/ui/FloatingHeader.tsx` (`FloatingHeaderFade`, `linear-gradient`) |
+| Degradado inferior detrás de «Perfil» | `src/components/ui/AppSidebar.tsx` (`linear-gradient` sin interacción) |
 | Fundido de borde de menús de campo con scroll | `src/components/ui/FieldActionMenuHost.tsx` (superior e inferior) |
 | Degradado raster de la wallet de deuda | WebP horneado por `scripts/generate-debt-card-assets.ts`, consumido en `src/screens/debts/DebtCard.tsx` |
 | `LinearGradient` del área bajo la curva | `src/components/ProjectionChart.tsx` (TGFX, `primary` con alfa → transparente) |
