@@ -82,6 +82,8 @@ describe('vehicle year strip document hits', () => {
     expect(december.total).toBe(800_000)
     expect(december.hits).toEqual([
       {
+        ruleId: 'rule-soat',
+        occurrenceDateISO: '2026-12-10',
         expenseKind: 'soat',
         label: 'SOAT',
         amount: 800_000,
@@ -113,6 +115,8 @@ describe('vehicle year strip document hits', () => {
     expect(march.total).toBe(300_000)
     expect(march.hits).toEqual([
       {
+        ruleId: 'rule-impuesto',
+        occurrenceDateISO: '2027-03-15',
         expenseKind: 'impuesto',
         label: 'Impuesto vehicular',
         amount: 300_000,
@@ -138,6 +142,8 @@ describe('vehicle year strip document hits', () => {
     expect(june.total).toBe(500_000)
     expect(june.hits).toEqual([
       {
+        ruleId: 'rule-seguro',
+        occurrenceDateISO: '2027-06-15',
         expenseKind: 'seguro',
         label: 'Seguro',
         amount: 500_000,
@@ -193,6 +199,8 @@ describe('vehicle year strip document hits', () => {
     expect(january.total).toBe(800_000)
     expect(january.hits).toEqual([
       {
+        ruleId: 'rule-soat',
+        occurrenceDateISO: '2026-12-10',
         expenseKind: 'soat',
         label: 'SOAT',
         amount: 800_000,

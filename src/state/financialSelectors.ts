@@ -38,6 +38,7 @@ import type {
   VehicleDocumentFile,
   VehicleDocumentKind,
 } from '../domain/types'
+import type { VehiclePaymentChoice } from '../domain/vehicleGoalActions'
 import { activeVehicle, buildVehicleSummary, type VehicleSummary } from '../domain/vehicles'
 
 export const EMPTY_LEDGER: readonly LedgerEntry[] = []
@@ -154,7 +155,8 @@ export interface FinancialStoreActions {
     paid?: boolean,
     affectBalance?: boolean,
     effectiveDateISO?: string,
-  ) => void
+    choice?: VehiclePaymentChoice,
+  ) => PocketActionResult
   /** Pays a rule occurrence by id and date without relying on the forward projection. */
   payRuleOccurrence: (
     ruleId: string,
@@ -165,6 +167,7 @@ export interface FinancialStoreActions {
   registerOccurrencePartialPayment: (
     occurrenceKey: string,
     input: OccurrencePartialPaymentInput,
+    choice?: VehiclePaymentChoice,
   ) => { ok: boolean; error?: string }
   /** Reverses only the most recent installment of an occurrence. */
   reverseLastOccurrencePartialPayment: (occurrenceKey: string) => { ok: boolean; error?: string }
@@ -214,6 +217,14 @@ export interface FinancialStoreActions {
   ) => { ok: boolean; error?: string }
   archiveVehicle: (vehicleId: string) => void
   createGoal: (input: CreateGoalInput) => GoalActionResult
+  configureVehicleGoals: (
+    vehicleId: string,
+    items: { ruleId: string; goalId?: string; savingsLeadDays?: number }[],
+  ) => { ok: boolean; error?: string }
+  contributeToVehicleGoals: (items: { goalId: string; amount: number }[]) => {
+    ok: boolean
+    error?: string
+  }
   updateGoal: (
     goalId: string,
     patch: Partial<Pick<Goal, 'title' | 'targetAmount' | 'targetDateISO' | 'status'>>,
@@ -662,12 +673,17 @@ export function useActiveVehicle(): Vehicle | undefined {
 }
 
 export function useVehicleSummary(): VehicleSummary | null {
+  const cycle = usePayCycle()
   const state = useFinancialState()
   const todayISO = useTodayISO()
   return useMemo(() => {
     const vehicle = activeVehicle(state.vehicles)
     if (vehicle === undefined) return null
     return buildVehicleSummary({
+      cycle,
+      goals: state.goals,
+      pockets: state.pockets,
+      paidOccurrenceSnapshots: state.paidOccurrenceSnapshots,
       vehicle,
       rules: state.rules,
       ledger: state.ledger,
@@ -676,7 +692,7 @@ export function useVehicleSummary(): VehicleSummary | null {
       exceptions: state.exceptions,
       todayISO,
     })
-  }, [state, todayISO])
+  }, [state, todayISO, cycle])
 }
 
 export interface ClosingView {
@@ -748,6 +764,7 @@ export function useClosingSummary(): ClosingView {
 }
 
 interface GoalProgressCacheEntry {
+  ledger: FinancialState['ledger']
   goals: FinancialState['goals']
   pockets: FinancialState['pockets']
   cycle: ResolvedPayCycle
@@ -764,6 +781,7 @@ export function useGoalProgress(): GoalProgress[] {
   const cachedGoalProgress = goalProgressCache
   if (
     cachedGoalProgress !== undefined &&
+    cachedGoalProgress.ledger === state.ledger &&
     cachedGoalProgress.goals === state.goals &&
     cachedGoalProgress.pockets === state.pockets &&
     cachedGoalProgress.cycle === cycle &&
@@ -771,7 +789,14 @@ export function useGoalProgress(): GoalProgress[] {
   ) {
     return cachedGoalProgress.value
   }
-  const value = buildGoalProgress(state.goals ?? [], state.pockets, cycle, todayISO)
-  goalProgressCache = { goals: state.goals, pockets: state.pockets, cycle, todayISO, value }
+  const value = buildGoalProgress(state.goals ?? [], state.pockets, cycle, todayISO, state.ledger)
+  goalProgressCache = {
+    ledger: state.ledger,
+    goals: state.goals,
+    pockets: state.pockets,
+    cycle,
+    todayISO,
+    value,
+  }
   return value
 }

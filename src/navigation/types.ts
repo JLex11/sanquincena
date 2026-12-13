@@ -122,7 +122,16 @@ export type PlanStackParamList = {
   MetasHome: undefined
   MiMotoHome: undefined
   MotoFormSheet: undefined
-  MotoGastoSheet: { presetId?: VehiclePresetId } | undefined
+  MotoGastoSheet:
+    | {
+        presetId?: VehiclePresetId
+        scheduled?: boolean
+        title?: string
+        amount?: number
+        savingsLeadDays?: number
+      }
+    | undefined
+  MotoAhorroSheet: { mode: 'configure' | 'contribute' | 'calculation'; ruleId?: string }
   VehicleDocumentCaptureSheet: { kind: VehicleDocumentKind }
   VehicleDocumentViewerSheet: { kind: VehicleDocumentKind }
   DeudaPlanSheet: { debtId?: string } | undefined

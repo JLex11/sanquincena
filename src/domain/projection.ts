@@ -7,6 +7,7 @@ import {
 } from './amortization'
 import { applyPrincipalToDebt, debtScheduleTotal, usesVariableCardSchedule } from './cardBilling'
 import { addDaysISO, clampDayOfMonth, daysBetweenISO } from './format'
+import { occurrenceTerms } from './occurrenceTerms'
 import { DEFAULT_REMUNERATED_POCKET_ID, OPERATING_POCKET_ID } from './pockets'
 import { eaToDailyRate, eaToMonthlyRate } from './rates'
 import { isRuleOccurrence, ruleOccurrenceDatesBetween } from './ruleSchedule'
@@ -151,6 +152,13 @@ export function projectCashFlow(
     : 0
 
   const pocketById = new Map(state.pockets.map((pocket) => [pocket.id, pocket]))
+  const reserveByRule = new Map(
+    (state.goals ?? []).flatMap((goal) =>
+      goal.vehicleRuleId && goal.status === 'active' && !pocketById.get(goal.pocketId)?.archived
+        ? [[goal.vehicleRuleId, goal.pocketId] as const]
+        : [],
+    ),
+  )
   // Archived pockets stay in history; the simulation only tracks active ones.
   // Events that reference a missing or archived pocket are treated as balance 0.
   const pocketBalances = new Map<PocketId, number>()
@@ -355,12 +363,14 @@ export function projectCashFlow(
       const partials = state.paidOccurrencePartials?.[origKey] ?? []
       const hasPartials = partials.length > 0
       const snapshot = paid || hasPartials ? state.paidOccurrenceSnapshots?.[origKey] : undefined
-      let scheduledDateISO = snapshot?.scheduledDateISO ?? exc?.overrideDateISO ?? originalDateISO
-      // The still-missing balance is promised for the correction date when one
-      // was recorded; the original programmed date stays in originalDateISO.
-      if (hasPartials && !paid && snapshot?.remainingExpectedDateISO !== undefined) {
-        scheduledDateISO = snapshot.remainingExpectedDateISO
-      }
+      const terms = occurrenceTerms(
+        originalDateISO,
+        adjustedAmount,
+        exc,
+        snapshot,
+        hasPartials && !paid,
+      )
+      let scheduledDateISO = terms.scheduledDateISO
       let delayed = false
       if (
         incomeDelay !== undefined &&
@@ -387,12 +397,7 @@ export function projectCashFlow(
       // A snapshot freezes the programmed total at the first installment, so
       // later rule edits never change what this occurrence still owes.
       const frozenExpectedAmount = snapshot?.expectedAmount
-      const effectiveAmount =
-        frozenExpectedAmount !== undefined
-          ? Math.abs(frozenExpectedAmount)
-          : exc?.overrideAmount !== undefined && Number.isFinite(exc.overrideAmount)
-            ? exc.overrideAmount
-            : adjustedAmount
+      const effectiveAmount = terms.effectiveAmount
       if (scheduledDateISO < startDateISO && skipped && !paid) continue
 
       const rawSigned =
@@ -436,7 +441,9 @@ export function projectCashFlow(
         displayAmount: skipped && !paid ? 0 : displaySignedAmount,
         pocketId:
           snapshot?.pocketId ??
-          (paid && recordedAdjustment ? recordedAdjustment.pocketId : rule.pocketId),
+          (paid
+            ? (recordedAdjustment?.pocketId ?? rule.pocketId)
+            : (reserveByRule.get(rule.id) ?? rule.pocketId)),
         ruleId: rule.id,
         paid,
         skipped,
@@ -1134,6 +1141,16 @@ export function projectCashFlow(
         if (ev.source === 'transfer' && ev.toPocketId) {
           addToPocket(ev.pocketId, -ev.signedAmount)
           addToPocket(ev.toPocketId, ev.signedAmount)
+        } else if (
+          ev.signedAmount < 0 &&
+          ev.ruleId &&
+          ev.pocketId === reserveByRule.get(ev.ruleId)
+        ) {
+          // Only the unfunded remainder will need to come from operating cash.
+          const reserved = Math.max(0, Math.floor(pocketBalances.get(ev.pocketId) ?? 0))
+          const fromGoal = Math.min(reserved, -ev.signedAmount)
+          addToPocket(ev.pocketId, -fromGoal)
+          addToPocket(OPERATING_POCKET_ID, ev.signedAmount + fromGoal)
         } else if (ev.signedAmount !== 0) {
           addToPocket(ev.pocketId, ev.signedAmount)
         }

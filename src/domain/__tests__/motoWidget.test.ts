@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { formatCOP } from '../format'
 import { buildMotoWidgetSnapshot } from '../motoWidget'
+import { resolvePayCycle } from '../payCycle'
 import type { LedgerEntry, MovementRule, Vehicle } from '../types'
 import { buildVehicleSummary, type VehicleSummary } from '../vehicles'
 
@@ -194,7 +195,7 @@ describe('buildMotoWidgetSnapshot', () => {
     expect(snapshot.heroText).toBe('En 67 días')
   })
 
-  test('without document dues the hero is the monthly provision', () => {
+  test('monthly running costs never count as money to contribute', () => {
     const snapshot = buildMotoWidgetSnapshot({
       summary: summaryFor({
         rules: [gasolinaRule()],
@@ -205,11 +206,67 @@ describe('buildMotoWidgetSnapshot', () => {
     })
     expect(snapshot.statusLabel).toBe('Sin vencimientos')
     expect(snapshot.heroText).toBe(formatCOP(200_000))
-    expect(snapshot.captionText).toBe('Aparta al mes · para tus documentos')
+    expect(snapshot.captionText).toBe('Costo mensual promedio')
     expect(snapshot.dueOccurrenceKey).toBe('')
-    expect(snapshot.provisionText).toBe(formatCOP(200_000))
+    expect(snapshot.provisionText).toBe('—')
     expect(snapshot.spentMonthText).toBe(formatCOP(50_000))
     expect(snapshot.spentYearDetailText).toBe(`12m: ${formatCOP(50_000)}`)
+  })
+
+  test('future snapshots switch from contribution to immediate shortfall after the last payday', () => {
+    const rules = [soatDue20XX(), tecnoRule(), gasolinaRule()]
+    const cycle = resolvePayCycle({ rules }, [15, 30], TODAY)
+    const summary = buildVehicleSummary({ vehicle: vehicle(), rules, todayISO: TODAY, cycle })
+    const snapshot = buildMotoWidgetSnapshot({ summary, todayISO: TODAY, now: NOW })
+    expect(snapshot.provisionLabel).toBe('PRÓX. APORTE')
+    expect(snapshot.provisionText).toBe(formatCOP(800_000 + Math.ceil(220_000 / 3)))
+    expect(snapshot.future[4]?.provisionLabel).toBe('PRÓX. APORTE')
+    expect(snapshot.future[5]).toMatchObject({
+      provisionLabel: 'FALTA HOY',
+      provisionText: formatCOP(800_000),
+    })
+    expect(snapshot.future[5]?.rootA11yText).toContain(`Falta hoy ${formatCOP(800_000)}`)
+  })
+
+  test('scheduled maintenance includes only what is missing after today’s contribution', () => {
+    const rules = [
+      rule({
+        id: 'oil',
+        title: 'Aceite',
+        vehicleExpenseKind: 'mantenimiento',
+        frequency: 'once',
+        amount: 100_000,
+      }),
+    ]
+    const cycle = resolvePayCycle({ rules }, [10, 20], TODAY)
+    const summary = buildVehicleSummary({
+      vehicle: vehicle(),
+      rules,
+      cycle,
+      todayISO: TODAY,
+      goals: [
+        {
+          id: 'g',
+          vehicleRuleId: 'oil',
+          title: 'Aceite',
+          pocketId: 'p',
+          createdAtISO: TODAY,
+          status: 'active',
+          targetAmount: 100_000,
+        },
+      ],
+      pockets: [{ id: 'p', name: 'Aceite', balance: 50_000, rateEA: 0, createdAtISO: TODAY }],
+      ledger: [
+        entry({
+          id: 'transfer',
+          kind: 'pocket_transfer',
+          pocketDeltas: { p: 50_000, operating: -50_000 },
+        }),
+      ],
+    })
+    const snapshot = buildMotoWidgetSnapshot({ summary, todayISO: TODAY, now: NOW })
+    expect(snapshot.provisionText).toBe(formatCOP(0))
+    expect(snapshot.future[0]?.provisionText).toBe(formatCOP(50_000))
   })
 
   test('documents reflect saved metadata per kind in display order', () => {

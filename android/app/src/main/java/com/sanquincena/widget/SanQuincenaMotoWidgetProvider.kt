@@ -309,6 +309,11 @@ class SanQuincenaMotoWidgetProvider : AppWidgetProvider() {
         ),
       )
       views.setTextViewText(R.id.sq_moto_plate, plateText.ifBlank { "—" })
+      // Snapshots cached before the savings plan still contain the monthly average.
+      views.setTextViewText(
+        R.id.sq_moto_label_provision,
+        json.optString("provisionLabel").ifBlank { context.getString(R.string.sq_moto_label_legacy_average) },
+      )
       views.setTextViewText(R.id.sq_moto_provision, json.optString("provisionText").ifBlank { "—" })
       views.setTextViewText(R.id.sq_moto_spent_month, json.optString("spentMonthText").ifBlank { "—" })
       val spentYear = json.optString("spentYearDetailText")

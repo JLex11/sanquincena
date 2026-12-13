@@ -14,6 +14,7 @@ import { OPERATING_POCKET_ID, pocketDisplayLabelById, pocketName } from '../../d
 import type { OccurrenceException, TimelineEvent } from '../../domain/types'
 import { hapticImpact } from '../../native/haptics'
 import type {
+  RootStackParamList,
   ScreenRouteProp,
   StackNavigationProp,
   TimelineStackParamList,
@@ -143,6 +144,7 @@ export function MovimientoDetalleScreen({
   const { colors, radii, spacing, typography, fonts } = useTheme()
   const [operationError, setOperationError] = useState<string | undefined>()
   const state = useFinancialState()
+  const rootNavigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const fullYearProjection = useProjection('year')
   const projection = useProjection()
   const {
@@ -176,9 +178,21 @@ export function MovimientoDetalleScreen({
       return
     }
     const origKey = `${event.ruleId}:${event.originalDateISO}`
+    if (
+      !event.paid &&
+      state.goals?.some((goal) => goal.status === 'active' && goal.vehicleRuleId === event.ruleId)
+    ) {
+      rootNavigation.navigate('MarcarPagoSheet', {
+        occurrenceKey: origKey,
+        fallbackTitle: event.title,
+        fallbackAmount: Math.abs(event.amount),
+        fallbackDateISO: event.scheduledDateISO,
+      })
+      return
+    }
     hapticImpact('medium')
     toggleOccurrencePaid(origKey, !event.paid)
-  }, [event, toggleOccurrencePaid])
+  }, [event, toggleOccurrencePaid, state.goals, rootNavigation])
 
   const handleToggleSkipped = useCallback(() => {
     if (event?.source !== 'rule' || !event.ruleId || !exceptionKey || event.paid) {

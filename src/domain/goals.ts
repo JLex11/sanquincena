@@ -1,8 +1,10 @@
-import { daysBetweenISO } from './format'
+import { daysBetweenISO, formatCOP } from './format'
 import type { ResolvedPayCycle } from './payCycle'
-import type { Goal, Pocket } from './types'
+import type { Goal, LedgerEntry, Pocket } from './types'
+import { savingsSchedule } from './vehicleSavings'
 
 export interface GoalProgress {
+  vehicleAdvice?: string
   goal: Goal
   pocket: Pocket | undefined
   saved: number
@@ -26,6 +28,7 @@ export function buildGoalProgress(
   pockets: readonly Pocket[],
   cycle: ResolvedPayCycle,
   todayISO: string,
+  ledger: readonly LedgerEntry[] = [],
 ): GoalProgress[] {
   const pocketById = new Map(pockets.map((pocket) => [pocket.id, pocket]))
 
@@ -33,7 +36,9 @@ export function buildGoalProgress(
     .filter((goal) => goal.status === 'active')
     .map((goal) => {
       const pocket = pocketById.get(goal.pocketId)
-      const saved = pocket?.archived === true ? 0 : (pocket?.balance ?? 0)
+      const balance = pocket?.archived === true ? 0 : (pocket?.balance ?? 0)
+      const saved = goal.vehicleRuleId ? Math.max(0, Math.floor(balance)) : balance
+      let vehicleAdvice: string | undefined
       const target = Math.max(0, goal.targetAmount)
       const remaining = Math.max(0, target - saved)
       const progress = target > 0 ? Math.min(1, Math.max(0, saved / target)) : 0
@@ -43,20 +48,40 @@ export function buildGoalProgress(
       let onTrack = remaining === 0
 
       if (goal.targetDateISO !== undefined) {
-        const upcoming = cycle.upcomingPaydaysISO.filter(
-          (dateISO) => dateISO > todayISO && dateISO <= goal.targetDateISO!,
-        )
-        paydaysRemaining = upcoming.length
-        requiredPerPayday =
-          remaining === 0 ? 0 : paydaysRemaining > 0 ? remaining / paydaysRemaining : remaining
         const totalDays = daysBetweenISO(goal.createdAtISO, goal.targetDateISO)
         const elapsedDays = daysBetweenISO(goal.createdAtISO, todayISO)
         const expected =
           totalDays > 0 ? target * Math.min(1, Math.max(0, elapsedDays / totalDays)) : target
         onTrack = remaining === 0 || saved + 1 >= expected
+        if (goal.vehicleRuleId) {
+          const schedule = savingsSchedule(
+            remaining,
+            goal.targetDateISO,
+            todayISO,
+            cycle.upcomingPaydaysISO,
+            ledger,
+            pocket?.id,
+          )
+          paydaysRemaining = schedule.paydaysRemaining
+          requiredPerPayday = schedule.nextContribution
+          vehicleAdvice =
+            remaining === 0
+              ? 'Dinero listo'
+              : schedule.immediate > 0
+                ? `Faltan ${formatCOP(remaining)} hoy`
+                : requiredPerPayday === 0
+                  ? 'Aporte de hoy completo'
+                  : `Próximo aporte · ${formatCOP(requiredPerPayday)}`
+        } else {
+          paydaysRemaining = cycle.upcomingPaydaysISO.filter(
+            (dateISO) => dateISO > todayISO && dateISO <= goal.targetDateISO!,
+          ).length
+          requiredPerPayday = paydaysRemaining > 0 ? remaining / paydaysRemaining : remaining
+        }
       }
 
       return {
+        vehicleAdvice,
         goal,
         pocket,
         saved,

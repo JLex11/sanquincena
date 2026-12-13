@@ -42,11 +42,12 @@
   <string name="sq_widget_preview_breakdown_3">Pagos antes del pago −$900K</string>
   <!-- Widget de pantalla de inicio "Mi moto". Gemelo visual de Hoy; prefijo sq_moto_widget_. -->
   <string name="sq_moto_widget_name">SanQuincena · Mi moto</string>
-  <string name="sq_moto_widget_description">Placa, próximo vencimiento de tu moto, provisión mensual y documentos a un toque.</string>
+  <string name="sq_moto_widget_description">Placa, próximo vencimiento de tu moto, aporte para tus metas y documentos a un toque.</string>
 
   <string name="sq_moto_label_plate">PLACA</string>
   <string name="sq_moto_label_moto">TU MOTO</string>
-  <string name="sq_moto_label_provision">APARTA AL MES</string>
+  <string name="sq_moto_label_provision">PRÓX. APORTE</string>
+  <string name="sq_moto_label_legacy_average">PROM. MES</string>
   <string name="sq_moto_label_spent">ESTE MES</string>
   <string name="sq_moto_compact_format">%1$s · %2$s</string>
   <string name="sq_moto_empty_status">Sin registrar</string>

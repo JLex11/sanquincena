@@ -29,6 +29,7 @@ import { pocketDisplayLabelById } from '../../domain/pockets'
 import type { PocketId } from '../../domain/types'
 import { hapticImpact, hapticNotification } from '../../native/haptics'
 import type {
+  RootStackParamList,
   ScreenRouteProp,
   StackNavigationProp,
   TimelineStackParamList,
@@ -633,6 +634,7 @@ export function LineaTemporalScreen({
   const insets = useSafeAreaInsets()
   const { scheme, colors, spacing, typography } = useTheme()
   const state = useFinancialState()
+  const rootNavigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const { recoveryRawJson } = useFinancialFlags()
   const fullYearProjection = useProjection('year')
   const { toggleOccurrencePaid, payDebtInstallment, loadSampleData } = useFinancialActions()
@@ -780,9 +782,29 @@ export function LineaTemporalScreen({
         navigation.navigate('MovimientoDetalle', { occurrenceKey: item.eventKey })
         return
       }
+      if (
+        !item.paid &&
+        event &&
+        state.goals?.some((goal) => goal.status === 'active' && goal.vehicleRuleId === item.ruleId)
+      ) {
+        rootNavigation.navigate('MarcarPagoSheet', {
+          occurrenceKey: origKey,
+          fallbackTitle: event.title,
+          fallbackAmount: Math.abs(event.amount),
+          fallbackDateISO: event.scheduledDateISO,
+        })
+        return
+      }
       toggleOccurrencePaid(origKey, !item.paid)
     },
-    [toggleOccurrencePaid, payDebtInstallment, fullYearProjection, navigation],
+    [
+      toggleOccurrencePaid,
+      payDebtInstallment,
+      fullYearProjection,
+      navigation,
+      state.goals,
+      rootNavigation,
+    ],
   )
 
   const handleOpenDetail = useCallback(

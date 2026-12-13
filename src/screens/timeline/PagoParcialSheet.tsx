@@ -16,6 +16,7 @@ import {
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { pocketName } from '../../domain/pockets'
 import { ruleOccurrenceEventFor } from '../../domain/ruleOccurrence'
+import { vehiclePaymentSource } from '../../domain/vehicleGoalActions'
 import { hapticNotification } from '../../native/haptics'
 import type {
   ScreenRouteProp,
@@ -31,6 +32,7 @@ import {
 import { useTheme } from '../../theme/tokens'
 import { BackToMovement, MovementCalendar, MovementDateField } from '../movements/MovementPickers'
 import { useDraftDismiss } from '../useDraftDismiss'
+import { VehiclePaymentSource } from '../vehicle/VehiclePaymentSource'
 
 export interface PagoParcialSheetProps {
   navigation?: StackNavigationProp<TimelineStackParamList, 'PagoParcialSheet'>
@@ -106,12 +108,11 @@ export function PagoParcialSheet({
   const snapshot = state.paidOccurrenceSnapshots?.[occurrenceKey]
   const isComplete = state.paidOccurrenceKeys[occurrenceKey] === true
 
-  const expectedAbs = Math.abs(event?.expectedAmount ?? event?.amount ?? 0)
-  const receivedAbs = Math.abs(event?.paidAmount ?? 0)
-  const remainingAbs = Math.abs(
-    event?.remainingAmount ??
-      (event?.expectedAmount ?? event?.amount ?? 0) - (event?.paidAmount ?? 0),
+  const expectedAbs = Math.abs(
+    snapshot?.expectedAmount ?? event?.expectedAmount ?? event?.amount ?? 0,
   )
+  const receivedAbs = Math.abs(event?.paidAmount ?? snapshot?.amount ?? 0)
+  const remainingAbs = Math.abs(event?.remainingAmount ?? expectedAbs - receivedAbs)
 
   const [amount, setAmount] = useState<number>(() => remainingAbs)
   const [dateText, setDateText] = useState<string>(() => todayISO)
@@ -119,6 +120,10 @@ export function PagoParcialSheet({
     () => snapshot?.remainingExpectedDateISO ?? '',
   )
   const [alreadyIncluded, setAlreadyIncluded] = useState(false)
+  const [operating, setOperating] = useState(false)
+  const source = alreadyIncluded
+    ? undefined
+    : vehiclePaymentSource(state, occurrenceKey, Math.round(amount), operating)
   const [closeWithAmount, setCloseWithAmount] = useState(false)
 
   const [amountError, setAmountError] = useState<string | undefined>()
@@ -180,17 +185,21 @@ export function PagoParcialSheet({
       return
     }
 
-    const result = registerOccurrencePartialPayment(occurrenceKey, {
-      amount: Math.round(amount),
-      dateISO: trimmedDate,
-      affectBalance: !alreadyIncluded,
-      ...(trimmedRemaining.length > 0
-        ? { remainingDateISO: trimmedRemaining }
-        : snapshot?.remainingExpectedDateISO !== undefined
-          ? { remainingDateISO: null }
-          : {}),
-      closeWithAmount,
-    })
+    const result = registerOccurrencePartialPayment(
+      occurrenceKey,
+      {
+        amount: Math.round(amount),
+        dateISO: trimmedDate,
+        affectBalance: !alreadyIncluded,
+        ...(trimmedRemaining.length > 0
+          ? { remainingDateISO: trimmedRemaining }
+          : snapshot?.remainingExpectedDateISO !== undefined
+            ? { remainingDateISO: null }
+            : {}),
+        closeWithAmount,
+      },
+      source,
+    )
     if (!result.ok) {
       hapticNotification('error')
       setOperationError(result.error ?? 'No se pudo registrar el pago parcial.')
@@ -208,6 +217,7 @@ export function PagoParcialSheet({
     closeWithAmount,
     occurrenceKey,
     registerOccurrencePartialPayment,
+    source,
     navigation,
     snapshot?.remainingExpectedDateISO,
   ])
@@ -345,6 +355,16 @@ export function PagoParcialSheet({
               label="Ya incluido en mi saldo"
               accessibilityLabel="Ya incluido en mi saldo"
             />
+            {source ? (
+              <VehiclePaymentSource
+                source={source}
+                operating={operating}
+                onChange={(value) => {
+                  setOperating(value)
+                  setOperationError(undefined)
+                }}
+              />
+            ) : null}
             <Text
               color={colors.onSurfaceVariant}
               fontSize={typography.bodySm.fontSize}
@@ -354,7 +374,7 @@ export function PagoParcialSheet({
                 ? 'Solo se registrará en el historial: el saldo no cambia.'
                 : event.kind === 'income'
                   ? `Se sumarán ${formatCOP(amount)} a «${pocketName(state, snapshot?.pocketId ?? event.pocketId)}» al confirmar.`
-                  : `Se descontarán ${formatCOP(amount)} de «${pocketName(state, snapshot?.pocketId ?? event.pocketId)}» al confirmar.`}
+                  : `Se descontarán ${formatCOP(amount)} de «${pocketName(state, source?.pocketId ?? snapshot?.pocketId ?? event.pocketId)}» al confirmar.`}
             </Text>
 
             <AdvancedOptions

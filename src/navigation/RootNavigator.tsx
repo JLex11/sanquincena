@@ -107,6 +107,9 @@ const MotoFormSheet = deferredScreen(
 const MotoGastoSheet = deferredScreen(
   () => require('../screens/vehicle/MotoGastoSheet').MotoGastoSheet as DeferredScreenComponent,
 )
+const MotoAhorroSheet = deferredScreen(
+  () => require('../screens/vehicle/MotoAhorroSheet').MotoAhorroSheet as DeferredScreenComponent,
+)
 const VehicleDocumentCaptureSheet = deferredScreen(
   () =>
     require('../screens/vehicle/VehicleDocumentCaptureSheet')
@@ -370,6 +373,11 @@ function PlanStack() {
       <Plan.Screen
         name="MotoFormSheet"
         component={MotoFormSheet}
+        options={{ ...sheetOptions, presentation: 'modal' }}
+      />
+      <Plan.Screen
+        name="MotoAhorroSheet"
+        component={MotoAhorroSheet}
         options={{ ...sheetOptions, presentation: 'modal' }}
       />
       <Plan.Screen

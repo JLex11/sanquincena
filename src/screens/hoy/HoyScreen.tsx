@@ -555,9 +555,10 @@ function GoalRow({ progress }: { progress: GoalProgress }) {
           fontSize={typography.bodySm.fontSize}
           lineHeight={typography.bodySm.lineHeight}
         >
-          {progress.paydaysRemaining !== null && progress.paydaysRemaining > 0
-            ? `Aparta ${formatCOP(progress.requiredPerPayday)} por pago para llegar a tiempo.`
-            : `Necesitas ${formatCOP(progress.remaining)} para completarla.`}
+          {progress.vehicleAdvice ??
+            (progress.paydaysRemaining !== null && progress.paydaysRemaining > 0
+              ? `Aparta ${formatCOP(progress.requiredPerPayday)} por pago para llegar a tiempo.`
+              : `Necesitas ${formatCOP(progress.remaining)} para completarla.`)}
         </Text>
       ) : null}
     </View>

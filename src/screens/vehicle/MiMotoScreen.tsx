@@ -18,6 +18,7 @@ import {
   EnteringView,
   FloatingHeader,
   getFloatingHeaderContentOffset,
+  SelectField,
   TAB_BAR_HEIGHT,
 } from '../../components/ui'
 import { useAccessibility } from '../../components/ui/useAccessibility'
@@ -34,12 +35,14 @@ import type {
 } from '../../navigation/types'
 import {
   useFinancialActions,
+  useFinancialState,
   useLedger,
   useTodayISO,
   useVehicleSummary,
 } from '../../state/financialSelectors'
 import { deletePocketQrFile } from '../../state/pocketQrFiles'
 import { useTheme } from '../../theme/tokens'
+import { MotoAmount, MotoSavingsCards } from './MotoSavingsCards'
 import { useVehiclePhotoImageState } from './useVehiclePhotoImage'
 import { VehicleDocumentsCard } from './VehicleDocumentsCard'
 
@@ -72,54 +75,13 @@ function formatKm(km: number): string {
   return `${Math.round(km).toLocaleString('es-CO')} km`
 }
 
-/** Animated monthly-provision count-up on entry (motion recipe 4.11 in spirit). */
-function AnimatedMonthlyProvision({ value }: { value: number }) {
-  const { colors, fonts, motion, typography } = useTheme()
-  const [displayed, setDisplayed] = useState(0)
-  const displayedRef = useRef(0)
-
-  useEffect(() => {
-    if (!Number.isFinite(value) || value <= 0) {
-      displayedRef.current = 0
-      setDisplayed(0)
-      return
-    }
-    // Count from the current value: a payment changing the provision while
-    // this screen is open tweens from there instead of restarting at $0.
-    const from = displayedRef.current
-    let frame = 0
-    const durationMs = Math.max(1, motion.surfaceEnter * 1000)
-    const start = Date.now()
-    const step = () => {
-      const progress = Math.min(1, (Date.now() - start) / durationMs)
-      const eased = 1 - (1 - progress) ** 3
-      const next = Math.round(from + (value - from) * eased)
-      displayedRef.current = next
-      setDisplayed(next)
-      if (progress < 1) frame = requestAnimationFrame(step)
-    }
-    frame = requestAnimationFrame(step)
-    return () => cancelAnimationFrame(frame)
-  }, [motion.surfaceEnter, value])
-
-  return (
-    <Text
-      color={colors.onSurface}
-      font={fonts.tabularBold}
-      fontSize={typography.headlineLg.fontSize}
-      lineHeight={typography.headlineLg.lineHeight}
-      fontWeight={typography.headlineLg.fontWeight}
-    >
-      {formatCOP(displayed)}
-    </Text>
-  )
-}
-
 export function MiMotoScreen() {
   const planNavigation = useNavigation<StackNavigationProp<PlanStackParamList, 'MiMotoHome'>>()
   const rootNavigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const summary = useVehicleSummary()
+  const { paidOccurrenceKeys, paidOccurrenceSnapshots } = useFinancialState()
   const ledger = useLedger()
+  const [selectedMonth, setSelectedMonth] = useState<string>()
   const todayISO = useTodayISO()
   const { archiveVehicle } = useFinancialActions()
   const insets = useSafeAreaInsets()
@@ -134,7 +96,7 @@ export function MiMotoScreen() {
     const first = summary.yearStrip
       .flatMap((month) => month.hits)
       .sort((a, b) => (a.dateISO < b.dateISO ? -1 : a.dateISO > b.dateISO ? 1 : 0))[0]
-    return `Próximos 12 meses en documentos: suman ${formatCOP(total)}${first !== undefined ? `. Próximo: ${first.label}, ${formatSpanishDate(first.dateISO, 'medium')}, ${formatCOP(first.amount)}` : ''}`
+    return `Próximos 12 meses de pagos. Suman ${formatCOP(total)}${first !== undefined ? `. Próximo pago de ${first.label} el ${formatSpanishDate(first.dateISO, 'medium')} por ${formatCOP(first.amount)}` : ''}`
   })()
   useAccessibility(stripRef, stripA11yLabel, 'text', true, false, () => {})
 
@@ -214,17 +176,18 @@ export function MiMotoScreen() {
       ? `${formatSpanishDate(vehicle.licenseExpiryISO, 'medium')} · ${humanCountdown(daysBetweenISO(todayISO, vehicle.licenseExpiryISO))}`
       : undefined
 
-  const annualTotal = summary.rules
-    .filter((rule) => rule.frequency === 'annual')
-    .reduce((sum, rule) => sum + rule.amount, 0)
-  const goalTargetAmount = annualTotal > 0 ? annualTotal : summary.monthlyProvision * 12
-
+  const { savingsPlan: plan } = summary
   const yearStripTotal = summary.yearStrip.reduce((sum, month) => sum + month.total, 0)
   const yearStripMax = summary.yearStrip.reduce((max, month) => Math.max(max, month.total), 0)
-  const currentMonthISO = todayISO.slice(0, 7)
-  const nearestHit = summary.yearStrip
-    .flatMap((month) => month.hits)
-    .sort((a, b) => (a.dateISO < b.dateISO ? -1 : a.dateISO > b.dateISO ? 1 : 0))[0]
+  const selected =
+    summary.yearStrip.find((month) => month.monthISO === selectedMonth) ??
+    summary.yearStrip.find((month) => month.total > 0)
+  const paidMaintenance = summary.rules.filter(
+    (rule) =>
+      rule.vehicleExpenseKind === 'mantenimiento' &&
+      rule.frequency === 'once' &&
+      paidOccurrenceKeys[`${rule.id}:${rule.startDateISO}`] === true,
+  )
 
   const kindMax = spendingByKind.reduce((max, row) => Math.max(max, row.net), 0)
 
@@ -233,280 +196,117 @@ export function MiMotoScreen() {
       <ScrollView layout={{ flex: 1 }} showsVerticalScrollIndicator={false}>
         <ScrollViewContent layout={contentPadding}>
           <EnteringView>
-            <Card variant="surface" padding={0} layout={{ gap: 0 }}>
-              {photoState.status === 'ready' ? (
-                <View
-                  layout={{ width: '100%', height: 168, overflow: 'hidden' }}
-                  style={{ cornerRadius: radii.lg, maskedCorners: ['topLeft', 'topRight'] }}
-                >
-                  <Image image={photoState.image} resizeMode="cover" layout={{ flex: 1 }} />
-                </View>
-              ) : vehicle.photoFileName !== undefined && vehicle.photoFileName !== '' ? (
-                // Same-height placeholder while the photo loads (or is missing
-                // on this device) so the hero content does not jump.
+            <Card variant="surface" padding={spacing.md} layout={{ gap: spacing.xs }}>
+              <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
                 <View
                   layout={{
-                    width: '100%',
-                    height: 168,
+                    width: 64,
+                    height: 64,
+                    overflow: 'hidden',
                     alignItems: 'center',
                     justifyContent: 'center',
                   }}
-                  style={{
-                    background: colors.surfaceContainerLow,
-                    cornerRadius: radii.lg,
-                    maskedCorners: ['topLeft', 'topRight'],
-                  }}
+                  style={{ background: colors.primaryContainer, cornerRadius: radii.lg }}
                 >
-                  <Icon
-                    name="moto"
-                    resizeMode="contain"
-                    layout={{ width: 44, height: 44 }}
-                    style={{ tintColor: colors.onSurfaceVariant }}
-                  />
-                </View>
-              ) : null}
-              <View
-                layout={{
-                  alignItems: 'center',
-                  gap: spacing.sm,
-                  padding: spacing.lg,
-                }}
-              >
-                {vehicle.photoFileName === undefined || vehicle.photoFileName === '' ? (
-                  <View
-                    layout={{
-                      width: 72,
-                      height: 72,
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                    style={{ background: colors.primaryContainer, cornerRadius: radii.full }}
-                  >
+                  {photoState.status === 'ready' ? (
+                    <Image
+                      image={photoState.image}
+                      resizeMode="cover"
+                      layout={{ width: '100%', height: '100%' }}
+                    />
+                  ) : (
                     <Icon
                       name="moto"
                       resizeMode="contain"
-                      layout={{ width: 36, height: 36 }}
+                      layout={{ width: 32, height: 32 }}
                       style={{ tintColor: colors.onPrimaryContainer }}
                     />
-                  </View>
-                ) : null}
-                <Text
-                  color={colors.onSurface}
-                  fontSize={typography.titleLg.fontSize}
-                  lineHeight={typography.titleLg.lineHeight}
-                  fontWeight={typography.titleLg.fontWeight}
-                  textAlign="center"
-                  numberOfLines={1}
-                >
-                  {vehicle.alias}
-                </Text>
-                {vehicle.plate !== undefined && vehicle.plate !== '' ? (
-                  <View
-                    layout={{
-                      alignSelf: 'center',
-                      paddingHorizontal: spacing.md,
-                      paddingVertical: spacing.xs,
-                    }}
-                    style={{ background: colors.primaryContainer, cornerRadius: radii.full }}
-                  >
-                    <Text
-                      color={colors.onPrimaryContainer}
-                      font={fonts.tabularBold}
-                      fontSize={typography.monoMd.fontSize}
-                      lineHeight={typography.monoMd.lineHeight}
-                      fontWeight={typography.monoMd.fontWeight}
-                    >
-                      {vehicle.plate}
-                    </Text>
-                  </View>
-                ) : null}
-                {metaParts.length > 0 ? (
-                  <Text
-                    color={colors.onSurfaceVariant}
-                    fontSize={typography.bodyMd.fontSize}
-                    lineHeight={typography.bodyMd.lineHeight}
-                    textAlign="center"
-                  >
-                    {metaParts.join(' · ')}
-                  </Text>
-                ) : null}
-                {licenseText !== undefined ? (
-                  <Text
-                    color={colors.onSurfaceVariant}
-                    fontSize={typography.bodySm.fontSize}
-                    lineHeight={typography.bodySm.lineHeight}
-                    textAlign="center"
-                  >
-                    {licenseText}
-                  </Text>
-                ) : null}
-                <View layout={{ width: '100%', alignItems: 'flex-end' }}>
-                  <Button
-                    title="Editar ficha"
-                    variant="ghost"
-                    size="sm"
-                    onPress={() => planNavigation.navigate('MotoFormSheet')}
-                  />
+                  )}
                 </View>
+                <View layout={{ flex: 1, gap: spacing.xxs }}>
+                  <Text color={colors.onSurface} {...typography.titleLg}>
+                    {vehicle.alias}
+                  </Text>
+                  {metaParts.length > 0 ? (
+                    <Text color={colors.onSurfaceVariant} {...typography.bodySm}>
+                      {metaParts.join(' · ')}
+                    </Text>
+                  ) : null}
+                </View>
+              </View>
+              {licenseText !== undefined ? (
+                <Text
+                  color={colors.onSurfaceVariant}
+                  {...typography.bodySm}
+                >{`Licencia · ${licenseText}`}</Text>
+              ) : null}
+              <View
+                layout={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                }}
+              >
+                {vehicle.plate ? (
+                  <Badge
+                    label={vehicle.plate}
+                    tabular
+                    tone="primary"
+                    layout={{ alignSelf: 'center' }}
+                  />
+                ) : (
+                  <View />
+                )}
+                <Button
+                  title="Editar ficha"
+                  variant="ghost"
+                  size="sm"
+                  onPress={() => planNavigation.navigate('MotoFormSheet')}
+                />
               </View>
             </Card>
           </EnteringView>
 
-          <EnteringView>
-            <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.md }}>
-              <Text
-                color={colors.onSurface}
-                fontSize={typography.titleLg.fontSize}
-                lineHeight={typography.titleLg.lineHeight}
-                fontWeight={typography.titleLg.fontWeight}
-              >
-                Vencimientos
+          <MotoSavingsCards plan={plan} />
+          {paidMaintenance.length > 0 ? (
+            <Card layout={{ gap: spacing.md }}>
+              <Text color={colors.onSurface} {...typography.titleLg}>
+                Mantenimientos pagados
               </Text>
-              {summary.documentDues.length === 0 ? (
-                <Text
-                  color={colors.onSurfaceVariant}
-                  fontSize={typography.bodyMd.fontSize}
-                  lineHeight={typography.bodyMd.lineHeight}
-                >
-                  Todavía no tienes vencimientos registrados. Agrega tu SOAT, revisión
-                  técnico-mecánica o impuesto vehicular desde «Añadir gasto de la moto».
-                </Text>
-              ) : (
-                summary.documentDues.map((due) => {
-                  const kind = due.expenseKind ?? 'otro'
-                  const typeLabel = VEHICLE_EXPENSE_KIND_LABELS[kind]
-                  const countdown = humanCountdown(due.daysUntil)
-                  return (
-                    <View
-                      key={due.ruleId}
-                      layout={
-                        due.overdue ? { gap: spacing.sm, padding: spacing.md } : { gap: spacing.sm }
-                      }
-                      style={
-                        due.overdue
-                          ? { background: colors.errorContainer, cornerRadius: radii.lg }
-                          : undefined
-                      }
-                    >
-                      <View
-                        layout={{
-                          flexDirection: 'row',
-                          alignItems: 'center',
-                          gap: spacing.sm,
-                        }}
-                      >
-                        <View
-                          layout={{
-                            width: 40,
-                            height: 40,
-                            flexShrink: 0,
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                          }}
-                          style={{
-                            background: due.overdue ? colors.surface : colors.primaryContainer,
-                            cornerRadius: radii.full,
-                          }}
-                        >
-                          <Icon
-                            name={VEHICLE_KIND_ICONS[kind]}
-                            resizeMode="contain"
-                            layout={{ width: 20, height: 20 }}
-                            style={{
-                              tintColor: due.overdue
-                                ? colors.onErrorContainer
-                                : colors.onPrimaryContainer,
-                            }}
-                          />
-                        </View>
-                        <View layout={{ flex: 1, gap: spacing.xxs }}>
-                          <Text
-                            color={colors.onSurface}
-                            fontSize={typography.titleMd.fontSize}
-                            lineHeight={typography.titleMd.lineHeight}
-                            fontWeight={typography.titleMd.fontWeight}
-                            numberOfLines={1}
-                          >
-                            {typeLabel}
-                          </Text>
-                          {due.title !== typeLabel ? (
-                            <Text
-                              color={
-                                due.overdue ? colors.onErrorContainer : colors.onSurfaceVariant
-                              }
-                              fontSize={typography.bodySm.fontSize}
-                              lineHeight={typography.bodySm.lineHeight}
-                              numberOfLines={1}
-                            >
-                              {due.title}
-                            </Text>
-                          ) : null}
-                          <Text
-                            color={due.overdue ? colors.onErrorContainer : colors.onSurfaceVariant}
-                            fontSize={typography.bodySm.fontSize}
-                            lineHeight={typography.bodySm.lineHeight}
-                          >
-                            {`${formatSpanishDate(due.dueDateISO, 'medium')} · ${countdown}`}
-                          </Text>
-                        </View>
-                        <Text
-                          color={colors.onSurface}
-                          font={fonts.tabularBold}
-                          fontSize={typography.bodyMd.fontSize}
-                          lineHeight={typography.bodyMd.lineHeight}
-                          fontWeight={typography.bodyMd.fontWeight}
-                        >
-                          {formatCOP(due.amount)}
-                        </Text>
-                      </View>
-                      {due.overdue ? <Badge label="Vencido" tone="error" size="sm" /> : null}
-                      <View layout={{ alignItems: 'flex-start' }}>
-                        <Button
-                          title={due.overdue ? 'Marcar como pagado' : 'Ver detalle'}
-                          variant={due.overdue ? 'primary' : 'secondary'}
-                          size="sm"
-                          onPress={() =>
-                            due.overdue
-                              ? rootNavigation.navigate('MarcarPagoSheet', {
-                                  occurrenceKey: `${due.ruleId}:${due.occurrenceDateISO}`,
-                                  fallbackTitle: due.title,
-                                  fallbackAmount: due.amount,
-                                  fallbackDateISO: due.occurrenceDateISO,
-                                })
-                              : planNavigation.navigate('MovimientoDetalle', {
-                                  occurrenceKey: `${due.ruleId}:${due.occurrenceDateISO}`,
-                                })
-                          }
-                        />
-                      </View>
-                    </View>
-                  )
-                })
-              )}
+              {paidMaintenance.map((rule) => (
+                <View key={rule.id} layout={{ gap: spacing.xs }}>
+                  <MotoAmount
+                    label={rule.title}
+                    amount={Math.abs(
+                      paidOccurrenceSnapshots?.[`${rule.id}:${rule.startDateISO}`]?.amount ??
+                        rule.amount,
+                    )}
+                  />
+                  <Button
+                    title="Programar el siguiente"
+                    accessibilityLabel={`Programar el siguiente mantenimiento de ${rule.title}`}
+                    variant="secondary"
+                    onPress={() =>
+                      planNavigation.navigate('MotoGastoSheet', {
+                        presetId: 'mantenimiento',
+                        scheduled: true,
+                        title: rule.title,
+                        amount: rule.amount,
+                        ...(rule.savingsLeadDays !== undefined
+                          ? { savingsLeadDays: rule.savingsLeadDays }
+                          : {}),
+                      })
+                    }
+                  />
+                </View>
+              ))}
             </Card>
-          </EnteringView>
-
-          <EnteringView>
-            <VehicleDocumentsCard vehicle={vehicle} />
-          </EnteringView>
+          ) : null}
 
           <EnteringView>
             <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.sm }}>
-              <Text
-                color={colors.onSurfaceVariant}
-                fontSize={typography.labelMd.fontSize}
-                lineHeight={typography.labelMd.lineHeight}
-                fontWeight={typography.labelMd.fontWeight}
-              >
-                Aparta al mes
-              </Text>
-              <AnimatedMonthlyProvision value={summary.monthlyProvision} />
-              <Text
-                color={colors.onSurfaceVariant}
-                fontSize={typography.bodySm.fontSize}
-                lineHeight={typography.bodySm.lineHeight}
-              >
-                Tus documentos del año ÷ 12, más tus estimados mensuales.
+              <Text {...typography.titleLg} color={colors.onSurface}>
+                Próximos pagos
               </Text>
               {yearStripTotal > 0 ? (
                 <View layout={{ gap: spacing.sm }}>
@@ -519,7 +319,7 @@ export function MiMotoScreen() {
                     }}
                   >
                     {summary.yearStrip.map((month) => {
-                      const isCurrent = month.monthISO === currentMonthISO
+                      const isCurrent = month.monthISO === selected?.monthISO
                       const barHeight =
                         month.total > 0 && yearStripMax > 0
                           ? Math.max(
@@ -566,23 +366,88 @@ export function MiMotoScreen() {
                     fontSize={typography.bodySm.fontSize}
                     lineHeight={typography.bodySm.lineHeight}
                   >
-                    {nearestHit !== undefined
-                      ? `Suman ${formatCOP(yearStripTotal)} en documentos · Próximo: ${nearestHit.label} el ${formatSpanishDate(nearestHit.dateISO, 'short')} · ${formatCOP(nearestHit.amount)}`
-                      : `Suman ${formatCOP(yearStripTotal)} en documentos`}
+                    {`${formatCOP(yearStripTotal)} en los próximos 12 meses`}
                   </Text>
+                  {selected ? (
+                    <>
+                      <SelectField
+                        label="Consultar mes"
+                        options={summary.yearStrip.map((month) => ({
+                          label: formatSpanishDate(`${month.monthISO}-01`, 'monthYear'),
+                          value: month.monthISO,
+                          detail: formatCOP(month.total),
+                        }))}
+                        value={selected.monthISO}
+                        onChange={setSelectedMonth}
+                      />
+                      {selected.hits.length === 0 ? (
+                        <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+                          Sin pagos este mes.
+                        </Text>
+                      ) : null}
+                      {selected.hits.map((hit) => {
+                        const due = plan.items.find(
+                          (item) =>
+                            item.ruleId === hit.ruleId &&
+                            item.occurrenceDateISO === hit.occurrenceDateISO,
+                        )
+                        return (
+                          <View
+                            key={`${hit.ruleId}:${hit.occurrenceDateISO}`}
+                            layout={{ gap: spacing.xxs }}
+                          >
+                            <MotoAmount
+                              label={`${formatSpanishDate(hit.dateISO, 'short')} · ${due?.title ?? hit.label}`}
+                              amount={hit.amount}
+                            />
+                            <Text color={colors.onSurfaceVariant} {...typography.bodySm}>
+                              {due === undefined
+                                ? 'Ahorro disponible al cerrar el vencimiento anterior'
+                                : due.remaining === 0
+                                  ? 'Dinero listo'
+                                  : due.goalId
+                                    ? `Reservado · ${formatCOP(due.saved)}`
+                                    : 'Sin meta de ahorro'}
+                            </Text>
+                          </View>
+                        )
+                      })}
+                    </>
+                  ) : null}
                 </View>
-              ) : null}
-              {summary.monthlyProvision > 0 ? (
-                <Button
-                  title="Crear meta de ahorro"
-                  variant="primary"
-                  onPress={() =>
-                    rootNavigation.navigate('MetaFormSheet', {
-                      prefill: { title: 'Moto: documentos', targetAmount: goalTargetAmount },
-                    })
-                  }
+              ) : (
+                <Text color={colors.onSurfaceVariant} {...typography.bodySm}>
+                  Sin pagos programados en los próximos 12 meses.
+                </Text>
+              )}
+            </Card>
+          </EnteringView>
+          <EnteringView>
+            <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.sm }}>
+              <Text color={colors.onSurface} {...typography.titleLg}>
+                Presupuesto mensual
+              </Text>
+              {plan.budgetItems.map((item) => (
+                <MotoAmount key={item.ruleId} label={item.title} amount={item.amount} />
+              ))}
+              {plan.budgetItems.length === 0 ? (
+                <Text color={colors.onSurfaceVariant} {...typography.bodySm}>
+                  Puedes añadir estimados de gasolina, parqueadero o mantenimiento.
+                </Text>
+              ) : (
+                <MotoAmount label="Total habitual" amount={plan.monthlyBudget} strong />
+              )}
+              <Card variant="low" padding={spacing.md} layout={{ gap: spacing.xs }}>
+                <MotoAmount
+                  label="Costo mensual promedio estimado"
+                  amount={summary.monthlyProvision}
+                  strong
                 />
-              ) : null}
+                <Text color={colors.onSurfaceVariant} {...typography.bodySm}>
+                  Incluye los gastos habituales y los pagos recurrentes repartidos por mes. Los
+                  pagos únicos se muestran aparte.
+                </Text>
+              </Card>
             </Card>
           </EnteringView>
 
@@ -594,7 +459,7 @@ export function MiMotoScreen() {
                 lineHeight={typography.titleLg.lineHeight}
                 fontWeight={typography.titleLg.fontWeight}
               >
-                Gasto en tu moto
+                Gasto real
               </Text>
               {summary.spentLast12Months === 0 ? (
                 <Text
@@ -708,6 +573,10 @@ export function MiMotoScreen() {
                 </>
               )}
             </Card>
+          </EnteringView>
+
+          <EnteringView>
+            <VehicleDocumentsCard vehicle={vehicle} />
           </EnteringView>
 
           <EnteringView>

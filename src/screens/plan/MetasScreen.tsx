@@ -97,9 +97,11 @@ export function MetasScreen() {
                       fontSize={typography.bodySm.fontSize}
                       lineHeight={typography.bodySm.lineHeight}
                     >
-                      {progress.paydaysRemaining !== null && progress.paydaysRemaining > 0
-                        ? `Te faltan ${progress.paydaysRemaining} pagos. Aparta ${formatCOP(progress.requiredPerPayday ?? 0)} por pago.`
-                        : `Fecha objetivo: ${formatSpanishDate(progress.goal.targetDateISO, 'medium')}`}
+                      {progress.vehicleAdvice
+                        ? progress.vehicleAdvice
+                        : progress.paydaysRemaining !== null && progress.paydaysRemaining > 0
+                          ? `Te faltan ${progress.paydaysRemaining} pagos. Aparta ${formatCOP(progress.requiredPerPayday ?? 0)} por pago.`
+                          : `Fecha objetivo: ${formatSpanishDate(progress.goal.targetDateISO, 'medium')}`}
                     </Text>
                   ) : (
                     <Text

@@ -44,6 +44,7 @@ export type MovementFrequency =
 export type MovementKind = 'income' | 'expense'
 
 export interface MovementRule {
+  savingsLeadDays?: number
   id: string
   title: string
   kind: MovementKind
@@ -401,6 +402,7 @@ export interface ScenarioDebtOutcome {
 
 /** A savings goal. Its progress is always the linked pocket balance. */
 export interface Goal {
+  vehicleRuleId?: string
   id: string
   title: string
   targetAmount: number

@@ -1,7 +1,7 @@
 import { addDaysISO, clampDayOfMonth, daysBetweenISO } from './format'
 import { semimonthlyDaysFor } from './frequency'
 import { nextRuleOccurrence } from './ruleSchedule'
-import type { FinancialState, MovementRule } from './types'
+import type { MovementRule } from './types'
 
 /**
  * How confident the app is about the user's pay cycle. A detected salary rule
@@ -164,7 +164,9 @@ function salaryRuleScore(rule: MovementRule): number {
 }
 
 /** The most salary-like active income rule, preferring the largest amount. */
-export function detectSalaryRule(state: FinancialState): MovementRule | undefined {
+export function detectSalaryRule(state: {
+  rules: readonly MovementRule[]
+}): MovementRule | undefined {
   const candidates = state.rules.filter(
     (rule) =>
       rule.active &&
@@ -191,6 +193,7 @@ function resolveFromRule(rule: MovementRule, todayISO: string): ResolvedPayCycle
     const upcoming: string[] = []
     let cursor = next
     for (let i = 0; i < MAX_UPCOMING_PAYDAYS; i++) {
+      if (rule.endDateISO && cursor > rule.endDateISO) break
       upcoming.push(cursor)
       cursor = addDaysISO(cursor, step)
     }
@@ -246,8 +249,8 @@ function resolveFromRule(rule: MovementRule, todayISO: string): ResolvedPayCycle
  * Resolves the next and previous payday without storing a second financial
  * model: a salary rule wins, then the days chosen in onboarding, then the 30th.
  */
-export function resolvePayCycle(
-  state: FinancialState,
+export function resolvePayCycle<T extends { rules: readonly MovementRule[] }>(
+  state: T,
   manualDays: readonly number[] | undefined,
   todayISO: string,
 ): ResolvedPayCycle {

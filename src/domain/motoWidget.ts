@@ -3,6 +3,7 @@ import type { ReminderAction } from './reminders'
 import type { VehicleDocumentKind } from './types'
 import { VEHICLE_DOCUMENT_KINDS, VEHICLE_DOCUMENT_META } from './vehicleDocuments'
 import { VEHICLE_EXPENSE_KIND_LABELS } from './vehiclePresets'
+import { savingsSchedule } from './vehicleSavings'
 import type { VehicleDue, VehicleSummary } from './vehicles'
 
 export const MOTO_WIDGET_SCHEMA_VERSION = 1 as const
@@ -40,7 +41,7 @@ export interface MotoWidgetDocumentSnapshot {
 export interface MotoWidgetDaySnapshot {
   statusLabel: string
   statusTone: MotoWidgetStatusTone
-  /** Hero number text (countdown, or the monthly provision when nothing is due). */
+  /** Document countdown, or the average monthly cost without a document due. */
   heroText: string
   /** Secondary line under the hero (due type, date and amount). */
   captionText: string
@@ -55,7 +56,8 @@ export interface MotoWidgetDaySnapshot {
   aliasText: string
   plateText: string
   hasPlate: boolean
-  /** «Aparta al mes»: monthly provision formatted, or «—» when zero. */
+  provisionLabel: 'FALTA HOY' | 'PRÓX. APORTE'
+  /** Immediate shortfall or next contribution. Empty plans show «—». */
   provisionText: string
   spentMonthText: string
   /** «12m: $…» detail under this month; empty when nothing was spent in a year. */
@@ -148,18 +150,33 @@ function payActionJsonFor(due: ShiftedDue): string {
 function buildDayContent(input: {
   summary: VehicleSummary
   dayISO: string
+  todayISO: string
   documents: MotoWidgetDocumentSnapshot[]
   staticTexts: {
     aliasText: string
     plateText: string
     hasPlate: boolean
-    provisionText: string
     spentMonthText: string
     spentYearDetailText: string
     metaText: string
   }
 }): MotoWidgetDaySnapshot {
   const { summary, dayISO } = input
+  const plan = summary.savingsPlan
+  // Today's plan already discounts posted transfers. Future days only know
+  // today's balances, so never assume a recommended contribution happened.
+  let immediate = plan.immediate
+  let upcoming = plan.nextContribution
+  if (dayISO !== input.todayISO) {
+    immediate = 0
+    upcoming = 0
+    for (const item of plan.items) {
+      const day = savingsSchedule(item.remaining, item.targetDateISO, dayISO, plan.paydays, [])
+      immediate += day.immediate
+      upcoming += day.nextContribution
+    }
+  }
+  const provisionText = plan.items.length > 0 ? formatCOP(immediate || upcoming) : '—'
   const dues = shiftedDues(summary.documentDues, dayISO)
   const next = dues[0]
   const second = dues[1]
@@ -167,8 +184,9 @@ function buildDayContent(input: {
   let statusTone: MotoWidgetStatusTone
   let statusLabel: string
   if (next === undefined) {
-    statusTone = 'ok'
-    statusLabel = 'Sin vencimientos'
+    statusTone = immediate > 0 ? 'short' : 'ok'
+    statusLabel =
+      immediate > 0 ? 'Falta hoy' : plan.items.length > 0 ? 'Pagos programados' : 'Sin vencimientos'
   } else if (next.overdue) {
     statusTone = 'short'
     statusLabel = 'Vencido'
@@ -190,8 +208,10 @@ function buildDayContent(input: {
   const captionText =
     next === undefined
       ? summary.monthlyProvision > 0
-        ? 'Aparta al mes · para tus documentos'
-        : 'Registra tus documentos en Mi moto'
+        ? 'Costo mensual promedio'
+        : plan.items.length > 0
+          ? 'Consulta tus pagos en Mi moto'
+          : 'Registra tus documentos en Mi moto'
       : next.overdue
         ? `${dueLabel(next)} · ${formatSpanishDate(next.dueDateISO, 'short')} · ${amountText} · Toca para pagar`
         : `${dueLabel(next)} · ${formatSpanishDate(next.dueDateISO, 'short')} · ${amountText}`
@@ -218,10 +238,15 @@ function buildDayContent(input: {
     heroText,
     captionText,
   ]
+  if (plan.items.length > 0) {
+    rootParts.push(`${immediate > 0 ? 'Falta hoy' : 'Próximo aporte'} ${provisionText}`)
+  }
 
   return {
     statusLabel,
     statusTone,
+    provisionLabel: immediate > 0 ? 'FALTA HOY' : 'PRÓX. APORTE',
+    provisionText,
     heroText,
     captionText,
     dueCompactText,
@@ -289,7 +314,6 @@ export function buildMotoWidgetSnapshot(input: MotoWidgetSnapshotInput): MotoWid
     aliasText: vehicle.alias,
     plateText: hasPlate ? (vehicle.plate ?? '') : vehicle.alias,
     hasPlate,
-    provisionText: summary.monthlyProvision > 0 ? formatCOP(summary.monthlyProvision) : '—',
     spentMonthText: formatCOP(summary.spentThisMonth),
     spentYearDetailText:
       summary.spentLast12Months > 0 ? `12m: ${formatCOP(summary.spentLast12Months)}` : '',
@@ -298,6 +322,7 @@ export function buildMotoWidgetSnapshot(input: MotoWidgetSnapshotInput): MotoWid
 
   const main = buildDayContent({
     summary,
+    todayISO,
     dayISO: todayISO,
     documents,
     staticTexts,
@@ -307,7 +332,7 @@ export function buildMotoWidgetSnapshot(input: MotoWidgetSnapshotInput): MotoWid
     const dateISO = addDaysISO(todayISO, offset)
     future.push({
       dateISO,
-      ...buildDayContent({ summary, dayISO: dateISO, documents, staticTexts }),
+      ...buildDayContent({ summary, todayISO, dayISO: dateISO, documents, staticTexts }),
     })
   }
 

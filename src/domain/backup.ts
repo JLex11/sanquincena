@@ -189,6 +189,7 @@ function isFastRule(value: unknown, pocketIds: ReadonlySet<string>): value is Mo
     isFastISODate(value.startDateISO) &&
     (value.endDateISO === undefined || isFastISODate(value.endDateISO)) &&
     (value.dayOfMonth === undefined || isIntInRange(value.dayOfMonth, 1, 31)) &&
+    (value.savingsLeadDays === undefined || isIntInRange(value.savingsLeadDays, 1, 365)) &&
     (value.semimonthlyDays === undefined ||
       (Array.isArray(value.semimonthlyDays) &&
         value.semimonthlyDays.length === 2 &&
@@ -275,6 +276,8 @@ function isFastReceivable(value: unknown): value is Receivable {
 function isFastGoal(value: unknown, pocketIds: ReadonlySet<string>): value is Goal {
   if (!isPlainObject(value)) return false
   return (
+    (value.vehicleRuleId === undefined ||
+      (typeof value.vehicleRuleId === 'string' && value.vehicleRuleId.trim() !== '')) &&
     typeof value.id === 'string' &&
     value.id.trim() !== '' &&
     typeof value.title === 'string' &&
@@ -498,8 +501,23 @@ export function parseStoredFinancialState(rawJson: string): FinancialState | und
   if (parsed.vehicles !== undefined) parsed.vehicles = sanitizeVehicles(parsed.vehicles)
   if (parsed.goals !== undefined) {
     if (!Array.isArray(parsed.goals)) return undefined
+    const linked = new Set<string>()
+    const occupied = new Set<string>()
     for (const goal of parsed.goals) {
       if (!isFastGoal(goal, pocketIds)) return undefined
+      if (goal.status === 'active') {
+        if (occupied.has(goal.pocketId)) return undefined
+        occupied.add(goal.pocketId)
+      }
+      if (goal.vehicleRuleId !== undefined && goal.status !== 'archived') {
+        if (
+          linked.has(goal.vehicleRuleId) ||
+          !parsed.rules.some((rule) => rule.id === goal.vehicleRuleId && rule.vehicleId) ||
+          !parsed.pockets.some((p) => p.id === goal.pocketId && !p.system && !p.archived)
+        )
+          return undefined
+        linked.add(goal.vehicleRuleId)
+      }
     }
   }
   return parsed as unknown as FinancialState
@@ -911,6 +929,7 @@ function validateRule(
   // A dangling vehicle link is dropped, never a reason to reject the rule.
   if (typeof vehicleId === 'string' && vehicleId.trim() !== '' && vehicleIds.has(vehicleId)) {
     rule.vehicleId = vehicleId
+    if (isIntInRange(raw.savingsLeadDays, 1, 365)) rule.savingsLeadDays = raw.savingsLeadDays
     if (
       typeof vehicleExpenseKind === 'string' &&
       VALID_VEHICLE_EXPENSE_KINDS.has(vehicleExpenseKind)
@@ -1596,6 +1615,9 @@ function validateGoal(
       id,
       title: title.trim(),
       targetAmount,
+      ...(typeof raw.vehicleRuleId === 'string' && raw.vehicleRuleId.trim()
+        ? { vehicleRuleId: raw.vehicleRuleId }
+        : {}),
       pocketId,
       createdAtISO,
       status,
@@ -2024,6 +2046,7 @@ function validateFinancialStateObject(
   const goals: Goal[] = []
   const goalIds = new Set<string>()
   const goalPocketIds = new Set<string>()
+  const linkedRules = new Set<string>()
   for (let i = 0; i < goalsRaw.length; i++) {
     const parsedGoal = validateGoal(goalsRaw[i], i, pocketIds)
     if (!parsedGoal.ok) return parsedGoal
@@ -2037,6 +2060,20 @@ function validateFinancialStateObject(
       goalPocketIds.add(parsedGoal.value.pocketId)
     }
     goalIds.add(parsedGoal.value.id)
+    const goal = parsedGoal.value
+    const linked = goal.vehicleRuleId
+    if (linked !== undefined) {
+      if (
+        goal.status === 'archived' ||
+        linkedRules.has(linked) ||
+        !rules.some((rule) => rule.id === linked && rule.vehicleId) ||
+        !pockets.some(
+          (p) => p.id === goal.pocketId && !p.archived && !p.system && p.id !== 'operating',
+        )
+      )
+        delete goal.vehicleRuleId
+      else linkedRules.add(linked)
+    }
     goals.push(parsedGoal.value)
   }
 

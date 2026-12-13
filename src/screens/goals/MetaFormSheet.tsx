@@ -214,9 +214,11 @@ export function MetaFormSheet() {
                   fontSize={typography.bodySm.fontSize}
                   lineHeight={typography.bodySm.lineHeight}
                 >
-                  {existing.paydaysRemaining !== null && existing.paydaysRemaining > 0
-                    ? `Aparta ${formatCOP(existing.requiredPerPayday)} en cada pago para llegar a tiempo.`
-                    : `Te faltan ${formatCOP(existing.remaining)} para completarla.`}
+                  {existing.vehicleAdvice
+                    ? existing.vehicleAdvice
+                    : existing.paydaysRemaining !== null && existing.paydaysRemaining > 0
+                      ? `Aparta ${formatCOP(existing.requiredPerPayday)} en cada pago para llegar a tiempo.`
+                      : `Te faltan ${formatCOP(existing.remaining)} para completarla.`}
                 </Text>
               ) : null}
             </Card>
@@ -235,44 +237,51 @@ export function MetaFormSheet() {
             placeholder="Ej. Moto, viaje, fondo de emergencia"
           />
 
-          <MoneyInput
-            label="¿Cuánto quieres ahorrar? *"
-            ref={targetRef}
-            error={errors.amount}
-            value={targetAmount}
-            onChangeValue={(value) => {
-              setTargetAmount(value)
-              setErrors((previous) => ({ ...previous, amount: undefined }))
-            }}
-          />
+          {existing?.goal.vehicleRuleId ? (
+            <Text color={colors.onSurfaceVariant}>
+              El monto y la fecha de esta meta se ajustan desde el gasto en Mi moto.
+            </Text>
+          ) : (
+            <>
+              <MoneyInput
+                label="¿Cuánto quieres ahorrar? *"
+                ref={targetRef}
+                error={errors.amount}
+                value={targetAmount}
+                onChangeValue={(value) => {
+                  setTargetAmount(value)
+                  setErrors((previous) => ({ ...previous, amount: undefined }))
+                }}
+              />
 
-          <MovementDateField
-            label="Fecha objetivo (opcional)"
-            value={targetDate}
-            error={errors.date}
-            placeholder="Sin fecha objetivo"
-            hint="Si la dejas vacía, calculamos el aporte cuando definas una fecha."
-            actions={
-              targetDate
-                ? [
-                    {
-                      label: 'Sin fecha objetivo',
-                      onPress: () => {
-                        setTargetDate('')
-                        setErrors((previous) => ({ ...previous, date: undefined }))
-                      },
-                    },
-                  ]
-                : []
-            }
-            open={targetDate ? dateActionsOpen : false}
-            onToggle={targetDate ? () => setDateActionsOpen((value) => !value) : () => {}}
-            onCalendar={() => {
-              setDateActionsOpen(false)
-              setContext('calendar')
-            }}
-          />
-
+              <MovementDateField
+                label="Fecha objetivo (opcional)"
+                value={targetDate}
+                error={errors.date}
+                placeholder="Sin fecha objetivo"
+                hint="Si la dejas vacía, calculamos el aporte cuando definas una fecha."
+                actions={
+                  targetDate
+                    ? [
+                        {
+                          label: 'Sin fecha objetivo',
+                          onPress: () => {
+                            setTargetDate('')
+                            setErrors((previous) => ({ ...previous, date: undefined }))
+                          },
+                        },
+                      ]
+                    : []
+                }
+                open={targetDate ? dateActionsOpen : false}
+                onToggle={targetDate ? () => setDateActionsOpen((value) => !value) : () => {}}
+                onCalendar={() => {
+                  setDateActionsOpen(false)
+                  setContext('calendar')
+                }}
+              />
+            </>
+          )}
           {existing !== undefined ? (
             <>
               <FormChapter title="Avance" />

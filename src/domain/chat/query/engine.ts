@@ -1616,7 +1616,13 @@ function normalizeCategoryKey(value: string): string {
 /** «Como va mi meta»: saved vs target of an active goal, plus the pace needed. */
 function buildGoals(spec: QuerySpec, state: FinancialState, todayISO: string): ChatAnswer {
   const cycle = resolvePayCycle(state, undefined, todayISO)
-  const progress = buildGoalProgress(state.goals ?? [], state.pockets, cycle, todayISO)
+  const progress = buildGoalProgress(
+    state.goals ?? [],
+    state.pockets,
+    cycle,
+    todayISO,
+    state.ledger,
+  )
   if (progress.length === 0) {
     return {
       kind: 'clarify',
@@ -1669,8 +1675,9 @@ function buildGoals(spec: QuerySpec, state: FinancialState, todayISO: string): C
   }
   chosen ??= progress[0]!
   const pct = Math.round(chosen.progress * 100)
-  const pace =
-    chosen.requiredPerPayday !== null && chosen.requiredPerPayday > 0
+  const pace = chosen.vehicleAdvice
+    ? ` ${chosen.vehicleAdvice}.`
+    : chosen.requiredPerPayday !== null && chosen.requiredPerPayday > 0
       ? ` Guarda ${formatCOP(Math.round(chosen.requiredPerPayday))} en cada pago para llegar a tiempo.`
       : ''
   const paceState =

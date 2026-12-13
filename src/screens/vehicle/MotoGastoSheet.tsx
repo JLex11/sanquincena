@@ -36,6 +36,7 @@ import {
 import { useTheme } from '../../theme/tokens'
 import { BackToMovement, MovementCalendar, MovementDateField } from '../movements/MovementPickers'
 import { useDraftDismiss } from '../useDraftDismiss'
+import { SavingsLeadField, validLeadDays } from './SavingsLeadField'
 
 const PRESET_ICONS: Record<VehiclePresetId, IconName> = {
   soat: 'shield',
@@ -63,8 +64,12 @@ export function MotoGastoSheet() {
     route.params?.presetId ?? 'soat',
   )
   const [seguroFrequency, setSeguroFrequency] = useState<SeguroFrequency>('annual')
-  const [amount, setAmount] = useState(0)
-  const [title, setTitle] = useState('')
+  const [maintenance, setMaintenance] = useState<'estimate' | 'scheduled'>(
+    route.params?.scheduled ? 'scheduled' : 'estimate',
+  )
+  const [leadDays, setLeadDays] = useState(String(route.params?.savingsLeadDays ?? 1))
+  const [amount, setAmount] = useState(route.params?.amount ?? 0)
+  const [title, setTitle] = useState(route.params?.title ?? '')
   const [dueDate, setDueDate] = useState('')
   const [dayOfMonthText, setDayOfMonthText] = useState('20')
   const [error, setError] = useState<'amount' | 'date' | 'day' | null>(null)
@@ -73,6 +78,8 @@ export function MotoGastoSheet() {
 
   const preset = getVehicleExpensePreset(selectedPresetId) ?? VEHICLE_EXPENSE_PRESETS[0]!
   const isSeguroMonthly = preset.id === 'seguro' && seguroFrequency === 'monthly'
+  const isScheduledMaintenance = preset.id === 'mantenimiento' && maintenance === 'scheduled'
+  const programmed = preset.documentDue || isScheduledMaintenance
   const duplicateRule =
     vehicle !== undefined
       ? state.rules.find(
@@ -86,13 +93,15 @@ export function MotoGastoSheet() {
   const dueDay = isValidISODateInput(dueDate)
     ? Number.parseInt(dueDate.slice(8, 10), 10)
     : undefined
-  const contextText = preset.documentDue
-    ? isSeguroMonthly
-      ? dueDay !== undefined
-        ? `Se repetirá cada mes el día ${dueDay}.`
-        : 'Se repetirá cada mes el día de la fecha elegida.'
-      : 'Se repetirá cada año en esta fecha.'
-    : 'Quedará como estimado mensual de tu moto.'
+  const contextText = isScheduledMaintenance
+    ? 'Se registrará como un pago único. Podrás crear su meta de ahorro en Mi moto.'
+    : preset.documentDue
+      ? isSeguroMonthly
+        ? dueDay !== undefined
+          ? `Se repetirá cada mes el día ${dueDay}.`
+          : 'Se repetirá cada mes el día de la fecha elegida.'
+        : 'Se repetirá cada año en esta fecha.'
+      : 'Quedará como estimado mensual de tu moto.'
 
   const validDayOfMonth = (() => {
     const day = Number.parseInt(dayOfMonthText.trim(), 10)
@@ -100,11 +109,13 @@ export function MotoGastoSheet() {
   })()
   const hasValidAmount = Number.isFinite(amount) && amount > 0
   const liveSummary = (() => {
-    if (preset.documentDue) {
+    if (programmed) {
       if (!hasValidAmount || !isValidISODateInput(dueDate)) {
         return 'Escribe el monto y la fecha para ver el resumen.'
       }
       const fecha = formatSpanishDate(dueDate, 'medium')
+      if (isScheduledMaintenance)
+        return `Programarás ${title.trim() || preset.label} por ${formatCOP(amount)} para el ${fecha}.`
       return `Registrarás ${title.trim() || preset.label} por ${formatCOP(amount)}. Vence el ${fecha} y se repetirá cada ${isSeguroMonthly ? 'mes' : 'año'}.`
     }
     if (!hasValidAmount || validDayOfMonth === undefined) {
@@ -121,6 +132,8 @@ export function MotoGastoSheet() {
   const draft = JSON.stringify([
     selectedPresetId,
     seguroFrequency,
+    maintenance,
+    leadDays,
     amount,
     title,
     dueDate,
@@ -161,7 +174,8 @@ export function MotoGastoSheet() {
     }
 
     let startDateISO: string
-    if (preset.documentDue) {
+    if (programmed) {
+      if (!validLeadDays(leadDays)) return
       if (!isValidISODateInput(dueDate)) {
         setError('date')
         return
@@ -194,7 +208,11 @@ export function MotoGastoSheet() {
       startDateISO,
       ...(title.trim() !== '' ? { title: title.trim() } : {}),
     })
-    upsertRule(isSeguroMonthly ? { ...draft, frequency: 'monthly' as const } : { ...draft })
+    upsertRule({
+      ...draft,
+      frequency: isScheduledMaintenance ? 'once' : isSeguroMonthly ? 'monthly' : draft.frequency,
+      ...(programmed ? { savingsLeadDays: Number(leadDays) } : {}),
+    })
     hapticNotification('success')
     navigation.goBack()
   }
@@ -327,6 +345,20 @@ export function MotoGastoSheet() {
                 {row.length === 1 ? <View layout={{ flex: 1 }} /> : null}
               </View>
             ))}
+            {preset.id === 'mantenimiento' ? (
+              <SegmentedControl
+                options={[
+                  { value: 'estimate', label: 'Estimado mensual' },
+                  { value: 'scheduled', label: 'Programado' },
+                ]}
+                value={maintenance}
+                onChange={(next) => {
+                  setMaintenance(next)
+                  if (error !== 'amount') setError(null)
+                }}
+                fullWidth
+              />
+            ) : null}
             {preset.id === 'seguro' ? (
               <SegmentedControl
                 options={[
@@ -359,9 +391,11 @@ export function MotoGastoSheet() {
           />
 
           <FormChapter title="Periodicidad" />
-          {preset.documentDue ? (
+          {programmed ? (
             <MovementDateField
-              label="¿Cuándo vence la próxima vez?"
+              label={
+                isScheduledMaintenance ? 'Fecha del mantenimiento' : '¿Cuándo vence la próxima vez?'
+              }
               value={dueDate}
               placeholder="Elige la fecha de vencimiento"
               actions={[]}
@@ -384,7 +418,7 @@ export function MotoGastoSheet() {
           )}
           {error === 'date' ? (
             <Text {...typography.bodySm} color={colors.error}>
-              Elige cuándo vence la próxima vez.
+              Elige la fecha del pago.
             </Text>
           ) : null}
 
@@ -395,7 +429,10 @@ export function MotoGastoSheet() {
           >
             {contextText}
           </Text>
-          {duplicateRule !== undefined ? (
+          {programmed ? (
+            <SavingsLeadField value={leadDays} dueDate={dueDate} onChange={setLeadDays} />
+          ) : null}
+          {duplicateRule !== undefined && !isScheduledMaintenance ? (
             <Text
               color={colors.onSurfaceVariant}
               fontSize={typography.bodySm.fontSize}

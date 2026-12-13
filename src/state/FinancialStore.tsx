@@ -34,9 +34,11 @@ import {
 import { appendLedgerEntry } from '../domain/ledger'
 import { updateOccurrenceException } from '../domain/occurrenceException'
 import {
+  type OccurrencePartialPaymentInput,
   registerOccurrencePartialPayment as registerOccurrencePartial,
   reverseLastOccurrencePartialPayment as reverseLastOccurrencePartial,
   setOccurrencePaid,
+  summarizeOccurrencePayments,
 } from '../domain/occurrencePayment'
 import { isPayrollRule, normalizePayrollProfile } from '../domain/payroll/normalize'
 import { buildPayrollInputs } from '../domain/payroll/resolve'
@@ -100,6 +102,13 @@ import {
   sanitizeVehicleDocumentFileName,
   sanitizeVehicleDocuments,
 } from '../domain/vehicleDocuments'
+import {
+  configureVehicleGoals as configureGoals,
+  contributeToVehicleGoals as contributeGoals,
+  prepareVehiclePayment,
+  syncVehicleGoals,
+  type VehiclePaymentChoice,
+} from '../domain/vehicleGoalActions'
 import { activeVehicle, archiveVehicleFromState, normalizePlate } from '../domain/vehicles'
 import { createMMKVStore, type SyncKeyValueStore } from '../storage/kv'
 import {
@@ -283,8 +292,9 @@ export function FinancialStoreProvider({
   const [state, setState] = useState<FinancialState>(() => {
     const loaded = loadFinancialState(getStore(), todayISO)
     const normalized = normalizeLoadedFinancialState(loaded, todayISO)
-    if (normalized.changed) saveFinancialState(getStore(), normalized.state)
-    return normalized.state
+    const synced = syncVehicleGoals(normalized.state, todayISO)
+    if (normalized.changed || synced !== normalized.state) saveFinancialState(getStore(), synced)
+    return synced
   })
   const [preferences, setPreferences] = useState<AppPreferences>(() => loadPreferences(getStore()))
   const [profileName, setProfileNameState] = useState<string>(() => loadProfileName(getStore()))
@@ -329,7 +339,17 @@ export function FinancialStoreProvider({
           allowFutureReplacement || alreadyAccrued
             ? stateRef.current
             : accruePastPocketYield(stateRef.current, todayISO)
-        const next = updater(base)
+        const updated = updater(base)
+        const next =
+          updated.rules !== base.rules ||
+          updated.goals !== base.goals ||
+          updated.paidOccurrenceKeys !== base.paidOccurrenceKeys ||
+          updated.paidOccurrencePartials !== base.paidOccurrencePartials ||
+          updated.exceptions !== base.exceptions ||
+          updated.vehicles !== base.vehicles ||
+          updated.pockets !== base.pockets
+            ? syncVehicleGoals(updated, todayISO)
+            : updated
         saveFinancialState(getStore(), next)
         stateRef.current = next
         setState(next)
@@ -380,9 +400,10 @@ export function FinancialStoreProvider({
         const loaded = loadFinancialState(store, todayISO)
         const normalized = normalizeLoadedFinancialState(loaded, todayISO)
         // Resume must not rewrite a document that loaded without normalization.
-        if (normalized.changed) saveFinancialState(store, normalized.state)
-        stateRef.current = normalized.state
-        setState(normalized.state)
+        const synced = syncVehicleGoals(normalized.state, todayISO)
+        if (normalized.changed || synced !== normalized.state) saveFinancialState(store, synced)
+        stateRef.current = synced
+        setState(synced)
         setStateRevision((value) => value + 1)
         setNumericError(undefined)
       }
@@ -420,7 +441,10 @@ export function FinancialStoreProvider({
   useEffect(() => {
     try {
       if (stateRef.current.cashAccruedThroughISO !== todayISO) {
-        const accrued = accruePastPocketYield(stateRef.current, todayISO)
+        const accrued = syncVehicleGoals(
+          accruePastPocketYield(stateRef.current, todayISO),
+          todayISO,
+        )
         if (accrued !== stateRef.current) {
           saveFinancialState(getStore(), accrued)
           stateRef.current = accrued
@@ -738,10 +762,18 @@ export function FinancialStoreProvider({
   )
 
   const toggleOccurrencePaid = useCallback(
-    (occurrenceKey: string, paid?: boolean, affectBalance = true, effectiveDateISO?: string) => {
+    (
+      occurrenceKey: string,
+      paid?: boolean,
+      affectBalance = true,
+      effectiveDateISO?: string,
+      choice?: VehiclePaymentChoice,
+    ): PocketActionResult => {
+      let failure: string | undefined
       commitState((prev) => {
         const current = prev.paidOccurrenceKeys[occurrenceKey] === true
         const nextPaid = paid !== undefined ? paid : !current
+        if (current === nextPaid) return prev
         const projectionStartISO =
           effectiveDateISO !== undefined && effectiveDateISO < todayISO
             ? effectiveDateISO
@@ -757,15 +789,32 @@ export function FinancialStoreProvider({
             ) ??
             undefined)
           : undefined
-        return setOccurrencePaid(
-          prev,
+        const amount = Math.abs(
+          summarizeOccurrencePayments(prev, occurrenceKey).remainingAmount ?? event?.amount ?? 0,
+        )
+        const source =
+          event && affectBalance && event.kind === 'expense'
+            ? prepareVehiclePayment(prev, event, amount, choice, todayISO, generateEntityId)
+            : undefined
+        if (source && !source.ok) {
+          failure = source.error
+          return prev
+        }
+        const next = setOccurrencePaid(
+          source?.state ?? prev,
           occurrenceKey,
           nextPaid,
-          event,
+          source?.event ?? event,
           affectBalance,
           effectiveDateISO ?? todayISO,
         )
+        if ((next.paidOccurrenceKeys[occurrenceKey] === true) !== nextPaid) {
+          failure = 'No se pudo actualizar este pago.'
+          return prev
+        }
+        return next
       })
+      return failure ? { ok: false, error: failure } : { ok: true }
     },
     [commitState, todayISO],
   )
@@ -776,6 +825,11 @@ export function FinancialStoreProvider({
       dateISO: string,
       effectiveDateISO?: string,
     ): { ok: boolean; error?: string } => {
+      if (
+        stateRef.current.goals?.some((g) => g.status === 'active' && g.vehicleRuleId === ruleId)
+      ) {
+        return toggleOccurrencePaid(`${ruleId}:${dateISO}`, true, true, effectiveDateISO)
+      }
       let failure: string | undefined
       commitState((prev) => {
         const rule = prev.rules.find((item) => item.id === ruleId)
@@ -799,19 +853,14 @@ export function FinancialStoreProvider({
       })
       return failure ? { ok: false, error: failure } : { ok: true }
     },
-    [commitState, todayISO],
+    [commitState, todayISO, toggleOccurrencePaid],
   )
 
   const registerOccurrencePartialPayment = useCallback(
     (
       occurrenceKey: string,
-      input: {
-        amount: number
-        dateISO: string
-        affectBalance?: boolean
-        remainingDateISO?: string | null
-        closeWithAmount?: boolean
-      },
+      input: OccurrencePartialPaymentInput,
+      choice?: VehiclePaymentChoice,
     ): { ok: boolean; error?: string } => {
       let failure: string | undefined
       commitState((prev) => {
@@ -832,7 +881,21 @@ export function FinancialStoreProvider({
           failure = 'No se encontró el movimiento sobre el que registrar el pago parcial.'
           return prev
         }
-        const result = registerOccurrencePartial(prev, occurrenceKey, event, input, todayISO)
+        const source =
+          input.affectBalance !== false && event.kind === 'expense'
+            ? prepareVehiclePayment(prev, event, input.amount, choice, todayISO, generateEntityId)
+            : undefined
+        if (source && !source.ok) {
+          failure = source.error
+          return prev
+        }
+        const result = registerOccurrencePartial(
+          source?.state ?? prev,
+          occurrenceKey,
+          source?.event ?? event,
+          input,
+          todayISO,
+        )
         if (!result.ok) {
           failure = result.error
           return prev
@@ -1190,6 +1253,15 @@ export function FinancialStoreProvider({
           }
         }
 
+        const lead = input.savingsLeadDays ?? existingRule?.savingsLeadDays
+        if (
+          savedRule.vehicleId &&
+          lead !== undefined &&
+          Number.isInteger(lead) &&
+          lead >= 1 &&
+          lead <= 365
+        )
+          savedRule.savingsLeadDays = lead
         const existsIdx = prev.rules.findIndex((r) => r.id === id)
         const nextRules =
           existsIdx >= 0
@@ -1384,6 +1456,34 @@ export function FinancialStoreProvider({
     },
     [commitState, todayISO],
   )
+  const configureVehicleGoals = useCallback<FinancialStoreActions['configureVehicleGoals']>(
+    (vehicleId, items) => {
+      let failure: string | undefined
+      commitState((prev) => {
+        const result = configureGoals(prev, vehicleId, items, todayISO, generateEntityId)
+        if (result.ok) return result.state
+        failure = result.error
+        return prev
+      })
+      return failure ? { ok: false, error: failure } : { ok: true }
+    },
+    [commitState, todayISO],
+  )
+
+  const contributeToVehicleGoals = useCallback<FinancialStoreActions['contributeToVehicleGoals']>(
+    (items) => {
+      let failure: string | undefined
+      commitState((prev) => {
+        const result = contributeGoals(prev, items, todayISO, generateEntityId)
+        if (result.ok) return result.state
+        failure = result.error
+        return prev
+      })
+      return failure ? { ok: false, error: failure } : { ok: true }
+    },
+    [commitState, todayISO],
+  )
+
   const createGoal = useCallback(
     (input: CreateGoalInput): GoalActionResult => {
       const title = input.title.trim()
@@ -1480,6 +1580,15 @@ export function FinancialStoreProvider({
       const current = (stateRef.current.goals ?? []).find((goal) => goal.id === goalId)
       if (current === undefined) {
         return { ok: false, error: 'La meta no existe.' }
+      }
+      if (
+        current.vehicleRuleId &&
+        ((patch.targetAmount !== undefined && patch.targetAmount !== current.targetAmount) ||
+          (Object.hasOwn(patch, 'targetDateISO') &&
+            patch.targetDateISO !== current.targetDateISO) ||
+          (patch.status && patch.status !== current.status && patch.status !== 'archived'))
+      ) {
+        return { ok: false, error: 'Edita el monto y la fecha desde el gasto de tu moto.' }
       }
       const title = patch.title !== undefined ? patch.title.trim() : current.title
       if (title.length === 0) {
@@ -1879,6 +1988,13 @@ export function FinancialStoreProvider({
       }
       if (pocket.archived === true) {
         return { ok: false, error: 'El bolsillo ya está archivado.' }
+      }
+      if (
+        current.goals?.some(
+          (g) => g.vehicleRuleId && g.status === 'active' && g.pocketId === pocketId,
+        )
+      ) {
+        return { ok: false, error: 'Archiva primero la meta de tu moto vinculada a este bolsillo.' }
       }
       const pendingTransfers = current.transfers.filter(
         (transfer) =>
@@ -2327,6 +2443,8 @@ export function FinancialStoreProvider({
       setVehicleDocument,
       archiveVehicle,
       createGoal,
+      configureVehicleGoals,
+      contributeToVehicleGoals,
       updateGoal,
       archiveGoal,
       contributeToGoal,
@@ -2394,6 +2512,8 @@ export function FinancialStoreProvider({
       setVehicleDocument,
       archiveVehicle,
       createGoal,
+      configureVehicleGoals,
+      contributeToVehicleGoals,
       updateGoal,
       archiveGoal,
       contributeToGoal,

@@ -6,6 +6,7 @@ import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { summarizeOccurrencePayments } from '../../domain/occurrencePayment'
 import { OPERATING_POCKET_ID, pocketName } from '../../domain/pockets'
 import { ruleOccurrenceEventFor } from '../../domain/ruleOccurrence'
+import { vehiclePaymentSource } from '../../domain/vehicleGoalActions'
 import { hapticNotification } from '../../native/haptics'
 import type {
   RootStackParamList,
@@ -18,6 +19,7 @@ import {
   useFinancialState,
 } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
+import { VehiclePaymentSource } from '../vehicle/VehiclePaymentSource'
 
 export function MarcarPagoSheet({
   route,
@@ -30,6 +32,9 @@ export function MarcarPagoSheet({
   const state = useFinancialState()
   const { colors, spacing, typography } = useTheme()
   const [alreadyIncluded, setAlreadyIncluded] = useState(false)
+  const [operating, setOperating] = useState(false)
+  const [error, setError] = useState<string>()
+  const snapshot = state.paidOccurrenceSnapshots?.[route.params.occurrenceKey]
 
   const commitment = commitments.find((item) => item.key === route.params.occurrenceKey)
   // Occurrences before the projection anchor (e.g. a document registered
@@ -39,7 +44,11 @@ export function MarcarPagoSheet({
     commitment === undefined ? ruleOccurrenceEventFor(state, route.params.occurrenceKey) : null
   const fallbackSummary =
     fallbackEvent !== null && !fallbackEvent.skipped
-      ? summarizeOccurrencePayments(state, route.params.occurrenceKey, fallbackEvent.amount)
+      ? summarizeOccurrencePayments(
+          state,
+          route.params.occurrenceKey,
+          snapshot?.expectedAmount ?? fallbackEvent.amount,
+        )
       : null
   const payable =
     commitment !== undefined
@@ -51,18 +60,36 @@ export function MarcarPagoSheet({
         state.paidOccurrenceKeys[route.params.occurrenceKey] !== true
   const title = commitment?.title ?? fallbackEvent?.title ?? route.params.fallbackTitle
   const amount =
-    commitment?.amount ??
+    (commitment?.remainingAmount !== undefined
+      ? Math.abs(commitment.remainingAmount)
+      : commitment?.amount) ??
     (fallbackSummary?.remainingAmount !== undefined
       ? Math.abs(fallbackSummary.remainingAmount)
       : fallbackEvent !== null
         ? Math.abs(fallbackEvent.amount)
         : route.params.fallbackAmount)
   const dateISO =
-    commitment?.scheduledDateISO ?? fallbackEvent?.scheduledDateISO ?? route.params.fallbackDateISO
+    commitment?.scheduledDateISO ??
+    snapshot?.remainingExpectedDateISO ??
+    fallbackEvent?.scheduledDateISO ??
+    route.params.fallbackDateISO
+  const source = alreadyIncluded
+    ? undefined
+    : vehiclePaymentSource(state, route.params.occurrenceKey, amount, operating)
 
   const handleConfirm = () => {
     if (!payable) return
-    toggleOccurrencePaid(route.params.occurrenceKey, true, !alreadyIncluded)
+    const result = toggleOccurrencePaid(
+      route.params.occurrenceKey,
+      true,
+      !alreadyIncluded,
+      undefined,
+      source,
+    )
+    if (!result.ok) {
+      setError(result.error)
+      return
+    }
     hapticNotification('success')
     navigation.goBack()
   }
@@ -118,10 +145,28 @@ export function MarcarPagoSheet({
           <>
             <ToggleSwitch
               value={alreadyIncluded}
-              onValueChange={setAlreadyIncluded}
+              onValueChange={(value) => {
+                setAlreadyIncluded(value)
+                setError(undefined)
+              }}
               label="El pago ya está incluido en mi saldo real"
               accessibilityLabel="El pago ya está incluido en mi saldo real"
             />
+            {source ? (
+              <VehiclePaymentSource
+                source={source}
+                operating={operating}
+                onChange={(value) => {
+                  setOperating(value)
+                  setError(undefined)
+                }}
+              />
+            ) : null}
+            {error ? (
+              <Text color={colors.error} fontSize={typography.bodySm.fontSize}>
+                {error}
+              </Text>
+            ) : null}
             <Text
               color={colors.onSurfaceVariant}
               fontSize={typography.bodySm.fontSize}
@@ -129,7 +174,7 @@ export function MarcarPagoSheet({
             >
               {alreadyIncluded
                 ? `Solo historial. Registraremos ${formatCOP(amount)} sin cambiar tu saldo.`
-                : `Se descontarán ${formatCOP(amount)} de «${pocketName(state, commitment?.pocketId ?? fallbackEvent?.pocketId ?? OPERATING_POCKET_ID)}» al confirmar.`}
+                : `Se descontarán ${formatCOP(amount)} de «${pocketName(state, source?.pocketId ?? snapshot?.pocketId ?? commitment?.pocketId ?? fallbackEvent?.pocketId ?? OPERATING_POCKET_ID)}» al confirmar.`}
             </Text>
           </>
         ) : (

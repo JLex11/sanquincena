@@ -1,6 +1,6 @@
 import { addDaysISO, daysBetweenISO } from './format'
+import { type ResolvedPayCycle, resolvePayCycle } from './payCycle'
 import { deleteRuleFromState } from './ruleLifecycle'
-import { nextRuleOccurrence, ruleOccurrenceDatesBetween } from './ruleSchedule'
 import type {
   FinancialState,
   LedgerEntry,
@@ -11,6 +11,7 @@ import type {
 } from './types'
 import { sanitizeVehicleDocuments } from './vehicleDocuments'
 import { isVehicleDocumentKind, VEHICLE_EXPENSE_KIND_LABELS } from './vehiclePresets'
+import { buildSavingsItems, isProgrammedExpense, vehicleDues } from './vehicleSavings'
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 
@@ -163,6 +164,8 @@ export interface VehicleDue {
 }
 
 export interface VehicleYearHit {
+  ruleId: string
+  occurrenceDateISO: string
   expenseKind: VehicleExpenseKind
   label: string
   amount: number
@@ -192,13 +195,37 @@ const MONTH_LABELS = [
   'Dic',
 ] as const
 
+export interface VehicleSavingsItem extends VehicleDue {
+  goalId?: string
+  targetDateISO: string
+  saved: number
+  remaining: number
+  paydaysRemaining: number
+  nextContribution: number
+  immediate: number
+  monthRemaining: number
+}
+
+export interface VehicleSavingsPlan {
+  items: VehicleSavingsItem[]
+  nextPaydayISO: string
+  estimated: boolean
+  nextContribution: number
+  immediate: number
+  monthRemaining: number
+  monthlyBudget: number
+  budgetItems: { ruleId: string; title: string; amount: number }[]
+  paydays: string[]
+}
+
 export interface VehicleSummary {
+  savingsPlan: VehicleSavingsPlan
   vehicle: Vehicle
   /** Unpaid document obligations (SOAT, tecno, impuesto), soonest first. */
   documentDues: VehicleDue[]
-  /** Next 12 months of document dues bucketed by month (the year strip). */
+  /** Scheduled payments grouped by effective month, including one-off service. */
   yearStrip: VehicleYearMonth[]
-  /** What to set aside each month so annual payments never surprise. */
+  /** Average recurring ownership cost, independent of outstanding savings. */
   monthlyProvision: number
   spentThisMonth: number
   spentLast12Months: number
@@ -226,6 +253,10 @@ function monthlyFactor(frequency: MovementRule['frequency']): number {
 }
 
 export interface VehicleSummaryInput {
+  cycle?: ResolvedPayCycle
+  pockets?: FinancialState['pockets']
+  goals?: FinancialState['goals']
+  paidOccurrenceSnapshots?: FinancialState['paidOccurrenceSnapshots']
   vehicle: Vehicle
   rules: readonly MovementRule[]
   ledger?: readonly LedgerEntry[]
@@ -238,72 +269,31 @@ export interface VehicleSummaryInput {
 export function buildVehicleSummary(input: VehicleSummaryInput): VehicleSummary {
   const { vehicle, todayISO } = input
   const rules = vehicleRules(input.rules, vehicle.id).filter((rule) => rule.active)
-  const paidKeys = input.paidOccurrenceKeys ?? {}
-  const exceptions = input.exceptions ?? {}
-
-  const documentDues: VehicleDue[] = []
-  for (const rule of rules) {
-    if (!isVehicleDocumentKind(rule.vehicleExpenseKind)) continue
-    const keyFor = (dateISO: string) => `${rule.id}:${dateISO}`
-    const remainingFor = (dateISO: string) =>
-      Math.max(
-        0,
-        rule.amount -
-          (input.paidOccurrencePartials?.[keyFor(dateISO)] ?? []).reduce(
-            (sum, partial) => sum + partial.amount,
-            0,
-          ),
-      )
-    const makeDue = (
-      amount: number,
-      effectiveISO: string,
-      occurrenceDateISO: string,
-    ): VehicleDue => ({
+  const cycle = input.cycle ?? resolvePayCycle(input, undefined, todayISO)
+  const groups = rules.filter(isProgrammedExpense).map((rule) => vehicleDues(input, rule))
+  const upcoming = groups.flatMap((group) => group.slice(0, 1))
+  const documentDues = upcoming
+    .filter((d) => isVehicleDocumentKind(d.expenseKind))
+    .sort((a, b) => a.daysUntil - b.daysUntil)
+  const items = buildSavingsItems(input, upcoming, cycle)
+  const budgetItems = rules
+    .filter((r) => !isProgrammedExpense(r))
+    .map((rule) => ({
       ruleId: rule.id,
-      occurrenceDateISO,
       title: rule.title,
-      expenseKind: rule.vehicleExpenseKind,
-      amount,
-      dueDateISO: effectiveISO,
-      daysUntil: daysBetweenISO(todayISO, effectiveISO),
-      overdue: effectiveISO < todayISO,
-    })
-    let due: VehicleDue | undefined
-    // Only the most recent past occurrence can be the live obligation: an
-    // exception can skip it or move its effective date (same resolution the
-    // projection applies). Older unpaid occurrences are superseded by paying
-    // the current one.
-    const pastDates = ruleOccurrenceDatesBetween(rule, rule.startDateISO, addDaysISO(todayISO, -1))
-    const lastPast = pastDates[pastDates.length - 1]
-    if (lastPast !== undefined) {
-      const exception = exceptions[keyFor(lastPast)]
-      const remaining = remainingFor(lastPast)
-      if (exception?.skipped !== true && paidKeys[keyFor(lastPast)] !== true && remaining > 0) {
-        due = makeDue(remaining, exception?.overrideDateISO ?? lastPast, lastPast)
-      }
-    }
-    let cursorISO = todayISO
-    for (let attempt = 0; attempt < 24 && due === undefined; attempt += 1) {
-      const next = nextRuleOccurrence(rule, cursorISO)
-      if (next === undefined) break
-      const exception = exceptions[keyFor(next)]
-      if (exception?.skipped === true || paidKeys[keyFor(next)] === true) {
-        cursorISO = addDaysISO(next, 1)
-        continue
-      }
-      const remaining = remainingFor(next)
-      if (remaining <= 0) {
-        cursorISO = addDaysISO(next, 1)
-        continue
-      }
-      due = makeDue(remaining, exception?.overrideDateISO ?? next, next)
-    }
-    if (due !== undefined) documentDues.push(due)
+      amount: Math.round(rule.amount * monthlyFactor(rule.frequency)),
+    }))
+  const savingsPlan: VehicleSavingsPlan = {
+    items,
+    budgetItems,
+    paydays: cycle.upcomingPaydaysISO,
+    nextPaydayISO: cycle.nextPaydayISO,
+    estimated: cycle.source === 'estimated',
+    monthlyBudget: budgetItems.reduce((sum, r) => sum + r.amount, 0),
+    nextContribution: items.reduce((sum, r) => sum + r.nextContribution, 0),
+    immediate: items.reduce((sum, r) => sum + r.immediate, 0),
+    monthRemaining: items.reduce((sum, r) => sum + r.monthRemaining, 0),
   }
-  documentDues.sort((a, b) => {
-    if (a.overdue !== b.overdue) return a.overdue ? -1 : 1
-    return a.dueDateISO < b.dueDateISO ? -1 : a.dueDateISO > b.dueDateISO ? 1 : 0
-  })
 
   // Year strip: the next twelve months bucketed by document due month.
   const stripMonths: Array<{ year: number; month: number }> = []
@@ -320,42 +310,22 @@ export function buildVehicleSummary(input: VehicleSummaryInput): VehicleSummary 
     }
   }
   const hitsByMonth = new Map<string, VehicleYearHit[]>()
-  for (const rule of rules) {
-    if (!isVehicleDocumentKind(rule.vehicleExpenseKind)) continue
-    const kind = rule.vehicleExpenseKind
-    // Window starts a year back so an occurrence already past but moved by
-    // exception into the future still lands in its effective month below.
-    for (const dateISO of ruleOccurrenceDatesBetween(
-      rule,
-      addDaysISO(todayISO, -370),
-      addDaysISO(todayISO, 366),
-    )) {
-      const key = `${rule.id}:${dateISO}`
-      const exception = exceptions[key]
-      if (exception?.skipped === true || paidKeys[key] === true) continue
-      const remaining = Math.max(
-        0,
-        rule.amount -
-          (input.paidOccurrencePartials?.[key] ?? []).reduce(
-            (sum, partial) => sum + partial.amount,
-            0,
-          ),
-      )
-      if (remaining <= 0) continue
-      const effectiveISO = exception?.overrideDateISO ?? dateISO
-      if (effectiveISO < todayISO) continue
-      const monthISO = effectiveISO.slice(0, 7)
-      const bucket = hitsByMonth.get(monthISO)
-      const hit: VehicleYearHit = {
-        expenseKind: kind,
-        label: VEHICLE_EXPENSE_KIND_LABELS[kind],
-        amount: remaining,
-        dateISO: effectiveISO,
-        day: Number(effectiveISO.slice(8, 10)),
-      }
-      if (bucket !== undefined) bucket.push(hit)
-      else hitsByMonth.set(monthISO, [hit])
+  for (const due of groups.flat()) {
+    if (due.overdue) continue
+    const kind = due.expenseKind ?? 'otro'
+    const monthISO = due.dueDateISO.slice(0, 7)
+    const hit: VehicleYearHit = {
+      ruleId: due.ruleId,
+      occurrenceDateISO: due.occurrenceDateISO,
+      expenseKind: kind,
+      label: isVehicleDocumentKind(kind) ? VEHICLE_EXPENSE_KIND_LABELS[kind] : due.title,
+      amount: due.amount,
+      dateISO: due.dueDateISO,
+      day: Number(due.dueDateISO.slice(8, 10)),
     }
+    const bucket = hitsByMonth.get(monthISO)
+    if (bucket) bucket.push(hit)
+    else hitsByMonth.set(monthISO, [hit])
   }
   const yearStrip: VehicleYearMonth[] = stripMonths.map(({ year, month }) => {
     const monthISO = `${year}-${String(month).padStart(2, '0')}`
@@ -388,6 +358,7 @@ export function buildVehicleSummary(input: VehicleSummaryInput): VehicleSummary 
 
   return {
     vehicle,
+    savingsPlan,
     documentDues,
     yearStrip,
     monthlyProvision,

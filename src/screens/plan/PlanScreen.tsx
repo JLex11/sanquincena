@@ -577,9 +577,11 @@ function GoalsCard({ onCreate, onOpen }: { onCreate: () => void; onOpen: () => v
                 lineHeight={typography.bodySm.lineHeight}
               >
                 {formatCOP(progress.saved)} de {formatCOP(progress.target)}
-                {progress.requiredPerPayday !== null && progress.remaining > 0
-                  ? ` · aparta ${formatCOP(progress.requiredPerPayday)} por pago`
-                  : ''}
+                {progress.vehicleAdvice
+                  ? ` · ${progress.vehicleAdvice}`
+                  : progress.requiredPerPayday !== null && progress.remaining > 0
+                    ? ` · aparta ${formatCOP(progress.requiredPerPayday)} por pago`
+                    : ''}
               </Text>
             </View>
           ))}
