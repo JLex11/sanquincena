@@ -27,7 +27,10 @@ steps:
   - await: { visible: { text: "Escribe el nombre de esta deuda." } }
   - await: { idle: true }
   - echo: Editar campo para validar el paso
-  - type: { into: { text: "Nombre *", role: TextField }, text: Prueba }
+  # En API 35 la inyección tecla a tecla reordena «Prueba» al actualizar la tarjeta.
+  - tap: { text: "Nombre *", role: TextField }
+  - tool: paste
+    args: { text: Prueba }
   - await: { visible: { text: "Prueba" } }
   - await: { idle: true }
   - echo: Avanzar a saldo y costo
@@ -37,13 +40,8 @@ steps:
   - await: { idle: true }
   - run: fragments/deuda-estimacion.yaml
   - run: fragments/deuda-dias.yaml
-  - echo: Intentar cerrar el borrador
+  - echo: Cerrar sin guardar vuelve directamente a Deudas
   - tap:
       id: com.sanquincena:id/sheet-close
-  - await: { visible: { text: "¿Descartar cambios?" } }
-  - await: { idle: true }
-  - echo: Descartar sin guardar
-  - tap:
-      text: Descartar
   - await: { visible: { text: "Agregar otra deuda" } }
   - await: { idle: true }

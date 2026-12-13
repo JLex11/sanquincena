@@ -14,18 +14,39 @@ steps:
     args:
       text: A
       clear: true
+  - echo: Cancelar Atrás volviendo al borde debe mantener el teclado y el formulario.
+  - tool: gesture-custom
+    args:
+      events:
+        - { type: Down, x: 0, y: 0.4 }
+        - { type: Move, x: 0.26, y: 0.4, delayMs: 390 }
+        - { type: Move, x: 0.002, y: 0.4, delayMs: 420 }
+        - { type: Up, x: 0.002, y: 0.4, delayMs: 60 }
+      interpolate: 16
+  - await: { visible: { text: 'Nuevo movimiento' } }
   # Gesto predictivo desde el borde con el teclado abierto: lo absorbe el IME
   # (esconde el teclado) y el sheet sigue abierto, sin prompt de descarte.
   - swipe: { from: { x: 0, y: 0.4 }, by: { x: 0.45 }, duration: 700 }
-  - await: { hidden: { text: '¿Descartar cambios?' }, timeout: 10000 }
   - await: { visible: { text: 'Nuevo movimiento' } }
-  # Segundo gesto, ya sin teclado: la protección de descarte intercepta.
+  # Segundo gesto desde el borde, ya sin teclado, vuelve a las plantillas.
   - swipe: { from: { x: 0, y: 0.4 }, by: { x: 0.45 }, duration: 700 }
-  - await: { visible: { text: '¿Descartar cambios?' } }
-  - tap: { text: 'Seguir editando' }
-  - await: { hidden: { text: '¿Descartar cambios?' } }
-  - tap: { text: 'Cerrar' }
-  - await: { visible: { text: '¿Descartar cambios?' } }
-  - tap: { text: 'Descartar' }
+  - await: { visible: { text: '¿Qué vas a registrar?' } }
   - await: { idle: true }
-  - await: { visible: { text: 'Hoy' } }
+  - tap: { text: 'Otro movimiento' }
+  - await: { visible: { text: 'Recuperar borrador' } }
+  - await: { idle: true }
+  - await: { visible: { text: 'Ej. Arriendo o salario' } }
+  - tap: { text: 'Recuperar borrador' }
+  - await: { hidden: { text: 'Ej. Arriendo o salario' } }
+  - tap: { text: 'Volver a las plantillas' }
+  - await: { visible: { text: '¿Qué vas a registrar?' } }
+  - await: { idle: true }
+  - tap: { text: 'Otro movimiento' }
+  - await: { visible: { text: 'Recuperar borrador' } }
+  - await: { idle: true }
+  - tap: { text: 'Descartar' }
+  - await: { hidden: { text: 'Recuperar borrador' } }
+  - await: { visible: { text: 'Ej. Arriendo o salario' } }
+  - tap: { id: 'com.sanquincena:id/sheet-close' }
+  - await: { visible: { text: 'Lo que viene' } }
+  - await: { idle: true }

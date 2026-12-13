@@ -1,5 +1,5 @@
 import { Text, type TextInputRef, View } from 'nitro-ui-renderer'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { MoneyInput, type MoneyInputHandle } from '../../components/MoneyInput'
 import {
   AdvancedOptions,
@@ -17,7 +17,6 @@ import {
   sanitizeDayInput,
   TextField,
   ToggleSwitch,
-  useDiscardGuard,
 } from '../../components/ui'
 import { previewCardPurchaseImpact } from '../../domain/cardPurchase'
 import type { MovementDraft } from '../../domain/chat/types'
@@ -48,6 +47,7 @@ import type {
 import { useFinancialActions, useFinancialState, useTodayISO } from '../../state/financialSelectors'
 import { useRecurrence } from '../../state/RecurrenceStore'
 import { useTheme } from '../../theme/tokens'
+import { useSheetBack, useSheetDraft } from '../useSheetDraft'
 import {
   FrequencyPicker,
   MovementCalendar,
@@ -100,13 +100,9 @@ const FREQUENCY_OPTIONS: ReadonlyArray<SelectOption<MovementFrequency>> = FREQUE
 
 export function MovimientoFormSheet({ navigation, route }: MovimientoFormSheetProps) {
   const [revision, reset] = useState(0)
+  const resetEditor = useCallback(() => reset((prev) => prev + 1), [])
   return (
-    <MovementEditor
-      key={revision}
-      route={route}
-      navigation={navigation}
-      onReset={() => reset((prev) => prev + 1)}
-    />
+    <MovementEditor key={revision} route={route} navigation={navigation} onReset={resetEditor} />
   )
 }
 
@@ -207,32 +203,67 @@ function MovementEditor({
     setShowTemplatePicker(false)
   }
 
-  const toTemplates = useRef(false)
-  const dirty =
-    !isTemplate &&
-    !showTemplatePicker &&
-    (title !== (initial?.title ?? '') || amount !== (initial?.amount ?? 0))
-  const exit = useCallback(() => {
-    if (toTemplates.current) onReset()
-    else navigation.goBack()
-  }, [navigation, onReset])
-  const { close: requestClose, prompt } = useDiscardGuard(dirty, exit)
-  const close = useCallback(
-    (back: boolean) => {
-      if (context !== 'form') return setContext('form')
-      toTemplates.current = back && pickerEnabled && !showTemplatePicker
-      requestClose()
+  const { recovery, clearDraft } = useSheetDraft(
+    `movement:${JSON.stringify([route.params?.ruleId, route.params?.recurrencePatternKey, draft])}`,
+    {
+      title,
+      amount,
+      kind,
+      frequency,
+      pocketId,
+      paymentStatus,
+      selectedCardId,
+      installmentsText,
+      interestFree,
+      start,
+      end,
+      day,
+      semimonthlyDayA,
+      semimonthlyDayB,
+      dayEditedManually,
+      startEditedManually,
+      category,
+      patternKey: acceptedPatternKeyRef.current,
     },
-    [context, pickerEnabled, showTemplatePicker, requestClose],
+    (saved) => {
+      setTitle(saved.title)
+      setAmount(saved.amount)
+      setKind(saved.kind)
+      setFrequency(saved.frequency)
+      const validPocket = pocketOptions.some((option) => option.id === saved.pocketId)
+      const validCard =
+        !saved.selectedCardId || creditCards.some((card) => card.id === saved.selectedCardId)
+      if (validPocket) setPocketId(saved.pocketId)
+      setPaymentStatus(saved.paymentStatus)
+      setSelectedCardId(validCard ? saved.selectedCardId : undefined)
+      setInstallmentsText(saved.installmentsText)
+      setInterestFree(saved.interestFree)
+      setStart(saved.start)
+      setEnd(saved.end)
+      setDay(saved.day)
+      setSemimonthlyDayA(saved.semimonthlyDayA)
+      setSemimonthlyDayB(saved.semimonthlyDayB)
+      setDayEditedManually(saved.dayEditedManually)
+      setStartEditedManually(saved.startEditedManually)
+      setCategory(saved.category)
+      acceptedPatternKeyRef.current = saved.patternKey
+      setErrors(
+        validCard && validPocket
+          ? {}
+          : {
+              amount:
+                'El medio de pago del borrador ya no está disponible. Revisa el actual antes de guardar.',
+            },
+      )
+    },
   )
-  useLayoutEffect(() => {
-    navigation.setOptions({
-      onAndroidBackPress: showTemplatePicker ? undefined : () => close(true),
-      onSheetDismissAttempt: dirty || context !== 'form' ? () => close(false) : undefined,
-    })
-    return () =>
-      navigation.setOptions({ onAndroidBackPress: undefined, onSheetDismissAttempt: undefined })
-  }, [context, navigation, close, dirty, showTemplatePicker])
+  const leaveSubview = useCallback(() => {
+    if (context !== 'form') setContext('form')
+    else setConfirmDelete(false)
+  }, [context])
+  const dismissSubview = context !== 'form' || confirmDelete ? leaveSubview : undefined
+  const back = dismissSubview ?? (pickerEnabled && !showTemplatePicker ? onReset : undefined)
+  const close = useSheetBack(navigation, back, dismissSubview)
 
   const { draftFor, accept } = useRecurrence({ enabled: false })
   const hasMatchingRecurringRule = useMemo(
@@ -498,6 +529,7 @@ function MovementEditor({
         return
       }
       hapticNotification('success')
+      clearDraft()
       navigation.goBack()
       return
     }
@@ -544,6 +576,7 @@ function MovementEditor({
       accept(acceptedPatternKeyRef.current, savedRule.id)
     }
     hapticNotification('success')
+    clearDraft()
     navigation.goBack()
   }
 
@@ -603,8 +636,8 @@ function MovementEditor({
                     ? 'Bolsillo'
                     : 'Elegir fecha'
       }
-      onClose={() => close(false)}
-      footerPlacement={prompt ? 'fixed' : 'inline'}
+      recovery={!showTemplatePicker && !isTemplate && !dismissSubview ? recovery : null}
+      onClose={close}
       leftAction={
         !showTemplatePicker && context !== 'form' ? (
           <SheetBackButton label="Volver al movimiento" onPress={() => setContext('form')} />
@@ -612,31 +645,27 @@ function MovementEditor({
       }
       rightAction={
         !showTemplatePicker && context === 'form' && pickerEnabled ? (
-          <SheetBackButton label="Volver a las plantillas" onPress={() => close(true)} />
+          <SheetBackButton label="Volver a las plantillas" onPress={onReset} />
         ) : undefined
       }
       footer={
-        context === 'form' && !showTemplatePicker && !isTemplate
-          ? (prompt ?? (
-              <View layout={{ gap: spacing.sm }}>
-                <Button
-                  title={
-                    existing ? 'Guardar cambios' : isCardPurchase ? 'Guardar compra' : 'Guardar'
-                  }
-                  accessibilityLabel={
-                    existing
-                      ? 'Guardar cambios'
-                      : isCardPurchase
-                        ? 'Guardar compra en tarjeta'
-                        : 'Guardar movimiento'
-                  }
-                  variant="primary"
-                  fullWidth
-                  onPress={save}
-                />
-              </View>
-            ))
-          : undefined
+        context === 'form' && !showTemplatePicker && !isTemplate ? (
+          <View layout={{ gap: spacing.sm }}>
+            <Button
+              title={existing ? 'Guardar cambios' : isCardPurchase ? 'Guardar compra' : 'Guardar'}
+              accessibilityLabel={
+                existing
+                  ? 'Guardar cambios'
+                  : isCardPurchase
+                    ? 'Guardar compra en tarjeta'
+                    : 'Guardar movimiento'
+              }
+              variant="primary"
+              fullWidth
+              onPress={save}
+            />
+          </View>
+        ) : undefined
       }
     >
       {showTemplatePicker ? (
@@ -1131,6 +1160,7 @@ function MovementEditor({
                           if (savingRef.current) return
                           savingRef.current = true
                           deleteRule(existing.id)
+                          clearDraft()
                           navigation.goBack()
                         }}
                       />

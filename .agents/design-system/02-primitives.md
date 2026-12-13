@@ -385,9 +385,9 @@
 ### Formularios y pasos
 
 - `FormChapter` recibe solo `title`, sin numeración. Agrupa campos consecutivos sin crear una pantalla por sección.
-- `useDiscardGuard(dirty, onClose, busy?)` devuelve `close` y `prompt`. El llamante sustituye las acciones del pie por el aviso mientras se decide. `useDraftDismiss` enlaza las salidas nativas con la misma decisión y da prioridad al calendario o selector activo.
+- En sheets, `useSheetDraft(key, values, restore)` conserva los campos editados al desmontar, solo en memoria del proceso. Usa una clave estable por formulario y entidad. Pasa `recovery` al layout para ofrecer «Recuperar borrador» y «Descartar» al volver. Llama a `clearDraft()` tras guardar o eliminar. La recuperación solo actualiza campos locales. Reserva `useSheetBack` para navegación interna u operaciones en curso. El aviso de `useDiscardGuard` queda en el onboarding de pantalla completa.
 - `DangerAction` recibe `title`, `onConfirm` y `disabled?`. Sitúalo al final de la zona afectada. Solo el segundo toque confirma.
-- `SheetStepper` recibe `pages` con título y contenido, `dirty`, `validate(index)`, `onClose`, `saveLabel`, `onSave` y una `subview` opcional. Usa índices desde cero. Al guardar vuelve a validar en orden. Si falla el guardado, devuelve el índice que debe revisarse. `StepPage` anima la entrada vertical y conserva los campos montados. Con `fitToContent`, Prestaciones comparte un solo `ScrollView` y mide únicamente el paso activo. En altura fija, cada paso conserva su desplazamiento.
+- `SheetStepper` recibe `pages` con título y contenido, `recovery` opcional, `validate(index)`, `onClose`, `saveLabel`, `onSave` y una `subview` opcional. Usa índices desde cero. Al guardar vuelve a validar en orden. Si falla el guardado, devuelve el índice que debe revisarse. `StepPage` anima la entrada vertical y conserva los campos montados. Con `fitToContent`, Prestaciones comparte un solo `ScrollView` y mide únicamente el paso activo. En altura fija, cada paso conserva su desplazamiento.
 - `MoneyInput.onEmptyChange` distingue un campo vacío de un cero escrito aunque ambos representen el mismo importe.
 - `MoneyInput.accessibilityLabel` permite aclarar el propósito del monto en el lector de pantalla. Si se omite, usa la etiqueta visible.
 
@@ -412,6 +412,7 @@
 | `fitToContent` | `boolean` (default `true`: el sheet nativo se ajusta al contenido) |
 | `remeasureKey` | `string` — disparador explícito de re-medida del detent |
 | `stepPages` | `SheetStepper` mide la página activa cuando `fitToContent` está habilitado (Prestaciones). Una vista de desplazamiento por página. En las inactivas, `flex: 0` anula el 1 que trae el SDK. |
+| `recovery` | Acciones opcionales de recuperación al inicio del contenido desplazable. Ocultarlas en las subvistas. |
 | `children` | `ReactNode` — **requerido** |
 
 **Props clave — `SheetHeader`**: `title` (requerida), `subtitle?`, `onClose?`, `closeLabel` (def. `'Cerrar'`), `showGrabber` (def. `false`), `respectSafeAreaTop` (def. **`true`**), `leftAction?`, `rightAction?`, `layout?`, `ref?`.

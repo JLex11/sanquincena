@@ -2,7 +2,7 @@
 
 ### 2.3 Componentes
 
-Formularios en `src/components/ui/` — `FormActions.tsx` (capítulos, descarte, confirmación), `SheetStepper.tsx` (pasos y transiciones) y `SheetFormLayout.tsx` (scroll y pie). `src/screens/useDraftDismiss.ts` coordina las salidas nativas. `FormChapter` muestra únicamente el título. La procedencia de una lectura se conserva internamente.
+Formularios en `src/components/ui/` — `FormActions.tsx` (capítulos y confirmaciones), `SheetStepper.tsx` (pasos y transiciones) y `SheetFormLayout.tsx` (recuperación, scroll y pie). `src/screens/useSheetDraft.tsx` separa la navegación interna de la recuperación voluntaria. `src/state/sheetDrafts.ts` conserva borradores por entidad en memoria hasta guardar, descartar, reemplazar los datos o terminar el proceso. `FormChapter` muestra únicamente el título. La procedencia de una lectura se conserva internamente.
 
 | Ruta                                         | Rol                                                                                                                                                                                                                                                     |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

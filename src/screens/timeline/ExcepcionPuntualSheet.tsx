@@ -25,7 +25,7 @@ import type {
 import { useFinancialActions, useFinancialState, useTodayISO } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
 import { MovementCalendar, MovementDateField } from '../movements/MovementPickers'
-import { useDraftDismiss } from '../useDraftDismiss'
+import { useSheetBack, useSheetDraft } from '../useSheetDraft'
 
 export interface ExcepcionPuntualSheetProps {
   navigation?: StackNavigationProp<TimelineStackParamList, 'ExcepcionPuntualSheet'>
@@ -76,18 +76,24 @@ export function ExcepcionPuntualSheet({
   const [, setCalendarRevision] = useState(0)
 
   const returnToForm = useCallback(() => setContext('form'), [])
-  const dirty = Boolean(
-    rule &&
-      !isPaid &&
-      (titleText !== (existingException?.overrideTitle ?? rule.title) ||
-        amount !== (existingException?.overrideAmount ?? rule.amount) ||
-        dateText !== (existingException?.overrideDateISO ?? originalDateISO) ||
-        skipped !== Boolean(existingException?.skipped)),
-  )
-  const { close: handleClose, prompt } = useDraftDismiss(
-    navigation,
-    dirty,
-    context === 'calendar' ? returnToForm : undefined,
+  const calendarBack = context === 'calendar' ? returnToForm : undefined
+  const handleClose = useSheetBack(navigation, calendarBack, calendarBack)
+  const [recovered, setRecovered] = useState(false)
+  const { recovery, clearDraft } = useSheetDraft(
+    `exception:${exceptionKey}`,
+    { titleText, amount, dateText, skipped },
+    (saved) => {
+      setTitleText(saved.titleText)
+      setAmount(saved.amount)
+      setDateText(saved.dateText)
+      setSkipped(saved.skipped)
+      setAdvancedOpen(saved.dateText !== originalDateISO || saved.titleText !== rule?.title)
+      setRecovered(true)
+      setTitleError(undefined)
+      setAmountError(undefined)
+      setDateError(undefined)
+      setOperationError(undefined)
+    },
   )
   const restoresRule =
     existingException &&
@@ -134,6 +140,7 @@ export function ExcepcionPuntualSheet({
         setOperationError(result.error)
         return
       }
+      clearDraft()
       navigation.goBack()
       return
     }
@@ -153,8 +160,10 @@ export function ExcepcionPuntualSheet({
       setOperationError(result.error)
       return
     }
+    clearDraft()
     navigation.goBack()
   }, [
+    clearDraft,
     rule,
     titleText,
     dateText,
@@ -175,8 +184,9 @@ export function ExcepcionPuntualSheet({
       setOperationError(result.error)
       return
     }
+    clearDraft()
     navigation.goBack()
-  }, [removeOccurrenceException, exceptionKey, isPaid, navigation])
+  }, [clearDraft, removeOccurrenceException, exceptionKey, isPaid, navigation])
 
   if (!rule) {
     return (
@@ -211,65 +221,63 @@ export function ExcepcionPuntualSheet({
           ? undefined
           : `${rule.title} · ${formatSpanishDate(originalDateISO, 'short')}`
       }
-      onClose={() => (context === 'calendar' ? setContext('form') : handleClose())}
+      onClose={handleClose}
       leftAction={
         context === 'calendar' ? (
           <SheetBackButton label="Volver al movimiento" onPress={() => setContext('form')} />
         ) : undefined
       }
-      footerPlacement={prompt ? 'fixed' : 'inline'}
+      recovery={!isPaid && context === 'form' && recovery}
       footer={
-        context === 'calendar'
-          ? undefined
-          : (prompt ?? (
-              <View layout={{ gap: spacing.xs }}>
-                {restoresRule && !isPaid ? (
-                  <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
-                    Al guardar, volverás a usar los datos originales.
-                  </Text>
-                ) : null}
-                {operationError ? (
-                  <Text
-                    color={colors.error}
-                    fontSize={typography.bodySm.fontSize}
-                    lineHeight={typography.bodySm.lineHeight}
-                    fontWeight={typography.bodySm.fontWeight}
-                  >
-                    {operationError}
-                  </Text>
-                ) : null}
-                {isPaid ? (
-                  <Text
-                    color={colors.error}
-                    fontSize={typography.bodySm.fontSize}
-                    lineHeight={typography.bodySm.lineHeight}
-                    fontWeight={typography.bodySm.fontWeight}
-                  >
-                    Marca el movimiento como pendiente para poder editarlo.
-                  </Text>
-                ) : null}
-                <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
-                  {existingException ? (
-                    <Button
-                      title="Restaurar original"
-                      variant="secondary"
-                      layout={{ paddingHorizontal: spacing.sm }}
-                      disabled={isPaid}
-                      onPress={handleRestoreRule}
-                    />
-                  ) : (
-                    <Button title="Cancelar" variant="secondary" onPress={handleClose} />
-                  )}
-                  <Button
-                    title={skipped ? 'Omitir esta vez' : 'Guardar cambios'}
-                    variant="primary"
-                    layout={{ flex: 1, paddingHorizontal: spacing.sm }}
-                    disabled={isPaid}
-                    onPress={handleSave}
-                  />
-                </View>
-              </View>
-            ))
+        context === 'calendar' ? undefined : (
+          <View layout={{ gap: spacing.xs }}>
+            {restoresRule && !isPaid ? (
+              <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+                Al guardar, volverás a usar los datos originales.
+              </Text>
+            ) : null}
+            {operationError ? (
+              <Text
+                color={colors.error}
+                fontSize={typography.bodySm.fontSize}
+                lineHeight={typography.bodySm.lineHeight}
+                fontWeight={typography.bodySm.fontWeight}
+              >
+                {operationError}
+              </Text>
+            ) : null}
+            {isPaid ? (
+              <Text
+                color={colors.error}
+                fontSize={typography.bodySm.fontSize}
+                lineHeight={typography.bodySm.lineHeight}
+                fontWeight={typography.bodySm.fontWeight}
+              >
+                Marca el movimiento como pendiente para poder editarlo.
+              </Text>
+            ) : null}
+            <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+              {existingException ? (
+                <Button
+                  title="Restaurar original"
+                  variant="secondary"
+                  layout={{ paddingHorizontal: spacing.sm }}
+                  disabled={isPaid}
+                  onPress={handleRestoreRule}
+                />
+              ) : (
+                <Button title="Cancelar" variant="secondary" onPress={handleClose} />
+              )}
+              <Button
+                title={skipped ? 'Omitir esta vez' : 'Guardar cambios'}
+                variant="primary"
+                layout={{ flex: 1, paddingHorizontal: spacing.sm }}
+                disabled={isPaid}
+                onPress={handleSave}
+              />
+            </View>
+          </View>
+        )
       }
     >
       {context === 'calendar' ? (
@@ -337,6 +345,7 @@ export function ExcepcionPuntualSheet({
             />
 
             <AdvancedOptions
+              key={recovered ? 'recovered' : 'initial'}
               title="Fecha y nombre"
               defaultOpen={advancedOpen}
               openWhen={Boolean(dateError || titleError)}

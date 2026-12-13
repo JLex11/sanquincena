@@ -17,7 +17,7 @@ import { useFinancialState, useTodayISO } from '../../state/financialSelectors'
 import { usePayrollView } from '../../state/payrollSelectors'
 import { useTheme } from '../../theme/tokens'
 import { MovementCalendar, MovementDateField } from '../movements/MovementPickers'
-import { useDraftDismiss } from '../useDraftDismiss'
+import { useSheetBack } from '../useSheetDraft'
 
 function Row({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
   const { colors, fonts, spacing, typography } = useTheme()
@@ -65,7 +65,8 @@ export function LiquidacionSheet() {
   const [includePending, setIncludePending] = useState(false)
   const [pendingDays, setPendingDays] = useState(0)
   const closeCalendar = useCallback(() => setCalendarOpen(false), [])
-  const { close } = useDraftDismiss(navigation, false, calendarOpen ? closeCalendar : undefined)
+  const back = calendarOpen ? closeCalendar : undefined
+  const close = useSheetBack(navigation, back, back)
 
   if (!view.isConfigured || !view.profile) {
     return (

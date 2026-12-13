@@ -11,6 +11,5 @@ steps:
       clear: true
   - assert: { visible: { text: '45.000' } }
   - tap: { text: 'Cerrar' }
-  - await: { visible: { text: '¿Descartar cambios?' } }
-  - tap: { text: 'Descartar' }
-  - await: { visible: { text: 'Hoy' } }
+  - await: { visible: { text: 'Lo que viene' } }
+  - await: { idle: true }

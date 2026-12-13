@@ -16,7 +16,7 @@ import { useActiveVehicle, useFinancialActions, useTodayISO } from '../../state/
 import { deletePocketQrFile, pickPocketQrFileName } from '../../state/pocketQrFiles'
 import { useTheme } from '../../theme/tokens'
 import { MovementCalendar, MovementDateField } from '../movements/MovementPickers'
-import { useDraftDismiss } from '../useDraftDismiss'
+import { useSheetBack, useSheetDraft } from '../useSheetDraft'
 import { useVehiclePhotoImageState } from './useVehiclePhotoImage'
 
 type CalendarField = 'purchase' | 'license'
@@ -62,9 +62,7 @@ export function MotoFormSheet() {
   photoFileNameRef.current = photoFileName
   const existingPhotoRef = useRef(existing?.photoFileName)
 
-  // Deletes a newly picked photo that was never saved. Runs on explicit
-  // cancel, on sheet dismiss attempts (swipe/back) and on unmount; the
-  // saved flag keeps a successful save from deleting the persisted file.
+  // Temporary photos are deleted on unmount and cannot be recovered with the text fields.
   const discardTransientPhoto = useCallback(() => {
     if (savedRef.current) return
     const transient = photoFileNameRef.current
@@ -73,24 +71,37 @@ export function MotoFormSheet() {
     }
   }, [])
 
-  const draft = JSON.stringify([
-    alias,
-    brand,
-    model,
-    yearText,
-    plate,
-    engineCcText,
-    currentKmText,
-    color,
-    purchaseDate,
-    licenseExpiry,
-    photoFileName,
-  ])
-  const initial = useRef(draft)
-  const { close, prompt } = useDraftDismiss(
-    navigation,
-    draft !== initial.current,
-    inCalendar ? () => setCalendarField(null) : undefined,
+  const returnToForm = useCallback(() => setCalendarField(null), [])
+  const calendarBack = inCalendar ? returnToForm : undefined
+  const close = useSheetBack(navigation, calendarBack, calendarBack)
+  const { recovery, clearDraft } = useSheetDraft(
+    `vehicle:${existing?.id ?? 'new'}`,
+    {
+      alias,
+      brand,
+      model,
+      yearText,
+      plate,
+      engineCcText,
+      currentKmText,
+      color,
+      purchaseDate,
+      licenseExpiry,
+    },
+    (saved) => {
+      setAlias(saved.alias)
+      setBrand(saved.brand)
+      setModel(saved.model)
+      setYearText(saved.yearText)
+      setPlate(saved.plate)
+      setEngineCcText(saved.engineCcText)
+      setCurrentKmText(saved.currentKmText)
+      setColor(saved.color)
+      setPurchaseDate(saved.purchaseDate)
+      setLicenseExpiry(saved.licenseExpiry)
+      setKmError(null)
+      setError(null)
+    },
   )
   useEffect(() => () => discardTransientPhoto(), [discardTransientPhoto])
 
@@ -207,6 +218,7 @@ export function MotoFormSheet() {
       void deletePocketQrFile(existing.photoFileName)
     }
     savedRef.current = true
+    clearDraft()
     navigation.goBack()
   }
 
@@ -225,34 +237,25 @@ export function MotoFormSheet() {
             : 'Cuéntanos lo básico de tu moto y luego agrega sus gastos.'
       }
       onClose={close}
-      footerPlacement={prompt ? 'fixed' : 'inline'}
+      recovery={!inCalendar && recovery}
       leftAction={
-        inCalendar ? (
-          <SheetBackButton label="Volver a la moto" onPress={() => setCalendarField(null)} />
-        ) : undefined
+        inCalendar ? <SheetBackButton label="Volver a la moto" onPress={returnToForm} /> : undefined
       }
       footer={
-        inCalendar
-          ? undefined
-          : (prompt ?? (
-              <View layout={{ gap: spacing.sm }}>
-                <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
-                  <Button
-                    title="Cancelar"
-                    variant="secondary"
-                    layout={{ flex: 1 }}
-                    onPress={close}
-                  />
-                  <Button
-                    title={existing !== undefined ? 'Guardar cambios' : 'Guardar'}
-                    variant="primary"
-                    layout={{ flex: 1 }}
-                    onPress={handleSave}
-                    disabled={pickingPhoto}
-                  />
-                </View>
-              </View>
-            ))
+        inCalendar ? undefined : (
+          <View layout={{ gap: spacing.sm }}>
+            <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+              <Button title="Cancelar" variant="secondary" layout={{ flex: 1 }} onPress={close} />
+              <Button
+                title={existing !== undefined ? 'Guardar cambios' : 'Guardar'}
+                variant="primary"
+                layout={{ flex: 1 }}
+                onPress={handleSave}
+                disabled={pickingPhoto}
+              />
+            </View>
+          </View>
+        )
       }
     >
       {inCalendar ? (

@@ -19,7 +19,7 @@ import {
   useVehicleSummary,
 } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
-import { useDraftDismiss } from '../useDraftDismiss'
+import { useSheetDraft } from '../useSheetDraft'
 import { SavingsLeadField, validLeadDays } from './SavingsLeadField'
 
 interface SavingsDraft {
@@ -102,7 +102,7 @@ export function MotoAhorroSheet() {
   const [changes, setChanges] = useState<Record<string, Partial<SavingsDraft>>>({})
   const [error, setError] = useState('')
   const submitting = useRef(false)
-  const { close, prompt } = useDraftDismiss(navigation, Object.keys(changes).length > 0)
+  const close = () => navigation.goBack()
   const plan = summary?.savingsPlan
   const source = operatingPocket(state)
   const configure = mode === 'configure'
@@ -129,6 +129,14 @@ export function MotoAhorroSheet() {
       }
       return { item, draft }
     })
+  const { recovery, clearDraft } = useSheetDraft(
+    `vehicle-savings:${summary?.vehicle.id}:${mode}:${ruleId ?? 'all'}`,
+    { changes },
+    (saved) => {
+      setChanges(saved.changes)
+      setError('')
+    },
+  )
   const selected = rows.filter(({ draft }) => draft.selected)
   const total = selected.reduce((sum, { draft }) => sum + draft.amount, 0)
   const editing = configure && !!rows[0]?.item.goalId
@@ -162,6 +170,7 @@ export function MotoAhorroSheet() {
       return
     }
     hapticNotification('success')
+    clearDraft()
     navigation.goBack()
   }
 
@@ -186,10 +195,9 @@ export function MotoAhorroSheet() {
               : 'Cada gasto tiene su propia fecha objetivo.'
       }
       onClose={close}
-      footerPlacement={prompt ? 'fixed' : 'inline'}
+      recovery={rows.length > 0 && recovery}
       footer={
-        prompt ??
-        (mode === 'calculation' || !rows.length ? (
+        mode === 'calculation' || !rows.length ? (
           <Button title="Cerrar" variant="secondary" onPress={close} />
         ) : (
           <View layout={{ gap: spacing.sm }}>
@@ -228,7 +236,7 @@ export function MotoAhorroSheet() {
               disabled={invalid}
             />
           </View>
-        ))
+        )
       }
     >
       <View layout={{ gap: spacing.md }}>

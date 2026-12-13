@@ -29,6 +29,7 @@ import type {
 } from '../../navigation/types'
 import { useFinancialActions, useFinancialState, useTodayISO } from '../../state/financialSelectors'
 import { hairlineBorderLayout, hairlineBorderStyle, useTheme } from '../../theme/tokens'
+import { useSheetDraft } from '../useSheetDraft'
 import { DebtCard } from './DebtCard'
 
 export interface DeudaFormSheetProps {
@@ -126,19 +127,34 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
     existing ? String(existing.paymentDay) : '28',
   )
   const [errors, setErrors] = useState<FormErrors>({})
-  const snapshot = JSON.stringify([
-    name,
-    kind,
-    colorPresetId,
-    paymentStrategy,
-    cardLast4Text,
-    balance,
-    monthlyPayment,
-    annualRateText,
-    cutoffDayText,
-    paymentDayText,
-  ])
-  const initial = useRef(snapshot)
+  const { recovery, clearDraft } = useSheetDraft(
+    debtId ? `deuda:editar:${debtId}` : `deuda:nueva:${JSON.stringify(prefill ?? {})}`,
+    {
+      name,
+      kind,
+      colorPresetId,
+      paymentStrategy,
+      cardLast4Text,
+      balance,
+      monthlyPayment,
+      annualRateText,
+      cutoffDayText,
+      paymentDayText,
+    },
+    (saved) => {
+      setName(saved.name)
+      setKind(saved.kind)
+      setColorPresetId(saved.colorPresetId)
+      setPaymentStrategy(saved.paymentStrategy)
+      setCardLast4Text(saved.cardLast4Text)
+      setBalance(saved.balance)
+      setMonthlyPayment(saved.monthlyPayment)
+      setAnnualRateText(saved.annualRateText)
+      setCutoffDayText(saved.cutoffDayText)
+      setPaymentDayText(saved.paymentDayText)
+      setErrors({})
+    },
+  )
   const refs = {
     name: useRef<TextInputRef | null>(null),
     cardLast4: useRef<TextInputRef | null>(null),
@@ -258,6 +274,7 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
         ? { cardLast4: trimmedLast4 }
         : {}),
     })
+    clearDraft()
     navigation.goBack()
   }
 
@@ -296,7 +313,7 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
   return (
     <SheetStepper
       title={existing ? 'Editar deuda' : 'Nueva deuda'}
-      dirty={initial.current !== snapshot}
+      recovery={recovery}
       onClose={() => navigation.goBack()}
       saveLabel={existing ? 'Guardar cambios' : 'Guardar deuda'}
       validate={validate}
@@ -594,6 +611,7 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
                     title="Eliminar deuda"
                     onConfirm={() => {
                       deleteDebt(existing.id)
+                      clearDraft()
                       navigation.goBack()
                     }}
                   />

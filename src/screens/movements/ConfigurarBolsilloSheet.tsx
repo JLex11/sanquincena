@@ -1,5 +1,5 @@
 import { Text, type TextInputRef, View } from 'nitro-ui-renderer'
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../assets/icons'
 import {
   Button,
@@ -34,6 +34,7 @@ import type {
 import { useFinancialActions, useFinancialState } from '../../state/financialSelectors'
 import { deletePocketQrFile } from '../../state/pocketQrFiles'
 import { useTheme } from '../../theme/tokens'
+import { useSheetBack, useSheetDraft } from '../useSheetDraft'
 import { PocketQrReceiveSection } from './PocketQrSection'
 
 const RATE_PRESETS = ['0', '8', '10', '12'] as const
@@ -88,7 +89,6 @@ export function ConfigurarBolsilloSheet({
   const [accountRefError, setAccountRefError] = useState('')
   const [saveError, setSaveError] = useState('')
   const [archiveError, setArchiveError] = useState('')
-  const [confirmDiscard, setConfirmDiscard] = useState(false)
   const [confirmArchive, setConfirmArchive] = useState(false)
   const [archiveBalanceTo, setArchiveBalanceTo] = useState<PocketId>(OPERATING_POCKET_ID)
   const [archiveRulesTo, setArchiveRulesTo] = useState<PocketId>(OPERATING_POCKET_ID)
@@ -132,25 +132,24 @@ export function ConfigurarBolsilloSheet({
     detail: `Saldo ${formatCOP(item.balance)}`,
   }))
 
-  const close = useCallback(() => {
-    if (confirmDiscard) setConfirmDiscard(false)
-    else if (confirmArchive) {
-      setConfirmArchive(false)
-      setArchiveError('')
-    } else if (dirty) setConfirmDiscard(true)
-    else navigation.goBack()
-  }, [confirmArchive, confirmDiscard, dirty, navigation])
-
-  const canDismiss = dirty || confirmDiscard || confirmArchive
-
-  useLayoutEffect(() => {
-    navigation.setOptions({
-      onAndroidBackPress: close,
-      onSheetDismissAttempt: canDismiss ? close : undefined,
-    })
-    return () =>
-      navigation.setOptions({ onAndroidBackPress: undefined, onSheetDismissAttempt: undefined })
-  }, [navigation, close, canDismiss])
+  const { recovery, clearDraft } = useSheetDraft(
+    `pocket:${pocketId ?? 'new'}`,
+    { name, rate, accountRef },
+    (saved) => {
+      setName(saved.name)
+      setRate(saved.rate)
+      setAccountRef(saved.accountRef)
+      setRateError('')
+      setAccountRefError('')
+      setSaveError('')
+    },
+  )
+  const cancelArchive = useCallback(() => {
+    setConfirmArchive(false)
+    setArchiveError('')
+  }, [])
+  const back = confirmArchive ? cancelArchive : undefined
+  const close = useSheetBack(navigation, back, back)
 
   const quickActions: ReadonlyArray<FieldQuickAction> = useMemo(
     () =>
@@ -218,6 +217,7 @@ export function ConfigurarBolsilloSheet({
       ) {
         void deletePocketQrFile(pocket.qrFileName)
       }
+      clearDraft()
       navigation.goBack()
     } catch {
       saving.current = false
@@ -255,6 +255,7 @@ export function ConfigurarBolsilloSheet({
         return
       }
       hapticNotification('success')
+      clearDraft()
       navigation.goBack()
     } catch {
       hapticNotification('error')
@@ -263,47 +264,22 @@ export function ConfigurarBolsilloSheet({
     }
   }
 
-  const title = confirmDiscard
-    ? '¿Descartar cambios?'
-    : confirmArchive
-      ? 'Archivar bolsillo'
-      : isEdit
-        ? 'Configurar bolsillo'
-        : 'Nuevo bolsillo'
-  const closeLabel = confirmDiscard || confirmArchive ? 'Atrás' : 'Cerrar'
+  const title = confirmArchive
+    ? 'Archivar bolsillo'
+    : isEdit
+      ? 'Configurar bolsillo'
+      : 'Nuevo bolsillo'
+  const closeLabel = confirmArchive ? 'Atrás' : 'Cerrar'
 
   return (
     <SheetFormLayout
+      recovery={confirmArchive || (isEdit && !pocket) ? null : recovery}
       title={title}
       closeLabel={closeLabel}
       onClose={close}
-      leftAction={
-        confirmDiscard || confirmArchive ? (
-          <SheetBackButton label="Atrás" onPress={close} />
-        ) : undefined
-      }
+      leftAction={confirmArchive ? <SheetBackButton label="Atrás" onPress={close} /> : undefined}
     >
-      {confirmDiscard ? (
-        <>
-          <Text
-            color={colors.onSurfaceVariant}
-            fontSize={typography.bodyMd.fontSize}
-            lineHeight={typography.bodyMd.lineHeight}
-            fontWeight={typography.bodyMd.fontWeight}
-          >
-            {isEdit
-              ? 'Se perderán tus cambios pendientes. Los cambios del QR ya guardados no se revierten.'
-              : 'Los cambios aún no se han guardado.'}
-          </Text>
-          <Button title="Seguir editando" fullWidth onPress={() => setConfirmDiscard(false)} />
-          <Button
-            title="Descartar"
-            variant="destructive"
-            fullWidth
-            onPress={() => navigation.goBack()}
-          />
-        </>
-      ) : isEdit && !pocket ? (
+      {isEdit && !pocket ? (
         <>
           <Text
             color={colors.error}
@@ -394,15 +370,7 @@ export function ConfigurarBolsilloSheet({
             fullWidth
             onPress={confirmArchivePocket}
           />
-          <Button
-            title="Cancelar"
-            variant="subtle"
-            fullWidth
-            onPress={() => {
-              setConfirmArchive(false)
-              setArchiveError('')
-            }}
-          />
+          <Button title="Cancelar" variant="subtle" fullWidth onPress={cancelArchive} />
         </>
       ) : (
         <>

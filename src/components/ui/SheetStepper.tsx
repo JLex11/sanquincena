@@ -4,7 +4,6 @@ import { type ReactNode, useCallback, useLayoutEffect, useRef, useState } from '
 import { hapticNotification } from '../../native/haptics'
 import { useTheme } from '../../theme/tokens'
 import { Button } from './Button'
-import { useDiscardGuard } from './FormActions'
 import { ProgressBar } from './ProgressBar'
 import { SheetFormLayout } from './SheetFormLayout'
 
@@ -38,7 +37,7 @@ interface StepperProps {
   title: string
   fitToContent?: boolean
   pages: readonly { title: string; content: ReactNode }[]
-  dirty: boolean
+  recovery?: ReactNode
   onClose: () => void
   saveLabel: string
   onSave: () => number | undefined
@@ -50,7 +49,7 @@ export function SheetStepper({
   title,
   fitToContent = false,
   pages,
-  dirty,
+  recovery,
   onClose,
   saveLabel,
   onSave,
@@ -60,21 +59,19 @@ export function SheetStepper({
   const navigation = useNavigation<{ setOptions: (options: StackNavigationOptions) => void }>()
   const { spacing } = useTheme()
   const [step, setStep] = useState(0)
-  const { prompt, close } = useDiscardGuard(dirty, onClose)
   const last = step === pages.length - 1
-  const back = useCallback(() => {
-    if (subview) return subview.onBack()
-    if (prompt || step === 0) return close()
-    setStep(step - 1)
-  }, [step, subview, close, prompt])
+  const previous = useCallback(() => setStep(step - 1), [step])
+  const dismissSubview = subview?.onBack
+  const back = dismissSubview ?? (step > 0 ? previous : undefined)
   useLayoutEffect(() => {
+    if (!back) return
     navigation.setOptions({
       onAndroidBackPress: back,
-      onSheetDismissAttempt: subview?.onBack ?? (dirty ? close : undefined),
+      onSheetDismissAttempt: dismissSubview,
     })
     return () =>
       navigation.setOptions({ onAndroidBackPress: undefined, onSheetDismissAttempt: undefined })
-  }, [navigation, back, dirty, close, subview])
+  }, [navigation, back, dismissSubview])
 
   const saving = useRef(false)
   function advance() {
@@ -116,28 +113,23 @@ export function SheetStepper({
     <SheetFormLayout
       title={subview?.title ?? title}
       subtitle={subview ? undefined : `Paso ${step + 1} de ${pages.length} · ${pages[step]?.title}`}
-      onClose={subview?.onBack ?? close}
+      onClose={dismissSubview ?? onClose}
+      recovery={subview ? null : recovery}
       fitToContent={fitToContent}
       footerPlacement="fixed"
       footer={
         subview ? (
-          <Button title="Volver" variant="secondary" onPress={back} />
+          <Button title="Volver" variant="secondary" onPress={subview.onBack} />
         ) : (
-          (prompt ?? (
-            <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
-              <Button
-                title={step === 0 ? 'Cancelar' : 'Atrás'}
-                variant="secondary"
-                onPress={back}
-                layout={{ flex: 1 }}
-              />
-              <Button
-                title={last ? saveLabel : 'Continuar'}
-                onPress={advance}
-                layout={{ flex: 2 }}
-              />
-            </View>
-          ))
+          <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+            <Button
+              title={step === 0 ? 'Cancelar' : 'Atrás'}
+              variant="secondary"
+              onPress={back ?? onClose}
+              layout={{ flex: 1 }}
+            />
+            <Button title={last ? saveLabel : 'Continuar'} onPress={advance} layout={{ flex: 2 }} />
+          </View>
         )
       }
       remeasureKey={String(active)}

@@ -32,7 +32,7 @@ import {
 } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
 import { MovementCalendar, MovementDateField } from '../movements/MovementPickers'
-import { useDraftDismiss } from '../useDraftDismiss'
+import { useSheetBack, useSheetDraft } from '../useSheetDraft'
 import { VehiclePaymentSource } from '../vehicle/VehiclePaymentSource'
 
 export interface PagoParcialSheetProps {
@@ -137,19 +137,26 @@ export function PagoParcialSheet({
   const [, setCalendarRevision] = useState(0)
 
   const returnToForm = useCallback(() => setContext('form'), [])
-  const dirty = Boolean(
-    event &&
-      !isComplete &&
-      (amount !== remainingAbs ||
-        dateText !== todayISO ||
-        remainingDateText !== (snapshot?.remainingExpectedDateISO ?? '') ||
-        alreadyIncluded ||
-        closeWithAmount),
-  )
-  const { close: handleClose, prompt } = useDraftDismiss(
-    navigation,
-    dirty,
-    context === 'calendar' ? returnToForm : undefined,
+  const calendarBack = context === 'calendar' ? returnToForm : undefined
+  const handleClose = useSheetBack(navigation, calendarBack, calendarBack)
+  const [recovered, setRecovered] = useState(false)
+  const { recovery, clearDraft } = useSheetDraft(
+    `partial-payment:${occurrenceKey}:${remainingAbs}`,
+    { amount, dateText, remainingDateText, alreadyIncluded, operating, closeWithAmount },
+    (saved) => {
+      setAmount(saved.amount)
+      setDateText(saved.dateText)
+      setRemainingDateText(saved.remainingDateText)
+      setAlreadyIncluded(saved.alreadyIncluded)
+      setOperating(saved.operating)
+      setCloseWithAmount(saved.closeWithAmount)
+      setAdvancedOpen(Boolean(saved.remainingDateText || saved.closeWithAmount))
+      setRecovered(true)
+      setAmountError(undefined)
+      setDateError(undefined)
+      setRemainingDateError(undefined)
+      setOperationError(undefined)
+    },
   )
 
   const handleAmountChanged = useCallback((nextAmount: number) => {
@@ -207,8 +214,10 @@ export function PagoParcialSheet({
       return
     }
     hapticNotification('success')
+    clearDraft()
     navigation.goBack()
   }, [
+    clearDraft,
     isComplete,
     remainingAbs,
     amount,
@@ -249,28 +258,26 @@ export function PagoParcialSheet({
   return (
     <SheetFormLayout
       title={context === 'calendar' ? 'Elegir fecha' : 'Pago parcial'}
-      onClose={() => (context === 'calendar' ? setContext('form') : handleClose())}
+      onClose={handleClose}
       leftAction={
         context === 'calendar' ? (
           <SheetBackButton label="Volver al pago parcial" onPress={() => setContext('form')} />
         ) : undefined
       }
-      footerPlacement={prompt ? 'fixed' : 'inline'}
+      recovery={!isComplete && context === 'form' && recovery}
       footer={
-        context === 'calendar'
-          ? undefined
-          : (prompt ?? (
-              <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
-                <Button title="Cancelar" variant="secondary" onPress={handleClose} />
-                <Button
-                  title="Registrar pago"
-                  variant="primary"
-                  layout={{ flex: 1 }}
-                  disabled={isComplete}
-                  onPress={handleSave}
-                />
-              </View>
-            ))
+        context === 'calendar' ? undefined : (
+          <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+            <Button title="Cancelar" variant="secondary" onPress={handleClose} />
+            <Button
+              title="Registrar pago"
+              variant="primary"
+              layout={{ flex: 1 }}
+              disabled={isComplete}
+              onPress={handleSave}
+            />
+          </View>
+        )
       }
     >
       {context === 'calendar' ? (
@@ -379,6 +386,7 @@ export function PagoParcialSheet({
             </Text>
 
             <AdvancedOptions
+              key={recovered ? 'recovered' : 'initial'}
               title="Saldo pendiente"
               defaultOpen={advancedOpen}
               openWhen={Boolean(remainingDateError)}

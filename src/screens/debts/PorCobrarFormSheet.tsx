@@ -30,7 +30,7 @@ import {
   MovementContextRow,
   MovementDateField,
 } from '../movements/MovementPickers'
-import { useDraftDismiss } from '../useDraftDismiss'
+import { useSheetBack, useSheetDraft } from '../useSheetDraft'
 
 export interface PorCobrarFormSheetProps {
   navigation: StackNavigationProp<RootStackParamList, 'PorCobrarFormSheet'>
@@ -206,10 +206,21 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
     amount !== (existing?.amount ?? prefill?.amount ?? 0) ||
     date !== (existing?.expectedDateISO ?? prefill?.expectedDateISO ?? addDaysISO(todayISO, 15)) ||
     (!existing && !deductFromBalance)
-  const { close, prompt } = useDraftDismiss(
-    navigation,
-    dirty,
-    context === 'form' ? undefined : returnToForm,
+  const subviewBack = context === 'form' ? undefined : returnToForm
+  const close = useSheetBack(navigation, subviewBack, subviewBack)
+  const { recovery, clearDraft } = useSheetDraft(
+    `receivable:${route.params?.receivableId ?? 'new'}:${JSON.stringify(prefill)}`,
+    { debtor, contactPhone, title, amount, date, deductFromBalance },
+    (saved) => {
+      setDebtor(saved.debtor)
+      setContactPhone(saved.contactPhone)
+      setTitle(saved.title)
+      setAmount(saved.amount)
+      setDate(saved.date)
+      setDeductFromBalance(saved.deductFromBalance)
+      setErrors({})
+      setPendingAction(null)
+    },
   )
   const save = (next?: CollectionContext) => {
     const nextErrors: FormErrors = {}
@@ -237,6 +248,7 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
     })
     setErrors({})
     setPendingAction(null)
+    clearDraft()
     if (next) setContext(next)
     else navigation.goBack()
   }
@@ -269,16 +281,15 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
     <SheetFormLayout
       title={contextTitle}
       onClose={close}
-      footerPlacement={prompt ? 'fixed' : 'inline'}
+      recovery={context === 'form' && recovery}
       footer={
-        prompt ??
-        (context === 'form' && !(pendingAction && dirty) ? (
+        context === 'form' && !(pendingAction && dirty) ? (
           <Button
             title={existing ? 'Guardar cambios' : 'Guardar por cobrar'}
             fullWidth
             onPress={() => save()}
           />
-        ) : null)
+        ) : null
       }
       leftAction={
         context === 'form' ? undefined : (
@@ -332,6 +343,7 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
             fullWidth
             onPress={() => {
               markReceivableCollected(existing.id, true, addToBalance)
+              clearDraft()
               hapticNotification('success')
               navigation.goBack()
             }}
@@ -362,6 +374,7 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
             fullWidth
             onPress={() => {
               markReceivableCollected(existing.id, false, true)
+              clearDraft()
               hapticSelection()
               navigation.goBack()
             }}
@@ -414,6 +427,7 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
               deleteReceivable(existing.id, {
                 reverseDisbursement: hasPendingDisbursement && reverseOnDelete,
               })
+              clearDraft()
               navigation.goBack()
             }}
           />

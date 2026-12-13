@@ -23,7 +23,7 @@ import { hapticNotification } from '../../native/haptics'
 import type { ResumenStackParamList, StackNavigationProp } from '../../navigation/types'
 import { useFinancialActions, useFinancialState, useTodayISO } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
-import { useDraftDismiss } from '../useDraftDismiss'
+import { useSheetDraft } from '../useSheetDraft'
 
 type ReconcileMode = 'total' | 'pockets'
 
@@ -74,7 +74,20 @@ export function AjustarSaldoSheet() {
     mode === 'total'
       ? totalAmount !== Math.max(0, Math.round(currentTotal))
       : pockets.some((pocket) => amounts[pocket.id] !== Math.max(0, Math.round(pocket.balance)))
-  const { close, prompt } = useDraftDismiss(navigation, incomplete || changed)
+  const close = () => navigation.goBack()
+  const { recovery, clearDraft } = useSheetDraft(
+    `balance:${todayISO}:${pockets.map((pocket) => pocket.id).join('|')}`,
+    { mode, totalAmount, amounts, emptyTotal, emptyPockets },
+    (saved) => {
+      setMode(saved.mode)
+      setTotalAmount(saved.totalAmount)
+      setAmounts(saved.amounts)
+      setEmptyTotal(saved.emptyTotal)
+      setEmptyPockets(saved.emptyPockets)
+      setSubmitted(false)
+    },
+    incomplete || changed,
+  )
 
   const sumAmounts = (values: Record<PocketId, number>): number => {
     let total = 0
@@ -132,6 +145,7 @@ export function AjustarSaldoSheet() {
     } else {
       reconcileBalanceToday({ pocketBalances: amounts })
     }
+    clearDraft()
     hapticNotification('success')
     navigation.goBack()
   }
@@ -146,19 +160,17 @@ export function AjustarSaldoSheet() {
       bottomInset={insets.bottom}
       keyboardInset={keyboardInset}
       onClose={close}
-      footerPlacement={prompt ? 'fixed' : 'inline'}
+      recovery={recovery}
       footer={
-        prompt ?? (
-          <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
-            <Button title="Cancelar" variant="secondary" onPress={close} />
-            <Button
-              title="Guardar saldo"
-              variant="primary"
-              layout={{ flex: 1 }}
-              onPress={handleSave}
-            />
-          </View>
-        )
+        <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+          <Button title="Cancelar" variant="secondary" onPress={close} />
+          <Button
+            title="Guardar saldo"
+            variant="primary"
+            layout={{ flex: 1 }}
+            onPress={handleSave}
+          />
+        </View>
       }
     >
       <FormChapter title="Cómo ajustar" />
@@ -177,7 +189,7 @@ export function AjustarSaldoSheet() {
           label="Saldo real total *"
           value={totalAmount}
           onChangeValue={setTotalAmount}
-          initialEmptyIfZero={false}
+          initialEmptyIfZero={emptyTotal}
           hint={`Mantiene tus otros bolsillos (${formatCOP(otherPocketsTotal)}) y ajusta tu Cuenta operativa.`}
         />
       ) : (
@@ -194,7 +206,7 @@ export function AjustarSaldoSheet() {
               onChangeValue={(value) =>
                 setAmounts((previous) => ({ ...previous, [pocket.id]: value }))
               }
-              initialEmptyIfZero={false}
+              initialEmptyIfZero={emptyPockets[pocket.id] ?? false}
             />
           ))}
         </View>

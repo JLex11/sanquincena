@@ -1,6 +1,6 @@
 import { BackupFiles } from 'app-backupfiles'
 import { Text, type TextInputRef, View } from 'nitro-ui-renderer'
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { describeBackupFileError } from '../../components/backupError'
 import { Button, Card, FormChapter, SheetFormLayout, TextField } from '../../components/ui'
 import { exportBackupJson, importBackupJson } from '../../domain/backup'
@@ -17,11 +17,32 @@ import { clearMovementRegistry } from '../../state/movementRegistry'
 import { clearPocketQrFiles, deletePocketQrFile } from '../../state/pocketQrFiles'
 import { useReceipts } from '../../state/ReceiptStore'
 import { useTheme } from '../../theme/tokens'
+import { useSheetBack, useSheetDraft } from '../useSheetDraft'
 
-export function RespaldoJsonSheet({
-  navigation,
-}: {
+type BackupProps = {
   navigation: StackNavigationProp<RootStackParamList, 'RespaldoJsonSheet'>
+}
+
+export function RespaldoJsonSheet({ navigation }: BackupProps) {
+  // Replacing the data invalidates all draft sessions, including this open editor.
+  const [session, setSession] = useState({ revision: 0, message: '' })
+  return (
+    <BackupEditor
+      key={session.revision}
+      navigation={navigation}
+      initialMessage={session.message}
+      onReplaced={(message) => setSession({ revision: session.revision + 1, message })}
+    />
+  )
+}
+
+function BackupEditor({
+  navigation,
+  initialMessage,
+  onReplaced,
+}: BackupProps & {
+  initialMessage: string
+  onReplaced: (message: string) => void
 }) {
   const state = useFinancialState()
   const preferences = useFinancialPreferences()
@@ -32,32 +53,36 @@ export function RespaldoJsonSheet({
   const files = useRef<BackupFiles | null>(null)
 
   const [json, setJson] = useState('')
-  const [message, setMessage] = useState('')
+  const [message, setMessage] = useState(initialMessage)
   const [error, setError] = useState(false)
   const [confirmation, setConfirmation] = useState<'import' | 'manual' | 'reset' | 'sample' | null>(
     null,
   )
   const [selected, setSelected] = useState('')
   const [edited, setEdited] = useState(false)
-  const [leaving, setLeaving] = useState(false)
   const [section, setSection] = useState<'file' | 'manual' | 'recovery' | 'danger'>('file')
   const inputRef = useRef<TextInputRef | null>(null)
   const locked = useRef(false)
   const [showManualJson, setShowManualJson] = useState(false)
   const [busy, setBusy] = useState(false)
-  const close = useCallback(() => {
-    if (locked.current) return
-    if (edited) setLeaving((prev) => !prev)
-    else navigation.goBack()
-  }, [edited, navigation])
-  useLayoutEffect(() => {
-    navigation.setOptions({
-      onAndroidBackPress: close,
-      onSheetDismissAttempt: edited || busy ? close : undefined,
-    })
-    return () =>
-      navigation.setOptions({ onAndroidBackPress: undefined, onSheetDismissAttempt: undefined })
-  }, [navigation, edited, busy, close])
+  const { recovery, clearDraft } = useSheetDraft(
+    'manual-backup',
+    { json: edited ? json : '' },
+    (saved) => {
+      setJson(saved.json)
+      setEdited(true)
+      setSection('manual')
+      setShowManualJson(true)
+      setMessage('')
+      setConfirmation(null)
+    },
+    edited,
+  )
+  const cancelConfirmation = useCallback(() => {
+    if (!locked.current) setConfirmation(null)
+  }, [])
+  const back = busy || confirmation ? cancelConfirmation : undefined
+  const close = useSheetBack(navigation, back, back)
 
   const startFileAction = (source: 'file' | 'recovery') => {
     if (locked.current) return false
@@ -181,8 +206,6 @@ export function RespaldoJsonSheet({
         setConfirmation(null)
         return
       }
-      if (action === 'manual') setEdited(false)
-      else setSelected('')
       clearReceipts()
       clearMovementRegistry()
       // Keep QR files the restored state references (they still resolve on
@@ -206,9 +229,8 @@ export function RespaldoJsonSheet({
       clearMovementRegistry()
       void clearPocketQrFiles()
     }
-    setConfirmation(null)
-    setError(false)
-    setMessage(
+    clearDraft()
+    onReplaced(
       importing
         ? 'Respaldo restaurado correctamente.'
         : action === 'reset'
@@ -251,22 +273,9 @@ export function RespaldoJsonSheet({
     </View>
   ) : null
 
-  if (leaving)
-    return (
-      <SheetFormLayout title="¿Salir sin importar?" onClose={close}>
-        <Text {...typography.bodyMd} color={colors.onSurfaceVariant}>
-          Se perderá el texto que pegaste.
-        </Text>
-        <Button title="Seguir editando" onPress={close} />
-        <Button
-          title="Salir sin importar"
-          variant="destructive"
-          onPress={() => navigation.goBack()}
-        />
-      </SheetFormLayout>
-    )
   return (
     <SheetFormLayout
+      recovery={busy || confirmation ? null : recovery}
       title="Respaldo y datos"
       onClose={close}
       footer={

@@ -29,7 +29,7 @@ import {
 } from '../../state/financialSelectors'
 import { useRecurrence } from '../../state/RecurrenceStore'
 import { useTheme } from '../../theme/tokens'
-import { useDraftDismiss } from '../useDraftDismiss'
+import { useSheetDraft } from '../useSheetDraft'
 import { mergeBudgetSuggestions } from './budgetSuggestions'
 
 export function ControlSheet() {
@@ -46,24 +46,26 @@ export function ControlSheet() {
   const [rows, setRows] = useState<Budget[]>(() =>
     budgets.length > 0 ? budgets.map((budget) => ({ ...budget })) : history,
   )
-  const initial = useRef(rows)
   const [removed, setRemoved] = useState<string[]>([])
   const drafts = useMemo(
     () => rows.filter((row) => !removed.includes(row.category)),
     [rows, removed],
   )
-  const dirty =
-    drafts.length !== initial.current.length ||
-    drafts.some(
-      (item, index) =>
-        item.category !== initial.current[index]?.category ||
-        item.monthlyLimit !== initial.current[index]?.monthlyLimit,
-    )
-  const { close, prompt } = useDraftDismiss(navigation, dirty)
   const fields = useRef(new Map<string, MoneyInputHandle>())
   const pendingFocus = useRef<string | null>(null)
   const [newCategory, setNewCategory] = useState('')
   const [submitted, setSubmitted] = useState(false)
+  const { recovery, clearDraft } = useSheetDraft(
+    'budgets',
+    { rows, removed, newCategory },
+    (saved) => {
+      setRows(saved.rows)
+      setRemoved(saved.removed)
+      setNewCategory(saved.newCategory)
+      setSubmitted(false)
+    },
+  )
+  const close = () => navigation.goBack()
   const saving = useRef(false)
 
   const spentByCategory = useMemo(
@@ -136,11 +138,13 @@ export function ControlSheet() {
     if (!drafts.length) return
     saving.current = true
     setBudgets(drafts)
+    clearDraft()
     navigation.goBack()
   }
 
   return (
     <SheetFormLayout
+      recovery={recovery}
       title="Sobres y suscripciones"
       subtitle={
         overview.totalLimit > 0
@@ -151,12 +155,10 @@ export function ControlSheet() {
       fitToContent={false}
       footerPlacement="fixed"
       footer={
-        prompt ?? (
-          <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
-            <Button title="Cerrar" variant="secondary" onPress={close} />
-            <Button title="Guardar sobres" variant="primary" layout={{ flex: 1 }} onPress={save} />
-          </View>
-        )
+        <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+          <Button title="Cerrar" variant="secondary" onPress={close} />
+          <Button title="Guardar sobres" variant="primary" layout={{ flex: 1 }} onPress={save} />
+        </View>
       }
     >
       <View layout={{ gap: spacing.lg }}>

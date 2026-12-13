@@ -1,5 +1,5 @@
 import { Text, View } from 'nitro-ui-renderer'
-import { useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../assets/icons'
 import { MoneyInput } from '../../components/MoneyInput'
 import {
@@ -32,7 +32,7 @@ import type {
 } from '../../navigation/types'
 import { useFinancialActions, useFinancialState } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
-import { useDraftDismiss } from '../useDraftDismiss'
+import { useSheetBack, useSheetDraft } from '../useSheetDraft'
 import { FrequencyPicker } from './MovementPickers'
 import { PocketQrViewerButton } from './PocketQrSection'
 
@@ -194,11 +194,25 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
     !exceeds &&
     !uncertain
 
-  const dirty = !completed && !uncertain && amount > 0 && amount !== (prefill?.amount ?? 0)
-  const { close, prompt } = useDraftDismiss(
-    navigation,
-    dirty,
-    picker ? () => setPicker(null) : undefined,
+  const cancelPicker = useCallback(() => setPicker(null), [])
+  const leavePicker = picker ? cancelPicker : undefined
+  const close = useSheetBack(navigation, leavePicker, leavePicker)
+  const { recovery, clearDraft } = useSheetDraft(
+    `transfer:${JSON.stringify(prefill ?? null)}`,
+    { from, to, amount },
+    (saved) => {
+      setAmount(saved.amount)
+      if (
+        !active.some((item) => item.id === saved.from) ||
+        !active.some((item) => item.id === saved.to)
+      ) {
+        setError('Un bolsillo del borrador ya no está activo. Revisa el origen y el destino.')
+        return
+      }
+      setFrom(saved.from)
+      setTo(saved.to)
+      setError('')
+    },
   )
 
   const quickActions: ReadonlyArray<FieldQuickAction> = useMemo(() => {
@@ -269,8 +283,11 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
         return
       }
       hapticNotification('success')
+      clearDraft()
       setCompleted({ from, to, amount })
     } catch {
+      // A retry could duplicate a transfer that already went through.
+      clearDraft()
       hapticNotification('warning')
       setUncertain(true)
     }
@@ -300,6 +317,7 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
 
   return (
     <SheetFormLayout
+      recovery={picker || uncertain || completed ? null : recovery}
       title={title}
       subtitle={picker ? 'Elige uno de tus bolsillos activos' : undefined}
       onClose={close}
@@ -308,20 +326,16 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
         picker ? undefined : uncertain || completed ? (
           <Button title={uncertain ? 'Entendido' : 'Listo'} fullWidth onPress={close} />
         ) : (
-          (prompt ?? (
-            <Button
-              title="Transferir ahora"
-              fullWidth
-              disabled={!canTransfer || saving.current}
-              onPress={save}
-            />
-          ))
+          <Button
+            title="Transferir ahora"
+            fullWidth
+            disabled={!canTransfer || saving.current}
+            onPress={save}
+          />
         )
       }
       closeLabel={picker ? 'Atrás' : 'Cerrar'}
-      leftAction={
-        picker ? <SheetBackButton label="Volver" onPress={() => setPicker(null)} /> : undefined
-      }
+      leftAction={picker ? <SheetBackButton label="Volver" onPress={cancelPicker} /> : undefined}
     >
       {uncertain ? (
         <>

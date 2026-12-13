@@ -23,6 +23,7 @@ export interface SheetFormLayoutProps {
   showGrabber?: boolean
   respectSafeAreaTop?: boolean
   rightAction?: ReactNode
+  recovery?: ReactNode
   leftAction?: ReactNode
   footer?: ReactNode
   /**
@@ -92,6 +93,7 @@ function SheetFormLayoutInner({
   showGrabber,
   respectSafeAreaTop = false,
   rightAction,
+  recovery,
   leftAction,
   footer,
   footerPlacement = 'inline',
@@ -248,6 +250,7 @@ function SheetFormLayoutInner({
                   gap: keyboardOpen ? spacing.md : spacing.lg,
                 }}
               >
+                {(!stepPages || index === stepPages.active) && recovery}
                 {page}
                 {footer && footerPlacement === 'inline' ? (
                   <View layout={{ gap: spacing.sm, paddingTop: spacing.xs }}>

@@ -1,6 +1,6 @@
 import { useNavigation, useRoute } from 'nitro-ui-navigation'
 import { Text, View } from 'nitro-ui-renderer'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../assets/icons'
 import { MoneyInput } from '../../components/MoneyInput'
 import {
@@ -13,7 +13,6 @@ import {
   SheetFormLayout,
   sanitizeDecimalInput,
   TextField,
-  useDiscardGuard,
 } from '../../components/ui'
 import { estimateMonthlyPayment } from '../../domain/amortization'
 import type { MovementDraft } from '../../domain/chat/types'
@@ -41,6 +40,7 @@ import {
 } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
 import { MovementCalendar } from '../movements/MovementPickers'
+import { useSheetBack, useSheetDraft } from '../useSheetDraft'
 import { ScenarioAmount } from './ScenarioAmount'
 import { ScenarioFootnote, ScenarioResult } from './ScenarioResult'
 import { ScenarioRow, ScenarioSelect } from './ScenarioRows'
@@ -901,6 +901,7 @@ export function WhatIfSheet() {
       return
     }
     saveScenario(scenarioNameRef.current, { ...latest, enabled: true })
+    clearDraft()
     setBaseline(JSON.stringify([latest, scenarioNameRef.current]))
     setPanel('edit')
     setSavedNotice('Escenario guardado en este dispositivo.')
@@ -910,20 +911,59 @@ export function WhatIfSheet() {
     const latest = validatedDraft()
     if (!latest) return
     replaceSimulation({ ...latest, enabled: true })
+    clearDraft()
     setActiveScenarioName(scenarioNameRef.current)
     navigation.goBack()
   }
 
   const clearAndClose = () => {
+    clearDraft()
     resetSimulation()
     setActiveScenarioName(null)
     navigation.goBack()
   }
 
-  const leaveEditor = useRef<() => void>(() => navigation.goBack())
-  const finishLeaving = useCallback(() => leaveEditor.current(), [])
-  const dirty = intent !== null && snapshot !== baseline
-  const { close: checkDiscard, prompt } = useDiscardGuard(dirty, finishLeaving)
+  const editing = intent !== null
+  const { recovery, clearDraft, stashDraft } = useSheetDraft(
+    `scenario:${todayISO}:${JSON.stringify(route.params ?? {})}`,
+    {
+      draft,
+      scenarioName,
+      intent,
+      baseline,
+      editingActive,
+      newDebtRateText,
+      debtMode,
+      debtMonths,
+      duration,
+      monthlySign,
+      ruleMode,
+      selectedRuleId,
+      selectedDebtId,
+      showDebtOneTime,
+      selectedIncomeRuleId,
+      delayDateISO,
+      delayOption,
+    },
+    (saved) => {
+      loadPatchIntoEditor(saved.draft, saved.scenarioName, saved.editingActive)
+      setIntent(saved.intent)
+      setBaseline(saved.baseline)
+      setNewDebtRateText(saved.newDebtRateText)
+      setDebtMode(saved.debtMode)
+      setDebtMonths(saved.debtMonths)
+      setDuration(saved.duration)
+      setMonthlySign(saved.monthlySign)
+      setRuleMode(saved.ruleMode)
+      setSelectedRuleId(saved.selectedRuleId)
+      setSelectedDebtId(saved.selectedDebtId)
+      setShowDebtOneTime(saved.showDebtOneTime)
+      setSelectedIncomeRuleId(saved.selectedIncomeRuleId)
+      setDelayDateISO(saved.delayDateISO)
+      setDelayOption(saved.delayOption)
+    },
+    editing && snapshot !== baseline,
+  )
   const changeScenario = useCallback(() => {
     if (showSaved) {
       setShowSaved(false)
@@ -933,22 +973,10 @@ export function WhatIfSheet() {
       setPanel('edit')
       return
     }
-    leaveEditor.current = () => setIntent(null)
-    checkDiscard()
-  }, [checkDiscard, panel, showSaved])
-  const closeSheet = useCallback(() => {
-    leaveEditor.current = () => navigation.goBack()
-    checkDiscard()
-  }, [navigation, checkDiscard])
-  const editing = intent !== null
-  useLayoutEffect(() => {
-    navigation.setOptions({
-      onAndroidBackPress: editing || showSaved ? changeScenario : undefined,
-      onSheetDismissAttempt: dirty ? closeSheet : undefined,
-    })
-    return () =>
-      navigation.setOptions({ onAndroidBackPress: undefined, onSheetDismissAttempt: undefined })
-  }, [navigation, editing, dirty, changeScenario, closeSheet, showSaved])
+    stashDraft()
+    setIntent(null)
+  }, [stashDraft, panel, showSaved])
+  const closeSheet = useSheetBack(navigation, editing || showSaved ? changeScenario : undefined)
 
   const canConvertToPlan =
     hasChanges &&
@@ -1047,8 +1075,7 @@ export function WhatIfSheet() {
           ? 'Explorar simulaciones'
           : INTENT_LABELS[intent]
   const footer =
-    prompt ??
-    (intent === null ? (
+    intent === null ? (
       <Button
         title="Crear escenario personalizado"
         style={{ cornerRadius: spacing.lg }}
@@ -1083,9 +1110,12 @@ export function WhatIfSheet() {
         disabled={!canApply}
         onPress={apply}
       />
-    ))
+    )
   return (
     <SheetFormLayout
+      recovery={
+        !showSaved && (!editing || initialIntent !== null) && panel === 'edit' ? recovery : null
+      }
       key={showSaved ? 'saved' : editing ? panel : 'selector'}
       title={title}
       showFooterDivider={false}
@@ -1825,14 +1855,7 @@ export function WhatIfSheet() {
           ) : null}
 
           {editingActive ? (
-            <Button
-              title="Quitar escenario"
-              variant="ghost"
-              onPress={() => {
-                leaveEditor.current = clearAndClose
-                checkDiscard()
-              }}
-            />
+            <Button title="Quitar escenario" variant="ghost" onPress={clearAndClose} />
           ) : null}
         </>
       )}

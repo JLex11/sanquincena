@@ -23,7 +23,7 @@ import { useFinancialActions, useGoalProgress, useTodayISO } from '../../state/f
 import { useTheme } from '../../theme/tokens'
 import { MovementCalendar, MovementDateField } from '../movements/MovementPickers'
 
-import { useDraftDismiss } from '../useDraftDismiss'
+import { useSheetBack, useSheetDraft } from '../useSheetDraft'
 
 interface GoalErrors {
   title?: string
@@ -61,14 +61,19 @@ export function MetaFormSheet() {
   const [, setCalendarRevision] = useState(0)
 
   const returnToForm = useCallback(() => setContext('form'), [])
-  const dirty =
-    title !== (existing?.goal.title ?? prefill?.title ?? '') ||
-    targetAmount !== (existing?.goal.targetAmount ?? prefill?.targetAmount ?? 0) ||
-    targetDate !== (existing?.goal.targetDateISO ?? prefill?.targetDateISO ?? '')
-  const { close, prompt } = useDraftDismiss(
-    navigation,
-    dirty,
-    context === 'calendar' ? returnToForm : undefined,
+  const calendarBack = context === 'calendar' ? returnToForm : undefined
+  const close = useSheetBack(navigation, calendarBack, calendarBack)
+  const { recovery, clearDraft } = useSheetDraft(
+    `goal:${goalId ?? 'new'}:${JSON.stringify(prefill)}`,
+    { title, targetAmount, targetDate, contribution },
+    (saved) => {
+      setTitle(saved.title)
+      setTargetAmount(saved.targetAmount)
+      setTargetDate(saved.targetDate)
+      setContribution(saved.contribution)
+      setErrors({})
+      setContributionError(undefined)
+    },
   )
 
   const handleSave = () => {
@@ -95,6 +100,7 @@ export function MetaFormSheet() {
         setErrors({ title: result.error })
         return
       }
+      clearDraft()
       navigation.goBack()
       return
     }
@@ -108,6 +114,7 @@ export function MetaFormSheet() {
       setErrors({ title: result.error })
       return
     }
+    clearDraft()
     navigation.goBack()
   }
 
@@ -148,21 +155,19 @@ export function MetaFormSheet() {
           <SheetBackButton label="Volver a la meta" onPress={() => setContext('form')} />
         ) : undefined
       }
-      footerPlacement={prompt ? 'fixed' : 'inline'}
+      recovery={context === 'form' && recovery}
       footer={
-        context === 'calendar'
-          ? undefined
-          : (prompt ?? (
-              <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
-                <Button title="Cancelar" variant="secondary" onPress={close} />
-                <Button
-                  title={existing !== undefined ? 'Guardar cambios' : 'Crear meta'}
-                  variant="primary"
-                  layout={{ flex: 1 }}
-                  onPress={handleSave}
-                />
-              </View>
-            ))
+        context === 'calendar' ? undefined : (
+          <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+            <Button title="Cancelar" variant="secondary" onPress={close} />
+            <Button
+              title={existing !== undefined ? 'Guardar cambios' : 'Crear meta'}
+              variant="primary"
+              layout={{ flex: 1 }}
+              onPress={handleSave}
+            />
+          </View>
+        )
       }
     >
       {context === 'calendar' ? (
@@ -296,7 +301,7 @@ export function MetaFormSheet() {
                   setContributionError(undefined)
                   setLastContribution(0)
                 }}
-                hint="Sale de tu cuenta operativa al apartar. El aporte se conserva aunque descartes los cambios de la meta."
+                hint="Sale de tu cuenta operativa al apartar. El aporte se conserva aunque cierres la meta sin guardar."
               />
               <Button title="Apartar en la meta" variant="tonal" onPress={handleContribute} />
               {lastContribution > 0 ? (
@@ -310,6 +315,7 @@ export function MetaFormSheet() {
                 title="Archivar meta"
                 onConfirm={() => {
                   archiveGoal(existing.goal.id)
+                  clearDraft()
                   navigation.goBack()
                 }}
               />

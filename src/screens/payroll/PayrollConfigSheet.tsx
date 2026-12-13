@@ -36,6 +36,7 @@ import { useFinancialActions, useFinancialState, useTodayISO } from '../../state
 import { usePayrollView } from '../../state/payrollSelectors'
 import { useTheme } from '../../theme/tokens'
 import { MovementCalendar, MovementDateField } from '../movements/MovementPickers'
+import { useSheetDraft } from '../useSheetDraft'
 
 type SalaryMode = 'detected' | 'manual'
 type SalaryInputMode = 'gross' | 'net'
@@ -103,22 +104,40 @@ export function PayrollConfigSheet() {
   const [error, setError] = useState<'source' | 'salary' | 'date' | 'transport' | 'save'>()
   const salaryRef = useRef<MoneyInputHandle | null>(null)
   const transportRef = useRef<MoneyInputHandle | null>(null)
-  const draft = JSON.stringify([
-    salaryMode,
-    salaryInputMode,
-    manualSalary,
-    selectedRuleIds,
-    employmentStartISO,
-    startSource,
-    variablePay,
-    transportMode,
-    manualTransport,
-    withholding,
-    vacationCarryover,
-    parametersOverrides,
-    schedule,
-  ])
-  const initial = useRef(draft)
+  const { recovery, clearDraft } = useSheetDraft(
+    `prestaciones:${year}:${usingHistory ? 'historial' : 'salario'}`,
+    {
+      salaryMode,
+      salaryInputMode,
+      manualSalary,
+      selectedRuleIds,
+      employmentStartISO,
+      startSource,
+      variablePay,
+      transportMode,
+      manualTransport,
+      withholding,
+      vacationCarryover,
+      parametersOverrides,
+      schedule,
+    },
+    (saved) => {
+      setSalaryMode(saved.salaryMode)
+      setSalaryInputMode(saved.salaryInputMode)
+      setManualSalary(saved.manualSalary)
+      setSelectedRuleIds(saved.selectedRuleIds)
+      setEmploymentStartISO(saved.employmentStartISO)
+      setStartSource(saved.startSource)
+      setVariablePay(saved.variablePay)
+      setTransportMode(saved.transportMode)
+      setManualTransport(saved.manualTransport)
+      setWithholding(saved.withholding)
+      setVacationCarryover(saved.vacationCarryover)
+      setParametersOverrides(saved.parametersOverrides)
+      setSchedule(saved.schedule)
+      setError(undefined)
+    },
+  )
 
   const selectedSources = useMemo(
     () => view.detectedSources.filter((source) => selectedRuleIds.includes(source.ruleId)),
@@ -237,6 +256,7 @@ export function PayrollConfigSheet() {
     // The agenda toggles are the user's consent: keep the calendar in sync as
     // soon as the profile is saved, including removing disabled future rules.
     syncPayrollSchedule()
+    clearDraft()
     navigation.goBack()
   }
 
@@ -251,7 +271,7 @@ export function PayrollConfigSheet() {
       title={profile ? 'Editar prestaciones' : 'Tus prestaciones'}
       onClose={() => navigation.goBack()}
       saveLabel={firstRun ? 'Calcular' : 'Guardar cambios'}
-      dirty={draft !== initial.current}
+      recovery={recovery}
       validate={validate}
       onSave={save}
       subview={
@@ -861,6 +881,7 @@ export function PayrollConfigSheet() {
                   title="Eliminar prestaciones"
                   onConfirm={() => {
                     clearPayroll()
+                    clearDraft()
                     navigation.goBack()
                   }}
                 />

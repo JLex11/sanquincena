@@ -27,7 +27,7 @@ import { useFinancialActions, useTodayISO } from '../../state/financialSelectors
 import { usePayrollView } from '../../state/payrollSelectors'
 import { useTheme } from '../../theme/tokens'
 import { MovementCalendar, MovementDateField } from '../movements/MovementPickers'
-import { useDraftDismiss } from '../useDraftDismiss'
+import { useSheetBack } from '../useSheetDraft'
 
 export function HistorialSalarialSheet() {
   const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
@@ -57,7 +57,8 @@ export function HistorialSalarialSheet() {
   const [fromISO, setFromISO] = useState(prefillFromISO ?? initialDefaults.fromISO)
   const [calendarOpen, setCalendarOpen] = useState(false)
   const closeCalendar = useCallback(() => setCalendarOpen(false), [])
-  const { close } = useDraftDismiss(navigation, false, calendarOpen ? closeCalendar : undefined)
+  const back = calendarOpen ? closeCalendar : undefined
+  const close = useSheetBack(navigation, back, back)
   const [error, setError] = useState<{ field: 'amount' | 'date'; message: string }>()
 
   const resetToAdd = (entries: ReadonlyArray<PayrollSalaryChange>) => {

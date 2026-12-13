@@ -9,6 +9,7 @@ import { nextRuleOccurrence } from '../../domain/ruleSchedule'
 import type { MovementFrequency, MovementRule } from '../../domain/types'
 import { useFinancialActions, useFinancialState, useTodayISO } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
+import { useSheetDraft } from '../useSheetDraft'
 
 const DAY_PRESETS: ReadonlyArray<number> = [1, 5, 10, 15, 20, 25, 31]
 
@@ -101,6 +102,22 @@ export function MovementTemplateForm({
   const [note, setNote] = useState('')
   const [date, setDate] = useState(todayISO)
   const [errors, setErrors] = useState<FormErrors>({})
+  const { recovery, clearDraft } = useSheetDraft(
+    `movement-template:${template.id}`,
+    { amount, title, providerId, day, payday, frequency, monthlyBuffer, note, date },
+    (saved) => {
+      setAmount(saved.amount)
+      setTitle(saved.title)
+      setProviderId(saved.providerId)
+      setDay(saved.day)
+      setPayday(saved.payday)
+      setFrequency(saved.frequency)
+      setMonthlyBuffer(saved.monthlyBuffer)
+      setNote(saved.note)
+      setDate(saved.date)
+      setErrors({})
+    },
+  )
 
   const suggestion = useMemo(
     () =>
@@ -219,6 +236,7 @@ export function MovementTemplateForm({
       ...(finalFrequency === 'semimonthly' ? { semimonthlyDays: payday } : {}),
       ...(semiannualMonths !== undefined ? { semiannualMonths } : {}),
     })
+    clearDraft()
     onSaved()
   }
 
@@ -232,6 +250,7 @@ export function MovementTemplateForm({
 
   return (
     <View layout={{ gap: spacing.lg }}>
+      {recovery}
       {template.layout === 'extra_income' ? (
         <TextField
           label="Descripción (opcional)"

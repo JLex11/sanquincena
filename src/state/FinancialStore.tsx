@@ -170,6 +170,7 @@ import {
   type VehicleActionResult,
   YearProjectionContext,
 } from './financialSelectors'
+import { clearSheetDrafts } from './sheetDrafts'
 
 const DEFAULT_MMKV_STORE_ID = 'sanquincena.main'
 
@@ -687,6 +688,7 @@ export function FinancialStoreProvider({
   const loadSampleData = useCallback(() => {
     const sample = includeAllInProjection(createSampleFinancialState(todayISO))
     commitState(() => sample)
+    clearSheetDrafts()
     resetScenarios()
   }, [commitState, resetScenarios, todayISO])
 
@@ -715,6 +717,7 @@ export function FinancialStoreProvider({
       }
       const included = includeAllInProjection(accrued)
       commitState(() => included, true)
+      clearSheetDrafts()
       setNumericError(undefined)
       if (parsed.preferences) {
         commitPreferences(() => parsed.preferences!)
@@ -727,6 +730,7 @@ export function FinancialStoreProvider({
 
   const resetAllData = useCallback(() => {
     const empty = resetRepository(getStore(), todayISO)
+    clearSheetDrafts()
     stateRef.current = empty
     setNumericError(undefined)
     setState(empty)

@@ -11,7 +11,7 @@ import {
   useProjection,
 } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
-import { useDraftDismiss } from '../useDraftDismiss'
+import { useSheetDraft } from '../useSheetDraft'
 
 const FLOOR_PRESETS = [0, 500_000, 1_000_000, 2_000_000, 5_000_000] as const
 
@@ -28,9 +28,15 @@ export function EditarPisoSheet() {
   const floorRef = useRef<MoneyInputHandle>(null)
   const [empty, setEmpty] = useState(false)
   const [submitted, setSubmitted] = useState(false)
-  const { close, prompt } = useDraftDismiss(
-    navigation,
-    empty || floorAmount !== Math.max(0, Math.round(state.liquidityFloor)),
+  const close = () => navigation.goBack()
+  const { recovery, clearDraft } = useSheetDraft(
+    'liquidity-floor',
+    { floorAmount, empty },
+    (saved) => {
+      setFloorAmount(saved.floorAmount)
+      setEmpty(saved.empty)
+      setSubmitted(false)
+    },
   )
 
   const impactPreview = useMemo(() => {
@@ -65,6 +71,7 @@ export function EditarPisoSheet() {
       return
     }
     setLiquidityFloor(Math.max(0, Math.round(floorAmount)))
+    clearDraft()
     navigation.goBack()
   }
 
@@ -73,19 +80,17 @@ export function EditarPisoSheet() {
       title="Piso mínimo de liquidez"
       subtitle="Define el saldo mínimo que quieres proteger durante tu proyección."
       onClose={close}
-      footerPlacement={prompt ? 'fixed' : 'inline'}
+      recovery={recovery}
       footer={
-        prompt ?? (
-          <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
-            <Button title="Cancelar" variant="secondary" layout={{ flex: 1 }} onPress={close} />
-            <Button
-              title="Guardar piso"
-              variant="primary"
-              layout={{ flex: 1 }}
-              onPress={handleSave}
-            />
-          </View>
-        )
+        <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+          <Button title="Cancelar" variant="secondary" layout={{ flex: 1 }} onPress={close} />
+          <Button
+            title="Guardar piso"
+            variant="primary"
+            layout={{ flex: 1 }}
+            onPress={handleSave}
+          />
+        </View>
       }
     >
       <View layout={{ gap: spacing.sm }}>
@@ -96,7 +101,7 @@ export function EditarPisoSheet() {
           label="Umbral mínimo de liquidez *"
           value={floorAmount}
           onChangeValue={setFloorAmount}
-          initialEmptyIfZero={false}
+          initialEmptyIfZero={empty}
           hint="Usa $0 para desactivar las alertas de piso mínimo."
         />
         <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs }}>

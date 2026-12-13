@@ -1,6 +1,6 @@
 import { useNavigation, useRoute } from 'nitro-ui-navigation'
 import { Text, View } from 'nitro-ui-renderer'
-import { useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { Icon, type IconName } from '../../assets/icons'
 import { MoneyInput } from '../../components/MoneyInput'
 import {
@@ -36,7 +36,7 @@ import {
 } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
 import { MovementCalendar, MovementDateField } from '../movements/MovementPickers'
-import { useDraftDismiss } from '../useDraftDismiss'
+import { useSheetBack, useSheetDraft } from '../useSheetDraft'
 import { SavingsLeadField, validLeadDays } from './SavingsLeadField'
 
 const PRESET_ICONS: Record<VehiclePresetId, IconName> = {
@@ -130,21 +130,32 @@ export function MotoGastoSheet() {
     presetRows.push(VEHICLE_EXPENSE_PRESETS.slice(index, index + 2))
   }
 
-  const draft = JSON.stringify([
-    selectedPresetId,
-    seguroFrequency,
-    maintenance,
-    leadDays,
-    amount,
-    title,
-    dueDate,
-    dayOfMonthText,
-  ])
-  const initial = useRef(draft)
-  const { close, prompt } = useDraftDismiss(
-    navigation,
-    !!vehicle && initial.current !== draft,
-    inCalendar ? () => setInCalendar(false) : undefined,
+  const returnToForm = useCallback(() => setInCalendar(false), [])
+  const calendarBack = inCalendar ? returnToForm : undefined
+  const close = useSheetBack(navigation, calendarBack, calendarBack)
+  const { recovery, clearDraft } = useSheetDraft(
+    `vehicle-expense:${vehicle?.id}:${JSON.stringify(route.params)}`,
+    {
+      selectedPresetId,
+      seguroFrequency,
+      maintenance,
+      leadDays,
+      amount,
+      title,
+      dueDate,
+      dayOfMonthText,
+    },
+    (saved) => {
+      setSelectedPresetId(saved.selectedPresetId)
+      setSeguroFrequency(saved.seguroFrequency)
+      setMaintenance(saved.maintenance)
+      setLeadDays(saved.leadDays)
+      setAmount(saved.amount)
+      setTitle(saved.title)
+      setDueDate(saved.dueDate)
+      setDayOfMonthText(saved.dayOfMonthText)
+      setError(null)
+    },
   )
 
   if (vehicle === undefined) {
@@ -215,6 +226,7 @@ export function MotoGastoSheet() {
       ...(programmed ? { savingsLeadDays: Number(leadDays) } : {}),
     })
     hapticNotification('success')
+    clearDraft()
     navigation.goBack()
   }
 
@@ -225,42 +237,28 @@ export function MotoGastoSheet() {
         inCalendar ? undefined : `${vehicle.alias} · Elige el tipo y cuánto necesitas apartar.`
       }
       onClose={close}
-      footerPlacement={prompt ? 'fixed' : 'inline'}
+      recovery={!inCalendar && recovery}
       leftAction={
-        inCalendar ? (
-          <SheetBackButton label="Volver al gasto" onPress={() => setInCalendar(false)} />
-        ) : undefined
+        inCalendar ? <SheetBackButton label="Volver al gasto" onPress={returnToForm} /> : undefined
       }
       footer={
-        inCalendar
-          ? undefined
-          : (prompt ?? (
-              <View layout={{ gap: spacing.sm }}>
-                <Card variant="low" padding={spacing.md}>
-                  <Text
-                    color={colors.onSurfaceVariant}
-                    fontSize={typography.bodySm.fontSize}
-                    lineHeight={typography.bodySm.lineHeight}
-                  >
-                    {liveSummary}
-                  </Text>
-                </Card>
-                <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
-                  <Button
-                    title="Cancelar"
-                    variant="secondary"
-                    layout={{ flex: 1 }}
-                    onPress={close}
-                  />
-                  <Button
-                    title="Guardar"
-                    variant="primary"
-                    layout={{ flex: 1 }}
-                    onPress={handleSave}
-                  />
-                </View>
-              </View>
-            ))
+        inCalendar ? undefined : (
+          <View layout={{ gap: spacing.sm }}>
+            <Card variant="low" padding={spacing.md}>
+              <Text
+                color={colors.onSurfaceVariant}
+                fontSize={typography.bodySm.fontSize}
+                lineHeight={typography.bodySm.lineHeight}
+              >
+                {liveSummary}
+              </Text>
+            </Card>
+            <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+              <Button title="Cancelar" variant="secondary" layout={{ flex: 1 }} onPress={close} />
+              <Button title="Guardar" variant="primary" layout={{ flex: 1 }} onPress={handleSave} />
+            </View>
+          </View>
+        )
       }
     >
       {inCalendar ? (
