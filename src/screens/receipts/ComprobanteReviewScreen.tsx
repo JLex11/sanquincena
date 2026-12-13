@@ -17,6 +17,7 @@ import {
   ToggleSwitch,
   useAppKeyboardInset,
 } from '../../components/ui'
+import { useAdaptiveLayout } from '../../components/ui/Adaptive'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { matchCreditCardForObservation } from '../../domain/inbox/cardMatch'
 import { matchPocketForObservation } from '../../domain/inbox/pocketMatch'
@@ -35,6 +36,7 @@ import { useTheme } from '../../theme/tokens'
 import { cardPaymentEffectCopy, cardPurchaseEffectCopy, cashEffectCopy } from '../inbox/bankCopy'
 import { ReviewCalendar, ReviewFields, useReview } from './ReviewFields'
 import { receiptReasonCopy } from './receiptCopy'
+import { receiptLayout } from './receiptLayout'
 import { confirmedDraft } from './reviewValues'
 import { useReceiptImage } from './useReceiptImage'
 
@@ -73,6 +75,9 @@ function ReviewItem({ navigation, route }: ComprobanteReviewScreenProps) {
   const todayISO = useTodayISO()
   const { colors, fonts, radii, spacing, typography } = useTheme()
   const insets = useSafeAreaInsets()
+  const layout = useAdaptiveLayout()
+  const { split, previewWidth, compactPreview } = receiptLayout(layout)
+  const safeWidth = layout.adaptive ? { marginLeft: insets.left, marginRight: insets.right } : {}
   const measuredKeyboard = useKeyboardInset()
   const appKeyboard = useAppKeyboardInset()
 
@@ -247,7 +252,7 @@ function ReviewItem({ navigation, route }: ComprobanteReviewScreenProps) {
       title="Comprobante"
       closeLabel="Cerrar comprobante"
       onClose={close}
-      respectSafeAreaTop={false}
+      respectSafeAreaTop={layout.adaptive}
     />
   ) : null
   const standaloneClose = !embedded ? (
@@ -255,7 +260,11 @@ function ReviewItem({ navigation, route }: ComprobanteReviewScreenProps) {
       layout={
         item === undefined
           ? { paddingTop: insets.top + spacing.xl, paddingHorizontal: spacing.pageMargin }
-          : { position: 'absolute', top: insets.top + spacing.xl, left: spacing.lg }
+          : {
+              position: 'absolute',
+              top: insets.top + spacing.xl,
+              left: compactPreview ? spacing.xs : spacing.lg,
+            }
       }
     >
       <Button
@@ -276,7 +285,7 @@ function ReviewItem({ navigation, route }: ComprobanteReviewScreenProps) {
 
   if (item === undefined) {
     return (
-      <View layout={{ flex: 1 }} style={{ background: reviewBackground }}>
+      <View layout={{ flex: 1, ...safeWidth }} style={{ background: reviewBackground }}>
         {sheetHeader ?? standaloneClose}
         <View
           layout={{
@@ -550,10 +559,12 @@ function ReviewItem({ navigation, route }: ComprobanteReviewScreenProps) {
     </>
   )
 
-  return (
-    <View layout={{ flex: 1 }} style={{ background: reviewBackground }}>
-      {sheetHeader}
-      <View layout={{ flex: 1, minHeight: 120 }} style={{ background: colors.surfaceContainerLow }}>
+  const panes = (
+    <>
+      <View
+        layout={split ? { width: previewWidth, maxWidth: '50%' } : { flex: 1, minHeight: 120 }}
+        style={{ background: colors.surfaceContainerLow }}
+      >
         {preview !== undefined ? (
           <Image image={preview} resizeMode="contain" layout={{ width: '100%', height: '100%' }} />
         ) : (
@@ -585,7 +596,9 @@ function ReviewItem({ navigation, route }: ComprobanteReviewScreenProps) {
           <View
             layout={{
               position: 'absolute',
-              top: embedded ? spacing.md : insets.top + spacing.xl,
+              top: embedded
+                ? spacing.md
+                : insets.top + spacing.xl + (compactPreview ? spacing.xl * 2 : 0),
               right: spacing.lg,
               paddingHorizontal: spacing.sm,
               paddingVertical: 4,
@@ -606,25 +619,35 @@ function ReviewItem({ navigation, route }: ComprobanteReviewScreenProps) {
 
       <View
         layout={{
-          ...(item.status === 'review' ? { height: reviewPanelHeight } : {}),
-          ...(embedded && item.status === 'review' ? { flexShrink: 1 } : {}),
-          marginTop: -radii['2xl'],
+          ...(split
+            ? { flex: 1, paddingTop: embedded ? 0 : insets.top }
+            : item.status === 'review'
+              ? { height: reviewPanelHeight }
+              : {}),
+          ...(!split && (embedded || layout.adaptive) && item.status === 'review'
+            ? { flexShrink: 1 }
+            : {}),
+          marginTop: split ? 0 : -radii['2xl'],
           overflow: 'hidden',
         }}
         style={{
           background: panelBackground,
-          cornerRadius: radii['2xl'],
+          cornerRadius: split ? 0 : radii['2xl'],
           maskedCorners: ['topLeft', 'topRight'],
         }}
       >
-        <View layout={{ alignItems: 'center', paddingTop: spacing.sm, paddingBottom: spacing.xs }}>
+        {split ? null : (
           <View
-            layout={{ width: 36, height: 4 }}
-            style={{ background: colors.outlineVariant, cornerRadius: radii.full }}
-          />
-        </View>
+            layout={{ alignItems: 'center', paddingTop: spacing.sm, paddingBottom: spacing.xs }}
+          >
+            <View
+              layout={{ width: 36, height: 4 }}
+              style={{ background: colors.outlineVariant, cornerRadius: radii.full }}
+            />
+          </View>
+        )}
 
-        {item.status === 'review' ? (
+        {item.status === 'review' || split ? (
           <ScrollView
             layout={{ flex: 1 }}
             showsVerticalScrollIndicator={false}
@@ -637,7 +660,11 @@ function ReviewItem({ navigation, route }: ComprobanteReviewScreenProps) {
                 gap: spacing.md,
               }}
             >
-              {showCalendar ? <ReviewCalendar review={review} today={todayISO} /> : panelContent}
+              {item.status === 'review' && showCalendar ? (
+                <ReviewCalendar review={review} today={todayISO} />
+              ) : (
+                panelContent
+              )}
             </ScrollViewContent>
           </ScrollView>
         ) : (
@@ -737,6 +764,26 @@ function ReviewItem({ navigation, route }: ComprobanteReviewScreenProps) {
           </View>
         ) : null}
       </View>
+    </>
+  )
+  return (
+    <View layout={{ flex: 1, ...safeWidth }} style={{ background: reviewBackground }}>
+      {sheetHeader}
+      {layout.adaptive ? (
+        <View
+          layout={{
+            flex: 1,
+            flexDirection: split ? 'row' : 'column',
+            width: '100%',
+            maxWidth: 880,
+            alignSelf: 'center',
+          }}
+        >
+          {panes}
+        </View>
+      ) : (
+        panes
+      )}
     </View>
   )
 }

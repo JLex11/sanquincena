@@ -321,6 +321,32 @@ describe('buildTimelineItems · incremental cache', () => {
     }
   })
 
+  test('the monthly overview follows the visible selection after a filter change', () => {
+    const cache = createTimelineBuildCache()
+    const events = [
+      makeEvent({ key: 'a' }),
+      makeEvent({ key: 'b', paid: true, amount: -80_000 }),
+      makeEvent({ key: 'c', paid: true, dateISO: '2026-12-01' }),
+    ]
+    const months = (criteria: TimelineFilterCriteria) =>
+      build(events, criteria, cache).filter((item) => item.type === 'monthHeader')
+    const all = months(allCriteria)
+    expect(all).toHaveLength(2)
+    expect(all[0]?.data).toMatchObject({
+      eventCountLabel: '2 movimientos',
+      formattedNet: '-$130.000',
+    })
+    const pending = months({ filter: 'pending' })
+    expect(pending).toHaveLength(1)
+    expect(pending[0]?.data).toMatchObject({
+      monthKey: '2026-11',
+      eventCountLabel: '1 movimiento',
+      formattedNet: '-$50.000',
+    })
+    expect(months({ filter: 'income' })).toEqual([])
+    expect(months(allCriteria)).toEqual(all)
+  })
+
   test('a filter change reuses rows that stay visible', () => {
     const cache = createTimelineBuildCache()
     const events = [makeEvent({ key: 'a' }), makeEvent({ key: 'b', paid: true })]

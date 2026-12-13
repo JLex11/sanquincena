@@ -18,6 +18,7 @@ import {
   TextField,
   ToggleSwitch,
 } from '../../components/ui'
+import { FormRow } from '../../components/ui/FormRow'
 import { previewCardPurchaseImpact } from '../../domain/cardPurchase'
 import type { MovementDraft } from '../../domain/chat/types'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
@@ -619,6 +620,8 @@ function MovementEditor({
 
   return (
     <SheetFormLayout
+      wide
+      footerPlacement="adaptive"
       title={
         showTemplatePicker
           ? '¿Qué vas a registrar?'
@@ -798,28 +801,33 @@ function MovementEditor({
             fullWidth
           />
 
-          <TextField
-            label="Nombre"
-            inputRef={titleInput}
-            value={title}
-            placeholder="Ej. Arriendo o salario"
-            onChangeText={(nextText) => {
-              setTitle(nextText)
-              if (errors.title) setErrors((prev) => ({ ...prev, title: undefined }))
-            }}
-            error={errors.title}
-          />
-
-          <MoneyInput
-            label="Monto"
-            ref={amountInput}
-            accessibilityIdentifier="movement-amount"
-            value={amount}
-            onChangeValue={(value) => {
-              setAmount(value)
-              if (errors.amount) setErrors((prev) => ({ ...prev, amount: undefined }))
-            }}
-            error={errors.amount}
+          <FormRow
+            first={
+              <TextField
+                label="Nombre"
+                inputRef={titleInput}
+                value={title}
+                placeholder="Ej. Arriendo o salario"
+                onChangeText={(nextText) => {
+                  setTitle(nextText)
+                  if (errors.title) setErrors((prev) => ({ ...prev, title: undefined }))
+                }}
+                error={errors.title}
+              />
+            }
+            second={
+              <MoneyInput
+                label="Monto"
+                ref={amountInput}
+                accessibilityIdentifier="movement-amount"
+                value={amount}
+                onChangeValue={(value) => {
+                  setAmount(value)
+                  if (errors.amount) setErrors((prev) => ({ ...prev, amount: undefined }))
+                }}
+                error={errors.amount}
+              />
+            }
           />
 
           {hintMatch && !isCardPurchase ? (
@@ -835,42 +843,52 @@ function MovementEditor({
           ) : null}
 
           <FormChapter title={showPaymentMethod ? 'Fecha y medio de pago' : 'Fecha y frecuencia'} />
-          <MovementDateField
-            label={isCardPurchase || frequency === 'once' ? 'Fecha' : 'Primera fecha'}
-            value={start}
-            actions={startQuickActions}
-            open={openDateActions === 'start'}
-            onToggle={() => setOpenDateActions((current) => (current === 'start' ? null : 'start'))}
-            onCalendar={() => {
-              setOpenDateActions(null)
-              setContext('startCalendar')
-            }}
-            error={errors.start}
-          />
-
-          <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
-            {showPaymentMethod ? (
-              <MovementContextCard
-                label="Medio de pago"
-                value={
-                  selectedCard
-                    ? `Tarjeta · ${selectedCard.name}`
-                    : pocketName(state, effectivePocketId)
+          <FormRow
+            minimum={324}
+            first={
+              <MovementDateField
+                label={isCardPurchase || frequency === 'once' ? 'Fecha' : 'Primera fecha'}
+                value={start}
+                actions={startQuickActions}
+                open={openDateActions === 'start'}
+                onToggle={() =>
+                  setOpenDateActions((current) => (current === 'start' ? null : 'start'))
                 }
-                icon="debts"
-                onPress={() => setContext('paymentMethod')}
+                onCalendar={() => {
+                  setOpenDateActions(null)
+                  setContext('startCalendar')
+                }}
+                error={errors.start}
               />
-            ) : null}
+            }
+            second={
+              <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+                {showPaymentMethod ? (
+                  <MovementContextCard
+                    label="Medio de pago"
+                    value={
+                      selectedCard
+                        ? `Tarjeta · ${selectedCard.name}`
+                        : pocketName(state, effectivePocketId)
+                    }
+                    icon="debts"
+                    onPress={() => setContext('paymentMethod')}
+                  />
+                ) : null}
 
-            {!isCardPurchase ? (
-              <MovementContextCard
-                label="Repetición"
-                value={FREQUENCY_OPTIONS.find((option) => option.value === frequency)?.label ?? ''}
-                icon="repeat"
-                onPress={() => setContext('frequency')}
-              />
-            ) : null}
-          </View>
+                {!isCardPurchase ? (
+                  <MovementContextCard
+                    label="Repetición"
+                    value={
+                      FREQUENCY_OPTIONS.find((option) => option.value === frequency)?.label ?? ''
+                    }
+                    icon="repeat"
+                    onPress={() => setContext('frequency')}
+                  />
+                ) : null}
+              </View>
+            }
+          />
 
           {isCardPurchase ? (
             <View layout={{ gap: spacing.sm }}>

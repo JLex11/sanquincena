@@ -1,6 +1,8 @@
 import { QuickAddOverlay } from 'app-quickaddoverlay'
 import { createStackNavigator, NavigationContainer } from 'nitro-ui-navigation'
 import {
+  ScrollView,
+  ScrollViewContent,
   TapGestureRecognizer,
   useRootContext,
   useSafeAreaInsets,
@@ -10,6 +12,7 @@ import {
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../assets/icons'
 import { AppKeyboardInsetProvider, Button } from '../components/ui'
+import { AdaptiveLayoutProvider, useAdaptiveLayout } from '../components/ui/Adaptive'
 import { QUICK_ADD_ACTIONS, type QuickAddActionId, QuickAddRow } from '../components/ui/QuickAddFab'
 import type { RootStackParamList } from '../navigation/types'
 import { DeudaFormSheet } from '../screens/debts/DeudaFormSheet'
@@ -75,6 +78,7 @@ function QuickAddOverlayHome({ anchorRaw, hidden, onClose, onSelect }: QuickAddO
     return () => backdropTap.dispose()
   }, [backdropTap])
 
+  const { adaptive, usableWidth, usableHeight } = useAdaptiveLayout()
   const frame = rootContext.view.getFrame()
   // The anchor and the menu share the same edge-to-edge root coordinates.
   const rootWidth = frame.width || anchor.screenWidth || 0
@@ -155,11 +159,16 @@ function QuickAddOverlayHome({ anchorRaw, hidden, onClose, onSelect }: QuickAddO
         isUserInteractionEnabled
         layout={{
           position: 'absolute',
-          width: CARD_WIDTH,
+          width: adaptive ? Math.min(CARD_WIDTH, usableWidth) : CARD_WIDTH,
           padding: spacing.sm,
           gap: spacing.xxs,
-          ...horizontal,
-          ...vertical,
+          ...(adaptive
+            ? {
+                left: insets.left + Math.max(0, (usableWidth - CARD_WIDTH) / 2),
+                top: insets.top + Math.max(0, (usableHeight - 320) / 2),
+                height: Math.min(320, usableHeight),
+              }
+            : { ...horizontal, ...vertical }),
           ...hairlineBorderLayout(1),
         }}
         style={{
@@ -170,17 +179,18 @@ function QuickAddOverlayHome({ anchorRaw, hidden, onClose, onSelect }: QuickAddO
       >
         {onTop ? <View layout={{ height: CORNER_SIZE, marginBottom: spacing.xs }} /> : null}
 
-        {QUICK_ADD_ACTIONS.map((action, index) => (
-          <QuickAddRow
-            key={action.id}
-            accessibilityIdentifier={`quick-add-${action.id}`}
-            label={action.label}
-            icon={action.icon}
-            index={index}
-            onPress={() => onSelect(action.id)}
-          />
-        ))}
-
+        <QuickAddRows scroll={adaptive}>
+          {QUICK_ADD_ACTIONS.map((action, index) => (
+            <QuickAddRow
+              key={action.id}
+              accessibilityIdentifier={`quick-add-${action.id}`}
+              label={action.label}
+              icon={action.icon}
+              index={index}
+              onPress={() => onSelect(action.id)}
+            />
+          ))}
+        </QuickAddRows>
         {!onTop ? <View layout={{ height: CORNER_SIZE, marginTop: spacing.xs }} /> : null}
 
         <Button
@@ -206,6 +216,16 @@ function QuickAddOverlayHome({ anchorRaw, hidden, onClose, onSelect }: QuickAddO
   )
 }
 
+function QuickAddRows({ scroll, children }: { scroll: boolean; children: React.ReactNode }) {
+  const { spacing } = useTheme()
+  if (!scroll) return <>{children}</>
+  return (
+    <ScrollView layout={{ flex: 1 }}>
+      <ScrollViewContent layout={{ gap: spacing.xxs }}>{children}</ScrollViewContent>
+    </ScrollView>
+  )
+}
+
 export function QuickAddOverlayApp() {
   const control = useMemo(() => new QuickAddOverlay(), [])
   const anchorRaw = useMemo(() => control.getAnchor(), [control])
@@ -218,72 +238,74 @@ export function QuickAddOverlayApp() {
 
   return (
     <FinancialStoreProvider computeProjections={false}>
-      <AppKeyboardInsetProvider>
-        <ApplyTheme />
-        <NavigationContainer
-          onStateChange={(state) => {
-            if (!state) return
-            const hasForm = state.routes.some((route) => route.name !== 'QuickAddOverlayHome')
-            if (hasForm) {
-              openedFormRef.current = true
-              return
-            }
-            if (openedFormRef.current) control.finishOverlay()
-          }}
-        >
-          <Overlay.Navigator screenOptions={{ headerShown: false }}>
-            <Overlay.Screen
-              name="QuickAddOverlayHome"
-              options={{ onAndroidBackPress: () => control.finishOverlay() }}
-            >
-              {({ navigation }) => (
-                <QuickAddOverlayHome
-                  anchorRaw={anchorRaw}
-                  hidden={menuHidden}
-                  onClose={() => control.finishOverlay()}
-                  onSelect={(id) => {
-                    setMenuHidden(true)
-                    switch (id) {
-                      case 'movement':
-                        navigation.navigate('MovimientoFormSheet', {})
-                        break
-                      case 'debt':
-                        navigation.navigate('DeudaFormSheet', {})
-                        break
-                      case 'receivable':
-                        navigation.navigate('PorCobrarFormSheet', {})
-                        break
-                      case 'transfer':
-                        navigation.navigate('TransferirBolsillosSheet')
-                        break
-                    }
-                  }}
-                />
-              )}
-            </Overlay.Screen>
-            <Overlay.Screen
-              name="MovimientoFormSheet"
-              component={MovimientoFormSheet}
-              options={{ ...sheetOptions, presentation: 'modal' }}
-            />
-            <Overlay.Screen
-              name="DeudaFormSheet"
-              component={DeudaFormSheet}
-              options={{ ...sheetOptions, presentation: 'modal' }}
-            />
-            <Overlay.Screen
-              name="PorCobrarFormSheet"
-              component={PorCobrarFormSheet}
-              options={{ ...sheetOptions, presentation: 'modal' }}
-            />
-            <Overlay.Screen
-              name="TransferirBolsillosSheet"
-              component={TransferirBolsillosSheet}
-              options={{ ...sheetOptions, presentation: 'modal' }}
-            />
-          </Overlay.Navigator>
-        </NavigationContainer>
-      </AppKeyboardInsetProvider>
+      <AdaptiveLayoutProvider>
+        <AppKeyboardInsetProvider>
+          <ApplyTheme />
+          <NavigationContainer
+            onStateChange={(state) => {
+              if (!state) return
+              const hasForm = state.routes.some((route) => route.name !== 'QuickAddOverlayHome')
+              if (hasForm) {
+                openedFormRef.current = true
+                return
+              }
+              if (openedFormRef.current) control.finishOverlay()
+            }}
+          >
+            <Overlay.Navigator screenOptions={{ headerShown: false }}>
+              <Overlay.Screen
+                name="QuickAddOverlayHome"
+                options={{ onAndroidBackPress: () => control.finishOverlay() }}
+              >
+                {({ navigation }) => (
+                  <QuickAddOverlayHome
+                    anchorRaw={anchorRaw}
+                    hidden={menuHidden}
+                    onClose={() => control.finishOverlay()}
+                    onSelect={(id) => {
+                      setMenuHidden(true)
+                      switch (id) {
+                        case 'movement':
+                          navigation.navigate('MovimientoFormSheet', {})
+                          break
+                        case 'debt':
+                          navigation.navigate('DeudaFormSheet', {})
+                          break
+                        case 'receivable':
+                          navigation.navigate('PorCobrarFormSheet', {})
+                          break
+                        case 'transfer':
+                          navigation.navigate('TransferirBolsillosSheet')
+                          break
+                      }
+                    }}
+                  />
+                )}
+              </Overlay.Screen>
+              <Overlay.Screen
+                name="MovimientoFormSheet"
+                component={MovimientoFormSheet}
+                options={{ ...sheetOptions, presentation: 'modal' }}
+              />
+              <Overlay.Screen
+                name="DeudaFormSheet"
+                component={DeudaFormSheet}
+                options={{ ...sheetOptions, presentation: 'modal' }}
+              />
+              <Overlay.Screen
+                name="PorCobrarFormSheet"
+                component={PorCobrarFormSheet}
+                options={{ ...sheetOptions, presentation: 'modal' }}
+              />
+              <Overlay.Screen
+                name="TransferirBolsillosSheet"
+                component={TransferirBolsillosSheet}
+                options={{ ...sheetOptions, presentation: 'modal' }}
+              />
+            </Overlay.Navigator>
+          </NavigationContainer>
+        </AppKeyboardInsetProvider>
+      </AdaptiveLayoutProvider>
     </FinancialStoreProvider>
   )
 }

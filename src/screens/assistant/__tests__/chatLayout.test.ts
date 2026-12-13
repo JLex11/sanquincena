@@ -9,10 +9,52 @@ import {
   carouselEdges,
   composerInputHeight,
   confirmationNeeded,
+  conversationGeometry,
   estimateComposerLines,
   findNewSavedRule,
   hasDuplicateWarning,
+  introColumns,
+  previewHeight,
+  showHistoryPanel,
 } from '../components/chatLayout'
+
+describe('conversationGeometry', () => {
+  test('keeps history optional in a wide chat, defaulting to closed only at compact height', () => {
+    expect(showHistoryPanel(true, true)).toBe(false)
+    expect(showHistoryPanel(true, false)).toBe(true)
+    expect(showHistoryPanel(true, true, true)).toBe(true)
+    expect(showHistoryPanel(true, false, false)).toBe(false)
+    expect(showHistoryPanel(false, false, true)).toBe(false)
+    expect(showHistoryPanel(false, true, true)).toBe(false)
+  })
+  test('sizes compact questions against the actual chat after toggling history', () => {
+    const width = 760
+    const { historyWidth } = conversationGeometry(width, true, true)
+    expect(introColumns(true, width - 32, 1)).toBe(2)
+    expect(introColumns(true, width - historyWidth - 32, 1)).toBe(1)
+    expect(introColumns(true, 530, 1.3)).toBe(1)
+    expect(introColumns(false, 728, 1)).toBe(0)
+  })
+  test('keeps the original dimensions on phones in portrait and disabled platforms', () => {
+    expect(conversationGeometry(360, false, false)).toEqual({ historyWidth: 0, gutter: 0 })
+    expect(conversationGeometry(1280, false, false)).toEqual({ historyWidth: 0, gutter: 0 })
+  })
+  test('resizes the chat panel after the sidebar changes without shrinking past the list minimum', () => {
+    for (const width of [752, 840, 1024, 1208, 1400]) {
+      const { historyWidth, gutter } = conversationGeometry(width, true, true)
+      expect(historyWidth).toBeGreaterThanOrEqual(300)
+      const chat = width - historyWidth - 2 * gutter
+      expect(chat).toBeGreaterThanOrEqual(400)
+      expect(chat).toBeLessThanOrEqual(760)
+    }
+  })
+  test('leaves the composer accessible when the keyboard opens', () => {
+    expect(previewHeight(360, 0)).toBe(180)
+    expect(previewHeight(360, 150)).toBe(58)
+    expect(previewHeight(210, 0)).toBe(previewHeight(360, 150))
+    expect(previewHeight(1024, 0)).toBe(360)
+  })
+})
 
 function draft(overrides: Partial<MovementDraft> = {}): MovementDraft {
   return {

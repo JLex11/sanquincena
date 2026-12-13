@@ -1,4 +1,5 @@
 import type { TimelineEvent } from '../../domain/types'
+import type { TimelineFilterParams } from '../../navigation/types'
 
 export type TimelineFilterValue = 'all' | 'income' | 'expense' | 'pending' | 'yield'
 
@@ -9,6 +10,18 @@ export interface TimelineFilterCriteria {
   monthKey?: string
   category?: string
   range?: { startISO: string; endISO: string; scheduled?: boolean }
+}
+
+/** Include cleared fields so a merge cannot resurrect an older deep-link filter. */
+export function timelineRouteParams(criteria: TimelineFilterCriteria): TimelineFilterParams {
+  return {
+    initialFilter: criteria.filter,
+    initialRecordStatus: criteria.recordStatus,
+    initialMonthKey: criteria.monthKey,
+    initialCategory: criteria.category,
+    initialRange: criteria.range,
+    initialOverdueBeforeISO: criteria.overdueBeforeISO,
+  }
 }
 
 function normalizeCategory(value: string): string {

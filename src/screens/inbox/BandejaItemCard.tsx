@@ -33,6 +33,8 @@ import {
 import { DuplicateConfirmation } from './DuplicateConfirmation'
 
 export interface BandejaItemCardProps {
+  cashChoice?: boolean
+  setCashChoice: (choice: boolean) => void
   item: InboxItem
   anchorDateISO: string
   debts: readonly Debt[]
@@ -203,6 +205,8 @@ function ReviewChip({ label, detail }: { label: string; detail: string }) {
 }
 
 export function BandejaItemCard({
+  cashChoice,
+  setCashChoice,
   item,
   anchorDateISO,
   debts,
@@ -224,7 +228,6 @@ export function BandejaItemCard({
       : result.status === 'review'
         ? result.reason
         : undefined
-  const [cashChoice, setCashChoice] = useState<boolean>()
   const affectsCash =
     cashChoice ?? (observation === undefined || observation.occurredAtISO >= anchorDateISO)
 

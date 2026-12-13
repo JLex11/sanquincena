@@ -1,5 +1,5 @@
 import { SharedElement, useNavigation } from 'nitro-ui-navigation'
-import { ScrollView, ScrollViewContent, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
+import { Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import { type ReactNode, useMemo, useRef, useState } from 'react'
 import { Icon, type IconName } from '../../assets/icons'
 import { AssistantLink } from '../../components/AssistantLink'
@@ -13,6 +13,7 @@ import {
   type SegmentedOption,
   useScrollingHeader,
 } from '../../components/ui'
+import { AdaptiveScrollColumns, useAdaptiveLayout } from '../../components/ui/Adaptive'
 import { ConnectedSurface, IconTile, movementIcon } from '../../components/ui/TabSurface'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
@@ -473,6 +474,9 @@ function PlanScreenContent() {
   const { setExperienceMode } = useFinancialActions()
   const experience = useExperience()
   const insets = useSafeAreaInsets()
+  const layout = useAdaptiveLayout()
+  const split = layout.supportsColumns
+  const top = getFloatingHeaderContentOffset(insets.top, false, layout.headerMode === 'compact')
   const header = useScrollingHeader()
   const { colors, spacing, typography, fontScale } = useTheme()
   const advanced = experience === 'advanced'
@@ -485,31 +489,28 @@ function PlanScreenContent() {
   const backdropColor = colors.primaryContainer
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.surface }}>
-      <ScrollView
+      <AdaptiveScrollColumns
+        split={split}
+        top={top}
+        bottom={getFloatingBottomContentOffset(insets.bottom, layout.adaptive)}
         onScroll={header.onScroll}
-        contentInsetAdjustmentBehavior="never"
-        layout={{ flex: 1 }}
-        showsVerticalScrollIndicator={false}
-      >
-        <ScrollViewContent
-          layout={{
-            paddingBottom: getFloatingBottomContentOffset(insets.bottom),
-          }}
-        >
+        first={
           <View
             layout={{
               paddingHorizontal: spacing.lg + spacing.xs,
-              paddingTop: getFloatingHeaderContentOffset(insets.top) + spacing.sm,
+              paddingTop: split ? spacing.lg : top + spacing.sm,
               paddingBottom: spacing.lg + spacing.xs,
             }}
-            style={{ background: backdropColor }}
+            style={{ background: backdropColor, ...(split ? { cornerRadius: spacing.lg } : {}) }}
           >
             <ProjectionHeader
               advanced={advanced}
               onOpenScenarios={() => navigation.navigate('WhatIfSheet')}
             />
           </View>
-          <ConnectedSurface backdropColor={backdropColor}>
+        }
+        second={
+          <ConnectedSurface detached={split} backdropColor={backdropColor}>
             <TimelinePreview />
             <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
             <Text
@@ -526,7 +527,12 @@ function PlanScreenContent() {
               onPress={() => navigation.navigate('DeudasHome')}
             />
             {count > 0 ? (
-              <View layout={{ flexDirection: fontScale > 1.1 ? 'column' : 'row', gap: spacing.xs }}>
+              <View
+                layout={{
+                  flexDirection: fontScale > 1.1 ? 'column' : 'row',
+                  gap: spacing.xs,
+                }}
+              >
                 <Button
                   title="Plan de pago"
                   size="sm"
@@ -586,8 +592,8 @@ function PlanScreenContent() {
               />
             ) : null}
           </ConnectedSurface>
-        </ScrollViewContent>
-      </ScrollView>
+        }
+      />
       <FloatingHeader title="Plan" scroll={header} />
     </View>
   )

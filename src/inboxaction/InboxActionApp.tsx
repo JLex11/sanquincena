@@ -1,5 +1,6 @@
 import { MessageInbox } from 'app-messageinbox'
 import { useMemo, useState } from 'react'
+import { AdaptiveLayoutProvider } from '../components/ui/Adaptive'
 import { type InboxActionRequest, InboxActionSheet } from '../screens/inbox/InboxActionSheet'
 import { FinancialStoreProvider } from '../state/FinancialStore'
 import { InboxProvider } from '../state/InboxStore'
@@ -33,7 +34,9 @@ export function InboxActionApp() {
       <LocalModelProvider>
         <InboxProvider>
           <ApplyTheme />
-          <InboxActionSheet control={control} request={request} />
+          <AdaptiveLayoutProvider>
+            <InboxActionSheet control={control} request={request} />
+          </AdaptiveLayoutProvider>
         </InboxProvider>
       </LocalModelProvider>
     </FinancialStoreProvider>

@@ -4,6 +4,8 @@ import {
   createListDataSource,
   List,
   type ListRenderers,
+  ScrollView,
+  ScrollViewContent,
   TapGestureRecognizer,
   Text,
   useSafeAreaInsets,
@@ -24,6 +26,7 @@ import {
   SheetBackButton,
   useScrollingHeader,
 } from '../../components/ui'
+import { AdaptiveListDetail, useAdaptiveLayout } from '../../components/ui/Adaptive'
 import { movementIcon } from '../../components/ui/TabSurface'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { formatSpanishDate } from '../../domain/format'
@@ -57,7 +60,11 @@ import {
   useTheme,
   type ViewStyleProps,
 } from '../../theme/tokens'
-import type { TimelineFilterCriteria, TimelineFilterValue } from './timelineFilter'
+import {
+  type TimelineFilterCriteria,
+  type TimelineFilterValue,
+  timelineRouteParams,
+} from './timelineFilter'
 import {
   buildTimelineItems,
   createTimelineBuildCache,
@@ -68,6 +75,8 @@ import {
 } from './timelineListItems'
 
 export interface LineaTemporalScreenProps {
+  onSelectEvent?: (key: string) => void
+  selectedKey?: string
   navigation?: StackNavigationProp<TimelineStackParamList, 'LineaTemporalHome'>
   route?: ScreenRouteProp<TimelineStackParamList, 'LineaTemporalHome'>
 }
@@ -241,9 +250,10 @@ const ROW_THEME_STYLES: Record<ResolvedColorScheme, TimelineRowStyleSet> = {
 
 interface MonthHeaderRowProps {
   data: MonthHeaderItemData
+  showCount?: boolean
 }
 
-const MonthHeaderRow = memo(function MonthHeaderRow({ data }: MonthHeaderRowProps) {
+const MonthHeaderRow = memo(function MonthHeaderRow({ data, showCount }: MonthHeaderRowProps) {
   const { colors, typography, fonts } = getThemeTokens(data.scheme)
 
   const netColor =
@@ -255,16 +265,22 @@ const MonthHeaderRow = memo(function MonthHeaderRow({ data }: MonthHeaderRowProp
 
   return (
     <View layout={MONTH_HEADER_ROW_LAYOUT}>
-      <Text
-        layout={MONTH_HEADER_TITLE_LAYOUT}
-        color={colors.onSurface}
-        fontSize={typography.titleLg.fontSize}
-        lineHeight={typography.titleLg.lineHeight}
-        fontWeight={typography.titleLg.fontWeight}
-        numberOfLines={1}
-      >
-        {data.monthLabel.charAt(0).toUpperCase() + data.monthLabel.slice(1)}
-      </Text>
+      <View layout={MONTH_HEADER_TITLE_LAYOUT}>
+        <Text
+          color={colors.onSurface}
+          fontSize={typography.titleLg.fontSize}
+          lineHeight={typography.titleLg.lineHeight}
+          fontWeight={typography.titleLg.fontWeight}
+          numberOfLines={showCount ? 2 : 1}
+        >
+          {data.monthLabel.charAt(0).toUpperCase() + data.monthLabel.slice(1)}
+        </Text>
+        {showCount ? (
+          <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+            {data.eventCountLabel}
+          </Text>
+        ) : null}
+      </View>
 
       <Text
         color={netColor}
@@ -280,12 +296,16 @@ const MonthHeaderRow = memo(function MonthHeaderRow({ data }: MonthHeaderRowProp
 })
 
 interface TimelineEventRowProps {
+  embedded?: boolean
+  selected?: boolean
   data: EventRowItemData
   onTogglePaid: (item: EventRowItemData) => void
   onOpenDetail: (occurrenceKey: string) => void
 }
 
 const TimelineEventRow = memo(function TimelineEventRow({
+  embedded,
+  selected,
   data,
   onTogglePaid,
   onOpenDetail,
@@ -318,7 +338,14 @@ const TimelineEventRow = memo(function TimelineEventRow({
     false,
     activateToggle,
   )
-  useAccessibility(detailRef, text.detailA11yLabel, 'button', true, false, activateDetail)
+  useAccessibility(
+    detailRef,
+    selected ? `${text.detailA11yLabel}, seleccionado` : text.detailA11yLabel,
+    'button',
+    true,
+    false,
+    activateDetail,
+  )
 
   const prevIdentityRef = useRef<{
     key: string
@@ -462,11 +489,21 @@ const TimelineEventRow = memo(function TimelineEventRow({
     </View>
   )
   return (
-    <SharedElement id={`event-${data.eventKey}`}>
+    <SharedElement id={`${embedded ? 'list-' : ''}event-${data.eventKey}`}>
       <View
         ref={cardRef}
         layout={ROW_CARD_LAYOUT}
-        style={dimmed ? rowStyles.cardDimmed : rowStyles.cardActive}
+        style={
+          selected
+            ? {
+                background: colors.primaryContainer,
+                cornerRadius: radii.md,
+                opacity: targetOpacity,
+              }
+            : dimmed
+              ? rowStyles.cardDimmed
+              : rowStyles.cardActive
+        }
       >
         {data.canTogglePaid ? (
           <View
@@ -567,6 +604,8 @@ const TimelineEventRow = memo(function TimelineEventRow({
 })
 
 export function LineaTemporalScreen({
+  onSelectEvent,
+  selectedKey,
   navigation: propNavigation,
   route: propRoute,
 }: LineaTemporalScreenProps) {
@@ -579,7 +618,12 @@ export function LineaTemporalScreen({
   const insets = useSafeAreaInsets()
   const { scheme, colors, spacing, typography } = useTheme()
   const header = useScrollingHeader()
-  const contentTopOffset = getFloatingHeaderContentOffset(insets.top)
+  const layout = useAdaptiveLayout()
+  const contentTopOffset = getFloatingHeaderContentOffset(
+    insets.top,
+    false,
+    layout.headerMode === 'compact',
+  )
   const state = useFinancialState()
   const rootNavigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const { recoveryRawJson } = useFinancialFlags()
@@ -675,6 +719,18 @@ export function LineaTemporalScreen({
     () => ({ filter, recordStatus, monthKey, category, range, overdueBeforeISO }),
     [filter, recordStatus, monthKey, category, range, overdueBeforeISO],
   )
+  // The embedded copy edits the original timeline route, never the active detail's params.
+  const updateOrigin = useCallback(
+    (next: TimelineFilterCriteria) => {
+      if (!onSelectEvent) return
+      navigation.dispatch({
+        type: 'SET_PARAMS',
+        source: route.key,
+        payload: { params: timelineRouteParams(next) },
+      })
+    },
+    [navigation, onSelectEvent, route.key],
+  )
 
   // Extra criteria from a deep link can be cleared without losing the selected segment.
   const activeFilterParts = useMemo(() => {
@@ -706,13 +762,28 @@ export function LineaTemporalScreen({
     [filter],
   )
 
-  const handleSelectFilterById = useCallback((id: string) => {
-    const next = FILTER_OPTIONS.find((opt) => opt.id === id)
-    if (!next || next.id === latestCriteriaRef.current.filter) return
-    animateNextReplaceRef.current = true
-    setFilter(next.id)
-  }, [])
+  const handleSelectFilterById = useCallback(
+    (id: string) => {
+      const next = FILTER_OPTIONS.find((opt) => opt.id === id)
+      if (!next || next.id === latestCriteriaRef.current.filter) return
+      animateNextReplaceRef.current = true
+      setFilter(next.id)
+      updateOrigin({ ...latestCriteriaRef.current, filter: next.id })
+    },
+    [updateOrigin],
+  )
 
+  const handleOpenDetail = useCallback(
+    (occurrenceKey: string) => {
+      if (onSelectEvent) {
+        onSelectEvent(occurrenceKey)
+        return
+      }
+      navigation.setParams(timelineRouteParams(latestCriteriaRef.current))
+      navigation.navigate('MovimientoDetalle', { occurrenceKey })
+    },
+    [navigation, onSelectEvent],
+  )
   const handleTogglePaid = useCallback(
     (item: EventRowItemData) => {
       if (!item.canTogglePaid) return
@@ -728,7 +799,7 @@ export function LineaTemporalScreen({
         (timelineEvent) => timelineEvent.key === item.eventKey,
       )
       if (!item.paid && (item.partialPending === true || event?.remainingAmount !== undefined)) {
-        navigation.navigate('MovimientoDetalle', { occurrenceKey: item.eventKey })
+        handleOpenDetail(item.eventKey)
         return
       }
       if (
@@ -750,17 +821,10 @@ export function LineaTemporalScreen({
       toggleOccurrencePaid,
       payDebtInstallment,
       fullYearProjection,
-      navigation,
+      handleOpenDetail,
       state.goals,
       rootNavigation,
     ],
-  )
-
-  const handleOpenDetail = useCallback(
-    (occurrenceKey: string) => {
-      navigation.navigate('MovimientoDetalle', { occurrenceKey })
-    },
-    [navigation],
   )
 
   // The pill only lists the extra criteria, so «Limpiar» keeps the chosen filter.
@@ -780,7 +844,8 @@ export function LineaTemporalScreen({
     setMonthKey(undefined)
     setCategory(undefined)
     setRange(undefined)
-  }, [])
+    updateOrigin({ filter: current.filter })
+  }, [updateOrigin])
 
   const handleResetFilter = useCallback(() => {
     const current = latestCriteriaRef.current
@@ -801,7 +866,8 @@ export function LineaTemporalScreen({
     setMonthKey(undefined)
     setCategory(undefined)
     setRange(undefined)
-  }, [])
+    updateOrigin({ filter: 'all' })
+  }, [updateOrigin])
 
   const allEvents = fullYearProjection.timelineEvents
 
@@ -830,6 +896,16 @@ export function LineaTemporalScreen({
     scheme,
     selectedFilterLabel,
   ])
+
+  const months = useMemo(
+    () =>
+      layout.supportsTwoPanes && !onSelectEvent
+        ? listItems.filter((item) => item.type === 'monthHeader')
+        : [],
+    [layout.supportsTwoPanes, listItems, onSelectEvent],
+  )
+  const bottom = getFloatingBottomContentOffset(insets.bottom, layout.adaptive)
+  const filtersTop = layout.adaptive ? 0 : contentTopOffset
 
   const [dataSource] = useState(() =>
     createListDataSource<ScreenListTypes>({
@@ -900,13 +976,13 @@ export function LineaTemporalScreen({
         {
           key: 'filters',
           type: 'filters',
-          data: { filter, summary: activeFilterSummary, scheme, top: contentTopOffset },
+          data: { filter, summary: activeFilterSummary, scheme, top: filtersTop },
         },
         ...listItems,
       ],
       animate,
     )
-  }, [dataSource, listItems, filter, activeFilterSummary, scheme, contentTopOffset])
+  }, [dataSource, listItems, filter, activeFilterSummary, scheme, filtersTop])
 
   useEffect(() => {
     return () => {
@@ -940,12 +1016,12 @@ export function LineaTemporalScreen({
       filters: ({ item: { data } }) => {
         const expanded = data.filter === 'pending' || data.filter === 'yield'
         return (
-          <View style={{ background: colors.primaryContainer }}>
+          <View style={{ background: layout.adaptive ? colors.surface : colors.primaryContainer }}>
             <View
               layout={{
                 paddingHorizontal: spacing.pageMargin,
                 paddingTop: data.top,
-                paddingBottom: spacing.lg,
+                paddingBottom: layout.adaptive ? 0 : spacing.lg,
                 gap: spacing.xs,
               }}
             >
@@ -973,18 +1049,22 @@ export function LineaTemporalScreen({
                 />
               ) : null}
             </View>
-            <View layout={{ height: radii.xl }}>
-              <View
-                layout={{ height: radii.xl * 2 }}
-                style={{ background: colors.surface, cornerRadius: radii.xl }}
-              />
-            </View>
+            {!layout.adaptive ? (
+              <View layout={{ height: radii.xl }}>
+                <View
+                  layout={{ height: radii.xl * 2 }}
+                  style={{ background: colors.surface, cornerRadius: radii.xl }}
+                />
+              </View>
+            ) : null}
           </View>
         )
       },
       monthHeader: ({ item }) => <MonthHeaderRow data={item.data} />,
       eventRow: ({ item }) => (
         <TimelineEventRow
+          embedded={Boolean(onSelectEvent)}
+          selected={selectedKey === item.data.eventKey}
           data={item.data}
           onTogglePaid={handleTogglePaid}
           onOpenDetail={handleOpenDetail}
@@ -994,6 +1074,9 @@ export function LineaTemporalScreen({
     }),
     [
       emptyFilterNode,
+      layout.adaptive,
+      selectedKey,
+      onSelectEvent,
       handleOpenDetail,
       handleTogglePaid,
       colors,
@@ -1004,88 +1087,131 @@ export function LineaTemporalScreen({
     ],
   )
   return (
-    <View layout={{ flex: 1 }} style={{ background: colors.surface }}>
-      {allEvents.length === 0 ? (
-        <View
-          layout={{
-            flex: 1,
-            paddingHorizontal: spacing.pageMargin,
-            paddingTop: contentTopOffset + spacing.md,
-          }}
+    <AdaptiveListDetail
+      enabled={months.length > 0}
+      detail={
+        <ScrollView
+          layout={{ flex: 1, marginTop: insets.top }}
+          contentInsetAdjustmentBehavior="never"
+          showsVerticalScrollIndicator={false}
+          style={{ background: colors.surface }}
         >
-          <EmptyStateCard
-            title="Sin movimientos proyectados"
-            description={
-              state.initialized || recoveryRawJson !== undefined
-                ? 'Agrega ingresos, gastos o deudas para ver tu cronograma de caja a 12 meses.'
-                : 'Agrega ingresos, gastos o deudas para ver tu cronograma de caja a 12 meses, o carga datos de ejemplo.'
-            }
-            icon={
-              <Icon
-                name="timeline"
-                resizeMode="contain"
-                layout={{ width: 22, height: 22 }}
-                style={{ tintColor: colors.primary }}
-              />
-            }
-            primaryAction={
-              !state.initialized && recoveryRawJson === undefined
-                ? {
-                    label: 'Cargar datos de ejemplo',
-                    onPress: () => {
-                      loadSampleData()
-                      clearReceipts()
-                      clearMovementRegistry()
-                    },
+          <ScrollViewContent layout={{ paddingBottom: bottom }}>
+            <View
+              layout={{
+                paddingHorizontal: spacing.pageMargin,
+                paddingTop: layout.headerMode === 'compact' ? spacing.md : spacing.lg,
+                gap: spacing.sm,
+              }}
+            >
+              <Text {...typography.titleLg} color={colors.onSurface}>
+                Resumen mensual
+              </Text>
+              <Text {...typography.bodyMd} color={colors.onSurfaceVariant}>
+                Selecciona un movimiento para ver el detalle.
+              </Text>
+            </View>
+            {months.map((month) => (
+              <MonthHeaderRow key={month.key} data={month.data} showCount />
+            ))}
+          </ScrollViewContent>
+        </ScrollView>
+      }
+      list={
+        <View layout={{ flex: 1 }} style={{ background: colors.surface }}>
+          {allEvents.length === 0 ? (
+            <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never">
+              <ScrollViewContent
+                layout={{
+                  paddingHorizontal: spacing.pageMargin,
+                  paddingTop: contentTopOffset + spacing.md,
+                  paddingBottom: bottom,
+                  ...(layout.adaptive ? { width: '100%', alignSelf: 'center', maxWidth: 560 } : {}),
+                }}
+              >
+                <EmptyStateCard
+                  title="Sin movimientos proyectados"
+                  description={
+                    state.initialized || recoveryRawJson !== undefined
+                      ? 'Agrega ingresos, gastos o deudas para ver tu cronograma de caja a 12 meses.'
+                      : 'Agrega ingresos, gastos o deudas para ver tu cronograma de caja a 12 meses, o carga datos de ejemplo.'
                   }
-                : undefined
-            }
-          />
-        </View>
-      ) : (
-        <List
-          dataSource={dataSource}
-          onScroll={header.onScroll}
-          renderers={renderers}
-          estimatedItemSize={80}
-          contentPadding={{
-            bottom: getFloatingBottomContentOffset(insets.bottom),
-          }}
-          layout={{ flex: 1 }}
-        />
-      )}
+                  icon={
+                    <Icon
+                      name="timeline"
+                      resizeMode="contain"
+                      layout={{ width: 22, height: 22 }}
+                      style={{ tintColor: colors.primary }}
+                    />
+                  }
+                  primaryAction={
+                    !state.initialized && recoveryRawJson === undefined
+                      ? {
+                          label: 'Cargar datos de ejemplo',
+                          onPress: () => {
+                            loadSampleData()
+                            clearReceipts()
+                            clearMovementRegistry()
+                          },
+                        }
+                      : undefined
+                  }
+                />
+              </ScrollViewContent>
+            </ScrollView>
+          ) : (
+            <List
+              dataSource={dataSource}
+              onScroll={layout.adaptive ? undefined : header.onScroll}
+              anchorItem={
+                selectedKey
+                  ? { type: 'eventRow', key: `event:${selectedKey}`, alignment: 0.5 }
+                  : undefined
+              }
+              renderers={renderers}
+              estimatedItemSize={80}
+              contentPadding={{ bottom }}
+              layout={{ flex: 1, marginTop: layout.adaptive ? contentTopOffset : 0 }}
+            />
+          )}
 
-      <FloatingHeader
-        title="Línea temporal"
-        scroll={header}
-        showAvatarMenu={false}
-        showSidebarButton={false}
-        leftContent={<SheetBackButton label="Volver" onPress={() => navigation.goBack()} />}
-        titleMenu={{
-          accessibilityLabel: `Filtro de la línea temporal: ${selectedFilterLabel}`,
-          sectionLabel: 'Filtrar por',
-          items: titleMenuItems,
-          onSelect: handleSelectFilterById,
-        }}
-      />
-      {paymentError ? (
-        <View
-          layout={{
-            position: 'absolute',
-            bottom: getFloatingBottomContentOffset(insets.bottom),
-            left: spacing.pageMargin,
-            right: spacing.pageMargin,
-            padding: spacing.md,
-            gap: spacing.sm,
-          }}
-          style={{ background: colors.errorContainer, cornerRadius: radii.md }}
-        >
-          <Text color={colors.onErrorContainer} {...typography.bodyMd}>
-            {paymentError}
-          </Text>
-          <Button title="Cerrar" onPress={() => setPaymentError(null)} variant="secondary" />
+          <FloatingHeader
+            title="Línea temporal"
+            scroll={header}
+            showAvatarMenu={false}
+            showSidebarButton={false}
+            leftContent={
+              onSelectEvent ? undefined : (
+                <SheetBackButton label="Volver" onPress={() => navigation.goBack()} />
+              )
+            }
+            titleMenu={{
+              accessibilityLabel: `Filtro de la línea temporal: ${selectedFilterLabel}`,
+              sectionLabel: 'Filtrar por',
+              items: titleMenuItems,
+              onSelect: handleSelectFilterById,
+            }}
+          />
+          {paymentError ? (
+            <View
+              layout={{
+                position: 'absolute',
+                bottom: getFloatingBottomContentOffset(insets.bottom, layout.adaptive),
+                left: spacing.pageMargin,
+                right: spacing.pageMargin,
+                padding: spacing.md,
+                gap: spacing.sm,
+              }}
+              style={{ background: colors.errorContainer, cornerRadius: radii.md }}
+            >
+              <Text color={colors.onErrorContainer} {...typography.bodyMd}>
+                {paymentError}
+              </Text>
+              <Button title="Cerrar" onPress={() => setPaymentError(null)} variant="secondary" />
+            </View>
+          ) : null}
         </View>
-      ) : null}
-    </View>
+      }
+    />
   )
 }

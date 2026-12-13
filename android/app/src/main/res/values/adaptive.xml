@@ -1,0 +1,4 @@
+<resources>
+  <!-- The dialog can survive a rotation from a phone to a two-column layout. -->
+  <dimen name="material_bottom_sheet_max_width">880dp</dimen>
+</resources>

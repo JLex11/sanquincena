@@ -12,6 +12,7 @@ import {
   sanitizeDecimalInput,
   TextField,
 } from '../../components/ui'
+import { FormRow } from '../../components/ui/FormRow'
 import { formatCOP } from '../../domain/format'
 import {
   activePockets,
@@ -273,6 +274,7 @@ export function ConfigurarBolsilloSheet({
 
   return (
     <SheetFormLayout
+      wide
       recovery={confirmArchive || (isEdit && !pocket) ? null : recovery}
       title={title}
       closeLabel={closeLabel}
@@ -418,38 +420,43 @@ export function ConfigurarBolsilloSheet({
           </View>
 
           <FormChapter title="Nombre y cuenta" />
-          <TextField
-            label="Nombre"
-            inputRef={nameInput}
-            error={nameTouched ? nameError : undefined}
-            hint={
-              name.trim().length === MAX_POCKET_NAME_LENGTH
-                ? `Máximo ${MAX_POCKET_NAME_LENGTH} caracteres.`
-                : undefined
+          <FormRow
+            first={
+              <TextField
+                label="Nombre"
+                inputRef={nameInput}
+                error={nameTouched ? nameError : undefined}
+                hint={
+                  name.trim().length === MAX_POCKET_NAME_LENGTH
+                    ? `Máximo ${MAX_POCKET_NAME_LENGTH} caracteres.`
+                    : undefined
+                }
+                value={name}
+                placeholder="Ej. Ahorro para viaje"
+                accessibilityLabel="Nombre del bolsillo"
+                onChangeText={(value) => {
+                  setName(value)
+                  setNameTouched(true)
+                  setSaveError('')
+                }}
+              />
             }
-            value={name}
-            placeholder="Ej. Ahorro para viaje"
-            accessibilityLabel="Nombre del bolsillo"
-            onChangeText={(value) => {
-              setName(value)
-              setNameTouched(true)
-              setSaveError('')
-            }}
-          />
-
-          <TextField
-            label="Cuenta, número Nequi o llave"
-            inputRef={accountInput}
-            value={accountRef}
-            placeholder="Ej. 3001234567 o tu llave Bre-B"
-            accessibilityLabel="Cuenta, número Nequi o llave"
-            hint="Opcional. Se guarda completo, pero al transferir solo verás una parte."
-            error={accountRefError}
-            onChangeText={(value) => {
-              setAccountRef(value)
-              setAccountRefError('')
-              setSaveError('')
-            }}
+            second={
+              <TextField
+                label="Cuenta, número Nequi o llave"
+                inputRef={accountInput}
+                value={accountRef}
+                placeholder="Ej. 3001234567 o tu llave Bre-B"
+                accessibilityLabel="Cuenta, número Nequi o llave"
+                hint="Opcional. Se guarda completo, pero al transferir solo verás una parte."
+                error={accountRefError}
+                onChangeText={(value) => {
+                  setAccountRef(value)
+                  setAccountRefError('')
+                  setSaveError('')
+                }}
+              />
+            }
           />
           {qrWillBeCleared ? (
             <Card variant="warning" padding={spacing.md}>

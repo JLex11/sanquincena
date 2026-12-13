@@ -5,6 +5,20 @@
 
 ## 1. Navegación
 
+### Composición adaptativa de Android
+
+La composición compacta documentada abajo se conserva en iOS y celulares verticales de menos de 600 puntos. En Android horizontal o desde 600 puntos se usa `useAdaptiveLayout()` de `src/components/ui/Adaptive.tsx`. El proveedor de ventana envuelve la app y cada proceso de registro recibe el suyo. El proveedor de pestañas descuenta 72 puntos de navegación o 256 desde 1200 cuando el lateral está expandido. `AdaptiveScaffold` reserva ambos bordes seguros de las pestañas. Las rutas raíz y modales leen los bordes de su controlador.
+
+Usar `getFloatingHeaderContentOffset(insets.top, false, layout.headerMode === 'compact')` y `getFloatingBottomContentOffset(insets.bottom, layout.adaptive)`. Las ventanas de altura útil menor de 480 tienen cabecera de 48 puntos. La barra lateral contiene el botón del menú y el registro rápido. El panel permanente comparte destinos, pendientes y perfil con el menú.
+
+`AdaptiveContent` limita la lectura. `AdaptiveColumns` conserva los bloques al redistribuirlos desde 640 puntos interiores. `AdaptiveScrollColumns` permite recorrer por separado el resumen y la agenda en Hoy y Plan. La cabecera queda fuera de ambas áreas desplazables. `ConnectedSurface detached` elimina la unión tonal y el margen adicional entre paneles. Plata conserva su lista virtualizada junto a los bolsillos.
+
+`AdaptiveListDetail` requiere 720 puntos interiores para conservar la colección junto al detalle y mantiene el detalle con `focusDetail` cuando se estrecha la ruta seleccionada. Deudas muestra el saldo y las condiciones junto a las acciones desde 640 puntos y añade la colección desde 720 si se llegó desde ella. Antes de seleccionar, Deudas y por cobrar, Metas y Mi moto distribuyen resumen y contenido en `AdaptiveScrollColumns`. Línea temporal muestra el resumen de los meses filtrados hasta que se elige un movimiento.
+
+Los gráficos usan medidas de panel. En `SegmentedControl` el indicador y las opciones comparten la distribución nativa de la fila, incluso en celdas recicladas. El llamante solo debe definir el espacio del control.
+
+Los formularios usan `SheetFormLayout`, con `wide` para comparaciones, resultados simultáneos o campos relacionados en `FormRow`. El ancho interior y el tamaño de letra determinan si los dos campos caben en una fila. En ventanas amplias la superficie interior se centra a 560 o 880 puntos y en altura reducida usa el espacio del modal completo. En movimientos, deudas y cuentas por cobrar, `footerPlacement="adaptive"` fija Guardar desde 320 puntos de altura útil si el teclado está cerrado. Ver el [inventario de aceptación](../../docs/adaptive.md).
+
 Cuatro pilas nativas comparten `MainTabBar`. Hoy y Plan quedan a la izquierda del botón central, Plata y Asistente a la derecha. La pila raíz contiene Perfil, Prestaciones y los formularios compartidos.
 
 ### 1.1 Navegación y descubrimiento

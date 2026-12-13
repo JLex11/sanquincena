@@ -745,6 +745,19 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     expect(code).not.toContain('TimelineTab')
   })
 
+  test('each registered screen has an adaptive acceptance scenario', () => {
+    const navigator = readProjectFile('src/navigation/RootNavigator.tsx')
+    const inventory = readProjectFile('docs/adaptive.md')
+    const names = new Set([...navigator.matchAll(/name="(\w+)"/g)].map((match) => match[1]))
+    expect(names.has('MainTabs')).toBe(true)
+    const rows = inventory
+      .split('\n')
+      .filter((row) => row.startsWith('| '))
+      .map((row) => row.split('|')[1].trim())
+    const covered = new Set(rows.flatMap((row) => row.split(', ')))
+    expect([...names].filter((name) => !covered.has(name))).toEqual([])
+  })
+
   test('F17-T1-07: Hoy, Plan and onboarding compose the decision layer', () => {
     const hoy = readProjectFile('src/screens/hoy/HoyScreen.tsx')
     expect(hoy).toContain('useSafeToSpend')

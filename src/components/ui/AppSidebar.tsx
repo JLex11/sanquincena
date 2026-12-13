@@ -68,6 +68,7 @@ import {
   type SidebarSummaryInputs,
 } from '../../state/sidebarSummary'
 import { spacing as spacingScale, useTheme } from '../../theme/tokens'
+import { useAdaptiveLayout } from './Adaptive'
 import { Badge } from './Badge'
 import {
   isInSidebarGestureExclusion,
@@ -90,6 +91,7 @@ import { useAccessibility } from './useAccessibility'
 import { usePressFeedback } from './usePressFeedback'
 
 export interface AppSidebarContextValue {
+  navigateTo: (target: SidebarDestinationTarget) => void
   /** Whether the panel is currently open. */
   open: boolean
   openSidebar: (options?: { haptic?: boolean }) => void
@@ -158,6 +160,7 @@ interface AppSidebarProviderProps {
  * detail screens keep the native back gesture untouched.
  */
 export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
+  const { adaptive, navigationMode, width } = useAdaptiveLayout()
   const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const { colors, motion, scheme, spacing, typography } = useTheme()
   const insets = useSafeAreaInsets()
@@ -427,68 +430,74 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
     setActiveRoute((prev) => (prev === routeName ? null : prev))
   }, [])
 
-  const contextValue = useMemo<AppSidebarContextValue>(
-    () => ({ open, openSidebar, closeSidebar, reportFocusedRoute, reportBlurredRoute }),
-    [open, openSidebar, closeSidebar, reportFocusedRoute, reportBlurredRoute],
-  )
-
-  const openTarget = useCallback(
+  const navigateTo = useCallback(
     (target: SidebarDestinationTarget) => {
-      if (Date.now() - lastDragEndAtRef.current < 350) return
-      pendingRef.current = () => {
-        switch (target.kind) {
-          case 'tab':
-            navigation.navigate('MainTabs', tabHomeTarget(target.tab))
-            break
-          case 'closing': {
-            const closing = {
-              screen: 'HoyTab' as const,
-              params: {
-                screen: 'CierreQuincenaSheet',
-                initial: false,
-                params: { periodKey: target.periodKey },
-              },
-            }
-            navigation.navigate('MainTabs', closing)
-            break
+      switch (target.kind) {
+        case 'tab':
+          navigation.navigate('MainTabs', tabHomeTarget(target.tab))
+          break
+        case 'closing': {
+          const closing = {
+            screen: 'HoyTab' as const,
+            params: {
+              screen: 'CierreQuincenaSheet',
+              initial: false,
+              params: { periodKey: target.periodKey },
+            },
           }
-          case 'movement':
-          case 'nested': {
-            markExplicitSubPageNavigation()
-            const nested =
-              target.kind === 'movement'
-                ? {
-                    screen: 'PlanTab' as const,
-                    params: {
-                      screen: 'MovimientoDetalle',
-                      initial: false,
-                      params: { occurrenceKey: target.key },
-                    },
-                  }
-                : {
-                    screen: target.tab,
-                    params: {
-                      screen: target.screen,
-                      initial: false,
-                      pop: true,
-                      params:
-                        target.screen === 'LineaTemporalHome'
-                          ? { ...target.params, linkId: `sidebar-${Date.now()}` }
-                          : undefined,
-                    },
-                  }
-            navigation.navigate('MainTabs', nested)
-            break
-          }
-          case 'root':
-            navigation.navigate(target.route)
-            break
+          navigation.navigate('MainTabs', closing)
+          break
         }
+        case 'movement':
+        case 'nested': {
+          markExplicitSubPageNavigation()
+          const nested =
+            target.kind === 'movement'
+              ? {
+                  screen: 'PlanTab' as const,
+                  params: {
+                    screen: 'MovimientoDetalle',
+                    initial: false,
+                    params: { occurrenceKey: target.key },
+                  },
+                }
+              : {
+                  screen: target.tab,
+                  params: {
+                    screen: target.screen,
+                    initial: false,
+                    pop: true,
+                    params:
+                      target.screen === 'LineaTemporalHome'
+                        ? { ...target.params, linkId: `sidebar-${Date.now()}` }
+                        : undefined,
+                  },
+                }
+          navigation.navigate('MainTabs', nested)
+          break
+        }
+        case 'root':
+          navigation.navigate(target.route)
+          break
       }
-      setOpen(false)
     },
     [navigation],
   )
+  const contextValue = useMemo<AppSidebarContextValue>(
+    () => ({ open, openSidebar, closeSidebar, reportFocusedRoute, reportBlurredRoute, navigateTo }),
+    [open, openSidebar, closeSidebar, reportFocusedRoute, reportBlurredRoute, navigateTo],
+  )
+  const openTarget = useCallback(
+    (target: SidebarDestinationTarget) => {
+      if (Date.now() - lastDragEndAtRef.current < 350) return
+      pendingRef.current = () => navigateTo(target)
+      setOpen(false)
+    },
+    [navigateTo],
+  )
+  useEffect(() => {
+    if (navigationMode === 'sidebar' && open) closeSidebar({ haptic: false })
+  }, [navigationMode, open, closeSidebar])
 
   // Keep the surface mounted while it animates out, then unmount it (and run
   // any pending navigation), mirroring PopupMenu.
@@ -506,6 +515,14 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
   useEffect(() => {
     if (mounted) setPanelWarmed(true)
   }, [mounted])
+
+  // A parked panel still fills the window. Its previous translation can expose
+  // the trailing profile and gradient when the window grows after closing.
+  useLayoutEffect(() => {
+    if (width <= 0) return
+    widthRef.current = width
+    if (panelWarmed && !mounted) panelRef.current?.setTranslation(-width, 0, SIDEBAR_Z)
+  }, [width, mounted, panelWarmed])
 
   // Once the panel has been shown its own rows load the icons, so the
   // warmup strip has done its job and can unmount.
@@ -993,7 +1010,11 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
           ))}
         </View>
       ) : null}
-      <View ref={hostRef} gestureRecognizers={openRecognizers} layout={{ flex: 1 }}>
+      <View
+        ref={hostRef}
+        gestureRecognizers={adaptive ? undefined : openRecognizers}
+        layout={{ flex: 1 }}
+      >
         {children}
       </View>
       {/* Static full-screen backdrop: it never moves, so the blur/tint is
@@ -1046,9 +1067,11 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
             <ScrollViewContent
               key={contentEpoch}
               layout={{
-                paddingTop: insets.top + 2 * (SIDEBAR_ROW_HEIGHT + SIDEBAR_ROW_GAP),
+                paddingTop:
+                  insets.top + (adaptive ? spacing.lg : 2 * (SIDEBAR_ROW_HEIGHT + SIDEBAR_ROW_GAP)),
                 paddingBottom: insets.bottom + SIDEBAR_ROW_HEIGHT + 2 * spacing.lg,
-                paddingHorizontal: spacing.xs,
+                paddingLeft: spacing.xs + (adaptive ? insets.left : 0),
+                paddingRight: spacing.xs + (adaptive ? insets.right : 0),
                 gap: SIDEBAR_ROW_GAP,
               }}
             >
@@ -1135,9 +1158,13 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
  */
 function SidebarSummaryBridge({
   inputsRef,
+  permanent = false,
 }: {
   inputsRef: { current: SidebarSummaryInputs | null }
+  permanent?: boolean
 }) {
+  const sidebar = useAppSidebar()
+  const cache = useRef<SidebarSummaryCacheEntry | null>(null)
   const state = useFinancialState()
   const projection = useProjection()
   const cycle = usePayCycle()
@@ -1158,15 +1185,71 @@ function SidebarSummaryBridge({
         receiptsOpenCount: receipts.openCount,
       }
     : null
-  return null
+  if (!permanent || !sidebar) return null
+  const inputs = inputsRef.current
+  const pending = inputs
+    ? resolveSidebarSummary(cache, inputs).pendingItems.filter(
+        (item) => item.kind !== 'inbox' && item.kind !== 'receipts',
+      )
+    : []
+  return (
+    <AppSidebarContext.Provider value={{ ...sidebar, open: true }}>
+      {SIDEBAR_GROUPS.map((group) => (
+        <View key={group.title}>
+          <SidebarHeading title={group.title} permanent />
+          {group.destinations.map((destination) => (
+            <SidebarRow
+              permanent
+              key={destination.id}
+              destination={destination}
+              count={
+                destination.id === 'inbox'
+                  ? inbox.pendingCount
+                  : destination.id === 'receipts'
+                    ? receipts.openCount
+                    : 0
+              }
+              onPress={() => sidebar.navigateTo(destination.target)}
+            />
+          ))}
+        </View>
+      ))}
+      {pending.length > 0 ? <SidebarHeading title="Pendientes" permanent /> : null}
+      {pending.map((item) => (
+        <SidebarPendingRow
+          permanent
+          key={item.id}
+          item={item}
+          onPress={() => sidebar.navigateTo(item.target)}
+        />
+      ))}
+    </AppSidebarContext.Provider>
+  )
 }
 
-function SidebarHeading({ title }: { title: string }) {
+export function PermanentSidebarLinks() {
+  const inputsRef = useRef<SidebarSummaryInputs | null>(null)
+  return <SidebarSummaryBridge inputsRef={inputsRef} permanent />
+}
+
+export function PermanentSidebarProfile() {
+  const sidebar = useAppSidebar()
+  if (!sidebar) return null
+  return (
+    <SidebarRow
+      permanent
+      destination={SIDEBAR_PROFILE}
+      onPress={() => sidebar.navigateTo(SIDEBAR_PROFILE.target)}
+    />
+  )
+}
+
+function SidebarHeading({ title, permanent = false }: { title: string; permanent?: boolean }) {
   const { colors, spacing, typography } = useTheme()
   return (
     <View
       layout={{
-        marginHorizontal: SIDEBAR_ROW_INSET,
+        marginHorizontal: permanent ? spacing.lg : SIDEBAR_ROW_INSET,
         marginTop: spacing.md,
         gap: spacing.md,
         paddingBottom: spacing.xs,
@@ -1296,7 +1379,15 @@ function SidebarResumenRow({
   )
 }
 
-function SidebarPendingRow({ item, onPress }: { item: SidebarPendingItem; onPress: () => void }) {
+function SidebarPendingRow({
+  item,
+  onPress,
+  permanent = false,
+}: {
+  item: SidebarPendingItem
+  onPress: () => void
+  permanent?: boolean
+}) {
   const { colors, spacing, typography } = useTheme()
   const sidebarOpen = useAppSidebar()?.open ?? true
   const { viewRef, gestureRecognizers } = usePressFeedback({ onPress, pressedScale: 0.985 })
@@ -1315,20 +1406,19 @@ function SidebarPendingRow({ item, onPress }: { item: SidebarPendingItem; onPres
       gestureRecognizers={gestureRecognizers}
       isUserInteractionEnabled
       layout={{
-        alignSelf: 'flex-start',
+        alignSelf: permanent ? 'stretch' : 'flex-start',
         flexDirection: 'row',
         alignItems: 'center',
         gap: spacing.lg,
         minHeight: 56,
-        paddingLeft: SIDEBAR_ROW_INSET,
-        paddingRight: SIDEBAR_ROW_INSET,
+        paddingHorizontal: permanent ? spacing.lg : SIDEBAR_ROW_INSET,
         paddingVertical: spacing.md,
       }}
     >
       <Icon
         name={PENDING_ICON_BY_KIND[item.kind]}
         resizeMode="contain"
-        layout={{ width: 26, height: 26 }}
+        layout={permanent ? { width: 22, height: 22 } : { width: 26, height: 26 }}
         style={{ tintColor: alert ? colors.error : colors.onSurfaceVariant }}
       />
       <View layout={{ gap: spacing.xs, flexShrink: 1 }}>
@@ -1354,12 +1444,13 @@ function SidebarPendingRow({ item, onPress }: { item: SidebarPendingItem; onPres
 }
 
 interface SidebarRowProps {
+  permanent?: boolean
   destination: SidebarDestination
   count?: number
   onPress: () => void
 }
 
-function SidebarRow({ destination, count = 0, onPress }: SidebarRowProps) {
+function SidebarRow({ destination, count = 0, onPress, permanent = false }: SidebarRowProps) {
   const { colors, radii, spacing, typography } = useTheme()
   const isProfile = destination.id === SIDEBAR_PROFILE.id
   // The warm panel stays mounted while closed: rows must not be actionable
@@ -1373,7 +1464,7 @@ function SidebarRow({ destination, count = 0, onPress }: SidebarRowProps) {
     viewRef,
     `${destination.label}${count > 0 ? `, ${count} por revisar` : ''}`,
     'button',
-    sidebarOpen,
+    permanent || sidebarOpen,
     false,
     onPress,
   )
@@ -1384,14 +1475,20 @@ function SidebarRow({ destination, count = 0, onPress }: SidebarRowProps) {
       isUserInteractionEnabled
       layout={{
         // Give counted labels a bounded text column and keep the outer strip free to close.
-        alignSelf: count > 0 ? 'stretch' : 'flex-start',
-        marginRight: count > 0 ? SIDEBAR_ROW_INSET : 0,
+        alignSelf: permanent || count > 0 ? 'stretch' : 'flex-start',
+        marginRight: !permanent && count > 0 ? SIDEBAR_ROW_INSET : 0,
         flexDirection: 'row',
         alignItems: 'center',
-        gap: isProfile ? spacing.sm : spacing.lg,
-        minHeight: SIDEBAR_ROW_HEIGHT,
-        paddingLeft: isProfile ? spacing.lg : SIDEBAR_ROW_INSET,
-        paddingRight: count > 0 ? 0 : isProfile ? spacing.lg : SIDEBAR_ROW_INSET,
+        gap: isProfile && !permanent ? spacing.sm : spacing.lg,
+        minHeight: permanent ? 44 : SIDEBAR_ROW_HEIGHT,
+        paddingLeft: permanent || isProfile ? spacing.lg : SIDEBAR_ROW_INSET,
+        paddingRight: permanent
+          ? spacing.lg
+          : count > 0
+            ? 0
+            : isProfile
+              ? spacing.lg
+              : SIDEBAR_ROW_INSET,
         paddingVertical: spacing.sm,
       }}
       style={
@@ -1401,14 +1498,14 @@ function SidebarRow({ destination, count = 0, onPress }: SidebarRowProps) {
       <Icon
         name={destination.icon}
         resizeMode="contain"
-        layout={{ width: 26, height: 26 }}
+        layout={permanent ? { width: 22, height: 22 } : { width: 26, height: 26 }}
         style={{ tintColor: isProfile ? colors.onPrimaryContainer : colors.primary }}
       />
       <Text
         layout={count > 0 ? { flex: 1 } : { flexShrink: 1 }}
         color={isProfile ? colors.onPrimaryContainer : colors.onSurface}
-        fontSize={typography.bodyLg.fontSize}
-        lineHeight={typography.bodyLg.lineHeight}
+        fontSize={permanent ? typography.titleMd.fontSize : typography.bodyLg.fontSize}
+        lineHeight={permanent ? typography.titleMd.lineHeight : typography.bodyLg.lineHeight}
         fontWeight="medium"
       >
         {destination.label}

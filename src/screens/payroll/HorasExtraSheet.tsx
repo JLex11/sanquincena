@@ -26,6 +26,7 @@ import type { RootStackParamList, StackNavigationProp } from '../../navigation/t
 import { usePayCycle } from '../../state/financialSelectors'
 import { usePayrollView } from '../../state/payrollSelectors'
 import { useTheme } from '../../theme/tokens'
+import { PayrollColumns } from './PayrollColumns'
 
 type ScheduleValue = '42' | '44' | '46' | '47' | '48'
 
@@ -174,6 +175,7 @@ export function HorasExtraSheet() {
 
   return (
     <SheetFormLayout
+      wide
       title="Horas extra y recargos"
       subtitle="Calcula lo que te deben pagar por trabajar de noche, en domingo o por fuera de tu jornada."
       footerPlacement="fixed"
@@ -193,147 +195,154 @@ export function HorasExtraSheet() {
         </View>
       }
     >
-      <View layout={{ gap: spacing.lg }}>
-        <MoneyInput
-          label="Salario mensual"
-          value={salary}
-          onChangeValue={setSalary}
-          hint="Tu salario bruto mensual, antes de deducciones."
-        />
+      <PayrollColumns
+        first={
+          <>
+            <MoneyInput
+              label="Salario mensual"
+              value={salary}
+              onChangeValue={setSalary}
+              hint="Tu salario bruto mensual, antes de deducciones."
+            />
 
-        <View layout={{ gap: spacing.sm }}>
-          <Text
-            color={colors.onSurface}
-            fontSize={typography.labelMd.fontSize}
-            lineHeight={typography.labelMd.lineHeight}
-            fontWeight={typography.labelMd.fontWeight}
-          >
-            Jornada semanal
-          </Text>
-          <SegmentedControl<ScheduleValue>
-            options={SCHEDULE_OPTIONS}
-            value={schedule}
-            onChange={setSchedule}
-            fullWidth
-          />
-          <Text
-            color={colors.onSurfaceVariant}
-            fontSize={typography.bodySm.fontSize}
-            lineHeight={typography.bodySm.lineHeight}
-          >
-            {`${monthlyHours} horas al mes · hora ordinaria ${formatCOP(result.ordinaryHour)}. La jornada de 42 h rige desde el 15 de julio de 2026.`}
-          </Text>
-        </View>
-
-        {GROUPS.map((group) => (
-          <Card
-            key={group.title}
-            variant="surface"
-            padding={spacing.lg}
-            layout={{ gap: spacing.md }}
-          >
-            <View layout={{ gap: spacing.xxs }}>
-              <FormChapter title={group.title} />
+            <View layout={{ gap: spacing.sm }}>
+              <Text
+                color={colors.onSurface}
+                fontSize={typography.labelMd.fontSize}
+                lineHeight={typography.labelMd.lineHeight}
+                fontWeight={typography.labelMd.fontWeight}
+              >
+                Jornada semanal
+              </Text>
+              <SegmentedControl<ScheduleValue>
+                options={SCHEDULE_OPTIONS}
+                value={schedule}
+                onChange={setSchedule}
+                fullWidth
+              />
               <Text
                 color={colors.onSurfaceVariant}
-                fontSize={typography.labelSm.fontSize}
-                lineHeight={typography.labelSm.lineHeight}
+                fontSize={typography.bodySm.fontSize}
+                lineHeight={typography.bodySm.lineHeight}
               >
-                {group.helper}
+                {`${monthlyHours} horas al mes · hora ordinaria ${formatCOP(result.ordinaryHour)}. La jornada de 42 h rige desde el 15 de julio de 2026.`}
               </Text>
             </View>
-            {group.kinds.map((kind) => (
-              <HourField
-                key={kind}
-                kind={kind}
-                value={hours[kind]}
-                onChange={(text) => setHours((previous) => ({ ...previous, [kind]: text }))}
-              />
+
+            {GROUPS.map((group) => (
+              <Card
+                key={group.title}
+                variant="surface"
+                padding={spacing.lg}
+                layout={{ gap: spacing.md }}
+              >
+                <View layout={{ gap: spacing.xxs }}>
+                  <FormChapter title={group.title} />
+                  <Text
+                    color={colors.onSurfaceVariant}
+                    fontSize={typography.labelSm.fontSize}
+                    lineHeight={typography.labelSm.lineHeight}
+                  >
+                    {group.helper}
+                  </Text>
+                </View>
+                {group.kinds.map((kind) => (
+                  <HourField
+                    key={kind}
+                    kind={kind}
+                    value={hours[kind]}
+                    onChange={(text) => setHours((previous) => ({ ...previous, [kind]: text }))}
+                  />
+                ))}
+              </Card>
             ))}
-          </Card>
-        ))}
+          </>
+        }
+        second={
+          <>
+            {result.exceedsWeeklyCap ? (
+              <Card variant="warning" padding={spacing.lg}>
+                <Text
+                  color={colors.onWarningContainer}
+                  fontSize={typography.bodySm.fontSize}
+                  lineHeight={typography.bodySm.lineHeight}
+                >
+                  {`Llevas ${result.extraHours} horas extra. El máximo legal es ${MAX_WEEKLY_EXTRA_HOURS} por semana (Ley 2466 de 2025).`}
+                </Text>
+              </Card>
+            ) : null}
 
-        {result.exceedsWeeklyCap ? (
-          <Card variant="warning" padding={spacing.lg}>
-            <Text
-              color={colors.onWarningContainer}
-              fontSize={typography.bodySm.fontSize}
-              lineHeight={typography.bodySm.lineHeight}
-            >
-              {`Llevas ${result.extraHours} horas extra. El máximo legal es ${MAX_WEEKLY_EXTRA_HOURS} por semana (Ley 2466 de 2025).`}
-            </Text>
-          </Card>
-        ) : null}
+            <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.md }}>
+              <View layout={{ gap: spacing.xxs }}>
+                <Text
+                  color={colors.onSurfaceVariant}
+                  fontSize={typography.labelSm.fontSize}
+                  lineHeight={typography.labelSm.lineHeight}
+                >
+                  Total de estas horas
+                </Text>
+                <Text
+                  color={colors.primary}
+                  fontSize={typography.titleLg.fontSize}
+                  lineHeight={typography.titleLg.lineHeight}
+                  fontWeight={typography.titleLg.fontWeight}
+                >
+                  {formatCOP(result.total)}
+                </Text>
+                <Text
+                  color={colors.onSurfaceVariant}
+                  fontSize={typography.bodySm.fontSize}
+                  lineHeight={typography.bodySm.lineHeight}
+                >
+                  {result.totalHours === 0
+                    ? salary <= 0
+                      ? 'Escribe tu salario para calcular el pago.'
+                      : 'Escribe las horas que trabajaste para ver el pago.'
+                    : `${result.totalHours} horas en total. Se pagan en tu próximo pago.`}
+                </Text>
+              </View>
 
-        <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.md }}>
-          <View layout={{ gap: spacing.xxs }}>
+              {result.lines.map((line) => (
+                <View
+                  key={line.kind}
+                  layout={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: spacing.sm,
+                  }}
+                >
+                  <Text
+                    color={colors.onSurfaceVariant}
+                    fontSize={typography.bodySm.fontSize}
+                    lineHeight={typography.bodySm.lineHeight}
+                    layout={{ flex: 1 }}
+                  >
+                    {`${line.hours} h · ${SHORT_LABEL[line.kind]} (${formatCOP(line.hourlyPay)}/h)`}
+                  </Text>
+                  <Text
+                    color={colors.onSurface}
+                    fontSize={typography.bodySm.fontSize}
+                    lineHeight={typography.bodySm.lineHeight}
+                    fontWeight={typography.labelMd.fontWeight}
+                  >
+                    {formatCOP(line.total)}
+                  </Text>
+                </View>
+              ))}
+            </Card>
+
             <Text
               color={colors.onSurfaceVariant}
               fontSize={typography.labelSm.fontSize}
               lineHeight={typography.labelSm.lineHeight}
             >
-              Total de estas horas
+              Cálculo orientativo según el Código Sustantivo del Trabajo. El recargo nocturno solo
+              suma el 35%; las horas extra y las dominicales pagan la hora completa.
             </Text>
-            <Text
-              color={colors.primary}
-              fontSize={typography.titleLg.fontSize}
-              lineHeight={typography.titleLg.lineHeight}
-              fontWeight={typography.titleLg.fontWeight}
-            >
-              {formatCOP(result.total)}
-            </Text>
-            <Text
-              color={colors.onSurfaceVariant}
-              fontSize={typography.bodySm.fontSize}
-              lineHeight={typography.bodySm.lineHeight}
-            >
-              {result.totalHours === 0
-                ? salary <= 0
-                  ? 'Escribe tu salario para calcular el pago.'
-                  : 'Escribe las horas que trabajaste para ver el pago.'
-                : `${result.totalHours} horas en total. Se pagan en tu próximo pago.`}
-            </Text>
-          </View>
-
-          {result.lines.map((line) => (
-            <View
-              key={line.kind}
-              layout={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: spacing.sm,
-              }}
-            >
-              <Text
-                color={colors.onSurfaceVariant}
-                fontSize={typography.bodySm.fontSize}
-                lineHeight={typography.bodySm.lineHeight}
-                layout={{ flex: 1 }}
-              >
-                {`${line.hours} h · ${SHORT_LABEL[line.kind]} (${formatCOP(line.hourlyPay)}/h)`}
-              </Text>
-              <Text
-                color={colors.onSurface}
-                fontSize={typography.bodySm.fontSize}
-                lineHeight={typography.bodySm.lineHeight}
-                fontWeight={typography.labelMd.fontWeight}
-              >
-                {formatCOP(line.total)}
-              </Text>
-            </View>
-          ))}
-        </Card>
-
-        <Text
-          color={colors.onSurfaceVariant}
-          fontSize={typography.labelSm.fontSize}
-          lineHeight={typography.labelSm.lineHeight}
-        >
-          Cálculo orientativo según el Código Sustantivo del Trabajo. El recargo nocturno solo suma
-          el 35%; las horas extra y las dominicales pagan la hora completa.
-        </Text>
-      </View>
+          </>
+        }
+      />
     </SheetFormLayout>
   )
 }

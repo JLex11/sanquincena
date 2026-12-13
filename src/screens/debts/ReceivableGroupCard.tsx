@@ -139,26 +139,28 @@ const ReceivableBreakdownRow = memo(function ReceivableBreakdownRow({
 
 export interface ReceivableGroupCardProps {
   group: ReceivableGroup
+  expanded: boolean
+  onToggle: () => void
   todayISO: string
   onEdit: (receivableId: string) => void
 }
 
 export const ReceivableGroupCard = memo(function ReceivableGroupCard({
   group,
+  expanded,
+  onToggle,
   todayISO,
   onEdit,
 }: ReceivableGroupCardProps) {
   const { colors, radii, spacing, typography, fonts } = useTheme()
   const chevronRef = useRef<ViewRef | null>(null)
-  const [expanded, setExpanded] = useState(false)
-  const [breakdownMounted, setBreakdownMounted] = useState(false)
+  const [breakdownMounted, setBreakdownMounted] = useState(expanded)
 
   const displayName = group.debtor ? group.debtor : 'Sin nombre'
   const toggle = useCallback(() => {
-    const next = !expanded
-    setExpanded(next)
-    if (next) setBreakdownMounted(true)
-  }, [expanded])
+    if (!expanded) setBreakdownMounted(true)
+    onToggle()
+  }, [expanded, onToggle])
   const { viewRef, gestureRecognizers } = usePressFeedback({
     onPress: toggle,
     pressedScale: 0.99,
@@ -166,9 +168,7 @@ export const ReceivableGroupCard = memo(function ReceivableGroupCard({
   useDisclosureChevron(chevronRef, expanded)
 
   const pillText =
-    group.receivables.length === 1
-      ? '1 cuenta'
-      : `${group.receivables.length} cuentas`
+    group.receivables.length === 1 ? '1 cuenta' : `${group.receivables.length} cuentas`
 
   const toggleColor = group.hasOverduePending ? colors.error : colors.onSurfaceVariant
   let toggleText: string
@@ -265,10 +265,7 @@ export const ReceivableGroupCard = memo(function ReceivableGroupCard({
           {formatCOP(group.heroTotal)}
         </Text>
 
-        <View
-          layout={{ height: 1 }}
-          style={{ background: colors.outlineVariant }}
-        />
+        <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
 
         <View
           ref={viewRef}
@@ -320,10 +317,7 @@ export const ReceivableGroupCard = memo(function ReceivableGroupCard({
                 {group.receivables.map((receivable, index) => (
                   <View key={receivable.id}>
                     {index > 0 ? (
-                      <View
-                        layout={{ height: 1 }}
-                        style={{ background: colors.outlineVariant }}
-                      />
+                      <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
                     ) : null}
                     <ReceivableBreakdownRow
                       receivable={receivable}

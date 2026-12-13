@@ -9,6 +9,7 @@ import {
   SheetBackButton,
   SheetFormLayout,
 } from '../../components/ui'
+import { FormRow } from '../../components/ui/FormRow'
 import { IconTile } from '../../components/ui/TabSurface'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
@@ -316,6 +317,7 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
 
   return (
     <SheetFormLayout
+      wide
       recovery={picker || uncertain || completed ? null : recovery}
       title={title}
       subtitle={picker ? 'Elige uno de tus bolsillos activos' : undefined}
@@ -422,77 +424,86 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
             amount={formatCOP(amount)}
             color={colors.onSurface}
           />
-          <View layout={{ gap: spacing.xs }}>
-            <PocketRow
-              name={sourceName}
-              balance={sourceBalance}
-              accountLabel={fromPocket ? maskedPocketAccountRef(fromPocket) : undefined}
-              source
-              isYield={(fromPocket?.rateEA ?? 0) > 0}
-              disabled={active.length < 2}
-              onPress={() => setPicker('from')}
-            />
-            <Button
-              variant="tonal"
-              title="Intercambiar"
-              fullWidth
-              accessibilityLabel="Invertir origen y destino"
-              disabled={!hasDestination}
-              onPress={swap}
-              leftIcon={
-                <Icon
-                  name="transfer"
-                  resizeMode="contain"
-                  layout={{ width: 18, height: 18 }}
-                  style={{ rotate: 90, tintColor: colors.primary }}
+          <FormRow
+            minimum={304}
+            first={
+              <View layout={{ gap: spacing.xs }}>
+                <PocketRow
+                  name={sourceName}
+                  balance={sourceBalance}
+                  accountLabel={fromPocket ? maskedPocketAccountRef(fromPocket) : undefined}
+                  source
+                  isYield={(fromPocket?.rateEA ?? 0) > 0}
+                  disabled={active.length < 2}
+                  onPress={() => setPicker('from')}
                 />
-              }
-            />
-            {hasDestination ? (
-              <PocketRow
-                name={destinationName}
-                balance={destinationBalance}
-                accountLabel={toPocket ? maskedPocketAccountRef(toPocket) : undefined}
-                source={false}
-                isYield={(toPocket?.rateEA ?? 0) > 0}
-                onPress={() => setPicker('to')}
-              />
-            ) : (
-              <View
-                layout={{ minHeight: 58, padding: spacing.md, justifyContent: 'center' }}
-                style={{ background: colors.surfaceContainerLow, cornerRadius: radii.md }}
-              >
-                <Text
-                  color={colors.onSurfaceVariant}
-                  fontSize={typography.bodySm.fontSize}
-                  lineHeight={typography.bodySm.lineHeight}
-                  fontWeight={typography.bodySm.fontWeight}
-                >
-                  Crea otro bolsillo para transferir.
-                </Text>
+                <Button
+                  variant="tonal"
+                  title="Intercambiar"
+                  fullWidth
+                  accessibilityLabel="Invertir origen y destino"
+                  disabled={!hasDestination}
+                  onPress={swap}
+                  leftIcon={
+                    <Icon
+                      name="transfer"
+                      resizeMode="contain"
+                      layout={{ width: 18, height: 18 }}
+                      style={{ rotate: 90, tintColor: colors.primary }}
+                    />
+                  }
+                />
+                {hasDestination ? (
+                  <PocketRow
+                    name={destinationName}
+                    balance={destinationBalance}
+                    accountLabel={toPocket ? maskedPocketAccountRef(toPocket) : undefined}
+                    source={false}
+                    isYield={(toPocket?.rateEA ?? 0) > 0}
+                    onPress={() => setPicker('to')}
+                  />
+                ) : (
+                  <View
+                    layout={{ minHeight: 58, padding: spacing.md, justifyContent: 'center' }}
+                    style={{ background: colors.surfaceContainerLow, cornerRadius: radii.md }}
+                  >
+                    <Text
+                      color={colors.onSurfaceVariant}
+                      fontSize={typography.bodySm.fontSize}
+                      lineHeight={typography.bodySm.lineHeight}
+                      fontWeight={typography.bodySm.fontWeight}
+                    >
+                      Crea otro bolsillo para transferir.
+                    </Text>
+                  </View>
+                )}
+                {hasDestination && toPocket ? <PocketQrViewerButton pocket={toPocket} /> : null}
               </View>
-            )}
-            {hasDestination && toPocket ? <PocketQrViewerButton pocket={toPocket} /> : null}
-          </View>
-          <MoneyInput
-            label="Monto a transferir"
-            accessibilityIdentifier="transfer-amount"
-            value={amount}
-            onChangeValue={(value) => {
-              setAmount(value)
-              if (!uncertain) setError('')
-            }}
-            quickActions={quickActions}
-            compactQuickActions
-            quickActionsResetKey={from}
-            hideClear
-            error={
-              exceeds && sourceBalance > 0
-                ? `Faltan ${formatCOP(amount - sourceBalance)} en ${sourceName}.`
-                : undefined
+            }
+            second={
+              <>
+                <MoneyInput
+                  label="Monto a transferir"
+                  accessibilityIdentifier="transfer-amount"
+                  value={amount}
+                  onChangeValue={(value) => {
+                    setAmount(value)
+                    if (!uncertain) setError('')
+                  }}
+                  quickActions={quickActions}
+                  compactQuickActions
+                  quickActionsResetKey={from}
+                  hideClear
+                  error={
+                    exceeds && sourceBalance > 0
+                      ? `Faltan ${formatCOP(amount - sourceBalance)} en ${sourceName}.`
+                      : undefined
+                  }
+                />
+                <DetailRow icon="calendar" label="Fecha" value="Hoy" />
+              </>
             }
           />
-          <DetailRow icon="calendar" label="Fecha" value="Hoy" />
           {error ? (
             <View
               layout={{ gap: spacing.xs, padding: spacing.md }}

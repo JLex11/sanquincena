@@ -1,4 +1,8 @@
-import { FloatingHeader, type FloatingHeaderProps } from '../../../components/ui'
+import {
+  FloatingHeader,
+  type FloatingHeaderProps,
+  FloatingIconButton,
+} from '../../../components/ui'
 
 interface ChatHeaderProps {
   scroll: FloatingHeaderProps['scroll']
@@ -6,6 +10,8 @@ interface ChatHeaderProps {
   canReset: boolean
   archivedCount: number
   onOpenHistory: () => void
+  historyVisible: boolean
+  onToggleHistory?: () => void
 }
 
 export function ChatHeader({
@@ -14,6 +20,8 @@ export function ChatHeader({
   canReset,
   archivedCount,
   onOpenHistory,
+  historyVisible,
+  onToggleHistory,
 }: ChatHeaderProps) {
   const items = []
   if (canReset) items.push({ id: 'new', label: 'Nueva conversación', icon: 'plus' as const })
@@ -23,6 +31,15 @@ export function ChatHeader({
     <FloatingHeader
       title="Asistente"
       scroll={scroll}
+      leftContent={
+        onToggleHistory ? (
+          <FloatingIconButton
+            icon={historyVisible ? 'close' : 'clock'}
+            accessibilityLabel={historyVisible ? 'Ocultar historial' : 'Mostrar historial'}
+            onPress={onToggleHistory}
+          />
+        ) : undefined
+      }
       titleMenu={
         items.length
           ? {

@@ -1,7 +1,8 @@
-import { Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
+import { ScrollView, ScrollViewContent, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Icon } from '../../assets/icons'
 import { Button } from '../../components/ui'
+import { AdaptiveContent, useAdaptiveLayout } from '../../components/ui/Adaptive'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
 import { useReceipts } from '../../state/ReceiptStore'
 import { useTheme } from '../../theme/tokens'
@@ -16,6 +17,7 @@ export function EscanearComprobanteScreen({ navigation }: EscanearComprobanteScr
   const { supportsCamera, scanDocument, pickImages } = useReceipts()
   const { colors, radii, spacing, typography } = useTheme()
   const insets = useSafeAreaInsets()
+  const { adaptive } = useAdaptiveLayout()
   const [phase, setPhase] = useState<Phase>(supportsCamera ? 'opening' : 'fallback')
   const [message, setMessage] = useState('')
   const startedRef = useRef(false)
@@ -87,8 +89,8 @@ export function EscanearComprobanteScreen({ navigation }: EscanearComprobanteScr
         ? message
         : 'Puedes elegir una imagen de tu galería.'
 
-  return (
-    <View layout={{ flex: 1 }} style={{ background: colors.background }}>
+  const content = (
+    <>
       <View
         layout={{
           paddingTop: insets.top + spacing.xl,
@@ -113,7 +115,7 @@ export function EscanearComprobanteScreen({ navigation }: EscanearComprobanteScr
       {phase === 'opening' ? (
         <View
           layout={{
-            flex: 1,
+            ...(adaptive ? { flexGrow: 1 } : { flex: 1 }),
             alignItems: 'center',
             justifyContent: 'center',
             paddingHorizontal: spacing.xl,
@@ -153,7 +155,7 @@ export function EscanearComprobanteScreen({ navigation }: EscanearComprobanteScr
       ) : (
         <View
           layout={{
-            flex: 1,
+            ...(adaptive ? { flexGrow: 1 } : { flex: 1 }),
             alignItems: 'center',
             justifyContent: 'center',
             paddingHorizontal: spacing.xl,
@@ -219,6 +221,22 @@ export function EscanearComprobanteScreen({ navigation }: EscanearComprobanteScr
             />
           </View>
         </View>
+      )}
+    </>
+  )
+  return (
+    <View layout={{ flex: 1 }} style={{ background: colors.background }}>
+      {adaptive ? (
+        <ScrollView
+          layout={{ flex: 1, marginLeft: insets.left, marginRight: insets.right }}
+          contentInsetAdjustmentBehavior="never"
+        >
+          <ScrollViewContent layout={{ flexGrow: 1, paddingBottom: insets.bottom + spacing.md }}>
+            <AdaptiveContent maxWidth={560}>{content}</AdaptiveContent>
+          </ScrollViewContent>
+        </ScrollView>
+      ) : (
+        content
       )}
     </View>
   )

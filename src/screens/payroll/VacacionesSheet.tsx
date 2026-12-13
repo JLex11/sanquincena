@@ -2,14 +2,17 @@ import { useNavigation } from 'nitro-ui-navigation'
 import { Text, View } from 'nitro-ui-renderer'
 import { useState } from 'react'
 import { Button, Card, EmptyStateCard, SheetFormLayout, TextField } from '../../components/ui'
+import { useAdaptiveLayout } from '../../components/ui/Adaptive'
 import { formatCOP } from '../../domain/format'
 import { calculateVacations } from '../../domain/payroll/calculate'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
 import { useFinancialActions } from '../../state/financialSelectors'
 import { usePayrollView } from '../../state/payrollSelectors'
 import { useTheme } from '../../theme/tokens'
+import { PayrollColumns } from './PayrollColumns'
 
 function Row({ label, value }: { label: string; value: string }) {
+  const { adaptive } = useAdaptiveLayout()
   const { colors, spacing, typography } = useTheme()
   return (
     <View
@@ -26,7 +29,8 @@ function Row({ label, value }: { label: string; value: string }) {
         fontSize={typography.bodySm.fontSize}
         lineHeight={typography.bodySm.lineHeight}
         fontWeight={typography.bodySm.fontWeight}
-        numberOfLines={1}
+        numberOfLines={adaptive ? undefined : 1}
+        layout={adaptive ? { flexShrink: 1 } : undefined}
       >
         {label}
       </Text>
@@ -92,6 +96,7 @@ export function VacacionesSheet() {
 
   return (
     <SheetFormLayout
+      wide
       title="Vacaciones"
       subtitle={`${calculation.currentYear} · ${vacations.balanceDays.toFixed(1)} días disponibles`}
       onClose={() => navigation.goBack()}
@@ -107,51 +112,62 @@ export function VacacionesSheet() {
         </View>
       }
     >
-      <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.sm }}>
-        <Row label="Días del año trabajados" value={`${vacations.daysWorked} de 360`} />
-        <Row label="Vacaciones causadas" value={`${vacations.accruedDays.toFixed(1)} días`} />
-        <Row label="Días de años anteriores" value={`${vacations.carryoverDays.toFixed(1)} días`} />
-        <Row label="Días tomados este año" value={`${vacations.takenDays.toFixed(1)} días`} />
-        <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
-        <Row label="Saldo disponible" value={`${vacations.balanceDays.toFixed(1)} días`} />
-        <Row label="Valor estimado" value={formatCOP(vacations.amount)} />
-      </Card>
+      <PayrollColumns
+        reverse
+        first={
+          <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.sm }}>
+            <Row label="Días del año trabajados" value={`${vacations.daysWorked} de 360`} />
+            <Row label="Vacaciones causadas" value={`${vacations.accruedDays.toFixed(1)} días`} />
+            <Row
+              label="Días de años anteriores"
+              value={`${vacations.carryoverDays.toFixed(1)} días`}
+            />
+            <Row label="Días tomados este año" value={`${vacations.takenDays.toFixed(1)} días`} />
+            <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+            <Row label="Saldo disponible" value={`${vacations.balanceDays.toFixed(1)} días`} />
+            <Row label="Valor estimado" value={formatCOP(vacations.amount)} />
+          </Card>
+        }
+        second={
+          <>
+            <TextField
+              label="Días hábiles tomados este año"
+              value={daysText}
+              error={missing ? 'Escribe los días tomados o 0 si no has tomado ninguno.' : undefined}
+              onBeforeTextChange={(edit) => edit.proposedText.replace(/\D/g, '').slice(0, 4)}
+              keyboardType="numeric"
+              onChangeText={(value) => {
+                setDaysText(value.replace(/[^0-9]/g, ''))
+                setSaved(false)
+                setMissing(false)
+              }}
+              placeholder="0"
+              hint="Sirve para descontar los días que ya disfrutaste. El saldo de años anteriores se ajusta en la configuración."
+            />
 
-      <TextField
-        label="Días hábiles tomados este año"
-        value={daysText}
-        error={missing ? 'Escribe los días tomados o 0 si no has tomado ninguno.' : undefined}
-        onBeforeTextChange={(edit) => edit.proposedText.replace(/\D/g, '').slice(0, 4)}
-        keyboardType="numeric"
-        onChangeText={(value) => {
-          setDaysText(value.replace(/[^0-9]/g, ''))
-          setSaved(false)
-          setMissing(false)
-        }}
-        placeholder="0"
-        hint="Sirve para descontar los días que ya disfrutaste. El saldo de años anteriores se ajusta en la configuración."
+            {saved ? (
+              <Text
+                color={colors.primary}
+                fontSize={typography.bodySm.fontSize}
+                lineHeight={typography.bodySm.lineHeight}
+                fontWeight={typography.bodySm.fontWeight}
+              >
+                ✓ Días actualizados.
+              </Text>
+            ) : null}
+
+            <Text
+              color={colors.onSurfaceVariant}
+              fontSize={typography.labelSm.fontSize}
+              lineHeight={typography.labelSm.lineHeight}
+              fontWeight={typography.labelSm.fontWeight}
+            >
+              Son 15 días hábiles por año, proporcionales al tiempo trabajado. El valor se calcula
+              con el salario sin auxilio de transporte ni pagos variables.
+            </Text>
+          </>
+        }
       />
-
-      {saved ? (
-        <Text
-          color={colors.primary}
-          fontSize={typography.bodySm.fontSize}
-          lineHeight={typography.bodySm.lineHeight}
-          fontWeight={typography.bodySm.fontWeight}
-        >
-          ✓ Días actualizados.
-        </Text>
-      ) : null}
-
-      <Text
-        color={colors.onSurfaceVariant}
-        fontSize={typography.labelSm.fontSize}
-        lineHeight={typography.labelSm.lineHeight}
-        fontWeight={typography.labelSm.fontWeight}
-      >
-        Son 15 días hábiles por año, proporcionales al tiempo trabajado. El valor se calcula con el
-        salario sin auxilio de transporte ni pagos variables.
-      </Text>
     </SheetFormLayout>
   )
 }

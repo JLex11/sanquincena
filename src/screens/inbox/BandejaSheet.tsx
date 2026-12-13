@@ -1,7 +1,9 @@
-import { Text, View } from 'nitro-ui-renderer'
-import { useEffect } from 'react'
+import { ScrollView, ScrollViewContent, Text, View } from 'nitro-ui-renderer'
+import { useEffect, useState } from 'react'
 import { Icon } from '../../assets/icons'
-import { EmptyStateCard, SheetFormLayout } from '../../components/ui'
+import { Button, EmptyStateCard, SheetFormLayout } from '../../components/ui'
+import { useAdaptiveLayout } from '../../components/ui/Adaptive'
+import { formatCOP } from '../../domain/format'
 import { isOpenInboxItem } from '../../domain/inbox/inboxItem'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
 import { useFinancialState } from '../../state/financialSelectors'
@@ -27,6 +29,34 @@ export function BandejaSheet({ navigation }: BandejaSheetProps) {
 
   const openItems = items.filter(isOpenInboxItem)
   const registeredItems = items.filter((item) => item.status === 'registered').slice(0, 5)
+  const { supportsTwoPanes, usableHeight } = useAdaptiveLayout()
+  const [selection, select] = useState<string>()
+  const [cashChoices, setCashChoices] = useState<Record<string, boolean>>({})
+  const visible = [...openItems, ...registeredItems]
+  const split = supportsTwoPanes && visible.length > 0
+  const selected = visible.find((item) => item.id === selection)
+  useEffect(() => {
+    if (!selected && selection) select(undefined)
+  }, [selected, selection])
+  const reviewCard = (item: (typeof visible)[number], editable: boolean) => (
+    <BandejaItemCard
+      key={item.id}
+      item={item}
+      cashChoice={cashChoices[item.id]}
+      setCashChoice={(choice) => setCashChoices((previous) => ({ ...previous, [item.id]: choice }))}
+      anchorDateISO={state.anchorDateISO}
+      debts={state.debts}
+      pockets={state.pockets}
+      onConfirm={(itemId, options) => confirm(itemId, options)}
+      onEdit={
+        editable
+          ? () => navigation.navigate('AnalizarMensajeSheet', { inboxItemId: item.id })
+          : undefined
+      }
+      onIgnore={ignore}
+      onUndo={undo}
+    />
+  )
 
   const subtitle =
     pendingCount > 0
@@ -34,7 +64,12 @@ export function BandejaSheet({ navigation }: BandejaSheetProps) {
       : 'Movimientos detectados en tus mensajes bancarios.'
 
   return (
-    <SheetFormLayout title="Bandeja" subtitle={subtitle} onClose={() => navigation.goBack()}>
+    <SheetFormLayout
+      wide={split}
+      title="Bandeja"
+      subtitle={subtitle}
+      onClose={() => navigation.goBack()}
+    >
       {openItems.length === 0 && registeredItems.length === 0 ? (
         <EmptyStateCard
           title="Bandeja vacía"
@@ -53,25 +88,86 @@ export function BandejaSheet({ navigation }: BandejaSheetProps) {
         />
       ) : null}
 
-      {openItems.length > 0 ? (
-        <View layout={{ gap: spacing.md }}>
-          {openItems.map((item) => (
-            <BandejaItemCard
-              key={item.id}
-              item={item}
-              anchorDateISO={state.anchorDateISO}
-              debts={state.debts}
-              pockets={state.pockets}
-              onConfirm={(itemId, options) => confirm(itemId, options)}
-              onEdit={() => navigation.navigate('AnalizarMensajeSheet', { inboxItemId: item.id })}
-              onIgnore={ignore}
-              onUndo={undo}
-            />
-          ))}
+      {split ? (
+        <View
+          layout={{
+            flexDirection: 'row',
+            gap: spacing.lg,
+            height: Math.floor(usableHeight * 0.65),
+          }}
+        >
+          <ScrollView
+            layout={{ flex: 2 }}
+            isNestedScrollingEnabled
+            contentInsetAdjustmentBehavior="never"
+          >
+            <ScrollViewContent layout={{ gap: spacing.xs }}>
+              {visible.map((item) => {
+                const result = item.result
+                const observation =
+                  result.status === 'accepted' || result.status === 'review'
+                    ? result.observation
+                    : undefined
+                const title =
+                  (result.status === 'accepted' || result.status === 'review'
+                    ? result.draft?.title
+                    : undefined) ??
+                  observation?.merchant ??
+                  'Mensaje bancario'
+                const amount =
+                  observation?.currency === 'COP' ? formatCOP(observation.amount) : undefined
+                const isSelected = item.id === selection
+                const label = amount ? `${title} · ${amount}` : title
+                return (
+                  <View key={item.id}>
+                    {item === registeredItems[0] ? (
+                      <Text
+                        {...typography.titleMd}
+                        color={colors.onSurface}
+                        layout={{ marginVertical: spacing.md }}
+                      >
+                        Registrados recientemente
+                      </Text>
+                    ) : null}
+                    <Button
+                      fullWidth
+                      title={label}
+                      accessibilityLabel={isSelected ? `${label}, seleccionado` : label}
+                      variant={isSelected ? 'tonal' : 'ghost'}
+                      onPress={() => select(item.id)}
+                    />
+                  </View>
+                )
+              })}
+            </ScrollViewContent>
+          </ScrollView>
+          <ScrollView
+            key={selected?.id ?? 'empty'}
+            layout={{ flex: 3 }}
+            isNestedScrollingEnabled
+            contentInsetAdjustmentBehavior="never"
+          >
+            <ScrollViewContent>
+              {selected ? (
+                reviewCard(selected, isOpenInboxItem(selected))
+              ) : (
+                <Text
+                  {...typography.bodyMd}
+                  color={colors.onSurfaceVariant}
+                  layout={{ marginVertical: spacing.md }}
+                >
+                  Elige un mensaje para revisar el movimiento.
+                </Text>
+              )}
+            </ScrollViewContent>
+          </ScrollView>
         </View>
       ) : null}
+      {!split && openItems.length > 0 ? (
+        <View layout={{ gap: spacing.md }}>{openItems.map((item) => reviewCard(item, true))}</View>
+      ) : null}
 
-      {registeredItems.length > 0 ? (
+      {!split && registeredItems.length > 0 ? (
         <View layout={{ gap: spacing.md }}>
           <Text
             color={colors.onSurface}
@@ -82,18 +178,7 @@ export function BandejaSheet({ navigation }: BandejaSheetProps) {
           >
             Registrados recientemente
           </Text>
-          {registeredItems.map((item) => (
-            <BandejaItemCard
-              key={item.id}
-              item={item}
-              anchorDateISO={state.anchorDateISO}
-              debts={state.debts}
-              pockets={state.pockets}
-              onConfirm={(itemId, options) => confirm(itemId, options)}
-              onIgnore={ignore}
-              onUndo={undo}
-            />
-          ))}
+          {registeredItems.map((item) => reviewCard(item, false))}
         </View>
       ) : null}
     </SheetFormLayout>

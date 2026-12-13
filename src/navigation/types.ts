@@ -156,7 +156,7 @@ export type PlanStackParamList = {
 
 export type PlataStackParamList = {
   MovimientosHome: undefined
-  ReglaDetalle: { ruleId: string }
+  ReglaDetalle: { ruleId: string; filter?: 'all' | 'income' | 'expense' }
   ConfigurarBolsilloSheet: { pocketId?: PocketId } | undefined
   ControlSheet: undefined
 }
@@ -209,7 +209,7 @@ export type DebtsStackParamList = {
 
 export type MovementsStackParamList = {
   MovimientosHome: undefined
-  ReglaDetalle: { ruleId: string }
+  ReglaDetalle: { ruleId: string; filter?: 'all' | 'income' | 'expense' }
   ConfigurarBolsilloSheet: { pocketId?: PocketId } | undefined
   ControlSheet: undefined
 }

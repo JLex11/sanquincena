@@ -17,6 +17,7 @@ import {
   ToggleSwitch,
   useScrollingHeader,
 } from '../../components/ui'
+import { AdaptiveListDetail, useAdaptiveLayout } from '../../components/ui/Adaptive'
 import { PlanAmount, PlanLine } from '../../components/ui/PlanSummary'
 import { ConnectedSurface } from '../../components/ui/TabSurface'
 import { generateDebtSchedule } from '../../domain/amortization'
@@ -70,6 +71,28 @@ export function DeudaDetalleScreen({
   const navigation = propNavigation ?? hookNavigation
   const route = propRoute ?? hookRoute
   const { debtId } = route.params
+  const stack = navigation.getState()
+  const origin = stack.routes[stack.routes.findIndex((item) => item.key === route.key) - 1]
+  return (
+    <DebtDetail
+      key={debtId}
+      navigation={navigation}
+      debtId={debtId}
+      fromCollection={origin?.name === 'DeudasHome'}
+    />
+  )
+}
+
+function DebtDetail({
+  navigation,
+  debtId,
+  fromCollection,
+}: {
+  fromCollection: boolean
+  navigation: StackNavigationProp<DebtsStackParamList, 'DeudaDetalle'>
+  debtId: string
+}) {
+  const layout = useAdaptiveLayout()
   const state = useFinancialState()
   const {
     deleteDebt,
@@ -196,25 +219,77 @@ export function DeudaDetalleScreen({
   const total = schedule.payoffMonths === null ? null : payments.length + schedule.payoffMonths
   const finalDate = schedule.payoffMonths ? schedule.rows.at(-1)?.dateISO : undefined
   const icon = isCreditCard ? 'debts' : /moto/i.test(debt.name) ? 'moto' : 'bank'
-  return (
+  const split = layout.supportsColumns
+  const showPicker = fromCollection && layout.supportsTwoPanes
+  const top = getFloatingHeaderContentOffset(insets.top, false, layout.headerMode === 'compact')
+  const bottom = getFloatingBottomContentOffset(insets.bottom, layout.adaptive)
+  const terms = (
+    <>
+      <View layout={{ gap: spacing.md, paddingBottom: spacing.md }}>
+        <Text {...typography.titleLg} color={colors.onSurface}>
+          Saldo pendiente
+        </Text>
+        <View
+          layout={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: spacing.sm,
+            justifyContent: 'space-between',
+          }}
+        >
+          <Text {...typography.headlineMd} font={fonts.tabularBold} color={colors.onSurface}>
+            {formatCOP(debt.balance)}
+          </Text>
+          <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+            {isSettled
+              ? 'Saldada'
+              : total
+                ? `${payments.length} de ${total} cuotas`
+                : isNegAmort
+                  ? 'No amortiza'
+                  : 'Sin plazo definido'}
+          </Text>
+        </View>
+        {total ? <ProgressBar value={payments.length / total} /> : null}
+      </View>
+      <PlanLine
+        icon="percent"
+        title="Interés efectivo anual"
+        value={`${formatRateEA(debt.annualRateEA).replace('.', ',')} %`}
+      />
+      <PlanLine icon="wallet" title="Bolsillo" value="Cuenta operativa" />
+      {finalDate ? (
+        <PlanLine
+          icon="calendar"
+          title="Última cuota"
+          value={formatSpanishDate(finalDate, 'monthYear')}
+        />
+      ) : null}
+    </>
+  )
+  const detail = (
     <View layout={{ flex: 1 }} style={{ background: colors.surface }}>
       <ScrollView
-        layout={{ flex: 1 }}
+        layout={{ flex: 1, marginTop: split ? top : 0 }}
         contentInsetAdjustmentBehavior="never"
-        onScroll={header.onScroll}
+        onScroll={split ? undefined : header.onScroll}
         showsVerticalScrollIndicator={false}
       >
         <ScrollViewContent
-          layout={{ paddingBottom: getFloatingBottomContentOffset(insets.bottom) }}
+          layout={{ paddingBottom: bottom, paddingHorizontal: split ? spacing.pageMargin : 0 }}
         >
           <View
             layout={{
-              paddingTop: getFloatingHeaderContentOffset(insets.top),
+              paddingTop: split ? spacing.md : top,
               paddingHorizontal: spacing.lg + spacing.xs,
               paddingBottom: spacing.lg + spacing.xs,
               gap: spacing.md,
             }}
-            style={{ background: colors.primaryContainer }}
+            style={{
+              background: colors.primaryContainer,
+              ...(split ? { cornerRadius: spacing.lg } : {}),
+            }}
           >
             <SharedElement id={`debt-${debtId}`}>
               <DetailCard
@@ -262,7 +337,8 @@ export function DeudaDetalleScreen({
               />
             ) : null}
           </View>
-          <ConnectedSurface backdropColor={colors.primaryContainer}>
+          {split ? <View layout={{ height: spacing.sm }} /> : null}
+          <ConnectedSurface detached={split} backdropColor={colors.primaryContainer}>
             {isNegAmort ? (
               <View
                 layout={{
@@ -532,48 +608,12 @@ export function DeudaDetalleScreen({
                 {operationError}
               </Text>
             ) : null}
-            <View layout={{ gap: spacing.md, paddingBottom: spacing.md }}>
-              <Text {...typography.titleLg} color={colors.onSurface}>
-                Saldo pendiente
-              </Text>
-              <View
-                layout={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  flexWrap: 'wrap',
-                  gap: spacing.sm,
-                  justifyContent: 'space-between',
-                }}
-              >
-                <Text {...typography.headlineMd} font={fonts.tabularBold} color={colors.onSurface}>
-                  {formatCOP(debt.balance)}
-                </Text>
-                <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
-                  {isSettled
-                    ? 'Saldada'
-                    : total
-                      ? `${payments.length} de ${total} cuotas`
-                      : isNegAmort
-                        ? 'No amortiza'
-                        : 'Sin plazo definido'}
-                </Text>
-              </View>
-              {total ? <ProgressBar value={payments.length / total} /> : null}
-            </View>
-            <PlanLine
-              icon="percent"
-              title="Interés efectivo anual"
-              value={`${formatRateEA(debt.annualRateEA).replace('.', ',')} %`}
-            />
-            <PlanLine icon="wallet" title="Bolsillo" value="Cuenta operativa" />
-            {finalDate ? (
-              <PlanLine
-                icon="calendar"
-                title="Última cuota"
-                value={formatSpanishDate(finalDate, 'monthYear')}
-              />
-            ) : null}
-            <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+            {split ? null : (
+              <>
+                {terms}
+                <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+              </>
+            )}
             {!isSettled ? (
               <PlanLine
                 icon="compare"
@@ -853,6 +893,63 @@ export function DeudaDetalleScreen({
         leftContent={<SheetBackButton label="Volver" onPress={() => navigation.goBack()} />}
       />
     </View>
+  )
+  return (
+    <AdaptiveListDetail
+      focusDetail
+      enabled={split}
+      detail={detail}
+      list={
+        <ScrollView
+          layout={{ flex: 1, marginTop: insets.top }}
+          contentInsetAdjustmentBehavior="never"
+          showsVerticalScrollIndicator={false}
+          style={{ background: colors.surface }}
+        >
+          <ScrollViewContent
+            layout={{
+              paddingTop: layout.headerMode === 'compact' ? spacing.md : spacing.lg,
+              paddingBottom: bottom,
+              paddingHorizontal: spacing.pageMargin,
+            }}
+          >
+            {showPicker ? (
+              <>
+                <Text
+                  {...typography.titleLg}
+                  color={colors.onSurface}
+                  layout={{ paddingBottom: spacing.md }}
+                >
+                  Deudas
+                </Text>
+                {state.debts.map((item) => (
+                  <View
+                    key={item.id}
+                    style={{
+                      background: item.id === debtId ? colors.primaryContainer : colors.surface,
+                      cornerRadius: spacing.md,
+                    }}
+                    layout={{ paddingHorizontal: spacing.sm }}
+                  >
+                    <PlanLine
+                      title={item.name}
+                      icon={item.kind === 'credit_card' ? 'debts' : 'bank'}
+                      subtitle={item.id === debtId ? 'Seleccionada' : formatCOP(item.balance)}
+                      onPress={() => navigation.setParams({ debtId: item.id })}
+                    />
+                  </View>
+                ))}
+                <View
+                  layout={{ height: 1, marginVertical: spacing.lg }}
+                  style={{ background: colors.outlineVariant }}
+                />
+              </>
+            ) : null}
+            {terms}
+          </ScrollViewContent>
+        </ScrollView>
+      }
+    />
   )
 }
 

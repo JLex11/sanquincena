@@ -62,9 +62,8 @@ del layout sí cambia.
 Con `fullWidth` y dos o más opciones, `SegmentedControl` pinta una sola píldora y la traslada; cada opción conserva el mismo ancho.
 
 - Con anchos variables (sin `fullWidth`) el control mantiene el fondo por segmento: no hay píldora viajera.
-- La píldora es hija absoluta de la fila interior (sin padding), así que `left: 0` no depende del padding del track.
-- El ancho de cada segmento se deriva del ancho medido de la fila, los gaps y el número de opciones. Si el layout nativo aún no commiteó (ancho 0), se reintenta dos veces con `requestAnimationFrame`; es medición, no animación.
-- El primer posicionamiento y un re-medido (rotación, `fontScale`) hacen snap; solo el cambio de índice viaja con `animateSpring(motion.stateChange, 0.85)`.
+- Una fila absoluta detrás de los textos repite el mismo `flex: 1` por opción y el mismo espacio entre ellas. Yoga coloca la píldora en el hueco de la opción seleccionada durante cada cambio de tamaño.
+- Solo al cambiar de índice se mide el ancho para calcular la traslación inicial desde la posición anterior. `animateSpring(motion.stateChange, 0.85)` vuelve a cero. Si falta la medida, la selección ya está en su lugar.
 - La píldora no es interactiva y no escala, así que conserva la sombra del segmento activo sin caer en la trampa de sombra sobre superficie animada.
 
 

@@ -3,6 +3,8 @@ import { ReceiptScanner } from 'app-receiptscanner'
 import { Platform } from 'nitro-ui-core'
 import { useNavigation, useRoute } from 'nitro-ui-navigation'
 import {
+  ScrollView,
+  ScrollViewContent,
   Text,
   type TextInputRef,
   useKeyboardInset,
@@ -21,6 +23,7 @@ import {
   TextField,
   ToggleSwitch,
 } from '../../components/ui'
+import { useAdaptiveLayout } from '../../components/ui/Adaptive'
 import { ConnectedSurface } from '../../components/ui/TabSurface'
 import type {
   PerfilTabId,
@@ -51,7 +54,13 @@ import { summarizeBanks, summarizeMessaging } from './captureSources'
 import { PerfilPager } from './PerfilPager'
 import { PerfilTab } from './PerfilTab'
 import { PreferenciasTab } from './PreferenciasTab'
-import { PERFIL_TABS, perfilTabIndex, TAB_OPTIONS, tabFromRouteParam } from './perfilTabs'
+import {
+  PERFIL_TABS,
+  perfilTabIndex,
+  profilePanels,
+  TAB_OPTIONS,
+  tabFromRouteParam,
+} from './perfilTabs'
 
 function formatModelMegabytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 MiB'
@@ -447,88 +456,137 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
     : 'Inicio guiado sin datos personales'
 
   const [editing, setEditing] = useState(false)
-  return (
-    <View layout={{ flex: 1 }} style={{ background: colors.surface }}>
-      <View
-        layout={{
-          paddingTop: insets.top + spacing.xs,
-          paddingHorizontal: spacing.pageMargin,
-          paddingBottom: spacing.lg,
-          gap: spacing.md,
-        }}
-        style={{ background: colors.primaryContainer }}
-      >
-        <View layout={{ flexDirection: 'row', alignItems: 'center' }}>
-          <SheetBackButton label="Volver" onPress={() => navigation.goBack()} />
-          <Text
-            {...typography.titleLg}
-            color={colors.onSurface}
-            textAlign="center"
-            layout={{ flex: 1 }}
-          >
-            Perfil
-          </Text>
-          <View layout={{ width: 44 }} />
-        </View>
-        <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
-          <View
-            layout={{ width: 54, height: 54, alignItems: 'center', justifyContent: 'center' }}
-            style={{ background: colors.surface, cornerRadius: radii.full }}
-          >
-            <Icon
-              name="user"
-              layout={{ width: 26, height: 26 }}
-              style={{ tintColor: colors.primary }}
-            />
-          </View>
-          {editing ? (
-            <TextField
-              layout={{ flex: 1 }}
-              value={profileName}
-              placeholder="Tu nombre o iniciales"
-              accessibilityLabel="Nombre visible opcional"
-              syncFromProp={profileName === ''}
-              onChangeText={setProfileName}
-              inputRef={nameInputRef}
-            />
-          ) : (
-            <View layout={{ flex: 1, gap: spacing.xs }}>
-              <Text {...typography.titleLg} color={colors.onSurface} numberOfLines={1}>
-                {profileName || 'Tu perfil'}
-              </Text>
-              <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
-                {statusSummary}
-              </Text>
-            </View>
-          )}
-          <Button
-            variant="ghost"
-            accessibilityLabel={editing ? 'Listo' : 'Editar nombre'}
-            leftIcon={
-              <Icon
-                name={editing ? 'check' : 'edit'}
-                layout={{ width: 20, height: 20 }}
-                style={{ tintColor: colors.primary }}
-              />
-            }
-            onPress={() => {
-              setEditing(!editing)
-              if (!editing) requestAnimationFrame(() => nameInputRef.current?.focus())
-            }}
+  const layout = useAdaptiveLayout()
+  const split = layout.supportsColumns
+  const compact = layout.headerMode === 'compact'
+  const { gutter, menuWidth, panelWidth } = profilePanels(layout.contentWidth, split)
+  const profile = (
+    <View
+      layout={{
+        paddingTop: insets.top + spacing.xs,
+        paddingHorizontal: spacing.pageMargin,
+        paddingBottom: compact ? spacing.xs : spacing.lg,
+        gap: compact ? spacing.xs : spacing.md,
+      }}
+      style={{ background: colors.primaryContainer }}
+    >
+      <View layout={{ flexDirection: 'row', alignItems: 'center' }}>
+        <SheetBackButton label="Volver" onPress={() => navigation.goBack()} />
+        <Text
+          {...typography.titleLg}
+          color={colors.onSurface}
+          textAlign="center"
+          layout={{ flex: 1 }}
+        >
+          Perfil
+        </Text>
+        <View layout={{ width: 44 }} />
+      </View>
+      <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+        <View
+          layout={{ width: 54, height: 54, alignItems: 'center', justifyContent: 'center' }}
+          style={{ background: colors.surface, cornerRadius: radii.full }}
+        >
+          <Icon
+            name="user"
+            layout={{ width: 26, height: 26 }}
+            style={{ tintColor: colors.primary }}
           />
         </View>
-      </View>
-      <ConnectedSurface backdropColor={colors.primaryContainer}>
-        <SegmentedControl<PerfilTabId>
-          variant="tonal"
-          options={TAB_OPTIONS}
-          value={tab}
-          onChange={handleTabChange}
-          fullWidth
+        {editing ? (
+          <TextField
+            layout={{ flex: 1 }}
+            value={profileName}
+            placeholder="Tu nombre o iniciales"
+            accessibilityLabel="Nombre visible opcional"
+            syncFromProp={profileName === ''}
+            onChangeText={setProfileName}
+            inputRef={nameInputRef}
+          />
+        ) : (
+          <View layout={{ flex: 1, gap: spacing.xs }}>
+            <Text {...typography.titleLg} color={colors.onSurface} numberOfLines={1}>
+              {profileName || 'Tu perfil'}
+            </Text>
+            <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+              {statusSummary}
+            </Text>
+          </View>
+        )}
+        <Button
+          variant="ghost"
+          accessibilityLabel={editing ? 'Listo' : 'Editar nombre'}
+          leftIcon={
+            <Icon
+              name={editing ? 'check' : 'edit'}
+              layout={{ width: 20, height: 20 }}
+              style={{ tintColor: colors.primary }}
+            />
+          }
+          onPress={() => {
+            setEditing(!editing)
+            if (!editing) requestAnimationFrame(() => nameInputRef.current?.focus())
+          }}
         />
-      </ConnectedSurface>
+      </View>
+    </View>
+  )
+  return (
+    <View
+      layout={{
+        flex: 1,
+        flexDirection: split ? 'row' : 'column',
+        marginLeft: layout.adaptive ? gutter + insets.left : 0,
+        marginRight: layout.adaptive ? gutter + insets.right : 0,
+      }}
+      style={{ background: colors.surface }}
+    >
+      {split ? (
+        <ScrollView
+          layout={{ flex: 0, width: menuWidth }}
+          style={{ background: colors.primaryContainer }}
+          contentInsetAdjustmentBehavior="never"
+        >
+          <ScrollViewContent layout={{ paddingBottom: insets.bottom + keyboardInset + spacing.lg }}>
+            {profile}
+            <View layout={{ gap: spacing.sm, padding: spacing.pageMargin }}>
+              {TAB_OPTIONS.map(({ value, label }) => (
+                <Button
+                  key={value}
+                  variant={value === tab ? 'primary' : 'ghost'}
+                  title={label}
+                  accessibilityLabel={value === tab ? `${label}, seleccionada` : label}
+                  onPress={() => handleTabChange(value)}
+                  fullWidth
+                />
+              ))}
+            </View>
+          </ScrollViewContent>
+        </ScrollView>
+      ) : (
+        profile
+      )}
+      {!split ? (
+        <ConnectedSurface backdropColor={colors.primaryContainer}>
+          <SegmentedControl<PerfilTabId>
+            variant="tonal"
+            options={TAB_OPTIONS}
+            value={tab}
+            onChange={handleTabChange}
+            fullWidth
+          />
+        </ConnectedSurface>
+      ) : null}
 
       <PerfilPager
+        topInset={split ? insets.top : 0}
+        panelWidth={
+          layout.adaptive
+            ? panelWidth
+            : Platform.OS === 'android'
+              ? layout.width || undefined
+              : undefined
+        }
         activeIndex={perfilTabIndex(tab)}
         onIndexChange={(index) => handleTabChange(PERFIL_TABS[index])}
         bottomInset={Math.max(insets.bottom, 20) + keyboardInset + spacing.xl}

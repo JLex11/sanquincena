@@ -4,6 +4,34 @@ import { TIGHT_AVAILABLE_COP } from '../../../domain/safeToSpend'
 
 export const CHAT_MAX_BUBBLE_WIDTH = '86%'
 
+export function showHistoryPanel(
+  supportsTwoPanes: boolean,
+  compact: boolean,
+  preference?: boolean,
+) {
+  return supportsTwoPanes && (preference ?? !compact)
+}
+
+/** A compact row needs room for its icon and a readable question even at larger text sizes. */
+export function introColumns(compact: boolean, innerWidth: number, fontScale: number): 0 | 1 | 2 {
+  if (!compact) return 0
+  return innerWidth >= 480 * fontScale + 16 ? 2 : 1
+}
+
+/** Width is already net of navigation and cutouts. Keep the composer aligned with the list. */
+export function conversationGeometry(contentWidth: number, adaptive: boolean, split: boolean) {
+  const historyWidth =
+    adaptive && split ? Math.min(400, Math.max(300, Math.round(contentWidth / 3))) : 0
+  const gutter = adaptive ? Math.max(0, (contentWidth - historyWidth - 760) / 2) : 0
+  return { historyWidth, gutter }
+}
+
+/** Reserve the header and input when a live answer is taller than the window. */
+export function previewHeight(usableHeight: number, keyboardInset: number) {
+  const available = Math.max(0, usableHeight - keyboardInset)
+  return Math.max(44, Math.min(360, Math.floor(available / 2), available - 152))
+}
+
 /** Window-space top-left corner of the live preview when the person committed it. */
 export interface ChatCardFlight {
   x: number

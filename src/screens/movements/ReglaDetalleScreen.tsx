@@ -1,8 +1,9 @@
 import { useNavigation, useRoute } from 'nitro-ui-navigation'
-import { View } from 'nitro-ui-renderer'
+import { ScrollView, ScrollViewContent, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import { useCallback } from 'react'
 import { Icon } from '../../assets/icons'
 import { Button, EmptyStateCard } from '../../components/ui'
+import { AdaptiveListDetail, useAdaptiveLayout } from '../../components/ui/Adaptive'
 import { movementIcon } from '../../components/ui/TabSurface'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { describeRuleSchedule } from '../../domain/frequency'
@@ -23,6 +24,7 @@ import {
   MovementPage,
   MovementRow,
 } from './MovementPresentation'
+import { RuleRow } from './MovimientosYBolsillosScreen'
 
 export interface ReglaDetalleScreenProps {
   navigation?: StackNavigationProp<PlataStackParamList, 'ReglaDetalle'>
@@ -39,8 +41,10 @@ export function ReglaDetalleScreen({
   const navigation = propNavigation ?? hookNavigation
   const route = propRoute ?? hookRoute
 
-  const { ruleId } = route.params
-  const { colors, spacing } = useTheme()
+  const { ruleId, filter } = route.params
+  const { colors, spacing, typography } = useTheme()
+  const layout = useAdaptiveLayout()
+  const insets = useSafeAreaInsets()
   const state = useFinancialState()
   const todayISO = useTodayISO()
   const fullYearProjection = useProjection('year')
@@ -53,15 +57,67 @@ export function ReglaDetalleScreen({
   }, [rootNavigation, rule])
 
   const onBack = () => navigation.goBack()
+  const selectRule = useCallback(
+    (nextId: string) => {
+      if (nextId !== ruleId) navigation.setParams({ ruleId: nextId })
+    },
+    [navigation, ruleId],
+  )
+  const showDetail = (detail: React.ReactNode) => (
+    <AdaptiveListDetail
+      focusDetail
+      list={
+        layout.supportsTwoPanes ? (
+          <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never">
+            <ScrollViewContent
+              layout={{
+                paddingTop: insets.top + spacing.lg,
+                paddingBottom: insets.bottom + spacing.lg,
+              }}
+            >
+              <Text
+                {...typography.titleLg}
+                color={colors.onSurface}
+                layout={{ marginHorizontal: spacing.pageMargin, marginBottom: spacing.lg }}
+              >
+                {filter === 'income'
+                  ? 'Ingresos'
+                  : filter === 'expense'
+                    ? 'Gastos'
+                    : 'Ingresos y gastos'}
+              </Text>
+              {state.rules
+                .filter((entry) => !filter || filter === 'all' || entry.kind === filter)
+                .map((entry) => (
+                  <View
+                    key={entry.id}
+                    style={{
+                      background: entry.id === ruleId ? colors.primaryContainer : colors.surface,
+                    }}
+                  >
+                    <RuleRow
+                      rule={entry}
+                      pocketLabel={pocketName(state, entry.pocketId)}
+                      onOpen={selectRule}
+                    />
+                  </View>
+                ))}
+            </ScrollViewContent>
+          </ScrollView>
+        ) : null
+      }
+      detail={detail}
+    />
+  )
   if (!rule)
-    return (
+    return showDetail(
       <MovementPage title="Ingreso o gasto" onBack={onBack}>
         <EmptyStateCard
           title="Movimiento no encontrado"
           description="Esta regla ya no está en tu lista de ingresos y gastos."
           primaryAction={{ label: 'Volver', onPress: onBack }}
         />
-      </MovementPage>
+      </MovementPage>,
     )
   const income = rule.kind === 'income'
   const next = rule.active
@@ -86,8 +142,9 @@ export function ReglaDetalleScreen({
       icon: 'calendarCheck',
       value: rule.endDateISO ? formatSpanishDate(rule.endDateISO) : 'Sin fecha límite',
     })
-  return (
+  return showDetail(
     <MovementPage
+      key={ruleId}
       title="Ingreso o gasto"
       onBack={onBack}
       hero={
@@ -145,6 +202,6 @@ export function ReglaDetalleScreen({
           ))}
         </>
       ) : null}
-    </MovementPage>
+    </MovementPage>,
   )
 }

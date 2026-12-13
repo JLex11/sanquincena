@@ -1,6 +1,14 @@
 import { isLiquidGlassSupported, LiquidGlassView } from 'nitro-ui-glass'
 import { useNavigation, useRoute } from 'nitro-ui-navigation'
-import { type ScrollEvent, Text, useSafeAreaInsets, View, type ViewRef } from 'nitro-ui-renderer'
+import {
+  type ScrollEvent,
+  ScrollView,
+  ScrollViewContent,
+  Text,
+  useSafeAreaInsets,
+  View,
+  type ViewRef,
+} from 'nitro-ui-renderer'
 import {
   type ReactNode,
   type RefObject,
@@ -27,6 +35,7 @@ import {
   safeBoxShadow,
   useTheme,
 } from '../../theme/tokens'
+import { useAdaptiveLayout } from './Adaptive'
 import { useAppSidebar } from './AppSidebar'
 import { countFloatingHeaderActions, getFloatingHeaderTitleInsets } from './floatingHeaderLayout'
 import { PopupMenu, PopupScrim, useMenuRowEntrance } from './PopupMenu'
@@ -42,7 +51,17 @@ export const FLOATING_HEADER_SECONDARY_GAP = 8
 const TITLE_MENU_ICON_SIZE = 12
 export const TAB_BAR_HEIGHT = 80
 
-export function getFloatingHeaderContentOffset(insetTop: number, hasSecondaryRow = false): number {
+export function getFloatingHeaderContentOffset(
+  insetTop: number,
+  hasSecondaryRow = false,
+  compact = false,
+): number {
+  if (compact)
+    return (
+      insetTop +
+      48 +
+      (hasSecondaryRow ? FLOATING_HEADER_SECONDARY_GAP + FLOATING_HEADER_SECONDARY_HEIGHT : 0)
+    )
   return (
     insetTop +
     FLOATING_HEADER_TOP_GAP +
@@ -52,8 +71,8 @@ export function getFloatingHeaderContentOffset(insetTop: number, hasSecondaryRow
   )
 }
 
-export function getFloatingBottomContentOffset(insetBottom: number): number {
-  return insetBottom + TAB_BAR_HEIGHT + 12
+export function getFloatingBottomContentOffset(insetBottom: number, adaptive = false): number {
+  return insetBottom + (adaptive ? 0 : TAB_BAR_HEIGHT) + 12
 }
 
 export interface FloatingPillProps {
@@ -687,10 +706,15 @@ export function FloatingHeader({
   const route = useRoute()
   const routeName = route.name
   // Without the provider there is nothing to open: hide the button entirely.
-  const hasSidebarButton = showSidebarButton && sidebar !== null
+  const { adaptive, headerMode, usableHeight, contentWidth } = useAdaptiveLayout()
+  const menuWidth = adaptive
+    ? Math.max(44, Math.min(248, contentWidth - 2 * spacing.pageMargin))
+    : 248
+  const menuHeight = adaptive ? Math.max(44, usableHeight - 80) : undefined
+  const hasSidebarButton = showSidebarButton && sidebar !== null && !adaptive
   const sidebarOpen = sidebar?.open ?? false
   const insets = useSafeAreaInsets()
-  const topY = insets.top + FLOATING_HEADER_TOP_GAP
+  const topY = insets.top + (headerMode === 'compact' ? 2 : FLOATING_HEADER_TOP_GAP)
   const hasSecondary = Boolean(secondaryRow)
   const headerHeight =
     topY +
@@ -711,7 +735,7 @@ export function FloatingHeader({
 
   // Track peer pages for tab switches, even though they only expose Back.
   useEffect(() => {
-    if (!hasSidebarButton && !isPeerPageRoute(routeName)) return
+    if (!showSidebarButton && !isPeerPageRoute(routeName)) return
     if (navigation.isFocused()) sidebar?.reportFocusedRoute(routeName)
     const unsubscribeFocus = navigation.addListener('focus', () =>
       sidebar?.reportFocusedRoute(routeName),
@@ -724,7 +748,7 @@ export function FloatingHeader({
       unsubscribeBlur()
       sidebar?.reportBlurredRoute(routeName)
     }
-  }, [navigation, routeName, hasSidebarButton, sidebar])
+  }, [navigation, routeName, showSidebarButton, sidebar])
 
   // Opening the sidebar (button or gesture) closes this header's dropdowns.
   useEffect(() => {
@@ -791,7 +815,7 @@ export function FloatingHeader({
   // to either side never shifts it (see floatingHeaderLayout).
   const leftActions = (hasSidebarButton ? 1 : 0) + countFloatingHeaderActions(leftContent)
   const rightActions = (showAvatarMenu ? 1 : 0) + countFloatingHeaderActions(rightContent)
-  const { sideInset } = getFloatingHeaderTitleInsets({
+  const { sideInset, leftInset, rightInset } = getFloatingHeaderTitleInsets({
     leftActions,
     rightActions,
     pageMargin: spacing.pageMargin,
@@ -845,8 +869,8 @@ export function FloatingHeader({
           layout={{
             position: 'absolute',
             top: topY,
-            left: sideInset,
-            right: sideInset,
+            left: adaptive ? leftInset : sideInset,
+            right: adaptive ? rightInset : sideInset,
             height: FLOATING_HEADER_BAR_HEIGHT,
             justifyContent: 'center',
           }}
@@ -863,8 +887,8 @@ export function FloatingHeader({
                 flex: 1,
                 flexDirection: 'row',
                 alignItems: 'center',
-                justifyContent: 'center',
-                paddingHorizontal: spacing.md,
+                justifyContent: adaptive ? 'flex-start' : 'center',
+                paddingHorizontal: adaptive ? 0 : spacing.md,
                 gap: spacing.sm,
               }}
             >
@@ -873,7 +897,7 @@ export function FloatingHeader({
                 text reads shifted left of screen center. This invisible spacer
                 mirrors the chevron (width + the row's gap on both sides), which
                 shifts the group right until the text itself sits on center. */}
-              {titleMenu ? (
+              {titleMenu && !adaptive ? (
                 <View
                   isUserInteractionEnabled={false}
                   layout={{ width: TITLE_MENU_ICON_SIZE, height: TITLE_MENU_ICON_SIZE }}
@@ -963,8 +987,8 @@ export function FloatingHeader({
           layout={{
             position: 'absolute',
             top: topY + FLOATING_HEADER_BAR_HEIGHT + 8,
-            left: sideInset,
-            width: 248,
+            left: adaptive ? spacing.pageMargin : sideInset,
+            width: menuWidth,
             padding: spacing.xs,
             gap: spacing.xs,
             ...hairlineBorderLayout(1),
@@ -975,30 +999,32 @@ export function FloatingHeader({
             ...hairlineBorderStyle(colors, colors.outlineVariant),
           }}
         >
-          {titleMenu.sectionLabel ? (
-            <View layout={{ paddingHorizontal: spacing.md, paddingTop: spacing.xs }}>
-              <Text
-                color={colors.onSurfaceVariant}
-                fontSize={typography.labelSm.fontSize}
-                lineHeight={typography.labelSm.lineHeight}
-                fontWeight={typography.labelSm.fontWeight}
-              >
-                {titleMenu.sectionLabel}
-              </Text>
-            </View>
-          ) : null}
+          <HeaderMenuContent maxHeight={menuHeight}>
+            {titleMenu.sectionLabel ? (
+              <View layout={{ paddingHorizontal: spacing.md, paddingTop: spacing.xs }}>
+                <Text
+                  color={colors.onSurfaceVariant}
+                  fontSize={typography.labelSm.fontSize}
+                  lineHeight={typography.labelSm.lineHeight}
+                  fontWeight={typography.labelSm.fontWeight}
+                >
+                  {titleMenu.sectionLabel}
+                </Text>
+              </View>
+            ) : null}
 
-          {titleMenu.items.map((item, index) => (
-            <DropdownMenuRow
-              key={item.id}
-              label={item.label}
-              icon={item.icon}
-              selected={item.selected}
-              accessibilityLabel={item.label}
-              index={index}
-              onPress={() => handleSelectTitleMenuItem(item.id)}
-            />
-          ))}
+            {titleMenu.items.map((item, index) => (
+              <DropdownMenuRow
+                key={item.id}
+                label={item.label}
+                icon={item.icon}
+                selected={item.selected}
+                accessibilityLabel={item.label}
+                index={index}
+                onPress={() => handleSelectTitleMenuItem(item.id)}
+              />
+            ))}
+          </HeaderMenuContent>
         </PopupMenu>
       ) : null}
 
@@ -1013,7 +1039,7 @@ export function FloatingHeader({
             position: 'absolute',
             top: topY + FLOATING_HEADER_BAR_HEIGHT + 8,
             right: spacing.pageMargin,
-            width: 248,
+            width: menuWidth,
             padding: spacing.xs,
             gap: spacing.xs,
             ...hairlineBorderLayout(1),
@@ -1024,27 +1050,39 @@ export function FloatingHeader({
             ...hairlineBorderStyle(colors, colors.outlineVariant),
           }}
         >
-          <ProfileMenuHeaderRow profileName={profileName} index={0} onPress={handleOpenProfile} />
+          <HeaderMenuContent maxHeight={menuHeight}>
+            <ProfileMenuHeaderRow profileName={profileName} index={0} onPress={handleOpenProfile} />
 
-          <View
-            layout={{ height: 1, marginHorizontal: spacing.sm }}
-            style={{ background: colors.outlineVariant }}
-          />
+            <View
+              layout={{ height: 1, marginHorizontal: spacing.sm }}
+              style={{ background: colors.outlineVariant }}
+            />
 
-          <View layout={{ paddingHorizontal: spacing.md, paddingTop: spacing.xs }}>
-            <Text
-              color={colors.onSurfaceVariant}
-              fontSize={typography.labelSm.fontSize}
-              lineHeight={typography.labelSm.lineHeight}
-              fontWeight={typography.labelSm.fontWeight}
-            >
-              Modo de color
-            </Text>
-          </View>
+            <View layout={{ paddingHorizontal: spacing.md, paddingTop: spacing.xs }}>
+              <Text
+                color={colors.onSurfaceVariant}
+                fontSize={typography.labelSm.fontSize}
+                lineHeight={typography.labelSm.lineHeight}
+                fontWeight={typography.labelSm.fontWeight}
+              >
+                Modo de color
+              </Text>
+            </View>
 
-          <AvatarThemeModeRows onSelectTheme={handleSelectTheme} />
+            <AvatarThemeModeRows onSelectTheme={handleSelectTheme} />
+          </HeaderMenuContent>
         </PopupMenu>
       ) : null}
     </>
+  )
+}
+
+function HeaderMenuContent({ children, maxHeight }: { children: ReactNode; maxHeight?: number }) {
+  const { spacing } = useTheme()
+  if (!maxHeight) return <>{children}</>
+  return (
+    <ScrollView layout={{ maxHeight }} contentInsetAdjustmentBehavior="never">
+      <ScrollViewContent layout={{ gap: spacing.xs }}>{children}</ScrollViewContent>
+    </ScrollView>
   )
 }

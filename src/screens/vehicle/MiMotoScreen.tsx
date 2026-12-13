@@ -21,6 +21,8 @@ import {
   SheetBackButton,
   useScrollingHeader,
 } from '../../components/ui'
+import { AdaptiveScrollColumns, useAdaptiveLayout } from '../../components/ui/Adaptive'
+import { ConnectedSurface } from '../../components/ui/TabSurface'
 import { vehicleStoredFileNames } from '../../domain/vehicleDocuments'
 import { hapticNotification } from '../../native/haptics'
 import type { PlanStackParamList, StackNavigationProp } from '../../navigation/types'
@@ -46,7 +48,9 @@ export function MiMotoScreen() {
   const { archiveVehicle } = useFinancialActions()
   const [section, setSection] = useState<Section>('ahorro')
   const [confirmArchive, setConfirmArchive] = useState(false)
+  const [expensesExpanded, setExpensesExpanded] = useState(false)
   const insets = useSafeAreaInsets()
+  const layout = useAdaptiveLayout()
   const header = useScrollingHeader()
   const backButton = <SheetBackButton label="Volver" onPress={() => planNavigation.goBack()} />
   const { colors, spacing, radii, typography } = useTheme()
@@ -57,16 +61,23 @@ export function MiMotoScreen() {
     return () => clearTimeout(timer)
   }, [confirmArchive])
   const contentPadding = {
-    paddingTop: getFloatingHeaderContentOffset(insets.top),
+    paddingTop: getFloatingHeaderContentOffset(insets.top, false, layout.headerMode === 'compact'),
     paddingHorizontal: spacing.pageMargin,
-    paddingBottom: getFloatingBottomContentOffset(insets.bottom),
+    paddingBottom: getFloatingBottomContentOffset(insets.bottom, layout.adaptive),
   }
   if (summary === null) {
     return (
       <View layout={{ flex: 1 }} style={{ background: colors.background }}>
-        <ScrollView layout={{ flex: 1 }} showsVerticalScrollIndicator={false}>
+        <ScrollView
+          layout={{ flex: 1 }}
+          showsVerticalScrollIndicator={false}
+          contentInsetAdjustmentBehavior={layout.adaptive ? 'never' : undefined}
+        >
           <ScrollViewContent layout={contentPadding}>
             <EmptyStateCard
+              layout={
+                layout.adaptive ? { alignSelf: 'center', width: '100%', maxWidth: 560 } : undefined
+              }
               title="Registra tu moto"
               description="Registra tu moto y lleva en un solo lugar el SOAT, la revisión técnico-mecánica, el impuesto vehicular y la gasolina."
               icon={
@@ -92,142 +103,148 @@ export function MiMotoScreen() {
   const backdropColor = plan.immediate > 0 ? colors.warningContainer : colors.primaryContainer
   const paddingHorizontal = spacing.lg + spacing.xs
   const caption = [vehicle.plate, vehicle.year].filter(Boolean).join('  ·  ')
-  const radius = radii.xl + spacing.xs
+  const split = layout.supportsColumns
+  const assistant =
+    section === 'ahorro' && plan.items.length ? <AssistantLink query="vehicle" /> : null
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.surface }}>
-      <ScrollView
+      <AdaptiveScrollColumns
+        split={split}
+        top={contentPadding.paddingTop}
+        bottom={contentPadding.paddingBottom}
         onScroll={header.onScroll}
-        contentInsetAdjustmentBehavior="never"
-        layout={{ flex: 1 }}
-        showsVerticalScrollIndicator={false}
-      >
-        <ScrollViewContent layout={{ paddingBottom: contentPadding.paddingBottom }}>
-          <View
-            layout={{ paddingTop: contentPadding.paddingTop, paddingHorizontal }}
-            style={{ background: backdropColor }}
-          >
-            <FloatingPill
-              surface={false}
-              layout={{ height: 68 }}
-              accessibilityLabel={`Editar ficha de ${vehicle.alias}, ${caption}`}
-              onPress={() => planNavigation.navigate('MotoFormSheet')}
+        first={
+          <>
+            <View
+              layout={{ paddingTop: split ? 0 : contentPadding.paddingTop, paddingHorizontal }}
+              style={{ background: backdropColor, ...(split ? { cornerRadius: spacing.lg } : {}) }}
             >
-              <View
-                layout={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md }}
+              <FloatingPill
+                surface={false}
+                layout={{ height: 68 }}
+                accessibilityLabel={`Editar ficha de ${vehicle.alias}, ${caption}`}
+                onPress={() => planNavigation.navigate('MotoFormSheet')}
               >
-                {photoState.status === 'ready' ? (
-                  <View
-                    layout={{ width: 44, height: 44, overflow: 'hidden' }}
-                    style={{ cornerRadius: radii.full }}
-                  >
-                    <Image
-                      image={photoState.image}
-                      resizeMode="cover"
-                      layout={{ width: '100%', height: '100%' }}
+                <View
+                  layout={{
+                    flex: 1,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: spacing.md,
+                  }}
+                >
+                  {photoState.status === 'ready' ? (
+                    <View
+                      layout={{ width: 44, height: 44, overflow: 'hidden' }}
+                      style={{ cornerRadius: radii.full }}
+                    >
+                      <Image
+                        image={photoState.image}
+                        resizeMode="cover"
+                        layout={{ width: '100%', height: '100%' }}
+                      />
+                    </View>
+                  ) : (
+                    <Icon
+                      name="moto"
+                      resizeMode="contain"
+                      layout={{ width: 36, height: 36 }}
+                      style={{ tintColor: colors.primary }}
                     />
-                  </View>
-                ) : (
-                  <Icon
-                    name="moto"
-                    resizeMode="contain"
-                    layout={{ width: 36, height: 36 }}
-                    style={{ tintColor: colors.primary }}
-                  />
-                )}
-                <View layout={{ flex: 1, gap: spacing.xxs }}>
-                  <Text {...typography.headlineMd} numberOfLines={1} color={colors.onSurface}>
-                    {vehicle.alias}
-                  </Text>
-                  {caption ? (
-                    <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
-                      {caption}
+                  )}
+                  <View layout={{ flex: 1, gap: spacing.xxs }}>
+                    <Text {...typography.headlineMd} numberOfLines={1} color={colors.onSurface}>
+                      {vehicle.alias}
                     </Text>
-                  ) : null}
+                    {caption ? (
+                      <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+                        {caption}
+                      </Text>
+                    ) : null}
+                  </View>
+                  <Icon
+                    name="edit"
+                    resizeMode="contain"
+                    layout={{ width: 20, height: 20 }}
+                    style={{ tintColor: colors.onSurfaceVariant }}
+                  />
                 </View>
-                <Icon
-                  name="edit"
-                  resizeMode="contain"
-                  layout={{ width: 20, height: 20 }}
-                  style={{ tintColor: colors.onSurfaceVariant }}
-                />
-              </View>
-            </FloatingPill>
-            <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
-            <MotoAporte
-              plan={plan}
-              compact={section !== 'ahorro'}
-              onExpand={() => setSection('ahorro')}
-            />
-          </View>
-          <View style={{ background: backdropColor }}>
-            <View
-              isUserInteractionEnabled={false}
-              layout={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: radius }}
-              style={{ background: colors.surface }}
-            />
-            <View
-              layout={{
-                paddingHorizontal,
-                paddingTop: paddingHorizontal,
-                paddingBottom: spacing.lg,
-              }}
-              style={{ background: colors.surface, cornerRadius: radius }}
-            >
-              <SegmentedControl<Section>
-                fullWidth
-                options={sections}
-                value={section}
-                onChange={(next) => {
-                  setConfirmArchive(false)
-                  setSection(next)
-                }}
-                variant="tonal"
+              </FloatingPill>
+              <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+              <MotoAporte
+                plan={plan}
+                compact={!split && section !== 'ahorro'}
+                onExpand={() => setSection('ahorro')}
               />
             </View>
-          </View>
-          <View layout={{ paddingHorizontal }}>
-            {section === 'ahorro' ? (
-              <>
-                {plan.items.length ? <AssistantLink query="vehicle" /> : null}
-                <MotoSavingsCards plan={plan} rules={summary.rules} />
-              </>
-            ) : section === 'gastos' ? (
-              <MotoGastos summary={summary} />
-            ) : (
-              <View layout={{ gap: spacing.lg }}>
-                <VehicleDocumentsCard vehicle={vehicle} documentDues={summary.documentDues} />
-                {confirmArchive ? (
-                  <Text
-                    color={colors.onSurfaceVariant}
-                    fontSize={typography.bodySm.fontSize}
-                    lineHeight={typography.bodySm.lineHeight}
-                  >
-                    Se archivará la ficha y se pausarán sus gastos futuros. El historial de pagos se
-                    conserva.
-                  </Text>
-                ) : null}
-                <Button
-                  title={confirmArchive ? 'Toca otra vez para archivar' : 'Archivar moto'}
-                  variant="destructiveGhost"
-                  onPress={() => {
-                    if (!confirmArchive) {
-                      hapticNotification('warning')
-                      setConfirmArchive(true)
-                      return
-                    }
-                    hapticNotification('success')
-                    archiveVehicle(vehicle.id)
-                    for (const fileName of vehicleStoredFileNames(vehicle)) {
-                      void deletePocketQrFile(fileName)
-                    }
+            {split ? assistant : null}
+          </>
+        }
+        second={
+          <>
+            <ConnectedSurface detached={split} backdropColor={backdropColor}>
+              <View layout={{ paddingBottom: spacing.lg }}>
+                <SegmentedControl<Section>
+                  fullWidth
+                  options={sections}
+                  value={section}
+                  onChange={(next) => {
                     setConfirmArchive(false)
+                    if (next !== 'gastos') setExpensesExpanded(false)
+                    setSection(next)
                   }}
+                  variant="tonal"
                 />
               </View>
-            )}
-          </View>
-        </ScrollViewContent>
-      </ScrollView>
+            </ConnectedSurface>
+            <View layout={{ paddingHorizontal: split ? 0 : paddingHorizontal }}>
+              {section === 'ahorro' ? (
+                <>
+                  {split ? null : assistant}
+                  <MotoSavingsCards plan={plan} rules={summary.rules} />
+                </>
+              ) : section === 'gastos' ? (
+                <MotoGastos
+                  summary={summary}
+                  expanded={expensesExpanded}
+                  onToggle={() => setExpensesExpanded((value) => !value)}
+                />
+              ) : (
+                <View layout={{ gap: spacing.lg }}>
+                  <VehicleDocumentsCard vehicle={vehicle} documentDues={summary.documentDues} />
+                  {confirmArchive ? (
+                    <Text
+                      color={colors.onSurfaceVariant}
+                      fontSize={typography.bodySm.fontSize}
+                      lineHeight={typography.bodySm.lineHeight}
+                    >
+                      Se archivará la ficha y se pausarán sus gastos futuros. El historial de pagos
+                      se conserva.
+                    </Text>
+                  ) : null}
+                  <Button
+                    title={confirmArchive ? 'Toca otra vez para archivar' : 'Archivar moto'}
+                    variant="destructiveGhost"
+                    onPress={() => {
+                      if (!confirmArchive) {
+                        hapticNotification('warning')
+                        setConfirmArchive(true)
+                        return
+                      }
+                      hapticNotification('success')
+                      archiveVehicle(vehicle.id)
+                      for (const fileName of vehicleStoredFileNames(vehicle)) {
+                        void deletePocketQrFile(fileName)
+                      }
+                      setConfirmArchive(false)
+                    }}
+                  />
+                </View>
+              )}
+            </View>
+          </>
+        }
+      />
       <FloatingHeader
         title="Mi moto"
         scroll={header}

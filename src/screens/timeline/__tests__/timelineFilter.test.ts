@@ -1,6 +1,33 @@
 import { describe, expect, test } from 'bun:test'
 import type { TimelineEvent } from '../../../domain/types'
-import { matchesTimelineFilter, type TimelineFilterCriteria } from '../timelineFilter'
+import {
+  matchesTimelineFilter,
+  type TimelineFilterCriteria,
+  timelineRouteParams,
+} from '../timelineFilter'
+
+test('detail pane keeps scheduled range and clears stale link filters when merged', () => {
+  const range = { startISO: '2026-11-01', endISO: '2026-11-30', scheduled: true }
+  const current = {
+    filter: 'expense',
+    range,
+    category: 'Comida',
+    recordStatus: 'pending',
+    monthKey: '2026-11',
+    overdueBeforeISO: '2026-11-19',
+  } as const
+  const route = { linkId: 'sidebar-1', ...timelineRouteParams(current) }
+  expect(route.initialRange).toEqual(range)
+  expect(route.initialFilter).toBe('expense')
+  const cleared = { ...route, ...timelineRouteParams({ filter: 'all' }) }
+  expect(cleared.linkId).toBe('sidebar-1')
+  expect(cleared.initialFilter).toBe('all')
+  expect(cleared.initialRange).toBeUndefined()
+  expect(cleared.initialRecordStatus).toBeUndefined()
+  expect(cleared.initialMonthKey).toBeUndefined()
+  expect(cleared.initialCategory).toBeUndefined()
+  expect(cleared.initialOverdueBeforeISO).toBeUndefined()
+})
 
 function makeEvent(overrides: Partial<TimelineEvent> = {}): TimelineEvent {
   return {

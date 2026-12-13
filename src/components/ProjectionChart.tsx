@@ -40,6 +40,7 @@ import {
   zoomWindowDays,
 } from './chartGeometry'
 import { chartScrubIndex, chartStripTargets } from './chartScrub'
+import { useAdaptiveLayout } from './ui/Adaptive'
 import { useAccessibility } from './ui/useAccessibility'
 
 export interface ChartScrubReadout {
@@ -244,23 +245,23 @@ export const ProjectionChart = memo(function ProjectionChart({
   const liquidityFloor = capital ? 0 : requestedFloor
   const foregroundSimulation = !!scenarioOverlay && !!simulatedPoints?.length
   const hostWidth = useContainerHostWidth()
+  const { contentWidth, supportsColumns } = useAdaptiveLayout()
   const containerRef = useRef<ViewRef | null>(null)
   const [measuredWidth, setMeasuredWidth] = useState<number>(0)
-  const measuredHostWidthRef = useRef<number>(0)
-
+  // The native layout is committed after React. A panel's size may change even
+  // when the hosting controller stays the same (e.g. collapsing the sidebar).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: panel geometry explicitly invalidates the native measurement.
   useLayoutEffect(() => {
-    const frameWidth = containerRef.current?.getFrame().width ?? 0
-    const previousHostWidth = measuredHostWidthRef.current
-    measuredHostWidthRef.current = hostWidth
-    if (previousHostWidth > 0 && hostWidth > 0 && previousHostWidth !== hostWidth) {
-      // Resumen's full-width card has fixed horizontal padding; View exposes no layout-change listener.
-      setMeasuredWidth((prev) => (prev > 0 ? Math.max(1, prev + hostWidth - previousHostWidth) : 0))
-      return
+    const measure = () => {
+      const frameWidth = containerRef.current?.getFrame().width ?? 0
+      if (Number.isFinite(frameWidth) && frameWidth > 0) {
+        setMeasuredWidth((prev) => (Math.abs(prev - frameWidth) > 0.5 ? frameWidth : prev))
+      }
     }
-    if (Number.isFinite(frameWidth) && frameWidth > 0) {
-      setMeasuredWidth((prev) => (Math.abs(prev - frameWidth) > 0.5 ? frameWidth : prev))
-    }
-  }, [hostWidth])
+    measure()
+    const frame = requestAnimationFrame(measure)
+    return () => cancelAnimationFrame(frame)
+  }, [hostWidth, contentWidth, supportsColumns])
 
   const fallbackWidth = Math.max(
     1,

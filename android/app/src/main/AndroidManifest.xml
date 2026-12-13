@@ -23,7 +23,8 @@
     </intent>
   </queries>
   <application android:name=".SanQuincenaApplication" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:label="@string/app_name" android:theme="@style/NitroUITheme">
-    <activity android:name=".MainActivity" android:enableOnBackInvokedCallback="true" android:exported="true" android:launchMode="singleTask">
+    <!-- NitroUI observes window sizes. Keep the focused view and the sheet's IME token on resize. -->
+    <activity android:name=".MainActivity" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout" android:enableOnBackInvokedCallback="true" android:exported="true" android:launchMode="singleTask">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
@@ -203,6 +204,7 @@
 
     <activity
       android:name="com.margelo.nitro.app.messageinbox.InboxActionActivity"
+      android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
       android:enableOnBackInvokedCallback="true"
       android:excludeFromRecents="true"
       android:exported="false"
@@ -215,6 +217,7 @@
 
     <activity
       android:name="com.margelo.nitro.app.quickaddoverlay.QuickAddActivity"
+      android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
       android:enableOnBackInvokedCallback="true"
       android:excludeFromRecents="true"
       android:exported="false"

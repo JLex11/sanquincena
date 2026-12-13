@@ -26,6 +26,7 @@ import type {
 } from '../../navigation/types'
 import { useFinancialActions, useFinancialState, useTodayISO } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
+import { SimulationColumns } from '../plan/SimulationColumns'
 
 export interface SimularAbonoSheetProps {
   navigation?: StackNavigationProp<DebtsStackParamList, 'SimularAbonoSheet'>
@@ -142,6 +143,7 @@ export function SimularAbonoSheet({
 
   return (
     <SheetFormLayout
+      wide
       title="Simular abono extra"
       onClose={() => navigation.goBack()}
       footer={
@@ -154,82 +156,102 @@ export function SimularAbonoSheet({
         />
       }
     >
-      <PlanAmount
-        label="Ahorro estimado en intereses"
-        value={
-          simulation.interestSaved === null ? 'No disponible' : formatCOP(simulation.interestSaved)
+      <SimulationColumns
+        first={
+          <>
+            <PlanAmount
+              label="Ahorro estimado en intereses"
+              value={
+                simulation.interestSaved === null
+                  ? 'No disponible'
+                  : formatCOP(simulation.interestSaved)
+              }
+            />
+            <View layout={{ gap: spacing.sm }} isUserInteractionEnabled={!isSettled}>
+              <PlanLine
+                title={debt.name}
+                subtitle="Saldo de capital"
+                icon={
+                  debt.kind === 'credit_card' ? 'debts' : /moto/i.test(debt.name) ? 'moto' : 'bank'
+                }
+                value={formatCOP(debt.balance)}
+              />
+              <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+              <MoneyInput
+                label="Abono a capital"
+                value={extraAmount}
+                dimmed={isSettled}
+                onChangeValue={changeAmount}
+                error={errorMessage}
+                hint={
+                  isCapped
+                    ? `Abono ajustado al saldo pendiente (${formatCOP(debt.balance)}).`
+                    : undefined
+                }
+              />
+              {!isSettled ? (
+                <SegmentedControl
+                  variant="inset"
+                  fullWidth
+                  value={String(presetActions.findIndex((p) => p.value === extraAmount))}
+                  options={presetActions.map((p, i) => ({ value: String(i), label: p.label }))}
+                  onChange={(value) => changeAmount(presetActions[Number(value)]!.value)}
+                />
+              ) : null}
+            </View>
+          </>
+        }
+        second={
+          <>
+            <View layout={{ gap: spacing.xs }}>
+              <Text {...typography.titleLg} color={colors.onSurface}>
+                Después del abono
+              </Text>
+              <PlanLine icon="wallet" title="Nuevo saldo" value={formatCOP(remainingAfterExtra)} />
+              <PlanLine
+                icon="calendar"
+                title="Plazo restante"
+                value={months(simulation.simulatedMonths)}
+              />
+              <PlanLine
+                icon="clock"
+                title="Tiempo que ahorras"
+                value={months(simulation.monthsSaved)}
+              />
+              {simulation.monthsSaved === null ? (
+                <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+                  {`Al menos un escenario supera los ${simulation.horizonMonths} meses de la proyección.`}
+                </Text>
+              ) : null}
+            </View>
+            <View layout={{ gap: spacing.xs }}>
+              <ToggleSwitch
+                disabled={isSettled}
+                label="Descontar de Cuenta operativa"
+                value={deductFromOperating}
+                onValueChange={setDeductFromOperating}
+              />
+              <Text
+                color={colors.onSurfaceVariant}
+                fontSize={typography.bodySm.fontSize}
+                lineHeight={typography.bodySm.lineHeight}
+                fontWeight={typography.bodySm.fontWeight}
+              >
+                {deductFromOperating
+                  ? `Saldo operativo disponible: ${formatCOP(operatingBalance(state))}`
+                  : 'Solo reduce el saldo de la deuda sin mover tu Cuenta operativa.'}
+              </Text>
+            </View>
+            {isSettled || cappedExtra <= 0 ? (
+              <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+                {isSettled
+                  ? 'Esta deuda ya está pagada.'
+                  : 'Ingresa un abono mayor a $0 para registrarlo.'}
+              </Text>
+            ) : null}
+          </>
         }
       />
-      <View layout={{ gap: spacing.sm }} isUserInteractionEnabled={!isSettled}>
-        <PlanLine
-          title={debt.name}
-          subtitle="Saldo de capital"
-          icon={debt.kind === 'credit_card' ? 'debts' : /moto/i.test(debt.name) ? 'moto' : 'bank'}
-          value={formatCOP(debt.balance)}
-        />
-        <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
-        <MoneyInput
-          label="Abono a capital"
-          value={extraAmount}
-          dimmed={isSettled}
-          onChangeValue={changeAmount}
-          error={errorMessage}
-          hint={
-            isCapped ? `Abono ajustado al saldo pendiente (${formatCOP(debt.balance)}).` : undefined
-          }
-        />
-        {!isSettled ? (
-          <SegmentedControl
-            variant="inset"
-            fullWidth
-            value={String(presetActions.findIndex((p) => p.value === extraAmount))}
-            options={presetActions.map((p, i) => ({ value: String(i), label: p.label }))}
-            onChange={(value) => changeAmount(presetActions[Number(value)]!.value)}
-          />
-        ) : null}
-      </View>
-      <View layout={{ gap: spacing.xs }}>
-        <Text {...typography.titleLg} color={colors.onSurface}>
-          Después del abono
-        </Text>
-        <PlanLine icon="wallet" title="Nuevo saldo" value={formatCOP(remainingAfterExtra)} />
-        <PlanLine
-          icon="calendar"
-          title="Plazo restante"
-          value={months(simulation.simulatedMonths)}
-        />
-        <PlanLine icon="clock" title="Tiempo que ahorras" value={months(simulation.monthsSaved)} />
-        {simulation.monthsSaved === null ? (
-          <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
-            {`Al menos un escenario supera los ${simulation.horizonMonths} meses de la proyección.`}
-          </Text>
-        ) : null}
-      </View>
-      <View layout={{ gap: spacing.xs }}>
-        <ToggleSwitch
-          disabled={isSettled}
-          label="Descontar de Cuenta operativa"
-          value={deductFromOperating}
-          onValueChange={setDeductFromOperating}
-        />
-        <Text
-          color={colors.onSurfaceVariant}
-          fontSize={typography.bodySm.fontSize}
-          lineHeight={typography.bodySm.lineHeight}
-          fontWeight={typography.bodySm.fontWeight}
-        >
-          {deductFromOperating
-            ? `Saldo operativo disponible: ${formatCOP(operatingBalance(state))}`
-            : 'Solo reduce el saldo de la deuda sin mover tu Cuenta operativa.'}
-        </Text>
-      </View>
-      {isSettled || cappedExtra <= 0 ? (
-        <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
-          {isSettled
-            ? 'Esta deuda ya está pagada.'
-            : 'Ingresa un abono mayor a $0 para registrarlo.'}
-        </Text>
-      ) : null}
     </SheetFormLayout>
   )
 }

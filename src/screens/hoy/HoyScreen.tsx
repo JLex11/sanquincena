@@ -1,12 +1,5 @@
 import { SharedElement, useNavigation } from 'nitro-ui-navigation'
-import {
-  ScrollView,
-  ScrollViewContent,
-  Text,
-  useSafeAreaInsets,
-  View,
-  type ViewRef,
-} from 'nitro-ui-renderer'
+import { Text, useSafeAreaInsets, View, type ViewRef } from 'nitro-ui-renderer'
 import { type ReactNode, useCallback, useMemo, useRef, useState } from 'react'
 import { Icon, type IconName } from '../../assets/icons'
 import { AssistantLink } from '../../components/AssistantLink'
@@ -25,6 +18,7 @@ import {
   useDisclosureChevron,
   useScrollingHeader,
 } from '../../components/ui'
+import { AdaptiveScrollColumns, useAdaptiveLayout } from '../../components/ui/Adaptive'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { ConnectedSurface, IconTile, movementIcon } from '../../components/ui/TabSurface'
 import { useAccessibility } from '../../components/ui/useAccessibility'
@@ -190,7 +184,14 @@ function SafeToSpendHero({ safe }: { safe: ReturnType<typeof useSafeToSpend> }) 
   )
   const tone = isShort ? colors.onWarningContainer : colors.primary
   const value = formatCOP(Math.max(0, safe.perDay))
-  const length = value.length * fontScale
+  const { supportsColumns, contentWidth, adaptive, usableHeight } = useAdaptiveLayout()
+  // Reserve the full breakdown button above gesture navigation on short phones.
+  const short = adaptive && usableHeight < 320
+  const heroWidth =
+    (supportsColumns ? (contentWidth - spacing.pageMargin * 2 - spacing.lg) / 2 : contentWidth) -
+    2 * (spacing.lg + spacing.xs)
+  const length =
+    value.length * fontScale * (adaptive ? Math.max(1, 360 / Math.max(1, heroWidth)) : 1)
   const scale =
     length > 14
       ? typography.headlineLg
@@ -201,7 +202,7 @@ function SafeToSpendHero({ safe }: { safe: ReturnType<typeof useSafeToSpend> }) 
           : typography.displayXl
 
   return (
-    <View layout={{ paddingVertical: spacing.lg }}>
+    <View layout={{ paddingVertical: short ? spacing.xs : spacing.lg }}>
       <Text
         {...typography.labelLg}
         textAlign="center"
@@ -219,7 +220,22 @@ function SafeToSpendHero({ safe }: { safe: ReturnType<typeof useSafeToSpend> }) 
           flexWrap: 'wrap',
         }}
       >
-        <Text {...scale} color={colors.onSurface} font={fonts.tabularBold} textAlign="center">
+        <Text
+          {...scale}
+          layout={
+            adaptive
+              ? {
+                  width: Math.min(
+                    heroWidth,
+                    Math.ceil(scale.fontSize * value.length * 0.64) + spacing.xs,
+                  ),
+                }
+              : undefined
+          }
+          color={colors.onSurface}
+          font={fonts.tabularBold}
+          textAlign="center"
+        >
           {value}
         </Text>
         <Text {...typography.titleLg} color={colors.onSurfaceVariant}>
@@ -248,12 +264,14 @@ function SafeToSpendHero({ safe }: { safe: ReturnType<typeof useSafeToSpend> }) 
         </Text>
       ) : null}
       {chartValues.length >= 3 ? (
-        <View layout={{ height: 68, marginTop: spacing.md }}>
+        <View layout={{ height: short ? 48 : 68, marginTop: short ? spacing.xs : spacing.md }}>
           <HeroChartBackground
+            key={short ? 'short' : adaptive ? 'panel' : 'portrait'}
+            width={adaptive && heroWidth > 0 ? heroWidth : undefined}
             values={chartValues}
             tone={isShort ? colors.error : safe.status === 'tight' ? colors.warning : tone}
             plotTop={spacing.sm}
-            plotHeight={48}
+            plotHeight={short ? 32 : 48}
           />
         </View>
       ) : null}
@@ -978,22 +996,36 @@ function HoyScreenContent() {
     openPlan()
   }
   const backdropColor = safe.status === 'short' ? colors.warningContainer : colors.primaryContainer
-  const paddingTop = getFloatingHeaderContentOffset(insets.top)
+  const layout = useAdaptiveLayout()
+  const split = state.initialized && layout.supportsColumns
+  const goals = (
+    <GoalsSection
+      onOpenGoals={() => openPlanScreen('MetasHome')}
+      onOpenGoal={(goalId) => rootNavigation.navigate('MetaFormSheet', { goalId })}
+      onCreateGoal={() => rootNavigation.navigate('MetaFormSheet')}
+    />
+  )
+  const paddingTop = getFloatingHeaderContentOffset(
+    insets.top,
+    false,
+    layout.headerMode === 'compact',
+  )
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.surface }}>
-      <ScrollView
+      <AdaptiveScrollColumns
+        split={split}
+        top={paddingTop}
+        bottom={getFloatingBottomContentOffset(insets.bottom, layout.adaptive)}
         onScroll={header.onScroll}
-        contentInsetAdjustmentBehavior="never"
-        layout={{ flex: 1 }}
-        showsVerticalScrollIndicator={false}
-      >
-        <ScrollViewContent
-          layout={{
-            paddingBottom: getFloatingBottomContentOffset(insets.bottom),
-          }}
-        >
-          {!state.initialized ? (
-            <View layout={{ paddingTop, paddingHorizontal: spacing.pageMargin }}>
+        first={
+          !state.initialized ? (
+            <View
+              layout={{
+                paddingTop: layout.supportsColumns ? paddingTop + spacing.lg : paddingTop,
+                paddingHorizontal: spacing.pageMargin,
+                ...(layout.adaptive ? { alignSelf: 'center', width: '100%', maxWidth: 560 } : {}),
+              }}
+            >
               <EmptyStateCard
                 title="Empieza con tus pagos"
                 description="Dinos cuándo te pagan y cuánto tienes hoy. En menos de un minuto verás cuánto puedes gastar."
@@ -1017,60 +1049,71 @@ function HoyScreenContent() {
           ) : (
             <>
               <View
-                style={{ background: backdropColor }}
-                layout={{ paddingTop, paddingHorizontal: spacing.lg + spacing.xs }}
+                style={{
+                  background: backdropColor,
+                  ...(split ? { cornerRadius: spacing.lg } : {}),
+                }}
+                layout={{
+                  paddingTop: split ? 0 : paddingTop,
+                  paddingHorizontal: spacing.lg + spacing.xs,
+                }}
               >
                 <SafeToSpendHero safe={safe} />
               </View>
-              <ConnectedSurface backdropColor={backdropColor}>
-                <AlertRow onOpenCommitment={openCommitment} onOpenTimeline={openTimeline} />
-                <InboxRow onOpen={() => rootNavigation.navigate('BandejaSheet')} />
-                <Agenda onOpenPlan={openPlan} onOpenCommitment={openCommitment} />
-                {closing.pending && closing.summary !== null ? (
-                  <ClosingCard
-                    summary={closing.summary}
-                    title={`Cierra ${cycleCopy.demonstrative}`}
-                    onOpen={() =>
-                      navigation.navigate('CierreQuincenaSheet', {
-                        periodKey: closing.summary!.periodKey,
-                      })
-                    }
-                  />
-                ) : null}
-                <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
-                <GoalsSection
-                  onOpenGoals={() => openPlanScreen('MetasHome')}
-                  onOpenGoal={(goalId) => rootNavigation.navigate('MetaFormSheet', { goalId })}
-                  onCreateGoal={() => rootNavigation.navigate('MetaFormSheet')}
-                />
-                <View
-                  layout={{ height: 1, marginBottom: spacing.md }}
-                  style={{ background: colors.outlineVariant }}
-                />
-                <ReminderCard onOpen={openReminder} />
-                <ActionRow
-                  title="Configurar recordatorios"
-                  icon="bell"
-                  onPress={() => rootNavigation.navigate('RecordatoriosSheet')}
-                />
-                <ActionRow
-                  title="Llegó un ingreso extra"
-                  icon="receivable"
-                  onPress={() => rootNavigation.navigate('PlanPrimaSheet')}
-                />
-                <Text
-                  {...typography.bodySm}
-                  layout={{ marginTop: spacing.lg }}
-                  color={colors.onSurfaceVariant}
-                  textAlign="center"
-                >
-                  Todo se guarda en tu teléfono. Sin cuentas bancarias ni contraseñas.
-                </Text>
-              </ConnectedSurface>
+              {split ? goals : null}
             </>
-          )}
-        </ScrollViewContent>
-      </ScrollView>
+          )
+        }
+        second={
+          state.initialized ? (
+            <ConnectedSurface detached={split} backdropColor={backdropColor}>
+              <AlertRow onOpenCommitment={openCommitment} onOpenTimeline={openTimeline} />
+              <InboxRow onOpen={() => rootNavigation.navigate('BandejaSheet')} />
+              <Agenda onOpenPlan={openPlan} onOpenCommitment={openCommitment} />
+              {closing.pending && closing.summary !== null ? (
+                <ClosingCard
+                  summary={closing.summary}
+                  title={`Cierra ${cycleCopy.demonstrative}`}
+                  onOpen={() =>
+                    navigation.navigate('CierreQuincenaSheet', {
+                      periodKey: closing.summary!.periodKey,
+                    })
+                  }
+                />
+              ) : null}
+              {!split ? (
+                <>
+                  <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+                  {goals}
+                </>
+              ) : null}
+              <View
+                layout={{ height: 1, marginBottom: spacing.md }}
+                style={{ background: colors.outlineVariant }}
+              />
+              <ReminderCard onOpen={openReminder} />
+              <ActionRow
+                title="Configurar recordatorios"
+                icon="bell"
+                onPress={() => rootNavigation.navigate('RecordatoriosSheet')}
+              />
+              <ActionRow
+                title="Llegó un ingreso extra"
+                icon="receivable"
+                onPress={() => rootNavigation.navigate('PlanPrimaSheet')}
+              />
+              <Text
+                {...typography.bodySm}
+                layout={{ marginTop: spacing.lg }}
+                color={colors.onSurfaceVariant}
+                textAlign="center"
+              >
+                Todo se guarda en tu teléfono. Sin cuentas bancarias ni contraseñas.
+              </Text>
+            </ConnectedSurface>
+          ) : null
+        }
+      />
       <FloatingHeader title="Hoy" scroll={header} />
     </View>
   )

@@ -34,6 +34,7 @@ import {
   SegmentedControl,
   type SegmentedOption,
 } from '../../components/ui'
+import { useAdaptiveLayout } from '../../components/ui/Adaptive'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import { generateDebtSchedule } from '../../domain/amortization'
@@ -284,6 +285,7 @@ export function ResumenScreen() {
 
   const { colors, fonts, motion, radii, spacing, typography } = useTheme()
   const insets = useSafeAreaInsets()
+  const layout = useAdaptiveLayout()
   const navigation = useNavigation<StackNavigationProp<ResumenStackParamList, 'ResumenHome'>>()
 
   const [scrub, setScrub] = useState<ChartScrubReadout | null>(null)
@@ -565,8 +567,14 @@ export function ResumenScreen() {
         <ScrollViewContent
           layout={{
             paddingHorizontal: spacing.pageMargin,
-            paddingTop: getFloatingHeaderContentOffset(insets.top),
-            paddingBottom: getFloatingBottomContentOffset(insets.bottom) + QUICK_ADD_CONTENT_INSET,
+            paddingTop: getFloatingHeaderContentOffset(
+              insets.top,
+              false,
+              layout.headerMode === 'compact',
+            ),
+            paddingBottom:
+              getFloatingBottomContentOffset(insets.bottom, layout.adaptive) +
+              QUICK_ADD_CONTENT_INSET,
             gap: spacing.lg,
           }}
         >

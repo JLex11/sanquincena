@@ -1,6 +1,10 @@
 > Parte del mapa del proyecto SanQuincena (skill `sanquincena-project-map`). Índice: `../SKILL.md`. Si el código y este texto difieren, gana el código.
 
+En `SegmentedControl` el fondo de selección comparte las proporciones de los botones. Evitar guardar el ancho del indicador o pasar el de la pantalla. La medición de la fila solo determina el inicio del movimiento. Ver [la receta](../../../motion/02-recipes-values.md#48-segmento-deslizante-segmentedcontrol).
+
 ### 2.3 Componentes
+
+Geometría adaptativa en `src/components/ui/adaptiveLayout.ts` y `Adaptive.tsx`. Este último exporta el proveedor, `useAdaptiveLayout`, `AdaptiveScaffold`, `AdaptiveContent`, `AdaptiveColumns`, `AdaptiveScrollColumns` y `AdaptiveListDetail`. Hoy y Plan usan desplazamiento independiente en dos columnas. Los formularios anchos usan `SheetFormLayout wide`, `src/components/ui/FormRow.tsx`, `screens/payroll/PayrollColumns` y `screens/plan/SimulationColumns`. Para la revisión de imágenes consultar `screens/receipts/receiptLayout.ts`.
 
 Formularios en `src/components/ui/` — `FormActions.tsx` (capítulos y confirmaciones), `SheetStepper.tsx` (pasos y transiciones) y `SheetFormLayout.tsx` (recuperación, scroll y pie). `src/screens/useSheetDraft.tsx` separa la navegación interna de la recuperación voluntaria. `src/state/sheetDrafts.ts` conserva borradores por entidad en memoria hasta guardar, descartar, reemplazar los datos o terminar el proceso. `FormChapter` muestra únicamente el título. La procedencia de una lectura se conserva internamente.
 

@@ -9,13 +9,22 @@ import {
   View,
   type ViewRef,
 } from 'nitro-ui-renderer'
-import { type ReactNode, useEffect, useLayoutEffect, useRef } from 'react'
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useSyncExternalStore,
+} from 'react'
 import { useTheme } from '../../theme/tokens'
+import { useAdaptiveLayout } from './Adaptive'
 import { FieldActionMenuHost } from './FieldActionMenuHost'
 import { useAppKeyboardInset } from './KeyboardInsetContext'
 import { SheetHeader } from './SheetHeader'
 
 export interface SheetFormLayoutProps {
+  wide?: boolean
   title: string
   subtitle?: string
   onClose: () => void
@@ -29,9 +38,10 @@ export interface SheetFormLayoutProps {
   /**
    * `inline` keeps the footer at the end of the scrollable form, so the keyboard
    * never takes its height. `fixed` pins it above the keyboard.
+   * `adaptive` keeps Save visible when there is room for the form above it.
    * Defaults to `inline`.
    */
-  footerPlacement?: 'inline' | 'fixed'
+  footerPlacement?: 'inline' | 'fixed' | 'adaptive'
   showFooterDivider?: boolean
   compactWhenKeyboardOpen?: boolean
   bottomInset?: number
@@ -86,6 +96,7 @@ export function SheetFormLayout(props: SheetFormLayoutProps) {
 }
 
 function SheetFormLayoutInner({
+  wide = false,
   title,
   subtitle,
   onClose,
@@ -96,11 +107,11 @@ function SheetFormLayoutInner({
   recovery,
   leftAction,
   footer,
-  footerPlacement = 'inline',
+  footerPlacement: requestedPlacement = 'inline',
   showFooterDivider = true,
   compactWhenKeyboardOpen = true,
   bottomInset: propBottomInset,
-  keyboardInset,
+  keyboardInset: suppliedKeyboard,
   fitToContent,
   remeasureKey,
   stepPages,
@@ -109,25 +120,64 @@ function SheetFormLayoutInner({
   keyboardInset: number
   fitToContent: boolean
 }) {
-  const { colors, spacing } = useTheme()
+  const { colors, spacing, radii } = useTheme()
   const sheetBackground = colors.surfaceContainerLowest
+  const { adaptive, formMode, usableHeight } = useAdaptiveLayout()
   const safeAreaInsets = useSafeAreaInsets()
-  const isAndroidAutoFit = Platform.OS === 'android' && fitToContent
+  const isAndroidAutoFit = Platform.OS === 'android' && fitToContent && !adaptive
+  const rootContext = useRootContext()
+  // Auto-fit owns IME animation in portrait. Subscribe only when the same
+  // mounted sheet switches to a full native detent after rotation.
+  const observeIme = adaptive && fitToContent
+  const subscribe = useCallback(
+    (notify: () => void) => {
+      if (!observeIme) return () => {}
+      return rootContext.addOnKeyboardInsetChangedListener(notify).remove
+    },
+    [observeIme, rootContext],
+  )
+  const localKeyboard = useSyncExternalStore(subscribe, () =>
+    observeIme ? rootContext.keyboardInset : 0,
+  )
+  const keyboardInset = adaptive ? Math.max(localKeyboard, suppliedKeyboard) : suppliedKeyboard
+  const footerPlacement =
+    requestedPlacement === 'adaptive'
+      ? adaptive && usableHeight >= 320 && keyboardInset === 0
+        ? 'fixed'
+        : 'inline'
+      : requestedPlacement
+  const centered = formMode === 'centered' && keyboardInset === 0
   // ModalSheet handles system bars. During its slide, the local inset includes the translation.
   const bottomInset = isAndroidAutoFit ? 0 : (propBottomInset ?? safeAreaInsets.bottom)
   const keyboardOpen = !isAndroidAutoFit && compactWhenKeyboardOpen && keyboardInset > 0
   const navigation = useNavigation<{ setOptions: (options: StackNavigationOptions) => void }>()
-  const rootContext = useRootContext()
   const headerRef = useRef<ViewRef | null>(null)
   const contentRef = useRef<ViewRef | null>(null)
   const footerRef = useRef<ViewRef | null>(null)
   const lastDetentRef = useRef(0)
   const lastMeasuredTotalRef = useRef(0)
 
+  const wasAdaptive = useRef(false)
   useLayoutEffect(() => {
-    if (fitToContent) return
-    navigation.setOptions({ sheetAllowedDetents: [1], sheetInitialDetentIndex: 0 })
-  }, [fitToContent, navigation])
+    if (adaptive) {
+      wasAdaptive.current = true
+      navigation.setOptions({
+        sheetAllowedDetents: [1],
+        sheetInitialDetentIndex: 0,
+        sheetGrabberVisible: false,
+        sheetCornerRadius: 0,
+      })
+    } else if (wasAdaptive.current) {
+      wasAdaptive.current = false
+      navigation.setOptions({
+        sheetAllowedDetents: fitToContent ? undefined : [1],
+        sheetInitialDetentIndex: 0,
+        sheetGrabberVisible: true,
+        sheetCornerRadius: radii['2xl'],
+      })
+    } else if (!fitToContent)
+      navigation.setOptions({ sheetAllowedDetents: [1], sheetInitialDetentIndex: 0 })
+  }, [adaptive, fitToContent, navigation, radii])
 
   // iOS updates its UISheetPresentationController detent via sheet.animateChanges.
   // Android auto-fit sheets are measured and animated natively inside ModalSheet.
@@ -207,84 +257,118 @@ function SheetFormLayoutInner({
 
   return (
     <FieldActionMenuHost>
-      <View layout={{ flex: 1 }} style={{ background: sheetBackground }}>
-        <SheetHeader
-          ref={headerRef}
-          title={title}
-          subtitle={subtitle}
-          onClose={onClose}
-          closeLabel={closeLabel}
-          showGrabber={showGrabber}
-          respectSafeAreaTop={respectSafeAreaTop}
-          rightAction={rightAction}
-          leftAction={leftAction}
-        />
+      <View
+        layout={{
+          flex: 1,
+          justifyContent: 'center',
+          ...(adaptive
+            ? {
+                paddingLeft: safeAreaInsets.left,
+                paddingRight: safeAreaInsets.right,
+                paddingVertical: centered ? spacing.lg : 0,
+              }
+            : {}),
+        }}
+        style={{ background: centered ? colors.surfaceContainer : sheetBackground }}
+      >
+        <View
+          layout={{
+            flex: 1,
+            ...(adaptive
+              ? {
+                  ...(centered ? { maxHeight: 760, overflow: 'hidden' } : {}),
+                  ...(formMode === 'centered'
+                    ? { alignSelf: 'center', width: '100%', maxWidth: wide ? 880 : 560 }
+                    : {}),
+                }
+              : {}),
+          }}
+          style={{
+            background: sheetBackground,
+            ...(centered ? { cornerRadius: radii['2xl'] } : {}),
+          }}
+        >
+          <SheetHeader
+            ref={headerRef}
+            title={title}
+            subtitle={subtitle}
+            onClose={onClose}
+            closeLabel={closeLabel}
+            showGrabber={adaptive ? false : showGrabber}
+            respectSafeAreaTop={adaptive || respectSafeAreaTop}
+            rightAction={rightAction}
+            leftAction={leftAction}
+          />
 
-        {(stepPages?.pages ?? [children]).map((page, index) => (
-          <ScrollView
-            // Step order is fixed and keyed by position so drafts survive changes to their labels.
-            // biome-ignore lint/suspicious/noArrayIndexKey: A step never moves within the sheet.
-            key={index}
-            isUserInteractionEnabled={!stepPages || index === stepPages.active}
-            layout={
-              !stepPages || index === stepPages.active
-                ? { flex: 1 }
-                : { flex: 0, height: 0, overflow: 'hidden' }
-            }
-            showsVerticalScrollIndicator={false}
-            isNestedScrollingEnabled={!stepPages || index === stepPages.active}
-            contentInsetAdjustmentBehavior="never"
-          >
-            <ScrollViewContent layout={{ flexShrink: 0 }}>
+          {(stepPages?.pages ?? [children]).map((page, index) => (
+            <ScrollView
+              // Step order is fixed and keyed by position so drafts survive changes to their labels.
+              // biome-ignore lint/suspicious/noArrayIndexKey: A step never moves within the sheet.
+              key={index}
+              isUserInteractionEnabled={!stepPages || index === stepPages.active}
+              layout={
+                !stepPages || index === stepPages.active
+                  ? { flex: 1 }
+                  : { flex: 0, height: 0, overflow: 'hidden' }
+              }
+              showsVerticalScrollIndicator={false}
+              isNestedScrollingEnabled={!stepPages || index === stepPages.active}
+              contentInsetAdjustmentBehavior="never"
+            >
+              <ScrollViewContent layout={{ flexShrink: 0 }}>
+                <View
+                  ref={stepPages ? undefined : contentRef}
+                  layout={{
+                    paddingHorizontal: spacing.pageMargin,
+                    paddingTop: keyboardOpen ? spacing.md : spacing.lg,
+                    paddingBottom:
+                      footerPlacement === 'fixed' && footer
+                        ? spacing.md
+                        : Math.max(bottomInset, spacing.lg) +
+                          (isAndroidAutoFit ? 0 : keyboardInset) +
+                          spacing.lg,
+                    gap: keyboardOpen ? spacing.md : spacing.lg,
+                  }}
+                >
+                  {(!stepPages || index === stepPages.active) && recovery}
+                  {page}
+                  {footer && footerPlacement === 'inline' ? (
+                    <View layout={{ gap: spacing.sm, paddingTop: spacing.xs }}>
+                      {showFooterDivider ? (
+                        <View
+                          layout={{ height: 1 }}
+                          style={{ background: colors.outlineVariant }}
+                        />
+                      ) : null}
+                      {footer}
+                    </View>
+                  ) : null}
+                </View>
+              </ScrollViewContent>
+            </ScrollView>
+          ))}
+
+          {footer && footerPlacement === 'fixed' ? (
+            <View ref={footerRef} style={{ background: sheetBackground }}>
+              {showFooterDivider ? (
+                <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+              ) : null}
               <View
-                ref={stepPages ? undefined : contentRef}
                 layout={{
                   paddingHorizontal: spacing.pageMargin,
-                  paddingTop: keyboardOpen ? spacing.md : spacing.lg,
+                  paddingTop: keyboardOpen ? spacing.sm : spacing.md,
                   paddingBottom:
-                    footerPlacement === 'fixed' && footer
-                      ? spacing.md
-                      : Math.max(bottomInset, spacing.lg) +
-                        (isAndroidAutoFit ? 0 : keyboardInset) +
-                        spacing.lg,
-                  gap: keyboardOpen ? spacing.md : spacing.lg,
+                    !isAndroidAutoFit && keyboardInset > 0
+                      ? Math.max(bottomInset, spacing.sm) + keyboardInset
+                      : Math.max(bottomInset, spacing.md),
+                  gap: spacing.sm,
                 }}
               >
-                {(!stepPages || index === stepPages.active) && recovery}
-                {page}
-                {footer && footerPlacement === 'inline' ? (
-                  <View layout={{ gap: spacing.sm, paddingTop: spacing.xs }}>
-                    {showFooterDivider ? (
-                      <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
-                    ) : null}
-                    {footer}
-                  </View>
-                ) : null}
+                {footer}
               </View>
-            </ScrollViewContent>
-          </ScrollView>
-        ))}
-
-        {footer && footerPlacement === 'fixed' ? (
-          <View ref={footerRef} style={{ background: sheetBackground }}>
-            {showFooterDivider ? (
-              <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
-            ) : null}
-            <View
-              layout={{
-                paddingHorizontal: spacing.pageMargin,
-                paddingTop: keyboardOpen ? spacing.sm : spacing.md,
-                paddingBottom:
-                  !isAndroidAutoFit && keyboardInset > 0
-                    ? Math.max(bottomInset, spacing.sm) + keyboardInset
-                    : Math.max(bottomInset, spacing.md),
-                gap: spacing.sm,
-              }}
-            >
-              {footer}
             </View>
-          </View>
-        ) : null}
+          ) : null}
+        </View>
       </View>
     </FieldActionMenuHost>
   )

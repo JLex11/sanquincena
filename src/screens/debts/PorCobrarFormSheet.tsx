@@ -14,6 +14,7 @@ import {
   TextField,
   ToggleSwitch,
 } from '../../components/ui'
+import { FormRow } from '../../components/ui/FormRow'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import { addDaysISO, formatCOP } from '../../domain/format'
@@ -279,6 +280,8 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
 
   return (
     <SheetFormLayout
+      wide
+      footerPlacement="adaptive"
       title={contextTitle}
       onClose={close}
       recovery={context === 'form' && recovery}
@@ -436,69 +439,84 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
       ) : (
         <>
           <FormChapter title="¿A quién?" />
-          <TextField
-            label="¿Quién te debe? *"
-            accessibilityLabel="¿Quién te debe?"
-            inputRef={debtorRef}
-            value={debtor}
-            placeholder="Ej. Carlos Pérez"
-            onChangeText={(value) => {
-              setDebtor(value)
-              setErrors((previous) => ({ ...previous, debtor: undefined }))
-            }}
-            error={errors.debtor}
-          />
-          {contactPicker !== null ? (
-            <View layout={{ gap: spacing.xxs }}>
-              <Button
-                title="Elegir de contactos"
-                variant="tonal"
-                size="sm"
-                onPress={() => void pickContact()}
+          <FormRow
+            first={
+              <>
+                <TextField
+                  label="¿Quién te debe? *"
+                  accessibilityLabel="¿Quién te debe?"
+                  inputRef={debtorRef}
+                  value={debtor}
+                  placeholder="Ej. Carlos Pérez"
+                  onChangeText={(value) => {
+                    setDebtor(value)
+                    setErrors((previous) => ({ ...previous, debtor: undefined }))
+                  }}
+                  error={errors.debtor}
+                />
+                {contactPicker !== null ? (
+                  <View layout={{ gap: spacing.xxs }}>
+                    <Button
+                      title="Elegir de contactos"
+                      variant="tonal"
+                      size="sm"
+                      onPress={() => void pickContact()}
+                    />
+                    {contactPhone.trim() !== '' ? (
+                      <Text
+                        color={colors.onSurfaceVariant}
+                        fontSize={typography.bodySm.fontSize}
+                        lineHeight={typography.bodySm.lineHeight}
+                      >
+                        Teléfono guardado: {contactPhone}
+                      </Text>
+                    ) : null}
+                  </View>
+                ) : null}
+              </>
+            }
+            second={
+              <TextField
+                label="Concepto (opcional)"
+                accessibilityLabel="Concepto del cobro, opcional"
+                value={title}
+                placeholder="Ej. Cena compartida"
+                hint={`Si lo dejas vacío, usaremos «Préstamo a ${debtor.trim() || 'nombre'}».`}
+                onChangeText={setTitle}
               />
-              {contactPhone.trim() !== '' ? (
-                <Text
-                  color={colors.onSurfaceVariant}
-                  fontSize={typography.bodySm.fontSize}
-                  lineHeight={typography.bodySm.lineHeight}
-                >
-                  Teléfono guardado: {contactPhone}
-                </Text>
-              ) : null}
-            </View>
-          ) : null}
-          <TextField
-            label="Concepto (opcional)"
-            accessibilityLabel="Concepto del cobro, opcional"
-            value={title}
-            placeholder="Ej. Cena compartida"
-            hint={`Si lo dejas vacío, usaremos «Préstamo a ${debtor.trim() || 'nombre'}».`}
-            onChangeText={setTitle}
+            }
           />
           <FormChapter title="Monto y fecha" />
-          <MoneyInput
-            label="Monto *"
-            ref={amountRef}
-            accessibilityIdentifier="movement-amount"
-            value={amount}
-            onChangeValue={(value) => {
-              setAmount(value)
-              setErrors((previous) => ({ ...previous, amount: undefined }))
-            }}
-            error={errors.amount}
-          />
-          <MovementDateField
-            label="Fecha estimada *"
-            value={date}
-            error={errors.expectedDateISO}
-            actions={dateActions}
-            compactActions
-            open={dateActionsOpen}
-            onToggle={() => setDateActionsOpen((value) => !value)}
-            onCalendar={() => {
-              setDateActionsOpen(false)
-              setContext('calendar')
-            }}
+          <FormRow
+            minimum={288}
+            first={
+              <MoneyInput
+                label="Monto *"
+                ref={amountRef}
+                accessibilityIdentifier="movement-amount"
+                value={amount}
+                onChangeValue={(value) => {
+                  setAmount(value)
+                  setErrors((previous) => ({ ...previous, amount: undefined }))
+                }}
+                error={errors.amount}
+              />
+            }
+            second={
+              <MovementDateField
+                label="Fecha estimada *"
+                value={date}
+                error={errors.expectedDateISO}
+                actions={dateActions}
+                compactActions
+                open={dateActionsOpen}
+                onToggle={() => setDateActionsOpen((value) => !value)}
+                onCalendar={() => {
+                  setDateActionsOpen(false)
+                  setContext('calendar')
+                }}
+              />
+            }
           />
           {existing ? (
             <>

@@ -1,0 +1,16 @@
+version: 2
+requires:
+  platform: android
+steps:
+  - launch: com.sanquincena
+  - await: { visible: { text: 'Lo que viene' }, timeout: 20000 }
+  - tap: { text: 'Abrir menú de páginas' }
+  - await: { visible: { text: 'Deudas y por cobrar' } }
+  - await: { idle: true }
+  - tap: { text: 'Deudas y por cobrar' }
+  - await: { visible: { text: 'Saldo por pagar' } }
+  - tap: { text: 'Por cobrar' }
+  - await: { visible: { text: 'Me deben' } }
+  - tap: { text: 'Deudas' }
+  - await: { visible: { text: 'Saldo por pagar' } }
+  - await: { idle: true }

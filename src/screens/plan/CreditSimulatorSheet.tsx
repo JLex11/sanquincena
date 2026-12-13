@@ -22,6 +22,7 @@ import type {
   StackNavigationProp,
 } from '../../navigation/types'
 import { useTheme } from '../../theme/tokens'
+import { SimulationColumns } from './SimulationColumns'
 
 type TermOption = '6' | '12' | '24' | '36' | '48' | '60'
 type OfferSlot = 'a' | 'b'
@@ -169,6 +170,7 @@ export function CreditSimulatorSheet() {
   const winner = canUseCheapest && comparison.savings > 0 ? cheapestSlot : null
   return (
     <SheetFormLayout
+      wide
       title="Simular crédito"
       onClose={() => navigation.goBack()}
       footer={
@@ -210,92 +212,113 @@ export function CreditSimulatorSheet() {
         }
       />
       <View layout={{ gap: spacing.sm }}>
-        <MoneyInput label="¿Cuánto necesitas?" value={principal} onChangeValue={setPrincipal} />
-        <PlanLine
-          title="Plazo"
-          icon="calendar"
-          value={`${termMonths} meses`}
-          onPress={() => setEditTerm(!editTerm)}
-          expanded={editTerm}
-        />
-        {editTerm ? (
-          <SegmentedControl
-            fullWidth
-            variant="inset"
-            options={TERM_OPTIONS}
-            value={termMonths}
-            onChange={(v) => {
-              setTermMonths(v)
-              setEditTerm(false)
-            }}
-          />
-        ) : null}
-        <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
-        {canUseCheapest
-          ? rows.map(([label, valueA, valueB]) => (
-              <View key={label}>
-                {label === 'Total' ? (
-                  <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
-                ) : null}
-                <View
-                  layout={{
-                    flexDirection: 'row',
-                    minHeight: 40,
-                    alignItems: 'center',
-                    gap: spacing.xs,
+        <SimulationColumns
+          first={
+            <>
+              <MoneyInput
+                label="¿Cuánto necesitas?"
+                value={principal}
+                onChangeValue={setPrincipal}
+              />
+              <PlanLine
+                title="Plazo"
+                icon="calendar"
+                value={`${termMonths} meses`}
+                onPress={() => setEditTerm(!editTerm)}
+                expanded={editTerm}
+              />
+              {editTerm ? (
+                <SegmentedControl
+                  fullWidth
+                  variant="inset"
+                  options={TERM_OPTIONS}
+                  value={termMonths}
+                  onChange={(v) => {
+                    setTermMonths(v)
+                    setEditTerm(false)
                   }}
-                >
-                  <Text {...typography.bodySm} color={colors.onSurfaceVariant} layout={{ flex: 1 }}>
-                    {label}
-                  </Text>
-                  <Text
-                    {...typography.labelMd}
-                    color={winner === 'a' ? colors.primary : colors.onSurface}
-                    textAlign="end"
-                    layout={{ flex: 1 }}
-                  >
-                    {valueA}
-                  </Text>
-                  <Text
-                    {...typography.labelMd}
-                    color={winner === 'b' ? colors.primary : colors.onSurface}
-                    textAlign="end"
-                    layout={{ flex: 1 }}
-                  >
-                    {valueB}
-                  </Text>
-                </View>
-              </View>
-            ))
-          : null}
-        <PlanLine
-          icon="edit"
-          title={editing ? 'Ocultar ofertas' : 'Editar ofertas'}
-          onPress={() => setEditing(!editing)}
-          expanded={editing}
+                />
+              ) : null}
+              <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+              {canUseCheapest
+                ? rows.map(([label, valueA, valueB]) => (
+                    <View key={label}>
+                      {label === 'Total' ? (
+                        <View
+                          layout={{ height: 1 }}
+                          style={{ background: colors.outlineVariant }}
+                        />
+                      ) : null}
+                      <View
+                        layout={{
+                          flexDirection: 'row',
+                          minHeight: 40,
+                          alignItems: 'center',
+                          gap: spacing.xs,
+                        }}
+                      >
+                        <Text
+                          {...typography.bodySm}
+                          color={colors.onSurfaceVariant}
+                          layout={{ flex: 1 }}
+                        >
+                          {label}
+                        </Text>
+                        <Text
+                          {...typography.labelMd}
+                          color={winner === 'a' ? colors.primary : colors.onSurface}
+                          textAlign="end"
+                          layout={{ flex: 1 }}
+                        >
+                          {valueA}
+                        </Text>
+                        <Text
+                          {...typography.labelMd}
+                          color={winner === 'b' ? colors.primary : colors.onSurface}
+                          textAlign="end"
+                          layout={{ flex: 1 }}
+                        >
+                          {valueB}
+                        </Text>
+                      </View>
+                    </View>
+                  ))
+                : null}
+            </>
+          }
+          second={
+            <>
+              <PlanLine
+                icon="edit"
+                title={editing ? 'Ocultar ofertas' : 'Editar ofertas'}
+                onPress={() => setEditing(!editing)}
+                expanded={editing}
+              />
+              {editing ? (
+                <>
+                  <OfferFields
+                    slot="A"
+                    name={nameA}
+                    rate={rateTextA}
+                    onName={setNameA}
+                    onRate={setRateTextA}
+                  />
+                  <OfferFields
+                    slot="B"
+                    name={nameB}
+                    rate={rateTextB}
+                    onName={setNameB}
+                    onRate={setRateTextB}
+                  />
+                </>
+              ) : null}
+              <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+                La simulación usa cuota fija. Al elegir una oferta se abre el formulario de deuda.
+                Solo se registra cuando la guardas.
+              </Text>
+            </>
+          }
         />
-        {editing ? (
-          <>
-            <OfferFields
-              slot="A"
-              name={nameA}
-              rate={rateTextA}
-              onName={setNameA}
-              onRate={setRateTextA}
-            />
-            <OfferFields
-              slot="B"
-              name={nameB}
-              rate={rateTextB}
-              onName={setNameB}
-              onRate={setRateTextB}
-            />
-          </>
-        ) : null}
-        <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
-          La simulación usa cuota fija. Al elegir una oferta se abre el formulario de deuda. Solo se
-          registra cuando la guardas.
-        </Text>
       </View>
     </SheetFormLayout>
   )

@@ -1,5 +1,7 @@
 import type { MessageInbox } from 'app-messageinbox'
 import {
+  ScrollView,
+  ScrollViewContent,
   TapGestureRecognizer,
   Text,
   useSafeAreaInsets,
@@ -9,6 +11,7 @@ import {
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../assets/icons'
 import { Button } from '../../components/ui'
+import { useAdaptiveLayout } from '../../components/ui/Adaptive'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import {
@@ -124,6 +127,7 @@ export function InboxActionSheet({ control, request }: InboxActionSheetProps) {
   const anchorDateISO = useAnchorDateISO()
   const { colors, fonts, isDark, motion, radii, spacing, typography } = useTheme()
   const insets = useSafeAreaInsets()
+  const { adaptive, headerMode } = useAdaptiveLayout()
 
   const [outcome, setOutcome] = useState<SheetOutcome>({ kind: 'pending' })
   const [scrimTap] = useState(() => new TapGestureRecognizer())
@@ -374,6 +378,195 @@ export function InboxActionSheet({ control, request }: InboxActionSheetProps) {
       ? item.result.observation?.amount
       : undefined
 
+  const card = (
+    <View
+      ref={cardRef}
+      isUserInteractionEnabled
+      layout={{
+        width: '100%',
+        maxWidth: SHEET_MAX_WIDTH,
+        padding: spacing.xl,
+        paddingBottom: adaptive ? spacing.xl : insets.bottom + spacing.xl,
+        gap: spacing.md,
+        ...hairlineBorderLayout(1),
+      }}
+      style={{
+        background: colors.surface,
+        cornerRadius: radii['2xl'],
+        ...hairlineBorderStyle(colors, colors.outlineVariant),
+      }}
+    >
+      {view !== undefined ? (
+        <>
+          <View layout={{ alignItems: 'center', gap: spacing.sm }}>
+            <View
+              ref={checkRef}
+              layout={{
+                width: 48,
+                height: 48,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+              style={{ background: colors.primaryContainer, cornerRadius: radii.full }}
+            >
+              <Icon
+                name="check"
+                resizeMode="contain"
+                layout={{ width: 22, height: 22 }}
+                style={{ tintColor: colors.primary }}
+              />
+            </View>
+            <Text
+              color={colors.onSurface}
+              fontSize={typography.headlineMd.fontSize}
+              lineHeight={typography.headlineMd.lineHeight}
+              fontWeight={typography.headlineMd.fontWeight}
+              textAlign="center"
+            >
+              {successHeadline(view)}
+            </Text>
+            <Text
+              color={colors.onSurface}
+              font={fonts.tabularBold}
+              fontSize={typography.displayLgMobile.fontSize}
+              lineHeight={typography.displayLgMobile.lineHeight}
+              textAlign="center"
+              numberOfLines={1}
+            >
+              {formatCOP(successAmount(view))}
+            </Text>
+            {success?.detail !== undefined ? (
+              <Text
+                color={colors.onSurfaceVariant}
+                fontSize={typography.bodySm.fontSize}
+                lineHeight={typography.bodySm.lineHeight}
+                fontWeight={typography.bodySm.fontWeight}
+                textAlign="center"
+              >
+                {success.detail}
+              </Text>
+            ) : null}
+            {success?.caption !== undefined ? (
+              <Text
+                color={colors.onSurfaceVariant}
+                fontSize={typography.bodySm.fontSize}
+                lineHeight={typography.bodySm.lineHeight}
+                fontWeight={typography.bodySm.fontWeight}
+                textAlign="center"
+              >
+                {success.caption}
+              </Text>
+            ) : null}
+          </View>
+
+          <View layout={{ flexDirection: 'row', gap: spacing.sm, paddingTop: spacing.sm }}>
+            {outcome.kind === 'success' && outcome.receipt !== undefined ? (
+              <Button
+                title="Deshacer"
+                variant="secondary"
+                layout={{ flex: 1 }}
+                accessibilityLabel="Deshacer registro"
+                accessibilityIdentifier="inbox-action-undo"
+                onPress={handleUndo}
+              />
+            ) : null}
+            <Button
+              title="Listo"
+              layout={{ flex: 1 }}
+              accessibilityLabel="Listo"
+              accessibilityIdentifier="inbox-action-done"
+              onPress={dismiss}
+            />
+          </View>
+        </>
+      ) : outcome.kind === 'error' ? (
+        <>
+          <View layout={{ alignItems: 'center', gap: spacing.sm }}>
+            <View
+              layout={{
+                width: 48,
+                height: 48,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+              style={{
+                background:
+                  item?.duplicateOf !== undefined ? colors.warningContainer : colors.errorContainer,
+                cornerRadius: radii.full,
+              }}
+            >
+              <Icon
+                name="alert"
+                resizeMode="contain"
+                layout={{ width: 22, height: 22 }}
+                style={{
+                  tintColor:
+                    item?.duplicateOf !== undefined ? colors.onWarningContainer : colors.error,
+                }}
+              />
+            </View>
+            <Text
+              color={colors.onSurface}
+              fontSize={typography.headlineMd.fontSize}
+              lineHeight={typography.headlineMd.lineHeight}
+              fontWeight={typography.headlineMd.fontWeight}
+              textAlign="center"
+            >
+              {item?.duplicateOf !== undefined ? 'Posible duplicado' : 'No se pudo registrar'}
+            </Text>
+            <Text
+              color={colors.onSurfaceVariant}
+              fontSize={typography.bodySm.fontSize}
+              lineHeight={typography.bodySm.lineHeight}
+              fontWeight={typography.bodySm.fontWeight}
+              textAlign="center"
+            >
+              {outcome.message}
+            </Text>
+          </View>
+
+          <View layout={{ gap: spacing.sm, paddingTop: spacing.sm }}>
+            <Button
+              title="Cerrar"
+              variant="secondary"
+              fullWidth
+              accessibilityLabel="Cerrar"
+              accessibilityIdentifier="inbox-action-close"
+              onPress={dismiss}
+            />
+            <Button
+              title="Revisar en la app"
+              fullWidth
+              accessibilityLabel="Revisar en la app"
+              accessibilityIdentifier="inbox-action-review"
+              onPress={handleReview}
+            />
+          </View>
+        </>
+      ) : (
+        <View layout={{ alignItems: 'center', gap: spacing.xs }}>
+          <Text
+            color={colors.onSurfaceVariant}
+            fontSize={typography.titleMd.fontSize}
+            lineHeight={typography.titleMd.lineHeight}
+            fontWeight={typography.titleMd.fontWeight}
+          >
+            Registrando…
+          </Text>
+          {pendingAmount !== undefined ? (
+            <Text
+              color={colors.onSurface}
+              font={fonts.tabularBold}
+              fontSize={typography.headlineMd.fontSize}
+              lineHeight={typography.headlineMd.lineHeight}
+            >
+              {formatCOP(pendingAmount)}
+            </Text>
+          ) : null}
+        </View>
+      )}
+    </View>
+  )
   return (
     <View layout={{ flex: 1 }}>
       <View
@@ -383,206 +576,34 @@ export function InboxActionSheet({ control, request }: InboxActionSheetProps) {
         layout={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}
         style={{ background: isDark ? '#00000040' : '#00000018' }}
       />
-
       <View
         layout={{
           position: 'absolute',
-          left: 0,
-          right: 0,
-          bottom: 0,
+          ...(adaptive
+            ? {
+                top: insets.top,
+                bottom: insets.bottom,
+                left: insets.left,
+                right: insets.right,
+                justifyContent: 'center',
+              }
+            : { left: 0, right: 0, bottom: 0 }),
           paddingHorizontal: spacing.pageMargin,
           alignItems: 'center',
         }}
       >
-        <View
-          ref={cardRef}
-          isUserInteractionEnabled
-          layout={{
-            width: '100%',
-            maxWidth: SHEET_MAX_WIDTH,
-            padding: spacing.xl,
-            paddingBottom: insets.bottom + spacing.xl,
-            gap: spacing.md,
-            ...hairlineBorderLayout(1),
-          }}
-          style={{
-            background: colors.surface,
-            cornerRadius: radii['2xl'],
-            ...hairlineBorderStyle(colors, colors.outlineVariant),
-          }}
-        >
-          {view !== undefined ? (
-            <>
-              <View layout={{ alignItems: 'center', gap: spacing.sm }}>
-                <View
-                  ref={checkRef}
-                  layout={{
-                    width: 48,
-                    height: 48,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                  style={{ background: colors.primaryContainer, cornerRadius: radii.full }}
-                >
-                  <Icon
-                    name="check"
-                    resizeMode="contain"
-                    layout={{ width: 22, height: 22 }}
-                    style={{ tintColor: colors.primary }}
-                  />
-                </View>
-                <Text
-                  color={colors.onSurface}
-                  fontSize={typography.headlineMd.fontSize}
-                  lineHeight={typography.headlineMd.lineHeight}
-                  fontWeight={typography.headlineMd.fontWeight}
-                  textAlign="center"
-                >
-                  {successHeadline(view)}
-                </Text>
-                <Text
-                  color={colors.onSurface}
-                  font={fonts.tabularBold}
-                  fontSize={typography.displayLgMobile.fontSize}
-                  lineHeight={typography.displayLgMobile.lineHeight}
-                  textAlign="center"
-                  numberOfLines={1}
-                >
-                  {formatCOP(successAmount(view))}
-                </Text>
-                {success?.detail !== undefined ? (
-                  <Text
-                    color={colors.onSurfaceVariant}
-                    fontSize={typography.bodySm.fontSize}
-                    lineHeight={typography.bodySm.lineHeight}
-                    fontWeight={typography.bodySm.fontWeight}
-                    textAlign="center"
-                  >
-                    {success.detail}
-                  </Text>
-                ) : null}
-                {success?.caption !== undefined ? (
-                  <Text
-                    color={colors.onSurfaceVariant}
-                    fontSize={typography.bodySm.fontSize}
-                    lineHeight={typography.bodySm.lineHeight}
-                    fontWeight={typography.bodySm.fontWeight}
-                    textAlign="center"
-                  >
-                    {success.caption}
-                  </Text>
-                ) : null}
-              </View>
-
-              <View layout={{ flexDirection: 'row', gap: spacing.sm, paddingTop: spacing.sm }}>
-                {outcome.kind === 'success' && outcome.receipt !== undefined ? (
-                  <Button
-                    title="Deshacer"
-                    variant="secondary"
-                    layout={{ flex: 1 }}
-                    accessibilityLabel="Deshacer registro"
-                    accessibilityIdentifier="inbox-action-undo"
-                    onPress={handleUndo}
-                  />
-                ) : null}
-                <Button
-                  title="Listo"
-                  layout={{ flex: 1 }}
-                  accessibilityLabel="Listo"
-                  accessibilityIdentifier="inbox-action-done"
-                  onPress={dismiss}
-                />
-              </View>
-            </>
-          ) : outcome.kind === 'error' ? (
-            <>
-              <View layout={{ alignItems: 'center', gap: spacing.sm }}>
-                <View
-                  layout={{
-                    width: 48,
-                    height: 48,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                  style={{
-                    background:
-                      item?.duplicateOf !== undefined
-                        ? colors.warningContainer
-                        : colors.errorContainer,
-                    cornerRadius: radii.full,
-                  }}
-                >
-                  <Icon
-                    name="alert"
-                    resizeMode="contain"
-                    layout={{ width: 22, height: 22 }}
-                    style={{
-                      tintColor:
-                        item?.duplicateOf !== undefined ? colors.onWarningContainer : colors.error,
-                    }}
-                  />
-                </View>
-                <Text
-                  color={colors.onSurface}
-                  fontSize={typography.headlineMd.fontSize}
-                  lineHeight={typography.headlineMd.lineHeight}
-                  fontWeight={typography.headlineMd.fontWeight}
-                  textAlign="center"
-                >
-                  {item?.duplicateOf !== undefined ? 'Posible duplicado' : 'No se pudo registrar'}
-                </Text>
-                <Text
-                  color={colors.onSurfaceVariant}
-                  fontSize={typography.bodySm.fontSize}
-                  lineHeight={typography.bodySm.lineHeight}
-                  fontWeight={typography.bodySm.fontWeight}
-                  textAlign="center"
-                >
-                  {outcome.message}
-                </Text>
-              </View>
-
-              <View layout={{ gap: spacing.sm, paddingTop: spacing.sm }}>
-                <Button
-                  title="Cerrar"
-                  variant="secondary"
-                  fullWidth
-                  accessibilityLabel="Cerrar"
-                  accessibilityIdentifier="inbox-action-close"
-                  onPress={dismiss}
-                />
-                <Button
-                  title="Revisar en la app"
-                  fullWidth
-                  accessibilityLabel="Revisar en la app"
-                  accessibilityIdentifier="inbox-action-review"
-                  onPress={handleReview}
-                />
-              </View>
-            </>
-          ) : (
-            <View layout={{ alignItems: 'center', gap: spacing.xs }}>
-              <Text
-                color={colors.onSurfaceVariant}
-                fontSize={typography.titleMd.fontSize}
-                lineHeight={typography.titleMd.lineHeight}
-                fontWeight={typography.titleMd.fontWeight}
-              >
-                Registrando…
-              </Text>
-              {pendingAmount !== undefined ? (
-                <Text
-                  color={colors.onSurface}
-                  font={fonts.tabularBold}
-                  fontSize={typography.headlineMd.fontSize}
-                  lineHeight={typography.headlineMd.lineHeight}
-                >
-                  {formatCOP(pendingAmount)}
-                </Text>
-              ) : null}
-            </View>
-          )}
-        </View>
+        {headerMode === 'compact' ? (
+          <ScrollView
+            layout={{ flex: 1, width: '100%', maxWidth: SHEET_MAX_WIDTH }}
+            contentInsetAdjustmentBehavior="never"
+          >
+            <ScrollViewContent layout={{ flexGrow: 1, justifyContent: 'center' }}>
+              {card}
+            </ScrollViewContent>
+          </ScrollView>
+        ) : (
+          card
+        )}
       </View>
     </View>
   )

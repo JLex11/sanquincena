@@ -1,10 +1,11 @@
 import { useNavigation } from 'nitro-ui-navigation'
-import { ScrollView, ScrollViewContent, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
+import { Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import { useState } from 'react'
 import { Icon } from '../../assets/icons'
 import { AssistantLink } from '../../components/AssistantLink'
 import {
   Button,
+  EmptyStateCard,
   FloatingHeader,
   getFloatingBottomContentOffset,
   getFloatingHeaderContentOffset,
@@ -12,6 +13,7 @@ import {
   SheetBackButton,
   useScrollingHeader,
 } from '../../components/ui'
+import { AdaptiveScrollColumns, useAdaptiveLayout } from '../../components/ui/Adaptive'
 import { PlanAmount, PlanLine } from '../../components/ui/PlanSummary'
 import { ConnectedSurface, IconTile } from '../../components/ui/TabSurface'
 import { useAccessibility } from '../../components/ui/useAccessibility'
@@ -118,6 +120,8 @@ export function MetasScreen() {
   const today = useTodayISO()
   const header = useScrollingHeader()
   const insets = useSafeAreaInsets()
+  const layout = useAdaptiveLayout()
+  const top = getFloatingHeaderContentOffset(insets.top, false, layout.headerMode === 'compact')
   const { colors, spacing, typography } = useTheme()
   const [completed, setCompleted] = useState(false)
   const [choosing, setChoosing] = useState(false)
@@ -133,143 +137,171 @@ export function MetasScreen() {
     navigation.navigate('MetaFormSheet', { goalId: item.goal.id })
   }
   const choices = selected.length ? selected : pending
+  const empty = !goals.length && !finished.length
+  const split = layout.supportsColumns && !empty
+  const assistant = !choosing && pending.length ? <AssistantLink query="goals" /> : null
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.surface }}>
-      <ScrollView
-        layout={{ flex: 1 }}
-        contentInsetAdjustmentBehavior="never"
+      <AdaptiveScrollColumns
+        split={split}
+        top={top}
+        bottom={getFloatingBottomContentOffset(insets.bottom, layout.adaptive)}
         onScroll={header.onScroll}
-        showsVerticalScrollIndicator={false}
-      >
-        <ScrollViewContent
-          layout={{ paddingBottom: getFloatingBottomContentOffset(insets.bottom) }}
-        >
-          <View
-            style={{ background: colors.primaryContainer }}
-            layout={{
-              paddingHorizontal: spacing.lg + spacing.xs,
-              paddingTop: getFloatingHeaderContentOffset(insets.top),
-              paddingBottom: spacing.lg + spacing.xs,
-              gap: spacing.md,
-            }}
-          >
-            <PlanAmount
-              hero
-              icon="target"
-              label={
-                urgent.length
-                  ? 'Completa hoy'
-                  : !pending.length && completedCount
-                    ? 'Metas completadas'
-                    : undatedOnly
-                      ? 'Falta por ahorrar'
-                      : 'Próximo aporte'
-              }
-              value={
-                !goals.length && !finished.length
-                  ? 'Tu primera meta'
-                  : !pending.length
-                    ? String(completedCount)
-                    : formatCOP(
-                        undatedOnly
-                          ? pending.reduce((sum, item) => sum + item.remaining, 0)
-                          : total,
-                      )
-              }
-              hint={
-                !goals.length && !finished.length
-                  ? 'Define cuánto quieres ahorrar y para cuándo.'
-                  : selected.length
-                    ? [
-                        urgent.length ? 'Hoy' : formatSpanishDate(date),
-                        selected.length === 1 ? '1 meta' : `${selected.length} metas`,
-                      ].join(' · ')
-                    : pending.length
-                      ? undatedOnly
-                        ? 'Elige una fecha para calcular tu aporte por cobro.'
-                        : 'Consulta el avance de tus metas.'
-                      : 'Ya alcanzaste tus objetivos.'
-              }
-            />
-            <Button
-              fullWidth
-              title={!pending.length ? 'Crear meta' : choosing ? 'Cancelar' : 'Apartar dinero'}
-              leftIcon={
-                !choosing ? (
+        first={
+          layout.adaptive && empty ? (
+            <View layout={{ paddingTop: top, paddingHorizontal: spacing.pageMargin }}>
+              <EmptyStateCard
+                layout={{ alignSelf: 'center', width: '100%', maxWidth: 560 }}
+                title="Tu primera meta"
+                description="Define cuánto quieres ahorrar y para cuándo. Aquí verás el progreso y cuánto apartar en cada cobro."
+                icon={
                   <Icon
-                    name="plus"
-                    layout={{ width: 20, height: 20 }}
-                    style={{ tintColor: colors.onPrimary }}
+                    name="target"
+                    layout={{ width: 24, height: 24 }}
+                    style={{ tintColor: colors.onPrimaryContainer }}
                   />
-                ) : undefined
-              }
-              onPress={() => {
-                if (!choices.length) create()
-                else if (choices.length === 1) open(choices[0]!)
-                else setChoosing(!choosing)
-              }}
-            />
-          </View>
-          <ConnectedSurface backdropColor={colors.primaryContainer}>
-            <View
-              layout={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-              }}
-            >
-              <Text {...typography.titleLg} color={colors.onSurface}>
-                {choosing ? 'Elige una meta' : 'Tus metas'}
-              </Text>
-              {!choosing && goals.length ? (
+                }
+                primaryAction={{ label: 'Crear meta', onPress: create }}
+              />
+            </View>
+          ) : (
+            <>
+              <View
+                style={{
+                  background: colors.primaryContainer,
+                  ...(split ? { cornerRadius: spacing.lg } : {}),
+                }}
+                layout={{
+                  paddingHorizontal: spacing.lg + spacing.xs,
+                  paddingTop: split ? spacing.lg : top,
+                  paddingBottom: spacing.lg + spacing.xs,
+                  gap: spacing.md,
+                }}
+              >
+                <PlanAmount
+                  hero
+                  icon="target"
+                  label={
+                    urgent.length
+                      ? 'Completa hoy'
+                      : !pending.length && completedCount
+                        ? 'Metas completadas'
+                        : undatedOnly
+                          ? 'Falta por ahorrar'
+                          : 'Próximo aporte'
+                  }
+                  value={
+                    empty
+                      ? 'Tu primera meta'
+                      : !pending.length
+                        ? String(completedCount)
+                        : formatCOP(
+                            undatedOnly
+                              ? pending.reduce((sum, item) => sum + item.remaining, 0)
+                              : total,
+                          )
+                  }
+                  hint={
+                    empty
+                      ? 'Define cuánto quieres ahorrar y para cuándo.'
+                      : selected.length
+                        ? [
+                            urgent.length ? 'Hoy' : formatSpanishDate(date),
+                            selected.length === 1 ? '1 meta' : `${selected.length} metas`,
+                          ].join(' · ')
+                        : pending.length
+                          ? undatedOnly
+                            ? 'Elige una fecha para calcular tu aporte por cobro.'
+                            : 'Consulta el avance de tus metas.'
+                          : 'Ya alcanzaste tus objetivos.'
+                  }
+                />
                 <Button
-                  title="+ Nueva"
-                  variant="ghost"
-                  accessibilityLabel="Nueva meta"
-                  onPress={create}
+                  fullWidth
+                  title={!pending.length ? 'Crear meta' : choosing ? 'Cancelar' : 'Apartar dinero'}
+                  leftIcon={
+                    !choosing ? (
+                      <Icon
+                        name="plus"
+                        layout={{ width: 20, height: 20 }}
+                        style={{ tintColor: colors.onPrimary }}
+                      />
+                    ) : undefined
+                  }
+                  onPress={() => {
+                    if (!choices.length) create()
+                    else if (choices.length === 1) open(choices[0]!)
+                    else setChoosing(!choosing)
+                  }}
+                />
+              </View>
+              {split ? assistant : null}
+            </>
+          )
+        }
+        second={
+          layout.adaptive && empty ? null : (
+            <ConnectedSurface detached={split} backdropColor={colors.primaryContainer}>
+              <View
+                layout={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                }}
+              >
+                <Text {...typography.titleLg} color={colors.onSurface}>
+                  {choosing ? 'Elige una meta' : 'Tus metas'}
+                </Text>
+                {!choosing && goals.length ? (
+                  <Button
+                    title="+ Nueva"
+                    variant="ghost"
+                    accessibilityLabel="Nueva meta"
+                    onPress={create}
+                  />
+                ) : null}
+              </View>
+              {empty ? (
+                <Text {...typography.bodyMd} color={colors.onSurfaceVariant}>
+                  Aquí verás el progreso de cada meta y cuánto apartar en cada cobro.
+                </Text>
+              ) : null}
+              {(choosing
+                ? choices
+                : [...urgent, ...pending.filter((g) => g.paydaysRemaining !== 0)]
+              ).map((item) => (
+                <GoalRow key={item.goal.id} item={item} onPress={() => open(item)} />
+              ))}
+              {split ? null : assistant}
+              {!choosing && completedCount ? (
+                <PlanLine
+                  title="Metas completadas"
+                  icon="checkCircle"
+                  value={String(completedCount)}
+                  onPress={() => setCompleted(!completed)}
+                  expanded={completed}
                 />
               ) : null}
-            </View>
-            {!goals.length && !finished.length ? (
-              <Text {...typography.bodyMd} color={colors.onSurfaceVariant}>
-                Aquí verás el progreso de cada meta y cuánto apartar en cada cobro.
-              </Text>
-            ) : null}
-            {(choosing
-              ? choices
-              : [...urgent, ...pending.filter((g) => g.paydaysRemaining !== 0)]
-            ).map((item) => (
-              <GoalRow key={item.goal.id} item={item} onPress={() => open(item)} />
-            ))}
-            {!choosing && pending.length ? <AssistantLink query="goals" /> : null}
-            {!choosing && completedCount ? (
-              <PlanLine
-                title="Metas completadas"
-                icon="checkCircle"
-                value={String(completedCount)}
-                onPress={() => setCompleted(!completed)}
-                expanded={completed}
-              />
-            ) : null}
-            {!choosing && completed
-              ? done.map((item) => (
-                  <GoalRow key={item.goal.id} item={item} onPress={() => open(item)} />
-                ))
-              : null}
-            {!choosing && completed
-              ? finished.map((goal) => (
-                  <PlanLine
-                    key={goal.id}
-                    title={goal.title}
-                    icon="checkCircle"
-                    subtitle="Finalizada"
-                    value={formatCOP(goal.targetAmount)}
-                  />
-                ))
-              : null}
-          </ConnectedSurface>
-        </ScrollViewContent>
-      </ScrollView>
+              {!choosing && completed
+                ? done.map((item) => (
+                    <GoalRow key={item.goal.id} item={item} onPress={() => open(item)} />
+                  ))
+                : null}
+              {!choosing && completed
+                ? finished.map((goal) => (
+                    <PlanLine
+                      key={goal.id}
+                      title={goal.title}
+                      icon="checkCircle"
+                      subtitle="Finalizada"
+                      value={formatCOP(goal.targetAmount)}
+                    />
+                  ))
+                : null}
+            </ConnectedSurface>
+          )
+        }
+      />
       <FloatingHeader
         title="Metas"
         scroll={header}

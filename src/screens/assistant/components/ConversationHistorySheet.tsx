@@ -1,5 +1,12 @@
 import { useNavigation, useRoute } from 'nitro-ui-navigation'
-import { Text, View, type ViewRef } from 'nitro-ui-renderer'
+import {
+  ScrollView,
+  ScrollViewContent,
+  Text,
+  useSafeAreaInsets,
+  View,
+  type ViewRef,
+} from 'nitro-ui-renderer'
 import { useCallback, useRef, useState } from 'react'
 import { Icon } from '../../../assets/icons'
 import { Button, EmptyStateCard, SheetFormLayout } from '../../../components/ui'
@@ -104,6 +111,50 @@ function HistoryRow({ entry, onResume }: HistoryRowProps) {
           layout={{ flexShrink: 0, minWidth: spacing.xl * 3 + spacing.lg }}
         />
       </View>
+    </View>
+  )
+}
+
+export function ConversationHistoryPanel({
+  entries,
+  onResume,
+  onManage,
+  width,
+}: {
+  entries: readonly ChatHistoryEntry[]
+  onResume: (id: string) => void
+  onManage: () => void
+  width: number
+}) {
+  const { colors, spacing, typography } = useTheme()
+  const insets = useSafeAreaInsets()
+  return (
+    <View layout={{ width }} style={{ background: colors.surfaceContainerLow }}>
+      <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never">
+        <ScrollViewContent
+          layout={{
+            paddingTop: insets.top + spacing.lg,
+            paddingBottom: insets.bottom + spacing.lg,
+            paddingHorizontal: spacing.pageMargin,
+            gap: spacing.sm,
+          }}
+        >
+          <Text {...typography.titleLg} color={colors.onSurface}>
+            Historial
+          </Text>
+          <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+            {entries.length
+              ? historyCountLabel(entries.length)
+              : 'Aquí aparecerán las conversaciones que cierres.'}
+          </Text>
+          {entries.map((entry) => (
+            <HistoryRow key={entry.id} entry={entry} onResume={onResume} />
+          ))}
+          {entries.length > 0 ? (
+            <Button variant="ghost" title="Gestionar historial" onPress={onManage} />
+          ) : null}
+        </ScrollViewContent>
+      </ScrollView>
     </View>
   )
 }

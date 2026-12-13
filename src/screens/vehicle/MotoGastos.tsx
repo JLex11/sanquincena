@@ -1,6 +1,6 @@
 import { useNavigation } from 'nitro-ui-navigation'
 import { Text, View } from 'nitro-ui-renderer'
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { describeRuleSchedule } from '../../domain/frequency'
 import { VEHICLE_CATEGORY, VEHICLE_EXPENSE_KIND_LABELS } from '../../domain/vehiclePresets'
@@ -81,11 +81,18 @@ function MotoSpending({ summary }: { summary: VehicleSummary }) {
   )
 }
 
-export function MotoGastos({ summary }: { summary: VehicleSummary }) {
+export function MotoGastos({
+  summary,
+  expanded,
+  onToggle,
+}: {
+  summary: VehicleSummary
+  expanded: boolean
+  onToggle: () => void
+}) {
   const plan = useNavigation<StackNavigationProp<PlanStackParamList, 'MiMotoHome'>>()
   const root = useNavigation<StackNavigationProp<RootStackParamList>>()
   const { colors, spacing, typography } = useTheme()
-  const [expanded, setExpanded] = useState(false)
   const { budgetItems, monthlyBudget } = summary.savingsPlan
   const edit = (ruleId: string) => root.navigate('MovimientoFormSheet', { ruleId })
   return (
@@ -128,7 +135,7 @@ export function MotoGastos({ summary }: { summary: VehicleSummary }) {
           detail="Editar montos, fechas y anticipación"
           action={expanded ? 'Ocultar' : 'Editar'}
           indicator={expanded ? 'arrowUp' : 'arrow'}
-          onPress={() => setExpanded((current) => !current)}
+          onPress={onToggle}
         />
       ) : null}
       {expanded

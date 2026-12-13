@@ -11,11 +11,12 @@ import {
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Icon, type IconName } from '../../../assets/icons'
 import { useMenuRowEntrance } from '../../../components/ui'
+import { useAdaptiveLayout } from '../../../components/ui/Adaptive'
 import { useAccessibility } from '../../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../../components/ui/usePressFeedback'
 import { hapticImpact } from '../../../native/haptics'
 import { hairlineBorderLayout, hairlineBorderStyle, useTheme } from '../../../theme/tokens'
-import { CHAT_BUTTON_SIZE, composerInputHeight } from './chatLayout'
+import { CHAT_BUTTON_SIZE, CHAT_INPUT_LINE_HEIGHT, composerInputHeight } from './chatLayout'
 
 export interface ChatComposerProps {
   value: string
@@ -44,6 +45,7 @@ interface ComposerMenuRowProps {
 }
 
 function ComposerMenuRow({ label, icon, index, onPress, disabled = false }: ComposerMenuRowProps) {
+  const compact = useAdaptiveLayout().headerMode === 'compact'
   const { colors, radii, spacing, typography } = useTheme()
   const { viewRef, gestureRecognizers } = usePressFeedback({
     enabled: !disabled,
@@ -60,6 +62,7 @@ function ComposerMenuRow({ label, icon, index, onPress, disabled = false }: Comp
       isUserInteractionEnabled
       layout={{
         height: CHAT_BUTTON_SIZE,
+        ...(compact ? { flex: 1 } : {}),
         flexDirection: 'row',
         alignItems: 'center',
         gap: spacing.sm,
@@ -114,6 +117,7 @@ export function ChatComposer({
   inferring = false,
 }: ChatComposerProps) {
   const { colors, fontScale, motion, radii, spacing, typography } = useTheme()
+  const compact = useAdaptiveLayout().headerMode === 'compact'
   const [menuOpen, setMenuOpen] = useState(false)
   const navigation = useNavigation()
   useEffect(
@@ -239,7 +243,9 @@ export function ChatComposer({
 
   // The box grows with wrapped lines and with the system font scale (bigger
   // text also fits fewer characters per line), capped at the max line count.
-  const inputHeight = composerInputHeight(value, fontScale)
+  const inputHeight = compact
+    ? CHAT_INPUT_LINE_HEIGHT * fontScale
+    : composerInputHeight(value, fontScale)
 
   // The menu survives its exit: it stays mounted while it animates out and is
   // removed by the close timer below. Reopening cancels that timer.
@@ -370,36 +376,40 @@ export function ChatComposer({
             ...hairlineBorderStyle(colors, colors.outlineVariant),
           }}
         >
-          <Text
-            color={colors.onSurfaceVariant}
-            fontSize={typography.labelSm.fontSize}
-            lineHeight={typography.labelSm.lineHeight}
-            fontWeight={typography.labelSm.fontWeight}
-            layout={{ paddingHorizontal: spacing.sm, paddingTop: spacing.xs }}
-          >
-            Comprobante
-          </Text>
-          <ComposerMenuRow
-            label="Escanear con cámara"
-            index={0}
-            icon="camera"
-            disabled={attachmentsBusy}
-            onPress={() => handleMenuAction(onScanReceipt)}
-          />
-          <ComposerMenuRow
-            label="Pegar imagen"
-            index={1}
-            icon="clipboard"
-            disabled={attachmentsBusy}
-            onPress={() => handleMenuAction(onPasteImage)}
-          />
-          <ComposerMenuRow
-            label="Subir imágenes"
-            index={2}
-            icon="image"
-            disabled={attachmentsBusy}
-            onPress={() => handleMenuAction(onPickImages)}
-          />
+          {!compact ? (
+            <Text
+              color={colors.onSurfaceVariant}
+              fontSize={typography.labelSm.fontSize}
+              lineHeight={typography.labelSm.lineHeight}
+              fontWeight={typography.labelSm.fontWeight}
+              layout={{ paddingHorizontal: spacing.sm, paddingTop: spacing.xs }}
+            >
+              Comprobante
+            </Text>
+          ) : null}
+          <View layout={{ flexDirection: compact ? 'row' : 'column', gap: spacing.xs }}>
+            <ComposerMenuRow
+              label={compact ? 'Cámara' : 'Escanear con cámara'}
+              index={0}
+              icon="camera"
+              disabled={attachmentsBusy}
+              onPress={() => handleMenuAction(onScanReceipt)}
+            />
+            <ComposerMenuRow
+              label={compact ? 'Pegar' : 'Pegar imagen'}
+              index={1}
+              icon="clipboard"
+              disabled={attachmentsBusy}
+              onPress={() => handleMenuAction(onPasteImage)}
+            />
+            <ComposerMenuRow
+              label={compact ? 'Subir' : 'Subir imágenes'}
+              index={2}
+              icon="image"
+              disabled={attachmentsBusy}
+              onPress={() => handleMenuAction(onPickImages)}
+            />
+          </View>
         </View>
       ) : null}
 

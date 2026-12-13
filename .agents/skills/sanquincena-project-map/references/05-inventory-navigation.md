@@ -2,6 +2,8 @@
 
 ### 2.4 Navegación
 
+La rama Android adaptativa se decide en `src/components/ui/Adaptive.tsx`. `MainTabsWithShare` instala el proveedor de pestañas. El layout estable de `MainTabs` reserva la navegación mediante `AdaptiveScaffold`. `MainTabBar` cambia entre barra inferior, lateral y lateral permanente. `PermanentSidebarLinks` utiliza los destinos del menú y navegación directa sin esperar el cierre del overlay. Si hay altura para dos filas desplazables, el lateral expandido fija la cabecera, Registrar y `PermanentSidebarProfile`. Inventario y comprobaciones en `docs/adaptive.md`.
+
 | Archivo                               | Rol                                                                                                                                                                 |
 | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/navigation/types.ts`             | `RootStackParamList`, `RootTabParamList` y un param list por pila.                                                                                                  |

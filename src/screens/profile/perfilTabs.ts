@@ -15,6 +15,12 @@ export function perfilTabIndex(tab: PerfilTabId): number {
   return PERFIL_TABS.indexOf(tab)
 }
 
+export function profilePanels(contentWidth: number, split: boolean) {
+  const gutter = Math.max(0, (contentWidth - 1120) / 2)
+  const menuWidth = split ? Math.min(360, Math.round(contentWidth * 0.4)) : 0
+  return { gutter, menuWidth, panelWidth: contentWidth - 2 * gutter - menuWidth }
+}
+
 export function tabFromRouteParam(param: unknown): PerfilTabId {
   return param === 'perfil' || param === 'captura' ? param : 'preferencias'
 }

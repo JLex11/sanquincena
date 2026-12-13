@@ -24,6 +24,7 @@ import {
   ToggleSwitch,
   useDiscardGuard,
 } from '../../components/ui'
+import { useAdaptiveLayout } from '../../components/ui/Adaptive'
 import { ConnectedSurface, IconTile, movementIcon } from '../../components/ui/TabSurface'
 import { formatCOP } from '../../domain/format'
 import { describePaymentDays, paymentDaysFromInput } from '../../domain/frequency'
@@ -72,7 +73,10 @@ export function OnboardingScreen() {
   const { completeOnboarding, dismissOnboarding } = useFinancialActions()
   const insets = useSafeAreaInsets()
   const keyboardInset = useKeyboardInset()
-  const compact = keyboardInset > 0
+  const layout = useAdaptiveLayout()
+  const short = layout.headerMode === 'compact'
+  const compact = keyboardInset > 0 || short
+  const gutter = layout.adaptive ? Math.max(0, (layout.contentWidth - 620) / 2) : 0
   const { colors, spacing, typography } = useTheme()
 
   const [step, setStep] = useState(0)
@@ -251,16 +255,53 @@ export function OnboardingScreen() {
   useLayoutEffect(() => {
     // Con el teclado abierto, el primer Back lo esconde; el handler de
     // pasos solo recibe el gesto/back con el teclado ya cerrado.
-    navigation.setOptions({ onAndroidBackPress: compact ? undefined : back })
+    navigation.setOptions({ onAndroidBackPress: keyboardInset > 0 ? undefined : back })
     return () => navigation.setOptions({ onAndroidBackPress: undefined })
-  }, [navigation, back, compact])
+  }, [navigation, back, keyboardInset])
   const preview = (value: string) => (
     <Text {...typography.bodyMd} color={colors.primary}>
       {value}
     </Text>
   )
+  const footer = (
+    <View
+      layout={{
+        padding: spacing.pageMargin,
+        paddingBottom: Math.max(insets.bottom, spacing.md) + keyboardInset,
+      }}
+    >
+      {prompt ?? (
+        <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+          {step > 0 ? (
+            <Button title="Atrás" variant="secondary" layout={{ flex: 1 }} onPress={back} />
+          ) : null}
+          <Button
+            title={step === 3 ? 'Empezar' : 'Siguiente'}
+            variant="primary"
+            leftIcon={
+              <Icon
+                name={step === 3 ? 'check' : 'arrowRight'}
+                layout={{ width: 20, height: 20 }}
+                style={{ tintColor: colors.onPrimary }}
+              />
+            }
+            layout={{ flex: 1 }}
+            onPress={next}
+          />
+        </View>
+      )}
+    </View>
+  )
+  const inlineFooter = short && !prompt
   return (
-    <View layout={{ flex: 1 }} style={{ background: colors.surface }}>
+    <View
+      layout={{
+        flex: 1,
+        marginLeft: layout.adaptive ? gutter + insets.left : 0,
+        marginRight: layout.adaptive ? gutter + insets.right : 0,
+      }}
+      style={{ background: colors.surface }}
+    >
       <View
         style={{ background: colors.primaryContainer }}
         layout={{
@@ -303,9 +344,11 @@ export function OnboardingScreen() {
           </Text>
           <Button title="Saltar por ahora" variant="ghost" size="sm" onPress={close} />
         </View>
-        <Text {...typography.headlineLg} color={colors.onSurface}>
-          {titles[step]}
-        </Text>
+        {!short ? (
+          <Text {...typography.headlineLg} color={colors.onSurface}>
+            {titles[step]}
+          </Text>
+        ) : null}
         {!compact && step > 0 ? (
           <Text
             color={colors.onSurfaceVariant}
@@ -323,6 +366,15 @@ export function OnboardingScreen() {
       >
         <ScrollViewContent layout={{ paddingBottom: spacing.pageMargin }}>
           <ConnectedSurface backdropColor={colors.primaryContainer}>
+            {short ? (
+              <Text
+                {...typography.titleLg}
+                color={colors.onSurface}
+                layout={{ marginBottom: spacing.md }}
+              >
+                {titles[step]}
+              </Text>
+            ) : null}
             <StepPage active={step === 0}>
               <View layout={{ gap: compact ? spacing.sm : spacing.lg }}>
                 <View layout={{ gap: compact ? spacing.xs : spacing.sm }}>
@@ -625,35 +677,10 @@ export function OnboardingScreen() {
               </View>
             </StepPage>
           </ConnectedSurface>
+          {inlineFooter ? footer : null}
         </ScrollViewContent>
       </ScrollView>
-      <View
-        layout={{
-          padding: spacing.pageMargin,
-          paddingBottom: Math.max(insets.bottom, spacing.md) + keyboardInset,
-        }}
-      >
-        {prompt ?? (
-          <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
-            {step > 0 ? (
-              <Button title="Atrás" variant="secondary" layout={{ flex: 1 }} onPress={back} />
-            ) : null}
-            <Button
-              title={step === 3 ? 'Empezar' : 'Siguiente'}
-              variant="primary"
-              leftIcon={
-                <Icon
-                  name={step === 3 ? 'check' : 'arrowRight'}
-                  layout={{ width: 20, height: 20 }}
-                  style={{ tintColor: colors.onPrimary }}
-                />
-              }
-              layout={{ flex: 1 }}
-              onPress={next}
-            />
-          </View>
-        )}
-      </View>
+      {!inlineFooter ? footer : null}
     </View>
   )
 }

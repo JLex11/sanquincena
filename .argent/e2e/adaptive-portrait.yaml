@@ -1,0 +1,8 @@
+version: 2
+requires:
+  platform: android
+steps:
+  - launch: com.sanquincena
+  - await: { visible: { text: Hoy }, timeout: 20000 }
+  - await: { idle: true }
+  - run: movimiento-atras.yaml

@@ -1,0 +1,21 @@
+version: 2
+requires:
+  platform: android
+steps:
+  - launch: com.sanquincena
+  - await: { visible: { text: 'Contraer navegación' }, timeout: 20000 }
+  - await: { idle: true }
+  - tap: { text: 'Contraer navegación' }
+  - await: { visible: { text: 'Expandir navegación' } }
+  - tap: { text: 'Expandir navegación' }
+  - await: { visible: { text: 'Contraer navegación' } }
+  - await: { visible: { text: 'Perfil' } }
+  - tap: { id: 'com.sanquincena:id/AsistenteTab' }
+  - await: { visible: { text: 'Ocultar historial' } }
+  - tap: { text: 'Ocultar historial' }
+  - await: { visible: { text: 'Mostrar historial' } }
+  - tap: { text: 'Mostrar historial' }
+  - await: { visible: { text: 'Ocultar historial' } }
+  - await: { visible: { id: 'com.sanquincena:id/assistant-composer' } }
+  - tap: { id: 'com.sanquincena:id/HoyTab' }
+  - await: { visible: { text: 'Hoy' } }

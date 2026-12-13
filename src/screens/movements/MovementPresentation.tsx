@@ -1,4 +1,4 @@
-import { ScrollView, ScrollViewContent, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
+import { Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import type { ReactNode } from 'react'
 import { Icon, type IconName } from '../../assets/icons'
 import {
@@ -8,6 +8,7 @@ import {
   SheetBackButton,
   useScrollingHeader,
 } from '../../components/ui'
+import { AdaptiveScrollColumns, useAdaptiveLayout } from '../../components/ui/Adaptive'
 import { ConnectedSurface, IconTile } from '../../components/ui/TabSurface'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
@@ -16,41 +17,53 @@ import { useTheme } from '../../theme/tokens'
 export function MovementPage({
   title,
   onBack,
+  standalone = false,
   hero,
   children,
 }: {
   title: string
   onBack: () => void
+  standalone?: boolean
   hero?: ReactNode
   children: ReactNode
 }) {
   const header = useScrollingHeader()
   const { colors, spacing } = useTheme()
   const insets = useSafeAreaInsets()
+  const layout = useAdaptiveLayout()
+  const top = getFloatingHeaderContentOffset(insets.top, false, layout.headerMode === 'compact')
+  const bottom = getFloatingBottomContentOffset(insets.bottom, layout.adaptive)
+  // Beside a collection the available width belongs to two panes, not just this detail.
+  const split = Boolean(hero) && layout.supportsColumns && (standalone || !layout.supportsTwoPanes)
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.surface }}>
-      <ScrollView
-        layout={{ flex: 1 }}
-        contentInsetAdjustmentBehavior="never"
+      <AdaptiveScrollColumns
+        split={split}
+        top={top}
+        bottom={bottom}
         onScroll={header.onScroll}
-      >
-        <ScrollViewContent
-          layout={{ paddingBottom: getFloatingBottomContentOffset(insets.bottom) }}
-        >
+        first={
           <View
             layout={{
-              paddingTop: getFloatingHeaderContentOffset(insets.top),
+              paddingTop: split ? spacing.lg : top,
               paddingHorizontal: spacing.pageMargin,
               paddingBottom: spacing.xl,
               gap: spacing.lg,
             }}
-            style={{ background: colors.primaryContainer }}
+            style={{
+              background: colors.primaryContainer,
+              ...(split ? { cornerRadius: spacing.lg } : {}),
+            }}
           >
             {hero}
           </View>
-          <ConnectedSurface backdropColor={colors.primaryContainer}>{children}</ConnectedSurface>
-        </ScrollViewContent>
-      </ScrollView>
+        }
+        second={
+          <ConnectedSurface detached={split} backdropColor={colors.primaryContainer}>
+            {children}
+          </ConnectedSurface>
+        }
+      />
       <FloatingHeader
         title={title}
         scroll={header}

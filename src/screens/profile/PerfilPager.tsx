@@ -36,6 +36,8 @@ export interface PerfilPagerProps {
   gesturesDisabled?: boolean
   /** Bottom padding applied inside every page's scroll content. */
   bottomInset: number
+  topInset?: number
+  panelWidth?: number
 }
 
 /**
@@ -63,12 +65,14 @@ export function PerfilPager({
   onIndexChange,
   gesturesDisabled = false,
   bottomInset,
+  topInset = 0,
+  panelWidth,
 }: PerfilPagerProps) {
   const { motion, spacing } = useTheme()
   const rootContext = useRootContext()
   const [initialWidth] = useState(() => {
     try {
-      return rootContext.view.getFrame().width
+      return panelWidth ?? rootContext.view.getFrame().width
     } catch {
       return 0
     }
@@ -193,7 +197,7 @@ export function PerfilPager({
     let frame: number | null = null
     let attempts = 0
     const measure = () => {
-      const measured = view.getFrame().width
+      const measured = panelWidth ?? view.getFrame().width
       if (measured > 0) {
         if (measured !== measuredWidthRef.current) {
           measuredWidthRef.current = measured
@@ -400,7 +404,7 @@ export function PerfilPager({
   return (
     <View
       ref={containerRef}
-      layout={{ flex: 1 }}
+      layout={{ flex: 1, overflow: panelWidth !== undefined ? 'hidden' : undefined }}
       gestureRecognizers={gestureRecognizers}
       isUserInteractionEnabled
     >
@@ -426,7 +430,7 @@ export function PerfilPager({
               <ScrollViewContent
                 layout={{
                   paddingHorizontal: spacing.pageMargin,
-                  paddingTop: spacing.lg,
+                  paddingTop: topInset + spacing.lg,
                   paddingBottom: bottomInset,
                 }}
               >

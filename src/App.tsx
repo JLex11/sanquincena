@@ -5,6 +5,7 @@ import { Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import { useEffect, useMemo, useState } from 'react'
 import { describeBackupFileError } from './components/backupError'
 import { AppKeyboardInsetProvider, Button, Card } from './components/ui'
+import { AdaptiveLayoutProvider } from './components/ui/Adaptive'
 import { importBackupJson } from './domain/backup'
 import { formatSpanishDate } from './domain/format'
 import { vehicleStoredFileNames } from './domain/vehicleDocuments'
@@ -246,7 +247,9 @@ export function App() {
                 <HomeWidgetSync />
                 <MotoWidgetSync />
                 <LiveActivitySync />
-                <AppContent />
+                <AdaptiveLayoutProvider>
+                  <AppContent />
+                </AdaptiveLayoutProvider>
               </AppKeyboardInsetProvider>
             </ReceiptProvider>
           </InboxProvider>

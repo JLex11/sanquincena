@@ -1,7 +1,7 @@
 import { Text, View } from 'nitro-ui-renderer'
 import { Fragment, useState } from 'react'
 import { Icon, type IconName } from '../../../assets/icons'
-import { SegmentedControl } from '../../../components/ui'
+import { FloatingPill, SegmentedControl } from '../../../components/ui'
 import { PlanLine } from '../../../components/ui/PlanSummary'
 import { ConnectedSurface } from '../../../components/ui/TabSurface'
 import type { ChatHistoryEntry } from '../../../domain/chat/session'
@@ -10,6 +10,7 @@ import { historyDateLabel } from './ChatHistoryDivider'
 import { type ContextChip, INTRO_PROMPTS } from './chatLayout'
 
 export interface IntroCardProps {
+  columns: 0 | 1 | 2
   onPick: (prompt: string) => void
   entries: readonly ChatHistoryEntry[]
   questions: readonly ContextChip[]
@@ -32,13 +33,72 @@ const examples = INTRO_PROMPTS.map((prompt, i) => ({
   label: prompt,
   icon: icons[i] ?? 'receipt',
 }))
-export function IntroCard({ onPick, entries, questions, onResume, todayISO, top }: IntroCardProps) {
+export function IntroCard({
+  onPick,
+  entries,
+  questions,
+  onResume,
+  todayISO,
+  top,
+  columns,
+}: IntroCardProps) {
   const { colors, spacing, typography } = useTheme()
   const [mode, setMode] = useState<'ask' | 'record'>('ask')
   const options =
     mode === 'record'
       ? examples
       : questions.map((q) => ({ ...q, icon: questionIcons[q.id] ?? 'chat' }))
+  const selector = (
+    <SegmentedControl<'ask' | 'record'>
+      variant="tonal"
+      fullWidth
+      options={[
+        { value: 'ask', label: 'Consultar' },
+        { value: 'record', label: 'Registrar' },
+      ]}
+      value={mode}
+      onChange={setMode}
+    />
+  )
+  if (columns) {
+    return (
+      <View layout={{ paddingTop: top, paddingHorizontal: spacing.pageMargin, gap: spacing.xs }}>
+        {selector}
+        {options.map((first, index) =>
+          index % columns === 0 ? (
+            <View key={first.id} layout={{ flexDirection: 'row', gap: spacing.lg }}>
+              {options.slice(index, index + columns).map((item) => (
+                <FloatingPill
+                  key={item.id}
+                  shadow={false}
+                  surface={false}
+                  accessibilityLabel={`Usar sugerencia: ${item.label}`}
+                  onPress={() => onPick(item.prompt)}
+                  layout={{
+                    flex: 1,
+                    height: undefined,
+                    minHeight: 44,
+                    gap: spacing.sm,
+                    paddingHorizontal: spacing.sm,
+                  }}
+                >
+                  <Icon
+                    name={item.icon}
+                    layout={{ width: 20, height: 20 }}
+                    style={{ tintColor: colors.primary }}
+                  />
+                  <Text {...typography.bodyMd} layout={{ flex: 1 }} color={colors.onSurface}>
+                    {item.label}
+                  </Text>
+                </FloatingPill>
+              ))}
+              {columns === 2 && !options[index + 1] ? <View layout={{ flex: 1 }} /> : null}
+            </View>
+          ) : null,
+        )}
+      </View>
+    )
+  }
   return (
     <View style={{ background: colors.primaryContainer }}>
       <View
@@ -63,16 +123,7 @@ export function IntroCard({ onPick, entries, questions, onResume, todayISO, top 
         </Text>
       </View>
       <ConnectedSurface backdropColor={colors.primaryContainer}>
-        <SegmentedControl<'ask' | 'record'>
-          variant="tonal"
-          fullWidth
-          options={[
-            { value: 'ask', label: 'Consultar' },
-            { value: 'record', label: 'Registrar' },
-          ]}
-          value={mode}
-          onChange={setMode}
-        />
+        {selector}
         <View layout={{ marginTop: spacing.sm }}>
           {options.map((item, index) => (
             <Fragment key={item.id}>

@@ -9,6 +9,7 @@ import {
   TextField,
   ToggleSwitch,
 } from '../../components/ui'
+import { useAdaptiveLayout } from '../../components/ui/Adaptive'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { calculateFinalSettlement } from '../../domain/payroll/calculate'
 import { buildPayrollInputs } from '../../domain/payroll/resolve'
@@ -18,8 +19,10 @@ import { usePayrollView } from '../../state/payrollSelectors'
 import { useTheme } from '../../theme/tokens'
 import { MovementCalendar, MovementDateField } from '../movements/MovementPickers'
 import { useSheetBack } from '../useSheetDraft'
+import { PayrollColumns } from './PayrollColumns'
 
 function Row({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
+  const { adaptive } = useAdaptiveLayout()
   const { colors, fonts, spacing, typography } = useTheme()
   return (
     <View
@@ -36,7 +39,8 @@ function Row({ label, value, strong = false }: { label: string; value: string; s
         fontSize={strong ? typography.titleMd.fontSize : typography.bodySm.fontSize}
         lineHeight={strong ? typography.titleMd.lineHeight : typography.bodySm.lineHeight}
         fontWeight={strong ? typography.titleMd.fontWeight : typography.bodySm.fontWeight}
-        numberOfLines={1}
+        numberOfLines={adaptive ? undefined : 1}
+        layout={adaptive ? { flexShrink: 1 } : undefined}
       >
         {label}
       </Text>
@@ -97,6 +101,7 @@ export function LiquidacionSheet() {
 
   return (
     <SheetFormLayout
+      wide={!calendarOpen}
       title="Liquidación final"
       subtitle={`Estimación al ${formatSpanishDate(endDateISO, 'medium')}`}
       onClose={close}
@@ -121,82 +126,98 @@ export function LiquidacionSheet() {
           }}
         />
       ) : (
-        <>
-          <MovementDateField
-            label="Fecha de terminación"
-            value={endDateISO}
-            actions={[]}
-            open={false}
-            onToggle={() => {}}
-            onCalendar={() => setCalendarOpen(true)}
-          />
+        <PayrollColumns
+          reverse
+          first={
+            <>
+              <MovementDateField
+                label="Fecha de terminación"
+                value={endDateISO}
+                actions={[]}
+                open={false}
+                onToggle={() => {}}
+                onCalendar={() => setCalendarOpen(true)}
+              />
 
-          <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.sm }}>
-            <Row label="Prima proporcional" value={formatCOP(settlement.prima.amount)} />
-            <Row label="Cesantías proporcionales" value={formatCOP(settlement.cesantias.amount)} />
-            <Row label="Intereses proporcionales" value={formatCOP(settlement.intereses.amount)} />
-            <Row label="Vacaciones pendientes" value={formatCOP(settlement.vacations.amount)} />
-            {includePending ? (
-              <Row label="Salario pendiente" value={formatCOP(settlement.pendingSalary)} />
-            ) : null}
-            <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
-            <Row
-              label={includePending && !pendingDays ? 'Subtotal sin salario' : 'Total estimado'}
-              value={formatCOP(settlement.total)}
-              strong
-            />
-          </Card>
+              <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.sm }}>
+                <Row label="Prima proporcional" value={formatCOP(settlement.prima.amount)} />
+                <Row
+                  label="Cesantías proporcionales"
+                  value={formatCOP(settlement.cesantias.amount)}
+                />
+                <Row
+                  label="Intereses proporcionales"
+                  value={formatCOP(settlement.intereses.amount)}
+                />
+                <Row label="Vacaciones pendientes" value={formatCOP(settlement.vacations.amount)} />
+                {includePending ? (
+                  <Row label="Salario pendiente" value={formatCOP(settlement.pendingSalary)} />
+                ) : null}
+                <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+                <Row
+                  label={includePending && !pendingDays ? 'Subtotal sin salario' : 'Total estimado'}
+                  value={formatCOP(settlement.total)}
+                  strong
+                />
+              </Card>
+            </>
+          }
+          second={
+            <>
+              <ToggleSwitch
+                label="Incluir salario pendiente"
+                value={includePending}
+                onValueChange={setIncludePending}
+              />
+              {includePending ? (
+                <TextField
+                  label="Días de salario pendientes"
+                  value={pendingDays === 0 ? '' : String(pendingDays)}
+                  placeholder="Ej. 5"
+                  error={
+                    pendingDays === 0
+                      ? 'Indica cuántos días te deben o desactiva la opción.'
+                      : undefined
+                  }
+                  keyboardType="numeric"
+                  onBeforeTextChange={(edit) => edit.proposedText.replace(/[^\d]/g, '').slice(0, 3)}
+                  hint="Se calcula con el salario mensual ÷ 30."
+                  onChangeText={(value) =>
+                    setPendingDays(Math.max(0, Number.parseInt(value, 10) || 0))
+                  }
+                />
+              ) : null}
 
-          <ToggleSwitch
-            label="Incluir salario pendiente"
-            value={includePending}
-            onValueChange={setIncludePending}
-          />
-          {includePending ? (
-            <TextField
-              label="Días de salario pendientes"
-              value={pendingDays === 0 ? '' : String(pendingDays)}
-              placeholder="Ej. 5"
-              error={
-                pendingDays === 0
-                  ? 'Indica cuántos días te deben o desactiva la opción.'
-                  : undefined
-              }
-              keyboardType="numeric"
-              onBeforeTextChange={(edit) => edit.proposedText.replace(/[^\d]/g, '').slice(0, 3)}
-              hint="Se calcula con el salario mensual ÷ 30."
-              onChangeText={(value) => setPendingDays(Math.max(0, Number.parseInt(value, 10) || 0))}
-            />
-          ) : null}
-
-          <Text
-            color={colors.onSurfaceVariant}
-            fontSize={typography.bodySm.fontSize}
-            lineHeight={typography.bodySm.lineHeight}
-            fontWeight={typography.bodySm.fontWeight}
-          >
-            {`Prima del semestre en curso, cesantías e intereses del año y vacaciones. Días: ${settlement.cesantias.daysWorked} del año y ${settlement.prima.daysWorked} del semestre.`}
-          </Text>
-          <Text
-            color={colors.onSurfaceVariant}
-            fontSize={typography.labelSm.fontSize}
-            lineHeight={typography.labelSm.lineHeight}
-            fontWeight={typography.labelSm.fontWeight}
-          >
-            Si terminas antes del 14 de febrero y aún no te consignaron las cesantías del año
-            anterior, agrégalas manualmente. Si ya recibiste la prima de este semestre, descuéntala
-            del total.
-          </Text>
-          <Text
-            color={colors.onSurfaceVariant}
-            fontSize={typography.labelSm.fontSize}
-            lineHeight={typography.labelSm.lineHeight}
-            fontWeight={typography.labelSm.fontWeight}
-          >
-            Es una estimación. La liquidación oficial puede incluir otros conceptos como
-            indemnización, descuentos o salarios pendientes diferentes.
-          </Text>
-        </>
+              <Text
+                color={colors.onSurfaceVariant}
+                fontSize={typography.bodySm.fontSize}
+                lineHeight={typography.bodySm.lineHeight}
+                fontWeight={typography.bodySm.fontWeight}
+              >
+                {`Prima del semestre en curso, cesantías e intereses del año y vacaciones. Días: ${settlement.cesantias.daysWorked} del año y ${settlement.prima.daysWorked} del semestre.`}
+              </Text>
+              <Text
+                color={colors.onSurfaceVariant}
+                fontSize={typography.labelSm.fontSize}
+                lineHeight={typography.labelSm.lineHeight}
+                fontWeight={typography.labelSm.fontWeight}
+              >
+                Si terminas antes del 14 de febrero y aún no te consignaron las cesantías del año
+                anterior, agrégalas manualmente. Si ya recibiste la prima de este semestre,
+                descuéntala del total.
+              </Text>
+              <Text
+                color={colors.onSurfaceVariant}
+                fontSize={typography.labelSm.fontSize}
+                lineHeight={typography.labelSm.lineHeight}
+                fontWeight={typography.labelSm.fontWeight}
+              >
+                Es una estimación. La liquidación oficial puede incluir otros conceptos como
+                indemnización, descuentos o salarios pendientes diferentes.
+              </Text>
+            </>
+          }
+        />
       )}
     </SheetFormLayout>
   )

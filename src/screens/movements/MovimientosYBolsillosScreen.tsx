@@ -5,6 +5,8 @@ import {
   List,
   type ListItem,
   type ListRenderers,
+  ScrollView,
+  ScrollViewContent,
   TapGestureRecognizer,
   Text,
   useSafeAreaInsets,
@@ -35,6 +37,7 @@ import {
   type SegmentedOption,
   useScrollingHeader,
 } from '../../components/ui'
+import { useAdaptiveLayout } from '../../components/ui/Adaptive'
 import { POCKET_ACTION_HEIGHT } from '../../components/ui/sidebarGesture'
 import { ConnectedSurface, IconTile, movementIcon } from '../../components/ui/TabSurface'
 import { useAccessibility } from '../../components/ui/useAccessibility'
@@ -114,7 +117,7 @@ interface RuleRowProps {
   onOpen: (ruleId: string) => void
 }
 
-const RuleRow = memo(function RuleRow({ rule, pocketLabel, onOpen }: RuleRowProps) {
+export const RuleRow = memo(function RuleRow({ rule, pocketLabel, onOpen }: RuleRowProps) {
   const { colors, fonts, motion, spacing, typography } = useTheme()
   const rowRef = useRef<ViewRef | null>(null)
   const onOpenRef = useRef(onOpen)
@@ -466,6 +469,17 @@ function MovimientosYBolsillosScreenContent({
   const { colors, spacing, typography } = useTheme()
   const inset = spacing.lg + spacing.xs
   const insets = useSafeAreaInsets()
+  const layout = useAdaptiveLayout()
+  const split = layout.supportsColumns
+  const panelWidth = split
+    ? Math.min(440, Math.floor(layout.contentWidth * 0.48))
+    : layout.contentWidth
+  const topOffset = getFloatingHeaderContentOffset(
+    insets.top,
+    false,
+    layout.headerMode === 'compact',
+  )
+  const bottomOffset = getFloatingBottomContentOffset(insets.bottom, layout.adaptive)
   const header = useScrollingHeader()
 
   const [ruleFilter, setRuleFilter] = useState<RuleFilter>('all')
@@ -478,9 +492,9 @@ function MovimientosYBolsillosScreenContent({
 
   const listItems = useMemo<ListItem<MovementListTypes>[]>(() => {
     const items: ListItem<MovementListTypes>[] = [
-      { type: 'section', key: 'bolsillos', data: { key: 'bolsillos' } },
       { type: 'section', key: 'rulesHeader', data: { key: 'rulesHeader' } },
     ]
+    if (!split) items.unshift({ type: 'section', key: 'bolsillos', data: { key: 'bolsillos' } })
     if (state.rules.length === 0) {
       items.push({ type: 'section', key: 'rulesEmpty', data: { key: 'rulesEmpty' } })
     } else if (filteredRules.length === 0) {
@@ -507,7 +521,7 @@ function MovimientosYBolsillosScreenContent({
     items.push({ type: 'section', key: 'control', data: { key: 'control' } })
     items.push({ type: 'section', key: 'capture', data: { key: 'capture' } })
     return items
-  }, [filteredRules, state, suggestions])
+  }, [filteredRules, state, suggestions, split])
 
   // List applies the current snapshot on attachment. Seed it before that
   // first commit so the native host never has to apply an empty list first.
@@ -537,8 +551,8 @@ function MovimientosYBolsillosScreenContent({
   }, [dataSource])
 
   const openRuleDetail = useCallback(
-    (ruleId: string) => navigation.navigate('ReglaDetalle', { ruleId }),
-    [navigation],
+    (ruleId: string) => navigation.navigate('ReglaDetalle', { ruleId, filter: ruleFilter }),
+    [navigation, ruleFilter],
   )
   const createPocket = useCallback(
     () => navigation.navigate('ConfigurarBolsilloSheet', undefined),
@@ -591,70 +605,81 @@ function MovimientosYBolsillosScreenContent({
   )
 
   const openControl = () => navigation.navigate('ControlSheet')
+  const pockets = (
+    <View
+      layout={{
+        gap: spacing.lg,
+        paddingTop: split ? spacing.lg : topOffset,
+        paddingHorizontal: inset,
+        paddingBottom: spacing.md,
+      }}
+      style={{
+        background: colors.primaryContainer,
+        ...(split ? { cornerRadius: spacing.lg } : {}),
+      }}
+    >
+      <LiquidityHero totalLiquidity={totalLiquidity} onPress={openSaldoInicial} />
+      <View layout={{ flexDirection: 'row', gap: spacing.md }}>
+        <Button
+          title="Transferir"
+          layout={{
+            flex: 1,
+            minHeight: POCKET_ACTION_HEIGHT,
+            paddingHorizontal: spacing.sm,
+          }}
+          leftIcon={
+            <Icon
+              name="movements"
+              layout={{ width: 18, height: 18 }}
+              style={{ tintColor: colors.onPrimary }}
+            />
+          }
+          onPress={() => rootNavigation.navigate('TransferirBolsillosSheet')}
+        />
+        <Button
+          title="Bolsillo"
+          accessibilityLabel="Nuevo bolsillo"
+          variant="tonal"
+          layout={{
+            flex: 1,
+            minHeight: POCKET_ACTION_HEIGHT,
+            paddingHorizontal: spacing.sm,
+          }}
+          style={{ background: colors.secondaryContainer }}
+          leftIcon={
+            <Icon
+              name="plus"
+              layout={{ width: 18, height: 18 }}
+              style={{ tintColor: colors.onPrimaryContainer }}
+            />
+          }
+          onPress={createPocket}
+        />
+      </View>
+      <PocketCarousel
+        panelWidth={layout.adaptive ? panelWidth : undefined}
+        pockets={state.pockets}
+        onSelect={openPocketEditor}
+        onCreate={createPocket}
+        showRate={experience === 'advanced'}
+      />
+    </View>
+  )
   const renderers: ListRenderers<MovementListTypes> = {
     section: ({ item }) => {
       switch (item.data.key) {
         case 'bolsillos':
-          return (
-            <View
-              layout={{
-                gap: spacing.lg,
-                paddingTop: getFloatingHeaderContentOffset(insets.top),
-                paddingHorizontal: inset,
-                paddingBottom: spacing.md,
-              }}
-              style={{ background: colors.primaryContainer }}
-            >
-              <LiquidityHero totalLiquidity={totalLiquidity} onPress={openSaldoInicial} />
-              <View layout={{ flexDirection: 'row', gap: spacing.md }}>
-                <Button
-                  title="Transferir"
-                  layout={{
-                    flex: 1,
-                    minHeight: POCKET_ACTION_HEIGHT,
-                    paddingHorizontal: spacing.sm,
-                  }}
-                  leftIcon={
-                    <Icon
-                      name="movements"
-                      layout={{ width: 18, height: 18 }}
-                      style={{ tintColor: colors.onPrimary }}
-                    />
-                  }
-                  onPress={() => rootNavigation.navigate('TransferirBolsillosSheet')}
-                />
-                <Button
-                  title="Bolsillo"
-                  accessibilityLabel="Nuevo bolsillo"
-                  variant="tonal"
-                  layout={{
-                    flex: 1,
-                    minHeight: POCKET_ACTION_HEIGHT,
-                    paddingHorizontal: spacing.sm,
-                  }}
-                  style={{ background: colors.secondaryContainer }}
-                  leftIcon={
-                    <Icon
-                      name="plus"
-                      layout={{ width: 18, height: 18 }}
-                      style={{ tintColor: colors.onPrimaryContainer }}
-                    />
-                  }
-                  onPress={createPocket}
-                />
-              </View>
-              <PocketCarousel
-                pockets={state.pockets}
-                onSelect={openPocketEditor}
-                onCreate={createPocket}
-                showRate={experience === 'advanced'}
-              />
-            </View>
-          )
+          return pockets
         case 'rulesHeader':
           return (
-            <ConnectedSurface backdropColor={colors.primaryContainer}>
-              <View layout={{ gap: spacing.sm, paddingBottom: spacing.sm }}>
+            <ConnectedSurface detached={split} backdropColor={colors.primaryContainer}>
+              <View
+                layout={{
+                  gap: spacing.sm,
+                  paddingBottom: spacing.sm,
+                  paddingHorizontal: split ? inset : 0,
+                }}
+              >
                 {pendingTransfers.length > 0 ? (
                   <PendingTransfersCard
                     transfers={pendingTransfers}
@@ -850,16 +875,32 @@ function MovimientosYBolsillosScreenContent({
   }
 
   return (
-    <View layout={{ flex: 1 }} style={{ background: colors.surface }}>
+    <View
+      layout={{
+        flex: 1,
+        flexDirection: split ? 'row' : 'column',
+        paddingTop: split ? topOffset : 0,
+      }}
+      style={{ background: colors.surface }}
+    >
+      {split ? (
+        <ScrollView
+          layout={{ width: panelWidth, marginLeft: spacing.pageMargin }}
+          contentInsetAdjustmentBehavior="never"
+          showsVerticalScrollIndicator={false}
+        >
+          <ScrollViewContent layout={{ paddingBottom: bottomOffset }}>{pockets}</ScrollViewContent>
+        </ScrollView>
+      ) : null}
       <List
-        onScroll={header.onScroll}
+        onScroll={split ? undefined : header.onScroll}
         dataSource={dataSource}
         renderers={renderers}
         estimatedItemSize={96}
         showsVerticalScrollIndicator={false}
         contentPadding={{
           top: 0,
-          bottom: getFloatingBottomContentOffset(insets.bottom),
+          bottom: bottomOffset,
           left: 0,
           right: 0,
         }}

@@ -1,5 +1,5 @@
 import { Text, View, type ViewRef } from 'nitro-ui-renderer'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import { Icon, type IconName } from '../../assets/icons'
 import { hapticSelection } from '../../native/haptics'
 import {
@@ -160,13 +160,12 @@ export function SegmentedControl<T extends string>({
   layout,
   style,
 }: SegmentedControlProps<T>) {
-  const { colors, fontScale, isDark, motion, radii, spacing } = useTheme()
+  const { colors, isDark, motion, radii, spacing } = useTheme()
   const inset = variant === 'inset'
   const tonal = variant === 'tonal'
   const rowRef = useRef<ViewRef | null>(null)
   const indicatorRef = useRef<ViewRef | null>(null)
-  const [indicatorWidth, setIndicatorWidth] = useState(0)
-  const placementRef = useRef<{ width: number; index: number } | null>(null)
+  const placementRef = useRef<{ count: number; index: number } | null>(null)
 
   const handleSelect = (next: T) => {
     if (next !== value) hapticSelection()
@@ -176,7 +175,6 @@ export function SegmentedControl<T extends string>({
   // A single travelling pill only makes sense when every segment shares a width.
   const sliding = fullWidth && options.length > 1
   const selectedIndex = options.findIndex((option) => option.value === value)
-  const labelsKey = options.map((option) => option.label).join('\u0000')
 
   const indicatorShadow =
     sliding && !inset
@@ -190,61 +188,26 @@ export function SegmentedControl<T extends string>({
         ])
       : undefined
 
-  // The track hugs its content when not full width, so the row is measured after
-  // layout; a zero width means the native layout has not committed yet.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: labels and font scale change the measured geometry without being read here.
-  useLayoutEffect(() => {
-    if (!sliding) {
-      setIndicatorWidth(0)
-      placementRef.current = null
-      return
-    }
-
-    let frame: number | null = null
-    let attempts = 0
-    const measure = () => {
-      const row = rowRef.current
-      if (!row) return
-      const available = row.getFrame().width - spacing.xs * (options.length - 1)
-      const segment = available > 0 ? available / options.length : 0
-      if (segment <= 0) {
-        if (attempts < 2) {
-          attempts += 1
-          frame = requestAnimationFrame(measure)
-        }
-        return
-      }
-      setIndicatorWidth((current) => (Math.abs(current - segment) < 0.5 ? current : segment))
-    }
-
-    measure()
-    return () => {
-      if (frame !== null) cancelAnimationFrame(frame)
-    }
-  }, [fontScale, labelsKey, options.length, sliding, spacing.xs, inset])
-
+  // Yoga owns the final position. A frame is needed only for the start of a selection spring.
   useLayoutEffect(() => {
     const indicator = indicatorRef.current
-    if (!indicator || indicatorWidth <= 0 || selectedIndex < 0) {
-      // A custom amount can clear every preset. The next indicator mounts at x=0.
+    if (!sliding || !indicator || selectedIndex < 0) {
       placementRef.current = null
       return
     }
-    const target = selectedIndex * (indicatorWidth + spacing.xs)
     const previous = placementRef.current
-    placementRef.current = { width: indicatorWidth, index: selectedIndex }
-    // The first placement and a re-measure snap; index changes travel.
-    if (previous === null || previous.width !== indicatorWidth) {
-      indicator.setTranslation(target, 0, 0)
-      return
-    }
-    if (previous.index === selectedIndex) return
+    placementRef.current = { count: options.length, index: selectedIndex }
+    if (previous?.count !== options.length || previous.index === selectedIndex) return
+    const width = rowRef.current?.getFrame().width ?? 0
+    if (width <= 0) return
+    const stride = (width + spacing.xs) / options.length
+    indicator.setTranslation((previous.index - selectedIndex) * stride, 0, 0)
     indicator
       .animateSpring(motion.stateChange, 0.85, () => {
-        indicator.setTranslation(target, 0, 0)
+        indicator.setTranslation(0, 0, 0)
       })
       .startAnimation()
-  }, [indicatorWidth, motion.stateChange, selectedIndex, spacing.xs])
+  }, [sliding, options.length, motion.stateChange, selectedIndex, spacing.xs])
 
   return (
     <View
@@ -276,26 +239,38 @@ export function SegmentedControl<T extends string>({
           ...(fullWidth ? { flex: 1 } : {}),
         }}
       >
-        {sliding && indicatorWidth > 0 && selectedIndex >= 0 ? (
+        {sliding && selectedIndex >= 0 ? (
           <View
-            ref={indicatorRef}
             isUserInteractionEnabled={false}
             layout={{
               position: 'absolute',
-              // Keep the whole track touchable while insetting only the selected surface.
               top: inset ? spacing.xs : 0,
               left: 0,
               bottom: inset ? spacing.xs : 0,
-              width: indicatorWidth,
-              ...(inset ? hairlineBorderLayout() : {}),
+              right: 0,
+              flexDirection: 'row',
+              gap: spacing.xs,
             }}
-            style={{
-              background: (inset || tonal) && isDark ? colors.surfaceContainerHigh : colors.surface,
-              cornerRadius: inset ? radii.md : radii.full,
-              ...(inset ? hairlineBorderStyle(colors) : {}),
-              ...(indicatorShadow ? { boxShadow: indicatorShadow } : {}),
-            }}
-          />
+          >
+            {options.map((option, index) => (
+              <View key={option.value} layout={{ flex: 1 }} isUserInteractionEnabled={false}>
+                {index === selectedIndex ? (
+                  <View
+                    ref={indicatorRef}
+                    isUserInteractionEnabled={false}
+                    layout={{ flex: 1, ...(inset ? hairlineBorderLayout() : {}) }}
+                    style={{
+                      background:
+                        (inset || tonal) && isDark ? colors.surfaceContainerHigh : colors.surface,
+                      cornerRadius: inset ? radii.md : radii.full,
+                      ...(inset ? hairlineBorderStyle(colors) : {}),
+                      ...(indicatorShadow ? { boxShadow: indicatorShadow } : {}),
+                    }}
+                  />
+                ) : null}
+              </View>
+            ))}
+          </View>
         ) : null}
         {options.map((option) => (
           <SegmentItem
@@ -305,7 +280,7 @@ export function SegmentedControl<T extends string>({
             fullWidth={fullWidth}
             inset={inset}
             tonal={tonal}
-            standalone={!sliding || (inset && indicatorWidth <= 0)}
+            standalone={!sliding}
             onSelect={handleSelect}
           />
         ))}

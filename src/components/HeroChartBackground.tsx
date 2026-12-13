@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { heroChartGeometry } from './heroChartGeometry'
 
 export interface HeroChartBackgroundProps {
+  width?: number
   /** Normalized 0-100 series from projectedChartSeries; empty/short draws nothing. */
   values: readonly number[]
   /** Hex color for the wave, chosen by the caller from the safe-to-spend status. */
@@ -21,6 +22,7 @@ interface FrameSize {
 
 /** Static projection beneath the daily amount. The surrounding text carries the financial meaning. */
 export function HeroChartBackground({
+  width,
   values,
   tone,
   plotTop,
@@ -66,13 +68,15 @@ export function HeroChartBackground({
   }, [measure])
 
   useEffect(() => {
+    if (width !== undefined) return
     const subscription = controller.addOnSizeChangedListener(() => measure())
     return () => subscription.remove()
-  }, [controller, measure])
+  }, [controller, measure, width])
 
+  const chartWidth = width ?? frame.width
   const geometry = useMemo(
-    () => heroChartGeometry(values, frame.width, frame.height, plotTop, plotHeight),
-    [values, frame.width, frame.height, plotTop, plotHeight],
+    () => heroChartGeometry(values, chartWidth, frame.height, plotTop, plotHeight),
+    [values, chartWidth, frame.height, plotTop, plotHeight],
   )
 
   return (
@@ -82,7 +86,7 @@ export function HeroChartBackground({
       layout={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
     >
       {geometry ? (
-        <Canvas composite="texture" layout={{ width: frame.width, height: frame.height }}>
+        <Canvas composite="texture" layout={{ width: chartWidth, height: frame.height }}>
           <Path path={geometry.areaPath} style="fill">
             <LinearGradient
               start={{ x: 0, y: plotTop }}

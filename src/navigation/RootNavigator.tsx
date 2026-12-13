@@ -8,6 +8,7 @@ import {
 import { type ComponentType, memo, useLayoutEffect, useState } from 'react'
 import { getTabIcon } from '../assets/icons'
 import { AppSidebarProvider } from '../components/ui'
+import { AdaptiveLayoutProvider, AdaptiveScaffold } from '../components/ui/Adaptive'
 import { HoyScreen } from '../screens/hoy/HoyScreen'
 import { MovimientosYBolsillosScreen } from '../screens/movements/MovimientosYBolsillosScreen'
 import { OnboardingScreen } from '../screens/onboarding/OnboardingScreen'
@@ -458,7 +459,7 @@ function MainTabs() {
       nativeTabBar={false}
       layout={({ state, descriptors, children }) => (
         <>
-          {children}
+          <AdaptiveScaffold>{children}</AdaptiveScaffold>
           <MainTabBar
             key={state.index}
             tabs={state.routes.map((route, index) => {
@@ -514,9 +515,11 @@ function MainTabs() {
 function MainTabsWithShare() {
   return (
     <>
-      <AppSidebarProvider>
-        <MainTabs />
-      </AppSidebarProvider>
+      <AdaptiveLayoutProvider inTabs>
+        <AppSidebarProvider>
+          <MainTabs />
+        </AppSidebarProvider>
+      </AdaptiveLayoutProvider>
       <ReceiptShareSync />
       <ReminderSync />
       <TextShareSync />

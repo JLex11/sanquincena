@@ -7,6 +7,8 @@ import {
   type ListItem,
   type ListRenderers,
   type RefreshControl,
+  ScrollView,
+  ScrollViewContent,
   Text,
   useKeyboardInset,
   useSafeAreaInsets,
@@ -24,6 +26,7 @@ import {
   useAppKeyboardInset,
   useScrollingHeader,
 } from '../../components/ui'
+import { useAdaptiveLayout } from '../../components/ui/Adaptive'
 import { ConnectedSurface } from '../../components/ui/TabSurface'
 import { warmChatEngine } from '../../domain/chat/interpret'
 import type {
@@ -83,12 +86,17 @@ import { ChatHeader } from './components/ChatHeader'
 import { ChatHistoryDivider, historyDividerLabel } from './components/ChatHistoryDivider'
 import { ClarifyCard } from './components/ClarifyCard'
 import { ContextBar } from './components/ContextBar'
+import { ConversationHistoryPanel } from './components/ConversationHistorySheet'
 import {
   buildContextChips,
   buildNextStepChips,
   type ChatCardFlight,
   type ContextChip,
+  conversationGeometry,
   findNewSavedRule,
+  introColumns,
+  previewHeight,
+  showHistoryPanel,
 } from './components/chatLayout'
 import { HandoffCard } from './components/HandoffCard'
 import { IntroCard } from './components/IntroCard'
@@ -155,6 +163,7 @@ type AssistantListTypes = {
   turn: AssistantTurnItemData
   conversationHeader: { top: number; draft: boolean }
   intro: {
+    columns: 0 | 1 | 2
     questions: readonly ContextChip[]
     entries: readonly ChatHistoryEntry[]
     top: number
@@ -432,11 +441,21 @@ const AssistantTurnList = memo(function AssistantTurnList({
 })
 
 export function AssistantScreen() {
+  const layout = useAdaptiveLayout()
+  const compact = layout.headerMode === 'compact'
+  const [historyPreference, setHistoryPreference] = useState<
+    Partial<Record<'compact' | 'tall', boolean>>
+  >({})
+  const heightMode = compact ? 'compact' : 'tall'
+  const split = showHistoryPanel(layout.supportsTwoPanes, compact, historyPreference[heightMode])
+  const { historyWidth, gutter } = conversationGeometry(layout.contentWidth, layout.adaptive, split)
   const navigation = useNavigation<AssistantNavigation>()
   const link = useRoute<ScreenRouteProp<AssistantStackParamList, 'Asistente'>>().params
   const consumedLink = useRef<string | undefined>(undefined)
   const [pendingPrompt, setPendingPrompt] = useState<string>()
-  const { colors, spacing, typography } = useTheme()
+  const { colors, spacing, typography, fontScale } = useTheme()
+  const panelWidth = layout.contentWidth - historyWidth - 2 * (gutter + spacing.pageMargin)
+  const columns = introColumns(compact, panelWidth, fontScale)
   const insets = useSafeAreaInsets()
   const measuredKeyboard = useKeyboardInset()
   const header = useScrollingHeader()
@@ -623,10 +642,14 @@ export function AssistantScreen() {
   )
 
   const showIntro = turns.length === 0 && input.trim() === ''
-  const introTop =
+  const headerTop = getFloatingHeaderContentOffset(
+    insets.top,
+    false,
+    layout.headerMode === 'compact',
+  )
+  const introFirst =
     showIntro && historyNotice === 'none' && !refreshing && historyBlocks.length === 0
-      ? getFloatingHeaderContentOffset(insets.top)
-      : 0
+  const rowTop = layout.adaptive ? 0 : headerTop
   const bankActive =
     bankResult !== null &&
     bankResult.status !== 'rejected' &&
@@ -772,6 +795,7 @@ export function AssistantScreen() {
         turn: (oldItem, newItem) => isTurnItemContentEqual(oldItem.data, newItem.data),
         conversationHeader: (a, b) => a.data.top === b.data.top && a.data.draft === b.data.draft,
         intro: (a, b) =>
+          a.data.columns === b.data.columns &&
           a.data.questions === b.data.questions &&
           a.data.entries === b.data.entries &&
           a.data.top === b.data.top &&
@@ -786,12 +810,12 @@ export function AssistantScreen() {
   )
   const listItems = useMemo<ListItem<AssistantListTypes>[]>(() => {
     const items: ListItem<AssistantListTypes>[] = []
-    if (!introTop)
+    if (!introFirst)
       items.push({
         key: 'conversationHeader',
         type: 'conversationHeader',
         data: {
-          top: getFloatingHeaderContentOffset(insets.top),
+          top: rowTop,
           draft: !turns.length && !showIntro,
         },
       })
@@ -800,15 +824,23 @@ export function AssistantScreen() {
       items.push({
         key: 'intro',
         type: 'intro',
-        data: { entries: historyEntries, top: introTop, todayISO, questions },
+        data: {
+          entries: split ? [] : historyEntries,
+          top: introFirst ? rowTop : 0,
+          todayISO,
+          questions,
+          columns,
+        },
       })
     items.push(...buildAssistantTurnItems(turns, stateRevision, false, triageRevision))
     return items
   }, [
     historyEntries,
     questions,
-    insets.top,
-    introTop,
+    rowTop,
+    split,
+    columns,
+    introFirst,
     todayISO,
     historyItems,
     showIntro,
@@ -976,10 +1008,13 @@ export function AssistantScreen() {
       ),
       conversationHeader: ({ item }) => (
         <View
-          style={{ background: colors.primaryContainer }}
-          layout={{ paddingTop: item.data.top }}
+          style={{ background: item.data.top ? colors.primaryContainer : colors.surface }}
+          layout={{
+            paddingTop: item.data.top,
+            paddingHorizontal: item.data.top ? 0 : spacing.pageMargin,
+          }}
         >
-          <ConnectedSurface backdropColor={colors.primaryContainer}>
+          <ConnectedSurface detached={!item.data.top} backdropColor={colors.primaryContainer}>
             <View
               layout={{
                 flexDirection: 'row',
@@ -1019,6 +1054,8 @@ export function AssistantScreen() {
     [
       colors.primaryContainer,
       colors.onSurface,
+      colors.surface,
+      spacing.pageMargin,
       spacing.sm,
       typography.titleLg,
       inputRef,
@@ -1061,7 +1098,7 @@ export function AssistantScreen() {
       ? keyboardInset + Math.max(insets.bottom, spacing.lg) + spacing.sm
       : keyboardOpen
         ? Math.max(insets.bottom, spacing.lg) + spacing.md
-        : getFloatingBottomContentOffset(insets.bottom)
+        : getFloatingBottomContentOffset(insets.bottom, layout.adaptive)
   const suggestions = [
     ...nextStepChips,
     ...contextChips.filter((chip) => !nextStepChips.some((step) => step.prompt === chip.prompt)),
@@ -1241,232 +1278,266 @@ export function AssistantScreen() {
     bankActive ||
     (!localFallbackReady && topCandidate !== undefined && !canCommit)
 
-  return (
-    <View layout={{ flex: 1 }} style={{ background: colors.surface }}>
-      <AssistantTurnList
-        dataSource={dataSource}
-        renderers={renderers}
-        anchorItem={anchorItem}
-        contentPadding={listContentPadding}
-        onScroll={header.onScroll}
-        refreshControl={refreshControl}
-      />
+  const openHistory = () =>
+    navigation.navigate('HistorialAsistenteSheet', {
+      entries: historyEntries,
+      onResume: handleResume,
+      onClearAll: clearArchivedHistory,
+    })
+  const preview = (
+    <>
+      {bankActive && bankResult ? (
+        <EnteringView>
+          <BankMessageCard
+            result={bankResult}
+            input={input}
+            onOpenSheet={() => navigation.navigate('AnalizarMensajeSheet', { prefill: input })}
+          />
+        </EnteringView>
+      ) : null}
 
-      <View
-        layout={{
-          paddingHorizontal: spacing.pageMargin,
-          paddingTop: spacing.sm,
-          paddingBottom: bottomPadding,
-          gap: spacing.xs,
-        }}
-      >
-        {bankActive && bankResult ? (
-          <EnteringView>
-            <BankMessageCard
-              result={bankResult}
-              input={input}
-              onOpenSheet={() => navigation.navigate('AnalizarMensajeSheet', { prefill: input })}
-            />
-          </EnteringView>
-        ) : null}
+      {!bankActive && foreignBlocksSend ? (
+        <EnteringView>
+          <NoteCard
+            tone="warning"
+            title="Otra moneda"
+            body="Esto parece una cantidad en otra moneda y SanQuincena registra en COP. Escríbelo en pesos colombianos para registrarlo."
+          />
+        </EnteringView>
+      ) : null}
 
-        {!bankActive && foreignBlocksSend ? (
-          <EnteringView>
-            <NoteCard
-              tone="warning"
-              title="Otra moneda"
-              body="Esto parece una cantidad en otra moneda y SanQuincena registra en COP. Escríbelo en pesos colombianos para registrarlo."
-            />
-          </EnteringView>
-        ) : null}
-
-        {showLive && !foreignBlocksSend && batchCandidates.length >= 2 ? (
-          <EnteringView>
-            <BatchSuggestionCard
-              onPickAmount={pickAmount}
-              candidates={batchCandidates}
+      {showLive && !foreignBlocksSend && batchCandidates.length >= 2 ? (
+        <EnteringView>
+          <BatchSuggestionCard
+            onPickAmount={pickAmount}
+            candidates={batchCandidates}
+            todayISO={todayISO}
+            pockets={pockets}
+            viewRef={previewRef}
+            onCommitAll={(effective) =>
+              commitBatch([...effective], {
+                answer: interpretation?.answer,
+                query: interpretation?.query,
+              })
+            }
+            onCommitOne={(candidate) => commitWithFlight(candidate)}
+            onCommitOneOnly={(candidate) => {
+              if (candidate.intent === 'create_movement') {
+                commitWithFlight({ ...candidate, registrationMode: 'register' })
+              }
+            }}
+          />
+        </EnteringView>
+      ) : showLive && !foreignBlocksSend && needsClarification ? (
+        <ClarifyCard
+          draft={clarifyDraft}
+          pocket={pockets.find((p) => p.id === clarifyDraft?.pocketId)?.name}
+          missing={missing}
+          onOpenForm={openForm}
+          onPickOption={handleClarifyPick}
+        />
+      ) : showLive && !foreignBlocksSend && topCandidate ? (
+        <EnteringView>
+          <View layout={{ gap: spacing.xs }}>
+            <SuggestionCard
+              alternatives={alternatives}
+              onSelectAlternative={selectAlternative}
+              selectedAmount={amountPickFor(topCandidate)}
+              onSelectedAmountChange={(amount) => {
+                if (topCandidate) pickAmount(topCandidate, amount)
+              }}
+              candidate={topCandidate}
               todayISO={todayISO}
               pockets={pockets}
+              amountVariantCandidates={amountVariantCandidates}
+              canCommit={canCommit}
               viewRef={previewRef}
-              onCommitAll={(effective) =>
-                commitBatch([...effective], {
-                  answer: interpretation?.answer,
-                  query: interpretation?.query,
-                })
-              }
-              onCommitOne={(candidate) => commitWithFlight(candidate)}
-              onCommitOneOnly={(candidate) => {
-                if (candidate.intent === 'create_movement') {
-                  commitWithFlight({ ...candidate, registrationMode: 'register' })
-                }
-              }}
-            />
-          </EnteringView>
-        ) : showLive && !foreignBlocksSend && needsClarification ? (
-          <ClarifyCard
-            draft={clarifyDraft}
-            pocket={pockets.find((p) => p.id === clarifyDraft?.pocketId)?.name}
-            missing={missing}
-            onOpenForm={openForm}
-            onPickOption={handleClarifyPick}
-          />
-        ) : showLive && !foreignBlocksSend && topCandidate ? (
-          <EnteringView>
-            <View layout={{ gap: spacing.xs }}>
-              <SuggestionCard
-                alternatives={alternatives}
-                onSelectAlternative={selectAlternative}
-                selectedAmount={amountPickFor(topCandidate)}
-                onSelectedAmountChange={(amount) => {
-                  if (topCandidate) pickAmount(topCandidate, amount)
-                }}
-                candidate={topCandidate}
-                todayISO={todayISO}
-                pockets={pockets}
-                amountVariantCandidates={amountVariantCandidates}
-                canCommit={canCommit}
-                viewRef={previewRef}
-                onCommit={(variant) => commitWithFlight(variant ?? topCandidate)}
-                onCommitOnly={
-                  topCandidate.intent === 'create_movement'
-                    ? (variant) => {
-                        const target = variant ?? topCandidate
-                        commitWithFlight(
-                          target.intent === 'create_movement'
-                            ? { ...target, registrationMode: 'register' }
-                            : target,
-                        )
-                      }
-                    : undefined
-                }
-                onIncompletePress={focusInput}
-                availableToSpend={safeToSpend.available}
-              />
-            </View>
-          </EnteringView>
-        ) : null}
-
-        {showLive && !foreignBlocksSend && !topCandidate && handoff ? (
-          <EnteringView>
-            <HandoffCard
-              handoff={handoff}
-              onOpen={() =>
-                openHandoff(
-                  handoff.intent === 'transfer_pockets' && handoffTo
-                    ? { ...handoff, prefill: { ...handoff.prefill, to: handoffTo } }
-                    : handoff,
-                )
-              }
-              onConfirm={
-                handoff.intent === 'transfer_pockets' && handoffTo !== undefined
-                  ? () => transferFromHandoff({ ...handoff.prefill, to: handoffTo })
+              onCommit={(variant) => commitWithFlight(variant ?? topCandidate)}
+              onCommitOnly={
+                topCandidate.intent === 'create_movement'
+                  ? (variant) => {
+                      const target = variant ?? topCandidate
+                      commitWithFlight(
+                        target.intent === 'create_movement'
+                          ? { ...target, registrationMode: 'register' }
+                          : target,
+                      )
+                    }
                   : undefined
               }
-              confirmLabel={handoff.intent === 'transfer_pockets' ? 'Transferir ahora' : undefined}
-              pockets={pockets}
-              destinationPocketId={handoffDestination}
-              onSelectDestination={(pocketId) => setHandoffDestination(pocketId)}
+              onIncompletePress={focusInput}
+              availableToSpend={safeToSpend.available}
             />
-          </EnteringView>
-        ) : null}
-
-        {showLive && !topCandidate && liveAnswer ? (
-          <EnteringView>
-            {livePreview ? (
-              <LiveAnswerPreview
-                answer={liveAnswer}
-                onRespond={sendDisabled ? undefined : handleSend}
-              />
-            ) : (
-              <AnswerCard
-                answer={liveAnswer}
-                onOpenFilter={
-                  liveQuery?.kind === 'goals' ||
-                  liveQuery?.kind === 'vehicle' ||
-                  liveQuery?.kind === 'tool'
-                    ? undefined
-                    : openFilter
-                }
-                onSuggestion={(patch) => (liveQuery ? respond(patch, liveQuery) : respond(patch))}
-              />
-            )}
-          </EnteringView>
-        ) : null}
-
-        {showLive && liveNote ? (
-          <NoteCard tone="neutral" title={liveNote.title} body={liveNote.body} />
-        ) : null}
-
-        {gateNotice ? (
-          <NoteCard tone="warning" title={gateNotice.title} body={gateNotice.body} />
-        ) : null}
-
-        {formSavedNote && input.trim() === '' ? (
-          <Text
-            color={colors.onSurfaceVariant}
-            fontSize={typography.bodySm.fontSize}
-            lineHeight={typography.bodySm.lineHeight}
-            fontWeight={typography.bodySm.fontWeight}
-            numberOfLines={1}
-            layout={{ paddingHorizontal: spacing.sm }}
-          >
-            Registrado desde el formulario
-          </Text>
-        ) : null}
-
-        {!showIntro && input.trim() === '' && !showLive && !keyboardOpen ? (
-          <ContextBar chips={suggestions} onPick={handlePick} />
-        ) : null}
-        {pendingPrompt && input.trim() ? (
-          <View layout={{ paddingHorizontal: spacing.md }}>
-            <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
-              {pendingPrompt}
-            </Text>
-            <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
-              <Button
-                title="Conservar borrador"
-                variant="ghost"
-                size="sm"
-                onPress={() => setPendingPrompt(undefined)}
-              />
-              <Button
-                title="Reemplazar"
-                variant="tonal"
-                size="sm"
-                onPress={() => handleChangeText(pendingPrompt)}
-              />
-            </View>
           </View>
-        ) : null}
-        <ChatComposer
-          value={input}
-          onChangeText={handleChangeText}
-          onSend={handleSend}
-          placeholder={composerPlaceholder}
-          onScanReceipt={attachments.scanReceipt}
-          onPasteImage={attachments.pasteImage}
-          onPickImages={attachments.pickImages}
-          attachmentsBusy={attachments.busy}
-          attachmentHint={attachments.hint}
-          inferring={localInferring}
-          sendDisabled={sendDisabled}
-          inputRef={inputRef}
+        </EnteringView>
+      ) : null}
+
+      {showLive && !foreignBlocksSend && !topCandidate && handoff ? (
+        <EnteringView>
+          <HandoffCard
+            handoff={handoff}
+            onOpen={() =>
+              openHandoff(
+                handoff.intent === 'transfer_pockets' && handoffTo
+                  ? { ...handoff, prefill: { ...handoff.prefill, to: handoffTo } }
+                  : handoff,
+              )
+            }
+            onConfirm={
+              handoff.intent === 'transfer_pockets' && handoffTo !== undefined
+                ? () => transferFromHandoff({ ...handoff.prefill, to: handoffTo })
+                : undefined
+            }
+            confirmLabel={handoff.intent === 'transfer_pockets' ? 'Transferir ahora' : undefined}
+            pockets={pockets}
+            destinationPocketId={handoffDestination}
+            onSelectDestination={(pocketId) => setHandoffDestination(pocketId)}
+          />
+        </EnteringView>
+      ) : null}
+
+      {showLive && !topCandidate && liveAnswer ? (
+        <EnteringView>
+          {livePreview ? (
+            <LiveAnswerPreview
+              answer={liveAnswer}
+              onRespond={sendDisabled ? undefined : handleSend}
+            />
+          ) : (
+            <AnswerCard
+              answer={liveAnswer}
+              onOpenFilter={
+                liveQuery?.kind === 'goals' ||
+                liveQuery?.kind === 'vehicle' ||
+                liveQuery?.kind === 'tool'
+                  ? undefined
+                  : openFilter
+              }
+              onSuggestion={(patch) => (liveQuery ? respond(patch, liveQuery) : respond(patch))}
+            />
+          )}
+        </EnteringView>
+      ) : null}
+
+      {showLive && liveNote ? (
+        <NoteCard tone="neutral" title={liveNote.title} body={liveNote.body} />
+      ) : null}
+
+      {gateNotice ? (
+        <NoteCard tone="warning" title={gateNotice.title} body={gateNotice.body} />
+      ) : null}
+
+      {formSavedNote && input.trim() === '' ? (
+        <Text
+          color={colors.onSurfaceVariant}
+          fontSize={typography.bodySm.fontSize}
+          lineHeight={typography.bodySm.lineHeight}
+          fontWeight={typography.bodySm.fontWeight}
+          numberOfLines={1}
+          layout={{ paddingHorizontal: spacing.sm }}
+        >
+          Registrado desde el formulario
+        </Text>
+      ) : null}
+
+      {!showIntro && input.trim() === '' && !showLive && !keyboardOpen ? (
+        <ContextBar chips={suggestions} onPick={handlePick} />
+      ) : null}
+      {pendingPrompt && input.trim() ? (
+        <View layout={{ paddingHorizontal: spacing.md }}>
+          <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+            {pendingPrompt}
+          </Text>
+          <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+            <Button
+              title="Conservar borrador"
+              variant="ghost"
+              size="sm"
+              onPress={() => setPendingPrompt(undefined)}
+            />
+            <Button
+              title="Reemplazar"
+              variant="tonal"
+              size="sm"
+              onPress={() => handleChangeText(pendingPrompt)}
+            />
+          </View>
+        </View>
+      ) : null}
+    </>
+  )
+  const scrollPreview =
+    layout.adaptive &&
+    (bankActive || showLive || foreignBlocksSend || gateNotice || (pendingPrompt && input.trim()))
+  return (
+    <View layout={{ flex: 1, flexDirection: 'row' }} style={{ background: colors.surface }}>
+      {split ? (
+        <ConversationHistoryPanel
+          width={historyWidth}
+          entries={historyEntries}
+          onResume={handleResume}
+          onManage={openHistory}
+        />
+      ) : null}
+      <View
+        layout={{ flex: 1, marginHorizontal: gutter, paddingTop: layout.adaptive ? headerTop : 0 }}
+      >
+        <AssistantTurnList
+          dataSource={dataSource}
+          renderers={renderers}
+          anchorItem={anchorItem}
+          contentPadding={listContentPadding}
+          onScroll={layout.adaptive ? undefined : header.onScroll}
+          refreshControl={refreshControl}
+        />
+        <View
+          layout={{
+            paddingHorizontal: spacing.pageMargin,
+            paddingTop: spacing.sm,
+            paddingBottom: bottomPadding,
+            gap: spacing.xs,
+          }}
+        >
+          {scrollPreview ? (
+            <ScrollView
+              layout={{ flex: 0, height: previewHeight(layout.usableHeight, keyboardInset) }}
+              contentInsetAdjustmentBehavior="never"
+            >
+              <ScrollViewContent layout={{ gap: spacing.xs }}>{preview}</ScrollViewContent>
+            </ScrollView>
+          ) : (
+            preview
+          )}
+          <ChatComposer
+            value={input}
+            onChangeText={handleChangeText}
+            onSend={handleSend}
+            placeholder={composerPlaceholder}
+            onScanReceipt={attachments.scanReceipt}
+            onPasteImage={attachments.pasteImage}
+            onPickImages={attachments.pickImages}
+            attachmentsBusy={attachments.busy}
+            attachmentHint={attachments.hint}
+            inferring={localInferring}
+            sendDisabled={sendDisabled}
+            inputRef={inputRef}
+          />
+        </View>
+
+        <ChatHeader
+          scroll={header}
+          onNew={handleClear}
+          canReset={turns.length > 0 || input.trim() !== ''}
+          historyVisible={split}
+          onToggleHistory={
+            layout.supportsTwoPanes
+              ? () => setHistoryPreference((current) => ({ ...current, [heightMode]: !split }))
+              : undefined
+          }
+          archivedCount={layout.supportsTwoPanes ? 0 : historyEntries.length}
+          onOpenHistory={openHistory}
         />
       </View>
-
-      <ChatHeader
-        scroll={header}
-        onNew={handleClear}
-        canReset={turns.length > 0 || input.trim() !== ''}
-        archivedCount={historyEntries.length}
-        onOpenHistory={() =>
-          navigation.navigate('HistorialAsistenteSheet', {
-            entries: historyEntries,
-            onResume: handleResume,
-            onClearAll: clearArchivedHistory,
-          })
-        }
-      />
     </View>
   )
 }

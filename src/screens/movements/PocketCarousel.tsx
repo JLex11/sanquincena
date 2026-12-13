@@ -18,6 +18,7 @@ import { useTheme } from '../../theme/tokens'
 import { pocketCardTitle } from './pocketCardTitle'
 
 export interface PocketCarouselProps {
+  panelWidth?: number
   pockets: readonly Pocket[]
   onSelect: (pocketId: PocketId) => void
   onCreate: () => void
@@ -119,6 +120,7 @@ function PocketCard({
 }
 
 export function PocketCarousel({
+  panelWidth,
   pockets,
   onSelect,
   onCreate,
@@ -128,14 +130,16 @@ export function PocketCarousel({
   const root = useRootContext()
   const [width, setWidth] = useState(() => root.view.getFrame().width)
   useEffect(() => {
+    if (panelWidth !== undefined) return
+    setWidth(root.view.getFrame().width)
     const listener = root.addOnSizeChangedListener((size) => setWidth(size.width))
     return () => listener.remove()
-  }, [root])
+  }, [root, panelWidth])
   const gap = spacing.md
   const cardHeight = pocketCardHeight(typography, spacing)
   const cardWidth = Math.max(
     Math.ceil(168 * fontScale),
-    Math.min(240, Math.floor((width - gap) / 2) - spacing.lg - spacing.xs),
+    Math.min(240, Math.floor(((panelWidth ?? width) - gap) / 2) - spacing.lg - spacing.xs),
   )
   const items = useMemo<ListItem<PocketListTypes, 'pocket'>[]>(() => {
     const visiblePockets = pockets.filter((pocket) => pocket.archived !== true)

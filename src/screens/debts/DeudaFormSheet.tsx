@@ -11,6 +11,7 @@ import {
   sanitizeDecimalInput,
   TextField,
 } from '../../components/ui'
+import { FormRow } from '../../components/ui/FormRow'
 import { PlanAmount, PlanLine } from '../../components/ui/PlanSummary'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
@@ -313,6 +314,8 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
   const [editDays, setEditDays] = useState(!paymentDayText || !cutoffDayText)
   return (
     <SheetFormLayout
+      wide
+      footerPlacement="adaptive"
       title={existing ? 'Editar deuda' : 'Nueva deuda'}
       recovery={recovery}
       onClose={() => navigation.goBack()}
@@ -339,58 +342,67 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
           value={kind}
           onChange={setKind}
         />
-        {!editName && !errors.name && name ? (
-          <PlanLine
-            title={name}
-            subtitle="Nombre de la deuda"
-            icon={kind === 'credit_card' ? 'debts' : /moto/i.test(name) ? 'moto' : 'bank'}
-            onPress={() => setEditName(true)}
-          />
-        ) : (
-          <TextField
-            label="Nombre *"
-            inputRef={refs.name}
-            value={name}
-            placeholder="Ej. Tarjeta Nu o Crédito libre"
-            onChangeText={(nextText) => {
-              setName(nextText)
-              if (errors.name) {
-                setErrors((prev) => ({ ...prev, name: undefined }))
-              }
-            }}
-            error={errors.name}
-          />
-        )}
-        {kind === 'credit_card' ? (
-          <TextField
-            label="Últimos 4 dígitos (opcional)"
-            inputRef={refs.cardLast4}
-            error={errors.cardLast4}
-            value={cardLast4Text}
-            keyboardType="numeric"
-            placeholder="Ej. 1234"
-            accessibilityLabel="Últimos 4 dígitos de la tarjeta"
-            onBeforeTextChange={(edit) => edit.proposedText.replace(/[^\d]/g, '').slice(0, 4)}
-            onChangeText={(value) => {
-              setCardLast4Text(value)
-              if (errors.cardLast4) setErrors((prev) => ({ ...prev, cardLast4: undefined }))
-            }}
-          />
-        ) : null}
-        <MoneyInput
-          label="Saldo actual *"
-          ref={refs.balance}
-          value={balance}
-          initialEmptyIfZero={
-            !existing && !(typeof prefill?.balance === 'number' && prefill.balance > 0)
+        <FormRow
+          gap={spacing.md}
+          first={
+            <>
+              {!editName && !errors.name && name ? (
+                <PlanLine
+                  title={name}
+                  subtitle="Nombre de la deuda"
+                  icon={kind === 'credit_card' ? 'debts' : /moto/i.test(name) ? 'moto' : 'bank'}
+                  onPress={() => setEditName(true)}
+                />
+              ) : (
+                <TextField
+                  label="Nombre *"
+                  inputRef={refs.name}
+                  value={name}
+                  placeholder="Ej. Tarjeta Nu o Crédito libre"
+                  onChangeText={(nextText) => {
+                    setName(nextText)
+                    if (errors.name) {
+                      setErrors((prev) => ({ ...prev, name: undefined }))
+                    }
+                  }}
+                  error={errors.name}
+                />
+              )}
+              {kind === 'credit_card' ? (
+                <TextField
+                  label="Últimos 4 dígitos (opcional)"
+                  inputRef={refs.cardLast4}
+                  error={errors.cardLast4}
+                  value={cardLast4Text}
+                  keyboardType="numeric"
+                  placeholder="Ej. 1234"
+                  accessibilityLabel="Últimos 4 dígitos de la tarjeta"
+                  onBeforeTextChange={(edit) => edit.proposedText.replace(/[^\d]/g, '').slice(0, 4)}
+                  onChangeText={(value) => {
+                    setCardLast4Text(value)
+                    if (errors.cardLast4) setErrors((prev) => ({ ...prev, cardLast4: undefined }))
+                  }}
+                />
+              ) : null}
+            </>
           }
-          onChangeValue={(value) => {
-            setBalance(value)
-            if (errors.balance) {
-              setErrors((prev) => ({ ...prev, balance: undefined }))
-            }
-          }}
-          error={errors.balance}
+          second={
+            <MoneyInput
+              label="Saldo actual *"
+              ref={refs.balance}
+              value={balance}
+              initialEmptyIfZero={
+                !existing && !(typeof prefill?.balance === 'number' && prefill.balance > 0)
+              }
+              onChangeValue={(value) => {
+                setBalance(value)
+                if (errors.balance) {
+                  setErrors((prev) => ({ ...prev, balance: undefined }))
+                }
+              }}
+              error={errors.balance}
+            />
+          }
         />
 
         {kind === 'credit_card' ? (
@@ -422,67 +434,73 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
           </View>
         ) : null}
 
-        {requiresFixedPayment ? (
-          !editPayment && !errors.monthlyPayment && monthlyPayment > 0 ? (
-            <PlanLine
-              title="Cuota mensual"
-              value={formatCOP(monthlyPayment)}
-              icon="receivable"
-              onPress={() => setEditPayment(true)}
-            />
-          ) : (
-            <MoneyInput
-              label={kind === 'credit_card' ? 'Cuota base mensual' : 'Cuota mensual'}
-              ref={refs.monthlyPayment}
-              value={monthlyPayment}
-              onChangeValue={(value) => {
-                setMonthlyPayment(value)
-                if (errors.monthlyPayment) {
-                  setErrors((prev) => ({ ...prev, monthlyPayment: undefined }))
-                }
-              }}
-              error={errors.monthlyPayment}
-            />
-          )
-        ) : (
-          <Text
-            color={colors.onSurfaceVariant}
-            fontSize={typography.bodySm.fontSize}
-            fontWeight={typography.bodySm.fontWeight}
-            lineHeight={typography.bodySm.lineHeight}
-          >
-            {paymentStrategy === 'full_cycle'
-              ? 'Se proyectará liquidar el saldo facturado completo en la próxima fecha de pago.'
-              : 'Se proyectará un mínimo decreciente (~1/24 del saldo base + intereses) más las compras en cuotas.'}
-          </Text>
-        )}
-        {!editRate && !errors.annualRate && annualRateText ? (
-          <PlanLine
-            title="Tasa efectiva anual"
-            value={`${annualRateText} %`}
-            icon="percent"
-            onPress={() => setEditRate(true)}
-          />
-        ) : (
-          <TextField
-            label="Tasa efectiva anual *"
-            inputRef={refs.annualRate}
-            value={annualRateText}
-            keyboardType="decimal"
-            placeholder="Ej. 26.8"
-            suffix="% E.A."
-            accessibilityLabel="Tasa efectiva anual en porcentaje"
-            onBeforeTextChange={handleBeforeRateChange}
-            onChangeText={(nextText) => {
-              setAnnualRateText(nextText)
-              if (errors.annualRate) {
-                setErrors((prev) => ({ ...prev, annualRate: undefined }))
-              }
-            }}
-            error={errors.annualRate}
-          />
-        )}
-
+        <FormRow
+          gap={spacing.md}
+          first={
+            requiresFixedPayment ? (
+              !editPayment && !errors.monthlyPayment && monthlyPayment > 0 ? (
+                <PlanLine
+                  title="Cuota mensual"
+                  value={formatCOP(monthlyPayment)}
+                  icon="receivable"
+                  onPress={() => setEditPayment(true)}
+                />
+              ) : (
+                <MoneyInput
+                  label={kind === 'credit_card' ? 'Cuota base mensual' : 'Cuota mensual'}
+                  ref={refs.monthlyPayment}
+                  value={monthlyPayment}
+                  onChangeValue={(value) => {
+                    setMonthlyPayment(value)
+                    if (errors.monthlyPayment) {
+                      setErrors((prev) => ({ ...prev, monthlyPayment: undefined }))
+                    }
+                  }}
+                  error={errors.monthlyPayment}
+                />
+              )
+            ) : (
+              <Text
+                color={colors.onSurfaceVariant}
+                fontSize={typography.bodySm.fontSize}
+                fontWeight={typography.bodySm.fontWeight}
+                lineHeight={typography.bodySm.lineHeight}
+              >
+                {paymentStrategy === 'full_cycle'
+                  ? 'Se proyectará liquidar el saldo facturado completo en la próxima fecha de pago.'
+                  : 'Se proyectará un mínimo decreciente (~1/24 del saldo base + intereses) más las compras en cuotas.'}
+              </Text>
+            )
+          }
+          second={
+            !editRate && !errors.annualRate && annualRateText ? (
+              <PlanLine
+                title="Tasa efectiva anual"
+                value={`${annualRateText} %`}
+                icon="percent"
+                onPress={() => setEditRate(true)}
+              />
+            ) : (
+              <TextField
+                label="Tasa efectiva anual *"
+                inputRef={refs.annualRate}
+                value={annualRateText}
+                keyboardType="decimal"
+                placeholder="Ej. 26.8"
+                suffix="% E.A."
+                accessibilityLabel="Tasa efectiva anual en porcentaje"
+                onBeforeTextChange={handleBeforeRateChange}
+                onChangeText={(nextText) => {
+                  setAnnualRateText(nextText)
+                  if (errors.annualRate) {
+                    setErrors((prev) => ({ ...prev, annualRate: undefined }))
+                  }
+                }}
+                error={errors.annualRate}
+              />
+            )
+          }
+        />
         {schedulePreview && firstMonthRow ? (
           <View
             layout={{ padding: spacing.md }}

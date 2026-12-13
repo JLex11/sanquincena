@@ -1,16 +1,27 @@
 import { useNavigation } from 'nitro-ui-navigation'
 import {
+  ScrollView,
+  ScrollViewContent,
   TapGestureRecognizer,
   Text,
   useSafeAreaInsets,
   View,
   type ViewRef,
 } from 'nitro-ui-renderer'
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  Fragment,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { Icon, type IconName } from '../../assets/icons'
 import { hapticImpact } from '../../native/haptics'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
 import { hairlineBorderLayout, hairlineBorderStyle, useTheme } from '../../theme/tokens'
+import { useAdaptiveLayout } from './Adaptive'
 import { Button } from './Button'
 import { getFloatingBottomContentOffset, TAB_BAR_HEIGHT } from './FloatingHeader'
 import { useAccessibility } from './useAccessibility'
@@ -121,7 +132,14 @@ export function QuickAddRow({
 }
 
 /** Floating quick-add entry point shared by the main tabs. */
-export function QuickAddFab({ docked = false }: { docked?: boolean }) {
+export function QuickAddFab({
+  docked = false,
+  renderRail,
+}: {
+  docked?: boolean
+  renderRail?: (trigger: ReactNode) => ReactNode
+}) {
+  const layout = useAdaptiveLayout()
   const { colors, isDark, motion, radii, spacing } = useTheme()
   const insets = useSafeAreaInsets()
   const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
@@ -257,13 +275,52 @@ export function QuickAddFab({ docked = false }: { docked?: boolean }) {
     }
   }
 
-  const size = docked ? 50 : QUICK_ADD_FAB_SIZE
+  const size = renderRail ? 44 : docked ? 50 : QUICK_ADD_FAB_SIZE
   const fabBottom = docked
     ? insets.bottom + (TAB_BAR_HEIGHT - size) / 2
-    : getFloatingBottomContentOffset(insets.bottom) - spacing.lg
+    : getFloatingBottomContentOffset(insets.bottom, layout.adaptive) - spacing.lg
+  const rows = QUICK_ADD_FAB_ACTIONS.map((action, index) => (
+    <Fragment key={action.id}>
+      {action.id === 'debt' ? (
+        <View
+          layout={{ height: 1, marginHorizontal: spacing.sm, marginVertical: spacing.xs }}
+          style={{ background: colors.outlineVariant }}
+        />
+      ) : null}
+      <QuickAddRow
+        accessibilityIdentifier={`quick-add-${action.id}`}
+        label={action.label}
+        icon={action.icon}
+        index={index}
+        onPress={() => handleAction(action.id)}
+      />
+    </Fragment>
+  ))
+  const railSpace = layout.usableHeight - spacing.md
+  const menuHeight = Math.max(44, Math.min(railSpace, 332))
+  const menuWidth = Math.min(MENU_WIDTH, layout.usableWidth - spacing.md)
 
   return (
     <>
+      {renderRail?.(
+        <Button
+          title={layout.navigationMode === 'sidebar' ? 'Registrar' : undefined}
+          accessibilityLabel={open ? 'Cerrar menú de acciones' : 'Abrir acciones rápidas'}
+          accessibilityIdentifier="quick-add-fab"
+          onPress={toggleMenu}
+          layout={{ height: size, paddingHorizontal: 0 }}
+          leftIcon={
+            <View ref={iconRef}>
+              <Icon
+                name="plus"
+                resizeMode="contain"
+                layout={{ width: 22, height: 22 }}
+                style={{ tintColor: colors.onPrimary }}
+              />
+            </View>
+          }
+        />,
+      )}
       {mounted ? (
         <View
           ref={scrimRef}
@@ -282,11 +339,22 @@ export function QuickAddFab({ docked = false }: { docked?: boolean }) {
           isUserInteractionEnabled
           layout={{
             position: 'absolute',
-            ...(docked
-              ? { left: '50%', marginLeft: -MENU_WIDTH / 2 }
-              : { right: spacing.pageMargin - spacing.sm }),
-            bottom: fabBottom - spacing.sm,
-            width: MENU_WIDTH,
+            ...(renderRail
+              ? {
+                  left:
+                    insets.left +
+                    Math.min(
+                      layout.navigationWidth + spacing.sm,
+                      layout.usableWidth - menuWidth - spacing.sm,
+                    ),
+                  top: insets.top + (layout.usableHeight - menuHeight) / 2,
+                  height: menuHeight,
+                }
+              : docked
+                ? { left: '50%', marginLeft: -MENU_WIDTH / 2 }
+                : { right: spacing.pageMargin - spacing.sm }),
+            bottom: renderRail ? undefined : fabBottom - spacing.sm,
+            width: renderRail ? menuWidth : MENU_WIDTH,
             padding: spacing.sm,
             gap: spacing.xxs,
             ...hairlineBorderLayout(1),
@@ -297,69 +365,61 @@ export function QuickAddFab({ docked = false }: { docked?: boolean }) {
             ...hairlineBorderStyle(colors, colors.outlineVariant),
           }}
         >
-          {QUICK_ADD_FAB_ACTIONS.map((action, index) => (
-            <Fragment key={action.id}>
-              {action.id === 'debt' ? (
-                <View
-                  layout={{ height: 1, marginHorizontal: spacing.sm, marginVertical: spacing.xs }}
-                  style={{ background: colors.outlineVariant }}
-                />
-              ) : null}
-              <QuickAddRow
-                accessibilityIdentifier={`quick-add-${action.id}`}
-                label={action.label}
-                icon={action.icon}
-                index={index}
-                onPress={() => handleAction(action.id)}
-              />
-            </Fragment>
-          ))}
+          {renderRail ? (
+            <ScrollView layout={{ flex: 1 }}>
+              <ScrollViewContent layout={{ gap: spacing.xxs }}>{rows}</ScrollViewContent>
+            </ScrollView>
+          ) : (
+            rows
+          )}
 
           {/* The trigger stays above the scrim and becomes the menu's close control. */}
-          <View layout={{ height: size, marginTop: spacing.xs }} />
+          {!renderRail ? <View layout={{ height: size, marginTop: spacing.xs }} /> : null}
         </View>
       ) : null}
 
-      <View
-        layout={{
-          position: 'absolute',
-          ...(docked ? { left: '50%', marginLeft: -size / 2 } : { right: spacing.pageMargin }),
-          bottom: fabBottom,
-        }}
-        style={{ translateZ: 12 }}
-      >
-        <Button
-          accessibilityLabel={open ? 'Cerrar menú de acciones' : 'Abrir acciones rápidas'}
-          accessibilityIdentifier="quick-add-fab"
-          variant={open ? 'subtle' : docked ? 'ghost' : 'primary'}
-          layout={{ width: size, height: size, ...(docked ? { paddingHorizontal: 0 } : {}) }}
-          style={
-            open
-              ? {
-                  background: colors.surfaceContainer,
-                  borderColor: colors.surfaceContainer,
-                }
-              : undefined
-          }
-          leftIcon={
-            <View ref={iconRef} layout={{ width: 22, height: 22 }}>
-              <Icon
-                name="plus"
-                resizeMode="contain"
-                layout={{ width: 22, height: 22 }}
-                style={{
-                  tintColor: open
-                    ? colors.onSurface
-                    : docked
-                      ? colors.onSurfaceVariant
-                      : colors.onPrimary,
-                }}
-              />
-            </View>
-          }
-          onPress={toggleMenu}
-        />
-      </View>
+      {!renderRail ? (
+        <View
+          layout={{
+            position: 'absolute',
+            ...(docked ? { left: '50%', marginLeft: -size / 2 } : { right: spacing.pageMargin }),
+            bottom: fabBottom,
+          }}
+          style={{ translateZ: 12 }}
+        >
+          <Button
+            accessibilityLabel={open ? 'Cerrar menú de acciones' : 'Abrir acciones rápidas'}
+            accessibilityIdentifier="quick-add-fab"
+            variant={open ? 'subtle' : docked ? 'ghost' : 'primary'}
+            layout={{ width: size, height: size, ...(docked ? { paddingHorizontal: 0 } : {}) }}
+            style={
+              open
+                ? {
+                    background: colors.surfaceContainer,
+                    borderColor: colors.surfaceContainer,
+                  }
+                : undefined
+            }
+            leftIcon={
+              <View ref={iconRef} layout={{ width: 22, height: 22 }}>
+                <Icon
+                  name="plus"
+                  resizeMode="contain"
+                  layout={{ width: 22, height: 22 }}
+                  style={{
+                    tintColor: open
+                      ? colors.onSurface
+                      : docked
+                        ? colors.onSurfaceVariant
+                        : colors.onPrimary,
+                  }}
+                />
+              </View>
+            }
+            onPress={toggleMenu}
+          />
+        </View>
+      ) : null}
     </>
   )
 }

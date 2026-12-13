@@ -40,6 +40,7 @@ import {
 } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
 import { MovementCalendar } from '../movements/MovementPickers'
+import { SimulationColumns } from '../plan/SimulationColumns'
 import { useSheetBack, useSheetDraft } from '../useSheetDraft'
 import { ScenarioAmount } from './ScenarioAmount'
 import { ScenarioFootnote, ScenarioResult } from './ScenarioResult'
@@ -1113,6 +1114,7 @@ export function WhatIfSheet() {
     )
   return (
     <SheetFormLayout
+      wide={editing && !showSaved && panel === 'edit'}
       recovery={
         !showSaved && (!editing || initialIntent !== null) && panel === 'edit' ? recovery : null
       }
@@ -1386,478 +1388,493 @@ export function WhatIfSheet() {
           ) : null}
         </>
       ) : (
-        <>
-          {preview.error || projection.error ? (
-            <Card variant="warning">
-              <Text {...body}>{preview.error ?? projection.error}</Text>
-            </Card>
-          ) : intent === 'custom' && !hasChanges ? (
-            <SectionTitle>Elige el primer cambio</SectionTitle>
-          ) : (
-            <ScenarioResult
-              onCompare={canApply ? showComparison : undefined}
-              intent={intent}
-              state={state}
-              base={projection}
-              scenario={preview}
-              patch={debouncedDraft}
-              insight={insight}
-              todayISO={todayISO}
-              debtGoalMonths={debtMode === 'goal' && goalMet ? Number(debtMonths) : undefined}
-            />
-          )}
-          {savedNotice ? <Text {...body}>{savedNotice}</Text> : null}
-          {intent === 'purchase' ? (
+        <SimulationColumns
+          first={
             <>
-              <ScenarioAmount
-                label="Monto de compra"
-                value={Math.abs(draft.oneTimeDeltaToday)}
-                onChange={(value) => update({ oneTimeDeltaToday: -value })}
-                suggestedMax={Math.max(
-                  100000,
-                  Math.round((maximum?.amount ?? 0) * 1.5),
-                  totals.expenses,
-                )}
-              />
-              <ScenarioDateField
-                label="Fecha de compra"
-                value={draft.oneTimeDeltaDateISO ?? todayISO}
-                today={todayISO}
-                minISO={todayISO}
-                onChange={(dateISO) => update({ oneTimeDeltaDateISO: dateISO })}
-              />
-              {maximum?.feasible ? (
-                <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-                  <View layout={{ flex: 1 }}>
-                    <Text {...body}>
-                      {state.liquidityFloor > 0
-                        ? 'Máximo sin bajar del piso'
-                        : 'Máximo sin quedar en negativo'}
-                    </Text>
-                    <Text {...typography.titleLg} color={colors.onSurface}>
-                      {formatCOP(maximum.amount)}
-                    </Text>
-                  </View>
-                  <Button
-                    title="Usar máximo"
-                    variant="tonal"
-                    style={{ cornerRadius: radii.md }}
-                    disabled={maximum.amount <= 0}
-                    onPress={() => update({ oneTimeDeltaToday: -maximum.amount })}
-                  />
-                </View>
-              ) : maximum?.reason ? (
-                <Text {...body}>{maximum.reason}</Text>
-              ) : null}
-            </>
-          ) : null}
-
-          {intent === 'income' || intent === 'expense' ? (
-            <>
-              <SegmentedControl<MonthlySign>
-                variant="inset"
-                fullWidth
-                options={MONTHLY_SIGN_OPTIONS}
-                value={monthlySign}
-                onChange={changeMonthlySign}
-              />
-              <ScenarioAmount
-                label={intent === 'income' ? 'Cambio mensual' : 'Gasto mensual'}
-                suggestedMax={Math.max(
-                  100000,
-                  intent === 'income' ? totals.income : totals.expenses + totals.debt,
-                )}
-                value={
-                  intent === 'income'
-                    ? Math.abs(draft.extraMonthlyIncome)
-                    : Math.abs(draft.extraMonthlyExpense)
-                }
-                onChange={(value) =>
-                  intent === 'income'
-                    ? update({
-                        extraMonthlyIncome: monthlySign === 'sub' ? -value : value,
-                        extraMonthlyExpense: 0,
-                      })
-                    : update({
-                        extraMonthlyExpense: monthlySign === 'sub' ? -value : value,
-                        extraMonthlyIncome: 0,
-                      })
-                }
-              />
-              <ScenarioDateField
-                label="Desde cuándo"
-                value={draft.extraMonthlyStartISO ?? todayISO}
-                today={todayISO}
-                minISO={todayISO}
-                onChange={(dateISO) => {
-                  if (duration !== 'indefinido') {
-                    update({
-                      extraMonthlyStartISO: dateISO,
-                      extraMonthlyEndISO: addDaysISO(addMonthsISO(dateISO, Number(duration)), -1),
-                    })
-                  } else {
-                    update({ extraMonthlyStartISO: dateISO })
-                  }
-                }}
-              />
-              <ScenarioSelect<Duration>
-                icon="clock"
-                title="Duración"
-                options={DURATION_OPTIONS}
-                value={duration}
-                onChange={setMonthlyDuration}
-              />
-              {monthlySign === 'add' ? (
-                <Button
-                  title="Sugerir monto para no bajar del piso"
-                  variant="secondary"
-                  onPress={() => suggestMonthly(intent)}
-                />
-              ) : null}
-            </>
-          ) : null}
-
-          {intent === 'debt' ? (
-            <>
-              <DebtPicker
-                debts={activeDebts}
-                selectedId={selectedDebtId}
-                onSelect={(debtId) => {
-                  setSelectedDebtId(debtId)
-                  update({ extraDebtTargetId: debtId })
-                }}
-              />
-              <SegmentedControl
-                variant="inset"
-                fullWidth
-                options={[
-                  { value: 'amount', label: 'Definir abono' },
-                  { value: 'goal', label: 'Elegir plazo' },
-                ]}
-                value={debtMode}
-                onChange={(mode) => {
-                  setDebtMode(mode)
-                  setSavedNotice(null)
-                  if (mode === 'goal') suggestDebt(debtMonths)
-                }}
-              />
-              {debtMode === 'amount' ? (
-                <ScenarioAmount
-                  label="Abono mensual"
-                  value={draft.extraDebtMonthlyPayment}
-                  onChange={(value) => update({ extraDebtMonthlyPayment: value })}
-                  suggestedMax={Math.max(100000, totals.debt * 2)}
-                />
+              {preview.error || projection.error ? (
+                <Card variant="warning">
+                  <Text {...body}>{preview.error ?? projection.error}</Text>
+                </Card>
+              ) : intent === 'custom' && !hasChanges ? (
+                <SectionTitle>Elige el primer cambio</SectionTitle>
               ) : (
+                <ScenarioResult
+                  onCompare={canApply ? showComparison : undefined}
+                  intent={intent}
+                  state={state}
+                  base={projection}
+                  scenario={preview}
+                  patch={debouncedDraft}
+                  insight={insight}
+                  todayISO={todayISO}
+                  debtGoalMonths={debtMode === 'goal' && goalMet ? Number(debtMonths) : undefined}
+                />
+              )}
+              {savedNotice ? <Text {...body}>{savedNotice}</Text> : null}
+            </>
+          }
+          second={
+            <>
+              {intent === 'purchase' ? (
                 <>
-                  <Text {...body}>Meses para saldar la deuda</Text>
+                  <ScenarioAmount
+                    label="Monto de compra"
+                    value={Math.abs(draft.oneTimeDeltaToday)}
+                    onChange={(value) => update({ oneTimeDeltaToday: -value })}
+                    suggestedMax={Math.max(
+                      100000,
+                      Math.round((maximum?.amount ?? 0) * 1.5),
+                      totals.expenses,
+                    )}
+                  />
+                  <ScenarioDateField
+                    label="Fecha de compra"
+                    value={draft.oneTimeDeltaDateISO ?? todayISO}
+                    today={todayISO}
+                    minISO={todayISO}
+                    onChange={(dateISO) => update({ oneTimeDeltaDateISO: dateISO })}
+                  />
+                  {maximum?.feasible ? (
+                    <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+                      <View layout={{ flex: 1 }}>
+                        <Text {...body}>
+                          {state.liquidityFloor > 0
+                            ? 'Máximo sin bajar del piso'
+                            : 'Máximo sin quedar en negativo'}
+                        </Text>
+                        <Text {...typography.titleLg} color={colors.onSurface}>
+                          {formatCOP(maximum.amount)}
+                        </Text>
+                      </View>
+                      <Button
+                        title="Usar máximo"
+                        variant="tonal"
+                        style={{ cornerRadius: radii.md }}
+                        disabled={maximum.amount <= 0}
+                        onPress={() => update({ oneTimeDeltaToday: -maximum.amount })}
+                      />
+                    </View>
+                  ) : maximum?.reason ? (
+                    <Text {...body}>{maximum.reason}</Text>
+                  ) : null}
+                </>
+              ) : null}
+
+              {intent === 'income' || intent === 'expense' ? (
+                <>
+                  <SegmentedControl<MonthlySign>
+                    variant="inset"
+                    fullWidth
+                    options={MONTHLY_SIGN_OPTIONS}
+                    value={monthlySign}
+                    onChange={changeMonthlySign}
+                  />
+                  <ScenarioAmount
+                    label={intent === 'income' ? 'Cambio mensual' : 'Gasto mensual'}
+                    suggestedMax={Math.max(
+                      100000,
+                      intent === 'income' ? totals.income : totals.expenses + totals.debt,
+                    )}
+                    value={
+                      intent === 'income'
+                        ? Math.abs(draft.extraMonthlyIncome)
+                        : Math.abs(draft.extraMonthlyExpense)
+                    }
+                    onChange={(value) =>
+                      intent === 'income'
+                        ? update({
+                            extraMonthlyIncome: monthlySign === 'sub' ? -value : value,
+                            extraMonthlyExpense: 0,
+                          })
+                        : update({
+                            extraMonthlyExpense: monthlySign === 'sub' ? -value : value,
+                            extraMonthlyIncome: 0,
+                          })
+                    }
+                  />
+                  <ScenarioDateField
+                    label="Desde cuándo"
+                    value={draft.extraMonthlyStartISO ?? todayISO}
+                    today={todayISO}
+                    minISO={todayISO}
+                    onChange={(dateISO) => {
+                      if (duration !== 'indefinido') {
+                        update({
+                          extraMonthlyStartISO: dateISO,
+                          extraMonthlyEndISO: addDaysISO(
+                            addMonthsISO(dateISO, Number(duration)),
+                            -1,
+                          ),
+                        })
+                      } else {
+                        update({ extraMonthlyStartISO: dateISO })
+                      }
+                    }}
+                  />
+                  <ScenarioSelect<Duration>
+                    icon="clock"
+                    title="Duración"
+                    options={DURATION_OPTIONS}
+                    value={duration}
+                    onChange={setMonthlyDuration}
+                  />
+                  {monthlySign === 'add' ? (
+                    <Button
+                      title="Sugerir monto para no bajar del piso"
+                      variant="secondary"
+                      onPress={() => suggestMonthly(intent)}
+                    />
+                  ) : null}
+                </>
+              ) : null}
+
+              {intent === 'debt' ? (
+                <>
+                  <DebtPicker
+                    debts={activeDebts}
+                    selectedId={selectedDebtId}
+                    onSelect={(debtId) => {
+                      setSelectedDebtId(debtId)
+                      update({ extraDebtTargetId: debtId })
+                    }}
+                  />
                   <SegmentedControl
                     variant="inset"
                     fullWidth
-                    options={GOAL_OPTIONS}
-                    value={debtMonths}
-                    onChange={(months) => {
-                      setDebtMonths(months)
-                      suggestDebt(months)
+                    options={[
+                      { value: 'amount', label: 'Definir abono' },
+                      { value: 'goal', label: 'Elegir plazo' },
+                    ]}
+                    value={debtMode}
+                    onChange={(mode) => {
+                      setDebtMode(mode)
+                      setSavedNotice(null)
+                      if (mode === 'goal') suggestDebt(debtMonths)
                     }}
                   />
-                </>
-              )}
-              {showDebtOneTime ? (
-                <MoneyInput
-                  label="Abono único hoy (opcional)"
-                  value={draft.extraDebtOneTimePayment ?? 0}
-                  onChangeValue={(value) =>
-                    update({ extraDebtOneTimePayment: value > 0 ? value : undefined })
-                  }
-                  hint="Reduce el saldo hoy; el resto de la proyección se ajusta."
-                />
-              ) : (
-                <Button
-                  title="Añadir abono único"
-                  leftIcon={
-                    <Icon
-                      name="plus"
-                      layout={{ width: 18, height: 18 }}
-                      style={{ tintColor: colors.primary }}
+                  {debtMode === 'amount' ? (
+                    <ScenarioAmount
+                      label="Abono mensual"
+                      value={draft.extraDebtMonthlyPayment}
+                      onChange={(value) => update({ extraDebtMonthlyPayment: value })}
+                      suggestedMax={Math.max(100000, totals.debt * 2)}
                     />
-                  }
-                  variant="ghost"
-                  onPress={() => setShowDebtOneTime(true)}
-                />
-              )}
-            </>
-          ) : null}
-
-          {intent === 'adjust-rule' ? (
-            <>
-              <ScenarioSelect
-                title={selectedRule?.title ?? 'Movimiento'}
-                icon="repeat"
-                detail={selectedRule ? describeRuleSchedule(selectedRule) : 'Seleccionar'}
-                options={adjustableRules.map((rule) => ({
-                  value: rule.id,
-                  label: rule.title,
-                  detail: formatCOP(rule.amount),
-                }))}
-                value={selectedRuleId ?? ''}
-                onChange={(id) => {
-                  const rule = adjustableRules.find((r) => r.id === id)
-                  if (rule) selectRule(rule)
-                }}
-              />
-              <SegmentedControl<RuleMode>
-                variant="inset"
-                fullWidth
-                value={ruleMode}
-                options={RULE_MODE_OPTIONS}
-                onChange={changeRuleMode}
-              />
-              {ruleMode === 'reduce' && selectedRuleId !== null ? (
-                <View
-                  layout={{
-                    flexDirection: 'row',
-                    gap: spacing.sm,
-                    padding: spacing.lg,
-                    alignItems: 'center',
-                  }}
-                  style={{ background: colors.surfaceContainerLow, cornerRadius: spacing.lg }}
-                >
-                  <View layout={{ flex: 1, gap: spacing.xs }}>
-                    <Text {...body}>Antes</Text>
-                    <View layout={{ minHeight: 44, justifyContent: 'center' }}>
-                      <Text {...typography.headlineMd} color={colors.onSurface}>
-                        {formatCOP(selectedRule?.amount ?? 0)}
-                      </Text>
-                    </View>
-                  </View>
-                  <Icon
-                    name="arrowRight"
-                    layout={{ width: 20, height: 20 }}
-                    style={{ tintColor: colors.onSurfaceVariant }}
-                  />
-                  <View layout={{ flex: 1, gap: spacing.xs }}>
-                    <Text {...body}>Nuevo monto</Text>
-                    {editingReduction ? (
-                      <MoneyInput
-                        autoFocus
-                        inline
-                        hideClear
-                        accessibilityLabel="Nuevo monto"
-                        value={draft.ruleAdjustments?.[selectedRuleId]?.amount ?? 0}
-                        onChangeValue={(value) =>
-                          applyRuleAdjustment(selectedRuleId, { amount: value })
-                        }
-                      />
-                    ) : (
-                      <Button
-                        accessibilityLabel={`Editar nuevo monto, ${formatCOP(draft.ruleAdjustments?.[selectedRuleId]?.amount ?? 0)}`}
-                        layout={{
-                          paddingHorizontal: 0,
-                          justifyContent: 'flex-start',
-                          gap: spacing.xs,
+                  ) : (
+                    <>
+                      <Text {...body}>Meses para saldar la deuda</Text>
+                      <SegmentedControl
+                        variant="inset"
+                        fullWidth
+                        options={GOAL_OPTIONS}
+                        value={debtMonths}
+                        onChange={(months) => {
+                          setDebtMonths(months)
+                          suggestDebt(months)
                         }}
-                        variant="ghost"
-                        leftIcon={
-                          <Text
-                            {...typography.headlineMd}
-                            layout={{ flexShrink: 1 }}
-                            color={colors.primary}
-                          >
-                            {formatCOP(draft.ruleAdjustments?.[selectedRuleId]?.amount ?? 0)}
-                          </Text>
-                        }
-                        rightIcon={
-                          <Icon
-                            name="edit"
-                            layout={{ width: 15, height: 15 }}
-                            style={{ tintColor: colors.primary }}
-                          />
-                        }
-                        onPress={() => setEditingReduction(true)}
                       />
-                    )}
-                  </View>
-                </View>
-              ) : null}
-              {ruleMode === 'end' && selectedRuleId !== null ? (
-                <ScenarioDateField
-                  label="Última fecha del movimiento"
-                  value={draft.ruleAdjustments?.[selectedRuleId]?.endDateISO ?? todayISO}
-                  today={todayISO}
-                  minISO={todayISO}
-                  onChange={(dateISO) =>
-                    applyRuleAdjustment(selectedRuleId, { endDateISO: dateISO })
-                  }
-                />
-              ) : null}
-            </>
-          ) : null}
-
-          {intent === 'financing' && financing ? (
-            <>
-              <View>
-                <ScenarioRow
-                  icon="shoppingBag"
-                  title="Compra"
-                  detail={formatCOP(financing.principal)}
-                  expanded={financeEdit === 'purchase'}
-                  onPress={() => setFinanceEdit(financeEdit === 'purchase' ? null : 'purchase')}
-                />
-                {financeEdit === 'purchase' ? (
-                  <View layout={{ gap: spacing.sm }}>
+                    </>
+                  )}
+                  {showDebtOneTime ? (
                     <MoneyInput
-                      label="Monto financiado"
-                      value={financing.principal}
-                      onChangeValue={(principal) =>
-                        update({ newDebt: { ...financing, principal } })
+                      label="Abono único hoy (opcional)"
+                      value={draft.extraDebtOneTimePayment ?? 0}
+                      onChangeValue={(value) =>
+                        update({ extraDebtOneTimePayment: value > 0 ? value : undefined })
+                      }
+                      hint="Reduce el saldo hoy; el resto de la proyección se ajusta."
+                    />
+                  ) : (
+                    <Button
+                      title="Añadir abono único"
+                      leftIcon={
+                        <Icon
+                          name="plus"
+                          layout={{ width: 18, height: 18 }}
+                          style={{ tintColor: colors.primary }}
+                        />
+                      }
+                      variant="ghost"
+                      onPress={() => setShowDebtOneTime(true)}
+                    />
+                  )}
+                </>
+              ) : null}
+
+              {intent === 'adjust-rule' ? (
+                <>
+                  <ScenarioSelect
+                    title={selectedRule?.title ?? 'Movimiento'}
+                    icon="repeat"
+                    detail={selectedRule ? describeRuleSchedule(selectedRule) : 'Seleccionar'}
+                    options={adjustableRules.map((rule) => ({
+                      value: rule.id,
+                      label: rule.title,
+                      detail: formatCOP(rule.amount),
+                    }))}
+                    value={selectedRuleId ?? ''}
+                    onChange={(id) => {
+                      const rule = adjustableRules.find((r) => r.id === id)
+                      if (rule) selectRule(rule)
+                    }}
+                  />
+                  <SegmentedControl<RuleMode>
+                    variant="inset"
+                    fullWidth
+                    value={ruleMode}
+                    options={RULE_MODE_OPTIONS}
+                    onChange={changeRuleMode}
+                  />
+                  {ruleMode === 'reduce' && selectedRuleId !== null ? (
+                    <View
+                      layout={{
+                        flexDirection: 'row',
+                        gap: spacing.sm,
+                        padding: spacing.lg,
+                        alignItems: 'center',
+                      }}
+                      style={{ background: colors.surfaceContainerLow, cornerRadius: spacing.lg }}
+                    >
+                      <View layout={{ flex: 1, gap: spacing.xs }}>
+                        <Text {...body}>Antes</Text>
+                        <View layout={{ minHeight: 44, justifyContent: 'center' }}>
+                          <Text {...typography.headlineMd} color={colors.onSurface}>
+                            {formatCOP(selectedRule?.amount ?? 0)}
+                          </Text>
+                        </View>
+                      </View>
+                      <Icon
+                        name="arrowRight"
+                        layout={{ width: 20, height: 20 }}
+                        style={{ tintColor: colors.onSurfaceVariant }}
+                      />
+                      <View layout={{ flex: 1, gap: spacing.xs }}>
+                        <Text {...body}>Nuevo monto</Text>
+                        {editingReduction ? (
+                          <MoneyInput
+                            autoFocus
+                            inline
+                            hideClear
+                            accessibilityLabel="Nuevo monto"
+                            value={draft.ruleAdjustments?.[selectedRuleId]?.amount ?? 0}
+                            onChangeValue={(value) =>
+                              applyRuleAdjustment(selectedRuleId, { amount: value })
+                            }
+                          />
+                        ) : (
+                          <Button
+                            accessibilityLabel={`Editar nuevo monto, ${formatCOP(draft.ruleAdjustments?.[selectedRuleId]?.amount ?? 0)}`}
+                            layout={{
+                              paddingHorizontal: 0,
+                              justifyContent: 'flex-start',
+                              gap: spacing.xs,
+                            }}
+                            variant="ghost"
+                            leftIcon={
+                              <Text
+                                {...typography.headlineMd}
+                                layout={{ flexShrink: 1 }}
+                                color={colors.primary}
+                              >
+                                {formatCOP(draft.ruleAdjustments?.[selectedRuleId]?.amount ?? 0)}
+                              </Text>
+                            }
+                            rightIcon={
+                              <Icon
+                                name="edit"
+                                layout={{ width: 15, height: 15 }}
+                                style={{ tintColor: colors.primary }}
+                              />
+                            }
+                            onPress={() => setEditingReduction(true)}
+                          />
+                        )}
+                      </View>
+                    </View>
+                  ) : null}
+                  {ruleMode === 'end' && selectedRuleId !== null ? (
+                    <ScenarioDateField
+                      label="Última fecha del movimiento"
+                      value={draft.ruleAdjustments?.[selectedRuleId]?.endDateISO ?? todayISO}
+                      today={todayISO}
+                      minISO={todayISO}
+                      onChange={(dateISO) =>
+                        applyRuleAdjustment(selectedRuleId, { endDateISO: dateISO })
                       }
                     />
-                    <TextField
-                      label="Nombre"
-                      value={financing.name}
-                      onChangeText={(name) => update({ newDebt: { ...financing, name } })}
+                  ) : null}
+                </>
+              ) : null}
+
+              {intent === 'financing' && financing ? (
+                <>
+                  <View>
+                    <ScenarioRow
+                      icon="shoppingBag"
+                      title="Compra"
+                      detail={formatCOP(financing.principal)}
+                      expanded={financeEdit === 'purchase'}
+                      onPress={() => setFinanceEdit(financeEdit === 'purchase' ? null : 'purchase')}
+                    />
+                    {financeEdit === 'purchase' ? (
+                      <View layout={{ gap: spacing.sm }}>
+                        <MoneyInput
+                          label="Monto financiado"
+                          value={financing.principal}
+                          onChangeValue={(principal) =>
+                            update({ newDebt: { ...financing, principal } })
+                          }
+                        />
+                        <TextField
+                          label="Nombre"
+                          value={financing.name}
+                          onChangeText={(name) => update({ newDebt: { ...financing, name } })}
+                        />
+                      </View>
+                    ) : null}
+                    <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+                    <ScenarioRow
+                      icon="percent"
+                      title="Tasa efectiva anual"
+                      detail={`${Number((financing.annualRateEA * 100).toFixed(3))} %`}
+                      expanded={financeEdit === 'rate'}
+                      onPress={() => setFinanceEdit(financeEdit === 'rate' ? null : 'rate')}
+                    />
+                    {financeEdit === 'rate' ? (
+                      <TextField
+                        label="Tasa E.A. (%)"
+                        value={
+                          newDebtRateText ??
+                          String(Math.round((draft.newDebt?.annualRateEA ?? 0.24) * 1000) / 10)
+                        }
+                        keyboardType="decimal"
+                        onBeforeTextChange={(edit) =>
+                          sanitizeDecimalInput(edit.text, edit.proposedText)
+                        }
+                        onChangeText={(text) => {
+                          setNewDebtRateText(text)
+                          const parsed = Number(text.replace(',', '.'))
+                          const rate = Number.isFinite(parsed)
+                            ? Math.min(100, Math.max(0, parsed)) / 100
+                            : 0
+                          update({ newDebt: { ...financing, annualRateEA: rate } })
+                        }}
+                      />
+                    ) : null}
+                    <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+                    <ScenarioDateField
+                      label="Inicio"
+                      value={financing.startDateISO}
+                      today={todayISO}
+                      minISO={todayISO}
+                      onChange={(startDateISO) =>
+                        update({ newDebt: { ...financing, startDateISO } })
+                      }
                     />
                   </View>
-                ) : null}
-                <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
-                <ScenarioRow
-                  icon="percent"
-                  title="Tasa efectiva anual"
-                  detail={`${Number((financing.annualRateEA * 100).toFixed(3))} %`}
-                  expanded={financeEdit === 'rate'}
-                  onPress={() => setFinanceEdit(financeEdit === 'rate' ? null : 'rate')}
-                />
-                {financeEdit === 'rate' ? (
-                  <TextField
-                    label="Tasa E.A. (%)"
-                    value={
-                      newDebtRateText ??
-                      String(Math.round((draft.newDebt?.annualRateEA ?? 0.24) * 1000) / 10)
+                  <Text {...typography.labelLg} color={colors.onSurface}>
+                    Plazo en meses
+                  </Text>
+                  <SegmentedControl<DebtMonths>
+                    variant="inset"
+                    fullWidth
+                    options={TERM_OPTIONS}
+                    value={String(financing.termMonths) as DebtMonths}
+                    onChange={(value) =>
+                      update({ newDebt: { ...financing, termMonths: Number(value) } })
                     }
-                    keyboardType="decimal"
-                    onBeforeTextChange={(edit) =>
-                      sanitizeDecimalInput(edit.text, edit.proposedText)
+                  />
+                </>
+              ) : null}
+
+              {intent === 'income-delay' ? (
+                <>
+                  <ScenarioSelect
+                    icon="wallet"
+                    title={
+                      incomeRules.find((r) => r.id === selectedIncomeRuleId)?.title ?? 'Ingreso'
                     }
-                    onChangeText={(text) => {
-                      setNewDebtRateText(text)
-                      const parsed = Number(text.replace(',', '.'))
-                      const rate = Number.isFinite(parsed)
-                        ? Math.min(100, Math.max(0, parsed)) / 100
-                        : 0
-                      update({ newDebt: { ...financing, annualRateEA: rate } })
+                    detail={
+                      delayedEvent
+                        ? `${formatSpanishDate(delayedEvent.scheduledDateISO, 'short')} · ${formatCOP(delayedEvent.amount)}`
+                        : 'Seleccionar'
+                    }
+                    value={delayedEvent?.key ?? ''}
+                    options={pendingIncome.map((event) => ({
+                      value: event.key,
+                      label: event.title,
+                      detail: `${formatSpanishDate(event.scheduledDateISO)} · ${formatCOP(event.amount)}`,
+                    }))}
+                    onChange={(key) => {
+                      const event = pendingIncome.find((e) => e.key === key)
+                      if (!event?.ruleId) return
+                      setSelectedIncomeRuleId(event.ruleId)
+                      setDelayDateISO(event.originalDateISO)
+                      update({
+                        incomeDelay: {
+                          ruleId: event.ruleId,
+                          originalDateISO: event.originalDateISO,
+                          delayDays: Number(delayOption),
+                        },
+                      })
                     }}
                   />
-                ) : null}
-                <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
-                <ScenarioDateField
-                  label="Inicio"
-                  value={financing.startDateISO}
-                  today={todayISO}
-                  minISO={todayISO}
-                  onChange={(startDateISO) => update({ newDebt: { ...financing, startDateISO } })}
-                />
-              </View>
-              <Text {...typography.labelLg} color={colors.onSurface}>
-                Plazo en meses
-              </Text>
-              <SegmentedControl<DebtMonths>
-                variant="inset"
-                fullWidth
-                options={TERM_OPTIONS}
-                value={String(financing.termMonths) as DebtMonths}
-                onChange={(value) =>
-                  update({ newDebt: { ...financing, termMonths: Number(value) } })
-                }
-              />
-            </>
-          ) : null}
-
-          {intent === 'income-delay' ? (
-            <>
-              <ScenarioSelect
-                icon="wallet"
-                title={incomeRules.find((r) => r.id === selectedIncomeRuleId)?.title ?? 'Ingreso'}
-                detail={
-                  delayedEvent
-                    ? `${formatSpanishDate(delayedEvent.scheduledDateISO, 'short')} · ${formatCOP(delayedEvent.amount)}`
-                    : 'Seleccionar'
-                }
-                value={delayedEvent?.key ?? ''}
-                options={pendingIncome.map((event) => ({
-                  value: event.key,
-                  label: event.title,
-                  detail: `${formatSpanishDate(event.scheduledDateISO)} · ${formatCOP(event.amount)}`,
-                }))}
-                onChange={(key) => {
-                  const event = pendingIncome.find((e) => e.key === key)
-                  if (!event?.ruleId) return
-                  setSelectedIncomeRuleId(event.ruleId)
-                  setDelayDateISO(event.originalDateISO)
-                  update({
-                    incomeDelay: {
-                      ruleId: event.ruleId,
-                      originalDateISO: event.originalDateISO,
-                      delayDays: Number(delayOption),
-                    },
-                  })
-                }}
-              />
-              <SegmentedControl<DelayOption>
-                variant="inset"
-                fullWidth
-                options={DELAY_OPTIONS}
-                value={delayOption}
-                onChange={setDelay}
-              />
-            </>
-          ) : null}
-          {(intent === 'income-delay' || intent === 'financing') &&
-          !preview.error &&
-          !projection.error ? (
-            <ScenarioFootnote
-              intent={intent}
-              state={state}
-              base={projection}
-              scenario={preview}
-              patch={debouncedDraft}
-              insight={insight}
-              todayISO={todayISO}
-            />
-          ) : null}
-          {intent === 'custom' ? (
-            <CustomChanges
-              draft={draft}
-              update={update}
-              today={todayISO}
-              hasDebts={activeDebts.length > 0}
-            />
-          ) : null}
-
-          {beyondHorizon ? (
-            <Card variant="warning" padding={spacing.md} layout={{ gap: spacing.sm }}>
-              <Text
-                color={colors.onSurface}
-                fontSize={typography.bodySm.fontSize}
-                lineHeight={typography.bodySm.lineHeight}
-              >
-                Hay una fecha fuera del periodo proyectado.
-              </Text>
-              {horizonDays === 90 ? (
-                <Button
-                  title="Ver a 12 meses"
-                  variant="secondary"
-                  size="sm"
-                  onPress={() => setHorizonDays(365)}
+                  <SegmentedControl<DelayOption>
+                    variant="inset"
+                    fullWidth
+                    options={DELAY_OPTIONS}
+                    value={delayOption}
+                    onChange={setDelay}
+                  />
+                </>
+              ) : null}
+              {(intent === 'income-delay' || intent === 'financing') &&
+              !preview.error &&
+              !projection.error ? (
+                <ScenarioFootnote
+                  intent={intent}
+                  state={state}
+                  base={projection}
+                  scenario={preview}
+                  patch={debouncedDraft}
+                  insight={insight}
+                  todayISO={todayISO}
                 />
               ) : null}
-            </Card>
-          ) : null}
+              {intent === 'custom' ? (
+                <CustomChanges
+                  draft={draft}
+                  update={update}
+                  today={todayISO}
+                  hasDebts={activeDebts.length > 0}
+                />
+              ) : null}
 
-          {editingActive ? (
-            <Button title="Quitar escenario" variant="ghost" onPress={clearAndClose} />
-          ) : null}
-        </>
+              {beyondHorizon ? (
+                <Card variant="warning" padding={spacing.md} layout={{ gap: spacing.sm }}>
+                  <Text
+                    color={colors.onSurface}
+                    fontSize={typography.bodySm.fontSize}
+                    lineHeight={typography.bodySm.lineHeight}
+                  >
+                    Hay una fecha fuera del periodo proyectado.
+                  </Text>
+                  {horizonDays === 90 ? (
+                    <Button
+                      title="Ver a 12 meses"
+                      variant="secondary"
+                      size="sm"
+                      onPress={() => setHorizonDays(365)}
+                    />
+                  ) : null}
+                </Card>
+              ) : null}
+
+              {editingActive ? (
+                <Button title="Quitar escenario" variant="ghost" onPress={clearAndClose} />
+              ) : null}
+            </>
+          }
+        />
       )}
     </SheetFormLayout>
   )

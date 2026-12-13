@@ -6,11 +6,14 @@ import { useTheme } from '../../theme/tokens'
 export function ConnectedSurface({
   backdropColor,
   children,
+  detached = false,
 }: {
   backdropColor: string
   children: ReactNode
+  detached?: boolean
 }) {
   const { colors, radii, spacing } = useTheme()
+  if (detached) return children
   const radius = radii.xl + spacing.xs
   const inset = spacing.lg + spacing.xs
   return (

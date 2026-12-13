@@ -3,6 +3,7 @@ import { Image, Text, View } from 'nitro-ui-renderer'
 import { useEffect, useState } from 'react'
 import { Icon, type IconName } from '../../assets/icons'
 import { Button, SheetFormLayout } from '../../components/ui'
+import { useAdaptiveLayout } from '../../components/ui/Adaptive'
 import type { VehicleDocumentKind } from '../../domain/types'
 import { VEHICLE_DOCUMENT_META } from '../../domain/vehicleDocuments'
 import type {
@@ -27,6 +28,8 @@ export function VehicleDocumentViewerSheet() {
     useNavigation<StackNavigationProp<PlanStackParamList, 'VehicleDocumentViewerSheet'>>()
   const route = useRoute<ScreenRouteProp<PlanStackParamList, 'VehicleDocumentViewerSheet'>>()
   const vehicle = useActiveVehicle()
+  const { adaptive, usableHeight } = useAdaptiveLayout()
+  const previewHeight = adaptive ? Math.max(180, Math.min(680, usableHeight - 180)) : 420
   const { setVehicleDocument } = useFinancialActions()
   const { colors, radii, spacing, typography } = useTheme()
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -82,6 +85,7 @@ export function VehicleDocumentViewerSheet() {
 
   return (
     <SheetFormLayout
+      wide
       title={meta.label}
       onClose={() => navigation.goBack()}
       footer={
@@ -105,7 +109,7 @@ export function VehicleDocumentViewerSheet() {
         <Image
           image={imageState.image}
           resizeMode="contain"
-          layout={{ width: '100%', height: 420 }}
+          layout={{ width: '100%', height: previewHeight }}
         />
       ) : imageState.status === 'missing' ? (
         <Text
@@ -120,7 +124,7 @@ export function VehicleDocumentViewerSheet() {
         <View
           layout={{
             width: '100%',
-            height: 420,
+            height: previewHeight,
             alignItems: 'center',
             justifyContent: 'center',
           }}

@@ -6,11 +6,31 @@ import {
   pagerIndexForOffset,
   paydayChoiceForDays,
   perfilTabIndex,
+  profilePanels,
   resolvePagerTarget,
   rubberBandOffset,
   shouldBeginTabSwipe,
   tabFromRouteParam,
 } from '../perfilTabs'
+
+describe('profilePanels', () => {
+  test('reserves only the menu and symmetric gutters before calculating the pager width', () => {
+    expect(profilePanels(360, false)).toEqual({ panelWidth: 360, menuWidth: 0, gutter: 0 })
+    expect(profilePanels(800, true)).toEqual({ panelWidth: 480, menuWidth: 320, gutter: 0 })
+    expect(profilePanels(1280, true)).toEqual({ panelWidth: 760, menuWidth: 360, gutter: 80 })
+  })
+  test('keeps the same selected page after rotating or collapsing the side panel', () => {
+    for (const [width, split] of [
+      [800, true],
+      [360, false],
+      [1280, true],
+      [740, false],
+    ] as const) {
+      const { panelWidth } = profilePanels(width, split)
+      expect(pagerIndexForOffset(-2 * panelWidth, panelWidth, 3)).toBe(2)
+    }
+  })
+})
 
 describe('tabFromRouteParam', () => {
   test('opens General for missing or unknown params', () => {

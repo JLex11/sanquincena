@@ -3,6 +3,7 @@ import { Text, View } from 'nitro-ui-renderer'
 import { useCallback, useLayoutEffect, useState } from 'react'
 import { Icon } from '../../assets/icons'
 import { Button, EmptyStateCard } from '../../components/ui'
+import { AdaptiveListDetail, useAdaptiveLayout } from '../../components/ui/Adaptive'
 import { movementIcon } from '../../components/ui/TabSurface'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { frequencyLabel } from '../../domain/frequency'
@@ -29,6 +30,7 @@ import {
   MovementPage,
   MovementRow,
 } from '../movements/MovementPresentation'
+import { LineaTemporalScreen } from './LineaTemporalScreen'
 
 export interface MovimientoDetalleScreenProps {
   navigation?: StackNavigationProp<TimelineStackParamList, 'MovimientoDetalle'>
@@ -71,6 +73,45 @@ export function MovimientoDetalleScreen({
   const route = propRoute ?? hookRoute
 
   const { occurrenceKey } = route.params
+  const { supportsTwoPanes } = useAdaptiveLayout()
+  const stack = navigation.getState()
+  const origin = stack.routes[stack.routes.findIndex((item) => item.key === route.key) - 1]
+  const select = useCallback(
+    (key: string) => navigation.setParams({ occurrenceKey: key }),
+    [navigation],
+  )
+  const detail = (
+    <MovementDetail
+      key={occurrenceKey}
+      occurrenceKey={occurrenceKey}
+      navigation={navigation}
+      standalone={origin?.name !== 'LineaTemporalHome'}
+    />
+  )
+  if (origin?.name !== 'LineaTemporalHome') return detail
+  // NitroUI's NavigationRoute keeps params as the union of all routes, even after narrowing name.
+  const timeline = origin as ScreenRouteProp<TimelineStackParamList, 'LineaTemporalHome'>
+  return (
+    <AdaptiveListDetail
+      focusDetail
+      enabled={supportsTwoPanes}
+      list={
+        <LineaTemporalScreen route={timeline} onSelectEvent={select} selectedKey={occurrenceKey} />
+      }
+      detail={detail}
+    />
+  )
+}
+
+function MovementDetail({
+  navigation,
+  occurrenceKey,
+  standalone,
+}: {
+  navigation: StackNavigationProp<TimelineStackParamList, 'MovimientoDetalle'>
+  occurrenceKey: string
+  standalone: boolean
+}) {
   const { colors, spacing, typography } = useTheme()
   const [operationError, setOperationError] = useState<string | undefined>()
   const state = useFinancialState()
@@ -423,6 +464,7 @@ export function MovimientoDetalleScreen({
     <MovementPage
       title="Movimiento"
       onBack={onBack}
+      standalone={standalone}
       hero={
         <>
           <SharedElement id={`event-${occurrenceKey}`}>
