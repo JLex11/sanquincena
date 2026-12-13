@@ -104,6 +104,7 @@ export function MovementAmount({
         </Text>
       </View>
       <Text
+        layout={{ alignSelf: 'stretch' }}
         textAlign="center"
         color={color}
         font={fonts.tabularBold}
