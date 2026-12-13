@@ -165,6 +165,7 @@ export function FloatingPill({
 }
 
 export interface FloatingIconButtonProps {
+  surface?: boolean
   icon: IconName
   accessibilityLabel: string
   accessibilityIdentifier?: string
@@ -174,6 +175,7 @@ export interface FloatingIconButtonProps {
 }
 
 export function FloatingIconButton({
+  surface,
   icon,
   accessibilityLabel,
   accessibilityIdentifier,
@@ -187,6 +189,7 @@ export function FloatingIconButton({
       onPress={onPress}
       accessibilityLabel={accessibilityLabel}
       accessibilityIdentifier={accessibilityIdentifier}
+      surface={surface}
       disabled={disabled}
       layout={{ width: FLOATING_HEADER_BAR_HEIGHT }}
     >
@@ -462,13 +465,15 @@ function ProfileMenuHeaderRow({ profileName, index, onPress }: ProfileMenuHeader
 }
 
 interface FloatingHeaderFadeProps {
+  tint?: string
   /** Height of the atmospheric veil, usually computed from the safe-area inset. */
   height: number
 }
 
 /** Top gradient veil that lets scrolled content glide behind the status bar. */
-function FloatingHeaderFade({ height }: FloatingHeaderFadeProps) {
+function FloatingHeaderFade({ height, tint }: FloatingHeaderFadeProps) {
   const { colors } = useTheme()
+  const base = tint ?? colors.background
   return (
     <View
       isUserInteractionEnabled={false}
@@ -482,8 +487,8 @@ function FloatingHeaderFade({ height }: FloatingHeaderFadeProps) {
       style={{
         background: {
           type: 'linear-gradient',
-          colors: [`${colors.background}FA`, `${colors.background}D8`, `${colors.background}00`],
-          locations: [0, 0.56, 1],
+          colors: tint ? [base, base, `${base}00`] : [`${base}FA`, `${base}D8`, `${base}00`],
+          locations: [0, tint ? 0.82 : 0.56, 1],
           start: { x: 0.5, y: 0 },
           end: { x: 0.5, y: 1 },
         },
@@ -630,6 +635,8 @@ function AnimatedUnseenDot({ visible, pulseValue }: AnimatedUnseenDotProps) {
 }
 
 export interface FloatingHeaderProps {
+  /** Six-digit background of a full-width colored header. */
+  backdropColor?: string
   title: string
   /** Actions at the top-left, rendered after the sidebar button when shown. */
   leftContent?: ReactNode
@@ -643,6 +650,7 @@ export interface FloatingHeaderProps {
 }
 
 export function FloatingHeader({
+  backdropColor,
   title,
   leftContent,
   rightContent,
@@ -776,7 +784,7 @@ export function FloatingHeader({
   return (
     <>
       {/* Top atmospheric fade so scrolled content glides behind status bar & floating pills */}
-      <FloatingHeaderFade height={fadeHeight} />
+      <FloatingHeaderFade height={fadeHeight} tint={backdropColor} />
 
       {/* Sidebar button and any left actions (top-left) */}
       {hasSidebarButton || leftContent ? (
@@ -800,6 +808,7 @@ export function FloatingHeader({
             >
               <FloatingIconButton
                 icon="menu"
+                surface={backdropColor === undefined}
                 accessibilityLabel={sidebarButtonLabel}
                 onPress={() => sidebar?.openSidebar()}
               />

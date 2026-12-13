@@ -1,14 +1,16 @@
 import { useNavigation } from 'nitro-ui-navigation'
 import { Text, View } from 'nitro-ui-renderer'
-import { Badge, Button, Card, EnteringView, ProgressBar } from '../../components/ui'
+import { Icon } from '../../assets/icons'
+import { Button, ProgressBar } from '../../components/ui'
+import { useAccessibility } from '../../components/ui/useAccessibility'
+import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
+import type { MovementRule } from '../../domain/types'
 import type { VehicleSavingsItem, VehicleSavingsPlan } from '../../domain/vehicles'
-import type {
-  PlanStackParamList,
-  RootStackParamList,
-  StackNavigationProp,
-} from '../../navigation/types'
+import type { PlanStackParamList, StackNavigationProp } from '../../navigation/types'
+import { useFinancialState } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
+import { VEHICLE_KIND_ICONS } from './motoIcons'
 
 export function MotoAmount({
   label,
@@ -41,237 +43,250 @@ export function MotoAmount({
   )
 }
 
-function SavingsDue({ item }: { item: VehicleSavingsItem }) {
+function SavingsDue({ item, payday }: { item: VehicleSavingsItem; payday: string }) {
   const navigation = useNavigation<StackNavigationProp<PlanStackParamList, 'MiMotoHome'>>()
-  const root = useNavigation<StackNavigationProp<RootStackParamList>>()
-  const { colors, spacing, typography } = useTheme()
-  const occurrenceKey = `${item.ruleId}:${item.occurrenceDateISO}`
-  const ready = item.remaining === 0
+  const { colors, spacing, typography, fonts, radii } = useTheme()
+  const open = () => navigation.navigate('MotoDetalleSheet', { ruleId: item.ruleId })
+  const { viewRef, gestureRecognizers } = usePressFeedback({
+    onPress: open,
+    enabled: true,
+    pressedScale: 0.985,
+  })
   const urgent = item.immediate > 0
-  const linked = item.goalId !== undefined
-  const progress = item.amount > 0 ? Math.min(1, item.saved / item.amount) : 1
-  const showPay = item.daysUntil <= 0 || ready
-  const configure = () =>
-    navigation.navigate('MotoAhorroSheet', { mode: 'configure', ruleId: item.ruleId })
+  const ready = item.remaining === 0
+  const accent = item.overdue ? colors.error : urgent ? colors.onWarningContainer : colors.primary
+  const date = formatSpanishDate(item.dueDateISO, 'short').toLowerCase()
+  const due = item.overdue
+    ? `Venció el ${date}`
+    : item.daysUntil === 0
+      ? 'Vence hoy'
+      : item.daysUntil === 1
+        ? 'Vence mañana'
+        : `Vence el ${date}`
+  const amount = item.immediate || item.nextContribution
+  const contribution = ready ? 'Dinero listo' : amount === 0 ? 'Aporte cubierto' : formatCOP(amount)
+  const when = urgent ? 'hoy' : `el ${payday}`
+  const progress = item.amount > 0 ? item.saved / item.amount : 1
+  const saved = `${formatCOP(item.saved)} de ${formatCOP(item.amount)} ahorrados`
+  const status = item.goalId ? saved : `Sin meta · ${formatCOP(item.amount)} por pagar`
+  useAccessibility(
+    viewRef,
+    `${item.title}. ${due}. ${contribution}${amount > 0 ? ` ${when}` : ''}. ${status}. Ver detalle`,
+    'button',
+    true,
+    false,
+    open,
+  )
   return (
-    <Card
-      variant={item.overdue ? 'error' : 'surface'}
-      padding={spacing.lg}
-      layout={{ gap: spacing.sm }}
-    >
-      <MotoAmount label={item.title} amount={item.amount} strong />
-      <Text
-        color={item.overdue ? colors.onErrorContainer : colors.onSurfaceVariant}
-        {...typography.bodySm}
+    <View>
+      <View
+        ref={viewRef}
+        gestureRecognizers={gestureRecognizers}
+        isUserInteractionEnabled
+        layout={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          paddingVertical: spacing.lg,
+          gap: spacing.md,
+        }}
       >
-        {`${item.overdue ? 'Venció' : 'Pago'} · ${formatSpanishDate(item.dueDateISO)}`}
-      </Text>
-      <Text color={colors.onSurfaceVariant} {...typography.bodySm}>
-        {`Tener listo el ${formatSpanishDate(item.targetDateISO)}`}
-      </Text>
-      {item.overdue || ready || urgent || !linked ? (
-        <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs }}>
-          {item.overdue ? <Badge tone="error" label="Vencido" size="sm" /> : null}
-          {ready ? (
-            <Badge tone="primary" label="Dinero listo" size="sm" />
-          ) : urgent ? (
-            <Badge tone="warning" label="Completar hoy" size="sm" />
-          ) : null}
-          {!linked ? <Badge tone="neutral" label="Sin meta" size="sm" /> : null}
+        <View
+          layout={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}
+          style={{
+            background: item.overdue
+              ? colors.errorContainer
+              : urgent
+                ? colors.warningContainer
+                : colors.primaryContainer,
+            cornerRadius: radii.full,
+          }}
+        >
+          <Icon
+            name={VEHICLE_KIND_ICONS[item.expenseKind ?? 'otro']}
+            resizeMode="contain"
+            layout={{ width: 20, height: 20 }}
+            style={{ tintColor: accent }}
+          />
         </View>
-      ) : null}
-      {linked ? (
-        <>
-          <ProgressBar value={progress} />
-          <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
-            {`${formatCOP(item.saved)} reservados · ${Math.floor(progress * 100)} %`}
-          </Text>
-        </>
-      ) : null}
-      {!ready ? (
-        <>
-          <Text {...typography.bodyMd} color={colors.onSurface}>
-            {`Faltan ${formatCOP(item.remaining)} · ${item.paydaysRemaining} ${item.paydaysRemaining === 1 ? 'cobro' : 'cobros'}`}
-          </Text>
-          {!urgent ? (
-            <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
-              {item.nextContribution > 0
-                ? `En el próximo cobro · ${formatCOP(item.nextContribution)}`
-                : 'Aporte de hoy cubierto'}
+        <View layout={{ flex: 1, gap: spacing.xs }}>
+          <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
+            <Text
+              {...typography.titleMd}
+              color={colors.onSurface}
+              layout={{ flex: 1 }}
+              numberOfLines={2}
+            >
+              {item.title}
             </Text>
-          ) : null}
-        </>
-      ) : null}
-      <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs }}>
-        {showPay ? (
-          <Button
-            title="Marcar como pagado"
-            accessibilityLabel={`Marcar ${item.title} como pagado`}
-            size="sm"
-            variant="primary"
-            onPress={() =>
-              root.navigate('MarcarPagoSheet', {
-                occurrenceKey,
-                fallbackTitle: item.title,
-                fallbackAmount: item.amount,
-                fallbackDateISO: item.dueDateISO,
-              })
-            }
+            <Text
+              {...(amount > 0 && contribution.length <= 10
+                ? typography.titleLg
+                : typography.titleMd)}
+              font={amount > 0 ? fonts.tabularBold : undefined}
+              color={accent}
+              layout={{ maxWidth: '60%' }}
+            >
+              {contribution}
+            </Text>
+          </View>
+          <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
+            <Text
+              {...typography.bodySm}
+              color={item.overdue ? colors.error : colors.onSurfaceVariant}
+              layout={{ flex: 1 }}
+            >
+              {due}
+            </Text>
+            {amount > 0 ? (
+              <Text {...typography.bodySm} color={accent}>
+                {when}
+              </Text>
+            ) : null}
+          </View>
+          <ProgressBar
+            value={progress}
+            tone={item.overdue ? 'error' : urgent ? 'warning' : 'primary'}
+            layout={{ marginTop: spacing.xxs, marginBottom: spacing.xxs }}
           />
-        ) : null}
-        {!ready ? (
-          <Button
-            title={linked ? 'Aportar' : 'Crear meta'}
-            accessibilityLabel={`${linked ? 'Aportar a' : 'Crear meta para'} ${item.title}`}
-            size="sm"
-            variant={showPay ? 'ghost' : 'secondary'}
-            onPress={
-              linked
-                ? () =>
-                    navigation.navigate('MotoAhorroSheet', {
-                      mode: 'contribute',
-                      ruleId: item.ruleId,
-                    })
-                : configure
-            }
-          />
-        ) : null}
-        {!item.overdue ? (
-          <Button
-            title="Ver detalle"
-            accessibilityLabel={`Ver detalle de ${item.title}`}
-            size="sm"
-            variant="ghost"
-            onPress={() => navigation.navigate('MovimientoDetalle', { occurrenceKey })}
-          />
-        ) : null}
-        {linked ? (
-          <Button
-            title="Editar meta"
-            accessibilityLabel={`Editar meta de ${item.title}`}
-            size="sm"
-            variant="ghost"
-            onPress={configure}
-          />
-        ) : null}
+          <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+            {status}
+          </Text>
+        </View>
+        <Icon
+          name="arrow"
+          resizeMode="contain"
+          layout={{ width: 16, height: 16 }}
+          style={{ tintColor: colors.onSurfaceVariant }}
+        />
       </View>
-    </Card>
+      <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+    </View>
   )
 }
 
-export function MotoSavingsCards({ plan }: { plan: VehicleSavingsPlan }) {
+function CalendarLink() {
   const navigation = useNavigation<StackNavigationProp<PlanStackParamList, 'MiMotoHome'>>()
-  const root = useNavigation<StackNavigationProp<RootStackParamList>>()
-  const { colors, spacing, typography, fonts } = useTheme()
-  if (plan.items.length === 0)
-    return (
-      <Card layout={{ gap: spacing.sm }}>
-        <Text color={colors.onSurface} {...typography.titleLg}>
-          Sin pagos programados
-        </Text>
-        <Text color={colors.onSurfaceVariant} {...typography.bodyMd}>
-          Agrega un documento o un mantenimiento con fecha para calcular cuánto apartar en cada
-          cobro.
+  const { colors, spacing, typography } = useTheme()
+  const open = () => navigation.navigate('MotoCalendarioSheet')
+  const { viewRef, gestureRecognizers } = usePressFeedback({
+    onPress: open,
+    enabled: true,
+    pressedScale: 0.985,
+  })
+  useAccessibility(viewRef, 'Calendario de pagos', 'button', true, false, open)
+  return (
+    <View
+      ref={viewRef}
+      gestureRecognizers={gestureRecognizers}
+      isUserInteractionEnabled
+      layout={{ flexDirection: 'row', alignItems: 'center', minHeight: 58, gap: spacing.md }}
+    >
+      <Icon
+        name="calendar"
+        resizeMode="contain"
+        layout={{ width: 20, height: 20 }}
+        style={{ tintColor: colors.primary }}
+      />
+      <Text {...typography.titleMd} color={colors.onSurface} layout={{ flex: 1 }}>
+        Calendario de pagos
+      </Text>
+      <Icon
+        name="arrow"
+        resizeMode="contain"
+        layout={{ width: 16, height: 16 }}
+        style={{ tintColor: colors.onSurfaceVariant }}
+      />
+    </View>
+  )
+}
+
+function PaidMaintenance({ rules }: { rules: readonly MovementRule[] }) {
+  const navigation = useNavigation<StackNavigationProp<PlanStackParamList, 'MiMotoHome'>>()
+  const { paidOccurrenceKeys, paidOccurrenceSnapshots } = useFinancialState()
+  const { colors, spacing, typography } = useTheme()
+  const paid = rules.filter(
+    (rule) =>
+      rule.vehicleExpenseKind === 'mantenimiento' &&
+      rule.frequency === 'once' &&
+      paidOccurrenceKeys[`${rule.id}:${rule.startDateISO}`] === true,
+  )
+  if (!paid.length) return null
+  return (
+    <View layout={{ gap: spacing.md, paddingTop: spacing.lg }}>
+      <Text {...typography.headlineMd} color={colors.onSurface}>
+        Mantenimientos pagados
+      </Text>
+      {paid.map((rule) => (
+        <View key={rule.id} layout={{ gap: spacing.xs }}>
+          <MotoAmount
+            label={rule.title}
+            amount={Math.abs(
+              paidOccurrenceSnapshots?.[`${rule.id}:${rule.startDateISO}`]?.amount ?? rule.amount,
+            )}
+          />
+          <Button
+            title="Programar el siguiente"
+            variant="secondary"
+            accessibilityLabel={`Programar el siguiente mantenimiento de ${rule.title}`}
+            onPress={() =>
+              navigation.navigate('MotoGastoSheet', {
+                presetId: 'mantenimiento',
+                scheduled: true,
+                title: rule.title,
+                amount: rule.amount,
+                ...(rule.savingsLeadDays !== undefined
+                  ? { savingsLeadDays: rule.savingsLeadDays }
+                  : {}),
+              })
+            }
+          />
+        </View>
+      ))}
+    </View>
+  )
+}
+
+export function MotoSavingsCards({
+  plan,
+  rules,
+}: {
+  plan: VehicleSavingsPlan
+  rules: readonly MovementRule[]
+}) {
+  const navigation = useNavigation<StackNavigationProp<PlanStackParamList, 'MiMotoHome'>>()
+  const { colors, spacing, typography } = useTheme()
+  const payday = formatSpanishDate(plan.nextPaydayISO, 'short').toLowerCase()
+  return (
+    <View>
+      <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 50 }}>
+        <Text {...typography.headlineMd} color={colors.onSurface} layout={{ flex: 1 }}>
+          Vencimientos
         </Text>
         <Button
-          title="Programar un gasto"
-          variant="secondary"
+          variant="ghost"
+          title="Añadir gasto"
+          layout={{ paddingHorizontal: 0, minHeight: 44 }}
+          leftIcon={
+            <Icon
+              name="plus"
+              resizeMode="contain"
+              layout={{ width: 14, height: 14 }}
+              style={{ tintColor: colors.primary }}
+            />
+          }
           onPress={() => navigation.navigate('MotoGastoSheet', {})}
         />
-      </Card>
-    )
-  const urgent = plan.immediate > 0
-  const ready = plan.items.every((item) => item.remaining === 0)
-  const amount = urgent ? plan.immediate : plan.nextContribution
-  const items = plan.items.filter((item) => (urgent ? item.immediate : item.nextContribution) > 0)
-  const unlinked = plan.items.some((item) => !item.goalId)
-  const canContribute = items.some((item) => item.goalId !== undefined)
-  const payday = formatSpanishDate(plan.nextPaydayISO)
-  return (
-    <>
-      <EnteringView>
-        <Card
-          variant={urgent ? 'warning' : 'surface'}
-          padding={spacing.lg}
-          layout={{ gap: spacing.sm }}
-        >
-          <Text {...typography.titleLg} color={colors.onSurface}>
-            {urgent
-              ? 'Necesitas completar hoy'
-              : ready
-                ? 'Dinero listo'
-                : amount === 0
-                  ? 'Aporte de hoy cubierto'
-                  : 'Tu próximo aporte'}
-          </Text>
-          {amount > 0 ? (
-            <Text {...typography.headlineLg} font={fonts.tabularBold} color={colors.onSurface}>
-              {formatCOP(amount)}
-            </Text>
-          ) : null}
-          <Text {...typography.bodyMd} color={colors.onSurfaceVariant}>
-            {urgent
-              ? 'No quedan cobros antes de la fecha objetivo de estos pagos.'
-              : ready
-                ? 'Ya tienes lo necesario para tus próximos pagos. Regístralos cuando los hagas.'
-                : amount > 0
-                  ? `Para el ${payday}`
-                  : 'Tu ahorro se actualizará en el siguiente cobro.'}
-          </Text>
-          {items.map((item) => (
-            <MotoAmount
-              key={item.ruleId}
-              label={item.title}
-              amount={urgent ? item.immediate : item.nextContribution}
-            />
-          ))}
-          {urgent && plan.nextContribution > 0 ? (
-            <MotoAmount
-              label={`Próximo aporte · ${payday}`}
-              amount={plan.nextContribution}
-              strong
-            />
-          ) : null}
-          {unlinked ? (
-            <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
-              Los gastos sin meta se calculan sin ahorro previo. Vincula una meta para poder
-              aportar.
-            </Text>
-          ) : null}
-          {plan.estimated ? (
-            <Button
-              title="Cobro estimado · Configurar días"
-              variant="secondary"
-              onPress={() => root.navigate('DiasPagoSheet')}
-            />
-          ) : null}
-          <Button
-            title="Ver cálculo"
-            variant="ghost"
-            onPress={() => navigation.navigate('MotoAhorroSheet', { mode: 'calculation' })}
-          />
-          {canContribute ? (
-            <Button
-              title={urgent ? 'Completar ahorro' : 'Apartar dinero'}
-              variant="primary"
-              onPress={() => navigation.navigate('MotoAhorroSheet', { mode: 'contribute' })}
-            />
-          ) : null}
-          {unlinked ? (
-            <Button
-              title="Configurar metas de ahorro"
-              variant={canContribute ? 'secondary' : 'primary'}
-              onPress={() => navigation.navigate('MotoAhorroSheet', { mode: 'configure' })}
-            />
-          ) : null}
-        </Card>
-      </EnteringView>
-      <Text color={colors.onSurface} {...typography.titleLg}>
-        Vencimientos y ahorro
-      </Text>
+      </View>
       {plan.items.map((item) => (
-        <SavingsDue item={item} key={item.ruleId} />
+        <SavingsDue key={item.ruleId} item={item} payday={payday} />
       ))}
-    </>
+      {plan.items.length === 0 ? (
+        <Text {...typography.bodyMd} color={colors.onSurfaceVariant}>
+          Aún no hay vencimientos pendientes.
+        </Text>
+      ) : null}
+      <CalendarLink />
+      <PaidMaintenance rules={rules} />
+    </View>
   )
 }

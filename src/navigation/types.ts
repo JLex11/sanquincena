@@ -121,6 +121,8 @@ export type PlanStackParamList = {
   EditarPisoSheet: undefined
   MetasHome: undefined
   MiMotoHome: undefined
+  MotoDetalleSheet: { ruleId: string }
+  MotoCalendarioSheet: undefined
   MotoFormSheet: undefined
   MotoGastoSheet:
     | {

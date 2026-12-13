@@ -1,13 +1,14 @@
 import { useNavigation } from 'nitro-ui-navigation'
 import { Text, View } from 'nitro-ui-renderer'
-import type { ReactNode } from 'react'
-import { Icon, type IconName } from '../../assets/icons'
-import { Button, Card } from '../../components/ui'
-import { formatSpanishDate } from '../../domain/format'
+import type { IconName } from '../../assets/icons'
+import { daysBetweenISO, formatSpanishDate } from '../../domain/format'
 import type { Vehicle, VehicleDocumentKind } from '../../domain/types'
 import { VEHICLE_DOCUMENT_KINDS, VEHICLE_DOCUMENT_META } from '../../domain/vehicleDocuments'
+import type { VehicleDue } from '../../domain/vehicles'
 import type { PlanStackParamList, StackNavigationProp } from '../../navigation/types'
+import { useTodayISO } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
+import { MotoDivider, MotoListRow, MotoSectionTitle } from './MotoListRow'
 import { useVehiclePhotoImageState } from './useVehiclePhotoImage'
 
 export const VEHICLE_DOCUMENT_ICONS: Record<VehicleDocumentKind, IconName> = {
@@ -20,108 +21,131 @@ export const VEHICLE_DOCUMENT_ICONS: Record<VehicleDocumentKind, IconName> = {
 function VehicleDocumentRow({
   vehicle,
   kind,
-  onAdd,
-  onView,
+  dueDateISO,
 }: {
   vehicle: Vehicle
   kind: VehicleDocumentKind
-  onAdd: (kind: VehicleDocumentKind) => void
-  onView: (kind: VehicleDocumentKind) => void
+  dueDateISO?: string
 }) {
-  const { colors, radii, spacing, typography } = useTheme()
-  const meta = VEHICLE_DOCUMENT_META[kind]
+  const navigation = useNavigation<StackNavigationProp<PlanStackParamList, 'MiMotoHome'>>()
   const saved = vehicle.documents?.[kind]
-  const imageState = useVehiclePhotoImageState(saved?.fileName)
-
-  let metaText: string
-  let action: ReactNode = null
-  if (saved === undefined) {
-    metaText = `${meta.detail} · Sin guardar`
-    action = <Button title="Agregar" variant="ghost" size="sm" onPress={() => onAdd(kind)} />
-  } else if (imageState.status === 'missing') {
-    metaText = 'Guardado en otro teléfono · no disponible aquí'
-    action = (
-      <Button title="Agregar de nuevo" variant="ghost" size="sm" onPress={() => onAdd(kind)} />
-    )
-  } else if (imageState.status === 'ready') {
-    metaText =
-      saved.addedAtISO !== undefined
-        ? `Guardado · ${formatSpanishDate(saved.addedAtISO, 'medium')}`
-        : 'Guardado'
-    action = <Button title="Ver" variant="ghost" size="sm" onPress={() => onView(kind)} />
-  } else {
-    metaText = 'Guardado'
-  }
-
+  const { status } = useVehiclePhotoImageState(saved?.fileName)
+  const ready = saved !== undefined && status === 'ready'
+  const missing = saved === undefined || status === 'missing'
+  const todayISO = useTodayISO()
+  let detail: string
+  if (saved === undefined) detail = 'Añadir documento'
+  else if (status === 'missing') detail = 'Archivo no disponible aquí · Añadir de nuevo'
+  else if (dueDateISO)
+    detail = `${dueDateISO < todayISO ? 'Venció' : 'Vence'} el ${formatSpanishDate(dueDateISO)}`
+  else detail = saved.addedAtISO ? `Guardado el ${formatSpanishDate(saved.addedAtISO)}` : 'Guardado'
   return (
-    <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-      <View
-        layout={{
-          width: 40,
-          height: 40,
-          flexShrink: 0,
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-        style={{ background: colors.primaryContainer, cornerRadius: radii.full }}
-      >
-        <Icon
-          name={VEHICLE_DOCUMENT_ICONS[kind]}
-          resizeMode="contain"
-          layout={{ width: 20, height: 20 }}
-          style={{ tintColor: colors.onPrimaryContainer }}
-        />
-      </View>
-      <View layout={{ flex: 1, gap: spacing.xxs }}>
-        <Text
-          color={colors.onSurface}
-          fontSize={typography.titleMd.fontSize}
-          lineHeight={typography.titleMd.lineHeight}
-          fontWeight={typography.titleMd.fontWeight}
-          numberOfLines={1}
-        >
-          {meta.label}
-        </Text>
-        <Text
-          color={colors.onSurfaceVariant}
-          fontSize={typography.bodySm.fontSize}
-          lineHeight={typography.bodySm.lineHeight}
-        >
-          {metaText}
-        </Text>
-      </View>
-      {action}
-    </View>
+    <>
+      <MotoListRow
+        icon={VEHICLE_DOCUMENT_ICONS[kind]}
+        title={kind === 'tecno' ? 'Técnico-mecánica' : VEHICLE_DOCUMENT_META[kind].label}
+        detail={detail}
+        action={ready ? 'Ver' : undefined}
+        indicator={missing ? 'plus' : 'arrow'}
+        onPress={
+          ready
+            ? () => navigation.navigate('VehicleDocumentViewerSheet', { kind })
+            : missing
+              ? () => navigation.navigate('VehicleDocumentCaptureSheet', { kind })
+              : undefined
+        }
+      />
+      <MotoDivider />
+    </>
   )
 }
 
-export function VehicleDocumentsCard({ vehicle }: { vehicle: Vehicle }) {
+function licenseStatus(todayISO: string, expiryISO: string) {
+  const days = daysBetweenISO(todayISO, expiryISO)
+  const date = formatSpanishDate(expiryISO)
+  if (days === 0) return 'Vence hoy'
+  if (days < 0) return `Venció el ${date}`
+  return `${date} · ${days === 1 ? 'Mañana' : `En ${days} días`}`
+}
+
+export function VehicleDocumentsCard({
+  vehicle,
+  documentDues,
+}: {
+  vehicle: Vehicle
+  documentDues: readonly VehicleDue[]
+}) {
   const navigation = useNavigation<StackNavigationProp<PlanStackParamList, 'MiMotoHome'>>()
   const { colors, spacing, typography } = useTheme()
-
+  const todayISO = useTodayISO()
+  const saved = VEHICLE_DOCUMENT_KINDS.filter(
+    (kind) => vehicle.documents?.[kind] !== undefined,
+  ).length
+  const fields: [string, string | undefined][] = [
+    ['Placa', vehicle.plate],
+    ['Marca', vehicle.brand],
+    ['Modelo', vehicle.model],
+    ['Año', vehicle.year?.toString()],
+    ['Cilindraje', vehicle.engineCc !== undefined ? `${vehicle.engineCc} cc` : undefined],
+    ['Color', vehicle.color],
+    [
+      'Kilometraje',
+      vehicle.currentKm !== undefined
+        ? `${Math.round(vehicle.currentKm).toLocaleString('es-CO')} km`
+        : undefined,
+    ],
+    [
+      'Fecha de compra',
+      vehicle.purchaseDateISO ? formatSpanishDate(vehicle.purchaseDateISO) : undefined,
+    ],
+    [
+      'Licencia',
+      vehicle.licenseExpiryISO ? licenseStatus(todayISO, vehicle.licenseExpiryISO) : undefined,
+    ],
+  ]
   return (
-    <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.md }}>
-      <Text
-        color={colors.onSurface}
-        fontSize={typography.titleLg.fontSize}
-        lineHeight={typography.titleLg.lineHeight}
-        fontWeight={typography.titleLg.fontWeight}
-      >
-        Documentos
-      </Text>
+    <View layout={{ gap: spacing.md }}>
+      <MotoSectionTitle
+        title="Documentos"
+        label={`${saved} de ${VEHICLE_DOCUMENT_KINDS.length} guardados`}
+      />
       {VEHICLE_DOCUMENT_KINDS.map((kind) => (
         <VehicleDocumentRow
           key={kind}
           vehicle={vehicle}
           kind={kind}
-          onAdd={(documentKind) =>
-            navigation.navigate('VehicleDocumentCaptureSheet', { kind: documentKind })
-          }
-          onView={(documentKind) =>
-            navigation.navigate('VehicleDocumentViewerSheet', { kind: documentKind })
+          dueDateISO={
+            kind === 'licencia'
+              ? vehicle.licenseExpiryISO
+              : documentDues.find((due) => due.expenseKind === kind)?.dueDateISO
           }
         />
       ))}
-    </Card>
+      <MotoSectionTitle
+        title="Datos de la moto"
+        label="Editar ficha"
+        onPress={() => navigation.navigate('MotoFormSheet')}
+      />
+      {fields.every(([, value]) => !value) ? (
+        <Text {...typography.bodyMd} color={colors.onSurfaceVariant}>
+          Edita la ficha para completar los datos de tu moto.
+        </Text>
+      ) : null}
+      {fields.map(([label, value]) =>
+        value ? (
+          <View
+            key={label}
+            layout={{ flexDirection: 'row', gap: spacing.sm, alignItems: 'center', minHeight: 30 }}
+          >
+            <Text {...typography.bodyMd} color={colors.onSurfaceVariant} layout={{ flex: 1 }}>
+              {label}
+            </Text>
+            <Text {...typography.labelLg} color={colors.onSurface} layout={{ maxWidth: '65%' }}>
+              {value}
+            </Text>
+          </View>
+        ) : null,
+      )}
+    </View>
   )
 }

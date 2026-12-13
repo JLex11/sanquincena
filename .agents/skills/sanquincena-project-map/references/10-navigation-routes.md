@@ -52,6 +52,8 @@
 | Plan  | `SimularAbonoSheet`        | `screens/debts/SimularAbonoSheet.tsx`               | `{ debtId: string }`                                                          | Lista y detalle de deuda.                                                                                                                      |
 | Plan  | `MetasHome`                | `screens/plan/MetasScreen.tsx`                      | —                                                                             | `PlanScreen` → Metas.                                                                                                                          |
 | Plan | `MiMotoHome` | `screens/vehicle/MiMotoScreen.tsx` | — | Plan → Mi moto. |
+| Plan | `MotoCalendarioSheet` | `screens/vehicle/MotoCalendarioSheet.tsx` | — | Ahorro → Calendario de pagos. |
+| Plan | `MotoDetalleSheet` | `screens/vehicle/MotoDetalleSheet.tsx` | `{ ruleId: string }` | Ahorro o calendario → detalle, aportes y pagos. |
 | Plan | `MotoFormSheet` | `screens/vehicle/MotoFormSheet.tsx` | hoja modal | Mi moto → registrar/editar la moto. |
 | Plan | `MotoGastoSheet` | `screens/vehicle/MotoGastoSheet.tsx` | `{ presetId?, scheduled?, title?, amount?, savingsLeadDays? }`, hoja modal | Mi moto → añadir gasto o programar el siguiente mantenimiento. |
 | Plan | `MotoAhorroSheet` | `screens/vehicle/MotoAhorroSheet.tsx` | `{ mode: 'configure' ⎮ 'contribute' ⎮ 'calculation', ruleId? }`, hoja modal | Mi moto → vincular metas, distribuir aportes o consultar el cálculo. |

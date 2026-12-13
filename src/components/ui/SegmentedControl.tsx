@@ -24,7 +24,7 @@ export interface SegmentedControlProps<T extends string> {
   value: T
   onChange: (value: T) => void
   fullWidth?: boolean
-  variant?: 'pill' | 'inset'
+  variant?: 'pill' | 'inset' | 'tonal'
   layout?: LayoutProps
   style?: ViewStyleProps
 }
@@ -34,6 +34,7 @@ interface SegmentItemProps<T extends string> {
   selected: boolean
   fullWidth: boolean
   inset: boolean
+  tonal: boolean
   /** Paints the selected surface. Off when a sliding indicator covers the track. */
   standalone: boolean
   onSelect: (value: T) => void
@@ -47,11 +48,12 @@ function SegmentItem<T extends string>({
   selected,
   fullWidth,
   inset,
+  tonal,
   standalone,
   onSelect,
 }: SegmentItemProps<T>) {
-  const { colors, isDark, radii, spacing, typography } = useTheme()
-  const label = inset ? typography.bodyMd : typography.labelMd
+  const { colors, isDark, radii, spacing, typography, fontScale } = useTheme()
+  const label = inset || (tonal && fontScale <= 1.1) ? typography.bodyMd : typography.labelMd
   const onSelectRef = useRef(onSelect)
   const valueRef = useRef(option.value)
   onSelectRef.current = onSelect
@@ -92,8 +94,8 @@ function SegmentItem<T extends string>({
         gap: spacing.xs,
         alignItems: 'center',
         justifyContent: 'center',
-        minHeight: inset ? 48 : 38,
-        paddingHorizontal: inset ? spacing.xs : spacing.md,
+        minHeight: inset ? 48 : tonal ? 44 : 38,
+        paddingHorizontal: tonal ? 0 : inset ? spacing.xs : spacing.md,
         paddingVertical: 6,
       }}
       style={{
@@ -133,12 +135,14 @@ function SegmentItem<T extends string>({
         />
       ) : null}
       <Text
-        color={selected ? (inset ? colors.primary : colors.onSurface) : colors.onSurfaceVariant}
+        color={
+          selected ? (inset || tonal ? colors.primary : colors.onSurface) : colors.onSurfaceVariant
+        }
         fontSize={label.fontSize}
         lineHeight={label.lineHeight}
         fontWeight={selected ? 'semibold' : label.fontWeight}
-        layout={inset && fullWidth ? { flex: 1 } : undefined}
-        textAlign={inset ? 'center' : undefined}
+        layout={(inset || tonal) && fullWidth ? { flex: 1 } : undefined}
+        textAlign={inset || tonal ? 'center' : undefined}
         numberOfLines={1}
       >
         {option.label}
@@ -158,6 +162,7 @@ export function SegmentedControl<T extends string>({
 }: SegmentedControlProps<T>) {
   const { colors, fontScale, isDark, motion, radii, spacing } = useTheme()
   const inset = variant === 'inset'
+  const tonal = variant === 'tonal'
   const rowRef = useRef<ViewRef | null>(null)
   const indicatorRef = useRef<ViewRef | null>(null)
   const [indicatorWidth, setIndicatorWidth] = useState(0)
@@ -242,9 +247,11 @@ export function SegmentedControl<T extends string>({
       layout={{
         flexDirection: 'row',
         alignItems: 'center',
-        ...(inset
-          ? { paddingHorizontal: spacing.xs }
-          : { padding: TRACK_PADDING, ...hairlineBorderLayout(1) }),
+        ...(tonal
+          ? { padding: spacing.xs }
+          : inset
+            ? { paddingHorizontal: spacing.xs }
+            : { padding: TRACK_PADDING, ...hairlineBorderLayout(1) }),
         gap: spacing.xs,
         ...(fullWidth ? { width: '100%' } : { alignSelf: 'flex-start' }),
         ...layout,
@@ -252,7 +259,7 @@ export function SegmentedControl<T extends string>({
       style={{
         background: inset ? colors.surfaceContainerLow : colors.surfaceContainer,
         cornerRadius: inset ? radii.md + spacing.xxs : radii.full,
-        ...(inset ? {} : hairlineBorderStyle(colors)),
+        ...(inset || tonal ? {} : hairlineBorderStyle(colors)),
         ...style,
       }}
     >
@@ -279,7 +286,7 @@ export function SegmentedControl<T extends string>({
               ...(inset ? hairlineBorderLayout() : {}),
             }}
             style={{
-              background: inset && isDark ? colors.surfaceContainerHigh : colors.surface,
+              background: (inset || tonal) && isDark ? colors.surfaceContainerHigh : colors.surface,
               cornerRadius: inset ? radii.md : radii.full,
               ...(inset ? hairlineBorderStyle(colors) : {}),
               ...(indicatorShadow ? { boxShadow: indicatorShadow } : {}),
@@ -293,6 +300,7 @@ export function SegmentedControl<T extends string>({
             selected={option.value === value}
             fullWidth={fullWidth}
             inset={inset}
+            tonal={tonal}
             standalone={!sliding || (inset && indicatorWidth <= 0)}
             onSelect={handleSelect}
           />

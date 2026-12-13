@@ -152,6 +152,7 @@ export interface TypographyScale {
 }
 
 export const typography = {
+  displayXl: { fontSize: 46, lineHeight: 52, fontWeight: 'bold' },
   displayLg: { fontSize: 36, lineHeight: 42, fontWeight: 'bold' },
   displayLgMobile: { fontSize: 30, lineHeight: 36, fontWeight: 'bold' },
   headlineLg: { fontSize: 22, lineHeight: 28, fontWeight: 'semibold' },

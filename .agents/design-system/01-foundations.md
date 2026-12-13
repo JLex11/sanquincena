@@ -112,6 +112,7 @@ Aclaraciones (correcciones a la deriva histórica):
 
 | Token | Tamaño / línea | Peso | Uso |
 | --- | --- | --- | --- |
+| `displayXl` | 46 / 52 | bold | Aporte principal de Mi moto cuando el importe es corto |
 | `displayLg` | 36 / 42 | bold | Saldo héroe; máximo uno por pantalla |
 | `displayLgMobile` | 30 / 36 | bold | Monto principal en detalle |
 | `headlineLg` | 22 / 28 | semibold | Título de vista excepcional |

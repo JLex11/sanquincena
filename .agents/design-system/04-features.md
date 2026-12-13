@@ -138,21 +138,18 @@ Cómo leer: **DEUDA** = la feature diverge del sistema y queda registrada tal cu
 
 | Bloque | Forma verificada (`MiMotoScreen.tsx`) |
 |---|---|
-| Cabecera | `FloatingHeader` «Mi moto»; contenido con `getFloatingHeaderContentOffset(insets.top)`, `paddingHorizontal: pageMargin`, `gap: lg` |
-| Ficha | Foto o avatar de 64, nombre, placa, datos secundarios y edición en una tarjeta compacta. |
-| Tu próximo aporte | `MotoSavingsCards` destaca primero el faltante inmediato o la suma por próximo cobro. `MotoAhorroSheet` muestra el cálculo, configura metas por obligación y confirma los aportes. |
-| Vencimientos y ahorro | Una tarjeta por gasto con pago, fecha objetivo, progreso del bolsillo, faltante y acciones. «Dinero listo» sigue pendiente de pago. |
-| Próximos pagos | Doce barras con texto accesible, selector de mes y detalle de cobertura. Incluye documentos y mantenimientos programados. |
-| Presupuesto mensual | Estimados habituales separados del costo promedio, que también prorratea gastos recurrentes. |
-| Gasto real | Card `surface`: «Este mes» / «Últimos 12 meses» etiqueta–valor con monto tabularBold, y **barra por tipo de gasto** (track 96 fijo `KIND_TRACK_WIDTH`, `surfaceContainer` full, relleno `primary` proporcional, monto tabularBold a la derecha) |
-| Documentos | `VehicleDocumentCaptureSheet` y `VehicleDocumentViewerSheet` conservan las cuatro filas de documentos después del gasto real. |
-| Gastos de tu moto | Lista de cards `surface` presionables (icono 40 por tipo `VEHICLE_KIND_ICONS`: SOAT/seguro `shield`, tecno/mantenimiento `wrench`, impuesto/parqueadero `receipt`, gasolina `fuel`, otro `calendar`) → `MovimientoFormSheet` |
-| Cierre | Confirmación en dos toques para archivar (texto `bodySm` + `destructiveGhost` «Toca otra vez para archivar», timeout 4 s) y CTA fijada abajo «Añadir gasto de la moto» |
-| Vacío | Sí usa `EmptyStateCard` («Registra tu moto», icono `moto` 24) — contraste con comprobantes (§5) |
+| Cabecera | `FloatingHeader` con `backdropColor`. La foto o el icono, el nombre y la placa con el año abren la edición de la ficha. |
+| Aporte | `MotoAporte` prioriza el faltante de hoy sobre el próximo cobro. En Gastos y Documentos se compacta y permite volver a Ahorro. |
+| Secciones | `SegmentedControl` tonal sobre una superficie de esquinas superiores redondeadas. La cabecera se prolonga detrás de las curvas. |
+| Ahorro | `MotoSavingsCards` muestra filas con cuota, fecha y progreso. Cada fila abre `MotoDetalleSheet` con acciones de ahorro, edición y pago. Los mantenimientos pagados se pueden volver a programar. |
+| Calendario | `MotoCalendarioSheet` incluye doce barras seleccionables, selector accesible, cobertura mensual y acceso a cada vencimiento activo. |
+| Gastos | `MotoGastos` muestra el gasto real por categoría del mes, el total de 12 meses, presupuesto, promedio y administración de reglas. |
+| Documentos | `VehicleDocumentsCard` reúne cuatro documentos, datos de la moto y edición. Confirmación en dos toques para archivar durante 4 s. |
+| Vacío | `EmptyStateCard` permite registrar la primera moto. |
 
 ### Primitivas y tokens
 
-`Card`, `Button`, `Badge`, `EmptyStateCard`, `FloatingHeader`, `EnteringView`; `primaryContainer`/`onPrimaryContainer` para avatar y píldora de placa; montos siempre `tabularBold` + `formatCOP`.
+Usa `primaryContainer` o `warningContainer` para el fondo superior. El importe principal usa `tabularBold` y adapta el tamaño a la longitud y la escala de texto. El desplazamiento reserva `getFloatingBottomContentOffset` para la barra inferior.
 
 ### Widget de pantalla de inicio «Mi moto» (Android)
 
@@ -169,9 +166,6 @@ Gemelo visual del widget «Hoy»: reutiliza `sq_widget_bg`, `sq_widget_extra_bg`
 Zonas: raíz → deep link `moto` (ficha) · héroe → `mark_paid` a `MarcarPagoSheet` si venció o `moto:due:<occurrenceKey>` a `MovimientoDetalle` · celda → `moto:doc:<tipo>` (visor) o `moto:add:<tipo>` (captura) · segundo vencimiento → su detalle. **Excepción de privacidad:** a diferencia de Hoy, este widget no respeta `hideAmounts` (decisión de producto: placa y montos siempre visibles).
 
 ### Excepciones y deuda
-
-- **DEUDA vs regla tabular:** la placa usa `tabularBold` + `monoMd` en un texto que **no es un monto** (la regla del sistema reserva tabular a cifras comparables). Se mantiene porque la placa se compara carácter a carácter; no extender a otros identificadores.
-- **DEUDA:** la barra de gasto-por-tipo reimplementa un track+relleno existiendo `ProgressBar` (`ui/ProgressBar.tsx`: `outlineVariant` + tonos primary/warning/error, ancho completo). La de aquí es de ancho fijo 96 junto a etiqueta y monto; `ProgressBar` no cubre ese hueco sin cambiar su contrato.
 - **DEUDA de offsets:** el scroll usa `paddingBottom: spacing.xl` en vez de `getFloatingBottomContentOffset` (ese helper ni siquiera se importa aquí). La CTA fijada sí eleva su barra manualmente: `paddingBottom: insets.bottom + TAB_BAR_HEIGHT + spacing.sm` sobre fondo `background` (el comentario del código reconoce que replica la aritmética del offset flotante). Al tocar tab bar o FAB, revisar esta pantalla primero.
 - **Sidebar:** `MiMotoHome` **no está** en `SIDEBAR_DESTINATIONS` ni en `SIDEBAR_GESTURE_ROUTES` (`sidebarDestinations.ts`): solo 6 rutas arman el gesto y MiMoto no es una. Se entra desde Plan. No añadirla a la lista sin revisar el gesto.
 
@@ -316,7 +310,7 @@ Con `scenarioOverlay`, `ProjectionChart` destaca la simulación con trazo contin
 |---|---|---|---|
 | `ProjectionChart` | Plan, Resumen, WhatIf | `Canvas` (TGFX): línea real `primary` 2.5 round, línea simulada `outline` punteada [5,4], área con **`LinearGradient` vertical** `primary29 → primary00`, grid 25/50/75 % `outlineVariant` 0.7, línea cero `error` punteada [2,4] rotulada «$0» (10 px), línea de piso `warning` 1.5 punteada [4,4] rotulada «Piso $X» compacto. Altura default 196 | **Ejes:** etiquetas X de fechas (4 si la ventana <180 días, 5 si no) y anotaciones $0/Piso; **sin etiquetas Y numéricas**. **Leyenda:** ninguna formal (real vs simulada se distingue por trazo discontinuo y color). **Scrub:** sí existe y es completo — pan para arrastrar + 16 tiras táctiles, guía vertical y puntos (vistas overlay, no Canvas), readout por callback `onScrubChange` que pinta el caller (fecha/total/simulated). **Zoom de horizonte:** interpola ventana de días y rango Y con rAF (duración `motion.surfaceEnter`, frame 0 aplicado en layout antes del paint, etiquetas X en bloques de 10 días durante el zoom) |
 | `HeroChartBackground` | Héroe de Hoy | `Canvas` decorativo absoluto a sangre de la card (sangra `spacing.xl`): onda con grid vertical al 0.1, relleno `tone1A`, línea `tone` 0.45 grosor 2, punto final 0.65 y marcador sólido; tono elegido por el caller según estado de gasto seguro | Estático por diseño: sin gestos, sin scrub ni a11y propios («los montos alrededor llevan el significado»). Tensión con la superficie limpia: es un Canvas **detrás de texto** en el héroe principal — excepción decorativa de Hoy, no patrón de fondos. Su medición reintenta con rAF y re-mide con debounce 120 ms (solo medición, no animación de la onda) |
-| Barras Mi moto | §4 | `View`s apiladas por mes (máx 44), sin Canvas | Ver §4: bespoke, con resumen accesible en texto |
+| Barras Mi moto | §4 | Doce meses, altura proporcional hasta 128 | Selección por barra o por campo de mes y resumen en texto |
 | Split bar de deuda | Detalle/lista de deudas (`RepaymentSplitBar.tsx`) | Fila `View` h6 full: capital `primary`, interés `tertiary` (`error` si la cuota no cubre interés), track `surfaceContainerHigh` `radii.full` | **Estática a propósito**: el comentario registra que antes cada barra corría su propio bucle rAF+setState y se quitó. Precedente anti-rAF a seguir |
 | `ChatBarChart` (asistente) | Tendencia en chat | Barras `View` (sin Canvas dentro del `List`, §1), alto default 132, mín 3 / cero 2, gap 2, `radii.sm`, etiqueta de mes abajo y label accesible por mes | Sin ejes |
 | `ProjectionSparkline` (asistente) | Proyección en chat | Barras `View` nativas sin gestos ni Canvas, alto ≥48 | Resumen accesible en texto (primero/último/mínimo con montos y fechas) |

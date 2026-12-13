@@ -129,7 +129,7 @@
 | Prop | Tipo / default |
 |---|---|
 | `options` | `ReadonlyArray<{ value: T; label: string; icon?: IconName }>` |
-| `variant` | `pill` por defecto. En Simulaciones, `inset` usa una pista de 48, radio 14, selección interior de 40 con borde fino y texto `primary`. |
+| `variant` | `pill` por defecto. En Simulaciones, `inset` usa una pista de 48, radio 14, selección interior de 40 con borde fino y texto `primary`. En Mi moto, `tonal` usa una pista sin borde y segmentos de al menos 44 con texto activo `primary`. |
 | `value` | `T` |
 | `onChange` | `(value: T) => void` |
 | `fullWidth` | `boolean` (default `false`) |
@@ -488,6 +488,8 @@
 - **No es interactiva**: sin `onPress` ni a11y propios. La interacción la aporta quien la envuelve (el menú de perfil vive en `FloatingHeader`).
 
 ### FloatingHeader
+
+Con `backdropColor` el degradado toma el color de seis dígitos de la cabecera y el menú se muestra sin píldora.
 
 **Uso:** header flotante de las pantallas raíz de tab y del asistente (vía `ChatHeader`). Va al final del árbol, sobre el scroll; nunca dentro de él.
 
