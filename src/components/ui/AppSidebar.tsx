@@ -184,6 +184,9 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
 
   const openRef = useRef(open)
   openRef.current = open
+  // Synchronous close latch: openRef only flips on the next render, so it
+  // cannot stop a commit and a back press that land in the same frame.
+  const closingRef = useRef(false)
   const activeRouteRef = useRef(activeRoute)
   activeRouteRef.current = activeRoute
   // Last route reported focused (not cleared on blur): transitions between
@@ -268,6 +271,7 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
   const openSidebar = useCallback(
     (options?: { haptic?: boolean }) => {
       if (openRef.current) return
+      closingRef.current = false
       // Fires at commit intent (header tap, or a drag released past the
       // threshold) before the backdrop snapshot delays the panel. A drag whose
       // ramp already landed the detent passes haptic:false so the two cues do
@@ -307,6 +311,10 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
     setMounted(true)
   }, [startBackdropCapture])
   const closeSidebar = useCallback((options?: { haptic?: boolean }) => {
+    // Predictive-back commit and the back handler can land in the same
+    // frame; only the first close owns the cue and the exit.
+    if (!openRef.current || closingRef.current) return
+    closingRef.current = true
     if (options?.haptic !== false) hapticSelection()
     backdropTokenRef.current++
     setOpen(false)
@@ -661,23 +669,36 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
         if (!openRef.current) return
         if (!predictiveActiveRef.current) {
           predictiveActiveRef.current = true
+          // Native progress is already normalized 0..1 to the commit point,
+          // so the close ladder applies without point-based tuning.
+          closeRamp.reset()
           stopSurfaceAnimators()
         }
+        closeRamp.update(progress)
         applySidebarCloseProgress(progress)
       },
       onCancelled: () => {
         if (!predictiveActiveRef.current) return
         predictiveActiveRef.current = false
+        closeRamp.reset()
         springSidebarBack()
       },
       onCommitted: () => {
+        const fromGesture = predictiveActiveRef.current
         predictiveActiveRef.current = false
         if (!openRef.current) return
-        closeSidebar()
+        // A committed gesture may skip the final frame; the ladder should
+        // detent, not fall back to the generic close selection. A hardware
+        // back press (no gesture) keeps the selection cue.
+        if (fromGesture) closeRamp.update(1)
+        const detented = closeRamp.didDetent()
+        closeRamp.reset()
+        closeSidebar({ haptic: !detented })
       },
     })
     return () => {
       predictiveActiveRef.current = false
+      closeRamp.reset()
       setSidebarBackEnabled(false)
       registerSidebarBackHandlers(null)
     }

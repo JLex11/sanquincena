@@ -19,6 +19,9 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.provider.Settings
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -355,7 +358,10 @@ class QuickAddOverlayService : Service() {
         MotionEvent.ACTION_MOVE -> {
           val dx = event.rawX - downRawX
           val dy = event.rawY - downRawY
-          if (!dragging && hypot(dx.toDouble(), dy.toDouble()) > slop) dragging = true
+          if (!dragging && hypot(dx.toDouble(), dy.toDouble()) > slop) {
+            dragging = true
+            haptic(VibrationEffect.EFFECT_TICK, 8L)
+          }
           if (dragging) {
             val nextX = (startX + dx.toInt()).coerceIn(0, (screen.x - windowSize).coerceAtLeast(0))
             val nextY = (startY + dy.toInt()).coerceIn(0, (screen.y - windowSize).coerceAtLeast(0))
@@ -369,9 +375,12 @@ class QuickAddOverlayService : Service() {
         }
         MotionEvent.ACTION_UP -> {
           if (dragging) {
+            // Confirms the drop; the bubble then snaps to the nearest edge.
+            haptic(VibrationEffect.EFFECT_CLICK, 18L)
             snapToEdge(params, screen, windowSize)
             prefs.edit().putInt("x", params.x).putInt("y", params.y).apply()
           } else {
+            haptic(VibrationEffect.EFFECT_TICK, 8L)
             view.performClick()
           }
           true
@@ -390,6 +399,29 @@ class QuickAddOverlayService : Service() {
     } catch (_: Exception) {
       // Losing the permission while the service runs must not crash the app.
       stopSelf()
+    }
+  }
+
+  /**
+   * Best-effort haptic for the overlay process: `View.performHapticFeedback`
+   * silently no-ops for CLOCK_TICK/VIRTUAL_KEY on some OEMs, so use the
+   * predefined effects directly and honor the system touch-feedback setting.
+   */
+  private fun haptic(effect: Int, fallbackMilliseconds: Long) {
+    val enabled =
+      runCatching {
+        Settings.System.getInt(contentResolver, Settings.System.HAPTIC_FEEDBACK_ENABLED, 1)
+      }.getOrDefault(1) == 1
+    if (!enabled) return
+    val vibrator = ContextCompat.getSystemService(this, Vibrator::class.java) ?: return
+    if (!vibrator.hasVibrator()) return
+    runCatching {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        vibrator.vibrate(VibrationEffect.createPredefined(effect))
+      } else {
+        @Suppress("DEPRECATION")
+        vibrator.vibrate(fallbackMilliseconds)
+      }
     }
   }
 

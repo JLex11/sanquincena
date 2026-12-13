@@ -139,6 +139,9 @@ class HybridHaptics : HybridHapticsSpec() {
       when (kind) {
         "warning" -> playPattern(longArrayOf(0, 18, 70, 18))
         "error" -> play(VibrationEffect.EFFECT_HEAVY_CLICK, 32L)
+        // Two short pulses so a result is unmistakable from the single
+        // EFFECT_CLICK that "medium" (confirm) uses on Android.
+        "success" -> playPattern(longArrayOf(0, 12, 40, 12))
         else -> play(VibrationEffect.EFFECT_CLICK, 20L)
       }
     }
