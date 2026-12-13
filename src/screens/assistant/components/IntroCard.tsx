@@ -1,5 +1,5 @@
 import { Text, View } from 'nitro-ui-renderer'
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { Icon, type IconName } from '../../../assets/icons'
 import { SegmentedControl } from '../../../components/ui'
 import { PlanLine } from '../../../components/ui/PlanSummary'
@@ -75,20 +75,20 @@ export function IntroCard({ onPick, entries, questions, onResume, todayISO, top 
         />
         <View layout={{ marginTop: spacing.sm }}>
           {options.map((item, index) => (
-            <View key={item.id}>
+            <Fragment key={item.id}>
               {index > 0 ? (
                 <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
               ) : null}
               <PlanLine icon={item.icon} title={item.label} onPress={() => onPick(item.prompt)} />
-            </View>
+            </Fragment>
           ))}
         </View>
         {entries.length > 0 ? (
-          <View layout={{ marginTop: spacing.lg }}>
+          <>
             <Text
               {...typography.titleLg}
               color={colors.onSurface}
-              layout={{ marginBottom: spacing.sm }}
+              layout={{ marginTop: spacing.lg, marginBottom: spacing.sm }}
             >
               Conversaciones recientes
             </Text>
@@ -101,7 +101,7 @@ export function IntroCard({ onPick, entries, questions, onResume, todayISO, top 
                 onPress={() => onResume(entry.id)}
               />
             ))}
-          </View>
+          </>
         ) : null}
       </ConnectedSurface>
     </View>

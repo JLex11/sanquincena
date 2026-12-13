@@ -1,5 +1,5 @@
 import { Text, View, type ViewRef } from 'nitro-ui-renderer'
-import { memo, useMemo, useRef, useState } from 'react'
+import { Fragment, memo, useMemo, useRef, useState } from 'react'
 import { Button } from '../../../../components/ui'
 import { IconTile } from '../../../../components/ui/TabSurface'
 import { useAccessibility } from '../../../../components/ui/useAccessibility'
@@ -251,10 +251,10 @@ export function DebtsAnswer({ answer, onPayDebt, debts, todayISO }: DebtsAnswerP
       {visibleRows.length > 0 ? (
         <View layout={{ gap: 0 }}>
           {visibleRows.map((row, index) => (
-            <View key={row.debtId} layout={{ gap: 0 }}>
+            <Fragment key={row.debtId}>
               {index > 0 ? <AnswerDivider /> : null}
               <DebtRow row={row} />
-            </View>
+            </Fragment>
           ))}
         </View>
       ) : null}

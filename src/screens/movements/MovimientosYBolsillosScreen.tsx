@@ -346,34 +346,37 @@ function LiquidityHero({
     onPress,
   )
   return (
-    <View ref={viewRef} gestureRecognizers={gestureRecognizers} isUserInteractionEnabled>
-      <View layout={{ alignItems: 'center', gap: spacing.xs, paddingTop: spacing.sm }}>
-        <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
-          <Text {...typography.labelLg} color={colors.onSurfaceVariant}>
-            Dinero en tus cuentas
-          </Text>
-          <Icon
-            name="edit"
-            layout={{ width: 14, height: 14 }}
-            style={{ tintColor: colors.primary }}
-          />
-        </View>
-        <Text
-          {...(length > 15
-            ? typography.headlineLg
-            : length > 12
-              ? typography.displayLgMobile
-              : length > 10
-                ? typography.displayLg
-                : typography.displayXl)}
-          color={totalLiquidity < 0 ? colors.error : colors.onSurface}
-          font={fonts.tabularBold}
-          numberOfLines={1}
-          textAlign="center"
-        >
-          {amount}
+    <View
+      ref={viewRef}
+      gestureRecognizers={gestureRecognizers}
+      isUserInteractionEnabled
+      layout={{ alignItems: 'center', gap: spacing.xs, paddingTop: spacing.sm }}
+    >
+      <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
+        <Text {...typography.labelLg} color={colors.onSurfaceVariant}>
+          Dinero en tus cuentas
         </Text>
+        <Icon
+          name="edit"
+          layout={{ width: 14, height: 14 }}
+          style={{ tintColor: colors.primary }}
+        />
       </View>
+      <Text
+        {...(length > 15
+          ? typography.headlineLg
+          : length > 12
+            ? typography.displayLgMobile
+            : length > 10
+              ? typography.displayLg
+              : typography.displayXl)}
+        color={totalLiquidity < 0 ? colors.error : colors.onSurface}
+        font={fonts.tabularBold}
+        numberOfLines={1}
+        textAlign="center"
+      >
+        {amount}
+      </Text>
     </View>
   )
 }
@@ -506,8 +509,10 @@ function MovimientosYBolsillosScreenContent({
     return items
   }, [filteredRules, state, suggestions])
 
-  const [dataSource] = useState(() =>
-    createListDataSource<MovementListTypes>({
+  // List applies the current snapshot on attachment. Seed it before that
+  // first commit so the native host never has to apply an empty list first.
+  const [dataSource] = useState(() => {
+    const source = createListDataSource<MovementListTypes>({
       isContentEqualByType: {
         section: () => false,
         rule: (oldItem, newItem) =>
@@ -515,9 +520,14 @@ function MovimientosYBolsillosScreenContent({
           (oldItem.data.rule === newItem.data.rule &&
             oldItem.data.pocketLabel === newItem.data.pocketLabel),
       },
-    }),
-  )
+    })
+    source.replaceData(listItems)
+    return source
+  })
+  const renderedItems = useRef(listItems)
   useLayoutEffect(() => {
+    if (renderedItems.current === listItems) return
+    renderedItems.current = listItems
     dataSource.replaceData(listItems, false)
   }, [dataSource, listItems])
   useEffect(() => {
@@ -720,84 +730,84 @@ function MovimientosYBolsillosScreenContent({
 
         case 'suggestions':
           return (
-            <View layout={{ paddingVertical: spacing.md, paddingHorizontal: inset }}>
-              <View layout={{ gap: spacing.sm }}>
-                <Card variant="low" padding={0}>
-                  <Button
-                    variant="ghost"
-                    fullWidth
-                    title={`${suggestions.length} ${suggestions.length === 1 ? 'patrón detectado' : 'patrones detectados'}`}
-                    accessibilityLabel={
-                      suggestions.length === 1
-                        ? `1 patrón detectado. ${recurrenceExpanded ? 'Ocultar' : 'Ver'} sugerencias`
-                        : `${suggestions.length} patrones detectados. ${recurrenceExpanded ? 'Ocultar' : 'Ver'} sugerencias`
-                    }
-                    leftIcon={
-                      <Icon
-                        name="sparkle"
-                        resizeMode="contain"
-                        layout={{ width: 16, height: 16 }}
-                        style={{ tintColor: colors.primary }}
-                      />
-                    }
-                    rightIcon={
-                      <Icon
-                        name="arrow"
-                        resizeMode="contain"
-                        layout={{ width: 14, height: 14 }}
-                        style={{
-                          tintColor: colors.onSurfaceVariant,
-                          rotate: recurrenceExpanded ? -90 : 90,
-                        }}
-                      />
-                    }
-                    onPress={() => setRecurrenceExpanded((prev) => !prev)}
-                    layout={{
-                      justifyContent: 'space-between',
-                      paddingHorizontal: spacing.md,
-                    }}
-                  />
-                </Card>
+            <View
+              layout={{ paddingVertical: spacing.md, paddingHorizontal: inset, gap: spacing.sm }}
+            >
+              <Card variant="low" padding={0}>
+                <Button
+                  variant="ghost"
+                  fullWidth
+                  title={`${suggestions.length} ${suggestions.length === 1 ? 'patrón detectado' : 'patrones detectados'}`}
+                  accessibilityLabel={
+                    suggestions.length === 1
+                      ? `1 patrón detectado. ${recurrenceExpanded ? 'Ocultar' : 'Ver'} sugerencias`
+                      : `${suggestions.length} patrones detectados. ${recurrenceExpanded ? 'Ocultar' : 'Ver'} sugerencias`
+                  }
+                  leftIcon={
+                    <Icon
+                      name="sparkle"
+                      resizeMode="contain"
+                      layout={{ width: 16, height: 16 }}
+                      style={{ tintColor: colors.primary }}
+                    />
+                  }
+                  rightIcon={
+                    <Icon
+                      name="arrow"
+                      resizeMode="contain"
+                      layout={{ width: 14, height: 14 }}
+                      style={{
+                        tintColor: colors.onSurfaceVariant,
+                        rotate: recurrenceExpanded ? -90 : 90,
+                      }}
+                    />
+                  }
+                  onPress={() => setRecurrenceExpanded((prev) => !prev)}
+                  layout={{
+                    justifyContent: 'space-between',
+                    paddingHorizontal: spacing.md,
+                  }}
+                />
+              </Card>
 
-                {recurrenceExpanded ? (
-                  <View layout={{ gap: spacing.sm }}>
-                    {suggestions.map((pattern) => (
-                      <View key={pattern.key} layout={{ gap: spacing.xs }}>
-                        <RecurrenceSuggestionRow
-                          title={pattern.title}
-                          detail={`${formatCOP(pattern.amount)} · ${recurrenceCadenceLabel(pattern.cadence)} · ${pattern.evidence.count} pagos`}
-                          actionLabel="Crear"
-                          onAction={() =>
-                            rootNavigation.navigate('MovimientoFormSheet', {
-                              draft: draftFor(pattern),
-                              recurrencePatternKey: pattern.key,
-                            })
-                          }
-                          onDismiss={() => snooze(pattern.key)}
-                          dismissLabel={`Posponer ${pattern.title} por 7 días`}
-                        />
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          title="No volver a sugerir"
-                          accessibilityLabel={`No volver a sugerir ${pattern.title}`}
-                          onPress={() => dismiss(pattern.key)}
-                          layout={{ alignSelf: 'flex-start' }}
-                        />
-                      </View>
-                    ))}
-                  </View>
-                ) : null}
-              </View>
+              {recurrenceExpanded ? (
+                <View layout={{ gap: spacing.sm }}>
+                  {suggestions.map((pattern) => (
+                    <View key={pattern.key} layout={{ gap: spacing.xs }}>
+                      <RecurrenceSuggestionRow
+                        title={pattern.title}
+                        detail={`${formatCOP(pattern.amount)} · ${recurrenceCadenceLabel(pattern.cadence)} · ${pattern.evidence.count} pagos`}
+                        actionLabel="Crear"
+                        onAction={() =>
+                          rootNavigation.navigate('MovimientoFormSheet', {
+                            draft: draftFor(pattern),
+                            recurrencePatternKey: pattern.key,
+                          })
+                        }
+                        onDismiss={() => snooze(pattern.key)}
+                        dismissLabel={`Posponer ${pattern.title} por 7 días`}
+                      />
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        title="No volver a sugerir"
+                        accessibilityLabel={`No volver a sugerir ${pattern.title}`}
+                        onPress={() => dismiss(pattern.key)}
+                        layout={{ alignSelf: 'flex-start' }}
+                      />
+                    </View>
+                  ))}
+                </View>
+              ) : null}
             </View>
           )
 
         case 'control': {
           const remaining =
-            budgets.length === 0
+            budgetOverview === null
               ? 'Define cuánto gastar por categoría'
               : `${formatCOP(budgetOverview.totalRemaining)} disponibles de ${formatCOP(budgetOverview.totalLimit)}`
-          const over = budgetOverview.overCount
+          const over = budgetOverview?.overCount ?? 0
           const subscriptionsSummary = subscriptions.length
             ? `${subscriptions.length} suscripci${subscriptions.length === 1 ? 'ón' : 'ones'} · ${formatCOP(monthlySubscriptions)}/mes`
             : 'Sin suscripciones detectadas'

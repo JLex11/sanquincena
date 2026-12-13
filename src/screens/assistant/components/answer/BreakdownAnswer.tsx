@@ -1,5 +1,5 @@
 import { Text, View, type ViewRef } from 'nitro-ui-renderer'
-import { memo, useRef, useState } from 'react'
+import { Fragment, memo, useRef, useState } from 'react'
 import { Button, SegmentedControl } from '../../../../components/ui'
 import { useAccessibility } from '../../../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../../../components/ui/usePressFeedback'
@@ -156,13 +156,12 @@ export function BreakdownAnswer({ answer, onOpenFilter }: BreakdownAnswerProps) 
       {visibleRows.length > 0 ? (
         <View layout={{ gap: 0 }}>
           {visibleRows.map((row, index) => (
-            <View
+            <Fragment
               key={`${row.label}-${row.amount}-${row.filter.period?.startISO ?? ''}-${row.filter.period?.endISO ?? ''}`}
-              layout={{ gap: 0 }}
             >
               {index > 0 ? <AnswerDivider /> : null}
               <BreakdownRow row={row} onOpenFilter={onOpenFilter} />
-            </View>
+            </Fragment>
           ))}
         </View>
       ) : null}

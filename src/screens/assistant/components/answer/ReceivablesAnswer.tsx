@@ -1,5 +1,5 @@
 import { Text, View, type ViewRef } from 'nitro-ui-renderer'
-import { memo, useRef, useState } from 'react'
+import { Fragment, memo, useRef, useState } from 'react'
 import { Button } from '../../../../components/ui'
 import { IconTile } from '../../../../components/ui/TabSurface'
 import { useAccessibility } from '../../../../components/ui/useAccessibility'
@@ -136,10 +136,10 @@ export function ReceivablesAnswer({ answer, onCollectReceivable }: ReceivablesAn
       {visibleRows.length > 0 ? (
         <View layout={{ gap: 0 }}>
           {visibleRows.map((row, index) => (
-            <View key={row.receivableId} layout={{ gap: 0 }}>
+            <Fragment key={row.receivableId}>
               {index > 0 ? <AnswerDivider /> : null}
               <ReceivableRow row={row} onCollectReceivable={onCollectReceivable} />
-            </View>
+            </Fragment>
           ))}
         </View>
       ) : null}

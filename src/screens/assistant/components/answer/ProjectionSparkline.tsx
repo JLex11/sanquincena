@@ -55,28 +55,27 @@ export function ProjectionSparkline({
   if (bars.length === 0) return null
 
   return (
-    <View ref={summaryRef} layout={{ width: '100%' }}>
-      <View
-        layout={{
-          width: '100%',
-          height: chartHeight,
-          flexDirection: 'row',
-          alignItems: 'flex-end',
-          gap: spacing.xxs,
-        }}
-      >
-        {bars.map((bar) => (
-          <View
-            key={bar.dateISO}
-            layout={{ flex: 1, height: bar.height }}
-            style={{
-              background: bar.negative ? colors.error : colors.primary,
-              cornerRadius: radii.sm,
-              opacity: 0.85,
-            }}
-          />
-        ))}
-      </View>
+    <View
+      ref={summaryRef}
+      layout={{
+        width: '100%',
+        height: chartHeight,
+        flexDirection: 'row',
+        alignItems: 'flex-end',
+        gap: spacing.xxs,
+      }}
+    >
+      {bars.map((bar) => (
+        <View
+          key={bar.dateISO}
+          layout={{ flex: 1, height: bar.height }}
+          style={{
+            background: bar.negative ? colors.error : colors.primary,
+            cornerRadius: radii.sm,
+            opacity: 0.85,
+          }}
+        />
+      ))}
     </View>
   )
 }

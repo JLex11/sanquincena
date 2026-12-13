@@ -4,8 +4,9 @@ requires:
 steps:
   - run: fragments/go-plan.yaml
   # Línea temporal vive dentro de Plan; el filtro abre desde la píldora del título.
-  - tap: { text: 'Línea temporal. Ingresos y gastos futuros' }
+  - tap: { text: 'Ver todos los movimientos en la línea temporal' }
   - await: { visible: { text: 'Filtro de la línea temporal: Todos' } }
+  - await: { idle: true }
   - tap: { text: 'Filtro de la línea temporal' }
   - await: { visible: { text: 'Filtrar por' } }
   # «Pendientes» solo existe como fila del menú: el título ya no lista chips.
@@ -20,4 +21,5 @@ steps:
   # depender de que la tab bar se vea sobre el stack de Plan.
   - tool: button
     args: { button: back }
-  - await: { visible: { text: 'Ingresos y gastos futuros' } }
+  - await: { visible: { text: 'Ver todos los movimientos en la línea temporal' } }
+  - await: { idle: true }

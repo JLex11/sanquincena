@@ -1,5 +1,5 @@
 import { Text, View, type ViewRef } from 'nitro-ui-renderer'
-import { memo, useCallback, useMemo, useRef, useState } from 'react'
+import { Fragment, memo, useCallback, useRef, useState } from 'react'
 import { Badge, Button } from '../../../../components/ui'
 import { IconTile, movementIcon } from '../../../../components/ui/TabSurface'
 import { useAccessibility } from '../../../../components/ui/useAccessibility'
@@ -45,10 +45,9 @@ const EventRow = memo(function EventRow({
   const statusLabel = eventStatusLabel(event)
   const scheduledLabel = eventScheduledLabel(event)
   const showMarkPaid = onMarkPaid !== undefined && canMarkEventPaid(event)
-  const filter = useMemo(() => eventFilter(event, baseFilter), [event, baseFilter])
   const handlePress = useCallback(() => {
-    onOpenFilter?.(filter)
-  }, [filter, onOpenFilter])
+    onOpenFilter?.(eventFilter(event, baseFilter))
+  }, [baseFilter, event, onOpenFilter])
   const handleMarkPaid = useCallback(() => {
     onMarkPaid?.(event)
   }, [event, onMarkPaid])
@@ -212,7 +211,7 @@ export function EventsAnswer({ answer, onOpenFilter, onMarkPaid }: EventsAnswerP
       {visibleEvents.length > 0 ? (
         <View layout={{ gap: 0 }}>
           {visibleEvents.map((event, index) => (
-            <View key={event.key} layout={{ gap: 0 }}>
+            <Fragment key={event.key}>
               {index > 0 ? <AnswerDivider /> : null}
               <EventRow
                 event={event}
@@ -220,7 +219,7 @@ export function EventsAnswer({ answer, onOpenFilter, onMarkPaid }: EventsAnswerP
                 onOpenFilter={onOpenFilter}
                 onMarkPaid={onMarkPaid}
               />
-            </View>
+            </Fragment>
           ))}
         </View>
       ) : null}

@@ -60,6 +60,20 @@ function PocketCard({
         .filter(Boolean)
         .join('. ')
     : 'Nuevo bolsillo. Crear bolsillo'
+  const amountText = pocket ? (
+    <Text
+      {...(amount.length > 15
+        ? typography.bodySm
+        : amount.length > 12
+          ? typography.titleMd
+          : typography.headlineMd)}
+      font={fonts.tabularBold}
+      color={foreground}
+      numberOfLines={1}
+    >
+      {amount}
+    </Text>
+  ) : null
 
   return (
     <Card
@@ -82,30 +96,19 @@ function PocketCard({
         </Text>
         <Icon name="arrow" layout={{ width: 14, height: 14 }} style={{ tintColor: tint }} />
       </View>
-      {pocket ? (
+      {detail ? (
         <View layout={{ gap: spacing.xxs }}>
+          {amountText}
           <Text
-            {...(amount.length > 15
-              ? typography.bodySm
-              : amount.length > 12
-                ? typography.titleMd
-                : typography.headlineMd)}
-            font={fonts.tabularBold}
-            color={foreground}
+            {...typography.bodySm}
+            color={negative || operating ? foreground : colors.onSurfaceVariant}
             numberOfLines={1}
           >
-            {amount}
+            {detail}
           </Text>
-          {detail ? (
-            <Text
-              {...typography.bodySm}
-              color={negative || operating ? foreground : colors.onSurfaceVariant}
-              numberOfLines={1}
-            >
-              {detail}
-            </Text>
-          ) : null}
         </View>
+      ) : pocket ? (
+        amountText
       ) : (
         <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
           Separa tu dinero por objetivo
@@ -134,19 +137,6 @@ export function PocketCarousel({
     Math.ceil(168 * fontScale),
     Math.min(240, Math.floor((width - gap) / 2) - spacing.lg - spacing.xs),
   )
-  const [dataSource] = useState(() =>
-    createListDataSource<PocketListTypes>({
-      isContentEqualByType: {
-        pocket: ({ data: a }, { data: b }) =>
-          a.pocket === b.pocket &&
-          a.title === b.title &&
-          a.showRate === b.showRate &&
-          a.width === b.width &&
-          a.height === b.height,
-      },
-    }),
-  )
-
   const items = useMemo<ListItem<PocketListTypes, 'pocket'>[]>(() => {
     const visiblePockets = pockets.filter((pocket) => pocket.archived !== true)
     return [...visiblePockets, null].map((pocket) => ({
@@ -173,16 +163,29 @@ export function PocketCarousel({
   // Only a structural change (a pocket added or removed) animates; balance or theme
   // updates keep the recycled cards in place. The first render snaps to avoid
   // replaying the entrance of cards the screen is already mounting.
-  const renderedKeysRef = useRef<readonly string[] | null>(null)
+  const [dataSource] = useState(() => {
+    const source = createListDataSource<PocketListTypes>({
+      isContentEqualByType: {
+        pocket: ({ data: a }, { data: b }) =>
+          a.pocket === b.pocket &&
+          a.title === b.title &&
+          a.showRate === b.showRate &&
+          a.width === b.width &&
+          a.height === b.height,
+      },
+    })
+    source.replaceData(items)
+    return source
+  })
+  const renderedItems = useRef(items)
 
   useLayoutEffect(() => {
-    const keys = items.map((item) => item.key)
-    const previousKeys = renderedKeysRef.current
+    const previous = renderedItems.current
+    if (previous === items) return
     const pocketsChanged =
-      previousKeys !== null &&
-      (previousKeys.length !== keys.length ||
-        keys.some((key, index) => key !== previousKeys[index]))
-    renderedKeysRef.current = keys
+      previous.length !== items.length ||
+      items.some((item, index) => item.key !== previous[index]?.key)
+    renderedItems.current = items
     dataSource.replaceData(items, pocketsChanged)
   }, [dataSource, items])
 
@@ -196,22 +199,20 @@ export function PocketCarousel({
   const carouselHeight = cardHeight + carouselPadding * 2
 
   return (
-    <View layout={{ width: '100%', height: carouselHeight }}>
-      <List
-        dataSource={dataSource}
-        renderers={renderers}
-        horizontal
-        estimatedItemSize={cardWidth + gap}
-        contentPadding={{
-          top: carouselPadding,
-          bottom: carouselPadding,
-          left: 0,
-          right: 0,
-        }}
-        showsHorizontalScrollIndicator={false}
-        showsVerticalScrollIndicator={false}
-        layout={{ flex: 0, flexShrink: 0, width: '100%', height: carouselHeight }}
-      />
-    </View>
+    <List
+      dataSource={dataSource}
+      renderers={renderers}
+      horizontal
+      estimatedItemSize={cardWidth + gap}
+      contentPadding={{
+        top: carouselPadding,
+        bottom: carouselPadding,
+        left: 0,
+        right: 0,
+      }}
+      showsHorizontalScrollIndicator={false}
+      showsVerticalScrollIndicator={false}
+      layout={{ flex: 0, flexShrink: 0, width: '100%', height: carouselHeight }}
+    />
   )
 }

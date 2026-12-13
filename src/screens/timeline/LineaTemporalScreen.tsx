@@ -129,10 +129,7 @@ const MONTH_HEADER_ROW_LAYOUT: LayoutProps = {
   gap: spacing.md,
 }
 
-const MONTH_HEADER_TITLE_COL_LAYOUT: LayoutProps = {
-  flex: 1,
-  gap: spacing.xxs,
-}
+const MONTH_HEADER_TITLE_LAYOUT: LayoutProps = { flex: 1 }
 
 const ROW_CARD_LAYOUT: LayoutProps = {
   flexDirection: 'row',
@@ -142,20 +139,23 @@ const ROW_CARD_LAYOUT: LayoutProps = {
   marginHorizontal: spacing.pageMargin,
 }
 
+const SLOT_SIZE = 44
+const TILE_SIZE = 40
 const LEADING_SLOT_LAYOUT: LayoutProps = {
-  width: 44,
-  height: 44,
+  width: SLOT_SIZE,
+  height: SLOT_SIZE,
   alignItems: 'center',
   justifyContent: 'center',
 }
 
 const TILE_LAYOUT: LayoutProps = {
-  width: 40,
-  height: 40,
+  width: TILE_SIZE,
+  height: TILE_SIZE,
   alignItems: 'center',
   justifyContent: 'center',
 }
 const TILE_ICON_LAYOUT: LayoutProps = { width: 20, height: 20 }
+const STATIC_TILE_LAYOUT: LayoutProps = { ...TILE_LAYOUT, margin: (SLOT_SIZE - TILE_SIZE) / 2 }
 const UNCHECKED_LAYOUT: LayoutProps = {
   position: 'absolute',
   right: 0,
@@ -186,8 +186,6 @@ const ROW_AMOUNT_COL_LAYOUT: LayoutProps = {
 const ROW_BADGE_LAYOUT: LayoutProps = {
   marginTop: spacing.xxs,
 }
-
-const EMPTY_RECOGNIZERS: never[] = []
 
 interface TimelineRowStyleSet {
   cardActive: ViewStyleProps
@@ -257,17 +255,16 @@ const MonthHeaderRow = memo(function MonthHeaderRow({ data }: MonthHeaderRowProp
 
   return (
     <View layout={MONTH_HEADER_ROW_LAYOUT}>
-      <View layout={MONTH_HEADER_TITLE_COL_LAYOUT}>
-        <Text
-          color={colors.onSurface}
-          fontSize={typography.titleLg.fontSize}
-          lineHeight={typography.titleLg.lineHeight}
-          fontWeight={typography.titleLg.fontWeight}
-          numberOfLines={1}
-        >
-          {data.monthLabel.charAt(0).toUpperCase() + data.monthLabel.slice(1)}
-        </Text>
-      </View>
+      <Text
+        layout={MONTH_HEADER_TITLE_LAYOUT}
+        color={colors.onSurface}
+        fontSize={typography.titleLg.fontSize}
+        lineHeight={typography.titleLg.lineHeight}
+        fontWeight={typography.titleLg.fontWeight}
+        numberOfLines={1}
+      >
+        {data.monthLabel.charAt(0).toUpperCase() + data.monthLabel.slice(1)}
+      </Text>
 
       <Text
         color={netColor}
@@ -294,7 +291,6 @@ const TimelineEventRow = memo(function TimelineEventRow({
   onOpenDetail,
 }: TimelineEventRowProps) {
   const { colors, typography, fonts, motion } = getThemeTokens(data.scheme)
-  const badgeTokens = getScaledThemeTokens(data.scheme, getDeviceFontScale())
   const rowStyles = ROW_THEME_STYLES[data.scheme]
   const text = timelineRowText(data)
   const cardRef = useRef<ViewRef | null>(null)
@@ -332,9 +328,10 @@ const TimelineEventRow = memo(function TimelineEventRow({
   } | null>(null)
   const animatedScaleRef = useRef(false)
 
-  const [toggleTap] = useState(() => {
+  // A recycled cell may switch between read-only and payable events. Only
+  // attach the gesture to a payment control, but reuse it for the cell's life.
+  const [toggleRecognizers] = useState(() => {
     const recognizer = new TapGestureRecognizer()
-    recognizer.isEnabled = data.canTogglePaid
     recognizer.onTap = () => {
       const current = dataRef.current
       if (!current.canTogglePaid) return
@@ -356,34 +353,26 @@ const TimelineEventRow = memo(function TimelineEventRow({
       hapticImpact('medium')
       onTogglePaidRef.current(current)
     }
-    return recognizer
+    return [recognizer]
   })
 
-  const [rowTap] = useState(() => {
+  const [rowRecognizers] = useState(() => {
     const recognizer = new TapGestureRecognizer()
-    recognizer.onTap = () => {
-      onOpenDetailRef.current(dataRef.current.eventKey)
-    }
-    return recognizer
+    recognizer.onTap = activateDetail
+    return [recognizer]
   })
-
-  const toggleRecognizers = useMemo(() => [toggleTap], [toggleTap])
-  const rowRecognizers = useMemo(() => [rowTap], [rowTap])
 
   useEffect(() => {
     return () => {
-      toggleTap.dispose()
-      rowTap.dispose()
+      toggleRecognizers[0]?.dispose()
+      rowRecognizers[0]?.dispose()
     }
-  }, [toggleTap, rowTap])
+  }, [toggleRecognizers, rowRecognizers])
 
   const dimmed = data.paid || data.skipped
   const targetOpacity = dimmed ? 0.62 : 1
 
   useLayoutEffect(() => {
-    if (toggleTap.isEnabled !== data.canTogglePaid) {
-      toggleTap.isEnabled = data.canTogglePaid
-    }
     const card = cardRef.current
     const prev = prevIdentityRef.current
     if (card && prev !== null) {
@@ -413,8 +402,6 @@ const TimelineEventRow = memo(function TimelineEventRow({
       dimmed,
     }
   }, [
-    toggleTap,
-    data.canTogglePaid,
     data.eventKey,
     data.paid,
     data.skipped,
@@ -432,17 +419,48 @@ const TimelineEventRow = memo(function TimelineEventRow({
         ? colors.onSurface
         : colors.onSurfaceVariant
 
-  const tileIcon =
-    data.source === 'debt' || data.source === 'card_purchase'
+  const checked = data.canTogglePaid && data.paid
+  const tileIcon = checked
+    ? 'check'
+    : data.source === 'debt' || data.source === 'card_purchase'
       ? 'debts'
       : data.source === 'transfer'
         ? 'transfer'
         : data.source === 'yield'
           ? 'trendUp'
           : movementIcon(data.title, data.category, data.kind === 'income' ? 'in' : 'out')
-  const checked = data.canTogglePaid && data.paid
   const pending =
     data.source === 'rule' && !data.paid && !data.skipped && data.scheduledDateISO === data.dateISO
+  const tile = (
+    <View
+      ref={checkCircleRef}
+      layout={data.canTogglePaid ? TILE_LAYOUT : STATIC_TILE_LAYOUT}
+      style={
+        checked
+          ? rowStyles.checkPaid
+          : data.skipped
+            ? rowStyles.nonRuleSkipped
+            : data.source === 'debt'
+              ? rowStyles.nonRuleDebt
+              : rowStyles.nonRulePrimary
+      }
+    >
+      <Icon
+        name={tileIcon}
+        resizeMode="contain"
+        layout={TILE_ICON_LAYOUT}
+        style={
+          checked
+            ? rowStyles.checkIconVisible
+            : data.skipped
+              ? rowStyles.iconSkipped
+              : data.source === 'debt'
+                ? rowStyles.iconDebt
+                : rowStyles.iconPrimary
+        }
+      />
+    </View>
+  )
   return (
     <SharedElement id={`event-${data.eventKey}`}>
       <View
@@ -450,48 +468,26 @@ const TimelineEventRow = memo(function TimelineEventRow({
         layout={ROW_CARD_LAYOUT}
         style={dimmed ? rowStyles.cardDimmed : rowStyles.cardActive}
       >
-        <View
-          ref={toggleRef}
-          gestureRecognizers={data.canTogglePaid ? toggleRecognizers : EMPTY_RECOGNIZERS}
-          isUserInteractionEnabled={data.canTogglePaid}
-          layout={LEADING_SLOT_LAYOUT}
-        >
+        {data.canTogglePaid ? (
           <View
-            ref={checkCircleRef}
-            layout={TILE_LAYOUT}
-            style={
-              checked
-                ? rowStyles.checkPaid
-                : data.skipped
-                  ? rowStyles.nonRuleSkipped
-                  : data.source === 'debt'
-                    ? rowStyles.nonRuleDebt
-                    : rowStyles.nonRulePrimary
-            }
+            key="payment-toggle"
+            ref={toggleRef}
+            gestureRecognizers={toggleRecognizers}
+            isUserInteractionEnabled
+            layout={LEADING_SLOT_LAYOUT}
           >
-            <Icon
-              name={checked ? 'check' : tileIcon}
-              resizeMode="contain"
-              layout={TILE_ICON_LAYOUT}
-              style={
-                checked
-                  ? rowStyles.checkIconVisible
-                  : data.skipped
-                    ? rowStyles.iconSkipped
-                    : data.source === 'debt'
-                      ? rowStyles.iconDebt
-                      : rowStyles.iconPrimary
-              }
-            />
+            {tile}
+            {!checked ? (
+              <View
+                isUserInteractionEnabled={false}
+                layout={UNCHECKED_LAYOUT}
+                style={rowStyles.unchecked}
+              />
+            ) : null}
           </View>
-          {data.canTogglePaid && !checked ? (
-            <View
-              isUserInteractionEnabled={false}
-              layout={UNCHECKED_LAYOUT}
-              style={rowStyles.unchecked}
-            />
-          ) : null}
-        </View>
+        ) : (
+          tile
+        )}
         <View
           isUserInteractionEnabled={false}
           layout={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 1 }}
@@ -530,7 +526,7 @@ const TimelineEventRow = memo(function TimelineEventRow({
                 tone={text.badgeTone ?? 'neutral'}
                 size="sm"
                 layout={ROW_BADGE_LAYOUT}
-                tokens={badgeTokens}
+                tokens={getScaledThemeTokens(data.scheme, getDeviceFontScale())}
               />
             ) : null}
           </View>
@@ -838,6 +834,11 @@ export function LineaTemporalScreen({
   const [dataSource] = useState(() =>
     createListDataSource<ScreenListTypes>({
       isContentEqualByType: {
+        filters: ({ data: a }, { data: b }) =>
+          a.top === b.top &&
+          a.scheme === b.scheme &&
+          a.filter === b.filter &&
+          a.summary === b.summary,
         monthHeader: (oldItem, newItem) => {
           if (oldItem.data === newItem.data) return true
           const a = oldItem.data

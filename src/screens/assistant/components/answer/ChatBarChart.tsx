@@ -56,8 +56,6 @@ function MonthColumn({ month, mode, maxValue, plotHeight }: MonthColumnProps) {
 
   useAccessibility(columnRef, trendMonthAccessibleLabel(month, mode), 'text', true, false, () => {})
 
-  const showExpense = mode !== 'income'
-  const showIncome = mode !== 'expense'
   const expenseRatio = trendBarRatio(month.expense, maxValue)
   const incomeRatio = trendBarRatio(month.income, maxValue)
   const expenseHeight =
@@ -84,39 +82,44 @@ function MonthColumn({ month, mode, maxValue, plotHeight }: MonthColumnProps) {
           {formatCOP(amount, { compact: true })}
         </Text>
       ) : null}
-      <View
-        layout={{
-          flexDirection: 'row',
-          alignItems: 'flex-end',
-          justifyContent: 'center',
-          gap: BAR_GAP,
-          width: '100%',
-          height: mode === 'both' ? plotHeight : mode === 'expense' ? expenseHeight : incomeHeight,
-        }}
-      >
-        {showExpense ? (
+      {mode === 'both' ? (
+        <View
+          layout={{
+            flexDirection: 'row',
+            alignItems: 'flex-end',
+            justifyContent: 'center',
+            gap: BAR_GAP,
+            width: '100%',
+            height: plotHeight,
+          }}
+        >
           <ChartBar
             height={expenseHeight}
-            color={
-              expenseRatio > 0
-                ? mode === 'both'
-                  ? colors.onSurfaceVariant
-                  : color
-                : colors.outlineVariant
-            }
-            maxWidth={mode === 'both' ? spacing.md : 44}
+            color={expenseRatio > 0 ? colors.onSurfaceVariant : colors.outlineVariant}
+            maxWidth={spacing.md}
             cornerRadius={radii.sm}
           />
-        ) : null}
-        {showIncome ? (
           <ChartBar
             height={incomeHeight}
             color={incomeRatio > 0 ? color : colors.outlineVariant}
-            maxWidth={mode === 'both' ? spacing.md : 44}
+            maxWidth={spacing.md}
             cornerRadius={radii.sm}
           />
-        ) : null}
-      </View>
+        </View>
+      ) : (
+        <View
+          layout={{
+            width: '100%',
+            maxWidth: 44,
+            height: mode === 'expense' ? expenseHeight : incomeHeight,
+          }}
+          style={{
+            background:
+              (mode === 'expense' ? expenseRatio : incomeRatio) > 0 ? color : colors.outlineVariant,
+            cornerRadius: radii.sm,
+          }}
+        />
+      )}
       <Text
         color={colors.onSurfaceVariant}
         fontSize={typography.labelSm.fontSize}
