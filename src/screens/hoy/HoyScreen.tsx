@@ -120,11 +120,11 @@ function HeroBreakdown({
 }) {
   const { colors, spacing, typography } = useTheme()
   const rows = [
-    { label: 'Tienes en tus cuentas', value: totalBalance },
-    { label: 'Apartado para metas', value: -goalReserved },
-    { label: 'Tu colchón', value: -floor },
+    { label: 'Saldo en tus cuentas', value: totalBalance },
+    { label: 'Reservado para metas', value: -goalReserved },
+    { label: 'Reservado para tu colchón', value: -floor },
     { label: 'Pagos pendientes', value: -committed },
-    { label: 'Disponible', value: available },
+    { label: 'Disponible para gastar', value: available },
   ] as const
 
   return (
@@ -146,7 +146,6 @@ function HeroBreakdown({
             lineHeight={typography.bodySm.lineHeight}
             fontWeight={index === rows.length - 1 ? 'semibold' : 'regular'}
             layout={{ flex: 1 }}
-            numberOfLines={1}
           >
             {row.label}
           </Text>

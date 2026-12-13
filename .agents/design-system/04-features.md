@@ -230,7 +230,7 @@ Casi ninguna primitiva de superficie: las tres pantallas importan `Button` (y en
 |---|---|
 | `TypeTile` | 44×44, `radii.lg`: `income` → `primaryContainer` con `primary` (`arrowUp`), `debt` → `tertiaryContainer` con `tertiary` (`debts`), `neutral` → `surfaceContainer` con `onSurfaceVariant`. El glifo lleva el tipo; la cabecera no necesita etiqueta de tipo |
 | Cabecera de tarjeta | Tile + caption de una línea `bodySm` («emisor · fecha», `flexShrink: 1`) a la izquierda y monto protagonista a la derecha en `headlineMd` `tabularBold` (`primary` si es ingreso) |
-| Tarjeta pendiente | `Card surface` padding `md`: cabecera, título `titleMd` (2 líneas), meta `bodySm` (tarjeta/cuenta · cuotas · contraparte · categoría), avisos y acciones (confirmar con efecto de caja explicado, ignorar; duplicado con «Confirmar de todos modos») |
+| Tarjeta pendiente | `Card surface` con cabecera, título, datos del movimiento, avisos y acciones. En duplicados, «Ignorar» es tonal. «Registrar de todos modos» abre una confirmación cancelable que muestra el importe y el efecto sobre la cuenta. Tanto Bandeja como Analizar mensaje usan `DuplicateConfirmation`. |
 | Tarjeta registrada | `Card low` padding `md`: misma cabecera, título, meta y fila de resultado con `Deshacer` ghost sm |
 | `ReviewChip` | Píldora `warningContainer`/`radii.full`, minHeight 44, icono `alert` 14 + `labelSm` en `onWarningContainer` + chevron de disclosure. **Presionable**: actúa como acción (a11y rol botón «Ver detalle/Contraer detalle», escala 0.96); al expandir, caja `warningContainer` `radii.md` padding `md` con el detalle en `bodySm`. El aviso de duplicado usa la misma caja `warningContainer` pero no es píldora ni presionable |
 | Tarjeta «sin leer» (Hoy) | `BandejaCard` en `HoyScreen.tsx`: `Card surface` padding `lg` con `onPress` de la propia Card → `BandejaSheet`; tile 44 `radii.lg` `primaryContainer` con `mail` 22 `primary`, título `titleMd` «Bandeja», punto 7 dp `primary` full + `bodySm` «N mensaje(s) sin leer», y círculo 36 con hairline `outlineVariant` + `arrow` 18 a la derecha. Si `unseenCount <= 0` no renderiza nada (`return null`) |
@@ -278,7 +278,7 @@ Filas locales de la pantalla principal:
 | Pieza | Forma verificada |
 |---|---|
 | Tarjeta carrusel | Dos bolsillos visibles cuando el ancho lo permite. Altura calculada por `pocketCardHeight` en `sidebarGesture.ts` para compartir el área de gestos. |
-| Cabecera | Icono, nombre y flecha. Toda la tarjeta abre el editor. |
+| Cabecera | Icono, nombre de hasta dos líneas y flecha. «Operativa» y «Remunerado» abrevian los nombres predeterminados salvo coincidencia con otro bolsillo. El editor y la etiqueta accesible conservan el nombre completo. |
 | Tonos | El operativo usa `primary` y `onPrimary`, el personal `surface` y `onSurface`. Los negativos usan `errorContainer` y `onErrorContainer`. |
 | Saldo y pie | Saldo tabular adaptado al importe. Tasa en modo avanzado y referencia enmascarada cuando corresponde. |
 | Carrusel | `List` horizontal con tarjeta final «Nuevo bolsillo». |
@@ -348,6 +348,8 @@ Con `scenarioOverlay`, `ProjectionChart` destaca la simulación con trazo contin
 > **Hueco histórico del DS:** no existe guía de ejes, leyenda ni scrub. Este inventario dice qué existe hoy, pieza a pieza, sin inventar la guía.
 
 ### Inventario real
+
+En `ProjectionChart`, cada día se anuncia una sola vez aunque varias zonas táctiles lo seleccionen. Si una zona tiene anotación, conserva su descripción. Plan calcula la próxima cuota de cada deuda activa con el calendario del detalle y muestra la suma en pesos. En el desglose de Hoy, «Reservado para tu colchón» se resta del disponible.
 
 | Viz | Dónde | Técnica | Qué hay / qué falta |
 |---|---|---|---|

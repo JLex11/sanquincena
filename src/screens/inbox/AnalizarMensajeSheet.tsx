@@ -51,6 +51,8 @@ import {
   typeLabel,
   unmatchedCardPaymentCopy,
 } from './bankCopy'
+import { DuplicateConfirmation } from './DuplicateConfirmation'
+import { matchesReviewedDuplicate } from './duplicateReview'
 
 export function AnalizarMensajeSheet({
   navigation,
@@ -128,6 +130,12 @@ export function AnalizarMensajeSheet({
   )
 
   const pocket = matchedPocket ?? getPocket(state, values.pocketId)
+  const effect =
+    isCardPurchase && matchedCard
+      ? cardPurchaseEffectCopy(matchedCard.name, installmentsTotal)
+      : isCardPayment && matchedCard
+        ? cardPaymentEffectCopy(matchedCard.name, affectsCash)
+        : cashEffectCopy(values.kind, affectsCash, values.amount, pocket?.name)
   const invalid = reviewErrors(values)
   const expanded =
     editing ||
@@ -245,7 +253,10 @@ export function AnalizarMensajeSheet({
       ...details,
       excludeSource: { kind: 'inbox', id: sourceId },
     })
-    if (duplicateRecord !== undefined && !allowDuplicate) {
+    if (
+      duplicateRecord !== undefined &&
+      (!allowDuplicate || !matchesReviewedDuplicate(duplicateRecord, duplicate))
+    ) {
       setDuplicate(duplicateRecord)
       setMessage('')
       return
@@ -437,16 +448,7 @@ export function AnalizarMensajeSheet({
                     />
                   ) : null}
                   <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
-                    {isCardPurchase && matchedCard
-                      ? cardPurchaseEffectCopy(matchedCard.name, installmentsTotal)
-                      : isCardPayment && matchedCard
-                        ? cardPaymentEffectCopy(matchedCard.name, affectsCash)
-                        : cashEffectCopy(
-                            values.kind,
-                            affectsCash,
-                            values.amount,
-                            matchedPocket?.name,
-                          )}
+                    {effect}
                   </Text>
                   {message && !item?.duplicateOf ? (
                     <Text {...typography.bodySm} color={error ? colors.error : colors.onSurface}>
@@ -472,12 +474,28 @@ export function AnalizarMensajeSheet({
                           : (item?.error ??
                             'Posible duplicado. Regístralo solo si es otro movimiento.')}
                       </Text>
-                      <Button
-                        title="Registrar de todos modos"
-                        variant="secondary"
-                        fullWidth
-                        onPress={() => register(true)}
-                      />
+                      {!invalid.amount && (!ambiguous || edits.amount !== undefined) ? (
+                        <DuplicateConfirmation
+                          key={JSON.stringify([
+                            item?.id ?? envelopeId,
+                            item?.duplicateOf ?? duplicate,
+                            values,
+                            matchedCard?.id,
+                            pocket?.id,
+                            effect,
+                          ])}
+                          amount={values.amount}
+                          effect={effect}
+                          onConfirm={() => register(true)}
+                        />
+                      ) : (
+                        <Button
+                          title="Revisar monto"
+                          variant="ghost"
+                          fullWidth
+                          onPress={() => register(false)}
+                        />
+                      )}
                     </>
                   ) : (
                     <Button

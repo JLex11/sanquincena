@@ -30,6 +30,7 @@ import {
   typeLabel,
   unmatchedCardPaymentCopy,
 } from './bankCopy'
+import { DuplicateConfirmation } from './DuplicateConfirmation'
 
 export interface BandejaItemCardProps {
   item: InboxItem
@@ -556,7 +557,7 @@ export function BandejaItemCard({
           <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
             <Button
               title="Ignorar"
-              variant="secondary"
+              variant={item.duplicateOf ? 'tonal' : 'secondary'}
               layout={canConfirm && !item.duplicateOf ? undefined : { flex: 1 }}
               onPress={() => onIgnore(item.id)}
             />
@@ -572,12 +573,20 @@ export function BandejaItemCard({
             ) : null}
           </View>
 
-          {canConfirm && item.duplicateOf !== undefined ? (
-            <Button
-              title="Registrar de todos modos"
-              variant="secondary"
-              fullWidth
-              onPress={() => onConfirm(item.id, confirmOptions(true))}
+          {canConfirm && observation && item.duplicateOf !== undefined ? (
+            <DuplicateConfirmation
+              key={JSON.stringify([
+                item.id,
+                item.duplicateOf,
+                observation.amount,
+                observation.occurredAtISO,
+                matchedCard?.id,
+                matchedPocket?.id,
+                effectLongCopy,
+              ])}
+              amount={observation.amount}
+              effect={effectLongCopy}
+              onConfirm={() => onConfirm(item.id, confirmOptions(true))}
             />
           ) : null}
         </View>

@@ -130,10 +130,10 @@ export function pocketCardHeight(
 ): number {
   return (
     spacing.md * 2 +
-    typography.titleMd.lineHeight +
+    typography.titleMd.lineHeight * 2 +
     typography.headlineMd.lineHeight +
     typography.bodySm.lineHeight +
-    spacing.lg
+    spacing.sm
   )
 }
 

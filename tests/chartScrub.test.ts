@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { chartScrubIndex, chartStripIndex } from '../src/components/chartScrub'
+import { chartScrubIndex, chartStripIndex, chartStripTargets } from '../src/components/chartScrub'
 
 describe('chart scrub position', () => {
   test('selects the nearest point at the current touch position', () => {
@@ -21,5 +21,22 @@ describe('chart scrub position', () => {
     expect(chartStripIndex(15, 90, 16)).toBe(89)
     expect(chartStripIndex(0, 1, 16)).toBe(0)
     expect(chartStripIndex(4, 90, 2)).toBe(0)
+  })
+  test('each point has one accessible target even when multiple strips select the same date', () => {
+    for (const count of [0, 1, 4, 15, 90, 365]) {
+      const targets = chartStripTargets(count, 16, () => undefined)
+      const taps = Array.from({ length: 16 }, (_, i) => chartStripIndex(i, count, 16))
+      expect(targets.map((t) => t.index)).toEqual(taps)
+      expect(targets.filter((t) => t.accessible).map((t) => t.index)).toEqual(
+        count ? [...new Set(taps)] : [],
+      )
+    }
+  })
+  test('the annotated strip keeps focus even when its day already has another tap target', () => {
+    const targets = chartStripTargets(90, 16, (i) =>
+      i === 1 ? { index: 0, label: 'Pago' } : undefined,
+    )
+    expect(targets[0]).toMatchObject({ index: 0, accessible: false })
+    expect(targets[1]).toEqual({ index: 0, accessible: true, annotation: 'Pago' })
   })
 })

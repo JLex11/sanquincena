@@ -15,6 +15,7 @@ import { formatCOP } from '../../domain/format'
 import { isOperatingPocket, maskedPocketAccountRef } from '../../domain/pockets'
 import type { Pocket, PocketId } from '../../domain/types'
 import { useTheme } from '../../theme/tokens'
+import { pocketCardTitle } from './pocketCardTitle'
 
 export interface PocketCarouselProps {
   pockets: readonly Pocket[]
@@ -25,11 +26,12 @@ export interface PocketCarouselProps {
 }
 
 type PocketListTypes = {
-  pocket: { pocket: Pocket | null; showRate: boolean; width: number; height: number }
+  pocket: { pocket: Pocket | null; title: string; showRate: boolean; width: number; height: number }
 }
 
 function PocketCard({
   pocket,
+  title,
   showRate,
   width,
   height,
@@ -47,7 +49,6 @@ function PocketCard({
       : colors.onSurface
   const tint = negative || operating ? foreground : colors.primary
   const icon: IconName = !pocket ? 'plus' : operating ? 'wallet' : 'piggyBank'
-  const title = pocket ? pocket.name : 'Nuevo bolsillo'
   const amount = pocket ? formatCOP(pocket.balance) : ''
   const rate =
     showRate && pocket
@@ -55,13 +56,7 @@ function PocketCard({
       : undefined
   const detail = [rate, pocket && maskedPocketAccountRef(pocket)].filter(Boolean).join(' · ')
   const label = pocket
-    ? [
-        `Bolsillo ${title}`,
-        amount,
-        operating ? 'Uso diario' : 'Personal',
-        detail,
-        'Configurar bolsillo',
-      ]
+    ? [pocket.name, amount, operating ? 'Uso diario' : 'Personal', detail, 'Configurar bolsillo']
         .filter(Boolean)
         .join('. ')
     : 'Nuevo bolsillo. Crear bolsillo'
@@ -82,7 +77,7 @@ function PocketCard({
     >
       <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
         <Icon name={icon} layout={{ width: 18, height: 18 }} style={{ tintColor: tint }} />
-        <Text {...typography.titleMd} layout={{ flex: 1 }} color={foreground} numberOfLines={1}>
+        <Text {...typography.titleMd} layout={{ flex: 1 }} color={foreground} numberOfLines={2}>
           {title}
         </Text>
         <Icon name="arrow" layout={{ width: 14, height: 14 }} style={{ tintColor: tint }} />
@@ -144,6 +139,7 @@ export function PocketCarousel({
       isContentEqualByType: {
         pocket: ({ data: a }, { data: b }) =>
           a.pocket === b.pocket &&
+          a.title === b.title &&
           a.showRate === b.showRate &&
           a.width === b.width &&
           a.height === b.height,
@@ -157,7 +153,13 @@ export function PocketCarousel({
       type: 'pocket' as const,
       key: pocket?.id ?? 'create',
       width: pocket ? cardWidth + gap : cardWidth,
-      data: { pocket, showRate, width: cardWidth, height: cardHeight },
+      data: {
+        pocket,
+        title: pocket ? pocketCardTitle(pocket, visiblePockets) : 'Nuevo bolsillo',
+        showRate,
+        width: cardWidth,
+        height: cardHeight,
+      },
     }))
   }, [cardHeight, cardWidth, gap, pockets, showRate])
 

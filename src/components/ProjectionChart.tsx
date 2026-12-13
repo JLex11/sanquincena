@@ -39,7 +39,7 @@ import {
   lerpChartRange,
   zoomWindowDays,
 } from './chartGeometry'
-import { chartScrubIndex, chartStripIndex } from './chartScrub'
+import { chartScrubIndex, chartStripTargets } from './chartScrub'
 import { useAccessibility } from './ui/useAccessibility'
 
 export interface ChartScrubReadout {
@@ -422,6 +422,13 @@ export const ProjectionChart = memo(function ProjectionChart({
   }, [scenarioOverlay, zoomFrame, geometry, points, chartWidth, chartHeight, floorLabelTop])
   const annotationsRef = useRef(annotations)
   annotationsRef.current = annotations
+  const stripTargets = useMemo(
+    () =>
+      chartStripTargets(points.length, STRIP_COUNT, (i) => stripMarker(annotations, i, chartWidth)),
+    [points.length, annotations, chartWidth],
+  )
+  const stripTargetsRef = useRef(stripTargets)
+  stripTargetsRef.current = stripTargets
 
   const scrubGuideRef = useRef<ViewRef | null>(null)
   const scrubDotRef = useRef<ViewRef | null>(null)
@@ -666,9 +673,7 @@ export const ProjectionChart = memo(function ProjectionChart({
         tapRec.onTap = () => {
           const pts = pointsRef.current
           if (pts.length === 0) return
-          const targetIdx =
-            stripMarker(annotationsRef.current, stripIndex, plotWRef.current + PAD_X * 2)?.index ??
-            chartStripIndex(stripIndex, pts.length, STRIP_COUNT)
+          const targetIdx = stripTargetsRef.current[stripIndex].index
           if (
             activeIdxRef.current !== null &&
             Math.abs(activeIdxRef.current - targetIdx) <=
@@ -1023,16 +1028,15 @@ export const ProjectionChart = memo(function ProjectionChart({
           }}
         >
           {stripGestureLists.map((recognizers, idx) => {
-            const marker = stripMarker(annotations, idx, chartWidth)
-            const pointIndex = marker?.index ?? chartStripIndex(idx, points.length, STRIP_COUNT)
+            const { index: pointIndex, annotation, accessible } = stripTargets[idx]
             return (
               <AccessibleChartStrip
                 // biome-ignore lint/suspicious/noArrayIndexKey: strips are fixed positional cells
                 key={`strip-${idx}`}
                 recognizers={recognizers}
-                point={points[pointIndex]}
+                point={accessible ? points[pointIndex] : undefined}
                 simulatedPoint={simulatedPoints?.[pointIndex]}
-                annotation={marker?.label}
+                annotation={annotation}
                 capital={capital}
                 index={pointIndex}
                 onSelect={handleStripSelect}

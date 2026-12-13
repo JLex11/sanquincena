@@ -13,6 +13,25 @@ export function chartStripIndex(stripIndex: number, count: number, stripCount: n
   return Math.round((Math.max(0, safeStrip - 1) / (safeStripCount - 2)) * (count - 1))
 }
 
+/** Keep every tap target, but expose each day only once, preferring its annotated strip. */
+export function chartStripTargets(
+  pointCount: number,
+  stripCount: number,
+  markerAt: (strip: number) => { index: number; label: string } | undefined,
+) {
+  const owner = new Map<number, number>()
+  const targets = Array.from({ length: stripCount }, (_, strip) => {
+    const marker = markerAt(strip)
+    const index = marker?.index ?? chartStripIndex(strip, pointCount, stripCount)
+    if (index < pointCount && (marker || !owner.has(index))) owner.set(index, strip)
+    return { index, annotation: marker?.label }
+  })
+  return targets.map((target, strip) => ({
+    ...target,
+    accessible: owner.get(target.index) === strip,
+  }))
+}
+
 /** Maps a touch in chart-local coordinates to the nearest plotted point. */
 export function chartScrubIndex(
   x: number,

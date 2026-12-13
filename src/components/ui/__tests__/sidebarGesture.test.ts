@@ -85,16 +85,16 @@ describe('movimientosCarouselExclusionBottom', () => {
   const spacing = { xxs: 2, xs: 4, sm: 8, md: 12, lg: 16 }
 
   test('derives the zone bottom from the scaled typography', () => {
-    // Hero 84 + actions and gaps 80 + padded carousel 116 + bottom margin 16.
-    expect(movimientosCarouselExclusionBottom(typographyAtScale(1), spacing)).toBe(296)
-    expect(movimientosCarouselExclusionBottom(typographyAtScale(1.2), spacing)).toBe(322)
-    expect(movimientosCarouselExclusionBottom(typographyAtScale(1.3), spacing)).toBe(336)
+    // Hero 84 + actions and gaps 80 + padded carousel 128 + bottom margin 16.
+    expect(movimientosCarouselExclusionBottom(typographyAtScale(1), spacing)).toBe(308)
+    expect(movimientosCarouselExclusionBottom(typographyAtScale(1.2), spacing)).toBe(338)
+    expect(movimientosCarouselExclusionBottom(typographyAtScale(1.3), spacing)).toBe(354)
   })
 })
 
 describe('isInSidebarGestureExclusion', () => {
   const contentTop = 88
-  const carouselBottom = 296
+  const carouselBottom = 308
 
   test('covers the full pocket carousel on MovimientosHome, edges included', () => {
     for (const offset of [0, carouselBottom - 16, carouselBottom]) {

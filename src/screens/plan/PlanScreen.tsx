@@ -1,6 +1,6 @@
 import { SharedElement, useNavigation } from 'nitro-ui-navigation'
 import { ScrollView, ScrollViewContent, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
-import { type ReactNode, useRef, useState } from 'react'
+import { type ReactNode, useMemo, useRef, useState } from 'react'
 import { Icon, type IconName } from '../../assets/icons'
 import { AssistantLink } from '../../components/AssistantLink'
 import { type ChartScrubReadout, ProjectionChart } from '../../components/ProjectionChart'
@@ -63,6 +63,7 @@ import {
   YearProjectionContext,
 } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
+import { planDebtSummary } from './debtSummary'
 import { nextTimelineEvents } from './timelinePreview'
 
 type HorizonOption = '90' | '365'
@@ -477,18 +478,10 @@ function PlanScreenContent() {
   const advanced = experience === 'advanced'
   const moto = useVehicleSummary()
   const goals = useGoalProgress()
-  const activeDebts = state.debts.filter((debt) => debt.active && debt.balance > 0)
-  const totalBalance = activeDebts.reduce((sum, debt) => sum + debt.balance, 0)
-  const monthly = activeDebts.reduce((sum, debt) => sum + debt.monthlyPayment, 0)
-  const count = activeDebts.length
-  const debtSubtitle =
-    count === 0
-      ? 'Cuotas, abonos y cobros'
-      : [
-          count === 1 ? '1 deuda activa' : `${count} deudas activas`,
-          `Saldo ${formatCOP(totalBalance, { compact: true })}`,
-          `${formatCOP(monthly, { compact: true })} al mes`,
-        ].join(' · ')
+  const { count, subtitle: debtSubtitle } = useMemo(
+    () => planDebtSummary(state.debts, state.anchorDateISO),
+    [state.debts, state.anchorDateISO],
+  )
   const backdropColor = colors.primaryContainer
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.surface }}>
