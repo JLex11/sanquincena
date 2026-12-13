@@ -3,6 +3,8 @@ import { createEmptyFinancialState } from '../../../domain/backup'
 import { projectCashFlow } from '../../../domain/projection'
 import type { Debt, FinancialState, MovementRule, SimulationPatch } from '../../../domain/types'
 import { buildScenarioInsight } from '../scenarioAnalysis'
+import { debtProjection, presentScenario } from '../scenarioPresentation'
+import type { ScenarioIntent } from '../scenarios'
 
 const TODAY = '2026-01-01'
 
@@ -81,7 +83,161 @@ function insightFor(next: FinancialState, simulation: SimulationPatch) {
   })
 }
 
+function resultFor(intent: ScenarioIntent, next: FinancialState, simulation: SimulationPatch) {
+  const opts = { startDateISO: TODAY, horizonDays: 30 }
+  const base = projectCashFlow(next, opts)
+  const scenario = projectCashFlow(next, { ...opts, simulation })
+  const props = {
+    intent,
+    state: next,
+    base,
+    scenario,
+    todayISO: TODAY,
+    patch: simulation,
+    insight: insightFor(next, simulation),
+  }
+  return intent === 'debt'
+    ? presentScenario(props, debtProjection(next, TODAY), debtProjection(next, TODAY, simulation))
+    : presentScenario(props)
+}
+
+describe('scenario presentation', () => {
+  test('purchase shows margin, and the gap instead of a negative margin', () => {
+    const safe = resultFor('purchase', state(), patch({ oneTimeDeltaToday: -200_000 }))
+    expect(safe.hero.value).toBe('$300.000')
+    expect(safe.hero.detail).toContain('el 1 de enero')
+    expect(safe.overlay.markers).toHaveLength(1)
+    expect(safe.overlay.markers[0]?.label).toContain('Compra · mín.')
+    const risk = resultFor('purchase', state(), patch({ oneTimeDeltaToday: -700_000 }))
+    expect(risk.hero.label).toBe('Te faltarían')
+    expect(risk.hero.value).toBe('$200.000')
+    const late = resultFor(
+      'purchase',
+      state(),
+      patch({ oneTimeDeltaToday: -1, oneTimeDeltaDateISO: '2026-02-01' }),
+    )
+    expect(late.hero.detail).toContain('Fuera')
+  })
+  test('a better outcome can still be negative', () => {
+    const next = state()
+    next.rules = [rule({ amount: 2_000_000 })]
+    const change = patch({ extraMonthlyIncome: 200_000, extraMonthlyStartISO: TODAY })
+    expect(insightFor(next, change).verdict).toBe('improves')
+    expect(insightFor(next, change).headline).toBe('Sigues en negativo')
+    const sim = resultFor('income', next, change)
+    expect(sim.warning).toContain('Saldo negativo')
+    expect(sim.hero.value).toBe('$200.000 más')
+  })
+  test('delay excludes payments on arrival day and looks only at the gap', () => {
+    const next = state()
+    next.rules = [
+      rule(),
+      rule({ id: 'salary', title: 'Nómina', kind: 'income', dayOfMonth: 2, amount: 1_000_000 }),
+      rule({ id: 'bill', dayOfMonth: 9, amount: 2_000_000 }),
+    ]
+    const sim = resultFor(
+      'income-delay',
+      next,
+      patch({ incomeDelay: { ruleId: 'salary', originalDateISO: '2026-01-02', delayDays: 7 } }),
+    )
+    expect(sim.delay?.endISO).toBe('2026-01-09')
+    expect(sim.delay?.name).toBe('Nómina')
+    expect(sim.hero.detail).toContain('del 5 al 8 de enero')
+    expect(sim.delay?.payments.map((p) => p.ruleId)).toEqual(['rent'])
+    expect(sim.hero.value).toBe('$100.000')
+    expect(sim.warning).toContain('Saldo negativo')
+    expect(sim.points.length).toBe(13)
+  })
+  test('targeted principal includes the one-off payment and excludes other debts', () => {
+    const next = state()
+    next.debts = [debt(), { ...debt(), id: 'other', balance: 5_000_000 }]
+    const sim = resultFor(
+      'debt',
+      next,
+      patch({
+        extraDebtTargetId: 'card',
+        extraDebtOneTimePayment: 250_000,
+        extraDebtMonthlyPayment: 100_000,
+      }),
+    )
+    expect(sim.overlay.capital).toBe(true)
+    expect(sim.debt?.paidOff).toBe(true)
+    expect(sim.debt?.fullPoints.length).toBeGreaterThan(sim.points.length)
+    expect(sim.debt?.fullSimulatedPoints.at(-1)?.total).toBe(0)
+    expect(sim.points[0]?.total).toBe(1_000_000)
+    expect(sim.simulatedPoints[0]?.total).toBe(750_000)
+    expect(sim.points.at(-1)?.total).toBe(0)
+    expect(sim.points.length).toBeGreaterThan(30)
+    expect(sim.hero.value).toContain('antes')
+    expect(sim.overlay.markers.length).toBe(2)
+  })
+  test('expenses and financing use different distributions', () => {
+    const next = state()
+    next.rules = [rule({ kind: 'income', amount: 700_000 })]
+    const expense = resultFor('expense', next, patch({ extraMonthlyExpense: 280_000 }))
+    expect(expense.distribution?.rightAmount).toBe(420_000)
+    const finance = resultFor(
+      'financing',
+      next,
+      patch({
+        newDebt: {
+          name: 'Compra',
+          principal: 2_000_000,
+          annualRateEA: 0.24,
+          termMonths: 12,
+          startDateISO: TODAY,
+        },
+      }),
+    )
+    expect(finance.distribution?.rightAmount).toBe(242_860)
+    expect(finance.hero.value).toBe('$186.905')
+    expect(finance.warning).toBeUndefined()
+    const late = resultFor(
+      'financing',
+      next,
+      patch({
+        newDebt: {
+          name: 'Compra',
+          principal: 2_000_000,
+          annualRateEA: 0.24,
+          termMonths: 12,
+          startDateISO: '2026-02-02',
+        },
+      }),
+    )
+    expect(late.warning).toContain('fuera del periodo')
+  })
+  test('adjustment and combined changes use their actual closing deltas', () => {
+    const next = state()
+    next.rules = [rule()]
+    const adjusted = resultFor(
+      'adjust-rule',
+      next,
+      patch({ ruleAdjustments: { rent: { active: false } } }),
+    )
+    expect(adjusted.hero.value).toBe('$600.000')
+    const combined = resultFor(
+      'custom',
+      next,
+      patch({
+        oneTimeDeltaToday: -200_000,
+        extraMonthlyIncome: 150_000,
+        extraMonthlyStartISO: TODAY,
+      }),
+    )
+    expect(combined.hero.value).toBe('$50.000 menos')
+  })
+})
+
 describe('buildScenarioInsight', () => {
+  test('reports the actual minimum date even when the first breach was earlier', () => {
+    const next = state()
+    next.rules = [rule()]
+    const result = insightFor(next, patch({ oneTimeDeltaToday: -700_000 }))
+    expect(result.firstBreach.scenario?.dateISO).toBe(TODAY)
+    expect(result.margin.scenarioDateISO).toBe('2026-01-05')
+    expect(result.detail).toContain('5 Ene 2026')
+  })
   test('a purchase that stays above the floor is safe', () => {
     const insight = insightFor(state(), patch({ oneTimeDeltaToday: -100_000 }))
     expect(insight.verdict).toBe('safe')

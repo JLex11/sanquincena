@@ -73,11 +73,10 @@ export function maxSafeOneTimeSpend(input: SolveInput & { dateISO?: string }): S
   const floor = floorOf(input.state)
   const totalToday = Math.round(totalPocketBalance(input.state))
   const upper = Math.max(0, totalToday - floor)
-  if (upper <= 0) {
-    return { amount: 0, feasible: false, reason: 'No tienes saldo por encima del piso.' }
-  }
-
   const dateISO = input.dateISO ?? input.todayISO
+  if (dateISO < input.todayISO || daysBetweenISO(input.todayISO, dateISO) >= input.horizonDays) {
+    return { amount: 0, feasible: false, reason: 'La compra está fuera del periodo proyectado.' }
+  }
   const basePatch = basePatchFor(input, dateISO)
   const withSpend = (amount: number) =>
     run(input.state, input.todayISO, input.horizonDays, {

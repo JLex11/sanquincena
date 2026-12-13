@@ -58,10 +58,7 @@ export function SalarioNetoSheet() {
 
   if (!view.isConfigured || !view.calculation) {
     return (
-      <View
-        layout={{ flex: 1, justifyContent: 'center', paddingHorizontal: spacing.pageMargin }}
-        style={{ background: colors.background }}
-      >
+      <SheetFormLayout title="Salario neto" onClose={() => navigation.goBack()}>
         <EmptyStateCard
           title="Sin salario configurado"
           description="Configura tus prestaciones para ver el desglose de tu salario."
@@ -70,7 +67,7 @@ export function SalarioNetoSheet() {
             onPress: () => navigation.navigate('PrestacionesConfigSheet', { firstRun: true }),
           }}
         />
-      </View>
+      </SheetFormLayout>
     )
   }
 

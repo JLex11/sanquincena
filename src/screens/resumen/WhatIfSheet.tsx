@@ -1,26 +1,15 @@
 import { useNavigation, useRoute } from 'nitro-ui-navigation'
-import { Text, View, type ViewRef } from 'nitro-ui-renderer'
-import {
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react'
-import { Icon, type IconName } from '../../assets/icons'
+import { Text, View } from 'nitro-ui-renderer'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Icon } from '../../assets/icons'
 import { MoneyInput } from '../../components/MoneyInput'
-import { ProjectionChart } from '../../components/ProjectionChart'
 import {
   Badge,
   Button,
   Card,
-  EnteringView,
-  type FieldQuickAction,
-  FormChapter,
+  SegmentedControl,
   type SegmentedOption,
-  SelectField,
+  SheetBackButton,
   SheetFormLayout,
   sanitizeDecimalInput,
   TextField,
@@ -31,7 +20,6 @@ import type { MovementDraft } from '../../domain/chat/types'
 import { addDaysISO, formatCOP, formatSpanishDate } from '../../domain/format'
 import { describeRuleSchedule } from '../../domain/frequency'
 import { projectCashFlow } from '../../domain/projection'
-import { ruleOccurrenceDatesBetween } from '../../domain/ruleSchedule'
 import type { FinancialState, MovementRule, SimulationPatch } from '../../domain/types'
 import { hapticNotification } from '../../native/haptics'
 import type {
@@ -52,7 +40,10 @@ import {
   useTodayISO,
 } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
-import { MovementCalendar, MovementDateField } from '../movements/MovementPickers'
+import { MovementCalendar } from '../movements/MovementPickers'
+import { ScenarioAmount } from './ScenarioAmount'
+import { ScenarioFootnote, ScenarioResult } from './ScenarioResult'
+import { ScenarioRow, ScenarioSelect } from './ScenarioRows'
 import { buildScenarioInsight, type ScenarioInsight } from './scenarioAnalysis'
 import { type Duration, monthlyDuration, scenarioSaveStatus } from './scenarioEditor'
 import {
@@ -75,7 +66,7 @@ import {
 type MonthlySign = 'add' | 'sub'
 type RuleMode = 'cancel' | 'reduce' | 'end'
 type DelayOption = '7' | '15' | '30'
-type DebtMonths = '6' | '12' | '24' | '36'
+type DebtMonths = '6' | '8' | '12' | '18' | '24' | '36'
 
 const DURATION_OPTIONS: ReadonlyArray<SegmentedOption<Duration>> = [
   { value: 'indefinido', label: 'Indefinido' },
@@ -85,8 +76,8 @@ const DURATION_OPTIONS: ReadonlyArray<SegmentedOption<Duration>> = [
 ]
 
 const MONTHLY_SIGN_OPTIONS: ReadonlyArray<SegmentedOption<MonthlySign>> = [
-  { value: 'add', label: 'Más (+)' },
-  { value: 'sub', label: 'Menos (−)' },
+  { value: 'add', label: 'Aumentar' },
+  { value: 'sub', label: 'Reducir' },
 ]
 
 const RULE_MODE_OPTIONS: ReadonlyArray<SegmentedOption<RuleMode>> = [
@@ -101,21 +92,21 @@ const DELAY_OPTIONS: ReadonlyArray<SegmentedOption<DelayOption>> = [
   { value: '30', label: '30 días' },
 ]
 
-const DEBT_MONTHS_OPTIONS: ReadonlyArray<SegmentedOption<DebtMonths>> = [
-  { value: '6', label: '6 meses' },
-  { value: '12', label: '12 meses' },
-  { value: '24', label: '24 meses' },
-  { value: '36', label: '36 meses' },
-]
+const TERM_OPTIONS: ReadonlyArray<SegmentedOption<DebtMonths>> = (
+  ['6', '12', '18', '24', '36'] as const
+).map((value) => ({ value, label: value }))
+const GOAL_OPTIONS: ReadonlyArray<SegmentedOption<DebtMonths>> = (
+  ['6', '8', '12', '24', '36'] as const
+).map((value) => ({ value, label: value }))
 
 const INTENT_LABELS: Record<ScenarioIntent, string> = {
-  purchase: 'Compra',
-  income: 'Ingreso extra',
-  expense: 'Gasto mensual',
-  debt: 'Abono a deudas',
-  'adjust-rule': 'Ajuste de gasto',
-  financing: 'Compra financiada',
-  'income-delay': 'Pago retrasado',
+  purchase: 'Simular compra',
+  income: 'Cambio de ingreso',
+  expense: 'Cambio de gastos',
+  debt: 'Abonar a deuda',
+  'adjust-rule': 'Ajustar gasto fijo',
+  financing: 'Financiar compra',
+  'income-delay': 'Retraso de ingreso',
   custom: 'Escenario personalizado',
 }
 
@@ -142,55 +133,6 @@ function useBodyStyle() {
   }
 }
 
-function PickerCard({
-  icon,
-  title,
-  description,
-  onPress,
-}: {
-  icon: IconName
-  title: string
-  description: string
-  onPress: () => void
-}) {
-  const { colors, radii, spacing, typography } = useTheme()
-  const body = useBodyStyle()
-  return (
-    <Card variant="surface" padding={spacing.sm} onPress={onPress}>
-      <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-        <View
-          layout={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}
-          style={{ background: colors.surfaceContainer, cornerRadius: radii.full }}
-        >
-          <Icon
-            name={icon}
-            resizeMode="contain"
-            layout={{ width: 18, height: 18 }}
-            style={{ tintColor: colors.primary }}
-          />
-        </View>
-        <View layout={{ flex: 1, gap: spacing.xxs }}>
-          <Text
-            color={colors.onSurface}
-            fontSize={typography.titleMd.fontSize}
-            lineHeight={typography.titleMd.lineHeight}
-            fontWeight={typography.titleMd.fontWeight}
-          >
-            {title}
-          </Text>
-          <Text {...body}>{description}</Text>
-        </View>
-        <Icon
-          name="arrow"
-          resizeMode="contain"
-          layout={{ width: 16, height: 16 }}
-          style={{ tintColor: colors.outline }}
-        />
-      </View>
-    </Card>
-  )
-}
-
 function ScenarioDateField({
   label,
   value,
@@ -205,60 +147,172 @@ function ScenarioDateField({
   onChange: (dateISO: string) => void
 }) {
   const { spacing } = useTheme()
-  const [open, setOpen] = useState(false)
   const [calendarOpen, setCalendarOpen] = useState(false)
-  const toggle = () => {
-    setOpen((current) => !current)
-    setCalendarOpen(false)
-  }
-
-  const oneMonth = addMonthsISO(today, 1)
-  const threeMonths = addMonthsISO(today, 3)
   const select = (dateISO: string) => {
     onChange(minISO !== undefined && dateISO < minISO ? minISO : dateISO)
     setCalendarOpen(false)
   }
-  const actions: FieldQuickAction[] = [
-    {
-      label: 'Hoy',
-      detail: formatSpanishDate(today, 'medium'),
-      active: value === today,
-      onPress: () => select(today),
-    },
-    {
-      label: '+1 mes',
-      detail: formatSpanishDate(oneMonth, 'medium'),
-      active: value === oneMonth,
-      onPress: () => select(oneMonth),
-    },
-    {
-      label: '+3 meses',
-      detail: formatSpanishDate(threeMonths, 'medium'),
-      active: value === threeMonths,
-      onPress: () => select(threeMonths),
-    },
-  ]
-
   return (
     <View layout={{ gap: spacing.xs }}>
-      <MovementDateField
-        label={label}
-        value={value}
-        actions={actions}
-        compactActions
-        open={open}
-        onToggle={toggle}
-        onCalendar={() => {
-          setOpen(false)
-          setCalendarOpen((current) => !current)
-        }}
+      <ScenarioRow
+        title={label}
+        icon="calendar"
+        detail={formatSpanishDate(value)}
+        expanded={calendarOpen}
+        onPress={() => setCalendarOpen((v) => !v)}
       />
       {calendarOpen ? (
-        <MovementCalendar value={value} today={today} onSelect={select} onMonthChange={() => {}} />
+        <>
+          <View layout={{ flexDirection: 'row', gap: spacing.xs }}>
+            {[0, 1, 3].map((months) => (
+              <Button
+                key={months}
+                size="sm"
+                variant="tonal"
+                layout={{ flex: 1 }}
+                title={months === 0 ? 'Hoy' : months === 1 ? '+1 mes' : '+3 meses'}
+                onPress={() => select(addMonthsISO(today, months))}
+              />
+            ))}
+          </View>
+          <MovementCalendar
+            value={value}
+            today={today}
+            onSelect={select}
+            onMonthChange={() => {}}
+          />
+        </>
       ) : null}
     </View>
   )
 }
+const CUSTOM_FIELDS = [
+  { key: 'extraMonthlyIncome', label: 'Ingreso mensual', icon: 'arrowUp' },
+  { key: 'extraMonthlyExpense', label: 'Gasto mensual', icon: 'repeat' },
+  { key: 'oneTimeDeltaToday', label: 'Cambio único', icon: 'receipt' },
+  { key: 'extraDebtMonthlyPayment', label: 'Abono mensual', icon: 'debts' },
+  { key: 'extraDebtOneTimePayment', label: 'Abono único', icon: 'loan' },
+] as const
+type CustomKey = (typeof CUSTOM_FIELDS)[number]['key']
+function CustomChanges({
+  draft,
+  update,
+  today,
+  hasDebts,
+}: {
+  draft: SimulationPatch
+  update: (patch: Partial<SimulationPatch>) => void
+  today: string
+  hasDebts: boolean
+}) {
+  const { spacing, colors, radii } = useTheme()
+  const [editing, setEditing] = useState<CustomKey | null>(null)
+  const [adding, setAdding] = useState(false)
+  const [negative, setNegative] = useState(false)
+  const fields = CUSTOM_FIELDS.filter(
+    ({ key }) => hasDebts || !key.startsWith('extraDebt') || draft[key],
+  )
+  const empty = fields.filter(({ key }) => !draft[key])
+  const open = (key: CustomKey) => {
+    setNegative((draft[key] ?? 0) < 0)
+    setEditing(key)
+    setAdding(false)
+  }
+  return (
+    <View layout={{ gap: spacing.sm }}>
+      {fields.map(({ key, label, icon }) => {
+        const value = draft[key] ?? 0
+        const once = key === 'oneTimeDeltaToday'
+        if (editing !== key) {
+          if (!value) return null
+          const signed = key === 'extraMonthlyIncome' || once ? value : -value
+          return (
+            <ScenarioRow
+              key={key}
+              title={once && value < 0 ? 'Compra' : label}
+              detail={formatCOP(signed, { signed: true })}
+              icon={icon}
+              onPress={() => open(key)}
+            />
+          )
+        }
+        return (
+          <Card key={key} variant="low" layout={{ gap: spacing.sm }}>
+            {once ? (
+              <SegmentedControl
+                variant="inset"
+                fullWidth
+                value={negative ? 'sub' : 'add'}
+                options={[
+                  { value: 'add', label: 'Recibir' },
+                  { value: 'sub', label: 'Gastar' },
+                ]}
+                onChange={(v) => {
+                  setNegative(v === 'sub')
+                  update({ oneTimeDeltaToday: v === 'sub' ? -Math.abs(value) : Math.abs(value) })
+                }}
+              />
+            ) : null}
+            <MoneyInput
+              label={negative && !once ? `Reducir · ${label}` : label}
+              value={Math.abs(value)}
+              onChangeValue={(v) => update({ [key]: negative ? -v : v })}
+            />
+            {once ? (
+              <ScenarioDateField
+                label="Fecha"
+                today={today}
+                minISO={today}
+                value={draft.oneTimeDeltaDateISO ?? today}
+                onChange={(date) => update({ oneTimeDeltaDateISO: date })}
+              />
+            ) : null}
+            <View layout={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+              <Button
+                title="Quitar"
+                variant="ghost"
+                onPress={() => {
+                  update(
+                    once ? { oneTimeDeltaToday: 0, oneTimeDeltaDateISO: undefined } : { [key]: 0 },
+                  )
+                  setEditing(null)
+                }}
+              />
+              <Button title="Listo" variant="tonal" onPress={() => setEditing(null)} />
+            </View>
+          </Card>
+        )
+      })}
+      {!editing && empty.length > 0 ? (
+        adding || empty.length === fields.length ? (
+          <>
+            {empty.map(({ key, label, icon }) => (
+              <ScenarioRow picker key={key} title={label} icon={icon} onPress={() => open(key)} />
+            ))}
+            {adding ? (
+              <Button title="Cancelar" variant="ghost" onPress={() => setAdding(false)} />
+            ) : null}
+          </>
+        ) : (
+          <Button
+            title="Añadir cambio"
+            variant="tonal"
+            style={{ cornerRadius: radii.md }}
+            leftIcon={
+              <Icon
+                name="plus"
+                layout={{ width: 18, height: 18 }}
+                style={{ tintColor: colors.primary }}
+              />
+            }
+            onPress={() => setAdding(true)}
+          />
+        )
+      ) : null}
+    </View>
+  )
+}
+
 function MetricRows({ insight }: { insight: ScenarioInsight }) {
   const { colors, fonts, spacing, typography } = useTheme()
   return (
@@ -337,169 +391,6 @@ function MetricRows({ insight }: { insight: ScenarioInsight }) {
   )
 }
 
-function VerdictCard({ insight, chart }: { insight: ScenarioInsight; chart?: ReactNode }) {
-  const { colors, motion, spacing, typography } = useTheme()
-  const tone =
-    insight.verdict === 'negative'
-      ? 'error'
-      : insight.verdict === 'dip' || insight.verdict === 'tight'
-        ? 'warning'
-        : insight.verdict === 'improves' || insight.verdict === 'safe'
-          ? 'primary'
-          : 'neutral'
-  const variant =
-    insight.verdict === 'negative'
-      ? 'error'
-      : insight.verdict === 'dip' || insight.verdict === 'tight'
-        ? 'warning'
-        : 'low'
-  const badge =
-    insight.verdict === 'safe'
-      ? 'Seguro'
-      : insight.verdict === 'tight'
-        ? 'Justo'
-        : insight.verdict === 'improves'
-          ? 'Mejora'
-          : insight.verdict === 'dip'
-            ? 'Riesgo'
-            : insight.verdict === 'negative'
-              ? 'Déficit'
-              : 'Neutro'
-
-  // The verdict recomputes on every keystroke, so only its badge fades when the
-  // verdict itself changes: the numbers update without restarting a transition.
-  const badgeRef = useRef<ViewRef | null>(null)
-  const previousVerdictRef = useRef(insight.verdict)
-  useLayoutEffect(() => {
-    const previous = previousVerdictRef.current
-    previousVerdictRef.current = insight.verdict
-    if (previous === insight.verdict) return
-    const view = badgeRef.current
-    if (!view) return
-    view.opacity = 0
-    view
-      .animate(motion.stateChange, motion.curve, () => {
-        view.opacity = 1
-      })
-      .startAnimation()
-  }, [insight.verdict, motion.curve, motion.stateChange])
-
-  return (
-    <Card variant={variant} padding={spacing.md} layout={{ gap: spacing.sm }}>
-      <View
-        layout={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: spacing.sm,
-        }}
-      >
-        <Text
-          color={colors.onSurface}
-          fontSize={typography.titleMd.fontSize}
-          lineHeight={typography.titleMd.lineHeight}
-          fontWeight={typography.titleMd.fontWeight}
-          layout={{ flex: 1 }}
-        >
-          {insight.headline}
-        </Text>
-        <View ref={badgeRef}>
-          <Badge label={badge} tone={tone} size="sm" />
-        </View>
-      </View>
-      <Text
-        color={colors.onSurfaceVariant}
-        fontSize={typography.bodySm.fontSize}
-        lineHeight={typography.bodySm.lineHeight}
-        fontWeight={typography.bodySm.fontWeight}
-      >
-        {insight.detail}
-      </Text>
-      {chart}
-      <MetricRows insight={insight} />
-      {insight.sustainability ? (
-        <Text
-          color={insight.sustainability.over > 0 ? colors.error : colors.onSurfaceVariant}
-          fontSize={typography.bodySm.fontSize}
-          lineHeight={typography.bodySm.lineHeight}
-          fontWeight={typography.bodySm.fontWeight}
-        >
-          {insight.sustainability.over > 0
-            ? `Tu excedente mensual es ${formatCOP(Math.max(0, insight.sustainability.monthlySurplus))}; este cambio de ${formatCOP(insight.sustainability.monthlyCost)} lo supera en ${formatCOP(insight.sustainability.over)}.`
-            : `Cabe en tu excedente mensual: ${formatCOP(insight.sustainability.monthlySurplus)} de margen.`}
-        </Text>
-      ) : null}
-      {insight.causes.length > 0 ? (
-        <View layout={{ gap: spacing.xxs }}>
-          <Text
-            color={colors.onSurface}
-            fontSize={typography.labelMd.fontSize}
-            lineHeight={typography.labelMd.lineHeight}
-            fontWeight={typography.labelMd.fontWeight}
-          >
-            Qué pesa más
-          </Text>
-          {insight.causes.map((cause) => (
-            <View
-              key={cause.title}
-              layout={{ flexDirection: 'row', justifyContent: 'space-between', gap: spacing.sm }}
-            >
-              <Text
-                color={colors.onSurfaceVariant}
-                fontSize={typography.bodySm.fontSize}
-                lineHeight={typography.bodySm.lineHeight}
-                layout={{ flex: 1 }}
-              >
-                {cause.count > 1 ? `${cause.title} (${cause.count}×)` : cause.title}
-              </Text>
-              <Text
-                color={colors.onSurface}
-                fontSize={typography.bodySm.fontSize}
-                lineHeight={typography.bodySm.lineHeight}
-              >
-                {formatCOP(-cause.amount, { compact: true })}
-              </Text>
-            </View>
-          ))}
-        </View>
-      ) : null}
-    </Card>
-  )
-}
-
-function RulePicker({
-  label,
-  rules,
-  selectedId,
-  onSelect,
-}: {
-  label: string
-  rules: readonly MovementRule[]
-  selectedId: string | null
-  onSelect: (rule: MovementRule) => void
-}) {
-  const body = useBodyStyle()
-  if (rules.length === 0) {
-    return <Text {...body}>No hay movimientos recurrentes activos para ajustar.</Text>
-  }
-  const options = rules.map((rule) => ({
-    value: rule.id,
-    label: rule.title,
-    detail: `${formatCOP(rule.amount, { compact: true })} · ${describeRuleSchedule(rule)}`,
-  }))
-  return (
-    <SelectField
-      label={label}
-      options={options}
-      value={selectedId ?? ''}
-      onChange={(ruleId) => {
-        const rule = rules.find((item) => item.id === ruleId)
-        if (rule !== undefined) onSelect(rule)
-      }}
-    />
-  )
-}
-
 function DebtPicker({
   debts,
   selectedId,
@@ -509,21 +400,27 @@ function DebtPicker({
   selectedId: string | undefined
   onSelect: (debtId: string | undefined) => void
 }) {
+  const selected =
+    debts.find((d) => d.id === selectedId) ?? (debts.length === 1 ? debts[0] : undefined)
   const options = [
-    {
-      value: 'auto',
-      label: 'Repartir automático',
-      detail: 'Prioriza las deudas de mayor tasa',
-    },
+    { value: 'auto', label: 'Repartir automático', detail: 'Prioriza las deudas de mayor tasa' },
     ...debts.map((debt) => ({
       value: debt.id,
       label: debt.name,
-      detail: `${formatCOP(debt.balance, { compact: true })} · ${(debt.annualRateEA * 100).toFixed(1)}% E.A.`,
+      detail: `${formatCOP(debt.balance)} · ${(debt.annualRateEA * 100).toFixed(1)}% E.A.`,
     })),
   ]
   return (
-    <SelectField
-      label="¿A qué deuda?"
+    <ScenarioSelect
+      title={selected?.name ?? 'Repartir automático'}
+      icon={
+        selected?.kind === 'credit_card'
+          ? 'debts'
+          : /vehículo|carro|auto/i.test(selected?.name ?? '')
+            ? 'car'
+            : 'bank'
+      }
+      detail={formatCOP(selected?.balance ?? debts.reduce((sum, d) => sum + d.balance, 0))}
       options={options}
       value={selectedId ?? 'auto'}
       onChange={(value) => onSelect(value === 'auto' ? undefined : value)}
@@ -550,7 +447,7 @@ export function WhatIfSheet() {
     setHorizonDays,
     setActiveScenarioName,
   } = useFinancialActions()
-  const { colors, spacing, typography } = useTheme()
+  const { colors, spacing, typography, radii } = useTheme()
   const body = useBodyStyle()
 
   const initialIntent: ScenarioIntent | null =
@@ -578,7 +475,19 @@ export function WhatIfSheet() {
   // A suggested patch already differs from the projection before any user edit.
   const snapshot = JSON.stringify([draft, scenarioName])
   const [baseline, setBaseline] = useState(snapshot)
+  const [panel, setPanel] = useState<'edit' | 'save' | 'details'>('edit')
+  const [showSaved, setShowSaved] = useState(false)
+  const [financeEdit, setFinanceEdit] = useState<'purchase' | 'rate' | null>(null)
+  const [editingReduction, setEditingReduction] = useState(false)
+  const [debtMode, setDebtMode] = useState<'goal' | 'amount'>('amount')
+  const [goalMet, setGoalMet] = useState(false)
   const startDraft = (patch: SimulationPatch, name: string) => {
+    setShowSaved(false)
+    setFinanceEdit(null)
+    setEditingReduction(false)
+    setPanel('edit')
+    setDebtMode('amount')
+    setDebouncedDraft(patch)
     setDraft(patch)
     setScenarioName(name)
     setBaseline(JSON.stringify([patch, name]))
@@ -594,13 +503,20 @@ export function WhatIfSheet() {
   const [showDebtOneTime, setShowDebtOneTime] = useState(
     (simulation.extraDebtOneTimePayment ?? 0) > 0,
   )
-  const initialRuleAdjustmentId = Object.keys(simulation.ruleAdjustments ?? {})[0]
+  const initialRuleAdjustmentId = Object.keys(draft.ruleAdjustments ?? {})[0]
   const [selectedRuleId, setSelectedRuleId] = useState<string | null>(
     initialRuleAdjustmentId ??
-      state.rules.find((rule) => rule.active && rule.frequency !== 'once')?.id ??
+      state.rules.find(
+        (rule) => rule.active && rule.kind === 'expense' && rule.frequency !== 'once',
+      )?.id ??
       null,
   )
-  const [ruleMode, setRuleMode] = useState<RuleMode>('cancel')
+  const [ruleMode, setRuleMode] = useState<RuleMode>(() => {
+    const adjustment = initialRuleAdjustmentId
+      ? draft.ruleAdjustments?.[initialRuleAdjustmentId]
+      : undefined
+    return adjustment?.amount !== undefined ? 'reduce' : adjustment?.endDateISO ? 'end' : 'cancel'
+  })
   const [selectedDebtId, setSelectedDebtId] = useState<string | undefined>(
     simulation.extraDebtTargetId,
   )
@@ -633,7 +549,24 @@ export function WhatIfSheet() {
   )
   const recurringRules = activeRules.filter((rule) => rule.frequency !== 'once')
   const adjustableRules = recurringRules.filter((rule) => rule.kind === 'expense')
-  const incomeRules = activeRules.filter((rule) => rule.kind === 'income')
+  const pendingIncome = useMemo(
+    () =>
+      projection.timelineEvents.filter(
+        (event) =>
+          event.source === 'rule' &&
+          event.kind === 'income' &&
+          !event.skipped &&
+          !event.paid &&
+          event.paidAmount === undefined &&
+          event.scheduledDateISO >= todayISO,
+      ),
+    [projection, todayISO],
+  )
+  const incomeRules = activeRules.filter(
+    (rule) => rule.kind === 'income' && pendingIncome.some((event) => event.ruleId === rule.id),
+  )
+  const occurrences = pendingIncome.filter((event) => event.ruleId === selectedIncomeRuleId)
+  const delayedEvent = occurrences.find((event) => event.originalDateISO === delayDateISO)
   const activeDebts = state.debts.filter(
     (debt) => debt.active && Number.isFinite(debt.balance) && debt.balance > 0,
   )
@@ -693,14 +626,23 @@ export function WhatIfSheet() {
   )
 
   const hasChanges = hasScenarioChanges(draft)
-  const canApply = hasChanges && preview.error === undefined
+  const canApply =
+    hasChanges &&
+    !projection.error &&
+    !preview.error &&
+    (intent !== 'income-delay' || !!delayedEvent) &&
+    (intent !== 'financing' || (draft.newDebt?.principal ?? 0) > 0)
   const maxScenarioDateISO = addDaysISO(todayISO, projectionHorizonDays - 1)
   const beyondHorizon =
+    (intent === 'income-delay' &&
+      delayedEvent !== undefined &&
+      addDaysISO(delayedEvent.scheduledDateISO, Number(delayOption)) > maxScenarioDateISO) ||
     (draft.oneTimeDeltaDateISO !== undefined && draft.oneTimeDeltaDateISO > maxScenarioDateISO) ||
     (draft.extraMonthlyStartISO !== undefined && draft.extraMonthlyStartISO > maxScenarioDateISO) ||
     (draft.newDebt !== undefined && draft.newDebt.startDateISO > maxScenarioDateISO)
 
   const update = (patch: Partial<SimulationPatch>) => {
+    if ('extraDebtTargetId' in patch || 'extraDebtOneTimePayment' in patch) setDebtMode('amount')
     setDraft((current) => ({ ...current, ...patch }))
     setSavedNotice(null)
   }
@@ -763,11 +705,8 @@ export function WhatIfSheet() {
     }
     if (next === 'income-delay') {
       const rule = incomeRules[0]
-      const dates =
-        rule !== undefined
-          ? ruleOccurrenceDatesBetween(rule, todayISO, addDaysISO(todayISO, 120))
-          : []
-      const occurrence = dates[0] ?? todayISO
+      const occurrence =
+        pendingIncome.find((event) => event.ruleId === rule?.id)?.originalDateISO ?? todayISO
       setSelectedIncomeRuleId(rule?.id ?? null)
       setDelayDateISO(occurrence)
       start({
@@ -806,27 +745,13 @@ export function WhatIfSheet() {
   }
 
   const changeRuleMode = (mode: RuleMode) => {
+    setEditingReduction(false)
     setRuleMode(mode)
     const rule = adjustableRules.find((item) => item.id === selectedRuleId)
     if (rule === undefined) return
     if (mode === 'cancel') applyRuleAdjustment(rule.id, { active: false })
     else if (mode === 'reduce') applyRuleAdjustment(rule.id, { amount: rule.amount })
     else applyRuleAdjustment(rule.id, { endDateISO: todayISO })
-  }
-
-  const selectIncomeRule = (rule: MovementRule) => {
-    const dates = ruleOccurrenceDatesBetween(rule, todayISO, addDaysISO(todayISO, 120))
-    const occurrence = dates[0] ?? todayISO
-    setSelectedIncomeRuleId(rule.id)
-    setDelayDateISO(occurrence)
-    setDraft((current) => ({
-      ...current,
-      incomeDelay: {
-        ruleId: rule.id,
-        originalDateISO: occurrence,
-        delayDays: Number(delayOption),
-      },
-    }))
   }
 
   const setDelay = (option: DelayOption) => {
@@ -868,28 +793,19 @@ export function WhatIfSheet() {
     setSavedNotice(null)
   }
 
-  const suggestPurchase = () => {
-    const result = maxSafeOneTimeSpend({
-      state,
-      todayISO,
-      horizonDays: projectionHorizonDays,
-      dateISO: draft.oneTimeDeltaDateISO ?? todayISO,
-      patch: { ...draft, oneTimeDeltaToday: 0 },
-    })
-    if (result.feasible) {
-      update({
-        oneTimeDeltaToday: -result.amount,
-        oneTimeDeltaDateISO: draft.oneTimeDeltaDateISO ?? todayISO,
-      })
-      setSavedNotice(
-        result.amount > 0
-          ? `Puedes gastar hasta ${formatCOP(result.amount)} y mantenerte sobre el piso.`
-          : 'No tienes margen sobre el piso para una compra hoy.',
-      )
-    } else {
-      setSavedNotice(result.reason ?? 'No se pudo calcular el máximo seguro.')
-    }
-  }
+  const purchaseDate = draft.oneTimeDeltaDateISO ?? todayISO
+  const maximum = useMemo(
+    () =>
+      intent === 'purchase' && purchaseDate <= maxScenarioDateISO
+        ? maxSafeOneTimeSpend({
+            state,
+            todayISO,
+            horizonDays: projectionHorizonDays,
+            dateISO: purchaseDate,
+          })
+        : null,
+    [intent, purchaseDate, maxScenarioDateISO, projectionHorizonDays, state, todayISO],
+  )
 
   const suggestMonthly = (field: 'income' | 'expense') => {
     if (field === 'income') {
@@ -942,21 +858,20 @@ export function WhatIfSheet() {
     }
   }
 
-  const suggestDebt = () => {
+  const suggestDebt = (months: DebtMonths) => {
     const result = minExtraDebtPayment({
       state,
       todayISO,
       horizonDays: projectionHorizonDays,
-      targetMonths: Number(debtMonths),
+      targetMonths: Number(months),
       targetId: selectedDebtId,
       patch: { ...draft, extraDebtMonthlyPayment: 0 },
     })
+    setGoalMet(result.feasible)
     if (result.feasible) {
       update({ extraDebtMonthlyPayment: result.amount })
       setSavedNotice(
-        result.amount === 0
-          ? 'Con tus cuotas actuales ya liquidas en ese plazo.'
-          : `Necesitas abonar ${formatCOP(result.amount)}/mes para liquidar en ${debtMonths} meses.`,
+        result.amount === 0 ? 'Con tus cuotas actuales ya liquidas en ese plazo.' : null,
       )
     } else {
       setSavedNotice(result.reason ?? 'No se pudo calcular el abono.')
@@ -987,6 +902,7 @@ export function WhatIfSheet() {
     }
     saveScenario(scenarioNameRef.current, { ...latest, enabled: true })
     setBaseline(JSON.stringify([latest, scenarioNameRef.current]))
+    setPanel('edit')
     setSavedNotice('Escenario guardado en este dispositivo.')
   }
 
@@ -1009,9 +925,17 @@ export function WhatIfSheet() {
   const dirty = intent !== null && snapshot !== baseline
   const { close: checkDiscard, prompt } = useDiscardGuard(dirty, finishLeaving)
   const changeScenario = useCallback(() => {
+    if (showSaved) {
+      setShowSaved(false)
+      return
+    }
+    if (panel !== 'edit') {
+      setPanel('edit')
+      return
+    }
     leaveEditor.current = () => setIntent(null)
     checkDiscard()
-  }, [checkDiscard])
+  }, [checkDiscard, panel, showSaved])
   const closeSheet = useCallback(() => {
     leaveEditor.current = () => navigation.goBack()
     checkDiscard()
@@ -1019,12 +943,12 @@ export function WhatIfSheet() {
   const editing = intent !== null
   useLayoutEffect(() => {
     navigation.setOptions({
-      onAndroidBackPress: editing ? changeScenario : undefined,
+      onAndroidBackPress: editing || showSaved ? changeScenario : undefined,
       onSheetDismissAttempt: dirty ? closeSheet : undefined,
     })
     return () =>
       navigation.setOptions({ onAndroidBackPress: undefined, onSheetDismissAttempt: undefined })
-  }, [navigation, editing, dirty, changeScenario, closeSheet])
+  }, [navigation, editing, dirty, changeScenario, closeSheet, showSaved])
 
   const canConvertToPlan =
     hasChanges &&
@@ -1108,153 +1032,206 @@ export function WhatIfSheet() {
     rootNavigation.navigate('MovimientoFormSheet', { draft: planDraft })
   }
 
-  const title = intent === null ? 'Explorar escenarios' : 'Ajustar escenario'
-  const subtitle =
-    intent === null
-      ? 'Elige una decisión y mira el veredicto antes de aplicarla.'
-      : 'El veredicto usa tu piso y el peor momento de la curva.'
-
+  const saving = editing && panel === 'save'
+  const comparing = editing && panel === 'details'
+  const showComparison = useCallback(() => setPanel('details'), [])
+  const selectedRule = adjustableRules.find((rule) => rule.id === selectedRuleId)
+  const financing = draft.newDebt
+  const title = comparing
+    ? 'Comparación'
+    : showSaved
+      ? 'Escenarios guardados'
+      : saving
+        ? 'Guardar escenario'
+        : intent === null
+          ? 'Explorar simulaciones'
+          : INTENT_LABELS[intent]
   const footer =
     prompt ??
-    (intent !== null ? (
-      <View layout={{ gap: spacing.sm }}>
-        {!hasChanges ? (
-          <Text {...body}>
-            Cambia un valor para comparar el escenario con tu proyección actual.
-          </Text>
-        ) : preview.error !== undefined ? (
-          <Text {...body}>Corrige los datos del escenario para ver la proyección.</Text>
-        ) : saveStatus === 'full' ? (
-          <Text {...body}>Ya guardaste 3 escenarios. Borra uno para guardar otro.</Text>
-        ) : null}
-        <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
-          <Button
-            title="Guardar"
-            variant="secondary"
-            disabled={!canApply || saveStatus === 'full'}
-            onPress={saveCurrent}
+    (intent === null ? (
+      <Button
+        title="Crear escenario personalizado"
+        style={{ cornerRadius: spacing.lg }}
+        layout={{ minHeight: 54 }}
+        leftIcon={
+          <Icon
+            name="plus"
+            layout={{ width: 18, height: 18 }}
+            style={{ tintColor: colors.onPrimary }}
           />
-          <Button
-            title="Ver en mi proyección"
-            variant="primary"
-            disabled={!canApply}
-            onPress={apply}
-            layout={{ flex: 1, paddingHorizontal: spacing.sm }}
+        }
+        onPress={() => selectIntent('custom')}
+      />
+    ) : saving ? (
+      <Button
+        title={saveStatus === 'replace' ? 'Reemplazar escenario' : 'Guardar escenario'}
+        disabled={!canApply || saveStatus === 'full' || !scenarioName.trim()}
+        onPress={saveCurrent}
+      />
+    ) : (
+      <Button
+        title="Ver en mi proyección"
+        style={{ cornerRadius: spacing.lg }}
+        layout={{ minHeight: 54 }}
+        rightIcon={
+          <Icon
+            name="arrowRight"
+            layout={{ width: 18, height: 18 }}
+            style={{ tintColor: colors.onPrimary }}
           />
-        </View>
-      </View>
-    ) : undefined)
-
+        }
+        disabled={!canApply}
+        onPress={apply}
+      />
+    ))
   return (
     <SheetFormLayout
+      key={showSaved ? 'saved' : editing ? panel : 'selector'}
       title={title}
-      subtitle={subtitle}
+      showFooterDivider={false}
+      leftAction={
+        editing || showSaved ? (
+          <SheetBackButton
+            label={saving || comparing ? 'Volver al escenario' : 'Cambiar escenario'}
+            onPress={changeScenario}
+          />
+        ) : undefined
+      }
+      rightAction={
+        saving || showSaved ? undefined : (
+          <Button
+            variant="ghost"
+            accessibilityLabel={editing ? 'Guardar escenario' : 'Escenarios guardados'}
+            disabled={editing && !canApply}
+            layout={{ width: 44, height: 44, paddingHorizontal: 0 }}
+            leftIcon={
+              <Icon
+                name="bookmark"
+                layout={{ width: 22, height: 22 }}
+                resizeMode="contain"
+                style={{ tintColor: colors.onSurface }}
+              />
+            }
+            onPress={() => (editing ? setPanel('save') : setShowSaved(true))}
+          />
+        )
+      }
       onClose={closeSheet}
       footer={footer}
-      footerPlacement={editing ? 'fixed' : 'inline'}
+      footerPlacement="fixed"
     >
       {intent === null ? (
         <>
-          <Text
-            color={colors.onSurface}
-            fontSize={typography.titleMd.fontSize}
-            lineHeight={typography.titleMd.lineHeight}
-            fontWeight={typography.titleMd.fontWeight}
-          >
-            ¿Qué quieres saber?
-          </Text>
-          <Text {...body}>
-            Los montos son ejemplos basados en tus datos; puedes cambiarlos antes de comparar.
-          </Text>
-          <PickerCard
-            icon="receipt"
-            title="¿Puedo hacer esta compra?"
-            description="Monto y fecha; tu máximo sin bajar del piso."
-            onPress={() => selectIntent('purchase')}
-          />
-          <PickerCard
-            icon="arrowUp"
-            title="¿Y si mi ingreso cambia?"
-            description="Ingreso extra, aumento o reducción mensual."
-            onPress={() => selectIntent('income')}
-          />
-          <PickerCard
-            icon="wallet"
-            title="¿Y si mis gastos cambian?"
-            description="Aumenta o recorta un gasto mensual."
-            onPress={() => selectIntent('expense')}
-          />
-          {adjustableRules.length > 0 ? (
-            <PickerCard
-              icon="edit"
-              title="¿Y si ajusto un gasto fijo?"
-              description="Cancela, reduce o termina una regla real."
-              onPress={() => selectIntent('adjust-rule')}
-            />
-          ) : null}
-          {activeDebts.length > 0 ? (
-            <PickerCard
-              icon="debts"
-              title="¿Y si pago deudas?"
-              description="Abono mensual o único; libertad e intereses."
-              onPress={() => selectIntent('debt')}
-            />
-          ) : null}
-          <PickerCard
-            icon="loan"
-            title="¿Y si financio una compra?"
-            description="Cuota, intereses y efecto en la curva."
-            onPress={() => selectIntent('financing')}
-          />
-          {incomeRules.length > 0 ? (
-            <PickerCard
-              icon="calendar"
-              title="¿Y si se retrasa un pago?"
-              description="Mueve una ocurrencia y mira el hueco."
-              onPress={() => selectIntent('income-delay')}
-            />
-          ) : null}
-          <PickerCard
-            icon="sparkle"
-            title="Escenario personalizado"
-            description="Combina varios cambios a la vez."
-            onPress={() => selectIntent('custom')}
-          />
+          {!showSaved ? (
+            <>
+              {simulation.enabled ? (
+                <Card variant="container" padding={spacing.md} layout={{ gap: spacing.xs }}>
+                  <View
+                    layout={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: spacing.sm,
+                    }}
+                  >
+                    <SectionTitle>Escenario activo</SectionTitle>
+                    <Badge label="Temporal" tone="neutral" size="sm" />
+                  </View>
+                  <Text {...body}>
+                    {describeScenario(simulation, { state, todayISO }).join(' · ')}
+                  </Text>
+                  <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+                    <Button
+                      title="Seguir editando"
+                      variant="secondary"
+                      size="sm"
+                      onPress={() =>
+                        loadPatchIntoEditor(simulation, activeScenarioName ?? undefined, true)
+                      }
+                    />
+                    <Button
+                      title="Quitar escenario"
+                      variant="ghost"
+                      size="sm"
+                      onPress={clearAndClose}
+                    />
+                  </View>
+                </Card>
+              ) : null}
 
-          {simulation.enabled ? (
-            <Card variant="container" padding={spacing.md} layout={{ gap: spacing.xs }}>
-              <View
-                layout={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: spacing.sm,
-                }}
-              >
-                <SectionTitle>Escenario activo</SectionTitle>
-                <Badge label="Temporal" tone="neutral" size="sm" />
-              </View>
-              <Text {...body}>{describeScenario(simulation, { state, todayISO }).join(' · ')}</Text>
-              <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
-                <Button
-                  title="Seguir editando"
-                  variant="secondary"
-                  size="sm"
-                  onPress={() =>
-                    loadPatchIntoEditor(simulation, activeScenarioName ?? undefined, true)
-                  }
+              <View layout={{ gap: spacing.xs }}>
+                <Text {...typography.titleMd} color={colors.onSurfaceVariant}>
+                  Compras y deudas
+                </Text>
+                <ScenarioRow
+                  picker
+                  icon="shoppingBag"
+                  title="Hacer una compra"
+                  onPress={() => selectIntent('purchase')}
                 />
-                <Button
-                  title="Quitar escenario"
-                  variant="ghost"
-                  size="sm"
-                  onPress={clearAndClose}
+                <ScenarioRow
+                  picker
+                  icon="debts"
+                  title="Financiar una compra"
+                  onPress={() => selectIntent('financing')}
                 />
+                {activeDebts.length > 0 ? (
+                  <ScenarioRow
+                    picker
+                    icon="bank"
+                    title="Abonar a una deuda"
+                    onPress={() => selectIntent('debt')}
+                  />
+                ) : null}
               </View>
-            </Card>
+              <View layout={{ gap: spacing.xs }}>
+                <Text {...typography.titleMd} color={colors.onSurfaceVariant}>
+                  Ingresos y gastos
+                </Text>
+                <ScenarioRow
+                  picker
+                  icon="trendUp"
+                  title="Cambiar mis ingresos"
+                  onPress={() => selectIntent('income')}
+                />
+                <ScenarioRow
+                  picker
+                  icon="wallet"
+                  title="Cambiar mis gastos"
+                  onPress={() => selectIntent('expense')}
+                />
+                {adjustableRules.length > 0 ? (
+                  <ScenarioRow
+                    picker
+                    icon="repeat"
+                    title="Ajustar un gasto fijo"
+                    onPress={() => selectIntent('adjust-rule')}
+                  />
+                ) : null}
+                {incomeRules.length > 0 ? (
+                  <ScenarioRow
+                    picker
+                    icon="calendarClock"
+                    title="Retrasar un ingreso"
+                    onPress={() => selectIntent('income-delay')}
+                  />
+                ) : null}
+              </View>
+              <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+              <ScenarioRow
+                icon="bookmark"
+                title="Escenarios guardados"
+                detail={String(savedScenarios.length)}
+                onPress={() => setShowSaved(true)}
+              />
+            </>
           ) : null}
-
-          {savedScenarios.length > 0 ? (
+          {showSaved && savedScenarios.length === 0 ? (
+            <Text {...body}>
+              Todavía no has guardado simulaciones. Toca el marcador al editar una para verla aquí.
+            </Text>
+          ) : null}
+          {showSaved && savedScenarios.length > 0 ? (
             <Card variant="low" padding={spacing.md} layout={{ gap: spacing.sm }}>
               <View
                 layout={{
@@ -1352,72 +1329,120 @@ export function WhatIfSheet() {
             </Card>
           ) : null}
         </>
+      ) : comparing ? (
+        <>
+          <MetricRows insight={insight} />
+          {canConvertToPlan ? (
+            <Button title="Convertir en plan" variant="secondary" onPress={convertToPlan} />
+          ) : null}
+        </>
+      ) : saving ? (
+        <>
+          <TextField
+            label="Nombre del escenario"
+            value={scenarioName}
+            onChangeText={(name) => {
+              scenarioNameRef.current = name
+              setScenarioName(name)
+            }}
+            placeholder={INTENT_LABELS[intent]}
+          />
+          {saveStatus === 'replace' ? (
+            <Text {...body}>Se reemplazará el escenario con este nombre.</Text>
+          ) : saveStatus === 'full' ? (
+            <Text {...body}>
+              Ya tienes tres escenarios. Usa un nombre existente para reemplazarlo.
+            </Text>
+          ) : null}
+        </>
       ) : (
         <>
-          <View
-            layout={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: spacing.sm,
-            }}
-          >
-            <Button title="Cambiar escenario" variant="ghost" size="sm" onPress={changeScenario} />
-            {editingActive ? (
-              <Button
-                title="Quitar escenario"
-                variant="ghost"
-                size="sm"
-                onPress={() => {
-                  leaveEditor.current = clearAndClose
-                  checkDiscard()
-                }}
-              />
-            ) : null}
-          </View>
-
-          <FormChapter title="Datos del escenario" />
+          {preview.error || projection.error ? (
+            <Card variant="warning">
+              <Text {...body}>{preview.error ?? projection.error}</Text>
+            </Card>
+          ) : intent === 'custom' && !hasChanges ? (
+            <SectionTitle>Elige el primer cambio</SectionTitle>
+          ) : (
+            <ScenarioResult
+              onCompare={canApply ? showComparison : undefined}
+              intent={intent}
+              state={state}
+              base={projection}
+              scenario={preview}
+              patch={debouncedDraft}
+              insight={insight}
+              todayISO={todayISO}
+              debtGoalMonths={debtMode === 'goal' && goalMet ? Number(debtMonths) : undefined}
+            />
+          )}
+          {savedNotice ? <Text {...body}>{savedNotice}</Text> : null}
           {intent === 'purchase' ? (
             <>
-              <MoneyInput
-                label="Monto de la compra"
+              <ScenarioAmount
+                label="Monto de compra"
                 value={Math.abs(draft.oneTimeDeltaToday)}
-                onChangeValue={(value) => update({ oneTimeDeltaToday: -value })}
-                hint="Se descuenta una sola vez en la fecha elegida."
+                onChange={(value) => update({ oneTimeDeltaToday: -value })}
+                suggestedMax={Math.max(
+                  100000,
+                  Math.round((maximum?.amount ?? 0) * 1.5),
+                  totals.expenses,
+                )}
               />
               <ScenarioDateField
-                label="Fecha de la compra"
+                label="Fecha de compra"
                 value={draft.oneTimeDeltaDateISO ?? todayISO}
                 today={todayISO}
                 minISO={todayISO}
                 onChange={(dateISO) => update({ oneTimeDeltaDateISO: dateISO })}
               />
-              <Button
-                title="¿Cuánto puedo gastar sin bajar del piso?"
-                variant="secondary"
-                onPress={suggestPurchase}
-              />
+              {maximum?.feasible ? (
+                <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+                  <View layout={{ flex: 1 }}>
+                    <Text {...body}>
+                      {state.liquidityFloor > 0
+                        ? 'Máximo sin bajar del piso'
+                        : 'Máximo sin quedar en negativo'}
+                    </Text>
+                    <Text {...typography.titleLg} color={colors.onSurface}>
+                      {formatCOP(maximum.amount)}
+                    </Text>
+                  </View>
+                  <Button
+                    title="Usar máximo"
+                    variant="tonal"
+                    style={{ cornerRadius: radii.md }}
+                    disabled={maximum.amount <= 0}
+                    onPress={() => update({ oneTimeDeltaToday: -maximum.amount })}
+                  />
+                </View>
+              ) : maximum?.reason ? (
+                <Text {...body}>{maximum.reason}</Text>
+              ) : null}
             </>
           ) : null}
 
           {intent === 'income' || intent === 'expense' ? (
             <>
-              <SelectField<MonthlySign>
-                label="Ajuste"
+              <SegmentedControl<MonthlySign>
+                variant="inset"
+                fullWidth
                 options={MONTHLY_SIGN_OPTIONS}
                 value={monthlySign}
                 onChange={changeMonthlySign}
               />
-              <MoneyInput
-                label={
-                  intent === 'income' ? 'Cambio mensual de ingreso' : 'Cambio mensual de gasto'
-                }
+              <ScenarioAmount
+                label={intent === 'income' ? 'Cambio mensual' : 'Gasto mensual'}
+                suggestedMax={Math.max(
+                  100000,
+                  intent === 'income' ? totals.income : totals.expenses + totals.debt,
+                )}
                 value={
                   intent === 'income'
                     ? Math.abs(draft.extraMonthlyIncome)
                     : Math.abs(draft.extraMonthlyExpense)
                 }
-                onChangeValue={(value) =>
+                onChange={(value) =>
                   intent === 'income'
                     ? update({
                         extraMonthlyIncome: monthlySign === 'sub' ? -value : value,
@@ -1427,11 +1452,6 @@ export function WhatIfSheet() {
                         extraMonthlyExpense: monthlySign === 'sub' ? -value : value,
                         extraMonthlyIncome: 0,
                       })
-                }
-                hint={
-                  intent === 'income'
-                    ? `Ingreso mensual total estimado: ${formatCOP(totals.income)}.`
-                    : `Gasto mensual total estimado: ${formatCOP(totals.expenses + totals.debt)}.`
                 }
               />
               <ScenarioDateField
@@ -1450,8 +1470,9 @@ export function WhatIfSheet() {
                   }
                 }}
               />
-              <SelectField<Duration>
-                label="Duración"
+              <ScenarioSelect<Duration>
+                icon="clock"
+                title="Duración"
                 options={DURATION_OPTIONS}
                 value={duration}
                 onChange={setMonthlyDuration}
@@ -1462,22 +1483,12 @@ export function WhatIfSheet() {
                   variant="secondary"
                   onPress={() => suggestMonthly(intent)}
                 />
-              ) : (
-                <Text {...body}>
-                  Ingresa cuánto quieres reducir; el veredicto te dirá si alcanza.
-                </Text>
-              )}
+              ) : null}
             </>
           ) : null}
 
           {intent === 'debt' ? (
             <>
-              <MoneyInput
-                label="Abono extra mensual"
-                value={draft.extraDebtMonthlyPayment}
-                onChangeValue={(value) => update({ extraDebtMonthlyPayment: value })}
-                hint="Se reparte entre las deudas activas o se aplica a la deuda elegida."
-              />
               <DebtPicker
                 debts={activeDebts}
                 selectedId={selectedDebtId}
@@ -1486,6 +1497,42 @@ export function WhatIfSheet() {
                   update({ extraDebtTargetId: debtId })
                 }}
               />
+              <SegmentedControl
+                variant="inset"
+                fullWidth
+                options={[
+                  { value: 'amount', label: 'Definir abono' },
+                  { value: 'goal', label: 'Elegir plazo' },
+                ]}
+                value={debtMode}
+                onChange={(mode) => {
+                  setDebtMode(mode)
+                  setSavedNotice(null)
+                  if (mode === 'goal') suggestDebt(debtMonths)
+                }}
+              />
+              {debtMode === 'amount' ? (
+                <ScenarioAmount
+                  label="Abono mensual"
+                  value={draft.extraDebtMonthlyPayment}
+                  onChange={(value) => update({ extraDebtMonthlyPayment: value })}
+                  suggestedMax={Math.max(100000, totals.debt * 2)}
+                />
+              ) : (
+                <>
+                  <Text {...body}>Meses para saldar la deuda</Text>
+                  <SegmentedControl
+                    variant="inset"
+                    fullWidth
+                    options={GOAL_OPTIONS}
+                    value={debtMonths}
+                    onChange={(months) => {
+                      setDebtMonths(months)
+                      suggestDebt(months)
+                    }}
+                  />
+                </>
+              )}
               {showDebtOneTime ? (
                 <MoneyInput
                   label="Abono único hoy (opcional)"
@@ -1497,42 +1544,111 @@ export function WhatIfSheet() {
                 />
               ) : (
                 <Button
-                  title="Añadir abono único hoy"
-                  variant="subtle"
-                  size="sm"
+                  title="Añadir abono único"
+                  leftIcon={
+                    <Icon
+                      name="plus"
+                      layout={{ width: 18, height: 18 }}
+                      style={{ tintColor: colors.primary }}
+                    />
+                  }
+                  variant="ghost"
                   onPress={() => setShowDebtOneTime(true)}
                 />
               )}
-              <SelectField<DebtMonths>
-                label="Quiero liquidar en"
-                options={DEBT_MONTHS_OPTIONS}
-                value={debtMonths}
-                onChange={setDebtMonths}
-              />
-              <Button title="Sugerir abono" variant="secondary" onPress={suggestDebt} />
             </>
           ) : null}
 
           {intent === 'adjust-rule' ? (
             <>
-              <RulePicker
-                label="Movimiento"
-                rules={adjustableRules}
-                selectedId={selectedRuleId}
-                onSelect={selectRule}
+              <ScenarioSelect
+                title={selectedRule?.title ?? 'Movimiento'}
+                icon="repeat"
+                detail={selectedRule ? describeRuleSchedule(selectedRule) : 'Seleccionar'}
+                options={adjustableRules.map((rule) => ({
+                  value: rule.id,
+                  label: rule.title,
+                  detail: formatCOP(rule.amount),
+                }))}
+                value={selectedRuleId ?? ''}
+                onChange={(id) => {
+                  const rule = adjustableRules.find((r) => r.id === id)
+                  if (rule) selectRule(rule)
+                }}
               />
-              <SelectField<RuleMode>
-                label="¿Qué haces con él?"
-                options={RULE_MODE_OPTIONS}
+              <SegmentedControl<RuleMode>
+                variant="inset"
+                fullWidth
                 value={ruleMode}
+                options={RULE_MODE_OPTIONS}
                 onChange={changeRuleMode}
               />
               {ruleMode === 'reduce' && selectedRuleId !== null ? (
-                <MoneyInput
-                  label="Nuevo monto mensual"
-                  value={draft.ruleAdjustments?.[selectedRuleId]?.amount ?? 0}
-                  onChangeValue={(value) => applyRuleAdjustment(selectedRuleId, { amount: value })}
-                />
+                <View
+                  layout={{
+                    flexDirection: 'row',
+                    gap: spacing.sm,
+                    padding: spacing.lg,
+                    alignItems: 'center',
+                  }}
+                  style={{ background: colors.surfaceContainerLow, cornerRadius: spacing.lg }}
+                >
+                  <View layout={{ flex: 1, gap: spacing.xs }}>
+                    <Text {...body}>Antes</Text>
+                    <View layout={{ minHeight: 44, justifyContent: 'center' }}>
+                      <Text {...typography.headlineMd} color={colors.onSurface}>
+                        {formatCOP(selectedRule?.amount ?? 0)}
+                      </Text>
+                    </View>
+                  </View>
+                  <Icon
+                    name="arrowRight"
+                    layout={{ width: 20, height: 20 }}
+                    style={{ tintColor: colors.onSurfaceVariant }}
+                  />
+                  <View layout={{ flex: 1, gap: spacing.xs }}>
+                    <Text {...body}>Nuevo monto</Text>
+                    {editingReduction ? (
+                      <MoneyInput
+                        autoFocus
+                        inline
+                        hideClear
+                        accessibilityLabel="Nuevo monto"
+                        value={draft.ruleAdjustments?.[selectedRuleId]?.amount ?? 0}
+                        onChangeValue={(value) =>
+                          applyRuleAdjustment(selectedRuleId, { amount: value })
+                        }
+                      />
+                    ) : (
+                      <Button
+                        accessibilityLabel={`Editar nuevo monto, ${formatCOP(draft.ruleAdjustments?.[selectedRuleId]?.amount ?? 0)}`}
+                        layout={{
+                          paddingHorizontal: 0,
+                          justifyContent: 'flex-start',
+                          gap: spacing.xs,
+                        }}
+                        variant="ghost"
+                        leftIcon={
+                          <Text
+                            {...typography.headlineMd}
+                            layout={{ flexShrink: 1 }}
+                            color={colors.primary}
+                          >
+                            {formatCOP(draft.ruleAdjustments?.[selectedRuleId]?.amount ?? 0)}
+                          </Text>
+                        }
+                        rightIcon={
+                          <Icon
+                            name="edit"
+                            layout={{ width: 15, height: 15 }}
+                            style={{ tintColor: colors.primary }}
+                          />
+                        }
+                        onPress={() => setEditingReduction(true)}
+                      />
+                    )}
+                  </View>
+                </View>
               ) : null}
               {ruleMode === 'end' && selectedRuleId !== null ? (
                 <ScenarioDateField
@@ -1545,194 +1661,147 @@ export function WhatIfSheet() {
                   }
                 />
               ) : null}
-              <Text {...body}>
-                Solo cambia la proyección; tu regla real sigue intacta hasta que lo apliques como
-                plan.
-              </Text>
             </>
           ) : null}
 
-          {intent === 'financing' ? (
+          {intent === 'financing' && financing ? (
             <>
-              <TextField
-                label="Nombre"
-                value={draft.newDebt?.name ?? 'Compra financiada'}
-                onChangeText={(name) =>
-                  update({
-                    newDebt: {
-                      ...(draft.newDebt ??
-                        suggestedScenario('financing', { state, todayISO }).newDebt!),
-                      name,
-                    },
-                  })
-                }
-              />
-              <MoneyInput
-                label="Monto financiado"
-                value={draft.newDebt?.principal ?? 0}
-                onChangeValue={(value) =>
-                  update({
-                    newDebt: {
-                      ...(draft.newDebt ??
-                        suggestedScenario('financing', { state, todayISO }).newDebt!),
-                      principal: value,
-                    },
-                  })
-                }
-                hint="Asume que la compra ya está hecha; aquí solo simulas la cuota."
-              />
-              <TextField
-                label="Tasa E.A. (%)"
-                value={
-                  newDebtRateText ??
-                  String(Math.round((draft.newDebt?.annualRateEA ?? 0.24) * 1000) / 10)
-                }
-                keyboardType="decimal"
-                onBeforeTextChange={(edit) => sanitizeDecimalInput(edit.text, edit.proposedText)}
-                onChangeText={(text) => {
-                  setNewDebtRateText(text)
-                  const parsed = Number(text.replace(',', '.'))
-                  const rate = Number.isFinite(parsed)
-                    ? Math.min(100, Math.max(0, parsed)) / 100
-                    : 0
-                  update({
-                    newDebt: {
-                      ...(draft.newDebt ??
-                        suggestedScenario('financing', { state, todayISO }).newDebt!),
-                      annualRateEA: rate,
-                    },
-                  })
-                }}
-              />
-              <SelectField<DebtMonths>
-                label="Plazo"
-                options={DEBT_MONTHS_OPTIONS}
-                value={String(draft.newDebt?.termMonths ?? 12) as DebtMonths}
-                onChange={(value) =>
-                  update({
-                    newDebt: {
-                      ...(draft.newDebt ??
-                        suggestedScenario('financing', { state, todayISO }).newDebt!),
-                      termMonths: Number(value),
-                    },
-                  })
-                }
-              />
-              <ScenarioDateField
-                label="Fecha de inicio"
-                value={draft.newDebt?.startDateISO ?? todayISO}
-                today={todayISO}
-                minISO={todayISO}
-                onChange={(dateISO) =>
-                  update({
-                    newDebt: {
-                      ...(draft.newDebt ??
-                        suggestedScenario('financing', { state, todayISO }).newDebt!),
-                      startDateISO: dateISO,
-                    },
-                  })
-                }
-              />
-              <Text {...body}>
-                {draft.newDebt !== undefined
-                  ? `Cuota estimada: ${formatCOP(estimateMonthlyPayment(draft.newDebt.principal, draft.newDebt.annualRateEA, draft.newDebt.termMonths))}/mes.`
-                  : ''}
+              <View>
+                <ScenarioRow
+                  icon="shoppingBag"
+                  title="Compra"
+                  detail={formatCOP(financing.principal)}
+                  expanded={financeEdit === 'purchase'}
+                  onPress={() => setFinanceEdit(financeEdit === 'purchase' ? null : 'purchase')}
+                />
+                {financeEdit === 'purchase' ? (
+                  <View layout={{ gap: spacing.sm }}>
+                    <MoneyInput
+                      label="Monto financiado"
+                      value={financing.principal}
+                      onChangeValue={(principal) =>
+                        update({ newDebt: { ...financing, principal } })
+                      }
+                    />
+                    <TextField
+                      label="Nombre"
+                      value={financing.name}
+                      onChangeText={(name) => update({ newDebt: { ...financing, name } })}
+                    />
+                  </View>
+                ) : null}
+                <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+                <ScenarioRow
+                  icon="percent"
+                  title="Tasa efectiva anual"
+                  detail={`${Number((financing.annualRateEA * 100).toFixed(3))} %`}
+                  expanded={financeEdit === 'rate'}
+                  onPress={() => setFinanceEdit(financeEdit === 'rate' ? null : 'rate')}
+                />
+                {financeEdit === 'rate' ? (
+                  <TextField
+                    label="Tasa E.A. (%)"
+                    value={
+                      newDebtRateText ??
+                      String(Math.round((draft.newDebt?.annualRateEA ?? 0.24) * 1000) / 10)
+                    }
+                    keyboardType="decimal"
+                    onBeforeTextChange={(edit) =>
+                      sanitizeDecimalInput(edit.text, edit.proposedText)
+                    }
+                    onChangeText={(text) => {
+                      setNewDebtRateText(text)
+                      const parsed = Number(text.replace(',', '.'))
+                      const rate = Number.isFinite(parsed)
+                        ? Math.min(100, Math.max(0, parsed)) / 100
+                        : 0
+                      update({ newDebt: { ...financing, annualRateEA: rate } })
+                    }}
+                  />
+                ) : null}
+                <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+                <ScenarioDateField
+                  label="Inicio"
+                  value={financing.startDateISO}
+                  today={todayISO}
+                  minISO={todayISO}
+                  onChange={(startDateISO) => update({ newDebt: { ...financing, startDateISO } })}
+                />
+              </View>
+              <Text {...typography.labelLg} color={colors.onSurface}>
+                Plazo en meses
               </Text>
+              <SegmentedControl<DebtMonths>
+                variant="inset"
+                fullWidth
+                options={TERM_OPTIONS}
+                value={String(financing.termMonths) as DebtMonths}
+                onChange={(value) =>
+                  update({ newDebt: { ...financing, termMonths: Number(value) } })
+                }
+              />
             </>
           ) : null}
 
           {intent === 'income-delay' ? (
             <>
-              <RulePicker
-                label="Ingreso"
-                rules={incomeRules}
-                selectedId={selectedIncomeRuleId}
-                onSelect={selectIncomeRule}
-              />
-              <ScenarioDateField
-                label="Ocurrencia a mover"
-                value={delayDateISO}
-                today={todayISO}
-                minISO={todayISO}
-                onChange={(dateISO) => {
-                  setDelayDateISO(dateISO)
-                  if (selectedIncomeRuleId !== null) {
-                    update({
-                      incomeDelay: {
-                        ruleId: selectedIncomeRuleId,
-                        originalDateISO: dateISO,
-                        delayDays: Number(delayOption),
-                      },
-                    })
-                  }
+              <ScenarioSelect
+                icon="wallet"
+                title={incomeRules.find((r) => r.id === selectedIncomeRuleId)?.title ?? 'Ingreso'}
+                detail={
+                  delayedEvent
+                    ? `${formatSpanishDate(delayedEvent.scheduledDateISO, 'short')} · ${formatCOP(delayedEvent.amount)}`
+                    : 'Seleccionar'
+                }
+                value={delayedEvent?.key ?? ''}
+                options={pendingIncome.map((event) => ({
+                  value: event.key,
+                  label: event.title,
+                  detail: `${formatSpanishDate(event.scheduledDateISO)} · ${formatCOP(event.amount)}`,
+                }))}
+                onChange={(key) => {
+                  const event = pendingIncome.find((e) => e.key === key)
+                  if (!event?.ruleId) return
+                  setSelectedIncomeRuleId(event.ruleId)
+                  setDelayDateISO(event.originalDateISO)
+                  update({
+                    incomeDelay: {
+                      ruleId: event.ruleId,
+                      originalDateISO: event.originalDateISO,
+                      delayDays: Number(delayOption),
+                    },
+                  })
                 }}
               />
-              <SelectField<DelayOption>
-                label="¿Cuánto se retrasa?"
+              <SegmentedControl<DelayOption>
+                variant="inset"
+                fullWidth
                 options={DELAY_OPTIONS}
                 value={delayOption}
                 onChange={setDelay}
               />
-              <Text {...body}>
-                Mueve solo esa ocurrencia; no cambia la regla ni el historial pagado.
-              </Text>
             </>
           ) : null}
-
+          {(intent === 'income-delay' || intent === 'financing') &&
+          !preview.error &&
+          !projection.error ? (
+            <ScenarioFootnote
+              intent={intent}
+              state={state}
+              base={projection}
+              scenario={preview}
+              patch={debouncedDraft}
+              insight={insight}
+              todayISO={todayISO}
+            />
+          ) : null}
           {intent === 'custom' ? (
-            <>
-              <MoneyInput
-                label="Ingreso extra mensual"
-                value={draft.extraMonthlyIncome}
-                onChangeValue={(value) => update({ extraMonthlyIncome: value })}
-              />
-              <MoneyInput
-                label="Gasto extra mensual"
-                value={draft.extraMonthlyExpense}
-                onChangeValue={(value) => update({ extraMonthlyExpense: value })}
-              />
-              <MoneyInput
-                label="Cambio por una sola vez"
-                value={Math.abs(draft.oneTimeDeltaToday)}
-                onChangeValue={(value) =>
-                  update({ oneTimeDeltaToday: draft.oneTimeDeltaToday < 0 ? -value : value })
-                }
-              />
-              <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
-                <Button
-                  title="Recibir (+)"
-                  variant={draft.oneTimeDeltaToday >= 0 ? 'tonal' : 'subtle'}
-                  size="sm"
-                  onPress={() => update({ oneTimeDeltaToday: Math.abs(draft.oneTimeDeltaToday) })}
-                />
-                <Button
-                  title="Gastar (−)"
-                  variant={draft.oneTimeDeltaToday < 0 ? 'tonal' : 'subtle'}
-                  size="sm"
-                  onPress={() => update({ oneTimeDeltaToday: -Math.abs(draft.oneTimeDeltaToday) })}
-                />
-              </View>
-              <ScenarioDateField
-                label="Fecha del cambio único"
-                value={draft.oneTimeDeltaDateISO ?? todayISO}
-                today={todayISO}
-                minISO={todayISO}
-                onChange={(dateISO) => update({ oneTimeDeltaDateISO: dateISO })}
-              />
-              <MoneyInput
-                label="Abono extra mensual a deudas"
-                value={draft.extraDebtMonthlyPayment}
-                onChangeValue={(value) => update({ extraDebtMonthlyPayment: value })}
-              />
-            </>
-          ) : null}
-
-          {savedNotice !== null ? (
-            <EnteringView key={savedNotice}>
-              <Card variant="low" padding={spacing.md}>
-                <Text {...body}>{savedNotice}</Text>
-              </Card>
-            </EnteringView>
+            <CustomChanges
+              draft={draft}
+              update={update}
+              today={todayISO}
+              hasDebts={activeDebts.length > 0}
+            />
           ) : null}
 
           {beyondHorizon ? (
@@ -1742,7 +1811,7 @@ export function WhatIfSheet() {
                 fontSize={typography.bodySm.fontSize}
                 lineHeight={typography.bodySm.lineHeight}
               >
-                Hay una fecha fuera de tu horizonte actual. Cambia a 12 meses para verla completa.
+                Hay una fecha fuera del periodo proyectado.
               </Text>
               {horizonDays === 90 ? (
                 <Button
@@ -1755,110 +1824,16 @@ export function WhatIfSheet() {
             </Card>
           ) : null}
 
-          {preview.error !== undefined ? (
-            <Card variant="warning" padding={spacing.md}>
-              <Text {...body}>{`No se puede calcular: ${preview.error}`}</Text>
-            </Card>
-          ) : (
-            <>
-              <VerdictCard
-                insight={insight}
-                chart={
-                  <View layout={{ gap: spacing.xs }}>
-                    <ProjectionChart
-                      points={projection.points}
-                      simulatedPoints={preview.points}
-                      liquidityFloor={state.liquidityFloor}
-                      horizonDays={horizonDays}
-                      height={140}
-                      hapticCues
-                    />
-                    <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md }}>
-                      <View
-                        layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}
-                      >
-                        <View
-                          layout={{ width: 8, height: 8 }}
-                          style={{ background: colors.primary, cornerRadius: 4 }}
-                        />
-                        <Text
-                          color={colors.onSurfaceVariant}
-                          fontSize={typography.labelSm.fontSize}
-                          lineHeight={typography.labelSm.lineHeight}
-                        >
-                          Base
-                        </Text>
-                      </View>
-                      <View
-                        layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}
-                      >
-                        <View
-                          layout={{ width: 8, height: 8 }}
-                          style={{ background: colors.outline, cornerRadius: 4 }}
-                        />
-                        <Text
-                          color={colors.onSurfaceVariant}
-                          fontSize={typography.labelSm.fontSize}
-                          lineHeight={typography.labelSm.lineHeight}
-                        >
-                          Escenario
-                        </Text>
-                      </View>
-                      {state.liquidityFloor > 0 ? (
-                        <View
-                          layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}
-                        >
-                          <View
-                            layout={{ width: 8, height: 8 }}
-                            style={{ background: colors.warning, cornerRadius: 4 }}
-                          />
-                          <Text
-                            color={colors.onSurfaceVariant}
-                            fontSize={typography.labelSm.fontSize}
-                            lineHeight={typography.labelSm.lineHeight}
-                          >
-                            {`Piso (${formatCOP(state.liquidityFloor, { compact: true })})`}
-                          </Text>
-                        </View>
-                      ) : null}
-                    </View>
-                  </View>
-                }
-              />
-              {canConvertToPlan ? (
-                <Button title="Convertir en plan" variant="secondary" onPress={convertToPlan} />
-              ) : null}
-              <Card variant="low" padding={spacing.md} layout={{ gap: spacing.xs }}>
-                <Text
-                  color={colors.onSurface}
-                  fontSize={typography.titleMd.fontSize}
-                  lineHeight={typography.titleMd.lineHeight}
-                  fontWeight={typography.titleMd.fontWeight}
-                >
-                  Guardar como
-                </Text>
-                <TextField
-                  label="Nombre del escenario"
-                  hint={
-                    saveStatus === 'replace'
-                      ? 'Al guardar se reemplazará el escenario con este nombre.'
-                      : undefined
-                  }
-                  value={scenarioName}
-                  onChangeText={(name) => {
-                    setSavedNotice(null)
-                    scenarioNameRef.current = name
-                    setScenarioName(name)
-                  }}
-                  placeholder={INTENT_LABELS[intent]}
-                />
-              </Card>
-              <Text {...body}>
-                Es una simulación temporal; tus datos no cambian. Convertir en plan abre el
-                formulario con estos valores y no modifica nada hasta que confirmes.
-              </Text>
-            </>
-          )}
+          {editingActive ? (
+            <Button
+              title="Quitar escenario"
+              variant="ghost"
+              onPress={() => {
+                leaveEditor.current = clearAndClose
+                checkDiscard()
+              }}
+            />
+          ) : null}
         </>
       )}
     </SheetFormLayout>

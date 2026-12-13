@@ -81,6 +81,15 @@ describe('scenarioSolve', () => {
     })
     expect(result.feasible).toBe(true)
     expect(result.amount).toBe(1_500_000)
+    setOperatingBalance(next, next.liquidityFloor)
+    expect(
+      maxSafeOneTimeSpend({ state: next, todayISO: TODAY, horizonDays: 60, dateISO: '2026-01-25' })
+        .amount,
+    ).toBe(1_000_000)
+    expect(
+      maxSafeOneTimeSpend({ state: next, todayISO: TODAY, horizonDays: 10, dateISO: '2026-01-25' })
+        .feasible,
+    ).toBe(false)
   })
   test('minExtraDebtPayment solves long targets beyond the projection horizon', () => {
     const next = state()

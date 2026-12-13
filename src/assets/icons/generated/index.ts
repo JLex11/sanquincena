@@ -2,16 +2,23 @@
 
 import type { ImageLoader } from 'nitro-ui-renderer/hybrids'
 import type { IconName } from '../catalog'
+import arrow_right_regular from './arrow-right-regular.svg'
 import arrow_up_regular from './arrow-up-regular.svg'
 import arrows_left_right_regular from './arrows-left-right-regular.svg'
 import bank_regular from './bank-regular.svg'
 import bell_regular from './bell-regular.svg'
+import bookmark_simple_regular from './bookmark-simple-regular.svg'
 import briefcase_regular from './briefcase-regular.svg'
+import calendar_check_regular from './calendar-check-regular.svg'
+import calendar_dots_regular from './calendar-dots-regular.svg'
 import calendar_regular from './calendar-regular.svg'
 import camera_regular from './camera-regular.svg'
+import car_regular from './car-regular.svg'
 import caret_right_regular from './caret-right-regular.svg'
+import chart_bar_regular from './chart-bar-regular.svg'
 import chart_pie_regular from './chart-pie-regular.svg'
 import chat_circle_regular from './chat-circle-regular.svg'
+import check_circle_regular from './check-circle-regular.svg'
 import check_regular from './check-regular.svg'
 import clipboard_regular from './clipboard-regular.svg'
 import clock_regular from './clock-regular.svg'
@@ -27,11 +34,15 @@ import monitor_regular from './monitor-regular.svg'
 import moon_regular from './moon-regular.svg'
 import motorcycle_regular from './motorcycle-regular.svg'
 import pencil_regular from './pencil-regular.svg'
+import percent_regular from './percent-regular.svg'
+import piggy_bank_regular from './piggy-bank-regular.svg'
 import plus_regular from './plus-regular.svg'
 import receipt_regular from './receipt-regular.svg'
 import repeat_regular from './repeat-regular.svg'
 import shield_regular from './shield-regular.svg'
+import shopping_bag_regular from './shopping-bag-regular.svg'
 import sparkle_regular from './sparkle-regular.svg'
+import stack_regular from './stack-regular.svg'
 import sun_regular from './sun-regular.svg'
 import swap_regular from './swap-regular.svg'
 import target_regular from './target-regular.svg'
@@ -46,29 +57,39 @@ import x_regular from './x-regular.svg'
 export const phosphorImages = {
   alert: warning_regular,
   arrow: caret_right_regular,
+  arrowRight: arrow_right_regular,
   arrowUp: arrow_up_regular,
   bank: bank_regular,
   bell: bell_regular,
+  bookmark: bookmark_simple_regular,
   briefcase: briefcase_regular,
   calendar: calendar_regular,
+  calendarCheck: calendar_check_regular,
+  calendarClock: calendar_dots_regular,
   camera: camera_regular,
+  car: car_regular,
   chart: chart_pie_regular,
   chat: chat_circle_regular,
   check: check_regular,
+  checkCircle: check_circle_regular,
   clipboard: clipboard_regular,
   clock: clock_regular,
   close: x_regular,
+  compare: chart_bar_regular,
   debts: credit_card_regular,
   edit: pencil_regular,
   fuel: gas_can_regular,
   hoyTab: sun_regular,
   image: image_regular,
+  layers: stack_regular,
   loan: hand_coins_regular,
   mail: envelope_regular,
   menu: list_regular,
   moon: moon_regular,
   moto: motorcycle_regular,
   movements: swap_regular,
+  percent: percent_regular,
+  piggyBank: piggy_bank_regular,
   planTab: calendar_regular,
   plataTab: wallet_regular,
   plus: plus_regular,
@@ -77,6 +98,7 @@ export const phosphorImages = {
   repeat: repeat_regular,
   resumen: trend_up_regular,
   shield: shield_regular,
+  shoppingBag: shopping_bag_regular,
   sparkle: sparkle_regular,
   sun: sun_regular,
   system: monitor_regular,
@@ -84,6 +106,7 @@ export const phosphorImages = {
   timeline: list_bullets_regular,
   transfer: arrows_left_right_regular,
   trash: trash_regular,
+  trendUp: trend_up_regular,
   user: user_regular,
   wallet: wallet_regular,
   wrench: wrench_regular,

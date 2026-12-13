@@ -9,6 +9,7 @@ import {
   type FieldQuickAction,
   FormChapter,
   isValidISODateInput,
+  SheetBackButton,
   SheetFormLayout,
   TextField,
   ToggleSwitch,
@@ -279,21 +280,9 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
           />
         ) : null)
       }
-      rightAction={
+      leftAction={
         context === 'form' ? undefined : (
-          <Button
-            variant="icon"
-            accessibilityLabel="Volver a la cuenta por cobrar"
-            onPress={returnToForm}
-            leftIcon={
-              <Icon
-                name="arrow"
-                resizeMode="contain"
-                layout={{ width: 16, height: 16 }}
-                style={{ tintColor: colors.onSurface, rotate: 180 }}
-              />
-            }
-          />
+          <SheetBackButton label="Volver a la cuenta por cobrar" onPress={returnToForm} />
         )
       }
     >

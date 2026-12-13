@@ -24,6 +24,7 @@ export interface SegmentedControlProps<T extends string> {
   value: T
   onChange: (value: T) => void
   fullWidth?: boolean
+  variant?: 'pill' | 'inset'
   layout?: LayoutProps
   style?: ViewStyleProps
 }
@@ -32,6 +33,7 @@ interface SegmentItemProps<T extends string> {
   option: SegmentedOption<T>
   selected: boolean
   fullWidth: boolean
+  inset: boolean
   /** Paints the selected surface. Off when a sliding indicator covers the track. */
   standalone: boolean
   onSelect: (value: T) => void
@@ -44,10 +46,12 @@ function SegmentItem<T extends string>({
   option,
   selected,
   fullWidth,
+  inset,
   standalone,
   onSelect,
 }: SegmentItemProps<T>) {
   const { colors, isDark, radii, spacing, typography } = useTheme()
+  const label = inset ? typography.bodyMd : typography.labelMd
   const onSelectRef = useRef(onSelect)
   const valueRef = useRef(option.value)
   onSelectRef.current = onSelect
@@ -66,7 +70,7 @@ function SegmentItem<T extends string>({
   )
 
   const activeShadow =
-    selected && standalone
+    selected && standalone && !inset
       ? safeBoxShadow([
           {
             offsetX: 0,
@@ -88,13 +92,13 @@ function SegmentItem<T extends string>({
         gap: spacing.xs,
         alignItems: 'center',
         justifyContent: 'center',
-        minHeight: 38,
-        paddingHorizontal: spacing.md,
+        minHeight: inset ? 48 : 38,
+        paddingHorizontal: inset ? spacing.xs : spacing.md,
         paddingVertical: 6,
       }}
       style={{
-        cornerRadius: radii.full,
-        ...(standalone && selected
+        cornerRadius: inset ? radii.md : radii.full,
+        ...(standalone && selected && !inset
           ? {
               background: colors.surface,
               ...(activeShadow ? { boxShadow: activeShadow } : {}),
@@ -102,6 +106,24 @@ function SegmentItem<T extends string>({
           : {}),
       }}
     >
+      {standalone && selected && inset ? (
+        <View
+          isUserInteractionEnabled={false}
+          layout={{
+            position: 'absolute',
+            left: 0,
+            right: 0,
+            top: spacing.xs,
+            bottom: spacing.xs,
+            ...hairlineBorderLayout(),
+          }}
+          style={{
+            background: isDark ? colors.surfaceContainerHigh : colors.surface,
+            cornerRadius: radii.md,
+            ...hairlineBorderStyle(colors),
+          }}
+        />
+      ) : null}
       {option.icon ? (
         <Icon
           name={option.icon}
@@ -111,10 +133,12 @@ function SegmentItem<T extends string>({
         />
       ) : null}
       <Text
-        color={selected ? colors.onSurface : colors.onSurfaceVariant}
-        fontSize={typography.labelMd.fontSize}
-        lineHeight={typography.labelMd.lineHeight}
-        fontWeight={selected ? 'semibold' : typography.labelMd.fontWeight}
+        color={selected ? (inset ? colors.primary : colors.onSurface) : colors.onSurfaceVariant}
+        fontSize={label.fontSize}
+        lineHeight={label.lineHeight}
+        fontWeight={selected ? 'semibold' : label.fontWeight}
+        layout={inset && fullWidth ? { flex: 1 } : undefined}
+        textAlign={inset ? 'center' : undefined}
         numberOfLines={1}
       >
         {option.label}
@@ -128,10 +152,12 @@ export function SegmentedControl<T extends string>({
   value,
   onChange,
   fullWidth = false,
+  variant = 'pill',
   layout,
   style,
 }: SegmentedControlProps<T>) {
   const { colors, fontScale, isDark, motion, radii, spacing } = useTheme()
+  const inset = variant === 'inset'
   const rowRef = useRef<ViewRef | null>(null)
   const indicatorRef = useRef<ViewRef | null>(null)
   const [indicatorWidth, setIndicatorWidth] = useState(0)
@@ -147,16 +173,17 @@ export function SegmentedControl<T extends string>({
   const selectedIndex = options.findIndex((option) => option.value === value)
   const labelsKey = options.map((option) => option.label).join('\u0000')
 
-  const indicatorShadow = sliding
-    ? safeBoxShadow([
-        {
-          offsetX: 0,
-          offsetY: 1,
-          blurRadius: 3,
-          color: isDark ? '#00000038' : '#00000010',
-        },
-      ])
-    : undefined
+  const indicatorShadow =
+    sliding && !inset
+      ? safeBoxShadow([
+          {
+            offsetX: 0,
+            offsetY: 1,
+            blurRadius: 3,
+            color: isDark ? '#00000038' : '#00000010',
+          },
+        ])
+      : undefined
 
   // The track hugs its content when not full width, so the row is measured after
   // layout; a zero width means the native layout has not committed yet.
@@ -189,7 +216,7 @@ export function SegmentedControl<T extends string>({
     return () => {
       if (frame !== null) cancelAnimationFrame(frame)
     }
-  }, [fontScale, labelsKey, options.length, sliding, spacing.xs])
+  }, [fontScale, labelsKey, options.length, sliding, spacing.xs, inset])
 
   useLayoutEffect(() => {
     const indicator = indicatorRef.current
@@ -215,16 +242,17 @@ export function SegmentedControl<T extends string>({
       layout={{
         flexDirection: 'row',
         alignItems: 'center',
-        padding: TRACK_PADDING,
+        ...(inset
+          ? { paddingHorizontal: spacing.xs }
+          : { padding: TRACK_PADDING, ...hairlineBorderLayout(1) }),
         gap: spacing.xs,
         ...(fullWidth ? { width: '100%' } : { alignSelf: 'flex-start' }),
-        ...hairlineBorderLayout(1),
         ...layout,
       }}
       style={{
-        background: colors.surfaceContainer,
-        cornerRadius: radii.full,
-        ...hairlineBorderStyle(colors, colors.outlineVariant),
+        background: inset ? colors.surfaceContainerLow : colors.surfaceContainer,
+        cornerRadius: inset ? radii.md + spacing.xxs : radii.full,
+        ...(inset ? {} : hairlineBorderStyle(colors)),
         ...style,
       }}
     >
@@ -243,14 +271,17 @@ export function SegmentedControl<T extends string>({
             isUserInteractionEnabled={false}
             layout={{
               position: 'absolute',
-              top: 0,
+              // Keep the whole track touchable while insetting only the selected surface.
+              top: inset ? spacing.xs : 0,
               left: 0,
-              bottom: 0,
+              bottom: inset ? spacing.xs : 0,
               width: indicatorWidth,
+              ...(inset ? hairlineBorderLayout() : {}),
             }}
             style={{
-              background: colors.surface,
-              cornerRadius: radii.full,
+              background: inset && isDark ? colors.surfaceContainerHigh : colors.surface,
+              cornerRadius: inset ? radii.md : radii.full,
+              ...(inset ? hairlineBorderStyle(colors) : {}),
               ...(indicatorShadow ? { boxShadow: indicatorShadow } : {}),
             }}
           />
@@ -261,7 +292,8 @@ export function SegmentedControl<T extends string>({
             option={option}
             selected={option.value === value}
             fullWidth={fullWidth}
-            standalone={!sliding}
+            inset={inset}
+            standalone={!sliding || (inset && indicatorWidth <= 0)}
             onSelect={handleSelect}
           />
         ))}

@@ -174,7 +174,12 @@ export function FieldActionMenuHost({ children }: { children: ReactNode }) {
 
   const rows = menu
     ? menu.actions.map((action, index) => (
-        <QuickActionRow key={action.label} action={action} index={index} onSelect={selectAction} />
+        <QuickActionRow
+          key={action.id ?? action.label}
+          action={action}
+          index={index}
+          onSelect={selectAction}
+        />
       ))
     : null
 

@@ -69,10 +69,7 @@ export function LiquidacionSheet() {
 
   if (!view.isConfigured || !view.profile) {
     return (
-      <View
-        layout={{ flex: 1, justifyContent: 'center', paddingHorizontal: spacing.pageMargin }}
-        style={{ background: colors.background }}
-      >
+      <SheetFormLayout title="Liquidación final" onClose={close}>
         <EmptyStateCard
           title="Sin prestaciones configuradas"
           description="Configura tu salario para estimar una liquidación final."
@@ -81,7 +78,7 @@ export function LiquidacionSheet() {
             onPress: () => navigation.navigate('PrestacionesConfigSheet', { firstRun: true }),
           }}
         />
-      </View>
+      </SheetFormLayout>
     )
   }
 

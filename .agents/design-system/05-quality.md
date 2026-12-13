@@ -37,7 +37,7 @@ Mecanismo único: `useAccessibility(viewRef, label, role, enabled, checked, onAc
 Notas de la tabla:
 
 - **`loading` no existe en ninguna primitiva** (`grep loading src/components/ui/ src/components/MoneyInput.tsx` → 0 coincidencias). El patrón real es externo y del llamante (DS viejo §5.7): bandera `busy`, `disabled={busy}` en las acciones (p. ej. `src/screens/movements/RespaldoJsonSheet.tsx`, `src/screens/movements/PocketQrSection.tsx`), layout estable y resultado en `Card`/texto de estado. No se inventan spinners dentro del botón.
-- **Hit targets, excepción cerrada:** segmento de `SegmentedControl` con `minHeight: 38` y botón de cierre de `SheetHeader` de **38×38** (`src/components/ui/SheetHeader.tsx:100`). Son las dos excepciones; no se reducen más (DS viejo §1, §4 `SheetHeader`).
+- **Hit targets, excepción cerrada:** segmento de `SegmentedControl` con `minHeight: 38`. El cierre y la flecha de `SheetHeader` tienen un área táctil de 44×44.
 - `Badge` no es interactivo: sin rol; el texto es el contenido. Si lleva un monto, `tabular` (ver §5 de [01](01-foundations.md) / registro D-02/D-03 para usos indebidos de tabular).
 
 ### Trampas (fallos silenciosos de la API, verificar antes de usar)

@@ -9,6 +9,7 @@ import {
   FormChapter,
   isValidISODateInput,
   SegmentedControl,
+  SheetBackButton,
   SheetFormLayout,
   sanitizeDayInput,
   TextField,
@@ -34,7 +35,7 @@ import {
   useTodayISO,
 } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
-import { BackToMovement, MovementCalendar, MovementDateField } from '../movements/MovementPickers'
+import { MovementCalendar, MovementDateField } from '../movements/MovementPickers'
 import { useDraftDismiss } from '../useDraftDismiss'
 import { SavingsLeadField, validLeadDays } from './SavingsLeadField'
 
@@ -225,9 +226,9 @@ export function MotoGastoSheet() {
       }
       onClose={close}
       footerPlacement={prompt ? 'fixed' : 'inline'}
-      rightAction={
+      leftAction={
         inCalendar ? (
-          <BackToMovement label="Volver al gasto" onPress={() => setInCalendar(false)} />
+          <SheetBackButton label="Volver al gasto" onPress={() => setInCalendar(false)} />
         ) : undefined
       }
       footer={

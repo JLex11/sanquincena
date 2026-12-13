@@ -9,6 +9,7 @@ import {
 } from 'nitro-ui-renderer'
 import {
   Canvas,
+  Circle,
   DashPathEffect,
   Group,
   LinearGradient,
@@ -30,6 +31,7 @@ import { formatCOP, formatSpanishDate } from '../domain/format'
 import type { DailyProjectionPoint } from '../domain/types'
 import { hapticImpact, hapticSelection } from '../native/haptics'
 import { useTheme } from '../theme/tokens'
+import { chartAnnotations, type ScenarioOverlay } from './chartAnnotations'
 import {
   type ChartRange,
   chartRangeFor,
@@ -48,6 +50,7 @@ export interface ChartScrubReadout {
 }
 
 export interface ProjectionChartProps {
+  scenarioOverlay?: ScenarioOverlay
   points: readonly DailyProjectionPoint[]
   simulatedPoints?: readonly DailyProjectionPoint[] | null
   liquidityFloor: number
@@ -66,6 +69,16 @@ const PAD_TOP = 18
 const PAD_BOTTOM = 16
 const PAD_X = 6
 const STRIP_COUNT = 16
+
+function stripMarker(
+  annotations: ReturnType<typeof chartAnnotations> | null,
+  index: number,
+  chartWidth: number,
+) {
+  return annotations?.markers.find(
+    (m) => Math.min(STRIP_COUNT - 1, Math.floor((m.x / chartWidth) * STRIP_COUNT)) === index,
+  )
+}
 
 /**
  * One frame of the horizon zoom: the day window and Y range interpolated
@@ -102,12 +115,16 @@ const AccessibleChartStrip = memo(function AccessibleChartStrip({
   recognizers,
   point,
   simulatedPoint,
+  capital,
+  annotation,
   index,
   onSelect,
 }: {
   recognizers: TapGestureRecognizer[]
   point: DailyProjectionPoint | undefined
   simulatedPoint: DailyProjectionPoint | undefined
+  capital: boolean
+  annotation: string | undefined
   index: number
   onSelect: (index: number) => void
 }) {
@@ -115,9 +132,9 @@ const AccessibleChartStrip = memo(function AccessibleChartStrip({
   const label = useMemo(
     () =>
       point
-        ? `${formatSpanishDate(point.dateISO, 'medium')}, saldo proyectado ${formatCOP(point.total)}${simulatedPoint ? `, simulado ${formatCOP(simulatedPoint.total)}` : ''}`
+        ? `${annotation ? `${annotation}, ` : ''}${formatSpanishDate(point.dateISO, 'medium')}, ${capital ? 'capital pendiente' : 'saldo proyectado'} ${formatCOP(point.total)}${simulatedPoint ? `, simulado ${formatCOP(simulatedPoint.total)}` : ''}`
         : undefined,
-    [point, simulatedPoint],
+    [point, simulatedPoint, capital, annotation],
   )
   const handleSelect = useCallback(() => onSelect(index), [index, onSelect])
   useAccessibility(viewRef, label, 'button', Boolean(point), false, handleSelect)
@@ -211,7 +228,8 @@ function useContainerHostWidth(): number {
 export const ProjectionChart = memo(function ProjectionChart({
   points,
   simulatedPoints = null,
-  liquidityFloor,
+  liquidityFloor: requestedFloor,
+  scenarioOverlay,
   horizonDays,
   onScrubChange,
   hapticCues = false,
@@ -219,7 +237,10 @@ export const ProjectionChart = memo(function ProjectionChart({
   width: propWidth,
   height = DEFAULT_HEIGHT,
 }: ProjectionChartProps) {
-  const { colors, spacing, typography, motion } = useTheme()
+  const { colors, spacing, typography, motion, radii } = useTheme()
+  const capital = scenarioOverlay?.capital === true
+  const liquidityFloor = capital ? 0 : requestedFloor
+  const foregroundSimulation = !!scenarioOverlay && !!simulatedPoints?.length
   const hostWidth = useContainerHostWidth()
   const containerRef = useRef<ViewRef | null>(null)
   const [measuredWidth, setMeasuredWidth] = useState<number>(0)
@@ -314,10 +335,6 @@ export const ProjectionChart = memo(function ProjectionChart({
       PAD_TOP,
       PAD_TOP + plotH,
     )
-    const realAreaPath =
-      realCoords.length >= 2
-        ? `${realLinePath} L ${realCoords[realCoords.length - 1]!.x.toFixed(1)} ${areaBaselineY.toFixed(1)} L ${realCoords[0]!.x.toFixed(1)} ${areaBaselineY.toFixed(1)} Z`
-        : ''
 
     let simCoords: { x: number; y: number }[] = []
     let simLinePath = ''
@@ -336,7 +353,14 @@ export const ProjectionChart = memo(function ProjectionChart({
           : buildPolylinePath(decimateCoordsByXColumn(simCoords, plotW))
     }
 
-    const showZeroLine = minVal < 0 && maxVal > 0
+    const areaCoords = foregroundSimulation ? simCoords : realCoords
+    const foregroundPath = foregroundSimulation ? simLinePath : realLinePath
+    const referencePath = foregroundSimulation ? realLinePath : simLinePath
+    const areaPath =
+      areaCoords.length >= 2
+        ? `${foregroundPath} L ${areaCoords[areaCoords.length - 1]!.x.toFixed(1)} ${areaBaselineY.toFixed(1)} L ${areaCoords[0]!.x.toFixed(1)} ${areaBaselineY.toFixed(1)} Z`
+        : ''
+    const showZeroLine = !capital && minVal < 0 && maxVal > 0
     const zeroY = showZeroLine ? yAt(0) : 0
 
     const showFloorLine = Number.isFinite(liquidityFloor) && liquidityFloor > 0
@@ -348,17 +372,54 @@ export const ProjectionChart = memo(function ProjectionChart({
       minVal,
       maxVal,
       realCoords,
-      realLinePath,
-      realAreaPath,
+      foregroundPath,
+      referencePath,
+      areaPath,
+      riskY:
+        foregroundSimulation &&
+        !capital &&
+        viewSimulatedPoints?.some((p) => p.total < Math.max(0, liquidityFloor))
+          ? clampNumber(yAt(Math.max(0, liquidityFloor)), 0, PAD_TOP + plotH)
+          : null,
       simCoords,
-      simLinePath,
       showZeroLine,
       zeroY,
       showFloorLine,
       floorY,
       gridYs,
     }
-  }, [points, simulatedPoints, liquidityFloor, plotW, plotH, targetRange, zoomFrame])
+  }, [
+    points,
+    simulatedPoints,
+    liquidityFloor,
+    plotW,
+    plotH,
+    targetRange,
+    zoomFrame,
+    foregroundSimulation,
+    capital,
+  ])
+
+  const floorLabelTop = clampNumber(geometry.floorY - 20, 0, chartHeight - 22)
+  const annotations = useMemo(() => {
+    if (!scenarioOverlay || zoomFrame) return null
+    const reserved = []
+    if (geometry.showFloorLine)
+      reserved.push({ left: PAD_X, top: floorLabelTop, width: 104, height: 22 })
+    if (geometry.showZeroLine)
+      reserved.push({ left: PAD_X, top: geometry.zeroY - 17, width: 24, height: 18 })
+    return chartAnnotations(
+      scenarioOverlay,
+      points,
+      geometry.realCoords,
+      geometry.simCoords,
+      chartWidth,
+      chartHeight,
+      reserved,
+    )
+  }, [scenarioOverlay, zoomFrame, geometry, points, chartWidth, chartHeight, floorLabelTop])
+  const annotationsRef = useRef(annotations)
+  annotationsRef.current = annotations
 
   const scrubGuideRef = useRef<ViewRef | null>(null)
   const scrubDotRef = useRef<ViewRef | null>(null)
@@ -585,13 +646,8 @@ export const ProjectionChart = memo(function ProjectionChart({
           return
         }
 
-        if (recognizer.state === GestureRecognizerState.Ended) {
-          // Keep the last readout after the drag: the projection stays on the
-          // point where the user released it and "Volver a hoy" clears it.
-          return
-        }
-
         if (
+          (recognizer.state === GestureRecognizerState.Ended && annotationsRef.current !== null) ||
           recognizer.state === GestureRecognizerState.Cancelled ||
           recognizer.state === GestureRecognizerState.Failed
         ) {
@@ -608,7 +664,9 @@ export const ProjectionChart = memo(function ProjectionChart({
         tapRec.onTap = () => {
           const pts = pointsRef.current
           if (pts.length === 0) return
-          const targetIdx = chartStripIndex(stripIndex, pts.length, STRIP_COUNT)
+          const targetIdx =
+            stripMarker(annotationsRef.current, stripIndex, plotWRef.current + PAD_X * 2)?.index ??
+            chartStripIndex(stripIndex, pts.length, STRIP_COUNT)
           if (
             activeIdxRef.current !== null &&
             Math.abs(activeIdxRef.current - targetIdx) <=
@@ -697,7 +755,13 @@ export const ProjectionChart = memo(function ProjectionChart({
       >
         <Canvas composite="texture" layout={{ width: chartWidth, height: chartHeight }}>
           <Group picture>
-            <Rect x={0} y={0} width={chartWidth} height={chartHeight} color={colors.surface} />
+            <Rect
+              x={0}
+              y={0}
+              width={chartWidth}
+              height={chartHeight}
+              color={scenarioOverlay ? colors.surfaceContainerLowest : colors.surface}
+            />
             {geometry.gridYs.map((gy) => (
               <Path
                 key={`grid-${gy}`}
@@ -710,6 +774,29 @@ export const ProjectionChart = memo(function ProjectionChart({
             ))}
           </Group>
 
+          {annotations?.band ? (
+            <Group>
+              <Rect
+                {...annotations.band}
+                y={PAD_TOP}
+                height={plotH}
+                color={colors.warning}
+                opacity={0.12}
+              />
+              {[annotations.band.x, annotations.band.x + annotations.band.width].map((x) => (
+                <Path
+                  key={x}
+                  path={`M ${x} ${PAD_TOP} L ${x} ${PAD_TOP + plotH}`}
+                  style="stroke"
+                  strokeWidth={1}
+                  color={colors.warning}
+                  opacity={0.65}
+                >
+                  <DashPathEffect intervals={[3, 4]} />
+                </Path>
+              ))}
+            </Group>
+          ) : null}
           {geometry.showZeroLine ? (
             <Group>
               <Path
@@ -742,18 +829,20 @@ export const ProjectionChart = memo(function ProjectionChart({
               >
                 <DashPathEffect intervals={[4, 4]} />
               </Path>
-              <TgfxText
-                x={PAD_X + 4}
-                y={Math.max(12, geometry.floorY - 5)}
-                text={`Piso ${formatCOP(liquidityFloor, { compact: true })}`}
-                color={colors.onWarningContainer}
-                fontSize={10}
-              />
+              {!scenarioOverlay ? (
+                <TgfxText
+                  x={PAD_X + 4}
+                  y={Math.max(12, geometry.floorY - 5)}
+                  text={`Piso ${formatCOP(liquidityFloor, { compact: true })}`}
+                  color={colors.onWarningContainer}
+                  fontSize={10}
+                />
+              ) : null}
             </Group>
           ) : null}
 
-          {geometry.realAreaPath !== '' ? (
-            <Path path={geometry.realAreaPath} style="fill">
+          {geometry.areaPath !== '' ? (
+            <Path path={geometry.areaPath} style="fill">
               <LinearGradient
                 start={{ x: 0, y: PAD_TOP }}
                 end={{ x: 0, y: PAD_TOP + plotH }}
@@ -762,9 +851,9 @@ export const ProjectionChart = memo(function ProjectionChart({
             </Path>
           ) : null}
 
-          {geometry.simLinePath !== '' ? (
+          {geometry.referencePath !== '' ? (
             <Path
-              path={geometry.simLinePath}
+              path={geometry.referencePath}
               style="stroke"
               strokeWidth={2}
               strokeCap="round"
@@ -776,14 +865,111 @@ export const ProjectionChart = memo(function ProjectionChart({
           ) : null}
 
           <Path
-            path={geometry.realLinePath}
+            path={geometry.foregroundPath}
             style="stroke"
             strokeWidth={2.5}
             strokeCap="round"
             strokeJoin="round"
             color={colors.primary}
           />
+          {geometry.riskY !== null ? (
+            <Group
+              clip={{
+                x: 0,
+                y: geometry.riskY,
+                width: chartWidth,
+                height: chartHeight - geometry.riskY,
+              }}
+            >
+              <Path
+                path={geometry.foregroundPath}
+                style="stroke"
+                strokeWidth={2.5}
+                strokeJoin="round"
+                color={colors.error}
+              />
+            </Group>
+          ) : null}
+          {annotations?.markers.map(({ x, y, tone, base, dateISO }) => {
+            const color =
+              tone === 'danger'
+                ? colors.error
+                : base || tone === 'neutral'
+                  ? colors.onSurfaceVariant
+                  : colors.primary
+            return (
+              <Group key={`${dateISO}-${base ? 'base' : 'scenario'}`}>
+                <Circle cx={x} cy={y} r={5} color={base ? color : colors.surface} />
+                <Circle cx={x} cy={y} r={3} color={base ? colors.surface : color} />
+              </Group>
+            )
+          })}
         </Canvas>
+        {scenarioOverlay && geometry.showFloorLine ? (
+          <View
+            isUserInteractionEnabled={false}
+            layout={{
+              position: 'absolute',
+              left: PAD_X,
+              top: floorLabelTop,
+              height: 22,
+              paddingHorizontal: spacing.sm,
+              justifyContent: 'center',
+              maxWidth: 104,
+            }}
+            style={{ cornerRadius: radii.sm, background: colors.warningContainer }}
+          >
+            <NativeText
+              {...typography.labelSm}
+              color={colors.onWarningContainer}
+              numberOfLines={1}
+            >{`Piso ${formatCOP(liquidityFloor, { compact: true })}`}</NativeText>
+          </View>
+        ) : null}
+        {annotations?.duration ? (
+          <View
+            isUserInteractionEnabled={false}
+            layout={{ position: 'absolute', ...annotations.duration.box, justifyContent: 'center' }}
+            style={{ cornerRadius: radii.sm, background: colors.warningContainer }}
+          >
+            <NativeText
+              {...typography.labelMd}
+              color={colors.onWarningContainer}
+              textAlign="center"
+            >
+              {annotations.duration.label}
+            </NativeText>
+          </View>
+        ) : null}
+        {annotations?.markers.map(({ box, label, tone, base, dateISO }) => {
+          const neutral = base || tone === 'neutral'
+          const background =
+            tone === 'danger' ? colors.error : neutral ? colors.onSurface : colors.primary
+          const color =
+            tone === 'danger' ? colors.onError : neutral ? colors.surface : colors.onPrimary
+          return (
+            <View
+              key={`${dateISO}-${base ? 'base' : 'scenario'}`}
+              isUserInteractionEnabled={false}
+              layout={{
+                position: 'absolute',
+                ...box,
+                justifyContent: 'center',
+                paddingHorizontal: spacing.xs,
+              }}
+              style={{ background, cornerRadius: radii.sm }}
+            >
+              <NativeText
+                color={color}
+                textAlign="center"
+                numberOfLines={1}
+                {...typography.labelSm}
+              >
+                {label}
+              </NativeText>
+            </View>
+          )
+        })}
 
         <View
           ref={scrubGuideRef}
@@ -800,7 +986,10 @@ export const ProjectionChart = memo(function ProjectionChart({
           <View
             isUserInteractionEnabled={false}
             layout={{ position: 'absolute', left: 2, top: 2, width: 7, height: 7 }}
-            style={{ background: colors.outline, cornerRadius: 3.5 }}
+            style={{
+              background: foregroundSimulation ? colors.primary : colors.outline,
+              cornerRadius: 3.5,
+            }}
           />
         </View>
         <View
@@ -812,7 +1001,10 @@ export const ProjectionChart = memo(function ProjectionChart({
           <View
             isUserInteractionEnabled={false}
             layout={{ position: 'absolute', left: 2, top: 2, width: 9, height: 9 }}
-            style={{ background: colors.primary, cornerRadius: 4.5 }}
+            style={{
+              background: foregroundSimulation ? colors.outline : colors.primary,
+              cornerRadius: 4.5,
+            }}
           />
         </View>
 
@@ -827,7 +1019,8 @@ export const ProjectionChart = memo(function ProjectionChart({
           }}
         >
           {stripGestureLists.map((recognizers, idx) => {
-            const pointIndex = chartStripIndex(idx, points.length, STRIP_COUNT)
+            const marker = stripMarker(annotations, idx, chartWidth)
+            const pointIndex = marker?.index ?? chartStripIndex(idx, points.length, STRIP_COUNT)
             return (
               <AccessibleChartStrip
                 // biome-ignore lint/suspicious/noArrayIndexKey: strips are fixed positional cells
@@ -835,6 +1028,8 @@ export const ProjectionChart = memo(function ProjectionChart({
                 recognizers={recognizers}
                 point={points[pointIndex]}
                 simulatedPoint={simulatedPoints?.[pointIndex]}
+                annotation={marker?.label}
+                capital={capital}
                 index={pointIndex}
                 onSelect={handleStripSelect}
               />

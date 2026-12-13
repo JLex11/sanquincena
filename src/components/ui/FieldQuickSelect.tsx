@@ -201,7 +201,12 @@ export function QuickActionMenu({
       }}
     >
       {actions.map((action, index) => (
-        <QuickActionRow key={action.label} action={action} index={index} onSelect={onSelect} />
+        <QuickActionRow
+          key={action.id ?? action.label}
+          action={action}
+          index={index}
+          onSelect={onSelect}
+        />
       ))}
     </PopupMenu>
   )

@@ -76,7 +76,7 @@ export function SimularAbonoSheet({
 
   if (!debt || overdueDate || !simulation) {
     return (
-      <View layout={{ flex: 1 }} style={{ background: colors.background }}>
+      <View layout={{ flex: 1 }} style={{ background: colors.surfaceContainerLowest }}>
         <SheetHeader
           title="Simular abono extra"
           respectSafeAreaTop={false}

@@ -83,7 +83,7 @@ export {
 export { SelectField, type SelectFieldProps, type SelectOption } from './SelectField'
 export { SettingsRow, type SettingsRowProps } from './SettingsRow'
 export { SheetFormLayout, type SheetFormLayoutProps } from './SheetFormLayout'
-export { SheetHeader, type SheetHeaderProps } from './SheetHeader'
+export { SheetBackButton, SheetHeader, type SheetHeaderProps } from './SheetHeader'
 export { SheetStepper, StepPage } from './SheetStepper'
 export { type FieldKeyboardType, TextField, type TextFieldProps } from './TextField'
 export { ToggleSwitch, type ToggleSwitchProps } from './ToggleSwitch'

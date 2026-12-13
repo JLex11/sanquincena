@@ -198,7 +198,7 @@ Casi ninguna primitiva de superficie: las tres pantallas importan `Button` (y en
 ### Excepciones y deuda
 
 - **DEUDA:** los vacíos son artesanales — círculo 48 `primaryContainer` full + icono 22 + título centrado replican `EmptyStateCard` sin usarla (lista: «Escanea tu primer comprobante» en `titleLg`; escáner: círculo + `headlineMd`). Si se unifica, hacerlo en las tres a la vez.
-- **Anomalía pseudo-sheet (documentada tal cual):** el panel de revisión se dibuja a mano como sheet falso — `marginTop: -radii['2xl']`, `surface`, `radii['2xl']` solo en esquinas superiores enmascaradas, y **grabber dibujado** 36×4 `outlineVariant` full centrado. Pero además se presenta como **sheet nativo** en una segunda ruta: `ComprobanteReviewSheet` en `RootNavigator.tsx` es modal con `sheetAllowedDetents: [1]` y `sheetGrabberVisible: false` (lo invoca el asistente). Resultado: dentro del sheet nativo sin grabber, se ve el grabber dibujado del pseudo-sheet. En modo `embedded` solo se oculta la X del estado «no disponible»; el pseudo-sheet se renderiza igual en ambas rutas. No «arreglar» el grabber nativo sin quitar primero el dibujado.
+- La ruta modal `ComprobanteReviewSheet` usa `SheetHeader` encima de la vista previa, incluso si el comprobante ya no está disponible. La ruta independiente conserva la X superpuesta. Ambas mantienen el panel inferior con esquinas superiores redondeadas y tirador propio de 36×4. Mantener `sheetGrabberVisible: false` en la ruta modal para evitar duplicarlo.
 - **DEUDA de cabeceras:** tres dialectos conviven (lista `headlineLg` fija, escáner `headlineMd` centrado, revisión X absoluta sobre preview). La taxonomía de cabeceras vive en 03; esta es la excepción registrada.
 
 ## 6. Bandeja / inbox
@@ -299,6 +299,14 @@ Filas locales de la pantalla principal:
 - Al cambiar de mes, el `key={month}` del rail reinicia su scroll; el grid sigue en 6 semanas para que el alto del sheet no salte.
 
 ## 10. Gráficos / data-viz
+
+### Simulaciones de Plan
+
+En `WhatIfSheet`, `ScenarioResult` muestra primero una cifra que responde a la decisión. El icono de barras junto al resultado abre la comparación y la conversión a plan cuando corresponde. El marcador abre los guardados desde el selector y permite guardar desde el editor. «Ver en mi proyección» activa el escenario temporal.
+
+`ScenarioRow` usa filas planas con icono tonal de 38 en el selector y valores alineados al final en el editor. `ScenarioSelect` abre las opciones con `QuickActionMenu`. Cada opción aporta una identidad estable para distinguir fechas con el mismo título. Los segmentos usan `variant="inset"`. `ScenarioAmount` combina un deslizador horizontal y un `MoneyInput` en línea al pulsar el monto o el lápiz. `ScenarioFootnote` permite explorar pagos o saldo bajo los controles de retraso y financiación.
+
+Con `scenarioOverlay`, `ProjectionChart` destaca la simulación con trazo continuo y deja la base discontinua. `chartAnnotations` ubica hasta tres etiquetas, prioriza el riesgo y reserva espacio para el piso y el cero. Tocar o arrastrar muestra la fecha y la diferencia en el encabezado. Al soltar el arrastre vuelve el resultado. Los retrasos resaltan el intervalo sin ingreso. Para deudas las curvas representan capital pendiente hasta 36 meses y la alerta de liquidez sigue usando el horizonte de Plan. Gasto mensual y financiación incorporan barras de distribución.
 
 > **Hueco histórico del DS:** no existe guía de ejes, leyenda ni scrub. Este inventario dice qué existe hoy, pieza a pieza, sin inventar la guía.
 

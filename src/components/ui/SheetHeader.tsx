@@ -4,6 +4,34 @@ import { Icon } from '../../assets/icons'
 import { type LayoutProps, useTheme } from '../../theme/tokens'
 import { Button } from './Button'
 
+type SheetActionProps = { label: string; onPress: () => void }
+
+function SheetNavigationButton({ label, onPress, back }: SheetActionProps & { back: boolean }) {
+  const { colors } = useTheme()
+  const size = back ? 22 : 20
+  return (
+    <Button
+      variant="ghost"
+      accessibilityLabel={label}
+      accessibilityIdentifier={back ? undefined : 'sheet-close'}
+      layout={{ width: 44, height: 44, paddingHorizontal: 0 }}
+      leftIcon={
+        <Icon
+          name={back ? 'arrow' : 'close'}
+          layout={{ width: size, height: size }}
+          resizeMode="contain"
+          style={{ rotate: back ? 180 : 0, tintColor: colors.onSurface }}
+        />
+      }
+      onPress={onPress}
+    />
+  )
+}
+
+export function SheetBackButton(props: SheetActionProps) {
+  return <SheetNavigationButton {...props} back />
+}
+
 export interface SheetHeaderProps {
   title: string
   subtitle?: string
@@ -12,6 +40,7 @@ export interface SheetHeaderProps {
   showGrabber?: boolean
   respectSafeAreaTop?: boolean
   rightAction?: ReactNode
+  leftAction?: ReactNode
   layout?: LayoutProps
   ref?: Ref<ViewRef | null>
 }
@@ -24,6 +53,7 @@ export function SheetHeader({
   showGrabber = false,
   respectSafeAreaTop = true,
   rightAction,
+  leftAction,
   layout,
   ref,
 }: SheetHeaderProps) {
@@ -36,13 +66,13 @@ export function SheetHeader({
       ref={ref}
       layout={{
         paddingTop: respectSafeAreaTop ? topInset + spacing.md : spacing.xs,
-        paddingBottom: spacing.md,
+        paddingBottom: spacing.xs,
         paddingHorizontal: spacing.lg,
         gap: spacing.sm,
         ...layout,
       }}
       style={{
-        background: colors.background,
+        background: colors.surfaceContainerLowest,
       }}
     >
       {showGrabber ? (
@@ -68,11 +98,18 @@ export function SheetHeader({
           gap: spacing.md,
         }}
       >
+        <View layout={{ width: 44, height: 44 }}>
+          {leftAction ??
+            (onClose ? (
+              <SheetNavigationButton label={closeLabel} onPress={onClose} back={false} />
+            ) : null)}
+        </View>
         <View layout={{ flex: 1, gap: spacing.xxs }}>
           <Text
             color={colors.onSurface}
-            fontSize={typography.headlineMd.fontSize}
-            lineHeight={typography.headlineMd.lineHeight}
+            fontSize={typography.titleLg.fontSize}
+            lineHeight={typography.titleLg.lineHeight}
+            textAlign="center"
             fontWeight={typography.headlineMd.fontWeight}
             numberOfLines={2}
           >
@@ -84,6 +121,7 @@ export function SheetHeader({
               fontSize={typography.bodySm.fontSize}
               lineHeight={typography.bodySm.lineHeight}
               fontWeight={typography.bodySm.fontWeight}
+              textAlign="center"
               numberOfLines={2}
             >
               {subtitle}
@@ -91,36 +129,8 @@ export function SheetHeader({
           ) : null}
         </View>
 
-        {rightAction ??
-          (onClose ? (
-            <Button
-              variant="icon"
-              accessibilityLabel={closeLabel}
-              accessibilityIdentifier="sheet-close"
-              layout={{ width: 38, height: 38 }}
-              leftIcon={
-                <Icon
-                  name="close"
-                  resizeMode="contain"
-                  layout={{ width: 16, height: 16 }}
-                  style={{ tintColor: colors.onSurface }}
-                />
-              }
-              onPress={onClose}
-            />
-          ) : null)}
+        <View layout={{ width: 44, height: 44 }}>{rightAction}</View>
       </View>
-
-      <View
-        layout={{
-          height: 1,
-          marginTop: spacing.xs,
-          marginHorizontal: -spacing.lg,
-        }}
-        style={{
-          background: colors.outlineVariant,
-        }}
-      />
     </View>
   )
 }

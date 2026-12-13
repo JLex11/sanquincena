@@ -7,6 +7,7 @@ import {
   type FieldQuickAction,
   FormChapter,
   SelectField,
+  SheetBackButton,
   SheetFormLayout,
   sanitizeDecimalInput,
   TextField,
@@ -276,21 +277,9 @@ export function ConfigurarBolsilloSheet({
       title={title}
       closeLabel={closeLabel}
       onClose={close}
-      rightAction={
+      leftAction={
         confirmDiscard || confirmArchive ? (
-          <Button
-            variant="icon"
-            accessibilityLabel="Atrás"
-            onPress={close}
-            leftIcon={
-              <Icon
-                name="arrow"
-                resizeMode="contain"
-                layout={{ width: 18, height: 18 }}
-                style={{ tintColor: colors.onSurface, rotate: 180 }}
-              />
-            }
-          />
+          <SheetBackButton label="Atrás" onPress={close} />
         ) : undefined
       }
     >

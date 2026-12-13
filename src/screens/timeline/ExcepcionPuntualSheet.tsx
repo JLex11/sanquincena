@@ -9,6 +9,7 @@ import {
   EmptyStateCard,
   FormChapter,
   isValidISODateInput,
+  SheetBackButton,
   SheetFormLayout,
   SheetHeader,
   TextField,
@@ -23,7 +24,7 @@ import type {
 } from '../../navigation/types'
 import { useFinancialActions, useFinancialState, useTodayISO } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
-import { BackToMovement, MovementCalendar, MovementDateField } from '../movements/MovementPickers'
+import { MovementCalendar, MovementDateField } from '../movements/MovementPickers'
 import { useDraftDismiss } from '../useDraftDismiss'
 
 export interface ExcepcionPuntualSheetProps {
@@ -179,7 +180,7 @@ export function ExcepcionPuntualSheet({
 
   if (!rule) {
     return (
-      <View layout={{ flex: 1 }} style={{ background: colors.background }}>
+      <View layout={{ flex: 1 }} style={{ background: colors.surfaceContainerLowest }}>
         <SheetHeader
           title="Editar solo esta vez"
           onClose={handleClose}
@@ -211,9 +212,9 @@ export function ExcepcionPuntualSheet({
           : `${rule.title} · ${formatSpanishDate(originalDateISO, 'short')}`
       }
       onClose={() => (context === 'calendar' ? setContext('form') : handleClose())}
-      rightAction={
+      leftAction={
         context === 'calendar' ? (
-          <BackToMovement label="Volver al movimiento" onPress={() => setContext('form')} />
+          <SheetBackButton label="Volver al movimiento" onPress={() => setContext('form')} />
         ) : undefined
       }
       footerPlacement={prompt ? 'fixed' : 'inline'}

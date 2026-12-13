@@ -423,12 +423,20 @@ export function buildScenarioInsight(input: BuildScenarioInsightInput): Scenario
     headline = 'Quedas en negativo'
     detail = baseNegative
       ? `Tu punto más bajo es ${formatCOP(scenario.lowestPoint?.total ?? 0)} el ${formatSpanishDate(scenario.lowestPoint?.dateISO ?? todayISO, 'medium')}.`
-      : `El ${formatSpanishDate(scenarioFirst?.dateISO ?? scenario.lowestPoint?.dateISO ?? todayISO, 'medium')} llegas a ${formatCOP(scenario.lowestPoint?.total ?? 0)}.`
+      : `El ${formatSpanishDate(scenario.lowestPoint?.dateISO ?? todayISO, 'medium')} llegas a ${formatCOP(scenario.lowestPoint?.total ?? 0)}.`
   } else if (verdict === 'improves') {
-    headline = 'Mejoras tu margen'
+    headline = scenarioNegative
+      ? 'Sigues en negativo'
+      : scenarioFirst
+        ? 'Sigues bajo el piso algunos días'
+        : 'Mejoras tu margen'
     if (scenarioFirst === null && baseFirst !== null) {
       detail = 'Sales del piso durante todo el horizonte.'
-    } else if (baseWorst !== null && scenarioWorst !== null) {
+    } else if (
+      baseWorst !== null &&
+      scenarioWorst !== null &&
+      scenarioWorst.deficit < baseWorst.deficit
+    ) {
       detail = `El déficit máximo baja de ${formatCOP(baseWorst.deficit)} a ${formatCOP(scenarioWorst.deficit)}.`
     } else if (
       baseFirst !== null &&

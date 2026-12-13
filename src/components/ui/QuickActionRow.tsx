@@ -6,6 +6,8 @@ import { useAccessibility } from './useAccessibility'
 import { usePressFeedback } from './usePressFeedback'
 
 export interface FieldQuickAction {
+  /** Stable identity for repeated labels, such as scheduled occurrences. */
+  readonly id?: string
   readonly label: string
   readonly detail?: string
   readonly active?: boolean
@@ -29,7 +31,9 @@ export function QuickActionRow({ action, index, onSelect }: QuickActionRowProps)
   useMenuRowEntrance(viewRef, index)
   useAccessibility(
     viewRef,
-    `${action.label}${action.active ? ', seleccionado' : ''}`,
+    [action.label, action.id && action.detail, action.active && 'seleccionado']
+      .filter(Boolean)
+      .join(', '),
     'button',
     true,
     action.active ?? false,

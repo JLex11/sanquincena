@@ -8,6 +8,7 @@ import {
   DangerAction,
   FormChapter,
   isValidISODateInput,
+  SheetBackButton,
   SheetFormLayout,
   TextField,
 } from '../../components/ui'
@@ -20,7 +21,7 @@ import type {
 } from '../../navigation/types'
 import { useFinancialActions, useGoalProgress, useTodayISO } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
-import { BackToMovement, MovementCalendar, MovementDateField } from '../movements/MovementPickers'
+import { MovementCalendar, MovementDateField } from '../movements/MovementPickers'
 
 import { useDraftDismiss } from '../useDraftDismiss'
 
@@ -142,9 +143,9 @@ export function MetaFormSheet() {
             : 'Define cuánto quieres ahorrar y para cuándo.'
       }
       onClose={close}
-      rightAction={
+      leftAction={
         context === 'calendar' ? (
-          <BackToMovement label="Volver a la meta" onPress={() => setContext('form')} />
+          <SheetBackButton label="Volver a la meta" onPress={() => setContext('form')} />
         ) : undefined
       }
       footerPlacement={prompt ? 'fixed' : 'inline'}

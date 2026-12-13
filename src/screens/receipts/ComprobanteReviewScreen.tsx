@@ -13,6 +13,7 @@ import {
   AdvancedOptions,
   Button,
   SegmentedControl,
+  SheetHeader,
   ToggleSwitch,
   useAppKeyboardInset,
 } from '../../components/ui'
@@ -194,6 +195,8 @@ function ReviewItem({ navigation, route }: ComprobanteReviewScreenProps) {
   }, [item?.ocrText])
 
   const embedded = route.name === 'ComprobanteReviewSheet'
+  const reviewBackground = embedded ? colors.surfaceContainerLowest : colors.background
+  const panelBackground = embedded ? colors.surfaceContainerLowest : colors.surface
   const close = () => navigation.goBack()
 
   // A native modal focuses its first field on open. The review is a reading
@@ -239,29 +242,42 @@ function ReviewItem({ navigation, route }: ComprobanteReviewScreenProps) {
 
   const scanAgain = () => navigation.replace('EscanearComprobante')
 
+  const sheetHeader = embedded ? (
+    <SheetHeader
+      title="Comprobante"
+      closeLabel="Cerrar comprobante"
+      onClose={close}
+      respectSafeAreaTop={false}
+    />
+  ) : null
+  const standaloneClose = !embedded ? (
+    <View
+      layout={
+        item === undefined
+          ? { paddingTop: insets.top + spacing.xl, paddingHorizontal: spacing.pageMargin }
+          : { position: 'absolute', top: insets.top + spacing.xl, left: spacing.lg }
+      }
+    >
+      <Button
+        variant="icon"
+        accessibilityLabel="Cerrar comprobante"
+        leftIcon={
+          <Icon
+            name="close"
+            resizeMode="contain"
+            layout={{ width: 18, height: 18 }}
+            style={{ tintColor: colors.onSurface }}
+          />
+        }
+        onPress={close}
+      />
+    </View>
+  ) : null
+
   if (item === undefined) {
     return (
-      <View layout={{ flex: 1 }} style={{ background: colors.background }}>
-        <View
-          layout={{
-            paddingTop: insets.top + spacing.xl,
-            paddingHorizontal: spacing.pageMargin,
-          }}
-        >
-          <Button
-            variant="icon"
-            accessibilityLabel="Cerrar comprobante"
-            leftIcon={
-              <Icon
-                name="close"
-                resizeMode="contain"
-                layout={{ width: 18, height: 18 }}
-                style={{ tintColor: colors.onSurface }}
-              />
-            }
-            onPress={close}
-          />
-        </View>
+      <View layout={{ flex: 1 }} style={{ background: reviewBackground }}>
+        {sheetHeader ?? standaloneClose}
         <View
           layout={{
             flex: 1,
@@ -535,7 +551,8 @@ function ReviewItem({ navigation, route }: ComprobanteReviewScreenProps) {
   )
 
   return (
-    <View layout={{ flex: 1 }} style={{ background: colors.background }}>
+    <View layout={{ flex: 1 }} style={{ background: reviewBackground }}>
+      {sheetHeader}
       <View layout={{ flex: 1, minHeight: 120 }} style={{ background: colors.surfaceContainerLow }}>
         {preview !== undefined ? (
           <Image image={preview} resizeMode="contain" layout={{ width: '100%', height: '100%' }} />
@@ -562,33 +579,13 @@ function ReviewItem({ navigation, route }: ComprobanteReviewScreenProps) {
           </View>
         )}
 
-        <View
-          layout={{
-            position: 'absolute',
-            top: insets.top + spacing.xl,
-            left: spacing.lg,
-          }}
-        >
-          <Button
-            variant="icon"
-            accessibilityLabel="Cerrar comprobante"
-            leftIcon={
-              <Icon
-                name="close"
-                resizeMode="contain"
-                layout={{ width: 18, height: 18 }}
-                style={{ tintColor: colors.onSurface }}
-              />
-            }
-            onPress={close}
-          />
-        </View>
+        {standaloneClose}
 
         {pageCount > 1 ? (
           <View
             layout={{
               position: 'absolute',
-              top: insets.top + spacing.xl,
+              top: embedded ? spacing.md : insets.top + spacing.xl,
               right: spacing.lg,
               paddingHorizontal: spacing.sm,
               paddingVertical: 4,
@@ -610,11 +607,12 @@ function ReviewItem({ navigation, route }: ComprobanteReviewScreenProps) {
       <View
         layout={{
           ...(item.status === 'review' ? { height: reviewPanelHeight } : {}),
+          ...(embedded && item.status === 'review' ? { flexShrink: 1 } : {}),
           marginTop: -radii['2xl'],
           overflow: 'hidden',
         }}
         style={{
-          background: colors.surface,
+          background: panelBackground,
           cornerRadius: radii['2xl'],
           maskedCorners: ['topLeft', 'topRight'],
         }}
@@ -655,7 +653,7 @@ function ReviewItem({ navigation, route }: ComprobanteReviewScreenProps) {
         )}
 
         {item.status === 'review' && !showCalendar ? (
-          <View style={{ background: colors.surface }}>
+          <View style={{ background: panelBackground }}>
             <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
             <View
               layout={{
@@ -689,7 +687,7 @@ function ReviewItem({ navigation, route }: ComprobanteReviewScreenProps) {
         ) : null}
 
         {item.status === 'registered' ? (
-          <View style={{ background: colors.surface }}>
+          <View style={{ background: panelBackground }}>
             <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
             <View
               layout={{
@@ -712,7 +710,7 @@ function ReviewItem({ navigation, route }: ComprobanteReviewScreenProps) {
         ) : null}
 
         {item.status === 'failed' ? (
-          <View style={{ background: colors.surface }}>
+          <View style={{ background: panelBackground }}>
             <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
             <View
               layout={{

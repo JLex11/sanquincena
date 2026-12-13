@@ -19,6 +19,9 @@ describe('escenarios', () => {
       expect(hasScenarioChanges(patch)).toBe(true)
     }
     expect(hasScenarioChanges(emptyScenario())).toBe(false)
+    expect(scenarioKind({ ...suggestedScenario('debt'), extraDebtOneTimePayment: 50000 })).toBe(
+      'debt',
+    )
     expect(scenarioKind({ ...suggestedScenario('income'), extraMonthlyExpense: 1 })).toBe('custom')
     expect(scenarioKind({ ...suggestedScenario('income'), remuneratedRateOverrideEA: 0 })).toBe(
       'custom',

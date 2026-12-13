@@ -6,6 +6,7 @@ import {
   Button,
   FormChapter,
   isValidISODateInput,
+  SheetBackButton,
   SheetFormLayout,
   TextField,
 } from '../../components/ui'
@@ -14,7 +15,7 @@ import type { PlanStackParamList, StackNavigationProp } from '../../navigation/t
 import { useActiveVehicle, useFinancialActions, useTodayISO } from '../../state/financialSelectors'
 import { deletePocketQrFile, pickPocketQrFileName } from '../../state/pocketQrFiles'
 import { useTheme } from '../../theme/tokens'
-import { BackToMovement, MovementCalendar, MovementDateField } from '../movements/MovementPickers'
+import { MovementCalendar, MovementDateField } from '../movements/MovementPickers'
 import { useDraftDismiss } from '../useDraftDismiss'
 import { useVehiclePhotoImageState } from './useVehiclePhotoImage'
 
@@ -225,9 +226,9 @@ export function MotoFormSheet() {
       }
       onClose={close}
       footerPlacement={prompt ? 'fixed' : 'inline'}
-      rightAction={
+      leftAction={
         inCalendar ? (
-          <BackToMovement label="Volver a la moto" onPress={() => setCalendarField(null)} />
+          <SheetBackButton label="Volver a la moto" onPress={() => setCalendarField(null)} />
         ) : undefined
       }
       footer={

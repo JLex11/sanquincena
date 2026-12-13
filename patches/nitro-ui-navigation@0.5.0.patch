@@ -411,7 +411,7 @@ index b9f7918..c1fe91f 100644
      dialog.dismissWithAnimation = true
      // Back goes to the sheet's window while it's open, so the screen's own Back handler is listened for here.
      dialog.onBackPressedDispatcher.addCallback(this, back)
-@@ -90,7 +130,8 @@ class ModalSheet : BottomSheetDialogFragment() {
+@@ -90,14 +130,15 @@ class ModalSheet : BottomSheetDialogFragment() {
  
    override fun onStart() {
      super.onStart()
@@ -421,6 +421,15 @@ index b9f7918..c1fe91f 100644
      val dialog = requireDialog() as BottomSheetDialog
      val sheet = dialog.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)!!
      sheet.layoutParams.height = ViewGroup.LayoutParams.MATCH_PARENT
+     dialog.behavior.setShouldRemoveExpandedCorners(false)
+-    // The screen inside paints the page color, so the sheet uses it too and looks like one surface.
++    // Match the sheet content behind the native drag handle.
+     // The sheet also sits flat, because Material lightens a raised sheet's color in dark mode.
+-    val color = MaterialColors.getColor(requireActivity(), android.R.attr.colorBackground, "ModalSheet")
++    val color = MaterialColors.getColor(requireActivity(), com.google.android.material.R.attr.colorSurfaceContainerLowest, "ModalSheet")
+     sheet.doOnNextLayout {
+       val background = it.background as MaterialShapeDrawable
+       background.fillColor = ColorStateList.valueOf(color)
 @@ -108,10 +149,35 @@ class ModalSheet : BottomSheetDialogFragment() {
      dialog.behavior.state = openingState()
    }

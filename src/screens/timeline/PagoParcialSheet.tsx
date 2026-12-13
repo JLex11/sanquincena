@@ -9,6 +9,7 @@ import {
   EmptyStateCard,
   FormChapter,
   isValidISODateInput,
+  SheetBackButton,
   SheetFormLayout,
   SheetHeader,
   ToggleSwitch,
@@ -30,7 +31,7 @@ import {
   useTodayISO,
 } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
-import { BackToMovement, MovementCalendar, MovementDateField } from '../movements/MovementPickers'
+import { MovementCalendar, MovementDateField } from '../movements/MovementPickers'
 import { useDraftDismiss } from '../useDraftDismiss'
 import { VehiclePaymentSource } from '../vehicle/VehiclePaymentSource'
 
@@ -224,7 +225,7 @@ export function PagoParcialSheet({
 
   if (!event) {
     return (
-      <View layout={{ flex: 1 }} style={{ background: colors.background }}>
+      <View layout={{ flex: 1 }} style={{ background: colors.surfaceContainerLowest }}>
         <SheetHeader title="Pago parcial" onClose={handleClose} respectSafeAreaTop={false} />
         <View
           layout={{
@@ -249,9 +250,9 @@ export function PagoParcialSheet({
     <SheetFormLayout
       title={context === 'calendar' ? 'Elegir fecha' : 'Pago parcial'}
       onClose={() => (context === 'calendar' ? setContext('form') : handleClose())}
-      rightAction={
+      leftAction={
         context === 'calendar' ? (
-          <BackToMovement label="Volver al pago parcial" onPress={() => setContext('form')} />
+          <SheetBackButton label="Volver al pago parcial" onPress={() => setContext('form')} />
         ) : undefined
       }
       footerPlacement={prompt ? 'fixed' : 'inline'}

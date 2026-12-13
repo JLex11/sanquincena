@@ -147,8 +147,7 @@ export function scenarioKind(patch: SimulationPatch): ScenarioIntent {
     patch.extraMonthlyIncome,
     patch.extraMonthlyExpense,
     patch.oneTimeDeltaToday,
-    patch.extraDebtMonthlyPayment,
-    patch.extraDebtOneTimePayment ?? 0,
+    patch.extraDebtMonthlyPayment || patch.extraDebtOneTimePayment || 0,
   ]
   if (values.filter((value) => value !== 0).length !== 1) return 'custom'
   if (patch.extraMonthlyIncome > 0) return 'income'

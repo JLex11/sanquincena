@@ -7,6 +7,7 @@ import {
   type FieldQuickAction,
   FormChapter,
   type SelectOption,
+  SheetBackButton,
   SheetFormLayout,
 } from '../../components/ui'
 import { useAccessibility } from '../../components/ui/useAccessibility'
@@ -318,22 +319,8 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
         )
       }
       closeLabel={picker ? 'Atrás' : 'Cerrar'}
-      rightAction={
-        picker ? (
-          <Button
-            variant="icon"
-            accessibilityLabel="Volver"
-            onPress={() => setPicker(null)}
-            leftIcon={
-              <Icon
-                name="arrow"
-                resizeMode="contain"
-                layout={{ width: 18, height: 18 }}
-                style={{ tintColor: colors.onSurface, rotate: 180 }}
-              />
-            }
-          />
-        ) : undefined
+      leftAction={
+        picker ? <SheetBackButton label="Volver" onPress={() => setPicker(null)} /> : undefined
       }
     >
       {uncertain ? (

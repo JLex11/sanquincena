@@ -1,6 +1,5 @@
 import { Text, type TextInputRef, View } from 'nitro-ui-renderer'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Icon } from '../../assets/icons'
 import { MoneyInput, type MoneyInputHandle } from '../../components/MoneyInput'
 import {
   AdvancedOptions,
@@ -13,6 +12,7 @@ import {
   RecurrenceSuggestionRow,
   SegmentedControl,
   type SelectOption,
+  SheetBackButton,
   SheetFormLayout,
   sanitizeDayInput,
   TextField,
@@ -49,7 +49,6 @@ import { useFinancialActions, useFinancialState, useTodayISO } from '../../state
 import { useRecurrence } from '../../state/RecurrenceStore'
 import { useTheme } from '../../theme/tokens'
 import {
-  BackToMovement,
   FrequencyPicker,
   MovementCalendar,
   MovementContextCard,
@@ -606,29 +605,15 @@ function MovementEditor({
       }
       onClose={() => close(false)}
       footerPlacement={prompt ? 'fixed' : 'inline'}
+      leftAction={
+        !showTemplatePicker && context !== 'form' ? (
+          <SheetBackButton label="Volver al movimiento" onPress={() => setContext('form')} />
+        ) : undefined
+      }
       rightAction={
-        showTemplatePicker ? undefined : context === 'form' ? (
-          pickerEnabled ? (
-            <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
-              <BackToMovement label="Volver a las plantillas" onPress={() => close(true)} />
-              <Button
-                variant="icon"
-                accessibilityLabel="Cerrar"
-                onPress={() => close(false)}
-                leftIcon={
-                  <Icon
-                    name="close"
-                    resizeMode="contain"
-                    layout={{ width: 16, height: 16 }}
-                    style={{ tintColor: colors.onSurface }}
-                  />
-                }
-              />
-            </View>
-          ) : undefined
-        ) : (
-          <BackToMovement onPress={() => setContext('form')} />
-        )
+        !showTemplatePicker && context === 'form' && pickerEnabled ? (
+          <SheetBackButton label="Volver a las plantillas" onPress={() => close(true)} />
+        ) : undefined
       }
       footer={
         context === 'form' && !showTemplatePicker && !isTemplate

@@ -58,10 +58,7 @@ export function VacacionesSheet() {
   const [missing, setMissing] = useState(false)
   if (!view.isConfigured || !calculation || !view.profile) {
     return (
-      <View
-        layout={{ flex: 1, justifyContent: 'center', paddingHorizontal: spacing.pageMargin }}
-        style={{ background: colors.background }}
-      >
+      <SheetFormLayout title="Vacaciones" onClose={() => navigation.goBack()}>
         <EmptyStateCard
           title="Sin prestaciones configuradas"
           description="Configura tu salario para calcular las vacaciones causadas."
@@ -70,7 +67,7 @@ export function VacacionesSheet() {
             onPress: () => navigation.navigate('PrestacionesConfigSheet', { firstRun: true }),
           }}
         />
-      </View>
+      </SheetFormLayout>
     )
   }
 

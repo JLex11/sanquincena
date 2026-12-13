@@ -23,6 +23,7 @@ export interface SheetFormLayoutProps {
   showGrabber?: boolean
   respectSafeAreaTop?: boolean
   rightAction?: ReactNode
+  leftAction?: ReactNode
   footer?: ReactNode
   /**
    * `inline` keeps the footer at the end of the scrollable form, so the keyboard
@@ -30,6 +31,7 @@ export interface SheetFormLayoutProps {
    * Defaults to `inline`.
    */
   footerPlacement?: 'inline' | 'fixed'
+  showFooterDivider?: boolean
   compactWhenKeyboardOpen?: boolean
   bottomInset?: number
   keyboardInset?: number
@@ -90,8 +92,10 @@ function SheetFormLayoutInner({
   showGrabber,
   respectSafeAreaTop = false,
   rightAction,
+  leftAction,
   footer,
   footerPlacement = 'inline',
+  showFooterDivider = true,
   compactWhenKeyboardOpen = true,
   bottomInset: propBottomInset,
   keyboardInset,
@@ -104,6 +108,7 @@ function SheetFormLayoutInner({
   fitToContent: boolean
 }) {
   const { colors, spacing } = useTheme()
+  const sheetBackground = colors.surfaceContainerLowest
   const safeAreaInsets = useSafeAreaInsets()
   const isAndroidAutoFit = Platform.OS === 'android' && fitToContent
   // ModalSheet handles system bars. During its slide, the local inset includes the translation.
@@ -200,7 +205,7 @@ function SheetFormLayoutInner({
 
   return (
     <FieldActionMenuHost>
-      <View layout={{ flex: 1 }} style={{ background: colors.background }}>
+      <View layout={{ flex: 1 }} style={{ background: sheetBackground }}>
         <SheetHeader
           ref={headerRef}
           title={title}
@@ -210,6 +215,7 @@ function SheetFormLayoutInner({
           showGrabber={showGrabber}
           respectSafeAreaTop={respectSafeAreaTop}
           rightAction={rightAction}
+          leftAction={leftAction}
         />
 
         {(stepPages?.pages ?? [children]).map((page, index) => (
@@ -245,7 +251,9 @@ function SheetFormLayoutInner({
                 {page}
                 {footer && footerPlacement === 'inline' ? (
                   <View layout={{ gap: spacing.sm, paddingTop: spacing.xs }}>
-                    <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+                    {showFooterDivider ? (
+                      <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+                    ) : null}
                     {footer}
                   </View>
                 ) : null}
@@ -255,8 +263,10 @@ function SheetFormLayoutInner({
         ))}
 
         {footer && footerPlacement === 'fixed' ? (
-          <View ref={footerRef} style={{ background: colors.background }}>
-            <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+          <View ref={footerRef} style={{ background: sheetBackground }}>
+            {showFooterDivider ? (
+              <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+            ) : null}
             <View
               layout={{
                 paddingHorizontal: spacing.pageMargin,

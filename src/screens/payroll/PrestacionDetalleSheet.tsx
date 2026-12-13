@@ -86,16 +86,13 @@ export function PrestacionDetalleSheet() {
 
   if (!view.isConfigured || !status) {
     return (
-      <View
-        layout={{ flex: 1, justifyContent: 'center', paddingHorizontal: spacing.pageMargin }}
-        style={{ background: colors.background }}
-      >
+      <SheetFormLayout title="Prestación" onClose={() => navigation.goBack()}>
         <EmptyStateCard
           title="Prestación no encontrada"
           description="Vuelve a la pantalla de prestaciones y elige un pago de la lista."
           primaryAction={{ label: 'Cerrar', onPress: () => navigation.goBack() }}
         />
-      </View>
+      </SheetFormLayout>
     )
   }
 

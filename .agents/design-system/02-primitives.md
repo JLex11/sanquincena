@@ -129,6 +129,7 @@
 | Prop | Tipo / default |
 |---|---|
 | `options` | `ReadonlyArray<{ value: T; label: string; icon?: IconName }>` |
+| `variant` | `pill` por defecto. En Simulaciones, `inset` usa una pista de 48, radio 14, selección interior de 40 con borde fino y texto `primary`. |
 | `value` | `T` |
 | `onChange` | `(value: T) => void` |
 | `fullWidth` | `boolean` (default `false`) |
@@ -236,6 +237,7 @@
 | `maxDigits` | `number` (default **12**) |
 | `initialEmptyIfZero` | `boolean` (default `true`) |
 | `autoFocus`, `hideClear` | `boolean` (default `false`) |
+| `inline` | `false` por defecto. Para filas que ya aportan superficie y etiqueta. Mantiene el prefijo y omite borde, fondo y sufijo COP. |
 | `dimmed` | `boolean` (default `false`) |
 | `quickActions`, `compactQuickActions`, `onQuickActionsOpenChange`, `quickActionsResetKey` | como `TextField` |
 | `accessibilityIdentifier`, `layout` | a11y / paso directo |
@@ -398,7 +400,8 @@
 | Prop | Tipo / default |
 |---|---|
 | `title` | `string` — requerida |
-| `subtitle`, `closeLabel`, `rightAction` | como `SheetHeader` |
+| `subtitle`, `closeLabel`, `rightAction`, `leftAction` | como `SheetHeader`. Título y subtítulo centrados entre dos espacios de 44 dp, sin separador inferior. |
+| `showFooterDivider` | `boolean` (def. `true`). Independiente de las acciones de cabecera. |
 | `onClose` | `() => void` — **requerida** |
 | `showGrabber` | `boolean` (def. `false`) |
 | `respectSafeAreaTop` | `boolean` (def. `false` vía layout; `true` en `SheetHeader` suelto) |
@@ -411,15 +414,16 @@
 | `stepPages` | `SheetStepper` mide la página activa cuando `fitToContent` está habilitado (Prestaciones). Una vista de desplazamiento por página. En las inactivas, `flex: 0` anula el 1 que trae el SDK. |
 | `children` | `ReactNode` — **requerido** |
 
-**Props clave — `SheetHeader`**: `title` (requerida), `subtitle?`, `onClose?`, `closeLabel` (def. `'Cerrar'`), `showGrabber` (def. `false`), `respectSafeAreaTop` (def. **`true`**), `rightAction?`, `layout?`, `ref?`.
+**Props clave — `SheetHeader`**: `title` (requerida), `subtitle?`, `onClose?`, `closeLabel` (def. `'Cerrar'`), `showGrabber` (def. `false`), `respectSafeAreaTop` (def. **`true`**), `leftAction?`, `rightAction?`, `layout?`, `ref?`.
 
 **Reglas**
 
 - El sheet nativo ya muestra grabber (`sheetGrabberVisible` en opciones de navegación): **no activar `showGrabber`** salvo grabber dentro del contenido (36×4, `outlineVariant`).
-- Botón de cierre por defecto: 38×38 dentro del header — **excepción compacta permitida** (variante `icon` con `layout` que pisa el 44×44). Si hay `rightAction`, sustituye al botón de cierre.
+- El cierre usa una X sin fondo a la izquierda (`ghost`, 44×44). En pasos internos `leftAction` puede sustituirla por `SheetBackButton` con `label` y `onPress`. Una acción adicional ocupa `rightAction` sin desplazar el título.
 - `footerPlacement: 'inline'` (default) deja el footer al final del scroll: el teclado nunca le resta alto. `'fixed'` lo clava sobre el teclado. Con `footer`, la fila es secundaria a la izquierda y primaria a la derecha (`layout={{ flex: 1 }}` para repartir) — lo impone el llamante al componer `footer`, no el layout.
 - Con teclado abierto y `compactWhenKeyboardOpen`, gaps y padding top bajan a `md`.
 - **Dónde vive el radio 24:** las primitivas no lo fijan. Vive en las opciones de navegación: `sheetCornerRadius: radii['2xl']` (= 24, `tokens.ts`) en `RootNavigator.tsx` (y en el overlay de alta rápida); excepciones puntuales apagan el grabber ahí (p. ej. `ComprobanteReviewSheet`), no en la primitiva.
+- Todos los sheets usan `surfaceContainerLowest` en cabecera, cuerpo y pie. En Android, mantener `colorSurfaceContainerLowest` sincronizado en ambos temas para que coincida el fondo del tirador nativo.
 - `SheetFormLayout` monta internamente `FieldActionMenuHost` (menús de campo flotantes sobre el sheet).
 
 ---

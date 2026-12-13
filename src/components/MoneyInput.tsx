@@ -50,6 +50,8 @@ export interface MoneyInputProps {
   initialEmptyIfZero?: boolean
   autoFocus?: boolean
   hideClear?: boolean
+  /** For a labeled amount row that already supplies its own surface. */
+  inline?: boolean
   dimmed?: boolean
   quickActions?: ReadonlyArray<FieldQuickAction>
   compactQuickActions?: boolean
@@ -84,6 +86,7 @@ export function MoneyInput({
   initialEmptyIfZero = true,
   autoFocus = false,
   hideClear = false,
+  inline = false,
   dimmed = false,
   quickActions,
   compactQuickActions = false,
@@ -256,16 +259,20 @@ export function MoneyInput({
         layout={{
           flexDirection: 'row',
           alignItems: 'center',
-          minHeight: 48,
-          paddingHorizontal: spacing.md,
-          gap: spacing.xs,
-          ...hairlineBorderLayout(1),
+          minHeight: inline ? 44 : 48,
+          paddingHorizontal: inline ? 0 : spacing.md,
+          gap: inline ? 0 : spacing.xs,
+          ...(!inline && hairlineBorderLayout(1)),
         }}
-        style={{
-          background: colors.surfaceContainerLow,
-          cornerRadius: radii.md,
-          ...hairlineBorderStyle(colors, error ? colors.error : colors.outlineVariant),
-        }}
+        style={
+          inline
+            ? undefined
+            : {
+                background: colors.surfaceContainerLow,
+                cornerRadius: radii.md,
+                ...hairlineBorderStyle(colors, error ? colors.error : colors.outlineVariant),
+              }
+        }
       >
         <Text
           color={colors.onSurfaceVariant}
@@ -288,7 +295,7 @@ export function MoneyInput({
           }}
         />
 
-        {compactQuickActions ? (
+        {!inline && compactQuickActions ? (
           <Text
             color={colors.onSurfaceVariant}
             fontSize={typography.labelSm.fontSize}
@@ -352,7 +359,7 @@ export function MoneyInput({
           </View>
         ) : null}
 
-        {!compactQuickActions ? (
+        {!inline && !compactQuickActions ? (
           <Text
             color={colors.onSurfaceVariant}
             fontSize={typography.labelSm.fontSize}
