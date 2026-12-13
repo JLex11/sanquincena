@@ -15,7 +15,7 @@ steps:
   - assert: { visible: { text: '$2.000.000' } }
   - tool: button
     args: { button: back }
-  - await: { visible: { text: 'Cerrar asistente' } }
+  - await: { visible: { id: 'com.sanquincena:id/assistant-composer' } }
   # Por cobrar: deudor, monto y fecha.
   - run: fragments/prepare-composer.yaml
   - tool: paste
@@ -28,7 +28,7 @@ steps:
   - assert: { visible: { text: '350.000' } }
   - tool: button
     args: { button: back }
-  - await: { visible: { text: 'Cerrar asistente' } }
+  - await: { visible: { id: 'com.sanquincena:id/assistant-composer' } }
   # Transferencia: monto y origen operativa.
   - run: fragments/prepare-composer.yaml
   - tool: paste
@@ -44,5 +44,5 @@ steps:
   - assert: { visible: { text: '200.000' } }
   - tool: button
     args: { button: back }
-  - await: { visible: { text: 'Cerrar asistente' } }
+  - await: { visible: { id: 'com.sanquincena:id/assistant-composer' } }
   - run: fragments/close-assistant.yaml

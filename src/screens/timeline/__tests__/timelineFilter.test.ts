@@ -25,6 +25,29 @@ function makeEvent(overrides: Partial<TimelineEvent> = {}): TimelineEvent {
 
 const allCriteria: TimelineFilterCriteria = { filter: 'all' }
 
+test('due today excludes payments carried over, while projection ranges keep them', () => {
+  const range = { startISO: '2026-11-06', endISO: '2026-11-06' }
+  const overdue = makeEvent({ dateISO: range.startISO })
+  expect(matchesTimelineFilter(overdue, { ...allCriteria, range })).toBe(true)
+  const due = { ...allCriteria, range: { ...range, scheduled: true } }
+  expect(matchesTimelineFilter(overdue, due)).toBe(false)
+  expect(matchesTimelineFilter({ ...overdue, scheduledDateISO: range.startISO }, due)).toBe(true)
+})
+
+test('Hoy links to unpaid overdue outflows by scheduled date, even when rolled forward', () => {
+  const criteria = { ...allCriteria, overdueBeforeISO: '2026-11-06' }
+  const event = makeEvent({ dateISO: '2026-11-06' })
+  expect(matchesTimelineFilter(event, criteria)).toBe(true)
+  for (const change of [
+    { paid: true },
+    { skipped: true },
+    { scheduledDateISO: '2026-11-06' },
+    { kind: 'income' as const },
+  ]) {
+    expect(matchesTimelineFilter({ ...event, ...change }, criteria)).toBe(false)
+  }
+})
+
 describe('matchesTimelineFilter · empty criteria', () => {
   test('an event with no extra criteria matches the all filter', () => {
     expect(matchesTimelineFilter(makeEvent(), allCriteria)).toBe(true)

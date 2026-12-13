@@ -5,9 +5,10 @@ export type TimelineFilterValue = 'all' | 'income' | 'expense' | 'pending' | 'yi
 export interface TimelineFilterCriteria {
   filter: TimelineFilterValue
   recordStatus?: 'paid' | 'pending'
+  overdueBeforeISO?: string
   monthKey?: string
   category?: string
-  range?: { startISO: string; endISO: string }
+  range?: { startISO: string; endISO: string; scheduled?: boolean }
 }
 
 function normalizeCategory(value: string): string {
@@ -44,6 +45,14 @@ export function matchesTimelineFilter(
   if (!matchesKindFilter(event, criteria.filter)) {
     return false
   }
+  // Overdue payments roll forward to today in the projection.
+  if (
+    criteria.overdueBeforeISO &&
+    (event.scheduledDateISO >= criteria.overdueBeforeISO ||
+      !matchesKindFilter(event, 'pending') ||
+      event.kind !== 'expense')
+  )
+    return false
 
   if (criteria.recordStatus === 'paid' && !event.paid) {
     return false
@@ -66,7 +75,8 @@ export function matchesTimelineFilter(
 
   if (criteria.range) {
     const { startISO, endISO } = criteria.range
-    if (event.dateISO < startISO || event.dateISO > endISO) {
+    const dateISO = criteria.range.scheduled ? event.scheduledDateISO : event.dateISO
+    if (dateISO < startISO || dateISO > endISO) {
       return false
     }
   }

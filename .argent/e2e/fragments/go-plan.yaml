@@ -3,6 +3,5 @@ requires:
   platform: android
 executionPrerequisite: App abierta en una tab principal, sin sheets abiertos (barra de tabs visible)
 steps:
-  - tap: { x: 0.5, y: 0.9455 }
-  # Identidad de la home de Plan: subtítulo de la fila Línea temporal.
-  - await: { visible: { text: 'Línea temporal. Ver movimientos próximos' } }
+  - tap: { id: 'com.sanquincena:id/PlanTab' }
+  - await: { visible: { text: 'Próximos movimientos' } }

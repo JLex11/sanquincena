@@ -1,12 +1,11 @@
 import { Text, View, type ViewRef } from 'nitro-ui-renderer'
 import { useRef } from 'react'
 import { Icon } from '../../../../assets/icons'
-import { Card } from '../../../../components/ui'
 import { useAccessibility } from '../../../../components/ui/useAccessibility'
 import type { ChatAnswer } from '../../../../domain/chat/query/types'
 import { formatCOP, formatSpanishDate } from '../../../../domain/format'
 import { useTheme } from '../../../../theme/tokens'
-import { AnswerDivider } from './answerParts'
+import { AnswerAmount, AnswerDivider } from './answerParts'
 import { ProjectionSparkline } from './ProjectionSparkline'
 
 type ProjectionAnswerData = Extract<ChatAnswer, { kind: 'projection' }>
@@ -34,7 +33,7 @@ export function ProjectionAnswer({ answer }: ProjectionAnswerProps) {
   )
 
   return (
-    <Card variant="surface" layout={{ gap: spacing.md }}>
+    <View layout={{ gap: spacing.md }}>
       <View ref={summaryRef} layout={{ gap: spacing.xs }}>
         <Text
           color={colors.onSurface}
@@ -54,15 +53,7 @@ export function ProjectionAnswer({ answer }: ProjectionAnswerProps) {
         >
           {`Saldo al ${endDateLabel}`}
         </Text>
-        <Text
-          color={answer.endBalance < 0 ? colors.error : colors.onSurface}
-          font={fonts.tabularBold}
-          fontSize={typography.headlineLg.fontSize}
-          lineHeight={typography.headlineLg.lineHeight}
-          numberOfLines={1}
-        >
-          {endBalanceLabel}
-        </Text>
+        <AnswerAmount label={endBalanceLabel} negative={answer.endBalance < 0} />
         <Text
           color={colors.onSurfaceVariant}
           fontSize={typography.bodySm.fontSize}
@@ -149,6 +140,6 @@ export function ProjectionAnswer({ answer }: ProjectionAnswerProps) {
           </Text>
         </View>
       ) : null}
-    </Card>
+    </View>
   )
 }

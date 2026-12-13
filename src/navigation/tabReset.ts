@@ -27,6 +27,11 @@ export const TAB_HOME_ROUTES: Record<SidebarTabName, string> = Object.fromEntrie
   ),
 ) as Record<SidebarTabName, string>
 
+/** Pop to the existing home instead of pushing a second copy above a detail. */
+export function tabHomeTarget(tab: SidebarTabName) {
+  return { screen: tab, params: { screen: TAB_HOME_ROUTES[tab], pop: true } }
+}
+
 /** Sub-pages pushed inside a tab stack that read as peer pages, not details. */
 const PEER_PAGE_ROUTES: ReadonlySet<string> = new Set(
   SIDEBAR_PAGE_DESTINATIONS.filter((destination) => destination.target.kind === 'nested').map(

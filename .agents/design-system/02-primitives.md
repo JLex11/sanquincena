@@ -24,9 +24,37 @@
 
 ## Superficies y acciones
 
+### Elegir la pieza más sencilla
+
+| Necesidad | Composición recomendada |
+|---|---|
+| Leer un resultado y entender qué lo cambia | Etiqueta breve, cifra dominante y contexto sobre el mismo fondo. Coloca la comparación junto al resultado y la acción principal en un `Button`. |
+| Recorrer datos relacionados | Comparte el margen lateral. Alinea nombres al inicio e importes al final. Usa `SettingsRow` para ajustes compatibles y `ProgressBar` para avance. Añade un divisor tenue solo donde la separación resulte ambigua. |
+| Reconocer una categoría o una acción | Usa `Icon` de `src/assets/icons`. El fondo tonal distingue categorías en el selector. En filas de edición basta el icono simple. Reserva el lápiz para editar, el signo más para añadir y el chevron para abrir o desplegar. Un botón de solo icono requiere nombre accesible y área táctil de 44×44 como mínimo. |
+| Cambiar entre opciones visibles | Usa `SegmentedControl` con `fullWidth` y `tonal` para secciones, o `inset` para modalidades de un mismo cálculo. Si las etiquetas se truncan o cada opción necesita una explicación, usa `SelectField`. |
+| Ajustar un parámetro | Muestra el valor actual en la fila. Ofrece edición exacta en `MoneyInput` para COP, incluso cuando haya deslizador. Agrupa los campos relacionados con `FormChapter`. |
+| Separar una unidad independiente | Usa `Card` cuando el conjunto tenga sentido por sí solo, como una oferta que se compara con otra. Un título y sus filas suelen bastar para una sección. |
+
+### Referencias locales y posibles extracciones
+
+`ConnectedSurface` e `IconTile` están implementados en [TabSurface](../../src/components/ui/TabSurface.tsx) con importación directa. `ConnectedSurface` recibe `backdropColor`, prolonga el fondo superior y conecta el contenido con radio superior de 28 e inset de 20. `IconTile` recibe `icon` y `warning` opcional. Usa `movementIcon` para identificar el mismo movimiento en las tres pestañas. Los demás nombres de la última columna son propuestas.
+
+### Importes y distribución
+
+- `PlanAmount` ajusta la escala de un importe según su longitud y la escala del sistema. `PlanLine` alinea icono, texto, importe y acción. Ambos viven en `ui/PlanSummary`.
+- `AllocationRow` muestra un aporte editable con `MoneyInput` en línea, lápiz para enfocar el campo y selector opcional en el nombre. En texto grande o con importes largos coloca el campo debajo del nombre. `AllocationTotal` cierra la distribución con una línea y el saldo.
+- `SettingsRow tonal` y `SelectField icon` usan un icono tonal y una segunda línea para el valor. Los desplegables conservan el menú anclado.
+
+| Referencia local | Qué se puede compartir | Posibles nombres |
+|---|---|---|
+| [Mi moto](../../src/screens/vehicle/MiMotoScreen.tsx), `MotoAporte` y [ScenarioResult](../../src/screens/resumen/ScenarioResult.tsx) | Jerarquía de la respuesta y transición entre cabecera y contenido cuando hay cambio de fondo | `HeroSection`, `ConnectedSurface` |
+| [MotoSectionTitle, MotoDivider y MotoListRow](../../src/screens/vehicle/MotoListRow.tsx), [ScenarioRow](../../src/screens/resumen/ScenarioRows.tsx) | Título con acción, divisor, distribución de la fila e icono opcional sobre fondo tonal | `SectionHeader`, `SectionDivider`, `ListRow`, `IconTile` |
+| [MotoAmount y SavingsDue](../../src/screens/vehicle/MotoSavingsCards.tsx), [MetricRows](../../src/screens/resumen/WhatIfSheet.tsx) | Pares de etiqueta y valor, progreso y texto de cobertura | `ValueRow`, `ProgressRow` |
+| [ScenarioAmount](../../src/screens/resumen/ScenarioAmount.tsx) | Alternancia entre ajuste por gesto y edición exacta | `AmountControl` |
+
 ### Card
 
-**Uso:** superficie base de agrupación (contenido, panel interno, estado semántico). No es un botón disfrazado: la acción principal va en `Button`.
+**Uso.** Delimita una unidad independiente, un control compuesto o una alerta que necesita atención propia. Conserva una superficie continua para los datos de una misma tarea. La acción principal va en `Button`.
 
 **Props clave**
 
@@ -44,7 +72,7 @@
 
 - Radio **`radii.lg` = 20** (`tokens.ts`), borde hairline 1. Corrección vs doc anterior, que decía radio 16.
 - Fondos verificados: `surface`→`surface`, `low`→`surfaceContainerLow`, `container`→`surfaceContainer`, `warning`→`warningContainer` con borde `warning`, `error`→`errorContainer` con borde `error`.
-- `padding={0}` para listas cuyas filas llevan padding interno; no anidar más de dos niveles de tarjeta (nivel interno: `low`/`container`).
+- Si una lista completa necesita tarjeta, usa `padding={0}` cuando las filas ya tengan margen interno. Evita anidar tarjetas. El límite de dos niveles en composiciones existentes admite un panel interno `low` o `container`.
 - `elevated` añade sombra `0/2/8` vía `safeBoxShadow`; sin `elevated` no hay sombra.
 - **`onPress` sin `accessibilityLabel` deja la tarjeta sin nombre accesible** (trampa real): internamente llama `useAccessibility(ref, onPress ? accessibilityLabel : undefined, 'button', …)` y ese hook no configura nada sin etiqueta. Regla: `Card` presionable exige `accessibilityLabel`. Deuda registrada → 05.
 - Sin `onPress` no se adjunta recognizer (uno deshabilitado robaría el gesto a botones hijos); escala de presión con `onPress`: `0.985`.
@@ -138,8 +166,8 @@
 **Reglas**
 
 - **Sin `disabled`** en la firma: hoy no se puede deshabilitar un control ni una opción.
-- Track `surfaceContainer`, radio `full`, padding 3, gap `xs`; segmento `minHeight` 38 (excepción compacta existente, no reducir). Activo: `surface` semibold; inactivo: `onSurfaceVariant`.
-- Con `fullWidth` y >1 opción hay **una sola píldora viajera** que se mide y viaja con spring; primera colocación sin animación. Sin `fullWidth`, cada segmento activo pinta su fondo con sombra `0/1/3`.
+- La variante compacta `pill` usa pista `surfaceContainer`, radio `full`, padding 3, gap `xs` y segmento de altura mínima 38. Mantén esta excepción en sus usos existentes.
+- Con `fullWidth` y varias opciones, un indicador se desliza entre segmentos. La primera colocación es inmediata. Sin `fullWidth`, el segmento seleccionado pinta su propio fondo. La variante `inset` delimita la selección con borde fino.
 - Cada opción se anuncia con su estado (`«{label}, seleccionado»`, rol `button`); no añadir check manual. Cambio de valor emite `hapticSelection`.
 - Sin límite de cardinalidad en tipos ni en código (nada de “2–4” impuesto); no inventar un máximo en el llamante.
 - **Realidad de uso (verificado 2026-12-11): 27 JSX** en `src/` (formularios, filtros, asistente, onboarding). Discrepa del encargo inicial de este documento (~3): manda la fuente.
@@ -421,7 +449,8 @@
 
 - El sheet nativo ya muestra grabber (`sheetGrabberVisible` en opciones de navegación): **no activar `showGrabber`** salvo grabber dentro del contenido (36×4, `outlineVariant`).
 - El cierre usa una X sin fondo a la izquierda (`ghost`, 44×44). En pasos internos `leftAction` puede sustituirla por `SheetBackButton` con `label` y `onPress`. Una acción adicional ocupa `rightAction` sin desplazar el título.
-- `footerPlacement: 'inline'` (default) deja el footer al final del scroll: el teclado nunca le resta alto. `'fixed'` lo clava sobre el teclado. Con `footer`, la fila es secundaria a la izquierda y primaria a la derecha (`layout={{ flex: 1 }}` para repartir) — lo impone el llamante al componer `footer`, no el layout.
+- En sheets de simulación, sitúa el resultado antes de los parámetros. Mantén la gráfica junto al dato que explica. Reserva las acciones locales, como comparar o editar, junto a su objeto.
+- `footerPlacement='inline'` deja el pie al final del desplazamiento. `'fixed'` mantiene la acción sobre el teclado. Destaca una acción principal. Si hay dos botones en una fila, coloca el secundario a la izquierda. Usa `showFooterDivider={false}` cuando el espacio ya separe las acciones del contenido.
 - Con teclado abierto y `compactWhenKeyboardOpen`, gaps y padding top bajan a `md`.
 - **Dónde vive el radio 24:** las primitivas no lo fijan. Vive en las opciones de navegación: `sheetCornerRadius: radii['2xl']` (= 24, `tokens.ts`) en `RootNavigator.tsx` (y en el overlay de alta rápida); excepciones puntuales apagan el grabber ahí (p. ej. `ComprobanteReviewSheet`), no en la primitiva.
 - Todos los sheets usan `surfaceContainerLowest` en cabecera, cuerpo y pie. En Android, mantener `colorSurfaceContainerLowest` sincronizado en ambos temas para que coincida el fondo del tirador nativo.
@@ -489,7 +518,7 @@
 
 ### FloatingHeader
 
-Con `backdropColor` el degradado toma el color de seis dígitos de la cabecera y el menú se muestra sin píldora.
+La cabecera permanece fija sin fondo sólido. El contenido pasa por debajo de los botones, el título y los filtros hasta el borde superior de la pantalla. El degradado protege la lectura desde la barra de estado hasta los controles y se desvanece por completo `spacing.lg` después de la cabecera. Para que aparezca gradualmente al desplazarse, pasa el resultado de `useScrollingHeader()` como `scroll` al `FloatingHeader` y su método `onScroll` al `ScrollView` o `List` vertical.
 
 **Uso:** header flotante de las pantallas raíz de tab y del asistente (vía `ChatHeader`). Va al final del árbol, sobre el scroll; nunca dentro de él.
 
@@ -506,7 +535,7 @@ Con `backdropColor` el degradado toma el color de seis dígitos de la cabecera y
 
 **Reglas**
 
-- Alturas fijas, no tocar a mano: barra 44, gap superior 6, fila secundaria 40 con gap 8. Insets de contenido con `getFloatingHeaderContentOffset(insetTop, hasSecondaryRow?)` y `getFloatingBottomContentOffset(insetBottom)` (exportadas; constantes `FLOATING_HEADER_*`, `TAB_BAR_HEIGHT`=80 y `TAB_BAR_FADE_HEIGHT`=28 también en el barrel).
+- Alturas fijas, no tocar a mano: barra 44, gap superior 6, fila secundaria 40 con gap 8. Insets de contenido con `getFloatingHeaderContentOffset(insetTop, hasSecondaryRow?)` y `getFloatingBottomContentOffset(insetBottom)` (exportadas; constantes `FLOATING_HEADER_*`, `TAB_BAR_HEIGHT`=80 también en el barrel).
 - Título centrado en pantalla: ambos lados reservan el inset del cluster mayor (`sideInset = max(left, right)`) vía `getFloatingHeaderTitleInsets` + `countFloatingHeaderActions` en `floatingHeaderLayout.ts` — **helpers internos, no están en el barrel**. Añadir un botón a un lado no desplaza el título; contar acciones directas (un wrapper cuenta 1).
 - El botón de sidebar (izquierda, «Abrir menú de páginas») solo aparece con `showSidebarButton` **y** con provider montado (`useAppSidebar() !== null`); sin provider se oculta entero.
 - Con el botón visible, el header reporta foco/pérdida de foco de ruta al sidebar: el gesto de apertura solo se arma en raíces con `FloatingHeader`; los detalles conservan el back nativo.
@@ -517,13 +546,13 @@ Con `backdropColor` el degradado toma el color de seis dígitos de la cabecera y
 
 **Uso:** FAB de alta rápida de las pantallas raíz de tab. El patrón de la burbuja overlay de Android va en [03](03-patterns.md) / [04](04-features.md); aquí solo su contrato como primitiva.
 
-**Props clave**: ninguna — `QuickAddFab()` sin props. Constantes del barrel: `QUICK_ADD_FAB_SIZE` = 56, `QUICK_ADD_CONTENT_INSET` = 68 (56 + 12). `QUICK_ADD_ACTIONS` (4, burbuja) y `QuickAddRow` viven en el archivo pero **no** en el barrel — el overlay los importa por ruta directa.
+**Props clave**: `docked` integra el botón de 50 en `MainTabBar`. Constantes del barrel: `QUICK_ADD_FAB_SIZE` = 56, `QUICK_ADD_CONTENT_INSET` = 68 (56 + 12). `QUICK_ADD_ACTIONS` (4, burbuja) y `QuickAddRow` viven en el archivo pero **no** en el barrel — el overlay los importa por ruta directa.
 
 **Reglas**
 
-- FAB 56×56 (`Button` `primary`; `subtle` al abrir) **sin sombra**. Ícono `plus` de 22 que rota 45° al abrir.
-- Menú in-app: 3 acciones (`QUICK_ADD_FAB_ACTIONS`: movimiento, comprobante, asistente), ancho 268, radio `radii['2xl']` (24), borde `outlineVariant`, sin sombra; espaciador inferior de 56 para que las filas no pisen el FAB. Scrim literal por esquema: `#00000018` claro / `#00000040` oscuro.
-- Al usarlo, sumar `QUICK_ADD_CONTENT_INSET` al `paddingBottom` del scroll de la pantalla raíz.
+- Botón central de 50×50 con variante `ghost` e icono `onSurfaceVariant` sin fondo. La versión flotante independiente mantiene 56×56. El signo «+» rota 45° al abrir.
+- El menú agrupa movimiento, comprobante y transferencia. Un divisor separa deuda y cuenta por cobrar. El panel usa radio `radii['2xl']`, borde `outlineVariant` y animación vertical. Reserva al pie el espacio del botón que rota a «×» sobre `surfaceContainer` y conserva su posición.
+- La barra compartida reserva su espacio con `getFloatingBottomContentOffset`. Solo la variante flotante independiente requiere sumar `QUICK_ADD_CONTENT_INSET`.
 
 ### PopupMenu + PopupScrim (sin ficha previa — añadida 2026-12-11)
 

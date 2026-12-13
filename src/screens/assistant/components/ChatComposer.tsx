@@ -1,4 +1,5 @@
 import { Platform } from 'nitro-ui-core'
+import { useNavigation } from 'nitro-ui-navigation'
 import {
   Text,
   TextInput,
@@ -13,21 +14,13 @@ import { useMenuRowEntrance } from '../../../components/ui'
 import { useAccessibility } from '../../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../../components/ui/usePressFeedback'
 import { hapticImpact } from '../../../native/haptics'
-import {
-  hairlineBorderLayout,
-  hairlineBorderStyle,
-  safeBoxShadow,
-  useTheme,
-} from '../../../theme/tokens'
+import { hairlineBorderLayout, hairlineBorderStyle, useTheme } from '../../../theme/tokens'
 import { CHAT_BUTTON_SIZE, composerInputHeight } from './chatLayout'
 
 export interface ChatComposerProps {
   value: string
   onChangeText: (text: string) => void
   onSend: () => void
-  onOpenForm: () => void
-  onLoadHistory: () => void
-  onClear: () => void
   onScanReceipt: () => void
   onPasteImage: () => void
   onPickImages: () => void
@@ -110,9 +103,6 @@ export function ChatComposer({
   value,
   onChangeText,
   onSend,
-  onOpenForm,
-  onLoadHistory,
-  onClear,
   onScanReceipt,
   onPasteImage,
   onPickImages,
@@ -120,14 +110,22 @@ export function ChatComposer({
   attachmentHint,
   sendDisabled,
   inputRef,
-  placeholder = 'Escribe un movimiento…',
+  placeholder = 'Pregunta o registra algo',
   inferring = false,
 }: ChatComposerProps) {
-  const { colors, fontScale, isDark, motion, radii, spacing, typography } = useTheme()
+  const { colors, fontScale, motion, radii, spacing, typography } = useTheme()
   const [menuOpen, setMenuOpen] = useState(false)
+  const navigation = useNavigation()
+  useEffect(
+    () =>
+      navigation.addListener('blur', () => {
+        setMenuOpen(false)
+        inputRef.current?.blur()
+      }),
+    [navigation, inputRef],
+  )
   const [mounted, setMounted] = useState(false)
   const menuRef = useRef<ViewRef | null>(null)
-  const plusIconRef = useRef<ViewRef | null>(null)
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const lastSyncedRef = useRef(value)
   const [showBusy, setShowBusy] = useState(false)
@@ -154,13 +152,6 @@ export function ChatComposer({
     lastSyncedRef.current = value
     inputRef.current?.setText(value)
   }, [inputRef, value])
-
-  // The native modal focuses the first field on open; keep the intro visible
-  // until the person taps the composer or a prompt.
-  useEffect(() => {
-    const timer = setTimeout(() => inputRef.current?.blur(), 60)
-    return () => clearTimeout(timer)
-  }, [inputRef])
 
   // Anti-flicker for the inference indicator: appear only after 150 ms of
   // continuous inferring, then stay visible at least 350 ms from appearing.
@@ -296,18 +287,6 @@ export function ChatComposer({
     }
   }, [])
 
-  useLayoutEffect(() => {
-    const view = plusIconRef.current
-    if (!view) return
-    const target = menuOpen ? 45 : 0
-    if (view.rotation === target) return
-    view
-      .animate(menuOpen ? motion.surfaceEnter : motion.surfaceExit, motion.curve, () => {
-        view.setRotation(target)
-      })
-      .startAnimation()
-  }, [menuOpen, motion.curve, motion.surfaceEnter, motion.surfaceExit])
-
   const toggleMenu = useCallback(() => {
     if (menuOpen) {
       setMenuOpen(false)
@@ -341,11 +320,19 @@ export function ChatComposer({
     onSend()
   }, [closeMenu, onSend])
 
-  const { viewRef: plusRef, gestureRecognizers: plusRecognizers } = usePressFeedback({
+  const { viewRef: attachRef, gestureRecognizers: attachRecognizers } = usePressFeedback({
     onPress: toggleMenu,
     pressedScale: 0.96,
   })
-  useAccessibility(plusRef, 'Más opciones del asistente', 'button', true, false, toggleMenu)
+  useAccessibility(
+    attachRef,
+    menuOpen ? 'Cerrar opciones de adjuntos' : 'Adjuntar comprobante',
+    'button',
+    true,
+    false,
+    toggleMenu,
+    'assistant-attachments',
+  )
 
   const { viewRef: sendRef, gestureRecognizers: sendRecognizers } = usePressFeedback({
     enabled: !sendDisabled && !busy,
@@ -361,15 +348,6 @@ export function ChatComposer({
     handleSend,
     'assistant-send',
   )
-
-  const shadow = safeBoxShadow([
-    {
-      offsetX: 0,
-      offsetY: 4,
-      blurRadius: 16,
-      color: isDark ? '#00000050' : '#00000014',
-    },
-  ])
 
   const handleMenuAction = (action: () => void) => {
     setMenuOpen(false)
@@ -422,39 +400,6 @@ export function ChatComposer({
             disabled={attachmentsBusy}
             onPress={() => handleMenuAction(onPickImages)}
           />
-
-          <View
-            layout={{ height: 1, marginVertical: spacing.xs }}
-            style={{ background: colors.outlineVariant }}
-          />
-
-          <Text
-            color={colors.onSurfaceVariant}
-            fontSize={typography.labelSm.fontSize}
-            lineHeight={typography.labelSm.lineHeight}
-            fontWeight={typography.labelSm.fontWeight}
-            layout={{ paddingHorizontal: spacing.sm, paddingTop: spacing.xs }}
-          >
-            Conversación
-          </Text>
-          <ComposerMenuRow
-            label="Cargar mensajes anteriores"
-            index={3}
-            icon="timeline"
-            onPress={() => handleMenuAction(onLoadHistory)}
-          />
-          <ComposerMenuRow
-            label="Abrir formulario"
-            index={4}
-            icon="movements"
-            onPress={() => handleMenuAction(onOpenForm)}
-          />
-          <ComposerMenuRow
-            label="Nueva conversación"
-            index={5}
-            icon="plus"
-            onPress={() => handleMenuAction(onClear)}
-          />
         </View>
       ) : null}
 
@@ -485,19 +430,16 @@ export function ChatComposer({
           flexDirection: 'row',
           alignItems: 'center',
           gap: spacing.xs,
-          padding: 6,
-          ...hairlineBorderLayout(1),
+          padding: spacing.xs,
         }}
         style={{
-          background: colors.surface,
+          background: colors.surfaceContainer,
           cornerRadius: radii['2xl'],
-          ...hairlineBorderStyle(colors, colors.outlineVariant),
-          ...(shadow ? { boxShadow: shadow } : {}),
         }}
       >
         <View
-          ref={plusRef}
-          gestureRecognizers={plusRecognizers}
+          ref={attachRef}
+          gestureRecognizers={attachRecognizers}
           isUserInteractionEnabled
           layout={{
             width: CHAT_BUTTON_SIZE,
@@ -505,24 +447,17 @@ export function ChatComposer({
             alignItems: 'center',
             justifyContent: 'center',
           }}
-          style={{ background: colors.surfaceContainer, cornerRadius: radii.full }}
+          style={{
+            background: menuOpen ? colors.primaryContainer : colors.surfaceContainer,
+            cornerRadius: radii.full,
+          }}
         >
-          <View
-            ref={plusIconRef}
-            layout={{
-              width: 20,
-              height: 20,
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <Icon
-              name="plus"
-              resizeMode="contain"
-              layout={{ width: 20, height: 20 }}
-              style={{ tintColor: colors.onSurface }}
-            />
-          </View>
+          <Icon
+            name={menuOpen ? 'close' : 'image'}
+            resizeMode="contain"
+            layout={{ width: 22, height: 22 }}
+            style={{ tintColor: menuOpen ? colors.onPrimaryContainer : colors.onSurfaceVariant }}
+          />
         </View>
 
         <View layout={{ flex: 1, minHeight: CHAT_BUTTON_SIZE, justifyContent: 'center' }}>

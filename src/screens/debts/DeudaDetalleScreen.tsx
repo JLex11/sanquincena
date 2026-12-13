@@ -1,17 +1,24 @@
 import { SharedElement, useNavigation, useRoute } from 'nitro-ui-navigation'
 import { ScrollView, ScrollViewContent, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import { memo, useLayoutEffect, useMemo, useState } from 'react'
+import { Icon } from '../../assets/icons'
 import { MoneyInput } from '../../components/MoneyInput'
 import {
   Button,
   Card,
   EmptyStateCard,
   EnteringView,
+  FloatingHeader,
   getFloatingBottomContentOffset,
+  getFloatingHeaderContentOffset,
   ProgressBar,
   SegmentedControl,
+  SheetBackButton,
   ToggleSwitch,
+  useScrollingHeader,
 } from '../../components/ui'
+import { PlanAmount, PlanLine } from '../../components/ui/PlanSummary'
+import { ConnectedSurface } from '../../components/ui/TabSurface'
 import { generateDebtSchedule } from '../../domain/amortization'
 import {
   activeCardPlans,
@@ -19,7 +26,6 @@ import {
   planLastDueDateISO,
   planMonthlyRate,
 } from '../../domain/cardBilling'
-import { resolveDebtCardPreset } from '../../domain/debtCardPresets'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { hapticNotification } from '../../native/haptics'
 import type {
@@ -30,7 +36,6 @@ import type {
 } from '../../navigation/types'
 import { useFinancialActions, useFinancialState } from '../../state/financialSelectors'
 import { hairlineBorderLayout, hairlineBorderStyle, useTheme } from '../../theme/tokens'
-import { DebtCard } from './DebtCard'
 
 export interface DeudaDetalleScreenProps {
   navigation?: StackNavigationProp<DebtsStackParamList, 'DeudaDetalle'>
@@ -41,7 +46,7 @@ const INITIAL_SCHEDULE_LIMIT = 60
 
 type ScheduleRow = ReturnType<typeof generateDebtSchedule>['rows'][number]
 
-const DetailCard = memo(DebtCard)
+const DetailCard = memo(PlanAmount)
 
 function formatRateEA(rateEA: number): string {
   const pct = Number.isFinite(rateEA) ? Math.max(0, rateEA * 100) : 0
@@ -84,6 +89,10 @@ export function DeudaDetalleScreen({
   const [customPayAmount, setCustomPayAmount] = useState(0)
   const [editingStatement, setEditingStatement] = useState(false)
   const [statementAmount, setStatementAmount] = useState(0)
+  const [paymentOpen, setPaymentOpen] = useState(false)
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const [tableOpen, setTableOpen] = useState(false)
+  const header = useScrollingHeader()
 
   const debt = useMemo(() => state.debts.find((d) => d.id === debtId), [state.debts, debtId])
   useLayoutEffect(() => {
@@ -183,121 +192,77 @@ export function DeudaDetalleScreen({
     }
   }
 
+  const payments = debt.payments?.filter((p) => !p.reversed).reverse() ?? []
+  const total = schedule.payoffMonths === null ? null : payments.length + schedule.payoffMonths
+  const finalDate = schedule.payoffMonths ? schedule.rows.at(-1)?.dateISO : undefined
+  const icon = isCreditCard ? 'debts' : /moto/i.test(debt.name) ? 'moto' : 'bank'
   return (
-    <ScrollView
-      layout={{ flex: 1 }}
-      style={{ background: colors.background }}
-      showsVerticalScrollIndicator={false}
-    >
-      <ScrollViewContent
-        layout={{
-          paddingTop: spacing.lg,
-          paddingBottom: getFloatingBottomContentOffset(insets.bottom),
-          paddingHorizontal: spacing.pageMargin,
-        }}
+    <View layout={{ flex: 1 }} style={{ background: colors.surface }}>
+      <ScrollView
+        layout={{ flex: 1 }}
+        contentInsetAdjustmentBehavior="never"
+        onScroll={header.onScroll}
+        showsVerticalScrollIndicator={false}
       >
-        {/* Mount the transition target before the stack looks it up, independently of cell recycling. */}
-        <View layout={{ paddingBottom: spacing.lg }}>
-          <SharedElement id={`debt-${debtId}`}>
-            <DetailCard
-              name={debt.name}
-              kind={debt.kind}
-              balance={debt.balance}
-              cutoffDay={debt.cutoffDay}
-              paymentDay={debt.paymentDay}
-              status={isSettled ? 'saldada' : isNegAmort ? 'no_amortiza' : 'activa'}
-              preset={resolveDebtCardPreset(debt, state.debts.indexOf(debt))}
-            />
-          </SharedElement>
-        </View>
-        <View layout={{ paddingBottom: spacing.lg }}>
-          <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.md }}>
-            <Text
-              color={colors.onSurfaceVariant}
-              fontSize={typography.bodySm.fontSize}
-              lineHeight={typography.bodySm.lineHeight}
-              fontWeight={typography.bodySm.fontWeight}
-            >
-              {`Tasa ${formatRateEA(debt.annualRateEA)}% E.A. · Corte día ${debt.cutoffDay} · Pago día ${debt.paymentDay}`}
-            </Text>
-
-            <View
-              layout={{
-                flexDirection: 'row',
-                gap: spacing.md,
-              }}
-            >
-              <View layout={{ flex: 1, gap: spacing.xxs }}>
-                <Text
-                  color={colors.onSurfaceVariant}
-                  fontSize={typography.labelSm.fontSize}
-                  lineHeight={typography.labelSm.lineHeight}
-                  fontWeight={typography.labelSm.fontWeight}
-                >
-                  {isCreditCard ? 'Próxima cuota' : 'Cuota mensual'}
-                </Text>
-                <Text
-                  color={colors.onSurface}
-                  font={fonts.tabularBold}
-                  fontSize={typography.titleMd.fontSize}
-                  lineHeight={typography.titleMd.lineHeight}
-                >
-                  {formatCOP(nextInstallment?.payment ?? debt.monthlyPayment)}
-                </Text>
-              </View>
-
-              <View layout={{ flex: 1, gap: spacing.xxs }}>
-                <Text
-                  color={colors.onSurfaceVariant}
-                  fontSize={typography.labelSm.fontSize}
-                  lineHeight={typography.labelSm.lineHeight}
-                  fontWeight={typography.labelSm.fontWeight}
-                >
-                  Plazo restante
-                </Text>
-                <Text
-                  color={isNegAmort ? colors.error : colors.primary}
-                  fontSize={typography.titleMd.fontSize}
-                  lineHeight={typography.titleMd.lineHeight}
-                  fontWeight="semibold"
-                >
-                  {isSettled
-                    ? 'Saldada'
-                    : isNegAmort || schedule.payoffMonths === null
-                      ? 'No amortiza'
-                      : `${schedule.payoffMonths} ${schedule.payoffMonths === 1 ? 'mes' : 'meses'}`}
-                </Text>
-              </View>
-
-              <View layout={{ flex: 1, gap: spacing.xxs }}>
-                <Text
-                  color={colors.onSurfaceVariant}
-                  fontSize={typography.labelSm.fontSize}
-                  lineHeight={typography.labelSm.lineHeight}
-                  fontWeight={typography.labelSm.fontWeight}
-                >
-                  Interés total
-                </Text>
-                <Text
-                  color={colors.onSurface}
-                  font={fonts.tabularBold}
-                  fontSize={typography.titleMd.fontSize}
-                  lineHeight={typography.titleMd.lineHeight}
-                >
-                  {formatCOP(schedule.totalInterest)}
-                </Text>
-              </View>
-            </View>
-
-            <Text
-              color={colors.onSurfaceVariant}
-              fontSize={typography.labelSm.fontSize}
-              lineHeight={typography.labelSm.lineHeight}
-              fontWeight={typography.labelSm.fontWeight}
-            >
-              Las cuotas se detienen automáticamente al llegar a $0.
-            </Text>
-
+        <ScrollViewContent
+          layout={{ paddingBottom: getFloatingBottomContentOffset(insets.bottom) }}
+        >
+          <View
+            layout={{
+              paddingTop: getFloatingHeaderContentOffset(insets.top),
+              paddingHorizontal: spacing.lg + spacing.xs,
+              paddingBottom: spacing.lg + spacing.xs,
+              gap: spacing.md,
+            }}
+            style={{ background: colors.primaryContainer }}
+          >
+            <SharedElement id={`debt-${debtId}`}>
+              <DetailCard
+                hero
+                icon={icon}
+                label={
+                  isSettled ? 'Deuda pagada' : nextInstallment ? 'Próxima cuota' : 'Saldo pendiente'
+                }
+                value={formatCOP(nextInstallment?.payment ?? debt.balance)}
+                hint={
+                  nextInstallment
+                    ? [
+                        safeFormatSpanishDate(nextInstallment.dateISO),
+                        total ? `Cuota ${payments.length + 1} de ${total}` : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')
+                    : undefined
+                }
+              />
+            </SharedElement>
+            {nextInstallment || lastPayment ? (
+              <Button
+                fullWidth
+                title={
+                  paymentOpen
+                    ? 'Cerrar opciones de pago'
+                    : nextInstallment
+                      ? 'Registrar pago'
+                      : 'Revisar último pago'
+                }
+                leftIcon={
+                  !paymentOpen && nextInstallment ? (
+                    <Icon
+                      name="check"
+                      layout={{ width: 20, height: 20 }}
+                      style={{ tintColor: colors.onPrimary }}
+                    />
+                  ) : undefined
+                }
+                onPress={() => {
+                  setPaymentOpen(!paymentOpen)
+                  setConfirmation(null)
+                }}
+              />
+            ) : null}
+          </View>
+          <ConnectedSurface backdropColor={colors.primaryContainer}>
             {isNegAmort ? (
               <View
                 layout={{
@@ -321,473 +286,573 @@ export function DeudaDetalleScreen({
                 </Text>
               </View>
             ) : null}
-          </Card>
-        </View>
-        <View layout={{ paddingBottom: spacing.lg }}>
-          <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.sm }}>
-            <Text
-              color={colors.onSurface}
-              fontSize={typography.titleLg.fontSize}
-              lineHeight={typography.titleLg.lineHeight}
-              fontWeight={typography.titleLg.fontWeight}
-            >
-              Pago de cuota
-            </Text>
-            {nextInstallment ? (
-              <>
+            {paymentOpen ? (
+              <View layout={{ gap: spacing.sm, paddingBottom: spacing.lg }}>
                 <Text
                   color={colors.onSurface}
-                  fontSize={typography.bodyMd.fontSize}
-                  fontWeight={typography.bodyMd.fontWeight}
-                  lineHeight={typography.bodyMd.lineHeight}
+                  fontSize={typography.titleLg.fontSize}
+                  lineHeight={typography.titleLg.lineHeight}
+                  fontWeight={typography.titleLg.fontWeight}
                 >
-                  {`Próxima cuota: ${formatCOP(nextInstallment.payment)} · ${safeFormatSpanishDate(nextInstallment.dateISO)}${hasStatementOverride ? ' (extracto ajustado)' : ''}`}
+                  Pago de cuota
                 </Text>
-                {isCreditCard ? (
-                  <View layout={{ gap: spacing.sm }}>
-                    {editingStatement ? (
-                      <View layout={{ gap: spacing.xs }}>
-                        <MoneyInput
-                          label="Valor real del extracto de este mes"
-                          value={statementAmount}
-                          onChangeValue={setStatementAmount}
-                        />
-                        <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
-                          <Button
-                            title="Guardar extracto"
-                            variant="secondary"
-                            size="sm"
-                            layout={{ flex: 1 }}
-                            onPress={() => {
-                              const res = setDebtStatementOverride(debt.id, {
-                                dueDateISO: nextInstallment.dateISO,
-                                amount: statementAmount,
-                              })
-                              if (!res.ok) {
-                                setOperationError(res.error ?? 'No se pudo ajustar el extracto.')
-                                return
+                {nextInstallment ? (
+                  <>
+                    <Text
+                      color={colors.onSurface}
+                      fontSize={typography.bodyMd.fontSize}
+                      fontWeight={typography.bodyMd.fontWeight}
+                      lineHeight={typography.bodyMd.lineHeight}
+                    >
+                      {`Próxima cuota: ${formatCOP(nextInstallment.payment)} · ${safeFormatSpanishDate(nextInstallment.dateISO)}${hasStatementOverride ? ' (extracto ajustado)' : ''}`}
+                    </Text>
+                    {isCreditCard ? (
+                      <View layout={{ gap: spacing.sm }}>
+                        {editingStatement ? (
+                          <View layout={{ gap: spacing.xs }}>
+                            <MoneyInput
+                              label="Valor real del extracto de este mes"
+                              value={statementAmount}
+                              onChangeValue={setStatementAmount}
+                            />
+                            <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+                              <Button
+                                title="Guardar extracto"
+                                variant="secondary"
+                                size="sm"
+                                layout={{ flex: 1 }}
+                                onPress={() => {
+                                  const res = setDebtStatementOverride(debt.id, {
+                                    dueDateISO: nextInstallment.dateISO,
+                                    amount: statementAmount,
+                                  })
+                                  if (!res.ok) {
+                                    setOperationError(
+                                      res.error ?? 'No se pudo ajustar el extracto.',
+                                    )
+                                    return
+                                  }
+                                  setOperationError(null)
+                                  setOperationMessage('Extracto del mes ajustado.')
+                                  setEditingStatement(false)
+                                }}
+                              />
+                              <Button
+                                title="Cancelar"
+                                variant="ghost"
+                                size="sm"
+                                onPress={() => setEditingStatement(false)}
+                              />
+                            </View>
+                          </View>
+                        ) : (
+                          <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+                            <Button
+                              title={
+                                hasStatementOverride
+                                  ? 'Cambiar extracto'
+                                  : 'Ajustar extracto del mes'
                               }
-                              setOperationError(null)
-                              setOperationMessage('Extracto del mes ajustado.')
-                              setEditingStatement(false)
-                            }}
-                          />
-                          <Button
-                            title="Cancelar"
-                            variant="ghost"
-                            size="sm"
-                            onPress={() => setEditingStatement(false)}
-                          />
-                        </View>
-                      </View>
-                    ) : (
-                      <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
-                        <Button
-                          title={
-                            hasStatementOverride ? 'Cambiar extracto' : 'Ajustar extracto del mes'
-                          }
-                          variant="tonal"
-                          size="sm"
-                          onPress={() => {
-                            setStatementAmount(nextInstallment.payment)
-                            setEditingStatement(true)
+                              variant="tonal"
+                              size="sm"
+                              onPress={() => {
+                                setStatementAmount(nextInstallment.payment)
+                                setEditingStatement(true)
+                              }}
+                            />
+                            {hasStatementOverride ? (
+                              <Button
+                                title="Restaurar cálculo"
+                                variant="ghost"
+                                size="sm"
+                                onPress={() => {
+                                  setDebtStatementOverride(debt.id, undefined)
+                                  setOperationMessage('Se restauró el cálculo estimado del mes.')
+                                }}
+                              />
+                            ) : null}
+                          </View>
+                        )}
+
+                        <SegmentedControl<'scheduled' | 'full' | 'custom'>
+                          fullWidth
+                          options={[
+                            { value: 'scheduled', label: 'Cuota del mes' },
+                            { value: 'full', label: 'Pago total' },
+                            { value: 'custom', label: 'Otro valor' },
+                          ]}
+                          value={payMode}
+                          onChange={(nextMode) => {
+                            setPayMode(nextMode)
+                            setConfirmation(null)
+                            if (nextMode === 'custom' && customPayAmount <= 0) {
+                              setCustomPayAmount(nextInstallment.payment)
+                            }
                           }}
                         />
-                        {hasStatementOverride ? (
-                          <Button
-                            title="Restaurar cálculo"
-                            variant="ghost"
-                            size="sm"
-                            onPress={() => {
-                              setDebtStatementOverride(debt.id, undefined)
-                              setOperationMessage('Se restauró el cálculo estimado del mes.')
-                            }}
+
+                        {payMode === 'custom' ? (
+                          <MoneyInput
+                            label="Monto a pagar"
+                            value={customPayAmount}
+                            onChangeValue={setCustomPayAmount}
                           />
                         ) : null}
                       </View>
-                    )}
-
-                    <SegmentedControl<'scheduled' | 'full' | 'custom'>
-                      fullWidth
-                      options={[
-                        { value: 'scheduled', label: 'Cuota del mes' },
-                        { value: 'full', label: 'Pago total' },
-                        { value: 'custom', label: 'Otro valor' },
-                      ]}
-                      value={payMode}
-                      onChange={(nextMode) => {
-                        setPayMode(nextMode)
+                    ) : null}
+                    <Text
+                      color={colors.onSurfaceVariant}
+                      fontSize={typography.bodySm.fontSize}
+                      fontWeight={typography.bodySm.fontWeight}
+                      lineHeight={typography.bodySm.lineHeight}
+                    >
+                      {alreadyIncluded
+                        ? 'Se actualizará la deuda sin descontar de nuevo la cuenta operativa.'
+                        : 'Al registrar el pago se descontará el importe de la cuenta operativa y se actualizará el saldo de la deuda.'}
+                    </Text>
+                    <ToggleSwitch
+                      label="El pago ya está incluido en mi saldo real"
+                      value={alreadyIncluded}
+                      onValueChange={(value) => {
+                        setAlreadyIncluded(value)
                         setConfirmation(null)
-                        if (nextMode === 'custom' && customPayAmount <= 0) {
-                          setCustomPayAmount(nextInstallment.payment)
-                        }
                       }}
                     />
-
-                    {payMode === 'custom' ? (
-                      <MoneyInput
-                        label="Monto a pagar"
-                        value={customPayAmount}
-                        onChangeValue={setCustomPayAmount}
-                      />
-                    ) : null}
-                  </View>
-                ) : null}
-                <Text
-                  color={colors.onSurfaceVariant}
-                  fontSize={typography.bodySm.fontSize}
-                  fontWeight={typography.bodySm.fontWeight}
-                  lineHeight={typography.bodySm.lineHeight}
-                >
-                  {alreadyIncluded
-                    ? 'Se actualizará la deuda sin descontar de nuevo la cuenta operativa.'
-                    : 'Al registrar el pago se descontará el importe de la cuenta operativa y se actualizará el saldo de la deuda.'}
-                </Text>
-                <ToggleSwitch
-                  label="El pago ya está incluido en mi saldo real"
-                  value={alreadyIncluded}
-                  onValueChange={(value) => {
-                    setAlreadyIncluded(value)
-                    setConfirmation(null)
-                  }}
-                />
-                <Button
-                  title={
-                    confirmation === 'pay' ? 'Confirmar pago de cuota' : 'Registrar pago de cuota'
-                  }
-                  variant="primary"
-                  fullWidth
-                  onPress={() => {
-                    if (confirmation === 'pay') {
-                      // executePayment owns the result cue (success/error);
-                      // a confirm cue here would fire twice on Android.
-                      executePayment('pay')
-                      return
-                    }
-                    setOperationError(null)
-                    setOperationMessage(null)
-                    setConfirmation('pay')
-                  }}
-                />
-              </>
-            ) : (
-              <Text
-                color={colors.onSurfaceVariant}
-                fontSize={typography.bodySm.fontSize}
-                fontWeight={typography.bodySm.fontWeight}
-                lineHeight={typography.bodySm.lineHeight}
-              >
-                {isSettled ? 'No hay cuotas pendientes.' : 'Activa la deuda para registrar cuotas.'}
-              </Text>
-            )}
-            {lastPayment ? (
-              <>
-                <Text
-                  color={colors.onSurfaceVariant}
-                  fontSize={typography.bodySm.fontSize}
-                  fontWeight={typography.bodySm.fontWeight}
-                  lineHeight={typography.bodySm.lineHeight}
-                >
-                  {`Última cuota registrada: ${formatCOP(lastPayment.payment)} · vencimiento ${safeFormatSpanishDate(lastPayment.dueDateISO)}. Puedes deshacerla si el saldo no cambió después.`}
-                </Text>
-                <Button
-                  title={
-                    confirmation === 'undo' ? 'Confirmar deshacer pago' : 'Deshacer último pago'
-                  }
-                  variant="secondary"
-                  fullWidth
-                  onPress={() => {
-                    if (confirmation === 'undo') {
-                      executePayment('undo')
-                      return
-                    }
-                    setOperationError(null)
-                    setOperationMessage(null)
-                    setConfirmation('undo')
-                  }}
-                />
-              </>
-            ) : null}
-            {confirmation === 'pay' || confirmation === 'undo' ? (
-              <EnteringView key={confirmation} layout={{ gap: spacing.sm }}>
-                {confirmation === 'undo' && lastPayment ? (
+                    <Button
+                      title={
+                        confirmation === 'pay'
+                          ? 'Confirmar pago de cuota'
+                          : 'Registrar pago de cuota'
+                      }
+                      variant="primary"
+                      fullWidth
+                      onPress={() => {
+                        if (confirmation === 'pay') {
+                          // executePayment owns the result cue (success/error);
+                          // a confirm cue here would fire twice on Android.
+                          executePayment('pay')
+                          return
+                        }
+                        setOperationError(null)
+                        setOperationMessage(null)
+                        setConfirmation('pay')
+                      }}
+                    />
+                  </>
+                ) : (
                   <Text
                     color={colors.onSurfaceVariant}
                     fontSize={typography.bodySm.fontSize}
                     fontWeight={typography.bodySm.fontWeight}
                     lineHeight={typography.bodySm.lineHeight}
                   >
-                    {lastPayment.cashDebited
-                      ? 'Se restaurará el saldo anterior y el importe descontado a la cuenta operativa.'
-                      : 'Se restaurará el saldo anterior de la deuda. El saldo conciliado de la cuenta operativa no cambiará.'}
+                    {isSettled
+                      ? 'No hay cuotas pendientes.'
+                      : 'Activa la deuda para registrar cuotas.'}
                   </Text>
-                ) : null}
-                <Button
-                  title="Cancelar"
-                  variant="ghost"
-                  fullWidth
-                  onPress={() => setConfirmation(null)}
-                />
-              </EnteringView>
-            ) : null}
-            {operationError ? (
-              <EnteringView key={operationError}>
-                <Text
-                  color={colors.error}
-                  fontSize={typography.bodySm.fontSize}
-                  lineHeight={typography.bodySm.lineHeight}
-                  fontWeight={typography.bodySm.fontWeight}
-                >
-                  {operationError}
-                </Text>
-              </EnteringView>
-            ) : null}
-            {operationMessage ? (
-              <EnteringView key={operationMessage}>
-                <Text
-                  color={colors.primary}
-                  fontSize={typography.bodySm.fontSize}
-                  lineHeight={typography.bodySm.lineHeight}
-                  fontWeight={typography.bodySm.fontWeight}
-                >
-                  {operationMessage}
-                </Text>
-              </EnteringView>
-            ) : null}
-          </Card>
-        </View>
-        <View layout={{ gap: spacing.sm, paddingBottom: spacing.lg }}>
-          <Button
-            title="Simular abono extra"
-            variant="primary"
-            fullWidth
-            disabled={isSettled}
-            onPress={() => navigation.navigate('SimularAbonoSheet', { debtId: debt.id })}
-          />
-          <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
-            <Button
-              title="Editar"
-              variant="secondary"
-              layout={{ flex: 1 }}
-              onPress={() => rootNavigation.navigate('DeudaFormSheet', { debtId: debt.id })}
-            />
-            <Button
-              title="Eliminar"
-              variant="destructive"
-              layout={{ flex: 1 }}
-              onPress={() => {
-                hapticNotification('warning')
-                setConfirmation('delete')
-              }}
-            />
-          </View>
-          {confirmation === 'delete' ? (
-            <>
-              <Text
-                color={colors.error}
-                fontSize={typography.bodySm.fontSize}
-                fontWeight={typography.bodySm.fontWeight}
-                lineHeight={typography.bodySm.lineHeight}
-              >
-                Se eliminarán la deuda y su historial. Esta acción no se puede deshacer.
-              </Text>
-              <Button
-                title="Confirmar eliminación"
-                variant="destructive"
-                fullWidth
-                onPress={() => {
-                  deleteDebt(debt.id)
-                  hapticNotification('success')
-                  navigation.goBack()
-                }}
-              />
-              <Button
-                title="Cancelar"
-                variant="ghost"
-                fullWidth
-                onPress={() => setConfirmation(null)}
-              />
-            </>
-          ) : null}
-        </View>
-        {isCreditCard && activePlans.length > 0 ? (
-          <View layout={{ gap: spacing.sm, paddingBottom: spacing.lg }}>
-            <Text
-              color={colors.onSurface}
-              fontSize={typography.titleLg.fontSize}
-              lineHeight={typography.titleLg.lineHeight}
-              fontWeight={typography.titleLg.fontWeight}
-            >
-              Compras en cuotas activas
-            </Text>
-            <Text
-              color={colors.onSurfaceVariant}
-              fontSize={typography.bodySm.fontSize}
-              lineHeight={typography.bodySm.lineHeight}
-              fontWeight={typography.bodySm.fontWeight}
-            >
-              {`${activePlans.length} ${activePlans.length === 1 ? 'compra' : 'compras'} · ${formatCOP(activePlansMonthlyTotal)} al mes`}
-            </Text>
-            <Card variant="surface" padding={0}>
-              {activePlanRows.map(({ plan, step, lastDue }, idx) => {
-                return (
-                  <View key={plan.id}>
-                    <View
-                      layout={{
-                        paddingHorizontal: spacing.lg,
-                        paddingVertical: spacing.md,
-                        gap: spacing.xs,
-                      }}
+                )}
+                {lastPayment ? (
+                  <>
+                    <Text
+                      color={colors.onSurfaceVariant}
+                      fontSize={typography.bodySm.fontSize}
+                      fontWeight={typography.bodySm.fontWeight}
+                      lineHeight={typography.bodySm.lineHeight}
                     >
-                      <View
-                        layout={{
-                          flexDirection: 'row',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: spacing.sm,
-                        }}
-                      >
-                        <Text
-                          color={colors.onSurface}
-                          fontSize={typography.titleMd.fontSize}
-                          lineHeight={typography.titleMd.lineHeight}
-                          fontWeight={typography.titleMd.fontWeight}
-                          layout={{ flex: 1 }}
-                        >
-                          {plan.title}
-                        </Text>
-                        <Text
-                          color={colors.onSurface}
-                          font={fonts.tabularBold}
-                          fontSize={typography.titleMd.fontSize}
-                          lineHeight={typography.titleMd.lineHeight}
-                        >
-                          {`${formatCOP(step.payment)}/mes`}
-                        </Text>
-                      </View>
-                      <Text
-                        color={colors.onSurfaceVariant}
-                        fontSize={typography.bodySm.fontSize}
-                        fontWeight={typography.bodySm.fontWeight}
-                        lineHeight={typography.bodySm.lineHeight}
-                      >
-                        {`${plan.category} · Cuota ${plan.installmentsPaid}/${plan.installmentsTotal} · Saldo ${formatCOP(plan.remainingPrincipal)} · Termina ${safeFormatSpanishDate(lastDue)}`}
-                      </Text>
-                      <ProgressBar
-                        value={
-                          plan.installmentsTotal > 0
-                            ? plan.installmentsPaid / plan.installmentsTotal
-                            : 0
+                      {`Última cuota registrada: ${formatCOP(lastPayment.payment)} · vencimiento ${safeFormatSpanishDate(lastPayment.dueDateISO)}. Puedes deshacerla si el saldo no cambió después.`}
+                    </Text>
+                    <Button
+                      title={
+                        confirmation === 'undo' ? 'Confirmar deshacer pago' : 'Deshacer último pago'
+                      }
+                      variant="secondary"
+                      fullWidth
+                      onPress={() => {
+                        if (confirmation === 'undo') {
+                          executePayment('undo')
+                          return
                         }
-                        height={4}
-                        tone="primary"
-                      />
-                      {plan.installmentsPaid === 0 ? (
-                        <View layout={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
-                          <Button
-                            title="Revertir compra"
-                            variant="ghost"
-                            size="sm"
-                            onPress={() => {
-                              const res = reverseCardPurchase(debt.id, plan.id)
-                              if (!res.ok) {
-                                setOperationError(res.error ?? 'No se pudo revertir la compra.')
-                                return
-                              }
-                              setOperationError(null)
-                              setOperationMessage(`Compra "${plan.title}" revertida.`)
-                            }}
-                          />
-                        </View>
-                      ) : null}
-                    </View>
-                    {idx < activePlans.length - 1 ? (
-                      <View
-                        layout={{ height: 1, marginHorizontal: spacing.lg }}
-                        style={{ background: colors.outlineVariant }}
-                      />
-                    ) : null}
-                  </View>
-                )
-              })}
-            </Card>
-          </View>
-        ) : null}
-        <View layout={{ gap: spacing.sm, paddingBottom: spacing.lg }}>
-          <Text
-            color={colors.onSurface}
-            fontSize={typography.titleLg.fontSize}
-            lineHeight={typography.titleLg.lineHeight}
-            fontWeight={typography.titleLg.fontWeight}
-          >
-            Historial de abonos extra
-          </Text>
-
-          {reversedExtraPayments.length === 0 ? (
-            <Card variant="low" padding={spacing.md}>
-              <Text
-                color={colors.onSurfaceVariant}
-                fontSize={typography.bodySm.fontSize}
-                lineHeight={typography.bodySm.lineHeight}
-                fontWeight={typography.bodySm.fontWeight}
-              >
-                No has registrado abonos extraordinarios a capital todavía.
-              </Text>
-            </Card>
-          ) : (
-            <Card variant="surface" padding={0}>
-              {reversedExtraPayments.map((ep, idx) => (
-                <View key={ep.id}>
-                  {idx > 0 ? (
-                    <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
-                  ) : null}
-                  <View
-                    layout={{
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      paddingHorizontal: spacing.lg,
-                      paddingVertical: spacing.md,
-                      gap: spacing.md,
-                    }}
-                  >
-                    <View layout={{ flex: 1, gap: spacing.xxs }}>
-                      <Text
-                        color={colors.onSurface}
-                        fontSize={typography.titleMd.fontSize}
-                        lineHeight={typography.titleMd.lineHeight}
-                        fontWeight={typography.titleMd.fontWeight}
-                      >
-                        {safeFormatSpanishDate(ep.dateISO)}
-                      </Text>
+                        setOperationError(null)
+                        setOperationMessage(null)
+                        setConfirmation('undo')
+                      }}
+                    />
+                  </>
+                ) : null}
+                {confirmation === 'pay' || confirmation === 'undo' ? (
+                  <EnteringView key={confirmation} layout={{ gap: spacing.sm }}>
+                    {confirmation === 'undo' && lastPayment ? (
                       <Text
                         color={colors.onSurfaceVariant}
                         fontSize={typography.bodySm.fontSize}
-                        lineHeight={typography.bodySm.lineHeight}
                         fontWeight={typography.bodySm.fontWeight}
+                        lineHeight={typography.bodySm.lineHeight}
                       >
-                        {ep.deductFromOperating === false
-                          ? 'Sin descuento de Cuenta operativa'
-                          : 'Descontado de Cuenta operativa'}
+                        {lastPayment.cashDebited
+                          ? 'Se restaurará el saldo anterior y el importe descontado a la cuenta operativa.'
+                          : 'Se restaurará el saldo anterior de la deuda. El saldo conciliado de la cuenta operativa no cambiará.'}
                       </Text>
-                    </View>
+                    ) : null}
+                    <Button
+                      title="Cancelar"
+                      variant="ghost"
+                      fullWidth
+                      onPress={() => setConfirmation(null)}
+                    />
+                  </EnteringView>
+                ) : null}
+                {operationError ? (
+                  <EnteringView key={operationError}>
+                    <Text
+                      color={colors.error}
+                      fontSize={typography.bodySm.fontSize}
+                      lineHeight={typography.bodySm.lineHeight}
+                      fontWeight={typography.bodySm.fontWeight}
+                    >
+                      {operationError}
+                    </Text>
+                  </EnteringView>
+                ) : null}
+                {operationMessage ? (
+                  <EnteringView key={operationMessage}>
                     <Text
                       color={colors.primary}
-                      font={fonts.tabularBold}
-                      fontSize={typography.titleMd.fontSize}
-                      lineHeight={typography.titleMd.lineHeight}
+                      fontSize={typography.bodySm.fontSize}
+                      lineHeight={typography.bodySm.lineHeight}
+                      fontWeight={typography.bodySm.fontWeight}
                     >
-                      {formatCOP(ep.amount)}
+                      {operationMessage}
                     </Text>
-                  </View>
+                  </EnteringView>
+                ) : null}
+              </View>
+            ) : null}
+            {!paymentOpen && operationError ? (
+              <Text {...typography.bodySm} color={colors.error}>
+                {operationError}
+              </Text>
+            ) : null}
+            <View layout={{ gap: spacing.md, paddingBottom: spacing.md }}>
+              <Text {...typography.titleLg} color={colors.onSurface}>
+                Saldo pendiente
+              </Text>
+              <View
+                layout={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: spacing.sm,
+                  justifyContent: 'space-between',
+                }}
+              >
+                <Text {...typography.headlineMd} font={fonts.tabularBold} color={colors.onSurface}>
+                  {formatCOP(debt.balance)}
+                </Text>
+                <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+                  {isSettled
+                    ? 'Saldada'
+                    : total
+                      ? `${payments.length} de ${total} cuotas`
+                      : isNegAmort
+                        ? 'No amortiza'
+                        : 'Sin plazo definido'}
+                </Text>
+              </View>
+              {total ? <ProgressBar value={payments.length / total} /> : null}
+            </View>
+            <PlanLine
+              icon="percent"
+              title="Interés efectivo anual"
+              value={`${formatRateEA(debt.annualRateEA).replace('.', ',')} %`}
+            />
+            <PlanLine icon="wallet" title="Bolsillo" value="Cuenta operativa" />
+            {finalDate ? (
+              <PlanLine
+                icon="calendar"
+                title="Última cuota"
+                value={formatSpanishDate(finalDate, 'monthYear')}
+              />
+            ) : null}
+            <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+            {!isSettled ? (
+              <PlanLine
+                icon="compare"
+                title="Simular abono extra"
+                onPress={() => navigation.navigate('SimularAbonoSheet', { debtId: debt.id })}
+              />
+            ) : null}
+            <PlanLine
+              icon="timeline"
+              title="Tabla de amortización"
+              expanded={tableOpen}
+              onPress={() => setTableOpen(!tableOpen)}
+            />
+            {tableOpen ? (
+              <View layout={{ gap: spacing.sm }}>
+                <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+                  {'Corte día ' +
+                    debt.cutoffDay +
+                    ' · Pago día ' +
+                    debt.paymentDay +
+                    ' · Interés proyectado ' +
+                    formatCOP(schedule.totalInterest) +
+                    '. Las cuotas se detienen al llegar a $0.'}
+                </Text>
+                <AmortizationTable key={debtId} rows={schedule.rows} />
+              </View>
+            ) : null}
+            <PlanLine
+              icon="clock"
+              title="Historial de pagos"
+              expanded={historyOpen}
+              onPress={() => setHistoryOpen(!historyOpen)}
+            />
+            {historyOpen ? (
+              <View layout={{ gap: spacing.sm }}>
+                {payments.map((payment) => (
+                  <PlanLine
+                    key={payment.id}
+                    title={safeFormatSpanishDate(payment.paidDateISO)}
+                    subtitle={payment.cashDebited ? 'Cuenta operativa' : 'Incluido en el saldo'}
+                    value={formatCOP(payment.payment)}
+                    icon="checkCircle"
+                  />
+                ))}
+
+                <View layout={{ gap: spacing.sm, paddingBottom: spacing.lg }}>
+                  <Text
+                    color={colors.onSurface}
+                    fontSize={typography.titleLg.fontSize}
+                    lineHeight={typography.titleLg.lineHeight}
+                    fontWeight={typography.titleLg.fontWeight}
+                  >
+                    Historial de abonos extra
+                  </Text>
+
+                  {reversedExtraPayments.length === 0 ? (
+                    <Card variant="low" padding={spacing.md}>
+                      <Text
+                        color={colors.onSurfaceVariant}
+                        fontSize={typography.bodySm.fontSize}
+                        lineHeight={typography.bodySm.lineHeight}
+                        fontWeight={typography.bodySm.fontWeight}
+                      >
+                        No has registrado abonos extraordinarios a capital todavía.
+                      </Text>
+                    </Card>
+                  ) : (
+                    <Card variant="surface" padding={0}>
+                      {reversedExtraPayments.map((ep, idx) => (
+                        <View key={ep.id}>
+                          {idx > 0 ? (
+                            <View
+                              layout={{ height: 1 }}
+                              style={{ background: colors.outlineVariant }}
+                            />
+                          ) : null}
+                          <View
+                            layout={{
+                              flexDirection: 'row',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              paddingHorizontal: spacing.lg,
+                              paddingVertical: spacing.md,
+                              gap: spacing.md,
+                            }}
+                          >
+                            <View layout={{ flex: 1, gap: spacing.xxs }}>
+                              <Text
+                                color={colors.onSurface}
+                                fontSize={typography.titleMd.fontSize}
+                                lineHeight={typography.titleMd.lineHeight}
+                                fontWeight={typography.titleMd.fontWeight}
+                              >
+                                {safeFormatSpanishDate(ep.dateISO)}
+                              </Text>
+                              <Text
+                                color={colors.onSurfaceVariant}
+                                fontSize={typography.bodySm.fontSize}
+                                lineHeight={typography.bodySm.lineHeight}
+                                fontWeight={typography.bodySm.fontWeight}
+                              >
+                                {ep.deductFromOperating === false
+                                  ? 'Sin descuento de Cuenta operativa'
+                                  : 'Descontado de Cuenta operativa'}
+                              </Text>
+                            </View>
+                            <Text
+                              color={colors.primary}
+                              font={fonts.tabularBold}
+                              fontSize={typography.titleMd.fontSize}
+                              lineHeight={typography.titleMd.lineHeight}
+                            >
+                              {formatCOP(ep.amount)}
+                            </Text>
+                          </View>
+                        </View>
+                      ))}
+                    </Card>
+                  )}
                 </View>
-              ))}
-            </Card>
-          )}
-        </View>
-        <AmortizationTable key={debtId} rows={schedule.rows} />
-      </ScrollViewContent>
-    </ScrollView>
+              </View>
+            ) : null}
+            <PlanLine
+              icon="edit"
+              title="Editar deuda"
+              onPress={() => rootNavigation.navigate('DeudaFormSheet', { debtId: debt.id })}
+            />
+            {isCreditCard && activePlans.length > 0 ? (
+              <View layout={{ gap: spacing.sm, paddingBottom: spacing.lg }}>
+                <Text
+                  color={colors.onSurface}
+                  fontSize={typography.titleLg.fontSize}
+                  lineHeight={typography.titleLg.lineHeight}
+                  fontWeight={typography.titleLg.fontWeight}
+                >
+                  Compras en cuotas activas
+                </Text>
+                <Text
+                  color={colors.onSurfaceVariant}
+                  fontSize={typography.bodySm.fontSize}
+                  lineHeight={typography.bodySm.lineHeight}
+                  fontWeight={typography.bodySm.fontWeight}
+                >
+                  {`${activePlans.length} ${activePlans.length === 1 ? 'compra' : 'compras'} · ${formatCOP(activePlansMonthlyTotal)} al mes`}
+                </Text>
+                <Card variant="surface" padding={0}>
+                  {activePlanRows.map(({ plan, step, lastDue }, idx) => {
+                    return (
+                      <View key={plan.id}>
+                        <View
+                          layout={{
+                            paddingHorizontal: spacing.lg,
+                            paddingVertical: spacing.md,
+                            gap: spacing.xs,
+                          }}
+                        >
+                          <View
+                            layout={{
+                              flexDirection: 'row',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: spacing.sm,
+                            }}
+                          >
+                            <Text
+                              color={colors.onSurface}
+                              fontSize={typography.titleMd.fontSize}
+                              lineHeight={typography.titleMd.lineHeight}
+                              fontWeight={typography.titleMd.fontWeight}
+                              layout={{ flex: 1 }}
+                            >
+                              {plan.title}
+                            </Text>
+                            <Text
+                              color={colors.onSurface}
+                              font={fonts.tabularBold}
+                              fontSize={typography.titleMd.fontSize}
+                              lineHeight={typography.titleMd.lineHeight}
+                            >
+                              {`${formatCOP(step.payment)}/mes`}
+                            </Text>
+                          </View>
+                          <Text
+                            color={colors.onSurfaceVariant}
+                            fontSize={typography.bodySm.fontSize}
+                            fontWeight={typography.bodySm.fontWeight}
+                            lineHeight={typography.bodySm.lineHeight}
+                          >
+                            {`${plan.category} · Cuota ${plan.installmentsPaid}/${plan.installmentsTotal} · Saldo ${formatCOP(plan.remainingPrincipal)} · Termina ${safeFormatSpanishDate(lastDue)}`}
+                          </Text>
+                          <ProgressBar
+                            value={
+                              plan.installmentsTotal > 0
+                                ? plan.installmentsPaid / plan.installmentsTotal
+                                : 0
+                            }
+                            height={4}
+                            tone="primary"
+                          />
+                          {plan.installmentsPaid === 0 ? (
+                            <View layout={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
+                              <Button
+                                title="Revertir compra"
+                                variant="ghost"
+                                size="sm"
+                                onPress={() => {
+                                  const res = reverseCardPurchase(debt.id, plan.id)
+                                  if (!res.ok) {
+                                    setOperationError(res.error ?? 'No se pudo revertir la compra.')
+                                    return
+                                  }
+                                  setOperationError(null)
+                                  setOperationMessage(`Compra "${plan.title}" revertida.`)
+                                }}
+                              />
+                            </View>
+                          ) : null}
+                        </View>
+                        {idx < activePlans.length - 1 ? (
+                          <View
+                            layout={{ height: 1, marginHorizontal: spacing.lg }}
+                            style={{ background: colors.outlineVariant }}
+                          />
+                        ) : null}
+                      </View>
+                    )
+                  })}
+                </Card>
+              </View>
+            ) : null}
+
+            <View layout={{ paddingTop: spacing.md, gap: spacing.sm }}>
+              <Button
+                title="Eliminar deuda"
+                variant="ghost"
+                onPress={() => {
+                  hapticNotification('warning')
+                  setConfirmation('delete')
+                }}
+              />
+              {confirmation === 'delete' ? (
+                <>
+                  <Text
+                    color={colors.error}
+                    fontSize={typography.bodySm.fontSize}
+                    fontWeight={typography.bodySm.fontWeight}
+                    lineHeight={typography.bodySm.lineHeight}
+                  >
+                    Se eliminarán la deuda y su historial. Esta acción no se puede deshacer.
+                  </Text>
+                  <Button
+                    title="Confirmar eliminación"
+                    variant="destructive"
+                    fullWidth
+                    onPress={() => {
+                      deleteDebt(debt.id)
+                      hapticNotification('success')
+                      navigation.goBack()
+                    }}
+                  />
+                  <Button
+                    title="Cancelar"
+                    variant="ghost"
+                    fullWidth
+                    onPress={() => setConfirmation(null)}
+                  />
+                </>
+              ) : null}
+            </View>
+          </ConnectedSurface>
+        </ScrollViewContent>
+      </ScrollView>
+      <FloatingHeader
+        scroll={header}
+        title={debt.name}
+        showSidebarButton={false}
+        leftContent={<SheetBackButton label="Volver" onPress={() => navigation.goBack()} />}
+      />
+    </View>
   )
 }
 

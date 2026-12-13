@@ -26,6 +26,7 @@ import credit_card_regular from './credit-card-regular.svg'
 import envelope_regular from './envelope-regular.svg'
 import gas_can_regular from './gas-can-regular.svg'
 import hand_coins_regular from './hand-coins-regular.svg'
+import house_regular from './house-regular.svg'
 import image_regular from './image-regular.svg'
 import list_bullets_regular from './list-bullets-regular.svg'
 import list_regular from './list-regular.svg'
@@ -41,16 +42,20 @@ import receipt_regular from './receipt-regular.svg'
 import repeat_regular from './repeat-regular.svg'
 import shield_regular from './shield-regular.svg'
 import shopping_bag_regular from './shopping-bag-regular.svg'
+import sliders_horizontal_regular from './sliders-horizontal-regular.svg'
 import sparkle_regular from './sparkle-regular.svg'
 import stack_regular from './stack-regular.svg'
 import sun_regular from './sun-regular.svg'
 import swap_regular from './swap-regular.svg'
 import target_regular from './target-regular.svg'
+import television_regular from './television-regular.svg'
 import trash_regular from './trash-regular.svg'
+import trend_down_regular from './trend-down-regular.svg'
 import trend_up_regular from './trend-up-regular.svg'
 import user_regular from './user-regular.svg'
 import wallet_regular from './wallet-regular.svg'
 import warning_regular from './warning-regular.svg'
+import wifi_high_regular from './wifi-high-regular.svg'
 import wrench_regular from './wrench-regular.svg'
 import x_regular from './x-regular.svg'
 
@@ -79,6 +84,7 @@ export const phosphorImages = {
   debts: credit_card_regular,
   edit: pencil_regular,
   fuel: gas_can_regular,
+  house: house_regular,
   hoyTab: sun_regular,
   image: image_regular,
   layers: stack_regular,
@@ -99,6 +105,7 @@ export const phosphorImages = {
   resumen: trend_up_regular,
   shield: shield_regular,
   shoppingBag: shopping_bag_regular,
+  sliders: sliders_horizontal_regular,
   sparkle: sparkle_regular,
   sun: sun_regular,
   system: monitor_regular,
@@ -106,8 +113,11 @@ export const phosphorImages = {
   timeline: list_bullets_regular,
   transfer: arrows_left_right_regular,
   trash: trash_regular,
+  trendDown: trend_down_regular,
   trendUp: trend_up_regular,
+  tv: television_regular,
   user: user_regular,
   wallet: wallet_regular,
+  wifi: wifi_high_regular,
   wrench: wrench_regular,
 } satisfies Record<IconName, ImageLoader>

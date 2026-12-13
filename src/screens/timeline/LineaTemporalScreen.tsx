@@ -14,15 +14,17 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { Icon } from '../../assets/icons'
 import {
   Badge,
+  Button,
   EmptyStateCard,
   FloatingHeader,
   type FloatingHeaderMenuItem,
-  FloatingPill,
   getFloatingBottomContentOffset,
   getFloatingHeaderContentOffset,
-  QUICK_ADD_CONTENT_INSET,
-  QuickAddFab,
+  SegmentedControl,
+  SheetBackButton,
+  useScrollingHeader,
 } from '../../components/ui'
+import { movementIcon } from '../../components/ui/TabSurface'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { formatSpanishDate } from '../../domain/format'
 import { pocketDisplayLabelById } from '../../domain/pockets'
@@ -84,6 +86,15 @@ const FILTER_OPTIONS: readonly FilterOption[] = [
   { id: 'yield', label: 'Rendimientos', icon: 'sparkle' },
 ]
 
+const PRIMARY_FILTERS = FILTER_OPTIONS.slice(0, 3).map(({ id, label }) => ({ value: id, label }))
+type ScreenListTypes = TimelineListTypes & {
+  filters: {
+    filter: TimelineFilterValue
+    summary: string
+    scheme: ResolvedColorScheme
+    top: number
+  }
+}
 const MONTH_KEY_RE = /^\d{4}-(0[1-9]|1[0-2])$/
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 
@@ -127,11 +138,8 @@ const ROW_CARD_LAYOUT: LayoutProps = {
   flexDirection: 'row',
   alignItems: 'center',
   paddingVertical: spacing.md,
-  paddingHorizontal: spacing.md,
   gap: spacing.sm,
-  // Margins instead of a wrapper View: one less native view to mount per cell.
   marginHorizontal: spacing.pageMargin,
-  marginBottom: spacing.sm,
 }
 
 const LEADING_SLOT_LAYOUT: LayoutProps = {
@@ -141,40 +149,21 @@ const LEADING_SLOT_LAYOUT: LayoutProps = {
   justifyContent: 'center',
 }
 
-const CHECK_CIRCLE_PAID_LAYOUT: LayoutProps = {
-  width: 28,
-  height: 28,
+const TILE_LAYOUT: LayoutProps = {
+  width: 40,
+  height: 40,
   alignItems: 'center',
   justifyContent: 'center',
-  borderWidth: 0,
 }
-
-const CHECK_CIRCLE_UNPAID_LAYOUT: LayoutProps = {
-  width: 28,
-  height: 28,
-  alignItems: 'center',
-  justifyContent: 'center',
-  ...hairlineBorderLayout(1),
-}
-
-const NON_RULE_CIRCLE_LAYOUT: LayoutProps = {
-  width: 30,
-  height: 30,
-  alignItems: 'center',
-  justifyContent: 'center',
-  borderWidth: 0,
-}
-
-const CHECK_ICON_LAYOUT: LayoutProps = {
+const TILE_ICON_LAYOUT: LayoutProps = { width: 20, height: 20 }
+const UNCHECKED_LAYOUT: LayoutProps = {
+  position: 'absolute',
+  right: 0,
+  bottom: 0,
   width: 14,
   height: 14,
+  ...hairlineBorderLayout(1),
 }
-
-const NON_RULE_ICON_LAYOUT: LayoutProps = {
-  width: 15,
-  height: 15,
-}
-
 const ROW_DETAIL_LAYOUT: LayoutProps = {
   flex: 1,
   flexDirection: 'row',
@@ -189,6 +178,7 @@ const ROW_TEXT_COL_LAYOUT: LayoutProps = {
 }
 
 const ROW_AMOUNT_COL_LAYOUT: LayoutProps = {
+  maxWidth: '55%',
   alignItems: 'flex-end',
   gap: spacing.xxs,
 }
@@ -203,65 +193,34 @@ interface TimelineRowStyleSet {
   cardActive: ViewStyleProps
   cardDimmed: ViewStyleProps
   checkPaid: ViewStyleProps
-  checkUnpaid: ViewStyleProps
+  unchecked: ViewStyleProps
   checkIconVisible: { tintColor: string; opacity: number }
-  checkIconHidden: { tintColor: string; opacity: number }
   nonRuleSkipped: ViewStyleProps
   nonRuleDebt: ViewStyleProps
   nonRulePrimary: ViewStyleProps
-  nonRuleNeutral: ViewStyleProps
   iconSkipped: { tintColor: string; opacity: number }
   iconDebt: { tintColor: string; opacity: number }
   iconPrimary: { tintColor: string; opacity: number }
-  iconNeutral: { tintColor: string; opacity: number }
 }
 
 function buildRowStyleSet(scheme: ResolvedColorScheme): TimelineRowStyleSet {
   const { colors } = getThemeTokens(scheme)
   return {
-    cardActive: {
-      background: colors.surface,
-      opacity: 1,
-      cornerRadius: radii.md,
-    },
-    cardDimmed: {
-      background: colors.surfaceContainerLow,
-      opacity: 0.62,
-      cornerRadius: radii.md,
-    },
-    checkPaid: {
-      background: colors.primary,
-      cornerRadius: radii.full,
-    },
-    checkUnpaid: {
+    cardActive: { background: colors.surface, opacity: 1 },
+    cardDimmed: { background: colors.surface, opacity: 0.62 },
+    checkPaid: { background: colors.primary, cornerRadius: radii.md + spacing.xs },
+    unchecked: {
       background: colors.surface,
       cornerRadius: radii.full,
       ...hairlineBorderStyle(colors, colors.outline),
     },
-    checkIconVisible: {
-      tintColor: colors.onPrimary,
-      opacity: 1,
-    },
-    checkIconHidden: {
-      tintColor: colors.onPrimary,
-      opacity: 0,
-    },
+    checkIconVisible: { tintColor: colors.onPrimary, opacity: 1 },
     nonRuleSkipped: {
       background: colors.surfaceContainer,
-      cornerRadius: radii.full,
+      cornerRadius: radii.md + spacing.xs,
     },
-    nonRuleDebt: {
-      background: colors.tertiaryContainer,
-      cornerRadius: radii.full,
-    },
-    nonRulePrimary: {
-      background: colors.primaryContainer,
-      cornerRadius: radii.full,
-    },
-    nonRuleNeutral: {
-      background: colors.surfaceContainer,
-      cornerRadius: radii.full,
-    },
+    nonRuleDebt: { background: colors.tertiaryContainer, cornerRadius: radii.md + spacing.xs },
+    nonRulePrimary: { background: colors.primaryContainer, cornerRadius: radii.md + spacing.xs },
     iconSkipped: {
       tintColor: colors.onSurfaceVariant,
       opacity: 1,
@@ -272,10 +231,6 @@ function buildRowStyleSet(scheme: ResolvedColorScheme): TimelineRowStyleSet {
     },
     iconPrimary: {
       tintColor: colors.primary,
-      opacity: 1,
-    },
-    iconNeutral: {
-      tintColor: colors.onSurfaceVariant,
       opacity: 1,
     },
   }
@@ -310,16 +265,7 @@ const MonthHeaderRow = memo(function MonthHeaderRow({ data }: MonthHeaderRowProp
           fontWeight={typography.titleLg.fontWeight}
           numberOfLines={1}
         >
-          {data.monthLabel}
-        </Text>
-        <Text
-          color={colors.onSurfaceVariant}
-          fontSize={typography.bodySm.fontSize}
-          lineHeight={typography.bodySm.lineHeight}
-          fontWeight={typography.bodySm.fontWeight}
-          numberOfLines={1}
-        >
-          {data.eventCountLabel}
+          {data.monthLabel.charAt(0).toUpperCase() + data.monthLabel.slice(1)}
         </Text>
       </View>
 
@@ -486,25 +432,17 @@ const TimelineEventRow = memo(function TimelineEventRow({
         ? colors.onSurface
         : colors.onSurfaceVariant
 
-  const nonRuleIcon =
-    data.source === 'debt' ? 'debts' : data.source === 'transfer' ? 'arrow' : 'plus'
-
-  const nonRuleCircleStyle = data.skipped
-    ? rowStyles.nonRuleSkipped
-    : data.source === 'debt'
-      ? rowStyles.nonRuleDebt
-      : data.source === 'receivable' || data.source === 'yield'
-        ? rowStyles.nonRulePrimary
-        : rowStyles.nonRuleNeutral
-
-  const nonRuleIconStyle = data.skipped
-    ? rowStyles.iconSkipped
-    : data.source === 'debt'
-      ? rowStyles.iconDebt
-      : data.source === 'receivable' || data.source === 'yield'
-        ? rowStyles.iconPrimary
-        : rowStyles.iconNeutral
-
+  const tileIcon =
+    data.source === 'debt' || data.source === 'card_purchase'
+      ? 'debts'
+      : data.source === 'transfer'
+        ? 'transfer'
+        : data.source === 'yield'
+          ? 'trendUp'
+          : movementIcon(data.title, data.category, data.kind === 'income' ? 'in' : 'out')
+  const checked = data.canTogglePaid && data.paid
+  const pending =
+    data.source === 'rule' && !data.paid && !data.skipped && data.scheduledDateISO === data.dateISO
   return (
     <SharedElement id={`event-${data.eventKey}`}>
       <View
@@ -520,36 +458,45 @@ const TimelineEventRow = memo(function TimelineEventRow({
         >
           <View
             ref={checkCircleRef}
-            layout={
-              data.canTogglePaid
-                ? data.paid
-                  ? CHECK_CIRCLE_PAID_LAYOUT
-                  : CHECK_CIRCLE_UNPAID_LAYOUT
-                : NON_RULE_CIRCLE_LAYOUT
-            }
+            layout={TILE_LAYOUT}
             style={
-              data.canTogglePaid
-                ? data.paid
-                  ? rowStyles.checkPaid
-                  : rowStyles.checkUnpaid
-                : nonRuleCircleStyle
+              checked
+                ? rowStyles.checkPaid
+                : data.skipped
+                  ? rowStyles.nonRuleSkipped
+                  : data.source === 'debt'
+                    ? rowStyles.nonRuleDebt
+                    : rowStyles.nonRulePrimary
             }
           >
             <Icon
-              name={data.canTogglePaid ? 'check' : nonRuleIcon}
+              name={checked ? 'check' : tileIcon}
               resizeMode="contain"
-              layout={data.canTogglePaid ? CHECK_ICON_LAYOUT : NON_RULE_ICON_LAYOUT}
+              layout={TILE_ICON_LAYOUT}
               style={
-                data.canTogglePaid
-                  ? data.paid
-                    ? rowStyles.checkIconVisible
-                    : rowStyles.checkIconHidden
-                  : nonRuleIconStyle
+                checked
+                  ? rowStyles.checkIconVisible
+                  : data.skipped
+                    ? rowStyles.iconSkipped
+                    : data.source === 'debt'
+                      ? rowStyles.iconDebt
+                      : rowStyles.iconPrimary
               }
             />
           </View>
+          {data.canTogglePaid && !checked ? (
+            <View
+              isUserInteractionEnabled={false}
+              layout={UNCHECKED_LAYOUT}
+              style={rowStyles.unchecked}
+            />
+          ) : null}
         </View>
-
+        <View
+          isUserInteractionEnabled={false}
+          layout={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 1 }}
+          style={{ background: colors.outlineVariant }}
+        />
         <View
           ref={detailRef}
           gestureRecognizers={rowRecognizers}
@@ -573,7 +520,9 @@ const TimelineEventRow = memo(function TimelineEventRow({
               fontWeight={typography.bodySm.fontWeight}
               numberOfLines={1}
             >
-              {text.dateAndSubtitle}
+              {pending
+                ? `${text.dateShort} · ${data.partialPending ? 'Pago parcial' : data.kind === 'income' ? 'Por cobrar' : 'Pendiente'}`
+                : text.dateAndSubtitle}
             </Text>
             {text.badgeText ? (
               <Badge
@@ -633,6 +582,8 @@ export function LineaTemporalScreen({
 
   const insets = useSafeAreaInsets()
   const { scheme, colors, spacing, typography } = useTheme()
+  const header = useScrollingHeader()
+  const contentTopOffset = getFloatingHeaderContentOffset(insets.top)
   const state = useFinancialState()
   const rootNavigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const { recoveryRawJson } = useFinancialFlags()
@@ -643,10 +594,11 @@ export function LineaTemporalScreen({
   const initialLinkId = route.params?.linkId
   const initialFilter = route.params?.initialFilter
   const initialRecordStatus = route.params?.initialRecordStatus
+  const initialOverdueBeforeISO = route.params?.initialOverdueBeforeISO
+  const [overdueBeforeISO, setOverdueBeforeISO] = useState(initialOverdueBeforeISO)
   const initialMonthKey = route.params?.initialMonthKey
   const initialCategory = route.params?.initialCategory
-  const initialRangeStart = route.params?.initialRange?.startISO
-  const initialRangeEnd = route.params?.initialRange?.endISO
+  const initialRange = route.params?.initialRange
 
   const [filter, setFilter] = useState<TimelineFilterValue>(() => initialFilter ?? 'all')
   const [recordStatus, setRecordStatus] = useState<'paid' | 'pending' | undefined>(
@@ -654,11 +606,7 @@ export function LineaTemporalScreen({
   )
   const [monthKey, setMonthKey] = useState<string | undefined>(() => initialMonthKey)
   const [category, setCategory] = useState<string | undefined>(() => initialCategory)
-  const [range, setRange] = useState<{ startISO: string; endISO: string } | undefined>(() =>
-    initialRangeStart && initialRangeEnd
-      ? { startISO: initialRangeStart, endISO: initialRangeEnd }
-      : undefined,
-  )
+  const [range, setRange] = useState(initialRange)
   const [paymentError, setPaymentError] = useState<string | null>(null)
 
   // A filter/status/month change comes from the header menu or a deep link, so the
@@ -670,8 +618,20 @@ export function LineaTemporalScreen({
   const hasPublishedListRef = useRef(false)
   // Latest committed criteria: the deep-link effects compare against it without
   // pulling the whole filter state into their dependency lists.
-  const latestCriteriaRef = useRef({ filter, recordStatus, monthKey, category, range })
-  latestCriteriaRef.current = { filter, recordStatus, monthKey, category, range }
+  const latestCriteriaRef = useRef({
+    filter,
+    recordStatus,
+    monthKey,
+    category,
+    range,
+    overdueBeforeISO,
+  })
+  latestCriteriaRef.current = { filter, recordStatus, monthKey, category, range, overdueBeforeISO }
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: A repeated link restores a cleared filter.
+  useEffect(() => {
+    setOverdueBeforeISO(initialOverdueBeforeISO)
+  }, [initialOverdueBeforeISO, initialLinkId])
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: initialLinkId re-applies the route filter when a new link arrives
   useEffect(() => {
@@ -705,39 +665,32 @@ export function LineaTemporalScreen({
   // biome-ignore lint/correctness/useExhaustiveDependencies: initialLinkId re-applies the route filter when a new link arrives
   useEffect(() => {
     const currentRange = latestCriteriaRef.current.range
-    if (initialRangeStart && initialRangeEnd) {
-      if (
-        currentRange !== undefined &&
-        currentRange.startISO === initialRangeStart &&
-        currentRange.endISO === initialRangeEnd
-      ) {
-        return
-      }
-      animateNextReplaceRef.current = true
-      setRange({ startISO: initialRangeStart, endISO: initialRangeEnd })
-    } else {
-      if (currentRange === undefined) return
-      animateNextReplaceRef.current = true
-      setRange(undefined)
-    }
-  }, [initialRangeStart, initialRangeEnd, initialLinkId])
+    if (
+      currentRange?.startISO === initialRange?.startISO &&
+      currentRange?.endISO === initialRange?.endISO &&
+      currentRange?.scheduled === initialRange?.scheduled
+    )
+      return
+    animateNextReplaceRef.current = true
+    setRange(initialRange)
+  }, [initialRange, initialLinkId])
 
   const filterCriteria = useMemo<TimelineFilterCriteria>(
-    () => ({ filter, recordStatus, monthKey, category, range }),
-    [filter, recordStatus, monthKey, category, range],
+    () => ({ filter, recordStatus, monthKey, category, range, overdueBeforeISO }),
+    [filter, recordStatus, monthKey, category, range, overdueBeforeISO],
   )
 
-  // The active filter lives in the header subtitle; this summary only covers the
-  // extra criteria a deep link can add on top of it.
+  // Extra criteria from a deep link can be cleared without losing the selected segment.
   const activeFilterParts = useMemo(() => {
     const parts: string[] = []
+    if (overdueBeforeISO) parts.push('Pagos atrasados')
     if (recordStatus === 'paid') parts.push('Pagado')
     if (recordStatus === 'pending') parts.push('Pendiente')
     if (monthKey) parts.push(formatMonthKeyLabel(monthKey))
     if (category?.trim()) parts.push(category.trim())
     if (range) parts.push(formatDateRangeLabel(range))
     return parts
-  }, [recordStatus, monthKey, category, range])
+  }, [recordStatus, monthKey, category, range, overdueBeforeISO])
 
   const activeFilterSummary = activeFilterParts.join(' · ')
 
@@ -817,7 +770,15 @@ export function LineaTemporalScreen({
   // The pill only lists the extra criteria, so «Limpiar» keeps the chosen filter.
   const handleClearCriteria = useCallback(() => {
     const current = latestCriteriaRef.current
-    if (!current.recordStatus && !current.monthKey && !current.category && !current.range) return
+    if (
+      !current.recordStatus &&
+      !current.monthKey &&
+      !current.category &&
+      !current.range &&
+      !current.overdueBeforeISO
+    )
+      return
+    setOverdueBeforeISO(undefined)
     animateNextReplaceRef.current = true
     setRecordStatus(undefined)
     setMonthKey(undefined)
@@ -829,6 +790,7 @@ export function LineaTemporalScreen({
     const current = latestCriteriaRef.current
     if (
       current.filter === 'all' &&
+      !current.overdueBeforeISO &&
       !current.recordStatus &&
       !current.monthKey &&
       !current.category &&
@@ -838,6 +800,7 @@ export function LineaTemporalScreen({
     }
     animateNextReplaceRef.current = true
     setFilter('all')
+    setOverdueBeforeISO(undefined)
     setRecordStatus(undefined)
     setMonthKey(undefined)
     setCategory(undefined)
@@ -873,7 +836,7 @@ export function LineaTemporalScreen({
   ])
 
   const [dataSource] = useState(() =>
-    createListDataSource<TimelineListTypes>({
+    createListDataSource<ScreenListTypes>({
       isContentEqualByType: {
         monthHeader: (oldItem, newItem) => {
           if (oldItem.data === newItem.data) return true
@@ -912,6 +875,7 @@ export function LineaTemporalScreen({
             a.paid === b.paid &&
             a.skipped === b.skipped &&
             a.isException === b.isException &&
+            a.partialPending === b.partialPending &&
             a.canTogglePaid === b.canTogglePaid &&
             a.scheme === b.scheme
           )
@@ -930,8 +894,18 @@ export function LineaTemporalScreen({
     const animate = animateNextReplaceRef.current && hasPublishedListRef.current
     animateNextReplaceRef.current = false
     hasPublishedListRef.current = true
-    dataSource.replaceData(listItems, animate)
-  }, [dataSource, listItems])
+    dataSource.replaceData(
+      [
+        {
+          key: 'filters',
+          type: 'filters',
+          data: { filter, summary: activeFilterSummary, scheme, top: contentTopOffset },
+        },
+        ...listItems,
+      ],
+      animate,
+    )
+  }, [dataSource, listItems, filter, activeFilterSummary, scheme, contentTopOffset])
 
   useEffect(() => {
     return () => {
@@ -960,8 +934,53 @@ export function LineaTemporalScreen({
     [handleResetFilter, spacing.pageMargin, spacing.xl],
   )
 
-  const renderers = useMemo<ListRenderers<TimelineListTypes>>(
+  const renderers = useMemo<ListRenderers<ScreenListTypes>>(
     () => ({
+      filters: ({ item: { data } }) => {
+        const expanded = data.filter === 'pending' || data.filter === 'yield'
+        return (
+          <View style={{ background: colors.primaryContainer }}>
+            <View
+              layout={{
+                paddingHorizontal: spacing.pageMargin,
+                paddingTop: data.top,
+                paddingBottom: spacing.lg,
+                gap: spacing.xs,
+              }}
+            >
+              {expanded ? (
+                <Button
+                  title={`${selectedFilterLabel} · Ver todos`}
+                  variant="tonal"
+                  onPress={() => handleSelectFilterById('all')}
+                />
+              ) : (
+                <SegmentedControl
+                  fullWidth
+                  variant="tonal"
+                  options={PRIMARY_FILTERS}
+                  value={data.filter}
+                  onChange={handleSelectFilterById}
+                />
+              )}
+              {data.summary ? (
+                <Button
+                  title={`${data.summary} · Limpiar`}
+                  accessibilityLabel={`Filtros activos: ${data.summary}. Limpiar filtros`}
+                  variant="ghost"
+                  onPress={handleClearCriteria}
+                />
+              ) : null}
+            </View>
+            <View layout={{ height: radii.xl }}>
+              <View
+                layout={{ height: radii.xl * 2 }}
+                style={{ background: colors.surface, cornerRadius: radii.xl }}
+              />
+            </View>
+          </View>
+        )
+      },
       monthHeader: ({ item }) => <MonthHeaderRow data={item.data} />,
       eventRow: ({ item }) => (
         <TimelineEventRow
@@ -972,15 +991,19 @@ export function LineaTemporalScreen({
       ),
       emptyFilter: ({ item }) => emptyFilterNode(item.data.filterLabel),
     }),
-    [emptyFilterNode, handleOpenDetail, handleTogglePaid],
+    [
+      emptyFilterNode,
+      handleOpenDetail,
+      handleTogglePaid,
+      colors,
+      spacing,
+      handleSelectFilterById,
+      handleClearCriteria,
+      selectedFilterLabel,
+    ],
   )
-
-  const hasSecondaryRow = Boolean(activeFilterSummary) || paymentError !== null
-
-  const contentTopOffset = getFloatingHeaderContentOffset(insets.top, hasSecondaryRow)
-
   return (
-    <View layout={{ flex: 1 }} style={{ background: colors.background }}>
+    <View layout={{ flex: 1 }} style={{ background: colors.surface }}>
       {allEvents.length === 0 ? (
         <View
           layout={{
@@ -1021,82 +1044,47 @@ export function LineaTemporalScreen({
       ) : (
         <List
           dataSource={dataSource}
+          onScroll={header.onScroll}
           renderers={renderers}
           estimatedItemSize={80}
           contentPadding={{
-            top: contentTopOffset,
-            bottom: getFloatingBottomContentOffset(insets.bottom) + QUICK_ADD_CONTENT_INSET,
+            bottom: getFloatingBottomContentOffset(insets.bottom),
           }}
           layout={{ flex: 1 }}
         />
       )}
 
-      <QuickAddFab />
-
       <FloatingHeader
         title="Línea temporal"
+        scroll={header}
+        showAvatarMenu={false}
+        showSidebarButton={false}
+        leftContent={<SheetBackButton label="Volver" onPress={() => navigation.goBack()} />}
         titleMenu={{
           accessibilityLabel: `Filtro de la línea temporal: ${selectedFilterLabel}`,
           sectionLabel: 'Filtrar por',
           items: titleMenuItems,
           onSelect: handleSelectFilterById,
         }}
-        secondaryRow={
-          hasSecondaryRow ? (
-            <View layout={{ gap: spacing.xs }}>
-              {activeFilterSummary ? (
-                <View layout={{ flexDirection: 'row' }}>
-                  <FloatingPill
-                    onPress={handleClearCriteria}
-                    accessibilityLabel={`Filtros activos: ${activeFilterSummary}. Limpiar filtros`}
-                    layout={{ maxWidth: '100%' }}
-                  >
-                    <View
-                      layout={{
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        paddingHorizontal: spacing.md,
-                        gap: spacing.sm,
-                        maxWidth: '100%',
-                      }}
-                    >
-                      <Text
-                        color={colors.onSurfaceVariant}
-                        fontSize={typography.labelMd.fontSize}
-                        lineHeight={typography.labelMd.lineHeight}
-                        fontWeight={typography.labelMd.fontWeight}
-                        numberOfLines={1}
-                        layout={{ flexShrink: 1 }}
-                      >
-                        {activeFilterSummary}
-                      </Text>
-                      <Text
-                        color={colors.primary}
-                        fontSize={typography.labelMd.fontSize}
-                        lineHeight={typography.labelMd.lineHeight}
-                        fontWeight="semibold"
-                        numberOfLines={1}
-                      >
-                        Limpiar
-                      </Text>
-                    </View>
-                  </FloatingPill>
-                </View>
-              ) : null}
-              {paymentError ? (
-                <Text
-                  color={colors.error}
-                  fontSize={typography.bodySm.fontSize}
-                  lineHeight={typography.bodySm.lineHeight}
-                  fontWeight={typography.bodySm.fontWeight}
-                >
-                  {paymentError}
-                </Text>
-              ) : null}
-            </View>
-          ) : undefined
-        }
       />
+      {paymentError ? (
+        <View
+          layout={{
+            position: 'absolute',
+            bottom: getFloatingBottomContentOffset(insets.bottom),
+            left: spacing.pageMargin,
+            right: spacing.pageMargin,
+            padding: spacing.md,
+            gap: spacing.sm,
+          }}
+          style={{ background: colors.errorContainer, cornerRadius: radii.md }}
+        >
+          <Text color={colors.onErrorContainer} {...typography.bodyMd}>
+            {paymentError}
+          </Text>
+          <Button title="Cerrar" onPress={() => setPaymentError(null)} variant="secondary" />
+        </View>
+      ) : null}
     </View>
   )
 }

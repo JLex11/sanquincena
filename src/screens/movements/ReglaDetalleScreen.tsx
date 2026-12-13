@@ -1,15 +1,11 @@
 import { useNavigation, useRoute } from 'nitro-ui-navigation'
-import { ScrollView, ScrollViewContent, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
-import { useCallback, useLayoutEffect } from 'react'
-import {
-  Badge,
-  Button,
-  Card,
-  EmptyStateCard,
-  getFloatingBottomContentOffset,
-} from '../../components/ui'
+import { View } from 'nitro-ui-renderer'
+import { useCallback } from 'react'
+import { Icon } from '../../assets/icons'
+import { Button, EmptyStateCard } from '../../components/ui'
+import { movementIcon } from '../../components/ui/TabSurface'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
-import { describeRuleSchedule, frequencyLabel } from '../../domain/frequency'
+import { describeRuleSchedule } from '../../domain/frequency'
 import { pocketName } from '../../domain/pockets'
 import type {
   PlataStackParamList,
@@ -19,56 +15,18 @@ import type {
 } from '../../navigation/types'
 import { useFinancialState, useProjection, useTodayISO } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
+import {
+  DetailRow,
+  type DetailRowProps,
+  MovementAmount,
+  MovementHeading,
+  MovementPage,
+  MovementRow,
+} from './MovementPresentation'
 
 export interface ReglaDetalleScreenProps {
   navigation?: StackNavigationProp<PlataStackParamList, 'ReglaDetalle'>
   route?: ScreenRouteProp<PlataStackParamList, 'ReglaDetalle'>
-}
-
-interface DetailRowProps {
-  label: string
-  value: string
-  isLast?: boolean
-}
-
-function DetailRow({ label, value, isLast = false }: DetailRowProps) {
-  const { colors, spacing, typography } = useTheme()
-
-  return (
-    <View>
-      <View
-        layout={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          paddingVertical: spacing.md,
-          gap: spacing.md,
-        }}
-      >
-        <Text
-          color={colors.onSurfaceVariant}
-          fontSize={typography.bodyMd.fontSize}
-          lineHeight={typography.bodyMd.lineHeight}
-          fontWeight={typography.bodyMd.fontWeight}
-        >
-          {label}
-        </Text>
-        <Text
-          color={colors.onSurface}
-          fontSize={typography.titleMd.fontSize}
-          lineHeight={typography.titleMd.lineHeight}
-          fontWeight={typography.titleMd.fontWeight}
-          textAlign="end"
-          layout={{ flexShrink: 1 }}
-        >
-          {value}
-        </Text>
-      </View>
-      {!isLast ? (
-        <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
-      ) : null}
-    </View>
-  )
 }
 
 export function ReglaDetalleScreen({
@@ -82,180 +40,111 @@ export function ReglaDetalleScreen({
   const route = propRoute ?? hookRoute
 
   const { ruleId } = route.params
-  const insets = useSafeAreaInsets()
-  const { colors, radii, spacing, typography, fonts } = useTheme()
+  const { colors, spacing } = useTheme()
   const state = useFinancialState()
   const todayISO = useTodayISO()
   const fullYearProjection = useProjection('year')
 
   const rule = state.rules.find((r) => r.id === ruleId)
 
-  useLayoutEffect(() => {
-    navigation.setOptions({
-      title: rule ? rule.title : 'Detalle del movimiento',
-    })
-  }, [navigation, rule])
-
   const handleEdit = useCallback(() => {
     if (!rule) return
     rootNavigation.navigate('MovimientoFormSheet', { ruleId: rule.id })
   }, [rootNavigation, rule])
 
-  if (!rule) {
+  const onBack = () => navigation.goBack()
+  if (!rule)
     return (
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        layout={{ flex: 1 }}
-        style={{ background: colors.background }}
-      >
-        <ScrollViewContent
-          layout={{
-            paddingHorizontal: spacing.pageMargin,
-            paddingTop: spacing.xl,
-            paddingBottom: insets.bottom + spacing.xl,
-          }}
-        >
-          <EmptyStateCard
-            title="Movimiento no encontrado"
-            description="Esta regla ya no está en tu lista de ingresos y gastos."
-            primaryAction={{
-              label: 'Volver',
-              onPress: () => navigation.goBack(),
-            }}
-          />
-        </ScrollViewContent>
-      </ScrollView>
+      <MovementPage title="Ingreso o gasto" onBack={onBack}>
+        <EmptyStateCard
+          title="Movimiento no encontrado"
+          description="Esta regla ya no está en tu lista de ingresos y gastos."
+          primaryAction={{ label: 'Volver', onPress: onBack }}
+        />
+      </MovementPage>
     )
-  }
-
-  const signedAmount = formatCOP(rule.kind === 'income' ? rule.amount : -rule.amount, {
-    signed: true,
-  })
-
-  let nextOccurrenceISO: string | undefined
-  if (rule.active) {
-    for (const event of fullYearProjection.timelineEvents) {
-      if (event.ruleId !== rule.id || event.dateISO < todayISO) continue
-      if (nextOccurrenceISO === undefined || event.dateISO < nextOccurrenceISO) {
-        nextOccurrenceISO = event.dateISO
-      }
-    }
-  }
-
-  const detailRows: DetailRowProps[] = [
-    { label: 'Categoría', value: rule.category },
-    { label: 'Bolsillo', value: pocketName(state, rule.pocketId) },
-    { label: 'Frecuencia', value: frequencyLabel(rule.frequency) },
+  const income = rule.kind === 'income'
+  const next = rule.active
+    ? fullYearProjection.timelineEvents
+        .filter(
+          (event) =>
+            event.ruleId === rule.id && !event.paid && !event.skipped && event.dateISO >= todayISO,
+        )
+        .slice(0, 3)
+    : []
+  const rows: DetailRowProps[] = [
+    { label: 'Categoría', icon: 'bookmark', value: rule.category },
+    { label: 'Bolsillo', icon: 'wallet', value: pocketName(state, rule.pocketId) },
+    {
+      label: rule.frequency === 'once' ? 'Fecha' : 'Inicio',
+      value: formatSpanishDate(rule.startDateISO),
+    },
   ]
-  if (rule.frequency !== 'once') {
-    detailRows.push({
-      label: 'Fecha de inicio',
-      value: formatSpanishDate(rule.startDateISO, 'medium'),
+  if (rule.frequency !== 'once' || rule.endDateISO)
+    rows.push({
+      label: 'Fin',
+      icon: 'calendarCheck',
+      value: rule.endDateISO ? formatSpanishDate(rule.endDateISO) : 'Sin fecha límite',
     })
-  }
-  if (rule.endDateISO) {
-    detailRows.push({
-      label: 'Fecha de fin',
-      value: formatSpanishDate(rule.endDateISO, 'medium'),
-    })
-  }
-  if (nextOccurrenceISO) {
-    detailRows.push({
-      label: 'Próxima ocurrencia',
-      value: formatSpanishDate(nextOccurrenceISO, 'medium'),
-    })
-  }
-
   return (
-    <ScrollView
-      contentInsetAdjustmentBehavior="automatic"
-      layout={{ flex: 1 }}
-      style={{ background: colors.background }}
-    >
-      <ScrollViewContent
-        layout={{
-          paddingHorizontal: spacing.pageMargin,
-          paddingTop: spacing.lg,
-          paddingBottom: getFloatingBottomContentOffset(insets.bottom),
-          gap: spacing.lg,
-        }}
-      >
-        <View
-          layout={{
-            padding: spacing.lg,
-            gap: spacing.md,
-          }}
-          style={{
-            background: colors.surface,
-            cornerRadius: radii.lg,
-          }}
-        >
-          <View
-            layout={{
-              flexDirection: 'row',
-              flexWrap: 'wrap',
-              gap: spacing.xs,
-            }}
-          >
-            <Badge
-              label={rule.kind === 'income' ? 'Ingreso' : 'Gasto'}
-              tone={rule.kind === 'income' ? 'primary' : 'neutral'}
-            />
-            <Badge label={rule.category} tone="neutral" />
-            {!rule.active ? <Badge label="Inactivo" tone="warning" /> : null}
-          </View>
-
-          <View layout={{ gap: spacing.xs }}>
-            <Text
-              color={colors.onSurface}
-              fontSize={typography.headlineMd.fontSize}
-              lineHeight={typography.headlineMd.lineHeight}
-              fontWeight={typography.headlineMd.fontWeight}
-            >
-              {rule.title}
-            </Text>
-            <Text
-              color={rule.kind === 'income' ? colors.primary : colors.onSurface}
-              font={fonts.tabularBold}
-              fontSize={typography.displayLgMobile.fontSize}
-              lineHeight={typography.displayLgMobile.lineHeight}
-            >
-              {signedAmount}
-            </Text>
-          </View>
-
-          <Text
-            color={colors.onSurfaceVariant}
-            fontSize={typography.bodyMd.fontSize}
-            lineHeight={typography.bodyMd.lineHeight}
-            fontWeight={typography.bodyMd.fontWeight}
-          >
-            {describeRuleSchedule(rule)}
-          </Text>
-        </View>
-
-        <Card variant="surface" padding={spacing.lg}>
-          <Text
+    <MovementPage
+      title="Ingreso o gasto"
+      onBack={onBack}
+      hero={
+        <>
+          <MovementAmount
+            label={rule.title}
+            icon={movementIcon(rule.title, rule.category, income ? 'in' : 'out')}
+            amount={formatCOP(rule.amount)}
             color={colors.onSurface}
-            fontSize={typography.titleMd.fontSize}
-            lineHeight={typography.titleMd.lineHeight}
-            fontWeight={typography.titleMd.fontWeight}
-            layout={{ marginBottom: spacing.xs }}
-          >
-            Desglose del movimiento
-          </Text>
-          {detailRows.map((row, idx) => (
-            <DetailRow
-              key={row.label}
-              label={row.label}
-              value={row.value}
-              isLast={idx === detailRows.length - 1}
+            description={`${income ? 'Ingreso' : 'Gasto'} · ${describeRuleSchedule(rule)}${rule.active ? '' : ' · Inactivo'}`}
+          />
+          <Button
+            title="Editar movimiento"
+            leftIcon={
+              <Icon
+                name="edit"
+                layout={{ width: 18, height: 18 }}
+                resizeMode="contain"
+                style={{ tintColor: colors.onPrimary }}
+              />
+            }
+            fullWidth
+            onPress={handleEdit}
+          />
+        </>
+      }
+    >
+      <MovementHeading title="Configuración" />
+      {rows.map((row) => (
+        <DetailRow key={row.label} {...row} />
+      ))}
+      {next.length > 0 ? (
+        <>
+          <View
+            style={{ background: colors.outlineVariant }}
+            layout={{ height: 1, marginBottom: spacing.xl }}
+          />
+          <MovementHeading title={income ? 'Próximos ingresos' : 'Próximos pagos'} />
+          {next.map((event) => (
+            <MovementRow
+              key={event.key}
+              icon="calendar"
+              title={formatSpanishDate(event.scheduledDateISO)}
+              subtitle={
+                event.scheduledDateISO < todayISO
+                  ? 'Vencido'
+                  : event.scheduledDateISO === todayISO
+                    ? 'Hoy'
+                    : event.isException
+                      ? 'Excepción'
+                      : undefined
+              }
+              amount={formatCOP(event.amount, { signed: true })}
             />
           ))}
-        </Card>
-
-        <Button title="Editar movimiento" variant="primary" fullWidth onPress={handleEdit} />
-      </ScrollViewContent>
-    </ScrollView>
+        </>
+      ) : null}
+    </MovementPage>
   )
 }

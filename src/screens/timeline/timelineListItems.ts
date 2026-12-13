@@ -318,6 +318,7 @@ export function buildTimelineItems(
   const unfiltered =
     criteria.filter === 'all' &&
     criteria.recordStatus === undefined &&
+    criteria.overdueBeforeISO === undefined &&
     criteria.monthKey === undefined &&
     !criteria.category?.trim() &&
     criteria.range === undefined

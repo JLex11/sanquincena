@@ -1,26 +1,24 @@
-import { useNavigation } from 'nitro-ui-navigation'
+import { SharedElement, useNavigation } from 'nitro-ui-navigation'
 import { ScrollView, ScrollViewContent, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
-import { type ReactNode, useRef } from 'react'
+import { type ReactNode, useRef, useState } from 'react'
 import { Icon, type IconName } from '../../assets/icons'
-import { ProjectionChart } from '../../components/ProjectionChart'
+import { AssistantLink } from '../../components/AssistantLink'
+import { type ChartScrubReadout, ProjectionChart } from '../../components/ProjectionChart'
 import {
-  Badge,
   Button,
-  Card,
   FloatingHeader,
   getFloatingBottomContentOffset,
   getFloatingHeaderContentOffset,
-  QUICK_ADD_CONTENT_INSET,
-  QuickAddFab,
   SegmentedControl,
   type SegmentedOption,
+  useScrollingHeader,
 } from '../../components/ui'
-import { ProgressBar } from '../../components/ui/ProgressBar'
+import { ConnectedSurface, IconTile, movementIcon } from '../../components/ui/TabSurface'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import type { TimelineEvent } from '../../domain/types'
-import { activeVehicle } from '../../domain/vehicles'
+import type { VehicleSummary } from '../../domain/vehicles'
 import type {
   PlanStackParamList,
   RootStackParamList,
@@ -61,6 +59,7 @@ import {
   useSimulatedProjection,
   useStateRevision,
   useTodayISO,
+  useVehicleSummary,
   YearProjectionContext,
 } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
@@ -69,7 +68,7 @@ import { nextTimelineEvents } from './timelinePreview'
 type HorizonOption = '90' | '365'
 
 const HORIZON_OPTIONS: ReadonlyArray<SegmentedOption<HorizonOption>> = [
-  { value: '90', label: 'Corto plazo' },
+  { value: '90', label: '90 días' },
   { value: '365', label: '12 meses' },
 ]
 
@@ -77,13 +76,11 @@ function PlanLink({
   icon,
   title,
   subtitle,
-  value,
   onPress,
 }: {
   icon: IconName
   title: string
   subtitle: string
-  value?: string
   onPress: () => void
 }) {
   const { colors, spacing, typography } = useTheme()
@@ -100,204 +97,139 @@ function PlanLink({
         alignItems: 'center',
         gap: spacing.md,
         paddingVertical: spacing.md,
+        minHeight: 68,
       }}
     >
-      <Icon
-        name={icon}
-        resizeMode="contain"
-        layout={{ width: 26, height: 26 }}
-        style={{ tintColor: colors.onSurfaceVariant }}
-      />
+      <IconTile icon={icon} />
       <View layout={{ flex: 1, gap: spacing.xxs }}>
-        <Text
-          color={colors.onSurface}
-          fontSize={typography.titleMd.fontSize}
-          lineHeight={typography.titleMd.lineHeight}
-          fontWeight={typography.titleMd.fontWeight}
-          numberOfLines={1}
-        >
+        <Text {...typography.titleLg} color={colors.onSurface}>
           {title}
         </Text>
-        <Text
-          color={colors.onSurfaceVariant}
-          fontSize={typography.bodySm.fontSize}
-          lineHeight={typography.bodySm.lineHeight}
-          numberOfLines={1}
-        >
+        <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
           {subtitle}
         </Text>
       </View>
-      {value !== undefined ? (
-        <Text
-          color={colors.onSurface}
-          fontSize={typography.titleMd.fontSize}
-          lineHeight={typography.titleMd.lineHeight}
-          fontWeight={typography.titleMd.fontWeight}
-          numberOfLines={1}
-        >
-          {value}
-        </Text>
-      ) : null}
+      <Icon
+        name="arrow"
+        layout={{ width: 16, height: 16 }}
+        style={{ tintColor: colors.onSurfaceVariant }}
+      />
     </View>
   )
 }
 
-/**
- * Línea temporal as its own card: header, the next movements at a glance in
- * compact rows, and a bottom fade carrying the call to open the full
- * timeline. The whole card navigates (Card's press feedback + button role).
- * The last row intentionally slides underneath the gradient and CTA — this
- * is a preview, not a complete list. The gradient carries the card radius
- * so its square corners never cover the card's bottom border.
- */
-function TimelinePreviewCard({ onPress }: { onPress: () => void }) {
-  const { colors, radii, spacing, typography } = useTheme()
+function TimelinePreview() {
+  const navigation = useNavigation<StackNavigationProp<PlanStackParamList, 'PlanHome'>>()
+  const { colors, spacing, typography } = useTheme()
   const projection = useProjection()
   const todayISO = useTodayISO()
-  const events = nextTimelineEvents(projection.timelineEvents, todayISO, 3)
-
+  const events = nextTimelineEvents(projection.timelineEvents, todayISO, 2)
   return (
-    <Card
-      variant="surface"
-      padding={0}
-      layout={{ overflow: 'hidden' }}
-      onPress={onPress}
-      accessibilityLabel="Línea temporal. Ver movimientos próximos"
-    >
-      <View
-        layout={{ padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.lg + spacing.xs }}
-      >
-        <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
-          <Icon
-            name="timeline"
-            resizeMode="contain"
-            layout={{ width: 26, height: 26 }}
-            style={{ tintColor: colors.onSurfaceVariant }}
-          />
-          <Text
-            color={colors.onSurface}
-            fontSize={typography.titleLg.fontSize}
-            lineHeight={typography.titleLg.lineHeight}
-            fontWeight="semibold"
-            numberOfLines={1}
-          >
-            Línea temporal
-          </Text>
-        </View>
-        {events.length > 0 ? (
-          events.map((event) => <TimelinePreviewRow key={event.key} event={event} />)
-        ) : (
-          <Text
-            color={colors.onSurfaceVariant}
-            fontSize={typography.bodyMd.fontSize}
-            lineHeight={typography.bodyMd.lineHeight}
-            numberOfLines={1}
-          >
-            Sin movimientos próximos
-          </Text>
-        )}
-      </View>
-      <View
-        isUserInteractionEnabled={false}
-        layout={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 56 }}
-        style={{
-          cornerRadius: radii.lg,
-          background: {
-            type: 'linear-gradient',
-            colors: [
-              `${colors.surface}00`,
-              `${colors.surface}D9`,
-              `${colors.surface}F2`,
-              colors.surface,
-            ],
-            locations: [0, 0.5, 0.7, 1],
-            start: { x: 0.5, y: 0 },
-            end: { x: 0.5, y: 1 },
-          },
-        }}
-      />
-      <View
-        isUserInteractionEnabled={false}
-        layout={{
-          position: 'absolute',
-          left: 0,
-          right: 0,
-          bottom: spacing.md,
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: spacing.xs,
-        }}
-      >
-        <Text
-          color={colors.onSurface}
-          fontSize={typography.bodyMd.fontSize}
-          lineHeight={typography.bodyMd.lineHeight}
-          fontWeight="semibold"
-          numberOfLines={1}
-        >
-          Ver línea temporal
+    <View>
+      <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+        <Text {...typography.headlineMd} color={colors.onSurface} layout={{ flex: 1 }}>
+          Próximos movimientos
         </Text>
-        <Icon
-          name="arrow"
-          resizeMode="contain"
-          layout={{ width: 16, height: 16 }}
-          style={{ tintColor: colors.onSurface }}
+        <Button
+          title="Ver todos"
+          accessibilityLabel="Ver todos los movimientos en la línea temporal"
+          variant="ghost"
+          size="sm"
+          layout={{ paddingHorizontal: 0, minHeight: 44 }}
+          onPress={() => navigation.navigate('LineaTemporalHome')}
         />
       </View>
-    </Card>
-  )
-}
-
-/** Compact preview row: short date, title, and the signed amount by tone. */
-function TimelinePreviewRow({ event }: { event: TimelineEvent }) {
-  const { colors, spacing, typography, fonts } = useTheme()
-  const amount =
-    event.kind === 'transfer' ? formatCOP(event.amount) : formatCOP(event.amount, { signed: true })
-  const amountColor =
-    event.kind === 'income'
-      ? colors.primary
-      : event.kind === 'expense'
-        ? colors.onSurface
-        : colors.onSurfaceVariant
-
-  return (
-    <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
-      <View layout={{ width: 72 }}>
+      {events.length > 0 ? (
+        events.map((event) => (
+          <TimelinePreviewRow
+            key={event.key}
+            event={event}
+            todayISO={todayISO}
+            onPress={() => navigation.navigate('MovimientoDetalle', { occurrenceKey: event.key })}
+          />
+        ))
+      ) : (
         <Text
+          {...typography.bodyMd}
           color={colors.onSurfaceVariant}
-          fontSize={typography.bodySm.fontSize}
-          lineHeight={typography.bodySm.lineHeight}
-          numberOfLines={1}
+          layout={{ paddingVertical: spacing.md }}
         >
-          {formatSpanishDate(event.scheduledDateISO, 'short')}
+          Sin movimientos próximos
         </Text>
-      </View>
-      <View layout={{ flex: 1 }}>
-        <Text
-          color={colors.onSurface}
-          fontSize={typography.bodyMd.fontSize}
-          lineHeight={typography.bodyMd.lineHeight}
-          fontWeight="medium"
-          numberOfLines={1}
-        >
-          {event.title}
-        </Text>
-      </View>
-      <Text
-        color={amountColor}
-        font={fonts.tabularBold}
-        fontSize={typography.bodyMd.fontSize}
-        lineHeight={typography.bodyMd.lineHeight}
-        textAlign="end"
-        numberOfLines={1}
-      >
-        {amount}
-      </Text>
+      )}
+      <AssistantLink query="upcoming" />
     </View>
   )
 }
-function ProjectionCard({
+
+function TimelinePreviewRow({
+  event,
+  todayISO,
+  onPress,
+}: {
+  event: TimelineEvent
+  todayISO: string
+  onPress: () => void
+}) {
+  const { colors, spacing, typography, fonts } = useTheme()
+  const amount = formatCOP(event.amount, { signed: event.kind !== 'transfer' })
+  const date =
+    event.scheduledDateISO === todayISO
+      ? 'Hoy'
+      : formatSpanishDate(event.scheduledDateISO, 'short').toLowerCase()
+  const icon =
+    event.kind === 'transfer'
+      ? 'transfer'
+      : event.source === 'debt'
+        ? 'debts'
+        : movementIcon(event.title, event.category, event.kind === 'income' ? 'in' : 'out')
+  const { viewRef, gestureRecognizers } = usePressFeedback({ onPress, pressedScale: 0.985 })
+  useAccessibility(
+    viewRef,
+    `${event.title}, ${date}, ${amount}. Ver detalle`,
+    'button',
+    true,
+    false,
+    onPress,
+  )
+  return (
+    <SharedElement id={`event-${event.key}`}>
+      <View
+        ref={viewRef}
+        gestureRecognizers={gestureRecognizers}
+        isUserInteractionEnabled
+        layout={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: spacing.md,
+          paddingVertical: spacing.md,
+          minHeight: 68,
+        }}
+      >
+        <IconTile icon={icon} />
+        <View layout={{ flex: 1, gap: spacing.xxs }}>
+          <Text {...typography.titleLg} color={colors.onSurface} numberOfLines={2}>
+            {event.title}
+          </Text>
+          <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+            {date}
+          </Text>
+        </View>
+        <Text
+          {...typography.titleMd}
+          color={event.kind === 'income' ? colors.primary : colors.onSurface}
+          font={fonts.tabularBold}
+          textAlign="end"
+          layout={{ maxWidth: '55%' }}
+        >
+          {amount}
+        </Text>
+      </View>
+    </SharedElement>
+  )
+}
+
+function ProjectionHeader({
   onOpenScenarios,
   advanced,
 }: {
@@ -309,289 +241,120 @@ function ProjectionCard({
   const simulation = useFinancialSimulation()
   const horizon = useHorizonDays()
   const { setHorizonDays } = useFinancialActions()
-  const state = useFinancialState()
-  const { colors, spacing, typography } = useTheme()
-
+  const { liquidityFloor } = useFinancialState()
+  const { colors, spacing, typography, fonts, fontScale } = useTheme()
+  const [scrub, setScrub] = useState<ChartScrubReadout | null>(null)
+  const value = formatCOP(scrub?.total ?? projection.projectedEndTotal)
+  const scaledLength = value.length * fontScale
+  const minimum = projection.lowestPoint
+  const scenarioTotal = scrub ? scrub.simulatedTotal : simulated?.projectedEndTotal
   return (
-    <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.md }}>
-      <View
-        layout={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: spacing.sm,
-        }}
-      >
-        <Text
-          color={colors.onSurface}
-          fontSize={typography.titleLg.fontSize}
-          lineHeight={typography.titleLg.lineHeight}
-          fontWeight={typography.titleLg.fontWeight}
-          layout={{ flex: 1 }}
-        >
-          Proyección
+    <View>
+      <View layout={{ alignItems: 'center', gap: spacing.xs, paddingBottom: spacing.md }}>
+        <Text {...typography.labelLg} color={colors.onSurfaceVariant} textAlign="center">
+          {scrub ? `Saldo del ${formatSpanishDate(scrub.dateISO)}` : 'Saldo al final del periodo'}
         </Text>
-        {simulation.enabled ? <Badge label="Escenario" tone="neutral" size="sm" /> : null}
-        {advanced ? (
-          <Button
-            title="Simular"
-            accessibilityLabel={simulation.enabled ? 'Editar escenario' : 'Simular un cambio'}
-            variant="secondary"
-            size="sm"
-            onPress={onOpenScenarios}
-          />
+        <Text
+          {...(scaledLength > 13
+            ? typography.headlineLg
+            : scaledLength > 11
+              ? typography.displayLgMobile
+              : scaledLength > 10
+                ? typography.displayLg
+                : typography.displayXl)}
+          font={fonts.tabularBold}
+          color={colors.onSurface}
+          textAlign="center"
+          layout={{ minHeight: typography.displayXl.lineHeight }}
+        >
+          {value}
+        </Text>
+        {simulation.enabled ? (
+          <Text {...typography.labelLg} color={colors.onSurfaceVariant} textAlign="center">
+            {scenarioTotal !== undefined
+              ? `Con escenario · ${formatCOP(scenarioTotal)}`
+              : 'Escenario activo'}
+          </Text>
         ) : null}
       </View>
-
       <SegmentedControl<HorizonOption>
         options={HORIZON_OPTIONS}
         value={String(horizon) as HorizonOption}
         onChange={(value) => setHorizonDays(value === '90' ? 90 : 365)}
         fullWidth
+        variant="tonal"
+        layout={{ alignSelf: 'center', width: 232, maxWidth: '100%' }}
+        style={{ background: colors.secondaryContainer }}
       />
-
       <ProjectionChart
         points={projection.points}
         simulatedPoints={simulation.enabled ? (simulated?.points ?? null) : null}
-        liquidityFloor={state.liquidityFloor}
+        liquidityFloor={liquidityFloor}
         horizonDays={horizon}
         height={140}
+        backdropColor={colors.primaryContainer}
+        onScrubChange={setScrub}
         hapticCues
       />
-
-      <View layout={{ flexDirection: 'row', gap: spacing.md }}>
-        <View layout={{ flex: 1, alignItems: 'center', gap: spacing.xxs }}>
-          <Text
-            color={colors.onSurfaceVariant}
-            fontSize={typography.labelSm.fontSize}
-            lineHeight={typography.labelSm.lineHeight}
-            textAlign="center"
-          >
-            Al final del periodo
-          </Text>
-          <Text
-            color={colors.onSurface}
-            fontSize={typography.titleLg.fontSize}
-            lineHeight={typography.titleLg.lineHeight}
-            fontWeight={typography.titleLg.fontWeight}
-            numberOfLines={1}
-            textAlign="center"
-          >
-            {formatCOP(projection.projectedEndTotal, { compact: true })}
-          </Text>
-        </View>
-        <View layout={{ flex: 1, alignItems: 'center', gap: spacing.xxs }}>
-          <Text
-            color={colors.onSurfaceVariant}
-            fontSize={typography.labelSm.fontSize}
-            lineHeight={typography.labelSm.lineHeight}
-            textAlign="center"
-          >
-            Punto más bajo
-          </Text>
-          <Text
-            color={
-              (projection.lowestPoint?.total ?? 0) < state.liquidityFloor
-                ? colors.error
-                : colors.onSurface
-            }
-            fontSize={typography.titleLg.fontSize}
-            lineHeight={typography.titleLg.lineHeight}
-            fontWeight={typography.titleLg.fontWeight}
-            numberOfLines={1}
-            textAlign="center"
-          >
-            {formatCOP(projection.lowestPoint?.total ?? 0, { compact: true })}
-          </Text>
-        </View>
-      </View>
-    </Card>
-  )
-}
-
-function DebtSummary({
-  onPress,
-  onSimulateCredit,
-}: {
-  onPress: () => void
-  onSimulateCredit: () => void
-}) {
-  const state = useFinancialState()
-  const { colors, spacing, typography } = useTheme()
-  const activeDebts = state.debts.filter((debt) => debt.active && debt.balance > 0)
-  if (activeDebts.length === 0) return null
-  const totalBalance = activeDebts.reduce((sum, debt) => sum + debt.balance, 0)
-  const monthly = activeDebts.reduce((sum, debt) => sum + debt.monthlyPayment, 0)
-
-  return (
-    <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.md }}>
-      <View
-        layout={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: spacing.sm,
-        }}
-      >
-        <Text
-          color={colors.onSurface}
-          fontSize={typography.titleLg.fontSize}
-          lineHeight={typography.titleLg.lineHeight}
-          fontWeight={typography.titleLg.fontWeight}
+      {minimum ? (
+        <View
+          layout={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: spacing.sm,
+            paddingVertical: spacing.lg,
+          }}
         >
-          Deudas
-        </Text>
-        <Badge
-          label={`${activeDebts.length} activa${activeDebts.length === 1 ? '' : 's'}`}
-          tone="neutral"
-          size="sm"
-        />
-      </View>
-      <View layout={{ flexDirection: 'row', gap: spacing.md }}>
-        <View layout={{ flex: 1, gap: spacing.xxs }}>
-          <Text
-            color={colors.onSurfaceVariant}
-            fontSize={typography.labelSm.fontSize}
-            lineHeight={typography.labelSm.lineHeight}
-          >
-            Saldo total
+          <Icon
+            name={minimum.total < liquidityFloor ? 'alert' : 'trendDown'}
+            layout={{ width: 18, height: 18 }}
+            style={{ tintColor: minimum.total < liquidityFloor ? colors.error : colors.primary }}
+          />
+          <Text {...typography.bodyMd} color={colors.onSurfaceVariant} layout={{ flex: 1 }}>
+            {`Punto más bajo · ${formatSpanishDate(minimum.dateISO, 'short').toLowerCase()}`}
           </Text>
           <Text
-            color={colors.onSurface}
-            fontSize={typography.titleLg.fontSize}
-            lineHeight={typography.titleLg.lineHeight}
-            fontWeight={typography.titleLg.fontWeight}
-            numberOfLines={1}
+            {...typography.titleMd}
+            font={fonts.tabularBold}
+            textAlign="end"
+            layout={{ maxWidth: '50%' }}
+            color={minimum.total < liquidityFloor ? colors.error : colors.onSurface}
           >
-            {formatCOP(totalBalance, { compact: true })}
+            {formatCOP(minimum.total)}
           </Text>
         </View>
-        <View layout={{ flex: 1, gap: spacing.xxs }}>
-          <Text
-            color={colors.onSurfaceVariant}
-            fontSize={typography.labelSm.fontSize}
-            lineHeight={typography.labelSm.lineHeight}
-          >
-            Cuotas al mes
-          </Text>
-          <Text
-            color={colors.onSurface}
-            fontSize={typography.titleLg.fontSize}
-            lineHeight={typography.titleLg.lineHeight}
-            fontWeight={typography.titleLg.fontWeight}
-            numberOfLines={1}
-          >
-            {formatCOP(monthly, { compact: true })}
-          </Text>
-        </View>
-      </View>
-      <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
-        <Button
-          title="Ver plan de pago"
-          variant="secondary"
-          size="sm"
-          layout={{ flex: 1 }}
-          onPress={onPress}
-        />
-        <Button
-          title="Simular crédito"
-          variant="ghost"
-          size="sm"
-          layout={{ flex: 1 }}
-          onPress={onSimulateCredit}
-        />
-      </View>
-    </Card>
-  )
-}
-
-function GoalsCard({ onCreate, onOpen }: { onCreate: () => void; onOpen: () => void }) {
-  const goals = useGoalProgress()
-  const { colors, spacing, typography } = useTheme()
-
-  return (
-    <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.md }}>
-      <View
-        layout={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: spacing.sm,
-        }}
-      >
-        <Text
-          color={colors.onSurface}
-          fontSize={typography.titleLg.fontSize}
-          lineHeight={typography.titleLg.lineHeight}
-          fontWeight={typography.titleLg.fontWeight}
-        >
-          Metas
-        </Text>
-        <Button title="Nueva" variant="ghost" size="sm" onPress={onCreate} />
-      </View>
-      {goals.length === 0 ? (
-        <Text
-          color={colors.onSurfaceVariant}
-          fontSize={typography.bodySm.fontSize}
-          lineHeight={typography.bodySm.lineHeight}
-        >
-          Crea una meta y te decimos cuánto apartar en cada pago.
-        </Text>
-      ) : (
-        <View layout={{ gap: spacing.md }}>
-          {goals.map((progress) => (
-            <View key={progress.goal.id} layout={{ gap: spacing.xs }}>
-              <View
-                layout={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: spacing.sm,
-                }}
-              >
-                <Text
-                  color={colors.onSurface}
-                  fontSize={typography.titleMd.fontSize}
-                  lineHeight={typography.titleMd.lineHeight}
-                  fontWeight={typography.titleMd.fontWeight}
-                  numberOfLines={1}
-                  layout={{ flex: 1 }}
-                >
-                  {progress.goal.title}
-                </Text>
-                <Text
-                  color={colors.onSurfaceVariant}
-                  fontSize={typography.labelSm.fontSize}
-                  lineHeight={typography.labelSm.lineHeight}
-                  numberOfLines={1}
-                >
-                  {`${Math.round(progress.progress * 100)}%`}
-                </Text>
-              </View>
-              <ProgressBar
-                value={progress.progress}
-                tone={progress.onTrack ? 'primary' : 'warning'}
-              />
-              <Text
-                color={colors.onSurfaceVariant}
-                fontSize={typography.bodySm.fontSize}
-                lineHeight={typography.bodySm.lineHeight}
-              >
-                {formatCOP(progress.saved)} de {formatCOP(progress.target)}
-                {progress.vehicleAdvice
-                  ? ` · ${progress.vehicleAdvice}`
-                  : progress.requiredPerPayday !== null && progress.remaining > 0
-                    ? ` · aparta ${formatCOP(progress.requiredPerPayday)} por pago`
-                    : ''}
-              </Text>
-            </View>
-          ))}
-        </View>
-      )}
-      {goals.length > 0 ? (
-        <Button title="Gestionar metas" variant="ghost" size="sm" onPress={onOpen} />
       ) : null}
-    </Card>
+      {advanced ? (
+        <Button
+          title={simulation.enabled ? 'Editar escenario' : 'Simular un cambio'}
+          fullWidth
+          layout={{ minHeight: 50 }}
+          leftIcon={
+            <Icon
+              name="sliders"
+              layout={{ width: 20, height: 20 }}
+              style={{ tintColor: colors.onPrimary }}
+            />
+          }
+          onPress={onOpenScenarios}
+        />
+      ) : null}
+    </View>
   )
+}
+
+function vehicleSubtitle(summary: VehicleSummary | null): string {
+  if (!summary) return 'SOAT, tecno, impuesto y gasolina'
+  const { savingsPlan: plan, vehicle } = summary
+  if (!plan.items.length) return [vehicle.plate, vehicle.alias].filter(Boolean).join(' · ')
+  if (plan.immediate > 0) return `Faltan ${formatCOP(plan.immediate)} para hoy`
+  if (plan.nextContribution > 0) {
+    const date = formatSpanishDate(plan.nextPaydayISO, 'short').toLowerCase()
+    return `Aparta ${formatCOP(plan.nextContribution)} el ${date}${plan.estimated ? ' · Cobro estimado' : ''}`
+  }
+  return plan.items.every((item) => item.remaining === 0)
+    ? 'Dinero listo'
+    : 'Aporte de hoy cubierto'
 }
 
 interface FinancialSnapshot {
@@ -615,7 +378,7 @@ interface FinancialSnapshot {
 
 /**
  * Tabs stay mounted after their first visit, so a hidden Plan would otherwise
- * recompute its cards and the projection chart on each store commit. While
+ * recompute its summaries and the projection chart on each store commit. While
  * blurred this boundary re-provides the last focused snapshot, so the mounted
  * subtree keeps its views, scroll and chart state but stops re-rendering; on
  * focus the live providers above apply again in the same commit, with no
@@ -701,6 +464,7 @@ function FocusedFinancialFreeze({ children }: { children: ReactNode }) {
     </FinancialStateContext.Provider>
   )
 }
+
 function PlanScreenContent() {
   const navigation = useNavigation<StackNavigationProp<PlanStackParamList, 'PlanHome'>>()
   const rootNavigation = useNavigation<StackNavigationProp<RootStackParamList>>()
@@ -708,93 +472,130 @@ function PlanScreenContent() {
   const { setExperienceMode } = useFinancialActions()
   const experience = useExperience()
   const insets = useSafeAreaInsets()
-  const { colors, spacing } = useTheme()
+  const header = useScrollingHeader()
+  const { colors, spacing, typography, fontScale } = useTheme()
   const advanced = experience === 'advanced'
-  const moto = activeVehicle(state.vehicles)
-
+  const moto = useVehicleSummary()
+  const goals = useGoalProgress()
+  const activeDebts = state.debts.filter((debt) => debt.active && debt.balance > 0)
+  const totalBalance = activeDebts.reduce((sum, debt) => sum + debt.balance, 0)
+  const monthly = activeDebts.reduce((sum, debt) => sum + debt.monthlyPayment, 0)
+  const count = activeDebts.length
+  const debtSubtitle =
+    count === 0
+      ? 'Cuotas, abonos y cobros'
+      : [
+          count === 1 ? '1 deuda activa' : `${count} deudas activas`,
+          `Saldo ${formatCOP(totalBalance, { compact: true })}`,
+          `${formatCOP(monthly, { compact: true })} al mes`,
+        ].join(' · ')
+  const backdropColor = colors.primaryContainer
   return (
-    <View layout={{ flex: 1 }} style={{ background: colors.background }}>
-      <ScrollView showsVerticalScrollIndicator={false}>
+    <View layout={{ flex: 1 }} style={{ background: colors.surface }}>
+      <ScrollView
+        onScroll={header.onScroll}
+        contentInsetAdjustmentBehavior="never"
+        layout={{ flex: 1 }}
+        showsVerticalScrollIndicator={false}
+      >
         <ScrollViewContent
           layout={{
-            paddingHorizontal: spacing.pageMargin,
-            paddingTop: getFloatingHeaderContentOffset(insets.top),
-            paddingBottom: getFloatingBottomContentOffset(insets.bottom) + QUICK_ADD_CONTENT_INSET,
-            gap: spacing.lg,
+            paddingBottom: getFloatingBottomContentOffset(insets.bottom),
           }}
         >
-          <ProjectionCard
-            advanced={advanced}
-            onOpenScenarios={() => navigation.navigate('WhatIfSheet')}
-          />
-
-          <TimelinePreviewCard onPress={() => navigation.navigate('LineaTemporalHome')} />
-
-          <Card variant="surface" padding={spacing.lg}>
+          <View
+            layout={{
+              paddingHorizontal: spacing.lg + spacing.xs,
+              paddingTop: getFloatingHeaderContentOffset(insets.top) + spacing.sm,
+              paddingBottom: spacing.lg + spacing.xs,
+            }}
+            style={{ background: backdropColor }}
+          >
+            <ProjectionHeader
+              advanced={advanced}
+              onOpenScenarios={() => navigation.navigate('WhatIfSheet')}
+            />
+          </View>
+          <ConnectedSurface backdropColor={backdropColor}>
+            <TimelinePreview />
+            <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+            <Text
+              {...typography.headlineMd}
+              color={colors.onSurface}
+              layout={{ paddingTop: spacing.xl, paddingBottom: spacing.sm }}
+            >
+              Tu planificación
+            </Text>
             <PlanLink
-              icon="debts"
+              icon="bank"
               title="Deudas y por cobrar"
-              subtitle="Cuotas, abonos y cobros"
+              subtitle={debtSubtitle}
               onPress={() => navigation.navigate('DeudasHome')}
             />
-            <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+            {count > 0 ? (
+              <View layout={{ flexDirection: fontScale > 1.1 ? 'column' : 'row', gap: spacing.xs }}>
+                <Button
+                  title="Plan de pago"
+                  size="sm"
+                  variant="ghost"
+                  layout={{ minHeight: 44, ...(fontScale > 1.1 ? {} : { flex: 1 }) }}
+                  onPress={() => navigation.navigate('DeudaPlanSheet')}
+                />
+                <Button
+                  title="Simular crédito"
+                  size="sm"
+                  variant="ghost"
+                  layout={{ minHeight: 44, ...(fontScale > 1.1 ? {} : { flex: 1 }) }}
+                  onPress={() => navigation.navigate('CreditSimulatorSheet')}
+                />
+              </View>
+            ) : null}
+            <PlanLink
+              icon="target"
+              title="Metas"
+              subtitle={
+                goals.length > 0
+                  ? `${goals.filter((goal) => goal.onTrack).length} de ${goals.length} en camino`
+                  : 'Ahorro y objetivos'
+              }
+              onPress={() => navigation.navigate('MetasHome')}
+            />
+            <PlanLink
+              icon="moto"
+              title="Mi moto"
+              subtitle={vehicleSubtitle(moto)}
+              onPress={() => navigation.navigate('MiMotoHome')}
+            />
             <PlanLink
               icon="briefcase"
-              title="Trabajo"
-              subtitle="Salario, prestaciones y otros cálculos"
+              title="Prestaciones"
+              subtitle="Salario, prima y cesantías"
               onPress={() => rootNavigation.navigate('Prestaciones')}
             />
-            <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
             <PlanLink
               icon="clock"
               title="Horas extra"
               subtitle="Recargos nocturnos, domingos y festivos"
               onPress={() => rootNavigation.navigate('HorasExtraSheet')}
             />
-            <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
-            <PlanLink
-              icon="moto"
-              title="Mi moto"
-              subtitle={
-                moto !== undefined
-                  ? moto.plate !== undefined
-                    ? `${moto.plate} · ${moto.alias}`
-                    : moto.alias
-                  : 'SOAT, tecno, impuesto y gasolina'
-              }
-              onPress={() => navigation.navigate('MiMotoHome')}
-            />
-            <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
             <PlanLink
               icon="shield"
               title="Colchón"
-              subtitle="El saldo que quieres proteger"
-              value={formatCOP(state.liquidityFloor, { compact: true })}
+              subtitle={`Saldo protegido de ${formatCOP(state.liquidityFloor)}`}
               onPress={() => navigation.navigate('EditarPisoSheet')}
             />
-          </Card>
-
-          <DebtSummary
-            onPress={() => navigation.navigate('DeudaPlanSheet')}
-            onSimulateCredit={() => navigation.navigate('CreditSimulatorSheet')}
-          />
-          <GoalsCard
-            onCreate={() => rootNavigation.navigate('MetaFormSheet')}
-            onOpen={() => navigation.navigate('MetasHome')}
-          />
-
-          {advanced ? (
-            <Button
-              title="Ocultar opciones avanzadas"
-              variant="ghost"
-              size="sm"
-              onPress={() => setExperienceMode('simple')}
-            />
-          ) : null}
+            {advanced ? (
+              <Button
+                title="Ocultar opciones avanzadas"
+                variant="ghost"
+                size="sm"
+                onPress={() => setExperienceMode('simple')}
+              />
+            ) : null}
+          </ConnectedSurface>
         </ScrollViewContent>
       </ScrollView>
-      <QuickAddFab />
-      <FloatingHeader title="Plan" />
+      <FloatingHeader title="Plan" scroll={header} />
     </View>
   )
 }

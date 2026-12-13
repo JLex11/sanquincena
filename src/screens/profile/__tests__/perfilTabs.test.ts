@@ -13,10 +13,10 @@ import {
 } from '../perfilTabs'
 
 describe('tabFromRouteParam', () => {
-  test('defaults to perfil for missing or unknown params', () => {
-    expect(tabFromRouteParam(undefined)).toBe('perfil')
-    expect(tabFromRouteParam('otra')).toBe('perfil')
-    expect(tabFromRouteParam(42)).toBe('perfil')
+  test('opens General for missing or unknown params', () => {
+    expect(tabFromRouteParam(undefined)).toBe('preferencias')
+    expect(tabFromRouteParam('otra')).toBe('preferencias')
+    expect(tabFromRouteParam(42)).toBe('preferencias')
   })
 
   test('accepts the known tabs', () => {
@@ -175,9 +175,9 @@ describe('isInsidePagerGestureZone', () => {
 
 describe('perfilTabIndex', () => {
   test('matches the segmented order', () => {
-    expect(perfilTabIndex('perfil')).toBe(0)
-    expect(perfilTabIndex('preferencias')).toBe(1)
-    expect(perfilTabIndex('captura')).toBe(2)
+    expect(perfilTabIndex('preferencias')).toBe(0)
+    expect(perfilTabIndex('captura')).toBe(1)
+    expect(perfilTabIndex('perfil')).toBe(2)
   })
 })
 

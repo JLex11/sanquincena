@@ -1,107 +1,109 @@
 import { Text, View } from 'nitro-ui-renderer'
-import { Icon } from '../../../assets/icons'
-import { useAccessibility } from '../../../components/ui/useAccessibility'
-import { usePressFeedback } from '../../../components/ui/usePressFeedback'
-import { hairlineBorderLayout, hairlineBorderStyle, useTheme } from '../../../theme/tokens'
-import { INTRO_PROMPTS } from './chatLayout'
+import { useState } from 'react'
+import { Icon, type IconName } from '../../../assets/icons'
+import { SegmentedControl } from '../../../components/ui'
+import { PlanLine } from '../../../components/ui/PlanSummary'
+import { ConnectedSurface } from '../../../components/ui/TabSurface'
+import type { ChatHistoryEntry } from '../../../domain/chat/session'
+import { useTheme } from '../../../theme/tokens'
+import { historyDateLabel } from './ChatHistoryDivider'
+import { type ContextChip, INTRO_PROMPTS } from './chatLayout'
 
 export interface IntroCardProps {
   onPick: (prompt: string) => void
+  entries: readonly ChatHistoryEntry[]
+  questions: readonly ContextChip[]
+  onResume: (id: string) => boolean
+  todayISO: string
+  top: number
 }
-
-interface IntroRowProps {
-  prompt: string
-  onPick: (prompt: string) => void
+const questionIcons: Record<string, IconName> = {
+  payment: 'calendar',
+  balance: 'wallet',
+  receipts: 'receipt',
+  inbox: 'mail',
+  spend: 'piggyBank',
+  expenses: 'chart',
 }
-
-function IntroRow({ prompt, onPick }: IntroRowProps) {
-  const { colors, radii, spacing, typography } = useTheme()
-  const { viewRef, gestureRecognizers } = usePressFeedback({
-    onPress: () => onPick(prompt),
-    pressedScale: 0.985,
-  })
-  useAccessibility(viewRef, `Usar ejemplo: ${prompt}`, 'button', true, false, () => onPick(prompt))
-
+const icons: IconName[] = ['receipt', 'wallet', 'house', 'wifi']
+const examples = INTRO_PROMPTS.map((prompt, i) => ({
+  id: prompt,
+  prompt,
+  label: prompt,
+  icon: icons[i] ?? 'receipt',
+}))
+export function IntroCard({ onPick, entries, questions, onResume, todayISO, top }: IntroCardProps) {
+  const { colors, spacing, typography } = useTheme()
+  const [mode, setMode] = useState<'ask' | 'record'>('ask')
+  const options =
+    mode === 'record'
+      ? examples
+      : questions.map((q) => ({ ...q, icon: questionIcons[q.id] ?? 'chat' }))
   return (
-    <View
-      ref={viewRef}
-      gestureRecognizers={gestureRecognizers}
-      isUserInteractionEnabled
-      layout={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: spacing.md,
-        padding: spacing.md,
-        ...hairlineBorderLayout(1),
-      }}
-      style={{
-        background: colors.surface,
-        cornerRadius: radii.lg,
-        ...hairlineBorderStyle(colors, colors.outlineVariant),
-      }}
-    >
-      <Text
-        color={colors.onSurface}
-        fontSize={typography.bodyMd.fontSize}
-        lineHeight={typography.bodyMd.lineHeight}
-        fontWeight={typography.bodyMd.fontWeight}
-        numberOfLines={2}
-        layout={{ flex: 1 }}
+    <View style={{ background: colors.primaryContainer }}>
+      <View
+        layout={{
+          alignItems: 'center',
+          paddingTop: top,
+          paddingHorizontal: spacing.pageMargin,
+          paddingBottom: spacing.xl,
+          gap: spacing.sm,
+        }}
       >
-        {prompt}
-      </Text>
-      <Icon
-        name="arrow"
-        resizeMode="contain"
-        layout={{ width: 18, height: 18 }}
-        style={{ tintColor: colors.onSurfaceVariant }}
-      />
-    </View>
-  )
-}
-
-export function IntroCard({ onPick }: IntroCardProps) {
-  const { colors, radii, spacing, typography } = useTheme()
-
-  return (
-    <View layout={{ gap: spacing.lg, paddingTop: spacing.xl }}>
-      <View layout={{ gap: spacing.sm }}>
-        <View
-          layout={{ width: 56, height: 56, alignItems: 'center', justifyContent: 'center' }}
-          style={{ background: colors.primaryContainer, cornerRadius: radii.full }}
-        >
-          <Icon
-            name="sparkle"
-            resizeMode="contain"
-            layout={{ width: 26, height: 26 }}
-            style={{ tintColor: colors.primary }}
-          />
+        <Icon
+          name="sparkle"
+          layout={{ width: 36, height: 36 }}
+          style={{ tintColor: colors.primary }}
+        />
+        <Text {...typography.headlineLg} textAlign="center" color={colors.onSurface}>
+          ¿Qué hacemos hoy?
+        </Text>
+        <Text {...typography.bodyMd} textAlign="center" color={colors.onSurfaceVariant}>
+          Pregúntame por tu dinero o cuéntame qué pagaste.
+        </Text>
+      </View>
+      <ConnectedSurface backdropColor={colors.primaryContainer}>
+        <SegmentedControl<'ask' | 'record'>
+          variant="tonal"
+          fullWidth
+          options={[
+            { value: 'ask', label: 'Consultar' },
+            { value: 'record', label: 'Registrar' },
+          ]}
+          value={mode}
+          onChange={setMode}
+        />
+        <View layout={{ marginTop: spacing.sm }}>
+          {options.map((item, index) => (
+            <View key={item.id}>
+              {index > 0 ? (
+                <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+              ) : null}
+              <PlanLine icon={item.icon} title={item.label} onPress={() => onPick(item.prompt)} />
+            </View>
+          ))}
         </View>
-        <Text
-          color={colors.onSurface}
-          fontSize={typography.headlineMd.fontSize}
-          lineHeight={typography.headlineMd.lineHeight}
-          fontWeight={typography.headlineMd.fontWeight}
-          numberOfLines={2}
-        >
-          ¿Qué registramos hoy?
-        </Text>
-        <Text
-          color={colors.onSurfaceVariant}
-          fontSize={typography.bodyMd.fontSize}
-          lineHeight={typography.bodyMd.lineHeight}
-          fontWeight={typography.bodyMd.fontWeight}
-          numberOfLines={2}
-        >
-          Escribe como hablas; yo lleno los datos.
-        </Text>
-      </View>
-
-      <View layout={{ gap: spacing.sm }}>
-        {INTRO_PROMPTS.map((prompt) => (
-          <IntroRow key={prompt} prompt={prompt} onPick={onPick} />
-        ))}
-      </View>
+        {entries.length > 0 ? (
+          <View layout={{ marginTop: spacing.lg }}>
+            <Text
+              {...typography.titleLg}
+              color={colors.onSurface}
+              layout={{ marginBottom: spacing.sm }}
+            >
+              Conversaciones recientes
+            </Text>
+            {entries.slice(0, 2).map((entry) => (
+              <PlanLine
+                key={entry.id}
+                icon="chat"
+                title={entry.title}
+                subtitle={historyDateLabel(entry.updatedAtISO, todayISO)}
+                onPress={() => onResume(entry.id)}
+              />
+            ))}
+          </View>
+        ) : null}
+      </ConnectedSurface>
     </View>
   )
 }

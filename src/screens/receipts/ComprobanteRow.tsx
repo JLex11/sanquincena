@@ -1,18 +1,14 @@
 import { Image, Text, View, type ViewRef } from 'nitro-ui-renderer'
 import { memo, useLayoutEffect, useRef } from 'react'
 import { Icon } from '../../assets/icons'
+import { IconTile, movementIcon } from '../../components/ui/TabSurface'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
-import { useTodayISO } from '../../state/financialSelectors'
 import type { ReceiptItem } from '../../storage/receiptRepository'
-import {
-  hairlineBorderLayout,
-  hairlineBorderStyle,
-  type ThemePalette,
-  useTheme,
-} from '../../theme/tokens'
+import { type ThemePalette, useTheme } from '../../theme/tokens'
 import { receiptSourceLabel, receiptStatusLabel } from './receiptCopy'
+import { receiptSummary } from './receiptFeed'
 import { useReceiptImage } from './useReceiptImage'
 
 export interface ComprobanteRowProps {
@@ -42,25 +38,16 @@ export const ComprobanteRow = memo(function ComprobanteRow({
   onOpen,
 }: ComprobanteRowProps) {
   const { colors, fonts, motion, radii, spacing, typography } = useTheme()
-  const todayISO = useTodayISO()
-  const thumbnail = useReceiptImage(item.thumbnailFileNames[0])
-  const analysis = item.analysis
-  const observation =
-    analysis?.status === 'accepted' || analysis?.status === 'review'
-      ? analysis.observation
-      : undefined
-  const draft =
-    analysis?.status === 'accepted' || analysis?.status === 'review' ? analysis.draft : undefined
-  const amount = observation?.amount ?? draft?.amount
-  const title = draft?.title ?? observation?.merchant ?? 'Comprobante'
-  const dateISO = draft?.startDateISO ?? observation?.occurredAtISO ?? todayISO
+  const registered = item.status === 'registered'
+  const thumbnail = useReceiptImage(registered ? undefined : item.thumbnailFileNames[0])
+  const { dateISO, title, amount, category, income } = receiptSummary(item)
   const busy = item.status === 'queued' || item.status === 'processing'
   const statusLabel = receiptStatusLabel(item.status)
   const color = statusColor(item, colors)
   const pages = item.pageFileNames.length
   const meta = [
     formatSpanishDate(dateISO, 'short'),
-    receiptSourceLabel(item.source),
+    category ?? receiptSourceLabel(item.source),
     pages > 1 ? `${pages} páginas` : undefined,
   ]
     .filter((value): value is string => value !== undefined)
@@ -110,29 +97,18 @@ export const ComprobanteRow = memo(function ComprobanteRow({
           paddingHorizontal: spacing.pageMargin,
           paddingVertical: spacing.md,
         }}
-        style={{ background: colors.background }}
+        style={{ background: colors.surface }}
       >
-        <View
-          layout={{ width: 56, height: 72, overflow: 'hidden', ...hairlineBorderLayout(1) }}
-          style={{
-            background: colors.surfaceContainer,
-            cornerRadius: radii.lg,
-            ...hairlineBorderStyle(colors, colors.outlineVariant),
-          }}
-        >
-          {thumbnail !== undefined ? (
-            <Image image={thumbnail} resizeMode="cover" layout={{ width: 56, height: 72 }} />
-          ) : (
-            <View layout={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-              <Icon
-                name="receipt"
-                resizeMode="contain"
-                layout={{ width: 22, height: 22 }}
-                style={{ tintColor: colors.onSurfaceVariant }}
-              />
-            </View>
-          )}
-        </View>
+        {thumbnail !== undefined ? (
+          <View
+            layout={{ width: 40, height: 44, overflow: 'hidden' }}
+            style={{ cornerRadius: radii.md }}
+          >
+            <Image image={thumbnail} resizeMode="cover" layout={{ width: 40, height: 44 }} />
+          </View>
+        ) : (
+          <IconTile icon={movementIcon(title, category, income ? 'in' : 'out')} />
+        )}
 
         <View layout={{ flex: 1, gap: spacing.xs }}>
           <View
@@ -151,9 +127,7 @@ export const ComprobanteRow = memo(function ComprobanteRow({
             ) : (
               <Text
                 color={colors.onSurface}
-                fontSize={typography.titleLg.fontSize}
-                lineHeight={typography.titleLg.lineHeight}
-                fontWeight={typography.titleLg.fontWeight}
+                {...typography.titleMd}
                 numberOfLines={1}
                 layout={{ flex: 1 }}
               >
@@ -163,11 +137,7 @@ export const ComprobanteRow = memo(function ComprobanteRow({
 
             {!busy && amount !== undefined ? (
               <Text
-                color={
-                  (draft?.kind ?? observation?.direction) === 'income'
-                    ? colors.primary
-                    : colors.onSurface
-                }
+                color={income ? colors.primary : colors.onSurface}
                 font={fonts.tabularBold}
                 fontSize={typography.titleMd.fontSize}
                 lineHeight={typography.titleMd.lineHeight}
@@ -188,48 +158,55 @@ export const ComprobanteRow = memo(function ComprobanteRow({
             {meta}
           </Text>
 
-          <View
-            ref={statusRef}
-            layout={{
-              flexDirection: 'row',
-              flexWrap: 'wrap',
-              alignItems: 'center',
-              gap: spacing.xs,
-            }}
-          >
+          {!registered || item.duplicateOf ? (
             <View
-              layout={{ width: 6, height: 6 }}
-              style={{ background: color, cornerRadius: radii.full }}
-            />
-            <Text
-              color={color}
-              fontSize={typography.labelSm.fontSize}
-              lineHeight={typography.labelSm.lineHeight}
-              fontWeight={typography.labelSm.fontWeight}
-              numberOfLines={1}
+              ref={statusRef}
+              layout={{
+                flexDirection: 'row',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                gap: spacing.xs,
+              }}
             >
-              {statusLabel}
-            </Text>
-            {item.duplicateOf !== undefined ? (
+              <View
+                layout={{ width: 6, height: 6 }}
+                style={{ background: color, cornerRadius: radii.full }}
+              />
               <Text
-                color={colors.onWarningContainer}
+                color={color}
                 fontSize={typography.labelSm.fontSize}
-                fontWeight={typography.labelSm.fontWeight}
                 lineHeight={typography.labelSm.lineHeight}
+                fontWeight={typography.labelSm.fontWeight}
                 numberOfLines={1}
               >
-                · Duplicado
+                {statusLabel}
               </Text>
-            ) : null}
-          </View>
+              {item.duplicateOf !== undefined ? (
+                <Text
+                  color={colors.onWarningContainer}
+                  fontSize={typography.labelSm.fontSize}
+                  fontWeight={typography.labelSm.fontWeight}
+                  lineHeight={typography.labelSm.lineHeight}
+                  numberOfLines={1}
+                >
+                  · Duplicado
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
         </View>
+        <Icon
+          name="arrow"
+          layout={{ width: 16, height: 16 }}
+          style={{ tintColor: colors.onSurfaceVariant }}
+        />
       </View>
 
       {!isLast ? (
         <View
           layout={{
             height: 1,
-            marginLeft: spacing.pageMargin + 56 + spacing.md,
+            marginLeft: spacing.pageMargin,
             marginRight: spacing.pageMargin,
           }}
           style={{ background: colors.outlineVariant }}

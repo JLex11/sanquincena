@@ -46,6 +46,73 @@ const MOVEMENT: MovementCardModel = {
 }
 
 describe('chatHistoryRepository', () => {
+  test('restores tool input and selection, dropping unknown tools and missing input', () => {
+    const store = createMemoryStore()
+    const text = 'Cambia la meta Viaje a 3 millones'
+    const answer: ChatStoredTurn = {
+      id: 'a',
+      kind: 'answer',
+      queryText: text,
+      query: { kind: 'tool', topic: 'goal_edit', toolText: text, selectionId: 'viaje' },
+    }
+    const active = conversation('tool', STARTED, [userTurn('u', text), answer])
+    const doc = { ...emptyChatHistoryDocument(), active }
+    saveChatHistoryDocument(store, doc)
+    expect(loadChatHistoryDocument(store)).toEqual(doc)
+    const turns = [
+      ...active.turns,
+      { ...answer, id: 'b', query: { ...answer.query, topic: 'unknown' } },
+      { ...answer, id: 'c', query: { ...answer.query, toolText: null } },
+    ]
+    store.set(CHAT_HISTORY_KEY, JSON.stringify({ ...doc, active: { ...active, turns } }))
+    expect(loadChatHistoryDocument(store)).toEqual(doc)
+  })
+
+  test('restores vehicle costs, named goals and custom pockets, ignoring malformed view selectors', () => {
+    const store = createMemoryStore()
+    const turns: ChatStoredTurn[] = [
+      {
+        id: 'a',
+        kind: 'answer',
+        queryText: '¿Y el SOAT?',
+        query: { kind: 'vehicle', vehicleExpense: 'soat', vehicleView: 'remaining' },
+      },
+      {
+        id: 'b',
+        kind: 'answer',
+        queryText: '¿Y mi viaje?',
+        query: { kind: 'goals', goalView: 'pace', category: 'Viaje', pocketId: 'goal-42' },
+      },
+    ]
+    const doc = { ...emptyChatHistoryDocument(), active: conversation('a', STARTED, turns) }
+    saveChatHistoryDocument(store, doc)
+    expect(loadChatHistoryDocument(store)).toEqual(doc)
+    store.set(
+      CHAT_HISTORY_KEY,
+      JSON.stringify({
+        ...doc,
+        active: {
+          ...doc.active,
+          turns: [
+            {
+              id: 'c',
+              kind: 'answer',
+              queryText: 'Moto',
+              query: {
+                kind: 'vehicle',
+                vehicleView: 'invalid',
+                vehicleExpense: 123,
+                goalView: 'pace',
+              },
+            },
+          ],
+        },
+      }),
+    )
+    expect(loadChatHistoryDocument(store).active?.turns).toEqual([
+      { id: 'c', kind: 'answer', queryText: 'Moto', query: { kind: 'vehicle' } },
+    ])
+  })
   test('loads an empty doc when the key is absent', () => {
     expect(loadChatHistoryDocument(createMemoryStore())).toEqual(emptyChatHistoryDocument())
   })

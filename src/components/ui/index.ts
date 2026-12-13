@@ -42,8 +42,8 @@ export {
   getAvatarInitials,
   getFloatingBottomContentOffset,
   getFloatingHeaderContentOffset,
-  TAB_BAR_FADE_HEIGHT,
   TAB_BAR_HEIGHT,
+  useScrollingHeader,
 } from './FloatingHeader'
 export { DangerAction, FormChapter, useDiscardGuard } from './FormActions'
 export {

@@ -4,14 +4,13 @@ import { useCallback, useRef, useState } from 'react'
 import { MoneyInput, type MoneyInputHandle } from '../../components/MoneyInput'
 import {
   Button,
-  Card,
   DangerAction,
-  FormChapter,
   isValidISODateInput,
   SheetBackButton,
   SheetFormLayout,
   TextField,
 } from '../../components/ui'
+import { PlanAmount, PlanLine } from '../../components/ui/PlanSummary'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { formatCOP } from '../../domain/format'
 import type {
@@ -19,7 +18,12 @@ import type {
   ScreenRouteProp,
   StackNavigationProp,
 } from '../../navigation/types'
-import { useFinancialActions, useGoalProgress, useTodayISO } from '../../state/financialSelectors'
+import {
+  useFinancialActions,
+  useGoalProgress,
+  usePayCycle,
+  useTodayISO,
+} from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
 import { MovementCalendar, MovementDateField } from '../movements/MovementPickers'
 
@@ -40,14 +44,14 @@ export function MetaFormSheet() {
   const { colors, spacing, typography } = useTheme()
   const goalId = route.params?.goalId
   const existing = goalId !== undefined ? goals.find((item) => item.goal.id === goalId) : undefined
-  const prefill = existing === undefined ? route.params?.prefill : undefined
+  const prefill = existing?.goal.vehicleRuleId ? undefined : route.params?.prefill
 
-  const [title, setTitle] = useState(existing?.goal.title ?? prefill?.title ?? '')
+  const [title, setTitle] = useState(prefill?.title ?? existing?.goal.title ?? '')
   const [targetAmount, setTargetAmount] = useState(
-    existing?.goal.targetAmount ?? prefill?.targetAmount ?? 0,
+    prefill?.targetAmount ?? existing?.goal.targetAmount ?? 0,
   )
   const [targetDate, setTargetDate] = useState(
-    existing?.goal.targetDateISO ?? prefill?.targetDateISO ?? '',
+    prefill?.targetDateISO ?? existing?.goal.targetDateISO ?? '',
   )
   const [contribution, setContribution] = useState(0)
   const [errors, setErrors] = useState<GoalErrors>({})
@@ -77,6 +81,10 @@ export function MetaFormSheet() {
   )
 
   const handleSave = () => {
+    if (goalId && !existing) {
+      setErrors({ title: 'Esta meta ya no está activa. Vuelve a Metas para revisarla.' })
+      return
+    }
     const trimmedDate = targetDate.trim()
     const next: GoalErrors = {}
     if (!title.trim()) next.title = 'Ponle un nombre a la meta.'
@@ -135,20 +143,25 @@ export function MetaFormSheet() {
     setLastContribution(contribution)
     setContribution(0)
     contributionRef.current?.blur()
+    setAdding(false)
   }
 
+  const cycle = usePayCycle()
+  const [editingName, setEditingName] = useState(!existing)
+  const [adding, setAdding] = useState(false)
+  const saved = existing?.saved ?? 0
+  const remaining = Math.max(0, targetAmount - saved)
+  const progress = targetAmount > 0 ? Math.min(1, Math.max(0, saved / targetAmount)) : 0
+  const periods = cycle.upcomingPaydaysISO.filter(
+    (day) => day > todayISO && day <= targetDate,
+  ).length
+  const linked = !!existing?.goal.vehicleRuleId
+  const urgent = linked ? existing?.paydaysRemaining === 0 : !periods
+  const amount =
+    linked && !urgent ? (existing?.requiredPerPayday ?? 0) : remaining / Math.max(1, periods)
   return (
     <SheetFormLayout
-      title={
-        context === 'calendar' ? 'Elegir fecha' : existing !== undefined ? 'Tu meta' : 'Nueva meta'
-      }
-      subtitle={
-        context === 'calendar'
-          ? undefined
-          : existing !== undefined
-            ? 'Ajusta el objetivo o aparta dinero desde tu cuenta operativa.'
-            : 'Define cuánto quieres ahorrar y para cuándo.'
-      }
+      title={context === 'calendar' ? 'Elegir fecha' : existing ? 'Editar meta' : 'Nueva meta'}
       onClose={close}
       leftAction={
         context === 'calendar' ? (
@@ -158,15 +171,11 @@ export function MetaFormSheet() {
       recovery={context === 'form' && recovery}
       footer={
         context === 'calendar' ? undefined : (
-          <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
-            <Button title="Cancelar" variant="secondary" onPress={close} />
-            <Button
-              title={existing !== undefined ? 'Guardar cambios' : 'Crear meta'}
-              variant="primary"
-              layout={{ flex: 1 }}
-              onPress={handleSave}
-            />
-          </View>
+          <Button
+            title={existing ? 'Guardar cambios' : 'Crear meta'}
+            fullWidth
+            onPress={handleSave}
+          />
         )
       }
     >
@@ -183,65 +192,37 @@ export function MetaFormSheet() {
         />
       ) : (
         <View layout={{ gap: spacing.lg }}>
-          {existing !== undefined ? (
-            <Card variant="low" padding={spacing.lg} layout={{ gap: spacing.sm }}>
-              <View
-                layout={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: spacing.sm,
-                }}
-              >
-                <Text
-                  color={colors.onSurface}
-                  layout={{ flexShrink: 1 }}
-                  fontSize={typography.titleMd.fontSize}
-                  lineHeight={typography.titleMd.lineHeight}
-                  fontWeight={typography.titleMd.fontWeight}
-                >
-                  {formatCOP(existing.saved)} de {formatCOP(existing.target)}
-                </Text>
-                <Text
-                  color={colors.onSurfaceVariant}
-                  fontSize={typography.labelMd.fontSize}
-                  lineHeight={typography.labelMd.lineHeight}
-                >
-                  {`${Math.round(existing.progress * 100)}%`}
-                </Text>
-              </View>
-              <ProgressBar
-                value={existing.progress}
-                tone={existing.onTrack ? 'primary' : 'warning'}
-              />
-              {existing.requiredPerPayday !== null && existing.remaining > 0 ? (
-                <Text
-                  color={colors.onSurfaceVariant}
-                  fontSize={typography.bodySm.fontSize}
-                  lineHeight={typography.bodySm.lineHeight}
-                >
-                  {existing.vehicleAdvice
-                    ? existing.vehicleAdvice
-                    : existing.paydaysRemaining !== null && existing.paydaysRemaining > 0
-                      ? `Aparta ${formatCOP(existing.requiredPerPayday)} en cada pago para llegar a tiempo.`
-                      : `Te faltan ${formatCOP(existing.remaining)} para completarla.`}
-                </Text>
-              ) : null}
-            </Card>
-          ) : null}
-
-          <FormChapter title="Tu meta" />
-          <TextField
-            inputRef={titleRef}
-            error={errors.title}
-            label="Nombre de la meta *"
-            value={title}
-            onChangeText={(value) => {
-              setTitle(value)
-              setErrors((previous) => ({ ...previous, title: undefined }))
-            }}
-            placeholder="Ej. Moto, viaje, fondo de emergencia"
+          <PlanAmount
+            label={
+              targetDate
+                ? urgent && remaining
+                  ? 'Completa hoy'
+                  : 'Aporte por cobro'
+                : 'Falta por ahorrar'
+            }
+            value={formatCOP(Math.ceil(amount))}
+            hint={existing?.vehicleAdvice}
           />
+          {!editingName && !errors.title ? (
+            <PlanLine
+              icon={linked ? 'moto' : 'target'}
+              title={title}
+              subtitle="Nombre de la meta"
+              onPress={() => setEditingName(true)}
+            />
+          ) : (
+            <TextField
+              inputRef={titleRef}
+              error={errors.title}
+              label="Nombre de la meta *"
+              value={title}
+              onChangeText={(value) => {
+                setTitle(value)
+                setErrors((previous) => ({ ...previous, title: undefined }))
+              }}
+              placeholder="Ej. Moto, viaje, fondo de emergencia"
+            />
+          )}
 
           {existing?.goal.vehicleRuleId ? (
             <Text color={colors.onSurfaceVariant}>
@@ -290,20 +271,46 @@ export function MetaFormSheet() {
           )}
           {existing !== undefined ? (
             <>
-              <FormChapter title="Avance" />
-              <MoneyInput
-                ref={contributionRef}
-                error={contributionError}
-                label="Apartar ahora"
-                value={contribution}
-                onChangeValue={(value) => {
-                  setContribution(value)
-                  setContributionError(undefined)
-                  setLastContribution(0)
-                }}
-                hint="Sale de tu cuenta operativa al apartar. El aporte se conserva aunque cierres la meta sin guardar."
-              />
-              <Button title="Apartar en la meta" variant="tonal" onPress={handleContribute} />
+              <View layout={{ gap: spacing.sm }}>
+                <View layout={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                  <Text {...typography.titleLg} color={colors.onSurface}>
+                    Avance
+                  </Text>
+                  <Text {...typography.titleMd} color={colors.primary}>
+                    {`${Math.round(progress * 100)} %`}
+                  </Text>
+                </View>
+                <ProgressBar value={progress} />
+                <PlanLine icon="piggyBank" title="Ahorrado" value={formatCOP(saved)} />
+                <PlanLine icon="target" title="Falta" value={formatCOP(remaining)} />
+              </View>
+              {adding || contribution > 0 ? (
+                <>
+                  <MoneyInput
+                    ref={contributionRef}
+                    error={contributionError}
+                    label="Apartar ahora"
+                    value={contribution}
+                    onChangeValue={(value) => {
+                      setContribution(value)
+                      setContributionError(undefined)
+                      setLastContribution(0)
+                    }}
+                    hint="Sale de tu cuenta operativa al apartar. El aporte se conserva aunque cierres la meta sin guardar."
+                  />
+                  <Button title="Confirmar aporte" variant="tonal" onPress={handleContribute} />
+                </>
+              ) : (
+                <Button
+                  title="+  Apartar en la meta"
+                  variant="tonal"
+                  onPress={() => {
+                    setLastContribution(0)
+                    setContribution(targetDate ? Math.ceil(amount) : 0)
+                    setAdding(true)
+                  }}
+                />
+              )}
               {lastContribution > 0 ? (
                 <Text
                   {...typography.bodySm}

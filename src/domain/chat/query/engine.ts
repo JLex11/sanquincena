@@ -1,7 +1,6 @@
 import { generateDebtSchedule } from '../../amortization'
 import { buildBudgetOverview } from '../../budgets'
 import { addDaysISO, daysBetweenISO, daysInMonth, formatCOP, formatSpanishDate } from '../../format'
-import { buildGoalProgress } from '../../goals'
 import { resolvePayCycle } from '../../payCycle'
 import { calculatePayroll } from '../../payroll/calculate'
 import {
@@ -17,8 +16,10 @@ import { computeSafeToSpend } from '../../safeToSpend'
 import type { Budget, FinancialState, ProjectionResult } from '../../types'
 import { buildBriefingAnswer, buildWhatIfAnswer } from './briefing'
 import { comparisonPeriodFor, rangeLabel } from './comparison'
+import { buildGoalAnswer } from './goalAnswer'
 import { buildQueryLedger, timelineEventsInRange } from './ledger'
 import { parseQueryPeriod } from './period'
+import { buildToolAnswer } from './toolQuery'
 import { buildInboxAnswer, buildReceiptsAnswer } from './triage'
 import type {
   AnswerBreakdownRow,
@@ -33,6 +34,7 @@ import type {
   QuerySpec,
   TriageSnapshot,
 } from './types'
+import { buildVehicleAnswer } from './vehicleAnswer'
 
 const MONTH_NAMES_ES = [
   'Enero',
@@ -1087,8 +1089,9 @@ function buildSafeToSpend(
   state: FinancialState,
   todayISO: string,
   projection: ProjectionResult,
+  payCycleDays?: readonly number[],
 ): ChatAnswer {
-  const cycle = resolvePayCycle(state, undefined, todayISO)
+  const cycle = resolvePayCycle(state, payCycleDays, todayISO)
   const safe = computeSafeToSpend({
     state,
     events: projection.timelineEvents ?? [],
@@ -1613,93 +1616,6 @@ function normalizeCategoryKey(value: string): string {
     .trim()
 }
 
-/** «Como va mi meta»: saved vs target of an active goal, plus the pace needed. */
-function buildGoals(spec: QuerySpec, state: FinancialState, todayISO: string): ChatAnswer {
-  const cycle = resolvePayCycle(state, undefined, todayISO)
-  const progress = buildGoalProgress(
-    state.goals ?? [],
-    state.pockets,
-    cycle,
-    todayISO,
-    state.ledger,
-  )
-  if (progress.length === 0) {
-    return {
-      kind: 'clarify',
-      title: 'Sin metas activas',
-      body: 'No tienes metas activas. Crea una en Plan para ver cuánto te falta.',
-      suggestions: [],
-    }
-  }
-  const wanted = spec.category ? normalizeCategoryKey(spec.category) : ''
-  const isGenericGoalAsk =
-    wanted === '' ||
-    wanted === 'meta' ||
-    wanted === 'metas' ||
-    wanted === 'mi meta' ||
-    wanted === 'la meta' ||
-    wanted === 'ahorro' ||
-    wanted === 'ahorros' ||
-    wanted === 'meta de ahorro' ||
-    wanted === 'metas de ahorro'
-  let chosen =
-    spec.pocketId !== undefined
-      ? progress.find((item) => item.goal.pocketId === spec.pocketId)
-      : undefined
-  if (chosen === undefined && !isGenericGoalAsk) {
-    // Partial, case/accent-insensitive match against the goal title:
-    // exact first, then either side containing the other ("via" ~ "Viaje").
-    chosen =
-      progress.find((item) => normalizeCategoryKey(item.goal.title) === wanted) ??
-      progress.find((item) => {
-        const titleKey = normalizeCategoryKey(item.goal.title)
-        return titleKey !== '' && (titleKey.includes(wanted) || wanted.includes(titleKey))
-      })
-    if (chosen === undefined) {
-      return {
-        kind: 'clarify',
-        title: 'Meta no encontrada',
-        body:
-          'No encontré una meta llamada «' +
-          String(spec.category) +
-          '». ' +
-          'Tus metas son: ' +
-          progress.map((item) => item.goal.title).join(', ') +
-          '.',
-        suggestions: progress.map((item) => ({
-          label: item.goal.title,
-          patch: { category: item.goal.title },
-        })),
-      }
-    }
-  }
-  chosen ??= progress[0]!
-  const pct = Math.round(chosen.progress * 100)
-  const pace = chosen.vehicleAdvice
-    ? ` ${chosen.vehicleAdvice}.`
-    : chosen.requiredPerPayday !== null && chosen.requiredPerPayday > 0
-      ? ` Guarda ${formatCOP(Math.round(chosen.requiredPerPayday))} en cada pago para llegar a tiempo.`
-      : ''
-  const paceState =
-    chosen.remaining === 0 ? ' Meta cumplida.' : chosen.onTrack ? ' Vas al día.' : ' Vas atrasado.'
-  return {
-    kind: 'metric',
-    title: chosen.goal.title || 'Tu meta',
-    overline: 'Meta',
-    amount: Math.round(finiteOrZero(chosen.remaining)),
-    caption:
-      `Has ahorrado ${formatCOP(Math.round(finiteOrZero(chosen.saved)))} de ` +
-      `${formatCOP(Math.round(finiteOrZero(chosen.target)))} (${pct}%). ` +
-      `Te faltan ${formatCOP(Math.round(finiteOrZero(chosen.remaining)))}.${pace}${paceState}`,
-    secondary: {
-      label: 'Ahorrado',
-      amount: Math.round(finiteOrZero(chosen.saved)),
-      caption: `${pct}% de la meta`,
-    },
-    filter: {},
-  }
-}
-
 /** «Cuando me llega la prima»: next prima (June/December) via the payroll module. */
 function buildPayroll(state: FinancialState, todayISO: string): ChatAnswer {
   let monthlySalary = 0
@@ -1737,7 +1653,7 @@ function buildPayroll(state: FinancialState, todayISO: string): ChatAnswer {
     return {
       kind: 'clarify',
       title: 'Prima sin salario registrado',
-      body: 'No encontré una regla de salario para estimar tu prima. Registra tu salario en Movimientos o en Prestaciones.',
+      body: 'Para estimar tu prima, registra tu salario en Plata → Ingresos y gastos o en Prestaciones.',
       suggestions: [],
     }
   }
@@ -1866,6 +1782,7 @@ function buildBaseAnswer(
   projection: ProjectionResult,
   budgets?: readonly Budget[],
   triage?: TriageSnapshot,
+  payCycleDays?: readonly number[],
 ): ChatAnswer {
   if (spec.kind === 'inbox') return buildInboxAnswer(triage)
   if (spec.kind === 'receipts') return buildReceiptsAnswer(triage)
@@ -1874,14 +1791,30 @@ function buildBaseAnswer(
   if (spec.kind === 'breakdown') return buildBreakdown(spec, state, todayISO, projection)
   if (spec.kind === 'events') return buildMovementEvents(spec, state, todayISO, projection)
   if (spec.kind === 'balance') return buildBalance(spec, state)
-  if (spec.kind === 'safe_to_spend') return buildSafeToSpend(state, todayISO, projection)
+  if (spec.kind === 'safe_to_spend')
+    return buildSafeToSpend(state, todayISO, projection, payCycleDays)
   if (spec.kind === 'debts') return buildDebts(state, todayISO, projection)
   if (spec.kind === 'receivables') return buildReceivables(state)
   if (spec.kind === 'yields') return buildYields(spec, state, todayISO)
   if (spec.kind === 'upcoming') return buildUpcoming(spec, state, todayISO, projection)
-  if (spec.kind === 'briefing') return buildBriefingAnswer(state, todayISO, projection)
-  if (spec.kind === 'what_if') return buildWhatIfAnswer(spec, state, todayISO, projection)
-  if (spec.kind === 'goals') return buildGoals(spec, state, todayISO)
+  if (spec.kind === 'briefing')
+    return buildBriefingAnswer(state, todayISO, projection, payCycleDays)
+  if (spec.kind === 'what_if')
+    return buildWhatIfAnswer(spec, state, todayISO, projection, payCycleDays)
+  if (spec.kind === 'tool')
+    return buildToolAnswer(
+      spec,
+      state,
+      todayISO,
+      projection,
+      resolvePayCycle(state, payCycleDays, todayISO),
+    )
+  if (spec.kind === 'goals' || spec.kind === 'vehicle') {
+    const cycle = resolvePayCycle(state, payCycleDays, todayISO)
+    return spec.kind === 'goals'
+      ? buildGoalAnswer(spec, state, todayISO, cycle)
+      : buildVehicleAnswer(spec, state, todayISO, cycle)
+  }
   if (spec.kind === 'payroll') return buildPayroll(state, todayISO)
   if (spec.kind === 'budgets') return buildBudgets(spec, state, todayISO, budgets)
   return buildProjection(spec, todayISO, projection)
@@ -1968,23 +1901,17 @@ function buildComparisonAnswer(
 
 /** Optional extras for buildAnswer; budgets live in app preferences, not in state. */
 export interface BuildAnswerOptions {
+  payCycleDays?: readonly number[]
   budgets?: readonly Budget[]
   /** Pending inbox/receipt items for triage queries; absent in pure money tests. */
   triage?: TriageSnapshot
 }
 
-function resolveBudgetsArg(
+function resolveAnswerOptions(
   arg: readonly Budget[] | BuildAnswerOptions | undefined,
-): readonly Budget[] | undefined {
-  if (arg === undefined) return undefined
-  return Array.isArray(arg) ? arg : (arg as BuildAnswerOptions).budgets
-}
-
-function resolveTriageArg(
-  arg: readonly Budget[] | BuildAnswerOptions | undefined,
-): TriageSnapshot | undefined {
-  if (arg === undefined || Array.isArray(arg)) return undefined
-  return (arg as BuildAnswerOptions).triage
+): BuildAnswerOptions {
+  if (!arg) return {}
+  return Array.isArray(arg) ? { budgets: arg } : (arg as BuildAnswerOptions)
 }
 
 /** Builds a frozen answer from a query contract. Pure and deterministic. */
@@ -1995,8 +1922,7 @@ export function buildAnswer(
   projection: ProjectionResult,
   budgetsOrOptions?: readonly Budget[] | BuildAnswerOptions,
 ): ChatAnswer {
-  const budgets = resolveBudgetsArg(budgetsOrOptions)
-  const triage = resolveTriageArg(budgetsOrOptions)
+  const { budgets, triage, payCycleDays } = resolveAnswerOptions(budgetsOrOptions)
   const baseSpec = withoutCompare(spec)
   // Explicit target period ("X vs Y", named-month follow-up) wins over the
   // derived previous-period comparison.
@@ -2019,13 +1945,13 @@ export function buildAnswer(
     )
   }
   if (!spec.compare || !COMPARABLE_KINDS.has(spec.kind)) {
-    return buildBaseAnswer(baseSpec, state, todayISO, projection, budgets, triage)
+    return buildBaseAnswer(baseSpec, state, todayISO, projection, budgets, triage, payCycleDays)
   }
 
   const currentPeriod = comparisonCurrentPeriod(baseSpec, state, todayISO)
   const previousPeriod = comparisonPeriodFor(currentPeriod, todayISO, spec.compare)
   if (previousPeriod === null)
-    return buildBaseAnswer(baseSpec, state, todayISO, projection, budgets, triage)
+    return buildBaseAnswer(baseSpec, state, todayISO, projection, budgets, triage, payCycleDays)
 
   const notes: string[] = []
   if (spec.scope === 'all') notes.push('Solo pagado; el registrado no está incluido.')

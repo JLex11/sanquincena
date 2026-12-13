@@ -198,7 +198,19 @@ function buildPendingItems(input: {
           : `${overdue.length} pagos atrasados`,
       subtitle: `${formatCOP(firstOverdue.amount)} · venció ${formatSpanishDate(firstOverdue.scheduledDateISO, 'short')}${overdue.length > 1 ? ` · y ${overdue.length - 1} más` : ''}`,
       amount: firstOverdue.amount,
-      target: { kind: 'nested', tab: 'PlanTab', screen: 'LineaTemporalHome' },
+      target:
+        overdue.length === 1
+          ? { kind: 'movement', key: firstOverdue.key }
+          : {
+              kind: 'nested',
+              tab: 'PlanTab',
+              screen: 'LineaTemporalHome',
+              params: {
+                initialFilter: 'expense',
+                initialRecordStatus: 'pending',
+                initialOverdueBeforeISO: input.todayISO,
+              },
+            },
     })
   }
   if (input.inboxPendingCount > 0) {
@@ -243,7 +255,19 @@ function buildPendingItems(input: {
           : `Hoy pagas ${firstDueToday.title} y ${dueToday.length - 1} más`,
       subtitle: `Total ${formatCOP(total)}`,
       amount: total,
-      target: { kind: 'nested', tab: 'PlanTab', screen: 'LineaTemporalHome' },
+      target:
+        dueToday.length === 1
+          ? { kind: 'movement', key: firstDueToday.key }
+          : {
+              kind: 'nested',
+              tab: 'PlanTab',
+              screen: 'LineaTemporalHome',
+              params: {
+                initialFilter: 'expense',
+                initialRecordStatus: 'pending',
+                initialRange: { startISO: input.todayISO, endISO: input.todayISO, scheduled: true },
+              },
+            },
     })
   }
   if (input.closingPending && input.closing !== null) {
@@ -255,7 +279,7 @@ function buildPendingItems(input: {
         input.closing.pendingAmount > 0
           ? `Quedan ${formatCOP(input.closing.pendingAmount)} por pagar`
           : 'Quincena anterior',
-      target: { kind: 'tab', tab: 'HoyTab' },
+      target: { kind: 'closing', periodKey: input.closing.periodKey },
     })
   }
   if (input.budgetOverCount > 0) {

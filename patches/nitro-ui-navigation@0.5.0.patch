@@ -30,10 +30,10 @@ index 51580e66246f5ea95e3b413670181c6a99f0ae7e..e25893e3ad5c93c26f4010a1786d2d51
  
    func attachTo(parent: any HybridViewControllerSpec) throws {
 diff --git a/Sources/NitroUINavigation/HybridNavigationTabs.swift b/Sources/NitroUINavigation/HybridNavigationTabs.swift
-index 261bc62209f17ba4ab25d13182aa0fde731b2ac1..ff5ac56c754b02e15d8389a528e006d0d17c0775 100644
+index 261bc62209f17ba4ab25d13182aa0fde731b2ac1..f5f269b07bacd51c429f7ed74501bdf89c8aeba5 100644
 --- a/Sources/NitroUINavigation/HybridNavigationTabs.swift
 +++ b/Sources/NitroUINavigation/HybridNavigationTabs.swift
-@@ -82,6 +82,14 @@ final class HybridNavigationTabs: HybridNavigationTabsSpec {
+@@ -82,6 +82,15 @@ final class HybridNavigationTabs: HybridNavigationTabsSpec {
 
    private func updateControllers() {
      let controllers = screens.map { $0.viewController.viewController }
@@ -46,6 +46,7 @@ index 261bc62209f17ba4ab25d13182aa0fde731b2ac1..ff5ac56c754b02e15d8389a528e006d0
 +      }
 +    }
      tabBarController.setViewControllers(controllers, animated: false)
++    tabBarController.tabBar.isHidden = screens.first?.headerShown == false
      updateSelection()
    }
 diff --git a/Sources/NitroUINavigation/ModalPresentationDelegate.swift b/Sources/NitroUINavigation/ModalPresentationDelegate.swift
@@ -151,12 +152,12 @@ index 55b13fcb840b4628175df882ef69dc7fa9d548c5..843914d64e26337ab8c068e898b841c8
      val transform = ChangeTransform()
      transition.addTransition(bounds)
 diff --git a/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationTabs.kt b/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationTabs.kt
-index 800bdfa..fb6b886 100644
+index 800bdfacee8b0420eda6e148b4ebd39a4ac08869..1ff4396f2a9bc9ebf16048ff009748d0f926d221 100644
 --- a/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationTabs.kt
 +++ b/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationTabs.kt
 @@ -1,24 +1,33 @@
  package com.margelo.nitro.navigation
- 
+
  import android.content.Context
 +import android.content.res.ColorStateList
 +import android.content.res.Configuration
@@ -178,7 +179,7 @@ index 800bdfa..fb6b886 100644
  import com.margelo.nitro.core.Callback
  import com.margelo.nitro.core.callOnUI
  import com.margelo.nitro.renderer.*
- 
+
  class HybridNavigationTabs
  private constructor(
 -  private val container: LinearLayout,
@@ -205,10 +206,10 @@ index 800bdfa..fb6b886 100644
 +      }
 +    }
    }
- 
+
    override fun attachTo(parent: HybridViewControllerSpec) {
 @@ -95,9 +115,11 @@ private constructor(
- 
+
    // Switching dark mode recreates the Activity but keeps these tabs, so the bar is built again from the new theme.
    override fun onActivityAttached(activity: FragmentActivity) {
 -    val replacement = makeBar(AndroidHost.context)
@@ -222,7 +223,15 @@ index 800bdfa..fb6b886 100644
      bar = replacement
      listenToBar()
      updateMenu()
-@@ -187,6 +209,9 @@ private constructor(
+@@ -179,6 +201,7 @@ private constructor(
+   }
+
+   private fun updateMenu() {
++    barContainer.visibility = if (screens.firstOrNull()?.headerShown == false) View.GONE else View.VISIBLE
+     val menu = bar.menu
+     // Adding or removing an item inflates every item view again, so keep the existing items
+     // (item IDs are tab indices) and only update their title, icon and badge.
+@@ -187,6 +210,9 @@ private constructor(
        val title = screen.title ?: ""
        val item = menu.findItem(index) ?: menu.add(Menu.NONE, index, index, title)
        if (item.title != title) item.title = title
@@ -232,7 +241,7 @@ index 800bdfa..fb6b886 100644
        if (item.icon !== screen.tabBarIconDrawable) item.icon = screen.tabBarIconDrawable
        updateBadge(index, screen.tabBarBadge)
      }
-@@ -234,23 +259,87 @@ private constructor(
+@@ -234,23 +260,87 @@ private constructor(
    companion object : HybridNavigationTabsSpec.Companion {
      override fun constructor(): HybridNavigationTabs {
        val context = AndroidHost.context
@@ -299,7 +308,7 @@ index 800bdfa..fb6b886 100644
 +    private fun dp(context: Context, value: Int): Int {
 +      return (value * context.resources.displayMetrics.density).toInt()
      }
- 
+
      private fun makeBar(context: Context): BottomNavigationView {
 +      val dark = isDarkMode(context)
 +      val navColor = navBackgroundColor(dark)
@@ -1196,22 +1205,26 @@ index bb1681c..7083132 100644
 +  ParamList, RouteName, undefined, TabNavigationState<ParamList>, TabNavigationOptions, { tabPress: TabPressEvent }
  > & TabActionHelpers<ParamList>
 diff --git a/src/createBottomTabNavigator.tsx b/src/createBottomTabNavigator.tsx
-index ea6b201..950d46a 100644
+index ea6b201786e676361f5487b98fa5b15f3289ccb3..45696f0eedc74431342785e9014e2db7361005ba 100644
 --- a/src/createBottomTabNavigator.tsx
 +++ b/src/createBottomTabNavigator.tsx
-@@ -13,17 +13,17 @@ import { StackScreen } from './StackScreen'
+@@ -13,17 +13,20 @@ import { StackScreen } from './StackScreen'
  import type { TabBarImage } from './specs/NavigationScreen.nitro'
  import { NavigationTabs } from './specs/NavigationTabs.nitro'
  import type { TabNavigationOptions } from './TabNavigationOptions'
 -import type { TabNavigationProp } from './TabNavigationProp'
 +import type { TabNavigationProp, TabPressEvent } from './TabNavigationProp'
- 
+
  type NavigatorProps = DefaultNavigatorOptions<
    ParamListBase, undefined, TabNavigationState<ParamListBase>,
 -  TabNavigationOptions, {}, TabNavigationProp<ParamListBase>
+-> & TabRouterOptions
 +  TabNavigationOptions, { tabPress: TabPressEvent }, TabNavigationProp<ParamListBase>
- > & TabRouterOptions
- 
++> & TabRouterOptions & {
++  /** Set to false at mount when the navigator layout renders its own tab bar. */
++  nativeTabBar?: boolean
++}
+
  function BottomTabNavigator(props: NavigatorProps) {
    const { state, navigation, descriptors, render } = useNavigationBuilder<
      TabNavigationState<ParamListBase>, TabRouterOptions,
@@ -1220,7 +1233,7 @@ index ea6b201..950d46a 100644
    >(TabRouter, props)
    const parent = useRootContext()
    const [tabs] = useState(() => new NavigationTabs())
-@@ -31,12 +31,25 @@ function BottomTabNavigator(props: NavigatorProps) {
+@@ -31,12 +34,25 @@ function BottomTabNavigator(props: NavigatorProps) {
    useLayoutEffect(() => {
      tabs.attachTo(parent)
      const subscription = tabs.addOnTabSelectedListener((index) => {
@@ -1249,7 +1262,16 @@ index ea6b201..950d46a 100644
        })
      })
      return () => {
-@@ -83,7 +96,7 @@ type TabTypeBag<ParamList extends ParamListBase> = {
+@@ -69,7 +85,7 @@ function BottomTabNavigator(props: NavigatorProps) {
+     else tabBarImage = icon
+     const badge = descriptor.options.tabBarBadge?.toString()
+     return (
+-      <StackScreen key={route.key} title={title} headerShown={true} headerTintColor={undefined} presentation="card" sharedElementId={undefined} sheetAllowedDetents={undefined} sheetInitialDetentIndex={undefined} sheetGrabberVisible={undefined} sheetCornerRadius={undefined} tabBarImage={tabBarImage} tabBarSFSymbol={tabBarSFSymbol} tabBarBadge={badge}>
++      <StackScreen key={route.key} title={title} headerShown={props.nativeTabBar ?? true} headerTintColor={undefined} presentation="card" sharedElementId={undefined} sheetAllowedDetents={undefined} sheetInitialDetentIndex={undefined} sheetGrabberVisible={undefined} sheetCornerRadius={undefined} tabBarImage={tabBarImage} tabBarSFSymbol={tabBarSFSymbol} tabBarBadge={badge}>
+         {element}
+       </StackScreen>
+     )
+@@ -83,7 +99,7 @@ type TabTypeBag<ParamList extends ParamListBase> = {
    NavigatorID: undefined
    State: TabNavigationState<ParamList>
    ScreenOptions: TabNavigationOptions

@@ -22,20 +22,21 @@ import {
   useState,
 } from 'react'
 import { Icon } from '../../assets/icons'
+import { AssistantLink } from '../../components/AssistantLink'
 import {
-  Badge,
   Button,
   Card,
   EmptyStateCard,
   FloatingHeader,
   getFloatingBottomContentOffset,
   getFloatingHeaderContentOffset,
-  QUICK_ADD_CONTENT_INSET,
-  QuickAddFab,
   RecurrenceSuggestionRow,
   SegmentedControl,
   type SegmentedOption,
+  useScrollingHeader,
 } from '../../components/ui'
+import { POCKET_ACTION_HEIGHT } from '../../components/ui/sidebarGesture'
+import { ConnectedSurface, IconTile, movementIcon } from '../../components/ui/TabSurface'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import { buildBudgetOverview } from '../../domain/budgets'
@@ -89,7 +90,7 @@ import {
 import { useInbox } from '../../state/InboxStore'
 import { useReceipts } from '../../state/ReceiptStore'
 import { useRecurrence } from '../../state/RecurrenceStore'
-import { hairlineBorderLayout, hairlineBorderStyle, useTheme } from '../../theme/tokens'
+import { useTheme } from '../../theme/tokens'
 import { PayrollSummaryCard } from '../payroll'
 import { CaptureSection } from './CaptureSection'
 import { PendingTransfersCard } from './PendingTransfersCard'
@@ -110,11 +111,10 @@ const FILTER_OPTIONS: ReadonlyArray<SegmentedOption<RuleFilter>> = [
 interface RuleRowProps {
   rule: MovementRule
   pocketLabel: string
-  isLast: boolean
   onOpen: (ruleId: string) => void
 }
 
-const RuleRow = memo(function RuleRow({ rule, pocketLabel, isLast, onOpen }: RuleRowProps) {
+const RuleRow = memo(function RuleRow({ rule, pocketLabel, onOpen }: RuleRowProps) {
   const { colors, fonts, motion, spacing, typography } = useTheme()
   const rowRef = useRef<ViewRef | null>(null)
   const onOpenRef = useRef(onOpen)
@@ -150,81 +150,50 @@ const RuleRow = memo(function RuleRow({ rule, pocketLabel, isLast, onOpen }: Rul
     }
   }, [tapGesture])
 
-  const signedAmount = formatCOP(rule.kind === 'income' ? rule.amount : -rule.amount, {
-    signed: true,
-  })
+  const income = rule.kind === 'income'
+  const signedAmount = formatCOP(income ? rule.amount : -rule.amount, { signed: true })
+  const description = `${describeRuleSchedule(rule)} · ${pocketLabel}`
+  useAccessibility(
+    rowRef,
+    `${rule.title}. ${description}. ${signedAmount}. Ver detalle`,
+    'button',
+    true,
+    false,
+    () => onOpen(rule.id),
+  )
   return (
-    <View>
+    <View layout={{ paddingHorizontal: spacing.lg + spacing.xs }}>
       <View
+        ref={rowRef}
+        gestureRecognizers={gestureRecognizers}
+        isUserInteractionEnabled
         layout={{
           flexDirection: 'row',
           alignItems: 'center',
-          paddingHorizontal: spacing.lg,
           paddingVertical: spacing.md,
           gap: spacing.md,
+          minHeight: 68,
         }}
       >
-        <View
-          ref={rowRef}
-          gestureRecognizers={gestureRecognizers}
-          isUserInteractionEnabled
-          layout={{
-            flex: 1,
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: spacing.md,
-          }}
-        >
-          <View layout={{ flex: 1, gap: spacing.xxs }}>
-            <View
-              layout={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: spacing.xs,
-                flexWrap: 'wrap',
-              }}
-            >
-              <Text
-                color={colors.onSurface}
-                fontSize={typography.titleMd.fontSize}
-                lineHeight={typography.titleMd.lineHeight}
-                fontWeight={typography.titleMd.fontWeight}
-                numberOfLines={1}
-              >
-                {rule.title}
-              </Text>
-            </View>
-
-            <Text
-              color={colors.onSurfaceVariant}
-              fontSize={typography.bodySm.fontSize}
-              lineHeight={typography.bodySm.lineHeight}
-              fontWeight={typography.bodySm.fontWeight}
-              numberOfLines={1}
-            >
-              {`${describeRuleSchedule(rule)} · ${pocketLabel}`}
-            </Text>
-          </View>
-
-          <Text
-            color={rule.kind === 'income' ? colors.primary : colors.onSurface}
-            font={fonts.tabularBold}
-            fontSize={typography.titleMd.fontSize}
-            lineHeight={typography.titleMd.lineHeight}
-            numberOfLines={1}
-          >
-            {signedAmount}
+        <IconTile icon={movementIcon(rule.title, rule.category, income ? 'in' : 'out')} />
+        <View layout={{ flex: 1, gap: spacing.xxs }}>
+          <Text {...typography.titleLg} color={colors.onSurface} numberOfLines={2}>
+            {rule.title}
+          </Text>
+          <Text {...typography.bodySm} color={colors.onSurfaceVariant} numberOfLines={2}>
+            {description}
           </Text>
         </View>
+        <Text
+          {...(signedAmount.length > 13 ? typography.bodySm : typography.titleMd)}
+          color={income ? colors.primary : colors.onSurface}
+          font={fonts.tabularBold}
+          numberOfLines={1}
+        >
+          {signedAmount}
+        </Text>
       </View>
-
-      {!isLast ? (
-        <View
-          layout={{ height: 1, marginHorizontal: spacing.lg }}
-          style={{ background: colors.outlineVariant }}
-        />
-      ) : null}
+      <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
     </View>
   )
 })
@@ -241,8 +210,6 @@ type MovementSection =
 interface RuleListData {
   rule: MovementRule
   pocketLabel: string
-  isFirst: boolean
-  isLast: boolean
 }
 
 type MovementListTypes = {
@@ -366,11 +333,71 @@ function LiquidityHero({
   totalLiquidity: number
   onPress: () => void
 }) {
-  const { colors, fonts, spacing, typography } = useTheme()
-  const { viewRef, gestureRecognizers } = usePressFeedback({ onPress, pressedScale: 0.985 })
+  const { colors, fonts, spacing, typography, fontScale } = useTheme()
+  const amount = formatCOP(totalLiquidity)
+  const length = amount.length * fontScale
+  const { viewRef, gestureRecognizers } = usePressFeedback({ onPress })
   useAccessibility(
     viewRef,
-    `Liquidez total ${formatCOP(totalLiquidity)}. Ajustar saldo inicial`,
+    `Dinero en tus cuentas ${amount}. Ajustar saldo inicial`,
+    'button',
+    true,
+    false,
+    onPress,
+  )
+  return (
+    <View ref={viewRef} gestureRecognizers={gestureRecognizers} isUserInteractionEnabled>
+      <View layout={{ alignItems: 'center', gap: spacing.xs, paddingTop: spacing.sm }}>
+        <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
+          <Text {...typography.labelLg} color={colors.onSurfaceVariant}>
+            Dinero en tus cuentas
+          </Text>
+          <Icon
+            name="edit"
+            layout={{ width: 14, height: 14 }}
+            style={{ tintColor: colors.primary }}
+          />
+        </View>
+        <Text
+          {...(length > 15
+            ? typography.headlineLg
+            : length > 12
+              ? typography.displayLgMobile
+              : length > 10
+                ? typography.displayLg
+                : typography.displayXl)}
+          color={totalLiquidity < 0 ? colors.error : colors.onSurface}
+          font={fonts.tabularBold}
+          numberOfLines={1}
+          textAlign="center"
+        >
+          {amount}
+        </Text>
+      </View>
+    </View>
+  )
+}
+
+function ControlRow({
+  remaining,
+  subscriptions,
+  over,
+  onPress,
+}: {
+  remaining: string
+  subscriptions: string
+  over: number
+  onPress: () => void
+}) {
+  const { colors, spacing, typography } = useTheme()
+  const { viewRef, gestureRecognizers } = usePressFeedback({ onPress })
+  const warning =
+    over > 0 ? `${over} sobre${over === 1 ? '' : 's'} excedido${over === 1 ? '' : 's'}` : undefined
+  useAccessibility(
+    viewRef,
+    ['Configurar sobres y suscripciones', remaining, subscriptions, warning]
+      .filter(Boolean)
+      .join('. '),
     'button',
     true,
     false,
@@ -381,34 +408,35 @@ function LiquidityHero({
       ref={viewRef}
       gestureRecognizers={gestureRecognizers}
       isUserInteractionEnabled
-      layout={{ gap: spacing.xxs, paddingTop: spacing.sm, paddingBottom: spacing.sm }}
+      layout={{
+        flexDirection: 'row',
+        gap: spacing.md,
+        alignItems: 'center',
+        paddingVertical: spacing.md,
+      }}
     >
-      <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
-        <Text
-          color={colors.onSurfaceVariant}
-          fontSize={typography.labelMd.fontSize}
-          lineHeight={typography.labelMd.lineHeight}
-          fontWeight={typography.labelMd.fontWeight}
-          numberOfLines={1}
-        >
-          Liquidez total
+      <IconTile icon="chart" />
+      <View layout={{ flex: 1, gap: spacing.xxs }}>
+        <Text {...typography.titleLg} color={colors.onSurface}>
+          Sobres y suscripciones
         </Text>
-        <Icon
-          name="edit"
-          resizeMode="contain"
-          layout={{ width: 14, height: 14 }}
-          style={{ tintColor: colors.primary }}
-        />
+        <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+          {remaining}
+        </Text>
+        <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+          {subscriptions}
+        </Text>
+        {warning ? (
+          <Text {...typography.labelMd} color={colors.error}>
+            {warning}
+          </Text>
+        ) : null}
       </View>
-      <Text
-        color={totalLiquidity < 0 ? colors.error : colors.onSurface}
-        font={fonts.tabularBold}
-        fontSize={typography.displayLg.fontSize}
-        lineHeight={typography.displayLg.lineHeight}
-        numberOfLines={1}
-      >
-        {formatCOP(totalLiquidity)}
-      </Text>
+      <Icon
+        name="arrow"
+        layout={{ width: 16, height: 16 }}
+        style={{ tintColor: colors.onSurfaceVariant }}
+      />
     </View>
   )
 }
@@ -432,8 +460,10 @@ function MovimientosYBolsillosScreenContent({
   const { patterns, suggestions, draftFor, snooze, dismiss } = useRecurrence({
     enabled: screenFocused,
   })
-  const { colors, radii, spacing, typography } = useTheme()
+  const { colors, spacing, typography } = useTheme()
+  const inset = spacing.lg + spacing.xs
   const insets = useSafeAreaInsets()
+  const header = useScrollingHeader()
 
   const [ruleFilter, setRuleFilter] = useState<RuleFilter>('all')
   const [recurrenceExpanded, setRecurrenceExpanded] = useState(false)
@@ -457,15 +487,13 @@ function MovimientosYBolsillosScreenContent({
         data: { key: 'rulesFilteredEmpty' },
       })
     } else {
-      filteredRules.forEach((rule, index) => {
+      filteredRules.forEach((rule) => {
         items.push({
           type: 'rule',
           key: `rule-${rule.id}`,
           data: {
             rule,
             pocketLabel: pocketName(state, rule.pocketId),
-            isFirst: index === 0,
-            isLast: index === filteredRules.length - 1,
           },
         })
       })
@@ -485,9 +513,7 @@ function MovimientosYBolsillosScreenContent({
         rule: (oldItem, newItem) =>
           oldItem.data === newItem.data ||
           (oldItem.data.rule === newItem.data.rule &&
-            oldItem.data.pocketLabel === newItem.data.pocketLabel &&
-            oldItem.data.isFirst === newItem.data.isFirst &&
-            oldItem.data.isLast === newItem.data.isLast),
+            oldItem.data.pocketLabel === newItem.data.pocketLabel),
       },
     }),
   )
@@ -554,129 +580,113 @@ function MovimientosYBolsillosScreenContent({
     [rootNavigation],
   )
 
+  const openControl = () => navigation.navigate('ControlSheet')
   const renderers: ListRenderers<MovementListTypes> = {
     section: ({ item }) => {
       switch (item.data.key) {
         case 'bolsillos':
           return (
-            <View layout={{ gap: spacing.md, paddingBottom: spacing.lg }}>
+            <View
+              layout={{
+                gap: spacing.lg,
+                paddingTop: getFloatingHeaderContentOffset(insets.top),
+                paddingHorizontal: inset,
+                paddingBottom: spacing.md,
+              }}
+              style={{ background: colors.primaryContainer }}
+            >
               <LiquidityHero totalLiquidity={totalLiquidity} onPress={openSaldoInicial} />
-
-              <View
-                layout={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: spacing.md,
-                }}
-              >
-                <Text
-                  color={colors.onSurface}
-                  fontSize={typography.headlineMd.fontSize}
-                  lineHeight={typography.headlineMd.lineHeight}
-                  fontWeight={typography.headlineMd.fontWeight}
-                  numberOfLines={1}
-                >
-                  Bolsillos
-                </Text>
-
-                <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
-                  <Button
-                    title="Nuevo"
-                    variant="secondary"
-                    size="sm"
-                    leftIcon={
-                      <Icon
-                        name="plus"
-                        layout={{ width: 14, height: 14 }}
-                        style={{ tintColor: colors.onSurface }}
-                      />
-                    }
-                    onPress={createPocket}
-                  />
-                  <Button
-                    title="Transferir"
-                    variant="primary"
-                    size="sm"
-                    leftIcon={
-                      <Icon
-                        name="arrow"
-                        layout={{ width: 14, height: 14 }}
-                        style={{ tintColor: colors.onPrimary }}
-                      />
-                    }
-                    onPress={() => rootNavigation.navigate('TransferirBolsillosSheet')}
-                  />
-                </View>
+              <View layout={{ flexDirection: 'row', gap: spacing.md }}>
+                <Button
+                  title="Transferir"
+                  layout={{
+                    flex: 1,
+                    minHeight: POCKET_ACTION_HEIGHT,
+                    paddingHorizontal: spacing.sm,
+                  }}
+                  leftIcon={
+                    <Icon
+                      name="movements"
+                      layout={{ width: 18, height: 18 }}
+                      style={{ tintColor: colors.onPrimary }}
+                    />
+                  }
+                  onPress={() => rootNavigation.navigate('TransferirBolsillosSheet')}
+                />
+                <Button
+                  title="Bolsillo"
+                  accessibilityLabel="Nuevo bolsillo"
+                  variant="tonal"
+                  layout={{
+                    flex: 1,
+                    minHeight: POCKET_ACTION_HEIGHT,
+                    paddingHorizontal: spacing.sm,
+                  }}
+                  style={{ background: colors.secondaryContainer }}
+                  leftIcon={
+                    <Icon
+                      name="plus"
+                      layout={{ width: 18, height: 18 }}
+                      style={{ tintColor: colors.onPrimaryContainer }}
+                    />
+                  }
+                  onPress={createPocket}
+                />
               </View>
-
               <PocketCarousel
                 pockets={state.pockets}
                 onSelect={openPocketEditor}
                 onCreate={createPocket}
                 showRate={experience === 'advanced'}
               />
-
-              <PendingTransfersCard
-                transfers={pendingTransfers}
-                onConfirm={confirmPocketTransfer}
-                pocketNameFor={pocketNameFor}
-              />
             </View>
           )
-
         case 'rulesHeader':
           return (
-            <View layout={{ gap: spacing.md, paddingBottom: spacing.md }}>
-              <View
-                layout={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: spacing.md,
-                }}
-              >
-                <Text
-                  color={colors.onSurface}
-                  fontSize={typography.headlineMd.fontSize}
-                  lineHeight={typography.headlineMd.lineHeight}
-                  fontWeight={typography.headlineMd.fontWeight}
-                  numberOfLines={1}
-                >
-                  Ingresos y gastos
-                </Text>
-
-                <Button
-                  title="Nuevo"
-                  variant="primary"
-                  size="sm"
-                  leftIcon={
-                    <Icon
-                      name="plus"
-                      layout={{ width: 14, height: 14 }}
-                      style={{ tintColor: colors.onPrimary }}
-                    />
-                  }
-                  onPress={() => rootNavigation.navigate('MovimientoFormSheet', {})}
-                />
+            <ConnectedSurface backdropColor={colors.primaryContainer}>
+              <View layout={{ gap: spacing.sm, paddingBottom: spacing.sm }}>
+                {pendingTransfers.length > 0 ? (
+                  <PendingTransfersCard
+                    transfers={pendingTransfers}
+                    onConfirm={confirmPocketTransfer}
+                    pocketNameFor={pocketNameFor}
+                  />
+                ) : null}
+                <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+                  <Text {...typography.headlineMd} color={colors.onSurface} layout={{ flex: 1 }}>
+                    Ingresos y gastos
+                  </Text>
+                  <Button
+                    title="Nuevo"
+                    variant="ghost"
+                    accessibilityLabel="Nuevo movimiento"
+                    layout={{ paddingHorizontal: 0, gap: spacing.xs }}
+                    leftIcon={
+                      <Icon
+                        name="plus"
+                        layout={{ width: 16, height: 16 }}
+                        style={{ tintColor: colors.primary }}
+                      />
+                    }
+                    onPress={() => rootNavigation.navigate('MovimientoFormSheet', {})}
+                  />
+                </View>
+                {state.rules.length > 0 ? (
+                  <SegmentedControl<RuleFilter>
+                    options={FILTER_OPTIONS}
+                    value={ruleFilter}
+                    onChange={setRuleFilter}
+                    variant="tonal"
+                    fullWidth
+                  />
+                ) : null}
               </View>
-
-              <PayrollSummaryCard compact />
-
-              {state.rules.length > 0 ? (
-                <SegmentedControl<RuleFilter>
-                  options={FILTER_OPTIONS}
-                  value={ruleFilter}
-                  onChange={setRuleFilter}
-                  fullWidth
-                />
-              ) : null}
-            </View>
+            </ConnectedSurface>
           )
 
         case 'rulesEmpty':
           return (
-            <View layout={{ paddingBottom: spacing.lg }}>
+            <View layout={{ paddingBottom: spacing.lg, paddingHorizontal: inset }}>
               <EmptyStateCard
                 title="Sin movimientos configurados"
                 description="Registra tus ingresos, arriendo, primas semestrales o colchón mensual de gastos variables."
@@ -701,24 +711,16 @@ function MovimientosYBolsillosScreenContent({
 
         case 'rulesFilteredEmpty':
           return (
-            <View layout={{ paddingBottom: spacing.lg }}>
-              <Card variant="low" padding={spacing.lg}>
-                <Text
-                  color={colors.onSurfaceVariant}
-                  fontSize={typography.bodyMd.fontSize}
-                  lineHeight={typography.bodyMd.lineHeight}
-                  fontWeight={typography.bodyMd.fontWeight}
-                  textAlign="center"
-                >
-                  No hay reglas en esta categoría.
-                </Text>
-              </Card>
+            <View layout={{ paddingVertical: spacing.xl, paddingHorizontal: inset }}>
+              <Text {...typography.bodyMd} color={colors.onSurfaceVariant} textAlign="center">
+                No hay movimientos en esta categoría.
+              </Text>
             </View>
           )
 
         case 'suggestions':
           return (
-            <View layout={{ paddingTop: spacing.md, paddingBottom: spacing.lg }}>
+            <View layout={{ paddingVertical: spacing.md, paddingHorizontal: inset }}>
               <View layout={{ gap: spacing.sm }}>
                 <Card variant="low" padding={0}>
                   <Button
@@ -790,178 +792,71 @@ function MovimientosYBolsillosScreenContent({
             </View>
           )
 
-        case 'control':
+        case 'control': {
+          const remaining =
+            budgets.length === 0
+              ? 'Define cuánto gastar por categoría'
+              : `${formatCOP(budgetOverview.totalRemaining)} disponibles de ${formatCOP(budgetOverview.totalLimit)}`
+          const over = budgetOverview.overCount
+          const subscriptionsSummary = subscriptions.length
+            ? `${subscriptions.length} suscripci${subscriptions.length === 1 ? 'ón' : 'ones'} · ${formatCOP(monthlySubscriptions)}/mes`
+            : 'Sin suscripciones detectadas'
           return (
-            <View layout={{ gap: spacing.md, paddingBottom: spacing.lg }}>
-              <Text
-                color={colors.onSurface}
-                fontSize={typography.headlineMd.fontSize}
-                lineHeight={typography.headlineMd.lineHeight}
-                fontWeight={typography.headlineMd.fontWeight}
-                numberOfLines={1}
-              >
-                Control
+            <View layout={{ gap: spacing.sm, paddingTop: spacing.xl, paddingHorizontal: inset }}>
+              <Text color={colors.onSurface} {...typography.headlineMd}>
+                Control de gastos
               </Text>
-              <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.md }}>
-                <View
-                  layout={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: spacing.sm,
-                  }}
-                >
-                  <View layout={{ flex: 1, gap: spacing.xxs }}>
-                    <Text
-                      color={colors.onSurface}
-                      fontSize={typography.titleMd.fontSize}
-                      lineHeight={typography.titleMd.lineHeight}
-                      fontWeight={typography.titleMd.fontWeight}
-                      numberOfLines={1}
-                    >
-                      Sobres
-                    </Text>
-                    <Text
-                      color={colors.onSurfaceVariant}
-                      fontSize={typography.bodySm.fontSize}
-                      lineHeight={typography.bodySm.lineHeight}
-                      numberOfLines={2}
-                    >
-                      {budgets.length === 0
-                        ? 'Configura cuánto puedes gastar por categoría.'
-                        : `${formatCOP(budgetOverview.totalRemaining)} disponibles de ${formatCOP(budgetOverview.totalLimit)}`}
-                    </Text>
-                  </View>
-                  {budgets.length > 0 ? (
-                    <Badge
-                      label={`${budgetOverview.overCount} excedido${budgetOverview.overCount === 1 ? '' : 's'}`}
-                      tone={budgetOverview.overCount > 0 ? 'error' : 'primary'}
-                      size="sm"
-                    />
-                  ) : null}
-                </View>
-
-                <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
-
-                <View layout={{ flex: 1, gap: spacing.xxs }}>
-                  <Text
-                    color={colors.onSurface}
-                    fontSize={typography.titleMd.fontSize}
-                    lineHeight={typography.titleMd.lineHeight}
-                    fontWeight={typography.titleMd.fontWeight}
-                    numberOfLines={1}
-                  >
-                    Suscripciones
-                  </Text>
-                  <Text
-                    color={colors.onSurfaceVariant}
-                    fontSize={typography.bodySm.fontSize}
-                    lineHeight={typography.bodySm.lineHeight}
-                    numberOfLines={2}
-                  >
-                    {subscriptions.length === 0
-                      ? 'Aún no detectamos cobros recurrentes.'
-                      : `${subscriptions.length} detectada${subscriptions.length === 1 ? '' : 's'} · ${formatCOP(monthlySubscriptions)}/mes`}
-                  </Text>
-                </View>
-
-                <Button
-                  title="Configurar sobres y suscripciones"
-                  variant="secondary"
-                  size="sm"
-                  onPress={() => navigation.navigate('ControlSheet')}
-                />
-              </Card>
+              <ControlRow
+                remaining={remaining}
+                subscriptions={subscriptionsSummary}
+                over={over}
+                onPress={openControl}
+              />
+              <AssistantLink query="expenses" />
             </View>
           )
-
+        }
         case 'capture':
           return (
-            <CaptureSection
-              receiptOpenCount={receiptOpenCount}
-              inboxPendingCount={pendingCount}
-              onOpenComprobantes={openComprobantes}
-              onOpenAnalizarMensaje={openAnalizarMensaje}
-              onOpenBandeja={openBandeja}
-            />
+            <View layout={{ paddingHorizontal: inset, gap: spacing.lg }}>
+              <CaptureSection
+                receiptOpenCount={receiptOpenCount}
+                inboxPendingCount={pendingCount}
+                onOpenComprobantes={openComprobantes}
+                onOpenAnalizarMensaje={openAnalizarMensaje}
+                onOpenBandeja={openBandeja}
+              />
+              <PayrollSummaryCard compact />
+            </View>
           )
 
         default:
           return null
       }
     },
-    rule: ({ item }) => {
-      const maskedCorners: Array<'topLeft' | 'topRight' | 'bottomLeft' | 'bottomRight'> =
-        item.data.isFirst && item.data.isLast
-          ? ['topLeft', 'topRight', 'bottomLeft', 'bottomRight']
-          : item.data.isFirst
-            ? ['topLeft', 'topRight']
-            : item.data.isLast
-              ? ['bottomLeft', 'bottomRight']
-              : []
-      return (
-        <View
-          layout={{
-            paddingBottom: item.data.isLast && suggestions.length === 0 ? spacing.lg : 0,
-          }}
-        >
-          <View
-            layout={{ overflow: 'hidden' }}
-            style={{
-              background: colors.surface,
-              cornerRadius: radii.lg,
-              maskedCorners,
-            }}
-          >
-            <RuleRow
-              rule={item.data.rule}
-              pocketLabel={item.data.pocketLabel}
-              isLast={item.data.isLast}
-              onOpen={openRuleDetail}
-            />
-            {/* Borde real: sigue el arco exterior; en las uniones se extiende
-                fuera del contenedor y overflow hidden lo recorta. */}
-            <View
-              isUserInteractionEnabled={false}
-              layout={{
-                position: 'absolute',
-                left: 0,
-                right: 0,
-                top: item.data.isFirst ? 0 : -radii.lg,
-                bottom: item.data.isLast ? 0 : -radii.lg,
-                ...hairlineBorderLayout(1),
-              }}
-              style={{
-                cornerRadius: radii.lg,
-                maskedCorners,
-                ...hairlineBorderStyle(colors, colors.outlineVariant),
-              }}
-            />
-          </View>
-        </View>
-      )
-    },
+    rule: ({ item }) => (
+      <RuleRow rule={item.data.rule} pocketLabel={item.data.pocketLabel} onOpen={openRuleDetail} />
+    ),
   }
 
   return (
-    <View layout={{ flex: 1 }} style={{ background: colors.background }}>
+    <View layout={{ flex: 1 }} style={{ background: colors.surface }}>
       <List
+        onScroll={header.onScroll}
         dataSource={dataSource}
         renderers={renderers}
-        estimatedItemSize={420}
+        estimatedItemSize={96}
         showsVerticalScrollIndicator={false}
         contentPadding={{
-          top: getFloatingHeaderContentOffset(insets.top),
-          bottom: getFloatingBottomContentOffset(insets.bottom) + QUICK_ADD_CONTENT_INSET,
-          left: spacing.pageMargin,
-          right: spacing.pageMargin,
+          top: 0,
+          bottom: getFloatingBottomContentOffset(insets.bottom),
+          left: 0,
+          right: 0,
         }}
         layout={{ flex: 1 }}
       />
 
-      <QuickAddFab />
-
-      <FloatingHeader title="Plata" />
+      <FloatingHeader title="Plata" scroll={header} />
     </View>
   )
 }

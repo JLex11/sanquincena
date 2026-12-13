@@ -81,7 +81,7 @@ export function PayrollSummaryCard({ compact = false }: { compact?: boolean }) {
         >
           {view.hasDetectedSalary
             ? `Detectamos un salario de ${formatCOP(view.detectedMonthly)}/mes. Estimamos prima, cesantías, intereses y vacaciones sin volver a pedirte el dato.`
-            : 'Registra tu salario en Movimientos o escríbelo una vez para estimar prima, cesantías, intereses y vacaciones.'}
+            : 'Registra tu salario en Plata → Ingresos y gastos o escríbelo aquí para estimar prima, cesantías, intereses y vacaciones.'}
         </Text>
         <Button
           title={view.hasDetectedSalary ? 'Calcular prestaciones' : 'Configurar prestaciones'}

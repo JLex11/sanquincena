@@ -20,7 +20,7 @@ export interface AnswerCardProps extends AnswerHandlers {
   todayISO?: string
 }
 
-/** Pure presentational card for every ChatAnswer kind. */
+/** The conversation owns the surface and page margins for every answer. */
 export function AnswerCard({
   answer,
   onSuggestion,

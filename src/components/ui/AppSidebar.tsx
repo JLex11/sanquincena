@@ -35,8 +35,8 @@ import { registerSidebarBackHandlers, setSidebarBackEnabled } from '../../native
 import {
   SIDEBAR_DESTINATIONS,
   SIDEBAR_GESTURE_ROUTES,
-  SIDEBAR_PAGE_DESTINATIONS,
-  SIDEBAR_TAB_DESTINATIONS,
+  SIDEBAR_GROUPS,
+  SIDEBAR_PROFILE,
   type SidebarDestination,
   type SidebarDestinationTarget,
   tabForRoute,
@@ -46,7 +46,7 @@ import {
   isPeerPageRoute,
   markExplicitSubPageNavigation,
   shouldResetTabToHome,
-  TAB_HOME_ROUTES,
+  tabHomeTarget,
 } from '../../navigation/tabReset'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
 import {
@@ -68,6 +68,7 @@ import {
   type SidebarSummaryInputs,
 } from '../../state/sidebarSummary'
 import { spacing as spacingScale, useTheme } from '../../theme/tokens'
+import { Badge } from './Badge'
 import {
   isInSidebarGestureExclusion,
   movimientosCarouselExclusionBottom,
@@ -151,7 +152,7 @@ interface AppSidebarProviderProps {
 /**
  * Owns the page sidebar shown above the tabs: panel, backdrop and the
  * swipe-right-to-open gesture. `FloatingHeader` screens report focus here so
- * the gesture only arms on tab roots and their `FloatingHeader` sub-pages;
+ * the gesture only arms on tab roots;
  * detail screens keep the native back gesture untouched.
  */
 export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
@@ -416,14 +417,7 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
       if (!shouldResetTabToHome(previousRoute, routeName, explicit)) return
       const focusedTab = tabForRoute(routeName)
       if (!focusedTab) return
-      const navigateNested = navigation.navigate as unknown as (
-        name: string,
-        params?: unknown,
-      ) => void
-      navigateNested('MainTabs', {
-        screen: focusedTab,
-        params: { screen: TAB_HOME_ROUTES[focusedTab] },
-      })
+      navigation.navigate('MainTabs', tabHomeTarget(focusedTab))
     },
     [navigation],
   )
@@ -436,48 +430,62 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
     [open, openSidebar, closeSidebar, reportFocusedRoute, reportBlurredRoute],
   )
 
-  const navigateTo = useCallback(
-    (destination: SidebarDestination) => {
+  const openTarget = useCallback(
+    (target: SidebarDestinationTarget) => {
       if (Date.now() - lastDragEndAtRef.current < 350) return
       pendingRef.current = () => {
-        // Nested navigation has no typed params (MainTabs is `undefined` in
-        // RootStackParamList); same cast ReminderSync and HoyScreen use.
-        const navigateNested = navigation.navigate as unknown as (
-          name: string,
-          params?: unknown,
-        ) => void
-        switch (destination.target.kind) {
+        switch (target.kind) {
           case 'tab':
-            // Land on the tab home: a bare tab switch preserves the
-            // stack top (a sidebar sub-page would "redirect" back to it).
-            navigateNested('MainTabs', {
-              screen: destination.target.tab,
-              params: { screen: destination.activeRoute },
-            })
+            navigation.navigate('MainTabs', tabHomeTarget(target.tab))
             break
-          case 'nested':
+          case 'closing': {
+            const closing = {
+              screen: 'HoyTab' as const,
+              params: {
+                screen: 'CierreQuincenaSheet',
+                initial: false,
+                params: { periodKey: target.periodKey },
+              },
+            }
+            navigation.navigate('MainTabs', closing)
+            break
+          }
+          case 'movement':
+          case 'nested': {
             markExplicitSubPageNavigation()
-            navigateNested('MainTabs', {
-              screen: destination.target.tab,
-              params: { screen: destination.target.screen },
-            })
+            const nested =
+              target.kind === 'movement'
+                ? {
+                    screen: 'PlanTab' as const,
+                    params: {
+                      screen: 'MovimientoDetalle',
+                      initial: false,
+                      params: { occurrenceKey: target.key },
+                    },
+                  }
+                : {
+                    screen: target.tab,
+                    params: {
+                      screen: target.screen,
+                      initial: false,
+                      pop: true,
+                      params:
+                        target.screen === 'LineaTemporalHome'
+                          ? { ...target.params, linkId: `sidebar-${Date.now()}` }
+                          : undefined,
+                    },
+                  }
+            navigation.navigate('MainTabs', nested)
             break
+          }
           case 'root':
-            navigation.navigate(destination.target.route)
+            navigation.navigate(target.route)
             break
         }
       }
       setOpen(false)
     },
     [navigation],
-  )
-
-  const openTarget = useCallback(
-    (target: SidebarDestinationTarget) => {
-      const destination = destinationForTarget(target)
-      if (destination !== undefined) navigateTo(destination)
-    },
-    [navigateTo],
   )
 
   // Keep the surface mounted while it animates out, then unmount it (and run
@@ -702,7 +710,7 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
       setSidebarBackEnabled(false)
       registerSidebarBackHandlers(null)
     }
-  }, [applySidebarCloseProgress, springSidebarBack, stopSurfaceAnimators, closeSidebar])
+  }, [applySidebarCloseProgress, springSidebarBack, stopSurfaceAnimators, closeSidebar, closeRamp])
 
   useEffect(() => {
     setSidebarBackEnabled(open)
@@ -963,10 +971,9 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
     stopSurfaceAnimators,
   ])
 
-  const activeTab = tabForRoute(activeRoute)
-  const activePage = SIDEBAR_PAGE_DESTINATIONS.some(
-    (destination) => destination.activeRoute === activeRoute,
-  )
+  const summary = mounted ? getSidebarSummary() : null
+  const pending =
+    summary?.pendingItems.filter((item) => item.kind !== 'inbox' && item.kind !== 'receipts') ?? []
 
   return (
     <AppSidebarContext.Provider value={contextValue}>
@@ -1037,49 +1044,42 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
             <ScrollViewContent
               key={contentEpoch}
               layout={{
-                paddingTop: insets.top + spacing.xl + spacing.xl + spacing.lg,
+                paddingTop: insets.top + spacing.xl,
                 paddingBottom: insets.bottom + spacing.lg,
                 paddingHorizontal: spacing.xs,
-                gap: spacing.sm,
+                gap: spacing.xs,
               }}
             >
-              {SIDEBAR_TAB_DESTINATIONS.map((destination) => (
-                <SidebarRow
-                  key={destination.id}
-                  destination={destination}
-                  selected={activeTab === destination.activeTab}
-                  checked={activeTab === destination.activeTab && !activePage}
-                  onPress={() => navigateTo(destination)}
-                />
+              <SidebarRow
+                destination={SIDEBAR_PROFILE}
+                onPress={() => openTarget(SIDEBAR_PROFILE.target)}
+              />
+              {summary ? <SidebarSummarySection summary={summary} onNavigate={openTarget} /> : null}
+              {SIDEBAR_GROUPS.map((group) => (
+                <View key={group.title}>
+                  <SidebarHeading title={group.title} />
+                  {group.destinations.map((destination) => (
+                    <SidebarRow
+                      key={destination.id}
+                      destination={destination}
+                      count={
+                        destination.id === 'inbox'
+                          ? summaryInputsRef.current?.inboxPendingCount
+                          : destination.id === 'receipts'
+                            ? summaryInputsRef.current?.receiptsOpenCount
+                            : undefined
+                      }
+                      onPress={() => openTarget(destination.target)}
+                    />
+                  ))}
+                </View>
               ))}
-              {/* Mounted only while the panel is up (drag, open or exiting):
-                  parked warm, the section must not subscribe or derive. */}
-              {mounted ? (
-                <SidebarSummarySection getSummary={getSidebarSummary} onNavigate={openTarget} />
-              ) : null}
-              <View
-                layout={{
-                  paddingLeft: SIDEBAR_ROW_INSET,
-                  paddingRight: spacing.lg,
-                  paddingTop: spacing.xl,
-                }}
-              >
-                <Text
-                  color={colors.onSurfaceVariant}
-                  fontSize={typography.labelMd.fontSize}
-                  lineHeight={typography.labelMd.lineHeight}
-                  fontWeight={typography.labelMd.fontWeight}
-                >
-                  Páginas
-                </Text>
-              </View>
-              {SIDEBAR_PAGE_DESTINATIONS.map((destination) => (
-                <SidebarRow
-                  key={destination.id}
-                  destination={destination}
-                  selected={activeRoute === destination.activeRoute}
-                  checked={activeRoute === destination.activeRoute}
-                  onPress={() => navigateTo(destination)}
+              {pending.length > 0 ? <SidebarHeading title="Pendientes" /> : null}
+              {pending.map((item) => (
+                <SidebarPendingRow
+                  key={item.id}
+                  item={item}
+                  onPress={() => openTarget(item.target)}
                 />
               ))}
             </ScrollViewContent>
@@ -1128,51 +1128,34 @@ function SidebarSummaryBridge({
   return null
 }
 
-/** Resolves a summary target to an existing sidebar destination when one matches. */
-function destinationForTarget(target: SidebarDestinationTarget): SidebarDestination | undefined {
-  switch (target.kind) {
-    case 'tab':
-      return SIDEBAR_DESTINATIONS.find(
-        (destination) => destination.target.kind === 'tab' && destination.target.tab === target.tab,
-      )
-    case 'nested':
-      return SIDEBAR_DESTINATIONS.find((destination) => destination.activeRoute === target.screen)
-    case 'root':
-      return (
-        SIDEBAR_DESTINATIONS.find((destination) => destination.activeRoute === target.route) ?? {
-          id: 'inbox',
-          label: 'Bandeja',
-          icon: 'movements',
-          target,
-          activeRoute: target.route,
-          activeTab: 'PlataTab',
-        }
-      )
-  }
+function SidebarHeading({ title }: { title: string }) {
+  const { colors, spacing, typography } = useTheme()
+  return (
+    <View
+      layout={{
+        marginHorizontal: SIDEBAR_ROW_INSET,
+        marginTop: spacing.md,
+        gap: spacing.md,
+        paddingBottom: spacing.xs,
+      }}
+    >
+      <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+      <Text {...typography.labelMd} color={colors.onSurfaceVariant}>
+        {title}
+      </Text>
+    </View>
+  )
 }
 
-/**
- * Summary lines and actionable pending rows at the foot of the panel. The
- * provider mounts this only while the panel is up (`mounted`), so parked
- * warm it neither subscribes nor derives; while up it reads the provider
- * cache (`resolveSidebarSummary`), which rebuilds only when an input
- * identity changed. It deliberately does not subscribe itself: freshness
- * at open comes from the bridge ref, and the content remounts per open.
- * Resumen rows share the destination rows' icon column and rhythm; the
- * spend line carries the hierarchy (semibold, state tint) and the rest
- * stay secondary metadata.
- */
 function SidebarSummarySection({
-  getSummary,
+  summary,
   onNavigate,
 }: {
-  getSummary: () => SidebarSummary | null
+  summary: SidebarSummary
   onNavigate: (target: SidebarDestinationTarget) => void
 }) {
-  const { colors, spacing, typography } = useTheme()
-  const summary = getSummary()
-  if (summary === null) return null
-  const { safe, nextCommitment: next, payday, pendingItems } = summary
+  const { colors } = useTheme()
+  const { safe, nextCommitment: next, payday } = summary
   const paydayAmount = payday.amount > 0 ? ` · ${formatCOP(payday.amount)}` : ''
   const lines: {
     id: 'spend' | 'next' | 'payday'
@@ -1192,7 +1175,7 @@ function SidebarSummarySection({
     lines.push({
       id: 'next',
       text: `Próximo: ${next.title} · ${formatCOP(next.amount)} · ${formatSpanishDate(next.dateISO, 'short')}`,
-      target: { kind: 'nested', tab: 'PlanTab', screen: 'LineaTemporalHome' },
+      target: { kind: 'movement', key: next.key },
     })
   }
   lines.push({
@@ -1210,23 +1193,7 @@ function SidebarSummarySection({
         ? colors.warning
         : colors.primary
   return (
-    <View layout={{ gap: spacing.sm }}>
-      <View
-        layout={{
-          paddingLeft: SIDEBAR_ROW_INSET,
-          paddingRight: spacing.lg,
-          paddingTop: spacing.xl,
-        }}
-      >
-        <Text
-          color={colors.onSurfaceVariant}
-          fontSize={typography.labelMd.fontSize}
-          lineHeight={typography.labelMd.lineHeight}
-          fontWeight={typography.labelMd.fontWeight}
-        >
-          Resumen
-        </Text>
-      </View>
+    <View>
       {lines.map((line) => (
         <SidebarResumenRow
           key={line.id}
@@ -1238,29 +1205,6 @@ function SidebarSummarySection({
           onPress={() => onNavigate(line.target)}
         />
       ))}
-      {pendingItems.length > 0 ? (
-        <View layout={{ gap: spacing.sm }}>
-          <View
-            layout={{
-              paddingLeft: SIDEBAR_ROW_INSET,
-              paddingRight: spacing.lg,
-              paddingTop: spacing.xl,
-            }}
-          >
-            <Text
-              color={colors.onSurfaceVariant}
-              fontSize={typography.labelMd.fontSize}
-              lineHeight={typography.labelMd.lineHeight}
-              fontWeight={typography.labelMd.fontWeight}
-            >
-              Pendientes
-            </Text>
-          </View>
-          {pendingItems.map((item) => (
-            <SidebarPendingRow key={item.id} item={item} onPress={() => onNavigate(item.target)} />
-          ))}
-        </View>
-      ) : null}
     </View>
   )
 }
@@ -1290,16 +1234,14 @@ function SidebarResumenRow({
       gestureRecognizers={gestureRecognizers}
       isUserInteractionEnabled
       layout={{
-        alignSelf: 'flex-start',
+        alignSelf: 'stretch',
         flexDirection: 'row',
         alignItems: 'center',
         gap: spacing.lg,
-        minHeight: 48,
+        minHeight: 44,
         paddingLeft: SIDEBAR_ROW_INSET,
-        // Extra right padding widens the touch target well past the text;
-        // the outline debug flag shows how far the row actually reaches.
-        paddingRight: spacing.lg + spacing.xl * 4,
-        paddingVertical: spacing.md,
+        paddingRight: SIDEBAR_ROW_INSET,
+        paddingVertical: spacing.xs,
       }}
     >
       <Icon
@@ -1309,11 +1251,11 @@ function SidebarResumenRow({
         style={{ tintColor: tint }}
       />
       <Text
+        layout={{ flex: 1 }}
         color={alert ? colors.error : emphasis ? colors.onSurface : colors.onSurfaceVariant}
         fontSize={emphasis ? typography.titleMd.fontSize : typography.bodyMd.fontSize}
         lineHeight={emphasis ? typography.titleMd.lineHeight : typography.bodyMd.lineHeight}
         fontWeight={emphasis ? 'semibold' : typography.bodyMd.fontWeight}
-        numberOfLines={2}
       >
         {text}
       </Text>
@@ -1346,7 +1288,7 @@ function SidebarPendingRow({ item, onPress }: { item: SidebarPendingItem; onPres
         gap: spacing.lg,
         minHeight: 56,
         paddingLeft: SIDEBAR_ROW_INSET,
-        paddingRight: spacing.lg + spacing.xl * 4,
+        paddingRight: SIDEBAR_ROW_INSET,
         paddingVertical: spacing.md,
       }}
     >
@@ -1356,13 +1298,12 @@ function SidebarPendingRow({ item, onPress }: { item: SidebarPendingItem; onPres
         layout={{ width: 26, height: 26 }}
         style={{ tintColor: alert ? colors.error : colors.onSurfaceVariant }}
       />
-      <View layout={{ gap: spacing.xs }}>
+      <View layout={{ gap: spacing.xs, flexShrink: 1 }}>
         <Text
           color={alert ? colors.error : colors.onSurface}
           fontSize={typography.bodyMd.fontSize}
           lineHeight={typography.bodyMd.lineHeight}
           fontWeight="semibold"
-          numberOfLines={1}
         >
           {item.title}
         </Text>
@@ -1371,7 +1312,6 @@ function SidebarPendingRow({ item, onPress }: { item: SidebarPendingItem; onPres
           fontSize={typography.bodySm.fontSize}
           lineHeight={typography.bodySm.lineHeight}
           fontWeight={typography.bodySm.fontWeight}
-          numberOfLines={1}
         >
           {item.subtitle}
         </Text>
@@ -1382,14 +1322,11 @@ function SidebarPendingRow({ item, onPress }: { item: SidebarPendingItem; onPres
 
 interface SidebarRowProps {
   destination: SidebarDestination
-  /** Visual highlight (tab context and page can both be highlighted). */
-  selected: boolean
-  /** Accessibility checked state; only one row announces itself selected. */
-  checked: boolean
+  count?: number
   onPress: () => void
 }
 
-function SidebarRow({ destination, selected, checked, onPress }: SidebarRowProps) {
+function SidebarRow({ destination, count = 0, onPress }: SidebarRowProps) {
   const { colors, spacing, typography } = useTheme()
   // The warm panel stays mounted while closed: rows must not be actionable
   // in accessibility traversal until the panel is actually open.
@@ -1400,10 +1337,10 @@ function SidebarRow({ destination, selected, checked, onPress }: SidebarRowProps
   })
   useAccessibility(
     viewRef,
-    `${destination.label}${checked ? ', seleccionado' : ''}`,
+    `${destination.label}${count > 0 ? `, ${count} por revisar` : ''}`,
     'button',
     sidebarOpen,
-    checked,
+    false,
     onPress,
   )
   return (
@@ -1418,27 +1355,35 @@ function SidebarRow({ destination, selected, checked, onPress }: SidebarRowProps
         flexDirection: 'row',
         alignItems: 'center',
         gap: spacing.lg,
-        minHeight: 60,
+        minHeight: 48,
         paddingLeft: SIDEBAR_ROW_INSET,
-        paddingRight: spacing.lg + spacing.xl * 4,
-        paddingVertical: spacing.md,
+        paddingRight: SIDEBAR_ROW_INSET,
+        paddingVertical: spacing.sm,
       }}
     >
       <Icon
         name={destination.icon}
         resizeMode="contain"
         layout={{ width: 26, height: 26 }}
-        style={{ tintColor: selected ? colors.primary : colors.onSurfaceVariant }}
+        style={{ tintColor: colors.primary }}
       />
       <Text
-        color={selected ? colors.primary : colors.onSurface}
+        layout={{ flexShrink: 1 }}
+        color={colors.onSurface}
         fontSize={typography.bodyLg.fontSize}
         lineHeight={typography.bodyLg.lineHeight}
-        fontWeight={selected ? 'semibold' : 'medium'}
-        numberOfLines={1}
+        fontWeight="medium"
       >
         {destination.label}
       </Text>
+      {count > 0 ? (
+        <Badge
+          tone="primary"
+          size="sm"
+          label={String(count)}
+          layout={{ minWidth: 36, alignSelf: 'center', alignItems: 'center', flexShrink: 0 }}
+        />
+      ) : null}
     </View>
   )
 }

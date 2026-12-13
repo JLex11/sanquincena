@@ -175,14 +175,14 @@ export function unavailableIntentCopy(intent: ChatIntent | undefined): {
 } {
   if (intent === 'create_debt') {
     return {
-      title: 'Todavía no puedo crear deudas',
-      body: 'Usa la pestaña Deudas para registrarla.',
+      title: 'Faltan datos de la deuda',
+      body: 'Indica a quién le debes y cuánto, o abre «+» y elige «Nueva deuda».',
     }
   }
   if (intent === 'create_receivable') {
     return {
-      title: 'Todavía no puedo crear cuentas por cobrar',
-      body: 'Usa Deudas → Por cobrar para registrarla.',
+      title: 'Faltan datos de la cuenta por cobrar',
+      body: 'Indica quién te debe y cuánto, o abre «+» y elige «Nueva cuenta por cobrar».',
     }
   }
   if (intent?.startsWith('query_')) {

@@ -24,7 +24,10 @@ import type { VehiclePresetId } from '../domain/vehiclePresets'
 export type PerfilTabId = 'perfil' | 'preferencias' | 'captura'
 
 export type RootStackParamList = {
-  MainTabs: undefined
+  MainTabs:
+    | { screen: keyof RootTabParamList }
+    | { screen: 'AsistenteTab'; params: { screen: 'Asistente'; params: AssistantQueryLink } }
+    | undefined
   Onboarding: undefined
   MetaFormSheet:
     | {
@@ -32,7 +35,15 @@ export type RootStackParamList = {
         prefill?: { title?: string; targetAmount?: number; targetDateISO?: string }
       }
     | undefined
-  PlanPrimaSheet: { amount?: number } | undefined
+  PlanPrimaSheet:
+    | {
+        amount?: number
+        debtId?: string
+        debtAmount?: number
+        goalId?: string
+        goalAmount?: number
+      }
+    | undefined
   MarcarPagoSheet: {
     occurrenceKey: string
     fallbackTitle: string
@@ -47,7 +58,6 @@ export type RootStackParamList = {
   AjustarSaldoSheet: undefined
   PerfilConfig: { tab?: PerfilTabId } | undefined
   RespaldoJsonSheet: undefined
-  Asistente: undefined
   AnalizarMensajeSheet: { prefill?: string; inboxItemId?: string } | undefined
   BandejaSheet: undefined
   HistorialAsistenteSheet: {
@@ -85,7 +95,11 @@ export type RootTabParamList = {
   HoyTab: undefined
   PlanTab: undefined
   PlataTab: undefined
+  AsistenteTab: undefined
 }
+
+export type AssistantQueryLink = { prompt: string; linkId: string }
+export type AssistantStackParamList = { Asistente: AssistantQueryLink | undefined }
 
 export type HoyStackParamList = {
   HoyHome: undefined
@@ -174,9 +188,10 @@ export type TimelineFilterParams = {
   linkId?: string
   initialFilter?: 'all' | 'income' | 'expense' | 'pending' | 'yield'
   initialRecordStatus?: 'paid' | 'pending'
+  initialOverdueBeforeISO?: string
   initialMonthKey?: string
   initialCategory?: string
-  initialRange?: { startISO: string; endISO: string }
+  initialRange?: { startISO: string; endISO: string; scheduled?: boolean }
 }
 
 export type TimelineStackParamList = {

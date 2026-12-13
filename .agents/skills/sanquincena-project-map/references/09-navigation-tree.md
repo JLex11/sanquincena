@@ -11,7 +11,8 @@ NavigationContainer
    ├─ MainTabs
    │  ├─ HoyTab    → HoyStack:    HoyHome + ajustes
    │  ├─ PlanTab   → PlanStack:   PlanHome + línea temporal + deudas + metas + escenarios + MiMotoHome (+ MotoFormSheet/MotoGastoSheet) + DeudaPlanSheet/CreditSimulatorSheet
-   │  └─ PlataTab  → PlataStack:  MovimientosHome (cuentas, reglas y captura) + ReglaDetalle, ConfigurarBolsilloSheet, ControlSheet
+   │  ├─ PlataTab  → PlataStack:  MovimientosHome (cuentas, reglas y captura) + ReglaDetalle, ConfigurarBolsilloSheet, ControlSheet
+   │  └─ AsistenteTab → AssistantStack: Asistente
    ├─ PerfilConfig
    ├─ RecordatoriosSheet
    ├─ BancosSheet
@@ -31,7 +32,6 @@ NavigationContainer
    ├─ PlanPrimaSheet
    ├─ MarcarPagoSheet
    ├─ PagoParcialSheet
-   ├─ Asistente
    ├─ HistorialAsistenteSheet
    ├─ AnalizarMensajeSheet
    ├─ BandejaSheet

@@ -109,8 +109,7 @@ export function resolvePayrollSalary(input: {
         inputAmount = profile.manualMonthlySalary ?? 0
         warnings.push({
           code: 'no_salary_source',
-          message:
-            'No encontramos una regla de salario. Escribe el salario mensual o crea una regla de Salario en Movimientos.',
+          message: 'Escribe tu salario mensual o regístralo en Plata → Ingresos y gastos.',
         })
       }
     } else {

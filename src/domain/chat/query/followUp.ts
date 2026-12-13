@@ -6,6 +6,7 @@ import { normalizeText, tokenizeNormalized } from '../normalize'
 import { segmentGluedText } from '../segment'
 import type { CategoryEntity, PocketEntity, TextSpan } from '../types'
 import { parseQueryPeriod } from './period'
+import { parseSavingsQuery, vehicleExpenseName } from './savingsQueries'
 import type { QueryKind, QueryPeriod, QueryScope, QuerySpec } from './types'
 
 const FOLLOW_UP_KINDS: ReadonlySet<QueryKind> = new Set<QueryKind>([
@@ -449,10 +450,50 @@ export function parseFollowUp(
   pockets?: readonly Pocket[],
   options?: ParseFollowUpOptions,
 ): Partial<QuerySpec> | null {
-  if (!FOLLOW_UP_KINDS.has(lastQuery.kind)) return null
-
   const normalized = options?.alreadyNormalized ? text : normalizeFollowUp(text)
   if (normalized === '') return null
+  if (lastQuery.kind === 'goals' || lastQuery.kind === 'vehicle') {
+    const fragment = normalized.replace(/^y /, '')
+    if (lastQuery.kind === 'vehicle') {
+      if (
+        lastQuery.vehicleView?.startsWith('spent_') &&
+        /^(?:el |la |este |esta |en )?(?:mes pasado|mes|semana pasada|semana|quincena pasada|quincena|ayer|hoy)$/.test(
+          fragment,
+        )
+      ) {
+        const period = parseQueryPeriod(fragment, todayISO, 'current', true)
+        if (period) return { vehicleView: 'spent_period', period }
+      }
+      // Preserve the question when switching documents, never swallow a new transaction.
+      const expense = vehicleExpenseName(fragment)
+      if (
+        expense &&
+        /^(?:el |la |las |los |para el |para la |del |de la )?(?:soat|tecno|(?:tecno|tecnico) ?mecanica|impuesto(?: vehicular)?|seguro|gasolina|parqueadero|mantenimiento|cambio de aceite|llantas|kit de arrastre|frenos)$/.test(
+          fragment,
+        )
+      )
+        return { vehicleExpense: expense }
+      if (
+        /^(?:cuando vence|cuanto (?:me falta|llevo|tengo ahorrado|debo apartar|debo aportar|he ahorrado)|por cobro)$/.test(
+          fragment,
+        )
+      ) {
+        const view = parseSavingsQuery(`${fragment} para mi moto`, todayISO)?.vehicleView
+        if (view) return { vehicleView: view, period: undefined }
+      }
+    } else {
+      if (
+        /^(?:cuanto (?:me falta|llevo|tengo ahorrado|debo apartar|debo aportar|he ahorrado)|por cobro|como (?:la )?(?:alcanzo|logro|cumplo) antes|un cobro antes)$/.test(
+          fragment,
+        )
+      ) {
+        const view = parseSavingsQuery(`${fragment} para mi meta`, todayISO)?.goalView
+        if (view) return { goalView: view }
+      }
+    }
+    return null
+  }
+  if (!FOLLOW_UP_KINDS.has(lastQuery.kind)) return null
   const normalizedTokens = tokenizeNormalized(normalized)
   if (parseAmounts(normalized).length > 0) return null
   if (hasRegistrationVerb(normalized, normalizedTokens)) return null

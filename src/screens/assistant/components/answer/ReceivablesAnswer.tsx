@@ -1,12 +1,13 @@
 import { Text, View, type ViewRef } from 'nitro-ui-renderer'
 import { memo, useRef, useState } from 'react'
-import { Button, Card } from '../../../../components/ui'
+import { Button } from '../../../../components/ui'
+import { IconTile } from '../../../../components/ui/TabSurface'
 import { useAccessibility } from '../../../../components/ui/useAccessibility'
 import type { AnswerReceivableRow, ChatAnswer } from '../../../../domain/chat/query/types'
 import { formatCOP, formatSpanishDate } from '../../../../domain/format'
 import { useTheme } from '../../../../theme/tokens'
 import { EVENT_PREVIEW_COUNT } from './answerLabels'
-import { AnswerDivider, MetaChip } from './answerParts'
+import { AnswerAmount, AnswerDivider, MetaChip } from './answerParts'
 import type { AnswerCollectReceivableHandler } from './types'
 
 type ReceivablesAnswerData = Extract<ChatAnswer, { kind: 'receivables' }>
@@ -47,6 +48,7 @@ const ReceivableRow = memo(function ReceivableRow({
         paddingVertical: spacing.xs,
       }}
     >
+      <IconTile icon="receivable" />
       <View layout={{ flex: 1, gap: spacing.xxs }}>
         <Text
           color={colors.onSurface}
@@ -95,7 +97,7 @@ const ReceivableRow = memo(function ReceivableRow({
 })
 
 export function ReceivablesAnswer({ answer, onCollectReceivable }: ReceivablesAnswerProps) {
-  const { colors, fonts, spacing, typography } = useTheme()
+  const { colors, spacing, typography } = useTheme()
   const totalRef = useRef<ViewRef | null>(null)
   const [expanded, setExpanded] = useState(false)
   const canCollapse = answer.rows.length > EVENT_PREVIEW_COUNT
@@ -112,7 +114,7 @@ export function ReceivablesAnswer({ answer, onCollectReceivable }: ReceivablesAn
   )
 
   return (
-    <Card variant="surface" layout={{ gap: spacing.md }}>
+    <View layout={{ gap: spacing.md }}>
       <View ref={totalRef} layout={{ gap: spacing.xs }}>
         <View layout={{ flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm }}>
           <View layout={{ flex: 1 }}>
@@ -128,15 +130,7 @@ export function ReceivablesAnswer({ answer, onCollectReceivable }: ReceivablesAn
           </View>
           <MetaChip label={answer.caption} />
         </View>
-        <Text
-          color={colors.onSurface}
-          font={fonts.tabularBold}
-          fontSize={typography.headlineLg.fontSize}
-          lineHeight={typography.headlineLg.lineHeight}
-          numberOfLines={1}
-        >
-          {totalLabel}
-        </Text>
+        <AnswerAmount label={totalLabel} />
       </View>
 
       {visibleRows.length > 0 ? (
@@ -164,6 +158,6 @@ export function ReceivablesAnswer({ answer, onCollectReceivable }: ReceivablesAn
           layout={{ alignSelf: 'flex-start' }}
         />
       ) : null}
-    </Card>
+    </View>
   )
 }

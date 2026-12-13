@@ -48,8 +48,6 @@ function manifest(path: string, data: string) {
 const tmp = mkdtempSync(join(tmpdir(), 'sanquincena-app-icons-'))
 const coin = join(tmp, 'coin.miff')
 const mask = join(tmp, 'mask.miff')
-const paper = 'gradient:#006950-#00382A'
-const night = 'gradient:#172920-#060A09'
 const square = (size: number) => `${size}x${size}`
 let count = 0
 let bytes = 0
@@ -61,14 +59,7 @@ function icon(path: string, size: number, variant: Variant, adaptive = false) {
   const diameter = Math.round(size * (adaptive ? 64 / 108 : 0.86))
   if (!checkOnly) {
     mkdirSync(dirname(path), { recursive: true })
-    const background =
-      variant === 'dark'
-        ? night
-        : variant === 'tinted'
-          ? 'xc:black'
-          : variant === 'foreground' || variant === 'mono'
-            ? 'xc:none'
-            : paper
+    const background = variant === 'foreground' || variant === 'mono' ? 'xc:none' : 'xc:black'
     const artwork = variant === 'mono' || variant === 'tinted' ? mask : coin
     const args = ['-size', square(size), background]
     if (variant !== 'background') {

@@ -10,16 +10,18 @@ import {
   View,
 } from 'nitro-ui-renderer'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Icon } from '../../assets/icons'
 import {
   Badge,
   Button,
-  Card,
   DangerAction,
   ProgressBar,
   SegmentedControl,
+  SheetBackButton,
   TextField,
   ToggleSwitch,
 } from '../../components/ui'
+import { ConnectedSurface } from '../../components/ui/TabSurface'
 import type {
   PerfilTabId,
   RootStackParamList,
@@ -143,7 +145,7 @@ function LocalAssistantSection() {
   }
 
   return (
-    <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.md }}>
+    <View layout={{ gap: spacing.md }}>
       <Text
         color={colors.onSurface}
         fontSize={typography.titleMd.fontSize}
@@ -321,7 +323,7 @@ function LocalAssistantSection() {
           </View>
         ) : null}
       </View>
-    </Card>
+    </View>
   )
 }
 
@@ -333,8 +335,9 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
   const hookNavigation = useNavigation<StackNavigationProp<RootStackParamList, 'PerfilConfig'>>()
   const navigation = propNavigation ?? hookNavigation
   const route = useRoute<ScreenRouteProp<RootStackParamList, 'PerfilConfig'>>()
-  const [tab, setTab] = useState<PerfilTabId>(() => tabFromRouteParam(route.params?.tab))
-  const routeTabParam = route.params?.tab
+  const { recoveryRawJson } = useFinancialFlags()
+  const routeTabParam = route.params?.tab ?? (recoveryRawJson !== undefined ? 'perfil' : undefined)
+  const [tab, setTab] = useState<PerfilTabId>(() => tabFromRouteParam(routeTabParam))
   useEffect(() => {
     setTab(tabFromRouteParam(routeTabParam))
   }, [routeTabParam])
@@ -354,7 +357,6 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
   const state = useFinancialState()
   const preferences = useFinancialPreferences()
   const profileName = useProfileName()
-  const { recoveryRawJson } = useFinancialFlags()
   const {
     setThemeMode,
     setHorizonDays,
@@ -364,7 +366,7 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
     setReminderSettings,
   } = useFinancialActions()
   const reminderPermission = useReminderPermission()
-  const { colors, spacing } = useTheme()
+  const { colors, spacing, radii, typography } = useTheme()
   const insets = useSafeAreaInsets()
   const keyboardInset = useKeyboardInset()
 
@@ -444,41 +446,97 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
     ? `${state.rules.length} regla${state.rules.length === 1 ? '' : 's'} · ${state.debts.length} deuda${state.debts.length === 1 ? '' : 's'}`
     : 'Inicio guiado sin datos personales'
 
+  const [editing, setEditing] = useState(false)
   return (
-    <View layout={{ flex: 1 }} style={{ background: colors.background }}>
+    <View layout={{ flex: 1 }} style={{ background: colors.surface }}>
       <View
         layout={{
+          paddingTop: insets.top + spacing.xs,
           paddingHorizontal: spacing.pageMargin,
-          paddingTop: spacing.lg,
-          paddingBottom: spacing.md,
+          paddingBottom: spacing.lg,
+          gap: spacing.md,
         }}
+        style={{ background: colors.primaryContainer }}
       >
+        <View layout={{ flexDirection: 'row', alignItems: 'center' }}>
+          <SheetBackButton label="Volver" onPress={() => navigation.goBack()} />
+          <Text
+            {...typography.titleLg}
+            color={colors.onSurface}
+            textAlign="center"
+            layout={{ flex: 1 }}
+          >
+            Perfil
+          </Text>
+          <View layout={{ width: 44 }} />
+        </View>
+        <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+          <View
+            layout={{ width: 54, height: 54, alignItems: 'center', justifyContent: 'center' }}
+            style={{ background: colors.surface, cornerRadius: radii.full }}
+          >
+            <Icon
+              name="user"
+              layout={{ width: 26, height: 26 }}
+              style={{ tintColor: colors.primary }}
+            />
+          </View>
+          {editing ? (
+            <TextField
+              layout={{ flex: 1 }}
+              value={profileName}
+              placeholder="Tu nombre o iniciales"
+              accessibilityLabel="Nombre visible opcional"
+              syncFromProp={profileName === ''}
+              onChangeText={setProfileName}
+              inputRef={nameInputRef}
+            />
+          ) : (
+            <View layout={{ flex: 1, gap: spacing.xs }}>
+              <Text {...typography.titleLg} color={colors.onSurface} numberOfLines={1}>
+                {profileName || 'Tu perfil'}
+              </Text>
+              <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+                {statusSummary}
+              </Text>
+            </View>
+          )}
+          <Button
+            variant="ghost"
+            accessibilityLabel={editing ? 'Listo' : 'Editar nombre'}
+            leftIcon={
+              <Icon
+                name={editing ? 'check' : 'edit'}
+                layout={{ width: 20, height: 20 }}
+                style={{ tintColor: colors.primary }}
+              />
+            }
+            onPress={() => {
+              setEditing(!editing)
+              if (!editing) requestAnimationFrame(() => nameInputRef.current?.focus())
+            }}
+          />
+        </View>
+      </View>
+      <ConnectedSurface backdropColor={colors.primaryContainer}>
         <SegmentedControl<PerfilTabId>
+          variant="tonal"
           options={TAB_OPTIONS}
           value={tab}
           onChange={handleTabChange}
           fullWidth
         />
-      </View>
+      </ConnectedSurface>
 
       <PerfilPager
         activeIndex={perfilTabIndex(tab)}
         onIndexChange={(index) => handleTabChange(PERFIL_TABS[index])}
         bottomInset={Math.max(insets.bottom, 20) + keyboardInset + spacing.xl}
         pages={[
-          <PerfilTab
-            key="perfil"
-            profileName={profileName}
-            statusSummary={statusSummary}
-            onChangeName={setProfileName}
-            nameInputRef={nameInputRef}
-            recoveryRawJson={recoveryRawJson}
-            onOpenPrestaciones={() => navigation.navigate('Prestaciones')}
-            onOpenSaldoInicial={() => navigation.navigate('AjustarSaldoSheet')}
-            onOpenRespaldo={() => navigation.navigate('RespaldoJsonSheet')}
-          />,
           <View key="preferencias" layout={{ gap: spacing.lg }}>
             <PreferenciasTab
+              onOpenPrestaciones={() => navigation.navigate('Prestaciones')}
+              onOpenRespaldo={() => navigation.navigate('RespaldoJsonSheet')}
               themeMode={preferences.themeMode}
               onThemeChange={setThemeMode}
               horizonDays={preferences.defaultHorizonDays}
@@ -532,6 +590,12 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
             />
             <LocalAssistantSection />
           </View>,
+          <PerfilTab
+            key="perfil"
+            recoveryRawJson={recoveryRawJson}
+            onOpenSaldoInicial={() => navigation.navigate('AjustarSaldoSheet')}
+            onOpenRespaldo={() => navigation.navigate('RespaldoJsonSheet')}
+          />,
         ]}
       />
     </View>

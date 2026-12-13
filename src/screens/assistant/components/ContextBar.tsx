@@ -19,15 +19,11 @@ export interface ContextBarProps {
 
 type ContextListTypes = { chip: ContextChip }
 
-const FLOATING_CHIP_HEIGHT = 40
+const FLOATING_CHIP_HEIGHT = 44
 const FLOATING_RAIL_HEIGHT = 44
 
-/**
- * Floating horizontal suggestion pills above the composer while the input is empty.
- * Uses `FloatingPill` so pills float over the edge-to-edge conversation without a solid box.
- */
 export function ContextBar({ chips, onPick }: ContextBarProps) {
-  const { colors, fontScale, spacing, typography } = useTheme()
+  const { colors, fontScale, radii, spacing, typography } = useTheme()
   const [dataSource] = useState(() => createListDataSource<ContextListTypes>())
   const railHeight = Math.ceil(FLOATING_RAIL_HEIGHT * (fontScale > 0 ? fontScale : 1))
 
@@ -52,31 +48,37 @@ export function ContextBar({ chips, onPick }: ContextBarProps) {
         <View
           layout={{ paddingRight: spacing.sm, justifyContent: 'center', alignItems: 'flex-start' }}
         >
-          <FloatingPill
-            onPress={() => onPick(item.data.prompt)}
-            accessibilityLabel={`Usar sugerencia: ${item.data.label}`}
-            layout={{
-              height: FLOATING_CHIP_HEIGHT,
-              paddingHorizontal: spacing.md,
-              justifyContent: 'center',
-              alignItems: 'center',
-            }}
-          >
-            <Text
-              color={colors.primary}
-              fontSize={typography.labelLg.fontSize}
-              lineHeight={typography.labelLg.lineHeight}
-              fontWeight={typography.labelLg.fontWeight}
-              numberOfLines={1}
+          <View style={{ background: colors.primaryContainer, cornerRadius: radii.full }}>
+            <FloatingPill
+              surface={false}
+              shadow={false}
+              onPress={() => onPick(item.data.prompt)}
+              accessibilityLabel={`Usar sugerencia: ${item.data.label}`}
+              layout={{
+                height: FLOATING_CHIP_HEIGHT,
+                paddingHorizontal: spacing.md,
+                justifyContent: 'center',
+                alignItems: 'center',
+              }}
             >
-              {item.data.label}
-            </Text>
-          </FloatingPill>
+              <Text
+                color={colors.primary}
+                fontSize={typography.labelLg.fontSize}
+                lineHeight={typography.labelLg.lineHeight}
+                fontWeight={typography.labelLg.fontWeight}
+                numberOfLines={1}
+              >
+                {item.data.label}
+              </Text>
+            </FloatingPill>
+          </View>
         </View>
       ),
     }),
     [
       colors.primary,
+      colors.primaryContainer,
+      radii.full,
       onPick,
       spacing.md,
       spacing.sm,

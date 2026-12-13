@@ -8,6 +8,7 @@ import { classifyIntent } from './intent'
 import { findPockets, hasAnyPhrase, isStopword, scanCategoryEntities } from './lexicon'
 import { hasWordAt, type NormalizedToken, normalizeText, tokenizeNormalized } from './normalize'
 import { parseQuerySpec } from './query/parseQuery'
+import { parseToolQuery } from './query/toolQuery'
 import { segmentGluedText } from './segment'
 import type {
   AmountEntity,
@@ -428,6 +429,17 @@ export function parseChatMessage(input: string, options: ParseOptions): ParseRes
   }
 
   const rawQuestion = input.trim().endsWith('?') || input.includes('¿') || text.trim().endsWith('?')
+  const tool = parseToolQuery(text, input)
+  if (tool)
+    return {
+      normalized: text,
+      entities,
+      intent: 'query_movements',
+      confidence: 0.95,
+      candidates: [],
+      missing: [],
+      query: tool,
+    }
   const decision = classifyIntent(text, entities, tokens, {
     isQuestion: rawQuestion,
     rawText: input,

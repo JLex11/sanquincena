@@ -225,7 +225,11 @@ export function SegmentedControl<T extends string>({
 
   useLayoutEffect(() => {
     const indicator = indicatorRef.current
-    if (!indicator || indicatorWidth <= 0 || selectedIndex < 0) return
+    if (!indicator || indicatorWidth <= 0 || selectedIndex < 0) {
+      // A custom amount can clear every preset. The next indicator mounts at x=0.
+      placementRef.current = null
+      return
+    }
     const target = selectedIndex * (indicatorWidth + spacing.xs)
     const previous = placementRef.current
     placementRef.current = { width: indicatorWidth, index: selectedIndex }
@@ -272,7 +276,7 @@ export function SegmentedControl<T extends string>({
           ...(fullWidth ? { flex: 1 } : {}),
         }}
       >
-        {sliding && indicatorWidth > 0 ? (
+        {sliding && indicatorWidth > 0 && selectedIndex >= 0 ? (
           <View
             ref={indicatorRef}
             isUserInteractionEnabled={false}

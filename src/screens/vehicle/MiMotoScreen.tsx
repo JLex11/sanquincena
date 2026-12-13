@@ -9,6 +9,7 @@ import {
 } from 'nitro-ui-renderer'
 import { useEffect, useState } from 'react'
 import { Icon } from '../../assets/icons'
+import { AssistantLink } from '../../components/AssistantLink'
 import {
   Button,
   EmptyStateCard,
@@ -17,6 +18,8 @@ import {
   getFloatingBottomContentOffset,
   getFloatingHeaderContentOffset,
   SegmentedControl,
+  SheetBackButton,
+  useScrollingHeader,
 } from '../../components/ui'
 import { vehicleStoredFileNames } from '../../domain/vehicleDocuments'
 import { hapticNotification } from '../../native/haptics'
@@ -44,6 +47,8 @@ export function MiMotoScreen() {
   const [section, setSection] = useState<Section>('ahorro')
   const [confirmArchive, setConfirmArchive] = useState(false)
   const insets = useSafeAreaInsets()
+  const header = useScrollingHeader()
+  const backButton = <SheetBackButton label="Volver" onPress={() => planNavigation.goBack()} />
   const { colors, spacing, radii, typography } = useTheme()
   const photoState = useVehiclePhotoImageState(summary?.vehicle.photoFileName)
   useEffect(() => {
@@ -79,7 +84,7 @@ export function MiMotoScreen() {
             />
           </ScrollViewContent>
         </ScrollView>
-        <FloatingHeader title="Mi moto" />
+        <FloatingHeader title="Mi moto" showSidebarButton={false} leftContent={backButton} />
       </View>
     )
   }
@@ -90,7 +95,12 @@ export function MiMotoScreen() {
   const radius = radii.xl + spacing.xs
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.surface }}>
-      <ScrollView layout={{ flex: 1 }} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        onScroll={header.onScroll}
+        contentInsetAdjustmentBehavior="never"
+        layout={{ flex: 1 }}
+        showsVerticalScrollIndicator={false}
+      >
         <ScrollViewContent layout={{ paddingBottom: contentPadding.paddingBottom }}>
           <View
             layout={{ paddingTop: contentPadding.paddingTop, paddingHorizontal }}
@@ -177,7 +187,10 @@ export function MiMotoScreen() {
           </View>
           <View layout={{ paddingHorizontal }}>
             {section === 'ahorro' ? (
-              <MotoSavingsCards plan={plan} rules={summary.rules} />
+              <>
+                {plan.items.length ? <AssistantLink query="vehicle" /> : null}
+                <MotoSavingsCards plan={plan} rules={summary.rules} />
+              </>
             ) : section === 'gastos' ? (
               <MotoGastos summary={summary} />
             ) : (
@@ -215,7 +228,12 @@ export function MiMotoScreen() {
           </View>
         </ScrollViewContent>
       </ScrollView>
-      <FloatingHeader title="Mi moto" backdropColor={backdropColor} />
+      <FloatingHeader
+        title="Mi moto"
+        scroll={header}
+        showSidebarButton={false}
+        leftContent={backButton}
+      />
     </View>
   )
 }

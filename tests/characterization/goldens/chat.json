@@ -1471,6 +1471,7 @@
         "missing": [],
         "handoff": {
           "intent": "transfer_pockets",
+          "fromAssumed": true,
           "label": "Transferencia $500.000 · Operativa → Remunerado",
           "prefill": { "from": "operating", "to": "remunerated", "amount": 500000 }
         }
@@ -1496,6 +1497,7 @@
           "missing": [],
           "handoff": {
             "intent": "transfer_pockets",
+            "fromAssumed": true,
             "label": "Transferencia $500.000 · Cuenta operativa → Bolsillo remunerado",
             "prefill": { "from": "operating", "to": "remunerated", "amount": 500000 }
           }

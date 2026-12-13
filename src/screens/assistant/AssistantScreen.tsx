@@ -1,5 +1,5 @@
 import { Platform } from 'nitro-ui-core'
-import { useNavigation } from 'nitro-ui-navigation'
+import { useNavigation, useRoute } from 'nitro-ui-navigation'
 import {
   createListDataSource,
   List,
@@ -14,13 +14,17 @@ import {
   type ViewRef,
 } from 'nitro-ui-renderer'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Icon } from '../../assets/icons'
 import {
   Button,
   Card,
   EnteringView,
+  getFloatingBottomContentOffset,
   getFloatingHeaderContentOffset,
   useAppKeyboardInset,
+  useScrollingHeader,
 } from '../../components/ui'
+import { ConnectedSurface } from '../../components/ui/TabSurface'
 import { warmChatEngine } from '../../domain/chat/interpret'
 import type {
   AnswerEvent,
@@ -28,7 +32,10 @@ import type {
   AnswerReceivableRow,
   QueryReferenceKind,
   QuerySpec,
+  ToolReview,
+  ToolTopic,
 } from '../../domain/chat/query/types'
+import type { ChatHistoryEntry } from '../../domain/chat/session'
 import type {
   ChatCandidate,
   ChatHandoff,
@@ -42,7 +49,12 @@ import { computeSafeToSpend } from '../../domain/safeToSpend'
 import type { Debt, PocketId } from '../../domain/types'
 import { hapticSelection } from '../../native/haptics'
 import { markExplicitSubPageNavigation } from '../../navigation/tabReset'
-import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
+import type {
+  AssistantStackParamList,
+  RootStackParamList,
+  ScreenRouteProp,
+  StackNavigationProp,
+} from '../../navigation/types'
 import { afterFirstPaint } from '../../state/afterFirstPaint'
 import {
   useCommitments,
@@ -58,8 +70,11 @@ import { useLocalModel } from '../../state/LocalModelStore'
 import { useReceipts } from '../../state/ReceiptStore'
 import { useTheme } from '../../theme/tokens'
 import { answerFilterToTimelineParams } from './assistantFilterLink'
-import { type ClarifyChipOption, clarifySlotPlaceholder } from './chatSessionCopy'
-import { AssistantGlow } from './components/AssistantGlow'
+import {
+  type ClarifyChipOption,
+  clarifySlotPlaceholder,
+  unavailableIntentCopy,
+} from './chatSessionCopy'
 import { AnswerCard } from './components/answer'
 import { BankMessageCard } from './components/BankMessageCard'
 import { BatchSuggestionCard } from './components/BatchSuggestionCard'
@@ -72,12 +87,12 @@ import {
   buildContextChips,
   buildNextStepChips,
   type ChatCardFlight,
+  type ContextChip,
   findNewSavedRule,
 } from './components/chatLayout'
 import { HandoffCard } from './components/HandoffCard'
 import { IntroCard } from './components/IntroCard'
 import { LiveAnswerPreview } from './components/LiveAnswerPreview'
-import { NextStepBar } from './components/NextStepBar'
 import { NoteCard } from './components/NoteCard'
 import { ReceiptCard } from './components/ReceiptCard'
 import { ReceiptStackCard } from './components/ReceiptStackCard'
@@ -95,7 +110,39 @@ import { buildTriageSnapshot, triageRevisionOf } from './triageSnapshot'
 import { type AssistantTurn, useChatSession } from './useChatSession'
 import { useReceiptAttachments } from './useReceiptAttachments'
 
-type AssistantNavigation = StackNavigationProp<RootStackParamList, 'Asistente'>
+type AssistantNavigation = StackNavigationProp<RootStackParamList>
+
+const toolLabels: Record<ToolTopic, string> = {
+  overtime: 'Calcular horas extra',
+  net_salary: 'Ver salario neto',
+  settlement: 'Calcular liquidación',
+  vacation: 'Ver vacaciones',
+  severance: 'Ver prestaciones',
+  severance_interest: 'Ver prestaciones',
+  goal_create: 'Ver metas',
+  goal_edit: 'Ver metas',
+  allocation: 'Repartir ingreso',
+  card: 'Ver deudas y tarjetas',
+  prepayment: 'Ver deudas',
+  debt_plan: 'Ver plan de pago',
+  credit: 'Simular crédito',
+  scenario: 'Abrir simulador',
+  closing: 'Ir a Hoy',
+  floor: 'Revisar colchón',
+  subscriptions: 'Ver suscripciones',
+  recurring: 'Ver ingresos y gastos',
+}
+const toolScreens = {
+  card: ['PlanTab', 'DeudasHome'],
+  prepayment: ['PlanTab', 'DeudasHome'],
+  debt_plan: ['PlanTab', 'DeudaPlanSheet'],
+  credit: ['PlanTab', 'CreditSimulatorSheet'],
+  scenario: ['PlanTab', 'WhatIfSheet'],
+  closing: ['HoyTab', 'HoyHome'],
+  floor: ['PlanTab', 'EditarPisoSheet'],
+  subscriptions: ['PlataTab', 'ControlSheet'],
+  recurring: ['PlataTab', 'MovimientosHome'],
+} as const
 
 interface HistoryDividerData {
   label: string
@@ -106,13 +153,15 @@ interface HistoryDividerData {
 
 type AssistantListTypes = {
   turn: AssistantTurnItemData
-  intro: Record<string, never>
+  conversationHeader: { top: number; draft: boolean }
+  intro: {
+    questions: readonly ContextChip[]
+    entries: readonly ChatHistoryEntry[]
+    top: number
+    todayISO: string
+  }
   historyDivider: HistoryDividerData
 }
-
-const EMPTY_INTRO_DATA: Record<string, never> = {}
-
-const DEEP_LINK_DELAY_MS = 120
 
 const REFERENCE_LABEL: Record<QueryReferenceKind, string> = {
   recall: 'Consulta anterior',
@@ -121,24 +170,8 @@ const REFERENCE_LABEL: Record<QueryReferenceKind, string> = {
 }
 
 function liveNoteCopy(intent: ChatIntent): { title: string; body: string } | null {
-  if (intent === 'create_debt') {
-    return {
-      title: 'Todavía no puedo crear deudas',
-      body: 'Usa la pestaña Deudas para registrarla.',
-    }
-  }
-  if (intent === 'create_receivable') {
-    return {
-      title: 'Todavía no puedo crear cuentas por cobrar',
-      body: 'Usa Deudas → Por cobrar para registrarla.',
-    }
-  }
-  if (intent === 'transfer_pockets') {
-    return {
-      title: 'Falta un dato para transferir',
-      body: 'Dime cuánto quieres mover y de qué bolsillo a cuál.',
-    }
-  }
+  if (intent === 'create_debt' || intent === 'create_receivable' || intent === 'transfer_pockets')
+    return unavailableIntentCopy(intent)
   return null
 }
 
@@ -149,6 +182,8 @@ const TurnRow = memo(function TurnRow({
   onUndo,
   onSuggestion,
   onOpenFilter,
+  onOpenSavings,
+  onOpenTool,
   onMarkPaid,
   onMarkReceiptPaid,
   onCollectReceivable,
@@ -169,6 +204,8 @@ const TurnRow = memo(function TurnRow({
   onUndo: (turnId: string) => void
   onSuggestion: (query: QuerySpec, patch: Partial<QuerySpec>) => void
   onOpenFilter: (filter: AnswerFilter) => void
+  onOpenSavings: (page: 'MiMotoHome' | 'MetasHome') => void
+  onOpenTool: (topic: ToolTopic, review?: ToolReview) => void
   onMarkPaid: (turnId: string, event: AnswerEvent) => void
   onMarkReceiptPaid: (turnId: string) => void
   onCollectReceivable: (turnId: string, row: AnswerReceivableRow) => void
@@ -185,11 +222,26 @@ const TurnRow = memo(function TurnRow({
   onReceiptEntered: (turnId: string) => void
   onRetryNote: (turnId: string) => void
 }) {
-  const { colors, radii, spacing, typography } = useTheme()
+  const { colors, spacing, typography } = useTheme()
   const handleReceiptEntered = useCallback(() => {
     onReceiptEntered(turn.id)
   }, [onReceiptEntered, turn.id])
   const answerQuery = turn.kind === 'answer' ? turn.query : null
+  const review =
+    turn.kind === 'answer' && (turn.answer.kind === 'metric' || turn.answer.kind === 'clarify')
+      ? turn.answer.review
+      : undefined
+  const topic = answerQuery?.topic
+  const toolTitle =
+    review?.kind === 'goal'
+      ? review.goalId
+        ? 'Revisar cambios'
+        : 'Revisar nueva meta'
+      : review?.kind === 'allocation'
+        ? 'Revisar reparto'
+        : topic
+          ? toolLabels[topic]
+          : undefined
   const handleSuggestion = useCallback(
     (patch: Partial<QuerySpec>) => {
       if (answerQuery) onSuggestion(answerQuery, patch)
@@ -242,7 +294,12 @@ const TurnRow = memo(function TurnRow({
               {REFERENCE_LABEL[turn.reference]}
             </Text>
           ) : null}
-          <View style={{ background: colors.surface, cornerRadius: radii.lg }}>
+          <View layout={{ gap: spacing.sm }}>
+            <Icon
+              name="sparkle"
+              layout={{ width: 22, height: 22 }}
+              style={{ tintColor: colors.primary }}
+            />
             {stale && !readOnly ? (
               <Card
                 variant="warning"
@@ -276,7 +333,13 @@ const TurnRow = memo(function TurnRow({
                 debts={debts}
                 todayISO={todayISO}
                 onSuggestion={readOnly ? undefined : handleSuggestion}
-                onOpenFilter={onOpenFilter}
+                onOpenFilter={
+                  turn.query.kind === 'goals' ||
+                  turn.query.kind === 'vehicle' ||
+                  turn.query.kind === 'tool'
+                    ? undefined
+                    : onOpenFilter
+                }
                 onMarkPaid={readOnly ? undefined : handleMarkPaid}
                 onCollectReceivable={readOnly ? undefined : handleCollectReceivable}
                 onPayDebt={readOnly ? undefined : handlePayDebt}
@@ -284,6 +347,24 @@ const TurnRow = memo(function TurnRow({
                 onOpenReceipts={readOnly ? undefined : onOpenReceipts}
                 onOpenReceipt={readOnly ? undefined : onOpenReceipt}
               />
+              {!readOnly && topic && toolTitle && !stale ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  title={toolTitle}
+                  onPress={() => onOpenTool(topic, review)}
+                />
+              ) : null}
+              {!readOnly && (turn.query.kind === 'vehicle' || turn.query.kind === 'goals') ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  title={turn.query.kind === 'vehicle' ? 'Ver Mi moto' : 'Ver metas'}
+                  onPress={() =>
+                    onOpenSavings(turn.query.kind === 'vehicle' ? 'MiMotoHome' : 'MetasHome')
+                  }
+                />
+              ) : null}
             </View>
           </View>
         </>
@@ -324,12 +405,14 @@ const AssistantTurnList = memo(function AssistantTurnList({
   anchorItem,
   contentPadding,
   refreshControl,
+  onScroll,
 }: {
   dataSource: ListDataSource<AssistantListTypes>
   renderers: ListRenderers<AssistantListTypes>
   anchorItem?: Pick<ListItem<AssistantListTypes>, 'type' | 'key'> & { alignment?: number }
   contentPadding: { top: number; bottom: number }
   refreshControl: RefreshControl
+  onScroll?: ReturnType<typeof useScrollingHeader>['onScroll']
 }) {
   return (
     <View layout={{ flex: 1 }}>
@@ -337,6 +420,7 @@ const AssistantTurnList = memo(function AssistantTurnList({
         dataSource={dataSource}
         renderers={renderers}
         estimatedItemSize={96}
+        onScroll={onScroll}
         anchorItem={anchorItem}
         contentPadding={contentPadding}
         showsVerticalScrollIndicator={false}
@@ -349,9 +433,13 @@ const AssistantTurnList = memo(function AssistantTurnList({
 
 export function AssistantScreen() {
   const navigation = useNavigation<AssistantNavigation>()
+  const link = useRoute<ScreenRouteProp<AssistantStackParamList, 'Asistente'>>().params
+  const consumedLink = useRef<string | undefined>(undefined)
+  const [pendingPrompt, setPendingPrompt] = useState<string>()
   const { colors, spacing, typography } = useTheme()
   const insets = useSafeAreaInsets()
   const measuredKeyboard = useKeyboardInset()
+  const header = useScrollingHeader()
   const appKeyboard = useAppKeyboardInset()
   // Android resizes this screen when the keyboard appears (adjustResize), so the local
   // inset already reports 0 and padding by the app-level inset would lift the composer a
@@ -483,6 +571,7 @@ export function AssistantScreen() {
 
   const handleChangeText = useCallback(
     (text: string) => {
+      setPendingPrompt(undefined)
       setComposerPlaceholder(undefined)
       setFormSavedNote(false)
       setHandoffDestination(undefined)
@@ -500,26 +589,44 @@ export function AssistantScreen() {
     setHistoryNotice(loaded ? 'none' : 'empty')
   }, [loadPreviousHistory])
 
-  const loadHistoryFromMenu = useCallback(() => {
-    setFocusHistory(true)
-    const loaded = loadPreviousHistory()
-    setHistoryNotice(loaded ? 'none' : 'empty')
-  }, [loadPreviousHistory])
+  useEffect(() => {
+    if (!link || link.linkId === consumedLink.current) return
+    consumedLink.current = link.linkId
+    if (input.trim() && input !== link.prompt) setPendingPrompt(link.prompt)
+    else handleChangeText(link.prompt)
+  }, [link, input, handleChangeText])
 
-  const handleClear = useCallback(() => {
-    clear()
+  const resetConversationView = useCallback(() => {
+    setPendingPrompt(undefined)
+    inputRef.current?.blur()
+    setHandoffDestination(undefined)
     setRefreshing(false)
     setHistoryNotice('none')
     setFocusHistory(false)
     setComposerPlaceholder(undefined)
     setFormSavedNote(false)
     formWatchRef.current = null
-  }, [clear])
+  }, [inputRef])
+
+  const handleClear = useCallback(() => {
+    clear()
+    resetConversationView()
+  }, [clear, resetConversationView])
+
+  const handleResume = useCallback(
+    (id: string) => {
+      if (!resumeHistory(id)) return false
+      resetConversationView()
+      return true
+    },
+    [resumeHistory, resetConversationView],
+  )
 
   const showIntro = turns.length === 0 && input.trim() === ''
-  // The bloom backs the empty conversation only: once a turn exists the cards
-  // own the surface and the extra overdraw buys nothing.
-  const glowVisible = turns.length === 0
+  const introTop =
+    showIntro && historyNotice === 'none' && !refreshing && historyBlocks.length === 0
+      ? getFloatingHeaderContentOffset(insets.top)
+      : 0
   const bankActive =
     bankResult !== null &&
     bankResult.status !== 'rejected' &&
@@ -578,11 +685,28 @@ export function AssistantScreen() {
         ? `Hoy pagas ${nextCommitment.title}`
         : `Próximo pago: ${nextCommitment.title}`
       : undefined)
-  const contextChips = buildContextChips({
-    paymentLabel,
-    pendingReceipts: openReceipts,
-    pendingInbox,
-  })
+  const contextChips = useMemo(
+    () =>
+      buildContextChips({
+        paymentLabel,
+        pendingReceipts: openReceipts,
+        pendingInbox,
+      }),
+    [paymentLabel, openReceipts, pendingInbox],
+  )
+  const questions = useMemo(
+    () =>
+      [
+        {
+          id: 'spend',
+          label: '¿Cuánto puedo gastar ahora?',
+          prompt: '¿Cuánto puedo gastar ahora?',
+        },
+        ...contextChips,
+        { id: 'expenses', label: '¿Cuánto gasté este mes?', prompt: '¿Cuánto gasté este mes?' },
+      ].slice(0, 4),
+    [contextChips],
+  )
   const nextStepChips = buildNextStepChips(
     latestTurn
       ? {
@@ -646,7 +770,12 @@ export function AssistantScreen() {
     createListDataSource<AssistantListTypes>({
       isContentEqualByType: {
         turn: (oldItem, newItem) => isTurnItemContentEqual(oldItem.data, newItem.data),
-        intro: () => true,
+        conversationHeader: (a, b) => a.data.top === b.data.top && a.data.draft === b.data.draft,
+        intro: (a, b) =>
+          a.data.questions === b.data.questions &&
+          a.data.entries === b.data.entries &&
+          a.data.top === b.data.top &&
+          a.data.todayISO === b.data.todayISO,
         historyDivider: (oldItem, newItem) =>
           oldItem.data.label === newItem.data.label &&
           oldItem.data.hint === newItem.data.hint &&
@@ -656,11 +785,37 @@ export function AssistantScreen() {
     }),
   )
   const listItems = useMemo<ListItem<AssistantListTypes>[]>(() => {
-    const items: ListItem<AssistantListTypes>[] = [...historyItems]
-    if (showIntro) items.push({ key: 'intro', type: 'intro', data: EMPTY_INTRO_DATA })
+    const items: ListItem<AssistantListTypes>[] = []
+    if (!introTop)
+      items.push({
+        key: 'conversationHeader',
+        type: 'conversationHeader',
+        data: {
+          top: getFloatingHeaderContentOffset(insets.top),
+          draft: !turns.length && !showIntro,
+        },
+      })
+    items.push(...historyItems)
+    if (showIntro)
+      items.push({
+        key: 'intro',
+        type: 'intro',
+        data: { entries: historyEntries, top: introTop, todayISO, questions },
+      })
     items.push(...buildAssistantTurnItems(turns, stateRevision, false, triageRevision))
     return items
-  }, [historyItems, showIntro, turns, stateRevision, triageRevision])
+  }, [
+    historyEntries,
+    questions,
+    insets.top,
+    introTop,
+    todayISO,
+    historyItems,
+    showIntro,
+    turns,
+    stateRevision,
+    triageRevision,
+  ])
 
   const previousItemsRef = useRef<readonly ListItem<AssistantListTypes>[]>([])
   useLayoutEffect(() => {
@@ -676,10 +831,18 @@ export function AssistantScreen() {
     const nextTurns = listItems.filter(
       (item): item is AssistantTurnListItem => item.type === 'turn',
     )
-    if (previousTurns.length === previous.length && nextTurns.length === listItems.length) {
+    // The tonal header occupies the first row throughout an active conversation.
+    if (
+      previous[0]?.type === 'conversationHeader' &&
+      listItems[0]?.type === 'conversationHeader' &&
+      previous[0].data.top === listItems[0].data.top &&
+      previous[0].data.draft === listItems[0].data.draft &&
+      previousTurns.length + 1 === previous.length &&
+      nextTurns.length + 1 === listItems.length
+    ) {
       const appended = appendedTurnIndexes(previousTurns, nextTurns)
       if (appended !== null) {
-        for (const index of appended) dataSource.insertItem(index, listItems[index]!)
+        for (const index of appended) dataSource.insertItem(index + 1, listItems[index + 1]!)
         previousItemsRef.current = listItems
         return
       }
@@ -690,28 +853,26 @@ export function AssistantScreen() {
 
   const openFilter = useCallback(
     (filter: AnswerFilter) => {
-      // NitroUI ignores nested navigation while the assistant modal is shown:
-      // close it first, then switch tabs with the nested payload.
-      navigation.goBack()
-      setTimeout(() => {
-        const navigateNested = navigation.navigate as unknown as (
-          name: string,
-          params: unknown,
-        ) => void
-        markExplicitSubPageNavigation()
-        navigateNested('MainTabs', {
-          screen: 'PlanTab',
+      inputRef.current?.blur()
+      const navigateNested = navigation.navigate as unknown as (
+        name: string,
+        params: unknown,
+      ) => void
+      markExplicitSubPageNavigation()
+      navigateNested('MainTabs', {
+        screen: 'PlanTab',
+        params: {
+          screen: 'LineaTemporalHome',
+          initial: false,
+          pop: true,
           params: {
-            screen: 'LineaTemporalHome',
-            params: {
-              ...answerFilterToTimelineParams(filter),
-              linkId: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
-            },
+            ...answerFilterToTimelineParams(filter),
+            linkId: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
           },
-        })
-      }, DEEP_LINK_DELAY_MS)
+        },
+      })
     },
-    [navigation],
+    [navigation, inputRef],
   )
 
   const openMovementEdit = useCallback(
@@ -728,9 +889,54 @@ export function AssistantScreen() {
     [navigation],
   )
 
+  const openSavings = useCallback(
+    (screen: 'MiMotoHome' | 'MetasHome') => {
+      inputRef.current?.blur()
+      const target = { screen: 'PlanTab' as const, params: { screen, initial: false, pop: true } }
+      markExplicitSubPageNavigation()
+      navigation.navigate('MainTabs', target)
+    },
+    [inputRef, navigation],
+  )
+
   const openInbox = useCallback(() => {
     navigation.navigate('BandejaSheet')
   }, [navigation])
+
+  const openTool = useCallback(
+    (topic: ToolTopic, review?: ToolReview) => {
+      inputRef.current?.blur()
+      if (review?.kind === 'goal')
+        return navigation.navigate('MetaFormSheet', {
+          goalId: review.goalId,
+          prefill: review.prefill,
+        })
+      if (review?.kind === 'allocation') return navigation.navigate('PlanPrimaSheet', review)
+      switch (topic) {
+        case 'net_salary':
+          return navigation.navigate('SalarioNetoSheet')
+        case 'overtime':
+          return navigation.navigate('HorasExtraSheet')
+        case 'settlement':
+          return navigation.navigate('LiquidacionSheet')
+        case 'vacation':
+          return navigation.navigate('VacacionesSheet')
+        case 'severance':
+        case 'severance_interest':
+          return navigation.navigate('Prestaciones')
+        case 'goal_edit':
+        case 'goal_create':
+          return openSavings('MetasHome')
+        case 'allocation':
+          return navigation.navigate('PlanPrimaSheet')
+      }
+      const [tab, screen] = toolScreens[topic]
+      const target = { screen: tab, params: { screen, initial: false, pop: true } }
+      markExplicitSubPageNavigation()
+      navigation.navigate('MainTabs', target)
+    },
+    [navigation, inputRef, openSavings],
+  )
 
   const openComprobantes = useCallback(() => {
     navigation.navigate('Comprobantes')
@@ -753,6 +959,8 @@ export function AssistantScreen() {
           onUndo={undo}
           onSuggestion={handleSuggestion}
           onOpenFilter={openFilter}
+          onOpenSavings={openSavings}
+          onOpenTool={openTool}
           onMarkPaid={markPaid}
           onMarkReceiptPaid={markReceiptPaid}
           onCollectReceivable={collectReceivable}
@@ -766,11 +974,39 @@ export function AssistantScreen() {
           onRetryNote={retryNote}
         />
       ),
-      intro: () => (
-        <View layout={{ paddingHorizontal: spacing.pageMargin, paddingBottom: spacing.lg }}>
-          <IntroCard onPick={handlePick} />
+      conversationHeader: ({ item }) => (
+        <View
+          style={{ background: colors.primaryContainer }}
+          layout={{ paddingTop: item.data.top }}
+        >
+          <ConnectedSurface backdropColor={colors.primaryContainer}>
+            <View
+              layout={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: spacing.sm,
+                paddingBottom: spacing.sm,
+              }}
+            >
+              <Text {...typography.titleLg} color={colors.onSurface} layout={{ flex: 1 }}>
+                {item.data.draft ? 'Borrador' : 'Conversación'}
+              </Text>
+              <Button
+                variant="ghost"
+                size="sm"
+                title={item.data.draft ? 'Descartar' : '+ Nueva'}
+                accessibilityLabel={item.data.draft ? 'Descartar borrador' : 'Nueva conversación'}
+                onPress={() => {
+                  inputRef.current?.blur()
+                  if (item.data.draft) handleChangeText('')
+                  else handleClear()
+                }}
+              />
+            </View>
+          </ConnectedSurface>
         </View>
       ),
+      intro: ({ item }) => <IntroCard {...item.data} onPick={handlePick} onResume={handleResume} />,
       historyDivider: ({ item }) => (
         <ChatHistoryDivider
           label={item.data.label}
@@ -781,20 +1017,30 @@ export function AssistantScreen() {
       ),
     }),
     [
+      colors.primaryContainer,
+      colors.onSurface,
+      spacing.sm,
+      typography.titleLg,
+      inputRef,
+      handleChangeText,
+      handleClear,
       collectReceivable,
       handlePick,
+      openInbox,
+      openComprobantes,
       handleSuggestion,
       markPaid,
       markReceiptPaid,
       openFilter,
+      openSavings,
+      openTool,
       clearReceiptFlight,
       openMovementEdit,
       openReceipt,
       payDebt,
       refreshAnswer,
       retryNote,
-      spacing.lg,
-      spacing.pageMargin,
+      handleResume,
       state.debts,
       todayISO,
       undo,
@@ -815,23 +1061,12 @@ export function AssistantScreen() {
       ? keyboardInset + Math.max(insets.bottom, spacing.lg) + spacing.sm
       : keyboardOpen
         ? Math.max(insets.bottom, spacing.lg) + spacing.md
-        : Math.max(insets.bottom, spacing.md)
-  // Let native layout reserve the actual card height, including wrapped chips,
-  // bank warnings and scaled text. Only the idle composer floats over history.
-  const dockInFlow = showLive || bankActive || !!gateNotice
-  const floatingChipRows =
-    (input.trim() === '' && !showLive && nextStepChips.length > 0 ? 1 : 0) +
-    (input.trim() === '' && !showLive && contextChips.length > 0 ? 1 : 0)
-  const floatingDockHeight = dockInFlow
-    ? spacing.sm
-    : bottomPadding + 68 + floatingChipRows * 48 + (floatingChipRows > 0 ? spacing.sm : 0)
-  const listContentPadding = useMemo(
-    () => ({
-      top: getFloatingHeaderContentOffset(insets.top),
-      bottom: floatingDockHeight,
-    }),
-    [floatingDockHeight, insets.top],
-  )
+        : getFloatingBottomContentOffset(insets.bottom)
+  const suggestions = [
+    ...nextStepChips,
+    ...contextChips.filter((chip) => !nextStepChips.some((step) => step.prompt === chip.prompt)),
+  ]
+  const listContentPadding = useMemo(() => ({ top: 0, bottom: spacing.sm }), [spacing.sm])
   // Blend the native spinner with the canvas: the themed history icon in the
   // divider is the visible pull indicator. On Android the SwipeRefreshLayout
   // draws a white circle that cannot be recolored from JS, so push it
@@ -840,10 +1075,10 @@ export function AssistantScreen() {
     () => ({
       onRefresh: loadHistoryFromPull,
       refreshing,
-      tintColor: colors.background,
+      tintColor: colors.primaryContainer,
       progressViewOffset: Platform.OS === 'android' ? -80 : 0,
     }),
-    [colors.background, loadHistoryFromPull, refreshing],
+    [colors.primaryContainer, loadHistoryFromPull, refreshing],
   )
 
   const pockets = useMemo(() => activePockets(state), [state])
@@ -952,6 +1187,7 @@ export function AssistantScreen() {
     setFormSavedNote(true)
   }, [dismissPreviewAfterFormSave, state.rules])
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: recheck a pending form after any financial commit.
   useEffect(() => {
     checkFormSaveWatch()
   }, [checkFormSaveWatch, stateRevision])
@@ -1006,46 +1242,18 @@ export function AssistantScreen() {
     (!localFallbackReady && topCandidate !== undefined && !canCommit)
 
   return (
-    <View layout={{ flex: 1 }} style={{ background: colors.background }}>
-      {glowVisible ? <AssistantGlow /> : null}
-
+    <View layout={{ flex: 1 }} style={{ background: colors.surface }}>
       <AssistantTurnList
         dataSource={dataSource}
         renderers={renderers}
         anchorItem={anchorItem}
         contentPadding={listContentPadding}
+        onScroll={header.onScroll}
         refreshControl={refreshControl}
       />
 
-      {!glowVisible && !dockInFlow ? (
-        <View
-          isUserInteractionEnabled={false}
-          layout={{
-            position: 'absolute',
-            bottom: 0,
-            left: 0,
-            right: 0,
-            height: bottomPadding + 96 + floatingChipRows * 48,
-          }}
-          style={{
-            background: {
-              type: 'linear-gradient',
-              colors: [
-                `${colors.background}00`,
-                `${colors.background}CC`,
-                `${colors.background}FA`,
-              ],
-              locations: [0, 0.55, 1],
-              start: { x: 0.5, y: 0 },
-              end: { x: 0.5, y: 1 },
-            },
-          }}
-        />
-      ) : null}
-
       <View
         layout={{
-          ...(dockInFlow ? {} : { position: 'absolute' as const, bottom: 0, left: 0, right: 0 }),
           paddingHorizontal: spacing.pageMargin,
           paddingTop: spacing.sm,
           paddingBottom: bottomPadding,
@@ -1172,7 +1380,13 @@ export function AssistantScreen() {
             ) : (
               <AnswerCard
                 answer={liveAnswer}
-                onOpenFilter={openFilter}
+                onOpenFilter={
+                  liveQuery?.kind === 'goals' ||
+                  liveQuery?.kind === 'vehicle' ||
+                  liveQuery?.kind === 'tool'
+                    ? undefined
+                    : openFilter
+                }
                 onSuggestion={(patch) => (liveQuery ? respond(patch, liveQuery) : respond(patch))}
               />
             )}
@@ -1200,22 +1414,35 @@ export function AssistantScreen() {
           </Text>
         ) : null}
 
-        {input.trim() === '' && !showLive && nextStepChips.length > 0 ? (
-          <NextStepBar chips={nextStepChips} onPick={handlePick} />
+        {!showIntro && input.trim() === '' && !showLive && !keyboardOpen ? (
+          <ContextBar chips={suggestions} onPick={handlePick} />
         ) : null}
-
-        {input.trim() === '' && !showLive ? (
-          <ContextBar chips={contextChips} onPick={handlePick} />
+        {pendingPrompt && input.trim() ? (
+          <View layout={{ paddingHorizontal: spacing.md }}>
+            <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+              {pendingPrompt}
+            </Text>
+            <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+              <Button
+                title="Conservar borrador"
+                variant="ghost"
+                size="sm"
+                onPress={() => setPendingPrompt(undefined)}
+              />
+              <Button
+                title="Reemplazar"
+                variant="tonal"
+                size="sm"
+                onPress={() => handleChangeText(pendingPrompt)}
+              />
+            </View>
+          </View>
         ) : null}
-
         <ChatComposer
           value={input}
           onChangeText={handleChangeText}
           onSend={handleSend}
           placeholder={composerPlaceholder}
-          onOpenForm={openForm}
-          onLoadHistory={loadHistoryFromMenu}
-          onClear={handleClear}
           onScanReceipt={attachments.scanReceipt}
           onPasteImage={attachments.pasteImage}
           onPickImages={attachments.pickImages}
@@ -1228,14 +1455,14 @@ export function AssistantScreen() {
       </View>
 
       <ChatHeader
-        onClose={() => navigation.goBack()}
+        scroll={header}
         onNew={handleClear}
         canReset={turns.length > 0 || input.trim() !== ''}
         archivedCount={historyEntries.length}
         onOpenHistory={() =>
           navigation.navigate('HistorialAsistenteSheet', {
             entries: historyEntries,
-            onResume: resumeHistory,
+            onResume: handleResume,
             onClearAll: clearArchivedHistory,
           })
         }

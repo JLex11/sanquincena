@@ -107,87 +107,45 @@ export function sidebarGestureStartY(locationY: number, translationY: number): n
 
 /** Line heights the pocket-carousel zone derivation needs (structural subset of the theme typography). */
 export interface CarouselZoneTypography {
-  readonly displayLg: { readonly lineHeight: number }
+  readonly displayXl: { readonly lineHeight: number }
+  readonly labelLg: { readonly lineHeight: number }
   readonly headlineMd: { readonly lineHeight: number }
-  readonly headlineLg: { readonly lineHeight: number }
   readonly titleMd: { readonly lineHeight: number }
   readonly bodySm: { readonly lineHeight: number }
-  readonly labelMd: { readonly lineHeight: number }
-  readonly labelSm: { readonly lineHeight: number }
 }
 
-/** Spacing steps the pocket-carousel zone derivation needs (structural subset of the theme spacing). */
 export interface CarouselZoneSpacing {
-  readonly xxs: number
   readonly xs: number
   readonly sm: number
   readonly md: number
   readonly lg: number
 }
 
-// Mirrors of the fixed geometry the derivation reads from other files —
-// keep in sync: Button sm minHeight (components/ui/Button.tsx), and the
-// pocket card budget constants (screens/movements/PocketCarousel.tsx:
-// PANEL_EDGE_INSET, PILL_VERTICAL_PADDING, CIRCLE_SIZE).
-const BUTTON_SM_MIN_HEIGHT = 44
-const PANEL_EDGE_INSET = 1
-const PILL_VERTICAL_PADDING = 3
-const CIRCLE_SIZE = 28
-/** Margin below the carousel included in its zone, so a swipe starting in
- * the gap right under the cards still belongs to the carousel area. */
-const CAROUSEL_ZONE_BOTTOM_MARGIN = 16
+export const POCKET_ACTION_HEIGHT = 48
 
-/**
- * Bottom offset (from the FloatingHeader content top) of the MovimientosHome
- * pocket-carousel exclusion zone: the liquidity hero (label + amount) +
- * section gap + the "Bolsillos" header row + section gap + carousel height
- * (card + sm padding top/bottom), plus a bottom margin.
- * Derived from the live typography because the hero, the header row and
- * the card budget scale with the device font scale (clamped to 1.3): at
- * scale 1.0 the bottom is 357, at 1.3 it is 398. The card-budget half
- * mirrors PocketCarousel's `cardHeight` computation: if that budget
- * changes, mirror it here too.
- */
+/** Shared with PocketCarousel so large type doesn't move the last cards out of the swipe zone. */
+export function pocketCardHeight(
+  typography: CarouselZoneTypography,
+  spacing: CarouselZoneSpacing,
+): number {
+  return (
+    spacing.md * 2 +
+    typography.titleMd.lineHeight +
+    typography.headlineMd.lineHeight +
+    typography.bodySm.lineHeight +
+    spacing.lg
+  )
+}
+
 export function movimientosCarouselExclusionBottom(
   typography: CarouselZoneTypography,
   spacing: CarouselZoneSpacing,
 ): number {
-  const liquidityHeroHeight =
-    spacing.sm +
-    typography.labelMd.lineHeight +
-    spacing.xxs +
-    typography.displayLg.lineHeight +
-    spacing.sm
-  const headerRowHeight = Math.max(BUTTON_SM_MIN_HEIGHT, typography.headlineMd.lineHeight)
-  const headerHeight = Math.max(
-    typography.labelSm.lineHeight + PILL_VERTICAL_PADDING * 2 + 2,
-    typography.labelMd.lineHeight,
-  )
-  const footerHeight = Math.max(CIRCLE_SIZE, typography.bodySm.lineHeight)
-  const cardHeight =
-    Math.ceil(
-      PANEL_EDGE_INSET +
-        spacing.md +
-        headerHeight +
-        spacing.sm +
-        spacing.md * 2 +
-        typography.titleMd.lineHeight +
-        spacing.xxs +
-        typography.bodySm.lineHeight +
-        spacing.sm +
-        typography.headlineLg.lineHeight +
-        spacing.sm +
-        footerHeight,
-    ) + spacing.xs
-  const carouselHeight = cardHeight + spacing.sm * 2
-  return (
-    liquidityHeroHeight +
-    spacing.md +
-    headerRowHeight +
-    spacing.md +
-    carouselHeight +
-    CAROUSEL_ZONE_BOTTOM_MARGIN
-  )
+  const heroHeight =
+    spacing.sm + typography.labelLg.lineHeight + spacing.xs + typography.displayXl.lineHeight
+  const actionsHeight = spacing.lg * 2 + POCKET_ACTION_HEIGHT
+  const carouselHeight = pocketCardHeight(typography, spacing) + spacing.sm * 2
+  return heroHeight + actionsHeight + carouselHeight + spacing.lg
 }
 
 /**

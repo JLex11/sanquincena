@@ -8,11 +8,13 @@ import { buildAnswer, buildSpecComparison } from './query/engine'
 import { parseFollowUp } from './query/followUp'
 import { parseQueryPeriod } from './query/period'
 import { resolveQueryReference } from './query/reference'
+import { parseToolQuery } from './query/toolQuery'
 import type { ChatAnswer, QueryReferenceKind, QuerySpec, TriageSnapshot } from './query/types'
 import { resolveCandidates } from './resolve'
 import type { ChatCandidate, ParseResult } from './types'
 
 export interface InterpretOptions extends ParseOptions {
+  payCycleDays?: readonly number[]
   state: FinancialState
   /** Reuse the store's projection; otherwise a 12-month one is computed. */
   projection?: ProjectionResult
@@ -189,6 +191,7 @@ function interpretSingleMessage(
     if (reference.kind === 'recall' || reference.kind === 'events') {
       const query = reference.query
       const answer = buildAnswer(query, options.state, options.todayISO, projection(), {
+        payCycleDays: options.payCycleDays,
         budgets: options.budgets,
         triage: options.triage,
       })
@@ -211,14 +214,22 @@ function interpretSingleMessage(
     // An unusable comparison falls through to the normal follow-up handling.
   }
 
-  const followUp = options.lastQuery
-    ? parseFollowUp(parsed.normalized, options.lastQuery, options.todayISO, options.state.pockets, {
-        alreadyNormalized: true,
-      })
-    : null
+  const followUp =
+    options.lastQuery && parsed.query?.kind !== 'tool'
+      ? parseFollowUp(
+          parsed.normalized,
+          options.lastQuery,
+          options.todayISO,
+          options.state.pockets,
+          {
+            alreadyNormalized: true,
+          },
+        )
+      : null
   if (options.lastQuery && followUp) {
     const query: QuerySpec = { ...options.lastQuery, ...followUp }
     const answer = buildAnswer(query, options.state, options.todayISO, projection(), {
+      payCycleDays: options.payCycleDays,
       budgets: options.budgets,
       triage: options.triage,
     })
@@ -236,6 +247,7 @@ function interpretSingleMessage(
   if (!parsed.query) return { parsed, candidates }
 
   const answer = buildAnswer(parsed.query, options.state, options.todayISO, projection(), {
+    payCycleDays: options.payCycleDays,
     budgets: options.budgets,
     triage: options.triage,
   })
@@ -248,6 +260,9 @@ function interpretSingleMessage(
  * keystroke.
  */
 export function interpretChatMessage(input: string, options: InterpretOptions): Interpretation {
+  // Parts of a comparison or distribution may look like independent transactions.
+  if (parseToolQuery(normalizeText(input).text, input))
+    return interpretSingleMessage(input, options)
   const split = splitChainedClausesDetailed(input, options.todayISO, options.state.pockets)
   if (split !== null) {
     let sharedProjectionCache: ProjectionResult | undefined

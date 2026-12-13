@@ -1,8 +1,10 @@
 import { useNavigation, useRoute } from 'nitro-ui-navigation'
 import { Text, View } from 'nitro-ui-renderer'
 import { useRef, useState } from 'react'
-import { MoneyInput } from '../../components/MoneyInput'
+import { Icon } from '../../assets/icons'
 import { Button, Card, SelectField, SheetFormLayout, ToggleSwitch } from '../../components/ui'
+import { AllocationRow, AllocationTotal } from '../../components/ui/AllocationRow'
+import { PlanAmount, PlanLine } from '../../components/ui/PlanSummary'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { getPocket, isOperatingPocket, operatingPocket } from '../../domain/pockets'
 import type { FinancialState } from '../../domain/types'
@@ -20,6 +22,7 @@ import {
 } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
 import { useSheetDraft } from '../useSheetDraft'
+import { VEHICLE_KIND_ICONS } from './motoIcons'
 import { SavingsLeadField, validLeadDays } from './SavingsLeadField'
 
 interface SavingsDraft {
@@ -191,7 +194,7 @@ export function MotoAhorroSheet() {
           : configure
             ? 'Cada gasto seleccionado tendrá una meta y un bolsillo exclusivo.'
             : contribute
-              ? 'Revisa los montos antes de transferir el dinero.'
+              ? undefined
               : 'Cada gasto tiene su propia fecha objetivo.'
       }
       onClose={close}
@@ -201,22 +204,11 @@ export function MotoAhorroSheet() {
           <Button title="Cerrar" variant="secondary" onPress={close} />
         ) : (
           <View layout={{ gap: spacing.sm }}>
-            {contribute ? (
-              <Card variant="low" padding={spacing.md} layout={{ gap: spacing.xs }}>
-                <Text
-                  {...typography.titleMd}
-                  color={colors.onSurface}
-                  font={fonts.tabularBold}
-                >{`Total ${formatCOP(total)}`}</Text>
-                <Text
-                  {...typography.bodyMd}
-                  color={total > source.balance ? colors.error : colors.onSurfaceVariant}
-                >
-                  {total > source.balance
-                    ? `Faltan ${formatCOP(total - source.balance)} en la cuenta. Ajusta los aportes.`
-                    : `Saldo después ${formatCOP(source.balance - total)}`}
-                </Text>
-              </Card>
+            {contribute && total > source.balance ? (
+              <Text
+                {...typography.bodyMd}
+                color={colors.error}
+              >{`Faltan ${formatCOP(total - source.balance)} en la cuenta. Ajusta los aportes.`}</Text>
             ) : null}
             {error ? (
               <Text color={colors.error} {...typography.bodyMd}>
@@ -234,6 +226,13 @@ export function MotoAhorroSheet() {
               variant="primary"
               onPress={confirm}
               disabled={invalid}
+              leftIcon={
+                <Icon
+                  name="check"
+                  layout={{ width: 20, height: 20 }}
+                  style={{ tintColor: colors.onPrimary }}
+                />
+              }
             />
           </View>
         )
@@ -271,26 +270,59 @@ export function MotoAhorroSheet() {
             </Text>
           </Card>
         ) : null}
-        {contribute ? (
-          <Card variant="low" padding={spacing.md} layout={{ gap: spacing.xs }}>
-            <Text
-              {...typography.bodyMd}
-              color={colors.onSurfaceVariant}
-            >{`Desde ${source.name}`}</Text>
-            <Text
-              {...typography.titleMd}
-              color={colors.onSurface}
-              font={fonts.tabularBold}
-            >{`Disponible ${formatCOP(source.balance)}`}</Text>
+        {contribute && rows.length > 0 ? (
+          <>
+            <PlanAmount
+              label={
+                selected.some(({ item }) => item.immediate > 0)
+                  ? 'Total para hoy'
+                  : plan
+                    ? `Total para el ${formatSpanishDate(plan.nextPaydayISO)}`
+                    : 'Total a apartar'
+              }
+              value={formatCOP(total)}
+            />
+            <PlanLine icon="wallet" title={source.name} value={formatCOP(source.balance)} />
+            <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+            <Text {...typography.titleLg} color={colors.onSurface}>
+              Distribución
+            </Text>
+            {!ruleId ? (
+              <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+                Toca el nombre para incluir o quitar un aporte.
+              </Text>
+            ) : null}
             {plan?.items.some((item) => !item.goalId && item.remaining > 0) ? (
               <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
                 Solo se incluyen gastos con meta vinculada.
               </Text>
             ) : null}
-          </Card>
+          </>
         ) : null}
         {rows.map(({ item, draft }) => {
           if (mode === 'calculation') return <Calculation key={item.ruleId} item={item} />
+          if (contribute)
+            return (
+              <AllocationRow
+                key={item.ruleId}
+                icon={
+                  item.expenseKind === 'impuesto'
+                    ? 'bank'
+                    : VEHICLE_KIND_ICONS[item.expenseKind ?? 'otro']
+                }
+                label={item.title}
+                selected={draft.selected}
+                onToggle={
+                  ruleId ? undefined : () => change(item.ruleId, { selected: !draft.selected })
+                }
+                value={draft.amount}
+                onChange={(amount) => change(item.ruleId, { amount })}
+                error={draft.amount <= 0 ? 'Escribe un monto mayor a cero.' : undefined}
+                hint={
+                  draft.amount > item.remaining ? 'El excedente quedará en el bolsillo.' : undefined
+                }
+              />
+            )
           const goal = state.goals?.find((goal) => goal.id === draft.goalId)
           const pocket = goal && getPocket(state, goal.pocketId)
           const options = goals.filter(
@@ -351,23 +383,12 @@ export function MotoAhorroSheet() {
                   />
                 </View>
               ) : null}
-              {draft.selected && contribute ? (
-                <MoneyInput
-                  label={item.immediate > 0 ? 'Completar hoy' : 'Aporte'}
-                  accessibilityLabel={`Aporte para ${item.title}`}
-                  value={draft.amount}
-                  onChangeValue={(amount) => change(item.ruleId, { amount })}
-                  error={draft.amount <= 0 ? 'Escribe un monto mayor a cero.' : undefined}
-                  hint={
-                    draft.amount > item.remaining
-                      ? 'El excedente quedará en el bolsillo.'
-                      : undefined
-                  }
-                />
-              ) : null}
             </Card>
           )
         })}
+        {contribute && rows.length > 0 ? (
+          <AllocationTotal label="Saldo después" value={source.balance - total} />
+        ) : null}
       </View>
     </SheetFormLayout>
   )

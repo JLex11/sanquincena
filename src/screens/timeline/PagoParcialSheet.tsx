@@ -1,19 +1,20 @@
 import { useNavigation, useRoute } from 'nitro-ui-navigation'
 import { Text, View } from 'nitro-ui-renderer'
 import { useCallback, useState } from 'react'
+import { Icon } from '../../assets/icons'
 import { MoneyInput } from '../../components/MoneyInput'
 import {
   AdvancedOptions,
   Button,
   Card,
   EmptyStateCard,
-  FormChapter,
   isValidISODateInput,
   SheetBackButton,
   SheetFormLayout,
   SheetHeader,
   ToggleSwitch,
 } from '../../components/ui'
+import { movementIcon } from '../../components/ui/TabSurface'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { pocketName } from '../../domain/pockets'
 import { ruleOccurrenceEventFor } from '../../domain/ruleOccurrence'
@@ -32,48 +33,13 @@ import {
 } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
 import { MovementCalendar, MovementDateField } from '../movements/MovementPickers'
+import { DetailRow, MovementAmount, MovementRow } from '../movements/MovementPresentation'
 import { useSheetBack, useSheetDraft } from '../useSheetDraft'
 import { VehiclePaymentSource } from '../vehicle/VehiclePaymentSource'
 
 export interface PagoParcialSheetProps {
   navigation?: StackNavigationProp<TimelineStackParamList, 'PagoParcialSheet'>
   route?: ScreenRouteProp<TimelineStackParamList, 'PagoParcialSheet'>
-}
-
-function SummaryRow({ label, value }: { label: string; value: string }) {
-  const { colors, spacing, typography, fonts } = useTheme()
-
-  return (
-    <View
-      layout={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        paddingVertical: spacing.xs,
-        gap: spacing.md,
-      }}
-    >
-      <Text
-        color={colors.onSurfaceVariant}
-        fontSize={typography.bodyMd.fontSize}
-        lineHeight={typography.bodyMd.lineHeight}
-        fontWeight={typography.bodyMd.fontWeight}
-      >
-        {label}
-      </Text>
-      <Text
-        color={colors.onSurface}
-        font={fonts.tabularBold}
-        fontSize={typography.titleMd.fontSize}
-        lineHeight={typography.titleMd.lineHeight}
-        fontWeight={typography.titleMd.fontWeight}
-        textAlign="end"
-        layout={{ flexShrink: 1 }}
-      >
-        {value}
-      </Text>
-    </View>
-  )
 }
 
 type CalendarTarget = 'effective' | 'remaining'
@@ -267,16 +233,20 @@ export function PagoParcialSheet({
       recovery={!isComplete && context === 'form' && recovery}
       footer={
         context === 'calendar' ? undefined : (
-          <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
-            <Button title="Cancelar" variant="secondary" onPress={handleClose} />
-            <Button
-              title="Registrar pago"
-              variant="primary"
-              layout={{ flex: 1 }}
-              disabled={isComplete}
-              onPress={handleSave}
-            />
-          </View>
+          <Button
+            title="Registrar pago"
+            fullWidth
+            disabled={isComplete}
+            onPress={handleSave}
+            leftIcon={
+              <Icon
+                name="check"
+                resizeMode="contain"
+                layout={{ width: 18, height: 18 }}
+                style={{ tintColor: colors.onPrimary }}
+              />
+            }
+          />
         )
       }
     >
@@ -298,29 +268,35 @@ export function PagoParcialSheet({
         />
       ) : (
         <>
-          <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.xs }}>
-            <Text
-              color={colors.onSurface}
-              fontSize={typography.titleLg.fontSize}
-              lineHeight={typography.titleLg.lineHeight}
-              fontWeight={typography.titleLg.fontWeight}
-            >
-              {event.title}
-            </Text>
-            <Text
-              color={colors.onSurfaceVariant}
-              fontSize={typography.bodySm.fontSize}
-              lineHeight={typography.bodySm.lineHeight}
-            >
-              {formatSpanishDate(event.scheduledDateISO, 'medium')}
-            </Text>
-            <SummaryRow label="Programado" value={formatCOP(expectedAbs)} />
-            <SummaryRow
+          <MovementAmount
+            label={event.kind === 'income' ? 'Quedaría por recibir' : 'Quedaría por pagar'}
+            amount={formatCOP(
+              closeWithAmount && amount > 0 ? 0 : Math.max(0, remainingAbs - Math.round(amount)),
+            )}
+            color={colors.primary}
+          />
+          <View>
+            <MovementRow
+              title={event.title}
+              icon={movementIcon(
+                event.title,
+                event.category,
+                event.kind === 'income' ? 'in' : 'out',
+              )}
+              amount={formatCOP(expectedAbs)}
+              subtitle={[formatSpanishDate(event.scheduledDateISO), event.category]
+                .filter(Boolean)
+                .join(' · ')}
+            />
+            <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+            <DetailRow
               label={event.kind === 'income' ? 'Ya recibido' : 'Ya pagado'}
               value={formatCOP(receivedAbs)}
+              icon="checkCircle"
+              tabular
             />
-            <SummaryRow label="Falta" value={formatCOP(remainingAbs)} />
-          </Card>
+            <DetailRow label="Pendiente" value={formatCOP(remainingAbs)} icon="clock" tabular />
+          </View>
 
           {isComplete ? (
             <Card variant="warning" padding={spacing.md}>
@@ -336,7 +312,6 @@ export function PagoParcialSheet({
           ) : null}
 
           <View layout={{ gap: spacing.lg }} isUserInteractionEnabled={!isComplete}>
-            <FormChapter title="Este pago" />
             <MoneyInput
               value={amount}
               onChangeValue={handleAmountChanged}
@@ -345,16 +320,31 @@ export function PagoParcialSheet({
               error={amountError ?? operationError}
             />
 
-            <MovementDateField
-              label="Fecha de este pago *"
-              value={dateText}
-              dimmed={isComplete}
-              error={dateError}
-              actions={[]}
-              open={false}
-              onToggle={() => {}}
-              onCalendar={() => openCalendar('effective')}
+            <MovementRow
+              title="Fecha del pago"
+              icon="calendar"
+              disabled={isComplete}
+              value={
+                todayISO === dateText
+                  ? 'Hoy'
+                  : isValidISODateInput(dateText)
+                    ? formatSpanishDate(dateText)
+                    : 'Elegir fecha'
+              }
+              onPress={() => openCalendar('effective')}
             />
+            {dateError ? (
+              <Text {...typography.bodySm} color={colors.error}>
+                {dateError}
+              </Text>
+            ) : null}
+            {!alreadyIncluded && !source ? (
+              <MovementRow
+                title={event.kind === 'income' ? 'Destino' : 'Origen'}
+                icon="wallet"
+                value={pocketName(state, snapshot?.pocketId ?? event.pocketId)}
+              />
+            ) : null}
 
             <ToggleSwitch
               value={alreadyIncluded}

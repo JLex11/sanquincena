@@ -11,7 +11,7 @@
 | Afirmación | Estado real |
 | --- | --- |
 | WCAG AA: etiqueta en español + rol + estado en todo control | **Parcial.** Depende de la primitiva y de que el llamante pase etiqueta (ver tabla y trampas). |
-| Acciones ≥ 44×44 | **Parcial.** Hay excepciones existentes que no se reducen más: segmento y cierre de sheet (38) y toggles de desglose en card (Hoy 32, «Me deben» 36). |
+| Acciones ≥ 44×44 | **Parcial.** Excepciones existentes en el segmento compacto `pill` (38) y controles de desglose (Hoy 32, «Me deben» 36). |
 | El color nunca es la única señal: texto, signo o ícono acompañan | **Afirmado en §1 viejo.** Sin auditoría de contraste por pantalla en este documento: los pares AA viven en los tokens de color (ver [01](01-foundations.md)); no se re-verifica aquí par a par. |
 | `warning` como texto no cumple AA en claro | **Vigente como regla** (§2.1 viejo): texto de advertencia con `onWarningContainer`/`onSurface`, nunca `warning`. |
 
@@ -25,7 +25,7 @@ Mecanismo único: `useAccessibility(viewRef, label, role, enabled, checked, onAc
 | `ToggleSwitch` | Sí (`disabled`, opacidad 0.45) | No | `accessibilityLabel ?? label`, rol `switch`, `checked=value`. **Sin ambos → sin nombre** (ver trampas) | Envoltorio `minHeight: 44`; track 48×28, thumb 20 |
 | `FloatingPill` (en `FloatingHeader.tsx`) | Sí (`disabled`, opacidad 0.45; interactivo solo con `onPress`) | No | Solo si hay `accessibilityLabel`; rol `button` | Alto de barra `FLOATING_HEADER_BAR_HEIGHT = 44` |
 | `FloatingIconButton` | Sí (delega en `FloatingPill`) | No | `accessibilityLabel` es **obligatorio** (`string` requerido) | 44 (barra de header) |
-| `SegmentedControl` | **No** (sin prop; cada segmento anuncia siempre habilitado) | No | Por segmento: `` `${label}${selected ? ', seleccionado' : ''}` ``, rol `button`, `enabled=true`, `checked=false` siempre: la selección va **en el texto**, no en el estado `checked` | **Excepción:** segmento `minHeight: 38` (track 44 − padding 3×2) |
+| `SegmentedControl` | Sin prop de desactivación | No | Cada segmento anuncia su etiqueta y si está seleccionado, con rol de botón | Altura mínima de 38 en `pill`, 44 en `tonal` y 48 en `inset` |
 | `SelectField` | **No** | No | Delega en `QuickActionTrigger`: `` `${label}: ${seleccionado}. Abrir opciones` ``, rol `button`, `checked=open` | Fila label–trigger; sin mínimo propio declarado |
 | `SettingsRow` | **No** (la fila no se deshabilita; el switch interno sí vía `ToggleSwitch` si el llamante lo pasa) | No | Si hay `onPress`: `` `${title}. ${value}. ${subtitle}` `` (partes opcionales), rol `button`, `enabled=true`. El switch anuncia `switchAccessibilityLabel ?? title` | Área pulsable `minHeight: 44` |
 | `Card` con `onPress` | **No** | No | Solo configura a11y si hay `onPress` **y** `accessibilityLabel`; rol `button`, `enabled=Boolean(onPress)` | La que dé el contenido; sin mínimo propio |
@@ -37,7 +37,7 @@ Mecanismo único: `useAccessibility(viewRef, label, role, enabled, checked, onAc
 Notas de la tabla:
 
 - **`loading` no existe en ninguna primitiva** (`grep loading src/components/ui/ src/components/MoneyInput.tsx` → 0 coincidencias). El patrón real es externo y del llamante (DS viejo §5.7): bandera `busy`, `disabled={busy}` en las acciones (p. ej. `src/screens/movements/RespaldoJsonSheet.tsx`, `src/screens/movements/PocketQrSection.tsx`), layout estable y resultado en `Card`/texto de estado. No se inventan spinners dentro del botón.
-- **Hit targets, excepción cerrada:** segmento de `SegmentedControl` con `minHeight: 38`. El cierre y la flecha de `SheetHeader` tienen un área táctil de 44×44.
+- El cierre y la flecha de `SheetHeader` tienen un área táctil de 44×44. Conserva esa superficie aunque el glifo sea pequeño.
 - `Badge` no es interactivo: sin rol; el texto es el contenido. Si lleva un monto, `tabular` (ver §5 de [01](01-foundations.md) / registro D-02/D-03 para usos indebidos de tabular).
 
 ### Trampas (fallos silenciosos de la API, verificar antes de usar)
@@ -91,21 +91,20 @@ Recopilado de donde vive hoy (DS viejo), no inventado. La app es **solo español
 
 **Huecos declarados (no existen hoy):** guía de tono, terminología de dominio (qué se escribe: «bolsillo» vs. «cuenta», «abono» vs. «pago»), capitalización de títulos y botones, plurales y concordancia, abreviaturas, ni i18n (fechas en español vía `formatSpanishDate` en `src/domain/format.ts`). Hasta que existan, la regla práctica es copiar el patrón del flujo vecino y no inventar un tono nuevo por pantalla.
 
-## 4. Identidad / marca implícita
+## 4. Identidad visual
 
-Síntesis honesta desde los principios (§1 viejo) y las excepciones que el código ya tiene. **No hay valores de marca inventados.**
+La identidad de SanQuincena se reconoce por la lectura continua, el uso contenido del verde y una respuesta financiera que ocupa el primer nivel. Las referencias de [Mi moto](04-features.md#4-mi-moto) y [Simulaciones](04-features.md#simulaciones-de-plan) muestran cómo aplicarla en una pantalla y en un sheet.
 
 | Rasgo observable hoy | Evidencia |
 | --- | --- |
-| Canvas limpio: el fondo es `background`; las superficies agrupan, no decoran | DS viejo §1 «Canvas limpio»; sin texturas ni ilustraciones de relleno |
+| Continuidad de superficie | La ficha y la acción comparten fondo en Mi moto. Simulaciones integra el resultado y sus parámetros. |
 | Verde `primary` = acción e ingreso; `tertiary` = deuda/interés; `error` = negativo/inválido/destructivo | DS viejo §2.1; paleta en `src/theme/tokens.ts` (no se intercambian) |
 | Sobriedad financiera: un número protagonista por pantalla, sin celebración | DS viejo §1 «Una jerarquía por pantalla», §5.8 éxito sin celebración |
 | Excepción expresiva: tarjeta wallet de deuda con raster de fondo por preset | `src/screens/debts/DebtCard.tsx` (bitmap WebP horneado, texto en `onColor` del preset; detalle en [04](04-features.md)) |
-| Excepción expresiva: bloom del asistente tras el estado vacío | `src/screens/assistant/components/AssistantGlow.tsx` (dos gradientes estáticos derivados de `primary`; desaparece al primer turno) |
 | Excepción expresiva: onda/héroe en Hoy | `src/components/HeroChartBackground.tsx` (Canvas decorativo tras el monto principal; sin a11y propia, el significado lo llevan los montos vecinos) |
 | Excepción expresiva: glass del sidebar | `src/components/ui/AppSidebar.tsx` (`LiquidGlassView`/`captureBlurredBackdrop` de `nitro-ui-glass`) |
 
-**Hueco declarado:** no hay logo, icono de app, splash, ilustración de marca ni dirección de arte documentados en el DS (ni en `src/theme/tokens.ts`: `src/assets/` solo contiene `debt-cards/`, `fonts/` e `icons/`). Lo único «de marca» que hoy se puede afirmar es lo de la tabla: canvas limpio, `primary` verde como acción/ingreso y las cuatro excepciones listadas. Cualquier identidad nueva debe documentarse aquí **y** en [01](01-foundations.md) en el mismo cambio que la introduzca.
+El alcance de esta guía es la interfaz del producto. Las excepciones expresivas de una funcionalidad se documentan junto a ella.
 
 ## 5. Registro de deuda y violaciones conocidas
 
@@ -115,30 +114,28 @@ Verificado con grep/lectura el **2026-12-11**. Severidad: `visible` = se nota en
 | --- | --- | --- | --- | --- |
 | D-01 | Mayúsculas sostenidas: `group.label.toUpperCase()` y literal `FECHA SELECCIONADA` (prohibido: DS viejo §2.4 «no se usan mayúsculas sostenidas») | `src/screens/movements/MovementPickers.tsx:465,608` | Visible | Violación a corregir |
 | D-02 | Tabular en porcentaje: `font={label.includes('%') ? fonts.tabularBold : undefined}` (tabular es solo para montos/cifras comparables, DS viejo §3) | `src/screens/movements/PocketCarousel.tsx:88` | Visible | Violación a corregir |
-| D-03 | Tabular en la placa del vehículo: chip con `fonts.tabularBold` + `monoMd` sobre `{vehicle.plate}` (una placa no es un monto) | `src/screens/vehicle/MiMotoScreen.tsx:312-317` | Visible | Violación a corregir |
+| D-03 | Placa del vehículo en texto secundario junto al año | `src/screens/vehicle/MiMotoScreen.tsx` | Visible | Resuelta en el rediseño de Mi moto |
 | D-04 | `fontWeight="semibold"` literal ×2 en vez del peso del token tipográfico (el peso sale de `typography.*.fontWeight`) | `src/screens/plan/PlanScreen.tsx:179,234` | Interna | Violación a corregir |
 | D-05 | Spacing fuera de escala como padding de burbuja: `paddingHorizontal: 14`, `paddingVertical: 10` (la escala no tiene 10 ni 14; DS viejo §2.2 solo los permite como geometría interna de una primitiva) | `src/screens/assistant/components/UserBubble.tsx:17-18` | Visible | Violación a corregir |
-| D-06 | `padding: 6` en el contenedor del composer (fuera de escala como padding de superficie; no es geometría interna de una primitiva) | `src/screens/assistant/components/ChatComposer.tsx:478` | Visible | Violación a corregir |
 | D-07 | Gradiente lineal no listado en el DS viejo §6.3: fundido inferior de la tarjeta «Línea temporal» (`surface` → transparente) | `src/screens/plan/PlanScreen.tsx:204` | Visible | Excepción aceptada (feature) — inventario canónico en 03/04 |
 | D-08 | Gradiente lineal no listado: velo inferior sobre el composer del asistente (`background` con alfas `00/CC/FA`) | `src/screens/assistant/AssistantScreen.tsx:1040` | Visible | Excepción aceptada (feature) — inventario canónico en 03/04 |
 | D-09 | Gradientes no listados: fundidos laterales al hacer scroll en sugerencias por lote (`background` `E6`→`00` en ambos bordes) | `src/screens/assistant/components/BatchSuggestionCard.tsx:299,320` | Visible | Excepción aceptada (feature) — inventario canónico en 03/04 |
 | D-10 | `LinearGradient` de `nitro-ui-tgfx` no listado en §6.3 viejo: relleno bajo la serie real del gráfico de proyección, con sufijos alfa sobre `colors.primary` (`29`/`00`) | `src/components/ProjectionChart.tsx:744` | Visible | Excepción aceptada (feature) — inventario canónico en 03/04 |
-| D-11 | `requestAnimationFrame` como animación: tween del contador/monto con easing por `Date.now()` (prohibido para animar: DS viejo §6.2; `motion.md` solo exceptúa `AnimatedHeight` y el total de Resumen) | `src/screens/vehicle/MiMotoScreen.tsx:97-99` | Interna | Violación a corregir |
+| D-11 | Se retiró el contador animado local al rediseñar la cabecera | `src/screens/vehicle/MiMotoScreen.tsx` y `src/screens/vehicle/MotoAporte.tsx` | Interna | Resuelta |
 | D-12 | `requestAnimationFrame` como animación: tween de zoom del horizonte del gráfico con easing por `Date.now()` | `src/components/ProjectionChart.tsx:513,516` | Interna | Violación a corregir |
 | D-13 | Hex fuera de tokens: `'#F59E0B'` duplicando el valor de `warning` en ambos esquemas en el dot de estado `no_amortiza` | `src/screens/debts/DebtCard.tsx:223` | Interna | Violación a corregir |
 | D-14 | Hex fuera de tokens: `background: '#fff'` en el fondo del QR (×2). El blanco puede ser requisito del escáner: si se mantiene, declararlo excepción QR en 04 | `src/screens/movements/PocketQrSection.tsx:63,102` | Visible (fondo QR) | Excepción aceptada (feature) —el blanco literal es requisito de legibilidad del QR; declarada en 04 §8. No extender a otras superficies |
 | D-15 | Scrims/sombras literales por esquema (el token `colors.scrim` `#00000066` no es el velo usado): `isDark ? '#00000040' : '#00000018'` y variantes de sombra/apoyo | `src/components/ui/PopupMenu.tsx:229`, `src/components/ui/QuickAddFab.tsx:286`, `src/components/ui/SegmentedControl.tsx:75,156`, `src/components/ui/Card.tsx:97`, `src/components/ui/FloatingHeader.tsx:96`, `src/screens/assistant/components/ChatComposer.tsx:369` | Interna | Patrón real documentado en 01 §7: los literales `#00000018/#00000040` SON el velo usado; `colors.scrim` `#00000066` no lo es —no «corregir» hacia ese token—. Deuda = tokenizar esos dos valores si se toca |
-| D-16 | Sufijos alfa construidos concatenando hex al token (`${tint}20`, `${tint}45`, `${tint}2C`… según esquema): deriva de token pero frágil si el token dejara de ser 6 dígitos | `src/screens/assistant/components/AssistantGlow.tsx` (constantes `mid`/`peak`/`core`) | Interna | Excepción aceptada (feature) |
 | D-17 | Imports directos a fichero en vez del barrel `components/ui` (regla DS viejo §4): `ProgressBar` directo ×4 y `QuickAddFab` directo ×1, frente a ~97 imports desde el barrel | `src/screens/hoy/HoyScreen.tsx:27`, `src/screens/plan/PlanScreen.tsx:18`, `src/screens/plan/MetasScreen.tsx:12`, `src/screens/goals/MetaFormSheet.tsx:6`, `src/quickadd/QuickAddOverlayApp.tsx:13` | Interna | Violación a corregir |
 | D-18 | Duplicación de filas label–valor: `DetailRow` ×2, `SummaryRow` ×2, `Row` de nómina ×4, cada uno con su estructura propia | `src/screens/timeline/MovimientoDetalleScreen.tsx:77`, `src/screens/movements/ReglaDetalleScreen.tsx:34`; `src/screens/timeline/PagoParcialSheet.tsx:37`, `src/screens/hoy/PlanPrimaSheet.tsx:15`; `src/screens/payroll/PrestacionDetalleSheet.tsx:41`, `SalarioNetoSheet.tsx:9`, `VacacionesSheet.tsx:11`, `LiquidacionSheet.tsx:21` | Interna | Violación a corregir |
 | D-19 | Chips locales solapando a `Badge`: píldoras pasivas/expansibles/seleccionables que reinventan la etiqueta corta (la taxonomía canónica vive en 03) | `MetaChip` en `src/screens/assistant/components/answer/answerParts.tsx:37` (pasivo, documentado en su código como «sin rol»); `ReviewChip` en `src/screens/inbox/BandejaItemCard.tsx:123`; `AmountChip` en `src/screens/receipts/DetectedAmounts.tsx:23` | Interna | Violación a corregir (unificar taxonomía en 03) |
 | D-20 | Tres mecanismos de elección exclusiva conviviendo: `SegmentedControl`, chips `Button tonal/subtle` (p. ej. `ChoiceChip`) y `SelectField` (dropdown) | `src/components/ui/SegmentedControl.tsx`; `src/screens/movements/MovementTemplateForm.tsx:35` (`ChoiceChip`); `src/components/ui/SelectField.tsx` | Interna | Violación a corregir (deuda de consistencia) |
 | D-21 | `ResumenScreen` zombie: exportada por el barrel de la carpeta pero **fuera de `RootNavigator`** (solo se importan sus sheets sueltas; el propio `RootNavigator` lo dice: «never the dead ResumenScreen barrel»). Consume `fonts.textTabular` (`:194,677`) y un tween con RAF (`:429,437`) | `src/screens/resumen/ResumenScreen.tsx`; `src/screens/resumen/index.ts:3`; `src/navigation/RootNavigator.tsx:52` | Interna | Violación a corregir (eliminar o reincorporar) |
-| D-22 | Tokens sin uso fuera de `tokens.ts` (0 usos verificados 2026-12-11; el detalle y la lista canónica viven en [01](01-foundations.md)): `colors.surfaceContainerLowest`, `colors.accent`, `colors.onError`, familia `secondary` (`secondary`, `onSecondary`, `secondaryContainer`, `onSecondaryContainer`), `radii.default`, `colors.scrim`, `spacing.section`. Corolario de D-21: `fonts.textTabular` solo se usa en la pantalla zombie | `src/theme/tokens.ts` | Interna | Violación a corregir (deprecar según §6 antes de borrar) |
+| D-22 | Consulta los tokens reservados y su uso en [01 §10](01-foundations.md#10-registro-de-tokens-muertosreservados). Los sheets usan `surfaceContainerLowest` y Simulaciones usa `fonts.textTabular`. | `src/theme/tokens.ts` | Interna | Revisar los consumidores antes de deprecar |
 | D-23 | Referencias de versión caducadas: `AGENTS.md` decía «NitroUI 0.3.0» y citaba parches `@0.3.0` (`AGENTS.md` en HEAD:35,40,41; líneas ya sustituidas) — **resuelto 2026-12-11**: AGENTS ya no fija versión ni parches; la verdad vive en `docs/patches.md`, mientras la cabecera de `docs/patches.md` —fuente de verdad de versión— dice «revisión 2026-12-10; NitroUI 0.5.0 instalado» y los ficheros reales son `@0.5.0.patch`. Esta fila solo registra la nota; no afirma más que la cabecera citada | `AGENTS.md`; `docs/patches.md:3` | Interna | Resuelta 2026-12-11 |
 | D-24 | Trampas de API sin red de seguridad: `Card onPress` sin `accessibilityLabel` y `ToggleSwitch` sin `label`/`accessibilityLabel` quedan invisibles/sin nombre para el lector (ver §1) | `src/components/ui/Card.tsx:48-55`; `src/components/ui/ToggleSwitch.tsx:48`; `src/components/ui/useAccessibility.ts` (retorno temprano sin label) | Interna | Violación a corregir (API) |
 
-Descartadas tras verificar (no entran al registro): el tabular de montos de `PocketCarousel.tsx:271,353` y los `tabularBold` de montos en `MiMotoScreen.tsx` (p. ej. `:106`) son usos correctos según DS viejo §3 —la violación es solo D-02 (porcentaje) y D-03 (placa)—; el `paddingVertical: 6` de `SegmentedControl` vive dentro de la primitiva y el DS viejo §2.2 lo permite como geometría de control (no es D-06); `colors.primary` con sufijo alfa en `ProjectionChart`/`AssistantGlow` deriva de un token, no es un hex suelto (el riesgo queda en D-10/D-16).
+Las cifras financieras tabulares de `PocketCarousel` y `MotoAporte` siguen la guía de [01 §5](01-foundations.md#5-fuentes-y-cifras). El relleno vertical de `SegmentedControl` pertenece a la geometría interna del control.
 
 ## 6. Gobernanza
 
@@ -146,7 +143,7 @@ Descartadas tras verificar (no entran al registro): el tabular de montos de `Poc
 | --- | --- |
 | Fuente de verdad: **código > docs** | `src/theme/tokens.ts`, `src/components/ui/` (+ `MoneyInput`) y `tests/e2e/tier1_ui_contracts.test.ts` mandan. Si un doc contradice al código, gana el código y el doc se corrige **en el mismo cambio** |
 | Actualizar el subdoc en el mismo cambio | Toda primitiva, patrón, token o feature nueva/alterada actualiza su subdocumento (`01`–`04`, `motion.md` para movimiento) en el mismo PR/cambio en que aterriza el código. Sin doc en el mismo cambio, el cambio de UI no está terminado |
-| Revisión de este índice fechada y obligatoria | Última revisión: **2026-12-11** (split del DS monolítico, sincronizado con primitivas y features reales). Cada cambio que toque este índice o `05` renueva la fecha y añade fila al changelog |
+| Revisión del índice | Última revisión el **2026-12-13**. Cada cambio del índice o de `05` renueva la fecha y añade una fila al registro de cambios. |
 | Responsable | **Sin owner nominal inventado**: responsable = autor del cambio UI + reviewer que lo aprueba. La revisión de este índice la firma quien toca accesibilidad/copy/deuda |
 | Deprecación de tokens | Antes de borrar un token de `tokens.ts`, marcarlo «reservado/deprecado» en [01](01-foundations.md) con su sustituto y fecha (hoy hay candidatos en D-22). Borrar sin depreciación previa rompe a los llamantes silenciosamente |
 | Versión de NitroUI | La verdad de versión y parches vive en `docs/patches.md` (ver D-23); ningún subdoc del DS afirma otra versión |
@@ -155,10 +152,24 @@ Descartadas tras verificar (no entran al registro): el tabular de montos de `Poc
 
 | Fecha | Cambio |
 | --- | --- |
+| 2026-12-13 | Dirección visual de Mi moto y Simulaciones en el índice, las guías 01–05 y `AGENTS.md`. Criterios de composición, ejemplos y revisión visual. Sin cambios en la app. |
 | 2026-12-11 | Split del DS monolítico (`.agents/design-system.md` en `HEAD`) en índice + `01`–`05`, sincronizado con primitivas y features reales. Nacen como huecos declarados: reduced motion (§2), orden de foco (§1), tono/terminología/i18n (§3), marca/logo/splash (§4). Se crea este registro de deuda (D-01…D-24) verificado con grep/lectura |
 | _AAAA-MM-DD_ | _Formato para futuras filas: fecha, qué cambió en código/docs y qué subdocumento se tocó_ |
 
 ## 7. Verificación de cambios UI
+
+### Revisión visual por tarea
+
+| Comprueba | Criterio de aceptación |
+| --- | --- |
+| Primera lectura | Se puede decir qué ocurre, qué importe o estado importa y cuál es la siguiente acción. En un selector se reconocen las opciones sin abrirlas. |
+| Continuidad | Los datos relacionados comparten fondo y ejes. Las curvas superiores conservan detrás el color de la cabecera, incluso al desplazar la vista. Cada borde o panel delimita algo que se entiende mejor separado. |
+| Iconos y controles | Se distingue qué se puede abrir, editar o seleccionar. Los iconos sin texto tienen nombre accesible. El estado seleccionado se reconoce sin depender del color. |
+| Contenido extremo | Prueba un nombre de dos líneas, un importe como `$1.234.567.890` y escala de fuente 1,3. Se leen todos los dígitos y las acciones siguen disponibles. |
+| Cambios de estado | Compara claro y oscuro. Cuando aplique, contrasta vacío, normal, urgente y resuelto. Cambian mensaje y acción sin perder el contexto. En Mi moto, «Dinero listo» debe seguir distinguiéndose de «Pagado». |
+| Interacción | En un sheet, prueba editar con teclado, cerrar, volver y abrir el detalle. El importe exacto y el resultado concuerdan, el teclado deja accesible la acción y ninguna hoja anterior tapa el destino. |
+
+### Verificación técnica
 
 | Comprobación | Comando / dónde |
 | --- | --- |

@@ -12,7 +12,7 @@ import {
 } from 'nitro-ui-renderer'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { Icon } from '../../assets/icons'
-import { Button } from '../../components/ui'
+import { Button, SheetBackButton, TextField } from '../../components/ui'
 import type {
   RootStackParamList,
   ScreenRouteProp,
@@ -22,9 +22,10 @@ import { useReceipts } from '../../state/ReceiptStore'
 import type { ReceiptItem } from '../../storage/receiptRepository'
 import { useTheme } from '../../theme/tokens'
 import { ComprobanteRow } from './ComprobanteRow'
+import { receiptGroups } from './receiptFeed'
 
 type ReceiptListTypes = {
-  label: { text: string }
+  label: { text: string; year: string }
   receipt: { item: ReceiptItem; isLast: boolean }
 }
 
@@ -51,15 +52,7 @@ export function ComprobantesScreen() {
     setMessage(notice)
   }, [notice, noticeKind])
 
-  const openItems = useMemo(
-    () => items.filter((item) => item.status !== 'ignored' && item.status !== 'registered'),
-    [items],
-  )
-  const failedCount = items.filter((item) => item.status === 'failed').length
-  const registeredItems = useMemo(
-    () => items.filter((item) => item.status === 'registered').slice(0, 10),
-    [items],
-  )
+  const [query, setQuery] = useState('')
 
   const addFromGallery = async () => {
     setBusy(true)
@@ -88,6 +81,7 @@ export function ComprobantesScreen() {
     [navigation],
   )
 
+  const failedCount = items.filter((item) => item.status === 'failed').length
   const subtitle =
     processingCount > 0
       ? `Procesando ${processingCount} ${processingCount === 1 ? 'comprobante' : 'comprobantes'}…`
@@ -95,33 +89,22 @@ export function ComprobantesScreen() {
         ? `${openCount} ${openCount === 1 ? 'comprobante' : 'comprobantes'} por revisar`
         : failedCount > 0
           ? `${failedCount} ${failedCount === 1 ? 'comprobante con error' : 'comprobantes con error'}`
-          : 'Escanea una tirilla o sube una captura.'
-
-  const empty = openItems.length === 0 && registeredItems.length === 0
+          : ''
   const listItems = useMemo<ListItem<ReceiptListTypes>[]>(() => {
     const list: ListItem<ReceiptListTypes>[] = []
-    if (openItems.length > 0) {
-      list.push({ type: 'label', key: 'label-pending', data: { text: 'Pendientes' } })
-      openItems.forEach((item, index) => {
+    for (const { key, title, year, entries } of receiptGroups(items, query)) {
+      list.push({ type: 'label', key: `label-${key}`, data: { text: title, year } })
+      entries.forEach((item, index) => {
         list.push({
           type: 'receipt',
           key: `receipt-${item.id}`,
-          data: { item, isLast: index === openItems.length - 1 },
-        })
-      })
-    }
-    if (registeredItems.length > 0) {
-      list.push({ type: 'label', key: 'label-recent', data: { text: 'Recientes' } })
-      registeredItems.forEach((item, index) => {
-        list.push({
-          type: 'receipt',
-          key: `receipt-${item.id}`,
-          data: { item, isLast: index === registeredItems.length - 1 },
+          data: { item, isLast: index === entries.length - 1 },
         })
       })
     }
     return list
-  }, [openItems, registeredItems])
+  }, [items, query])
+  const empty = listItems.length === 0
 
   const [dataSource] = useState(() =>
     createListDataSource<ReceiptListTypes>({
@@ -143,19 +126,22 @@ export function ComprobantesScreen() {
 
   const renderers: ListRenderers<ReceiptListTypes> = {
     label: ({ item }) => (
-      <Text
-        color={colors.onSurfaceVariant}
-        fontSize={typography.labelMd.fontSize}
-        lineHeight={typography.labelMd.lineHeight}
-        fontWeight={typography.labelMd.fontWeight}
+      <View
         layout={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
           paddingHorizontal: spacing.pageMargin,
-          paddingTop: spacing.lg,
-          paddingBottom: spacing.xs,
+          paddingVertical: spacing.sm,
         }}
       >
-        {item.data.text}
-      </Text>
+        <Text {...typography.headlineMd} color={colors.onSurface}>
+          {item.data.text}
+        </Text>
+        <Text {...typography.labelMd} color={colors.primary}>
+          {item.data.year}
+        </Text>
+      </View>
     ),
     receipt: ({ item }) => (
       <ComprobanteRow item={item.data.item} isLast={item.data.isLast} onOpen={openItem} />
@@ -163,36 +149,29 @@ export function ComprobantesScreen() {
   }
 
   return (
-    <View layout={{ flex: 1 }} style={{ background: colors.background }}>
+    <View layout={{ flex: 1 }} style={{ background: colors.primaryContainer }}>
       <View
         layout={{
-          paddingTop: insets.top + spacing.xl,
+          paddingTop: insets.top + spacing.sm,
           paddingHorizontal: spacing.pageMargin,
-          paddingBottom: spacing.sm,
-          gap: spacing.xs,
+          paddingBottom: spacing.lg,
+          gap: spacing.sm,
         }}
       >
         <View
-          layout={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: spacing.sm,
-          }}
+          layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
         >
-          <Button
-            variant="icon"
-            accessibilityLabel="Cerrar comprobantes"
-            leftIcon={
-              <Icon
-                name="close"
-                resizeMode="contain"
-                layout={{ width: 18, height: 18 }}
-                style={{ tintColor: colors.onSurface }}
-              />
-            }
-            onPress={() => navigation.goBack()}
-          />
+          <View layout={{ width: 78 }}>
+            <SheetBackButton label="Cerrar comprobantes" onPress={() => navigation.goBack()} />
+          </View>
+          <Text
+            {...typography.titleLg}
+            color={colors.onSurface}
+            textAlign="center"
+            layout={{ flex: 1 }}
+          >
+            Comprobantes
+          </Text>
           <Button
             title={settings.autoRegister ? 'Auto' : 'Manual'}
             variant="subtle"
@@ -215,24 +194,17 @@ export function ComprobantesScreen() {
           />
         </View>
 
-        <Text
-          color={colors.onSurface}
-          fontSize={typography.headlineLg.fontSize}
-          lineHeight={typography.headlineLg.lineHeight}
-          fontWeight={typography.headlineLg.fontWeight}
-          numberOfLines={1}
-        >
-          Comprobantes
-        </Text>
-        <Text
-          color={colors.onSurfaceVariant}
-          fontSize={typography.bodySm.fontSize}
-          fontWeight={typography.bodySm.fontWeight}
-          lineHeight={typography.bodySm.lineHeight}
-          numberOfLines={2}
-        >
-          {subtitle}
-        </Text>
+        <TextField
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Buscar comprobantes"
+          accessibilityLabel="Buscar comprobantes"
+        />
+        {subtitle ? (
+          <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+            {subtitle}
+          </Text>
+        ) : null}
 
         {message !== '' ? (
           <Text
@@ -256,67 +228,91 @@ export function ComprobantesScreen() {
         ) : null}
       </View>
 
-      {empty ? (
-        <ScrollView
-          layout={{ flex: 1 }}
-          showsVerticalScrollIndicator={false}
-          contentInsetAdjustmentBehavior="never"
-        >
-          <ScrollViewContent
-            layout={{ paddingBottom: spacing.lg, flexGrow: 1, justifyContent: 'center' }}
-          >
-            <View
-              layout={{
-                alignItems: 'center',
-                paddingHorizontal: spacing.xl,
-                gap: spacing.md,
-              }}
-            >
-              <View
-                layout={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}
-                style={{ background: colors.primaryContainer, cornerRadius: radii.full }}
-              >
-                <Icon
-                  name="camera"
-                  resizeMode="contain"
-                  layout={{ width: 22, height: 22 }}
-                  style={{ tintColor: colors.primary }}
-                />
-              </View>
-              <View layout={{ alignItems: 'center', gap: spacing.xs }}>
-                <Text
-                  color={colors.onSurface}
-                  fontSize={typography.titleLg.fontSize}
-                  lineHeight={typography.titleLg.lineHeight}
-                  fontWeight={typography.titleLg.fontWeight}
-                  textAlign="center"
-                >
-                  Escanea tu primer comprobante
-                </Text>
-                <Text
-                  color={colors.onSurfaceVariant}
-                  fontSize={typography.bodyMd.fontSize}
-                  fontWeight={typography.bodyMd.fontWeight}
-                  lineHeight={typography.bodyMd.lineHeight}
-                  textAlign="center"
-                >
-                  Tus comprobantes se guardan en este teléfono.
-                </Text>
-              </View>
-            </View>
-          </ScrollViewContent>
-        </ScrollView>
-      ) : (
-        <List
-          dataSource={dataSource}
-          renderers={renderers}
-          estimatedItemSize={104}
-          showsVerticalScrollIndicator={false}
-          contentPadding={{ bottom: spacing.lg }}
-          layout={{ flex: 1 }}
+      <View layout={{ flex: 1 }}>
+        <View
+          isUserInteractionEnabled={false}
+          layout={{
+            position: 'absolute',
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: radii.xl + spacing.xs,
+          }}
+          style={{ background: colors.surface }}
         />
-      )}
-
+        <View
+          layout={{ flex: 1, paddingTop: spacing.lg, overflow: 'hidden' }}
+          style={{ background: colors.surface, cornerRadius: radii.xl + spacing.xs }}
+        >
+          {empty ? (
+            <ScrollView
+              layout={{ flex: 1 }}
+              showsVerticalScrollIndicator={false}
+              contentInsetAdjustmentBehavior="never"
+            >
+              <ScrollViewContent
+                layout={{ paddingBottom: spacing.lg, flexGrow: 1, justifyContent: 'center' }}
+              >
+                <View
+                  layout={{
+                    alignItems: 'center',
+                    paddingHorizontal: spacing.xl,
+                    gap: spacing.md,
+                  }}
+                >
+                  <View
+                    layout={{
+                      width: 48,
+                      height: 48,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                    style={{ background: colors.primaryContainer, cornerRadius: radii.full }}
+                  >
+                    <Icon
+                      name="camera"
+                      resizeMode="contain"
+                      layout={{ width: 22, height: 22 }}
+                      style={{ tintColor: colors.primary }}
+                    />
+                  </View>
+                  <View layout={{ alignItems: 'center', gap: spacing.xs }}>
+                    <Text
+                      color={colors.onSurface}
+                      fontSize={typography.titleLg.fontSize}
+                      lineHeight={typography.titleLg.lineHeight}
+                      fontWeight={typography.titleLg.fontWeight}
+                      textAlign="center"
+                    >
+                      {query.trim() ? 'Sin resultados' : 'Escanea tu primer comprobante'}
+                    </Text>
+                    <Text
+                      color={colors.onSurfaceVariant}
+                      fontSize={typography.bodyMd.fontSize}
+                      fontWeight={typography.bodyMd.fontWeight}
+                      lineHeight={typography.bodyMd.lineHeight}
+                      textAlign="center"
+                    >
+                      {query.trim()
+                        ? 'Prueba con otro nombre, mes o monto.'
+                        : 'Tus comprobantes se guardan en este teléfono.'}
+                    </Text>
+                  </View>
+                </View>
+              </ScrollViewContent>
+            </ScrollView>
+          ) : (
+            <List
+              dataSource={dataSource}
+              renderers={renderers}
+              showsVerticalScrollIndicator={false}
+              estimatedItemSize={80}
+              contentPadding={{ bottom: spacing.lg }}
+              layout={{ flex: 1 }}
+            />
+          )}
+        </View>
+      </View>
       <View
         layout={{
           flexDirection: 'row',
@@ -325,29 +321,32 @@ export function ComprobantesScreen() {
           paddingTop: spacing.sm,
           paddingBottom: Math.max(insets.bottom, spacing.md),
         }}
-        style={{ background: colors.background }}
+        style={{ background: colors.surface }}
       >
-        <View
-          layout={{
-            position: 'absolute',
-            top: 0,
-            left: spacing.pageMargin,
-            right: spacing.pageMargin,
-            height: 1,
-          }}
-          style={{ background: colors.outlineVariant }}
-        />
         <Button
-          title="Escanear"
+          leftIcon={
+            <Icon
+              name="camera"
+              layout={{ width: 20, height: 20 }}
+              style={{ tintColor: colors.onPrimary }}
+            />
+          }
+          title="Escanear comprobante"
           variant="primary"
           layout={{ flex: 1 }}
           disabled={busy}
           onPress={() => navigation.navigate('EscanearComprobante')}
         />
         <Button
-          title={busy ? 'Abriendo…' : 'Subir'}
-          variant="secondary"
-          layout={{ flex: 1 }}
+          accessibilityLabel={busy ? 'Abriendo…' : 'Subir desde galería'}
+          leftIcon={
+            <Icon
+              name="image"
+              layout={{ width: 22, height: 22 }}
+              style={{ tintColor: colors.primary }}
+            />
+          }
+          variant="tonal"
           disabled={busy}
           onPress={() => void addFromGallery()}
         />

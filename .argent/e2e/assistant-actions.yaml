@@ -70,5 +70,5 @@ steps:
   - assert: { visible: { text: '20.000' } }
   - tool: button
     args: { button: back }
-  - await: { visible: { text: 'Cerrar asistente' } }
+  - await: { visible: { id: 'com.sanquincena:id/assistant-composer' } }
   - run: fragments/close-assistant.yaml

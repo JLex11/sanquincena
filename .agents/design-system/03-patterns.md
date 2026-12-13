@@ -5,32 +5,38 @@
 
 ## 1. Navegación
 
-Tres tabs nativos — **Hoy, Plan y Plata** — sin tab «Más» ni grilla. Cada tab tiene su propio stack; el stack raíz contiene Perfil, Prestaciones, los sheets de alta rápida y el asistente. Los headers nativos se ocultan en las pantallas raíz (`stackOptions.headerShown: false`, `src/navigation/RootNavigator.tsx:39`) y se muestran solo en detalles puntuales (ver §3).
+Cuatro pilas nativas comparten `MainTabBar`. Hoy y Plan quedan a la izquierda del botón central, Plata y Asistente a la derecha. La pila raíz contiene Perfil, Prestaciones y los formularios compartidos.
 
-### 1.1 Sidebar: destinos reales
+### 1.1 Navegación y descubrimiento
 
-`SIDEBAR_PAGE_DESTINATIONS` en `src/navigation/sidebarDestinations.ts` declara 3 tabs + 6 páginas. **Mi Moto no está en el sidebar**: `MiMotoHome` es una pantalla del stack de Plan (`RootNavigator.tsx:350`) a la que se llega desde una tarjeta de `PlanScreen` (`src/screens/plan/PlanScreen.tsx:760`); no aparece ni en `SIDEBAR_DESTINATIONS` ni en `SIDEBAR_GESTURE_ROUTES`.
+La barra inferior da acceso a Hoy, Plan, Plata y Asistente. El botón «+» inicia operaciones. El lateral reúne Perfil y configuración, Planificación y Gestión en una superficie continua con títulos y separadores discretos.
+
+- Una fila individual abre su detalle. «Ver todos» abre la colección. Conserva la vista vacía al entrar por el nombre de la sección y usa verbos para abrir formularios.
+- Una alerta abre el elemento afectado o una lista con el filtro visible y fácil de quitar. Usa el mismo contador de pendientes que en el destino.
+- Para enlazar al Asistente, muestra la pregunta que se va a preparar junto al dato relacionado. Usa `AssistantLink`, permite editar antes de enviar y conserva el borrador previo salvo confirmación.
 
 | Destino (`id`) | Etiqueta | Tipo | Ruta real |
 | --- | --- | --- | --- |
-| `hoy` / `plan` / `plata` | Hoy / Plan / Plata | tab | `HoyTab` / `PlanTab` / `PlataTab` |
+| `profile` | Perfil y configuración | root | `PerfilConfig` |
 | `timeline` | Línea temporal | nested (PlanTab) | `LineaTemporalHome` |
 | `debts` | Deudas y por cobrar | nested (PlanTab) | `DeudasHome` |
 | `goals` | Metas | nested (PlanTab) | `MetasHome` |
 | `payroll` | Prestaciones | root | `Prestaciones` |
 | `receipts` | Comprobantes | root | `Comprobantes` |
-| `assistant` | Asistente | root | `Asistente` |
+| `inbox` | Bandeja | root | `BandejaSheet` |
+| `moto` | Mi moto | nested (PlanTab) | `MiMotoHome` |
 
-El sidebar (`AppSidebar`, ancho completo y fondo translúcido) se abre desde el botón del `FloatingHeader` y por swipe a la derecha solo en `SIDEBAR_GESTURE_ROUTES` (`HoyHome`, `PlanHome`, `MovimientosHome`, `LineaTemporalHome`, `DeudasHome`, `MetasHome`).
+Solo las cuatro raíces muestran el menú y admiten el gesto lateral. Las pantallas secundarias muestran «Volver» y los formularios permiten cancelar o cerrar.
 
 ### 1.2 Stacks por tab y raíz
 
 | Stack | Pantallas |
 | --- | --- |
-| Hoy | `HoyHome`; `MovimientoDetalle` (`headerShown: true`, `sharedElementId: event-<occurrenceKey>`); sheets `ExcepcionPuntualSheet`, `PagoParcialSheet`, `CierreQuincenaSheet`, `AjustarSaldoSheet`, `EditarPisoSheet`, `WhatIfSheet` |
-| Plan | `PlanHome`; `LineaTemporalHome`; `MovimientoDetalle` (header nativo + shared element); `DeudasHome`; `DeudaDetalle` (header nativo + `debt-<debtId>`); `MetasHome`; `MiMotoHome`; sheets `SimularAbonoSheet`, `WhatIfSheet`, `EditarPisoSheet`, `MotoFormSheet`, `MotoGastoSheet`, `DeudaPlanSheet`, `CreditSimulatorSheet` (+ los de excepción/pago parcial de Hoy) |
-| Plata | `MovimientosHome`; `ReglaDetalle` (`headerShown: true`); sheets `ConfigurarBolsilloSheet`, `ControlSheet` |
-| Raíz | `Onboarding`, `MainTabs`; `PerfilConfig` y `Prestaciones` con header nativo; alta rápida para cualquier tab: `MovimientoFormSheet`, `DeudaFormSheet`, `PorCobrarFormSheet`, `TransferirBolsillosSheet`; sheets de perfil/prestaciones/respaldo; `Asistente` (card, §1.3); `Comprobantes`, `EscanearComprobante`, `ComprobanteReview` con `stackOptions` (sin header); `ComprobanteReviewSheet` modal (§5) |
+| Hoy | `HoyHome`; `MovimientoDetalle` (`headerShown: false`, `sharedElementId: event-<occurrenceKey>`); sheets `ExcepcionPuntualSheet`, `PagoParcialSheet`, `CierreQuincenaSheet`, `AjustarSaldoSheet`, `EditarPisoSheet`, `WhatIfSheet` |
+| Plan | `PlanHome`; `LineaTemporalHome`; `MovimientoDetalle` (cabecera propia + shared element); `DeudasHome`; `DeudaDetalle` (cabecera propia + `debt-<debtId>`); `MetasHome`; `MiMotoHome`; sheets `SimularAbonoSheet`, `WhatIfSheet`, `EditarPisoSheet`, `MotoFormSheet`, `MotoGastoSheet`, `MotoAhorroSheet`, `MotoDetalleSheet`, `MotoCalendarioSheet`, `DeudaPlanSheet`, `CreditSimulatorSheet` (+ los de excepción/pago parcial de Hoy) |
+| Plata | `MovimientosHome`; `ReglaDetalle` (`headerShown: false`); sheets `ConfigurarBolsilloSheet`, `ControlSheet` |
+| Asistente | `Asistente` en `AssistantStack` |
+| Raíz | `Onboarding`, `MainTabs`; `PerfilConfig` y `Prestaciones` con cabecera propia; alta rápida para cualquier tab: `MovimientoFormSheet`, `DeudaFormSheet`, `PorCobrarFormSheet`, `TransferirBolsillosSheet`; sheets de perfil/prestaciones/respaldo; `Comprobantes`, `EscanearComprobante`, `ComprobanteReview` con `stackOptions` (sin header); `ComprobanteReviewSheet` modal (§5) |
 
 ### 1.3 Sheets: detents reales (corrección)
 
@@ -44,10 +50,21 @@ Cada sheet añade `presentation: 'modal', ...sheetOptions`. En Android el parche
 
 ### 1.4 Asistente y back de Android
 
-- `Asistente` va como `presentation: 'card'` a pantalla completa, no como sheet: el host del sheet inserta la barra de navegación y cortaba el bloom del estado vacío 20 dp sobre el borde inferior (`RootNavigator.tsx:556`, comentario en código).
+- `AsistenteTab` conserva la conversación al cambiar de pestaña. La barra inferior se oculta cuando el teclado ocupa espacio y el compositor usa el inset local.
 - El back de Android queda en el stack nativo: `stackOptions.onAndroidBackPress: undefined` con `defaultBackTransition` (incluye gesto predictivo cancelable). Con el sidebar abierto, el puente nativo `src/native/sidebarBack.ts` (`registerSidebarBackHandlers` / `setSidebarBackEnabled`, usados por `AppSidebar`) gana la arbitración para cerrar el panel antes de navegar.
 
 ## 2. Pantalla raíz canónica
+
+### Componer antes de elegir contenedores
+
+1. Expresa la decisión en una pregunta. En Mi moto es «¿Cuánto necesito apartar y para cuándo?». La fecha, la cifra y la acción se leen juntas.
+2. Ordena las razones debajo de la respuesta. Alinea las etiquetas a la izquierda y los valores comparables a la derecha. Deja que el grupo comparta márgenes. Si el padre ya aporta margen, evita sumarlo de nuevo en cada fila.
+3. Lleva el desglose extenso al detalle. Una fila puede mostrar nombre, dato principal, contexto breve y progreso. Al abrirla se explican el cálculo y las acciones secundarias.
+4. Cambia de sección con `SegmentedControl` tonal si las vistas comparten contexto y se consultan por separado. Si se necesitan dos datos a la vez para decidir, mantenlos juntos.
+
+**Cabecera conectada.** Cuando el estado define toda la lectura, extiende su color a lo ancho y detrás de las dos esquinas superiores de la superficie de contenido. El fondo visible en las curvas coincide con la cabecera. Desde el selector hasta la última fila el fondo es continuo. En `MiMotoScreen` la transición usa radio 28 derivado de `radii.xl + spacing.xs`. El fondo tonal se desplaza con el contenido bajo el `FloatingHeader` fijo y transparente. Una vista sin estado destacado puede conservar un solo fondo de arriba abajo.
+
+### Base de desplazamiento
 
 ```tsx
 return (
@@ -57,7 +74,7 @@ return (
         layout={{
           paddingHorizontal: spacing.pageMargin,
           paddingTop: getFloatingHeaderContentOffset(insets.top),
-          paddingBottom: getFloatingBottomContentOffset(insets.bottom) + QUICK_ADD_CONTENT_INSET,
+          paddingBottom: getFloatingBottomContentOffset(insets.bottom),
           gap: spacing.lg,
         }}
       >
@@ -71,35 +88,38 @@ return (
 
 - El header va **al final del árbol**; sus elementos se posicionan en absoluto sobre el scroll. Nunca se agrega un título de página dentro del scroll: el título vive en el header flotante centrado, sin superficie.
 - `getFloatingHeaderContentOffset(insetTop, hasSecondaryRow)` y `getFloatingBottomContentOffset(insetBottom)` (`src/components/ui/FloatingHeader.tsx:37`) son obligatorios; no se usan números mágicos de safe area. Con `hasSecondaryRow`, el offset suma la fila secundaria (40 + gap 8).
-- `QUICK_ADD_CONTENT_INSET` se suma al `paddingBottom` solo cuando la pantalla monta `QuickAddFab`.
+- `MainTabBar` monta `QuickAddFab docked` en el centro. Hoy y Plan quedan a la izquierda, Plata y Asistente a la derecha. Las pantallas usan el offset inferior común.
 - El título queda centrado en pantalla: ambos lados reservan el inset del cluster más grande (`getFloatingHeaderTitleInsets`, `src/components/ui/floatingHeaderLayout.ts`); agregar un botón a un lado nunca desplaza el título.
 
 ## 3. Pantallas de detalle
 
 | Regla | Detalle |
 | --- | --- |
-| Apertura | Dentro del stack de su tab (o raíz: Perfil, Prestaciones), con header nativo visible (`headerShown: true`) y back estándar |
+| Apertura | Cada detalle hereda `headerShown: false` y ofrece regreso con `SheetBackButton` en su cabecera. |
 | Transición | `SharedElement` conecta la tarjeta de origen con el detalle: `event-<key>` en Línea temporal (`LineaTemporalScreen.tsx:508`), `debt-<id>` en Deudas (`DeudaDetalleScreen.tsx:1065`) |
-| Contenido | Mismo fondo, márgenes y tarjetas que la raíz; **sin** `FloatingHeader` |
+| Contenido | La cifra principal se integra en la cabecera tonal y el detalle continúa en `ConnectedSurface`. |
 | Acciones | Pago, abono o eliminación al final del contenido; lo irreversible lleva confirmación en dos pasos (§11) |
 
-**Excepción real (taxonomía solamente; detalle en [04](04-features.md)):** el trío de comprobantes no usa header nativo: `ComprobantesScreen` abre con botón de cerrar (`Icon name="close"`) + titular `headlineLg` en su bloque superior, `EscanearComprobanteScreen` solo lleva el botón de cerrar, y `ComprobanteReviewScreen` lleva la X absoluta **sobre la foto** (`ComprobanteReviewScreen.tsx:692`).
 
 ## 4. Taxonomía de cabeceras
 
 | Dialecto | Forma | Cuándo toca según el código |
 | --- | --- | --- |
-| Flotante centrada sin superficie | `FloatingHeader` + `FloatingPill surface={false} shadow={false}`; título centrado, acciones laterales con inset simétrico, velo superior sobre el scroll | Pantallas raíz de tab y subpáginas con `FloatingHeader` (Hoy, Plan, Plata, Línea temporal, Deudas, Metas, Mi Moto) y el asistente (`showSidebarButton={false}`, `showAvatarMenu={false}`) |
-| Header nativo | `headerShown: true` del stack, back estándar; el título lo pone la navegación | Detalles con shared element (`MovimientoDetalle`, `DeudaDetalle`), `ReglaDetalle`, y raíz `PerfilConfig` / `Prestaciones` |
-| Propia de comprobantes | Botón `icon` con `close` + titular en el bloque propio (sin header nativo) / X sobre la foto con el panel debajo | Solo el trío `Comprobantes` / `EscanearComprobante` / `ComprobanteReview` (§3; detalle en 04) |
+| Flotante centrada sin superficie | `FloatingHeader` + `FloatingPill surface={false} shadow={false}`; título centrado, acciones laterales con inset simétrico, velo superior sobre el scroll | Pantallas raíz de tab y subpáginas con `FloatingHeader` (Hoy, Plan, Plata, Línea temporal, Deudas, Metas, Mi Moto y Asistente) |
+| Detalle | `FloatingHeader` con botón de regreso | Movimiento, regla, deuda y prestaciones |
+| Comprobantes | Título, regreso y buscador en la lista. Cierre sobre la foto en la revisión. | Comprobantes, escaneo y revisión |
 
 ## 5. Sheets modales
+
+En un sheet de decisión, sigue el orden de [Simulaciones](04-features.md#simulaciones-de-plan). Presenta el resultado y una explicación breve, después los parámetros que lo modifican y finalmente la acción principal. Al ajustar un parámetro, conserva el contexto y actualiza el mismo resultado. Si la tarea consiste en elegir, empieza directamente por las opciones.
+
+Usa filas para valores que se consultan o eligen, campos para texto libre y un panel tonal cuando varios controles manipulan un mismo dato. El lápiz habilita edición precisa y el deslizador permite explorar. Ambos modifican el mismo importe. Conserva una vía de entrada exacta y accesible. La cabecera, el cuerpo y el pie comparten el fondo de `SheetFormLayout`.
 
 - `SheetFormLayout` (`src/components/ui/SheetFormLayout.tsx`) es el contenedor **obligatorio**: header, scroll con insets de teclado y footer. No se construyen sheets con `View` + `ScrollView` propios.
 - Footer **inline por defecto** (`footerPlacement: 'inline'`): queda al final del contenido, tras un divisor, y el teclado nunca le roba su alto. `'fixed'` solo cuando el caso lo necesita (fijo sobre el teclado). Acciones en fila con `layout={{ flex: 1 }}` para repartir: secundaria a la izquierda, primaria a la derecha.
 - Teclado: con `compactWhenKeyboardOpen` (default `true`) los gaps bajan de `lg` a `md` y el `paddingTop` a `md`; en iOS el contenido suma el `keyboardInset` al `paddingBottom` y la medición del detent lo incluye. En Android, el auto-fit delega en `ModalSheet` nativo (observa el layout y anima el IME sin re-renderizar por frame).
 - El grabber ya lo muestra el sheet nativo (`sheetGrabberVisible` en `sheetOptions`); no se activa `showGrabber` salvo necesidad dentro del contenido. Radio superior `radii['2xl']` (24) vía `sheetCornerRadius`.
-- Un sheet **no anida** otro sheet; para elegir entre flujos se vuelve a la pantalla anterior.
+- Para una elección breve usa un menú anclado. Si un detalle sustituye al sheet, comprueba que la vista destino quede visible y que volver recupere el contexto. Mi moto usa `replace` en el recorrido calendario → obligación → movimiento.
 - **Excepción registrada:** la revisión de comprobante monta un pseudo-sheet manual (panel con `marginTop: -radii['2xl']`, radio superior y grabber dibujado a mano) sobre la foto, y su variante modal `ComprobanteReviewSheet` usa detent `[1]` sin grabber. Detalle en [04](04-features.md).
 
 ## 6. Listas y scroll
@@ -111,11 +131,22 @@ return (
 | Carrusel horizontal | `List` horizontal dentro de una celda de la `List` vertical (como en el asistente), nunca dentro de un `ScrollView` |
 
 - Nunca se anida un `ScrollView` dentro de otro ni se pone una lista virtualizada dentro de un scroll.
-- Fila canónica de lista: padding horizontal 16, vertical 12; separador de 1 px `outlineVariant` con margen horizontal 16.
-- El asistente usa una sola `List` con filas `intro`, `historyDivider` y `turn`; el estado vacío no se separa en un `ScrollView` porque pierde el `refreshControl`.
+- En listas sencillas parte de margen horizontal 16 y padding vertical 12. Si la sección ya fija otro eje, respétalo. Un divisor de 1 en `outlineVariant` ayuda a distinguir filas densas. En selectores breves puede bastar la separación vertical.
+- La fila completa abre el detalle cuando hay un único destino. La flecha indica navegación, el lápiz edición y el signo más creación. Una fila de lectura prescinde de esos indicadores. Para acciones distintas, separa los objetivos táctiles y sus etiquetas.
+- El asistente usa una sola `List` con filas `intro`, `conversationHeader`, `historyDivider` y `turn`; el estado vacío no se separa en un `ScrollView` porque pierde el `refreshControl`.
 - **Variante real:** las filas densas atenuadas de Línea temporal (radio `md`, opacidad 0.62 al pagarse/omitirse) son variante de feature — ver §7.
 
 ## 7. Tarjetas
+
+**Prueba de decisión.** Retira mentalmente el borde, el fondo y la sombra. Si la relación entre los datos sigue clara gracias a la posición y los títulos, conserva una sección continua. Añade una superficie cuando aclare qué se manipula, qué se compara o qué requiere atención.
+
+| Necesidad | Composición preferida | Ejemplo |
+| --- | --- | --- |
+| Recorrer elementos equivalentes | Una lista con ejes compartidos | Vencimientos de Mi moto |
+| Leer una cifra y sus causas | Importe, contexto y desglose en el mismo flujo | Resultado y curva de Simulaciones |
+| Manipular un valor con varios controles | Un panel tonal de bajo contraste alrededor del conjunto | Monto, lápiz y deslizador |
+| Distinguir entidades independientes | Una tarjeta por entidad cuando sus límites ayudan a identificarla | Deuda en la billetera o bolsillo de un carrusel |
+| Resolver un problema localizado | Mensaje junto al control afectado. Reserva el panel de alerta para un riesgo que afecta al conjunto | Error de importe frente a un escenario que requiere corrección |
 
 Uso canónico: `Card` (`src/components/ui/Card.tsx`) — borde 1 px, radio `radii.lg`, padding `spacing.lg` por defecto; variantes `surface`, `low` (panel interno), `container`, `warning`, `error`. `padding={0}` para listas con filas separadas por divisores. `onPress` solo para navegación secundaria (una acción principal o destructiva va en `Button`). No anidar más de dos niveles de tarjeta.
 
@@ -141,27 +172,27 @@ Regla para UI nueva: **interactivo → `Button` tonal/subtle; `Badge` solo si no
 | `ReviewChip` | `src/screens/inbox/BandejaItemCard.tsx` | Presionable: expande el detalle (chevron de disclosure) | `full`, fondo `warningContainer`, ícono `alert` 14, texto `labelSm` en `onWarningContainer`, mínimo 44 de alto |
 | `WarningPill` | `src/screens/assistant/components/ChatMovementCard.tsx` | No interactiva | Fondo `warningContainer`, radio `radii.md`, ícono `alert` 14, texto `bodySm` en `onWarningContainer` (1 línea si `compact`, 2 si no) |
 | `RatePill` | `src/screens/movements/PocketCarousel.tsx` | No interactiva | Transparente con borde hairline `outlineVariant`, radio `full`; texto `labelSm` en `onSurfaceVariant`, tabular si contiene `%` |
-| Píldora placa Mi moto | `src/screens/vehicle/MiMotoScreen.tsx` (placa del vehículo) | No interactiva | `primaryContainer`/`full`, padding `md`×`xs`; placa en `monoMd` tabular bold sobre `onPrimaryContainer` |
 | Botón subtle con punto de estado | `src/screens/receipts/ComprobantesScreen.tsx` (Auto/Manual) | `Button subtle sm` (no es chip propia) | Punto de 6 a la izquierda: `primary` si el registro automático está activo, `onSurfaceVariant` si no; la etiqueta accesible enuncia el estado |
 
 ## 9. Tiles de icono (inventario real)
 
-No existe token ni escala de tile en las primitivas: **hueco declarado**. La tabla es el inventario real; no se inventa un tamaño nuevo sin registrarlo aquí.
+Elige primero qué identifica el icono. Para parámetros y acciones basta el glifo. Usa un fondo tonal redondeado para distinguir opciones de un selector o un círculo para reconocer entidades en una lista. Mantén el mismo tratamiento entre filas hermanas. La tabla recoge referencias locales, sin una primitiva común de contenedor de icono.
 
 | Tamaño | Forma | Sitio |
 | --- | --- | --- |
 | 28 | Círculo con borde hairline (`PanelCircle`, `CIRCLE_SIZE = 28`, ícono 14); affordance visual, no es target | Bolsillos (`PocketCarousel.tsx`) |
-| 40 | Círculo `primaryContainer`, ícono 20 | Mi Moto (vencimientos y reglas de gasto) y check de comprobante registrado (`ComprobanteReviewScreen.tsx`) |
+| 38 | Cuadrado tonal de radio `md`, icono 20 | Opciones de `ScenarioRow` en Simulaciones |
+| 40 | Círculo tonal, icono 20 | Vencimientos de Mi moto con tono según estado y check de comprobante registrado |
 | 44 | Cuadrado `radii.lg`, ícono 22, fondo por tono | Bandeja (`BandejaItemCard.tsx`) |
 | 48 | Círculo `primaryContainer`, ícono 22 | Vacíos de comprobantes (`ComprobantesScreen.tsx`); mismo tamaño que el ícono de `EmptyStateCard` |
-| 72 | Círculo `primaryContainer`, ícono 36 (avatar/foto placeholder) | Mi Moto (`MiMotoScreen.tsx`) |
+| 44 | Foto circular o icono de moto de 36 sin contenedor | Ficha de Mi moto |
 
 ## 10. Barras de progreso
 
 | Implementación | Dónde | Cuándo |
 | --- | --- | --- |
 | `ProgressBar` (primitiva) | `src/components/ui/ProgressBar.tsx`: valor 0…1 con clamp, alto por defecto 6, track `outlineVariant`/`full`, tonos `primary`/`warning`/`error` | Un solo porcentaje sobre su track a ancho completo. Usos reales: onboarding (paso, alto 4), Hoy, Plan, Metas, `MetaFormSheet`, `ControlSheet`, Perfil y `DeudaDetalleScreen` |
-| Track manual de Mi Moto | `MiMotoScreen.tsx` (`KIND_TRACK_WIDTH = 96`): track fijo de 96×8 en `surfaceContainer` con relleno `primary` proporcional a su fila | Solo el caso ya registrado: barra estrecha de ancho fijo dentro de una fila etiqueta–track–monto. No es excusa para tracks nuevos |
+| Ahorro y distribución en Mi moto | `MotoSavingsCards` usa `ProgressBar` para el ahorro de una obligación. `MotoGastos` reparte una barra entre categorías del mes. | Distingue avance hacia una meta de distribución de un total. Muestra los importes en texto. |
 | `RepaymentSplitBar` | `src/screens/debts/RepaymentSplitBar.tsx`: dos segmentos (capital `primary` / interés `tertiary`, `error` si la cuota no cubre el interés), alto 6 sobre `surfaceContainerHigh` | Split capital/interés de la próxima cuota en Deudas; se pinta directo, sin animación por frame |
 
 ## 11. Estados
@@ -213,7 +244,7 @@ Errores frecuentes: `backgroundColor` no existe (es `background`), `borderRadius
 - Permitidos: `nitro-ui-renderer`, `nitro-ui-navigation`, `nitro-ui-core`, `nitro-ui-glass`, `nitro-ui-tgfx`.
 - Prohibidos: `react-native`, `react-native-*`, `expo`, `expo-*`, `react-dom`, Tailwind, CSS Modules, `StyleSheet`, `className` y cualquier API del DOM (`localStorage`, `sessionStorage`, `document.*`, `window.addEventListener/location`).
 - Estado persistente: `FinancialStore` y `src/storage/kv`; no se accede a MMKV desde una pantalla.
-- Animación de vistas: métodos imperativos del `View` (`view.animate` / `view.animateSpring`); no se usa `Animated` ni bucles `requestAnimationFrame`/temporizadores para animar UI nueva (el `rAF` existente queda acotado a medición y a las excepciones de animación registradas —conteo de Mi moto, zoom de `ProjectionChart`, rotación del sparkle busy en `ChatComposer`, `AnimatedHeight`, tween de la muerta `ResumenScreen`—; ver 04/05).
+- Animación de vistas: métodos imperativos del `View` (`view.animate` / `view.animateSpring`); no se usa `Animated` ni bucles `requestAnimationFrame`/temporizadores para animar UI nueva (el `rAF` existente queda acotado a medición y a las excepciones de animación registradas —zoom de `ProjectionChart`, rotación del sparkle busy en `ChatComposer`, `AnimatedHeight`, tween de la muerta `ResumenScreen`—; ver 04/05).
 
 ### 13.3 Prohibiciones visuales
 
@@ -222,7 +253,6 @@ Errores frecuentes: `backgroundColor` no existe (es `background`), `borderRadius
 | Degradado | Dónde |
 | --- | --- |
 | Velo atmosférico superior | `src/components/ui/FloatingHeader.tsx` (`FloatingHeaderFade`, `linear-gradient`) |
-| Bloom del vacío del asistente | `src/screens/assistant/components/AssistantGlow.tsx` (2 `linear-gradient` estáticos desde `primary`) |
 | Fundido de borde de menús de campo con scroll | `src/components/ui/FieldActionMenuHost.tsx` (superior e inferior) |
 | Degradado raster de la wallet de deuda | WebP horneado por `scripts/generate-debt-card-assets.ts`, consumido en `src/screens/debts/DebtCard.tsx` |
 | `LinearGradient` del área bajo la curva | `src/components/ProjectionChart.tsx` (TGFX, `primary` con alfa → transparente) |
@@ -230,13 +260,16 @@ Errores frecuentes: `backgroundColor` no existe (es `background`), `borderRadius
 | Velo inferior del composer | `src/screens/assistant/AssistantScreen.tsx` (`background` → transparente tras la última fila) |
 | Fundidos laterales del carrusel | `src/screens/assistant/components/BatchSuggestionCard.tsx` (izquierdo y derecho) |
 
-- Sin fuentes personalizadas salvo NotoSansMono tabular (`fonts.tabularRegular` / `fonts.tabularBold`); no se pasa `font` a un `TextInput`.
+- Usa las fuentes del tema según [01 §5](01-foundations.md#5-fuentes-y-cifras), incluido `fonts.textTabular` en Simulaciones. No pases `font` a un `TextInput`.
 - Sin hex, radios, sombras ni duraciones hardcodeadas fuera de las primitivas y de las excepciones listadas: fondo de QR `#fff` en bolsillos (`PocketQrSection.tsx`) y presets wallet de deuda (`src/domain/debtCardPresets.ts`).
 - Sin emojis como íconos: se usa el set de `src/assets/icons` con `tintColor`.
 - Sin tarjetas dentro de tarjetas dentro de tarjetas; sin bordes decorativos dobles; sin fondos de color para bloques de texto.
 - Contrastes texto/fondo: sobre `primary` solo `onPrimary`; sobre `warningContainer`, `onWarningContainer` u `onSurface`; sobre `errorContainer`, `onErrorContainer` u `onSurface`.
 
 ### 13.4 Checklist previo a entregar UI
+
+- [ ] La respuesta principal y su acción se reconocen antes del detalle. Cada panel o tarjeta aporta una agrupación que se perdería al retirarlo.
+- [ ] Los importes y títulos conservan sus ejes. La forma, el color y los iconos cumplen la misma función en filas equivalentes.
 
 - [ ] Solo se usan tokens de `useTheme`; no hay hex, tamaños ni sombras sueltas.
 - [ ] `layout` y `style` contienen únicamente las claves permitidas.

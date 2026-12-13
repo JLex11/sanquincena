@@ -223,6 +223,7 @@ describe('sidebarSummary', () => {
         }),
         event({
           id: 'today-fee',
+          key: 'fee:today',
           title: 'Cuota',
           amount: -50_000,
           dateISO: '2026-04-02',
@@ -245,12 +246,49 @@ describe('sidebarSummary', () => {
       kind: 'nested',
       tab: 'PlanTab',
       screen: 'LineaTemporalHome',
+      params: {
+        initialFilter: 'expense',
+        initialRecordStatus: 'pending',
+        initialOverdueBeforeISO: given.todayISO,
+      },
     })
     expect(summary.pendingItems[1]?.target).toEqual({ kind: 'root', route: 'BandejaSheet' })
     expect(summary.pendingItems[2]?.target).toEqual({ kind: 'root', route: 'Comprobantes' })
     expect(summary.pendingItems[3]?.title).toBe('Hoy pagas Cuota')
+    expect(summary.pendingItems[3]?.target).toEqual({ kind: 'movement', key: 'fee:today' })
+    expect(summary.pendingItems[4]?.target).toEqual({
+      kind: 'closing',
+      periodKey: summary.closing?.periodKey,
+    })
     // The over-budget row is sixth in priority and falls off the cap.
     expect(summary.pendingItems.some((item) => item.kind === 'budgets')).toBe(false)
+  })
+
+  test('opens one overdue payment directly and scopes grouped payments to today', () => {
+    const given = inputs()
+    const summary = buildSidebarSummary({
+      ...given,
+      events: [
+        event({ key: 'late', scheduledDateISO: '2026-03-20' }),
+        ...['a', 'b'].map((key) =>
+          event({ key, scheduledDateISO: given.todayISO, dateISO: given.todayISO }),
+        ),
+      ],
+    })
+    expect(summary.pendingItems.find((item) => item.kind === 'overdue')?.target).toEqual({
+      kind: 'movement',
+      key: 'late',
+    })
+    expect(summary.pendingItems.find((item) => item.kind === 'due_today')?.target).toEqual({
+      kind: 'nested',
+      tab: 'PlanTab',
+      screen: 'LineaTemporalHome',
+      params: {
+        initialFilter: 'expense',
+        initialRecordStatus: 'pending',
+        initialRange: { startISO: given.todayISO, endISO: given.todayISO, scheduled: true },
+      },
+    })
   })
 
   test('omits empty-budget and payday rows stay informational', () => {

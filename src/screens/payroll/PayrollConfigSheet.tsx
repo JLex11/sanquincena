@@ -15,6 +15,7 @@ import {
   ToggleSwitch,
 } from '../../components/ui'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
+import { frequencyLabel } from '../../domain/frequency'
 import { estimateGrossFromNet } from '../../domain/payroll/calculate'
 import {
   describeSalarySource,
@@ -53,7 +54,7 @@ export function PayrollConfigSheet() {
   const state = useFinancialState()
   const todayISO = useTodayISO()
   const { savePayroll, syncPayrollSchedule, clearPayroll } = useFinancialActions()
-  const { colors, spacing, typography } = useTheme()
+  const { colors, spacing, typography, fonts } = useTheme()
   const firstRun = route.params?.firstRun === true
   const profile = view.profile
   const resolution = view.resolution
@@ -268,7 +269,7 @@ export function PayrollConfigSheet() {
   return (
     <SheetStepper
       fitToContent
-      title={profile ? 'Editar prestaciones' : 'Tus prestaciones'}
+      title={profile ? 'Editar prestaciones' : 'Configurar prestaciones'}
       onClose={() => navigation.goBack()}
       saveLabel={firstRun ? 'Calcular' : 'Guardar cambios'}
       recovery={recovery}
@@ -301,7 +302,7 @@ export function PayrollConfigSheet() {
           title: 'Origen de tu salario',
           content: (
             <>
-              <Card variant="low" padding={spacing.lg} layout={{ gap: spacing.md }}>
+              <View layout={{ gap: spacing.md }}>
                 {usingHistory && resolution ? (
                   <View layout={{ gap: spacing.sm }}>
                     <View layout={{ gap: spacing.xxs }}>
@@ -528,14 +529,14 @@ export function PayrollConfigSheet() {
                         : 'Selecciona un ingreso o elige escribir el salario manualmente.',
                     )
                   : null}
-              </Card>
+              </View>
             </>
           ),
         },
         {
-          title: '¿Bruto o neto?',
+          title: 'Salario mensual',
           content: (
-            <Card variant="low" padding={spacing.lg} layout={{ gap: spacing.md }}>
+            <View layout={{ gap: spacing.md }}>
               {!usingHistory && salaryMode === 'manual' ? (
                 <MoneyInput
                   ref={salaryRef}
@@ -548,34 +549,35 @@ export function PayrollConfigSheet() {
                   error={error === 'salary' ? 'Ingresa un salario mayor a $0.' : undefined}
                 />
               ) : (
-                <View layout={{ gap: spacing.sm }}>
-                  <Text {...typography.titleMd} color={colors.onSurface}>
+                <View layout={{ alignItems: 'center', gap: spacing.xs }}>
+                  <Text {...typography.bodyMd} color={colors.onSurfaceVariant}>
                     {usingHistory ? 'Salario vigente' : 'Salario mensual detectado'}
                   </Text>
-                  <Text {...typography.headlineMd} color={colors.primary}>
+                  <Text
+                    {...typography.displayLg}
+                    textAlign="center"
+                    font={fonts.tabularBold}
+                    color={colors.primary}
+                  >
                     {formatCOP(effectiveInputAmount)}
                   </Text>
-                  <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
-                    {usingHistory
-                      ? 'El historial determina el monto y el modo de cálculo.'
-                      : 'Para cambiar el valor, elige salario manual en el paso anterior.'}
-                  </Text>
+                  {usingHistory ? (
+                    <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+                      El historial determina el monto y el modo de cálculo.
+                    </Text>
+                  ) : null}
                 </View>
               )}
               {!usingHistory ? (
                 <View layout={{ gap: spacing.sm }}>
-                  <Text
-                    color={colors.onSurfaceVariant}
-                    fontSize={typography.labelMd.fontSize}
-                    lineHeight={typography.labelMd.lineHeight}
-                    fontWeight={typography.labelMd.fontWeight}
-                  >
-                    ¿El valor es bruto o neto?
+                  <Text {...typography.headlineMd} color={colors.onSurface}>
+                    ¿Qué valor recibes?
                   </Text>
                   <SegmentedControl<SalaryInputMode>
+                    variant="tonal"
                     options={[
                       { value: 'gross', label: 'Bruto' },
-                      { value: 'net', label: 'Neto (lo que recibes)' },
+                      { value: 'net', label: 'Neto' },
                     ]}
                     value={salaryInputMode}
                     onChange={setSalaryInputMode}
@@ -601,53 +603,99 @@ export function PayrollConfigSheet() {
                   {`Bruto estimado: ${formatCOP(estimatedGross)}. Es una aproximación con salud, pensión y FSP.`}
                 </Text>
               ) : null}
+              {!usingHistory && salaryMode === 'detected'
+                ? selectedSources.map((source) => (
+                    <View key={source.ruleId} layout={{ gap: spacing.md }}>
+                      <View
+                        layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}
+                      >
+                        <Icon
+                          name="calendar"
+                          layout={{ width: 18, height: 18 }}
+                          style={{ tintColor: colors.onSurfaceVariant }}
+                        />
+                        <Text
+                          {...typography.bodyMd}
+                          color={colors.onSurfaceVariant}
+                          layout={{ flex: 1 }}
+                        >
+                          Frecuencia
+                        </Text>
+                        <Text {...typography.titleMd} color={colors.onSurface}>
+                          {frequencyLabel(source.frequency)}
+                        </Text>
+                      </View>
+                      {(source.frequency === 'semimonthly'
+                        ? ['Primer pago', 'Segundo pago']
+                        : [source.title]
+                      ).map((label) => (
+                        <View
+                          key={label}
+                          layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}
+                        >
+                          <Icon
+                            name="briefcase"
+                            layout={{ width: 18, height: 18 }}
+                            style={{ tintColor: colors.onSurfaceVariant }}
+                          />
+                          <Text
+                            {...typography.bodyMd}
+                            color={colors.onSurfaceVariant}
+                            layout={{ flex: 1 }}
+                          >
+                            {label}
+                          </Text>
+                          <Text
+                            {...typography.titleMd}
+                            font={fonts.tabularBold}
+                            color={colors.onSurface}
+                          >
+                            {formatCOP(source.amount)}
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
+                  ))
+                : null}
               <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
-
-              <View layout={{ flexDirection: 'row', gap: spacing.md }}>
-                <View layout={{ flex: 1, gap: spacing.xxs }}>
-                  <Text
-                    color={colors.onSurfaceVariant}
-                    fontSize={typography.labelSm.fontSize}
-                    lineHeight={typography.labelSm.lineHeight}
-                    fontWeight={typography.labelSm.fontWeight}
-                  >
-                    Base de prestaciones
-                  </Text>
-                  <Text
-                    color={colors.onSurface}
-                    fontSize={typography.titleMd.fontSize}
-                    lineHeight={typography.titleMd.lineHeight}
-                    fontWeight={typography.titleMd.fontWeight}
-                  >
-                    {formatCOP(basePreview)}
-                  </Text>
-                </View>
-                <View layout={{ flex: 1, gap: spacing.xxs }}>
-                  <Text
-                    color={colors.onSurfaceVariant}
-                    fontSize={typography.labelSm.fontSize}
-                    lineHeight={typography.labelSm.lineHeight}
-                    fontWeight={typography.labelSm.fontWeight}
-                  >
-                    Auxilio
-                  </Text>
-                  <Text
-                    color={transportPreview > 0 ? colors.primary : colors.onSurfaceVariant}
-                    fontSize={typography.titleMd.fontSize}
-                    lineHeight={typography.titleMd.lineHeight}
-                    fontWeight={typography.titleMd.fontWeight}
-                  >
-                    {formatCOP(transportPreview)}
-                  </Text>
-                </View>
+              <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+                <Text {...typography.titleMd} color={colors.onSurface} layout={{ flex: 1 }}>
+                  Base de prestaciones
+                </Text>
+                <Text {...typography.headlineMd} font={fonts.tabularBold} color={colors.primary}>
+                  {formatCOP(basePreview)}
+                </Text>
               </View>
-            </Card>
+              <Text
+                {...typography.bodySm}
+                color={colors.onSurfaceVariant}
+              >{`Auxilio ${formatCOP(transportPreview)}`}</Text>
+              {!usingHistory && salaryMode === 'detected' ? (
+                <Button
+                  title="Editar salario"
+                  variant="tonal"
+                  fullWidth
+                  leftIcon={
+                    <Icon
+                      name="edit"
+                      layout={{ width: 20, height: 20 }}
+                      style={{ tintColor: colors.primary }}
+                    />
+                  }
+                  onPress={() => {
+                    setManualSalary(effectiveInputAmount)
+                    setSalaryMode('manual')
+                    setError(undefined)
+                  }}
+                />
+              ) : null}
+            </View>
           ),
         },
         {
           title: 'Fechas y auxilio',
           content: (
-            <Card variant="low" padding={spacing.lg} layout={{ gap: spacing.md }}>
+            <View layout={{ gap: spacing.md }}>
               <MovementDateField
                 label="Fecha de ingreso"
                 error={error === 'date' ? 'Elige una fecha de ingreso hasta hoy.' : undefined}
@@ -691,6 +739,7 @@ export function PayrollConfigSheet() {
                   Auxilio de transporte
                 </Text>
                 <SegmentedControl<TransportMode>
+                  variant="tonal"
                   options={[
                     { value: 'auto', label: 'Automático' },
                     { value: 'manual', label: 'Manual' },
@@ -732,14 +781,14 @@ export function PayrollConfigSheet() {
                   />
                 ) : null}
               </View>
-            </Card>
+            </View>
           ),
         },
         {
           title: 'Agenda y más opciones',
           content: (
             <>
-              <Card variant="low" padding={spacing.lg} layout={{ gap: spacing.md }}>
+              <View layout={{ gap: spacing.md }}>
                 <View layout={{ gap: spacing.xs }}>
                   <Text
                     color={colors.onSurface}
@@ -780,7 +829,7 @@ export function PayrollConfigSheet() {
                   onChange={(value) => setSchedule((current) => ({ ...current, pocketId: value }))}
                   hint="Aquí recibirás la prima y los intereses."
                 />
-              </Card>
+              </View>
               <AdvancedOptions
                 title="Más opciones"
                 summary="Variables, retención, vacaciones y valores legales"

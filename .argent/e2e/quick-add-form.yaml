@@ -3,6 +3,14 @@ requires:
   platform: android
 steps:
   - run: fragments/go-hoy.yaml
+  - tap: { id: 'com.sanquincena:id/quick-add-fab' }
+  - await: { visible: { id: 'com.sanquincena:id/quick-add-receivable' } }
+  - assert: { visible: { id: 'com.sanquincena:id/quick-add-movement' } }
+  - assert: { visible: { id: 'com.sanquincena:id/quick-add-receipt' } }
+  - assert: { visible: { id: 'com.sanquincena:id/quick-add-transfer' } }
+  - assert: { visible: { id: 'com.sanquincena:id/quick-add-debt' } }
+  - tap: { id: 'com.sanquincena:id/quick-add-fab' }
+  - await: { hidden: { id: 'com.sanquincena:id/quick-add-receivable' } }
   - run: fragments/open-movement-form.yaml
   - tap: { id: 'com.sanquincena:id/movement-amount' }
   - tool: keyboard

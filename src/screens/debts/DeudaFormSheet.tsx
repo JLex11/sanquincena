@@ -3,13 +3,15 @@ import { useCallback, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../assets/icons'
 import { MoneyInput, type MoneyInputHandle } from '../../components/MoneyInput'
 import {
+  Button,
   DangerAction,
   SegmentedControl,
-  SheetStepper,
+  SheetFormLayout,
   sanitizeDayInput,
   sanitizeDecimalInput,
   TextField,
 } from '../../components/ui'
+import { PlanAmount, PlanLine } from '../../components/ui/PlanSummary'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import { generateDebtSchedule } from '../../domain/amortization'
@@ -224,29 +226,23 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
 
   const cutoffDay = Number(cutoffDayText)
   const paymentDay = Number(paymentDayText)
-  function validate(step: number) {
+  function validate() {
     const nextErrors: FormErrors = {}
-    if (step === 0) {
-      if (!name.trim()) nextErrors.name = 'Escribe el nombre de esta deuda.'
-      if (kind === 'credit_card' && cardLast4Text !== '' && !/^\d{4}$/.test(cardLast4Text)) {
-        nextErrors.cardLast4 = 'Escribe los 4 dígitos o deja este campo vacío.'
-      }
+    if (!name.trim()) nextErrors.name = 'Escribe el nombre de esta deuda.'
+    if (kind === 'credit_card' && cardLast4Text !== '' && !/^\d{4}$/.test(cardLast4Text)) {
+      nextErrors.cardLast4 = 'Escribe los 4 dígitos o deja este campo vacío.'
     }
-    if (step === 1) {
-      if (!Number.isFinite(balance) || balance <= 0)
-        nextErrors.balance = 'El saldo debe ser mayor a $0.'
-      if (requiresFixedPayment && (!Number.isFinite(monthlyPayment) || monthlyPayment <= 0)) {
-        nextErrors.monthlyPayment = 'La cuota mensual debe ser mayor a $0.'
-      }
-      if (parsedRateValue === null) nextErrors.annualRate = 'Ingresa una tasa entre 0 y 1000% E.A.'
+    if (!Number.isFinite(balance) || balance <= 0)
+      nextErrors.balance = 'El saldo debe ser mayor a $0.'
+    if (requiresFixedPayment && (!Number.isFinite(monthlyPayment) || monthlyPayment <= 0)) {
+      nextErrors.monthlyPayment = 'La cuota mensual debe ser mayor a $0.'
     }
-    if (step === 2) {
-      if (!Number.isInteger(cutoffDay) || cutoffDay < 1 || cutoffDay > 31) {
-        nextErrors.cutoffDay = 'Día entre 1 y 31.'
-      }
-      if (!Number.isInteger(paymentDay) || paymentDay < 1 || paymentDay > 31) {
-        nextErrors.paymentDay = 'Día entre 1 y 31.'
-      }
+    if (parsedRateValue === null) nextErrors.annualRate = 'Ingresa una tasa entre 0 y 1000% E.A.'
+    if (!Number.isInteger(cutoffDay) || cutoffDay < 1 || cutoffDay > 31) {
+      nextErrors.cutoffDay = 'Día entre 1 y 31.'
+    }
+    if (!Number.isInteger(paymentDay) || paymentDay < 1 || paymentDay > 31) {
+      nextErrors.paymentDay = 'Día entre 1 y 31.'
     }
     const first = Object.keys(nextErrors)[0] as keyof FormErrors | undefined
     if (!first) return true
@@ -255,7 +251,7 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
     return false
   }
   const handleSave = () => {
-    if (parsedRateValue === null) return 1
+    if (!validate() || parsedRateValue === null) return
     const parsedRate = parsedRateValue
     const trimmedName = name.trim()
     const trimmedLast4 = cardLast4Text.trim()
@@ -310,317 +306,335 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
       preset={resolveDebtCardPreset({ colorPreset: colorPresetId })}
     />
   )
+  const [showCard, setShowCard] = useState(false)
+  const [editName, setEditName] = useState(!name)
+  const [editRate, setEditRate] = useState(!annualRateText)
+  const [editPayment, setEditPayment] = useState(!monthlyPayment)
+  const [editDays, setEditDays] = useState(!paymentDayText || !cutoffDayText)
   return (
-    <SheetStepper
+    <SheetFormLayout
       title={existing ? 'Editar deuda' : 'Nueva deuda'}
       recovery={recovery}
       onClose={() => navigation.goBack()}
-      saveLabel={existing ? 'Guardar cambios' : 'Guardar deuda'}
-      validate={validate}
-      onSave={handleSave}
-      pages={[
-        {
-          title: 'Identidad',
-          content: (
-            <>
-              <SegmentedControl<DebtKind>
-                fullWidth
-                options={[
-                  { value: 'credit_card', label: 'Tarjeta', icon: 'debts' },
-                  { value: 'loan', label: 'Préstamo', icon: 'loan' },
-                ]}
-                value={kind}
-                onChange={setKind}
-              />
-              <TextField
-                label="Nombre *"
-                inputRef={refs.name}
-                value={name}
-                placeholder="Ej. Tarjeta Nu o Crédito libre"
-                onChangeText={(nextText) => {
-                  setName(nextText)
-                  if (errors.name) {
-                    setErrors((prev) => ({ ...prev, name: undefined }))
-                  }
+      footer={
+        <Button
+          fullWidth
+          title={existing ? 'Guardar cambios' : 'Guardar deuda'}
+          onPress={handleSave}
+        />
+      }
+    >
+      <PlanAmount
+        label={requiresFixedPayment ? 'Cuota mensual' : 'Próxima cuota estimada'}
+        value={formatCOP(firstMonthRow?.payment ?? (requiresFixedPayment ? monthlyPayment : 0))}
+      />
+      <View layout={{ gap: spacing.md }}>
+        <SegmentedControl<DebtKind>
+          fullWidth
+          variant="inset"
+          options={[
+            { value: 'loan', label: 'Préstamo' },
+            { value: 'credit_card', label: 'Tarjeta' },
+          ]}
+          value={kind}
+          onChange={setKind}
+        />
+        {!editName && !errors.name && name ? (
+          <PlanLine
+            title={name}
+            subtitle="Nombre de la deuda"
+            icon={kind === 'credit_card' ? 'debts' : /moto/i.test(name) ? 'moto' : 'bank'}
+            onPress={() => setEditName(true)}
+          />
+        ) : (
+          <TextField
+            label="Nombre *"
+            inputRef={refs.name}
+            value={name}
+            placeholder="Ej. Tarjeta Nu o Crédito libre"
+            onChangeText={(nextText) => {
+              setName(nextText)
+              if (errors.name) {
+                setErrors((prev) => ({ ...prev, name: undefined }))
+              }
+            }}
+            error={errors.name}
+          />
+        )}
+        {kind === 'credit_card' ? (
+          <TextField
+            label="Últimos 4 dígitos (opcional)"
+            inputRef={refs.cardLast4}
+            error={errors.cardLast4}
+            value={cardLast4Text}
+            keyboardType="numeric"
+            placeholder="Ej. 1234"
+            accessibilityLabel="Últimos 4 dígitos de la tarjeta"
+            onBeforeTextChange={(edit) => edit.proposedText.replace(/[^\d]/g, '').slice(0, 4)}
+            onChangeText={(value) => {
+              setCardLast4Text(value)
+              if (errors.cardLast4) setErrors((prev) => ({ ...prev, cardLast4: undefined }))
+            }}
+          />
+        ) : null}
+        <MoneyInput
+          label="Saldo actual *"
+          ref={refs.balance}
+          value={balance}
+          initialEmptyIfZero={
+            !existing && !(typeof prefill?.balance === 'number' && prefill.balance > 0)
+          }
+          onChangeValue={(value) => {
+            setBalance(value)
+            if (errors.balance) {
+              setErrors((prev) => ({ ...prev, balance: undefined }))
+            }
+          }}
+          error={errors.balance}
+        />
+
+        {kind === 'credit_card' ? (
+          <View layout={{ gap: spacing.xs }}>
+            <Text
+              color={colors.onSurface}
+              fontSize={typography.labelMd.fontSize}
+              lineHeight={typography.labelMd.lineHeight}
+              fontWeight={typography.labelMd.fontWeight}
+            >
+              Cálculo de cuota del saldo base
+            </Text>
+            <SegmentedControl<CardPaymentStrategy>
+              fullWidth
+              variant="inset"
+              options={[
+                { value: 'fixed', label: 'Cuota fija' },
+                { value: 'minimum_estimated', label: 'Mínimo est.' },
+                { value: 'full_cycle', label: 'Pago total' },
+              ]}
+              value={paymentStrategy}
+              onChange={(nextStrategy) => {
+                setPaymentStrategy(nextStrategy)
+                if (errors.monthlyPayment) {
+                  setErrors((prev) => ({ ...prev, monthlyPayment: undefined }))
+                }
+              }}
+            />
+          </View>
+        ) : null}
+
+        {requiresFixedPayment ? (
+          !editPayment && !errors.monthlyPayment && monthlyPayment > 0 ? (
+            <PlanLine
+              title="Cuota mensual"
+              value={formatCOP(monthlyPayment)}
+              icon="receivable"
+              onPress={() => setEditPayment(true)}
+            />
+          ) : (
+            <MoneyInput
+              label={kind === 'credit_card' ? 'Cuota base mensual' : 'Cuota mensual'}
+              ref={refs.monthlyPayment}
+              value={monthlyPayment}
+              onChangeValue={(value) => {
+                setMonthlyPayment(value)
+                if (errors.monthlyPayment) {
+                  setErrors((prev) => ({ ...prev, monthlyPayment: undefined }))
+                }
+              }}
+              error={errors.monthlyPayment}
+            />
+          )
+        ) : (
+          <Text
+            color={colors.onSurfaceVariant}
+            fontSize={typography.bodySm.fontSize}
+            fontWeight={typography.bodySm.fontWeight}
+            lineHeight={typography.bodySm.lineHeight}
+          >
+            {paymentStrategy === 'full_cycle'
+              ? 'Se proyectará liquidar el saldo facturado completo en la próxima fecha de pago.'
+              : 'Se proyectará un mínimo decreciente (~1/24 del saldo base + intereses) más las compras en cuotas.'}
+          </Text>
+        )}
+        {!editRate && !errors.annualRate && annualRateText ? (
+          <PlanLine
+            title="Tasa efectiva anual"
+            value={`${annualRateText} %`}
+            icon="percent"
+            onPress={() => setEditRate(true)}
+          />
+        ) : (
+          <TextField
+            label="Tasa efectiva anual *"
+            inputRef={refs.annualRate}
+            value={annualRateText}
+            keyboardType="decimal"
+            placeholder="Ej. 26.8"
+            suffix="% E.A."
+            accessibilityLabel="Tasa efectiva anual en porcentaje"
+            onBeforeTextChange={handleBeforeRateChange}
+            onChangeText={(nextText) => {
+              setAnnualRateText(nextText)
+              if (errors.annualRate) {
+                setErrors((prev) => ({ ...prev, annualRate: undefined }))
+              }
+            }}
+            error={errors.annualRate}
+          />
+        )}
+
+        {schedulePreview && firstMonthRow ? (
+          <View
+            layout={{ padding: spacing.md }}
+            style={{
+              background: schedulePreview.negativeAmortization
+                ? colors.warningContainer
+                : colors.primaryContainer,
+              cornerRadius: radii.md,
+            }}
+          >
+            <View layout={{ gap: spacing.xs }}>
+              <View
+                layout={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: spacing.sm,
                 }}
-                error={errors.name}
-              />
-              <View layout={{ gap: spacing.sm }}>
+              >
                 <Text
-                  color={colors.onSurface}
+                  color={
+                    schedulePreview.negativeAmortization
+                      ? colors.onWarningContainer
+                      : colors.onPrimaryContainer
+                  }
                   fontSize={typography.labelMd.fontSize}
                   lineHeight={typography.labelMd.lineHeight}
-                  fontWeight="semibold"
+                  fontWeight={typography.labelMd.fontWeight}
                 >
-                  {kind === 'credit_card' ? 'Color de la tarjeta' : 'Color del préstamo'}
+                  {schedulePreview.negativeAmortization
+                    ? 'La deuda puede aumentar'
+                    : 'Estimación de pago'}
                 </Text>
-                {preview}
-                <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-                  {DEBT_CARD_PRESETS.map((preset) => (
-                    <ColorSwatch
-                      key={preset.id}
-                      preset={preset}
-                      selected={preset.id === colorPresetId}
-                      onSelect={() => setColorPresetId(preset.id)}
-                    />
-                  ))}
-                </View>
-              </View>
-              {kind === 'credit_card' ? (
-                <TextField
-                  label="Últimos 4 dígitos (opcional)"
-                  inputRef={refs.cardLast4}
-                  error={errors.cardLast4}
-                  value={cardLast4Text}
-                  keyboardType="numeric"
-                  placeholder="Ej. 1234"
-                  accessibilityLabel="Últimos 4 dígitos de la tarjeta"
-                  onBeforeTextChange={(edit) => edit.proposedText.replace(/[^\d]/g, '').slice(0, 4)}
-                  onChangeText={(value) => {
-                    setCardLast4Text(value)
-                    if (errors.cardLast4) setErrors((prev) => ({ ...prev, cardLast4: undefined }))
-                  }}
-                />
-              ) : null}
-            </>
-          ),
-        },
-        {
-          title: 'Saldo y costo',
-          content: (
-            <>
-              <MoneyInput
-                label="Saldo actual *"
-                ref={refs.balance}
-                value={balance}
-                initialEmptyIfZero={
-                  !existing && !(typeof prefill?.balance === 'number' && prefill.balance > 0)
-                }
-                onChangeValue={(value) => {
-                  setBalance(value)
-                  if (errors.balance) {
-                    setErrors((prev) => ({ ...prev, balance: undefined }))
-                  }
-                }}
-                error={errors.balance}
-              />
-
-              {kind === 'credit_card' ? (
-                <View layout={{ gap: spacing.xs }}>
+                {!schedulePreview.negativeAmortization ? (
                   <Text
-                    color={colors.onSurface}
-                    fontSize={typography.labelMd.fontSize}
-                    lineHeight={typography.labelMd.lineHeight}
-                    fontWeight={typography.labelMd.fontWeight}
+                    color={colors.onPrimaryContainer}
+                    fontSize={typography.labelSm.fontSize}
+                    lineHeight={typography.labelSm.lineHeight}
+                    fontWeight="semibold"
                   >
-                    Cálculo de cuota del saldo base
+                    {schedulePreview.payoffMonths !== null
+                      ? `${schedulePreview.payoffMonths} ${schedulePreview.payoffMonths === 1 ? 'mes' : 'meses'}`
+                      : '+240 meses'}
                   </Text>
-                  <SegmentedControl<CardPaymentStrategy>
-                    fullWidth
-                    options={[
-                      { value: 'fixed', label: 'Cuota fija' },
-                      { value: 'minimum_estimated', label: 'Mínimo est.' },
-                      { value: 'full_cycle', label: 'Pago total' },
-                    ]}
-                    value={paymentStrategy}
-                    onChange={(nextStrategy) => {
-                      setPaymentStrategy(nextStrategy)
-                      if (errors.monthlyPayment) {
-                        setErrors((prev) => ({ ...prev, monthlyPayment: undefined }))
-                      }
-                    }}
-                  />
-                </View>
-              ) : null}
-
-              {requiresFixedPayment ? (
-                <MoneyInput
-                  label={kind === 'credit_card' ? 'Cuota base mensual' : 'Cuota mensual'}
-                  ref={refs.monthlyPayment}
-                  value={monthlyPayment}
-                  onChangeValue={(value) => {
-                    setMonthlyPayment(value)
-                    if (errors.monthlyPayment) {
-                      setErrors((prev) => ({ ...prev, monthlyPayment: undefined }))
-                    }
-                  }}
-                  error={errors.monthlyPayment}
-                />
-              ) : (
-                <Text
-                  color={colors.onSurfaceVariant}
-                  fontSize={typography.bodySm.fontSize}
-                  fontWeight={typography.bodySm.fontWeight}
-                  lineHeight={typography.bodySm.lineHeight}
-                >
-                  {paymentStrategy === 'full_cycle'
-                    ? 'Se proyectará liquidar el saldo facturado completo en la próxima fecha de pago.'
-                    : 'Se proyectará un mínimo decreciente (~1/24 del saldo base + intereses) más las compras en cuotas.'}
-                </Text>
-              )}
-              <TextField
-                label="Tasa efectiva anual *"
-                inputRef={refs.annualRate}
-                value={annualRateText}
-                keyboardType="decimal"
-                placeholder="Ej. 26.8"
-                suffix="% E.A."
-                accessibilityLabel="Tasa efectiva anual en porcentaje"
-                onBeforeTextChange={handleBeforeRateChange}
-                onChangeText={(nextText) => {
-                  setAnnualRateText(nextText)
-                  if (errors.annualRate) {
-                    setErrors((prev) => ({ ...prev, annualRate: undefined }))
-                  }
-                }}
-                error={errors.annualRate}
-              />
-
-              {schedulePreview && firstMonthRow ? (
-                <View
-                  layout={{ padding: spacing.md }}
-                  style={{
-                    background: schedulePreview.negativeAmortization
-                      ? colors.warningContainer
-                      : colors.primaryContainer,
-                    cornerRadius: radii.md,
-                  }}
-                >
-                  <View layout={{ gap: spacing.xs }}>
-                    <View
-                      layout={{
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: spacing.sm,
-                      }}
-                    >
-                      <Text
-                        color={
-                          schedulePreview.negativeAmortization
-                            ? colors.onWarningContainer
-                            : colors.onPrimaryContainer
-                        }
-                        fontSize={typography.labelMd.fontSize}
-                        lineHeight={typography.labelMd.lineHeight}
-                        fontWeight={typography.labelMd.fontWeight}
-                      >
-                        {schedulePreview.negativeAmortization
-                          ? 'La deuda puede aumentar'
-                          : 'Estimación de pago'}
-                      </Text>
-                      {!schedulePreview.negativeAmortization ? (
-                        <Text
-                          color={colors.onPrimaryContainer}
-                          fontSize={typography.labelSm.fontSize}
-                          lineHeight={typography.labelSm.lineHeight}
-                          fontWeight="semibold"
-                        >
-                          {schedulePreview.payoffMonths !== null
-                            ? `${schedulePreview.payoffMonths} ${schedulePreview.payoffMonths === 1 ? 'mes' : 'meses'}`
-                            : '+240 meses'}
-                        </Text>
-                      ) : null}
-                    </View>
-                    <Text
-                      color={
-                        schedulePreview.negativeAmortization
-                          ? colors.onWarningContainer
-                          : colors.onPrimaryContainer
-                      }
-                      font={fonts.tabularRegular}
-                      fontSize={typography.bodySm.fontSize}
-                      lineHeight={typography.bodySm.lineHeight}
-                    >
-                      {schedulePreview.negativeAmortization
-                        ? `El interés inicial es ${formatCOP(firstMonthRow.interest)}. Aumenta la cuota para abonar a capital.`
-                        : `Primer mes: ${formatCOP(firstMonthRow.principal)} a capital · ${formatCOP(firstMonthRow.interest)} de interés`}
-                    </Text>
-                  </View>
-                </View>
-              ) : null}
-            </>
-          ),
-        },
-        {
-          title: 'Fechas y resumen',
-          content: (
-            <>
-              <Text
-                color={colors.onSurfaceVariant}
-                fontSize={typography.bodySm.fontSize}
-                fontWeight={typography.bodySm.fontWeight}
-                lineHeight={typography.bodySm.lineHeight}
-              >
-                Define los días del mes para {kind === 'credit_card' ? 'tu tarjeta' : 'tu préstamo'}
-                .
-              </Text>
-              <View layout={{ flexDirection: 'row', gap: spacing.md }}>
-                <TextField
-                  label="Día de corte *"
-                  inputRef={refs.cutoffDay}
-                  value={cutoffDayText}
-                  keyboardType="numeric"
-                  placeholder="15"
-                  accessibilityLabel="Día de corte, entre 1 y 31"
-                  onBeforeTextChange={handleBeforeDayChange}
-                  onChangeText={(value) => {
-                    setCutoffDayText(value)
-                    setErrors((prev) => ({ ...prev, cutoffDay: undefined }))
-                  }}
-                  error={errors.cutoffDay}
-                  layout={{ flex: 1 }}
-                />
-                <TextField
-                  label="Día de pago *"
-                  inputRef={refs.paymentDay}
-                  value={paymentDayText}
-                  keyboardType="numeric"
-                  placeholder="28"
-                  accessibilityLabel="Día de pago, entre 1 y 31"
-                  onBeforeTextChange={handleBeforeDayChange}
-                  onChangeText={(value) => {
-                    setPaymentDayText(value)
-                    setErrors((prev) => ({ ...prev, paymentDay: undefined }))
-                  }}
-                  error={errors.paymentDay}
-                  layout={{ flex: 1 }}
-                />
+                ) : null}
               </View>
               <Text
-                color={colors.onSurfaceVariant}
+                color={
+                  schedulePreview.negativeAmortization
+                    ? colors.onWarningContainer
+                    : colors.onPrimaryContainer
+                }
+                font={fonts.tabularRegular}
                 fontSize={typography.bodySm.fontSize}
-                fontWeight={typography.bodySm.fontWeight}
                 lineHeight={typography.bodySm.lineHeight}
               >
-                Elige días del 1 al 31. Si el mes es más corto, se usa su último día.
+                {schedulePreview.negativeAmortization
+                  ? `El interés inicial es ${formatCOP(firstMonthRow.interest)}. Aumenta la cuota para abonar a capital.`
+                  : `Primer mes: ${formatCOP(firstMonthRow.principal)} a capital · ${formatCOP(firstMonthRow.interest)} de interés`}
               </Text>
-              {preview}
-              {schedulePreview ? (
-                <Text
-                  {...typography.bodyMd}
-                  color={colors.onSurfaceVariant}
-                >{`${annualRateText}% E.A. · ${schedulePreview.negativeAmortization ? 'La deuda puede aumentar' : schedulePreview.payoffMonths === 1 ? '1 mes estimado' : `${schedulePreview.payoffMonths ?? '+240'} meses estimados`}`}</Text>
-              ) : null}
-              {existing ? (
-                <View layout={{ gap: spacing.sm }}>
-                  <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
-                    Al eliminar la deuda se borrarán su cronograma y el historial de abonos.
-                  </Text>
-                  <DangerAction
-                    title="Eliminar deuda"
-                    onConfirm={() => {
-                      deleteDebt(existing.id)
-                      clearDraft()
-                      navigation.goBack()
-                    }}
-                  />
-                </View>
-              ) : null}
-            </>
-          ),
-        },
-      ]}
-    />
+            </View>
+          </View>
+        ) : null}
+        {!editDays && !errors.paymentDay && !errors.cutoffDay ? (
+          <PlanLine
+            icon="calendar"
+            title="Día de pago"
+            subtitle={`Corte el día ${cutoffDayText}`}
+            value={`Día ${paymentDayText}`}
+            onPress={() => setEditDays(true)}
+          />
+        ) : (
+          <>
+            <View layout={{ flexDirection: 'row', gap: spacing.md }}>
+              <TextField
+                label="Día de corte *"
+                inputRef={refs.cutoffDay}
+                value={cutoffDayText}
+                keyboardType="numeric"
+                placeholder="15"
+                accessibilityLabel="Día de corte, entre 1 y 31"
+                onBeforeTextChange={handleBeforeDayChange}
+                onChangeText={(value) => {
+                  setCutoffDayText(value)
+                  setErrors((prev) => ({ ...prev, cutoffDay: undefined }))
+                }}
+                error={errors.cutoffDay}
+                layout={{ flex: 1 }}
+              />
+              <TextField
+                label="Día de pago *"
+                inputRef={refs.paymentDay}
+                value={paymentDayText}
+                keyboardType="numeric"
+                placeholder="28"
+                accessibilityLabel="Día de pago, entre 1 y 31"
+                onBeforeTextChange={handleBeforeDayChange}
+                onChangeText={(value) => {
+                  setPaymentDayText(value)
+                  setErrors((prev) => ({ ...prev, paymentDay: undefined }))
+                }}
+                error={errors.paymentDay}
+                layout={{ flex: 1 }}
+              />
+            </View>
+            <Text
+              color={colors.onSurfaceVariant}
+              fontSize={typography.bodySm.fontSize}
+              fontWeight={typography.bodySm.fontWeight}
+              lineHeight={typography.bodySm.lineHeight}
+            >
+              Elige días del 1 al 31. Si el mes es más corto, se usa su último día.
+            </Text>
+          </>
+        )}
+        <PlanLine
+          icon="debts"
+          title="Personalizar tarjeta"
+          expanded={showCard}
+          onPress={() => setShowCard(!showCard)}
+        />
+        {showCard ? (
+          <>
+            {preview}
+            <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+              {DEBT_CARD_PRESETS.map((preset) => (
+                <ColorSwatch
+                  key={preset.id}
+                  preset={preset}
+                  selected={preset.id === colorPresetId}
+                  onSelect={() => setColorPresetId(preset.id)}
+                />
+              ))}
+            </View>
+          </>
+        ) : null}
+        {existing ? (
+          <View layout={{ gap: spacing.sm }}>
+            <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+              Al eliminar la deuda se borrarán su cronograma y el historial de abonos.
+            </Text>
+            <DangerAction
+              title="Eliminar deuda"
+              onConfirm={() => {
+                deleteDebt(existing.id)
+                clearDraft()
+                navigation.goBack()
+              }}
+            />
+          </View>
+        ) : null}
+      </View>
+    </SheetFormLayout>
   )
 }

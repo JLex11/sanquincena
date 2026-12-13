@@ -1,7 +1,7 @@
 import { Image, Text, View, type ViewRef } from 'nitro-ui-renderer'
 import { memo, useRef } from 'react'
 import { Icon } from '../../../../assets/icons'
-import { Badge, Button, Card } from '../../../../components/ui'
+import { Badge, Button } from '../../../../components/ui'
 import { useAccessibility } from '../../../../components/ui/useAccessibility'
 import type { AnswerTriageRow, ChatAnswer } from '../../../../domain/chat/query/types'
 import { formatCOP, formatSpanishDate } from '../../../../domain/format'
@@ -39,8 +39,8 @@ function TriageHeader({ answer }: { answer: InboxAnswerData | ReceiptsAnswerData
           layout={{ width: 18, height: 18 }}
           style={{ tintColor: colors.primary }}
         />
-        <Text {...typography.labelMd} color={colors.primary} layout={{ flex: 1 }}>
-          {inbox ? 'BANDEJA' : `COMPROBANTES · ${answer.total}`}
+        <Text {...typography.titleLg} color={colors.onSurface} layout={{ flex: 1 }}>
+          {inbox ? 'Bandeja' : `Comprobantes · ${answer.total}`}
         </Text>
         {inbox && answer.total > 0 ? (
           <Badge size="sm" tone="warning" label={`${answer.total} por revisar`} />
@@ -174,7 +174,7 @@ export function InboxAnswer({ answer, onOpenInbox }: InboxAnswerProps) {
   const { colors, fonts, spacing, typography } = useTheme()
   const total = visibleInboxTotal(answer.items)
   return (
-    <Card layout={{ gap: spacing.md }}>
+    <View layout={{ gap: spacing.md }}>
       <TriageHeader answer={answer} />
       {answer.items.map((row) => (
         <RowFacts
@@ -218,14 +218,14 @@ export function InboxAnswer({ answer, onOpenInbox }: InboxAnswerProps) {
       {answer.total > 0 && onOpenInbox ? (
         <Button fullWidth variant="tonal" size="sm" title="Abrir bandeja" onPress={onOpenInbox} />
       ) : null}
-    </Card>
+    </View>
   )
 }
 
 export function ReceiptsAnswer({ answer, onOpenReceipts, onOpenReceipt }: ReceiptsAnswerProps) {
   const { spacing } = useTheme()
   return (
-    <Card layout={{ gap: spacing.md }}>
+    <View layout={{ gap: spacing.md }}>
       <TriageHeader answer={answer} />
       {answer.items.map((row) => (
         <ReceiptRow key={row.id} row={row} onOpen={onOpenReceipt} />
@@ -239,6 +239,6 @@ export function ReceiptsAnswer({ answer, onOpenReceipts, onOpenReceipt }: Receip
           onPress={onOpenReceipts}
         />
       ) : null}
-    </Card>
+    </View>
   )
 }

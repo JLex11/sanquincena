@@ -1,6 +1,6 @@
 import { Text, View, type ViewRef } from 'nitro-ui-renderer'
 import { useRef } from 'react'
-import { Button, Card } from '../../../../components/ui'
+import { Button } from '../../../../components/ui'
 import { useAccessibility } from '../../../../components/ui/useAccessibility'
 import type { ChatAnswer } from '../../../../domain/chat/query/types'
 import { formatCOP } from '../../../../domain/format'
@@ -52,7 +52,7 @@ export function TrendAnswer({ answer, onOpenFilter }: TrendAnswerProps) {
   )
 
   return (
-    <Card variant="surface" layout={{ gap: spacing.md }}>
+    <View layout={{ gap: spacing.md }}>
       <View
         ref={summaryRef}
         layout={{ flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm }}
@@ -157,6 +157,6 @@ export function TrendAnswer({ answer, onOpenFilter }: TrendAnswerProps) {
           layout={{ alignSelf: 'flex-start' }}
         />
       ) : null}
-    </Card>
+    </View>
   )
 }

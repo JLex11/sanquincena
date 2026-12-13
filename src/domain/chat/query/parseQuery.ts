@@ -11,6 +11,8 @@ import type { ParsedEntities } from '../types'
 import { previousPeriodFor } from './comparison'
 import { parseQueryPeriod } from './period'
 import { detectHorizonDays, isFutureProjection } from './projectionText'
+import { isSavingsRequest, parseSavingsQuery } from './savingsQueries'
+import { parseToolQuery } from './toolQuery'
 import type { QueryKind, QueryPeriod, QueryScope, QuerySpec } from './types'
 
 const SAFE_TO_SPEND_MARKERS = [
@@ -214,17 +216,6 @@ const PAYROLL_MARKERS = [
   'cuanto es la prima',
   'prima de junio',
   'prima de diciembre',
-] as const
-
-const GOAL_MARKERS = [
-  'mi meta',
-  'la meta',
-  'metas',
-  'meta de ahorro',
-  'progreso de la meta',
-  'cuanto me falta para la meta',
-  'como va mi meta',
-  'como va la meta',
 ] as const
 
 const BUDGET_MARKERS = ['presupuesto', 'presupuestos'] as const
@@ -553,12 +544,11 @@ function detectKind(text: string): QueryKind {
   if (/^\s*bolsillos?\s*$/.test(text)) return 'balance'
   if (hasAnyPhrase(text, INBOX_MARKERS)) return 'inbox'
   if (hasAnyPhrase(text, RECEIPT_MARKERS)) return 'receipts'
-  // Copilot kinds first: a briefing beats projection/trend, payroll beats
-  // the generic payday reading, and goals/budgets beat movement fallbacks.
+  // A briefing beats projection/trend, payroll beats the generic payday
+  // reading, and budgets beat movement fallbacks.
   if (hasAnyPhrase(text, BRIEFING_MARKERS)) return 'briefing'
   if (hasAnyPhrase(text, PAYROLL_MARKERS)) return 'payroll'
   if (hasAnyPhrase(text, BUDGET_MARKERS)) return 'budgets'
-  if (hasAnyPhrase(text, GOAL_MARKERS) || /\bmetas?\b/.test(text)) return 'goals'
   // Safe-to-spend must win over balance ("cuánto me queda libre" contains
   // the balance marker "cuanto me queda").
   if (hasAnyPhrase(text, SAFE_TO_SPEND_MARKERS)) return 'safe_to_spend'
@@ -619,7 +609,6 @@ function detectScope(
     kind === 'yields' ||
     kind === 'briefing' ||
     kind === 'what_if' ||
-    kind === 'goals' ||
     kind === 'payroll' ||
     kind === 'budgets'
   ) {
@@ -687,7 +676,6 @@ function resolvePeriod(
     kind === 'debts' ||
     kind === 'receivables' ||
     kind === 'what_if' ||
-    kind === 'goals' ||
     kind === 'payroll' ||
     kind === 'budgets'
   )
@@ -851,6 +839,8 @@ export function parseQuerySpec(
 ): QuerySpec | null {
   const baseNormalized = options?.alreadyNormalized ? text : normalizeQueryText(text)
   const normalized = fixQueryTypos(baseNormalized)
+  const tool = parseToolQuery(normalized, options?.rawText ?? text)
+  if (tool) return tool
   const tokenTexts =
     options?.tokens !== undefined && normalized === baseNormalized
       ? new Set(options.tokens.map((token) => token.text))
@@ -860,8 +850,8 @@ export function parseQuerySpec(
   const whatIf = detectWhatIf(normalized, entities, affirmativeSi)
   const futureProjection = isFutureProjection(normalized)
 
-  // A single-token input naming a category, a pocket or a goal ("comida",
-  // "transporte", "meta", "bolsillos") is already classified as a query by
+  // A single-token input naming a category or pocket ("comida",
+  // "transporte", "bolsillos") is already classified as a query by
   // intent.ts; it must yield a valid spec here instead of a dead null.
   const bareToken = tokenizeNormalized(normalized)[0]?.text ?? ''
   const isSingleToken = tokenizeNormalized(normalized).length === 1
@@ -869,8 +859,6 @@ export function parseQuerySpec(
     isSingleToken &&
     (entities.categories.length > 0 ||
       entities.pockets.length > 0 ||
-      bareToken === 'meta' ||
-      bareToken === 'metas' ||
       bareToken === 'bolsillo' ||
       bareToken === 'bolsillos')
 
@@ -879,6 +867,14 @@ export function parseQuerySpec(
   if (whatIf === null) {
     if (hasAnyPhrase(normalized, INBOX_MARKERS)) return { kind: 'inbox' }
     if (hasAnyPhrase(normalized, RECEIPT_MARKERS)) return { kind: 'receipts' }
+    if (
+      isSavingsRequest(normalized) ||
+      /[¿?]/.test(options?.rawText ?? text) ||
+      hasAnyPhrase(normalized, STRICT_QUERY_MARKERS)
+    ) {
+      const savings = parseSavingsQuery(normalized, todayISO)
+      if (savings) return savings
+    }
   }
 
   // A what-if carries its own signal (conditional verb + amount), so it must
@@ -904,7 +900,6 @@ export function parseQuerySpec(
       !hasAnyPhrase(normalized, BRIEFING_MARKERS) &&
       !hasAnyPhrase(normalized, PAYROLL_MARKERS) &&
       !hasAnyPhrase(normalized, BUDGET_MARKERS) &&
-      !hasAnyPhrase(normalized, GOAL_MARKERS) &&
       // A pending-payment or projection phrase («qué sigue pendiente»,
       // «voy a llegar a fin de mes») is itself the signal; detectKind maps it.
       !hasAnyPhrase(normalized, PENDING_PAYMENT_MARKERS) &&
@@ -925,28 +920,7 @@ export function parseQuerySpec(
   }
   const horizonDays = detectHorizonDays(normalized)
   const detectedMovementKind = detectMovementKind(normalized, entities, tokenTexts)
-  // A goals query can name its goal in words ("mi meta de carro"); carry
-  // that name as the spec category so buildGoals can partial-match it
-  // against real titles (or clarify listing them) instead of guessing.
-  const goalNameCategory = (() => {
-    if (kind !== 'goals') return undefined
-    const words = tokenizeNormalized(normalized).map((token) => token.text)
-    const metaIndex =
-      words.lastIndexOf('meta') !== -1 ? words.lastIndexOf('meta') : words.lastIndexOf('metas')
-    if (metaIndex === -1) return undefined
-    let cursor = metaIndex + 1
-    if (words[cursor] === 'de' || words[cursor] === 'del') cursor += 1
-    const stopWords = new Set(['este', 'esta', 'hoy', 'mes', 'quincena', 'actual'])
-    const collected: string[] = []
-    while (cursor < words.length && collected.length < 3 && !stopWords.has(words[cursor]!)) {
-      collected.push(words[cursor]!)
-      cursor += 1
-    }
-    if (collected.length === 0) return undefined
-    const name = collected.join(' ')
-    return name.charAt(0).toUpperCase() + name.slice(1)
-  })()
-  const category = goalNameCategory ?? entities.categories[0]?.category
+  const category = entities.categories[0]?.category
   // A bare category noun ("comida") names expense movements of that
   // category (or income for the Ingresos category), never a net clarify.
   const bareCategoryMovementKind =

@@ -1,5 +1,5 @@
 import type { IconName } from '../assets/icons'
-import type { RootTabParamList } from './types'
+import type { RootTabParamList, TimelineFilterParams } from './types'
 
 export type SidebarTabName = keyof RootTabParamList
 
@@ -11,8 +11,11 @@ export type SidebarTabName = keyof RootTabParamList
  */
 export type SidebarDestinationTarget =
   | { kind: 'tab'; tab: SidebarTabName }
-  | { kind: 'nested'; tab: SidebarTabName; screen: string }
-  | { kind: 'root'; route: 'Prestaciones' | 'Comprobantes' | 'Asistente' | 'BandejaSheet' }
+  | { kind: 'nested'; tab: 'PlanTab'; screen: 'MiMotoHome' | 'DeudasHome' | 'MetasHome' }
+  | { kind: 'nested'; tab: 'PlanTab'; screen: 'LineaTemporalHome'; params?: TimelineFilterParams }
+  | { kind: 'movement'; key: string }
+  | { kind: 'closing'; periodKey: string }
+  | { kind: 'root'; route: 'Prestaciones' | 'Comprobantes' | 'BandejaSheet' | 'PerfilConfig' }
 
 export interface SidebarDestination {
   id: string
@@ -22,7 +25,7 @@ export interface SidebarDestination {
   /** Route name reported while this destination is the focused screen. */
   activeRoute: string
   /** Tab the destination belongs to; drives the selected-tab highlight. */
-  activeTab: SidebarTabName
+  activeTab?: SidebarTabName
 }
 
 export const SIDEBAR_TAB_DESTINATIONS: readonly SidebarDestination[] = [
@@ -50,10 +53,25 @@ export const SIDEBAR_TAB_DESTINATIONS: readonly SidebarDestination[] = [
     activeRoute: 'MovimientosHome',
     activeTab: 'PlataTab',
   },
+  {
+    id: 'assistant',
+    label: 'Asistente',
+    icon: 'sparkle',
+    target: { kind: 'tab', tab: 'AsistenteTab' },
+    activeRoute: 'Asistente',
+    activeTab: 'AsistenteTab',
+  },
 ]
 
-/** Pages that used to hide behind cards inside the tabs. */
-export const SIDEBAR_PAGE_DESTINATIONS: readonly SidebarDestination[] = [
+export const SIDEBAR_PROFILE: SidebarDestination = {
+  id: 'profile',
+  label: 'Perfil y configuración',
+  icon: 'user',
+  target: { kind: 'root', route: 'PerfilConfig' },
+  activeRoute: 'PerfilConfig',
+}
+
+const planning: readonly SidebarDestination[] = [
   {
     id: 'timeline',
     label: 'Línea temporal',
@@ -78,13 +96,16 @@ export const SIDEBAR_PAGE_DESTINATIONS: readonly SidebarDestination[] = [
     activeRoute: 'MetasHome',
     activeTab: 'PlanTab',
   },
+]
+
+const management: readonly SidebarDestination[] = [
   {
-    id: 'payroll',
-    label: 'Prestaciones',
-    icon: 'calendar',
-    target: { kind: 'root', route: 'Prestaciones' },
-    activeRoute: 'Prestaciones',
-    activeTab: 'PlanTab',
+    id: 'inbox',
+    label: 'Bandeja',
+    icon: 'clipboard',
+    target: { kind: 'root', route: 'BandejaSheet' },
+    activeRoute: 'BandejaSheet',
+    activeTab: 'PlataTab',
   },
   {
     id: 'receipts',
@@ -95,17 +116,35 @@ export const SIDEBAR_PAGE_DESTINATIONS: readonly SidebarDestination[] = [
     activeTab: 'PlataTab',
   },
   {
-    id: 'assistant',
-    label: 'Asistente',
-    icon: 'sparkle',
-    target: { kind: 'root', route: 'Asistente' },
-    activeRoute: 'Asistente',
-    activeTab: 'HoyTab',
+    id: 'moto',
+    label: 'Mi moto',
+    icon: 'moto',
+    target: { kind: 'nested', tab: 'PlanTab', screen: 'MiMotoHome' },
+    activeRoute: 'MiMotoHome',
+    activeTab: 'PlanTab',
+  },
+  {
+    id: 'payroll',
+    label: 'Prestaciones',
+    icon: 'briefcase',
+    target: { kind: 'root', route: 'Prestaciones' },
+    activeRoute: 'Prestaciones',
+    activeTab: 'PlanTab',
   },
 ]
 
+export const SIDEBAR_GROUPS = [
+  { title: 'Planificación', destinations: planning },
+  { title: 'Gestión', destinations: management },
+]
+
+export const SIDEBAR_PAGE_DESTINATIONS: readonly SidebarDestination[] = SIDEBAR_GROUPS.flatMap(
+  (group) => group.destinations,
+)
+
 export const SIDEBAR_DESTINATIONS: readonly SidebarDestination[] = [
   ...SIDEBAR_TAB_DESTINATIONS,
+  SIDEBAR_PROFILE,
   ...SIDEBAR_PAGE_DESTINATIONS,
 ]
 
@@ -113,14 +152,9 @@ export const SIDEBAR_DESTINATIONS: readonly SidebarDestination[] = [
  * Screens that render `FloatingHeader` with the sidebar button enabled: the
  * only ones where the swipe-right-to-open gesture is armed.
  */
-export const SIDEBAR_GESTURE_ROUTES: readonly string[] = [
-  'HoyHome',
-  'PlanHome',
-  'MovimientosHome',
-  'LineaTemporalHome',
-  'DeudasHome',
-  'MetasHome',
-]
+export const SIDEBAR_GESTURE_ROUTES: readonly string[] = SIDEBAR_TAB_DESTINATIONS.map(
+  (destination) => destination.activeRoute,
+)
 
 /** Tab that owns a focused route, or undefined for routes outside the tabs. */
 export function tabForRoute(routeName: string | null | undefined): SidebarTabName | undefined {

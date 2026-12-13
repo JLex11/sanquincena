@@ -1,5 +1,5 @@
 import { Text, View } from 'nitro-ui-renderer'
-import { Button, Card, SettingsRow } from '../../components/ui'
+import { Button, SettingsRow } from '../../components/ui'
 import { useTheme } from '../../theme/tokens'
 
 export interface CapturaTabProps {
@@ -41,8 +41,17 @@ export function CapturaTab(props: CapturaTabProps) {
   return (
     <View layout={{ gap: spacing.lg }}>
       {props.inboxSupported ? (
-        <Card variant="surface" padding={0}>
+        <View>
+          <Text
+            {...typography.headlineMd}
+            color={colors.onSurface}
+            layout={{ marginBottom: spacing.sm }}
+          >
+            Captura bancaria
+          </Text>
           <SettingsRow
+            tonal
+            isLast
             title="Capturar notificaciones"
             icon="bell"
             subtitle={
@@ -71,22 +80,24 @@ export function CapturaTab(props: CapturaTabProps) {
               />
             </View>
           ) : null}
-          <Divider />
           <SettingsRow
+            tonal
+            isLast
             title="Bancos"
             icon="bank"
             value={props.banksValue}
             onPress={props.onOpenBancos}
           />
-          <Divider />
           <SettingsRow
+            tonal
+            isLast
             title="Mensajes y SMS"
             icon="chat"
             value={props.messagingValue}
             onPress={props.onOpenMensajes}
           />
-          <Divider />
           <SettingsRow
+            tonal
             title="Pedir confirmación"
             icon="bell"
             subtitle="Aviso con Registrar/Ignorar; oculto mientras el teléfono está bloqueado"
@@ -124,11 +135,20 @@ export function CapturaTab(props: CapturaTabProps) {
               ) : null}
             </View>
           ) : null}
-        </Card>
+        </View>
       ) : null}
 
-      <Card variant="surface" padding={0}>
+      {props.inboxSupported ? <Divider /> : null}
+      <View>
+        <Text
+          {...typography.headlineMd}
+          color={colors.onSurface}
+          layout={{ marginBottom: spacing.sm }}
+        >
+          Comprobantes
+        </Text>
         <SettingsRow
+          tonal
           title="Registrar automáticamente"
           icon="camera"
           subtitle="Solo si la lectura es clara."
@@ -137,7 +157,7 @@ export function CapturaTab(props: CapturaTabProps) {
           switchAccessibilityLabel="Registrar comprobantes automáticamente cuando la lectura sea clara"
           isLast
         />
-      </Card>
+      </View>
 
       <Text
         color={colors.onSurfaceVariant}

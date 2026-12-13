@@ -238,6 +238,7 @@ export function useChatSession(options?: {
   const buildAnswerWithBudgets = useCallback(
     (query: QuerySpec) =>
       buildAnswer(query, stateRef.current, todayISORef.current, fullYearProjectionRef.current, {
+        payCycleDays: preferencesRef.current.payCycleDays,
         budgets: preferencesRef.current.budgets,
         triage: triageRef.current,
       }),
@@ -272,6 +273,7 @@ export function useChatSession(options?: {
           chatHistory.active.turns,
           (query) =>
             buildAnswer(query, state, todayISO, fullYearProjection, {
+              payCycleDays: preferences.payCycleDays,
               budgets: preferences.budgets,
               triage: options?.triage,
             }),
@@ -400,6 +402,7 @@ export function useChatSession(options?: {
   const interpretNow = useCallback(
     (text: string) =>
       interpretChatMessage(text, {
+        payCycleDays: preferencesRef.current.payCycleDays,
         state: stateRef.current,
         todayISO: todayISORef.current,
         projection: fullYearProjectionRef.current,

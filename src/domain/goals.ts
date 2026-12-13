@@ -19,6 +19,31 @@ export interface GoalProgress {
   onTrack: boolean
 }
 
+/** Prioritize overdue shortfalls, then today's vehicle installments, then the next payday. */
+export function goalContributionPlan(
+  goals: GoalProgress[],
+  cycle: ResolvedPayCycle,
+  today: string,
+) {
+  const pending = goals.filter((g) => g.remaining > 0)
+  const done = goals.filter((g) => !g.remaining)
+  const urgent = pending.filter((g) => g.paydaysRemaining === 0)
+  const undatedOnly = pending.length > 0 && pending.every((item) => item.paydaysRemaining === null)
+  const due = pending.filter((g) => (g.requiredPerPayday ?? 0) > 0)
+  const todayDue = due.filter(
+    (g) => g.goal.vehicleRuleId && cycle.upcomingPaydaysISO.includes(today),
+  )
+  const selected = urgent.length ? urgent : todayDue.length ? todayDue : due
+  const total = selected.reduce(
+    (sum, g) => sum + Math.ceil(urgent.length ? g.remaining : (g.requiredPerPayday ?? 0)),
+    0,
+  )
+  const date = todayDue.length
+    ? today
+    : (cycle.upcomingPaydaysISO.find((day) => day > today) ?? cycle.nextPaydayISO)
+  return { pending, done, urgent, undatedOnly, due, todayDue, selected, total, date }
+}
+
 /**
  * Progress is the linked pocket balance, not a parallel counter: contributions
  * are normal transfers and deleting a goal never deletes the saved money.

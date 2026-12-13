@@ -1,7 +1,9 @@
 import { Text, View, type ViewRef } from 'nitro-ui-renderer'
 import { useMemo, useRef, useState } from 'react'
+import type { IconName } from '../../assets/icons'
 import { type LayoutProps, useTheme } from '../../theme/tokens'
 import { type FieldQuickAction, QuickActionMenu, QuickActionTrigger } from './FieldQuickSelect'
+import { SettingsRow } from './SettingsRow'
 
 export interface SelectOption<T extends string> {
   readonly value: T
@@ -11,6 +13,7 @@ export interface SelectOption<T extends string> {
 
 export interface SelectFieldProps<T extends string> {
   label: string
+  icon?: IconName
   options: ReadonlyArray<SelectOption<T>>
   value: T
   onChange: (value: T) => void
@@ -22,6 +25,7 @@ export interface SelectFieldProps<T extends string> {
 /** A compact label-plus-select row. The dropdown only takes height while open. */
 export function SelectField<T extends string>({
   label,
+  icon,
   options,
   value,
   onChange,
@@ -47,34 +51,46 @@ export function SelectField<T extends string>({
 
   return (
     <View layout={{ gap: spacing.xs, ...layout }}>
-      <View
-        layout={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: spacing.md,
-        }}
-      >
-        <Text
-          color={colors.onSurface}
-          fontSize={typography.labelMd.fontSize}
-          lineHeight={typography.labelMd.lineHeight}
-          fontWeight={typography.labelMd.fontWeight}
-          numberOfLines={1}
-          layout={{ flexShrink: 1 }}
+      {icon ? (
+        <View ref={triggerRef} layout={{ marginHorizontal: -spacing.lg }}>
+          <SettingsRow
+            tonal
+            icon={icon}
+            title={label}
+            subtitle={selected?.label}
+            onPress={() => setOpen((prev) => !prev)}
+            isLast
+          />
+        </View>
+      ) : (
+        <View
+          layout={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: spacing.md,
+          }}
         >
-          {label}
-        </Text>
-        <QuickActionTrigger
-          actions={actions}
-          open={open}
-          onToggle={() => setOpen((prev) => !prev)}
-          triggerRef={triggerRef}
-          highlightActive={false}
-          accessibilityLabel={`${accessibilityLabel ?? label}: ${selected?.label ?? ''}. Abrir opciones`}
-        />
-      </View>
-
+          <Text
+            color={colors.onSurface}
+            fontSize={typography.labelMd.fontSize}
+            lineHeight={typography.labelMd.lineHeight}
+            fontWeight={typography.labelMd.fontWeight}
+            numberOfLines={1}
+            layout={{ flexShrink: 1 }}
+          >
+            {label}
+          </Text>
+          <QuickActionTrigger
+            actions={actions}
+            open={open}
+            onToggle={() => setOpen((prev) => !prev)}
+            triggerRef={triggerRef}
+            highlightActive={false}
+            accessibilityLabel={`${accessibilityLabel ?? label}: ${selected?.label ?? ''}. Abrir opciones`}
+          />
+        </View>
+      )}
       <QuickActionMenu
         actions={actions}
         open={open}

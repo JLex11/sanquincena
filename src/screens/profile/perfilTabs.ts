@@ -3,12 +3,12 @@ import type { PerfilTabId } from '../../navigation/types'
 
 export type { PerfilTabId }
 
-export const PERFIL_TABS: readonly PerfilTabId[] = ['perfil', 'preferencias', 'captura']
+export const PERFIL_TABS: readonly PerfilTabId[] = ['preferencias', 'captura', 'perfil']
 
 export const TAB_OPTIONS: ReadonlyArray<SegmentedOption<PerfilTabId>> = [
-  { value: 'perfil', label: 'Perfil' },
-  { value: 'preferencias', label: 'Preferencias' },
+  { value: 'preferencias', label: 'General' },
   { value: 'captura', label: 'Captura' },
+  { value: 'perfil', label: 'Datos' },
 ]
 
 export function perfilTabIndex(tab: PerfilTabId): number {
@@ -16,7 +16,7 @@ export function perfilTabIndex(tab: PerfilTabId): number {
 }
 
 export function tabFromRouteParam(param: unknown): PerfilTabId {
-  return param === 'preferencias' || param === 'captura' ? param : 'perfil'
+  return param === 'perfil' || param === 'captura' ? param : 'preferencias'
 }
 
 /**

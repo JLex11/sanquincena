@@ -27,7 +27,7 @@ En YAML escribe siempre mapas explícitos: `{ id: save-button }`, `{ text: 'Guar
 | Perfil | `Ver perfil y configuración` |
 | Hoy | `Ajustar saldo real hoy` (label del bloque saldo+fecha; no hay texto visible, el lápiz es solo decorativo) |
 | Overlay | `Botón flotante sobre otras apps`, `Conceder permiso para mostrarse sobre otras apps` |
-| Asistente | `Cerrar asistente`, `Nueva conversación`, `Enviar mensaje`, `Más opciones del asistente` |
+| Asistente | `Asistente, opciones de conversación`, `Nueva conversación`, `Enviar mensaje`, `Adjuntar comprobante` (`assistant-attachments`) |
 | Composer | label `Mensaje para el asistente`; placeholder `Escribe un movimiento…` |
 | Menú del composer | `Abrir formulario`, `Limpiar conversación` |
 | Sheets | `Cerrar`, `Cancelar`, `Guardar` |
@@ -41,7 +41,7 @@ Si un label cambia, actualiza esta tabla y los fragmentos que lo usan.
 - `useAccessibility` ya acepta `identifier` (ver sección siguiente), pero solo los componentes cableados lo exponen. El resto sigue dependiendo de labels visibles; un cambio de copy o un label repetido rompe el selector. Cablea id en componentes nuevos que sean target de e2e.
 - El composer del asistente ya expone el label `Mensaje para el asistente`, pero el `TextInput` controlado pierde caracteres con `keyboard` en Android. Para e2e se usa `paste` y se verifica el valor; no es un atajo, es una limitación del entorno.
 - El campo Monto comparte el texto `Monto` con su label; usa el identifier `movement-amount` (ya cableado en los sheets de movimiento, transferencia y por cobrar) en vez de `tap: { text: 'Monto' }`.
-- Las tabs comparten texto con los títulos de header (`Hoy`, `Plan`): un `await` por ese texto prueba presencia de la tab/barra, no identidad fuerte de pantalla. Para identidad fuerte usa un elemento propio de la pantalla (p. ej. en Plan, la fila `Línea temporal. Ver movimientos próximos`). Las coordenadas de tab viven solo en los fragmentos `fragments/go-*.yaml`.
+- Usa los identificadores de pestaña en `fragments/go-*.yaml` y valida un elemento propio del destino, como `Próximos movimientos` en Plan.
 
 ## Identificadores estables (implementado)
 
@@ -56,10 +56,10 @@ Ids cableados hoy (los taps e2e ya los usan; los `await` de contenido siguen por
 | Elemento | Identificador |
 | --- | --- |
 | FAB | `quick-add-fab` |
-| Filas del FAB | `quick-add-<action.id>` (movement, receipt, assistant, debt, receivable, transfer) |
+| Filas del FAB | `quick-add-<action.id>` (movement, receipt, transfer, debt, receivable) |
 | Composer | `assistant-composer` |
 | Enviar | `assistant-send` |
-| Cerrar asistente / Nueva conversación | `assistant-close` / `assistant-new-conversation` |
+| Pestañas principales | `HoyTab`, `PlanTab`, `PlataTab`, `AsistenteTab` |
 | Monto (movimiento, transferencia, por cobrar) | `movement-amount` / `transfer-amount` |
 | Cerrar sheet (`SheetHeader`) | `sheet-close` |
 

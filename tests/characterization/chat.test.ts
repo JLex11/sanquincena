@@ -5,7 +5,7 @@ import { canonical, GOLDEN_FILES, loadRepositoryModules, produceChatGoldens } fr
 /**
  * caracterización · chat (parse + interpret)
  *
- * The golden is generated from the immutable baseline (HEAD fe2e4c7). A failure
+ * The chat golden includes the contract updates documented in README.md. A failure
  * means the repo under optimization changed observable behaviour; fix the
  * change or, only if the change is intentional and approved, regenerate from a
  * clean checkout (never from this modified tree).

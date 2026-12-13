@@ -1,13 +1,13 @@
 import { Text, View, type ViewRef } from 'nitro-ui-renderer'
 import { useRef } from 'react'
 import { Icon } from '../../../../assets/icons'
-import { Button, Card } from '../../../../components/ui'
+import { Button } from '../../../../components/ui'
 import { useAccessibility } from '../../../../components/ui/useAccessibility'
 import type { ChatAnswer, QuerySpec } from '../../../../domain/chat/query/types'
 import { formatCOP, formatSpanishDate } from '../../../../domain/format'
 import { useTheme } from '../../../../theme/tokens'
 import { scopeLabel, shareBarWidth } from './answerLabels'
-import { AnswerDivider, ScopeBadge } from './answerParts'
+import { AnswerAmount, AnswerDivider, ScopeBadge } from './answerParts'
 import type { AnswerHandlers } from './types'
 
 type MetricAnswerData = Extract<ChatAnswer, { kind: 'metric' }>
@@ -22,6 +22,9 @@ interface SuggestionChip {
 }
 
 const icons = {
+  tool: 'resumen',
+  goals: 'target',
+  vehicle: 'moto',
   balance: 'wallet',
   available: 'receivable',
   briefing: 'resumen',
@@ -68,9 +71,16 @@ function MetricRows({ answer }: MetricAnswerProps) {
               style={{ background: palette[index % palette.length], cornerRadius: radii.full }}
             />
           ) : null}
-          <Text {...typography.bodySm} layout={{ flex: 1 }} color={colors.onSurfaceVariant}>
-            {row.label}
-          </Text>
+          <View layout={{ flex: 1 }}>
+            <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+              {row.label}
+            </Text>
+            {row.caption ? (
+              <Text {...typography.labelSm} color={colors.onSurfaceVariant}>
+                {row.caption}
+              </Text>
+            ) : null}
+          </View>
           <Text
             font={fonts.tabularBold}
             fontSize={typography.titleMd.fontSize}
@@ -191,6 +201,14 @@ function metricSummary(answer: MetricAnswerData) {
       }
     case 'movements':
       return { heading: `${answer.title} · ${detail.periodLabel}`, amount, caption }
+    case 'vehicle':
+    case 'tool':
+    case 'goals':
+      return {
+        heading: [answer.overline, answer.title].filter(Boolean).join(' · '),
+        amount,
+        caption,
+      }
     default:
       return { heading: answer.overline, amount, caption }
   }
@@ -234,7 +252,7 @@ export function MetricAnswer({ answer, onSuggestion, onOpenFilter }: MetricAnswe
   )
 
   return (
-    <Card variant="surface" layout={{ gap: spacing.md }}>
+    <View layout={{ gap: spacing.md }}>
       <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
         {detail ? (
           <Icon
@@ -245,14 +263,12 @@ export function MetricAnswer({ answer, onSuggestion, onOpenFilter }: MetricAnswe
           />
         ) : null}
         <Text
-          color={detail ? colors.primary : colors.onSurfaceVariant}
-          fontSize={typography.labelMd.fontSize}
-          lineHeight={typography.labelMd.lineHeight}
-          fontWeight={typography.labelMd.fontWeight}
-          numberOfLines={detail ? 3 : 1}
+          color={detail ? colors.onSurface : colors.onSurfaceVariant}
+          {...(detail ? typography.titleLg : typography.labelMd)}
+          numberOfLines={3}
           layout={{ flexShrink: 1 }}
         >
-          {detail ? heading.toUpperCase() : heading}
+          {heading}
         </Text>
         <ScopeBadge scope={answer.scope} />
       </View>
@@ -269,21 +285,7 @@ export function MetricAnswer({ answer, onSuggestion, onOpenFilter }: MetricAnswe
             {answer.title}
           </Text>
         ) : null}
-        <Text
-          color={
-            amount < 0
-              ? colors.error
-              : detail?.kind === 'available'
-                ? colors.primary
-                : colors.onSurface
-          }
-          font={fonts.tabularBold}
-          fontSize={typography.headlineLg.fontSize}
-          lineHeight={typography.headlineLg.lineHeight}
-          numberOfLines={1}
-        >
-          {amountLabel}
-        </Text>
+        <AnswerAmount label={amountLabel} negative={amount < 0} />
         {caption ? (
           <Text
             color={colors.onSurfaceVariant}
@@ -395,6 +397,6 @@ export function MetricAnswer({ answer, onSuggestion, onOpenFilter }: MetricAnswe
           </View>
         </View>
       ) : null}
-    </Card>
+    </View>
   )
 }

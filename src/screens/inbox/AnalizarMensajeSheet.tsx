@@ -1,4 +1,4 @@
-import { Text } from 'nitro-ui-renderer'
+import { Text, View } from 'nitro-ui-renderer'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   Button,
@@ -8,13 +8,16 @@ import {
   TextField,
   ToggleSwitch,
 } from '../../components/ui'
-import { formatSpanishDate } from '../../domain/format'
+import { AllocationTotal } from '../../components/ui/AllocationRow'
+import { PlanAmount, PlanLine } from '../../components/ui/PlanSummary'
+import { movementIcon } from '../../components/ui/TabSurface'
+import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { matchCreditCardForObservation } from '../../domain/inbox/cardMatch'
 import { isOpenInboxItem } from '../../domain/inbox/inboxItem'
 import { analyzeMessage, bankAmountOptions, reviewedBankResult } from '../../domain/inbox/pipeline'
 import { matchPocketForObservation } from '../../domain/inbox/pocketMatch'
 import type { EngineResult } from '../../domain/inbox/types'
-import { OPERATING_POCKET_ID, pocketDisplayLabel } from '../../domain/pockets'
+import { getPocket, OPERATING_POCKET_ID, pocketDisplayLabel } from '../../domain/pockets'
 import type {
   RootStackParamList,
   ScreenRouteProp,
@@ -32,7 +35,7 @@ import {
 } from '../../state/movementRegistry'
 import { useTheme } from '../../theme/tokens'
 import { ReviewCalendar, ReviewFields, useReview } from '../receipts/ReviewFields'
-import { confirmedDraft } from '../receipts/reviewValues'
+import { confirmedDraft, reviewErrors } from '../receipts/reviewValues'
 import {
   accountLabel,
   bankReviewState,
@@ -65,6 +68,7 @@ export function AnalizarMensajeSheet({
   const itemId = route.params?.inboxItemId
   const item = itemId ? inbox.items.find((row) => row.id === itemId) : undefined
   const [text, setText] = useState(item?.rawBody ?? item?.rawPreview ?? route.params?.prefill ?? '')
+  const [editing, setEditing] = useState(false)
   const [pasted, setResult] = useState<EngineResult | null>(null)
   const result = itemId ? item?.result : pasted
   const [receipt, setReceipt] = useState<InboxReceipt | null>(null)
@@ -123,6 +127,25 @@ export function AnalizarMensajeSheet({
     [ambiguous, text, todayISO],
   )
 
+  const pocket = matchedPocket ?? getPocket(state, values.pocketId)
+  const invalid = reviewErrors(values)
+  const expanded =
+    editing ||
+    ambiguous ||
+    Boolean(invalid.amount || (!isCardPayment && (invalid.title || invalid.date))) ||
+    result?.status === 'review' ||
+    Object.keys(review.errors).length > 0
+  const income = values.kind === 'income'
+  const bankText = (
+    <View layout={{ gap: spacing.sm }}>
+      <Text {...typography.titleLg} color={colors.onSurface}>
+        Mensaje del banco
+      </Text>
+      <Text {...typography.bodyMd} color={colors.onSurfaceVariant}>
+        {item && isOpenInboxItem(item) ? text : 'Este mensaje ya no está pendiente.'}
+      </Text>
+    </View>
+  )
   const analyze = () => {
     const body = text.trim()
     if (body === '') {
@@ -271,15 +294,12 @@ export function AnalizarMensajeSheet({
         <ReviewCalendar review={review} today={todayISO} />
       ) : (
         <>
-          {itemId && !receipt ? (
-            <Card variant="surface" padding={spacing.md} layout={{ gap: spacing.sm }}>
-              <FormChapter title="Mensaje del banco" />
-              <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
-                {item && isOpenInboxItem(item) ? text : 'Este mensaje ya no está pendiente.'}
-              </Text>
-            </Card>
+          {itemId ? (
+            !receipt && (!observation || !canConfirm) ? (
+              bankText
+            ) : null
           ) : receipt === null ? (
-            <Card variant="surface" padding={spacing.md} layout={{ gap: spacing.sm }}>
+            <View layout={{ gap: spacing.sm }}>
               <FormChapter title={text ? 'Mensaje del banco' : 'Pega el mensaje de tu banco'} />
               <TextField
                 accessibilityLabel="Mensaje del banco"
@@ -309,7 +329,7 @@ export function AnalizarMensajeSheet({
               {Object.keys(edits).length > 0 ? (
                 <Button variant="ghost" title="Quitar mis correcciones" onPress={review.reset} />
               ) : null}
-            </Card>
+            </View>
           ) : null}
 
           {message !== '' && (itemId || text.trim() !== '') && !canConfirm ? (
@@ -328,8 +348,38 @@ export function AnalizarMensajeSheet({
           {receipt ? (
             <Button title="Deshacer" variant="secondary" fullWidth onPress={handleUndo} />
           ) : observation ? (
-            <Card variant="surface" padding={spacing.md} layout={{ gap: spacing.sm }}>
-              <FormChapter title="Revisión" />
+            <View layout={{ gap: spacing.md }}>
+              {canConfirm && !expanded && observation.currency === 'COP' ? (
+                <PlanAmount
+                  label={
+                    isCardPayment
+                      ? 'Pago de tarjeta'
+                      : income
+                        ? 'Ingreso detectado'
+                        : 'Gasto detectado'
+                  }
+                  value={formatCOP(income ? values.amount : -values.amount)}
+                />
+              ) : null}
+              {canConfirm && !expanded ? (
+                <View>
+                  <PlanLine
+                    icon={movementIcon(values.title, values.category, income ? 'in' : 'out')}
+                    title={values.title}
+                    subtitle={formatSpanishDate(values.date, 'medium')}
+                    onPress={() => setEditing(true)}
+                  />
+                  <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+                  <PlanLine
+                    icon="layers"
+                    title="Categoría"
+                    value={values.category || 'Sin categoría'}
+                  />
+                  {pocket && !isCardPurchase && !isCardPayment ? (
+                    <PlanLine icon="wallet" title="Bolsillo" value={pocketDisplayLabel(pocket)} />
+                  ) : null}
+                </View>
+              ) : null}
               <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
                 {[
                   issuerLabel(observation.issuerId),
@@ -361,19 +411,24 @@ export function AnalizarMensajeSheet({
               ) : null}
               {canConfirm ? (
                 <>
-                  <ReviewFields
-                    review={review}
-                    payment={isCardPayment}
-                    amountOptions={options}
-                    amountHint={ambiguous ? reviewCopy('ambiguous_amount') : undefined}
-                    dateHint={
-                      result?.status === 'review' && result.reason === 'future_date'
-                        ? reviewCopy('future_date')
-                        : observation.warnings?.includes('date_from_received')
-                          ? 'Usamos la fecha en que llegó el mensaje.'
-                          : undefined
-                    }
-                  />
+                  {itemId ? bankText : null}
+                  {!expanded ? (
+                    <PlanLine icon="edit" title="Corregir datos" onPress={() => setEditing(true)} />
+                  ) : (
+                    <ReviewFields
+                      review={review}
+                      payment={isCardPayment}
+                      amountOptions={options}
+                      amountHint={ambiguous ? reviewCopy('ambiguous_amount') : undefined}
+                      dateHint={
+                        result?.status === 'review' && result.reason === 'future_date'
+                          ? reviewCopy('future_date')
+                          : observation.warnings?.includes('date_from_received')
+                            ? 'Usamos la fecha en que llegó el mensaje.'
+                            : undefined
+                      }
+                    />
+                  )}
                   {!isCardPurchase ? (
                     <ToggleSwitch
                       value={affectsCash}
@@ -397,6 +452,17 @@ export function AnalizarMensajeSheet({
                     <Text {...typography.bodySm} color={error ? colors.error : colors.onSurface}>
                       {message}
                     </Text>
+                  ) : null}
+                  {pocket &&
+                  affectsCash &&
+                  !isCardPayment &&
+                  !isCardPurchase &&
+                  !invalid.amount &&
+                  (!ambiguous || edits.amount !== undefined) ? (
+                    <AllocationTotal
+                      label="Saldo después"
+                      value={pocket.balance + (income ? values.amount : -values.amount)}
+                    />
                   ) : null}
                   {item?.duplicateOf || duplicate ? (
                     <>
@@ -422,7 +488,7 @@ export function AnalizarMensajeSheet({
                   )}
                 </>
               ) : null}
-            </Card>
+            </View>
           ) : null}
 
           {result?.status === 'rejected' ? (

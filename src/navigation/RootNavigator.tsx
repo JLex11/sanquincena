@@ -19,8 +19,10 @@ import { ReminderSync } from '../state/ReminderSync'
 import { ShortcutSync } from '../state/ShortcutSync'
 import { TextShareSync } from '../state/TextShareSync'
 import { radii } from '../theme/tokens'
-import { TAB_HOME_ROUTES } from './tabReset'
+import { MainTabBar } from './MainTabBar'
+import { tabHomeTarget } from './tabReset'
 import type {
+  AssistantStackParamList,
   HoyStackParamList,
   PlanStackParamList,
   PlataStackParamList,
@@ -36,6 +38,7 @@ const Tab = createBottomTabNavigator<RootTabParamList>()
 const Hoy = createStackNavigator<HoyStackParamList>()
 const Plan = createStackNavigator<PlanStackParamList>()
 const Plata = createStackNavigator<PlataStackParamList>()
+const Assistant = createStackNavigator<AssistantStackParamList>()
 
 // Leaving onAndroidBackPress unset lets the native stack handle Back and its
 // predictive gesture, including cancelling an incomplete gesture.
@@ -288,7 +291,6 @@ function HoyStack() {
         name="MovimientoDetalle"
         component={MovimientoDetalleScreen}
         options={({ route }) => ({
-          headerShown: true,
           sharedElementId: `event-${route.params.occurrenceKey}`,
         })}
       />
@@ -335,7 +337,6 @@ function PlanStack() {
         name="MovimientoDetalle"
         component={MovimientoDetalleScreen}
         options={({ route }) => ({
-          headerShown: true,
           sharedElementId: `event-${route.params.occurrenceKey}`,
         })}
       />
@@ -353,11 +354,7 @@ function PlanStack() {
       <Plan.Screen
         name="DeudaDetalle"
         component={DeudaDetalleScreen}
-        // Native header with the standard back button, like the other
-        // details; the preset card sits contained below it (title set by
-        // the screen).
         options={({ route }) => ({
-          headerShown: true,
           sharedElementId: `debt-${route.params.debtId}`,
         })}
       />
@@ -431,11 +428,7 @@ function PlataStack() {
   return (
     <Plata.Navigator screenOptions={stackOptions}>
       <Plata.Screen name="MovimientosHome" component={MovimientosYBolsillosScreen} />
-      <Plata.Screen
-        name="ReglaDetalle"
-        component={ReglaDetalleScreen}
-        options={{ headerShown: true }}
-      />
+      <Plata.Screen name="ReglaDetalle" component={ReglaDetalleScreen} />
       <Plata.Screen
         name="ConfigurarBolsilloSheet"
         component={ConfigurarBolsilloSheet}
@@ -450,29 +443,36 @@ function PlataStack() {
   )
 }
 
+function AssistantStack() {
+  return (
+    <Assistant.Navigator screenOptions={stackOptions}>
+      <Assistant.Screen name="Asistente" component={AssistantScreen} />
+    </Assistant.Navigator>
+  )
+}
+
 function MainTabs() {
-  // Root-stack navigation: the tabPress listener below pops a re-pressed
-  // tab via the same nested navigate the sidebar tab rows use.
   const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   return (
     <Tab.Navigator
-      screenListeners={({ navigation: tabNavigation, route }) => ({
-        tabPress: () => {
-          // Re-pressing the already-focused tab (the native bar emits
-          // tabPress also on reselection) goes to that tab's home page,
-          // leaving any sub-page (Mi Moto, Deudas, Metas...) behind;
-          // pressing another tab just switches, as before.
-          if (!tabNavigation.isFocused()) return
-          const navigateNested = navigation.navigate as unknown as (
-            name: string,
-            params?: unknown,
-          ) => void
-          navigateNested('MainTabs', {
-            screen: route.name,
-            params: { screen: TAB_HOME_ROUTES[route.name] },
-          })
-        },
-      })}
+      nativeTabBar={false}
+      layout={({ state, descriptors, children }) => (
+        <>
+          {children}
+          <MainTabBar
+            key={state.index}
+            tabs={state.routes.map((route, index) => {
+              const descriptor = descriptors[route.key]
+              return {
+                name: route.name,
+                label: descriptor?.options.title ?? route.name,
+                selected: state.index === index,
+                onPress: () => navigation.navigate('MainTabs', tabHomeTarget(route.name)),
+              }
+            })}
+          />
+        </>
+      )}
     >
       <Tab.Screen
         name="HoyTab"
@@ -496,6 +496,14 @@ function MainTabs() {
         options={{
           title: 'Plata',
           tabBarIcon: getTabIcon('plataTab'),
+        }}
+      />
+      <Tab.Screen
+        name="AsistenteTab"
+        component={AssistantStack}
+        options={{
+          title: 'Asistente',
+          tabBarIcon: getTabIcon('sparkle'),
         }}
       />
     </Tab.Navigator>
@@ -534,11 +542,7 @@ const RootNavigatorContent = memo(function RootNavigatorContent({
       <Root.Navigator screenOptions={stackOptions} initialRouteName={initialRouteName}>
         <Root.Screen name="Onboarding" component={OnboardingScreen} options={stackOptions} />
         <Root.Screen name="MainTabs" component={MainTabsWithShare} />
-        <Root.Screen
-          name="PerfilConfig"
-          component={PerfilConfigScreen}
-          options={{ headerShown: true, title: 'Perfil y configuración' }}
-        />
+        <Root.Screen name="PerfilConfig" component={PerfilConfigScreen} />
         <Root.Screen
           name="RecordatoriosSheet"
           component={RecordatoriosSheet}
@@ -559,11 +563,7 @@ const RootNavigatorContent = memo(function RootNavigatorContent({
           component={DiasPagoSheet}
           options={{ ...sheetOptions, presentation: 'modal' }}
         />
-        <Root.Screen
-          name="Prestaciones"
-          component={PrestacionesScreen}
-          options={{ headerShown: true, title: 'Prestaciones' }}
-        />
+        <Root.Screen name="Prestaciones" component={PrestacionesScreen} />
         <Root.Screen
           name="PrestacionesConfigSheet"
           component={PayrollConfigSheet}
@@ -628,14 +628,6 @@ const RootNavigatorContent = memo(function RootNavigatorContent({
           name="PagoParcialSheet"
           component={PagoParcialSheet}
           options={{ ...sheetOptions, presentation: 'modal' }}
-        />
-        <Root.Screen
-          name="Asistente"
-          component={AssistantScreen}
-          // Full-screen card instead of a sheet: the sheet host insets the dialog
-          // window by the navigation bar, which cut the empty-state bloom 20 dp
-          // above the bottom edge.
-          options={{ headerShown: false, presentation: 'card' }}
         />
         <Root.Screen
           name="AnalizarMensajeSheet"

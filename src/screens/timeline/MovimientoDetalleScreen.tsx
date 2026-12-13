@@ -1,13 +1,9 @@
 import { SharedElement, useNavigation, useRoute } from 'nitro-ui-navigation'
-import { ScrollView, ScrollViewContent, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
+import { Text, View } from 'nitro-ui-renderer'
 import { useCallback, useLayoutEffect, useState } from 'react'
-import {
-  Badge,
-  Button,
-  Card,
-  EmptyStateCard,
-  getFloatingBottomContentOffset,
-} from '../../components/ui'
+import { Icon } from '../../assets/icons'
+import { Button, EmptyStateCard } from '../../components/ui'
+import { movementIcon } from '../../components/ui/TabSurface'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { frequencyLabel } from '../../domain/frequency'
 import { OPERATING_POCKET_ID, pocketDisplayLabelById, pocketName } from '../../domain/pockets'
@@ -24,24 +20,19 @@ import {
   useFinancialState,
   useProjection,
 } from '../../state/financialSelectors'
-import { hairlineBorderLayout, hairlineBorderStyle, useTheme } from '../../theme/tokens'
+import { useTheme } from '../../theme/tokens'
+import {
+  DetailRow,
+  type DetailRowProps,
+  MovementAmount,
+  MovementHeading,
+  MovementPage,
+  MovementRow,
+} from '../movements/MovementPresentation'
 
 export interface MovimientoDetalleScreenProps {
   navigation?: StackNavigationProp<TimelineStackParamList, 'MovimientoDetalle'>
   route?: ScreenRouteProp<TimelineStackParamList, 'MovimientoDetalle'>
-}
-
-function getKindBadge(event: TimelineEvent): {
-  label: string
-  tone: 'primary' | 'warning' | 'neutral'
-} {
-  if (event.kind === 'income') {
-    return { label: 'Ingreso', tone: 'primary' }
-  }
-  if (event.kind === 'transfer') {
-    return { label: 'Transferencia', tone: 'neutral' }
-  }
-  return { label: 'Gasto', tone: 'neutral' }
 }
 
 function getSourceBadgeLabel(event: TimelineEvent): string {
@@ -69,66 +60,6 @@ function hasPartialFields(event: TimelineEvent): boolean {
   )
 }
 
-interface DetailRowProps {
-  label: string
-  value: string
-  tabular?: boolean
-  isLast?: boolean
-}
-
-function DetailRow({ label, value, tabular = false, isLast = false }: DetailRowProps) {
-  const { colors, spacing, typography, fonts } = useTheme()
-
-  return (
-    <View>
-      <View
-        layout={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          paddingVertical: spacing.md,
-          gap: spacing.md,
-        }}
-      >
-        <Text
-          color={colors.onSurfaceVariant}
-          fontSize={typography.bodyMd.fontSize}
-          lineHeight={typography.bodyMd.lineHeight}
-          fontWeight={typography.bodyMd.fontWeight}
-        >
-          {label}
-        </Text>
-        {tabular ? (
-          <Text
-            color={colors.onSurface}
-            font={fonts.tabularBold}
-            fontSize={typography.titleMd.fontSize}
-            lineHeight={typography.titleMd.lineHeight}
-            textAlign="end"
-            layout={{ flexShrink: 1 }}
-          >
-            {value}
-          </Text>
-        ) : (
-          <Text
-            color={colors.onSurface}
-            fontSize={typography.titleMd.fontSize}
-            lineHeight={typography.titleMd.lineHeight}
-            fontWeight={typography.titleMd.fontWeight}
-            textAlign="end"
-            layout={{ flexShrink: 1 }}
-          >
-            {value}
-          </Text>
-        )}
-      </View>
-      {!isLast ? (
-        <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
-      ) : null}
-    </View>
-  )
-}
-
 export function MovimientoDetalleScreen({
   navigation: propNavigation,
   route: propRoute,
@@ -140,8 +71,7 @@ export function MovimientoDetalleScreen({
   const route = propRoute ?? hookRoute
 
   const { occurrenceKey } = route.params
-  const insets = useSafeAreaInsets()
-  const { colors, radii, spacing, typography, fonts } = useTheme()
+  const { colors, spacing, typography } = useTheme()
   const [operationError, setOperationError] = useState<string | undefined>()
   const state = useFinancialState()
   const rootNavigation = useNavigation<StackNavigationProp<RootStackParamList>>()
@@ -297,38 +227,21 @@ export function MovimientoDetalleScreen({
     [event?.receivableId, markReceivableCollected, navigation],
   )
 
-  if (!event) {
+  const onBack = () => navigation.goBack()
+  if (!event)
     return (
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        layout={{ flex: 1 }}
-        style={{ background: colors.background }}
-      >
-        <ScrollViewContent
-          layout={{
-            paddingHorizontal: spacing.pageMargin,
-            paddingTop: spacing.xl,
-            paddingBottom: insets.bottom + spacing.xl,
-          }}
-        >
-          <EmptyStateCard
-            title="Movimiento no encontrado"
-            description="Este movimiento ya no aparece en tu proyección."
-            primaryAction={{
-              label: 'Volver',
-              onPress: () => navigation.goBack(),
-            }}
-          />
-        </ScrollViewContent>
-      </ScrollView>
+      <MovementPage title="Movimiento" onBack={onBack}>
+        <EmptyStateCard
+          title="Movimiento no encontrado"
+          description="Este movimiento ya no aparece en tu proyección."
+          primaryAction={{ label: 'Volver', onPress: onBack }}
+        />
+      </MovementPage>
     )
-  }
-
   const eventHasPartials = hasPartialFields(event)
   const hasIncompletePartials = eventHasPartials && !event.paid
   const hasReceivedPartial = Math.abs(event.paidAmount ?? 0) > 0
 
-  const kindBadge = getKindBadge(event)
   const formattedAmount = event.historicalAmountUnknown
     ? 'Monto anterior no disponible'
     : event.kind === 'transfer'
@@ -369,14 +282,16 @@ export function MovimientoDetalleScreen({
     {
       label: event.historicalDetailsUnknown ? 'Categoría actual' : 'Categoría',
       value: event.category,
+      icon: 'bookmark',
     },
-    { label: 'Bolsillo', value: pocketValue },
+    { label: 'Bolsillo', value: pocketValue, icon: 'wallet' },
   ]
 
   if (rule) {
     detailRows.push({
       label: event.paid ? 'Frecuencia actual' : 'Frecuencia',
       value: frequencyLabel(rule.frequency),
+      icon: 'repeat',
     })
   }
 
@@ -413,7 +328,7 @@ export function MovimientoDetalleScreen({
         tabular: true,
       },
       {
-        label: 'Recibido',
+        label: event.kind === 'income' ? 'Recibido' : 'Pagado',
         value: formatCOP(receivedSigned, { signed: true }),
         tabular: true,
       },
@@ -455,338 +370,196 @@ export function MovimientoDetalleScreen({
     })
   }
 
+  detailRows.push({
+    label: 'Saldo previsto',
+    value: formatCOP(event.balanceAfter),
+    icon: 'trendUp',
+    tabular: true,
+  })
+  const isRule = event.source === 'rule' && Boolean(event.ruleId)
+  const status = event.skipped
+    ? event.paid
+      ? 'Omitido · Pagado'
+      : 'Omitido'
+    : event.paid
+      ? 'Pagado'
+      : hasIncompletePartials
+        ? 'Pago parcial'
+        : isRule
+          ? 'Pendiente'
+          : undefined
+  const description = [
+    isDeferred ? 'Fecha prevista' : undefined,
+    formatSpanishDate(event.scheduledDateISO),
+    isRule ? undefined : getSourceBadgeLabel(event),
+    status,
+    event.isException ? 'Excepción' : undefined,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  const canCollect = event.source === 'receivable' && receivable && !receivable.collected
+  let explanation: string | undefined
+  if (event.source === 'yield') {
+    explanation = `Rendimiento diario estimado de «${fromPocketName}», calculado con la tasa E.A. y capitalización compuesta. El valor real depende de las condiciones de tu entidad financiera.`
+  } else if (event.source === 'debt') {
+    explanation =
+      'Esta cuota proviene del plan de amortización de tu deuda. El reparto entre capital e intereses se calcula con la tasa E.A. y las cuotas se detienen automáticamente al llegar a cero.'
+  } else if (event.source === 'transfer') {
+    explanation = `Transferencia interna entre «${transferFromPocketLabel}» y «${transferToPocketLabel ?? 'otro bolsillo'}». Mueve liquidez entre bolsillos sin alterar tu saldo neto total.`
+  } else if (canCollect) {
+    explanation = `Al marcar este préstamo como cobrado, se sumará a tu saldo en ${pocketName(state, OPERATING_POCKET_ID)} hoy. Si ya está reflejado en el saldo conciliado, elige «Ya incluido en mi saldo».`
+  } else if (isRule) {
+    if (hasIncompletePartials)
+      explanation = 'Para editar u omitir este movimiento, deshaz primero los pagos parciales.'
+    else if (event.paid)
+      explanation = eventHasPartials
+        ? 'Marcar como pendiente deshace todos los pagos de este movimiento.'
+        : 'Para editar u omitir el movimiento, márcalo como pendiente.'
+    else if (!event.skipped)
+      explanation =
+        'Marcar como pagado aplica el movimiento al bolsillo hoy. Si ya está reflejado en el saldo conciliado, elige «Ya incluido en mi saldo».'
+  }
   return (
-    <ScrollView
-      contentInsetAdjustmentBehavior="automatic"
-      layout={{ flex: 1 }}
-      style={{ background: colors.background }}
-    >
-      <ScrollViewContent
-        layout={{
-          paddingHorizontal: spacing.pageMargin,
-          paddingTop: spacing.lg,
-          paddingBottom: getFloatingBottomContentOffset(insets.bottom),
-          gap: spacing.lg,
-        }}
-      >
-        <SharedElement id={`event-${occurrenceKey}`}>
-          <View
-            layout={{
-              padding: spacing.lg,
-              gap: spacing.md,
-              ...hairlineBorderLayout(1),
-            }}
-            style={{
-              background: event.paid || event.skipped ? colors.surfaceContainerLow : colors.surface,
-              cornerRadius: radii.lg,
-              ...hairlineBorderStyle(colors),
-            }}
-          >
-            <View
-              layout={{
-                flexDirection: 'row',
-                flexWrap: 'wrap',
-                gap: spacing.xs,
-              }}
-            >
-              <Badge label={kindBadge.label} tone={kindBadge.tone} />
-              <Badge label={getSourceBadgeLabel(event)} tone="neutral" />
-              {event.skipped ? (
-                <Badge
-                  label={event.paid ? 'Omitido · Pagado' : 'Omitido'}
-                  tone={event.paid ? 'warning' : 'neutral'}
-                />
-              ) : event.paid ? (
-                <Badge label="Pagado" tone="primary" />
-              ) : hasIncompletePartials ? (
-                <Badge label="Pago parcial" tone="warning" />
-              ) : event.source === 'rule' ? (
-                <Badge label="Pendiente" tone="neutral" />
-              ) : null}
-              {event.isException ? <Badge label="Excepción" tone="warning" /> : null}
-            </View>
-
-            <View layout={{ gap: spacing.xs }}>
-              <Text
-                color={colors.onSurface}
-                fontSize={typography.headlineMd.fontSize}
-                lineHeight={typography.headlineMd.lineHeight}
-                fontWeight={typography.headlineMd.fontWeight}
-              >
-                {event.title}
-              </Text>
-              <Text
-                color={amountColor}
-                font={event.historicalAmountUnknown ? undefined : fonts.tabularBold}
-                fontSize={
-                  event.historicalAmountUnknown
-                    ? typography.titleMd.fontSize
-                    : typography.displayLgMobile.fontSize
-                }
-                lineHeight={
-                  event.historicalAmountUnknown
-                    ? typography.titleMd.lineHeight
-                    : typography.displayLgMobile.lineHeight
-                }
-              >
-                {formattedAmount}
-              </Text>
-            </View>
-
-            <View
-              layout={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: spacing.md,
-              }}
-            >
-              <Text
-                color={colors.onSurfaceVariant}
-                fontSize={typography.bodyMd.fontSize}
-                lineHeight={typography.bodyMd.lineHeight}
-                fontWeight={typography.bodyMd.fontWeight}
-              >
-                {`${isDeferred ? 'Fecha prevista: ' : ''}${formatSpanishDate(event.scheduledDateISO, 'medium')}`}
-              </Text>
-              <Text
-                color={colors.onSurfaceVariant}
-                font={fonts.tabularRegular}
-                fontSize={typography.bodyMd.fontSize}
-                lineHeight={typography.bodyMd.lineHeight}
-              >
-                {`Saldo ${formatCOP(event.balanceAfter)}`}
-              </Text>
-            </View>
-          </View>
-        </SharedElement>
-
-        <Card variant="surface" padding={spacing.lg}>
-          <Text
-            color={colors.onSurface}
-            fontSize={typography.titleMd.fontSize}
-            lineHeight={typography.titleMd.lineHeight}
-            fontWeight={typography.titleMd.fontWeight}
-            layout={{ marginBottom: spacing.xs }}
-          >
-            Desglose del movimiento
-          </Text>
-          {detailRows.map((row, idx) => (
-            <DetailRow
-              key={row.label}
-              label={row.label}
-              value={row.value}
-              tabular={row.tabular}
-              isLast={idx === detailRows.length - 1}
+    <MovementPage
+      title="Movimiento"
+      onBack={onBack}
+      hero={
+        <>
+          <SharedElement id={`event-${occurrenceKey}`}>
+            <MovementAmount
+              label={event.title}
+              icon={
+                event.kind === 'transfer'
+                  ? 'transfer'
+                  : movementIcon(
+                      event.title,
+                      event.category,
+                      event.kind === 'income' ? 'in' : 'out',
+                    )
+              }
+              amount={formattedAmount}
+              color={amountColor}
+              description={description}
             />
-          ))}
-        </Card>
-
-        {event.source === 'rule' && event.ruleId ? (
-          <Card variant="surface" padding={spacing.lg}>
-            <View layout={{ gap: spacing.sm }}>
-              <Text
-                color={colors.onSurface}
-                fontSize={typography.titleMd.fontSize}
-                lineHeight={typography.titleMd.lineHeight}
-                fontWeight={typography.titleMd.fontWeight}
-                layout={{ marginBottom: spacing.xs }}
-              >
-                Este movimiento
-              </Text>
-              {operationError ? (
-                <Text
-                  color={colors.error}
-                  fontSize={typography.bodySm.fontSize}
-                  lineHeight={typography.bodySm.lineHeight}
-                  fontWeight={typography.bodySm.fontWeight}
-                >
-                  {operationError}
-                </Text>
-              ) : null}
-              {event.historicalDetailsUnknown ? (
-                <Text
-                  color={colors.onSurfaceVariant}
-                  fontSize={typography.bodySm.fontSize}
-                  lineHeight={typography.bodySm.lineHeight}
-                  fontWeight={typography.bodySm.fontWeight}
-                >
-                  Este pago antiguo no conserva todos sus detalles; la descripción y categoría
-                  pueden corresponder a la programación actual.
-                </Text>
-              ) : null}
-              {hasIncompletePartials ? (
-                <Text
-                  color={colors.onSurfaceVariant}
-                  fontSize={typography.bodySm.fontSize}
-                  lineHeight={typography.bodySm.lineHeight}
-                  fontWeight={typography.bodySm.fontWeight}
-                >
-                  Para editar u omitir este movimiento, deshaz primero los pagos parciales.
-                </Text>
-              ) : !event.paid ? (
-                <Text
-                  color={colors.onSurfaceVariant}
-                  fontSize={typography.bodySm.fontSize}
-                  lineHeight={typography.bodySm.lineHeight}
-                  fontWeight={typography.bodySm.fontWeight}
-                >
-                  Marcar como pagado aplica el movimiento al bolsillo hoy. Si ya está reflejado en
-                  el saldo conciliado, elige «Ya incluido en mi saldo».
-                </Text>
-              ) : (
-                <Text
-                  color={colors.onSurfaceVariant}
-                  fontSize={typography.bodySm.fontSize}
-                  lineHeight={typography.bodySm.lineHeight}
-                  fontWeight={typography.bodySm.fontWeight}
-                >
-                  {eventHasPartials
-                    ? 'Marcar como pendiente deshace todos los pagos de este movimiento.'
-                    : 'Para editar u omitir el movimiento, márcalo como pendiente.'}
-                </Text>
-              )}
-
-              <Button
-                title={
-                  event.paid
+          </SharedElement>
+          {isRule || canCollect ? (
+            <Button
+              title={
+                canCollect
+                  ? 'Marcar como cobrado'
+                  : event.paid
                     ? 'Marcar como pendiente'
                     : eventHasPartials
                       ? 'Registrar pago parcial'
                       : 'Marcar como pagado'
-                }
-                variant="primary"
-                fullWidth
-                disabled={event.skipped && !event.paid}
-                onPress={event.paid || !eventHasPartials ? handleTogglePaid : handleRegisterPartial}
-              />
-              {!event.paid && !event.skipped && !eventHasPartials ? (
-                <Button
-                  title="Ya incluido en mi saldo"
-                  variant="secondary"
-                  fullWidth
-                  onPress={() => {
-                    hapticImpact('medium')
-                    toggleOccurrencePaid(`${event.ruleId}:${event.originalDateISO}`, true, false)
-                  }}
+              }
+              leftIcon={
+                <Icon
+                  name={event.paid ? 'clock' : 'check'}
+                  layout={{ width: 18, height: 18 }}
+                  resizeMode="contain"
+                  style={{ tintColor: colors.onPrimary }}
                 />
-              ) : null}
-
-              {!event.paid && !event.skipped && !eventHasPartials ? (
-                <Button
-                  title="Registrar pago parcial"
-                  variant="secondary"
-                  fullWidth
-                  onPress={handleRegisterPartial}
-                />
-              ) : null}
-
-              {hasReceivedPartial ? (
-                <Button
-                  title="Deshacer último pago parcial"
-                  variant="subtle"
-                  fullWidth
-                  onPress={handleReverseLastPartial}
-                />
-              ) : null}
-
-              <Button
-                title="Editar solo esta vez"
-                variant="secondary"
-                fullWidth
-                disabled={event.paid || hasIncompletePartials}
-                onPress={handleEditOccurrence}
-              />
-
-              <Button
-                title={event.skipped ? 'Incluir esta vez' : 'Omitir esta vez'}
-                variant="subtle"
-                fullWidth
-                disabled={event.paid || hasIncompletePartials}
-                onPress={handleToggleSkipped}
-              />
-
-              {event.isException ? (
-                <Button
-                  title="Restaurar original"
-                  variant="ghost"
-                  fullWidth
-                  disabled={event.paid || hasIncompletePartials}
-                  onPress={handleRestoreRule}
-                />
-              ) : null}
-            </View>
-          </Card>
-        ) : null}
-
-        {event.source === 'receivable' && receivable && !receivable.collected ? (
-          <Card variant="surface" padding={spacing.lg}>
-            <View layout={{ gap: spacing.sm }}>
-              <Text
-                color={colors.onSurfaceVariant}
-                fontSize={typography.bodyMd.fontSize}
-                lineHeight={typography.bodyMd.lineHeight}
-                fontWeight={typography.bodyMd.fontWeight}
-              >
-                {`Al marcar este préstamo como cobrado, se sumará a tu saldo en ${pocketName(state, OPERATING_POCKET_ID)} hoy. Si ya está reflejado en el saldo conciliado, elige «Ya incluido en mi saldo».`}
-              </Text>
-              <Button
-                title="Marcar como cobrado"
-                variant="primary"
-                fullWidth
-                onPress={() => handleMarkReceivableCollected(true)}
-              />
-              <Button
-                title="Ya incluido en mi saldo"
-                variant="secondary"
-                fullWidth
-                onPress={() => handleMarkReceivableCollected(false)}
-              />
-            </View>
-          </Card>
-        ) : null}
-
-        {event.source === 'yield' ? (
-          <Card variant="low" padding={spacing.lg}>
-            <Text
-              color={colors.onSurfaceVariant}
-              fontSize={typography.bodyMd.fontSize}
-              lineHeight={typography.bodyMd.lineHeight}
-              fontWeight={typography.bodyMd.fontWeight}
-            >
-              {`Rendimiento diario estimado de «${fromPocketName}», calculado con la tasa E.A. y capitalización compuesta. El valor real depende de las condiciones de tu entidad financiera.`}
+              }
+              fullWidth
+              disabled={isRule && event.skipped && !event.paid}
+              onPress={
+                canCollect
+                  ? () => handleMarkReceivableCollected(true)
+                  : event.paid || !eventHasPartials
+                    ? handleTogglePaid
+                    : handleRegisterPartial
+              }
+            />
+          ) : null}
+          {operationError ? (
+            <Text color={colors.error} {...typography.bodySm}>
+              {operationError}
             </Text>
-          </Card>
-        ) : null}
-
-        {event.source === 'debt' ? (
-          <Card variant="low" padding={spacing.lg}>
-            <Text
-              color={colors.onSurfaceVariant}
-              fontSize={typography.bodyMd.fontSize}
-              lineHeight={typography.bodyMd.lineHeight}
-              fontWeight={typography.bodyMd.fontWeight}
-            >
-              Esta cuota proviene del plan de amortización de tu deuda. El reparto entre capital e
-              intereses se calcula con la tasa E.A. y las cuotas se detienen automáticamente al
-              llegar a $0.
-            </Text>
-          </Card>
-        ) : null}
-
-        {event.source === 'transfer' ? (
-          <Card variant="low" padding={spacing.lg}>
-            <Text
-              color={colors.onSurfaceVariant}
-              fontSize={typography.bodyMd.fontSize}
-              lineHeight={typography.bodyMd.lineHeight}
-              fontWeight={typography.bodyMd.fontWeight}
-            >
-              {`Transferencia interna entre «${transferFromPocketLabel}» y «${transferToPocketLabel ?? 'otro bolsillo'}». Mueve liquidez entre bolsillos sin alterar tu saldo neto total.`}
-            </Text>
-          </Card>
-        ) : null}
-      </ScrollViewContent>
-    </ScrollView>
+          ) : null}
+        </>
+      }
+    >
+      <MovementHeading title="Desglose" />
+      {detailRows.map((row) => (
+        <DetailRow key={row.label} {...row} />
+      ))}
+      <View
+        layout={{ height: 1, marginBottom: spacing.xl }}
+        style={{ background: colors.outlineVariant }}
+      />
+      {event.historicalDetailsUnknown ? (
+        <Text
+          {...typography.bodySm}
+          color={colors.onSurfaceVariant}
+          layout={{ marginBottom: spacing.md }}
+        >
+          Este pago antiguo no conserva todos sus detalles. La descripción y categoría pueden
+          corresponder a la programación actual.
+        </Text>
+      ) : null}
+      {isRule && !event.paid && !event.skipped && !eventHasPartials ? (
+        <>
+          <MovementHeading title="Otras formas de registrar" />
+          <MovementRow title="Registrar pago parcial" icon="loan" onPress={handleRegisterPartial} />
+          <MovementRow
+            title="Ya incluido en mi saldo"
+            icon="checkCircle"
+            onPress={() => {
+              hapticImpact('medium')
+              toggleOccurrencePaid(`${event.ruleId}:${event.originalDateISO}`, true, false)
+            }}
+          />
+        </>
+      ) : null}
+      {canCollect ? (
+        <MovementRow
+          title="Ya incluido en mi saldo"
+          icon="checkCircle"
+          onPress={() => handleMarkReceivableCollected(false)}
+        />
+      ) : null}
+      {isRule && hasReceivedPartial ? (
+        <MovementRow
+          title="Deshacer último pago parcial"
+          icon="repeat"
+          onPress={handleReverseLastPartial}
+        />
+      ) : null}
+      {isRule ? (
+        <View layout={{ marginTop: spacing.lg }}>
+          <MovementHeading title="Solo para esta fecha" />
+          <MovementRow
+            title="Editar solo esta vez"
+            icon="edit"
+            disabled={event.paid || hasIncompletePartials}
+            onPress={handleEditOccurrence}
+          />
+          <MovementRow
+            title={event.skipped ? 'Incluir esta vez' : 'Omitir esta vez'}
+            icon={event.skipped ? 'plus' : 'arrowRight'}
+            disabled={event.paid || hasIncompletePartials}
+            onPress={handleToggleSkipped}
+          />
+          {event.isException ? (
+            <MovementRow
+              title="Restaurar original"
+              icon="repeat"
+              disabled={event.paid || hasIncompletePartials}
+              onPress={handleRestoreRule}
+            />
+          ) : null}
+        </View>
+      ) : null}
+      {explanation ? (
+        <Text
+          color={colors.onSurfaceVariant}
+          {...typography.bodySm}
+          layout={{ marginTop: spacing.md }}
+        >
+          {explanation}
+        </Text>
+      ) : null}
+    </MovementPage>
   )
 }

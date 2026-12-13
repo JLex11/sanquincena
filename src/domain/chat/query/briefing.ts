@@ -35,8 +35,9 @@ function cycleContext(
   state: FinancialState,
   todayISO: string,
   projection: ProjectionResult,
+  payCycleDays?: readonly number[],
 ): CycleContext {
-  const cycle = resolvePayCycle(state, undefined, todayISO)
+  const cycle = resolvePayCycle(state, payCycleDays, todayISO)
   const events = projection.timelineEvents ?? []
   const commitments = buildCommitments(events, todayISO)
   const safe = computeSafeToSpend({
@@ -83,8 +84,9 @@ export function buildBriefingAnswer(
   state: FinancialState,
   todayISO: string,
   projection: ProjectionResult,
+  payCycleDays?: readonly number[],
 ): ChatAnswer {
-  const ctx = cycleContext(state, todayISO, projection)
+  const ctx = cycleContext(state, todayISO, projection, payCycleDays)
   const pending = pendingBeforeCutoff(state, ctx, todayISO)
   const pendingTotal = pending.reduce((sum, item) => sum + finiteOrZero(item.amount), 0)
   const start = ctx.cycle.previousPaydayISO
@@ -172,9 +174,10 @@ export function buildWhatIfAnswer(
   state: FinancialState,
   todayISO: string,
   projection: ProjectionResult,
+  payCycleDays?: readonly number[],
 ): ChatAnswer {
   const rawAmount = spec.whatIfAmount ?? spec.hypotheticalAmount
-  const ctx = cycleContext(state, todayISO, projection)
+  const ctx = cycleContext(state, todayISO, projection, payCycleDays)
   const mode = whatIfModeOf(spec)
 
   if (rawAmount === undefined || !Number.isFinite(rawAmount) || rawAmount <= 0) {

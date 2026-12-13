@@ -1,5 +1,9 @@
 > Parte del mapa del proyecto SanQuincena (skill `sanquincena-project-map`). Índice: `../SKILL.md`. Si el código y este texto difieren, gana el código.
 
+Para consultas de ahorro, `src/domain/chat/query/savingsQueries.ts` reconoce la pregunta y `followUp.ts` mantiene su contexto. `goalAnswer.ts` comparte `goalContributionPlan` con Metas. `vehicleAnswer.ts` usa `buildVehicleSummary` y `vehicleNetSpent`. Los selectores de consulta se validan en `src/storage/chatHistoryRepository.ts`. Ver [cobertura del Asistente](../../../../docs/asistente-cobertura.md).
+
+Para consultas especializadas, `src/domain/chat/query/toolQuery.ts` enruta a `laborTool`, `financeTool`, `insightsTool` o `planningTool` antes de interpretar importes como movimientos. `AssistantScreen` abre `MetaFormSheet` o `PlanPrimaSheet` para revisar borradores. Al agregar temas actualizar `toolTopics` y `toolConversation.test.ts`.
+
 ## 3. Rutas por tarea
 
 En v3.1, `state/localModelRuntime.ts` aplica `domain/localModel/compactPrompt.ts` solo a la copia enviada al motor. Conservar íntegro el texto para revisión y validación. Al modificar las posiciones de `v3.ts`, revisar `Modules/LocalAssistantModel/cpp/V31Grammar.hpp` y comprobar las referencias con `ml/assistant-model/check-v31-grammar.cpp`.

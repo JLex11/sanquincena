@@ -266,6 +266,24 @@ export interface VehicleSummaryInput {
   todayISO: string
 }
 
+export function vehicleNetSpent(
+  ledger: readonly LedgerEntry[],
+  vehicleId: string,
+  fromISO: string,
+  toISO: string,
+): number {
+  const net = ledger.reduce(
+    (total, entry) =>
+      entry.vehicleId === vehicleId &&
+      entry.effectiveDateISO >= fromISO &&
+      entry.effectiveDateISO <= toISO
+        ? total - entry.amount
+        : total,
+    0,
+  )
+  return Math.max(0, Math.round(net))
+}
+
 export function buildVehicleSummary(input: VehicleSummaryInput): VehicleSummary {
   const { vehicle, todayISO } = input
   const rules = vehicleRules(input.rules, vehicle.id).filter((rule) => rule.active)
@@ -342,18 +360,6 @@ export function buildVehicleSummary(input: VehicleSummaryInput): VehicleSummary 
     rules.reduce((sum, rule) => sum + rule.amount * monthlyFactor(rule.frequency), 0),
   )
 
-  const entries = (input.ledger ?? []).filter((entry) => entry.vehicleId === vehicle.id)
-  const netSpent = (fromISO: string, toISO: string) =>
-    Math.round(
-      -entries
-        .filter(
-          (entry) =>
-            entry.effectiveDateISO >= fromISO &&
-            entry.effectiveDateISO <= toISO &&
-            entry.amount !== 0,
-        )
-        .reduce((sum, entry) => sum + entry.amount, 0),
-    )
   const monthStartISO = `${todayISO.slice(0, 7)}-01`
 
   return {
@@ -362,8 +368,13 @@ export function buildVehicleSummary(input: VehicleSummaryInput): VehicleSummary 
     documentDues,
     yearStrip,
     monthlyProvision,
-    spentThisMonth: Math.max(0, netSpent(monthStartISO, todayISO)),
-    spentLast12Months: Math.max(0, netSpent(addDaysISO(todayISO, -365), todayISO)),
+    spentThisMonth: vehicleNetSpent(input.ledger ?? [], vehicle.id, monthStartISO, todayISO),
+    spentLast12Months: vehicleNetSpent(
+      input.ledger ?? [],
+      vehicle.id,
+      addDaysISO(todayISO, -365),
+      todayISO,
+    ),
     rules,
   }
 }

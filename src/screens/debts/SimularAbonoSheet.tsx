@@ -1,15 +1,16 @@
 import { useNavigation, useRoute } from 'nitro-ui-navigation'
-import { Text, useKeyboardInset, View } from 'nitro-ui-renderer'
+import { Text, View } from 'nitro-ui-renderer'
 import { useMemo, useState } from 'react'
 import { MoneyInput } from '../../components/MoneyInput'
 import {
   Button,
-  Card,
   EmptyStateCard,
+  SegmentedControl,
   SheetFormLayout,
   SheetHeader,
   ToggleSwitch,
 } from '../../components/ui'
+import { PlanAmount, PlanLine } from '../../components/ui/PlanSummary'
 import {
   generateDebtSchedule,
   hasOverdueDebtInstallment,
@@ -44,8 +45,7 @@ export function SimularAbonoSheet({
   const state = useFinancialState()
   const todayISO = useTodayISO()
   const { recordExtraDebtPayment } = useFinancialActions()
-  const { colors, spacing, typography, fonts } = useTheme()
-  const keyboardInset = useKeyboardInset()
+  const { colors, spacing, typography } = useTheme()
 
   const debt = useMemo(() => state.debts.find((d) => d.id === debtId), [state.debts, debtId])
 
@@ -109,7 +109,8 @@ export function SimularAbonoSheet({
   const isCapped = extraAmount > debt.balance && debt.balance > 0
   const isSettled = debt.balance <= 0
   const remainingAfterExtra = Math.max(0, debt.balance - simulation.cappedExtraAmount)
-  const compact = keyboardInset > 0
+  const months = (n: number | null) =>
+    n === null ? 'No disponible' : n + (n === 1 ? ' mes' : ' meses')
   const presetActions = [
     { label: '25%', value: Math.round(debt.balance * 0.25) },
     { label: '50%', value: Math.round(debt.balance * 0.5) },
@@ -142,124 +143,69 @@ export function SimularAbonoSheet({
   return (
     <SheetFormLayout
       title="Simular abono extra"
-      subtitle={`${debt.name} · Saldo ${formatCOP(debt.balance)}`}
       onClose={() => navigation.goBack()}
       footer={
-        <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
-          <Button title="Cerrar" variant="secondary" onPress={() => navigation.goBack()} />
-          <Button
-            title="Registrar abono"
-            variant="primary"
-            layout={{ flex: 1 }}
-            disabled={isSettled || cappedExtra <= 0}
-            onPress={handleRegister}
-          />
-        </View>
+        <Button
+          title="Registrar abono"
+          variant="primary"
+          fullWidth
+          disabled={isSettled || cappedExtra <= 0}
+          onPress={handleRegister}
+        />
       }
     >
+      <PlanAmount
+        label="Ahorro estimado en intereses"
+        value={
+          simulation.interestSaved === null ? 'No disponible' : formatCOP(simulation.interestSaved)
+        }
+      />
       <View layout={{ gap: spacing.sm }} isUserInteractionEnabled={!isSettled}>
+        <PlanLine
+          title={debt.name}
+          subtitle="Saldo de capital"
+          icon={debt.kind === 'credit_card' ? 'debts' : /moto/i.test(debt.name) ? 'moto' : 'bank'}
+          value={formatCOP(debt.balance)}
+        />
+        <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
         <MoneyInput
-          label="Abono extraordinario a capital *"
+          label="Abono a capital"
           value={extraAmount}
           dimmed={isSettled}
           onChangeValue={changeAmount}
           error={errorMessage}
           hint={
-            isCapped
-              ? `Abono ajustado al saldo pendiente (${formatCOP(debt.balance)}).`
-              : `Puedes abonar hasta ${formatCOP(debt.balance)}.`
+            isCapped ? `Abono ajustado al saldo pendiente (${formatCOP(debt.balance)}).` : undefined
           }
-          autoFocus={!isSettled}
         />
         {!isSettled ? (
-          <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-            {presetActions.map(({ label, value }) => (
-              <Button
-                key={label}
-                title={label}
-                size="sm"
-                variant={value === extraAmount ? 'tonal' : 'subtle'}
-                accessibilityLabel={`${label}, ${formatCOP(value)}${value === extraAmount ? ', seleccionado' : ''}`}
-                onPress={() => changeAmount(value)}
-              />
-            ))}
-          </View>
+          <SegmentedControl
+            variant="inset"
+            fullWidth
+            value={String(presetActions.findIndex((p) => p.value === extraAmount))}
+            options={presetActions.map((p, i) => ({ value: String(i), label: p.label }))}
+            onChange={(value) => changeAmount(presetActions[Number(value)]!.value)}
+          />
         ) : null}
       </View>
-
-      <Card
-        variant="container"
-        padding={compact ? spacing.md : spacing.lg}
-        layout={{ gap: compact ? spacing.sm : spacing.md }}
-      >
-        <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md }}>
-          <View layout={{ flexGrow: 1, gap: spacing.xs }}>
-            <Text
-              color={colors.onSurfaceVariant}
-              fontSize={typography.labelMd.fontSize}
-              lineHeight={typography.labelMd.lineHeight}
-              fontWeight={typography.labelMd.fontWeight}
-            >
-              Tiempo ahorrado
-            </Text>
-            <Text
-              color={colors.primary}
-              font={fonts.tabularBold}
-              fontSize={typography.headlineMd.fontSize}
-              lineHeight={typography.headlineMd.lineHeight}
-            >
-              {simulation.monthsSaved === null
-                ? 'No disponible'
-                : `${simulation.monthsSaved} ${simulation.monthsSaved === 1 ? 'mes' : 'meses'}`}
-            </Text>
-            {!compact ? (
-              <Text
-                color={colors.onSurfaceVariant}
-                fontSize={typography.labelSm.fontSize}
-                lineHeight={typography.labelSm.lineHeight}
-                fontWeight={typography.labelSm.fontWeight}
-              >
-                {simulation.monthsSaved === null
-                  ? simulation.baselineMonths === null && simulation.simulatedMonths !== null
-                    ? `Con el abono: ${simulation.simulatedMonths} meses. Sin abono no se liquida en ${simulation.horizonMonths} meses.`
-                    : `No se puede calcular el ahorro total: al menos un escenario no se liquida en ${simulation.horizonMonths} meses.`
-                  : `De ${simulation.baselineMonths} a ${simulation.simulatedMonths} meses`}
-              </Text>
-            ) : null}
-          </View>
-
-          <View layout={{ flexGrow: 1, gap: spacing.xs }}>
-            <Text
-              color={colors.onSurfaceVariant}
-              fontSize={typography.labelMd.fontSize}
-              lineHeight={typography.labelMd.lineHeight}
-              fontWeight={typography.labelMd.fontWeight}
-            >
-              Intereses ahorrados
-            </Text>
-            <Text
-              color={colors.primary}
-              font={fonts.tabularBold}
-              fontSize={typography.headlineMd.fontSize}
-              lineHeight={typography.headlineMd.lineHeight}
-            >
-              {simulation.interestSaved === null
-                ? 'No disponible'
-                : formatCOP(simulation.interestSaved)}
-            </Text>
-            <Text
-              color={colors.onSurfaceVariant}
-              fontSize={typography.labelSm.fontSize}
-              lineHeight={typography.labelSm.lineHeight}
-              fontWeight={typography.labelSm.fontWeight}
-            >
-              {`Nuevo saldo: ${formatCOP(remainingAfterExtra)}`}
-            </Text>
-          </View>
-        </View>
-      </Card>
-
-      <Card variant="low" padding={spacing.md} layout={{ gap: spacing.xs }}>
+      <View layout={{ gap: spacing.xs }}>
+        <Text {...typography.titleLg} color={colors.onSurface}>
+          Después del abono
+        </Text>
+        <PlanLine icon="wallet" title="Nuevo saldo" value={formatCOP(remainingAfterExtra)} />
+        <PlanLine
+          icon="calendar"
+          title="Plazo restante"
+          value={months(simulation.simulatedMonths)}
+        />
+        <PlanLine icon="clock" title="Tiempo que ahorras" value={months(simulation.monthsSaved)} />
+        {simulation.monthsSaved === null ? (
+          <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+            {`Al menos un escenario supera los ${simulation.horizonMonths} meses de la proyección.`}
+          </Text>
+        ) : null}
+      </View>
+      <View layout={{ gap: spacing.xs }}>
         <ToggleSwitch
           disabled={isSettled}
           label="Descontar de Cuenta operativa"
@@ -276,7 +222,7 @@ export function SimularAbonoSheet({
             ? `Saldo operativo disponible: ${formatCOP(operatingBalance(state))}`
             : 'Solo reduce el saldo de la deuda sin mover tu Cuenta operativa.'}
         </Text>
-      </Card>
+      </View>
       {isSettled || cappedExtra <= 0 ? (
         <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
           {isSettled

@@ -20,6 +20,22 @@ export function AnswerDivider() {
   return <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
 }
 
+export function AnswerAmount({ label, negative = false }: { label: string; negative?: boolean }) {
+  const { colors, fonts, typography, fontScale } = useTheme()
+  const length = label.length * fontScale
+  const size =
+    length > 16
+      ? typography.titleLg
+      : length > 12
+        ? typography.headlineLg
+        : typography.displayLgMobile
+  return (
+    <Text {...size} font={fonts.tabularBold} color={negative ? colors.error : colors.primary}>
+      {label}
+    </Text>
+  )
+}
+
 export interface MetaChipProps {
   /** Short passive fact (date, count, quota, totals). Keep it to one short line. */
   label: string
@@ -30,7 +46,7 @@ export interface MetaChipProps {
 }
 
 /**
- * Passive meta pill for short extra facts inside an answer card.
+ * Passive meta pill for short extra facts inside an answer.
  * Not pressable and without its own accessibility role: it is visual
  * compression only, and the surrounding summary already announces the data.
  */

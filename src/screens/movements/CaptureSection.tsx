@@ -1,7 +1,8 @@
 import { Text, View } from 'nitro-ui-renderer'
 import { useMemo } from 'react'
 import { Icon, type IconName } from '../../assets/icons'
-import { AnimatedBadge, Card } from '../../components/ui'
+import { AnimatedBadge } from '../../components/ui'
+import { IconTile } from '../../components/ui/TabSurface'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import { useTheme } from '../../theme/tokens'
@@ -25,7 +26,7 @@ interface CaptureRowData {
 }
 
 function CaptureRow({ row, isLast }: { row: CaptureRowData; isLast: boolean }) {
-  const { colors, radii, spacing, typography } = useTheme()
+  const { colors, spacing, typography } = useTheme()
   const { viewRef, gestureRecognizers } = usePressFeedback({
     onPress: row.onPress,
     pressedScale: 0.985,
@@ -42,21 +43,10 @@ function CaptureRow({ row, isLast }: { row: CaptureRowData; isLast: boolean }) {
           flexDirection: 'row',
           alignItems: 'center',
           gap: spacing.md,
-          paddingHorizontal: spacing.lg,
           paddingVertical: spacing.md,
         }}
       >
-        <View
-          layout={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}
-          style={{ background: colors.surfaceContainer, cornerRadius: radii.full }}
-        >
-          <Icon
-            name={row.icon}
-            resizeMode="contain"
-            layout={{ width: 18, height: 18 }}
-            style={{ tintColor: colors.onSurface }}
-          />
-        </View>
+        <IconTile icon={row.icon} />
 
         <View layout={{ flex: 1, gap: spacing.xxs }}>
           <Text
@@ -91,21 +81,17 @@ function CaptureRow({ row, isLast }: { row: CaptureRowData; isLast: boolean }) {
           name="arrow"
           resizeMode="contain"
           layout={{ width: 16, height: 16 }}
-          style={{ tintColor: colors.onSurfaceVariant, rotate: 90 }}
+          style={{ tintColor: colors.onSurfaceVariant }}
         />
       </View>
 
       {!isLast ? (
-        <View
-          layout={{ height: 1, marginHorizontal: spacing.lg }}
-          style={{ background: colors.outlineVariant }}
-        />
+        <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
       ) : null}
     </View>
   )
 }
 
-/** One menu card for every capture and detection entry point in the tab. */
 export function CaptureSection({
   receiptOpenCount,
   inboxPendingCount,
@@ -155,7 +141,7 @@ export function CaptureSection({
   )
 
   return (
-    <View layout={{ gap: spacing.md }}>
+    <View layout={{ gap: spacing.sm, paddingTop: spacing.lg }}>
       <Text
         color={colors.onSurface}
         fontSize={typography.headlineMd.fontSize}
@@ -166,11 +152,11 @@ export function CaptureSection({
         Captura y detección
       </Text>
 
-      <Card variant="low" padding={0}>
+      <View>
         {rows.map((row, index) => (
           <CaptureRow key={row.key} row={row} isLast={index === rows.length - 1} />
         ))}
-      </Card>
+      </View>
     </View>
   )
 }

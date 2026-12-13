@@ -1,13 +1,13 @@
 import { Text, View, type ViewRef } from 'nitro-ui-renderer'
 import { memo, useRef, useState } from 'react'
-import { Button, Card, SegmentedControl } from '../../../../components/ui'
+import { Button, SegmentedControl } from '../../../../components/ui'
 import { useAccessibility } from '../../../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../../../components/ui/usePressFeedback'
 import type { ChatAnswer, QueryScope } from '../../../../domain/chat/query/types'
 import { formatCOP } from '../../../../domain/format'
 import { useTheme } from '../../../../theme/tokens'
 import { EVENT_PREVIEW_COUNT, shareBarWidth, sharePercent } from './answerLabels'
-import { AnswerDivider, ScopeBadge } from './answerParts'
+import { AnswerAmount, AnswerDivider, ScopeBadge } from './answerParts'
 import type { AnswerFilterHandler, AnswerHandlers } from './types'
 
 type BreakdownAnswerData = Extract<ChatAnswer, { kind: 'breakdown' }>
@@ -110,7 +110,7 @@ const BreakdownRow = memo(function BreakdownRow({ row, onOpenFilter }: Breakdown
 })
 
 export function BreakdownAnswer({ answer, onOpenFilter }: BreakdownAnswerProps) {
-  const { colors, fonts, spacing, typography } = useTheme()
+  const { colors, spacing, typography } = useTheme()
   const totalRef = useRef<ViewRef | null>(null)
   const [scopeTab, setScopeTab] = useState<BreakdownScopeTab>('paid')
   const [expanded, setExpanded] = useState(false)
@@ -133,49 +133,20 @@ export function BreakdownAnswer({ answer, onOpenFilter }: BreakdownAnswerProps) 
   useAccessibility(totalRef, `Total ${totalLabel}`, 'text', true, false, () => {})
 
   return (
-    <Card variant="surface" layout={{ gap: spacing.md }}>
-      <View layout={{ flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm }}>
-        <View layout={{ flex: 1, gap: spacing.xs }}>
-          <Text
-            color={colors.onSurface}
-            fontSize={typography.titleLg.fontSize}
-            lineHeight={typography.titleLg.lineHeight}
-            fontWeight={typography.titleLg.fontWeight}
-            numberOfLines={2}
-          >
+    <View layout={{ gap: spacing.md }}>
+      <View layout={{ gap: spacing.xs }}>
+        <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+          <Text {...typography.titleLg} color={colors.onSurface} layout={{ flex: 1 }}>
             {answer.title}
-          </Text>
-          <Text
-            color={colors.onSurfaceVariant}
-            fontSize={typography.bodySm.fontSize}
-            lineHeight={typography.bodySm.lineHeight}
-            fontWeight={typography.bodySm.fontWeight}
-            numberOfLines={1}
-          >
-            {activeCaption}
-          </Text>
-        </View>
-        <View ref={totalRef} layout={{ alignItems: 'flex-end', gap: spacing.xs, flexShrink: 0 }}>
-          <Text
-            color={colors.onSurfaceVariant}
-            fontSize={typography.labelSm.fontSize}
-            lineHeight={typography.labelSm.lineHeight}
-            fontWeight={typography.labelSm.fontWeight}
-            numberOfLines={1}
-          >
-            Total
-          </Text>
-          <Text
-            color={activeTotal < 0 ? colors.error : colors.onSurface}
-            font={fonts.tabularBold}
-            fontSize={typography.titleMd.fontSize}
-            lineHeight={typography.titleMd.lineHeight}
-            numberOfLines={1}
-          >
-            {totalLabel}
           </Text>
           <ScopeBadge scope={activeScope} />
         </View>
+        <View ref={totalRef}>
+          <AnswerAmount label={totalLabel} negative={activeTotal < 0} />
+        </View>
+        <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+          {activeCaption}
+        </Text>
       </View>
 
       {secondary ? (
@@ -220,6 +191,6 @@ export function BreakdownAnswer({ answer, onOpenFilter }: BreakdownAnswerProps) 
           layout={{ alignSelf: 'flex-start' }}
         />
       ) : null}
-    </Card>
+    </View>
   )
 }

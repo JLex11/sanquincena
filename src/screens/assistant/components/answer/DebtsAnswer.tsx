@@ -1,6 +1,7 @@
 import { Text, View, type ViewRef } from 'nitro-ui-renderer'
 import { memo, useMemo, useRef, useState } from 'react'
-import { Button, Card } from '../../../../components/ui'
+import { Button } from '../../../../components/ui'
+import { IconTile } from '../../../../components/ui/TabSurface'
 import { useAccessibility } from '../../../../components/ui/useAccessibility'
 import type { AnswerDebtRow, ChatAnswer } from '../../../../domain/chat/query/types'
 import { buildDebtPlan } from '../../../../domain/debtPlan'
@@ -8,7 +9,7 @@ import { formatCOP, formatSpanishDate, todayISODate } from '../../../../domain/f
 import type { Debt } from '../../../../domain/types'
 import { useTheme } from '../../../../theme/tokens'
 import { EVENT_PREVIEW_COUNT } from './answerLabels'
-import { AnswerDivider, MetaChip } from './answerParts'
+import { AnswerAmount, AnswerDivider, MetaChip } from './answerParts'
 import type { AnswerPayDebtHandler } from './types'
 
 type DebtsAnswerData = Extract<ChatAnswer, { kind: 'debts' }>
@@ -144,6 +145,7 @@ const DebtRow = memo(function DebtRow({ row }: { row: AnswerDebtRow }) {
         paddingVertical: spacing.xs,
       }}
     >
+      <IconTile icon="debts" />
       <View layout={{ flex: 1, flexShrink: 1, gap: spacing.xxs }}>
         <Text
           color={colors.onSurface}
@@ -228,7 +230,7 @@ export function DebtsAnswer({ answer, onPayDebt, debts, todayISO }: DebtsAnswerP
   useAccessibility(impactRef, impactA11yLabel, 'text', true, false, () => {})
 
   return (
-    <Card variant="surface" layout={{ gap: spacing.md }}>
+    <View layout={{ gap: spacing.md }}>
       <View ref={totalRef} layout={{ gap: spacing.xs }}>
         <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
           <Text
@@ -243,15 +245,7 @@ export function DebtsAnswer({ answer, onPayDebt, debts, todayISO }: DebtsAnswerP
           </Text>
           <MetaChip label={answer.caption} />
         </View>
-        <Text
-          color={answer.total < 0 ? colors.error : colors.onSurface}
-          font={fonts.tabularBold}
-          fontSize={typography.headlineLg.fontSize}
-          lineHeight={typography.headlineLg.lineHeight}
-          numberOfLines={1}
-        >
-          {totalLabel}
-        </Text>
+        <AnswerAmount label={totalLabel} negative={answer.total < 0} />
       </View>
 
       {visibleRows.length > 0 ? (
@@ -442,6 +436,6 @@ export function DebtsAnswer({ answer, onPayDebt, debts, todayISO }: DebtsAnswerP
           ) : null}
         </View>
       ) : null}
-    </Card>
+    </View>
   )
 }

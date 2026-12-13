@@ -1,12 +1,6 @@
 import { Text, View } from 'nitro-ui-renderer'
-import type { ReactNode } from 'react'
-import {
-  Button,
-  Card,
-  SegmentedControl,
-  type SegmentedOption,
-  SettingsRow,
-} from '../../components/ui'
+import { useState } from 'react'
+import { Button, SegmentedControl, type SegmentedOption, SettingsRow } from '../../components/ui'
 import { describePaymentDays } from '../../domain/frequency'
 import type { ExperienceMode, ThemeMode } from '../../domain/types'
 import { useTheme } from '../../theme/tokens'
@@ -24,6 +18,8 @@ const HORIZON_OPTIONS: ReadonlyArray<SegmentedOption<'90' | '365'>> = [
 ]
 
 export interface PreferenciasTabProps {
+  onOpenPrestaciones: () => void
+  onOpenRespaldo: () => void
   themeMode: ThemeMode
   onThemeChange: (next: ThemeMode) => void
   horizonDays: number
@@ -55,24 +51,6 @@ function GroupDivider() {
   )
 }
 
-function SegmentedGroup({ title, children }: { title: string; children: ReactNode }) {
-  const { colors, spacing, typography } = useTheme()
-  return (
-    <View layout={{ padding: spacing.lg, gap: spacing.sm }}>
-      <Text
-        color={colors.onSurface}
-        fontSize={typography.titleMd.fontSize}
-        lineHeight={typography.titleMd.lineHeight}
-        fontWeight={typography.titleMd.fontWeight}
-        numberOfLines={1}
-      >
-        {title}
-      </Text>
-      {children}
-    </View>
-  )
-}
-
 function paydayValue(days: readonly number[]): string {
   const choice = paydayChoiceForDays(days)
   if (choice === '15/30') return '15 y 30'
@@ -83,42 +61,75 @@ function paydayValue(days: readonly number[]): string {
 
 export function PreferenciasTab(props: PreferenciasTabProps) {
   const { colors, spacing, typography } = useTheme()
-
+  const [expanded, setExpanded] = useState<'theme' | 'mode' | 'horizon'>()
   return (
-    <View layout={{ gap: spacing.lg }}>
-      <Card variant="surface" padding={0}>
-        <SegmentedGroup title="Tema">
+    <View layout={{ gap: spacing.md }}>
+      <Text {...typography.headlineMd} color={colors.onSurface}>
+        Preferencias
+      </Text>
+      <View>
+        <SettingsRow
+          tonal
+          isLast
+          title="Apariencia"
+          icon="moon"
+          value={THEME_OPTIONS.find((option) => option.value === props.themeMode)?.label}
+          onPress={() => setExpanded(expanded === 'theme' ? undefined : 'theme')}
+        />
+        {expanded === 'theme' ? (
           <SegmentedControl<ThemeMode>
+            variant="tonal"
             options={THEME_OPTIONS}
             value={props.themeMode}
             onChange={props.onThemeChange}
             fullWidth
           />
-        </SegmentedGroup>
-        <GroupDivider />
-        <SegmentedGroup title="Horizonte">
+        ) : null}
+        <SettingsRow
+          tonal
+          isLast
+          title="Experiencia"
+          icon="sliders"
+          value={props.experience === 'advanced' ? 'Avanzada' : 'Simple'}
+          onPress={() => setExpanded(expanded === 'mode' ? undefined : 'mode')}
+        />
+        {expanded === 'mode' ? (
+          <View layout={{ gap: spacing.sm, paddingVertical: spacing.sm }}>
+            <SegmentedControl<ExperienceMode>
+              variant="tonal"
+              fullWidth
+              value={props.experience}
+              options={[
+                { label: 'Simple', value: 'simple' },
+                { label: 'Avanzada', value: 'advanced' },
+              ]}
+              onChange={props.onExperienceChange}
+            />
+            <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+              La experiencia avanzada incluye escenarios, tasas y opciones legales.
+            </Text>
+          </View>
+        ) : null}
+        <SettingsRow
+          tonal
+          isLast
+          title="Horizonte"
+          icon="timeline"
+          value={props.horizonDays === 90 ? '90 días' : '12 meses'}
+          onPress={() => setExpanded(expanded === 'horizon' ? undefined : 'horizon')}
+        />
+        {expanded === 'horizon' ? (
           <SegmentedControl<'90' | '365'>
+            variant="tonal"
             options={HORIZON_OPTIONS}
             value={props.horizonDays === 90 ? '90' : '365'}
             onChange={(val) => props.onHorizonChange(val === '90' ? 90 : 365)}
             fullWidth
           />
-        </SegmentedGroup>
-        <GroupDivider />
+        ) : null}
         <SettingsRow
-          title="Modo avanzado"
-          icon="sparkle"
-          subtitle={
-            props.experience === 'advanced'
-              ? 'Muestra escenarios, tasas y opciones legales'
-              : 'Oculta escenarios, tasas y opciones legales'
-          }
-          switchValue={props.experience === 'advanced'}
-          onSwitchChange={(next) => props.onExperienceChange(next ? 'advanced' : 'simple')}
-          switchAccessibilityLabel="Modo avanzado"
-        />
-        <GroupDivider />
-        <SettingsRow
+          tonal
+          isLast
           title="Recordatorios"
           icon="bell"
           onPress={props.onOpenRecordatorios}
@@ -137,19 +148,41 @@ export function PreferenciasTab(props: PreferenciasTabProps) {
             />
           </View>
         ) : null}
-        {props.reminderPermissionMissing ? <GroupDivider /> : null}
+      </View>
+      <GroupDivider />
+      <Text {...typography.headlineMd} color={colors.onSurface}>
+        Tu dinero
+      </Text>
+      <View>
         <SettingsRow
+          tonal
           title="Días de pago"
           icon="calendar"
           value={paydayValue(props.payCycleDays)}
           isLast
           onPress={props.onOpenDiasPago}
         />
-      </Card>
+        <SettingsRow
+          tonal
+          isLast
+          title="Prestaciones"
+          icon="briefcase"
+          onPress={props.onOpenPrestaciones}
+        />
+      </View>
+      <GroupDivider />
+      <SettingsRow
+        tonal
+        isLast
+        title="Respaldo de datos"
+        icon="clipboard"
+        onPress={props.onOpenRespaldo}
+      />
 
       {props.showOverlay ? (
-        <Card variant="surface" padding={0}>
+        <View>
           <SettingsRow
+            tonal
             title="Botón flotante"
             icon="plus"
             subtitle={props.overlaySubtitle}
@@ -179,7 +212,7 @@ export function PreferenciasTab(props: PreferenciasTabProps) {
               Requiere una notificación permanente mientras la burbuja esté activa.
             </Text>
           </View>
-        </Card>
+        </View>
       ) : null}
     </View>
   )

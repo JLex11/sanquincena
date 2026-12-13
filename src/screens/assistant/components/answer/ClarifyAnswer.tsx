@@ -1,6 +1,6 @@
 import { Text, View, type ViewRef } from 'nitro-ui-renderer'
 import { useRef } from 'react'
-import { Button, Card } from '../../../../components/ui'
+import { Button } from '../../../../components/ui'
 import { useAccessibility } from '../../../../components/ui/useAccessibility'
 import type { ChatAnswer } from '../../../../domain/chat/query/types'
 import { useTheme } from '../../../../theme/tokens'
@@ -19,7 +19,7 @@ export function ClarifyAnswer({ answer, onSuggestion, onOpenFilter }: ClarifyAns
   useAccessibility(summaryRef, `${answer.title}. ${answer.body}`, 'text', true, false, () => {})
 
   return (
-    <Card variant="surface" layout={{ gap: spacing.sm }}>
+    <View layout={{ gap: spacing.sm }}>
       <View ref={summaryRef} layout={{ gap: spacing.xs }}>
         <Text
           color={colors.onSurface}
@@ -57,6 +57,6 @@ export function ClarifyAnswer({ answer, onSuggestion, onOpenFilter }: ClarifyAns
       ) : onOpenFilter ? (
         <Button variant="tonal" title="Ver movimientos" onPress={() => onOpenFilter({})} />
       ) : null}
-    </Card>
+    </View>
   )
 }

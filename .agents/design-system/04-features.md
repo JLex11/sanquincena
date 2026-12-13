@@ -13,18 +13,21 @@ Cómo leer: **DEUDA** = la feature diverge del sistema y queda registrada tal cu
 
 | Pieza | Forma verificada |
 |---|---|
-| Respuesta | Tarjeta `surface`: overline + badge de alcance (`Pagado`/`Registrado`) + cifra héroe tabular. Etiqueta de contexto sobre la tarjeta cuando aplica: `Consulta anterior` / `Detalle de la consulta` / `Comparación con la anterior` (`AssistantScreen.tsx`) |
+| Respuesta | Un símbolo de destello introduce la respuesta sobre la superficie continua. El importe tabular ajusta su tamaño al espacio y los elementos secundarios se organizan por filas. |
 | Preview en vivo | Tarjeta compacta `low` con cifra y contexto. Comparaciones y tendencias incluyen «Responder». Las aclaraciones muestran el primer dato pendiente y conservan los valores ya entendidos. |
 | Recibo | Tipo de operación, cifra tabular y acciones. Conserva la procedencia de los datos al confirmar. Los recibos antiguos sin detalles mantienen su descripción. |
 | Handoffs (deuda, cobro, transferencia) | Tarjeta `low` con monto, contraparte o bolsillos y «Abrir formulario». Las transferencias permiten elegir destino y confirmar desde el asistente. |
 | Historial | Turnos normales separados por `ChatHistoryDivider` (hairlines + icono temático); sin card ni header de historial. El intro del chat vacío sigue siendo una fila del `List` para que el gesto funcione sin mensajes |
-| Composer | Pegado al borde superior del teclado; padding inferior con el inset local de la pantalla (`bottomPadding` en `AssistantScreen.tsx`), nunca el inset global de la app (en Android se duplicaría) y al menos la última fila de la conversación queda visible sobre él |
+| Inicio | `IntroCard` permite consultar o registrar con un control segmentado. Las preguntas contextuales y los ejemplos preparan el borrador. Las dos últimas conversaciones se pueden reanudar. |
+| Herramientas | `MetricAnswer` presenta el cálculo y el desglose de `detail.kind === 'tool'`. Para metas y reparto de ingresos, el botón de revisión abre el formulario correspondiente con los valores propuestos. Solo el formulario confirma la operación. Ocultar la acción en respuestas archivadas o desactualizadas. |
+| Ahorro | `MetricAnswer` usa el icono de la moto o de la meta y presenta el importe, el cálculo y las filas con fechas o cobros. «Ver Mi moto» y «Ver metas» abren la sección correspondiente, incluso si falta configurar datos. Las preguntas sobre adelantar una meta son simulaciones de solo lectura. |
+| Composer | Pegado al teclado mediante el inset local. El icono de imagen agrupa cámara, pegado y galería. El encabezado permite abrir el historial e iniciar otra conversación. Conserva el formulario contextual en la vista previa. |
 
 ### Reglas migradas de §5.11 (verificadas en código)
 
 | Regla §5.11 | Estado |
 |---|---|
-| Una tarjeta `surface` por respuesta, overline + badge `Pagado`/`Registrado` + cifra tabular | Vigente |
+| Una sección por respuesta con contexto, alcance Pagado o Registrado y cifra tabular | Vigente |
 | **Pagado y registrado nunca se suman en la misma cifra**: si conviven, bloques o pestañas separadas | Vigente — invariante semántica del chat |
 | Fecha efectiva = principal; si la programada difiere, línea secundaria `Programado …` en `labelSm`; estimadas conservan `est.` | Vigente |
 | «Marcar pagado» solo en eventos pendientes de una regla: mueve caja al instante, actualiza la respuesta congelada y deja recibo con `Deshacer` | Vigente |
@@ -34,7 +37,7 @@ Cómo leer: **DEUDA** = la feature diverge del sistema y queda registrada tal cu
 | Línea temporal incluye el chip `Rendimientos`; el deep link de su tarjeta abre ese filtro con su período | Vigente (`LineaTemporalScreen.tsx`) |
 | Tipografía escala con el ajuste del sistema (1–1.3); espaciado y radios no cambian; botones/tarjetas toleran el crecimiento sin recortar | Vigente (la escala se aplica solo a la tipografía en `tokens.ts`) |
 | Handoff de transferencia: «Transferir ahora» o abrir el formulario; la confirmación directa deja recibo con `Deshacer` (transferencia inversa) | Vigente |
-| La vista previa y el compositor ocupan su altura natural en el flujo mientras haya una tarjeta activa. El compositor en reposo flota sobre el historial. | Vigente (`AssistantScreen.tsx`) |
+| Compositor y vista previa ocupan su altura natural. Una fila horizontal reúne los siguientes pasos y sugerencias sin repetir preguntas. El menú del título permite iniciar una conversación y abrir el historial. | Vigente |
 | La vista previa de movimiento alinea el monto con el tipo. Las alternativas cambian la propuesta y requieren confirmación. El recibo destaca la cifra en una línea propia. Ambos marcan con asterisco los campos asumidos. | Vigente |
 | Al confirmar, el recibo vuela desde la posición de la preview hasta su lugar en la lista: `motion.sharedElement` = **0.36 s ease-in-out** (`ReceiptCard.tsx` + `chatLayout.ts: flightOffset`) | Vigente y medido en tokens |
 | Comparación: dos períodos en filas iguales con montos a la derecha, `MetaChip` tabular con el delta (`$X más · +N %`) y nunca repite los montos en el resumen | Vigente |
@@ -47,8 +50,6 @@ Cómo leer: **DEUDA** = la feature diverge del sistema y queda registrada tal cu
 
 | Degradado | Dónde | Realidad en código |
 |---|---|---|
-| Bloom `AssistantGlow` | Estado vacío, detrás del contenido | Dos gradientes lineales estáticos derivados de `primary` (62 % + 24 % inferior, sin blur ni bitmaps) — **EXCEPCIÓN declarada** (fondo decorativo del vacío del asistente; no es el único degradado del sistema —inventario exhaustivo en 03 §13.3—): desaparece en cuanto existe un turno (`glowVisible` en `AssistantScreen.tsx`). Precisión: el contenedor sí entra con fade (`animate(motion.surfaceEnter)` en `AssistantGlow.tsx`); lo estático son los gradientes |
-| Velo inferior sobre el composer | Sobre la lista, bajo el composer, solo cuando hay conversación (`!glowVisible`) | Gradiente vertical `background 00 → CC → FA` en `AssistantScreen.tsx`, altura `bottomPadding + 96 + chips×48`, `isUserInteractionEnabled={false}`. No estaba en §5.11: es real y queda registrado aquí como degradado propio de la feature |
 | Fundidos de borde `BatchSuggestionCard` | Bordes del carrusel horizontal de sugerencias | Gradientes `background E6 → 00` laterales que aparecen solo si queda scroll en ese lado; NitroUI `List` no expone evento de scroll, así que los bordes se miden por frames (`getFrameInWindow` + reintentos rAF de medición). Degradado funcional de scroll, no decorativo de fondo |
 
 ### Historial: pull y solo lectura
@@ -58,8 +59,6 @@ Cómo leer: **DEUDA** = la feature diverge del sistema y queda registrada tal cu
 
 ### Excepciones y deuda
 
-- **EXCEPCIÓN (cerrada):** `AssistantGlow` es el fondo decorativo con degradado del vacío del asistente. No se replica en otras pantallas; el resto de degradados del sistema están inventariados en 03 §13.3.
-- **DEUDA de alcance:** velo inferior y fundidos de `BatchSuggestionCard` son degradados adicionales a los tres que reconocía el DS anterior (FloatingHeader, AssistantGlow, menús de campo). Quedan como propios del chat; no autorizan degradados en tarjetas, botones ni fondos de otras features.
 - **Precisión rAF:** `ReceiptCard` y `BatchSuggestionCard` usan `requestAnimationFrame` solo para **medir** frames/reintentos antes de animar con métodos imperativos del `View` (el vuelo usa `motion.sharedElement`). No es el patrón de animación por rAF de §4/§10.
 
 ## 2. Alta rápida (FAB en raíz + burbuja Android)
@@ -70,7 +69,7 @@ Cómo leer: **DEUDA** = la feature diverge del sistema y queda registrada tal cu
 
 | Superficie | Forma verificada |
 |---|---|
-| FAB en raíz (dentro de la app) | 56 dp (`QUICK_ADD_FAB_SIZE` en `QuickAddFab.tsx`), `primary`/`onPrimary` cerrado; abierto pasa a `surfaceContainer` con icono `onSurface`. Menú con las acciones in-app (3: movimiento, comprobante, asistente) en tarjeta `surface` `radii['2xl']` con hairline `outlineVariant`, **sin sombra**; el FAB ocupa su esquina y un spacer de 56 dp mantiene las filas libres |
+| Registro rápido en la barra | `QuickAddFab docked` de 50 dp, centrado y sin fondo al cerrar. Al abrir, el panel envuelve el botón y el «+» se convierte en la «×» del pie del menú sin cambiar de posición. |
 | Burbuja (fuera de la app) | Lado nativo en `Modules/QuickAddOverlay/` (56 dp, `primary`/`onPrimary`). En JS (`QuickAddOverlayApp.tsx`): al abrir, la burbuja se oculta y el botón de cierre ocupa su lugar exacto — círculo `surfaceContainer` con `onSurface` en la esquina anclada (`CORNER_SIZE = 56`, spacer reservado en el menú) |
 | Menú de la burbuja | Anclado a la burbuja (arriba/abajo según el 45 % de pantalla, izquierda/derecha según borde), `radii['2xl']` (24), fondo `surface`, hairline `outlineVariant`, **sin sombra**; filas `QUICK_ADD_ACTIONS` reusadas vía `QuickAddRow` (4 flujos de captura: movimiento, deuda, cuenta por cobrar, transferencia) |
 | Scrim | **Literal y distinto por tema**: claro `#00000018`, oscuro `#00000040` — en el menú y también tras el sheet de formulario (`hidden` en `QuickAddOverlayApp.tsx`; el mismo literal en `QuickAddFab.tsx`). Es hex hardcodeado a propósito en esta feature |
@@ -80,7 +79,7 @@ Cómo leer: **DEUDA** = la feature diverge del sistema y queda registrada tal cu
 ### Excepciones y deuda
 
 - **EXCEPCIÓN:** el scrim es hex literal por tema, no token. Es el fondo que separa la burbuja de apps ajenas; no usar ese literal en scrims in-app.
-- **Corrección de alcance §5.10:** «burbuja 56 dp `primary`» es el lado nativo; lo verificable en JS es la esquina de cierre de 56 dp y el spacer que reserva su hueco en el menú. Las acciones de la burbuja (4) y las del FAB in-app (3) son **conjuntos distintos** a propósito (captura vs decisión): no unificarlos por simetría.
+- La burbuja conserva sus cuatro operaciones. Dentro de la app, «+» incluye además el escaneo de comprobantes.
 
 ## 3. Deudas / DebtCard wallet
 
@@ -99,7 +98,7 @@ Cómo leer: **DEUDA** = la feature diverge del sistema y queda registrada tal cu
 
 ### Detalle y shared element
 
-- En `DeudaDetalleScreen.tsx` la **misma card se muestra contenida** bajo el header nativo, con back estándar y `SharedElement id` = `debt-<id>` (mismo `sharedElementId` en `RootNavigator.tsx`). Abre el `ScrollViewContent` y se desplaza con el formulario y las cuotas. Así la pila puede buscarla al montar el detalle sin esperar a que una lista cree su primera celda. La tarjeta y la tabla usan `memo` para evitar redibujarlas al editar el pago.
+- La lista prioriza las próximas cuotas. «Ver tarjetas» abre la vista de tarjetas. El detalle usa `SharedElement` con `debt-<id>` en el importe de la cuota y permite desplegar pago, tabla e historial. `DeudaFormSheet` reúne los campos en una página y permite desplegar la personalización.
 - La primitiva expone además una variante `bleed` (a sangre, sin altura ni radio propios, para que el padre pinte el fondo), pero **el detalle actual no la usa**: monta la card estándar contenida.
 - En Android, el vuelo del shared element se manifiesta como corte directo (igual que `event-<key>` en Línea temporal). Verificado en POCO: no es regresión del wallet.
 
@@ -132,13 +131,39 @@ Cómo leer: **DEUDA** = la feature diverge del sistema y queda registrada tal cu
 
 ## 4. Mi moto
 
+### Referencia para componer una pantalla
+
+La persona puede leer el importe, reconocer de dónde sale y actuar sin abandonar la pantalla. En el ejemplo, el aporte de cada fila suma el total de la cabecera. El valor completo de la obligación y su fecha objetivo se consultan en el detalle.
+
+```text
+Yamaha FZ 2.0                           Editar
+             Tu aporte del 15 de diciembre
+                       $162.393
+                     Ver cálculo
+                  [ Apartar dinero ]
+╭────────────────────────────────────────────╮
+  (  Ahorro       Gastos       Documentos  )
+
+  Vencimientos                   + Añadir gasto
+  Impuesto vehicular                    $28.393
+  Vence el 30 mar                     el 15 dic
+  ─────────────────────────────────────────────
+  SOAT                                  $75.000
+  Vence el 10 abr                     el 15 dic
+  ─────────────────────────────────────────────
+  Técnico-mecánica                      $59.000
+  Vence el 12 abr                     el 15 dic
+```
+
+La curva superior marca un único cambio de región. Dentro de la lista, la alineación permite comparar y el progreso pertenece a cada obligación. Evita repetir el desglose en una tarjeta encima de las mismas filas. Si aparece un faltante, conserva el lugar de la cifra y cambia su etiqueta, tono y acción. Mantén visible el próximo aporte como dato secundario.
+
 > Feature nueva en este DS. Ruta: `PlanTab → MiMotoHome` (`RootNavigator.tsx`, `Plan.Screen name="MiMotoHome"`).
 
 ### Anatomía (de arriba abajo)
 
 | Bloque | Forma verificada (`MiMotoScreen.tsx`) |
 |---|---|
-| Cabecera | `FloatingHeader` con `backdropColor`. La foto o el icono, el nombre y la placa con el año abren la edición de la ficha. |
+| Cabecera | `FloatingHeader` con `useScrollingHeader`. La foto o el icono, el nombre y la placa con el año abren la edición de la ficha. |
 | Aporte | `MotoAporte` prioriza el faltante de hoy sobre el próximo cobro. En Gastos y Documentos se compacta y permite volver a Ahorro. |
 | Secciones | `SegmentedControl` tonal sobre una superficie de esquinas superiores redondeadas. La cabecera se prolonga detrás de las curvas. |
 | Ahorro | `MotoSavingsCards` muestra filas con cuota, fecha y progreso. Cada fila abre `MotoDetalleSheet` con acciones de ahorro, edición y pago. Los mantenimientos pagados se pueden volver a programar. |
@@ -167,7 +192,7 @@ Zonas: raíz → deep link `moto` (ficha) · héroe → `mark_paid` a `MarcarPag
 
 ### Excepciones y deuda
 - **DEUDA de offsets:** el scroll usa `paddingBottom: spacing.xl` en vez de `getFloatingBottomContentOffset` (ese helper ni siquiera se importa aquí). La CTA fijada sí eleva su barra manualmente: `paddingBottom: insets.bottom + TAB_BAR_HEIGHT + spacing.sm` sobre fondo `background` (el comentario del código reconoce que replica la aritmética del offset flotante). Al tocar tab bar o FAB, revisar esta pantalla primero.
-- **Sidebar:** `MiMotoHome` **no está** en `SIDEBAR_DESTINATIONS` ni en `SIDEBAR_GESTURE_ROUTES` (`sidebarDestinations.ts`): solo 6 rutas arman el gesto y MiMoto no es una. Se entra desde Plan. No añadirla a la lista sin revisar el gesto.
+- **Sidebar:** `MiMotoHome` **no está** en `SIDEBAR_DESTINATIONS` ni en `SIDEBAR_GESTURE_ROUTES` (`sidebarDestinations.ts`): solo 7 rutas arman el gesto y MiMoto no es una. Se entra desde Plan. No añadirla a la lista sin revisar el gesto.
 
 ## 5. Comprobantes / escaneo
 
@@ -177,7 +202,7 @@ Zonas: raíz → deep link `moto` (ficha) · héroe → `mark_paid` a `MarcarPag
 
 | Pieza | Forma verificada |
 |---|---|
-| Cabecera propia (tercer dialecto) | **Fija, fuera del scroll**: `paddingTop: insets.top + spacing.xl` sobre fondo `background` — fila con X (`Button icon` «Cerrar comprobantes») y píldora `Auto`/`Manual` `subtle` sm con punto de estado 6 dp, luego título **`headlineLg`** y subtítulo `bodySm`. No es `FloatingHeader` (sin blur ni encogimiento) ni `SheetHeader` |
+| Lista | Cabecera tonal con regreso, registro automático y búsqueda. La superficie inferior agrupa pendientes y meses de registro. |
 | Escanear | X fija arriba a la izquierda (`insets.top + xl`); fases centradas: círculo 48 `primaryContainer` (`warningContainer` si es duplicado) + icono 22, título en `headlineMd` y cuerpo `bodyMd`. Ojo: aquí el título es `headlineMd`, no `headlineLg` |
 | Revisión (pantalla completa) | Preview de imagen `contain` en `surfaceContainerLow` (`flex: 1, minHeight: 120`) con X absoluta sobre la preview y píldora de páginas `surface` full si hay >1; debajo, el pseudo-sheet (abajo). Cuando no está disponible: X + título `titleLg` + cuerpo `bodySm` centrados, sin círculo |
 | Revisión (panel) | Título de estado `headlineMd`, razón `bodySm`, skeleton de líneas mientras `queued`/`processing` (barras 46 %/36, 70 %/16, 52 %/12 en `surfaceContainer` `radii.sm` + copy «Estamos detectando…»), y el formulario (montos con `MoneyInput`, `SegmentedControl`, `TextField`, `ToggleSwitch`, `AdvancedOptions`) con calendario `MovementCalendar` embebido al elegir fecha |
@@ -252,12 +277,11 @@ Filas locales de la pantalla principal:
 
 | Pieza | Forma verificada |
 |---|---|
-| Tarjeta carrusel | `Card surface` con `padding: 1` (`PANEL_EDGE_INSET`), ancho 272, altura computada como presupuesto de la tarjeta más alta (la línea de cuenta enmascarada siempre se reserva en modo avanzado). Cabecera fuera del panel: icono 16 + `labelMd` («Uso diario»/«Personal») y `RatePill` a la derecha |
-| Panel «folder» | A sangre completa dentro de la Card: lados y fondo pegan a los bordes exteriores y **comparte el radio de tarjeta** (`radii.lg`); solo el contenido lleva su inset (`spacing.lg` horizontal). Comentario del código: full-bleed a propósito para que el panel se lea como carpeta |
-| Tonos | Solo dos + override: operativo → `primaryContainer`/`onPrimaryContainer`; personal → `surfaceContainerLow`/`onSurface`; **saldo negativo manda**: `errorContainer`/`onErrorContainer` sobre cualquier tono. No hay paleta por tipo de bolsillo más allá de operativo/personal |
-| Saldo y pie | Saldo `headlineLg` `tabularBold` dentro del panel; pie `bodySm` («Gastos del día a día»/«Saldo disponible») + círculo 28 hairline decorativo (nunca es target de prensa; toda la card lo es) |
-| `RatePill` | Transparente con hairline `outlineVariant`, `radii.full`, padding vertical 3, texto `labelSm` `onSurfaceVariant`. En avanzado lleva la tasa (`12% E.A.`, `0% E.A.`, «Sin rendimiento»); en simple lleva la cuenta enmascarada y la línea de cuenta del panel desaparece |
-| Carrusel | `List` horizontal: la siguiente tarjeta asoma a propósito (única affordance de scroll; el código dice explícitamente que no se añaden gradientes de borde). Tarjeta final «Nuevo bolsillo» con `+` en `headlineLg` `tabularBold` `primary` |
+| Tarjeta carrusel | Dos bolsillos visibles cuando el ancho lo permite. Altura calculada por `pocketCardHeight` en `sidebarGesture.ts` para compartir el área de gestos. |
+| Cabecera | Icono, nombre y flecha. Toda la tarjeta abre el editor. |
+| Tonos | El operativo usa `primary` y `onPrimary`, el personal `surface` y `onSurface`. Los negativos usan `errorContainer` y `onErrorContainer`. |
+| Saldo y pie | Saldo tabular adaptado al importe. Tasa en modo avanzado y referencia enmascarada cuando corresponde. |
+| Carrusel | `List` horizontal con tarjeta final «Nuevo bolsillo». |
 | QR | `PocketQrSection.tsx`: thumb 160 y ampliado 260, fondo literal **`#fff`** con `radii.lg` y padding `md`/`lg`, en ambos temas |
 
 ### Excepciones y deuda
@@ -296,6 +320,25 @@ Filas locales de la pantalla principal:
 
 ### Simulaciones de Plan
 
+#### Referencia para diseñar un sheet interactivo
+
+En el selector, cada opción se reconoce por su icono y título. En el editor, el resultado ocupa el primer nivel. La persona puede ajustar el importe, comprobar el efecto y consultar la comparación sin perder la relación entre el dato y su resultado.
+
+```text
+  Resultado de la simulación          Comparar
+  $1.250.000
+  Saldo previsto después de la compra
+
+  Monto de la compra          $300.000   Editar
+  ━━━━━━━━━━━━━●───────────────────────────────
+  Fecha de compra                      15 dic ›
+  Bolsillo                   Cuenta operativa ›
+
+            [ Ver en mi proyección ]
+```
+
+Los esquemas ilustran jerarquía y alineación. Al adaptar este patrón, reserva el panel tonal para el importe y su deslizador. Las filas de fecha y bolsillo se leen sobre el fondo del sheet. Si el resultado depende de una fecha explorada en la gráfica, actualiza el encabezado en el mismo lugar. Un bloque independiente por cada control separaría visualmente la causa de su efecto.
+
 En `WhatIfSheet`, `ScenarioResult` muestra primero una cifra que responde a la decisión. El icono de barras junto al resultado abre la comparación y la conversión a plan cuando corresponde. El marcador abre los guardados desde el selector y permite guardar desde el editor. «Ver en mi proyección» activa el escenario temporal.
 
 `ScenarioRow` usa filas planas con icono tonal de 38 en el selector y valores alineados al final en el editor. `ScenarioSelect` abre las opciones con `QuickActionMenu`. Cada opción aporta una identidad estable para distinguir fechas con el mismo título. Los segmentos usan `variant="inset"`. `ScenarioAmount` combina un deslizador horizontal y un `MoneyInput` en línea al pulsar el monto o el lápiz. `ScenarioFootnote` permite explorar pagos o saldo bajo los controles de retraso y financiación.
@@ -309,7 +352,7 @@ Con `scenarioOverlay`, `ProjectionChart` destaca la simulación con trazo contin
 | Viz | Dónde | Técnica | Qué hay / qué falta |
 |---|---|---|---|
 | `ProjectionChart` | Plan, Resumen, WhatIf | `Canvas` (TGFX): línea real `primary` 2.5 round, línea simulada `outline` punteada [5,4], área con **`LinearGradient` vertical** `primary29 → primary00`, grid 25/50/75 % `outlineVariant` 0.7, línea cero `error` punteada [2,4] rotulada «$0» (10 px), línea de piso `warning` 1.5 punteada [4,4] rotulada «Piso $X» compacto. Altura default 196 | **Ejes:** etiquetas X de fechas (4 si la ventana <180 días, 5 si no) y anotaciones $0/Piso; **sin etiquetas Y numéricas**. **Leyenda:** ninguna formal (real vs simulada se distingue por trazo discontinuo y color). **Scrub:** sí existe y es completo — pan para arrastrar + 16 tiras táctiles, guía vertical y puntos (vistas overlay, no Canvas), readout por callback `onScrubChange` que pinta el caller (fecha/total/simulated). **Zoom de horizonte:** interpola ventana de días y rango Y con rAF (duración `motion.surfaceEnter`, frame 0 aplicado en layout antes del paint, etiquetas X en bloques de 10 días durante el zoom) |
-| `HeroChartBackground` | Héroe de Hoy | `Canvas` decorativo absoluto a sangre de la card (sangra `spacing.xl`): onda con grid vertical al 0.1, relleno `tone1A`, línea `tone` 0.45 grosor 2, punto final 0.65 y marcador sólido; tono elegido por el caller según estado de gasto seguro | Estático por diseño: sin gestos, sin scrub ni a11y propios («los montos alrededor llevan el significado»). Tensión con la superficie limpia: es un Canvas **detrás de texto** en el héroe principal — excepción decorativa de Hoy, no patrón de fondos. Su medición reintenta con rAF y re-mide con debounce 120 ms (solo medición, no animación de la onda) |
+| `HeroChartBackground` | Hoy | Franja bajo el monto diario. El trazo usa el tono del estado y relleno degradado. El último punto incluye el día del próximo cobro. |
 | Barras Mi moto | §4 | Doce meses, altura proporcional hasta 128 | Selección por barra o por campo de mes y resumen en texto |
 | Split bar de deuda | Detalle/lista de deudas (`RepaymentSplitBar.tsx`) | Fila `View` h6 full: capital `primary`, interés `tertiary` (`error` si la cuota no cubre interés), track `surfaceContainerHigh` `radii.full` | **Estática a propósito**: el comentario registra que antes cada barra corría su propio bucle rAF+setState y se quitó. Precedente anti-rAF a seguir |
 | `ChatBarChart` (asistente) | Tendencia en chat | Barras `View` (sin Canvas dentro del `List`, §1), alto default 132, mín 3 / cero 2, gap 2, `radii.sm`, etiqueta de mes abajo y label accesible por mes | Sin ejes |
@@ -328,7 +371,7 @@ Con `scenarioOverlay`, `ProjectionChart` destaca la simulación con trazo contin
 
 | Pieza | Forma verificada |
 |---|---|
-| Tabs | 3 páginas (`perfil`, `preferencias`, `captura` en `perfilTabs.ts`), selector `SegmentedControl` sobre el pager en `PerfilConfigScreen.tsx`; cada página lleva su propio scroll vertical |
+| Tabs | General, Captura y Datos. `SegmentedControl` controla `PerfilPager`, con scroll propio por pestaña. |
 | Asistente local | En Captura, después de las opciones de OCR. Eliminar el modelo o limpiar los casos de revisión requiere confirmación en la tarjeta. |
 | Mecanismo | Pager manual por necesidad: el `ScrollView` de NitroUI no tiene eje horizontal y el `List` no tiene snap. Pan que sigue el dedo (solo se reclama si el gesto es claramente horizontal y nace lejos de los bordes: ≥4 dp y dominante ×1.25, o por velocidad), rubber-band y settle con spring |
 | Spring | `animateSpring(motion.surfaceEnter, 0.9)`: la **duración sí es token** (`surfaceEnter`), el **damping 0.9 es un literal sin token**. El sistema no define token de damping en `motion` (solo duraciones y curvas); otros componentes usan 0.82 (sidebar, PopupMenu, QuickAdd) u 0.85 (AnimatedBadge, FloatingHeader, SegmentedControl) también literales. Registrar la dispersión en motion.md, no crear un token aquí |
@@ -353,14 +396,13 @@ Con `scenarioOverlay`, `ProjectionChart` destaca la simulación con trazo contin
 
 | Pieza | Forma verificada |
 |---|---|
-| Cabecera del wizard | Fila «N de 4» (`labelMd` `onSurfaceVariant`) + «Saltar por ahora» ghost sm (siempre visible, también en el último paso); debajo `ProgressBar` con `height={4}` (uso propio dentro de la primitiva, cuyo default es 6) y valor `(step+1)/4`; título del paso en `headlineLg` y subtítulo `bodyMd` |
+| Cabecera | Primeros pasos, progreso, paso actual, opción de saltar y pregunta principal sobre una misma superficie tonal. |
 | Paso 0 · Tus ingresos | `SegmentedControl` de frecuencia (Mensual/Quincenal) y de día de pago, `TextField` numéricos si el día es personalizado, dos `MoneyInput` (saldo actual y salario) con hints |
-| Paso 1 · Tus pagos fijos | Una `Card surface` por gasto fijo predefinido (Arriendo, Servicios, Celular, Internet, Mercado) con `titleMd` + «Día N» `bodySm` + `ToggleSwitch`; al activar, `MoneyInput` de monto |
-| Paso 2 · Tus deudas | Card con toggle «¿Tienes una deuda?»; si sí: `TextField` de nombre y dos `MoneyInput` (deuda y cuota). Placeholder con ejemplo: «Ej. Tarjeta, moto, un amigo» |
-| Paso 3 · Tu primera meta | Card con toggle «¿Quieres crear una meta?» + `TextField`/ `MoneyInput` (placeholder «Ej. Moto, viaje, fondo de emergencia») y card resumen `low` «Vas a crear / tu salario · N pagos fijos · …» |
+| Paso 1 · Tus pagos fijos | Filas de gastos con día, interruptor y campo de monto al activar. |
+| Paso 2 · Tus deudas | Interruptor y campos de nombre, saldo y cuota. |
+| Paso 3 · Tu primera meta | Interruptor, nombre, monto y resumen. |
 | Cierre | Errores junto al campo. «Siguiente» valida el paso y «Empezar» revisa el conjunto antes de `completeOnboarding`. «Saltar por ahora» llama a `dismissOnboarding` tras confirmar el descarte si corresponde. |
 
 ### Excepciones y deuda
 
-- **Corrección vs encargo previo:** onboarding **no usa `EmptyStateCard`** — usa Cards `surface`/`low` con placeholders de ejemplo («Ej. …»). La regla «datos de ejemplo en vacío» no se cumple aquí porque no hay vacío: hay formulario guiado. Si en el futuro se quiere `EmptyStateCard` con ejemplo, es cambio nuevo, no deuda existente.
-- El pie fijo ofrece «Atrás» a partir del segundo paso. Las cuatro páginas se mantienen montadas. Onboarding, Deuda y Prestaciones comparten `StepPage` y barra de progreso de alto 4.
+- Las cuatro páginas se mantienen montadas con `StepPage`. El pie fijo permite volver desde el segundo paso.

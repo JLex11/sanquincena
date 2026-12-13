@@ -2,14 +2,16 @@
 
 App nativa de finanzas personales (NitroUI, iOS/Android), interfaz en español, claro/oscuro y montos en COP. Este archivo es **solo el índice**: el detalle vive en `design-system/` (01–05). Si vas a construir una pantalla, lee el subdocumento de tu área antes de escribir código.
 
-> **Fuente de verdad:** el código manda sobre estos docs. Valores en `src/theme/tokens.ts`, APIs en `src/components/ui/` + `src/components/MoneyInput.tsx`. Si un doc contradice el código, gana el código y se corrige el doc en el mismo cambio. Última revisión: 2026-12-11.
+> Consulta los tokens en `src/theme/tokens.ts` y las API disponibles en `src/components/ui/` y `src/components/MoneyInput.tsx`. Las pautas de composición que siguen orientan el trabajo nuevo y los rediseños. El inventario de pantallas también recoge implementaciones anteriores. Revisión de composición del 13 de diciembre de 2026.
 
-## Principios (lo que no cambia)
+## Dirección visual
 
-1. **Canvas limpio.** Fondo `background`; las superficies agrupan información, no decoran. Sin texturas ni ilustraciones de relleno (excepciones cerradas y listadas en [03-patterns](design-system/03-patterns.md)).
-2. **Una jerarquía por pantalla.** Un solo número protagonista (máx. un `displayLg`), secciones `headlineMd`, filas `titleMd`, meta `bodySm`.
-3. **Divulgación progresiva.** Resumen + acción principal en pantalla; detalle en stack o en sheet. Nada de formularios largos en la raíz.
-4. **Superficies con propósito.** `surface` principal, `surfaceContainerLow` paneles internos/campos, `surfaceContainer` pistas inactivas. `warning`/`error` solo con estado real.
+SanQuincena presenta primero la información que permite tomar una decisión. El detalle aparece donde ayuda a actuar. Usa [Mi moto](design-system/04-features.md#4-mi-moto) como referencia de composición y [Simulaciones](design-system/04-features.md#simulaciones-de-plan) como referencia de interacción en sheets.
+
+1. **Una decisión principal.** Escribe la pregunta que resuelve la vista. Destaca una sola respuesta y su acción. Si la respuesta es una cifra, reserva para ella la mayor escala tipográfica.
+2. **Continuidad.** Empieza con una superficie común. Alinea títulos, importes, acciones y filas. Agrupa por proximidad y usa divisores suaves cuando ayuden a seguir la lectura.
+3. **Superficies con propósito.** Un fondo tonal puede conectar una cabecera o delimitar un control. Reserva las tarjetas para unidades independientes. Usa radios para expresar la relación entre superficies y el tipo de control.
+4. **Color e iconos con significado.** Identifica categorías y acciones de forma consistente. El color refuerza la jerarquía o un estado real. Mantén el significado al quitarlo.
 5. **Accesibilidad primero.** Etiqueta en español + rol + estado en todo control; mínimo 44×44 (excepciones existentes listadas en [05](design-system/05-quality.md)); el color nunca es la única señal.
 6. **Consistencia antes que novedad.** Token y primitiva existente antes que variante nueva. Una pantalla nueva no introduce colores, radios, sombras ni duraciones propias.
 
@@ -30,7 +32,7 @@ App nativa de finanzas personales (NitroUI, iOS/Android), interfaz en español, 
 - **Solo tokens de `useTheme()`.** Sin hex, `fontSize`, radios ni sombras sueltas en pantallas. Importar primitivas desde `src/components/ui` (o `src/components/MoneyInput`).
 - **NitroUI, nunca web.** Sin `react-native`, DOM, Tailwind, CSS ni `StyleSheet`. Geometría en `layout`, pintura en `style` — listas cerradas de claves en [03](design-system/03-patterns.md).
 - **Sheets con `SheetFormLayout`** (35 de 36 rutas `*Sheet*` hoy; excepción registrada: el pseudo-sheet manual de revisión de comprobante, en [04](design-system/04-features.md)). Nunca `View` + `ScrollView` propios para un sheet nuevo.
-- **Montos:** `MoneyInput` + `formatCOP` + tabular solo vía `fonts.tabular*`. Nunca concatenar símbolos a mano ni pasar `font` a un `TextInput`.
+- **Montos.** Usa `MoneyInput`, `formatCOP` y las fuentes tabulares del tema según [01 §5](design-system/01-foundations.md#5-fuentes-y-cifras). Nunca concatenes símbolos a mano ni pases `font` a un `TextInput`.
 - **Sin estados de carga inventados en botones:** patrón actual `disabled={busy}` + layout estable (ver deuda en [05](design-system/05-quality.md)).
 - **Animación imperativa** con tokens de `motion` (ver [motion.md](motion.md)). Sin `Animated`; bucles decorativos prohibidos en UI nueva (excepción registrada: rotación del sparkle busy del composer, en [04](design-system/04-features.md)).
 
@@ -39,9 +41,10 @@ App nativa de finanzas personales (NitroUI, iOS/Android), interfaz en español, 
 | Caso | Usa | No uses |
 | --- | --- | --- |
 | Acción principal / secundaria | `Button` `primary` / `secondary` | Tarjeta pulsable como CTA |
-| Superficie agrupada | `Card` (radio `lg` 20) | `View` con fondo y radio propios |
+| Contenido relacionado | Sección continua, filas alineadas y espacio entre grupos | Una tarjeta por dato o por fila |
+| Unidad independiente | `Card` cuando necesita límites propios, según [03 §7](design-system/03-patterns.md#7-tarjetas) | Contenedor adicional por costumbre |
 | Estado / categoría (no interactivo) | `Badge` | Chip local nuevo (ver taxonomía en [03](design-system/03-patterns.md)) |
-| Elección exclusiva (opciones cortas) | `SegmentedControl `fullWidth`` o chips `tonal` de campo | Check manual por opción |
+| Elección exclusiva con opciones cortas | `SegmentedControl` de ancho completo, `tonal` entre secciones o `inset` entre modalidades | Check manual por opción |
 | Texto / fecha | `TextField` (+ calendario, ver [04](design-system/04-features.md)) | `TextInput` directo |
 | Monto COP | `MoneyInput` | `TextField` |
 | Interruptor inmediato | `ToggleSwitch` | Switch dentro de formulario «Guardar» |
@@ -52,6 +55,7 @@ App nativa de finanzas personales (NitroUI, iOS/Android), interfaz en español, 
 
 Detalle completo en [03 § Reglas para agentes](design-system/03-patterns.md) y [05](design-system/05-quality.md):
 
+- [ ] Se reconoce la decisión principal, las filas comparten ejes y cada cambio de fondo o borde tiene una función.
 - [ ] Solo tokens; claro y oscuro verificados; acciones ≥44×44 con etiqueta/rol/estado.
 - [ ] `layout`/`style` solo con claves permitidas; offsets flotantes y keyboard inset con los helpers, sin números mágicos.
 - [ ] Estados vacío, busy, error y confirmación destructiva cubiertos si el flujo los necesita.

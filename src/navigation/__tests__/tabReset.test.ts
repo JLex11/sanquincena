@@ -5,14 +5,22 @@ import {
   markExplicitSubPageNavigation,
   shouldResetTabToHome,
   TAB_HOME_ROUTES,
+  tabHomeTarget,
 } from '../tabReset'
 
 describe('TAB_HOME_ROUTES', () => {
+  test('tab presses pop to the existing home instead of pushing another copy', () => {
+    expect(tabHomeTarget('PlanTab')).toEqual({
+      screen: 'PlanTab',
+      params: { screen: 'PlanHome', pop: true },
+    })
+  })
   test('maps every tab to its home route', () => {
     expect(TAB_HOME_ROUTES).toEqual({
       HoyTab: 'HoyHome',
       PlanTab: 'PlanHome',
       PlataTab: 'MovimientosHome',
+      AsistenteTab: 'Asistente',
     })
   })
 })
@@ -22,6 +30,7 @@ describe('isPeerPageRoute', () => {
     expect(isPeerPageRoute('LineaTemporalHome')).toBe(true)
     expect(isPeerPageRoute('DeudasHome')).toBe(true)
     expect(isPeerPageRoute('MetasHome')).toBe(true)
+    expect(isPeerPageRoute('MiMotoHome')).toBe(true)
     expect(isPeerPageRoute('PlanHome')).toBe(false)
     expect(isPeerPageRoute('MovimientoDetalle')).toBe(false)
     expect(isPeerPageRoute(null)).toBe(false)
@@ -29,6 +38,12 @@ describe('isPeerPageRoute', () => {
 })
 
 describe('shouldResetTabToHome', () => {
+  test('assistant preserves explicit timeline links and resets incidental arrivals', () => {
+    expect(shouldResetTabToHome('Asistente', 'LineaTemporalHome', true)).toBe(false)
+    expect(shouldResetTabToHome('Asistente', 'LineaTemporalHome', false)).toBe(true)
+    expect(shouldResetTabToHome('LineaTemporalHome', 'Asistente', false)).toBe(false)
+  })
+
   test('resets when a peer sub-page gains focus from another tab', () => {
     expect(shouldResetTabToHome('HoyHome', 'LineaTemporalHome', false)).toBe(true)
     expect(shouldResetTabToHome('MovimientosHome', 'DeudasHome', false)).toBe(true)
@@ -36,6 +51,8 @@ describe('shouldResetTabToHome', () => {
 
   test('keeps explicit sub-page navigations', () => {
     expect(shouldResetTabToHome('HoyHome', 'LineaTemporalHome', true)).toBe(false)
+    expect(shouldResetTabToHome('HoyHome', 'MiMotoHome', true)).toBe(false)
+    expect(shouldResetTabToHome('HoyHome', 'MiMotoHome', false)).toBe(true)
   })
 
   test('does not reset within the same tab (in-stack navigation, back from detail)', () => {

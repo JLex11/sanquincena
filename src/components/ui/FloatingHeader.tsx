@@ -1,10 +1,18 @@
-import { Platform } from 'nitro-ui-core'
 import { isLiquidGlassSupported, LiquidGlassView } from 'nitro-ui-glass'
 import { useNavigation, useRoute } from 'nitro-ui-navigation'
-import { Text, useSafeAreaInsets, View, type ViewRef } from 'nitro-ui-renderer'
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type ScrollEvent, Text, useSafeAreaInsets, View, type ViewRef } from 'nitro-ui-renderer'
+import {
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import { Icon, type IconName } from '../../assets/icons'
 import type { ThemeMode } from '../../domain/types'
+import { isPeerPageRoute } from '../../navigation/tabReset'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
 import {
   useFinancialActions,
@@ -32,9 +40,7 @@ export const FLOATING_HEADER_SECONDARY_HEIGHT = 40
 export const FLOATING_HEADER_SECONDARY_GAP = 8
 // Chevron trailing the dropdown title (see the spacer mirroring it in the title row).
 const TITLE_MENU_ICON_SIZE = 12
-// Material 3's default bottom navigation height, labels included.
 export const TAB_BAR_HEIGHT = 80
-export const TAB_BAR_FADE_HEIGHT = 28
 
 export function getFloatingHeaderContentOffset(insetTop: number, hasSecondaryRow = false): number {
   return (
@@ -47,9 +53,7 @@ export function getFloatingHeaderContentOffset(insetTop: number, hasSecondaryRow
 }
 
 export function getFloatingBottomContentOffset(insetBottom: number): number {
-  return Platform.OS === 'android'
-    ? insetBottom + TAB_BAR_HEIGHT + TAB_BAR_FADE_HEIGHT + 12
-    : Math.max(insetBottom, 16) + 24
+  return insetBottom + TAB_BAR_HEIGHT + 12
 }
 
 export interface FloatingPillProps {
@@ -464,18 +468,34 @@ function ProfileMenuHeaderRow({ profileName, index, onPress }: ProfileMenuHeader
   )
 }
 
-interface FloatingHeaderFadeProps {
-  tint?: string
-  /** Height of the atmospheric veil, usually computed from the safe-area inset. */
-  height: number
+export function useScrollingHeader() {
+  const veil = useRef<ViewRef | null>(null)
+  const opacity = useRef(0)
+  useLayoutEffect(() => {
+    if (veil.current) veil.current.opacity = opacity.current
+  }, [])
+  const onScroll = useCallback(({ contentOffset }: ScrollEvent) => {
+    const next = Math.min(1, Math.max(0, contentOffset.y / (FLOATING_HEADER_BAR_HEIGHT / 2)))
+    if (next === opacity.current) return
+    opacity.current = next
+    if (veil.current) veil.current.opacity = next
+  }, [])
+  return { veil, onScroll }
 }
 
-/** Top gradient veil that lets scrolled content glide behind the status bar. */
-function FloatingHeaderFade({ height, tint }: FloatingHeaderFadeProps) {
-  const { colors } = useTheme()
-  const base = tint ?? colors.background
+interface FloatingHeaderFadeProps {
+  veil?: RefObject<ViewRef | null>
+  headerHeight: number
+}
+
+/** Keep the title legible across safe-area sizes, then fade below the controls. */
+function FloatingHeaderFade({ headerHeight, veil }: FloatingHeaderFadeProps) {
+  const { colors, spacing } = useTheme()
+  const height = headerHeight + spacing.lg
+  const base = veil ? colors.surface : colors.background
   return (
     <View
+      ref={veil}
       isUserInteractionEnabled={false}
       layout={{
         position: 'absolute',
@@ -487,8 +507,8 @@ function FloatingHeaderFade({ height, tint }: FloatingHeaderFadeProps) {
       style={{
         background: {
           type: 'linear-gradient',
-          colors: tint ? [base, base, `${base}00`] : [`${base}FA`, `${base}D8`, `${base}00`],
-          locations: [0, tint ? 0.82 : 0.56, 1],
+          colors: [`${base}FA`, `${base}E8`, `${base}00`],
+          locations: [0, (headerHeight - spacing.sm) / height, 1],
           start: { x: 0.5, y: 0 },
           end: { x: 0.5, y: 1 },
         },
@@ -635,8 +655,7 @@ function AnimatedUnseenDot({ visible, pulseValue }: AnimatedUnseenDotProps) {
 }
 
 export interface FloatingHeaderProps {
-  /** Six-digit background of a full-width colored header. */
-  backdropColor?: string
+  scroll?: ReturnType<typeof useScrollingHeader>
   title: string
   /** Actions at the top-left, rendered after the sidebar button when shown. */
   leftContent?: ReactNode
@@ -650,7 +669,7 @@ export interface FloatingHeaderProps {
 }
 
 export function FloatingHeader({
-  backdropColor,
+  scroll,
   title,
   leftContent,
   rightContent,
@@ -673,11 +692,10 @@ export function FloatingHeader({
   const insets = useSafeAreaInsets()
   const topY = insets.top + FLOATING_HEADER_TOP_GAP
   const hasSecondary = Boolean(secondaryRow)
-  const fadeHeight =
+  const headerHeight =
     topY +
     FLOATING_HEADER_BAR_HEIGHT +
-    (hasSecondary ? FLOATING_HEADER_SECONDARY_GAP + FLOATING_HEADER_SECONDARY_HEIGHT : 0) +
-    24
+    (hasSecondary ? FLOATING_HEADER_SECONDARY_GAP + FLOATING_HEADER_SECONDARY_HEIGHT : 0)
 
   const [menuOpen, setMenuOpen] = useState(false)
   const [titleMenuOpen, setTitleMenuOpen] = useState(false)
@@ -691,9 +709,9 @@ export function FloatingHeader({
     return unsubscribe
   }, [navigation])
 
-  // Report focus to the sidebar so its swipe gesture only arms on this screen.
+  // Track peer pages for tab switches, even though they only expose Back.
   useEffect(() => {
-    if (!hasSidebarButton) return
+    if (!hasSidebarButton && !isPeerPageRoute(routeName)) return
     if (navigation.isFocused()) sidebar?.reportFocusedRoute(routeName)
     const unsubscribeFocus = navigation.addListener('focus', () =>
       sidebar?.reportFocusedRoute(routeName),
@@ -783,151 +801,150 @@ export function FloatingHeader({
 
   return (
     <>
-      {/* Top atmospheric fade so scrolled content glides behind status bar & floating pills */}
-      <FloatingHeaderFade height={fadeHeight} tint={backdropColor} />
+      <FloatingHeaderFade headerHeight={headerHeight} veil={scroll?.veil} />
+      <View layout={{ position: 'absolute', top: 0, left: 0, right: 0, height: headerHeight }}>
+        {/* Sidebar button and any left actions (top-left) */}
+        {hasSidebarButton || leftContent ? (
+          <View
+            layout={{
+              position: 'absolute',
+              top: topY,
+              left: spacing.pageMargin,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: spacing.sm,
+            }}
+          >
+            {hasSidebarButton ? (
+              <View
+                layout={{
+                  position: 'relative',
+                  width: FLOATING_HEADER_BAR_HEIGHT,
+                  height: FLOATING_HEADER_BAR_HEIGHT,
+                }}
+              >
+                <FloatingIconButton
+                  icon="menu"
+                  surface={false}
+                  accessibilityLabel={sidebarButtonLabel}
+                  onPress={() => sidebar?.openSidebar()}
+                />
+                <AnimatedUnseenDot visible={unseenCount > 0} pulseValue={unseenCount} />
+              </View>
+            ) : null}
+            {leftContent}
+          </View>
+        ) : null}
 
-      {/* Sidebar button and any left actions (top-left) */}
-      {hasSidebarButton || leftContent ? (
-        <View
-          layout={{
-            position: 'absolute',
-            top: topY,
-            left: spacing.pageMargin,
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: spacing.sm,
-          }}
-        >
-          {hasSidebarButton ? (
-            <View
-              layout={{
-                position: 'relative',
-                width: FLOATING_HEADER_BAR_HEIGHT,
-                height: FLOATING_HEADER_BAR_HEIGHT,
-              }}
-            >
-              <FloatingIconButton
-                icon="menu"
-                surface={backdropColor === undefined}
-                accessibilityLabel={sidebarButtonLabel}
-                onPress={() => sidebar?.openSidebar()}
-              />
-              <AnimatedUnseenDot visible={unseenCount > 0} pulseValue={unseenCount} />
-            </View>
-          ) : null}
-          {leftContent}
-        </View>
-      ) : null}
-
-      {/* Centered title with no surface, optionally a dropdown trigger.
+        {/* Centered title with no surface, optionally a dropdown trigger.
           The pill stretches to the full title container and the inner row
           grows with flex: 1 (no percent widths, which do not resolve along
           this chain) so the text truncates against the real available width
           between the side insets instead of a measured-content width. */}
-      <View
-        layout={{
-          position: 'absolute',
-          top: topY,
-          left: sideInset,
-          right: sideInset,
-          height: FLOATING_HEADER_BAR_HEIGHT,
-          justifyContent: 'center',
-        }}
-      >
-        <FloatingPill
-          onPress={titleMenu ? handleToggleTitleMenu : undefined}
-          accessibilityLabel={titleMenuLabel}
-          surface={false}
-          shadow={false}
-          layout={{ alignSelf: 'stretch' }}
-        >
-          <View
-            layout={{
-              flex: 1,
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'center',
-              paddingHorizontal: spacing.md,
-              gap: spacing.sm,
-            }}
-          >
-            {/* Optical centering: the row centers text + chevron as a group, but
-                the thin, muted chevron carries almost no visual weight, so the
-                text reads shifted left of screen center. This invisible spacer
-                mirrors the chevron (width + the row's gap on both sides), which
-                shifts the group right until the text itself sits on center. */}
-            {titleMenu ? (
-              <View
-                isUserInteractionEnabled={false}
-                layout={{ width: TITLE_MENU_ICON_SIZE, height: TITLE_MENU_ICON_SIZE }}
-              />
-            ) : null}
-            <Text
-              color={colors.onSurface}
-              fontSize={typography.titleLg.fontSize}
-              lineHeight={typography.titleLg.lineHeight}
-              fontWeight={typography.titleLg.fontWeight}
-              numberOfLines={1}
-              layout={{ flexShrink: 1 }}
-            >
-              {title}
-            </Text>
-            {titleMenu ? (
-              <Icon
-                name="arrow"
-                resizeMode="contain"
-                layout={{ width: TITLE_MENU_ICON_SIZE, height: TITLE_MENU_ICON_SIZE }}
-                style={{
-                  tintColor: colors.onSurfaceVariant,
-                  rotate: titleMenuOpen ? -90 : 90,
-                }}
-              />
-            ) : null}
-          </View>
-        </FloatingPill>
-      </View>
-
-      {/* Floating actions (top-right) */}
-      {hasRightActions ? (
         <View
           layout={{
             position: 'absolute',
             top: topY,
-            right: spacing.pageMargin,
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: spacing.sm,
+            left: sideInset,
+            right: sideInset,
+            height: FLOATING_HEADER_BAR_HEIGHT,
+            justifyContent: 'center',
           }}
         >
-          {rightContent}
-          {showAvatarMenu ? (
-            <FloatingPill
-              onPress={handleToggleAvatarMenu}
-              accessibilityLabel="Menú de perfil y modos de color"
-              layout={{ width: FLOATING_HEADER_BAR_HEIGHT }}
-              surface={false}
-              shadow={false}
+          <FloatingPill
+            onPress={titleMenu ? handleToggleTitleMenu : undefined}
+            accessibilityLabel={titleMenuLabel}
+            surface={false}
+            shadow={false}
+            layout={{ alignSelf: 'stretch' }}
+          >
+            <View
+              layout={{
+                flex: 1,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'center',
+                paddingHorizontal: spacing.md,
+                gap: spacing.sm,
+              }}
             >
-              <AvatarBadge name={profileName} size={FLOATING_HEADER_BAR_HEIGHT} />
-            </FloatingPill>
-          ) : null}
+              {/* Optical centering: the row centers text + chevron as a group, but
+                the thin, muted chevron carries almost no visual weight, so the
+                text reads shifted left of screen center. This invisible spacer
+                mirrors the chevron (width + the row's gap on both sides), which
+                shifts the group right until the text itself sits on center. */}
+              {titleMenu ? (
+                <View
+                  isUserInteractionEnabled={false}
+                  layout={{ width: TITLE_MENU_ICON_SIZE, height: TITLE_MENU_ICON_SIZE }}
+                />
+              ) : null}
+              <Text
+                color={colors.onSurface}
+                fontSize={typography.titleLg.fontSize}
+                lineHeight={typography.titleLg.lineHeight}
+                fontWeight={typography.titleLg.fontWeight}
+                numberOfLines={1}
+                layout={{ flexShrink: 1 }}
+              >
+                {title}
+              </Text>
+              {titleMenu ? (
+                <Icon
+                  name="arrow"
+                  resizeMode="contain"
+                  layout={{ width: TITLE_MENU_ICON_SIZE, height: TITLE_MENU_ICON_SIZE }}
+                  style={{
+                    tintColor: colors.onSurfaceVariant,
+                    rotate: titleMenuOpen ? -90 : 90,
+                  }}
+                />
+              ) : null}
+            </View>
+          </FloatingPill>
         </View>
-      ) : null}
 
-      {/* Optional floating secondary strip (e.g. timeline filter pills) */}
-      {secondaryRow ? (
-        <View
-          layout={{
-            position: 'absolute',
-            top: topY + FLOATING_HEADER_BAR_HEIGHT + FLOATING_HEADER_SECONDARY_GAP,
-            left: spacing.pageMargin,
-            right: spacing.pageMargin,
-          }}
-        >
-          {secondaryRow}
-        </View>
-      ) : null}
+        {/* Floating actions (top-right) */}
+        {hasRightActions ? (
+          <View
+            layout={{
+              position: 'absolute',
+              top: topY,
+              right: spacing.pageMargin,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: spacing.sm,
+            }}
+          >
+            {rightContent}
+            {showAvatarMenu ? (
+              <FloatingPill
+                onPress={handleToggleAvatarMenu}
+                accessibilityLabel="Menú de perfil y modos de color"
+                layout={{ width: FLOATING_HEADER_BAR_HEIGHT }}
+                surface={false}
+                shadow={false}
+              >
+                <AvatarBadge name={profileName} size={FLOATING_HEADER_BAR_HEIGHT} />
+              </FloatingPill>
+            ) : null}
+          </View>
+        ) : null}
 
+        {/* Optional floating secondary strip (e.g. timeline filter pills) */}
+        {secondaryRow ? (
+          <View
+            layout={{
+              position: 'absolute',
+              top: topY + FLOATING_HEADER_BAR_HEIGHT + FLOATING_HEADER_SECONDARY_GAP,
+              left: spacing.pageMargin,
+              right: spacing.pageMargin,
+            }}
+          >
+            {secondaryRow}
+          </View>
+        ) : null}
+      </View>
       {/* Shared scrim: dismisses whichever dropdown is open */}
       <PopupScrim
         active={menuOpen || titleMenuOpen}

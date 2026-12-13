@@ -1,6 +1,7 @@
 import { Text, View } from 'nitro-ui-renderer'
 import { useState } from 'react'
-import { Button, Card } from '../../components/ui'
+import { Button } from '../../components/ui'
+import { IconTile } from '../../components/ui/TabSurface'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import type { PocketId, PocketTransfer } from '../../domain/types'
 import { useTheme } from '../../theme/tokens'
@@ -24,13 +25,8 @@ export function PendingTransfersCard({
   if (transfers.length === 0) return null
 
   return (
-    <Card variant="low" padding={spacing.md} layout={{ gap: spacing.sm }}>
-      <Text
-        color={colors.onSurface}
-        fontSize={typography.titleMd.fontSize}
-        lineHeight={typography.titleMd.lineHeight}
-        fontWeight={typography.titleMd.fontWeight}
-      >
+    <View layout={{ gap: spacing.md }}>
+      <Text color={colors.onSurface} {...typography.headlineMd}>
         {`Transferencias programadas (${transfers.length})`}
       </Text>
 
@@ -51,13 +47,13 @@ export function PendingTransfersCard({
                 gap: spacing.sm,
               }}
             >
+              <IconTile icon="transfer" />
               <View layout={{ flex: 1, gap: spacing.xxs }}>
                 <Text
                   color={colors.onSurface}
                   fontSize={typography.titleMd.fontSize}
                   lineHeight={typography.titleMd.lineHeight}
                   fontWeight={typography.titleMd.fontWeight}
-                  numberOfLines={1}
                 >
                   {direction}
                 </Text>
@@ -86,7 +82,7 @@ export function PendingTransfersCard({
 
             <Button
               title={confirming ? 'Confirmar transferencia ahora' : 'Registrar transferencia'}
-              variant={confirming ? 'primary' : 'secondary'}
+              variant={confirming ? 'primary' : 'ghost'}
               size="sm"
               fullWidth
               accessibilityLabel={`Registrar transferencia de ${formatCOP(transfer.amount)}`}
@@ -128,6 +124,7 @@ export function PendingTransfersCard({
           {error}
         </Text>
       ) : null}
-    </Card>
+      <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+    </View>
   )
 }

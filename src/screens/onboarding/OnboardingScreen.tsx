@@ -9,6 +9,7 @@ import {
   View,
 } from 'nitro-ui-renderer'
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { Icon } from '../../assets/icons'
 import { MoneyInput, type MoneyInputHandle } from '../../components/MoneyInput'
 import {
   Button,
@@ -17,11 +18,13 @@ import {
   ProgressBar,
   SegmentedControl,
   type SegmentedOption,
+  SheetBackButton,
   StepPage,
   TextField,
   ToggleSwitch,
   useDiscardGuard,
 } from '../../components/ui'
+import { ConnectedSurface, IconTile, movementIcon } from '../../components/ui/TabSurface'
 import { formatCOP } from '../../domain/format'
 import { describePaymentDays, paymentDaysFromInput } from '../../domain/frequency'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
@@ -29,11 +32,11 @@ import { useFinancialActions } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
 
 type PayFrequency = 'monthly' | 'semimonthly'
-type PaydayChoice = '15/30' | '30' | '15' | 'custom'
+type PaydayChoice = '15/30' | '1/15' | '30' | '15' | 'custom'
 
 const PAY_FREQUENCY_OPTIONS: ReadonlyArray<SegmentedOption<PayFrequency>> = [
-  { value: 'monthly', label: 'Mensual' },
   { value: 'semimonthly', label: 'Quincenal' },
+  { value: 'monthly', label: 'Mensual' },
 ]
 
 const MONTHLY_PAYDAY_OPTIONS: ReadonlyArray<SegmentedOption<PaydayChoice>> = [
@@ -44,7 +47,8 @@ const MONTHLY_PAYDAY_OPTIONS: ReadonlyArray<SegmentedOption<PaydayChoice>> = [
 
 const SEMIMONTHLY_PAYDAY_OPTIONS: ReadonlyArray<SegmentedOption<PaydayChoice>> = [
   { value: '15/30', label: '15 y 30' },
-  { value: 'custom', label: 'Otros días' },
+  { value: '1/15', label: '1 y 15' },
+  { value: 'custom', label: 'Otros' },
 ]
 
 const FIXED_OPTIONS = [
@@ -128,6 +132,7 @@ export function OnboardingScreen() {
       return paymentDaysFromInput(customDayOne, '').slice(0, 1)
     }
     if (paydayChoice === '15/30') return [15, 30]
+    if (paydayChoice === '1/15') return [1, 15]
     return paymentDaysFromInput(customDayOne, customDayTwo)
   }
 
@@ -229,7 +234,7 @@ export function OnboardingScreen() {
     navigation.replace('MainTabs')
   }, [dismissOnboarding, navigation])
 
-  const titles = ['Tus ingresos', 'Tus pagos fijos', 'Tus deudas', 'Tu primera meta'] as const
+  const titles = ['¿Cuándo te pagan?', 'Tus pagos fijos', 'Tus deudas', 'Tu primera meta'] as const
   const subtitles = [
     'Con esto calculamos cuánto puedes gastar cada día.',
     'Marca solo lo que pagas todos los meses. Puedes ajustarlo después.',
@@ -255,101 +260,108 @@ export function OnboardingScreen() {
     </Text>
   )
   return (
-    <View layout={{ flex: 1 }} style={{ background: colors.background }}>
-      <View layout={{ paddingTop: insets.top + spacing.md, paddingHorizontal: spacing.pageMargin }}>
-        <View layout={{ gap: spacing.sm }}>
-          <View
-            layout={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: spacing.sm,
-            }}
-          >
+    <View layout={{ flex: 1 }} style={{ background: colors.surface }}>
+      <View
+        style={{ background: colors.primaryContainer }}
+        layout={{
+          paddingTop: insets.top + spacing.sm,
+          paddingHorizontal: spacing.pageMargin,
+          paddingBottom: compact ? spacing.sm : spacing.lg,
+          gap: spacing.sm,
+        }}
+      >
+        {!compact ? (
+          <View layout={{ flexDirection: 'row', alignItems: 'center' }}>
+            <SheetBackButton label="Atrás" onPress={back} />
             <Text
-              color={colors.onSurfaceVariant}
-              fontSize={typography.labelMd.fontSize}
-              lineHeight={typography.labelMd.lineHeight}
-              fontWeight={typography.labelMd.fontWeight}
+              {...typography.titleLg}
+              textAlign="center"
+              color={colors.onSurface}
+              layout={{ flex: 1 }}
             >
-              {`Paso ${step + 1} de 4`}
+              Primeros pasos
             </Text>
-            <Button title="Saltar por ahora" variant="ghost" size="sm" onPress={close} />
+            <View layout={{ width: 44 }} />
           </View>
-          <ProgressBar value={(step + 1) / 4} height={4} />
-          <Text
-            color={colors.onSurface}
-            fontSize={typography.headlineLg.fontSize}
-            lineHeight={typography.headlineLg.lineHeight}
-            fontWeight={typography.headlineLg.fontWeight}
-          >
-            {titles[step]}
-          </Text>
-          {!compact ? (
-            <Text
-              color={colors.onSurfaceVariant}
-              fontSize={typography.bodyMd.fontSize}
-              lineHeight={typography.bodyMd.lineHeight}
-            >
-              {subtitles[step]}
-            </Text>
-          ) : null}
-        </View>
-      </View>
-      <ScrollView layout={{ flex: 1, marginTop: spacing.sm }} showsVerticalScrollIndicator={false}>
-        <ScrollViewContent
+        ) : null}
+        <ProgressBar value={(step + 1) / 4} height={6} />
+        <View
           layout={{
-            paddingHorizontal: spacing.pageMargin,
-            paddingTop: compact ? 0 : spacing.sm,
-            paddingBottom: spacing.pageMargin,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: spacing.sm,
           }}
         >
-          <StepPage active={step === 0}>
-            <View layout={{ gap: compact ? spacing.sm : spacing.lg }}>
-              <View layout={{ gap: compact ? spacing.xs : spacing.sm }}>
-                <FormChapter title="Frecuencia" />
-                <SegmentedControl<PayFrequency>
-                  options={PAY_FREQUENCY_OPTIONS}
-                  value={payFrequency}
-                  onChange={changeFrequency}
-                  fullWidth
-                />
-                <FormChapter title="¿Qué día?" />
-                <SegmentedControl<PaydayChoice>
-                  options={
-                    payFrequency === 'monthly' ? MONTHLY_PAYDAY_OPTIONS : SEMIMONTHLY_PAYDAY_OPTIONS
-                  }
-                  value={paydayChoice}
-                  onChange={(value) => {
-                    setPaydayChoice(value)
-                    setError(null)
-                  }}
-                  fullWidth
-                />
-                {paydayChoice === 'custom' ? (
-                  <View layout={{ flexDirection: 'row', gap: spacing.md }}>
-                    <TextField
-                      label={payFrequency === 'monthly' ? 'Día del mes' : 'Día 1'}
-                      value={customDayOne}
-                      keyboardType="numeric"
-                      inputRef={dayOne}
-                      onChangeText={(v) => {
-                        setCustomDayOne(v)
-                        if (error?.field === 'days') setError(null)
-                      }}
-                      onBeforeTextChange={(edit) =>
-                        edit.proposedText.replace(/[^0-9]/g, '').slice(0, 2)
-                      }
-                      layout={{ flex: 1 }}
-                    />
-                    {payFrequency === 'semimonthly' ? (
+          <Text
+            color={colors.onSurfaceVariant}
+            fontSize={typography.labelMd.fontSize}
+            lineHeight={typography.labelMd.lineHeight}
+            fontWeight={typography.labelMd.fontWeight}
+          >
+            {`Paso ${step + 1} de 4`}
+          </Text>
+          <Button title="Saltar por ahora" variant="ghost" size="sm" onPress={close} />
+        </View>
+        <Text {...typography.headlineLg} color={colors.onSurface}>
+          {titles[step]}
+        </Text>
+        {!compact && step > 0 ? (
+          <Text
+            color={colors.onSurfaceVariant}
+            fontSize={typography.bodyMd.fontSize}
+            lineHeight={typography.bodyMd.lineHeight}
+          >
+            {subtitles[step]}
+          </Text>
+        ) : null}
+      </View>
+      <ScrollView
+        layout={{ flex: 1 }}
+        showsVerticalScrollIndicator={false}
+        contentInsetAdjustmentBehavior="never"
+      >
+        <ScrollViewContent layout={{ paddingBottom: spacing.pageMargin }}>
+          <ConnectedSurface backdropColor={colors.primaryContainer}>
+            <StepPage active={step === 0}>
+              <View layout={{ gap: compact ? spacing.sm : spacing.lg }}>
+                <View layout={{ gap: compact ? spacing.xs : spacing.sm }}>
+                  <FormChapter title="Frecuencia" />
+                  <SegmentedControl<PayFrequency>
+                    variant="tonal"
+                    options={PAY_FREQUENCY_OPTIONS}
+                    value={payFrequency}
+                    onChange={changeFrequency}
+                    fullWidth
+                  />
+                </View>
+                <View layout={{ gap: spacing.sm }}>
+                  <FormChapter
+                    title={payFrequency === 'monthly' ? 'Día de pago' : 'Días de pago'}
+                  />
+                  <SegmentedControl<PaydayChoice>
+                    variant="tonal"
+                    options={
+                      payFrequency === 'monthly'
+                        ? MONTHLY_PAYDAY_OPTIONS
+                        : SEMIMONTHLY_PAYDAY_OPTIONS
+                    }
+                    value={paydayChoice}
+                    onChange={(value) => {
+                      setPaydayChoice(value)
+                      setError(null)
+                    }}
+                    fullWidth
+                  />
+                  {paydayChoice === 'custom' ? (
+                    <View layout={{ flexDirection: 'row', gap: spacing.md }}>
                       <TextField
-                        label="Día 2"
-                        value={customDayTwo}
+                        label={payFrequency === 'monthly' ? 'Día del mes' : 'Día 1'}
+                        value={customDayOne}
                         keyboardType="numeric"
-                        inputRef={dayTwo}
+                        inputRef={dayOne}
                         onChangeText={(v) => {
-                          setCustomDayTwo(v)
+                          setCustomDayOne(v)
                           if (error?.field === 'days') setError(null)
                         }}
                         onBeforeTextChange={(edit) =>
@@ -357,173 +369,117 @@ export function OnboardingScreen() {
                         }
                         layout={{ flex: 1 }}
                       />
-                    ) : null}
-                  </View>
-                ) : null}
-                {error?.field === 'days' ? (
-                  <Text {...typography.bodySm} color={colors.error}>
-                    {error.message}
-                  </Text>
-                ) : null}
-              </View>
-
-              <FormChapter title="Montos" />
-              <MoneyInput
-                label="¿Cuánto tienes hoy?"
-                value={openingBalance}
-                {...field('income', setOpeningBalance)}
-                hint="El saldo real de tus cuentas en este momento."
-              />
-
-              <MoneyInput
-                label={
-                  payFrequency === 'monthly'
-                    ? '¿Cuánto te llega al mes?'
-                    : '¿Cuánto te llega en cada pago?'
-                }
-                value={salaryAmount}
-                {...field('salary', setSalaryAmount)}
-                hint={salaryHint}
-              />
-            </View>
-            {selectedPaydays.length === (payFrequency === 'monthly' ? 1 : 2) &&
-            error?.field !== 'days'
-              ? preview(
-                  salaryAmount > 0
-                    ? `${describePaymentDays(selectedPaydays)} · ${formatCOP(salaryAmount * selectedPaydays.length)} al mes`
-                    : describePaymentDays(selectedPaydays),
-                )
-              : null}
-          </StepPage>
-          <StepPage active={step === 1}>
-            <View layout={{ gap: spacing.md }}>
-              {FIXED_OPTIONS.map((item) => {
-                const state = fixed[item.id] ?? { enabled: false, amount: 0 }
-                return (
-                  <Card
-                    key={item.id}
-                    variant="surface"
-                    padding={spacing.lg}
-                    layout={{ gap: spacing.sm }}
-                  >
-                    <View
-                      layout={{
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: spacing.md,
-                      }}
-                    >
-                      <View layout={{ flex: 1, gap: spacing.xxs }}>
-                        <Text
-                          color={colors.onSurface}
-                          fontSize={typography.titleMd.fontSize}
-                          lineHeight={typography.titleMd.lineHeight}
-                          fontWeight={typography.titleMd.fontWeight}
-                        >
-                          {item.label}
-                        </Text>
-                        <Text
-                          color={colors.onSurfaceVariant}
-                          fontSize={typography.bodySm.fontSize}
-                          lineHeight={typography.bodySm.lineHeight}
-                        >
-                          {`Día ${item.day}`}
-                        </Text>
-                      </View>
-                      <ToggleSwitch
-                        value={state.enabled}
-                        onValueChange={(enabled) => {
-                          if (error?.field === item.id) setError(null)
-                          setFixed((prev) => ({ ...prev, [item.id]: { ...state, enabled } }))
-                        }}
-                        accessibilityLabel={`Incluir ${item.label}`}
-                      />
+                      {payFrequency === 'semimonthly' ? (
+                        <TextField
+                          label="Día 2"
+                          value={customDayTwo}
+                          keyboardType="numeric"
+                          inputRef={dayTwo}
+                          onChangeText={(v) => {
+                            setCustomDayTwo(v)
+                            if (error?.field === 'days') setError(null)
+                          }}
+                          onBeforeTextChange={(edit) =>
+                            edit.proposedText.replace(/[^0-9]/g, '').slice(0, 2)
+                          }
+                          layout={{ flex: 1 }}
+                        />
+                      ) : null}
                     </View>
-                    {state.enabled ? (
-                      <MoneyInput
-                        label={`¿Cuánto pagas de ${item.label.toLowerCase()}?`}
-                        value={state.amount}
-                        {...field(item.id, (amount) =>
-                          setFixed((prev) => ({ ...prev, [item.id]: { ...state, amount } })),
-                        )}
-                      />
-                    ) : null}
-                  </Card>
-                )
-              })}
-            </View>
-            {preview(
-              `Pagos fijos al mes · ${formatCOP(selectedFixed.reduce((sum, item) => sum + (fixed[item.id]?.amount ?? 0), 0))}`,
-            )}
-          </StepPage>
-          <StepPage active={step === 2}>
-            <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.md }}>
-              <View
-                layout={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: spacing.md,
-                }}
-              >
-                <Text
-                  color={colors.onSurface}
-                  fontSize={typography.titleMd.fontSize}
-                  lineHeight={typography.titleMd.lineHeight}
-                  fontWeight={typography.titleMd.fontWeight}
-                  layout={{ flex: 1 }}
-                >
-                  ¿Tienes una deuda?
-                </Text>
-                <ToggleSwitch
-                  value={hasDebt}
-                  onValueChange={(v) => {
-                    setHasDebt(v)
-                    setError(null)
-                  }}
-                  accessibilityLabel="Incluir una deuda"
+                  ) : null}
+                  {error?.field === 'days' ? (
+                    <Text {...typography.bodySm} color={colors.error}>
+                      {error.message}
+                    </Text>
+                  ) : null}
+                </View>
+
+                <MoneyInput
+                  label="¿Cuánto tienes hoy?"
+                  value={openingBalance}
+                  {...field('income', setOpeningBalance)}
+                />
+
+                <MoneyInput
+                  label={
+                    payFrequency === 'monthly'
+                      ? '¿Cuánto te llega al mes?'
+                      : '¿Cuánto te llega en cada pago?'
+                  }
+                  value={salaryAmount}
+                  {...field('salary', setSalaryAmount)}
+                  hint={salaryHint}
                 />
               </View>
-              {hasDebt ? (
-                <View layout={{ gap: spacing.md }}>
-                  <TextField
-                    label="¿Con quién o cuál?"
-                    value={debtName}
-                    onChangeText={setDebtName}
-                    placeholder="Ej. Tarjeta, moto, un amigo"
-                  />
-                  <MoneyInput
-                    label="¿Cuánto debes?"
-                    value={debtBalance}
-                    {...field('balance', setDebtBalance)}
-                  />
-                  <MoneyInput
-                    label="¿Cuánto pagas al mes?"
-                    value={debtPayment}
-                    {...field('payment', setDebtPayment)}
-                    hint="La cuota mínima o lo que abonas normalmente."
-                  />
-                </View>
-              ) : (
-                <Text
-                  color={colors.onSurfaceVariant}
-                  fontSize={typography.bodySm.fontSize}
-                  lineHeight={typography.bodySm.lineHeight}
-                >
-                  Si no tienes deudas, sigue. Puedes agregarlas después en Plan.
-                </Text>
+              {selectedPaydays.length === (payFrequency === 'monthly' ? 1 : 2) &&
+              error?.field !== 'days'
+                ? preview(
+                    salaryAmount > 0
+                      ? `${describePaymentDays(selectedPaydays)} · ${formatCOP(salaryAmount * selectedPaydays.length)} al mes`
+                      : describePaymentDays(selectedPaydays),
+                  )
+                : null}
+            </StepPage>
+            <StepPage active={step === 1}>
+              <View layout={{ gap: spacing.md }}>
+                {FIXED_OPTIONS.map((item) => {
+                  const state = fixed[item.id] ?? { enabled: false, amount: 0 }
+                  return (
+                    <View key={item.id} layout={{ gap: spacing.sm, paddingVertical: spacing.xs }}>
+                      <View
+                        layout={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: spacing.md,
+                        }}
+                      >
+                        <IconTile icon={movementIcon(item.label, item.category, 'out')} />
+                        <View layout={{ flex: 1, gap: spacing.xxs }}>
+                          <Text
+                            color={colors.onSurface}
+                            fontSize={typography.titleMd.fontSize}
+                            lineHeight={typography.titleMd.lineHeight}
+                            fontWeight={typography.titleMd.fontWeight}
+                          >
+                            {item.label}
+                          </Text>
+                          <Text
+                            color={colors.onSurfaceVariant}
+                            fontSize={typography.bodySm.fontSize}
+                            lineHeight={typography.bodySm.lineHeight}
+                          >
+                            {`Día ${item.day}`}
+                          </Text>
+                        </View>
+                        <ToggleSwitch
+                          value={state.enabled}
+                          onValueChange={(enabled) => {
+                            if (error?.field === item.id) setError(null)
+                            setFixed((prev) => ({ ...prev, [item.id]: { ...state, enabled } }))
+                          }}
+                          accessibilityLabel={`Incluir ${item.label}`}
+                        />
+                      </View>
+                      {state.enabled ? (
+                        <MoneyInput
+                          label={`¿Cuánto pagas de ${item.label.toLowerCase()}?`}
+                          value={state.amount}
+                          {...field(item.id, (amount) =>
+                            setFixed((prev) => ({ ...prev, [item.id]: { ...state, amount } })),
+                          )}
+                        />
+                      ) : null}
+                    </View>
+                  )
+                })}
+              </View>
+              {preview(
+                `Pagos fijos al mes · ${formatCOP(selectedFixed.reduce((sum, item) => sum + (fixed[item.id]?.amount ?? 0), 0))}`,
               )}
-            </Card>
-            {hasDebt && debtBalance > 0
-              ? preview(
-                  `Debes ${formatCOP(debtBalance)} y pagarás ${formatCOP(debtPayment)} al mes.`,
-                )
-              : null}
-          </StepPage>
-          <StepPage active={step === 3}>
-            <View layout={{ gap: spacing.md }}>
-              <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.md }}>
+            </StepPage>
+            <StepPage active={step === 2}>
+              <View layout={{ gap: spacing.md }}>
                 <View
                   layout={{
                     flexDirection: 'row',
@@ -539,29 +495,35 @@ export function OnboardingScreen() {
                     fontWeight={typography.titleMd.fontWeight}
                     layout={{ flex: 1 }}
                   >
-                    ¿Quieres crear una meta?
+                    ¿Tienes una deuda?
                   </Text>
                   <ToggleSwitch
-                    value={hasGoal}
+                    value={hasDebt}
                     onValueChange={(v) => {
-                      setHasGoal(v)
+                      setHasDebt(v)
                       setError(null)
                     }}
-                    accessibilityLabel="Incluir una meta"
+                    accessibilityLabel="Incluir una deuda"
                   />
                 </View>
-                {hasGoal ? (
+                {hasDebt ? (
                   <View layout={{ gap: spacing.md }}>
                     <TextField
-                      label="¿Para qué estás ahorrando?"
-                      value={goalTitle}
-                      onChangeText={setGoalTitle}
-                      placeholder="Ej. Moto, viaje, fondo de emergencia"
+                      label="¿Con quién o cuál?"
+                      value={debtName}
+                      onChangeText={setDebtName}
+                      placeholder="Ej. Tarjeta, moto, un amigo"
                     />
                     <MoneyInput
-                      label="¿Cuánto necesitas?"
-                      value={goalAmount}
-                      {...field('goal', setGoalAmount)}
+                      label="¿Cuánto debes?"
+                      value={debtBalance}
+                      {...field('balance', setDebtBalance)}
+                    />
+                    <MoneyInput
+                      label="¿Cuánto pagas al mes?"
+                      value={debtPayment}
+                      {...field('payment', setDebtPayment)}
+                      hint="La cuota mínima o lo que abonas normalmente."
                     />
                   </View>
                 ) : (
@@ -570,39 +532,99 @@ export function OnboardingScreen() {
                     fontSize={typography.bodySm.fontSize}
                     lineHeight={typography.bodySm.lineHeight}
                   >
-                    Sin meta también funciona. Puedes crearla cuando quieras.
+                    Si no tienes deudas, sigue. Puedes agregarlas después en Plan.
                   </Text>
                 )}
-              </Card>
+              </View>
+              {hasDebt && debtBalance > 0
+                ? preview(
+                    `Debes ${formatCOP(debtBalance)} y pagarás ${formatCOP(debtPayment)} al mes.`,
+                  )
+                : null}
+            </StepPage>
+            <StepPage active={step === 3}>
+              <View layout={{ gap: spacing.md }}>
+                <View layout={{ gap: spacing.md }}>
+                  <View
+                    layout={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: spacing.md,
+                    }}
+                  >
+                    <Text
+                      color={colors.onSurface}
+                      fontSize={typography.titleMd.fontSize}
+                      lineHeight={typography.titleMd.lineHeight}
+                      fontWeight={typography.titleMd.fontWeight}
+                      layout={{ flex: 1 }}
+                    >
+                      ¿Quieres crear una meta?
+                    </Text>
+                    <ToggleSwitch
+                      value={hasGoal}
+                      onValueChange={(v) => {
+                        setHasGoal(v)
+                        setError(null)
+                      }}
+                      accessibilityLabel="Incluir una meta"
+                    />
+                  </View>
+                  {hasGoal ? (
+                    <View layout={{ gap: spacing.md }}>
+                      <TextField
+                        label="¿Para qué estás ahorrando?"
+                        value={goalTitle}
+                        onChangeText={setGoalTitle}
+                        placeholder="Ej. Moto, viaje, fondo de emergencia"
+                      />
+                      <MoneyInput
+                        label="¿Cuánto necesitas?"
+                        value={goalAmount}
+                        {...field('goal', setGoalAmount)}
+                      />
+                    </View>
+                  ) : (
+                    <Text
+                      color={colors.onSurfaceVariant}
+                      fontSize={typography.bodySm.fontSize}
+                      lineHeight={typography.bodySm.lineHeight}
+                    >
+                      Sin meta también funciona. Puedes crearla cuando quieras.
+                    </Text>
+                  )}
+                </View>
 
-              <Card variant="low" padding={spacing.lg} layout={{ gap: spacing.xs }}>
-                <Text
-                  color={colors.onSurface}
-                  fontSize={typography.titleMd.fontSize}
-                  lineHeight={typography.titleMd.lineHeight}
-                  fontWeight={typography.titleMd.fontWeight}
-                >
-                  Vas a crear
-                </Text>
-                <Text
-                  color={colors.onSurfaceVariant}
-                  fontSize={typography.bodySm.fontSize}
-                  lineHeight={typography.bodySm.lineHeight}
-                >
-                  {[
-                    salaryAmount > 0 ? 'tu salario' : null,
-                    selectedFixed.length > 0
-                      ? `${selectedFixed.length} pago${selectedFixed.length === 1 ? '' : 's'} fijo${selectedFixed.length === 1 ? '' : 's'}`
-                      : null,
-                    hasDebt && debtBalance > 0 ? 'tu deuda' : null,
-                    hasGoal && goalAmount > 0 ? 'tu meta' : null,
-                  ]
-                    .filter((part) => part !== null)
-                    .join(' · ') || 'solo tu saldo inicial'}
-                </Text>
-              </Card>
-            </View>
-          </StepPage>
+                <Card variant="low" padding={spacing.lg} layout={{ gap: spacing.xs }}>
+                  <Text
+                    color={colors.onSurface}
+                    fontSize={typography.titleMd.fontSize}
+                    lineHeight={typography.titleMd.lineHeight}
+                    fontWeight={typography.titleMd.fontWeight}
+                  >
+                    Vas a crear
+                  </Text>
+                  <Text
+                    color={colors.onSurfaceVariant}
+                    fontSize={typography.bodySm.fontSize}
+                    lineHeight={typography.bodySm.lineHeight}
+                  >
+                    {[
+                      salaryAmount > 0 ? 'tu salario' : null,
+                      selectedFixed.length > 0
+                        ? `${selectedFixed.length} pago${selectedFixed.length === 1 ? '' : 's'} fijo${selectedFixed.length === 1 ? '' : 's'}`
+                        : null,
+                      hasDebt && debtBalance > 0 ? 'tu deuda' : null,
+                      hasGoal && goalAmount > 0 ? 'tu meta' : null,
+                    ]
+                      .filter((part) => part !== null)
+                      .join(' · ') || 'solo tu saldo inicial'}
+                  </Text>
+                </Card>
+              </View>
+            </StepPage>
+          </ConnectedSurface>
         </ScrollViewContent>
       </ScrollView>
       <View
@@ -619,6 +641,13 @@ export function OnboardingScreen() {
             <Button
               title={step === 3 ? 'Empezar' : 'Siguiente'}
               variant="primary"
+              leftIcon={
+                <Icon
+                  name={step === 3 ? 'check' : 'arrowRight'}
+                  layout={{ width: 20, height: 20 }}
+                  style={{ tintColor: colors.onPrimary }}
+                />
+              }
               layout={{ flex: 1 }}
               onPress={next}
             />

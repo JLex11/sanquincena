@@ -1,6 +1,6 @@
 import { Text, View, type ViewRef } from 'nitro-ui-renderer'
 import { useRef } from 'react'
-import { Badge, Button, Card } from '../../../../components/ui'
+import { Badge, Button } from '../../../../components/ui'
 import { useAccessibility } from '../../../../components/ui/useAccessibility'
 import type { ChatAnswer } from '../../../../domain/chat/query/types'
 import { formatCOP } from '../../../../domain/format'
@@ -48,17 +48,15 @@ export function ComparisonAnswer({ answer, onSuggestion, onOpenFilter }: Compari
   )
 
   return (
-    <Card variant="surface" layout={{ gap: spacing.md }}>
+    <View layout={{ gap: spacing.md }}>
       <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
         <Text
-          color={colors.primary}
-          fontSize={typography.labelMd.fontSize}
-          lineHeight={typography.labelMd.lineHeight}
-          fontWeight={typography.labelMd.fontWeight}
+          color={colors.onSurface}
+          {...typography.titleLg}
           numberOfLines={2}
           layout={{ flexShrink: 1 }}
         >
-          {`${answer.overline} · ${answer.title}`.toUpperCase()}
+          {`${answer.overline} · ${answer.title}`}
         </Text>
         <ScopeBadge scope={answer.scope} />
       </View>
@@ -157,6 +155,6 @@ export function ComparisonAnswer({ answer, onSuggestion, onOpenFilter }: Compari
           />
         ) : null}
       </View>
-    </Card>
+    </View>
   )
 }

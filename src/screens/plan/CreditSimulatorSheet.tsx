@@ -3,9 +3,7 @@ import { Text, View } from 'nitro-ui-renderer'
 import { useMemo, useState } from 'react'
 import { MoneyInput } from '../../components/MoneyInput'
 import {
-  Badge,
   Button,
-  Card,
   SegmentedControl,
   type SegmentedOption,
   SheetFormLayout,
@@ -49,119 +47,51 @@ function parseRatePercent(text: string): number | null {
   return parsed / 100
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
-  const { colors, fonts, spacing, typography } = useTheme()
+import { PlanAmount, PlanLine } from '../../components/ui/PlanSummary'
+
+function OfferFields({
+  slot,
+  name,
+  rate,
+  onName,
+  onRate,
+}: {
+  slot: string
+  name: string
+  rate: string
+  onName: (s: string) => void
+  onRate: (s: string) => void
+}) {
+  const { colors, spacing, typography } = useTheme()
   return (
-    <View
-      layout={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: spacing.sm,
-      }}
-    >
-      <Text color={colors.onSurfaceVariant} {...typography.bodySm} layout={{ flexShrink: 1 }}>
-        {label}
+    <View layout={{ gap: spacing.sm }}>
+      <Text {...typography.titleMd} color={colors.onSurface}>
+        Oferta {slot}
       </Text>
-      <Text
-        color={colors.onSurface}
-        font={fonts.tabularBold}
-        fontSize={typography.titleMd.fontSize}
-        lineHeight={typography.titleMd.lineHeight}
-      >
-        {value}
-      </Text>
+      <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+        <TextField
+          layout={{ flex: 1 }}
+          label="Nombre"
+          placeholder="Ej. Banco"
+          value={name}
+          accessibilityLabel={`Nombre oferta ${slot}`}
+          onChangeText={onName}
+        />
+        <TextField
+          layout={{ flex: 1 }}
+          label="Tasa E.A."
+          suffix="%"
+          keyboardType="decimal"
+          value={rate}
+          accessibilityLabel={`Tasa efectiva anual oferta ${slot}`}
+          onBeforeTextChange={(edit) => sanitizeDecimalInput(edit.text, edit.proposedText)}
+          onChangeText={onRate}
+          error={rate.trim() && parseRatePercent(rate) === null ? 'Entre 0 y 1000 %' : undefined}
+        />
+      </View>
     </View>
   )
 }
-
-function OfferCard({
-  title,
-  name,
-  rateText,
-  onChangeName,
-  onChangeRate,
-  result,
-  isCheapest,
-  analysisEnabled,
-}: {
-  title: string
-  name: string
-  rateText: string
-  onChangeName: (value: string) => void
-  onChangeRate: (value: string) => void
-  result: CreditOfferResult | undefined
-  isCheapest: boolean
-  analysisEnabled: boolean
-}) {
-  const { colors, spacing, typography } = useTheme()
-  const rateInvalid = rateText.trim() !== '' && parseRatePercent(rateText) === null
-  const rateMissing = rateText.trim() === ''
-
-  return (
-    <Card variant="low" padding={spacing.lg} layout={{ gap: spacing.md }}>
-      <View
-        layout={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: spacing.sm,
-        }}
-      >
-        <Text
-          color={colors.onSurface}
-          fontSize={typography.titleMd.fontSize}
-          lineHeight={typography.titleMd.lineHeight}
-          fontWeight={typography.titleMd.fontWeight}
-          numberOfLines={1}
-          layout={{ flexShrink: 1 }}
-        >
-          {title}
-        </Text>
-        {isCheapest ? <Badge label="Más barata" tone="primary" size="sm" /> : null}
-      </View>
-
-      <TextField
-        label="Nombre"
-        value={name}
-        placeholder="Ej. Banco"
-        accessibilityLabel={`Nombre de la ${title.toLowerCase()}`}
-        onChangeText={onChangeName}
-      />
-
-      <TextField
-        label="Tasa efectiva anual"
-        value={rateText}
-        placeholder="Ej. 26,8"
-        keyboardType="decimal"
-        suffix="% E.A."
-        accessibilityLabel={`Tasa efectiva anual de la ${title.toLowerCase()}`}
-        onBeforeTextChange={(edit) => sanitizeDecimalInput(edit.text, edit.proposedText)}
-        onChangeText={onChangeRate}
-        error={rateInvalid ? 'Ingresa una tasa entre 0 y 1000% E.A.' : undefined}
-      />
-
-      {analysisEnabled && result !== undefined ? (
-        <View layout={{ gap: spacing.xs }}>
-          <Stat label="Cuota mensual" value={formatCOP(result.monthlyPayment)} />
-          <Stat label="Total a pagar" value={formatCOP(result.totalPaid)} />
-          <Stat label="Intereses" value={formatCOP(result.totalInterest)} />
-        </View>
-      ) : !analysisEnabled || rateMissing ? (
-        <Text
-          color={colors.onSurfaceVariant}
-          fontSize={typography.bodySm.fontSize}
-          lineHeight={typography.bodySm.lineHeight}
-        >
-          {analysisEnabled
-            ? 'Ingresa la tasa E.A. para ver la cuota de esta oferta.'
-            : 'Escribe el monto para ver la cuota.'}
-        </Text>
-      ) : null}
-    </Card>
-  )
-}
-
 export function CreditSimulatorSheet() {
   const navigation =
     useNavigation<StackNavigationProp<PlanStackParamList, 'CreditSimulatorSheet'>>()
@@ -225,116 +155,146 @@ export function CreditSimulatorSheet() {
     })
   }
 
+  const [editTerm, setEditTerm] = useState(false)
+  const [editing, setEditing] = useState(true)
+  const a = resultFor('a')
+  const b = resultFor('b')
+  const rows = [
+    ['Condiciones', nameA.trim() || 'Oferta A', nameB.trim() || 'Oferta B'],
+    ['Tasa E.A.', rateA !== null ? `${rateTextA} %` : '—', rateB !== null ? `${rateTextB} %` : '—'],
+    ['Cuota mensual', a ? formatCOP(a.monthlyPayment) : '—', b ? formatCOP(b.monthlyPayment) : '—'],
+    ['Intereses', a ? formatCOP(a.totalInterest) : '—', b ? formatCOP(b.totalInterest) : '—'],
+    ['Total', a ? formatCOP(a.totalPaid) : '—', b ? formatCOP(b.totalPaid) : '—'],
+  ] as const
+  const winner = canUseCheapest && comparison.savings > 0 ? cheapestSlot : null
   return (
     <SheetFormLayout
       title="Simular crédito"
-      subtitle="Compara dos ofertas y mira cuánto pagarías al mes."
       onClose={() => navigation.goBack()}
       footer={
-        <View layout={{ gap: spacing.sm }}>
-          {!canUseCheapest ? (
-            <Text
-              color={colors.onSurfaceVariant}
-              fontSize={typography.bodySm.fontSize}
-              lineHeight={typography.bodySm.lineHeight}
-            >
-              {analysisEnabled
-                ? 'Ingresa una tasa E.A. válida en al menos una oferta.'
-                : 'Ingresa cuánto necesitas.'}
-            </Text>
-          ) : null}
-          <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
-            <Button title="Cerrar" variant="secondary" onPress={() => navigation.goBack()} />
-            <Button
-              layout={{ flex: 1, paddingHorizontal: spacing.sm }}
-              title={
-                comparison.savings > 0
-                  ? 'Usar oferta más barata'
-                  : cheapestSlot === 'b'
-                    ? 'Usar oferta B'
-                    : cheapestSlot === 'a'
-                      ? 'Usar oferta A'
-                      : 'Usar oferta'
-              }
-              variant="primary"
-              disabled={!canUseCheapest}
-              onPress={handleUseCheapest}
-            />
-          </View>
-        </View>
+        <Button
+          fullWidth
+          title={
+            cheapestSlot === 'b'
+              ? 'Elegir oferta B'
+              : cheapestSlot === 'a'
+                ? 'Elegir oferta A'
+                : 'Elegir oferta'
+          }
+          disabled={!canUseCheapest}
+          onPress={handleUseCheapest}
+        />
       }
     >
-      <View layout={{ gap: spacing.lg }}>
-        <MoneyInput
-          label="¿Cuánto necesitas? *"
-          value={principal}
-          onChangeValue={setPrincipal}
-          hint="El monto que te prestarían, en pesos."
+      <PlanAmount
+        label={
+          winner
+            ? `Ahorrarías con la oferta ${winner.toUpperCase()}`
+            : canUseCheapest
+              ? 'Cuota mensual'
+              : 'Ahorro estimado'
+        }
+        value={
+          winner
+            ? formatCOP(comparison.savings)
+            : canUseCheapest
+              ? formatCOP(cheapestResult.monthlyPayment)
+              : '—'
+        }
+        hint={
+          canUseCheapest
+            ? a && b && !winner
+              ? 'Las dos ofertas cuestan lo mismo.'
+              : undefined
+            : 'Ingresa el monto y las tasas para comparar.'
+        }
+      />
+      <View layout={{ gap: spacing.sm }}>
+        <MoneyInput label="¿Cuánto necesitas?" value={principal} onChangeValue={setPrincipal} />
+        <PlanLine
+          title="Plazo"
+          icon="calendar"
+          value={`${termMonths} meses`}
+          onPress={() => setEditTerm(!editTerm)}
+          expanded={editTerm}
         />
-
-        <View layout={{ gap: spacing.sm }}>
-          <Text
-            color={colors.onSurfaceVariant}
-            fontSize={typography.labelMd.fontSize}
-            lineHeight={typography.labelMd.lineHeight}
-            fontWeight={typography.labelMd.fontWeight}
-          >
-            Plazo en meses
-          </Text>
-          <SegmentedControl<TermOption>
+        {editTerm ? (
+          <SegmentedControl
+            fullWidth
+            variant="inset"
             options={TERM_OPTIONS}
             value={termMonths}
-            onChange={setTermMonths}
-            fullWidth
+            onChange={(v) => {
+              setTermMonths(v)
+              setEditTerm(false)
+            }}
           />
-        </View>
-
-        <OfferCard
-          title="Oferta A"
-          name={nameA}
-          rateText={rateTextA}
-          onChangeName={setNameA}
-          onChangeRate={setRateTextA}
-          result={resultFor('a')}
-          isCheapest={comparison.savings > 0 && cheapestSlot === 'a'}
-          analysisEnabled={analysisEnabled}
-        />
-
-        <OfferCard
-          title="Oferta B"
-          name={nameB}
-          rateText={rateTextB}
-          onChangeName={setNameB}
-          onChangeRate={setRateTextB}
-          result={resultFor('b')}
-          isCheapest={comparison.savings > 0 && cheapestSlot === 'b'}
-          analysisEnabled={analysisEnabled}
-        />
-
-        {analysisEnabled && comparison.savings > 0 ? (
-          <Card variant="surface" padding={spacing.md}>
-            <Text
-              color={colors.primary}
-              fontSize={typography.titleMd.fontSize}
-              lineHeight={typography.titleMd.lineHeight}
-              fontWeight={typography.titleMd.fontWeight}
-            >
-              {`Ahorras ${formatCOP(comparison.savings)} frente a la otra oferta.`}
-            </Text>
-          </Card>
-        ) : analysisEnabled && comparison.offers.length === 2 ? (
-          <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
-            Las dos ofertas cuestan lo mismo.
-          </Text>
         ) : null}
-
-        <Text
-          color={colors.onSurfaceVariant}
-          fontSize={typography.bodySm.fontSize}
-          lineHeight={typography.bodySm.lineHeight}
-        >
-          La simulación usa cuota fija y no mueve tu dinero. Al elegir una oferta se abre el
-          formulario de deuda. Solo se registra cuando la guardas.
+        <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+        {canUseCheapest
+          ? rows.map(([label, valueA, valueB]) => (
+              <View key={label}>
+                {label === 'Total' ? (
+                  <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+                ) : null}
+                <View
+                  layout={{
+                    flexDirection: 'row',
+                    minHeight: 40,
+                    alignItems: 'center',
+                    gap: spacing.xs,
+                  }}
+                >
+                  <Text {...typography.bodySm} color={colors.onSurfaceVariant} layout={{ flex: 1 }}>
+                    {label}
+                  </Text>
+                  <Text
+                    {...typography.labelMd}
+                    color={winner === 'a' ? colors.primary : colors.onSurface}
+                    textAlign="end"
+                    layout={{ flex: 1 }}
+                  >
+                    {valueA}
+                  </Text>
+                  <Text
+                    {...typography.labelMd}
+                    color={winner === 'b' ? colors.primary : colors.onSurface}
+                    textAlign="end"
+                    layout={{ flex: 1 }}
+                  >
+                    {valueB}
+                  </Text>
+                </View>
+              </View>
+            ))
+          : null}
+        <PlanLine
+          icon="edit"
+          title={editing ? 'Ocultar ofertas' : 'Editar ofertas'}
+          onPress={() => setEditing(!editing)}
+          expanded={editing}
+        />
+        {editing ? (
+          <>
+            <OfferFields
+              slot="A"
+              name={nameA}
+              rate={rateTextA}
+              onName={setNameA}
+              onRate={setRateTextA}
+            />
+            <OfferFields
+              slot="B"
+              name={nameB}
+              rate={rateTextB}
+              onName={setNameB}
+              onRate={setRateTextB}
+            />
+          </>
+        ) : null}
+        <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+          La simulación usa cuota fija. Al elegir una oferta se abre el formulario de deuda. Solo se
+          registra cuando la guardas.
         </Text>
       </View>
     </SheetFormLayout>

@@ -50,6 +50,7 @@ export interface ChartScrubReadout {
 }
 
 export interface ProjectionChartProps {
+  backdropColor?: string
   scenarioOverlay?: ScenarioOverlay
   points: readonly DailyProjectionPoint[]
   simulatedPoints?: readonly DailyProjectionPoint[] | null
@@ -226,6 +227,7 @@ function useContainerHostWidth(): number {
 }
 
 export const ProjectionChart = memo(function ProjectionChart({
+  backdropColor,
   points,
   simulatedPoints = null,
   liquidityFloor: requestedFloor,
@@ -760,7 +762,9 @@ export const ProjectionChart = memo(function ProjectionChart({
               y={0}
               width={chartWidth}
               height={chartHeight}
-              color={scenarioOverlay ? colors.surfaceContainerLowest : colors.surface}
+              color={
+                backdropColor ?? (scenarioOverlay ? colors.surfaceContainerLowest : colors.surface)
+              }
             />
             {geometry.gridYs.map((gy) => (
               <Path
@@ -769,7 +773,7 @@ export const ProjectionChart = memo(function ProjectionChart({
                 style="stroke"
                 strokeWidth={1}
                 color={colors.outlineVariant}
-                opacity={0.7}
+                opacity={backdropColor ? 0.25 : 0.7}
               />
             ))}
           </Group>

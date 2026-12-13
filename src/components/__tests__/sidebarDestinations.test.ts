@@ -2,7 +2,9 @@ import { describe, expect, test } from 'bun:test'
 import {
   SIDEBAR_DESTINATIONS,
   SIDEBAR_GESTURE_ROUTES,
+  SIDEBAR_GROUPS,
   SIDEBAR_PAGE_DESTINATIONS,
+  SIDEBAR_PROFILE,
   SIDEBAR_TAB_DESTINATIONS,
   tabForRoute,
 } from '../../navigation/sidebarDestinations'
@@ -13,16 +15,16 @@ describe('sidebar destinations', () => {
     expect(new Set(ids).size).toBe(ids.length)
   })
 
-  test('tab destinations cover the three tabs exactly once', () => {
+  test('tab destinations cover the four tabs exactly once in bar order', () => {
     const tabs = SIDEBAR_TAB_DESTINATIONS.map((destination) =>
       destination.target.kind === 'tab' ? destination.target.tab : null,
     )
-    expect(tabs.sort()).toEqual(['HoyTab', 'PlanTab', 'PlataTab'])
+    expect(tabs).toEqual(['HoyTab', 'PlanTab', 'PlataTab', 'AsistenteTab'])
   })
 
   test('page destinations point at real screens', () => {
-    const planScreens = ['LineaTemporalHome', 'DeudasHome', 'MetasHome']
-    const rootRoutes = ['Prestaciones', 'Comprobantes', 'Asistente']
+    const planScreens = ['LineaTemporalHome', 'DeudasHome', 'MetasHome', 'MiMotoHome']
+    const rootRoutes = ['Prestaciones', 'Comprobantes', 'BandejaSheet']
     for (const destination of SIDEBAR_PAGE_DESTINATIONS) {
       if (destination.target.kind === 'nested') {
         expect(destination.target.tab).toBe('PlanTab')
@@ -33,6 +35,14 @@ describe('sidebar destinations', () => {
         throw new Error(`unexpected page target: ${destination.id}`)
       }
     }
+  })
+
+  test('groups shortcuts without repeating tab roots', () => {
+    expect(SIDEBAR_PROFILE.target).toEqual({ kind: 'root', route: 'PerfilConfig' })
+    expect(SIDEBAR_GROUPS.map((group) => group.destinations.map((row) => row.id))).toEqual([
+      ['timeline', 'debts', 'goals'],
+      ['inbox', 'receipts', 'moto', 'payroll'],
+    ])
   })
 
   test('every destination declares the route that highlights it', () => {
@@ -50,7 +60,9 @@ describe('tabForRoute', () => {
     expect(tabForRoute('LineaTemporalHome')).toBe('PlanTab')
     expect(tabForRoute('DeudasHome')).toBe('PlanTab')
     expect(tabForRoute('MetasHome')).toBe('PlanTab')
+    expect(tabForRoute('MiMotoHome')).toBe('PlanTab')
     expect(tabForRoute('MovimientosHome')).toBe('PlataTab')
+    expect(tabForRoute('Asistente')).toBe('AsistenteTab')
     expect(tabForRoute('Comprobantes')).toBe('PlataTab')
   })
 
@@ -62,17 +74,9 @@ describe('tabForRoute', () => {
 })
 
 describe('SIDEBAR_GESTURE_ROUTES', () => {
-  test('arms the gesture only on FloatingHeader screens', () => {
-    expect(SIDEBAR_GESTURE_ROUTES).toEqual([
-      'HoyHome',
-      'PlanHome',
-      'MovimientosHome',
-      'LineaTemporalHome',
-      'DeudasHome',
-      'MetasHome',
-    ])
+  test('arms the gesture only on the four root screens', () => {
+    expect(SIDEBAR_GESTURE_ROUTES).toEqual(['HoyHome', 'PlanHome', 'MovimientosHome', 'Asistente'])
     // Root-stack pages render without the sidebar button: no gesture there.
-    expect(SIDEBAR_GESTURE_ROUTES).not.toContain('Asistente')
     expect(SIDEBAR_GESTURE_ROUTES).not.toContain('Prestaciones')
     expect(SIDEBAR_GESTURE_ROUTES).not.toContain('Comprobantes')
   })

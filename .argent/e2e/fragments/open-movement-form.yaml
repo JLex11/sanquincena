@@ -4,7 +4,7 @@ requires:
 executionPrerequisite: App abierta en una tab principal con el FAB visible
 steps:
   - tap: { id: 'com.sanquincena:id/quick-add-fab' }
-  - await: { visible: { text: 'Registrar gasto o ingreso' } }
+  - await: { visible: { id: 'com.sanquincena:id/quick-add-movement' } }
   - tap: { id: 'com.sanquincena:id/quick-add-movement' }
   - await: { visible: { text: '¿Qué vas a registrar?' } }
   - tap: { text: 'Otro movimiento' }

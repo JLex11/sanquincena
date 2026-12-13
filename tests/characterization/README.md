@@ -1,5 +1,7 @@
 # Pruebas de caracterización (red de seguridad)
 
+> **Origen inferido en transferencias:** en el caso `acentos`, «transferí 500 mil al bolsillo remunerado» solo especifica el destino. Tanto `parse` como `interpret.parsed` exponen `handoff.fromAssumed: true` al proponer la cuenta operativa. Se verificaron ambas diferencias contra una copia limpia de `2c1b4a6`.
+
 > **Re-baseline de chat (query lane):** el golden `chat.json` se regeneró desde el repo para el nuevo contrato de consultas: `movementKind` ya no se adjunta a kinds que no lo consumen (debts, balance, yields…; un verbo de gasto como «debo» no debe filtrarse a esas specs) y un registro con fecha futura explícita («anota arriendo… el 5 de enero») ya no promueve el candidato `mark_paid` contra la ocurrencia futura de la regla. `baseline.test.ts` lo excluye, igual que `receipt.json` y `storage.json`.
 
 > **Re-baseline de receipts (perfiles de banco):** los perfiles Nequi, Nu, Daviplata,

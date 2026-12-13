@@ -4,6 +4,8 @@ Before exploring the codebase, load the `sanquincena-project-map` skill (`.agent
 
 For any UI work, start at the design-system index (`.agents/design-system.md`) and read only the subdoc for your area (`design-system/01–05`); its migration to motion lives in `.agents/motion.md`.
 
+For new or redesigned UI, identify the user's main decision and primary action before choosing components. Follow Mi moto for continuous screen layouts and Simulaciones for interactive sheets (design system 04, sections 4 and 10). Group related rows with alignment, spacing and typography first. Reserve cards for independent units. Give icons, rounded surfaces and semantic colors a clear role. Check the composition in both themes, including long COP amounts and relevant empty or urgent states. Treat feature-local examples as references and verify shared exports before importing them.
+
 ## Orchestration gate
 
 Before non-trivial work, decide how to split it:

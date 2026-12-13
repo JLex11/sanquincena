@@ -1,6 +1,7 @@
 import { Text, View, type ViewRef } from 'nitro-ui-renderer'
 import { memo, useCallback, useMemo, useRef, useState } from 'react'
-import { Badge, Button, Card } from '../../../../components/ui'
+import { Badge, Button } from '../../../../components/ui'
+import { IconTile, movementIcon } from '../../../../components/ui/TabSurface'
 import { useAccessibility } from '../../../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../../../components/ui/usePressFeedback'
 import type { AnswerEvent, AnswerFilter, ChatAnswer } from '../../../../domain/chat/query/types'
@@ -17,7 +18,7 @@ import {
   eventStatusLabel,
   scopeLabel,
 } from './answerLabels'
-import { AnswerDivider, ScopeBadge } from './answerParts'
+import { AnswerAmount, AnswerDivider, ScopeBadge } from './answerParts'
 import type { AnswerFilterHandler, AnswerHandlers, AnswerMarkPaidHandler } from './types'
 
 type EventsAnswerData = Extract<ChatAnswer, { kind: 'events' }>
@@ -101,17 +102,23 @@ const EventRow = memo(function EventRow({
       {/* El gesto de abrir el filtro vive solo en el área de texto: si cubre
           toda la fila, gana sobre el botón «Marcar pagado» anidado y pagar
           navega al filtro en vez de pagar. */}
-      <View gestureRecognizers={gestureRecognizers} layout={{ flex: 1, gap: spacing.xxs }}>
-        <Text
-          color={colors.onSurfaceVariant}
-          fontSize={typography.labelSm.fontSize}
-          lineHeight={typography.labelSm.lineHeight}
-          fontWeight={typography.labelSm.fontWeight}
-          numberOfLines={1}
-        >
-          {metaLabel}
-        </Text>
-        {scheduledLabel ? (
+      <View
+        gestureRecognizers={gestureRecognizers}
+        layout={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          flex: 1,
+          gap: spacing.sm,
+          minHeight: 44,
+        }}
+      >
+        <IconTile
+          icon={movementIcon(event.title, event.category, event.kind === 'income' ? 'in' : 'out')}
+        />
+        <View layout={{ flex: 1, gap: spacing.xxs }}>
+          <Text {...typography.titleMd} color={colors.onSurface} numberOfLines={2}>
+            {event.title}
+          </Text>
           <Text
             color={colors.onSurfaceVariant}
             fontSize={typography.labelSm.fontSize}
@@ -119,18 +126,20 @@ const EventRow = memo(function EventRow({
             fontWeight={typography.labelSm.fontWeight}
             numberOfLines={1}
           >
-            {scheduledLabel}
+            {metaLabel}
           </Text>
-        ) : null}
-        <Text
-          color={colors.onSurface}
-          fontSize={typography.titleMd.fontSize}
-          lineHeight={typography.titleMd.lineHeight}
-          fontWeight={typography.titleMd.fontWeight}
-          numberOfLines={1}
-        >
-          {event.title}
-        </Text>
+          {scheduledLabel ? (
+            <Text
+              color={colors.onSurfaceVariant}
+              fontSize={typography.labelSm.fontSize}
+              lineHeight={typography.labelSm.lineHeight}
+              fontWeight={typography.labelSm.fontWeight}
+              numberOfLines={1}
+            >
+              {scheduledLabel}
+            </Text>
+          ) : null}
+        </View>
       </View>
 
       <View layout={{ alignItems: 'flex-end', gap: spacing.xs, flexShrink: 0 }}>
@@ -160,7 +169,7 @@ const EventRow = memo(function EventRow({
 })
 
 export function EventsAnswer({ answer, onOpenFilter, onMarkPaid }: EventsAnswerProps) {
-  const { colors, fonts, spacing, typography } = useTheme()
+  const { colors, spacing, typography } = useTheme()
   const [expanded, setExpanded] = useState(false)
   const headerRef = useRef<ViewRef | null>(null)
 
@@ -189,48 +198,15 @@ export function EventsAnswer({ answer, onOpenFilter, onMarkPaid }: EventsAnswerP
   }, [answer.filter, canExpand, onOpenFilter])
 
   return (
-    <Card variant="surface" layout={{ gap: spacing.md }}>
-      <View
-        ref={headerRef}
-        layout={{ flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm }}
-      >
-        <Text
-          color={colors.onSurface}
-          fontSize={typography.titleLg.fontSize}
-          lineHeight={typography.titleLg.lineHeight}
-          fontWeight={typography.titleLg.fontWeight}
-          numberOfLines={2}
-          layout={{ flex: 1 }}
-        >
-          {answer.title}
-        </Text>
-        <View layout={{ alignItems: 'flex-end', gap: spacing.xs }}>
-          {totalLabel ? (
-            <View layout={{ alignItems: 'flex-end', gap: spacing.xxs }}>
-              <Text
-                color={colors.onSurfaceVariant}
-                fontSize={typography.labelSm.fontSize}
-                lineHeight={typography.labelSm.lineHeight}
-                fontWeight={typography.labelSm.fontWeight}
-                numberOfLines={1}
-              >
-                Total
-              </Text>
-              <Text
-                color={
-                  answer.total !== undefined && answer.total < 0 ? colors.error : colors.onSurface
-                }
-                font={fonts.tabularBold}
-                fontSize={typography.titleMd.fontSize}
-                lineHeight={typography.titleMd.lineHeight}
-                numberOfLines={1}
-              >
-                {totalLabel}
-              </Text>
-            </View>
-          ) : null}
+    <View layout={{ gap: spacing.md }}>
+      <View ref={headerRef} layout={{ gap: spacing.xs }}>
+        <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+          <Text {...typography.titleLg} color={colors.onSurface} layout={{ flex: 1 }}>
+            {answer.title}
+          </Text>
           <ScopeBadge scope={answer.scope} />
         </View>
+        {totalLabel ? <AnswerAmount label={totalLabel} negative={(answer.total ?? 0) < 0} /> : null}
       </View>
 
       {visibleEvents.length > 0 ? (
@@ -271,6 +247,6 @@ export function EventsAnswer({ answer, onOpenFilter, onMarkPaid }: EventsAnswerP
           layout={{ alignSelf: 'flex-start' }}
         />
       ) : null}
-    </Card>
+    </View>
   )
 }

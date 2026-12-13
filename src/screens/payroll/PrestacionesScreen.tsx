@@ -1,8 +1,20 @@
 import { useNavigation } from 'nitro-ui-navigation'
 import { ScrollView, ScrollViewContent, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import { useState } from 'react'
-import { Icon } from '../../assets/icons'
-import { Badge, Button, Card, EmptyStateCard, ToggleSwitch } from '../../components/ui'
+import { Icon, type IconName } from '../../assets/icons'
+import {
+  Button,
+  Card,
+  EmptyStateCard,
+  FloatingHeader,
+  getFloatingHeaderContentOffset,
+  SheetBackButton,
+  ToggleSwitch,
+  useScrollingHeader,
+} from '../../components/ui'
+import { ConnectedSurface, IconTile } from '../../components/ui/TabSurface'
+import { useAccessibility } from '../../components/ui/useAccessibility'
+import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import type { PayrollPayout } from '../../domain/payroll/types'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
@@ -40,175 +52,142 @@ function statusTone(
   return 'neutral'
 }
 
-function ConceptRow({
-  payout,
+function PayrollRow({
+  icon,
+  title,
+  detail,
   amount,
-  displayDateISO,
-  manualOverride,
-  statusText,
-  tone,
-  onOpen,
+  warning,
+  highlight,
+  onPress,
 }: {
-  payout: PayrollPayout
-  amount: number
-  displayDateISO: string
-  manualOverride: boolean
-  statusText: string
-  tone: 'neutral' | 'primary' | 'warning' | 'error'
-  onOpen: () => void
+  icon: IconName
+  title: string
+  detail?: string
+  amount?: number
+  warning?: boolean
+  highlight?: boolean
+  onPress: () => void
 }) {
-  const { colors, fonts, spacing, typography } = useTheme()
+  const { colors, spacing, typography, fonts } = useTheme()
+  const { viewRef, gestureRecognizers } = usePressFeedback({ onPress, pressedScale: 0.985 })
+  useAccessibility(
+    viewRef,
+    [title, detail, amount !== undefined ? formatCOP(amount) : undefined]
+      .filter(Boolean)
+      .join('. '),
+    'button',
+    true,
+    false,
+    onPress,
+  )
   return (
     <View
+      ref={viewRef}
+      gestureRecognizers={gestureRecognizers}
+      isUserInteractionEnabled
       layout={{
         flexDirection: 'row',
         alignItems: 'center',
+        minHeight: 54,
         gap: spacing.sm,
-        paddingVertical: spacing.md,
+        paddingVertical: spacing.sm,
       }}
     >
+      <IconTile icon={icon} warning={warning} />
       <View layout={{ flex: 1, gap: spacing.xxs }}>
-        <Text
-          color={colors.onSurface}
-          fontSize={typography.titleMd.fontSize}
-          lineHeight={typography.titleMd.lineHeight}
-          fontWeight={typography.titleMd.fontWeight}
-          numberOfLines={1}
-        >
-          {payout.periodLabel}
+        <Text {...typography.titleMd} color={colors.onSurface}>
+          {title}
         </Text>
-        <View
-          layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs, flexWrap: 'wrap' }}
-        >
-          <Badge label={statusText} tone={tone} size="sm" />
-          <Text
-            color={colors.onSurfaceVariant}
-            fontSize={typography.labelSm.fontSize}
-            lineHeight={typography.labelSm.lineHeight}
-            fontWeight={typography.labelSm.fontWeight}
-            numberOfLines={1}
-          >
-            {payout.affectsCash
-              ? `Pago: ${formatSpanishDate(displayDateISO, 'medium')}`
-              : `Consignación: ${formatSpanishDate(displayDateISO, 'medium')}`}
+        {detail ? (
+          <Text {...typography.bodySm} color={warning ? colors.warning : colors.onSurfaceVariant}>
+            {detail}
           </Text>
-        </View>
+        ) : null}
       </View>
-      <View layout={{ alignItems: 'flex-end', gap: spacing.xxs }}>
+      {amount !== undefined ? (
         <Text
-          color={colors.onSurface}
+          {...typography.titleMd}
           font={fonts.tabularBold}
-          fontSize={typography.titleMd.fontSize}
-          lineHeight={typography.titleMd.lineHeight}
-          numberOfLines={1}
+          color={highlight ? colors.primary : colors.onSurface}
+          layout={{ maxWidth: '45%' }}
         >
           {formatCOP(amount)}
         </Text>
-        {manualOverride ? (
-          <Text
-            color={colors.onSurfaceVariant}
-            fontSize={typography.labelSm.fontSize}
-            lineHeight={typography.labelSm.lineHeight}
-            fontWeight={typography.labelSm.fontWeight}
-            numberOfLines={1}
-          >
-            Monto editado
-          </Text>
-        ) : null}
-        <Button title="Ver" variant="subtle" size="sm" onPress={onOpen} />
-      </View>
-    </View>
-  )
-}
-
-function OtherCalculationRow({
-  title,
-  detail,
-  onPress,
-}: {
-  title: string
-  detail: string
-  onPress: () => void
-}) {
-  const { colors, spacing, typography } = useTheme()
-  return (
-    <View
-      layout={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: spacing.md,
-        paddingVertical: spacing.md,
-      }}
-    >
-      <View layout={{ flex: 1, gap: spacing.xxs }}>
-        <Text
-          color={colors.onSurface}
-          fontSize={typography.titleMd.fontSize}
-          lineHeight={typography.titleMd.lineHeight}
-          fontWeight={typography.titleMd.fontWeight}
-          numberOfLines={1}
-        >
-          {title}
-        </Text>
-        <Text
-          color={colors.onSurfaceVariant}
-          fontSize={typography.bodySm.fontSize}
-          lineHeight={typography.bodySm.lineHeight}
-          fontWeight={typography.bodySm.fontWeight}
-          numberOfLines={2}
-        >
-          {detail}
-        </Text>
-      </View>
-      <Button title="Abrir" variant="subtle" size="sm" onPress={onPress} />
+      ) : null}
+      <Icon
+        name="arrow"
+        layout={{ width: 16, height: 16 }}
+        style={{ tintColor: colors.onSurfaceVariant }}
+      />
     </View>
   )
 }
 
 function Divider() {
-  const { colors, spacing } = useTheme()
+  const { spacing, colors } = useTheme()
   return (
     <View
-      layout={{ height: 1, marginHorizontal: spacing.lg }}
+      layout={{ height: 1, marginVertical: spacing.sm }}
       style={{ background: colors.outlineVariant }}
     />
   )
 }
-
 export function PrestacionesScreen() {
   const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const view = usePayrollView()
-  const { colors, spacing, typography } = useTheme()
+  const { colors, spacing, typography, fonts } = useTheme()
+  const header = useScrollingHeader()
+  const topBar = (
+    <FloatingHeader
+      title="Prestaciones"
+      scroll={header}
+      showSidebarButton={false}
+      showAvatarMenu={false}
+      leftContent={<SheetBackButton label="Volver" onPress={() => navigation.goBack()} />}
+    />
+  )
   const insets = useSafeAreaInsets()
   const { patchPayrollSchedule, syncPayrollSchedule } = useFinancialActions()
   const [message, setMessage] = useState<string | undefined>()
 
   if (!view.isConfigured || !view.calculation) {
     return (
-      <View
-        layout={{ flex: 1, justifyContent: 'center', paddingHorizontal: spacing.pageMargin }}
-        style={{ background: colors.background }}
-      >
-        <EmptyStateCard
-          title={view.hasDetectedSalary ? 'Calcula tus prestaciones' : 'Aún no hay salario'}
-          description={
-            view.hasDetectedSalary
-              ? `Detectamos un salario de ${formatCOP(view.detectedMonthly)}/mes. Configura una vez y verás prima, cesantías, intereses y vacaciones.`
-              : 'Registra tu salario en Movimientos o escríbelo para estimar tus prestaciones sociales.'
-          }
-          icon={
-            <Icon
-              name="wallet"
-              layout={{ width: 22, height: 22 }}
-              style={{ tintColor: colors.primary }}
+      <View layout={{ flex: 1 }} style={{ background: colors.surface }}>
+        <ScrollView
+          onScroll={header.onScroll}
+          contentInsetAdjustmentBehavior="never"
+          layout={{ flex: 1 }}
+        >
+          <ScrollViewContent
+            layout={{
+              paddingTop: getFloatingHeaderContentOffset(insets.top) + spacing.xl,
+              paddingHorizontal: spacing.pageMargin,
+              paddingBottom: insets.bottom + spacing.xl,
+            }}
+          >
+            <EmptyStateCard
+              title={view.hasDetectedSalary ? 'Calcula tus prestaciones' : 'Aún no hay salario'}
+              description={
+                view.hasDetectedSalary
+                  ? `Detectamos un salario de ${formatCOP(view.detectedMonthly)}/mes. Configura una vez y verás prima, cesantías, intereses y vacaciones.`
+                  : 'Registra tu salario en Plata → Ingresos y gastos o escríbelo aquí para estimar tus prestaciones sociales.'
+              }
+              icon={
+                <Icon
+                  name="wallet"
+                  layout={{ width: 22, height: 22 }}
+                  style={{ tintColor: colors.primary }}
+                />
+              }
+              primaryAction={{
+                label: 'Configurar prestaciones',
+                onPress: () => navigation.navigate('PrestacionesConfigSheet', { firstRun: true }),
+              }}
             />
-          }
-          primaryAction={{
-            label: 'Configurar prestaciones',
-            onPress: () => navigation.navigate('PrestacionesConfigSheet', { firstRun: true }),
-          }}
-        />
+          </ScrollViewContent>
+        </ScrollView>
+        {topBar}
       </View>
     )
   }
@@ -265,349 +244,290 @@ export function PrestacionesScreen() {
   }
 
   return (
-    <View layout={{ flex: 1 }} style={{ background: colors.background }}>
+    <View layout={{ flex: 1 }} style={{ background: colors.surface }}>
       <ScrollView
+        onScroll={header.onScroll}
         layout={{ flex: 1 }}
         showsVerticalScrollIndicator={false}
         contentInsetAdjustmentBehavior="never"
       >
         <ScrollViewContent
-          layout={{
-            paddingHorizontal: spacing.pageMargin,
-            paddingTop: spacing.lg,
-            paddingBottom: Math.max(insets.bottom, spacing.xl) + spacing.xl,
-            gap: spacing.lg,
-          }}
+          layout={{ paddingBottom: Math.max(insets.bottom, spacing.xl) + spacing.xl }}
         >
-          <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.md }}>
-            <View
-              layout={{
-                flexDirection: 'row',
-                alignItems: 'flex-start',
-                justifyContent: 'space-between',
-                gap: spacing.md,
-              }}
-            >
-              <View layout={{ flex: 1, gap: spacing.xxs }}>
+          <View
+            style={{ background: colors.primaryContainer }}
+            layout={{
+              paddingTop: getFloatingHeaderContentOffset(insets.top),
+              paddingHorizontal: spacing.pageMargin,
+              paddingBottom: spacing.lg,
+              gap: spacing.lg,
+            }}
+          >
+            {next ? (
+              <View layout={{ alignItems: 'center', gap: spacing.xs }}>
+                <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+                  <Icon
+                    name="calendarCheck"
+                    layout={{ width: 20, height: 20 }}
+                    style={{ tintColor: colors.primary }}
+                  />
+                  <Text {...typography.titleMd} color={colors.onSurface} layout={{ flexShrink: 1 }}>
+                    {isPartial(next)
+                      ? 'Pendiente de recibir'
+                      : next.payout.concept === 'intereses'
+                        ? 'Próximos intereses'
+                        : 'Próxima prima'}
+                  </Text>
+                </View>
                 <Text
+                  {...typography.displayLg}
+                  font={fonts.tabularBold}
+                  textAlign="center"
                   color={colors.onSurface}
-                  fontSize={typography.headlineMd.fontSize}
-                  lineHeight={typography.headlineMd.lineHeight}
-                  fontWeight={typography.headlineMd.fontWeight}
-                  numberOfLines={1}
                 >
-                  {`Prestaciones ${calculation.currentYear}`}
+                  {formatCOP(
+                    isPartial(next)
+                      ? next.missingAmount
+                      : next.scheduled?.manualOverride
+                        ? next.scheduled.amount
+                        : next.payout.amount,
+                  )}
                 </Text>
-                <Text
-                  color={colors.onSurfaceVariant}
-                  fontSize={typography.bodySm.fontSize}
-                  lineHeight={typography.bodySm.lineHeight}
-                  fontWeight={typography.bodySm.fontWeight}
-                  numberOfLines={2}
-                >
-                  {`Salario bruto ${formatCOP(calculation.base.monthlySalary)} · Auxilio ${formatCOP(calculation.base.transportAllowance)}${currentChange ? ` · desde ${formatSpanishDate(currentChange.effectiveFromISO, 'short')}` : ''}`}
-                </Text>
-              </View>
-              <Button
-                title="Editar"
-                variant="secondary"
-                size="sm"
-                onPress={() => navigation.navigate('PrestacionesConfigSheet', { firstRun: false })}
-              />
-            </View>
-            <View layout={{ flexDirection: 'row', gap: spacing.md }}>
-              <View layout={{ flex: 1, gap: spacing.xxs }}>
-                <Text
-                  color={colors.onSurfaceVariant}
-                  fontSize={typography.labelSm.fontSize}
-                  lineHeight={typography.labelSm.lineHeight}
-                  fontWeight={typography.labelSm.fontWeight}
-                >
-                  Base de prestaciones
-                </Text>
-                <Text
-                  color={colors.onSurface}
-                  fontSize={typography.titleLg.fontSize}
-                  lineHeight={typography.titleLg.lineHeight}
-                  fontWeight={typography.titleLg.fontWeight}
-                >
-                  {formatCOP(calculation.base.prestacionesBase)}
+                <Text {...typography.bodyMd} color={colors.onSurfaceVariant} textAlign="center">
+                  {[
+                    formatSpanishDate(nextDateFor(next), 'medium'),
+                    statusLabel(next.payout, next),
+                    next.scheduled?.manualOverride ? 'Monto editado' : 'Estimado',
+                  ].join(' · ')}
                 </Text>
               </View>
-              <View layout={{ flex: 1, gap: spacing.xxs }}>
-                <Text
-                  color={colors.onSurfaceVariant}
-                  fontSize={typography.labelSm.fontSize}
-                  lineHeight={typography.labelSm.lineHeight}
-                  fontWeight={typography.labelSm.fontWeight}
-                >
-                  Vacaciones
-                </Text>
-                <Text
-                  color={colors.primary}
-                  fontSize={typography.titleLg.fontSize}
-                  lineHeight={typography.titleLg.lineHeight}
-                  fontWeight={typography.titleLg.fontWeight}
-                >
-                  {`${calculation.vacations.balanceDays.toFixed(1)} días`}
-                </Text>
-              </View>
-            </View>
-            <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
-            <OtherCalculationRow
-              title="Historial de salario"
-              detail={historySubtitle}
-              onPress={() => navigation.navigate('HistorialSalarialSheet')}
+            ) : (
+              <Text {...typography.titleLg} textAlign="center" color={colors.onSurface}>
+                Sin pagos próximos
+              </Text>
+            )}
+            <Button
+              title="Actualizar agenda"
+              fullWidth
+              onPress={sync}
+              leftIcon={
+                <Icon
+                  name="calendar"
+                  layout={{ width: 20, height: 20 }}
+                  style={{ tintColor: colors.onPrimary }}
+                />
+              }
             />
-          </Card>
+            {message ? (
+              <Text {...typography.bodySm} color={colors.primary} textAlign="center">
+                {message}
+              </Text>
+            ) : null}
+          </View>
+          <ConnectedSurface backdropColor={colors.primaryContainer}>
+            <View layout={{ gap: spacing.sm }}>
+              {view.warnings
+                .filter(
+                  (warning) =>
+                    warning.code === 'fallback_parameters' ||
+                    warning.code === 'salary_below_minimum' ||
+                    warning.code === 'no_salary_source',
+                )
+                .map((warning) => (
+                  <Card key={warning.code} variant="warning" padding={spacing.md}>
+                    <Text
+                      color={colors.onWarningContainer}
+                      fontSize={typography.bodySm.fontSize}
+                      lineHeight={typography.bodySm.lineHeight}
+                      fontWeight={typography.bodySm.fontWeight}
+                    >
+                      {warning.message}
+                    </Text>
+                  </Card>
+                ))}
+              {view.warnings.some((warning) => warning.code === 'net_estimated') ? (
+                <Text
+                  color={colors.onSurfaceVariant}
+                  fontSize={typography.labelSm.fontSize}
+                  lineHeight={typography.labelSm.lineHeight}
+                  fontWeight={typography.labelSm.fontWeight}
+                >
+                  El salario bruto es una estimación a partir del valor neto que recibes.
+                </Text>
+              ) : null}
 
-          {next ? (
-            <Card variant="container" padding={spacing.lg} layout={{ gap: spacing.sm }}>
               <View
                 layout={{
                   flexDirection: 'row',
                   alignItems: 'center',
                   justifyContent: 'space-between',
-                  gap: spacing.sm,
                 }}
               >
-                <Text
-                  color={colors.onSurfaceVariant}
-                  fontSize={typography.labelMd.fontSize}
-                  lineHeight={typography.labelMd.lineHeight}
-                  fontWeight={typography.labelMd.fontWeight}
-                >
-                  Próximo pago
+                <Text {...typography.headlineMd} color={colors.onSurface}>
+                  Tus prestaciones
                 </Text>
-                <Badge
-                  label={
-                    isPartial(next)
-                      ? 'Recibido parcial'
-                      : next.scheduled
-                        ? 'Agendado'
-                        : next.missingRule || next.dismissed
-                          ? 'Falta agendar'
-                          : 'Sin agendar'
-                  }
-                  tone={
-                    isPartial(next)
-                      ? 'warning'
-                      : next.scheduled
-                        ? 'primary'
-                        : next.missingRule || next.dismissed
-                          ? 'warning'
-                          : 'neutral'
-                  }
-                  size="sm"
-                />
+                <Text {...typography.labelMd} color={colors.primary}>
+                  {String(calculation.currentYear)}
+                </Text>
               </View>
-              <Text
-                color={colors.onSurface}
-                fontSize={typography.headlineMd.fontSize}
-                lineHeight={typography.headlineMd.lineHeight}
-                fontWeight={typography.headlineMd.fontWeight}
-              >
-                {next.payout.periodLabel}
-              </Text>
-              <Text
-                color={colors.onSurfaceVariant}
-                fontSize={typography.bodySm.fontSize}
-                lineHeight={typography.bodySm.lineHeight}
-                fontWeight={typography.bodySm.fontWeight}
-              >
-                {`${formatCOP(isPartial(next) ? next.missingAmount : next.scheduled?.manualOverride ? next.scheduled.amount : next.payout.amount)} · ${formatSpanishDate(nextDateFor(next), 'medium')}`}
-              </Text>
-            </Card>
-          ) : null}
-
-          {view.warnings
-            .filter(
-              (warning) =>
-                warning.code === 'fallback_parameters' ||
-                warning.code === 'salary_below_minimum' ||
-                warning.code === 'no_salary_source',
-            )
-            .map((warning) => (
-              <Card key={warning.code} variant="warning" padding={spacing.md}>
-                <Text
-                  color={colors.onWarningContainer}
-                  fontSize={typography.bodySm.fontSize}
-                  lineHeight={typography.bodySm.lineHeight}
-                  fontWeight={typography.bodySm.fontWeight}
-                >
-                  {warning.message}
-                </Text>
-              </Card>
-            ))}
-          {view.warnings.some((warning) => warning.code === 'net_estimated') ? (
-            <Text
-              color={colors.onSurfaceVariant}
-              fontSize={typography.labelSm.fontSize}
-              lineHeight={typography.labelSm.lineHeight}
-              fontWeight={typography.labelSm.fontWeight}
-            >
-              El salario bruto es una estimación a partir del valor neto que recibes.
-            </Text>
-          ) : null}
-
-          <View layout={{ gap: spacing.xs }}>
-            <Text
-              color={colors.onSurface}
-              fontSize={typography.headlineMd.fontSize}
-              lineHeight={typography.headlineMd.lineHeight}
-              fontWeight={typography.headlineMd.fontWeight}
-            >
-              Este año
-            </Text>
-            <Text
-              color={colors.onSurfaceVariant}
-              fontSize={typography.bodySm.fontSize}
-              lineHeight={typography.bodySm.lineHeight}
-              fontWeight={typography.bodySm.fontWeight}
-            >
-              Montos estimados si trabajas el periodo completo.
-            </Text>
-          </View>
-
-          <Card variant="surface" padding={0}>
-            {currentPayments.map((payout, index) => {
-              const status = statusFor(payout)
-              const displayAmount =
-                status?.manualOverride && status.scheduled ? status.scheduled.amount : payout.amount
-              return (
-                <View key={payout.periodKey}>
-                  <View layout={{ paddingHorizontal: spacing.lg }}>
-                    <ConceptRow
-                      payout={payout}
-                      amount={displayAmount}
-                      displayDateISO={status?.scheduled?.dateISO ?? payout.payDateISO}
-                      manualOverride={status?.manualOverride === true}
-                      statusText={statusLabel(payout, status)}
-                      tone={statusTone(payout, status)}
-                      onOpen={() =>
+              <View>
+                {currentPayments.map((payout) => {
+                  const status = statusFor(payout)
+                  const amount =
+                    status?.manualOverride && status.scheduled
+                      ? status.scheduled.amount
+                      : payout.amount
+                  return (
+                    <PayrollRow
+                      key={payout.periodKey}
+                      icon={
+                        payout.concept === 'intereses'
+                          ? 'percent'
+                          : payout.concept === 'cesantias'
+                            ? 'bank'
+                            : 'receivable'
+                      }
+                      title={payout.periodLabel}
+                      detail={[
+                        statusLabel(payout, status),
+                        formatSpanishDate(status?.scheduled?.dateISO ?? payout.payDateISO, 'short'),
+                        status?.manualOverride ? 'Monto editado' : undefined,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                      warning={statusTone(payout, status) === 'warning'}
+                      highlight={next?.payout.periodKey === payout.periodKey}
+                      amount={amount}
+                      onPress={() =>
                         navigation.navigate('PrestacionDetalleSheet', {
                           periodKey: payout.periodKey,
                         })
                       }
                     />
-                  </View>
-                  {index < currentPayments.length - 1 ? <Divider /> : null}
+                  )
+                })}
+                <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+                  {currentPayments.length === 0
+                    ? 'Aún no hay periodos causados con este salario y esta fecha de ingreso.'
+                    : 'Montos estimados si trabajas el periodo completo.'}
+                </Text>
+              </View>
+              <Divider />
+              <Text {...typography.headlineMd} color={colors.onSurface}>
+                Calculadoras
+              </Text>
+              <View>
+                <PayrollRow
+                  icon="wallet"
+                  title="Salario neto"
+                  amount={calculation.netSalary.net}
+                  onPress={() => navigation.navigate('SalarioNetoSheet')}
+                />
+                <PayrollRow
+                  icon="clock"
+                  title="Horas extra y recargos"
+                  onPress={() => navigation.navigate('HorasExtraSheet')}
+                />
+                <PayrollRow
+                  icon="sun"
+                  title="Vacaciones"
+                  detail={`${calculation.vacations.balanceDays.toFixed(1)} días hábiles`}
+                  amount={calculation.vacations.amount}
+                  onPress={() => navigation.navigate('VacacionesSheet')}
+                />
+                <PayrollRow
+                  icon="receipt"
+                  title="Liquidación final"
+                  onPress={() => navigation.navigate('LiquidacionSheet')}
+                />
+              </View>
+              <Divider />
+              <Text {...typography.headlineMd} color={colors.onSurface}>
+                Tu trabajo
+              </Text>
+              <View>
+                <PayrollRow
+                  icon="briefcase"
+                  title="Salario mensual bruto"
+                  detail={
+                    currentChange
+                      ? 'Editar · Desde ' +
+                        formatSpanishDate(currentChange.effectiveFromISO, 'short')
+                      : 'Editar configuración'
+                  }
+                  amount={calculation.base.monthlySalary}
+                  onPress={() =>
+                    navigation.navigate('PrestacionesConfigSheet', { firstRun: false })
+                  }
+                />
+                <PayrollRow
+                  icon="clock"
+                  title="Historial de salario"
+                  detail={historySubtitle}
+                  onPress={() => navigation.navigate('HistorialSalarialSheet')}
+                />
+                <Text
+                  {...typography.bodySm}
+                  font={fonts.tabularRegular}
+                  color={colors.onSurfaceVariant}
+                >
+                  {'Auxilio ' +
+                    formatCOP(calculation.base.transportAllowance) +
+                    ' · Base de prestaciones ' +
+                    formatCOP(calculation.base.prestacionesBase)}
+                </Text>
+              </View>
+              <Divider />
+              <View layout={{ gap: spacing.md }}>
+                <View layout={{ gap: spacing.xs }}>
+                  <Text
+                    color={colors.onSurface}
+                    fontSize={typography.titleMd.fontSize}
+                    lineHeight={typography.titleMd.lineHeight}
+                    fontWeight={typography.titleMd.fontWeight}
+                  >
+                    Agenda
+                  </Text>
+                  <Text
+                    color={colors.onSurfaceVariant}
+                    fontSize={typography.bodySm.fontSize}
+                    lineHeight={typography.bodySm.lineHeight}
+                    fontWeight={typography.bodySm.fontWeight}
+                  >
+                    La prima y los intereses se agendan como ingresos. Las cesantías no tocan tu
+                    liquidez: solo te avisamos cuando corresponde consignarlas.
+                  </Text>
                 </View>
-              )
-            })}
-            {currentPayments.length === 0 ? (
+                <ToggleSwitch
+                  label="Agendar prima"
+                  value={schedule.prima}
+                  onValueChange={(value) => updateSchedule({ prima: value })}
+                />
+                <ToggleSwitch
+                  label="Agendar intereses"
+                  value={schedule.intereses}
+                  onValueChange={(value) => updateSchedule({ intereses: value })}
+                />
+                {message ? (
+                  <Text {...typography.bodySm} color={colors.primary}>
+                    {message}
+                  </Text>
+                ) : null}
+              </View>
               <Text
                 color={colors.onSurfaceVariant}
-                fontSize={typography.bodySm.fontSize}
-                lineHeight={typography.bodySm.lineHeight}
-                fontWeight={typography.bodySm.fontWeight}
-                layout={{ padding: spacing.lg }}
+                fontSize={typography.labelSm.fontSize}
+                lineHeight={typography.labelSm.lineHeight}
+                fontWeight={typography.labelSm.fontWeight}
               >
-                Aún no hay periodos causados con este salario y esta fecha de ingreso.
-              </Text>
-            ) : null}
-          </Card>
-
-          <Card variant="low" padding={spacing.lg} layout={{ gap: spacing.md }}>
-            <View layout={{ gap: spacing.xs }}>
-              <Text
-                color={colors.onSurface}
-                fontSize={typography.titleMd.fontSize}
-                lineHeight={typography.titleMd.lineHeight}
-                fontWeight={typography.titleMd.fontWeight}
-              >
-                Agenda
-              </Text>
-              <Text
-                color={colors.onSurfaceVariant}
-                fontSize={typography.bodySm.fontSize}
-                lineHeight={typography.bodySm.lineHeight}
-                fontWeight={typography.bodySm.fontWeight}
-              >
-                La prima y los intereses se agendan como ingresos. Las cesantías no tocan tu
-                liquidez: solo te avisamos cuando corresponde consignarlas.
+                Cálculo orientativo basado en el Código Sustantivo del Trabajo. Revisa siempre tu
+                nómina y los decretos del año.
               </Text>
             </View>
-            <ToggleSwitch
-              label="Agendar prima"
-              value={schedule.prima}
-              onValueChange={(value) => updateSchedule({ prima: value })}
-            />
-            <ToggleSwitch
-              label="Agendar intereses"
-              value={schedule.intereses}
-              onValueChange={(value) => updateSchedule({ intereses: value })}
-            />
-
-            <Button title="Actualizar agenda" variant="secondary" fullWidth onPress={sync} />
-            {message ? (
-              <Text
-                color={colors.primary}
-                fontSize={typography.bodySm.fontSize}
-                lineHeight={typography.bodySm.lineHeight}
-                fontWeight={typography.bodySm.fontWeight}
-              >
-                {message}
-              </Text>
-            ) : null}
-          </Card>
-
-          <View layout={{ gap: spacing.xs }}>
-            <Text
-              color={colors.onSurface}
-              fontSize={typography.headlineMd.fontSize}
-              lineHeight={typography.headlineMd.lineHeight}
-              fontWeight={typography.headlineMd.fontWeight}
-            >
-              Otros cálculos
-            </Text>
-          </View>
-
-          <Card variant="surface" padding={0}>
-            <View layout={{ paddingHorizontal: spacing.lg }}>
-              <OtherCalculationRow
-                title="Salario neto"
-                detail={`Bruto, salud, pensión, FSP y lo que te queda: ${formatCOP(calculation.netSalary.net)}`}
-                onPress={() => navigation.navigate('SalarioNetoSheet')}
-              />
-            </View>
-            <Divider />
-            <View layout={{ paddingHorizontal: spacing.lg }}>
-              <OtherCalculationRow
-                title="Horas extra y recargos"
-                detail="Calcula recargos nocturnos, extras y dominicales con tu salario."
-                onPress={() => navigation.navigate('HorasExtraSheet')}
-              />
-            </View>
-            <Divider />
-            <View layout={{ paddingHorizontal: spacing.lg }}>
-              <OtherCalculationRow
-                title="Vacaciones"
-                detail={`${calculation.vacations.balanceDays.toFixed(1)} días hábiles · ${formatCOP(calculation.vacations.amount)}`}
-                onPress={() => navigation.navigate('VacacionesSheet')}
-              />
-            </View>
-            <Divider />
-            <View layout={{ paddingHorizontal: spacing.lg }}>
-              <OtherCalculationRow
-                title="Liquidación final"
-                detail="Estimación si terminas el contrato: prima, cesantías, intereses y vacaciones."
-                onPress={() => navigation.navigate('LiquidacionSheet')}
-              />
-            </View>
-          </Card>
-
-          <Text
-            color={colors.onSurfaceVariant}
-            fontSize={typography.labelSm.fontSize}
-            lineHeight={typography.labelSm.lineHeight}
-            fontWeight={typography.labelSm.fontWeight}
-          >
-            Cálculo orientativo basado en el Código Sustantivo del Trabajo. Revisa siempre tu nómina
-            y los decretos del año.
-          </Text>
+          </ConnectedSurface>
         </ScrollViewContent>
       </ScrollView>
+      {topBar}
     </View>
   )
 }

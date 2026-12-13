@@ -1,4 +1,4 @@
-import type { QueryPeriodId, QuerySpec } from '../domain/chat/query/types'
+import { type QueryPeriodId, type QuerySpec, toolTopics } from '../domain/chat/query/types'
 import type { ChatReceipt, ChatUndo } from '../domain/chat/receipt'
 import {
   CHAT_HISTORY_SCHEMA_VERSION,
@@ -17,8 +17,17 @@ export const CHAT_HISTORY_KEY = 'sanquincena:chat_history'
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const ISO_TIMESTAMP_RE = /^\d{4}-\d{2}-\d{2}T/
 const MAX_ITEM_IDS = 20
+const POCKET_IDS: ReadonlySet<string> = new Set(['operating', 'remunerated'])
 
 const QUERY_KINDS: ReadonlySet<string> = new Set([
+  'tool',
+  'what_if',
+  'briefing',
+  'safe_to_spend',
+  'budgets',
+  'payroll',
+  'receipts',
+  'inbox',
   'movements',
   'breakdown',
   'trend',
@@ -29,6 +38,8 @@ const QUERY_KINDS: ReadonlySet<string> = new Set([
   'upcoming',
   'debts',
   'receivables',
+  'goals',
+  'vehicle',
 ])
 const QUERY_PERIOD_IDS: ReadonlySet<string> = new Set([
   'today',
@@ -39,13 +50,37 @@ const QUERY_PERIOD_IDS: ReadonlySet<string> = new Set([
   'last_month',
   'this_year',
   'last_year',
+  'this_semimonth',
+  'last_semimonth',
+  'weekend',
+  'last_weekend',
+  'month_before_last',
+  'next_month',
+  'next_week',
   'next_7_days',
   'next_30_days',
   'all_time',
   'custom',
 ])
 const QUERY_DIRECTIONS: ReadonlySet<string> = new Set(['past', 'current', 'future'])
-const POCKET_IDS: ReadonlySet<string> = new Set(['operating', 'remunerated'])
+const VEHICLE_VIEWS = [
+  'contribution',
+  'dues',
+  'saved',
+  'remaining',
+  'budget',
+  'average',
+  'spent_month',
+  'spent_year',
+  'spent_period',
+] as const satisfies readonly QuerySpec['vehicleView'][]
+const GOAL_VIEWS = [
+  'overview',
+  'contribution',
+  'saved',
+  'remaining',
+  'pace',
+] as const satisfies readonly QuerySpec['goalView'][]
 const REFERENCE_KINDS: ReadonlySet<string> = new Set(['recall', 'events', 'compare_previous'])
 const NOTE_TONES: ReadonlySet<string> = new Set(['neutral', 'warning', 'error'])
 const AMOUNT_TONES: ReadonlySet<string> = new Set(['neutral', 'positive', 'muted'])
@@ -86,6 +121,34 @@ function normalizeQuery(value: unknown): QuerySpec | undefined {
   if (!isRecord(value)) return undefined
   if (typeof value.kind !== 'string' || !QUERY_KINDS.has(value.kind)) return undefined
   const query: QuerySpec = { kind: value.kind as QuerySpec['kind'] }
+  if (query.kind === 'what_if') {
+    const amount = value.whatIfAmount ?? value.hypotheticalAmount
+    const mode = value.whatIfMode ?? value.hypotheticalMode
+    if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0) return undefined
+    if (mode !== 'income' && mode !== 'expense' && mode !== 'debt_payment') return undefined
+    query.whatIfAmount = amount
+    query.whatIfMode = mode
+    if (isNonEmptyString(value.debtName)) query.debtName = value.debtName
+  }
+  if (query.kind === 'tool') {
+    const topic = toolTopics.find((item) => item === value.topic)
+    if (!topic || !isNonEmptyString(value.toolText)) return undefined
+    return {
+      kind: 'tool',
+      topic,
+      toolText: value.toolText,
+      ...(isNonEmptyString(value.selectionId) ? { selectionId: value.selectionId } : {}),
+    }
+  }
+  if (query.kind === 'vehicle') {
+    const view = VEHICLE_VIEWS.find((view) => view === value.vehicleView)
+    if (view) query.vehicleView = view
+    if (isNonEmptyString(value.vehicleExpense)) query.vehicleExpense = value.vehicleExpense
+  }
+  if (query.kind === 'goals') {
+    const view = GOAL_VIEWS.find((view) => view === value.goalView)
+    if (view) query.goalView = view
+  }
   const period = normalizePeriod(value.period)
   if (period !== undefined) query.period = period
   if (value.movementKind === 'income' || value.movementKind === 'expense') {
@@ -94,8 +157,8 @@ function normalizeQuery(value: unknown): QuerySpec | undefined {
   if (typeof value.category === 'string' && value.category !== '') {
     query.category = value.category
   }
-  if (typeof value.pocketId === 'string' && POCKET_IDS.has(value.pocketId)) {
-    query.pocketId = value.pocketId as QuerySpec['pocketId']
+  if (isNonEmptyString(value.pocketId)) {
+    query.pocketId = value.pocketId
   }
   if (typeof value.horizonDays === 'number' && Number.isFinite(value.horizonDays)) {
     query.horizonDays = value.horizonDays

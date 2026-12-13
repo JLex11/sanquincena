@@ -1,15 +1,11 @@
 import { useNavigation, useRoute } from 'nitro-ui-navigation'
 import { Text, View } from 'nitro-ui-renderer'
 import { useRef, useState } from 'react'
+import { Icon } from '../../assets/icons'
 import { MoneyInput, type MoneyInputHandle } from '../../components/MoneyInput'
-import {
-  Button,
-  Card,
-  FormChapter,
-  SelectField,
-  type SelectOption,
-  SheetFormLayout,
-} from '../../components/ui'
+import { Button, SelectField, type SelectOption, SheetFormLayout } from '../../components/ui'
+import { AllocationRow, AllocationTotal } from '../../components/ui/AllocationRow'
+import { PlanAmount } from '../../components/ui/PlanSummary'
 import { hasOverdueDebtInstallment } from '../../domain/amortization'
 import { formatCOP } from '../../domain/format'
 import { hapticNotification } from '../../native/haptics'
@@ -22,47 +18,6 @@ import { useFinancialActions, useFinancialState, useTodayISO } from '../../state
 import { useTheme } from '../../theme/tokens'
 import { allocationPreview } from './allocationPreview'
 
-function SummaryRow({
-  label,
-  value,
-  tone,
-}: {
-  label: string
-  value: number
-  tone?: 'primary' | 'error'
-}) {
-  const { colors, fonts, spacing, typography } = useTheme()
-  return (
-    <View
-      layout={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: spacing.sm,
-      }}
-    >
-      <Text
-        color={colors.onSurfaceVariant}
-        fontSize={typography.bodySm.fontSize}
-        lineHeight={typography.bodySm.lineHeight}
-        layout={{ flexShrink: 1 }}
-      >
-        {label}
-      </Text>
-      <Text
-        color={
-          tone === 'error' ? colors.error : tone === 'primary' ? colors.primary : colors.onSurface
-        }
-        fontSize={typography.titleMd.fontSize}
-        lineHeight={typography.titleMd.lineHeight}
-        font={fonts.tabularBold}
-      >
-        {formatCOP(value)}
-      </Text>
-    </View>
-  )
-}
-
 export function PlanPrimaSheet() {
   const navigation = useNavigation<StackNavigationProp<RootStackParamList, 'PlanPrimaSheet'>>()
   const route = useRoute<ScreenRouteProp<RootStackParamList, 'PlanPrimaSheet'>>()
@@ -74,10 +29,10 @@ export function PlanPrimaSheet() {
   const activeDebts = state.debts.filter((debt) => debt.active && debt.balance > 0)
   const activeGoals = (state.goals ?? []).filter((goal) => goal.status === 'active')
   const [amount, setAmount] = useState(route.params?.amount ?? 0)
-  const [debtId, setDebtId] = useState(activeDebts[0]?.id ?? '')
-  const [debtAmount, setDebtAmount] = useState(0)
-  const [goalId, setGoalId] = useState(activeGoals[0]?.id ?? '')
-  const [goalAmount, setGoalAmount] = useState(0)
+  const [debtId, setDebtId] = useState(route.params?.debtId ?? activeDebts[0]?.id ?? '')
+  const [debtAmount, setDebtAmount] = useState(route.params?.debtAmount ?? 0)
+  const [goalId, setGoalId] = useState(route.params?.goalId ?? activeGoals[0]?.id ?? '')
+  const [goalAmount, setGoalAmount] = useState(route.params?.goalAmount ?? 0)
   const [error, setError] = useState<{
     field: 'income' | 'debt' | 'goal' | 'total'
     message: string
@@ -115,6 +70,16 @@ export function PlanPrimaSheet() {
   }))
 
   const confirm = () => {
+    if (
+      (debtAmount > 0 && selectedDebtId !== debtId) ||
+      (goalAmount > 0 && selectedGoalId !== goalId)
+    ) {
+      setError({
+        field: 'income',
+        message: 'Un destino dejó de estar disponible. Revisa el reparto antes de continuar.',
+      })
+      return
+    }
     if (!Number.isFinite(amount) || amount <= 0) {
       hapticNotification('warning')
       setError({ field: 'income', message: 'Ingresa cuánto te llegó.' })
@@ -161,24 +126,24 @@ export function PlanPrimaSheet() {
   return (
     <SheetFormLayout
       title="Reparte tu ingreso"
-      subtitle="Suma la plata una vez y decide a dónde va antes de que se mezcle con lo demás."
       onClose={() => navigation.goBack()}
       footer={
-        <View layout={{ gap: spacing.sm }}>
-          <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
-            <Button title="Cancelar" variant="secondary" onPress={() => navigation.goBack()} />
-            <Button
-              title="Repartir ingreso"
-              variant="primary"
-              layout={{ flex: 1 }}
-              onPress={confirm}
+        <Button
+          title="Repartir ingreso"
+          leftIcon={
+            <Icon
+              name="check"
+              layout={{ width: 20, height: 20 }}
+              style={{ tintColor: colors.onPrimary }}
             />
-          </View>
-        </View>
+          }
+          fullWidth
+          onPress={confirm}
+        />
       }
     >
       <View layout={{ gap: spacing.lg }}>
-        <FormChapter title="Ingreso" />
+        <PlanAmount label="Queda en tu cuenta" value={formatCOP(remaining)} />
         <MoneyInput
           ref={incomeRef}
           error={error?.field === 'income' ? error.message : undefined}
@@ -188,22 +153,18 @@ export function PlanPrimaSheet() {
             setAmount(value)
             clearError('income')
           }}
-          hint="Prima, bono, venta o cualquier ingreso que no esté en tu plan."
         />
-
-        <FormChapter title="Reparto" />
+        <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+        {activeDebts.length || activeGoals.length ? (
+          <Text {...typography.titleLg} color={colors.onSurface}>
+            Reparto
+          </Text>
+        ) : null}
         {activeDebts.length > 0 ? (
-          <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.md }}>
-            <Text
-              color={colors.onSurface}
-              fontSize={typography.titleMd.fontSize}
-              lineHeight={typography.titleMd.lineHeight}
-              fontWeight={typography.titleMd.fontWeight}
-            >
-              Pagar deuda
-            </Text>
+          <View layout={{ gap: spacing.sm }}>
             <SelectField
-              label="¿A cuál?"
+              icon="debts"
+              label="Abono a deuda"
               options={debtOptions}
               value={selectedDebtId}
               onChange={(value) => {
@@ -212,36 +173,29 @@ export function PlanPrimaSheet() {
                 clearError('debt')
               }}
             />
-            <MoneyInput
+            <AllocationRow
+              icon="loan"
               label="Abono"
-              ref={debtRef}
+              inputRef={debtRef}
               error={error?.field === 'debt' ? error.message : undefined}
               value={debtAmount}
-              onChangeValue={(value) => {
+              onChange={(value) => {
                 setDebtAmount(value)
                 clearError('debt')
               }}
               hint={
                 debtAmount > appliedDebt
                   ? `Solo se abonarán ${formatCOP(appliedDebt)}, el saldo pendiente.`
-                  : 'Se descuenta del saldo y se registra en tu historial.'
+                  : undefined
               }
             />
-          </Card>
+          </View>
         ) : null}
-
         {activeGoals.length > 0 ? (
-          <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.md }}>
-            <Text
-              color={colors.onSurface}
-              fontSize={typography.titleMd.fontSize}
-              lineHeight={typography.titleMd.lineHeight}
-              fontWeight={typography.titleMd.fontWeight}
-            >
-              Apartar para una meta
-            </Text>
+          <View layout={{ gap: spacing.sm }}>
             <SelectField
-              label="¿Cuál meta?"
+              icon="target"
+              label="Ahorro"
               options={goalOptions}
               value={selectedGoalId}
               onChange={(value) => {
@@ -250,50 +204,30 @@ export function PlanPrimaSheet() {
                 clearError('goal')
               }}
             />
-            <MoneyInput
+            <AllocationRow
+              icon="piggyBank"
               label="Aporte"
-              ref={goalRef}
+              inputRef={goalRef}
               error={error?.field === 'goal' ? error.message : undefined}
               value={goalAmount}
-              onChangeValue={(value) => {
+              onChange={(value) => {
                 setGoalAmount(value)
                 clearError('goal')
               }}
-              hint="Se mueve a la cuenta de la meta y deja de contar como disponible."
             />
-          </Card>
+          </View>
         ) : null}
-
-        {activeDebts.length === 0 && activeGoals.length === 0 ? (
-          <Card variant="low" padding={spacing.lg}>
-            <Text
-              color={colors.onSurfaceVariant}
-              fontSize={typography.bodySm.fontSize}
-              lineHeight={typography.bodySm.lineHeight}
-            >
-              No tienes deudas ni metas activas. El ingreso queda en tu cuenta operativa.
-            </Text>
-          </Card>
+        {!activeDebts.length && !activeGoals.length ? (
+          <Text {...typography.bodyMd} color={colors.onSurfaceVariant}>
+            No tienes deudas ni metas activas. El ingreso queda en tu cuenta operativa.
+          </Text>
         ) : null}
-
-        <FormChapter title="Resumen" />
-        <Card variant="low" padding={spacing.lg} layout={{ gap: spacing.sm }}>
-          {error?.field === 'total' ? (
-            <Text {...typography.bodySm} color={colors.error}>
-              {error.message}
-            </Text>
-          ) : null}
-          <SummaryRow label="Ingreso" value={amount} tone="primary" />
-          <SummaryRow label="A deuda" value={appliedDebt} />
-          <SummaryRow label="A meta" value={goalAmount} />
-          <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
-          <SummaryRow
-            label="Queda en tu cuenta"
-            value={remaining}
-            tone={remaining < 0 ? 'error' : 'primary'}
-          />
-        </Card>
-
+        {error?.field === 'total' ? (
+          <Text {...typography.bodySm} color={colors.error}>
+            {error.message}
+          </Text>
+        ) : null}
+        <AllocationTotal label="Total distribuido" value={appliedDebt + goalAmount} />
         <Text
           color={colors.onSurfaceVariant}
           fontSize={typography.bodySm.fontSize}

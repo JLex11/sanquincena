@@ -730,7 +730,7 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
   // ---------------------------------------------------------------------------
   // F17: 4-Tab Native Navigation, Stacks, Predictive Back, Safe Area & Keyboard
   // ---------------------------------------------------------------------------
-  test('F17-T1-01: RootNavigator.tsx renders 3 decision tabs inside NavigationContainer', () => {
+  test('F17-T1-01: RootNavigator.tsx renders 4 primary tabs inside NavigationContainer', () => {
     const code = readProjectFile('src/navigation/RootNavigator.tsx')
     const imports = scanImports('src/navigation/RootNavigator.tsx').map((i) => i.path)
     expect(imports).toContain('nitro-ui-navigation')
@@ -739,6 +739,8 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     expect(code).toContain('HoyTab')
     expect(code).toContain('PlanTab')
     expect(code).toContain('PlataTab')
+    expect(code).toContain('AsistenteTab')
+    expect(code.match(/<Tab\.Screen\b/g)).toHaveLength(4)
     expect(code).not.toContain('ResumenTab')
     expect(code).not.toContain('TimelineTab')
   })
@@ -747,7 +749,17 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     const hoy = readProjectFile('src/screens/hoy/HoyScreen.tsx')
     expect(hoy).toContain('useSafeToSpend')
     expect(hoy).toContain('useGoalProgress')
-    expect(hoy).toContain('QuickAddFab')
+    const tabs = readProjectFile('src/navigation/MainTabBar.tsx')
+    expect(tabs).toContain('<QuickAddFab docked')
+    expect(readProjectFile('src/navigation/RootNavigator.tsx')).toContain('<MainTabBar')
+    for (const screen of [
+      hoy,
+      readProjectFile('src/screens/plan/PlanScreen.tsx'),
+      readProjectFile('src/screens/movements/MovimientosYBolsillosScreen.tsx'),
+    ]) {
+      expect(screen).not.toContain('<QuickAddFab')
+      expect(screen).toContain('<ConnectedSurface')
+    }
 
     const plan = readProjectFile('src/screens/plan/PlanScreen.tsx')
     expect(plan).toContain('ProjectionChart')
@@ -868,13 +880,48 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     }
   })
 
-  test('F17-T1-08: assistant is a full-screen root card, not a modal sheet', () => {
+  test('F17-T1-08: assistant owns a tab stack without a duplicate quick action', () => {
     const code = readProjectFile('src/navigation/RootNavigator.tsx')
-    const start = code.indexOf('name="Asistente"')
-    expect(start).toBeGreaterThan(-1)
-    const route = code.slice(start, start + 420)
-    expect(route).toContain("presentation: 'card'")
-    expect(route).not.toContain('sheetAllowedDetents')
+    expect(code).toMatch(/<Tab\.Screen\s+name="AsistenteTab"\s+component=\{AssistantStack\}/)
+    expect(code).toMatch(/<Assistant\.Screen\s+name="Asistente"\s+component=\{AssistantScreen\}/)
+    expect(code).not.toMatch(/<Root\.Screen\s+name="Asistente"/)
+    const tabs = readProjectFile('src/navigation/MainTabBar.tsx')
+    expect(tabs).toContain("AsistenteTab: 'sparkle'")
+    expect(tabs).not.toContain('AssistantShortcut')
+    expect(readProjectFile('src/components/ui/QuickAddFab.tsx')).not.toContain('AsistenteTab')
+    const hoy = readProjectFile('src/screens/hoy/HoyScreen.tsx')
+    expect(hoy).not.toContain('Preguntar al asistente')
+    expect(hoy).toContain('<AssistantLink query="spend"')
+    expect(readProjectFile('src/screens/plan/PlanScreen.tsx')).toContain(
+      '<AssistantLink query="upcoming"',
+    )
+  })
+
+  test('F17-T1-10: Hoy and Plan keep links scoped to the chosen item and pending state', () => {
+    const hoy = readProjectFile('src/screens/hoy/HoyScreen.tsx')
+    expect(hoy).toContain("navigate('MetaFormSheet', { goalId })")
+    expect(hoy).toContain('initialOverdueBeforeISO: todayISO')
+    expect(hoy).toContain('pendingCount')
+    expect(hoy).not.toContain('unseenCount')
+    const plan = readProjectFile('src/screens/plan/PlanScreen.tsx')
+    expect(plan).toContain("navigate('MovimientoDetalle', { occurrenceKey: event.key })")
+    expect(plan).toContain("navigate('LineaTemporalHome')")
+    expect(plan).toContain("navigate('MetasHome')")
+  })
+
+  test('F17-T1-09: every quick operation opens its matching root form or scanner', () => {
+    const fab = readProjectFile('src/components/ui/QuickAddFab.tsx')
+    for (const [action, route] of Object.entries({
+      movement: 'MovimientoFormSheet',
+      receipt: 'EscanearComprobante',
+      transfer: 'TransferirBolsillosSheet',
+      debt: 'DeudaFormSheet',
+      receivable: 'PorCobrarFormSheet',
+    })) {
+      expect(fab).toMatch(
+        new RegExp(`case '${action}':\\s+return navigation.navigate\\('${route}'`),
+      )
+    }
   })
 
   test('F17-T1-06: receipt flow uses full-screen root cards', () => {
@@ -897,6 +944,13 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     expect(composer).toContain('Escanear con cámara')
     expect(composer).toContain('Pegar imagen')
     expect(composer).toContain('Subir imágenes')
+    expect(composer).toContain('assistant-attachments')
+    expect(composer).not.toContain('name="plus"')
+    expect(composer).not.toContain('Nueva conversación')
+    expect(composer).not.toContain('Abrir formulario')
+    const header = readProjectFile('src/screens/assistant/components/ChatHeader.tsx')
+    expect(header).toContain('Nueva conversación')
+    expect(header).toContain('Historial (')
 
     const assistant = readProjectFile('src/screens/assistant/AssistantScreen.tsx')
     expect(assistant).toContain('ReceiptStackCard')

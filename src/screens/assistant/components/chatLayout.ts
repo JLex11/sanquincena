@@ -288,6 +288,28 @@ export function buildNextStepChips(info: NextStepTurnInfo | null | undefined): C
     return []
   }
   if (info.turnKind === 'answer') {
+    if (info.answerKind === 'metric' && info.queryKind === 'vehicle')
+      return [
+        {
+          id: 'vehicle-dues',
+          label: 'Vencimientos',
+          prompt: '¿Qué pagos tiene mi moto pendientes?',
+        },
+        {
+          id: 'vehicle-spending',
+          label: 'Gasto real',
+          prompt: '¿Cuánto gasté en mi moto este mes?',
+        },
+      ]
+    if (info.answerKind === 'metric' && info.queryKind === 'goals')
+      return [
+        {
+          id: 'goal-contributions',
+          label: 'Próximo aporte',
+          prompt: '¿Cuánto debo aportar a mis metas?',
+        },
+        { id: 'goal-status', label: 'Progreso', prompt: '¿Cómo van mis metas?' },
+      ]
     const isMovements =
       info.queryKind === 'movements' ||
       info.queryKind === 'breakdown' ||

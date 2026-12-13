@@ -3,5 +3,5 @@ requires:
   platform: android
 executionPrerequisite: App abierta en una tab principal, sin sheets abiertos (barra de tabs visible)
 steps:
-  - tap: { x: 0.833, y: 0.9455 }
-  - await: { visible: { text: 'Bolsillos' } }
+  - tap: { id: 'com.sanquincena:id/PlataTab' }
+  - await: { visible: { text: 'Nuevo bolsillo' } }

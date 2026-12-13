@@ -1,6 +1,7 @@
 import { Text, View } from 'nitro-ui-renderer'
 import { Icon, type IconName } from '../../assets/icons'
 import { useTheme } from '../../theme/tokens'
+import { IconTile } from './TabSurface'
 import { ToggleSwitch } from './ToggleSwitch'
 import { useAccessibility } from './useAccessibility'
 import { usePressFeedback } from './usePressFeedback'
@@ -13,6 +14,7 @@ export interface SettingsRowProps {
   /** Current value shown before the chevron/switch, e.g. `3 activos`. */
   value?: string
   destructive?: boolean
+  tonal?: boolean
   isLast?: boolean
   /** Makes the title area tappable. With a switch, only the title area presses. */
   onPress?: () => void
@@ -32,6 +34,7 @@ export function SettingsRow({
   subtitle,
   value,
   destructive = false,
+  tonal = false,
   isLast = false,
   onPress,
   switchValue,
@@ -63,7 +66,7 @@ export function SettingsRow({
           flexDirection: 'row',
           alignItems: 'center',
           paddingHorizontal: spacing.lg,
-          paddingVertical: spacing.md,
+          paddingVertical: tonal ? spacing.xs : spacing.md,
           gap: spacing.md,
         }}
       >
@@ -79,7 +82,9 @@ export function SettingsRow({
             minHeight: 44,
           }}
         >
-          {icon ? (
+          {icon && tonal && !destructive ? (
+            <IconTile icon={icon} />
+          ) : icon ? (
             <Icon
               name={icon}
               resizeMode="contain"

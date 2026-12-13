@@ -6,26 +6,20 @@ import {
   View,
   type ViewRef,
 } from 'nitro-ui-renderer'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Icon, type IconName } from '../../assets/icons'
 import { hapticImpact } from '../../native/haptics'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
 import { hairlineBorderLayout, hairlineBorderStyle, useTheme } from '../../theme/tokens'
 import { Button } from './Button'
-import { getFloatingBottomContentOffset } from './FloatingHeader'
+import { getFloatingBottomContentOffset, TAB_BAR_HEIGHT } from './FloatingHeader'
 import { useAccessibility } from './useAccessibility'
 import { usePressFeedback } from './usePressFeedback'
 
 export const QUICK_ADD_FAB_SIZE = 56
 export const QUICK_ADD_CONTENT_INSET = QUICK_ADD_FAB_SIZE + 12
 
-export type QuickAddActionId =
-  | 'movement'
-  | 'debt'
-  | 'receivable'
-  | 'transfer'
-  | 'receipt'
-  | 'assistant'
+export type QuickAddActionId = 'movement' | 'debt' | 'receivable' | 'transfer' | 'receipt'
 
 export interface QuickAddActionDefinition {
   id: QuickAddActionId
@@ -33,27 +27,21 @@ export interface QuickAddActionDefinition {
   icon: IconName
 }
 
-/** The Android bubble keeps the four capture flows it was designed for. */
-export const QUICK_ADD_ACTIONS: ReadonlyArray<QuickAddActionDefinition> = [
-  { id: 'movement', label: 'Registrar movimiento', icon: 'movements' },
-  { id: 'debt', label: 'Nueva deuda', icon: 'debts' },
-  { id: 'receivable', label: 'Cuenta por cobrar', icon: 'receivable' },
-  { id: 'transfer', label: 'Transferir entre bolsillos', icon: 'transfer' },
-]
+const movement = { id: 'movement', label: 'Registrar movimiento', icon: 'movements' } as const
+const debt = { id: 'debt', label: 'Nueva deuda', icon: 'debts' } as const
+const receivable = { id: 'receivable', label: 'Cuenta por cobrar', icon: 'receivable' } as const
+const transfer = { id: 'transfer', label: 'Transferir entre bolsillos', icon: 'transfer' } as const
 
-/** In-app FAB: the three actions a decision screen needs, not a data menu. */
+/** The Android bubble keeps its four capture flows and order. */
+export const QUICK_ADD_ACTIONS = [movement, debt, receivable, transfer] as const
+
 export const QUICK_ADD_FAB_ACTIONS: ReadonlyArray<QuickAddActionDefinition> = [
-  { id: 'movement', label: 'Registrar gasto o ingreso', icon: 'movements' },
+  movement,
   { id: 'receipt', label: 'Escanear comprobante', icon: 'camera' },
-  { id: 'assistant', label: 'Pregúntale a tu plata', icon: 'sparkle' },
+  transfer,
+  debt,
+  { ...receivable, label: 'Nueva cuenta por cobrar' },
 ]
-
-interface QuickAddAction {
-  id: string
-  label: string
-  icon: IconName
-  onPress: () => void
-}
 
 interface QuickAddRowProps {
   label: string
@@ -64,6 +52,7 @@ interface QuickAddRowProps {
 }
 
 const ROW_ENTRANCE_STAGGER = 0.018
+const MENU_WIDTH = 288
 
 export function QuickAddRow({
   label,
@@ -122,7 +111,8 @@ export function QuickAddRow({
         fontSize={typography.titleMd.fontSize}
         lineHeight={typography.titleMd.lineHeight}
         fontWeight={typography.titleMd.fontWeight}
-        numberOfLines={1}
+        layout={{ flexShrink: 1 }}
+        numberOfLines={2}
       >
         {label}
       </Text>
@@ -131,7 +121,7 @@ export function QuickAddRow({
 }
 
 /** Floating quick-add entry point shared by the main tabs. */
-export function QuickAddFab() {
+export function QuickAddFab({ docked = false }: { docked?: boolean }) {
   const { colors, isDark, motion, radii, spacing } = useTheme()
   const insets = useSafeAreaInsets()
   const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
@@ -176,7 +166,7 @@ export function QuickAddFab() {
     const scrim = scrimRef.current
     if (view) {
       view.setScale(0.88, 0.88, 1)
-      view.setTranslation(18, 34, 0)
+      view.setTranslation(docked ? 0 : 18, 34, 0)
       view.opacity = 0
       view
         .animateSpring(motion.surfaceEnter, 0.82, () => {
@@ -194,7 +184,7 @@ export function QuickAddFab() {
         })
         .startAnimation()
     }
-  }, [mounted, open, motion.curve, motion.surfaceEnter])
+  }, [docked, mounted, open, motion.curve, motion.surfaceEnter])
 
   useLayoutEffect(() => {
     if (!mounted || open) return
@@ -204,7 +194,7 @@ export function QuickAddFab() {
       view
         .animate(motion.surfaceExit, motion.curve, () => {
           view.setScale(0.94, 0.94, 1)
-          view.setTranslation(12, 24, 0)
+          view.setTranslation(docked ? 0 : 12, 24, 0)
           view.opacity = 0
         })
         .startAnimation()
@@ -223,7 +213,7 @@ export function QuickAddFab() {
       },
       motion.surfaceExit * 1000 + 30,
     )
-  }, [mounted, open, motion.curve, motion.surfaceExit])
+  }, [docked, mounted, open, motion.curve, motion.surfaceExit])
 
   useLayoutEffect(() => {
     const view = iconRef.current
@@ -251,34 +241,26 @@ export function QuickAddFab() {
     hapticImpact('light')
   }
 
-  const actions = useMemo<ReadonlyArray<QuickAddAction>>(() => {
-    return QUICK_ADD_FAB_ACTIONS.map((action) => {
-      const onPress = () => {
-        switch (action.id) {
-          case 'movement':
-            navigation.navigate('MovimientoFormSheet', {})
-            break
-          case 'receipt':
-            navigation.navigate('EscanearComprobante')
-            break
-          case 'assistant':
-            navigation.navigate('Asistente')
-            break
-        }
-      }
-      return { ...action, onPress }
-    })
-  }, [navigation])
-
-  const handleAction = (action: QuickAddAction) => {
+  const handleAction = (id: QuickAddActionId) => {
     setOpen(false)
-    action.onPress()
+    switch (id) {
+      case 'movement':
+        return navigation.navigate('MovimientoFormSheet', {})
+      case 'receipt':
+        return navigation.navigate('EscanearComprobante')
+      case 'transfer':
+        return navigation.navigate('TransferirBolsillosSheet')
+      case 'debt':
+        return navigation.navigate('DeudaFormSheet', {})
+      case 'receivable':
+        return navigation.navigate('PorCobrarFormSheet', {})
+    }
   }
 
-  // A touch lower than the shared floating offset, closer to the tab bar.
-  // Screens keep sizing their bottom padding from the shared offset, so
-  // their clearance above the FAB only grows by this amount.
-  const fabBottom = getFloatingBottomContentOffset(insets.bottom) - spacing.lg
+  const size = docked ? 50 : QUICK_ADD_FAB_SIZE
+  const fabBottom = docked
+    ? insets.bottom + (TAB_BAR_HEIGHT - size) / 2
+    : getFloatingBottomContentOffset(insets.bottom) - spacing.lg
 
   return (
     <>
@@ -300,9 +282,11 @@ export function QuickAddFab() {
           isUserInteractionEnabled
           layout={{
             position: 'absolute',
-            right: spacing.pageMargin - spacing.sm,
+            ...(docked
+              ? { left: '50%', marginLeft: -MENU_WIDTH / 2 }
+              : { right: spacing.pageMargin - spacing.sm }),
             bottom: fabBottom - spacing.sm,
-            width: 268,
+            width: MENU_WIDTH,
             padding: spacing.sm,
             gap: spacing.xxs,
             ...hairlineBorderLayout(1),
@@ -313,26 +297,33 @@ export function QuickAddFab() {
             ...hairlineBorderStyle(colors, colors.outlineVariant),
           }}
         >
-          {actions.map((action, index) => (
-            <QuickAddRow
-              key={action.label}
-              accessibilityIdentifier={`quick-add-${action.id}`}
-              label={action.label}
-              icon={action.icon}
-              index={index}
-              onPress={() => handleAction(action)}
-            />
+          {QUICK_ADD_FAB_ACTIONS.map((action, index) => (
+            <Fragment key={action.id}>
+              {action.id === 'debt' ? (
+                <View
+                  layout={{ height: 1, marginHorizontal: spacing.sm, marginVertical: spacing.xs }}
+                  style={{ background: colors.outlineVariant }}
+                />
+              ) : null}
+              <QuickAddRow
+                accessibilityIdentifier={`quick-add-${action.id}`}
+                label={action.label}
+                icon={action.icon}
+                index={index}
+                onPress={() => handleAction(action.id)}
+              />
+            </Fragment>
           ))}
 
-          {/* The FAB lives in this corner; the spacer keeps the rows clear of it. */}
-          <View layout={{ height: QUICK_ADD_FAB_SIZE, marginTop: spacing.xs }} />
+          {/* The trigger stays above the scrim and becomes the menu's close control. */}
+          <View layout={{ height: size, marginTop: spacing.xs }} />
         </View>
       ) : null}
 
       <View
         layout={{
           position: 'absolute',
-          right: spacing.pageMargin,
+          ...(docked ? { left: '50%', marginLeft: -size / 2 } : { right: spacing.pageMargin }),
           bottom: fabBottom,
         }}
         style={{ translateZ: 12 }}
@@ -340,8 +331,8 @@ export function QuickAddFab() {
         <Button
           accessibilityLabel={open ? 'Cerrar menú de acciones' : 'Abrir acciones rápidas'}
           accessibilityIdentifier="quick-add-fab"
-          variant={open ? 'subtle' : 'primary'}
-          layout={{ width: QUICK_ADD_FAB_SIZE, height: QUICK_ADD_FAB_SIZE }}
+          variant={open ? 'subtle' : docked ? 'ghost' : 'primary'}
+          layout={{ width: size, height: size, ...(docked ? { paddingHorizontal: 0 } : {}) }}
           style={
             open
               ? {
@@ -356,7 +347,13 @@ export function QuickAddFab() {
                 name="plus"
                 resizeMode="contain"
                 layout={{ width: 22, height: 22 }}
-                style={{ tintColor: open ? colors.onSurface : colors.onPrimary }}
+                style={{
+                  tintColor: open
+                    ? colors.onSurface
+                    : docked
+                      ? colors.onSurfaceVariant
+                      : colors.onPrimary,
+                }}
               />
             </View>
           }

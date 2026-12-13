@@ -7,23 +7,23 @@ export interface UserBubbleProps {
 }
 
 export function UserBubble({ text }: UserBubbleProps) {
-  const { colors, radii, typography } = useTheme()
+  const { colors, radii, spacing, typography } = useTheme()
 
   return (
     <View
       layout={{
         alignSelf: 'flex-end',
         maxWidth: CHAT_MAX_BUBBLE_WIDTH,
-        paddingHorizontal: 14,
-        paddingVertical: 10,
+        paddingHorizontal: spacing.lg,
+        paddingVertical: spacing.md,
       }}
       style={{
-        background: colors.surfaceContainer,
+        background: colors.primaryContainer,
         cornerRadius: radii['2xl'],
       }}
     >
       <Text
-        color={colors.onSurface}
+        color={colors.onPrimaryContainer}
         fontSize={typography.bodyLg.fontSize}
         lineHeight={typography.bodyLg.lineHeight}
         fontWeight={typography.bodyLg.fontWeight}

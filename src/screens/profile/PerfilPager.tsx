@@ -418,10 +418,15 @@ export function PerfilPager({
             key={index}
             layout={{ width: width > 0 ? width : undefined, height: '100%' }}
           >
-            <ScrollView layout={{ flex: 1 }} showsVerticalScrollIndicator={false}>
+            <ScrollView
+              layout={{ flex: 1 }}
+              showsVerticalScrollIndicator={false}
+              contentInsetAdjustmentBehavior="never"
+            >
               <ScrollViewContent
                 layout={{
                   paddingHorizontal: spacing.pageMargin,
+                  paddingTop: spacing.lg,
                   paddingBottom: bottomInset,
                 }}
               >

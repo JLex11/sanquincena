@@ -41,6 +41,7 @@ export interface QueryPeriod {
 export type WhatIfMode = 'expense' | 'income' | 'debt_payment'
 
 export type QueryKind =
+  | 'tool'
   | 'movements'
   | 'breakdown'
   | 'trend'
@@ -55,13 +56,51 @@ export type QueryKind =
   | 'briefing'
   | 'what_if'
   | 'goals'
+  | 'vehicle'
   | 'payroll'
   | 'budgets'
   | 'inbox'
   | 'receipts'
 
+export const toolTopics = [
+  'overtime',
+  'severance',
+  'severance_interest',
+  'vacation',
+  'settlement',
+  'net_salary',
+  'card',
+  'debt_plan',
+  'prepayment',
+  'credit',
+  'scenario',
+  'closing',
+  'floor',
+  'subscriptions',
+  'recurring',
+  'allocation',
+  'goal_create',
+  'goal_edit',
+] as const
+export type ToolTopic = (typeof toolTopics)[number]
+
 export interface QuerySpec {
   kind: QueryKind
+  topic?: ToolTopic
+  toolText?: string
+  selectionId?: string
+  vehicleView?:
+    | 'contribution'
+    | 'dues'
+    | 'saved'
+    | 'remaining'
+    | 'budget'
+    | 'average'
+    | 'spent_month'
+    | 'spent_year'
+    | 'spent_period'
+  vehicleExpense?: string
+  goalView?: 'overview' | 'contribution' | 'saved' | 'remaining' | 'pace'
   period?: QueryPeriod
   movementKind?: 'income' | 'expense'
   category?: string
@@ -133,11 +172,14 @@ export interface AnswerMetricSecondary {
 
 interface MetricRow {
   id?: string
+  caption?: string
   label: string
   amount: number
 }
 
 export type MetricDetail =
+  | { kind: 'tool'; rows: MetricRow[] }
+  | { kind: 'vehicle' | 'goals'; rows: MetricRow[] }
   | { kind: 'balance'; rows: MetricRow[] }
   | { kind: 'movements'; periodLabel: string; rows: MetricRow[] }
   | { kind: 'available'; untilISO: string; rows: MetricRow[] }
@@ -228,9 +270,25 @@ export interface AnswerBreakdownSet {
   footnote?: string
 }
 
+export type ToolReview =
+  | {
+      kind: 'goal'
+      goalId?: string
+      prefill: { title?: string; targetAmount?: number; targetDateISO?: string }
+    }
+  | {
+      kind: 'allocation'
+      amount?: number
+      debtId?: string
+      debtAmount?: number
+      goalId?: string
+      goalAmount?: number
+    }
+
 export type ChatAnswer =
   | {
       kind: 'metric'
+      review?: ToolReview
       detail?: MetricDetail
       title: string
       overline: string
@@ -330,6 +388,7 @@ export type ChatAnswer =
     }
   | {
       kind: 'clarify'
+      review?: ToolReview
       title: string
       body: string
       suggestions: AnswerClarifySuggestion[]

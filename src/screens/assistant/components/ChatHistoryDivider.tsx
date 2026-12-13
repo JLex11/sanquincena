@@ -22,7 +22,7 @@ function localDateISO(timestamp: string): string {
 }
 
 /** Label for the separator below a block of previous messages. */
-export function historyDividerLabel(updatedAtISO: string, todayISO: string): string {
+export function historyDateLabel(updatedAtISO: string, todayISO: string): string {
   const dateISO = localDateISO(updatedAtISO)
   const dateLabel =
     dateISO === todayISO
@@ -33,9 +33,12 @@ export function historyDividerLabel(updatedAtISO: string, todayISO: string): str
             dateISO,
             dateISO.slice(0, 4) === todayISO.slice(0, 4) ? 'short' : 'medium',
           )
-  return `Mensajes anteriores · ${dateLabel}`
+  return dateLabel
 }
 
+export function historyDividerLabel(updatedAtISO: string, todayISO: string) {
+  return `Mensajes anteriores · ${historyDateLabel(updatedAtISO, todayISO)}`
+}
 /**
  * Hairline separator between archived messages and the active conversation.
  * It carries the themed history icon that replaces the native pull spinner.

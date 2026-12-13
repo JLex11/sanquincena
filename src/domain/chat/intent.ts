@@ -7,6 +7,7 @@ import {
   tokenizeNormalized,
 } from './normalize'
 import { isFutureProjection } from './query/projectionText'
+import { isSavingsRequest } from './query/savingsQueries'
 import type { ChatIntent, ParsedEntities } from './types'
 
 export type IntentReason =
@@ -535,6 +536,10 @@ export function classifyIntent(
   // ("pagué el arriendo?" asks; "pagué el arriendo" pays). Normalization
   // strips the mark, so parse.ts forwards it through options.
   const isQuestion = hasQuestionMark(text, options)
+  // «Cuánto debo apartar» asks for a savings plan, not outstanding debt.
+  if ((isQuestion || entities.amounts.length === 0) && isSavingsRequest(text)) {
+    return { intent: 'query_movements', confidence: 0.8, reason: 'query_movements' }
+  }
   if (isQuestion) {
     const query = firstQueryIntent(text)
     if (query) return query

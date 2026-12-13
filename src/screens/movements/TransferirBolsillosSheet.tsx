@@ -5,11 +5,11 @@ import { MoneyInput } from '../../components/MoneyInput'
 import {
   Button,
   type FieldQuickAction,
-  FormChapter,
   type SelectOption,
   SheetBackButton,
   SheetFormLayout,
 } from '../../components/ui'
+import { IconTile } from '../../components/ui/TabSurface'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import type { TransferHandoffPrefill } from '../../domain/chat/types'
@@ -34,6 +34,7 @@ import { useFinancialActions, useFinancialState } from '../../state/financialSel
 import { useTheme } from '../../theme/tokens'
 import { useSheetBack, useSheetDraft } from '../useSheetDraft'
 import { FrequencyPicker } from './MovementPickers'
+import { DetailRow, MovementAmount, MovementHeading } from './MovementPresentation'
 import { PocketQrViewerButton } from './PocketQrSection'
 
 export interface TransferirBolsillosSheetProps {
@@ -80,7 +81,7 @@ function PocketRow({
   disabled?: boolean
   onPress: () => void
 }) {
-  const { colors, radii, spacing, typography } = useTheme()
+  const { colors, spacing, typography, fonts } = useTheme()
   const { viewRef, gestureRecognizers } = usePressFeedback({ onPress, enabled: !disabled })
   const baseDetail =
     source && balance >= 0
@@ -107,21 +108,9 @@ function PocketRow({
         alignItems: 'center',
         gap: spacing.sm,
         minHeight: 58,
-        padding: spacing.md,
       }}
-      style={{ background: colors.surfaceContainerLow, cornerRadius: radii.md }}
     >
-      <View
-        layout={{ width: 34, height: 34, alignItems: 'center', justifyContent: 'center' }}
-        style={{ background: colors.primaryContainer, cornerRadius: radii.full }}
-      >
-        <Icon
-          name={isYield ? 'loan' : 'wallet'}
-          resizeMode="contain"
-          layout={{ width: 17, height: 17 }}
-          style={{ tintColor: colors.primary }}
-        />
-      </View>
+      <IconTile icon={isYield ? 'piggyBank' : 'wallet'} />
       <View layout={{ flex: 1, gap: spacing.xxs }}>
         <Text
           color={colors.onSurface}
@@ -130,7 +119,7 @@ function PocketRow({
           fontWeight="semibold"
           numberOfLines={1}
         >
-          {name}
+          {source ? 'Desde' : 'Hacia'}
         </Text>
         <Text
           color={colors.onSurfaceVariant}
@@ -139,15 +128,25 @@ function PocketRow({
           lineHeight={typography.bodySm.lineHeight}
           numberOfLines={2}
         >
-          {detail}
+          {accountLabel ? `${name} · ${accountLabel}` : name}
         </Text>
       </View>
+      <Text
+        color={colors.onSurface}
+        font={fonts.tabularBold}
+        fontSize={typography.titleMd.fontSize}
+        lineHeight={typography.titleMd.lineHeight}
+        textAlign="end"
+        layout={{ maxWidth: '48%' }}
+      >
+        {formatCOP(balance)}
+      </Text>
       {disabled ? null : (
         <Icon
           name="arrow"
           resizeMode="contain"
           layout={{ width: 14, height: 14 }}
-          style={{ tintColor: colors.onSurfaceVariant, rotate: 90 }}
+          style={{ tintColor: colors.onSurfaceVariant }}
         />
       )}
     </View>
@@ -313,7 +312,7 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
         ? 'Bolsillo de origen'
         : picker === 'to'
           ? 'Bolsillo de destino'
-          : 'Transferir entre bolsillos'
+          : 'Transferir'
 
   return (
     <SheetFormLayout
@@ -328,6 +327,14 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
         ) : (
           <Button
             title="Transferir ahora"
+            leftIcon={
+              <Icon
+                name="transfer"
+                layout={{ width: 18, height: 18 }}
+                style={{ tintColor: colors.onPrimary }}
+                resizeMode="contain"
+              />
+            }
             fullWidth
             disabled={!canTransfer || saving.current}
             onPress={save}
@@ -410,39 +417,12 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
         </>
       ) : (
         <>
-          <FormChapter title="Origen y destino" />
+          <MovementAmount
+            label="Entre tus bolsillos"
+            amount={formatCOP(amount)}
+            color={colors.onSurface}
+          />
           <View layout={{ gap: spacing.xs }}>
-            <View
-              layout={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-              }}
-            >
-              <Text
-                color={colors.onSurface}
-                fontSize={typography.labelMd.fontSize}
-                lineHeight={typography.labelMd.lineHeight}
-                fontWeight="semibold"
-              >
-                Desde
-              </Text>
-              <Button
-                variant="tonal"
-                title="Intercambiar"
-                accessibilityLabel="Invertir origen y destino"
-                disabled={!hasDestination}
-                onPress={swap}
-                leftIcon={
-                  <Icon
-                    name="transfer"
-                    resizeMode="contain"
-                    layout={{ width: 18, height: 18 }}
-                    style={{ tintColor: colors.primary }}
-                  />
-                }
-              />
-            </View>
             <PocketRow
               name={sourceName}
               balance={sourceBalance}
@@ -452,14 +432,22 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
               disabled={active.length < 2}
               onPress={() => setPicker('from')}
             />
-            <Text
-              color={colors.onSurface}
-              fontSize={typography.labelMd.fontSize}
-              lineHeight={typography.labelMd.lineHeight}
-              fontWeight="semibold"
-            >
-              Hacia
-            </Text>
+            <Button
+              variant="tonal"
+              title="Intercambiar"
+              fullWidth
+              accessibilityLabel="Invertir origen y destino"
+              disabled={!hasDestination}
+              onPress={swap}
+              leftIcon={
+                <Icon
+                  name="transfer"
+                  resizeMode="contain"
+                  layout={{ width: 18, height: 18 }}
+                  style={{ rotate: 90, tintColor: colors.primary }}
+                />
+              }
+            />
             {hasDestination ? (
               <PocketRow
                 name={destinationName}
@@ -504,6 +492,7 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
                 : undefined
             }
           />
+          <DetailRow icon="calendar" label="Fecha" value="Hoy" />
           {error ? (
             <View
               layout={{ gap: spacing.xs, padding: spacing.md }}
@@ -527,53 +516,20 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
               </Text>
             </View>
           ) : canTransfer ? (
-            <View
-              layout={{ gap: spacing.xs, padding: spacing.md }}
-              style={{ background: colors.primaryContainer, cornerRadius: radii.md }}
-            >
-              <Text
-                color={colors.onPrimaryContainer}
-                fontSize={typography.labelMd.fontSize}
-                lineHeight={typography.labelMd.lineHeight}
-                fontWeight="semibold"
-              >
-                Así quedarán tus saldos
-              </Text>
-              {(
-                [
-                  [from, pocketDisplayLabelById(state, from), nextSourceBalance],
-                  [to, pocketDisplayLabelById(state, to), nextDestinationBalance],
-                ] as const
-              ).map(([id, name, balance]) => (
-                <View
-                  key={id}
-                  layout={{
-                    flexDirection: 'row',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    gap: spacing.sm,
-                  }}
-                >
-                  <Text
-                    color={colors.onPrimaryContainer}
-                    fontSize={typography.bodySm.fontSize}
-                    lineHeight={typography.bodySm.lineHeight}
-                    fontWeight={typography.bodySm.fontWeight}
-                    layout={{ flexShrink: 1 }}
-                    numberOfLines={1}
-                  >
-                    {name}
-                  </Text>
-                  <Text
-                    color={colors.onPrimaryContainer}
-                    font={fonts.tabularBold}
-                    fontSize={typography.bodySm.fontSize}
-                    lineHeight={typography.bodySm.lineHeight}
-                  >
-                    {formatCOP(balance)}
-                  </Text>
-                </View>
-              ))}
+            <View>
+              <MovementHeading title="Así quedarán tus saldos" />
+              <DetailRow
+                label={pocketDisplayLabelById(state, from)}
+                icon="wallet"
+                value={formatCOP(nextSourceBalance)}
+                tabular
+              />
+              <DetailRow
+                label={pocketDisplayLabelById(state, to)}
+                icon="piggyBank"
+                value={formatCOP(nextDestinationBalance)}
+                tabular
+              />
             </View>
           ) : !hasDestination || sourceBalance <= 0 || exceeds ? (
             <Text
