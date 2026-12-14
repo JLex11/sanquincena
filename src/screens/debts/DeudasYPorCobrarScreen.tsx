@@ -18,7 +18,7 @@ import { PlanAmount, PlanLine } from '../../components/ui/PlanSummary'
 import { ConnectedSurface } from '../../components/ui/TabSurface'
 import { generateDebtSchedule } from '../../domain/amortization'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
-import { groupReceivablesByDebtor } from '../../domain/receivable'
+import { groupReceivablesByDebtor, receivableRemainingAmount } from '../../domain/receivable'
 import type {
   DebtsStackParamList,
   PlanStackParamList,
@@ -74,7 +74,7 @@ export function DeudasYPorCobrarScreen({
   const receivables = state.receivables.filter((r) => !r.collected)
   const balance = debts
     ? unpaid.reduce((sum, d) => sum + d.debt.balance, 0)
-    : receivables.reduce((sum, r) => sum + Math.max(0, r.amount), 0)
+    : receivables.reduce((sum, r) => sum + receivableRemainingAmount(r), 0)
   const create = () =>
     debts ? root.navigate('DeudaFormSheet', {}) : root.navigate('PorCobrarFormSheet', {})
   const open = (debtId: string) =>

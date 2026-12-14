@@ -10,6 +10,11 @@ import { addDaysISO, clampDayOfMonth, daysBetweenISO } from './format'
 import { occurrenceTerms } from './occurrenceTerms'
 import { DEFAULT_REMUNERATED_POCKET_ID, OPERATING_POCKET_ID } from './pockets'
 import { eaToDailyRate, eaToMonthlyRate } from './rates'
+import {
+  isReceivablePartiallyCollected,
+  receivableCollectedAmount,
+  receivableRemainingAmount,
+} from './receivable'
 import { isRuleOccurrence, ruleOccurrenceDatesBetween } from './ruleSchedule'
 import type {
   DailyProjectionPoint,
@@ -524,10 +529,15 @@ export function projectCashFlow(
     ) {
       continue
     }
+    const remaining = receivableRemainingAmount(rec)
+    if (remaining <= 0) {
+      continue
+    }
     if (rec.expectedDateISO > endDateISO) {
       continue
     }
 
+    const partial = isReceivablePartiallyCollected(rec)
     const uniqueKey = claimUniqueKey(`receivable:${rec.id}:${rec.expectedDateISO}`)
     const eventDateISO = latestISO(rec.expectedDateISO, startDateISO)
     addQueuedEvent(eventsByDate, eventDateISO, {
@@ -541,13 +551,20 @@ export function projectCashFlow(
       kind: 'income',
       title: rec.title,
       category: 'Me deben',
-      signedAmount: rec.amount,
-      displayAmount: rec.amount,
+      signedAmount: remaining,
+      displayAmount: remaining,
       pocketId: 'operating',
       receivableId: rec.id,
       paid: false,
       skipped: false,
       isException: false,
+      ...(partial
+        ? {
+            expectedAmount: Math.round(rec.amount),
+            paidAmount: receivableCollectedAmount(rec),
+            remainingAmount: remaining,
+          }
+        : {}),
     })
   }
 

@@ -92,14 +92,21 @@ export function reconcileRealBalanceToday(
         }
       : {}),
     receivables: state.receivables.map((receivable) => {
-      if (!operatingReconciled) return receivable
-      const resetCollection = receivable.collectionCredit !== undefined
-      const resetDisbursement = receivable.disbursementDebit !== undefined
-      if (!resetCollection && !resetDisbursement) return receivable
+      const nextCollections = receivable.collections?.map((entry) =>
+        entry.cashAffected && reconciled.has(entry.pocketId)
+          ? { ...entry, cashAffected: false }
+          : entry,
+      )
+      const collectionsChanged =
+        nextCollections?.some((entry, index) => entry !== receivable.collections?.[index]) ?? false
+      const resetCollection = operatingReconciled && receivable.collectionCredit !== undefined
+      const resetDisbursement = operatingReconciled && receivable.disbursementDebit !== undefined
+      if (!resetCollection && !resetDisbursement && !collectionsChanged) return receivable
       return {
         ...receivable,
         ...(resetCollection ? { collectionCredit: 0 } : {}),
         ...(resetDisbursement ? { disbursementDebit: 0 } : {}),
+        ...(collectionsChanged ? { collections: nextCollections } : {}),
       }
     }),
     debts: state.debts.map((debt) => ({

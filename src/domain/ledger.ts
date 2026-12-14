@@ -256,6 +256,7 @@ function findOpenEntryBySource(
   kind: LedgerEntryKind,
   reversalKind: LedgerEntryKind,
   sourceId: string,
+  sourceRecordId?: string,
 ): LedgerEntry | undefined {
   const entries = state.ledger ?? []
   const reversed = new Set<string>()
@@ -266,7 +267,12 @@ function findOpenEntryBySource(
   }
   for (let i = entries.length - 1; i >= 0; i--) {
     const entry = entries[i]!
-    if (entry.kind === kind && entry.sourceId === sourceId && !reversed.has(entry.id)) {
+    if (
+      entry.kind === kind &&
+      entry.sourceId === sourceId &&
+      (sourceRecordId === undefined || entry.sourceRecordId === sourceRecordId) &&
+      !reversed.has(entry.id)
+    ) {
       return entry
     }
   }
@@ -277,12 +283,14 @@ function findOpenEntryBySource(
 export function findOpenReceivableCollection(
   state: FinancialState,
   receivableId: string,
+  sourceRecordId?: string,
 ): LedgerEntry | undefined {
   return findOpenEntryBySource(
     state,
     'receivable_collection',
     'receivable_collection_reversal',
     receivableId,
+    sourceRecordId,
   )
 }
 

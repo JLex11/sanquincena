@@ -17,7 +17,14 @@ import {
 import { FormRow } from '../../components/ui/FormRow'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
-import { addDaysISO, formatCOP } from '../../domain/format'
+import { addDaysISO, formatCOP, formatSpanishDate } from '../../domain/format'
+import { getPocket } from '../../domain/pockets'
+import {
+  activeReceivableCollections,
+  isReceivablePartiallyCollected,
+  receivableCollectedAmount,
+  receivableRemainingAmount,
+} from '../../domain/receivable'
 import { hapticNotification, hapticSelection } from '../../native/haptics'
 import type {
   RootStackParamList,
@@ -130,8 +137,13 @@ function CollectionChoice({
 export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProps) {
   const state = useFinancialState()
   const todayISO = useTodayISO()
-  const { upsertReceivable, deleteReceivable, markReceivableCollected } = useFinancialActions()
-  const { colors, spacing, typography } = useTheme()
+  const {
+    upsertReceivable,
+    deleteReceivable,
+    markReceivableCollected,
+    reverseReceivableCollection,
+  } = useFinancialActions()
+  const { colors, fonts, spacing, typography } = useTheme()
   const existing = state.receivables.find((item) => item.id === route.params?.receivableId)
   const prefill = route.params?.prefill
   const [debtor, setDebtor] = useState(existing?.debtor ?? prefill?.debtor ?? '')
@@ -260,11 +272,17 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
     if (dirty) setPendingAction(next)
     else setContext(next)
   }
+  const existingCollections = existing ? activeReceivableCollections(existing) : []
+  const existingRemaining = existing ? receivableRemainingAmount(existing) : 0
+  const existingCollected = existing ? receivableCollectedAmount(existing) : 0
+  const existingPartial = existing ? isReceivablePartiallyCollected(existing) : false
   const status = existing?.collected
     ? 'Cobrado'
-    : existing && existing.expectedDateISO < todayISO
-      ? 'Vencida'
-      : 'Pendiente'
+    : existingPartial
+      ? `Parcial · faltan ${formatCOP(existingRemaining)}`
+      : existing && existing.expectedDateISO < todayISO
+        ? 'Vencida'
+        : 'Pendiente'
   const contextTitle =
     context === 'calendar'
       ? 'Elegir fecha'
@@ -319,7 +337,7 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
             lineHeight={typography.bodyMd.lineHeight}
             fontWeight={typography.bodyMd.fontWeight}
           >
-            {existing.debtor} · {existing.title} · {formatCOP(existing.amount)}
+            {existing.debtor} · {existing.title} · {formatCOP(existingRemaining)}
           </Text>
           <Text
             color={colors.onSurfaceVariant}
@@ -327,11 +345,13 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
             lineHeight={typography.bodySm.lineHeight}
             fontWeight={typography.bodySm.fontWeight}
           >
-            ¿Este dinero ya está incluido en tu saldo real?
+            {existingPartial
+              ? `Ya abonaste ${formatCOP(existingCollected)} de ${formatCOP(existing.amount)}. ¿El saldo restante ya está incluido en tu saldo real?`
+              : '¿Este dinero ya está incluido en tu saldo real?'}
           </Text>
           <CollectionChoice
             title="Aún no"
-            detail={`Sumar ${formatCOP(existing.amount)} a la cuenta operativa.`}
+            detail={`Sumar ${formatCOP(existingRemaining)} a la cuenta operativa.`}
             selected={addToBalance}
             onPress={() => setAddToBalance(true)}
           />
@@ -528,6 +548,61 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
                 icon="check"
                 onPress={openCollection}
               />
+              {existingCollections.length > 0 ? (
+                <Card variant="low" padding={spacing.md} layout={{ gap: spacing.sm }}>
+                  <Text
+                    color={colors.onSurface}
+                    fontSize={typography.titleMd.fontSize}
+                    lineHeight={typography.titleMd.lineHeight}
+                    fontWeight={typography.titleMd.fontWeight}
+                  >
+                    {`Abonos registrados (${existingCollections.length})`}
+                  </Text>
+                  {existingCollections.map((entry) => {
+                    const pocketName = getPocket(state, entry.pocketId)?.name ?? 'Cuenta operativa'
+                    return (
+                      <View
+                        key={entry.id}
+                        layout={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: spacing.sm,
+                        }}
+                      >
+                        <View layout={{ flex: 1, gap: spacing.xxs }}>
+                          <Text
+                            color={colors.onSurface}
+                            font={fonts.tabularBold}
+                            fontSize={typography.bodyMd.fontSize}
+                            lineHeight={typography.bodyMd.lineHeight}
+                          >
+                            {formatCOP(entry.amount)}
+                          </Text>
+                          <Text
+                            color={colors.onSurfaceVariant}
+                            fontSize={typography.bodySm.fontSize}
+                            lineHeight={typography.bodySm.lineHeight}
+                          >
+                            {formatSpanishDate(entry.dateISO, 'medium')} ·{' '}
+                            {entry.cashAffected ? pocketName : 'Solo historial'}
+                          </Text>
+                        </View>
+                        <Button
+                          title="Revertir"
+                          variant="ghost"
+                          size="sm"
+                          accessibilityLabel={`Revertir abono de ${formatCOP(entry.amount)}`}
+                          onPress={() => {
+                            reverseReceivableCollection(existing.id, entry.id)
+                            hapticSelection()
+                          }}
+                        />
+                      </View>
+                    )
+                  })}
+                </Card>
+              ) : null}
               {pendingAction && dirty ? (
                 <Card variant="low" padding={spacing.md} layout={{ gap: spacing.sm }}>
                   <Text {...typography.titleMd} color={colors.onSurface}>

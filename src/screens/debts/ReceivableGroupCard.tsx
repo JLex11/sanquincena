@@ -6,7 +6,12 @@ import { useAccessibility } from '../../components/ui/useAccessibility'
 import { useDisclosureChevron } from '../../components/ui/useDisclosureChevron'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import { formatCOP, formatSpanishDate, type SpanishDateStyle } from '../../domain/format'
-import type { ReceivableGroup } from '../../domain/receivable'
+import {
+  isReceivablePartiallyCollected,
+  type ReceivableGroup,
+  receivableCollectedAmount,
+  receivableRemainingAmount,
+} from '../../domain/receivable'
 import type { Receivable } from '../../domain/types'
 import { hairlineBorderLayout, hairlineBorderStyle, useTheme } from '../../theme/tokens'
 
@@ -56,14 +61,18 @@ const ReceivableBreakdownRow = memo(function ReceivableBreakdownRow({
   }, [tapGesture])
 
   const isOverdue = !receivable.collected && receivable.expectedDateISO < todayISO
-  const displayAmount = Math.max(0, receivable.amount)
+  const isPartial = isReceivablePartiallyCollected(receivable)
+  const collectedAmount = receivableCollectedAmount(receivable)
+  const displayAmount = receivable.collected
+    ? Math.max(0, receivable.amount)
+    : receivableRemainingAmount(receivable)
   const rowDateISO = receivable.collected
     ? (receivable.collectedAtISO ?? receivable.expectedDateISO)
     : receivable.expectedDateISO
   const onActivate = useCallback(() => onEditRef.current(recIdRef.current), [])
   useAccessibility(
     viewRef,
-    `${receivable.debtor}, ${receivable.title}, ${formatCOP(displayAmount)}, ${safeFormatSpanishDate(rowDateISO, 'medium')}${receivable.collected ? ', cobrado' : isOverdue ? ', vencida' : ''}`,
+    `${receivable.debtor}, ${receivable.title}, ${formatCOP(displayAmount)}, ${safeFormatSpanishDate(rowDateISO, 'medium')}${receivable.collected ? ', cobrado' : isPartial ? `, parcial, abonado ${formatCOP(collectedAmount)} de ${formatCOP(receivable.amount)}` : ''}${isOverdue ? ', vencida' : ''}`,
     'button',
     true,
     false,
@@ -108,9 +117,12 @@ const ReceivableBreakdownRow = memo(function ReceivableBreakdownRow({
           </Text>
           {receivable.collected ? (
             <Badge label="Cobrado" tone="primary" size="sm" />
-          ) : isOverdue ? (
-            <Badge label="Vencida" tone="error" size="sm" />
-          ) : null}
+          ) : (
+            <>
+              {isPartial ? <Badge label="Parcial" tone="primary" size="sm" /> : null}
+              {isOverdue ? <Badge label="Vencida" tone="error" size="sm" /> : null}
+            </>
+          )}
         </View>
 
         <Text
@@ -120,7 +132,9 @@ const ReceivableBreakdownRow = memo(function ReceivableBreakdownRow({
           fontWeight={typography.bodySm.fontWeight}
           numberOfLines={1}
         >
-          {safeFormatSpanishDate(rowDateISO, 'medium')}
+          {isPartial
+            ? `${safeFormatSpanishDate(rowDateISO, 'medium')} · Abonado ${formatCOP(collectedAmount)} de ${formatCOP(receivable.amount)}`
+            : safeFormatSpanishDate(rowDateISO, 'medium')}
         </Text>
       </View>
 

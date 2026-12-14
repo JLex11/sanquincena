@@ -34,6 +34,7 @@ import {
   type PocketId,
   type PocketTransfer,
   type Receivable,
+  type ReceivableCollectionRecord,
   SCHEMA_VERSION,
   type ThemeMode,
   type VehicleExpenseKind,
@@ -1296,6 +1297,7 @@ function validateReceivable(
   const disbursementDebit = hasOwn(raw, 'disbursementDebit') ? raw.disbursementDebit : undefined
   const disbursedAtISO = hasOwn(raw, 'disbursedAtISO') ? raw.disbursedAtISO : undefined
   const contactPhone = hasOwn(raw, 'contactPhone') ? raw.contactPhone : undefined
+  const collectionsRaw = hasOwn(raw, 'collections') ? raw.collections : undefined
 
   if (typeof id !== 'string' || id.trim() === '') {
     return { ok: false, error: `Cuenta por cobrar #${index + 1} sin identificador.` }
@@ -1343,6 +1345,47 @@ function validateReceivable(
     return { ok: false, error: `Teléfono de contacto inválido en cuenta por cobrar "${id}".` }
   }
 
+  let collections: ReceivableCollectionRecord[] | undefined
+  if (collectionsRaw !== undefined) {
+    if (!Array.isArray(collectionsRaw)) {
+      return { ok: false, error: `Abonos inválidos en cuenta por cobrar "${id}".` }
+    }
+    collections = []
+    for (let i = 0; i < collectionsRaw.length; i++) {
+      const entry = collectionsRaw[i]
+      if (!isPlainObject(entry)) {
+        return { ok: false, error: `Abono #${i + 1} inválido en cuenta por cobrar "${id}".` }
+      }
+      const entryId = hasOwn(entry, 'id') ? entry.id : undefined
+      const dateISO = hasOwn(entry, 'dateISO') ? entry.dateISO : undefined
+      const entryAmount = hasOwn(entry, 'amount') ? entry.amount : undefined
+      const pocketId = hasOwn(entry, 'pocketId') ? entry.pocketId : undefined
+      const cashAffected = hasOwn(entry, 'cashAffected') ? entry.cashAffected : undefined
+      const reversed = hasOwn(entry, 'reversed') ? entry.reversed : undefined
+      if (
+        typeof entryId !== 'string' ||
+        entryId.trim() === '' ||
+        !isValidISODate(dateISO) ||
+        !isFiniteNumber(entryAmount) ||
+        entryAmount <= 0 ||
+        typeof pocketId !== 'string' ||
+        pocketId.trim() === '' ||
+        typeof cashAffected !== 'boolean' ||
+        (reversed !== undefined && typeof reversed !== 'boolean')
+      ) {
+        return { ok: false, error: `Abono #${i + 1} inválido en cuenta por cobrar "${id}".` }
+      }
+      collections.push({
+        id: entryId,
+        dateISO,
+        amount: Math.round(entryAmount),
+        pocketId,
+        cashAffected,
+        ...(reversed !== undefined ? { reversed } : {}),
+      })
+    }
+  }
+
   return {
     ok: true,
     value: {
@@ -1359,6 +1402,7 @@ function validateReceivable(
       ...(disbursementDebit !== undefined ? { disbursementDebit } : {}),
       ...(disbursedAtISO !== undefined ? { disbursedAtISO } : {}),
       ...(contactPhone !== undefined && contactPhone.trim() !== '' ? { contactPhone } : {}),
+      ...(collections !== undefined ? { collections } : {}),
     },
   }
 }

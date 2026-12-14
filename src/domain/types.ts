@@ -244,6 +244,15 @@ export interface DebtPaymentRecord {
   clearedStatementOverride?: DebtStatementOverride
 }
 
+export interface ReceivableCollectionRecord {
+  id: string
+  dateISO: string
+  amount: number
+  pocketId: PocketId
+  cashAffected: boolean
+  reversed?: boolean
+}
+
 export interface Receivable {
   id: string
   debtor: string
@@ -264,6 +273,8 @@ export interface Receivable {
   disbursementDebit?: number
   /** Date the disbursement outflow was recorded. */
   disbursedAtISO?: string
+  /** Partial or full collection entries applied to this receivable. */
+  collections?: ReceivableCollectionRecord[]
 }
 
 export type LedgerEntryKind =

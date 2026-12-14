@@ -206,6 +206,26 @@ export interface FinancialStoreActions {
     collected?: boolean,
     addToOperating?: boolean,
   ) => void
+  recordReceivableCollection: (input: {
+    receivableId: string
+    amount: number
+    pocketId?: PocketId
+    dateISO?: string
+    affectsCash?: boolean
+  }) =>
+    | {
+        ok: true
+        collectionId: string
+        pocketId: PocketId
+        appliedAmount: number
+        remainingAfter: number
+        settled: boolean
+      }
+    | { ok: false; error: string }
+  reverseReceivableCollection: (
+    receivableId: string,
+    collectionId: string,
+  ) => { ok: boolean; error?: string }
 
   upsertRule: (input: UpsertRuleInput) => MovementRule
   deleteRule: (ruleId: string) => void

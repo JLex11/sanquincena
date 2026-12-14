@@ -3,8 +3,31 @@ import {
   findOpenReceivableCollection,
   findOpenReceivableDisbursement,
 } from './ledger'
-import { applyPocketDeltas } from './pockets'
-import type { FinancialState, Receivable } from './types'
+import { applyPocketDeltas, OPERATING_POCKET_ID } from './pockets'
+import type { FinancialState, PocketId, Receivable, ReceivableCollectionRecord } from './types'
+
+export function activeReceivableCollections(
+  receivable: Receivable,
+): readonly ReceivableCollectionRecord[] {
+  return (receivable.collections ?? []).filter((entry) => !entry.reversed && entry.amount > 0)
+}
+
+export function receivableCollectedAmount(receivable: Receivable): number {
+  const active = activeReceivableCollections(receivable)
+  if (active.length > 0) {
+    return active.reduce((sum, entry) => sum + Math.max(0, Math.round(entry.amount)), 0)
+  }
+  return receivable.collected ? Math.max(0, Math.round(receivable.amount)) : 0
+}
+
+export function receivableRemainingAmount(receivable: Receivable): number {
+  if (receivable.collected) return 0
+  return Math.max(0, Math.round(receivable.amount) - receivableCollectedAmount(receivable))
+}
+
+export function isReceivablePartiallyCollected(receivable: Receivable): boolean {
+  return !receivable.collected && receivableCollectedAmount(receivable) > 0
+}
 
 export type ReceivableGroupHeroKind = 'pending' | 'collected'
 
@@ -95,20 +118,19 @@ export function groupReceivablesByDebtor(
         (a, b) =>
           collectedReferenceDate(b.receivable).localeCompare(
             collectedReferenceDate(a.receivable),
-          ) ||
-          a.index - b.index,
+          ) || a.index - b.index,
       )
     const pendingReceivables = pending.map((entry) => entry.receivable)
     const collectedReceivables = collected.map((entry) => entry.receivable)
     const pendingTotal = pendingReceivables.reduce(
-      (acc, receivable) => acc + Math.max(0, receivable.amount),
+      (acc, receivable) => acc + receivableRemainingAmount(receivable),
       0,
     )
-    const collectedTotal = collectedReceivables.reduce(
-      (acc, receivable) => acc + Math.max(0, receivable.amount),
-      0,
-    )
-    const heroKind: ReceivableGroupHeroKind = pendingReceivables.length > 0 ? 'pending' : 'collected'
+    const collectedTotal =
+      collectedReceivables.reduce((acc, receivable) => acc + Math.max(0, receivable.amount), 0) +
+      pendingReceivables.reduce((acc, receivable) => acc + receivableCollectedAmount(receivable), 0)
+    const heroKind: ReceivableGroupHeroKind =
+      pendingReceivables.length > 0 ? 'pending' : 'collected'
 
     groups.push({
       firstIndex: draft.firstIndex,
@@ -278,7 +300,9 @@ export function setReceivableCollected(
 ): FinancialState {
   const target = state.receivables.find((receivable) => receivable.id === receivableId)
   if (!target || target.collected === collected) return state
-  const delta = collected ? (addToOperating ? target.amount : 0) : -(target.collectionCredit ?? 0)
+  const remaining = receivableRemainingAmount(target)
+  const delta = collected ? (addToOperating ? remaining : 0) : -(target.collectionCredit ?? 0)
+  const ledgerAmount = collected ? remaining : -(target.collectionCredit ?? target.amount)
 
   const receivables = state.receivables.map((receivable) => {
     if (receivable.id !== receivableId) return receivable
@@ -312,7 +336,7 @@ export function setReceivableCollected(
       kind: 'receivable_collection',
       effectiveDateISO: todayISO,
       recordedDateISO: todayISO,
-      amount: target.amount,
+      amount: ledgerAmount,
       pocketDeltas: { operating: delta },
       cashAffected: addToOperating && delta !== 0,
       title: target.title,
@@ -328,7 +352,7 @@ export function setReceivableCollected(
     kind: 'receivable_collection_reversal',
     effectiveDateISO: todayISO,
     recordedDateISO: todayISO,
-    amount: -target.amount,
+    amount: ledgerAmount,
     pocketDeltas: { operating: delta },
     cashAffected: delta !== 0,
     title: target.title,
@@ -336,4 +360,189 @@ export function setReceivableCollected(
     sourceId: target.id,
     ...(collection ? { reversesId: collection.id } : {}),
   })
+}
+
+export interface RecordReceivableCollectionInput {
+  receivableId: string
+  amount: number
+  dateISO: string
+  recordId: string
+  pocketId?: PocketId
+  affectsCash?: boolean
+}
+
+export type RecordReceivableCollectionResult =
+  | {
+      ok: true
+      state: FinancialState
+      record: ReceivableCollectionRecord
+      appliedAmount: number
+      remainingAfter: number
+      settled: boolean
+    }
+  | { ok: false; error: string }
+
+/**
+ * Records a partial or full collection against a pending receivable.
+ * Caps the applied amount at the remaining balance so a larger transfer never
+ * produces a negative pending balance, credits the target pocket when
+ * `affectsCash` is true, and appends an immutable ledger entry.
+ */
+export function recordReceivableCollectionInState(
+  state: FinancialState,
+  input: RecordReceivableCollectionInput,
+): RecordReceivableCollectionResult {
+  const target = state.receivables.find((receivable) => receivable.id === input.receivableId)
+  if (!target) {
+    return { ok: false, error: 'No encontramos esa cuenta por cobrar.' }
+  }
+  const remaining = receivableRemainingAmount(target)
+  if (target.collected || remaining <= 0) {
+    return { ok: false, error: 'Esta cuenta por cobrar ya está saldada.' }
+  }
+  if (!Number.isFinite(input.amount) || input.amount <= 0) {
+    return { ok: false, error: 'El monto del abono debe ser mayor a $0.' }
+  }
+
+  const appliedAmount = Math.min(Math.round(input.amount), remaining)
+  if (appliedAmount <= 0) {
+    return { ok: false, error: 'No queda saldo pendiente por cobrar.' }
+  }
+
+  const requestedPocketId = input.pocketId ?? OPERATING_POCKET_ID
+  const pocketId = state.pockets.some((pocket) => pocket.id === requestedPocketId)
+    ? requestedPocketId
+    : OPERATING_POCKET_ID
+  const affectsCash = input.affectsCash !== false
+  const remainingAfter = Math.max(0, remaining - appliedAmount)
+  const settled = remainingAfter === 0
+
+  const record: ReceivableCollectionRecord = {
+    id: input.recordId,
+    dateISO: input.dateISO,
+    amount: appliedAmount,
+    pocketId,
+    cashAffected: affectsCash,
+  }
+
+  const receivables = state.receivables.map((receivable) => {
+    if (receivable.id !== target.id) return receivable
+    const nextCollections = [...(receivable.collections ?? []), record]
+    return {
+      ...receivable,
+      collections: nextCollections,
+      collected: settled,
+      ...(settled
+        ? {
+            collectedAtISO: input.dateISO,
+            collectedDateEstimated: undefined,
+          }
+        : {}),
+    }
+  })
+
+  const pocketDeltas = affectsCash ? { [pocketId]: appliedAmount } : {}
+  const next: FinancialState = {
+    ...state,
+    initialized: true,
+    pockets: affectsCash ? applyPocketDeltas(state.pockets, pocketDeltas) : state.pockets,
+    receivables,
+  }
+
+  const withLedger = appendLedgerEntry(next, {
+    kind: 'receivable_collection',
+    effectiveDateISO: input.dateISO,
+    recordedDateISO: input.dateISO,
+    amount: appliedAmount,
+    pocketDeltas,
+    cashAffected: affectsCash,
+    title: settled ? target.title : `Abono · ${target.title}`,
+    category: 'Por cobrar',
+    sourceId: target.id,
+    sourceRecordId: record.id,
+  })
+
+  return {
+    ok: true,
+    state: withLedger,
+    record,
+    appliedAmount,
+    remainingAfter,
+    settled,
+  }
+}
+
+export type ReverseReceivableCollectionResult =
+  | { ok: true; state: FinancialState; reversed: ReceivableCollectionRecord }
+  | { ok: false; error: string }
+
+/**
+ * Reverses a previously recorded collection entry (partial or full). Only
+ * touches the pocket balance if the record's `cashAffected` flag is still true
+ * (reconciliation clears it once the pocket balance has been anchored).
+ */
+export function reverseReceivableCollectionInState(
+  state: FinancialState,
+  receivableId: string,
+  collectionId: string,
+  todayISO: string = state.anchorDateISO,
+): ReverseReceivableCollectionResult {
+  const target = state.receivables.find((receivable) => receivable.id === receivableId)
+  if (!target) {
+    return { ok: false, error: 'No encontramos esa cuenta por cobrar.' }
+  }
+  const entry = (target.collections ?? []).find(
+    (item) => item.id === collectionId && !item.reversed,
+  )
+  if (!entry) {
+    return { ok: false, error: 'Ese abono ya fue revertido o no existe.' }
+  }
+
+  const nextCollections = (target.collections ?? []).map((item) =>
+    item.id === collectionId ? { ...item, reversed: true } : item,
+  )
+  const activeSum = nextCollections
+    .filter((item) => !item.reversed && item.amount > 0)
+    .reduce((sum, item) => sum + Math.max(0, Math.round(item.amount)), 0)
+  const stillSettled = activeSum >= Math.max(0, Math.round(target.amount)) && target.amount > 0
+
+  const receivables = state.receivables.map((receivable) => {
+    if (receivable.id !== receivableId) return receivable
+    return {
+      ...receivable,
+      collections: nextCollections,
+      collected: stillSettled,
+      ...(stillSettled
+        ? {}
+        : {
+            collectedAtISO: undefined,
+            collectedDateEstimated: undefined,
+          }),
+    }
+  })
+
+  const delta = entry.cashAffected ? -entry.amount : 0
+  const pocketDeltas = delta !== 0 ? { [entry.pocketId]: delta } : {}
+  const next: FinancialState = {
+    ...state,
+    pockets: delta !== 0 ? applyPocketDeltas(state.pockets, pocketDeltas) : state.pockets,
+    receivables,
+  }
+
+  const original = findOpenReceivableCollection(state, receivableId, collectionId)
+  const withLedger = appendLedgerEntry(next, {
+    kind: 'receivable_collection_reversal',
+    effectiveDateISO: todayISO,
+    recordedDateISO: todayISO,
+    amount: -entry.amount,
+    pocketDeltas,
+    cashAffected: delta !== 0,
+    title: `Reverso abono · ${target.title}`,
+    category: 'Por cobrar',
+    sourceId: target.id,
+    sourceRecordId: entry.id,
+    ...(original ? { reversesId: original.id } : {}),
+  })
+
+  return { ok: true, state: withLedger, reversed: entry }
 }

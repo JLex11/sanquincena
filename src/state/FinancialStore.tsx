@@ -65,6 +65,8 @@ import { projectCashFlow } from '../domain/projection'
 import { includeAllInProjection } from '../domain/projectionInclusion'
 import {
   deleteReceivableFromState,
+  recordReceivableCollectionInState,
+  reverseReceivableCollectionInState,
   setReceivableCollected,
   upsertReceivableInState,
 } from '../domain/receivable'
@@ -1187,6 +1189,86 @@ export function FinancialStoreProvider({
       commitState((prev) =>
         setReceivableCollected(prev, receivableId, collected, addToOperating, todayISO),
       )
+    },
+    [commitState, todayISO],
+  )
+
+  const recordReceivableCollection = useCallback(
+    (input: {
+      receivableId: string
+      amount: number
+      pocketId?: PocketId
+      dateISO?: string
+      affectsCash?: boolean
+    }):
+      | {
+          ok: true
+          collectionId: string
+          pocketId: PocketId
+          appliedAmount: number
+          remainingAfter: number
+          settled: boolean
+        }
+      | { ok: false; error: string } => {
+      let outcome:
+        | {
+            ok: true
+            collectionId: string
+            pocketId: PocketId
+            appliedAmount: number
+            remainingAfter: number
+            settled: boolean
+          }
+        | { ok: false; error: string } = {
+        ok: false,
+        error: 'No se pudo registrar el abono.',
+      }
+      commitState((prev) => {
+        const result = recordReceivableCollectionInState(prev, {
+          receivableId: input.receivableId,
+          amount: input.amount,
+          dateISO: input.dateISO ?? todayISO,
+          recordId: generateEntityId('rcol'),
+          ...(input.pocketId !== undefined ? { pocketId: input.pocketId } : {}),
+          ...(input.affectsCash !== undefined ? { affectsCash: input.affectsCash } : {}),
+        })
+        if (!result.ok) {
+          outcome = result
+          return prev
+        }
+        outcome = {
+          ok: true,
+          collectionId: result.record.id,
+          pocketId: result.record.pocketId,
+          appliedAmount: result.appliedAmount,
+          remainingAfter: result.remainingAfter,
+          settled: result.settled,
+        }
+        return result.state
+      })
+      return outcome
+    },
+    [commitState, todayISO],
+  )
+
+  const reverseReceivableCollection = useCallback(
+    (receivableId: string, collectionId: string): { ok: boolean; error?: string } => {
+      let outcome: { ok: boolean; error?: string } = { ok: false }
+      commitState((prev) => {
+        const result = reverseReceivableCollectionInState(
+          prev,
+          receivableId,
+          collectionId,
+          todayISO,
+        )
+        if (!result.ok) {
+          outcome = result
+          return prev
+        }
+        outcome = { ok: true }
+        return result.state
+      })
+      return outcome
     },
     [commitState, todayISO],
   )
@@ -2440,6 +2522,8 @@ export function FinancialStoreProvider({
       upsertReceivable,
       deleteReceivable,
       markReceivableCollected,
+      recordReceivableCollection,
+      reverseReceivableCollection,
 
       upsertRule,
       deleteRule,
@@ -2510,6 +2594,8 @@ export function FinancialStoreProvider({
       upsertReceivable,
       deleteReceivable,
       markReceivableCollected,
+      recordReceivableCollection,
+      reverseReceivableCollection,
       upsertRule,
       deleteRule,
       upsertVehicle,

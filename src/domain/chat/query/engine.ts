@@ -12,6 +12,7 @@ import {
 import { buildPayrollInputs } from '../../payroll/resolve'
 import { activePockets } from '../../pockets'
 import { projectCashFlow } from '../../projection'
+import { receivableRemainingAmount } from '../../receivable'
 import { computeSafeToSpend } from '../../safeToSpend'
 import type { Budget, FinancialState, ProjectionResult } from '../../types'
 import { buildBriefingAnswer, buildWhatIfAnswer } from './briefing'
@@ -1209,7 +1210,7 @@ function buildDebts(
 
 function buildReceivables(state: FinancialState): ChatAnswer {
   const receivables = state.receivables
-    .filter((receivable) => !receivable.collected && finiteOrZero(receivable.amount) > 0)
+    .filter((receivable) => !receivable.collected && receivableRemainingAmount(receivable) > 0)
     .slice()
     .sort(
       (a, b) =>
@@ -1230,7 +1231,7 @@ function buildReceivables(state: FinancialState): ChatAnswer {
     receivableId: receivable.id,
     debtor: receivable.debtor,
     title: receivable.title,
-    amount: finiteOrZero(receivable.amount),
+    amount: receivableRemainingAmount(receivable),
     expectedDateISO: receivable.expectedDateISO,
   }))
   return {
