@@ -1,25 +1,20 @@
 package com.margelo.nitro.app.backdropblur
 
 import android.graphics.Bitmap
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.PixelCopy
 import com.margelo.nitro.core.Promise
 import com.margelo.nitro.renderer.AndroidHost
+import com.margelo.nitro.renderer.HybridViewSpec
+import com.margelo.nitro.renderer.NativeView
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.Executors
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-/**
- * One-shot blurred snapshot of the window content, for frosted backdrops.
- * PixelCopy reads the composited framebuffer (drawing the decor hierarchy
- * into a software canvas is not possible: NitroUI requires a
- * hardware-accelerated canvas for shadows). The downscale + blur + JPEG
- * encode runs on a background thread; the result is a tiny JPEG the JS side
- * renders as a static full-screen image: zero per-frame cost.
- */
 class HybridBackdropBlur : HybridBackdropBlurSpec() {
   companion object : HybridBackdropBlurSpec.Companion {
     private val io = Executors.newSingleThreadExecutor()
@@ -28,6 +23,36 @@ class HybridBackdropBlur : HybridBackdropBlurSpec() {
     override fun constructor() = HybridBackdropBlur()
   }
 
+  override fun attachBlur(
+    source: HybridViewSpec,
+    target: HybridViewSpec,
+    radius: Double,
+    cornerRadius: Double,
+    dark: Boolean,
+  ) {
+    if (Build.VERSION.SDK_INT < 31) return
+    detachBlur(target)
+    val content = (source as NativeView).nativeState.view
+    val host = (target as NativeView).nativeState.view
+    val density = host.resources.displayMetrics.density
+    if (radius <= 0 || host.foreground != null) return
+    // NitroViewGroup expects a renderer layout node on each child. A foreground
+    // drawable keeps both layout and hit testing under the renderer's control.
+    val blur = LiveBlur(content, host, radius.toFloat() * density, cornerRadius.toFloat() * density)
+    host.foreground = blur
+    blur.attach()
+  }
+
+  override fun detachBlur(target: HybridViewSpec) {
+    if (Build.VERSION.SDK_INT < 31) return
+    val host = (target as NativeView).nativeState.view
+    val blur = host.foreground as? LiveBlur ?: return
+    blur.detach()
+    host.foreground = null
+  }
+
+  // The sidebar needs a one-shot snapshot of the composited window, including
+  // hardware-only shadows. Downscaling, blurring and JPEG encoding stay off JS.
   override fun captureBlurredBackdrop(radius: Double): Promise<String> {
     val promise = Promise<String>()
     val activity = AndroidHost.activity

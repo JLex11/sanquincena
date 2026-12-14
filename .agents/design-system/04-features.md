@@ -21,7 +21,7 @@ Cómo leer: **DEUDA** = la feature diverge del sistema y queda registrada tal cu
 | Inicio | `IntroCard` permite consultar o registrar con un control segmentado. Las preguntas contextuales y los ejemplos preparan el borrador. Las dos últimas conversaciones se pueden reanudar. |
 | Herramientas | `MetricAnswer` presenta el cálculo y el desglose de `detail.kind === 'tool'`. Para metas y reparto de ingresos, el botón de revisión abre el formulario correspondiente con los valores propuestos. Solo el formulario confirma la operación. Ocultar la acción en respuestas archivadas o desactualizadas. |
 | Ahorro | `MetricAnswer` usa el icono de la moto o de la meta y presenta el importe, el cálculo y las filas con fechas o cobros. «Ver Mi moto» y «Ver metas» abren la sección correspondiente, incluso si falta configurar datos. Las preguntas sobre adelantar una meta son simulaciones de solo lectura. |
-| Composer | Pegado al teclado mediante el inset local. El icono de imagen agrupa cámara, pegado y galería. El encabezado permite abrir el historial e iniciar otra conversación. Conserva el formulario contextual en la vista previa. |
+| Composer | Flota sobre la conversación con un degradado inferior, campo translúcido y desenfoque nativo en iOS y Android 12+. Los chips conservan al menos 44 puntos de alto táctil. La lista reserva al final la altura medida del bloque y el inset local del teclado. El icono de imagen agrupa cámara, pegado y galería. El encabezado permite abrir el historial e iniciar otra conversación. Conserva el formulario contextual en la vista previa. |
 
 ### Reglas migradas de §5.11 (verificadas en código)
 

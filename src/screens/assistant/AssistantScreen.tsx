@@ -15,7 +15,16 @@ import {
   View,
   type ViewRef,
 } from 'nitro-ui-renderer'
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  memo,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { Icon } from '../../assets/icons'
 import {
   Button,
@@ -90,6 +99,7 @@ import { ConversationHistoryPanel } from './components/ConversationHistorySheet'
 import {
   buildContextChips,
   buildNextStepChips,
+  CHAT_BUTTON_SIZE,
   type ChatCardFlight,
   type ContextChip,
   conversationGeometry,
@@ -409,6 +419,7 @@ const TurnRow = memo(function TurnRow({
 })
 
 const AssistantTurnList = memo(function AssistantTurnList({
+  backdropRef,
   dataSource,
   renderers,
   anchorItem,
@@ -416,6 +427,7 @@ const AssistantTurnList = memo(function AssistantTurnList({
   refreshControl,
   onScroll,
 }: {
+  backdropRef: RefObject<ViewRef | null>
   dataSource: ListDataSource<AssistantListTypes>
   renderers: ListRenderers<AssistantListTypes>
   anchorItem?: Pick<ListItem<AssistantListTypes>, 'type' | 'key'> & { alignment?: number }
@@ -423,8 +435,9 @@ const AssistantTurnList = memo(function AssistantTurnList({
   refreshControl: RefreshControl
   onScroll?: ReturnType<typeof useScrollingHeader>['onScroll']
 }) {
+  const { colors } = useTheme()
   return (
-    <View layout={{ flex: 1 }}>
+    <View ref={backdropRef} layout={{ flex: 1 }} style={{ background: colors.surface }}>
       <List
         dataSource={dataSource}
         renderers={renderers}
@@ -649,7 +662,11 @@ export function AssistantScreen() {
   )
   const introFirst =
     showIntro && historyNotice === 'none' && !refreshing && historyBlocks.length === 0
-  const rowTop = layout.adaptive ? 0 : headerTop
+  // Native anchors honor list padding. Space in the first row scrolls away
+  // and would leave a tall response underneath the floating header.
+  const floatingTop = layout.adaptive ? 0 : headerTop
+  const listTop = turns.length > 0 ? floatingTop : 0
+  const rowTop = turns.length > 0 ? 0 : floatingTop
   const bankActive =
     bankResult !== null &&
     bankResult.status !== 'rejected' &&
@@ -863,7 +880,7 @@ export function AssistantScreen() {
     const nextTurns = listItems.filter(
       (item): item is AssistantTurnListItem => item.type === 'turn',
     )
-    // The tonal header occupies the first row throughout an active conversation.
+    // The conversation header occupies the first row throughout an active conversation.
     if (
       previous[0]?.type === 'conversationHeader' &&
       listItems[0]?.type === 'conversationHeader' &&
@@ -1089,21 +1106,34 @@ export function AssistantScreen() {
       return { type: firstHistoryItem.type, key: firstHistoryItem.key, alignment: 0 }
     }
     if (latestTurn) {
-      return { type: 'turn' as const, key: latestTurn.id, alignment: 1 }
+      return {
+        type: 'turn' as const,
+        key: latestTurn.id,
+        alignment: latestTurn.kind === 'user' ? 1 : 0,
+      }
     }
     return undefined
   }, [firstHistoryItem, focusHistory, latestTurn])
-  const bottomPadding =
-    keyboardInset > 0
-      ? keyboardInset + Math.max(insets.bottom, spacing.lg) + spacing.sm
-      : keyboardOpen
-        ? Math.max(insets.bottom, spacing.lg) + spacing.md
-        : getFloatingBottomContentOffset(insets.bottom, layout.adaptive)
+  const bottomPadding = keyboardOpen
+    ? insets.bottom + keyboardInset + spacing.xs
+    : getFloatingBottomContentOffset(insets.bottom, layout.adaptive)
   const suggestions = [
     ...nextStepChips,
     ...contextChips.filter((chip) => !nextStepChips.some((step) => step.prompt === chip.prompt)),
   ]
-  const listContentPadding = useMemo(() => ({ top: 0, bottom: spacing.sm }), [spacing.sm])
+  const backdropRef = useRef<ViewRef | null>(null)
+  const dockRef = useRef<ViewRef | null>(null)
+  const [dockHeight, setDockHeight] = useState(CHAT_BUTTON_SIZE + 2 * spacing.xs + spacing.sm)
+  const measureDock = useCallback(() => {
+    const height = dockRef.current?.getFrame().height
+    if (height && height > 0) setDockHeight(Math.ceil(height))
+  }, [])
+  // Keep the whole list scrollable behind the controls, with enough trailing
+  // content space to bring the final action above them.
+  const listContentPadding = useMemo(
+    () => ({ top: listTop, bottom: bottomPadding + dockHeight + spacing.sm }),
+    [listTop, bottomPadding, dockHeight, spacing.sm],
+  )
   // Blend the native spinner with the canvas: the themed history icon in the
   // divider is the visible pull indicator. On Android the SwipeRefreshLayout
   // draws a white circle that cannot be recolored from JS, so push it
@@ -1483,6 +1513,7 @@ export function AssistantScreen() {
         layout={{ flex: 1, marginHorizontal: gutter, paddingTop: layout.adaptive ? headerTop : 0 }}
       >
         <AssistantTurnList
+          backdropRef={backdropRef}
           dataSource={dataSource}
           renderers={renderers}
           anchorItem={anchorItem}
@@ -1491,10 +1522,33 @@ export function AssistantScreen() {
           refreshControl={refreshControl}
         />
         <View
+          isUserInteractionEnabled={false}
           layout={{
+            position: 'absolute',
+            left: 0,
+            right: 0,
+            bottom: keyboardInset,
+            height: bottomPadding - keyboardInset + Math.min(dockHeight, 120) + spacing.xl,
+          }}
+          style={{
+            background: {
+              type: 'linear-gradient',
+              colors: [`${colors.surface}00`, `${colors.surface}55`, `${colors.surface}EB`],
+              locations: [0, 0.5, 1],
+              start: { x: 0.5, y: 0 },
+              end: { x: 0.5, y: 1 },
+            },
+          }}
+        />
+        <View
+          ref={dockRef}
+          layout={{
+            position: 'absolute',
+            left: 0,
+            right: 0,
+            bottom: bottomPadding,
             paddingHorizontal: spacing.pageMargin,
             paddingTop: spacing.sm,
-            paddingBottom: bottomPadding,
             gap: spacing.xs,
           }}
         >
@@ -1509,6 +1563,8 @@ export function AssistantScreen() {
             preview
           )}
           <ChatComposer
+            backdropRef={backdropRef}
+            onLayoutCommit={measureDock}
             value={input}
             onChangeText={handleChangeText}
             onSend={handleSend}

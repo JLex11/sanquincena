@@ -1,4 +1,5 @@
 import { Android, iOS, type HybridObject } from 'nitro-core'
+import type { View } from 'nitro-ui-renderer/hybrids'
 
 export * from '#nitro/BackdropBlur'
 
@@ -6,6 +7,10 @@ export * from '#nitro/BackdropBlur'
 @Android({ language: 'kotlin', implementation: { className: 'HybridBackdropBlur' } })
 export declare class BackdropBlur extends HybridObject {
   public constructor()
+
+  /** Target is an empty, non-interactive view outside the source subtree. */
+  attachBlur(source: View, target: View, radius: number, cornerRadius: number, dark: boolean): void
+  detachBlur(target: View): void
 
   /**
    * Captures the current window content, downscales and blurs it, and writes

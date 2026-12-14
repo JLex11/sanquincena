@@ -7,7 +7,7 @@ import {
   View,
 } from 'nitro-ui-renderer'
 import { useLayoutEffect, useMemo, useState } from 'react'
-import { FloatingPill } from '../../../components/ui'
+import { FloatingPill, useAppSidebar } from '../../../components/ui'
 import { useTheme } from '../../../theme/tokens'
 import type { ContextChip } from './chatLayout'
 
@@ -19,13 +19,13 @@ export interface ContextBarProps {
 
 type ContextListTypes = { chip: ContextChip }
 
-const FLOATING_CHIP_HEIGHT = 44
-const FLOATING_RAIL_HEIGHT = 44
+const FLOATING_RAIL_HEIGHT = 56
 
 export function ContextBar({ chips, onPick }: ContextBarProps) {
+  const sidebar = useAppSidebar()
   const { colors, fontScale, radii, spacing, typography } = useTheme()
   const [dataSource] = useState(() => createListDataSource<ContextListTypes>())
-  const railHeight = Math.ceil(FLOATING_RAIL_HEIGHT * (fontScale > 0 ? fontScale : 1))
+  const railHeight = Math.ceil(FLOATING_RAIL_HEIGHT * Math.max(1, fontScale))
 
   const items = useMemo<ListItem<ContextListTypes, 'chip'>[]>(
     () =>
@@ -46,20 +46,18 @@ export function ContextBar({ chips, onPick }: ContextBarProps) {
     () => ({
       chip: ({ item }) => (
         <View
-          layout={{ paddingRight: spacing.sm, justifyContent: 'center', alignItems: 'flex-start' }}
+          layout={{ paddingRight: spacing.xs, justifyContent: 'center', alignItems: 'flex-start' }}
         >
-          <View style={{ background: colors.primaryContainer, cornerRadius: radii.full }}>
-            <FloatingPill
-              surface={false}
-              shadow={false}
-              onPress={() => onPick(item.data.prompt)}
-              accessibilityLabel={`Usar sugerencia: ${item.data.label}`}
-              layout={{
-                height: FLOATING_CHIP_HEIGHT,
-                paddingHorizontal: spacing.md,
-                justifyContent: 'center',
-                alignItems: 'center',
-              }}
+          <FloatingPill
+            surface={false}
+            shadow={false}
+            onPress={() => onPick(item.data.prompt)}
+            accessibilityLabel={`Usar sugerencia: ${item.data.label}`}
+            layout={{ height: railHeight }}
+          >
+            <View
+              layout={{ paddingHorizontal: spacing.sm, paddingVertical: spacing.xs }}
+              style={{ background: colors.primaryContainer, cornerRadius: radii.full }}
             >
               <Text
                 color={colors.primary}
@@ -70,8 +68,8 @@ export function ContextBar({ chips, onPick }: ContextBarProps) {
               >
                 {item.data.label}
               </Text>
-            </FloatingPill>
-          </View>
+            </View>
+          </FloatingPill>
         </View>
       ),
     }),
@@ -80,7 +78,8 @@ export function ContextBar({ chips, onPick }: ContextBarProps) {
       colors.primaryContainer,
       radii.full,
       onPick,
-      spacing.md,
+      railHeight,
+      spacing.xs,
       spacing.sm,
       typography.labelLg.fontSize,
       typography.labelLg.fontWeight,
@@ -91,14 +90,19 @@ export function ContextBar({ chips, onPick }: ContextBarProps) {
   if (chips.length === 0) return null
 
   return (
-    <List
-      horizontal
-      estimatedItemSize={160}
-      showsHorizontalScrollIndicator={false}
-      showsVerticalScrollIndicator={false}
-      dataSource={dataSource}
-      renderers={renderers}
-      layout={{ flex: 0, flexShrink: 0, width: '100%', height: railHeight }}
-    />
+    <View
+      ref={sidebar?.suggestionRailRef}
+      layout={{ flexShrink: 0, width: '100%', height: railHeight }}
+    >
+      <List
+        horizontal
+        estimatedItemSize={160}
+        showsHorizontalScrollIndicator={false}
+        showsVerticalScrollIndicator={false}
+        dataSource={dataSource}
+        renderers={renderers}
+        layout={{ flex: 1 }}
+      />
+    </View>
   )
 }

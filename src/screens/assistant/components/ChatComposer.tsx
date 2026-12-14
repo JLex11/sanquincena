@@ -14,11 +14,14 @@ import { useMenuRowEntrance } from '../../../components/ui'
 import { useAdaptiveLayout } from '../../../components/ui/Adaptive'
 import { useAccessibility } from '../../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../../components/ui/usePressFeedback'
+import { attachComposerBlur } from '../../../native/backdropBlur'
 import { hapticImpact } from '../../../native/haptics'
 import { hairlineBorderLayout, hairlineBorderStyle, useTheme } from '../../../theme/tokens'
 import { CHAT_BUTTON_SIZE, CHAT_INPUT_LINE_HEIGHT, composerInputHeight } from './chatLayout'
 
 export interface ChatComposerProps {
+  backdropRef: RefObject<ViewRef | null>
+  onLayoutCommit: () => void
   value: string
   onChangeText: (text: string) => void
   onSend: () => void
@@ -103,6 +106,8 @@ function ComposerMenuRow({ label, icon, index, onPress, disabled = false }: Comp
 }
 
 export function ChatComposer({
+  backdropRef,
+  onLayoutCommit,
   value,
   onChangeText,
   onSend,
@@ -116,7 +121,14 @@ export function ChatComposer({
   placeholder = 'Pregunta o registra algo',
   inferring = false,
 }: ChatComposerProps) {
-  const { colors, fontScale, motion, radii, spacing, typography } = useTheme()
+  const { colors, fontScale, isDark, motion, radii, spacing, typography } = useTheme()
+  const blurRef = useRef<ViewRef | null>(null)
+  const cornerRadius = radii['2xl']
+  useLayoutEffect(() => {
+    const source = backdropRef.current
+    const target = blurRef.current
+    if (source && target) return attachComposerBlur(source, target, cornerRadius, isDark)
+  }, [backdropRef, cornerRadius, isDark])
   const compact = useAdaptiveLayout().headerMode === 'compact'
   const [menuOpen, setMenuOpen] = useState(false)
   const navigation = useNavigation()
@@ -140,6 +152,13 @@ export function ChatComposer({
   // Busy covers the anti-flicker tail too: while the sparkle is still
   // visible after inference ended, send stays disabled and labelled busy.
   const busy = inferring || showBusy
+
+  // NitroUI has no onLayout. Measure after parent updates and local changes
+  // such as the attachment menu unmounting or the busy label appearing.
+  useLayoutEffect(() => {
+    const frame = requestAnimationFrame(onLayoutCommit)
+    return () => cancelAnimationFrame(frame)
+  })
 
   useAccessibility(
     inputRef,
@@ -436,17 +455,22 @@ export function ChatComposer({
       ) : null}
       <View
         layout={{
-          minHeight: 56,
           flexDirection: 'row',
           alignItems: 'center',
           gap: spacing.xs,
           padding: spacing.xs,
         }}
-        style={{
-          background: colors.surfaceContainer,
-          cornerRadius: radii['2xl'],
-        }}
       >
+        <View
+          ref={blurRef}
+          isUserInteractionEnabled={false}
+          layout={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 }}
+        />
+        <View
+          isUserInteractionEnabled={false}
+          layout={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 }}
+          style={{ background: `${colors.surfaceContainer}B8`, cornerRadius }}
+        />
         <View
           ref={attachRef}
           gestureRecognizers={attachRecognizers}
@@ -458,7 +482,7 @@ export function ChatComposer({
             justifyContent: 'center',
           }}
           style={{
-            background: menuOpen ? colors.primaryContainer : colors.surfaceContainer,
+            background: menuOpen ? colors.primaryContainer : undefined,
             cornerRadius: radii.full,
           }}
         >
@@ -493,11 +517,7 @@ export function ChatComposer({
             justifyContent: 'center',
           }}
           style={{
-            background: showBusy
-              ? colors.primary
-              : sendDisabled
-                ? colors.surfaceContainer
-                : colors.primary,
+            background: showBusy || !sendDisabled ? colors.primary : undefined,
             cornerRadius: radii.full,
           }}
         >

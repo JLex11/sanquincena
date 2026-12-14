@@ -1,12 +1,9 @@
 internal import NitroModules
+internal import NitroUIRenderer
 import CoreImage
 import Foundation
 import UIKit
 
-/// One-shot blurred snapshot of the window content, for frosted backdrops.
-/// Only the hierarchy draw happens on the main thread; the blur, JPEG encode
-/// and file write run on a background queue. The result is a tiny JPEG the JS
-/// side renders as a static full-screen image: zero per-frame cost.
 final class HybridBackdropBlur: HybridBackdropBlurSpec {
   // One shared context: creating a CIContext per capture recompiles the blur
   // kernels. CIContext rendering is safe to call from multiple threads.
@@ -16,6 +13,31 @@ final class HybridBackdropBlur: HybridBackdropBlurSpec {
     qos: .userInitiated
   )
 
+  // UIKit samples the live backdrop itself and controls the blur radius by material.
+  func attachBlur(source: any HybridViewSpec, target: any HybridViewSpec, radius: Double,
+                  cornerRadius: Double, dark: Bool) throws {
+    DispatchQueue.main.async {
+      let host = target.view
+      let blur = host.subviews.first as? UIVisualEffectView ?? UIVisualEffectView(
+        effect: UIBlurEffect(style: .systemThinMaterial)
+      )
+      blur.overrideUserInterfaceStyle = dark ? .dark : .light
+      blur.frame = host.bounds
+      blur.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+      blur.layer.cornerRadius = CGFloat(cornerRadius)
+      blur.clipsToBounds = true
+      blur.isUserInteractionEnabled = false
+      if blur.superview == nil { host.addSubview(blur) }
+    }
+  }
+
+  func detachBlur(target: any HybridViewSpec) throws {
+    DispatchQueue.main.async {
+      (target.view.subviews.first as? UIVisualEffectView)?.removeFromSuperview()
+    }
+  }
+
+  /// One-shot snapshot for static backdrops. Only the hierarchy draw runs on the main thread.
   func captureBlurredBackdrop(radius: Double) throws -> any Promise<String> {
     let promise = Promise_string.pending()
     DispatchQueue.main.async {
