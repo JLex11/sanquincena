@@ -3,7 +3,7 @@ package com.sanquincena
 import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
-import androidx.appcompat.app.AppCompatDelegate
+import android.os.Build
 import com.margelo.nitro.app.messageinbox.InboxPromptBridge
 import com.margelo.nitro.app.messageinbox.MessageInboxResumeBridge
 import com.margelo.nitro.app.messageinbox.TextShareBridge
@@ -28,9 +28,9 @@ class MainActivity : NitroActivity() {
     // SanQuincenaApplication.onCreate() already sets the night mode before
     // attachBaseContext() runs; re-sync here in case preferences changed while
     // the process stayed alive without an Activity.
-    AppCompatDelegate.setDefaultNightMode(
-      SanQuincenaApplication.nightModeFor(SanQuincenaApplication.storedThemeMode(this)),
-    )
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+      SanQuincenaApplication.applyStoredNightMode(this)
+    }
     super.onCreate(savedInstanceState)
     // The share sheet opens SanQuincena here; the bridge imports the images off
     // the main thread and queues them for JS. Text/shortcut bridges run first:
@@ -93,7 +93,6 @@ class MainActivity : NitroActivity() {
   override fun onStop() {
     InboxPromptBridge.setAppForeground(this, false)
     QuickAddOverlayService.broadcastAppForeground(this, false)
-    SanQuincenaApplication.syncSystemNightMode(this)
     super.onStop()
   }
 

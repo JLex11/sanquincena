@@ -213,11 +213,112 @@ index 67be641dc73cf6a3f6942ca5813f5de2caefb05b..0b291aff148dcc884d5748a51366dd77
    }
  
    override fun close() {
+diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridAppearance.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridAppearance.kt
+index f202573775e11351f4dbcb9dcf677b29f40b2b22..e3aa74eb5c0efd3f3446e665c02f67c5ea7818be 100644
+--- a/android/src/main/java/com/margelo/nitro/renderer/HybridAppearance.kt
++++ b/android/src/main/java/com/margelo/nitro/renderer/HybridAppearance.kt
+@@ -1,7 +1,9 @@
+ package com.margelo.nitro.renderer
+ 
++import android.app.UiModeManager
+ import android.content.Context
+ import android.content.res.Configuration
++import android.os.Build
+ import androidx.appcompat.app.AppCompatDelegate
+ import androidx.fragment.app.FragmentActivity
+ import com.margelo.nitro.core.Callback
+@@ -35,7 +37,7 @@ class HybridAppearance : HybridAppearanceSpec(), ActivityAttachment {
+       ColorSchemeOverride.DARK -> AppCompatDelegate.MODE_NIGHT_YES
+       ColorSchemeOverride.AUTO -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+     }
+-    AppCompatDelegate.setDefaultNightMode(mode)
++    applyNightMode(AndroidHost.context, mode)
+   }
+ 
+   // Switching dark mode recreates the Activity, so the new Activity carries the new scheme.
+@@ -54,6 +56,23 @@ class HybridAppearance : HybridAppearanceSpec(), ActivityAttachment {
+   }
+ }
+ 
++// Use one owner at startup and at runtime. A persistent package override would
++// otherwise mask the device theme when AppCompat switches to FOLLOW_SYSTEM.
++fun applyNightMode(context: Context, mode: Int) {
++  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
++    val manager = context.getSystemService(UiModeManager::class.java)
++    if (manager != null) {
++      manager.setApplicationNightMode(when (mode) {
++        AppCompatDelegate.MODE_NIGHT_YES -> UiModeManager.MODE_NIGHT_YES
++        AppCompatDelegate.MODE_NIGHT_NO -> UiModeManager.MODE_NIGHT_NO
++        else -> UiModeManager.MODE_NIGHT_AUTO
++      })
++      return
++    }
++  }
++  AppCompatDelegate.setDefaultNightMode(mode)
++}
++
+ private fun colorScheme(context: Context): ColorSchemeName {
+   val nightMode = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+   return if (nightMode == Configuration.UI_MODE_NIGHT_YES) ColorSchemeName.DARK else ColorSchemeName.LIGHT
 diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridListView.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridListView.kt
-index 945081000bda76cb86de3c93b04c544d1a8550e6..76f3fa3d3308ce623e21c27cbb46b335bc980d71 100644
+index 945081000bda76cb86de3c93b04c544d1a8550e6..6abdcb77d0630f0304a7337612f3944be708e3b0 100644
 --- a/android/src/main/java/com/margelo/nitro/renderer/HybridListView.kt
 +++ b/android/src/main/java/com/margelo/nitro/renderer/HybridListView.kt
-@@ -390,7 +390,12 @@ class HybridListView private constructor(
+@@ -18,7 +18,7 @@ import kotlin.math.roundToInt
+ class HybridListView private constructor(
+   private val shell: ListViewShell,
+   override val nativeState: ViewState,
+-) : HybridListViewSpec(), NativeView, ViewOperations by nativeState, AutoCloseable {
++) : HybridListViewSpec(), NativeView, ViewOperations by nativeState, AutoCloseable, ActivityAttachment {
+   private val recyclerView = RecyclerView(shell.context)
+   private val layoutManager = LinearLayoutManager(shell.context)
+   private val horizontal: Boolean get() = layoutManager.orientation == RecyclerView.HORIZONTAL
+@@ -46,6 +46,7 @@ class HybridListView private constructor(
+   private var appliedPaddingDensity: Double? = null
+   private var appliedCrossAxisSize = 0.0
+   private var isApplyScheduled = false
++  private var hostDetached = false
+   private var isApplying = false
+   private var needsClearDataSource = false
+   private var isClosed = false
+@@ -56,6 +57,7 @@ class HybridListView private constructor(
+ 
+   init {
+     nativeState.bind(this)
++    AndroidHost.register(this)
+     RuntimeResources.register(this)
+     recyclerView.layoutManager = layoutManager
+     recyclerView.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+@@ -297,10 +299,27 @@ class HybridListView private constructor(
+     scheduleApply()
+   }
+ 
++  override fun onActivityDetached() {
++    if (isClosed) return
++    hostDetached = true
++    // A posted layout can bind cells synchronously while the JS runtime is inactive.
++    handler.removeCallbacks(applyUpdate)
++    isApplyScheduled = false
++  }
++
++  override fun onActivityAttached(activity: androidx.fragment.app.FragmentActivity) {
++    if (isClosed || !hostDetached) return
++    hostDetached = false
++    // NitroActivity reactivates the runtime after attach returns. Keep the pending snapshot.
++    if (shell.hasPendingLayout) scheduleApply()
++  }
++
+   private fun scheduleApply() {
+     if (isApplyScheduled) return
+-    isApplyScheduled = true
+     shell.hasPendingLayout = true
++    // close() still needs its native-only adapter cleanup, even on permanent detach.
++    if (hostDetached && !isClosed) return
++    isApplyScheduled = true
+     handler.post(applyUpdate)
+   }
+ 
+@@ -390,7 +409,12 @@ class HybridListView private constructor(
        val viewType = viewTypes.getOrPut(descriptor.type) { viewTypes.size }
        CellItem(descriptor, stableId, viewType)
      }
@@ -231,7 +332,7 @@ index 945081000bda76cb86de3c93b04c544d1a8550e6..76f3fa3d3308ce623e21c27cbb46b335
        override fun getOldListSize(): Int = previous.size
        override fun getNewListSize(): Int = next.size
  
-@@ -401,6 +406,8 @@ class HybridListView private constructor(
+@@ -401,6 +425,8 @@ class HybridListView private constructor(
        override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean {
          val oldItem = previous[oldItemPosition].descriptor
          val newItem = next[newItemPosition].descriptor
@@ -240,7 +341,7 @@ index 945081000bda76cb86de3c93b04c544d1a8550e6..76f3fa3d3308ce623e21c27cbb46b335
          return oldItem.version == newItem.version && oldItemPosition == newItemPosition
        }
      })
-@@ -414,7 +421,28 @@ class HybridListView private constructor(
+@@ -414,7 +440,28 @@ class HybridListView private constructor(
      updateAnchorPosition()
      cellRenderer = snapshot.renderer
      snapshotCompletion = snapshot.onApplied

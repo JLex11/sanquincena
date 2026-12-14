@@ -1,10 +1,9 @@
 package com.sanquincena
 
 import android.app.Application
-import android.app.UiModeManager
 import android.content.Context
-import android.os.Build
 import androidx.appcompat.app.AppCompatDelegate
+import com.margelo.nitro.renderer.applyNightMode
 import com.margelo.nitro.storage.StorageModule
 import com.tencent.mmkv.MMKV
 import com.tencent.mmkv.MMKVLogLevel
@@ -14,10 +13,7 @@ import java.security.MessageDigest
 class SanQuincenaApplication : Application() {
   override fun onCreate() {
     super.onCreate()
-    // Apply the persisted theme mode BEFORE any Activity is created so
-    // AppCompatActivity.attachBaseContext() and installSplashScreen() resolve
-    // values-night/styles.xml on the very first Activity instance without a
-    // light-mode flash or Activity recreation.
+    // Reconcile the OS splash theme with MMKV before the first Activity.
     applyStoredNightMode(this)
   }
 
@@ -56,25 +52,8 @@ class SanQuincenaApplication : Application() {
       else -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
     }
 
-    @Volatile private var lastSyncedSystemMode: Int = Int.MIN_VALUE
-
     internal fun applyStoredNightMode(context: Context) {
-      val mode = storedThemeMode(context)
-      AppCompatDelegate.setDefaultNightMode(nightModeFor(mode))
-      syncSystemNightMode(context, mode)
-    }
-
-    internal fun syncSystemNightMode(context: Context, mode: String = storedThemeMode(context)) {
-      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
-      val appNightMode = when (mode) {
-        "light" -> UiModeManager.MODE_NIGHT_NO
-        "dark" -> UiModeManager.MODE_NIGHT_YES
-        else -> UiModeManager.MODE_NIGHT_AUTO
-      }
-      if (lastSyncedSystemMode == appNightMode) return
-      lastSyncedSystemMode = appNightMode
-      val uiModeManager = context.getSystemService(UiModeManager::class.java)
-      runCatching { uiModeManager?.setApplicationNightMode(appNightMode) }
+      applyNightMode(context, nightModeFor(storedThemeMode(context)))
     }
   }
 }

@@ -20,6 +20,10 @@ Fecha de revisión: 2026-12-10. Versión instalada: NitroUI 0.5.0 (upgrade desde
 
 ### `nitro-ui-renderer@0.5.0.patch`
 
+En Android, `HybridAppearance.kt` expone `applyNightMode` al arranque nativo y al selector de tema. Desde Android 12, `UiModeManager` guarda el modo de la app y `MODE_NIGHT_AUTO` elimina la preferencia forzada. En versiones anteriores se usa AppCompat. Al actualizar el SDK, comprobar también el import en `SanQuincenaApplication.kt`.
+
+`HybridListView` cancela el layout encolado al desconectarse la Activity y lo vuelve a encolar al reconectarse. Así conserva las filas pendientes y evita entrar a JS de forma síncrona mientras NitroUI reactiva la sesión. Probar el primer cambio de tema con una lista montada y volver a Sistema con el teléfono en el tema opuesto.
+
 | Área                               | Motivo                                                                                                                                                                                                                                                                                                                                |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `AccessibilityActivationHost`      | `Modules/AccessibilityControl` lo usa; sin él iOS no compila y VoiceOver no activa controles.                                                                                                                                                                                                                                         |
