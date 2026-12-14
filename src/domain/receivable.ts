@@ -1,3 +1,4 @@
+import { formatCOP } from './format'
 import {
   appendLedgerEntry,
   findOpenReceivableCollection,
@@ -27,6 +28,46 @@ export function receivableRemainingAmount(receivable: Receivable): number {
 
 export function isReceivablePartiallyCollected(receivable: Receivable): boolean {
   return !receivable.collected && receivableCollectedAmount(receivable) > 0
+}
+
+export function receivableProgressFraction(receivable: Receivable): number {
+  const total = Math.max(0, Math.round(receivable.amount))
+  if (total <= 0) return receivable.collected ? 1 : 0
+  const collected = receivableCollectedAmount(receivable)
+  return Math.max(0, Math.min(1, collected / total))
+}
+
+/** Half of the remaining balance, rounded to the nearest thousand. */
+export function receivableHalfAmount(remaining: number): number {
+  const safe = Math.max(0, Math.round(remaining))
+  if (safe <= 0) return 0
+  const rounded = Math.round(safe / 2 / 1000) * 1000
+  if (rounded <= 0) return Math.min(1000, safe)
+  return Math.min(rounded, safe)
+}
+
+/** Amounts offered as quick chips in the collection sheet, in display order. */
+export function receivableCollectionChipAmounts(remaining: number): number[] {
+  const safe = Math.max(0, Math.round(remaining))
+  if (safe <= 0) return []
+  const candidates = [safe, receivableHalfAmount(safe)]
+  if (safe >= 100_000) candidates.push(100_000)
+  const unique: number[] = []
+  for (const amount of candidates) {
+    if (amount > 0 && amount <= safe && !unique.includes(amount)) unique.push(amount)
+  }
+  return unique
+}
+
+export function receivableCollectionError(amount: number, remaining: number): string | null {
+  const safeAmount = Number.isFinite(amount) ? Math.round(amount) : 0
+  const safeRemaining = Math.max(0, Math.round(remaining))
+  if (safeAmount <= 0) return 'Ingresa un monto mayor que cero.'
+  if (safeRemaining <= 0) return 'Esta cuenta ya está saldada.'
+  if (safeAmount > safeRemaining) {
+    return `No puede superar el saldo de ${formatCOP(safeRemaining)}.`
+  }
+  return null
 }
 
 export type ReceivableGroupHeroKind = 'pending' | 'collected'

@@ -166,6 +166,20 @@ const PorCobrarFormSheet = deferredScreen(
   () =>
     require('../screens/debts/PorCobrarFormSheet').PorCobrarFormSheet as DeferredScreenComponent,
 )
+const PorCobrarDeudorScreen = deferredScreen(
+  () =>
+    require('../screens/debts/PorCobrarDeudorScreen')
+      .PorCobrarDeudorScreen as DeferredScreenComponent,
+)
+const PorCobrarCuentaSheet = deferredScreen(
+  () =>
+    require('../screens/debts/PorCobrarCuentaSheet')
+      .PorCobrarCuentaSheet as DeferredScreenComponent,
+)
+const RegistrarCobroSheet = deferredScreen(
+  () =>
+    require('../screens/debts/RegistrarCobroSheet').RegistrarCobroSheet as DeferredScreenComponent,
+)
 const SimularAbonoSheet = deferredScreen(
   () => require('../screens/debts/SimularAbonoSheet').SimularAbonoSheet as DeferredScreenComponent,
 )
@@ -359,6 +373,7 @@ function PlanStack() {
           sharedElementId: `debt-${route.params.debtId}`,
         })}
       />
+      <Plan.Screen name="PorCobrarDeudor" component={PorCobrarDeudorScreen} />
       <Plan.Screen
         name="SimularAbonoSheet"
         component={SimularAbonoSheet}
@@ -686,6 +701,16 @@ const RootNavigatorContent = memo(function RootNavigatorContent({
         <Root.Screen
           name="PorCobrarFormSheet"
           component={PorCobrarFormSheet}
+          options={{ ...sheetOptions, presentation: 'modal' }}
+        />
+        <Root.Screen
+          name="PorCobrarCuentaSheet"
+          component={PorCobrarCuentaSheet}
+          options={{ ...sheetOptions, presentation: 'modal' }}
+        />
+        <Root.Screen
+          name="RegistrarCobroSheet"
+          component={RegistrarCobroSheet}
           options={{ ...sheetOptions, presentation: 'modal' }}
         />
         <Root.Screen

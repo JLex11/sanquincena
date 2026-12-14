@@ -79,7 +79,17 @@ export type RootStackParamList = {
     templateId?: MovementTemplateId
   }
   DeudaFormSheet: { debtId?: string; prefill?: DebtHandoffPrefill }
-  PorCobrarFormSheet: { receivableId?: string; prefill?: ReceivableHandoffPrefill }
+  PorCobrarFormSheet: {
+    receivableId?: string
+    prefill?: ReceivableHandoffPrefill
+    origin?: 'account'
+  }
+  PorCobrarCuentaSheet: { receivableId: string }
+  RegistrarCobroSheet: {
+    receivableId?: string
+    debtorKey?: string
+    origin?: 'header' | 'account'
+  }
   TransferirBolsillosSheet: { prefill?: TransferHandoffPrefill } | undefined
   Prestaciones: undefined
   PrestacionesConfigSheet: { firstRun?: boolean } | undefined
@@ -125,6 +135,7 @@ export type PlanStackParamList = {
   PagoParcialSheet: { occurrenceKey: string }
   DeudasHome: undefined
   DeudaDetalle: { debtId: string }
+  PorCobrarDeudor: { debtorKey: string }
   SimularAbonoSheet: { debtId: string }
   WhatIfSheet:
     | {
@@ -204,6 +215,7 @@ export type TimelineStackParamList = {
 export type DebtsStackParamList = {
   DeudasHome: undefined
   DeudaDetalle: { debtId: string }
+  PorCobrarDeudor: { debtorKey: string }
   SimularAbonoSheet: { debtId: string }
 }
 

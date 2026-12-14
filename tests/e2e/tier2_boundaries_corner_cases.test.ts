@@ -1726,6 +1726,7 @@ describe('Tier 2 — F15: Deudas y Por Cobrar UI & Domain Boundaries', () => {
     const src = [
       readProjectFile('src/screens/debts/DeudasYPorCobrarScreen.tsx'),
       readProjectFile('src/screens/debts/ReceivableGroupCard.tsx'),
+      readProjectFile('src/screens/debts/PorCobrarDeudorScreen.tsx'),
     ].join('\n')
     expect(src).toMatch(/Vencid|Fecha vencida/i)
     expect(src).toMatch(/label="Vencida"/)

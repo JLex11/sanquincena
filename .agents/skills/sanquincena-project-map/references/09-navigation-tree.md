@@ -10,7 +10,7 @@ NavigationContainer
    ├─ Onboarding          ← solo si !initialized && !onboardingDismissed
    ├─ MainTabs
    │  ├─ HoyTab    → HoyStack:    HoyHome + ajustes
-   │  ├─ PlanTab   → PlanStack:   PlanHome + línea temporal + deudas + metas + escenarios + MiMotoHome (+ MotoFormSheet/MotoGastoSheet) + DeudaPlanSheet/CreditSimulatorSheet
+   │  ├─ PlanTab   → PlanStack:   PlanHome + línea temporal + deudas + PorCobrarDeudor + metas + escenarios + MiMotoHome (+ MotoFormSheet/MotoGastoSheet) + DeudaPlanSheet/CreditSimulatorSheet
    │  ├─ PlataTab  → PlataStack:  MovimientosHome (cuentas, reglas y captura) + ReglaDetalle, ConfigurarBolsilloSheet, ControlSheet
    │  └─ AsistenteTab → AssistantStack: Asistente
    ├─ PerfilConfig
@@ -42,6 +42,8 @@ NavigationContainer
    ├─ MovimientoFormSheet
    ├─ DeudaFormSheet
    ├─ PorCobrarFormSheet
+   ├─ PorCobrarCuentaSheet
+   ├─ RegistrarCobroSheet
    └─ TransferirBolsillosSheet
 ```
 

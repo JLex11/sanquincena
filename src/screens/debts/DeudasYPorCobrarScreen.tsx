@@ -1,6 +1,6 @@
 import { useNavigation } from 'nitro-ui-navigation'
 import { Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { Icon } from '../../assets/icons'
 import { AssistantLink } from '../../components/AssistantLink'
 import {
@@ -51,7 +51,6 @@ export function DeudasYPorCobrarScreen({
   const [segment, setSegment] = useState<'debts' | 'receivables'>('debts')
   const [wallet, setWallet] = useState(false)
   const [paid, setPaid] = useState(false)
-  const [expandedGroups, setExpandedGroups] = useState(() => new Set<string>())
   const [active, setActive] = useState(0)
   const debts = segment === 'debts'
   const groups = useMemo(
@@ -81,6 +80,13 @@ export function DeudasYPorCobrarScreen({
     propNavigation
       ? propNavigation.navigate('DeudaDetalle', { debtId })
       : plan.navigate('DeudaDetalle', { debtId })
+  const openDebtor = useCallback(
+    (debtorKey: string) =>
+      propNavigation
+        ? propNavigation.navigate('PorCobrarDeudor', { debtorKey })
+        : plan.navigate('PorCobrarDeudor', { debtorKey }),
+    [propNavigation, plan],
+  )
   const split = layout.supportsColumns
   const top = getFloatingHeaderContentOffset(insets.top, false, layout.headerMode === 'compact')
   const summary = (
@@ -105,7 +111,6 @@ export function DeudasYPorCobrarScreen({
         ]}
         value={segment}
         onChange={(next) => {
-          if (next === 'debts' && !debts) setExpandedGroups(new Set())
           setSegment(next)
         }}
       />
@@ -214,21 +219,7 @@ export function DeudasYPorCobrarScreen({
             </>
           ) : (
             groups.map((group) => (
-              <ReceivableGroupCard
-                key={group.key}
-                group={group}
-                expanded={expandedGroups.has(group.key)}
-                onToggle={() =>
-                  setExpandedGroups((previous) => {
-                    const next = new Set(previous)
-                    if (next.has(group.key)) next.delete(group.key)
-                    else next.add(group.key)
-                    return next
-                  })
-                }
-                todayISO={todayISO}
-                onEdit={(receivableId) => root.navigate('PorCobrarFormSheet', { receivableId })}
-              />
+              <ReceivableGroupCard key={group.key} group={group} onOpen={openDebtor} />
             ))
           )}
         </>

@@ -15,17 +15,7 @@ import {
   ToggleSwitch,
 } from '../../components/ui'
 import { FormRow } from '../../components/ui/FormRow'
-import { useAccessibility } from '../../components/ui/useAccessibility'
-import { usePressFeedback } from '../../components/ui/usePressFeedback'
-import { addDaysISO, formatCOP, formatSpanishDate } from '../../domain/format'
-import { getPocket } from '../../domain/pockets'
-import {
-  activeReceivableCollections,
-  isReceivablePartiallyCollected,
-  receivableCollectedAmount,
-  receivableRemainingAmount,
-} from '../../domain/receivable'
-import { hapticNotification, hapticSelection } from '../../native/haptics'
+import { addDaysISO, formatCOP } from '../../domain/format'
 import type {
   RootStackParamList,
   ScreenRouteProp,
@@ -33,12 +23,9 @@ import type {
 } from '../../navigation/types'
 import { useFinancialActions, useFinancialState, useTodayISO } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
-import {
-  MovementCalendar,
-  MovementContextRow,
-  MovementDateField,
-} from '../movements/MovementPickers'
+import { MovementCalendar, MovementDateField } from '../movements/MovementPickers'
 import { useSheetBack, useSheetDraft } from '../useSheetDraft'
+import { CollectionChoice } from './CollectionChoice'
 
 export interface PorCobrarFormSheetProps {
   navigation: StackNavigationProp<RootStackParamList, 'PorCobrarFormSheet'>
@@ -50,100 +37,13 @@ interface FormErrors {
   amount?: string
   expectedDateISO?: string
 }
-type Context = 'form' | 'calendar' | 'collect' | 'reverse' | 'delete'
-type CollectionContext = 'collect' | 'reverse'
-
-function CollectionChoice({
-  title,
-  detail,
-  selected,
-  onPress,
-}: {
-  title: string
-  detail: string
-  selected: boolean
-  onPress: () => void
-}) {
-  const { colors, radii, spacing, typography } = useTheme()
-  const { viewRef, gestureRecognizers } = usePressFeedback({ onPress })
-  useAccessibility(
-    viewRef,
-    `${title}, ${detail}${selected ? ', seleccionado' : ''}`,
-    'button',
-    true,
-    selected,
-    onPress,
-  )
-  return (
-    <View
-      ref={viewRef}
-      gestureRecognizers={gestureRecognizers}
-      isUserInteractionEnabled
-      layout={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        minHeight: 64,
-        gap: spacing.md,
-        padding: spacing.md,
-      }}
-      style={{
-        background: selected ? colors.primaryContainer : colors.surfaceContainerLow,
-        cornerRadius: radii.md,
-      }}
-    >
-      <View
-        layout={{
-          width: 20,
-          height: 20,
-          alignItems: 'center',
-          justifyContent: 'center',
-          borderWidth: 1,
-        }}
-        style={{
-          cornerRadius: radii.full,
-          borderColor: selected ? colors.primary : colors.outline,
-          background: selected ? colors.primary : colors.background,
-        }}
-      >
-        {selected ? (
-          <View
-            layout={{ width: 8, height: 8 }}
-            style={{ cornerRadius: radii.full, background: colors.onPrimary }}
-          />
-        ) : null}
-      </View>
-      <View layout={{ flex: 1, gap: spacing.xs }}>
-        <Text
-          color={colors.onSurface}
-          fontSize={typography.labelLg.fontSize}
-          lineHeight={typography.labelLg.lineHeight}
-          fontWeight="semibold"
-        >
-          {title}
-        </Text>
-        <Text
-          color={colors.onSurfaceVariant}
-          fontSize={typography.bodySm.fontSize}
-          fontWeight={typography.bodySm.fontWeight}
-          lineHeight={typography.bodySm.lineHeight}
-        >
-          {detail}
-        </Text>
-      </View>
-    </View>
-  )
-}
+type Context = 'form' | 'calendar' | 'delete'
 
 export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProps) {
   const state = useFinancialState()
   const todayISO = useTodayISO()
-  const {
-    upsertReceivable,
-    deleteReceivable,
-    markReceivableCollected,
-    reverseReceivableCollection,
-  } = useFinancialActions()
-  const { colors, fonts, spacing, typography } = useTheme()
+  const { upsertReceivable, deleteReceivable } = useFinancialActions()
+  const { colors, spacing, typography } = useTheme()
   const existing = state.receivables.find((item) => item.id === route.params?.receivableId)
   const prefill = route.params?.prefill
   const [debtor, setDebtor] = useState(existing?.debtor ?? prefill?.debtor ?? '')
@@ -178,8 +78,6 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
   const debtorRef = useRef<TextInputRef>(null)
   const amountRef = useRef<MoneyInputHandle>(null)
   const [context, setContext] = useState<Context>('form')
-  const [pendingAction, setPendingAction] = useState<CollectionContext | null>(null)
-  const [addToBalance, setAddToBalance] = useState(true)
   const [dateActionsOpen, setDateActionsOpen] = useState(false)
   const [, setCalendarRevision] = useState(0)
 
@@ -212,13 +110,6 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
     [date, todayISO, setSelectedDate],
   )
 
-  const dirty =
-    debtor !== (existing?.debtor ?? prefill?.debtor ?? '') ||
-    contactPhone.trim() !== (existing?.contactPhone ?? '') ||
-    title !== (existing?.title ?? prefill?.title ?? '') ||
-    amount !== (existing?.amount ?? prefill?.amount ?? 0) ||
-    date !== (existing?.expectedDateISO ?? prefill?.expectedDateISO ?? addDaysISO(todayISO, 15)) ||
-    (!existing && !deductFromBalance)
   const subviewBack = context === 'form' ? undefined : returnToForm
   const close = useSheetBack(navigation, subviewBack, subviewBack)
   const { recovery, clearDraft } = useSheetDraft(
@@ -232,10 +123,9 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
       setDate(saved.date)
       setDeductFromBalance(saved.deductFromBalance)
       setErrors({})
-      setPendingAction(null)
     },
   )
-  const save = (next?: CollectionContext) => {
+  const save = () => {
     const nextErrors: FormErrors = {}
     const name = debtor.trim()
     if (!name) nextErrors.debtor = 'Ingresa el nombre de quien te debe.'
@@ -260,41 +150,17 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
       ...(!existing ? { affectBalance: deductFromBalance } : {}),
     })
     setErrors({})
-    setPendingAction(null)
     clearDraft()
-    if (next) setContext(next)
-    else navigation.goBack()
+    navigation.goBack()
   }
-  const openCollection = () => {
-    if (!existing) return
-    const next = existing.collected ? 'reverse' : 'collect'
-    setAddToBalance(true)
-    if (dirty) setPendingAction(next)
-    else setContext(next)
-  }
-  const existingCollections = existing ? activeReceivableCollections(existing) : []
-  const existingRemaining = existing ? receivableRemainingAmount(existing) : 0
-  const existingCollected = existing ? receivableCollectedAmount(existing) : 0
-  const existingPartial = existing ? isReceivablePartiallyCollected(existing) : false
-  const status = existing?.collected
-    ? 'Cobrado'
-    : existingPartial
-      ? `Parcial · faltan ${formatCOP(existingRemaining)}`
-      : existing && existing.expectedDateISO < todayISO
-        ? 'Vencida'
-        : 'Pendiente'
   const contextTitle =
     context === 'calendar'
       ? 'Elegir fecha'
-      : context === 'collect'
-        ? 'Registrar cobro'
-        : context === 'reverse'
-          ? 'Revertir cobro'
-          : context === 'delete'
-            ? 'Eliminar por cobrar'
-            : existing
-              ? 'Editar por cobrar'
-              : 'Nuevo por cobrar'
+      : context === 'delete'
+        ? 'Eliminar por cobrar'
+        : existing
+          ? 'Editar por cobrar'
+          : 'Nuevo por cobrar'
 
   return (
     <SheetFormLayout
@@ -304,11 +170,11 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
       onClose={close}
       recovery={context === 'form' && recovery}
       footer={
-        context === 'form' && !(pendingAction && dirty) ? (
+        context === 'form' ? (
           <Button
             title={existing ? 'Guardar cambios' : 'Guardar por cobrar'}
             fullWidth
-            onPress={() => save()}
+            onPress={save}
           />
         ) : null
       }
@@ -329,81 +195,6 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
             returnToForm()
           }}
         />
-      ) : context === 'collect' && existing ? (
-        <>
-          <Text
-            color={colors.onSurface}
-            fontSize={typography.bodyMd.fontSize}
-            lineHeight={typography.bodyMd.lineHeight}
-            fontWeight={typography.bodyMd.fontWeight}
-          >
-            {existing.debtor} · {existing.title} · {formatCOP(existingRemaining)}
-          </Text>
-          <Text
-            color={colors.onSurfaceVariant}
-            fontSize={typography.bodySm.fontSize}
-            lineHeight={typography.bodySm.lineHeight}
-            fontWeight={typography.bodySm.fontWeight}
-          >
-            {existingPartial
-              ? `Ya abonaste ${formatCOP(existingCollected)} de ${formatCOP(existing.amount)}. ¿El saldo restante ya está incluido en tu saldo real?`
-              : '¿Este dinero ya está incluido en tu saldo real?'}
-          </Text>
-          <CollectionChoice
-            title="Aún no"
-            detail={`Sumar ${formatCOP(existingRemaining)} a la cuenta operativa.`}
-            selected={addToBalance}
-            onPress={() => setAddToBalance(true)}
-          />
-          <CollectionChoice
-            title="Sí, ya está incluido"
-            detail="Marcar cobrado sin volver a sumarlo."
-            selected={!addToBalance}
-            onPress={() => setAddToBalance(false)}
-          />
-          <Button
-            title="Registrar cobro"
-            fullWidth
-            onPress={() => {
-              markReceivableCollected(existing.id, true, addToBalance)
-              clearDraft()
-              hapticNotification('success')
-              navigation.goBack()
-            }}
-          />
-        </>
-      ) : context === 'reverse' && existing ? (
-        <>
-          <Text
-            color={colors.onSurface}
-            fontSize={typography.bodyMd.fontSize}
-            lineHeight={typography.bodyMd.lineHeight}
-            fontWeight={typography.bodyMd.fontWeight}
-          >
-            {existing.debtor} · {existing.title} · {formatCOP(existing.amount)}
-          </Text>
-          <Text
-            color={colors.onSurfaceVariant}
-            fontSize={typography.bodyMd.fontSize}
-            fontWeight={typography.bodyMd.fontWeight}
-            lineHeight={typography.bodyMd.lineHeight}
-          >
-            {existing.collectionCredit
-              ? `Volverá a estar pendiente. Se restarán ${formatCOP(existing.collectionCredit)} de la cuenta operativa, según el crédito registrado.`
-              : 'Volverá a estar pendiente. No se descontará dinero del saldo porque no hay un crédito pendiente de reversión.'}
-          </Text>
-          <Button
-            title="Volver a pendiente"
-            fullWidth
-            onPress={() => {
-              markReceivableCollected(existing.id, false, true)
-              clearDraft()
-              hapticSelection()
-              navigation.goBack()
-            }}
-          />
-          <Button title="Conservar cobrado" variant="ghost" fullWidth onPress={returnToForm} />
-        </>
       ) : context === 'delete' && existing ? (
         <>
           {hasPendingDisbursement ? (
@@ -451,7 +242,8 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
                 reverseDisbursement: hasPendingDisbursement && reverseOnDelete,
               })
               clearDraft()
-              navigation.goBack()
+              if (route.params?.origin === 'account') navigation.pop(2)
+              else navigation.goBack()
             }}
           />
           <Button title="Conservar cuenta" variant="ghost" fullWidth onPress={returnToForm} />
@@ -539,106 +331,23 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
             }
           />
           {existing ? (
-            <>
-              <FormChapter title="Estado" />
-              <MovementContextRow
-                label={status}
-                labelColor={status === 'Vencida' ? colors.error : undefined}
-                value={existing.collected ? 'Revertir cobro' : 'Registrar cobro'}
-                icon="check"
-                onPress={openCollection}
-              />
-              {existingCollections.length > 0 ? (
-                <Card variant="low" padding={spacing.md} layout={{ gap: spacing.sm }}>
-                  <Text
-                    color={colors.onSurface}
-                    fontSize={typography.titleMd.fontSize}
-                    lineHeight={typography.titleMd.lineHeight}
-                    fontWeight={typography.titleMd.fontWeight}
-                  >
-                    {`Abonos registrados (${existingCollections.length})`}
-                  </Text>
-                  {existingCollections.map((entry) => {
-                    const pocketName = getPocket(state, entry.pocketId)?.name ?? 'Cuenta operativa'
-                    return (
-                      <View
-                        key={entry.id}
-                        layout={{
-                          flexDirection: 'row',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: spacing.sm,
-                        }}
-                      >
-                        <View layout={{ flex: 1, gap: spacing.xxs }}>
-                          <Text
-                            color={colors.onSurface}
-                            font={fonts.tabularBold}
-                            fontSize={typography.bodyMd.fontSize}
-                            lineHeight={typography.bodyMd.lineHeight}
-                          >
-                            {formatCOP(entry.amount)}
-                          </Text>
-                          <Text
-                            color={colors.onSurfaceVariant}
-                            fontSize={typography.bodySm.fontSize}
-                            lineHeight={typography.bodySm.lineHeight}
-                          >
-                            {formatSpanishDate(entry.dateISO, 'medium')} ·{' '}
-                            {entry.cashAffected ? pocketName : 'Solo historial'}
-                          </Text>
-                        </View>
-                        <Button
-                          title="Revertir"
-                          variant="ghost"
-                          size="sm"
-                          accessibilityLabel={`Revertir abono de ${formatCOP(entry.amount)}`}
-                          onPress={() => {
-                            reverseReceivableCollection(existing.id, entry.id)
-                            hapticSelection()
-                          }}
-                        />
-                      </View>
-                    )
-                  })}
-                </Card>
-              ) : null}
-              {pendingAction && dirty ? (
-                <Card variant="low" padding={spacing.md} layout={{ gap: spacing.sm }}>
-                  <Text {...typography.titleMd} color={colors.onSurface}>
-                    Cambios sin guardar
-                  </Text>
-                  <Text {...typography.bodySm} color={colors.onSurface}>
-                    Guarda primero los cambios para{' '}
-                    {pendingAction === 'collect' ? 'registrar' : 'revertir'} el cobro.
-                  </Text>
-                  <Button title="Guardar cambios" fullWidth onPress={() => save(pendingAction)} />
-                  <Button
-                    title="Seguir editando"
-                    variant="ghost"
-                    fullWidth
-                    onPress={() => setPendingAction(null)}
-                  />
-                </Card>
-              ) : null}
-              <Button
-                title="Eliminar por cobrar"
-                variant="destructiveGhost"
-                layout={{ alignSelf: 'flex-start', paddingHorizontal: 0 }}
-                leftIcon={
-                  <Icon
-                    name="trash"
-                    resizeMode="contain"
-                    layout={{ width: 18, height: 18 }}
-                    style={{ tintColor: colors.error }}
-                  />
-                }
-                onPress={() => {
-                  setReverseOnDelete(true)
-                  setContext('delete')
-                }}
-              />
-            </>
+            <Button
+              title="Eliminar por cobrar"
+              variant="destructiveGhost"
+              layout={{ alignSelf: 'flex-start', paddingHorizontal: 0 }}
+              leftIcon={
+                <Icon
+                  name="trash"
+                  resizeMode="contain"
+                  layout={{ width: 18, height: 18 }}
+                  style={{ tintColor: colors.error }}
+                />
+              }
+              onPress={() => {
+                setReverseOnDelete(true)
+                setContext('delete')
+              }}
+            />
           ) : (
             <Card variant="low" padding={spacing.md} layout={{ gap: spacing.xs }}>
               <ToggleSwitch

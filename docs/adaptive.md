@@ -6,14 +6,14 @@ Línea base en MobileDev API 35 a 720 × 1600, densidad 280. Hoy en ambos temas,
 | --- | --- |
 | MainTabs, HoyTab, PlanTab, PlataTab, AsistenteTab | Cambiar pestaña, contraer el lateral y girar sin duplicar destino |
 | HoyHome, PlanHome, MiMotoHome, MetasHome | Columnas con importes largos, urgencias y vacíos, comprobar acciones y scroll |
-| LineaTemporalHome, MovimientoDetalle, DeudasHome, DeudaDetalle, MovimientosHome, ReglaDetalle | Seleccionar, filtrar, girar y volver conservando origen y selección, también desde Hoy y enlaces |
+| LineaTemporalHome, MovimientoDetalle, DeudasHome, DeudaDetalle, PorCobrarDeudor, MovimientosHome, ReglaDetalle | Seleccionar, filtrar, girar y volver conservando origen y selección, también desde Hoy y enlaces |
 | Asistente, HistorialAsistenteSheet | Historial y conversación, girar al escribir y durante generación |
 | PerfilConfig, Prestaciones, HistorialSalarialSheet, PrestacionDetalleSheet | Secciones, detalle y configuración, verificar regreso y selección |
 | Onboarding | Flujo limitado en ancho, conservar paso y campos |
 | BandejaSheet, AnalizarMensajeSheet, Comprobantes, EscanearComprobante, ComprobanteReview, ComprobanteReviewSheet, SharedImageDestinationSheet | Lista, previsualización y revisión, girar durante OCR o recepción sin duplicar |
 | VehicleDocumentCaptureSheet, VehicleDocumentViewerSheet | Previsualización, captura y cierre accesibles en ambos giros |
 | WhatIfSheet, CreditSimulatorSheet, SimularAbonoSheet, DeudaPlanSheet, PlanPrimaSheet, SalarioNetoSheet, VacacionesSheet, LiquidacionSheet, HorasExtraSheet | Entradas y resultados, cambiar valor y girar conservando cálculo |
-| MovimientoFormSheet, DeudaFormSheet, PorCobrarFormSheet, TransferirBolsillosSheet, ConfigurarBolsilloSheet, ControlSheet, AjustarSaldoSheet, EditarPisoSheet, ExcepcionPuntualSheet, PagoParcialSheet, CierreQuincenaSheet, MarcarPagoSheet, MetaFormSheet | Formulario, teclado, giro con borrador y cancelar sin escribir |
+| MovimientoFormSheet, DeudaFormSheet, PorCobrarFormSheet, PorCobrarCuentaSheet, RegistrarCobroSheet, TransferirBolsillosSheet, ConfigurarBolsilloSheet, ControlSheet, AjustarSaldoSheet, EditarPisoSheet, ExcepcionPuntualSheet, PagoParcialSheet, CierreQuincenaSheet, MarcarPagoSheet, MetaFormSheet | Formulario, teclado, giro con borrador y cancelar sin escribir |
 | MotoDetalleSheet, MotoCalendarioSheet, MotoFormSheet, MotoAhorroSheet, MotoGastoSheet | Detalle o formulario, comprobar cierre y valores con teclado |
 | RecordatoriosSheet, BancosSheet, MensajesSheet, DiasPagoSheet, PrestacionesConfigSheet, RespaldoJsonSheet | Configuración centrada, desplazamiento y confirmaciones accesibles |
 | :quickadd, :inboxaction | Ventana independiente, girar con formulario abierto y comprobar un solo registro |
