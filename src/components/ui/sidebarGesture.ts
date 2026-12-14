@@ -105,6 +105,16 @@ export function sidebarGestureStartY(locationY: number, translationY: number): n
   return locationY - translationY
 }
 
+/** The pan reports host coordinates, while the floating rail is measured in the window. */
+export function startsInSuggestionRail(
+  startY: number,
+  hostY: number,
+  rail: { y: number; height: number },
+): boolean {
+  const offset = hostY + startY - rail.y
+  return rail.height > 0 && offset >= 0 && offset <= rail.height
+}
+
 /** Line heights the pocket-carousel zone derivation needs (structural subset of the theme typography). */
 export interface CarouselZoneTypography {
   readonly displayXl: { readonly lineHeight: number }

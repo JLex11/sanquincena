@@ -18,6 +18,7 @@ import { ImageFactory, type Image as LoadedImage } from 'nitro-ui-renderer/hybri
 import {
   createContext,
   type ReactNode,
+  type RefObject,
   useCallback,
   useContext,
   useEffect,
@@ -86,11 +87,13 @@ import {
   sidebarOpenProgress,
   sidebarOpenRampProgress,
   sidebarOpenRampTuning,
+  startsInSuggestionRail,
 } from './sidebarGesture'
 import { useAccessibility } from './useAccessibility'
 import { usePressFeedback } from './usePressFeedback'
 
 export interface AppSidebarContextValue {
+  suggestionRailRef: RefObject<ViewRef | null>
   navigateTo: (target: SidebarDestinationTarget) => void
   /** Whether the panel is currently open. */
   open: boolean
@@ -211,6 +214,7 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
   spacingRef.current = spacing
   const panelRef = useRef<ViewRef | null>(null)
   const hostRef = useRef<ViewRef | null>(null)
+  const suggestionRailRef = useRef<ViewRef | null>(null)
   const backdropRef = useRef<ViewRef | null>(null)
   const widthRef = useRef(FALLBACK_SIDEBAR_WIDTH)
   const needsEnterResetRef = useRef(true)
@@ -484,7 +488,15 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
     [navigation],
   )
   const contextValue = useMemo<AppSidebarContextValue>(
-    () => ({ open, openSidebar, closeSidebar, reportFocusedRoute, reportBlurredRoute, navigateTo }),
+    () => ({
+      open,
+      openSidebar,
+      closeSidebar,
+      reportFocusedRoute,
+      reportBlurredRoute,
+      navigateTo,
+      suggestionRailRef,
+    }),
     [open, openSidebar, closeSidebar, reportFocusedRoute, reportBlurredRoute, navigateTo],
   )
   const openTarget = useCallback(
@@ -751,14 +763,18 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
         if (openRef.current) return false
         const route = activeRouteRef.current
         if (!route || !SIDEBAR_GESTURE_ROUTES.includes(route)) return false
-        // The ancestor recognizer wins over horizontal children, so swipes
-        // starting on the chart (Plan) or the pocket carousel (Plata) belong
-        // to them. Everywhere else the gesture stays armed. The zone test
+        // The ancestor recognizer wins over horizontal children, so let
+        // them keep swipes that begin in their bounds. The zone test
         // runs on the reconstructed touch start: Android reports the
         // current MOVE location here, and its drift could carry a swipe
         // that began inside the zone past its top/bottom edge.
         const translation = recognizer.translation(view)
         const startY = sidebarGestureStartY(recognizer.locationInAttachedView().y, translation.y)
+        if (route === 'Asistente' && suggestionRailRef.current && hostRef.current) {
+          const rail = suggestionRailRef.current.getFrameInWindow()
+          if (startsInSuggestionRail(startY, hostRef.current.getFrameInWindow().y, rail))
+            return false
+        }
         const contentTop = insetsTopRef.current + 64
         const carouselBottom = movimientosCarouselExclusionBottom(
           typographyRef.current,
