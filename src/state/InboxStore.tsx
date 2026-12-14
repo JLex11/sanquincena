@@ -73,6 +73,9 @@ export interface InboxConfirmOptions {
   cardPayment?: {
     debtId: string
   }
+  receivableCollection?: {
+    receivableId: string
+  }
 }
 
 export interface InboxContextValue {
@@ -162,6 +165,7 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
     confirm: confirmDraft,
     confirmCardPurchase,
     confirmCardPayment,
+    confirmReceivableCollection,
     undo: undoReceipt,
   } = useInboxActions()
 
@@ -470,19 +474,27 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
       const outcome =
         options?.cardPayment !== undefined
           ? confirmCardPayment(options.cardPayment.debtId, observation.amount, affectsCash)
-          : options?.cardPurchase !== undefined && draft !== undefined
-            ? confirmCardPurchase(
-                options.cardPurchase.debtId,
-                draft,
-                options.cardPurchase.installmentsTotal,
-                options.cardPurchase.interestFree,
-              )
-            : confirmDraft(
-                options?.pocketId !== undefined
-                  ? { ...draft!, pocketId: options.pocketId }
-                  : draft!,
-                { affectsCash },
-              )
+          : options?.receivableCollection !== undefined
+            ? confirmReceivableCollection({
+                receivableId: options.receivableCollection.receivableId,
+                amount: observation.amount,
+                pocketId: options.pocketId ?? draft?.pocketId,
+                dateISO: observation.occurredAtISO,
+                affectsCash,
+              })
+            : options?.cardPurchase !== undefined && draft !== undefined
+              ? confirmCardPurchase(
+                  options.cardPurchase.debtId,
+                  draft,
+                  options.cardPurchase.installmentsTotal,
+                  options.cardPurchase.interestFree,
+                )
+              : confirmDraft(
+                  options?.pocketId !== undefined
+                    ? { ...draft!, pocketId: options.pocketId }
+                    : draft!,
+                  { affectsCash },
+                )
       if (!outcome.ok) {
         persist(
           itemsRef.current.map((entry) =>
@@ -530,6 +542,7 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
       confirmCardPayment,
       confirmCardPurchase,
       confirmDraft,
+      confirmReceivableCollection,
       persist,
       reloadFromStorage,
       anchorDateISO,
@@ -587,6 +600,20 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
           summary: '',
           debtId: registration.debtId,
           affectsCash: registration.affectsCash,
+        })
+      } else if (
+        registration.kind === 'receivable_collection' &&
+        registration.receivableId !== undefined &&
+        registration.collectionId !== undefined
+      ) {
+        undoReceipt({
+          kind: 'receivable_collection',
+          summary: '',
+          receivableId: registration.receivableId,
+          collectionId: registration.collectionId,
+          pocketId: registration.pocketId ?? 'operating',
+          affectsCash: registration.affectsCash,
+          settled: false,
         })
       } else if (
         registration.affectsCash &&

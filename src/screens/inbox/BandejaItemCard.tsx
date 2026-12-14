@@ -9,9 +9,11 @@ import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { matchCreditCardForObservation } from '../../domain/inbox/cardMatch'
 import type { InboxItem } from '../../domain/inbox/inboxItem'
 import { matchPocketForObservation } from '../../domain/inbox/pocketMatch'
+import { bestReceivableMatch } from '../../domain/inbox/receivableMatch'
 import type { TransactionObservation } from '../../domain/inbox/types'
 import { pocketDisplayLabel } from '../../domain/pockets'
-import type { Debt, Pocket } from '../../domain/types'
+import { receivableRemainingAmount } from '../../domain/receivable'
+import type { Debt, Pocket, Receivable } from '../../domain/types'
 import type { InboxConfirmOptions } from '../../state/InboxStore'
 import { useTheme } from '../../theme/tokens'
 import {
@@ -22,6 +24,7 @@ import {
   cashEffectCopy,
   installmentsLabel,
   issuerLabel,
+  receivableCollectionEffectCopy,
   registeredCashCopy,
   registeredEffectLabel,
   registerLabel,
@@ -31,6 +34,7 @@ import {
   unmatchedCardPaymentCopy,
 } from './bankCopy'
 import { DuplicateConfirmation } from './DuplicateConfirmation'
+import { ReceivableLinkPicker } from './ReceivableLinkPicker'
 
 export interface BandejaItemCardProps {
   cashChoice?: boolean
@@ -40,6 +44,8 @@ export interface BandejaItemCardProps {
   debts: readonly Debt[]
   /** Pockets for account matching, passed by the parent sheet. */
   pockets: readonly Pocket[]
+  /** Receivables for linking incoming transfers to pending accounts. */
+  receivables: readonly Receivable[]
   onConfirm: (itemId: string, options: InboxConfirmOptions) => void
   onEdit?: () => void
   onIgnore: (itemId: string) => void
@@ -211,12 +217,14 @@ export function BandejaItemCard({
   anchorDateISO,
   debts,
   pockets,
+  receivables,
   onConfirm,
   onEdit,
   onIgnore,
   onUndo,
 }: BandejaItemCardProps) {
   const { colors, radii, spacing, typography } = useTheme()
+  const [linkedReceivableId, setLinkedReceivableId] = useState<string | undefined>(undefined)
   const result = item.result
   const observation =
     result.status === 'accepted' || result.status === 'review' ? result.observation : undefined
@@ -241,6 +249,27 @@ export function BandejaItemCard({
   const isCardPayment = observation !== undefined && observation.type === 'card_payment'
   const matchedPocket =
     !isCardPurchase && !isCardPayment ? matchPocketForObservation(pockets, observation) : undefined
+  const pendingReceivables = receivables.filter(
+    (entry) => !entry.collected && receivableRemainingAmount(entry) > 0,
+  )
+  const canLinkReceivable =
+    observation !== undefined &&
+    observation.direction === 'income' &&
+    observation.currency === 'COP' &&
+    !isCardPurchase &&
+    !isCardPayment &&
+    pendingReceivables.length > 0
+  const suggestedReceivable = canLinkReceivable
+    ? bestReceivableMatch(pendingReceivables, observation)
+    : undefined
+  const linkedReceivable = canLinkReceivable
+    ? pendingReceivables.find((entry) => entry.id === linkedReceivableId)
+    : undefined
+  const linkedRemaining = linkedReceivable ? receivableRemainingAmount(linkedReceivable) : 0
+  const linkedApplied = linkedReceivable
+    ? Math.min(Math.round(observation?.amount ?? 0), linkedRemaining)
+    : 0
+  const linkedRemainingAfter = Math.max(0, linkedRemaining - linkedApplied)
   const installmentsTotal = observation?.installmentsCount ?? 1
 
   const title =
@@ -401,6 +430,9 @@ export function BandejaItemCard({
       allowDuplicate,
       displayedResult: result,
       ...(matchedPocket !== undefined ? { pocketId: matchedPocket.id } : {}),
+      ...(linkedReceivable !== undefined
+        ? { receivableCollection: { receivableId: linkedReceivable.id } }
+        : {}),
     }
   }
 
@@ -409,6 +441,7 @@ export function BandejaItemCard({
     affectsCash,
     isCardPurchase,
     isCardPayment,
+    linkedReceivable !== undefined ? { settled: linkedRemainingAfter === 0 } : undefined,
   )
 
   // The long effect copy stays available to assistive tech; visually the
@@ -418,19 +451,29 @@ export function BandejaItemCard({
       ? cardPurchaseEffectCopy(matchedCard.name, installmentsTotal)
       : isCardPayment && matchedCard !== undefined
         ? cardPaymentEffectCopy(matchedCard.name, affectsCash)
-        : cashEffectCopy(
-            observation?.direction,
-            affectsCash,
-            observation?.amount ?? 0,
-            matchedPocket?.name,
-          )
+        : linkedReceivable !== undefined
+          ? receivableCollectionEffectCopy(
+              linkedReceivable.debtor,
+              linkedApplied,
+              linkedRemainingAfter,
+              affectsCash,
+              matchedPocket?.name,
+            )
+          : cashEffectCopy(
+              observation?.direction,
+              affectsCash,
+              observation?.amount ?? 0,
+              matchedPocket?.name,
+            )
   const destination = matchedPocket ? `«${matchedPocket.name}»` : 'tu bolsillo operativo'
   const affectSubtitle =
     !affectsCash || !observation
       ? 'Solo historial · tu saldo no cambia'
-      : observation.direction === 'income'
-        ? `Suma ${formatCOP(observation.amount)} a ${destination}`
-        : `Descuenta ${formatCOP(observation.amount)} de ${destination}`
+      : linkedReceivable !== undefined
+        ? `Suma ${formatCOP(linkedApplied)} a ${destination}`
+        : observation.direction === 'income'
+          ? `Suma ${formatCOP(observation.amount)} a ${destination}`
+          : `Descuenta ${formatCOP(observation.amount)} de ${destination}`
 
   const showReviewWarning =
     reviewReason !== undefined && !(reviewReason === 'card_payment' && matchedCard !== undefined)
@@ -519,6 +562,16 @@ export function BandejaItemCard({
         ) : null}
 
         <View layout={{ gap: spacing.sm }}>
+          {canConfirm && canLinkReceivable && observation !== undefined ? (
+            <ReceivableLinkPicker
+              pendingReceivables={pendingReceivables}
+              suggested={suggestedReceivable}
+              selectedReceivableId={linkedReceivable?.id}
+              onSelect={setLinkedReceivableId}
+              amount={observation.amount}
+            />
+          ) : null}
+
           {canConfirm && !isCardPurchase ? (
             <View layout={{ gap: spacing.sm }}>
               <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />

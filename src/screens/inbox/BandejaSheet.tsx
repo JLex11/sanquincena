@@ -47,6 +47,7 @@ export function BandejaSheet({ navigation }: BandejaSheetProps) {
       anchorDateISO={state.anchorDateISO}
       debts={state.debts}
       pockets={state.pockets}
+      receivables={state.receivables}
       onConfirm={(itemId, options) => confirm(itemId, options)}
       onEdit={
         editable

@@ -1,14 +1,16 @@
 import type { MovementDraft } from '../chat/types'
-import type { Debt, Pocket } from '../types'
+import type { Debt, Pocket, Receivable } from '../types'
 import { matchCreditCardForObservation } from './cardMatch'
 import type { InboxItem } from './inboxItem'
 import { matchPocketForObservation } from './pocketMatch'
+import { bestReceivableMatch, type ReceivableMatch } from './receivableMatch'
 import type { TransactionObservation } from './types'
 
 /** Everything the registration decision needs from the rest of the app. */
 export interface InboxActionContext {
   debts: readonly Debt[]
   pockets: readonly Pocket[]
+  receivables?: readonly Receivable[]
   /**
    * Movements dated before this day are history-only by default, the same
    * rule the inbox card applies before the user flips the cash switch.
@@ -36,6 +38,7 @@ export interface InboxActionView {
   draft?: MovementDraft
   matchedCard?: Debt
   matchedPocket?: Pocket
+  suggestedReceivable?: ReceivableMatch
   cardPurchase: boolean
   cardPayment: boolean
   installmentsTotal: number
@@ -84,6 +87,10 @@ export function resolveInboxAction(
     !isCardPurchase && !isCardPayment
       ? matchPocketForObservation(context.pockets, observation)
       : undefined
+  const suggestedReceivable =
+    context.receivables !== undefined && !isCardPurchase && !isCardPayment
+      ? bestReceivableMatch(context.receivables, observation)
+      : undefined
   const installmentsTotal = observation?.installmentsCount ?? 1
   const affectsCash =
     affectsCashOverride ??
@@ -96,6 +103,7 @@ export function resolveInboxAction(
     ...(draft !== undefined ? { draft } : {}),
     ...(matchedCard !== undefined ? { matchedCard } : {}),
     ...(resolvedPocket !== undefined ? { matchedPocket: resolvedPocket } : {}),
+    ...(suggestedReceivable !== undefined ? { suggestedReceivable } : {}),
     cardPurchase: isCardPurchase,
     cardPayment: isCardPayment,
     installmentsTotal,
@@ -144,6 +152,7 @@ export type InboxPromptIneligibility =
   | 'needs-review'
   | 'invalid-amount'
   | 'unmatched-credit-purchase'
+  | 'possible-receivable-match'
 
 export interface InboxPromptEligibility {
   eligible: boolean
@@ -178,6 +187,9 @@ export function inboxPromptEligibility(
   }
   if (view.state !== 'ready' || view.plan === null) {
     return { eligible: false, reason: 'needs-review' }
+  }
+  if (view.suggestedReceivable?.strength === 'strong') {
+    return { eligible: false, reason: 'possible-receivable-match' }
   }
   return { eligible: true }
 }

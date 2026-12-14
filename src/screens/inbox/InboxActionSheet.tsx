@@ -259,6 +259,7 @@ export function InboxActionSheet({ control, request }: InboxActionSheetProps) {
     const view = resolveInboxAction(item, {
       debts: state.debts,
       pockets: state.pockets,
+      receivables: state.receivables,
       anchorDateISO,
     })
     // The prompt was published only because this item was clearly registrable.
@@ -274,11 +275,13 @@ export function InboxActionSheet({ control, request }: InboxActionSheetProps) {
           item.error ??
           (eligibility.reason === 'unmatched-credit-purchase'
             ? 'La tarjeta de esta compra ya no está disponible. Revísala en la app.'
-            : eligibility.reason === 'unsupported-currency'
-              ? 'La moneda del mensaje no es COP. Revísalo en la app.'
-              : view.state === 'chooseAmount'
-                ? 'Hay varios montos en el mensaje. Elige el correcto en la app.'
-                : 'Este mensaje necesita revisión antes de registrarse.'),
+            : eligibility.reason === 'possible-receivable-match'
+              ? 'Este ingreso parece coincidir con una cuenta por cobrar. Revísalo en la app.'
+              : eligibility.reason === 'unsupported-currency'
+                ? 'La moneda del mensaje no es COP. Revísalo en la app.'
+                : view.state === 'chooseAmount'
+                  ? 'Hay varios montos en el mensaje. Elige el correcto en la app.'
+                  : 'Este mensaje necesita revisión antes de registrarse.'),
       })
       return
     }
@@ -324,6 +327,7 @@ export function InboxActionSheet({ control, request }: InboxActionSheetProps) {
     request.action,
     state.debts,
     state.pockets,
+    state.receivables,
   ])
 
   useEffect(() => {

@@ -1,8 +1,9 @@
 import { useCallback, useMemo } from 'react'
 import { toRuleInput, validateDraft } from '../domain/chat/draft'
 import type { ChatCandidate, MovementDraft } from '../domain/chat/types'
-import { formatSpanishDate } from '../domain/format'
+import { formatCOP, formatSpanishDate } from '../domain/format'
 import type { InboxRegistration } from '../domain/inbox/inboxItem'
+import type { PocketId } from '../domain/types'
 import type { ChatReceipt } from './chatActions'
 import { useChatActions } from './chatActions'
 import { useFinancialActions, useTodayISO } from './financialSelectors'
@@ -32,6 +33,15 @@ export type InboxReceipt =
       debtId: string
       affectsCash: boolean
     }
+  | {
+      kind: 'receivable_collection'
+      summary: string
+      receivableId: string
+      collectionId: string
+      pocketId: PocketId
+      affectsCash: boolean
+      settled: boolean
+    }
 
 export interface InboxConfirmResult {
   ok: boolean
@@ -55,6 +65,8 @@ export function useInboxActions() {
     reverseCardPurchase,
     payDebtInstallment,
     undoDebtInstallment,
+    recordReceivableCollection,
+    reverseReceivableCollection,
   } = useFinancialActions()
   const { execute, undo: undoChat } = useChatActions()
 
@@ -173,6 +185,46 @@ export function useInboxActions() {
     [payDebtInstallment],
   )
 
+  const confirmReceivableCollection = useCallback(
+    (input: {
+      receivableId: string
+      amount: number
+      pocketId?: PocketId
+      dateISO?: string
+      affectsCash: boolean
+    }): InboxConfirmResult => {
+      if (!Number.isFinite(input.amount) || input.amount <= 0) {
+        return { ok: false, error: 'El monto debe ser mayor a $0.' }
+      }
+      const result = recordReceivableCollection({
+        receivableId: input.receivableId,
+        amount: input.amount,
+        ...(input.pocketId !== undefined ? { pocketId: input.pocketId } : {}),
+        ...(input.dateISO !== undefined ? { dateISO: input.dateISO } : {}),
+        affectsCash: input.affectsCash,
+      })
+      if (!result.ok) {
+        return { ok: false, error: result.error }
+      }
+      const statusText = result.settled
+        ? 'Cuenta por cobrar saldada'
+        : `Abono aplicado · faltan ${formatCOP(result.remainingAfter)}`
+      return {
+        ok: true,
+        receipt: {
+          kind: 'receivable_collection',
+          summary: input.affectsCash ? statusText : `${statusText} · solo historial`,
+          receivableId: input.receivableId,
+          collectionId: result.collectionId,
+          pocketId: result.pocketId,
+          affectsCash: input.affectsCash,
+          settled: result.settled,
+        },
+      }
+    },
+    [recordReceivableCollection],
+  )
+
   const undo = useCallback(
     (receipt: InboxReceipt) => {
       if (receipt.kind === 'chat') {
@@ -187,6 +239,10 @@ export function useInboxActions() {
         undoDebtInstallment(receipt.debtId)
         return
       }
+      if (receipt.kind === 'receivable_collection') {
+        reverseReceivableCollection(receipt.receivableId, receipt.collectionId)
+        return
+      }
       // Same rule as chat undo: reverse only the newest installment; the
       // confirmation may have completed an occurrence with manual partials.
       const reversed = reverseLastOccurrencePartialPayment(receipt.occurrenceKey)
@@ -199,6 +255,7 @@ export function useInboxActions() {
       deleteRule,
       reverseCardPurchase,
       reverseLastOccurrencePartialPayment,
+      reverseReceivableCollection,
       toggleOccurrencePaid,
       undoChat,
       undoDebtInstallment,
@@ -206,8 +263,8 @@ export function useInboxActions() {
   )
 
   return useMemo(
-    () => ({ confirm, confirmCardPurchase, confirmCardPayment, undo }),
-    [confirm, confirmCardPayment, confirmCardPurchase, undo],
+    () => ({ confirm, confirmCardPurchase, confirmCardPayment, confirmReceivableCollection, undo }),
+    [confirm, confirmCardPayment, confirmCardPurchase, confirmReceivableCollection, undo],
   )
 }
 
@@ -231,6 +288,15 @@ export function registrationFromReceipt(
     return {
       kind: 'card_payment',
       debtId: receipt.debtId,
+      affectsCash: receipt.affectsCash,
+    }
+  }
+  if (receipt.kind === 'receivable_collection') {
+    return {
+      kind: 'receivable_collection',
+      receivableId: receipt.receivableId,
+      collectionId: receipt.collectionId,
+      pocketId: receipt.pocketId,
       affectsCash: receipt.affectsCash,
     }
   }

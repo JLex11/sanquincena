@@ -146,11 +146,30 @@ export function registerLabel(
   affectsCash: boolean,
   cardPurchase: boolean,
   cardPayment: boolean,
+  receivableCollection?: { settled: boolean },
 ) {
   if (cardPurchase) return 'Cargar a tarjeta'
   if (cardPayment) return 'Registrar pago'
+  if (receivableCollection !== undefined) {
+    return receivableCollection.settled ? 'Marcar cobrado' : 'Registrar abono'
+  }
   if (!affectsCash) return 'Solo historial'
   return direction === 'income' ? 'Registrar ingreso' : 'Registrar y pagar'
+}
+
+export function receivableCollectionEffectCopy(
+  debtor: string,
+  appliedAmount: number,
+  remainingAfter: number,
+  affectsCash: boolean,
+  pocketName?: string,
+): string {
+  const destination = pocketName ? `«${pocketName}»` : 'tu bolsillo operativo'
+  const progress =
+    remainingAfter === 0
+      ? `Salda lo de ${debtor} (${formatCOP(appliedAmount)})`
+      : `Abona ${formatCOP(appliedAmount)} a ${debtor} (quedarán ${formatCOP(remainingAfter)})`
+  return affectsCash ? `${progress} y suma a ${destination}.` : `${progress} sin cambiar tu saldo.`
 }
 
 export function installmentsLabel(count: number): string {
@@ -185,6 +204,12 @@ export function registeredCashCopy(
       ? 'Pago aplicado a la tarjeta (solo historial).'
       : 'Pago aplicado a la tarjeta y descontado del bolsillo operativo.'
   }
+  if (registrationKind === 'receivable_collection') {
+    const destination = pocketName !== undefined ? `a «${pocketName}»` : 'al bolsillo operativo'
+    return affectsCash === false
+      ? 'Abono aplicado a cuenta por cobrar (solo historial).'
+      : `Abono aplicado a cuenta por cobrar y sumado ${destination}.`
+  }
   if (affectsCash === false) return 'Solo historial: el saldo no cambió.'
   const destination = pocketName !== undefined ? `a «${pocketName}»` : 'al bolsillo operativo'
   return direction === 'income' ? `Se sumó ${destination}.` : `Se descontó ${destination}.`
@@ -200,6 +225,10 @@ export function registeredEffectLabel(
   if (registrationKind === 'card_purchase') return 'Cargado a la tarjeta'
   if (registrationKind === 'card_payment') {
     return affectsCash === false ? 'Pago aplicado · solo historial' : 'Pago aplicado'
+  }
+  if (registrationKind === 'receivable_collection') {
+    if (affectsCash === false) return 'Cobro aplicado · solo historial'
+    return pocketName !== undefined ? `Cobro aplicado · ${pocketName}` : 'Cobro aplicado'
   }
   if (affectsCash === false) return 'Solo historial'
   if (pocketName !== undefined) {

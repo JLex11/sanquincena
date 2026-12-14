@@ -8,12 +8,15 @@ export const INBOX_MAX_AGE_DAYS = 30
 export type InboxStatus = 'pending' | 'review' | 'registered' | 'ignored' | 'duplicate'
 
 export interface InboxRegistration {
-  kind?: 'movement' | 'card_purchase' | 'card_payment'
+  kind?: 'movement' | 'card_purchase' | 'card_payment' | 'receivable_collection'
   ruleId?: string
   occurrenceKey?: string
   effectiveDateISO?: string
   debtId?: string
   planId?: string
+  receivableId?: string
+  collectionId?: string
+  pocketId?: string
   affectsCash: boolean
 }
 

@@ -267,4 +267,37 @@ describe('inboxPromptEligibility', () => {
       reason: 'invalid-amount',
     })
   })
+
+  test('holds back the quick prompt when an incoming transfer strongly matches a pending receivable', () => {
+    const entry = item(
+      accepted({
+        type: 'transfer_in',
+        direction: 'income',
+        amount: 100_000,
+        payer: 'JUAN PEREZ',
+        merchant: undefined,
+      }),
+      'pending',
+    )
+    const view = resolveInboxAction(entry, {
+      ...CONTEXT,
+      receivables: [
+        {
+          id: 'rec-1',
+          debtor: 'Juan Pérez',
+          title: 'Préstamo',
+          amount: 200_000,
+          expectedDateISO: '2026-12-15',
+          includedInProjection: true,
+          collected: false,
+        },
+      ],
+    })
+    expect(view.suggestedReceivable?.receivable.id).toBe('rec-1')
+    expect(view.suggestedReceivable?.strength).toBe('strong')
+    expect(inboxPromptEligibility(entry, view)).toEqual({
+      eligible: false,
+      reason: 'possible-receivable-match',
+    })
+  })
 })

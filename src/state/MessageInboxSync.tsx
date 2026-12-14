@@ -85,6 +85,8 @@ export function MessageInboxSync() {
   debtsRef.current = financialState.debts
   const pocketsRef = useRef(financialState.pockets)
   pocketsRef.current = financialState.pockets
+  const receivablesRef = useRef(financialState.receivables)
+  receivablesRef.current = financialState.receivables
   const anchorDateRef = useRef(anchorDateISO)
   anchorDateRef.current = anchorDateISO
 
@@ -104,6 +106,7 @@ export function MessageInboxSync() {
     () => ({
       debts: debtsRef.current,
       pockets: pocketsRef.current,
+      receivables: receivablesRef.current,
       anchorDateISO: anchorDateRef.current,
     }),
     [],
