@@ -1297,9 +1297,13 @@ function SidebarSummarySection({
     {
       id: 'spend',
       text:
-        safe.status === 'short'
-          ? `Te faltan ${formatCOP(Math.abs(safe.available))} para cubrir tus pagos`
-          : `Puedes gastar ${formatCOP(Math.max(0, safe.perDay))} al día`,
+        safe.source === 'estimated'
+          ? `Saldo actual · ${formatCOP(safe.totalBalance)}`
+          : safe.status === 'short'
+            ? `Te faltan ${formatCOP(Math.abs(safe.available))} para cubrir tus pagos`
+            : safe.daysUntilNextPayday <= 1
+              ? `Disponible para hoy · ${formatCOP(safe.available)}`
+              : `Puedes gastar ${formatCOP(Math.max(0, safe.perDay))} al día`,
       target: { kind: 'tab', tab: 'HoyTab' },
     },
   ]
@@ -1310,20 +1314,25 @@ function SidebarSummarySection({
       target: { kind: 'movement', key: next.key },
     })
   }
-  lines.push({
-    id: 'payday',
-    text:
-      payday.daysUntil <= 0
-        ? `Hoy te pagan${paydayAmount}`
-        : `Te pagan en ${payday.daysUntil}${payday.daysUntil === 1 ? ' día' : ' días'}${paydayAmount}`,
-    target: { kind: 'tab', tab: 'HoyTab' },
-  })
+  if (safe.source !== 'estimated')
+    lines.push({
+      id: 'payday',
+      text:
+        payday.daysUntil <= 0
+          ? `Hoy te pagan${paydayAmount}`
+          : `Te pagan en ${payday.daysUntil}${payday.daysUntil === 1 ? ' día' : ' días'}${paydayAmount}`,
+      target: { kind: 'tab', tab: 'HoyTab' },
+    })
   const spendTint =
-    safe.status === 'short'
-      ? colors.error
-      : safe.status === 'tight'
-        ? colors.warning
+    safe.source === 'estimated'
+      ? safe.totalBalance < 0
+        ? colors.error
         : colors.primary
+      : safe.status === 'short'
+        ? colors.error
+        : safe.status === 'tight'
+          ? colors.warning
+          : colors.primary
   return (
     <View layout={{ gap: SIDEBAR_ROW_GAP }}>
       {lines.map((line) => (

@@ -77,6 +77,14 @@ const base = {
 }
 
 describe('reminders', () => {
+  test('an estimated date is not a payday, but known bills still matter', () => {
+    const plan = buildReminderPlan({
+      ...base,
+      cycle: { ...cycle(), source: 'estimated' },
+      commitments: [commitment()],
+    })
+    expect(plan.map((item) => item.kind)).toEqual(['payment_due'])
+  })
   test('returns nothing when disabled', () => {
     expect(buildReminderPlan({ ...base, enabled: false })).toEqual([])
   })

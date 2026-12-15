@@ -117,7 +117,7 @@ export function buildReminderPlan(input: ReminderPlanInput): Reminder[] {
 
   const nextPayday = cycle.nextPaydayISO
   const daysToPayday = daysBetweenISO(todayISO, nextPayday)
-  if (daysToPayday >= 0 && daysToPayday <= 2) {
+  if (cycle.source !== 'estimated' && daysToPayday >= 0 && daysToPayday <= 2) {
     const paydayIncomes = commitments
       .filter(
         (commitment) =>
@@ -291,7 +291,7 @@ export function buildReminderPlan(input: ReminderPlanInput): Reminder[] {
     })
   }
 
-  if (daysToPayday >= 0 && daysToPayday <= 1) {
+  if (cycle.source !== 'estimated' && daysToPayday >= 0 && daysToPayday <= 1) {
     reminders.push({
       id: `closing:${nextPayday}`,
       kind: 'closing',

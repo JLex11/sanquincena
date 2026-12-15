@@ -114,7 +114,7 @@ export function buildSidebarSummary(inputs: SidebarSummaryInputs): SidebarSummar
   const closingAlreadySeen =
     closingPeriodKey !== null && (closingsSeen ?? []).includes(closingPeriodKey)
   const closing =
-    closingAlreadySeen || closingPeriodKey === null
+    cycle.source === 'estimated' || closingAlreadySeen || closingPeriodKey === null
       ? null
       : buildClosingSummary(state, cycle, events, todayISO, commitments)
   const closingPending = closing?.hasActivity === true && !closingAlreadySeen

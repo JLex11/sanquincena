@@ -1,7 +1,7 @@
 import { addDaysISO, clampDayOfMonth, daysBetweenISO } from './format'
 import { semimonthlyDaysFor } from './frequency'
 import { nextRuleOccurrence } from './ruleSchedule'
-import type { MovementRule } from './types'
+import type { FinancialState, MovementRule } from './types'
 
 /**
  * How confident the app is about the user's pay cycle. A detected salary rule
@@ -255,37 +255,49 @@ export function resolvePayCycle<T extends { rules: readonly MovementRule[] }>(
   todayISO: string,
 ): ResolvedPayCycle {
   const rule = detectSalaryRule(state)
+  let fromISO = todayISO
   if (rule !== undefined) {
     const detected = resolveFromRule(rule, todayISO)
-    if (detected !== undefined) return detected
-  }
-
-  const days = uniqueDays(manualDays)
-  if (days.length > 0) {
-    const next = datesForDays(days, todayISO, 1)[0] ?? todayISO
-    const previous = datesForDays(days, todayISO, -1)[0] ?? addDaysISO(next, -30)
-    return {
-      source: 'manual',
-      days,
-      nextPaydayISO: next,
-      previousPaydayISO: previous,
-      daysUntilNextPayday: Math.max(0, daysBetweenISO(todayISO, next)),
-      upcomingPaydaysISO: upcomingForDays(days, todayISO),
-      previousPaydaysISO: previousForDaysList(days, todayISO),
+    if (detected !== undefined) {
+      const snapshot: Pick<T, 'rules'> &
+        Partial<Pick<FinancialState, 'paidOccurrenceKeys' | 'exceptions'>> = state
+      if (!detected.upcomingPaydaysISO.length) return detected
+      const upcoming = detected.upcomingPaydaysISO.filter((date) => {
+        const key = `${rule.id}:${date}`
+        return !snapshot.paidOccurrenceKeys?.[key] && !snapshot.exceptions?.[key]?.skipped
+      })
+      // A prepaid salary stops funding the forecast, but its calendar boundary
+      // only moves into closing history when that date actually arrives.
+      if (detected.nextPaydayISO === todayISO && upcoming[0] !== todayISO) {
+        detected.previousPaydayISO = todayISO
+        detected.previousPaydaysISO = [todayISO, ...detected.previousPaydaysISO].slice(
+          0,
+          MAX_UPCOMING_PAYDAYS,
+        )
+        fromISO = addDaysISO(todayISO, 1)
+      }
+      const next = upcoming[0]
+      if (next !== undefined) {
+        detected.upcomingPaydaysISO = upcoming
+        detected.nextPaydayISO = next
+        detected.daysUntilNextPayday = daysBetweenISO(todayISO, next)
+        return detected
+      }
     }
   }
 
-  const fallbackDays = [30]
-  const next = datesForDays(fallbackDays, todayISO, 1)[0] ?? todayISO
-  const previous = datesForDays(fallbackDays, todayISO, -1)[0] ?? addDaysISO(next, -30)
+  const configuredDays = uniqueDays(manualDays)
+  const days = configuredDays.length ? configuredDays : [30]
+  const next = datesForDays(days, fromISO, 1)[0] ?? fromISO
+  const previous = datesForDays(days, fromISO, -1)[0] ?? addDaysISO(next, -30)
   return {
-    source: 'estimated',
-    days: fallbackDays,
+    source: configuredDays.length ? 'manual' : 'estimated',
+    days,
     nextPaydayISO: next,
     previousPaydayISO: previous,
     daysUntilNextPayday: Math.max(0, daysBetweenISO(todayISO, next)),
-    upcomingPaydaysISO: upcomingForDays(fallbackDays, todayISO),
-    previousPaydaysISO: previousForDaysList(fallbackDays, todayISO),
+    upcomingPaydaysISO: upcomingForDays(days, fromISO),
+    previousPaydaysISO: previousForDaysList(days, fromISO),
   }
 }
 

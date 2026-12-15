@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import { createEmptyFinancialState } from '../backup'
+import { buildClosingSummary } from '../closing'
 import { countPaydaysBetween, detectSalaryRule, payCycleCopy, resolvePayCycle } from '../payCycle'
+import { buildReminderPlan } from '../reminders'
 import type { FinancialState, MovementRule } from '../types'
 
 function stateWithRules(rules: MovementRule[]): FinancialState {
@@ -27,6 +29,60 @@ function salaryRule(overrides: Partial<MovementRule> = {}): MovementRule {
 }
 
 describe('payCycle', () => {
+  test('confirming the salary starts the new cycle without moving the previous closing', () => {
+    const state = stateWithRules([salaryRule()])
+    const today = '2026-03-15'
+    const pending = resolvePayCycle(state, undefined, today)
+    expect(pending.daysUntilNextPayday).toBe(0)
+    state.paidOccurrenceKeys['salary:2026-03-15'] = true
+    const paid = resolvePayCycle(state, undefined, today)
+    expect(paid.nextPaydayISO).toBe('2026-03-30')
+    expect(paid.daysUntilNextPayday).toBe(15)
+    expect(paid.previousPaydayISO).toBe(today)
+    expect(paid.previousPaydaysISO.slice(0, 2)).toEqual([today, '2026-02-28'])
+    const before = buildClosingSummary(state, pending, [], today)
+    expect(before?.periodKey).toBe('2026-02-28:2026-03-15')
+    expect(buildClosingSummary(state, paid, [], today)).toEqual(before)
+    const reminders = buildReminderPlan({
+      state,
+      cycle: paid,
+      commitments: [],
+      projection: { floorBreaches: [] },
+      todayISO: today,
+      enabled: true,
+      hideAmounts: false,
+    })
+    expect(reminders.some((r) => r.kind === 'payday')).toBe(false)
+    delete state.paidOccurrenceKeys['salary:2026-03-15']
+    expect(resolvePayCycle(state, undefined, today)).toEqual(pending)
+  })
+
+  test('an advance removes the incoming payment without closing a period before its date', () => {
+    const state = stateWithRules([salaryRule()])
+    state.paidOccurrenceKeys['salary:2026-03-15'] = true
+    const paid = resolvePayCycle(state, undefined, '2026-03-14')
+    expect(paid.previousPaydayISO).toBe('2026-02-28')
+    expect(paid.upcomingPaydaysISO[0]).toBe('2026-03-30')
+    expect(paid.daysUntilNextPayday).toBe(16)
+  })
+
+  test('skips an omitted weekly occurrence and leaves manual paydays unchanged', () => {
+    const state = stateWithRules([salaryRule({ frequency: 'weekly', startDateISO: '2026-03-02' })])
+    const key = 'salary:2026-03-16'
+    state.exceptions[key] = { key, ruleId: 'salary', originalDateISO: '2026-03-16', skipped: true }
+    const cycle = resolvePayCycle(state, [16], '2026-03-16')
+    expect(cycle.nextPaydayISO).toBe('2026-03-23')
+    expect(cycle.daysUntilNextPayday).toBe(7)
+    expect(resolvePayCycle({ rules: [] }, [16], '2026-03-16').daysUntilNextPayday).toBe(0)
+  })
+
+  test('the last salary does not reappear through the manual fallback on the same day', () => {
+    const state = stateWithRules([salaryRule({ endDateISO: '2026-03-15' })])
+    state.paidOccurrenceKeys['salary:2026-03-15'] = true
+    const cycle = resolvePayCycle(state, [15, 30], '2026-03-15')
+    expect(cycle.nextPaydayISO).toBe('2026-03-30')
+    expect(cycle.previousPaydayISO).toBe('2026-03-15')
+  })
   test('detects the salary rule over smaller incomes', () => {
     const state = stateWithRules([
       salaryRule({
