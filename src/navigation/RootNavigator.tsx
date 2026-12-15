@@ -201,6 +201,9 @@ const ReglaDetalleScreen = deferredScreen(
     require('../screens/movements/ReglaDetalleScreen')
       .ReglaDetalleScreen as DeferredScreenComponent,
 )
+const EjemploSheet = deferredScreen(
+  () => require('../screens/hoy/EjemploSheet').EjemploSheet as DeferredScreenComponent,
+)
 const RespaldoJsonSheet = deferredScreen(
   () =>
     require('../screens/movements/RespaldoJsonSheet').RespaldoJsonSheet as DeferredScreenComponent,
@@ -615,6 +618,11 @@ const RootNavigatorContent = memo(function RootNavigatorContent({
         <Root.Screen
           name="HorasExtraSheet"
           component={HorasExtraSheet}
+          options={{ ...sheetOptions, presentation: 'modal' }}
+        />
+        <Root.Screen
+          name="EjemploSheet"
+          component={EjemploSheet}
           options={{ ...sheetOptions, presentation: 'modal' }}
         />
         <Root.Screen

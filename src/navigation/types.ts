@@ -58,12 +58,14 @@ export type RootStackParamList = {
   AjustarSaldoSheet: undefined
   PerfilConfig: { tab?: PerfilTabId } | undefined
   RespaldoJsonSheet: undefined
+  EjemploSheet: undefined
   AnalizarMensajeSheet: { prefill?: string; inboxItemId?: string } | undefined
   BandejaSheet: undefined
   HistorialAsistenteSheet: {
     entries: ChatHistoryEntry[]
     onResume: (id: string) => void
     onClearAll?: () => void
+    onDelete?: (id: string) => void
   }
   Comprobantes: { notice?: string; noticeKind?: 'info' | 'error' } | undefined
   EscanearComprobante: undefined
@@ -72,13 +74,15 @@ export type RootStackParamList = {
   SharedImageDestinationSheet: { itemId: string; preselectedDocument?: boolean }
   // Add forms live on the root stack so any tab can open them.
   MovimientoFormSheet: {
+    /** Direct entry for a transaction that already happened. */
+    recordedKind?: 'expense' | 'income'
     ruleId?: string
     draft?: MovementDraft
     recurrencePatternKey?: string
     /** Contextual form chosen in the picker; undefined opens the picker. */
     templateId?: MovementTemplateId
   }
-  DeudaFormSheet: { debtId?: string; prefill?: DebtHandoffPrefill }
+  DeudaFormSheet: { debtId?: string; prefill?: DebtHandoffPrefill & { annualRateEA?: number } }
   PorCobrarFormSheet: {
     receivableId?: string
     prefill?: ReceivableHandoffPrefill

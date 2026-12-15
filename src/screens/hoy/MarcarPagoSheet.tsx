@@ -50,13 +50,20 @@ export function MarcarPagoSheet({
           snapshot?.expectedAmount ?? fallbackEvent.amount,
         )
       : null
+  const income = commitment
+    ? commitment.direction === 'in' && commitment.source === 'rule'
+    : fallbackEvent?.kind === 'income'
+  const action = income ? 'Confirmar ingreso' : 'Confirmar pago'
+  const includedLabel = income
+    ? 'Ya está incluido en mi saldo'
+    : 'El pago ya está incluido en mi saldo real'
   const payable =
     commitment !== undefined
-      ? commitment.direction === 'out' &&
+      ? (income || commitment.direction === 'out') &&
         (commitment.status === 'pending' || commitment.status === 'overdue')
       : fallbackEvent !== null &&
         !fallbackEvent.skipped &&
-        fallbackEvent.kind === 'expense' &&
+        (income || fallbackEvent.kind === 'expense') &&
         state.paidOccurrenceKeys[route.params.occurrenceKey] !== true
   const title = commitment?.title ?? fallbackEvent?.title ?? route.params.fallbackTitle
   const amount =
@@ -73,9 +80,10 @@ export function MarcarPagoSheet({
     snapshot?.remainingExpectedDateISO ??
     fallbackEvent?.scheduledDateISO ??
     route.params.fallbackDateISO
-  const source = alreadyIncluded
-    ? undefined
-    : vehiclePaymentSource(state, route.params.occurrenceKey, amount, operating)
+  const source =
+    alreadyIncluded || income
+      ? undefined
+      : vehiclePaymentSource(state, route.params.occurrenceKey, amount, operating)
 
   const handleConfirm = () => {
     if (!payable) return
@@ -96,15 +104,14 @@ export function MarcarPagoSheet({
 
   return (
     <SheetFormLayout
-      title="Confirmar pago"
-      subtitle="Revisa el movimiento antes de registrarlo."
+      title={action}
       onClose={() => navigation.goBack()}
       footer={
         <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
           <Button title="Cancelar" variant="secondary" onPress={() => navigation.goBack()} />
           <Button
             layout={{ flex: 1 }}
-            title="Confirmar pago"
+            title={income ? 'Ya lo recibí' : 'Confirmar pago'}
             variant="primary"
             disabled={!payable}
             onPress={handleConfirm}
@@ -149,8 +156,8 @@ export function MarcarPagoSheet({
                 setAlreadyIncluded(value)
                 setError(undefined)
               }}
-              label="El pago ya está incluido en mi saldo real"
-              accessibilityLabel="El pago ya está incluido en mi saldo real"
+              label={includedLabel}
+              accessibilityLabel={includedLabel}
             />
             {source ? (
               <VehiclePaymentSource
@@ -173,8 +180,10 @@ export function MarcarPagoSheet({
               lineHeight={typography.bodySm.lineHeight}
             >
               {alreadyIncluded
-                ? `Solo historial. Registraremos ${formatCOP(amount)} sin cambiar tu saldo.`
-                : `Se descontarán ${formatCOP(amount)} de «${pocketName(state, source?.pocketId ?? snapshot?.pocketId ?? commitment?.pocketId ?? fallbackEvent?.pocketId ?? OPERATING_POCKET_ID)}» al confirmar.`}
+                ? 'Tu saldo no cambiará.'
+                : income
+                  ? `Se sumarán ${formatCOP(amount)} a ${pocketName(state, snapshot?.pocketId ?? commitment?.pocketId ?? fallbackEvent?.pocketId ?? OPERATING_POCKET_ID)}.`
+                  : `Se descontarán ${formatCOP(amount)} de «${pocketName(state, source?.pocketId ?? snapshot?.pocketId ?? commitment?.pocketId ?? fallbackEvent?.pocketId ?? OPERATING_POCKET_ID)}» al confirmar.`}
             </Text>
           </>
         ) : (
@@ -183,7 +192,7 @@ export function MarcarPagoSheet({
             fontSize={typography.bodyMd.fontSize}
             lineHeight={typography.bodyMd.lineHeight}
           >
-            Este pago ya no está pendiente.
+            {income ? 'Este ingreso ya no está pendiente.' : 'Este pago ya no está pendiente.'}
           </Text>
         )}
       </View>

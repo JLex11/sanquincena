@@ -1,21 +1,15 @@
 import { SharedElement, useNavigation } from 'nitro-ui-navigation'
-import { Text, useSafeAreaInsets, View, type ViewRef } from 'nitro-ui-renderer'
-import { type ReactNode, useCallback, useMemo, useRef, useState } from 'react'
+import { Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
+import { type ReactNode, useCallback, useMemo, useRef } from 'react'
 import { Icon, type IconName } from '../../assets/icons'
-import { AssistantLink } from '../../components/AssistantLink'
-import { HeroChartBackground } from '../../components/HeroChartBackground'
 import {
-  AnimatedHeight,
-  Badge,
   Button,
   Card,
   EmptyStateCard,
-  EnteringView,
   FloatingHeader,
   FloatingPill,
   getFloatingBottomContentOffset,
   getFloatingHeaderContentOffset,
-  useDisclosureChevron,
   useScrollingHeader,
 } from '../../components/ui'
 import { AdaptiveScrollColumns, useAdaptiveLayout } from '../../components/ui/Adaptive'
@@ -23,11 +17,9 @@ import { ProgressBar } from '../../components/ui/ProgressBar'
 import { ConnectedSurface, IconTile, movementIcon } from '../../components/ui/TabSurface'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
-import type { ClosingSummary } from '../../domain/closing'
 import type { Commitment } from '../../domain/commitments'
 import { addDaysISO, formatCOP, formatSpanishDate } from '../../domain/format'
 import type { GoalProgress } from '../../domain/goals'
-import { projectedChartSeries } from '../../domain/homeWidget'
 import { payCycleCopy } from '../../domain/payCycle'
 import type { Reminder } from '../../domain/reminders'
 import { markExplicitSubPageNavigation } from '../../navigation/tabReset'
@@ -59,7 +51,6 @@ import {
   useAnchorDateISO,
   useClosingSummary,
   useCommitments,
-  useFinancialActions,
   useFinancialFlags,
   useFinancialPreferences,
   useFinancialSimulation,
@@ -81,12 +72,8 @@ import {
 } from '../../state/financialSelectors'
 import { useInbox } from '../../state/InboxStore'
 import { useTheme } from '../../theme/tokens'
-
-function paydayCopy(daysUntil: number, nextPaydayISO: string): string {
-  if (daysUntil === 0) return 'Hoy te pagan'
-  if (daysUntil === 1) return 'Te pagan mañana'
-  return `Te pagan en ${daysUntil} días · ${formatSpanishDate(nextPaydayISO, 'short')}`
-}
+import { SpendingHero } from './SpendingHero'
+import { todayActivity, todayAgenda } from './todayActivity'
 
 function commitmentDateLabel(dateISO: string, todayISO: string): string {
   if (dateISO === todayISO) return 'Hoy'
@@ -99,235 +86,25 @@ function signedCommitmentAmount(commitment: Commitment): string {
   })
 }
 
-function HeroBreakdown({
-  totalBalance,
-  goalReserved,
-  floor,
-  committed,
-  available,
-}: {
-  totalBalance: number
-  goalReserved: number
-  floor: number
-  committed: number
-  available: number
-}) {
-  const { colors, spacing, typography } = useTheme()
-  const rows = [
-    { label: 'Saldo en tus cuentas', value: totalBalance },
-    { label: 'Reservado para metas', value: -goalReserved },
-    { label: 'Reservado para tu colchón', value: -floor },
-    { label: 'Pagos pendientes', value: -committed },
-    { label: 'Disponible para gastar', value: available },
-  ] as const
-
-  return (
-    <View layout={{ gap: spacing.sm, paddingTop: spacing.md }}>
-      <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
-      {rows.map((row, index) => (
-        <View
-          key={row.label}
-          layout={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: spacing.sm,
-          }}
-        >
-          <Text
-            color={index === rows.length - 1 ? colors.onSurface : colors.onSurfaceVariant}
-            fontSize={typography.bodySm.fontSize}
-            lineHeight={typography.bodySm.lineHeight}
-            fontWeight={index === rows.length - 1 ? 'semibold' : 'regular'}
-            layout={{ flex: 1 }}
-          >
-            {row.label}
-          </Text>
-          <Text
-            color={row.value < 0 ? colors.onSurfaceVariant : colors.onSurface}
-            fontSize={typography.bodySm.fontSize}
-            lineHeight={typography.bodySm.lineHeight}
-            numberOfLines={1}
-          >
-            {formatCOP(row.value, { signed: row.value < 0 })}
-          </Text>
-        </View>
-      ))}
-    </View>
-  )
-}
-
-function SafeToSpendHero({ safe }: { safe: ReturnType<typeof useSafeToSpend> }) {
-  const projection = useProjection()
-  const todayISO = useTodayISO()
-  const { colors, fonts, spacing, typography, fontScale } = useTheme()
-  const [showBreakdown, setShowBreakdown] = useState(false)
-  const [breakdownMounted, setBreakdownMounted] = useState(false)
-  const chevronRef = useRef<ViewRef | null>(null)
-  useDisclosureChevron(chevronRef, showBreakdown)
-  // Five fixed-height rows, five gaps, a divider and the inner padding.
-  const breakdownHeight = 2 * spacing.md + 1 + 5 * (spacing.sm + typography.bodySm.lineHeight)
-  const toggleBreakdown = () => {
-    const next = !showBreakdown
-    setShowBreakdown(next)
-    if (next) setBreakdownMounted(true)
-  }
-  const isShort = safe.status === 'short'
-  const payday =
-    safe.source === 'estimated'
-      ? `Próximo pago estimado · ${formatSpanishDate(safe.nextPaydayISO, 'short')}`
-      : paydayCopy(safe.daysUntilNextPayday, safe.nextPaydayISO)
-  // The upper bound is exclusive. Show the projected jump on payday as well.
-  const chartValues = useMemo(
-    () => projectedChartSeries(projection.points, todayISO, addDaysISO(safe.nextPaydayISO, 1)),
-    [projection.points, todayISO, safe.nextPaydayISO],
-  )
-  const tone = isShort ? colors.onWarningContainer : colors.primary
-  const value = formatCOP(Math.max(0, safe.perDay))
-  const { supportsColumns, contentWidth, adaptive, usableHeight } = useAdaptiveLayout()
-  // Reserve the full breakdown button above gesture navigation on short phones.
-  const short = adaptive && usableHeight < 320
-  const heroWidth =
-    (supportsColumns ? (contentWidth - spacing.pageMargin * 2 - spacing.lg) / 2 : contentWidth) -
-    2 * (spacing.lg + spacing.xs)
-  const length =
-    value.length * fontScale * (adaptive ? Math.max(1, 360 / Math.max(1, heroWidth)) : 1)
-  const scale =
-    length > 14
-      ? typography.headlineLg
-      : length > 11
-        ? typography.displayLgMobile
-        : length > 9
-          ? typography.displayLg
-          : typography.displayXl
-
-  return (
-    <View layout={{ paddingVertical: short ? spacing.xs : spacing.lg }}>
-      <Text
-        {...typography.labelLg}
-        textAlign="center"
-        color={isShort ? tone : colors.onSurfaceVariant}
-      >
-        Puedes gastar hasta
-      </Text>
-      <View
-        layout={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: spacing.sm,
-          paddingVertical: spacing.xs,
-          flexWrap: 'wrap',
-        }}
-      >
-        <Text
-          {...scale}
-          layout={
-            adaptive
-              ? {
-                  width: Math.min(
-                    heroWidth,
-                    Math.ceil(scale.fontSize * value.length * 0.64) + spacing.xs,
-                  ),
-                }
-              : undefined
-          }
-          color={colors.onSurface}
-          font={fonts.tabularBold}
-          textAlign="center"
-        >
-          {value}
-        </Text>
-        <Text {...typography.titleLg} color={colors.onSurfaceVariant}>
-          / día
-        </Text>
-      </View>
-      <View
-        layout={{
-          flexDirection: 'row',
-          justifyContent: 'center',
-          alignItems: 'center',
-          gap: spacing.sm,
-          paddingVertical: spacing.sm,
-        }}
-      >
-        <Icon name="calendar" layout={{ width: 16, height: 16 }} style={{ tintColor: tone }} />
-        <Text {...typography.labelLg} color={tone} layout={{ flexShrink: 1 }} textAlign="center">
-          {payday}
-        </Text>
-      </View>
-      {safe.status !== 'ok' ? (
-        <Text {...typography.bodyMd} textAlign="center" color={isShort ? tone : colors.warning}>
-          {isShort
-            ? `Te faltan ${formatCOP(Math.abs(safe.available))} para cubrir tus pagos y tu colchón.`
-            : 'Te queda poco margen hasta tu próximo pago.'}
-        </Text>
-      ) : null}
-      {chartValues.length >= 3 ? (
-        <View layout={{ height: short ? 48 : 68, marginTop: short ? spacing.xs : spacing.md }}>
-          <HeroChartBackground
-            key={short ? 'short' : adaptive ? 'panel' : 'portrait'}
-            width={adaptive && heroWidth > 0 ? heroWidth : undefined}
-            values={chartValues}
-            tone={isShort ? colors.error : safe.status === 'tight' ? colors.warning : tone}
-            plotTop={spacing.sm}
-            plotHeight={short ? 32 : 48}
-          />
-        </View>
-      ) : null}
-      <Button
-        title={showBreakdown ? 'Ocultar desglose' : 'Ver desglose'}
-        variant="ghost"
-        size="sm"
-        layout={{ minHeight: 44 }}
-        rightIcon={
-          <View ref={chevronRef} layout={{ width: 18, height: 18 }}>
-            <Icon
-              name="arrow"
-              resizeMode="contain"
-              layout={{ width: 18, height: 18 }}
-              style={{ tintColor: colors.primary }}
-            />
-          </View>
-        }
-        onPress={toggleBreakdown}
-      />
-      {breakdownMounted ? (
-        <AnimatedHeight
-          targetHeight={showBreakdown ? breakdownHeight : 0}
-          closing={!showBreakdown}
-          onSettled={() => {
-            if (!showBreakdown) setBreakdownMounted(false)
-          }}
-        >
-          <EnteringView>
-            <View layout={{ paddingBottom: spacing.md }}>
-              <HeroBreakdown
-                totalBalance={safe.totalBalance}
-                goalReserved={safe.goalReserved}
-                floor={safe.floor}
-                committed={safe.committed}
-                available={safe.available}
-              />
-            </View>
-          </EnteringView>
-        </AnimatedHeight>
-      ) : null}
-      {showBreakdown ? <AssistantLink query="spend" /> : null}
-    </View>
-  )
-}
-
-function UpcomingRow({
+function ActivityRow({
   commitment,
   todayISO,
   onOpen,
+  account,
+  confirmIncome,
 }: {
   commitment: Commitment
   todayISO: string
   onOpen: (occurrenceKey: string) => void
+  account?: string
+  confirmIncome?: boolean
 }) {
-  const { colors, spacing, typography } = useTheme()
+  const { colors, spacing, typography, fonts, fontScale } = useTheme()
+  const amount = signedCommitmentAmount(commitment)
+  const stacked = amount.length * fontScale > 12 || fontScale > 1.2
+  const subtitle = confirmIncome
+    ? 'Confirmar ingreso'
+    : (account ?? commitmentDateLabel(commitment.scheduledDateISO, todayISO))
   const handleOpen = useCallback(() => onOpen(commitment.key), [commitment.key, onOpen])
   const { viewRef, gestureRecognizers } = usePressFeedback({
     onPress: handleOpen,
@@ -337,9 +114,9 @@ function UpcomingRow({
     viewRef,
     [
       commitment.title,
-      commitmentDateLabel(commitment.dateISO, todayISO),
+      subtitle,
       commitment.category,
-      signedCommitmentAmount(commitment),
+      amount,
       commitment.status === 'overdue' ? 'Atrasado' : undefined,
     ]
       .filter((part): part is string => Boolean(part))
@@ -377,18 +154,32 @@ function UpcomingRow({
           </Text>
           <Text
             {...typography.bodySm}
-            color={commitment.status === 'overdue' ? colors.error : colors.onSurfaceVariant}
+            color={
+              confirmIncome
+                ? colors.primary
+                : commitment.status === 'overdue'
+                  ? colors.error
+                  : colors.onSurfaceVariant
+            }
           >
             {commitment.status === 'overdue' ? 'Atrasado · ' : ''}
-            {commitmentDateLabel(commitment.dateISO, todayISO)}
+            {subtitle}
           </Text>
+          {stacked ? (
+            <Text {...typography.titleMd} font={fonts.tabularRegular} color={colors.onSurface}>
+              {amount}
+            </Text>
+          ) : null}
         </View>
-        <Text
-          {...typography.titleMd}
-          color={commitment.direction === 'in' ? colors.primary : colors.onSurface}
-        >
-          {signedCommitmentAmount(commitment)}
-        </Text>
+        {stacked ? null : (
+          <Text
+            {...typography.titleMd}
+            font={fonts.tabularRegular}
+            color={commitment.direction === 'in' ? colors.primary : colors.onSurface}
+          >
+            {amount}
+          </Text>
+        )}
       </View>
     </SharedElement>
   )
@@ -403,48 +194,86 @@ function Agenda({
 }) {
   const commitments = useCommitments()
   const todayISO = useTodayISO()
+  const state = useFinancialState()
+  const cycle = usePayCycle()
+  const rootNavigation = useNavigation<StackNavigationProp<RootStackParamList>>()
+  const recent = useMemo(
+    () => todayActivity(state, commitments, todayISO),
+    [state, commitments, todayISO],
+  )
   const { colors, spacing, typography } = useTheme()
-  const upcoming = commitments
-    .filter(
-      (commitment) =>
-        commitment.direction !== 'move' &&
-        commitment.source !== 'yield' &&
-        commitment.source !== 'scenario' &&
-        commitment.status !== 'paid' &&
-        commitment.status !== 'skipped' &&
-        commitment.dateISO >= todayISO,
-    )
-    .slice(0, 3)
+  const { salary, upcoming, later } = todayAgenda(commitments, cycle, todayISO)
 
   return (
     <View layout={{ paddingBottom: spacing.md }}>
-      <View
-        layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
-      >
-        <Text {...typography.headlineMd} color={colors.onSurface}>
-          Lo que viene
-        </Text>
-        <Button
-          title="Ver plan"
-          variant="ghost"
-          size="sm"
-          layout={{ minHeight: 44, paddingHorizontal: 0 }}
-          onPress={onOpenPlan}
+      {salary ? (
+        <ActivityRow
+          commitment={salary}
+          todayISO={todayISO}
+          confirmIncome
+          onOpen={() =>
+            rootNavigation.navigate('MarcarPagoSheet', {
+              occurrenceKey: salary.key,
+              fallbackTitle: salary.title,
+              fallbackAmount: salary.amount,
+              fallbackDateISO: salary.scheduledDateISO,
+            })
+          }
         />
-      </View>
-      {upcoming.length === 0 ? (
-        <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
-          Nada pendiente por ahora. Buen momento para adelantar una meta.
-        </Text>
+      ) : null}
+      {recent.length > 0 ? (
+        <View layout={{ paddingBottom: spacing.md }}>
+          <Text {...typography.headlineMd} color={colors.onSurface}>
+            Actividad de hoy
+          </Text>
+          {recent.map(({ commitment, account }) => (
+            <ActivityRow
+              key={commitment.key}
+              commitment={commitment}
+              todayISO={todayISO}
+              account={account}
+              onOpen={onOpenCommitment}
+            />
+          ))}
+        </View>
+      ) : null}
+      {upcoming.length > 0 ? (
+        <>
+          <View
+            layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
+          >
+            <Text {...typography.headlineMd} layout={{ flex: 1 }} color={colors.onSurface}>
+              {cycle.source === 'estimated'
+                ? 'Próximos movimientos'
+                : cycle.nextPaydayISO === todayISO
+                  ? 'Pendiente hoy'
+                  : `Hasta el ${formatSpanishDate(cycle.nextPaydayISO, 'short')}`}
+            </Text>
+            <Button
+              title="Ver plan"
+              variant="ghost"
+              size="sm"
+              layout={{ minHeight: 44, paddingHorizontal: 0 }}
+              onPress={onOpenPlan}
+            />
+          </View>
+          {upcoming.map((commitment) => (
+            <ActivityRow
+              key={commitment.key}
+              commitment={commitment}
+              todayISO={todayISO}
+              onOpen={onOpenCommitment}
+            />
+          ))}
+        </>
+      ) : salary ? null : later ? (
+        <ActionRow title="Ver próximos movimientos" icon="calendar" onPress={onOpenPlan} />
       ) : (
-        upcoming.map((commitment) => (
-          <UpcomingRow
-            key={commitment.key}
-            commitment={commitment}
-            todayISO={todayISO}
-            onOpen={onOpenCommitment}
-          />
-        ))
+        <ActionRow
+          title="Programar un pago"
+          icon="calendar"
+          onPress={() => rootNavigation.navigate('MovimientoFormSheet', {})}
+        />
       )}
     </View>
   )
@@ -516,14 +345,13 @@ function GoalRow({ progress, onPress }: { progress: GoalProgress; onPress: () =>
 function GoalsSection({
   onOpenGoals,
   onOpenGoal,
-  onCreateGoal,
 }: {
   onOpenGoals: () => void
   onOpenGoal: (goalId: string) => void
-  onCreateGoal: () => void
 }) {
-  const goals = useGoalProgress()
+  const goals = useGoalProgress().filter((progress) => progress.goal.status === 'active')
   const { colors, spacing, typography } = useTheme()
+  if (!goals.length) return null
   return (
     <View layout={{ paddingVertical: spacing.md }}>
       <View
@@ -537,148 +365,31 @@ function GoalsSection({
         <Text {...typography.headlineMd} color={colors.onSurface}>
           Tus metas
         </Text>
-        {goals.length > 0 ? (
-          <Button
-            title="Ver todas"
-            variant="ghost"
-            size="sm"
-            layout={{ minHeight: 44, paddingHorizontal: 0 }}
-            onPress={onOpenGoals}
-          />
-        ) : null}
+        <Button
+          title="Ver metas"
+          variant="ghost"
+          size="sm"
+          layout={{ minHeight: 44, paddingHorizontal: 0 }}
+          onPress={onOpenGoals}
+        />
       </View>
-      {goals.length === 0 ? (
-        <View layout={{ gap: spacing.md }}>
-          <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
-            Una meta convierte tu ahorro en un plan con fecha.
-          </Text>
-          <Button title="Crear mi primera meta" variant="tonal" onPress={onCreateGoal} />
-        </View>
-      ) : (
-        <>
-          {goals.slice(0, 2).map((progress) => (
-            <GoalRow
-              key={progress.goal.id}
-              progress={progress}
-              onPress={() => onOpenGoal(progress.goal.id)}
-            />
-          ))}
-          <Button
-            title="Nueva meta"
-            variant="ghost"
-            size="sm"
-            layout={{ minHeight: 44 }}
-            onPress={onCreateGoal}
-          />
-        </>
-      )}
+      {goals.slice(0, 2).map((progress) => (
+        <GoalRow
+          key={progress.goal.id}
+          progress={progress}
+          onPress={() => onOpenGoal(progress.goal.id)}
+        />
+      ))}
     </View>
-  )
-}
-
-function ClosingCard({
-  summary,
-  title,
-  onOpen,
-}: {
-  summary: ClosingSummary
-  title: string
-  onOpen: () => void
-}) {
-  const { colors, spacing, typography } = useTheme()
-  return (
-    <Card variant="low" padding={spacing.lg} layout={{ gap: spacing.sm, marginBottom: spacing.lg }}>
-      <View
-        layout={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: spacing.sm,
-        }}
-      >
-        <Text
-          color={colors.onSurface}
-          fontSize={typography.titleMd.fontSize}
-          lineHeight={typography.titleMd.lineHeight}
-          fontWeight={typography.titleMd.fontWeight}
-        >
-          {title}
-        </Text>
-        <Badge label="Pendiente" tone="warning" size="sm" />
-      </View>
-      <Text
-        color={colors.onSurfaceVariant}
-        fontSize={typography.bodySm.fontSize}
-        lineHeight={typography.bodySm.lineHeight}
-      >
-        {formatSpanishDate(summary.startISO, 'short')} —{' '}
-        {formatSpanishDate(summary.endISO, 'short')}
-      </Text>
-      <View layout={{ flexDirection: 'row', gap: spacing.md }}>
-        <View layout={{ flex: 1, gap: spacing.xxs }}>
-          <Text
-            color={colors.onSurfaceVariant}
-            fontSize={typography.labelSm.fontSize}
-            lineHeight={typography.labelSm.lineHeight}
-          >
-            Entró
-          </Text>
-          <Text
-            color={colors.primary}
-            fontSize={typography.titleMd.fontSize}
-            lineHeight={typography.titleMd.lineHeight}
-            fontWeight={typography.titleMd.fontWeight}
-            numberOfLines={1}
-          >
-            {formatCOP(summary.income, { compact: true })}
-          </Text>
-        </View>
-        <View layout={{ flex: 1, gap: spacing.xxs }}>
-          <Text
-            color={colors.onSurfaceVariant}
-            fontSize={typography.labelSm.fontSize}
-            lineHeight={typography.labelSm.lineHeight}
-          >
-            Salió
-          </Text>
-          <Text
-            color={colors.onSurface}
-            fontSize={typography.titleMd.fontSize}
-            lineHeight={typography.titleMd.lineHeight}
-            fontWeight={typography.titleMd.fontWeight}
-            numberOfLines={1}
-          >
-            {formatCOP(summary.expenses, { compact: true })}
-          </Text>
-        </View>
-        <View layout={{ flex: 1, gap: spacing.xxs }}>
-          <Text
-            color={colors.onSurfaceVariant}
-            fontSize={typography.labelSm.fontSize}
-            lineHeight={typography.labelSm.lineHeight}
-          >
-            Quedó
-          </Text>
-          <Text
-            color={summary.net < 0 ? colors.error : colors.onSurface}
-            fontSize={typography.titleMd.fontSize}
-            lineHeight={typography.titleMd.lineHeight}
-            fontWeight={typography.titleMd.fontWeight}
-            numberOfLines={1}
-          >
-            {formatCOP(summary.net, { compact: true, signed: true })}
-          </Text>
-        </View>
-      </View>
-      <Button title="Ver cierre" variant="tonal" size="sm" onPress={onOpen} />
-    </Card>
   )
 }
 
 function AlertRow({
   onOpenCommitment,
   onOpenTimeline,
+  shortfall,
 }: {
+  shortfall: boolean
   onOpenCommitment: (occurrenceKey: string) => void
   onOpenTimeline: (params: TimelineFilterParams) => void
 }) {
@@ -689,13 +400,21 @@ function AlertRow({
   const overdue = commitments.filter(
     (commitment) => commitment.status === 'overdue' && commitment.direction === 'out',
   )
-  const breach = projection.floorBreaches[0]
+  const cycle = usePayCycle()
+  const firstBreach = projection.floorBreaches[0]
+  const breach =
+    !shortfall &&
+    firstBreach &&
+    firstBreach.dateISO <=
+      (cycle.source === 'estimated' ? addDaysISO(todayISO, 7) : cycle.nextPaydayISO)
+      ? firstBreach
+      : undefined
 
   if (overdue.length === 0 && breach === undefined) return null
 
   const title = overdue.length
     ? `Tienes ${overdue.length} pago${overdue.length === 1 ? '' : 's'} atrasado${overdue.length === 1 ? '' : 's'}`
-    : 'Tu saldo cae bajo el colchón'
+    : 'Tu saldo podría quedarse corto'
   const detail =
     !overdue.length && breach
       ? `El ${formatSpanishDate(breach.dateISO, 'short')} te faltarían ${formatCOP(breach.deficit)}.`
@@ -756,7 +475,7 @@ function ActionRow({
     <FloatingPill
       surface={false}
       onPress={onPress}
-      layout={{ height: 56, gap: spacing.md }}
+      layout={{ height: undefined, minHeight: 56, gap: spacing.md }}
       accessibilityLabel={detail ? `${title}. ${detail}` : title}
     >
       <IconTile icon={icon} />
@@ -784,7 +503,7 @@ function InboxRow({ onOpen }: { onOpen: () => void }) {
   return (
     <View layout={{ gap: spacing.md, marginBottom: spacing.md }}>
       <ActionRow
-        title="Bandeja"
+        title="Movimientos detectados"
         icon="mail"
         detail={`${pendingCount} por revisar`}
         onPress={onOpen}
@@ -800,7 +519,9 @@ function ReminderCard({ onOpen }: { onOpen: (reminder: Reminder) => void }) {
   const { colors, spacing, typography } = useTheme()
   if (!enabled) return null
   const next = reminders.find(
-    (reminder) => reminder.kind !== 'floor_breach' && reminder.dateISO <= addDaysISO(todayISO, 1),
+    (reminder) =>
+      (reminder.kind === 'card_cutoff' || reminder.id.startsWith('vehicle_due:')) &&
+      reminder.dateISO <= addDaysISO(todayISO, 1),
   )
   if (next === undefined) return null
 
@@ -952,10 +673,9 @@ function HoyScreenContent() {
   const cycle = usePayCycle()
   const cycleCopy = payCycleCopy(cycle)
   const safe = useSafeToSpend()
-  const { loadSampleData } = useFinancialActions()
   const insets = useSafeAreaInsets()
   const header = useScrollingHeader()
-  const { colors, spacing, typography } = useTheme()
+  const { colors, spacing } = useTheme()
 
   const openPlanScreen = (
     screen: keyof Pick<
@@ -978,31 +698,21 @@ function HoyScreenContent() {
   const openTimeline = (params: TimelineFilterParams) =>
     openPlanScreen('LineaTemporalHome', { ...params, linkId: `hoy-${Date.now()}` })
   const openReminder = (reminder: Reminder) => {
-    if (reminder.action) return openCommitment(reminder.action.occurrenceKey)
     if (reminder.kind === 'card_cutoff') return openPlanScreen('DeudasHome')
-    if (reminder.kind === 'closing' && closing.summary) {
-      return navigation.navigate('CierreQuincenaSheet', { periodKey: closing.summary.periodKey })
-    }
     if (reminder.id.startsWith('vehicle_due:')) return openPlanScreen('MiMotoHome')
-    if (reminder.id.startsWith('payment_due:')) {
-      // Grouped reminders can be sent a day before the due date stored in their id.
-      const dueISO = reminder.id.slice('payment_due:'.length)
-      return openTimeline({
-        initialFilter: 'expense',
-        initialRecordStatus: 'pending',
-        initialRange: { startISO: dueISO, endISO: dueISO, scheduled: true },
-      })
-    }
     openPlan()
   }
-  const backdropColor = safe.status === 'short' ? colors.warningContainer : colors.primaryContainer
+  const shortfall = safe.source === 'estimated' ? safe.totalBalance < 0 : safe.status === 'short'
+  const backdropColor = shortfall ? colors.warningContainer : colors.primaryContainer
+  const canAllocate =
+    state.goals?.some((goal) => goal.status === 'active') ||
+    state.debts.some((debt) => debt.active && debt.balance > 0)
   const layout = useAdaptiveLayout()
   const split = state.initialized && layout.supportsColumns
   const goals = (
     <GoalsSection
       onOpenGoals={() => openPlanScreen('MetasHome')}
       onOpenGoal={(goalId) => rootNavigation.navigate('MetaFormSheet', { goalId })}
-      onCreateGoal={() => rootNavigation.navigate('MetaFormSheet')}
     />
   )
   const paddingTop = getFloatingHeaderContentOffset(
@@ -1027,8 +737,8 @@ function HoyScreenContent() {
               }}
             >
               <EmptyStateCard
-                title="Empieza con tus pagos"
-                description="Dinos cuándo te pagan y cuánto tienes hoy. En menos de un minuto verás cuánto puedes gastar."
+                title="¿Con cuánto empiezas?"
+                description="Empieza con tu saldo de hoy. Puedes agregar tus pagos después."
                 icon={
                   <Icon
                     name="resumen"
@@ -1037,12 +747,12 @@ function HoyScreenContent() {
                   />
                 }
                 primaryAction={{
-                  label: 'Configurar mis pagos',
+                  label: 'Empezar',
                   onPress: () => rootNavigation.navigate('Onboarding'),
                 }}
                 secondaryAction={{
-                  label: 'Explorar con datos de ejemplo',
-                  onPress: () => loadSampleData(),
+                  label: 'Ver un ejemplo',
+                  onPress: () => rootNavigation.navigate('EjemploSheet'),
                 }}
               />
             </View>
@@ -1058,7 +768,15 @@ function HoyScreenContent() {
                   paddingHorizontal: spacing.lg + spacing.xs,
                 }}
               >
-                <SafeToSpendHero safe={safe} />
+                <SpendingHero
+                  safe={safe}
+                  onEditBalance={() => rootNavigation.navigate('AjustarSaldoSheet')}
+                  onEditPayday={() =>
+                    cycle.ruleId
+                      ? rootNavigation.navigate('MovimientoFormSheet', { ruleId: cycle.ruleId })
+                      : rootNavigation.navigate('DiasPagoSheet')
+                  }
+                />
               </View>
               {split ? goals : null}
             </>
@@ -1067,49 +785,34 @@ function HoyScreenContent() {
         second={
           state.initialized ? (
             <ConnectedSurface detached={split} backdropColor={backdropColor}>
-              <AlertRow onOpenCommitment={openCommitment} onOpenTimeline={openTimeline} />
+              <AlertRow
+                shortfall={shortfall}
+                onOpenCommitment={openCommitment}
+                onOpenTimeline={openTimeline}
+              />
               <InboxRow onOpen={() => rootNavigation.navigate('BandejaSheet')} />
               <Agenda onOpenPlan={openPlan} onOpenCommitment={openCommitment} />
-              {closing.pending && closing.summary !== null ? (
-                <ClosingCard
-                  summary={closing.summary}
+              {cycle.source !== 'estimated' && closing.pending && closing.summary !== null ? (
+                <ActionRow
+                  icon="calendarCheck"
                   title={`Cierra ${cycleCopy.demonstrative}`}
-                  onOpen={() =>
+                  detail={formatSpanishDate(closing.summary.endISO, 'short')}
+                  onPress={() =>
                     navigation.navigate('CierreQuincenaSheet', {
                       periodKey: closing.summary!.periodKey,
                     })
                   }
                 />
               ) : null}
-              {!split ? (
-                <>
-                  <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
-                  {goals}
-                </>
-              ) : null}
-              <View
-                layout={{ height: 1, marginBottom: spacing.md }}
-                style={{ background: colors.outlineVariant }}
-              />
               <ReminderCard onOpen={openReminder} />
-              <ActionRow
-                title="Configurar recordatorios"
-                icon="bell"
-                onPress={() => rootNavigation.navigate('RecordatoriosSheet')}
-              />
-              <ActionRow
-                title="Llegó un ingreso extra"
-                icon="receivable"
-                onPress={() => rootNavigation.navigate('PlanPrimaSheet')}
-              />
-              <Text
-                {...typography.bodySm}
-                layout={{ marginTop: spacing.lg }}
-                color={colors.onSurfaceVariant}
-                textAlign="center"
-              >
-                Todo se guarda en tu teléfono. Sin cuentas bancarias ni contraseñas.
-              </Text>
+              {!split ? goals : null}
+              {canAllocate ? (
+                <ActionRow
+                  title="Repartir un ingreso extra"
+                  icon="receivable"
+                  onPress={() => rootNavigation.navigate('PlanPrimaSheet')}
+                />
+              ) : null}
             </ConnectedSurface>
           ) : null
         }
