@@ -13,10 +13,11 @@ import {
 } from '../../components/ui'
 import {
   buildBudgetOverview,
-  DEFAULT_BUDGET_CATEGORIES,
   monthlyExpensesByCategory,
+  sanitizeBudgets,
   suggestBudgets,
 } from '../../domain/budgets'
+import { expenseCategory } from '../../domain/expenseCategory'
 import { formatCOP } from '../../domain/format'
 import { recurrenceCadenceLabel } from '../../domain/recurrence/cadence'
 import type { Budget } from '../../domain/types'
@@ -30,7 +31,7 @@ import {
 import { useRecurrence } from '../../state/RecurrenceStore'
 import { useTheme } from '../../theme/tokens'
 import { useSheetDraft } from '../useSheetDraft'
-import { mergeBudgetSuggestions } from './budgetSuggestions'
+import { availableBudgetCategories, mergeBudgetSuggestions } from './budgetSuggestions'
 
 export function ControlSheet() {
   const navigation = useNavigation<StackNavigationProp<PlataStackParamList, 'ControlSheet'>>()
@@ -43,9 +44,7 @@ export function ControlSheet() {
 
   const suggested = useMemo(() => suggestBudgets(state, todayISO), [state, todayISO])
   const history = suggested.filter((item) => item.monthlyLimit > 0)
-  const [rows, setRows] = useState<Budget[]>(() =>
-    budgets.length > 0 ? budgets.map((budget) => ({ ...budget })) : history,
-  )
+  const [rows, setRows] = useState<Budget[]>(() => sanitizeBudgets(budgets) ?? [])
   const [removed, setRemoved] = useState<string[]>([])
   const drafts = useMemo(
     () => rows.filter((row) => !removed.includes(row.category)),
@@ -59,9 +58,12 @@ export function ControlSheet() {
     'budgets',
     { rows, removed, newCategory },
     (saved) => {
-      setRows(saved.rows)
-      setRemoved(saved.removed)
-      setNewCategory(saved.newCategory)
+      const active = sanitizeBudgets(saved.rows.filter(row=>!saved.removed.includes(row.category))) ?? []
+      const discarded = sanitizeBudgets(saved.rows.filter(row=>saved.removed.includes(row.category))) ?? []
+      const archived = discarded.filter(row=>!active.some(item=>item.category===row.category))
+      setRows([...active,...archived])
+      setRemoved(archived.map(item=>item.category))
+      setNewCategory(saved.newCategory ? expenseCategory(saved.newCategory) : '')
       setSubmitted(false)
     },
   )
@@ -90,20 +92,15 @@ export function ControlSheet() {
     0,
   )
 
-  const availableCategories = useMemo(() => {
-    const used = new Set(drafts.map((budget) => budget.category))
-    const all = new Set([
-      ...Object.keys(spentByCategory),
-      ...suggested.map((budget) => budget.category),
-      ...DEFAULT_BUDGET_CATEGORIES,
-    ])
-    return [...all].filter((category) => !used.has(category))
-  }, [drafts, spentByCategory, suggested])
+  const availableCategories = useMemo(
+    () => availableBudgetCategories(rows,spentByCategory,suggested,state.rules),
+    [rows, spentByCategory, suggested,state.rules],
+  )
   const selectedNewCategory = availableCategories.includes(newCategory)
     ? newCategory
     : (availableCategories[0] ?? '')
   const categoryOptions: ReadonlyArray<SelectOption<string>> = availableCategories.map(
-    (category) => ({ value: category, label: category }),
+    (category) => ({ value: category, label: category, detail: spentByCategory[category] ? `Gastado este mes · ${formatCOP(spentByCategory[category]!)}` : undefined }),
   )
 
   const updateLimit = (category: string, monthlyLimit: number) => {
@@ -135,7 +132,7 @@ export function ControlSheet() {
       fields.current.get(missing[0].category)?.focus()
       return
     }
-    if (!drafts.length) return
+    if (!drafts.length && !budgets.length) return
     saving.current = true
     setBudgets(drafts)
     clearDraft()
@@ -145,7 +142,7 @@ export function ControlSheet() {
   return (
     <SheetFormLayout
       recovery={recovery}
-      title="Sobres y suscripciones"
+      title={subscriptions.length ? 'Límites y suscripciones' : 'Límites de gasto'}
       subtitle={
         overview.totalLimit > 0
           ? `Este mes · ${formatCOP(overview.totalSpent)} de ${formatCOP(overview.totalLimit)} · ${Math.round(100 * ratio)}%`
@@ -157,7 +154,14 @@ export function ControlSheet() {
       footer={
         <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
           <Button title="Cerrar" variant="secondary" onPress={close} />
-          <Button title="Guardar sobres" variant="primary" layout={{ flex: 1 }} onPress={save} />
+          {drafts.length || budgets.length ? (
+            <Button
+              title={drafts.length ? 'Guardar límites' : 'Quitar límites'}
+              variant="primary"
+              layout={{ flex: 1 }}
+              onPress={save}
+            />
+          ) : null}
         </View>
       }
     >
@@ -166,14 +170,6 @@ export function ControlSheet() {
           {overview.totalLimit > 0 ? (
             <ProgressBar value={ratio} tone={ratio > 1 ? 'error' : 'primary'} />
           ) : null}
-          {submitted && (!drafts.length || missing.length > 0) ? (
-            <Text {...typography.bodySm} color={colors.error}>
-              {!drafts.length
-                ? 'Agrega al menos un sobre.'
-                : `Falta definir el límite de ${missing.map((item) => item.category).join(', ')}.`}
-            </Text>
-          ) : null}
-          <FormChapter title="Sobres del mes" />
           {withSuggestions !== rows ? (
             <Button
               title="Sugerir desde mi historial"
@@ -181,10 +177,6 @@ export function ControlSheet() {
               size="sm"
               onPress={() => setRows(withSuggestions)}
             />
-          ) : history.length === 0 ? (
-            <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
-              Con más historial de gastos podremos sugerirte límites.
-            </Text>
           ) : null}
 
           {rows.map((budget) => {
@@ -243,10 +235,10 @@ export function ControlSheet() {
                     onPress={() => setRemoved((prev) => [...prev, budget.category])}
                   />
                 </View>
-                <ProgressBar
-                  value={limit > 0 ? Math.min(1, spent / limit) : spent > 0 ? 1 : 0}
+                {limit > 0 ? <ProgressBar
+                  value={Math.min(1, spent / limit)}
                   tone={over ? 'error' : 'primary'}
-                />
+                /> : null}
                 <Text
                   color={over ? colors.error : colors.onSurfaceVariant}
                   fontSize={typography.bodySm.fontSize}
@@ -282,7 +274,7 @@ export function ControlSheet() {
 
           {full ? (
             <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
-              Puedes tener hasta 20 sobres.
+              Puedes tener hasta 20 categorías.
             </Text>
           ) : categoryOptions.length > 0 ? (
             <View layout={{ gap: spacing.sm }}>
@@ -290,10 +282,11 @@ export function ControlSheet() {
                 label={drafts.length ? 'Agregar otra categoría' : 'Categoría'}
                 options={categoryOptions}
                 value={selectedNewCategory}
+                hint={categoryOptions.find(option=>option.value===selectedNewCategory)?.detail}
                 onChange={setNewCategory}
               />
               <Button
-                title="Agregar sobre"
+                title="Agregar límite"
                 variant="secondary"
                 onPress={() => addCategory(selectedNewCategory)}
               />
@@ -301,19 +294,9 @@ export function ControlSheet() {
           ) : null}
         </View>
 
-        <View layout={{ gap: spacing.sm }}>
-          <FormChapter title="Suscripciones detectadas" />
-          {subscriptions.length === 0 ? (
-            <Card variant="low" padding={spacing.lg}>
-              <Text
-                color={colors.onSurfaceVariant}
-                fontSize={typography.bodySm.fontSize}
-                lineHeight={typography.bodySm.lineHeight}
-              >
-                Aquí verás los cobros que se repiten.
-              </Text>
-            </Card>
-          ) : (
+        {subscriptions.length > 0 ? (
+          <View layout={{ gap: spacing.sm }}>
+            <FormChapter title="Posibles suscripciones" />
             <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.sm }}>
               <Text
                 color={colors.onSurfaceVariant}
@@ -365,32 +348,10 @@ export function ControlSheet() {
                   </View>
                 )
               })}
-              <Text
-                color={colors.onSurfaceVariant}
-                fontSize={typography.labelSm.fontSize}
-                lineHeight={typography.labelSm.lineHeight}
-              >
-                Revisa si aún usas estas suscripciones.
-              </Text>
             </Card>
-          )}
-        </View>
-
-        {overview.unbudgeted.length > 0 ? (
-          <View layout={{ gap: spacing.sm }}>
-            <FormChapter title="Sin sobre" />
-            {overview.unbudgeted.map((item) => (
-              <Button
-                key={item.category}
-                variant="tonal"
-                title={`+ ${item.category} · ${formatCOP(item.amount)}`}
-                accessibilityLabel={`Agregar sobre de ${item.category}, gastado ${formatCOP(item.amount)}`}
-                disabled={full}
-                onPress={() => addCategory(item.category)}
-              />
-            ))}
           </View>
         ) : null}
+
       </View>
     </SheetFormLayout>
   )

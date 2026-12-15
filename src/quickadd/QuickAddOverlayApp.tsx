@@ -89,6 +89,12 @@ function QuickAddOverlayHome({ anchorRaw, hidden, onClose, onSelect }: QuickAddO
   const isRight = anchor.edge !== 'left'
   const opensBelow = hasAnchor && anchorY < rootHeight * 0.45
   const onTop = opensBelow
+  const availableHeight = !hasAnchor
+    ? usableHeight - spacing.pageMargin
+    : onTop
+      ? rootHeight - anchorY - insets.bottom
+      : anchorY - insets.top
+  const scrollMenu = adaptive || availableHeight < 448
 
   const horizontal = hasAnchor
     ? isRight
@@ -165,10 +171,10 @@ function QuickAddOverlayHome({ anchorRaw, hidden, onClose, onSelect }: QuickAddO
           ...(adaptive
             ? {
                 left: insets.left + Math.max(0, (usableWidth - CARD_WIDTH) / 2),
-                top: insets.top + Math.max(0, (usableHeight - 320) / 2),
-                height: Math.min(320, usableHeight),
+                top: insets.top + Math.max(0, (usableHeight - 448) / 2),
+                height: Math.min(448, usableHeight),
               }
-            : { ...horizontal, ...vertical }),
+            : { ...horizontal, ...vertical, ...(scrollMenu ? { height: availableHeight } : {}) }),
           ...hairlineBorderLayout(1),
         }}
         style={{
@@ -179,7 +185,7 @@ function QuickAddOverlayHome({ anchorRaw, hidden, onClose, onSelect }: QuickAddO
       >
         {onTop ? <View layout={{ height: CORNER_SIZE, marginBottom: spacing.xs }} /> : null}
 
-        <QuickAddRows scroll={adaptive}>
+        <QuickAddRows scroll={scrollMenu}>
           {QUICK_ADD_ACTIONS.map((action, index) => (
             <QuickAddRow
               key={action.id}
@@ -265,6 +271,10 @@ export function QuickAddOverlayApp() {
                     onSelect={(id) => {
                       setMenuHidden(true)
                       switch (id) {
+                        case 'expense':
+                        case 'income':
+                          navigation.navigate('MovimientoFormSheet', { recordedKind: id })
+                          break
                         case 'movement':
                           navigation.navigate('MovimientoFormSheet', {})
                           break

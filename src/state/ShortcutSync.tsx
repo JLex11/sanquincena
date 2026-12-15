@@ -1,7 +1,6 @@
 import { QuickAddOverlay } from 'app-quickaddoverlay'
 import { useNavigation } from 'nitro-ui-navigation'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
-import type { MovementDraft } from '../domain/chat/types'
 import type { RootStackParamList, StackNavigationProp } from '../navigation/types'
 import { useClosingSummary, useFinancialState } from './financialSelectors'
 
@@ -15,14 +14,6 @@ function parseShortcutIds(raw: string): string[] {
   } catch {
     return []
   }
-}
-
-const INCOME_DRAFT: MovementDraft = {
-  kind: 'income',
-  frequency: 'once',
-  pocketId: 'operating',
-  provenance: {},
-  ambiguousAmount: false,
 }
 
 /**
@@ -66,10 +57,10 @@ export function ShortcutSync() {
     ) => void
     switch (id) {
       case 'gasto':
-        navigationRef.current.navigate('MovimientoFormSheet', {})
+        navigationRef.current.navigate('MovimientoFormSheet', { recordedKind: 'expense' })
         break
       case 'ingreso':
-        navigationRef.current.navigate('MovimientoFormSheet', { draft: INCOME_DRAFT })
+        navigationRef.current.navigate('MovimientoFormSheet', { recordedKind: 'income' })
         break
       case 'escanear':
         navigationRef.current.navigate('EscanearComprobante')

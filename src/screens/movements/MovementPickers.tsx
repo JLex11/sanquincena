@@ -12,7 +12,6 @@ import { Icon, type IconName } from '../../assets/icons'
 import {
   Button,
   Card,
-  EnteringView,
   type FieldQuickAction,
   isValidISODateInput,
   QuickActionMenu,
@@ -518,9 +517,6 @@ export function TemplatePicker({
   onOther: () => void
 }) {
   const { colors, spacing, typography } = useTheme()
-  const [showMore, setShowMore] = useState(false)
-  const primary = templates.filter((template) => template.primary)
-  const secondary = templates.filter((template) => !template.primary)
 
   const renderRow = (template: MovementTemplate) => (
     <TemplateRow key={template.id} template={template} onPress={() => onSelect(template)} />
@@ -529,7 +525,7 @@ export function TemplatePicker({
   return (
     <View layout={{ gap: spacing.lg }}>
       {TEMPLATE_GROUPS.map((group) => {
-        const items = primary.filter((template) => template.group === group.id)
+        const items = templates.filter((template) => template.group === group.id)
         if (items.length === 0) return null
         return (
           <View key={group.id} layout={{ gap: spacing.xs }}>
@@ -546,42 +542,11 @@ export function TemplatePicker({
         )
       })}
 
-      {secondary.length > 0 ? (
-        showMore ? (
-          <EnteringView layout={{ gap: spacing.xs }}>
-            <Text
-              color={colors.onSurfaceVariant}
-              fontSize={typography.labelSm.fontSize}
-              lineHeight={typography.labelSm.lineHeight}
-              fontWeight="semibold"
-            >
-              MÁS TIPOS
-            </Text>
-            <View layout={{ gap: spacing.xxs }}>{secondary.map(renderRow)}</View>
-            <Button
-              title="Ver menos"
-              variant="ghost"
-              size="sm"
-              accessibilityLabel="Ocultar tipos adicionales"
-              onPress={() => setShowMore(false)}
-            />
-          </EnteringView>
-        ) : (
-          <Button
-            title="Más tipos"
-            variant="ghost"
-            size="sm"
-            accessibilityLabel={`Ver ${secondary.length} tipos más`}
-            onPress={() => setShowMore(true)}
-          />
-        )
-      ) : null}
-
       <Button
-        title="Otro movimiento"
+        title="Otro gasto o ingreso"
         variant="secondary"
         fullWidth
-        accessibilityLabel="Otro movimiento, formulario completo"
+        accessibilityLabel="Programar otro gasto o ingreso"
         onPress={onOther}
       />
     </View>

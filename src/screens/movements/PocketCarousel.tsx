@@ -21,13 +21,12 @@ export interface PocketCarouselProps {
   panelWidth?: number
   pockets: readonly Pocket[]
   onSelect: (pocketId: PocketId) => void
-  onCreate: () => void
   /** Simple mode hides rates and calls the balance what it is. */
   showRate?: boolean
 }
 
 type PocketListTypes = {
-  pocket: { pocket: Pocket | null; title: string; showRate: boolean; width: number; height: number }
+  pocket: { pocket: Pocket; title: string; showRate: boolean; width: number; height: number }
 }
 
 function PocketCard({
@@ -37,11 +36,10 @@ function PocketCard({
   width,
   height,
   onSelect,
-  onCreate,
-}: PocketListTypes['pocket'] & Pick<PocketCarouselProps, 'onSelect' | 'onCreate'>) {
+}: PocketListTypes['pocket'] & Pick<PocketCarouselProps, 'onSelect'>) {
   const { colors, fonts, spacing, typography } = useTheme()
-  const operating = pocket && isOperatingPocket(pocket)
-  const negative = pocket && pocket.balance < 0
+  const operating = isOperatingPocket(pocket)
+  const negative = pocket.balance < 0
   const background = negative ? colors.errorContainer : operating ? colors.primary : colors.surface
   const foreground = negative
     ? colors.onErrorContainer
@@ -49,19 +47,23 @@ function PocketCard({
       ? colors.onPrimary
       : colors.onSurface
   const tint = negative || operating ? foreground : colors.primary
-  const icon: IconName = !pocket ? 'plus' : operating ? 'wallet' : 'piggyBank'
-  const amount = pocket ? formatCOP(pocket.balance) : ''
+  const icon: IconName = operating ? 'wallet' : 'piggyBank'
+  const amount = formatCOP(pocket.balance)
   const rate =
-    showRate && pocket
-      ? `${Number(((operating ? 0 : pocket.rateEA) * 100).toFixed(2))}% E.A.`
+    showRate && !operating && pocket.rateEA > 0
+      ? `${Number((pocket.rateEA * 100).toFixed(2))}% E.A.`
       : undefined
-  const detail = [rate, pocket && maskedPocketAccountRef(pocket)].filter(Boolean).join(' · ')
-  const label = pocket
-    ? [pocket.name, amount, operating ? 'Uso diario' : 'Personal', detail, 'Configurar bolsillo']
-        .filter(Boolean)
-        .join('. ')
-    : 'Nuevo bolsillo. Crear bolsillo'
-  const amountText = pocket ? (
+  const detail = [rate, maskedPocketAccountRef(pocket)].filter(Boolean).join(' · ')
+  const label = [
+    pocket.name,
+    amount,
+    operating ? 'Uso diario' : 'Personal',
+    detail,
+    'Configurar bolsillo',
+  ]
+    .filter(Boolean)
+    .join('. ')
+  const amountText = (
     <Text
       {...(amount.length > 15
         ? typography.bodySm
@@ -74,17 +76,17 @@ function PocketCard({
     >
       {amount}
     </Text>
-  ) : null
+  )
 
   return (
     <Card
       padding={spacing.md}
-      onPress={pocket ? () => onSelect(pocket.id) : onCreate}
+      onPress={() => onSelect(pocket.id)}
       accessibilityLabel={label}
       layout={{
         width,
         height,
-        marginRight: pocket ? spacing.md : 0,
+        marginRight: spacing.md,
         justifyContent: 'space-between',
         borderWidth: 0,
       }}
@@ -108,12 +110,8 @@ function PocketCard({
             {detail}
           </Text>
         </View>
-      ) : pocket ? (
-        amountText
       ) : (
-        <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
-          Separa tu dinero por objetivo
-        </Text>
+        amountText
       )}
     </Card>
   )
@@ -123,7 +121,6 @@ export function PocketCarousel({
   panelWidth,
   pockets,
   onSelect,
-  onCreate,
   showRate = true,
 }: PocketCarouselProps) {
   const { spacing, typography, fontScale } = useTheme()
@@ -143,13 +140,13 @@ export function PocketCarousel({
   )
   const items = useMemo<ListItem<PocketListTypes, 'pocket'>[]>(() => {
     const visiblePockets = pockets.filter((pocket) => pocket.archived !== true)
-    return [...visiblePockets, null].map((pocket) => ({
+    return visiblePockets.map((pocket) => ({
       type: 'pocket' as const,
-      key: pocket?.id ?? 'create',
-      width: pocket ? cardWidth + gap : cardWidth,
+      key: pocket.id,
+      width: cardWidth + gap,
       data: {
         pocket,
-        title: pocket ? pocketCardTitle(pocket, visiblePockets) : 'Nuevo bolsillo',
+        title: pocketCardTitle(pocket, visiblePockets),
         showRate,
         width: cardWidth,
         height: cardHeight,
@@ -159,9 +156,9 @@ export function PocketCarousel({
 
   const renderers = useMemo<ListRenderers<PocketListTypes>>(
     () => ({
-      pocket: ({ item }) => <PocketCard {...item.data} onSelect={onSelect} onCreate={onCreate} />,
+      pocket: ({ item }) => <PocketCard {...item.data} onSelect={onSelect} />,
     }),
-    [onSelect, onCreate],
+    [onSelect],
   )
 
   // Only a structural change (a pocket added or removed) animates; balance or theme

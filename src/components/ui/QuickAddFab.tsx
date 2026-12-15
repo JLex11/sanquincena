@@ -30,7 +30,14 @@ import { usePressFeedback } from './usePressFeedback'
 export const QUICK_ADD_FAB_SIZE = 56
 export const QUICK_ADD_CONTENT_INSET = QUICK_ADD_FAB_SIZE + 12
 
-export type QuickAddActionId = 'movement' | 'debt' | 'receivable' | 'transfer' | 'receipt'
+export type QuickAddActionId =
+  | 'expense'
+  | 'income'
+  | 'movement'
+  | 'debt'
+  | 'receivable'
+  | 'transfer'
+  | 'receipt'
 
 export interface QuickAddActionDefinition {
   id: QuickAddActionId
@@ -38,21 +45,22 @@ export interface QuickAddActionDefinition {
   icon: IconName
 }
 
-const movement = { id: 'movement', label: 'Registrar movimiento', icon: 'movements' } as const
+const expense = { id: 'expense', label: 'Gasté', icon: 'shoppingBag' } as const
+const income = { id: 'income', label: 'Recibí', icon: 'wallet' } as const
+const movement = { id: 'movement', label: 'Programar', icon: 'calendar' } as const
 const debt = { id: 'debt', label: 'Nueva deuda', icon: 'debts' } as const
-const receivable = { id: 'receivable', label: 'Cuenta por cobrar', icon: 'receivable' } as const
-const transfer = { id: 'transfer', label: 'Transferir entre bolsillos', icon: 'transfer' } as const
+const receivable = { id: 'receivable', label: 'Me deben', icon: 'receivable' } as const
+const transfer = { id: 'transfer', label: 'Registrar transferencia', icon: 'transfer' } as const
 
-/** The Android bubble keeps its four capture flows and order. */
-export const QUICK_ADD_ACTIONS = [movement, debt, receivable, transfer] as const
+export const QUICK_ADD_ACTIONS = [expense, income, transfer, movement, debt, receivable] as const
 
-export const QUICK_ADD_FAB_ACTIONS: ReadonlyArray<QuickAddActionDefinition> = [
-  movement,
+export const QUICK_ADD_FAB_ACTIONS = [
+  expense,
+  income,
   { id: 'receipt', label: 'Escanear comprobante', icon: 'camera' },
   transfer,
-  debt,
-  { ...receivable, label: 'Nueva cuenta por cobrar' },
-]
+  movement,
+] as const satisfies ReadonlyArray<QuickAddActionDefinition>
 
 interface QuickAddRowProps {
   label: string
@@ -259,19 +267,18 @@ export function QuickAddFab({
     hapticImpact('light')
   }
 
-  const handleAction = (id: QuickAddActionId) => {
+  const handleAction = (id: (typeof QUICK_ADD_FAB_ACTIONS)[number]['id']) => {
     setOpen(false)
     switch (id) {
+      case 'expense':
+      case 'income':
+        return navigation.navigate('MovimientoFormSheet', { recordedKind: id })
       case 'movement':
         return navigation.navigate('MovimientoFormSheet', {})
       case 'receipt':
         return navigation.navigate('EscanearComprobante')
       case 'transfer':
         return navigation.navigate('TransferirBolsillosSheet')
-      case 'debt':
-        return navigation.navigate('DeudaFormSheet', {})
-      case 'receivable':
-        return navigation.navigate('PorCobrarFormSheet', {})
     }
   }
 
@@ -281,7 +288,7 @@ export function QuickAddFab({
     : getFloatingBottomContentOffset(insets.bottom, layout.adaptive) - spacing.lg
   const rows = QUICK_ADD_FAB_ACTIONS.map((action, index) => (
     <Fragment key={action.id}>
-      {action.id === 'debt' ? (
+      {action.id === 'movement' ? (
         <View
           layout={{ height: 1, marginHorizontal: spacing.sm, marginVertical: spacing.xs }}
           style={{ background: colors.outlineVariant }}
@@ -298,6 +305,8 @@ export function QuickAddFab({
   ))
   const railSpace = layout.usableHeight - spacing.md
   const menuHeight = Math.max(44, Math.min(railSpace, 332))
+  const compactHeight = layout.usableHeight - fabBottom
+  const scrollMenu = !!renderRail || compactHeight < menuHeight + size + spacing.md
   const menuWidth = Math.min(MENU_WIDTH, layout.usableWidth - spacing.md)
 
   return (
@@ -351,10 +360,11 @@ export function QuickAddFab({
                   height: menuHeight,
                 }
               : docked
-                ? { left: '50%', marginLeft: -MENU_WIDTH / 2 }
+                ? { left: '50%', marginLeft: -menuWidth / 2 }
                 : { right: spacing.pageMargin - spacing.sm }),
+            ...(!renderRail && scrollMenu ? { height: compactHeight } : {}),
             bottom: renderRail ? undefined : fabBottom - spacing.sm,
-            width: renderRail ? menuWidth : MENU_WIDTH,
+            width: menuWidth,
             padding: spacing.sm,
             gap: spacing.xxs,
             ...hairlineBorderLayout(1),
@@ -365,7 +375,7 @@ export function QuickAddFab({
             ...hairlineBorderStyle(colors, colors.outlineVariant),
           }}
         >
-          {renderRail ? (
+          {scrollMenu ? (
             <ScrollView layout={{ flex: 1 }}>
               <ScrollViewContent layout={{ gap: spacing.xxs }}>{rows}</ScrollViewContent>
             </ScrollView>

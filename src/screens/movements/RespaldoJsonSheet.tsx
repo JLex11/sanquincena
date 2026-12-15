@@ -4,18 +4,14 @@ import { useCallback, useRef, useState } from 'react'
 import { describeBackupFileError } from '../../components/backupError'
 import { Button, Card, FormChapter, SheetFormLayout, TextField } from '../../components/ui'
 import { exportBackupJson, importBackupJson } from '../../domain/backup'
-import { vehicleStoredFileNames } from '../../domain/vehicleDocuments'
 import { hapticNotification } from '../../native/haptics'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
 import {
-  useFinancialActions,
   useFinancialFlags,
   useFinancialPreferences,
   useFinancialState,
 } from '../../state/financialSelectors'
-import { clearMovementRegistry } from '../../state/movementRegistry'
-import { clearPocketQrFiles, deletePocketQrFile } from '../../state/pocketQrFiles'
-import { useReceipts } from '../../state/ReceiptStore'
+import { useDataReplacement } from '../../state/useDataReplacement'
 import { useTheme } from '../../theme/tokens'
 import { useSheetBack, useSheetDraft } from '../useSheetDraft'
 
@@ -47,17 +43,14 @@ function BackupEditor({
   const state = useFinancialState()
   const preferences = useFinancialPreferences()
   const { recoveryRawJson } = useFinancialFlags()
-  const { importBackup, resetAllData, loadSampleData } = useFinancialActions()
-  const { clearAll: clearReceipts } = useReceipts()
+  const { importBackup, resetAllData } = useDataReplacement()
   const { colors, spacing, typography } = useTheme()
   const files = useRef<BackupFiles | null>(null)
 
   const [json, setJson] = useState('')
   const [message, setMessage] = useState(initialMessage)
   const [error, setError] = useState(false)
-  const [confirmation, setConfirmation] = useState<'import' | 'manual' | 'reset' | 'sample' | null>(
-    null,
-  )
+  const [confirmation, setConfirmation] = useState<'import' | 'manual' | 'reset' | null>(null)
   const [selected, setSelected] = useState('')
   const [edited, setEdited] = useState(false)
   const [section, setSection] = useState<'file' | 'manual' | 'recovery' | 'danger'>('file')
@@ -173,7 +166,7 @@ function BackupEditor({
     setConfirmation(null)
   }
 
-  const run = (action: 'import' | 'manual' | 'reset' | 'sample') => {
+  const run = (action: 'import' | 'manual' | 'reset') => {
     if (locked.current) return
     const importing = action === 'import' || action === 'manual'
     const content = action === 'manual' ? json : selected
@@ -194,10 +187,6 @@ function BackupEditor({
       return
     }
     if (parsed) {
-      const replacedQrNames = [
-        ...state.pockets.flatMap((pocket) => (pocket.qrFileName ? [pocket.qrFileName] : [])),
-        ...(state.vehicles ?? []).flatMap((vehicle) => vehicleStoredFileNames(vehicle)),
-      ]
       const result = importBackup(content)
       if (!result.ok) {
         hapticNotification('error')
@@ -206,37 +195,11 @@ function BackupEditor({
         setConfirmation(null)
         return
       }
-      clearReceipts()
-      clearMovementRegistry()
-      // Keep QR files the restored state references (they still resolve on
-      // this device); sweep the ones only the replaced state pointed to.
-      const keptQrNames = new Set([
-        ...parsed.state.pockets.flatMap((pocket) => (pocket.qrFileName ? [pocket.qrFileName] : [])),
-        // Moto photos and documents share the same native store; keep referenced ones.
-        ...(parsed.state.vehicles ?? []).flatMap((vehicle) => vehicleStoredFileNames(vehicle)),
-      ])
-      for (const fileName of replacedQrNames) {
-        if (!keptQrNames.has(fileName)) void deletePocketQrFile(fileName)
-      }
-    } else if (action === 'reset') {
-      resetAllData()
-      clearReceipts()
-      clearMovementRegistry()
-      void clearPocketQrFiles()
     } else {
-      loadSampleData()
-      clearReceipts()
-      clearMovementRegistry()
-      void clearPocketQrFiles()
+      resetAllData()
     }
     clearDraft()
-    onReplaced(
-      importing
-        ? 'Respaldo restaurado correctamente.'
-        : action === 'reset'
-          ? 'Datos reiniciados.'
-          : 'Datos de ejemplo cargados.',
-    )
+    onReplaced(importing ? 'Respaldo restaurado correctamente.' : 'Datos reiniciados.')
     hapticNotification('success')
   }
 
@@ -248,11 +211,9 @@ function BackupEditor({
   const confirmPanel = confirmation ? (
     <View layout={{ gap: spacing.sm }}>
       <Text {...typography.bodyMd} color={colors.onSurface}>
-        {confirmation === 'sample'
-          ? '¿Reemplazar tus datos por los de ejemplo? Se borrarán tus comprobantes y códigos QR.'
-          : confirmation === 'reset'
-            ? '¿Borrar todos los datos, incluidos los comprobantes y códigos QR, y volver al inicio guiado?'
-            : '¿Restaurar este respaldo? Se reemplazarán los datos actuales y se borrarán tus comprobantes.'}
+        {confirmation === 'reset'
+          ? '¿Borrar todos tus datos, incluidas las conversaciones, los comprobantes y los archivos, y volver al inicio?'
+          : '¿Restaurar este respaldo? Se reemplazarán tus datos y se borrarán tus conversaciones y comprobantes.'}
       </Text>
       <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
         <Button
@@ -428,27 +389,24 @@ function BackupEditor({
           ) : null}
         </View>
 
-        <FormChapter title="Reemplazar datos" />
+        <Button
+          title="Ver ejemplo sin cambiar mis datos"
+          variant="ghost"
+          disabled={busy || !!confirmation}
+          onPress={() => navigation.navigate('EjemploSheet')}
+        />
+        <FormChapter title="Reiniciar" />
         <Card variant="low" padding={spacing.md} layout={{ gap: spacing.sm }}>
-          {confirmation === 'sample' || confirmation === 'reset' ? (
+          {confirmation === 'reset' ? (
             confirmPanel
           ) : (
-            <>
-              <Button
-                title="Cargar datos de ejemplo"
-                variant="tonal"
-                fullWidth
-                disabled={busy}
-                onPress={() => run('sample')}
-              />
-              <Button
-                title="Reiniciar todos los datos"
-                variant="destructive"
-                fullWidth
-                disabled={busy}
-                onPress={() => run('reset')}
-              />
-            </>
+            <Button
+              title="Reiniciar todos los datos"
+              variant="destructive"
+              fullWidth
+              disabled={busy}
+              onPress={() => run('reset')}
+            />
           )}
           {section === 'danger' ? feedback : null}
         </Card>

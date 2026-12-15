@@ -2,7 +2,7 @@ import { Text, type TextInputRef, View } from 'nitro-ui-renderer'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { MoneyInput, type MoneyInputHandle } from '../../components/MoneyInput'
 import { Button, SegmentedControl, sanitizeDayInput, TextField } from '../../components/ui'
-import { addDaysISO, formatCOP, formatSpanishDate } from '../../domain/format'
+import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { findLastRecordedAmount } from '../../domain/movementMemory'
 import { type MovementTemplate, movementTemplateDefaults } from '../../domain/movementTemplates'
 import { nextRuleOccurrence } from '../../domain/ruleSchedule'
@@ -10,6 +10,7 @@ import type { MovementFrequency, MovementRule } from '../../domain/types'
 import { useFinancialActions, useFinancialState, useTodayISO } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
 import { useSheetDraft } from '../useSheetDraft'
+import { MovementCalendar, MovementContextRow } from './MovementPickers'
 
 const DAY_PRESETS: ReadonlyArray<number> = [1, 5, 10, 15, 20, 25, 31]
 
@@ -86,7 +87,7 @@ export function MovementTemplateForm({
   const { upsertRule } = useFinancialActions()
   const { colors, spacing, typography } = useTheme()
   const defaults = useMemo(() => movementTemplateDefaults(template), [template])
-  const yesterdayISO = useMemo(() => addDaysISO(todayISO, -1), [todayISO])
+  const [calendarOpen, setCalendarOpen] = useState(false)
   const [amount, setAmount] = useState(0)
   const amountInput = useRef<MoneyInputHandle | null>(null)
   const titleInput = useRef<TextInputRef | null>(null)
@@ -130,7 +131,8 @@ export function MovementTemplateForm({
   )
 
   const isProviderLayout = template.layout === 'provider' || template.layout === 'subscription'
-  const isOneOff = template.layout === 'extra_income' || template.layout === 'groceries'
+  const isOneOff =
+    template.layout === 'extra_income' || (template.layout === 'groceries' && !monthlyBuffer)
   const isSalary = template.layout === 'salary'
   const usesDay = isSalary
     ? frequency === 'monthly'
@@ -142,8 +144,9 @@ export function MovementTemplateForm({
   }, [customDayOpen, usesDay])
   const finalFrequency: MovementFrequency =
     template.layout === 'groceries' ? (monthlyBuffer ? 'monthly_buffer' : 'once') : frequency
-  const amountLabel =
-    template.layout === 'salary'
+  const amountLabel = isOneOff
+    ? 'Monto'
+    : template.layout === 'salary'
       ? frequency === 'monthly'
         ? '¿Cuánto recibes al mes?'
         : '¿Cuánto recibes por quincena?'
@@ -151,7 +154,11 @@ export function MovementTemplateForm({
         ? '¿Cuánto presupuestas?'
         : template.amountLabel
   const ctaLabel =
-    template.layout === 'groceries' && monthlyBuffer ? 'Crear presupuesto' : template.ctaLabel
+    template.layout === 'groceries' && monthlyBuffer
+      ? 'Crear presupuesto'
+      : template.kind === 'income'
+        ? 'Programar ingreso'
+        : 'Programar gasto'
 
   const startMonth = Number(todayISO.slice(5, 7))
   const semiannualMonths: [number, number] | undefined =
@@ -192,9 +199,7 @@ export function MovementTemplateForm({
       : 'Mensual'
   const helper =
     template.layout === 'groceries'
-      ? monthlyBuffer
-        ? 'Gasto mensual estimado'
-        : 'Se registra hoy'
+      ? 'Gasto mensual estimado'
       : nextDate
         ? `${cadence} · Próxima fecha: ${formatSpanishDate(nextDate, 'short')}`
         : 'Elige un día para ver la próxima fecha.'
@@ -458,29 +463,31 @@ export function MovementTemplateForm({
           </View>
         ) : null}
 
-        {template.layout === 'extra_income' ? (
+        {isOneOff ? (
           <View layout={{ gap: spacing.sm }}>
-            <QuestionLabel>¿Cuándo lo recibiste?</QuestionLabel>
-            <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-              <ChoiceChip
-                label="Hoy"
-                selected={date === todayISO}
-                onPress={() => setDate(todayISO)}
+            <MovementContextRow
+              label="Fecha"
+              icon="calendar"
+              value={date === todayISO ? 'Hoy' : formatSpanishDate(date)}
+              onPress={() => setCalendarOpen(!calendarOpen)}
+            />
+            {calendarOpen ? (
+              <MovementCalendar
+                today={todayISO}
+                value={date}
+                onMonthChange={() => {}}
+                onSelect={(next) => {
+                  setDate(next)
+                  setCalendarOpen(false)
+                }}
               />
-              <ChoiceChip
-                label="Ayer"
-                selected={date === yesterdayISO}
-                onPress={() => setDate(yesterdayISO)}
-              />
-            </View>
+            ) : null}
           </View>
-        ) : null}
-
-        {template.layout !== 'extra_income' ? (
+        ) : (
           <View layout={{ minHeight: typography.bodySm.lineHeight }}>
             <HelperText>{helper}</HelperText>
           </View>
-        ) : null}
+        )}
       </View>
 
       <Button title={ctaLabel} variant="primary" fullWidth onPress={save} />

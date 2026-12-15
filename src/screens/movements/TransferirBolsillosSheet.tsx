@@ -278,7 +278,7 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
       const result = transferBetweenPockets({ from, to, amount })
       if (!result.ok) {
         hapticNotification('error')
-        setError(result.error ?? 'No se pudo realizar la transferencia.')
+        setError(result.error ?? 'No se pudo registrar la transferencia.')
         saving.current = false
         return
       }
@@ -313,14 +313,20 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
         ? 'Bolsillo de origen'
         : picker === 'to'
           ? 'Bolsillo de destino'
-          : 'Transferir'
+          : 'Registrar transferencia'
 
   return (
     <SheetFormLayout
       wide
       recovery={picker || uncertain || completed ? null : recovery}
       title={title}
-      subtitle={picker ? 'Elige uno de tus bolsillos activos' : undefined}
+      subtitle={
+        picker
+          ? 'Elige uno de tus bolsillos activos'
+          : uncertain || completed
+            ? undefined
+            : 'Este registro solo cambia los saldos en la app.'
+      }
       onClose={close}
       footerPlacement="fixed"
       footer={
@@ -328,7 +334,7 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
           <Button title={uncertain ? 'Entendido' : 'Listo'} fullWidth onPress={close} />
         ) : (
           <Button
-            title="Transferir ahora"
+            title="Guardar registro"
             leftIcon={
               <Icon
                 name="transfer"

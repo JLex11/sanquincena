@@ -1,6 +1,5 @@
 import { Text, type TextInputRef, View } from 'nitro-ui-renderer'
 import { useCallback, useMemo, useRef, useState } from 'react'
-import { Icon } from '../../assets/icons'
 import {
   Button,
   Card,
@@ -32,7 +31,11 @@ import type {
   ScreenRouteProp,
   StackNavigationProp,
 } from '../../navigation/types'
-import { useFinancialActions, useFinancialState } from '../../state/financialSelectors'
+import {
+  useExperience,
+  useFinancialActions,
+  useFinancialState,
+} from '../../state/financialSelectors'
 import { deletePocketQrFile } from '../../state/pocketQrFiles'
 import { useTheme } from '../../theme/tokens'
 import { useSheetBack, useSheetDraft } from '../useSheetDraft'
@@ -78,6 +81,9 @@ export function ConfigurarBolsilloSheet({
   const initialName = pocket?.name ?? ''
   const initialRate = isSystem ? '0' : rateAsPercent(pocket?.rateEA ?? 0)
   const initialAccountRef = pocket?.accountRef ?? ''
+  const advanced = useExperience() === 'advanced'
+  const [showAccount, setShowAccount] = useState(Boolean(initialAccountRef || pocket?.qrFileName))
+  const [showInterest, setShowInterest] = useState(advanced || initialRate !== '0')
 
   const [name, setName] = useState(initialName)
   const nameInput = useRef<TextInputRef | null>(null)
@@ -140,6 +146,8 @@ export function ConfigurarBolsilloSheet({
       setName(saved.name)
       setRate(saved.rate)
       setAccountRef(saved.accountRef)
+      if (saved.rate !== '0') setShowInterest(true)
+      if (saved.accountRef) setShowAccount(true)
       setRateError('')
       setAccountRefError('')
       setSaveError('')
@@ -277,6 +285,15 @@ export function ConfigurarBolsilloSheet({
       wide
       recovery={confirmArchive || (isEdit && !pocket) ? null : recovery}
       title={title}
+      subtitle={
+        confirmArchive
+          ? undefined
+          : pocket
+            ? balanceLine
+            : isEdit
+              ? undefined
+              : 'Empieza en $0. Puedes registrar una transferencia después.'
+      }
       closeLabel={closeLabel}
       onClose={close}
       leftAction={confirmArchive ? <SheetBackButton label="Atrás" onPress={close} /> : undefined}
@@ -376,50 +393,6 @@ export function ConfigurarBolsilloSheet({
         </>
       ) : (
         <>
-          <View
-            layout={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: spacing.sm,
-              minHeight: 58,
-              padding: spacing.md,
-            }}
-            style={{ background: colors.surfaceContainerLow, cornerRadius: radii.md }}
-          >
-            <View
-              layout={{ width: 34, height: 34, alignItems: 'center', justifyContent: 'center' }}
-              style={{ background: colors.primaryContainer, cornerRadius: radii.full }}
-            >
-              <Icon
-                name={isEdit ? (pocket?.rateEA ? 'loan' : 'wallet') : 'plus'}
-                resizeMode="contain"
-                layout={{ width: 17, height: 17 }}
-                style={{ tintColor: colors.primary }}
-              />
-            </View>
-            <View layout={{ flex: 1, gap: spacing.xxs }}>
-              <Text
-                color={colors.onSurface}
-                fontSize={typography.labelLg.fontSize}
-                lineHeight={typography.labelLg.lineHeight}
-                fontWeight="semibold"
-                numberOfLines={1}
-              >
-                {isEdit ? (pocket?.name ?? '') : 'Nuevo bolsillo'}
-              </Text>
-              <Text
-                color={colors.onSurfaceVariant}
-                fontSize={typography.bodySm.fontSize}
-                lineHeight={typography.bodySm.lineHeight}
-                fontWeight={typography.bodySm.fontWeight}
-                numberOfLines={2}
-              >
-                {isEdit ? balanceLine : 'Empieza sin saldo; luego puedes transferirle dinero.'}
-              </Text>
-            </View>
-          </View>
-
-          <FormChapter title="Nombre y cuenta" />
           <FormRow
             first={
               <TextField
@@ -442,20 +415,28 @@ export function ConfigurarBolsilloSheet({
               />
             }
             second={
-              <TextField
-                label="Cuenta, número Nequi o llave"
-                inputRef={accountInput}
-                value={accountRef}
-                placeholder="Ej. 3001234567 o tu llave Bre-B"
-                accessibilityLabel="Cuenta, número Nequi o llave"
-                hint="Opcional. Se guarda completo, pero al transferir solo verás una parte."
-                error={accountRefError}
-                onChangeText={(value) => {
-                  setAccountRef(value)
-                  setAccountRefError('')
-                  setSaveError('')
-                }}
-              />
+              showAccount ? (
+                <TextField
+                  label="Cuenta o llave (opcional)"
+                  inputRef={accountInput}
+                  value={accountRef}
+                  placeholder="Ej. 3001234567 o tu llave Bre-B"
+                  accessibilityLabel="Cuenta, número Nequi o llave"
+                  hint="Se guarda el dato completo. Al registrar una transferencia se muestra solo una parte."
+                  error={accountRefError}
+                  onChangeText={(value) => {
+                    setAccountRef(value)
+                    setAccountRefError('')
+                    setSaveError('')
+                  }}
+                />
+              ) : (
+                <Button
+                  variant="ghost"
+                  title={isEdit ? 'Agregar cuenta o QR' : 'Agregar cuenta o llave'}
+                  onPress={() => setShowAccount(true)}
+                />
+              )
             }
           />
           {qrWillBeCleared ? (
@@ -466,79 +447,47 @@ export function ConfigurarBolsilloSheet({
             </Card>
           ) : null}
 
-          <FormChapter title="Rendimiento" />
-          {isSystem ? (
-            <>
-              <View
-                layout={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: spacing.md,
-                  padding: spacing.md,
-                }}
-                style={{ background: colors.surfaceContainerLow, cornerRadius: radii.md }}
-              >
-                <Text
-                  color={colors.onSurface}
-                  fontSize={typography.labelMd.fontSize}
-                  lineHeight={typography.labelMd.lineHeight}
-                  fontWeight={typography.labelMd.fontWeight}
-                >
-                  Tasa efectiva anual
-                </Text>
+          {!isSystem &&
+            (showInterest ? (
+              <>
+                <TextField
+                  label="Tasa efectiva anual"
+                  inputRef={rateInput}
+                  value={rate}
+                  placeholder="Ej. 10,5"
+                  keyboardType="decimal"
+                  suffix="% E.A."
+                  accessibilityLabel="Tasa efectiva anual en porcentaje"
+                  onBeforeTextChange={(edit) =>
+                    sanitizeDecimalInput(edit.text, edit.proposedText, 15, 20)
+                  }
+                  onChangeText={(value) => {
+                    setRate(value)
+                    setRateError('')
+                    setSaveError('')
+                  }}
+                  quickActions={quickActions}
+                  compactQuickActions
+                  error={rateError}
+                />
                 <Text
                   color={colors.onSurfaceVariant}
-                  font={fonts.tabularBold}
-                  fontSize={typography.labelLg.fontSize}
-                  lineHeight={typography.labelLg.lineHeight}
+                  fontSize={typography.bodySm.fontSize}
+                  lineHeight={typography.bodySm.lineHeight}
+                  fontWeight={typography.bodySm.fontWeight}
                 >
-                  0 % E.A.
+                  Se calcula a diario sobre el saldo positivo.
                 </Text>
-              </View>
-              <Text
-                color={colors.onSurfaceVariant}
-                fontSize={typography.bodySm.fontSize}
-                lineHeight={typography.bodySm.lineHeight}
-                fontWeight={typography.bodySm.fontWeight}
-              >
-                La cuenta operativa no genera rendimiento.
-              </Text>
-            </>
-          ) : (
-            <>
-              <TextField
-                label="Tasa efectiva anual"
-                inputRef={rateInput}
-                value={rate}
-                placeholder="Ej. 10,5"
-                keyboardType="decimal"
-                suffix="% E.A."
-                accessibilityLabel="Tasa efectiva anual en porcentaje"
-                onBeforeTextChange={(edit) =>
-                  sanitizeDecimalInput(edit.text, edit.proposedText, 15, 20)
-                }
-                onChangeText={(value) => {
-                  setRate(value)
-                  setRateError('')
-                  setSaveError('')
-                }}
-                quickActions={quickActions}
-                compactQuickActions
-                error={rateError}
+              </>
+            ) : (
+              <Button
+                variant="ghost"
+                title="Agregar tasa de interés"
+                onPress={() => setShowInterest(true)}
               />
-              <Text
-                color={colors.onSurfaceVariant}
-                fontSize={typography.bodySm.fontSize}
-                lineHeight={typography.bodySm.lineHeight}
-                fontWeight={typography.bodySm.fontWeight}
-              >
-                Se calcula a diario sobre el saldo positivo.
-              </Text>
-            </>
-          )}
+            ))}
 
-          {isEdit && !isSystem && estimatedAnnualYield !== null ? (
+          {isEdit && !isSystem && estimatedAnnualYield !== null && estimatedAnnualYield > 0 ? (
             <View
               layout={{ gap: spacing.xs, padding: spacing.md }}
               style={{ background: colors.primaryContainer, cornerRadius: radii.md }}
@@ -577,22 +526,10 @@ export function ConfigurarBolsilloSheet({
               >
                 Si mantienes este saldo.
               </Text>
-              {balance <= 0 || parsedRate === 0 ? (
-                <Text
-                  color={colors.onPrimaryContainer}
-                  fontSize={typography.bodySm.fontSize}
-                  lineHeight={typography.bodySm.lineHeight}
-                  fontWeight={typography.bodySm.fontWeight}
-                >
-                  {balance <= 0
-                    ? 'Solo el saldo positivo genera rendimiento.'
-                    : 'Con una tasa de 0 %, no se genera rendimiento.'}
-                </Text>
-              ) : null}
             </View>
           ) : null}
 
-          {isEdit && pocket ? (
+          {isEdit && pocket && showAccount && !qrWillBeCleared ? (
             <>
               <FormChapter title="Recibir transferencias" />
               <PocketQrReceiveSection pocket={pocket} />

@@ -1,13 +1,15 @@
 import { Text, View } from 'nitro-ui-renderer'
 import { useMemo } from 'react'
 import { Icon, type IconName } from '../../assets/icons'
-import { AnimatedBadge } from '../../components/ui'
+import { AnimatedBadge, Button } from '../../components/ui'
 import { IconTile } from '../../components/ui/TabSurface'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import { useTheme } from '../../theme/tokens'
 
 export interface CaptureSectionProps {
+  expanded: boolean
+  onToggle: () => void
   receiptOpenCount: number
   inboxPendingCount: number
   onOpenComprobantes: () => void
@@ -93,21 +95,23 @@ function CaptureRow({ row, isLast }: { row: CaptureRowData; isLast: boolean }) {
 }
 
 export function CaptureSection({
+  expanded,
+  onToggle,
   receiptOpenCount,
   inboxPendingCount,
   onOpenComprobantes,
   onOpenAnalizarMensaje,
   onOpenBandeja,
 }: CaptureSectionProps) {
-  const { colors, spacing, typography } = useTheme()
+  const { colors, spacing } = useTheme()
 
   const rows = useMemo<CaptureRowData[]>(
     () => [
       {
         key: 'comprobantes',
         icon: 'receipt',
-        title: 'Comprobantes',
-        caption: 'Escanear o revisar capturas',
+        title: receiptOpenCount ? 'Comprobantes por revisar' : 'Comprobantes',
+        caption: 'Escanear o revisar comprobantes',
         count: receiptOpenCount,
         accessibilityLabel:
           receiptOpenCount > 0
@@ -127,36 +131,46 @@ export function CaptureSection({
       {
         key: 'bandeja',
         icon: 'wallet',
-        title: 'Abrir bandeja',
-        caption: 'Movimientos detectados en tus bancos',
+        title: 'Movimientos detectados',
+        caption: 'Revisa los avisos de tu banco',
         count: inboxPendingCount,
         accessibilityLabel:
           inboxPendingCount > 0
-            ? `Abrir bandeja. ${inboxPendingCount} pendientes.`
-            : 'Abrir bandeja. Movimientos detectados en tus bancos.',
+            ? `Movimientos detectados. ${inboxPendingCount} pendientes. Abrir bandeja.`
+            : 'Movimientos detectados. Abrir bandeja.',
         onPress: onOpenBandeja,
       },
     ],
     [inboxPendingCount, onOpenAnalizarMensaje, onOpenBandeja, onOpenComprobantes, receiptOpenCount],
   )
 
+  const pending = rows.filter((row) => row.count > 0)
+  const optional = rows.filter((row) => row.count === 0)
+  const title = pending.length ? 'Más formas de registrar' : 'Comprobantes y mensajes'
   return (
-    <View layout={{ gap: spacing.sm, paddingTop: spacing.lg }}>
-      <Text
-        color={colors.onSurface}
-        fontSize={typography.headlineMd.fontSize}
-        lineHeight={typography.headlineMd.lineHeight}
-        fontWeight={typography.headlineMd.fontWeight}
-        numberOfLines={1}
-      >
-        Captura y detección
-      </Text>
-
-      <View>
-        {rows.map((row, index) => (
-          <CaptureRow key={row.key} row={row} isLast={index === rows.length - 1} />
-        ))}
-      </View>
+    <View>
+      {pending.map((row, index) => (
+        <CaptureRow key={row.key} row={row} isLast={index === pending.length - 1} />
+      ))}
+      <Button
+        title={title}
+        variant="ghost"
+        accessibilityLabel={`${expanded ? 'Ocultar' : 'Mostrar'} ${title.toLowerCase()}`}
+        onPress={onToggle}
+        layout={{ paddingHorizontal: 0, justifyContent: 'space-between', minHeight: 44 }}
+        rightIcon={
+          <Icon
+            name="arrow"
+            layout={{ width: spacing.md, height: spacing.md }}
+            style={{ tintColor: colors.primary, rotate: expanded ? -90 : 90 }}
+          />
+        }
+      />
+      {expanded
+        ? optional.map((row, index) => (
+            <CaptureRow key={row.key} row={row} isLast={index === optional.length - 1} />
+          ))
+        : null}
     </View>
   )
 }

@@ -157,7 +157,13 @@ export function ReglaDetalleScreen({
             description={`${income ? 'Ingreso' : 'Gasto'} · ${describeRuleSchedule(rule)}${rule.active ? '' : ' · Inactivo'}`}
           />
           <Button
-            title="Editar movimiento"
+            title={
+              income
+                ? /^(salario|sueldo)$/i.test(rule.title)
+                  ? 'Editar salario'
+                  : 'Editar ingreso'
+                : 'Editar gasto'
+            }
             leftIcon={
               <Icon
                 name="edit"

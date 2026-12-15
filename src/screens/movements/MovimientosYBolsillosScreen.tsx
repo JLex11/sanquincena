@@ -45,7 +45,12 @@ import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import { buildBudgetOverview } from '../../domain/budgets'
 import { formatCOP } from '../../domain/format'
 import { describeRuleSchedule } from '../../domain/frequency'
-import { pocketDisplayLabelById, pocketName, totalPocketBalance } from '../../domain/pockets'
+import {
+  activePockets,
+  pocketDisplayLabelById,
+  pocketName,
+  totalPocketBalance,
+} from '../../domain/pockets'
 import { recurrenceCadenceLabel } from '../../domain/recurrence/cadence'
 import type { MovementRule, PocketId } from '../../domain/types'
 import type {
@@ -94,10 +99,10 @@ import { useInbox } from '../../state/InboxStore'
 import { useReceipts } from '../../state/ReceiptStore'
 import { useRecurrence } from '../../state/RecurrenceStore'
 import { useTheme } from '../../theme/tokens'
-import { PayrollSummaryCard } from '../payroll'
 import { CaptureSection } from './CaptureSection'
 import { PendingTransfersCard } from './PendingTransfersCard'
 import { PocketCarousel } from './PocketCarousel'
+import { canFilterMovements, spendingLimitSummary } from './plataSummary'
 
 export interface MovimientosYBolsillosScreenProps {
   navigation?: StackNavigationProp<MovementsStackParamList, 'MovimientosHome'>
@@ -205,7 +210,6 @@ type MovementSection =
   | 'bolsillos'
   | 'rulesHeader'
   | 'rulesEmpty'
-  | 'rulesFilteredEmpty'
   | 'suggestions'
   | 'control'
   | 'capture'
@@ -385,25 +389,26 @@ function LiquidityHero({
 }
 
 function ControlRow({
-  remaining,
+  summary,
   subscriptions,
   over,
   onPress,
 }: {
-  remaining: string
-  subscriptions: string
+  summary?: string
+  subscriptions?: string
   over: number
   onPress: () => void
 }) {
   const { colors, spacing, typography } = useTheme()
   const { viewRef, gestureRecognizers } = usePressFeedback({ onPress })
-  const warning =
-    over > 0 ? `${over} sobre${over === 1 ? '' : 's'} excedido${over === 1 ? '' : 's'}` : undefined
+  const title = subscriptions
+    ? 'Límites de gasto y suscripciones'
+    : summary
+      ? 'Límites de gasto'
+      : 'Definir límites de gasto'
   useAccessibility(
     viewRef,
-    ['Configurar sobres y suscripciones', remaining, subscriptions, warning]
-      .filter(Boolean)
-      .join('. '),
+    [title, summary, subscriptions].filter(Boolean).join('. '),
     'button',
     true,
     false,
@@ -424,17 +429,16 @@ function ControlRow({
       <IconTile icon="chart" />
       <View layout={{ flex: 1, gap: spacing.xxs }}>
         <Text {...typography.titleLg} color={colors.onSurface}>
-          Sobres y suscripciones
+          {title}
         </Text>
-        <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
-          {remaining}
-        </Text>
-        <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
-          {subscriptions}
-        </Text>
-        {warning ? (
-          <Text {...typography.labelMd} color={colors.error}>
-            {warning}
+        {summary ? (
+          <Text {...typography.bodySm} color={over ? colors.error : colors.onSurfaceVariant}>
+            {summary}
+          </Text>
+        ) : null}
+        {subscriptions ? (
+          <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+            {subscriptions}
           </Text>
         ) : null}
       </View>
@@ -482,7 +486,14 @@ function MovimientosYBolsillosScreenContent({
   const bottomOffset = getFloatingBottomContentOffset(insets.bottom, layout.adaptive)
   const header = useScrollingHeader()
 
-  const [ruleFilter, setRuleFilter] = useState<RuleFilter>('all')
+  const [selectedFilter, setRuleFilter] = useState<RuleFilter>('all')
+  const showFilters = canFilterMovements(state.rules)
+  const ruleFilter = showFilters ? selectedFilter : 'all'
+  useEffect(() => {
+    if (!showFilters) setRuleFilter('all')
+  }, [showFilters])
+  const [captureExpanded, setCaptureExpanded] = useState(false)
+  const needsReview = receiptOpenCount > 0 || pendingCount > 0
   const [recurrenceExpanded, setRecurrenceExpanded] = useState(false)
 
   const filteredRules = useMemo(() => {
@@ -497,12 +508,6 @@ function MovimientosYBolsillosScreenContent({
     if (!split) items.unshift({ type: 'section', key: 'bolsillos', data: { key: 'bolsillos' } })
     if (state.rules.length === 0) {
       items.push({ type: 'section', key: 'rulesEmpty', data: { key: 'rulesEmpty' } })
-    } else if (filteredRules.length === 0) {
-      items.push({
-        type: 'section',
-        key: 'rulesFilteredEmpty',
-        data: { key: 'rulesFilteredEmpty' },
-      })
     } else {
       filteredRules.forEach((rule) => {
         items.push({
@@ -519,9 +524,9 @@ function MovimientosYBolsillosScreenContent({
       items.push({ type: 'section', key: 'suggestions', data: { key: 'suggestions' } })
     }
     items.push({ type: 'section', key: 'control', data: { key: 'control' } })
-    items.push({ type: 'section', key: 'capture', data: { key: 'capture' } })
+    if (!needsReview) items.push({ type: 'section', key: 'capture', data: { key: 'capture' } })
     return items
-  }, [filteredRules, state, suggestions, split])
+  }, [filteredRules, state, suggestions, split, needsReview])
 
   // List applies the current snapshot on attachment. Seed it before that
   // first commit so the native host never has to apply an empty list first.
@@ -579,6 +584,7 @@ function MovimientosYBolsillosScreenContent({
   // ledger on every commit; focusing re-derives it in the same render.
   const budgetOverviewRef = useRef<ReturnType<typeof buildBudgetOverview> | null>(null)
   const budgetOverview = useMemo(() => {
+    if (!budgets.length) return null
     if (!screenFocused && budgetOverviewRef.current !== null) return budgetOverviewRef.current
     const overview = buildBudgetOverview(state, budgets, todayISO)
     budgetOverviewRef.current = overview
@@ -620,24 +626,20 @@ function MovimientosYBolsillosScreenContent({
     >
       <LiquidityHero totalLiquidity={totalLiquidity} onPress={openSaldoInicial} />
       <View layout={{ flexDirection: 'row', gap: spacing.md }}>
+        {activePockets(state).length > 1 ? (
+          <Button
+            title="Transferencia"
+            accessibilityLabel="Registrar transferencia"
+            layout={{
+              flex: 1,
+              minHeight: POCKET_ACTION_HEIGHT,
+              paddingHorizontal: spacing.sm,
+            }}
+            onPress={() => rootNavigation.navigate('TransferirBolsillosSheet')}
+          />
+        ) : null}
         <Button
-          title="Transferir"
-          layout={{
-            flex: 1,
-            minHeight: POCKET_ACTION_HEIGHT,
-            paddingHorizontal: spacing.sm,
-          }}
-          leftIcon={
-            <Icon
-              name="movements"
-              layout={{ width: 18, height: 18 }}
-              style={{ tintColor: colors.onPrimary }}
-            />
-          }
-          onPress={() => rootNavigation.navigate('TransferirBolsillosSheet')}
-        />
-        <Button
-          title="Bolsillo"
+          title="Nuevo bolsillo"
           accessibilityLabel="Nuevo bolsillo"
           variant="tonal"
           layout={{
@@ -646,13 +648,6 @@ function MovimientosYBolsillosScreenContent({
             paddingHorizontal: spacing.sm,
           }}
           style={{ background: colors.secondaryContainer }}
-          leftIcon={
-            <Icon
-              name="plus"
-              layout={{ width: 18, height: 18 }}
-              style={{ tintColor: colors.onPrimaryContainer }}
-            />
-          }
           onPress={createPocket}
         />
       </View>
@@ -660,10 +655,20 @@ function MovimientosYBolsillosScreenContent({
         panelWidth={layout.adaptive ? panelWidth : undefined}
         pockets={state.pockets}
         onSelect={openPocketEditor}
-        onCreate={createPocket}
         showRate={experience === 'advanced'}
       />
     </View>
+  )
+  const capture = (
+    <CaptureSection
+      expanded={captureExpanded}
+      onToggle={() => setCaptureExpanded((value) => !value)}
+      receiptOpenCount={receiptOpenCount}
+      inboxPendingCount={pendingCount}
+      onOpenComprobantes={openComprobantes}
+      onOpenAnalizarMensaje={openAnalizarMensaje}
+      onOpenBandeja={openBandeja}
+    />
   )
   const renderers: ListRenderers<MovementListTypes> = {
     section: ({ item }) => {
@@ -680,6 +685,7 @@ function MovimientosYBolsillosScreenContent({
                   paddingHorizontal: split ? inset : 0,
                 }}
               >
+                {needsReview ? capture : null}
                 {pendingTransfers.length > 0 ? (
                   <PendingTransfersCard
                     transfers={pendingTransfers}
@@ -691,22 +697,24 @@ function MovimientosYBolsillosScreenContent({
                   <Text {...typography.headlineMd} color={colors.onSurface} layout={{ flex: 1 }}>
                     Ingresos y gastos
                   </Text>
-                  <Button
-                    title="Nuevo"
-                    variant="ghost"
-                    accessibilityLabel="Nuevo movimiento"
-                    layout={{ paddingHorizontal: 0, gap: spacing.xs }}
-                    leftIcon={
-                      <Icon
-                        name="plus"
-                        layout={{ width: 16, height: 16 }}
-                        style={{ tintColor: colors.primary }}
-                      />
-                    }
-                    onPress={() => rootNavigation.navigate('MovimientoFormSheet', {})}
-                  />
+                  {state.rules.length > 0 ? (
+                    <Button
+                      title="Programar"
+                      variant="ghost"
+                      accessibilityLabel="Programar gasto o ingreso"
+                      layout={{ paddingHorizontal: 0, gap: spacing.xs }}
+                      leftIcon={
+                        <Icon
+                          name="plus"
+                          layout={{ width: 16, height: 16 }}
+                          style={{ tintColor: colors.primary }}
+                        />
+                      }
+                      onPress={() => rootNavigation.navigate('MovimientoFormSheet', {})}
+                    />
+                  ) : null}
                 </View>
-                {state.rules.length > 0 ? (
+                {showFilters ? (
                   <SegmentedControl<RuleFilter>
                     options={FILTER_OPTIONS}
                     value={ruleFilter}
@@ -723,8 +731,8 @@ function MovimientosYBolsillosScreenContent({
           return (
             <View layout={{ paddingBottom: spacing.lg, paddingHorizontal: inset }}>
               <EmptyStateCard
-                title="Sin movimientos configurados"
-                description="Registra tus ingresos, arriendo, primas semestrales o colchón mensual de gastos variables."
+                title="Todavía no tienes ingresos ni gastos"
+                description="Puedes empezar con tu sueldo o un pago fijo como el arriendo."
                 icon={
                   <Icon
                     name="movements"
@@ -733,23 +741,14 @@ function MovimientosYBolsillosScreenContent({
                   />
                 }
                 primaryAction={{
-                  label: 'Nuevo movimiento',
+                  label: 'Programar gasto o ingreso',
                   onPress: () => rootNavigation.navigate('MovimientoFormSheet', {}),
                 }}
                 secondaryAction={{
-                  label: 'Cargar datos de ejemplo',
-                  onPress: () => rootNavigation.navigate('RespaldoJsonSheet'),
+                  label: 'Ver un ejemplo',
+                  onPress: () => rootNavigation.navigate('EjemploSheet'),
                 }}
               />
-            </View>
-          )
-
-        case 'rulesFilteredEmpty':
-          return (
-            <View layout={{ paddingVertical: spacing.xl, paddingHorizontal: inset }}>
-              <Text {...typography.bodyMd} color={colors.onSurfaceVariant} textAlign="center">
-                No hay movimientos en esta categoría.
-              </Text>
             </View>
           )
 
@@ -762,12 +761,8 @@ function MovimientosYBolsillosScreenContent({
                 <Button
                   variant="ghost"
                   fullWidth
-                  title={`${suggestions.length} ${suggestions.length === 1 ? 'patrón detectado' : 'patrones detectados'}`}
-                  accessibilityLabel={
-                    suggestions.length === 1
-                      ? `1 patrón detectado. ${recurrenceExpanded ? 'Ocultar' : 'Ver'} sugerencias`
-                      : `${suggestions.length} patrones detectados. ${recurrenceExpanded ? 'Ocultar' : 'Ver'} sugerencias`
-                  }
+                  title="Sugerencias para programar"
+                  accessibilityLabel={`${recurrenceExpanded ? 'Ocultar' : 'Ver'} sugerencias para programar (${suggestions.length})`}
                   leftIcon={
                     <Icon
                       name="sparkle"
@@ -828,42 +823,26 @@ function MovimientosYBolsillosScreenContent({
           )
 
         case 'control': {
-          const remaining =
-            budgetOverview === null
-              ? 'Define cuánto gastar por categoría'
-              : `${formatCOP(budgetOverview.totalRemaining)} disponibles de ${formatCOP(budgetOverview.totalLimit)}`
           const over = budgetOverview?.overCount ?? 0
           const subscriptionsSummary = subscriptions.length
             ? `${subscriptions.length} suscripci${subscriptions.length === 1 ? 'ón' : 'ones'} · ${formatCOP(monthlySubscriptions)}/mes`
-            : 'Sin suscripciones detectadas'
+            : undefined
           return (
             <View layout={{ gap: spacing.sm, paddingTop: spacing.xl, paddingHorizontal: inset }}>
-              <Text color={colors.onSurface} {...typography.headlineMd}>
-                Control de gastos
-              </Text>
               <ControlRow
-                remaining={remaining}
+                summary={spendingLimitSummary(budgetOverview)}
                 subscriptions={subscriptionsSummary}
                 over={over}
                 onPress={openControl}
               />
-              <AssistantLink query="expenses" />
+              {state.rules.some((rule) => rule.kind === 'expense') ? (
+                <AssistantLink query="expenses" />
+              ) : null}
             </View>
           )
         }
         case 'capture':
-          return (
-            <View layout={{ paddingHorizontal: inset, gap: spacing.lg }}>
-              <CaptureSection
-                receiptOpenCount={receiptOpenCount}
-                inboxPendingCount={pendingCount}
-                onOpenComprobantes={openComprobantes}
-                onOpenAnalizarMensaje={openAnalizarMensaje}
-                onOpenBandeja={openBandeja}
-              />
-              <PayrollSummaryCard compact />
-            </View>
-          )
+          return <View layout={{ paddingHorizontal: inset, gap: spacing.lg }}>{capture}</View>
 
         default:
           return null
