@@ -28,49 +28,48 @@ export function DiasPagoSheet() {
   const { colors, spacing, typography } = useTheme()
 
   const savedPaydays = preferences.payCycleDays ?? []
-  function persistDays(first: string, second: string) {
-    const days = paymentDaysFromInput(first, second)
-    if (first && days.length === (second ? 2 : 1)) setPayCycleDays(days)
-  }
-  const initialChoice = paydayChoiceForDays(savedPaydays)
-  const savedPaydayChoice = paydayChoiceForDays(savedPaydays)
-  const [customPaydays, setCustomPaydays] = useState(initialChoice === 'custom')
+  const [choice, setChoice] = useState(() => paydayChoiceForDays(savedPaydays))
   const [customDayOne, setCustomDayOne] = useState(String(savedPaydays[0] ?? 15))
   const [customDayTwo, setCustomDayTwo] = useState(
     savedPaydays[1] !== undefined ? String(savedPaydays[1]) : '',
   )
+  const days =
+    choice === 'custom'
+      ? paymentDaysFromInput(customDayOne, customDayTwo)
+      : [...daysForPaydayChoice(choice)]
+  const valid =
+    choice !== 'custom' || (customDayOne !== '' && days.length === (customDayTwo ? 2 : 1))
 
   return (
     <SheetFormLayout
       title="Días de pago"
-      subtitle="Sin salario registrado, mandan estos días."
+      subtitle="Usamos estos días para calcular cuánto puedes gastar."
       onClose={() => navigation.goBack()}
-      footer={<Button title="Cerrar" variant="secondary" onPress={() => navigation.goBack()} />}
+      footer={
+        <Button
+          title="Guardar días"
+          disabled={!valid}
+          onPress={() => {
+            setPayCycleDays(days)
+            navigation.goBack()
+          }}
+        />
+      }
     >
       <View layout={{ gap: spacing.sm }}>
         <SegmentedControl<PaydayChoice>
           options={PAYDAY_OPTIONS}
-          value={customPaydays ? 'custom' : savedPaydayChoice}
-          onChange={(choice) => {
-            if (choice === 'custom') {
-              setCustomPaydays(true)
-              return
-            }
-            setCustomPaydays(false)
-            setPayCycleDays([...daysForPaydayChoice(choice)])
-          }}
+          value={choice}
+          onChange={setChoice}
           fullWidth
         />
-        {customPaydays ? (
+        {choice === 'custom' ? (
           <View layout={{ flexDirection: 'row', gap: spacing.md }}>
             <TextField
               label="Día 1"
               value={customDayOne}
               keyboardType="numeric"
-              onChangeText={(text) => {
-                setCustomDayOne(text)
-                persistDays(text, customDayTwo)
-              }}
+              onChangeText={setCustomDayOne}
               onBeforeTextChange={(edit) => edit.proposedText.replace(/[^0-9]/g, '').slice(0, 2)}
               layout={{ flex: 1 }}
             />
@@ -78,25 +77,22 @@ export function DiasPagoSheet() {
               label="Día 2 (opcional)"
               value={customDayTwo}
               keyboardType="numeric"
-              onChangeText={(text) => {
-                setCustomDayTwo(text)
-                persistDays(customDayOne, text)
-              }}
+              onChangeText={setCustomDayTwo}
               onBeforeTextChange={(edit) => edit.proposedText.replace(/[^0-9]/g, '').slice(0, 2)}
               layout={{ flex: 1 }}
             />
           </View>
         ) : null}
-        {customPaydays ? (
+        {choice === 'custom' ? (
           <Text
-            color={colors.onSurfaceVariant}
+            color={valid ? colors.onSurfaceVariant : colors.error}
             fontSize={typography.labelSm.fontSize}
             lineHeight={typography.labelSm.lineHeight}
             fontWeight={typography.labelSm.fontWeight}
           >
-            {savedPaydays.length
-              ? `Te pagarán el ${savedPaydays.join(' y el ')} de cada mes.`
-              : describePaymentDays(savedPaydays)}
+            {valid
+              ? describePaymentDays(days)
+              : 'Elige uno o dos días distintos entre el 1 y el 31.'}
           </Text>
         ) : null}
       </View>

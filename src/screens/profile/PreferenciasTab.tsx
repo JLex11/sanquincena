@@ -1,10 +1,9 @@
 import { Text, View } from 'nitro-ui-renderer'
 import { useState } from 'react'
 import { Button, SegmentedControl, type SegmentedOption, SettingsRow } from '../../components/ui'
-import { describePaymentDays } from '../../domain/frequency'
 import type { ExperienceMode, ThemeMode } from '../../domain/types'
 import { useTheme } from '../../theme/tokens'
-import { paydayChoiceForDays } from './perfilTabs'
+import type { paydaySetting } from './perfilTabs'
 
 const THEME_OPTIONS: ReadonlyArray<SegmentedOption<ThemeMode>> = [
   { value: 'light', label: 'Claro', icon: 'sun' },
@@ -31,7 +30,7 @@ export interface PreferenciasTabProps {
   reminderPermissionMissing: boolean
   onRequestReminderPermission: () => void
   onOpenRecordatorios: () => void
-  payCycleDays: readonly number[]
+  payday: ReturnType<typeof paydaySetting>
   onOpenDiasPago: () => void
   showOverlay: boolean
   overlayEnabled: boolean
@@ -49,14 +48,6 @@ function GroupDivider() {
       style={{ background: colors.outlineVariant }}
     />
   )
-}
-
-function paydayValue(days: readonly number[]): string {
-  const choice = paydayChoiceForDays(days)
-  if (choice === '15/30') return '15 y 30'
-  if (choice === '30') return 'Día 30'
-  if (choice === '15') return 'Día 15'
-  return describePaymentDays(days)
 }
 
 export function PreferenciasTab(props: PreferenciasTabProps) {
@@ -106,7 +97,7 @@ export function PreferenciasTab(props: PreferenciasTabProps) {
               onChange={props.onExperienceChange}
             />
             <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
-              La experiencia avanzada incluye escenarios, tasas y opciones legales.
+              En Avanzada verás los simuladores y las tasas directamente.
             </Text>
           </View>
         ) : null}
@@ -156,9 +147,9 @@ export function PreferenciasTab(props: PreferenciasTabProps) {
       <View>
         <SettingsRow
           tonal
-          title="Días de pago"
+          title={props.payday.title}
           icon="calendar"
-          value={paydayValue(props.payCycleDays)}
+          subtitle={props.payday.subtitle}
           isLast
           onPress={props.onOpenDiasPago}
         />

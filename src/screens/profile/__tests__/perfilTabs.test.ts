@@ -1,10 +1,13 @@
 import { describe, expect, test } from 'bun:test'
+import { resolvePayCycle } from '../../../domain/payCycle'
+import type { MovementRule } from '../../../domain/types'
 import {
   daysForPaydayChoice,
   decideSwipeTab,
   isInsidePagerGestureZone,
   pagerIndexForOffset,
   paydayChoiceForDays,
+  paydaySetting,
   perfilTabIndex,
   profilePanels,
   resolvePagerTarget,
@@ -12,6 +15,46 @@ import {
   shouldBeginTabSwipe,
   tabFromRouteParam,
 } from '../perfilTabs'
+
+describe('paydaySetting', () => {
+  const today = '2026-12-14'
+  const salary: MovementRule = {
+    id: 'income',
+    kind: 'income',
+    title: 'Salario',
+    amount: 1_500_000,
+    category: 'Ingresos',
+    frequency: 'semimonthly',
+    semimonthlyDays: [15, 30],
+    startDateISO: '2026-01-01',
+    pocketId: 'operating',
+    active: true,
+  }
+
+  test('edits the same income that determines the cycle despite different manual days', () => {
+    const rules = [salary]
+    expect(paydaySetting(resolvePayCycle({ rules }, [5], today), rules)).toEqual({
+      title: 'Salario',
+      subtitle: '$1.500.000 · Días 15 y 30',
+      ruleId: 'income',
+    })
+  })
+
+  test('falls back to manual days after the salary has ended', () => {
+    const rules = [{ ...salary, endDateISO: '2026-12-01' }]
+    expect(paydaySetting(resolvePayCycle({ rules }, [5], today), rules)).toEqual({
+      title: 'Días de pago',
+      subtitle: 'Mensual · Día 5',
+      ruleId: undefined,
+    })
+  })
+
+  test('does not present estimated days as configured', () => {
+    expect(paydaySetting(resolvePayCycle({ rules: [] }, undefined, today), []).subtitle).toBe(
+      'Por configurar',
+    )
+  })
+})
 
 describe('profilePanels', () => {
   test('reserves only the menu and symmetric gutters before calculating the pager width', () => {

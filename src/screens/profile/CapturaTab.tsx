@@ -149,9 +149,9 @@ export function CapturaTab(props: CapturaTabProps) {
         </Text>
         <SettingsRow
           tonal
-          title="Registrar automáticamente"
+          title="Registrar al escanear"
           icon="camera"
-          subtitle="Solo si la lectura es clara."
+          subtitle="Solo si el comprobante se lee con claridad."
           switchValue={props.autoRegister}
           onSwitchChange={props.onAutoRegisterChange}
           switchAccessibilityLabel="Registrar comprobantes automáticamente cuando la lectura sea clara"

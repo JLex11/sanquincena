@@ -36,6 +36,7 @@ import {
   useFinancialFlags,
   useFinancialPreferences,
   useFinancialState,
+  usePayCycle,
   useProfileName,
 } from '../../state/financialSelectors'
 import { useInbox } from '../../state/InboxStore'
@@ -56,6 +57,7 @@ import { PerfilTab } from './PerfilTab'
 import { PreferenciasTab } from './PreferenciasTab'
 import {
   PERFIL_TABS,
+  paydaySetting,
   perfilTabIndex,
   profilePanels,
   TAB_OPTIONS,
@@ -451,9 +453,7 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
       ? 'Sin permiso para flotar sobre otras apps'
       : undefined
 
-  const statusSummary = state.initialized
-    ? `${state.rules.length} regla${state.rules.length === 1 ? '' : 's'} · ${state.debts.length} deuda${state.debts.length === 1 ? '' : 's'}`
-    : 'Inicio guiado sin datos personales'
+  const payday = paydaySetting(usePayCycle(), state.rules)
 
   const [editing, setEditing] = useState(false)
   const layout = useAdaptiveLayout()
@@ -504,14 +504,14 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
             inputRef={nameInputRef}
           />
         ) : (
-          <View layout={{ flex: 1, gap: spacing.xs }}>
-            <Text {...typography.titleLg} color={colors.onSurface} numberOfLines={1}>
-              {profileName || 'Tu perfil'}
-            </Text>
-            <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
-              {statusSummary}
-            </Text>
-          </View>
+          <Text
+            {...typography.titleLg}
+            color={colors.onSurface}
+            numberOfLines={1}
+            layout={{ flex: 1 }}
+          >
+            {profileName || 'Tu perfil'}
+          </Text>
         )}
         <Button
           variant="ghost"
@@ -611,8 +611,12 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
               }
               onRequestReminderPermission={reminderPermission.request}
               onOpenRecordatorios={() => navigation.navigate('RecordatoriosSheet')}
-              payCycleDays={preferences.payCycleDays ?? []}
-              onOpenDiasPago={() => navigation.navigate('DiasPagoSheet')}
+              payday={payday}
+              onOpenDiasPago={() =>
+                payday.ruleId
+                  ? navigation.navigate('MovimientoFormSheet', { ruleId: payday.ruleId })
+                  : navigation.navigate('DiasPagoSheet')
+              }
               showOverlay={Platform.OS === 'android'}
               overlayEnabled={overlayEnabled}
               overlaySubtitle={overlaySubtitle}
