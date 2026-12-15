@@ -129,6 +129,7 @@ export function createRecurrenceCache(
 }
 
 interface RecurrenceStoreContextValue {
+  reset: () => void
   cache: RecurrenceCache
   snooze: (patternKey: string) => void
   dismiss: (patternKey: string) => void
@@ -233,12 +234,22 @@ export function RecurrenceProvider({ children, store: propStore }: RecurrencePro
     cache.notify()
   }, [cache, state, stateRevision, todayISO, decisions])
 
+  const reset = useCallback(() => {
+    storeRef.current!.clearAll()
+    decisionsRef.current = {}
+    setDecisions(decisionsRef.current)
+  }, [])
+
   const value = useMemo<RecurrenceStoreContextValue>(
-    () => ({ cache, snooze, dismiss, accept }),
-    [cache, snooze, dismiss, accept],
+    () => ({ cache, snooze, dismiss, accept, reset }),
+    [cache, snooze, dismiss, accept, reset],
   )
 
   return <RecurrenceContext.Provider value={value}>{children}</RecurrenceContext.Provider>
+}
+
+export function useResetRecurrence() {
+  return useContext(RecurrenceContext)?.reset
 }
 
 const EMPTY_RECURRENCE_VIEW: RecurrenceView = { patterns: [], suggestions: [] }

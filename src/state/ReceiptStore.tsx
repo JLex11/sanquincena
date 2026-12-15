@@ -92,7 +92,7 @@ export interface ReceiptContextValue {
   releaseSharedDestination: (id: string) => void
   setAutoRegister: (enabled: boolean) => void
   setImageRetentionDays: (days: number) => void
-  clearAll: () => void
+  clearAll: (resetSettings?: boolean) => void
   imagePath: (fileName: string) => string
 }
 
@@ -982,13 +982,16 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
     [persist],
   )
 
-  const clearAll = useCallback(() => {
-    void scanner.clearFiles().catch(() => {
-      // Best-effort cleanup; the store is cleared even if a file is locked.
-    })
-    clearRegisteredMovementsByKind('receipt')
-    persist([], settingsRef.current)
-  }, [persist, scanner])
+  const clearAll = useCallback(
+    (resetSettings = false) => {
+      void scanner.clearFiles().catch(() => {
+        // Best-effort cleanup; the store is cleared even if a file is locked.
+      })
+      clearRegisteredMovementsByKind('receipt')
+      persist([], resetSettings ? createDefaultReceiptSettings() : settingsRef.current)
+    },
+    [persist, scanner],
+  )
 
   const imagePath = useCallback(
     (fileName: string) => {

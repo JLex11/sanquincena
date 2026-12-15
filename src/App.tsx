@@ -6,17 +6,13 @@ import { useEffect, useMemo, useState } from 'react'
 import { describeBackupFileError } from './components/backupError'
 import { AppKeyboardInsetProvider, Button, Card } from './components/ui'
 import { AdaptiveLayoutProvider } from './components/ui/Adaptive'
-import { importBackupJson } from './domain/backup'
 import { formatSpanishDate } from './domain/format'
-import { vehicleStoredFileNames } from './domain/vehicleDocuments'
 import { RootNavigator } from './navigation/RootNavigator'
-import { clearChatHistory } from './state/chatHistory'
 import { FinancialStoreProvider } from './state/FinancialStore'
 import {
   useFinancialActions,
   useFinancialFlags,
   useFinancialPreferences,
-  useFinancialState,
 } from './state/financialSelectors'
 import { HomeWidgetSync } from './state/HomeWidgetSync'
 import { InboxProvider } from './state/InboxStore'
@@ -24,11 +20,10 @@ import { LiveActivitySync } from './state/LiveActivitySync'
 import { LocalModelProvider } from './state/LocalModelStore'
 import { MessageInboxSync } from './state/MessageInboxSync'
 import { MotoWidgetSync } from './state/MotoWidgetSync'
-import { clearMovementRegistry } from './state/movementRegistry'
-import { clearPocketQrFiles, deletePocketQrFile } from './state/pocketQrFiles'
-import { ReceiptProvider, useReceipts } from './state/ReceiptStore'
+import { ReceiptProvider } from './state/ReceiptStore'
 import { RecurrenceProvider } from './state/RecurrenceStore'
 import { SystemAssistantSync } from './state/SystemAssistantSync'
+import { useDataReplacement } from './state/useDataReplacement'
 import { ApplyTheme } from './theme/ApplyTheme'
 import { useTheme } from './theme/tokens'
 
@@ -74,9 +69,14 @@ function QuickAddOverlaySync() {
 
 function AppContent() {
   const { futureStateDateISO, numericError, projectionError } = useFinancialFlags()
-  const financialState = useFinancialState()
-  const { exportBackup, importBackup, resetAllData } = useFinancialActions()
-  const { clearAll: clearReceipts } = useReceipts()
+  if (!futureStateDateISO && !numericError && !projectionError) return <RootNavigator />
+  return <RecoveryScreen />
+}
+
+function RecoveryScreen() {
+  const { futureStateDateISO, numericError, projectionError } = useFinancialFlags()
+  const { exportBackup } = useFinancialActions()
+  const { importBackup, resetAllData } = useDataReplacement()
   const { colors, spacing, typography } = useTheme()
   const insets = useSafeAreaInsets()
   const [message, setMessage] = useState('')
@@ -84,8 +84,6 @@ function AppContent() {
   const [confirmReset, setConfirmReset] = useState(false)
   const [pendingImport, setPendingImport] = useState<string | undefined>()
   const calculationError = numericError ?? projectionError
-
-  if (!futureStateDateISO && !calculationError) return <RootNavigator />
 
   const saveBackup = async () => {
     setBusy(true)
@@ -105,7 +103,9 @@ function AppContent() {
       if (raw) {
         setPendingImport(raw)
         setConfirmReset(false)
-        setMessage('Archivo seleccionado. Confirma para reemplazar los datos actuales.')
+        setMessage(
+          'Al restaurar se reemplazarán tus datos y se borrarán las conversaciones y los comprobantes.',
+        )
       } else setMessage('Selección cancelada.')
     } catch (error) {
       setMessage(describeBackupFileError(error, 'read'))
@@ -162,34 +162,7 @@ function AppContent() {
                 void chooseBackup()
                 return
               }
-              const replacedQrNames = [
-                ...financialState.pockets.flatMap((pocket) =>
-                  pocket.qrFileName ? [pocket.qrFileName] : [],
-                ),
-                ...(financialState.vehicles ?? []).flatMap((vehicle) =>
-                  vehicleStoredFileNames(vehicle),
-                ),
-              ]
               const result = importBackup(pendingImport)
-              if (result.ok) {
-                clearChatHistory()
-                clearReceipts()
-                clearMovementRegistry()
-                const parsed = importBackupJson(pendingImport)
-                if (parsed.ok) {
-                  const keptQrNames = new Set([
-                    ...parsed.state.pockets.flatMap((pocket) =>
-                      pocket.qrFileName ? [pocket.qrFileName] : [],
-                    ),
-                    ...(parsed.state.vehicles ?? []).flatMap((vehicle) =>
-                      vehicleStoredFileNames(vehicle),
-                    ),
-                  ])
-                  for (const fileName of replacedQrNames) {
-                    if (!keptQrNames.has(fileName)) void deletePocketQrFile(fileName)
-                  }
-                }
-              }
               setPendingImport(undefined)
               setMessage(result.ok ? 'Respaldo restaurado.' : result.error)
             }}
@@ -208,10 +181,6 @@ function AppContent() {
                 return
               }
               resetAllData()
-              clearChatHistory()
-              clearReceipts()
-              clearMovementRegistry()
-              void clearPocketQrFiles()
               setConfirmReset(false)
             }}
           />

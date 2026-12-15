@@ -140,10 +140,11 @@ export interface FinancialStoreActions {
   completeOnboarding: (
     input: CompleteOnboardingInput,
   ) => { ok: true } | { ok: false; error: string }
-  loadSampleData: () => void
   exportBackup: () => string
-  importBackup: (rawJson: string) => { ok: true } | { ok: false; error: string }
-  resetAllData: () => void
+  importBackup: (
+    rawJson: string,
+  ) => { ok: true; state: FinancialState } | { ok: false; error: string }
+  resetFinancialData: () => void
   /** Re-reads MMKV after another process (the quick-add overlay) wrote to it. */
   reloadFromStorage: () => void
 

@@ -9,7 +9,7 @@ import {
   useState,
 } from 'react'
 import { accruePastPocketYield, futureFinancialDate } from '../domain/advanceDate'
-import { createSampleFinancialState, exportBackupJson, importBackupJson } from '../domain/backup'
+import { exportBackupJson, importBackupJson } from '../domain/backup'
 import { sanitizeBudgets } from '../domain/budgets'
 import {
   type CardPurchaseInput,
@@ -687,19 +687,12 @@ export function FinancialStoreProvider({
     [getStore],
   )
 
-  const loadSampleData = useCallback(() => {
-    const sample = includeAllInProjection(createSampleFinancialState(todayISO))
-    commitState(() => sample)
-    clearSheetDrafts()
-    resetScenarios()
-  }, [commitState, resetScenarios, todayISO])
-
   const exportBackup = useCallback(() => {
     return exportBackupJson(stateRef.current, prefsRef.current)
   }, [])
 
   const importBackup = useCallback(
-    (rawJson: string): { ok: true } | { ok: false; error: string } => {
+    (rawJson: string): { ok: true; state: FinancialState } | { ok: false; error: string } => {
       const parsed = importBackupJson(rawJson)
       if (!parsed.ok) {
         return { ok: false, error: parsed.error }
@@ -725,12 +718,12 @@ export function FinancialStoreProvider({
         commitPreferences(() => parsed.preferences!)
       }
       resetScenarios()
-      return { ok: true }
+      return { ok: true, state: included }
     },
     [commitPreferences, commitState, resetScenarios, todayISO],
   )
 
-  const resetAllData = useCallback(() => {
+  const resetFinancialData = useCallback(() => {
     const empty = resetRepository(getStore(), todayISO)
     clearSheetDrafts()
     stateRef.current = empty
@@ -1917,10 +1910,10 @@ export function FinancialStoreProvider({
       const payCycleDays = input.payCycleDays
         ?.filter((day) => Number.isInteger(day) && day >= 1 && day <= 31)
         .map((day) => Math.trunc(day))
-      commitPreferences((prev) => ({
+      commitPreferences(({ payCycleDays: _previousDays, ...prev }) => ({
         ...prev,
         onboardingDismissed: true,
-        ...(payCycleDays !== undefined && payCycleDays.length > 0
+        ...(payCycleDays?.length
           ? {
               payCycleDays: Array.from(new Set(payCycleDays))
                 .sort((a, b) => a - b)
@@ -2494,10 +2487,9 @@ export function FinancialStoreProvider({
       dismissOnboarding,
       dismissClosing,
       completeOnboarding,
-      loadSampleData,
       exportBackup,
       importBackup,
-      resetAllData,
+      resetFinancialData,
       reloadFromStorage,
 
       reconcileBalanceToday,
@@ -2570,10 +2562,9 @@ export function FinancialStoreProvider({
       dismissOnboarding,
       dismissClosing,
       completeOnboarding,
-      loadSampleData,
       exportBackup,
       importBackup,
-      resetAllData,
+      resetFinancialData,
       reloadFromStorage,
       reconcileBalanceToday,
       setLiquidityFloor,

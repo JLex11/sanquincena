@@ -79,6 +79,7 @@ export interface InboxConfirmOptions {
 }
 
 export interface InboxContextValue {
+  resetInbox: () => void
   items: InboxItem[]
   settings: InboxSettings
   loaded: boolean
@@ -218,6 +219,16 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
     return () => {
       mountedRef.current = false
     }
+  }, [])
+
+  const resetInbox = useCallback(() => {
+    storeRef.current!.clearAll()
+    itemsRef.current = []
+    settingsRef.current = createDefaultInboxSettings()
+    lastSeenRef.current = undefined
+    setItems(itemsRef.current)
+    setSettings(settingsRef.current)
+    setLastSeenAtISO(undefined)
   }, [])
 
   const reloadFromStorage = useCallback(() => {
@@ -731,6 +742,7 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
       markInboxSeen,
       reloadFromStorage,
       ingestEnvelopes,
+      resetInbox,
       confirm,
       ignore,
       undo,
@@ -749,6 +761,7 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
       markInboxSeen,
       reloadFromStorage,
       ingestEnvelopes,
+      resetInbox,
       confirm,
       ignore,
       undo,
