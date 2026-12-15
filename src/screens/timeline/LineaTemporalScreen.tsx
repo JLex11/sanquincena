@@ -45,8 +45,6 @@ import {
   useFinancialState,
   useProjection,
 } from '../../state/financialSelectors'
-import { clearMovementRegistry } from '../../state/movementRegistry'
-import { useReceipts } from '../../state/ReceiptStore'
 import { getDeviceFontScale } from '../../theme/fontScale'
 import {
   getScaledThemeTokens,
@@ -628,8 +626,7 @@ export function LineaTemporalScreen({
   const rootNavigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const { recoveryRawJson } = useFinancialFlags()
   const fullYearProjection = useProjection('year')
-  const { toggleOccurrencePaid, payDebtInstallment, loadSampleData } = useFinancialActions()
-  const { clearAll: clearReceipts } = useReceipts()
+  const { toggleOccurrencePaid, payDebtInstallment } = useFinancialActions()
 
   const initialLinkId = route.params?.linkId
   const initialFilter = route.params?.initialFilter
@@ -1134,7 +1131,7 @@ export function LineaTemporalScreen({
                   description={
                     state.initialized || recoveryRawJson !== undefined
                       ? 'Agrega ingresos, gastos o deudas para ver tu cronograma de caja a 12 meses.'
-                      : 'Agrega ingresos, gastos o deudas para ver tu cronograma de caja a 12 meses, o carga datos de ejemplo.'
+                      : 'Agrega ingresos y pagos para ver cómo cambia tu saldo.'
                   }
                   icon={
                     <Icon
@@ -1147,12 +1144,8 @@ export function LineaTemporalScreen({
                   primaryAction={
                     !state.initialized && recoveryRawJson === undefined
                       ? {
-                          label: 'Cargar datos de ejemplo',
-                          onPress: () => {
-                            loadSampleData()
-                            clearReceipts()
-                            clearMovementRegistry()
-                          },
+                          label: 'Ver un ejemplo',
+                          onPress: () => rootNavigation.navigate('EjemploSheet'),
                         }
                       : undefined
                   }

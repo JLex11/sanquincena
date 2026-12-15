@@ -41,7 +41,11 @@ import { generateDebtSchedule } from '../../domain/amortization'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { activePockets, pocketDisplayLabel, totalPocketBalance } from '../../domain/pockets'
 import { hapticImpact, hapticSelection } from '../../native/haptics'
-import type { ResumenStackParamList, StackNavigationProp } from '../../navigation/types'
+import type {
+  ResumenStackParamList,
+  RootStackParamList,
+  StackNavigationProp,
+} from '../../navigation/types'
 import {
   useActiveScenarioName,
   useFinancialActions,
@@ -54,8 +58,6 @@ import {
   useSimulatedProjection,
   useTodayISO,
 } from '../../state/financialSelectors'
-import { clearMovementRegistry } from '../../state/movementRegistry'
-import { useReceipts } from '../../state/ReceiptStore'
 import { useTheme } from '../../theme/tokens'
 import { PayrollSummaryCard } from '../payroll'
 import { DayMovementsPanel } from './DayMovementsPanel'
@@ -280,8 +282,8 @@ export function ResumenScreen() {
   const simulation = useFinancialSimulation()
   const activeScenarioName = useActiveScenarioName()
   const simulatedProjection = useSimulatedProjection()
-  const { setHorizonDays, resetSimulation, loadSampleData } = useFinancialActions()
-  const { clearAll: clearReceipts } = useReceipts()
+  const { setHorizonDays, resetSimulation } = useFinancialActions()
+  const rootNavigation = useNavigation<StackNavigationProp<RootStackParamList>>()
 
   const { colors, fonts, motion, radii, spacing, typography } = useTheme()
   const insets = useSafeAreaInsets()
@@ -607,7 +609,7 @@ export function ResumenScreen() {
           {!state.initialized && recoveryRawJson === undefined ? (
             <EmptyStateCard
               title="Comienza tu proyección financiera"
-              description="Inicia con tu saldo bancario real de hoy o carga datos de ejemplo para explorar tu liquidez proyectada a 12 meses."
+              description="Empieza con tu saldo de hoy o explora una quincena de ejemplo."
               icon={
                 <Icon
                   name="resumen"
@@ -616,12 +618,8 @@ export function ResumenScreen() {
                 />
               }
               primaryAction={{
-                label: 'Cargar datos de ejemplo',
-                onPress: () => {
-                  loadSampleData()
-                  clearReceipts()
-                  clearMovementRegistry()
-                },
+                label: 'Ver un ejemplo',
+                onPress: () => rootNavigation.navigate('EjemploSheet'),
               }}
               secondaryAction={{
                 label: 'Ajustar saldo real hoy',

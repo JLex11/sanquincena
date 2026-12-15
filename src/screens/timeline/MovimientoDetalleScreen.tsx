@@ -151,7 +151,10 @@ function MovementDetail({
     const origKey = `${event.ruleId}:${event.originalDateISO}`
     if (
       !event.paid &&
-      state.goals?.some((goal) => goal.status === 'active' && goal.vehicleRuleId === event.ruleId)
+      (event.kind === 'income' ||
+        state.goals?.some(
+          (goal) => goal.status === 'active' && goal.vehicleRuleId === event.ruleId,
+        ))
     ) {
       rootNavigation.navigate('MarcarPagoSheet', {
         occurrenceKey: origKey,
@@ -493,7 +496,9 @@ function MovementDetail({
                     ? 'Marcar como pendiente'
                     : eventHasPartials
                       ? 'Registrar pago parcial'
-                      : 'Marcar como pagado'
+                      : event.kind === 'income'
+                        ? 'Confirmar ingreso'
+                        : 'Marcar como pagado'
               }
               leftIcon={
                 <Icon

@@ -808,6 +808,7 @@ export function WhatIfSheet() {
     [intent, purchaseDate, maxScenarioDateISO, projectionHorizonDays, state, todayISO],
   )
 
+  const safeguard = state.liquidityFloor > 0 ? 'sin usar el colchón' : 'sin quedar en negativo'
   const suggestMonthly = (field: 'income' | 'expense') => {
     if (field === 'income') {
       const result = minMonthlyExtra({
@@ -827,8 +828,8 @@ export function WhatIfSheet() {
         })
         setSavedNotice(
           result.amount === 0
-            ? 'Con tus datos actuales ya te mantienes sobre el piso.'
-            : `Necesitas ${formatCOP(result.amount)}/mes para no bajar del piso.`,
+            ? 'Tus ingresos actuales alcanzan.'
+            : `Necesitas ${formatCOP(result.amount)} más al mes para cubrir tus gastos ${safeguard}.`,
         )
       } else {
         setSavedNotice(result.reason ?? 'No se pudo calcular el cambio mensual.')
@@ -851,8 +852,8 @@ export function WhatIfSheet() {
       })
       setSavedNotice(
         result.amount === 0
-          ? 'No tienes margen mensual sobre el piso para aumentar el gasto.'
-          : `Puedes gastar hasta ${formatCOP(result.amount)}/mes más sin bajar del piso.`,
+          ? `No puedes aumentar tus gastos ${safeguard}.`
+          : `Puedes gastar hasta ${formatCOP(result.amount)} más al mes ${safeguard}.`,
       )
     } else {
       setSavedNotice(result.reason ?? 'No se pudo calcular el cambio mensual.')
@@ -1020,6 +1021,7 @@ export function WhatIfSheet() {
         prefill: {
           name: draft.newDebt.name,
           balance: draft.newDebt.principal,
+          annualRateEA: draft.newDebt.annualRateEA,
           monthlyPayment: estimateMonthlyPayment(
             draft.newDebt.principal,
             draft.newDebt.annualRateEA,
@@ -1437,11 +1439,7 @@ export function WhatIfSheet() {
                   {maximum?.feasible ? (
                     <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
                       <View layout={{ flex: 1 }}>
-                        <Text {...body}>
-                          {state.liquidityFloor > 0
-                            ? 'Máximo sin bajar del piso'
-                            : 'Máximo sin quedar en negativo'}
-                        </Text>
+                        <Text {...body}>{`Máximo ${safeguard}`}</Text>
                         <Text {...typography.titleLg} color={colors.onSurface}>
                           {formatCOP(maximum.amount)}
                         </Text>
@@ -1520,7 +1518,7 @@ export function WhatIfSheet() {
                   />
                   {monthlySign === 'add' ? (
                     <Button
-                      title="Sugerir monto para no bajar del piso"
+                      title={`Sugerir monto ${safeguard}`}
                       variant="secondary"
                       onPress={() => suggestMonthly(intent)}
                     />
