@@ -34,7 +34,7 @@ Acción de pantalla
 | Sobres                   | `setBudgets`                                                                                                                                                                         | `budgets.ts`, `repository.ts`                                      |
 | Recordatorios            | `setReminderSettings`                                                                                                                                                                | `reminders.ts`, `repository.ts`                                    |
 | Overlay / sincronización | `reloadFromStorage`                                                                                                                                                                  | `repository.ts`, MMKV multiproceso                                 |
-| Respaldo                 | `exportBackup`, `importBackup`, `resetAllData`, `loadSampleData`                                                                                                                     | `backup.ts` (v4; acepta v3 y lo migra agregando `goals: []`)       |
+| Respaldo | `exportBackup`, `importBackup`, `resetFinancialData` | Desde la UI usar `useDataReplacement().resetAllData` o `.importBackup` para limpiar también chat, comprobantes y datos auxiliares. El ejemplo vive en memoria en `EjemploSheet`. |
 | Derivados                | `projection`, `fullYearProjection`, `simulatedProjection`, `todayISO`, `numericError`, `safeToSpend`, `commitments`, `goalProgress`, `payCycle`                                      | `projection.ts`, `safeToSpend.ts`, `commitments.ts`, `goals.ts`    |
 
 **Nombres canónicos:** los alias duplicados se eliminaron. Usa `upsertDebt`, `upsertReceivable`,

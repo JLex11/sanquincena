@@ -51,7 +51,7 @@ El encargo menciona 3 tabs. **El código monta 4**: `HoyTab`, `PlanTab`, `PlataT
 3. `domain/` puro; pantallas no tocan MMKV: todo vía store (`state/FinancialStore.tsx`).
 4. Ledger append-only, reversos con `reversesId`; borrar regla conserva pagos (`signedAmount:0`). Caja (`pocketDeltas`) ≠ economía (`amount`).
 5. Escenario `SimulationPatch` nunca muta estado ni entra en respaldo.
-6. Experiencia `simple` (defecto nuevas) oculta escenarios/tasas/detalle legal; `advanced` muestra. Nunca borra datos.
+6. En Simple las tasas y opciones de cálculo se despliegan a petición. Pasar de modo conserva los datos.
 
 ---
 
@@ -95,7 +95,7 @@ Entradas montadas: 33 raíz (incl. MainTabs/Onboarding), 8 Hoy, 21 Plan, 4 Plata
 
 ### 2.4 FAB «+» (`components/ui/QuickAddFab.tsx`, `<QuickAddFab docked/>` en tab bar)
 
-5 acciones in-app en orden: `movement` Registrar movimiento→MovimientoFormSheet{}; `receipt` Escanear comprobante→EscanearComprobante; `transfer` Transferir entre bolsillos→TransferirBolsillosSheet; `debt` Nueva deuda→DeudaFormSheet{}; `receivable` Nueva cuenta por cobrar→PorCobrarFormSheet{}. Formularios en pila raíz a propósito. IDs: FAB `quick-add-fab`, filas `quick-add-<id>`. Labels: «Abrir/Cerrar acciones rápidas / menú de acciones».
+El FAB abre gasto, ingreso, escáner, transferencia o programación. Para deudas y cobros usar Plan → Deudas y cobros o la burbuja Android. Formularios en pila raíz a propósito. IDs: FAB `quick-add-fab`, filas `quick-add-<id>`. Labels: «Abrir/Cerrar acciones rápidas / menú de acciones».
 
 Burbuja Android (`src/quickadd/QuickAddOverlayApp.tsx`, proceso `:quickadd`): **4 acciones sin escaneo** (`QUICK_ADD_ACTIONS`: movimiento, deuda, por cobrar, transferir), mismas 4 hojas en navigator propio.
 
@@ -175,22 +175,22 @@ Externos que navegan: shortcuts launcher (`state/ShortcutSync.tsx`: gasto/ingres
 Acción = store `FinancialStore.tsx` vía `useFinancialActions()` salvo otro store. Persistencia §3.13.
 
 ### 3.1 Onboarding
-Entrada: `!initialized && !onboardingDismissed` (una vez, `RootNavigator.InitialRouteReader`); también desde vacío Hoy. Flujo (`OnboardingScreen.tsx`): días pago→saldo→ingreso (crea regla salario)→fijos→deuda opcional→meta opcional→finalizar; «Saltar por ahora». Acción `completeOnboarding`/`dismissOnboarding`. Salario detectado solo propone, no crea prestaciones auto.
+Entrada por `!initialized && !onboardingDismissed` o desde Hoy vacío. Paso 1 con saldo, frecuencia variable o fija y salario opcional. Paso 2 con pagos mensuales editables, incluido día y nombre libre. «Ver Hoy» ejecuta `completeOnboarding` una vez. «Saltar por ahora» ejecuta `dismissOnboarding`.
 
 ### 3.2 Hoy
-Héroe=`useSafeToSpend()` + `HeroChartBackground` (Canvas estático fuera listas). Próximos con badge «Atrasado», metas (progreso=bolsillo), cierre, aviso bandeja, tarjeta recordatorios apagados, «Llegó un ingreso extra»→`PlanPrimaSheet` (`applyIncomeAllocation` atómico deuda/meta/operativa). Navega: compromiso→MovimientoDetalle (pila Hoy), metas→MetaFormSheet raíz, cierre→CierreQuincenaSheet, recordatorios, bandeja. Vacío: `EmptyStateCard` «Empieza con tus pagos» (~998). Urgente: atrasados visibles aunque período < `pendingSinceISO`.
+`SpendingHero` muestra saldo sin calendario, disponible para hoy, tope diario o faltante. Ajustar saldo desde el desglose y días o ingreso desde la fecha. Confirmar el salario de hoy con `MarcarPagoSheet`, comprobar el saldo con y sin la opción de ingreso ya incluido y verificar que el ciclo avanza. Actividad por fecha efectiva, pendientes hasta el siguiente pago y vencidos visibles. Metas activas, cierre pendiente y reparto de ingresos (`PlanPrimaSheet`) según contexto.
 
 ### 3.3 Plata
-Carrusel `PocketCarousel` (saldo, tasa, QR), reglas, captura. Bolsillos: «Nuevo bolsillo»/tarjeta→`ConfigurarBolsilloSheet` (`create/update/archive/restorePocket`, accountRef+QR; archivar exige saldo 0, reasignar reglas, completar transferencias; operativa no archivable). Reglas: fila→`ReglaDetalle`→Editar abre Movimiento raíz; «Nuevo movimiento»→selector; sugerencias recurrencia (`RecurrenceSuggestionRow`, «No volver a sugerir…») desde ledger. Captura: Comprobantes, Bandeja, Analizar, Transferir, Control (sobres por categoría+sugeridos 3 meses, suscripciones recurrentes), Saldo inicial→`AjustarSaldoSheet`, Respaldo. Vacío: «Sin movimientos configurados» (~690). Archivado oculto en selectores, historial resuelve por id; `PendingTransfersCard` hasta `confirmPocketTransfer`.
+Plata muestra el saldo editable, «Nuevo bolsillo» y «Transferencia» con dos o más bolsillos activos. `PocketCarousel` abre `ConfigurarBolsilloSheet` para editar. Los pendientes de captura y `PendingTransfersCard` van arriba. Ingresos y gastos se filtran cuando hay ambos tipos. La fila abre `ReglaDetalle` y «Programar» abre `MovimientoFormSheet`. En `ControlSheet` se pueden aplicar sugerencias del historial, quitar el último límite y consultar suscripciones detectadas. Sin pendientes, la captura queda en «Comprobantes y mensajes».
 
 ### 3.4 Plan, línea temporal, escenarios
-Gráfico `ProjectionChart` (único Canvas interactivo) + scrub; panel día `resumen/DayMovementsPanel.tsx` explica proyección (deltas vs `balanceAfter`, omite transferencias/compras tarjeta/pagadas aparte). Accesos Plan: línea temporal, deudas (+plan pago, +simular crédito), metas, Mi moto, prestaciones, horas extra, colchón→EditarPiso, escenarios→WhatIf **solo avanzado**. `WhatIfSheet`: hipótesis temporal, escenarios ≤3+activo MMKV `sanquincena:scenarios`, veredicto peor punto+piso no saldo final. `LineaTemporalScreen`: filtro anclado título (Todos/Ingresos/Gastos/Pendientes/Rendimientos, activo en accessibilityLabel+secondaryRow), deep link asistente `linkId` reaplica tras Limpiar, fila→MovimientoDetalle. Vacíos `EmptyStateCard` ×2.
+Estimación por fecha. `ProjectionChart` interactivo con flujos o simulación activa. «Más herramientas» agrupa horas extra y opciones aún sin configurar. El panel día `resumen/DayMovementsPanel.tsx` explica proyección (deltas vs `balanceAfter`, omite transferencias/compras tarjeta/pagadas aparte). Accesos Plan: línea temporal, deudas (+plan pago, +simular crédito), metas, Mi moto, prestaciones, horas extra, colchón→EditarPiso, escenarios→WhatIf **solo avanzado**. `WhatIfSheet`: hipótesis temporal, escenarios ≤3+activo MMKV `sanquincena:scenarios`, veredicto peor punto+piso no saldo final. `LineaTemporalScreen`: filtro anclado título (Todos/Ingresos/Gastos/Pendientes/Rendimientos, activo en accessibilityLabel+secondaryRow), deep link asistente `linkId` reaplica tras Limpiar, fila→MovimientoDetalle. Vacíos `EmptyStateCard` ×2.
 
 ### 3.5 Detalle ocurrencia / pago / parcial / excepción
 `MovimientoDetalleScreen`: monto, estado (pagada/pendiente/atrasada/parcial faltante), marcar pagada (fallback pasada `ruleOccurrenceEventFor`), parcial→`PagoParcialSheet` (cuotas bolsillo+fecha; snapshot al primero; revertir solo última; tras reconciliar no toca saldo), excepción→`ExcepcionPuntualSheet` (saltar/override monto-fecha-título solo esa vez), editar→Movimiento{ruleId}. Vacío si ocurrencia no existe. Con parciales: toggle no paga (abre detalle), no mover start regla ni borrar con faltante.
 
-### 3.6 Deudas y por cobrar
-Lista `DeudasYPorCobrarScreen`+`DebtCardPager` (tarjetas preset color), por cobrar agrupado `ReceivableGroupCard`. Alta: `DeudaFormSheet` (`upsertDebt`, estrategia tarjeta, planes cuotas preview), `PorCobrarFormSheet` (`upsertReceivable`, teléfono contacto sistema). Detalle `DeudaDetalleScreen`: cronograma, abono extra (`recordExtraDebtPayment`; `SimularAbonoSheet` solo simula), cuota (`pay/undoDebtInstallment`), compra (`recordCardPurchase`), override extracto. `DeudaPlanSheet` (`debtPlan.ts` avalancha/bola nieve, **simula no paga**, cuota atorada sin fecha). `CreditSimulatorSheet` no crea deuda. Por cobrar: `markReceivableCollected`.
+### 3.6 Deudas y cobros
+En Simple revisar Debo y Me deben, préstamo sin tasa, tarjeta con corte explícito, simulación con tasa precargada, cuota que no cubre intereses y deshacer tras editar el nombre. Lista `DeudasYPorCobrarScreen`+`DebtCardPager` (tarjetas preset color), por cobrar agrupado `ReceivableGroupCard`. Alta: `DeudaFormSheet` (`upsertDebt`, estrategia tarjeta, planes cuotas preview), `PorCobrarFormSheet` (`upsertReceivable`, teléfono contacto sistema). Detalle `DeudaDetalleScreen`: cronograma, abono extra (`recordExtraDebtPayment`; `SimularAbonoSheet` solo simula), cuota (`pay/undoDebtInstallment`), compra (`recordCardPurchase`), override extracto. `DeudaPlanSheet` (`debtPlan.ts` avalancha/bola nieve, **simula no paga**, cuota atorada sin fecha). `CreditSimulatorSheet` no crea deuda. Por cobrar: `markReceivableCollected`.
 
 ### 3.7 Metas
 `MetasScreen` lista progreso=bolsillo; `MetaFormSheet` raíz `create/update/archiveGoal`, `contributeToGoal`=transferencia. Desde Hoy/Plan/sidebar/asistente.
@@ -301,7 +301,7 @@ Resto por label español exacta (Button título=label; campos su etiqueta). **No
 | Detalle ocurrencia | `screens/timeline/MovimientoDetalleScreen.tsx` | Desde Hoy/Plan; pagada/parcial/excepción; back origen | «\<título\>. \<detalle\>. Ver detalle» |
 | Pago parcial | `screens/timeline/PagoParcialSheet.tsx` | Dos cuotas, cerrar otro total, revertir última | botón sheet |
 | Excepción | `screens/timeline/ExcepcionPuntualSheet.tsx` | Saltar/override solo esa vez | botón sheet |
-| Deudas/por cobrar | `screens/debts/DeudasYPorCobrarScreen.tsx` | Pager, vacío, cobrar | «Deudas y por cobrar»«Plan de pago»«Simular crédito» |
+| Deudas y cobros | `screens/debts/DeudasYPorCobrarScreen.tsx` | Cuotas, vacío, cobrar | «Debo», «Me deben», «Vista de tarjetas» |
 | Detalle deuda | `screens/debts/DeudaDetalleScreen.tsx` | Cronograma, abono real vs Simular (no muta), cuota+undo, compra cuotas | — |
 | Plan pago/Simulador crédito | `screens/plan/DeudaPlanSheet.tsx`,`CreditSimulatorSheet.tsx` | No muta; atorada sin fecha | «Plan de pago»«Simular crédito» |
 | Metas | `screens/plan/MetasScreen.tsx`,`screens/goals/MetaFormSheet.tsx` | Crear bolsillo vinculado, aportar, archivar conserva bolsillo | «Metas»«Nueva meta» |

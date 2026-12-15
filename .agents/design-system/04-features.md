@@ -71,7 +71,7 @@ Cómo leer: **DEUDA** = la feature diverge del sistema y queda registrada tal cu
 |---|---|
 | Registro rápido en la barra | `QuickAddFab docked` de 50 dp, centrado y sin fondo al cerrar. Al abrir, el panel envuelve el botón y el «+» se convierte en la «×» del pie del menú sin cambiar de posición. |
 | Burbuja (fuera de la app) | Lado nativo en `Modules/QuickAddOverlay/` (56 dp, `primary`/`onPrimary`). En JS (`QuickAddOverlayApp.tsx`): al abrir, la burbuja se oculta y el botón de cierre ocupa su lugar exacto — círculo `surfaceContainer` con `onSurface` en la esquina anclada (`CORNER_SIZE = 56`, spacer reservado en el menú) |
-| Menú de la burbuja | Anclado a la burbuja (arriba/abajo según el 45 % de pantalla, izquierda/derecha según borde), `radii['2xl']` (24), fondo `surface`, hairline `outlineVariant`, **sin sombra**; filas `QUICK_ADD_ACTIONS` reusadas vía `QuickAddRow` (4 flujos de captura: movimiento, deuda, cuenta por cobrar, transferencia) |
+| Menú de la burbuja | Anclado a la burbuja (arriba/abajo según el 45 % de pantalla, izquierda/derecha según borde), `radii['2xl']` (24), fondo `surface`, hairline `outlineVariant`, **sin sombra**. Gasté, Recibí, transferencia y Programar son comunes a la barra y la burbuja. La barra añade escaneo y la burbuja conserva deuda y Me deben. |
 | Scrim | **Literal y distinto por tema**: claro `#00000018`, oscuro `#00000040` — en el menú y también tras el sheet de formulario (`hidden` en `QuickAddOverlayApp.tsx`; el mismo literal en `QuickAddFab.tsx`). Es hex hardcodeado a propósito en esta feature |
 | Formularios desde la burbuja | Sheets nativos con `sheetCornerRadius: radii['2xl']` y grabber visible (mismos `sheetOptions` locales del overlay) |
 | Permiso | En Perfil, no en el overlay: `PreferenciasTab.tsx` («Botón flotante» con switch + botón «Dar permiso» si falta el permiso de mostrar sobre otras apps + nota de la notificación permanente), cableado en `PerfilConfigScreen.tsx`. Android-only (`showOverlay`), por defecto desactivado |
@@ -92,13 +92,13 @@ Cómo leer: **DEUDA** = la feature diverge del sistema y queda registrada tal cu
 | Frontal | Wallet de altura fija **204** (`DEBT_CARD_HEIGHT`), sin sombra, sobre fondo raster WebP por preset recortado al radio. Escala durante el swipe (ver motion.md) |
 | Fondo | WebP horneado por preset: degradado diagonal + contornos topográficos, 1440×816 (4× sobre 360×204), calidad 88 con ruido gaussiano anti-banding, generado por `scripts/generate-debt-card-assets.ts` (fuente: `debtCardContourLines` + `DEBT_CARD_PRESETS`). Tamaños actuales medidos en `src/assets/debt-cards/`: **33–35 KiB por preset** (6 presets) |
 | Texto | Todo en el `onColor` del preset (blanco en los 6), con alfa derivado: icono/título plenos, secundarios al 70 % (`B3`), hairlines al 35 %/25 % |
-| Contenido mínimo | Estado (icono/tipo + píldora `Activa`/`Saldada`/`No amortiza`), «Saldo actual» (en `displayLgMobile` tabular) y un dato de fecha (corte o pago). Cuota, split capital/interés y simulador viven en el detalle |
+| Contenido mínimo | Estado (icono/tipo + píldora `Activa`/`Saldada`/`Cuota baja`), «Saldo actual» (en `displayLgMobile` tabular) y un dato de fecha (corte o pago). Cuota, split capital/interés y simulador viven en el detalle |
 | Vecinas | Variante compacta `neighbor` (altura 176): saldo + chevron direccional en la fila superior, sin bloque central; la pila va anclada arriba (frontal a ras del contenedor, sin espacio superior reservado) |
 | Pila | Al cambiar de tarjeta, la frontal baja al fondo y la entrante cruza por encima a su slot, con flip de z-order al cruzar el punto medio del arrastre (motion.md). El bitmap cacheado sobrevive al reordenamiento sin parpadeos en gama baja |
 
 ### Detalle y shared element
 
-- La lista prioriza las próximas cuotas. «Ver tarjetas» abre la vista de tarjetas. El detalle usa `SharedElement` con `debt-<id>` en el importe de la cuota y permite desplegar pago, tabla e historial. `DeudaFormSheet` reúne los campos en una página y permite desplegar la personalización.
+- La lista prioriza las próximas cuotas. «Vista de tarjetas» abre la vista de tarjetas. El detalle usa `SharedElement` con `debt-<id>` en el importe de la cuota y permite desplegar pago, tabla e historial. En Simple, `DeudaFormSheet` pide nombre, saldo, cuota y día de pago. La tarjeta requiere además el corte. La tasa es opcional y el resumen aclara cuándo se estima sin intereses. La estrategia de tarjeta, los últimos dígitos y el color quedan en opciones. El detalle conserva las advertencias y pliega el cálculo.
 - La primitiva expone además una variante `bleed` (a sangre, sin altura ni radio propios, para que el padre pinte el fondo), pero **el detalle actual no la usa**: monta la card estándar contenida.
 - En Android, el vuelo del shared element se manifiesta como corte directo (igual que `event-<key>` en Línea temporal). Verificado en POCO: no es regresión del wallet.
 
@@ -115,8 +115,8 @@ Cómo leer: **DEUDA** = la feature diverge del sistema y queda registrada tal cu
 | Pieza | Forma |
 |---|---|
 | Lista por deudor | `ReceivableGroupCard`: `Card surface` tocable que abre `PorCobrarDeudor` con `debtorKey`; sin disclosure ni edición inline. `AvatarBadge` 40 + nombre en `titleMd` + subtítulo (`Cuentas agrupadas`, título de la única cuenta o `Cobrado`) + píldora `N cuenta(s)`; héroe `headlineMd` `tabularBold` (`heroTotal` pendiente o cobrado); meta `bodySm` semibold con icono `calendar` (`Cobro vencido · fecha` en `error`, `Próximo cobro · fecha`, `Último cobro · fecha`) |
-| Detalle del deudor | `PorCobrarDeudorScreen` en `PlanStack` (también tipada en `DebtsStackParamList`): `FloatingHeader` «Por cobrar» con chevron de volver y cabecera tonal `primaryContainer` continua, sin fila de contacto. Héroe centrado tipo Mi moto: label `{Deudor} te debe` / `Ya te pagó todo`, cifra `tabularBold` `onSurface` escalada por largo (`fontScale`), meta `N cuentas pendientes · Cobro vencido el dd mmm` (fecha en `error`) o `Próximo cobro el dd mmm`, caption `Ya abonó $X de $Y entre las cuentas abiertas`, ghost `Ver sus cuentas` (ancla la lista a la sección de cuentas) y CTA píldora full-width solo texto `Registrar cobro` (abre `RegistrarCobroSheet` con la cuenta vencida más antigua) o `+ Nueva cuenta para {Deudor}` si todo está cobrado |
-| Superficie y secciones | Superficie `surface` curva 28 sobre el tono; fila asistente sparkle `¿Cuánto le puedo prestar a {Deudor} de manera segura?`; sección «Cuentas por cobrar» con acción `+ Nueva` (abre `PorCobrarFormSheet` con `prefill.debtor`) y filas tipo Vencimientos de Mi moto; sección «Cobrado» atenuada; pie ghost `+ Nueva cuenta para {Deudor}`. El contenido usa `List` nativo con `anchorItem` para el scroll a cuentas y al banner, porque el `ScrollView` de NitroUI no expone `scrollTo` |
+| Detalle del deudor | `PorCobrarDeudorScreen` en `PlanStack` (también tipada en `DebtsStackParamList`): `FloatingHeader` «Me deben» con chevron de volver y cabecera tonal `primaryContainer` continua, sin fila de contacto. Héroe centrado tipo Mi moto: label `{Deudor} te debe` / `Ya te pagó todo`, cifra `tabularBold` `onSurface` escalada por largo (`fontScale`), meta `N cuentas pendientes · Cobro vencido el dd mmm` (fecha en `error`) o `Próximo cobro el dd mmm`, caption `Ya abonó $X de $Y entre las cuentas abiertas`, ghost `Ver sus cuentas` (ancla la lista a la sección de cuentas) y CTA píldora full-width solo texto `Registrar cobro` (abre `RegistrarCobroSheet` con la cuenta vencida más antigua) o `+ Nueva cuenta para {Deudor}` si todo está cobrado |
+| Superficie y secciones | Superficie `surface` curva 28 sobre el tono; fila asistente sparkle `¿Cuánto le puedo prestar a {Deudor} de manera segura?`; sección «Pendientes» con acción `+ Nueva` (abre `PorCobrarFormSheet` con `prefill.debtor`) y filas tipo Vencimientos de Mi moto; sección «Cobrado» atenuada; pie ghost `+ Nueva cuenta para {Deudor}`. El contenido usa `List` nativo con `anchorItem` para el scroll a cuentas y al banner, porque el `ScrollView` de NitroUI no expone `scrollTo` |
 | Fila de cuenta | Tile circular 44 (`primaryContainer`/`primary`) con icono por concepto (`receivable`, `house`, `moto`; `check` en cobradas); título `titleLg` a 2 líneas; subtítulo fecha (`Vencida el dd mmm` en `error`, `Vence el dd mmm`, `Cobrado el dd mmm`); importe a la derecha `tabularBold` `primary` (cobrada `onSurfaceVariant`) con chevron y badges debajo (`Parcial` / `Vencida` / `Cobrado`); barra 6px y caption `Abonado $X de $Y` o `Sin abonos · $Y en total` solo en pendientes; cobradas a 0.65 de opacidad. Tocar abre `PorCobrarCuentaSheet` (nunca el formulario de edición) |
 | Sheet de cuenta | `PorCobrarCuentaSheet` (`SheetFormLayout`, pie fijo): título del concepto, meta de fecha, label `Saldo por cobrar` / `Monto cobrado`, monto grande tabular, `ProgressBar` 8px; filas `Abonado` (`$X · nn %`), `Te faltan` (`primary`) y `Cobro estimado`; `Abonos registrados (n)` con monto, fecha · bolsillo o `Ya incluido en el saldo` y `Revertir` ghost sm (los cobros totales legados se muestran como abono sintético reversible). Pie: primaria `Cobrar saldo $X` (abre `RegistrarCobroSheet` con esa cuenta) + ghost `Editar cuenta` (`PorCobrarFormSheet { receivableId }`); en cobradas: sin primaria, `Editar cuenta` y `Cerrar` |
 | Sheet de cobro | `RegistrarCobroSheet` (`SheetFormLayout`, pie fijo): un solo formulario, sin segmented completo/parcial. Contexto deudor · concepto, `Saldo por cobrar` + monto + meta, selector `Cuenta` (`SelectField`; desde cabecera preselecciona la vencida más antigua, desde fila/sheet esa cuenta), `MoneyInput` `Monto del cobro` preseleccionado con el saldo completo, ayuda `Hasta $X · Escribe otro monto para registrar un abono parcial.`, chips `Saldo completo`, `La mitad` (redondeada a miles) y `$100.000` (`receivableCollectionChipAmounts`), panel tonal de resultado en vivo (`La cuenta quedará cobrada` o `Quedará por cobrar $X` + detalle), error si supera el saldo con confirmar deshabilitado (`receivableCollectionError`), fila `Fecha del cobro · Hoy · fecha`, y destino `Aún no` (`Sumar $X a la cuenta operativa.`, por defecto) / `Sí, ya está incluido` (`Marcar cobrado sin volver a sumarlo.`). Pie: primaria `Registrar cobro de $X` + ghost `Cancelar`. Confirma con `recordReceivableCollection` (registra `collections[]`, asiento y bolsillo), publica el aviso `Cobro registrado · $X a la cuenta operativa` o `... sin sumar al saldo` en `receivableNotice.ts` y cierra ambos sheets si venía de la cuenta |
@@ -282,13 +282,19 @@ Filas locales de la pantalla principal:
 | Cabecera | Icono, nombre de hasta dos líneas y flecha. «Operativa» y «Remunerado» abrevian los nombres predeterminados salvo coincidencia con otro bolsillo. El editor y la etiqueta accesible conservan el nombre completo. |
 | Tonos | El operativo usa `primary` y `onPrimary`, el personal `surface` y `onSurface`. Los negativos usan `errorContainer` y `onErrorContainer`. |
 | Saldo y pie | Saldo tabular adaptado al importe. Tasa en modo avanzado y referencia enmascarada cuando corresponde. |
-| Carrusel | `List` horizontal con tarjeta final «Nuevo bolsillo». |
+| Carrusel | `List` horizontal solo con bolsillos activos. «Nuevo bolsillo» permanece visible en la cabecera y «Transferencia» aparece desde dos bolsillos activos. |
 | QR | `PocketQrSection.tsx`: thumb 160 y ampliado 260, fondo literal **`#fff`** con `radii.lg` y padding `md`/`lg`, en ambos temas |
 
 ### Excepciones y deuda
 
 - **EXCEPCIÓN necesaria (declarada):** el fondo `#fff` del QR es hex hardcodeado en claro y oscuro. Un QR sobre fondo de tema se lavaría y las apps bancarias no lo leerían; por eso el blanco va literal. No extender el literal a otras superficies.
-- **DEUDA vs regla tabular (DS anterior §3 —hoy 01 §5—: porcentajes sin tabular):** `RatePill` aplica `tabularBold` si `label.includes('%')` — la tasa se tabula por contener aquí un porcentaje, contra la norma. El síntoma se repite en la tarjeta «Nuevo bolsillo» (el `+` va en `headlineLg` tabularBold). Registrar, no imitar.
+- En Simple, crear un bolsillo solo requiere nombre. Cuenta, QR y tasa aparecen al pedirlos o al editar datos existentes. La cuenta operativa no ofrece intereses.
+
+### Plan y Plata
+
+Plan destaca el saldo estimado con fecha y periodo. Los dos próximos movimientos omiten rendimientos diarios, vencidos, pagos hechos y omitidos. Deudas y metas conservan su acceso inicial. Colchón, Mi moto y Prestaciones salen de «Más herramientas» al configurarse.
+
+Plata muestra los pendientes antes de los ingresos y gastos. Sin pendientes, agrupa la captura al final. Los filtros requieren ambos tipos de movimiento. Los límites del mes muestran el gasto y priorizan cualquier categoría excedida. Sin límites, queda una entrada para crearlos.
 
 ## 9. Calendario y pickers de movimiento
 
@@ -354,13 +360,13 @@ En `ProjectionChart`, cada día se anuncia una sola vez aunque varias zonas tác
 
 | Viz | Dónde | Técnica | Qué hay / qué falta |
 |---|---|---|---|
-| `ProjectionChart` | Plan, Resumen, WhatIf | `Canvas` (TGFX): línea real `primary` 2.5 round, línea simulada `outline` punteada [5,4], área con **`LinearGradient` vertical** `primary29 → primary00`, grid 25/50/75 % `outlineVariant` 0.7, línea cero `error` punteada [2,4] rotulada «$0» (10 px), línea de piso `warning` 1.5 punteada [4,4] rotulada «Piso $X» compacto. Altura default 196 | **Ejes:** etiquetas X de fechas (4 si la ventana <180 días, 5 si no) y anotaciones $0/Piso; **sin etiquetas Y numéricas**. **Leyenda:** ninguna formal (real vs simulada se distingue por trazo discontinuo y color). **Scrub:** sí existe y es completo — pan para arrastrar + 16 tiras táctiles, guía vertical y puntos (vistas overlay, no Canvas), readout por callback `onScrubChange` que pinta el caller (fecha/total/simulated). **Zoom de horizonte:** interpola ventana de días y rango Y con rAF (duración `motion.surfaceEnter`, frame 0 aplicado en layout antes del paint, etiquetas X en bloques de 10 días durante el zoom) |
+| `ProjectionChart` | Plan, Resumen, WhatIf | `Canvas` (TGFX): línea real `primary` 2.5 round, línea simulada `outline` punteada [5,4], área con **`LinearGradient` vertical** `primary29 → primary00`, grid 25/50/75 % `outlineVariant` 0.7, línea cero `error` punteada [2,4] rotulada «$0» (10 px), línea de piso `warning` 1.5 punteada [4,4] rotulada «Colchón $X» compacto. Altura default 196 | **Ejes:** etiquetas X de fechas (4 si la ventana <180 días, 5 si no) y anotaciones $0/Colchón; **sin etiquetas Y numéricas**. **Leyenda:** ninguna formal (real vs simulada se distingue por trazo discontinuo y color). **Scrub:** sí existe y es completo — pan para arrastrar + 16 tiras táctiles, guía vertical y puntos (vistas overlay, no Canvas), readout por callback `onScrubChange` que pinta el caller (fecha/total/simulated). **Zoom de horizonte:** interpola ventana de días y rango Y con rAF (duración `motion.surfaceEnter`, frame 0 aplicado en layout antes del paint, etiquetas X en bloques de 10 días durante el zoom) |
 | `HeroChartBackground` | Hoy | Franja bajo el monto diario. El trazo usa el tono del estado y relleno degradado. El último punto incluye el día del próximo cobro. |
 | Barras Mi moto | §4 | Doce meses, altura proporcional hasta 128 | Selección por barra o por campo de mes y resumen en texto |
 | Split bar de deuda | Detalle/lista de deudas (`RepaymentSplitBar.tsx`) | Fila `View` h6 full: capital `primary`, interés `tertiary` (`error` si la cuota no cubre interés), track `surfaceContainerHigh` `radii.full` | **Estática a propósito**: el comentario registra que antes cada barra corría su propio bucle rAF+setState y se quitó. Precedente anti-rAF a seguir |
 | `ChatBarChart` (asistente) | Tendencia en chat | Barras `View` (sin Canvas dentro del `List`, §1), alto default 132, mín 3 / cero 2, gap 2, `radii.sm`, etiqueta de mes abajo y label accesible por mes | Sin ejes |
 | `ProjectionSparkline` (asistente) | Proyección en chat | Barras `View` nativas sin gestos ni Canvas, alto ≥48 | Resumen accesible en texto (primero/último/mínimo con montos y fechas) |
-| `ProgressBar` | Metas, presupuestos, Hoy, Plan, detalle de deuda, onboarding | Primitiva fina en 02 (default alto 6, tonos primary/warning/error, track `outlineVariant`) | Es una barra de progreso, no un gráfico de datos; en onboarding se usa con alto 4 (§12) |
+| `ProgressBar` | Metas, presupuestos, Hoy, Plan, detalle de deuda, onboarding | Primitiva fina en 02 (default alto 6, tonos primary/warning/error, track `outlineVariant`) | El inicio guiado usa el alto predeterminado (§12). |
 
 ### Excepciones y deuda
 
@@ -391,21 +397,19 @@ En `ProjectionChart`, cada día se anuncia una sola vez aunque varias zonas tác
 - **DEUDA de mecanismo:** el pager manual (pan + horneado de offset) existe solo porque NitroUI carece de scroll horizontal con snap. No es un patrón a copiar para otros carruseles (bolsillos usa `List` horizontal nativo, §8).
 - **DEUDA menor:** dampings de spring dispersos (0.82/0.85/0.9) sin token. Documentados en motion.md; unificarlos es trabajo de motion, no de esta feature.
 
-## 12. Onboarding wizard
+## 12. Inicio guiado y llegada a Hoy
 
-> Patrón no contemplado antes. `src/screens/onboarding/OnboardingScreen.tsx`, 4 pasos.
+`src/screens/onboarding/OnboardingScreen.tsx` conserva el borrador durante los dos pasos. El editor mensual es una subvista del segundo paso.
 
-### Anatomía
-
-| Pieza | Forma verificada |
+| Pieza | Comportamiento |
 |---|---|
-| Cabecera | Primeros pasos, progreso, paso actual, opción de saltar y pregunta principal sobre una misma superficie tonal. |
-| Paso 0 · Tus ingresos | `SegmentedControl` de frecuencia (Mensual/Quincenal) y de día de pago, `TextField` numéricos si el día es personalizado, dos `MoneyInput` (saldo actual y salario) con hints |
-| Paso 1 · Tus pagos fijos | Filas de gastos con día, interruptor y campo de monto al activar. |
-| Paso 2 · Tus deudas | Interruptor y campos de nombre, saldo y cuota. |
-| Paso 3 · Tu primera meta | Interruptor, nombre, monto y resumen. |
-| Cierre | Errores junto al campo. «Siguiente» valida el paso y «Empezar» revisa el conjunto antes de `completeOnboarding`. «Saltar por ahora» llama a `dismissOnboarding` tras confirmar el descarte si corresponde. |
+| Cabecera | Progreso, paso y pregunta principal. «Saltar por ahora» en el primer paso respeta la confirmación de descarte. |
+| Paso 1 · Saldo e ingresos | El saldo admite cero explícito. Frecuencia quincenal o mensual con días editables y salario opcional. Variable omite salario y calendario. |
+| Paso 2 · Pagos mensuales | Lista editable con importe y día. Las sugerencias solo aparecen al principio. El editor permite elegir nombre, monto y día, modificar o quitar el pago. |
+| Cierre | «Ver Hoy» llama a `completeOnboarding`. Se puede terminar sin pagos. Deudas y metas se configuran desde Plan. |
 
-### Excepciones y deuda
+Una `StepPage` por vista. La pantalla conserva los campos al volver, reinicia el desplazamiento al cambiar de paso y coloca el pie dentro del scroll en pantallas bajas.
 
-- Las cuatro páginas se mantienen montadas con `StepPage`. El pie fijo permite volver desde el segundo paso.
+En Hoy, `SpendingHero` presenta saldo si falta la fecha, disponible si el ciclo es conocido o faltante si hay déficit. Solo las deducciones con importe se muestran en el desglose. El saldo y la fecha llevan a sus editores.
+
+El ingreso previsto hoy se confirma desde la agenda. La actividad sigue la fecha efectiva y la agenda la fecha prevista. Las metas aparecen cuando están activas.

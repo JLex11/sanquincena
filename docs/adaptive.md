@@ -9,7 +9,8 @@ Línea base en MobileDev API 35 a 720 × 1600, densidad 280. Hoy en ambos temas,
 | LineaTemporalHome, MovimientoDetalle, DeudasHome, DeudaDetalle, PorCobrarDeudor, MovimientosHome, ReglaDetalle | Seleccionar, filtrar, girar y volver conservando origen y selección, también desde Hoy y enlaces |
 | Asistente, HistorialAsistenteSheet | Historial y conversación, girar al escribir y durante generación |
 | PerfilConfig, Prestaciones, HistorialSalarialSheet, PrestacionDetalleSheet | Secciones, detalle y configuración, verificar regreso y selección |
-| Onboarding | Flujo limitado en ancho, conservar paso y campos |
+| Onboarding | Dos pasos y editor mensual. Girar con teclado abierto. Conservar saldo explícito de $0, días personalizados y pagos al volver. Comprobar ingreso variable sin calendario. |
+| EjemploSheet | Cambiar el almuerzo con el teclado abierto, girar y salir sin modificar el saldo personal |
 | BandejaSheet, AnalizarMensajeSheet, Comprobantes, EscanearComprobante, ComprobanteReview, ComprobanteReviewSheet, SharedImageDestinationSheet | Lista, previsualización y revisión, girar durante OCR o recepción sin duplicar |
 | VehicleDocumentCaptureSheet, VehicleDocumentViewerSheet | Previsualización, captura y cierre accesibles en ambos giros |
 | WhatIfSheet, CreditSimulatorSheet, SimularAbonoSheet, DeudaPlanSheet, PlanPrimaSheet, SalarioNetoSheet, VacacionesSheet, LiquidacionSheet, HorasExtraSheet | Entradas y resultados, cambiar valor y girar conservando cálculo |
