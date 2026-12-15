@@ -35,7 +35,7 @@ export const DEBT_CARD_BACKDROP_IMAGES: Record<DebtColorPreset, ImageLoader> = {
 export const DEBT_CARD_STATUS_LABELS: Record<DebtCardStatus, string> = {
   activa: 'Activa',
   saldada: 'Saldada',
-  no_amortiza: 'No amortiza',
+  no_amortiza: 'Cuota baja',
 }
 
 /** Appends a hex alpha suffix to a #RRGGBB color; other formats pass through. */

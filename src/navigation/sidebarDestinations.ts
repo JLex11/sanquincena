@@ -82,7 +82,7 @@ const planning: readonly SidebarDestination[] = [
   },
   {
     id: 'debts',
-    label: 'Deudas y por cobrar',
+    label: 'Deudas y cobros',
     icon: 'debts',
     target: { kind: 'nested', tab: 'PlanTab', screen: 'DeudasHome' },
     activeRoute: 'DeudasHome',

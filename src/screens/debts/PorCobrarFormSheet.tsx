@@ -7,7 +7,6 @@ import {
   Button,
   Card,
   type FieldQuickAction,
-  FormChapter,
   isValidISODateInput,
   SheetBackButton,
   SheetFormLayout,
@@ -16,6 +15,7 @@ import {
 } from '../../components/ui'
 import { FormRow } from '../../components/ui/FormRow'
 import { addDaysISO, formatCOP } from '../../domain/format'
+import { OPERATING_POCKET_ID, pocketName } from '../../domain/pockets'
 import type {
   RootStackParamList,
   ScreenRouteProp,
@@ -41,6 +41,7 @@ type Context = 'form' | 'calendar' | 'delete'
 
 export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProps) {
   const state = useFinancialState()
+  const account = pocketName(state, OPERATING_POCKET_ID)
   const todayISO = useTodayISO()
   const { upsertReceivable, deleteReceivable } = useFinancialActions()
   const { colors, spacing, typography } = useTheme()
@@ -157,10 +158,10 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
     context === 'calendar'
       ? 'Elegir fecha'
       : context === 'delete'
-        ? 'Eliminar por cobrar'
+        ? 'Eliminar cobro'
         : existing
-          ? 'Editar por cobrar'
-          : 'Nuevo por cobrar'
+          ? 'Editar cobro'
+          : 'Me deben'
 
   return (
     <SheetFormLayout
@@ -171,16 +172,12 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
       recovery={context === 'form' && recovery}
       footer={
         context === 'form' ? (
-          <Button
-            title={existing ? 'Guardar cambios' : 'Guardar por cobrar'}
-            fullWidth
-            onPress={save}
-          />
+          <Button title={existing ? 'Guardar cambios' : 'Guardar'} fullWidth onPress={save} />
         ) : null
       }
       leftAction={
         context === 'form' ? undefined : (
-          <SheetBackButton label="Volver a la cuenta por cobrar" onPress={returnToForm} />
+          <SheetBackButton label="Volver al cobro" onPress={returnToForm} />
         )
       }
     >
@@ -206,18 +203,18 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
                 lineHeight={typography.bodyMd.lineHeight}
               >
                 Al crear «{existing.title}» se descontaron{' '}
-                {formatCOP(existing.disbursementDebit ?? 0)} de tu Cuenta operativa. ¿Qué quieres
-                hacer con ese monto?
+                {formatCOP(existing.disbursementDebit ?? 0)} de {account}. ¿Qué quieres hacer con
+                ese monto?
               </Text>
               <CollectionChoice
                 title="Devolver al saldo"
-                detail={`Sumar ${formatCOP(existing.disbursementDebit ?? 0)} a la cuenta operativa.`}
+                detail={`Sumar ${formatCOP(existing.disbursementDebit ?? 0)} a ${account}.`}
                 selected={reverseOnDelete}
                 onPress={() => setReverseOnDelete(true)}
               />
               <CollectionChoice
                 title="Mantener descontado"
-                detail="Eliminar sin devolver dinero a la cuenta operativa."
+                detail={`Eliminar sin cambiar el saldo de ${account}.`}
                 selected={!reverseOnDelete}
                 onPress={() => setReverseOnDelete(false)}
               />
@@ -229,12 +226,12 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
               fontWeight={typography.bodyMd.fontWeight}
               lineHeight={typography.bodyMd.lineHeight}
             >
-              ¿Eliminar «{existing.title}»? Se quitará de tus cuentas por cobrar. Los movimientos ya
-              registrados se conservan.
+              ¿Eliminar «{existing.title}» de «Me deben»? Los movimientos ya registrados se
+              conservan.
             </Text>
           )}
           <Button
-            title="Eliminar por cobrar"
+            title="Eliminar cobro"
             fullWidth
             style={{ background: colors.error }}
             onPress={() => {
@@ -246,11 +243,10 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
               else navigation.goBack()
             }}
           />
-          <Button title="Conservar cuenta" variant="ghost" fullWidth onPress={returnToForm} />
+          <Button title="Conservar cobro" variant="ghost" fullWidth onPress={returnToForm} />
         </>
       ) : (
         <>
-          <FormChapter title="¿A quién?" />
           <FormRow
             first={
               <>
@@ -289,21 +285,19 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
             }
             second={
               <TextField
-                label="Concepto (opcional)"
+                label="¿Por qué? (opcional)"
                 accessibilityLabel="Concepto del cobro, opcional"
                 value={title}
-                placeholder="Ej. Cena compartida"
-                hint={`Si lo dejas vacío, usaremos «Préstamo a ${debtor.trim() || 'nombre'}».`}
+                placeholder={debtor.trim() ? `Préstamo a ${debtor.trim()}` : 'Ej. Cena compartida'}
                 onChangeText={setTitle}
               />
             }
           />
-          <FormChapter title="Monto y fecha" />
           <FormRow
             minimum={288}
             first={
               <MoneyInput
-                label="Monto *"
+                label="¿Cuánto te debe? *"
                 ref={amountRef}
                 accessibilityIdentifier="movement-amount"
                 value={amount}
@@ -316,7 +310,7 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
             }
             second={
               <MovementDateField
-                label="Fecha estimada *"
+                label="¿Cuándo te paga? *"
                 value={date}
                 error={errors.expectedDateISO}
                 actions={dateActions}
@@ -332,7 +326,7 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
           />
           {existing ? (
             <Button
-              title="Eliminar por cobrar"
+              title="Eliminar cobro"
               variant="destructiveGhost"
               layout={{ alignSelf: 'flex-start', paddingHorizontal: 0 }}
               leftIcon={
@@ -351,7 +345,7 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
           ) : (
             <Card variant="low" padding={spacing.md} layout={{ gap: spacing.xs }}>
               <ToggleSwitch
-                label="Descontar de Cuenta operativa"
+                label="Descontar de mi saldo hoy"
                 value={deductFromBalance}
                 onValueChange={setDeductFromBalance}
               />
@@ -362,8 +356,10 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
                 lineHeight={typography.bodySm.lineHeight}
               >
                 {deductFromBalance
-                  ? `Hoy salen ${formatCOP(amount)} de tu saldo y volverán al cobrar.`
-                  : 'No mueve tu saldo actual; entra a la proyección en la fecha estimada.'}
+                  ? amount > 0
+                    ? `Se restarán ${formatCOP(amount)} de ${account}. Desactívalo si ya descontaste ese dinero.`
+                    : 'Desactívalo si ya descontaste ese dinero.'
+                  : 'Tu saldo cambiará cuando registres el cobro.'}
               </Text>
             </Card>
           )}

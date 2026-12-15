@@ -71,9 +71,9 @@ export function PorCobrarCuentaSheet() {
 
   if (!receivable) {
     return (
-      <SheetFormLayout title="Cuenta por cobrar" onClose={close}>
+      <SheetFormLayout title="Me deben" onClose={close}>
         <Text {...typography.bodyMd} color={colors.onSurfaceVariant}>
-          Esta cuenta ya no está disponible.
+          Este cobro ya no está disponible.
         </Text>
         <Button title="Cerrar" onPress={close} />
       </SheetFormLayout>
@@ -147,7 +147,7 @@ export function PorCobrarCuentaSheet() {
 
   const editButton = (
     <Button
-      title="Editar cuenta"
+      title="Editar cobro"
       variant="ghost"
       fullWidth
       accessibilityLabel={`Editar ${receivable.title}`}
@@ -256,7 +256,7 @@ export function PorCobrarCuentaSheet() {
         </Text>
         {entries.length === 0 ? (
           <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
-            Aún no hay abonos registrados para esta cuenta.
+            Aún no hay abonos registrados.
           </Text>
         ) : (
           entries.map((entry) => (

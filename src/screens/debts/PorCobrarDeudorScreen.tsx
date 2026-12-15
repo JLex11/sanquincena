@@ -137,7 +137,7 @@ const HeroBlock = memo(function HeroBlock({
     fontSize * (typography.displayLg.lineHeight / typography.displayLg.fontSize),
   )
   const pendingCountLabel =
-    data.pendingCount === 1 ? '1 cuenta pendiente' : `${data.pendingCount} cuentas pendientes`
+    data.pendingCount === 1 ? '1 cobro pendiente' : `${data.pendingCount} cobros pendientes`
   const collectLabel =
     data.pendingCount === 1
       ? `Registrar cobro de 1 cuenta de ${data.debtor}`
@@ -158,7 +158,7 @@ const HeroBlock = memo(function HeroBlock({
         textAlign="center"
         layout={{ alignSelf: 'stretch' }}
       >
-        {data.hasPending ? `${data.debtor} te debe` : 'Ya te pagó todo'}
+        {data.hasPending ? `${data.debtor} te debe` : `${data.debtor} te pagó`}
       </Text>
       <Text
         {...typography.displayLg}
@@ -212,29 +212,33 @@ const HeroBlock = memo(function HeroBlock({
           </Text>
         )}
       </View>
-      <Text {...typography.bodySm} color={colors.onSurfaceVariant} textAlign="center">
-        {data.caption}
-      </Text>
-      <Button
-        variant="ghost"
-        title="Ver sus cuentas"
-        accessibilityLabel={`Ver cuentas por cobrar de ${data.debtor}`}
-        rightIcon={
-          <Icon
-            name="arrowRight"
-            resizeMode="contain"
-            layout={{ width: 16, height: 16 }}
-            style={{ tintColor: colors.primary }}
-          />
-        }
-        onPress={onSeeAccounts}
-        layout={{ alignSelf: 'center' }}
-      />
+      {data.caption ? (
+        <Text {...typography.bodySm} color={colors.onSurfaceVariant} textAlign="center">
+          {data.caption}
+        </Text>
+      ) : null}
+      {data.pendingCount > 1 ? (
+        <Button
+          variant="ghost"
+          title="Ver pendientes"
+          accessibilityLabel={`Ver lo que me debe ${data.debtor}`}
+          rightIcon={
+            <Icon
+              name="arrowRight"
+              resizeMode="contain"
+              layout={{ width: 16, height: 16 }}
+              style={{ tintColor: colors.primary }}
+            />
+          }
+          onPress={onSeeAccounts}
+          layout={{ alignSelf: 'center' }}
+        />
+      ) : null}
       <Button
         size="lg"
         fullWidth
-        title={data.hasPending ? 'Registrar cobro' : `+ Nueva cuenta para ${data.debtor}`}
-        accessibilityLabel={data.hasPending ? collectLabel : `Nueva cuenta para ${data.debtor}`}
+        title={data.hasPending ? 'Registrar cobro' : 'Anotar otra deuda'}
+        accessibilityLabel={data.hasPending ? collectLabel : `Anotar lo que me debe ${data.debtor}`}
         onPress={data.hasPending ? onCollect : onNewAccount}
         layout={{ minHeight: 52 }}
       />
@@ -284,11 +288,9 @@ function AssistantRow({ debtor, onPress }: { debtor: string; onPress: () => void
 const SurfaceTopBlock = memo(function SurfaceTopBlock({
   data,
   onDismissNotice,
-  onAskAssistant,
 }: {
   data: SurfaceTopItemData
   onDismissNotice: () => void
-  onAskAssistant: () => void
 }) {
   const { colors, spacing, radii, typography } = useTheme()
   return (
@@ -351,7 +353,6 @@ const SurfaceTopBlock = memo(function SurfaceTopBlock({
             />
           </View>
         ) : null}
-        <AssistantRow debtor={data.debtor} onPress={onAskAssistant} />
       </View>
     </View>
   )
@@ -519,13 +520,10 @@ const AccountsSection = memo(function AccountsSection({
   onNewAccount: () => void
   onOpenAccount: (receivableId: string) => void
 }) {
-  const { colors, spacing, typography } = useTheme()
+  const { colors, typography } = useTheme()
   const count = data.pendingReceivables.length
   return (
-    <View
-      layout={{ paddingHorizontal: data.inset, paddingTop: spacing.xl }}
-      style={{ background: colors.canvas }}
-    >
+    <View layout={{ paddingHorizontal: data.inset }} style={{ background: colors.canvas }}>
       <View
         layout={{
           flexDirection: 'row',
@@ -535,37 +533,27 @@ const AccountsSection = memo(function AccountsSection({
         }}
       >
         <Text {...typography.headlineLg} color={colors.onSurface}>
-          Cuentas por cobrar
+          Pendientes
         </Text>
         <Button
           variant="ghost"
           size="sm"
           title="+ Nueva"
-          accessibilityLabel={`Nueva cuenta para ${data.debtor}`}
+          accessibilityLabel={`Anotar lo que me debe ${data.debtor}`}
           onPress={onNewAccount}
         />
       </View>
-      {count === 0 ? (
-        <Text
-          {...typography.bodyMd}
-          color={colors.onSurfaceVariant}
-          layout={{ paddingVertical: spacing.sm }}
-        >
-          Sin cuentas pendientes.
-        </Text>
-      ) : (
-        <View>
-          {data.pendingReceivables.map((receivable, index) => (
-            <ReceivableAccountRow
-              key={receivable.id}
-              receivable={receivable}
-              todayISO={data.todayISO}
-              isLast={index === count - 1}
-              onPress={onOpenAccount}
-            />
-          ))}
-        </View>
-      )}
+      <View>
+        {data.pendingReceivables.map((receivable, index) => (
+          <ReceivableAccountRow
+            key={receivable.id}
+            receivable={receivable}
+            todayISO={data.todayISO}
+            isLast={index === count - 1}
+            onPress={onOpenAccount}
+          />
+        ))}
+      </View>
     </View>
   )
 })
@@ -589,37 +577,27 @@ const CollectedSection = memo(function CollectedSection({
           Cobrado
         </Text>
       </View>
-      {count === 0 ? (
-        <Text
-          {...typography.bodyMd}
-          color={colors.onSurfaceVariant}
-          layout={{ paddingVertical: spacing.sm }}
-        >
-          Aún no hay cuentas cobradas.
-        </Text>
-      ) : (
-        <View>
-          {data.collectedReceivables.map((receivable, index) => (
-            <ReceivableAccountRow
-              key={receivable.id}
-              receivable={receivable}
-              todayISO={data.todayISO}
-              isLast={index === count - 1}
-              onPress={onOpenAccount}
-            />
-          ))}
-        </View>
-      )}
+      <View>
+        {data.collectedReceivables.map((receivable, index) => (
+          <ReceivableAccountRow
+            key={receivable.id}
+            receivable={receivable}
+            todayISO={data.todayISO}
+            isLast={index === count - 1}
+            onPress={onOpenAccount}
+          />
+        ))}
+      </View>
     </View>
   )
 })
 
 const FooterBlock = memo(function FooterBlock({
   data,
-  onNewAccount,
+  onAskAssistant,
 }: {
   data: FooterItemData
-  onNewAccount: () => void
+  onAskAssistant: () => void
 }) {
   const { colors, spacing } = useTheme()
   return (
@@ -631,22 +609,7 @@ const FooterBlock = memo(function FooterBlock({
       }}
       style={{ background: colors.canvas }}
     >
-      <Button
-        variant="ghost"
-        size="lg"
-        fullWidth
-        title={`Nueva cuenta para ${data.debtor}`}
-        accessibilityLabel={`Nueva cuenta para ${data.debtor}`}
-        leftIcon={
-          <Icon
-            name="plus"
-            resizeMode="contain"
-            layout={{ width: 18, height: 18 }}
-            style={{ tintColor: colors.primary }}
-          />
-        }
-        onPress={onNewAccount}
-      />
+      <AssistantRow debtor={data.debtor} onPress={onAskAssistant} />
     </View>
   )
 })
@@ -671,8 +634,8 @@ function EmptyDebtorView({
         }}
       >
         <EmptyStateCard
-          title="Sin cuentas por cobrar"
-          description="Estas cuentas ya no están disponibles."
+          title="Sin cobros registrados"
+          description="Estos cobros ya no están disponibles."
           primaryAction={{
             label: 'Volver',
             onPress: () => navigation.goBack(),
@@ -680,7 +643,7 @@ function EmptyDebtorView({
         />
       </View>
       <FloatingHeader
-        title="Por cobrar"
+        title="Me deben"
         showSidebarButton={false}
         leftContent={
           <SheetBackButton label="Volver a Me deben" onPress={() => navigation.goBack()} />
@@ -792,10 +755,6 @@ function DebtorDetail({
   const listItems = useMemo<ListItem<PorCobrarListTypes>[]>(() => {
     const hasPending = group.pendingReceivables.length > 0
     const pendingCount = group.pendingReceivables.length
-    const totalOriginal = group.receivables.reduce(
-      (sum, receivable) => sum + Math.max(0, receivable.amount),
-      0,
-    )
     const pendingOriginal = group.pendingReceivables.reduce(
       (sum, receivable) => sum + Math.max(0, receivable.amount),
       0,
@@ -804,10 +763,11 @@ function DebtorDetail({
       (sum, receivable) => sum + receivableCollectedAmount(receivable),
       0,
     )
-    const caption = hasPending
-      ? `Ya abonó ${formatCOP(pendingCollected)} de ${formatCOP(pendingOriginal)} entre las cuentas abiertas`
-      : `Ya abonó ${formatCOP(group.collectedTotal)} de ${formatCOP(totalOriginal)} entre las cuentas abiertas`
-    return [
+    const caption =
+      pendingCollected > 0
+        ? `Ya pagó ${formatCOP(pendingCollected)} de ${formatCOP(pendingOriginal)}`
+        : ''
+    const items: ListItem<PorCobrarListTypes>[] = [
       {
         key: 'hero',
         type: 'hero',
@@ -866,6 +826,11 @@ function DebtorDetail({
         },
       },
     ]
+    return items.filter((item) =>
+      item.type === 'accounts'
+        ? hasPending
+        : item.type !== 'collected' || group.collectedReceivables.length > 0,
+    )
   }, [group, notice, todayISO, heroBottom, bottom, surfaceInset, radius, anchor])
 
   const listContentPadding = useMemo(() => ({ top }), [top])
@@ -892,11 +857,7 @@ function DebtorDetail({
         />
       ),
       surfaceTop: ({ item }) => (
-        <SurfaceTopBlock
-          data={item.data}
-          onDismissNotice={dismissReceivableNotice}
-          onAskAssistant={askAssistant}
-        />
+        <SurfaceTopBlock data={item.data} onDismissNotice={dismissReceivableNotice} />
       ),
       accounts: ({ item }) => (
         <AccountsSection
@@ -906,7 +867,7 @@ function DebtorDetail({
         />
       ),
       collected: ({ item }) => <CollectedSection data={item.data} onOpenAccount={openAccount} />,
-      footer: ({ item }) => <FooterBlock data={item.data} onNewAccount={openNewAccount} />,
+      footer: ({ item }) => <FooterBlock data={item.data} onAskAssistant={askAssistant} />,
     }),
     [seeAccounts, collectHeader, openNewAccount, askAssistant, openAccount],
   )
@@ -915,8 +876,10 @@ function DebtorDetail({
     (Pick<ListItem<PorCobrarListTypes>, 'type' | 'key'> & { alignment?: number }) | undefined
   >(
     () =>
-      anchor ? { type: anchor.type, key: anchor.type, alignment: anchor.alignment } : undefined,
-    [anchor],
+      anchor && (anchor.type !== 'accounts' || group.pendingReceivables.length > 0)
+        ? { type: anchor.type, key: anchor.type, alignment: anchor.alignment }
+        : undefined,
+    [anchor, group.pendingReceivables.length],
   )
 
   return (
@@ -933,7 +896,7 @@ function DebtorDetail({
         style={{ background: colors.primaryContainer }}
       />
       <FloatingHeader
-        title="Por cobrar"
+        title="Me deben"
         scroll={header}
         showSidebarButton={false}
         leftContent={

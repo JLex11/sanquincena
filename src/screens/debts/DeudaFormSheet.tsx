@@ -16,6 +16,7 @@ import { PlanAmount, PlanLine } from '../../components/ui/PlanSummary'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import { generateDebtSchedule } from '../../domain/amortization'
+import { activeCardPlans, planMonthlyRate } from '../../domain/cardBilling'
 import {
   DEBT_CARD_PRESETS,
   type DebtCardPreset,
@@ -30,10 +31,16 @@ import type {
   ScreenRouteProp,
   StackNavigationProp,
 } from '../../navigation/types'
-import { useFinancialActions, useFinancialState, useTodayISO } from '../../state/financialSelectors'
+import {
+  useExperience,
+  useFinancialActions,
+  useFinancialState,
+  useTodayISO,
+} from '../../state/financialSelectors'
 import { hairlineBorderLayout, hairlineBorderStyle, useTheme } from '../../theme/tokens'
 import { useSheetDraft } from '../useSheetDraft'
 import { DebtCard } from './DebtCard'
+import { cardStrategyForSave, debtFormDays, debtFormRate, ratePercentText } from './debtFormTerms'
 
 export interface DeudaFormSheetProps {
   navigation: StackNavigationProp<RootStackParamList, 'DeudaFormSheet'>
@@ -104,7 +111,9 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
   )
 
   const [name, setName] = useState<string>(() => existing?.name ?? prefill?.name ?? '')
-  const [kind, setKind] = useState<DebtKind>(() => existing?.kind ?? 'credit_card')
+  const advanced = useExperience() === 'advanced'
+  const [optionsOpen, setOptionsOpen] = useState(false)
+  const [kind, setKind] = useState<DebtKind>(() => existing?.kind ?? 'loan')
   const [colorPresetId, setColorPresetId] = useState<DebtColorPreset>(() => {
     if (existing) {
       const existingIndex = state.debts.findIndex((d) => d.id === existing.id)
@@ -120,14 +129,13 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
   const [monthlyPayment, setMonthlyPayment] = useState<number>(
     () => existing?.monthlyPayment ?? prefill?.monthlyPayment ?? 0,
   )
-  const [annualRateText, setAnnualRateText] = useState<string>(() =>
-    existing ? Number((existing.annualRateEA * 100).toFixed(2)).toString() : '',
-  )
+  const originalRate = existing?.annualRateEA ?? prefill?.annualRateEA
+  const [annualRateText, setAnnualRateText] = useState(() => ratePercentText(originalRate))
   const [cutoffDayText, setCutoffDayText] = useState<string>(() =>
-    existing ? String(existing.cutoffDay) : '15',
+    existing?.kind === 'credit_card' ? String(existing.cutoffDay) : '',
   )
   const [paymentDayText, setPaymentDayText] = useState<string>(() =>
-    existing ? String(existing.paymentDay) : '28',
+    existing ? String(existing.paymentDay) : '',
   )
   const [errors, setErrors] = useState<FormErrors>({})
   const { recovery, clearDraft } = useSheetDraft(
@@ -155,6 +163,9 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
       setAnnualRateText(saved.annualRateText)
       setCutoffDayText(saved.cutoffDayText)
       setPaymentDayText(saved.paymentDayText)
+      setOptionsOpen(
+        Boolean(saved.cardLast4Text || saved.annualRateText || saved.paymentStrategy !== 'fixed'),
+      )
       setErrors({})
     },
   )
@@ -179,54 +190,68 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
     [],
   )
 
-  const parsedRateValue = useMemo(() => {
-    const val = Number.parseFloat(annualRateText.replace(',', '.'))
-    return annualRateText.trim() !== '' && Number.isFinite(val) && val >= 0 && val <= 1000
-      ? val
-      : null
-  }, [annualRateText])
+  const parsedRateValue = debtFormRate(annualRateText, originalRate)
+  const { cutoffDay, paymentDay } = debtFormDays(
+    kind,
+    paymentDayText,
+    cutoffDayText,
+    existing?.cutoffDay,
+  )
+  const showOptions = advanced || optionsOpen
 
   const requiresFixedPayment = kind === 'loan' || paymentStrategy === 'fixed'
 
   const schedulePreview = useMemo(() => {
-    if (balance <= 0 || parsedRateValue === null || (requiresFixedPayment && monthlyPayment <= 0)) {
+    if (
+      balance <= 0 ||
+      parsedRateValue === null ||
+      paymentDay === null ||
+      cutoffDay === null ||
+      (requiresFixedPayment && monthlyPayment <= 0)
+    )
       return null
-    }
-    const cutoff = Number.parseInt(cutoffDayText, 10)
-    const payment = Number.parseInt(paymentDayText, 10)
     const draft: Debt = {
       id: existing?.id ?? 'preview',
       name: name.trim() || 'Deuda',
       kind,
       balance,
       monthlyPayment,
-      annualRateEA: parsedRateValue / 100,
-      cutoffDay: Number.isInteger(cutoff) && cutoff >= 1 && cutoff <= 31 ? cutoff : 15,
-      paymentDay: Number.isInteger(payment) && payment >= 1 && payment <= 31 ? payment : 28,
+      annualRateEA: parsedRateValue,
+      cutoffDay,
+      paymentDay,
       active: true,
       extraPayments: existing?.extraPayments ?? [],
-      ...(kind === 'credit_card' ? { paymentStrategy } : {}),
+      ...(kind === 'credit_card'
+        ? {
+            paymentStrategy,
+            minimumTermMonths: existing?.minimumTermMonths,
+            currentStatementOverride: existing?.currentStatementOverride,
+          }
+        : {}),
       ...(kind === 'credit_card' && existing?.installmentPlans
         ? { installmentPlans: existing.installmentPlans }
         : {}),
     }
-    return generateDebtSchedule(draft, todayISO, 240)
+    return generateDebtSchedule(
+      draft,
+      existing ? (existing.scheduleStartDateISO ?? state.anchorDateISO) : todayISO,
+      240,
+    )
   }, [
     balance,
     monthlyPayment,
     parsedRateValue,
     requiresFixedPayment,
-    cutoffDayText,
-    paymentDayText,
+    cutoffDay,
+    paymentDay,
     existing,
     name,
     kind,
     paymentStrategy,
     todayISO,
+    state.anchorDateISO,
   ])
 
-  const cutoffDay = Number(cutoffDayText)
-  const paymentDay = Number(paymentDayText)
   function validate() {
     const nextErrors: FormErrors = {}
     if (!name.trim()) nextErrors.name = 'Escribe el nombre de esta deuda.'
@@ -238,22 +263,22 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
     if (requiresFixedPayment && (!Number.isFinite(monthlyPayment) || monthlyPayment <= 0)) {
       nextErrors.monthlyPayment = 'La cuota mensual debe ser mayor a $0.'
     }
-    if (parsedRateValue === null) nextErrors.annualRate = 'Ingresa una tasa entre 0 y 1000% E.A.'
-    if (!Number.isInteger(cutoffDay) || cutoffDay < 1 || cutoffDay > 31) {
+    if (parsedRateValue === null) nextErrors.annualRate = 'Ingresa un porcentaje entre 0 y 1.000.'
+    if (kind === 'credit_card' && cutoffDay === null) {
       nextErrors.cutoffDay = 'Día entre 1 y 31.'
     }
-    if (!Number.isInteger(paymentDay) || paymentDay < 1 || paymentDay > 31) {
+    if (paymentDay === null) {
       nextErrors.paymentDay = 'Día entre 1 y 31.'
     }
     const first = Object.keys(nextErrors)[0] as keyof FormErrors | undefined
     if (!first) return true
+    if (nextErrors.annualRate || nextErrors.cardLast4) setOptionsOpen(true)
     setErrors(nextErrors)
     requestAnimationFrame(() => refs[first].current?.focus())
     return false
   }
   const handleSave = () => {
-    if (!validate() || parsedRateValue === null) return
-    const parsedRate = parsedRateValue
+    if (!validate() || parsedRateValue === null || paymentDay === null || cutoffDay === null) return
     const trimmedName = name.trim()
     const trimmedLast4 = cardLast4Text.trim()
     upsertDebt({
@@ -262,11 +287,11 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
       kind,
       balance,
       monthlyPayment: requiresFixedPayment ? monthlyPayment : 0,
-      annualRateEA: parsedRate / 100,
+      annualRateEA: parsedRateValue,
       cutoffDay,
       paymentDay,
       colorPreset: colorPresetId,
-      ...(kind === 'credit_card' ? { paymentStrategy } : {}),
+      ...(kind === 'credit_card' ? cardStrategyForSave(paymentStrategy, existing) : {}),
       ...(kind === 'credit_card' && /^\d{4}$/.test(trimmedLast4)
         ? { cardLast4: trimmedLast4 }
         : {}),
@@ -275,19 +300,6 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
     navigation.goBack()
   }
 
-  const parsedPreviewCutoff = Number.parseInt(cutoffDayText, 10)
-  const previewCutoffDay =
-    Number.isInteger(parsedPreviewCutoff) && parsedPreviewCutoff >= 1 && parsedPreviewCutoff <= 31
-      ? parsedPreviewCutoff
-      : 15
-  const parsedPreviewPayment = Number.parseInt(paymentDayText, 10)
-  const previewPaymentDay =
-    Number.isInteger(parsedPreviewPayment) &&
-    parsedPreviewPayment >= 1 &&
-    parsedPreviewPayment <= 31
-      ? parsedPreviewPayment
-      : 28
-
   const firstMonthRow = schedulePreview?.rows[0]
   const preview = (
     <DebtCard
@@ -295,8 +307,8 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
       name={name.trim() || 'Deuda'}
       kind={kind}
       balance={balance}
-      cutoffDay={previewCutoffDay}
-      paymentDay={previewPaymentDay}
+      cutoffDay={cutoffDay ?? 0}
+      paymentDay={paymentDay ?? 0}
       status={
         existing && balance <= 0
           ? 'saldada'
@@ -311,7 +323,20 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
   const [editName, setEditName] = useState(!name)
   const [editRate, setEditRate] = useState(!annualRateText)
   const [editPayment, setEditPayment] = useState(!monthlyPayment)
-  const [editDays, setEditDays] = useState(!paymentDayText || !cutoffDayText)
+  const interestSummary =
+    parsedRateValue === null
+      ? 'Revisa la tasa'
+      : parsedRateValue === 0
+        ? existing && activeCardPlans(existing).some((plan) => planMonthlyRate(plan, 0) > 0)
+          ? 'Solo intereses de compras en cuotas'
+          : 'Cálculo sin intereses'
+        : `${annualRateText} % anual`
+  const cardMethod =
+    paymentStrategy === 'fixed'
+      ? 'Cuota fija'
+      : paymentStrategy === 'full_cycle'
+        ? 'Pago total'
+        : 'Mínimo estimado'
   return (
     <SheetFormLayout
       wide
@@ -327,68 +352,55 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
         />
       }
     >
-      <PlanAmount
-        label={requiresFixedPayment ? 'Cuota mensual' : 'Próxima cuota estimada'}
-        value={formatCOP(firstMonthRow?.payment ?? (requiresFixedPayment ? monthlyPayment : 0))}
-      />
+      {firstMonthRow &&
+      (!requiresFixedPayment || advanced || firstMonthRow.payment !== monthlyPayment) ? (
+        <PlanAmount label="Próxima cuota estimada" value={formatCOP(firstMonthRow.payment)} />
+      ) : null}
       <View layout={{ gap: spacing.md }}>
-        <SegmentedControl<DebtKind>
-          fullWidth
-          variant="inset"
-          options={[
-            { value: 'loan', label: 'Préstamo' },
-            { value: 'credit_card', label: 'Tarjeta' },
-          ]}
-          value={kind}
-          onChange={setKind}
-        />
+        {!existing?.installmentPlans?.length && !existing?.currentStatementOverride ? (
+          <SegmentedControl<DebtKind>
+            fullWidth
+            variant="inset"
+            options={[
+              { value: 'loan', label: 'Préstamo' },
+              { value: 'credit_card', label: 'Tarjeta' },
+            ]}
+            value={kind}
+            onChange={(value) => {
+              setKind(value)
+              setErrors({})
+            }}
+          />
+        ) : null}
         <FormRow
           gap={spacing.md}
           first={
-            <>
-              {!editName && !errors.name && name ? (
-                <PlanLine
-                  title={name}
-                  subtitle="Nombre de la deuda"
-                  icon={kind === 'credit_card' ? 'debts' : /moto/i.test(name) ? 'moto' : 'bank'}
-                  onPress={() => setEditName(true)}
-                />
-              ) : (
-                <TextField
-                  label="Nombre *"
-                  inputRef={refs.name}
-                  value={name}
-                  placeholder="Ej. Tarjeta Nu o Crédito libre"
-                  onChangeText={(nextText) => {
-                    setName(nextText)
-                    if (errors.name) {
-                      setErrors((prev) => ({ ...prev, name: undefined }))
-                    }
-                  }}
-                  error={errors.name}
-                />
-              )}
-              {kind === 'credit_card' ? (
-                <TextField
-                  label="Últimos 4 dígitos (opcional)"
-                  inputRef={refs.cardLast4}
-                  error={errors.cardLast4}
-                  value={cardLast4Text}
-                  keyboardType="numeric"
-                  placeholder="Ej. 1234"
-                  accessibilityLabel="Últimos 4 dígitos de la tarjeta"
-                  onBeforeTextChange={(edit) => edit.proposedText.replace(/[^\d]/g, '').slice(0, 4)}
-                  onChangeText={(value) => {
-                    setCardLast4Text(value)
-                    if (errors.cardLast4) setErrors((prev) => ({ ...prev, cardLast4: undefined }))
-                  }}
-                />
-              ) : null}
-            </>
+            !editName && !errors.name && name ? (
+              <PlanLine
+                title={name}
+                subtitle="Nombre de la deuda"
+                icon={kind === 'credit_card' ? 'debts' : /moto/i.test(name) ? 'moto' : 'bank'}
+                onPress={() => setEditName(true)}
+              />
+            ) : (
+              <TextField
+                label={kind === 'loan' ? '¿A quién le debes?' : 'Nombre de la tarjeta'}
+                inputRef={refs.name}
+                value={name}
+                placeholder={kind === 'loan' ? 'Ej. Banco o familiar' : 'Ej. Tarjeta Nu'}
+                onChangeText={(nextText) => {
+                  setName(nextText)
+                  if (errors.name) {
+                    setErrors((prev) => ({ ...prev, name: undefined }))
+                  }
+                }}
+                error={errors.name}
+              />
+            )
           }
           second={
             <MoneyInput
-              label="Saldo actual *"
+              label="¿Cuánto debes hoy?"
               ref={refs.balance}
               value={balance}
               initialEmptyIfZero={
@@ -405,35 +417,6 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
           }
         />
 
-        {kind === 'credit_card' ? (
-          <View layout={{ gap: spacing.xs }}>
-            <Text
-              color={colors.onSurface}
-              fontSize={typography.labelMd.fontSize}
-              lineHeight={typography.labelMd.lineHeight}
-              fontWeight={typography.labelMd.fontWeight}
-            >
-              Cálculo de cuota del saldo base
-            </Text>
-            <SegmentedControl<CardPaymentStrategy>
-              fullWidth
-              variant="inset"
-              options={[
-                { value: 'fixed', label: 'Cuota fija' },
-                { value: 'minimum_estimated', label: 'Mínimo est.' },
-                { value: 'full_cycle', label: 'Pago total' },
-              ]}
-              value={paymentStrategy}
-              onChange={(nextStrategy) => {
-                setPaymentStrategy(nextStrategy)
-                if (errors.monthlyPayment) {
-                  setErrors((prev) => ({ ...prev, monthlyPayment: undefined }))
-                }
-              }}
-            />
-          </View>
-        ) : null}
-
         <FormRow
           gap={spacing.md}
           first={
@@ -447,7 +430,12 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
                 />
               ) : (
                 <MoneyInput
-                  label={kind === 'credit_card' ? 'Cuota base mensual' : 'Cuota mensual'}
+                  label={
+                    kind === 'credit_card' && existing?.installmentPlans?.length
+                      ? 'Cuota sin compras a plazos'
+                      : 'Cuota mensual'
+                  }
+                  initialEmptyIfZero
                   ref={refs.monthlyPayment}
                   value={monthlyPayment}
                   onChangeValue={(value) => {
@@ -467,13 +455,93 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
                 lineHeight={typography.bodySm.lineHeight}
               >
                 {paymentStrategy === 'full_cycle'
-                  ? 'Se proyectará liquidar el saldo facturado completo en la próxima fecha de pago.'
-                  : 'Se proyectará un mínimo decreciente (~1/24 del saldo base + intereses) más las compras en cuotas.'}
+                  ? 'Pagarás el saldo facturado en la próxima fecha de pago.'
+                  : 'El pago mínimo es una estimación. Confírmalo en tu extracto.'}
               </Text>
             )
           }
           second={
-            !editRate && !errors.annualRate && annualRateText ? (
+            <View layout={{ gap: spacing.sm }}>
+              <TextField
+                label="Día de pago"
+                inputRef={refs.paymentDay}
+                value={paymentDayText}
+                keyboardType="numeric"
+                placeholder="Ej. 28"
+                accessibilityLabel="Día de pago, entre 1 y 31"
+                onBeforeTextChange={handleBeforeDayChange}
+                onChangeText={(value) => {
+                  setPaymentDayText(value)
+                  setErrors((prev) => ({ ...prev, paymentDay: undefined }))
+                }}
+                error={errors.paymentDay}
+              />
+              {kind === 'credit_card' ? (
+                <TextField
+                  label="Día de corte"
+                  inputRef={refs.cutoffDay}
+                  value={cutoffDayText}
+                  keyboardType="numeric"
+                  placeholder="Ej. 15"
+                  hint="En tu extracto, es el día en que cierra el periodo de compras."
+                  accessibilityLabel="Día de corte, entre 1 y 31"
+                  onBeforeTextChange={handleBeforeDayChange}
+                  onChangeText={(value) => {
+                    setCutoffDayText(value)
+                    setErrors((prev) => ({ ...prev, cutoffDay: undefined }))
+                  }}
+                  error={errors.cutoffDay}
+                />
+              ) : null}
+            </View>
+          }
+        />
+        {!advanced ? (
+          <PlanLine
+            icon="percent"
+            title={kind === 'credit_card' ? 'Intereses y forma de pago' : 'Intereses y opciones'}
+            subtitle={
+              showOptions
+                ? undefined
+                : kind === 'credit_card'
+                  ? `${cardMethod} · ${interestSummary}`
+                  : interestSummary
+            }
+            expanded={optionsOpen}
+            onPress={() => setOptionsOpen(!optionsOpen)}
+          />
+        ) : null}
+        {showOptions ? (
+          <>
+            {kind === 'credit_card' ? (
+              <View layout={{ gap: spacing.xs }}>
+                <Text
+                  color={colors.onSurface}
+                  fontSize={typography.labelMd.fontSize}
+                  lineHeight={typography.labelMd.lineHeight}
+                  fontWeight={typography.labelMd.fontWeight}
+                >
+                  ¿Cómo pagarás la tarjeta?
+                </Text>
+                <SegmentedControl<CardPaymentStrategy>
+                  fullWidth
+                  variant="inset"
+                  options={[
+                    { value: 'fixed', label: 'Cuota fija' },
+                    { value: 'minimum_estimated', label: 'Mínimo' },
+                    { value: 'full_cycle', label: 'Pago total' },
+                  ]}
+                  value={paymentStrategy}
+                  onChange={(nextStrategy) => {
+                    setPaymentStrategy(nextStrategy)
+                    if (errors.monthlyPayment) {
+                      setErrors((prev) => ({ ...prev, monthlyPayment: undefined }))
+                    }
+                  }}
+                />
+              </View>
+            ) : null}
+            {!editRate && !errors.annualRate && annualRateText ? (
               <PlanLine
                 title="Tasa efectiva anual"
                 value={`${annualRateText} %`}
@@ -482,12 +550,13 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
               />
             ) : (
               <TextField
-                label="Tasa efectiva anual *"
+                label="Tasa efectiva anual (opcional)"
                 inputRef={refs.annualRate}
                 value={annualRateText}
                 keyboardType="decimal"
                 placeholder="Ej. 26.8"
-                suffix="% E.A."
+                suffix="%"
+                hint="Usa la tasa E.A. del extracto. En blanco, el cálculo no incluye intereses."
                 accessibilityLabel="Tasa efectiva anual en porcentaje"
                 onBeforeTextChange={handleBeforeRateChange}
                 onChangeText={(nextText) => {
@@ -498,10 +567,29 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
                 }}
                 error={errors.annualRate}
               />
-            )
-          }
-        />
-        {schedulePreview && firstMonthRow ? (
+            )}
+            {kind === 'credit_card' ? (
+              <TextField
+                label="Últimos 4 dígitos (opcional)"
+                inputRef={refs.cardLast4}
+                error={errors.cardLast4}
+                value={cardLast4Text}
+                keyboardType="numeric"
+                placeholder="Ej. 1234"
+                accessibilityLabel="Últimos 4 dígitos de la tarjeta"
+                onBeforeTextChange={(edit) => edit.proposedText.replace(/[^\d]/g, '').slice(0, 4)}
+                onChangeText={(value) => {
+                  setCardLast4Text(value)
+                  if (errors.cardLast4) setErrors((prev) => ({ ...prev, cardLast4: undefined }))
+                }}
+              />
+            ) : null}
+          </>
+        ) : null}
+        {schedulePreview &&
+        firstMonthRow &&
+        (schedulePreview.negativeAmortization ||
+          (showOptions && (parsedRateValue || firstMonthRow.interest))) ? (
           <View
             layout={{ padding: spacing.md }}
             style={{
@@ -558,83 +646,35 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
                 lineHeight={typography.bodySm.lineHeight}
               >
                 {schedulePreview.negativeAmortization
-                  ? `El interés inicial es ${formatCOP(firstMonthRow.interest)}. Aumenta la cuota para abonar a capital.`
-                  : `Primer mes: ${formatCOP(firstMonthRow.principal)} a capital · ${formatCOP(firstMonthRow.interest)} de interés`}
+                  ? `Los intereses del primer mes son ${formatCOP(firstMonthRow.interest)}. Con esta cuota la deuda no baja.`
+                  : `El primer mes pagarías ${formatCOP(firstMonthRow.interest)} en intereses y reducirías tu deuda en ${formatCOP(firstMonthRow.principal)}.`}
               </Text>
             </View>
           </View>
         ) : null}
-        {!editDays && !errors.paymentDay && !errors.cutoffDay ? (
-          <PlanLine
-            icon="calendar"
-            title="Día de pago"
-            subtitle={`Corte el día ${cutoffDayText}`}
-            value={`Día ${paymentDayText}`}
-            onPress={() => setEditDays(true)}
-          />
-        ) : (
+        {showOptions ? (
           <>
-            <View layout={{ flexDirection: 'row', gap: spacing.md }}>
-              <TextField
-                label="Día de corte *"
-                inputRef={refs.cutoffDay}
-                value={cutoffDayText}
-                keyboardType="numeric"
-                placeholder="15"
-                accessibilityLabel="Día de corte, entre 1 y 31"
-                onBeforeTextChange={handleBeforeDayChange}
-                onChangeText={(value) => {
-                  setCutoffDayText(value)
-                  setErrors((prev) => ({ ...prev, cutoffDay: undefined }))
-                }}
-                error={errors.cutoffDay}
-                layout={{ flex: 1 }}
-              />
-              <TextField
-                label="Día de pago *"
-                inputRef={refs.paymentDay}
-                value={paymentDayText}
-                keyboardType="numeric"
-                placeholder="28"
-                accessibilityLabel="Día de pago, entre 1 y 31"
-                onBeforeTextChange={handleBeforeDayChange}
-                onChangeText={(value) => {
-                  setPaymentDayText(value)
-                  setErrors((prev) => ({ ...prev, paymentDay: undefined }))
-                }}
-                error={errors.paymentDay}
-                layout={{ flex: 1 }}
-              />
-            </View>
-            <Text
-              color={colors.onSurfaceVariant}
-              fontSize={typography.bodySm.fontSize}
-              fontWeight={typography.bodySm.fontWeight}
-              lineHeight={typography.bodySm.lineHeight}
-            >
-              Elige días del 1 al 31. Si el mes es más corto, se usa su último día.
-            </Text>
-          </>
-        )}
-        <PlanLine
-          icon="debts"
-          title="Personalizar tarjeta"
-          expanded={showCard}
-          onPress={() => setShowCard(!showCard)}
-        />
-        {showCard ? (
-          <>
-            {preview}
-            <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-              {DEBT_CARD_PRESETS.map((preset) => (
-                <ColorSwatch
-                  key={preset.id}
-                  preset={preset}
-                  selected={preset.id === colorPresetId}
-                  onSelect={() => setColorPresetId(preset.id)}
-                />
-              ))}
-            </View>
+            <PlanLine
+              icon="debts"
+              title="Elegir color"
+              expanded={showCard}
+              onPress={() => setShowCard(!showCard)}
+            />
+            {showCard ? (
+              <>
+                {cutoffDay && paymentDay ? preview : null}
+                <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+                  {DEBT_CARD_PRESETS.map((preset) => (
+                    <ColorSwatch
+                      key={preset.id}
+                      preset={preset}
+                      selected={preset.id === colorPresetId}
+                      onSelect={() => setColorPresetId(preset.id)}
+                    />
+                  ))}
+                </View>
+              </>
+            ) : null}
           </>
         ) : null}
         {existing ? (

@@ -26,7 +26,7 @@ import type {
   ScreenRouteProp,
   StackNavigationProp,
 } from '../../navigation/types'
-import { useFinancialState, useTodayISO } from '../../state/financialSelectors'
+import { useExperience, useFinancialState, useTodayISO } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
 import { DebtCardPager } from './DebtCardPager'
 import { ReceivableGroupCard } from './ReceivableGroupCard'
@@ -48,7 +48,13 @@ export function DeudasYPorCobrarScreen({
   const layout = useAdaptiveLayout()
   const header = useScrollingHeader()
   const { colors, spacing, typography } = useTheme()
-  const [segment, setSegment] = useState<'debts' | 'receivables'>('debts')
+  const advanced = useExperience() === 'advanced'
+  const [segment, setSegment] = useState<'debts' | 'receivables'>(() =>
+    !state.debts.some((debt) => debt.balance > 0) &&
+    state.receivables.some((item) => !item.collected)
+      ? 'receivables'
+      : 'debts',
+  )
   const [wallet, setWallet] = useState(false)
   const [paid, setPaid] = useState(false)
   const [active, setActive] = useState(0)
@@ -71,6 +77,8 @@ export function DeudasYPorCobrarScreen({
   )
   const settled = state.debts.filter((d) => d.balance <= 0)
   const receivables = state.receivables.filter((r) => !r.collected)
+  const empty = debts ? !state.debts.length : !groups.length
+  const pending = debts ? unpaid.length : receivables.length
   const balance = debts
     ? unpaid.reduce((sum, d) => sum + d.debt.balance, 0)
     : receivables.reduce((sum, r) => sum + receivableRemainingAmount(r), 0)
@@ -87,7 +95,7 @@ export function DeudasYPorCobrarScreen({
         : plan.navigate('PorCobrarDeudor', { debtorKey }),
     [propNavigation, plan],
   )
-  const split = layout.supportsColumns
+  const split = layout.supportsColumns && !empty
   const top = getFloatingHeaderContentOffset(insets.top, false, layout.headerMode === 'compact')
   const summary = (
     <View
@@ -102,46 +110,37 @@ export function DeudasYPorCobrarScreen({
         ...(split ? { cornerRadius: spacing.lg } : {}),
       }}
     >
-      <SegmentedControl
+      <SegmentedControl<'debts' | 'receivables'>
         fullWidth
         variant="tonal"
         options={[
-          { value: 'debts', label: 'Deudas' },
-          { value: 'receivables', label: 'Por cobrar' },
+          { value: 'debts', label: 'Debo' },
+          { value: 'receivables', label: 'Me deben' },
         ]}
         value={segment}
-        onChange={(next) => {
-          setSegment(next)
-        }}
+        onChange={setSegment}
       />
-      <PlanAmount
-        hero
-        label={debts ? 'Saldo por pagar' : 'Me deben'}
-        value={formatCOP(balance)}
-        hint={
-          debts
-            ? unpaid.length === 1
-              ? '1 deuda pendiente'
-              : `${unpaid.length} deudas pendientes`
-            : receivables.length === 1
-              ? '1 cuenta pendiente'
-              : `${receivables.length} cuentas pendientes`
-        }
-      />
+      {pending > 0 ? (
+        <PlanAmount
+          hero
+          label={debts ? 'Total por pagar' : 'Total por recibir'}
+          value={formatCOP(balance)}
+        />
+      ) : null}
     </View>
   )
   const collection = (
     <>
-      {(debts ? !state.debts.length : !groups.length) ? (
+      {empty ? (
         <EmptyStateCard
-          title={debts ? 'Sin deudas registradas' : 'Sin cuentas por cobrar'}
+          title={debts ? 'Sin deudas registradas' : 'Sin cobros registrados'}
           description={
             debts
               ? 'Agrega una tarjeta o préstamo para consultar tus próximas cuotas.'
-              : 'Registra préstamos a terceros o cobros pendientes con fecha estimada.'
+              : 'Anota quién te debe, cuánto y cuándo esperas recibirlo.'
           }
           primaryAction={{
-            label: debts ? 'Agregar deuda' : 'Agregar por cobrar',
+            label: debts ? 'Agregar deuda' : 'Anotar lo que me deben',
             onPress: create,
           }}
         />
@@ -155,12 +154,12 @@ export function DeudasYPorCobrarScreen({
             }}
           >
             <Text layout={{ flex: 1 }} {...typography.titleLg} color={colors.onSurface}>
-              {debts ? 'Próximas cuotas' : 'Por cobrar'}
+              {debts ? (unpaid.length ? 'Próximas cuotas' : 'Sin cuotas pendientes') : 'Personas'}
             </Text>
             <Button
-              title="+ Nueva"
+              title={debts ? '+ Nueva' : '+ Agregar'}
               variant="ghost"
-              accessibilityLabel={debts ? 'Nueva deuda' : 'Nueva cuenta por cobrar'}
+              accessibilityLabel={debts ? 'Nueva deuda' : 'Anotar lo que me deben'}
               onPress={create}
             />
           </View>
@@ -196,7 +195,7 @@ export function DeudasYPorCobrarScreen({
                   </View>
                 )
               })}
-              {unpaid.length ? (
+              {advanced && unpaid.length ? (
                 <View layout={{ paddingVertical: spacing.md }}>
                   <Button
                     title="Ver plan de pago"
@@ -211,11 +210,7 @@ export function DeudasYPorCobrarScreen({
                     onPress={() => plan.navigate('DeudaPlanSheet')}
                   />
                 </View>
-              ) : (
-                <Text {...typography.bodyMd} color={colors.onSurfaceVariant}>
-                  No tienes cuotas pendientes.
-                </Text>
-              )}
+              ) : null}
             </>
           ) : (
             groups.map((group) => (
@@ -226,79 +221,76 @@ export function DeudasYPorCobrarScreen({
       )}
     </>
   )
-  const assistant =
-    (debts ? unpaid.length : groups.length) > 0 ? (
-      <AssistantLink query={debts ? 'debts' : 'receivables'} />
-    ) : null
-  const tools = debts ? (
-    <View layout={{ paddingTop: spacing.sm }}>
-      <Text {...typography.titleLg} color={colors.onSurface}>
-        Herramientas
-      </Text>
-      <PlanLine
-        title="Simular un crédito"
-        icon="compare"
-        onPress={() => plan.navigate('CreditSimulatorSheet')}
-      />
-      {settled.length ? (
-        <PlanLine
-          title="Deudas pagadas"
-          icon="clock"
-          value={String(settled.length)}
-          expanded={paid}
-          onPress={() => setPaid(!paid)}
-        />
-      ) : null}
-      {paid
-        ? settled.map((debt) => (
-            <PlanLine
-              key={debt.id}
-              title={debt.name}
-              icon="checkCircle"
-              onPress={() => open(debt.id)}
-            />
-          ))
-        : null}
-      {state.debts.length ? (
-        <PlanLine
-          title="Ver tarjetas"
-          icon="debts"
-          onPress={() => setWallet(!wallet)}
-          expanded={wallet}
-        />
-      ) : null}
-      {wallet && state.debts.length ? (
-        <>
-          <DebtCardPager
-            debts={state.debts}
-            activeIndex={Math.min(active, state.debts.length - 1)}
-            onActiveIndexChange={setActive}
-            onOpenDetail={open}
-            anchorISO={state.anchorDateISO}
+  const assistant = pending > 0 ? <AssistantLink query={debts ? 'debts' : 'receivables'} /> : null
+  const tools =
+    debts && (advanced || !empty) ? (
+      <View layout={{ paddingTop: spacing.sm }}>
+        {advanced ? (
+          <PlanLine
+            title="Simular un crédito"
+            icon="compare"
+            onPress={() => plan.navigate('CreditSimulatorSheet')}
           />
-          {state.debts.length > 1 ? (
-            <View
-              layout={{
-                flexDirection: 'row',
-                justifyContent: 'center',
-                flexWrap: 'wrap',
-              }}
-            >
-              {state.debts.map((debt, i) => (
-                <Button
-                  key={debt.id}
-                  title={String(i + 1)}
-                  variant={active === i ? 'tonal' : 'ghost'}
-                  accessibilityLabel={debt.name}
-                  onPress={() => setActive(i)}
-                />
-              ))}
-            </View>
-          ) : null}
-        </>
-      ) : null}
-    </View>
-  ) : null
+        ) : null}
+        {settled.length ? (
+          <PlanLine
+            title="Deudas pagadas"
+            icon="clock"
+            value={String(settled.length)}
+            expanded={paid}
+            onPress={() => setPaid(!paid)}
+          />
+        ) : null}
+        {paid
+          ? settled.map((debt) => (
+              <PlanLine
+                key={debt.id}
+                title={debt.name}
+                icon="checkCircle"
+                onPress={() => open(debt.id)}
+              />
+            ))
+          : null}
+        {state.debts.length ? (
+          <PlanLine
+            title="Vista de tarjetas"
+            icon="debts"
+            onPress={() => setWallet(!wallet)}
+            expanded={wallet}
+          />
+        ) : null}
+        {wallet && state.debts.length ? (
+          <>
+            <DebtCardPager
+              debts={state.debts}
+              activeIndex={Math.min(active, state.debts.length - 1)}
+              onActiveIndexChange={setActive}
+              onOpenDetail={open}
+              anchorISO={state.anchorDateISO}
+            />
+            {state.debts.length > 1 ? (
+              <View
+                layout={{
+                  flexDirection: 'row',
+                  justifyContent: 'center',
+                  flexWrap: 'wrap',
+                }}
+              >
+                {state.debts.map((debt, i) => (
+                  <Button
+                    key={debt.id}
+                    title={String(i + 1)}
+                    variant={active === i ? 'tonal' : 'ghost'}
+                    accessibilityLabel={debt.name}
+                    onPress={() => setActive(i)}
+                  />
+                ))}
+              </View>
+            ) : null}
+          </>
+        ) : null}
+      </View>
+    ) : null
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       <AdaptiveScrollColumns
@@ -328,7 +320,7 @@ export function DeudasYPorCobrarScreen({
         }
       />
       <FloatingHeader
-        title="Deudas y por cobrar"
+        title="Deudas y cobros"
         scroll={header}
         showSidebarButton={false}
         leftContent={<SheetBackButton label="Volver" onPress={() => navigation.goBack()} />}

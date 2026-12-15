@@ -153,8 +153,7 @@ function planAnswer(text: string, state: FinancialState, todayISO: string): Chat
     )
   const plan = buildDebtPlan(state.debts, { strategy, todayISO, extraMonthly: extraMonthly ?? 0 })
   const first = plan.items.find((d) => d.debtId === plan.targetDebtId)
-  if (!first)
-    return clarify('Sin deudas activas', 'Puedes agregarlas en Plan → Deudas y por cobrar.')
+  if (!first) return clarify('Sin deudas activas', 'Puedes agregarlas en Plan → Deudas y cobros.')
   const method = strategy === 'snowball' ? 'menor saldo' : 'mayor tasa'
   const end = plan.debtFreeDateISO
     ? `Fin estimado el ${formatSpanishDate(plan.debtFreeDateISO)}.`
@@ -345,7 +344,7 @@ export function buildFinanceAnswer(
   if (!eligible.length)
     return clarify(
       card ? 'Sin tarjetas activas' : 'Sin deuda pendiente',
-      'Consulta Plan → Deudas y por cobrar.',
+      'Consulta Plan → Deudas y cobros.',
     )
   if (spec.selectionId && !matches.length)
     return clarify('La selección ya no está activa', 'Selecciona otra opción.', eligible)
