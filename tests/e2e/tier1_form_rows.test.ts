@@ -3,7 +3,7 @@ import { readProjectFile } from './helpers'
 
 // A duplicate compact/adaptive input would lose its native selection on rotation.
 const fields = {
-  'movements/MovimientoFormSheet': ['inputRef={titleInput}', 'ref={amountInput}'],
+  'movements/MovimientoFormSheet': ['ref={amountInput}', 'inputRef={titleInput}'],
   'movements/ConfigurarBolsilloSheet': ['inputRef={nameInput}', 'inputRef={accountInput}'],
   'movements/TransferirBolsillosSheet': [
     'name={sourceName}',

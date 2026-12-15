@@ -337,10 +337,11 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     expect(code).toMatch(/12 meses|365/)
   })
 
-  test('F13-T1-04: ResumenScreen.tsx renders guided empty-state onboarding with "Cargar datos de ejemplo"', () => {
+  test('F13-T1-04: empty state opens a separate example without replacing personal data', () => {
     const code = readProjectFile('src/screens/resumen/ResumenScreen.tsx')
     expect(code).toContain('initialized')
-    expect(code).toContain('Cargar datos de ejemplo')
+    expect(code).toContain("navigate('EjemploSheet')")
+    expect(code).not.toContain('loadSampleData')
   })
 
   test('F13-T1-05: ResumenScreen.tsx displays floor breach alert and routes to EditarPisoSheet', () => {
@@ -556,7 +557,7 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
   // ---------------------------------------------------------------------------
   // F16: Movimientos y Bolsillos Tab
   // ---------------------------------------------------------------------------
-  test('F16-T1-01: MovimientosYBolsillosScreen.tsx renders dynamic pocket liquidity, carousel & Nuevo/Transferir CTAs', () => {
+  test('F16-T1-01: Plata separates pocket creation, transfer recording and scheduling', () => {
     const screen = readProjectFile('src/screens/movements/MovimientosYBolsillosScreen.tsx')
     const carousel = readProjectFile('src/screens/movements/PocketCarousel.tsx')
 
@@ -566,15 +567,17 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     expect(screen).toContain('pockets={state.pockets}')
     expect(screen).toContain('<PocketCarousel')
     expect(screen).toContain('onSelect={openPocketEditor}')
-    expect(screen).toContain('onCreate={createPocket}')
+    expect(screen).toContain('onPress={createPocket}')
     expect(screen).not.toContain('Cuenta operativa')
     expect(screen).not.toContain('Bolsillo remunerado')
 
     // Create opens the sheet without params, tapping a card opens it with its id.
     expect(screen).toContain("navigation.navigate('ConfigurarBolsilloSheet', undefined)")
     expect(screen).toContain("navigation.navigate('ConfigurarBolsilloSheet', { pocketId })")
-    expect(screen).toMatch(/title="Nuevo"/)
-    expect(screen).toMatch(/title="Transferir"/)
+    expect(screen).toContain('accessibilityLabel="Nuevo bolsillo"')
+    expect(screen).toContain('title="Programar"')
+    expect(screen).toContain("rootNavigation.navigate('MovimientoFormSheet', {})")
+    expect(screen).toContain('accessibilityLabel="Registrar transferencia"')
     expect(screen).toContain("rootNavigation.navigate('TransferirBolsillosSheet')")
 
     // Saldo inicial: desde Plata el hero de liquidez (con lápiz) abre la
@@ -588,14 +591,14 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     const ajustarSaldo = readProjectFile('src/screens/resumen/AjustarSaldoSheet.tsx')
     expect(ajustarSaldo).toContain('sin registrarlo como ingreso')
 
-    // The carousel renders one card per active pocket plus the "Nuevo bolsillo" card.
+    // Creation stays visible in the header. Only active pockets belong in the carousel.
     expect(carousel).toContain('pockets: readonly Pocket[]')
     expect(carousel).toContain('pocket.archived !== true')
     expect(carousel).toContain('pocket.name')
     expect(carousel).toContain('pocket.rateEA')
-    expect(carousel).toContain('Nuevo bolsillo')
+    expect(carousel).not.toContain('Nuevo bolsillo')
     expect(carousel).toContain('onSelect')
-    expect(carousel).toContain('onCreate')
+    expect(carousel).toContain('visiblePockets.map')
   })
 
   test('F16-T1-02: MovimientoFormSheet.tsx supports all frequencies including semimonthly', () => {
@@ -719,12 +722,14 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     expect(code).toContain('route.params?.pocketId')
   })
 
-  test('F16-T1-05: RespaldoJsonSheet.tsx connects exportBackupJson, importBackupJson, sample load & full reset', () => {
+  test('F16-T1-05: backup sheet separates example from destructive operations', () => {
     const code = readProjectFile('src/screens/movements/RespaldoJsonSheet.tsx')
     expect(code).toContain('exportBackupJson')
     expect(code).toContain('importBackupJson')
     expect(code).toMatch(/Reiniciar|reset/i)
-    expect(code).toMatch(/ejemplo|sample/i)
+    expect(code).toContain("navigate('EjemploSheet')")
+    expect(code).toContain('useDataReplacement()')
+    expect(code).not.toContain('loadSampleData')
   })
 
   // ---------------------------------------------------------------------------
@@ -904,7 +909,10 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     expect(readProjectFile('src/components/ui/QuickAddFab.tsx')).not.toContain('AsistenteTab')
     const hoy = readProjectFile('src/screens/hoy/HoyScreen.tsx')
     expect(hoy).not.toContain('Preguntar al asistente')
-    expect(hoy).toContain('<AssistantLink query="spend"')
+    expect(hoy).toContain('<SpendingHero')
+    expect(readProjectFile('src/screens/hoy/SpendingHero.tsx')).toContain(
+      '<AssistantLink query="spend"',
+    )
     expect(readProjectFile('src/screens/plan/PlanScreen.tsx')).toContain(
       '<AssistantLink query="upcoming"',
     )
@@ -924,12 +932,21 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
 
   test('F17-T1-09: every quick operation opens its matching root form or scanner', () => {
     const fab = readProjectFile('src/components/ui/QuickAddFab.tsx')
+    const overlay = readProjectFile('src/quickadd/QuickAddOverlayApp.tsx')
+    const primary = fab.match(/QUICK_ADD_FAB_ACTIONS = \[([\s\S]*?)\]/)?.[1]
+    expect(primary).toMatch(/^\s*expense,\s*income,/)
+    expect(primary).not.toMatch(/debt|receivable/)
+    for (const source of [fab, overlay]) {
+      expect(source).toMatch(
+        /case 'expense':\s*case 'income':\s*(?:return )?navigation.navigate\('MovimientoFormSheet', \{ recordedKind: id \}\)/,
+      )
+    }
+    expect(overlay).toMatch(/case 'debt':\s*navigation.navigate\('DeudaFormSheet'/)
+    expect(overlay).toMatch(/case 'receivable':\s*navigation.navigate\('PorCobrarFormSheet'/)
     for (const [action, route] of Object.entries({
       movement: 'MovimientoFormSheet',
       receipt: 'EscanearComprobante',
       transfer: 'TransferirBolsillosSheet',
-      debt: 'DeudaFormSheet',
-      receivable: 'PorCobrarFormSheet',
     })) {
       expect(fab).toMatch(
         new RegExp(`case '${action}':\\s+return navigation.navigate\\('${route}'`),
