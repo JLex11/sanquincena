@@ -18,14 +18,14 @@ import type {
   ScreenRouteProp,
   StackNavigationProp,
 } from '../../navigation/types'
-import { useFinancialState, useTodayISO } from '../../state/financialSelectors'
+import { useExperience, useFinancialState, useTodayISO } from '../../state/financialSelectors'
 import { usePayrollView } from '../../state/payrollSelectors'
 import { useTheme } from '../../theme/tokens'
 import { SimulationColumns } from './SimulationColumns'
 
 const STRATEGY_OPTIONS: ReadonlyArray<SegmentedOption<DebtStrategy>> = [
-  { value: 'avalanche', label: 'Avalancha' },
-  { value: 'snowball', label: 'Bola de nieve' },
+  { value: 'avalanche', label: 'Mayor tasa' },
+  { value: 'snowball', label: 'Menor saldo' },
 ]
 
 function ratioTone(ratio: number): { label: string; tone: 'primary' | 'warning' | 'error' } {
@@ -84,30 +84,29 @@ export function DeudaPlanSheet() {
   const rootNavigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const route = useRoute<ScreenRouteProp<PlanStackParamList, 'DeudaPlanSheet'>>()
   const state = useFinancialState()
+  const advanced = useExperience() === 'advanced'
   const todayISO = useTodayISO()
   const payroll = usePayrollView()
   const { colors, spacing, typography } = useTheme()
   const [strategy, setStrategy] = useState<DebtStrategy>('avalanche')
   const [extraMonthly, setExtraMonthly] = useState(0)
   const monthlyIncome = payroll.calculation?.netSalary.net ?? payroll.detectedMonthly ?? 0
-  const activeDebts = state.debts.filter((debt) => debt.active && debt.balance > 0)
 
   const plan = useMemo(
     () =>
-      buildDebtPlan(activeDebts, {
+      buildDebtPlan(state.debts, {
         strategy,
         extraMonthly,
         monthlyIncome,
         todayISO,
       }),
-    [activeDebts, strategy, extraMonthly, monthlyIncome, todayISO],
+    [state.debts, strategy, extraMonthly, monthlyIncome, todayISO],
   )
 
-  if (activeDebts.length === 0) {
+  if (plan.items.length === 0) {
     return (
       <SheetFormLayout
-        title="Plan de deudas"
-        subtitle="Aquí verás cuándo quedas libre y cuánto interés puedes ahorrar."
+        title="Plan de pago"
         onClose={() => navigation.goBack()}
         footer={
           <Button
@@ -122,8 +121,7 @@ export function DeudaPlanSheet() {
           fontSize={typography.bodyMd.fontSize}
           lineHeight={typography.bodyMd.lineHeight}
         >
-          No tienes deudas activas. Cuando agregues una, te mostramos el orden de pago y la fecha
-          libre.
+          Agrega una deuda para estimar cuándo terminarías de pagar.
         </Text>
       </SheetFormLayout>
     )
@@ -133,12 +131,22 @@ export function DeudaPlanSheet() {
   const ratio = plan.debtToIncomeRatio
   const signal = ratio !== null ? ratioTone(ratio) : null
   const selectedDebtId = route.params?.debtId ?? plan.targetDebtId
+  const multiple = plan.items.length > 1
+  const showInterest = advanced || plan.totalInterest > 0
+  const savings = [
+    plan.monthsSaved && plan.monthsSaved > 0
+      ? `${plan.monthsSaved} ${plan.monthsSaved === 1 ? 'mes' : 'meses'}`
+      : null,
+    plan.interestSaved > 0 ? `${formatCOP(plan.interestSaved)} en intereses` : null,
+  ]
+    .filter(Boolean)
+    .join(' y ')
 
   return (
     <SheetFormLayout
       wide
-      title="Plan de deudas"
-      subtitle="Simula pagos sin mover tu dinero."
+      title="Plan de pago"
+      subtitle={multiple ? undefined : target?.name}
       onClose={() => navigation.goBack()}
       footer={
         <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
@@ -146,8 +154,8 @@ export function DeudaPlanSheet() {
           {target !== undefined ? (
             <Button
               layout={{ flex: 1, paddingHorizontal: spacing.sm }}
-              title={target.name.length > 16 ? 'Abonar a la primera' : `Abonar a ${target.name}`}
-              accessibilityLabel={`Abonar a ${target.name}`}
+              title="Simular abono"
+              accessibilityLabel={`Simular abono a ${target.name}`}
               variant="primary"
               onPress={() => navigation.navigate('SimularAbonoSheet', { debtId: target.debtId })}
             />
@@ -159,37 +167,36 @@ export function DeudaPlanSheet() {
         <SimulationColumns
           first={
             <>
-              <View layout={{ gap: spacing.sm }}>
-                <Text
-                  color={colors.onSurfaceVariant}
-                  fontSize={typography.labelMd.fontSize}
-                  lineHeight={typography.labelMd.lineHeight}
-                  fontWeight={typography.labelMd.fontWeight}
-                >
-                  Estrategia
-                </Text>
-                <SegmentedControl<DebtStrategy>
-                  options={STRATEGY_OPTIONS}
-                  value={strategy}
-                  onChange={setStrategy}
-                  fullWidth
-                />
-                <Text
-                  color={colors.onSurfaceVariant}
-                  fontSize={typography.bodySm.fontSize}
-                  lineHeight={typography.bodySm.lineHeight}
-                >
-                  {strategy === 'avalanche'
-                    ? 'Primero la deuda con la tasa más alta: suele ahorrar más intereses.'
-                    : 'Primero la deuda más pequeña: te da una victoria rápida y libera una cuota.'}
-                </Text>
-              </View>
+              {multiple && (advanced || plan.baselineInterest > 0) ? (
+                <View layout={{ gap: spacing.sm }}>
+                  <Text
+                    color={colors.onSurfaceVariant}
+                    fontSize={typography.labelMd.fontSize}
+                    lineHeight={typography.labelMd.lineHeight}
+                    fontWeight={typography.labelMd.fontWeight}
+                  >
+                    ¿Qué deuda pagar primero?
+                  </Text>
+                  <SegmentedControl<DebtStrategy>
+                    options={STRATEGY_OPTIONS}
+                    value={strategy}
+                    onChange={setStrategy}
+                    fullWidth
+                  />
+                  {advanced ? (
+                    <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+                      {strategy === 'avalanche'
+                        ? 'Avalancha · Prioriza la deuda con la tasa más alta.'
+                        : 'Bola de nieve · Prioriza la deuda más pequeña.'}
+                    </Text>
+                  ) : null}
+                </View>
+              ) : null}
 
               <MoneyInput
                 label="Abono extra al mes"
                 value={extraMonthly}
                 onChangeValue={setExtraMonthly}
-                hint="Cuánto puedes sumar a la cuota normal cada mes."
               />
             </>
           }
@@ -210,9 +217,9 @@ export function DeudaPlanSheet() {
                     lineHeight={typography.titleLg.lineHeight}
                     fontWeight={typography.titleLg.fontWeight}
                   >
-                    Tu fecha libre
+                    Terminarías de pagar
                   </Text>
-                  {signal !== null ? (
+                  {advanced && signal !== null ? (
                     <Badge label={signal.label} tone={signal.tone} size="sm" />
                   ) : null}
                 </View>
@@ -224,43 +231,61 @@ export function DeudaPlanSheet() {
                   fontWeight={typography.headlineLg.fontWeight}
                 >
                   {plan.debtFreeDateISO !== null
-                    ? `${Number(plan.debtFreeDateISO.slice(-2))} de ${formatSpanishDate(plan.debtFreeDateISO, 'monthYear')}`
+                    ? formatSpanishDate(plan.debtFreeDateISO, advanced ? 'medium' : 'monthYear')
                     : 'Sin fecha de pago estimada'}
                 </Text>
 
                 <View layout={{ flexDirection: 'row', gap: spacing.md }}>
                   <Stat
-                    label="Cuotas al mes"
-                    value={formatCOP(plan.monthlyCommitted, { compact: true })}
+                    label={advanced ? 'Cuotas al mes' : 'Pago mensual'}
+                    value={formatCOP(plan.monthlyCommitted + (advanced ? 0 : plan.extraMonthly), {
+                      compact: advanced,
+                    })}
                     detail={
-                      ratio !== null
+                      advanced && ratio !== null
                         ? `${Math.round(ratio * 100)}% de tu ingreso`
-                        : 'Configura tu salario'
-                    }
-                  />
-                  <Stat
-                    label="Interés total"
-                    value={
-                      plan.debtFreeDateISO ? formatCOP(plan.totalInterest, { compact: true }) : '—'
-                    }
-                  />
-                  <Stat
-                    label="Ahorras"
-                    value={
-                      plan.monthsSaved !== null
-                        ? formatCOP(Math.max(0, plan.interestSaved), { compact: true })
-                        : '—'
-                    }
-                    detail={
-                      plan.monthsSaved !== null && plan.monthsSaved > 0
-                        ? `${plan.monthsSaved} mes${plan.monthsSaved === 1 ? '' : 'es'}`
                         : undefined
                     }
-                    tone={
-                      plan.monthsSaved !== null && plan.interestSaved > 0 ? 'primary' : undefined
-                    }
                   />
+                  {showInterest ? (
+                    <Stat
+                      label="Interés total"
+                      value={
+                        plan.debtFreeDateISO
+                          ? formatCOP(plan.totalInterest, { compact: true })
+                          : '—'
+                      }
+                    />
+                  ) : null}
+                  {advanced ? (
+                    <Stat
+                      label="Ahorras"
+                      value={
+                        plan.monthsSaved !== null
+                          ? formatCOP(Math.max(0, plan.interestSaved), { compact: true })
+                          : '—'
+                      }
+                      detail={
+                        plan.monthsSaved !== null && plan.monthsSaved > 0
+                          ? `${plan.monthsSaved} mes${plan.monthsSaved === 1 ? '' : 'es'}`
+                          : undefined
+                      }
+                      tone={
+                        plan.monthsSaved !== null && plan.interestSaved > 0 ? 'primary' : undefined
+                      }
+                    />
+                  ) : null}
                 </View>
+                {!advanced && plan.monthsSaved !== null && savings ? (
+                  <Text {...typography.bodyMd} color={colors.primary}>
+                    {`Ahorrarías ${savings}.`}
+                  </Text>
+                ) : null}
+                {!showInterest && plan.debtFreeDateISO ? (
+                  <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+                    Estimación sin intereses
+                  </Text>
+                ) : null}
 
                 {plan.stuckDebtIds.length > 0 ? (
                   <Text
@@ -268,98 +293,96 @@ export function DeudaPlanSheet() {
                     fontSize={typography.bodySm.fontSize}
                     lineHeight={typography.bodySm.lineHeight}
                   >
-                    Una o más deudas no se liquidan en el plazo simulado. Revisa si las cuotas
-                    cubren los intereses o aumenta el abono.
+                    Las cuotas no alcanzan para terminar de pagar en el plazo simulado. Prueba con
+                    un abono mayor.
                   </Text>
                 ) : null}
               </Card>
 
-              <View layout={{ gap: spacing.sm }}>
-                <Text
-                  color={colors.onSurface}
-                  fontSize={typography.titleMd.fontSize}
-                  lineHeight={typography.titleMd.lineHeight}
-                  fontWeight={typography.titleMd.fontWeight}
-                >
-                  Orden de pago
-                </Text>
-                {plan.items.map((item) => (
-                  <Card
-                    key={item.debtId}
-                    variant={item.debtId === selectedDebtId ? 'low' : 'surface'}
-                    padding={spacing.md}
-                    layout={{ gap: spacing.xs }}
+              {multiple || advanced ? (
+                <View layout={{ gap: spacing.sm }}>
+                  <Text
+                    color={colors.onSurface}
+                    fontSize={typography.titleMd.fontSize}
+                    lineHeight={typography.titleMd.lineHeight}
+                    fontWeight={typography.titleMd.fontWeight}
                   >
-                    <View
-                      layout={{
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: spacing.sm,
-                      }}
+                    Orden de pago
+                  </Text>
+                  {plan.items.map((item) => (
+                    <Card
+                      key={item.debtId}
+                      variant={item.debtId === selectedDebtId ? 'low' : 'surface'}
+                      padding={spacing.md}
+                      layout={{ gap: spacing.xs }}
                     >
-                      <View layout={{ flex: 1, gap: spacing.xxs }}>
-                        <View
-                          layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}
-                        >
-                          <Text
-                            color={colors.onSurface}
-                            fontSize={typography.titleMd.fontSize}
-                            lineHeight={typography.titleMd.lineHeight}
-                            fontWeight={typography.titleMd.fontWeight}
-                            numberOfLines={1}
-                            layout={{ flexShrink: 1 }}
+                      <View
+                        layout={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: spacing.sm,
+                        }}
+                      >
+                        <View layout={{ flex: 1, gap: spacing.xxs }}>
+                          <View
+                            layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}
                           >
-                            {item.name}
+                            <Text
+                              color={colors.onSurface}
+                              fontSize={typography.titleMd.fontSize}
+                              lineHeight={typography.titleMd.lineHeight}
+                              fontWeight={typography.titleMd.fontWeight}
+                              numberOfLines={1}
+                              layout={{ flexShrink: 1 }}
+                            >
+                              {item.name}
+                            </Text>
+                            {advanced && item.debtId === plan.targetDebtId ? (
+                              <Badge label="Primera" tone="primary" size="sm" />
+                            ) : null}
+                          </View>
+                          <Text
+                            color={colors.onSurfaceVariant}
+                            fontSize={typography.bodySm.fontSize}
+                            lineHeight={typography.bodySm.lineHeight}
+                            numberOfLines={1}
+                          >
+                            {advanced
+                              ? `${formatCOP(item.balance)} · ${Number((item.annualRateEA * 100).toFixed(2))}% E.A.`
+                              : formatCOP(item.balance)}
                           </Text>
-                          {item.debtId === plan.targetDebtId ? (
-                            <Badge label="Primera" tone="primary" size="sm" />
+                        </View>
+                        <View layout={{ alignItems: 'flex-end', gap: spacing.xxs }}>
+                          <Text
+                            color={item.payoffDateISO !== null ? colors.onSurface : colors.error}
+                            fontSize={typography.labelMd.fontSize}
+                            lineHeight={typography.labelMd.lineHeight}
+                            fontWeight={typography.labelMd.fontWeight}
+                            numberOfLines={1}
+                          >
+                            {item.payoffDateISO !== null
+                              ? formatSpanishDate(item.payoffDateISO)
+                              : 'Sin fecha'}
+                          </Text>
+                          {advanced ? (
+                            <Text
+                              color={colors.onSurfaceVariant}
+                              fontSize={typography.labelSm.fontSize}
+                              lineHeight={typography.labelSm.lineHeight}
+                              numberOfLines={1}
+                            >
+                              {item.stuck
+                                ? 'Interés sin estimar'
+                                : `${formatCOP(item.interest, { compact: true })} interés`}
+                            </Text>
                           ) : null}
                         </View>
-                        <Text
-                          color={colors.onSurfaceVariant}
-                          fontSize={typography.bodySm.fontSize}
-                          lineHeight={typography.bodySm.lineHeight}
-                          numberOfLines={1}
-                        >
-                          {`${formatCOP(item.balance)} · ${Number((item.annualRateEA * 100).toFixed(2))}% E.A.`}
-                        </Text>
                       </View>
-                      <View layout={{ alignItems: 'flex-end', gap: spacing.xxs }}>
-                        <Text
-                          color={item.payoffDateISO !== null ? colors.onSurface : colors.error}
-                          fontSize={typography.labelMd.fontSize}
-                          lineHeight={typography.labelMd.lineHeight}
-                          fontWeight={typography.labelMd.fontWeight}
-                          numberOfLines={1}
-                        >
-                          {item.payoffDateISO !== null
-                            ? formatSpanishDate(item.payoffDateISO, 'short')
-                            : 'Sin fecha'}
-                        </Text>
-                        <Text
-                          color={colors.onSurfaceVariant}
-                          fontSize={typography.labelSm.fontSize}
-                          lineHeight={typography.labelSm.lineHeight}
-                          numberOfLines={1}
-                        >
-                          {item.stuck
-                            ? 'Interés sin estimar'
-                            : `${formatCOP(item.interest, { compact: true })} interés`}
-                        </Text>
-                      </View>
-                    </View>
-                  </Card>
-                ))}
-              </View>
-
-              <Text
-                color={colors.onSurfaceVariant}
-                fontSize={typography.bodySm.fontSize}
-                lineHeight={typography.bodySm.lineHeight}
-              >
-                Solo se registra el abono si confirmas el pago.
-              </Text>
+                    </Card>
+                  ))}
+                </View>
+              ) : null}
             </>
           }
         />

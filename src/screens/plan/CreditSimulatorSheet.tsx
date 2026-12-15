@@ -152,6 +152,7 @@ export function CreditSimulatorSheet() {
         name: cheapestResult.name,
         balance: cheapestResult.principal,
         monthlyPayment: cheapestResult.monthlyPayment,
+        annualRateEA: cheapestResult.annualRateEA,
       },
     })
   }

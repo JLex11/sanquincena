@@ -18,6 +18,7 @@ import { ConnectedSurface, IconTile, movementIcon } from '../../components/ui/Ta
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
+import { receivableRemainingAmount } from '../../domain/receivable'
 import type { TimelineEvent } from '../../domain/types'
 import type { VehicleSummary } from '../../domain/vehicles'
 import type {
@@ -65,7 +66,7 @@ import {
 } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
 import { planDebtSummary } from './debtSummary'
-import { nextTimelineEvents } from './timelinePreview'
+import { planOverview } from './planOverview'
 
 type HorizonOption = '90' | '365'
 
@@ -120,20 +121,19 @@ function PlanLink({
   )
 }
 
-function TimelinePreview() {
+function TimelinePreview({ events }: { events: TimelineEvent[] }) {
   const navigation = useNavigation<StackNavigationProp<PlanStackParamList, 'PlanHome'>>()
+  const rootNavigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const { colors, spacing, typography } = useTheme()
-  const projection = useProjection()
   const todayISO = useTodayISO()
-  const events = nextTimelineEvents(projection.timelineEvents, todayISO, 2)
   return (
     <View>
       <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
         <Text {...typography.headlineMd} color={colors.onSurface} layout={{ flex: 1 }}>
-          Próximos movimientos
+          {events.length ? 'Próximos movimientos' : 'Movimientos'}
         </Text>
         <Button
-          title="Ver todos"
+          title={events.length ? 'Ver todos' : 'Ver calendario'}
           accessibilityLabel="Ver todos los movimientos en la línea temporal"
           variant="ghost"
           size="sm"
@@ -151,15 +151,14 @@ function TimelinePreview() {
           />
         ))
       ) : (
-        <Text
-          {...typography.bodyMd}
-          color={colors.onSurfaceVariant}
-          layout={{ paddingVertical: spacing.md }}
-        >
-          Sin movimientos próximos
-        </Text>
+        <Button
+          title="Programar un pago"
+          variant="ghost"
+          layout={{ minHeight: 44 }}
+          onPress={() => rootNavigation.navigate('MovimientoFormSheet', {})}
+        />
       )}
-      <AssistantLink query="upcoming" />
+      {events.length ? <AssistantLink query="upcoming" /> : null}
     </View>
   )
 }
@@ -234,9 +233,11 @@ function TimelinePreviewRow({
 function ProjectionHeader({
   onOpenScenarios,
   advanced,
+  hasCashFlow,
 }: {
   onOpenScenarios: () => void
   advanced: boolean
+  hasCashFlow: boolean
 }) {
   const projection = useProjection()
   const simulated = useSimulatedProjection()
@@ -246,39 +247,58 @@ function ProjectionHeader({
   const { liquidityFloor } = useFinancialState()
   const { colors, spacing, typography, fonts, fontScale } = useTheme()
   const [scrub, setScrub] = useState<ChartScrubReadout | null>(null)
-  const value = formatCOP(scrub?.total ?? projection.projectedEndTotal)
+  const showChart = hasCashFlow || simulation.enabled
+  const selected = showChart ? scrub : null
+  const value = formatCOP(selected?.total ?? projection.projectedEndTotal)
   const scaledLength = value.length * fontScale
   const minimum = projection.lowestPoint
-  const scenarioTotal = scrub ? scrub.simulatedTotal : simulated?.projectedEndTotal
+  const scenarioTotal = selected ? selected.simulatedTotal : simulated?.projectedEndTotal
+  const date = selected?.dateISO ?? projection.points[projection.points.length - 1]?.dateISO
   return (
     <View>
-      <View layout={{ alignItems: 'center', gap: spacing.xs, paddingBottom: spacing.md }}>
-        <Text {...typography.labelLg} color={colors.onSurfaceVariant} textAlign="center">
-          {scrub ? `Saldo del ${formatSpanishDate(scrub.dateISO)}` : 'Saldo al final del periodo'}
+      {projection.error ? (
+        <Text {...typography.bodyMd} color={colors.error} layout={{ paddingBottom: spacing.md }}>
+          {projection.error}
         </Text>
-        <Text
-          {...(scaledLength > 13
-            ? typography.headlineLg
-            : scaledLength > 11
-              ? typography.displayLgMobile
-              : scaledLength > 10
-                ? typography.displayLg
-                : typography.displayXl)}
-          font={fonts.tabularBold}
-          color={colors.onSurface}
-          textAlign="center"
-          layout={{ minHeight: typography.displayXl.lineHeight }}
-        >
-          {value}
-        </Text>
-        {simulation.enabled ? (
+      ) : (
+        <View layout={{ alignItems: 'center', gap: spacing.xs, paddingBottom: spacing.md }}>
           <Text {...typography.labelLg} color={colors.onSurfaceVariant} textAlign="center">
-            {scenarioTotal !== undefined
-              ? `Con escenario · ${formatCOP(scenarioTotal)}`
-              : 'Escenario activo'}
+            {date ? `Saldo estimado al ${formatSpanishDate(date)}` : 'Saldo estimado'}
           </Text>
-        ) : null}
-      </View>
+          <Text
+            {...(scaledLength > 13
+              ? typography.headlineLg
+              : scaledLength > 11
+                ? typography.displayLgMobile
+                : scaledLength > 10
+                  ? typography.displayLg
+                  : typography.displayXl)}
+            font={fonts.tabularBold}
+            color={
+              (selected?.total ?? projection.projectedEndTotal) < 0
+                ? colors.error
+                : colors.onSurface
+            }
+            textAlign="center"
+            layout={{ minHeight: typography.displayXl.lineHeight }}
+          >
+            {value}
+          </Text>
+          <Text {...typography.bodySm} color={colors.onSurfaceVariant} textAlign="center">
+            {hasCashFlow
+              ? 'Según los movimientos registrados'
+              : 'Sin cambios previstos en el saldo'}
+          </Text>
+          {simulation.enabled ? (
+            <Text {...typography.labelLg} color={colors.onSurfaceVariant} textAlign="center">
+              {simulated?.error ??
+                (scenarioTotal !== undefined
+                  ? `Con escenario · ${formatCOP(scenarioTotal)}`
+                  : 'Escenario activo')}
+            </Text>
+          ) : null}
+        </View>
+      )}
       <SegmentedControl<HorizonOption>
         options={HORIZON_OPTIONS}
         value={String(horizon) as HorizonOption}
@@ -288,17 +308,21 @@ function ProjectionHeader({
         layout={{ alignSelf: 'center', width: 232, maxWidth: '100%' }}
         style={{ background: colors.secondaryContainer }}
       />
-      <ProjectionChart
-        points={projection.points}
-        simulatedPoints={simulation.enabled ? (simulated?.points ?? null) : null}
-        liquidityFloor={liquidityFloor}
-        horizonDays={horizon}
-        height={140}
-        backdropColor={colors.primaryContainer}
-        onScrubChange={setScrub}
-        hapticCues
-      />
-      {minimum ? (
+      {showChart && !projection.error ? (
+        <ProjectionChart
+          points={projection.points}
+          simulatedPoints={
+            simulation.enabled && !simulated?.error ? (simulated?.points ?? null) : null
+          }
+          liquidityFloor={liquidityFloor}
+          horizonDays={horizon}
+          height={140}
+          backdropColor={colors.primaryContainer}
+          onScrubChange={setScrub}
+          hapticCues
+        />
+      ) : null}
+      {minimum && !projection.error && (showChart || minimum.total < liquidityFloor) ? (
         <View
           layout={{
             flexDirection: 'row',
@@ -326,11 +350,11 @@ function ProjectionHeader({
           </Text>
         </View>
       ) : null}
-      {advanced ? (
+      {advanced || simulation.enabled ? (
         <Button
           title={simulation.enabled ? 'Editar escenario' : 'Simular un cambio'}
           fullWidth
-          layout={{ minHeight: 50 }}
+          layout={{ minHeight: 50, marginTop: spacing.sm }}
           leftIcon={
             <Icon
               name="sliders"
@@ -471,7 +495,13 @@ function PlanScreenContent() {
   const navigation = useNavigation<StackNavigationProp<PlanStackParamList, 'PlanHome'>>()
   const rootNavigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const state = useFinancialState()
-  const { setExperienceMode } = useFinancialActions()
+  const [moreTools, setMoreTools] = useState(false)
+  const projection = useProjection()
+  const todayISO = useTodayISO()
+  const { upcoming, hasCashFlow } = useMemo(
+    () => planOverview(projection.timelineEvents, todayISO),
+    [projection.timelineEvents, todayISO],
+  )
   const experience = useExperience()
   const insets = useSafeAreaInsets()
   const layout = useAdaptiveLayout()
@@ -482,11 +512,48 @@ function PlanScreenContent() {
   const advanced = experience === 'advanced'
   const moto = useVehicleSummary()
   const goals = useGoalProgress()
+  const toCollect = useMemo(
+    () => state.receivables.reduce((total, item) => total + receivableRemainingAmount(item), 0),
+    [state.receivables],
+  )
   const { count, subtitle: debtSubtitle } = useMemo(
     () => planDebtSummary(state.debts, state.anchorDateISO),
     [state.debts, state.anchorDateISO],
   )
   const backdropColor = colors.primaryContainer
+  const tools = [
+    {
+      active: state.liquidityFloor > 0,
+      icon: 'shield',
+      title: 'Colchón',
+      subtitle:
+        state.liquidityFloor > 0
+          ? `Saldo protegido de ${formatCOP(state.liquidityFloor)}`
+          : 'Reserva dinero para imprevistos',
+      onPress: () => navigation.navigate('EditarPisoSheet'),
+    },
+    {
+      active: Boolean(moto),
+      icon: 'moto',
+      title: 'Mi moto',
+      subtitle: vehicleSubtitle(moto),
+      onPress: () => navigation.navigate('MiMotoHome'),
+    },
+    {
+      active: Boolean(state.payroll?.enabled),
+      icon: 'briefcase',
+      title: 'Prestaciones',
+      subtitle: 'Salario, prima y cesantías',
+      onPress: () => rootNavigation.navigate('Prestaciones'),
+    },
+    {
+      active: false,
+      icon: 'clock',
+      title: 'Horas extra',
+      subtitle: 'Recargos nocturnos, domingos y festivos',
+      onPress: () => rootNavigation.navigate('HorasExtraSheet'),
+    },
+  ] as const
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       <AdaptiveScrollColumns
@@ -504,6 +571,7 @@ function PlanScreenContent() {
             style={{ background: backdropColor, ...(split ? { cornerRadius: spacing.lg } : {}) }}
           >
             <ProjectionHeader
+              hasCashFlow={hasCashFlow}
               advanced={advanced}
               onOpenScenarios={() => navigation.navigate('WhatIfSheet')}
             />
@@ -511,7 +579,7 @@ function PlanScreenContent() {
         }
         second={
           <ConnectedSurface detached={split} backdropColor={backdropColor}>
-            <TimelinePreview />
+            <TimelinePreview events={upcoming} />
             <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
             <Text
               {...typography.headlineMd}
@@ -522,11 +590,17 @@ function PlanScreenContent() {
             </Text>
             <PlanLink
               icon="bank"
-              title="Deudas y por cobrar"
-              subtitle={debtSubtitle}
+              title="Deudas y cobros"
+              subtitle={
+                count
+                  ? debtSubtitle
+                  : toCollect
+                    ? `Me deben ${formatCOP(toCollect)}`
+                    : 'Registrar lo que debes o te deben'
+              }
               onPress={() => navigation.navigate('DeudasHome')}
             />
-            {count > 0 ? (
+            {advanced && count > 0 ? (
               <View
                 layout={{
                   flexDirection: fontScale > 1.1 ? 'column' : 'row',
@@ -555,41 +629,48 @@ function PlanScreenContent() {
               subtitle={
                 goals.length > 0
                   ? `${goals.filter((goal) => goal.onTrack).length} de ${goals.length} en camino`
-                  : 'Ahorro y objetivos'
+                  : 'Crear una meta de ahorro'
               }
               onPress={() => navigation.navigate('MetasHome')}
             />
-            <PlanLink
-              icon="moto"
-              title="Mi moto"
-              subtitle={vehicleSubtitle(moto)}
-              onPress={() => navigation.navigate('MiMotoHome')}
+            {tools
+              .filter((tool) => tool.active)
+              .map((tool) => (
+                <PlanLink key={tool.icon} {...tool} />
+              ))}
+            <Button
+              title={moreTools ? 'Mostrar menos' : 'Más herramientas'}
+              accessibilityLabel={
+                moreTools ? 'Ocultar herramientas adicionales' : 'Mostrar herramientas adicionales'
+              }
+              variant="ghost"
+              layout={{ minHeight: 44 }}
+              onPress={() => setMoreTools((value) => !value)}
             />
-            <PlanLink
-              icon="briefcase"
-              title="Prestaciones"
-              subtitle="Salario, prima y cesantías"
-              onPress={() => rootNavigation.navigate('Prestaciones')}
-            />
-            <PlanLink
-              icon="clock"
-              title="Horas extra"
-              subtitle="Recargos nocturnos, domingos y festivos"
-              onPress={() => rootNavigation.navigate('HorasExtraSheet')}
-            />
-            <PlanLink
-              icon="shield"
-              title="Colchón"
-              subtitle={`Saldo protegido de ${formatCOP(state.liquidityFloor)}`}
-              onPress={() => navigation.navigate('EditarPisoSheet')}
-            />
-            {advanced ? (
-              <Button
-                title="Ocultar opciones avanzadas"
-                variant="ghost"
-                size="sm"
-                onPress={() => setExperienceMode('simple')}
-              />
+            {moreTools ? (
+              <>
+                {!advanced && count > 0 ? (
+                  <PlanLink
+                    icon="loan"
+                    title="Plan de pago"
+                    subtitle="Calcula cuándo terminarías de pagar"
+                    onPress={() => navigation.navigate('DeudaPlanSheet')}
+                  />
+                ) : null}
+                {!advanced || !count ? (
+                  <PlanLink
+                    icon="compare"
+                    title="Simular crédito"
+                    subtitle="Compara dos ofertas antes de pedir dinero"
+                    onPress={() => navigation.navigate('CreditSimulatorSheet')}
+                  />
+                ) : null}
+                {tools
+                  .filter((tool) => !tool.active)
+                  .map((tool) => (
+                    <PlanLink key={tool.icon} {...tool} />
+                  ))}
+              </>
             ) : null}
           </ConnectedSurface>
         }

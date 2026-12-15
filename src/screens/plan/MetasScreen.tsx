@@ -148,12 +148,12 @@ export function MetasScreen() {
         bottom={getFloatingBottomContentOffset(insets.bottom, layout.adaptive)}
         onScroll={header.onScroll}
         first={
-          layout.adaptive && empty ? (
+          empty ? (
             <View layout={{ paddingTop: top, paddingHorizontal: spacing.pageMargin }}>
               <EmptyStateCard
                 layout={{ alignSelf: 'center', width: '100%', maxWidth: 560 }}
                 title="Tu primera meta"
-                description="Define cuánto quieres ahorrar y para cuándo. Aquí verás el progreso y cuánto apartar en cada cobro."
+                description="Elige cuánto quieres ahorrar. Si agregas una fecha, verás cuánto apartar en cada pago."
                 icon={
                   <Icon
                     name="target"
@@ -191,29 +191,25 @@ export function MetasScreen() {
                           : 'Próximo aporte'
                   }
                   value={
-                    empty
-                      ? 'Tu primera meta'
-                      : !pending.length
-                        ? String(completedCount)
-                        : formatCOP(
-                            undatedOnly
-                              ? pending.reduce((sum, item) => sum + item.remaining, 0)
-                              : total,
-                          )
+                    !pending.length
+                      ? String(completedCount)
+                      : formatCOP(
+                          undatedOnly
+                            ? pending.reduce((sum, item) => sum + item.remaining, 0)
+                            : total,
+                        )
                   }
                   hint={
-                    empty
-                      ? 'Define cuánto quieres ahorrar y para cuándo.'
-                      : selected.length
-                        ? [
-                            urgent.length ? 'Hoy' : formatSpanishDate(date),
-                            selected.length === 1 ? '1 meta' : `${selected.length} metas`,
-                          ].join(' · ')
-                        : pending.length
-                          ? undatedOnly
-                            ? 'Elige una fecha para calcular tu aporte por cobro.'
-                            : 'Consulta el avance de tus metas.'
-                          : 'Ya alcanzaste tus objetivos.'
+                    selected.length
+                      ? [
+                          urgent.length ? 'Hoy' : formatSpanishDate(date),
+                          selected.length === 1 ? '1 meta' : `${selected.length} metas`,
+                        ].join(' · ')
+                      : pending.length
+                        ? undatedOnly
+                          ? 'Elige una fecha para calcular tu aporte por cobro.'
+                          : 'Consulta el avance de tus metas.'
+                        : 'Ya alcanzaste tus objetivos.'
                   }
                 />
                 <Button
@@ -240,7 +236,7 @@ export function MetasScreen() {
           )
         }
         second={
-          layout.adaptive && empty ? null : (
+          empty ? null : (
             <ConnectedSurface detached={split} backdropColor={colors.primaryContainer}>
               <View
                 layout={{
@@ -261,11 +257,6 @@ export function MetasScreen() {
                   />
                 ) : null}
               </View>
-              {empty ? (
-                <Text {...typography.bodyMd} color={colors.onSurfaceVariant}>
-                  Aquí verás el progreso de cada meta y cuánto apartar en cada cobro.
-                </Text>
-              ) : null}
               {(choosing
                 ? choices
                 : [...urgent, ...pending.filter((g) => g.paydaysRemaining !== 0)]

@@ -70,6 +70,7 @@ const DEFAULT_HEIGHT = 196
 const PAD_TOP = 18
 const PAD_BOTTOM = 16
 const PAD_X = 6
+const FLOOR_LABEL_WIDTH = 132
 const STRIP_COUNT = 16
 
 function stripMarker(
@@ -408,7 +409,7 @@ export const ProjectionChart = memo(function ProjectionChart({
     if (!scenarioOverlay || zoomFrame) return null
     const reserved = []
     if (geometry.showFloorLine)
-      reserved.push({ left: PAD_X, top: floorLabelTop, width: 104, height: 22 })
+      reserved.push({ left: PAD_X, top: floorLabelTop, width: FLOOR_LABEL_WIDTH, height: 22 })
     if (geometry.showZeroLine)
       reserved.push({ left: PAD_X, top: geometry.zeroY - 17, width: 24, height: 18 })
     return chartAnnotations(
@@ -843,7 +844,7 @@ export const ProjectionChart = memo(function ProjectionChart({
                 <TgfxText
                   x={PAD_X + 4}
                   y={Math.max(12, geometry.floorY - 5)}
-                  text={`Piso ${formatCOP(liquidityFloor, { compact: true })}`}
+                  text={`Colchón ${formatCOP(liquidityFloor, { compact: true })}`}
                   color={colors.onWarningContainer}
                   fontSize={10}
                 />
@@ -925,7 +926,7 @@ export const ProjectionChart = memo(function ProjectionChart({
               height: 22,
               paddingHorizontal: spacing.sm,
               justifyContent: 'center',
-              maxWidth: 104,
+              maxWidth: FLOOR_LABEL_WIDTH,
             }}
             style={{ cornerRadius: radii.sm, background: colors.warningContainer }}
           >
@@ -933,7 +934,7 @@ export const ProjectionChart = memo(function ProjectionChart({
               {...typography.labelSm}
               color={colors.onWarningContainer}
               numberOfLines={1}
-            >{`Piso ${formatCOP(liquidityFloor, { compact: true })}`}</NativeText>
+            >{`Colchón ${formatCOP(liquidityFloor, { compact: true })}`}</NativeText>
           </View>
         ) : null}
         {annotations?.duration ? (
