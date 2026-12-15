@@ -142,7 +142,7 @@ describe('buildAnswer · movements', () => {
       kind: 'movements',
       periodLabel: 'Diciembre',
       rows: [
-        { label: 'Comida', amount: 120_000 },
+        { label: 'Alimentación', amount: 120_000 },
         { label: 'Transporte', amount: 80_000 },
       ],
     })
@@ -208,7 +208,7 @@ describe('buildAnswer · movements', () => {
     expect(answer.kind).toBe('metric')
     if (answer.kind !== 'metric') return
     expect(answer.amount).toBe(120_000)
-    expect(answer.filter.category).toBe('comida')
+    expect(answer.filter.category).toBe('Alimentación')
   })
 
   test('shows registered pending expenses as a separate secondary figure', () => {
@@ -355,6 +355,32 @@ describe('buildAnswer · movements', () => {
 })
 
 describe('buildAnswer · breakdown', () => {
+  test('legacy food and unnamed categories use the same labels in breakdowns and their detail', () => {
+    let state = emptyState()
+    for (const [category, value] of [
+      ['Comida', 18000],
+      ['Alimentación', 2000],
+      ['', 10000],
+      ['Otros', 5000],
+    ] as const) {
+      state = addExpense(state, value, '2026-12-02', category, 'Compra')
+    }
+    const projection = projectionFor(state)
+    const answer = buildAnswer(movementsSpec({ kind: 'breakdown' }), state, TODAY, projection)
+    expect(answer.kind).toBe('breakdown')
+    if (answer.kind !== 'breakdown') return
+    expect(answer.rows.map((row) => [row.label, row.amount])).toEqual([
+      ['Alimentación', 20000],
+      ['Sin categoría', 10000],
+      ['Otros', 5000],
+    ])
+    for (const row of answer.rows) {
+      expect(row.filter.category).toBe(row.label)
+      expect(
+        buildAnswer(movementsSpec({ category: row.filter.category }), state, TODAY, projection),
+      ).toMatchObject({ kind: 'metric', amount: row.amount })
+    }
+  })
   test('groups categories, keeps the top five and folds the rest into Otros', () => {
     let state = emptyState()
     const groups = [
@@ -382,7 +408,7 @@ describe('buildAnswer · breakdown', () => {
     expect(answer.total).toBe(450_000)
     expect(answer.rows).toHaveLength(6)
     expect(answer.rows.slice(0, 5).map((row) => row.label)).toEqual([
-      'Comida',
+      'Alimentación',
       'Transporte',
       'Vivienda',
       'Servicios',
@@ -391,7 +417,7 @@ describe('buildAnswer · breakdown', () => {
     expect(answer.rows[5]).toMatchObject({ label: 'Otros', amount: 50_000 })
     const shareSum = answer.rows.reduce((sum, row) => sum + row.share, 0)
     expect(shareSum).toBeCloseTo(1, 10)
-    expect(answer.rows[0]?.filter.category).toBe('Comida')
+    expect(answer.rows[0]?.filter.category).toBe('Alimentación')
     expect(answer.rows[5]?.filter.category).toBeUndefined()
   })
 
@@ -759,7 +785,7 @@ describe('buildAnswer · projection', () => {
     expect(answer.kind).toBe('breakdown')
     if (answer.kind === 'breakdown') {
       expect(answer.total).toBe(10_000)
-      expect(answer.rows[0]?.label).toBe('Comida')
+      expect(answer.rows[0]?.label).toBe('Alimentación')
       expect(answer.secondary?.scope).toBe('registered')
       expect(answer.secondary?.total).toBe(380_000)
       expect(answer.secondary?.rows[0]?.label).toBe('Servicios')
@@ -1087,7 +1113,7 @@ describe('buildAnswer · breakdown all', () => {
     expect(answer.scope).toBe('all')
     expect(answer.total).toBe(100_000)
     expect(answer.rows).toHaveLength(1)
-    expect(answer.rows[0]).toMatchObject({ label: 'Comida', amount: 100_000, share: 1 })
+    expect(answer.rows[0]).toMatchObject({ label: 'Alimentación', amount: 100_000, share: 1 })
     expect(answer.caption).toBe('1 categoría · Diciembre')
     expect(answer.secondary).toBeDefined()
     expect(answer.secondary?.scope).toBe('registered')

@@ -1,4 +1,22 @@
-import type { Budget } from '../../domain/types'
+import { EXPENSE_CATEGORIES, expenseCategory } from '../../domain/expenseCategory'
+import type { Budget, MovementRule } from '../../domain/types'
+
+export function availableBudgetCategories(
+  rows: readonly Budget[],
+  spent: Record<string, number>,
+  suggested: readonly Budget[],
+  rules: readonly Pick<MovementRule, 'active' | 'kind' | 'category'>[],
+) {
+  const choices = new Set([
+    ...Object.keys(spent).sort((a,b)=>spent[b]! - spent[a]!),
+    ...suggested.map(item => item.category),
+    ...EXPENSE_CATEGORIES,
+    ...rules.filter(rule => rule.active && rule.kind === 'expense' && rule.category?.trim())
+      .map(rule => rule.category),
+  ].map(expenseCategory))
+  for (const row of rows) choices.delete(expenseCategory(row.category))
+  return [...choices]
+}
 
 /** Keep manual amounts and removed rows intact so Undo still restores the original value. */
 export function mergeBudgetSuggestions(

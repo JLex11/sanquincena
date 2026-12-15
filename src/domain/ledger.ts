@@ -175,6 +175,7 @@ interface LedgerMonthBucketEntry {
 interface LedgerMonthIndex {
   length: number
   byMonth: Map<string, LedgerMonthBucketEntry[]>
+  reversed: Set<string>
 }
 
 /**
@@ -189,16 +190,31 @@ function ledgerMonthIndex(entries: readonly LedgerEntry[]): LedgerMonthIndex {
   const cached = ledgerMonthIndexCache.get(entries)
   if (cached !== undefined && cached.length === entries.length) return cached
   const byMonth = new Map<string, LedgerMonthBucketEntry[]>()
+  const reversed = new Set<string>()
   for (let index = 0; index < entries.length; index += 1) {
     const entry = entries[index]!
+    if (entry.reversesId) reversed.add(entry.reversesId)
     const month = entry.effectiveDateISO.slice(0, 7)
     const bucket = byMonth.get(month)
     if (bucket === undefined) byMonth.set(month, [{ index, entry }])
     else bucket.push({ index, entry })
   }
-  const built: LedgerMonthIndex = { length: entries.length, byMonth }
+  const built: LedgerMonthIndex = { length: entries.length, byMonth, reversed }
   ledgerMonthIndexCache.set(entries, built)
   return built
+}
+
+export function reversedLedgerIds(state: FinancialState): ReadonlySet<string> {
+  return ledgerMonthIndex(state.ledger ?? []).reversed
+}
+
+// A category correction belongs to the paid occurrence, not to the immutable cash entry.
+function categorizedEntry(state: FinancialState, entry: LedgerEntry, reversed: ReadonlySet<string>): LedgerEntry {
+  if (entry.kind !== 'rule_payment' || !entry.occurrenceKey || reversed.has(entry.id)) return entry
+  const snapshot = state.paidOccurrenceSnapshots?.[entry.occurrenceKey]
+  return snapshot?.kind === 'expense' && snapshot.category !== entry.category
+    ? { ...entry, category: snapshot.category }
+    : entry
 }
 
 /**
@@ -213,7 +229,7 @@ export function ledgerEntriesOverlappingRange(
   if (endISO < startISO) return []
   const entries = state.ledger ?? []
   if (entries.length === 0) return []
-  const { byMonth } = ledgerMonthIndex(entries)
+  const { byMonth, reversed } = ledgerMonthIndex(entries)
   const startMonth = startISO.slice(0, 7)
   const endMonth = endISO.slice(0, 7)
 
@@ -225,7 +241,7 @@ export function ledgerEntriesOverlappingRange(
     if (bucket === undefined) return []
     const result: LedgerEntry[] = []
     for (const { entry } of bucket) {
-      if (inRange(entry)) result.push(entry)
+      if (inRange(entry)) result.push(categorizedEntry(state,entry,reversed))
     }
     return result
   }
@@ -238,7 +254,7 @@ export function ledgerEntriesOverlappingRange(
   collected.sort((left, right) => left.index - right.index)
   const result: LedgerEntry[] = []
   for (const { entry } of collected) {
-    if (inRange(entry)) result.push(entry)
+    if (inRange(entry)) result.push(categorizedEntry(state,entry,reversed))
   }
   return result
 }

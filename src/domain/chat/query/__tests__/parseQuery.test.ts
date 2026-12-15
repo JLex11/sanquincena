@@ -134,6 +134,10 @@ describe('parseQuerySpec: movement kind', () => {
 })
 
 describe('parseQuerySpec: category and pocket', () => {
+  test('recognizes the food catalog label and uncategorized expenses', () => {
+    expect(spec('cuánto gasté en alimentación este mes').category).toBe('Alimentación')
+    expect(spec('gastos sin categoría este mes').category).toBe('Sin categoría')
+  })
   test('takes the category from the parsed entities', () => {
     expect(spec('cuánto gasté en comida este mes').category).toBe('Comida')
   })

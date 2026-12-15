@@ -1,5 +1,6 @@
+import { EXPENSE_CATEGORIES, expenseCategory } from './expenseCategory'
 import { daysInMonth } from './format'
-import { ledgerEntriesOverlappingRange } from './ledger'
+import { ledgerEntriesOverlappingRange, reversedLedgerIds } from './ledger'
 import type { Budget, FinancialState, LedgerEntryKind } from './types'
 
 export interface BudgetProgress {
@@ -32,27 +33,29 @@ const IGNORED_KINDS: ReadonlySet<LedgerEntryKind> = new Set([
 /** Drops invalid entries, dedupes by category and caps the list. */
 export function sanitizeBudgets(raw: unknown): Budget[] | undefined {
   if (!Array.isArray(raw)) return undefined
-  const byCategory = new Map<string, Budget>()
+  const byLabel = new Map<string, number>()
   for (const item of raw) {
     if (typeof item !== 'object' || item === null) continue
     const candidate = item as Record<string, unknown>
     const category = typeof candidate.category === 'string' ? candidate.category.trim() : ''
     const limit = candidate.monthlyLimit
-    if (category === '' || typeof limit !== 'number' || !Number.isFinite(limit) || limit < 0) {
+    if (category === '' || typeof limit !== 'number' || !Number.isSafeInteger(Math.round(limit)) || limit < 0) {
       continue
     }
-    byCategory.set(category, { category, monthlyLimit: Math.round(limit) })
+    byLabel.set(category, Math.round(limit))
+  }
+  // Legacy users could budget Comida and Alimentación separately. Retain both
+  // allocations, but keep last-write-wins for repeated identical labels.
+  const byCategory = new Map<string, Budget>()
+  for (const [label, amount] of byLabel) {
+    const category = expenseCategory(label)
+    const monthlyLimit = (byCategory.get(category)?.monthlyLimit ?? 0) + amount
+    if (Number.isSafeInteger(monthlyLimit)) byCategory.set(category, {category, monthlyLimit})
   }
   return [...byCategory.values()].slice(0, 20)
 }
 
-export const DEFAULT_BUDGET_CATEGORIES = [
-  'Alimentación',
-  'Transporte',
-  'Ocio',
-  'Servicios',
-  'Otros',
-] as const
+export const DEFAULT_BUDGET_CATEGORIES = EXPENSE_CATEGORIES
 
 function pad(value: number): string {
   return String(value).padStart(2, '0')
@@ -71,23 +74,35 @@ function monthEndISO(dateISO: string): string {
   return `${year}-${pad(month!)}-${pad(daysInMonth(year!, month!))}`
 }
 
+function expenseTotals(state: FinancialState, startISO: string, endISO: string) {
+  const totals = new Map<string, number>()
+  const reversed = reversedLedgerIds(state)
+
+  for (const entry of ledgerEntriesOverlappingRange(state, startISO, endISO)) {
+    if (!entry.cashAffected) continue
+    if (IGNORED_KINDS.has(entry.kind)) continue
+    if (reversed.has(entry.id)) continue
+    // Linked reversals already cancel the original, even across months.
+    // Legacy unlinked expense refunds reduce the period in which they occurred.
+    if (entry.kind.endsWith('_reversal')) {
+      if (entry.reversesId || entry.amount <= 0) continue
+    } else if (entry.amount >= 0) continue
+    const category = expenseCategory(entry.category)
+    totals.set(category, (totals.get(category) ?? 0) - entry.amount)
+  }
+  for (const [category, total] of totals) if (total <= 0) totals.delete(category)
+  return totals
+}
+
 /** Actual expenses by category for the calendar month of `todayISO`. */
 export function monthlyExpensesByCategory(
   state: FinancialState,
   todayISO: string,
 ): Record<string, number> {
-  const startISO = monthStartISO(todayISO)
-  const endISO = monthEndISO(todayISO)
-  const byCategory: Record<string, number> = {}
-
-  for (const entry of ledgerEntriesOverlappingRange(state, startISO, endISO)) {
-    if (!entry.cashAffected) continue
-    if (IGNORED_KINDS.has(entry.kind)) continue
-    if (entry.amount >= 0) continue
-    const amount = -entry.amount
-    byCategory[entry.category] = (byCategory[entry.category] ?? 0) + amount
-  }
-  return byCategory
+  const totals = expenseTotals(state, monthStartISO(todayISO), monthEndISO(todayISO))
+  const spent: Record<string, number> = Object.create(null)
+  for (const [category, amount] of totals) spent[category] = amount
+  return spent
 }
 
 /** Compares each envelope limit against this month's actual spending. */
@@ -103,7 +118,7 @@ export function buildBudgetOverview(
   let totalSpent = 0
   let totalRemaining = 0
   let overCount = 0
-  for (const budget of budgets) {
+  for (const budget of sanitizeBudgets(budgets) ?? []) {
     budgeted.add(budget.category)
     const limit = Math.max(0, budget.monthlyLimit)
     const categorySpent = spent[budget.category] ?? 0
@@ -144,16 +159,7 @@ export function buildBudgetOverview(
  */
 export function suggestBudgets(state: FinancialState, todayISO: string): Budget[] {
   const startISO = monthStartISO(todayISO, -3)
-  const endISO = monthStartISO(todayISO, 0)
-  const totals = new Map<string, number>()
-
-  for (const entry of ledgerEntriesOverlappingRange(state, startISO, endISO)) {
-    if (!entry.cashAffected) continue
-    if (IGNORED_KINDS.has(entry.kind)) continue
-    if (entry.effectiveDateISO >= endISO) continue
-    if (entry.amount >= 0) continue
-    totals.set(entry.category, (totals.get(entry.category) ?? 0) + -entry.amount)
-  }
+  const totals = expenseTotals(state, startISO, monthEndISO(monthStartISO(todayISO,-1)))
 
   const suggestions: Budget[] = []
   for (const [category, total] of totals) {

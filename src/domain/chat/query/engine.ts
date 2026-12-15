@@ -1,5 +1,6 @@
 import { generateDebtSchedule } from '../../amortization'
 import { buildBudgetOverview } from '../../budgets'
+import { expenseCategory, UNCATEGORIZED } from '../../expenseCategory'
 import { addDaysISO, daysBetweenISO, daysInMonth, formatCOP, formatSpanishDate } from '../../format'
 import { resolvePayCycle } from '../../payCycle'
 import { calculatePayroll } from '../../payroll/calculate'
@@ -318,9 +319,23 @@ function activeCountRows(entries: readonly QueryLedgerEntry[]): QueryLedgerEntry
   return entries.filter((entry) => !entry.isReversal && !reversedIds.has(entry.ledgerEntryId ?? ''))
 }
 
+function categoryLabel(value: string, kind: MovementBucket): string {
+  return kind === 'expense' ? expenseCategory(value) : value.trim() || UNCATEGORIZED
+}
+
+function categoryMatches(
+  value: string,
+  kind: MovementBucket,
+  category: string | undefined,
+): boolean {
+  return (
+    !category ||
+    categoryLabel(value, kind).toLowerCase() === categoryLabel(category, kind).toLowerCase()
+  )
+}
+
 function matchesCategory(entry: QueryLedgerEntry, category: string | undefined): boolean {
-  if (!category) return true
-  return entry.category.trim().toLowerCase() === category.trim().toLowerCase()
+  return categoryMatches(entry.category, bucketOf(entry), category)
 }
 
 function matchesPocket(entry: QueryLedgerEntry, pocketId: QuerySpec['pocketId']): boolean {
@@ -339,7 +354,8 @@ function baseFilter(
     scope,
   }
   if (movementKind === 'income' || movementKind === 'expense') filter.kind = movementKind
-  if (spec.category) filter.category = spec.category
+  if (spec.category)
+    filter.category = movementKind === 'expense' ? expenseCategory(spec.category) : spec.category
   if (spec.pocketId) filter.pocketId = spec.pocketId
   if (scope === 'paid') filter.source = 'ledger'
   return filter
@@ -471,7 +487,6 @@ function scanRegisteredInClosedPeriod(
     unknownAmounts: 0,
   }
   let applicable = false
-  const category = spec.category?.trim().toLowerCase()
   for (const event of timelineEventsInRange(projection, period.startISO, period.endISO)) {
     const scheduledISO = event.scheduledDateISO
     if (event.source === 'transfer') {
@@ -489,7 +504,8 @@ function scanRegisteredInClosedPeriod(
       omissions.unknownAmounts += 1
       continue
     }
-    if (category && event.category.trim().toLowerCase() !== category) continue
+    if (!categoryMatches(event.category, event.amount >= 0 ? 'income' : 'expense', spec.category))
+      continue
     if (spec.pocketId && event.pocketId !== spec.pocketId) continue
     if (bucket && (event.amount >= 0 ? 'income' : 'expense') !== bucket) continue
     applicable = true
@@ -684,7 +700,7 @@ function buildMovements(
         ' · ' +
         formatSpanishDate(largest.dateISO, 'short') +
         ' · ' +
-        largest.category
+        expenseCategory(largest.category)
     }
   }
   if (spec.measure === undefined && scope === 'paid' && movementKind !== 'income') {
@@ -786,7 +802,7 @@ function buildMovementEvents(
       key: entry.key,
       dateISO: entry.dateISO,
       title: entry.title,
-      category: entry.category,
+      category: categoryLabel(entry.category, bucketOf(entry)),
       amount: entryMagnitude(entry),
       kind: bucketOf(entry),
       source: dataScope === 'paid' ? 'ledger' : 'rule',
@@ -851,7 +867,7 @@ function groupLedgerByCategory(
     if (bucketOf(entry) !== movementKind) continue
     if (!matchesCategory(entry, spec.category)) continue
     if (!matchesPocket(entry, spec.pocketId)) continue
-    const category = entry.category.trim() === '' ? 'Sin categoría' : entry.category
+    const category = categoryLabel(entry.category, movementKind)
     const magnitude = entryMagnitude(entry)
     const previous = grouped.get(category) ?? 0
     grouped.set(category, previous + (entry.isReversal ? -magnitude : magnitude))
@@ -868,7 +884,10 @@ function groupLedgerByCategory(
   const rest = categories.slice(MAX_BREAKDOWN_ROWS)
   const rows = top.map((row) => ({ ...row }))
   if (rest.length > 0) {
-    rows.push({ label: 'Otros', amount: safeSum(rest.map((row) => row.amount)) })
+    rows.push({
+      label: top.some((row) => row.label === 'Otros') ? 'Más categorías' : 'Otros',
+      amount: safeSum(rest.map((row) => row.amount)),
+    })
   }
   return {
     rows,
@@ -878,10 +897,10 @@ function groupLedgerByCategory(
 }
 
 function breakdownRows(grouped: GroupedBreakdown, filterBase: AnswerFilter): AnswerBreakdownRow[] {
-  return grouped.rows.map((row) => {
+  return grouped.rows.map((row, index) => {
     const share = grouped.total > 0 ? Math.min(1, Math.max(0, row.amount / grouped.total)) : 0
     const filter: AnswerFilter = { ...filterBase }
-    if (row.label !== 'Otros') filter.category = row.label
+    if (index < MAX_BREAKDOWN_ROWS) filter.category = row.label
     return { label: row.label, amount: row.amount, share, filter }
   })
 }
@@ -1306,6 +1325,7 @@ function buildUpcoming(
     .filter((event) => !event.paid && !event.skipped)
     .filter((event) => event.scheduledDateISO >= startISO && event.scheduledDateISO <= endISO)
     .filter((event) => event.kind === movementKind)
+    .filter((event) => categoryMatches(event.category, movementKind, spec.category))
     .sort(
       (a, b) => a.scheduledDateISO.localeCompare(b.scheduledDateISO) || a.key.localeCompare(b.key),
     )
@@ -1332,7 +1352,7 @@ function buildUpcoming(
     key: event.key,
     dateISO: event.scheduledDateISO,
     title: event.title,
-    category: event.category,
+    category: categoryLabel(event.category, movementKind),
     amount: Math.abs(finiteOrZero(event.amount)),
     kind: event.kind === 'income' ? 'income' : 'expense',
     source: event.source === 'debt' ? 'debt' : 'rule',
@@ -1351,6 +1371,7 @@ function buildUpcoming(
       period: { startISO, endISO },
       scope: 'registered',
       kind: movementKind,
+      ...(spec.category ? { category: categoryLabel(spec.category, movementKind) } : {}),
     },
     scope: 'registered',
   }
@@ -1688,24 +1709,13 @@ function buildPayroll(state: FinancialState, todayISO: string): ChatAnswer {
   }
 }
 
-const BUDGET_CATEGORY_ALIASES: Record<string, string[]> = {
-  comida: ['alimentacion'],
-  alimentacion: ['comida'],
-}
-
 function findBudgetItem(
   items: ReturnType<typeof buildBudgetOverview>['items'],
   category: string | undefined,
 ) {
   if (category === undefined || category.trim() === '') return undefined
-  const wanted = normalizeCategoryKey(category)
-  const exact = items.find((item) => normalizeCategoryKey(item.category) === wanted)
-  if (exact !== undefined) return exact
-  for (const alias of BUDGET_CATEGORY_ALIASES[wanted] ?? []) {
-    const aliased = items.find((item) => normalizeCategoryKey(item.category) === alias)
-    if (aliased !== undefined) return aliased
-  }
-  return undefined
+  const wanted = normalizeCategoryKey(expenseCategory(category))
+  return items.find((item) => normalizeCategoryKey(expenseCategory(item.category)) === wanted)
 }
 
 /** «Como va mi presupuesto de comida»: month-to-date spend vs the envelope limit. */
@@ -1720,7 +1730,7 @@ function buildBudgets(
     return {
       kind: 'clarify',
       title: 'Sin presupuestos',
-      body: 'No tienes presupuestos configurados. Crea uno en Plan para ver cómo vas en cada categoría.',
+      body: 'Puedes definir límites de gasto en Plata para ver cuánto llevas por categoría.',
       suggestions: [],
     }
   }

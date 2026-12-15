@@ -1,3 +1,4 @@
+import { expenseCategory, UNCATEGORIZED } from '../../expenseCategory'
 import { addDaysISO, daysInMonth } from '../../format'
 import { hasAnyPhrase } from '../lexicon'
 import {
@@ -855,12 +856,19 @@ export function parseQuerySpec(
   // intent.ts; it must yield a valid spec here instead of a dead null.
   const bareToken = tokenizeNormalized(normalized)[0]?.text ?? ''
   const isSingleToken = tokenizeNormalized(normalized).length === 1
+  const explicitCategory = /\bsin categoria\b/.test(normalized)
+    ? UNCATEGORIZED
+    : /\balimentacion\b/.test(normalized)
+      ? expenseCategory('alimentacion')
+      : undefined
   const isBareEntityQuery =
-    isSingleToken &&
-    (entities.categories.length > 0 ||
-      entities.pockets.length > 0 ||
-      bareToken === 'bolsillo' ||
-      bareToken === 'bolsillos')
+    normalized === 'sin categoria' ||
+    (isSingleToken &&
+      (explicitCategory !== undefined ||
+        entities.categories.length > 0 ||
+        entities.pockets.length > 0 ||
+        bareToken === 'bolsillo' ||
+        bareToken === 'bolsillos'))
 
   // Pending-triage questions carry no financial signal, so they resolve
   // before the guards below; the engine reads them from the triage snapshot.
@@ -920,7 +928,7 @@ export function parseQuerySpec(
   }
   const horizonDays = detectHorizonDays(normalized)
   const detectedMovementKind = detectMovementKind(normalized, entities, tokenTexts)
-  const category = entities.categories[0]?.category
+  const category = explicitCategory ?? entities.categories[0]?.category
   // A bare category noun ("comida") names expense movements of that
   // category (or income for the Ingresos category), never a net clarify.
   const bareCategoryMovementKind =

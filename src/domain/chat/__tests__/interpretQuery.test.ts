@@ -129,7 +129,7 @@ describe('interpretChatMessage queries', () => {
     expect(breakdown.answer?.kind).toBe('breakdown')
     if (breakdown.answer?.kind === 'breakdown') {
       expect(breakdown.answer.total).toBe(165_000)
-      expect(breakdown.answer.rows.some((row) => row.label === 'Comida')).toBe(true)
+      expect(breakdown.answer.rows.some((row) => row.label === 'Alimentación')).toBe(true)
     }
 
     const pocket = interpret('cuanto gaste en la remunerada')
