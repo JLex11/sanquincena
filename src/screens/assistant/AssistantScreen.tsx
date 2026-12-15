@@ -437,7 +437,7 @@ const AssistantTurnList = memo(function AssistantTurnList({
 }) {
   const { colors } = useTheme()
   return (
-    <View ref={backdropRef} layout={{ flex: 1 }} style={{ background: colors.surface }}>
+    <View ref={backdropRef} layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       <List
         dataSource={dataSource}
         renderers={renderers}
@@ -1500,7 +1500,7 @@ export function AssistantScreen() {
     layout.adaptive &&
     (bankActive || showLive || foreignBlocksSend || gateNotice || (pendingPrompt && input.trim()))
   return (
-    <View layout={{ flex: 1, flexDirection: 'row' }} style={{ background: colors.surface }}>
+    <View layout={{ flex: 1, flexDirection: 'row' }} style={{ background: colors.canvas }}>
       {split ? (
         <ConversationHistoryPanel
           width={historyWidth}
@@ -1533,7 +1533,7 @@ export function AssistantScreen() {
           style={{
             background: {
               type: 'linear-gradient',
-              colors: [`${colors.surface}00`, `${colors.surface}55`, `${colors.surface}EB`],
+              colors: [`${colors.canvas}00`, `${colors.canvas}55`, `${colors.canvas}EB`],
               locations: [0, 0.5, 1],
               start: { x: 0.5, y: 0 },
               end: { x: 0.5, y: 1 },

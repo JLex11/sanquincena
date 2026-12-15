@@ -302,11 +302,11 @@ const SurfaceTopBlock = memo(function SurfaceTopBlock({
           right: 0,
           height: data.radius,
         }}
-        style={{ background: colors.surface }}
+        style={{ background: colors.canvas }}
       />
       <View
         layout={{ paddingHorizontal: data.inset, paddingTop: spacing.lg }}
-        style={{ background: colors.surface, cornerRadius: data.radius }}
+        style={{ background: colors.canvas, cornerRadius: data.radius }}
       >
         {data.noticeMessage ? (
           <View
@@ -524,7 +524,7 @@ const AccountsSection = memo(function AccountsSection({
   return (
     <View
       layout={{ paddingHorizontal: data.inset, paddingTop: spacing.xl }}
-      style={{ background: colors.surface }}
+      style={{ background: colors.canvas }}
     >
       <View
         layout={{
@@ -582,7 +582,7 @@ const CollectedSection = memo(function CollectedSection({
   return (
     <View
       layout={{ paddingHorizontal: data.inset, paddingTop: spacing.xl }}
-      style={{ background: colors.surface }}
+      style={{ background: colors.canvas }}
     >
       <View layout={{ minHeight: 44, justifyContent: 'center' }}>
         <Text {...typography.headlineLg} color={colors.onSurface}>
@@ -629,7 +629,7 @@ const FooterBlock = memo(function FooterBlock({
         paddingTop: spacing.lg,
         paddingBottom: data.bottomPadding,
       }}
-      style={{ background: colors.surface }}
+      style={{ background: colors.canvas }}
     >
       <Button
         variant="ghost"
@@ -661,7 +661,7 @@ function EmptyDebtorView({
   const layout = useAdaptiveLayout()
   const top = getFloatingHeaderContentOffset(insets.top, false, layout.headerMode === 'compact')
   return (
-    <View layout={{ flex: 1 }} style={{ background: colors.surface }}>
+    <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       <View
         layout={{
           flex: 1,
@@ -920,7 +920,7 @@ function DebtorDetail({
   )
 
   return (
-    <View layout={{ flex: 1 }} style={{ background: colors.surface }}>
+    <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       <List
         dataSource={dataSource}
         renderers={renderers}

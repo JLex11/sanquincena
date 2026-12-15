@@ -881,7 +881,7 @@ function MovimientosYBolsillosScreenContent({
         flexDirection: split ? 'row' : 'column',
         paddingTop: split ? topOffset : 0,
       }}
-      style={{ background: colors.surface }}
+      style={{ background: colors.canvas }}
     >
       {split ? (
         <ScrollView

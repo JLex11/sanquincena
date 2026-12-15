@@ -107,7 +107,7 @@ export function MiMotoScreen() {
   const assistant =
     section === 'ahorro' && plan.items.length ? <AssistantLink query="vehicle" /> : null
   return (
-    <View layout={{ flex: 1 }} style={{ background: colors.surface }}>
+    <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       <AdaptiveScrollColumns
         split={split}
         top={contentPadding.paddingTop}

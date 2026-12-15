@@ -1016,7 +1016,7 @@ export function LineaTemporalScreen({
       filters: ({ item: { data } }) => {
         const expanded = data.filter === 'pending' || data.filter === 'yield'
         return (
-          <View style={{ background: layout.adaptive ? colors.surface : colors.primaryContainer }}>
+          <View style={{ background: layout.adaptive ? colors.canvas : colors.primaryContainer }}>
             <View
               layout={{
                 paddingHorizontal: spacing.pageMargin,
@@ -1053,7 +1053,7 @@ export function LineaTemporalScreen({
               <View layout={{ height: radii.xl }}>
                 <View
                   layout={{ height: radii.xl * 2 }}
-                  style={{ background: colors.surface, cornerRadius: radii.xl }}
+                  style={{ background: colors.canvas, cornerRadius: radii.xl }}
                 />
               </View>
             ) : null}
@@ -1094,7 +1094,7 @@ export function LineaTemporalScreen({
           layout={{ flex: 1, marginTop: insets.top }}
           contentInsetAdjustmentBehavior="never"
           showsVerticalScrollIndicator={false}
-          style={{ background: colors.surface }}
+          style={{ background: colors.canvas }}
         >
           <ScrollViewContent layout={{ paddingBottom: bottom }}>
             <View
@@ -1118,7 +1118,7 @@ export function LineaTemporalScreen({
         </ScrollView>
       }
       list={
-        <View layout={{ flex: 1 }} style={{ background: colors.surface }}>
+        <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
           {allEvents.length === 0 ? (
             <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never">
               <ScrollViewContent

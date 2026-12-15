@@ -37,6 +37,7 @@ export interface ThemePalette {
   readonly onErrorContainer: string
   readonly background: string
   readonly onBackground: string
+  readonly canvas: string
   readonly surface: string
   readonly surfaceContainerLowest: string
   readonly surfaceContainerLow: string
@@ -72,6 +73,7 @@ export const lightPalette: ThemePalette = {
   onErrorContainer: '#93000A',
   background: '#F9F9F9',
   onBackground: '#0D0D0D',
+  canvas: '#FFFFFF',
   surface: '#FFFFFF',
   surfaceContainerLowest: '#FFFFFF',
   surfaceContainerLow: '#F4F4F4',
@@ -105,8 +107,9 @@ export const darkPalette: ThemePalette = {
   onError: '#450A0A',
   errorContainer: '#3B1D1D',
   onErrorContainer: '#FECACA',
-  background: '#212121',
+  background: '#171717',
   onBackground: '#ECECEC',
+  canvas: '#171717',
   surface: '#2A2A2A',
   surfaceContainerLowest: '#171717',
   surfaceContainerLow: '#262626',

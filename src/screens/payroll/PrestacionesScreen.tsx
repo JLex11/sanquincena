@@ -162,7 +162,7 @@ export function PrestacionesScreen() {
 
   if (!view.isConfigured || !view.calculation) {
     return (
-      <View layout={frame} style={{ background: colors.surface }}>
+      <View layout={frame} style={{ background: colors.canvas }}>
         <ScrollView
           onScroll={header.onScroll}
           contentInsetAdjustmentBehavior="never"
@@ -253,7 +253,7 @@ export function PrestacionesScreen() {
   }
 
   return (
-    <View layout={frame} style={{ background: colors.surface }}>
+    <View layout={frame} style={{ background: colors.canvas }}>
       <ScrollView
         onScroll={header.onScroll}
         layout={{ flex: 1 }}

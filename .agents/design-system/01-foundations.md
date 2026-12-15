@@ -27,8 +27,9 @@
 | `onError` | Texto sobre `error` | `#FFFFFF` | `#450A0A` | — |
 | `errorContainer` | Fondo de error/bloqueo | `#FFDAD6` | `#3B1D1D` | — |
 | `onErrorContainer` | Texto sobre `errorContainer` | `#93000A` | `#FECACA` | — |
-| `background` | Fondo general de pantalla | `#F9F9F9` | `#212121` | — |
+| `background` | Fondo general de pantalla | `#F9F9F9` | `#171717` | — |
 | `onBackground` | Texto sobre `background` | `#0D0D0D` | `#ECECEC` | sin uso verificado |
+| `canvas` | Lienzo continuo de pantalla (raíz de tab y `ConnectedSurface`); en claro equivale a `surface`, en oscuro a `background` | `#FFFFFF` | `#171717` | — |
 | `surface` | Contenido continuo, tarjetas, menús y píldoras | `#FFFFFF` | `#2A2A2A` | — |
 | `surfaceContainerLowest` | Fondo común de cabecera, cuerpo y pie de sheet | `#FFFFFF` | `#171717` | — |
 | `surfaceContainerLow` | Campos de texto y paneles internos | `#F4F4F4` | `#262626` | — |
@@ -46,6 +47,7 @@
 
 ### Elegir el fondo
 
+- **Lienzo.** La superficie continua de una pantalla raíz o tab es `canvas`, no `surface`: en claro es blanca como una card, pero en oscuro es el casi-negro de `background`/`surfaceContainerLowest`, y las cards (`surface`) se separan sobre él. `surface` queda para elementos (cards, menús, píldoras, chips), nunca como fondo de pantalla.
 - **Continuidad.** Mantén una base común para los datos que se leen juntos. En Mi moto, `surface` reúne selector y filas. En Simulaciones, `SheetHeader` y `SheetFormLayout` comparten `surfaceContainerLowest`. Usa espacio y alineación antes de añadir otra superficie.
 - **Énfasis.** Conecta la ficha, la cifra y la acción con `primaryContainer` si forman una decisión. Si hay un faltante inmediato, cambia esa región a `warningContainer` y acompaña el aviso con texto e icono. Conserva la ubicación de las acciones.
 - **Interacción.** Reserva `surfaceContainerLow` para campos y controles agrupados. La pista del selector tonal usa `surfaceContainer` y su selección usa `surface` en claro o `surfaceContainerHigh` en oscuro.

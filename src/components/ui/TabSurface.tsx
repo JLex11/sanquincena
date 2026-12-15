@@ -21,11 +21,11 @@ export function ConnectedSurface({
       <View
         isUserInteractionEnabled={false}
         layout={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: radius }}
-        style={{ background: colors.surface }}
+        style={{ background: colors.canvas }}
       />
       <View
         layout={{ paddingHorizontal: inset, paddingTop: inset }}
-        style={{ background: colors.surface, cornerRadius: radius }}
+        style={{ background: colors.canvas, cornerRadius: radius }}
       >
         {children}
       </View>

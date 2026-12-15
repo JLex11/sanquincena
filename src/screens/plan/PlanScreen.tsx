@@ -488,7 +488,7 @@ function PlanScreenContent() {
   )
   const backdropColor = colors.primaryContainer
   return (
-    <View layout={{ flex: 1 }} style={{ background: colors.surface }}>
+    <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       <AdaptiveScrollColumns
         split={split}
         top={top}

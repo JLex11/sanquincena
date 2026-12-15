@@ -269,7 +269,7 @@ function DebtDetail({
     </>
   )
   const detail = (
-    <View layout={{ flex: 1 }} style={{ background: colors.surface }}>
+    <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       <ScrollView
         layout={{ flex: 1, marginTop: split ? top : 0 }}
         contentInsetAdjustmentBehavior="never"
@@ -904,7 +904,7 @@ function DebtDetail({
           layout={{ flex: 1, marginTop: insets.top }}
           contentInsetAdjustmentBehavior="never"
           showsVerticalScrollIndicator={false}
-          style={{ background: colors.surface }}
+          style={{ background: colors.canvas }}
         >
           <ScrollViewContent
             layout={{

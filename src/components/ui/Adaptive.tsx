@@ -32,7 +32,7 @@ export function AdaptiveScaffold({ children }: { children: ReactNode }) {
   const { adaptive, safeArea, navigationWidth } = useAdaptiveLayout()
   const { colors } = useTheme()
   return (
-    <View layout={{ flex: 1 }} style={{ background: colors.surface }}>
+    <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       <View
         layout={{
           flex: 1,

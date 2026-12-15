@@ -243,7 +243,7 @@ export function ComprobantesScreen() {
           bottom: 0,
           height: radii.xl + spacing.xs,
         }}
-        style={{ background: colors.surface }}
+        style={{ background: colors.canvas }}
       />
       <View
         layout={{
@@ -252,7 +252,7 @@ export function ComprobantesScreen() {
           paddingBottom: supportsColumns ? insets.bottom : 0,
           overflow: 'hidden',
         }}
-        style={{ background: colors.surface, cornerRadius: radii.xl + spacing.xs }}
+        style={{ background: colors.canvas, cornerRadius: radii.xl + spacing.xs }}
       >
         {empty ? (
           <ScrollView

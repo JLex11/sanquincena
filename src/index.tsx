@@ -7,7 +7,7 @@ import { type ComponentType, createElement } from 'react'
 declare const require: (specifier: string) => unknown
 
 const LIGHT_BACKGROUND = 0xf9f9f9ff
-const DARK_BACKGROUND = 0x212121ff
+const DARK_BACKGROUND = 0x171717ff
 
 const quickAddOverlay = new QuickAddOverlay()
 const inboxAction = new MessageInbox()

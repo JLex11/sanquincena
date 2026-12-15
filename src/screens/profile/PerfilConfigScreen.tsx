@@ -539,7 +539,7 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
         marginLeft: layout.adaptive ? gutter + insets.left : 0,
         marginRight: layout.adaptive ? gutter + insets.right : 0,
       }}
-      style={{ background: colors.surface }}
+      style={{ background: colors.canvas }}
     >
       {split ? (
         <ScrollView

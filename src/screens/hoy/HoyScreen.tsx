@@ -1011,7 +1011,7 @@ function HoyScreenContent() {
     layout.headerMode === 'compact',
   )
   return (
-    <View layout={{ flex: 1 }} style={{ background: colors.surface }}>
+    <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       <AdaptiveScrollColumns
         split={split}
         top={paddingTop}
