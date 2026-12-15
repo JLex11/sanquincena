@@ -176,13 +176,13 @@ export function unavailableIntentCopy(intent: ChatIntent | undefined): {
   if (intent === 'create_debt') {
     return {
       title: 'Faltan datos de la deuda',
-      body: 'Indica a quién le debes y cuánto, o abre «+» y elige «Nueva deuda».',
+      body: 'Indica a quién le debes y cuánto, o entra en Plan → Deudas y cobros → Debo.',
     }
   }
   if (intent === 'create_receivable') {
     return {
-      title: 'Faltan datos de la cuenta por cobrar',
-      body: 'Indica quién te debe y cuánto, o abre «+» y elige «Nueva cuenta por cobrar».',
+      title: '¿Quién te debe y cuánto?',
+      body: 'Escríbelo aquí o entra en Plan → Deudas y cobros → Me deben.',
     }
   }
   if (intent?.startsWith('query_')) {

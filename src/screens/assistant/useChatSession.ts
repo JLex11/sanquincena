@@ -121,7 +121,7 @@ export interface ChatSession {
   /** Reopens a specific archived conversation as the active one. */
   resumeHistory: (id: string) => boolean
   /** Clears all archived conversations while keeping the active one. */
-  clearArchivedHistory: () => void
+  clearArchivedHistory: (id?: string) => void
   hasMoreHistory: boolean
   inputRef: RefObject<TextInputRef | null>
   focusInput: () => void
@@ -1568,12 +1568,18 @@ export function useChatSession(options?: {
     [buildAnswerWithBudgets, chatHistory.resumeArchived, setInput],
   )
 
-  const clearArchivedHistory = useCallback(() => {
-    chatHistory.clearArchived()
-    setHistoryBlocks([])
-    shownHistoryIdsRef.current = []
-    setShownHistoryIds([])
-  }, [chatHistory.clearArchived])
+  const clearArchivedHistory = useCallback(
+    (id?: string) => {
+      chatHistory.clearArchived(id)
+      setHistoryBlocks((blocks) =>
+        id === undefined ? [] : blocks.filter((block) => block.id !== id),
+      )
+      shownHistoryIdsRef.current =
+        id === undefined ? [] : shownHistoryIdsRef.current.filter((item) => item !== id)
+      setShownHistoryIds(shownHistoryIdsRef.current)
+    },
+    [chatHistory.clearArchived],
+  )
 
   return {
     turns,

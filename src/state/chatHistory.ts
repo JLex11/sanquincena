@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import {
   type ChatHistoryDocument,
   type ChatHistoryEntry,
@@ -22,9 +22,22 @@ function chatHistoryStore(): SyncKeyValueStore {
   return sharedStore
 }
 
-/** Called by the full reset/import flow, outside the assistant screen. */
-export function clearChatHistory(): void {
-  saveChatHistoryDocument(chatHistoryStore(), emptyChatHistoryDocument())
+let generation = 0
+const listeners = new Set<() => void>()
+function subscribe(listener: () => void) {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
+export function useChatGeneration() {
+  return useSyncExternalStore(subscribe, () => generation)
+}
+
+/** Discard mounted sessions too, otherwise their next save restores erased turns. */
+export function clearChatHistory(store = chatHistoryStore()): void {
+  saveChatHistoryDocument(store, emptyChatHistoryDocument())
+  generation++
+  for (const listener of listeners) listener()
 }
 
 function newConversationId(nowISO: string): string {
@@ -95,9 +108,13 @@ export function loadArchivedConversation(
   }
 }
 
-export function deleteArchivedConversations(doc: ChatHistoryDocument): ChatHistoryDocument {
+export function deleteArchivedConversations(
+  doc: ChatHistoryDocument,
+  id?: string,
+): ChatHistoryDocument {
   if (doc.archived.length === 0) return doc
-  return { ...doc, archived: [] }
+  const archived = id === undefined ? [] : doc.archived.filter((item) => item.id !== id)
+  return archived.length === doc.archived.length ? doc : { ...doc, archived }
 }
 
 export interface ChatHistory {
@@ -107,10 +124,11 @@ export interface ChatHistory {
   archiveActive: (turns: readonly ChatStoredTurn[]) => void
   getArchived: (id: string) => ChatStoredConversation | null
   resumeArchived: (id: string) => ChatStoredConversation | null
-  clearArchived: () => void
+  clearArchived: (id?: string) => void
 }
 
 export function useChatHistory(store?: SyncKeyValueStore): ChatHistory {
+  const sessionGeneration = useRef(generation)
   const storeRef = useRef<SyncKeyValueStore | null>(null)
   if (storeRef.current === null) {
     storeRef.current = store ?? chatHistoryStore()
@@ -122,7 +140,7 @@ export function useChatHistory(store?: SyncKeyValueStore): ChatHistory {
   docRef.current = doc
 
   const commit = useCallback((next: ChatHistoryDocument) => {
-    if (next === docRef.current) return
+    if (sessionGeneration.current !== generation || next === docRef.current) return
     docRef.current = next
     saveChatHistoryDocument(storeRef.current!, next)
     setDoc(next)
@@ -159,9 +177,12 @@ export function useChatHistory(store?: SyncKeyValueStore): ChatHistory {
     [commit],
   )
 
-  const clearArchived = useCallback(() => {
-    commit(deleteArchivedConversations(docRef.current))
-  }, [commit])
+  const clearArchived = useCallback(
+    (id?: string) => {
+      commit(deleteArchivedConversations(docRef.current, id))
+    },
+    [commit],
+  )
 
   const entries = useMemo<ChatHistoryEntry[]>(
     () =>

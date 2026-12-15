@@ -1,16 +1,10 @@
 import { useNavigation, useRoute } from 'nitro-ui-navigation'
-import {
-  ScrollView,
-  ScrollViewContent,
-  Text,
-  useSafeAreaInsets,
-  View,
-  type ViewRef,
-} from 'nitro-ui-renderer'
-import { useCallback, useRef, useState } from 'react'
+import { ScrollView, ScrollViewContent, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
+import { useCallback, useState } from 'react'
 import { Icon } from '../../../assets/icons'
-import { Button, EmptyStateCard, SheetFormLayout } from '../../../components/ui'
+import { Button, EmptyStateCard, FloatingIconButton, SheetFormLayout } from '../../../components/ui'
 import { useAccessibility } from '../../../components/ui/useAccessibility'
+import { usePressFeedback } from '../../../components/ui/usePressFeedback'
 import type { ChatHistoryEntry } from '../../../domain/chat/session'
 import { formatSpanishDate } from '../../../domain/format'
 import type {
@@ -57,21 +51,22 @@ export function historyEntryAccessibilityLabel(entry: ChatHistoryEntry): string 
 interface HistoryRowProps {
   entry: ChatHistoryEntry
   onResume: (id: string) => void
+  onDelete?: (id: string) => void
 }
 
-function HistoryRow({ entry, onResume }: HistoryRowProps) {
+function HistoryRow({ entry, onResume, onDelete }: HistoryRowProps) {
   const { colors, spacing, typography } = useTheme()
-  const rowRef = useRef<ViewRef | null>(null)
+  const resume = () => onResume(entry.id)
+  const { viewRef, gestureRecognizers } = usePressFeedback({ onPress: resume })
   const dateLabel = historyEntryDateLabel(entry.updatedAtISO)
   const turnsLabel = historyTurnCountLabel(entry.turnCount)
   const accessibilityLabel = historyEntryAccessibilityLabel(entry)
 
-  useAccessibility(rowRef, accessibilityLabel, 'text', true, false, () => {})
+  useAccessibility(viewRef, accessibilityLabel, 'button', true, false, resume)
 
   return (
     <View layout={{ gap: spacing.xs, paddingVertical: spacing.sm }}>
       <View
-        ref={rowRef}
         layout={{
           minHeight: 44,
           flexDirection: 'row',
@@ -80,7 +75,11 @@ function HistoryRow({ entry, onResume }: HistoryRowProps) {
           gap: spacing.md,
         }}
       >
-        <View layout={{ flexShrink: 1, gap: spacing.xxs }}>
+        <View
+          ref={viewRef}
+          gestureRecognizers={gestureRecognizers}
+          layout={{ flex: 1, minHeight: 44, justifyContent: 'center', gap: spacing.xxs }}
+        >
           <Text
             color={colors.onSurface}
             fontSize={typography.titleMd.fontSize}
@@ -100,16 +99,15 @@ function HistoryRow({ entry, onResume }: HistoryRowProps) {
             {`${dateLabel} · ${turnsLabel}`}
           </Text>
         </View>
-        <Button
-          variant="ghost"
-          size="sm"
-          title="Reanudar"
-          accessibilityLabel={`Reanudar conversación: ${entry.title}`}
-          onPress={() => onResume(entry.id)}
-          // Scroll-content measure leaves this label ~2dp short and it
-          // ellipsizes to "Reanud..."; the floor keeps the full word.
-          layout={{ flexShrink: 0, minWidth: spacing.xl * 3 + spacing.lg }}
-        />
+        {onDelete ? (
+          <FloatingIconButton
+            surface={false}
+            icon="trash"
+            tintColor={colors.onSurfaceVariant}
+            accessibilityLabel={`Borrar conversación ${entry.title}`}
+            onPress={() => onDelete(entry.id)}
+          />
+        ) : null}
       </View>
     </View>
   )
@@ -174,6 +172,7 @@ export function ConversationHistorySheet() {
   const params = route.params
   const [entries, setEntries] = useState<ChatHistoryEntry[]>(params.entries)
   const [clearArmed, setClearArmed] = useState(false)
+  const [selected, setSelected] = useState<ChatHistoryEntry>()
 
   const handleResume = useCallback(
     (id: string) => {
@@ -185,14 +184,21 @@ export function ConversationHistorySheet() {
   )
 
   const handleClear = useCallback(() => {
+    setSelected(undefined)
     setClearArmed(true)
   }, [])
 
   const handleConfirmClear = useCallback(() => {
     setClearArmed(false)
+    if (selected) {
+      params.onDelete?.(selected.id)
+      setEntries((items) => items.filter((item) => item.id !== selected.id))
+      setSelected(undefined)
+      return
+    }
     params.onClearAll?.()
     setEntries([])
-  }, [params])
+  }, [params, selected])
 
   const empty = entries.length === 0
 
@@ -203,25 +209,36 @@ export function ConversationHistorySheet() {
       onClose={() => navigation.goBack()}
       closeLabel="Cerrar historial"
       footerPlacement="fixed"
-      remeasureKey={entries.length > 0 ? 'history-entries' : 'history-empty'}
+      remeasureKey={`history-${entries.length}-${clearArmed}`}
       footer={
         !empty && params.onClearAll ? (
           clearArmed ? (
-            <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
-              <Button
-                variant="secondary"
-                title="Cancelar"
-                accessibilityLabel="Cancelar borrado del historial"
-                onPress={() => setClearArmed(false)}
-                layout={{ flex: 1 }}
-              />
-              <Button
-                variant="destructive"
-                title="Confirmar borrado"
-                accessibilityLabel="Confirmar borrado de todo el historial"
-                onPress={handleConfirmClear}
-                layout={{ flex: 1.5 }}
-              />
+            <View layout={{ gap: spacing.sm }}>
+              {selected ? (
+                <Text color={colors.onSurface} numberOfLines={2}>
+                  ¿Borrar «{selected.title}»?
+                </Text>
+              ) : null}
+              <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+                <Button
+                  variant="secondary"
+                  title="Cancelar"
+                  accessibilityLabel="Cancelar borrado del historial"
+                  onPress={() => setClearArmed(false)}
+                  layout={{ flex: 1 }}
+                />
+                <Button
+                  variant="destructive"
+                  title={selected ? 'Borrar' : 'Borrar todo'}
+                  accessibilityLabel={
+                    selected
+                      ? `Confirmar borrado de ${selected.title}`
+                      : 'Confirmar borrado de todo el historial'
+                  }
+                  onPress={handleConfirmClear}
+                  layout={{ flex: 1.5 }}
+                />
+              </View>
             </View>
           ) : (
             <Button
@@ -254,7 +271,18 @@ export function ConversationHistorySheet() {
               {index > 0 ? (
                 <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
               ) : null}
-              <HistoryRow entry={entry} onResume={handleResume} />
+              <HistoryRow
+                entry={entry}
+                onResume={handleResume}
+                onDelete={
+                  params.onDelete
+                    ? () => {
+                        setSelected(entry)
+                        setClearArmed(true)
+                      }
+                    : undefined
+                }
+              />
             </View>
           ))}
         </View>

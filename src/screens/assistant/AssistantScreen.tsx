@@ -68,6 +68,7 @@ import type {
   StackNavigationProp,
 } from '../../navigation/types'
 import { afterFirstPaint } from '../../state/afterFirstPaint'
+import { useChatGeneration } from '../../state/chatHistory'
 import {
   useCommitments,
   useFinancialPreferences,
@@ -454,6 +455,11 @@ const AssistantTurnList = memo(function AssistantTurnList({
 })
 
 export function AssistantScreen() {
+  const generation = useChatGeneration()
+  return <AssistantSession key={generation} />
+}
+
+function AssistantSession() {
   const layout = useAdaptiveLayout()
   const compact = layout.headerMode === 'compact'
   const [historyPreference, setHistoryPreference] = useState<
@@ -1313,6 +1319,7 @@ export function AssistantScreen() {
       entries: historyEntries,
       onResume: handleResume,
       onClearAll: clearArchivedHistory,
+      onDelete: clearArchivedHistory,
     })
   const preview = (
     <>

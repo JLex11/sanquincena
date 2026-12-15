@@ -4,9 +4,15 @@ import {
   type ChatStoredTurn,
   MAX_ARCHIVED_CONVERSATIONS,
 } from '../../domain/chat/session'
-import { emptyChatHistoryDocument } from '../../storage/chatHistoryRepository'
+import {
+  emptyChatHistoryDocument,
+  loadChatHistoryDocument,
+  saveChatHistoryDocument,
+} from '../../storage/chatHistoryRepository'
+import { createMemoryStore } from '../../storage/kv'
 import {
   archiveActiveConversation,
+  clearChatHistory,
   deleteArchivedConversations,
   loadArchivedConversation,
   saveActiveConversation,
@@ -22,6 +28,30 @@ function userTurn(id: string, text: string): ChatStoredTurn {
 function activeDocument(text: string, nowISO = NOW): ChatHistoryDocument {
   return saveActiveConversation(emptyChatHistoryDocument(), [userTurn('t1', text)], nowISO)
 }
+
+describe('history deletion', () => {
+  const archived = archiveActiveConversation(activeDocument('A'))
+  const second = archiveActiveConversation(
+    saveActiveConversation(archived, [userTurn('b', 'B')], LATER),
+  )
+  const doc = saveActiveConversation(second, [userTurn('c', 'C')], LATER)
+
+  test('reset clears both archived and current conversations after reopening', () => {
+    const store = createMemoryStore()
+    saveChatHistoryDocument(store, doc)
+    expect(loadChatHistoryDocument(store).archived).toHaveLength(2)
+    expect(loadChatHistoryDocument(store).active?.title).toBe('C')
+    clearChatHistory(store)
+    expect(loadChatHistoryDocument(store)).toEqual(emptyChatHistoryDocument())
+  })
+
+  test('targeted deletion preserves the other conversations and the active one', () => {
+    const next = deleteArchivedConversations(doc, archived.archived[0]!.id)
+    expect(next.archived.map((entry) => entry.title)).toEqual(['B'])
+    expect(next.active).toBe(doc.active)
+    expect(deleteArchivedConversations(next, 'missing')).toBe(next)
+  })
+})
 
 describe('saveActiveConversation', () => {
   test('creates the active conversation and derives its title', () => {

@@ -25,6 +25,7 @@ mock.module('../../../../../components/ui', () => ({
   Button: () => null,
   Card: () => null,
   EmptyStateCard: () => null,
+  FloatingIconButton: () => null,
   EnteringView: () => null,
   SegmentedControl: () => null,
   SheetHeader: () => null,
