@@ -5,7 +5,7 @@
 
 ## Reglas transversales
 
-- **Importar desde el barrel** `src/components/ui` (`index.ts`). Excepciones reales: `MoneyInput` vive fuera del barrel (`src/components/MoneyInput`, 23 imports); `useAccessibility` y `usePressFeedback` **no** se exportan desde el barrel (ruta directa obligada); `useDisclosureChevron`, `useValuePulse` y `useMenuRowEntrance` **sí** están en el barrel; `QuickAddRow`/`QUICK_ADD_ACTIONS`, `FieldActionMenuHost`, `floatingHeaderLayout.ts` y `sidebarGesture.ts` son internos, no públicos.
+- **Importar desde el barrel** `src/components/ui` (`index.ts`). Excepciones reales: `MoneyInput` vive fuera del barrel (`src/components/MoneyInput`, 23 imports); `useAccessibility` y `usePressFeedback` **no** se exportan desde el barrel (ruta directa obligada); `useDisclosureChevron`, `useValuePulse` y `useMenuRowEntrance` **sí** están en el barrel; `QuickAddRow`/`QUICK_ADD_ACTIONS`/`QuickAddMenuSurface`, `FieldActionMenuHost`, `floatingHeaderLayout.ts` y `sidebarGesture.ts` son internos, no públicos.
 - **Si existe primitiva, se usa.** Prohibida la copia local con otro estilo (botón propio, campo propio, menú propio) cuando la primitiva cubre el caso.
 - **Primitiva nueva = ficha aquí en el mismo cambio**, con props copiadas de la firma real y conteo de uso real; si el uso es escaso, se dice.
 - **`layout`/`style` son de paso** en casi todas: la primitiva los mezcla sobre su geometría base; el llamante no debe redefinir radio, fondo semántico ni altura de la primitiva por esa vía.
@@ -546,12 +546,12 @@ La cabecera permanece fija sin fondo sólido. El contenido pasa por debajo de lo
 
 **Uso:** FAB de alta rápida de las pantallas raíz de tab. El patrón de la burbuja overlay de Android va en [03](03-patterns.md) / [04](04-features.md); aquí solo su contrato como primitiva.
 
-**Props clave**: `docked` integra el botón de 50 en `MainTabBar`. Constantes del barrel: `QUICK_ADD_FAB_SIZE` = 56, `QUICK_ADD_CONTENT_INSET` = 68 (56 + 12). `QUICK_ADD_ACTIONS` (4, burbuja) y `QuickAddRow` viven en el archivo pero **no** en el barrel — el overlay los importa por ruta directa.
+**Props clave**: `docked` integra el botón de 50 en `MainTabBar`. Constantes del barrel: `QUICK_ADD_FAB_SIZE` = 56, `QUICK_ADD_CONTENT_INSET` = 68 (56 + 12). `QUICK_ADD_ACTIONS` (4, burbuja), `QuickAddRow` y `QuickAddMenuSurface` viven en el archivo pero **no** en el barrel — el overlay los importa por ruta directa.
 
 **Reglas**
 
 - Botón central de 50×50 con variante `ghost` e icono `onSurfaceVariant` sin fondo. La versión flotante independiente mantiene 56×56. El signo «+» rota 45° al abrir.
-- El menú agrupa movimiento, comprobante y transferencia. Un divisor separa deuda y cuenta por cobrar. El panel usa radio `radii['2xl']`, borde `outlineVariant` y animación vertical. Reserva al pie el espacio del botón que rota a «×» sobre `surfaceContainer` y conserva su posición.
+- El menú agrupa movimiento, comprobante y transferencia. Un divisor separa deuda y cuenta por cobrar. El panel usa `QuickAddMenuSurface` (compartido con la burbuja): radio `radii['2xl']`; en iOS 26 `LiquidGlassView` regular no interactivo con tinte `surface99` y sin borde visible; en Android 12+ el FAB in-app le pasa `blurSourceRef` (contenido de `AdaptiveScaffold`) y pinta blur vivo con `attachBlur` y velo `surfaceB8`; sin blur o sin fuente, fondo `${colors.surface}E6` con borde `outlineVariant` (la burbuja pasa `F2`, más opaco, porque flota sobre otras apps); sin sombra. El `View` exterior conserva la animación de entrada/salida. Reserva al pie el espacio del botón que rota a «×» sobre `surfaceContainer` y conserva su posición.
 - La barra compartida reserva su espacio con `getFloatingBottomContentOffset`. Solo la variante flotante independiente requiere sumar `QUICK_ADD_CONTENT_INSET`.
 
 ### PopupMenu + PopupScrim (sin ficha previa — añadida 2026-12-11)

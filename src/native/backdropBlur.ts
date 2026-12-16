@@ -3,16 +3,26 @@ import type { ViewRef } from 'nitro-ui-renderer'
 
 let instance: BackdropBlur | undefined
 
+export function attachLiveBlur(
+  source: ViewRef,
+  target: ViewRef,
+  radius: number,
+  cornerRadius: number,
+  dark: boolean,
+) {
+  instance ??= new BackdropBlur()
+  const blur = instance
+  blur.attachBlur(source, target, radius, cornerRadius, dark)
+  return () => blur.detachBlur(target)
+}
+
 export function attachComposerBlur(
   source: ViewRef,
   target: ViewRef,
   cornerRadius: number,
   dark: boolean,
 ) {
-  instance ??= new BackdropBlur()
-  const blur = instance
-  blur.attachBlur(source, target, 14, cornerRadius, dark)
-  return () => blur.detachBlur(target)
+  return attachLiveBlur(source, target, 14, cornerRadius, dark)
 }
 
 /**

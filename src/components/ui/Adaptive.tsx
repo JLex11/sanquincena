@@ -6,10 +6,12 @@ import {
   useRootContext,
   useSafeAreaInsets,
   View,
+  type ViewRef,
 } from 'nitro-ui-renderer'
 import {
   createContext,
   type ReactNode,
+  type RefObject,
   useContext,
   useLayoutEffect,
   useMemo,
@@ -28,11 +30,17 @@ const CollapseContext = createContext(() => {})
 export function useAdaptiveLayout() {
   return useContext(LayoutContext)
 }
-export function AdaptiveScaffold({ children }: { children: ReactNode }) {
+export function AdaptiveScaffold({
+  children,
+  backdropRef,
+}: {
+  children: ReactNode
+  backdropRef?: RefObject<ViewRef | null>
+}) {
   const { adaptive, safeArea, navigationWidth } = useAdaptiveLayout()
   const { colors } = useTheme()
   return (
-    <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
+    <View ref={backdropRef} layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       <View
         layout={{
           flex: 1,

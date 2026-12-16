@@ -5,8 +5,9 @@ import {
   useKeyboardInset,
   useSafeAreaInsets,
   View,
+  type ViewRef,
 } from 'nitro-ui-renderer'
-import { Fragment } from 'react'
+import { Fragment, type RefObject } from 'react'
 import { Icon, type IconName } from '../assets/icons'
 import { FloatingPill, QuickAddFab, TAB_BAR_HEIGHT, useAppKeyboardInset } from '../components/ui'
 import { useAdaptiveLayout, useToggleSidebar } from '../components/ui/Adaptive'
@@ -76,8 +77,10 @@ const tabIcons: Record<TabName, IconName> = {
 
 export function MainTabBar({
   tabs,
+  blurSourceRef,
 }: {
   tabs: { name: TabName; label: string; selected: boolean; onPress: () => void }[]
+  blurSourceRef?: RefObject<ViewRef | null>
 }) {
   const { colors, spacing, radii, typography } = useTheme()
   const { bottom } = useSafeAreaInsets()
@@ -273,7 +276,7 @@ export function MainTabBar({
           )
         })}
       </View>
-      <QuickAddFab docked />
+      <QuickAddFab docked blurSourceRef={blurSourceRef} />
       <RecordingNotice />
     </>
   )

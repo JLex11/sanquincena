@@ -1,3 +1,5 @@
+import { Platform } from 'nitro-ui-core'
+import { isLiquidGlassSupported, LiquidGlassView } from 'nitro-ui-glass'
 import { useNavigation } from 'nitro-ui-navigation'
 import {
   ScrollView,
@@ -11,6 +13,7 @@ import {
 import {
   Fragment,
   type ReactNode,
+  type RefObject,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -18,9 +21,15 @@ import {
   useState,
 } from 'react'
 import { Icon, type IconName } from '../../assets/icons'
+import { attachLiveBlur } from '../../native/backdropBlur'
 import { hapticImpact } from '../../native/haptics'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
-import { hairlineBorderLayout, hairlineBorderStyle, useTheme } from '../../theme/tokens'
+import {
+  hairlineBorderLayout,
+  hairlineBorderStyle,
+  type LayoutProps,
+  useTheme,
+} from '../../theme/tokens'
 import { useAdaptiveLayout } from './Adaptive'
 import { Button } from './Button'
 import { getFloatingBottomContentOffset, TAB_BAR_HEIGHT } from './FloatingHeader'
@@ -72,6 +81,121 @@ interface QuickAddRowProps {
 
 const ROW_ENTRANCE_STAGGER = 0.018
 const MENU_WIDTH = 288
+
+const MENU_GLASS_TINT = '99'
+const MENU_BLUR_TINT = 'B8'
+const MENU_FALLBACK_ALPHA = 'E6'
+const TRANSPARENT_ALPHA = '00'
+const MENU_BLUR_RADIUS = 18
+
+interface QuickAddMenuSurfaceProps {
+  surfaceRef: RefObject<ViewRef | null>
+  layout: LayoutProps
+  /** Fills an explicit-height surface so its scroll content can flex. */
+  fill?: boolean
+  /** Content behind the menu; Android samples it for the live blur. */
+  blurSourceRef?: RefObject<ViewRef | null>
+  /** Alpha suffix for the opaque-ish fallback surface, e.g. 'E6' or 'F2'. */
+  fallbackAlpha?: string
+  children: ReactNode
+}
+
+/**
+ * Surface shared by the FAB menu and the Android bubble menu. The caller
+ * owns the animated ViewRef; this only paints the material behind the rows
+ * and keeps the hairline geometry identical in both branches.
+ */
+export function QuickAddMenuSurface({
+  surfaceRef,
+  layout,
+  fill = false,
+  blurSourceRef,
+  fallbackAlpha = MENU_FALLBACK_ALPHA,
+  children,
+}: QuickAddMenuSurfaceProps) {
+  const { colors, isDark, radii, scheme, spacing } = useTheme()
+  const glass = isLiquidGlassSupported
+  const cornerRadius = radii['2xl']
+  const blurTargetRef = useRef<ViewRef | null>(null)
+  const androidBlur = Platform.OS === 'android' && !glass && blurSourceRef !== undefined
+  const backgroundLayout = {
+    position: 'absolute' as const,
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+  }
+
+  useLayoutEffect(() => {
+    if (!androidBlur || !blurSourceRef) return
+    const source = blurSourceRef.current
+    const target = blurTargetRef.current
+    if (!source || !target) return
+    return attachLiveBlur(source, target, MENU_BLUR_RADIUS, cornerRadius, isDark)
+  }, [androidBlur, blurSourceRef, cornerRadius, isDark])
+
+  return (
+    <View ref={surfaceRef} isUserInteractionEnabled layout={layout}>
+      {glass ? (
+        <LiquidGlassView
+          effect="regular"
+          interactive={false}
+          animated={false}
+          colorScheme={scheme}
+          tintColor={`${colors.surface}${MENU_GLASS_TINT}`}
+          isUserInteractionEnabled={false}
+          layout={backgroundLayout}
+          style={{ cornerRadius }}
+        />
+      ) : (
+        <>
+          <View
+            isUserInteractionEnabled={false}
+            layout={backgroundLayout}
+            style={{
+              background: `${colors.surface}${fallbackAlpha}`,
+              cornerRadius,
+            }}
+          />
+          {androidBlur ? (
+            <>
+              <View
+                ref={blurTargetRef}
+                isUserInteractionEnabled={false}
+                layout={backgroundLayout}
+              />
+              <View
+                isUserInteractionEnabled={false}
+                layout={backgroundLayout}
+                style={{
+                  background: `${colors.surface}${MENU_BLUR_TINT}`,
+                  cornerRadius,
+                }}
+              />
+            </>
+          ) : null}
+        </>
+      )}
+      <View
+        layout={{
+          ...(fill ? { flex: 1 } : {}),
+          padding: spacing.sm,
+          gap: spacing.xxs,
+          ...hairlineBorderLayout(1),
+        }}
+        style={{
+          cornerRadius,
+          ...hairlineBorderStyle(
+            colors,
+            glass ? `${colors.outlineVariant}${TRANSPARENT_ALPHA}` : colors.outlineVariant,
+          ),
+        }}
+      >
+        {children}
+      </View>
+    </View>
+  )
+}
 
 export function QuickAddRow({
   label,
@@ -143,12 +267,15 @@ export function QuickAddRow({
 export function QuickAddFab({
   docked = false,
   renderRail,
+  blurSourceRef,
 }: {
   docked?: boolean
   renderRail?: (trigger: ReactNode) => ReactNode
+  /** Content behind the menu; enables the Android live blur. */
+  blurSourceRef?: RefObject<ViewRef | null>
 }) {
   const layout = useAdaptiveLayout()
-  const { colors, isDark, motion, radii, spacing } = useTheme()
+  const { colors, isDark, motion, spacing } = useTheme()
   const insets = useSafeAreaInsets()
   const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const [open, setOpen] = useState(false)
@@ -343,9 +470,10 @@ export function QuickAddFab({
       ) : null}
 
       {mounted ? (
-        <View
-          ref={menuRef}
-          isUserInteractionEnabled
+        <QuickAddMenuSurface
+          surfaceRef={menuRef}
+          fill={scrollMenu}
+          blurSourceRef={blurSourceRef}
           layout={{
             position: 'absolute',
             ...(renderRail
@@ -365,14 +493,6 @@ export function QuickAddFab({
             ...(!renderRail && scrollMenu ? { height: compactHeight } : {}),
             bottom: renderRail ? undefined : fabBottom - spacing.sm,
             width: menuWidth,
-            padding: spacing.sm,
-            gap: spacing.xxs,
-            ...hairlineBorderLayout(1),
-          }}
-          style={{
-            background: colors.surface,
-            cornerRadius: radii['2xl'],
-            ...hairlineBorderStyle(colors, colors.outlineVariant),
           }}
         >
           {scrollMenu ? (
@@ -385,7 +505,7 @@ export function QuickAddFab({
 
           {/* The trigger stays above the scrim and becomes the menu's close control. */}
           {!renderRail ? <View layout={{ height: size, marginTop: spacing.xs }} /> : null}
-        </View>
+        </QuickAddMenuSurface>
       ) : null}
 
       {!renderRail ? (

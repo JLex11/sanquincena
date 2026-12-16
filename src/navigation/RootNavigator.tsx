@@ -5,7 +5,8 @@ import {
   NavigationContainer,
   useNavigation,
 } from 'nitro-ui-navigation'
-import { type ComponentType, memo, useLayoutEffect, useState } from 'react'
+import type { ViewRef } from 'nitro-ui-renderer'
+import { type ComponentType, memo, useLayoutEffect, useRef, useState } from 'react'
 import { getTabIcon } from '../assets/icons'
 import { AppSidebarProvider } from '../components/ui'
 import { AdaptiveLayoutProvider, AdaptiveScaffold } from '../components/ui/Adaptive'
@@ -503,14 +504,16 @@ function AssistantStack() {
 
 function MainTabs() {
   const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
+  const backdropRef = useRef<ViewRef | null>(null)
   return (
     <Tab.Navigator
       nativeTabBar={false}
       layout={({ state, descriptors, children }) => (
         <>
-          <AdaptiveScaffold>{children}</AdaptiveScaffold>
+          <AdaptiveScaffold backdropRef={backdropRef}>{children}</AdaptiveScaffold>
           <MainTabBar
             key={state.index}
+            blurSourceRef={backdropRef}
             tabs={state.routes.map((route, index) => {
               const descriptor = descriptors[route.key]
               return {

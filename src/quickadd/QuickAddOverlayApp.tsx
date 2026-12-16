@@ -13,7 +13,12 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../assets/icons'
 import { AppKeyboardInsetProvider, Button } from '../components/ui'
 import { AdaptiveLayoutProvider, useAdaptiveLayout } from '../components/ui/Adaptive'
-import { QUICK_ADD_ACTIONS, type QuickAddActionId, QuickAddRow } from '../components/ui/QuickAddFab'
+import {
+  QUICK_ADD_ACTIONS,
+  type QuickAddActionId,
+  QuickAddMenuSurface,
+  QuickAddRow,
+} from '../components/ui/QuickAddFab'
 import type { RootStackParamList } from '../navigation/types'
 import { DeudaFormSheet } from '../screens/debts/DeudaFormSheet'
 import { PorCobrarFormSheet } from '../screens/debts/PorCobrarFormSheet'
@@ -21,7 +26,7 @@ import { MovimientoFormSheet } from '../screens/movements/MovimientoFormSheet'
 import { TransferirBolsillosSheet } from '../screens/movements/TransferirBolsillosSheet'
 import { FinancialStoreProvider } from '../state/FinancialStore'
 import { ApplyTheme } from '../theme/ApplyTheme'
-import { hairlineBorderLayout, hairlineBorderStyle, radii, useTheme } from '../theme/tokens'
+import { radii, useTheme } from '../theme/tokens'
 
 type OverlayParamList = RootStackParamList & { QuickAddOverlayHome: undefined }
 
@@ -34,6 +39,8 @@ const sheetOptions = {
 }
 
 const CARD_WIDTH = 268
+/** The bubble floats over other apps, so it hides almost all of the backdrop. */
+const BUBBLE_SURFACE_ALPHA = 'F2'
 const CORNER_SIZE = 56
 const CORNER_RADIUS = CORNER_SIZE / 2
 const CARD_INSET = 8
@@ -55,7 +62,7 @@ interface QuickAddOverlayHomeProps {
 }
 
 function QuickAddOverlayHome({ anchorRaw, hidden, onClose, onSelect }: QuickAddOverlayHomeProps) {
-  const { colors, isDark, motion, radii, spacing } = useTheme()
+  const { colors, isDark, motion, spacing } = useTheme()
   const insets = useSafeAreaInsets()
   const rootContext = useRootContext()
   const [anchor] = useState<BubbleAnchor>(() => {
@@ -160,14 +167,13 @@ function QuickAddOverlayHome({ anchorRaw, hidden, onClose, onSelect }: QuickAddO
         style={{ background: isDark ? '#00000040' : '#00000018' }}
       />
 
-      <View
-        ref={cardRef}
-        isUserInteractionEnabled
+      <QuickAddMenuSurface
+        surfaceRef={cardRef}
+        fill={scrollMenu}
+        fallbackAlpha={BUBBLE_SURFACE_ALPHA}
         layout={{
           position: 'absolute',
           width: adaptive ? Math.min(CARD_WIDTH, usableWidth) : CARD_WIDTH,
-          padding: spacing.sm,
-          gap: spacing.xxs,
           ...(adaptive
             ? {
                 left: insets.left + Math.max(0, (usableWidth - CARD_WIDTH) / 2),
@@ -175,12 +181,6 @@ function QuickAddOverlayHome({ anchorRaw, hidden, onClose, onSelect }: QuickAddO
                 height: Math.min(448, usableHeight),
               }
             : { ...horizontal, ...vertical, ...(scrollMenu ? { height: availableHeight } : {}) }),
-          ...hairlineBorderLayout(1),
-        }}
-        style={{
-          background: colors.surface,
-          cornerRadius: radii['2xl'],
-          ...hairlineBorderStyle(colors, colors.outlineVariant),
         }}
       >
         {onTop ? <View layout={{ height: CORNER_SIZE, marginBottom: spacing.xs }} /> : null}
@@ -217,7 +217,7 @@ function QuickAddOverlayHome({ anchorRaw, hidden, onClose, onSelect }: QuickAddO
           }
           onPress={onClose}
         />
-      </View>
+      </QuickAddMenuSurface>
     </View>
   )
 }
