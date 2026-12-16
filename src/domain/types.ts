@@ -197,6 +197,8 @@ export type DebtColorPreset = 'violeta' | 'azul_noche' | 'pino' | 'terracota' | 
 export interface Debt {
   id: string
   name: string
+  /** Explicit person or institution, independent of the loan or card title. */
+  creditor?: string
   kind: DebtKind
   balance: number
   monthlyPayment: number
@@ -234,6 +236,11 @@ export interface DebtPaymentRecord {
   startingBalance: number
   endingBalance: number
   cashDebited: boolean
+  /** A partial payment leaves this much of the same installment outstanding. */
+  remainingInstallment?: { payment: number; interest: number }
+  /** An inbox split must be reversed as one transaction. */
+  bankGroupId?: string
+  bankRevision?: number
   reversed?: boolean
   reversalBlocked?: boolean
   /** Principal applied to tracked card purchases (already counted economically on purchase). */

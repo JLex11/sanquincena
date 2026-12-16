@@ -85,6 +85,7 @@ export type RootStackParamList = {
     templateId?: MovementTemplateId
   }
   DeudaFormSheet: { debtId?: string; prefill?: DebtHandoffPrefill & { annualRateEA?: number } }
+  RepartoDeudaSheet: { groupId: string } | { linkedEntryIds: string[] }
   PorCobrarFormSheet: {
     receivableId?: string
     prefill?: ReceivableHandoffPrefill

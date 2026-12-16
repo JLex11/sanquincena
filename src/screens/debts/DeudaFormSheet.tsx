@@ -41,6 +41,7 @@ import { hairlineBorderLayout, hairlineBorderStyle, useTheme } from '../../theme
 import { useSheetDraft } from '../useSheetDraft'
 import { DebtCard } from './DebtCard'
 import { cardStrategyForSave, debtFormDays, debtFormRate, ratePercentText } from './debtFormTerms'
+import { usePartyActions } from './usePartyActions'
 
 export interface DeudaFormSheetProps {
   navigation: StackNavigationProp<RootStackParamList, 'DeudaFormSheet'>
@@ -111,6 +112,8 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
   )
 
   const [name, setName] = useState<string>(() => existing?.name ?? prefill?.name ?? '')
+  const [creditor, setCreditor] = useState(existing?.creditor ?? '')
+  const creditorActions = usePartyActions(state, creditor, setCreditor)
   const advanced = useExperience() === 'advanced'
   const [optionsOpen, setOptionsOpen] = useState(false)
   const [kind, setKind] = useState<DebtKind>(() => existing?.kind ?? 'loan')
@@ -142,6 +145,7 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
     debtId ? `deuda:editar:${debtId}` : `deuda:nueva:${JSON.stringify(prefill ?? {})}`,
     {
       name,
+      creditor,
       kind,
       colorPresetId,
       paymentStrategy,
@@ -154,6 +158,7 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
     },
     (saved) => {
       setName(saved.name)
+      setCreditor(saved.creditor ?? existing?.creditor ?? '')
       setKind(saved.kind)
       setColorPresetId(saved.colorPresetId)
       setPaymentStrategy(saved.paymentStrategy)
@@ -284,6 +289,7 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
     upsertDebt({
       ...(existing ? { id: existing.id } : {}),
       name: trimmedName,
+      creditor: creditor.trim(),
       kind,
       balance,
       monthlyPayment: requiresFixedPayment ? monthlyPayment : 0,
@@ -384,10 +390,10 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
               />
             ) : (
               <TextField
-                label={kind === 'loan' ? '¿A quién le debes?' : 'Nombre de la tarjeta'}
+                label={kind === 'loan' ? 'Nombre de la deuda' : 'Nombre de la tarjeta'}
                 inputRef={refs.name}
                 value={name}
-                placeholder={kind === 'loan' ? 'Ej. Banco o familiar' : 'Ej. Tarjeta Nu'}
+                placeholder={kind === 'loan' ? 'Ej. Préstamo para estudios' : 'Ej. Tarjeta Nu'}
                 onChangeText={(nextText) => {
                   setName(nextText)
                   if (errors.name) {
@@ -417,6 +423,15 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
           }
         />
 
+        <TextField
+          label="¿A quién le debes? (opcional)"
+          accessibilityLabel="¿A quién le debes?"
+          placeholder="Persona o entidad"
+          value={creditor}
+          onChangeText={setCreditor}
+          quickActions={creditorActions}
+          quickActionLabel="Elegir"
+        />
         <FormRow
           gap={spacing.md}
           first={

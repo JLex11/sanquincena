@@ -3,7 +3,11 @@ import { toRuleInput, validateDraft } from '../domain/chat/draft'
 import type { ChatCandidate, MovementDraft } from '../domain/chat/types'
 import type { CollectionSplitInput } from '../domain/collectionSplit'
 import { formatCOP, formatSpanishDate } from '../domain/format'
-import type { BankReceipt, BankRequest } from '../domain/inbox/bankResolution'
+import {
+  type BankReceipt,
+  type BankRequest,
+  bankDebtReversed,
+} from '../domain/inbox/bankResolution'
 import type { InboxRegistration } from '../domain/inbox/inboxItem'
 import { refundTotals } from '../domain/ledger'
 import { wasCollectionReversed } from '../domain/receivable'
@@ -203,7 +207,14 @@ export function useInboxActions() {
       if (!result.ok) return result
       const bank = result.receipt
       const summary = {
-        existing: 'Vinculado · saldo sin cambios',
+        debt: bank.entryIds
+          ? `Transferencia repartida entre ${bank.entryIds.length} deudas`
+          : request.match.kind === 'debt' && request.observation.amount < request.match.dueAmount
+            ? `Abono registrado · Quedan ${formatCOP(request.match.dueAmount - request.observation.amount)} de la cuota`
+            : 'Pago de deuda registrado',
+        existing: bank.entryIds
+          ? `${bank.entryIds.length} pagos vinculados · saldo sin cambios`
+          : 'Vinculado · saldo sin cambios',
         scheduled: 'Movimiento programado confirmado',
         transfer: 'Transferencia entre bolsillos registrada',
         refund: 'Devolución aplicada al gasto',
@@ -267,7 +278,10 @@ export function useInboxActions() {
 
   const undo = useCallback(
     (receipt: InboxReceipt) => {
-      if (receipt.kind === 'bank_match') return undoBank(receipt.bank)
+      if (receipt.kind === 'bank_match') {
+        if (bankDebtReversed(state, receipt.bank)) return { ok: true }
+        return undoBank(receipt.bank)
+      }
       if (receipt.kind === 'collection_link') return
       const key =
         receipt.kind === 'history'

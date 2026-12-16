@@ -1,11 +1,11 @@
 import { spanForMatch } from './spans'
-import type { TextSpan } from './types'
+import type { TextSpan, TransactionType } from './types'
 
 const CREDIT_RE = /(?:t\.?\s*cred(?:ito)?|tarjeta\s+de\s+credito|tc)\b[^\d*]{0,20}\*\s*(\d{4})\b/
 const DEBIT_RE = /(?:t\.?\s*deb(?:ito)?|tarjeta\s+de\s+debito|td)\b[^\d*]{0,20}\*\s*(\d{4})\b/
 const SOURCE_RE =
   /(?:desde\s+tu\s+cuenta|con\s+tu\s+cuenta|en\s+tu\s+cuenta|tu\s+cuenta)\s*\*?\s*(\d{4,})\b/
-const COUNTERPARTY_RE = /a\s+la\s+cuenta\s*\*?\s*(\d{4,})\b/
+const OTHER_ACCOUNT_RE = /\b(a|desde|de)\s+(?:la\s+)?(?:cuenta|cta)\s*[*•·●]*\s*(\d{4,})\b/g
 // Wallet-style masks use bullets ("•••• 1234") instead of asterisks.
 const ACCOUNT_MASK_RE = /[•·●*]+\s*\d{4,}/g
 const FALLBACK_CARD_RE = /(?:[•·●*]+\s*|(?:ending|terminada?|termina)\s+(?:in|en)\s+)(\d{4})\b/
@@ -29,12 +29,19 @@ function spansOf(text: string, regex: RegExp): TextSpan[] {
   return spans
 }
 
-export function extractAccounts(text: string): AccountExtraction {
+export function extractAccounts(text: string, type?: TransactionType): AccountExtraction {
   const masks = spansOf(text, ACCOUNT_MASK_RE)
   const credit = CREDIT_RE.exec(text)
   const debit = DEBIT_RE.exec(text)
   const source = SOURCE_RE.exec(text)
-  const counterparty = COUNTERPARTY_RE.exec(text)
+  const counterparties = new Set<string>()
+  for (const match of text.matchAll(OTHER_ACCOUNT_RE)) {
+    const digits = match[2]!
+    masks.push(spanForMatch(match, digits))
+    if (match[1] === 'a' ? type === 'transfer_out' : type === 'transfer_in' || type === 'income')
+      counterparties.add(digits)
+  }
+  const [counterparty] = counterparties
 
   let cardKind: 'debit' | 'credit' | undefined
   let accountLast4: string | undefined
@@ -67,14 +74,12 @@ export function extractAccounts(text: string): AccountExtraction {
     }
   }
 
-  if (counterparty?.[1]) {
-    masks.push(spanForMatch(counterparty, counterparty[1]))
-  }
-
   return {
     ...(accountLast4 !== undefined ? { accountLast4 } : {}),
     ...(accountLast4Provenance !== undefined ? { accountLast4Provenance } : {}),
-    ...(counterparty?.[1] !== undefined ? { counterpartyAccount: counterparty[1] } : {}),
+    ...(counterparties.size === 1 && counterparty !== source?.[1]
+      ? { counterpartyAccount: counterparty }
+      : {}),
     ...(cardKind !== undefined ? { cardKind } : {}),
     masks,
   }

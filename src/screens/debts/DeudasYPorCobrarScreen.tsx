@@ -18,7 +18,11 @@ import { PlanAmount, PlanLine } from '../../components/ui/PlanSummary'
 import { ConnectedSurface } from '../../components/ui/TabSurface'
 import { generateDebtSchedule } from '../../domain/amortization'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
-import { groupReceivablesByDebtor, receivableRemainingAmount } from '../../domain/receivable'
+import {
+  groupReceivablesByDebtor,
+  normalizeDebtorKey,
+  receivableRemainingAmount,
+} from '../../domain/receivable'
 import type {
   DebtsStackParamList,
   PlanStackParamList,
@@ -28,6 +32,7 @@ import type {
 } from '../../navigation/types'
 import { useExperience, useFinancialState, useTodayISO } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
+import { groupUpcomingDebts } from './creditorGroups'
 import { DebtCardPager } from './DebtCardPager'
 import { ReceivableGroupCard } from './ReceivableGroupCard'
 
@@ -76,6 +81,8 @@ export function DeudasYPorCobrarScreen({
     [state.debts, state.anchorDateISO],
   )
   const settled = state.debts.filter((d) => d.balance <= 0)
+  const creditors = useMemo(() => groupUpcomingDebts(unpaid), [unpaid])
+  const byDebtor = useMemo(() => new Map(groups.map((group) => [group.key, group])), [groups])
   const receivables = state.receivables.filter((r) => !r.collected)
   const empty = debts ? !state.debts.length : !groups.length
   const pending = debts ? unpaid.length : receivables.length
@@ -165,32 +172,58 @@ export function DeudasYPorCobrarScreen({
           </View>
           {debts ? (
             <>
-              {unpaid.map(({ debt, next }) => {
-                const overdue = !!next && next.dateISO < todayISO
-                const type = debt.kind === 'credit_card' ? 'Tarjeta de crédito' : 'Préstamo'
+              {creditors.map(({ key, creditor, total, rows }) => {
+                const incoming = creditor ? byDebtor.get(normalizeDebtorKey(creditor)) : undefined
+                const grouped = rows.length > 1 || !!incoming?.pendingTotal
                 return (
-                  <View key={debt.id}>
-                    <PlanLine
-                      title={debt.name}
-                      icon={
-                        debt.kind === 'credit_card'
-                          ? 'debts'
-                          : /moto/i.test(debt.name)
-                            ? 'moto'
-                            : 'bank'
-                      }
-                      subtitle={
-                        next
-                          ? (overdue ? 'Vencida · ' : '') +
-                            formatSpanishDate(next.dateISO, 'short') +
-                            ' · ' +
-                            type
-                          : 'Sin cuota activa · Saldo'
-                      }
-                      value={formatCOP(next?.payment ?? debt.balance)}
-                      warning={overdue}
-                      onPress={() => open(debt.id)}
-                    />
+                  <View key={key}>
+                    {grouped && creditor ? (
+                      <View layout={{ paddingTop: spacing.md, gap: spacing.xxs }}>
+                        <Text {...typography.titleLg} color={colors.onSurface}>
+                          {creditor}
+                        </Text>
+                        <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+                          {`Le debo ${formatCOP(total)}${rows.length > 1 ? ` en ${rows.length} deudas` : ''}`}
+                        </Text>
+                      </View>
+                    ) : null}
+                    {rows.map(({ debt, next }) => {
+                      const overdue = !!next && next.dateISO < todayISO
+                      const type = debt.kind === 'credit_card' ? 'Tarjeta de crédito' : 'Préstamo'
+                      return (
+                        <PlanLine
+                          key={debt.id}
+                          title={debt.name}
+                          icon={
+                            debt.kind === 'credit_card'
+                              ? 'debts'
+                              : /moto/i.test(debt.name)
+                                ? 'moto'
+                                : 'bank'
+                          }
+                          subtitle={
+                            next
+                              ? (overdue ? 'Vencida · ' : '') +
+                                formatSpanishDate(next.dateISO, 'short') +
+                                ' · ' +
+                                (!grouped && creditor ? creditor : type)
+                              : (!grouped && creditor ? `${creditor} · ` : '') +
+                                'Sin cuota activa · Saldo'
+                          }
+                          value={formatCOP(next?.payment ?? debt.balance)}
+                          warning={overdue}
+                          onPress={() => open(debt.id)}
+                        />
+                      )
+                    })}
+                    {incoming && incoming.pendingTotal > 0 ? (
+                      <PlanLine
+                        icon="receivable"
+                        title="Me debe"
+                        value={formatCOP(incoming.pendingTotal)}
+                        onPress={() => openDebtor(incoming.key)}
+                      />
+                    ) : null}
                     <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
                   </View>
                 )

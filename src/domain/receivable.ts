@@ -116,7 +116,7 @@ export interface ReceivableGroup {
   hasOverduePending: boolean
 }
 
-function normalizeDebtorName(debtor: string): string {
+export function normalizeDebtorName(debtor: string): string {
   return debtor.normalize('NFC').trim().replace(/\s+/g, ' ')
 }
 

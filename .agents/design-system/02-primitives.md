@@ -239,6 +239,7 @@
 | `dimmed` | `boolean` (default `false`) — ver regla |
 | `quickActions` | `ReadonlyArray<FieldQuickAction>` |
 | `quickActionIcon` | `IconName` |
+| `quickActionLabel` | `string`, texto del selector sin opción activa. Por defecto «Atajos». |
 | `compactQuickActions` | `boolean` (default `false`) — chips en línea bajo el campo |
 | `onQuickActionsOpenChange` | `(open: boolean) => void` |
 | `inputRef` | ref al input nativo; `layout` |

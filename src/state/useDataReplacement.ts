@@ -11,6 +11,7 @@ import { clearMovementRegistry } from './movementRegistry'
 import { clearPocketQrFiles, deletePocketQrFile } from './pocketQrFiles'
 import { useReceipts } from './ReceiptStore'
 import { useResetRecurrence } from './RecurrenceStore'
+import { clearTransferMemory } from './transferMemory'
 
 function attachedFiles(state: FinancialState) {
   return [
@@ -33,6 +34,7 @@ export function useDataReplacement() {
     clearClosingLiveSession()
     clearAll(resetSettings)
     clearMovementRegistry()
+    clearTransferMemory()
     resetRecurrence?.()
     model.clearMisses()
   }

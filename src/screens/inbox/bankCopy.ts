@@ -94,7 +94,7 @@ export function reviewCopy(reason: ReviewReason): string {
     case 'low_confidence':
       return 'Comprueba los datos con el mensaje.'
     case 'external_transfer':
-      return 'Transferencia a una cuenta externa. Si es entre tus cuentas, ignórala.'
+      return 'Verifica el destino antes de registrarla.'
     case 'future_date':
       return 'Revisa la fecha futura.'
   }
@@ -118,7 +118,7 @@ export function reviewLabel(reason: ReviewReason): string {
     case 'low_confidence':
       return 'Revisa los datos'
     case 'external_transfer':
-      return 'Cuenta externa'
+      return 'Transferencia enviada'
     case 'future_date':
       return 'Fecha futura'
   }

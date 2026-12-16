@@ -27,6 +27,23 @@ const obs: TransactionObservation = {
   warnings: [],
 }
 
+test('a learned account never suggests an unrelated debtor by amount or part of a name', () => {
+  const known = collectionDecision(rows, obs, 420000, date, true, 'm', undefined, 'Danilo')
+  expect(known.suggestedDebtorKey).toBe('danilo')
+  const changed = collectionDecision(
+    rows,
+    obs,
+    420000,
+    date,
+    true,
+    'm',
+    { scope: known.scope, key: 'danilo' },
+    'Danilo Gómez',
+  )
+  expect(changed.suggestedDebtorKey).toBeUndefined()
+  expect(changed.current).toBeUndefined()
+})
+
 test('a combined amount asks for a decision before applying a split or independent income', () => {
   const { scope, needsChoice, suggestedDebtorKey, current } = collectionDecision(
     rows,

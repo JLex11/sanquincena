@@ -1,5 +1,5 @@
 import { daysBetweenISO } from './format'
-import { appendLedgerEntry } from './ledger'
+import { appendLedgerEntry, ledgerPrimaryPocketId } from './ledger'
 import { applyPocketDeltas, getPocket, pocketBalancesMap, sumPocketDeltas } from './pockets'
 import type { FinancialState, PocketDeltas, PocketId, ReconcileBalanceInput } from './types'
 
@@ -63,6 +63,15 @@ export function reconcileRealBalanceToday(
   }
 
   const operatingReconciled = reconciled.has('operating')
+  const paymentOrigins = new Map<string, string>()
+  for (const entry of state.ledger ?? []) {
+    if (entry.kind === 'debt_payment' && entry.sourceRecordId && entry.sourceId) {
+      paymentOrigins.set(
+        JSON.stringify([entry.sourceId, entry.sourceRecordId]),
+        ledgerPrimaryPocketId(entry) ?? 'operating',
+      )
+    }
+  }
   const next: FinancialState = {
     ...state,
     initialized: true,
@@ -112,8 +121,16 @@ export function reconcileRealBalanceToday(
     debts: state.debts.map((debt) => ({
       ...debt,
       scheduleStartDateISO: debt.scheduleStartDateISO ?? state.anchorDateISO,
-      ...(debt.payments && operatingReconciled
-        ? { payments: debt.payments.map((payment) => ({ ...payment, cashDebited: false })) }
+      ...(debt.payments
+        ? {
+            payments: debt.payments.map((payment) =>
+              reconciled.has(
+                paymentOrigins.get(JSON.stringify([debt.id, payment.id])) ?? 'operating',
+              )
+                ? { ...payment, cashDebited: false }
+                : payment,
+            ),
+          }
         : {}),
     })),
     pockets: applyPocketDeltas(state.pockets, deltas),

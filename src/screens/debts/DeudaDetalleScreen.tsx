@@ -27,7 +27,9 @@ import {
   planLastDueDateISO,
   planMonthlyRate,
 } from '../../domain/cardBilling'
+import { debtGroupPayments } from '../../domain/debtGroup'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
+import { findOpenDebtPayment, ledgerPrimaryPocketId } from '../../domain/ledger'
 import { OPERATING_POCKET_ID, pocketName } from '../../domain/pockets'
 import { hapticNotification } from '../../native/haptics'
 import type {
@@ -181,6 +183,14 @@ function DebtDetail({
   const activePlansMonthlyTotal = activePlanRows.reduce((total, row) => total + row.step.payment, 0)
   const nextInstallment = schedule.rows[0]
   const lastPayment = debt.payments?.findLast((payment) => !payment.reversed)
+  const openInstallment =
+    lastPayment?.remainingInstallment && lastPayment.dueDateISO === nextInstallment?.dateISO
+  const groupId = lastPayment?.bankGroupId
+  const splitAction = (id?: string) =>
+    id ? () => rootNavigation.navigate('RepartoDeudaSheet', { groupId: id }) : undefined
+  const transferTotal = groupId
+    ? debtGroupPayments(state, groupId).reduce((sum, { payment }) => sum + payment.payment, 0)
+    : 0
   const fullPayoffAmount = nextInstallment
     ? nextInstallment.startingBalance + nextInstallment.interest
     : debt.balance
@@ -192,9 +202,15 @@ function DebtDetail({
   const resolvedCustomPayAmount =
     isCreditCard && payMode === 'full'
       ? fullPayoffAmount
-      : isCreditCard && payMode === 'custom'
+      : payMode === 'custom'
         ? customPayAmount
         : undefined
+  const limit = isCreditCard ? fullPayoffAmount : (nextInstallment?.payment ?? 0)
+  const invalidAmount = payMode === 'custom' && (customPayAmount <= 0 || customPayAmount > limit)
+  const remaining =
+    payMode === 'custom' && !invalidAmount && nextInstallment
+      ? Math.max(0, nextInstallment.payment - customPayAmount)
+      : 0
 
   const executePayment = (action: 'pay' | 'undo') => {
     const result =
@@ -205,7 +221,7 @@ function DebtDetail({
             !alreadyIncluded,
             resolvedCustomPayAmount,
           )
-        : undoDebtInstallment(debt.id)
+        : undoDebtInstallment(debt.id, lastPayment?.id)
     setConfirmation(null)
     if (!result.ok) {
       hapticNotification('error')
@@ -215,7 +231,15 @@ function DebtDetail({
     }
     hapticNotification('success')
     setOperationError(null)
-    setOperationMessage(action === 'pay' ? 'Cuota registrada.' : 'Pago de cuota deshecho.')
+    setOperationMessage(
+      action === 'pay'
+        ? remaining
+          ? `Abono registrado. Faltan ${formatCOP(remaining)} para completar la cuota.`
+          : 'Cuota registrada.'
+        : groupId
+          ? 'Transferencia deshecha en todas las deudas.'
+          : 'Pago de cuota deshecho.',
+    )
     if (action === 'pay') {
       setAlreadyIncluded(false)
       setPayMode('scheduled')
@@ -226,13 +250,18 @@ function DebtDetail({
   const payments = debt.payments?.filter((p) => !p.reversed).reverse() ?? []
   const hasHistory = payments.length > 0 || reversedExtraPayments.length > 0
   const account = pocketName(state, OPERATING_POCKET_ID)
+  const paymentAccount = (id: string) => {
+    const entry = findOpenDebtPayment(state, debt.id, id)
+    return pocketName(state, (entry && ledgerPrimaryPocketId(entry)) ?? OPERATING_POCKET_ID)
+  }
   const zeroRateHint =
     debt.annualRateEA === 0 && !isSettled
       ? activePlans.some((plan) => planMonthlyRate(plan, debt.annualRateEA) > 0)
         ? 'Solo se incluyen intereses de compras en cuotas'
         : 'Cálculo sin intereses'
       : undefined
-  const total = schedule.payoffMonths === null ? null : payments.length + schedule.payoffMonths
+  const completed = payments.filter((payment) => !payment.remainingInstallment).length
+  const total = schedule.payoffMonths === null ? null : completed + schedule.payoffMonths
   const finalDate = schedule.payoffMonths ? schedule.rows.at(-1)?.dateISO : undefined
   const icon = isCreditCard ? 'debts' : /moto/i.test(debt.name) ? 'moto' : 'bank'
   const split = layout.supportsColumns
@@ -263,13 +292,13 @@ function DebtDetail({
               : total
                 ? simple
                   ? `${schedule.payoffMonths} ${schedule.payoffMonths === 1 ? 'cuota estimada' : 'cuotas estimadas'} por pagar`
-                  : `${payments.length} de ${total} cuotas`
+                  : `${completed} de ${total} cuotas`
                 : isNegAmort
                   ? 'La deuda no baja'
                   : 'Sin plazo definido'}
           </Text>
         </View>
-        {total && payments.length ? <ProgressBar value={payments.length / total} /> : null}
+        {total && completed ? <ProgressBar value={completed / total} /> : null}
         {simple && zeroRateHint ? (
           <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
             {zeroRateHint}
@@ -325,7 +354,13 @@ function DebtDetail({
                 hero
                 icon={icon}
                 label={
-                  isSettled ? 'Deuda pagada' : nextInstallment ? 'Próxima cuota' : 'Saldo pendiente'
+                  isSettled
+                    ? 'Deuda pagada'
+                    : openInstallment
+                      ? 'Falta para completar la cuota'
+                      : nextInstallment
+                        ? 'Próxima cuota'
+                        : 'Saldo pendiente'
                 }
                 value={formatCOP(nextInstallment?.payment ?? debt.balance)}
                 hint={
@@ -335,7 +370,7 @@ function DebtDetail({
                         hasStatementOverride
                           ? 'Según tu extracto'
                           : total && !simple
-                            ? `Cuota ${payments.length + 1} de ${total}`
+                            ? `Cuota ${completed + 1} de ${total}`
                             : '',
                       ]
                         .filter(Boolean)
@@ -398,7 +433,7 @@ function DebtDetail({
               <View layout={{ gap: spacing.sm, paddingBottom: spacing.lg }}>
                 {nextInstallment ? (
                   <>
-                    {isCreditCard ? (
+                    {isCreditCard && !openInstallment ? (
                       <View layout={{ gap: spacing.sm }}>
                         {editingStatement ? (
                           <View layout={{ gap: spacing.xs }}>
@@ -467,46 +502,55 @@ function DebtDetail({
                             ) : null}
                           </View>
                         )}
-
-                        <SegmentedControl<'scheduled' | 'full' | 'custom'>
-                          fullWidth
-                          options={[
-                            { value: 'scheduled', label: 'Cuota del mes' },
-                            { value: 'full', label: 'Pago total' },
-                            { value: 'custom', label: 'Otro valor' },
-                          ]}
-                          value={payMode}
-                          onChange={(nextMode) => {
-                            setPayMode(nextMode)
-                            setConfirmation(null)
-                            if (nextMode === 'custom' && customPayAmount <= 0) {
-                              setCustomPayAmount(nextInstallment.payment)
-                            }
-                          }}
-                        />
-
-                        {payMode === 'custom' ? (
-                          <MoneyInput
-                            label="Monto a pagar"
-                            value={customPayAmount}
-                            onChangeValue={(amount) => {
-                              setCustomPayAmount(amount)
-                              setConfirmation(null)
-                            }}
-                          />
-                        ) : null}
                       </View>
                     ) : null}
-                    <Text
-                      color={colors.onSurfaceVariant}
-                      fontSize={typography.bodySm.fontSize}
-                      fontWeight={typography.bodySm.fontWeight}
-                      lineHeight={typography.bodySm.lineHeight}
-                    >
-                      {alreadyIncluded
-                        ? 'Solo se actualizará la deuda.'
-                        : `Se descontarán ${formatCOP(resolvedCustomPayAmount ?? nextInstallment.payment)} de ${account}.`}
-                    </Text>
+                    <SegmentedControl<'scheduled' | 'full' | 'custom'>
+                      fullWidth
+                      options={[
+                        {
+                          value: 'scheduled',
+                          label: openInstallment ? 'Completar cuota' : 'Cuota del mes',
+                        },
+                        ...(isCreditCard ? [{ value: 'full' as const, label: 'Pago total' }] : []),
+                        { value: 'custom', label: isCreditCard ? 'Otro valor' : 'Abonar' },
+                      ]}
+                      value={payMode}
+                      onChange={(nextMode) => {
+                        setPayMode(nextMode)
+                        setConfirmation(null)
+                        if (isCreditCard && nextMode === 'custom' && customPayAmount <= 0) {
+                          setCustomPayAmount(nextInstallment.payment)
+                        }
+                      }}
+                    />
+
+                    {payMode === 'custom' ? (
+                      <MoneyInput
+                        label="Monto a pagar"
+                        error={
+                          customPayAmount > limit ? `El máximo es ${formatCOP(limit)}.` : undefined
+                        }
+                        value={customPayAmount}
+                        onChangeValue={(amount) => {
+                          setCustomPayAmount(amount)
+                          setConfirmation(null)
+                        }}
+                      />
+                    ) : null}
+                    {!invalidAmount ? (
+                      <Text
+                        color={colors.onSurfaceVariant}
+                        fontSize={typography.bodySm.fontSize}
+                        fontWeight={typography.bodySm.fontWeight}
+                        lineHeight={typography.bodySm.lineHeight}
+                      >
+                        {remaining
+                          ? `${alreadyIncluded ? '' : `Desde ${account} · `}Quedarán ${formatCOP(remaining)} de la cuota del ${safeFormatSpanishDate(nextInstallment.dateISO)}.`
+                          : alreadyIncluded
+                            ? 'Solo se actualizará la deuda.'
+                            : `Se descontarán ${formatCOP(resolvedCustomPayAmount ?? nextInstallment.payment)} de ${account}.`}
+                      </Text>
+                    ) : null}
                     <ToggleSwitch
                       label="Ya desconté este pago de mi saldo"
                       value={alreadyIncluded}
@@ -516,7 +560,14 @@ function DebtDetail({
                       }}
                     />
                     <Button
-                      title={confirmation === 'pay' ? 'Confirmar pago' : 'Registrar cuota'}
+                      title={
+                        confirmation === 'pay'
+                          ? 'Confirmar pago'
+                          : remaining
+                            ? 'Registrar abono'
+                            : 'Registrar cuota'
+                      }
+                      disabled={invalidAmount}
                       variant="primary"
                       fullWidth
                       onPress={() => {
@@ -546,17 +597,31 @@ function DebtDetail({
                 )}
                 {lastPayment ? (
                   <>
-                    <Text
-                      color={colors.onSurfaceVariant}
-                      fontSize={typography.bodySm.fontSize}
-                      fontWeight={typography.bodySm.fontWeight}
-                      lineHeight={typography.bodySm.lineHeight}
-                    >
-                      {`Última cuota registrada: ${formatCOP(lastPayment.payment)} · vencimiento ${safeFormatSpanishDate(lastPayment.dueDateISO)}. Puedes deshacerla si el saldo no cambió después.`}
-                    </Text>
+                    {groupId ? (
+                      <PlanLine
+                        icon="debts"
+                        title="Ver reparto"
+                        subtitle={`${lastPayment.remainingInstallment ? 'Último abono' : 'Último pago'} · ${safeFormatSpanishDate(lastPayment.paidDateISO)}`}
+                        value={formatCOP(lastPayment.payment)}
+                        onPress={splitAction(groupId)}
+                      />
+                    ) : (
+                      <Text
+                        color={colors.onSurfaceVariant}
+                        fontSize={typography.bodySm.fontSize}
+                        fontWeight={typography.bodySm.fontWeight}
+                        lineHeight={typography.bodySm.lineHeight}
+                      >
+                        {`${lastPayment.remainingInstallment ? 'Último abono' : 'Último pago'} · ${formatCOP(lastPayment.payment)} · ${safeFormatSpanishDate(lastPayment.paidDateISO)}`}
+                      </Text>
+                    )}
                     <Button
                       title={
-                        confirmation === 'undo' ? 'Confirmar deshacer pago' : 'Deshacer último pago'
+                        confirmation === 'undo'
+                          ? 'Confirmar deshacer pago'
+                          : groupId
+                            ? 'Deshacer transferencia'
+                            : 'Deshacer último pago'
                       }
                       variant="secondary"
                       fullWidth
@@ -581,9 +646,11 @@ function DebtDetail({
                         fontWeight={typography.bodySm.fontWeight}
                         lineHeight={typography.bodySm.lineHeight}
                       >
-                        {lastPayment.cashDebited
-                          ? `Se restaurará la deuda y se devolverá el monto a ${account}.`
-                          : 'Se restaurará la deuda sin cambiar el saldo de tu cuenta.'}
+                        {groupId
+                          ? `Se deshará la transferencia completa de ${formatCOP(transferTotal)}. ${lastPayment.cashDebited ? `El dinero volverá a ${paymentAccount(lastPayment.id)}.` : 'El saldo de tus cuentas no cambiará.'}`
+                          : lastPayment.cashDebited
+                            ? `Se restaurará la deuda y se devolverá el monto a ${paymentAccount(lastPayment.id)}.`
+                            : 'Se restaurará la deuda sin cambiar el saldo de tu cuenta.'}
                       </Text>
                     ) : null}
                     <Button
@@ -634,6 +701,7 @@ function DebtDetail({
             <PlanLine
               icon="edit"
               title="Editar deuda"
+              subtitle={debt.creditor}
               onPress={() => rootNavigation.navigate('DeudaFormSheet', { debtId: debt.id })}
             />
             {hasHistory ? (
@@ -649,8 +717,15 @@ function DebtDetail({
                 {payments.map((payment) => (
                   <PlanLine
                     key={payment.id}
-                    title={safeFormatSpanishDate(payment.paidDateISO)}
-                    subtitle={payment.cashDebited ? account : 'Incluido en el saldo'}
+                    title={`${payment.remainingInstallment ? 'Abono · ' : ''}${safeFormatSpanishDate(payment.paidDateISO)}`}
+                    subtitle={
+                      payment.bankGroupId
+                        ? 'Ver reparto'
+                        : payment.cashDebited
+                          ? paymentAccount(payment.id)
+                          : 'Incluido en el saldo'
+                    }
+                    onPress={splitAction(payment.bankGroupId)}
                     value={formatCOP(payment.payment)}
                     icon="checkCircle"
                   />

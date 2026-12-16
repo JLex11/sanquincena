@@ -26,6 +26,7 @@ export interface QuickActionTriggerProps {
   icon?: IconName
   inline?: boolean
   showActiveLabel?: boolean
+  fallbackLabel?: string
   /** Lets the menu anchor to this trigger when a sheet host is available. */
   triggerRef?: RefObject<ViewRef | null>
   layout?: LayoutProps
@@ -41,6 +42,7 @@ export function QuickActionTrigger({
   icon,
   inline = false,
   showActiveLabel = true,
+  fallbackLabel = 'Atajos',
   triggerRef,
   layout,
 }: QuickActionTriggerProps) {
@@ -104,7 +106,7 @@ export function QuickActionTrigger({
         fontWeight={typography.labelSm.fontWeight}
         numberOfLines={1}
       >
-        {(showActiveLabel ? active?.label : undefined) ?? 'Atajos'}
+        {(showActiveLabel ? active?.label : undefined) ?? fallbackLabel}
       </Text>
       <View ref={arrowRef} layout={{ width: 12, height: 12 }}>
         <Icon

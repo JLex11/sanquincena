@@ -210,6 +210,10 @@ export interface FinancialStoreActions {
     exactBankPayment?: boolean,
   ) => { ok: boolean; error?: string; paymentId?: string }
   undoDebtInstallment: (debtId: string, paymentId?: string) => { ok: boolean; error?: string }
+  correctDebtSplit: (input: import('../domain/debtSplitCorrection').DebtSplitUpdate) => {
+    ok: boolean
+    error?: string
+  }
   recordCardPurchase: (
     input: CardPurchaseInput,
   ) => { ok: true; plan: CardInstallmentPlan } | { ok: false; error: string }

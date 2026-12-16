@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
+import { createEmptyFinancialState } from '../../domain/backup'
 import { createMemoryStore, type SyncKeyValueStore } from '../../storage/kv'
+import { collectionIdsForReceipt, previouslyLinkedPaymentCount } from '../availableCollectionLinks'
 import {
   clearMovementRegistry,
   clearRegisteredMovementsByKind,
@@ -57,6 +59,57 @@ function record(harness: Harness, overrides: Partial<RegisteredMovementInput> = 
 }
 
 describe('movementRegistry', () => {
+  test('a repeated notification identifies every debt payment until the link is removed or a payment reversed', () => {
+    const harness = setup()
+    const state = createEmptyFinancialState('2026-12-04')
+    const identity = { strongKey: 'transfer-24', softKey: 'bank-transfer-24' }
+    const entryIds = ['one', 'two']
+    state.ledger = entryIds.map((id, i) => ({
+      id,
+      kind: 'debt_payment',
+      amount: i === 0 ? -200000 : -220000,
+      effectiveDateISO: '2026-12-03',
+      recordedDateISO: '2026-12-03',
+      title: id,
+      category: 'Deudas',
+      cashAffected: false,
+      pocketDeltas: {},
+    }))
+    const collectionIds = collectionIdsForReceipt({
+      kind: 'bank_match',
+      bank: { kind: 'existing', entryId: 'one', entryIds, direction: 'expense' },
+      summary: '',
+      affectsCash: false,
+    })
+    record(harness, {
+      ...identity,
+      sourceKind: 'inbox',
+      sourceId: 'transfer',
+      amount: -420000,
+      collectionIds,
+    })
+    expect(registeredCollectionIds(harness.deps)).toEqual(['bank:expense:one', 'bank:expense:two'])
+    expect(previouslyLinkedPaymentCount(state, identity, 420000, harness.deps)).toBe(2)
+    expect(previouslyLinkedPaymentCount(state, identity, 410000, harness.deps)).toBe(0)
+    const reversal = {
+      ...state.ledger[1]!,
+      id: 'reverse',
+      kind: 'debt_payment_reversal' as const,
+      reversesId: 'two',
+      amount: 220000,
+    }
+    expect(
+      previouslyLinkedPaymentCount(
+        { ...state, ledger: [...state.ledger, reversal] },
+        identity,
+        420000,
+        harness.deps,
+      ),
+    ).toBe(0)
+    removeRegisteredMovement('inbox', 'transfer', harness.deps)
+    expect(previouslyLinkedPaymentCount(state, identity, 420000, harness.deps)).toBe(0)
+    expect(registeredCollectionIds(harness.deps)).toEqual([])
+  })
   test('reversing a split from the account releases only its own bank message', () => {
     const harness = setup()
     const { deps } = harness

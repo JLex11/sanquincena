@@ -41,6 +41,8 @@ import {
   recordRegisteredMovement,
   removeRegisteredMovement,
 } from './movementRegistry'
+import { rememberConfirmedTransfer } from './transferAssociations'
+import { forgetTransferSource } from './transferMemory'
 
 export interface IngestSummary {
   added: number
@@ -564,6 +566,7 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
       }
 
       const registration = registrationFromReceipt(outcome.receipt)
+      rememberConfirmedTransfer(state, observation, outcome.receipt, item.id)
       if (registration?.kind === 'movement' && draft) {
         registration.category = draft.category
         registration.pocketId = options?.pocketId ?? draft.pocketId
@@ -734,6 +737,7 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
         return false
       }
       removeRegisteredMovement('inbox', itemId)
+      forgetTransferSource(itemId)
       persist(
         itemsRef.current.map((entry) =>
           entry.id === itemId

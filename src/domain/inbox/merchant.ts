@@ -14,7 +14,7 @@ const PURCHASE_RE =
   /\b(?:en|at)\s+([^\n]+?)(?=\s+con\s+|\s+using\s+|\s+with\s+|\s+el\s+(?:\d|dia\b|pasado\b|lunes|martes|miercoles|jueves|viernes|sabado|domingo)|\s+por\b|\s+ref\b|\s+saldo\b|\s+cupo\b|[.,;]|$)/i
 const INCOME_RE = /\brecibiste un pago de\s+(.+?)\s+de\s+(.+?)\s+por\b/i
 const INCOME_FALLBACK_RE =
-  /\brecibiste .*?\bde\s+(.+?)(?=\s+por\b|\s+(?:el|del)\s+(?:\d|dia\b|pasado\b|lunes|martes|miercoles|jueves|viernes|sabado|domingo)|\s+en tu cuenta\b|\s+\d{1,2}[/-]|[.,;]|$)/i
+  /\brecibiste .*?\bde\s+(?!(?:cop\s*)?[$\d])(.+?)(?=\s+por\b|\s+(?:el|del)\s+(?:\d|dia\b|pasado\b|lunes|martes|miercoles|jueves|viernes|sabado|domingo)|\s+(?:en|a) tu cuenta\b|\s+(?:desde|de) (?:la )?(?:cuenta|cta)\b|\s+\d{1,2}[/-]|[.,;]|$)/i
 const WITHDRAWAL_RE = /\bcorresponsal\s+(.+?)(?=\s+en\s+[a-z]+\s*,|\s+el\s+|[.,;]|$)/i
 const TRANSFER_DESTINATION_RES = [
   /^\s*enviado a\s*\n\s*([^\n]+)/im,
@@ -24,7 +24,7 @@ const TRANSFER_DESTINATION_RES = [
 
 // Keep the destination span separate from dates, account numbers and bank footers.
 const INLINE_DESTINATION =
-  /\b(?:enviaste|transferiste|transferencia exitosa por)[ \t]+(?:cop[ \t]*)?\$?[ \t]*\d[\d.,]*[ \t]+(?:a|hacia)[ \t]+([a-z][a-z'’ \t-]{1,79}?)(?=[.,;\r\n]|[ \t]+(?:el \d|a las |desde |saldo\b|ref\b|si no\b)|$)/g
+  /\b(?:enviaste|transferiste|transferencia exitosa por)[ \t]+(?:cop[ \t]*)?\$?[ \t]*\d[\d.,]*[ \t]+(?:desde tu (?:cuenta|cta) [*x]*\d{4,16}[ \t]+)?(?:a|hacia)[ \t]+([a-z][a-z'’ \t-]{1,79}?)(?=[.,;\r\n]|[ \t]+(?:el \d|a las |desde |saldo\b|ref\b|si no\b)|$)/g
 const ACCOUNT_DESTINATION =
   /^(?:(?:la|tu|una|su|el) )?(?:cuenta|cta|celular|numero|llave|tarjeta|las)\b/
 
@@ -70,7 +70,9 @@ export function extractMerchant(
       const conceptSpan = spanForMatch(match, match[1])
       const payerSpan = spanForMatch(match, match[2])
       const concept = clean(original.slice(conceptSpan.start, conceptSpan.end))
-      const payer = clean(original.slice(payerSpan.start, payerSpan.end))
+      const payer = ACCOUNT_DESTINATION.test(match[2])
+        ? undefined
+        : clean(original.slice(payerSpan.start, payerSpan.end))
       return {
         ...(concept ? { concept } : {}),
         ...(payer ? { payer: payer, span: payerSpan } : {}),
@@ -78,7 +80,7 @@ export function extractMerchant(
     }
 
     const fallback = INCOME_FALLBACK_RE.exec(folded)
-    if (fallback?.[1]) {
+    if (fallback?.[1] && !ACCOUNT_DESTINATION.test(fallback[1])) {
       const span = spanForMatch(fallback, fallback[1])
       const payer = clean(original.slice(span.start, span.end))
       if (payer) return { payer, span }

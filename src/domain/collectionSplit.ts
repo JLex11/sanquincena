@@ -37,22 +37,36 @@ export function exactCombination<T extends { amount: number }>(
   rows: readonly T[],
   amount: number,
 ): T[] | null | undefined {
-  const sums = new Map<number, T[] | null>([[0, []]])
+  const found = exactCombinations(rows, amount, 2)
+  return !found || found.length > 1 ? null : found[0]
+}
+
+/** Positive amounts only. A single row can contribute at most once to each choice. */
+export function exactCombinations<T extends { amount: number }>(
+  rows: readonly T[],
+  amount: number,
+  limit: number,
+): T[][] | null {
+  const sums = new Map<number, T[][]>([[0, [[]]]])
   let checksLeft = 32_768
   for (const row of rows) {
-    if (row.amount > amount) continue
+    if (row.amount <= 0 || row.amount > amount) continue
     // Bound work even when many debts have the same amount and few distinct sums.
     checksLeft -= sums.size
     if (checksLeft < 0) return null
-    for (const [sum, parts] of [...sums]) {
+    for (const [sum, choices] of [...sums]) {
       const next = sum + row.amount
       if (next > amount) continue
-      sums.set(next, parts === null || sums.has(next) ? null : [...parts, row])
+      const prior = sums.get(next) ?? []
+      if (prior.length >= limit) continue
+      const added = choices.slice(0, limit - prior.length).map((parts) => [...parts, row])
+      sums.set(next, prior.concat(added))
+      if (next === amount && prior.length + added.length === limit) return sums.get(next)!
       // Avoid unbounded subset search on a large imported portfolio.
-      if (sums.size > 4096 || sums.get(amount) === null) return null
+      if (sums.size > 4096) return null
     }
   }
-  return sums.get(amount)
+  return sums.get(amount) ?? []
 }
 
 export function suggestSplit(

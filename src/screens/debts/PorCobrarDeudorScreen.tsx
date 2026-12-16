@@ -22,6 +22,7 @@ import {
   useScrollingHeader,
 } from '../../components/ui'
 import { useAdaptiveLayout } from '../../components/ui/Adaptive'
+import { PlanLine } from '../../components/ui/PlanSummary'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import { formatCOP } from '../../domain/format'
@@ -101,6 +102,7 @@ interface PorCobrarListTypes {
   hero: HeroItemData
   surfaceTop: SurfaceTopItemData
   accounts: AccountsItemData
+  payable: { rows: { id: string; name: string; balance: number }[]; inset: number }
   collected: CollectedItemData
   footer: FooterItemData
 }
@@ -692,9 +694,17 @@ function DebtorDetail({
 }) {
   const root = useNavigation<StackNavigationProp<RootStackParamList>>()
   const layout = useAdaptiveLayout()
+  const { debts } = useFinancialState()
+  const payable = useMemo(
+    () =>
+      debts
+        .filter((d) => d.balance > 0 && d.creditor && normalizeDebtorKey(d.creditor) === group.key)
+        .map(({ id, name, balance }) => ({ id, name, balance })),
+    [debts, group.key],
+  )
   const insets = useSafeAreaInsets()
   const header = useScrollingHeader()
-  const { colors, spacing, radii } = useTheme()
+  const { colors, spacing, radii, typography } = useTheme()
   const notice = useReceivableNotice(group.key)
   const [anchor, setAnchor] = useState<{ type: AnchorTarget; alignment: number } | undefined>(
     undefined,
@@ -808,6 +818,11 @@ function DebtorDetail({
         },
       },
       {
+        key: 'payable',
+        type: 'payable',
+        data: { rows: payable, inset: surfaceInset },
+      },
+      {
         key: 'collected',
         type: 'collected',
         data: {
@@ -826,12 +841,12 @@ function DebtorDetail({
         },
       },
     ]
-    return items.filter((item) =>
-      item.type === 'accounts'
-        ? hasPending
-        : item.type !== 'collected' || group.collectedReceivables.length > 0,
-    )
-  }, [group, notice, todayISO, heroBottom, bottom, surfaceInset, radius, anchor])
+    return items.filter((item) => {
+      if (item.type === 'accounts') return hasPending
+      if (item.type === 'payable') return payable.length > 0
+      return item.type !== 'collected' || group.collectedReceivables.length > 0
+    })
+  }, [group, payable, notice, todayISO, heroBottom, bottom, surfaceInset, radius, anchor])
 
   const listContentPadding = useMemo(() => ({ top }), [top])
   const [dataSource] = useState(() => createListDataSource<PorCobrarListTypes>())
@@ -866,10 +881,41 @@ function DebtorDetail({
           onOpenAccount={openAccount}
         />
       ),
+      payable: ({ item }) => (
+        <View
+          layout={{ paddingHorizontal: item.data.inset, paddingTop: spacing.lg }}
+          style={{ background: colors.canvas }}
+        >
+          <Text {...typography.headlineLg} color={colors.onSurface}>
+            {item.data.rows.length > 1
+              ? `Le debo ${formatCOP(item.data.rows.reduce((sum, row) => sum + row.balance, 0))}`
+              : 'Le debo'}
+          </Text>
+          {item.data.rows.map((row) => (
+            <PlanLine
+              key={row.id}
+              icon="debts"
+              title={row.name}
+              value={formatCOP(row.balance)}
+              onPress={() => navigation.navigate('DeudaDetalle', { debtId: row.id })}
+            />
+          ))}
+        </View>
+      ),
       collected: ({ item }) => <CollectedSection data={item.data} onOpenAccount={openAccount} />,
       footer: ({ item }) => <FooterBlock data={item.data} onAskAssistant={askAssistant} />,
     }),
-    [seeAccounts, collectHeader, openNewAccount, askAssistant, openAccount],
+    [
+      seeAccounts,
+      collectHeader,
+      openNewAccount,
+      askAssistant,
+      openAccount,
+      colors,
+      spacing,
+      typography,
+      navigation,
+    ],
   )
 
   const anchorItem = useMemo<

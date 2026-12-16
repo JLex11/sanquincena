@@ -1,4 +1,4 @@
-import { generateDebtSchedule } from './amortization'
+import { generateDebtSchedule, openInstallment } from './amortization'
 import { debtScheduleTotal, usesVariableCardSchedule } from './cardBilling'
 import { daysInMonth } from './format'
 import { eaToMonthlyRate } from './rates'
@@ -132,7 +132,10 @@ function plannedCardTerms(debt: Debt, todayISO: string): PlannedCardTerms {
   // the override row is the only one within reach, fall back to the
   // recorded payment instead of treating the override as perpetual.
   const overrideDateISO = debt.currentStatementOverride?.dueDateISO
-  const first = rows.find((row) => row.dateISO !== overrideDateISO)
+  const partialDateISO = openInstallment(debt)?.dueDateISO
+  const first = rows.find(
+    (row) => row.dateISO !== overrideDateISO && row.dateISO !== partialDateISO,
+  )
   if (first === undefined) return fallback
   return {
     payment: first.payment,

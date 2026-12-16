@@ -9,6 +9,7 @@ import type { RootStackParamList, StackNavigationProp } from '../../navigation/t
 import { availableCollectionLinks } from '../../state/availableCollectionLinks'
 import { useFinancialState } from '../../state/financialSelectors'
 import { useInbox } from '../../state/InboxStore'
+import { forTransferMatching } from '../../state/transferAssociations'
 import { useTheme } from '../../theme/tokens'
 import { BandejaItemCard } from './BandejaItemCard'
 
@@ -34,7 +35,12 @@ export function BandejaSheet({ navigation }: BandejaSheetProps) {
       return []
     const obs = item.result.observation
     if (obs?.direction !== 'income' || obs.currency !== 'COP' || !item.result.draft) return []
-    return availableCollectionLinks(state, obs.amount, obs.occurredAtISO).map((link) => ({
+    return availableCollectionLinks(
+      state,
+      obs.amount,
+      obs.occurredAtISO,
+      forTransferMatching(state, obs),
+    ).map((link) => ({
       item,
       link,
       obs,

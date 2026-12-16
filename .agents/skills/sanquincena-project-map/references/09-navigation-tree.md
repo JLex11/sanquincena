@@ -41,6 +41,7 @@ NavigationContainer
    ├─ ComprobanteReviewSheet
    ├─ MovimientoFormSheet
    ├─ DeudaFormSheet
+   ├─ RepartoDeudaSheet
    ├─ PorCobrarFormSheet
    ├─ PorCobrarCuentaSheet
    ├─ RegistrarCobroSheet

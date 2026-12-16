@@ -41,6 +41,14 @@ describe('collectionLinks', () => {
   const b = receipt('b', 220_000, { sourceId: 'loan2' })
   const c = receipt('c', 420_000, { sourceRecordId: 'split:one' })
 
+  test('a known sender distinguishes two manual collections with the same amount', () => {
+    const saved = state(c, receipt('l', 420000, { sourceId: 'loan3' }))
+    expect(collectionLinks(saved, 420000, day, [], { payer: ' LUISA ' })).toEqual([
+      { debtor: 'Luisa', entryIds: ['l'] },
+    ])
+    expect(collectionLinks(saved, 420000, day, ['l'], { payer: 'Luisa' })).toEqual([])
+  })
+
   test('matches two manual receipts by debtor and effective date, once', () => {
     const saved = state(a, receipt('other', 1000), b)
     expect(collectionLinks(saved, 420_000, day)).toEqual([

@@ -18,13 +18,17 @@ import {
 } from '../domain/cardPurchase'
 import type { CollectionSplitInput, CollectionSplitResult } from '../domain/collectionSplit'
 import { debtCardPresetForIndex, isDebtCardPreset } from '../domain/debtCardPresets'
+import { undoDebtPayment } from '../domain/debtGroup'
 import {
   blockPreviousDebtPaymentReversals,
   recordDebtInstallment,
   recordExtraDebtPaymentInState,
-  reverseDebtInstallment,
   setDebtStatementOverrideInState,
 } from '../domain/debtPayment'
+import {
+  correctDebtSplit as applyDebtSplit,
+  type DebtSplitUpdate,
+} from '../domain/debtSplitCorrection'
 import { categorizePaidExpense, expenseCategory } from '../domain/expenseCategory'
 import { daysBetweenISO, daysInTwelveMonthHorizon, todayISODate } from '../domain/format'
 import { paymentScheduleForDays } from '../domain/frequency'
@@ -76,6 +80,7 @@ import { includeAllInProjection } from '../domain/projectionInclusion'
 import {
   recordCollectionSplit as applyCollectionSplit,
   deleteReceivableFromState,
+  normalizeDebtorName,
   recordReceivableCollectionInState,
   reverseReceivableCollectionInState,
   setReceivableCollected,
@@ -192,6 +197,7 @@ import {
 } from './financialSelectors'
 import { registeredCollectionIds, removeRegisteredCollection } from './movementRegistry'
 import { clearSheetDrafts } from './sheetDrafts'
+import { forTransferMatching } from './transferAssociations'
 
 const DEFAULT_MMKV_STORE_ID = 'sanquincena.main'
 
@@ -1135,9 +1141,11 @@ export function FinancialStoreProvider({
             existing.annualRateEA !== Math.max(0, input.annualRateEA) ||
             existing.paymentDay !== Math.min(Math.max(Math.trunc(input.paymentDay), 1), 31) ||
             existing.paymentStrategy !== nextStrategy)
+        const creditor = normalizeDebtorName(input.creditor ?? existing?.creditor ?? '')
         savedDebt = {
           id,
           name: input.name,
+          ...(creditor ? { creditor } : {}),
           kind: input.kind,
           balance: Math.max(0, Math.round(input.balance)),
           monthlyPayment: Math.max(0, Math.round(input.monthlyPayment)),
@@ -1214,11 +1222,25 @@ export function FinancialStoreProvider({
 
   const undoDebtInstallment = useCallback(
     (debtId: string, paymentId?: string): { ok: boolean; error?: string } => {
-      const result = reverseDebtInstallment(
+      const result = undoDebtPayment(
         accruePastPocketYield(stateRef.current, todayISO),
         debtId,
         todayISO,
         paymentId,
+      )
+      if (!result.ok) return result
+      commitAccruedAction(result.state)
+      return { ok: true }
+    },
+    [commitAccruedAction, todayISO],
+  )
+
+  const correctDebtSplit = useCallback(
+    (input: DebtSplitUpdate) => {
+      const result = applyDebtSplit(
+        accruePastPocketYield(stateRef.current, todayISO),
+        input,
+        todayISO,
       )
       if (!result.ok) return result
       commitAccruedAction(result.state)
@@ -1350,7 +1372,7 @@ export function FinancialStoreProvider({
       commitState((prev) => {
         outcome = resolveBankMatch(
           prev,
-          request,
+          { ...request, observation: forTransferMatching(prev, request.observation) },
           todayISO,
           generateEntityId('tr'),
           registeredCollectionIds(),
@@ -2731,6 +2753,7 @@ export function FinancialStoreProvider({
       recordExtraDebtPayment,
       payDebtInstallment,
       undoDebtInstallment,
+      correctDebtSplit,
       recordCardPurchase,
       reverseCardPurchase,
       setDebtStatementOverride,
@@ -2810,6 +2833,7 @@ export function FinancialStoreProvider({
       recordExtraDebtPayment,
       payDebtInstallment,
       undoDebtInstallment,
+      correctDebtSplit,
       recordCardPurchase,
       reverseCardPurchase,
       setDebtStatementOverride,

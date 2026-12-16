@@ -11,6 +11,7 @@ import {
   validatePocketName,
   validatePocketQrFileName,
 } from './pockets'
+import { normalizeDebtorName } from './receivable'
 import {
   type AppliedPlanInstallment,
   type AppPreferences,
@@ -238,6 +239,10 @@ function isFastDebt(value: unknown): value is Debt {
   return (
     typeof value.id === 'string' &&
     typeof value.name === 'string' &&
+    (value.creditor === undefined ||
+      (typeof value.creditor === 'string' &&
+        value.creditor === normalizeDebtorName(value.creditor) &&
+        !!value.creditor)) &&
     typeof value.kind === 'string' &&
     VALID_DEBT_KINDS.has(value.kind) &&
     isFiniteNumber(value.balance) &&
@@ -996,6 +1001,11 @@ function validateDebt(
   const cutoffDay = hasOwn(raw, 'cutoffDay') ? raw.cutoffDay : undefined
   const paymentDay = hasOwn(raw, 'paymentDay') ? raw.paymentDay : undefined
   const extraPaymentsRaw = hasOwn(raw, 'extraPayments') ? raw.extraPayments : undefined
+  const rawCreditor = hasOwn(raw, 'creditor') ? raw.creditor : undefined
+  if (rawCreditor != null && typeof rawCreditor !== 'string') {
+    return { ok: false, error: `Persona o entidad inválida en la deuda #${index + 1}.` }
+  }
+  const creditor = normalizeDebtorName(rawCreditor ?? '')
   const active = hasOwn(raw, 'active') ? raw.active : undefined
   const scheduleStartDateISO = hasOwn(raw, 'scheduleStartDateISO')
     ? raw.scheduleStartDateISO
@@ -1055,6 +1065,8 @@ function validateDebt(
       item.endingBalance < 0 ||
       typeof item.cashDebited !== 'boolean' ||
       (item.reversed !== undefined && typeof item.reversed !== 'boolean') ||
+      (item.bankRevision != null &&
+        (!item.bankGroupId || !isIntInRange(item.bankRevision, 1, Number.MAX_SAFE_INTEGER))) ||
       (item.reversalBlocked !== undefined && typeof item.reversalBlocked !== 'boolean')
     ) {
       return { ok: false, error: `Pago inválido en deuda "${id}".` }
@@ -1134,8 +1146,30 @@ function validateDebt(
         amount: clearedRaw.amount,
       }
     }
+    const pending = item.remainingInstallment
+    let remainingInstallment: NonNullable<Debt['payments']>[number]['remainingInstallment']
+    if (pending != null) {
+      if (
+        !isPlainObject(pending) ||
+        !isFiniteNumber(pending.payment) ||
+        pending.payment <= 0 ||
+        !isFiniteNumber(pending.interest) ||
+        pending.interest < 0 ||
+        pending.payment > item.endingBalance + pending.interest
+      )
+        return { ok: false, error: `Cuota pendiente inválida en deuda "${id}".` }
+      remainingInstallment = { payment: pending.payment, interest: pending.interest }
+    }
+    if (
+      item.bankGroupId != null &&
+      (typeof item.bankGroupId !== 'string' || !item.bankGroupId.trim())
+    )
+      return { ok: false, error: `Reparto inválido en deuda "${id}".` }
     payments.push({
       id: item.id,
+      ...(remainingInstallment ? { remainingInstallment } : {}),
+      ...(item.bankGroupId ? { bankGroupId: item.bankGroupId } : {}),
+      ...(typeof item.bankRevision === 'number' ? { bankRevision: item.bankRevision } : {}),
       paidDateISO: item.paidDateISO,
       dueDateISO: item.dueDateISO,
       payment: item.payment,
@@ -1254,6 +1288,7 @@ function validateDebt(
     value: {
       id,
       name,
+      ...(creditor ? { creditor } : {}),
       kind: kind as DebtKind,
       balance,
       monthlyPayment,

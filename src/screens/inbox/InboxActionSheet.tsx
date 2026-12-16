@@ -26,6 +26,7 @@ import { availableCollectionLinks } from '../../state/availableCollectionLinks'
 import { useAnchorDateISO, useFinancialState, useTodayISO } from '../../state/financialSelectors'
 import { useInbox } from '../../state/InboxStore'
 import type { InboxReceipt } from '../../state/inboxActions'
+import { rememberedParty } from '../../state/transferAssociations'
 import { hairlineBorderLayout, hairlineBorderStyle, useTheme } from '../../theme/tokens'
 import { installmentsLabel } from './bankCopy'
 
@@ -264,7 +265,7 @@ export function InboxActionSheet({ control, request }: InboxActionSheetProps) {
       debts: state.debts,
       pockets: state.pockets,
       receivables: state.receivables,
-      hasBankMatch: (obs) => bankMatches(state, obs).length > 0,
+      hasBankMatch: (obs) => !!rememberedParty(state, obs) || bankMatches(state, obs).length > 0,
       hasRecordedCollection: (amount, date) =>
         availableCollectionLinks(state, amount, date).length > 0,
       anchorDateISO,

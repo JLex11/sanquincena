@@ -158,6 +158,9 @@ const DeudaDetalleScreen = deferredScreen(
 const DeudaFormSheet = deferredScreen(
   () => require('../screens/debts/DeudaFormSheet').DeudaFormSheet as DeferredScreenComponent,
 )
+const RepartoDeudaSheet = deferredScreen(
+  () => require('../screens/debts/RepartoDeudaSheet').RepartoDeudaSheet as DeferredScreenComponent,
+)
 const DeudasYPorCobrarScreen = deferredScreen(
   () =>
     require('../screens/debts/DeudasYPorCobrarScreen')
@@ -733,6 +736,11 @@ const RootNavigatorContent = memo(function RootNavigatorContent({
         <Root.Screen
           name="MovimientoFormSheet"
           component={MovimientoFormSheet}
+          options={{ ...sheetOptions, presentation: 'modal' }}
+        />
+        <Root.Screen
+          name="RepartoDeudaSheet"
+          component={RepartoDeudaSheet}
           options={{ ...sheetOptions, presentation: 'modal' }}
         />
         <Root.Screen

@@ -4,6 +4,7 @@ import {
   estimateMonthlyPayment,
   generateDebtSchedule,
   nextPaymentMonthStart,
+  openInstallment,
 } from './amortization'
 import { applyPrincipalToDebt, debtScheduleTotal, usesVariableCardSchedule } from './cardBilling'
 import { addDaysISO, clampDayOfMonth, daysBetweenISO } from './format'
@@ -738,7 +739,10 @@ export function projectCashFlow(
             >
           | undefined
         let lastScheduledDateISO: string | undefined
-        if (usesVariableCardSchedule(debt)) {
+        if (!usesVariableCardSchedule(debt) && openInstallment(debt)) {
+          const first = generateDebtSchedule(debt, scheduleStart, 1).rows[0]
+          if (first) scheduledByDate = new Map([[first.dateISO, first]])
+        } else if (usesVariableCardSchedule(debt)) {
           const elapsedMonths = Math.max(
             0,
             (startYM.year - parseYearMonthDay(scheduleStart).year) * 12 +

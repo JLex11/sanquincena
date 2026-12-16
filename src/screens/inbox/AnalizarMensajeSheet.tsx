@@ -43,6 +43,8 @@ import {
   recordRegisteredMovement,
   removeRegisteredMovement,
 } from '../../state/movementRegistry'
+import { forTransferMatching, rememberConfirmedTransfer } from '../../state/transferAssociations'
+import { forgetTransferSource } from '../../state/transferMemory'
 import { useTheme } from '../../theme/tokens'
 import { ReviewCalendar, ReviewFields, useReview } from '../receipts/ReviewFields'
 import { confirmedDraft, reviewErrors } from '../receipts/reviewValues'
@@ -64,9 +66,11 @@ import {
   unmatchedCardPaymentCopy,
 } from './bankCopy'
 import { DuplicateConfirmation } from './DuplicateConfirmation'
+import { debtSplitReceipt } from './debtSplitReceipt'
 import { matchesReviewedDuplicate } from './duplicateReview'
 import { ExistingCollectionChoices, ReceivableLinkPicker } from './ReceivableLinkPicker'
 import { useCollectionLink } from './useCollectionLink'
+import { useTransferAssociation } from './useTransferAssociation'
 
 export function AnalizarMensajeSheet({
   navigation,
@@ -148,6 +152,7 @@ export function AnalizarMensajeSheet({
     return () => navigation.setOptions({ onAndroidBackPress: undefined })
   }, [navigation, showCalendar, setShowCalendar])
   const { affectsCash } = values
+  const { association, party } = useTransferAssociation(observation)
   const isCardPurchase =
     values.kind === 'expense' &&
     creditPurchase &&
@@ -182,11 +187,12 @@ export function AnalizarMensajeSheet({
     dismissLinks,
   } = useCollectionLink(
     pendingReceivables,
-    observation,
+    observation ? forTransferMatching(state, observation) : undefined,
     values.amount,
     values.date,
     canLinkReceivable,
     itemId ?? envelopeId,
+    party,
   )
   const effect =
     isCardPurchase && matchedCard
@@ -207,21 +213,29 @@ export function AnalizarMensajeSheet({
     result && canConfirm && (!ambiguous || edits.amount !== undefined)
       ? reviewedBankResult(result, confirmedDraft(values, edits))
       : undefined
-  const bank = useBankChoices(
-    candidate && candidate.status !== 'rejected' && !split && !links.length
-      ? candidate.observation
+  const { bank, openDebt } = useBankChoices(
+    candidate && candidate.status !== 'rejected' && candidate.observation && !split && !links.length
+      ? forTransferMatching(state, candidate.observation)
       : undefined,
     itemId ?? envelopeId,
     affectsCash,
     Boolean(item?.duplicateOf || duplicate),
+    candidate && candidate.status !== 'rejected' ? candidate.identity : undefined,
   )
   const needsChoice =
     pickerProps.needsChoice && !bank && (!links.length || !!item?.duplicateOf || !!duplicate)
+  const debtReview =
+    bank?.hasPaymentLink || bank?.splitOnly || bank?.matches.some((row) => row.kind === 'debt')
+  const linkedBank = receipt?.kind === 'bank_match' && receipt.bank.kind === 'existing'
+  const splitReceipt = debtSplitReceipt(
+    state,
+    receipt?.kind === 'bank_match' ? receipt.bank : undefined,
+  )
   const expanded =
     editing ||
     ambiguous ||
     Boolean(invalid.amount || (!isCardPayment && (invalid.title || invalid.date))) ||
-    result?.status === 'review' ||
+    (result?.status === 'review' && !(result.reason === 'external_transfer' && debtReview)) ||
     Object.keys(review.errors).length > 0
   const income = values.kind === 'income'
   const pocketChoices = expanded && ordinaryPurchase && !income ? activePockets(state) : []
@@ -380,6 +394,7 @@ export function AnalizarMensajeSheet({
       setMessage(outcome.error ?? 'No se pudo registrar el movimiento.')
       return
     }
+    rememberConfirmedTransfer(state, reviewed.observation, outcome.receipt, sourceId)
     recordRegisteredMovement({
       ...details,
       sourceKind: 'inbox',
@@ -406,12 +421,13 @@ export function AnalizarMensajeSheet({
     }
     if (!item && recordedSourceIdRef.current !== null) {
       removeRegisteredMovement('inbox', recordedSourceIdRef.current)
+      forgetTransferSource(recordedSourceIdRef.current)
     }
     recordedSourceIdRef.current = null
     setReceipt(null)
     setDuplicate(null)
     setError(false)
-    setMessage('Movimiento deshecho.')
+    setMessage(linkedBank ? 'Mensaje desvinculado. El saldo no cambió.' : 'Movimiento deshecho.')
   }
 
   const reviewingCollection =
@@ -506,7 +522,14 @@ export function AnalizarMensajeSheet({
             </View>
           ) : null}
 
-          {message !== '' && (itemId || text.trim() !== '') && !canConfirm ? (
+          {splitReceipt && !error ? (
+            <PlanLine
+              icon="debts"
+              title={splitReceipt.title}
+              subtitle={linkedBank ? 'Ver reparto · Saldo sin cambios' : 'Ver reparto'}
+              onPress={() => navigation.navigate('RepartoDeudaSheet', splitReceipt.params)}
+            />
+          ) : message !== '' && (itemId || text.trim() !== '') && !canConfirm ? (
             <Card variant={error ? 'warning' : 'low'} padding={spacing.md}>
               <Text
                 color={error ? colors.error : colors.onSurface}
@@ -519,8 +542,14 @@ export function AnalizarMensajeSheet({
             </Card>
           ) : null}
 
+          {receipt ? association : null}
           {receipt ? (
-            <Button title="Deshacer" variant="secondary" fullWidth onPress={handleUndo} />
+            <Button
+              title={linkedBank ? 'Desvincular' : 'Deshacer'}
+              variant="secondary"
+              fullWidth
+              onPress={handleUndo}
+            />
           ) : observation ? (
             <View layout={{ gap: spacing.md }}>
               {canConfirm && !expanded && observation.currency === 'COP' ? (
@@ -528,15 +557,17 @@ export function AnalizarMensajeSheet({
                   label={
                     needsChoice
                       ? '¿Qué recibiste?'
-                      : linkedReceivable
-                        ? 'Cobro'
-                        : isCardPayment
-                          ? 'Pago de tarjeta'
-                          : observation.type === 'refund'
-                            ? 'Devolución'
-                            : income
-                              ? 'Ingreso detectado'
-                              : 'Gasto detectado'
+                      : debtReview
+                        ? 'Transferencia enviada'
+                        : linkedReceivable
+                          ? 'Cobro'
+                          : isCardPayment
+                            ? 'Pago de tarjeta'
+                            : observation.type === 'refund'
+                              ? 'Devolución'
+                              : income
+                                ? 'Ingreso detectado'
+                                : 'Gasto detectado'
                   }
                   value={formatCOP(income ? values.amount : -values.amount)}
                 />
@@ -551,21 +582,25 @@ export function AnalizarMensajeSheet({
                     <>
                       <PlanLine
                         icon={movementIcon(values.title, values.category, income ? 'in' : 'out')}
-                        title={values.title}
+                        title={
+                          association && !edits.title && observation.type === 'transfer_out'
+                            ? 'Transferencia'
+                            : values.title
+                        }
                         subtitle={formatSpanishDate(values.date, 'medium')}
                         onPress={() => setEditing(true)}
                       />
                       <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
                     </>
                   )}
-                  {!linkedReceivable && !needsChoice ? (
+                  {!debtReview && !linkedReceivable && !needsChoice ? (
                     <PlanLine
                       icon="layers"
                       title="Categoría"
                       value={values.category || 'Sin categoría'}
                     />
                   ) : null}
-                  {pocket && !isCardPurchase && !isCardPayment ? (
+                  {pocket && !debtReview && !isCardPurchase && !isCardPayment ? (
                     <PlanLine icon="wallet" title="Bolsillo" value={pocketDisplayLabel(pocket)} />
                   ) : null}
                 </View>
@@ -574,13 +609,17 @@ export function AnalizarMensajeSheet({
                 {[
                   issuerLabel(observation.issuerId),
                   edits.kind === undefined ? typeLabel(observation.type) : undefined,
-                  matchedCard?.name ??
-                    (matchedPocket && !ordinaryPurchase
-                      ? pocketDisplayLabel(matchedPocket)
-                      : accountLabel(observation)),
+                  debtReview
+                    ? undefined
+                    : (matchedCard?.name ??
+                      (matchedPocket && !ordinaryPurchase
+                        ? pocketDisplayLabel(matchedPocket)
+                        : accountLabel(observation))),
                   isCardPurchase ? installmentsLabel(installmentsTotal) : undefined,
-                  observation.counterpartyAccount
-                    ? `a cuenta *${observation.counterpartyAccount}`
+                  observation.counterpartyAccount &&
+                  !association &&
+                  !values.title.includes(observation.counterpartyAccount)
+                    ? `${income ? 'de' : 'a'} cuenta *${observation.counterpartyAccount.slice(-4)}`
                     : undefined,
                   isCardPayment
                     ? formatSpanishDate(observation.occurredAtISO, 'medium')
@@ -589,7 +628,9 @@ export function AnalizarMensajeSheet({
                   .filter(Boolean)
                   .join(' · ')}
               </Text>
+              {association}
               {result?.status === 'review' &&
+              !(bank && result.reason === 'external_transfer') &&
               !(result.reason === 'card_payment' && matchedCard && canConfirm) &&
               !(canConfirm && result.reason === 'ambiguous_amount') &&
               !(canConfirm && result.reason === 'future_date') ? (
@@ -637,6 +678,7 @@ export function AnalizarMensajeSheet({
                       <BankMatchChoice
                         key={bank.scope}
                         {...bank}
+                        onCashChange={(affectsCash) => edit({ affectsCash })}
                         onConfirm={(match) => register(false, undefined, match)}
                       />
                       {message && error ? (
@@ -663,6 +705,9 @@ export function AnalizarMensajeSheet({
                   ) : (
                     <>
                       {canLinkReceivable ? <ReceivableLinkPicker {...pickerProps} /> : null}
+                      {openDebt ? (
+                        <Button title="Pagar deuda" fullWidth variant="tonal" onPress={openDebt} />
+                      ) : null}
                       {!isCardPurchase ? (
                         <ToggleSwitch
                           value={affectsCash}

@@ -1,15 +1,19 @@
-import { generateDebtSchedule, hasOverdueDebtInstallment } from './amortization'
+import {
+  generateDebtSchedule,
+  hasOverdueDebtInstallment,
+  openInstallment,
+  outstandingPlanStep,
+} from './amortization'
 import {
   activeCardPlans,
   applyPrincipalToDebt,
   computeLegacyBaseBalance,
-  computePlanInstallmentStep,
   debtScheduleTotal,
   planMonthlyRate,
 } from './cardBilling'
 import { addDaysISO, daysBetweenISO } from './format'
-import { appendLedgerEntry, findOpenDebtPayment } from './ledger'
-import { applyPocketDeltas } from './pockets'
+import { appendLedgerEntry, findOpenDebtPayment, ledgerPrimaryPocketId } from './ledger'
+import { applyPocketDeltas, OPERATING_POCKET_ID } from './pockets'
 import type {
   AppliedPlanInstallment,
   CardInstallmentPlan,
@@ -155,7 +159,18 @@ export function recordDebtInstallment(
   expectedDueDateISO?: string,
   deductFromOperating = true,
   customAmount?: number,
+  bank?: {
+    pocketId: string
+    paidDateISO: string
+    groupId?: string
+    revision?: number
+    reconciled?: boolean
+  },
 ): Result {
+  const pocketId = bank?.pocketId ?? OPERATING_POCKET_ID
+  const paidDateISO = bank?.paidDateISO ?? todayISO
+  if (bank && !state.pockets.some((p) => p.id === pocketId && !p.archived))
+    return { ok: false, error: 'El bolsillo ya no está disponible.' }
   const debt = state.debts.find((item) => item.id === debtId)
   if (!debt) return { ok: false, error: 'La deuda no tiene una cuota pendiente.' }
   if (!debt.active || debt.balance <= 0)
@@ -172,7 +187,11 @@ export function recordDebtInstallment(
       : row.payment
   if (effectivePayment <= 0) return { ok: false, error: 'La cuota debe ser mayor a cero.' }
 
-  const effectiveInterest = row.interest
+  const partial = effectivePayment < row.payment
+  const effectiveInterest = partial ? Math.min(row.interest, effectivePayment) : row.interest
+  const remainingInstallment = partial
+    ? { payment: row.payment - effectivePayment, interest: row.interest - effectiveInterest }
+    : undefined
   const effectivePrincipal = effectivePayment - effectiveInterest
   const effectiveEndingBalance = Math.max(0, row.startingBalance - effectivePrincipal)
 
@@ -187,6 +206,7 @@ export function recordDebtInstallment(
     const appliedMap = new Map<string, AppliedPlanInstallment>()
     let remainingToApply = effectivePrincipal
 
+    const open = openInstallment(debt)
     const duePlans = activeCardPlans(debt).filter((p) => p.firstDueDateISO <= row.dateISO)
     for (const plan of duePlans) {
       if (remainingToApply <= 0) break
@@ -195,7 +215,10 @@ export function recordDebtInstallment(
         1,
         mutable.installmentsTotal - mutable.installmentsPaid,
       )
-      const step = computePlanInstallmentStep(
+      const step = outstandingPlanStep(
+        debt,
+        open?.dueDateISO === row.dateISO ? row.dateISO : undefined,
+        plan.id,
         mutable.remainingPrincipal,
         remainingInstallments,
         planMonthlyRate(mutable, debt.annualRateEA),
@@ -207,13 +230,15 @@ export function recordDebtInstallment(
       )
       mutable.remainingPrincipal = Math.max(0, mutable.remainingPrincipal - appliedPrincipal)
       if (appliedPrincipal > 0) {
-        mutable.installmentsPaid = Math.min(mutable.installmentsTotal, mutable.installmentsPaid + 1)
+        const installmentNumber = Math.min(mutable.installmentsTotal, mutable.installmentsPaid + 1)
+        if (!partial || appliedPrincipal === step.principal)
+          mutable.installmentsPaid = installmentNumber
         coveredPurchasePrincipal += appliedPrincipal
         appliedMap.set(plan.id, {
           planId: plan.id,
           principal: appliedPrincipal,
           interest: step.interest,
-          installmentNumber: mutable.installmentsPaid,
+          installmentNumber,
         })
       }
       remainingToApply -= appliedPrincipal
@@ -259,20 +284,23 @@ export function recordDebtInstallment(
   }
 
   const clearedStatementOverride =
-    debt.currentStatementOverride?.dueDateISO === row.dateISO
+    !partial && debt.currentStatementOverride?.dueDateISO === row.dateISO
       ? debt.currentStatementOverride
       : undefined
 
   const record: DebtPaymentRecord = {
     id,
-    paidDateISO: todayISO,
+    paidDateISO,
     dueDateISO: row.dateISO,
     payment: effectivePayment,
     interest: effectiveInterest,
     principal: effectivePrincipal,
     startingBalance: row.startingBalance,
     endingBalance: effectiveEndingBalance,
-    cashDebited: deductFromOperating,
+    cashDebited: deductFromOperating && !bank?.reconciled,
+    ...(remainingInstallment ? { remainingInstallment } : {}),
+    ...(bank?.groupId ? { bankGroupId: bank.groupId } : {}),
+    ...(bank?.revision ? { bankRevision: bank.revision } : {}),
     ...(coveredPurchasePrincipal > 0 ? { coveredPurchasePrincipal } : {}),
     ...(appliedPlanInstallments ? { appliedPlanInstallments } : {}),
     ...(clearedStatementOverride ? { clearedStatementOverride } : {}),
@@ -281,14 +309,14 @@ export function recordDebtInstallment(
   const next: FinancialState = {
     ...state,
     pockets: deductFromOperating
-      ? applyPocketDeltas(state.pockets, { operating: -effectivePayment })
+      ? applyPocketDeltas(state.pockets, { [pocketId]: -effectivePayment })
       : state.pockets,
     debts: state.debts.map((item) => {
       if (item.id !== debtId) return item
       const updated: Debt = {
         ...item,
         balance: effectiveEndingBalance,
-        scheduleStartDateISO: addDaysISO(row.dateISO, 1),
+        scheduleStartDateISO: partial ? row.dateISO : addDaysISO(row.dateISO, 1),
         payments: [...(item.payments ?? []), record],
         ...(nextPlans !== undefined ? { installmentPlans: nextPlans } : {}),
       }
@@ -302,12 +330,12 @@ export function recordDebtInstallment(
     ok: true,
     state: appendLedgerEntry(next, {
       kind: 'debt_payment',
-      effectiveDateISO: todayISO,
+      effectiveDateISO: paidDateISO,
       recordedDateISO: todayISO,
       amount: -effectivePayment,
-      pocketDeltas: deductFromOperating ? { operating: -effectivePayment } : {},
+      pocketDeltas: deductFromOperating ? { [pocketId]: -effectivePayment } : {},
       cashAffected: deductFromOperating,
-      title: `Cuota ${debt.name}`,
+      title: partial ? `Abono · ${debt.name}` : `Cuota ${debt.name}`,
       category: 'Deudas',
       sourceId: debtId,
       sourceRecordId: id,
@@ -323,6 +351,8 @@ export function reverseDebtInstallment(
   debtId: string,
   todayISO?: string,
   expectedPaymentId?: string,
+  expectedGroupId?: string,
+  correcting = false,
 ): Result {
   const debt = state.debts.find((item) => item.id === debtId)
   const payment = debt?.payments
@@ -330,8 +360,10 @@ export function reverseDebtInstallment(
     .reverse()
     .find((item) => !item.reversed)
   if (!debt || !payment) return { ok: false, error: 'No hay un pago de cuota para revertir.' }
+  if (payment.bankGroupId !== expectedGroupId)
+    return { ok: false, error: 'Deshaz la transferencia completa desde el Buzón.' }
   if (expectedPaymentId !== undefined && payment.id !== expectedPaymentId)
-    return { ok: false, error: 'Hay un pago más reciente. Revisa la tarjeta en Deudas.' }
+    return { ok: false, error: 'Hay un pago más reciente. Revisa el historial en Deudas.' }
   if (payment.reversalBlocked)
     return { ok: false, error: 'La deuda cambió después del pago. Ajusta la deuda manualmente.' }
   if (debt.balance !== payment.endingBalance)
@@ -357,10 +389,17 @@ export function reverseDebtInstallment(
       : debt.installmentPlans
 
   const reversalDate = todayISO ?? payment.paidDateISO
+  const original = findOpenDebtPayment(state, debtId, payment.id)
+  // A correction cancels the original allocation in its own period. Reconciliation
+  // only changes whether a later undo may still return cash to the pocket.
+  const cancelCash = correcting ? !!original?.cashAffected : payment.cashDebited
+  const pocketId = (original && ledgerPrimaryPocketId(original)) ?? OPERATING_POCKET_ID
+  if (payment.cashDebited && !state.pockets.some((p) => p.id === pocketId && !p.archived))
+    return { ok: false, error: 'El bolsillo del pago ya no está disponible.' }
   const next: FinancialState = {
     ...state,
     pockets: payment.cashDebited
-      ? applyPocketDeltas(state.pockets, { operating: payment.payment })
+      ? applyPocketDeltas(state.pockets, { [pocketId]: payment.payment })
       : state.pockets,
     debts: state.debts.map((item) =>
       item.id === debtId
@@ -379,16 +418,15 @@ export function reverseDebtInstallment(
         : item,
     ),
   }
-  const original = findOpenDebtPayment(state, debtId, payment.id)
   return {
     ok: true,
     state: appendLedgerEntry(next, {
       kind: 'debt_payment_reversal',
-      effectiveDateISO: reversalDate,
+      effectiveDateISO: correcting ? payment.paidDateISO : reversalDate,
       recordedDateISO: reversalDate,
       amount: payment.payment,
-      pocketDeltas: payment.cashDebited ? { operating: payment.payment } : {},
-      cashAffected: payment.cashDebited,
+      pocketDeltas: cancelCash ? { [pocketId]: payment.payment } : {},
+      cashAffected: cancelCash,
       title: `Reverso cuota ${debt.name}`,
       category: 'Deudas',
       sourceId: debtId,

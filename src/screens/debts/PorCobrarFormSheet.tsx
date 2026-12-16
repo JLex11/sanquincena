@@ -15,7 +15,7 @@ import {
 import { FormRow } from '../../components/ui/FormRow'
 import { addDaysISO, formatCOP } from '../../domain/format'
 import { OPERATING_POCKET_ID, pocketName } from '../../domain/pockets'
-import { hasSplitCollection } from '../../domain/receivable'
+import { hasSplitCollection, normalizeDebtorKey } from '../../domain/receivable'
 import type {
   RootStackParamList,
   ScreenRouteProp,
@@ -26,6 +26,7 @@ import { useTheme } from '../../theme/tokens'
 import { MovementCalendar, MovementDateField } from '../movements/MovementPickers'
 import { useSheetBack, useSheetDraft } from '../useSheetDraft'
 import { CollectionChoice } from './CollectionChoice'
+import { usePartyActions } from './usePartyActions'
 
 export interface PorCobrarFormSheetProps {
   navigation: StackNavigationProp<RootStackParamList, 'PorCobrarFormSheet'>
@@ -76,6 +77,12 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
   const [deductFromBalance, setDeductFromBalance] = useState(false)
   const [reverseOnDelete, setReverseOnDelete] = useState(true)
   const [errors, setErrors] = useState<FormErrors>({})
+  const changeDebtor = (value: string) => {
+    if (normalizeDebtorKey(value) !== normalizeDebtorKey(debtor)) setContactPhone('')
+    setDebtor(value)
+    setErrors((previous) => ({ ...previous, debtor: undefined }))
+  }
+  const debtorActions = usePartyActions(state, debtor, changeDebtor)
   const debtorRef = useRef<TextInputRef>(null)
   const amountRef = useRef<MoneyInputHandle>(null)
   const [context, setContext] = useState<Context>('form')
@@ -267,10 +274,9 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
                   inputRef={debtorRef}
                   value={debtor}
                   placeholder="Ej. Carlos Pérez"
-                  onChangeText={(value) => {
-                    setDebtor(value)
-                    setErrors((previous) => ({ ...previous, debtor: undefined }))
-                  }}
+                  onChangeText={changeDebtor}
+                  quickActions={debtorActions}
+                  quickActionLabel="Elegir"
                   error={errors.debtor}
                 />
                 {contactPicker !== null ? (

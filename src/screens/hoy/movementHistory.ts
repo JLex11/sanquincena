@@ -1,4 +1,5 @@
 import { buildQueryLedger } from '../../domain/chat/query/ledger'
+import { debtGroupForEntry } from '../../domain/debtGroup'
 import { expenseCategory } from '../../domain/expenseCategory'
 import { formatSpanishDate } from '../../domain/format'
 import { reversedLedgerIds } from '../../domain/ledger'
@@ -158,6 +159,7 @@ export function movementHistory(
       {
         id,
         recurring: !!origin.sourceId && recurring.has(origin.sourceId),
+        debtGroupId: origin.kind === 'debt_payment' ? debtGroupForEntry(state, origin) : undefined,
         date: item.dateISO,
         title,
         category,
@@ -199,6 +201,7 @@ export function movementHistory(
     rows.push({
       id: entry.id,
       recurring: false,
+      debtGroupId: undefined,
       date: entry.effectiveDateISO,
       title: entry.title,
       category: entry.category,

@@ -44,6 +44,7 @@ export interface TextFieldProps {
   dimmed?: boolean
   quickActions?: ReadonlyArray<FieldQuickAction>
   quickActionIcon?: IconName
+  quickActionLabel?: string
   compactQuickActions?: boolean
   onQuickActionsOpenChange?: (open: boolean) => void
   layout?: LayoutProps
@@ -69,6 +70,7 @@ export function TextField({
   dimmed = false,
   quickActions,
   quickActionIcon,
+  quickActionLabel,
   compactQuickActions = false,
   onQuickActionsOpenChange,
   layout,
@@ -177,6 +179,7 @@ export function TextField({
           <QuickActionTrigger
             actions={quickActions}
             icon={quickActionIcon}
+            fallbackLabel={quickActionLabel}
             triggerRef={triggerRef}
             inline={compactQuickActions}
             showActiveLabel={!compactQuickActions}

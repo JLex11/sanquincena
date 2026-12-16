@@ -15,6 +15,7 @@ export function useCollectionLink(
   date: string,
   enabled: boolean,
   sourceId?: string | null,
+  learnedParty?: string,
 ) {
   const state = useFinancialState()
   const [dismissed, setDismissed] = useState<string>()
@@ -27,6 +28,7 @@ export function useCollectionLink(
     enabled,
     sourceId,
     choice,
+    learnedParty,
   )
   const group = (key: string) =>
     pendingReceivables.filter((row) => normalizeDebtorKey(row.debtor) === key)
@@ -56,7 +58,7 @@ export function useCollectionLink(
     invalidSplit: !!current?.key && !isCompleteSplit(rows, amount, split),
     links:
       enabled && !current?.key && dismissed !== scope
-        ? availableCollectionLinks(state, amount, date)
+        ? availableCollectionLinks(state, amount, date, observation)
         : [],
     dismissLinks: () => setDismissed(scope),
   }

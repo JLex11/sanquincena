@@ -85,6 +85,8 @@ En «Gasté», el menú de atajos del nombre muestra hasta tres gastos frecuente
 
 ## 3. Deudas / DebtCard wallet
 
+«Debo» agrupa por persona o entidad explícita. El encabezado resume el saldo y las filas conservan la fecha y el valor de cada cuota. Cuando también hay cuentas por cobrar, «Me debe» abre el detalle de esa persona. Allí «Le debo» muestra saldos, sin compensarlos con el cobro. Ambos formularios permiten elegir nombres ya registrados.
+
 > Migración verificada de §4 (HEAD) + `DebtCard.tsx`/`DebtCardPager.tsx` actuales.
 
 ### Anatomía
@@ -231,13 +233,23 @@ Casi ninguna primitiva de superficie: las tres pantallas importan `Button` (y en
 
 ## 6. Bandeja / inbox
 
+**Ver reparto** abre la misma hoja desde el comprobante, Historial o una deuda. Muestra el total y los importes vigentes, con versiones anteriores plegadas. Solo al corregir aparecen los campos y la diferencia por repartir. Los pagos vinculados por separado son de consulta.
+
+En transferencias reconocidas por una asociación local, `useTransferAssociation` muestra la terminación de la cuenta y el nombre en un único selector. Ahí se cambia u olvida la asociación. Una propuesta nunca confirma un pago automáticamente.
+
+Una transferencia saliente con destinatario reconocido propone las deudas de esa persona. Cuando varias personas encajan con el mismo monto, se elige a quién se pagó antes de repartir. La confirmación queda en manos del usuario.
+
 Cuando el aviso coincide con un pago, una compra, una transferencia propia o una devolución, `BankMatchChoice` permite confirmar la relación o elegir «Es otro movimiento». Con varias coincidencias se elige primero el movimiento. El formulario habitual aparece al descartar la propuesta.
+
+Cuando una transferencia coincide con abonos ya registrados, muestra el desglose con la acción «Vincular sin cambiar el saldo». Ante varias opciones, pide elegir antes de confirmar. Si el mensaje ya está vinculado, indica la coincidencia antes de mostrar un formulario de gasto. «Desvincular» conserva los pagos manuales.
 
 En «Ajustar saldo actual», `balanceTargets` limita la conciliación a los bolsillos modificados. Desde un bolsillo se muestra únicamente su saldo. El cierre permite revisar el saldo de hoy sin cerrar el período. Si la diferencia coincide con un pendiente, un mensaje del buzón o un posible duplicado, el selector permite confirmar el pendiente, revisar el mensaje o eliminar una copia explícitamente. «Solo ajustar saldo» conserva todos los movimientos. Desde Hoy, una obligación vencida permite pagar, aplazar u omitir esa fecha.
 
 > Sin patrón previo en el DS: inventario real de `BandejaItemCard.tsx` y de la tarjeta «sin leer» en `hoy/HoyScreen.tsx` (`BandejaCard`).
 
 > Bandeja y Analizar mensaje comparten `useCollectionLink` y `ReceivableLinkPicker`. Si el monto ya figura en cobros del día, `ExistingCollectionChoices` prioriza vincular sin afectar saldo. «Es otro ingreso» muestra el formulario habitual. Los avisos rápidos dejan estos casos para revisión.
+
+> En transferencias enviadas, `BankMatchChoice` prioriza pagos ya registrados. Si hay una cuota por el mismo monto, permite confirmarla. «Pagar deuda» abre la selección manual. Un abono muestra cuánto queda para el mismo vencimiento. «Repartir entre deudas» usa un solo bolsillo y exige distribuir el monto completo. Deshacer revierte todo el reparto.
 
 ### Anatomía
 

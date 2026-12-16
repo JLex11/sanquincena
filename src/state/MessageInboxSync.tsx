@@ -9,6 +9,7 @@ import { afterFirstPaint } from './afterFirstPaint'
 import { availableCollectionLinks } from './availableCollectionLinks'
 import { useAnchorDateISO, useFinancialState, useTodayISO } from './financialSelectors'
 import { useInbox } from './InboxStore'
+import { rememberedParty } from './transferAssociations'
 
 interface InboxPromptAction {
   itemId: string
@@ -112,6 +113,7 @@ export function MessageInboxSync() {
       pockets: pocketsRef.current,
       receivables: collectionState.current.receivables,
       hasBankMatch: (obs: TransactionObservation) =>
+        !!rememberedParty(collectionState.current, obs) ||
         bankMatches(collectionState.current, obs).length > 0,
       hasRecordedCollection: (amount: number, date: string) =>
         availableCollectionLinks(collectionState.current, amount, date).length > 0,

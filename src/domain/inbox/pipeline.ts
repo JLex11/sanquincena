@@ -77,9 +77,9 @@ export function reviewedBankResult(
   return { ...result, observation, draft, identity: identityFor(observation) }
 }
 
-function readAmounts(folded: string, received: string) {
+function readAmounts(folded: string, received: string, type?: TransactionObservation['type']) {
   const dates = extractMessageDate(folded, received)
-  const accounts = extractAccounts(folded)
+  const accounts = extractAccounts(folded, type)
   const balance = extractBalance(folded)
   const reference = extractReference(folded)
   const tokens = findAmountTokens(folded, [
@@ -128,13 +128,17 @@ export function analyzeMessage(
   }
 
   const received = receivedISO(envelope, options)
-  const { dates, accounts, balance, reference, tokens } = readAmounts(folded, received)
+  const direction = detectDirection(folded)
+  const { dates, accounts, balance, reference, tokens } = readAmounts(
+    folded,
+    received,
+    direction?.type,
+  )
   const selection = selectAmount(tokens, folded)
   if (selection === null) {
     return { status: 'review', reason: 'ambiguous_amount', confidence: 0.5 }
   }
 
-  const direction = detectDirection(folded)
   if (direction === null) {
     return { status: 'review', reason: 'direction_unknown', confidence: 0.5 }
   }
@@ -176,7 +180,8 @@ export function analyzeMessage(
 
   const observation: TransactionObservation = {
     issuerId: issuer.id,
-    type: direction.type,
+    type:
+      direction.type === 'income' && accounts.counterpartyAccount ? 'transfer_in' : direction.type,
     direction: direction.direction,
     amount,
     currency,

@@ -71,6 +71,40 @@ export function nextPaymentMonthStart(
   return { year, month }
 }
 
+export function openInstallment(debt: Debt) {
+  const latest = debt.payments?.findLast((p) => !p.reversed)
+  return latest?.remainingInstallment
+    ? { ...latest.remainingInstallment, dueDateISO: latest.dueDateISO }
+    : undefined
+}
+
+/** Rebuild the original card installment, then deduct the principal already paid
+ * on this date. Re-amortizing a partially paid plan would change its first bill. */
+export function outstandingPlanStep(
+  debt: Debt,
+  dateISO: string | undefined,
+  planId: string,
+  principal: number,
+  installments: number,
+  rate: number,
+) {
+  if (!dateISO) return computePlanInstallmentStep(principal, installments, rate)
+  let paid = 0
+  let advanced = false
+  const plan = debt.installmentPlans?.find((p) => p.id === planId)
+  for (const record of debt.payments ?? []) {
+    if (record.reversed || !record.remainingInstallment || record.dueDateISO !== dateISO) continue
+    const part = record.appliedPlanInstallments?.find((p) => p.planId === planId)
+    if (!part?.principal) continue
+    paid += part.principal
+    advanced = part.installmentNumber === plan?.installmentsPaid
+  }
+  if (advanced) return { principal: 0, interest: 0, endingPrincipal: principal, payment: 0 }
+  const step = computePlanInstallmentStep(principal + paid, installments, rate)
+  const pending = Math.max(0, step.principal - paid)
+  return { principal: pending, interest: 0, endingPrincipal: principal - pending, payment: pending }
+}
+
 export function generateDebtSchedule(
   debt: Debt,
   startDateISO: string,
@@ -96,6 +130,7 @@ export function generateDebtSchedule(
   const rawPayment = Number.isFinite(debt.monthlyPayment)
     ? Math.max(0, Math.round(debt.monthlyPayment))
     : 0
+  const open = openInstallment(debt)
   const safeDay = clampPaymentDay(debt.paymentDay)
   const maxMonths =
     horizonMonths !== undefined && Number.isFinite(horizonMonths)
@@ -109,8 +144,9 @@ export function generateDebtSchedule(
 
   for (let monthIndex = 1; monthIndex <= maxMonths && balance > 0; monthIndex++) {
     const dateISO = clampDayOfMonth(curYear, curMonth, safeDay)
-    const interest = Math.round(balance * monthlyRate)
-    const payment = Math.min(rawPayment, balance + interest)
+    const pending = open?.dueDateISO === dateISO ? open : undefined
+    const interest = pending?.interest ?? Math.round(balance * monthlyRate)
+    const payment = Math.min(pending?.payment ?? rawPayment, balance + interest)
     const principal = payment - interest
 
     if (principal <= 0) {
@@ -158,6 +194,7 @@ function generateVariableCardSchedule(
   horizonMonths?: number,
 ): DebtScheduleResult {
   let baseBalance = computeLegacyBaseBalance(debt)
+  const open = openInstallment(debt)
   const plans: PlanRunner[] = activeCardPlans(debt).map((plan) => ({
     id: plan.id,
     firstDueDateISO: plan.firstDueDateISO,
@@ -199,8 +236,9 @@ function generateVariableCardSchedule(
         p.remainingPrincipal > 0 && p.remainingInstallments > 0 && p.firstDueDateISO <= dateISO,
     )
 
+    const pending = open?.dueDateISO === dateISO ? open : undefined
     // If no base balance exists and all purchases start in a later billing cycle, skip empty cycles.
-    if (baseBalance <= 0 && duePlans.length === 0) {
+    if (!pending && baseBalance <= 0 && duePlans.length === 0) {
       const nextYM = advanceYearMonth(curYear, curMonth, 1)
       curYear = nextYM.year
       curMonth = nextYM.month
@@ -209,7 +247,10 @@ function generateVariableCardSchedule(
 
     const planSteps = duePlans.map((plan) => ({
       plan,
-      step: computePlanInstallmentStep(
+      step: outstandingPlanStep(
+        debt,
+        pending?.dueDateISO,
+        plan.id,
         plan.remainingPrincipal,
         plan.remainingInstallments,
         plan.monthlyRate,
@@ -244,13 +285,15 @@ function generateVariableCardSchedule(
     }
     const basePrincipal = basePayment - baseInterest
 
-    const interest = plansInterest + baseInterest
+    const interest = pending?.interest ?? plansInterest + baseInterest
     let payment = plansPrincipal + plansInterest + basePayment
     let principal = plansPrincipal + basePrincipal
 
     const override = debt.currentStatementOverride
-    if (override !== undefined && override.dueDateISO === dateISO) {
-      const overrideAmount = Math.max(0, Math.round(override.amount))
+    const statement =
+      pending?.payment ?? (override?.dueDateISO === dateISO ? override.amount : undefined)
+    if (statement !== undefined) {
+      const overrideAmount = Math.max(0, Math.round(statement))
       payment = Math.min(overrideAmount, startingBalance + interest)
       principal = payment - interest
     }
@@ -262,7 +305,7 @@ function generateVariableCardSchedule(
     // Apply principal reduction across due plans first, then baseBalance, then remaining active plans.
     if (principal < 0) {
       baseBalance = baseBalance - principal
-    } else if (override !== undefined && override.dueDateISO === dateISO) {
+    } else if (statement !== undefined) {
       let remainingToApply = principal
       for (const { plan, step } of planSteps) {
         if (remainingToApply <= 0) break

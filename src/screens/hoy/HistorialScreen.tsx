@@ -275,16 +275,18 @@ export function HistorialScreen() {
             {visible.slice(0, limit).map((row) => {
               const key = row.occurrenceKey
               const accountId = row.receivableId
+              const groupId = row.debtGroupId
               const date = formatSpanishDate(
                 row.date,
                 selectedPeriod === 'all' ? 'medium' : 'short',
               )
               const expanded = expandedId === row.id
-              const detail = row.breakdown
-                ? expanded
-                  ? 'Ocultar reparto'
-                  : 'Ver reparto'
-                : row.category
+              const detail =
+                groupId || row.breakdown
+                  ? expanded && row.breakdown
+                    ? 'Ocultar reparto'
+                    : 'Ver reparto'
+                  : row.category
               const movement = (
                 <MovementRow
                   key={row.id}
@@ -293,13 +295,15 @@ export function HistorialScreen() {
                   subtitle={[date, detail, row.account].filter(Boolean).join(' · ')}
                   amount={formatCOP(row.refund ?? row.amount, { signed: true })}
                   onPress={
-                    row.breakdown
-                      ? () => setExpandedId(expanded ? undefined : row.id)
-                      : accountId
-                        ? () => openAccount(accountId)
-                        : key
-                          ? () => navigation.navigate('MovimientoDetalle', { occurrenceKey: key })
-                          : undefined
+                    groupId
+                      ? () => root.navigate('RepartoDeudaSheet', { groupId })
+                      : row.breakdown
+                        ? () => setExpandedId(expanded ? undefined : row.id)
+                        : accountId
+                          ? () => openAccount(accountId)
+                          : key
+                            ? () => navigation.navigate('MovimientoDetalle', { occurrenceKey: key })
+                            : undefined
                   }
                 />
               )
