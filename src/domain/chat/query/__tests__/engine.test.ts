@@ -3,6 +3,7 @@ import { createEmptyFinancialState, createSampleFinancialState } from '../../../
 import { appendLedgerEntry } from '../../../ledger'
 import { setOccurrencePaid } from '../../../occurrencePayment'
 import { projectCashFlow } from '../../../projection'
+import { recordCollectionSplit } from '../../../receivable'
 import type { FinancialState, MovementRule, PocketId, ProjectionResult } from '../../../types'
 import { buildAnswer, buildSpecComparison } from '../engine'
 import type { QueryPeriod, QuerySpec } from '../types'
@@ -154,6 +155,57 @@ describe('buildAnswer · movements', () => {
       period: { startISO: '2026-12-01', endISO: TODAY },
     })
     expect(answer.secondary).toBeUndefined()
+  })
+
+  test('reports lunch and extra income separately from Danilo’s loan and repayment', () => {
+    const state = appendLedgerEntry(
+      addExpense(emptyState(), 18_000, TODAY, 'Alimentación', 'Almuerzo'),
+      {
+        kind: 'receivable_disbursement',
+        effectiveDateISO: TODAY,
+        recordedDateISO: TODAY,
+        amount: -220_000,
+        pocketDeltas: { operating: -220_000 },
+        cashAffected: true,
+        title: 'Viaje',
+        category: 'Por cobrar',
+        sourceId: 'viaje',
+      },
+    )
+    const allocations = [
+      { receivableId: 'cena', amount: 200_000 },
+      { receivableId: 'viaje', amount: 220_000 },
+    ]
+    state.receivables = allocations.map(({ receivableId, amount }) => ({
+      id: receivableId,
+      title: receivableId,
+      debtor: 'Danilo',
+      amount,
+      collected: false,
+      includedInProjection: true,
+      expectedDateISO: TODAY,
+    }))
+    const result = recordCollectionSplit(
+      state,
+      { allocations, amount: 450_000, extraIncome: 30_000, affectsCash: true, dateISO: TODAY },
+      'split:danilo',
+    )
+    expect(result.ok).toBe(true)
+    const projection = projectionFor(result.state)
+    const answer = (spec: QuerySpec) => buildAnswer(spec, result.state, TODAY, projection)
+    expect(answer(movementsSpec())).toMatchObject({ kind: 'metric', amount: 18_000 })
+    expect(answer(movementsSpec({ movementKind: 'income' }))).toMatchObject({
+      kind: 'metric',
+      amount: 30_000,
+    })
+    expect(answer(movementsSpec({ kind: 'breakdown' }))).toMatchObject({
+      kind: 'breakdown',
+      total: 18_000,
+    })
+    const trend = answer({ kind: 'trend', movementKind: 'expense' })
+    expect(trend.kind).toBe('trend')
+    if (trend.kind === 'trend')
+      expect(trend.months.at(-1)).toMatchObject({ income: 30_000, expense: 18_000 })
   })
 
   test('sums paid income without adding expenses', () => {
@@ -471,6 +523,61 @@ describe('buildAnswer · breakdown', () => {
 })
 
 describe('buildAnswer · balance, debts and receivables', () => {
+  test('briefing and available money agree across an overdrawn goal payment', () => {
+    const state = emptyState()
+    state.liquidityFloor = 0
+    setPocketBalance(state, 'operating', 350_000)
+    state.pockets.push({
+      id: 'reserve',
+      name: 'Reserva',
+      balance: 100_000,
+      rateEA: 0,
+      createdAtISO: TODAY,
+    })
+    state.goals = [
+      {
+        id: 'trip',
+        title: 'Viaje',
+        targetAmount: 500_000,
+        pocketId: 'reserve',
+        createdAtISO: TODAY,
+        status: 'active',
+      },
+    ]
+    state.rules.push(
+      rule({ id: 'rent', title: 'Arriendo', amount: 900_000, pocketId: 'reserve', dayOfMonth: 4 }),
+    )
+    const projection = projectionFor(state)
+    const scheduled = projection.timelineEvents.find((event) => event.key === `rent:${TODAY}`)!
+    const paid = setOccurrencePaid(state, scheduled.key, true, scheduled, true, TODAY)
+    for (const current of [state, paid]) {
+      const forecast = projectionFor(current)
+      expect(buildAnswer({ kind: 'briefing' }, current, TODAY, forecast)).toMatchObject({
+        amount: -450_000,
+        detail: {
+          pendingTotal: current === paid ? 0 : 900_000,
+          pendingCount: current === paid ? 0 : 1,
+        },
+      })
+      expect(buildAnswer({ kind: 'safe_to_spend' }, current, TODAY, forecast)).toMatchObject({
+        title: 'Faltante',
+        amount: -450_000,
+        secondary: undefined,
+      })
+      expect(
+        buildAnswer(
+          { kind: 'what_if', whatIfMode: 'income', whatIfAmount: 100_000 },
+          current,
+          TODAY,
+          forecast,
+        ),
+      ).toMatchObject({
+        amount: -350_000,
+        caption: 'Si recibes $100.000, te faltarían $350.000.',
+      })
+    }
+  })
+
   test('the available waterfall reconciles even when the floor is above the balance', () => {
     const state = emptyState()
     state.liquidityFloor = 250_000
@@ -511,6 +618,7 @@ describe('buildAnswer · balance, debts and receivables', () => {
     if (answer.kind !== 'metric' || answer.detail?.kind !== 'simulation')
       throw new Error('Missing scenario')
     expect(answer.detail.scenario).toBe('Si gastas $150.000')
+    expect(answer.caption).toBe('Si gastas $150.000, te faltarían $50.000.')
     expect(answer.detail.explanation).toContain('$50.000')
     expect(state.pockets.find((pocket) => pocket.id === 'operating')?.balance).toBe(100_000)
   })

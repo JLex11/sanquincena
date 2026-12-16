@@ -10,6 +10,7 @@ import {
   FloatingPill,
   getFloatingBottomContentOffset,
   getFloatingHeaderContentOffset,
+  SettingsRow,
   useScrollingHeader,
 } from '../../components/ui'
 import { AdaptiveScrollColumns, useAdaptiveLayout } from '../../components/ui/Adaptive'
@@ -20,7 +21,8 @@ import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import type { Commitment } from '../../domain/commitments'
 import { addDaysISO, formatCOP, formatSpanishDate } from '../../domain/format'
 import type { GoalProgress } from '../../domain/goals'
-import { payCycleCopy } from '../../domain/payCycle'
+import { previousCycleLabel } from '../../domain/payCycle'
+import { pocketDisplayLabelById } from '../../domain/pockets'
 import type { Reminder } from '../../domain/reminders'
 import { markExplicitSubPageNavigation } from '../../navigation/tabReset'
 import type {
@@ -59,6 +61,7 @@ import {
   useHorizonDays,
   useLedger,
   usePayCycle,
+  usePocketAvailability,
   useProfileName,
   useProjection,
   useProjectionHorizonDays,
@@ -187,10 +190,12 @@ function ActivityRow({
 }
 
 function Agenda({
+  byPocket,
   onOpenHistory,
   onOpenPlan,
   onOpenCommitment,
 }: {
+  byPocket: ReturnType<typeof usePocketAvailability>
   onOpenHistory: () => void
   onOpenPlan: () => void
   onOpenCommitment: (occurrenceKey: string) => void
@@ -206,6 +211,19 @@ function Agenda({
   )
   const { colors, spacing, typography } = useTheme()
   const { salary, upcoming, later } = todayAgenda(commitments, cycle, todayISO)
+  const fundingHint = (item: Commitment) => {
+    const row = byPocket.get(item.pocketId)
+    if (byPocket.size < 2 || !row || row.remaining >= 0) return
+    let balance = row.balance
+    for (const bill of row.outflows) {
+      balance -= bill.amount
+      if (balance < 0) {
+        if (bill.key === item.key)
+          return `${commitmentDateLabel(item.scheduledDateISO, todayISO)} · Saldo insuficiente en ${pocketDisplayLabelById(state, item.pocketId)}`
+        return
+      }
+    }
+  }
   const hasHistory = useMemo(() => hasMovementHistory(state, todayISO), [state, todayISO])
 
   return (
@@ -241,13 +259,32 @@ function Agenda({
               onPress={onOpenHistory}
             />
           </View>
-          {recent.map(({ commitment, account }) => (
+          {recent.map(({ commitment, account, debtorKey }) => (
             <ActivityRow
               key={commitment.key}
               commitment={commitment}
               todayISO={todayISO}
               account={account}
-              onOpen={onOpenCommitment}
+              onOpen={(key) => {
+                if (commitment.source !== 'receivable') return onOpenCommitment(key)
+                if (debtorKey) {
+                  markExplicitSubPageNavigation()
+                  const target = {
+                    screen: 'PlanTab' as const,
+                    params: {
+                      screen: 'PorCobrarDeudor',
+                      params: { debtorKey },
+                      initial: false,
+                      pop: true,
+                    },
+                  }
+                  rootNavigation.navigate('MainTabs', target)
+                } else if (commitment.receivableId) {
+                  rootNavigation.navigate('PorCobrarCuentaSheet', {
+                    receivableId: commitment.receivableId,
+                  })
+                } else onOpenHistory()
+              }}
             />
           ))}
         </View>
@@ -277,6 +314,7 @@ function Agenda({
           {upcoming.map((commitment) => (
             <ActivityRow
               key={commitment.key}
+              account={fundingHint(commitment)}
               commitment={commitment}
               todayISO={todayISO}
               onOpen={onOpenCommitment}
@@ -688,8 +726,9 @@ function HoyScreenContent() {
   const state = useFinancialState()
   const closing = useClosingSummary()
   const cycle = usePayCycle()
-  const cycleCopy = payCycleCopy(cycle)
   const safe = useSafeToSpend()
+  const byPocket = usePocketAvailability()
+  const uncovered = byPocket.size > 1 ? [...byPocket].filter(([, row]) => row.remaining < 0) : []
   const insets = useSafeAreaInsets()
   const header = useScrollingHeader()
   const { colors, spacing } = useTheme()
@@ -787,6 +826,25 @@ function HoyScreenContent() {
               >
                 <SpendingHero
                   safe={safe}
+                  pocketReview={
+                    uncovered.length
+                      ? uncovered.map(([id, row]) => (
+                          <SettingsRow
+                            key={id}
+                            title={pocketDisplayLabelById(state, id)}
+                            subtitle={
+                              row.balance < 0
+                                ? `Saldo negativo · ${formatCOP(row.balance)}`
+                                : `Faltan ${formatCOP(-row.remaining)} para pagos`
+                            }
+                            isLast
+                            onPress={() =>
+                              rootNavigation.navigate('AjustarSaldoSheet', { pocketId: id })
+                            }
+                          />
+                        ))
+                      : undefined
+                  }
                   onEditBalance={() => rootNavigation.navigate('AjustarSaldoSheet')}
                   onEditPayday={() =>
                     cycle.ruleId
@@ -809,6 +867,7 @@ function HoyScreenContent() {
               />
               <InboxRow onOpen={() => rootNavigation.navigate('BandejaSheet')} />
               <Agenda
+                byPocket={byPocket}
                 onOpenHistory={() => navigation.navigate('Historial')}
                 onOpenPlan={openPlan}
                 onOpenCommitment={openCommitment}
@@ -816,7 +875,7 @@ function HoyScreenContent() {
               {cycle.source !== 'estimated' && closing.pending && closing.summary !== null ? (
                 <ActionRow
                   icon="calendarCheck"
-                  title={`Cierra ${cycleCopy.demonstrative}`}
+                  title={`Revisa ${previousCycleLabel(cycle)}`}
                   detail={formatSpanishDate(closing.summary.endISO, 'short')}
                   onPress={() =>
                     navigation.navigate('CierreQuincenaSheet', {

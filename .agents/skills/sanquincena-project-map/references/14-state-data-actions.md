@@ -2,6 +2,8 @@
 
 ## 7. Estado, datos y acciones
 
+El asistente usa `currentFinancialState()` para comprobar el resultado de cada acción síncrona en `chatActions.ts`, incluso dentro de un lote. Las vistas siguen leyendo los selectores reactivos.
+
 ```text
 Arranque
   loadFinancialState (repository → MMKV)
@@ -22,9 +24,10 @@ Acción de pantalla
 | Reglas                   | `upsertRule`, `deleteRule`                                                                                                                                                           | `projection.ts`, `types.ts`, `ruleLifecycle.ts`                    |
 | Prestaciones             | `savePayroll`, `patchPayrollSchedule`, `syncPayrollSchedule`, `clearPayroll`, `setPayrollCesantiaAcknowledged`, `setPayrollVacationTaken`, `saveSalaryHistory`                                            | `domain/payroll/`, `state/payrollSelectors.ts`                     |
 | Deudas                   | `upsertDebt`, `deleteDebt`, `recordExtraDebtPayment`, `payDebtInstallment`, `undoDebtInstallment`, `recordCardPurchase`, `reverseCardPurchase`, `setDebtStatementOverride`                                                                                    | `amortization.ts`, `debtPayment.ts`, `cardPurchase.ts`             |
-| Por cobrar               | `upsertReceivable`, `deleteReceivable`, `markReceivableCollected`, `recordReceivableCollection`, `reverseReceivableCollection`                                                      | `receivable.ts`                                                    |
-| Ocurrencias              | `toggleOccurrencePaid`, `payRuleOccurrence`, `registerOccurrencePartialPayment`, `reverseLastOccurrencePartialPayment`, `setOccurrenceException`, `removeOccurrenceException`, `setPaidExpenseCategory` | `occurrencePayment.ts`, `occurrenceException.ts`, `expenseCategory.ts` |
-| Pagos únicos registrados | `editRecording`, `removeRecording`, `offerRecordingUndo` | `recordedEdit.ts`, `FinancialStore.tsx`. Reverso y reemplazo con la fecha efectiva original en un solo commit. |
+| Por cobrar               | `upsertReceivable`, `deleteReceivable`, `markReceivableCollected`, `recordReceivableCollection`, `recordCollectionSplit`, `reverseReceivableCollection` | `receivable.ts`, `receivableEffect.ts` (capital y excedente), `collectionSplit.ts` |
+| Conciliación bancaria | `resolveBank`, `undoBank` validan la coincidencia de nuevo antes de confirmar. Vincular a un asiento existente deja intacto el saldo. | `inbox/bankResolution.ts`, `ledger.ts` |
+| Ocurrencias              | `toggleOccurrencePaid`, `payRuleOccurrence`, `registerOccurrencePartialPayment`, `reverseLastOccurrencePartialPayment`, `setOccurrenceException`, `removeOccurrenceException`, `setPaidExpenseCategory` | `occurrencePayment.ts`, `occurrenceException.ts`, `expenseCategory.ts`. `paymentPocketId` opcional en toggle (7.º argumento) o en el primer abono cambia solo el origen de ese gasto. Los abonos posteriores conservan el bolsillo del snapshot. |
+| Pagos registrados | `editRecording`, `removeRecording`, `offerRecordingUndo` | `recordedEdit.ts`, `FinancialStore.tsx`. `correctPayment` revierte y reemplaza con la fecha efectiva original. En pagos recurrentes conserva la programación. Solo se eliminan registros únicos. `restorePayment` añade un asiento al deshacer la eliminación o la vuelta a pendiente. |
 | Bolsillos                | `createPocket`, `updatePocket` (ambas aceptan `accountRef`/`qrFileName` opcionales; vacío limpia), `archivePocket`, `restorePocket`, `reconcileBalanceToday`, `transferBetweenPockets`, `confirmPocketTransfer`                                         | `pockets.ts`, `reconciliation.ts`, `rates.ts`, `pocketTransfer.ts` |
 | Simulación               | `setSimulation`, `resetSimulation`, `replaceSimulation`, `saveScenario`, `deleteScenario`                                                                                                                                                   | `projection.ts`, `storage/scenarioRepository.ts`                   |
 | Preferencias             | `setThemeMode`, `setProfileName`, `setHorizonDays`, `setQuickAddOverlayEnabled`, `setExperienceMode`, `setPayCycleDays`, `dismissOnboarding`, `dismissClosing`, `completeOnboarding`, `setLiveActivitiesEnabled` | `types.ts`, `repository.ts`, `payCycle.ts`                         |

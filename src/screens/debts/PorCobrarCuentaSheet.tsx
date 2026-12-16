@@ -1,12 +1,13 @@
 import { useNavigation, useRoute } from 'nitro-ui-navigation'
 import { Text, View } from 'nitro-ui-renderer'
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { Icon } from '../../assets/icons'
 import { Button, ProgressBar, SheetFormLayout } from '../../components/ui'
 import { formatCOP } from '../../domain/format'
 import { getPocket } from '../../domain/pockets'
 import {
   activeReceivableCollections,
+  hasSplitCollection,
   normalizeDebtorKey,
   receivableCollectedAmount,
   receivableProgressFraction,
@@ -60,13 +61,16 @@ export function PorCobrarCuentaSheet() {
   const navigation =
     useNavigation<StackNavigationProp<RootStackParamList, 'PorCobrarCuentaSheet'>>()
   const root = useNavigation<StackNavigationProp<RootStackParamList>>()
-  const close = useSheetBack(navigation)
   const { params } = useRoute<ScreenRouteProp<RootStackParamList, 'PorCobrarCuentaSheet'>>()
   const state = useFinancialState()
   const todayISO = useTodayISO()
   const { markReceivableCollected, reverseReceivableCollection } = useFinancialActions()
   const { colors, fonts, spacing, typography } = useTheme()
   const [actionError, setActionError] = useState<string | null>(null)
+  const [confirmId, setConfirmId] = useState<string | null>(null)
+  const cancel = useCallback(() => setConfirmId(null), [])
+  const onConfirmBack = confirmId ? cancel : undefined
+  const close = useSheetBack(navigation, onConfirmBack, onConfirmBack)
   const receivable = state.receivables.find((item) => item.id === params.receivableId)
 
   if (!receivable) {
@@ -128,6 +132,7 @@ export function PorCobrarCuentaSheet() {
   }
 
   const revert = (entry: CollectionEntryView) => {
+    setConfirmId(null)
     if (entry.legacy) {
       markReceivableCollected(receivable.id, false, true)
       clearReceivableNoticeForDebtor(normalizeDebtorKey(receivable.debtor))
@@ -145,7 +150,33 @@ export function PorCobrarCuentaSheet() {
     hapticSelection()
   }
 
-  const editButton = (
+  const confirming = entries.find((entry) => entry.id === confirmId)
+  if (confirming) {
+    const total = state.ledger?.find(
+      (item) => item.kind === 'receivable_collection' && item.sourceRecordId === confirming.id,
+    )?.amount
+    const parts = state.receivables.flatMap((row) =>
+      activeReceivableCollections(row).filter((entry) => entry.id === confirming.id),
+    )
+    const extra = (total ?? 0) - parts.reduce((sum, part) => sum + part.amount, 0)
+    const accounts = parts.length === 1 ? 'esta cuenta' : `las ${parts.length} cuentas`
+    return (
+      <SheetFormLayout title="Deshacer cobro completo" onClose={cancel}>
+        <Text {...typography.bodyMd} color={colors.onSurface}>
+          {`Al deshacer el cobro${total ? ` de ${formatCOP(total)}` : ''}, se quitará el abono de ${accounts}${extra > 0 ? ` y el ingreso extra de ${formatCOP(extra)}` : ''}.`}
+        </Text>
+        <Button
+          title="Deshacer cobro completo"
+          variant="destructive"
+          fullWidth
+          onPress={() => revert(confirming)}
+        />
+        <Button title="Cancelar" variant="ghost" fullWidth onPress={cancel} />
+      </SheetFormLayout>
+    )
+  }
+
+  const editButton = hasSplitCollection(receivable) ? null : (
     <Button
       title="Editar cobro"
       variant="ghost"
@@ -277,13 +308,23 @@ export function PorCobrarCuentaSheet() {
                   {entry.meta}
                 </Text>
               </View>
-              <Button
-                title="Revertir"
-                variant="ghost"
-                size="sm"
-                accessibilityLabel={`Revertir abono de ${formatCOP(entry.amount)} a ${receivable.title}`}
-                onPress={() => revert(entry)}
-              />
+              {entry.id.startsWith('split:') ? (
+                <Button
+                  title="Deshacer cobro"
+                  variant="ghost"
+                  size="sm"
+                  accessibilityLabel={`Deshacer cobro completo que incluye el abono de ${formatCOP(entry.amount)}`}
+                  onPress={() => setConfirmId(entry.id)}
+                />
+              ) : (
+                <Button
+                  title="Revertir"
+                  variant="ghost"
+                  size="sm"
+                  accessibilityLabel={`Revertir abono de ${formatCOP(entry.amount)} a ${receivable.title}`}
+                  onPress={() => revert(entry)}
+                />
+              )}
             </View>
           ))
         )}

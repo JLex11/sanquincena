@@ -86,7 +86,7 @@ export function ChatMovementCard({
   dimmed = false,
   compact = false,
 }: ChatMovementCardProps) {
-  const { colors, fonts, radii, spacing, typography } = useTheme()
+  const { colors, fonts, radii, spacing, typography, fontScale } = useTheme()
   const fallbackRef = useRef<ViewRef | null>(null)
   const cardRef = viewRef ?? fallbackRef
   const { viewRef: summaryRef, gestureRecognizers } = usePressFeedback({
@@ -108,6 +108,7 @@ export function ChatMovementCard({
   const glyphColor = model.amountTone === 'positive' ? colors.primary : colors.tertiary
   const meta = movementMetaLabel(model.metaParts)
   const amountStyle = compact ? typography.headlineMd : typography.headlineLg
+  const inlineAmount = compact && fontScale < 1.2 && model.amountLabel.length <= 10
   const titleStyle = compact ? typography.titleMd : typography.titleLg
   const amount = (
     <Text
@@ -152,10 +153,10 @@ export function ChatMovementCard({
           >
             {overline.toUpperCase()}
           </Text>
-          {compact ? amount : null}
+          {inlineAmount ? amount : null}
           {trailing}
         </View>
-        {!compact ? amount : null}
+        {!inlineAmount ? amount : null}
         <Text color={titleColor} {...titleStyle} numberOfLines={compact ? 1 : 2}>
           {model.title}
         </Text>
@@ -177,7 +178,7 @@ export function ChatMovementCard({
             {hint}
           </Text>
         ) : null}
-        {warning ? <WarningPill text={warning} compact={compact} /> : null}
+        {warning ? <WarningPill text={warning} compact={inlineAmount} /> : null}
       </View>
       {actions ? (
         <View

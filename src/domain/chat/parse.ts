@@ -484,7 +484,15 @@ export function parseChatMessage(input: string, options: ParseOptions): ParseRes
   const startDate = dates[0]
   const startDateISO = startDate?.dateISO ?? todayISO
   const startDateSource: SlotSource = startDate !== undefined ? 'explicit' : 'default'
-  const pocket = pockets[0]
+  const source = /\bdesde\s+(?:(?:el|la|mi)\s+)?(?:bolsillo\s+)?/.exec(text)
+  const sourceStart = source ? source.index + source[0].length : -1
+  const namedSource =
+    source && pockets.find((p) => p.start >= source.index && p.start <= sourceStart)
+  const unresolvedSource =
+    !!source &&
+    !namedSource &&
+    !dates.some((d) => d.start >= source.index && d.start <= sourceStart)
+  const pocket = namedSource ?? pockets[0]
   const pocketId = pocket?.pocketId ?? 'operating'
   const pocketSource: SlotSource = pocket !== undefined ? 'explicit' : 'default'
   const category = categories[0]?.category
@@ -551,7 +559,7 @@ export function parseChatMessage(input: string, options: ParseOptions): ParseRes
         if (title === undefined) score -= MISSING_TITLE_SCORE_PENALTY
         // Doubt ("tal vez", "creo que", "no estoy seguro") must never execute
         // in one tap: cap below the execution threshold and only register.
-        if (hasDoubt) score = Math.min(score, EXECUTION_SCORE_THRESHOLD - 0.05)
+        if (hasDoubt || unresolvedSource) score = Math.min(score, EXECUTION_SCORE_THRESHOLD - 0.05)
 
         candidates.push({
           id: `c${candidates.length + 1}`,
@@ -559,9 +567,13 @@ export function parseChatMessage(input: string, options: ParseOptions): ParseRes
           draft,
           label: buildDraftLabel(draft, todayISO),
           score: clampScore(score),
-          missing: validateDraft(draft),
+          missing: unresolvedSource ? ['pocket', ...validateDraft(draft)] : validateDraft(draft),
           registrationMode,
-          ...(title === undefined ? { warning: 'Ponle un nombre para encontrarlo después.' } : {}),
+          ...(unresolvedSource
+            ? { warning: 'Revisa el nombre del bolsillo.' }
+            : title === undefined
+              ? { warning: 'Ponle un nombre para encontrarlo después.' }
+              : {}),
         })
 
         if (candidates.length === MAX_CANDIDATES) break

@@ -194,7 +194,8 @@ export function MovementRow({
   onPress?: () => void
   disabled?: boolean
 }) {
-  const { colors, typography, spacing, fonts } = useTheme()
+  const { colors, typography, spacing, fonts, fontScale } = useTheme()
+  const stacked = amount && (fontScale > 1.2 || amount.length * fontScale > 12)
   const interactive = Boolean(onPress) && !disabled
   const { viewRef, gestureRecognizers } = usePressFeedback({
     enabled: interactive,
@@ -233,6 +234,11 @@ export function MovementRow({
             {subtitle}
           </Text>
         ) : null}
+        {stacked ? (
+          <Text {...typography.titleMd} font={fonts.tabularBold} color={colors.onSurface}>
+            {amount}
+          </Text>
+        ) : null}
       </View>
       {value ? (
         <Text
@@ -244,7 +250,7 @@ export function MovementRow({
           {value}
         </Text>
       ) : null}
-      {amount ? (
+      {amount && !stacked ? (
         <Text
           color={colors.onSurface}
           font={fonts.tabularBold}

@@ -1,18 +1,25 @@
 import { useCallback, useMemo } from 'react'
 import { toRuleInput, validateDraft } from '../domain/chat/draft'
 import type { ChatCandidate, MovementDraft } from '../domain/chat/types'
+import type { CollectionSplitInput } from '../domain/collectionSplit'
 import { formatCOP, formatSpanishDate } from '../domain/format'
+import type { BankReceipt, BankRequest } from '../domain/inbox/bankResolution'
 import type { InboxRegistration } from '../domain/inbox/inboxItem'
+import { refundTotals } from '../domain/ledger'
+import { wasCollectionReversed } from '../domain/receivable'
 import type { PocketId } from '../domain/types'
+import { availableCollectionLinks } from './availableCollectionLinks'
 import type { ChatReceipt } from './chatActions'
 import { useChatActions } from './chatActions'
-import { useFinancialActions, useTodayISO } from './financialSelectors'
+import { useFinancialActions, useFinancialState, useTodayISO } from './financialSelectors'
 
 export interface InboxConfirmOptions {
   affectsCash: boolean
 }
 
 export type InboxReceipt =
+  | { kind: 'bank_match'; bank: BankReceipt; summary: string; affectsCash: boolean }
+  | { kind: 'collection_link'; summary: string; entryIds: string[] }
   | { kind: 'chat'; summary: string; chat: ChatReceipt }
   | {
       kind: 'history'
@@ -29,6 +36,7 @@ export type InboxReceipt =
     }
   | {
       kind: 'card_payment'
+      paymentId?: string
       summary: string
       debtId: string
       affectsCash: boolean
@@ -65,7 +73,9 @@ export function useInboxActions() {
     reverseCardPurchase,
     payDebtInstallment,
     undoDebtInstallment,
-    recordReceivableCollection,
+    recordCollectionSplit,
+    resolveBank,
+    undoBank,
     reverseReceivableCollection,
   } = useFinancialActions()
   const { execute, undo: undoChat } = useChatActions()
@@ -87,7 +97,7 @@ export function useInboxActions() {
           missing: [],
           registrationMode: 'register_and_pay',
         }
-        const result = execute(candidate)
+        const result = execute(candidate, undefined, 'inbox')
         if (!result.ok || !result.receipt) {
           return { ok: false, error: result.error ?? 'No se pudo registrar el movimiento.' }
         }
@@ -166,7 +176,7 @@ export function useInboxActions() {
       if (!Number.isFinite(amount) || amount <= 0) {
         return { ok: false, error: 'El monto debe ser mayor a $0.' }
       }
-      const result = payDebtInstallment(debtId, undefined, affectsCash, amount)
+      const result = payDebtInstallment(debtId, undefined, affectsCash, amount, true)
       if (!result.ok) {
         return { ok: false, error: result.error ?? 'No se pudo registrar el pago de tarjeta.' }
       }
@@ -174,6 +184,7 @@ export function useInboxActions() {
         ok: true,
         receipt: {
           kind: 'card_payment',
+          paymentId: result.paymentId,
           summary: affectsCash
             ? 'Pago de tarjeta registrado · descontado del bolsillo operativo'
             : 'Pago de tarjeta registrado · solo historial',
@@ -185,36 +196,65 @@ export function useInboxActions() {
     [payDebtInstallment],
   )
 
-  const confirmReceivableCollection = useCallback(
-    (input: {
-      receivableId: string
-      amount: number
-      pocketId?: PocketId
-      dateISO?: string
-      affectsCash: boolean
-    }): InboxConfirmResult => {
-      if (!Number.isFinite(input.amount) || input.amount <= 0) {
-        return { ok: false, error: 'El monto debe ser mayor a $0.' }
+  const state = useFinancialState()
+  const confirmBank = useCallback(
+    (request: BankRequest): InboxConfirmResult => {
+      const result = resolveBank(request)
+      if (!result.ok) return result
+      const bank = result.receipt
+      const summary = {
+        existing: 'Vinculado · saldo sin cambios',
+        scheduled: 'Movimiento programado confirmado',
+        transfer: 'Transferencia entre bolsillos registrada',
+        refund: 'Devolución aplicada al gasto',
+      }[bank.kind]
+      return {
+        ok: true,
+        receipt: {
+          kind: 'bank_match',
+          bank,
+          summary,
+          affectsCash: bank.kind !== 'existing' && request.affectsCash,
+        },
       }
-      const result = recordReceivableCollection({
-        receivableId: input.receivableId,
-        amount: input.amount,
-        ...(input.pocketId !== undefined ? { pocketId: input.pocketId } : {}),
-        ...(input.dateISO !== undefined ? { dateISO: input.dateISO } : {}),
-        affectsCash: input.affectsCash,
-      })
+    },
+    [resolveBank],
+  )
+  const confirmCollectionLink = useCallback(
+    (ids: string[], amount: number, date: string): InboxConfirmResult => {
+      const link = availableCollectionLinks(state, amount, date).find(
+        (row) => row.entryIds.length === ids.length && row.entryIds.every((id) => ids.includes(id)),
+      )
+      return link
+        ? {
+            ok: true,
+            receipt: {
+              kind: 'collection_link',
+              entryIds: link.entryIds,
+              summary: `Cobro de ${link.debtor} vinculado · saldo sin cambios`,
+            },
+          }
+        : { ok: false, error: 'El cobro cambió o ya fue vinculado.' }
+    },
+    [state],
+  )
+  const confirmReceivableCollection = useCallback(
+    (input: CollectionSplitInput): InboxConfirmResult => {
+      const result = recordCollectionSplit(input)
       if (!result.ok) {
         return { ok: false, error: result.error }
       }
       const statusText = result.settled
-        ? 'Cuenta por cobrar saldada'
+        ? input.allocations.length > 1
+          ? `${input.allocations.length} cuentas saldadas · ${formatCOP(input.amount)}`
+          : 'Cuenta por cobrar saldada'
         : `Abono aplicado · faltan ${formatCOP(result.remainingAfter)}`
       return {
         ok: true,
         receipt: {
           kind: 'receivable_collection',
           summary: input.affectsCash ? statusText : `${statusText} · solo historial`,
-          receivableId: input.receivableId,
+          receivableId: result.receivableId,
           collectionId: result.collectionId,
           pocketId: result.pocketId,
           affectsCash: input.affectsCash,
@@ -222,26 +262,44 @@ export function useInboxActions() {
         },
       }
     },
-    [recordReceivableCollection],
+    [recordCollectionSplit],
   )
 
   const undo = useCallback(
     (receipt: InboxReceipt) => {
+      if (receipt.kind === 'bank_match') return undoBank(receipt.bank)
+      if (receipt.kind === 'collection_link') return
+      const key =
+        receipt.kind === 'history'
+          ? receipt.occurrenceKey
+          : receipt.kind === 'chat' && 'occurrenceKey' in receipt.chat.undo
+            ? receipt.chat.undo.occurrenceKey
+            : undefined
+      if (
+        key &&
+        state.ledger?.some(
+          (entry) => entry.occurrenceKey === key && refundTotals(state).has(entry.id),
+        )
+      )
+        return { ok: false, error: 'Deshaz primero la devolución de este pago.' }
       if (receipt.kind === 'chat') {
-        undoChat(receipt.chat)
-        return
+        return undoChat(receipt.chat)
       }
       if (receipt.kind === 'card_purchase') {
-        reverseCardPurchase(receipt.debtId, receipt.planId)
-        return
+        return reverseCardPurchase(receipt.debtId, receipt.planId)
       }
       if (receipt.kind === 'card_payment') {
-        undoDebtInstallment(receipt.debtId)
-        return
+        if (!receipt.paymentId)
+          return {
+            ok: false,
+            error: 'Este pago antiguo no tiene identificador. Revísalo en Deudas.',
+          }
+        return undoDebtInstallment(receipt.debtId, receipt.paymentId)
       }
       if (receipt.kind === 'receivable_collection') {
-        reverseReceivableCollection(receipt.receivableId, receipt.collectionId)
-        return
+        if (wasCollectionReversed(state.receivables, receipt.receivableId, receipt.collectionId))
+          return { ok: true }
+        return reverseReceivableCollection(receipt.receivableId, receipt.collectionId)
       }
       // Same rule as chat undo: reverse only the newest installment; the
       // confirmation may have completed an occurrence with manual partials.
@@ -256,15 +314,33 @@ export function useInboxActions() {
       reverseCardPurchase,
       reverseLastOccurrencePartialPayment,
       reverseReceivableCollection,
+      state,
       toggleOccurrencePaid,
       undoChat,
+      undoBank,
       undoDebtInstallment,
     ],
   )
 
   return useMemo(
-    () => ({ confirm, confirmCardPurchase, confirmCardPayment, confirmReceivableCollection, undo }),
-    [confirm, confirmCardPayment, confirmCardPurchase, confirmReceivableCollection, undo],
+    () => ({
+      confirm,
+      confirmCardPayment,
+      confirmCardPurchase,
+      confirmReceivableCollection,
+      confirmBank,
+      confirmCollectionLink,
+      undo,
+    }),
+    [
+      confirm,
+      confirmCardPayment,
+      confirmCardPurchase,
+      confirmReceivableCollection,
+      confirmBank,
+      confirmCollectionLink,
+      undo,
+    ],
   )
 }
 
@@ -276,6 +352,10 @@ export function registrationFromReceipt(
   receipt: InboxReceipt | undefined,
 ): InboxRegistration | undefined {
   if (receipt === undefined) return undefined
+  if (receipt.kind === 'bank_match')
+    return { kind: 'bank_match', bank: receipt.bank, affectsCash: receipt.affectsCash }
+  if (receipt.kind === 'collection_link')
+    return { kind: receipt.kind, entryIds: receipt.entryIds, affectsCash: false }
   if (receipt.kind === 'card_purchase') {
     return {
       kind: 'card_purchase',
@@ -287,6 +367,7 @@ export function registrationFromReceipt(
   if (receipt.kind === 'card_payment') {
     return {
       kind: 'card_payment',
+      paymentId: receipt.paymentId,
       debtId: receipt.debtId,
       affectsCash: receipt.affectsCash,
     }

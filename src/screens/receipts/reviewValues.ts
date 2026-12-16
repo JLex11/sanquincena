@@ -22,9 +22,21 @@ export function mergeReview(
   reading: Omit<ReviewValues, 'affectsCash' | 'useMatchedCard'>,
   edits: ReviewEdits,
   anchorDateISO: string,
+  defaults?: (title: string) => Pick<ReviewEdits, 'category' | 'pocketId'> | undefined,
 ): ReviewValues {
   const date = edits.date ?? reading.date
-  return { ...reading, useMatchedCard: true, affectsCash: date >= anchorDateISO, ...edits }
+  const hint =
+    reading.kind === 'expense' && edits.kind !== 'income'
+      ? defaults?.(edits.title ?? reading.title)
+      : undefined
+  return {
+    ...reading,
+    category: hint?.category ?? reading.category,
+    pocketId: hint?.pocketId ?? reading.pocketId,
+    useMatchedCard: true,
+    affectsCash: date >= anchorDateISO,
+    ...edits,
+  }
 }
 
 export function reviewErrors(values: ReviewValues): ReviewErrors {

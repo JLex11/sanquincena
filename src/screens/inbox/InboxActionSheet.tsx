@@ -19,9 +19,11 @@ import {
   inboxPromptEligibility,
   resolveInboxAction,
 } from '../../domain/inbox/actionable'
+import { bankMatches } from '../../domain/inbox/bankResolution'
 import { type InboxItem, isOpenInboxItem } from '../../domain/inbox/inboxItem'
 import type { Pocket } from '../../domain/types'
-import { useAnchorDateISO, useFinancialState } from '../../state/financialSelectors'
+import { availableCollectionLinks } from '../../state/availableCollectionLinks'
+import { useAnchorDateISO, useFinancialState, useTodayISO } from '../../state/financialSelectors'
 import { useInbox } from '../../state/InboxStore'
 import type { InboxReceipt } from '../../state/inboxActions'
 import { hairlineBorderLayout, hairlineBorderStyle, useTheme } from '../../theme/tokens'
@@ -124,6 +126,7 @@ function pocketForView(view: InboxActionView, pockets: readonly Pocket[]): Pocke
 export function InboxActionSheet({ control, request }: InboxActionSheetProps) {
   const { confirm, ignore, items, loaded, undo } = useInbox()
   const state = useFinancialState()
+  const todayISO = useTodayISO()
   const anchorDateISO = useAnchorDateISO()
   const { colors, fonts, isDark, motion, radii, spacing, typography } = useTheme()
   const insets = useSafeAreaInsets()
@@ -257,9 +260,13 @@ export function InboxActionSheet({ control, request }: InboxActionSheetProps) {
     }
 
     const view = resolveInboxAction(item, {
+      capture: { state, todayISO },
       debts: state.debts,
       pockets: state.pockets,
       receivables: state.receivables,
+      hasBankMatch: (obs) => bankMatches(state, obs).length > 0,
+      hasRecordedCollection: (amount, date) =>
+        availableCollectionLinks(state, amount, date).length > 0,
       anchorDateISO,
     })
     // The prompt was published only because this item was clearly registrable.
@@ -327,7 +334,8 @@ export function InboxActionSheet({ control, request }: InboxActionSheetProps) {
     request.action,
     state.debts,
     state.pockets,
-    state.receivables,
+    state,
+    todayISO,
   ])
 
   useEffect(() => {

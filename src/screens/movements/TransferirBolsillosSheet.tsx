@@ -31,8 +31,13 @@ import type {
   ScreenRouteProp,
   StackNavigationProp,
 } from '../../navigation/types'
-import { useFinancialActions, useFinancialState } from '../../state/financialSelectors'
+import {
+  useFinancialActions,
+  useFinancialState,
+  usePocketAvailability,
+} from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
+import { pocketFunding } from '../timeline/pocketFunding'
 import { useSheetBack, useSheetDraft } from '../useSheetDraft'
 import { FrequencyPicker } from './MovementPickers'
 import { DetailRow, MovementAmount, MovementHeading } from './MovementPresentation'
@@ -50,8 +55,11 @@ function pickInitialFrom(pockets: readonly Pocket[], prefill?: TransferHandoffPr
     return prefill.from
   }
   // Start with a pocket that can actually fund the transfer.
-  const funded = pockets.find((pocket) => pocket.balance > 0)
-  return funded?.id ?? pockets[0]?.id ?? OPERATING_POCKET_ID
+  const sources = pockets.filter((pocket) => pocket.id !== prefill?.to)
+  const funded =
+    sources.find((pocket) => pocket.balance > 0 && pocket.balance >= (prefill?.amount ?? 0)) ??
+    sources.find((pocket) => pocket.balance > 0)
+  return funded?.id ?? sources[0]?.id ?? pockets[0]?.id ?? OPERATING_POCKET_ID
 }
 
 function pickInitialTo(
@@ -84,10 +92,7 @@ function PocketRow({
 }) {
   const { colors, spacing, typography, fonts } = useTheme()
   const { viewRef, gestureRecognizers } = usePressFeedback({ onPress, enabled: !disabled })
-  const baseDetail =
-    source && balance >= 0
-      ? `Disponible ${formatCOP(balance)}`
-      : `Saldo actual ${formatCOP(balance)}`
+  const baseDetail = `Saldo actual ${formatCOP(balance)}`
   const detail = accountLabel ? `${baseDetail} · ${accountLabel}` : baseDetail
 
   useAccessibility(
@@ -182,6 +187,8 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
   const toPocket = getPocket(state, to)
   const hasDestination = to !== from && toPocket !== undefined
   const sourceBalance = pocketBalance(state, from)
+  const availability = usePocketAvailability()
+  const { warning } = pocketFunding(availability.get(from), amount)
   const destinationBalance = pocketBalance(state, to)
   const sourceName = pocketName(state, from)
   const destinationName = pocketName(state, to)
@@ -534,6 +541,11 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
             </View>
           ) : canTransfer ? (
             <View>
+              {warning ? (
+                <Text {...typography.bodySm} color={colors.onSurface}>
+                  {warning}
+                </Text>
+              ) : null}
               <MovementHeading title="Así quedarán tus saldos" />
               <DetailRow
                 label={pocketDisplayLabelById(state, from)}

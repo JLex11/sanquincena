@@ -4,6 +4,7 @@ import {
   movementAlternatives,
   movementCardModel,
   movementMetaLabel,
+  receiptTarget,
   receiptTitle,
 } from '../components/movementCard'
 
@@ -34,11 +35,29 @@ function candidate(overrides: Partial<DraftCandidate> = {}): DraftCandidate {
 }
 
 describe('movementCardModel', () => {
+  test('keeps the chosen pocket visible when paying a scheduled bill', () => {
+    const model = movementCardModel(
+      {
+        ...candidate(),
+        intent: 'mark_paid',
+        ruleId: 'rent',
+        ruleTitle: 'Arriendo',
+        occurrenceKey: `rent:${TODAY}`,
+        occurrenceDateISO: TODAY,
+        draft: draft({ amount: 900000, pocketId: 'reserve', provenance: { pocket: 'explicit' } }),
+      },
+      TODAY,
+      [{ id: 'reserve', name: 'Reserva' }],
+    )
+    expect(movementMetaLabel(model.metaParts)).toBe('Reserva · hoy')
+    expect(model.metaParts[0]?.assumed).toBe(false)
+  })
+
   test('describes the movement the preview and the receipt share', () => {
     const model = movementCardModel(candidate(), TODAY)
     expect(model.amountLabel).toBe('$45.000')
     expect(model.title).toBe('Almuerzo')
-    expect(model.metaParts.map((part) => part.text)).toEqual(['Comida', 'hoy', 'única'])
+    expect(model.metaParts.map((part) => part.text)).toEqual(['Alimentación', 'hoy', 'única'])
     expect(model.kindAssumed).toBe(false)
     expect(model.amountTone).toBe('neutral')
   })
@@ -107,7 +126,7 @@ describe('movementCardModel', () => {
 
   test('omits the pocket when the active pockets are not provided', () => {
     const model = movementCardModel(candidate(), TODAY)
-    expect(model.metaParts.map((part) => part.text)).toEqual(['Comida', 'hoy', 'única'])
+    expect(model.metaParts.map((part) => part.text)).toEqual(['Alimentación', 'hoy', 'única'])
   })
 
   test('keeps placeholders when the draft is incomplete', () => {
@@ -140,7 +159,7 @@ describe('movementMetaLabel', () => {
       [{ id: 'operating', name: 'Operativa' }],
     )
     expect(movementMetaLabel(JSON.parse(JSON.stringify(model.metaParts)))).toBe(
-      'Comida · hoy · única · Operativa',
+      'Alimentación · hoy · única · Operativa',
     )
   })
 
@@ -159,6 +178,33 @@ describe('movementMetaLabel', () => {
         { text: 'asumido', muted: true },
       ]),
     ).toBe('Comida · hoy · Cada mes · Bolsillo Operativa · asumido')
+  })
+})
+
+describe('receiptTarget', () => {
+  const ruleId = 'rent'
+  const occurrenceKey = 'rent:2026-12-01'
+  const state = { rules: [], paidOccurrenceKeys: { [occurrenceKey]: true } }
+  test('opens the exact paid occurrence before and after a correction', () => {
+    for (const undo of [
+      { kind: 'unpay_occurrence', occurrenceKey },
+      { kind: 'register_and_pay', ruleId, occurrenceKey },
+    ] as const) {
+      const receipt = { summary: 'Pagado', ruleId, undo }
+      expect(receiptTarget(receipt, state, false)).toEqual({ ruleId, occurrenceKey })
+      expect(receiptTarget(receipt, state, true)).toEqual({ ruleId, occurrenceKey })
+      expect(receiptTarget(receipt, { rules: [], paidOccurrenceKeys: {} }, true)).toBeUndefined()
+    }
+  })
+  test('keeps plan editing until paid outside the chat', () => {
+    const receipt = {
+      summary: 'Registrado',
+      ruleId,
+      undo: { kind: 'delete_rule' as const, ruleId },
+      markPaid: { ruleId, occurrenceKey },
+    }
+    expect(receiptTarget(receipt, { rules: [], paidOccurrenceKeys: {} }, false)).toEqual({ ruleId })
+    expect(receiptTarget(receipt, state, true)).toEqual({ ruleId, occurrenceKey })
   })
 })
 

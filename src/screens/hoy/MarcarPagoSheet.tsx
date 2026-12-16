@@ -19,6 +19,7 @@ import {
   useFinancialState,
 } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
+import { PaymentPocket, paymentPocket } from '../timeline/PaymentPocket'
 import { VehiclePaymentSource } from '../vehicle/VehiclePaymentSource'
 
 export function MarcarPagoSheet({
@@ -33,6 +34,7 @@ export function MarcarPagoSheet({
   const { colors, spacing, typography } = useTheme()
   const [alreadyIncluded, setAlreadyIncluded] = useState(false)
   const [operating, setOperating] = useState(false)
+  const [selectedId, setSelectedId] = useState<string>()
   const [error, setError] = useState<string>()
   const snapshot = state.paidOccurrenceSnapshots?.[route.params.occurrenceKey]
 
@@ -85,6 +87,17 @@ export function MarcarPagoSheet({
       ? undefined
       : vehiclePaymentSource(state, route.params.occurrenceKey, amount, operating)
 
+  const payment =
+    !alreadyIncluded && !income && (commitment ?? fallbackEvent)?.source === 'rule'
+      ? paymentPocket(
+          state,
+          amount - (source?.topUp ?? 0),
+          commitment?.pocketId ?? fallbackEvent?.pocketId ?? OPERATING_POCKET_ID,
+          selectedId,
+          source?.pocketId ?? snapshot?.pocketId,
+        )
+      : undefined
+
   const handleConfirm = () => {
     if (!payable) return
     const result = toggleOccurrencePaid(
@@ -93,6 +106,8 @@ export function MarcarPagoSheet({
       !alreadyIncluded,
       undefined,
       source,
+      undefined,
+      payment?.paymentPocketId,
     )
     if (!result.ok) {
       setError(result.error)
@@ -107,16 +122,19 @@ export function MarcarPagoSheet({
       title={action}
       onClose={() => navigation.goBack()}
       footer={
-        <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
-          <Button title="Cancelar" variant="secondary" onPress={() => navigation.goBack()} />
-          <Button
-            layout={{ flex: 1 }}
-            title={income ? 'Ya lo recibí' : 'Confirmar pago'}
-            variant="primary"
-            disabled={!payable}
-            onPress={handleConfirm}
-          />
-        </View>
+        <Button
+          fullWidth
+          title={
+            payment?.impact?.overdrawn
+              ? 'Dejar en negativo'
+              : income
+                ? 'Ya lo recibí'
+                : 'Confirmar pago'
+          }
+          variant="primary"
+          disabled={!payable || Boolean(payment && !payment.pocket)}
+          onPress={handleConfirm}
+        />
       }
     >
       <View layout={{ gap: spacing.lg }}>
@@ -150,6 +168,16 @@ export function MarcarPagoSheet({
 
         {payable ? (
           <>
+            {payment ? (
+              <PaymentPocket
+                occurrenceKey={route.params.occurrenceKey}
+                payment={payment}
+                onSelect={(id) => {
+                  setSelectedId(id)
+                  setError(undefined)
+                }}
+              />
+            ) : null}
             <ToggleSwitch
               value={alreadyIncluded}
               onValueChange={(value) => {
@@ -174,17 +202,19 @@ export function MarcarPagoSheet({
                 {error}
               </Text>
             ) : null}
-            <Text
-              color={colors.onSurfaceVariant}
-              fontSize={typography.bodySm.fontSize}
-              lineHeight={typography.bodySm.lineHeight}
-            >
-              {alreadyIncluded
-                ? 'Tu saldo no cambiará.'
-                : income
-                  ? `Se sumarán ${formatCOP(amount)} a ${pocketName(state, snapshot?.pocketId ?? commitment?.pocketId ?? fallbackEvent?.pocketId ?? OPERATING_POCKET_ID)}.`
-                  : `Se descontarán ${formatCOP(amount)} de «${pocketName(state, source?.pocketId ?? snapshot?.pocketId ?? commitment?.pocketId ?? fallbackEvent?.pocketId ?? OPERATING_POCKET_ID)}» al confirmar.`}
-            </Text>
+            {!payment ? (
+              <Text
+                color={colors.onSurfaceVariant}
+                fontSize={typography.bodySm.fontSize}
+                lineHeight={typography.bodySm.lineHeight}
+              >
+                {alreadyIncluded
+                  ? 'Tu saldo no cambiará.'
+                  : income
+                    ? `Se sumarán ${formatCOP(amount)} a ${pocketName(state, snapshot?.pocketId ?? commitment?.pocketId ?? fallbackEvent?.pocketId ?? OPERATING_POCKET_ID)}.`
+                    : `Se descontarán ${formatCOP(amount)} de «${pocketName(state, source?.pocketId ?? snapshot?.pocketId ?? commitment?.pocketId ?? fallbackEvent?.pocketId ?? OPERATING_POCKET_ID)}» al confirmar.`}
+              </Text>
+            ) : null}
           </>
         ) : (
           <Text

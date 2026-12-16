@@ -13,6 +13,8 @@ export type ChatUndo =
   | { kind: 'reverse_transfer'; from: PocketId; to: PocketId; amount: number }
 
 export interface ChatReceipt {
+  /** Record version at confirmation. Older receipts remain readable. */
+  movementVersion?: string
   summary: string
   undo: ChatUndo
   /** Frozen when the action succeeds, including names that may later change. */

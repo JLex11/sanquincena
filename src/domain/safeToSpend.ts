@@ -8,7 +8,7 @@ export type SafeToSpendStatus = 'ok' | 'tight' | 'short'
 export interface SafeToSpendResult {
   /** Every active pocket, including money set aside for goals. */
   totalBalance: number
-  /** Balances of pockets linked to active goals. */
+  /** Positive savings left after funding the listed commitments. */
   goalReserved: number
   /** User's liquidity floor. */
   floor: number
@@ -22,7 +22,7 @@ export interface SafeToSpendResult {
   nextPaydayISO: string
   source: ResolvedPayCycle['source']
   status: SafeToSpendStatus
-  /** The largest outflows, already sorted by date. */
+  /** Largest pending outflows at face value. */
   topCommitments: Commitment[]
 }
 
@@ -49,30 +49,120 @@ export interface SafeToSpendInput {
   commitments?: readonly Commitment[]
 }
 
+export function activeGoalBalances(
+  state: FinancialState,
+  goals: readonly Goal[] = state.goals ?? [],
+) {
+  const ids = new Set(goals.filter((goal) => goal.status === 'active').map((goal) => goal.pocketId))
+  const balances = new Map<string, number>()
+  for (const pocket of state.pockets) {
+    if (!pocket.archived && ids.has(pocket.id)) balances.set(pocket.id, pocket.balance)
+  }
+  return balances
+}
+
+export interface PocketAvailability {
+  balance: number
+  committed: number
+  goalReserved: number
+  /** Signed remainder after bills and savings. The liquidity floor is global. */
+  remaining: number
+  outflows: Commitment[]
+}
+
+export function pocketAvailability(
+  state: FinancialState,
+  commitments: readonly Commitment[],
+  todayISO: string,
+  untilISO: string,
+) {
+  const { outflows, reservedByPocket } = allocateOutflows(commitments, {
+    todayISO,
+    untilISO,
+    goalBalances: activeGoalBalances(state),
+  })
+  const result = new Map<string, PocketAvailability>()
+  for (const pocket of state.pockets) {
+    if (pocket.archived) continue
+    result.set(pocket.id, {
+      balance: pocket.balance,
+      committed: 0,
+      goalReserved: 0,
+      remaining: pocket.balance,
+      outflows: [],
+    })
+  }
+  for (const item of outflows) {
+    const row = result.get(item.pocketId)
+    if (!row) continue
+    row.committed += item.amount
+    row.outflows.push(item)
+  }
+  for (const [id, row] of result) {
+    row.goalReserved = reservedByPocket.get(id) ?? 0
+    row.remaining = row.balance - row.committed - row.goalReserved
+  }
+  return result
+}
+
+/** Keep each bill at face value and reserve only savings it won't use in its own pocket. */
+function allocateOutflows(
+  commitments: readonly Commitment[],
+  options: {
+    todayISO: string
+    untilISO: string
+    goalBalances: ReadonlyMap<string, number>
+  },
+) {
+  const outflows = committedOutflows(commitments, options)
+  const remaining = new Map(options.goalBalances)
+  let committed = 0
+  for (const item of outflows) {
+    committed += item.amount
+    const balance = remaining.get(item.pocketId)
+    if (balance !== undefined) remaining.set(item.pocketId, balance - item.amount)
+  }
+  let goalReserved = 0
+  for (const [id, balance] of remaining) {
+    const reserved = Math.max(0, balance)
+    remaining.set(id, reserved)
+    goalReserved += reserved
+  }
+  return { outflows, committed, goalReserved, reservedByPocket: remaining }
+}
+
+export function allocateCommitments(
+  commitments: readonly Commitment[],
+  options: {
+    todayISO: string
+    untilISO: string
+    goalBalances: ReadonlyMap<string, number>
+    totalBalance: number
+    floor: number
+  },
+) {
+  const { outflows, committed, goalReserved } = allocateOutflows(commitments, options)
+  const available = options.totalBalance - goalReserved - options.floor - committed
+  return { outflows, committed, goalReserved, available }
+}
+
 /**
  * The single "how much can I spend?" calculation. It never mutates state and it
  * is the only source for Hoy, the assistant and notifications.
  */
 export function computeSafeToSpend(input: SafeToSpendInput): SafeToSpendResult {
   const { state, events, goals, cycle, todayISO } = input
-  const activeGoals = goals.filter((goal) => goal.status === 'active')
-  const goalPocketIds = new Set(activeGoals.map((goal) => goal.pocketId))
   const totalBalance = totalPocketBalance(state)
-  let goalReserved = 0
-  for (const pocket of state.pockets) {
-    if (pocket.archived === true) continue
-    if (goalPocketIds.has(pocket.id)) goalReserved += pocket.balance
-  }
 
   const floor = input.floor ?? state.liquidityFloor
   const commitments = input.commitments ?? buildCommitments(events, todayISO)
-  const outflows = committedOutflows(commitments, {
+  const { outflows, committed, goalReserved, available } = allocateCommitments(commitments, {
+    totalBalance,
+    floor,
     todayISO,
     untilISO: cycle.nextPaydayISO,
-    excludedPocketIds: goalPocketIds,
+    goalBalances: activeGoalBalances(state, goals),
   })
-  const committed = outflows.reduce((sum, item) => sum + item.amount, 0)
-  const available = totalBalance - goalReserved - floor - committed
   const perDay = dailyAllowance(available, cycle.daysUntilNextPayday)
   const status = statusForAvailable(available)
 

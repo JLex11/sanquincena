@@ -9,6 +9,7 @@ import {
   ScrollViewContent,
   TapGestureRecognizer,
   Text,
+  useRootContext,
   useSafeAreaInsets,
   View,
   type ViewRef,
@@ -103,6 +104,7 @@ import { CaptureSection } from './CaptureSection'
 import { PendingTransfersCard } from './PendingTransfersCard'
 import { PocketCarousel } from './PocketCarousel'
 import { canFilterMovements, spendingLimitSummary } from './plataSummary'
+import { pocketAmountStyle } from './pocketSizing'
 
 export interface MovimientosYBolsillosScreenProps {
   navigation?: StackNavigationProp<MovementsStackParamList, 'MovimientosHome'>
@@ -330,6 +332,12 @@ function FocusedFinancialFreeze({ children }: { children: ReactNode }) {
     </FinancialStateContext.Provider>
   )
 }
+function pocketPanelWidth(layout: ReturnType<typeof useAdaptiveLayout>) {
+  return layout.supportsColumns
+    ? Math.min(440, Math.floor(layout.contentWidth * 0.48))
+    : layout.contentWidth
+}
+
 // Extracted (like PocketCard) so the press/accessibility hooks remount with
 // the recycled list cell instead of applying to a stale native view. Tapping
 // the amount (pencil affordance included) opens the balance adjustment sheet.
@@ -340,9 +348,10 @@ function LiquidityHero({
   totalLiquidity: number
   onPress: () => void
 }) {
-  const { colors, fonts, spacing, typography, fontScale } = useTheme()
+  const { colors, fonts, spacing, typography } = useTheme()
+  const root = useRootContext()
+  const panelWidth = pocketPanelWidth(useAdaptiveLayout()) || root.view.getFrame().width
   const amount = formatCOP(totalLiquidity)
-  const length = amount.length * fontScale
   const { viewRef, gestureRecognizers } = usePressFeedback({ onPress })
   useAccessibility(viewRef, `Saldo actual ${amount}. Ajustar saldo`, 'button', true, false, onPress)
   return (
@@ -363,13 +372,16 @@ function LiquidityHero({
         />
       </View>
       <Text
-        {...(length > 15
-          ? typography.headlineLg
-          : length > 12
-            ? typography.displayLgMobile
-            : length > 10
-              ? typography.displayLg
-              : typography.displayXl)}
+        {...pocketAmountStyle(amount, panelWidth - (spacing.lg + spacing.xs) * 2, [
+          typography.displayXl,
+          typography.displayLg,
+          typography.displayLgMobile,
+          typography.headlineLg,
+          typography.headlineMd,
+          typography.titleLg,
+          typography.titleMd,
+          typography.bodySm,
+        ])}
         color={totalLiquidity < 0 ? colors.error : colors.onSurface}
         font={fonts.tabularBold}
         numberOfLines={1}
@@ -463,14 +475,12 @@ function MovimientosYBolsillosScreenContent({
   const { patterns, suggestions, draftFor, snooze, dismiss } = useRecurrence({
     enabled: screenFocused,
   })
-  const { colors, spacing, typography } = useTheme()
+  const { colors, spacing, typography, fontScale } = useTheme()
   const inset = spacing.lg + spacing.xs
   const insets = useSafeAreaInsets()
   const layout = useAdaptiveLayout()
   const split = layout.supportsColumns
-  const panelWidth = split
-    ? Math.min(440, Math.floor(layout.contentWidth * 0.48))
-    : layout.contentWidth
+  const panelWidth = pocketPanelWidth(layout)
   const topOffset = getFloatingHeaderContentOffset(
     insets.top,
     false,
@@ -631,7 +641,8 @@ function MovimientosYBolsillosScreenContent({
       <View layout={{ flexDirection: 'row', gap: spacing.md }}>
         {activePockets(state).length > 1 ? (
           <Button
-            title="Transferencia"
+            title="Transferir"
+            size={fontScale > 1.2 ? 'sm' : 'md'}
             accessibilityLabel="Registrar transferencia"
             layout={{
               flex: 1,
@@ -642,7 +653,8 @@ function MovimientosYBolsillosScreenContent({
           />
         ) : null}
         <Button
-          title="Nuevo bolsillo"
+          title={fontScale > 1.2 ? '+ Bolsillo' : 'Nuevo bolsillo'}
+          size={fontScale > 1.2 ? 'sm' : 'md'}
           accessibilityLabel="Nuevo bolsillo"
           variant="tonal"
           layout={{

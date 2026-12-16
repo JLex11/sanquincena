@@ -204,6 +204,7 @@ const BRIEFING_MARKERS = [
   'resumen de quincena',
   'resumen quincena',
   'como voy esta quincena',
+  'como voy este ciclo',
   'como voy en esta quincena',
   'como voy en la quincena',
   'como voy este mes',
@@ -658,6 +659,7 @@ function fullMonthPeriod(todayISO: string): QueryPeriod {
 
 function isCurrentMonthToDate(period: QueryPeriod, todayISO: string): boolean {
   return (
+    period.id === 'this_month' &&
     period.direction === 'current' &&
     period.startISO === `${todayISO.slice(0, 7)}-01` &&
     period.endISO === todayISO
@@ -697,13 +699,10 @@ function resolvePeriod(
   // Callers pass text that normalizeQueryText already produced.
   const parsed = parseQueryPeriod(text, todayISO, defaultDirection, true)
 
-  // A briefing over "este mes" keeps the projection convention: the full
-  // month period, extended past today (the answer itself is period-free).
   if (kind === 'briefing') {
-    if (parsed === null || isCurrentMonthToDate(parsed, todayISO)) {
-      return fullMonthPeriod(todayISO)
-    }
-    return parsed
+    if (hasAnyPhrase(text, ['como voy este mes', 'como voy en el mes']))
+      return currentMonthPeriod(todayISO)
+    return parsed ?? parseQueryPeriod('esta quincena', todayISO, 'current') ?? undefined
   }
 
   // A projection looks forward to the end of the month. Period parsing clamps
@@ -767,7 +766,10 @@ function explicitComparisonPeriods(
   let rightPeriod = parseQueryPeriod(right, todayISO, 'past', true)
   // "esta quincena vs la pasada": the bare shorthand borrows its unit from the left side.
   if (rightPeriod === null && barePreviousReference(right) && leftPeriod !== null) {
-    rightPeriod = previousPeriodFor(leftPeriod, todayISO)
+    rightPeriod =
+      leftPeriod.id === 'this_semimonth'
+        ? parseQueryPeriod('quincena pasada', todayISO, 'past', true)
+        : previousPeriodFor(leftPeriod, todayISO)
   }
   if (rightPeriod === null) {
     return leftPeriod !== null ? { period: leftPeriod } : {}
@@ -859,7 +861,8 @@ export function parseQuerySpec(
 
   const affirmativeSi = isAffirmativeSi(options?.rawText ?? text, normalized)
   const whatIf = detectWhatIf(normalized, entities, affirmativeSi)
-  const futureProjection = isFutureProjection(normalized)
+  const intentText = normalized.replace(/\bdel? 16 (?:a|al|hasta) (?:el )?fin de mes\b/g, '')
+  const futureProjection = isFutureProjection(intentText)
 
   // A single-token input naming a category or pocket ("comida",
   // "transporte", "bolsillos") is already classified as a query by
@@ -928,7 +931,7 @@ export function parseQuerySpec(
   }
 
   let kind: QueryKind =
-    whatIf !== null ? 'what_if' : futureProjection ? 'projection' : detectKind(normalized)
+    whatIf !== null ? 'what_if' : futureProjection ? 'projection' : detectKind(intentText)
   const measure = detectMeasure(normalized)
   if (
     measure !== undefined &&

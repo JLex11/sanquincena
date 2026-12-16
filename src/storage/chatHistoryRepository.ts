@@ -233,6 +233,8 @@ function normalizeReceipt(value: unknown): ChatReceipt | undefined {
   const undo = normalizeUndo(value.undo)
   if (undo === undefined) return undefined
   const receipt: ChatReceipt = { summary: value.summary, undo }
+  if (isNonEmptyString(value.movementVersion) && value.movementVersion.length <= 8192)
+    receipt.movementVersion = value.movementVersion
   if (isNonEmptyString(value.undoneDetail)) receipt.undoneDetail = value.undoneDetail
   const operation = value.operation
   if (

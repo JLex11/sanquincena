@@ -2,7 +2,7 @@ import { type BudgetOverview, buildBudgetOverview } from '../domain/budgets'
 import { buildClosingSummary, type ClosingSummary } from '../domain/closing'
 import { buildCommitments, type Commitment, committedOutflows } from '../domain/commitments'
 import { formatCOP, formatSpanishDate } from '../domain/format'
-import type { ResolvedPayCycle } from '../domain/payCycle'
+import { payPeriods, type ResolvedPayCycle } from '../domain/payCycle'
 import { computeSafeToSpend, type SafeToSpendResult } from '../domain/safeToSpend'
 import type { Budget, FinancialState, TimelineEvent } from '../domain/types'
 import type { SidebarDestinationTarget } from '../navigation/sidebarDestinations'
@@ -50,7 +50,7 @@ export interface SidebarSummary {
   commitments: Commitment[]
   /**
    * Next upcoming outflow safe-to-spend counts, on or before the next
-   * payday, excluding goal-reserved pockets — same rule as
+   * payday — same rule as
    * `committedOutflows`, except overdue items are skipped: they already
    * appear as the leading Pendientes row, so the Resumen line must not
    * repeat them.
@@ -105,29 +105,20 @@ export function buildSidebarSummary(inputs: SidebarSummaryInputs): SidebarSummar
   // The closing ledger sweep is skipped once its period was reviewed: the
   // period key derives from cycle dates alone, and the panel only reads the
   // closing while it is pending.
-  const paydayToday = cycle.nextPaydayISO === todayISO
-  const closingPeriodKey = (() => {
-    const endBoundary = paydayToday ? todayISO : cycle.previousPaydaysISO[0]
-    const start = paydayToday ? cycle.previousPaydaysISO[0] : cycle.previousPaydaysISO[1]
-    return start !== undefined && endBoundary !== undefined ? `${start}:${endBoundary}` : null
-  })()
+  const { periodKey: closingPeriodKey } = payPeriods(cycle, todayISO)
   const closingAlreadySeen =
     closingPeriodKey !== null && (closingsSeen ?? []).includes(closingPeriodKey)
   const closing =
-    cycle.source === 'estimated' || closingAlreadySeen || closingPeriodKey === null
+    closingAlreadySeen || closingPeriodKey === null
       ? null
       : buildClosingSummary(state, cycle, events, todayISO, commitments)
   const closingPending = closing?.hasActivity === true && !closingAlreadySeen
   const budgetOverview =
     budgets.length > 0 ? buildBudgetOverview(state, budgets, todayISO) : EMPTY_BUDGET_OVERVIEW
-  const goalPocketIds = new Set(
-    (state.goals ?? []).filter((goal) => goal.status === 'active').map((goal) => goal.pocketId),
-  )
   const nextCommitment =
     committedOutflows(commitments, {
       todayISO,
       untilISO: cycle.nextPaydayISO,
-      excludedPocketIds: goalPocketIds,
     }).find((commitment) => commitment.status !== 'overdue') ?? null
   const paydayAmount = commitments
     .filter(

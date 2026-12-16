@@ -139,12 +139,18 @@ describe('ledger', () => {
     const collected = setReceivableCollected(state, 'r', true, true, '2026-02-10')
     expect(collected.receivables[0]!.collectedAtISO).toBe('2026-02-10')
     expect(collected.ledger![0]!.kind).toBe('receivable_collection')
-    expect(summarizeLedger(collected, '2026-02-01', '2026-02-28').income).toBe(100)
+    expect(summarizeLedger(collected, '2026-02-01', '2026-02-28')).toMatchObject({
+      income: 0,
+      cashIncome: 100,
+    })
 
     const reversed = setReceivableCollected(collected, 'r', false, true, '2026-02-11')
     expect(reversed.receivables[0]!.collectedAtISO).toBeUndefined()
     expect(reversed.ledger![1]!.kind).toBe('receivable_collection_reversal')
-    expect(summarizeLedger(reversed, '2026-02-01', '2026-02-28').income).toBe(0)
+    expect(summarizeLedger(reversed, '2026-02-01', '2026-02-28')).toMatchObject({
+      income: 0,
+      cashIncome: 0,
+    })
   })
 
   test('records receivable disbursements, reversals, and backup round-trip cleanly', () => {
@@ -166,7 +172,7 @@ describe('ledger', () => {
       'receivable_disbursement',
     )
     const summaryLent = summarizeLedger(lent.state, '2026-02-01', '2026-02-28')
-    expect(summaryLent.expense).toBe(200)
+    expect(summaryLent.expense).toBe(0)
     expect(summaryLent.cashExpense).toBe(200)
 
     const restored = importBackupJson(exportBackupJson(lent.state))

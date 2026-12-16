@@ -1,6 +1,11 @@
+import { captureHistory } from '../captureHistory'
 import { addDaysISO, daysBetweenISO, formatCOP, formatSpanishDate } from '../format'
+import { summarizeOccurrencePayments } from '../occurrencePayment'
+import { alreadyRecorded } from '../paymentDuplicates'
 import { ruleOccurrenceDatesBetween } from '../ruleSchedule'
 import type { FinancialState, MovementRule } from '../types'
+import { vehiclePaymentSource } from '../vehicleGoalActions'
+import { findCategories } from './lexicon'
 import { normalizeText, tokenizeNormalized } from './normalize'
 import type { ChatCandidate, DraftCandidate, MarkPaidCandidate, MovementDraft } from './types'
 import { EXECUTION_SCORE_THRESHOLD } from './types'
@@ -163,7 +168,10 @@ export function findNearestOccurrence(
     if (state.paidOccurrenceKeys[key] === true) continue
     const exception = state.exceptions[key]
     if (exception?.skipped) continue
-    const dateISO = exception?.overrideDateISO ?? originalDateISO
+    const dateISO =
+      state.paidOccurrenceSnapshots?.[key]?.remainingExpectedDateISO ??
+      exception?.overrideDateISO ??
+      originalDateISO
     const days = daysBetweenISO(todayISO, dateISO)
     if (days <= 0 && days >= -PAST_WINDOW_DAYS) {
       if (bestPast === undefined || dateISO > bestPast.dateISO) {
@@ -181,23 +189,50 @@ export function findNearestOccurrence(
 interface RuleMatch {
   rule: MovementRule
   score: number
+  occurrence?: Occurrence
 }
 
-export function matchRule(draft: MovementDraft, rules: readonly MovementRule[]): RuleMatch | null {
+export function matchRule(
+  draft: MovementDraft,
+  rules: readonly MovementRule[],
+  context?: ResolveContext,
+): RuleMatch | null {
   if (!draft.title) return null
   const draftWords = new Set(normalizeWords(draft.title))
   const draftCategoryText = draft.category ? normalizeText(draft.category).text : undefined
   let best: RuleMatch | null = null
 
-  for (const rule of rules) {
+  for (let rule of rules) {
     if (!rule.active || rule.kind !== draft.kind) continue
-    // A different explicit amount is a new movement, not the scheduled bill.
-    // Without an amount, the title match is enough to offer "mark as paid".
-    if (draft.amount !== undefined && draft.amount !== rule.amount) continue
     const ruleTitle = normalizedRuleTitle(rule)
     const overlap = titleOverlapWords(draftWords, ruleTitle.words)
     if (overlap < RULE_MATCH_THRESHOLD) continue
-
+    let occurrence: Occurrence | undefined
+    if (context) {
+      const { state, todayISO } = context
+      const found = findNearestOccurrence(rule, state, todayISO)
+      if (!found) continue
+      occurrence = found
+      const snapshot = state.paidOccurrenceSnapshots?.[found.key]
+      const exception = state.exceptions[found.key]
+      const source = vehiclePaymentSource(state, found.key, rule.amount)
+      if (snapshot || exception || source) {
+        const remaining = summarizeOccurrencePayments(state, found.key).remainingAmount
+        rule = {
+          ...rule,
+          title: snapshot?.title ?? exception?.overrideTitle ?? rule.title,
+          amount:
+            remaining === undefined
+              ? (exception?.overrideAmount ?? rule.amount)
+              : Math.abs(remaining),
+          pocketId: snapshot?.pocketId ?? source?.pocketId ?? rule.pocketId,
+          category: snapshot?.category ?? rule.category,
+        }
+      }
+    }
+    // A different explicit amount is a new movement, not the scheduled bill.
+    // Without an amount, the title match is enough to offer "mark as paid".
+    if (draft.amount !== undefined && draft.amount !== rule.amount) continue
     let score = overlap * 0.65
     if (draft.amount !== undefined && draft.amount === rule.amount) score += 0.25
     if (
@@ -209,19 +244,37 @@ export function matchRule(draft: MovementDraft, rules: readonly MovementRule[]):
     }
 
     if (score >= RULE_MATCH_THRESHOLD && (!best || score > best.score)) {
-      best = { rule, score }
+      best = { rule, score, occurrence }
     }
   }
 
   return best
 }
 
-function inferCategoryFromHistory(draft: MovementDraft, state: FinancialState): string | undefined {
+function inferCategoryFromHistory(
+  draft: MovementDraft,
+  state: FinancialState,
+  exactOnly = false,
+): string | undefined {
   if (draft.category) return undefined
   const title = draft.title?.trim()
   if (!title) return undefined
 
   const titleText = normalizeText(title).text
+  if (exactOnly) {
+    const categories = new Set(
+      state.rules
+        .filter(
+          (rule) =>
+            rule.active &&
+            rule.kind === draft.kind &&
+            rule.category &&
+            normalizedRuleTitle(rule).text === titleText,
+        )
+        .map((rule) => rule.category),
+    )
+    return categories.size === 1 ? categories.values().next().value : undefined
+  }
   const exact = state.rules.find(
     (rule) => rule.active && rule.category && normalizedRuleTitle(rule).text === titleText,
   )
@@ -263,7 +316,13 @@ function findDuplicate(draft: MovementDraft, state: FinancialState): MovementRul
   return state.rules.find((rule) => {
     if (!rule.active || rule.kind !== draft.kind || rule.amount !== draft.amount) return false
     const ruleTitle = normalizedRuleTitle(rule)
-    if (rule.startDateISO === draft.startDateISO && ruleTitle.text === titleText) return true
+    if (
+      rule.startDateISO === draft.startDateISO &&
+      ruleTitle.text === titleText &&
+      rule.pocketId === draft.pocketId &&
+      !state.paidOccurrenceKeys[`${rule.id}:${rule.startDateISO}`]
+    )
+      return true
     if (draft.frequency === 'once' || rule.frequency === 'once') return false
     return (
       ruleTitle.text === titleText ||
@@ -305,10 +364,30 @@ function markPaidCandidate(
 ): MarkPaidCandidate {
   const dateLabel =
     occurrence.dateISO === todayISO ? 'hoy' : formatSpanishDate(occurrence.dateISO, 'short')
+  const draft = draftFromRule(match.rule)
+  if (base.draft.provenance.startDate === 'explicit' && base.draft.startDateISO) {
+    draft.startDateISO = base.draft.startDateISO
+    draft.provenance.startDate = 'explicit'
+  }
+  if (base.draft.provenance.pocket === 'explicit') {
+    draft.pocketId = base.draft.pocketId
+    draft.provenance.pocket = 'explicit'
+  }
+  // A category alias in the bill's own name is not a request to recategorize it.
+  if (
+    base.draft.provenance.category === 'explicit' &&
+    base.draft.category &&
+    !findCategories(normalizeText(match.rule.title).text).some(
+      (item) => item.category === base.draft.category,
+    )
+  ) {
+    draft.category = base.draft.category
+    draft.provenance.category = 'explicit'
+  }
   return {
     id: `${base.id}-paid`,
     intent: 'mark_paid',
-    draft: draftFromRule(match.rule),
+    draft,
     label: `Marcar pagado · ${match.rule.title} · ${formatCOP(match.rule.amount)} · ${dateLabel}`,
     // A base draft already below the execution threshold (e.g. capped by a
     // doubt marker in parse.ts) must never be promoted above it.
@@ -336,14 +415,44 @@ export function resolveCandidates(
   const resolved: ChatCandidate[] = []
 
   for (const candidate of candidates) {
-    const inferredCategory = inferCategoryFromHistory(candidate.draft, context.state)
-    const draft: MovementDraft = inferredCategory
-      ? {
-          ...candidate.draft,
-          category: inferredCategory,
-          provenance: { ...candidate.draft.provenance, category: 'history' },
-        }
-      : candidate.draft
+    const input = candidate.draft
+    const ordinary =
+      input.kind === 'expense' &&
+      input.frequency === 'once' &&
+      (!input.startDateISO || input.startDateISO <= context.todayISO)
+    const hint =
+      ordinary && input.title
+        ? captureHistory(context.state, context.todayISO).match(input.title)
+        : undefined
+    let inferredCategory: string | undefined
+    if (!input.category && input.provenance.category !== 'explicit') {
+      inferredCategory = hint
+        ? hint.category
+        : inferCategoryFromHistory(input, context.state, ordinary)
+    }
+    const recordedFor = (pocketId: string) =>
+      input.amount && input.startDateISO && input.frequency === 'once'
+        ? alreadyRecorded(
+            context.state,
+            { kind: input.kind, amount: input.amount, title: input.title ?? '', pocketId },
+            input.startDateISO,
+          )
+        : undefined
+    const original = recordedFor(input.pocketId)
+    const pocketId = !original && input.provenance.pocket === 'default' ? hint?.pocketId : undefined
+    const draft: MovementDraft =
+      inferredCategory || pocketId
+        ? {
+            ...candidate.draft,
+            category: inferredCategory ?? input.category,
+            pocketId: pocketId ?? input.pocketId,
+            provenance: {
+              ...input.provenance,
+              ...(inferredCategory ? { category: 'history' as const } : {}),
+              ...(pocketId ? { pocket: 'history' as const } : {}),
+            },
+          }
+        : candidate.draft
 
     // Promoting "mark as paid" needs a payment verb (explicit kind) or an
     // explicit amount: a bare noun ("arriendo") is a draft/query, not proof
@@ -367,29 +476,35 @@ export function resolveCandidates(
       !explicitFutureDate &&
       context.isQuestion !== true
 
-    const match = canPromote ? matchRule(draft, context.state.rules) : null
+    const recorded = pocketId && pocketId !== input.pocketId ? recordedFor(pocketId) : original
+    const match =
+      canPromote && !recorded && !draft.ambiguousAmount
+        ? matchRule(draft, context.state.rules, context)
+        : null
     if (match) {
-      const occurrence = findNearestOccurrence(match.rule, context.state, context.todayISO)
+      const occurrence = match.occurrence
       // An explicit date before the occurrence it would pay ("arriendo el 15
       // de noviembre" vs the December occurrence) is a different payment, not
       // proof this occurrence was settled. Past relative dates on/after the
       // occurrence ("pagué el arriendo ayer") still promote.
       const explicitBeforeOccurrence =
-        explicitDate !== undefined && occurrence !== null && explicitDate < occurrence.dateISO
+        explicitDate !== undefined && occurrence !== undefined && explicitDate < occurrence.dateISO
       if (occurrence && !explicitBeforeOccurrence) {
         resolved.push(markPaidCandidate(candidate, match, occurrence, context.todayISO))
       }
     }
 
     const duplicate = findDuplicate(draft, context.state)
-    const margin = duplicate ? 0.15 : 0
-    const duplicateWarning = duplicate
-      ? duplicate.frequency !== 'once' &&
-        draft.frequency !== 'once' &&
-        duplicate.startDateISO !== draft.startDateISO
-        ? `Ya existe una regla recurrente «${duplicate.title}» con ese monto.`
-        : `Ya existe «${duplicate.title}» con ese monto y fecha.`
-      : undefined
+    const margin = duplicate || recorded ? 0.15 : 0
+    const duplicateWarning = recorded
+      ? `Ya existe «${recorded.title}» con ese monto y fecha.`
+      : duplicate
+        ? duplicate.frequency !== 'once' &&
+          draft.frequency !== 'once' &&
+          duplicate.startDateISO !== draft.startDateISO
+          ? `Ya existe una regla recurrente «${duplicate.title}» con ese monto.`
+          : `Ya existe «${duplicate.title}» con ese monto y fecha.`
+        : undefined
     const warnings = [candidate.warning, duplicateWarning].filter((item): item is string =>
       Boolean(item),
     )
@@ -397,6 +512,7 @@ export function resolveCandidates(
       ...candidate,
       draft,
       score: Math.max(0, candidate.score - margin),
+      ...(recorded ? { duplicateEntryId: recorded.id } : {}),
       ...(warnings.length > 0 ? { warning: warnings.join(' ') } : {}),
     })
   }

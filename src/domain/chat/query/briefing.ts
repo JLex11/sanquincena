@@ -1,8 +1,7 @@
-import { buildClosingSummary } from '../../closing'
 import { buildCommitments, type Commitment, committedOutflows } from '../../commitments'
 import { buildDebtPlan } from '../../debtPlan'
 import { daysBetweenISO, formatCOP, formatSpanishDate } from '../../format'
-import { type ResolvedPayCycle, resolvePayCycle } from '../../payCycle'
+import { payCycleCopy, payPeriods, type ResolvedPayCycle, resolvePayCycle } from '../../payCycle'
 import {
   computeSafeToSpend,
   dailyAllowance as dailyAmount,
@@ -10,6 +9,7 @@ import {
 } from '../../safeToSpend'
 import type { FinancialState, ProjectionResult } from '../../types'
 import { buildQueryLedger } from './ledger'
+import { parseQueryPeriod } from './period'
 import type { ChatAnswer, QuerySpec, WhatIfMode } from './types'
 
 /**
@@ -75,22 +75,6 @@ export function availabilityPeriod(safe: SafeToSpendResult) {
   return `Hasta el ${formatSpanishDate(safe.nextPaydayISO, 'short')}`
 }
 
-/** Pending outflows that land on or before the next payday (the cutoff). */
-function pendingBeforeCutoff(
-  state: FinancialState,
-  ctx: CycleContext,
-  todayISO: string,
-): Commitment[] {
-  const goalPocketIds = new Set(
-    (state.goals ?? []).filter((goal) => goal.status === 'active').map((goal) => goal.pocketId),
-  )
-  return committedOutflows(ctx.commitments, {
-    todayISO,
-    untilISO: ctx.cycle.nextPaydayISO,
-    excludedPocketIds: goalPocketIds,
-  })
-}
-
 /**
  * «Cómo voy esta quincena»: available money from computeSafeToSpend, the
  * per-day pace until the next payday, pending commitments before the cutoff
@@ -101,11 +85,22 @@ export function buildBriefingAnswer(
   todayISO: string,
   projection: ProjectionResult,
   payCycleDays?: readonly number[],
+  calendarMonth = false,
 ): ChatAnswer {
   const ctx = cycleContext(state, todayISO, projection, payCycleDays)
-  const pending = pendingBeforeCutoff(state, ctx, todayISO)
-  const pendingTotal = pending.reduce((sum, item) => sum + finiteOrZero(item.amount), 0)
-  const start = ctx.cycle.previousPaydayISO
+  const pending = committedOutflows(ctx.commitments, {
+    todayISO,
+    untilISO: ctx.cycle.nextPaydayISO,
+  })
+  const pendingTotal = roundCop(ctx.safe.committed)
+  const periods = payPeriods(ctx.cycle, todayISO)
+  const fallback = periods.current
+    ? undefined
+    : parseQueryPeriod('esta quincena', todayISO, 'future')
+  const start = calendarMonth
+    ? todayISO.slice(0, 7) + '-01'
+    : (periods.current?.startISO ?? fallback?.startISO ?? todayISO)
+  const end = periods.currentEndISO ?? fallback?.endISO ?? todayISO
   const paid = buildQueryLedger(state, start, todayISO, 'paid', todayISO)
   const spent = roundCop(
     paid.entries.reduce((total, entry) => {
@@ -115,40 +110,42 @@ export function buildBriefingAnswer(
   )
   // Estimate a uniform daily pace from free funds, excluding earmarked commitments.
   const elapsed = Math.max(1, daysBetweenISO(start, todayISO) + 1)
-  const cycleDays = Math.max(elapsed, daysBetweenISO(start, ctx.cycle.nextPaydayISO))
-  const expected = roundCop((Math.max(0, spent + ctx.safe.available) * elapsed) / cycleDays)
-
-  let closingNote: string | undefined
-  try {
-    closingNote = buildClosingSummary(state, ctx.cycle, ctx.events, todayISO, ctx.commitments)
-      ?.notes[0]
-  } catch {
-    closingNote = undefined
-  }
+  const cycleDays = Math.max(elapsed, daysBetweenISO(start, end) + 1)
+  // Cash available until payday cannot establish a full-month spending pace.
+  const expected = calendarMonth
+    ? 0
+    : roundCop((Math.max(0, spent + ctx.safe.available) * elapsed) / cycleDays)
 
   const statusWord =
     ctx.safe.status === 'ok' ? 'Vas bien' : ctx.safe.status === 'tight' ? 'Vas justo' : 'Vas corto'
+  const cycleLabel = calendarMonth
+    ? 'este mes'
+    : periods.current && payCycleCopy(ctx.cycle).noun !== 'quincena'
+      ? 'este ciclo'
+      : 'esta quincena'
   const captionParts = [
-    `${statusWord} esta quincena.`,
+    `${statusWord} ${cycleLabel}.`,
     pending.length > 0
-      ? `Tienes ${pending.length} compromiso${pending.length === 1 ? '' : 's'} pendiente${pending.length === 1 ? '' : 's'} por ${formatCOP(roundCop(pendingTotal))} antes del corte.`
+      ? `Tienes ${pending.length} compromiso${pending.length === 1 ? '' : 's'} pendiente${pending.length === 1 ? '' : 's'} por ${formatCOP(pendingTotal)} antes del corte.`
       : 'Sin compromisos pendientes antes del corte.',
-    closingNote,
   ].filter((part): part is string => typeof part === 'string' && part.length > 0)
 
   return {
     kind: 'metric',
-    title: 'Cómo vas esta quincena',
-    overline: 'Resumen de quincena',
+    title: `Cómo vas ${cycleLabel}`,
+    overline: calendarMonth
+      ? 'Resumen del mes'
+      : cycleLabel === 'este ciclo'
+        ? 'Resumen del ciclo'
+        : 'Resumen de quincena',
     amount: roundCop(ctx.safe.available),
     detail: {
       kind: 'briefing',
       spent,
       expected,
       pendingCount: pending.length,
-      pendingTotal: roundCop(pendingTotal),
+      pendingTotal,
       status: statusWord,
-      ...(closingNote ? { closingNote } : {}),
     },
     caption: captionParts.join(' '),
     secondary: dailyAllowance(ctx.safe),
@@ -233,7 +230,9 @@ export function buildWhatIfAnswer(
         `Si pagas ${formatCOP(amount)} extra a ${target.name}, ${monthsText}${monthsSaved}` +
         (interestSaved > 0 ? ` y ahorrarías ${formatCOP(interestSaved)} en intereses` : '') +
         `.` +
-        ` Te quedarían ${formatCOP(remaining)} libres.`
+        (remaining < 0
+          ? ` Te faltarían ${formatCOP(-remaining)}.`
+          : ` Te quedarían ${formatCOP(remaining)} libres.`)
       return {
         kind: 'metric',
         title: 'Si pagas eso a tu deuda',
@@ -242,7 +241,10 @@ export function buildWhatIfAnswer(
         detail: {
           kind: 'simulation',
           scenario: `Si pagas ${formatCOP(amount)} extra a ${target.name}`,
-          explanation: `Disponible después del pago${monthsSaved}.`,
+          explanation:
+            remaining < 0
+              ? `Te faltarían ${formatCOP(-remaining)} después del pago.`
+              : `Disponible después del pago${monthsSaved}.`,
         },
         caption,
         secondary: {
@@ -260,16 +262,11 @@ export function buildWhatIfAnswer(
   const remaining = roundCop(ctx.safe.available) + signed
   const categorySuffix =
     mode === 'expense' && spec.category ? ` en ${spec.category.toLowerCase()}` : ''
-  let caption: string
-  if (mode === 'income') {
-    caption = `Si recibes ${formatCOP(amount)}, te quedarían ${formatCOP(remaining)} libres.`
-  } else if (remaining >= 0) {
-    caption = `Si gastas ${formatCOP(amount)}${categorySuffix}, te quedarían ${formatCOP(remaining)} libres.`
-  } else {
-    caption =
-      `Si gastas ${formatCOP(amount)}${categorySuffix}, no te alcanza: ` +
-      `te faltarían ${formatCOP(-remaining)} y te quedarían ${formatCOP(remaining)} libres.`
-  }
+  const scenario = `Si ${mode === 'income' ? 'recibes' : 'gastas'} ${formatCOP(amount)}${categorySuffix}`
+  const caption =
+    remaining < 0
+      ? `${scenario}, te faltarían ${formatCOP(-remaining)}.`
+      : `${scenario}, te quedarían ${formatCOP(remaining)} libres.`
 
   return {
     kind: 'metric',
@@ -278,7 +275,7 @@ export function buildWhatIfAnswer(
     amount: remaining,
     detail: {
       kind: 'simulation',
-      scenario: `Si ${mode === 'income' ? 'recibes' : 'gastas'} ${formatCOP(amount)}${categorySuffix}`,
+      scenario,
       explanation:
         remaining < 0
           ? `Te faltarían ${formatCOP(-remaining)} para cubrir tus compromisos.`

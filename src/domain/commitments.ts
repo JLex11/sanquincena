@@ -117,10 +117,9 @@ export function committedOutflows(
   options: {
     todayISO: string
     untilISO: string
-    excludedPocketIds?: ReadonlySet<string>
   },
 ): Commitment[] {
-  const { todayISO, untilISO, excludedPocketIds } = options
+  const { todayISO, untilISO } = options
   return commitments.filter((commitment) => {
     if (commitment.direction !== 'out') return false
     if (commitment.status !== 'pending' && commitment.status !== 'overdue') return false
@@ -128,7 +127,6 @@ export function committedOutflows(
     if (commitment.source === 'card_purchase') return false
     if (commitment.source === 'scenario') return false
     if (commitment.source === 'yield') return false
-    if (excludedPocketIds?.has(commitment.pocketId) === true) return false
     return true
   })
 }

@@ -1,6 +1,6 @@
 import { daysBetweenISO } from './format'
-import { appendLedgerEntry, findOpenOccurrencePayment } from './ledger'
-import { applyPocketDeltas } from './pockets'
+import { appendLedgerEntry, findOpenOccurrencePayment, refundTotals } from './ledger'
+import { applyPocketDeltas, getPocket } from './pockets'
 import type {
   FinancialState,
   OccurrencePartialPayment,
@@ -102,7 +102,29 @@ export function summarizeOccurrencePayments(
   }
 }
 
+/** Bind a single expense to its actual source without editing the schedule. */
+export function expensePaymentEvent(
+  state: FinancialState,
+  event: TimelineEvent,
+  pocketId: PocketId,
+) {
+  const pocket = getPocket(state, pocketId)
+  const frozen = state.paidOccurrenceSnapshots?.[event.key]?.pocketId
+  if (
+    !pocket ||
+    pocket.archived ||
+    event.kind !== 'expense' ||
+    event.source !== 'rule' ||
+    (frozen !== undefined && frozen !== pocketId) ||
+    state.goals?.some((goal) => goal.status === 'active' && goal.vehicleRuleId === event.ruleId)
+  )
+    return undefined
+  return { ...event, pocketId }
+}
+
 export interface OccurrencePartialPaymentInput {
+  /** The first installment fixes the source for this occurrence only. */
+  paymentPocketId?: PocketId
   /** Unsigned COP amount of this installment. */
   amount: number
   dateISO: string
@@ -168,7 +190,11 @@ export function registerOccurrencePartialPayment(
   const existingPartials = occurrencePartialPayments(state, key)
   const snapshot = state.paidOccurrenceSnapshots?.[key]
   const kind = snapshot?.kind ?? (event.kind === 'income' ? 'income' : 'expense')
-  const pocketId = snapshot?.pocketId ?? event.pocketId
+  const pocketId =
+    input.paymentPocketId !== undefined && input.affectBalance !== false
+      ? expensePaymentEvent(state, event, input.paymentPocketId)?.pocketId
+      : (snapshot?.pocketId ?? event.pocketId)
+  if (pocketId === undefined) return { ok: false, error: 'Revisa el bolsillo de este pago.' }
   const expectedSigned =
     snapshot?.expectedAmount ?? event.expectedAmount ?? snapshot?.amount ?? event.amount
   if (!Number.isFinite(expectedSigned) || expectedSigned === 0) {
@@ -292,6 +318,8 @@ export function reverseLastOccurrencePartialPayment(
   const cashSigned = last.cashAffected ? signedLast : 0
   const remainingPartials = partials.slice(0, -1)
   const open = findOpenOccurrencePayment(state, key)
+  if (open && refundTotals(state).has(open.id))
+    return { ok: false, error: 'Deshaz primero la devolución de este pago.' }
 
   const paidOccurrenceKeys = { ...state.paidOccurrenceKeys }
   delete paidOccurrenceKeys[key]
@@ -345,7 +373,7 @@ export function reverseLastOccurrencePartialPayment(
     ok: true,
     state: appendLedgerEntry(next, {
       kind: 'rule_payment_reversal',
-      effectiveDateISO: todayISO,
+      effectiveDateISO: open?.effectiveDateISO ?? last.dateISO,
       recordedDateISO: todayISO,
       amount: -signedLast,
       pocketDeltas: deltas,
@@ -380,6 +408,12 @@ export function setOccurrencePaid(
 ): FinancialState {
   const wasPaid = state.paidOccurrenceKeys[key] === true
   if (paid === wasPaid) return state
+  if (
+    !paid &&
+    refundTotals(state).size &&
+    state.ledger?.some((e) => e.occurrenceKey === key && refundTotals(state).has(e.id))
+  )
+    return state
 
   const partials = occurrencePartialPayments(state, key)
   if (partials.length > 0) {
@@ -457,7 +491,7 @@ export function setOccurrencePaid(
       }
       return appendLedgerEntry(next, {
         kind: 'rule_payment_reversal',
-        effectiveDateISO: todayISO,
+        effectiveDateISO: reversal?.effectiveDateISO ?? snapshot?.paidAtISO ?? todayISO,
         recordedDateISO,
         amount: snapshot ? -snapshot.amount : -adjustment,
         pocketDeltas: deltas,

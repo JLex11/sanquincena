@@ -215,10 +215,17 @@ describe('parseQuerySpec: periods and horizons', () => {
   })
 
   test('projection extends an "este mes" period to the month end', () => {
-    const period = spec('cómo voy este mes').period
+    const period = spec('cómo termino este mes').period
     expect(period).toBeDefined()
     expect(period!.id).toBe('this_month')
     expect(period!.endISO > TODAY).toBe(true)
+  })
+
+  test('a monthly briefing counts spending only through today', () => {
+    expect(spec('cómo voy este mes')).toMatchObject({
+      kind: 'briefing',
+      period: { id: 'this_month', endISO: TODAY },
+    })
   })
 
   test('debts have no period', () => {

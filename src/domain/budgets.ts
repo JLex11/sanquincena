@@ -1,7 +1,7 @@
 import { EXPENSE_CATEGORIES, expenseCategory } from './expenseCategory'
 import { daysInMonth } from './format'
-import { ledgerEntriesOverlappingRange, reversedLedgerIds } from './ledger'
-import type { Budget, FinancialState, LedgerEntryKind } from './types'
+import { economicEntriesOverlappingRange, isEconomicMovement, reversedLedgerIds } from './ledger'
+import type { Budget, FinancialState } from './types'
 
 export interface BudgetProgress {
   category: string
@@ -22,13 +22,6 @@ export interface BudgetOverview {
   /** Spent in categories without a budget, largest first. */
   unbudgeted: { category: string; amount: number }[]
 }
-
-const IGNORED_KINDS: ReadonlySet<LedgerEntryKind> = new Set([
-  'opening_balance',
-  'balance_adjustment',
-  'pocket_transfer',
-  'yield_accrual',
-])
 
 /** Drops invalid entries, dedupes by category and caps the list. */
 export function sanitizeBudgets(raw: unknown): Budget[] | undefined {
@@ -83,9 +76,8 @@ function expenseTotals(state: FinancialState, startISO: string, endISO: string) 
   const totals = new Map<string, number>()
   const reversed = reversedLedgerIds(state)
 
-  for (const entry of ledgerEntriesOverlappingRange(state, startISO, endISO)) {
-    if (!entry.cashAffected) continue
-    if (IGNORED_KINDS.has(entry.kind)) continue
+  for (const entry of economicEntriesOverlappingRange(state, startISO, endISO)) {
+    if (!isEconomicMovement(entry)) continue
     if (reversed.has(entry.id)) continue
     // Linked reversals already cancel the original, even across months.
     // Legacy unlinked expense refunds reduce the period in which they occurred.

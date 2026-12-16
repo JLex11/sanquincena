@@ -5,7 +5,7 @@ import { resolvePayCycle } from '../../../domain/payCycle'
 import { projectCashFlow } from '../../../domain/projection'
 import { buildRuleOccurrenceEvent } from '../../../domain/ruleOccurrence'
 import { computeSafeToSpend } from '../../../domain/safeToSpend'
-import { alreadyRecorded, recordedMovement } from '../recordedMovement'
+import { alreadyRecorded, captureDefaults, recordedMovement } from '../recordedMovement'
 
 describe('Registro cotidiano', () => {
   test('el almuerzo baja el saldo y no queda pendiente para mañana', () => {
@@ -26,6 +26,9 @@ describe('Registro cotidiano', () => {
       active: true,
     } as const
     initial.rules.push(rule)
+    const hint = { title: 'Almuerzo', pocketId: 'other', category: 'Comida' }
+    const draft = { ...rule, categoryEdited: false, pocketEdited: false }
+    expect(captureDefaults(initial, draft, todayISO, hint).pocketId).toBe('operating')
     const event = buildRuleOccurrenceEvent(rule, todayISO)!
     const state = setOccurrencePaid(
       initial,
@@ -47,6 +50,7 @@ describe('Registro cotidiano', () => {
     expect(safe.committed).toBe(0)
     expect(safe.available).toBe(332_000)
     expect(alreadyRecorded(state, { ...rule, title: '' }, todayISO)?.title).toBe('Almuerzo')
+    expect(captureDefaults(state, draft, todayISO, hint).pocketId).toBe('operating')
     expect(alreadyRecorded(state, { ...rule, title: 'Taxi' }, todayISO)).toBeUndefined()
     expect(alreadyRecorded(state, { ...rule, pocketId: 'other' }, todayISO)).toBeUndefined()
     expect(alreadyRecorded(state, rule, '2026-12-15')).toBeUndefined()
@@ -58,6 +62,36 @@ describe('Registro cotidiano', () => {
       ),
     ).toBeUndefined()
     expect(events.find((item) => item.key === event.key)?.paid).toBe(true)
+  })
+
+  test('el historial solo completa campos sin editar y se retira al cambiar de comercio', () => {
+    const dateISO = '2026-12-14'
+    const state = createEmptyFinancialState(dateISO)
+    const input = {
+      title: 'Café Norte',
+      kind: 'expense' as const,
+      amount: 8_000,
+      category: '',
+      pocketId: 'operating',
+      categoryEdited: false,
+      pocketEdited: false,
+    }
+    const hint = { title: input.title, category: 'Comida', pocketId: 'nequi' }
+    expect(captureDefaults(state, input, dateISO, hint)).toEqual({
+      category: 'Comida',
+      pocketId: 'nequi',
+    })
+    expect(captureDefaults(state, { ...input, title: 'Otro' }, dateISO)).toEqual({
+      category: '',
+      pocketId: 'operating',
+    })
+    expect(captureDefaults(state, { ...input, categoryEdited: true }, dateISO, hint)).toEqual({
+      category: '',
+      pocketId: 'nequi',
+    })
+    expect(
+      captureDefaults(state, { ...input, category: 'Ocio', pocketEdited: true }, dateISO, hint),
+    ).toEqual({ category: 'Ocio', pocketId: 'operating' })
   })
 
   test('Gasté y Recibí se registran como realizados sin exigir nombre', () => {

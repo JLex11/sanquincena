@@ -146,8 +146,9 @@ const SUBTLE_CONTENT_ZOOM = 0.96
 const UNMOUNT_GRACE_MS = 30
 // Rows and section labels start deeper than the panel edge: the panel spans
 // the full width, so a deeper inset brings the icon column and labels inside
-// a right-handed thumb's reach while the outer strip stays free for the
-// tap-to-close area. Keep the row inset and the section labels aligned.
+// a right-handed thumb's reach. Rows stretch to the panel edges with the same
+// inset on the trailing side so the whole line is tappable; tap-to-close stays
+// on the panel's empty areas. Keep the row inset and the section labels aligned.
 const SIDEBAR_ROW_INSET = spacingScale.xl + spacingScale.md
 const SIDEBAR_ROW_HEIGHT = 48
 const SIDEBAR_ROW_GAP = spacingScale.sm
@@ -393,8 +394,8 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
       backdropAnimatorRef.current.startAnimation()
     }
   }, [stopSurfaceAnimators])
-  // Tap on the panel's free area (below the rows) closes the sidebar;
-  // row taps still navigate via their own recognizers.
+  // Tap on the panel's empty areas (above the summary, below the rows)
+  // closes the sidebar; row taps still navigate via their own recognizers.
   useEffect(() => {
     tapClose.onTap = () => {
       // A finger lifting after a drag reads as a tap to this recognizer;
@@ -1431,7 +1432,7 @@ function SidebarPendingRow({
       gestureRecognizers={gestureRecognizers}
       isUserInteractionEnabled
       layout={{
-        alignSelf: permanent ? 'stretch' : 'flex-start',
+        alignSelf: 'stretch',
         flexDirection: 'row',
         alignItems: 'center',
         gap: spacing.lg,
@@ -1499,21 +1500,15 @@ function SidebarRow({ destination, count = 0, onPress, permanent = false }: Side
       gestureRecognizers={gestureRecognizers}
       isUserInteractionEnabled
       layout={{
-        // Give counted labels a bounded text column and keep the outer strip free to close.
-        alignSelf: permanent || count > 0 ? 'stretch' : 'flex-start',
-        marginRight: !permanent && count > 0 ? SIDEBAR_ROW_INSET : 0,
+        // Full-width rows so the whole line is tappable; the profile pill
+        // keeps its intrinsic width. The inset keeps icons/labels aligned.
+        alignSelf: isProfile && !permanent ? 'flex-start' : 'stretch',
         flexDirection: 'row',
         alignItems: 'center',
         gap: isProfile && !permanent ? spacing.sm : spacing.lg,
         minHeight: permanent ? 44 : SIDEBAR_ROW_HEIGHT,
         paddingLeft: permanent || isProfile ? spacing.lg : SIDEBAR_ROW_INSET,
-        paddingRight: permanent
-          ? spacing.lg
-          : count > 0
-            ? 0
-            : isProfile
-              ? spacing.lg
-              : SIDEBAR_ROW_INSET,
+        paddingRight: permanent || isProfile ? spacing.lg : SIDEBAR_ROW_INSET,
         paddingVertical: spacing.sm,
       }}
       style={

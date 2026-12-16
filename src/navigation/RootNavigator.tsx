@@ -333,6 +333,11 @@ function HoyStack() {
         options={{ ...sheetOptions, presentation: 'modal' }}
       />
       <Hoy.Screen
+        name="TransferirBolsillosSheet"
+        component={TransferirBolsillosSheet}
+        options={{ ...sheetOptions, presentation: 'modal' }}
+      />
+      <Hoy.Screen
         name="AjustarSaldoSheet"
         component={AjustarSaldoSheet}
         options={{ ...sheetOptions, presentation: 'modal' }}
@@ -462,6 +467,16 @@ function PlataStack() {
       <Plata.Screen
         name="PagoParcialSheet"
         component={PagoParcialSheet}
+        options={{ ...sheetOptions, presentation: 'modal' }}
+      />
+      <Plata.Screen
+        name="AjustarSaldoSheet"
+        component={AjustarSaldoSheet}
+        options={{ ...sheetOptions, presentation: 'modal' }}
+      />
+      <Plata.Screen
+        name="TransferirBolsillosSheet"
+        component={TransferirBolsillosSheet}
         options={{ ...sheetOptions, presentation: 'modal' }}
       />
       <Plata.Screen

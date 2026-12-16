@@ -1,14 +1,16 @@
 import { describe, expect, test } from 'bun:test'
 import { createEmptyFinancialState, exportBackupJson, importBackupJson } from '../backup'
+import { recordedBalances } from '../movementBalance'
 import { updateOccurrenceException } from '../occurrenceException'
 import {
+  expensePaymentEvent,
   type OccurrencePartialPaymentInput,
   registerOccurrencePartialPayment,
   reverseLastOccurrencePartialPayment,
   setOccurrencePaid,
   summarizeOccurrencePayments,
 } from '../occurrencePayment'
-import { pocketBalance } from '../pockets'
+import { pocketBalance, pocketImpact } from '../pockets'
 import { projectCashFlow } from '../projection'
 import { reconcileRealBalanceToday } from '../reconciliation'
 import type { FinancialState, TimelineEvent } from '../types'
@@ -84,6 +86,70 @@ function incomeWithPartial400(): FinancialState {
     PARTIAL_DATE,
   )
 }
+describe('bolsillo del pago de arriendo', () => {
+  function rent() {
+    const state = incomeState()
+    state.rules[0] = {
+      ...state.rules[0]!,
+      kind: 'expense',
+      title: 'Arriendo',
+      id: 'rent',
+      amount: 900000,
+      frequency: 'monthly',
+      dayOfMonth: 10,
+    }
+    setPocketBalance(state, 'operating', -755000)
+    setPocketBalance(state, 'remunerated', 4200000)
+    const key = 'rent:2026-02-10'
+    return { state, key, event: occurrenceEvent(state, key) }
+  }
+
+  test('prevé el saldo del origen y solo advierte al empeorar un saldo negativo', () => {
+    const { state } = rent()
+    expect(pocketImpact(state.pockets[0]!, -900000)).toEqual({
+      before: -755000,
+      after: -1655000,
+      overdrawn: true,
+    })
+    expect(pocketImpact(state.pockets[0]!, 5000).overdrawn).toBe(false)
+    expect(pocketImpact(state.pockets[1]!, -4200000).overdrawn).toBe(false)
+  })
+
+  test('pagar desde otra cuenta conserva la siguiente cuota, el historial y el reverso tras restaurar', () => {
+    const { state, key, event } = rent()
+    const source = expensePaymentEvent(state, event, 'remunerated')!
+    const paid = setOccurrencePaid(state, key, true, source)
+    expect(setOccurrencePaid(paid, key, true, source)).toBe(paid)
+    expect(pocketBalance(paid, 'operating')).toBe(-755000)
+    expect(pocketBalance(paid, 'remunerated')).toBe(3300000)
+    expect(recordedBalances(paid, 'remunerated').get(key)).toBe(3300000)
+    expect(occurrenceEvent(paid, key).pocketId).toBe('remunerated')
+    expect(occurrenceEvent(paid, 'rent:2026-03-10').pocketId).toBe('operating')
+    const restored = importBackupJson(exportBackupJson(paid))
+    if (!restored.ok) throw Error(restored.error)
+    const reversed = setOccurrencePaid(restored.state, key, false, event)
+    expect(pocketBalance(reversed, 'remunerated')).toBe(4200000)
+    expect(pocketBalance(reversed, 'operating')).toBe(-755000)
+  })
+
+  test('el primer abono fija la cuenta y el resto solo descuenta el faltante', () => {
+    const { state, key, event } = rent()
+    const input = { paymentPocketId: 'remunerated', amount: 100000, dateISO: SCHEDULED_DATE }
+    const partial = mustRegisterPartial(state, key, event, input)
+    expect(
+      registerOccurrencePartialPayment(partial, key, event, {
+        ...input,
+        paymentPocketId: 'operating',
+      }).ok,
+    ).toBe(false)
+    const paid = setOccurrencePaid(partial, key, true, event)
+    expect(pocketBalance(paid, 'remunerated')).toBe(3300000)
+    expect(pocketBalance(setOccurrencePaid(paid, key, false), 'remunerated')).toBe(4200000)
+    state.pockets[1]!.archived = true
+    expect(expensePaymentEvent(state, event, 'remunerated')).toBeUndefined()
+    expect(registerOccurrencePartialPayment(state, key, event, input).ok).toBe(false)
+  })
+})
 
 function incomeCompletedViaPartials(): FinancialState {
   const state = incomeState()
@@ -501,7 +567,7 @@ describe('occurrence partial payments', () => {
     // an incomplete snapshot: a completed occurrence without the field must
     // import cleanly (old-format paid snapshot).
     const legacy = JSON.parse(exportBackupJson(paid)) as {
-      state: Record<string, any>
+      state: FinancialState
     }
     delete legacy.state.paidOccurrencePartials
     legacy.state.paidOccurrenceKeys[INCOME_KEY] = true

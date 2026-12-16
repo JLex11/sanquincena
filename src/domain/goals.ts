@@ -1,5 +1,6 @@
 import { daysBetweenISO, formatCOP } from './format'
 import type { ResolvedPayCycle } from './payCycle'
+import { goalFunding } from './pockets'
 import type { Goal, LedgerEntry, Pocket } from './types'
 import { savingsSchedule } from './vehicleSavings'
 
@@ -45,8 +46,8 @@ export function goalContributionPlan(
 }
 
 /**
- * Progress is the linked pocket balance, not a parallel counter: contributions
- * are normal transfers and deleting a goal never deletes the saved money.
+ * Only positive balances are savings. An overdraft already reduces the real
+ * balance and stays visible in the linked pocket.
  */
 export function buildGoalProgress(
   goals: readonly Goal[],
@@ -61,12 +62,9 @@ export function buildGoalProgress(
     .filter((goal) => goal.status === 'active')
     .map((goal) => {
       const pocket = pocketById.get(goal.pocketId)
-      const balance = pocket?.archived === true ? 0 : (pocket?.balance ?? 0)
-      const saved = goal.vehicleRuleId ? Math.max(0, Math.floor(balance)) : balance
       let vehicleAdvice: string | undefined
       const target = Math.max(0, goal.targetAmount)
-      const remaining = Math.max(0, target - saved)
-      const progress = target > 0 ? Math.min(1, Math.max(0, saved / target)) : 0
+      const { saved, remaining, progress } = goalFunding(pocket, target, !!goal.vehicleRuleId)
 
       let requiredPerPayday: number | null = null
       let paydaysRemaining: number | null = null

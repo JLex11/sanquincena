@@ -294,8 +294,8 @@ describe('buildHomeWidgetSnapshot', () => {
       }),
     )
     expect(snapshot.nextPayments).toEqual([
+      { amountText: '$900K', detailText: 'Meta · Mañana' },
       { amountText: '$120K', detailText: 'Luz · 10 Dic' },
-      { amountText: '$900K', detailText: 'Arriendo · 18 Dic' },
     ])
   })
 
@@ -320,7 +320,7 @@ describe('buildHomeWidgetSnapshot', () => {
     const points: DailyProjectionPoint[] = []
     for (let day = 11; day <= 20; day += 1) {
       points.push(
-        point(`2026-12-${String(day).padStart(2, '0')}`, day >= 16 ? 2000000 : 1000000, {
+        point(`2026-12-${String(day).padStart(2, '0')}`, day >= 15 ? 2000000 : 1000000, {
           goal: 100000,
         }),
       )
@@ -346,12 +346,55 @@ describe('buildHomeWidgetSnapshot', () => {
       }),
     )
     expect(snapshot.future).toHaveLength(6)
+    expect(snapshot.future.find((day) => day.dateISO === '2026-12-15')?.cycleProgressPct).toBe(0)
+    expect(snapshot.future.find((day) => day.dateISO === '2026-12-15')?.perDayText).toBe('$800.000')
     const afterPayday = snapshot.future.find((day) => day.dateISO === '2026-12-16')
     expect(afterPayday?.paydayText).toBe('Próximo pago: 30 Dic')
     expect(afterPayday?.daysText).toBe('14 días')
     expect(afterPayday?.perDayText).toBe('$110.714')
     expect(afterPayday?.statusLabel).toBe('Proyección')
+    expect(afterPayday?.cycleProgressPct).toBe(7)
     expect(afterPayday?.statusTone).toBe('ok')
+  })
+
+  test('cycle progress restarts on the scheduled date regardless of cash timing', () => {
+    for (const nextPaydayISO of ['2026-12-15', '2026-12-30']) {
+      const snapshot = buildHomeWidgetSnapshot(
+        input({
+          todayISO: '2026-12-15',
+          previousPaydayISO: '2026-11-30',
+          nextPaydayISO,
+          calendarPaydaysISO: ['2026-12-15', '2026-12-30'],
+        }),
+      )
+      expect(snapshot.cycleProgressPct).toBe(0)
+    }
+  })
+
+  test('a goal-funded bill leaves the same shortfall before, on and after its due date', () => {
+    const snapshot = buildHomeWidgetSnapshot(
+      input({
+        points: [
+          point('2026-12-08', 450000, { goal: 100000 }),
+          point('2026-12-09', 450000, { goal: 100000 }),
+          point('2026-12-10', -450000, { goal: -800000 }),
+          point('2026-12-11', -450000, { goal: -800000 }),
+        ],
+        commitments: [
+          commitment({ pocketId: 'goal', dateISO: '2026-12-10', scheduledDateISO: '2026-12-10' }),
+        ],
+        goalPocketIds: ['goal'],
+        floor: 0,
+      }),
+    )
+    expect(snapshot.future).toHaveLength(3)
+    for (const day of snapshot.future) {
+      expect(day.perDayCaption).toBe('Faltante')
+      expect(day.perDayText).toBe('$450.000')
+      expect(day.breakdownLines[0]).toBe('Metas apartadas $0')
+    }
+    expect(snapshot.future[1]?.nextPayments[0]?.detailText).toBe('Arriendo · Hoy')
+    expect(snapshot.future[2]?.nextPayments).toEqual([])
   })
 
   test('hiding amounts drops the chart and masks payments and breakdown', () => {

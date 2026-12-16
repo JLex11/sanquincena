@@ -1,5 +1,6 @@
 import { generateDebtSchedule } from '../../amortization'
 import { buildBudgetOverview } from '../../budgets'
+import { buildCommitments } from '../../commitments'
 import { expenseCategory, UNCATEGORIZED } from '../../expenseCategory'
 import { addDaysISO, daysBetweenISO, daysInMonth, formatCOP, formatSpanishDate } from '../../format'
 import { resolvePayCycle } from '../../payCycle'
@@ -14,7 +15,8 @@ import { buildPayrollInputs } from '../../payroll/resolve'
 import { activePockets } from '../../pockets'
 import { projectCashFlow } from '../../projection'
 import { receivableRemainingAmount } from '../../receivable'
-import { computeSafeToSpend } from '../../safeToSpend'
+import { computeSafeToSpend, pocketAvailability } from '../../safeToSpend'
+import { spendingForecast } from '../../spendingForecast'
 import type { Budget, FinancialState, ProjectionResult } from '../../types'
 import {
   availabilityPeriod,
@@ -25,7 +27,7 @@ import {
 import { comparisonPeriodFor, rangeLabel } from './comparison'
 import { buildGoalAnswer } from './goalAnswer'
 import { buildQueryLedger, timelineEventsInRange } from './ledger'
-import { parseQueryPeriod } from './period'
+import { parseQueryPeriod, withPayPeriods } from './period'
 import { buildToolAnswer } from './toolQuery'
 import { buildInboxAnswer, buildReceiptsAnswer } from './triage'
 import type {
@@ -414,6 +416,20 @@ function movementSuggestions(todayISO: string, period?: QueryPeriod): AnswerClar
   const suggestions: AnswerClarifySuggestion[] = [
     { label: 'Incluir pendientes', patch: { scope: 'all' } },
   ]
+  if (period?.id === 'this_semimonth' || period?.id === 'last_semimonth') {
+    const previous = period.id === 'this_semimonth'
+    const target = safeParsePeriod(
+      previous ? 'quincena anterior' : 'esta quincena',
+      todayISO,
+      'past',
+    )
+    if (target)
+      suggestions.push({
+        label: previous ? 'Período anterior' : 'Período actual',
+        patch: { period: target },
+      })
+    return suggestions
+  }
   if (period?.id === 'last_month') {
     suggestions.push({ label: 'Este mes', patch: { period: monthToDatePeriod(todayISO) } })
     return suggestions
@@ -502,7 +518,12 @@ function scanRegisteredInClosedPeriod(
       omissions.yields += 1
       continue
     }
-    if (event.source === 'card_purchase' || event.source === 'scenario') continue
+    if (
+      event.source === 'card_purchase' ||
+      event.source === 'scenario' ||
+      event.source === 'receivable'
+    )
+      continue
     if (event.skipped || event.paid) continue
     if (event.source === 'debt' && scheduledISO < todayISO) continue
     if (event.historicalAmountUnknown) {
@@ -1116,15 +1137,48 @@ function buildSafeToSpend(
   projection: ProjectionResult,
   payCycleDays?: readonly number[],
   dailySpending?: boolean,
+  pocketId?: string,
 ): ChatAnswer {
   const cycle = resolvePayCycle(state, payCycleDays, todayISO)
+  const commitments = buildCommitments(projection.timelineEvents ?? [], todayISO)
   const safe = computeSafeToSpend({
     state,
+    commitments,
     events: projection.timelineEvents ?? [],
     goals: state.goals ?? [],
     cycle,
     todayISO,
   })
+  if (pocketId !== undefined) {
+    const pocket = activePockets(state).find((p) => p.id === pocketId)
+    const row = pocketAvailability(state, commitments, todayISO, cycle.nextPaydayISO).get(pocketId)
+    if (!row || !pocket)
+      return {
+        kind: 'clarify',
+        title: 'Disponible',
+        body: 'No encontré ese bolsillo activo.',
+        suggestions: [],
+      }
+    const available = Math.min(row.remaining, Math.max(0, safe.available))
+    const daily = dailyAllowance(safe, available)
+    const showDaily = dailySpending && daily !== undefined
+    const rows = [
+      { label: 'Saldo actual', amount: row.balance },
+      { label: 'Pagos pendientes', amount: -row.committed },
+      { label: 'Meta', amount: -row.goalReserved },
+      { label: 'Reserva y faltantes de otras cuentas', amount: available - row.remaining },
+    ].filter((r, i) => i === 0 || r.amount !== 0)
+    return {
+      kind: 'metric',
+      title:
+        available < 0 ? 'Faltante' : showDaily ? 'Puedes gastar al día' : 'Disponible para gastar',
+      overline: pocket.name,
+      amount: showDaily ? daily.amount : available,
+      detail: { kind: 'available', rows },
+      caption: `${pocket.name} · ${availabilityPeriod(safe)}`,
+      filter: { pocketId },
+    }
+  }
   const deductions = [
     { label: 'Metas', amount: -finiteOrZero(safe.goalReserved) },
     { label: 'Reserva', amount: -finiteOrZero(safe.floor) },
@@ -1397,6 +1451,7 @@ function projectionEndISO(period: QueryPeriod, todayISO: string): string {
 
 function buildProjection(
   spec: QuerySpec,
+  state: FinancialState,
   todayISO: string,
   projection: ProjectionResult,
 ): ChatAnswer {
@@ -1409,7 +1464,8 @@ function buildProjection(
     endISO = endOfMonth(todayISO)
   }
 
-  const points = (projection.points ?? []).filter(
+  const forecast = endISO > todayISO ? spendingForecast(state, projection, todayISO) : undefined
+  const points = (forecast?.points ?? projection.points ?? []).filter(
     (point) => point.dateISO >= todayISO && point.dateISO <= endISO && Number.isFinite(point.total),
   )
 
@@ -1426,13 +1482,18 @@ function buildProjection(
 
   const last = points[points.length - 1]!
   const lowest = points.reduce((best, point) => (point.total < best.total ? point : best))
-  const breaches = (projection.floorBreaches ?? []).filter(
-    (breach) => breach.dateISO >= todayISO && breach.dateISO <= endISO,
-  ).length
+  const estimated =
+    forecast &&
+    last.total !== projection.points.find((point) => point.dateISO === last.dateISO)?.total
+  const breaches = forecast
+    ? points.filter((point) => point.belowFloor).length
+    : (projection.floorBreaches ?? []).filter(
+        (breach) => breach.dateISO >= todayISO && breach.dateISO <= endISO,
+      ).length
 
   return {
     kind: 'projection',
-    title: 'Cómo voy',
+    title: estimated ? 'Con gastos habituales' : 'Cómo voy',
     endBalance: finiteOrZero(last.total),
     endDateISO: last.dateISO,
     lowest: { dateISO: lowest.dateISO, total: finiteOrZero(lowest.total) },
@@ -1441,7 +1502,7 @@ function buildProjection(
       total: finiteOrZero(point.total),
     })),
     breaches,
-    caption: `Proyección hasta el ${formatSpanishDate(last.dateISO, 'short')}`,
+    caption: `Proyección hasta el ${formatSpanishDate(last.dateISO, 'short')}${estimated ? ' con gastos habituales' : ''}`,
   }
 }
 
@@ -1805,13 +1866,26 @@ function buildBaseAnswer(
   if (spec.kind === 'events') return buildMovementEvents(spec, state, todayISO, projection)
   if (spec.kind === 'balance') return buildBalance(spec, state)
   if (spec.kind === 'safe_to_spend')
-    return buildSafeToSpend(state, todayISO, projection, payCycleDays, spec.dailySpending)
+    return buildSafeToSpend(
+      state,
+      todayISO,
+      projection,
+      payCycleDays,
+      spec.dailySpending,
+      spec.pocketId,
+    )
   if (spec.kind === 'debts') return buildDebts(state, todayISO, projection)
   if (spec.kind === 'receivables') return buildReceivables(state)
   if (spec.kind === 'yields') return buildYields(spec, state, todayISO)
   if (spec.kind === 'upcoming') return buildUpcoming(spec, state, todayISO, projection)
   if (spec.kind === 'briefing')
-    return buildBriefingAnswer(state, todayISO, projection, payCycleDays)
+    return buildBriefingAnswer(
+      state,
+      todayISO,
+      projection,
+      payCycleDays,
+      spec.period?.id === 'this_month',
+    )
   if (spec.kind === 'what_if')
     return buildWhatIfAnswer(spec, state, todayISO, projection, payCycleDays)
   if (spec.kind === 'tool')
@@ -1830,7 +1904,7 @@ function buildBaseAnswer(
   }
   if (spec.kind === 'payroll') return buildPayroll(state, todayISO)
   if (spec.kind === 'budgets') return buildBudgets(spec, state, todayISO, budgets)
-  return buildProjection(spec, todayISO, projection)
+  return buildProjection(spec, state, todayISO, projection)
 }
 
 interface ComparisonSpecs {
@@ -1927,8 +2001,26 @@ function resolveAnswerOptions(
   return Array.isArray(arg) ? { budgets: arg } : (arg as BuildAnswerOptions)
 }
 
-/** Builds a frozen answer from a query contract. Pure and deterministic. */
+/** Live queries and patches may still contain calendar fallback dates. */
 export function buildAnswer(
+  spec: QuerySpec,
+  state: FinancialState,
+  todayISO: string,
+  projection: ProjectionResult,
+  budgetsOrOptions?: readonly Budget[] | BuildAnswerOptions,
+): ChatAnswer {
+  const options = resolveAnswerOptions(budgetsOrOptions)
+  return buildBoundAnswer(
+    withPayPeriods(spec, state, todayISO, options.payCycleDays),
+    state,
+    todayISO,
+    projection,
+    options,
+  )
+}
+
+/** Rebuilding stored turns must preserve the range selected at the time. */
+export function buildBoundAnswer(
   spec: QuerySpec,
   state: FinancialState,
   todayISO: string,

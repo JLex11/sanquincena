@@ -11,10 +11,21 @@ import { canonical, GOLDEN_FILES, loadRepositoryModules, produceLedgerGoldens } 
  * clean checkout (never from this modified tree).
  */
 describe('caracterización · ledger', () => {
-  test('repo output matches the baseline golden', async () => {
+  test('matches the frozen ledger except for reclassifying returned principal', async () => {
     const modules = await loadRepositoryModules()
     const actual = canonical(produceLedgerGoldens(modules))
-    const golden = readGolden(GOLDEN_FILES.ledger)
+    const golden = readGolden(GOLDEN_FILES.ledger) as Record<
+      'summaryWeek' | 'summary12m',
+      { income: number; net: number; cashIncome: number }
+    >
+    // This frozen fixture has no salary or extra income. Its only incoming
+    // movements are returned principal and reversals. Keep cash and every
+    // other baseline field independently checked against the original JSON.
+    for (const summary of [golden.summaryWeek, golden.summary12m]) {
+      expect(summary.income).toBe(summary.cashIncome)
+      summary.net -= summary.income
+      summary.income = 0
+    }
     assertMatchesGolden(actual, golden, 'ledger')
     expect(actual).toBeDefined()
   })

@@ -63,6 +63,8 @@ Cómo leer: **DEUDA** = la feature diverge del sistema y queda registrada tal cu
 
 ## 2. Alta rápida (FAB en raíz + burbuja Android)
 
+En «Gasté», el menú de atajos del nombre muestra hasta tres gastos frecuentes. El monto siempre lo escribe la persona. La categoría y el bolsillo se sugieren en sus propios campos y se pueden corregir. Una cuenta identificada en el mensaje o comprobante tiene prioridad sobre el historial. Una edición manual tiene prioridad sobre ambos. El criterio compartido vive en `src/domain/captureHistory.ts`.
+
 > La primitiva FAB vive en 02; aquí solo su anatomía por feature y la burbuja §5.10 migrada. El proceso nativo (actividad/proceso dedicados, MMKV multiproceso, parches) **no se duplica: ver `AGENTS.md` §«Quick-add overlay (Android)»**.
 
 ### Anatomía
@@ -110,7 +112,13 @@ Cómo leer: **DEUDA** = la feature diverge del sistema y queda registrada tal cu
 
 ### Cuentas por cobrar («Me deben»)
 
+Al anotar una cuenta, «Ya me debía» mantiene el saldo y «Presté hoy» descuenta el importe. Una transferencia coincidente pide elegir entre cobro e ingreso aparte. Al revisar el cobro en Analizar mensaje, el pie conserva el saldo posterior y la confirmación. «Ocultar reparto» solo pliega los importes.
+
+Hoy e Historial muestran el dinero prestado y recuperado. El resumen de ingresos, gastos, límites y cierre excluye el capital prestado o recuperado. Solo el excedente aceptado cuenta como ingreso. El cobro agrupado conserva una fila por transferencia y permite consultar las cuentas que saldó.
+
 > La lista muestra una `Card` por deudor (`ReceivableGroupCard.tsx`) y un toque abre el detalle del deudor (`PorCobrarDeudorScreen.tsx`). El cobro y la edición viven en sheets de la raíz (`PorCobrarCuentaSheet`, `RegistrarCobroSheet`, `PorCobrarFormSheet`). La agrupación es pura en `domain/receivable.ts` (`groupReceivablesByDebtor`).
+
+> Para varias cuentas de una persona, «Todas las cuentas» permite registrar un solo cobro. `CollectionSplitEditor` resume el reparto y permite revisarlo. Si hay ambigüedad se abre directamente. Los excedentes requieren aceptación. Deshacer revierte el cobro completo.
 
 | Pieza | Forma |
 |---|---|
@@ -223,7 +231,13 @@ Casi ninguna primitiva de superficie: las tres pantallas importan `Button` (y en
 
 ## 6. Bandeja / inbox
 
+Cuando el aviso coincide con un pago, una compra, una transferencia propia o una devolución, `BankMatchChoice` permite confirmar la relación o elegir «Es otro movimiento». Con varias coincidencias se elige primero el movimiento. El formulario habitual aparece al descartar la propuesta.
+
+En «Ajustar saldo actual», `balanceTargets` limita la conciliación a los bolsillos modificados. Desde un bolsillo se muestra únicamente su saldo. El cierre permite revisar el saldo de hoy sin cerrar el período. Si la diferencia coincide con un pendiente, un mensaje del buzón o un posible duplicado, el selector permite confirmar el pendiente, revisar el mensaje o eliminar una copia explícitamente. «Solo ajustar saldo» conserva todos los movimientos. Desde Hoy, una obligación vencida permite pagar, aplazar u omitir esa fecha.
+
 > Sin patrón previo en el DS: inventario real de `BandejaItemCard.tsx` y de la tarjeta «sin leer» en `hoy/HoyScreen.tsx` (`BandejaCard`).
+
+> Bandeja y Analizar mensaje comparten `useCollectionLink` y `ReceivableLinkPicker`. Si el monto ya figura en cobros del día, `ExistingCollectionChoices` prioriza vincular sin afectar saldo. «Es otro ingreso» muestra el formulario habitual. Los avisos rápidos dejan estos casos para revisión.
 
 ### Anatomía
 
@@ -326,6 +340,8 @@ Plata muestra los pendientes antes de los ingresos y gastos. Sin pendientes, agr
 - Al cambiar de mes, el `key={month}` del rail reinicia su scroll; el grid sigue en 6 semanas para que el alto del sheet no salte.
 
 ## 10. Gráficos / data-viz
+
+En Plan, «Con gastos habituales» abre el cálculo por categoría y permite comparar con «Solo movimientos registrados». El monto, el gráfico, la lectura al tocar y el mínimo usan la misma serie. Sin historial suficiente o con una simulación activa se conserva la proyección registrada. La estimación no crea movimientos en la línea temporal ni cambia el disponible de Hoy.
 
 ### Simulaciones de Plan
 

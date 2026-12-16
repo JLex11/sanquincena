@@ -169,12 +169,12 @@ function metricSummary(answer: MetricAnswerData) {
       }
     case 'briefing':
       return {
-        heading: '¿Cómo voy?',
+        heading: answer.overline,
         amount: detail.spent,
         caption:
           detail.expected > 0 && detail.spent >= 0
             ? `Gastados de ${formatCOP(detail.expected)} estimados hasta hoy`
-            : 'Gasto neto del ciclo hasta hoy',
+            : 'Gasto neto hasta hoy',
       }
     case 'simulation':
       return {
@@ -210,7 +210,7 @@ export function MetricAnswer({ answer, onSuggestion, onOpenFilter }: MetricAnswe
   const chip = answer.scope ? getPendingChip(answer) : undefined
   const compareChip: SuggestionChip | undefined =
     answer.filter.period && answer.scope
-      ? { label: 'Comparar con el mes anterior', patch: { compare: 'previous_period' } }
+      ? { label: 'Comparar con el período anterior', patch: { compare: 'previous_period' } }
       : undefined
 
   useAccessibility(

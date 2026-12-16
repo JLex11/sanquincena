@@ -1,5 +1,9 @@
 import { daysBetweenISO, daysInMonth } from '../../format'
-import { ledgerEntriesOverlappingRange, ledgerPrimaryPocketId } from '../../ledger'
+import {
+  economicEntriesOverlappingRange,
+  isEconomicMovement,
+  ledgerPrimaryPocketId,
+} from '../../ledger'
 import { projectCashFlow } from '../../projection'
 import type { FinancialState, LedgerEntry, ProjectionResult, TimelineEvent } from '../../types'
 import type { QueryLedger, QueryLedgerEntry, QueryLedgerOmissions, QueryScope } from './types'
@@ -69,25 +73,9 @@ function paidEntry(
   entry: LedgerEntry,
   lookup: ScheduledLookup,
 ): QueryLedgerEntry | null {
-  if (
-    entry.kind === 'opening_balance' ||
-    entry.kind === 'balance_adjustment' ||
-    entry.kind === 'pocket_transfer' ||
-    entry.kind === 'yield_accrual'
-  ) {
-    return null
-  }
+  if (!isEconomicMovement(entry)) return null
 
-  let signedAmount = entry.amount
-  if (
-    (entry.kind === 'debt_payment' || entry.kind === 'debt_payment_reversal') &&
-    entry.coveredPurchasePrincipal !== undefined &&
-    entry.coveredPurchasePrincipal > 0
-  ) {
-    const netEconomic = Math.max(0, Math.abs(entry.amount) - entry.coveredPurchasePrincipal)
-    if (netEconomic === 0) return null
-    signedAmount = entry.amount < 0 ? -netEconomic : netEconomic
-  }
+  const signedAmount = entry.amount
   const pocketId = ledgerPrimaryPocketId(entry)
   const result: QueryLedgerEntry = {
     key: `ledger-${entry.id}`,
@@ -166,7 +154,14 @@ export function timelineEventsInRange(
   return events
 }
 
-function buildPaid(state: FinancialState, startISO: string, endISO: string): QueryLedger {
+type LedgerView = 'economic' | 'activity'
+
+function buildPaid(
+  state: FinancialState,
+  startISO: string,
+  endISO: string,
+  view: LedgerView,
+): QueryLedger {
   const entries: QueryLedgerEntry[] = []
   const omissions: QueryLedgerOmissions = { ...EMPTY_OMISSIONS }
   const lookup: ScheduledLookup = {
@@ -174,7 +169,7 @@ function buildPaid(state: FinancialState, startISO: string, endISO: string): Que
     receivablesById: new Map(state.receivables.map((receivable) => [receivable.id, receivable])),
   }
 
-  for (const entry of ledgerEntriesOverlappingRange(state, startISO, endISO)) {
+  for (const entry of economicEntriesOverlappingRange(state, startISO, endISO, view)) {
     if (entry.kind === 'pocket_transfer') {
       omissions.transfers += 1
       continue
@@ -216,6 +211,7 @@ function buildRegistered(
   startISO: string,
   endISO: string,
   todayISO: string,
+  view: LedgerView,
   projection?: ProjectionResult,
 ): QueryLedger {
   if (endISO < startISO) {
@@ -241,6 +237,7 @@ function buildRegistered(
       continue
     }
     if (event.source === 'card_purchase') continue
+    if (event.source === 'receivable' && view === 'economic') continue
     // Scenario overlays only exist in temporary simulations; they are not
     // registered movements and must never reach the chat ledger.
     if (event.source === 'scenario') continue
@@ -280,16 +277,18 @@ export function buildQueryLedger(
   scope: QueryScope,
   todayISO: string,
   projection?: ProjectionResult,
+  view: LedgerView = 'economic',
 ): QueryLedger {
   if (endISO < startISO) {
     return { startISO, endISO, scope, entries: [], omissions: { ...EMPTY_OMISSIONS } }
   }
 
-  if (scope === 'paid') return buildPaid(state, startISO, endISO)
-  if (scope === 'registered') return buildRegistered(state, startISO, endISO, todayISO, projection)
+  if (scope === 'paid') return buildPaid(state, startISO, endISO, view)
+  if (scope === 'registered')
+    return buildRegistered(state, startISO, endISO, todayISO, view, projection)
 
-  const paid = buildPaid(state, startISO, endISO)
-  const registered = buildRegistered(state, startISO, endISO, todayISO, projection)
+  const paid = buildPaid(state, startISO, endISO, view)
+  const registered = buildRegistered(state, startISO, endISO, todayISO, view, projection)
   return {
     startISO,
     endISO,

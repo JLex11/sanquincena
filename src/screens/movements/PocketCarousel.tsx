@@ -13,9 +13,12 @@ import { Card } from '../../components/ui'
 import { pocketCardHeight } from '../../components/ui/sidebarGesture'
 import { formatCOP } from '../../domain/format'
 import { isOperatingPocket, maskedPocketAccountRef } from '../../domain/pockets'
+import type { PocketAvailability } from '../../domain/safeToSpend'
 import type { Pocket, PocketId } from '../../domain/types'
+import { usePocketAvailability } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
 import { pocketCardTitle } from './pocketCardTitle'
+import { pocketAmountStyle, pocketAmountWidth, pocketCardWidth } from './pocketSizing'
 
 export interface PocketCarouselProps {
   panelWidth?: number
@@ -26,12 +29,29 @@ export interface PocketCarouselProps {
 }
 
 type PocketListTypes = {
-  pocket: { pocket: Pocket; title: string; showRate: boolean; width: number; height: number }
+  pocket: {
+    pocket: Pocket
+    title: string
+    showRate: boolean
+    width: number
+    height: number
+    impact?: string
+  }
+}
+
+function pocketImpactLabel(row: PocketAvailability | undefined) {
+  if (!row) return undefined
+  if (row.goalReserved > 0)
+    return row.committed ? `Meta ${formatCOP(row.goalReserved)}` : 'Para tu meta'
+  if (row.committed > 0) return `Tras pagos ${formatCOP(row.remaining)}`
+  if (row.balance < 0) return 'Saldo negativo'
+  return undefined
 }
 
 function PocketCard({
   pocket,
   title,
+  impact,
   showRate,
   width,
   height,
@@ -53,7 +73,7 @@ function PocketCard({
     showRate && !operating && pocket.rateEA > 0
       ? `${Number((pocket.rateEA * 100).toFixed(2))}% E.A.`
       : undefined
-  const detail = [rate, maskedPocketAccountRef(pocket)].filter(Boolean).join(' · ')
+  const detail = impact ?? [rate, maskedPocketAccountRef(pocket)].filter(Boolean).join(' · ')
   const label = [
     pocket.name,
     amount,
@@ -65,11 +85,12 @@ function PocketCard({
     .join('. ')
   const amountText = (
     <Text
-      {...(amount.length > 15
-        ? typography.bodySm
-        : amount.length > 12
-          ? typography.titleMd
-          : typography.headlineMd)}
+      {...pocketAmountStyle(amount, width - spacing.md * 2, [
+        typography.headlineMd,
+        typography.titleLg,
+        typography.titleMd,
+        typography.bodySm,
+      ])}
       font={fonts.tabularBold}
       color={foreground}
       numberOfLines={1}
@@ -124,6 +145,7 @@ export function PocketCarousel({
   showRate = true,
 }: PocketCarouselProps) {
   const { spacing, typography, fontScale } = useTheme()
+  const availability = usePocketAvailability()
   const root = useRootContext()
   const [width, setWidth] = useState(() => root.view.getFrame().width)
   useEffect(() => {
@@ -134,25 +156,44 @@ export function PocketCarousel({
   }, [root, panelWidth])
   const gap = spacing.md
   const cardHeight = pocketCardHeight(typography, spacing)
-  const cardWidth = Math.max(
-    Math.ceil(168 * fontScale),
-    Math.min(240, Math.floor(((panelWidth ?? width) - gap) / 2) - spacing.lg - spacing.xs),
+  const viewport = (panelWidth ?? width) - (spacing.lg + spacing.xs) * 2
+  const visiblePockets = useMemo(
+    () => pockets.filter((pocket) => pocket.archived !== true),
+    [pockets],
   )
+  const cards = useMemo(
+    () =>
+      visiblePockets.map((pocket) => ({
+        pocket,
+        impact: pocketImpactLabel(availability.get(pocket.id)),
+      })),
+    [availability, visiblePockets],
+  )
+  const minimum = cards.reduce(
+    (min, { pocket, impact }) =>
+      Math.max(
+        min,
+        pocketAmountWidth(formatCOP(pocket.balance), typography.bodySm.fontSize) + spacing.md * 2,
+        pocketAmountWidth(impact ?? '', typography.bodySm.fontSize) + spacing.md * 2,
+      ),
+    Math.ceil(152 * fontScale),
+  )
+  const cardWidth = pocketCardWidth(viewport, visiblePockets.length, gap, minimum)
   const items = useMemo<ListItem<PocketListTypes, 'pocket'>[]>(() => {
-    const visiblePockets = pockets.filter((pocket) => pocket.archived !== true)
-    return visiblePockets.map((pocket) => ({
+    return cards.map(({ pocket, impact }) => ({
       type: 'pocket' as const,
       key: pocket.id,
       width: cardWidth + gap,
       data: {
         pocket,
+        impact,
         title: pocketCardTitle(pocket, visiblePockets),
         showRate,
         width: cardWidth,
         height: cardHeight,
       },
     }))
-  }, [cardHeight, cardWidth, gap, pockets, showRate])
+  }, [cardHeight, cardWidth, gap, visiblePockets, showRate, cards])
 
   const renderers = useMemo<ListRenderers<PocketListTypes>>(
     () => ({
@@ -169,6 +210,7 @@ export function PocketCarousel({
       isContentEqualByType: {
         pocket: ({ data: a }, { data: b }) =>
           a.pocket === b.pocket &&
+          a.impact === b.impact &&
           a.title === b.title &&
           a.showRate === b.showRate &&
           a.width === b.width &&

@@ -18,6 +18,7 @@ import {
   useAppKeyboardInset,
 } from '../../components/ui'
 import { useAdaptiveLayout } from '../../components/ui/Adaptive'
+import { captureHistory } from '../../domain/captureHistory'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { matchCreditCardForObservation } from '../../domain/inbox/cardMatch'
 import { matchPocketForObservation } from '../../domain/inbox/pocketMatch'
@@ -133,6 +134,19 @@ function ReviewItem({ navigation, route }: ComprobanteReviewScreenProps) {
       pocketId: matchedPocket?.id ?? draft?.pocketId ?? OPERATING_POCKET_ID,
     },
     state.anchorDateISO,
+    undefined,
+    item?.status === 'review' &&
+      observation?.kind === 'purchase' &&
+      observation.currency === 'COP' &&
+      receiptCardKind !== 'credit'
+      ? (title) => {
+          const hint = captureHistory(state, todayISO).match(title)
+          return {
+            category: hint?.category,
+            pocketId: observation.accountLast4 ? undefined : hint?.pocketId,
+          }
+        }
+      : undefined,
   )
   const { values, edits, edit, errors, setErrors, showCalendar, setShowCalendar, titleInputRef } =
     review

@@ -1,14 +1,17 @@
-import { ledgerCashDelta, reversedLedgerIds } from './ledger'
-import { totalPocketBalance } from './pockets'
+import { ledgerCashDelta, ledgerPocketDelta, reversedLedgerIds } from './ledger'
+import { pocketBalance, totalPocketBalance } from './pockets'
 import type { FinancialState, TimelineEvent } from './types'
 
 // Replay backwards in registration order, including reversals and corrections.
 // An effective date can be backdated and the economic amount may not move cash.
-export function recordedBalances(state: FinancialState): ReadonlyMap<string, number> {
+export function recordedBalances(
+  state: FinancialState,
+  pocketId?: string,
+): ReadonlyMap<string, number> {
   const result = new Map<string, number>()
   const entries = state.ledger ?? []
   const reversed = reversedLedgerIds(state)
-  let balance = totalPocketBalance(state)
+  let balance = pocketId === undefined ? totalPocketBalance(state) : pocketBalance(state, pocketId)
   for (let i = entries.length - 1; i >= 0; i--) {
     const entry = entries[i]!
     if (
@@ -20,7 +23,7 @@ export function recordedBalances(state: FinancialState): ReadonlyMap<string, num
     ) {
       result.set(entry.occurrenceKey, Math.round(balance))
     }
-    balance -= ledgerCashDelta(entry)
+    balance -= pocketId === undefined ? ledgerCashDelta(entry) : ledgerPocketDelta(entry, pocketId)
   }
   return result
 }

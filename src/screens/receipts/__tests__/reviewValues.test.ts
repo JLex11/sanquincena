@@ -18,6 +18,44 @@ const reading = {
 } as const
 
 describe('Revisión de mensajes y comprobantes', () => {
+  const defaults = (title: string) => {
+    if (title === 'Tienda') return { category: 'Mercado', pocketId: 'ahorros' }
+    if (title === 'Taxi') return { category: 'Transporte' }
+    return undefined
+  }
+  test('al cambiar el comercio recalcula las sugerencias sobre la lectura original', () => {
+    const initial = mergeReview(reading, {}, anchor, defaults)
+    expect(initial).toMatchObject({ category: 'Mercado', pocketId: 'ahorros' })
+    expect(confirmedDraft(initial, {}).provenance).toMatchObject({
+      category: 'default',
+      pocket: 'default',
+    })
+    expect(mergeReview(reading, { title: 'Taxi' }, anchor, defaults)).toMatchObject({
+      category: 'Transporte',
+      pocketId: reading.pocketId,
+    })
+    expect(mergeReview(reading, { title: 'Otro' }, anchor, defaults)).toMatchObject({
+      ...reading,
+      title: 'Otro',
+    })
+  })
+  test('respeta cada corrección, incluso quitar la categoría o elegir otro bolsillo', () => {
+    expect(mergeReview(reading, { pocketId: 'manual' }, anchor, defaults)).toMatchObject({
+      category: 'Mercado',
+      pocketId: 'manual',
+    })
+    const edits = { title: 'Taxi', category: '', pocketId: 'manual' }
+    const draft = confirmedDraft(mergeReview(reading, edits, anchor, defaults), edits)
+    expect(draft).toMatchObject({
+      ...edits,
+      provenance: { category: 'explicit', pocket: 'explicit' },
+    })
+  })
+  test('no aplica sugerencias de gastos a un ingreso detectado o corregido', () => {
+    const income = { ...reading, kind: 'income' } as const
+    expect(mergeReview(reading, { kind: 'income' }, anchor, defaults)).toMatchObject(income)
+    expect(mergeReview(income, { kind: 'expense' }, anchor, defaults)).toMatchObject(reading)
+  })
   const analyze = (body: string) =>
     analyzeMessage({ id: 'x', source: 'paste', body, receivedAtISO: anchor }, { todayISO: anchor })
   test('bandeja y asistente envían los montos ambiguos al editor antes de confirmar', () => {

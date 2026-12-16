@@ -1,6 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 import type { Receivable } from '../../types'
-import { bestReceivableMatch, matchReceivablesForObservation } from '../receivableMatch'
+import {
+  bestDebtorMatch,
+  bestReceivableMatch,
+  matchReceivablesForObservation,
+} from '../receivableMatch'
 import type { TransactionObservation } from '../types'
 
 function makeReceivable(overrides: Partial<Receivable> & { id: string }): Receivable {
@@ -32,6 +36,23 @@ function makeObs(overrides: Partial<TransactionObservation> = {}): TransactionOb
     ...overrides,
   }
 }
+
+test('matches a unique total and prioritizes debtor identity over amount', () => {
+  const rows = [
+    makeReceivable({ id: 'a', debtor: 'Danilo', amount: 250_000, contactPhone: '3005559876' }),
+    makeReceivable({ id: 'b', debtor: ' DANILO ', amount: 170_000 }),
+  ]
+  const others = [...rows, makeReceivable({ id: 'c', amount: 420_000 })]
+  const obs = makeObs({ amount: 420_000, payer: undefined })
+  expect(bestDebtorMatch(rows, obs)).toBe('danilo')
+  expect(bestDebtorMatch(others, obs)).toBeUndefined()
+  expect(bestDebtorMatch(others, { ...obs, payer: 'DANILO' })).toBe('danilo')
+  expect(bestDebtorMatch(others, { ...obs, counterpartyAccount: '9876' })).toBe('danilo')
+  expect(
+    bestDebtorMatch(others, { ...obs, payer: 'Juan Pérez', counterpartyAccount: '9876' }),
+  ).toBeUndefined()
+  expect(bestDebtorMatch(rows, { ...obs, direction: 'expense' })).toBeUndefined()
+})
 
 describe('matchReceivablesForObservation', () => {
   test('strongly matches a pending receivable by accent-insensitive debtor name and partial amount', () => {

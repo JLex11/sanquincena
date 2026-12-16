@@ -1,6 +1,8 @@
 import { HomeWidget } from 'app-homewidget'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { buildHomeWidgetSnapshot } from '../domain/homeWidget'
+import { payPeriods } from '../domain/payCycle'
+import { activeGoalBalances } from '../domain/safeToSpend'
 import { afterFirstPaint } from './afterFirstPaint'
 import {
   useCommitments,
@@ -36,7 +38,6 @@ export function HomeWidgetSync() {
   const commitments = useCommitments()
   const cycle = usePayCycle()
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: todayISO is a deliberate clock trigger so "Actualizado" refreshes even when the amounts did not change.
   const payloadInfo = useMemo(() => {
     const snapshot = buildHomeWidgetSnapshot({
       perDay: safe.perDay,
@@ -50,13 +51,12 @@ export function HomeWidgetSync() {
       todayISO,
       points: projection.points,
       commitments,
-      goalPocketIds: (state.goals ?? [])
-        .filter((goal) => goal.status === 'active')
-        .map((goal) => goal.pocketId),
+      goalPocketIds: [...activeGoalBalances(state).keys()],
       goalReserved: safe.goalReserved,
       floor: safe.floor,
       committed: safe.committed,
-      previousPaydayISO: cycle.previousPaydayISO,
+      previousPaydayISO: payPeriods(cycle, todayISO).current?.startISO,
+      calendarPaydaysISO: cycle.calendarPaydaysISO,
       upcomingPaydaysISO: cycle.upcomingPaydaysISO,
       previousPaydaysISO: cycle.previousPaydaysISO,
     })
@@ -68,10 +68,7 @@ export function HomeWidgetSync() {
     }
   }, [
     commitments,
-    cycle.nextPaydayISO,
-    cycle.previousPaydayISO,
-    cycle.previousPaydaysISO,
-    cycle.upcomingPaydaysISO,
+    cycle,
     preferences.hideAmountsInNotifications,
     projection.points,
     safe.committed,
@@ -84,7 +81,7 @@ export function HomeWidgetSync() {
     safe.source,
     safe.status,
     safe.totalBalance,
-    state.goals,
+    state,
     todayISO,
   ])
 

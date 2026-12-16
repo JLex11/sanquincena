@@ -1,6 +1,11 @@
 import { type Commitment, committedOutflows } from './commitments'
 import { addDaysISO, daysBetweenISO, formatCOP, formatSpanishDate } from './format'
-import { dailyAllowance, type SafeToSpendStatus, statusForAvailable } from './safeToSpend'
+import {
+  allocateCommitments,
+  dailyAllowance,
+  type SafeToSpendStatus,
+  statusForAvailable,
+} from './safeToSpend'
 import type { DailyProjectionPoint } from './types'
 
 export const HOME_WIDGET_SCHEMA_VERSION = 2 as const
@@ -71,6 +76,7 @@ export interface HomeWidgetSnapshotInput {
   floor?: number
   committed?: number
   previousPaydayISO?: string
+  calendarPaydaysISO?: readonly string[]
   upcomingPaydaysISO?: readonly string[]
   previousPaydaysISO?: readonly string[]
 }
@@ -141,14 +147,12 @@ function nextPaymentsFor(
   commitments: readonly Commitment[] | undefined,
   fromISO: string,
   hideAmounts: boolean,
-  goalPocketIds: ReadonlySet<string>,
 ): HomeWidgetNextPayment[] {
   if (commitments === undefined || commitments.length === 0) return []
   // Canonical spendable-outflow rules (same exclusions as safeToSpend), no horizon cap.
   const upcoming = committedOutflows(commitments, {
     todayISO: fromISO,
     untilISO: '9999-12-31',
-    excludedPocketIds: goalPocketIds,
   }).sort((a, b) =>
     a.dateISO !== b.dateISO
       ? a.dateISO < b.dateISO
@@ -168,12 +172,11 @@ function nextPaymentsFor(
   }))
 }
 
-function cycleProgressPct(
-  dateISO: string,
-  previousISO: string | undefined,
-  nextISO: string,
-): number {
-  if (previousISO === undefined || previousISO >= nextISO) return dateISO >= nextISO ? 100 : 0
+function cycleProgressPct(dateISO: string, calendar: readonly string[]): number {
+  const nextIndex = calendar.findIndex((day) => day > dateISO)
+  if (nextIndex <= 0) return 0
+  const previousISO = calendar[nextIndex - 1]!
+  const nextISO = calendar[nextIndex]!
   const span = daysBetweenISO(previousISO, nextISO)
   if (span <= 0) return 100
   const elapsed = Math.min(span, Math.max(0, daysBetweenISO(previousISO, dateISO)))
@@ -296,23 +299,6 @@ function chartSeriesFor(
   return projectedChartSeries([...pointsByDate.values()], fromISO, untilISO)
 }
 
-function committedBetween(
-  commitments: readonly Commitment[],
-  fromISO: string,
-  untilISO: string,
-  goalPocketIds: ReadonlySet<string>,
-): number {
-  let sum = 0
-  for (const c of committedOutflows(commitments, {
-    todayISO: fromISO,
-    untilISO,
-    excludedPocketIds: goalPocketIds,
-  })) {
-    sum += c.amount
-  }
-  return sum
-}
-
 /**
  * Builds the frozen V2 payload consumed by the Android widget. The available
  * for today is computed by `safeToSpend` and arrives resolved; future days
@@ -342,6 +328,16 @@ export function buildHomeWidgetSnapshot(input: HomeWidgetSnapshotInput): HomeWid
       ...(input.upcomingPaydaysISO ?? []),
     ]),
   ).sort()
+  // The spending period restarts on the scheduled date even when the
+  // corresponding deposit was received early or is still pending today.
+  const calendar = input.calendarPaydaysISO
+    ? Array.from(
+        new Set([
+          ...(input.previousPaydayISO ? [input.previousPaydayISO] : []),
+          ...input.calendarPaydaysISO,
+        ]),
+      ).sort()
+    : allPaydays
 
   const main = buildDayContent({
     available: input.available,
@@ -356,10 +352,8 @@ export function buildHomeWidgetSnapshot(input: HomeWidgetSnapshotInput): HomeWid
       hideAmounts || input.estimatedCycle
         ? []
         : chartSeriesFor(pointsByDate, todayISO, input.nextPaydayISO),
-    cycleProgressPct: input.estimatedCycle
-      ? 0
-      : cycleProgressPct(todayISO, input.previousPaydayISO, input.nextPaydayISO),
-    nextPayments: nextPaymentsFor(input.commitments, todayISO, hideAmounts, goalPocketIds),
+    cycleProgressPct: input.estimatedCycle ? 0 : cycleProgressPct(todayISO, calendar),
+    nextPayments: nextPaymentsFor(input.commitments, todayISO, hideAmounts),
     breakdownLines: input.estimatedCycle
       ? []
       : breakdownFor(input.goalReserved, input.floor, input.committed, hideAmounts),
@@ -375,19 +369,24 @@ export function buildHomeWidgetSnapshot(input: HomeWidgetSnapshotInput): HomeWid
     const floor = input.floor
     for (let offset = 1; offset <= FUTURE_DAYS; offset += 1) {
       const dateISO = addDaysISO(todayISO, offset)
-      const point = pointsByDate.get(dateISO)
-      if (point === undefined) break
+      // Projection points are closing balances. Start before today's bills and income.
+      const opening = pointsByDate.get(addDaysISO(dateISO, -1))
+      if (opening === undefined || !pointsByDate.has(dateISO)) break
       const nextPaydayISO = allPaydays.find((d) => d >= dateISO)
       if (nextPaydayISO === undefined) break
-      const previousPaydayISO = [...allPaydays].reverse().find((d) => d < dateISO)
-      let goalReserved = 0
+      const goalBalances = new Map<string, number>()
       for (const pocketId of goalPocketIds) {
-        const balance = point.pocketBalances[pocketId]
-        if (balance !== undefined && Number.isFinite(balance)) goalReserved += balance
+        const balance = opening.pocketBalances[pocketId]
+        if (balance !== undefined && Number.isFinite(balance)) goalBalances.set(pocketId, balance)
       }
-      const committed = committedBetween(input.commitments, dateISO, nextPaydayISO, goalPocketIds)
-      const totalBalance = point.total
-      const available = totalBalance - goalReserved - floor - committed
+      const totalBalance = opening.total
+      const { committed, goalReserved, available } = allocateCommitments(input.commitments, {
+        totalBalance,
+        floor,
+        todayISO: dateISO,
+        untilISO: nextPaydayISO,
+        goalBalances,
+      })
       const daysUntil = daysBetweenISO(dateISO, nextPaydayISO)
       const perDay = dailyAllowance(available, daysUntil)
       future.push({
@@ -402,8 +401,8 @@ export function buildHomeWidgetSnapshot(input: HomeWidgetSnapshotInput): HomeWid
           status: statusForAvailable(available),
           hideAmounts,
           chart: hideAmounts ? [] : chartSeriesFor(pointsByDate, dateISO, nextPaydayISO),
-          cycleProgressPct: cycleProgressPct(dateISO, previousPaydayISO, nextPaydayISO),
-          nextPayments: nextPaymentsFor(input.commitments, dateISO, hideAmounts, goalPocketIds),
+          cycleProgressPct: cycleProgressPct(dateISO, calendar),
+          nextPayments: nextPaymentsFor(input.commitments, dateISO, hideAmounts),
           breakdownLines: breakdownFor(goalReserved, floor, committed, hideAmounts),
         }),
       })

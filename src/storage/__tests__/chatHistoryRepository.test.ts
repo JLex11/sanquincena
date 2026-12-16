@@ -169,6 +169,7 @@ describe('chatHistoryRepository', () => {
         kind: 'receipt',
         receipt: {
           summary: 'Registrado · Almuerzo',
+          movementVersion: '[["r1"]]',
           undo: { kind: 'delete_rule', ruleId: 'r1' },
           ruleId: 'r1',
           markPaid: { ruleId: 'r1', occurrenceKey: 'r1:2026-12-01' },

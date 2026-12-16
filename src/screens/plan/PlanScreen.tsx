@@ -1,5 +1,5 @@
 import { SharedElement, useNavigation } from 'nitro-ui-navigation'
-import { Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
+import { Text, useSafeAreaInsets, View, type ViewRef } from 'nitro-ui-renderer'
 import { type ReactNode, useMemo, useRef, useState } from 'react'
 import { Icon, type IconName } from '../../assets/icons'
 import { AssistantLink } from '../../components/AssistantLink'
@@ -11,6 +11,8 @@ import {
   getFloatingHeaderContentOffset,
   SegmentedControl,
   type SegmentedOption,
+  ToggleSwitch,
+  useDisclosureChevron,
   useScrollingHeader,
 } from '../../components/ui'
 import { AdaptiveScrollColumns, useAdaptiveLayout } from '../../components/ui/Adaptive'
@@ -20,6 +22,8 @@ import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { totalPocketBalance } from '../../domain/pockets'
 import { receivableRemainingAmount } from '../../domain/receivable'
+import { spendingForecast } from '../../domain/spendingForecast'
+import type { SpendingForecast } from '../../domain/spendingForecastTypes'
 import type { TimelineEvent } from '../../domain/types'
 import type { VehicleSummary } from '../../domain/vehicles'
 import type {
@@ -231,6 +235,99 @@ function TimelinePreviewRow({
   )
 }
 
+function ForecastDetail({
+  forecast,
+  included,
+  onChange,
+  through,
+}: {
+  forecast: SpendingForecast
+  included: boolean
+  onChange: (value: boolean) => void
+  through: string
+}) {
+  const [expanded, setExpanded] = useState(false)
+  const { colors, spacing, typography, fonts, fontScale } = useTheme()
+  const toggle = () => setExpanded((value) => !value)
+  const { viewRef, gestureRecognizers } = usePressFeedback({ onPress: toggle })
+  const arrow = useRef<ViewRef | null>(null)
+  useDisclosureChevron(arrow, expanded)
+  const title = included ? 'Con gastos habituales' : 'Solo movimientos registrados'
+  useAccessibility(
+    viewRef,
+    `${title}. ${expanded ? 'Ocultar' : 'Ver'} cálculo`,
+    'button',
+    true,
+    expanded,
+    toggle,
+  )
+  return (
+    <View layout={{ alignSelf: 'stretch', gap: spacing.xs }}>
+      <View
+        ref={viewRef}
+        gestureRecognizers={gestureRecognizers}
+        isUserInteractionEnabled
+        layout={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: spacing.xs,
+          minHeight: 44,
+        }}
+      >
+        <Text
+          {...typography.labelLg}
+          color={colors.primary}
+          textAlign="center"
+          layout={{ flexShrink: 1 }}
+        >
+          {title}
+        </Text>
+        <View ref={arrow}>
+          <Icon
+            name="arrow"
+            layout={{ width: 14, height: 14 }}
+            style={{ tintColor: colors.primary }}
+          />
+        </View>
+      </View>
+      {expanded ? (
+        <View layout={{ gap: spacing.sm, paddingBottom: spacing.sm }}>
+          <ToggleSwitch
+            label="Incluir gastos habituales"
+            value={included}
+            onValueChange={onChange}
+          />
+          {forecast.categories.map(({ category, amount }) => (
+            <View
+              key={category}
+              layout={{
+                flexDirection: fontScale > 1.3 ? 'column' : 'row',
+                gap: spacing.xs,
+                justifyContent: 'space-between',
+              }}
+            >
+              <Text
+                {...typography.bodyMd}
+                color={colors.onSurfaceVariant}
+                layout={{ flexShrink: 1 }}
+              >
+                {category}
+              </Text>
+              <Text {...typography.bodyMd} color={colors.onSurface} font={fonts.tabularBold}>
+                {formatCOP(amount)}
+              </Text>
+            </View>
+          ))}
+          <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+            {`De mañana al ${formatSpanishDate(through, 'short').toLowerCase()} estimamos ${formatCOP(forecast.estimatedSpending)} adicionales según tus gastos de las últimas ${forecast.weeks} semanas.`}
+          </Text>
+        </View>
+      ) : null}
+    </View>
+  )
+}
+
 function ProjectionHeader({
   onOpenScenarios,
   advanced,
@@ -250,13 +347,23 @@ function ProjectionHeader({
   const todayISO = useTodayISO()
   const { colors, spacing, typography, fonts, fontScale } = useTheme()
   const [scrub, setScrub] = useState<ChartScrubReadout | null>(null)
-  const showChart = hasCashFlow || simulation.enabled
+  const [includeHabits, setIncludeHabits] = useState(true)
+  const forecast = useMemo(
+    () =>
+      simulation.enabled || projection.error
+        ? undefined
+        : spendingForecast(state, projection, todayISO),
+    [state, projection, todayISO, simulation.enabled],
+  )
+  const displayed = forecast && includeHabits ? forecast : projection
+  const showChart = hasCashFlow || simulation.enabled || Boolean(forecast)
   const selected = showChart ? scrub : null
-  const value = formatCOP(selected?.total ?? projection.projectedEndTotal)
+  const total = selected?.total ?? displayed.projectedEndTotal
+  const value = formatCOP(total)
   const scaledLength = value.length * fontScale
-  const minimum = projection.lowestPoint
+  const minimum = displayed.lowestPoint
   const scenarioTotal = selected ? selected.simulatedTotal : simulated?.projectedEndTotal
-  const date = selected?.dateISO ?? projection.points[projection.points.length - 1]?.dateISO
+  const date = selected?.dateISO ?? displayed.points[displayed.points.length - 1]?.dateISO
   const caption = projectionCaption(
     date,
     todayISO,
@@ -283,19 +390,24 @@ function ProjectionHeader({
                   ? typography.displayLg
                   : typography.displayXl)}
             font={fonts.tabularBold}
-            color={
-              (selected?.total ?? projection.projectedEndTotal) < 0
-                ? colors.error
-                : colors.onSurface
-            }
+            color={total < 0 ? colors.error : colors.onSurface}
             textAlign="center"
             layout={{ minHeight: typography.displayXl.lineHeight }}
           >
             {value}
           </Text>
-          <Text {...typography.bodySm} color={colors.onSurfaceVariant} textAlign="center">
-            {caption.detail}
-          </Text>
+          {forecast ? (
+            <ForecastDetail
+              forecast={forecast}
+              included={includeHabits}
+              onChange={setIncludeHabits}
+              through={forecast.points[forecast.points.length - 1]!.dateISO}
+            />
+          ) : (
+            <Text {...typography.bodySm} color={colors.onSurfaceVariant} textAlign="center">
+              {caption.detail}
+            </Text>
+          )}
           {simulation.enabled ? (
             <Text {...typography.labelLg} color={colors.onSurfaceVariant} textAlign="center">
               {simulated?.error ??
@@ -317,7 +429,7 @@ function ProjectionHeader({
       />
       {showChart && !projection.error ? (
         <ProjectionChart
-          points={projection.points}
+          points={displayed.points}
           simulatedPoints={
             simulation.enabled && !simulated?.error ? (simulated?.points ?? null) : null
           }

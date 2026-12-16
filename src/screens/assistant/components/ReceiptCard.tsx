@@ -1,12 +1,14 @@
 import { Text, type ViewRef } from 'nitro-ui-renderer'
 import { useLayoutEffect, useRef } from 'react'
 import { Button } from '../../../components/ui'
+import { isMovementReceiptCurrent } from '../../../domain/chat/receiptVersion'
 import type { ChatReceipt } from '../../../state/chatActions'
+import { useFinancialState } from '../../../state/financialSelectors'
 import { useTheme } from '../../../theme/tokens'
 import { ChatMovementCard } from './ChatMovementCard'
 import { ChatStatusCard } from './ChatStatusCard'
 import { type ChatCardFlight, flightOffset } from './chatLayout'
-import { type MovementCardModel, receiptTitle } from './movementCard'
+import { type MovementCardModel, receiptTarget, receiptTitle } from './movementCard'
 
 export interface ReceiptCardProps {
   receipt: ChatReceipt
@@ -18,7 +20,7 @@ export interface ReceiptCardProps {
   historical?: boolean
   onUndo: () => void
   onMarkPaid?: () => void
-  onEdit?: () => void
+  onEdit?: (ruleId: string, occurrenceKey?: string) => void
   /** Where the live preview was when this receipt replaced it. */
   enterFrom?: ChatCardFlight
   /** Runs once the entry animation finished, so the hint can be dropped. */
@@ -40,10 +42,12 @@ export function ReceiptCard({
   const { colors, motion, typography } = useTheme()
   const cardRef = useRef<ViewRef | null>(null)
   const startedRef = useRef(false)
-  const readOnly = historical === true
+  const state = useFinancialState()
+  const stale = !historical && !undone && !isMovementReceiptCurrent(state, receipt)
+  const readOnly = historical || stale
+  const target = historical || undone ? undefined : receiptTarget(receipt, state, stale)
   const canMarkPaid =
     !readOnly && receipt.markPaid !== undefined && !undone && onMarkPaid !== undefined
-  const canEdit = !readOnly && receipt.ruleId !== undefined && !undone && onEdit !== undefined
 
   // The receipt mounts where the List anchored it, which for a short
   // conversation is above the composer. Start it where the preview card was and
@@ -84,8 +88,12 @@ export function ReceiptCard({
     }
   }, [enterFrom, motion.sharedElement, motion.sharedElementCurve, onEntered])
 
-  const overline = undone ? 'Deshecho' : receiptTitle(receipt, movement)
-  const trailingLabel = readOnly ? 'Historial' : undefined
+  const overline = undone
+    ? 'Deshecho'
+    : stale
+      ? 'Registro anterior'
+      : receiptTitle(receipt, movement)
+  const trailingLabel = historical ? 'Historial' : undefined
   const undoneDetail = undone ? (receipt.undoneDetail ?? 'Se revirtió el registro.') : undefined
   const trailing =
     trailingLabel !== undefined ? (
@@ -102,15 +110,21 @@ export function ReceiptCard({
     ) : undefined
 
   const actions =
-    undone || readOnly ? undefined : (
+    undone || historical || (stale && !target) ? undefined : (
       <>
-        {canEdit ? (
+        {target && onEdit ? (
           <Button
             variant="ghost"
             size="sm"
-            title="Editar"
-            accessibilityLabel="Editar movimiento"
-            onPress={() => onEdit?.()}
+            title={stale ? 'Ver registro actual' : target.occurrenceKey ? 'Ver detalle' : 'Editar'}
+            accessibilityLabel={
+              stale
+                ? 'Ver registro actual'
+                : target.occurrenceKey
+                  ? 'Ver detalle del movimiento'
+                  : 'Editar movimiento'
+            }
+            onPress={() => onEdit(target.ruleId, target.occurrenceKey)}
           />
         ) : null}
         {canMarkPaid ? (
@@ -122,13 +136,15 @@ export function ReceiptCard({
             onPress={onMarkPaid}
           />
         ) : null}
-        <Button
-          variant="ghost"
-          size="sm"
-          title="Deshacer"
-          accessibilityLabel="Deshacer registro"
-          onPress={onUndo}
-        />
+        {!readOnly ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            title="Deshacer"
+            accessibilityLabel="Deshacer registro"
+            onPress={onUndo}
+          />
+        ) : null}
       </>
     )
 
@@ -137,11 +153,11 @@ export function ReceiptCard({
       <ChatMovementCard
         overline={overline}
         model={movement}
-        tone={undone ? 'muted' : 'done'}
+        tone={undone || stale ? 'muted' : 'done'}
         viewRef={cardRef}
         trailing={trailing}
         actions={actions}
-        dimmed={undone}
+        dimmed={undone || stale}
         hint={undoneDetail}
       />
     )

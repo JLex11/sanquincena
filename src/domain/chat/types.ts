@@ -124,6 +124,8 @@ export interface DraftCandidate {
   missing: ChatSlot[]
   /** Non-blocking advice, e.g. "Ya existe un movimiento igual". */
   warning?: string
+  /** The payment the user was shown before confirming a repeat. */
+  duplicateEntryId?: string
   /**
    * Past-tense drafts can register and pay in one atomic action. Future or
    * neutral drafts default to 'register'.

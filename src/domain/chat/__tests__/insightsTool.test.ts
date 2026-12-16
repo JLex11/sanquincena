@@ -55,7 +55,7 @@ test('queries resolve to the right view without hijacking current cycle and card
   expect(detectInsightsTopic('llego hasta el cierre del mes')).toBeUndefined()
   expect(detectInsightsTopic('cuando es el cierre de mi tarjeta este mes')).toBeUndefined()
 })
-test('closing on payday includes only cash from the prior period and reports pending amounts separately', () => {
+test('closing on payday includes prior expenses already in the balance and reports pending amounts separately', () => {
   const state = createEmptyFinancialState('2026-01-01')
   state.ledger = [
     entry('2026-11-30', 1000000),
@@ -65,7 +65,7 @@ test('closing on payday includes only cash from the prior period and reports pen
   ]
   state.rules = [{ ...rule, startDateISO: '2026-12-08', frequency: 'once', amount: 120000 }]
   const result = ask('¿Cómo cerré la quincena?', state)
-  expect(result).toMatchObject({ kind: 'metric', amount: 320000 })
+  expect(result).toMatchObject({ kind: 'metric', amount: 319000 })
   if (result.kind === 'metric') expect(result.caption).toContain('1 pago pendiente por $120.000')
 })
 test('floor reports the configured threshold and first projected shortfall, never the whole balance', () => {

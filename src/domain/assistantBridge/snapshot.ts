@@ -153,7 +153,7 @@ export function buildAssistantSnapshot(
     if (amount <= 0) continue
 
     const scheduled = event.scheduledDateISO
-    if (scheduled.startsWith(monthISO)) {
+    if (scheduled.startsWith(monthISO) && event.source !== 'receivable') {
       if (event.kind === 'income') committedIncomePending += amount
       else committedExpensePending += amount
     }

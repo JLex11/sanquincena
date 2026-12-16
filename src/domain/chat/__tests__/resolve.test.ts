@@ -1,8 +1,12 @@
 import { describe, expect, test } from 'bun:test'
 import { createEmptyFinancialState } from '../../backup'
+import { registerOccurrencePartialPayment, setOccurrencePaid } from '../../occurrencePayment'
+import { ruleOccurrenceEventFor } from '../../ruleOccurrence'
 import type { FinancialState, MovementRule } from '../../types'
+import { parseChatMessage } from '../parse'
 import { findNearestOccurrence, resolveCandidates } from '../resolve'
 import type { DraftCandidate, MovementDraft } from '../types'
+import { EXECUTION_SCORE_THRESHOLD } from '../types'
 
 function makeState(todayISO = '2026-12-04'): FinancialState {
   const state = createEmptyFinancialState(todayISO)
@@ -50,6 +54,101 @@ function candidate(overrides: Partial<DraftCandidate> & { draft: MovementDraft }
 }
 
 describe('resolveCandidates', () => {
+  function resolve(text: string, state: FinancialState) {
+    const todayISO = '2026-12-04'
+    const parsed = parseChatMessage(text, { todayISO, pockets: state.pockets })
+    return resolveCandidates(parsed.candidates, { state, todayISO })
+  }
+
+  test('a named payment source survives matching without rewriting the custom category', () => {
+    const state = makeState()
+    state.rules = [rule({ category: 'Casa' })]
+    state.pockets.push({
+      id: 'reserve',
+      name: 'Reserva',
+      balance: 4200000,
+      rateEA: 0,
+      createdAtISO: '2026-01-01',
+    })
+    const paid = resolve('pagué el arriendo desde Reserva', state)[0]
+    expect(paid).toMatchObject({
+      intent: 'mark_paid',
+      draft: {
+        pocketId: 'reserve',
+        category: 'Casa',
+        provenance: { pocket: 'explicit', category: 'matched_rule' },
+      },
+    })
+    expect(state.rules[0]?.pocketId).toBe('operating')
+    const unknown = resolve('pagué el arriendo desde Falsa', state)[0]!
+    expect(unknown.score).toBeLessThan(EXECUTION_SCORE_THRESHOLD)
+    expect(unknown.missing).toContain('pocket')
+  })
+
+  test('a linked vehicle bill previews its dedicated pocket', () => {
+    const state = makeState()
+    state.rules = [rule()]
+    state.goals = [
+      {
+        id: 'g',
+        title: 'Meta',
+        targetAmount: 1200000,
+        createdAtISO: '2026-01-01',
+        status: 'active',
+        vehicleRuleId: 'rent',
+        pocketId: 'remunerated',
+      },
+    ]
+    expect(resolve('pagué el arriendo', state)[0]?.draft.pocketId).toBe('remunerated')
+  })
+
+  test('a payment uses the adjusted amount and then only the unpaid part', () => {
+    const state = makeState()
+    state.rules = [rule()]
+    const key = 'rent:2026-12-01'
+    state.exceptions[key] = {
+      key,
+      ruleId: 'rent',
+      originalDateISO: '2026-12-01',
+      overrideAmount: 900000,
+    }
+    expect(resolve('pagué el arriendo', state)[0]?.draft.amount).toBe(900000)
+    const result = registerOccurrencePartialPayment(
+      state,
+      key,
+      ruleOccurrenceEventFor(state, key)!,
+      { amount: 100000, dateISO: '2026-12-02', remainingDateISO: '2026-12-03' },
+    )
+    if (!result.ok) throw Error(result.error)
+    expect(resolve('pagué el arriendo ayer', result.state)[0]).toMatchObject({
+      intent: 'mark_paid',
+      occurrenceDateISO: '2026-12-03',
+      draft: { amount: 800000, startDateISO: '2026-12-03' },
+    })
+    expect(
+      resolve('pagué 900000 de arriendo', result.state).some((c) => c.intent === 'mark_paid'),
+    ).toBe(false)
+  })
+
+  test('a recurring payment recorded yesterday is a possible duplicate by effective date', () => {
+    const state = makeState()
+    state.rules = [rule()]
+    const key = 'rent:2026-12-01'
+    const paid = setOccurrencePaid(
+      state,
+      key,
+      true,
+      ruleOccurrenceEventFor(state, key)!,
+      true,
+      '2026-12-03',
+    )
+    const results = resolve('pagué el arriendo ayer 1200000', paid)
+    expect(results.some((c) => c.intent === 'mark_paid')).toBe(false)
+    expect(results.find((item) => item.intent === 'create_movement')?.warning).toContain(
+      'Ya existe',
+    )
+  })
+
   test('promotes mark as paid when the text matches an existing rule', () => {
     const state = makeState()
     state.rules = [rule()]

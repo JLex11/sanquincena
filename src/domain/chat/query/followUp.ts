@@ -87,6 +87,8 @@ const PREVIOUS_PERIOD_PHRASES = [
   'mes pasado',
   'periodo anterior',
   'semana pasada',
+  'quincena pasada',
+  'quincena anterior',
 ] as const
 
 const SAME_PERIOD_LAST_YEAR_PHRASES = [
@@ -240,6 +242,7 @@ const FOLLOW_UP_WORDS: ReadonlySet<string> = new Set<string>([
   'ayer',
   'manana',
   'anteayer',
+  'quincena',
   'semana',
   'mes',
   'ano',

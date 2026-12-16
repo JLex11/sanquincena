@@ -1,11 +1,16 @@
 import { expenseCategory } from './expenseCategory'
-import { findOpenOccurrencePayment, ledgerCashDelta, ledgerPrimaryPocketId } from './ledger'
+import {
+  findOpenOccurrencePayment,
+  ledgerCashDelta,
+  ledgerPrimaryPocketId,
+  refundTotals,
+  reversedLedgerIds,
+} from './ledger'
 import { setOccurrencePaid } from './occurrencePayment'
-import { getPocket, totalPocketBalance } from './pockets'
+import { getPocket, pocketImpact, totalPocketBalance } from './pockets'
 import { isValidISODate } from './recurrence/cadence'
 import { deleteRuleFromState } from './ruleLifecycle'
-import { buildRuleOccurrenceEvent } from './ruleOccurrence'
-import type { FinancialState, MovementRule, TimelineEvent } from './types'
+import type { FinancialState, LedgerEntry, MovementRule, Pocket, TimelineEvent } from './types'
 
 /** A historical receipt can fall outside the dates projected by Plan. */
 export function historicalPayment(state: FinancialState, key: string): TimelineEvent | undefined {
@@ -36,7 +41,32 @@ export function historicalPayment(state: FinancialState, key: string): TimelineE
 
 export type RecordingEdit = Pick<MovementRule, 'title' | 'amount' | 'pocketId' | 'category'>
 
-function recording(state: FinancialState, key: string) {
+/** Omitting the replacement previews a reversal. Reconciled money stays put. */
+export function paymentChanges(
+  state: FinancialState,
+  key: string,
+  replacement?: Pick<RecordingEdit, 'amount' | 'pocketId'>,
+) {
+  const adjustment = state.paidOccurrenceAdjustments?.[key]
+  if (!adjustment?.amount) return []
+  const changes = new Map([[adjustment.pocketId, -adjustment.amount]])
+  if (replacement) {
+    const { pocketId, amount } = replacement
+    changes.set(pocketId, (changes.get(pocketId) ?? 0) + Math.sign(adjustment.amount) * amount)
+  }
+  return Array.from(changes).flatMap(([id, delta]) => {
+    const pocket = getPocket(state, id)
+    return pocket && delta ? [{ pocket, ...pocketImpact(pocket, delta) }] : []
+  })
+}
+
+function editableRuleForPayment(
+  state: FinancialState,
+  key: string,
+  payment: LedgerEntry,
+  rule: MovementRule | undefined,
+  source: Pocket | undefined,
+) {
   const snapshot = state.paidOccurrenceSnapshots?.[key]
   const adjustment = state.paidOccurrenceAdjustments?.[key]
   if (
@@ -44,20 +74,21 @@ function recording(state: FinancialState, key: string) {
     !snapshot ||
     !adjustment ||
     snapshot.vehicleId ||
-    state.paidOccurrencePartials?.[key]?.length ||
-    state.exceptions[key]
+    snapshot.paidDateEstimated ||
+    state.paidOccurrencePartials?.[key]?.length
   )
     return
-  const rule = state.rules.find(
-    (item) => item.frequency === 'once' && `${item.id}:${item.startDateISO}` === key,
-  )
   if (!rule?.active || rule.vehicleId || rule.kind !== snapshot.kind) return
-  const source = getPocket(state, snapshot.pocketId)
+  if (rule.frequency === 'once') {
+    if (state.exceptions[key] || key !== `${rule.id}:${rule.startDateISO}`) return
+  } else if (state.exceptions[key]?.skipped) return
   if (!source || source.archived || adjustment.pocketId !== source.id) return
-  const payment = findOpenOccurrencePayment(state, key)
   if (
-    !payment ||
+    key[key.length - 11] !== ':' ||
+    !isValidISODate(key.slice(-10)) ||
+    refundTotals(state).has(payment.id) ||
     payment.estimatedDate ||
+    payment.effectiveDateISO !== snapshot.paidAtISO ||
     payment.vehicleId ||
     payment.amount !== snapshot.amount ||
     (payment.cashAffected && ledgerPrimaryPocketId(payment) !== source.id) ||
@@ -66,19 +97,61 @@ function recording(state: FinancialState, key: string) {
   )
     return
   return {
-    rule: {
-      ...rule,
-      title: snapshot.title,
-      amount: Math.abs(snapshot.amount),
-      pocketId: source.id,
-      category: snapshot.category,
-    },
-    payment,
+    ...rule,
+    title: snapshot.title,
+    amount: Math.abs(snapshot.amount),
+    pocketId: source.id,
+    category: snapshot.category,
   }
+}
+
+/** Scan newest first, resolving each occurrence once without rescanning the ledger per row. */
+export function* editableLedgerPayments(
+  state: FinancialState,
+  include: (entry: LedgerEntry) => boolean,
+) {
+  const rules = new Map(state.rules.map((rule) => [rule.id, rule]))
+  const pockets = new Map(state.pockets.map((pocket) => [pocket.id, pocket]))
+  const reversed = reversedLedgerIds(state)
+  const seen = new Set<string>()
+  const entries = state.ledger ?? []
+  for (let index = entries.length - 1; index >= 0; index--) {
+    const payment = entries[index]!
+    const key = payment.occurrenceKey
+    if (payment.kind !== 'rule_payment' || !key || reversed.has(payment.id) || seen.has(key))
+      continue
+    seen.add(key)
+    if (!include(payment)) continue
+    const snapshot = state.paidOccurrenceSnapshots?.[key]
+    if (!snapshot) continue
+    const rule = editableRuleForPayment(
+      state,
+      key,
+      payment,
+      rules.get(key.slice(0, -11)),
+      pockets.get(snapshot.pocketId),
+    )
+    if (rule) yield { payment, rule, key }
+  }
+}
+
+function recording(state: FinancialState, key: string, allowRecurring = false) {
+  const event = historicalPayment(state, key)
+  if (!event?.ruleId) return
+  const base = state.rules.find((item) => item.id === event.ruleId)
+  if (!base || (!allowRecurring && base.frequency !== 'once')) return
+  const payment = findOpenOccurrencePayment(state, key)
+  if (!payment) return
+  const rule = editableRuleForPayment(state, key, payment, base, getPocket(state, event.pocketId))
+  if (rule) return { rule, payment, event }
 }
 
 export function editableRecording(state: FinancialState, key: string): MovementRule | undefined {
   return recording(state, key)?.rule
+}
+
+export function editablePayment(state: FinancialState, key: string): MovementRule | undefined {
+  return recording(state, key, true)?.rule
 }
 
 /** Apply both entries in the original period. Only the final state is published. */
@@ -88,7 +161,17 @@ export function editRecording(
   edit: RecordingEdit,
   todayISO: string,
 ): FinancialState {
-  const current = recording(state, key)
+  if (!editableRecording(state, key)) return state
+  return correctPayment(state, key, edit, todayISO)
+}
+
+export function correctPayment(
+  state: FinancialState,
+  key: string,
+  edit: RecordingEdit,
+  todayISO: string,
+): FinancialState {
+  const current = recording(state, key, true)
   if (!current || !isValidISODate(todayISO) || current.payment.effectiveDateISO > todayISO)
     return state
   const { rule, payment } = current
@@ -111,8 +194,13 @@ export function editRecording(
   )
     return state
   const replacement = { ...rule, title, category, amount: edit.amount, pocketId: target.id }
-  const event = buildRuleOccurrenceEvent(replacement, rule.startDateISO)
-  if (!event) return state
+  const event = {
+    ...current.event,
+    title,
+    category,
+    pocketId: target.id,
+    amount: rule.kind === 'expense' ? -edit.amount : edit.amount,
+  }
   const reversed = setOccurrencePaid(
     state,
     key,
@@ -125,7 +213,10 @@ export function editRecording(
   const next = setOccurrencePaid(
     {
       ...reversed,
-      rules: reversed.rules.map((item) => (item.id === rule.id ? replacement : item)),
+      rules:
+        rule.frequency === 'once'
+          ? reversed.rules.map((item) => (item.id === rule.id ? replacement : item))
+          : reversed.rules,
     },
     key,
     true,
@@ -162,4 +253,42 @@ export function removeRecording(
     todayISO,
   )
   return safeBalances(reversed) ? deleteRuleFromState(reversed, current.rule.id) : state
+}
+
+/** A fresh receipt offsets the linked reversal without erasing either audit entry. */
+export function restorePayment(
+  state: FinancialState,
+  before: FinancialState,
+  key: string,
+  todayISO: string,
+) {
+  const current = recording(before, key, true)
+  const last = state.ledger?.at(-1)
+  if (
+    !current ||
+    state.paidOccurrenceKeys[key] ||
+    last?.kind !== 'rule_payment_reversal' ||
+    last.reversesId !== current.payment.id ||
+    last.occurrenceKey !== key ||
+    !isValidISODate(todayISO) ||
+    current.payment.effectiveDateISO > todayISO
+  )
+    return state
+  const position = before.rules.findIndex((rule) => rule.id === current.rule.id)
+  const original = before.rules[position]!
+  const existing = state.rules.find((rule) => rule.id === original.id)
+  if (existing ? existing !== original : original.frequency !== 'once') return state
+  const rules = existing
+    ? state.rules
+    : [...state.rules.slice(0, position), original, ...state.rules.slice(position)]
+  const next = setOccurrencePaid(
+    { ...state, rules },
+    key,
+    true,
+    current.event,
+    current.payment.cashAffected,
+    current.payment.effectiveDateISO,
+    todayISO,
+  )
+  return safeBalances(next) ? next : state
 }

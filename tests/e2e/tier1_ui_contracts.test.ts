@@ -588,7 +588,9 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     expect(screen).toMatch(/Saldo actual \$\{amount\}\. Ajustar saldo/)
     expect(screen).toContain("rootNavigation.navigate('AjustarSaldoSheet')")
     const ajustarSaldo = readProjectFile('src/screens/resumen/AjustarSaldoSheet.tsx')
-    expect(ajustarSaldo).toContain('sin registrarlo como ingreso')
+    expect(ajustarSaldo).toContain('No cuenta como ingreso ni gasto.')
+    expect(ajustarSaldo).toMatch(/<MoneyInput\s+allowNegative/)
+    expect(ajustarSaldo).toMatch(/key=\{pocket.id\}\s+allowNegative/)
 
     // Creation stays visible in the header. Only active pockets belong in the carousel.
     expect(carousel).toContain('pockets: readonly Pocket[]')
@@ -849,7 +851,8 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     expect(closingSheet).toContain('periodKey')
 
     const closing = readProjectFile('src/domain/closing.ts')
-    expect(closing).toContain('cashAffected')
+    expect(closing).toContain('isEconomicMovement')
+    expect(closing).toContain('payPeriods')
     expect(closing).toContain('effectiveDateISO')
 
     const hoy = readProjectFile('src/screens/hoy/HoyScreen.tsx')

@@ -55,7 +55,7 @@ export type RootStackParamList = {
   BancosSheet: undefined
   MensajesSheet: undefined
   DiasPagoSheet: undefined
-  AjustarSaldoSheet: undefined
+  AjustarSaldoSheet: { pocketId?: PocketId } | undefined
   PerfilConfig: { tab?: PerfilTabId } | undefined
   RespaldoJsonSheet: undefined
   EjemploSheet: undefined
@@ -74,6 +74,8 @@ export type RootStackParamList = {
   SharedImageDestinationSheet: { itemId: string; preselectedDocument?: boolean }
   // Add forms live on the root stack so any tab can open them.
   MovimientoFormSheet: {
+    /** Correct this payment only, without editing the schedule. */
+    paymentKey?: string
     /** Direct entry for a transaction that already happened. */
     recordedKind?: 'expense' | 'income'
     ruleId?: string
@@ -117,12 +119,13 @@ export type AssistantStackParamList = { Asistente: AssistantQueryLink | undefine
 
 export type HoyStackParamList = {
   HoyHome: undefined
-  Historial: undefined
+  Historial: { initialPeriod: 'previous' } | undefined
   MovimientoDetalle: { occurrenceKey: string }
   ExcepcionPuntualSheet: { ruleId: string; originalDateISO: string }
   PagoParcialSheet: { occurrenceKey: string }
   CierreQuincenaSheet: { periodKey: string }
-  AjustarSaldoSheet: undefined
+  TransferirBolsillosSheet: RootStackParamList['TransferirBolsillosSheet']
+  AjustarSaldoSheet: { pocketId?: PocketId } | undefined
   EditarPisoSheet: undefined
   WhatIfSheet:
     | {
@@ -177,6 +180,8 @@ export type PlataStackParamList = {
   PagoParcialSheet: { occurrenceKey: string }
   ReglaDetalle: { ruleId: string; filter?: 'all' | 'income' | 'expense' }
   ConfigurarBolsilloSheet: { pocketId?: PocketId } | undefined
+  AjustarSaldoSheet: RootStackParamList['AjustarSaldoSheet']
+  TransferirBolsillosSheet: RootStackParamList['TransferirBolsillosSheet']
   ControlSheet: undefined
 }
 
@@ -192,7 +197,7 @@ export type ScenarioIntentParam =
 
 export type ResumenStackParamList = {
   ResumenHome: undefined
-  AjustarSaldoSheet: undefined
+  AjustarSaldoSheet: { pocketId?: PocketId } | undefined
   EditarPisoSheet: undefined
   WhatIfSheet:
     | {

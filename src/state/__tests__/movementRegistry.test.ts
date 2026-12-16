@@ -9,6 +9,8 @@ import {
   type MovementRegistryDeps,
   type RegisteredMovementInput,
   recordRegisteredMovement,
+  registeredCollectionIds,
+  removeRegisteredCollection,
   removeRegisteredMovement,
 } from '../movementRegistry'
 
@@ -55,6 +57,38 @@ function record(harness: Harness, overrides: Partial<RegisteredMovementInput> = 
 }
 
 describe('movementRegistry', () => {
+  test('reversing a split from the account releases only its own bank message', () => {
+    const harness = setup()
+    const { deps } = harness
+    record(harness, {
+      sourceKind: 'inbox',
+      sourceId: 'sms',
+      strongKey: 'bank',
+      collectionIds: ['record:split:danilo'],
+    })
+    record(harness, {
+      sourceKind: 'inbox',
+      sourceId: 'other',
+      strongKey: 'other',
+      collectionIds: ['a', 'b'],
+    })
+    expect(findRegisteredDuplicate({ strongKey: 'bank' }, deps)).toBeDefined()
+    removeRegisteredCollection('split:danilo', deps)
+    expect(findRegisteredDuplicate({ strongKey: 'bank' }, deps)).toBeUndefined()
+    expect(registeredCollectionIds(deps)).toEqual(['a', 'b'])
+  })
+  test('a transfer reserves both manual collections until unlinked', () => {
+    const harness = setup()
+    record(harness, {
+      sourceKind: 'inbox',
+      sourceId: 'bank',
+      amount: 420000,
+      collectionIds: ['first', 'second'],
+    })
+    expect(registeredCollectionIds(harness.deps)).toEqual(['first', 'second'])
+    removeRegisteredMovement('inbox', 'bank', harness.deps)
+    expect(registeredCollectionIds(harness.deps)).toEqual([])
+  })
   test('matches an exact strong key', () => {
     const harness = setup()
     record(harness, {

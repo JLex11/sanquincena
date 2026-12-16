@@ -1,7 +1,13 @@
 import { describe, expect, test } from 'bun:test'
 import { createEmptyFinancialState } from '../backup'
 import { buildClosingSummary } from '../closing'
-import { countPaydaysBetween, detectSalaryRule, payCycleCopy, resolvePayCycle } from '../payCycle'
+import {
+  countPaydaysBetween,
+  detectSalaryRule,
+  payCycleCopy,
+  payPeriods,
+  resolvePayCycle,
+} from '../payCycle'
 import { buildReminderPlan } from '../reminders'
 import type { FinancialState, MovementRule } from '../types'
 
@@ -29,6 +35,36 @@ function salaryRule(overrides: Partial<MovementRule> = {}): MovementRule {
 }
 
 describe('payCycle', () => {
+  test('payday separates adjacent spending ranges even with an advance or a pending deposit', () => {
+    const state = stateWithRules([salaryRule()])
+    const periods = (day: string) => payPeriods(resolvePayCycle(state, undefined, day), day)
+    const before = periods('2026-12-14')
+    expect(before.current).toEqual({ startISO: '2026-11-30', endISO: '2026-12-14' })
+    expect(before.currentEndISO).toBe('2026-12-14')
+    const payday = periods('2026-12-15')
+    expect(payday.previous).toEqual(before.current)
+    expect(payday.current).toEqual({ startISO: '2026-12-15', endISO: '2026-12-15' })
+    expect(payday.currentEndISO).toBe('2026-12-29')
+    state.paidOccurrenceKeys['salary:2026-12-15'] = true
+    expect(periods('2026-12-14')).toEqual(before)
+    expect(periods('2026-12-15')).toEqual(payday)
+    expect(periods('2026-12-16').previous).toEqual(before.current)
+  })
+
+  test('manual payroll boundaries cover a leap day and the year change', () => {
+    const periods = (day: string) => payPeriods(resolvePayCycle({ rules: [] }, [15, 30], day), day)
+    expect(periods('2028-03-15').previous).toEqual({ startISO: '2028-02-29', endISO: '2028-03-14' })
+    expect(periods('2027-01-01').current).toEqual({ startISO: '2026-12-30', endISO: '2027-01-01' })
+  })
+
+  test('a weekly salary has no closing before its second scheduled payday', () => {
+    const state = stateWithRules([salaryRule({ frequency: 'weekly', startDateISO: '2026-12-15' })])
+    const periods = (day: string) => payPeriods(resolvePayCycle(state, undefined, day), day)
+    expect(periods('2026-12-14').current).toBeUndefined()
+    expect(periods('2026-12-15').previous).toBeUndefined()
+    expect(periods('2026-12-22').previous).toEqual({ startISO: '2026-12-15', endISO: '2026-12-21' })
+  })
+
   test('confirming the salary starts the new cycle without moving the previous closing', () => {
     const state = stateWithRules([salaryRule()])
     const today = '2026-03-15'

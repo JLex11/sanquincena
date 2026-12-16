@@ -5,7 +5,50 @@ import {
   daysInMonth,
   formatSpanishDate,
 } from '../../format'
-import type { QueryDirection, QueryPeriod } from './types'
+import { payPeriods, resolvePayCycle } from '../../payCycle'
+import type { FinancialState } from '../../types'
+import type { QueryDirection, QueryPeriod, QuerySpec } from './types'
+
+/** Calendar halves are the parser fallback. Bind relative requests to real
+ * paydays before recording the query, including both sides of a comparison. */
+export function withPayPeriods(
+  spec: QuerySpec,
+  state: FinancialState,
+  todayISO: string,
+  days?: readonly number[],
+): QuerySpec {
+  const relative = (p?: QueryPeriod) => p?.id === 'this_semimonth' || p?.id === 'last_semimonth'
+  if (!relative(spec.period) && !relative(spec.comparePeriod)) return spec
+  const cycle = resolvePayCycle(state, days, todayISO)
+  const periods = payPeriods(cycle, todayISO)
+  if (!periods.current) return spec
+  const forward = spec.kind === 'projection' || spec.kind === 'upcoming'
+  function bind(p: QueryPeriod) {
+    if (!relative(p)) return p
+    const range = p.id === 'this_semimonth' ? periods.current : periods.previous
+    if (!range) return p
+    const startISO = range.startISO
+    const endISO =
+      forward && p.id === 'this_semimonth' ? (periods.currentEndISO ?? range.endISO) : range.endISO
+    return { ...p, startISO, endISO, label: explicitRangeLabel(startISO, endISO, todayISO) }
+  }
+  const query = { ...spec }
+  if (spec.period) query.period = bind(spec.period)
+  if (spec.comparePeriod) query.comparePeriod = bind(spec.comparePeriod)
+  else if (spec.compare === 'previous_period' && query.period && relative(query.period)) {
+    const endISO = addDaysISO(query.period.startISO, -1)
+    const startISO = cycle.previousPaydaysISO.find((d) => d <= endISO)
+    if (startISO)
+      query.comparePeriod = {
+        id: 'custom',
+        startISO,
+        endISO,
+        label: explicitRangeLabel(startISO, endISO, todayISO),
+        direction: 'past',
+      }
+  }
+  return query
+}
 
 interface ISODateParts {
   year: number
@@ -624,6 +667,20 @@ export function parseQueryPeriod(
 
   const explicit = parseExplicitRange(normalized, today, todayISO, defaultDirection)
   if (explicit.matched) return explicit.period
+
+  const firstHalf = /\bdel? 1 al 15\b/.test(normalized)
+  if (firstHalf || /\bdel? 16 (?:a|al|hasta) (?:el )?fin de mes\b/.test(normalized)) {
+    const startISO = todayISO.slice(0, 8) + (firstHalf ? '01' : '16')
+    const endISO =
+      todayISO.slice(0, 8) + (firstHalf ? '15' : String(daysInMonth(today.year, today.month)))
+    return buildPeriod(
+      'custom',
+      startISO,
+      endISO,
+      explicitRangeLabel(startISO, endISO, todayISO),
+      defaultDirection,
+    )
+  }
 
   const namedMonth = parseNamedMonth(normalized, today)
   if (namedMonth.matched) return namedMonth.period

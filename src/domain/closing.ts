@@ -1,9 +1,8 @@
 import { buildCommitments, type Commitment } from './commitments'
 import { expenseCategory } from './expenseCategory'
-import { addDaysISO, formatCOP } from './format'
-import { ledgerEntriesOverlappingRange, reversedLedgerIds } from './ledger'
-import { payCycleCopy, type ResolvedPayCycle } from './payCycle'
-import type { FinancialState, LedgerEntryKind, TimelineEvent } from './types'
+import { economicEntriesOverlappingRange, isEconomicMovement, reversedLedgerIds } from './ledger'
+import { payPeriods, type ResolvedPayCycle } from './payCycle'
+import type { FinancialState, TimelineEvent } from './types'
 
 export interface ClosingCategory {
   category: string
@@ -28,12 +27,6 @@ export interface ClosingSummary {
   notes: string[]
 }
 
-const IGNORED_KINDS: ReadonlySet<LedgerEntryKind> = new Set([
-  'opening_balance',
-  'balance_adjustment',
-  'pocket_transfer',
-])
-
 /**
  * Summarizes the period that ended at the most recent payday. On payday, that
  * is the period that just closed; any other day, it is the previous one.
@@ -50,13 +43,9 @@ export function buildClosingSummary(
    */
   prebuiltCommitments?: readonly Commitment[],
 ): ClosingSummary | null {
-  const paydayToday = cycle.nextPaydayISO === todayISO
-  const endBoundaryISO = paydayToday ? todayISO : cycle.previousPaydaysISO[0]
-  if (endBoundaryISO === undefined) return null
-  const startISO = paydayToday ? cycle.previousPaydaysISO[0] : cycle.previousPaydaysISO[1]
-  if (startISO === undefined) return null
-  const endISO = addDaysISO(endBoundaryISO, -1)
-  if (startISO > endISO) return null
+  const { previous, periodKey } = payPeriods(cycle, todayISO)
+  if (!previous || !periodKey) return null
+  const { startISO, endISO } = previous
 
   let income = 0
   let expenses = 0
@@ -64,11 +53,10 @@ export function buildClosingSummary(
   const byCategory = new Map<string, number>()
   const reversed = reversedLedgerIds(state)
 
-  for (const entry of ledgerEntriesOverlappingRange(state, startISO, endISO)) {
+  for (const entry of economicEntriesOverlappingRange(state, startISO, endISO)) {
     if (reversed.has(entry.id) || entry.reversesId) continue
-    if (!entry.cashAffected) continue
+    if (!isEconomicMovement(entry)) continue
     if (entry.effectiveDateISO < startISO || entry.effectiveDateISO > endISO) continue
-    if (IGNORED_KINDS.has(entry.kind)) continue
     if (entry.amount === 0) continue
     movementCount += 1
     if (entry.amount > 0) {
@@ -101,24 +89,15 @@ export function buildClosingSummary(
 
   const notes: string[] = []
   const net = income - expenses
-  const cycleCopy = payCycleCopy(cycle)
-  if (expenses > income && expenses > 0) {
-    notes.push(`Gastaste ${formatCOP(expenses - income)} más de lo que te entró.`)
-  } else if (net > 0) {
-    notes.push(`Te quedaron ${formatCOP(net)} de ${cycleCopy.demonstrative}.`)
-  }
   const biggest = topCategories[0]
   if (biggest !== undefined && expenses > 0 && biggest.amount / expenses >= 0.35) {
-    notes.push(`La mayor parte se fue en ${biggest.category}: ${formatCOP(biggest.amount)}.`)
-  }
-  if (pendingCount > 0) {
     notes.push(
-      `Quedaron ${pendingCount} pago${pendingCount === 1 ? '' : 's'} pendiente${pendingCount === 1 ? '' : 's'} por ${formatCOP(pendingAmount)}.`,
+      `${biggest.category} representó el ${Math.round((100 * biggest.amount) / expenses)} % de tus gastos.`,
     )
   }
 
   return {
-    periodKey: `${startISO}:${endBoundaryISO}`,
+    periodKey,
     startISO,
     endISO,
     income,
@@ -129,6 +108,6 @@ export function buildClosingSummary(
     pendingCount,
     pendingAmount,
     hasActivity: movementCount > 0 || pendingCount > 0,
-    notes: notes.slice(0, 3),
+    notes,
   }
 }

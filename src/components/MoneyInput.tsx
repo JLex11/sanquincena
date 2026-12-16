@@ -37,6 +37,8 @@ export interface MoneyInputHandle {
 }
 
 export interface MoneyInputProps {
+  /** Balance reconciliation only. The native editor still handles unsigned digits. */
+  allowNegative?: boolean
   value: number
   onChangeValue: (amount: number) => void
   onEmptyChange?: (empty: boolean) => void
@@ -73,8 +75,9 @@ function formatAmountForInput(
 }
 
 export function MoneyInput({
-  value,
-  onChangeValue,
+  value: amount,
+  onChangeValue: changeAmount,
+  allowNegative = false,
   onEmptyChange,
   label,
   accessibilityLabel,
@@ -95,11 +98,14 @@ export function MoneyInput({
   ref,
   layout,
 }: MoneyInputProps) {
+  const negative = allowNegative && amount < 0
+  const value = negative ? -amount : amount
+  const onChangeValue = (next: number) => changeAmount(negative && next ? -next : next)
   const { colors, radii, spacing, typography, fonts } = useTheme()
   const nativeRef = useRef<TextInputRef | null>(null)
   useAccessibility(
     nativeRef,
-    accessibilityLabel ?? label,
+    accessibilityLabel ?? (negative ? `${label ?? 'Saldo'}, negativo` : label),
     'text',
     true,
     false,
@@ -280,7 +286,7 @@ export function MoneyInput({
           fontSize={typography.titleLg.fontSize}
           lineHeight={typography.titleLg.lineHeight}
         >
-          $
+          {negative ? '−$' : '$'}
         </Text>
 
         <TextInput
@@ -359,7 +365,15 @@ export function MoneyInput({
           </View>
         ) : null}
 
-        {!inline && !compactQuickActions ? (
+        {allowNegative && value > 0 ? (
+          <Button
+            title="±"
+            accessibilityLabel={negative ? 'Cambiar a saldo positivo' : 'Cambiar a saldo negativo'}
+            size="sm"
+            variant="ghost"
+            onPress={() => changeAmount(-amount)}
+          />
+        ) : !inline && !compactQuickActions ? (
           <Text
             color={colors.onSurfaceVariant}
             fontSize={typography.labelSm.fontSize}

@@ -1,9 +1,10 @@
 import type { ChatReceipt } from '../../../domain/chat/receipt'
 import type { MovementCardMetaPart, MovementCardModel } from '../../../domain/chat/session'
 import type { ChatCandidate, MovementDraft, SlotSource } from '../../../domain/chat/types'
+import { expenseCategory } from '../../../domain/expenseCategory'
 import { formatCOP, formatSpanishDate } from '../../../domain/format'
 import { frequencyShortLabel } from '../../../domain/frequency'
-import type { Pocket } from '../../../domain/types'
+import type { FinancialState, Pocket } from '../../../domain/types'
 
 export type {
   MovementCardAmountTone,
@@ -34,21 +35,27 @@ function metaParts(
   dateLabel: string,
   pocketName?: string,
 ): MovementCardMetaPart[] {
-  if (isPaid)
-    return [
-      metaPart('Pago programado', 'matched_rule'),
-      metaPart(dateLabel, draft.provenance.startDate),
-    ]
-  const parts = [
-    draft.category
-      ? metaPart(draft.category, draft.provenance.category)
-      : { text: 'Sin categoría', muted: true },
-    draft.startDateISO
-      ? metaPart(dateLabel, draft.provenance.startDate)
-      : { text: 'Sin fecha', muted: true },
-    metaPart(frequencyShortLabel(draft.frequency), draft.provenance.frequency),
-  ]
-  if (pocketName) parts.push(metaPart(pocketName, draft.provenance.pocket))
+  const parts = isPaid
+    ? [
+        metaPart(
+          pocketName ?? 'Pago programado',
+          pocketName ? draft.provenance.pocket : 'matched_rule',
+        ),
+        metaPart(dateLabel, draft.provenance.startDate),
+      ]
+    : [
+        draft.category
+          ? metaPart(
+              draft.kind === 'expense' ? expenseCategory(draft.category) : draft.category,
+              draft.provenance.category,
+            )
+          : { text: 'Sin categoría', muted: true },
+        draft.startDateISO
+          ? metaPart(dateLabel, draft.provenance.startDate)
+          : { text: 'Sin fecha', muted: true },
+        metaPart(frequencyShortLabel(draft.frequency), draft.provenance.frequency),
+      ]
+  if (!isPaid && pocketName) parts.push(metaPart(pocketName, draft.provenance.pocket))
   return parts
 }
 
@@ -61,7 +68,10 @@ export function movementCardModel(
   const draft = candidate.draft
   const amount = draft.amount
   const title = isPaid ? candidate.ruleTitle : draft.title?.trim() || 'Sin nombre'
-  const dateISO = isPaid ? candidate.occurrenceDateISO : draft.startDateISO
+  const dateISO =
+    isPaid && draft.provenance.startDate !== 'explicit'
+      ? candidate.occurrenceDateISO
+      : draft.startDateISO
   const dateLabel = dateISO
     ? dateISO === todayISO
       ? 'hoy'
@@ -71,11 +81,7 @@ export function movementCardModel(
         )
     : 'Sin fecha'
 
-  // A mark-paid candidate carries no pocket of the rule, so only a fresh
-  // movement draft can label its pocket honestly.
-  const knownPocket = isPaid
-    ? undefined
-    : pocketList(pockets)?.find((pocket) => pocket.id === draft.pocketId)
+  const knownPocket = pocketList(pockets)?.find((pocket) => pocket.id === draft.pocketId)
 
   return {
     amountLabel:
@@ -93,6 +99,30 @@ export function movementCardModel(
 
 export function movementMetaLabel(parts: readonly MovementCardMetaPart[]): string {
   return parts.map((part) => part.text).join(' · ')
+}
+
+/** An existing payment always opens its occurrence, even if the rule repeats. */
+export function receiptTarget(
+  receipt: ChatReceipt,
+  state: Pick<FinancialState, 'rules' | 'paidOccurrenceKeys'>,
+  stale: boolean,
+): { ruleId: string; occurrenceKey?: string } | undefined {
+  const { undo, ruleId } = receipt
+  if (!ruleId) return
+  const occurrenceKey =
+    undo.kind === 'register_and_pay' || undo.kind === 'unpay_occurrence'
+      ? undo.occurrenceKey
+      : stale
+        ? receipt.markPaid?.occurrenceKey
+        : undefined
+  if (!occurrenceKey) return stale ? undefined : { ruleId }
+  if (
+    stale &&
+    !state.paidOccurrenceKeys[occurrenceKey] &&
+    !state.rules.some((rule) => rule.id === ruleId && rule.active)
+  )
+    return
+  return { ruleId, occurrenceKey }
 }
 
 export function receiptTitle(receipt: ChatReceipt, movement?: MovementCardModel): string {

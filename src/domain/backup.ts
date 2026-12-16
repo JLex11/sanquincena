@@ -77,6 +77,8 @@ const FORBIDDEN_RECORD_KEYS: ReadonlySet<string> = new Set([
 ])
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const VALID_LEDGER_KINDS: ReadonlySet<string> = new Set<LedgerEntryKind>([
+  'expense_refund',
+  'expense_refund_reversal',
   'opening_balance',
   'rule_payment',
   'rule_payment_reversal',

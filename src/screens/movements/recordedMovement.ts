@@ -1,14 +1,13 @@
+import type { CaptureHint } from '../../domain/captureHistory'
 import { findNearestOccurrence } from '../../domain/chat/resolve'
-import {
-  ledgerEntriesOverlappingRange,
-  ledgerPrimaryPocketId,
-  reversedLedgerIds,
-} from '../../domain/ledger'
+import { expensePaymentEvent } from '../../domain/occurrencePayment'
+import { alreadyRecorded } from '../../domain/paymentDuplicates'
 import { ruleOccurrenceEventFor } from '../../domain/ruleOccurrence'
 import { isRuleOccurrence } from '../../domain/ruleSchedule'
 import type { FinancialState, MovementKind, MovementRule } from '../../domain/types'
 
 interface ScheduledMatch {
+  paymentPocketId?: string
   key: string
   dateISO: string
   title: string
@@ -25,6 +24,7 @@ export function scheduledMatch(
   if (!Number.isFinite(input.amount) || input.amount <= 0) return
   const signedAmount = input.kind === 'income' ? input.amount : -input.amount
   const candidates = new Map<string, ScheduledMatch>()
+  const otherPockets = new Map<string, ScheduledMatch>()
 
   function consider(key: string) {
     if (
@@ -35,16 +35,17 @@ export function scheduledMatch(
     )
       return
     const event = ruleOccurrenceEventFor(state, key)
-    if (
-      !event ||
-      event.amount !== signedAmount ||
-      event.pocketId !== input.pocketId ||
-      event.kind !== input.kind
-    )
-      return
+    if (!event || event.amount !== signedAmount || event.kind !== input.kind) return
     const exactName = !!name && event.title.trim().toLowerCase() === name
     if (!exactName && event.scheduledDateISO !== dateISO) return
-    candidates.set(key, { key, dateISO: event.scheduledDateISO, title: event.title, exactName })
+    const match = { key, dateISO: event.scheduledDateISO, title: event.title, exactName }
+    if (event.pocketId === input.pocketId) candidates.set(key, match)
+    else if (
+      exactName &&
+      event.scheduledDateISO === dateISO &&
+      expensePaymentEvent(state, event, input.pocketId)
+    )
+      otherPockets.set(key, { ...match, paymentPocketId: input.pocketId })
   }
 
   const moved = new Map<string, string[]>()
@@ -55,7 +56,7 @@ export function scheduledMatch(
     moved.set(exception.ruleId, keys)
   }
   for (const rule of state.rules) {
-    if (!rule.active || rule.kind !== input.kind || rule.pocketId !== input.pocketId) continue
+    if (!rule.active || rule.kind !== input.kind) continue
     const overrides = moved.get(rule.id)
     if (overrides) for (const key of overrides) consider(key)
     const key = `${rule.id}:${dateISO}`
@@ -66,39 +67,50 @@ export function scheduledMatch(
       consider(key)
       continue
     }
-    if (overrides || !name || rule.title.trim().toLowerCase() !== name) continue
+    if (
+      rule.pocketId !== input.pocketId ||
+      overrides ||
+      !name ||
+      rule.title.trim().toLowerCase() !== name
+    )
+      continue
     const occurrence = findNearestOccurrence(rule, state, dateISO)
     if (occurrence) consider(occurrence.key)
   }
   const matches = [...candidates.values()]
+  if (!matches.length && otherPockets.size === 1) return otherPockets.values().next().value
   if (matches.length <= 1) return matches[0]
   const exact = matches.filter((match) => match.exactName && match.dateISO === dateISO)
   return exact.length === 1 ? exact[0] : undefined
 }
 
-export function alreadyRecorded(
+export { alreadyRecorded }
+
+/** Keep suggestions separate from the draft so changing the title undoes only learned values. */
+export function captureDefaults(
   state: FinancialState,
-  input: Pick<MovementRule, 'title' | 'amount' | 'kind' | 'pocketId'>,
+  input: Pick<MovementRule, 'title' | 'amount' | 'kind' | 'pocketId'> & {
+    category: string
+    categoryEdited: boolean
+    pocketEdited: boolean
+  },
   dateISO: string,
+  hint?: CaptureHint,
 ) {
-  if (!Number.isFinite(input.amount) || input.amount <= 0) return
-  const amount = input.kind === 'expense' ? -input.amount : input.amount
-  const name = input.title.trim().toLowerCase()
-  const reversed = reversedLedgerIds(state)
-  return ledgerEntriesOverlappingRange(state, dateISO, dateISO).find((entry) => {
-    const key = entry.occurrenceKey
+  let pocketId = input.pocketId
+  if (hint?.pocketId && !input.pocketEdited && hint.pocketId !== pocketId) {
+    // Never hide a scheduled payment or duplicate that the original pocket would surface.
     if (
-      !key ||
-      entry.kind !== 'rule_payment' ||
-      entry.amount !== amount ||
-      reversed.has(entry.id) ||
-      !state.paidOccurrenceKeys[key] ||
-      state.paidOccurrencePartials?.[key]?.length
+      !scheduledMatch(state, input, dateISO)?.exactName &&
+      !alreadyRecorded(state, input, dateISO)
     )
-      return false
-    const pocket = ledgerPrimaryPocketId(entry) ?? state.paidOccurrenceSnapshots?.[key]?.pocketId
-    return pocket === input.pocketId && (!name || entry.title.trim().toLowerCase() === name)
-  })
+      pocketId = hint.pocketId
+  }
+  return {
+    pocketId,
+    category:
+      input.categoryEdited || input.category.trim() ? input.category : (hint?.category ?? ''),
+  }
 }
 
 /** Recorded entries can become scheduled when a future date is selected. */

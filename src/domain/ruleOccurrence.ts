@@ -49,6 +49,7 @@ export function buildRuleOccurrenceEvent(
     scheduledDateISO: dateISO,
     originalDateISO: dateISO,
     source: 'rule',
+    ruleId: rule.id,
     kind: rule.kind,
     title: rule.title,
     category: rule.category,

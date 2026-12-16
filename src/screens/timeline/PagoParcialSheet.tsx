@@ -36,6 +36,7 @@ import { MovementCalendar, MovementDateField } from '../movements/MovementPicker
 import { DetailRow, MovementAmount, MovementRow } from '../movements/MovementPresentation'
 import { useSheetBack, useSheetDraft } from '../useSheetDraft'
 import { VehiclePaymentSource } from '../vehicle/VehiclePaymentSource'
+import { PaymentPocket, paymentPocket } from './PaymentPocket'
 
 export interface PagoParcialSheetProps {
   navigation?: StackNavigationProp<TimelineStackParamList, 'PagoParcialSheet'>
@@ -92,6 +93,17 @@ export function PagoParcialSheet({
     ? undefined
     : vehiclePaymentSource(state, occurrenceKey, Math.round(amount), operating)
   const [closeWithAmount, setCloseWithAmount] = useState(false)
+  const [selectedId, setSelectedId] = useState<string>()
+  const payment =
+    !alreadyIncluded && event?.kind === 'expense'
+      ? paymentPocket(
+          state,
+          amount - (source?.topUp ?? 0),
+          event.pocketId,
+          selectedId,
+          source?.pocketId ?? snapshot?.pocketId,
+        )
+      : undefined
 
   const [amountError, setAmountError] = useState<string | undefined>()
   const [dateError, setDateError] = useState<string | undefined>()
@@ -108,13 +120,22 @@ export function PagoParcialSheet({
   const [recovered, setRecovered] = useState(false)
   const { recovery, clearDraft } = useSheetDraft(
     `partial-payment:${occurrenceKey}:${remainingAbs}`,
-    { amount, dateText, remainingDateText, alreadyIncluded, operating, closeWithAmount },
+    {
+      amount,
+      dateText,
+      remainingDateText,
+      alreadyIncluded,
+      operating,
+      closeWithAmount,
+      selectedId,
+    },
     (saved) => {
       setAmount(saved.amount)
       setDateText(saved.dateText)
       setRemainingDateText(saved.remainingDateText)
       setAlreadyIncluded(saved.alreadyIncluded)
       setOperating(saved.operating)
+      setSelectedId(saved.selectedId)
       setCloseWithAmount(saved.closeWithAmount)
       setAdvancedOpen(Boolean(saved.remainingDateText || saved.closeWithAmount))
       setRecovered(true)
@@ -165,6 +186,7 @@ export function PagoParcialSheet({
         amount: Math.round(amount),
         dateISO: trimmedDate,
         affectBalance: !alreadyIncluded,
+        ...(payment?.paymentPocketId ? { paymentPocketId: payment.paymentPocketId } : {}),
         ...(trimmedRemaining.length > 0
           ? { remainingDateISO: trimmedRemaining }
           : snapshot?.remainingExpectedDateISO !== undefined
@@ -193,6 +215,7 @@ export function PagoParcialSheet({
     closeWithAmount,
     occurrenceKey,
     registerOccurrencePartialPayment,
+    payment?.paymentPocketId,
     source,
     navigation,
     snapshot?.remainingExpectedDateISO,
@@ -234,9 +257,9 @@ export function PagoParcialSheet({
       footer={
         context === 'calendar' ? undefined : (
           <Button
-            title="Registrar pago"
+            title={payment?.impact?.overdrawn ? 'Dejar en negativo' : 'Registrar pago'}
             fullWidth
-            disabled={isComplete}
+            disabled={isComplete || Boolean(payment && !payment.pocket)}
             onPress={handleSave}
             leftIcon={
               <Icon
@@ -338,7 +361,16 @@ export function PagoParcialSheet({
                 {dateError}
               </Text>
             ) : null}
-            {!alreadyIncluded && !source ? (
+            {payment ? (
+              <PaymentPocket
+                occurrenceKey={occurrenceKey}
+                payment={payment}
+                onSelect={(id) => {
+                  setSelectedId(id)
+                  setOperationError(undefined)
+                }}
+              />
+            ) : !alreadyIncluded && !source ? (
               <MovementRow
                 title={event.kind === 'income' ? 'Destino' : 'Origen'}
                 icon="wallet"
@@ -363,17 +395,19 @@ export function PagoParcialSheet({
                 }}
               />
             ) : null}
-            <Text
-              color={colors.onSurfaceVariant}
-              fontSize={typography.bodySm.fontSize}
-              lineHeight={typography.bodySm.lineHeight}
-            >
-              {alreadyIncluded
-                ? 'Solo se registrará en el historial: el saldo no cambia.'
-                : event.kind === 'income'
-                  ? `Se sumarán ${formatCOP(amount)} a «${pocketName(state, snapshot?.pocketId ?? event.pocketId)}» al confirmar.`
-                  : `Se descontarán ${formatCOP(amount)} de «${pocketName(state, source?.pocketId ?? snapshot?.pocketId ?? event.pocketId)}» al confirmar.`}
-            </Text>
+            {!payment ? (
+              <Text
+                color={colors.onSurfaceVariant}
+                fontSize={typography.bodySm.fontSize}
+                lineHeight={typography.bodySm.lineHeight}
+              >
+                {alreadyIncluded
+                  ? 'Solo se registrará en el historial: el saldo no cambia.'
+                  : event.kind === 'income'
+                    ? `Se sumarán ${formatCOP(amount)} a «${pocketName(state, snapshot?.pocketId ?? event.pocketId)}» al confirmar.`
+                    : `Se descontarán ${formatCOP(amount)} de «${pocketName(state, source?.pocketId ?? snapshot?.pocketId ?? event.pocketId)}» al confirmar.`}
+              </Text>
+            ) : null}
 
             <AdvancedOptions
               key={recovered ? 'recovered' : 'initial'}

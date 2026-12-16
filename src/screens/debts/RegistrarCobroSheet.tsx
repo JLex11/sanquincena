@@ -1,11 +1,12 @@
 import { useNavigation, useRoute } from 'nitro-ui-navigation'
 import { Text, View } from 'nitro-ui-renderer'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../assets/icons'
 import { MoneyInput } from '../../components/MoneyInput'
 import { Button, SelectField, SheetFormLayout } from '../../components/ui'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
+import { type CollectionSplit, suggestSplit } from '../../domain/collectionSplit'
 import { formatCOP } from '../../domain/format'
 import {
   groupReceivablesByDebtor,
@@ -27,6 +28,7 @@ import { useFinancialActions, useFinancialState, useTodayISO } from '../../state
 import { useTheme } from '../../theme/tokens'
 import { useSheetBack } from '../useSheetDraft'
 import { CollectionChoice } from './CollectionChoice'
+import { CollectionSplitEditor, isCompleteSplit } from './CollectionSplitEditor'
 import { publishReceivableCollectionNotice } from './receivableNotice'
 import { receivableMediumDate, receivableShortDate } from './receivablePresentation'
 
@@ -95,7 +97,8 @@ export function RegistrarCobroSheet() {
   const close = useSheetBack(navigation)
   const state = useFinancialState()
   const todayISO = useTodayISO()
-  const { recordReceivableCollection } = useFinancialActions()
+  const { recordReceivableCollection, recordCollectionSplit } = useFinancialActions()
+  const submitting = useRef(false)
   const { colors, fonts, radii, spacing, typography } = useTheme()
 
   const groups = useMemo(
@@ -116,15 +119,23 @@ export function RegistrarCobroSheet() {
       group ? group.pendingReceivables.filter((item) => receivableRemainingAmount(item) > 0) : [],
     [group],
   )
-  const initialId = initialAccountId(pending, params.receivableId, todayISO)
+  const totalRemaining = pending.reduce((sum, item) => sum + receivableRemainingAmount(item), 0)
+  const initialId =
+    pending.length > 1 && !params.receivableId
+      ? ''
+      : initialAccountId(pending, params.receivableId, todayISO)
   const initialAccount = pending.find((item) => item.id === initialId)
   const [selectedId, setSelectedId] = useState(initialId)
   const [amount, setAmount] = useState(
-    initialAccount ? receivableRemainingAmount(initialAccount) : 0,
+    initialAccount ? receivableRemainingAmount(initialAccount) : totalRemaining,
+  )
+  const splitMode = selectedId === '' && pending.length > 1
+  const [split, setSplit] = useState<CollectionSplit | undefined>(() =>
+    splitMode ? suggestSplit(pending, amount) : undefined,
   )
   const [affectsCash, setAffectsCash] = useState(true)
   const [submitError, setSubmitError] = useState<string | null>(null)
-  const selectedExists = pending.some((item) => item.id === selectedId)
+  const selectedExists = splitMode || pending.some((item) => item.id === selectedId)
 
   useEffect(() => {
     if (selectedExists) return
@@ -148,9 +159,10 @@ export function RegistrarCobroSheet() {
     )
   }
 
-  const remaining = receivableRemainingAmount(selected)
+  const remaining = splitMode ? totalRemaining : receivableRemainingAmount(selected)
   const collected = receivableCollectedAmount(selected)
-  const error = receivableCollectionError(amount, remaining)
+  const error = splitMode && amount > 0 ? null : receivableCollectionError(amount, remaining)
+  const ready = !error && (!splitMode || isCompleteSplit(pending, amount, split))
   const isOverdue = selected.expectedDateISO < todayISO
   const debtorName = group?.debtor ?? selected.debtor
   const saldoText = formatCOP(remaining)
@@ -165,6 +177,8 @@ export function RegistrarCobroSheet() {
       detail: `${itemOverdue ? 'Vencida el' : 'Vence el'} ${receivableShortDate(item.expectedDateISO)} · ${formatCOP(itemRemaining)}`,
     }
   })
+  if (pending.length > 1)
+    options.unshift({ value: '', label: 'Todas las cuentas', detail: formatCOP(totalRemaining) })
 
   let resultTitle: string
   let resultDetail: string
@@ -191,6 +205,13 @@ export function RegistrarCobroSheet() {
 
   const handleSelectAccount = (nextId: string) => {
     if (nextId === selectedId) return
+    if (!nextId && pending.length > 1) {
+      setSelectedId('')
+      setAmount(totalRemaining)
+      setSplit(suggestSplit(pending, totalRemaining))
+      setSubmitError(null)
+      return
+    }
     const next = pending.find((item) => item.id === nextId)
     if (!next) return
     setSelectedId(nextId)
@@ -199,14 +220,20 @@ export function RegistrarCobroSheet() {
   }
 
   const confirm = () => {
-    if (error) return
-    const result = recordReceivableCollection({
-      receivableId: selected.id,
-      amount,
-      affectsCash,
-      dateISO: todayISO,
-    })
+    if (!ready || submitting.current || (splitMode && !split)) return
+    submitting.current = true
+    const singleId = splitMode ? split?.allocations[0]?.receivableId : selected.id
+    const result =
+      splitMode && split && (split.allocations.length > 1 || split.extraIncome)
+        ? recordCollectionSplit({ ...split, amount, affectsCash, dateISO: todayISO })
+        : recordReceivableCollection({
+            receivableId: singleId ?? selected.id,
+            amount,
+            affectsCash,
+            dateISO: todayISO,
+          })
     if (!result.ok) {
+      submitting.current = false
       hapticNotification('error')
       setSubmitError(result.error ?? 'No se pudo registrar el cobro.')
       return
@@ -214,7 +241,7 @@ export function RegistrarCobroSheet() {
     hapticNotification('success')
     publishReceivableCollectionNotice(
       normalizeDebtorKey(selected.debtor),
-      result.appliedAmount,
+      'appliedAmount' in result ? result.appliedAmount : amount,
       affectsCash,
     )
     if (params.origin === 'account') {
@@ -234,7 +261,7 @@ export function RegistrarCobroSheet() {
           <Button
             title={`Registrar cobro de ${formatCOP(Math.max(0, amount))}`}
             fullWidth
-            disabled={!!error}
+            disabled={!ready}
             leftIcon={
               <Icon
                 name="check"
@@ -251,7 +278,9 @@ export function RegistrarCobroSheet() {
     >
       <View layout={{ gap: spacing.xs }}>
         <Text {...typography.bodyMd} color={colors.onSurface}>
-          {`${debtorName} · ${selected.title}`}
+          {splitMode
+            ? `${debtorName} · ${pending.length} cuentas`
+            : `${debtorName} · ${selected.title}`}
         </Text>
         <Text
           {...typography.labelMd}
@@ -269,23 +298,27 @@ export function RegistrarCobroSheet() {
         >
           {saldoText}
         </Text>
-        <View layout={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: spacing.xs }}>
-          <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
-            {`Abonado ${formatCOP(collected)} de ${formatCOP(selected.amount)} · `}
-          </Text>
-          <Text {...typography.bodySm} color={isOverdue ? colors.error : colors.onSurfaceVariant}>
-            {`${isOverdue ? 'Vencida el' : 'Vence el'} ${receivableShortDate(selected.expectedDateISO)}`}
-          </Text>
-        </View>
+        {!splitMode ? (
+          <View layout={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: spacing.xs }}>
+            <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+              {`Abonado ${formatCOP(collected)} de ${formatCOP(selected.amount)} · `}
+            </Text>
+            <Text {...typography.bodySm} color={isOverdue ? colors.error : colors.onSurfaceVariant}>
+              {`${isOverdue ? 'Vencida el' : 'Vence el'} ${receivableShortDate(selected.expectedDateISO)}`}
+            </Text>
+          </View>
+        ) : null}
       </View>
 
-      <SelectField
-        label="Cuenta"
-        accessibilityLabel="Cuenta a cobrar"
-        options={options}
-        value={selectedId}
-        onChange={handleSelectAccount}
-      />
+      {pending.length > 1 ? (
+        <SelectField
+          label="Cuenta"
+          accessibilityLabel="Cuenta a cobrar"
+          options={options}
+          value={selectedId}
+          onChange={handleSelectAccount}
+        />
+      ) : null}
 
       <View layout={{ gap: spacing.xs }}>
         <MoneyInput
@@ -295,49 +328,64 @@ export function RegistrarCobroSheet() {
           value={amount}
           onChangeValue={(value) => {
             setAmount(value)
+            if (splitMode) setSplit(suggestSplit(pending, value))
             setSubmitError(null)
           }}
           hint={
-            !error
+            !error && !splitMode
               ? `Hasta ${formatCOP(remaining)} · Escribe otro monto para registrar un abono parcial.`
               : undefined
           }
           error={error ?? undefined}
         />
-        <View
-          layout={{
-            flexDirection: 'row',
-            flexWrap: 'wrap',
-            gap: spacing.sm,
-            marginTop: spacing.xs,
-          }}
-        >
-          {chips.map((candidate) => (
-            <AmountChip
-              key={candidate}
-              amount={candidate}
-              label={chipLabel(candidate, remaining)}
-              selected={amount === candidate}
-              onPress={() => {
-                setAmount(candidate)
-                setSubmitError(null)
-              }}
-            />
-          ))}
-        </View>
+        {!splitMode ? (
+          <View
+            layout={{
+              flexDirection: 'row',
+              flexWrap: 'wrap',
+              gap: spacing.sm,
+              marginTop: spacing.xs,
+            }}
+          >
+            {chips.map((candidate) => (
+              <AmountChip
+                key={candidate}
+                amount={candidate}
+                label={chipLabel(candidate, remaining)}
+                selected={amount === candidate}
+                onPress={() => {
+                  setAmount(candidate)
+                  setSubmitError(null)
+                }}
+              />
+            ))}
+          </View>
+        ) : null}
       </View>
 
-      <View
-        layout={{ gap: spacing.xxs, padding: spacing.lg }}
-        style={{ background: colors.surfaceContainerLow, cornerRadius: radii.lg }}
-      >
-        <Text {...typography.titleMd} color={resultTitleColor}>
-          {resultTitle}
-        </Text>
-        <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
-          {resultDetail}
-        </Text>
-      </View>
+      {splitMode ? (
+        <CollectionSplitEditor
+          receivables={pending}
+          amount={amount}
+          value={split}
+          onChange={(next) => {
+            setSplit(next)
+            setSubmitError(null)
+          }}
+        />
+      ) : (
+        <View
+          layout={{ gap: spacing.xxs, padding: spacing.lg }}
+          style={{ background: colors.surfaceContainerLow, cornerRadius: radii.lg }}
+        >
+          <Text {...typography.titleMd} color={resultTitleColor}>
+            {resultTitle}
+          </Text>
+          <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+            {resultDetail}
+          </Text>
+        </View>
+      )}
 
       <View layout={{ gap: spacing.xs }}>
         <View

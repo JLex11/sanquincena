@@ -13,6 +13,7 @@ import {
 import { PlanAmount, PlanLine } from '../../components/ui/PlanSummary'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { formatCOP } from '../../domain/format'
+import { goalFunding } from '../../domain/pockets'
 import type {
   RootStackParamList,
   ScreenRouteProp,
@@ -149,13 +150,15 @@ export function MetaFormSheet() {
   const cycle = usePayCycle()
   const [editingName, setEditingName] = useState(!existing)
   const [adding, setAdding] = useState(false)
-  const saved = existing?.saved ?? 0
-  const remaining = Math.max(0, targetAmount - saved)
-  const progress = targetAmount > 0 ? Math.min(1, Math.max(0, saved / targetAmount)) : 0
+  const linked = !!existing?.goal.vehicleRuleId
+  const { balance, saved, remaining, progress } = goalFunding(
+    existing?.pocket,
+    targetAmount,
+    linked,
+  )
   const periods = cycle.upcomingPaydaysISO.filter(
     (day) => day > todayISO && day <= targetDate,
   ).length
-  const linked = !!existing?.goal.vehicleRuleId
   const urgent = linked ? existing?.paydaysRemaining === 0 : !periods
   const amount =
     linked && !urgent ? (existing?.requiredPerPayday ?? 0) : remaining / Math.max(1, periods)
@@ -198,7 +201,9 @@ export function MetaFormSheet() {
                 ? urgent && remaining
                   ? 'Completa hoy'
                   : 'Aporte por cobro'
-                : 'Falta por ahorrar'
+                : balance < 0
+                  ? 'Falta por aportar'
+                  : 'Falta por ahorrar'
             }
             value={formatCOP(Math.ceil(amount))}
             hint={existing?.vehicleAdvice}
@@ -281,7 +286,11 @@ export function MetaFormSheet() {
                   </Text>
                 </View>
                 <ProgressBar value={progress} />
-                <PlanLine icon="piggyBank" title="Ahorrado" value={formatCOP(saved)} />
+                <PlanLine
+                  icon="piggyBank"
+                  title={balance < 0 ? 'Saldo del bolsillo' : 'Ahorrado'}
+                  value={formatCOP(balance < 0 ? balance : saved)}
+                />
                 <PlanLine icon="target" title="Falta" value={formatCOP(remaining)} />
               </View>
               {adding || contribution > 0 ? (

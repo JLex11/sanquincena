@@ -63,6 +63,17 @@ describe('goals', () => {
     expect(progress?.onTrack).toBe(false)
   })
 
+  test('an overdrawn pocket keeps its real balance but contributes no savings', () => {
+    const pocket = { ...pockets()[0]!, balance: -800_000 }
+    const [progress] = buildGoalProgress([goal()], [pocket], cycle(), '2026-03-10')
+    expect(progress?.pocket?.balance).toBe(-800_000)
+    expect(progress?.saved).toBe(0)
+    expect(progress?.progress).toBe(0)
+    expect(progress?.remaining).toBe(1_800_000)
+    expect(progress?.requiredPerPayday).toBe(900_000)
+    expect(progress?.onTrack).toBe(false)
+  })
+
   test('is on track when ahead of the linear pace', () => {
     const [progress] = buildGoalProgress(
       [goal()],

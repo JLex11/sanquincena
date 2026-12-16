@@ -1,7 +1,39 @@
 import type { Commitment } from '../../domain/commitments'
 import { ledgerPrimaryPocketId } from '../../domain/ledger'
 import type { ResolvedPayCycle } from '../../domain/payCycle'
-import type { FinancialState } from '../../domain/types'
+import { normalizeDebtorKey } from '../../domain/receivable'
+import { receivableEffect } from '../../domain/receivableEffect'
+import type { FinancialState, LedgerEntry, Receivable } from '../../domain/types'
+
+export function receivableActivity(
+  state: FinancialState,
+  entry: LedgerEntry,
+  accounts?: ReadonlyMap<string, Receivable>,
+) {
+  if (entry.kind !== 'receivable_collection' && entry.kind !== 'receivable_disbursement') return
+  const effect = receivableEffect(state, entry)
+  if (!effect) return
+  const account = accounts
+    ? accounts.get(entry.sourceId ?? '')
+    : state.receivables.find((r) => r.id === entry.sourceId)
+  const split = entry.sourceRecordId?.startsWith('split:')
+  const title = account?.debtor
+    ? effect.kind === 'loan'
+      ? `Préstamo a ${account.debtor}`
+      : `Cobro de ${account.debtor}`
+    : split
+      ? entry.title
+      : effect.kind === 'loan'
+        ? 'Dinero prestado'
+        : 'Cobro recibido'
+  return {
+    title,
+    concept: split || entry.title === title ? '' : entry.title,
+    economicAmount: effect.economicAmount,
+    receivableId: account?.id,
+    debtorKey: split && account ? normalizeDebtorKey(account.debtor) : undefined,
+  }
+}
 
 export function todayAgenda(
   commitments: readonly Commitment[],
@@ -49,12 +81,37 @@ export function todayActivity(
 ) {
   const ledger = state.ledger ?? []
   const reversed = new Set<string>()
-  const rows: { commitment: Commitment; account: string }[] = []
+  const rows: { commitment: Commitment; account: string; debtorKey?: string }[] = []
   const seen = new Set<string>()
   for (let i = ledger.length - 1; i >= 0 && rows.length < 3; i--) {
     const entry = ledger[i]!
     if (entry.reversesId) reversed.add(entry.reversesId)
     if (entry.effectiveDateISO !== todayISO || reversed.has(entry.id)) continue
+    const receivable = receivableActivity(state, entry)
+    if (receivable) {
+      if (!entry.amount || !entry.cashAffected) continue
+      const pocketId = ledgerPrimaryPocketId(entry)
+      const account = state.pockets.find((p) => p.id === pocketId)?.name
+      rows.push({
+        account: [receivable.concept, account].filter(Boolean).join(' · ') || 'Me deben',
+        debtorKey: receivable.debtorKey,
+        commitment: {
+          id: entry.id,
+          key: `ledger-${entry.id}`,
+          dateISO: todayISO,
+          scheduledDateISO: todayISO,
+          source: 'receivable',
+          status: 'paid',
+          pocketId: pocketId ?? '',
+          receivableId: receivable.receivableId,
+          amount: Math.abs(entry.amount),
+          direction: entry.amount < 0 ? 'out' : 'in',
+          category: '',
+          title: receivable.title,
+        },
+      })
+      continue
+    }
     const card = entry.kind === 'card_purchase'
     if (!card && entry.kind !== 'rule_payment') continue
     const item = commitments.find(

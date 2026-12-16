@@ -1,9 +1,10 @@
 import { useNavigation, useRoute } from 'nitro-ui-navigation'
 import { Text, View } from 'nitro-ui-renderer'
 import { useEffect, useRef } from 'react'
-import { Badge, Button, Card, SheetFormLayout } from '../../components/ui'
+import { Button, Card, SettingsRow, SheetFormLayout } from '../../components/ui'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
-import { payCycleCopy } from '../../domain/payCycle'
+import { previousCycleLabel } from '../../domain/payCycle'
+import { totalPocketBalance } from '../../domain/pockets'
 import { markExplicitSubPageNavigation } from '../../navigation/tabReset'
 import type {
   HoyStackParamList,
@@ -11,7 +12,12 @@ import type {
   ScreenRouteProp,
   StackNavigationProp,
 } from '../../navigation/types'
-import { useClosingSummary, useFinancialActions, usePayCycle } from '../../state/financialSelectors'
+import {
+  useClosingSummary,
+  useFinancialActions,
+  useFinancialState,
+  usePayCycle,
+} from '../../state/financialSelectors'
 import { useInbox } from '../../state/InboxStore'
 import { clearClosingLiveSession, setClosingLiveSession } from '../../state/liveSession'
 import { useReceipts } from '../../state/ReceiptStore'
@@ -62,8 +68,9 @@ export function CierreQuincenaSheet() {
   const rootNavigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const route = useRoute<ScreenRouteProp<HoyStackParamList, 'CierreQuincenaSheet'>>()
   const closing = useClosingSummary()
+  const balance = totalPocketBalance(useFinancialState())
   const cycle = usePayCycle()
-  const cycleCopy = payCycleCopy(cycle)
+  const title = cycle.days.length === 2 ? 'Cierre de quincena' : 'Cierre de ciclo'
   const { dismissClosing } = useFinancialActions()
   const { colors, spacing, typography } = useTheme()
   const summary = closing.summary
@@ -108,7 +115,7 @@ export function CierreQuincenaSheet() {
   if (summary === null || summary.periodKey !== route.params.periodKey) {
     return (
       <SheetFormLayout
-        title={`Cierre de ${cycleCopy.demonstrative}`}
+        title={title}
         subtitle="No hay un período para cerrar."
         onClose={close}
         footer={<Button title="Listo" variant="primary" onPress={close} />}
@@ -118,13 +125,13 @@ export function CierreQuincenaSheet() {
           fontSize={typography.bodyMd.fontSize}
           lineHeight={typography.bodyMd.lineHeight}
         >
-          {`Todavía no tienes dos pagos registrados para cerrar ${cycleCopy.demonstrative}.`}
+          {`Todavía no hay fechas suficientes para revisar ${previousCycleLabel(cycle)}.`}
         </Text>
       </SheetFormLayout>
     )
   }
 
-  const openMovements = () => {
+  const openPending = () => {
     const navigateNested = rootNavigation.navigate as unknown as (
       name: string,
       params: unknown,
@@ -137,7 +144,9 @@ export function CierreQuincenaSheet() {
         params: {
           screen: 'LineaTemporalHome',
           params: {
-            initialRange: { startISO: summary.startISO, endISO: summary.endISO },
+            initialRange: { startISO: summary.startISO, endISO: summary.endISO, scheduled: true },
+            initialFilter: 'expense',
+            initialRecordStatus: 'pending',
             linkId: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
           },
         },
@@ -152,12 +161,18 @@ export function CierreQuincenaSheet() {
 
   return (
     <SheetFormLayout
-      title={`Cierre de ${cycleCopy.demonstrative}`}
+      title={title}
       subtitle={`Del ${formatSpanishDate(summary.startISO, 'medium')} al ${formatSpanishDate(summary.endISO, 'medium')}`}
       onClose={close}
       footer={
         <View layout={{ gap: spacing.sm }}>
-          <Button title="Ver movimientos" variant="secondary" onPress={openMovements} />
+          {summary.movementCount > 0 ? (
+            <Button
+              title="Ver movimientos"
+              variant="secondary"
+              onPress={() => navigation.replace('Historial', { initialPeriod: 'previous' })}
+            />
+          ) : null}
           <Button title="Listo, ya lo revisé" variant="primary" onPress={finish} />
         </View>
       }
@@ -180,22 +195,24 @@ export function CierreQuincenaSheet() {
             >
               Cómo te fue
             </Text>
-            <Badge
-              label={summary.net < 0 ? 'Déficit' : summary.net > 0 ? 'Superávit' : 'En equilibrio'}
-              tone={summary.net < 0 ? 'error' : summary.net > 0 ? 'primary' : 'neutral'}
-              size="sm"
-            />
           </View>
           <View layout={{ gap: spacing.xs }}>
-            <SummaryCell label="Entró" value={summary.income} tone="primary" />
-            <SummaryCell label="Salió" value={-summary.expenses} />
+            <SummaryCell label="Ingresos" value={summary.income} tone="primary" />
+            <SummaryCell label="Gastos" value={-summary.expenses} />
             <SummaryCell
-              label="Quedó"
+              label="Diferencia"
               value={summary.net}
               tone={summary.net < 0 ? 'error' : summary.net > 0 ? 'primary' : undefined}
             />
           </View>
         </Card>
+
+        <SettingsRow
+          title="Revisar saldo actual"
+          subtitle={formatCOP(balance)}
+          isLast
+          onPress={() => navigation.navigate('AjustarSaldoSheet')}
+        />
 
         {summary.topCategories.length > 0 ? (
           <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.sm }}>
@@ -241,37 +258,20 @@ export function CierreQuincenaSheet() {
         ) : null}
 
         {summary.pendingCount > 0 ? (
-          <Card variant="warning" padding={spacing.lg} layout={{ gap: spacing.xs }}>
-            <Text
-              color={colors.onWarningContainer}
-              fontSize={typography.titleMd.fontSize}
-              lineHeight={typography.titleMd.lineHeight}
-              fontWeight={typography.titleMd.fontWeight}
-            >
-              {summary.pendingCount === 1
-                ? 'Quedó 1 pago pendiente'
-                : `Quedaron ${summary.pendingCount} pagos pendientes`}
-            </Text>
-            <Text
-              color={colors.onWarningContainer}
-              fontSize={typography.bodySm.fontSize}
-              lineHeight={typography.bodySm.lineHeight}
-            >
-              {formatCOP(summary.pendingAmount)} sin registrar. Revísalos antes de que se acumulen.
-            </Text>
-          </Card>
+          <SettingsRow
+            title={
+              summary.pendingCount === 1
+                ? '1 pago pendiente'
+                : `${summary.pendingCount} pagos pendientes`
+            }
+            subtitle={formatCOP(summary.pendingAmount)}
+            isLast
+            onPress={openPending}
+          />
         ) : null}
 
         {summary.notes.length > 0 ? (
           <View layout={{ gap: spacing.sm }}>
-            <Text
-              color={colors.onSurface}
-              fontSize={typography.titleMd.fontSize}
-              lineHeight={typography.titleMd.lineHeight}
-              fontWeight={typography.titleMd.fontWeight}
-            >
-              Para la próxima
-            </Text>
             {summary.notes.map((note) => (
               <Text
                 key={note}

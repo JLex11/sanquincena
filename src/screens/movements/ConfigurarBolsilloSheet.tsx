@@ -6,6 +6,7 @@ import {
   type FieldQuickAction,
   FormChapter,
   SelectField,
+  SettingsRow,
   SheetBackButton,
   SheetFormLayout,
   sanitizeDecimalInput,
@@ -35,6 +36,7 @@ import {
   useExperience,
   useFinancialActions,
   useFinancialState,
+  usePocketAvailability,
 } from '../../state/financialSelectors'
 import { deletePocketQrFile } from '../../state/pocketQrFiles'
 import { useTheme } from '../../theme/tokens'
@@ -125,8 +127,15 @@ export function ConfigurarBolsilloSheet({
     isEdit && accountRefDirty && pocket !== undefined && (pocket.qrFileName ?? '') !== ''
 
   const balance = pocket?.balance ?? 0
+  const availability = usePocketAvailability()
+  const account = pocket ? availability.get(pocket.id) : undefined
+  const balanceDetail = [
+    formatCOP(balance),
+    account?.committed ? `${formatCOP(account.committed)} en pagos pendientes` : undefined,
+  ]
+    .filter(Boolean)
+    .join(' · ')
   const maskedAccountRef = pocket ? maskedPocketAccountRef(pocket) : undefined
-  const balanceLine = `Saldo actual ${formatCOP(balance)}${maskedAccountRef !== undefined ? ` · ${maskedAccountRef}` : ''}`
   const estimatedAnnualYield =
     parsedRate === null ? null : Math.round(Math.max(0, balance) * (parsedRate / 100))
   const activeRules = pocket
@@ -289,7 +298,7 @@ export function ConfigurarBolsilloSheet({
         confirmArchive
           ? undefined
           : pocket
-            ? balanceLine
+            ? maskedAccountRef
             : isEdit
               ? undefined
               : 'Empieza en $0. Puedes registrar una transferencia después.'
@@ -393,6 +402,18 @@ export function ConfigurarBolsilloSheet({
         </>
       ) : (
         <>
+          {pocket ? (
+            <SettingsRow
+              title={pocket.archived || dirty ? 'Saldo actual' : 'Revisar saldo'}
+              subtitle={balanceDetail}
+              isLast
+              onPress={
+                pocket.archived || dirty
+                  ? undefined
+                  : () => navigation.replace('AjustarSaldoSheet', { pocketId: pocket.id })
+              }
+            />
+          ) : null}
           <FormRow
             first={
               <TextField

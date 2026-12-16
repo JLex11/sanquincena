@@ -1,5 +1,5 @@
 import { Text, View, type ViewRef } from 'nitro-ui-renderer'
-import { useRef, useState } from 'react'
+import { type ReactNode, useRef, useState } from 'react'
 import { Icon } from '../../assets/icons'
 import { AssistantLink } from '../../components/AssistantLink'
 import {
@@ -17,10 +17,12 @@ import { spendingSummary } from './spendingSummary'
 
 function Breakdown({
   rows,
+  children,
   width,
   onEditBalance,
 }: {
   rows: ReturnType<typeof spendingSummary>['rows']
+  children?: ReactNode
   width: number
   onEditBalance: () => void
 }) {
@@ -130,6 +132,7 @@ function Breakdown({
           </EnteringView>
         </AnimatedHeight>
       ) : null}
+      {open ? children : null}
       {open ? <AssistantLink query="spend" /> : null}
     </>
   )
@@ -137,10 +140,12 @@ function Breakdown({
 
 export function SpendingHero({
   safe,
+  pocketReview,
   onEditBalance,
   onEditPayday,
 }: {
   safe: ReturnType<typeof useSafeToSpend>
+  pocketReview?: ReactNode
   onEditBalance: () => void
   onEditPayday: () => void
 }) {
@@ -178,7 +183,11 @@ export function SpendingHero({
           textAlign="center"
           color={warning ? tone : colors.onSurfaceVariant}
         >
-          {summary.label}
+          {pocketReview && !warning && !balanceOnly
+            ? safe.daysUntilNextPayday > 1
+              ? 'Disponible diario entre cuentas'
+              : 'Disponible hoy entre cuentas'
+            : summary.label}
         </Text>
         {balanceOnly ? (
           <Icon name="edit" layout={{ width: 14, height: 14 }} style={{ tintColor: tone }} />
@@ -231,7 +240,9 @@ export function SpendingHero({
         <Icon name="arrow" layout={{ width: 14, height: 14 }} style={{ tintColor: tone }} />
       </FloatingPill>
       {!balanceOnly ? (
-        <Breakdown rows={summary.rows} width={width} onEditBalance={onEditBalance} />
+        <Breakdown rows={summary.rows} width={width} onEditBalance={onEditBalance}>
+          {pocketReview}
+        </Breakdown>
       ) : null}
     </View>
   )

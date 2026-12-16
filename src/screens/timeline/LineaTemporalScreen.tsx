@@ -331,7 +331,7 @@ const TimelineEventRow = memo(function TimelineEventRow({
 
   useAccessibility(
     toggleRef,
-    text.toggleA11yLabel,
+    data.paid ? text.detailA11yLabel : text.toggleA11yLabel,
     'button',
     data.canTogglePaid,
     false,
@@ -787,6 +787,10 @@ export function LineaTemporalScreen({
   const handleTogglePaid = useCallback(
     (item: EventRowItemData) => {
       if (!item.canTogglePaid) return
+      if (item.paid) {
+        handleOpenDetail(item.eventKey)
+        return
+      }
       if (item.source === 'debt' && item.debtId) {
         const result = payDebtInstallment(item.debtId, item.originalDateISO)
         if (!result.ok) hapticNotification('error')
@@ -798,15 +802,11 @@ export function LineaTemporalScreen({
       const event = fullYearProjection.timelineEvents.find(
         (timelineEvent) => timelineEvent.key === item.eventKey,
       )
-      if (!item.paid && (item.partialPending === true || event?.remainingAmount !== undefined)) {
+      if (item.partialPending === true || event?.remainingAmount !== undefined) {
         handleOpenDetail(item.eventKey)
         return
       }
-      if (
-        !item.paid &&
-        event &&
-        state.goals?.some((goal) => goal.status === 'active' && goal.vehicleRuleId === item.ruleId)
-      ) {
+      if (event && event.kind === 'expense') {
         rootNavigation.navigate('MarcarPagoSheet', {
           occurrenceKey: origKey,
           fallbackTitle: event.title,
@@ -815,14 +815,13 @@ export function LineaTemporalScreen({
         })
         return
       }
-      toggleOccurrencePaid(origKey, !item.paid)
+      toggleOccurrencePaid(origKey, true)
     },
     [
       toggleOccurrencePaid,
       payDebtInstallment,
       fullYearProjection,
       handleOpenDetail,
-      state.goals,
       rootNavigation,
     ],
   )

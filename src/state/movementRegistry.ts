@@ -24,6 +24,7 @@ export interface RegisteredMovementInput {
   partyKey?: string
   sourceKind: MovementSourceKind
   sourceId: string
+  collectionIds?: string[]
 }
 
 export interface MovementRecord {
@@ -34,6 +35,7 @@ export interface MovementRecord {
   partyKey: string
   sourceKind: MovementSourceKind
   sourceId: string
+  collectionIds?: string[]
   recordedAtISO: string
 }
 
@@ -93,6 +95,12 @@ function nonEmpty(value: unknown): string | undefined {
 function isMovementRecord(value: unknown): value is MovementRecord {
   if (value === null || typeof value !== 'object') return false
   const record = value as Record<string, unknown>
+  if (
+    record.collectionIds !== undefined &&
+    (!Array.isArray(record.collectionIds) ||
+      !record.collectionIds.every((id) => typeof id === 'string' && id.length > 0))
+  )
+    return false
   if (typeof record.sourceId !== 'string' || record.sourceId.trim() === '') return false
   if (
     typeof record.sourceKind !== 'string' ||
@@ -202,6 +210,12 @@ function readRecords(deps?: MovementRegistryDeps): MovementRecord[] {
  * Records a movement that was just registered. The registry is best-effort:
  * a storage failure must never undo a successful registration.
  */
+export function registeredCollectionIds(deps?: MovementRegistryDeps): string[] {
+  return pruneRecords(loadRecords(resolveStore(deps)), nowFrom(deps)).flatMap(
+    (record) => record.collectionIds ?? [],
+  )
+}
+
 export function recordRegisteredMovement(
   input: RegisteredMovementInput,
   deps?: MovementRegistryDeps,
@@ -224,6 +238,7 @@ export function recordRegisteredMovement(
       partyKey: movementPartyKey(input.partyKey),
       sourceKind: input.sourceKind,
       sourceId: input.sourceId.trim(),
+      ...(input.collectionIds?.length ? { collectionIds: input.collectionIds } : {}),
       recordedAtISO: now.toISOString(),
     }
     // Re-registering the same source (undo + confirm) replaces its old entry.
@@ -298,6 +313,22 @@ export function findRegisteredDuplicate(
     })
   } catch {
     return undefined
+  }
+}
+
+/** A collection may be undone from the account rather than the original message.
+ * Only release a direct receipt, never a transfer linking multiple manual payments. */
+export function removeRegisteredCollection(collectionId: string, deps?: MovementRegistryDeps) {
+  const key = `record:${collectionId}`
+  try {
+    const store = resolveStore(deps)
+    const records = loadDocument(store).records
+    const kept = records.filter(
+      (record) => record.collectionIds?.length !== 1 || record.collectionIds[0] !== key,
+    )
+    if (kept.length !== records.length) saveDocument(store, kept)
+  } catch {
+    // Registry updates are best-effort after the financial commit.
   }
 }
 

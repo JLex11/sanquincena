@@ -1,6 +1,8 @@
-import { useCallback } from 'react'
+import { useMemo } from 'react'
 import { toRuleInput, validateDraft } from '../domain/chat/draft'
+import { type ChatPaymentReview, overdraftReview, planChatPayment } from '../domain/chat/payment'
 import type { ChatReceipt, ChatUndo } from '../domain/chat/receipt'
+import { isMovementReceiptCurrent, movementReceiptVersion } from '../domain/chat/receiptVersion'
 import {
   type ChatCandidate,
   type ChatSlot,
@@ -8,15 +10,18 @@ import {
   type MovementDraft,
 } from '../domain/chat/types'
 import { addDaysISO, daysInTwelveMonthHorizon, formatSpanishDate } from '../domain/format'
+import { alreadyRecorded } from '../domain/paymentDuplicates'
+import { paymentPocket, pocketDisplayLabel } from '../domain/pockets'
+import { editableRecording } from '../domain/recordedEdit'
 import { ruleOccurrenceDatesBetween } from '../domain/ruleSchedule'
 import type { FinancialState, MovementRule, PocketId } from '../domain/types'
-import { useFinancialActions, useTodayISO } from './financialSelectors'
+import { type FinancialStoreActions, useFinancialActions, useTodayISO } from './financialSelectors'
 
 export type { ChatReceipt, ChatUndo } from '../domain/chat/receipt'
 
 export interface ChatUndoHandlers {
   deleteRule: (ruleId: string) => void
-  toggleOccurrencePaid: (occurrenceKey: string, paid?: boolean) => void
+  toggleOccurrencePaid: (occurrenceKey: string, paid?: boolean) => UndoResult
   /** Reverses only the newest installment; undo uses it so pre-existing manual partials survive. Optional for legacy/test handlers. */
   reverseLastOccurrencePartialPayment?: (occurrenceKey: string) => { ok: boolean; error?: string }
   markReceivableCollected: (
@@ -24,7 +29,7 @@ export interface ChatUndoHandlers {
     collected: boolean,
     addToOperating: boolean,
   ) => void
-  undoDebtInstallment: (debtId: string) => void
+  undoDebtInstallment: (debtId: string) => UndoResult
   transferBetweenPockets: (input: { from: PocketId; to: PocketId; amount: number }) => {
     ok: boolean
     error?: string
@@ -32,6 +37,14 @@ export interface ChatUndoHandlers {
 }
 
 export interface ChatExecuteResult {
+  review?: ChatPaymentReview
+  manual?: {
+    occurrenceKey: string
+    fallbackTitle: string
+    fallbackAmount: number
+    fallbackDateISO: string
+  }
+  pocketLabel?: string
   ok: boolean
   error?: string
   receipt?: ChatReceipt
@@ -47,46 +60,25 @@ const SLOT_LABELS: Record<ChatSlot, string> = {
   pocket: 'el bolsillo',
 }
 
-/**
- * Applies an undo in dependency order. A combined registration must reverse the
- * payment before deleting its rule, so the reversal still finds the rule's
- * occurrence event and the cash is restored. Unpaying without a recorded
- * payment is a no-op; deleting the rule still happens.
- */
-function undoOccurrencePayment(occurrenceKey: string, handlers: ChatUndoHandlers): void {
-  // If installments exist, the chat only added the newest one (completing an
-  // occurrence that already had manual partials): reverse just that one.
-  // toggleOccurrencePaid(false) would erase partials the chat never created.
-  const reversed = handlers.reverseLastOccurrencePartialPayment?.(occurrenceKey)
-  if (reversed?.ok) return
-  handlers.toggleOccurrencePaid(occurrenceKey, false)
-}
+type UndoResult = { ok: boolean; error?: string }
 
-export function applyChatUndo(undo: ChatUndo, handlers: ChatUndoHandlers): void {
-  switch (undo.kind) {
-    case 'delete_rule':
-      handlers.deleteRule(undo.ruleId)
-      return
-    case 'unpay_occurrence':
-      undoOccurrencePayment(undo.occurrenceKey, handlers)
-      return
-    case 'register_and_pay':
-      undoOccurrencePayment(undo.occurrenceKey, handlers)
-      handlers.deleteRule(undo.ruleId)
-      return
-    case 'uncollect_receivable':
-      handlers.markReceivableCollected(undo.receivableId, false, false)
-      return
-    case 'undo_debt_installment':
-      handlers.undoDebtInstallment(undo.debtId)
-      return
-    case 'reverse_transfer':
-      handlers.transferBetweenPockets({
-        from: undo.to,
-        to: undo.from,
-        amount: undo.amount,
-      })
+/** Only a successful reversal may remove the schedule. A failed partial
+ * reversal must never fall back to clearing all earlier installments. */
+export function applyChatUndo(undo: ChatUndo, handlers: ChatUndoHandlers): UndoResult {
+  if (undo.kind === 'reverse_transfer')
+    return handlers.transferBetweenPockets({ from: undo.to, to: undo.from, amount: undo.amount })
+  if (undo.kind === 'undo_debt_installment') return handlers.undoDebtInstallment(undo.debtId)
+  if (undo.kind === 'uncollect_receivable')
+    handlers.markReceivableCollected(undo.receivableId, false, false)
+  if ('occurrenceKey' in undo) {
+    const key = undo.occurrenceKey
+    const result = handlers.reverseLastOccurrencePartialPayment
+      ? handlers.reverseLastOccurrencePartialPayment(key)
+      : handlers.toggleOccurrencePaid(key, false)
+    if (!result.ok) return result
   }
+  if ('ruleId' in undo) handlers.deleteRule(undo.ruleId)
+  return { ok: true }
 }
 
 /**
@@ -130,121 +122,207 @@ export function registrationOccurrenceKey(
   return `${rule.id}:${rule.startDateISO}`
 }
 
-/**
- * Executes a confirmed candidate with the existing store actions and returns
- * the inverse operation. No new money math lives here: the domain draft is the
- * only input and `upsertRule`/`toggleOccurrencePaid` persist it.
- *
- * `upsertRule` commits synchronously through `commitState`, which updates the
- * store's `stateRef` before returning. The payment that follows therefore sees
- * the freshly registered rule; no extra state hand-off is needed.
- */
 export function useChatActions() {
   const todayISO = useTodayISO()
+  const actions = useFinancialActions()
+  return useMemo(() => createChatActions(actions, todayISO), [actions, todayISO])
+}
+
+export function createChatActions(
+  actions: Pick<
+    FinancialStoreActions,
+    | 'currentFinancialState'
+    | 'upsertRule'
+    | 'deleteRule'
+    | 'toggleOccurrencePaid'
+    | 'payRuleOccurrence'
+    | 'removeRecording'
+    | 'reverseLastOccurrencePartialPayment'
+    | 'markReceivableCollected'
+    | 'undoDebtInstallment'
+    | 'transferBetweenPockets'
+  >,
+  todayISO: string,
+) {
   const {
+    currentFinancialState: current,
     upsertRule,
     deleteRule,
     toggleOccurrencePaid,
     payRuleOccurrence,
-    reverseLastOccurrencePartialPayment,
-    markReceivableCollected,
-    undoDebtInstallment,
-    transferBetweenPockets,
-  } = useFinancialActions()
+  } = actions
 
-  const execute = useCallback(
-    (candidate: ChatCandidate): ChatExecuteResult => {
-      if (candidate.score < EXECUTION_SCORE_THRESHOLD) {
-        return {
-          ok: false,
-          error: 'No estoy seguro de esta interpretación. Ajusta el texto e inténtalo de nuevo.',
-        }
-      }
+  function stamp(receipt: ChatReceipt): ChatReceipt {
+    return { ...receipt, movementVersion: movementReceiptVersion(current(), receipt) }
+  }
 
-      if (candidate.intent === 'mark_paid') {
-        toggleOccurrencePaid(candidate.occurrenceKey, true)
-        return {
-          ok: true,
-          receipt: {
-            summary: `Pagado · ${candidate.ruleTitle} · ${formatSpanishDate(
-              candidate.occurrenceDateISO,
-              'short',
-            )}`,
-            undo: {
-              kind: 'unpay_occurrence',
-              occurrenceKey: candidate.occurrenceKey,
-            },
-            ruleId: candidate.ruleId,
-          },
-        }
-      }
-
-      const missing = validateDraft(candidate.draft)
-      if (missing.length > 0) {
-        const slot = missing[0]!
-        return { ok: false, error: `Falta ${SLOT_LABELS[slot]}.` }
-      }
-
-      const draft = candidate.draft
-      const rule = upsertRule(toRuleInput(draft, todayISO))
-      const projectedKey =
-        draft.frequency === 'once' ? undefined : firstOccurrenceKeyForRule(rule, todayISO)
-      const occurrenceKey = registrationOccurrenceKey(rule, draft, projectedKey)
-
-      if (candidate.registrationMode !== 'register_and_pay') {
-        return {
-          ok: true,
-          receipt: {
-            summary: `Registrado · ${candidate.label}`,
-            undo: { kind: 'delete_rule', ruleId: rule.id },
-            ruleId: rule.id,
-            markPaid: { ruleId: rule.id, occurrenceKey },
-          },
-        }
-      }
-
-      const occurrenceDateISO = occurrenceKey.slice(-10)
-      const payment = payRuleOccurrence(rule.id, occurrenceDateISO, draft.startDateISO)
-      if (!payment.ok) {
-        deleteRule(rule.id)
-        return {
-          ok: false,
-          error: payment.error ?? 'No se pudo marcar el pago del movimiento.',
-        }
-      }
-
+  function pay(
+    key: string,
+    expected?: number,
+    draft?: MovementDraft,
+    confirmed?: string,
+  ): ChatExecuteResult {
+    const plan = planChatPayment(current(), key, expected, draft)
+    if (!plan.ok) return plan
+    const { event, amount, source, review } = plan
+    if (source?.topUp)
       return {
-        ok: true,
-        receipt: {
-          summary: `Registrado y pagado · ${candidate.label}`,
-          undo: { kind: 'register_and_pay', ruleId: rule.id, occurrenceKey },
-          ruleId: rule.id,
+        ok: false,
+        manual: {
+          occurrenceKey: key,
+          fallbackTitle: event.title,
+          fallbackAmount: amount,
+          fallbackDateISO: event.scheduledDateISO,
         },
       }
-    },
-    [deleteRule, payRuleOccurrence, todayISO, toggleOccurrencePaid, upsertRule],
-  )
+    if (review && review.key !== confirmed) return { ok: false, review }
+    try {
+      const result = toggleOccurrencePaid(
+        key,
+        true,
+        true,
+        plan.date,
+        source,
+        plan.category,
+        plan.paymentPocketId,
+      )
+      if (!result.ok) return result
+      if (!current().paidOccurrenceKeys[key])
+        return { ok: false, error: 'No se pudo confirmar el pago.' }
+      return {
+        ok: true,
+        pocketLabel: pocketDisplayLabel(plan.pocket),
+        receipt: stamp({
+          summary: `${event.kind === 'income' ? 'Recibido' : 'Pagado'} · ${event.title} · ${formatSpanishDate(event.scheduledDateISO, 'short')}`,
+          undo: { kind: 'unpay_occurrence', occurrenceKey: key },
+          ruleId: event.ruleId,
+        }),
+      }
+    } catch {
+      return { ok: false, error: 'No se pudo guardar el pago.' }
+    }
+  }
 
-  const undo = useCallback(
-    (receipt: ChatReceipt) => {
-      applyChatUndo(receipt.undo, {
-        deleteRule,
-        toggleOccurrencePaid,
-        reverseLastOccurrencePartialPayment,
-        markReceivableCollected,
-        undoDebtInstallment,
-        transferBetweenPockets,
+  function execute(
+    candidate: ChatCandidate,
+    confirmed?: string,
+    origin: 'chat' | 'inbox' = 'chat',
+  ): ChatExecuteResult {
+    if (candidate.score < EXECUTION_SCORE_THRESHOLD || candidate.missing.includes('pocket')) {
+      return {
+        ok: false,
+        error: 'No estoy seguro de esta interpretación. Ajusta el texto e inténtalo de nuevo.',
+      }
+    }
+
+    if (candidate.intent === 'mark_paid') {
+      return pay(candidate.occurrenceKey, candidate.draft.amount, candidate.draft, confirmed)
+    }
+
+    const missing = validateDraft(candidate.draft)
+    if (missing.length > 0) {
+      const slot = missing[0]!
+      return { ok: false, error: `Falta ${SLOT_LABELS[slot]}.` }
+    }
+
+    const draft = candidate.draft
+    const input = toRuleInput(draft, todayISO)
+    if (
+      origin === 'chat' &&
+      input.frequency === 'once' &&
+      candidate.registrationMode === 'register_and_pay'
+    ) {
+      const duplicate = alreadyRecorded(current(), input, input.startDateISO)
+      if (duplicate && duplicate.id !== candidate.duplicateEntryId)
+        return {
+          ok: false,
+          error: 'Ya se registró este movimiento. Revisa el historial antes de repetirlo.',
+        }
+    }
+    const payment = paymentPocket(current(), input.amount, input.pocketId)
+    if (!payment.pocket) return { ok: false, error: 'Revisa el bolsillo del movimiento.' }
+    if (
+      origin === 'chat' &&
+      input.kind === 'expense' &&
+      candidate.registrationMode === 'register_and_pay'
+    ) {
+      const review = overdraftReview(payment, JSON.stringify(input), input.title)
+      if (review && review.key !== confirmed) return { ok: false, review }
+    }
+    let rule: MovementRule
+    try {
+      rule = upsertRule(input)
+    } catch {
+      return { ok: false, error: 'No se pudo guardar el movimiento.' }
+    }
+    const projectedKey =
+      draft.frequency === 'once' ? undefined : firstOccurrenceKeyForRule(rule, todayISO)
+    const occurrenceKey = registrationOccurrenceKey(rule, draft, projectedKey)
+
+    if (candidate.registrationMode !== 'register_and_pay') {
+      return {
+        ok: true,
+        receipt: stamp({
+          summary: `Registrado · ${candidate.label}`,
+          undo: { kind: 'delete_rule', ruleId: rule.id },
+          ruleId: rule.id,
+          markPaid: { ruleId: rule.id, occurrenceKey },
+        }),
+      }
+    }
+
+    const occurrenceDateISO = occurrenceKey.slice(-10)
+    try {
+      const paid = payRuleOccurrence(rule.id, occurrenceDateISO, draft.startDateISO)
+      if (!paid.ok || !current().paidOccurrenceKeys[occurrenceKey]) {
+        deleteRule(rule.id)
+        return { ok: false, error: paid.error ?? 'No se pudo marcar el pago del movimiento.' }
+      }
+    } catch {
+      try {
+        deleteRule(rule.id)
+      } catch {
+        return { ok: false, error: 'Revisa el movimiento pendiente antes de volver a intentarlo.' }
+      }
+      return { ok: false, error: 'No se pudo registrar el pago.' }
+    }
+
+    return {
+      ok: true,
+      receipt: stamp({
+        summary: `Registrado y pagado · ${candidate.label}`,
+        undo: { kind: 'register_and_pay', ruleId: rule.id, occurrenceKey },
+        ruleId: rule.id,
+      }),
+    }
+  }
+
+  function undo(receipt: ChatReceipt): { ok: boolean; error?: string } {
+    const state = current()
+    if (!isMovementReceiptCurrent(state, receipt))
+      return { ok: false, error: 'El movimiento cambió. Revisa su detalle.' }
+    const action = receipt.undo
+    try {
+      if (action.kind === 'register_and_pay' && editableRecording(state, action.occurrenceKey))
+        return actions.removeRecording(action.occurrenceKey, false)
+      const partial =
+        'occurrenceKey' in action && state.paidOccurrencePartials?.[action.occurrenceKey]?.length
+      const result = applyChatUndo(action, {
+        ...actions,
+        // The receipt itself reflects the undo. Do not offer a second undo on top.
+        toggleOccurrencePaid: (key) =>
+          toggleOccurrencePaid(key, false, true, undefined, undefined, undefined, undefined, false),
+        reverseLastOccurrencePartialPayment: partial
+          ? actions.reverseLastOccurrencePartialPayment
+          : undefined,
       })
-    },
-    [
-      deleteRule,
-      markReceivableCollected,
-      reverseLastOccurrencePartialPayment,
-      toggleOccurrencePaid,
-      transferBetweenPockets,
-      undoDebtInstallment,
-    ],
-  )
+      if (result.ok && 'ruleId' in action && current().rules.some((r) => r.id === action.ruleId))
+        return { ok: false, error: 'Revisa los pagos de este movimiento.' }
+      return result
+    } catch {
+      return { ok: false, error: 'No se pudo deshacer el movimiento.' }
+    }
+  }
 
-  return { execute, undo }
+  return { execute, undo, pay, stamp }
 }

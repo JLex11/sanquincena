@@ -526,7 +526,7 @@ function FloatingHeaderFade({ headerHeight, veil }: FloatingHeaderFadeProps) {
       style={{
         background: {
           type: 'linear-gradient',
-          colors: [`${base}FA`, `${base}E8`, `${base}00`],
+          colors: [`${base}99`, `${base}33`, `${base}00`],
           locations: [0, (headerHeight - spacing.sm) / height, 1],
           start: { x: 0.5, y: 0 },
           end: { x: 0.5, y: 1 },

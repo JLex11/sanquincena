@@ -1,3 +1,8 @@
+import type {
+  CollectionSplit,
+  CollectionSplitInput,
+  CollectionSplitResult,
+} from './collectionSplit'
 import { formatCOP } from './format'
 import {
   appendLedgerEntry,
@@ -5,7 +10,20 @@ import {
   findOpenReceivableDisbursement,
 } from './ledger'
 import { applyPocketDeltas, OPERATING_POCKET_ID } from './pockets'
+import { isValidISODate } from './recurrence/cadence'
 import type { FinancialState, PocketId, Receivable, ReceivableCollectionRecord } from './types'
+
+export function wasCollectionReversed(
+  receivables: readonly Receivable[],
+  receivableId?: string,
+  collectionId?: string,
+) {
+  return (
+    receivables
+      .find((row) => row.id === receivableId)
+      ?.collections?.some((entry) => entry.id === collectionId && entry.reversed) === true
+  )
+}
 
 export function activeReceivableCollections(
   receivable: Receivable,
@@ -19,6 +37,10 @@ export function receivableCollectedAmount(receivable: Receivable): number {
     return active.reduce((sum, entry) => sum + Math.max(0, Math.round(entry.amount)), 0)
   }
   return receivable.collected ? Math.max(0, Math.round(receivable.amount)) : 0
+}
+
+export function hasSplitCollection(receivable: Receivable) {
+  return activeReceivableCollections(receivable).some((entry) => entry.id.startsWith('split:'))
 }
 
 export function receivableRemainingAmount(receivable: Receivable): number {
@@ -248,6 +270,7 @@ export function upsertReceivableInState(
   options?: { deductFromOperating?: boolean; todayISO?: string },
 ): { state: FinancialState; receivable: Receivable } {
   const existing = state.receivables.find((receivable) => receivable.id === id)
+  if (existing && hasSplitCollection(existing)) return { state, receivable: existing }
   let saved = saveReceivableDetails(id, input, existing)
   const shouldDeduct =
     !existing && !saved.collected && options?.deductFromOperating === true && saved.amount > 0
@@ -302,7 +325,7 @@ export function deleteReceivableFromState(
   options?: { reverseDisbursement?: boolean; todayISO?: string },
 ): FinancialState {
   const target = state.receivables.find((receivable) => receivable.id === receivableId)
-  if (!target) return state
+  if (!target || hasSplitCollection(target)) return state
 
   const debit =
     options?.reverseDisbursement && !target.collected ? (target.disbursementDebit ?? 0) : 0
@@ -340,7 +363,7 @@ export function setReceivableCollected(
   todayISO: string = state.anchorDateISO,
 ): FinancialState {
   const target = state.receivables.find((receivable) => receivable.id === receivableId)
-  if (!target || target.collected === collected) return state
+  if (!target || target.collected === collected || hasSplitCollection(target)) return state
   const remaining = receivableRemainingAmount(target)
   const delta = collected ? (addToOperating ? remaining : 0) : -(target.collectionCredit ?? 0)
   const ledgerAmount = collected ? remaining : -(target.collectionCredit ?? target.amount)
@@ -513,6 +536,129 @@ export function recordReceivableCollectionInState(
   }
 }
 
+function splitPlan(
+  receivables: readonly Receivable[],
+  amount: number,
+  value: CollectionSplit | undefined,
+) {
+  if (!value || !Number.isSafeInteger(amount) || amount <= 0 || !value.allocations.length) return
+  const first = receivables.find((row) => row.id === value.allocations[0]?.receivableId)
+  if (!first) return
+  const key = normalizeDebtorKey(first.debtor)
+  const group = receivables.filter((row) => normalizeDebtorKey(row.debtor) === key)
+  const balances = new Map(group.map((row) => [row.id, receivableRemainingAmount(row)]))
+  const allocations = new Map<string, number>()
+  let left = amount
+  for (const part of value.allocations) {
+    if (
+      !Number.isSafeInteger(part.amount) ||
+      part.amount <= 0 ||
+      part.amount > (balances.get(part.receivableId) ?? 0) ||
+      part.amount > left ||
+      allocations.has(part.receivableId)
+    )
+      return
+    allocations.set(part.receivableId, part.amount)
+    left -= part.amount
+  }
+  if (left !== (value.extraIncome ?? 0)) return
+  const remainingAfter = group.reduce(
+    (sum, row) => sum + receivableRemainingAmount(row) - (allocations.get(row.id) ?? 0),
+    0,
+  )
+  if (!Number.isSafeInteger(remainingAfter) || (left && remainingAfter)) return
+  return { allocations, first, remainingAfter }
+}
+
+export function isCompleteSplit(
+  receivables: readonly Receivable[],
+  amount: number,
+  value: CollectionSplit | undefined,
+): boolean {
+  return splitPlan(receivables, amount, value) !== undefined
+}
+
+/** A single bank receipt owns the money. Its per-account records only describe the allocation. */
+export function recordCollectionSplit(
+  state: FinancialState,
+  input: CollectionSplitInput,
+  splitId: string,
+): CollectionSplitResult & { state: FinancialState } {
+  const plan = splitPlan(state.receivables, input.amount, input)
+  if (!plan || !isValidISODate(input.dateISO))
+    return {
+      state,
+      ok: false,
+      error: 'Revisa el reparto. El monto debe coincidir con los saldos pendientes.',
+    }
+  const singleId = splitId.replace(/^split:/, 'rcol:')
+  const recordId = plan.allocations.size === 1 && !input.extraIncome ? singleId : splitId
+  const sameReceipt = (id?: string) => id === singleId || id === splitId
+  if (
+    !splitId.startsWith('split:') ||
+    state.receivables.some((row) => row.collections?.some((entry) => sameReceipt(entry.id))) ||
+    state.ledger?.some((entry) => sameReceipt(entry.sourceRecordId))
+  )
+    return { state, ok: false, error: 'Este cobro ya se registró.' }
+  const { first, allocations, remainingAfter } = plan
+  const pocketId = input.pocketId ?? OPERATING_POCKET_ID
+  const pocket = state.pockets.find((row) => row.id === pocketId && !row.archived)
+  if (
+    !pocket ||
+    (input.affectsCash && Math.abs(pocket.balance + input.amount) > Number.MAX_SAFE_INTEGER)
+  )
+    return { state, ok: false, error: 'Revisa el bolsillo de destino.' }
+  const receivables = state.receivables.map((row) => {
+    const amount = allocations.get(row.id)
+    if (!amount) return row
+    const collected = amount === receivableRemainingAmount(row)
+    const record: ReceivableCollectionRecord = {
+      id: recordId,
+      dateISO: input.dateISO,
+      amount,
+      pocketId,
+      cashAffected: input.affectsCash,
+    }
+    return {
+      ...row,
+      collections: [...(row.collections ?? []), record],
+      collected,
+      ...(collected ? { collectedAtISO: input.dateISO, collectedDateEstimated: undefined } : {}),
+    }
+  })
+  const pocketDeltas = input.affectsCash ? { [pocketId]: input.amount } : {}
+  const next = appendLedgerEntry(
+    {
+      ...state,
+      initialized: true,
+      receivables,
+      pockets: input.affectsCash ? applyPocketDeltas(state.pockets, pocketDeltas) : state.pockets,
+    },
+    {
+      kind: 'receivable_collection',
+      sourceId: first.id,
+      sourceRecordId: recordId,
+      title: `Cobro de ${first.debtor}${input.extraIncome ? ` · Ingreso extra ${formatCOP(input.extraIncome)}` : ''}`,
+      principal: input.amount - (input.extraIncome ?? 0),
+      category: 'Por cobrar',
+      effectiveDateISO: input.dateISO,
+      recordedDateISO: input.dateISO,
+      amount: input.amount,
+      pocketDeltas,
+      cashAffected: input.affectsCash,
+    },
+  )
+  return {
+    state: next,
+    ok: true,
+    receivableId: first.id,
+    collectionId: recordId,
+    pocketId,
+    remainingAfter,
+    settled: remainingAfter === 0,
+  }
+}
+
 export type ReverseReceivableCollectionResult =
   | { ok: true; state: FinancialState; reversed: ReceivableCollectionRecord }
   | { ok: false; error: string }
@@ -539,16 +685,48 @@ export function reverseReceivableCollectionInState(
     return { ok: false, error: 'Ese abono ya fue revertido o no existe.' }
   }
 
-  const nextCollections = (target.collections ?? []).map((item) =>
-    item.id === collectionId ? { ...item, reversed: true } : item,
-  )
-  const activeSum = nextCollections
-    .filter((item) => !item.reversed && item.amount > 0)
-    .reduce((sum, item) => sum + Math.max(0, Math.round(item.amount)), 0)
-  const stillSettled = activeSum >= Math.max(0, Math.round(target.amount)) && target.amount > 0
-
+  const split = collectionId.startsWith('split:')
+  const ownerId = split
+    ? state.ledger?.find(
+        (item) => item.kind === 'receivable_collection' && item.sourceRecordId === collectionId,
+      )?.sourceId
+    : receivableId
+  const original = ownerId ? findOpenReceivableCollection(state, ownerId, collectionId) : undefined
+  const amount = split && original ? original.amount : entry.amount
+  if (split) {
+    const parts = state.receivables.flatMap(
+      (row) => row.collections?.filter((part) => part.id === collectionId) ?? [],
+    )
+    if (
+      !original ||
+      !state.receivables.some(
+        (row) => row.id === ownerId && row.collections?.some((part) => part.id === collectionId),
+      ) ||
+      parts.some(
+        (part) =>
+          part.reversed ||
+          part.pocketId !== entry.pocketId ||
+          part.cashAffected !== entry.cashAffected ||
+          part.dateISO !== entry.dateISO,
+      ) ||
+      parts.reduce((sum, part) => sum + part.amount, 0) > amount
+    )
+      return { ok: false, error: 'No se pudo deshacer el cobro completo.' }
+  }
   const receivables = state.receivables.map((receivable) => {
-    if (receivable.id !== receivableId) return receivable
+    if (
+      receivable.id !== receivableId &&
+      !(split && receivable.collections?.some((item) => item.id === collectionId))
+    )
+      return receivable
+    const nextCollections = (receivable.collections ?? []).map((item) =>
+      item.id === collectionId ? { ...item, reversed: true } : item,
+    )
+    const activeSum = nextCollections
+      .filter((item) => !item.reversed && item.amount > 0)
+      .reduce((sum, item) => sum + Math.max(0, Math.round(item.amount)), 0)
+    const stillSettled =
+      activeSum >= Math.max(0, Math.round(receivable.amount)) && receivable.amount > 0
     return {
       ...receivable,
       collections: nextCollections,
@@ -562,7 +740,7 @@ export function reverseReceivableCollectionInState(
     }
   })
 
-  const delta = entry.cashAffected ? -entry.amount : 0
+  const delta = entry.cashAffected ? -amount : 0
   const pocketDeltas = delta !== 0 ? { [entry.pocketId]: delta } : {}
   const next: FinancialState = {
     ...state,
@@ -570,20 +748,20 @@ export function reverseReceivableCollectionInState(
     receivables,
   }
 
-  const original = findOpenReceivableCollection(state, receivableId, collectionId)
   const withLedger = appendLedgerEntry(next, {
     kind: 'receivable_collection_reversal',
     effectiveDateISO: todayISO,
     recordedDateISO: todayISO,
-    amount: -entry.amount,
+    amount: -amount,
     pocketDeltas,
     cashAffected: delta !== 0,
-    title: `Reverso abono · ${target.title}`,
+    title: `Reverso abono · ${split ? original?.title : target.title}`,
+    ...(original?.principal !== undefined ? { principal: original.principal } : {}),
     category: 'Por cobrar',
-    sourceId: target.id,
+    sourceId: ownerId,
     sourceRecordId: entry.id,
     ...(original ? { reversesId: original.id } : {}),
   })
 
-  return { ok: true, state: withLedger, reversed: entry }
+  return { ok: true, state: withLedger, reversed: split ? { ...entry, amount } : entry }
 }

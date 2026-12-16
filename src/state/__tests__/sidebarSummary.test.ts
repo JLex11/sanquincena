@@ -111,6 +111,34 @@ function inputs(): SidebarSummaryInputs {
 }
 
 describe('sidebarSummary', () => {
+  test('shows a pending bill even when funded from goal savings', () => {
+    const given = inputs()
+    given.state.pockets.push({
+      id: 'reserve',
+      name: 'Reserva',
+      balance: 100_000,
+      rateEA: 0,
+      createdAtISO: given.todayISO,
+    })
+    given.state.goals = [
+      {
+        id: 'trip',
+        title: 'Viaje',
+        targetAmount: 500_000,
+        pocketId: 'reserve',
+        createdAtISO: given.todayISO,
+        status: 'active',
+      },
+    ]
+    const summary = buildSidebarSummary({ ...given, events: [event({ pocketId: 'reserve' })] })
+    expect(summary.nextCommitment).toMatchObject({ amount: 50_000, pocketId: 'reserve' })
+    expect(summary.safe).toMatchObject({
+      committed: 50_000,
+      goalReserved: 50_000,
+      available: 1_000_000,
+    })
+  })
+
   test('matches each derivation computed on its own', () => {
     const given = inputs()
     const summary = buildSidebarSummary(given)
@@ -132,7 +160,7 @@ describe('sidebarSummary', () => {
     )
     expect(summary.budgetOverview.overCount).toBe(1)
     expect(summary.closingPending).toBe(true)
-    // Next counted outflow: the April rent, ahead of payday, goal pockets aside.
+    // Next counted outflow: the April rent, ahead of payday.
     // The fixture's overdue closing-pending event is skipped here because
     // Pendientes already leads with it.
     expect(summary.nextCommitment?.id).toBe('rent')

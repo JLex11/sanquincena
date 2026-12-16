@@ -196,6 +196,7 @@ export function registeredCashCopy(
   registrationKind?: InboxRegistration['kind'],
   pocketName?: string,
 ): string {
+  if (registrationKind === 'collection_link') return 'Cobro vinculado · saldo sin cambios'
   if (registrationKind === 'card_purchase') {
     return 'Registrado en tarjeta de crédito. El saldo operativo no cambió.'
   }
@@ -222,6 +223,7 @@ export function registeredEffectLabel(
   registrationKind?: InboxRegistration['kind'],
   pocketName?: string,
 ): string {
+  if (registrationKind === 'collection_link') return 'Cobro vinculado · saldo sin cambios'
   if (registrationKind === 'card_purchase') return 'Cargado a la tarjeta'
   if (registrationKind === 'card_payment') {
     return affectsCash === false ? 'Pago aplicado · solo historial' : 'Pago aplicado'

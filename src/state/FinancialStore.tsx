@@ -16,6 +16,7 @@ import {
   recordCardPurchaseInState,
   reverseCardPurchaseInState,
 } from '../domain/cardPurchase'
+import type { CollectionSplitInput, CollectionSplitResult } from '../domain/collectionSplit'
 import { debtCardPresetForIndex, isDebtCardPreset } from '../domain/debtCardPresets'
 import {
   blockPreviousDebtPaymentReversals,
@@ -28,6 +29,13 @@ import { categorizePaidExpense, expenseCategory } from '../domain/expenseCategor
 import { daysBetweenISO, daysInTwelveMonthHorizon, todayISODate } from '../domain/format'
 import { paymentScheduleForDays } from '../domain/frequency'
 import {
+  type BankReceipt,
+  type BankRequest,
+  type BankResult,
+  resolveBankMatch,
+  undoBankMatch,
+} from '../domain/inbox/bankResolution'
+import {
   applyIncomeAllocation as applyIncomeAllocationInState,
   type IncomeAllocationApplied,
   type IncomeAllocationInput,
@@ -35,6 +43,7 @@ import {
 import { appendLedgerEntry } from '../domain/ledger'
 import { updateOccurrenceException } from '../domain/occurrenceException'
 import {
+  expensePaymentEvent,
   type OccurrencePartialPaymentInput,
   registerOccurrencePartialPayment as registerOccurrencePartial,
   reverseLastOccurrencePartialPayment as reverseLastOccurrencePartial,
@@ -65,6 +74,7 @@ import {
 import { projectCashFlow } from '../domain/projection'
 import { includeAllInProjection } from '../domain/projectionInclusion'
 import {
+  recordCollectionSplit as applyCollectionSplit,
   deleteReceivableFromState,
   recordReceivableCollectionInState,
   reverseReceivableCollectionInState,
@@ -73,10 +83,11 @@ import {
 } from '../domain/receivable'
 import { reconcileRealBalanceToday } from '../domain/reconciliation'
 import {
-  editRecording as correctRecording,
-  editableRecording,
+  correctPayment,
+  editablePayment,
   removeRecording as eraseRecording,
   type RecordingEdit,
+  restorePayment,
 } from '../domain/recordedEdit'
 import { deleteRuleFromState } from '../domain/ruleLifecycle'
 import { buildRuleOccurrenceEvent, ruleOccurrenceEventFor } from '../domain/ruleOccurrence'
@@ -179,6 +190,7 @@ import {
   type VehicleActionResult,
   YearProjectionContext,
 } from './financialSelectors'
+import { registeredCollectionIds, removeRegisteredCollection } from './movementRegistry'
 import { clearSheetDrafts } from './sheetDrafts'
 
 const DEFAULT_MMKV_STORE_ID = 'sanquincena.main'
@@ -782,27 +794,16 @@ export function FinancialStoreProvider({
     return () => clearTimeout(timeout)
   }, [notice, state])
 
-  const offerRecordingUndo = useCallback(
-    (key: string, previous?: RecordingEdit) => {
+  const offerUndo = useCallback(
+    (message: string, undo: (state: FinancialState) => FinancialState) => {
       const base = stateRef.current
-      const rule = editableRecording(base, key)
-      if (!rule) return
-      const message = previous
-        ? 'Cambios guardados'
-        : rule.kind === 'expense'
-          ? 'Gasto registrado'
-          : 'Ingreso registrado'
       setNotice({
         base,
         message,
         undo: () => {
           if (stateRef.current !== base) return
           try {
-            const next = commitState((prev) =>
-              previous
-                ? correctRecording(prev, key, previous, todayISO)
-                : eraseRecording(prev, key, todayISO),
-            )
+            const next = commitState(undo)
             setNotice(next === base ? { base, message: 'No se pudo deshacer' } : undefined)
           } catch {
             setNotice({ base, message: 'No se pudo deshacer' })
@@ -810,12 +811,30 @@ export function FinancialStoreProvider({
         },
       })
     },
-    [commitState, todayISO],
+    [commitState],
+  )
+
+  const offerRecordingUndo = useCallback(
+    (key: string, previous?: RecordingEdit) => {
+      const rule = editablePayment(stateRef.current, key)
+      if (!rule || (!previous && rule.frequency !== 'once')) return
+      const message = previous
+        ? 'Cambios guardados'
+        : rule.kind === 'expense'
+          ? 'Gasto registrado'
+          : 'Ingreso registrado'
+      offerUndo(message, (prev) =>
+        previous
+          ? correctPayment(prev, key, previous, todayISO)
+          : eraseRecording(prev, key, todayISO),
+      )
+    },
+    [offerUndo, todayISO],
   )
 
   const editRecording = useCallback(
     (key: string, edit: RecordingEdit): PocketActionResult => {
-      const before = editableRecording(stateRef.current, key)
+      const before = editablePayment(stateRef.current, key)
       if (!before) return { ok: false, error: 'Este movimiento ya no se puede editar.' }
       if (
         before.amount === edit.amount &&
@@ -827,7 +846,7 @@ export function FinancialStoreProvider({
       try {
         let changed = false
         commitState((prev) => {
-          const next = correctRecording(prev, key, edit, todayISO)
+          const next = correctPayment(prev, key, edit, todayISO)
           changed = prev !== next
           return next
         })
@@ -842,19 +861,26 @@ export function FinancialStoreProvider({
   )
 
   const removeRecording = useCallback(
-    (key: string): PocketActionResult => {
+    (key: string, offerRestore = true): PocketActionResult => {
       try {
+        const before = stateRef.current
         let changed = false
         commitState((prev) => {
           const next = eraseRecording(prev, key, todayISO)
           changed = prev !== next
           return next
         })
-        if (changed) return { ok: true }
+        if (changed) {
+          if (offerRestore)
+            offerUndo('Movimiento eliminado', (state) =>
+              restorePayment(state, before, key, todayISO),
+            )
+          return { ok: true }
+        }
       } catch {}
       return { ok: false, error: 'No se pudo eliminar el movimiento.' }
     },
-    [commitState, todayISO],
+    [commitState, offerUndo, todayISO],
   )
 
   const setPaidExpenseCategory = useCallback(
@@ -872,8 +898,11 @@ export function FinancialStoreProvider({
       effectiveDateISO?: string,
       choice?: VehiclePaymentChoice,
       category?: string,
+      paymentPocketId?: PocketId,
+      offerRestore = true,
     ): PocketActionResult => {
       let failure: string | undefined
+      const before = stateRef.current
       commitState((prev) => {
         const current = prev.paidOccurrenceKeys[occurrenceKey] === true
         const nextPaid = paid !== undefined ? paid : !current
@@ -904,11 +933,19 @@ export function FinancialStoreProvider({
           failure = source.error
           return prev
         }
+        const paymentEvent =
+          event && affectBalance && paymentPocketId !== undefined
+            ? expensePaymentEvent(prev, event, paymentPocketId)
+            : (source?.event ?? event)
+        if (nextPaid && !paymentEvent) {
+          failure = 'Revisa el movimiento y el bolsillo de este pago.'
+          return prev
+        }
         const next = setOccurrencePaid(
           source?.state ?? prev,
           occurrenceKey,
           nextPaid,
-          source?.event ?? event,
+          paymentEvent,
           affectBalance,
           effectiveDateISO ?? todayISO,
         )
@@ -918,9 +955,20 @@ export function FinancialStoreProvider({
         }
         return nextPaid && category ? categorizePaidExpense(next, occurrenceKey, category) : next
       })
+      if (
+        offerRestore &&
+        !failure &&
+        before.paidOccurrenceKeys[occurrenceKey] &&
+        !stateRef.current.paidOccurrenceKeys[occurrenceKey] &&
+        editablePayment(before, occurrenceKey)
+      ) {
+        offerUndo('Ahora pendiente', (state) =>
+          restorePayment(state, before, occurrenceKey, todayISO),
+        )
+      }
       return failure ? { ok: false, error: failure } : { ok: true }
     },
-    [commitState, todayISO],
+    [commitState, offerUndo, todayISO],
   )
 
   const payRuleOccurrence = useCallback(
@@ -1143,29 +1191,34 @@ export function FinancialStoreProvider({
       expectedDueDateISO?: string,
       deductFromOperating = true,
       customAmount?: number,
-    ): { ok: boolean; error?: string } => {
+      exactBankPayment = false,
+    ): { ok: boolean; error?: string; paymentId?: string } => {
+      const paymentId = generateEntityId('pay')
       const result = recordDebtInstallment(
         accruePastPocketYield(stateRef.current, todayISO),
         debtId,
         todayISO,
-        generateEntityId('pay'),
+        paymentId,
         expectedDueDateISO,
         deductFromOperating,
         customAmount,
       )
       if (!result.ok) return result
+      if (exactBankPayment && result.state.ledger?.at(-1)?.amount !== -(customAmount ?? 0))
+        return { ok: false, error: 'El monto supera el saldo de la tarjeta. Revisa el pago.' }
       commitAccruedAction(result.state)
-      return { ok: true }
+      return { ok: true, paymentId }
     },
     [commitAccruedAction, todayISO],
   )
 
   const undoDebtInstallment = useCallback(
-    (debtId: string): { ok: boolean; error?: string } => {
+    (debtId: string, paymentId?: string): { ok: boolean; error?: string } => {
       const result = reverseDebtInstallment(
         accruePastPocketYield(stateRef.current, todayISO),
         debtId,
         todayISO,
+        paymentId,
       )
       if (!result.ok) return result
       commitAccruedAction(result.state)
@@ -1291,6 +1344,53 @@ export function FinancialStoreProvider({
     [commitState, todayISO],
   )
 
+  const resolveBank = useCallback(
+    (request: BankRequest): BankResult => {
+      let outcome: BankResult = { ok: false, error: 'No se pudo vincular.' }
+      commitState((prev) => {
+        outcome = resolveBankMatch(
+          prev,
+          request,
+          todayISO,
+          generateEntityId('tr'),
+          registeredCollectionIds(),
+        )
+        return outcome.ok ? outcome.state : prev
+      })
+      return outcome
+    },
+    [commitState, todayISO],
+  )
+  const undoBank = useCallback(
+    (receipt: BankReceipt): PocketActionResult => {
+      let outcome: PocketActionResult = { ok: false, error: 'No se pudo deshacer.' }
+      commitState((prev) => {
+        const result = undoBankMatch(prev, receipt, todayISO)
+        outcome = result.ok ? { ok: true } : result
+        return result.ok ? result.state : prev
+      })
+      return outcome
+    },
+    [commitState, todayISO],
+  )
+
+  const recordCollectionSplit = useCallback(
+    (input: CollectionSplitInput): CollectionSplitResult => {
+      let outcome: CollectionSplitResult = { ok: false, error: 'No se pudo registrar el cobro.' }
+      commitState((prev) => {
+        const { state, ...result } = applyCollectionSplit(
+          prev,
+          input,
+          `split:${generateEntityId('rcol')}`,
+        )
+        outcome = result
+        return state
+      })
+      return outcome
+    },
+    [commitState],
+  )
+
   const recordReceivableCollection = useCallback(
     (input: {
       receivableId: string
@@ -1366,6 +1466,7 @@ export function FinancialStoreProvider({
         outcome = { ok: true }
         return result.state
       })
+      if (outcome.ok) removeRegisteredCollection(collectionId)
       return outcome
     },
     [commitState, todayISO],
@@ -2586,6 +2687,7 @@ export function FinancialStoreProvider({
   // stable across commits and action-only consumers do not re-render.
   const actions = useMemo<FinancialStoreActions>(
     () => ({
+      currentFinancialState: () => stateRef.current,
       setSimulation,
       replaceSimulation,
       resetSimulation,
@@ -2636,6 +2738,9 @@ export function FinancialStoreProvider({
       upsertReceivable,
       deleteReceivable,
       markReceivableCollected,
+      resolveBank,
+      undoBank,
+      recordCollectionSplit,
       recordReceivableCollection,
       reverseReceivableCollection,
 
@@ -2711,6 +2816,9 @@ export function FinancialStoreProvider({
       upsertReceivable,
       deleteReceivable,
       markReceivableCollected,
+      resolveBank,
+      undoBank,
+      recordCollectionSplit,
       recordReceivableCollection,
       reverseReceivableCollection,
       upsertRule,

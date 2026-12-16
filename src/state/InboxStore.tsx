@@ -10,6 +10,7 @@ import {
 } from 'react'
 import type { MovementDraft } from '../domain/chat/types'
 import { formatCOP, formatSpanishDate } from '../domain/format'
+import { captureDefaults } from '../domain/inbox/captureDefaults'
 import {
   countUnseenInboxItems,
   createDefaultInboxSettings,
@@ -29,7 +30,8 @@ import { applyInboxFallback, shouldFallbackInbox } from '../domain/localModel/in
 import { INBOX_KEY, loadInboxDocument, saveInboxDocument } from '../storage/inboxRepository'
 import { createMMKVStore, type SyncKeyValueStore } from '../storage/kv'
 import { finishModelReview, rememberModelReview } from '../storage/localModelRepository'
-import { useAnchorDateISO, useTodayISO } from './financialSelectors'
+import { collectionIdsForReceipt } from './availableCollectionLinks'
+import { useAnchorDateISO, useFinancialState, useTodayISO } from './financialSelectors'
 import { type InboxConfirmResult, registrationFromReceipt, useInboxActions } from './inboxActions'
 import { useLocalModel } from './LocalModelStore'
 import {
@@ -53,13 +55,14 @@ export interface IngestSummary {
 }
 
 export interface InboxConfirmOptions {
+  bankMatch?: import('../domain/inbox/bankResolution').BankMatch
   affectsCash?: boolean
   /** Proposal displayed when the user pressed the confirmation button. */
   displayedResult?: EngineResult
   reviewedDraft?: MovementDraft
   /**
-   * Pocket resolved by the UI from the message's account ending
-   * (`matchPocketForObservation`); overrides the draft's default pocket for
+   * Pocket displayed by the UI after account matching, history and manual edits.
+   * Overrides the draft's default pocket for
    * plain movements. Ignored for card purchases/payments.
    */
   pocketId?: string
@@ -73,9 +76,8 @@ export interface InboxConfirmOptions {
   cardPayment?: {
     debtId: string
   }
-  receivableCollection?: {
-    receivableId: string
-  }
+  receivableCollection?: import('../domain/collectionSplit').CollectionSplit
+  linkedCollectionIds?: string[]
 }
 
 export interface InboxContextValue {
@@ -98,7 +100,7 @@ export interface InboxContextValue {
   ingestEnvelopes: (envelopes: readonly MessageEnvelope[]) => IngestSummary
   confirm: (itemId: string, options?: InboxConfirmOptions) => InboxConfirmResult
   ignore: (itemId: string) => void
-  undo: (itemId: string) => void
+  undo: (itemId: string) => boolean | undefined
   setCaptureEnabled: (enabled: boolean) => void
   setAllowedPackages: (packages: readonly string[]) => void
   setSmsCaptureEnabled: (enabled: boolean) => void
@@ -157,16 +159,19 @@ function duplicateLabel(record: MovementRecord): string {
 
 export function InboxProvider({ children, store: propStore }: InboxProviderProps) {
   const todayISO = useTodayISO()
+  const state = useFinancialState()
   const anchorDateISO = useAnchorDateISO()
   const localModel = useLocalModel()
   const localModelRef = useRef(localModel)
   localModelRef.current = localModel
   const fallbackQueueRef = useRef(Promise.resolve())
   const {
+    confirmBank,
     confirm: confirmDraft,
     confirmCardPurchase,
     confirmCardPayment,
     confirmReceivableCollection,
+    confirmCollectionLink,
     undo: undoReceipt,
   } = useInboxActions()
 
@@ -423,7 +428,10 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
     (itemId: string, options?: InboxConfirmOptions): InboxConfirmResult => {
       reloadFromStorage()
       const item = itemsRef.current.find((entry) => entry.id === itemId)
-      if (item === undefined || !isOpenInboxItem(item)) {
+      if (
+        item === undefined ||
+        (!isOpenInboxItem(item) && !(item.status === 'ignored' && options?.linkedCollectionIds))
+      ) {
         return { ok: false, error: 'Este mensaje ya no está pendiente.' }
       }
       if (options?.displayedResult !== undefined && options.displayedResult !== item.result) {
@@ -434,7 +442,6 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
         )
         return { ok: false, error }
       }
-
       const result = options?.reviewedDraft
         ? reviewedBankResult(item.result, options.reviewedDraft)
         : item.result
@@ -442,7 +449,8 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
         !result ||
         result.status === 'rejected' ||
         result.observation?.currency !== 'COP' ||
-        (result.observation.type === 'card_payment') !== Boolean(options?.cardPayment)
+        (!options?.bankMatch &&
+          (result.observation.type === 'card_payment') !== Boolean(options?.cardPayment))
       ) {
         return { ok: false, error: 'Revisa el mensaje antes de registrarlo.' }
       }
@@ -450,8 +458,29 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
       // registry matches the corrected transaction against other sources.
       const details = movementDetailsFor({ ...item, result, ...result.identity })
       const observation = result.observation
-      const draft = result.draft
-      const isCardPayment = options?.cardPayment !== undefined
+      const draft =
+        result.draft &&
+        !options?.reviewedDraft &&
+        !options?.bankMatch &&
+        !options?.receivableCollection &&
+        !options?.linkedCollectionIds
+          ? captureDefaults(state, todayISO, result.draft, observation)
+          : result.draft
+      const isCardPayment = observation.type === 'card_payment'
+      if (
+        options?.pocketId &&
+        !options.cardPurchase &&
+        !isCardPayment &&
+        !options.bankMatch &&
+        !options.receivableCollection &&
+        !options.linkedCollectionIds &&
+        !state.pockets.some((p) => !p.archived && p.id === options.pocketId)
+      ) {
+        return {
+          ok: false,
+          error: 'El bolsillo ya no está disponible. Elige otro para registrar el gasto.',
+        }
+      }
       if (!isCardPayment && draft === undefined) {
         return { ok: false, error: 'Este mensaje necesita revisión antes de registrarse.' }
       }
@@ -460,7 +489,11 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
         ...details,
         excludeSource: { kind: 'inbox', id: item.id },
       })
-      if (duplicate !== undefined && options?.allowDuplicate !== true) {
+      if (
+        duplicate !== undefined &&
+        options?.allowDuplicate !== true &&
+        options?.bankMatch?.kind !== 'existing'
+      ) {
         persist(
           itemsRef.current.map((entry) =>
             entry.id === itemId
@@ -482,30 +515,42 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
 
       const affectsCash = options?.affectsCash ?? observation.occurredAtISO >= anchorDateISO
 
-      const outcome =
-        options?.cardPayment !== undefined
-          ? confirmCardPayment(options.cardPayment.debtId, observation.amount, affectsCash)
-          : options?.receivableCollection !== undefined
-            ? confirmReceivableCollection({
-                receivableId: options.receivableCollection.receivableId,
-                amount: observation.amount,
-                pocketId: options.pocketId ?? draft?.pocketId,
-                dateISO: observation.occurredAtISO,
-                affectsCash,
-              })
-            : options?.cardPurchase !== undefined && draft !== undefined
-              ? confirmCardPurchase(
-                  options.cardPurchase.debtId,
-                  draft,
-                  options.cardPurchase.installmentsTotal,
-                  options.cardPurchase.interestFree,
-                )
-              : confirmDraft(
-                  options?.pocketId !== undefined
-                    ? { ...draft!, pocketId: options.pocketId }
-                    : draft!,
-                  { affectsCash },
-                )
+      if (
+        (options?.receivableCollection || options?.linkedCollectionIds) &&
+        (observation.direction !== 'income' || options.cardPayment || options.cardPurchase)
+      )
+        return { ok: false, error: 'Solo puedes vincular un ingreso.' }
+      const outcome = options?.bankMatch
+        ? confirmBank({ match: options.bankMatch, observation, affectsCash })
+        : options?.linkedCollectionIds
+          ? confirmCollectionLink(
+              options.linkedCollectionIds,
+              observation.amount,
+              observation.occurredAtISO,
+            )
+          : options?.cardPayment !== undefined
+            ? confirmCardPayment(options.cardPayment.debtId, observation.amount, affectsCash)
+            : options?.receivableCollection !== undefined
+              ? confirmReceivableCollection({
+                  ...options.receivableCollection,
+                  amount: observation.amount,
+                  pocketId: options.pocketId ?? draft?.pocketId,
+                  dateISO: observation.occurredAtISO,
+                  affectsCash,
+                })
+              : options?.cardPurchase !== undefined && draft !== undefined
+                ? confirmCardPurchase(
+                    options.cardPurchase.debtId,
+                    draft,
+                    options.cardPurchase.installmentsTotal,
+                    options.cardPurchase.interestFree,
+                  )
+                : confirmDraft(
+                    options?.pocketId !== undefined
+                      ? { ...draft!, pocketId: options.pocketId }
+                      : draft!,
+                    { affectsCash },
+                  )
       if (!outcome.ok) {
         persist(
           itemsRef.current.map((entry) =>
@@ -519,6 +564,12 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
       }
 
       const registration = registrationFromReceipt(outcome.receipt)
+      if (registration?.kind === 'movement' && draft) {
+        registration.category = draft.category
+        registration.pocketId = options?.pocketId ?? draft.pocketId
+      }
+      if (registration?.kind === 'collection_link' && item.status === 'ignored')
+        registration.wasIgnored = true
       if (details.amount !== undefined && details.occurredAtISO !== undefined) {
         recordRegisteredMovement({
           strongKey: details.strongKey,
@@ -528,6 +579,7 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
           partyKey: details.partyKey,
           sourceKind: 'inbox',
           sourceId: item.id,
+          collectionIds: collectionIdsForReceipt(outcome.receipt),
         })
       }
       persist(
@@ -552,11 +604,15 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
     [
       confirmCardPayment,
       confirmCardPurchase,
+      confirmBank,
       confirmDraft,
       confirmReceivableCollection,
+      confirmCollectionLink,
       persist,
       reloadFromStorage,
       anchorDateISO,
+      state,
+      todayISO,
     ],
   )
 
@@ -594,20 +650,29 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
       const registration = item.registration
       if (registration === undefined) return
 
-      if (
+      let reversed: ReturnType<typeof undoReceipt>
+      if (registration.kind === 'bank_match' && registration.bank) {
+        reversed = undoReceipt({
+          kind: 'bank_match',
+          bank: registration.bank,
+          affectsCash: registration.affectsCash,
+          summary: '',
+        })
+      } else if (
         registration.kind === 'card_purchase' &&
         registration.debtId !== undefined &&
         registration.planId !== undefined
       ) {
-        undoReceipt({
+        reversed = undoReceipt({
           kind: 'card_purchase',
           summary: '',
           debtId: registration.debtId,
           planId: registration.planId,
         })
       } else if (registration.kind === 'card_payment' && registration.debtId !== undefined) {
-        undoReceipt({
+        reversed = undoReceipt({
           kind: 'card_payment',
+          paymentId: registration.paymentId,
           summary: '',
           debtId: registration.debtId,
           affectsCash: registration.affectsCash,
@@ -617,7 +682,7 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
         registration.receivableId !== undefined &&
         registration.collectionId !== undefined
       ) {
-        undoReceipt({
+        reversed = undoReceipt({
           kind: 'receivable_collection',
           summary: '',
           receivableId: registration.receivableId,
@@ -631,7 +696,7 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
         registration.ruleId !== undefined &&
         registration.occurrenceKey !== undefined
       ) {
-        undoReceipt({
+        reversed = undoReceipt({
           kind: 'chat',
           summary: '',
           chat: {
@@ -649,24 +714,36 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
         registration.occurrenceKey !== undefined &&
         registration.effectiveDateISO !== undefined
       ) {
-        undoReceipt({
+        reversed = undoReceipt({
           kind: 'history',
           summary: '',
           ruleId: registration.ruleId,
           occurrenceKey: registration.occurrenceKey,
           effectiveDateISO: registration.effectiveDateISO,
         })
-      } else {
+      } else if (registration.kind !== 'collection_link') {
         return
       }
 
+      if (reversed && !reversed.ok) {
+        const error = reversed.error ?? 'No se pudo deshacer.'
+        persist(
+          itemsRef.current.map((row) => (row.id === itemId ? { ...row, error } : row)),
+          settingsRef.current,
+        )
+        return false
+      }
       removeRegisteredMovement('inbox', itemId)
       persist(
         itemsRef.current.map((entry) =>
           entry.id === itemId
             ? {
                 ...entry,
-                status: entry.result.status === 'accepted' ? 'pending' : 'review',
+                status: registration.wasIgnored
+                  ? 'ignored'
+                  : entry.result.status === 'accepted'
+                    ? 'pending'
+                    : 'review',
                 registration: undefined,
                 duplicateOf: undefined,
                 resolvedAtISO: undefined,
@@ -676,6 +753,7 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
         ),
         settingsRef.current,
       )
+      return true
     },
     [persist, reloadFromStorage, undoReceipt],
   )

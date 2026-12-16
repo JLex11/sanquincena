@@ -59,7 +59,7 @@ describe('commitments', () => {
     expect(list.map((item) => item.id)).toEqual(['same-out', 'same-in', 'later'])
   })
 
-  test('committed outflows exclude card purchases, scenarios, transfers and goal pockets', () => {
+  test('cash bills include goal pockets and exclude card purchases, scenarios and transfers', () => {
     const list = buildCommitments(
       [
         event({ id: 'rent' }),
@@ -75,8 +75,7 @@ describe('commitments', () => {
     const outflows = committedOutflows(list, {
       todayISO: '2026-03-10',
       untilISO: '2026-03-31',
-      excludedPocketIds: new Set(['goal-pocket']),
     })
-    expect(outflows.map((item) => item.id)).toEqual(['rent'])
+    expect(outflows.map((item) => item.id)).toEqual(['rent', 'goal'])
   })
 })

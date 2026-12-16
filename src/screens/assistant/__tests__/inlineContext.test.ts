@@ -54,8 +54,11 @@ describe('buildNextStepChips', () => {
   })
 
   test('after a movements or breakdown answer, offers the comparison', () => {
+    expect(
+      buildNextStepChips({ turnKind: 'answer', queryKind: 'movements', answerKind: 'metric' }),
+    ).toEqual([])
     expect(buildNextStepChips({ turnKind: 'answer', queryKind: 'movements' })[0]?.label).toBe(
-      'Comparar con mes pasado',
+      'Comparar con el período anterior',
     )
     expect(buildNextStepChips({ turnKind: 'answer', answerKind: 'breakdown' })[0]?.id).toBe(
       'compare',

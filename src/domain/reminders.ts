@@ -1,6 +1,6 @@
 import type { Commitment } from './commitments'
 import { addDaysISO, clampDayOfMonth, daysBetweenISO, formatCOP, formatSpanishDate } from './format'
-import { payCycleCopy, type ResolvedPayCycle } from './payCycle'
+import { payCycleCopy, previousCycleLabel, type ResolvedPayCycle } from './payCycle'
 import { nextRuleOccurrence, ruleOccurrenceDatesBetween } from './ruleSchedule'
 import type { FinancialState, ProjectionResult } from './types'
 import { isVehicleDocumentKind, VEHICLE_EXPENSE_KIND_LABELS } from './vehiclePresets'
@@ -291,13 +291,20 @@ export function buildReminderPlan(input: ReminderPlanInput): Reminder[] {
     })
   }
 
-  if (cycle.source !== 'estimated' && daysToPayday >= 0 && daysToPayday <= 1) {
+  const boundary = cycle.calendarPaydaysISO?.[0] ?? nextPayday
+  const daysToClose = daysBetweenISO(todayISO, boundary)
+  if (
+    cycle.source !== 'estimated' &&
+    cycle.previousPaydaysISO.some((date) => date < boundary) &&
+    daysToClose >= 0 &&
+    daysToClose <= 1
+  ) {
     reminders.push({
-      id: `closing:${nextPayday}`,
+      id: `closing:${boundary}`,
       kind: 'closing',
-      dateISO: nextPayday,
-      title: `Cierra ${cycleCopy.demonstrative}`,
-      body: 'Revisa en qué se fue la plata y ajusta la próxima.',
+      dateISO: boundary,
+      title: `Revisa ${previousCycleLabel(cycle)}`,
+      body: 'Mira en qué se fue la plata.',
       deepLink: 'hoy',
     })
   }

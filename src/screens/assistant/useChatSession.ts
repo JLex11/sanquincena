@@ -1,9 +1,11 @@
+import { useNavigation } from 'nitro-ui-navigation'
 import type { TextInputRef } from 'nitro-ui-renderer'
 import type { RefObject } from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { detectForeignCurrency } from '../../domain/chat/foreignCurrency'
 import { type Interpretation, interpretChatMessage } from '../../domain/chat/interpret'
-import { buildAnswer } from '../../domain/chat/query/engine'
+import { buildBoundAnswer } from '../../domain/chat/query/engine'
+import { withPayPeriods } from '../../domain/chat/query/period'
 import type {
   AnswerEvent,
   AnswerReceivableRow,
@@ -13,6 +15,7 @@ import type {
   TriageSnapshot,
 } from '../../domain/chat/query/types'
 import type { ChatReceipt, ChatUndo } from '../../domain/chat/receipt'
+import { isMovementReceiptCurrent } from '../../domain/chat/receiptVersion'
 import { MAX_CONVERSATION_TURNS } from '../../domain/chat/session'
 import type { ChatCandidate, ChatSlot, TransferHandoffPrefill } from '../../domain/chat/types'
 import { EXECUTION_SCORE_THRESHOLD } from '../../domain/chat/types'
@@ -24,7 +27,8 @@ import { applyChatFallback, shouldFallbackChat } from '../../domain/localModel'
 import { activePockets, OPERATING_POCKET_ID, pocketDisplayLabelById } from '../../domain/pockets'
 import type { PocketId } from '../../domain/types'
 import { hapticNotification } from '../../native/haptics'
-import { useChatActions } from '../../state/chatActions'
+import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
+import { type ChatExecuteResult, useChatActions } from '../../state/chatActions'
 import { useChatHistory } from '../../state/chatHistory'
 import {
   useFinancialActions,
@@ -171,7 +175,8 @@ function isUsefulLocalInterpretation(interpretation: Interpretation): boolean {
 
 /** Live dock warning after the send arrow hit a commit gate. */
 export interface GateNotice {
-  kind: 'duplicate' | 'ambiguous'
+  kind: 'duplicate' | 'ambiguous' | 'overdraft'
+  onConfirm?: () => void
   title: string
   body: string
 }
@@ -215,7 +220,7 @@ export function useChatSession(options?: {
   const fullYearProjection = useProjection('year')
   const stateRevision = useStateRevision()
   const {
-    toggleOccurrencePaid,
+    currentFinancialState,
     markReceivableCollected,
     payDebtInstallment,
     transferBetweenPockets,
@@ -237,14 +242,20 @@ export function useChatSession(options?: {
   /** buildAnswer against the latest store/projection and preference budgets. */
   const buildAnswerWithBudgets = useCallback(
     (query: QuerySpec) =>
-      buildAnswer(query, stateRef.current, todayISORef.current, fullYearProjectionRef.current, {
-        payCycleDays: preferencesRef.current.payCycleDays,
-        budgets: preferencesRef.current.budgets,
-        triage: triageRef.current,
-      }),
+      buildBoundAnswer(
+        query,
+        stateRef.current,
+        todayISORef.current,
+        fullYearProjectionRef.current,
+        {
+          payCycleDays: preferencesRef.current.payCycleDays,
+          budgets: preferencesRef.current.budgets,
+          triage: triageRef.current,
+        },
+      ),
     [],
   )
-  const { execute, undo: undoReceipt } = useChatActions()
+  const { execute, undo: undoReceipt, pay, stamp } = useChatActions()
 
   const localModel = useLocalModel()
   // Async inference reads the latest model availability without making every
@@ -272,7 +283,7 @@ export function useChatSession(options?: {
       ? fromStoredTurns(
           chatHistory.active.turns,
           (query) =>
-            buildAnswer(query, state, todayISO, fullYearProjection, {
+            buildBoundAnswer(query, state, todayISO, fullYearProjection, {
               payCycleDays: preferences.payCycleDays,
               budgets: preferences.budgets,
               triage: options?.triage,
@@ -301,6 +312,34 @@ export function useChatSession(options?: {
     interpretation: Interpretation
   } | null>(null)
   const [gateNotice, setGateNotice] = useState<GateNotice | null>(null)
+  const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
+  const reviewPayment = useCallback(
+    (result: ChatExecuteResult, confirm: (key: string) => void) => {
+      if (result.manual) {
+        inputRef.current?.blur()
+        navigation.navigate('MarcarPagoSheet', result.manual)
+        return true
+      }
+      const review = result.review
+      if (!review) return false
+      hapticNotification('warning')
+      inputRef.current?.blur()
+      let used = false
+      setGateNotice({
+        kind: 'overdraft',
+        title: review.title,
+        body: review.message,
+        onConfirm: () => {
+          if (used) return
+          used = true
+          setGateNotice(null)
+          confirm(review.key)
+        },
+      })
+      return true
+    },
+    [navigation],
+  )
   const [, setAmountPicks] = useState<Record<string, number>>({})
   const [historyBlocks, setHistoryBlocks] = useState<ChatHistoryBlock[]>([])
   const [shownHistoryIds, setShownHistoryIds] = useState<string[]>([])
@@ -414,7 +453,15 @@ export function useChatSession(options?: {
     [],
   )
 
+  const previewRevision = useRef(stateRevision)
   useEffect(() => {
+    if (previewRevision.current !== stateRevision) {
+      previewRevision.current = stateRevision
+      armedGateKeysRef.current.clear()
+      setGateNotice(null)
+      setLocalPreviewState(null)
+      alternativeRef.current = undefined
+    }
     if (input.trim() === '') {
       setInterpretation(null)
       setBankResult(null)
@@ -441,7 +488,7 @@ export function useChatSession(options?: {
     }, PARSE_DEBOUNCE_MS)
 
     return () => clearTimeout(timer)
-  }, [input, interpretNow])
+  }, [input, interpretNow, stateRevision, setLocalPreviewState])
 
   // A local-model preview for the current text wins over the lexical
   // interpretation: the dock must confirm it like any other candidate.
@@ -738,7 +785,7 @@ export function useChatSession(options?: {
           : turn,
       ),
     )
-  }, [buildAnswerWithBudgets, state, stateRevision, todayISO, fullYearProjection])
+  }, [buildAnswerWithBudgets, stateRevision])
 
   const refreshAnswer = useCallback(
     (turnId: string) => {
@@ -851,9 +898,10 @@ export function useChatSession(options?: {
           nextTurns.push({
             id: noteId,
             kind: 'note',
-            tone: 'error',
-            title: 'No se pudo registrar',
-            body: result.error ?? 'Revisa los datos e inténtalo de nuevo.',
+            tone: result.review ? 'warning' : 'error',
+            title: result.review ? 'Saldo insuficiente' : 'No se pudo registrar',
+            body:
+              result.review?.message ?? result.error ?? 'Revisa los datos e inténtalo de nuevo.',
             retryable: true,
           })
         }
@@ -898,7 +946,11 @@ export function useChatSession(options?: {
   )
 
   const commit = useCallback(
-    (candidate?: ChatCandidate, enterFrom?: ChatCardFlight) => {
+    function submit(
+      candidate?: ChatCandidate,
+      enterFrom?: ChatCardFlight,
+      confirmed?: string,
+    ): void {
       const text = inputValueRef.current.trim()
       if (text === '' && !candidate) return
       if (localPendingTextRef.current !== null) return
@@ -1066,7 +1118,11 @@ export function useChatSession(options?: {
       setGateNotice(null)
       committedTextRef.current = text
 
-      const result = execute(executableChosen)
+      const result = execute(executableChosen, confirmed)
+      if (reviewPayment(result, (key) => submit(executableChosen, undefined, key))) {
+        committedTextRef.current = null
+        return
+      }
       const receipt = result.receipt
 
       if (result.ok && receipt) {
@@ -1116,6 +1172,7 @@ export function useChatSession(options?: {
       appendPair,
       commitBatch,
       execute,
+      reviewPayment,
       focusInput,
       interpretNow,
       setInput,
@@ -1129,12 +1186,14 @@ export function useChatSession(options?: {
    * touching the current draft: the new attempt appends its own turn pair.
    */
   const retryNote = useCallback(
-    (turnId: string) => {
+    function retry(turnId: string, confirmed?: string): void {
       const failed = retryByTurnRef.current.get(turnId)
       if (failed === undefined) return
       // Never clobber an in-flight inference or the draft behind it; the
       // retry stays available once the pending answer lands.
       if (localPendingTextRef.current !== null) return
+      const result = execute(failed.candidate, confirmed)
+      if (reviewPayment(result, (key) => retry(turnId, key))) return
       retryByTurnRef.current.delete(turnId)
       setTurns((prev) =>
         prev.map((turn) =>
@@ -1142,7 +1201,6 @@ export function useChatSession(options?: {
         ),
       )
       committedTextRef.current = null
-      const result = execute(failed.candidate)
       const receipt = result.receipt
       lastQueryRef.current = null
       if (result.ok && receipt) {
@@ -1172,7 +1230,7 @@ export function useChatSession(options?: {
         )
       }
     },
-    [appendPair, execute],
+    [appendPair, execute, reviewPayment],
   )
 
   const respondSync = useCallback(
@@ -1182,7 +1240,19 @@ export function useChatSession(options?: {
       const source = sourceQuery ?? lastQueryRef.current ?? interpretationRef.current?.query
       if (!source) return
 
-      const query = patch ? { ...source, ...patch } : source
+      const query =
+        patch?.period || patch?.compare
+          ? withPayPeriods(
+              { ...source, ...patch },
+              stateRef.current,
+              sourceQuery?.period?.id === 'this_semimonth'
+                ? sourceQuery.period.endISO
+                : todayISORef.current,
+              preferencesRef.current.payCycleDays,
+            )
+          : patch
+            ? { ...source, ...patch }
+            : source
       const answer = buildAnswerWithBudgets(query)
       const typed = inputValueRef.current.trim()
       const typedLabel = typed || 'Consulta'
@@ -1227,13 +1297,23 @@ export function useChatSession(options?: {
   )
 
   const markPaid = useCallback(
-    (turnId: string, event: AnswerEvent) => {
+    function mark(turnId: string, event: AnswerEvent, confirmed?: string): void {
       if (event.recordStatus !== 'pending') return
       if (event.source !== 'rule' || event.key.trim() === '') return
       const turn = turnsRef.current.find((item) => item.id === turnId)
       if (turn?.kind !== 'answer') return
 
-      toggleOccurrencePaid(event.key, true)
+      const before = currentFinancialState()
+      const result = pay(event.key, event.amount, undefined, confirmed)
+      if (reviewPayment(result, (key) => mark(turnId, event, key))) return
+      if (!result.ok || !result.receipt) {
+        appendNote({
+          tone: 'error',
+          title: 'No se pudo registrar',
+          body: result.error ?? 'Revisa el pago.',
+        })
+        return
+      }
       pendingRefreshRef.current = { turnId, query: turn.query }
       // If the same occurrence had a registration receipt, keep it in sync so
       // paying from the card never leaves a stale "Marcar pagado" action.
@@ -1241,13 +1321,17 @@ export function useChatSession(options?: {
         prev.map((item) => {
           if (item.kind !== 'receipt' || item.receipt.markPaid === undefined) return item
           if (item.receipt.markPaid.occurrenceKey !== event.key) return item
+          if (item.historical || item.undone || !isMovementReceiptCurrent(before, item.receipt))
+            return item
           return {
             ...item,
             refreshTurnId: turnId,
-            receipt: receiptAfterPayment(
-              item.receipt,
-              item.receipt.markPaid.ruleId,
-              item.receipt.markPaid.occurrenceKey,
+            receipt: stamp(
+              receiptAfterPayment(
+                item.receipt,
+                item.receipt.markPaid.ruleId,
+                item.receipt.markPaid.occurrenceKey,
+              ),
             ),
           }
         }),
@@ -1255,14 +1339,15 @@ export function useChatSession(options?: {
       // Rule occurrences are keyed `ruleId:YYYY-MM-DD`; the rule keeps the
       // receipt's edit action available while it still stands.
       const paymentReceipt: ChatReceipt = {
-        summary: `Pagado · ${event.title}`,
+        ...result.receipt,
         operation: {
           label: 'Pagado',
           title: event.title,
           amount: Math.abs(event.amount),
-          detail: formatSpanishDate(event.dateISO, 'short'),
+          detail: [formatSpanishDate(event.dateISO, 'short'), result.pocketLabel]
+            .filter(Boolean)
+            .join(' · '),
         },
-        undo: { kind: 'unpay_occurrence', occurrenceKey: event.key },
       }
       const ruleId = event.key.slice(0, -11)
       if (ruleId !== '') paymentReceipt.ruleId = ruleId
@@ -1272,34 +1357,45 @@ export function useChatSession(options?: {
         turnId,
       )
     },
-    [appendReceipt, toggleOccurrencePaid],
+    [appendReceipt, appendNote, currentFinancialState, pay, reviewPayment, stamp],
   )
 
   const markReceiptPaid = useCallback(
-    (turnId: string) => {
+    function mark(turnId: string, confirmed?: string): void {
       const turn = turnsRef.current.find((item) => item.id === turnId)
       if (turn?.kind !== 'receipt' || turn.undone || turn.historical || !turn.receipt.markPaid) {
         return
       }
       const { ruleId, occurrenceKey } = turn.receipt.markPaid
+      if (!isMovementReceiptCurrent(currentFinancialState(), turn.receipt)) return
+      const result = pay(occurrenceKey, undefined, undefined, confirmed)
+      if (reviewPayment(result, (key) => mark(turnId, key))) return
+      if (!result.ok) {
+        appendNote({
+          tone: 'error',
+          title: 'No se pudo registrar',
+          body: result.error ?? 'Revisa el pago.',
+        })
+        return
+      }
+      const paidReceipt = stamp(receiptAfterPayment(turn.receipt, ruleId, occurrenceKey))
       const latestAnswer = [...turnsRef.current].reverse().find((item) => item.kind === 'answer')
       if (latestAnswer?.kind === 'answer') {
         pendingRefreshRef.current = { turnId: latestAnswer.id, query: latestAnswer.query }
       }
 
-      toggleOccurrencePaid(occurrenceKey, true)
       setTurns((prev) =>
         prev.map((item) => {
           if (item.id !== turnId || item.kind !== 'receipt') return item
           return {
             ...item,
             ...(latestAnswer?.kind === 'answer' ? { refreshTurnId: latestAnswer.id } : {}),
-            receipt: receiptAfterPayment(item.receipt, ruleId, occurrenceKey),
+            receipt: paidReceipt,
           }
         }),
       )
     },
-    [toggleOccurrencePaid],
+    [appendNote, currentFinancialState, pay, reviewPayment, stamp],
   )
 
   const collectReceivable = useCallback(
@@ -1447,6 +1543,15 @@ export function useChatSession(options?: {
       const turn = turnsRef.current.find((item) => item.id === turnId)
       if (turn?.kind !== 'receipt' || turn.undone || turn.historical) return
 
+      const result = undoReceipt(turn.receipt)
+      if (!result.ok) {
+        appendNote({
+          tone: 'warning',
+          title: 'No se pudo deshacer',
+          body: result.error ?? 'Revisa el movimiento.',
+        })
+        return
+      }
       const refreshedTurn = turn.refreshTurnId
         ? turnsRef.current.find((item) => item.id === turn.refreshTurnId)
         : undefined
@@ -1455,7 +1560,6 @@ export function useChatSession(options?: {
       }
 
       const occurrenceKey = occurrenceKeyForUndo(turn.receipt.undo)
-      undoReceipt(turn.receipt)
       setTurns((prev) =>
         prev.map((item) => {
           if (item.kind !== 'receipt' || item.undone) return item
@@ -1476,7 +1580,7 @@ export function useChatSession(options?: {
         }),
       )
     },
-    [undoReceipt],
+    [undoReceipt, appendNote],
   )
 
   const clearReceiptFlight = useCallback((turnId: string) => {
@@ -1496,7 +1600,7 @@ export function useChatSession(options?: {
     if (conversation === null) return false
     const rebuilt = fromStoredTurns(
       conversation.turns,
-      (query) => buildAnswerWithBudgets(query),
+      buildAnswerWithBudgets,
       stateRevisionRef.current,
       { historical: true, triageRevision: triageRevisionRef.current },
     )
@@ -1541,7 +1645,7 @@ export function useChatSession(options?: {
       localRequestRef.current += 1
       const rebuilt = fromStoredTurns(
         conversation.turns,
-        (query) => buildAnswerWithBudgets(query),
+        buildAnswerWithBudgets,
         stateRevisionRef.current,
         { triageRevision: triageRevisionRef.current },
       )

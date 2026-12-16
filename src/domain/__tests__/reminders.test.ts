@@ -90,6 +90,19 @@ describe('reminders', () => {
   })
 
   test('schedules payday and closing around the next payment', () => {
+    const todayISO = '2026-03-14'
+    const first = buildReminderPlan({
+      ...base,
+      todayISO,
+      cycle: { ...cycle(), previousPaydaysISO: [] },
+    })
+    expect(first.some((item) => item.kind === 'closing')).toBe(false)
+    const advance = buildReminderPlan({
+      ...base,
+      todayISO,
+      cycle: { ...cycle('2026-03-30'), calendarPaydaysISO: ['2026-03-15', '2026-03-30'] },
+    })
+    expect(advance.find((item) => item.kind === 'closing')?.dateISO).toBe('2026-03-15')
     const plan = buildReminderPlan({
       ...base,
       todayISO: '2026-03-14',

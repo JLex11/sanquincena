@@ -194,6 +194,18 @@ test('confirmar un pago programado usa la fecha efectiva, conserva un solo gasto
   expect(reversed.pockets[0]!.balance).toBe(1_000_000)
 })
 
+test('un cambio de bolsillo solo sugiere el gasto exacto de hoy, sin elegir entre dos candidatos', () => {
+  const state = createEmptyFinancialState(today)
+  state.rules.push(bill)
+  const input = { ...bill, pocketId: state.pockets[1]!.id }
+  const date = '2026-12-15'
+  expect(scheduledMatch(state, input, date)?.paymentPocketId).toBe(input.pocketId)
+  expect(scheduledMatch(state, input, today)).toBeUndefined()
+  expect(scheduledMatch(state, { ...input, title: 'Otro' }, date)).toBeUndefined()
+  state.rules.push({ ...bill, id: 'second' })
+  expect(scheduledMatch(state, input, date)).toBeUndefined()
+})
+
 test('no fusionar pagos distintos, omitidos o ambiguos', () => {
   const state = createEmptyFinancialState(today)
   state.rules.push(bill)

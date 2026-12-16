@@ -1,4 +1,5 @@
 import { normalizePocketDeltas, sumPocketDeltas } from './pockets'
+import { receivableEffect } from './receivableEffect'
 import type {
   FinancialState,
   LedgerEntry,
@@ -176,6 +177,7 @@ interface LedgerMonthIndex {
   length: number
   byMonth: Map<string, LedgerMonthBucketEntry[]>
   reversed: Set<string>
+  refunds: Map<string, number>
 }
 
 /**
@@ -199,9 +201,77 @@ function ledgerMonthIndex(entries: readonly LedgerEntry[]): LedgerMonthIndex {
     if (bucket === undefined) byMonth.set(month, [{ index, entry }])
     else bucket.push({ index, entry })
   }
-  const built: LedgerMonthIndex = { length: entries.length, byMonth, reversed }
+  const refunds = new Map<string, number>()
+  for (const entry of entries) {
+    if (
+      entry.kind === 'expense_refund' &&
+      entry.sourceRecordId &&
+      !reversed.has(entry.id) &&
+      entry.amount > 0
+    )
+      refunds.set(entry.sourceRecordId, (refunds.get(entry.sourceRecordId) ?? 0) + entry.amount)
+  }
+  const built: LedgerMonthIndex = { length: entries.length, byMonth, reversed, refunds }
   ledgerMonthIndexCache.set(entries, built)
   return built
+}
+
+export function refundTotals(state: FinancialState): ReadonlyMap<string, number> {
+  return ledgerMonthIndex(state.ledger ?? []).refunds
+}
+
+function economicAmount(
+  state: FinancialState,
+  entry: LedgerEntry,
+  refunds: ReadonlyMap<string, number>,
+) {
+  const effect = receivableEffect(state, entry)
+  if (effect) return effect.economicAmount
+  if (entry.kind === 'rule_payment' && entry.amount < 0)
+    return Math.min(0, entry.amount + (refunds.get(entry.id) ?? 0))
+  // The financed principal already counted as spending when the card purchase was made.
+  if (
+    (entry.kind === 'debt_payment' || entry.kind === 'debt_payment_reversal') &&
+    (entry.coveredPurchasePrincipal ?? 0) > 0
+  )
+    return (
+      Math.sign(entry.amount) *
+      Math.max(0, Math.abs(entry.amount) - entry.coveredPurchasePrincipal!)
+    )
+  return entry.amount
+}
+
+/** Attribute refunds to the original purchase month. Activity retains the full
+ * value of loans and repayments for the history and its allocation details. */
+export function economicEntriesOverlappingRange(
+  state: FinancialState,
+  startISO: string,
+  endISO: string,
+  view: 'economic' | 'activity' = 'economic',
+) {
+  const totals = refundTotals(state)
+  const reversed = reversedLedgerIds(state)
+  return ledgerEntriesOverlappingRange(state, startISO, endISO).flatMap((entry) => {
+    if (entry.kind === 'expense_refund' || entry.kind === 'expense_refund_reversal') return []
+    if (entry.kind === 'pocket_transfer' && (entry.reversesId || reversed.has(entry.id))) return []
+    if (view === 'activity' && entry.kind.startsWith('receivable_')) return [entry]
+    const amount = economicAmount(state, entry, totals)
+    if (amount === entry.amount) return [entry]
+    if (amount && entry.kind.startsWith('receivable_collection'))
+      return [{ ...entry, amount, category: 'Ingreso extra' }]
+    return amount === 0 ? [] : [{ ...entry, amount }]
+  })
+}
+
+/** An amount already reflected in the opening balance still belongs to the
+ * period in which it was spent. cashAffected only controls the cash delta. */
+export function isEconomicMovement(entry: LedgerEntry): boolean {
+  return (
+    entry.kind !== 'opening_balance' &&
+    entry.kind !== 'balance_adjustment' &&
+    entry.kind !== 'pocket_transfer' &&
+    entry.kind !== 'yield_accrual'
+  )
 }
 
 export function reversedLedgerIds(state: FinancialState): ReadonlySet<string> {
@@ -345,6 +415,7 @@ export function summarizeLedger(
   let yields = 0
   let transferCount = 0
   let entryCount = 0
+  const refunds = refundTotals(state)
 
   for (const entry of ledgerEntriesOverlappingRange(state, startISO, endISO)) {
     if (entry.kind === 'yield_accrual') {
@@ -353,29 +424,39 @@ export function summarizeLedger(
       continue
     }
     if (NON_SPENDING_KINDS.has(entry.kind)) {
-      if (entry.kind === 'pocket_transfer') transferCount += 1
+      if (
+        entry.kind === 'pocket_transfer' &&
+        !entry.reversesId &&
+        !reversedLedgerIds(state).has(entry.id)
+      )
+        transferCount += 1
       entryCount += 1
       continue
     }
 
-    const amount = entry.amount
+    const amount = economicAmount(state, entry, refunds)
+    if (entry.kind === 'expense_refund' || entry.kind === 'expense_refund_reversal') {
+      if (entry.cashAffected) cashExpense -= amount
+      entryCount++
+      continue
+    }
     const reversal = entry.kind.endsWith('_reversal')
+    if (entry.cashAffected) {
+      if (reversal ? entry.amount > 0 : entry.amount < 0) cashExpense -= entry.amount
+      else cashIncome += entry.amount
+    }
     if (reversal) {
       // A reversal reduces the bucket of the event it undoes instead of
       // inflating the opposite bucket.
       if (amount > 0) {
         expense -= amount
-        if (entry.cashAffected) cashExpense -= amount
       } else if (amount < 0) {
         income += amount
-        if (entry.cashAffected) cashIncome += amount
       }
     } else if (amount > 0) {
       income += amount
-      if (entry.cashAffected) cashIncome += amount
     } else if (amount < 0) {
       expense += -amount
-      if (entry.cashAffected) cashExpense += -amount
     }
     entryCount += 1
   }

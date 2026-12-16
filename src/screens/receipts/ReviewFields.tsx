@@ -13,13 +13,14 @@ export function useReview(
   reading: Parameters<typeof mergeReview>[0],
   anchorDateISO: string,
   onEdit?: () => void,
+  defaults?: Parameters<typeof mergeReview>[3],
 ) {
   const [edits, setEdits] = useState<ReviewEdits>({})
   const [errors, setErrors] = useState<ReviewErrors>({})
   const titleInputRef = useRef<TextInputRef | null>(null)
   const amountInputRef = useRef<MoneyInputHandle | null>(null)
   const [showCalendar, setShowCalendar] = useState(false)
-  const values = mergeReview(reading, edits, anchorDateISO)
+  const values = mergeReview(reading, edits, anchorDateISO, defaults)
   function edit(change: ReviewEdits) {
     setEdits((prev) => ({ ...prev, ...change }))
     setErrors((prev) => {

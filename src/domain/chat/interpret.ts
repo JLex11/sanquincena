@@ -4,9 +4,9 @@ import type { Budget, FinancialState, ProjectionResult } from '../types'
 import { splitChainedClausesDetailed } from './clauses'
 import { isAffirmativeSi, normalizeText } from './normalize'
 import { type ParseOptions, parseChatMessage } from './parse'
-import { buildAnswer, buildSpecComparison } from './query/engine'
+import { buildBoundAnswer, buildSpecComparison } from './query/engine'
 import { parseFollowUp } from './query/followUp'
-import { parseQueryPeriod } from './query/period'
+import { parseQueryPeriod, withPayPeriods } from './query/period'
 import { resolveQueryReference } from './query/reference'
 import { parseToolQuery } from './query/toolQuery'
 import type { ChatAnswer, QueryReferenceKind, QuerySpec, TriageSnapshot } from './query/types'
@@ -180,17 +180,21 @@ function interpretSingleMessage(
         horizonDays: daysInTwelveMonthHorizon(options.todayISO),
       }))
 
-  // A short reference to an earlier turn wins over a follow-up: «la anterior»
-  // must never be read as a patch of the current query. Both run before
-  // candidates so fragments never become a half-filled movement draft.
+  // Immediately after a quincena, «la anterior» means the previous pay period.
+  // Explicit recall («vuelve a la anterior») still refers to another turn.
   const queryHistory = options.queryHistory ?? (options.lastQuery ? [options.lastQuery] : [])
-  const reference = resolveQueryReference(parsed.normalized, queryHistory, options.todayISO, {
-    alreadyNormalized: true,
-  })
+  const periodFollowUp =
+    options.lastQuery?.period?.id === 'this_semimonth' &&
+    /^(?:y )?(?:la )?(?:pasada|anterior|previa)$/.test(parsed.normalized)
+  const reference =
+    !periodFollowUp &&
+    resolveQueryReference(parsed.normalized, queryHistory, options.todayISO, {
+      alreadyNormalized: true,
+    })
   if (reference) {
     if (reference.kind === 'recall' || reference.kind === 'events') {
       const query = reference.query
-      const answer = buildAnswer(query, options.state, options.todayISO, projection(), {
+      const answer = buildBoundAnswer(query, options.state, options.todayISO, projection(), {
         payCycleDays: options.payCycleDays,
         budgets: options.budgets,
         triage: options.triage,
@@ -217,7 +221,7 @@ function interpretSingleMessage(
   const followUp =
     options.lastQuery && parsed.query?.kind !== 'tool'
       ? parseFollowUp(
-          parsed.normalized,
+          periodFollowUp ? 'la quincena pasada' : parsed.normalized,
           options.lastQuery,
           options.todayISO,
           options.state.pockets,
@@ -227,8 +231,17 @@ function interpretSingleMessage(
         )
       : null
   if (options.lastQuery && followUp) {
-    const query: QuerySpec = { ...options.lastQuery, ...followUp }
-    const answer = buildAnswer(query, options.state, options.todayISO, projection(), {
+    const query = withPayPeriods(
+      {
+        ...options.lastQuery,
+        ...(followUp.period ? { compare: undefined, comparePeriod: undefined } : {}),
+        ...followUp,
+      },
+      options.state,
+      options.todayISO,
+      options.payCycleDays,
+    )
+    const answer = buildBoundAnswer(query, options.state, options.todayISO, projection(), {
       payCycleDays: options.payCycleDays,
       budgets: options.budgets,
       triage: options.triage,
@@ -245,8 +258,9 @@ function interpretSingleMessage(
       })
 
   if (!parsed.query) return { parsed, candidates }
+  parsed.query = withPayPeriods(parsed.query, options.state, options.todayISO, options.payCycleDays)
 
-  const answer = buildAnswer(parsed.query, options.state, options.todayISO, projection(), {
+  const answer = buildBoundAnswer(parsed.query, options.state, options.todayISO, projection(), {
     payCycleDays: options.payCycleDays,
     budgets: options.budgets,
     triage: options.triage,

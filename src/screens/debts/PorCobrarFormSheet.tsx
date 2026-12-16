@@ -5,17 +5,17 @@ import { Icon } from '../../assets/icons'
 import { MoneyInput, type MoneyInputHandle } from '../../components/MoneyInput'
 import {
   Button,
-  Card,
   type FieldQuickAction,
   isValidISODateInput,
+  SegmentedControl,
   SheetBackButton,
   SheetFormLayout,
   TextField,
-  ToggleSwitch,
 } from '../../components/ui'
 import { FormRow } from '../../components/ui/FormRow'
 import { addDaysISO, formatCOP } from '../../domain/format'
 import { OPERATING_POCKET_ID, pocketName } from '../../domain/pockets'
+import { hasSplitCollection } from '../../domain/receivable'
 import type {
   RootStackParamList,
   ScreenRouteProp,
@@ -73,7 +73,7 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
   const [date, setDate] = useState(
     existing?.expectedDateISO ?? prefill?.expectedDateISO ?? addDaysISO(todayISO, 15),
   )
-  const [deductFromBalance, setDeductFromBalance] = useState(true)
+  const [deductFromBalance, setDeductFromBalance] = useState(false)
   const [reverseOnDelete, setReverseOnDelete] = useState(true)
   const [errors, setErrors] = useState<FormErrors>({})
   const debtorRef = useRef<TextInputRef>(null)
@@ -126,6 +126,17 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
       setErrors({})
     },
   )
+  if (existing && hasSplitCollection(existing)) {
+    return (
+      <SheetFormLayout title="Me deben" onClose={close}>
+        <Text {...typography.bodyMd} color={colors.onSurfaceVariant}>
+          Para editar o eliminar esta cuenta, deshaz primero el cobro compartido.
+        </Text>
+        <Button title="Cerrar" onPress={close} />
+      </SheetFormLayout>
+    )
+  }
+
   const save = () => {
     const nextErrors: FormErrors = {}
     const name = debtor.trim()
@@ -343,11 +354,15 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
               }}
             />
           ) : (
-            <Card variant="low" padding={spacing.md} layout={{ gap: spacing.xs }}>
-              <ToggleSwitch
-                label="Descontar de mi saldo hoy"
-                value={deductFromBalance}
-                onValueChange={setDeductFromBalance}
+            <View layout={{ gap: spacing.xs }}>
+              <SegmentedControl
+                fullWidth
+                options={[
+                  { value: 'existing', label: 'Ya me debía' },
+                  { value: 'today', label: 'Presté hoy' },
+                ]}
+                value={deductFromBalance ? 'today' : 'existing'}
+                onChange={(choice) => setDeductFromBalance(choice === 'today')}
               />
               <Text
                 color={colors.onSurfaceVariant}
@@ -357,11 +372,11 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
               >
                 {deductFromBalance
                   ? amount > 0
-                    ? `Se restarán ${formatCOP(amount)} de ${account}. Desactívalo si ya descontaste ese dinero.`
-                    : 'Desactívalo si ya descontaste ese dinero.'
-                  : 'Tu saldo cambiará cuando registres el cobro.'}
+                    ? `Se restarán ${formatCOP(amount)} de ${account}.`
+                    : `Se descontará de ${account}.`
+                  : 'Tu saldo actual se mantiene.'}
               </Text>
-            </Card>
+            </View>
           )}
         </>
       )}

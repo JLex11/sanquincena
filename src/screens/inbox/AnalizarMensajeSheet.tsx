@@ -4,6 +4,7 @@ import {
   Button,
   Card,
   FormChapter,
+  SelectField,
   SheetFormLayout,
   TextField,
   ToggleSwitch,
@@ -12,19 +13,26 @@ import { AllocationTotal } from '../../components/ui/AllocationRow'
 import { PlanAmount, PlanLine } from '../../components/ui/PlanSummary'
 import { movementIcon } from '../../components/ui/TabSurface'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
+import type { BankMatch } from '../../domain/inbox/bankResolution'
+import { captureDefaults } from '../../domain/inbox/captureDefaults'
 import { matchCreditCardForObservation } from '../../domain/inbox/cardMatch'
 import { isOpenInboxItem } from '../../domain/inbox/inboxItem'
 import { analyzeMessage, bankAmountOptions, reviewedBankResult } from '../../domain/inbox/pipeline'
 import { matchPocketForObservation } from '../../domain/inbox/pocketMatch'
-import { bestReceivableMatch } from '../../domain/inbox/receivableMatch'
 import type { EngineResult } from '../../domain/inbox/types'
-import { getPocket, OPERATING_POCKET_ID, pocketDisplayLabel } from '../../domain/pockets'
+import {
+  activePockets,
+  getPocket,
+  OPERATING_POCKET_ID,
+  pocketDisplayLabel,
+} from '../../domain/pockets'
 import { receivableRemainingAmount } from '../../domain/receivable'
 import type {
   RootStackParamList,
   ScreenRouteProp,
   StackNavigationProp,
 } from '../../navigation/types'
+import { collectionIdsForReceipt } from '../../state/availableCollectionLinks'
 import { useFinancialState, useTodayISO } from '../../state/financialSelectors'
 import { useInbox } from '../../state/InboxStore'
 import { type InboxReceipt, useInboxActions } from '../../state/inboxActions'
@@ -38,6 +46,7 @@ import {
 import { useTheme } from '../../theme/tokens'
 import { ReviewCalendar, ReviewFields, useReview } from '../receipts/ReviewFields'
 import { confirmedDraft, reviewErrors } from '../receipts/reviewValues'
+import { BankMatchChoice, useBankChoices } from './BankMatchChoice'
 import {
   accountLabel,
   bankReviewState,
@@ -56,7 +65,8 @@ import {
 } from './bankCopy'
 import { DuplicateConfirmation } from './DuplicateConfirmation'
 import { matchesReviewedDuplicate } from './duplicateReview'
-import { ReceivableLinkPicker } from './ReceivableLinkPicker'
+import { ExistingCollectionChoices, ReceivableLinkPicker } from './ReceivableLinkPicker'
+import { useCollectionLink } from './useCollectionLink'
 
 export function AnalizarMensajeSheet({
   navigation,
@@ -67,8 +77,15 @@ export function AnalizarMensajeSheet({
 }) {
   const state = useFinancialState()
   const todayISO = useTodayISO()
-  const { confirm, confirmCardPurchase, confirmCardPayment, confirmReceivableCollection, undo } =
-    useInboxActions()
+  const {
+    confirm,
+    confirmCardPurchase,
+    confirmCardPayment,
+    confirmReceivableCollection,
+    confirmBank,
+    confirmCollectionLink,
+    undo,
+  } = useInboxActions()
   const { colors, spacing, typography } = useTheme()
 
   const inbox = useInbox()
@@ -83,7 +100,6 @@ export function AnalizarMensajeSheet({
   const [error, setError] = useState(false)
   const [envelopeId, setEnvelopeId] = useState<string | null>(null)
   const [duplicate, setDuplicate] = useState<MovementRecord | null>(null)
-  const [linkedReceivableId, setLinkedReceivableId] = useState<string | undefined>(undefined)
   const recordedSourceIdRef = useRef<string | null>(null)
 
   const observation =
@@ -92,6 +108,14 @@ export function AnalizarMensajeSheet({
     result?.status === 'accepted' || result?.status === 'review' ? result.draft : undefined
   const matchedCard = matchCreditCardForObservation(state.debts, observation)
   const isCardPayment = observation?.type === 'card_payment'
+  const creditPurchase = observation?.type === 'purchase' && observation.cardKind === 'credit'
+  const matchedPocket =
+    !isCardPayment && !(creditPurchase && matchedCard && detected)
+      ? matchPocketForObservation(state.pockets, observation)
+      : undefined
+  const ordinaryPurchase =
+    observation?.type === 'purchase' && observation.currency === 'COP' && !creditPurchase
+  const initialPocketId = matchedPocket?.id ?? detected?.pocketId ?? OPERATING_POCKET_ID
   const review = useReview(
     {
       kind: detected?.kind ?? observation?.direction ?? 'expense',
@@ -99,13 +123,22 @@ export function AnalizarMensajeSheet({
       amount: detected?.amount ?? observation?.amount ?? 0,
       date: detected?.startDateISO ?? observation?.occurredAtISO ?? todayISO,
       category: detected?.category ?? '',
-      pocketId: detected?.pocketId ?? OPERATING_POCKET_ID,
+      pocketId: initialPocketId,
     },
     state.anchorDateISO,
     () => {
       setDuplicate(null)
       setMessage('')
     },
+    ordinaryPurchase && detected
+      ? (title) =>
+          captureDefaults(
+            state,
+            todayISO,
+            { ...detected, title, pocketId: initialPocketId },
+            observation,
+          )
+      : undefined,
   )
   const { values, edits, edit, showCalendar, setShowCalendar } = review
   useLayoutEffect(() => {
@@ -117,14 +150,9 @@ export function AnalizarMensajeSheet({
   const { affectsCash } = values
   const isCardPurchase =
     values.kind === 'expense' &&
-    observation?.type === 'purchase' &&
-    observation.cardKind === 'credit' &&
+    creditPurchase &&
     matchedCard !== undefined &&
     detected !== undefined
-  const matchedPocket =
-    !isCardPurchase && !isCardPayment
-      ? matchPocketForObservation(state.pockets, observation)
-      : undefined
   const installmentsTotal = observation?.installmentsCount ?? 1
   const reviewState = bankReviewState(result, matchedCard !== undefined)
   const canConfirm =
@@ -135,28 +163,31 @@ export function AnalizarMensajeSheet({
     [ambiguous, text, todayISO],
   )
 
-  const pocket = matchedPocket ?? getPocket(state, values.pocketId)
+  const pocket = getPocket(state, values.pocketId)
   const pendingReceivables = useMemo(
     () =>
       state.receivables.filter((entry) => !entry.collected && receivableRemainingAmount(entry) > 0),
     [state.receivables],
   )
   const canLinkReceivable =
-    values.kind === 'income' &&
-    !isCardPurchase &&
-    !isCardPayment &&
-    observation?.currency === 'COP' &&
-    pendingReceivables.length > 0
-  const suggestedReceivable = useMemo(
-    () => (canLinkReceivable ? bestReceivableMatch(pendingReceivables, observation) : undefined),
-    [canLinkReceivable, observation, pendingReceivables],
+    values.kind === 'income' && !isCardPurchase && !isCardPayment && observation?.currency === 'COP'
+  const {
+    pickerProps,
+    linkedReceivable,
+    linkedApplied,
+    linkedRemainingAfter,
+    split,
+    invalidSplit,
+    links,
+    dismissLinks,
+  } = useCollectionLink(
+    pendingReceivables,
+    observation,
+    values.amount,
+    values.date,
+    canLinkReceivable,
+    itemId ?? envelopeId,
   )
-  const linkedReceivable = canLinkReceivable
-    ? pendingReceivables.find((entry) => entry.id === linkedReceivableId)
-    : undefined
-  const linkedRemaining = linkedReceivable ? receivableRemainingAmount(linkedReceivable) : 0
-  const linkedApplied = linkedReceivable ? Math.min(Math.round(values.amount), linkedRemaining) : 0
-  const linkedRemainingAfter = Math.max(0, linkedRemaining - linkedApplied)
   const effect =
     isCardPurchase && matchedCard
       ? cardPurchaseEffectCopy(matchedCard.name, installmentsTotal)
@@ -172,6 +203,20 @@ export function AnalizarMensajeSheet({
             )
           : cashEffectCopy(values.kind, affectsCash, values.amount, pocket?.name)
   const invalid = reviewErrors(values)
+  const candidate =
+    result && canConfirm && (!ambiguous || edits.amount !== undefined)
+      ? reviewedBankResult(result, confirmedDraft(values, edits))
+      : undefined
+  const bank = useBankChoices(
+    candidate && candidate.status !== 'rejected' && !split && !links.length
+      ? candidate.observation
+      : undefined,
+    itemId ?? envelopeId,
+    affectsCash,
+    Boolean(item?.duplicateOf || duplicate),
+  )
+  const needsChoice =
+    pickerProps.needsChoice && !bank && (!links.length || !!item?.duplicateOf || !!duplicate)
   const expanded =
     editing ||
     ambiguous ||
@@ -179,6 +224,7 @@ export function AnalizarMensajeSheet({
     result?.status === 'review' ||
     Object.keys(review.errors).length > 0
   const income = values.kind === 'income'
+  const pocketChoices = expanded && ordinaryPurchase && !income ? activePockets(state) : []
   const bankText = (
     <View layout={{ gap: spacing.sm }}>
       <Text {...typography.titleLg} color={colors.onSurface}>
@@ -218,8 +264,19 @@ export function AnalizarMensajeSheet({
     review.setErrors({})
   }
 
-  const register = (allowDuplicate = false) => {
-    if (!canConfirm || !observation || recordedSourceIdRef.current !== null) return
+  const register = (
+    allowDuplicate = false,
+    linkedCollectionIds?: string[],
+    bankMatch?: BankMatch,
+  ) => {
+    if (
+      needsChoice ||
+      invalidSplit ||
+      !canConfirm ||
+      !observation ||
+      recordedSourceIdRef.current !== null
+    )
+      return
     if (!isCardPayment && !review.validate()) return
     if (
       !Number.isFinite(values.amount) ||
@@ -234,14 +291,12 @@ export function AnalizarMensajeSheet({
       })
       return
     }
-    const draft = confirmedDraft(
-      { ...values, pocketId: matchedPocket?.id ?? values.pocketId },
-      edits,
-    )
+    const draft = confirmedDraft(values, edits)
     if (item) {
       recordedSourceIdRef.current = item.id
       const outcome = inbox.confirm(item.id, {
         displayedResult: item.result,
+        bankMatch,
         reviewedDraft: draft,
         allowDuplicate,
         affectsCash: isCardPurchase ? false : affectsCash,
@@ -250,9 +305,8 @@ export function AnalizarMensajeSheet({
           ? { cardPurchase: { debtId: matchedCard.id, installmentsTotal } }
           : {}),
         ...(isCardPayment && matchedCard ? { cardPayment: { debtId: matchedCard.id } } : {}),
-        ...(linkedReceivable !== undefined
-          ? { receivableCollection: { receivableId: linkedReceivable.id } }
-          : {}),
+        ...(split ? { receivableCollection: split } : {}),
+        linkedCollectionIds,
       })
       if (!outcome.ok) recordedSourceIdRef.current = null
       setError(!outcome.ok)
@@ -294,6 +348,7 @@ export function AnalizarMensajeSheet({
     })
     if (
       duplicateRecord !== undefined &&
+      bankMatch?.kind !== 'existing' &&
       (!allowDuplicate || !matchesReviewedDuplicate(duplicateRecord, duplicate))
     ) {
       setDuplicate(duplicateRecord)
@@ -302,27 +357,35 @@ export function AnalizarMensajeSheet({
     }
 
     recordedSourceIdRef.current = sourceId
-    const outcome =
-      isCardPurchase && matchedCard !== undefined
+    const outcome = bankMatch
+      ? confirmBank({ match: bankMatch, observation: reviewed.observation, affectsCash })
+      : isCardPurchase && matchedCard !== undefined
         ? confirmCardPurchase(matchedCard.id, draft, installmentsTotal)
         : isCardPayment && matchedCard !== undefined
           ? confirmCardPayment(matchedCard.id, values.amount, affectsCash)
-          : linkedReceivable !== undefined
-            ? confirmReceivableCollection({
-                receivableId: linkedReceivable.id,
-                amount: values.amount,
-                pocketId: draft.pocketId,
-                dateISO: values.date,
-                affectsCash,
-              })
-            : confirm(draft, { affectsCash })
+          : linkedCollectionIds
+            ? confirmCollectionLink(linkedCollectionIds, values.amount, values.date)
+            : split
+              ? confirmReceivableCollection({
+                  ...split,
+                  amount: values.amount,
+                  pocketId: draft.pocketId,
+                  dateISO: values.date,
+                  affectsCash,
+                })
+              : confirm(draft, { affectsCash })
     if (!outcome.ok) {
       recordedSourceIdRef.current = null
       setError(true)
       setMessage(outcome.error ?? 'No se pudo registrar el movimiento.')
       return
     }
-    recordRegisteredMovement({ ...details, sourceKind: 'inbox', sourceId })
+    recordRegisteredMovement({
+      ...details,
+      sourceKind: 'inbox',
+      sourceId,
+      collectionIds: collectionIdsForReceipt(outcome.receipt),
+    })
     setDuplicate(null)
     setReceipt(outcome.receipt ?? null)
     setError(false)
@@ -331,8 +394,16 @@ export function AnalizarMensajeSheet({
 
   const handleUndo = () => {
     if (receipt === null) return
-    if (item) inbox.undo(item.id)
-    else undo(receipt)
+    const reversed = item ? inbox.undo(item.id) : undo(receipt)
+    if ((item && reversed !== true) || (typeof reversed === 'object' && !reversed.ok)) {
+      setError(true)
+      setMessage(
+        typeof reversed === 'object' && 'error' in reversed && reversed.error
+          ? reversed.error
+          : 'No se pudo deshacer el movimiento.',
+      )
+      return
+    }
     if (!item && recordedSourceIdRef.current !== null) {
       removeRegisteredMovement('inbox', recordedSourceIdRef.current)
     }
@@ -343,8 +414,53 @@ export function AnalizarMensajeSheet({
     setMessage('Movimiento deshecho.')
   }
 
+  const reviewingCollection =
+    linkedReceivable &&
+    canConfirm &&
+    !expanded &&
+    !showCalendar &&
+    !needsChoice &&
+    !bank &&
+    !links.length &&
+    !item?.duplicateOf &&
+    !duplicate
+  const balanceAfter =
+    pocket &&
+    affectsCash &&
+    !isCardPayment &&
+    !isCardPurchase &&
+    !invalid.amount &&
+    (!ambiguous || edits.amount !== undefined) ? (
+      <AllocationTotal
+        label="Saldo después"
+        value={pocket.balance + (income ? values.amount : -values.amount)}
+      />
+    ) : null
+  const submit = (
+    <Button
+      title={registerLabel(
+        values.kind,
+        affectsCash,
+        isCardPurchase,
+        isCardPayment,
+        linkedReceivable ? { settled: linkedRemainingAfter === 0 } : undefined,
+      )}
+      fullWidth
+      disabled={invalidSplit}
+      onPress={() => register(false)}
+    />
+  )
   return (
     <SheetFormLayout
+      footerPlacement="fixed"
+      footer={
+        reviewingCollection ? (
+          <View layout={{ gap: spacing.sm }}>
+            {balanceAfter}
+            {submit}
+          </View>
+        ) : undefined
+      }
       title={itemId ? 'Revisar mensaje' : 'Analizar mensaje'}
       onClose={() => (showCalendar ? setShowCalendar(false) : navigation.goBack())}
     >
@@ -356,7 +472,7 @@ export function AnalizarMensajeSheet({
             !receipt && (!observation || !canConfirm) ? (
               bankText
             ) : null
-          ) : receipt === null ? (
+          ) : receipt === null && !reviewingCollection ? (
             <View layout={{ gap: spacing.sm }}>
               <FormChapter title={text ? 'Mensaje del banco' : 'Pega el mensaje de tu banco'} />
               <TextField
@@ -410,29 +526,45 @@ export function AnalizarMensajeSheet({
               {canConfirm && !expanded && observation.currency === 'COP' ? (
                 <PlanAmount
                   label={
-                    isCardPayment
-                      ? 'Pago de tarjeta'
-                      : income
-                        ? 'Ingreso detectado'
-                        : 'Gasto detectado'
+                    needsChoice
+                      ? '¿Qué recibiste?'
+                      : linkedReceivable
+                        ? 'Cobro'
+                        : isCardPayment
+                          ? 'Pago de tarjeta'
+                          : observation.type === 'refund'
+                            ? 'Devolución'
+                            : income
+                              ? 'Ingreso detectado'
+                              : 'Gasto detectado'
                   }
                   value={formatCOP(income ? values.amount : -values.amount)}
                 />
               ) : null}
               {canConfirm && !expanded ? (
                 <View>
-                  <PlanLine
-                    icon={movementIcon(values.title, values.category, income ? 'in' : 'out')}
-                    title={values.title}
-                    subtitle={formatSpanishDate(values.date, 'medium')}
-                    onPress={() => setEditing(true)}
-                  />
-                  <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
-                  <PlanLine
-                    icon="layers"
-                    title="Categoría"
-                    value={values.category || 'Sin categoría'}
-                  />
+                  {(linkedReceivable || needsChoice) && values.title === 'Ingreso' ? (
+                    <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+                      {formatSpanishDate(values.date, 'medium')}
+                    </Text>
+                  ) : (
+                    <>
+                      <PlanLine
+                        icon={movementIcon(values.title, values.category, income ? 'in' : 'out')}
+                        title={values.title}
+                        subtitle={formatSpanishDate(values.date, 'medium')}
+                        onPress={() => setEditing(true)}
+                      />
+                      <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+                    </>
+                  )}
+                  {!linkedReceivable && !needsChoice ? (
+                    <PlanLine
+                      icon="layers"
+                      title="Categoría"
+                      value={values.category || 'Sin categoría'}
+                    />
+                  ) : null}
                   {pocket && !isCardPurchase && !isCardPayment ? (
                     <PlanLine icon="wallet" title="Bolsillo" value={pocketDisplayLabel(pocket)} />
                   ) : null}
@@ -443,7 +575,9 @@ export function AnalizarMensajeSheet({
                   issuerLabel(observation.issuerId),
                   edits.kind === undefined ? typeLabel(observation.type) : undefined,
                   matchedCard?.name ??
-                    (matchedPocket ? pocketDisplayLabel(matchedPocket) : accountLabel(observation)),
+                    (matchedPocket && !ordinaryPurchase
+                      ? pocketDisplayLabel(matchedPocket)
+                      : accountLabel(observation)),
                   isCardPurchase ? installmentsLabel(installmentsTotal) : undefined,
                   observation.counterpartyAccount
                     ? `a cuenta *${observation.counterpartyAccount}`
@@ -487,93 +621,104 @@ export function AnalizarMensajeSheet({
                       }
                     />
                   )}
-                  {canLinkReceivable ? (
-                    <ReceivableLinkPicker
-                      pendingReceivables={pendingReceivables}
-                      suggested={suggestedReceivable}
-                      selectedReceivableId={linkedReceivable?.id}
-                      onSelect={setLinkedReceivableId}
-                      amount={values.amount}
+                  {pocketChoices.length > 1 ? (
+                    <SelectField
+                      label="Bolsillo"
+                      value={values.pocketId}
+                      options={pocketChoices.map((choice) => ({
+                        value: choice.id,
+                        label: pocketDisplayLabel(choice),
+                      }))}
+                      onChange={(pocketId) => edit({ pocketId })}
                     />
                   ) : null}
-                  {!isCardPurchase ? (
-                    <ToggleSwitch
-                      value={affectsCash}
-                      onValueChange={(affectsCash) => edit({ affectsCash })}
-                      label="Afectar saldo"
-                    />
-                  ) : null}
-                  <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
-                    {effect}
-                  </Text>
-                  {message && !item?.duplicateOf ? (
-                    <Text {...typography.bodySm} color={error ? colors.error : colors.onSurface}>
-                      {message}
-                    </Text>
-                  ) : null}
-                  {pocket &&
-                  affectsCash &&
-                  !isCardPayment &&
-                  !isCardPurchase &&
-                  !invalid.amount &&
-                  (!ambiguous || edits.amount !== undefined) ? (
-                    <AllocationTotal
-                      label="Saldo después"
-                      value={
-                        pocket.balance +
-                        (linkedReceivable !== undefined
-                          ? linkedApplied
-                          : income
-                            ? values.amount
-                            : -values.amount)
-                      }
-                    />
-                  ) : null}
-                  {item?.duplicateOf || duplicate ? (
+                  {bank ? (
                     <>
-                      <Text {...typography.bodySm} color={colors.error}>
-                        {duplicate
-                          ? duplicateCopy(duplicate)
-                          : (item?.error ??
-                            'Posible duplicado. Regístralo solo si es otro movimiento.')}
+                      <BankMatchChoice
+                        key={bank.scope}
+                        {...bank}
+                        onConfirm={(match) => register(false, undefined, match)}
+                      />
+                      {message && error ? (
+                        <Text {...typography.bodySm} color={colors.error}>
+                          {message}
+                        </Text>
+                      ) : null}
+                    </>
+                  ) : links.length && !item?.duplicateOf && !duplicate ? (
+                    <>
+                      <ExistingCollectionChoices
+                        links={links}
+                        onLink={(ids) => register(false, ids)}
+                        onOther={dismissLinks}
+                      />
+                      {message && error ? (
+                        <Text {...typography.bodySm} color={colors.error}>
+                          {message}
+                        </Text>
+                      ) : null}
+                    </>
+                  ) : needsChoice ? (
+                    <ReceivableLinkPicker {...pickerProps} />
+                  ) : (
+                    <>
+                      {canLinkReceivable ? <ReceivableLinkPicker {...pickerProps} /> : null}
+                      {!isCardPurchase ? (
+                        <ToggleSwitch
+                          value={affectsCash}
+                          onValueChange={(affectsCash) => edit({ affectsCash })}
+                          label="Afectar saldo"
+                        />
+                      ) : null}
+                      <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+                        {effect}
                       </Text>
-                      {!invalid.amount && (!ambiguous || edits.amount !== undefined) ? (
-                        <DuplicateConfirmation
-                          key={JSON.stringify([
-                            item?.id ?? envelopeId,
-                            item?.duplicateOf ?? duplicate,
-                            values,
-                            matchedCard?.id,
-                            pocket?.id,
-                            effect,
-                          ])}
-                          amount={values.amount}
-                          effect={effect}
-                          onConfirm={() => register(true)}
-                        />
-                      ) : (
-                        <Button
-                          title="Revisar monto"
-                          variant="ghost"
-                          fullWidth
-                          onPress={() => register(false)}
-                        />
+                      {message && !item?.duplicateOf ? (
+                        <Text
+                          {...typography.bodySm}
+                          color={error ? colors.error : colors.onSurface}
+                        >
+                          {message}
+                        </Text>
+                      ) : null}
+                      {reviewingCollection ? null : balanceAfter}
+                      {item?.duplicateOf || duplicate ? (
+                        <>
+                          <Text {...typography.bodySm} color={colors.error}>
+                            {duplicate
+                              ? duplicateCopy(duplicate)
+                              : (item?.error ??
+                                'Posible duplicado. Regístralo solo si es otro movimiento.')}
+                          </Text>
+                          {!invalidSplit &&
+                          !invalid.amount &&
+                          (!ambiguous || edits.amount !== undefined) ? (
+                            <DuplicateConfirmation
+                              key={JSON.stringify([
+                                item?.id ?? envelopeId,
+                                item?.duplicateOf ?? duplicate,
+                                values,
+                                matchedCard?.id,
+                                pocket?.id,
+                                effect,
+                              ])}
+                              amount={values.amount}
+                              effect={effect}
+                              onConfirm={() => register(true)}
+                            />
+                          ) : (
+                            <Button
+                              title="Revisar monto"
+                              variant="ghost"
+                              fullWidth
+                              onPress={() => register(false)}
+                            />
+                          )}
+                        </>
+                      ) : reviewingCollection ? null : (
+                        submit
                       )}
                     </>
-                  ) : (
-                    <Button
-                      title={registerLabel(
-                        values.kind,
-                        affectsCash,
-                        isCardPurchase,
-                        isCardPayment,
-                        linkedReceivable !== undefined
-                          ? { settled: linkedRemainingAfter === 0 }
-                          : undefined,
-                      )}
-                      fullWidth
-                      onPress={() => register(false)}
-                    />
                   )}
                 </>
               ) : null}

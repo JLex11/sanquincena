@@ -103,7 +103,7 @@ export function buildClosingLiveState(input: ClosingLiveInput): LiveStateV1 | nu
   return {
     schemaVersion: LIVE_STATE_SCHEMA_VERSION,
     kind: 'closing',
-    title: 'Cierre de quincena',
+    title: 'Cierre del ciclo anterior',
     body:
       remaining > 0
         ? `Quedan ${remaining} por revisar para cerrar.`

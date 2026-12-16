@@ -3,8 +3,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Icon } from '../../../assets/icons'
 import { Badge, Button, Card, ToggleSwitch } from '../../../components/ui'
 import { formatSpanishDate } from '../../../domain/format'
+import { captureDefaults, pocketForCapture } from '../../../domain/inbox/captureDefaults'
 import { matchCreditCardForObservation } from '../../../domain/inbox/cardMatch'
-import { matchPocketForObservation } from '../../../domain/inbox/pocketMatch'
 import type { EngineResult } from '../../../domain/inbox/types'
 import { pocketDisplayLabel } from '../../../domain/pockets'
 import { useFinancialState, useTodayISO } from '../../../state/financialSelectors'
@@ -64,13 +64,14 @@ export function BankMessageCard({ result, input, onOpenSheet }: BankMessageCardP
       : result.status === 'review'
         ? result.observation
         : undefined
-  const draft =
+  const detected =
     result.status === 'accepted'
       ? result.draft
       : result.status === 'review'
         ? result.draft
         : undefined
 
+  const draft = detected ? captureDefaults(state, todayISO, detected, observation) : undefined
   const [affectsCashOverride, setAffectsCashOverride] = useState<boolean | null>(null)
   const [expanded, setExpanded] = useState(false)
   const [receipt, setReceipt] = useState<InboxReceipt | null>(null)
@@ -104,7 +105,7 @@ export function BankMessageCard({ result, input, onOpenSheet }: BankMessageCardP
   const isCardPayment = observation.type === 'card_payment'
   const matchedPocket =
     !isCardPurchase && !isCardPayment
-      ? matchPocketForObservation(state.pockets, observation)
+      ? pocketForCapture(state.pockets, observation, draft)
       : undefined
   const installmentsTotal = observation.installmentsCount ?? 1
   const reviewState = bankReviewState(result, matchedCard !== undefined)
@@ -210,7 +211,11 @@ export function BankMessageCard({ result, input, onOpenSheet }: BankMessageCardP
 
   const handleUndo = () => {
     if (receipt === null) return
-    undo(receipt)
+    const reversed = undo(receipt)
+    if (reversed && !reversed.ok) {
+      setError(reversed.error ?? 'No se pudo deshacer el registro.')
+      return
+    }
     registered.current = false
     removeRegisteredMovement('inbox', sourceId)
     setDuplicate(null)

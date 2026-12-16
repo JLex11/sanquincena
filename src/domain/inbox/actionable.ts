@@ -1,16 +1,19 @@
 import type { MovementDraft } from '../chat/types'
-import type { Debt, Pocket, Receivable } from '../types'
+import type { Debt, FinancialState, Pocket, Receivable } from '../types'
+import { captureDefaults, pocketForCapture } from './captureDefaults'
 import { matchCreditCardForObservation } from './cardMatch'
 import type { InboxItem } from './inboxItem'
-import { matchPocketForObservation } from './pocketMatch'
-import { bestReceivableMatch, type ReceivableMatch } from './receivableMatch'
+import { bestDebtorMatch, bestReceivableMatch, type ReceivableMatch } from './receivableMatch'
 import type { TransactionObservation } from './types'
 
 /** Everything the registration decision needs from the rest of the app. */
 export interface InboxActionContext {
+  capture?: { state: FinancialState; todayISO: string }
   debts: readonly Debt[]
   pockets: readonly Pocket[]
   receivables?: readonly Receivable[]
+  hasRecordedCollection?: (amount: number, date: string) => boolean
+  hasBankMatch?: (observation: TransactionObservation) => boolean
   /**
    * Movements dated before this day are history-only by default, the same
    * rule the inbox card applies before the user flips the cash switch.
@@ -39,6 +42,9 @@ export interface InboxActionView {
   matchedCard?: Debt
   matchedPocket?: Pocket
   suggestedReceivable?: ReceivableMatch
+  suggestedDebtorKey?: string
+  recordedCollection?: boolean
+  bankMatch?: boolean
   cardPurchase: boolean
   cardPayment: boolean
   installmentsTotal: number
@@ -73,8 +79,12 @@ export function resolveInboxAction(
   const result = item.result
   const observation =
     result.status === 'accepted' || result.status === 'review' ? result.observation : undefined
-  const draft =
+  const detected =
     result.status === 'accepted' || result.status === 'review' ? result.draft : undefined
+  const draft =
+    context.capture && detected
+      ? captureDefaults(context.capture.state, context.capture.todayISO, detected, observation)
+      : detected
   const matchedCard = matchCreditCardForObservation(context.debts, observation)
   const isCardPurchase =
     observation !== undefined &&
@@ -85,8 +95,9 @@ export function resolveInboxAction(
   const isCardPayment = observation !== undefined && observation.type === 'card_payment'
   const resolvedPocket =
     !isCardPurchase && !isCardPayment
-      ? matchPocketForObservation(context.pockets, observation)
+      ? pocketForCapture(context.pockets, observation, draft)
       : undefined
+  const suggestedDebtorKey = bestDebtorMatch(context.receivables ?? [], observation)
   const suggestedReceivable =
     context.receivables !== undefined && !isCardPurchase && !isCardPayment
       ? bestReceivableMatch(context.receivables, observation)
@@ -99,10 +110,16 @@ export function resolveInboxAction(
       : observation === undefined || observation.occurredAtISO >= context.anchorDateISO)
 
   const shared = {
+    ...(observation && context.hasBankMatch?.(observation) ? { bankMatch: true } : {}),
     ...(observation !== undefined ? { observation } : {}),
     ...(draft !== undefined ? { draft } : {}),
     ...(matchedCard !== undefined ? { matchedCard } : {}),
     ...(resolvedPocket !== undefined ? { matchedPocket: resolvedPocket } : {}),
+    ...(suggestedDebtorKey ? { suggestedDebtorKey } : {}),
+    ...(observation?.direction === 'income' &&
+    context.hasRecordedCollection?.(observation.amount, observation.occurredAtISO)
+      ? { recordedCollection: true }
+      : {}),
     ...(suggestedReceivable !== undefined ? { suggestedReceivable } : {}),
     cardPurchase: isCardPurchase,
     cardPayment: isCardPayment,
@@ -153,6 +170,7 @@ export type InboxPromptIneligibility =
   | 'invalid-amount'
   | 'unmatched-credit-purchase'
   | 'possible-receivable-match'
+  | 'possible-bank-match'
 
 export interface InboxPromptEligibility {
   eligible: boolean
@@ -188,8 +206,13 @@ export function inboxPromptEligibility(
   if (view.state !== 'ready' || view.plan === null) {
     return { eligible: false, reason: 'needs-review' }
   }
-  if (view.suggestedReceivable?.strength === 'strong') {
+  if (
+    view.recordedCollection ||
+    view.suggestedDebtorKey ||
+    view.suggestedReceivable?.strength === 'strong'
+  ) {
     return { eligible: false, reason: 'possible-receivable-match' }
   }
+  if (view.bankMatch) return { eligible: false, reason: 'possible-bank-match' }
   return { eligible: true }
 }

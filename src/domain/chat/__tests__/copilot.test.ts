@@ -286,8 +286,9 @@ describe('W2 copilot: quincena briefing', () => {
       expect(result.candidates).toEqual([])
       const answer = result.answer
       if (answer?.kind !== 'metric') throw new Error(`expected a metric for: ${text}`)
-      expect(answer.overline).toBe('Resumen de quincena')
-      expect(answer.title).toBe('Cómo vas esta quincena')
+      const month = text === 'como voy este mes'
+      expect(answer.overline).toBe(month ? 'Resumen del mes' : 'Resumen de quincena')
+      expect(answer.title).toBe(month ? 'Cómo vas este mes' : 'Cómo vas esta quincena')
       expect(answer.amount).toBe(expected)
       expect(answer.secondary?.label).toBe('Por día')
       expect(answer.secondary?.caption).toMatch(/Faltan \d+ días al próximo pago/)

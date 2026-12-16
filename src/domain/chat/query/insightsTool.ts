@@ -1,7 +1,7 @@
 import { buildClosingSummary } from '../../closing'
 import { formatCOP, formatSpanishDate } from '../../format'
 import { describeRuleSchedule } from '../../frequency'
-import type { ResolvedPayCycle } from '../../payCycle'
+import { payPeriods, type ResolvedPayCycle } from '../../payCycle'
 import { monthlyEquivalent } from '../../payroll/detect'
 import { totalPocketBalance } from '../../pockets'
 import { cadenceToFrequency, recurrenceCadenceLabel } from '../../recurrence/cadence'
@@ -97,8 +97,11 @@ function floorAnswer(
   text: string,
   projection: ProjectionResult,
   todayISO: string,
+  cycle: ResolvedPayCycle,
 ): ChatAnswer {
   const period = parseQueryPeriod(text, todayISO, 'future')
+  if (period?.id === 'this_semimonth')
+    period.endISO = payPeriods(cycle, todayISO).currentEndISO ?? period.endISO
   const start = period && period.startISO > todayISO ? period.startISO : todayISO
   const points = projection.points.filter(
     (p) => p.dateISO >= start && (!period || p.dateISO <= period.endISO),
@@ -246,6 +249,6 @@ export function buildInsightsAnswer(
 ): ChatAnswer {
   const text = normalizePhrase(spec.toolText ?? '')
   if (spec.topic === 'closing') return closingAnswer(state, todayISO, projection, cycle)
-  if (spec.topic === 'floor') return floorAnswer(state, text, projection, todayISO)
+  if (spec.topic === 'floor') return floorAnswer(state, text, projection, todayISO, cycle)
   return recurrenceAnswer(state, todayISO, text, spec.topic === 'subscriptions')
 }

@@ -1,4 +1,4 @@
-import { receivableRemainingAmount } from '../receivable'
+import { normalizeDebtorKey, receivableRemainingAmount } from '../receivable'
 import type { Receivable } from '../types'
 import type { TransactionObservation } from './types'
 
@@ -157,4 +157,37 @@ export function bestReceivableMatch(
   observation: TransactionObservation | undefined,
 ): ReceivableMatch | undefined {
   return matchReceivablesForObservation(receivables, observation)[0]
+}
+
+/** A matching person takes priority over someone else's exact debt. */
+export function bestDebtorMatch(
+  receivables: readonly Receivable[],
+  observation: TransactionObservation | undefined,
+): string | undefined {
+  if (
+    observation?.direction !== 'income' ||
+    observation.currency !== 'COP' ||
+    !Number.isSafeInteger(observation.amount) ||
+    observation.amount <= 0
+  )
+    return
+  const people = new Set<string>()
+  const amounts = new Set<string>()
+  const totals = new Map<string, number>()
+  for (const row of receivables) {
+    const remaining = receivableRemainingAmount(row)
+    if (!remaining) continue
+    const key = normalizeDebtorKey(row.debtor)
+    if (
+      matchesPerson(row.debtor, observation.payer ?? observation.merchant) ||
+      matchesPhone(row.contactPhone, observation)
+    )
+      people.add(key)
+    if (remaining === observation.amount) amounts.add(key)
+    totals.set(key, (totals.get(key) ?? 0) + remaining)
+  }
+  if (people.size) return people.size === 1 ? [...people][0] : undefined
+  if (observation.type !== 'transfer_in') return
+  for (const [key, total] of totals) if (total === observation.amount) amounts.add(key)
+  return amounts.size === 1 ? [...amounts][0] : undefined
 }

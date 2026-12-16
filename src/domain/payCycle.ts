@@ -21,7 +21,29 @@ export interface ResolvedPayCycle {
   upcomingPaydaysISO: string[]
   /** Previous paydays, most recent first. Used by the payday closing. */
   previousPaydaysISO: string[]
+  /** Scheduled boundaries, including future paydays already paid in advance. */
+  calendarPaydaysISO?: readonly string[]
   ruleId?: string
+}
+
+/** Spending history changes on the scheduled date, independently of when
+ * income affects cash. Ranges are inclusive, closing keys keep the exclusive boundary. */
+export function payPeriods(cycle: ResolvedPayCycle, todayISO: string) {
+  const calendar = cycle.calendarPaydaysISO ?? cycle.upcomingPaydaysISO
+  const paydayToday = calendar[0] === todayISO || cycle.nextPaydayISO === todayISO
+  const start = paydayToday ? todayISO : cycle.previousPaydaysISO[0]
+  const next = calendar.find((day) => day > todayISO)
+  const previousStart = cycle.previousPaydaysISO.find((day) => start && day < start)
+  const known = cycle.source !== 'estimated' && start !== undefined && start <= todayISO
+  const current = known ? { startISO: start, endISO: todayISO } : undefined
+  const previous =
+    known && previousStart ? { startISO: previousStart, endISO: addDaysISO(start, -1) } : undefined
+  return {
+    current,
+    previous,
+    periodKey: previous ? `${previous.startISO}:${start}` : null,
+    currentEndISO: known && next ? addDaysISO(next, -1) : undefined,
+  }
 }
 
 export interface PayCycleCopy {
@@ -44,6 +66,10 @@ export function payCycleCopy(cycle: Pick<ResolvedPayCycle, 'days'>): PayCycleCop
 }
 
 export const MAX_UPCOMING_PAYDAYS = 260
+
+export function previousCycleLabel(cycle: Pick<ResolvedPayCycle, 'days'>) {
+  return payCycleCopy(cycle).noun === 'quincena' ? 'la quincena anterior' : 'el ciclo anterior'
+}
 const SALARY_RE = /salario|sueldo|n[oó]mina|quincena|pago/i
 
 interface DateParts {
@@ -200,6 +226,7 @@ function resolveFromRule(rule: MovementRule, todayISO: string): ResolvedPayCycle
     const previous: string[] = []
     let previousCursor = addDaysISO(next, -step)
     for (let i = 0; i < MAX_UPCOMING_PAYDAYS; i++) {
+      if (previousCursor < rule.startDateISO || previousCursor >= todayISO) break
       previous.push(previousCursor)
       previousCursor = addDaysISO(previousCursor, -step)
     }
@@ -278,6 +305,8 @@ export function resolvePayCycle<T extends { rules: readonly MovementRule[] }>(
       }
       const next = upcoming[0]
       if (next !== undefined) {
+        if (upcoming.length !== detected.upcomingPaydaysISO.length)
+          detected.calendarPaydaysISO = detected.upcomingPaydaysISO
         detected.upcomingPaydaysISO = upcoming
         detected.nextPaydayISO = next
         detected.daysUntilNextPayday = daysBetweenISO(todayISO, next)

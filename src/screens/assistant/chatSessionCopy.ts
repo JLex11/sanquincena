@@ -47,7 +47,7 @@ export function hasUsefulParse(parsed: ParseResult, input: string): boolean {
 
 /** Turn label for a chip that patches the previous query. */
 export function queryPatchLabel(patch: Partial<QuerySpec>): string {
-  if (patch.compare === 'previous_period') return 'Comparar con el mes anterior'
+  if (patch.compare === 'previous_period') return 'Comparar con el período anterior'
   if (patch.compare === 'same_period_last_year') return 'Comparar con el año pasado'
   if ('compare' in patch && patch.compare === undefined) return 'Quitar comparación'
   if (patch.scope === 'all') return 'Incluye pendientes'

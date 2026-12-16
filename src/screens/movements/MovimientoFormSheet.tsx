@@ -19,6 +19,7 @@ import {
   ToggleSwitch,
 } from '../../components/ui'
 import { FormRow } from '../../components/ui/FormRow'
+import { captureHistory } from '../../domain/captureHistory'
 import { previewCardPurchaseImpact } from '../../domain/cardPurchase'
 import type { MovementDraft } from '../../domain/chat/types'
 import {
@@ -37,15 +38,17 @@ import {
 } from '../../domain/movementTemplates'
 import {
   activePockets,
-  maskedPocketAccountRef,
   OPERATING_POCKET_ID,
+  pocketDisplayLabel,
+  pocketImpact,
   pocketName,
 } from '../../domain/pockets'
-import { editableRecording } from '../../domain/recordedEdit'
+import { editablePayment, paymentChanges } from '../../domain/recordedEdit'
 import { recurrenceCadenceLabel } from '../../domain/recurrence/cadence'
 import { hasActiveRecurringRuleMatch } from '../../domain/recurrence/suggest'
 import type { RecurrencePattern } from '../../domain/recurrence/types'
 import type { MovementFrequency, MovementKind, PocketId } from '../../domain/types'
+import { vehiclePaymentSource } from '../../domain/vehicleGoalActions'
 import { hapticNotification } from '../../native/haptics'
 import type {
   RootStackParamList,
@@ -57,10 +60,12 @@ import {
   useFinancialActions,
   useFinancialState,
   usePayCycle,
+  usePocketAvailability,
   useTodayISO,
 } from '../../state/financialSelectors'
 import { useRecurrence } from '../../state/RecurrenceStore'
 import { useTheme } from '../../theme/tokens'
+import { pocketFunding } from '../timeline/pocketFunding'
 import { useSheetBack, useSheetDraft } from '../useSheetDraft'
 import {
   FrequencyPicker,
@@ -71,7 +76,12 @@ import {
   TemplatePicker,
 } from './MovementPickers'
 import { MovementTemplateForm } from './MovementTemplateForm'
-import { alreadyRecorded, recordedMovement, scheduledMatch } from './recordedMovement'
+import {
+  alreadyRecorded,
+  captureDefaults,
+  recordedMovement,
+  scheduledMatch,
+} from './recordedMovement'
 import { isValidPaymentDay, reviewMovementSchedule } from './reviewMovementSchedule'
 import { useRecurrenceHint } from './useRecurrenceHint'
 
@@ -127,6 +137,7 @@ function MovementEditor({
   onReset,
 }: MovimientoFormSheetProps & { onReset: () => void }) {
   const state = useFinancialState()
+  const availability = usePocketAvailability()
   const todayISO = useTodayISO()
   const {
     upsertRule,
@@ -141,20 +152,25 @@ function MovementEditor({
   const existing = state.rules.find((item) => item.id === route.params?.ruleId)
   const onceKey =
     existing?.frequency === 'once' ? `${existing.id}:${existing.startDateISO}` : undefined
+  const paymentKey = route.params?.paymentKey
   const recordedKey =
-    onceKey &&
+    paymentKey ??
+    (onceKey &&
     (state.paidOccurrenceKeys[onceKey] || state.paidOccurrencePartials?.[onceKey]?.length)
       ? onceKey
-      : undefined
+      : undefined)
   const [editingKey] = useState(recordedKey)
   const recording = useMemo(
     () =>
-      editingKey && editingKey === recordedKey ? editableRecording(state, editingKey) : undefined,
+      editingKey && editingKey === recordedKey ? editablePayment(state, editingKey) : undefined,
     [editingKey, recordedKey, state],
   )
   const invalidEdit = Boolean(
-    route.params?.ruleId && (!existing || editingKey !== recordedKey || (editingKey && !recording)),
+    (paymentKey !== undefined && (!recording || recording.id !== existing?.id)) ||
+      (route.params?.ruleId &&
+        (!existing || editingKey !== recordedKey || (editingKey && !recording))),
   )
+  const paidAt = editingKey ? state.paidOccurrenceSnapshots?.[editingKey]?.paidAtISO : undefined
   const draft: MovementDraft | undefined = route.params?.draft
   const cycle = usePayCycle()
   const editingSalary =
@@ -208,9 +224,6 @@ function MovementEditor({
     }
     return active
   }, [pocketId, state, recordedKind])
-  const effectivePocketId = pocketOptions.some((pocket) => pocket.id === pocketId)
-    ? pocketId
-    : OPERATING_POCKET_ID
   const [selectedCardId, setSelectedCardId] = useState<string | undefined>(undefined)
   const [installmentsText, setInstallmentsText] = useState('1')
   const [interestFree, setInterestFree] = useState(false)
@@ -237,12 +250,45 @@ function MovementEditor({
       ? expenseCategory(initial.category)
       : (initial?.category ?? ''),
   )
+  const [categoryEdited, setCategoryEdited] = useState(false)
+  const [pocketEdited, setPocketEdited] = useState(false)
+  const quickExpense =
+    recordedKind === 'expense' &&
+    kind === 'expense' &&
+    !initial &&
+    frequency === 'once' &&
+    isValidISODateInput(start) &&
+    start <= todayISO &&
+    !selectedCardId
+  const history = quickExpense ? captureHistory(state, todayISO) : undefined
+  const hint = history?.match(title)
+  const frequent = useMemo(() => history?.suggestions(title), [history, title])
+  const { pocketId: candidatePocket, category: displayCategory } = useMemo(
+    () =>
+      captureDefaults(
+        state,
+        { kind, title, amount, category, categoryEdited, pocketId, pocketEdited },
+        start,
+        hint,
+      ),
+    [state, kind, title, amount, category, categoryEdited, pocketId, pocketEdited, start, hint],
+  )
+  const effectivePocketId =
+    editingKey || pocketOptions.some((option) => option.id === candidatePocket)
+      ? candidatePocket
+      : OPERATING_POCKET_ID
   const inferredCategory =
-    kind === 'expense' && recordedKind === 'expense' && !category.trim()
+    kind === 'expense' && recordedKind === 'expense' && !displayCategory.trim() && !categoryEdited
       ? suggestedExpenseCategory(title)
       : undefined
   const savedCategory =
-    kind === 'expense' ? expenseCategory(category.trim() || inferredCategory) : category.trim()
+    kind === 'expense'
+      ? expenseCategory(displayCategory.trim() || inferredCategory)
+      : category.trim()
+  const chooseCategory = (value: string) => {
+    setCategoryEdited(true)
+    setCategory(value)
+  }
   const [errors, setErrors] = useState<FormErrors>({})
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [context, setContext] = useState<
@@ -294,6 +340,8 @@ function MovementEditor({
       dayEditedManually,
       startEditedManually,
       category,
+      categoryEdited,
+      pocketEdited,
       patternKey: acceptedPatternKeyRef.current,
     },
     (saved) => {
@@ -317,6 +365,8 @@ function MovementEditor({
       setDayEditedManually(saved.dayEditedManually)
       setStartEditedManually(saved.startEditedManually)
       setCategory(saved.category)
+      setCategoryEdited(saved.categoryEdited ?? Boolean(saved.category))
+      setPocketEdited(saved.pocketEdited ?? true)
       acceptedPatternKeyRef.current = saved.patternKey
       setErrors(
         validCard && validPocket
@@ -551,6 +601,22 @@ function MovementEditor({
     : undefined
   const paymentStatus = entry?.paymentStatus ?? chosenStatus
   const markAsPaid = canMarkPaid && paymentStatus === 'paid'
+  const paymentPocket = pocketOptions.find((pocket) => pocket.id === effectivePocketId)
+  const changes =
+    editingKey && amount > 0
+      ? paymentChanges(state, editingKey, { amount, pocketId: effectivePocketId })
+      : markAsPaid && kind === 'expense' && paymentPocket && amount > 0
+        ? [{ pocket: paymentPocket, ...pocketImpact(paymentPocket, -amount) }]
+        : []
+  const negativeAction = changes.some((change) => change.overdrawn)
+    ? 'Dejar en negativo'
+    : undefined
+  const otherAction =
+    kind === 'income'
+      ? 'Guardar como otro ingreso'
+      : negativeAction
+        ? 'Otro gasto en negativo'
+        : 'Guardar como otro gasto'
   const scheduled = useMemo(
     () =>
       markAsPaid
@@ -558,6 +624,10 @@ function MovementEditor({
         : undefined,
     [markAsPaid, state, kind, title, amount, effectivePocketId, start],
   )
+  const fundingWarning = (id: PocketId) =>
+    markAsPaid && kind === 'expense'
+      ? pocketFunding(availability.get(id), amount, scheduled?.key).warning
+      : undefined
   const duplicate = useMemo(
     () =>
       markAsPaid && !scheduled
@@ -572,7 +642,7 @@ function MovementEditor({
   const categoryField = (
     <TextField
       label="Categoría"
-      value={category}
+      value={displayCategory}
       placeholder={kind === 'income' ? 'Ej. Nómina, Ventas' : (inferredCategory ?? UNCATEGORIZED)}
       compactQuickActions
       quickActions={
@@ -580,11 +650,11 @@ function MovementEditor({
           ? expenseCategoryChoices(budgets).map((label) => ({
               label,
               active: label === savedCategory,
-              onPress: () => setCategory(label),
+              onPress: () => chooseCategory(label),
             }))
           : undefined
       }
-      onChangeText={setCategory}
+      onChangeText={chooseCategory}
     />
   )
   const advancedSummary = isCardPurchase
@@ -676,8 +746,11 @@ function MovementEditor({
         true,
         true,
         start,
-        undefined,
+        kind === 'expense' && effectivePocketId === OPERATING_POCKET_ID
+          ? vehiclePaymentSource(state, scheduled.key, amount, true)
+          : undefined,
         kind === 'expense' && category.trim() ? savedCategory : undefined,
+        scheduled.paymentPocketId,
       )
       if (!payment.ok) {
         savingRef.current = false
@@ -761,7 +834,7 @@ function MovementEditor({
     if (category.trim() === '' && suggestion.category) {
       setCategory(suggestion.category)
     }
-    if (effectivePocketId === OPERATING_POCKET_ID && suggestion.pocketId) {
+    if (!pocketEdited && effectivePocketId === OPERATING_POCKET_ID && suggestion.pocketId) {
       setPocketId(suggestion.pocketId)
     }
 
@@ -779,6 +852,11 @@ function MovementEditor({
   return (
     <SheetFormLayout
       wide
+      subtitle={
+        paidAt && context === 'form'
+          ? `Solo el ${kind === 'expense' ? 'pago' : 'ingreso'} del ${formatSpanishDate(paidAt)}`
+          : undefined
+      }
       footerPlacement="adaptive"
       title={
         showTemplatePicker
@@ -818,40 +896,60 @@ function MovementEditor({
       footer={
         context === 'form' && !showTemplatePicker && !isTemplate ? (
           <View layout={{ gap: spacing.sm }}>
+            {changes.map(({ pocket, before, after, overdrawn }) => (
+              <Text
+                key={pocket.id}
+                color={overdrawn ? colors.error : colors.onSurfaceVariant}
+                {...typography.bodySm}
+              >
+                {[
+                  `${pocket.name} · ${formatCOP(before)} → ${formatCOP(after)}`,
+                  !overdrawn && fundingWarning(pocket.id),
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </Text>
+            ))}
+            {recording &&
+            amount > 0 &&
+            !changes.length &&
+            (amount !== recording.amount || effectivePocketId !== recording.pocketId) ? (
+              <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+                Tu saldo no cambiará.
+              </Text>
+            ) : null}
             {scheduled ? (
               <>
+                {negativeAction ? (
+                  <Text {...typography.bodySm} color={colors.onSurface}>
+                    {`${scheduled.title} · ${formatSpanishDate(scheduled.dateISO, 'short')}`}
+                  </Text>
+                ) : null}
                 <Button
-                  title={`Confirmar ${scheduled.title}${scheduled.dateISO === start ? '' : ` · ${formatSpanishDate(scheduled.dateISO, 'short')}`}`}
+                  title={
+                    negativeAction ??
+                    `Confirmar ${scheduled.title}${scheduled.dateISO === start ? '' : ` · ${formatSpanishDate(scheduled.dateISO, 'short')}`}`
+                  }
                   onPress={() => save(true)}
                 />
-                <Button
-                  variant="ghost"
-                  title={
-                    kind === 'income' ? 'Guardar como otro ingreso' : 'Guardar como otro gasto'
-                  }
-                  onPress={() => save()}
-                />
+                <Button variant="ghost" title={otherAction} onPress={() => save()} />
               </>
             ) : duplicate ? (
               <>
                 <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
                   Ya registraste «{duplicate.title}» en esta fecha.
                 </Text>
-                <Button
-                  variant="ghost"
-                  title={
-                    kind === 'income' ? 'Guardar como otro ingreso' : 'Guardar como otro gasto'
-                  }
-                  onPress={() => save()}
-                />
+                <Button variant="ghost" title={otherAction} onPress={() => save()} />
               </>
             ) : (
               <Button
                 title={
+                  negativeAction ??
                   entry?.action ??
                   (existing ? 'Guardar cambios' : isCardPurchase ? 'Guardar compra' : 'Guardar')
                 }
                 accessibilityLabel={
+                  negativeAction ??
                   entry?.action ??
                   (existing
                     ? 'Guardar cambios'
@@ -908,18 +1006,13 @@ function MovementEditor({
         <FrequencyPicker<string>
           key="paymentMethod"
           options={[
-            ...pocketOptions.map((pocket) => {
-              const masked = maskedPocketAccountRef(pocket)
-              const baseDetail =
-                entry && start <= todayISO
-                  ? 'Se descuenta al guardar'
-                  : 'Se descuenta al marcar el pago'
-              return {
-                value: `pocket:${pocket.id}`,
-                label: pocket.name,
-                detail: masked ? `${masked} · ${baseDetail}` : baseDetail,
-              }
-            }),
+            ...pocketOptions.map((pocket) => ({
+              value: `pocket:${pocket.id}`,
+              label: pocketDisplayLabel(pocket),
+              detail: [formatCOP(pocket.balance), fundingWarning(pocket.id)]
+                .filter(Boolean)
+                .join(' · '),
+            })),
             ...creditCards.map((card) => ({
               value: `card:${card.id}`,
               label: `Tarjeta · ${card.name}`,
@@ -932,6 +1025,7 @@ function MovementEditor({
               setSelectedCardId(choice.slice(5))
             } else {
               setSelectedCardId(undefined)
+              setPocketEdited(true)
               setPocketId(choice.slice('pocket:'.length))
             }
             setContext('form')
@@ -940,26 +1034,16 @@ function MovementEditor({
       ) : context === 'pocket' ? (
         <FrequencyPicker<PocketId>
           key="pocket"
-          options={pocketOptions.map((pocket) => {
-            const masked = maskedPocketAccountRef(pocket)
-            const baseDetail =
-              kind === 'income'
-                ? 'Recibe el ingreso'
-                : markAsPaid
-                  ? 'Se descuenta al guardar'
-                  : 'Se descuenta al marcar el pago'
-            return {
-              value: pocket.id,
-              label: pocket.name,
-              detail: editingKey
-                ? (masked ?? '')
-                : masked
-                  ? `${masked} · ${baseDetail}`
-                  : baseDetail,
-            }
-          })}
+          options={pocketOptions.map((pocket) => ({
+            value: pocket.id,
+            label: pocketDisplayLabel(pocket),
+            detail: [formatCOP(pocket.balance), fundingWarning(pocket.id)]
+              .filter(Boolean)
+              .join(' · '),
+          }))}
           value={effectivePocketId}
           onSelect={(nextPocketId) => {
+            setPocketEdited(true)
             setPocketId(nextPocketId)
             setContext('form')
           }}
@@ -1033,6 +1117,10 @@ function MovementEditor({
                 label={entry ? 'Nombre (opcional)' : 'Nombre'}
                 inputRef={titleInput}
                 value={title}
+                quickActions={frequent?.map((item) => ({
+                  label: item.title,
+                  onPress: () => setTitle(item.title),
+                }))}
                 placeholder={
                   kind === 'income' ? 'Ej. Venta' : entry ? 'Ej. Almuerzo' : 'Ej. Arriendo'
                 }
@@ -1068,7 +1156,9 @@ function MovementEditor({
             <>
               {showPaymentMethod || pocketOptions.length > 1 ? (
                 <MovementContextRow
-                  label={kind === 'income' ? 'Recibir en' : 'Medio de pago'}
+                  label={
+                    kind === 'income' ? 'Recibir en' : showPaymentMethod ? 'Pagar con' : 'Desde'
+                  }
                   value={selectedCard ? `Tarjeta · ${selectedCard.name}` : pocketSummary}
                   icon={selectedCard ? 'debts' : 'wallet'}
                   onPress={() => setContext(showPaymentMethod ? 'paymentMethod' : 'pocket')}
@@ -1228,7 +1318,7 @@ function MovementEditor({
             </View>
           ) : null}
 
-          {usesSemimonthly ? (
+          {!editingKey && usesSemimonthly ? (
             <View layout={{ gap: spacing.sm }}>
               <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
                 <View layout={{ flex: 1 }}>
@@ -1295,7 +1385,7 @@ function MovementEditor({
             </View>
           ) : null}
 
-          {!isCardPurchase && frequency !== 'once' ? (
+          {!editingKey && !isCardPurchase && frequency !== 'once' ? (
             <>
               {usesDayOfMonth ? (
                 <TextField
@@ -1441,7 +1531,7 @@ function MovementEditor({
               ) : null}
             </AdvancedOptions>
           )}
-          {isCardPurchase || (!entry && !existing) ? (
+          {isCardPurchase || (!entry && !existing && !changes.length) ? (
             <Text color={colors.onSurfaceVariant} {...typography.bodySm}>
               {isCardPurchase
                 ? 'El cobro va a tu tarjeta. Tu saldo de hoy no cambia.'

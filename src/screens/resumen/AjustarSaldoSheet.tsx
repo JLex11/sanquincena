@@ -1,4 +1,4 @@
-import { useNavigation } from 'nitro-ui-navigation'
+import { useNavigation, useRoute } from 'nitro-ui-navigation'
 import { Text, useKeyboardInset, useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import { useMemo, useState } from 'react'
 import { MoneyInput } from '../../components/MoneyInput'
@@ -7,22 +7,40 @@ import {
   Card,
   SegmentedControl,
   type SegmentedOption,
+  SelectField,
+  SettingsRow,
   SheetFormLayout,
 } from '../../components/ui'
+import { balanceReview } from '../../domain/balanceReview'
+import { balanceSuggestions } from '../../domain/balanceSuggestions'
+import { balanceTargets } from '../../domain/balanceTargets'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import {
   activePockets,
   isOperatingPocket,
   OPERATING_POCKET_ID,
   pocketDisplayLabel,
-  totalPocketBalance,
+  pocketDisplayLabelById,
 } from '../../domain/pockets'
 import type { PocketId } from '../../domain/types'
 import { hapticNotification } from '../../native/haptics'
-import type { ResumenStackParamList, StackNavigationProp } from '../../navigation/types'
-import { useFinancialActions, useFinancialState, useTodayISO } from '../../state/financialSelectors'
+import type {
+  HoyStackParamList,
+  RootStackParamList,
+  ScreenRouteProp,
+  StackNavigationProp,
+} from '../../navigation/types'
+import {
+  useCommitments,
+  useFinancialActions,
+  useFinancialState,
+  usePocketAvailability,
+  useTodayISO,
+} from '../../state/financialSelectors'
+import { useInboxOptional } from '../../state/InboxStore'
 import { useTheme } from '../../theme/tokens'
 import { useSheetDraft } from '../useSheetDraft'
+import { coverTransfer, recentPocketDebits } from './pocketReview'
 
 type ReconcileMode = 'total' | 'pockets'
 
@@ -34,128 +52,194 @@ const MODE_OPTIONS: ReadonlyArray<SegmentedOption<ReconcileMode>> = [
 export function AjustarSaldoSheet() {
   const state = useFinancialState()
   const todayISO = useTodayISO()
-  const { reconcileBalanceToday } = useFinancialActions()
+  const {
+    reconcileBalanceToday,
+    removeRecording,
+    toggleOccurrencePaid,
+    confirmPocketTransfer,
+    recordCollectionSplit,
+  } = useFinancialActions()
+  const commitments = useCommitments()
+  const [selection, setSelection] = useState('')
+  const [error, setError] = useState<string>()
   const { colors, fonts, spacing, typography } = useTheme()
   const insets = useSafeAreaInsets()
   const keyboardInset = useKeyboardInset()
   const navigation =
-    useNavigation<StackNavigationProp<ResumenStackParamList, 'AjustarSaldoSheet'>>()
+    useNavigation<
+      StackNavigationProp<
+        RootStackParamList & Pick<HoyStackParamList, 'MovimientoDetalle'>,
+        'AjustarSaldoSheet'
+      >
+    >()
+  const route = useRoute<ScreenRouteProp<RootStackParamList, 'AjustarSaldoSheet'>>()
+  const focusId = route.params?.pocketId
+  const inbox = useInboxOptional()
 
-  const pockets = useMemo(() => activePockets(state), [state])
-  const currentTotal = useMemo(() => totalPocketBalance(state), [state])
-  // Total mode only edits the operating pocket: every other active pocket keeps
-  // the balance it already has, so the preview subtracts that fixed sum.
-  const otherPocketsTotal = useMemo(
-    () =>
-      pockets.reduce(
-        (total, pocket) => (isOperatingPocket(pocket) ? total : total + pocket.balance),
-        0,
-      ),
-    [pockets],
+  const pockets = useMemo(
+    () => activePockets(state).filter((p) => focusId === undefined || p.id === focusId),
+    [state, focusId],
   )
-
-  const [mode, setMode] = useState<ReconcileMode>('total')
+  const focused = focusId !== undefined ? pockets[0] : undefined
+  const positions = usePocketAvailability()
+  const pending = focused ? positions.get(focused.id)?.committed : undefined
+  const transfer = focused && coverTransfer(positions, focused.id)
+  const debits = useMemo(
+    () => (focused && focused.balance < 0 ? recentPocketDebits(state, focused.id, todayISO) : []),
+    [focused, state, todayISO],
+  )
+  const openPayment = (occurrenceKey: string) =>
+    navigation.replace('MovimientoDetalle', { occurrenceKey })
+  const [mode, setMode] = useState<ReconcileMode>(focusId !== undefined ? 'pockets' : 'total')
   const [emptyTotal, setEmptyTotal] = useState(false)
   const [emptyPockets, setEmptyPockets] = useState<Record<string, boolean>>({})
   const [submitted, setSubmitted] = useState(false)
-  const [totalAmount, setTotalAmount] = useState<number>(() =>
-    Math.max(0, Math.round(currentTotal)),
+  const [totalEdit, setTotalEdit] = useState<number>()
+  const [amounts, setAmounts] = useState<Record<PocketId, number>>({})
+  const preview = balanceTargets(
+    pockets,
+    amounts,
+    mode === 'total' ? (totalEdit ?? pockets.reduce((sum, p) => sum + p.balance, 0)) : undefined,
   )
-  const [amounts, setAmounts] = useState<Record<PocketId, number>>(() => {
-    const initial: Record<PocketId, number> = {}
-    for (const pocket of pockets) initial[pocket.id] = Math.max(0, Math.round(pocket.balance))
-    return initial
-  })
-
-  const incomplete =
-    mode === 'total' ? emptyTotal : pockets.some((pocket) => emptyPockets[pocket.id])
-  const changed =
-    mode === 'total'
-      ? totalAmount !== Math.max(0, Math.round(currentTotal))
-      : pockets.some((pocket) => amounts[pocket.id] !== Math.max(0, Math.round(pocket.balance)))
+  const currentTotal = preview.current
+  const totalAmount = totalEdit ?? currentTotal
+  const nextOperating =
+    preview.targets[OPERATING_POCKET_ID] ?? pockets.find(isOperatingPocket)?.balance ?? 0
+  const otherPocketsTotal = currentTotal - (pockets.find(isOperatingPocket)?.balance ?? 0)
+  const incomplete = mode === 'total' ? emptyTotal : pockets.some((p) => emptyPockets[p.id])
+  const changedIds = Object.keys(preview.targets)
+  const changed = changedIds.length > 0
   const close = () => navigation.goBack()
   const { recovery, clearDraft } = useSheetDraft(
-    `balance:${todayISO}:${pockets.map((pocket) => pocket.id).join('|')}`,
-    { mode, totalAmount, amounts, emptyTotal, emptyPockets },
+    JSON.stringify(['balance-review', todayISO, focusId, pockets.map((p) => [p.id, p.balance])]),
+    { mode, totalEdit, amounts, emptyTotal, emptyPockets },
     (saved) => {
       setMode(saved.mode)
-      setTotalAmount(saved.totalAmount)
+      setTotalEdit(saved.totalEdit)
       setAmounts(saved.amounts)
       setEmptyTotal(saved.emptyTotal)
       setEmptyPockets(saved.emptyPockets)
       setSubmitted(false)
+      resetChoice()
     },
     incomplete || changed,
   )
+  const singleId = changedIds.length === 1 ? changedIds[0] : undefined
+  const reviews = useMemo(
+    () =>
+      singleId && !incomplete
+        ? balanceReview(state, inbox?.items ?? [], singleId, preview.delta, todayISO)
+        : [],
+    [state, inbox?.items, singleId, incomplete, preview.delta, todayISO],
+  )
+  const choices = reviews.map((item) => ({
+    ...item,
+    key: item.kind === 'duplicate' ? `duplicate:${item.occurrenceKey}` : `inbox:${item.itemId}`,
+  }))
+  const review = choices.find((item) => item.key === selection)
 
-  const sumAmounts = (values: Record<PocketId, number>): number => {
-    let total = 0
-    for (const pocket of pockets) total += values[pocket.id] ?? 0
-    return total
+  const matches =
+    incomplete || !changed
+      ? []
+      : balanceSuggestions(commitments, pockets, preview.targets, todayISO).filter(
+          (item) =>
+            !item.ruleId ||
+            !state.goals?.some(
+              (goal) => goal.status === 'active' && goal.vehicleRuleId === item.ruleId,
+            ),
+        )
+  const selected = matches.find((item) => item.key === selection)
+  const hasChoices = matches.length + choices.length > 0
+  const adjustment = hasChoices && selection === 'adjust'
+  const needsChoice = hasChoices && !selected && !adjustment && !review
+  const resetChoice = () => {
+    setError(undefined)
+    setSelection('')
   }
-
-  const handleModeChange = (nextMode: ReconcileMode) => {
-    if (nextMode === mode) return
-    if (incomplete) {
-      setSubmitted(true)
-      return
-    }
-    setSubmitted(false)
-    if (nextMode === 'pockets') {
-      const next: Record<PocketId, number> = {}
-      for (const pocket of pockets) {
-        next[pocket.id] = isOperatingPocket(pocket)
-          ? Math.max(0, totalAmount - otherPocketsTotal)
-          : Math.max(0, Math.round(pocket.balance))
-      }
-      setAmounts(next)
-    } else {
-      setTotalAmount(Math.max(0, sumAmounts(amounts)))
-    }
-    setMode(nextMode)
-  }
-
-  const preview = useMemo(() => {
-    if (mode === 'total') {
-      const nextOperating = totalAmount - otherPocketsTotal
-      return {
-        nextOperating,
-        nextTotal: totalAmount,
-        delta: totalAmount - currentTotal,
-      }
-    }
-    let nextTotal = 0
-    for (const pocket of pockets) nextTotal += amounts[pocket.id] ?? 0
-    return {
-      nextOperating: amounts[OPERATING_POCKET_ID] ?? 0,
-      nextTotal,
-      delta: nextTotal - currentTotal,
-    }
-  }, [mode, totalAmount, amounts, pockets, otherPocketsTotal, currentTotal])
-
   const handleSave = () => {
+    if (needsChoice) return
     if (incomplete) {
       hapticNotification('warning')
       setSubmitted(true)
       return
     }
-    if (mode === 'total') {
-      reconcileBalanceToday({ totalBalance: totalAmount })
-    } else {
-      reconcileBalanceToday({ pocketBalances: amounts })
+    if (review?.kind === 'inbox') {
+      resetChoice()
+      navigation.navigate('AnalizarMensajeSheet', { inboxItemId: review.itemId })
+      return
+    }
+    try {
+      if (review?.kind === 'duplicate') {
+        const result = removeRecording(review.occurrenceKey)
+        if (!result.ok) {
+          setError(result.error)
+          return
+        }
+      } else if (selected) {
+        const amount = Math.abs(selected.remainingAmount ?? selected.amount)
+        const result =
+          selected.source === 'transfer' && selected.transferId
+            ? confirmPocketTransfer(selected.transferId)
+            : selected.source === 'receivable' && selected.receivableId
+              ? recordCollectionSplit({
+                  amount,
+                  dateISO: todayISO,
+                  affectsCash: true,
+                  pocketId: selected.pocketId,
+                  allocations: [{ receivableId: selected.receivableId, amount }],
+                })
+              : toggleOccurrencePaid(selected.key, true, true, todayISO)
+        if (!result.ok) {
+          setError(result.error ?? 'No se pudo confirmar el movimiento.')
+          return
+        }
+      } else if (changed) {
+        reconcileBalanceToday({ pocketBalances: preview.targets })
+      }
+    } catch (cause) {
+      setError(cause instanceof RangeError ? cause.message : 'No se pudo actualizar el saldo.')
+      return
     }
     clearDraft()
     hapticNotification('success')
     navigation.goBack()
   }
 
-  const keyboardOpen = keyboardInset > 0
+  const actionTitle = () => {
+    if (review?.kind === 'inbox') return 'Revisar mensaje'
+    if (review?.kind === 'duplicate') return 'Eliminar una copia'
+    if (!changed && !incomplete) return 'Listo'
+    if (selected?.source === 'receivable') return 'Confirmar cobro'
+    if (selected?.direction === 'in') return 'Confirmar ingreso'
+    if (selected?.direction === 'move') return 'Confirmar traslado'
+    if (selected) return 'Confirmar pago'
+    return adjustment ? 'Solo ajustar saldo' : 'Guardar saldo'
+  }
+  const comparison = [
+    { label: 'Saldo registrado', amount: formatCOP(currentTotal) },
+    ...(mode === 'pockets' && !focused
+      ? [{ label: 'Nuevo total', amount: formatCOP(preview.nextTotal) }]
+      : []),
+    { label: 'Diferencia', amount: formatCOP(preview.delta, { signed: true }) },
+  ]
   const emptyError = 'Escribe el saldo. Puedes ingresar $0.'
 
   return (
     <SheetFormLayout
-      title="Ajustar saldo actual"
-      subtitle={`Actualiza tu saldo al ${formatSpanishDate(todayISO, 'medium')} sin registrarlo como ingreso ni borrar movimientos futuros.`}
+      title={focused ? pocketDisplayLabel(focused) : 'Ajustar saldo'}
+      subtitle={
+        !pockets.length
+          ? 'Este bolsillo ya no está disponible.'
+          : review?.kind === 'duplicate'
+            ? `Se eliminará una anotación de ${review.title} por ${formatCOP(review.amount)} del ${formatSpanishDate(review.dateISO, 'short')}.`
+            : hasChoices && !adjustment
+              ? 'Hay movimientos que podrían explicar la diferencia.'
+              : changed && !incomplete
+                ? 'No cuenta como ingreso ni gasto.'
+                : pending
+                  ? `Saldo ${formatCOP(currentTotal)} · Pagos pendientes ${formatCOP(pending)}`
+                  : `Saldo registrado · ${formatCOP(currentTotal)}`
+      }
       bottomInset={insets.bottom}
       keyboardInset={keyboardInset}
       onClose={close}
@@ -164,52 +248,95 @@ export function AjustarSaldoSheet() {
         <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
           <Button title="Cancelar" variant="secondary" onPress={close} />
           <Button
-            title="Guardar saldo"
-            variant="primary"
+            title={actionTitle()}
+            disabled={needsChoice}
+            variant={review?.kind === 'duplicate' ? 'destructive' : 'primary'}
             layout={{ flex: 1 }}
             onPress={handleSave}
           />
         </View>
       }
     >
-      <SegmentedControl<ReconcileMode>
-        options={MODE_OPTIONS}
-        value={mode}
-        onChange={handleModeChange}
-        fullWidth
-      />
+      {focusId === undefined && pockets.length > 1 ? (
+        <SegmentedControl<ReconcileMode>
+          options={MODE_OPTIONS}
+          value={mode}
+          onChange={(value) => {
+            resetChoice()
+            setSubmitted(false)
+            setMode(value)
+          }}
+          fullWidth
+        />
+      ) : null}
 
       {mode === 'total' ? (
         <MoneyInput
+          allowNegative
           onEmptyChange={setEmptyTotal}
           error={submitted && emptyTotal ? emptyError : undefined}
-          label="Saldo actual *"
+          label="Saldo real *"
           value={totalAmount}
-          onChangeValue={setTotalAmount}
-          initialEmptyIfZero={emptyTotal}
-          hint={`Mantiene tus otros bolsillos (${formatCOP(otherPocketsTotal)}) y ajusta tu Cuenta operativa.`}
+          onChangeValue={(value) => {
+            resetChoice()
+            setTotalEdit(value)
+          }}
+          initialEmptyIfZero={emptyTotal || totalAmount !== 0}
+          hint={
+            pockets.length > 1
+              ? `Mantiene tus otros bolsillos (${formatCOP(otherPocketsTotal)}) y ajusta tu Cuenta operativa.`
+              : undefined
+          }
         />
       ) : (
         <View layout={{ gap: spacing.md }}>
           {pockets.map((pocket) => (
             <MoneyInput
               key={pocket.id}
+              allowNegative
               onEmptyChange={(empty) =>
                 setEmptyPockets((previous) => ({ ...previous, [pocket.id]: empty }))
               }
               error={submitted && emptyPockets[pocket.id] ? emptyError : undefined}
-              label={`${pocketDisplayLabel(pocket)} *`}
-              value={amounts[pocket.id] ?? 0}
-              onChangeValue={(value) =>
+              label={focused ? 'Saldo real' : pocketDisplayLabel(pocket)}
+              value={amounts[pocket.id] ?? pocket.balance}
+              onChangeValue={(value) => {
+                resetChoice()
                 setAmounts((previous) => ({ ...previous, [pocket.id]: value }))
+              }}
+              initialEmptyIfZero={
+                emptyPockets[pocket.id] || (amounts[pocket.id] ?? pocket.balance) !== 0
               }
-              initialEmptyIfZero={emptyPockets[pocket.id] ?? false}
             />
           ))}
         </View>
       )}
 
-      {!incomplete && mode === 'total' && preview.nextOperating < 0 ? (
+      {!incomplete && !changed && transfer ? (
+        <SettingsRow
+          title="Registrar transferencia"
+          subtitle={`${formatCOP(transfer.amount)} desde ${pocketDisplayLabelById(state, transfer.from)}`}
+          isLast
+          onPress={() => navigation.replace('TransferirBolsillosSheet', { prefill: transfer })}
+        />
+      ) : null}
+      {!incomplete && !changed && debits.length ? (
+        <View>
+          <Text {...typography.labelMd} color={colors.onSurfaceVariant}>
+            Últimas salidas
+          </Text>
+          {debits.map(({ id, title, date, delta, occurrenceKey }, index) => (
+            <SettingsRow
+              key={id}
+              title={title}
+              subtitle={`${formatSpanishDate(date, 'short')} · ${formatCOP(delta)}`}
+              isLast={index === debits.length - 1}
+              onPress={occurrenceKey ? () => openPayment(occurrenceKey) : undefined}
+            />
+          ))}
+        </View>
+      ) : null}
+      {!incomplete && changed && mode === 'total' && nextOperating < 0 ? (
         <Card variant="warning" padding={spacing.md}>
           <Text
             color={colors.onWarningContainer}
@@ -217,110 +344,91 @@ export function AjustarSaldoSheet() {
             lineHeight={typography.bodySm.lineHeight}
             fontWeight={typography.bodySm.fontWeight}
           >
-            Tu cuenta operativa quedará en sobregiro ({formatCOP(preview.nextOperating)}). Si
-            retiraste de otro bolsillo, usa «Por bolsillo».
+            Tu cuenta operativa quedará en sobregiro ({formatCOP(nextOperating)}). Si retiraste de
+            otro bolsillo, usa «Por bolsillo».
           </Text>
         </Card>
       ) : null}
 
-      {!incomplete ? (
-        <Card variant="low" padding={keyboardOpen ? spacing.sm : spacing.md}>
-          <View layout={{ gap: keyboardOpen ? spacing.xs : spacing.sm }}>
-            <Text
-              color={colors.onSurface}
-              fontSize={typography.labelMd.fontSize}
-              lineHeight={typography.labelMd.lineHeight}
-              fontWeight={typography.labelMd.fontWeight}
-            >
-              Resumen del ajuste
-            </Text>
-
-            {!keyboardOpen ? (
-              <View
-                layout={{
-                  flexDirection: 'row',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                }}
-              >
-                <Text
-                  color={colors.onSurfaceVariant}
-                  fontSize={typography.bodySm.fontSize}
-                  lineHeight={typography.bodySm.lineHeight}
-                  fontWeight={typography.bodySm.fontWeight}
-                >
-                  Saldo actual
-                </Text>
-                <Text
-                  color={colors.onSurfaceVariant}
-                  font={fonts.tabularRegular}
-                  fontSize={typography.bodySm.fontSize}
-                  lineHeight={typography.bodySm.lineHeight}
-                >
-                  {formatCOP(currentTotal)}
-                </Text>
-              </View>
-            ) : null}
-
+      {!incomplete && changed ? (
+        <View layout={{ gap: spacing.sm }}>
+          {comparison.map(({ label, amount }) => (
             <View
+              key={label}
               layout={{
                 flexDirection: 'row',
+                flexWrap: 'wrap',
                 justifyContent: 'space-between',
                 alignItems: 'center',
+                gap: spacing.xs,
               }}
             >
-              <Text
-                color={colors.onSurfaceVariant}
-                fontSize={typography.bodySm.fontSize}
-                lineHeight={typography.bodySm.lineHeight}
-                fontWeight={typography.bodySm.fontWeight}
-              >
-                Saldo resultante
+              <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+                {label}
               </Text>
               <Text
                 color={colors.onSurface}
                 font={fonts.tabularBold}
-                fontSize={typography.titleLg.fontSize}
-                lineHeight={typography.titleLg.lineHeight}
-              >
-                {formatCOP(preview.nextTotal)}
-              </Text>
-            </View>
-
-            <View
-              layout={{
-                flexDirection: 'row',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-              }}
-            >
-              <Text
-                color={colors.onSurface}
-                fontSize={typography.labelMd.fontSize}
-                lineHeight={typography.labelMd.lineHeight}
-                fontWeight={typography.labelMd.fontWeight}
-              >
-                Diferencia
-              </Text>
-              <Text
-                color={preview.delta >= 0 ? colors.primary : colors.error}
-                font={fonts.tabularBold}
                 fontSize={typography.labelMd.fontSize}
                 lineHeight={typography.labelMd.lineHeight}
               >
-                {formatCOP(preview.delta, { signed: true })}
+                {amount}
               </Text>
             </View>
-          </View>
-          {mode === 'total' ? (
+          ))}
+          {mode === 'total' && pockets.length > 1 ? (
             <Text
               {...typography.bodySm}
-              color={preview.nextOperating < 0 ? colors.error : colors.onSurfaceVariant}
+              color={nextOperating < 0 ? colors.error : colors.onSurfaceVariant}
             >
-              {`Cuenta operativa resultante: ${formatCOP(preview.nextOperating)}`}
+              {`Cuenta operativa · ${formatCOP(nextOperating)}`}
             </Text>
           ) : null}
-        </Card>
+        </View>
+      ) : null}
+      {hasChoices ? (
+        <SelectField
+          label="¿Qué explica la diferencia?"
+          value={selected?.key ?? review?.key ?? (adjustment ? 'adjust' : '')}
+          options={[
+            { value: '', label: 'Elegir' },
+            ...matches.map((item) => {
+              const debtor = item.receivableId
+                ? state.receivables.find((row) => row.id === item.receivableId)?.debtor
+                : undefined
+              return {
+                value: item.key,
+                label: debtor ? `${debtor} · ${item.title}` : item.title,
+                detail: `${formatSpanishDate(item.scheduledDateISO, 'short')} · ${formatCOP(Math.abs(item.remainingAmount ?? item.amount))}`,
+              }
+            }),
+            ...choices.map((item) => ({
+              value: item.key,
+              label:
+                (item.kind === 'duplicate' ? 'Posible duplicado · ' : 'Mensaje · ') + item.title,
+              detail: `${formatSpanishDate(item.dateISO, 'short')} · ${formatCOP(item.amount)}`,
+            })),
+            { value: 'adjust', label: 'Solo ajustar saldo', detail: 'Conservar los movimientos' },
+          ]}
+          onChange={(value) => {
+            setError(undefined)
+            setSelection(value)
+          }}
+          hint={
+            needsChoice
+              ? matches.length + choices.length === 1
+                ? matches[0]
+                  ? `Coincide con ${matches[0].title}`
+                  : `${choices[0]?.kind === 'duplicate' ? 'Posible duplicado' : 'Mensaje pendiente'} · ${choices[0]?.title}`
+                : `${matches.length + choices.length} movimientos coinciden`
+              : undefined
+          }
+        />
+      ) : null}
+      {error ? (
+        <Text {...typography.bodySm} color={colors.error}>
+          {error}
+        </Text>
       ) : null}
     </SheetFormLayout>
   )

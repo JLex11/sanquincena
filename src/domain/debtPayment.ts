@@ -322,6 +322,7 @@ export function reverseDebtInstallment(
   state: FinancialState,
   debtId: string,
   todayISO?: string,
+  expectedPaymentId?: string,
 ): Result {
   const debt = state.debts.find((item) => item.id === debtId)
   const payment = debt?.payments
@@ -329,6 +330,8 @@ export function reverseDebtInstallment(
     .reverse()
     .find((item) => !item.reversed)
   if (!debt || !payment) return { ok: false, error: 'No hay un pago de cuota para revertir.' }
+  if (expectedPaymentId !== undefined && payment.id !== expectedPaymentId)
+    return { ok: false, error: 'Hay un pago más reciente. Revisa la tarjeta en Deudas.' }
   if (payment.reversalBlocked)
     return { ok: false, error: 'La deuda cambió después del pago. Ajusta la deuda manualmente.' }
   if (debt.balance !== payment.endingBalance)

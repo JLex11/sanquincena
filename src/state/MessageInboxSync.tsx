@@ -1,11 +1,13 @@
 import { MessageInbox } from 'app-messageinbox'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
-import { resolveInboxAction } from '../domain/inbox/actionable'
+import { inboxPromptEligibility, resolveInboxAction } from '../domain/inbox/actionable'
+import { bankMatches } from '../domain/inbox/bankResolution'
 import type { InboxItem } from '../domain/inbox/inboxItem'
 import { buildInboxPromptBatch } from '../domain/inbox/prompt'
-import type { MessageEnvelope } from '../domain/inbox/types'
+import type { MessageEnvelope, TransactionObservation } from '../domain/inbox/types'
 import { afterFirstPaint } from './afterFirstPaint'
-import { useAnchorDateISO, useFinancialState } from './financialSelectors'
+import { availableCollectionLinks } from './availableCollectionLinks'
+import { useAnchorDateISO, useFinancialState, useTodayISO } from './financialSelectors'
 import { useInbox } from './InboxStore'
 
 interface InboxPromptAction {
@@ -63,6 +65,7 @@ export function MessageInboxSync() {
   const { settings, loaded, items, ingestEnvelopes, reloadFromStorage, confirm, ignore } =
     useInbox()
   const financialState = useFinancialState()
+  const todayISO = useTodayISO()
   const anchorDateISO = useAnchorDateISO()
   const inbox = useMemo(() => new MessageInbox(), [])
   const supported = useMemo(() => inbox.isSupported(), [inbox])
@@ -85,8 +88,8 @@ export function MessageInboxSync() {
   debtsRef.current = financialState.debts
   const pocketsRef = useRef(financialState.pockets)
   pocketsRef.current = financialState.pockets
-  const receivablesRef = useRef(financialState.receivables)
-  receivablesRef.current = financialState.receivables
+  const collectionState = useRef(financialState)
+  collectionState.current = financialState
   const anchorDateRef = useRef(anchorDateISO)
   anchorDateRef.current = anchorDateISO
 
@@ -105,11 +108,16 @@ export function MessageInboxSync() {
   const actionContext = useCallback(
     () => ({
       debts: debtsRef.current,
+      capture: { state: collectionState.current, todayISO },
       pockets: pocketsRef.current,
-      receivables: receivablesRef.current,
+      receivables: collectionState.current.receivables,
+      hasBankMatch: (obs: TransactionObservation) =>
+        bankMatches(collectionState.current, obs).length > 0,
+      hasRecordedCollection: (amount: number, date: string) =>
+        availableCollectionLinks(collectionState.current, amount, date).length > 0,
       anchorDateISO: anchorDateRef.current,
     }),
-    [],
+    [todayISO],
   )
 
   const publishPrompts = useCallback(
@@ -181,7 +189,7 @@ export function MessageInboxSync() {
         continue
       }
       const view = resolveInboxAction(item, actionContext())
-      if (view.plan === null) continue
+      if (view.plan === null || !inboxPromptEligibility(item, view).eligible) continue
       confirmRef.current(entry.itemId, { ...view.plan, displayedResult: item.result })
     }
     // Bounded so stale ids can never grow without limit.

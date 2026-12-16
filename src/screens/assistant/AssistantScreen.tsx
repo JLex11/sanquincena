@@ -55,9 +55,7 @@ import type {
   ChatSlot,
   MovementDraft,
 } from '../../domain/chat/types'
-import { resolvePayCycle } from '../../domain/payCycle'
 import { activePockets } from '../../domain/pockets'
-import { computeSafeToSpend } from '../../domain/safeToSpend'
 import type { Debt, PocketId } from '../../domain/types'
 import { hapticSelection } from '../../native/haptics'
 import { markExplicitSubPageNavigation } from '../../navigation/tabReset'
@@ -71,10 +69,10 @@ import { afterFirstPaint } from '../../state/afterFirstPaint'
 import { useChatGeneration } from '../../state/chatHistory'
 import {
   useCommitments,
-  useFinancialPreferences,
   useFinancialState,
-  useProjection,
+  usePayCycle,
   useReminderPlan,
+  useSafeToSpend,
   useStateRevision,
   useTodayISO,
 } from '../../state/financialSelectors'
@@ -230,7 +228,7 @@ const TurnRow = memo(function TurnRow({
   onMarkReceiptPaid: (turnId: string) => void
   onCollectReceivable: (turnId: string, row: AnswerReceivableRow) => void
   onPayDebt: (turnId: string, debtId: string, dateISO: string) => void
-  onEditReceipt: (ruleId: string) => void
+  onEditReceipt: (ruleId: string, occurrenceKey?: string) => void
   onOpenReceipt: (itemId: string) => void
   onOpenInbox: () => void
   onOpenReceipts: () => void
@@ -285,10 +283,6 @@ const TurnRow = memo(function TurnRow({
     () => onMarkReceiptPaid(turn.id),
     [onMarkReceiptPaid, turn.id],
   )
-  const receiptRuleId = turn.kind === 'receipt' ? turn.receipt.ruleId : undefined
-  const handleEditReceipt = useCallback(() => {
-    if (receiptRuleId) onEditReceipt(receiptRuleId)
-  }, [onEditReceipt, receiptRuleId])
   const handleRefresh = useCallback(() => onRefresh(turn.id), [onRefresh, turn.id])
   const handleRetryNote = useCallback(() => onRetryNote(turn.id), [onRetryNote, turn.id])
 
@@ -398,7 +392,7 @@ const TurnRow = memo(function TurnRow({
           historical={readOnly || turn.historical === true}
           onUndo={handleUndo}
           onMarkPaid={handleMarkReceiptPaid}
-          onEdit={receiptRuleId ? handleEditReceipt : undefined}
+          onEdit={onEditReceipt}
           enterFrom={turn.enterFrom}
           onEntered={handleReceiptEntered}
         />
@@ -488,8 +482,10 @@ function AssistantSession() {
   const state = useFinancialState()
   const todayISO = useTodayISO()
   const stateRevision = useStateRevision()
-  const preferences = useFinancialPreferences()
-  const projection = useProjection()
+  const safeToSpend = useSafeToSpend()
+  const cycle = usePayCycle()
+  const cycleLabel =
+    cycle.source === 'estimated' || cycle.days.length === 2 ? 'esta quincena' : 'este ciclo'
   const commitments = useCommitments()
   const { reminders } = useReminderPlan()
   const receiptsContext = useReceipts()
@@ -700,6 +696,7 @@ function AssistantSession() {
       ? null
       : liveNoteCopy(interpretation?.parsed.intent ?? 'unknown')
   const showLive =
+    gateNotice?.kind !== 'overdraft' &&
     !bankActive &&
     (hasUsefulParse || handoff !== undefined || localOrigin) &&
     interpretation !== null &&
@@ -734,11 +731,12 @@ function AssistantSession() {
   const contextChips = useMemo(
     () =>
       buildContextChips({
+        cycleLabel,
         paymentLabel,
         pendingReceipts: openReceipts,
         pendingInbox,
       }),
-    [paymentLabel, openReceipts, pendingInbox],
+    [cycleLabel, paymentLabel, openReceipts, pendingInbox],
   )
   const questions = useMemo(
     () =>
@@ -931,10 +929,25 @@ function AssistantSession() {
   )
 
   const openMovementEdit = useCallback(
-    (ruleId: string) => {
+    (ruleId: string, occurrenceKey?: string) => {
+      inputRef.current?.blur()
+      if (occurrenceKey) {
+        markExplicitSubPageNavigation()
+        const target = {
+          screen: 'PlanTab' as const,
+          params: {
+            screen: 'MovimientoDetalle',
+            initial: false,
+            pop: true,
+            params: { occurrenceKey },
+          },
+        }
+        navigation.navigate('MainTabs', target)
+        return
+      }
       navigation.navigate('MovimientoFormSheet', { ruleId })
     },
-    [navigation],
+    [navigation, inputRef],
   )
 
   const openReceipt = useCallback(
@@ -1155,23 +1168,6 @@ function AssistantSession() {
   )
 
   const pockets = useMemo(() => activePockets(state), [state])
-
-  const payCycle = useMemo(
-    () => resolvePayCycle(state, preferences.payCycleDays, todayISO),
-    [preferences.payCycleDays, state, todayISO],
-  )
-  const safeToSpend = useMemo(
-    () =>
-      computeSafeToSpend({
-        state,
-        events: projection.timelineEvents,
-        goals: state.goals ?? [],
-        cycle: payCycle,
-        todayISO,
-        commitments,
-      }),
-    [commitments, payCycle, projection, state, todayISO],
-  )
 
   // Same suggestion at the other ambiguous amount scales, so the card's
   // scale chips switch to a real candidate instead of a synthetic draft.
@@ -1461,7 +1457,13 @@ function AssistantSession() {
       ) : null}
 
       {gateNotice ? (
-        <NoteCard tone="warning" title={gateNotice.title} body={gateNotice.body} />
+        <NoteCard
+          tone="warning"
+          title={gateNotice.title}
+          body={gateNotice.body}
+          actionLabel={gateNotice.onConfirm ? 'Dejar en negativo' : undefined}
+          onAction={gateNotice.onConfirm}
+        />
       ) : null}
 
       {formSavedNote && input.trim() === '' ? (

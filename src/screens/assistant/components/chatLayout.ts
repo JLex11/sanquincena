@@ -1,4 +1,5 @@
 import type { ChatCandidate, MovementDraft } from '../../../domain/chat/types'
+import { expenseCategory } from '../../../domain/expenseCategory'
 import { formatCOP } from '../../../domain/format'
 import { TIGHT_AVAILABLE_COP } from '../../../domain/safeToSpend'
 
@@ -88,7 +89,9 @@ export function composerInputHeight(value: string, fontScale = 1, charsPerLine =
 export function hasDuplicateWarning(candidate: ChatCandidate): boolean {
   if (candidate.intent !== 'create_movement') return false
   const warning = candidate.warning
-  return warning !== undefined && /ya existe|duplicad/i.test(warning)
+  return (
+    !!candidate.duplicateEntryId || (warning !== undefined && /ya existe|duplicad/i.test(warning))
+  )
 }
 
 /** Only an explicit scale choice resolves an ambiguous amount, even after a duplicate warning. */
@@ -193,13 +196,17 @@ export function findNewSavedRule(
   rules: readonly SavedRuleLike[],
   knownRuleIds: ReadonlySet<string>,
 ): SavedRuleLike | undefined {
-  const draftCategory = draft.category !== undefined ? normalizeForMatch(draft.category) : ''
+  const normalizedCategory = (value?: string) =>
+    value?.trim()
+      ? normalizeForMatch(draft.kind === 'expense' ? expenseCategory(value) : value)
+      : ''
+  const draftCategory = normalizedCategory(draft.category)
   return rules.find((rule) => {
     if (knownRuleIds.has(rule.id) || !rule.active) return false
     if (rule.kind !== draft.kind || rule.pocketId !== draft.pocketId) return false
     if (draft.amount !== undefined && rule.amount !== draft.amount) return false
     const titleMatches = draft.title !== undefined && titlesAreSimilar(draft.title, rule.title)
-    const ruleCategory = rule.category !== undefined ? normalizeForMatch(rule.category) : ''
+    const ruleCategory = normalizedCategory(rule.category)
     const categoryMatches = draftCategory !== '' && ruleCategory === draftCategory
     return titleMatches || categoryMatches
   })
@@ -212,6 +219,7 @@ export function candidateIdentity(candidate: ChatCandidate): string {
     candidate.intent,
     candidate.intent === 'mark_paid' ? candidate.ruleId : '',
     candidate.intent === 'mark_paid' ? candidate.occurrenceKey : '',
+    candidate.intent === 'create_movement' ? (candidate.duplicateEntryId ?? '') : '',
     draft.kind,
     draft.amount ?? '',
     draft.frequency,
@@ -238,6 +246,7 @@ export interface ContextChip {
 }
 
 export interface ContextChipInput {
+  cycleLabel?: 'esta quincena' | 'este ciclo'
   /** Label for the next due payment chip, when one is known today or soon. */
   paymentLabel?: string | null
   pendingReceipts?: number
@@ -254,11 +263,8 @@ export function buildContextChips(input: ContextChipInput): ContextChip[] {
   if (paymentLabel) {
     chips.push({ id: 'payment', label: paymentLabel, prompt: '¿Qué sigue pendiente?' })
   }
-  chips.push({
-    id: 'balance',
-    label: '¿Cómo voy esta quincena?',
-    prompt: '¿Cómo voy esta quincena?',
-  })
+  const prompt = `¿Cómo voy ${input.cycleLabel ?? 'esta quincena'}?`
+  chips.push({ id: 'balance', label: prompt, prompt })
   const receipts = input.pendingReceipts ?? 0
   if (receipts > 0) {
     chips.push({
@@ -298,14 +304,14 @@ const PENDING_CHIP: ContextChip = {
 }
 const COMPARE_CHIP: ContextChip = {
   id: 'compare',
-  label: 'Comparar con mes pasado',
-  prompt: 'Comparar con mes pasado',
+  label: 'Comparar con el período anterior',
+  prompt: 'Comparar con el período anterior',
 }
 
 /**
  * One or two follow-ups under the latest turn: after an expense/income receipt
  * ask what is safe to spend, after paying an occurrence ask what is pending,
- * and after a movements/breakdown answer offer the previous-month comparison.
+ * and offer comparison only when the answer has no inline comparison control.
  */
 export function buildNextStepChips(info: NextStepTurnInfo | null | undefined): ContextChip[] {
   if (!info) return []
@@ -338,6 +344,7 @@ export function buildNextStepChips(info: NextStepTurnInfo | null | undefined): C
         },
         { id: 'goal-status', label: 'Progreso', prompt: '¿Cómo van mis metas?' },
       ]
+    if (info.answerKind === 'metric' || info.answerKind === 'clarify') return []
     const isMovements =
       info.queryKind === 'movements' ||
       info.queryKind === 'breakdown' ||

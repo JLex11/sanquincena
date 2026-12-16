@@ -1,15 +1,21 @@
 import { createContext, useContext, useMemo } from 'react'
 import type { CardPurchaseInput } from '../domain/cardPurchase'
 import { buildClosingSummary, type ClosingSummary } from '../domain/closing'
+import type { CollectionSplitInput, CollectionSplitResult } from '../domain/collectionSplit'
 import { buildCommitments, type Commitment } from '../domain/commitments'
 import { daysInTwelveMonthHorizon } from '../domain/format'
 import { buildGoalProgress, type GoalProgress } from '../domain/goals'
+import type { BankReceipt, BankRequest, BankResult } from '../domain/inbox/bankResolution'
 import type { IncomeAllocationApplied, IncomeAllocationInput } from '../domain/incomeAllocation'
 import type { OccurrencePartialPaymentInput } from '../domain/occurrencePayment'
 import { type ResolvedPayCycle, resolvePayCycle } from '../domain/payCycle'
 import type { RecordingEdit } from '../domain/recordedEdit'
 import { buildReminderPlan, type Reminder } from '../domain/reminders'
-import { computeSafeToSpend, type SafeToSpendResult } from '../domain/safeToSpend'
+import {
+  computeSafeToSpend,
+  pocketAvailability,
+  type SafeToSpendResult,
+} from '../domain/safeToSpend'
 import type {
   AppPreferences,
   Budget,
@@ -116,6 +122,10 @@ export interface PayrollSyncResult {
 
 /** Every mutation exposed by the financial store. Identity is stable per commit. */
 export interface FinancialStoreActions {
+  /** Reads the committed version synchronously, including earlier writes in a batch. */
+  currentFinancialState: () => FinancialState
+  resolveBank: (request: BankRequest) => BankResult
+  undoBank: (receipt: BankReceipt) => PocketActionResult
   setSimulation: (
     patch: Partial<SimulationPatch> | ((prev: SimulationPatch) => SimulationPatch),
   ) => void
@@ -153,7 +163,7 @@ export interface FinancialStoreActions {
   setLiquidityFloor: (floor: number) => void
   setPaidExpenseCategory: (occurrenceKey: string, category: string) => void
   editRecording: (key: string, edit: RecordingEdit) => PocketActionResult
-  removeRecording: (key: string) => PocketActionResult
+  removeRecording: (key: string, offerRestore?: boolean) => PocketActionResult
   offerRecordingUndo: (key: string) => void
 
   toggleOccurrencePaid: (
@@ -163,6 +173,8 @@ export interface FinancialStoreActions {
     effectiveDateISO?: string,
     choice?: VehiclePaymentChoice,
     category?: string,
+    paymentPocketId?: string,
+    offerRestore?: boolean,
   ) => PocketActionResult
   /** Pays a rule occurrence by id and date without relying on the forward projection. */
   payRuleOccurrence: (
@@ -195,8 +207,9 @@ export interface FinancialStoreActions {
     expectedDueDateISO?: string,
     deductFromOperating?: boolean,
     customAmount?: number,
-  ) => { ok: boolean; error?: string }
-  undoDebtInstallment: (debtId: string) => { ok: boolean; error?: string }
+    exactBankPayment?: boolean,
+  ) => { ok: boolean; error?: string; paymentId?: string }
+  undoDebtInstallment: (debtId: string, paymentId?: string) => { ok: boolean; error?: string }
   recordCardPurchase: (
     input: CardPurchaseInput,
   ) => { ok: true; plan: CardInstallmentPlan } | { ok: false; error: string }
@@ -213,6 +226,7 @@ export interface FinancialStoreActions {
     collected?: boolean,
     addToOperating?: boolean,
   ) => void
+  recordCollectionSplit: (input: CollectionSplitInput) => CollectionSplitResult
   recordReceivableCollection: (input: {
     receivableId: string
     amount: number
@@ -555,14 +569,6 @@ function getSafeToSpend(
   return value
 }
 
-/** Period key the closing summary would use, from cycle dates alone. */
-function closingPeriodKey(cycle: ResolvedPayCycle, todayISO: string): string | null {
-  const paydayToday = cycle.nextPaydayISO === todayISO
-  const endBoundary = paydayToday ? todayISO : cycle.previousPaydaysISO[0]
-  const start = paydayToday ? cycle.previousPaydaysISO[0] : cycle.previousPaydaysISO[1]
-  return start !== undefined && endBoundary !== undefined ? `${start}:${endBoundary}` : null
-}
-
 interface ClosingCacheEntry {
   state: FinancialState
   cycle: ResolvedPayCycle
@@ -609,9 +615,7 @@ function getClosingView(
   // such as CierreQuincenaSheet stay mounted for their exit animation after
   // `dismissClosing`, so a reviewed period must keep its summary and only
   // lose `pending`, never flash the empty state.
-  const periodKey = closingPeriodKey(cycle, todayISO)
-  const summary =
-    periodKey === null ? null : buildClosingSummary(state, cycle, events, todayISO, commitments)
+  const summary = buildClosingSummary(state, cycle, events, todayISO, commitments)
   const pending = summary?.hasActivity === true && !(closingsSeen ?? []).includes(summary.periodKey)
   const value: ClosingView = { summary, pending }
   closingCache = {
@@ -659,6 +663,17 @@ export function usePayCycle(): ResolvedPayCycle {
 }
 
 /** One number for Hoy, the assistant and notifications. */
+export function usePocketAvailability() {
+  const state = useFinancialState()
+  const today = useTodayISO()
+  const commitments = useCommitments()
+  const until = usePayCycle().nextPaydayISO
+  return useMemo(
+    () => pocketAvailability(state, commitments, today, until),
+    [state, commitments, today, until],
+  )
+}
+
 export function useSafeToSpend(): SafeToSpendResult {
   const state = useFinancialState()
   const projection = useProjection()

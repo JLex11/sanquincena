@@ -21,8 +21,8 @@ export function spendingSummary(safe: SafeToSpendResult) {
   const rows = [{ label: 'Saldo actual', amount: safe.totalBalance }, ...deductions]
   if (deductions.length) {
     rows.push({
-      label: days > 1 ? `Disponible para ${days} días` : 'Disponible para hoy',
-      amount: safe.available,
+      label: short ? 'Faltante' : days > 1 ? `Disponible para ${days} días` : 'Disponible para hoy',
+      amount: Math.abs(safe.available),
     })
   }
   return {

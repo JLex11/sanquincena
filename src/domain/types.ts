@@ -278,6 +278,8 @@ export interface Receivable {
 }
 
 export type LedgerEntryKind =
+  | 'expense_refund'
+  | 'expense_refund_reversal'
   | 'opening_balance'
   | 'rule_payment'
   | 'rule_payment_reversal'
@@ -309,7 +311,7 @@ export interface LedgerEntry {
   effectiveDateISO: string
   /** Date the app recorded the entry. */
   recordedDateISO: string
-  /** Signed economic movement: negative expense, positive income, 0 for transfers. */
+  /** Signed amount before separating recoverable principal from expenses and income. */
   amount: number
   /** Signed change per pocket. Pockets with no movement are omitted. */
   pocketDeltas: PocketDeltas
@@ -329,6 +331,7 @@ export interface LedgerEntry {
   /** The effective date was reconstructed, not observed. */
   estimatedDate?: boolean
   interest?: number
+  /** On grouped collections, the portion that repays the outstanding accounts. */
   principal?: number
   /** Linked credit card debt id for card_purchase / card_purchase_reversal. */
   cardDebtId?: string

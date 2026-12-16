@@ -1,6 +1,7 @@
 import type { Debt } from '../types'
 
 export interface CardMatchObservation {
+  accountLast4Provenance?: 'credit' | 'debit' | 'account' | 'masked'
   accountLast4?: string
   cardKind?: 'debit' | 'credit'
   type?: string
@@ -28,6 +29,11 @@ export function matchCreditCardForObservation(
     const exactMatches = activeCards.filter((debt) => debt.cardLast4?.trim() === last4)
     if (exactMatches.length === 1) return exactMatches[0]
     if (exactMatches.length > 1) return undefined
+    if (
+      observation.accountLast4Provenance === 'credit' &&
+      activeCards.some((card) => card.cardLast4?.trim())
+    )
+      return undefined
   }
 
   if (observation.cardKind === 'credit' || observation.type === 'card_payment') {

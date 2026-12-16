@@ -7,7 +7,7 @@ import type { FinancialState, PocketId, ProjectionResult } from '../../../types'
 import { interpretChatMessage, isConditionalStepText, warmChatEngine } from '../../interpret'
 import { parseChatMessage } from '../../parse'
 import type { ParsedEntities } from '../../types'
-import { buildAnswer } from '../engine'
+import { buildAnswer, buildBoundAnswer } from '../engine'
 import { parseFollowUp } from '../followUp'
 import { buildQueryLedger, timelineEventsByMonth, timelineEventsInRange } from '../ledger'
 import { parseQuerySpec } from '../parseQuery'
@@ -61,6 +61,102 @@ function projectionFor(state: FinancialState): ProjectionResult {
   return projectCashFlow(state, { startDateISO: TODAY, horizonDays: 60 })
 }
 
+describe('payday periods in chat', () => {
+  const paid = addExpense(
+    addExpense(emptyState(), 18000, '2026-11-30', 'Comida'),
+    20000,
+    '2026-12-14',
+    'Taxi',
+  )
+  const ask = (text: string, todayISO: string, state = paid, lastQuery?: QuerySpec) =>
+    interpretChatMessage(text, {
+      todayISO,
+      state,
+      payCycleDays: [15, 30],
+      lastQuery,
+      projection: projectionFor(state),
+    })
+  test('manual cycle crosses the month and starts fresh on payday', () => {
+    expect(ask('cómo voy este mes', '2026-12-15').answer).toMatchObject({
+      detail: { spent: 20000 },
+    })
+    expect(ask('cómo voy este ciclo', '2026-12-15').answer).toMatchObject({ detail: { spent: 0 } })
+    const current = ask('cuánto gasté esta quincena', '2026-12-14')
+    expect(current.answer).toMatchObject({
+      amount: 38000,
+      filter: { period: { startISO: '2026-11-30', endISO: '2026-12-14' } },
+    })
+    const newCycle = ask('cuánto gasté esta quincena', '2026-12-15')
+    const projection = projectionFor(paid)
+    expect(
+      buildBoundAnswer(current.query!, paid, '2026-12-15', projection, { payCycleDays: [15, 30] }),
+    ).toMatchObject({ amount: 38000 })
+    const raw = parseChatMessage('cuánto gasté esta quincena', { todayISO: '2026-12-14' }).query!
+    expect(
+      buildAnswer(raw, paid, '2026-12-14', projection, { payCycleDays: [15, 30] }),
+    ).toMatchObject({ amount: 38000 })
+    expect(
+      ask('Comparar con el período anterior', '2026-12-15', paid, newCycle.query).query
+        ?.comparePeriod,
+    ).toMatchObject({ startISO: '2026-11-30', endISO: '2026-12-14' })
+    expect(newCycle.query?.period).toMatchObject({ startISO: '2026-12-15', endISO: '2026-12-15' })
+    expect(newCycle.answer?.kind).toBe('clarify')
+    expect(newCycle.answer).toMatchObject({
+      suggestions: [
+        { label: 'Incluir pendientes' },
+        { label: 'Período anterior', patch: { period: { id: 'last_semimonth' } } },
+      ],
+    })
+    expect(ask('¿y la anterior?', '2026-12-15', paid, newCycle.query).answer).toMatchObject({
+      amount: 38000,
+    })
+    expect(
+      ask('cuánto gasté esta quincena vs la pasada', '2026-12-15').query?.comparePeriod,
+    ).toMatchObject({ startISO: '2026-11-30', endISO: '2026-12-14' })
+  })
+  test('detected salary overrides manual dates on both sides of confirmation', () => {
+    const state = addExpense(
+      addExpense(emptyState(), 20000, '2026-12-14', 'Taxi'),
+      1000,
+      '2026-12-18',
+    )
+    state.rules.push({
+      id: 'salary',
+      title: 'Salario',
+      kind: 'income',
+      frequency: 'semimonthly',
+      semimonthlyDays: [3, 18],
+      amount: 900000,
+      pocketId: 'operating',
+      category: 'Nómina',
+      active: true,
+      startDateISO: '2026-11-03',
+    })
+    for (const confirmed of [false, true]) {
+      state.paidOccurrenceKeys['salary:2026-12-18'] = confirmed
+      expect(ask('cuánto gasté esta quincena', '2026-12-18', state).answer).toMatchObject({
+        amount: 1000,
+      })
+      expect(ask('cuánto gasté la quincena pasada', '2026-12-18', state).answer).toMatchObject({
+        amount: 20000,
+      })
+      expect(
+        ask('qué pagos vienen esta quincena', '2026-12-18', state).query?.period,
+      ).toMatchObject({ startISO: '2026-12-18', endISO: '2027-01-02' })
+    }
+  })
+  test('explicit halves stay calendar based, even on the 15th', () => {
+    expect(ask('cuánto gasté del 1 al 15', '2026-12-15').answer).toMatchObject({ amount: 20000 })
+    expect(ask('cuánto gasté del 16 a fin de mes', '2026-02-22').query).toMatchObject({
+      kind: 'movements',
+      period: { startISO: '2026-02-16', endISO: '2026-02-28' },
+    })
+    expect(ask('qué pagos vienen esta quincena', '2026-12-15').query?.period?.endISO).toBe(
+      '2026-12-29',
+    )
+  })
+})
+
 function entitiesFor(text: string): ParsedEntities {
   return parseChatMessage(text, { todayISO: TODAY }).entities
 }
@@ -82,6 +178,23 @@ function decemberPeriod(): QueryPeriod {
 }
 
 describe('safe_to_spend', () => {
+  test('a named account cannot spend other balances or exceed the global allowance', () => {
+    const state = emptyState()
+    setBalance(state, 'operating', -755000)
+    setBalance(state, 'remunerated', 4200000)
+    state.pockets.find((p) => p.id === 'remunerated')!.name = 'Nequi'
+    state.liquidityFloor = 100000
+    const projection = projectionFor(state)
+    const ask = (pocketId: string) =>
+      buildAnswer({ kind: 'safe_to_spend', pocketId }, state, TODAY, projection)
+    expect(ask('operating')).toMatchObject({ title: 'Faltante', amount: -755000 })
+    expect(ask('remunerated')).toMatchObject({ amount: 3345000 })
+    expect(ask('missing').kind).toBe('clarify')
+    expect(
+      interpretChatMessage('cuánto puedo gastar en Nequi', { state, todayISO: TODAY, projection })
+        .answer,
+    ).toMatchObject({ amount: 3345000, filter: { pocketId: 'remunerated' } })
+  })
   const phrases = [
     'cuanto me queda libre hoy',
     'cuanto me queda pa gastar',

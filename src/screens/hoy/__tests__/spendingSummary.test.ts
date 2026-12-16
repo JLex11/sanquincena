@@ -70,8 +70,8 @@ test('el faltante se expresa en pesos, no como un tope diario de cero', () => {
     status: 'short',
   })
   expect(summary).toMatchObject({ label: 'Te faltan', amount: 70_000 })
-  expect(summary.rows.map((row) => row.amount)).toEqual([350_000, -80_000, -340_000, -70_000])
-  expect(summary.rows[3]?.label).toBe('Disponible para 7 días')
+  expect(summary.rows.map((row) => row.amount)).toEqual([350_000, -80_000, -340_000, 70_000])
+  expect(summary.rows[3]?.label).toBe('Faltante')
 })
 
 test('en día de cobro se separa el saldo actual de los compromisos de hoy', () => {

@@ -5,6 +5,19 @@ export const DEFAULT_REMUNERATED_POCKET_ID: PocketId = 'remunerated'
 export const MAX_POCKET_NAME_LENGTH = 32
 export const MAX_POCKET_ACCOUNT_REF_LENGTH = 40
 
+/** An overdraft counts toward the next contributions needed, never as negative savings. */
+export function goalFunding(pocket: Pocket | undefined, target: number, wholePesos = false) {
+  const balance = pocket && !pocket.archived ? pocket.balance : 0
+  const current = wholePesos ? Math.floor(balance) : balance
+  const saved = Math.max(0, current)
+  return {
+    balance,
+    saved,
+    remaining: Math.max(0, target - current),
+    progress: target > 0 ? Math.min(1, saved / target) : 0,
+  }
+}
+
 /** Default pockets for a brand-new document. Both start empty; the user may archive the second. */
 export function createDefaultPockets(todayISO: string): Pocket[] {
   return [
@@ -48,8 +61,33 @@ export function pocketBalance(state: FinancialState, id: PocketId): number {
   return getPocket(state, id)?.balance ?? 0
 }
 
+export function pocketImpact(pocket: Pick<Pocket, 'balance'>, signedAmount: number) {
+  const before = pocket.balance
+  const after = before + Math.round(signedAmount)
+  return { before, after, overdrawn: after < 0 && after < before }
+}
+
 export function operatingBalance(state: FinancialState): number {
   return pocketBalance(state, OPERATING_POCKET_ID)
+}
+
+export function paymentPocket(
+  state: FinancialState,
+  amount: number,
+  defaultId: string,
+  selectedId?: string,
+  frozenId?: string,
+) {
+  const options = activePockets(state)
+  const id = frozenId ?? selectedId ?? defaultId
+  const pocket = options.find((item) => item.id === id)
+  return {
+    options,
+    pocket,
+    impact: pocket && pocketImpact(pocket, -amount),
+    canChoose: !frozenId && (options.length > 1 || !pocket),
+    paymentPocketId: frozenId ? undefined : id,
+  }
 }
 
 export function pocketBalancesMap(state: FinancialState): Record<PocketId, number> {

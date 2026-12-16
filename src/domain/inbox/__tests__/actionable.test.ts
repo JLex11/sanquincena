@@ -268,6 +268,42 @@ describe('inboxPromptEligibility', () => {
     })
   })
 
+  test('keeps matching purchases out of one-tap prompts', () => {
+    const entry = item(accepted(), 'pending')
+    const view = resolveInboxAction(entry, { ...CONTEXT, hasBankMatch: () => true })
+    expect(inboxPromptEligibility(entry, view)).toEqual({
+      eligible: false,
+      reason: 'possible-bank-match',
+    })
+  })
+  test('leaves combined transfers and previously collected payments for inbox review', () => {
+    const entry = item(
+      accepted({
+        type: 'transfer_in',
+        direction: 'income',
+        amount: 420000,
+        payer: undefined,
+        merchant: undefined,
+      }),
+      'pending',
+    )
+    const receivables = [250000, 170000].map((amount, i) => ({
+      id: String(i),
+      title: 'Préstamo',
+      debtor: 'Danilo',
+      expectedDateISO: '2026-12-15',
+      amount,
+      includedInProjection: true,
+      collected: false,
+    }))
+    for (const context of [{ receivables }, { hasRecordedCollection: () => true }]) {
+      const view = resolveInboxAction(entry, { ...CONTEXT, ...context })
+      expect(inboxPromptEligibility(entry, view)).toEqual({
+        eligible: false,
+        reason: 'possible-receivable-match',
+      })
+    }
+  })
   test('holds back the quick prompt when an incoming transfer strongly matches a pending receivable', () => {
     const entry = item(
       accepted({

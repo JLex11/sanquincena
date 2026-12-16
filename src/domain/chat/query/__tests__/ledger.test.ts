@@ -211,7 +211,7 @@ describe('query ledger', () => {
     }
   })
 
-  test('receivable collections are income in paid scope', () => {
+  test('receivable principal is a cash inflow, not income, both before and after collection', () => {
     const state = createEmptyFinancialState('2026-01-01')
     state.receivables.push({
       id: 'r',
@@ -222,10 +222,23 @@ describe('query ledger', () => {
       includedInProjection: true,
       collected: false,
     })
+    expect(
+      buildQueryLedger(state, '2026-01-01', '2026-01-31', 'registered', '2026-01-01').entries,
+    ).toEqual([])
+    const pending = buildQueryLedger(
+      state,
+      '2026-01-01',
+      '2026-01-31',
+      'registered',
+      '2026-01-01',
+      undefined,
+      'activity',
+    )
+    expect(pending.entries).toHaveLength(1)
+    expect(pending.entries[0]).toMatchObject({ source: 'receivable', signedAmount: 100 })
     const collected = setReceivableCollected(state, 'r', true, true, '2026-02-10')
     const ledger = buildQueryLedger(collected, '2026-02-01', '2026-02-28', 'paid', '2026-02-28')
-    expect(ledger.entries[0]!.signedAmount).toBe(100)
-    expect(ledger.entries[0]!.kind).toBe('income')
+    expect(ledger.entries).toEqual([])
   })
 
   test('debt payments are expense in paid scope', () => {
@@ -306,7 +319,7 @@ describe('query ledger · scheduled dates', () => {
     expect(ledger.entries[0]!.scheduledDateISO).toBe('2026-01-05')
   })
 
-  test('a receivable collection exposes its expected date', () => {
+  test('a receivable collection exposes its full amount and expected date in activity', () => {
     const state = createEmptyFinancialState('2026-01-01')
     state.receivables.push({
       id: 'r',
@@ -318,7 +331,17 @@ describe('query ledger · scheduled dates', () => {
       collected: false,
     })
     const collected = setReceivableCollected(state, 'r', true, true, '2026-02-10')
-    const ledger = buildQueryLedger(collected, '2026-02-01', '2026-02-28', 'paid', '2026-02-28')
+    const ledger = buildQueryLedger(
+      collected,
+      '2026-02-01',
+      '2026-02-28',
+      'paid',
+      '2026-02-28',
+      undefined,
+      'activity',
+    )
+    expect(ledger.entries[0]!.signedAmount).toBe(100)
+    expect(ledger.entries[0]!.kind).toBe('income')
     expect(ledger.entries[0]!.dateISO).toBe('2026-02-10')
     expect(ledger.entries[0]!.scheduledDateISO).toBe('2026-01-10')
   })

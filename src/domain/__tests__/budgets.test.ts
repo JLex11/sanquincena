@@ -105,7 +105,7 @@ describe('budgets', () => {
       { category: 'Sin categoría', monthlyLimit: 40000 },
     ])
   })
-  test('sums current-month expenses by category and ignores non-cash entries', () => {
+  test('incluye compras a crédito y gastos ya reflejados en el saldo sin descontarlos otra vez', () => {
     const s = state()
     s.ledger = [
       entry({ id: 'food1', amount: -200_000, category: 'Alimentación' }),
@@ -117,6 +117,7 @@ describe('budgets', () => {
       }),
       entry({ id: 'transport', amount: -100_000, category: 'Transporte' }),
       entry({ id: 'income', amount: 2_000_000, category: 'Ingresos' }),
+      entry({ id: 'history', amount: -45_000, category: 'Ocio', cashAffected: false }),
       entry({ id: 'transfer', kind: 'pocket_transfer', amount: 0, category: 'Transferencia' }),
       entry({
         id: 'card',
@@ -135,7 +136,79 @@ describe('budgets', () => {
     expect(monthlyExpensesByCategory(s, '2026-04-15')).toEqual({
       Alimentación: 250_000,
       Transporte: 100_000,
+      Ocio: 545_000,
     })
+  })
+
+  test('la cuota del mes siguiente solo suma intereses y capital sin compra asociada', () => {
+    const s = state()
+    s.ledger = [
+      entry({
+        id: 'books',
+        kind: 'card_purchase',
+        category: 'Educación',
+        cashAffected: false,
+        effectiveDateISO: '2026-03-29',
+        amount: -90_000,
+      }),
+      entry({
+        id: 'paid',
+        kind: 'debt_payment',
+        category: 'Deudas',
+        amount: -60_000,
+        coveredPurchasePrincipal: 45_000,
+      }),
+      entry({
+        id: 'second',
+        kind: 'debt_payment',
+        category: 'Deudas',
+        amount: -45_000,
+        coveredPurchasePrincipal: 45_000,
+      }),
+      entry({ id: 'legacy', kind: 'debt_payment', category: 'Deudas', amount: -10_000 }),
+    ]
+    expect(monthlyExpensesByCategory(s, '2026-03-30')).toEqual({ Educación: 90_000 })
+    expect(monthlyExpensesByCategory(s, '2026-04-30')).toEqual({ Deudas: 25_000 })
+  })
+
+  test('revertir una compra y una cuota retira ambas del presupuesto original', () => {
+    const s = state()
+    s.ledger = [
+      entry({
+        id: 'books',
+        kind: 'card_purchase',
+        category: 'Educación',
+        cashAffected: false,
+        effectiveDateISO: '2026-03-29',
+        amount: -90_000,
+      }),
+      entry({
+        id: 'paid',
+        kind: 'debt_payment',
+        category: 'Deudas',
+        amount: -95_000,
+        effectiveDateISO: '2026-03-30',
+        coveredPurchasePrincipal: 90_000,
+      }),
+      entry({
+        id: 'undo-pay',
+        kind: 'debt_payment_reversal',
+        reversesId: 'paid',
+        category: 'Deudas',
+        amount: 95_000,
+        coveredPurchasePrincipal: 90_000,
+      }),
+      entry({
+        id: 'undo-books',
+        kind: 'card_purchase_reversal',
+        reversesId: 'books',
+        category: 'Educación',
+        cashAffected: false,
+        amount: 90_000,
+      }),
+    ]
+    expect(monthlyExpensesByCategory(s, '2026-03-30')).toEqual({})
+    expect(monthlyExpensesByCategory(s, '2026-04-30')).toEqual({})
   })
 
   test('computes remaining, progress and over-budget envelopes', () => {

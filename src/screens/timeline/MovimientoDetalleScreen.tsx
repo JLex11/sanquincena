@@ -1,6 +1,6 @@
 import { SharedElement, useNavigation, useRoute } from 'nitro-ui-navigation'
 import { Text, View } from 'nitro-ui-renderer'
-import { useCallback, useLayoutEffect, useMemo, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../assets/icons'
 import { Button, EmptyStateCard, SelectField } from '../../components/ui'
 import { AdaptiveListDetail, useAdaptiveLayout } from '../../components/ui/Adaptive'
@@ -10,12 +10,24 @@ import {
   expenseCategoryChoices,
   UNCATEGORIZED,
 } from '../../domain/expenseCategory'
-import { formatCOP, formatSpanishDate } from '../../domain/format'
+import { addDaysISO, formatCOP, formatSpanishDate } from '../../domain/format'
 import { frequencyLabel } from '../../domain/frequency'
 import { movementBalance, recordedBalances } from '../../domain/movementBalance'
-import { OPERATING_POCKET_ID, pocketDisplayLabelById, pocketName } from '../../domain/pockets'
-import { editableRecording, historicalPayment } from '../../domain/recordedEdit'
+import {
+  getPocket,
+  OPERATING_POCKET_ID,
+  pocketDisplayLabelById,
+  pocketImpact,
+  pocketName,
+} from '../../domain/pockets'
+import {
+  editablePayment,
+  editableRecording,
+  historicalPayment,
+  paymentChanges,
+} from '../../domain/recordedEdit'
 import type { OccurrenceException, TimelineEvent } from '../../domain/types'
+import { vehiclePaymentSource } from '../../domain/vehicleGoalActions'
 import { hapticImpact } from '../../native/haptics'
 import type {
   RootStackParamList,
@@ -31,6 +43,7 @@ import {
   useTodayISO,
 } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
+import { MovementCalendar } from '../movements/MovementPickers'
 import {
   DetailRow,
   type DetailRowProps,
@@ -40,6 +53,7 @@ import {
   MovementRow,
 } from '../movements/MovementPresentation'
 import { LineaTemporalScreen } from './LineaTemporalScreen'
+import { overdueExpense, postponeExpense, skippedRuleDetail } from './overdueRule'
 
 export interface MovimientoDetalleScreenProps {
   navigation?: StackNavigationProp<TimelineStackParamList, 'MovimientoDetalle'>
@@ -123,7 +137,9 @@ function MovementDetail({
 }) {
   const { colors, spacing, typography } = useTheme()
   const [operationError, setOperationError] = useState<string | undefined>()
-  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [confirmation, setConfirmation] = useState<'delete' | 'pending' | 'partial'>()
+  const reversing = useRef(false)
+  const [postponing, setPostponing] = useState(false)
   const todayISO = useTodayISO()
   const state = useFinancialState()
   const rootNavigation = useNavigation<StackNavigationProp<RootStackParamList>>()
@@ -142,16 +158,21 @@ function MovementDetail({
   const event =
     fullYearProjection.timelineEvents.find((e) => e.key === occurrenceKey) ??
     projection.timelineEvents.find((e) => e.key === occurrenceKey) ??
-    historicalPayment(state, occurrenceKey)
+    historicalPayment(state, occurrenceKey) ??
+    skippedRuleDetail(state, occurrenceKey)
 
   const rule = event?.ruleId ? state.rules.find((r) => r.id === event.ruleId) : undefined
   const budgets = useBudgets()
   const balances = useMemo(
-    () => (event?.paid ? recordedBalances(state) : undefined),
-    [event?.paid, state],
+    () => (event?.paid ? recordedBalances(state, event.pocketId) : undefined),
+    [event?.paid, event?.pocketId, state],
   )
   const exceptionKey = event?.ruleId ? `${event.ruleId}:${event.originalDateISO}` : undefined
   const existingException = exceptionKey ? state.exceptions[exceptionKey] : undefined
+  const hasOverrides =
+    existingException?.overrideAmount !== undefined ||
+    existingException?.overrideDateISO !== undefined ||
+    existingException?.overrideTitle !== undefined
   const receivable = event?.receivableId
     ? state.receivables.find((r) => r.id === event.receivableId)
     : undefined
@@ -168,13 +189,7 @@ function MovementDetail({
       return
     }
     const origKey = `${event.ruleId}:${event.originalDateISO}`
-    if (
-      !event.paid &&
-      (event.kind === 'income' ||
-        state.goals?.some(
-          (goal) => goal.status === 'active' && goal.vehicleRuleId === event.ruleId,
-        ))
-    ) {
+    if (!event.paid) {
       rootNavigation.navigate('MarcarPagoSheet', {
         occurrenceKey: origKey,
         fallbackTitle: event.title,
@@ -183,9 +198,9 @@ function MovementDetail({
       })
       return
     }
-    hapticImpact('medium')
-    toggleOccurrencePaid(origKey, !event.paid)
-  }, [event, toggleOccurrencePaid, state.goals, rootNavigation])
+    setOperationError(undefined)
+    setConfirmation('pending')
+  }, [event, rootNavigation])
 
   const handleToggleSkipped = useCallback(() => {
     if (event?.source !== 'rule' || !event.ruleId || !exceptionKey || event.paid) {
@@ -194,54 +209,27 @@ function MovementDetail({
     if (hasPartialFields(event)) {
       return
     }
-    if (event.skipped) {
-      const hasOtherOverrides =
-        existingException !== undefined &&
-        (existingException.overrideAmount !== undefined ||
-          existingException.overrideDateISO !== undefined ||
-          existingException.overrideTitle !== undefined)
-      if (hasOtherOverrides && existingException) {
-        const nextException: OccurrenceException = {
-          key: existingException.key,
-          ruleId: existingException.ruleId,
-          originalDateISO: existingException.originalDateISO,
-          ...(existingException.overrideAmount !== undefined
-            ? { overrideAmount: existingException.overrideAmount }
-            : {}),
-          ...(existingException.overrideDateISO !== undefined
-            ? { overrideDateISO: existingException.overrideDateISO }
-            : {}),
-          ...(existingException.overrideTitle !== undefined
-            ? { overrideTitle: existingException.overrideTitle }
-            : {}),
-        }
-        const result = setOccurrenceException(nextException)
-        setOperationError(result.ok ? undefined : result.error)
-      } else {
-        const result = removeOccurrenceException(exceptionKey)
-        setOperationError(result.ok ? undefined : result.error)
-      }
-      return
-    }
-
     const nextException: OccurrenceException = {
+      ...existingException,
       key: exceptionKey,
       ruleId: event.ruleId,
       originalDateISO: event.originalDateISO,
-      skipped: true,
-      ...(existingException?.overrideAmount !== undefined
-        ? { overrideAmount: existingException.overrideAmount }
-        : {}),
-      ...(existingException?.overrideDateISO !== undefined
-        ? { overrideDateISO: existingException.overrideDateISO }
-        : {}),
-      ...(existingException?.overrideTitle !== undefined
-        ? { overrideTitle: existingException.overrideTitle }
-        : {}),
     }
-    const result = setOccurrenceException(nextException)
+    if (event.skipped) delete nextException.skipped
+    else nextException.skipped = true
+    const result =
+      event.skipped && !hasOverrides
+        ? removeOccurrenceException(exceptionKey)
+        : setOccurrenceException(nextException)
     setOperationError(result.ok ? undefined : result.error)
-  }, [event, exceptionKey, existingException, setOccurrenceException, removeOccurrenceException])
+  }, [
+    event,
+    exceptionKey,
+    existingException,
+    hasOverrides,
+    setOccurrenceException,
+    removeOccurrenceException,
+  ])
 
   const handleEditOccurrence = useCallback(() => {
     if (event?.source !== 'rule' || !event.ruleId || event.paid) {
@@ -264,16 +252,6 @@ function MovementDetail({
       occurrenceKey: `${event.ruleId}:${event.originalDateISO}`,
     })
   }, [event, navigation])
-
-  const handleReverseLastPartial = useCallback(() => {
-    if (event?.source !== 'rule' || !event.ruleId) {
-      return
-    }
-    const result = reverseLastOccurrencePartialPayment(`${event.ruleId}:${event.originalDateISO}`)
-    setOperationError(
-      result.ok ? undefined : (result.error ?? 'No se pudo deshacer el último pago parcial.'),
-    )
-  }, [event, reverseLastOccurrencePartialPayment])
 
   const handleRestoreRule = useCallback(() => {
     if (!exceptionKey || event?.paid) return
@@ -302,8 +280,45 @@ function MovementDetail({
       </MovementPage>
     )
   const eventHasPartials = hasPartialFields(event)
+  const overdue = overdueExpense(event, todayISO)
+  if (postponing && overdue && !eventHasPartials) {
+    const cancel = () => {
+      setPostponing(false)
+      setOperationError(undefined)
+    }
+    return (
+      <MovementPage title="¿Cuándo pagarás?" onBack={cancel} standalone={standalone}>
+        <MovementHeading title={event.title} />
+        <MovementCalendar
+          value={addDaysISO(todayISO, 1)}
+          today={todayISO}
+          showQuickDays={false}
+          onMonthChange={() => setOperationError(undefined)}
+          onSelect={(date) => {
+            const next = postponeExpense(event, existingException, todayISO, date)
+            if (!next) {
+              setOperationError('Elige hoy o una fecha posterior.')
+              return
+            }
+            const result = setOccurrenceException(next)
+            if (!result.ok) {
+              setOperationError(result.error)
+              return
+            }
+            cancel()
+            navigation.goBack()
+          }}
+        />
+        {operationError ? (
+          <Text {...typography.bodySm} color={colors.error}>
+            {operationError}
+          </Text>
+        ) : null}
+        <Button title="Cancelar" variant="ghost" fullWidth onPress={cancel} />
+      </MovementPage>
+    )
+  }
   const hasIncompletePartials = eventHasPartials && !event.paid
-  const hasReceivedPartial = Math.abs(event.paidAmount ?? 0) > 0
 
   const formattedAmount = event.historicalAmountUnknown
     ? 'Monto anterior no disponible'
@@ -343,10 +358,100 @@ function MovementDetail({
 
   const paidKey = exceptionKey ?? occurrenceKey
   const recording = event.paid ? editableRecording(state, paidKey) : undefined
+  const payment = recording ?? (event.paid ? editablePayment(state, paidKey) : undefined)
+  const partials = state.paidOccurrencePartials?.[paidKey]
+  const last = partials?.at(-1)
   const noun = event.kind === 'expense' ? 'gasto' : 'ingreso'
   const paidSnapshot = event.paid ? state.paidOccurrenceSnapshots?.[paidKey] : undefined
   const paidDate =
     paidSnapshot && !paidSnapshot.paidDateEstimated ? paidSnapshot.paidAtISO : undefined
+  if (confirmation) {
+    const deleting = confirmation === 'delete'
+    const partial = confirmation === 'partial'
+    const cancel = () => {
+      setConfirmation(undefined)
+      setOperationError(undefined)
+    }
+    const confirm = () => {
+      // A second tap must not reverse the previous installment as well.
+      if (reversing.current) return
+      reversing.current = true
+      const result = deleting
+        ? removeRecording(paidKey)
+        : partial
+          ? reverseLastOccurrencePartialPayment(paidKey)
+          : toggleOccurrencePaid(paidKey, false)
+      if (!result.ok) {
+        reversing.current = false
+        setOperationError(result.error ?? 'No se pudo deshacer el registro.')
+        return
+      }
+      hapticImpact('medium')
+      cancel()
+      navigation.goBack()
+    }
+    const lastPocket = last?.cashAffected ? getPocket(state, last.pocketId) : undefined
+    const changes = partial
+      ? last && lastPocket
+        ? [
+            {
+              pocket: lastPocket,
+              ...pocketImpact(lastPocket, event.kind === 'income' ? -last.amount : last.amount),
+            },
+          ]
+        : []
+      : paymentChanges(state, paidKey)
+    const action = deleting ? 'Eliminar' : partial ? 'Deshacer abono' : 'Volver a pendiente'
+    return (
+      <MovementPage key="confirmation" title="Confirmar" onBack={cancel} standalone={standalone}>
+        <View layout={{ gap: spacing.md }}>
+          <Text {...typography.titleLg} color={colors.onSurface}>
+            {event.title}
+          </Text>
+          <Text {...typography.bodyMd} color={colors.onSurface}>
+            {deleting
+              ? `Se eliminará este ${noun} de ${formatCOP(Math.abs(event.amount))}.`
+              : partial && last
+                ? `Se deshará solo el abono de ${formatCOP(last.amount)} del ${formatSpanishDate(last.dateISO)}.`
+                : last
+                  ? `Se desharán todos los abonos de este ${noun}.`
+                  : `Este ${noun} de ${formatCOP(Math.abs(event.amount))} volverá a estar pendiente.`}
+          </Text>
+          {changes.length ? (
+            changes.map(({ pocket, before, after, overdrawn }) => (
+              <View key={pocket.id}>
+                <MovementHeading title={pocket.name} />
+                <DetailRow label="Saldo actual" value={formatCOP(before)} tabular icon="wallet" />
+                <DetailRow
+                  label={overdrawn ? 'Saldo negativo' : 'Nuevo saldo'}
+                  value={formatCOP(after)}
+                  tabular
+                  icon="wallet"
+                />
+              </View>
+            ))
+          ) : (
+            <Text color={colors.onSurfaceVariant} {...typography.bodyMd}>
+              Tu saldo no cambiará.
+            </Text>
+          )}
+          {operationError ? (
+            <Text color={colors.error} {...typography.bodySm}>
+              {operationError}
+            </Text>
+          ) : null}
+          <Button
+            title={action}
+            variant="destructive"
+            fullWidth
+            onPress={confirm}
+            disabled={deleting ? !recording : partial ? !last : !event.paid}
+          />
+          <Button title="Cancelar" variant="ghost" fullWidth onPress={cancel} />
+        </View>
+      </MovementPage>
+    )
+  }
   const canClassify =
     event.kind === 'expense' &&
     event.paid &&
@@ -436,10 +541,30 @@ function MovementDetail({
     })
   }
 
+  const pocket = getPocket(state, event.pocketId)
   const after = movementBalance(event, balances)
-  if (after !== undefined)
+  if (pocket && event.source === 'rule' && !event.skipped && !event.paid) {
+    const delta = event.remainingAmount ?? event.amount
+    const source =
+      event.kind === 'expense' ? vehiclePaymentSource(state, paidKey, Math.abs(delta)) : undefined
+    const impact = pocketImpact(pocket, delta + (source?.topUp ?? 0))
+    detailRows.push(
+      {
+        label: 'Saldo del bolsillo',
+        value: formatCOP(impact.before),
+        icon: 'wallet',
+        tabular: true,
+      },
+      {
+        label: event.kind === 'income' ? 'Si recibes hoy' : 'Si pagas hoy',
+        value: formatCOP(impact.after),
+        icon: 'trendUp',
+        tabular: true,
+      },
+    )
+  } else if (after !== undefined)
     detailRows.push({
-      label: event.paid ? 'Saldo al registrarlo' : 'Saldo proyectado',
+      label: event.paid ? 'Bolsillo al registrar' : 'Total proyectado',
       value: formatCOP(after),
       icon: 'trendUp',
       tabular: true,
@@ -456,7 +581,9 @@ function MovementDetail({
       : hasIncompletePartials
         ? 'Pago parcial'
         : isRule
-          ? 'Pendiente'
+          ? overdue
+            ? 'Atrasado'
+            : 'Pendiente'
           : undefined
   const description = [
     isDeferred ? 'Fecha prevista' : undefined,
@@ -481,13 +608,6 @@ function MovementDetail({
   } else if (isRule) {
     if (hasIncompletePartials)
       explanation = 'Para editar u omitir este movimiento, deshaz primero los pagos parciales.'
-    else if (event.paid)
-      explanation = eventHasPartials
-        ? 'Marcar como pendiente deshace todos los pagos de este movimiento.'
-        : undefined
-    else if (!event.skipped)
-      explanation =
-        'Marcar como pagado aplica el movimiento al bolsillo hoy. Si ya está reflejado en el saldo conciliado, elige «Ya incluido en mi saldo».'
   }
   return (
     <MovementPage
@@ -513,26 +633,41 @@ function MovementDetail({
               description={description}
             />
           </SharedElement>
-          {recording ? (
+          {payment ? (
             <Button
-              title={`Editar ${noun}`}
+              title={
+                recording
+                  ? `Editar ${noun}`
+                  : event.kind === 'income'
+                    ? 'Corregir este ingreso'
+                    : 'Corregir este pago'
+              }
               fullWidth
               onPress={() =>
-                rootNavigation.navigate('MovimientoFormSheet', { ruleId: recording.id })
+                rootNavigation.navigate('MovimientoFormSheet', {
+                  ruleId: payment.id,
+                  paymentKey: paidKey,
+                })
               }
             />
+          ) : isRule && event.skipped && !event.paid ? (
+            <Button title="Incluir esta vez" fullWidth onPress={handleToggleSkipped} />
           ) : isRule || canCollect ? (
             <Button
               title={
                 canCollect
                   ? 'Marcar como cobrado'
                   : event.paid
-                    ? 'Marcar como pendiente'
-                    : eventHasPartials
-                      ? 'Registrar pago parcial'
-                      : event.kind === 'income'
-                        ? 'Confirmar ingreso'
-                        : 'Marcar como pagado'
+                    ? 'Volver a pendiente'
+                    : overdue
+                      ? eventHasPartials
+                        ? 'Ya pagué el resto'
+                        : 'Ya pagué'
+                      : eventHasPartials
+                        ? 'Registrar pago parcial'
+                        : event.kind === 'income'
+                          ? 'Confirmar ingreso'
+                          : 'Marcar como pagado'
               }
               leftIcon={
                 <Icon
@@ -543,11 +678,10 @@ function MovementDetail({
                 />
               }
               fullWidth
-              disabled={isRule && event.skipped && !event.paid}
               onPress={
                 canCollect
                   ? () => handleMarkReceivableCollected(true)
-                  : event.paid || !eventHasPartials
+                  : event.paid || !eventHasPartials || overdue
                     ? handleTogglePaid
                     : handleRegisterPartial
               }
@@ -561,6 +695,28 @@ function MovementDetail({
         </>
       }
     >
+      {overdue ? (
+        <View layout={{ marginBottom: spacing.lg }}>
+          {!eventHasPartials ? (
+            <>
+              <MovementRow
+                title="Lo pagaré después"
+                icon="calendar"
+                onPress={() => {
+                  setOperationError(undefined)
+                  setPostponing(true)
+                }}
+              />
+              <MovementRow
+                title="No aplica esta vez"
+                icon="arrowRight"
+                onPress={handleToggleSkipped}
+              />
+            </>
+          ) : null}
+          <MovementRow title="Registrar pago parcial" icon="loan" onPress={handleRegisterPartial} />
+        </View>
+      ) : null}
       <MovementHeading title="Desglose" />
       {canClassify ? (
         <SelectField
@@ -612,41 +768,26 @@ function MovementDetail({
               })
             }
           />
-          <MovementRow title="Marcar como pendiente" icon="clock" onPress={handleTogglePaid} />
-          {confirmDelete ? (
-            <View layout={{ gap: spacing.sm }}>
-              <Text {...typography.bodyMd} color={colors.onSurface}>
-                {state.paidOccurrenceAdjustments?.[paidKey]?.amount
-                  ? `¿Eliminar este ${noun}? Se revertirá el cambio en tu saldo.`
-                  : `¿Eliminar este ${noun}? Tu saldo no cambiará.`}
-              </Text>
-              <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
-                <Button
-                  variant="secondary"
-                  title="Cancelar"
-                  layout={{ flex: 1 }}
-                  onPress={() => setConfirmDelete(false)}
-                />
-                <Button
-                  variant="destructive"
-                  title="Eliminar"
-                  layout={{ flex: 1 }}
-                  onPress={() => {
-                    const result = removeRecording(paidKey)
-                    if (result.ok) navigation.goBack()
-                    else setOperationError(result.error)
-                  }}
-                />
-              </View>
-            </View>
-          ) : (
-            <Button
-              title={`Eliminar ${noun}`}
-              variant="destructiveGhost"
-              onPress={() => setConfirmDelete(true)}
-            />
-          )}
+          <MovementRow title="Volver a pendiente" icon="clock" onPress={handleTogglePaid} />
+          <Button
+            title={`Eliminar ${noun}`}
+            variant="destructiveGhost"
+            onPress={() => {
+              setOperationError(undefined)
+              setConfirmation('delete')
+            }}
+          />
         </View>
+      ) : null}
+      {payment && !recording ? (
+        <MovementRow title="Volver a pendiente" icon="clock" onPress={handleTogglePaid} />
+      ) : null}
+      {isRule && event.paid && rule && rule.frequency !== 'once' ? (
+        <MovementRow
+          title="Editar programación"
+          icon="calendar"
+          onPress={() => rootNavigation.navigate('MovimientoFormSheet', { ruleId: rule.id })}
+        />
       ) : null}
       {event.historicalDetailsUnknown ? (
         <Text
@@ -658,19 +799,8 @@ function MovementDetail({
           corresponder a la programación actual.
         </Text>
       ) : null}
-      {isRule && !event.paid && !event.skipped && !eventHasPartials ? (
-        <>
-          <MovementHeading title="Otras formas de registrar" />
-          <MovementRow title="Registrar pago parcial" icon="loan" onPress={handleRegisterPartial} />
-          <MovementRow
-            title="Ya incluido en mi saldo"
-            icon="checkCircle"
-            onPress={() => {
-              hapticImpact('medium')
-              toggleOccurrencePaid(`${event.ruleId}:${event.originalDateISO}`, true, false)
-            }}
-          />
-        </>
+      {isRule && !overdue && !event.paid && !event.skipped && !eventHasPartials ? (
+        <MovementRow title="Registrar pago parcial" icon="loan" onPress={handleRegisterPartial} />
       ) : null}
       {canCollect ? (
         <MovementRow
@@ -679,35 +809,25 @@ function MovementDetail({
           onPress={() => handleMarkReceivableCollected(false)}
         />
       ) : null}
-      {isRule && hasReceivedPartial ? (
+      {isRule && last ? (
         <MovementRow
           title="Deshacer último pago parcial"
           icon="repeat"
-          onPress={handleReverseLastPartial}
+          onPress={() => {
+            setOperationError(undefined)
+            setConfirmation('partial')
+          }}
         />
       ) : null}
-      {isRule && !event.paid ? (
+      {isRule && !event.paid && !hasIncompletePartials ? (
         <View layout={{ marginTop: spacing.lg }}>
           <MovementHeading title="Solo para esta fecha" />
-          <MovementRow
-            title="Editar solo esta vez"
-            icon="edit"
-            disabled={hasIncompletePartials}
-            onPress={handleEditOccurrence}
-          />
-          <MovementRow
-            title={event.skipped ? 'Incluir esta vez' : 'Omitir esta vez'}
-            icon={event.skipped ? 'plus' : 'arrowRight'}
-            disabled={hasIncompletePartials}
-            onPress={handleToggleSkipped}
-          />
-          {event.isException ? (
-            <MovementRow
-              title="Restaurar original"
-              icon="repeat"
-              disabled={hasIncompletePartials}
-              onPress={handleRestoreRule}
-            />
+          <MovementRow title="Editar solo esta vez" icon="edit" onPress={handleEditOccurrence} />
+          {!event.skipped && !overdue ? (
+            <MovementRow title="Omitir esta vez" icon="arrowRight" onPress={handleToggleSkipped} />
+          ) : null}
+          {event.isException && (!event.skipped || hasOverrides) ? (
+            <MovementRow title="Restaurar original" icon="repeat" onPress={handleRestoreRule} />
           ) : null}
         </View>
       ) : null}

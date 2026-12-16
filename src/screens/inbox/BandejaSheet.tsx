@@ -6,6 +6,7 @@ import { useAdaptiveLayout } from '../../components/ui/Adaptive'
 import { formatCOP } from '../../domain/format'
 import { isOpenInboxItem } from '../../domain/inbox/inboxItem'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
+import { availableCollectionLinks } from '../../state/availableCollectionLinks'
 import { useFinancialState } from '../../state/financialSelectors'
 import { useInbox } from '../../state/InboxStore'
 import { useTheme } from '../../theme/tokens'
@@ -28,6 +29,17 @@ export function BandejaSheet({ navigation }: BandejaSheetProps) {
   const { colors, spacing, typography } = useTheme()
 
   const openItems = items.filter(isOpenInboxItem)
+  const ignoredLinks = items.flatMap((item) => {
+    if (item.status !== 'ignored' || item.result.status !== 'accepted' || item.duplicateOf)
+      return []
+    const obs = item.result.observation
+    if (obs?.direction !== 'income' || obs.currency !== 'COP' || !item.result.draft) return []
+    return availableCollectionLinks(state, obs.amount, obs.occurredAtISO).map((link) => ({
+      item,
+      link,
+      obs,
+    }))
+  })
   const registeredItems = items.filter((item) => item.status === 'registered').slice(0, 5)
   const { supportsTwoPanes, usableHeight } = useAdaptiveLayout()
   const [selection, select] = useState<string>()
@@ -71,7 +83,7 @@ export function BandejaSheet({ navigation }: BandejaSheetProps) {
       subtitle={subtitle}
       onClose={() => navigation.goBack()}
     >
-      {openItems.length === 0 && registeredItems.length === 0 ? (
+      {ignoredLinks.length === 0 && openItems.length === 0 && registeredItems.length === 0 ? (
         <EmptyStateCard
           title="Bandeja vacía"
           description={
@@ -180,6 +192,35 @@ export function BandejaSheet({ navigation }: BandejaSheetProps) {
             Registrados recientemente
           </Text>
           {registeredItems.map((item) => reviewCard(item, false))}
+        </View>
+      ) : null}
+      {ignoredLinks.length ? (
+        <View layout={{ gap: spacing.sm }}>
+          <Text {...typography.bodyMd} color={colors.onSurfaceVariant}>
+            Mensajes ignorados con cobros ya registrados
+          </Text>
+          {ignoredLinks.map(({ item, link, obs }) => (
+            <View key={item.id + link.entryIds.join(',')}>
+              <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+                {item.rawPreview}
+              </Text>
+              <Button
+                title={`Vincular a ${link.debtor} · ${formatCOP(obs.amount)}`}
+                variant="secondary"
+                onPress={() =>
+                  confirm(item.id, {
+                    displayedResult: item.result,
+                    linkedCollectionIds: link.entryIds,
+                  })
+                }
+              />
+              {item.error ? (
+                <Text {...typography.bodySm} color={colors.error}>
+                  {item.error}
+                </Text>
+              ) : null}
+            </View>
+          ))}
         </View>
       ) : null}
     </SheetFormLayout>

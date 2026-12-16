@@ -1,6 +1,7 @@
 import { addDaysISO, daysBetweenISO } from './format'
 import { occurrenceTerms } from './occurrenceTerms'
 import { type ResolvedPayCycle, resolvePayCycle } from './payCycle'
+import { goalFunding } from './pockets'
 import { isRuleOccurrence, nextRuleOccurrence, ruleOccurrenceDatesBetween } from './ruleSchedule'
 import type { FinancialState, LedgerEntry, MovementRule } from './types'
 import { isVehicleDocumentKind } from './vehiclePresets'
@@ -124,8 +125,7 @@ export function buildSavingsItems(
       const rule = input.rules.find((r) => r.id === due.ruleId)!
       const goal = input.goals?.find((g) => g.vehicleRuleId === rule.id && g.status === 'active')
       const pocket = goal && input.pockets?.find((p) => !p.archived && p.id === goal.pocketId)
-      const saved = Math.max(0, Math.floor(pocket?.balance ?? 0))
-      const remaining = Math.max(0, due.amount - saved)
+      const { saved, remaining } = goalFunding(pocket, due.amount, true)
       const targetDateISO = addDaysISO(due.dueDateISO, -(rule.savingsLeadDays ?? 1))
       return {
         ...due,
