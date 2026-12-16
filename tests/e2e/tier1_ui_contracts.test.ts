@@ -1024,6 +1024,37 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     expect(card).toContain('Ver los otros')
   })
 
+  test('assistant clear action follows turns and retains history and accessible controls', () => {
+    const assistant = readProjectFile('src/screens/assistant/AssistantScreen.tsx')
+    const items = assistant.slice(
+      assistant.indexOf('const listItems ='),
+      assistant.indexOf('const previousItemsRef'),
+    )
+    expect(items).toContain('items.push(...historyItems)')
+    expect(items).toMatch(/if \(showIntro\)[\s\S]*?type: 'intro'/)
+    expect(items).toMatch(
+      /buildAssistantTurnItems\([\s\S]*?if \(!showIntro\)[\s\S]*?type: 'conversationClear'/,
+    )
+    expect(assistant).not.toContain('conversationHeader')
+
+    const clearRow = assistant.slice(
+      assistant.indexOf('conversationClear: ({ item })'),
+      assistant.indexOf('intro: ({ item })'),
+    )
+    expect(clearRow).toContain('title="Limpiar"')
+    expect(clearRow).toContain('accessibilityLabel=')
+    expect(clearRow).toContain('onPress={handleClear}')
+    expect(assistant).toMatch(/const handleClear = useCallback\(\(\) => \{\s*clear\(\)/)
+    expect(assistant).toContain('onNew={handleClear}')
+  })
+
+  test('assistant composer mounts status line only for busy or attachment hint', () => {
+    const composer = readProjectFile('src/screens/assistant/components/ChatComposer.tsx')
+    expect(composer).toMatch(
+      /\{showBusy \|\| attachmentHint !== '' \? \([\s\S]*?Interpretando…[\s\S]*?\{attachmentHint\}[\s\S]*?\) : null\}/,
+    )
+  })
+
   test('F17-T1-05: Screens & sheets integrate useSafeAreaInsets() and useKeyboardInset()', () => {
     const screenFiles = listTsFiles('src/screens')
     expect(screenFiles.length).toBeGreaterThan(0)

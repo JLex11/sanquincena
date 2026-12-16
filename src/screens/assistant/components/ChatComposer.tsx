@@ -459,40 +459,42 @@ export function ChatComposer({
         </MenuSurface>
       ) : null}
 
-      <View
-        layout={{
-          height: typography.bodySm.lineHeight,
-          justifyContent: 'center',
-        }}
-      >
-        {showBusy ? (
-          <EnteringView key="busy">
-            <Text
-              color={colors.onSurfaceVariant}
-              fontSize={typography.bodySm.fontSize}
-              fontWeight={typography.bodySm.fontWeight}
-              lineHeight={typography.bodySm.lineHeight}
-              numberOfLines={1}
-              layout={{ paddingHorizontal: spacing.sm }}
-            >
-              Interpretando…
-            </Text>
-          </EnteringView>
-        ) : attachmentHint !== '' ? (
-          <EnteringView key={attachmentHint}>
-            <Text
-              color={colors.onSurfaceVariant}
-              fontSize={typography.bodySm.fontSize}
-              fontWeight={typography.bodySm.fontWeight}
-              lineHeight={typography.bodySm.lineHeight}
-              numberOfLines={1}
-              layout={{ paddingHorizontal: spacing.sm }}
-            >
-              {attachmentHint}
-            </Text>
-          </EnteringView>
-        ) : null}
-      </View>
+      {showBusy || attachmentHint !== '' ? (
+        <View
+          layout={{
+            height: typography.bodySm.lineHeight,
+            justifyContent: 'center',
+          }}
+        >
+          {showBusy ? (
+            <EnteringView key="busy">
+              <Text
+                color={colors.onSurfaceVariant}
+                fontSize={typography.bodySm.fontSize}
+                fontWeight={typography.bodySm.fontWeight}
+                lineHeight={typography.bodySm.lineHeight}
+                numberOfLines={1}
+                layout={{ paddingHorizontal: spacing.sm }}
+              >
+                Interpretando…
+              </Text>
+            </EnteringView>
+          ) : attachmentHint !== '' ? (
+            <EnteringView key={attachmentHint}>
+              <Text
+                color={colors.onSurfaceVariant}
+                fontSize={typography.bodySm.fontSize}
+                fontWeight={typography.bodySm.fontWeight}
+                lineHeight={typography.bodySm.lineHeight}
+                numberOfLines={1}
+                layout={{ paddingHorizontal: spacing.sm }}
+              >
+                {attachmentHint}
+              </Text>
+            </EnteringView>
+          ) : null}
+        </View>
+      ) : null}
       <View
         layout={{
           flexDirection: 'row',

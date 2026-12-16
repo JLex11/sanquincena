@@ -36,7 +36,6 @@ import {
   useScrollingHeader,
 } from '../../components/ui'
 import { useAdaptiveLayout } from '../../components/ui/Adaptive'
-import { ConnectedSurface } from '../../components/ui/TabSurface'
 import { warmChatEngine } from '../../domain/chat/interpret'
 import type {
   AnswerEvent,
@@ -173,7 +172,7 @@ interface HistoryDividerData {
 
 type AssistantListTypes = {
   turn: AssistantTurnItemData
-  conversationHeader: { top: number; draft: boolean }
+  conversationClear: { draft: boolean }
   intro: {
     columns: 0 | 1 | 2
     questions: readonly ContextChip[]
@@ -706,8 +705,8 @@ function AssistantSession() {
   // inside the list viewport so they cannot scroll across the header.
   const fixedHeader = layout.adaptive || !!settlement
   const floatingTop = fixedHeader ? 0 : headerTop
-  const listTop = turns.length > 0 ? floatingTop : 0
-  const rowTop = turns.length > 0 ? 0 : floatingTop
+  const listTop = introFirst ? 0 : floatingTop
+  const rowTop = introFirst ? floatingTop : 0
   const bankActive =
     bankResult !== null &&
     bankResult.status !== 'rejected' &&
@@ -854,7 +853,7 @@ function AssistantSession() {
     createListDataSource<AssistantListTypes>({
       isContentEqualByType: {
         turn: (oldItem, newItem) => isTurnItemContentEqual(oldItem.data, newItem.data),
-        conversationHeader: (a, b) => a.data.top === b.data.top && a.data.draft === b.data.draft,
+        conversationClear: (a, b) => a.data.draft === b.data.draft,
         intro: (a, b) =>
           a.data.columns === b.data.columns &&
           a.data.questions === b.data.questions &&
@@ -871,15 +870,6 @@ function AssistantSession() {
   )
   const listItems = useMemo<ListItem<AssistantListTypes>[]>(() => {
     const items: ListItem<AssistantListTypes>[] = []
-    if (!introFirst)
-      items.push({
-        key: 'conversationHeader',
-        type: 'conversationHeader',
-        data: {
-          top: rowTop,
-          draft: !turns.length && !showIntro,
-        },
-      })
     items.push(...historyItems)
     if (showIntro)
       items.push({
@@ -894,6 +884,12 @@ function AssistantSession() {
         },
       })
     items.push(...buildAssistantTurnItems(turns, stateRevision, false, triageRevision))
+    if (!showIntro)
+      items.push({
+        key: 'conversationClear',
+        type: 'conversationClear',
+        data: { draft: turns.length === 0 },
+      })
     return items
   }, [
     historyEntries,
@@ -924,18 +920,17 @@ function AssistantSession() {
     const nextTurns = listItems.filter(
       (item): item is AssistantTurnListItem => item.type === 'turn',
     )
-    // The conversation header occupies the first row throughout an active conversation.
+    // Keep the inline clear action after newly appended turns.
     if (
-      previous[0]?.type === 'conversationHeader' &&
-      listItems[0]?.type === 'conversationHeader' &&
-      previous[0].data.top === listItems[0].data.top &&
-      previous[0].data.draft === listItems[0].data.draft &&
+      previous[previous.length - 1]?.type === 'conversationClear' &&
+      listItems[listItems.length - 1]?.type === 'conversationClear' &&
+      previousTurns.length > 0 &&
       previousTurns.length + 1 === previous.length &&
       nextTurns.length + 1 === listItems.length
     ) {
       const appended = appendedTurnIndexes(previousTurns, nextTurns)
       if (appended !== null) {
-        for (const index of appended) dataSource.insertItem(index + 1, listItems[index + 1]!)
+        for (const index of appended) dataSource.insertItem(index, listItems[index]!)
         previousItemsRef.current = listItems
         return
       }
@@ -1082,39 +1077,24 @@ function AssistantSession() {
           onRetryNote={retryNote}
         />
       ),
-      conversationHeader: ({ item }) => (
+      conversationClear: ({ item }) => (
         <View
-          style={{ background: item.data.top ? colors.primaryContainer : colors.surface }}
           layout={{
-            paddingTop: item.data.top,
-            paddingHorizontal: item.data.top ? 0 : spacing.pageMargin,
+            flexDirection: 'row',
+            alignItems: 'center',
+            paddingHorizontal: spacing.pageMargin,
+            gap: spacing.sm,
           }}
         >
-          <ConnectedSurface detached={!item.data.top} backdropColor={colors.primaryContainer}>
-            <View
-              layout={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: spacing.sm,
-                paddingBottom: spacing.sm,
-              }}
-            >
-              <Text {...typography.titleLg} color={colors.onSurface} layout={{ flex: 1 }}>
-                {item.data.draft ? 'Borrador' : 'Conversación'}
-              </Text>
-              <Button
-                variant="ghost"
-                size="sm"
-                title={item.data.draft ? 'Descartar' : '+ Nueva'}
-                accessibilityLabel={item.data.draft ? 'Descartar borrador' : 'Nueva conversación'}
-                onPress={() => {
-                  inputRef.current?.blur()
-                  if (item.data.draft) handleChangeText('')
-                  else handleClear()
-                }}
-              />
-            </View>
-          </ConnectedSurface>
+          <View layout={{ flex: 1, height: 1 }} style={{ background: colors.outlineVariant }} />
+          <Button
+            variant="ghost"
+            size="sm"
+            title="Limpiar"
+            accessibilityLabel={item.data.draft ? 'Descartar borrador' : 'Limpiar conversación'}
+            onPress={handleClear}
+          />
+          <View layout={{ flex: 1, height: 1 }} style={{ background: colors.outlineVariant }} />
         </View>
       ),
       intro: ({ item }) => <IntroCard {...item.data} onPick={handlePick} onResume={handleResume} />,
@@ -1128,14 +1108,9 @@ function AssistantSession() {
       ),
     }),
     [
-      colors.primaryContainer,
-      colors.onSurface,
-      colors.surface,
+      colors.outlineVariant,
       spacing.pageMargin,
       spacing.sm,
-      typography.titleLg,
-      inputRef,
-      handleChangeText,
       handleClear,
       collectReceivable,
       handlePick,
