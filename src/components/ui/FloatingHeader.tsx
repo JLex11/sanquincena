@@ -48,7 +48,7 @@ export const FLOATING_HEADER_SECONDARY_HEIGHT = 40
 export const FLOATING_HEADER_SECONDARY_GAP = 8
 // Chevron trailing the dropdown title (see the spacer mirroring it in the title row).
 const TITLE_MENU_ICON_SIZE = 12
-export const TAB_BAR_HEIGHT = 80
+export const TAB_BAR_HEIGHT = 64
 
 export function getFloatingHeaderContentOffset(
   insetTop: number,

@@ -23,7 +23,7 @@ Cuatro pilas nativas comparten `MainTabBar`. Hoy y Plan quedan a la izquierda de
 
 ### 1.1 Navegación y descubrimiento
 
-La barra inferior da acceso a Hoy, Plan, Plata y Asistente. El botón «+» inicia operaciones. El lateral separa las filas con `spacing.sm` y deja dos filas de espacio al inicio. «Perfil» flota abajo a la derecha sobre un degradado suave. El scroll ocupa toda la pantalla y pasa por debajo del botón. Solo el contenido lleva padding final para poder desplazar la última fila por encima de «Perfil».
+La barra inferior compacta da acceso a Hoy, Plan, Plata y Asistente mediante iconos sin texto visible; conserva etiquetas accesibles y una píldora tonal para la selección. Su fondo `canvas` coincide con la superficie base de las vistas, sin separador superior. Su altura es `TAB_BAR_HEIGHT` más el área segura. El botón «+» inicia operaciones. El lateral separa las filas con `spacing.sm` y deja dos filas de espacio al inicio. «Perfil» flota abajo a la derecha sobre un degradado suave. El scroll ocupa toda la pantalla y pasa por debajo del botón. Solo el contenido lleva padding final para poder desplazar la última fila por encima de «Perfil».
 
 - Una fila individual abre su detalle. «Ver todos» abre la colección. Conserva la vista vacía al entrar por el nombre de la sección y usa verbos para abrir formularios.
 - Una alerta abre el elemento afectado o una lista con el filtro visible y fácil de quitar. Usa el mismo contador de pendientes que en el destino.

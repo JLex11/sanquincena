@@ -751,6 +751,37 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     expect(code).not.toContain('TimelineTab')
   })
 
+  test('compact tab bar keeps accessible icon-only destinations and quick add', () => {
+    const bar = readProjectFile('src/navigation/MainTabBar.tsx')
+    // Restrict visual assertions to the mobile branch: the adaptive rail may show labels.
+    const keyboardGuard = bar.indexOf('keyboardInset > 0 && tabs.some')
+    expect(keyboardGuard).toBeGreaterThan(-1)
+    const compact = bar.slice(keyboardGuard)
+    expect(compact).toContain('tabs.map(')
+    expect(compact).toContain('accessibilityLabel=')
+    expect(compact).toContain('accessibilityIdentifier=')
+    expect(compact).toContain('onPress={onPress}')
+    expect(compact).toContain('<Icon')
+    expect(compact).not.toMatch(/<Text\b/)
+    expect(compact).toContain('<QuickAddFab docked')
+    expect(compact).not.toContain('colors.outlineVariant')
+    expect(compact).not.toMatch(/borderTop(?:Width|Color)?\s*:/)
+  })
+
+  test('compact bar height and assistant keyboard preserve safe positioning', () => {
+    const header = readProjectFile('src/components/ui/FloatingHeader.tsx')
+    const bar = readProjectFile('src/navigation/MainTabBar.tsx')
+    expect(header).toMatch(/export const TAB_BAR_HEIGHT\s*=\s*64\b/)
+    expect(bar).toMatch(/height:\s*TAB_BAR_HEIGHT\s*\+\s*bottom/)
+    expect(bar).toMatch(/paddingBottom:\s*bottom/)
+    expect(bar).toContain('useKeyboardInset()')
+    expect(bar).toContain('useAppKeyboardInset()')
+    expect(bar).toMatch(/keyboardInset > 0 && tabs\.some\(.*AsistenteTab.*selected/)
+    expect(bar).toMatch(/return <RecordingNotice keyboardInset=\{keyboardInset\} \/>/)
+    expect(bar).toContain('if (layout.adaptive)')
+    expect(bar).toContain('renderRail=')
+  })
+
   test('each registered screen has an adaptive acceptance scenario', () => {
     const navigator = readProjectFile('src/navigation/RootNavigator.tsx')
     const inventory = readProjectFile('docs/adaptive.md')
