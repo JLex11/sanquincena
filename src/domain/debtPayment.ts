@@ -10,6 +10,7 @@ import {
   computeLegacyBaseBalance,
   debtScheduleTotal,
   planMonthlyRate,
+  sumActivePlanPrincipal,
 } from './cardBilling'
 import { addDaysISO, daysBetweenISO } from './format'
 import { appendLedgerEntry, findOpenDebtPayment, ledgerPrimaryPocketId } from './ledger'
@@ -41,8 +42,12 @@ export function recordExtraDebtPaymentInState(
   amount: number,
   dateISO: string,
   recordId: string,
-  deductFromOperating = true,
+  affectsCash = true,
+  context?: { pocketId: string; recordedDateISO: string },
 ): ExtraDebtPaymentResult {
+  const pocketId = context?.pocketId ?? OPERATING_POCKET_ID
+  if (context && !state.pockets.some((p) => p.id === pocketId && !p.archived))
+    return { ok: false, error: 'El bolsillo ya no está disponible.' }
   const debt = state.debts.find((item) => item.id === debtId)
   if (!debt?.active || debt.balance <= 0) {
     return { ok: false, error: 'La deuda no está activa o ya está paga.' }
@@ -66,14 +71,15 @@ export function recordExtraDebtPaymentInState(
     id: recordId,
     dateISO,
     amount: capped,
-    deductFromOperating,
+    deductFromOperating: affectsCash && pocketId === OPERATING_POCKET_ID,
   }
+  const applied = applyPrincipalToDebt(debt, capped)
+  const covered = sumActivePlanPrincipal(debt) - sumActivePlanPrincipal(applied)
   const nextDebts = state.debts.map((item) => {
     if (item.id !== debtId) return item
     // A card backed by installment plans must receive the payment on the
     // plans themselves: lowering only the balance would leave every plan
     // quota untouched and resurrect the paid amount on the next schedule.
-    const applied = applyPrincipalToDebt(item, capped)
     return {
       ...applied,
       extraPayments: [...item.extraPayments, record],
@@ -83,23 +89,24 @@ export function recordExtraDebtPaymentInState(
   const next: FinancialState = {
     ...state,
     initialized: true,
-    pockets: deductFromOperating
-      ? applyPocketDeltas(state.pockets, { operating: -capped })
+    pockets: affectsCash
+      ? applyPocketDeltas(state.pockets, { [pocketId]: -capped })
       : state.pockets,
     debts: nextDebts,
   }
   const withLedger = appendLedgerEntry(next, {
     kind: 'debt_payment',
     effectiveDateISO: dateISO,
-    recordedDateISO: dateISO,
+    recordedDateISO: context?.recordedDateISO ?? dateISO,
     amount: -capped,
-    pocketDeltas: deductFromOperating ? { operating: -capped } : {},
-    cashAffected: deductFromOperating,
+    pocketDeltas: affectsCash ? { [pocketId]: -capped } : {},
+    cashAffected: affectsCash,
     title: `Abono extra · ${debt.name}`,
     category: 'Deudas',
     sourceId: debtId,
     sourceRecordId: record.id,
     principal: capped,
+    ...(covered > 0 ? { coveredPurchasePrincipal: covered } : {}),
   })
   return { ok: true, state: withLedger, record }
 }

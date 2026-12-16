@@ -11,9 +11,12 @@ import { resolveQueryReference } from './query/reference'
 import { parseToolQuery } from './query/toolQuery'
 import type { ChatAnswer, QueryReferenceKind, QuerySpec, TriageSnapshot } from './query/types'
 import { resolveCandidates } from './resolve'
+import type { SettlementDraft } from './settlement'
+import { parseSettlement } from './settlementText'
 import type { ChatCandidate, ParseResult } from './types'
 
 export interface InterpretOptions extends ParseOptions {
+  pendingSettlement?: SettlementDraft
   payCycleDays?: readonly number[]
   state: FinancialState
   /** Reuse the store's projection; otherwise a 12-month one is computed. */
@@ -32,6 +35,8 @@ export interface InterpretOptions extends ParseOptions {
 }
 
 export interface Interpretation {
+  /** Requires a separate, explicit review. Never enters the movement execution path. */
+  settlement?: SettlementDraft
   parsed: ParseResult
   /** Candidates already matched against the user's rules and history. */
   candidates: ChatCandidate[]
@@ -278,6 +283,38 @@ export function interpretChatMessage(input: string, options: InterpretOptions): 
   if (parseToolQuery(normalizeText(input).text, input))
     return interpretSingleMessage(input, options)
   const split = splitChainedClausesDetailed(input, options.todayISO, options.state.pockets)
+  const settlement = parseSettlement(
+    input,
+    options.state,
+    options.todayISO,
+    options.pendingSettlement,
+  )
+  // A batch must never turn a collection or a debt payment into an ordinary
+  // movement, or silently execute only the other half of the message.
+  const mixed = split?.clauses
+    .map((text) => parseSettlement(text, options.state, options.todayISO))
+    .find(Boolean)
+  const draft = settlement ?? mixed
+  if (draft) {
+    const parsed = parseChatMessage(input, {
+      todayISO: options.todayISO,
+      pockets: options.state.pockets,
+    })
+    delete parsed.handoff
+    delete parsed.query
+    return {
+      parsed: {
+        ...parsed,
+        intent: draft.direction === 'collect' ? 'collect_receivable' : 'pay_debt',
+        candidates: [],
+        missing: [],
+      },
+      candidates: [],
+      settlement: mixed
+        ? { ...draft, issue: 'Escribe el pago o cobro en un mensaje separado.' }
+        : draft,
+    }
+  }
   if (split !== null) {
     let sharedProjectionCache: ProjectionResult | undefined
     const sharedProjection = (): ProjectionResult =>

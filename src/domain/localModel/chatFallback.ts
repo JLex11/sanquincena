@@ -1,7 +1,9 @@
 import { parseAmounts } from '../chat/amounts'
 import { buildDraftLabel, validateDraft } from '../chat/draft'
+import { detectForeignCurrency } from '../chat/foreignCurrency'
 import { isNegatedMovement } from '../chat/intent'
 import { type Interpretation, isConditionalStepText } from '../chat/interpret'
+import { hasAnyPhrase } from '../chat/lexicon'
 import { normalizeText } from '../chat/normalize'
 import { buildAnswer } from '../chat/query/engine'
 import { parseQueryPeriod } from '../chat/query/period'
@@ -77,6 +79,7 @@ const PERIOD_PHRASES: Record<LocalQueryPeriodId, string> = {
  * or its best candidate is below the execution threshold.
  */
 export function shouldFallbackChat(interpretation: Interpretation): boolean {
+  if (interpretation.settlement) return false
   if (interpretation.parsed.intent === 'unknown') return true
   if (
     interpretation.candidates.length === 0 &&
@@ -408,6 +411,47 @@ export function applyChatFallback(
   const base = baseInterpretation.parsed
   if (!supportsAction(data, base, options.rawText ?? base.normalized)) return null
 
+  // The deployed grammar uses mark_paid for outgoing payments. Only route
+  // that code to debt review when the user also named a debt in the text.
+  const collect = domainIntent === 'collect_receivable'
+  const payDebt =
+    domainIntent === 'mark_paid' &&
+    data.kind === 'expense' &&
+    /\b(?:deuda|cuota|prestamo|credito|tarjeta|capital|abono)\b/.test(base.normalized)
+  if (collect || payDebt) {
+    const party = (collect ? data.debtor : data.title)?.trim()
+    const raw = options.rawText ?? base.normalized
+    if (
+      !party ||
+      !hasAnyPhrase(base.normalized, [normalizeText(party).text]) ||
+      detectForeignCurrency(raw) ||
+      /[¿?]/.test(raw) ||
+      /\b(?:no|nunca|simula|si|podria|voy a)\b/.test(base.normalized) ||
+      base.entities.amounts.length > 1 ||
+      base.entities.dates.length > 1 ||
+      base.entities.pockets.length > 1
+    )
+      return null
+    const dateISO = base.entities.dates[0]?.dateISO ?? options.todayISO
+    if (data.date && data.date !== dateISO) return null
+    const amount = base.entities.amounts[0]
+    if (amount?.ambiguous) return null
+    parsed.intent = collect ? 'collect_receivable' : 'pay_debt'
+    return {
+      parsed,
+      candidates: [],
+      settlement: {
+        direction: collect ? 'collect' : 'pay',
+        ...(!collect && /\btarjeta\b/.test(base.normalized) ? { cardOnly: true } : {}),
+        party,
+        dateISO,
+        affectsCash: true,
+        amount: amount?.value,
+        pocketId: base.entities.pockets[0]?.pocketId,
+      },
+    }
+  }
+
   if (
     domainIntent === 'create_debt' ||
     domainIntent === 'create_receivable' ||
@@ -429,7 +473,5 @@ export function applyChatFallback(
     return { parsed, candidates }
   }
 
-  // collect_receivable has no executable chat surface in v1: surface the
-  // interpreted intent without candidates, handoff or answer.
-  return { parsed, candidates: [] }
+  return null
 }

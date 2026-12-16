@@ -87,8 +87,8 @@ const ReceivableRow = memo(function ReceivableRow({
           <Button
             variant="ghost"
             size="sm"
-            title="Marcar cobrado"
-            accessibilityLabel={`Marcar como cobrado: ${row.debtor}, ${row.title}`}
+            title="Revisar cobro"
+            accessibilityLabel={`Revisar cobro: ${row.debtor}, ${row.title}`}
             onPress={() => onCollectReceivable(row)}
           />
         ) : null}

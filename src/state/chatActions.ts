@@ -20,6 +20,7 @@ import { type FinancialStoreActions, useFinancialActions, useTodayISO } from './
 export type { ChatReceipt, ChatUndo } from '../domain/chat/receipt'
 
 export interface ChatUndoHandlers {
+  undoChatSettlement?: FinancialStoreActions['undoChatSettlement']
   deleteRule: (ruleId: string) => void
   toggleOccurrencePaid: (occurrenceKey: string, paid?: boolean) => UndoResult
   /** Reverses only the newest installment; undo uses it so pre-existing manual partials survive. Optional for legacy/test handlers. */
@@ -65,6 +66,13 @@ type UndoResult = { ok: boolean; error?: string }
 /** Only a successful reversal may remove the schedule. A failed partial
  * reversal must never fall back to clearing all earlier installments. */
 export function applyChatUndo(undo: ChatUndo, handlers: ChatUndoHandlers): UndoResult {
+  if (undo.kind === 'undo_settlement')
+    return (
+      handlers.undoChatSettlement?.(undo.id) ?? {
+        ok: false,
+        error: 'Este abono ya no se puede deshacer.',
+      }
+    )
   if (undo.kind === 'reverse_transfer')
     return handlers.transferBetweenPockets({ from: undo.to, to: undo.from, amount: undo.amount })
   if (undo.kind === 'undo_debt_installment') return handlers.undoDebtInstallment(undo.debtId)
@@ -141,7 +149,8 @@ export function createChatActions(
     | 'markReceivableCollected'
     | 'undoDebtInstallment'
     | 'transferBetweenPockets'
-  >,
+  > &
+    Pick<ChatUndoHandlers, 'undoChatSettlement'>,
   todayISO: string,
 ) {
   const {

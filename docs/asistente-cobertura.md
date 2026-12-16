@@ -16,6 +16,15 @@ Revisión del 13 de diciembre de 2026. Se contrastaron las [rutas de la aplicaci
 | Deudas y cobros | ¿Cuánto debo? ¿Cuánto me deben? | Saldos, cuotas y cuentas pendientes. Hay acciones para registrar pagos y cobros. |
 | Captura | ¿Qué mensajes tengo en la bandeja? | Mensajes y comprobantes pendientes de revisión. |
 
+## Registrar pagos y cobros
+
+«Carlos me pagó un millón» busca una cuenta por cobrar. «Le pagué 300 mil a Carlos» busca una deuda propia. Si hay varias personas, elige una. Si no aparece la cuenta, puedes elegir otra, abrir el formulario de ingreso o gasto independiente, o cancelar.
+
+- Prueba «Pagué la cuota de la moto», «Completé la cuota del carro», «Aboné 200 mil a capital», «Pagué el mínimo de Nu» o «Pagué todo lo de Bancolombia». El mínimo estimado se identifica y requiere revisión. Si no hay un importe disponible, escribe el valor real.
+- Al enviar, la propuesta sigue abierta. Puedes corregirla con «fueron 900 mil» o «fue ayer y me llegó a Nequi». Revisa el bolsillo y desactiva **Afectar saldo del bolsillo** si el dinero ya está incluido. Las fechas anteriores se conservan cuando no hay operaciones posteriores incompatibles. La aplicación no recalcula rendimientos pasados.
+- Puedes repartir un monto entre cuentas de la misma persona. Un excedente de cobro solo cuenta como ingreso si aceptas esa opción. Envía las operaciones independientes por separado.
+- Solo **Confirmar cobro** o **Confirmar pago** guarda la operación. Si hay un posible duplicado o el bolsillo quedará en negativo, revisa el aviso antes de confirmar. **Deshacer** está disponible para la última operación durante la sesión, mientras el estado financiero siga intacto. Los recibos restaurados son de consulta.
+
 ## Consultas especializadas
 
 | Área | Pregunta de ejemplo | Qué devuelve |

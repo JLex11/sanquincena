@@ -198,6 +198,8 @@ function normalizeUndo(value: unknown): ChatUndo | undefined {
       return isNonEmptyString(value.ruleId) && isNonEmptyString(value.occurrenceKey)
         ? { kind: 'register_and_pay', ruleId: value.ruleId, occurrenceKey: value.occurrenceKey }
         : undefined
+    case 'undo_settlement':
+      return isNonEmptyString(value.id) ? { kind: 'undo_settlement', id: value.id } : undefined
     case 'uncollect_receivable':
       return isNonEmptyString(value.receivableId)
         ? { kind: 'uncollect_receivable', receivableId: value.receivableId }
@@ -330,7 +332,9 @@ function normalizeTurn(value: unknown): ChatStoredTurn | undefined {
         label: value.label,
         undone: value.undone,
       }
-      if (value.historical === true) turn.historical = true
+      // The guarded settlement snapshot exists only in the live financial store.
+      if (value.historical === true || receipt.undo.kind === 'undo_settlement')
+        turn.historical = true
       const movement = normalizeMovementCard(value.movement)
       if (movement !== undefined) turn.movement = movement
       return turn

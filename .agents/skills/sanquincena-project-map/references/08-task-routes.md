@@ -4,6 +4,8 @@ Para consultas de ahorro, `src/domain/chat/query/savingsQueries.ts` reconoce la 
 
 Para consultas especializadas, `src/domain/chat/query/toolQuery.ts` enruta a `laborTool`, `financeTool`, `insightsTool` o `planningTool` antes de interpretar importes como movimientos. `AssistantScreen` abre `MetaFormSheet` o `PlanPrimaSheet` para revisar borradores. Al agregar temas actualizar `toolTopics` y `toolConversation.test.ts`.
 
+Para registrar cuotas, pagos y cobros en el Asistente: `domain/chat/interpret.ts` → `settlementText.ts` → `settlementReview.ts` → `settlementEngine.ts`. El contrato es `settlement.ts`. `screens/assistant/useChatSession.ts` conserva el borrador; `reviewChatSettlement.ts` consulta duplicados y `components/SettlementCard.tsx` pide confirmación. `state/chatSettlement.ts` registra y revierte. Pruebas: `domain/chat/__tests__/settlement*.test.ts` y `state/__tests__/chatSettlement.test.ts`.
+
 ## 3. Rutas por tarea
 
 En v3.1, `state/localModelRuntime.ts` aplica `domain/localModel/compactPrompt.ts` solo a la copia enviada al motor. Conservar íntegro el texto para revisión y validación. Al modificar las posiciones de `v3.ts`, revisar `Modules/LocalAssistantModel/cpp/V31Grammar.hpp` y comprobar las referencias con `ml/assistant-model/check-v31-grammar.cpp`.

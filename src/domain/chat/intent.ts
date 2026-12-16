@@ -297,7 +297,13 @@ const NEGATED_MOVEMENT_RE =
   /\b(?:no\s+(?:me\s+)?(?:(?:han|hayan)\s+)?(?:gaste|gasto|pague|pago|compre|compro|recibi|cobre|vendi|gane|ingrese|saque|abone|transferi|pase|preste|debo|consignaron|pasaron|transfirieron|devolvieron|giraron|reembolsaron|debieron|acreditaron|pagaron|consignado|pasado|transferido|devuelto|girado|reembolsado|acreditado|pagado)|no\s+(?:los|las|lo|la)\s+(?:compre|pague|gaste)|casi\s+(?:me\s+)?(?:gasto|compro|pago|pierdo))\b/
 
 export function isNegatedMovement(text: string): boolean {
-  return NEGATED_MOVEMENT_RE.test(text) || /\bno (?:lo )?(?:registres|anotes|guardes)\b/.test(text)
+  return (
+    NEGATED_MOVEMENT_RE.test(text) ||
+    /\b(?:no|nunca|tampoco) (?:le |me )?(?:pague|pago|abone|abono|devolvio|devolvi|cancele|cancelo|reintegro|complete)\b/.test(
+      text,
+    ) ||
+    /\bno (?:lo )?(?:registres|anotes|guardes)\b/.test(text)
+  )
 }
 
 // "3 cuotas de 100k de la tarjeta" states a debt in installments, not a movement.

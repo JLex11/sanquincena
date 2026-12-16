@@ -2,6 +2,8 @@
 
 ## 7. Estado, datos y acciones
 
+`recordChatSettlement(order, expected)` y `undoChatSettlement(id)` del store delegan a `state/chatSettlement.ts`. La confirmación exige la misma referencia financiera de la revisión. Deshacer agrega los reversos al libro y solo se admite para la última operación con el estado intacto.
+
 El asistente usa `currentFinancialState()` para comprobar el resultado de cada acción síncrona en `chatActions.ts`, incluso dentro de un lote. Las vistas siguen leyendo los selectores reactivos.
 
 ```text

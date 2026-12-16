@@ -47,6 +47,7 @@ import type {
 } from '../domain/types'
 import type { VehiclePaymentChoice } from '../domain/vehicleGoalActions'
 import { activeVehicle, buildVehicleSummary, type VehicleSummary } from '../domain/vehicles'
+import type { ChatSettlementActions } from './chatSettlement'
 
 export const EMPTY_LEDGER: readonly LedgerEntry[] = []
 
@@ -121,7 +122,7 @@ export interface PayrollSyncResult {
 }
 
 /** Every mutation exposed by the financial store. Identity is stable per commit. */
-export interface FinancialStoreActions {
+export interface FinancialStoreActions extends ChatSettlementActions {
   /** Reads the committed version synchronously, including earlier writes in a batch. */
   currentFinancialState: () => FinancialState
   resolveBank: (request: BankRequest) => BankResult

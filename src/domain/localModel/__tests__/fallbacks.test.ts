@@ -403,9 +403,21 @@ describe('applyChatFallback', () => {
     expect(transfer.parsed.handoff?.label).toContain('Ahorro')
   })
 
-  test('surfaces collect_receivable intent without executable surface', () => {
+  test('uses an explicit credit card mention to review a local payment without creating an expense', () => {
     const state = makeState()
-    const base = interpretChatMessage('recibí 100 mil', fallbackOptions(state))
+    const base = interpretChatMessage('tarjeta Nu 100 mil', fallbackOptions(state))
+    const result = applyChatFallback(
+      '{"intent":"mark_paid","kind":"expense","title":"Nu","amount":100000}',
+      base,
+      fallbackOptions(state),
+    )
+    expect(result?.settlement).toMatchObject({ direction: 'pay', party: 'Nu', amount: 100000 })
+    expect(result?.candidates).toEqual([])
+  })
+
+  test('only proposes a collection for a person named in the message', () => {
+    const state = makeState()
+    const base = interpretChatMessage('recibí 100 mil de Andrés', fallbackOptions(state))
     const result = applyChatFallback(
       '{"intent":"collect_receivable","debtor":"Andres","amount":100000}',
       base,
@@ -413,6 +425,19 @@ describe('applyChatFallback', () => {
     )
     if (result === null) throw new Error('expected an Interpretation')
     expect(result.parsed.intent).toBe('collect_receivable')
+    expect(result.settlement).toMatchObject({
+      direction: 'collect',
+      party: 'Andres',
+      amount: 100000,
+    })
+    expect(shouldFallbackChat(result)).toBe(false)
+    expect(
+      applyChatFallback(
+        '{"intent":"collect_receivable","debtor":"Juan","amount":100000}',
+        base,
+        fallbackOptions(state),
+      ),
+    ).toBeNull()
     expect(result.candidates).toEqual([])
     expect(result.parsed.handoff).toBeUndefined()
     expect(result.answer).toBeUndefined()

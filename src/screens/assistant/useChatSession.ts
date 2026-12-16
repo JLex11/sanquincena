@@ -17,6 +17,8 @@ import type {
 import type { ChatReceipt, ChatUndo } from '../../domain/chat/receipt'
 import { isMovementReceiptCurrent } from '../../domain/chat/receiptVersion'
 import { MAX_CONVERSATION_TURNS } from '../../domain/chat/session'
+import type { SettlementDraft, SettlementOrder } from '../../domain/chat/settlement'
+import { reviewSettlement } from '../../domain/chat/settlementReview'
 import type { ChatCandidate, ChatSlot, TransferHandoffPrefill } from '../../domain/chat/types'
 import { EXECUTION_SCORE_THRESHOLD } from '../../domain/chat/types'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
@@ -66,6 +68,10 @@ export { hasUsefulParse, missingSlotCopy } from './chatSessionCopy'
 export type { AssistantTurn } from './chatSessionTypes'
 
 export interface ChatSession {
+  settlement?: SettlementDraft
+  changeSettlement: (patch: Partial<SettlementDraft>) => void
+  cancelSettlement: () => void
+  confirmSettlement: (order: SettlementOrder) => void
   turns: AssistantTurn[]
   input: string
   setInput: (text: string) => void
@@ -169,6 +175,7 @@ function isExecutableChatCandidate(
 
 /** The minimal local interpretation the chat can actually render as a turn. */
 function isUsefulLocalInterpretation(interpretation: Interpretation): boolean {
+  if (interpretation.settlement) return true
   if (isExecutableChatCandidate(interpretation.candidates[0])) return true
   if (interpretation.answer !== undefined && interpretation.query !== undefined) return true
   return interpretation.parsed.handoff !== undefined
@@ -220,12 +227,8 @@ export function useChatSession(options?: {
   const todayISO = useTodayISO()
   const fullYearProjection = useProjection('year')
   const stateRevision = useStateRevision()
-  const {
-    currentFinancialState,
-    markReceivableCollected,
-    payDebtInstallment,
-    transferBetweenPockets,
-  } = useFinancialActions()
+  const { currentFinancialState, recordChatSettlement, transferBetweenPockets } =
+    useFinancialActions()
   // Callbacks read the latest store values through refs so their identities stay
   // stable across commits and keystrokes; only the values they read change.
   const stateRef = useRef(state)
@@ -304,6 +307,8 @@ export function useChatSession(options?: {
   const [rawInput, setRawInput] = useState('')
   const [turns, setTurns] = useState<AssistantTurn[]>(() => initialTurnsRef.current ?? [])
   const [interpretation, setInterpretation] = useState<Interpretation | null>(null)
+  // Only sent messages and explicit card edits become context.
+  const [pendingSettlement, setPendingSettlement] = useState<SettlementDraft>()
   const parsedInputRef = useRef('')
   const alternativeRef = useRef<ChatCandidate | undefined>(undefined)
   const [bankResult, setBankResult] = useState<EngineResult | null>(null)
@@ -442,6 +447,7 @@ export function useChatSession(options?: {
   const interpretNow = useCallback(
     (text: string) =>
       interpretChatMessage(text, {
+        pendingSettlement,
         payCycleDays: preferencesRef.current.payCycleDays,
         state: stateRef.current,
         todayISO: todayISORef.current,
@@ -451,7 +457,7 @@ export function useChatSession(options?: {
         lastQuery: lastQueryRef.current ?? undefined,
         queryHistory: queryHistoryRef.current.length > 0 ? queryHistoryRef.current : undefined,
       }),
-    [],
+    [pendingSettlement],
   )
 
   const previewRevision = useRef(stateRevision)
@@ -495,7 +501,9 @@ export function useChatSession(options?: {
   // interpretation: the dock must confirm it like any other candidate.
   const localPreviewValid =
     localPreview !== null && localPreview.text === input.trim() ? localPreview : null
-  const effectiveInterpretation = localPreviewValid?.interpretation ?? interpretation
+  const effectiveInterpretation =
+    localPreviewValid?.interpretation ?? (parsedInputRef.current === input ? interpretation : null)
+  const settlement = input.trim() ? effectiveInterpretation?.settlement : pendingSettlement
   interpretationRef.current = effectiveInterpretation
   const isChained = (effectiveInterpretation?.steps?.length ?? 0) >= 2
   const visibleCandidates: ChatCandidate[] = effectiveInterpretation?.candidates ?? []
@@ -671,7 +679,7 @@ export function useChatSession(options?: {
         return true
       }
 
-      if (fallback.parsed.handoff === undefined) return false
+      if (!fallback.settlement && fallback.parsed.handoff === undefined) return false
       // Debt, receivable and transfer handoffs render the same HandoffCard
       // as lexical ones, so the form prefill and destination pickers apply.
       setLocalPreviewState({ text, interpretation: fallback })
@@ -813,6 +821,7 @@ export function useChatSession(options?: {
   )
 
   const dismissPreviewAfterFormSave = useCallback(() => {
+    setPendingSettlement(undefined)
     committedTextRef.current = null
     setRawInput('')
     setInterpretation(null)
@@ -821,6 +830,63 @@ export function useChatSession(options?: {
     armedGateKeysRef.current.clear()
     setGateNotice(null)
   }, [setLocalPreviewState])
+
+  const cancelSettlement = useCallback(() => {
+    setPendingSettlement(undefined)
+    setInput('')
+    setInterpretation(null)
+    setBankResult(null)
+  }, [setInput])
+
+  const stageSettlement = useCallback(
+    (draft: SettlementDraft) => {
+      const text = inputValueRef.current.trim()
+      if (text) {
+        const review = reviewSettlement(draft, stateRef.current, todayISORef.current)
+        appendPair(text, (id) => ({
+          id,
+          kind: 'note',
+          title: review.title,
+          body: review.prompt ?? 'Revisa los datos antes de confirmar.',
+        }))
+      }
+      setPendingSettlement(draft)
+      setInput('')
+      setInterpretation(null)
+      setBankResult(null)
+    },
+    [appendPair, setInput],
+  )
+
+  const changeSettlement = (patch: Partial<SettlementDraft>) => {
+    if (!settlement || inputValueRef.current !== input || foreignCurrency) return
+    stageSettlement({ ...settlement, ...patch })
+  }
+
+  const confirmSettlement = (order: SettlementOrder) => {
+    if (!settlement || foreignCurrency || inputValueRef.current !== input) return
+    const result = recordChatSettlement(order, state)
+    if (!result.ok) {
+      appendNote({ tone: 'error', title: 'Revisa la operación', body: result.error })
+      return
+    }
+    const { receipt } = result
+    const refreshTurnId = settlement.refreshTurnId
+    const turn = turnsRef.current.find((item) => item.id === refreshTurnId)
+    if (turn?.kind === 'answer') pendingRefreshRef.current = { turnId: turn.id, query: turn.query }
+    if (input.trim()) {
+      appendPair(input.trim(), (id) => ({
+        id,
+        kind: 'receipt',
+        receipt,
+        label: receipt.summary,
+        refreshTurnId,
+        undone: false,
+      }))
+    } else appendReceipt(receipt, receipt.summary, refreshTurnId)
+    cancelSettlement()
+    hapticNotification('success')
+  }
 
   const commitBatch = useCallback(
     (
@@ -973,6 +1039,11 @@ export function useChatSession(options?: {
           ? localPreviewRef.current
           : null
       const current = candidate ? null : (preview?.interpretation ?? interpretNow(text))
+      if (current?.settlement) {
+        if (!detectForeignCurrency(text)) stageSettlement(current.settlement)
+        return
+      }
+      if (pendingSettlement) setPendingSettlement(undefined)
       if (!candidate && (current?.steps?.length ?? 0) >= 2) {
         const executable = (current?.candidates ?? []).filter(
           (item) => item.score >= EXECUTION_SCORE_THRESHOLD && item.missing.length === 0,
@@ -1187,6 +1258,8 @@ export function useChatSession(options?: {
       appendAnswerPair,
       appendPair,
       commitBatch,
+      pendingSettlement,
+      stageSettlement,
       execute,
       reviewPayment,
       focusInput,
@@ -1420,86 +1493,45 @@ export function useChatSession(options?: {
     [appendNote, currentFinancialState, pay, reviewPayment, stamp],
   )
 
-  const collectReceivable = useCallback(
-    (turnId: string, row: AnswerReceivableRow) => {
-      const turn = turnsRef.current.find((item) => item.id === turnId)
-      markReceivableCollected(row.receivableId, true, true)
-      if (turn?.kind === 'answer') {
-        pendingRefreshRef.current = { turnId, query: turn.query }
+  // Answers and natural-language payments share the same confirmation and undo.
+  const fromAnswer = useCallback(
+    (turnId: string, draft: SettlementDraft) => {
+      if (inputValueRef.current.trim() || pendingSettlement) {
+        appendNote({
+          title: 'Hay un borrador abierto',
+          body: 'Termina de revisarlo o cancélalo antes de iniciar otro pago.',
+        })
+        return
       }
-      appendReceipt(
-        {
-          summary: `Cobrado · ${row.debtor} · ${row.title}`,
-          operation: {
-            label: 'Cobrado',
-            title: row.debtor,
-            amount: Math.abs(row.amount),
-            positive: true,
-            detail: row.title,
-          },
-          undo: { kind: 'uncollect_receivable', receivableId: row.receivableId },
-        },
-        `${row.debtor} · ${row.title} · ${formatCOP(row.amount)}`,
-        turnId,
-      )
-      hapticNotification('success')
+      setPendingSettlement({ ...draft, refreshTurnId: turnId })
     },
-    [appendReceipt, markReceivableCollected],
+    [appendNote, pendingSettlement],
+  )
+
+  const collectReceivable = useCallback(
+    (turnId: string, row: AnswerReceivableRow) =>
+      fromAnswer(turnId, {
+        direction: 'collect',
+        targetId: row.receivableId,
+        party: row.debtor,
+        amount: row.amount,
+        dateISO: todayISORef.current,
+        affectsCash: true,
+      }),
+    [fromAnswer],
   )
 
   const payDebt = useCallback(
-    (turnId: string, debtId: string, dateISO: string) => {
-      const debt = stateRef.current.debts.find((item) => item.id === debtId)
-      const debtName = debt?.name ?? 'Deuda'
-      const installment = fullYearProjectionRef.current.timelineEvents.find(
-        (event) =>
-          event.source === 'debt' &&
-          event.debtId === debtId &&
-          event.dateISO === dateISO &&
-          !event.paid &&
-          !event.skipped,
-      )
-      const result = payDebtInstallment(debtId, dateISO)
-      if (!result.ok) {
-        appendNote({
-          tone: 'warning',
-          title: 'No se pudo pagar la cuota',
-          body: result.error ?? 'Inténtalo de nuevo.',
-        })
-        hapticNotification('error')
-        return
-      }
-
-      const turn = turnsRef.current.find((item) => item.id === turnId)
-      if (turn?.kind === 'answer') {
-        pendingRefreshRef.current = { turnId, query: turn.query }
-      }
-      const dateLabel = formatSpanishDate(dateISO, 'short')
-      const label =
-        installment === undefined
-          ? `${debtName} · ${dateLabel}`
-          : `${debtName} · ${dateLabel} · ${formatCOP(Math.abs(installment.amount))}`
-      appendReceipt(
-        {
-          summary: `Cuota · ${debtName}`,
-          ...(installment
-            ? {
-                operation: {
-                  label: 'Cuota pagada',
-                  title: dateLabel,
-                  amount: Math.abs(installment.amount),
-                  detail: debtName,
-                },
-              }
-            : {}),
-          undo: { kind: 'undo_debt_installment', debtId },
-        },
-        label,
-        turnId,
-      )
-      hapticNotification('success')
-    },
-    [appendNote, appendReceipt, payDebtInstallment],
+    (turnId: string, debtId: string, dateISO: string) =>
+      fromAnswer(turnId, {
+        direction: 'pay',
+        targetId: debtId,
+        mode: 'installment',
+        expectedDueDateISO: dateISO,
+        dateISO: todayISORef.current,
+        affectsCash: true,
+      }),
+    [fromAnswer],
   )
 
   const transferFromHandoff = useCallback(
@@ -1647,6 +1679,7 @@ export function useChatSession(options?: {
   }, [buildAnswerWithBudgets, chatHistory.entries, chatHistory.getArchived])
 
   const clear = useCallback(() => {
+    setPendingSettlement(undefined)
     // A model answer for the cleared conversation must never land later.
     localRequestRef.current += 1
     chatHistory.archiveActive(toStoredTurns(turnsRef.current))
@@ -1674,6 +1707,7 @@ export function useChatSession(options?: {
     (id: string) => {
       const conversation = chatHistory.resumeArchived(id)
       if (conversation === null) return false
+      setPendingSettlement(undefined)
       localRequestRef.current += 1
       const rebuilt = fromStoredTurns(
         conversation.turns,
@@ -1719,6 +1753,10 @@ export function useChatSession(options?: {
 
   return {
     turns,
+    settlement,
+    changeSettlement,
+    cancelSettlement,
+    confirmSettlement,
     input,
     setInput,
     interpretation: effectiveInterpretation,

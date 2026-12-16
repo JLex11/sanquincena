@@ -105,6 +105,7 @@ export type ChatIntent =
   | 'query_receipts'
   | 'transfer_pockets'
   | 'collect_receivable'
+  | 'pay_debt'
   | 'unknown'
 
 /** Intents the v1 UI can execute. */

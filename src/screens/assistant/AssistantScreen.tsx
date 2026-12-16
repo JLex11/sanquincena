@@ -55,7 +55,7 @@ import type {
   ChatSlot,
   MovementDraft,
 } from '../../domain/chat/types'
-import { activePockets } from '../../domain/pockets'
+import { activePockets, OPERATING_POCKET_ID } from '../../domain/pockets'
 import type { Debt, PocketId } from '../../domain/types'
 import { hapticImpact, hapticSelection } from '../../native/haptics'
 import { markExplicitSubPageNavigation } from '../../navigation/tabReset'
@@ -114,6 +114,7 @@ import { LiveAnswerPreview } from './components/LiveAnswerPreview'
 import { NoteCard } from './components/NoteCard'
 import { ReceiptCard } from './components/ReceiptCard'
 import { ReceiptStackCard } from './components/ReceiptStackCard'
+import { SettlementCard } from './components/SettlementCard'
 import { SuggestionCard } from './components/SuggestionCard'
 import {
   type AssistantTurnItemData,
@@ -124,6 +125,7 @@ import {
 } from './components/turnStaleness'
 import { UserBubble } from './components/UserBubble'
 import { livePreviewModel } from './livePreview'
+import { reviewChatSettlement } from './reviewChatSettlement'
 import { buildTriageSnapshot, triageRevisionOf } from './triageSnapshot'
 import { type AssistantTurn, useChatSession } from './useChatSession'
 import { useReceiptAttachments } from './useReceiptAttachments'
@@ -537,6 +539,10 @@ function AssistantSession() {
     input,
     setInput,
     interpretation,
+    settlement,
+    changeSettlement,
+    cancelSettlement,
+    confirmSettlement,
     bankResult,
     topCandidate,
     batchCandidates,
@@ -682,7 +688,11 @@ function AssistantSession() {
     [resumeHistory, resetConversationView],
   )
 
-  const showIntro = turns.length === 0 && input.trim() === ''
+  const settlementReview = useMemo(
+    () => settlement && reviewChatSettlement(settlement, state, todayISO),
+    [settlement, state, todayISO],
+  )
+  const showIntro = !settlement && turns.length === 0 && input.trim() === ''
   const headerTop = getFloatingHeaderContentOffset(
     insets.top,
     false,
@@ -692,7 +702,10 @@ function AssistantSession() {
     showIntro && historyNotice === 'none' && !refreshing && historyBlocks.length === 0
   // Native anchors honor list padding. Space in the first row scrolls away
   // and would leave a tall response underneath the floating header.
-  const floatingTop = layout.adaptive ? 0 : headerTop
+  // A tall review leaves little space above the dock. Keep earlier turns
+  // inside the list viewport so they cannot scroll across the header.
+  const fixedHeader = layout.adaptive || !!settlement
+  const floatingTop = fixedHeader ? 0 : headerTop
   const listTop = turns.length > 0 ? floatingTop : 0
   const rowTop = turns.length > 0 ? 0 : floatingTop
   const bankActive =
@@ -722,6 +735,7 @@ function AssistantSession() {
       ? null
       : liveNoteCopy(interpretation?.parsed.intent ?? 'unknown')
   const showLive =
+    !settlement &&
     gateNotice?.kind !== 'overdraft' &&
     !bankActive &&
     (hasUsefulParse || handoff !== undefined || localOrigin) &&
@@ -1328,7 +1342,8 @@ function AssistantSession() {
     return afterFirstPaint(() => void warmup())
   }, [localFallbackReady, warmup])
   // Foreign currency blocks registration (candidate/handoff), not queries.
-  const foreignBlocksSend = foreignCurrency && (topCandidate !== undefined || handoff !== undefined)
+  const foreignBlocksSend =
+    foreignCurrency && (!!settlement || topCandidate !== undefined || handoff !== undefined)
   const sendDisabled =
     localInferring ||
     foreignBlocksSend ||
@@ -1363,6 +1378,42 @@ function AssistantSession() {
             body="Esto parece una cantidad en otra moneda y SanQuincena registra en COP. Escríbelo en pesos colombianos para registrarlo."
           />
         </EnteringView>
+      ) : null}
+
+      {settlement && settlementReview && !bankActive && !foreignBlocksSend ? (
+        <SettlementCard
+          draft={settlement}
+          review={settlementReview}
+          state={state}
+          todayISO={todayISO}
+          onChange={(patch) => {
+            if (!patch.independent) {
+              changeSettlement(patch)
+              return
+            }
+            const kind = settlement.direction === 'collect' ? 'income' : 'expense'
+            cancelSettlement()
+            navigation.navigate('MovimientoFormSheet', {
+              ...(settlement.dateISO === todayISO && settlement.affectsCash
+                ? { recordedKind: kind }
+                : {}),
+              draft: {
+                kind,
+                title: settlement.party,
+                amount: settlement.amount,
+                frequency: 'once',
+                startDateISO: settlement.dateISO,
+                pocketId: settlement.pocketId ?? OPERATING_POCKET_ID,
+                provenance: {},
+                ambiguousAmount: false,
+              },
+            })
+          }}
+          onCancel={cancelSettlement}
+          onConfirm={() => {
+            if (settlementReview.order) confirmSettlement(settlementReview.order)
+          }}
+        />
       ) : null}
 
       {showLive && !foreignBlocksSend && batchCandidates.length >= 2 ? (
@@ -1509,7 +1560,7 @@ function AssistantSession() {
         </Text>
       ) : null}
 
-      {!showIntro && input.trim() === '' && !showLive && !keyboardOpen ? (
+      {!showIntro && !settlement && input.trim() === '' && !showLive && !keyboardOpen ? (
         <ContextBar chips={suggestions} onPick={handlePick} />
       ) : null}
       {pendingPrompt && input.trim() ? (
@@ -1536,8 +1587,13 @@ function AssistantSession() {
     </>
   )
   const scrollPreview =
-    layout.adaptive &&
-    (bankActive || showLive || foreignBlocksSend || gateNotice || (pendingPrompt && input.trim()))
+    !!settlement ||
+    (layout.adaptive &&
+      (bankActive ||
+        showLive ||
+        foreignBlocksSend ||
+        gateNotice ||
+        (pendingPrompt && input.trim())))
   return (
     <View layout={{ flex: 1, flexDirection: 'row' }} style={{ background: colors.canvas }}>
       {split ? (
@@ -1548,16 +1604,14 @@ function AssistantSession() {
           onManage={openHistory}
         />
       ) : null}
-      <View
-        layout={{ flex: 1, marginHorizontal: gutter, paddingTop: layout.adaptive ? headerTop : 0 }}
-      >
+      <View layout={{ flex: 1, marginHorizontal: gutter, paddingTop: fixedHeader ? headerTop : 0 }}>
         <AssistantTurnList
           backdropRef={backdropRef}
           dataSource={dataSource}
           renderers={renderers}
           anchorItem={anchorItem}
           contentPadding={listContentPadding}
-          onScroll={layout.adaptive ? undefined : header.onScroll}
+          onScroll={fixedHeader ? undefined : header.onScroll}
           refreshControl={refreshControl}
         />
         <View
@@ -1607,7 +1661,9 @@ function AssistantSession() {
             value={input}
             onChangeText={handleChangeText}
             onSend={handleSend}
-            placeholder={composerPlaceholder}
+            placeholder={
+              settlement ? 'Corrige el monto, la fecha o el bolsillo' : composerPlaceholder
+            }
             onScanReceipt={attachments.scanReceipt}
             onPasteImage={attachments.pasteImage}
             onPickImages={attachments.pickImages}

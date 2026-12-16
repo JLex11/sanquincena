@@ -158,6 +158,7 @@ import {
   SCENARIOS_KEY as STORED_SCENARIOS_KEY,
   saveScenarioLibrary,
 } from '../storage/scenarioRepository'
+import { createChatSettlementActions } from './chatSettlement'
 import {
   ActiveScenarioNameContext,
   AnchorDateISOContext,
@@ -398,6 +399,17 @@ export function FinancialStoreProvider({
   const commitAccruedAction = useCallback(
     (next: FinancialState): FinancialState => commitState(() => next, false, true),
     [commitState],
+  )
+
+  const settlements = useMemo(
+    () =>
+      createChatSettlementActions(
+        () => stateRef.current,
+        commitAccruedAction,
+        todayISO,
+        () => generateEntityId('settlement'),
+      ),
+    [commitAccruedAction, todayISO],
   )
 
   const reloadFromStorage = useCallback(() => {
@@ -2709,6 +2721,7 @@ export function FinancialStoreProvider({
   // stable across commits and action-only consumers do not re-render.
   const actions = useMemo<FinancialStoreActions>(
     () => ({
+      ...settlements,
       currentFinancialState: () => stateRef.current,
       setSimulation,
       replaceSimulation,
@@ -2794,6 +2807,7 @@ export function FinancialStoreProvider({
       setPayrollVacationTaken,
     }),
     [
+      settlements,
       setSimulation,
       replaceSimulation,
       resetSimulation,

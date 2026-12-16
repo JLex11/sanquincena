@@ -289,11 +289,9 @@ describe('adversarial: normalization and amounts', () => {
 
   test('recognizes common payment verbs', () => {
     expect(first('pago el arriendo')?.draft.kind).toBe('expense')
-    expect(first('abone 500 mil a la tarjeta')?.draft).toMatchObject({
-      kind: 'expense',
-      amount: 500_000,
-      title: 'Tarjeta',
-      category: 'Deudas',
+    expect(interpret('abone 500 mil a la tarjeta')).toMatchObject({
+      candidates: [],
+      settlement: { direction: 'pay', amount: 500_000 },
     })
     expect(first('saque 200 mil')?.draft.kind).toBe('expense')
   })
@@ -322,10 +320,9 @@ describe('adversarial: normalization and amounts', () => {
     expect(debt.parsed.intent).toBe('create_debt')
     expect(debt.candidates).toEqual([])
     expect(interpret('prestamo 2 millones').parsed.intent).toBe('create_debt')
-    expect(first('pague la deuda 500 mil')?.draft).toMatchObject({
-      kind: 'expense',
-      amount: 500_000,
-      title: 'Deuda',
+    expect(interpret('pague la deuda 500 mil')).toMatchObject({
+      candidates: [],
+      settlement: { direction: 'pay', amount: 500_000 },
     })
   })
 

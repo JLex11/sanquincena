@@ -134,6 +134,8 @@ export function receiptTitle(receipt: ChatReceipt, movement?: MovementCardModel)
       return movement ? `${kind} registrado y pagado` : 'Registrado y pagado'
     case 'delete_rule':
       return movement ? `${kind} registrado` : 'Registrado'
+    case 'undo_settlement':
+      return 'Abono registrado'
     case 'uncollect_receivable':
       return 'Cobrado'
     case 'undo_debt_installment':

@@ -5,6 +5,7 @@ import type { PocketId } from '../types'
  * historical receipt can be recognized without being actionable.
  */
 export type ChatUndo =
+  | { kind: 'undo_settlement'; id: string }
   | { kind: 'delete_rule'; ruleId: string }
   | { kind: 'unpay_occurrence'; occurrenceKey: string }
   | { kind: 'register_and_pay'; ruleId: string; occurrenceKey: string }
