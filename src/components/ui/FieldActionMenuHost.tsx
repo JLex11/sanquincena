@@ -15,8 +15,9 @@ import {
   useRef,
   useState,
 } from 'react'
-import { hairlineBorderLayout, hairlineBorderStyle, useTheme } from '../../theme/tokens'
+import { useTheme } from '../../theme/tokens'
 import { useAppKeyboardInset } from './KeyboardInsetContext'
+import { MenuSurface } from './MenuSurface'
 import { PopupMenu, type PopupMenuOrigin, PopupScrim } from './PopupMenu'
 import { type FieldQuickAction, QuickActionRow } from './QuickActionRow'
 
@@ -72,6 +73,7 @@ export function FieldActionMenuHost({ children }: { children: ReactNode }) {
   const { colors, radii, spacing } = useTheme()
   const keyboardInset = Math.max(useKeyboardInset(), useAppKeyboardInset())
   const hostRef = useRef<ViewRef | null>(null)
+  const backdropRef = useRef<ViewRef | null>(null)
   const [menu, setMenu] = useState<ActiveFieldActionMenu | null>(null)
   const [open, setOpen] = useState(false)
   const menuRef = useRef<ActiveFieldActionMenu | null>(menu)
@@ -186,7 +188,9 @@ export function FieldActionMenuHost({ children }: { children: ReactNode }) {
   return (
     <FieldActionMenuContext.Provider value={controller}>
       <View ref={hostRef} layout={{ flex: 1 }}>
-        {children}
+        <View ref={backdropRef} layout={{ flex: 1 }}>
+          {children}
+        </View>
 
         <PopupScrim active={open} onDismiss={dismiss} />
 
@@ -201,71 +205,71 @@ export function FieldActionMenuHost({ children }: { children: ReactNode }) {
               top: menu.top,
               left: menu.left,
               width: menu.width,
-              padding: spacing.xs,
-              overflow: 'hidden',
               ...(menu.height !== undefined ? { height: menu.height } : {}),
-              ...hairlineBorderLayout(1),
-            }}
-            style={{
-              background: colors.surface,
-              cornerRadius: radii.lg,
-              ...hairlineBorderStyle(colors, colors.outlineVariant),
             }}
           >
-            {menu.scrollHeight !== undefined ? (
-              <ScrollView
-                layout={{ height: menu.scrollHeight }}
-                showsVerticalScrollIndicator
-                isNestedScrollingEnabled
-              >
-                <ScrollViewContent>
-                  <View layout={{ gap: ROW_GAP }}>{rows}</View>
-                </ScrollViewContent>
-              </ScrollView>
-            ) : (
-              <View layout={{ gap: ROW_GAP }}>{rows}</View>
-            )}
+            <MenuSurface
+              fill={menu.height !== undefined}
+              layout={{}}
+              cornerRadius={radii.lg}
+              blurSourceRef={backdropRef}
+              contentLayout={{ padding: spacing.xs, overflow: 'hidden' }}
+            >
+              {menu.scrollHeight !== undefined ? (
+                <ScrollView
+                  layout={{ height: menu.scrollHeight }}
+                  showsVerticalScrollIndicator
+                  isNestedScrollingEnabled
+                >
+                  <ScrollViewContent>
+                    <View layout={{ gap: ROW_GAP }}>{rows}</View>
+                  </ScrollViewContent>
+                </ScrollView>
+              ) : (
+                <View layout={{ gap: ROW_GAP }}>{rows}</View>
+              )}
 
-            {menu.scrollHeight !== undefined ? (
-              <>
-                <View
-                  isUserInteractionEnabled={false}
-                  layout={{
-                    position: 'absolute',
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    height: 12,
-                  }}
-                  style={{
-                    background: {
-                      type: 'linear-gradient',
-                      colors: [`${colors.surface}F2`, `${colors.surface}00`],
-                      start: { x: 0.5, y: 0 },
-                      end: { x: 0.5, y: 1 },
-                    },
-                  }}
-                />
-                <View
-                  isUserInteractionEnabled={false}
-                  layout={{
-                    position: 'absolute',
-                    bottom: 0,
-                    left: 0,
-                    right: 0,
-                    height: 12,
-                  }}
-                  style={{
-                    background: {
-                      type: 'linear-gradient',
-                      colors: [`${colors.surface}00`, `${colors.surface}F2`],
-                      start: { x: 0.5, y: 0 },
-                      end: { x: 0.5, y: 1 },
-                    },
-                  }}
-                />
-              </>
-            ) : null}
+              {menu.scrollHeight !== undefined ? (
+                <>
+                  <View
+                    isUserInteractionEnabled={false}
+                    layout={{
+                      position: 'absolute',
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      height: 12,
+                    }}
+                    style={{
+                      background: {
+                        type: 'linear-gradient',
+                        colors: [`${colors.surface}F2`, `${colors.surface}00`],
+                        start: { x: 0.5, y: 0 },
+                        end: { x: 0.5, y: 1 },
+                      },
+                    }}
+                  />
+                  <View
+                    isUserInteractionEnabled={false}
+                    layout={{
+                      position: 'absolute',
+                      bottom: 0,
+                      left: 0,
+                      right: 0,
+                      height: 12,
+                    }}
+                    style={{
+                      background: {
+                        type: 'linear-gradient',
+                        colors: [`${colors.surface}00`, `${colors.surface}F2`],
+                        start: { x: 0.5, y: 0 },
+                        end: { x: 0.5, y: 1 },
+                      },
+                    }}
+                  />
+                </>
+              ) : null}
+            </MenuSurface>
           </PopupMenu>
         ) : null}
       </View>

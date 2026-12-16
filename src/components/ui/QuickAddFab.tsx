@@ -1,5 +1,3 @@
-import { Platform } from 'nitro-ui-core'
-import { isLiquidGlassSupported, LiquidGlassView } from 'nitro-ui-glass'
 import { useNavigation } from 'nitro-ui-navigation'
 import {
   ScrollView,
@@ -21,18 +19,13 @@ import {
   useState,
 } from 'react'
 import { Icon, type IconName } from '../../assets/icons'
-import { attachLiveBlur } from '../../native/backdropBlur'
 import { hapticImpact } from '../../native/haptics'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
-import {
-  hairlineBorderLayout,
-  hairlineBorderStyle,
-  type LayoutProps,
-  useTheme,
-} from '../../theme/tokens'
+import { type LayoutProps, useTheme } from '../../theme/tokens'
 import { useAdaptiveLayout } from './Adaptive'
 import { Button } from './Button'
 import { getFloatingBottomContentOffset, TAB_BAR_HEIGHT } from './FloatingHeader'
+import { MenuSurface } from './MenuSurface'
 import { useAccessibility } from './useAccessibility'
 import { usePressFeedback } from './usePressFeedback'
 
@@ -82,12 +75,6 @@ interface QuickAddRowProps {
 const ROW_ENTRANCE_STAGGER = 0.018
 const MENU_WIDTH = 288
 
-const MENU_GLASS_TINT = '99'
-const MENU_BLUR_TINT = 'B8'
-const MENU_FALLBACK_ALPHA = 'E6'
-const TRANSPARENT_ALPHA = '00'
-const MENU_BLUR_RADIUS = 18
-
 interface QuickAddMenuSurfaceProps {
   surfaceRef: RefObject<ViewRef | null>
   layout: LayoutProps
@@ -102,98 +89,30 @@ interface QuickAddMenuSurfaceProps {
 
 /**
  * Surface shared by the FAB menu and the Android bubble menu. The caller
- * owns the animated ViewRef; this only paints the material behind the rows
- * and keeps the hairline geometry identical in both branches.
+ * owns the animated ViewRef; this only fixes the FAB geometry around the
+ * generic menu material.
  */
 export function QuickAddMenuSurface({
   surfaceRef,
   layout,
   fill = false,
   blurSourceRef,
-  fallbackAlpha = MENU_FALLBACK_ALPHA,
+  fallbackAlpha,
   children,
 }: QuickAddMenuSurfaceProps) {
-  const { colors, isDark, radii, scheme, spacing } = useTheme()
-  const glass = isLiquidGlassSupported
-  const cornerRadius = radii['2xl']
-  const blurTargetRef = useRef<ViewRef | null>(null)
-  const androidBlur = Platform.OS === 'android' && !glass && blurSourceRef !== undefined
-  const backgroundLayout = {
-    position: 'absolute' as const,
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-  }
-
-  useLayoutEffect(() => {
-    if (!androidBlur || !blurSourceRef) return
-    const source = blurSourceRef.current
-    const target = blurTargetRef.current
-    if (!source || !target) return
-    return attachLiveBlur(source, target, MENU_BLUR_RADIUS, cornerRadius, isDark)
-  }, [androidBlur, blurSourceRef, cornerRadius, isDark])
-
+  const { radii, spacing } = useTheme()
   return (
-    <View ref={surfaceRef} isUserInteractionEnabled layout={layout}>
-      {glass ? (
-        <LiquidGlassView
-          effect="regular"
-          interactive={false}
-          animated={false}
-          colorScheme={scheme}
-          tintColor={`${colors.surface}${MENU_GLASS_TINT}`}
-          isUserInteractionEnabled={false}
-          layout={backgroundLayout}
-          style={{ cornerRadius }}
-        />
-      ) : (
-        <>
-          <View
-            isUserInteractionEnabled={false}
-            layout={backgroundLayout}
-            style={{
-              background: `${colors.surface}${fallbackAlpha}`,
-              cornerRadius,
-            }}
-          />
-          {androidBlur ? (
-            <>
-              <View
-                ref={blurTargetRef}
-                isUserInteractionEnabled={false}
-                layout={backgroundLayout}
-              />
-              <View
-                isUserInteractionEnabled={false}
-                layout={backgroundLayout}
-                style={{
-                  background: `${colors.surface}${MENU_BLUR_TINT}`,
-                  cornerRadius,
-                }}
-              />
-            </>
-          ) : null}
-        </>
-      )}
-      <View
-        layout={{
-          ...(fill ? { flex: 1 } : {}),
-          padding: spacing.sm,
-          gap: spacing.xxs,
-          ...hairlineBorderLayout(1),
-        }}
-        style={{
-          cornerRadius,
-          ...hairlineBorderStyle(
-            colors,
-            glass ? `${colors.outlineVariant}${TRANSPARENT_ALPHA}` : colors.outlineVariant,
-          ),
-        }}
-      >
-        {children}
-      </View>
-    </View>
+    <MenuSurface
+      surfaceRef={surfaceRef}
+      layout={layout}
+      cornerRadius={radii['2xl']}
+      contentLayout={{ padding: spacing.sm, gap: spacing.xxs }}
+      fill={fill}
+      blurSourceRef={blurSourceRef}
+      fallbackAlpha={fallbackAlpha}
+    >
+      {children}
+    </MenuSurface>
   )
 }
 

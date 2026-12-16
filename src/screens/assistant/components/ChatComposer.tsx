@@ -12,11 +12,12 @@ import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { Icon, type IconName } from '../../../assets/icons'
 import { useMenuRowEntrance } from '../../../components/ui'
 import { useAdaptiveLayout } from '../../../components/ui/Adaptive'
+import { MenuSurface } from '../../../components/ui/MenuSurface'
 import { useAccessibility } from '../../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../../components/ui/usePressFeedback'
 import { attachComposerBlur } from '../../../native/backdropBlur'
 import { hapticImpact } from '../../../native/haptics'
-import { hairlineBorderLayout, hairlineBorderStyle, useTheme } from '../../../theme/tokens'
+import { useTheme } from '../../../theme/tokens'
 import { CHAT_BUTTON_SIZE, CHAT_INPUT_LINE_HEIGHT, composerInputHeight } from './chatLayout'
 
 export interface ChatComposerProps {
@@ -382,18 +383,13 @@ export function ChatComposer({
   return (
     <View layout={{ gap: spacing.sm }}>
       {mounted ? (
-        <View
-          ref={menuRef}
-          layout={{
-            padding: spacing.sm,
-            gap: spacing.xs,
-            ...hairlineBorderLayout(1),
-          }}
-          style={{
-            background: colors.surface,
-            cornerRadius: radii.lg,
-            ...hairlineBorderStyle(colors, colors.outlineVariant),
-          }}
+        <MenuSurface
+          surfaceRef={menuRef}
+          layout={{}}
+          cornerRadius={radii.lg}
+          contentLayout={{ padding: spacing.sm, gap: spacing.xs }}
+          blurSourceRef={backdropRef}
+          blurRadius={14}
         >
           {!compact ? (
             <Text
@@ -429,7 +425,7 @@ export function ChatComposer({
               onPress={() => handleMenuAction(onPickImages)}
             />
           </View>
-        </View>
+        </MenuSurface>
       ) : null}
 
       {attachmentHint !== '' ? (

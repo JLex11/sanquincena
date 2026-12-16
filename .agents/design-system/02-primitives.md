@@ -5,7 +5,7 @@
 
 ## Reglas transversales
 
-- **Importar desde el barrel** `src/components/ui` (`index.ts`). Excepciones reales: `MoneyInput` vive fuera del barrel (`src/components/MoneyInput`, 23 imports); `useAccessibility` y `usePressFeedback` **no** se exportan desde el barrel (ruta directa obligada); `useDisclosureChevron`, `useValuePulse` y `useMenuRowEntrance` **sí** están en el barrel; `QuickAddRow`/`QUICK_ADD_ACTIONS`/`QuickAddMenuSurface`, `FieldActionMenuHost`, `floatingHeaderLayout.ts` y `sidebarGesture.ts` son internos, no públicos.
+- **Importar desde el barrel** `src/components/ui` (`index.ts`). Excepciones reales: `MoneyInput` vive fuera del barrel (`src/components/MoneyInput`, 23 imports); `useAccessibility` y `usePressFeedback` **no** se exportan desde el barrel (ruta directa obligada); `useDisclosureChevron`, `useValuePulse` y `useMenuRowEntrance` **sí** están en el barrel; `QuickAddRow`/`QUICK_ADD_ACTIONS`/`QuickAddMenuSurface`/`MenuSurface`, `FieldActionMenuHost`, `floatingHeaderLayout.ts` y `sidebarGesture.ts` son internos, no públicos.
 - **Si existe primitiva, se usa.** Prohibida la copia local con otro estilo (botón propio, campo propio, menú propio) cuando la primitiva cubre el caso.
 - **Primitiva nueva = ficha aquí en el mismo cambio**, con props copiadas de la firma real y conteo de uso real; si el uso es escaso, se dice.
 - **`layout`/`style` son de paso** en casi todas: la primitiva los mezcla sobre su geometría base; el llamante no debe redefinir radio, fondo semántico ni altura de la primitiva por esa vía.
@@ -383,7 +383,7 @@
 
 - `QuickActionRow`: fila `minHeight` 44, radio `md`, entrada escalonada (`useMenuRowEntrance`), check de 14 si `active`. Ojo: la fila **ignora `action.disabled`** (sin atenuar ni bloquear) — el tipo lo permite, la fila no lo aplica.
 - `QuickActionTrigger`: alto 44 (32 si `inline`, dentro de un campo de 48); texto del activo o «Atajos»; escala `0.95`; chevron de disclosure; nombre por defecto «Abrir opciones».
-- `QuickActionMenu`: con host presente (todo sheet, vía `SheetFormLayout`→`FieldActionMenuHost`) delega y no pinta nada inline; sin host, panel `PopupMenu` (`surface`, radio `lg`, origen `top-right`). El host espera a que el teclado cierre (`keyboardInset === 0`) antes de medir, ancho 248 acotado, y si no cabe limita el alto con scroll y fundidos superior/inferior.
+- `QuickActionMenu`: con host presente (todo sheet, vía `SheetFormLayout`→`FieldActionMenuHost`) delega y no pinta nada inline; sin host, panel `PopupMenu` opaco (`surface`, radio `lg`, origen `top-right`). El host espera a que el teclado cierre (`keyboardInset === 0`) antes de medir, ancho 248 acotado, y si no cabe limita el alto con scroll y fundidos superior/inferior. El panel del host usa `MenuSurface` (cristal iOS 26, blur vivo Android 12+ con el formulario como fuente, fallback translúcido) y conserva el `PopupMenu` exterior como animador.
 - `FieldActionMenuHost` no está en el barrel: lo monta `SheetFormLayout`; no montar hosts propios en pantallas.
 
 ---
@@ -539,7 +539,7 @@ La cabecera permanece fija sin fondo sólido. El contenido pasa por debajo de lo
 - Título centrado en pantalla: ambos lados reservan el inset del cluster mayor (`sideInset = max(left, right)`) vía `getFloatingHeaderTitleInsets` + `countFloatingHeaderActions` en `floatingHeaderLayout.ts` — **helpers internos, no están en el barrel**. Añadir un botón a un lado no desplaza el título; contar acciones directas (un wrapper cuenta 1).
 - El botón de sidebar (izquierda, «Abrir menú de páginas») solo aparece con `showSidebarButton` **y** con provider montado (`useAppSidebar() !== null`); sin provider se oculta entero.
 - Con el botón visible, el header reporta foco/pérdida de foco de ruta al sidebar: el gesto de apertura solo se arma en raíces con `FloatingHeader`; los detalles conservan el back nativo.
-- `titleMenu` convierte el título en dropdown anclado (fondo `surface`, radio `radii.lg`, borde `outlineVariant`, sin sombra, entrada de `PopupMenu`, chevron ±90°). Usar cuando hay varias vistas de la misma lista; el filtro activo va en la etiqueta del disparador y visible en la `secondaryRow`, sin chips nuevos.
+- `titleMenu` convierte el título en dropdown anclado (radio `radii.lg`, `MenuSurface` con `snapshotBackdrop`: cristal en iOS 26 y captura desenfocada de la pantalla con velo `${colors.surface}B8` en Android, fallback `${colors.surface}E6` si la captura falla, sin sombra; `PopupMenu` exterior para la entrada y chevron ±90°). El menú de avatar (perfil + modo de color) usa el mismo tratamiento. Usar cuando hay varias vistas de la misma lista; el filtro activo va en la etiqueta del disparador y visible en la `secondaryRow`, sin chips nuevos.
 - El asistente lo reutiliza con `showSidebarButton={false}` + `showAvatarMenu={false}` (verificado en `ChatHeader.tsx`).
 
 ### QuickAddFab

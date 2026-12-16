@@ -102,7 +102,7 @@ La identidad de SanQuincena se reconoce por la lectura continua, el uso contenid
 | Sobriedad financiera: un número protagonista por pantalla, sin celebración | DS viejo §1 «Una jerarquía por pantalla», §5.8 éxito sin celebración |
 | Excepción expresiva: tarjeta wallet de deuda con raster de fondo por preset | `src/screens/debts/DebtCard.tsx` (bitmap WebP horneado, texto en `onColor` del preset; detalle en [04](04-features.md)) |
 | Excepción expresiva: onda/héroe en Hoy | `src/components/HeroChartBackground.tsx` (Canvas decorativo tras el monto principal; sin a11y propia, el significado lo llevan los montos vecinos) |
-| Excepción expresiva: glass del sidebar y translucidez del menú del FAB | `src/components/ui/AppSidebar.tsx` (`LiquidGlassView`/`captureBlurredBackdrop` de `nitro-ui-glass`) y `src/components/ui/QuickAddFab.tsx` (`QuickAddMenuSurface`, cristal/blur vivo/fallback) |
+| Excepción expresiva: glass del sidebar y translucidez de menús | `src/components/ui/AppSidebar.tsx` (`LiquidGlassView`/`captureBlurredBackdrop` de `nitro-ui-glass`) y `src/components/ui/MenuSurface.tsx` (`QuickAddMenuSurface`, adjuntos del asistente, `FieldActionMenuHost` y dropdowns del header: cristal/blur vivo/captura desenfocada/fallback) |
 
 El alcance de esta guía es la interfaz del producto. Las excepciones expresivas de una funcionalidad se documentan junto a ella.
 

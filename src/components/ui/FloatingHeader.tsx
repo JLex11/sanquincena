@@ -1,3 +1,4 @@
+import { Platform } from 'nitro-ui-core'
 import { isLiquidGlassSupported, LiquidGlassView } from 'nitro-ui-glass'
 import { useNavigation, useRoute } from 'nitro-ui-navigation'
 import {
@@ -9,6 +10,7 @@ import {
   View,
   type ViewRef,
 } from 'nitro-ui-renderer'
+import { ImageFactory, type Image as LoadedImage } from 'nitro-ui-renderer/hybrids'
 import {
   type ReactNode,
   type RefObject,
@@ -20,6 +22,7 @@ import {
 } from 'react'
 import { Icon, type IconName } from '../../assets/icons'
 import type { ThemeMode } from '../../domain/types'
+import { captureBlurredBackdrop } from '../../native/backdropBlur'
 import { isPeerPageRoute } from '../../navigation/tabReset'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
 import {
@@ -28,16 +31,11 @@ import {
   useProfileName,
 } from '../../state/financialSelectors'
 import { useInboxOptional } from '../../state/InboxStore'
-import {
-  hairlineBorderLayout,
-  hairlineBorderStyle,
-  type LayoutProps,
-  safeBoxShadow,
-  useTheme,
-} from '../../theme/tokens'
+import { type LayoutProps, safeBoxShadow, useTheme } from '../../theme/tokens'
 import { useAdaptiveLayout } from './Adaptive'
 import { useAppSidebar } from './AppSidebar'
 import { countFloatingHeaderActions, getFloatingHeaderTitleInsets } from './floatingHeaderLayout'
+import { MenuSurface } from './MenuSurface'
 import { PopupMenu, PopupScrim, useMenuRowEntrance } from './PopupMenu'
 import { useAccessibility } from './useAccessibility'
 import { usePressFeedback } from './usePressFeedback'
@@ -723,10 +721,46 @@ export function FloatingHeader({
 
   const [menuOpen, setMenuOpen] = useState(false)
   const [titleMenuOpen, setTitleMenuOpen] = useState(false)
+  const [backdropImage, setBackdropImage] = useState<LoadedImage | undefined>(undefined)
+  const backdropTokenRef = useRef(0)
   const pendingThemeRef = useRef<ThemeMode | null>(null)
+
+  const openHeaderMenu = useCallback((kind: 'profile' | 'title') => {
+    const show = () => {
+      if (kind === 'profile') setMenuOpen(true)
+      else setTitleMenuOpen(true)
+    }
+    if (Platform.OS !== 'android' || isLiquidGlassSupported) {
+      show()
+      return
+    }
+    const token = ++backdropTokenRef.current
+    setBackdropImage(undefined)
+    void captureBlurredBackdrop(18)
+      .then(async (path) => {
+        if (token !== backdropTokenRef.current) return
+        const loaded = path
+          ? await ImageFactory.loadFromFileAsync(path).catch(() => undefined)
+          : undefined
+        if (token !== backdropTokenRef.current) return
+        if (loaded) setBackdropImage(loaded)
+        show()
+      })
+      .catch(() => {
+        if (token !== backdropTokenRef.current) return
+        show()
+      })
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      backdropTokenRef.current++
+    }
+  }, [])
 
   useEffect(() => {
     const unsubscribe = navigation.addListener('blur', () => {
+      backdropTokenRef.current++
       setMenuOpen(false)
       setTitleMenuOpen(false)
     })
@@ -753,12 +787,14 @@ export function FloatingHeader({
   // Opening the sidebar (button or gesture) closes this header's dropdowns.
   useEffect(() => {
     if (sidebarOpen) {
+      backdropTokenRef.current++
       setMenuOpen(false)
       setTitleMenuOpen(false)
     }
   }, [sidebarOpen])
 
   const handleOpenProfile = () => {
+    backdropTokenRef.current++
     setMenuOpen(false)
     navigation.navigate('PerfilConfig')
   }
@@ -767,6 +803,7 @@ export function FloatingHeader({
   // first keeps that repaint from swallowing the exit animation.
   const handleSelectTheme = (mode: ThemeMode) => {
     pendingThemeRef.current = mode
+    backdropTokenRef.current++
     setMenuOpen(false)
   }
 
@@ -784,12 +821,22 @@ export function FloatingHeader({
       pendingThemeRef.current = null
       setThemeMode(mode)
     }
-    setMenuOpen((prev) => !prev)
+    if (menuOpen) {
+      backdropTokenRef.current++
+      setMenuOpen(false)
+      return
+    }
+    openHeaderMenu('profile')
   }
 
   const handleToggleTitleMenu = () => {
     setMenuOpen(false)
-    setTitleMenuOpen((prev) => !prev)
+    if (titleMenuOpen) {
+      backdropTokenRef.current++
+      setTitleMenuOpen(false)
+      return
+    }
+    openHeaderMenu('title')
   }
 
   const handleSelectTitleMenuItem = (id: string) => {
@@ -989,42 +1036,41 @@ export function FloatingHeader({
             top: topY + FLOATING_HEADER_BAR_HEIGHT + 8,
             left: adaptive ? spacing.pageMargin : sideInset,
             width: menuWidth,
-            padding: spacing.xs,
-            gap: spacing.xs,
-            ...hairlineBorderLayout(1),
-          }}
-          style={{
-            background: colors.surface,
-            cornerRadius: radii.lg,
-            ...hairlineBorderStyle(colors, colors.outlineVariant),
           }}
         >
-          <HeaderMenuContent maxHeight={menuHeight}>
-            {titleMenu.sectionLabel ? (
-              <View layout={{ paddingHorizontal: spacing.md, paddingTop: spacing.xs }}>
-                <Text
-                  color={colors.onSurfaceVariant}
-                  fontSize={typography.labelSm.fontSize}
-                  lineHeight={typography.labelSm.lineHeight}
-                  fontWeight={typography.labelSm.fontWeight}
-                >
-                  {titleMenu.sectionLabel}
-                </Text>
-              </View>
-            ) : null}
+          <MenuSurface
+            layout={{}}
+            cornerRadius={radii.lg}
+            snapshotBackdrop={backdropImage}
+            contentLayout={{ padding: spacing.xs, gap: spacing.xs }}
+          >
+            <HeaderMenuContent maxHeight={menuHeight}>
+              {titleMenu.sectionLabel ? (
+                <View layout={{ paddingHorizontal: spacing.md, paddingTop: spacing.xs }}>
+                  <Text
+                    color={colors.onSurfaceVariant}
+                    fontSize={typography.labelSm.fontSize}
+                    lineHeight={typography.labelSm.lineHeight}
+                    fontWeight={typography.labelSm.fontWeight}
+                  >
+                    {titleMenu.sectionLabel}
+                  </Text>
+                </View>
+              ) : null}
 
-            {titleMenu.items.map((item, index) => (
-              <DropdownMenuRow
-                key={item.id}
-                label={item.label}
-                icon={item.icon}
-                selected={item.selected}
-                accessibilityLabel={item.label}
-                index={index}
-                onPress={() => handleSelectTitleMenuItem(item.id)}
-              />
-            ))}
-          </HeaderMenuContent>
+              {titleMenu.items.map((item, index) => (
+                <DropdownMenuRow
+                  key={item.id}
+                  label={item.label}
+                  icon={item.icon}
+                  selected={item.selected}
+                  accessibilityLabel={item.label}
+                  index={index}
+                  onPress={() => handleSelectTitleMenuItem(item.id)}
+                />
+              ))}
+            </HeaderMenuContent>
+          </MenuSurface>
         </PopupMenu>
       ) : null}
 
@@ -1040,37 +1086,40 @@ export function FloatingHeader({
             top: topY + FLOATING_HEADER_BAR_HEIGHT + 8,
             right: spacing.pageMargin,
             width: menuWidth,
-            padding: spacing.xs,
-            gap: spacing.xs,
-            ...hairlineBorderLayout(1),
-          }}
-          style={{
-            background: colors.surface,
-            cornerRadius: radii.lg,
-            ...hairlineBorderStyle(colors, colors.outlineVariant),
           }}
         >
-          <HeaderMenuContent maxHeight={menuHeight}>
-            <ProfileMenuHeaderRow profileName={profileName} index={0} onPress={handleOpenProfile} />
+          <MenuSurface
+            layout={{}}
+            cornerRadius={radii.lg}
+            snapshotBackdrop={backdropImage}
+            contentLayout={{ padding: spacing.xs, gap: spacing.xs }}
+          >
+            <HeaderMenuContent maxHeight={menuHeight}>
+              <ProfileMenuHeaderRow
+                profileName={profileName}
+                index={0}
+                onPress={handleOpenProfile}
+              />
 
-            <View
-              layout={{ height: 1, marginHorizontal: spacing.sm }}
-              style={{ background: colors.outlineVariant }}
-            />
+              <View
+                layout={{ height: 1, marginHorizontal: spacing.sm }}
+                style={{ background: colors.outlineVariant }}
+              />
 
-            <View layout={{ paddingHorizontal: spacing.md, paddingTop: spacing.xs }}>
-              <Text
-                color={colors.onSurfaceVariant}
-                fontSize={typography.labelSm.fontSize}
-                lineHeight={typography.labelSm.lineHeight}
-                fontWeight={typography.labelSm.fontWeight}
-              >
-                Modo de color
-              </Text>
-            </View>
+              <View layout={{ paddingHorizontal: spacing.md, paddingTop: spacing.xs }}>
+                <Text
+                  color={colors.onSurfaceVariant}
+                  fontSize={typography.labelSm.fontSize}
+                  lineHeight={typography.labelSm.lineHeight}
+                  fontWeight={typography.labelSm.fontWeight}
+                >
+                  Modo de color
+                </Text>
+              </View>
 
-            <AvatarThemeModeRows onSelectTheme={handleSelectTheme} />
-          </HeaderMenuContent>
+              <AvatarThemeModeRows onSelectTheme={handleSelectTheme} />
+            </HeaderMenuContent>
+          </MenuSurface>
         </PopupMenu>
       ) : null}
     </>
